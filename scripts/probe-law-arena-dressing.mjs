@@ -152,7 +152,7 @@ function bossDressingState(page, groupName) {
     if (!group) return { mesh: true, group: false };
     const drums = [];
     group.traverse((n) => {
-      if (n.name === 'tidal_vane_drum' || n.name === 'chain_winch_drum'
+      if (n.name === 'chain_winch_drum'
         || n.name === 'manifold_collar' || n.name === 'tyrant_drone_ring') {
         drums.push(n.rotation.x);
       }
@@ -217,18 +217,12 @@ async function main() {
     JSON.stringify(lgSpawn.boss && lgSpawn.boss.dressing));
   await page.waitForFunction(() => {
     const e = window.__lawBoss;
-    return e && e.mesh && e.mesh.parent;
+    return e?.mesh?.parent && e.mesh.userData.authoredSlots?.hull?.some(
+      (url) => url.includes('/tidal_engine'),
+    );
   }, null, { timeout: 120000 });
-  await page.waitForTimeout(1600); // build-in settles
-  const tidal0 = await bossDressingState(page, 'tidal_engine_dressing');
-  await page.waitForTimeout(1200);
-  const tidal1 = await bossDressingState(page, 'tidal_engine_dressing');
-  const drumsSpin = tidal1.drums.length === 2
-    && tidal0.drums.length === 2
-    && Math.abs(tidal1.drums[0] - tidal0.drums[0]) > 0.02
-    && Math.sign(tidal1.drums[0]) !== Math.sign(tidal1.drums[1]);
-  record('TIDAL RIG', !!(tidal1.group && tidal1.underHull && drumsSpin),
-    `underHull=${tidal1.underHull} drums ${JSON.stringify(tidal0.drums)} -> ${JSON.stringify(tidal1.drums)}`);
+  const tidal = await page.evaluate(() => window.__lawBoss.mesh.userData.authoredSlots.hull);
+  record('TIDAL HULL', tidal.length > 0, JSON.stringify(tidal));
 
   // Room machinery is visibly working: a pylon collar advances between frames.
   const collar0 = await page.evaluate(() => {

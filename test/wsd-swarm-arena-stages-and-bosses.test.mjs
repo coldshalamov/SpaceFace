@@ -14,6 +14,7 @@ import { createLawArenaDressing } from '../src/render/lawArenaDressing.js';
 import * as THREE from 'three';
 import { arenaBossIdentityFor, ARENA_BOSS_IDS } from '../src/data/arenaBossIdentities.js';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
+import { BOSS_HULL_BY_DRESSING_KIND } from '../src/data/wholeShipVisualIdentity.js';
 
 const NON_FOUNDRY_ARENAS = COMBAT_LAB_ARENAS.map((a) => a.id).filter((id) => id !== 'helios_core');
 
@@ -186,13 +187,14 @@ test('every boss trick id is a live hunter trick', async () => {
   void hunterTricksDefault;
 });
 
-test('boss dressing kinds match lawArenaDressing BOSS_DRESSING_KINDS where present', async () => {
+test('arena boss identities resolve to procedural dressing or an authored hull', async () => {
   const fs = await import('node:fs');
   const source = fs.readFileSync(new URL('../src/render/lawArenaDressing.js', import.meta.url), 'utf8');
   for (const id of ARENA_BOSS_IDS) {
     const dressing = arenaBossIdentityFor(id, 10).dressing;
     if (dressing == null) continue;
-    assert.ok(source.includes(`'${dressing}'`), `${id}: dressing '${dressing}' is a known kind`);
+    assert.ok(Object.hasOwn(BOSS_HULL_BY_DRESSING_KIND, dressing) || source.includes(`'${dressing}'`),
+      `${id}: ${dressing} has a presentation owner`);
   }
 });
 
@@ -256,12 +258,11 @@ test('createArenaStagePrecompileGroup warms all stage material families with zer
   assert.equal(lights, 0, 'precompile group adds no lights');
 });
 
-test('all eight non-Foundry arena bosses wear ring-free hardware including Quarry Overseer and Exchange Enforcer', () => {
+test('bosses with procedural hardware keep their ring-free dressing', () => {
   const dressing = createLawArenaDressing();
   const cases = [
     ['ceres_belt', null, 'quarry_overseer_dressing'],
     ['tethys_hub', null, 'exchange_enforcer_dressing'],
-    ['lagrange_crucible', 'tidal_engine', 'tidal_engine_dressing'],
     ['cinder_sluice', 'chain_tug', 'chain_tug_dressing'],
     ['cryo_drift', 'manifold_warden', 'manifold_warden_dressing'],
     ['storm_lattice', 'grid_tyrant', 'grid_tyrant_dressing'],

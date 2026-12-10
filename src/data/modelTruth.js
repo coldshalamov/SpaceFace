@@ -231,7 +231,9 @@ export function modelTruthRowForEntity(entity) {
   // Hot path (physics sync, LOS, scanning): short-circuit lookups in the canonical priority
   // order, no per-call key array.
   // A capital hull's own body id wins: its defId is the stock hull it was spawned from (ship_leviathan).
-  const row = (data.capitalBodyId && byIdMap().get(data.capitalBodyId))
+  // Lagrange uses the ring outline for contact while keeping the shared boss radius.
+  const row = (data.bossDressing?.kind === 'tidal_engine' && byIdMap().get('tidal_engine'))
+    || (data.capitalBodyId && byIdMap().get(data.capitalBodyId))
     || (data.defId && byIdMap().get(data.defId))
     || (data.placeId && byIdMap().get(data.placeId))
     || (data.archetypeGlb && byIdMap().get(data.archetypeGlb))

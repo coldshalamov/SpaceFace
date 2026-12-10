@@ -1626,6 +1626,14 @@
         "HOOK_NAV"
       ],
       "note": "Original Forge Swarm anchor; shared Forge finish, three LODs, phase-driven rigid mechanisms."
+    },
+    "tidal_engine": {
+      "layout": "player",
+      "file": "tidal_engine",
+      "asset_id": "SF_WHOLESHIP_TIDAL_ENGINE",
+      "part_id": "wholeship_tidal_engine",
+      "root": "TIDAL_ENGINE",
+      "note": "fh2 tidal-engine hull: thick Foundry-steel torus with an open core cage, four lit spokes and a hazard-banded central core drum; the Lagrange Crucible boss body."
     }
   }
 }

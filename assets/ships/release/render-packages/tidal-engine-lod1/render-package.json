@@ -1,0 +1,2933 @@
+{
+  "anchors": [
+    {
+      "id": "sf.render.tidal-engine-lod1.anchor.socket-camera-focus",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        5.336000442504883,
+        0.5290560722351074,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Camera_Focus",
+      "nodePath": [
+        0,
+        12
+      ],
+      "parentNodeId": "sf.render.tidal-engine-lod1.root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        5.336000442504883,
+        0.5290560722351074,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.anchor.socket-cargo-ventral",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        -8.23688793182373,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Cargo_Ventral",
+      "nodePath": [
+        0,
+        13
+      ],
+      "parentNodeId": "sf.render.tidal-engine-lod1.root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        -8.23688793182373,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.anchor.socket-engine-main",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0.20000000298023224,
+        0,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Engine_Main",
+      "nodePath": [
+        0,
+        14
+      ],
+      "parentNodeId": "sf.render.tidal-engine-lod1.root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0.20000000298023224,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.anchor.socket-mining-front",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        32.85000228881836,
+        0.37905606627464294,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Mining_Front",
+      "nodePath": [
+        0,
+        15
+      ],
+      "parentNodeId": "sf.render.tidal-engine-lod1.root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        32.85000228881836,
+        0.37905606627464294,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.anchor.socket-rcs-port",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0.5290560722351074,
+        -20.01000213623047,
+        1
+      ],
+      "nodeName": "SOCKET_RCS_Port",
+      "nodePath": [
+        0,
+        16
+      ],
+      "parentNodeId": "sf.render.tidal-engine-lod1.root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0.5290560722351074,
+        -20.01000213623047,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.anchor.socket-rcs-starboard",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0.5290560722351074,
+        20.01000213623047,
+        1
+      ],
+      "nodeName": "SOCKET_RCS_Starboard",
+      "nodePath": [
+        0,
+        17
+      ],
+      "parentNodeId": "sf.render.tidal-engine-lod1.root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0.5290560722351074,
+        20.01000213623047,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.anchor.socket-tether-massline",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -14.67400074005127,
+        4.672500133514404,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Tether_Massline",
+      "nodePath": [
+        0,
+        18
+      ],
+      "parentNodeId": "sf.render.tidal-engine-lod1.root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -14.67400074005127,
+        4.672500133514404,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.anchor.socket-trail-main",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -33.45000076293945,
+        0,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Trail_Main",
+      "nodePath": [
+        0,
+        19
+      ],
+      "parentNodeId": "sf.render.tidal-engine-lod1.root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -33.45000076293945,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.anchor.socket-trail-port",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -33.45000076293945,
+        0,
+        -8.33750057220459,
+        1
+      ],
+      "nodeName": "SOCKET_Trail_Port",
+      "nodePath": [
+        0,
+        20
+      ],
+      "parentNodeId": "sf.render.tidal-engine-lod1.root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -33.45000076293945,
+        0,
+        -8.33750057220459,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.anchor.socket-trail-starboard",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -33.45000076293945,
+        0,
+        8.33750057220459,
+        1
+      ],
+      "nodeName": "SOCKET_Trail_Starboard",
+      "nodePath": [
+        0,
+        21
+      ],
+      "parentNodeId": "sf.render.tidal-engine-lod1.root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -33.45000076293945,
+        0,
+        8.33750057220459,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.anchor.socket-utility-dorsal",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        9.295000076293945,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Utility_Dorsal",
+      "nodePath": [
+        0,
+        22
+      ],
+      "parentNodeId": "sf.render.tidal-engine-lod1.root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        9.295000076293945,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.anchor.socket-weapon-front",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        32.95000076293945,
+        0.5290560722351074,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Weapon_Front",
+      "nodePath": [
+        0,
+        23
+      ],
+      "parentNodeId": "sf.render.tidal-engine-lod1.root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        32.95000076293945,
+        0.5290560722351074,
+        0,
+        1
+      ]
+    }
+  ],
+  "assetId": "sf.render.tidal-engine-lod1",
+  "collisions": [
+    {
+      "id": "sf.render.tidal-engine-lod1.collision",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.collision-hull",
+      "reference": "COLLISION_HULL"
+    }
+  ],
+  "compiler": {
+    "name": "spaceface-render-package-compiler",
+    "version": "1.0.0"
+  },
+  "contentHash": "ff9358d24ca62463e9c54aed164190843c181136240553d737851952613c65ee",
+  "dynamicGroups": [
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-hook-drive-core.dynamic",
+      "kind": "dynamic-surface",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.lod0-hook-drive-core"
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-hook-nav-port.dynamic",
+      "kind": "dynamic-surface",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.lod0-hook-nav-port"
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-hook-nav-starboard.dynamic",
+      "kind": "dynamic-surface",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.lod0-hook-nav-starboard"
+    }
+  ],
+  "geometry": [
+    {
+      "bounds": {
+        "max": [
+          33.47160339355469,
+          9.355442929355926,
+          33.461857074063836
+        ],
+        "min": [
+          -33.460052490234375,
+          -8.29513351926071,
+          -33.4616281922279
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "63b84598f5e5e19116187641415b95e9cda5ff883bffc91e8a425da42bf0eec7",
+      "id": "sf.render.tidal-engine-lod1.mesh.collision-hull.primitive.0",
+      "indexCount": 900,
+      "indexed": true,
+      "materialHash": null,
+      "materialPipelineKey": "non-render",
+      "meshName": "COLLISION_HULL.001",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.collision-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 880
+    },
+    {
+      "bounds": {
+        "max": [
+          33.249610900878906,
+          8.79753577254073,
+          33.25
+        ],
+        "min": [
+          -33.249610900878906,
+          -1.301042909839314,
+          -33.24922180175781
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "7ae3f91b9fefe5201c19bd26ce4a0c7e8ecff4c45757ea41f726e0f885d45964",
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-armor.primitive.0",
+      "indexCount": 4314,
+      "indexed": true,
+      "materialHash": "98c714831c47af65c0245297896a1404297eb8ed17c29bcac74d1f88c9ab3f91",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Armor.001",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.lod0-armor",
+      "primitiveIndex": 0,
+      "vertexCount": 1446
+    },
+    {
+      "bounds": {
+        "max": [
+          24.341986407721983,
+          9.356130612377834,
+          24.337265014648438
+        ],
+        "min": [
+          -24.341986407721983,
+          1.8660600061371801,
+          -24.358596801757812
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "ce3d7d24ef8511f37ba759481a50870e855365dd56049697d0eaa85a9f8d6bc2",
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-beacon-amber.primitive.0",
+      "indexCount": 702,
+      "indexed": true,
+      "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Beacon_Amber.001",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.lod0-beacon-amber",
+      "primitiveIndex": 0,
+      "vertexCount": 390
+    },
+    {
+      "bounds": {
+        "max": [
+          1.539564139189593,
+          5.000441556621974,
+          1.5942625626921654
+        ],
+        "min": [
+          -1.5396442292057195,
+          4.300373548816259,
+          -1.541211523115635
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "b180d5eb9fccf254ad4b14b87bdceb4bdbe19d36c1e78d940ce4ed0d295215c0",
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-hook-drive-core.primitive.0",
+      "indexCount": 45,
+      "indexed": true,
+      "materialHash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_HOOK_DRIVE_CORE.001",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.lod0-hook-drive-core",
+      "primitiveIndex": 0,
+      "vertexCount": 19
+    },
+    {
+      "bounds": {
+        "max": [
+          23.200000762939453,
+          8.84000705742045,
+          -0.9999992847442627
+        ],
+        "min": [
+          22.799999237060547,
+          8.559992561109823,
+          -1.400000810623169
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "1de8480f5d765bac02e0245c79e7703674f8d7a68aaa439a1614958bf5395a5b",
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-hook-nav-port.primitive.0",
+      "indexCount": 36,
+      "indexed": true,
+      "materialHash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_HOOK_NAV_PORT.001",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.lod0-hook-nav-port",
+      "primitiveIndex": 0,
+      "vertexCount": 24
+    },
+    {
+      "bounds": {
+        "max": [
+          23.200000762939453,
+          8.84000705742045,
+          1.400000810623169
+        ],
+        "min": [
+          22.799999237060547,
+          8.559992561109823,
+          0.9999992847442627
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "6848917e41222463d597c0439f3f8e74f2c5dfb6499e115ecbfd2c99d57b803a",
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-hook-nav-starboard.primitive.0",
+      "indexCount": 36,
+      "indexed": true,
+      "materialHash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_HOOK_NAV_STARBOARD.001",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.lod0-hook-nav-starboard",
+      "primitiveIndex": 0,
+      "vertexCount": 24
+    },
+    {
+      "bounds": {
+        "max": [
+          32.49962043762207,
+          8.285680948631093,
+          32.5
+        ],
+        "min": [
+          -32.5062198638916,
+          -8.285679994956777,
+          -32.50584030151367
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "b79a998a2531301ca388d323c957967ecfb08a8b65a93be5eb473351f928da9e",
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-hull.primitive.0",
+      "indexCount": 3096,
+      "indexed": true,
+      "materialHash": "4ad1f8c4f073a4c4791d6d15db3e50ed2ac2c1fb6f27bed13f6b65d3cc15984a",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Hull.001",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.lod0-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 797
+    },
+    {
+      "bounds": {
+        "max": [
+          19.774999618530273,
+          7.36105088231241,
+          19.774999618530273
+        ],
+        "min": [
+          -19.774999618530273,
+          6.998948774364836,
+          -19.774999618530273
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "252ef593a15d095229168bcbc8c03bd15d88d54522486258e55f58fee06cae19",
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-lights-cyan-pull.primitive.0",
+      "indexCount": 1152,
+      "indexed": true,
+      "materialHash": "508d9824815fb1296cccd5460fd484aa2eed3a81d67ce5556532883b8883db89",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Lights_Cyan_pull.001",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.lod0-lights-cyan-pull",
+      "primitiveIndex": 0,
+      "vertexCount": 768
+    },
+    {
+      "bounds": {
+        "max": [
+          32.54999923706055,
+          5.025350399604131,
+          32.54999923706055
+        ],
+        "min": [
+          -32.54999923706055,
+          0.20150945306749257,
+          -32.54999923706055
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "fa3f90e3b74f2eeb3dcae73dd2b89b7c33c472698ba18973d32aaed17599bc88",
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-lights-cyan.primitive.0",
+      "indexCount": 1836,
+      "indexed": true,
+      "materialHash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Lights_Cyan.001",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.lod0-lights-cyan",
+      "primitiveIndex": 0,
+      "vertexCount": 1036
+    },
+    {
+      "bounds": {
+        "max": [
+          24.444364547729492,
+          9.042362323579898,
+          24.432498056327514
+        ],
+        "min": [
+          -24.444448471069336,
+          -4.184339156923404,
+          -24.432442743217162
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "47e4e7db181ce84df07fdb4b9af3c9b9875159790763ec3adfd310d6d6451e98",
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-mechanical.primitive.0",
+      "indexCount": 7128,
+      "indexed": true,
+      "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Mechanical.001",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.lod0-mechanical",
+      "primitiveIndex": 0,
+      "vertexCount": 3827
+    },
+    {
+      "bounds": {
+        "max": [
+          32.80891036987305,
+          8.602911745366475,
+          32.80891036987305
+        ],
+        "min": [
+          -32.80891036987305,
+          -7.697911058720967,
+          -32.80891036987305
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "dc5bf5df5d2d6d7b1a1ebcf9b19ae16e8e0d56be7cc2deada480b357bd26a648",
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-mechanicaldark.primitive.0",
+      "indexCount": 3291,
+      "indexed": true,
+      "materialHash": "35a5f6c27eec749e8df68d00c5f993e9a0832458a52b7ff36afe4c7a034e29d9",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_MechanicalDark.001",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.lod0-mechanicaldark",
+      "primitiveIndex": 0,
+      "vertexCount": 2093
+    },
+    {
+      "bounds": {
+        "max": [
+          33.35000228881836,
+          5.654952480679164,
+          33.35000228881836
+        ],
+        "min": [
+          -33.35000228881836,
+          -0.6065061234289497,
+          -33.35000228881836
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "c49cc0ec44f2addba598613ca48756e919280f13f5d673d167977e213a5d88d1",
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-warning.primitive.0",
+      "indexCount": 1746,
+      "indexed": true,
+      "materialHash": "e66ed1b05b191545f93523471c609576efb59890e90a8c5da75ccac6ac4180ee",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Warning.001",
+      "nodeId": "sf.render.tidal-engine-lod1.mesh.lod0-warning",
+      "primitiveIndex": 0,
+      "vertexCount": 927
+    }
+  ],
+  "hlods": [],
+  "kind": "ship",
+  "lods": [],
+  "materials": [
+    {
+      "hash": "35a5f6c27eec749e8df68d00c5f993e9a0832458a52b7ff36afe4c7a034e29d9",
+      "id": "material:35a5f6c27eec749e8df68d00",
+      "name": "Material_MechanicalDark",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
+      "id": "material:35c00bfb4e1adf84176a4a79",
+      "name": "Material_Emissive_Amber",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "4ad1f8c4f073a4c4791d6d15db3e50ed2ac2c1fb6f27bed13f6b65d3cc15984a",
+      "id": "material:4ad1f8c4f073a4c4791d6d15",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "508d9824815fb1296cccd5460fd484aa2eed3a81d67ce5556532883b8883db89",
+      "id": "material:508d9824815fb1296cccd546",
+      "name": "Material_Emissive_Cyan_pull",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "id": "material:6a5417b004bdbc8e05e1f1ee",
+      "name": "Material_Emissive_NavRed",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
+      "id": "material:7dbce0f058ce69aeee64664b",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
+      "id": "material:85add90c89b799ae69ad3e2f",
+      "name": "Material_Emissive_Cyan",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "98c714831c47af65c0245297896a1404297eb8ed17c29bcac74d1f88c9ab3f91",
+      "id": "material:98c714831c47af65c0245297",
+      "name": "Material_Armor",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+      "id": "material:cec17a80b2afb25553594f50",
+      "name": "Material_Emissive_NavGreen",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "e66ed1b05b191545f93523471c609576efb59890e90a8c5da75ccac6ac4180ee",
+      "id": "material:e66ed1b05b191545f9352347",
+      "name": "Material_Warning",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+      "id": "material:f64dcbc7e999cc81995955b9",
+      "name": "Material_Thruster",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    }
+  ],
+  "nodes": [
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.collision-hull",
+      "localTransform": [
+        33.46582794189453,
+        0,
+        0,
+        0,
+        0,
+        33.46582794189453,
+        0,
+        0,
+        0,
+        0,
+        33.46582794189453,
+        0,
+        0.00577545166015625,
+        0.5301547050476074,
+        0.00011444091796875,
+        1
+      ],
+      "materialPipelineKey": "non-render",
+      "mergeBoundary": "COLLISION_HULL",
+      "nodeName": "COLLISION_HULL",
+      "nodePath": [
+        0,
+        0
+      ],
+      "parentId": "sf.render.tidal-engine-lod1.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.tidal-engine-lod1.body",
+      "worldTransform": [
+        33.46582794189453,
+        0,
+        0,
+        0,
+        0,
+        33.46582794189453,
+        0,
+        0,
+        0,
+        0,
+        33.46582794189453,
+        0,
+        0.00577545166015625,
+        0.5301547050476074,
+        0.00011444091796875,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-armor",
+      "localTransform": [
+        33.249610900878906,
+        0,
+        0,
+        0,
+        0,
+        33.249610900878906,
+        0,
+        0,
+        0,
+        0,
+        33.249610900878906,
+        0,
+        0,
+        3.748246431350708,
+        0.00038909912109375,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Armor",
+      "nodeName": "LOD0_Armor",
+      "nodePath": [
+        0,
+        1
+      ],
+      "parentId": "sf.render.tidal-engine-lod1.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.tidal-engine-lod1.body",
+      "worldTransform": [
+        33.249610900878906,
+        0,
+        0,
+        0,
+        0,
+        33.249610900878906,
+        0,
+        0,
+        0,
+        0,
+        33.249610900878906,
+        0,
+        0,
+        3.748246431350708,
+        0.00038909912109375,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-beacon-amber",
+      "localTransform": [
+        24.347930908203125,
+        0,
+        0,
+        0,
+        0,
+        24.347930908203125,
+        0,
+        0,
+        0,
+        0,
+        24.347930908203125,
+        0,
+        0,
+        5.611095309257507,
+        -0.0106658935546875,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Beacon_Amber",
+      "nodeName": "LOD0_Beacon_Amber",
+      "nodePath": [
+        0,
+        2
+      ],
+      "parentId": "sf.render.tidal-engine-lod1.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.tidal-engine-lod1.body",
+      "worldTransform": [
+        24.347930908203125,
+        0,
+        0,
+        0,
+        0,
+        24.347930908203125,
+        0,
+        0,
+        0,
+        0,
+        24.347930908203125,
+        0,
+        0,
+        5.611095309257507,
+        -0.0106658935546875,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-hook-drive-core",
+      "localTransform": [
+        1.5677370429039001,
+        0,
+        0,
+        0,
+        0,
+        1.5677370429039001,
+        0,
+        0,
+        0,
+        0,
+        1.5677370429039001,
+        0,
+        -0.000040045008063316345,
+        4.650407552719116,
+        0.02652551978826523,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_HOOK_DRIVE_CORE",
+      "nodeName": "LOD0_HOOK_DRIVE_CORE",
+      "nodePath": [
+        0,
+        3
+      ],
+      "parentId": "sf.render.tidal-engine-lod1.root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.tidal-engine-lod1.body",
+      "worldTransform": [
+        1.5677370429039001,
+        0,
+        0,
+        0,
+        0,
+        1.5677370429039001,
+        0,
+        0,
+        0,
+        0,
+        1.5677370429039001,
+        0,
+        -0.000040045008063316345,
+        4.650407552719116,
+        0.02652551978826523,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-hook-nav-port",
+      "localTransform": [
+        0.20000076293945312,
+        0,
+        0,
+        0,
+        0,
+        0.20000076293945312,
+        0,
+        0,
+        0,
+        0,
+        0.20000076293945312,
+        0,
+        23,
+        8.699999809265137,
+        -1.2000000476837158,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+      "nodeName": "LOD0_HOOK_NAV_PORT",
+      "nodePath": [
+        0,
+        4
+      ],
+      "parentId": "sf.render.tidal-engine-lod1.root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.tidal-engine-lod1.body",
+      "worldTransform": [
+        0.20000076293945312,
+        0,
+        0,
+        0,
+        0,
+        0.20000076293945312,
+        0,
+        0,
+        0,
+        0,
+        0.20000076293945312,
+        0,
+        23,
+        8.699999809265137,
+        -1.2000000476837158,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-hook-nav-starboard",
+      "localTransform": [
+        0.20000076293945312,
+        0,
+        0,
+        0,
+        0,
+        0.20000076293945312,
+        0,
+        0,
+        0,
+        0,
+        0.20000076293945312,
+        0,
+        23,
+        8.699999809265137,
+        1.2000000476837158,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+      "nodeName": "LOD0_HOOK_NAV_STARBOARD",
+      "nodePath": [
+        0,
+        5
+      ],
+      "parentId": "sf.render.tidal-engine-lod1.root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.tidal-engine-lod1.body",
+      "worldTransform": [
+        0.20000076293945312,
+        0,
+        0,
+        0,
+        0,
+        0.20000076293945312,
+        0,
+        0,
+        0,
+        0,
+        0.20000076293945312,
+        0,
+        23,
+        8.699999809265137,
+        1.2000000476837158,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-hull",
+      "localTransform": [
+        32.502920150756836,
+        0,
+        0,
+        0,
+        0,
+        32.502920150756836,
+        0,
+        0,
+        0,
+        0,
+        32.502920150756836,
+        0,
+        -0.003299713134765625,
+        4.76837158203125e-7,
+        -0.0029201507568359375,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Hull",
+      "nodeName": "LOD0_Hull",
+      "nodePath": [
+        0,
+        6
+      ],
+      "parentId": "sf.render.tidal-engine-lod1.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.tidal-engine-lod1.body",
+      "worldTransform": [
+        32.502920150756836,
+        0,
+        0,
+        0,
+        0,
+        32.502920150756836,
+        0,
+        0,
+        0,
+        0,
+        32.502920150756836,
+        0,
+        -0.003299713134765625,
+        4.76837158203125e-7,
+        -0.0029201507568359375,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-lights-cyan",
+      "localTransform": [
+        32.54999923706055,
+        0,
+        0,
+        0,
+        0,
+        32.54999923706055,
+        0,
+        0,
+        0,
+        0,
+        32.54999923706055,
+        0,
+        0,
+        2.6134299263358116,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Lights_Cyan",
+      "nodeName": "LOD0_Lights_Cyan",
+      "nodePath": [
+        0,
+        7
+      ],
+      "parentId": "sf.render.tidal-engine-lod1.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.tidal-engine-lod1.body",
+      "worldTransform": [
+        32.54999923706055,
+        0,
+        0,
+        0,
+        0,
+        32.54999923706055,
+        0,
+        0,
+        0,
+        0,
+        32.54999923706055,
+        0,
+        0,
+        2.6134299263358116,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-lights-cyan-pull",
+      "localTransform": [
+        19.774999618530273,
+        0,
+        0,
+        0,
+        0,
+        19.774999618530273,
+        0,
+        0,
+        0,
+        0,
+        19.774999618530273,
+        0,
+        0,
+        7.179999828338623,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Lights_Cyan_pull",
+      "nodeName": "LOD0_Lights_Cyan_pull",
+      "nodePath": [
+        0,
+        8
+      ],
+      "parentId": "sf.render.tidal-engine-lod1.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.tidal-engine-lod1.body",
+      "worldTransform": [
+        19.774999618530273,
+        0,
+        0,
+        0,
+        0,
+        19.774999618530273,
+        0,
+        0,
+        0,
+        0,
+        19.774999618530273,
+        0,
+        0,
+        7.179999828338623,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-mechanical",
+      "localTransform": [
+        24.444406509399414,
+        0,
+        0,
+        0,
+        0,
+        24.444406509399414,
+        0,
+        0,
+        0,
+        0,
+        24.444406509399414,
+        0,
+        -0.000041961669921875,
+        2.429011583328247,
+        0.00002765655517578125,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Mechanical",
+      "nodeName": "LOD0_Mechanical",
+      "nodePath": [
+        0,
+        9
+      ],
+      "parentId": "sf.render.tidal-engine-lod1.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.tidal-engine-lod1.body",
+      "worldTransform": [
+        24.444406509399414,
+        0,
+        0,
+        0,
+        0,
+        24.444406509399414,
+        0,
+        0,
+        0,
+        0,
+        24.444406509399414,
+        0,
+        -0.000041961669921875,
+        2.429011583328247,
+        0.00002765655517578125,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-mechanicaldark",
+      "localTransform": [
+        32.80891036987305,
+        0,
+        0,
+        0,
+        0,
+        32.80891036987305,
+        0,
+        0,
+        0,
+        0,
+        32.80891036987305,
+        0,
+        0,
+        0.4525003433227539,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_MechanicalDark",
+      "nodeName": "LOD0_MechanicalDark",
+      "nodePath": [
+        0,
+        10
+      ],
+      "parentId": "sf.render.tidal-engine-lod1.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.tidal-engine-lod1.body",
+      "worldTransform": [
+        32.80891036987305,
+        0,
+        0,
+        0,
+        0,
+        32.80891036987305,
+        0,
+        0,
+        0,
+        0,
+        32.80891036987305,
+        0,
+        0,
+        0.4525003433227539,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.mesh.lod0-warning",
+      "localTransform": [
+        33.35000228881836,
+        0,
+        0,
+        0,
+        0,
+        33.35000228881836,
+        0,
+        0,
+        0,
+        0,
+        33.35000228881836,
+        0,
+        0,
+        2.524223178625107,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Warning",
+      "nodeName": "LOD0_Warning",
+      "nodePath": [
+        0,
+        11
+      ],
+      "parentId": "sf.render.tidal-engine-lod1.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.tidal-engine-lod1.body",
+      "worldTransform": [
+        33.35000228881836,
+        0,
+        0,
+        0,
+        0,
+        33.35000228881836,
+        0,
+        0,
+        0,
+        0,
+        33.35000228881836,
+        0,
+        0,
+        2.524223178625107,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.tidal-engine-lod1.root",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "asset-root",
+      "nodeName": "TIDAL_ENGINE_LOD1_ROOT",
+      "nodePath": [
+        0
+      ],
+      "parentId": null,
+      "role": "immutable",
+      "spatialClusterId": "sf.render.tidal-engine-lod1.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    }
+  ],
+  "provenance": {
+    "semantics": {
+      "sha256": "eabe54e779d65511cd4cba7dd5304ce3e4cb63504700430d127946eb9215309d"
+    },
+    "sourceGlb": {
+      "bytes": 504972,
+      "sha256": "0109d85cae7dfa0b11410af76a2f4532e283f3ec134642798d51c80ce66c9d72",
+      "uri": "tidal_engine_lod1.glb"
+    },
+    "sourceManifest": {
+      "bytes": 11862,
+      "sha256": "1ff08f069c33eab9600f8c544cfda931f57581df441bb225d79d7a2d2dfd2b0a",
+      "uri": "assets/ships/render-packages/inputs/tidal-engine-lod1.json"
+    }
+  },
+  "render": {
+    "bytes": 509488,
+    "sha256": "bc7d1294f1a91ed37fee4868191ecba3cbcc6021091ba9f80e74052a719efcb5",
+    "uri": "render.glb"
+  },
+  "runtime": {
+    "bounds": {
+      "center": [
+        0.00577545166015625,
+        0.5304985465585617,
+        0.00011444091796875
+      ],
+      "max": [
+        33.47160339355469,
+        9.356130612377834,
+        33.461857074063836
+      ],
+      "min": [
+        -33.460052490234375,
+        -8.29513351926071,
+        -33.4616281922279
+      ],
+      "size": [
+        66.93165588378906,
+        17.651264131638545,
+        66.92348526629173
+      ]
+    },
+    "hidden": [
+      2
+    ],
+    "legacyPart": false,
+    "markers": [
+      {
+        "matrix": [
+          1.5677370429039001,
+          0,
+          0,
+          0,
+          0,
+          1.5677370429039001,
+          0,
+          0,
+          0,
+          0,
+          1.5677370429039001,
+          0,
+          -0.000040045008063316345,
+          4.650407552719116,
+          0.02652551978826523,
+          1
+        ],
+        "name": "LOD0_HOOK_DRIVE_CORE",
+        "planIndex": 5,
+        "tags": {
+          "drive": "core",
+          "lod": "lod0"
+        },
+        "userData": {
+          "name": "LOD0_HOOK_DRIVE_CORE",
+          "spaceface": {
+            "drive": "core"
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_HOOK_DRIVE_CORE",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.mesh.lod0-hook-drive-core"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.20000076293945312,
+          0,
+          0,
+          0,
+          0,
+          0.20000076293945312,
+          0,
+          0,
+          0,
+          0,
+          0.20000076293945312,
+          0,
+          23,
+          8.699999809265137,
+          -1.2000000476837158,
+          1
+        ],
+        "name": "LOD0_HOOK_NAV_PORT",
+        "planIndex": 7,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod0"
+        },
+        "userData": {
+          "name": "LOD0_HOOK_NAV_PORT",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_HOOK_NAV_PORT",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.mesh.lod0-hook-nav-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.20000076293945312,
+          0,
+          0,
+          0,
+          0,
+          0.20000076293945312,
+          0,
+          0,
+          0,
+          0,
+          0.20000076293945312,
+          0,
+          23,
+          8.699999809265137,
+          1.2000000476837158,
+          1
+        ],
+        "name": "LOD0_HOOK_NAV_STARBOARD",
+        "planIndex": 9,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod0"
+        },
+        "userData": {
+          "name": "LOD0_HOOK_NAV_STARBOARD",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_HOOK_NAV_STARBOARD",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.mesh.lod0-hook-nav-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          5.336000442504883,
+          0.5290560722351074,
+          0,
+          1
+        ],
+        "name": "SOCKET_Camera_Focus",
+        "planIndex": 17,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "camera"
+        },
+        "userData": {
+          "name": "SOCKET_Camera_Focus",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "camera",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Camera_Focus",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.anchor.socket-camera-focus"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          -8.23688793182373,
+          0,
+          1
+        ],
+        "name": "SOCKET_Cargo_Ventral",
+        "planIndex": 18,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            -1,
+            0
+          ],
+          "socketRole": "cargo"
+        },
+        "userData": {
+          "name": "SOCKET_Cargo_Ventral",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              -1,
+              0
+            ],
+            "role": "cargo",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Cargo_Ventral",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.anchor.socket-cargo-ventral"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0.20000000298023224,
+          0,
+          0,
+          1
+        ],
+        "name": "SOCKET_Engine_Main",
+        "planIndex": 19,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "engine"
+        },
+        "userData": {
+          "name": "SOCKET_Engine_Main",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "engine",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Engine_Main",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.anchor.socket-engine-main"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          32.85000228881836,
+          0.37905606627464294,
+          0,
+          1
+        ],
+        "name": "SOCKET_Mining_Front",
+        "planIndex": 20,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "mining"
+        },
+        "userData": {
+          "name": "SOCKET_Mining_Front",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "mining",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Mining_Front",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.anchor.socket-mining-front"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0.5290560722351074,
+          -20.01000213623047,
+          1
+        ],
+        "name": "SOCKET_RCS_Port",
+        "planIndex": 21,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            0,
+            -1
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_RCS_Port",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              0,
+              -1
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_RCS_Port",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.anchor.socket-rcs-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0.5290560722351074,
+          20.01000213623047,
+          1
+        ],
+        "name": "SOCKET_RCS_Starboard",
+        "planIndex": 22,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            0,
+            1
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_RCS_Starboard",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              0,
+              1
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_RCS_Starboard",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.anchor.socket-rcs-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -14.67400074005127,
+          4.672500133514404,
+          0,
+          1
+        ],
+        "name": "SOCKET_Tether_Massline",
+        "planIndex": 23,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "attachment"
+        },
+        "userData": {
+          "name": "SOCKET_Tether_Massline",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "attachment",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Tether_Massline",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.anchor.socket-tether-massline"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -33.45000076293945,
+          0,
+          0,
+          1
+        ],
+        "name": "SOCKET_Trail_Main",
+        "planIndex": 24,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_Trail_Main",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Trail_Main",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.anchor.socket-trail-main"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -33.45000076293945,
+          0,
+          -8.33750057220459,
+          1
+        ],
+        "name": "SOCKET_Trail_Port",
+        "planIndex": 25,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_Trail_Port",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Trail_Port",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.anchor.socket-trail-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -33.45000076293945,
+          0,
+          8.33750057220459,
+          1
+        ],
+        "name": "SOCKET_Trail_Starboard",
+        "planIndex": 26,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_Trail_Starboard",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Trail_Starboard",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.anchor.socket-trail-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          9.295000076293945,
+          0,
+          1
+        ],
+        "name": "SOCKET_Utility_Dorsal",
+        "planIndex": 27,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            1,
+            0
+          ],
+          "socketRole": "utility"
+        },
+        "userData": {
+          "name": "SOCKET_Utility_Dorsal",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              1,
+              0
+            ],
+            "role": "utility",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Utility_Dorsal",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.anchor.socket-utility-dorsal"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          32.95000076293945,
+          0.5290560722351074,
+          0,
+          1
+        ],
+        "name": "SOCKET_Weapon_Front",
+        "planIndex": 28,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "weapon"
+        },
+        "userData": {
+          "name": "SOCKET_Weapon_Front",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "weapon",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Weapon_Front",
+            "recordIds": [
+              "sf.render.tidal-engine-lod1.anchor.socket-weapon-front"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      }
+    ],
+    "materialProfileRoles": {
+      "drive": 1,
+      "hull": 2,
+      "mechanical": 3,
+      "signal": 5,
+      "warning": 1
+    },
+    "materialProfiles": [
+      {
+        "allowTextures": false,
+        "planIndex": 2,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 3,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 4,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 6,
+        "role": "drive"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 8,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 10,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 11,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 12,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 13,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 14,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 15,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 16,
+        "role": "warning"
+      }
+    ],
+    "nodeCount": 29,
+    "primitives": [
+      {
+        "canopy": false,
+        "matrix": [
+          33.249610900878906,
+          0,
+          0,
+          0,
+          0,
+          33.249610900878906,
+          0,
+          0,
+          0,
+          0,
+          33.249610900878906,
+          0,
+          0,
+          3.748246431350708,
+          0.00038909912109375,
+          1
+        ],
+        "name": "LOD0_Armor",
+        "planIndex": 3,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          24.347930908203125,
+          0,
+          0,
+          0,
+          0,
+          24.347930908203125,
+          0,
+          0,
+          0,
+          0,
+          24.347930908203125,
+          0,
+          0,
+          5.611095309257507,
+          -0.0106658935546875,
+          1
+        ],
+        "name": "LOD0_Beacon_Amber",
+        "planIndex": 4,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.5677370429039001,
+          0,
+          0,
+          0,
+          0,
+          1.5677370429039001,
+          0,
+          0,
+          0,
+          0,
+          1.5677370429039001,
+          0,
+          -0.000040045008063316345,
+          4.650407552719116,
+          0.02652551978826523,
+          1
+        ],
+        "name": "LOD0_HOOK_DRIVE_CORE001",
+        "planIndex": 6,
+        "tags": {
+          "canopy": false,
+          "drive": "core",
+          "driveAnchorMatrix": [
+            1.5677370429039001,
+            0,
+            0,
+            0,
+            0,
+            1.5677370429039001,
+            0,
+            0,
+            0,
+            0,
+            1.5677370429039001,
+            0,
+            -0.000040045008063316345,
+            4.650407552719116,
+            0.02652551978826523,
+            1
+          ],
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.20000076293945312,
+          0,
+          0,
+          0,
+          0,
+          0.20000076293945312,
+          0,
+          0,
+          0,
+          0,
+          0.20000076293945312,
+          0,
+          23,
+          8.699999809265137,
+          -1.2000000476837158,
+          1
+        ],
+        "name": "LOD0_HOOK_NAV_PORT001",
+        "planIndex": 8,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.20000076293945312,
+          0,
+          0,
+          0,
+          0,
+          0.20000076293945312,
+          0,
+          0,
+          0,
+          0,
+          0.20000076293945312,
+          0,
+          23,
+          8.699999809265137,
+          1.2000000476837158,
+          1
+        ],
+        "name": "LOD0_HOOK_NAV_STARBOARD001",
+        "planIndex": 10,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          32.502920150756836,
+          0,
+          0,
+          0,
+          0,
+          32.502920150756836,
+          0,
+          0,
+          0,
+          0,
+          32.502920150756836,
+          0,
+          -0.003299713134765625,
+          4.76837158203125e-7,
+          -0.0029201507568359375,
+          1
+        ],
+        "name": "LOD0_Hull",
+        "planIndex": 11,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          32.54999923706055,
+          0,
+          0,
+          0,
+          0,
+          32.54999923706055,
+          0,
+          0,
+          0,
+          0,
+          32.54999923706055,
+          0,
+          0,
+          2.6134299263358116,
+          0,
+          1
+        ],
+        "name": "LOD0_Lights_Cyan",
+        "planIndex": 12,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          19.774999618530273,
+          0,
+          0,
+          0,
+          0,
+          19.774999618530273,
+          0,
+          0,
+          0,
+          0,
+          19.774999618530273,
+          0,
+          0,
+          7.179999828338623,
+          0,
+          1
+        ],
+        "name": "LOD0_Lights_Cyan_pull",
+        "planIndex": 13,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          24.444406509399414,
+          0,
+          0,
+          0,
+          0,
+          24.444406509399414,
+          0,
+          0,
+          0,
+          0,
+          24.444406509399414,
+          0,
+          -0.000041961669921875,
+          2.429011583328247,
+          0.00002765655517578125,
+          1
+        ],
+        "name": "LOD0_Mechanical",
+        "planIndex": 14,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          32.80891036987305,
+          0,
+          0,
+          0,
+          0,
+          32.80891036987305,
+          0,
+          0,
+          0,
+          0,
+          32.80891036987305,
+          0,
+          0,
+          0.4525003433227539,
+          0,
+          1
+        ],
+        "name": "LOD0_MechanicalDark",
+        "planIndex": 15,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          33.35000228881836,
+          0,
+          0,
+          0,
+          0,
+          33.35000228881836,
+          0,
+          0,
+          0,
+          0,
+          33.35000228881836,
+          0,
+          0,
+          2.524223178625107,
+          0,
+          1
+        ],
+        "name": "LOD0_Warning",
+        "planIndex": 16,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      }
+    ],
+    "schema": "spaceface.renderPackageRuntime.v1",
+    "slot": "hull",
+    "url": "assets/ships/release/parts/wholeships/tidal_engine_lod1.glb"
+  },
+  "runtimeHash": "47d4492f0080a56460fb2206c8da5d9845a670f0d9084c3fd9295e244cd707cd",
+  "schema": "spaceface.renderPackage.v1",
+  "spatialClusters": [
+    {
+      "bounds": {
+        "max": [
+          33.47160339355469,
+          9.356130612377834,
+          33.461857074063836
+        ],
+        "min": [
+          -33.460052490234375,
+          -8.29513351926071,
+          -33.4616281922279
+        ]
+      },
+      "id": "sf.render.tidal-engine-lod1.body",
+      "nodeIds": [
+        "sf.render.tidal-engine-lod1.mesh.collision-hull",
+        "sf.render.tidal-engine-lod1.mesh.lod0-armor",
+        "sf.render.tidal-engine-lod1.mesh.lod0-beacon-amber",
+        "sf.render.tidal-engine-lod1.mesh.lod0-hook-drive-core",
+        "sf.render.tidal-engine-lod1.mesh.lod0-hook-nav-port",
+        "sf.render.tidal-engine-lod1.mesh.lod0-hook-nav-starboard",
+        "sf.render.tidal-engine-lod1.mesh.lod0-hull",
+        "sf.render.tidal-engine-lod1.mesh.lod0-lights-cyan",
+        "sf.render.tidal-engine-lod1.mesh.lod0-lights-cyan-pull",
+        "sf.render.tidal-engine-lod1.mesh.lod0-mechanical",
+        "sf.render.tidal-engine-lod1.mesh.lod0-mechanicaldark",
+        "sf.render.tidal-engine-lod1.mesh.lod0-warning",
+        "sf.render.tidal-engine-lod1.root"
+      ]
+    }
+  ]
+}

@@ -296,6 +296,7 @@ export function materializeWaveBatch(ctx, request) {
   ));
 
   const feel = swarmFeel(ctx && ctx.state);
+  const bossDressing = lawArenaBossDressing(req.arenaId, req.enemyId, req.role);
   const spawnedIds = [];
   const reserved = [];
   let ingressPose = null;
@@ -357,7 +358,13 @@ export function materializeWaveBatch(ctx, request) {
       if (req.capitalBoss === true && typeof req.capitalEncounterId === 'string') {
         const hullActor = requireCapitalBossEncounter(req.capitalEncounterId).actors
           .find((actor) => actor && actor.role === 'capital_hull');
-        if (hullActor) stampCapitalHullStats(spec, hullActor);
+        if (hullActor) {
+          // Tidal Engine owns its body and radius even when an inherited capital score drives it.
+          const actor = bossDressing?.kind === 'tidal_engine'
+            ? { ...hullActor, bodyId: null, radius: spec.radius }
+            : hullActor;
+          stampCapitalHullStats(spec, actor);
+        }
       }
       if (req.swarm !== true && !pinned) {
         // R11 shared admission: live bodies + dormant field rocks + 2 s paths, then a
@@ -523,7 +530,6 @@ export function materializeWaveBatch(ctx, request) {
       }
       // THE BOSS RECORD travels with the body: every system that must know "is this hull a
       // boss" (bar, music, stagger, death, reward, rim) reads data.boss, stamped here once.
-      const bossDressing = lawArenaBossDressing(req.arenaId, req.enemyId, req.role);
       if (bossDressing) spec.data.bossDressing = bossDressing;
       if (req.champion === true || req.capitalBoss === true || bossDressing) {
         const scoreId = req.capitalBoss === true && typeof req.capitalEncounterId === 'string'

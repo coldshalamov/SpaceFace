@@ -13,6 +13,7 @@ import { ENEMY_BY_ID, ENEMY_TYPES } from '../data/enemies.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { SWARM_DROP_DEFS } from '../data/swarmDrops.js';
 import { SWARM_ARENA_LADDER } from '../data/swarmArenaLadder.js';
+import { arenaBossIdentityFor } from '../data/arenaBossIdentities.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { CAPITAL_BOSS_ENCOUNTERS } from '../data/encounters/capital-boss.js';
 import { ENCOUNTER_PRESENTATION_METADATA } from '../data/encounters/presentation.generated.js';
@@ -40,7 +41,9 @@ import { SWARM_BROOD_LATE_FAMILIES } from '../data/swarmBroodLate.js';
 import { SWARM_MACHINE_FAMILIES } from '../data/swarmMachine.js';
 import { registerManifestSource, manifestSourceKinds, manifestSourceRows } from '../core/manifestRegistry.js';
 import {
+  BOSS_HULL_BY_DRESSING_KIND,
   WHOLE_SHIP_FILE_BY_DEF_ID,
+  WHOLE_SHIP_LOD_FAMILY_BY_FILE,
   WHOLE_SHIP_FILE_BY_HOSTILE_ID,
   WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE,
 } from '../data/wholeShipVisualIdentity.js';
@@ -289,7 +292,16 @@ registerManifestSource('swarm.arenas', () => {
     }
   }
   for (const arena of COMBAT_LAB_ARENAS) {
-    rows.push(makeRow({ family: 'arena-set', id: arena.id, tier: 'sector', level: swarmArenaLevelId(arena.id) }));
+    const level = swarmArenaLevelId(arena.id);
+    rows.push(makeRow({ family: 'arena-set', id: arena.id, tier: 'sector', level }));
+    const bossKind = arenaBossIdentityFor(arena.id)?.dressing;
+    const hull = BOSS_HULL_BY_DRESSING_KIND[bossKind];
+    if (hull) {
+      rows.push(makeRow({
+        family: 'enemy-hull', id: bossKind, tier: 'sector', level,
+        files: Object.values(WHOLE_SHIP_LOD_FAMILY_BY_FILE[hull.file]),
+      }));
+    }
   }
   return rows;
 });
@@ -562,8 +574,7 @@ registerManifestSource('adventure.packs', () => ADVENTURE_PACKS.flatMap((pack) =
 /**
  * The Swarm manifest: hulls for every archetype any round, boss or escort can field, plus the
  * drops, wreck classes, arena debris and the arena sets themselves. `arenaId` narrows the arena
- * sets when the run's room is already chosen; hulls always cover the whole run (the room only
- * dresses a champion, it never adds a hull family).
+ * sets and their dedicated champion hulls when the run's room is already chosen.
  */
 export function swarmContentManifest({ maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE, arenaId = null, playerShipId = null } = {}) {
   const enemyIds = swarmRunEnemyIds(maxWave);

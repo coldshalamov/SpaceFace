@@ -615,6 +615,7 @@ async function measureRow(row) {
     const fitSpec = {
       entityRadius: size?.entityRadius || row.entityRadius,
       dockRadius: size?.dockRadius || row.dockRadius,
+      targetLength: row.targetLength,
       placeScale: row.placeScale,
     };
     const fit = packagedConvex?.fit || authoredCompound?.fit || (authoredPlace ? { scale: row.placeScale, offset: [0, 0, 0] }
@@ -660,6 +661,7 @@ async function measureRow(row) {
       const siblingFit = drawFit(row.fit === 'station' ? 'station' : row.fit, siblingBounds, {
         entityRadius: worst.entityRadius,
         dockRadius: worst.dockRadius,
+        targetLength: row.targetLength,
         placeScale: row.placeScale,
       });
       const siblingWorld = applyFit(siblingCloud, siblingFit);

@@ -9157,6 +9157,65 @@
       "note": "Fleet remaster production Leviathan. Live player flagship. Authored LOD0/1/2 on disk; LOD0 is the packaged live body. Not self-accepted."
     },
     {
+      "id": "wholeship_tidal_engine",
+      "assetId": "SF_WHOLESHIP_TIDAL_ENGINE",
+      "category": "wholeships",
+      "priority": "P0",
+      "file": "wholeships/tidal_engine.glb",
+      "lodFamily": {
+        "lod0": "wholeships/tidal_engine.glb",
+        "lod1": "wholeships/tidal_engine_lod1.glb",
+        "lod2": "wholeships/tidal_engine_lod2.glb"
+      },
+      "status": "integration_candidate",
+      "wiringStatus": "live_lagrange_crucible_boss",
+      "tris": 19788,
+      "bytes": 1396816,
+      "textureSize": 1024,
+      "tintable": {
+        "hull": "Material_Hull",
+        "dark": "Material_Armor",
+        "mechanical": "Material_Mechanical",
+        "thruster": "Material_Thruster"
+      },
+      "hooks": [
+        "HOOK_DRIVE_CORE"
+      ],
+      "sockets": [
+        "SOCKET_Camera_Focus",
+        "SOCKET_Cargo_Ventral",
+        "SOCKET_Engine_Main",
+        "SOCKET_Mining_Front",
+        "SOCKET_RCS_Port",
+        "SOCKET_RCS_Starboard",
+        "SOCKET_Tether_Massline",
+        "SOCKET_Trail_Main",
+        "SOCKET_Trail_Port",
+        "SOCKET_Trail_Starboard",
+        "SOCKET_Utility_Dorsal",
+        "SOCKET_Weapon_Front"
+      ],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          -33.47138977050781,
+          -8.293462753295898,
+          -33.47138977050781
+        ],
+        "max": [
+          33.47138977050781,
+          9.345000267028809,
+          33.47138977050781
+        ],
+        "dimensionsM": [
+          66.94277954101562,
+          17.638463020324707,
+          66.94277954101562
+        ]
+      },
+      "note": "Forge ring-and-core hull for the Tidal Engine in the Lagrange Crucible."
+    },
+    {
       "id": "wholeship_saucer_production_v1",
       "assetId": "SF_SAUCER_PRODUCTION_V1",
       "category": "wholeships",

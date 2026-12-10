@@ -60,7 +60,7 @@ export function drawFit(kind, model, spec) {
   const envelope = Math.max(sizeX, sizeY, sizeZ, 1e-6);
   if (kind === 'ship') {
     const radius = Math.max(0.1, Number(spec && spec.entityRadius) || 14);
-    const scale = (SHIP_HULL_TARGET_LENGTH / sizeX) * radius;
+    const scale = ((spec?.targetLength ?? SHIP_HULL_TARGET_LENGTH) / sizeX) * radius;
     return { scale, offset: [0, 0, 0] };
   }
   if (kind === 'station') {

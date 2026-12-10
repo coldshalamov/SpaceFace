@@ -116,7 +116,7 @@ const WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID = Object.freeze({
 const WHOLE_SHIP_LOD_FAMILY_BY_FILE = Object.freeze(Object.fromEntries([
   ['wholeships/ashline_dart.glb', Object.freeze({lod0:'wholeships/ashline_dart.glb',lod1:'wholeships/ashline_dart_lod1.glb',lod2:'wholeships/ashline_dart_lod2.glb'})],
   ['wholeships/ashline_rig.glb', Object.freeze({lod0:'wholeships/ashline_rig.glb',lod1:'wholeships/ashline_rig_lod1.glb',lod2:'wholeships/ashline_rig_lod2.glb'})],
-  ...['kilnback', 'scissorwake', 'towline_mara', 'towline_odo', 'towline_kit', 'pallet_jack', 'mothlight'].map((family) => [
+  ...['kilnback', 'scissorwake', 'towline_mara', 'towline_odo', 'towline_kit', 'pallet_jack', 'mothlight', 'tidal_engine'].map((family) => [
     `wholeships/${family}.glb`, Object.freeze({lod0:`wholeships/${family}.glb`,lod1:`wholeships/${family}_lod1.glb`,lod2:`wholeships/${family}_lod2.glb`}),
   ]),
   ['wholeships/ilex_ark.glb', Object.freeze({lod0:'wholeships/ilex_ark.glb',lod1:'wholeships/ilex_ark_lod1.glb',lod2:'wholeships/ilex_ark_lod2.glb'})],
@@ -426,9 +426,29 @@ function applyFactionWholeShipKit(entity, selection) {
 }
 
 
+/**
+ * Per-boss hull records. A law-arena boss carries `data.bossDressing.kind` from its arena
+ * `bossRole`; only a kind listed here replaces the shared hull body. Every other boss keeps
+ * the hull its enemy def already selects.
+ */
+export const BOSS_HULL_BY_DRESSING_KIND = Object.freeze({
+  // The Lagrange Crucible boss wears its own ring body; the kind is unique to that arena.
+  tidal_engine: Object.freeze({
+    file: 'wholeships/tidal_engine.glb',
+    assetId: 'SF_WHOLESHIP_TIDAL_ENGINE',
+  }),
+});
+
 /** Select ordinary families only; callers own any special-actor precedence. */
 export function ordinaryWholeShipVisualForEntity(entity, options = {}) {
   const data = entity && entity.data || {};
+  // The Lagrange boss's ring hull is chosen by its arena dressing kind, before the shared
+  // hostile/silhouette/def tables that would otherwise resolve the dreadnought body.
+  const bossKind = data.bossDressing && data.bossDressing.kind;
+  const bossHull = Object.hasOwn(BOSS_HULL_BY_DRESSING_KIND, bossKind) ? BOSS_HULL_BY_DRESSING_KIND[bossKind] : null;
+  if (bossHull) {
+    return liveWholeShipSelection(bossHull.file, bossHull.assetId, bossKind);
+  }
   // A captured cutter carries its authored identity as owned appearance. The
   // package-live gate still decides whether this body is safe to admit.
   if ((data.defId || data.hullDefId) === 'ship_hornet'

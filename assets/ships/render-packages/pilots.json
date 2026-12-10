@@ -10802,6 +10802,69 @@
         "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
         "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
       ]
+    },
+    {
+      "key": "tidal-engine",
+      "assetId": "sf.render.tidal-engine",
+      "runtimeAssetId": "SF_WHOLESHIP_TIDAL_ENGINE",
+      "kind": "ship",
+      "slot": "hull",
+      "releaseAssetId": "wholeship_tidal_engine",
+      "sourceUrl": "assets/ships/release/parts/wholeships/tidal_engine.glb",
+      "sceneRoot": true,
+      "dynamicNameIncludes": [
+        "HOOK_DRIVE",
+        "HOOK_NAV",
+        "HOOK_SECONDARY",
+        "HOOK_SENSOR",
+        "HOOK_ARMOR"
+      ],
+      "outputDir": "assets/ships/release/render-packages/tidal-engine",
+      "metadataUrl": "assets/ships/release/render-packages/tidal-engine/render-package.json",
+      "releaseSha256": "6b0227fed4ae8ff25fb11b4156642cf52390bced03093a05016f8c3db0ed805c",
+      "releaseBytes": 629944
+    },
+    {
+      "key": "tidal-engine-lod1",
+      "assetId": "sf.render.tidal-engine-lod1",
+      "runtimeAssetId": "SF_WHOLESHIP_TIDAL_ENGINE",
+      "kind": "ship",
+      "slot": "hull",
+      "releaseAssetId": "wholeship_tidal_engine_lod1",
+      "sourceUrl": "assets/ships/release/parts/wholeships/tidal_engine_lod1.glb",
+      "rootNode": "TIDAL_ENGINE_LOD1_ROOT",
+      "dynamicNameIncludes": [
+        "HOOK_DRIVE",
+        "HOOK_NAV",
+        "HOOK_SECONDARY",
+        "HOOK_SENSOR",
+        "HOOK_ARMOR"
+      ],
+      "outputDir": "assets/ships/release/render-packages/tidal-engine-lod1",
+      "metadataUrl": "assets/ships/release/render-packages/tidal-engine-lod1/render-package.json",
+      "releaseSha256": "0109d85cae7dfa0b11410af76a2f4532e283f3ec134642798d51c80ce66c9d72",
+      "releaseBytes": 504972
+    },
+    {
+      "key": "tidal-engine-lod2",
+      "assetId": "sf.render.tidal-engine-lod2",
+      "runtimeAssetId": "SF_WHOLESHIP_TIDAL_ENGINE",
+      "kind": "ship",
+      "slot": "hull",
+      "releaseAssetId": "wholeship_tidal_engine_lod2",
+      "sourceUrl": "assets/ships/release/parts/wholeships/tidal_engine_lod2.glb",
+      "rootNode": "TIDAL_ENGINE_LOD2_ROOT",
+      "dynamicNameIncludes": [
+        "HOOK_DRIVE",
+        "HOOK_NAV",
+        "HOOK_SECONDARY",
+        "HOOK_SENSOR",
+        "HOOK_ARMOR"
+      ],
+      "outputDir": "assets/ships/release/render-packages/tidal-engine-lod2",
+      "metadataUrl": "assets/ships/release/render-packages/tidal-engine-lod2/render-package.json",
+      "releaseSha256": "1eeaea59a1679fce7131682019875c93649e73092bad8c9671f7964188e4804e",
+      "releaseBytes": 423756
     }
   ]
 }

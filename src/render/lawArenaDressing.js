@@ -16,8 +16,8 @@
 //
 //   BOSS — the wave-10 boss of a law arena is a ROLE over the shared dreadnought hull
 //   (`bossRole` in the arena module); materializeWaveBatch stamps data.bossDressing with the
-//   role id. tidal_engine gets paired counter-rotating tide vanes around the spine; chain_tug
-//   gets the aft winch array; manifold_warden its four coolant arms; grid_tyrant a relay-drone
+//   role id. Tidal Engine uses its own Forge body. Chain Tug gets the aft winch array;
+//   Manifold Warden its four coolant arms; Grid Tyrant a relay-drone
 //   ring; the Asteroid Mill's seam_crusher wears the opposed grind wheels and their ore train;
 //   the Hive's queen_warden carries the brood clutch and its attendant ring. Same lifecycle
 //   contract as forgeRegentCrown.js: lazy bind under mesh.userData.hull, build-in, idle
@@ -62,7 +62,7 @@ import { freezeStaticChildMatrices } from './staticChildMatrices.js';
 
 const LAW_ARENA_IDS = new Set([LAGRANGE_ARENA_ID, CINDER_ARENA_ID, CRYO_ARENA_ID, STORM_ARENA_ID, MILL_ARENA_ID, HIVE_ARENA_ID]);
 const BOSS_DRESSING_KINDS = new Set([
-  'tidal_engine', 'chain_tug', 'manifold_warden', 'grid_tyrant', 'seam_crusher', 'queen_warden',
+  'chain_tug', 'manifold_warden', 'grid_tyrant', 'seam_crusher', 'queen_warden',
   'quarry_overseer', 'exchange_enforcer',
 ]);
 const ARENA_CHAMPION_DRESSING = Object.freeze({
@@ -991,74 +991,6 @@ function bossDressingKindFor(entity, arenaId = null) {
   return null;
 }
 
-/** Tidal Engine: sleek counter-rotating cyan-edged vane drums astride a low-profile armored spine + outboard intake cowls. */
-function buildTidalVanes(radiusWu, sink) {
-  const shared = sharedAssets();
-  const seamMat = cloneEmissive(shared.tideMat, sink);
-  seamMat.emissive.multiplyScalar(0.44);
-  const group = new THREE.Group();
-  group.name = 'tidal_engine_dressing';
-  const drums = [];
-  const drumGeo = shared.cylGeo;
-  const paddlePose = new THREE.Object3D();
-  paddlePose.scale.set(radiusWu * 0.075, radiusWu * 0.14, radiusWu * 0.042);
-  const tipOffset = new THREE.Matrix4().makeScale(0.76, 0.09, 0.58).setPosition(0, 0.517, 0);
-  const tipMatrix = new THREE.Matrix4();
-  // Low-profile dark armored dorsal saddle rail hugging the dreadnought spine.
-  const spine = mesh(shared.boxGeo, shared.darkMat, 'tidal_engine_spine');
-  spine.scale.set(radiusWu * 0.72, radiusWu * 0.11, radiusWu * 0.22);
-  spine.position.set(radiusWu * 0.04, radiusWu * 0.28, 0);
-  group.add(spine);
-  for (const side of [-1, 1]) {
-    const cowl = mesh(shared.boxGeo, shared.darkMat, 'tidal_engine_cowl');
-    cowl.scale.set(radiusWu * 0.52, radiusWu * 0.10, radiusWu * 0.15);
-    cowl.position.set(radiusWu * 0.04, radiusWu * 0.22, side * radiusWu * 0.48);
-    group.add(cowl);
-    const vent = mesh(shared.boxGeo, seamMat, 'tidal_engine_vent');
-    vent.scale.set(radiusWu * 0.36, radiusWu * 0.022, radiusWu * 0.026);
-    vent.position.set(radiusWu * 0.04, radiusWu * 0.272, side * radiusWu * 0.48);
-    group.add(vent);
-  }
-  for (const xOff of [0.26, -0.18]) {
-    const drum = new THREE.Group();
-    drum.name = 'tidal_vane_drum';
-    drum.position.set(radiusWu * xOff, radiusWu * 0.36, 0);
-    const core = mesh(drumGeo, shared.darkMat, 'tidal_vane_core');
-    core.rotation.z = Math.PI / 2; // axis -> X (nose axis)
-    const r = radiusWu * 0.22;
-    core.scale.set(0.11 * radiusWu, r, r);
-    drum.add(core);
-    const paddles = new THREE.InstancedMesh(shared.boxGeo, shared.vaneMat, 6);
-    const tips = new THREE.InstancedMesh(shared.boxGeo, seamMat, 6);
-    paddles.name = 'tidal_vane_paddle';
-    tips.name = 'tidal_vane_tip';
-    for (let i = 0; i < paddles.count; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      paddlePose.position.set(0, Math.cos(a) * r * 1.04, Math.sin(a) * r * 1.04);
-      paddlePose.rotation.x = a;
-      paddlePose.updateMatrix();
-      paddles.setMatrixAt(i, paddlePose.matrix);
-      tips.setMatrixAt(i, tipMatrix.multiplyMatrices(paddlePose.matrix, tipOffset));
-    }
-    for (const batch of [paddles, tips]) {
-      batch.userData.spacefaceSharedAsset = true;
-      batch.instanceMatrix.needsUpdate = true;
-      batch.computeBoundingSphere();
-      drum.add(batch);
-      // The boss owns the instance buffers as well as its cloned seam material.
-      sink.push(batch);
-    }
-    group.add(drum);
-    drums.push({ drum, dir: drums.length === 0 ? 1 : -1 });
-  }
-  const seam = mesh(shared.boxGeo, seamMat, 'tidal_engine_seam');
-  seam.position.set(radiusWu * 0.04, radiusWu * 0.34, 0);
-  seam.scale.set(radiusWu * 0.56, radiusWu * 0.022, radiusWu * 0.038);
-  group.add(seam);
-  markAnimated(...drums.map((d) => d.drum)); // driveBossDrums turns both vane drums
-  return { group, drums, seamMat };
-}
-
 /** Chain Tug: dark forged-iron aft winch gantry + flanked steel spools + swinging stern hoist & armored bow ram. */
 function buildChainTug(radiusWu, sink) {
   const shared = sharedAssets();
@@ -1530,7 +1462,6 @@ function buildExchangeEnforcer(radiusWu, sink) {
 }
 
 const BOSS_BUILDERS = {
-  tidal_engine: buildTidalVanes,
   chain_tug: buildChainTug,
   manifold_warden: buildManifoldWarden,
   grid_tyrant: buildGridTyrant,
@@ -1541,7 +1472,7 @@ const BOSS_BUILDERS = {
 };
 
 // Per-kind [normal, reduced] drum rates — the kind's own motion signature. Kinds absent
-// here ride the default vane rates (tidal_engine, manifold_warden both do).
+// here ride the default vane rates used by Manifold Warden.
 const VANE_SPIN = Object.freeze([VANE_RATE, VANE_RATE_REDUCED]);
 const BOSS_SPIN_RATES = Object.freeze({
   chain_tug: Object.freeze([WINCH_RATE, WINCH_RATE_REDUCED]),

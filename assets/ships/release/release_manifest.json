@@ -7091,6 +7091,48 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 228,
       "contractNodeCount": 82
+    },
+    {
+      "id": "wholeship_tidal_engine",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/tidal_engine.glb",
+      "release": "assets/ships/release/parts/wholeships/tidal_engine.glb",
+      "sourceSha256": "2dd98befdafae27073779f5a44b0e1c7f9e478f50e1710c6617d9644429e26b7",
+      "releaseSha256": "6b0227fed4ae8ff25fb11b4156642cf52390bced03093a05016f8c3db0ed805c",
+      "sourceBytes": 1396816,
+      "releaseBytes": 629944,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 44,
+      "contractNodeCount": 23
+    },
+    {
+      "id": "wholeship_tidal_engine_lod1",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/tidal_engine_lod1.glb",
+      "release": "assets/ships/release/parts/wholeships/tidal_engine_lod1.glb",
+      "sourceSha256": "d2049e75314c2fd2c60c57978e0ac58d04b3b3826aa59e0ff02b5e85ef34c136",
+      "releaseSha256": "0109d85cae7dfa0b11410af76a2f4532e283f3ec134642798d51c80ce66c9d72",
+      "sourceBytes": 855360,
+      "releaseBytes": 504972,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 44,
+      "contractNodeCount": 23
+    },
+    {
+      "id": "wholeship_tidal_engine_lod2",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/tidal_engine_lod2.glb",
+      "release": "assets/ships/release/parts/wholeships/tidal_engine_lod2.glb",
+      "sourceSha256": "165c00deafc81c9201c90862db17509b6a53a0e8775dd0975b1d5da4a10d0a12",
+      "releaseSha256": "1eeaea59a1679fce7131682019875c93649e73092bad8c9671f7964188e4804e",
+      "sourceBytes": 536992,
+      "releaseBytes": 423756,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 46,
+      "contractNodeCount": 23
     }
   ]
 }

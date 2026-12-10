@@ -21,6 +21,7 @@ import {
   liveWholeShipSelection,
   factionIdForVisual,
   ordinaryWholeShipVisualForEntity,
+  BOSS_HULL_BY_DRESSING_KIND,
 } from '../data/wholeShipVisualIdentity.js';
 import { lastShiftPackagedFile } from './lastShiftVisualIdentity.js';
 import { LAST_SHIFT, lastShiftBodyKey } from '../data/lastShift.js';
@@ -83,7 +84,7 @@ import { SHIPS } from '../data/ships.js';
 import { modelTruthMountFractions, modelTruthRow, modelTruthRowForEntity } from '../data/modelTruth.js';
 import { factionBerthById } from '../data/factionBerths.js';
 import { placeDrawScaleFromRow } from '../data/modelTruthMounts.js';
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_BY_ID, ENEMY_TYPES } from '../data/enemies.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { swarmRunEnemyIds } from './contentManifest.js';
 import { makeSwarmStockVisualSpec } from '../runtime/representativeCombatActors.js';
@@ -1476,7 +1477,7 @@ function authoredPreloadPlanKey(entity, options) {
     data.mothlightKey, data.mothlightLampId, data.kilnbackKey, data.kilnbackCaskId, data.capitalBodyId,
     data.authoredCharacter, data.redKiteActorId, data.worldRecordId,
     data.itinerary?.kind, data.itinerary?.role,
-    data.ceresWorkfleetRole, data.placeId,
+    data.ceresWorkfleetRole, data.placeId, data.bossDressing?.kind,
     fittings ? fittings.join(',') : '',
     options.forceWholeShipFile || '', options.lodLevel || '',
     options.requiredWholeShip === true ? '1' : '',
@@ -1937,6 +1938,7 @@ const WHOLE_SHIP_URLS = Object.freeze([
   ...Object.values(WHOLE_SHIP_FILE_BY_DEF_ID),
   ...Object.values(WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID).flatMap((family) => Object.values(family)),
   ...Object.values(WHOLE_SHIP_FILE_BY_HOSTILE_ID),
+  ...Object.values(BOSS_HULL_BY_DRESSING_KIND).flatMap((hull) => Object.values(WHOLE_SHIP_LOD_FAMILY_BY_FILE[hull.file])),
   ...Object.values(WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE),
   ...Object.values(SPAN_FACTION_KIT_BY_FACTION).map((kit) => kit.file),
   ...Object.values(WASP_FACTION_KIT_BY_FACTION).map((kit) => kit.file),
@@ -2129,6 +2131,10 @@ function placeStampEnvelopeBounds(entity, bounds, boundary) {
 
 /** Source-origin fit shared by raw and packaged Ceres hull composition. */
 export function wholeShipHullPlacement(record) {
+  // The ring's diameter is the full 120 WU at the boss's radius of 60.
+  if (record.assetId === BOSS_HULL_BY_DRESSING_KIND.tidal_engine.assetId) {
+    return { position: [0, 0, 0], targetLength: 2, label: 'Hull' };
+  }
   const towlineId = /^SF_SHIP_TOWLINE_(MARA|ODO|KIT)/.exec(String(record.assetId))?.[1]?.toLowerCase();
   const scale = towlineId ? 1 / towlineCrewRadius(towlineId)
     : String(record.assetId).startsWith('SF_SHIP_LAST_ARGUMENT') ? 1 / LAST_ARGUMENT_SPEC.radius
@@ -2319,6 +2325,27 @@ export function liveSolidGlbCatalog() {
       silhouette: enemy.silhouette || null,
       solid: true,
       packagedLive: !!(selection && selection.file),
+    });
+  }
+
+  // Keep this measurement separate from the shared dreadnought collision profile.
+  {
+    const hull = BOSS_HULL_BY_DRESSING_KIND.tidal_engine;
+    const selection = liveWholeShipSelection(hull.file, hull.assetId, 'tidal_engine');
+    const dreadnought = ENEMY_BY_ID.get('dreadnought_boss');
+    add({
+      id: selection.roleId,
+      family: 'enemy-hull',
+      file: selection.file,
+      lodFamily: selection.lodFamily,
+      fit: 'ship',
+      targetLength: wholeShipHullPlacement({ assetId: hull.assetId }).targetLength,
+      entityRadius: dreadnought.collisionRadius,
+      colliderKind: 'capsule',
+      proportionsKey: dreadnought.silhouette,
+      silhouette: dreadnought.silhouette,
+      solid: true,
+      packagedLive: true,
     });
   }
 
@@ -2748,6 +2775,7 @@ export function spawnablePackagedBodyPrewarmFiles() {
 export function spawnableShipArchetypePrewarmUrls() {
   return Object.freeze([
     ...Object.values(WHOLE_SHIP_FILE_BY_HOSTILE_ID),
+    ...Object.values(BOSS_HULL_BY_DRESSING_KIND).map((hull) => hull.file),
     ...Object.values(WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE),
     ...Object.values(SPAN_FACTION_KIT_BY_FACTION).map((kit) => kit.file),
     ...Object.values(WASP_FACTION_KIT_BY_FACTION).map((kit) => kit.file),
