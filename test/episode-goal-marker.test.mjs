@@ -161,3 +161,21 @@ test('priority: the tracked episode wins over an earlier table-order marker', ()
   assert.equal(source.episodeId, 'episode_sluice_run', 'tracking the sluice makes ITS gate the goal');
   assert.equal(source.kind, 'episode-gate');
 });
+
+test('precedence: a tracked ordinary contract is never pre-empted by an untracked accepted episode', () => {
+  // The HUD arrow's current mission is `tracked || active[0]`. When the tracked mission is an
+  // ordinary cross-sector contract, an accepted same-sector episode (with a live gate in the
+  // entity list) must NOT become the goal — the pilot flies to the tracked destination.
+  const ordinary = {
+    id: 'm_ice', status: 'active', title: 'Ice Volatiles for Ceres Refinery',
+    destSectorId: CERES_BELT, destStationId: 'station_ceres_refinery',
+  };
+  const state = stateWith({
+    currentSectorId: VESTA,
+    active: [ordinary, episodeMission('episode_yard_raid')],
+    trackedMissionId: 'm_ice',
+    gates: [gateEntity(CERES_BELT)],
+  });
+  assert.equal(episodeRingMarkers({ state }).length, 1, 'the episode IS accepted and marked upstream');
+  assert.equal(episodeObjectiveSource(state), null, 'but it is not the current mission, so no episode goal');
+});

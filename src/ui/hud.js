@@ -799,9 +799,10 @@ export function objectiveMarkerLine(state, label, travel) {
  * goal — in-sector the arrow points at the ring, cross-sector at the first gate toward it, and
  * the label follows the fix. The records come from the one landed producer (`episodeRingMarkers`
  * on the ribbon record: shipped table rows, accepted in `missions.active`, uncleared in the
- * `missions.episodes` cleared bag), never a second episode lookup. Priority mirrors the arrow's
- * own: the tracked mission's episode first, then the episode on the candidate mission, then the
- * first marker in table order. Presentation only — this never arms a waypoint or plots a route.
+ * `missions.episodes` cleared bag), never a second episode lookup. Priority is the arrow's own
+ * current-mission selection (`tracked || active[0]`): only when THAT mission is the episode does
+ * a goal resolve — an untracked accepted episode never pre-empts a tracked ordinary contract.
+ * Presentation only — this never arms a waypoint or plots a route.
  *
  * @returns {Readonly<object>|null} a `resolveEpisodeGoal` record, or null when no episode goal
  *   belongs on this screen (Swarm glass, not taken, cleared, or no authored centre in-sector)
@@ -817,10 +818,9 @@ export function episodeObjectiveSource(state, markers) {
     String(job.episodeId || (job.params && job.params.episodeId) || job.sourceOfferId || '')
     === String(marker.episodeId)));
   const trackedId = state.ui && state.ui.trackedMissionId;
-  const marker =
-    records.find((record) => trackedId && jobFor(record) && jobFor(record).id === trackedId)
-    || records.find((record) => active[0] && jobFor(record) === active[0])
-    || records[0];
+  const current = trackedId ? active.find((job) => job && job.id === trackedId) : active[0];
+  if (!current) return null;
+  const marker = records.find((record) => jobFor(record) === current);
   if (!marker) return null;
   return resolveEpisodeGoal({
     markers: [marker],
