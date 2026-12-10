@@ -11,6 +11,7 @@
 - **Deletes:** None.
 - **Done means on:** All flight.
 - **Check:** The shoot command above, first eight findings cleared.
+- **Lead correction (12-09, verified at HEAD):** Scope expanded to shot owners (brief says fix in owning module): add `src/ui/swarmTeaching.js` (teach mounts it, tools/ui-bench-overlays.js:62-64), `src/ui/swarmJuiceHud.js` (boss card .sf-sj :38,958 own stylesheet), `src/ui/survivalHud.js` (:9 never touches hud.js) to Files. Exact shoot: `node scripts/ui-bench.mjs --audit --shot=flight,flight-alerts,flight-first-use,swarm-round1,swarm-teach,swarm-boss --viewports=1536x864,1280x720` (audit keeps explicit shots). Number/sort findings yourself, fix first ≤8 severity, list rest; verify counts MOVE before->after on identical command (sibling lesson: inert CSS wasted a round — check specificity/geometry, artefact findings get rect evidence + drop inert rules). Dirty hud.js/hudStyles.js hunks are unrelated refactors — own-commit begin, commit only yours + attributable sidecars.
 - **Budget:** 50 minutes. **Seat:** lane
 - **Depends on:** fh2-look-screens-tk-time-stop-hud
 - **Wave:** 3
