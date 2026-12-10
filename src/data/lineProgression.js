@@ -80,13 +80,27 @@ export const LINE_HEAD_BY_ID = Object.freeze(Object.fromEntries(
 ));
 
 const HEAD_PRICES = Object.freeze({
-  head_standard: 0, head_coupler: 14_000, head_breaker: 16_000, head_barb: 18_000,
+  // fh2 first purchase: the Coupler Head is priced for a new profile's wallet
+  // (NEW_GAME.credits covers it outright; see LINE_HEAD_FIRST_PURCHASE_OFFERS).
+  head_standard: 0, head_coupler: 4_800, head_breaker: 16_000, head_barb: 18_000,
   head_weld: 20_000, head_hush: 28_000, head_override: 32_000, head_bell: 30_000,
   head_spore: 26_000, head_index: 46_000, head_evidence_clamp: 52_000,
   head_magnet: 58_000, head_seal: 92_000, head_multi_latch: 120_000, head_sympathy: 0,
 });
 
 const HEAD_TIERS = Object.freeze({ stock: 1, worked: 2, named: 3, storied: 4, relic: 5 });
+
+// fh2 first purchase (advisor call 2): the Coupler Head sits on Helios's shelf at
+// 4,800 cr from the first dock, beside rank 1 of a primitive. No Swarm progress is
+// required to buy it there — or anywhere: the head below carries this station offer
+// and NO lineGate. The row-489 meta row for the Coupler stays in the ledger below as
+// a record (a 5-wave Swarm run still banks it and its 150 starting-rating floor);
+// it simply no longer gates the purchase. Declared before LINE_HEAD_MODULES.
+export const LINE_HEAD_FIRST_PURCHASE_OFFERS = Object.freeze({
+  head_coupler: Object.freeze({
+    station_helios: Object.freeze({ price: 4_800 }),
+  }),
+});
 
 // §33 row 489 meta progression between runs. These are unlock records, not stat boosts.
 // Declared before LINE_HEAD_MODULES so the module builder can stamp each gated head's
@@ -103,9 +117,14 @@ export const LINE_META_UNLOCK_BY_ID = Object.freeze(Object.fromEntries(
   LINE_META_UNLOCKS.map((row) => [row.id, row]),
 ));
 
-// head id -> the meta-unlock row that earns it (ungated heads have no row).
+// head id -> the meta-unlock row that GATEs it (ungated heads have no row).
+// The Coupler's row-489 record stays earnable in the ledger, but a first-purchase
+// head is never gated: excluding it here is what removes the waves_cleared gate
+// from the module def the builder stamps below.
 export const LINE_META_UNLOCK_FOR_HEAD = Object.freeze(Object.fromEntries(
-  LINE_META_UNLOCKS.filter((row) => row.headId).map((row) => [row.headId, row.id]),
+  LINE_META_UNLOCKS
+    .filter((row) => row.headId && !LINE_HEAD_FIRST_PURCHASE_OFFERS[row.headId])
+    .map((row) => [row.headId, row.id]),
 ));
 
 export const LINE_HEAD_MODULES = Object.freeze(LINE_HEADS.map((head) => Object.freeze({
@@ -119,8 +138,13 @@ export const LINE_HEAD_MODULES = Object.freeze(LINE_HEADS.map((head) => Object.f
   energyDraw: head.rarityFloor === 'relic' ? 8 : 4,
   purchasable: head.id !== 'head_sympathy' && (HEAD_PRICES[head.id] || 0) > 0,
   rarityFloor: head.rarityFloor,
+  // fh2 first purchase: the shelf this head is stocked on from the first dock.
+  // stationShopOffer (systems/ships.js) reads this at the counter.
+  ...(LINE_HEAD_FIRST_PURCHASE_OFFERS[head.id] ? { shopOffers: LINE_HEAD_FIRST_PURCHASE_OFFERS[head.id] } : {}),
   // Row 489: heads earned between runs are gated at the counter until the meta
   // ledger holds their unlock row — the same posture swarmEarned gives a hull.
+  // First-purchase heads are absent from LINE_META_UNLOCK_FOR_HEAD, so they
+  // stamp no lineGate: Swarm progress may still record them, never required.
   ...(LINE_META_UNLOCK_FOR_HEAD[head.id] ? { lineGate: LINE_META_UNLOCK_FOR_HEAD[head.id] } : {}),
   mods: {
     lineHeadId: head.id,

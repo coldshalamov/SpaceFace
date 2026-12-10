@@ -100,7 +100,11 @@ test('w-489: every gated head names its meta-unlock row on the module def', () =
   }
   // Ungated heads carry no gate field at all.
   assert.equal(BY_ID.get('mod_line_head_weld').lineGate, undefined);
-  assert.equal(BY_ID.get('mod_line_head_coupler').lineGate, 'line_head_coupler');
+  // fh2 first purchase rewrote this rule: the Coupler's waves_cleared gate is
+  // deleted (4,800 cr on the Helios shelf from first dock — see
+  // test/line-head-first-purchase.test.mjs). Its meta row stays earnable as a
+  // ledger record, but LINE_META_UNLOCK_FOR_HEAD no longer gates it.
+  assert.equal(BY_ID.get('mod_line_head_coupler').lineGate, undefined);
 });
 
 test('w-489: the read port answers the earned ledger — heads, rating floor, arenas', () => {
@@ -196,9 +200,13 @@ test('w-489: the shop gate reads the ledger — unearned heads are not for sale'
   useCrucibleMetaStorage(storage);
   const sys = shipsWithState();
   const couplerDef = BY_ID.get('mod_line_head_coupler');
+  const breakerDef = BY_ID.get('mod_line_head_breaker');
   const weldDef = BY_ID.get('mod_line_head_weld');
-  assert.equal(sys.isUnlocked(couplerDef), false, 'coupler is gated before the ledger earns it');
+  // fh2 first purchase rewrote the Coupler half of this rule: it is for sale
+  // before any ledger earn. The still-gated Breaker proves the ledger gate.
+  assert.equal(sys.isUnlocked(couplerDef), true, 'the Coupler carries no gate: for sale from first dock');
+  assert.equal(sys.isUnlocked(breakerDef), false, 'breaker is gated before the ledger earns it');
   assert.equal(sys.isUnlocked(weldDef), true, 'an ungated head still answers the normal gate');
   settleCrucibleRun({ result: resultFixture({ runId: 'w489-g' }), run: runFixture(), storage });
-  assert.equal(sys.isUnlocked(couplerDef), true, 'the earned row opens the buy gate');
+  assert.equal(sys.isUnlocked(breakerDef), true, 'the earned row opens the buy gate');
 });

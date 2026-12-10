@@ -20,7 +20,7 @@ import { slotCountForCargoCap } from '../data/cargoSlots.js';
 import { slotsNeededForHold } from './cargo.js';
 import { SECTORS, STATION_BY_ID as SHIPWORKS_STATION_BY_ID } from '../data/sectors.js';
 import { sableShipworksAvailable } from '../data/sableVenn.js';
-import { LINE_HEAD_BY_ID, lineHeadBehavior, lineMetaEarned, normalizeModuleProvenance, PROVENANCE_TIERS } from '../data/lineProgression.js';
+import { LINE_HEAD_BY_ID, LINE_META_UNLOCK_BY_ID, lineHeadBehavior, lineMetaEarned, normalizeModuleProvenance, PROVENANCE_TIERS } from '../data/lineProgression.js';
 // PORT-PRO-FIVE KINETIC CATALYSTS: recovered relics fit once, from their held instance.
 import { findCatalystFitConflict } from '../features/kineticCatalysts/fitting.js';
 import { resolveCatalyst } from '../features/kineticCatalysts/catalog.js';
@@ -138,6 +138,17 @@ export function defLockReasonText(def) {
     return row && row.blurb
       ? `Earned in Swarm — ${row.blurb}`
       : 'Earned in Swarm';
+  }
+  // Row 489 Line heads answer the between-run ledger, not research: name the earn
+  // in waves/purse/victory words instead of a tech this def never needed. (The
+  // Coupler carries no lineGate any more — fh2 first purchase — so it never
+  // reaches this refusal; the heads still gated here say how Swarm opens them.)
+  if (def && typeof def.lineGate === 'string' && def.lineGate) {
+    const earn = LINE_META_UNLOCK_BY_ID[def.lineGate] && LINE_META_UNLOCK_BY_ID[def.lineGate].earn;
+    if (earn && earn.kind === 'waves_cleared') return `Earned in Swarm — clear ${earn.min} waves`;
+    if (earn && earn.kind === 'cull_purse') return `Earned in Swarm — bank a ${earn.min} cr cull purse`;
+    if (earn && earn.kind === 'authored_victory') return 'Earned in Swarm — win an authored arena';
+    return 'Earned in Swarm';
   }
   if (def && def.exclusivity) return exclusivityLockLabel(def.exclusivity);
   return 'Research required: ' + techDisplayName(def && def.requiresTech);
