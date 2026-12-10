@@ -12,7 +12,7 @@ import { assertBundleBytes, RELEASE_CANDIDATE_SCHEMA, requireBundleDigest, webRe
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BUILD_LIMIT_MS = (Number(process.env.RC_BUILD_LIMIT_MIN) || 6) * 60_000;
-const VERIFY_LIMIT_MS = 15 * 60_000;
+const VERIFY_LIMIT_MS = (Number(process.env.RC_VERIFY_LIMIT_MIN) || 15) * 60_000;
 const windows = process.platform === 'win32';
 
 function stopOwnedTree(child) {
