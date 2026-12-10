@@ -354,7 +354,7 @@ export function releaseFailedDock(owner, token, stationId) {
   if (owner.screenManager?.top?.() === 'station') return false;
   console.error('[ui] station failed to open; releasing dock', stationId);
   owner.bus?.emit?.('dock:undocked', { committed: true, intent: 'explicit', source: 'station-open-failed', stationId });
-  owner.bus?.emit?.('toast', { text: 'The station did not open. Press E to dock again.', kind: 'warn', ttl: 5 });
+  owner.bus?.emit?.('toast', { text: 'The station did not open. Dock again to retry.', kind: 'warn', ttl: 5 });
   return true;
 }
 

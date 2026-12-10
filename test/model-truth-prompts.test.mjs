@@ -65,8 +65,7 @@ test('live prompt strings do not hardcode Press E, W, A, or Y', () => {
     if (!pressed) continue;
     assert.equal(pressed[1], 'E', line);
   }
-  const input = readFileSync(resolve(ROOT, 'src/systems/input.js'), 'utf8');
   const swarmControls = readFileSync(resolve(ROOT, 'src/data/swarmControls.js'), 'utf8');
   assert.equal(swarmControls.includes("tether: Object.freeze(['KeyF'])"), true);
-  assert.equal(input.includes("bomb: ['Digit4']"), true);
+  assert.deepEqual(PILOT_BINDINGS.bomb, ['Digit4']);
 });

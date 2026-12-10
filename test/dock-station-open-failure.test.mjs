@@ -47,7 +47,7 @@ test('a station push that settles false releases the dock once, with a plain toa
   assert.equal(undocks[0].source, 'station-open-failed');
   assert.equal(undocks[0].committed, true);
   assert.equal(toasts.length, 1);
-  assert.match(toasts[0].text, /Press E to dock again/);
+  assert.match(toasts[0].text, /Dock again to retry/);
 });
 
 test('a station that opens releases nothing', () => {
