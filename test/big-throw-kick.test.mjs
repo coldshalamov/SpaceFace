@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Vector3 } from 'three';
+
+import { createBus } from '../src/core/eventBus.js';
+import { createChaseCamera } from '../src/render/camera.js';
+import { createCameraGate } from '../src/render/shakeAdmission.js';
+import { registerTimeBeats } from '../src/render/timeBeats.js';
+import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { HERO_BEAT_EVENT, heroBeat } from '../src/systems/heroBeat.js';
+
+const VIEWPORT = { innerWidth: 1600, innerHeight: 900 };
+const CONTACT = { pos: { x: 70, z: 9 }, normal: { x: 0.6, z: 0.8 } };
+
+function rig(t, video = {}) {
+  const player = {
+    id: 1, type: 'ship', alive: true, radius: 6,
+    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {},
+  };
+  const state = {
+    mode: 'flight', playerId: player.id, entities: new Map([[player.id, player]]), simTime: 10,
+    settings: { video: { fov: 50, ...video } },
+    camera: { zoom: 144, tilt: 60 },
+    render: { cameraGate: createCameraGate() },
+  };
+  const bus = createBus();
+  const camera = createChaseCamera(state, VIEWPORT, null, bus);
+  state.render.cameraCtrl = camera;
+  camera.snapToPlayer();
+  const cameraGate = state.render.cameraGate;
+  const beats = Object.create(heroBeat);
+  beats.init({ state, bus });
+  t.after(() => beats.destroy());
+  t.after(registerTimeBeats({ state, bus }));
+  const collisions = Object.assign(Object.create(collisionConsequences), { state, bus });
+  return {
+    state, bus, camera, cameraGate,
+    landThrow() { collisions._finishThrowImpact(null, CONTACT, 200, false, true); },
+    drawHeldFrame() { camera.follow(0, 1); },
+  };
+}
+
+test('a heavy throw displaces the displayed camera along the projected normal and settles in 120 ms', (t) => {
+  let now = 2_000;
+  t.mock.method(performance, 'now', () => now);
+  const quiet = rig(t);
+  const hit = rig(t);
+  hit.landThrow();
+  now += 33; // The receipt can arrive just after a frame was submitted.
+  quiet.drawHeldFrame();
+  hit.drawHeldFrame();
+
+  const quietCamera = quiet.camera.obj;
+  const hitCamera = hit.camera.obj;
+  const direction = new Vector3(CONTACT.normal.x, 0, CONTACT.normal.z)
+    .projectOnPlane(quietCamera.getWorldDirection(new Vector3())).normalize();
+  const offset = hitCamera.position.clone().sub(quietCamera.position);
+  assert.ok(offset.distanceTo(direction.multiplyScalar(0.18)) < 1e-9);
+  assert.ok(hitCamera.quaternion.equals(quietCamera.quaternion));
+  assert.ok(hit.state.camera.focus.equals(quiet.state.camera.focus));
+  assert.equal(hit.state.camera.eyeY, hitCamera.position.y, 'publish the kicked pose');
+
+  now += 60;
+  hit.drawHeldFrame();
+  const halfway = hitCamera.position.distanceTo(quietCamera.position);
+  assert.ok(halfway > 0 && halfway < offset.length());
+  now += 60;
+  hit.drawHeldFrame();
+  assert.ok(hitCamera.position.equals(quietCamera.position), 'returns to the base pose during held world frames');
+});
+
+test('the kick gate admits one impulse per beat and reopens after cooldown', (t) => {
+  const hit = rig(t);
+  let beat;
+  hit.bus.on(HERO_BEAT_EVENT, (payload) => { beat = payload; });
+  hit.landThrow();
+  hit.bus.emit(HERO_BEAT_EVENT, beat); // a repeated delivery of the real receipt
+  hit.state.simTime += 0.1;
+  hit.landThrow(); // the producer's rearm suppresses this receipt
+
+  assert.deepEqual(hit.cameraGate.events().map(({ kind, ok }) => [kind, ok]), [
+    ['kick', true], ['kick', false],
+  ]);
+  hit.state.simTime += 1;
+  hit.landThrow();
+  assert.equal(hit.cameraGate.counts().admitted.throwKillHeavy, 2);
+});
+
+test('a heavy throw in reduced effects leaves the camera still', (t) => {
+  const reduced = rig(t, { arcadeEffects: 'reduced' });
+  reduced.drawHeldFrame();
+  const before = reduced.camera.obj.position.clone();
+  reduced.landThrow();
+  reduced.drawHeldFrame();
+
+  assert.deepEqual(reduced.cameraGate.events(), []);
+  assert.ok(reduced.camera.obj.position.equals(before));
+});

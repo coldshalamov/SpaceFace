@@ -2,11 +2,12 @@
 // anti-nausea). CX-019: the camera never loses the fight and frames what matters. Framing is
 // critically damped (velocity lead-ahead, threat-centroid bias, fight-extent zoom, and
 // "the Line frames the swing") with all parameters in src/data/cameraFraming.js. Hard law: zero
-// camera rotation. R10: camera shake is gone — no trauma, kick or kill-beat channel exists.
+// camera rotation. R10: a hero impact adds a short, directed translation after framing.
 import * as THREE from 'three';
 import { createTrailerStaging } from './trailerStaging.js';
 import { frameViewOf } from './frameView.js';
 import { motionReducedFromSettings } from './vfxAccessibility.js';
+import { beatEffectsAllowed } from './timeBeats.js';
 import { damp } from '../core/math.js';
 import { getLoadSession } from '../core/loadSession.js';
 import { globalToFrame } from '../core/coordinates.js';
@@ -219,6 +220,9 @@ export function applyChaseLookAt(cam, eyeX, eyeY, eyeZ, targetX, targetZ, cache 
 // holds the camera alone any more. The death hold below is the one deliberate exception.)
 export const DEATH_CAM_HOLD_S = 1.2;
 export const DEATH_CAM_PUSH_ZOOM = 0.22;
+
+const HERO_KICK_WU = 0.18;
+const HERO_KICK_DURATION_MS = 120;
 
 // PQ-159.03 photo mode. Free camera + exposure live on the chase controller; filters stay off
 // unless the player turns them on. Capture lives on the pause surface.
@@ -476,6 +480,11 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   const _rollQ = new THREE.Quaternion();
   const _FORWARD = new THREE.Vector3(0, 0, -1);
   const _camRight = new THREE.Vector3(1, 0, 0);
+  const _heroKickNormal = new THREE.Vector3();
+  const _heroKickOffset = new THREE.Vector3();
+  const _heroKickViewInverse = new THREE.Quaternion();
+  let _heroKickAmount = 0;
+  let _heroKickAt = null;
 
   // dynamic zoom — smoothly adapts camera distance to gameplay context
   function resolveBaseZoom() {
@@ -614,7 +623,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   }
 
   // Sim-lane visibility transport (round-4): stamp the DISPLAYED pose every
-  // follow — the frame-local eye, the post-lookAt/post-roll/post-shake
+  // follow — the frame-local eye including any hero kick, the lookAt
   // orientation, the steering view kind + eased blend, and the displayed
   // fov/near/far — plus the frame origin every local coordinate on the record
   // (c.focus, the eye) belongs to. appendCameraFrame ships the record
@@ -844,8 +853,17 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     noteThrowImpact(payload) {
       return noteThrowImpact(_framing, payload);
     },
-    // R10: camera shake is gone — there is no killCam: a kill reads through wreckage, fire,
-    // light and audio, never through a camera beat.
+    // The time-beat subscriber calls this once with the collision's world-space normal.
+    kickForHeroBeat(beat) {
+      const normal = beat?.impactNormal;
+      const length = Math.hypot(normal?.x, normal?.z);
+      if (!(length > 0) || !Number.isFinite(length)) return;
+      const amount = state.render?.cameraGate?.motion('kick', beat.cause, HERO_KICK_WU, state.simTime);
+      if (!amount) return;
+      _heroKickNormal.set(normal.x / length, 0, normal.z / length);
+      _heroKickAmount = amount;
+      _heroKickAt = null;
+    },
     // No general camera hold: a hero beat bends the whole world through timeBeats.js, never
     // the camera alone. holdRemaining still reads the death-cam hold (_holdT), which is armed
     // by the death look / deathCam below and nowhere else.
@@ -1446,6 +1464,25 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       );
       // CX-019 hard law: zero camera rotation — no bank counter-lean roll, no rotational shake.
       camRoll = 0;
+      if (_heroKickAmount > 0) {
+        const now = presentationNow();
+        // A worker receipt can arrive after the camera frame. Show the full kick on the next one.
+        _heroKickAt ??= now;
+        const elapsed = now - _heroKickAt;
+        if (elapsed >= HERO_KICK_DURATION_MS || !beatEffectsAllowed(state)) {
+          _heroKickAmount = 0;
+        } else {
+          // Critically damped return from rest, on wall time even during the hero stop.
+          const t = 8 * elapsed / HERO_KICK_DURATION_MS;
+          const strength = _heroKickAmount * (1 + t) * Math.exp(-t);
+          // Project onto the current screen plane after lookAt so the kick never rotates the view.
+          _heroKickViewInverse.copy(cam.quaternion).invert();
+          _heroKickOffset.copy(_heroKickNormal).applyQuaternion(_heroKickViewInverse);
+          _heroKickOffset.z = 0;
+          _heroKickOffset.setLength(strength).applyQuaternion(cam.quaternion);
+          cam.position.add(_heroKickOffset);
+        }
+      }
       // The pose is final — publish it for the sim-lane visibility transport.
       // viewKind follows the steering view the player selected; viewMix is the
       // eased blend so a mid-transition frame still reads as the pose it is.

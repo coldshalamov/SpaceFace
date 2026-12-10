@@ -126,9 +126,10 @@ export function createCameraGate(law = SHAKE_ADMISSION_LAW) {
     log.push({ t: Number.isFinite(nowS) ? nowS : 0, kind, cause, amount: Number(amount) || 0, ok });
     if (log.length > GATE_LOG_CAP) log.shift();
   };
-  const heroOpen = (cause, nowS) => {
+  const heroOpen = (kind, cause, nowS) => {
     if (!Number.isFinite(nowS)) return true;
-    if (cause === heroCause && nowS - heroAt >= 0 && nowS - heroAt <= HERO_SAME_BEAT_S) return true;
+    // A kick is the whole motion for this beat. The same-beat allowance is for other layers.
+    if (kind !== 'kick' && cause === heroCause && nowS - heroAt >= 0 && nowS - heroAt <= HERO_SAME_BEAT_S) return true;
     if (nowS - heroAt < HERO_BEAT_GAP_S && nowS >= heroAt) return false;
     heroAt = nowS;
     heroCause = cause;
@@ -165,7 +166,7 @@ export function createCameraGate(law = SHAKE_ADMISSION_LAW) {
       if (!(a > 0) || !Number.isFinite(a)) return 0;
       const cls = typeof cause === 'string' && CAMERA_CAUSE_CLASS[cause] || 'room';
       if (cls === 'room') { note(kind, key, a, nowS, false); return 0; }
-      if (cls === 'hero' && !heroOpen(key, nowS)) { note(kind, key, a, nowS, false); return 0; }
+      if (cls === 'hero' && !heroOpen(kind, key, nowS)) { note(kind, key, a, nowS, false); return 0; }
       const out = kind === 'kick' || cls === 'hull' ? a : taper.admit(a, nowS);
       if (!(out > 0)) { note(kind, key, a, nowS, false); return 0; }
       note(kind, key, out, nowS, true);
