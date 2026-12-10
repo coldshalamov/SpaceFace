@@ -355,6 +355,16 @@ export function createSwarmHudLayer() {
     style.id = SWARM_HUD_STYLE_ID;
     style.textContent = SWARM_HUD_LAYER_CSS;
     doc.head.appendChild(style);
+    // Round titles are set in SpaceFace Stencil (font-display:block): kick its load
+    // here so the plate's first paint waits on the real face instead of flashing a
+    // fallback wordmark (bootEntry awaits the same spec before the title mounts).
+    // Never throws into the HUD path; the token stack's fallback faces still paint.
+    try {
+      const pending = doc && doc.fonts && typeof doc.fonts.load === 'function'
+        ? doc.fonts.load('800 28px "SpaceFace Stencil"')
+        : null;
+      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+    } catch { /* the plate paints in the fallback faces */ }
   }
 
   function ensureDom() {
@@ -1062,6 +1072,7 @@ export const SWARM_HUD_LAYER_CSS = `
   padding: 6px 20px 7px;
   flex: none;
   width: max-content;
+  max-width: 100%;
   background: var(--sf-label-plate-bg, rgb(6 8 12 / .86));
   border: 1px solid var(--sf-label-plate-edge, rgb(255 255 255 / .14));
   border-radius: var(--sf-label-plate-radius, 10px);
@@ -1080,24 +1091,30 @@ export const SWARM_HUD_LAYER_CSS = `
   min-width: 0;
 }
 .sf-swhud__round-kicker {
-  font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  font-weight: 600;
+  /* fh2 stencil round titles: the kicker (ROUND N) and the chapter name below are cut
+     stencil lettering; the hostiles-left stat stays in the display/read faces. The
+     stencil subset has no small-caps feature, and the kicker string is already
+     uppercase, so font-variant-caps goes with the old face. */
+  font-family: var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif);
+  font-weight: 800;
   font-size: 12px;
   line-height: 1.1;
-  letter-spacing: .10em;
+  letter-spacing: .06em;
   text-transform: uppercase;
-  font-variant-caps: small-caps;
   color: var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6));
   white-space: nowrap;
 }
 .sf-swhud__round-name {
-  font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
-  font-weight: 700;
+  font-family: var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif);
+  font-weight: 800;
   font-size: 19px;
   line-height: 1.08;
-  letter-spacing: -.01em;
+  letter-spacing: .02em;
   color: var(--visor-copy, var(--dp-ink, #e8e2d4));
-  white-space: nowrap;
+  /* 2px spray edge in the plate colour at 35%, blur no larger than the offset */
+  text-shadow: 0 2px 2px color-mix(in srgb, var(--sf-label-plate-bg, rgb(6 8 12)) 35%, transparent);
+  /* the stencil cut is wider than the old display face: a long chapter name wraps
+     at a space inside the plate instead of pushing it past the centre column */
 }
 .sf-swhud__round-sep {
   width: 1px;
