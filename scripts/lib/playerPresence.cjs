@@ -7,8 +7,12 @@
 // small heartbeat while its window is focused; the game lock reads it and holds test launches
 // until the player stops (bounded, so a forgotten window never blocks the fleet for long).
 //
-// The same tick opts the focused game out of Windows power throttling and hands that decision
-// back to Windows when the window loses focus. The desktop window owns process priority.
+// The same tick gives the focused game scheduling priority over background work and hands it
+// back when the window loses focus. With the priority goes the power-throttling opt-out
+// (scripts/lib/processScheduling.cjs): Windows is documented to grant a focused window its high
+// quality-of-service class by itself; that has not been measured here, and the measured gain from
+// the pair is modest (figures there), so the game states it for its own processes instead of
+// depending on how the shell classifies the window.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -58,6 +62,10 @@ function clearPresence(file = presencePath()) {
   try { fs.unlinkSync(file); } catch (_) { /* already gone */ }
 }
 
+function setPriority(pid, priority) {
+  try { os.setPriority(pid, priority); return true; } catch (_) { return false; }
+}
+
 function defaultThrottlingOptOut() {
   try { return require('./processScheduling.cjs').setPowerThrottlingOptOut; } catch (_) { return null; }
 }
@@ -70,6 +78,9 @@ function defaultThrottlingOptOut() {
 function startPlayerPresence({ isFocused, processIds, file = presencePath(), tickMs = PRESENCE_TICK_MS,
   onScheduling = null, setThrottlingOptOut = defaultThrottlingOptOut() } = {}) {
   if (typeof isFocused !== 'function') return () => {};
+  const ABOVE = os.constants.priority.PRIORITY_ABOVE_NORMAL;
+  const NORMAL = os.constants.priority.PRIORITY_NORMAL;
+  let raised = false;
   let lastFocused = null;
   // The throttling opt-out is one outside call per change: when focus changes, and when the set
   // of game processes changes while focused (a renderer or GPU process that restarted).
@@ -84,8 +95,8 @@ function startPlayerPresence({ isFocused, processIds, file = presencePath(), tic
       if (typeof onScheduling !== 'function') return;
       const r = result || { ok: false, applied: 0, of: pids.length, detail: 'unavailable' };
       onScheduling(focused
-        ? `game window focused: no power throttling for ${r.applied} of ${pids.length} game processes (${r.ok ? 'applied' : `not applied: ${r.detail}`})`
-        : `game window not focused: power throttling back to Windows for ${r.applied} of ${pids.length} game processes`,
+        ? `game window focused: above-normal priority and no power throttling for ${r.applied} of ${pids.length} game processes (${r.ok ? 'applied' : `not applied: ${r.detail}`})`
+        : `game window not focused: normal priority, power throttling back to Windows for ${r.applied} of ${pids.length} game processes`,
       { focused, processes: pids.length, throttlingApplied: r.applied, ok: r.ok === true, detail: String(r.detail || '').slice(0, 200) });
     }).catch(() => {});
   }
@@ -95,12 +106,18 @@ function startPlayerPresence({ isFocused, processIds, file = presencePath(), tic
     if (focused || lastFocused !== focused) {
       writePresence({ pid: process.pid, at: Date.now(), focused }, file);
     }
-    if (focused || lastFocused) {
+    lastFocused = focused;
+    // Chromium re-applies its own priority when a window changes visibility, so a focused game
+    // re-asserts every tick; an unfocused one is handed back once.
+    if (focused || raised) {
       let pids = [];
       try { pids = (typeof processIds === 'function' ? processIds() : []) || []; } catch (_) { pids = []; }
+      for (const pid of pids) {
+        if (Number.isInteger(pid) && pid > 0) setPriority(pid, focused ? ABOVE : NORMAL);
+      }
       applyThrottling(pids.filter((pid) => Number.isInteger(pid) && pid > 0), focused);
+      raised = focused;
     }
-    lastFocused = focused;
   }
   tick();
   const timer = setInterval(tick, tickMs);

@@ -114,24 +114,13 @@ async function launchPlayer(t, { platform = 'win32', deniedPid } = {}) {
   return { win, calls, switchesBeforeReady, warnings };
 }
 
-test('the normal Windows launch applies Chromium switches early and raises only the game processes while focused', async (t) => {
+test('the normal Windows launch applies the anti-backgrounding Chromium switches before the window opens', async (t) => {
   const { win, calls, switchesBeforeReady } = await launchPlayer(t);
   assert.deepEqual(switchesBeforeReady.filter((name) => backgroundSwitches.includes(name)), backgroundSwitches);
-  assert.deepEqual(calls.splice(0), gamePids.map((pid) => [pid, PRIORITY_ABOVE_NORMAL]));
-
   win.blur();
-  assert.deepEqual(calls, gamePids.map((pid) => [pid, PRIORITY_NORMAL]));
-});
-
-test('a failed Windows priority call logs once and still updates the other processes', async (t) => {
-  const { win, calls, warnings } = await launchPlayer(t, { deniedPid: rendererPid });
-  win.blur();
-  assert.deepEqual(calls, [
-    ...gamePids.map((pid) => [pid, PRIORITY_ABOVE_NORMAL]),
-    ...gamePids.map((pid) => [pid, PRIORITY_NORMAL]),
-  ]);
-  assert.equal(warnings.length, 1);
-  assert.match(warnings[0], /priority.*access denied/);
+  // Process priority belongs to the player-presence tick (it re-asserts every tick because Chromium
+  // re-applies its own priority); the window code itself makes no priority calls.
+  assert.deepEqual(calls, []);
 });
 
 test('a non-Windows player launch adds no Chromium background switches or priority calls', async (t) => {

@@ -9,7 +9,6 @@
 // `npm run check:launch-policy` enforces that both launchers share that module.
 const electron = require('electron');
 const { app, BrowserWindow, ipcMain, powerMonitor, powerSaveBlocker, dialog, screen } = electron;
-const os = require('node:os');
 const path = require('path');
 // Earliest wall clock the shell can stamp: handed to the renderer via argv so the
 // page's boot timeline can place 'electron-process-start' ahead of navigation-start.
@@ -747,7 +746,8 @@ function publishWindowLifecycle(win, reason) {
 
 // While the player's own window is focused: a heartbeat the fleet's game lock reads (test launches
 // wait, so a second copy of the game never competes for this laptop's one integrated GPU while
-// someone is playing), and an opt-out from Windows power throttling. Player launches only.
+// someone is playing), and above-normal scheduling priority for the game's processes so background
+// work yields the CPU to it. Player launches only; probes neither announce nor raise themselves.
 let stopPlayerPresenceHeartbeat = null;
 function startPlayerPresenceHeartbeat() {
   if (launchConfig.isolatedEvidence || stopPlayerPresenceHeartbeat) return;
@@ -758,7 +758,7 @@ function startPlayerPresenceHeartbeat() {
       isFocused: () => BrowserWindow.getAllWindows().some((w) => !w.isDestroyed()
         && w.isVisible() && !w.isMinimized() && w.isFocused()),
       processIds: () => [process.pid, ...app.getAppMetrics().map((m) => m.pid)],
-      // Log changes to the Windows power-throttling policy.
+      // One line in the desktop log each time the game's scheduling state changes.
       onScheduling: (line, details) => {
         console.log(`[electron] scheduling: ${line}`);
         try { receipt('scheduling', details); } catch (_) { /* the log is a courtesy */ }
@@ -845,26 +845,6 @@ function bindWindowLifecycle(win) {
   }
   for (const eventName of ['blur', 'minimize', 'hide']) {
     win.on(eventName, () => stopDisplaySleepBlocker());
-  }
-  if (process.platform === 'win32' && !launchConfig.isolatedEvidence) {
-    let priorityFailureLogged = false;
-    const setGamePriority = (priority) => {
-      const contents = win.isDestroyed() ? null : win.webContents;
-      const rendererPid = contents && !contents.isDestroyed() ? contents.getOSProcessId() : null;
-      for (const { pid, type } of app.getAppMetrics()) {
-        if (type !== 'Browser' && type !== 'GPU' && !(type === 'Tab' && pid === rendererPid)) continue;
-        try {
-          os.setPriority(pid, priority);
-        } catch (error) {
-          if (!priorityFailureLogged) {
-            priorityFailureLogged = true;
-            console.warn(`[electron] Could not set priority for ${type} process ${pid}:`, error.message);
-          }
-        }
-      }
-    };
-    win.on('focus', () => setGamePriority(os.constants.priority.PRIORITY_ABOVE_NORMAL));
-    win.on('blur', () => setGamePriority(os.constants.priority.PRIORITY_NORMAL));
   }
   win.once('closed', () => stopDisplaySleepBlocker());
   win.webContents.on('did-finish-load', () => publishWindowLifecycle(win, 'did-finish-load'));
