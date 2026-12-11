@@ -20,6 +20,7 @@ import { pilotBendGroupFor, getPilotCard, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pi
 import { isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
 import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
+import { swarmChampionPreviewLine } from '../data/swarmJuice.js';
 import { dpIcon } from './deckplate/icons.js';
 import { cue } from './kit/index.js';
 import { onUiFrame } from './uiFrameClock.js';
@@ -293,6 +294,14 @@ export const HELD_RANKS_CSS = `
 .sf-pause-brief .sf-held-ranks__item { gap:5px; }
 .sf-pause-brief .sf-held-ranks__pip { width:7px; height:6px; }
 @media (forced-colors: active) { .sf-held-ranks__pip[data-held="1"] { background:Highlight; border-color:Highlight; } }
+/* The champion preview (fh2-feel-swarm-curve-35): one line under the strip at the break,
+   naming the next champion and its trick so the pick is planned around it. Same injection
+   as the strip it sits under — the break view is the only surface that carries the line. */
+.pc__champion-preview { margin:0; max-width:920px; padding:0 16px; text-align:center;
+  font-family:var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", system-ui, sans-serif);
+  font-synthesis:none; font-size:14px; font-weight:700; letter-spacing:.04em; line-height:1.35;
+  color:var(--dp-lamp-hot, #ffd98c); }
+.pc__champion-preview[hidden] { display:none !important; }
 `;
 
 export function injectHeldRanksCss(doc) {
@@ -361,6 +370,23 @@ export function createHeldRanksStrip(doc, run, className = '') {
   el.setAttribute('role', 'group');
   paintHeldRanksStrip(el, run);
   return el;
+}
+
+/**
+ * Repaint the break's champion-preview line from the run (fh2-feel-swarm-curve-35): the next
+ * champion and its trick, from swarmJuice's own read of the pinned rotation data. Hidden when
+ * no champion is coming inside the window. Returns visibility.
+ */
+export function paintChampionPreviewLine(el, run) {
+  if (!el) return false;
+  const line = swarmChampionPreviewLine(run);
+  el.hidden = !line;
+  if (!line) { el._championPreviewLine = ''; return false; }
+  if (el._championPreviewLine === line) return true;
+  el._championPreviewLine = line;
+  el.textContent = line;
+  if (typeof el.setAttribute === 'function') el.setAttribute('aria-label', line);
+  return true;
 }
 
 /** A compact fitted face uses the same art and pip row as the Swarm hand. */
@@ -433,6 +459,11 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   // What you already hold, one line under the hand (fh2-feel-swarm-curve-31): hidden until the
   // first ranked pick lands, repainted on every render from the run's own rank counts.
   const heldStrip = createHeldRanksStrip(doc, state.run);
+  // The next champion and its trick, one line under the strip (fh2-feel-swarm-curve-35):
+  // painted from the run on every render, hidden while no champion is inside the window.
+  const championPreview = make(doc, 'p', 'pc__champion-preview');
+  championPreview.dataset.championPreview = 'line';
+  paintChampionPreviewLine(championPreview, state.run);
   const status = make(doc, 'p', 'pc__status');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
@@ -459,7 +490,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   const firstSwarmBreak = run?.ruleset === 'swarm' && run.phase === 'draft' && run.wave === 1;
   bar.append(reroll, purse, timer);
   if (!firstSwarmBreak) bar.appendChild(later);
-  root.append(head, hand, heldStrip, status, bar);
+  root.append(head, hand, heldStrip, championPreview, status, bar);
   // No clock (director, 2026-11-20): the player reads until they take a card or
   // press Later, which leaves the pick banked. A card that closes itself mid-sentence is a lost pick.
   timer.hidden = true;
@@ -652,6 +683,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     purse.textContent = `${scrapWord(next.credits)} in the purse`;
     purse.className = 'pc__purse';
     paintHeldRanksStrip(heldStrip, state.run);
+    paintChampionPreviewLine(championPreview, state.run);
     return true;
   }
 
@@ -781,7 +813,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     get cards() { return cards; },
     get hand() { return current; },
     get closed() { return closed; },
-    elements: { kicker, title, sub, hand, heldStrip, status, reroll, rerollPrice, purse, timer, timerWord, fill, later },
+    elements: { kicker, title, sub, hand, heldStrip, championPreview, status, reroll, rerollPrice, purse, timer, timerWord, fill, later },
   };
 }
 

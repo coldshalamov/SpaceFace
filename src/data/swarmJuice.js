@@ -9,6 +9,7 @@
 // of the mode. Words, thresholds and counters live here so tests pin language, not CSS.
 
 import { swarmBossKilnLineFor } from './swarmBossTricks.js';
+import { SWARM_CHAMPION_LEAD_WAVES, swarmNextBossFor } from './swarmMode.js';
 
 /** Named chain tiers (§5.1). Order matters: ascending. */
 export const SWARM_CHAIN_TIERS = Object.freeze([
@@ -418,6 +419,35 @@ export function kilnMomentLine(kind, { wave = 0 } = {}) {
     return KILN_CLEAR_LINES[Math.max(0, w - 1) % KILN_CLEAR_LINES.length];
   }
   return null;
+}
+
+// --- Champion preview at the break (fh2-feel-swarm-curve-35) --------------------------------
+//
+// One short line under the held-ranks strip while the pilot cards are up: the next champion
+// and its trick, in the same words the combat net already speaks (swarmNextBossFor —
+// test/swarm-champion-preview.test.mjs pins label, wave and line, arena-local dreadnought
+// names included). The voice preview lands once, SWARM_CHAMPION_LEAD_WAVES rounds before the
+// boss wave; the break window is one round wider, because the break after round 5 is the
+// first pick planned for the stretch the round-10 champion closes, and it stands four rounds
+// out from there. Pure read of the run: no clock, no dice, no new copy of the rotation.
+
+/** Rounds out the upcoming round may be from its champion for the break line to speak. */
+export const SWARM_CHAMPION_PREVIEW_WINDOW = SWARM_CHAMPION_LEAD_WAVES + 1;
+
+/**
+ * The break's champion-preview line for `run` ("Next champion: Corsair Wing waits at round
+ * 10. Five raider aces…"), or null when no champion is coming inside the window. Only a
+ * Swarm run at a between-round break (wave = the round just cleared) previews: the champion
+ * asked for is the next boss at-or-after the upcoming round, never the one just beaten.
+ */
+export function swarmChampionPreviewLine(run) {
+  if (!run || run.ruleset !== 'swarm') return null;
+  if (!Number.isInteger(run.wave) || run.wave < 1) return null;
+  const boss = swarmNextBossFor(run.wave + 1, run.arenaId || null);
+  if (!boss || typeof boss.label !== 'string' || !boss.label) return null;
+  if (!Number.isInteger(boss.wave) || boss.wave - (run.wave + 1) > SWARM_CHAMPION_PREVIEW_WINDOW) return null;
+  const trick = typeof boss.line === 'string' && boss.line ? ` ${boss.line}` : '';
+  return `Next champion: ${boss.label} waits at round ${boss.wave}.${trick}`;
 }
 
 // --- The one setting (§5 preamble) -------------------------------------------------------
