@@ -4636,10 +4636,20 @@ export const crucibleResultsScreen = {
       rows.appendChild(r);
       return r;
     };
+    let rowsAppended = false;
     if (kind === 'defeat') {
       const killer = runOverKiller(result);
       row('Killed by', killer.name, killer.detail);
       plate.appendChild(rows);
+      rowsAppended = true;
+    }
+    // fh2-u-endless-twists — past round 30 Run Over reads the beaten-twist
+    // ledger back: every named twist the run cleared, in the order it first
+    // beat them. A run that never passed round 30 carries no ledger and no row.
+    const twistsLine = runOverTwistsLine(result);
+    if (twistsLine) {
+      row('Twists beaten', twistsLine.main, twistsLine.detail);
+      if (!rowsAppended) plate.appendChild(rows);
     }
 
     const pilot = ctx?.state?.run?.pilot || null;
@@ -5314,6 +5324,32 @@ export function runOverLine(result, kind = 'defeat') {
   if (kind === 'extracted') return `Cashed out at round ${round}.${tail}`;
   const killer = runOverKiller(result);
   return `${killer.name} took you out.${tail}`;
+}
+
+/**
+ * fh2-u-endless-twists — Run Over's beaten-twist line, from the structured
+ * `result.endlessTwistsBeaten` ledger (`survivalResults` banks one row per
+ * twist per cleared endless round). The main line names each twist once, in
+ * the order the run first beat it — a hundred-round run still reads as one
+ * line — and the detail carries how many twists those rounds stacked in
+ * total. No ledger (a run that never passed round 30), no line.
+ */
+export function runOverTwistsLine(result) {
+  const rows = result && Array.isArray(result.endlessTwistsBeaten)
+    ? result.endlessTwistsBeaten : [];
+  const names = [];
+  let lastWave = 0;
+  for (const entry of rows) {
+    if (!entry || typeof entry.name !== 'string' || !entry.name) continue;
+    if (!names.includes(entry.name)) names.push(entry.name);
+    if (Number.isInteger(entry.wave) && entry.wave > lastWave) lastWave = entry.wave;
+  }
+  if (names.length === 0) return null;
+  const count = rows.length;
+  const detail = lastWave > 31
+    ? `${count} ${count === 1 ? 'twist' : 'twists'} beaten, rounds 31–${lastWave}`
+    : `${count} ${count === 1 ? 'twist' : 'twists'} beaten past round 30`;
+  return { main: names.join(' · '), detail };
 }
 
 /**

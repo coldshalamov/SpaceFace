@@ -9,8 +9,9 @@
 import { COLLISION_CONSEQUENCE_LIMITS } from '../combat/impulseKernel.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { attackerLabel, physicalWeaponLabelFromDamage, weaponLabel } from '../combat/playerDefeat.js';
-import { validateRunStateForTick } from '../core/runState.js';
-import { SWARM_RULESET } from '../data/swarmMode.js';
+import { liveSurvivalRun } from '../core/runState.js';
+import { SWARM_RULESET, isSwarmBossWave } from '../data/swarmMode.js';
+import { survivalEndlessTwistsFor } from '../data/survivalWaves.js';
 import { swarmZoneIndexFor } from '../data/swarmLadder.js';
 import { SURVIVAL_ARC_LENGTH } from '../data/survivalActs.js';
 import { noteAdventureDeath, recordRulesFor, settleCrucibleRun } from './survivalRecords.js';
@@ -36,16 +37,6 @@ export const TELEGRAPH_TRAIL_LENGTH = 16;
 
 /** How many story moments a result carries. Bounded: a column of sentences, not a log. */
 export const DEATH_MOMENT_LIMIT = 5;
-
-function liveSurvivalRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive') return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
-}
 
 // playerDefeat.impactDirection() speaks in enum words (FRONT, AFT, PORT, STARBOARD, CONTACT,
 // UNKNOWN). The headline is the first line of the results screen, so it speaks the way a pilot
@@ -689,6 +680,7 @@ export const survivalResults = {
     this._zoneDeaths = {};
     this._wavesCleared = 0;
     this._deepestWave = 0;
+    this._endlessTwistsBeaten = [];
     this._damageTrail = [];
     this._telegraphTrail = [];
     this._waveStartSimTime = null;
@@ -989,6 +981,18 @@ export const survivalResults = {
     if (wave > this._deepestWave) this._deepestWave = wave;
     const kills = this._killsByWave.get(wave) || 0;
     this._waveStats.push({ wave, kills, simTime: this._simNow() });
+    // fh2-u-endless-twists — the beaten-twist ledger Run Over reads back. The
+    // twists are the generator's own table for this cleared wave (the same
+    // pure consult swarmPlanBlock deals from), banked once per wave+twist so
+    // a duplicate clear receipt cannot double-count. `_onSwarmDeepContinued`
+    // never clears counters, so the ledger survives Keep going like the rest.
+    if (Number.isInteger(wave) && wave > 30) {
+      for (const twist of survivalEndlessTwistsFor(wave, { boss: isSwarmBossWave(wave) })) {
+        if (!this._endlessTwistsBeaten.some((row) => row.wave === wave && row.id === twist.id)) {
+          this._endlessTwistsBeaten.push({ wave, id: twist.id, name: twist.name });
+        }
+      }
+    }
     const mult = run.style && Number.isFinite(run.style.multiplier) ? run.style.multiplier : 1;
     if (mult > this._stylePeak) this._stylePeak = mult;
   },
@@ -1328,6 +1332,9 @@ export const survivalResults = {
     result.unlocksEarned = [];
     result.highestRoundEntered=this._highestEntered;
     result.lastRoundCleared=this._deepestWave;
+    if (this._endlessTwistsBeaten && this._endlessTwistsBeaten.length > 0) {
+      result.endlessTwistsBeaten = this._endlessTwistsBeaten.map((row) => ({ ...row }));
+    }
     // SWARM-04: the facts the ladder settles from — where the run began (a checkpoint start
     // begins mid-ladder), each zone's peak chain, and each zone's defeat count.
     result.startWave = run.telemetry && Number.isInteger(run.telemetry.startWave)

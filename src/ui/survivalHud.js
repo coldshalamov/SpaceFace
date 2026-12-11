@@ -23,9 +23,9 @@ import {
   SURVIVAL_WAVE_INTRO_TICKS,
 } from '../systems/survivalRun.js';
 import { waveOpeningLine } from '../systems/survivalAnnounce.js';
-import { wavePresentationFor } from '../data/survivalWaves.js';
+import { wavePresentationFor, survivalEndlessTwistsFor } from '../data/survivalWaves.js';
 import { buildCapitalBossRecord, capitalBossMeterFraction } from '../systems/capitalBossRecord.js';
-import { isSwarmRuleset } from '../systems/survivalSwarm.js';
+import { isSwarmBossWave, isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { arcadeEffectsLevel, kilnHostsArena } from '../data/swarmJuice.js';
 import { circuitFor, circuitRoundFor } from '../systems/survivalCircuit.js';
 import {
@@ -158,6 +158,25 @@ export function roundBannerText(presentation, openingLine = null) {
   if (!name || !laneRead) return opening;
   const head = `${name} — ${laneRead}`;
   return opening ? `${head} ${opening}` : head;
+}
+
+/**
+ * fh2-u-endless-twists — the stacked twist names a past-round-30 round banner
+ * carries INSTEAD of the generic "Deep Water" name. The plan's own
+ * `swarm.endlessTwists` (the live generator's stamp) wins when the plan for
+ * this wave has landed; otherwise the names derive from the wave number by
+ * the same pure table the generator deals from — the between-rounds plate
+ * reads the UPCOMING wave before its plan exists, and both paths name one
+ * round identically. Empty at or before round 30, always.
+ */
+export function endlessTwistBannerText(wave, planSwarm = null) {
+  const planned = planSwarm && Array.isArray(planSwarm.endlessTwists)
+    ? planSwarm.endlessTwists.map((twist) => twist && twist.name).filter((name) => typeof name === 'string' && name)
+    : null;
+  if (planned && planned.length > 0) return planned.join(' + ');
+  if (!Number.isInteger(wave) || wave <= 30) return '';
+  return survivalEndlessTwistsFor(wave, { boss: isSwarmBossWave(wave) })
+    .map((twist) => twist.name).join(' + ');
 }
 
 /** Phase word the player reads. Never a phase id — 'wave_intro' is not a thing anyone says. */
@@ -1051,7 +1070,8 @@ export const survivalHud = {
         ? swarmChainBridge.bossMove : '';
       const baseName = liveName || matchingBridge?.name
         || formatSwarmRoundName(run, fallbackArena);
-      v.bossKicker = `${kicker} · BOSS`;
+      const bossTwists = endlessTwistBannerText(run.wave, planForWave && planForWave.swarm);
+      v.bossKicker = bossTwists ? `${kicker} · BOSS · ${bossTwists}` : `${kicker} · BOSS`;
       v.bossName = baseName;
       v.bossFracQ = Math.round(frac * 1000) / 1000;
       const pctStr = `${Math.round(frac * 100)}%`;
@@ -1099,7 +1119,7 @@ export const survivalHud = {
           : Math.max(1, run.wave || 1);
         v.roundMode = 'between';
         v.roundKicker = 'NEXT ROUND';
-        v.roundName = formatSwarmRoundName(run, fallbackArena, upcomingWave);
+        v.roundName = endlessTwistBannerText(upcomingWave) || formatSwarmRoundName(run, fallbackArena, upcomingWave);
         // Cleanup lasts as long as this wave's own plan says (a Swarm round's is 45 ticks, not the
         // generic 180), so the countdown reaches zero when the next screen actually opens.
         const planCleanupTicks = planForWave && planForWave.completionRules
@@ -1123,7 +1143,8 @@ export const survivalHud = {
       } else {
         v.roundMode = 'fight';
         v.roundKicker = kicker;
-        v.roundName = formatSwarmRoundName(run, fallbackArena);
+        v.roundName = endlessTwistBannerText(run.wave, planForWave && planForWave.swarm)
+          || formatSwarmRoundName(run, fallbackArena);
         const timedObjective = objectiveKind === 'survive' || objectiveKind === 'hold'
           || objectiveKind === 'reach' || waveProgress?.completionKind === 'duration';
         const cores = waveProgress && waveProgress.completionKind === 'collect'
