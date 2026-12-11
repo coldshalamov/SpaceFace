@@ -4741,6 +4741,44 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.01, decay: 0.04, sustain: 0.8, release: 0.2 },
     filterType: 'lowpass', filterFreq: 1800, filterQ: 1.0,
   },
+  // --- Lock-on audio twins (fh2-feel-frame-27-lock-sweep-break-audio-twin) ---
+  // Tab onto a target: a short rising sweep as the core flies, a low thunk when the sigil
+  // blooms, a dry tick when it retracts. The designed bodies live in
+  // assets/audio/ui/lock_*.wav (SAMPLE_BINDINGS below); these synth voices are the live layer
+  // and the no-sample fallback. The target reticle's state machine fires them (see
+  // src/audio/combatVerbCues.js LOCK_CUE_RECIPES); there is no sim event for a lock.
+  {
+    id: 'sfx_lock_sweep',
+    category: 'ui',
+    type: 'noise_filtered',
+    noiseColor: 'white',
+    gainEnvelope: { attack: 0.015, sustain: 0.25, release: 0.05 },
+    filterType: 'bandpass', filterFreq: 1300, filterQ: 1.2,
+    gainMult: 0.5,
+    pitchRange: [0.95, 1.05],
+  },
+  {
+    id: 'sfx_lock_land',
+    category: 'ui',
+    type: 'oscillator',
+    wave: 'sine',
+    baseFreq: 90, freqSweep: [90, 58], sweepTimeS: 0.04,
+    gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.0, release: 0.04 },
+    distortionAmount: 0.3, distortionCurve: 'tanh',
+    subBass: { startFreq: 90, endFreq: 55, dur: 0.06, gain: 0.7 },
+    transientClick: { gain: 0.6 },
+    pitchRange: [0.96, 1.04],
+  },
+  {
+    id: 'sfx_lock_break',
+    category: 'ui',
+    type: 'noise_burst',
+    noiseColor: 'white',
+    gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.03 },
+    filterType: 'highpass', filterFreq: 2200, filterQ: 1.0,
+    gainMult: 0.55,
+    pitchRange: [0.95, 1.05],
+  },
   {
     // The Arc Coil's strike: an electric crack, once per discharge (never once per bolt).
     id: 'coil_strike',
@@ -4829,6 +4867,10 @@ export const SAMPLE_BINDINGS = {
   billet_land: { id: 'billet_land', share: 0.7 },
   crane_siren: { id: 'crane_siren', share: 0.6 },
   coil_strike: { id: 'coil_strike', share: 0.7 },
+  // lock-on twins (fh2-feel-frame-27): the designed body leads, the synth keeps the rest
+  sfx_lock_sweep: { id: 'lock_sweep', share: 0.7 },
+  sfx_lock_land: { id: 'lock_land', share: 0.7 },
+  sfx_lock_break: { id: 'lock_break', share: 0.7 },
 
   // explosions
   sfx_explosion_small: { id: 'exp_small', share: 0.65 },

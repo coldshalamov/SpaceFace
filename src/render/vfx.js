@@ -135,6 +135,7 @@ const _trailDrawnBody = { pos: { x: 0, z: 0 } };
 import { tetherVisualRadius } from '../runtime/combatLineFrames.js';
 import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../runtime/combatBeamFrames.js';
 import { weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
+import { lockCueGain, lockCueRecipe } from '../audio/combatVerbCues.js';
 import { readOwnedExceptionalSpeed } from './velocityLanguage.js';
 import { noteShadowCensusLightMutation } from './residencyManager.js';
 import {
@@ -8277,7 +8278,16 @@ export const vfx = {
     this._targetReticle?.dispose();
     const raycast = this.helpers && typeof this.helpers.raycastToPlane === 'function'
       ? (ndc, out) => this.helpers.raycastToPlane(ndc, out) : null;
-    this._targetReticle = createTargetReticle({ scene: this._scene, raycast });
+    this._targetReticle = createTargetReticle({
+      scene: this._scene, raycast,
+      // Lock-on audio twins (fh2-feel-frame-27): the reticle's sweep / bloom / retract
+      // transitions ride the same audio:cue seam every other render-side cue uses.
+      onLockCue: (phase) => {
+        const recipe = lockCueRecipe(phase);
+        if (!recipe || !this.bus) return;
+        this.bus.emit('audio:cue', { id: recipe, gain: lockCueGain(phase) });
+      },
+    });
     // Debug handle for the live-page probe (a console snippet reads the sigil through it).
     try { globalThis.__sfReticle = this._targetReticle; } catch (_) { /* frozen global */ }
   },

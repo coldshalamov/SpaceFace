@@ -84,6 +84,10 @@ export const SAMPLE_MANIFEST = Object.freeze(new Map([
   ['ui_undock', { file: 'assets/audio/ui/ui_undock.wav', tier: 1, loop: false, seconds: 0.8 }],
   ['ui_respawn', { file: 'assets/audio/ui/ui_respawn.wav', tier: 1, loop: false, seconds: 1.0 }],
   ['ui_detent', { file: 'assets/audio/ui/ui_detent.wav', tier: 1, loop: false, seconds: 0.16 }],
+  // Lock-on twins (fh2-feel-frame-27): authored by generate-samples.mjs (family 'ui').
+  ['lock_sweep', { file: 'assets/audio/ui/lock_sweep.wav', tier: 0, loop: false, seconds: 0.11 }],
+  ['lock_land', { file: 'assets/audio/ui/lock_land.wav', tier: 0, loop: false, seconds: 0.07 }],
+  ['lock_break', { file: 'assets/audio/ui/lock_break.wav', tier: 0, loop: false, seconds: 0.045 }],
   ['engine_thrust_loop', { file: 'assets/audio/engine/engine_thrust_loop.wav', tier: 0, loop: true, seconds: 3.0 }],
   ['boost_whoosh', { file: 'assets/audio/engine/boost_whoosh.wav', tier: 1, loop: false, seconds: 0.7 }],
   ['dash_punch', { file: 'assets/audio/engine/dash_punch.wav', tier: 1, loop: false, seconds: 0.4 }],
@@ -242,6 +246,8 @@ export const SAMPLE_LOUDNESS_GAIN = Object.freeze({
   ore_tick: 1.995,
   hopper_thock: 1.995,
   // ui — target -20 LUFS
+  lock_sweep: 0.363,
+  lock_break: 0.462,
   ui_hover: 0.49,
   ui_tab: 0.596,
   ui_deny: 0.596,

@@ -477,6 +477,15 @@ const SAMPLES = [
   { id: 'ui_detent', family: 'ui', tier: 1, dur: 0.16,
     tone: [{ f0: 760, f1: 520, decay: 0.08, amp: 0.65, sweepDur: 0.03, square: true }],
     noise: [{ f0: 980, decay: 0.04, amp: 0.35, q: 1.8 }] },
+  // Lock-on twins (fh2-feel-frame-27): sweep start, sigil bloom, sigil retract.
+  { id: 'lock_sweep', family: 'ui', tier: 0, dur: 0.11,
+    noise: [{ f0: 600, f1: 2400, swell: 0.11, skew: 1.4, amp: 0.55, q: 1.2, sweepDur: 0.105 }] },
+  { id: 'lock_land', family: 'ui', tier: 0, dur: 0.07, drive: 1.6,
+    tone: [{ f0: 90, f1: 58, decay: 0.045, amp: 0.9, sweepDur: 0.04, attack: 0.001 }],
+    noise: [{ f0: 2800, decay: 0.018, amp: 0.5, q: 1.4, attack: 0.0004 }] },
+  { id: 'lock_break', family: 'ui', tier: 0, dur: 0.045,
+    noise: [{ f0: 3200, decay: 0.02, amp: 0.7, q: 1.0, type: 'hp', attack: 0.0004 }],
+    modals: [{ base: 1800, count: 2, stretch: 1.5, decay: 0.02, amp: 0.35, attack: 0.0004 }] },
 
   // ---- engine / travel ----
   { id: 'engine_thrust_loop', family: 'engine', tier: 0, dur: 3.0, loop: true,

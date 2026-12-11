@@ -381,7 +381,36 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   'telekinesis:cast': 'sfx_tether_twang',
   'telekinesis:refused': REFUSAL_ROW,
   'telekinesis:end': 'sfx_undock_release',
+
+  // Lock-on twins (fh2-feel-frame-27): a lock is presentation, not a sim verb — the target
+  // reticle's state machine is the emitter (sweep start, sigil bloom, sigil retract), and vfx
+  // carries each phase to audioSystem as an `audio:cue` naming the recipe below (see
+  // LOCK_CUE_RECIPES). The VERB_CUE_OWNED_BY rows keep the table dispatcher from doubling them.
+  'lock:sweep': 'sfx_lock_sweep',
+  'lock:land': 'sfx_lock_land',
+  'lock:break': 'sfx_lock_break',
 });
+
+// The reticle's three transitions, in the order a lock lives them: the core sweeps out, the
+// sigil lands, and the lock lets go. One voice per cue, fired once per transition.
+export const LOCK_CUE_RECIPES = Object.freeze({
+  sweep: 'sfx_lock_sweep',
+  land: 'sfx_lock_land',
+  break: 'sfx_lock_break',
+});
+export const LOCK_CUE_GAINS = Object.freeze({
+  sweep: 0.45,
+  land: 0.6,
+  break: 0.35,
+});
+
+export function lockCueRecipe(phase) {
+  return Object.hasOwn(LOCK_CUE_RECIPES, phase) ? LOCK_CUE_RECIPES[phase] : '';
+}
+
+export function lockCueGain(phase) {
+  return Object.hasOwn(LOCK_CUE_GAINS, phase) ? LOCK_CUE_GAINS[phase] : 0.5;
+}
 
 export const COMBAT_VERB_IDS = Object.freeze(Object.keys(COMBAT_VERB_CUES));
 
@@ -452,6 +481,9 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'telekinesis:cast': 'feelVerbCues',
   'telekinesis:refused': 'feelVerbCues',
   'telekinesis:end': 'feelVerbCues',
+  'lock:sweep': 'targetReticle via vfx audio:cue',
+  'lock:land': 'targetReticle via vfx audio:cue',
+  'lock:break': 'targetReticle via vfx audio:cue',
   'hero:beat': 'feelVerbCues',
   'wreck:split': 'feelVerbCues',
   'player:death': 'audioSystem._onPlayerDeath',

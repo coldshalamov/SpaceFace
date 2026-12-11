@@ -580,6 +580,36 @@
     "delta": 4.1
   },
   {
+    "id": "lock_sweep",
+    "file": "assets/audio/ui/lock_sweep.wav",
+    "family": "ui",
+    "seconds": 0.11,
+    "lufs": -11.2,
+    "truePeakDb": 0,
+    "target": -20,
+    "delta": 8.8
+  },
+  {
+    "id": "lock_land",
+    "file": "assets/audio/ui/lock_land.wav",
+    "family": "ui",
+    "seconds": 0.07,
+    "lufs": -16.8,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 3.2
+  },
+  {
+    "id": "lock_break",
+    "file": "assets/audio/ui/lock_break.wav",
+    "family": "ui",
+    "seconds": 0.05,
+    "lufs": -13.3,
+    "truePeakDb": 0.7,
+    "target": -20,
+    "delta": 6.7
+  },
+  {
     "id": "engine_thrust_loop",
     "file": "assets/audio/engine/engine_thrust_loop.wav",
     "family": "combat",
@@ -1058,6 +1088,176 @@
     "truePeakDb": -0.2,
     "target": -15,
     "delta": -3.5
+  },
+  {
+    "id": "sfx_hero_wallop",
+    "file": "assets/audio/impact/sfx_hero_wallop.wav",
+    "family": "combat",
+    "seconds": 0.1,
+    "lufs": -17.2,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -2.2
+  },
+  {
+    "id": "sfx_throw_impact_light",
+    "file": "assets/audio/impact/sfx_throw_impact_light.wav",
+    "family": "combat",
+    "seconds": 0.36,
+    "lufs": -17.4,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -2.4
+  },
+  {
+    "id": "sfx_throw_impact_medium",
+    "file": "assets/audio/impact/sfx_throw_impact_medium.wav",
+    "family": "combat",
+    "seconds": 0.56,
+    "lufs": -16.5,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -1.5
+  },
+  {
+    "id": "sfx_throw_impact_heavy",
+    "file": "assets/audio/impact/sfx_throw_impact_heavy.wav",
+    "family": "combat",
+    "seconds": 0.88,
+    "lufs": -15.7,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -0.7
+  },
+  {
+    "id": "sfx_rope_release_snap",
+    "file": "assets/audio/massline/sfx_rope_release_snap.wav",
+    "family": "combat",
+    "seconds": 0.16,
+    "lufs": -18.8,
+    "truePeakDb": -0.3,
+    "target": -15,
+    "delta": -3.8
+  },
+  {
+    "id": "sfx_rope_throw_whoosh",
+    "file": "assets/audio/massline/sfx_rope_throw_whoosh.wav",
+    "family": "combat",
+    "seconds": 0.22,
+    "lufs": -13.3,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 1.7
+  },
+  {
+    "id": "sfx_tumble_whoosh",
+    "file": "assets/audio/massline/sfx_tumble_whoosh.wav",
+    "family": "combat",
+    "seconds": 0.35,
+    "lufs": -15.7,
+    "truePeakDb": -1.9,
+    "target": -15,
+    "delta": -0.7
+  },
+  {
+    "id": "sfx_champion_arrive",
+    "file": "assets/audio/combat/sfx_champion_arrive.wav",
+    "family": "combat",
+    "seconds": 0.6,
+    "lufs": -15.4,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -0.4
+  },
+  {
+    "id": "sfx_boss_down",
+    "file": "assets/audio/combat/sfx_boss_down.wav",
+    "family": "combat",
+    "seconds": 0.9,
+    "lufs": -15.6,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -0.6
+  },
+  {
+    "id": "sfx_round_clear",
+    "file": "assets/audio/combat/sfx_round_clear.wav",
+    "family": "combat",
+    "seconds": 0.5,
+    "lufs": -12.1,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 2.9
+  },
+  {
+    "id": "sfx_death_sting",
+    "file": "assets/audio/combat/sfx_death_sting.wav",
+    "family": "combat",
+    "seconds": 0.9,
+    "lufs": -13.3,
+    "truePeakDb": -4.1,
+    "target": -15,
+    "delta": 1.7
+  },
+  {
+    "id": "furnace_swallow",
+    "file": "assets/audio/feel/furnace_swallow.wav",
+    "family": "combat",
+    "seconds": 0.6,
+    "lufs": -12,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": 3
+  },
+  {
+    "id": "press_slam",
+    "file": "assets/audio/feel/press_slam.wav",
+    "family": "combat",
+    "seconds": 0.1,
+    "lufs": -16.2,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -1.2
+  },
+  {
+    "id": "crusher_bite",
+    "file": "assets/audio/feel/crusher_bite.wav",
+    "family": "combat",
+    "seconds": 0.55,
+    "lufs": -15.4,
+    "truePeakDb": 3.1,
+    "target": -15,
+    "delta": -0.4
+  },
+  {
+    "id": "billet_land",
+    "file": "assets/audio/feel/billet_land.wav",
+    "family": "combat",
+    "seconds": 0.6,
+    "lufs": -15,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 0
+  },
+  {
+    "id": "crane_siren",
+    "file": "assets/audio/feel/crane_siren.wav",
+    "family": "combat",
+    "seconds": 0.6,
+    "lufs": -13.1,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 1.9
+  },
+  {
+    "id": "coil_strike",
+    "file": "assets/audio/feel/coil_strike.wav",
+    "family": "combat",
+    "seconds": 0.3,
+    "lufs": -15.3,
+    "truePeakDb": 2.3,
+    "target": -15,
+    "delta": -0.3
   },
   {
     "id": "wanted_alert",
@@ -1568,115 +1768,5 @@
     "truePeakDb": 1.2,
     "target": -18,
     "delta": 7.2
-  },
-  {
-    "id": "sfx_hero_wallop",
-    "file": "assets/audio/impact/sfx_hero_wallop.wav",
-    "family": "combat",
-    "seconds": 0.1,
-    "lufs": -17.2,
-    "truePeakDb": -0.2,
-    "target": -15,
-    "delta": -2.2
-  },
-  {
-    "id": "sfx_throw_impact_light",
-    "file": "assets/audio/impact/sfx_throw_impact_light.wav",
-    "family": "combat",
-    "seconds": 0.36,
-    "lufs": -17.4,
-    "truePeakDb": -0.2,
-    "target": -15,
-    "delta": -2.4
-  },
-  {
-    "id": "sfx_throw_impact_medium",
-    "file": "assets/audio/impact/sfx_throw_impact_medium.wav",
-    "family": "combat",
-    "seconds": 0.56,
-    "lufs": -16.5,
-    "truePeakDb": -0.2,
-    "target": -15,
-    "delta": -1.5
-  },
-  {
-    "id": "sfx_throw_impact_heavy",
-    "file": "assets/audio/impact/sfx_throw_impact_heavy.wav",
-    "family": "combat",
-    "seconds": 0.88,
-    "lufs": -15.7,
-    "truePeakDb": -0.2,
-    "target": -15,
-    "delta": -0.7
-  },
-  {
-    "id": "sfx_rope_release_snap",
-    "file": "assets/audio/massline/sfx_rope_release_snap.wav",
-    "family": "combat",
-    "seconds": 0.16,
-    "lufs": -18.8,
-    "truePeakDb": -0.3,
-    "target": -15,
-    "delta": -3.8
-  },
-  {
-    "id": "sfx_rope_throw_whoosh",
-    "file": "assets/audio/massline/sfx_rope_throw_whoosh.wav",
-    "family": "combat",
-    "seconds": 0.22,
-    "lufs": -13.3,
-    "truePeakDb": -0.2,
-    "target": -15,
-    "delta": 1.7
-  },
-  {
-    "id": "sfx_tumble_whoosh",
-    "file": "assets/audio/massline/sfx_tumble_whoosh.wav",
-    "family": "combat",
-    "seconds": 0.35,
-    "lufs": -15.7,
-    "truePeakDb": -1.9,
-    "target": -15,
-    "delta": -0.7
-  },
-  {
-    "id": "sfx_champion_arrive",
-    "file": "assets/audio/combat/sfx_champion_arrive.wav",
-    "family": "combat",
-    "seconds": 0.6,
-    "lufs": -15.4,
-    "truePeakDb": -0.2,
-    "target": -15,
-    "delta": -0.4
-  },
-  {
-    "id": "sfx_boss_down",
-    "file": "assets/audio/combat/sfx_boss_down.wav",
-    "family": "combat",
-    "seconds": 0.9,
-    "lufs": -15.6,
-    "truePeakDb": -0.2,
-    "target": -15,
-    "delta": -0.6
-  },
-  {
-    "id": "sfx_round_clear",
-    "file": "assets/audio/combat/sfx_round_clear.wav",
-    "family": "combat",
-    "seconds": 0.5,
-    "lufs": -12.1,
-    "truePeakDb": -0.2,
-    "target": -15,
-    "delta": 2.9
-  },
-  {
-    "id": "sfx_death_sting",
-    "file": "assets/audio/combat/sfx_death_sting.wav",
-    "family": "combat",
-    "seconds": 0.9,
-    "lufs": -13.3,
-    "truePeakDb": -4.1,
-    "target": -15,
-    "delta": 1.7
   }
 ]

@@ -179,6 +179,7 @@ export function createTargetReticle({
   eventTarget = (typeof window !== 'undefined' ? window : null),
   raycast = null,        // helpers.raycastToPlane(ndc, out) -> { x, z } global world, or falsy
   resolve = resolveSelectionSigil, // who is selected: (state) => {id, x, z, radius, klass} | null
+  onLockCue = null,      // (phase, {id, klass}) on a lock transition: 'sweep' | 'land' | 'break'
 } = {}) {
   const sigil = new SelectionSigil(scene);
   // The hand-open / death hide (frameMarks.js): one fade scalar for the sigil, pointer and lead glyph.
@@ -292,6 +293,19 @@ export function createTargetReticle({
   let clock = 0;               // the frame clock's wall time (opts.wallT), copied in each update
   let sigilOn = false;
   let hasPos = false;
+  // The lock's sound twin: 'land' heard exactly once per lock (the sigil bloom), no matter how
+  // many frames the lock is held. Reset on every new lock and drop.
+  let lockLanded = false;
+  function fireLockCue(phase, id) {
+    if (typeof onLockCue !== 'function') return;
+    try { onLockCue(phase, { id: id === undefined ? lockId : id, klass: lockKlass }); }
+    catch (_) { /* a cue must never break the pointer */ }
+  }
+  function landLock() {
+    if (lockLanded) return;
+    lockLanded = true;
+    fireLockCue('land');
+  }
   const lockPrimary = new THREE.Color();
   const lockSecondary = new THREE.Color();
   const tint = new THREE.Color();
@@ -372,7 +386,7 @@ export function createTargetReticle({
     if (points.visible) points.visible = false;
     pointer.hide();
     if (sigilOn) { sigil.clear(0, null); sigilOn = false; }
-    mode = 'free'; lockId = null; hasPos = false; colorMix = 1; offX = offZ = 0; leanX = leanZ = 0;
+    mode = 'free'; lockId = null; lockLanded = false; hasPos = false; colorMix = 1; offX = offZ = 0; leanX = leanZ = 0;
   }
 
   let lastState = null;
@@ -412,7 +426,8 @@ export function createTargetReticle({
       if (render && render.pointerWorld) render.pointerWorld.ok = false;
       const only = resolveSubject(state, localize);
       if (only) {
-        if (only.id !== lockId) { lockId = only.id; lockKlass = only.klass; lockRadius = only.radius; setLockColors(lockKlass); }
+        // No pointer, no sweep to hear: the lock lands with the sigil, once per lock.
+        if (only.id !== lockId) { lockId = only.id; lockKlass = only.klass; lockRadius = only.radius; setLockColors(lockKlass); lockLanded = false; landLock(); }
         mode = 'locked'; cx = only.x; cz = only.z; px = cx; pz = cz; hasPos = true; colorMix = 1;
         offX = offZ = 0; leanX = leanZ = 0;
         sigil.setSubject({ id: only.id, radius: only.radius, klass: only.klass, reach: only.reach, fKey: only.fKey, hailGlyph: only.hailGlyph === true }, only.x, only.z, step, state.settings);
@@ -435,7 +450,7 @@ export function createTargetReticle({
           points.visible = true;
           for (const name of ['position', 'aTint', 'aAlpha', 'aSize']) geometry.attributes[name].needsUpdate = true;
         } else if (points.visible) points.visible = false;
-        if (lockId != null) { lockId = null; mode = 'free'; hasPos = false; colorMix = 1; offX = offZ = leanX = leanZ = 0; }
+        if (lockId != null) { fireLockCue('break', prevId); lockId = null; lockLanded = false; mode = 'free'; hasPos = false; colorMix = 1; offX = offZ = leanX = leanZ = 0; }
         if (sigilOn) dropSigil(state, prevId, step);
       }
       return false;
@@ -460,13 +475,19 @@ export function createTargetReticle({
       mode = reduced ? 'locked' : 'sweep';
       lockId = sub.id; lockKlass = sub.klass; lockRadius = sub.radius;
       setLockColors(lockKlass);
+      lockLanded = false;
+      // The sweep is the sound of the core flying out; reduced motion flies nowhere, so the
+      // lock is heard landing with the sigil instead.
+      if (reduced) landLock(); else fireLockCue('sweep');
       colorMix = 1; burstT = reduced ? 9 : 0;
       offX = offZ = 0;
       if (sigilOn) { sigil.clear(0.016, state.settings); }
     } else if (!sub && lockId != null) {
       droppedId = lockId;
       // The lock dropped: fly back to the pointer from where the core was, carrying its lean.
-      lockId = null; mode = 'free';
+      // Heard once, as the sigil retracts — a lock switched mid-sweep lands here too, unpaired.
+      fireLockCue('break', droppedId);
+      lockId = null; lockLanded = false; mode = 'free';
       offX = cx - (cursor.ok ? pl.x : cx);
       offZ = cz - (cursor.ok ? pl.z : cz);
       leaveT = 0;
@@ -503,7 +524,7 @@ export function createTargetReticle({
         const e = easeOut(sweepT);
         cx = startX + (sub.x + leanX - startX) * e;
         cz = startZ + (sub.z + leanZ - startZ) * e;
-        if (sweepT >= 1) { mode = 'locked'; burstT = 0; }
+        if (sweepT >= 1) { mode = 'locked'; burstT = 0; landLock(); }
       } else {
         cx = sub.x + leanX; cz = sub.z + leanZ;
       }
