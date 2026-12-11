@@ -58,7 +58,7 @@ Do not add `--cash-resets` for Start Plan runs (cards don't refill it).
 Start-Process node -WindowStyle Hidden -WorkingDirectory $PWD -ArgumentList `
   'scripts/fleet/zcode-loop.mjs','--job','<job-id>',`
   '--prompt','.devshots/fleet/zcode-runs/<job-id>/PROMPT.md',`
-  '--provider','account:bigmodel-start-plan','--model','GLM-5.4','--start-at','10:00'
+  '--provider','account:bigmodel-start-plan','--model','GLM-5.4','--start-at','10:00','--supervise'
 ```
 
 The prompt file must tell the worker its done condition, including writing
@@ -67,7 +67,11 @@ if it commits) — the loop nudges ("you stopped before the job was
 finished") until that marker exists. State/logs live in
 `.devshots/fleet/zcode-runs/<job-id>/` (`state.json` holds the session id —
 restarting the runner resumes the same session; `run.log` is the attempt
-ledger). Stop one runner by creating `STOP` in its job folder.
+ledger). Stop one runner by creating `STOP` in its job folder. `--supervise`
+additionally restarts the runner process itself within 15 s if it is killed
+or crashes (the respawn resumes the same session); DONE/STOP stop both.
+(Mode 1 has no process supervisor — an unattended job that must survive its
+launcher dying belongs in mode 2.)
 
 ## Mode 3 — fleet packets (`zcode54` backend)
 

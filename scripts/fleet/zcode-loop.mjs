@@ -9,6 +9,8 @@
  *            --stall-min 20 (kill child after N minutes with no output)  --max-attempts N (default: unlimited)
  *            --start-at 10:00 (local clock time; wait before the first attempt — arm the
  *            runner before the Start Plan grant lands and it starts itself at refill)
+ *            --supervise (restart the runner process itself if it dies; the respawned
+ *            runner resumes the session recorded in state.json. DONE/STOP still stop all)
  *
  * LAUNCH HIDDEN (PowerShell; no window, no focus steal):
  *   Start-Process node -WindowStyle Hidden -WorkingDirectory C:\Users\93rob\Documents\GitHub\SpaceFace `
@@ -30,6 +32,7 @@
  *   Fatal (auth/entitlement/bad args) x10 consecutive = stop.
  */
 import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { isQuotaExhaustedText, quotaWaitMs, nextClockMs } from './zcode-policy.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -131,7 +134,28 @@ function runOnce(promptText, resumeId) {
   });
 }
 
-(async () => {
+if (args.includes('--supervise') && !process.env.ZCODE_LOOP_CHILD) {
+  // Supervisor: the runner is one node process; if it is killed or crashes mid-job, respawn
+  // it (it resumes the session from state.json) until DONE/STOP or a terminal ending.
+  (async () => {
+    log(`supervisor start pid ${process.pid} provider=${provider} model=${model}`);
+    for (;;) {
+      if (done() || stopped()) { log('supervisor: DONE/STOP present, exiting'); break; }
+      const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args.filter((a) => a !== '--supervise')],
+        { cwd: repo, windowsHide: true, stdio: 'inherit', env: { ...process.env, ZCODE_LOOP_CHILD: '1' } });
+      const code = await new Promise((res) => { child.on('close', (c) => res(c)); child.on('error', () => res(-1)); });
+      let lastReason = null;
+      try { lastReason = JSON.parse(fs.readFileSync(statePath, 'utf8')).lastReason; } catch { /* fresh state */ }
+      if (done() || stopped()) { log('supervisor: DONE/STOP present, exiting'); break; }
+      if (code === 64 || ['max attempts', 'fatal-x10', 'no-progress'].includes(lastReason)) {
+        log(`supervisor: child ended terminally (${lastReason || `exit ${code}`}), not restarting`); break;
+      }
+      log(`supervisor: child exited code=${code} reason=${lastReason}; restarting runner in 15s (session resumes from state.json)`);
+      await sleepSliced(15_000);
+    }
+    process.exit(0);
+  })();
+} else (async () => {
   log(`runner start pid ${process.pid} provider=${provider} model=${model} effort=${effort} mode=${mode} resume=${state.sessionId || 'none'}`);
   if (startAtMs && startAtMs > Date.now()) {
     log(`scheduled start ${new Date(startAtMs).toISOString()} (in ${Math.round((startAtMs - Date.now()) / 60000)} min); waiting`);
