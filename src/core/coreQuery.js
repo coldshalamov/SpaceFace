@@ -1,6 +1,6 @@
 import { queryStepRadius } from './spatialQuery.js';
 
-export const CORE_FLAGS = Object.freeze({ SHIP: 1, PROJECTILE: 2, PLAYER: 4, WRECK: 8 });
+export const CORE_FLAGS = Object.freeze({ SHIP: 1, PROJECTILE: 2, PLAYER: 4, WRECK: 8, PYLON: 16 });
 
 function flagsFor(state, entity) {
   let flags = entity.type === 'ship' || entity.type === 'drone' ? CORE_FLAGS.SHIP
@@ -17,7 +17,8 @@ export function queryEntities(state, x, z, radius, out = [], flagMask = 0) {
   for (let i = 0; i < out.length; i++) {
     const entity = state.entities?.get(out[i].id);
     if (!entity || entity.alive === false) continue;
-    const flags = flagsFor(state, entity);
+    let flags = flagsFor(state, entity);
+    if ((flagMask & CORE_FLAGS.PYLON) && entity.type === 'fieldEmitter' && entity.data?.shieldPylonEndpoint === true) flags |= CORE_FLAGS.PYLON;
     if (flags && (!flagMask || (flags & flagMask))) out[write++] = entity;
   }
   out.length = write;

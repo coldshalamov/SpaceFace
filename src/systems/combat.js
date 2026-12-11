@@ -1705,7 +1705,7 @@ function beamDamageCandidates(host, state, beam, dx, dz) {
     center.z,
     queryRadius,
     host._beamTableScratch || (host._beamTableScratch = []),
-    CORE_FLAGS.SHIP,
+    CORE_FLAGS.SHIP | CORE_FLAGS.PYLON,
   );
   // Stations are outside the ship lane but remain valid beam targets.
   const stations = state.entityIndex && state.entityIndex.stations;
