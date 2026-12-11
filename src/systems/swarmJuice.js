@@ -57,7 +57,8 @@ import { WAVE_CLEARED_SEAM } from './survivalRun.js';
 import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { HERO_BEAT_CAUSES, HERO_BEAT_EVENT } from './heroBeat.js';
 import { swarmBossFor, swarmNewcomerFor, SWARM_BOSS_ROTATION } from '../data/swarmMode.js';
-import { isSwarmLadderRun, swarmZoneChainTarget, swarmZoneIndexFor } from '../data/swarmLadder.js';
+import { isSwarmLadderRun, swarmZoneChainTarget, swarmZoneFor, swarmZoneIndexFor } from '../data/swarmLadder.js';
+import { loadCrucibleMeta } from './survivalRecords.js';
 import { swarmBroodNewcomerFor } from '../data/swarmBrood.js';
 import { swarmBroodStrainDebutFor } from '../data/swarmBroodLate.js';
 import { SWARM_RANK_META } from '../data/swarmRanks.js';
@@ -643,7 +644,13 @@ export const swarmJuice = {
       counter: strainDebut.counter,
       brood: true,
     } : null));
-    this._emit('swarm:roundSlam', { wave, boss: bossCard, newcomer: newcomerCard });
+    const zone = swarmZoneFor(wave);
+    const slam = { wave, boss: bossCard, newcomer: newcomerCard };
+    if (wave === zone.startWave) {
+      const record = loadCrucibleMeta().ladder?.arenas?.[run.arenaId]?.zones?.[zone.index];
+      slam.zone = { index: zone.index, name: zone.name, startWave: zone.startWave, starsEarned: record?.stars || 0 };
+    }
+    this._emit('swarm:roundSlam', slam);
     if (bossCard) {
       this._emit('swarm:bossIntro', { name: bossCard.name, line: bossCard.line, wave });
       this._bossWave = wave;

@@ -38,6 +38,12 @@ import { topUpBarkSituationCells } from './barkSituationFill.js';
 //   faction_verge_layers Verge-Layer— precursor gate-auditor, interrogative, ancient patience
 //   faction_helix        Helix      — tariff clerk; the invoice and the fine are the same hand
 
+// Kiln's chapter lines are keyed by zero-based zone index for the round plate.
+export const KILN_ZONE_BARKS = Object.freeze({
+  1: Object.freeze({ speaker: 'Kiln', text: 'Zone two. The Wing flies in formation. Ruin it.' }),
+  2: Object.freeze({ speaker: 'Kiln', text: 'Zone three. The Anvil does not move. Feed it.' }),
+});
+
 // The code faction ids with a voice corpus, exported for validators/consumers.
 // Appended ids keep earlier indices stable: the generated line_*.wav corpus is indexed by
 // BARK_FACTIONS order × situation × line.
