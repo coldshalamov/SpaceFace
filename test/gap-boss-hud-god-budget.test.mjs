@@ -2,9 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { combat } from '../src/systems/combat.js';
+import { createCapitalBossEncounters } from '../src/systems/capitalBossEncounters.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
 import { weapons } from '../src/systems/weapons.js';
 import { WEAPONS } from '../src/data/weapons.js';
+import {
+  SWARM_RANK_BOUNCE_ID,
+  SWARM_RANK_FLAME_ID,
+  SWARM_RANK_PIERCE_ID,
+  SWARM_RANK_SHOT_ID,
+  SWARM_RANK_SHIELD_ID,
+} from '../src/data/swarmRanks.js';
 
 test('hostile fire stays at 400 without sacrificing friendly shots', (t) => {
   const sim = createSimulation({ seed: 4242, systems: [weapons] });
@@ -45,4 +53,123 @@ test('a combat boss kill starts the build plate for 2.5 seconds', (t) => {
   registry.get('combat').kill(boss, player.id);
   assert.equal(survivalHud._bossBuildName, 'Bare Hull');
   assert.equal(survivalHud._bossBuildUntil, 14.5);
+});
+
+// The kill plate goes up on a real boss kill, from whatever the run's pilot record holds.
+function killBossWithBuild(t, nodes) {
+  const sim = createSimulation({ seed: 7, systems: [combat] });
+  t.after(() => { survivalHud.destroy(); sim.dispose(); });
+  const { state, registry, bus } = sim;
+  state.mode = 'flight';
+  state.simTime = 12;
+  state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', pilot: { nodes, points: {} } };
+  const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  const boss = sim.spawn({ type: 'ship', team: 1, pos: { x: 4, z: 0 }, data: { boss: { name: 'Boss' } } });
+  survivalHud.init({ state, bus });
+  registry.get('combat').kill(boss, player.id);
+  return survivalHud._bossBuildName;
+}
+
+test('the kill plate names the two most-stacked perks, not their families', (t) => {
+  // Three families' worth of picks; the plate says the cards, highest rank first.
+  const line = killBossWithBuild(t, [
+    SWARM_RANK_BOUNCE_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_BOUNCE_ID,
+    SWARM_RANK_FLAME_ID, SWARM_RANK_FLAME_ID,
+    SWARM_RANK_PIERCE_ID,
+  ]);
+  assert.equal(line, 'Bounce 3 · Flame 2');
+});
+
+test('equal ranks on the kill plate keep the held-ranks order, and one perk names itself alone', (t) => {
+  // Shot and Shield tie at 2: gun before body, the order the break strip lists them in.
+  assert.equal(killBossWithBuild(t, [
+    SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_ID, SWARM_RANK_PIERCE_ID,
+    SWARM_RANK_SHIELD_ID, SWARM_RANK_SHIELD_ID,
+  ]), 'Shot 2 · Shield 2');
+  assert.equal(killBossWithBuild(t, [SWARM_RANK_FLAME_ID]), 'Flame 1');
+});
+
+// The HUD needs a document to build its view; this is the least one that lets `update` run.
+function withDocument(run) {
+  const previous = globalThis.document;
+  const node = () => ({
+    children: [], parentNode: null, isConnected: true, style: {}, dataset: {},
+    className: '', id: '', hidden: false, textContent: '',
+    classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } },
+    appendChild(child) { child.parentNode = this; this.children.push(child); return child; },
+    removeChild() {}, setAttribute() {}, getAttribute() { return null; },
+  });
+  globalThis.document = {
+    body: node(), head: node(),
+    querySelector() { return null; },
+    getElementById() { return null; },
+    createElement() { return node(); },
+  };
+  try {
+    return run();
+  } finally {
+    globalThis.document = previous;
+  }
+}
+
+/** A live Swarm round with one boss body on the field flying `doctrineId`. */
+function bossRound(t, doctrineId) {
+  const sim = createSimulation({ seed: 11, systems: [combat] });
+  t.after(() => { survivalHud.destroy(); sim.dispose(); });
+  const { state, registry, bus } = sim;
+  state.mode = 'flight';
+  state.simTime = 5;
+  state.run = {
+    kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 10, arenaId: 'helios_core',
+    score: 0, credits: 0, level: 1, xp: 0, pilot: { nodes: [], points: {} },
+  };
+  const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  // The mark and the doctrine are what the spawn path stamps on a champion body.
+  const boss = sim.spawn({ type: 'ship', team: 1, pos: { x: 40, z: 0 }, data: {
+    boss: { kind: 'swarm', name: 'Tollman', wave: 10, fightId: null, scoreId: null, mode: 'swarm' },
+    ai: { combatDoctrineId: doctrineId },
+  } });
+  survivalHud.init({ state, bus });
+  const view = () => {
+    survivalHud.update(1 / 60, state);
+    return survivalHud._swarmView;
+  };
+  return { state, registry, bus, player, boss, view };
+}
+
+test('a boss with no authored score takes its phase marks from its doctrine phase table', (t) => {
+  const round = bossRound(t, 'capital_broadside_tollman');
+  withDocument(() => {
+    assert.equal(round.view().bossVisible, true);
+    assert.equal(round.view().bossTicks, '0.66,0.33',
+      'CAPITAL_BOSS_CHOREOGRAPHY stages the Tollman line at two thirds and one third hull');
+  });
+});
+
+test('a boss whose acts change on torn mounts carries no hull mark: the bar never drives that fight', (t) => {
+  const round = bossRound(t, 'capital_broadside');
+  withDocument(() => {
+    assert.equal(round.view().bossVisible, true);
+    assert.equal(round.view().bossTicks, '');
+  });
+});
+
+test('an authored score still wins the phase marks over the doctrine table', (t) => {
+  const round = bossRound(t, 'capital_broadside_tollman');
+  // The live fight record: the encounters system is the only writer of state.capitalBossEncounters.
+  const encounters = createCapitalBossEncounters({
+    observe: () => ({ boss: null, target: null, active: false }), spawnWing: () => [],
+  });
+  encounters.init({ state: round.state, bus: round.bus, helpers: { routeCombatDamage() {} } });
+  t.after(() => encounters.dispose?.());
+  encounters.start({
+    encounterId: 'capital_boss_tollman', fightId: 'swarm:w10', bossId: round.boss.id,
+    targetId: round.player.id, mode: 'swarm', wave: 10,
+  });
+  withDocument(() => {
+    assert.equal(round.view().bossTicks, '0.67,0.29',
+      'the authored Tollman score enters its acts at 0.67 and 0.29 hull, not the table fractions');
+  });
 });

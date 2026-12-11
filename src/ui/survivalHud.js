@@ -14,7 +14,8 @@
 // every figure carries its own word. No animation at all, so reduced-motion needs no variant.
 
 import { capitalBossEncounter } from '../data/encounters/capital-boss.js';
-import { pickBuildName } from '../data/swarmRanks.js';
+import { CAPITAL_BOSS_CHOREOGRAPHY } from '../data/combatDefs.js';
+import { SWARM_BUILD_NAMES } from '../data/swarmRanks.js';
 import {
   SURVIVAL_ARENA_INTRO_TICKS,
   SURVIVAL_CLEANUP_TICKS,
@@ -39,7 +40,7 @@ import { swarmOwnedTapMods } from '../systems/playerModifiers.js';
 import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
 import { FOUNDRY_APPROACH_ALERT, FOUNDRY_RETURN_ALERT } from './alerts.js';
 import { runRulesetLabel } from './windowTitle.js';
-import { createPilotBreathController } from './pilotCards.js';
+import { createPilotBreathController, heldRankEntries } from './pilotCards.js';
 import { loadCrucibleMeta } from '../systems/survivalRecords.js';
 import { ENEMY_JOB_WORDS, castJobs } from '../data/enemyJobs.js';
 import { CONTACT_JOB_PALETTE, CONTACT_ROLE_GLYPHS } from './map/tacticalMapGrammar.js';
@@ -350,6 +351,28 @@ export function threatPopulationLabel(ruleset, objective) {
   return !objective || objective.population === 'ships' ? 'Hostiles left' : 'Hostiles left';
 }
 
+/**
+ * The boss-kill plate names the build's two most-stacked perks — the cards themselves
+ * ("Bounce 3 · Flame 2"), not the family name the share code carries. Ranked by capped rank;
+ * ties keep the held-ranks order (family, then hand), so the plate and the break strip agree.
+ * No ranked card held is 'Bare Hull'. DOM-free so a check can assert it headlessly.
+ */
+export function bossKillPerkLine(run) {
+  const held = heldRankEntries(run)
+    .sort((a, b) => b.rank - a.rank)
+    .slice(0, 2);
+  if (!held.length) return SWARM_BUILD_NAMES.bare;
+  return held.map((entry) => `${entry.label} ${entry.rank}`).join(' · ');
+}
+
+/**
+ * Hull fractions where a fight changes act, as the boss bar's tick list ("0.66,0.33"). The
+ * opening act's 1.01 is not a mark, and neither is anything at either end of the bar.
+ */
+function hullPhaseTicks(thresholds) {
+  return thresholds.filter((value) => Number.isFinite(value) && value > 0 && value < 1).join(',');
+}
+
 /** The fitted Hero ability's live cue, using only the worker-owned HUD projection. */
 export function heroManeuverHudCue(state) {
   if (state?.run?.kind !== 'survival' || state.mode !== 'flight') return null;
@@ -589,7 +612,7 @@ export const survivalHud = {
       const fights = this.state?.capitalBossEncounters?.fights;
       const isFightBoss = fights && Object.values(fights).some((fight) => fight?.bossId === p?.id);
       if (!isSwarmGlass(this.state) || (!boss?.data?.boss && !isFightBoss)) return;
-      this._bossBuildName = pickBuildName(this.state.run);
+      this._bossBuildName = bossKillPerkLine(this.state.run);
       this._bossBuildUntil = (this.state.simTime || 0) + 2.5;
     }));
     this._unsubs.push(this.bus.on('run:awarded', (p) => this._onAwarded(p)));
@@ -1043,8 +1066,11 @@ export const survivalHud = {
       const bossFight = Object.values(st.capitalBossEncounters?.fights || {}).find((fight) =>
         fight && fight.terminal == null && st.entities?.get(fight.bossId)?.data?.boss);
       const acts = bossFight ? capitalBossEncounter(bossFight.encounterId)?.score?.acts : null;
-      v.bossTicks = (acts || []).map((act) => act.enter?.hullAtMost)
-        .filter((value) => Number.isFinite(value) && value > 0 && value < 1).join(',');
+      // Authored score acts win. A boss flown on its doctrine alone takes its marks from that
+      // doctrine's own phase table — the hull fractions the fight really changes act on.
+      v.bossTicks = hullPhaseTicks((acts || []).map((act) => act.enter?.hullAtMost))
+        || hullPhaseTicks((CAPITAL_BOSS_CHOREOGRAPHY[entityBoss?.doctrineId]?.stages || [])
+          .map((stage) => stage.hullAtMost));
       const instruction = swarmChainBridge.bossInstruction;
       v.bossInst = move && instruction ? `${move} · ${instruction}` : move;
       v.roundKicker = kicker;
@@ -1483,6 +1509,7 @@ export const survivalHud = {
     let hull = 0;
     let max = 0;
     let name = null;
+    let doctrineId = null;
     // The champion bodies are `type: 'ship'` (waveMaterialization stamps the mark on the enemy
     // spec), so the ship lane is the whole domain. Walking `entities.values()` here paid for
     // every rock, projectile and dressing in the largest bag the game ever holds; the index
@@ -1494,6 +1521,8 @@ export const survivalHud = {
       const boss = data && data.boss;
       if (!boss) continue;
       count += 1;
+      // The doctrine this body flies names its phase table when no authored score drives it.
+      if (!doctrineId) doctrineId = (data.ai && data.ai.combatDoctrineId) || null;
       if (!name && typeof boss.name === 'string' && boss.name) name = boss.name;
       const hullMax = Number.isFinite(entity.hullMax) ? entity.hullMax
         : Number.isFinite(entity.data.hullMax) ? entity.data.hullMax : 0;
@@ -1525,10 +1554,10 @@ export const survivalHud = {
         const hullPct = max > 0 ? hull / max : null;
         const parts = record.winMeter === 'parts' ? capitalBossMeterFraction(record) : null;
         return { count, pct: livePct(parts != null ? parts : hullPct), name: name || null,
-          winMeter: record.winMeter, plates: record.plates };
+          winMeter: record.winMeter, plates: record.plates, doctrineId };
       }
     }
-    return { count, pct: max > 0 ? livePct(hull / max) : null, name, winMeter: 'hull', plates: [] };
+    return { count, pct: max > 0 ? livePct(hull / max) : null, name, winMeter: 'hull', plates: [], doctrineId };
   },
 
   // ---- DOM ------------------------------------------------------------------
