@@ -269,7 +269,47 @@ export const SITE_MACHINES = [
     cost: { cmdty_regocrete: 2, cmdty_control_unit: 1, cmdty_electronics: 2 },
     installS: 6,
   },
+  {
+    id: 'sm_bank_plate',
+    name: 'Bank Plate',
+    short: 'Plate',
+    verb: 'anchor',
+    desc: 'A reflective slab bolted beside the rock. Bank-capable fire turns off its face — yours and the enemy\'s. Aim it with its facing in the Site drawer.',
+    power: 0,
+    usesGeology: false,
+    // Facings are orientations, not recipes: the Site drawer's mode verb aims the slab.
+    // 'square' faces the rock (a radial shot returns); the cants turn it; 'away' faces out.
+    modes: ['square', 'cant_clockwise', 'cant_counterclockwise', 'away'],
+    defaultMode: 'square',
+    // The same authored plate datum the Foundry bank and the swarm Reflector Fin bank off.
+    plate: Object.freeze({ halfWidth: 48, referenceRadius: 26 }),
+    cost: { cmdty_regocrete: 3, cmdty_refined_metals: 2 },
+    installS: 6,
+  },
 ];
+
+// Bank-plate facings: rotation offsets (radians) from the face that points at the rock.
+// One definition for the catalog row above, the installed machine's orientation field,
+// and the exterior body the site system materializes from it.
+export const BANK_PLATE_FACINGS = Object.freeze([
+  Object.freeze({ id: 'square', offsetRad: 0 }),
+  Object.freeze({ id: 'cant_clockwise', offsetRad: 42 * Math.PI / 180 }),
+  Object.freeze({ id: 'cant_counterclockwise', offsetRad: -42 * Math.PI / 180 }),
+  Object.freeze({ id: 'away', offsetRad: Math.PI }),
+]);
+
+export function bankPlateFacingOffset(mode) {
+  const facing = BANK_PLATE_FACINGS.find((row) => row.id === mode);
+  return facing ? facing.offsetRad : 0;
+}
+
+/** Rotate `inward` (the unit vector pointing at the rock) by an orientation offset. */
+export function bankPlateFaceNormal(inward, offsetRad) {
+  const off = Number.isFinite(offsetRad) ? offsetRad : 0;
+  const cos = Math.cos(off);
+  const sin = Math.sin(off);
+  return { x: inward.x * cos - inward.z * sin, z: inward.x * sin + inward.z * cos };
+}
 
 // Refinery modes run CONTINUOUSLY (units/min with fractional carry). Fabricator recipes are
 // DISCRETE builds (load inputs, assemble for buildS, unload the batch). Distinct verbs and feel.

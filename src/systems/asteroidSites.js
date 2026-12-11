@@ -42,7 +42,10 @@ import {
 } from './cargoCustody.js';
 import {
   PACKED_FILL, SITE_MACHINES, SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID, SITE_BALANCE, classifySiteSpecialization,
+  bankPlateFacingOffset, bankPlateFaceNormal,
 } from '../data/sites.js';
+import { foundryPlateProxy, foundryPlateShape } from '../data/foundryPlate.js';
+import { Masks } from '../core/entity.js';
 import {
   contactProfile, machineCapability, stepContinuousRecipe, stepFabricator, clamp01, round3,
   RING_OFFSETS, processSpeedParts,
@@ -395,6 +398,11 @@ function normalizeSiteMachines(site) {
     m.row = row;
     // A mode outside the machine's authored list idles it forever; restore the authored default.
     if (Array.isArray(def.modes) && !def.modes.includes(m.mode)) m.mode = def.defaultMode || null;
+    // Bank-plate orientation is the numeric mirror of its facing mode; an old save (or a
+    // hand-edited record) re-derives it from the mode instead of losing the aim.
+    if (m.defId === 'sm_bank_plate' && !Number.isFinite(m.orientation)) {
+      m.orientation = bankPlateFacingOffset(m.mode);
+    }
     const carry = isPlainObject(m.carry) ? m.carry : {};
     m.carry = {};
     for (const [key, qty] of Object.entries(carry)) {
@@ -1610,6 +1618,9 @@ export const asteroidSites = {
       job: null,
       carry: {},
     };
+    // The Bank Plate's aim is a persisted orientation (radians from the face-the-rock
+    // square facing); its mode ids are the player-facing names for the same offsets.
+    if (defId === 'sm_bank_plate') machine.orientation = bankPlateFacingOffset(machine.mode);
     site.machines.push(machine);
     this._markDirty(site.id, { field: false, net: true });
     const rt = this._rt.get(site.id);
@@ -1626,6 +1637,9 @@ export const asteroidSites = {
 
     this._stampStructures(site);
     this._ledger(site, 'good', `${def.name} installed at ${col},${row}.`);
+    // A Bank Plate is also an exterior body beside the rock — materialize it now when the
+    // rock is in the live sector (sector entry re-ensures it, like the defense props).
+    if (defId === 'sm_bank_plate') this._ensureBankPlate(site, machine);
     this.bus.emit('site:machineInstalled', { siteId: site.id, machineId: machine.id, defId, col, row });
     return { ok: true, reason: null, machineId: machine.id, siteId: site.id };
   },
@@ -1979,6 +1993,9 @@ export const asteroidSites = {
 
     site.machines.splice(idx, 1);
 
+    // The exterior Bank Plate body leaves with its machine record.
+    if (machine.defId === 'sm_bank_plate') this._removeBankPlateEntity(machine.id);
+
     if (salvaged.length) {
       this._ledger(site, 'good', `Salvage reclaimed — ${salvaged.join(', ')} back on the lane.`);
     }
@@ -2091,6 +2108,12 @@ export const asteroidSites = {
     // enforces it; the ledger makes the cost visible instead of silent.
     if (machine.job && machine.job.recipeId !== mode) {
       this._ledger(site, 'warn', `${def.name} retooled — the committed batch was scrapped.`);
+    }
+    // For a Bank Plate the mode IS the aim: keep the numeric orientation in step and
+    // re-aim the live exterior body (a sector-absent plate re-aims on next entry).
+    if (machine.defId === 'sm_bank_plate') {
+      machine.orientation = bankPlateFacingOffset(mode);
+      this._ensureBankPlate(site, machine);
     }
     this.bus.emit('site:machineMode', { siteId, machineId, mode });
     return { ok: true, reason: null };
@@ -2770,6 +2793,113 @@ export const asteroidSites = {
     return { ok: true, anomalies };
   },
 
+  _bankPlateEntityFor(machineId) {
+    const list = this.state && this.state.entityList;
+    if (!Array.isArray(list)) return null;
+    return list.find((e) => e && e.alive !== false
+      && e.data && e.data.siteBankPlate && e.data.siteBankPlate.machineId === machineId) || null;
+  },
+
+  _removeBankPlateEntity(machineId) {
+    const ent = this._bankPlateEntityFor(machineId);
+    if (!ent) return false;
+    const removeEntity = this.ctx && this.ctx.helpers && this.ctx.helpers.removeEntity;
+    if (typeof removeEntity === 'function') return !!removeEntity(ent.id, { immediate: true });
+    ent.alive = false;
+    return true;
+  },
+
+  /**
+   * The Bank Plate's exterior body: a real collidable slab beside the rock carrying the
+   * authored foundry:bank-plate proxy (the same body the Foundry plates and the swarm
+   * Reflector Fin use), so physics banks bank-capable fire off its face with no new
+   * bounce rule. Position is a deterministic hash bearing off the rock (the defense-prop
+   * pattern); the face points at the rock rotated by the machine's orientation. Re-ensured
+   * on install, on facing change, and on every sector entry; the stored machine record
+   * (mode + orientation) is the durable truth, this body is its live-sector shadow.
+   * Indestructible for now (rock-scale hull): site-machine hulls are a separate job.
+   */
+  _ensureBankPlate(site, machine) {
+    const state = this.state;
+    if (!site || !machine || !state?.world || state.world.currentSectorId !== site.sectorId) return null;
+    const rock = state.entities?.get?.(site.asteroidId);
+    if (!rock || !rock.pos) return null;
+    const def = SITE_MACHINE_BY_ID.get('sm_bank_plate');
+    const plateDef = (def && def.plate) || { halfWidth: 48, referenceRadius: 26 };
+    const ang = ((hash32(site.id, machine.id) % 628) / 100);
+    const dist = (rock.radius || 8) + 30;
+    const pos = { x: rock.pos.x + Math.cos(ang) * dist, z: rock.pos.z + Math.sin(ang) * dist };
+    const inwardLen = Math.hypot(rock.pos.x - pos.x, rock.pos.z - pos.z) || 1;
+    const inward = { x: (rock.pos.x - pos.x) / inwardLen, z: (rock.pos.z - pos.z) / inwardLen };
+    const offset = Number.isFinite(machine.orientation)
+      ? machine.orientation : bankPlateFacingOffset(machine.mode);
+    const face = bankPlateFaceNormal(inward, offset);
+    const shape = foundryPlateShape({ ...plateDef, normal: face });
+    const plateData = {
+      surfaceMaterial: 'plate',
+      foundryPlate: {
+        referenceRadius: shape.referenceRadius,
+        halfWidth: shape.halfWidth,
+        halfDepth: shape.halfDepth,
+        halfHeight: shape.halfHeight,
+      },
+      siteBankPlate: {
+        siteId: site.id,
+        machineId: machine.id,
+        orientation: offset,
+        faceNormal: { x: face.x, z: face.z },
+      },
+      siteId: site.id,
+      sectorId: site.sectorId,
+      homeSectorId: site.sectorId,
+      name: 'Bank Plate',
+    };
+
+    const existing = this._bankPlateEntityFor(machine.id);
+    if (existing) {
+      existing.pos.x = pos.x;
+      existing.pos.z = pos.z;
+      existing.rot = shape.rot;
+      existing.data = { ...(existing.data || {}), ...plateData };
+      if (existing.physicsBody && typeof existing.physicsBody === 'object') {
+        existing.physicsBody.radius = shape.radius;
+        existing.physicsBody.collisionProxyManifest = foundryPlateProxy(shape);
+        existing.physicsBody.revision = (existing.physicsBody.revision || 0) + 1;
+      }
+      return existing;
+    }
+
+    const spawnEntity = this.ctx && this.ctx.helpers && this.ctx.helpers.spawnEntity;
+    if (typeof spawnEntity !== 'function') return null;
+    return spawnEntity({
+      type: 'beacon',
+      team: 0,
+      factionId: 'faction_player',
+      pos,
+      vel: { x: 0, z: 0 },
+      rot: shape.rot,
+      radius: shape.radius,
+      mass: 1400,
+      hull: 1e9,
+      hullMax: 1e9,
+      collides: true,
+      collisionMask: Masks.SHIP | Masks.ASTEROID | Masks.STATION | Masks.PROJECTILE,
+      physicsBody: {
+        schemaVersion: 1,
+        radius: shape.radius,
+        mass: 1400,
+        inertiaY: Math.max(8, Math.round(1400 * shape.radius * shape.radius * 0.4)),
+        dynamic: false,
+        ccd: false,
+        material: 'debris',
+        impactDamageScale: 0,
+        revision: 0,
+        collisionProxyManifest: foundryPlateProxy(shape),
+      },
+      data: plateData,
+    });
+  },
+
   _ensureDefenseProp(site, defense) {
     const state = this.state;
     if (!state?.world || state.world.currentSectorId !== site.sectorId) return;
@@ -3064,6 +3194,13 @@ export const asteroidSites = {
       if (site && site.anchored && site.sectorId === sectorId && this._isProducing(site)) this._ensureBeacon(site);
       if (site && site.anchored && site.sectorId === sectorId && Array.isArray(site.defenses)) {
         for (const def of site.defenses) this._ensureDefenseProp(site, def);
+      }
+      // Bank Plates are real exterior bodies, not dressing: re-ensure (or re-aim) each
+      // installed plate beside its rock on every entry to its sector.
+      if (site && site.anchored && site.sectorId === sectorId && Array.isArray(site.machines)) {
+        for (const m of site.machines) {
+          if (m.defId === 'sm_bank_plate') this._ensureBankPlate(site, m);
+        }
       }
       yield;
     }

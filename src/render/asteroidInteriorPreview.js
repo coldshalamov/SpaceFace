@@ -590,6 +590,33 @@ export function makeMachine(kind, S, envMap) {
     orbit.add(dish);
     g.add(orbit);
     dyn.orbit = orbit;
+  } else if (kind === 'bank_plate') {
+    // A leaned reflective slab on braced feet: the wide mirror face is the working side,
+    // clamped top and bottom like a hold-down rail, so the cell reads as one flat plate
+    // (and turns in-plane when the player re-aims its facing).
+    const slab = new THREE.Group();
+    slab.position.set(0, S * 0.05, S * 0.42);
+    slab.rotation.x = -0.3;
+    const face = new THREE.Mesh(new THREE.BoxGeometry(S * 0.82, S * 0.58, S * 0.09), metalMat(0x9fd3e8, envMap));
+    face.castShadow = true; face.receiveShadow = true;
+    slab.add(face);
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(S * 0.7, S * 0.44, S * 0.03), emissiveMat(0xbfe6f7, 0.8));
+    mirror.position.z = S * 0.06;
+    slab.add(mirror);
+    for (const ry of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(S * 0.9, S * 0.09, S * 0.12), metalMat(steel, envMap));
+      rail.position.set(0, ry * S * 0.33, S * 0.03);
+      rail.castShadow = true;
+      slab.add(rail);
+    }
+    g.add(slab);
+    for (const side of [-1, 1]) {
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(S * 0.16, S * 0.3, S * 0.34), paintMat(mid, envMap, 0.6));
+      foot.position.set(side * S * 0.3, -S * 0.3, S * 0.3);
+      foot.castShadow = true; foot.receiveShadow = true;
+      g.add(foot);
+    }
+    dyn.bankSlab = slab;
   }
   if (kind !== 'conduit') {
     // The one glyph every machine shares: a small hooded status lamp. It is a LAMP — a real

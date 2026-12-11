@@ -1,6 +1,6 @@
 import { wholeHulkVisualForEntity } from '../data/wholeShipVisualIdentity.js';
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
-import { buildSwarmFortifyVisual } from './swarmFortifyVisuals.js';
+import { buildSiteBankPlateVisual, buildSwarmFortifyVisual } from './swarmFortifyVisuals.js';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
 import { createIronKrakenVisual } from './ironKrakenVisuals.js';
 import { createIronKrakenWreckVisual, ironKrakenWreckProfileFor } from './ironKrakenWreckVisuals.js';
@@ -8295,7 +8295,7 @@ export function createVisualFactory({
           // Lane/route infrastructure: buoys are scannable props (OFFLINE reads as an unlit lens);
           // traffic haulers are closed-form route visuals that must render as haulers, not as
           // player-cyan default kestrels — hence the neutral-team mule wrap.
-          case 'beacon': return stampBuiltVisual(buildSwarmFortifyVisual(e) || buildBeacon(e));
+          case 'beacon': return stampBuiltVisual(buildSiteBankPlateVisual(e) || buildSwarmFortifyVisual(e) || buildBeacon(e));
           case 'freighter': return stampBuiltVisual(optimizeStaticBatches(buildShipMesh(laneTrafficVisualEntity(e), resolvePalette(laneTrafficVisualEntity(e)))));
           case 'fx': return null; // fx entities are handled by the vfx particle system, not meshed
           default: return stampBuiltVisual(buildFallback(e));

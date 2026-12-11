@@ -2537,7 +2537,11 @@ function projectileContactFrame(proj, target, pos) {
 function foundryBankPlateProxy(target) {
   if (target?.physicsBody?.collisionProxyManifest?.id !== 'foundry:bank-plate') return false;
   if (target?.data?.roomOwner === 'survival-arena' && target?.data?.roomKind === 'plate') return true;
-  return target?.data?.swarmFortify?.deviceId === 'reflector_fin';
+  if (target?.data?.swarmFortify?.deviceId === 'reflector_fin') return true;
+  // A player-built site Bank Plate (asteroidSites._ensureBankPlate) carries the same
+  // foundry:bank-plate proxy; its entity rot is the authored face yaw, so the sweep's
+  // contact normal is the plate's working face — no second reflection path.
+  return !!target?.data?.siteBankPlate;
 }
 
 export function projectileHitPayload(proj, targetOrId, pos, receipt) {

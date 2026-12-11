@@ -121,6 +121,49 @@ function makeHardware(deviceId) {
   };
 }
 
+// A player-built site Bank Plate: the same oriented slab geometry as the Reflector Fin
+// (its collider is the same foundry:bank-plate OBB), re-skinned as site hardware —
+// dark clockwork casing, machined fittings, and a brighter mirror face on the working
+// side (+Z local, the face the proxy banks off). A shielded plate's mirror goes dark,
+// matching the physics: a shielded plate does not bank at its face angle.
+let siteBankPlateKit = null;
+export function buildSiteBankPlateVisual(entity) {
+  if (!entity?.data?.siteBankPlate) return null;
+  if (!siteBankPlateKit) {
+    const hardware = makeHardware('reflector_fin');
+    siteBankPlateKit = {
+      geometries: hardware.geometries,
+      materials: [
+        material('SiteBankCasing', 0x2b3440),
+        material('SiteBankFittings', 0x8fa3b0),
+        material('SiteBankMirror', 0x9fd3e8, 1.35),
+      ],
+      shielded: material('SiteBankMirrorShielded', 0x39434e, 0.1),
+    };
+  }
+  const kit = siteBankPlateKit;
+  const root = new THREE.Group();
+  root.name = 'SiteBankPlate';
+  for (let i = 0; i < kit.geometries.length; i++) {
+    const mesh = new THREE.Mesh(kit.geometries[i], kit.materials[i]);
+    mesh.name = ['SiteBankCasing', 'SiteBankFittings', 'SiteBankMirror'][i];
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+  }
+  const radius = Math.max(1, Number(entity.radius) || 12);
+  root.scale.setScalar(radius);
+  root.userData.kind = 'beacon';
+  root.userData.interactionKind = 'site-bank-plate';
+  root.userData.visualLanguage = 'site-bank-plate';
+  const mirror = root.children[2];
+  root.userData.updateRuntimeState = (live) => {
+    mirror.material = live && Number(live.shield) > 0 ? kit.shielded : kit.materials[2];
+  };
+  root.userData.updateRuntimeState(entity);
+  return root;
+}
+
 export function buildSwarmFortifyVisual(entity) {
   const deviceId = entity?.data?.swarmFortify?.deviceId;
   if (!Object.hasOwn(colors, deviceId)) return null;

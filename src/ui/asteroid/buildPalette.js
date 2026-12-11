@@ -181,6 +181,14 @@ export const PALETTE_GLYPHS = {
     + '<path d="M7.2 5.4a6.8 6.8 0 0 1 9.6 0M5 12.6a7.2 7.2 0 0 0 14 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
     + PLINTH,
   ),
+  // Bank plate: a leaned reflective slab on braced feet, mirror stripe knocked out of the face.
+  sm_bank_plate: svg(
+    '<path fill-rule="evenodd" d="M5.2 3.4h11.4l2.2 11.4H7.4z'
+    + ' M11.4 6.6h2.2l1.1 5.6h-2.2z"/>'
+    + '<rect x="4.4" y="15.6" width="15.2" height="1.8" rx="0.7"/>'
+    + '<path d="M6.4 17.4h3v2.1h-3zM14.6 17.4h3v2.1h-3z"/>'
+    + PLINTH,
+  ),
   // Verbs: no plinth. Nothing is installed by these.
   power: svg('<path d="M13.9 1.9 5.9 13.6h4.9l-1.4 8.5 8-12h-4.9z"/>'),
   lane: svg(
