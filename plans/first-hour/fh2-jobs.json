@@ -13961,7 +13961,6 @@
     "lane": "sim",
     "kind": "build",
     "risk": 3,
-    "claim": "CX-codex-manager-sim",
     "budgetMin": 70,
     "files": [
       "src/data/alienEcology.js",
