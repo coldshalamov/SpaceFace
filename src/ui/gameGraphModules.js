@@ -1154,7 +1154,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../systems/playerFight.js",
   "hudAttention.js",
   "effects/effectRuntime.js",
-  "../data/packArchetypes.js",
+  "../data/aiBehaviours.js",
   "map/tacticalMapGrammar.js",
   "sim/discoveryKnowledge.js",
   "map/mapParityBridge.js",

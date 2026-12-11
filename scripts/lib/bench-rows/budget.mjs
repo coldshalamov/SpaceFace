@@ -4,7 +4,7 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 
 export async function collect({ argv, scene, host, profiler }) {
   if (argv.budget !== true) return null;
-  const { PackBrain } = await import('../../../src/ai/pack/packBrain.js');
+  const { AICoreBrain } = await import('../../../src/ai/core/brain.js');
   const { EnemyMindRuntime } = await import('../../../src/ai/enemyMind/runtime.js');
   const entityQueryModule = await import('../../../src/core/entityQuery.js');
   const walkCount = () => (typeof entityQueryModule.entityListWalkCount === 'function' ? entityQueryModule.entityListWalkCount() : null);
@@ -12,9 +12,9 @@ export async function collect({ argv, scene, host, profiler }) {
   // Thinks come from the AI owners' stats; hits ride the bus. Allocation windows start from a
   // full collection, and negative windows (which saw another collection) are dropped.
   const budget = { thinks: 0, hits: 0, windows: [], h0: 0, measuring: false, walks0: 0 };
-  const packStep = PackBrain.prototype.step;
+  const packStep = AICoreBrain.prototype.step;
   const mindStep = EnemyMindRuntime.prototype.step;
-  PackBrain.prototype.step = function budgetPackStep(...a) {
+  AICoreBrain.prototype.step = function budgetPackStep(...a) {
     const r = packStep.apply(this, a);
     if (budget.measuring && this.lastStats) budget.thinks += this.lastStats.thinks | 0;
     return r;
@@ -67,7 +67,7 @@ export async function collect({ argv, scene, host, profiler }) {
       };
     },
     dispose() {
-      PackBrain.prototype.step = packStep;
+      AICoreBrain.prototype.step = packStep;
       EnemyMindRuntime.prototype.step = mindStep;
       offHit();
     },

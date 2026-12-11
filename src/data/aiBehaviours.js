@@ -1,5 +1,5 @@
 // Pack-brain archetypes: the per-kind numbers that give each Swarm ship its fighting character
-// under the context-steering brain (src/ai/pack/packBrain.js). One row per enemy id. A kind with
+// under the context-steering brain (src/ai/core/brain.js). One row per enemy id. A kind with
 // no row stays on the tactical stack.
 //
 // Row contract:

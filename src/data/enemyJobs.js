@@ -3,7 +3,7 @@
 // plain words, and what it costs a fight's budget. The composer (src/systems/encounterComposer.js)
 // builds every fight from these rows.
 //
-// brain: 'pack'     — the shared context-steering pack brain (src/ai/pack/packBrain.js)
+// brain: 'pack'     — the shared context-steering pack brain (src/ai/core/brain.js)
 //        'pack+'    — the pack brain plus the kind's one extra behaviour (still its doctrine today;
 //                     it moves onto the pack brain as that behaviour is ported)
 //        'tactical' — the full tactical stack: phased Walls (bosses) and Sources only

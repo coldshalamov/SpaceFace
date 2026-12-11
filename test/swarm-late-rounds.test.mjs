@@ -33,7 +33,7 @@ import { swarmTwistFor } from '../src/data/swarmTwists.js';
 import { updateSwarmWarden } from '../src/ai/swarmSpecialistRuntime.js';
 import { wardScreenTarget } from '../src/ai/specialistCounterplay.js';
 import { specialistPlanForEntity } from '../src/ai/specialistPlans.js';
-import { isPackCandidate } from '../src/ai/pack/packBrain.js';
+import { isCorePackCandidate as isPackCandidate } from '../src/ai/core/brain.js';
 import { markCheapCohortMembers } from '../src/systems/tacticalAI.js';
 
 const DT = 1 / 60;

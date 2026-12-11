@@ -1,4 +1,4 @@
-// The pack brain: how every ordinary Swarm ship thinks. One shared pass per tick instead of one
+// The core brain: how every ordinary Swarm ship thinks. One shared pass per tick instead of one
 // tactical stack per hull.
 //
 // WHAT EACH UNIT DOES
@@ -11,7 +11,7 @@
 //     avoidance, from relative velocity and time to closest approach), the player's hull outside
 //     a committed run, and incoming thrown bodies for kinds that dodge.
 //   * Time-to-collision braking near big bodies; lead pursuit and predictive aim at the player.
-//   * A small role script per archetype (data in src/data/packArchetypes.js): approach → tell →
+//   * A small role script per archetype (data in src/data/aiBehaviours.js): approach → tell →
 //     strike → recover, publishing the same ai:telegraph / ai:doctrinePhase events and going
 //     through the same applyAIFiringIntent → engagementAuthority gate as every other hull.
 //
@@ -28,15 +28,18 @@
 //
 // Planning only: motion leaves as normalized thruster requests through the maneuver port.
 
-import { makeThrusterRequest, ManeuverKind, wrapAngle, hashUnit } from '../contracts.js';
+import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle, hashUnit } from '../contracts.js';
+import { createCsrGrid } from '../../core/csrGrid.js';
+import { writeControlRequest, writeCoreMotor } from './motor.js';
 import {
   CONTEXT_SLOTS, clearMap, writeInterest, addInterest, writeDanger, writeSweptCircleDanger,
   chooseDirection,
-} from './contextSteering.js';
-import { packArchetypeFor, PACK_FIRE_PHASE_BY_DOCTRINE, PACK_TELL_FLOOR_TICKS } from '../../data/packArchetypes.js';
+} from './steer.js';
+import { packArchetypeFor, PACK_FIRE_PHASE_BY_DOCTRINE, PACK_TELL_FLOOR_TICKS } from '../../data/aiBehaviours.js';
 import { applyAIFiringIntent, clearAIFiringIntent } from '../../systems/aiFireIntent.js';
 import { playerFixFor, AWARENESS_SEARCH_S } from '../playerAwareness.js';
 import { authorizeAIEngagement } from '../engagementAuthority.js';
+import { effectiveActivityForAI, normalizeRoe, RulesOfEngagement } from '../doctrine.js';
 import { shovePanicLive } from '../shovePanic.js';
 import { isTumbling } from '../../combat/tumbleStatus.js';
 import { isCounterplayOwned } from '../counterplay/live.js';
@@ -55,7 +58,6 @@ const RECOVER_PHASE_NAME = 'extend';
 const NEAR_WU = 900;
 const MID_WU = 1800;
 const GRID_CELL = 160;
-const GRID_BUCKETS = 4096;
 const NEIGHBOR_WU = 170;
 // The world hash buckets bodies by centre, so the query reaches past the lookahead far enough to
 // catch the centre of a big station whose skin is already close.
@@ -79,16 +81,6 @@ const TTC_BRAKE_S = 1.5;
 const AVOID_HORIZON_S = 1.1;
 const BODY_SPEED_MIN = 120;
 const AUTH_RETRY_TICKS = 15;
-const TURN_FIRST_ANGLE = 1.3;
-const YAW_SOFT = 0.55;
-const YAW_RATE = 2.4;
-const YAW_GAIN = 0.7;
-const YAW_LIMIT = 0.62;
-const ACCEL_GAIN = 2.6;
-const REF_FWD_ACCEL = 96;
-const REF_LAT_ACCEL = 52;
-const SLEW = 0.1;
-const SLEW_FAST = 0.32;
 const SHOT_SPEED_REF = 620;
 const DODGE_WINDUP_TICKS = { light: 6, medium: 18 };
 const DODGE_COOLDOWN_TICKS = { light: 240, medium: 120 };
@@ -98,19 +90,16 @@ const HAZARD_GAP_SCRATCH = new WeakMap();
 
 function finite(v, d = 0) { return Number.isFinite(v) ? v : d; }
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-function approach(cur, target, step) {
-  return cur < target ? Math.min(target, cur + step) : Math.max(target, cur - step);
-}
 
-/** Is this live hull one the pack brain should own? Pure; the caller supplies the state. */
-export function isPackCandidate(entity, state) {
+/** Is this live hull one the core brain should own? Pure; the caller supplies the state. */
+export function isCorePackCandidate(entity, state) {
   if (!entity || entity.alive === false || entity.type !== 'ship' || entity.id === state.playerId) return false;
   const data = entity.data;
   if (!data || data.runCohort !== 'survival') return false;
   const ai = data.ai;
   if (!ai) return false;
   if (!packArchetypeFor(data.lootTableId || data.enemyTypeId)) return false;
-  // The Choir's singer runs the warden guard link through the tactical stack; the pack brain
+  // The Choir's singer runs the warden guard link through the tactical stack; the core brain
   // must not also drive it, or the shared pass would overwrite the singer's held screen.
   if (data.swarmChoirSinger === true) return false;
   if (data.boss != null || data.runRole === 'elite' || data.nemesis || data.missionTag) return false;
@@ -156,14 +145,14 @@ function newRecord(entity, arch, tick, seed) {
   };
 }
 
-export class PackBrain {
+export class AICoreBrain {
   constructor({ seed = 1 } = {}) {
     this.seed = (Number(seed) >>> 0) || 1;
     this.records = new Map();
     this.units = [];
     this.cap = 0;
     this._grow(64);
-    this.gridHead = new Int32Array(GRID_BUCKETS);
+    this.shipGrid = createCsrGrid({ cellSize: GRID_CELL, capacity: 64 });
     this.flightKeys = new Map();
     this.flightCount = 0;
     this.flightSum = new Float64Array(64 * 5); // x, z, vx, vz, n
@@ -184,7 +173,7 @@ export class PackBrain {
     this.px = keep(this.px, Float32Array); this.pz = keep(this.pz, Float32Array);
     this.vx = keep(this.vx, Float32Array); this.vz = keep(this.vz, Float32Array);
     this.rad = keep(this.rad, Float32Array);
-    this.gridNext = keep(this.gridNext, Int32Array);
+    this.neighborScratch = keep(this.neighborScratch, Int32Array);
     this.flightOf = keep(this.flightOf, Int32Array);
     this.cap = cap;
   }
@@ -220,7 +209,7 @@ export class PackBrain {
     // ---- membership (stable id order) -------------------------------------------------------
     for (let i = 0; i < ships.length; i++) {
       const e = ships[i];
-      if (!isPackCandidate(e, state)) continue;
+      if (!isCorePackCandidate(e, state)) continue;
       let rec = this.records.get(e.id);
       const arch = packArchetypeFor(e.data.lootTableId || e.data.enemyTypeId);
       if (!rec || rec.entity !== e) {
@@ -236,12 +225,12 @@ export class PackBrain {
     }
     if (!units.length) { this.lastStats.units = 0; return 0; }
     units.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    this.ctx = ctx;
+    this.ships = ships;
 
     // ---- shared snapshot: every ship into one grid --------------------------------------------
     const n = ships.length;
     if (n > this.cap) this._grow(n);
-    const head = this.gridHead;
-    head.fill(-1);
     let anyDodger = false;
     for (let i = 0; i < n; i++) {
       const e = ships[i];
@@ -249,11 +238,8 @@ export class PackBrain {
       this.px[i] = ok ? e.pos.x : 1e9; this.pz[i] = ok ? e.pos.z : 1e9;
       this.vx[i] = ok && e.vel ? e.vel.x : 0; this.vz[i] = ok && e.vel ? e.vel.z : 0;
       this.rad[i] = ok ? finite(e.radius, 12) : 0;
-      if (!ok) { this.gridNext[i] = -1; continue; }
-      const b = cellKey(this.px[i], this.pz[i]);
-      this.gridNext[i] = head[b];
-      head[b] = i;
     }
+    this.shipGrid.build(this.px, this.pz, n);
     // flights: one centroid / flow row per wing id
     this._buildFlights(ships, n);
     for (const rec of units) if (rec.arch.dodgeTier !== 'fodder') { anyDodger = true; break; }
@@ -263,7 +249,6 @@ export class PackBrain {
     const pz = playerLive ? player.pos.z : 0;
     const pvx = playerLive && player.vel ? player.vel.x : 0;
     const pvz = playerLive && player.vel ? player.vel.z : 0;
-    const port = ctx.maneuverPort;
     let thinks = 0;
     let hazardQueries = 0;
     for (const rec of units) {
@@ -272,19 +257,14 @@ export class PackBrain {
       const dz = e.pos.z - pz;
       const d2 = dx * dx + dz * dz;
       const period = !playerLive ? 6 : d2 < NEAR_WU * NEAR_WU ? 1 : d2 < MID_WU * MID_WU ? 2 : 6;
-      const due = period === 1 || ((tick + Math.floor(rec.hash * period)) % period) === 0 || rec.req == null;
-      if (!due) {
-        if (rec.req && port) port.request(retick(rec, tick));
-        continue;
-      }
+      const decide = period === 1 || ((tick + Math.floor(rec.hash * period)) % period) === 0 || rec.req == null;
       // Adoption ticks differ, so the 6-tick refresh is naturally staggered across the pack.
-      if (rec.hzTick < 0 || tick - rec.hzTick >= HAZARD_REFRESH_TICKS) {
+      if (decide && (rec.hzTick < 0 || tick - rec.hzTick >= HAZARD_REFRESH_TICKS)) {
         this._refreshHazards(state, rec, tick);
         hazardQueries++;
       }
-      thinks++;
-      this._think(state, ctx, rec, tick, playerLive ? player : null, px, pz, pvx, pvz, ships);
-      if (rec.req && port) port.request(rec.req);
+      if (decide) thinks++;
+      this._think(state, ctx, rec, tick, playerLive ? player : null, px, pz, pvx, pvz, ships, decide);
     }
     this.lastStats.units = units.length;
     this.lastStats.thinks = thinks;
@@ -294,7 +274,7 @@ export class PackBrain {
 
   _adopt(e, arch) {
     const ai = e.data.ai;
-    ai.packBrain = true;
+    ai.coreOwned = true;
     // A role cluster may have been stamped as a passive cohort member before adoption; the pack
     // brain flies AND fights, so it takes the hull back from that unarmed path.
     if (ai.passive === true && ai.allowPassiveManeuver === false) {
@@ -309,7 +289,7 @@ export class PackBrain {
   _release(id, rec) {
     this.records.delete(id);
     const ai = rec.entity && rec.entity.data && rec.entity.data.ai;
-    if (ai && rec.entity.alive !== false) delete ai.packBrain;
+    if (ai && rec.entity.alive !== false) delete ai.coreOwned;
   }
 
   _buildFlights(ships, n) {
@@ -319,7 +299,7 @@ export class PackBrain {
     const sum = this.flightSum;
     for (let i = 0; i < n; i++) {
       const e = ships[i];
-      const wing = e && e.alive !== false && e.data && e.data.ai && e.data.ai.packBrain === true
+      const wing = e && e.alive !== false && e.data && e.data.ai && e.data.ai.coreOwned === true
         ? (e.data.ai.wingId || e.data.ai.squadId || null) : null;
       if (wing == null) { this.flightOf[i] = -1; continue; }
       let f = keys.get(wing);
@@ -446,7 +426,7 @@ export class PackBrain {
     scratch.length = 0;
   }
 
-  _think(state, ctx, rec, tick, player, px, pz, pvx, pvz, ships) {
+  _think(state, ctx, rec, tick, player, px, pz, pvx, pvz, ships, decide = true) {
     const e = rec.entity;
     const arch = rec.arch;
     const ai = e.data.ai;
@@ -455,12 +435,13 @@ export class PackBrain {
     const rot = finite(e.rot);
     const radius = finite(e.radius, 12);
     const now = finite(state.simTime);
+    rec.lastSteerTick = tick;
 
     // A tumbling hull has lost its helm: no drive, no torque, no gun.
     if (isTumbling(state, e)) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
       this._holdFire(e);
-      rec.req = makeThrusterRequest(e.id, tick, { kind: ManeuverKind.HOLD, targetHeading: rot,
+      writeControlRequest(rec, e.id, tick, { kind: ManeuverKind.HOLD, targetHeading: rot,
         reason: 'pack_tumbling' });
       rec.smF = 0; rec.smR = 0; rec.smT = 0;
       rec.lastRot = rot; rec.lastRotTick = tick;
@@ -468,7 +449,7 @@ export class PackBrain {
     }
     if (!player) {
       this._holdFire(e);
-      rec.req = makeThrusterRequest(e.id, tick, { kind: ManeuverKind.HOLD, brake: true, targetHeading: rot,
+      writeControlRequest(rec, e.id, tick, { kind: ManeuverKind.HOLD, brake: true, targetHeading: rot,
         reason: 'pack_no_target' });
       return;
     }
@@ -491,6 +472,13 @@ export class PackBrain {
     const toPx = px - ex; const toPz = pz - ez;
     const dist = Math.sqrt(toPx * toPx + toPz * toPz) || 1;
     const panicked = shovePanicLive(ai, now);
+    // Critic fix 11: rows read their own activity and rules of engagement. A flee order
+    // (authored or morale-forced) breaks strikes and steers the row off the player; HOLD_FIRE
+    // closes the gun even mid-strike. (The attack_run authoritative-target half lands with the
+    // doctrine kinds in stage 1b — stage-1 rows only ever fight the player.)
+    const activity = effectiveActivityForAI(ai);
+    const fleeing = !!(activity && activity.kind === 'flee');
+    const holdFire = normalizeRoe(ai.roe) === RulesOfEngagement.HOLD_FIRE;
     const age = tick - rec.phaseTick;
     const cruise = arch.speed;
     const strikeSpeed = cruise * arch.strikeSpeedMult;
@@ -500,8 +488,8 @@ export class PackBrain {
     // the wounded fallback retreat.
     const hunting = ai.swarmHunt === true;
     const huntRangeWU = Math.max(80, finite(arch.ringWU, 210));
-    const huntingApproach = hunting && dist > huntRangeWU + HUNT_APPROACH_PAD_WU;
-    if (hunting && huntingApproach && rec.phase !== PACK_PHASE.APPROACH) {
+    const huntingApproach = hunting && !fleeing && dist > huntRangeWU + HUNT_APPROACH_PAD_WU;
+    if (decide && hunting && huntingApproach && rec.phase !== PACK_PHASE.APPROACH) {
       this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
     }
     // Lead pursuit: where the player will be when we get there.
@@ -510,18 +498,18 @@ export class PackBrain {
 
     // A closed level's opening hold (the Foundry gatehouse, round one): ctx.levelHold is null
     // elsewhere. A held hull keeps its approach phase and its guns cold.
-    const held = !hunting && typeof ctx.levelHold === 'function' && ctx.levelHold(e, this.holdPoint) === true;
-    if (held) {
+    const held = !hunting && !fleeing && typeof ctx.levelHold === 'function' && ctx.levelHold(e, this.holdPoint) === true;
+    if (held && decide) {
       if (rec.phase !== PACK_PHASE.APPROACH) this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
       rec.cooldownUntil = Math.max(rec.cooldownUntil, tick + 30);
     }
     // ---- role script ------------------------------------------------------------------------
-    if (panicked && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
+    if (decide && (panicked || fleeing) && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
     }
     // Wounded fallback: below 30 % hull a pack hull breaks off once and runs a recovery leg.
     // A hunted hull does not: the order exists to end the round, not to kite it.
-    if (!hunting && arch.attack !== 'ram_fuse' && e.hullMax > 0 && e.hull > 0
+    if (decide && !hunting && arch.attack !== 'ram_fuse' && e.hullMax > 0 && e.hull > 0
       && e.hull / e.hullMax <= WOUNDED_FALLBACK_HULL_FRAC && !rec.woundedFallbackDone) {
       rec.woundedFallbackDone = true;
       rec.woundedFallbackUntil = tick + WOUNDED_FALLBACK_TICKS;
@@ -537,9 +525,12 @@ export class PackBrain {
         });
       }
     }
-    switch (rec.phase) {
+    if (decide && fleeing && rec.phase === PACK_PHASE.APPROACH) {
+      this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
+    }
+    if (decide) switch (rec.phase) {
       case PACK_PHASE.APPROACH: {
-        const armed = !panicked && !searching && tick >= rec.cooldownUntil && dist <= arch.ingressWU;
+        const armed = !panicked && !fleeing && !searching && tick >= rec.cooldownUntil && dist <= arch.ingressWU;
         // Retry is deferred ONLY when an authorization attempt was actually made and denied:
         // bumping while the retry gate itself is closed pushes the deadline 14 ticks further
         // every think, so a wasp denied once inside its no-fire response window never attacks.
@@ -574,7 +565,7 @@ export class PackBrain {
         break;
       }
       case PACK_PHASE.RECOVER: {
-        if (age >= arch.recoverTicks && !panicked) {
+        if (age >= arch.recoverTicks && !panicked && !fleeing) {
           rec.cooldownUntil = tick + Math.floor(arch.cooldownTicks * (0.7 + rec.hash * 0.6));
           this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
         }
@@ -628,7 +619,7 @@ export class PackBrain {
       // Break off along the run, then swing back to the ring on the far side.
       const rx = rec.strikeX || -toPx / dist; const rz = rec.strikeZ || -toPz / dist;
       if (rec.woundedFallbackDone && tick < rec.woundedFallbackUntil) { goalX = -toPx / dist; goalZ = -toPz / dist; }
-      else if (panicked) { goalX = -toPx / dist; goalZ = -toPz / dist; }
+      else if (panicked || fleeing) { goalX = -toPx / dist; goalZ = -toPz / dist; }
       else if (age < arch.recoverTicks * 0.5) { goalX = rx; goalZ = rz; }
       else {
         const s = this._ringSlot(rec, predX, predZ, ex, ez, arch.ringWU * 1.15, hasFlight ? f : -1);
@@ -711,24 +702,22 @@ export class PackBrain {
     // Ships: separation + reciprocal avoidance from relative motion.
     const sepWU = arch.separationWU;
     const myIndex = rec.slotIndex;
-    const head = this.gridHead; const next = this.gridNext;
-    const cx0 = Math.floor(ex / GRID_CELL); const cz0 = Math.floor(ez / GRID_CELL);
-    for (let gx = -1; gx <= 1; gx++) {
-      for (let gz = -1; gz <= 1; gz++) {
-        let j = head[bucketOf(cx0 + gx, cz0 + gz)];
-        while (j >= 0) {
-          if (j !== myIndex) {
+    const scratch = this.neighborScratch;
+    const nearCount = this.shipGrid.queryRadius(ex, ez, NEIGHBOR_WU, scratch);
+    for (let ni = 0; ni < nearCount; ni++) {
+      const j = scratch[ni];
+      if (j !== myIndex) {
             const ox = this.px[j] - ex; const oz = this.pz[j] - ez;
             const d2 = ox * ox + oz * oz;
             if (d2 < NEIGHBOR_WU * NEIGHBOR_WU && d2 > 1e-6) {
               const other = ships[j];
               const isPlayer = other === player;
               const od = Math.sqrt(d2);
-              const mate = !isPlayer && other.data && other.data.ai && other.data.ai.packBrain === true;
+              const mate = !isPlayer && other.data && other.data.ai && other.data.ai.coreOwned === true;
               // The player is the run's target: a committed pass skims past, never rams.
               let clear;
               if (isPlayer) {
-                if (rec.phase === PACK_PHASE.STRIKE && arch.attack === 'ram_fuse') { j = next[j]; continue; }
+                if (rec.phase === PACK_PHASE.STRIKE && arch.attack === 'ram_fuse') continue;
                 clear = radius + this.rad[j] + (rec.phase === PACK_PHASE.STRIKE ? 14
                   : arch.attack === 'ram_fuse' && rec.phase === PACK_PHASE.WINDUP ? 70 : 60);
               } else {
@@ -758,9 +747,6 @@ export class PackBrain {
               }
             }
           }
-          j = next[j];
-        }
-      }
     }
     // Thrown bodies (only kinds that dodge; fodder is ammunition and never sidesteps).
     if (arch.dodgeTier !== 'fodder' && arch.dodgeTier !== 'heavy' && arch.danger.body > 0) {
@@ -825,7 +811,7 @@ export class PackBrain {
     // half of a pack hull's tick. It runs on strike entry and then every FIRE_RECHECK_TICKS on
     // an id-hashed phase; in between the verdict stands (a 0.1 s sight-line refresh), and a
     // dead or vanished target closes the gun at once.
-    if (rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'ram_fuse' && !panicked) {
+    if (decide && rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'ram_fuse' && !panicked && !holdFire) {
       const due = tick === rec.phaseTick || rec.fireCheckedTick < 0
         || tick - rec.fireCheckedTick >= FIRE_RECHECK_TICKS
         || ((tick + Math.floor(rec.hash * FIRE_RECHECK_TICKS)) % FIRE_RECHECK_TICKS) === 0;
@@ -846,6 +832,35 @@ export class PackBrain {
     } else {
       this._holdFire(e);
     }
+  }
+
+  /**
+   * Write every live row's held control in row order. The aiPorts owner calls this after flight
+   * on every fixed step, so catch-up steps never coast and no maneuver request queue stands
+   * between the row and physics. `controlFor` and `writeControl` are injected by that owner.
+   */
+  writeControls(state, dt, controlFor, writeControl, flightBlocked = null) {
+    let written = 0;
+    const player = state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null;
+    const playerLive = !!(player && player.alive !== false && player.pos);
+    const ships = this.ships || [];
+    const ctx = this.ctx || {};
+    for (const rec of this.units) {
+      const e = rec && rec.entity;
+      const live = state.entities && typeof state.entities.get === 'function' ? state.entities.get(e.id) : e;
+      if (!e || e.alive === false || live !== e) continue;
+      if (flightBlocked && flightBlocked(e)) continue;
+      if (rec.lastSteerTick !== state.tick) {
+        this._think(state, ctx, rec, state.tick, playerLive ? player : null,
+          playerLive ? player.pos.x : 0, playerLive ? player.pos.z : 0,
+          playerLive && player.vel ? player.vel.x : 0, playerLive && player.vel ? player.vel.z : 0,
+          ships, false);
+      }
+      if (!rec.req) continue;
+      writeControl(e, controlFor(e, rec.req, dt, state));
+      written++;
+    }
+    return written;
   }
 
   _authorized(state, rec, player, tick) {
@@ -986,47 +1001,10 @@ export class PackBrain {
   }
 
   _motor(rec, tick, e, rot, evx, evz, vdx, vdz, face, fast, cruise, boost = false) {
-    const gap = Math.max(1, tick - rec.lastRotTick);
-    const wy = wrapAngle(rot - rec.lastRot) / (gap / 60);
-    rec.lastRot = rot; rec.lastRotTick = tick;
-    const err = wrapAngle(face - rot);
-    const desiredWy = clamp(err / YAW_SOFT, -1, 1) * YAW_RATE;
-    const torque = Math.abs(err) < 0.03 && Math.abs(wy) < 0.08 ? 0
-      : clamp((desiredWy - wy) * YAW_GAIN, -YAW_LIMIT, YAW_LIMIT);
-    const c = Math.cos(rot); const s = Math.sin(rot);
-    const ax = (vdx - evx) * ACCEL_GAIN; const az = (vdz - evz) * ACCEL_GAIN;
-    let fwd = clamp((ax * c + az * s) / REF_FWD_ACCEL, -1, 1);
-    const right = clamp((-ax * s + az * c) / REF_LAT_ACCEL, -1, 1);
-    // Turn before burning: a hull pointed the wrong way does not floor it sideways.
-    const velHeading = Math.atan2(vdz, vdx);
-    if (!fast && Math.abs(wrapAngle(velHeading - rot)) > TURN_FIRST_ANGLE && fwd > 0.25) fwd = 0.25;
-    const slew = (fast ? SLEW_FAST : SLEW) * gap;
-    rec.smF = approach(rec.smF, fwd, slew);
-    rec.smR = approach(rec.smR, right, slew);
-    rec.smT = approach(rec.smT, torque, slew);
-    const speed = Math.sqrt(evx * evx + evz * evz);
-    rec.req = makeThrusterRequest(e.id, tick, {
-      kind: fast ? ManeuverKind.INTERCEPT : ManeuverKind.ORBIT,
-      forceLocal: { forward: rec.smF, right: rec.smR },
-      torqueYaw: rec.smT,
-      boost,
-      brake: speed > cruise * 1.45 || rec.brakeForSurface === true,
-      targetHeading: face,
-      horizonTicks: 30,
-      reason: boost ? 'pack_hunt' : 'pack_context_steering',
-    });
+    writeCoreMotor(rec, tick, e, rot, evx, evz, vdx, vdz, face, fast, cruise, boost);
   }
 }
 
-function retick(rec, tick) {
-  const r = rec.req;
-  if (r.tick === tick) return r;
-  rec.req = makeThrusterRequest(r.entityId, tick, {
-    kind: r.kind, forceLocal: r.forceLocal, torqueYaw: r.torqueYaw, boost: r.boost, brake: r.brake,
-    targetHeading: r.targetHeading, horizonTicks: r.horizonTicks, reason: r.reason,
-  });
-  return rec.req;
-}
 
 /** Where to aim a run at speed `s` to meet a target moving at (vx, vz). Falls back to lead 1 s. */
 export function intercept(ex, ez, tx, tz, vx, vz, s) {
@@ -1077,9 +1055,3 @@ function steeringRadius(b) {
   return value;
 }
 
-function bucketOf(cx, cz) {
-  return (((cx * 73856093) ^ (cz * 19349663)) >>> 0) & (GRID_BUCKETS - 1);
-}
-function cellKey(x, z) {
-  return bucketOf(Math.floor(x / GRID_CELL), Math.floor(z / GRID_CELL));
-}
