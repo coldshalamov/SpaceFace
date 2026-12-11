@@ -61,6 +61,7 @@ import {
   swarmZoneFor,
   swarmZoneIndexFor,
 } from '../../data/swarmLadder.js';
+import { SPACE_LEVEL_ARENA_IDS } from '../../data/swarmSpaceLevels.js';
 import {
   activeHangarTracks,
   emptyHangar,
@@ -301,18 +302,7 @@ const HULL_ICON = Object.freeze({
 export const ARENA_TILE = Object.freeze({
   helios_core: 'assets/tiles/tile.arena.ricochet-foundry.png',
   lagrange_crucible: 'assets/tiles/tile.arena.lagrange-crucible.png',
-  cinder_sluice: 'assets/tiles/tile.arena.cinder-sluice.png',
   cryo_drift: 'assets/tiles/tile.arena.cryo-drift.png',
-  storm_lattice: 'assets/tiles/tile.arena.storm-lattice.png',
-});
-// S9 — untiled arenas never wear another room's picture. An arena with no authored tile
-// art yet presents its own glyph; the hero panel shows the active mode's art instead of
-// a mislabeled Foundry still.
-export const ARENA_GLYPH = Object.freeze({
-  ceres_belt: 'mining',
-  tethys_hub: 'station',
-  asteroid_mill: 'asteroid',
-  the_hive: 'seed',
 });
 
 // Each arena card names the room's law AND its signature events — the signature names come
@@ -321,21 +311,14 @@ const signatureLine = (arenaId) =>
   ((SWARM_EVENT_TABLES[arenaId] || []).map((id) => SWARM_EVENT_BY_ID[id] && SWARM_EVENT_BY_ID[id].name)
     .filter(Boolean).join(' · '));
 /**
- * THE PUBLIC DOORS. Every COMBAT_LAB_ARENAS room gets a card here or is provably unreachable.
- * The two real-sector side rooms (Ceres belt, Tethys junction) live on working lanes: they
- * carry no star gate, no ladder seed and no authored law, so the door offers them as plain
- * rooms in every mode instead of dressing them as a climb they are not.
+ * THE PUBLIC DOORS. The Swarm door offers exactly the three finished rooms — the Foundry
+ * plus the two authored space levels — each with its own law on its card. Rooms that are
+ * not finished get no card and no tile here.
  */
 export const ARENA_DESCRIPTIONS = Object.freeze({
   helios_core: Object.freeze(['Madame Kiln’s Foundry', 'Hard banks, tight gaps and moving machinery. Turn pursuit into a pile-up.', signatureLine('helios_core')]),
-  ceres_belt: Object.freeze(['Ceres Belt', 'Working claims, ore seams and freight clutter. Split the swarm on the rocks.', signatureLine('ceres_belt')]),
-  tethys_hub: Object.freeze(['Tethys Exchange', 'Toll lanes and sealed freight on the junction braid. Cross the traffic — let the freight take the hit.', signatureLine('tethys_hub')]),
   lagrange_crucible: Object.freeze(['Lagrange Rift', 'A collapsed core and a burning planet pull the fight around the room. Sling round the core, throw enemies into its throat, and raid the vault on the far side.', signatureLine('lagrange_crucible')]),
-  cinder_sluice: Object.freeze(['Cinder Sluice', 'Ride hot currents and force enemies across the flow.', signatureLine('cinder_sluice')]),
   cryo_drift: Object.freeze(['Cryo Graveyard', 'Three heated hulks stand in a frozen channel. Bowl boulders down the ice, whip the spires, and knock frozen hulls into the reactor plume.', signatureLine('cryo_drift')]),
-  storm_lattice: Object.freeze(['Storm Lattice', 'Conductive relays reward a tightly packed, electrified swarm.', signatureLine('storm_lattice')]),
-  asteroid_mill: Object.freeze(['Asteroid Mill', 'A dense ore seam on a slow grind. Break the rocks — the room pays ore.', signatureLine('asteroid_mill')]),
-  the_hive: Object.freeze(['The Hive', 'Living walls grow shut while sacs birth the tide. Burn the sacs or be buried.', signatureLine('the_hive')]),
 });
 
 /**
@@ -348,28 +331,17 @@ export function crucibleArenaLadderLocked(ladder, arenaId) {
     && !swarmArenaIsUnlocked(ladder, arenaId);
 }
 
-// SWARM-FIRST-RUN-1 — THE FIRST-RUN DOOR OFFERS ONLY ROOMS THAT ARE REAL. Ceres Belt and
-// Tethys Exchange are in COMBAT_LAB_ARENAS with cards, sectors and spawns, but no star gate,
-// no ladder seed and no authored law — a fresh player cycling the door lands in a dead end
-// that pays no stars and starts no climb. They stay catalogued and launchable by code (an
-// arenaId from a remembered pick, a Custom seed) or by setting
-// globalThis.SF_SWARM_DOOR_ALL_ROOMS = true; they leave the door's row until they are real
-// rooms (keep them reachable by code/flag so nothing is deleted).
-export const CRUCIBLE_DOOR_EXCLUDED_ARENAS = Object.freeze(['ceres_belt', 'tethys_hub']);
-
-export function crucibleDoorExcluded(arenaId) {
-  const all = globalThis && globalThis.SF_SWARM_DOOR_ALL_ROOMS === true;
-  return !all && CRUCIBLE_DOOR_EXCLUDED_ARENAS.includes(arenaId);
-}
+// The door's room list is derived from one array — the Foundry id plus
+// SPACE_LEVEL_ARENA_IDS — never retyped, and no flag reopens a room the door does not
+// offer. A remembered pick or a pasted run code naming another room falls back to the
+// Foundry at the door (see syncArena / the front's playArenaOpen).
+export const CRUCIBLE_DOOR_ARENA_IDS = Object.freeze([CRUCIBLE_ARENA_ID, ...SPACE_LEVEL_ARENA_IDS]);
 
 export function crucibleDoorArenaIds(arenas = COMBAT_LAB_ARENAS) {
-  const ids = [];
-  for (const entry of arenas) {
-    if (!entry || !ARENA_DESCRIPTIONS[entry.id]) continue;
-    if (crucibleDoorExcluded(entry.id)) continue;
-    ids.push(entry.id);
-  }
-  return ids;
+  const offered = new Set((arenas || [])
+    .map((entry) => (typeof entry === 'string' ? entry : entry && entry.id))
+    .filter(Boolean));
+  return CRUCIBLE_DOOR_ARENA_IDS.filter((id) => offered.has(id) && ARENA_DESCRIPTIONS[id]);
 }
 
 /** A kit word (`button.k-word`). The caller appends it. */
@@ -885,7 +857,7 @@ export const crucibleScreen = {
     // ORRERY §6 door: the arena you are about to fight in stands at the right as its own produced
     // render, large, with its name engraved under it; choosing another arena cross-fades it. The
     // form keeps the left. For the eye only: the arena tiles carry the words and the choice.
-    // r2: the arena row is an Orbit Carousel — Left/Right orbit through the five rooms (wrapping),
+    // r2: the arena row is an Orbit Carousel — Left/Right orbit through the three rooms (wrapping),
     // and each change cross-fades the key art plus its caption with a ~300ms settle.
     let paintHero = () => {};
     if (typeof document !== 'undefined' && typeof document.createElementNS === 'function') {
@@ -1607,14 +1579,15 @@ export const crucibleScreen = {
     // The catalog is module-owned now (ARENA_DESCRIPTIONS) — the door paints the same
     // public list the catalog test audits, so a room can never silently drop off the row.
     const arenaDescriptions = ARENA_DESCRIPTIONS;
+    const doorArenaIds = crucibleDoorArenaIds();
     const arenaSentence = el('p', 'k-sentence sf-crd-arena', '');
     const syncArena = () => {
       if (preparation) preparation.update();
       // SWARM-04: the ladder's star gates. Under the swarm ruleset the rooms open in the
       // authored order as the profile's star total climbs (§6.3); the Daily is exempt — a
       // shared challenge is a side door, not the climb. Other modes keep the rooms open.
-      if (arenaLockedFor(arenaId) || crucibleDoorExcluded(arenaId)) {
-        const fallback = COMBAT_LAB_ARENAS.find((a) => arenaDescriptions[a.id] && !crucibleDoorExcluded(a.id) && !arenaLockedFor(a.id));
+      if (arenaLockedFor(arenaId) || !doorArenaIds.includes(arenaId)) {
+        const fallback = COMBAT_LAB_ARENAS.find((a) => doorArenaIds.includes(a.id) && arenaDescriptions[a.id] && !arenaLockedFor(a.id));
         arenaId = fallback ? fallback.id : 'helios_core';
       }
       const described = arenaDescriptions[arenaId] || arenaDescriptions.helios_core;
@@ -1655,10 +1628,9 @@ export const crucibleScreen = {
       syncLadder();
       armEmbarkSpec();
     };
-    for (const arena of COMBAT_LAB_ARENAS.filter(entry => arenaDescriptions[entry.id] && !crucibleDoorExcluded(entry.id))) {
+    for (const arena of COMBAT_LAB_ARENAS.filter(entry => doorArenaIds.includes(entry.id))) {
       const button = choiceTile(arenaDescriptions[arena.id][0], 'sf-crd-arena-choice',
-        ARENA_TILE[arena.id] ? kitUrl(ARENA_TILE[arena.id]) : null,
-        ARENA_TILE[arena.id] ? null : ARENA_GLYPH[arena.id]);
+        ARENA_TILE[arena.id] ? kitUrl(ARENA_TILE[arena.id]) : null);
       button.dataset.arenaId = arena.id;
       button.addEventListener('click', () => {
         if (arenaLockedFor(arena.id)) {
@@ -2075,7 +2047,9 @@ export const crucibleScreen = {
         const hull = hullChoices.find(choice => choice.id === res.starterId);
         const arenaLocked = crucibleArenaLadderLocked(loadCrucibleMeta()?.ladder, res.arenaId);
         if (!hull?.earned || arenaLocked) {
-          const locked = arenaLocked ? arenaDescriptions[res.arenaId]?.[0] || 'this arena' : hull?.name || 'this hull';
+          const locked = arenaLocked
+            ? arenaDescriptions[res.arenaId]?.[0] || survivalArenaById(res.arenaId)?.label || 'this arena'
+            : hull?.name || 'this hull';
           shareNote.textContent = `Unlock ${locked} to use this run code.`;
           cue('deny');
           return;
@@ -2584,8 +2558,7 @@ export const crucibleScreen = {
     this._doorView = 'more';
     if (preparation) {
       const doorPick = lastSwarmDoorPick();
-      const playArenaOpen = (id) => !!arenaDescriptions[id]
-        && !crucibleDoorExcluded(id)
+      const playArenaOpen = (id) => doorArenaIds.includes(id)
         && !crucibleArenaLadderLocked(doorProfile && doorProfile.ladder, id);
       const playArenas = () => COMBAT_LAB_ARENAS.filter((a) => playArenaOpen(a.id));
       const playHulls = hullChoices.filter((choice) => choice.earned);
@@ -4310,7 +4283,7 @@ export const crucibleResultsScreen = {
       try {
         const readings = crucibleSheetReadings();
         ledger.appendChild(renderResultsSheet(resultsSheetModel({
-          result: { ...result, arenaLabel: result.arenaLabel || ARENA_DESCRIPTIONS[result.arenaId]?.[0] },
+          result: { ...result, arenaLabel: result.arenaLabel || ARENA_DESCRIPTIONS[result.arenaId]?.[0] || survivalArenaById(result.arenaId)?.label },
           overconfidenceStreak: readings.streak,
         })));
       } catch {

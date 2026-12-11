@@ -10,40 +10,34 @@ import { test } from 'node:test';
 
 import {
   ARENA_DESCRIPTIONS,
-  CRUCIBLE_DOOR_EXCLUDED_ARENAS,
   crucibleDoorArenaIds,
-  crucibleDoorExcluded,
 } from '../src/ui/screens/crucible.js';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
-import { SWARM_ARENA_STAR_GATES, swarmArcadeSeedFor } from '../src/data/swarmLadder.js';
+import { SPACE_LEVEL_ARENA_IDS } from '../src/data/swarmSpaceLevels.js';
+import { CRUCIBLE_ARENA_ID } from '../src/ui/crucibleLaunch.js';
 
-test('the first-run door offers only real rooms; Ceres and Tethys stay reachable by code/flag', () => {
+test('the Swarm door offers exactly three rooms', () => {
   const ids = crucibleDoorArenaIds(COMBAT_LAB_ARENAS);
-  assert.ok(ids.includes('helios_core'), 'the Foundry is on the door');
-  assert.ok(!ids.includes('ceres_belt'), 'Ceres Belt leaves the first-run door');
-  assert.ok(!ids.includes('tethys_hub'), 'Tethys Exchange leaves the first-run door');
-  assert.deepEqual([...CRUCIBLE_DOOR_EXCLUDED_ARENAS].sort(), ['ceres_belt', 'tethys_hub']);
-  // Nothing deleted: both rooms are still catalogued and described, so code can launch
-  // them (an arenaId, a Custom seed); only the row stops offering them.
-  assert.ok(COMBAT_LAB_ARENAS.some((a) => a.id === 'ceres_belt'), 'Ceres stays in the catalog');
-  assert.ok(COMBAT_LAB_ARENAS.some((a) => a.id === 'tethys_hub'), 'Tethys stays in the catalog');
-  assert.ok(ARENA_DESCRIPTIONS.ceres_belt, 'Ceres keeps its card');
-  assert.ok(ARENA_DESCRIPTIONS.tethys_hub, 'Tethys keeps its card');
-  // Why they left: neither has a star gate or a ladder seed — a plain room, no climb.
-  for (const id of CRUCIBLE_DOOR_EXCLUDED_ARENAS) {
-    assert.ok(!Number.isInteger(SWARM_ARENA_STAR_GATES[id]), `${id} has no star gate`);
-    assert.equal(swarmArcadeSeedFor(id), null, `${id} has no ladder seed`);
+  assert.deepEqual(ids, [CRUCIBLE_ARENA_ID, ...SPACE_LEVEL_ARENA_IDS],
+    'three rooms replace the room row');
+  assert.deepEqual(ids, ['helios_core', 'lagrange_crucible', 'cryo_drift'],
+    'three rooms replace the room row');
+  // Every offered room is carded, and no card is offered that the door does not list.
+  assert.deepEqual(Object.keys(ARENA_DESCRIPTIONS).sort(), [...ids].sort(),
+    'the door cards and the door list are the same three rooms');
+  for (const gone of ['ceres_belt', 'tethys_hub', 'cinder_sluice', 'storm_lattice', 'asteroid_mill', 'the_hive']) {
+    assert.ok(!ids.includes(gone), `${gone} is not on the door`);
+    assert.equal(ARENA_DESCRIPTIONS[gone], undefined, `${gone} has no door card`);
   }
 });
 
-test('the flag keeps the side rooms reachable on the door', () => {
+test('no hidden switch reopens the deleted rooms', () => {
   const had = globalThis.SF_SWARM_DOOR_ALL_ROOMS;
   globalThis.SF_SWARM_DOOR_ALL_ROOMS = true;
   try {
-    const ids = crucibleDoorArenaIds(COMBAT_LAB_ARENAS);
-    assert.ok(ids.includes('ceres_belt'), 'the flag restores Ceres');
-    assert.ok(ids.includes('tethys_hub'), 'the flag restores Tethys');
-    assert.equal(crucibleDoorExcluded('ceres_belt'), false);
+    assert.deepEqual(crucibleDoorArenaIds(COMBAT_LAB_ARENAS),
+      ['helios_core', 'lagrange_crucible', 'cryo_drift'],
+      'three rooms replace the room row even with the old switch set');
   } finally {
     if (had === undefined) delete globalThis.SF_SWARM_DOOR_ALL_ROOMS;
     else globalThis.SF_SWARM_DOOR_ALL_ROOMS = had;

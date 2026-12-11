@@ -1,13 +1,15 @@
 // The arena row's completeness contract — EC-G14, PR #981.
 //
-// ceres_belt and tethys_hub sat in COMBAT_LAB_ARENAS with authored sectors and spawn points
-// for months, but the door's description map never grew their cards — the public filter
-// (`COMBAT_LAB_ARENAS.filter(entry => arenaDescriptions[entry.id])`) silently dropped them,
-// so two rooms were unreachable on the ordinary route. The tests below pin the
-// contract that keeps this from recurring:
+// The Swarm door now offers exactly three finished rooms (the Foundry plus the two
+// authored space levels). The six rooms cut from the door by
+// fh2-feel-environment-delete-law-only-rooms-door are still in COMBAT_LAB_ARENAS until
+// the data-delete job; they must be named in the unreachability table below, never
+// silently dropped. The tests pin the contract that keeps this honest:
 //
-//   • every catalog arena is described on the door, OR is provably unreachable AND named in
-//     the unreachability table — silence in BOTH lists fails;
+//   • every catalog arena is described on the door, OR is named in the unreachability
+//     table with its reason — silence in BOTH lists fails;
+//   • the door lists exactly the three finished rooms, derived from
+//     SPACE_LEVEL_ARENA_IDS plus the Foundry id;
 //   • every described card is complete (name, pitch, real signature names) and has a face;
 //   • every described arena's launch mapping resolves (real sector, finite spawn);
 //   • a room with no authored star gate is never locked by the ladder — the lock copy can
@@ -23,26 +25,27 @@ import { SECTORS } from '../src/data/sectors.js';
 import { survivalArenaSpawn } from '../src/data/survivalArenas.js';
 import { SWARM_EVENT_BY_ID, SWARM_EVENT_TABLES } from '../src/data/swarmEvents.js';
 import { SWARM_ARENA_STAR_GATES } from '../src/data/swarmLadder.js';
-import { hasDpIcon } from '../src/ui/deckplate/icons.js';
 import {
   ARENA_DESCRIPTIONS,
-  ARENA_GLYPH,
   ARENA_TILE,
-  CRUCIBLE_DOOR_EXCLUDED_ARENAS,
   crucibleArenaLadderLocked,
   crucibleDoorArenaIds,
-  crucibleDoorExcluded,
 } from '../src/ui/screens/crucible.js';
 
 const CATALOG_IDS = COMBAT_LAB_ARENAS.map((arena) => arena.id);
 const SECTOR_IDS = new Set(SECTORS.map((sector) => sector.id));
 
-// A catalog room the door cannot honestly offer must be named here WITH its proof — never
-// left out of both lists. (Empty on purpose: every catalog arena is described; the
-// first-run row deliberately excludes the two side rooms until they are real rooms —
-// SWARM-FIRST-RUN-1. They are reachable by code/flag, so they are excluded, not unreachable.)
+// A catalog room the door does not offer must be named here WITH its reason — never left
+// out of both lists. These six were cut from the door (four law-only rooms, plus Ceres
+// Belt and Tethys Exchange behind the deleted SF_SWARM_DOOR_ALL_ROOMS switch); their
+// catalog/data removal is the next job.
 const PROVABLY_UNREACHABLE = new Map([
-  // id: 'why the ordinary route cannot reach it'
+  ['ceres_belt', 'cut from the Swarm door; catalog removal is the next job'],
+  ['tethys_hub', 'cut from the Swarm door; catalog removal is the next job'],
+  ['cinder_sluice', 'law-only room cut from the Swarm door; data removal is the next job'],
+  ['storm_lattice', 'law-only room cut from the Swarm door; data removal is the next job'],
+  ['asteroid_mill', 'law-only room cut from the Swarm door; data removal is the next job'],
+  ['the_hive', 'law-only room cut from the Swarm door; data removal is the next job'],
 ]);
 
 // ---------------------------------------------------------------------------------------------
@@ -62,22 +65,23 @@ test('every catalog arena is offered on the door or provably unreachable', () =>
   }
 });
 
-test('the door paints exactly the first-run row — real rooms only, nothing silently dropped', () => {
-  // SWARM-FIRST-RUN-1: the row paints crucibleDoorArenaIds() — every described arena minus
-  // the first-run-excluded side rooms (Ceres/Tethys stay catalogued and launchable by
-  // code/flag). If the filter ever drops a REAL room again, this is the assertion that
-  // names it.
+test('the door paints exactly three rooms — nothing silently dropped', () => {
   const offered = crucibleDoorArenaIds(COMBAT_LAB_ARENAS);
+  assert.deepEqual(offered, ['helios_core', 'lagrange_crucible', 'cryo_drift'],
+    'three rooms replace the room row');
   for (const id of offered) {
-    assert.equal(crucibleDoorExcluded(id), false, `${id} is painted but excluded`);
+    assert.ok(ARENA_DESCRIPTIONS[id], `${id} is painted but has no card`);
+    assert.ok(PROVABLY_UNREACHABLE.has(id) === false, `${id} is both offered and unreachable`);
   }
   const dropped = CATALOG_IDS.filter((id) => !offered.includes(id));
-  assert.deepEqual(dropped, [...CRUCIBLE_DOOR_EXCLUDED_ARENAS],
-    'the row drops only the named unreal rooms');
-  // A dropped room is still described and launchable — excluded by decision, not by accident.
+  assert.deepEqual(dropped,
+    ['ceres_belt', 'tethys_hub', 'cinder_sluice', 'storm_lattice', 'asteroid_mill', 'the_hive'],
+    'the row drops only the six named rooms');
+  // A dropped room is named in the unreachability table and has no door card — cut by
+  // decision, not by accident. Its catalog row stays until the data-delete job.
   for (const id of dropped) {
-    assert.ok(ARENA_DESCRIPTIONS[id], `${id} left the row but lost its card`);
-    assert.ok(!Number.isInteger(SWARM_ARENA_STAR_GATES[id]), `${id} has no gate to climb`);
+    assert.ok(PROVABLY_UNREACHABLE.has(id), `${id} dropped with no named reason`);
+    assert.equal(ARENA_DESCRIPTIONS[id], undefined, `${id} left the row but kept its card`);
   }
 });
 
@@ -117,24 +121,11 @@ test('signature names come only from events that exist and have authored names',
   }
 });
 
-test('the two side rooms carry the authored pitches', () => {
-  assert.equal(ARENA_DESCRIPTIONS.ceres_belt[0], 'Ceres Belt');
-  assert.equal(ARENA_DESCRIPTIONS.tethys_hub[0], 'Tethys Exchange');
-  for (const id of ['ceres_belt', 'tethys_hub']) {
-    assert.equal(ARENA_DESCRIPTIONS[id][2], SWARM_EVENT_TABLES[id].map(eventId => SWARM_EVENT_BY_ID[eventId].name).join(' · '));
-  }
-});
-
-test('every described arena has a face — authored tile or its own glyph', () => {
-  // S9: an untiled room wears its own glyph, never another room's picture and never a blank
-  // square. A described room with neither is a card that renders nothing.
+test('every described arena has a face — its authored tile', () => {
+  // A described room with no tile is a card that renders nothing.
   for (const id of Object.keys(ARENA_DESCRIPTIONS)) {
-    assert.ok(ARENA_TILE[id] || ARENA_GLYPH[id],
-      `${id} has no authored tile and no glyph — the card would render blank`);
-    if (ARENA_GLYPH[id]) {
-      assert.ok(hasDpIcon(ARENA_GLYPH[id]),
-        `${id} names glyph ${ARENA_GLYPH[id]} which is not in the kit`);
-    }
+    assert.ok(ARENA_TILE[id],
+      `${id} has no authored tile — the card would render blank`);
   }
 });
 

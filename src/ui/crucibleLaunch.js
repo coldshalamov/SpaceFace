@@ -31,9 +31,9 @@ import {
 } from '../data/swarmDoorRound.js';
 
 /**
- * The door's default room — where a run lands when nothing else was picked. Every Combat Lab
- * arena now ships authored on the door's row; the two real-sector side rooms (ceres_belt,
- * tethys_hub) carry no star gate or ladder seed and stay open as plain rooms in every mode.
+ * The door's default room — where a run lands when nothing else was picked. The door row
+ * itself (the Foundry plus the two authored space levels) lives in screens/crucible.js,
+ * derived from SPACE_LEVEL_ARENA_IDS rather than retyped here.
  */
 export const CRUCIBLE_ARENA_ID = 'helios_core';
 
@@ -164,11 +164,7 @@ export function crucibleHullSetupFor({
 const SWARM_ARENA_DOOR_NAMES = Object.freeze({
   helios_core: 'Madame Kiln’s Foundry',
   lagrange_crucible: 'Lagrange Rift',
-  cinder_sluice: 'Cinder Sluice',
   cryo_drift: 'Cryo Graveyard',
-  storm_lattice: 'Storm Lattice',
-  asteroid_mill: 'Asteroid Mill',
-  the_hive: 'The Hive',
 });
 
 function arenaNameKey(name) {
