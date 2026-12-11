@@ -9052,13 +9052,11 @@ function disableRigidOpaqueBatchProbe(owner, reason = 'bench-disabled') {
 
 // The retained rigid path is deliberately narrow on the live route. These are the surfaces
 // whose authored/material contracts are known to remain rigid within the player Kestrel root:
-// the cold retro shell/body/trim pair and the immutable Kestrel LOD0 mechanical cohorts. The
+// the cold retro opaque pair and the immutable Kestrel LOD0 mechanical cohorts. The
 // motion-tagged entries are admitted only through the explicit transform-only callback below;
 // the policy still rejects drive/fan/turret/damage/canopy/nav/custom-shader ownership.
 const RIGID_KESTREL_COHORT_SOURCE_NAMES = new Set([
-  'Retro_Shell_Port', 'Retro_Shell_Starboard',
-  'Retro_Body_Port', 'Retro_Body_Starboard',
-  'Retro_Trim_Port', 'Retro_Trim_Starboard',
+  'Retro_Opaque_Port', 'Retro_Opaque_Starboard',
   'LOD0_Beacon_Amber_beacon',
   'LOD0_Mechanical',
   'LOD0_MechanicalDark',
@@ -9080,9 +9078,7 @@ const RIGID_KESTREL_COHORT_SOURCE_NAMES = new Set([
 ]);
 
 const RIGID_KESTREL_TRANSFORM_ONLY_SOURCE_NAMES = new Set([
-  'Retro_Shell_Port', 'Retro_Shell_Starboard',
-  'Retro_Body_Port', 'Retro_Body_Starboard',
-  'Retro_Trim_Port', 'Retro_Trim_Starboard',
+  'Retro_Opaque_Port', 'Retro_Opaque_Starboard',
   'LOD0_MOTION_KESTREL_IRIS_0_MechanicalDark',
   'LOD0_MOTION_KESTREL_IRIS_1_MechanicalDark',
   'LOD0_MOTION_KESTREL_IRIS_2_MechanicalDark',
@@ -9103,9 +9099,7 @@ const RIGID_KESTREL_TRANSFORM_ONLY_SOURCE_NAMES = new Set([
 export const RIGID_OPAQUE_ASHLINE_COHORT_MAX_ROOTS = 16;
 const RIGID_ASHLINE_HULL_URL = 'assets/ships/release/parts/wholeships/ashline_dart.glb';
 const RIGID_ASHLINE_RETRO_SOURCE_NAMES = new Set([
-  'Retro_Shell_Port', 'Retro_Shell_Starboard',
-  'Retro_Body_Port', 'Retro_Body_Starboard',
-  'Retro_Trim_Port', 'Retro_Trim_Starboard',
+  'Retro_Opaque_Port', 'Retro_Opaque_Starboard',
 ]);
 const RIGID_ASHLINE_BODY_SOURCE_NAMES = new Set([0, 1, 2].flatMap((level) => [
   'Armor', 'BrushedMetal', 'Hull', 'Livery', 'Mechanical', 'MechanicalDark', 'Warning',
