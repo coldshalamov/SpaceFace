@@ -32,6 +32,7 @@ import { createFoundryStaticSectorVisibility } from './foundryStaticIndexPrefix.
 import { partitionFoundryStaticChunks } from './foundryStaticSectors.js';
 import { createFoundryTallyBoard, tallyBoardPulseAt } from './foundryTallyBoard.js';
 import { FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows, machineFootprints } from './foundryStencils.js';
+import { circuitSignageRows } from './spaceArenaKit.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { foundryGroundEventSpec } from './foundryEventLight.js';
 import { createFoundryBossLook } from './foundryBossLook.js';
@@ -130,6 +131,24 @@ const GANTRIES = [
 const HALL_LOCAL = new Map(FOUNDRY_LEVEL_PLAN.solids.map(toy => [toy.id, toy.local]));
 const LEVEL_ROWS = buildFoundryLevelRows(FOUNDRY_LEVEL_PLAN);
 const STENCIL_ROWS = foundryStencilRows(FOUNDRY_LEVEL_PLAN);
+/**
+ * This hall is room 1 of Kiln's circuit: its number stencilled on the gatehouse wall in line with the crews' tag, on
+ * whichever side of the tag the wall leaves wider. The same rows dress the open-space gates, so all three rooms
+ * number their gates alike. Called at build time, never at module load: the kit reaches this file through the deck
+ * helpers, so neither may run the other while the modules are still loading.
+ */
+export function foundryCircuitRows() {
+  const tag = STENCIL_ROWS.find(row => row.wall);
+  if (!tag) return [];
+  const g = FOUNDRY_GATEHOUSE;
+  const size = 44;
+  const gap = 5;
+  const side = tag.x > g.x ? -1 : 1; // the tag sits off centre: the numeral takes the wider side
+  return circuitSignageRows({
+    arenaId: FOUNDRY_ARENA_ID,
+    gates: [{ id: 'foundry_gatehouse', face: { x: tag.x + side * (tag.size / 2 + gap + size / 2), y: tag.y, z: g.z - g.hz, size } }],
+  });
+}
 // Each painted machine's amber work-light: the same footprints the chevrons ring, so the light, the paint and the
 // kill zone cannot disagree. `machine` is the plan row for the clocked ones (hearth, smelters); presses read their motion.
 const WARNING_LIGHTS = machineFootprints(FOUNDRY_LEVEL_PLAN).map(fp => ({
@@ -1209,9 +1228,9 @@ function* createFoundrySetSteps(scene, {
   stencilMesh.renderOrder = -1;
   freezeStaticMatrix(stencilMesh);
   root.add(stencilMesh);
-  // The big wall tag is its own mesh (same material): it hides with the wall row it is sprayed on whenever the
-  // sightline cutaway shrinks that wall, so it never hangs in mid-air over the pilot.
-  const wallTag = new THREE.Mesh(own(buildFoundryStencilGeometry(STENCIL_ROWS.filter(row => row.wall))), stencil);
+  // The big wall tag is its own mesh (same material), with the hall's circuit number beside it: both hide with the
+  // wall row they are sprayed on whenever the sightline cutaway shrinks that wall, so neither hangs in mid-air.
+  const wallTag = new THREE.Mesh(own(buildFoundryStencilGeometry([...STENCIL_ROWS, ...foundryCircuitRows()].filter(row => row.wall))), stencil);
   wallTag.name = 'Foundry wall tag';
   wallTag.frustumCulled = false;
   wallTag.renderOrder = -1;

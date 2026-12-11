@@ -13,6 +13,10 @@ import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { PLANET_COLORS } from '../planetFactory.js';
 import { sharedSimpleBoxGeometry, buildInstancedBlocks } from './stageDeckUtils.js';
 import { markWideReceiver } from '../opaqueStateSort.js';
+import { FOUNDRY_STENCIL_TEXTURE_PATH, stencilCellUv } from './foundryStencils.js';
+import { SMILEY_BONE } from '../smileyMark.js';
+import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
+import { SPACE_LEVEL_ARENA_IDS, spaceLevelFor } from '../../data/swarmSpaceLevels.js';
 
 const TAU = Math.PI * 2;
 const PLANET_SURFACES = Object.freeze({
@@ -651,8 +655,200 @@ export function mountWarmIslandShimmer(ctx, islands) {
   });
 }
 
+// --- Kiln's circuit: whose floor this is -----------------------------------------------------------
+// One blood sport on three floors. The Foundry hall opens the circuit (room 1) and the open-space rooms
+// follow in ladder order. Every gate of a room carries its number, so the progression is something a pilot
+// can read at the perimeter; each room keeps its own law, and nothing lands on a landmark.
+//
+// The chase camera looks along +z and reaches only the foot of a pillar, so the number a pilot reads is an
+// upright quad on a pillar's -z face, low. It is a decal from the Foundry's stencil atlas (one load, shared
+// by both open-space rooms) on one static mesh per arena, self-lit because no light reaches the perimeter.
+// Rows are stage-local and shaped like the hall's own wall stencils, so the Foundry numbers its gate
+// through the same helper.
+
+/** The circuit in fighting order: a room's number is its place here, from 1. */
+const CIRCUIT_ORDER = Object.freeze([FOUNDRY_ARENA_ID, ...SPACE_LEVEL_ARENA_IDS]);
+
 /**
- * Mount the Jump-Ring gates and perimeter interdiction buoys.
+ * The kit's gate frame: an 18-WU square pillar this far either side of the opening. It stands 150 WU tall
+ * about the flight plane, so 75 of it rise above it. The ring's own pylon leans across the pillar's face and
+ * leaves clear only a strip about 17 to 36 WU up it, so that is where the number goes. Its quad is as wide as
+ * the pillar, and the glyphs fill under half their atlas cell, so the paint stays on the pillar.
+ */
+const GATE_PILLAR_OFFSET = 92;
+const GATE_PILLAR_WIDTH = 18;
+const GATE_PILLAR_HALF = GATE_PILLAR_WIDTH / 2;
+const NUMERAL_SIZE = 19;
+const NUMERAL_Y = 26.5;
+/** A mark stands this far off the face it is painted on, so it never z-fights the steel. */
+const MARK_STANDOFF = 1.5;
+
+/** A room's number on the circuit, or 0 for a room that is not on it. */
+export function circuitRoomNumber(arenaId) {
+  const index = CIRCUIT_ORDER.indexOf(arenaId);
+  return index < 0 ? 0 : index + 1;
+}
+
+/**
+ * The circuit room whose authored gates these are, matched by Jump-Ring id, or null for gates the circuit
+ * does not know. The stage hands the kit gate descriptors rather than the level, so this is how a mount
+ * learns which room it is dressing.
+ */
+export function circuitArenaForGates(gates) {
+  const ids = new Set((Array.isArray(gates) ? gates : []).map((gate) => gate?.id));
+  return SPACE_LEVEL_ARENA_IDS.find((arenaId) =>
+    spaceLevelFor(arenaId).gates.some((authored) => ids.has(authored.id))) || null;
+}
+
+/** The buoy lattice round a room: six along the top and bottom edges, four along each side. */
+export function perimeterBuoyPoints(halfX, halfZ) {
+  const points = [];
+  const stepX = halfX * 1.02;
+  const stepZ = halfZ * 1.02;
+  for (let i = 0; i < 6; i++) {
+    const t = i / 5;
+    points.push({ x: -stepX + t * 2 * stepX, z: -stepZ });
+    points.push({ x: -stepX + t * 2 * stepX, z: stepZ });
+  }
+  for (let i = 1; i < 5; i++) {
+    const t = i / 5;
+    points.push({ x: -stepX, z: -stepZ + t * 2 * stepZ });
+    points.push({ x: stepX, z: -stepZ + t * 2 * stepZ });
+  }
+  return points;
+}
+
+/**
+ * Where a gate's numeral goes when the gate names no face of its own: the -z face of the kit's pillar
+ * nearest the chase camera (on a tie the one to screen-right, since the ring's landing leg crosses the
+ * other), in the strip the ring's pylon leaves clear. `{ x, y, z, size }` is the centre of the numeral on
+ * that face.
+ */
+function kitGateFace(gate) {
+  const perp = { x: -gate.dir.z, z: gate.dir.x };
+  const pillars = [-1, 1].map((side) => ({
+    x: gate.pos.x + perp.x * GATE_PILLAR_OFFSET * side,
+    z: gate.pos.z + perp.z * GATE_PILLAR_OFFSET * side - GATE_PILLAR_HALF,
+  }));
+  pillars.sort((a, b) => a.z - b.z || a.x - b.x);
+  return { x: pillars[0].x, y: NUMERAL_Y, z: pillars[0].z, size: NUMERAL_SIZE };
+}
+
+/**
+ * Kiln's numbers for one room, stage-local. `level` is the room's authored level: `arenaId`, `gates` and
+ * `landmarks`. A gate may name the face it is stencilled on (`face`); otherwise the kit's own pillar is used.
+ * Rows are `{ kind: 'numeral', ... }`, shaped like the hall's wall stencils (`wall`, `cell`, `x`, `y`, `z`,
+ * `size`, `hex`). Deterministic. No row lands on a landmark.
+ */
+export function circuitSignageRows(level) {
+  const rows = [];
+  const room = circuitRoomNumber(level?.arenaId);
+  const gates = Array.isArray(level?.gates) ? level.gates : [];
+  if (!room || gates.length === 0) return rows;
+  const landmarks = Array.isArray(level.landmarks) ? level.landmarks : [];
+  const onLandmark = (x, z) => landmarks.some((mark) => Math.hypot(x - mark.x, z - mark.z) < (mark.radius || 0));
+  for (const gate of gates) {
+    const face = gate.face || kitGateFace(gate);
+    if (onLandmark(face.x, face.z)) continue;
+    rows.push({
+      kind: 'numeral', wall: true, gateId: gate.id, cell: room, x: face.x, y: face.y,
+      z: face.z - MARK_STANDOFF, size: face.size, hex: SMILEY_BONE,
+    });
+  }
+  return rows;
+}
+
+/** One static geometry for every row: each number an upright quad facing the chase camera, cut from the
+ * stencil atlas and tinted per vertex. */
+export function buildCircuitSignageGeometry(rows) {
+  const position = [];
+  const normal = [];
+  const uv = [];
+  const color = [];
+  const index = [];
+  const tint = new THREE.Color();
+  rows.forEach((row, i) => {
+    const { u0, u1, v0, v1 } = stencilCellUv(row.cell);
+    // top-left, top-right, bottom-right, bottom-left as the camera reads them (screen-right is -x)
+    const corners = [[row.x + row.size / 2, row.y + row.size / 2], [row.x - row.size / 2, row.y + row.size / 2],
+      [row.x - row.size / 2, row.y - row.size / 2], [row.x + row.size / 2, row.y - row.size / 2]];
+    const uvs = [[u0, v1], [u1, v1], [u1, v0], [u0, v0]];
+    tint.setHex(row.hex);
+    corners.forEach(([x, y], k) => {
+      position.push(x, y, row.z);
+      normal.push(0, 0, -1);
+      uv.push(...uvs[k]);
+      color.push(tint.r, tint.g, tint.b);
+    });
+    index.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4, i * 4 + 3, i * 4 + 2); // faces -z
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  geometry.setIndex(index);
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  geometry.name = 'space-arena-circuit-signage';
+  return geometry;
+}
+
+let _pendingStencilMap = null;
+/** 1 x 1 and fully clear: the marks are USE_MAP from frame 0 and draw nothing before the atlas is in. */
+function pendingStencilMap() {
+  if (!_pendingStencilMap) {
+    const texture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 0]), 1, 1, THREE.RGBAFormat);
+    texture.needsUpdate = true;
+    texture.userData = { spacefaceSharedAsset: true };
+    _pendingStencilMap = texture;
+  }
+  return _pendingStencilMap;
+}
+
+let _stencilAtlasPromise = null;
+/** The Foundry stencil atlas, decoded once for every open-space room. Resolves null where nothing can load. */
+function loadStencilAtlas() {
+  if (!_stencilAtlasPromise) {
+    _stencilAtlasPromise = typeof document === 'undefined' || typeof Image === 'undefined'
+      ? Promise.resolve(null)
+      : new THREE.TextureLoader().loadAsync(FOUNDRY_STENCIL_TEXTURE_PATH)
+        .then((texture) => {
+          texture.colorSpace = THREE.SRGBColorSpace;
+          texture.anisotropy = ANISOTROPY_MAX;
+          texture.needsUpdate = true;
+          texture.userData = { spacefaceSharedAsset: true };
+          return texture;
+        })
+        .catch(() => null);
+  }
+  return _stencilAtlasPromise;
+}
+
+function circuitSignageMaterial() {
+  // Unlit: no light reaches the perimeter, and lit paint there would read black.
+  return new THREE.MeshBasicMaterial({
+    map: pendingStencilMap(), vertexColors: true, transparent: true, depthWrite: false, fog: false,
+    name: 'space-arena-circuit-signage',
+  });
+}
+
+function mountCircuitSignage(ctx, parent, rows) {
+  if (rows.length === 0) return null;
+  const material = ctx.own(circuitSignageMaterial());
+  const mesh = new THREE.Mesh(ctx.own(buildCircuitSignageGeometry(rows)), material);
+  mesh.name = 'space-arena-circuit-signage';
+  parent.add(mesh);
+  loadStencilAtlas().then((texture) => {
+    if (!texture || ctx.isActive?.() === false) return;
+    material.map = texture;
+    material.needsUpdate = true;
+  });
+  return mesh;
+}
+
+/**
+ * Mount the Jump-Ring gates and perimeter interdiction buoys, each gate numbered for Kiln's circuit.
  * `opts.gates`: [{ pos, dir, id }] — authored GLBs are mounted when `ctx.loadAuthored` exists;
  * otherwise a composed industrial lintel (two posts + crossbeam) stands in, never a flat ring.
  * `opts.markedCorridor` is an authored passage with two endpoints; `opts.approachChevrons`
@@ -687,8 +883,8 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
     const perp = { x: -gate.dir.z, z: gate.dir.x };
     for (const side of [-1, 1]) {
       postRows.push([
-        gate.pos.x + perp.x * 92 * side, 0, gate.pos.z + perp.z * 92 * side,
-        18, 150, 18, postHex,
+        gate.pos.x + perp.x * GATE_PILLAR_OFFSET * side, 0, gate.pos.z + perp.z * GATE_PILLAR_OFFSET * side,
+        GATE_PILLAR_WIDTH, 150, GATE_PILLAR_WIDTH, postHex,
       ]);
     }
     postRows.push([gate.pos.x, 140, gate.pos.z, 200, 18, 18, postHex]);
@@ -723,19 +919,7 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
       { receiveShadow: false, castShadow: false, colored: false, own: ctx.own });
   }
 
-  const buoyPoints = [];
-  const stepX = halfX * 1.02;
-  const stepZ = halfZ * 1.02;
-  for (let i = 0; i < 6; i++) {
-    const t = i / 5;
-    buoyPoints.push({ x: -stepX + t * 2 * stepX, z: -stepZ });
-    buoyPoints.push({ x: -stepX + t * 2 * stepX, z: stepZ });
-  }
-  for (let i = 1; i < 5; i++) {
-    const t = i / 5;
-    buoyPoints.push({ x: -stepX, z: -stepZ + t * 2 * stepZ });
-    buoyPoints.push({ x: stepX, z: -stepZ + t * 2 * stepZ });
-  }
+  const buoyPoints = perimeterBuoyPoints(halfX, halfZ);
   if (typeof ctx.loadAuthored === 'function' && buoyPoints.length > 0) {
     loads.push(ctx.loadAuthored('place_interdiction_buoy', buoyPoints.map((point) => ({
       x: point.x, z: point.z, yaw: 0, fit: 52, maxHeight: 80,
@@ -756,6 +940,14 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
     buildInstancedBlocks(group, 'space-arena-buoy-pips', sharedSimpleBoxGeometry(),
       buoyPipMat, pipRows,
       { receiveShadow: false, castShadow: false, colored: false, own: ctx.own });
+  }
+
+  // Kiln's circuit: this room's number on every gate.
+  const room = circuitArenaForGates(gates);
+  if (room) {
+    mountCircuitSignage(ctx, group, circuitSignageRows({
+      arenaId: room, gates, landmarks: spaceLevelFor(room).landmarks,
+    }));
   }
   return { group, gates, buoyPoints, loads };
 }
@@ -785,6 +977,7 @@ export function createSpaceArenaPrecompileGroup() {
   group.children[group.children.length - 1].setColorAt(0, new THREE.Color(1, 1, 1));
   add('SF_Precompile_SpaceArenaSwallowGhost', new THREE.BoxGeometry(1, 0.5, 0.7), swallowGhostMaterial());
   add('SF_Precompile_SpaceArenaBuoyPip', sharedSimpleBoxGeometry(), hdrMaterial(0x6ad4ff, 2.1), { instanced: true });
+  add('SF_Precompile_SpaceArenaCircuitSignage', new THREE.PlaneGeometry(1, 1), circuitSignageMaterial());
   add('SF_Precompile_SpaceArenaFrame', sharedSimpleBoxGeometry(), greyMaterial(0x3b4658, 0.62, 0.35), { instanced: true });
   return group;
 }
