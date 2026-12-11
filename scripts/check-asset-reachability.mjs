@@ -20,7 +20,7 @@ import {
   PORTRAIT_ASSET_ROOT,
 } from '../src/data/portraits.js';
 import {
-  CULTURE_FACES_SHIPPED, CULTURE_PORTRAIT_POOL, CULTURE_PORTRAIT_ROOT,
+  CULTURE_PORTRAIT_POOL, CULTURE_PORTRAIT_ROOT,
   LOCAL_PORTRAIT_POOL, LOCAL_PORTRAIT_ROOT,
 } from '../src/data/localPortraits.js';
 import { WRECK_CATHEDRAL_EVIDENCE_CATALOG } from '../src/data/wreckCathedralEvidenceCatalog.js';
@@ -116,7 +116,7 @@ const dynamicRegistries = Object.freeze({
   ),
   localPortraits: Object.freeze([
     ...portraitPoolPaths(LOCAL_PORTRAIT_ROOT, LOCAL_PORTRAIT_POOL),
-    ...(CULTURE_FACES_SHIPPED ? portraitPoolPaths(CULTURE_PORTRAIT_ROOT, CULTURE_PORTRAIT_POOL) : []),
+    ...portraitPoolPaths(CULTURE_PORTRAIT_ROOT, CULTURE_PORTRAIT_POOL),
   ]),
   wreckCathedralEvidence: Object.freeze(
     Object.values(WRECK_CATHEDRAL_EVIDENCE_CATALOG).map((entry) => entry.media.path),

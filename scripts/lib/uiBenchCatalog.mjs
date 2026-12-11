@@ -209,6 +209,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'station-hub-first-dock', screen: 'station', tab: 'concourse', backdrop: 'shell', risk: 'firstDock' },
   { id: 'station-factions', screen: 'station', tab: 'factions', backdrop: 'shell' },
   { id: 'station-bar', screen: 'station', tab: 'bar', backdrop: 'shell' },
+  { id: 'station-bar-coreborn', screen: 'station', tab: 'bar', backdrop: 'shell', focus: 'Koda Craine' },
+  { id: 'station-bar-beltborn', screen: 'station', tab: 'bar', backdrop: 'shell', dock: 'station_ceres' },
   { id: 'manifest', screen: 'manifest', backdrop: 'shell' },
   { id: 'manifest-hand', screen: 'manifest', backdrop: 'shell', manifestStake: 25 },
   // Story-reward readers (tools/ui-bench.js seedStoryRewardShot): the Concord docket officer for a

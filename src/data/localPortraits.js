@@ -32,15 +32,6 @@ export const LOCAL_PORTRAIT_POOL = Object.freeze({
 // to the role pool where the station's people have no culture of their own.
 export const CULTURE_PORTRAIT_ROOT = `${PORTRAIT_ASSET_ROOT}cultures/`;
 
-/**
- * The culture face files (assets/portraits/cultures/<culture>_NN.jpg) are authored by
- * tools/art/culture_portrait_briefs.py and are NOT on disk yet. While this is false the selector
- * serves the role pool (whose 64 files exist) at every station, so no contact draws a 404 and a
- * placeholder. Flip it to true in the same commit that adds the 64 face files;
- * test/culture-portraits.test.mjs fails if the flag and the files disagree.
- */
-export const CULTURE_FACES_SHIPPED = false;
-
 /** culture -> number of authored faces (files `<culture>_01.jpg` … `<culture>_NN.jpg` under cultures/). */
 export const CULTURE_PORTRAIT_POOL = Object.freeze({
   coreborn: 8,
@@ -143,7 +134,7 @@ export function localPortraitForContact(contact) {
   // station's people. Culture faces are not role-keyed, so no role salt; the slot stride alone
   // keeps a station's patrons on different faces.
   const culture = contact.cultureId || STATION_CULTURE[stationKey] || null;
-  const cultureCount = CULTURE_FACES_SHIPPED ? ((culture && CULTURE_PORTRAIT_POOL[culture]) | 0) : 0;
+  const cultureCount = (culture && CULTURE_PORTRAIT_POOL[culture]) | 0;
   if (cultureCount > 0) {
     const index = (ordinal * STATION_STRIDE + slot * SLOT_STRIDE) % cultureCount;
     return `${CULTURE_PORTRAIT_ROOT}${culture}_${String(index + 1).padStart(2, '0')}.jpg`;

@@ -2,10 +2,330 @@
   "schema": "spaceface.generatedArt.v1",
   "set": "culture portrait pools (W-FACES, build_map §34.8 row 543)",
   "use": "src/data/localPortraits.js via src/ui/portraitArt.js: the face of a procedural station-bar contact at a station whose people have a culture (STATION_CULTURE). One pool per people (03 §2); a local gets one face from its station and bar slot.",
-  "date": "2026-10-26",
-  "generator": "OpenAI image generation via codex exec -m gpt-6.1-sol (ChatGPT account); tools/art/imagegen_variants.py (3 variants per two-person sheet, each taken from its own session folder), best passing the reject-list check per person, cut by tools/art/cut_portraits.py (768 px square JPEG, quality 90)",
-  "license": "Generated for SpaceFace by the project. Two existing portraits (portrait_kessler, portrait_rook) were given as look references only. Every face is an invented person; no real person or third-party photograph was supplied.",
+  "date": "2026-12-11",
+  "generator": "OpenAI built-in image generation; one two-person sheet per authored brief, Choir sheets regenerated once for industrial styling; cut with tools/art/cut_portraits.py (768 px square JPEG, quality 90).",
+  "license": "Generated character art for SpaceFace. assets/portraits/locals/barkeep_01.jpg was provided as a style reference.",
   "briefs": "tools/art/culture_portrait_briefs.py holds the shared style frame and each person's brief (a specific life, a justified detail, the capture device) — eight people per culture, one pool per people of 03 §2",
   "files": {
+    "beltborn_01.jpg": {
+      "subject": "a woman of about 48, a hi-vis mining vest over thermals, a cord of old claim tags at her collar, a scar through one eyebrow; captured by a claim-stake camera, dusty flat light.",
+      "sheet": "portrait_beltborn_01 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "beltborn_02.jpg": {
+      "subject": "a man of about 55, a tool belt over coveralls, the last two fingers of his right hand gone to an old pinch accident, ore dust ground into the creases of his knuckles; captured by a tug-cab camera.",
+      "sheet": "portrait_beltborn_01 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "beltborn_03.jpg": {
+      "subject": "a woman of about 31, reflective stripe tape on her coveralls, lamp-burn freckles, a rock-hammer lanyard, a wry squint; captured by a face-sampling window camera.",
+      "sheet": "portrait_beltborn_02 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "beltborn_04.jpg": {
+      "subject": "a man of about 42, a barge jacket with hi-vis gone grey at the cuffs, a chipped-tooth grin; captured by a hopper-scale camera, slight motion blur.",
+      "sheet": "portrait_beltborn_02 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "beltborn_05.jpg": {
+      "subject": "a nonbinary person of about 36, a drill-rig crew thermal, respirator tan-lines along the jaw, calm measuring eyes; captured by a rig intercom camera.",
+      "sheet": "portrait_beltborn_03 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "beltborn_06.jpg": {
+      "subject": "a woman of about 69, a knuckle-bridge prosthetic on her left hand from a conveyor years ago, survey pins in her collar, kind assessing eyes; captured by an assay-office camera.",
+      "sheet": "portrait_beltborn_03 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "beltborn_07.jpg": {
+      "subject": "a man of about 29, a new hi-vis barely scuffed, a family claim pin, eager tired eyes of a first-season claim hand; captured by a shift-muster camera.",
+      "sheet": "portrait_beltborn_04 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "beltborn_08.jpg": {
+      "subject": "a woman of about 60, a burned sleeve patched with foil tape, a melt-scar running collar to ear, an unhurried senior hand's stillness; captured by a furnace-deck camera.",
+      "sheet": "portrait_beltborn_04 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "choir_01.jpg": {
+      "subject": "a woman of about 50, a bronze bell charm on a cord, temples shaved, serene certainty; captured by a shrine threshold camera, warm flicker.",
+      "sheet": "portrait_choir_01 (left frame)",
+      "chosen": "v2 (one regeneration)"
+    },
+    "choir_02.jpg": {
+      "subject": "a man of about 37, a pilgrim's patched robe with a stitched bronze hem, a small hand-bell at his belt, lit eyes; captured by a toll-gate camera.",
+      "sheet": "portrait_choir_01 (right frame)",
+      "chosen": "v2 (one regeneration)"
+    },
+    "choir_03.jpg": {
+      "subject": "a woman of about 63, bronze ornaments at throat and wrist, temples regrown grey, the low steady face of someone mid-pause in a chant; captured by a votive alcove camera.",
+      "sheet": "portrait_choir_02 (left frame)",
+      "chosen": "v2 (one regeneration)"
+    },
+    "choir_04.jpg": {
+      "subject": "a man of about 26, a zealot's close shave, a cracked bell pendant, a fervent unblinking stare; captured by a procession-route camera.",
+      "sheet": "portrait_choir_02 (right frame)",
+      "chosen": "v2 (one regeneration)"
+    },
+    "choir_05.jpg": {
+      "subject": "a nonbinary person of about 44, bell charms braided at the wrist, a bronze-ink line along one temple, quiet joy; captured by a pilgrim-hostel camera.",
+      "sheet": "portrait_choir_03 (left frame)",
+      "chosen": "v2 (one regeneration)"
+    },
+    "choir_06.jpg": {
+      "subject": "a woman of about 58, a shrine keeper's layered bronze cords, one hand resting on a hand-bell, kind immovable calm; captured by a shrine-lamp camera.",
+      "sheet": "portrait_choir_03 (right frame)",
+      "chosen": "v2 (one regeneration)"
+    },
+    "choir_07.jpg": {
+      "subject": "a man of about 71, an old pilgrim with bronze buttons, caught mid-hymn, eyes somewhere further than the room; captured by a cloister camera, thin light.",
+      "sheet": "portrait_choir_04 (left frame)",
+      "chosen": "v2 (one regeneration)"
+    },
+    "choir_08.jpg": {
+      "subject": "a woman of about 33, a pilgrim staff at the frame edge, a bronze charm at her brow, exalted tired joy; captured by a toll-lane camera.",
+      "sheet": "portrait_choir_04 (right frame)",
+      "chosen": "v2 (one regeneration)"
+    },
+    "coreborn_01.jpg": {
+      "subject": "a woman of about 50, a pressed Concord clerk's uniform, an ID lanyard with a frayed edge, good teeth in a tired professional smile; captured by a lobby directory camera, flat clean light.",
+      "sheet": "portrait_coreborn_01 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "coreborn_02.jpg": {
+      "subject": "a man of about 38, a customs inspector's pressed collar, a stylus behind one ear, polite bored eyes; captured by an inspection-lane camera, cool white.",
+      "sheet": "portrait_coreborn_01 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "coreborn_03.jpg": {
+      "subject": "a man of about 64, a senior registrar's waistcoat over a uniform shirt, thin spectacles, a careful comb-over, unhurried patience; captured by a records-office document camera.",
+      "sheet": "portrait_coreborn_02 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "coreborn_04.jpg": {
+      "subject": "a woman of about 27, a junior licensing clerk, hairnet, a badge still too new to be scratched, eager tired eyes; captured by a service-window camera, bright even light.",
+      "sheet": "portrait_coreborn_02 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "coreborn_05.jpg": {
+      "subject": "a nonbinary person of about 45, a hearing officer's robe over a uniform shirt, a thermos in hand, patient procedural fatigue; captured by a tribunal webcam, slightly soft focus.",
+      "sheet": "portrait_coreborn_03 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "coreborn_06.jpg": {
+      "subject": "a man of about 55, a port-operations jacket with a row of stamped badge pins, a safety-office smile that has given the same talk all year; captured by a gate-status board camera.",
+      "sheet": "portrait_coreborn_03 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "coreborn_07.jpg": {
+      "subject": "a woman of about 33, a dental-perfect polite smile, a lanyard doubled under a grey cardigan, a billing desk lamp behind her; captured by a payment kiosk camera, slightly oversharpened.",
+      "sheet": "portrait_coreborn_04 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "coreborn_08.jpg": {
+      "subject": "a man of about 41, a deputy harbormaster's sash over a thermal shirt, tired affable eyes; captured by a berth-assignment camera, low angle.",
+      "sheet": "portrait_coreborn_04 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "homesteader_01.jpg": {
+      "subject": "a man of about 45, a patched work jacket with a child's hand-drawn patch on the shoulder, tired hope; captured by a homestead hatch camera, warm dim light.",
+      "sheet": "portrait_homesteader_01 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "homesteader_02.jpg": {
+      "subject": "a woman of about 38, layered patched thermals, a knitted cap in the homestead's colors, a practical smile; captured by a family-cabin camera.",
+      "sheet": "portrait_homesteader_01 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "homesteader_03.jpg": {
+      "subject": "a young man of about 19, a too-big hand-me-down work coat, a homemade pilot badge, bright stubborn eyes; captured by an airlock camera.",
+      "sheet": "portrait_homesteader_02 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "homesteader_04.jpg": {
+      "subject": "a woman of about 56, a patched apron over thermals, a locket held shut with tape, guarded warmth; captured by a galley camera, steam at the edge.",
+      "sheet": "portrait_homesteader_02 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "homesteader_05.jpg": {
+      "subject": "a man of about 52, a homestead guard's sash of woven cord over a patched jacket, a homemade insignia pin; captured by a watch-post camera.",
+      "sheet": "portrait_homesteader_03 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "homesteader_06.jpg": {
+      "subject": "a nonbinary person of about 33, a quilted vest sewn from old enviro-liner, paint-stained fingers; captured by a nursery-dome camera, soft grow-light.",
+      "sheet": "portrait_homesteader_03 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "homesteader_07.jpg": {
+      "subject": "a woman of about 29, a runner's light jacket with cargo straps, a hand-stitched route patch, quick warm eyes; captured by a mail-slot camera.",
+      "sheet": "portrait_homesteader_04 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "homesteader_08.jpg": {
+      "subject": "a man of about 73, a patriarch's patched coat, a tin wedding band on a cord, a face of weathered patience; captured by a porch camera, dusk light.",
+      "sheet": "portrait_homesteader_04 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "pitborn_01.jpg": {
+      "subject": "a woman of about 35, rust-and-gold wraps, a necklace of stamped claim tags, caught mid-laugh at the crowd; captured by a Cull arena crowd camera, warm glare.",
+      "sheet": "portrait_pitborn_01 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "pitborn_02.jpg": {
+      "subject": "a man of about 28, gold-painted knuckles, a magnet-foil streak combed through his hair, the grin of someone who talks first; captured by a pit-yard floodlight camera.",
+      "sheet": "portrait_pitborn_01 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "pitborn_03.jpg": {
+      "subject": "a woman of about 52, layered junk-jewellery — rivet rings, a ballast charm — over rust coveralls, a yard boss's appraising eye; captured by a yard-office camera.",
+      "sheet": "portrait_pitborn_02 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "pitborn_04.jpg": {
+      "subject": "a man of about 44, a loud patterned shirt under gold-piped leathers, a scorecard tucked behind his ear; captured by a betting-window camera.",
+      "sheet": "portrait_pitborn_02 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "pitborn_05.jpg": {
+      "subject": "a nonbinary person of about 24, a string-light earring, rust-streaked cheeks, mouth open mid-chant; captured by a crowd drone camera, strobes at the edge.",
+      "sheet": "portrait_pitborn_03 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "pitborn_06.jpg": {
+      "subject": "a woman of about 67, a rust-and-gold headwrap, a salvaged circuit broach, an auntie's weighing eye; captured by a gate-camp camera, low sun glare.",
+      "sheet": "portrait_pitborn_03 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "pitborn_07.jpg": {
+      "subject": "a man of about 38, a scrapyard thermal with painted numbers on the sleeve, junk rings on every finger; captured by a crane-cab camera.",
+      "sheet": "portrait_pitborn_04 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "pitborn_08.jpg": {
+      "subject": "a woman of about 41, a gold-stitched ball cap, a mouthful of laughter, tally marks chalked on her sleeve; captured by a scoreboard camera, warm haze.",
+      "sheet": "portrait_pitborn_04 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "released_01.jpg": {
+      "subject": "a man of about 58, chalk-pale skin that never tans, an intake number tattooed at his wrist visible as he holds a weighing slip, a flinching half-smile; captured by a weigh-station camera, flat grey light.",
+      "sheet": "portrait_released_01 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "released_02.jpg": {
+      "subject": "a woman of about 63, pale, an intake number kept loyally uncovered on her inner forearm, a welder's scorched leathers; captured by a yard gate camera.",
+      "sheet": "portrait_released_01 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "released_03.jpg": {
+      "subject": "a man of about 47, pale under courier grime, a weatherproof wrap over shoulders that still carry a prisoner's posture; captured by a courier-desk camera.",
+      "sheet": "portrait_released_02 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "released_04.jpg": {
+      "subject": "a woman of about 52, chalk-pale, shaded lenses pushed up on her forehead — eyes that water in bright rooms; captured by a tunnel-lamp camera, dim warm light.",
+      "sheet": "portrait_released_02 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "released_05.jpg": {
+      "subject": "a man of about 70, the oldest survivor in the room, a sweeping brush over one shoulder, patient weightless calm; captured by a bay-deck dome camera, high and hazy.",
+      "sheet": "portrait_released_03 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "released_06.jpg": {
+      "subject": "a woman of about 44, pale, an intake number at the collarbone above a patched work shirt, a steady dry stare; captured by a supply-window camera.",
+      "sheet": "portrait_released_03 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "released_07.jpg": {
+      "subject": "a nonbinary person of about 39, pale, a sweeps-team sash over grey work clothes, caught mid-word in a soft careful voice; captured by a corridor camera.",
+      "sheet": "portrait_released_04 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "released_08.jpg": {
+      "subject": "a man of about 55, pale, a welder's arc-tan mask line across his forehead, knuckles cross-hatched with small old burns; captured by a fab-shop CCTV camera, greenish.",
+      "sheet": "portrait_released_04 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "understory_01.jpg": {
+      "subject": "a woman of about 48, layered moss-dyed wraps in damp greens, a grown breathing mask — lichen-textured, not made — pushed up off her face, spore-dust in grey curls; captured by a garden-dome camera, soft green light.",
+      "sheet": "portrait_understory_01 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "understory_02.jpg": {
+      "subject": "a man of about 55, a green-brown draped work wrap, a living mask resting at his collarbone, compost-stained hands; captured by a mulch-line camera.",
+      "sheet": "portrait_understory_01 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "understory_03.jpg": {
+      "subject": "a woman of about 26, a moss-green hood, fine spore freckles across her cheeks, the slow plural way of standing that gardeners have; captured by a spore-nursery camera.",
+      "sheet": "portrait_understory_02 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "understory_04.jpg": {
+      "subject": "a nonbinary person of about 72, moss-dyed shroud layers, a grown mask like lichen at the throat, meditative eyes; captured by a compost-vault camera, very low light.",
+      "sheet": "portrait_understory_02 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "understory_05.jpg": {
+      "subject": "a man of about 34, a wrap cinched with corded root-fibre, a sapling sprig tucked behind one ear, quiet attention; captured by a seed-vault camera.",
+      "sheet": "portrait_understory_03 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "understory_06.jpg": {
+      "subject": "a woman of about 61, an elder's layered moss-dye, a mask of woven tendrils resting at her shoulder, dust motes in the frame; captured by a bloom-garden camera.",
+      "sheet": "portrait_understory_03 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "understory_07.jpg": {
+      "subject": "a man of about 40, a tending-knife lanyard, spores caught in his beard, an undertaker's gentle manner; captured by a burial-grove camera.",
+      "sheet": "portrait_understory_04 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "understory_08.jpg": {
+      "subject": "a woman of about 30, a young gardener, a moss-dye bandana, pollen on her lashes, unhurried friendliness; captured by an irrigation-line camera.",
+      "sheet": "portrait_understory_04 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "vael_01.jpg": {
+      "subject": "a woman of about 46, a nacre-weave collar, pale gloves, script etched along the cuff edge, measured courteous eyes; captured by a contract-desk camera, cool white.",
+      "sheet": "portrait_vael_01 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "vael_02.jpg": {
+      "subject": "a man of about 53, a mother-of-pearl sheen coat, gloves with reinforced palms, a clause-stamp ring; captured by a notary camera, flat light.",
+      "sheet": "portrait_vael_01 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "vael_03.jpg": {
+      "subject": "a woman of about 29, a soft nacre scarf, glove cuffs clipped with a stylus, a precise sympathetic tilt of the head; captured by a courier-drop camera.",
+      "sheet": "portrait_vael_02 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "vael_04.jpg": {
+      "subject": "a man of about 61, heavy nacre robes, etched script at throat and cuff, patient dangerous calm; captured by a review-panel camera.",
+      "sheet": "portrait_vael_02 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "vael_05.jpg": {
+      "subject": "a nonbinary person of about 37, white gloves, a nacre bib tabard, cool attentive stillness; captured by a mediation-booth camera.",
+      "sheet": "portrait_vael_03 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "vael_06.jpg": {
+      "subject": "a woman of about 70, a silver-threaded nacre shawl, gloves worn thin at the fingertips, a kind negotiated smile; captured by an archive-reader camera, warm low light.",
+      "sheet": "portrait_vael_03 (right frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "vael_07.jpg": {
+      "subject": "a man of about 34, a hazard-crew collar open over a nacre underlayer, gloves taped at the wrist; captured by an airlock camera, slight condensation on the lens.",
+      "sheet": "portrait_vael_04 (left frame)",
+      "chosen": "v1 (initial generation)"
+    },
+    "vael_08.jpg": {
+      "subject": "a woman of about 40, a script-etched headband, a notary's hand-lamp in frame, a weighing look; captured by a clause-review camera.",
+      "sheet": "portrait_vael_04 (right frame)",
+      "chosen": "v1 (initial generation)"
+    }
   }
 }

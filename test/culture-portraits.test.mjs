@@ -3,7 +3,6 @@ import { access, readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
-  CULTURE_FACES_SHIPPED,
   CULTURE_PORTRAIT_POOL,
   CULTURE_PORTRAIT_ROOT,
   STATION_CULTURE,
@@ -16,41 +15,29 @@ import { generateContacts } from '../src/ui/station/barContacts.js';
 const contact = (stationId, slot, role = 'merchant') => ({ id: `contact_${stationId}_${slot}`, name: `Local ${slot}`, role });
 
 const exists = (url) => access(url).then(() => true, () => false);
-// Run a culture-selection test only once the face art ships; until then the gate tests below
-// pin what the player gets instead (an existing role-pool face, never a 404).
-const whenShipped = { skip: !CULTURE_FACES_SHIPPED && 'culture face art not shipped (CULTURE_FACES_SHIPPED = false)' };
-
-test('culture face flag and files agree: the flag flips in the same commit as the 64 faces', async () => {
-  assert.equal(Object.keys(CULTURE_PORTRAIT_POOL).length, 8, '03 §2 names eight peoples — the pools must cover all eight');
+test('every shipped culture portrait exists and has provenance', async () => {
+  assert.equal(Object.keys(CULTURE_PORTRAIT_POOL).length, 8, 'all eight peoples have a pool');
   const manifest = JSON.parse(await readFile(new URL('../assets/portraits/cultures/manifest.json', import.meta.url), 'utf8'));
-  let present = 0;
-  let total = 0;
   for (const [culture, count] of Object.entries(CULTURE_PORTRAIT_POOL)) {
-    assert.ok(count >= 8, `${culture} needs a pool wide enough that a station never repeats a face`);
+    assert.ok(count >= 8, `${culture} needs enough distinct faces`);
     for (let n = 1; n <= count; n += 1) {
       const file = `${culture}_${String(n).padStart(2, '0')}.jpg`;
-      total += 1;
-      if (await exists(new URL(`../assets/portraits/cultures/${file}`, import.meta.url))) present += 1;
-      if (CULTURE_FACES_SHIPPED) {
-        assert.ok(manifest.files[file] && manifest.files[file].subject, `${file} needs provenance in the manifest`);
-      }
+      assert.ok(await exists(new URL(`../assets/portraits/cultures/${file}`, import.meta.url)), `${file} is missing`);
+      assert.ok(manifest.files[file]?.subject, `${file} needs provenance`);
     }
   }
-  if (CULTURE_FACES_SHIPPED) assert.equal(present, total, 'CULTURE_FACES_SHIPPED is true but culture face files are missing');
-  else assert.equal(present, 0, `${present} culture face files exist now: flip CULTURE_FACES_SHIPPED to true in localPortraits.js and add the rest`);
 });
 
-test('until the culture art ships every station draws an existing role-pool face', async () => {
-  if (CULTURE_FACES_SHIPPED) return;
-  for (const stationId of Object.keys(STATION_CULTURE)) {
-    for (const role of ['barkeep', 'merchant', 'miner']) {
-      for (const slot of [0, 1, 2, 3]) {
-        const face = localPortraitForContact(contact(stationId, slot, role));
-        assert.match(face, /^assets\/portraits\/locals\/[a-z_]+_\d{2}\.jpg$/, `${stationId}/${role}/${slot} must stay on the role pool`);
-        assert.ok(await exists(new URL(`../${face}`, import.meta.url)), `${face} must exist on disk — no 404, no placeholder`);
-      }
+test('generated station contacts reach their culture portrait through the live producer', () => {
+  let seen = 0;
+  for (const [stationId, culture] of Object.entries(STATION_CULTURE)) {
+    const locals = generateContacts(stationId, {}).filter(c => c.id?.startsWith(`contact_${stationId}_`) && !c.canonicalKey);
+    for (const local of locals) {
+      seen += 1;
+      assert.match(localPortraitForContact(local), new RegExp(`^${CULTURE_PORTRAIT_ROOT}${culture}_\\d{2}\\.jpg$`));
     }
   }
+  assert.ok(seen > 0, 'the real contact generator must produce locals');
 });
 
 test('every mapped station names a real culture and every culture keeps at least one station', () => {
@@ -67,7 +54,7 @@ test('every mapped station names a real culture and every culture keeps at least
   }
 });
 
-test('a local at a cultured station gets one stable face from the station people, for any role', whenShipped, () => {
+test('a local at a cultured station gets one stable face from the station people, for any role', () => {
   for (const [stationId, culture] of Object.entries(STATION_CULTURE)) {
     for (const role of ['barkeep', 'merchant', 'miner']) {
       const first = localPortraitForContact(contact(stationId, 0, role));
@@ -78,7 +65,7 @@ test('a local at a cultured station gets one stable face from the station people
   }
 });
 
-test('patrons at one cultured station never share a face while the pool allows', whenShipped, () => {
+test('patrons at one cultured station never share a face while the pool allows', () => {
   for (const stationId of Object.keys(STATION_CULTURE)) {
     const faces = [0, 1, 2, 3].map((slot) => localPortraitForContact(contact(stationId, slot, 'merchant')));
     assert.equal(new Set(faces).size, faces.length, `${stationId} must not seat two patrons on one face`);
@@ -87,7 +74,7 @@ test('patrons at one cultured station never share a face while the pool allows',
 
 test('an explicit cultureId overrides the station, and uncultured stations keep the role pool', () => {
   // A Belter drinking at the Quiet's fence is still Beltborn: people, not employers.
-  if (CULTURE_FACES_SHIPPED) {
+  if (CULTURE_PORTRAIT_POOL.beltborn) {
     assert.match(
       localPortraitForContact({ id: 'contact_station_nyx_march_1', role: 'smuggler', cultureId: 'beltborn' }),
       new RegExp(`^${CULTURE_PORTRAIT_ROOT}beltborn_\\d{2}\\.jpg$`),
