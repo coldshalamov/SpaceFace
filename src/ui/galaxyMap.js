@@ -116,6 +116,7 @@ import { contaminationBandFor } from '../data/alienEcology.js';
 import { chartFilingBounty, normalizeChartFiling } from '../data/surveyCharts.js';
 import { mapFactionPresenceNodes } from '../data/factionPresence.js';
 import { sectorSignalFor, forecastTransitFor } from '../systems/sectorSim.js';
+import { ninerBastionReadout } from '../systems/factions.js';
 import { isHostileToPlayer } from '../systems/scanner.js';
 import { kesslerScaleWaypoint } from '../systems/kesslerScaleWorksite.js';
 import { conflictPairsForSector, CONTESTED_SECTOR_BY_PAIR } from '../data/conflictZones.js';
@@ -7341,6 +7342,12 @@ _stepAnimation(now) {
     const holdingsLine = holdings.count
       ? `${holdings.count} claims · ${holdings.active} active · defense ${Math.round(holdings.defenseAvg)}`
       : 'none';
+    // Niner Bastion (fh2-u-niner-bastion): the finite Concord picket at Lane Customs reads
+    // as a plain ship count here — how many are left, and when the next relief is due.
+    const bastion = ninerBastionReadout(state, sectorId);
+    const bastionLine = bastion
+      ? `${bastion.strength}/${bastion.maxStrength} ships left${bastion.reinforcementInS != null ? ` · relief in ${Math.max(1, Math.ceil(bastion.reinforcementInS / 25))} h` : ''}`
+      : null;
     const ecologyHazards = ecology && ecology.hazards && ecology.hazards.types && ecology.hazards.types.length
       ? ecology.hazards.types.map((type) => mapIdWords(String(type))).join(', ')
       : 'clear';
@@ -7356,6 +7363,7 @@ _stepAnimation(now) {
         <div class="gm-ins-row"><span>Hazards</span><span class="gm-ins-row-val">${hazards}</span></div>
         <div class="gm-ins-row"><span>Events</span><span class="gm-ins-row-val">${escapeMapHtml(conflictLine)}</span></div>
         <div class="gm-ins-row"><span>Holdings</span><span class="gm-ins-row-val">${escapeMapHtml(holdingsLine)}</span></div>
+        ${bastionLine ? `<div class="gm-ins-row"><span>Niner Bastion</span><span class="gm-ins-row-val">${escapeMapHtml(bastionLine)}</span></div>` : ''}
       </div>
       <div class="gm-ins-section">
         <div class="gm-ins-title">Your readiness</div>
