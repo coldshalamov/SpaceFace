@@ -91,6 +91,20 @@ class El {
     for (const fn of this._listeners.get(t) || []) fn({ ...ev, currentTarget: this, target: this });
   }
   appendChild(c) { this.children.push(c); return c; }
+  // `Element.append()` — the real signature accepts nodes AND strings (strings become text nodes),
+  // and the chart's journal strip (src/ui/kit/journalStrip.js) builds its root with it.
+  append(...nodes) {
+    for (const node of nodes) {
+      if (typeof node === 'string') {
+        const text = new El('#text');
+        text.nodeType = 3;
+        text.textContent = node;
+        this.children.push(text);
+      } else {
+        this.children.push(node);
+      }
+    }
+  }
   focus() {}
   closest() { return null; }
   getBoundingClientRect() { return { left: 0, top: 0, width: 1200, height: 820 }; }
