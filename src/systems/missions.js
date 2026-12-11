@@ -2354,6 +2354,7 @@ export const missions = {
       case 'bounty_hunt':
         // Ghost-convoy lane bounties pay per nest hull: the authored pack clears as a set, and the
         // spawn quota below sizes itself from this same number. Ordinary bounties stay single-mark.
+        if (params?.ramCount) return Math.max(1, Math.floor(params.ramCount));
         return (params && params.ghostConvoy)
           ? Math.max(1, Math.min(4, Math.round(Number(params.clearCount) || 1)))
           : 1;

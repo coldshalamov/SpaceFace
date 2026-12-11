@@ -1492,10 +1492,14 @@ export const missionBoardOps = {
     offer.params.starterJobId = next.job.id;
     offer.params.starterStep = next.step.step;
     offer.params.requiredModule = next.job.requiredModule;
+    if (next.step.ramCount) offer.params.ramCount = next.step.ramCount;
+    if (next.step.hazardLane) offer.params.hazardLane = true;
     if (next.step.runnerName) {
       const who = next.step.runnerName;
       offer.params.markName = who;
-      offer.brief = `${who} is running the gate. The plate closes the writ. A gun does not.`;
+      offer.brief = next.step.ramCount
+        ? `${who} and two runners are at the gate. Ram all three with the plate; guns do not count.`
+        : `${who} is running the gate. The plate closes the writ. A gun does not.`;
       offer.summary = offer.brief;
       const prior = offer.storyTarget && typeof offer.storyTarget === 'object' ? offer.storyTarget : {};
       offer.storyTarget = {

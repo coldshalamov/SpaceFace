@@ -1948,6 +1948,17 @@ export const missionObjectiveOps = {
           },
         });
       } else if (buoy) {
+        if (m.params?.hazardLane) {
+          const field = SECTOR_BY_ID.get(m.destSectorId)?.fields?.find((row) => row.id === 'f_helios_starter');
+          if (field?.center && field.clusterRadius) {
+            const center = sectorLocalToGlobalForSector(field.center, m.destSectorId);
+            const dx = buoy.pos.x - center.x;
+            const dz = buoy.pos.z - center.z;
+            const length = Math.hypot(dx, dz) || 1;
+            buoy.pos = { x: center.x + dx / length * field.clusterRadius * 0.7,
+              z: center.z + dz / length * field.clusterRadius * 0.7 };
+          }
+        }
         buoy.data.physicalRole = PHYSICAL_ROLE.SLAG_CORE;
         spawnAt(durableSlot, buoy);
       } else spawnAt(durableSlot, {

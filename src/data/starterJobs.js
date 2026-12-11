@@ -98,7 +98,9 @@ export function starterRamSentence(params) {
   const who = typeof params.markName === 'string' && params.markName
     ? params.markName
     : 'the runner';
-  return `Ram ${who} — guns do not count`;
+  return params.ramCount > 1
+    ? `Ram ${params.ramCount} runners, including ${who} — guns do not count`
+    : `Ram ${who} — guns do not count`;
 }
 
 /** What the runner says when the Wasp closes. Null for every other writ. */

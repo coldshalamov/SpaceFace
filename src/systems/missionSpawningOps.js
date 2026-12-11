@@ -1087,7 +1087,7 @@ export const missionSpawningOps = {
       const ghostPack = !!(m.params && m.params.ghostConvoy);
       const remaining = Math.max(0, (m.objectiveTarget || 1) - (m.objectiveProgress || 0));
       const adopted = (m.targetEntityIds || []).length;
-      const want = (m.type === 'patrol_clear' || ghostPack) ? remaining : Math.min(1, remaining);
+      const want = (m.type === 'patrol_clear' || ghostPack || m.params?.ramCount) ? remaining : Math.min(1, remaining);
       const knownSlots = new Set((m.targetEntityIds || []).map(id => missionTargetSlotOf(this.state.entities.get(id), cinderTargetOwner(m))));
       const cinderSlots = cinderAvailableSlots(m, knownSlots);
       const n = cinder ? cinderSlots.length : Math.max(0, want - adopted);
