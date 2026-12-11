@@ -1127,7 +1127,6 @@ export const missions = {
     stepLanternWardConversation(this);
     // W-BOOKS-0-2 (§34.7 Book 0): the Skim fires on the lane once the sample has been
     // aboard long enough — the dock fallback covers a pilot who jumps the lane first.
-    this._stepContract47aSkim(state);
     // W-CANON (§34.7 row 537): quiet interlude scenes request themselves through the
     // encounter director once their book boundary has passed — one at a time, only
     // while the pilot is in flight; lane violence never starves an owed quiet scene.

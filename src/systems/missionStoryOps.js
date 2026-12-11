@@ -51,9 +51,6 @@ import { resetRacingGhostSession } from './racingGhosts.js';
 import { steerIntentToward } from './missionShared.js';
 import { localizeText } from '../localization/sourceText.js';
 
-// W-BOOKS-0-2 (§34.7 Book 0): the unknown vessel takes the sample mid-lane — the kill
-// feed and the 12.4 t strain read fire this long after the sample is recovered aboard.
-const CONTRACT_47A_SKIM_DELAY_S = 8;
 const CONTRACT_47A_SKIM_MASS_T = 12.4;
 
 // W-BOOKS-3-4 (§34.7 Books 3–4): VARIANCE ADJUSTMENT's Hawser seam reads honest — three
@@ -2010,30 +2007,9 @@ export const missionStoryOps = {
   },
 
   // =========================================================================================
-  // W-BOOKS-0-2 — BOOK ZERO: THE SKIM (§34.7).
-  // Once the 47-A sample is aboard and the lane is under way, the unknown black-Line vessel
-  // takes exactly the 12.4 t off the player's tow: the escorts die on the kill feed, the
-  // strain gauge reads true at the instant of the theft, and their wrecks stay behind as
-  // the ambush site's salvage. Emits story:skimResolved — the ordered 'skim' step between
-  // 'mine' and 'dock'. A dock at the Pit resolves it inline for a pilot who jumps early.
-  // =========================================================================================
-  _activeContract47aSkimMission() {
-    return (this.state.missions.active || []).find((m) => m && m.status === 'active'
-      && m.storyTag === CONTRACT_47A_B0_TAG
-      && m.params && m.params.sampleRecovered === true
-      && m.params.skimResolved !== true) || null;
-  },
-
-  _stepContract47aSkim(state) {
-    const m = this._activeContract47aSkimMission();
-    if (!m) return false;
-    const at = Number(m.params && m.params.sampleRecoveredAt);
-    const recoveredAt = Number.isFinite(at) ? at : 0;
-    if ((state.simTime || 0) < recoveredAt + CONTRACT_47A_SKIM_DELAY_S) return false;
-    return this._resolveContract47aSkim(m, 'lane');
-  },
-
-  /** Dock fallback: the Skim resolves inline when the player reaches the Pit first. Runs
+  // Book Zero's Skim resolves at delivery, before the ordered dock story step.
+  // The sample is a physical tow, so latching it is not yet recovery.
+  /** The Skim resolves inline when the player reaches the Pit. Runs
    *  before the dock story trigger so the ordered 'skim' step lands before 'dock'. A dock
    *  before the mine step is recorded (no sample aboard, or an inconsistent save) must not
    *  latch the skim: the recorder would reject the out-of-order signal and the step could
@@ -2045,6 +2021,11 @@ export const missionStoryOps = {
       && row.params.skimResolved !== true
       && row.destStationId === stationId) || null;
     if (!m) return false;
+    const sample = this._contract47aSampleBody(m);
+    const tether = this.state.player?.tether;
+    const towing = sample && tether?.active && tether.targetId === sample.id;
+    const legacyCargo = Number(this.state.player?.cargo?.items?.[CONTRACT_47A_SAMPLE_ID]) > 0;
+    if (!towing && !legacyCargo) return false;
     const status = getBeatStepStatus(this.state, 0);
     let mineDone = !!(status && (status.steps || []).some((s) => s.id === 'mine' && s.done));
     if (!mineDone) {
@@ -2073,23 +2054,20 @@ export const missionStoryOps = {
     story.flags = story.flags || {};
     story.flags.contract_47a_skimmed = true;
     const salvageWreckCount = this._spawnContract47aSkimWrecks(m, where);
-    // The Skim happens in front of the pilot: on the lane the escorts blow up ahead of the ship
-    // and leave their wrecks there (see _spawnContract47aSkimWrecks). The words only name what
-    // was just seen, in plain speech — the strain gauge reads 12.4 t, so the Line reads true and
-    // the player now knows the mass the manifest will lie about.
+    // The sample has reached the berth; the strain reading gives its recovered mass.
     this.bus.emit('comms:popup', {
       id: 'b0_skim_killfeed', sender: 'LANE TRAFFIC', category: 'story', ttl: 10, persist: true,
-      text: where === 'lane' ? 'Escorts down ahead. Something took the sample.' : 'The escorts are gone. So is the sample.',
+      text: 'The escorts are gone. The 47-A sample is recovered.',
     });
     this.bus.emit('comms:popup', {
       id: 'b0_skim_strain', sender: 'LINE STRAIN', category: 'story', ttl: 9, persist: true,
-      text: 'A black line took 12.4 t. Tow empty.',
+      text: 'Recovered sample: 12.4 t on the line.',
     });
     const salvageCue = salvageWreckCount > 0
       ? ` ${counted(salvageWreckCount, 'wreck', 'wrecks')} ${where === 'lane' ? 'ahead' : 'nearby'} to salvage, 1 alloy${salvageWreckCount === 1 ? '' : ' each'}.`
       : '';
     this.bus.emit('toast', {
-      text: `A ship on a black line took the 47-A sample.${salvageCue}`,
+      text: `The 47-A sample was recovered.${salvageCue}`,
       kind: 'warn', ttl: 7,
     });
     this.bus.emit('story:skimResolved', {
