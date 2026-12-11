@@ -16,7 +16,7 @@ import {
 } from './leanDrawProof.js';
 import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 import { programTableRepresentatives } from './programCanon.js';
-import { linkHiddenMaterialProgramsWhileHidden } from './shaderLinkReporter.js';
+import { linkCompiledProgramsWhileHidden } from './shaderLinkReporter.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import {
   orientationDetachedHoldActive,
@@ -2973,9 +2973,10 @@ function compilePipelinesOnce(renderer, subject, camera, lightingScene, options 
     const parallelCompile = renderer.extensions.get('KHR_parallel_shader_compile');
     if (!parallelCompile || !materials || materials.size === 0) {
       // Serial-link route: compile() only created the programs. A hidden (count-0 pool) material
-      // gets no touch draw, so link it now while the picture is hidden, not on its first spawn.
+      // gets no touch draw, and a compiled subject is not always touched behind the shell, so
+      // link everything this compile captured now while the picture is hidden, not in flight.
       if (!parallelCompile && materials && materials.size > 0) {
-        try { linkHiddenMaterialProgramsWhileHidden(renderer, materials); } catch (_) { /* draw path links */ }
+        try { linkCompiledProgramsWhileHidden(renderer, materials, programs); } catch (_) { /* draw path links */ }
       }
       finish({ contextLost: false });
       return;

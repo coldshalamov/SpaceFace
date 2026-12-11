@@ -324,6 +324,38 @@ export function linkHiddenMaterialProgramsWhileHidden(renderer, materials) {
   return programs ? pool.linkNow(programs) : 0;
 }
 
+// Generalizes the hidden-material case above to every program a hidden-window compile created.
+// An admission compiled behind the shell is not always touched behind it: a beacon lamp bead
+// (MeshBasicMaterial, opacity 0 until its beacon is in range) was compiled ~14 s before lift,
+// sat in the unused pool past the veil's one-per-frame drain, and paid a 0.6-5.2 s link on its
+// first touch 18-38 s into flight (m1f2c-fix dg-hc*/hg*). On the serial-link route a compile
+// only creates the program, so while the picture is hidden first-use every program this compile
+// captured (and each compiled material's current program) right away. A program the touch draw
+// would have linked anyway costs the same, just earlier; nothing is linked once the veil lifts.
+export function linkCompiledProgramsWhileHidden(renderer, materials, programs) {
+  const data = renderer && renderer.userData;
+  const pool = data && data.spacefaceUnusedPrograms;
+  const hidden = data && data.spacefaceHiddenLinkWindow;
+  if (!pool || typeof pool.linkNow !== 'function' || typeof hidden !== 'function') return 0;
+  let open = false;
+  try { open = hidden() === true; } catch (_) { open = false; }
+  if (!open) return 0;
+  const linkSet = new Set();
+  if (programs && typeof programs[Symbol.iterator] === 'function') {
+    for (const program of programs) if (program) linkSet.add(program);
+  }
+  const props = renderer.properties;
+  if (materials && typeof materials[Symbol.iterator] === 'function' && props && typeof props.get === 'function') {
+    for (const material of materials) {
+      if (!material) continue;
+      let rec = null;
+      try { rec = props.get(material); } catch (_) { rec = null; }
+      if (rec && rec.currentProgram) linkSet.add(rec.currentProgram);
+    }
+  }
+  return linkSet.size > 0 ? pool.linkNow(linkSet) : 0;
+}
+
 // COMPLETION_STATUS_KHR is the non-blocking readiness read: false while the link is in flight,
 // true once it has finished whether it succeeded or not. Without the extension the link is already
 // synchronous, so the program is always treated as settled and the check behaves exactly as before.
