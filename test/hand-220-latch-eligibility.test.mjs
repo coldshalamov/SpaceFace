@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mulberry32 } from '../src/core/rng.js';
 import { createBus } from '../src/core/eventBus.js';
 import { isAttachable, acquisitionDenialReason } from '../src/systems/tetherGameplay.js';
-import { resolveMasslineBracketRead, denialNextAction } from '../src/ui/line/model.js';
+import { resolveMasslineBracketRead, denialNextAction, previewStatusCopy } from '../src/ui/line/model.js';
 
 const SEED = 4242;
 
@@ -62,6 +62,7 @@ test('B021 each ineligible class denies with its specific reason, and the glass 
   assert.equal(isAttachable(warded, 1, s), false);
   assert.equal(acquisitionDenialReason(warded, 1), 'not-tetherable');
   assert.equal(resolveMasslineBracketRead('invalid', 'not-tetherable').reason, "CAN'T ROPE THIS · PICK ANOTHER");
+  assert.equal(previewStatusCopy('invalid', 'not-tetherable'), "CAN'T ROPE THIS", 'F reads Rope everywhere, as noun and verb');
   assert.equal(denialNextAction('invalid', 'not-tetherable'), 'PICK ANOTHER TARGET');
 
   const projectile = body('shot', 'projectile', 100, 0, {});

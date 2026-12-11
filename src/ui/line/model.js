@@ -76,7 +76,7 @@ export const DENIAL_NEXT_ACTION = Object.freeze({
   'LINE FAILED': 'CHECK THE FIT AND RETRY',
   'MACHINE, NOT CARGO': 'HAUL THE LOOSE FREIGHT INSTEAD',
   'SCRIPTED MOTION': 'PICK A PHYSICAL BODY',
-  'CANNOT LATCH': 'PICK ANOTHER TARGET',
+  "CAN'T ROPE THIS": 'PICK ANOTHER TARGET',
   'UNAVAILABLE': 'REPOSITION AND RETRY',
   'SPOOL OUT': 'REPAIR THE SPOOL',
 });
@@ -101,7 +101,7 @@ export const BRACKET_DENIAL_REASON = Object.freeze({
   'LINE FAILED': 'NO LINE FORMED',
   'MACHINE, NOT CARGO': 'MACHINERY · ROPE LOOSE CARGO',
   'SCRIPTED MOTION': 'FIXED IN PLACE · PICK ANOTHER',
-  'CANNOT LATCH': "CAN'T ROPE THIS · PICK ANOTHER",
+  "CAN'T ROPE THIS": "CAN'T ROPE THIS · PICK ANOTHER",
   'UNAVAILABLE': 'ROPE NOT READY · TRY AGAIN',
   'SPOOL OUT': 'SPOOL IS OUT',
 });
@@ -140,6 +140,18 @@ export function denialPillPaintText(read, hasMark) {
   const paint = bracketPaintText(read);
   if (paint || hasMark || !read) return paint;
   return read.state === 'OUT OF RANGE' ? DENIAL_TOO_FAR_WORDS : '';
+}
+
+/**
+ * One rope mark (12-08 ruling): while the pilot holds a Tab lock, or aims inside the
+ * telekinesis freeze, the Line paints no diamond and no pill — the selection sigil
+ * already carries the F glyph and the reach, so a second mark only repeats it.
+ * With no lock the Line mark behaves as today.
+ */
+export function lineMarkSuppressed(state) {
+  const player = state && state.player;
+  if (!player) return false;
+  return player.targetId != null || player.telekinesis?.phase === 'aim';
 }
 
 // VERB-25 — a mass-seed anchor says its own state on the latch preview, so the pilot aiming at it
@@ -506,9 +518,9 @@ export function previewStatusCopy(status, reason) {
   }
   // Attachments create-fail reasons that used to read as a generic UNAVAILABLE.
   if (r === 'target_missing' || r === 'endpoint_stale') return 'ENDPOINT LOST';
-  if (r === 'owner_missing' || r === 'controller_missing') return 'CANNOT LATCH';
+  if (r === 'owner_missing' || r === 'controller_missing') return "CAN'T ROPE THIS";
   // An unavailable socket can be absent or occupied by any line.
-  if (r === 'target_socket_unavailable') return 'CANNOT LATCH';
+  if (r === 'target_socket_unavailable') return "CAN'T ROPE THIS";
   if (r === 'physics_port_unavailable' || r === 'source_socket_unavailable'
     || r === 'physics_create_rejected'
     || r === 'physics_create_failed' || r === 'spawn_authority_unavailable'
@@ -518,7 +530,7 @@ export function previewStatusCopy(status, reason) {
   // SFQ-B021 — the ineligible classes name themselves instead of a generic UNAVAILABLE.
   if (r === 'site-machinery') return 'MACHINE, NOT CARGO';
   if (r === 'scripted-body') return 'SCRIPTED MOTION';
-  if (r === 'not-tetherable') return 'CANNOT LATCH';
+  if (r === 'not-tetherable') return "CAN'T ROPE THIS";
   if (r === 'spool_out' || r === 'spool-out') return 'SPOOL OUT';
   return 'UNAVAILABLE';
 }

@@ -319,7 +319,10 @@ test('worker acquisition reaches the main HUD and clears when its owner resets',
   MASSLINE2_FLAGS.enabled = true;
   let hud;
   try {
-    const main = { ...h.state, massline2: {}, masslineAcquisition: mirrored,
+    // One rope mark: the harness pilot holds a decoy Tab lock, which now hides the Line
+    // diamond (the sigil carries the prompt). Unlock so this test measures the mirror.
+    const main = { ...h.state, player: { ...h.state.player, targetId: null },
+      massline2: {}, masslineAcquisition: mirrored,
       settings: { video: { motionReduce: true }, accessibility: { motionPreference: 'reduce' } } };
     hud = Object.assign({}, masslineHud);
     hud.init({ state: main, helpers: { worldToScreen: ({ x, z }) => ({ x: x + 300, y: z + 200, onScreen: true }) } });
