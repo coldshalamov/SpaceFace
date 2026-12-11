@@ -202,9 +202,9 @@ export const SEAM_YIELD_OFF = 0.35;
 export const SEAM_SPEED_OFF = 0.7;
 const SEAM_HIT_EVENT_INTERVAL = 0.5;
 const BEAM_PICKUP_DIRECT_RADIUS = 60;
-const MINING_NOISE_GAIN_PER_S = 8;
-const MINING_NOISE_DECAY_PER_S = 3;
-const MINING_NOISE_DANGER = 70;
+export const MINING_NOISE_GAIN_PER_S = 8;
+export const MINING_NOISE_DECAY_PER_S = 3;
+export const MINING_NOISE_DANGER = 70;
 // The size of the sector-danger blip one paid mining-noise episode buys (WORLD-33). Exported so
 // sectorSim and the field-picture test share the same bounded magnitude.
 export const MINING_NOISE_DANGER_IMPULSE = 0.05;

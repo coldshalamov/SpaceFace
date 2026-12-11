@@ -16,6 +16,11 @@
 //   3. SEAM WORD — ON SEAM (amber: aim here) / OFF SEAM (mute bone) from mining:tick.seamHit.
 //      Off-seam beam time pays 35% of the ore (SEAM_YIELD_OFF); the word is where the player
 //      learns where the seam is.
+//   4. NOISE BAR — a thin straight bar under the dial, present only while beaming. The sim's own
+//      noise meter (state.player.miningNoise: +8/s beaming, −3/s idle, danger past 70) is never
+//      published, so this sheet mirrors it by integrating the same exported constants over sim
+//      time from the _beaming edge — no sim event, no replay change. The tick on the bar is the
+//      danger line: fill past it and loud mining starts drawing hunters.
 //
 // Reads ONLY bus events the sim already emits — mining:start/stop, mining:heatChanged
 // {pct, band}, mining:tick {contactPos, seamHit}, mining:richCoreExposed/ChargeStart/Completed/
@@ -30,6 +35,13 @@
 // so the instrument works standalone exactly like its siblings.
 
 import { arcD, polar, svg } from './orrery/svg.js';
+// The sim's noise rates, imported — not copied — so the mirror below can never drift from the
+// meter it mirrors. Constants only; mining.js logic and events are untouched.
+import {
+  MINING_NOISE_DANGER,
+  MINING_NOISE_DECAY_PER_S,
+  MINING_NOISE_GAIN_PER_S,
+} from '../systems/mining.js';
 
 // ── The published numbers (test/ and this sheet agree on these) ────────────────────────────────
 // Vent band: heat climbs at BEAM_HEAT_RATE 22/s toward a 100-point gauge, so the band's lower
@@ -46,6 +58,10 @@ export const HEAT_VISIBLE_MIN_PCT = 0.05; // below this the heat arc shows nothi
 export const SEAM_WORD_ON = 'ON SEAM';
 export const SEAM_WORD_OFF = 'OFF SEAM';
 export const SEAM_YIELD_OFF = 0.35; // what an off-seam tick pays — the reason the word exists
+// Noise bar: the sim meter runs 0..100, gaining MINING_NOISE_GAIN_PER_S while beaming and
+// decaying MINING_NOISE_DECAY_PER_S idle, danger past MINING_NOISE_DANGER (70). The bar stays
+// hidden for the first couple of points so a beam tap never flashes the instrument (≈0.25 s on).
+export const NOISE_VISIBLE_MIN = 2;
 
 const RESOLVE_LATCH_S = 1.2;    // hit/fizzle stays readable for a beat, then the ring retires
 const CORE_EXPIRY_GRACE_S = 0.5; // the sim owns the real fizzle-at-expiry; the HUD only self-heals
@@ -115,6 +131,30 @@ export function seamWordFor(seamHit) {
   return seamHit ? SEAM_WORD_ON : SEAM_WORD_OFF;
 }
 
+/**
+ * Pure: one step of the HUD's noise mirror — the sim's own integration
+ * (src/systems/mining.js _updateMiningNoise) run over elapsed SIM seconds. The rates are the
+ * sim's exported constants, so the mirror rises and decays exactly as the real meter does.
+ */
+export function advanceNoiseMirror(current, beaming, elapsedS) {
+  const before = Math.max(0, Math.min(100, Number(current) || 0));
+  const elapsed = Math.max(0, Number(elapsedS) || 0);
+  const rate = beaming ? MINING_NOISE_GAIN_PER_S : -MINING_NOISE_DECAY_PER_S;
+  return Math.max(0, Math.min(100, before + rate * elapsed));
+}
+
+/** Pure: the noise bar's render state. Present only while beaming; danger past the sim's line. */
+export function resolveNoiseBar({ beaming = false, noise = 0 } = {}) {
+  const value = Math.max(0, Math.min(100, Number(noise) || 0));
+  return {
+    visible: !!beaming && value >= NOISE_VISIBLE_MIN,
+    noise: value,
+    pct: value / 100,
+    danger: value > MINING_NOISE_DANGER,
+    dangerPct: MINING_NOISE_DANGER / 100,
+  };
+}
+
 function viewportExtent(primary, fallback, dflt) {
   if (typeof window === 'undefined') return dflt;
   const v = window[primary] || (document.documentElement && document.documentElement[fallback]) || dflt;
@@ -163,6 +203,18 @@ export const MINING_HUD_CSS = `
   display: block; color: var(--dp-lamp, #f2b950); text-shadow: var(--dp-emit-lamp, none);
 }
 .sf-mining-mark.mining-seam-off .sf-mining-word { display: block; }
+/* Noise bar: a thin straight gauge under the word, part of the beam — never a panel. The tick
+   at the sim's danger fraction (70%) is the line loud mining must not sit past. */
+.sf-mining-noise {
+  position: absolute; left: 50%; top: 54px; transform: translateX(-50%); display: none;
+  width: 76px; height: 3px; background: var(--dp-line-faint, rgb(232 226 212 / .14));
+}
+.sf-mining-noise-fill { height: 100%; width: 0%; background: var(--dp-phos, #dfeeff); }
+.sf-mining-noise-tick {
+  position: absolute; left: 70%; top: -2px; width: 1px; height: 7px;
+  background: var(--dp-lamp, #f2b950);
+}
+.sf-mining-mark.mining-noise-danger .sf-mining-noise-fill { background: var(--dp-danger, #ff5038); }
 .sf-mining-root.mining-reduced-motion .sf-mining-mark,
 .sf-mining-root.mining-reduced-motion .sf-mining-mark * {
   transition: none !important; animation: none !important;
@@ -171,6 +223,8 @@ export const MINING_HUD_CSS = `
   .sf-mining-dial path { stroke: CanvasText; }
   .sf-mining-dial circle { fill: CanvasText; }
   .sf-mining-word { color: CanvasText; text-shadow: none; forced-color-adjust: none; }
+  .sf-mining-noise { background: CanvasText; forced-color-adjust: none; }
+  .sf-mining-noise-fill, .sf-mining-noise-tick { background: CanvasText; }
 }
 `;
 
@@ -185,6 +239,8 @@ export const miningHud = {
     this._dom = null;
     // Event-mirrored state (plain data only — DOM work lives in update()).
     this._beaming = false;
+    this._noise = 0;        // mirrored sim noise (0..100), integrated in update() on sim time
+    this._noiseAt = null;   // simTime the mirror last integrated to
     this._heat = { pct: 0, band: 'cold' };
     this._core = null;      // { window, durationS, openedAt, expiresAt, charging, chargeStartedAt, resolved, resolvedAt, finalProgress }
     this._seam = null;      // { seamHit, at }
@@ -236,6 +292,8 @@ export const miningHud = {
     this._bus = null;
     this._handlers = null;
     this._beaming = false;
+    this._noise = 0;
+    this._noiseAt = null;
     this._core = null;
     this._seam = null;
     this._writeCaches();
@@ -326,6 +384,11 @@ export const miningHud = {
     if (typeof document === 'undefined') return;
     const dom = this._ensureDom();
     if (!dom) return;
+    // The noise mirror integrates on sim time BEFORE the visibility gates: sim seconds spent
+    // docked or off-flight still decay the real meter, and the delta-based step accounts for
+    // them on the next flight frame instead of freezing the bar at a stale loudness.
+    this._state = state;
+    this._advanceNoise(this._now());
     if (state.mode !== 'flight' || (state.ui && state.ui.docked)) { this._hideAll(dom); return; }
 
     const reducedMotion = !!(state.settings && state.settings.video && state.settings.video.motionReduce)
@@ -336,10 +399,9 @@ export const miningHud = {
       dom.root.classList.toggle('mining-reduced-motion', reducedMotion);
     }
 
-    this._state = state;
     const now = this._now();
 
-    // Heat arc + seam word are beam-held voices; the rich-core ring survives the release edge
+    // Heat arc + seam word + noise bar are beam-held voices; the rich-core ring survives the release edge
     // long enough to show what the release bought (see _onStop).
     const heat = this._beaming
       ? resolveHeatArc(this._heat)
@@ -352,17 +414,49 @@ export const miningHud = {
     // otherwise the beam-off frame would hide the instrument before the word was ever seen.
     const cleanWord = this._cleanWordUntil > 0 && now < this._cleanWordUntil;
     if (!cleanWord) this._cleanWordUntil = 0;
-    const anyVisible = heat.visible || !!seam || coreCue.visible || cleanWord;
+    const noise = resolveNoiseBar({ beaming: this._beaming, noise: this._noise });
+    const anyVisible = heat.visible || !!seam || coreCue.visible || cleanWord || noise.visible;
     if (!anyVisible) { this._hideAll(dom); return; }
 
     if (!this._placeMark(dom, state)) return;
 
     this._renderHeat(dom, heat);
+    this._renderNoise(dom, noise);
     this._renderCore(dom, coreCue, now);
     // The clean word borrows the lit seam slot (existing class, no new token or layout).
     this._renderSeam(dom, seam, cleanWord);
-    this._renderAria(dom, heat, coreCue, seam, cleanWord);
+    this._renderAria(dom, heat, coreCue, seam, cleanWord, noise);
     this._visible = true;
+  },
+
+  // Advance the mirrored noise meter to `now` (sim time) at the sim's own rates. A rewound
+  // clock (new run, reset state) restarts the mirror from quiet rather than integrating backwards.
+  _advanceNoise(now) {
+    if (!Number.isFinite(now)) return;
+    if (this._noiseAt == null) { this._noiseAt = now; return; }
+    if (now < this._noiseAt) { this._noise = 0; this._noiseAt = now; return; }
+    const elapsed = now - this._noiseAt;
+    if (elapsed > 0) this._noise = advanceNoiseMirror(this._noise, this._beaming, elapsed);
+    this._noiseAt = now;
+  },
+
+  _renderNoise(dom, cue) {
+    const show = !!(cue && cue.visible);
+    if (show !== this._lastNoiseVisible) {
+      this._lastNoiseVisible = show;
+      dom.noise.style.display = show ? 'block' : 'none';
+    }
+    const danger = show && !!cue.danger;
+    if (danger !== this._lastNoiseDanger) {
+      this._lastNoiseDanger = danger;
+      dom.mark.classList.toggle('mining-noise-danger', danger);
+    }
+    if (!show) return;
+    const width = `${Math.round(cue.pct * 100)}%`;
+    if (width !== this._lastNoiseWidth) {
+      this._lastNoiseWidth = width;
+      dom.noiseFill.style.width = width;
+    }
   },
 
   _renderHeat(dom, heat) {
@@ -439,12 +533,16 @@ export const miningHud = {
     if (dom.word.textContent !== label) dom.word.textContent = label;
   },
 
-  _renderAria(dom, heat, coreCue, seam, cleanWord = false) {
+  _renderAria(dom, heat, coreCue, seam, cleanWord = false, noise = null) {
     const parts = [];
     if (cleanWord) parts.push('clean cut');
     if (heat.visible) {
       parts.push(`beam heat ${Math.round(heat.pct * 100)} percent`
         + (heat.ventBand ? ', vent band open, release to vent' : ''));
+    }
+    if (noise && noise.visible) {
+      parts.push(`mining noise ${Math.round(noise.noise)} percent`
+        + (noise.danger ? ', past the danger line, hunters drawn' : ''));
     }
     if (coreCue && coreCue.visible) {
       parts.push(coreCue.state === 'fizzle' ? 'rich core missed'
@@ -532,6 +630,10 @@ export const miningHud = {
     this._lastCoreDash = '';
     this._lastHeatDash = '';
     this._lastHeadVisible = null;
+    this._lastNoiseWidth = '';
+    this._lastNoiseVisible = null;
+    if (this._lastNoiseDanger) dom.mark.classList.toggle('mining-noise-danger', false);
+    this._lastNoiseDanger = null;
   },
 
   _writeCaches() {
@@ -546,6 +648,9 @@ export const miningHud = {
     this._lastCoreDash = '';
     this._lastSeamCls = null;
     this._lastAria = '';
+    this._lastNoiseWidth = '';
+    this._lastNoiseVisible = null;
+    this._lastNoiseDanger = null;
     this._state = null;
   },
 
@@ -625,9 +730,23 @@ export const miningHud = {
     word.className = 'sf-mining-word';
     mark.appendChild(word);
 
+    // Noise bar: track + fill + the danger tick (static geometry; only the fill width moves).
+    // The tick sits at the sim's danger fraction — MINING_NOISE_DANGER of the 0..100 meter.
+    const noise = document.createElement('div');
+    noise.className = 'sf-mining-noise';
+    noise.style.display = 'none';
+    const noiseFill = document.createElement('div');
+    noiseFill.className = 'sf-mining-noise-fill';
+    noise.appendChild(noiseFill);
+    const noiseTick = document.createElement('div');
+    noiseTick.className = 'sf-mining-noise-tick';
+    noiseTick.style.left = `${MINING_NOISE_DANGER}%`;
+    noise.appendChild(noiseTick);
+    mark.appendChild(noise);
+
     root.appendChild(mark);
     host.appendChild(root);
-    this._dom = { root, mark, dial, heat, heatBloom, head, coreWindow, coreFill, coreFillBloom, word, reducedMotion: false };
+    this._dom = { root, mark, dial, heat, heatBloom, head, coreWindow, coreFill, coreFillBloom, word, noise, noiseFill, reducedMotion: false };
     this._writeCaches();
     return this._dom;
   },
