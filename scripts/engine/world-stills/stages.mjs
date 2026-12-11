@@ -302,6 +302,27 @@ function radiationRead(charged) {
   };
 }
 
+/** A Shield Bell in its room. The hold steps the real sim, so the stage only sets the shot up: hostile
+ *  rounds fly into the bubble, the real sweep stops them, and the sheet the player sees is drawn from the
+ *  real contact receipt. The numbers mirror SHIELD_BELL (this file stays import-free). */
+function shieldBellRead(charged) {
+  return ({ state, spawn }) => {
+    const bell = state.entityList.find((e) => e && e.alive !== false && e.data && e.data.hazardTotem === 'shield_bell');
+    if (!bell) return { events: [], holdFrames: 4, found: false };
+    const reachWu = charged ? 120 : 70;
+    if (typeof spawn === 'function') {
+      for (const dz of charged ? [0, -30, 30, -18] : [0, -26, 26]) {
+        const speed = 34 * 15;   // reaches the charged surface in about 13 held frames
+        spawn({ type: 'projectile', pos: { x: bell.pos.x + 200, z: bell.pos.z + dz }, vel: { x: -speed, z: 0 },
+          rot: Math.PI, radius: 2, mass: 0.1, team: 1, ttl: 20, collides: true,
+          data: { damage: 30, weaponId: 'wpn_test', damageType: 'kinetic' } });
+      }
+    }
+    const events = charged ? [['hazard:totemMode', { coilId: bell.id, kind: 'shield_bell', mode: 'charged', latched: true, reachWu }]] : [];
+    return { events, holdFrames: 19, found: true, reach: reachWu, focus: { x: bell.pos.x, z: bell.pos.z } };
+  };
+}
+
 function cryoHeatcore(ctx) {
   const { state, spawn } = ctx;
   const core = state.entityList.find((e) => e && e.alive !== false && e.data && e.data.hazardTotem === 'heat');
@@ -327,6 +348,7 @@ export const STAGES = Object.freeze({
   'godship-rank0': godshipRank0, 'godship-rank6': godshipRank6, 'godship-rank12': godshipRank12,
   'wreck-pileup': wreckPileup,
   'totem-radiation': radiationRead(false), 'totem-radiation-charged': radiationRead(true),
+  'totem-bell': shieldBellRead(false), 'totem-bell-charged': shieldBellRead(true),
 });
 
 /** Apply the named stage to a live run; returns { events, holdFrames, ... }. An unknown name throws, so a typo cannot ship a plain still. */

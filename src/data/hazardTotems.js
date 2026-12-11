@@ -2,14 +2,15 @@
 // and tows, so the mayhem follows the line (ledger 26 rows 25-28).
 //
 // Data only. One row per hazard kind; the sim owner (src/systems/hazardTotems.js) reads the row and
-// never branches on the kind's name, so a later kind (a neutron-star chunk that pulls, fire,
-// radiation, a shield generator towed close for a bubble) is a new row plus its own effect function,
-// not a rewrite. The render module (src/render/vfx/hazardArcVfx.js) reads the same row for the look.
+// branches on the row's `effect`, never on the kind's name, so a new kind (a neutron chunk that
+// pulls, heat, radiation, a bell that tows a shield bubble) is a new row plus its own effect
+// function, not a rewrite. The render modules (src/render/vfx/hazard*.js) read the same row for the look.
 //
 // Units: WU, seconds, tonnes (the physics owner's mass unit). The Swarm starter (Ricochet Runner, a
 // Hornet) is a 36 t body in the live physics owner.
 
 import { SHIPS } from './ships.js';
+import { SHIELD_PYLON_DEF } from './shieldPylons.js';
 
 /** The entity data tag every hazard body carries (its value is the kind id). */
 export const HAZARD_TOTEM_TAG = 'hazardTotem';
@@ -197,8 +198,43 @@ export const RADIATION_SOURCE = Object.freeze({
     nearWu: 400 }),
 });
 
+/**
+ * The Shield Bell — a towable bell that holds a relation-selective bubble over everything inside it.
+ * A hazard totem that is not a trap: it is the linked pylon wall (src/data/shieldPylons.js) rolled
+ * into a disc. ONE shield rule: `shield.rule` names the pylon's, so whatever a pylon pair stops the
+ * bubble stops (hostile rounds, beams, blasts, chain hops, hostile hulls and loose debris) and
+ * whatever passes a pylon passes the bell (the pilot, allies, neutrals, force fields). Every stopped
+ * contact pays the pylon's own price out of the pylon's own kind of pool (`shield.pool`): a wide
+ * bubble is a thin bubble (capacity trades against its diameter as a wall's does against its span),
+ * it strains, overloads offline and recovers on the pylon's clock.
+ *   dormant  — nobody holds it: a pocket around the dropped bell.
+ *   charged  — the pilot's line is on it (and for `hotS` after letting go): a wide bubble towed
+ *              through the fight. Defence becomes a place you tow.
+ * The bell body itself is real mass on the line, indestructible, and never hurts anyone.
+ */
+export const SHIELD_BELL = Object.freeze({
+  id: 'shield_bell', effect: 'shield_bubble', label: 'Shield Bell', scanLabel: 'SHIELD BELL',
+  radius: 18, mass: 64, hull: 100000, hotS: 2,
+  shield: Object.freeze({ rule: 'pylon', pool: SHIELD_PYLON_DEF }),
+  dormant: Object.freeze({ reachWu: 70 }),
+  charged: Object.freeze({ reachWu: 120 }),
+  // The look (render reads these; sim never does).
+  look: Object.freeze({
+    bodyColor: 0x262b31,
+    trimColor: 0x9aa3ad,
+    bellColor: 0x1a1f25,
+    clapperColor: 0x6b7480,
+    sheetColor: 0x7fdcff,
+    sheetCoreColor: 0xeaffff,
+  }),
+  hint: Object.freeze({ id: 'swarm:teach:hazard_shield_bell', mechanic: 'hazardTow',
+    kicker: 'Hazard', title: 'Shield Bell', line: 'Rope the Shield Bell. Tow it over a fight: hostile shots stop at its bubble.',
+    nearWu: 400 }),
+});
+
 export const HAZARD_TOTEM_KINDS = Object.freeze({
   arc: ARC_COIL, fire: FIRE_BRAZIER, gravity: GRAVITY_CORE, heat: HEAT_CORE, radiation: RADIATION_SOURCE,
+  shield_bell: SHIELD_BELL,
 });
 
 export function hazardTotemKind(kindId) {
@@ -227,6 +263,8 @@ export const HAZARD_SPOTS_BY_ARENA = Object.freeze({
     // North of the start pocket, off the crossing lane's mouth: a second field-free stand a pilot
     // flies toward and meets (446 WU from the start, so its card waits for the approach).
     Object.freeze({ id: 'radiation_north', kind: 'radiation', x: 10, z: -220 }),
+    // South-west of the start pocket, past the cove and the south wall gun's lane: the third stand.
+    Object.freeze({ id: 'shield_bell_south', kind: 'shield_bell', x: -100, z: 640 }),
   ]),
 });
 

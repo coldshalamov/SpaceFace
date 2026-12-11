@@ -10,9 +10,16 @@
 // They read the runtime mirror `state.shieldPylons` that src/systems/shieldPylons.js publishes
 // (plain JSON-safe data, ids and numbers only; never serialized). They do NOT debit energy: an
 // accepted interception is recorded in `mirror.inbox`, and the shieldPylons system drains it once
-// per tick — that system is the ONE owner of shield energy and of the contact receipt.
+// per tick — that system is the ONE owner of a pylon pair's energy and of its contact receipt.
 //
-// Every entry point has an allocation-free early-out when no panel is blocking, so an idle sim
+// A towable Shield Bell (src/systems/hazardTotems.js) publishes its bubble in a second mirror,
+// `state.shieldBells`, as a surface of the same shape: a capsule whose axis is closed to zero,
+// which the same sweep reads as a disc. So there is ONE shield rule — this file's relation test
+// against the pylon policy table and this one geometric sweep — and no attack path knows which
+// surface answered. A bell carries its own `inbox`; its owner drains that, on the same shared law
+// (combat/shieldSurface.js).
+//
+// Every entry point has an allocation-free early-out when no surface is blocking, so an idle sim
 // (and the 47-A golden) never pays for or sees this feature.
 //
 // Relation policy (documented once): hostility is the engine's own oracle (`isHostileForAI`,
@@ -32,7 +39,9 @@ import {
 import { SHIELD_PYLON_DEF, PYLON_STATES } from '../data/shieldPylons.js';
 
 const MIRROR_KEY = 'shieldPylons';
+const BELL_MIRROR_KEY = 'shieldBells';
 const INBOX_CAP = 256;
+const NO_INBOX = Object.freeze({ inbox: null });
 
 let hostilityOracle = null;
 /** The system registers the engine's hostility oracle (state, a, b) => boolean at init. */
@@ -44,10 +53,19 @@ export function pylonMirror(state) {
   return m && m.schemaVersion === 1 ? m : null;
 }
 
-/** Cheap early-out for every attack path: is any panel currently able to block? */
+/** The towable Shield Bells' mirror, or null when none stands in this run. Never creates it. */
+export function bellMirror(state) {
+  const m = state && state[BELL_MIRROR_KEY];
+  return m && m.schemaVersion === 1 ? m : null;
+}
+
+/** Cheap early-out for every attack path: is any shield surface (a panel or a bubble) able to block? */
 export function hasBlockingPanels(state) {
-  const m = pylonMirror(state);
-  return !!m && m.blocking > 0;
+  return isBlocking(pylonMirror(state)) || isBlocking(bellMirror(state));
+}
+
+function isBlocking(mirror) {
+  return !!mirror && mirror.blocking > 0;
 }
 
 const BLOCKING_STATES = new Set([PYLON_STATES.ACTIVE, PYLON_STATES.STRAINED]);
@@ -130,11 +148,15 @@ export function relationOfBody(state, pair, body) {
   });
 }
 
-/** Record an accepted interception for the system's single debit. Bounded; never throws. */
+/**
+ * Record an accepted interception for the owner's single debit. Bounded; never throws. A pylon pair
+ * drains through its mirror's inbox; a bell carries its own (`pair.inbox`).
+ */
 export function recordPanelContact(state, pair, kind, amount, point, normal, extra = null) {
-  const m = pylonMirror(state);
-  if (!m || !pair) return false;
-  if (m.inbox.length >= INBOX_CAP) m.inbox.shift();
+  if (!pair) return false;
+  const inbox = pair.inbox || (pylonMirror(state) || NO_INBOX).inbox;
+  if (!inbox) return false;
+  if (inbox.length >= INBOX_CAP) inbox.shift();
   const rec = {
     pairId: pair.id,
     kind,
@@ -149,7 +171,7 @@ export function recordPanelContact(state, pair, kind, amount, point, normal, ext
     if (extra.sourceId != null) rec.sourceId = extra.sourceId;
     if (extra.bodyId != null) rec.bodyId = extra.bodyId;
   }
-  m.inbox.push(rec);
+  inbox.push(rec);
   pair.pending = (pair.pending || 0) + rec.amount;
   return true;
 }
@@ -175,11 +197,21 @@ function sweepPair(pair, x0, z0, x1, z1, radius) {
  */
 export function interceptSegment(state, kind, sourceId, x0, z0, x1, z1, radius = 0, opts = null) {
   const m = pylonMirror(state);
-  if (!m || !(m.blocking > 0)) return null;
+  const b = bellMirror(state);
+  if (!isBlocking(m) && !isBlocking(b)) return null;
   let found = false;
-  const pairs = m.pairs;
-  for (let i = 0; i < pairs.length; i++) {
-    const pair = pairs[i];
+  if (isBlocking(m)) found = sweepSurfaces(state, m.pairs, kind, sourceId, x0, z0, x1, z1, radius, opts, found);
+  if (isBlocking(b)) found = sweepSurfaces(state, b.bells, kind, sourceId, x0, z0, x1, z1, radius, opts, found);
+  return found ? HIT : null;
+}
+
+/**
+ * The first blocking crossing along the path among `surfaces` (pylon pairs, or Shield Bell bubbles —
+ * the same record). Keeps whichever crossing is nearest the attacker across every list it is handed.
+ */
+function sweepSurfaces(state, surfaces, kind, sourceId, x0, z0, x1, z1, radius, opts, found) {
+  for (let i = 0; i < surfaces.length; i++) {
+    const pair = surfaces[i];
     if (!pairBlocking(state, pair)) continue;
     if (!segmentMayTouchBounds(pair.bounds, x0, z0, x1, z1, radius)) continue;
     if (opts && opts.exemptId != null && isPairEndpoint(pair, opts.exemptId)) continue;
@@ -194,7 +226,7 @@ export function interceptSegment(state, kind, sourceId, x0, z0, x1, z1, radius =
     HIT.nx = SWEEP.nx; HIT.nz = SWEEP.nz; HIT.side = SWEEP.side; HIT.part = SWEEP.part;
     HIT.startInside = SWEEP.startInside;
   }
-  return found ? HIT : null;
+  return found;
 }
 
 /**

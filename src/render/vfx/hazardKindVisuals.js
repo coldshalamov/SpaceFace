@@ -4,9 +4,10 @@
 // Each module keeps its own drawing resources and listens to the hazard owner's events itself.
 import { HAZARD_TOTEM_TAG } from '../../data/hazardTotems.js';
 import { buildRadiationSourceVisual, updateRadiationVisuals } from './hazardRadiationVfx.js';
+import { buildShieldBellVisual, updateShieldBellVisuals } from './hazardShieldBellVfx.js';
 
-const BUILDERS = Object.freeze({ radiation: buildRadiationSourceVisual });
-const UPDATERS = Object.freeze([updateRadiationVisuals]);
+const BUILDERS = Object.freeze({ radiation: buildRadiationSourceVisual, shield_bell: buildShieldBellVisual });
+const UPDATERS = Object.freeze([updateRadiationVisuals, updateShieldBellVisuals]);
 
 /** The visual for a kind that owns its module, or null when hazardArcVfx.js draws that kind itself. */
 export function buildHazardKindVisual(entity) {

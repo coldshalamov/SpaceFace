@@ -9,17 +9,21 @@
 //   * This system owns the 'shield pylon' lifecycle, the endpoint entities it spawns (type
 //     'fieldEmitter', data.shieldPylonEndpoint — the existing deployed-device family: damageable by
 //     hostile fire through combat's single damage route, tether-skipped by fields/gyre), and the
-//     runtime mirror `state.shieldPylons`. It is the ONE writer of pair energy and the ONE emitter
-//     of the contact receipt `shieldPylon:contact`.
+//     runtime mirror `state.shieldPylons`. It is the ONE writer of its pairs' energy and the emitter
+//     of their contact receipts `shieldPylon:contact` (a towable Shield Bell's bubble sends the same
+//     receipt for its own pool from the hazard owner, through the same shared surface law).
 //   * Attack paths (projectile sweep in core/physics.js, beam rays in systems/combat.js, blast
 //     occlusion in combat/physicalEffects.js, chain hops in combat/attackHit.js) call
 //     src/combat/pylonShieldQuery.js — the shared geometry/eligibility read — and merely RECORD an
 //     accepted interception into `mirror.inbox`. They never debit. This system drains the inbox once
 //     per tick, so a hit is charged exactly once whichever path found it.
-//   * Hulls and loose debris are stopped HERE, before physics: a swept disc test against the panel
-//     predicts this tick's crossing and an impulse through the physics-command membrane cancels the
-//     inbound normal speed. The energy the panel absorbs is that speed's kinetic energy; a ram it
-//     cannot afford overloads the pair and the residual speed carries through. Nothing teleports.
+//   * Hulls and loose debris are stopped HERE, before physics, through the shared surface law
+//     (src/combat/shieldSurface.js, which a towable Shield Bell's bubble also pays): a swept disc test
+//     against the panel predicts this tick's crossing and an impulse through the physics-command
+//     membrane cancels the inbound normal speed. The energy the panel absorbs is that speed's kinetic
+//     energy; a ram it cannot afford overloads the pair and the residual speed carries through.
+//     Nothing teleports. The pool arithmetic (debit, regen, strain, overload, recovery) is the same
+//     shared module, so the wall and the bell strain and break alike.
 //   * Credits move only through the economy's chargeCredits/grantCredits intents (beacon parity).
 //
 // Determinism: pure functions of (state, simTime, entity poses). No rng draw, no wall clock. The
@@ -32,11 +36,15 @@ import { resolveAimPoint } from '../combat/aimPoint.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { maxFittedModuleMod } from '../core/fittedModules.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
-import { queuePhysicsImpulse, resolvePhysicsBodySpec, isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
+import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import {
-  writePanel, makePanel, sweepDiscVsPanel, sweepDiscVsMovingPanel, distanceToAxis, discTouchesPanel, panelBounds,
+  writePanel, makePanel, discTouchesPanel, panelBounds,
 } from '../combat/pylonShieldGeometry.js';
-import { PYLON_CONTACT, blocksContact, classifyBody, contactEnergy } from '../combat/pylonShieldPolicy.js';
+import { PYLON_CONTACT, blocksContact, classifyBody } from '../combat/pylonShieldPolicy.js';
+import {
+  shieldCapacityForSpan, debitShieldPool, regenShieldPool, shieldStrainEdge, overloadShieldPool,
+  recoverShieldPool, surfaceBodyContact,
+} from '../combat/shieldSurface.js';
 import { setPylonHostilityOracle, pylonMirror, relationOfBody } from '../combat/pylonShieldQuery.js';
 import {
   SHIELD_PYLON_DEF as DEF, PYLON_STATES as S, PYLON_RETIRE_REASONS as WHY, PYLON_DENIALS as DENY,
@@ -51,8 +59,6 @@ const BODY_REACH_PAD = 6;
 
 function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }
 function nowOf(state) { return Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0) / 60; }
-function lerp(a, b, t) { return a + (b - a) * t; }
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 // ── fitting ───────────────────────────────────────────────────────────────────────────────────
 
@@ -61,10 +67,9 @@ export function pylonCapacity(state) {
   return Math.max(0, Math.floor(maxFittedModuleMod(state, 'pylonPairs', 0)));
 }
 
-/** Capacity (SP) of a pair at a given span: a long wall is a thin wall. */
+/** Capacity (SP) of a pair at a given span: a long wall is a thin wall. The law is the shared one. */
 export function pylonCapacityForSpan(span) {
-  const f = clamp01((span - DEF.minSpan) / Math.max(1, DEF.maxSpan - DEF.minSpan));
-  return DEF.capacity * lerp(1, DEF.capacitySpanFloor, f);
+  return shieldCapacityForSpan(span);
 }
 
 // ── mirror ────────────────────────────────────────────────────────────────────────────────────
@@ -452,10 +457,7 @@ export const shieldPylons = {
       if (!pair || pair.state === S.RETIRED) continue;
       // A panel already offline/arming absorbs nothing: the interception was decided against an
       // earlier state, so the charge is clamped to what is left.
-      const before = pair.energy;
-      pair.energy = Math.max(0, pair.energy - rec.amount);
-      pair.lastHitAt = now;
-      const spent = before - pair.energy;
+      const spent = debitShieldPool(pair, rec.amount, now);
       m.lastContact = { pairId: pair.id, kind: rec.kind, at: now, x: rec.x, z: rec.z };
       this.bus.emit('shieldPylon:contact', {
         pairId: pair.id, kind: rec.kind, amount: spent, requested: rec.amount,
@@ -496,16 +498,14 @@ export const shieldPylons = {
           this.bus.emit('shieldPylon:warning', { pairId: pair.id, expireAt: pair.expireAt, remainingS: pair.expireAt - now, tick: state.tick });
         }
         if (pair.energy <= 0) { this._overload(state, m, pair, now); return; }
-        // Quiet time restores the pool; sustained pressure does not.
-        if (now - pair.lastHitAt >= DEF.regenDelayS && pair.energy < pair.capacity) {
-          pair.energy = Math.min(pair.capacity, pair.energy + DEF.regenPerS * (pair.capacity / DEF.capacity) * dt);
-        }
-        const frac = pair.capacity > 0 ? pair.energy / pair.capacity : 0;
-        if (pair.state === S.ACTIVE && frac <= DEF.strainedFrac) {
-          pair.state = S.STRAINED;
-          this.bus.emit('shieldPylon:strained', { pairId: pair.id, energyFrac: frac, tick: state.tick });
-        } else if (pair.state === S.STRAINED && frac > DEF.strainedFrac + 0.1) {
-          pair.state = S.ACTIVE;
+        // Quiet time restores the pool; sustained pressure does not. Strain is the shared law.
+        regenShieldPool(pair, dt, now);
+        const edge = shieldStrainEdge(pair);
+        if (edge) {
+          pair.state = edge;
+          if (edge === S.STRAINED) {
+            this.bus.emit('shieldPylon:strained', { pairId: pair.id, energyFrac: pair.capacity > 0 ? pair.energy / pair.capacity : 0, tick: state.tick });
+          }
         }
         return;
       }
@@ -522,9 +522,7 @@ export const shieldPylons = {
         if (now < pair.recoverUntil) return;
         // Do not come back online around a hull that the wall would then have to shove.
         if (spanBlocker(state, pair.ownerId, pair.panel) && now - pair.recoverUntil < DEF.occupiedWaitS) return;
-        pair.state = S.ACTIVE;
-        pair.energy = pair.capacity * DEF.recoverEnergyFrac;
-        pair.lastHitAt = now;
+        recoverShieldPool(pair, now);
         m.version++;
         this.bus.emit('shieldPylon:recovered', { pairId: pair.id, energyFrac: DEF.recoverEnergyFrac, tick: state.tick });
         return;
@@ -533,9 +531,7 @@ export const shieldPylons = {
   },
 
   _overload(state, m, pair, now) {
-    pair.state = S.OVERLOADED;
-    pair.energy = 0;
-    pair.overloadUntil = now + DEF.overloadS;
+    overloadShieldPool(pair, now);
     m.version++;
     this.bus.emit('shieldPylon:overloaded', {
       pairId: pair.id, ownerId: pair.ownerId, until: pair.overloadUntil, tick: state.tick,
@@ -610,66 +606,18 @@ export const shieldPylons = {
       if (cls === 'exempt') continue;
       if (cls === 'debris' && !isDynamicPhysicsBodyEntity(e)) continue;
       const radius = finite(e.radius);
-      const kind = cls === 'craft' ? PYLON_CONTACT.SHIP : PYLON_CONTACT.DEBRIS;
-      const speed = Math.hypot(e.vel.x, e.vel.z);
       for (let k = 0; k < m.pairs.length; k++) {
         const pair = m.pairs[k];
-        if (pair.state !== S.ACTIVE && pair.state !== S.STRAINED) continue;
-        if (!(pair.energy - pair.pending > 0)) continue;
-        const reach = DEF.halfThickness + radius + 2 * speed * dt + DEF.interceptBandPad;
-        if (distanceToAxis(pair.panel, e.pos.x, e.pos.z) > reach) continue;
-        if (!blocksContact(kind, relationOfBody(state, pair, e))) continue;
-        this._stopBody(state, m, pair, e, kind, radius, dt, now);
+        // The crossing and its price are the shared law (combat/shieldSurface.js); this system
+        // only owns the debit.
+        const contact = surfaceBodyContact(state, pair, e, cls, radius, dt);
+        if (!contact) continue;
+        m.inbox.push({ pairId: pair.id, ...contact, tick: state.tick, bodyId: e.id });
+        pair.pending += contact.amount;
       }
-    }
-  },
-
-  _stopBody(state, m, pair, e, kind, radius, dt, now) {
-    const x0 = e.pos.x; const z0 = e.pos.z;
-    const x1 = x0 + e.vel.x * dt; const z1 = z0 + e.vel.z * dt;
-    const hit = pair.moving
-      ? sweepDiscVsMovingPanel(HULL_HIT, pair.prevPanel, pair.panel, x0, z0, x1, z1, radius)
-      : sweepDiscVsPanel(HULL_HIT, pair.panel, x0, z0, x1, z1, radius);
-    if (!hit) return;
-    const nx = HULL_HIT.nx; const nz = HULL_HIT.nz;
-    const vn = e.vel.x * nx + e.vel.z * nz;
-    const spec = resolvePhysicsBodySpec(e);
-    const mass = spec && spec.mass > 0 ? spec.mass : 1;
-    if (HULL_HIT.startInside) {
-      // Overlapping the footprint (an overload let it through, or something shoved it in): push out
-      // toward the nearest face at a bounded speed. Not a teleport and not an attack.
-      const want = DEF.pushOutSpeed;
-      if (vn < want) {
-        const dv = want - vn;
-        queuePhysicsImpulse(e, { x: nx * mass * dv, z: nz * mass * dv }, PYLON_IMPULSE);
-      }
-      return;
-    }
-    if (!(vn < 0)) return; // not closing on the wall
-    const available = pair.energy - pair.pending;
-    const cost = contactEnergy(kind, { mass, dv: -vn }, DEF);
-    let newVn = 0;
-    let charged = cost;
-    if (cost > available) {
-      // A ram the pair cannot afford: it absorbs what it has, the pair overloads, and the body keeps
-      // the kinetic energy that was left over. Energy-conserving, bounded, no teleport.
-      const keKept = Math.max(0, 0.5 * mass * vn * vn - available * DEF.shipEnergyDiv);
-      newVn = -Math.sqrt(2 * keKept / mass);
-      charged = available;
-    }
-    const dv = newVn - vn; // positive: along the outward normal
-    if (dv > 0) queuePhysicsImpulse(e, { x: nx * mass * dv, z: nz * mass * dv }, PYLON_IMPULSE);
-    if (charged > 0) {
-      m.inbox.push({
-        pairId: pair.id, kind, amount: charged, x: HULL_HIT.x, z: HULL_HIT.z, nx, nz, tick: state.tick, bodyId: e.id,
-      });
-      pair.pending += charged;
     }
   },
 };
-
-const HULL_HIT = { t: 0, cx: 0, cz: 0, x: 0, z: 0, nx: 0, nz: 1, side: 0, startInside: false, part: '' };
-const PYLON_IMPULSE = Object.freeze({ tag: 'shield_pylon', externalEffect: false });
 
 /**
  * Reserved-id spawns (tests, authored hulls) do not bump nextEntityId. Skip occupied ids before an

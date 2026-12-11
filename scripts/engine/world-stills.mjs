@@ -87,6 +87,8 @@ export const STILLS = [
   { id: 'lagrange-start', arenaStart: 'lagrange_crucible', tick: 100, covers: 'Lagrange Rift start: pilot at the start pocket, scorched planet limb sliver at frame edge' },
   { id: 'totem-radiation-lagrange', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-radiation', covers: 'Lagrange Radiation Source dormant: its field pulsing to the reach' },
   { id: 'totem-radiation-lagrange-charged', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-radiation-charged', covers: 'Lagrange Radiation Source on the Line: wider field dosing the hulls inside it' },
+  { id: 'totem-bell-lagrange', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-bell', covers: 'Lagrange Shield Bell: a hostile round stopped as a sheet on its bubble' },
+  { id: 'totem-bell-lagrange-charged', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-bell-charged', covers: 'Lagrange Shield Bell on the Line: wider bubble, rounds stopped on it' },
   { id: 'cryo-rock-near', arenaStart: 'cryo_drift', tick: 300, stage: 'rock-focus', covers: 'Cryo: camera on the nearest rock' },
   { id: 'belt-rock-near', place: 'sector_ceres_belt', tick: 60, stage: 'rock-focus', covers: 'Ceres belt: camera on the nearest rock' },
   { id: 'foundry-rock-near', replay: 'swarm-r12-tape', tick: 300, stage: 'rock-focus', covers: 'Foundry: camera on the nearest rock' },

@@ -9,6 +9,10 @@
 //     moves it; the tether latches and tows it exactly like any other loose mass. This module never
 //     writes a pose, a velocity or tether state. It READS who is latched from the attachment
 //     authority's records (state.combat.attachments.byId).
+//   * A Shield Bell's bubble is not a second shield: it is a surface in the pylon pair's own shape,
+//     published in `state.shieldBells` for the ONE shield query (src/combat/pylonShieldQuery.js)
+//     every attack path already asks, and paid out of a pool by the shared surface law
+//     (src/combat/shieldSurface.js). Whatever a pylon wall stops, the bubble stops.
 //   * Damage goes through combat's single damage route (kernel.routeDamage). Shoves go through the
 //     SG-02 command membrane (queuePhysicsImpulse). The chain is the shared hop rule
 //     (combat/attackChain selectChainTarget: score, then distance, then id — never insertion order,
@@ -25,8 +29,8 @@
 // destroy). Spawning happens on 'survivalArena:installed' — inside round planning, behind the
 // loading veil — so the body is built before the first frame of the round.
 
-import { Masks } from '../core/entity.js';
-import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { Masks, occupantGenerationOf } from '../core/entity.js';
+import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { selectChainTarget } from '../combat/attackChain.js';
 import { selectTargets } from '../combat/attackTargeting.js';
 import {
@@ -50,6 +54,15 @@ import {
   HAZARD_TOTEM_TAG,
   hazardTotemKind,
 } from '../data/hazardTotems.js';
+import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { makePanel, writePanel, panelBounds } from '../combat/pylonShieldGeometry.js';
+import { classifyBody } from '../combat/pylonShieldPolicy.js';
+import { setPylonHostilityOracle } from '../combat/pylonShieldQuery.js';
+import {
+  shieldCapacityForSpan, debitShieldPool, regenShieldPool, shieldStrainEdge, overloadShieldPool,
+  recoverShieldPool, surfaceBodyContact,
+} from '../combat/shieldSurface.js';
+import { PYLON_STATES as POOL, SHIELD_PYLON_DEF as PYLON_DEF } from '../data/shieldPylons.js';
 
 export const HAZARD_TOTEM_OWNER = 'hazard-totems';
 export const HAZARD_DISCHARGE_EVENT = 'hazard:arcDischarge';
@@ -57,6 +70,8 @@ export const HAZARD_MODE_EVENT = 'hazard:totemMode';
 export const HAZARD_HUM_EVENT = 'hazard:totemHum';
 export const HAZARD_FIRE_WAKE_EVENT = 'hazard:fireWake';
 export const HAZARD_DOSE_EVENT = 'hazard:doseTick';
+/** The state key the one shield query reads towable bubbles from (src/combat/pylonShieldQuery.js). */
+export const SHIELD_BELL_MIRROR_KEY = 'shieldBells';
 const activePlace = (state) => activeFoundryHall(state) || activeSwarmSpaceLevel(state);
 
 function finite(value, fallback = 0) {
@@ -327,6 +342,7 @@ export function createHazardTotemDirector(ctx) {
     const remove = ctx && ctx.helpers && ctx.helpers.removeEntity;
     for (const rec of coils) {
       clearFireWake(rec);
+      closeBell(rec);
       if (!liveCoil(rec)) continue;
       if (rec.mode === 'charged') setHum(rec, false);
       if (rec.adopted) continue;
@@ -364,13 +380,15 @@ export function createHazardTotemDirector(ctx) {
           nonHostile: true, scanLabel: kind.scanLabel, displayName: kind.label, hazardReach: kind.dormant.reachWu });
         entity.flags = { ...entity.flags, invuln: true };
       }
-      coils.push({ entity, spotId: spot.id, kind, adopted: !!spot.propRole, mode: 'dormant', latched: false,
-        nextAt: now + (kind.dormant.periodS || 0), hotUntil: -Infinity,
+      const rec = { entity, spotId: spot.id, kind, adopted: !!spot.propRole, mode: 'dormant', latched: false,
+        nextAt: now + (kind.dormant.periodS || 0), hotUntil: -Infinity, shield: null,
         fire: kind.effect === 'burning' ? {
           points: new Array(kind.charged.pointLimit), head: 0, count: 0, lastSampleTick: -1,
           nextDormantTick: (state.tick | 0) + kind.dormant.periodTicks,
           targetTicks: new WeakMap(),
-        } : null });
+        } : null };
+      coils.push(rec);
+      if (kind.effect === 'shield_bubble') openBell(rec);
     }
     hall = nextHall;
   }
@@ -686,15 +704,169 @@ export function createHazardTotemDirector(ctx) {
       reachWu: reach, hits });
   }
 
+  // ---- the bell's bubble -----------------------------------------------------------------------
+
+  /** The mirror the one shield query reads towable bubbles from. This director is its only writer. */
+  function bellMirror() {
+    let m = state[SHIELD_BELL_MIRROR_KEY];
+    if (m && m.schemaVersion === 1) return m;
+    m = { schemaVersion: 1, bells: [], blocking: 0 };
+    state[SHIELD_BELL_MIRROR_KEY] = m;
+    return m;
+  }
+
+  /**
+   * Stand the bell's bubble: a shield surface in the pylon pair's own shape, so the one query and
+   * the one policy answer for it. Its capsule's axis is closed to zero (both endpoints are the
+   * bell), which makes the footprint a disc. The pool stands full.
+   */
+  function openBell(rec) {
+    // A kind that carries a bubble must name the one rule this owner runs.
+    if (!rec.kind.shield || rec.kind.shield.rule !== 'pylon') return;
+    const entity = rec.entity;
+    const surface = {
+      id: `bell_${entity.id}`, bellId: entity.id, ownerId: state.playerId,
+      state: POOL.ACTIVE, energy: 0, capacity: 0, pending: 0, lastHitAt: -1e9, overloadUntil: 0, recoverUntil: 0,
+      a: { id: entity.id, life: occupantGenerationOf(entity) }, b: null,
+      panel: null, prevPanel: null, moving: false, bounds: null,
+      inbox: [],
+    };
+    surface.b = surface.a;
+    rec.shield = surface;
+    writeBellPose(rec, rec.kind.dormant.reachWu, true);
+    surface.capacity = shieldCapacityForSpan(rec.kind.dormant.reachWu * 2);
+    surface.energy = surface.capacity;
+    bellMirror().bells.push(surface);
+    syncBellBlocking();
+  }
+
+  /** Publish the bubble's footprint from the bell's live pose: this tick's, last tick's, and whether it moved. */
+  function writeBellPose(rec, reach, first) {
+    const surface = rec.shield;
+    const x = rec.entity.pos.x;
+    const z = rec.entity.pos.z;
+    if (first || !surface.panel) {
+      surface.panel = makePanel(x, z, x, z, reach);
+      surface.prevPanel = makePanel(x, z, x, z, reach);
+      surface.moving = false;
+    } else {
+      const cur = surface.panel;
+      writePanel(surface.prevPanel, cur.ax, cur.az, cur.bx, cur.bz, cur.h);
+      writePanel(cur, x, z, x, z, reach);
+      surface.moving = Math.hypot(cur.ax - surface.prevPanel.ax, cur.az - surface.prevPanel.az) > 1e-6;
+    }
+    surface.bounds = panelBounds(surface.panel, 0, surface.bounds);
+    surface.a.id = rec.entity.id;
+    surface.a.life = occupantGenerationOf(rec.entity);
+  }
+
+  /**
+   * The bubble for one tick, in the pylon system's own order: pose, the single debit, the pool's
+   * clock, then the hull stop. Nothing here is the bell's own arithmetic: the reach is the kind
+   * row's, and every number and test is the shared surface law (combat/shieldSurface.js).
+   */
+  function tickBell(rec, charged, dt, now, live) {
+    const surface = rec.shield;
+    const entity = rec.entity;
+    const reach = (charged ? rec.kind.charged : rec.kind.dormant).reachWu;
+    writeBellPose(rec, reach, false);
+    // A wide bubble is a thin bubble, as a long wall is a thin wall.
+    const capacity = shieldCapacityForSpan(reach * 2);
+    if (surface.capacity !== capacity) {
+      surface.capacity = capacity;
+      if (surface.energy > capacity) surface.energy = capacity;
+    }
+    surface.ownerId = state.playerId;
+    const energyFrac = () => (surface.capacity > 0 ? surface.energy / surface.capacity : 0);
+    // 1. The single debit: every contact the attack paths and the hull pass accepted. The receipt is
+    //    the pylon's own, so one shield voice and one shield read serve both surfaces.
+    const inbox = surface.inbox;
+    for (let i = 0; i < inbox.length; i++) {
+      const c = inbox[i];
+      const spent = debitShieldPool(surface, c.amount, now);
+      emit('shieldPylon:contact', { pairId: surface.id, bellId: entity.id, kind: c.kind, amount: spent,
+        requested: c.amount, x: c.x, z: c.z, nx: c.nx, nz: c.nz, energyFrac: energyFrac(),
+        sourceId: c.sourceId != null ? c.sourceId : null, tick: state.tick });
+    }
+    inbox.length = 0;
+    surface.pending = 0;
+    // 2. The pool's clock: strain, overload, recovery, on the pylon's numbers.
+    if (surface.state === POOL.ACTIVE || surface.state === POOL.STRAINED) {
+      if (surface.energy <= 0) {
+        overloadShieldPool(surface, now);
+        const centre = { x: entity.pos.x, z: entity.pos.z };
+        emit('shieldPylon:overloaded', { pairId: surface.id, ownerId: surface.ownerId, until: surface.overloadUntil,
+          tick: state.tick, a: centre, b: centre });
+        emit('toast', { text: 'Shield Bell overloaded - its bubble is offline', kind: 'warn', ttl: 2.2 });
+      } else {
+        regenShieldPool(surface, dt, now);
+        const edge = shieldStrainEdge(surface);
+        if (edge) {
+          surface.state = edge;
+          if (edge === POOL.STRAINED) emit('shieldPylon:strained', { pairId: surface.id, energyFrac: energyFrac(), tick: state.tick });
+        }
+      }
+    } else if (surface.state === POOL.OVERLOADED) {
+      if (now >= surface.overloadUntil) {
+        surface.state = POOL.RECOVERING;
+        surface.recoverUntil = now + PYLON_DEF.recoverS;
+      }
+    } else if (surface.state === POOL.RECOVERING && now >= surface.recoverUntil) {
+      recoverShieldPool(surface, now);
+      emit('shieldPylon:recovered', { pairId: surface.id, energyFrac: PYLON_DEF.recoverEnergyFrac, tick: state.tick });
+    }
+    // 3. Hulls and loose debris: the pylon's hull stop, on the bubble's own footprint.
+    if (!live) return;
+    const list = state.entityList;
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      if (!e || e.alive === false || !e.pos || !e.vel || e === entity) continue;
+      const cls = classifyBody(e);
+      if (cls === 'exempt') continue;
+      if (cls === 'debris' && !isDynamicPhysicsBodyEntity(e)) continue;
+      const contact = surfaceBodyContact(state, surface, e, cls, finite(e.radius), dt);
+      if (!contact) continue;
+      inbox.push({ pairId: surface.id, ...contact, tick: state.tick | 0, bodyId: e.id });
+      surface.pending += contact.amount;
+    }
+  }
+
+  /** The bell is gone (released, retired, loaded over): its bubble leaves the one query's list. */
+  function closeBell(rec) {
+    const surface = rec.shield;
+    if (!surface) return;
+    rec.shield = null;
+    const m = state[SHIELD_BELL_MIRROR_KEY];
+    const i = m ? m.bells.indexOf(surface) : -1;
+    if (i >= 0) m.bells.splice(i, 1);
+    syncBellBlocking();
+  }
+
+  /** How many bubbles can block right now: the one query's early-out for the whole family. */
+  function syncBellBlocking() {
+    const m = state[SHIELD_BELL_MIRROR_KEY];
+    if (!m) return;
+    let blocking = 0;
+    for (let i = 0; i < m.bells.length; i++) {
+      const pool = m.bells[i].state;
+      if (pool === POOL.ACTIVE || pool === POOL.STRAINED) blocking++;
+    }
+    m.blocking = blocking;
+  }
+
   return {
     init() {
       unsubs = [];
+      // The bubble asks the pylon's relation rule, and that rule reads the engine's own hostility
+      // oracle. Wherever totems run the bell needs it (the shieldPylons system registers the same
+      // function for its own pairs).
+      setPylonHostilityOracle(isHostileForAI);
       if (bus && typeof bus.on === 'function') {
         unsubs.push(bus.on('survivalArena:installed', () => onInstalled()));
         unsubs.push(bus.on('adventureArenaSite:entered', onSiteEntered));
         unsubs.push(bus.on('sector:exit', () => { if (hall?.siteId) release(); }));
         unsubs.push(bus.on('save:loaded', () => {
-          if (hall?.siteId) { coils = []; hall = null; }
+          if (hall?.siteId) { for (const rec of coils) closeBell(rec); coils = []; hall = null; }
           const activeId = state.world?.adventureArenaSites?.activeSiteId;
           const site = ADVENTURE_ARENA_SITES.find((row) => row.sectorId === state.world?.currentSectorId
             && HAZARD_SPOTS_BY_SITE[row.siteId]
@@ -713,7 +885,7 @@ export function createHazardTotemDirector(ctx) {
       const now = simTimeOf(state);
       const live = fightLive();
       for (const rec of coils) {
-        if (!liveCoil(rec)) { clearFireWake(rec); continue; }
+        if (!liveCoil(rec)) { clearFireWake(rec); closeBell(rec); continue; }
         if (rec.fire) { updateFire(rec, now, live); continue; }
         const kind = rec.kind;
         const latched = heldByPilot(rec.entity.id);
@@ -729,6 +901,7 @@ export function createHazardTotemDirector(ctx) {
           emit(HAZARD_MODE_EVENT, { coilId: rec.entity.id, kind: kind.id, mode, latched,
             reachWu: charged ? kind.charged.reachWu : kind.dormant.reachWu, atSim: now });
         }
+        if (rec.shield) tickBell(rec, charged, dt, now, live);
         if (kind.effect === 'hot_bubble') {
           rec.entity.data.hazardReach = charged ? kind.charged.reachWu : kind.dormant.reachWu;
           continue;
@@ -744,6 +917,7 @@ export function createHazardTotemDirector(ctx) {
         }
         rec.nextAt = discharge(rec, now, charged) ? now + tune.periodS : now + kind.idleRecheckS;
       }
+      syncBellBlocking();
       if (live) maybeHint(now);
     },
 
@@ -751,7 +925,7 @@ export function createHazardTotemDirector(ctx) {
       for (const off of unsubs) if (typeof off === 'function') off();
       unsubs = [];
       for (const rec of coils) if (rec.mode === 'charged') setHum(rec, false);
-      for (const rec of coils) clearFireWake(rec);
+      for (const rec of coils) { clearFireWake(rec); closeBell(rec); }
       coils = [];
       hall = null;
     },
