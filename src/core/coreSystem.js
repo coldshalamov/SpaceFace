@@ -509,6 +509,7 @@ export const core = {
           // Native commit and this delta are a callback-free publication boundary. The
           // existing classifier and all growth/allocation already ran on private storage.
           publication.publish();phase='committed';
+          recordStepSpatialSpawn(state,entity);
           // Query side tables (list position, Map sequence) follow the published push/set.
           if(list[list.length-1]===entity)noteEntityListPush(list,entity);
           noteEntityMapAdd(entities,entity,false);

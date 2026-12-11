@@ -66,3 +66,45 @@ test('the production fields owner applies the kernel force to a live 47-A fixtur
     host.dispose();
   }
 });
+
+
+test('same-tick ordinary and staged spawns reach fields, mine fuzes and projectile sweeps', async () => {
+  const { fields: fieldOwner } = await import('../src/systems/fields.js');
+  const { mines: mineOwner } = await import('../src/systems/mines.js');
+  const { physics: physicsOwner } = await import('../src/core/physics.js');
+  const { Masks } = await import('../src/core/entity.js');
+  const { FIELD_FLAGS } = await import('../src/data/fields.js');
+  const previousEnabled = FIELD_FLAGS.enabled;
+  FIELD_FLAGS.enabled = true;
+  try { for (const staged of [false, true]) {
+    const sim = createSimulation({ systems: [fieldOwner, mineOwner, physicsOwner], updateOrder: [] });
+    try {
+      const { state } = sim;
+      state.mode = 'flight';
+      sim.step(); // core's prelude builds the grid before either publication
+      const publish = spec => {
+        if (!staged) return sim.spawn(spec);
+        const pending = sim.helpers.stageEntitySpawn(spec);
+        assert.equal(pending.commit({ preflight: () => true, commit: () => true, abort: () => {} }), true);
+        return pending.entity;
+      };
+      const ship = publish({ type: 'ship', pos: { x: 100, z: 0 }, radius: 8, collides: true, team: 2 });
+      const payload = publish({ type: 'payload', pos: { x: 20, z: 0 }, radius: 5, collides: true,
+        physicsBody: { dynamic: true, mass: 40, radius: 5, inertiaY: 90 }, data: {} });
+      const fields = sim.registry.get('fields');
+      fields.registerExternal({ id: 'late-well', kind: 'well', center: { x: 0, z: 0 }, radius: 60, strength: 90 });
+      fields.update(1 / 60, state);
+      assert.ok(fields._affected.get(payload)?.some(field => field.id === 'late-well'), 'field sees late payload');
+      const mine = { id: -1, pos: { x: 100, z: 0 }, team: 1 };
+      assert.equal(sim.registry.get('mines')._findTriggerVictim(state, mine, { triggerRadius: 20 }), ship, 'fuze sees late ship');
+      const projectile = sim.spawn({ type: 'projectile', pos: { x: 30, z: 0 }, prevPos: { x: 0, z: 0 },
+        vel: { x: 1800, z: 0 }, radius: 1, collides: true, collisionMask: Masks.SHIP | Masks.ASTEROID | Masks.STATION | Masks.PAYLOAD,
+        ownerId: -2, team: 1, data: { damage: 5, weaponId: 'test' } });
+      projectile.prevPos.x = 0;
+      const hits = [];
+      sim.bus.on('projectile:hit', hit => hits.push(hit.targetId));
+      sim.registry.get('physics').sweepProjectiles(1 / 60, state);
+      assert.ok(hits.includes(payload.id), 'projectile sweep hits late payload');
+    } finally { sim.dispose(); }
+  } } finally { FIELD_FLAGS.enabled = previousEnabled; }
+});
