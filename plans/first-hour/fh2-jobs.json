@@ -7348,7 +7348,6 @@
   },
   {
     "id": "fh2-engine-render-micro-motion-offsets",
-    "claim": "CX-codex-manager-render",
     "title": "Rock, pickup and ordnance motion written as pose offsets the instance layer composes (ships follow in -ships)",
     "area": "engine-render",
     "side": "feel",
