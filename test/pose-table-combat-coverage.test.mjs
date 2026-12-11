@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { registerHooks } from 'node:module';
+import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
 import {
   applyPosePlayerScalars, createPoseTableReader, createPoseTableWriter, createSharedPoseTable, POSE_ROW_STRIDE,
 } from '../src/core/simPoseTable.js';
@@ -132,3 +134,39 @@ for (const shared of [true, false]) {
     assert.equal(readPose().omittedCount, 0, 'an old classification cannot cover a different occupant');
   });
 }
+
+// Exercise the worker's own publication filter after the combat actor is confirmed.
+test('worker render table retains a combat-owned body and its vitals', async () => {
+  const previousSelf = globalThis.self;
+  globalThis.self = { postMessage() {} };
+  const url = new URL('../src/core/wholeSimBrowserWorker.js?rtb2-coverage', import.meta.url);
+  const hook = registerHooks({ load(moduleUrl, context, next) {
+    const loaded = next(moduleUrl, context);
+    if (moduleUrl !== url.href) return loaded;
+    return { ...loaded, source: Buffer.from(loaded.source).toString() + `\nexport function testPublishTable(table, state, journal, actor) {
+  renderTableWriter = createRenderTableWriter(table, { include: renderTableInclude, generationOf: renderTableGenerationOf });
+  appendCombatActorRows = actor; combatPoseState = state; combatPoseTick = state.tick;
+  combatDrawAdmission = requestedDrawAdmission; localClock.stopped = false;
+  writeRenderTable(state, journal);
+}\n` };
+  } });
+  try {
+    const worker = await import(url.href);
+    const { state, player, append, columns } = fixture(true);
+    append(state, columns); append.confirmPublication();
+    assert.equal(append.coversPose(player), true);
+    const table = createRenderTable({ capacity: 64, shared: false });
+    const journal = { getActiveGeneration: () => 1 };
+    worker.testPublishTable(table, state, journal, append);
+    const reader = createRenderTableReader(table);
+    const slot = reader.latest().slot;
+    assert.equal(slot.rowCount, 2);
+    assert.ok(reader.rowOf(slot, player.id, 1) >= 0);
+    assert.equal(reader.readVitals(slot, player.id, 1).hull, player.hull / player.hullMax);
+    assert.equal(reader.readVitals(slot, player.id, 1).shield, player.shield / player.shieldMax);
+    assert.ok(reader.rowOf(slot, 2, 1) >= 0, 'the other pose-roster body is also present');
+  } finally {
+    hook.deregister();
+    if (previousSelf === undefined) delete globalThis.self; else globalThis.self = previousSelf;
+  }
+});

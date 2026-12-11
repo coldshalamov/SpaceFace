@@ -146,7 +146,6 @@ function releasePoseTableTransfer(msg) {
 let renderTableWriter = null;
 let renderTableLifecycle = -1;
 let renderTableJournal = null;
-let renderTableOmit = null;
 let renderTableLastEntity = null;
 let renderTableLastGeneration = 0;
 
@@ -183,13 +182,12 @@ function renderTableGeneration(e) {
 }
 
 // The journal's identity, the same filter the pose table applies (simPoseTable write()): a body
-// is in the table when the journal presents this exact life, minus the combat packet's bodies.
+// is in the table when the journal presents this exact life, including combat packet bodies.
 function renderTableInclude(e) {
   const generation = renderTableGeneration(e);
   renderTableLastEntity = e;
   renderTableLastGeneration = generation;
-  if (!(generation > 0)) return false;
-  return !(renderTableOmit && e.occupantGeneration > 0 && renderTableOmit(e));
+  return generation > 0;
 }
 
 function renderTableGenerationOf(e) {
@@ -213,14 +211,12 @@ function writeRenderTable(state, journal) {
     renderTableLifecycle = localClock.lifecycleGeneration;
   }
   renderTableJournal = journal;
-  renderTableOmit = combatOmitPoseFor(state);
   try {
     renderTableWriter.writeTick(state, state.tick, state.simTime, localWallNowMs());
   } catch {
     lean.tableWriteFailures++;
   } finally {
     renderTableJournal = null;
-    renderTableOmit = null;
     renderTableLastEntity = null;
   }
 }

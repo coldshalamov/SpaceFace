@@ -229,7 +229,7 @@ function defaultIsDying(state, e) {
  *     writer); they write straight into this slot's group memory inside the seqlock window.
  * The defaults suit fixtures. The live wiring (A2) must pass the journal's identity: generationOf =
  * the pose table's journal generation (simPoseTable rows[o + 1]) and include = the journal's pose
- * roster minus omitPose, or rowOf(slot, id, journalGeneration) misses and retired bodies get rows.
+ * roster, or rowOf(slot, id, journalGeneration) misses and retired bodies get rows.
  *
  * A writer that binds a table someone already wrote (worker restart or recovery, a new run that mints
  * a fresh writer without reset()) starts a new epoch on its first tick: its roster membership counter
