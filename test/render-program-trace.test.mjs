@@ -1,8 +1,8 @@
-// The closed program list. Every shader program the game links is a function of (material state x
-// object axes) plus four session constants (light census, directional shadow flag, tone curve, fog
-// type). This test enumerates, headless, every program each level of the content manifest can link
-// under every preset and fails when a program is missing from the generated table or the list
-// outgrows the I16 budget. No GL, no renderer import: renderer.js is read as text for its pins.
+// The closed program list, fed from the real producers. Every shader program the game links is a
+// function of (material state x object axes) plus four session constants (light census, directional
+// shadow flag, tone curve, fog type). The veil compiles programKeyTable(plan subjects): the producer
+// subject keys the opening census records. This test drives the real visual producer and the real
+// veil step; no synthetic role specimens. renderer.js is read as text for its pins, no GL.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,191 +10,72 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import {
-  PROGRAM_KEY_BUDGET, PROGRAM_KEY_INPUTS, programKeyFor, programKeyTable,
-} from '../src/render/programCanon.js';
-import { MATERIAL_ABI_ROLE as ROLE } from '../src/render/materialAbi.js';
-import { ADAPTIVE_QUALITY_TIERS } from '../src/render/adaptiveQuality.js';
+import { programKeyFor, programKeyTable, programTableRepresentatives } from '../src/render/programCanon.js';
 import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
 import {
   applySectorDimmer, attachSectorDimmer, resetSectorDimmerForTest,
 } from '../src/render/sectorDimmer.js';
-import {
-  PRESET_NEED_SETS, levelManifest, manifestLevelIds, needSetFor,
-} from '../src/render/contentManifest.js';
+import { lanternWardHardwareSpec } from '../src/data/lanternWardHardware.js';
+import { createVisualFactory } from '../src/render/visualFactory.js';
+import { installVisualOverrides } from '../src/render/visualOverrides.js';
+import { collectOpeningSubmissionLeaves, createOpeningProducerCensus } from '../src/render/openingSubmissionPlan.js';
+import { compileOpeningProgramTable } from '../src/render/pipelineReadiness.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PRESETS = ['low', 'medium', 'high', 'phone', 'integrated'];
-const TIERS = ['title', 'mode', 'sector', 'pack'];
-const HULL_ROLES = [
-  ROLE.OPAQUE_HULL, ROLE.PAINTED_METAL, ROLE.BARE_MECHANICAL, ROLE.GLASS,
-  ROLE.EMISSIVE_DRIVE, ROLE.DECAL_DAMAGE,
-];
-const hull = (kinds, roles = HULL_ROLES) => roles.flatMap((role) => kinds.map((kind) => ({ role, kind })));
-const vfx = [
-  { role: ROLE.TRANSPARENT_VFX, kind: 'mesh' },
-  { role: ROLE.TRANSPARENT_VFX, kind: 'points' },
-  { role: ROLE.TRANSPARENT_VFX, kind: 'sprite' },
-];
 
-// What each manifest family puts on screen, as (material role x object kind) rows. A family the
-// manifest names that is not listed here fails the test: a new family must say what it links.
-const FAMILY_PROGRAMS = Object.freeze({
-  'enemy-hull': hull(['mesh', 'instanced']),
-  'enemy-wreck': hull(['mesh', 'instanced'], [ROLE.OPAQUE_HULL, ROLE.PAINTED_METAL, ROLE.BARE_MECHANICAL]),
-  'wreck-class': hull(['mesh', 'instanced'], [ROLE.OPAQUE_HULL, ROLE.PAINTED_METAL, ROLE.BARE_MECHANICAL]),
-  'traffic-role': hull(['mesh', 'instanced']),
-  'traffic-hull': hull(['mesh', 'instanced']),
-  'dock-preview': hull(['mesh']),
-  'brood-body': hull(['mesh', 'instanced'], [ROLE.OPAQUE_HULL, ROLE.EMISSIVE_DRIVE]),
-  'weapon-projectile': [...vfx, { role: ROLE.EMISSIVE_DRIVE, kind: 'mesh' }],
-  'arena-prop': hull(['mesh', 'instanced'], [ROLE.OPAQUE_HULL, ROLE.PAINTED_METAL, ROLE.BARE_MECHANICAL, ROLE.TERRAIN_PLACE]),
-  'arena-set': hull(['mesh', 'instanced'], [ROLE.OPAQUE_HULL, ROLE.PAINTED_METAL, ROLE.TERRAIN_PLACE]),
-  'debris-body': hull(['mesh', 'instanced'], [ROLE.OPAQUE_HULL, ROLE.BARE_MECHANICAL]),
-  'debris-rock': hull(['mesh', 'instanced'], [ROLE.TERRAIN_PLACE]),
-  pickup: hull(['mesh'], [ROLE.PAINTED_METAL, ROLE.EMISSIVE_DRIVE]),
-  'sector-ambient': hull(['mesh', 'instanced'], [ROLE.TERRAIN_PLACE, ROLE.OPAQUE_HULL]),
-  'sector-field': hull(['mesh', 'instanced'], [ROLE.TERRAIN_PLACE]),
-  'sector-place': hull(['mesh', 'instanced'], [ROLE.OPAQUE_HULL, ROLE.PAINTED_METAL, ROLE.BARE_MECHANICAL, ROLE.GLASS, ROLE.EMISSIVE_DRIVE, ROLE.TERRAIN_PLACE]),
-});
-// Authored boss packs animate on skinned meshes; every other level has none.
-const BOSS_PACK_SKINNED = hull(['skinned'], [ROLE.OPAQUE_HULL, ROLE.PAINTED_METAL, ROLE.EMISSIVE_DRIVE]);
-// Everything shows muzzle flashes, sparks, glow sprites and shield bubbles, the title included.
-const SHELL_ENTRIES = [...vfx, ...hull(['mesh'], [ROLE.OPAQUE_HULL, ROLE.PAINTED_METAL, ROLE.GLASS, ROLE.EMISSIVE_DRIVE])];
-
-function rowEntries(tier, row) {
-  const programs = FAMILY_PROGRAMS[row.family];
-  assert.ok(programs, `the manifest names family "${row.family}" and this test does not say what it links; add it to FAMILY_PROGRAMS`);
-  const out = [...programs];
-  if (tier === 'pack' && row.family === 'enemy-hull') out.push(...BOSS_PACK_SKINNED);
-  return out;
-}
-
-const entryKey = (e) => `${e.role}/${e.kind}${e.transparent ? '/t' : ''}${e.vertexColors ? '/vc' : ''}`;
-
-const needSetCache = new Map();
-/** One need set per (level, preset), read from the content manifest, never a local table. */
-function needSetFor_(levelId, presetId) {
-  const preset = needSetFor(presetId);
-  const cacheKey = `${levelId}@${preset.id}`;
-  if (needSetCache.has(cacheKey)) return needSetCache.get(cacheKey);
-  const entries = new Map();
-  for (const entry of SHELL_ENTRIES) entries.set(entryKey(entry), entry);
-  for (const tier of TIERS) {
-    for (const row of levelManifest({ tier, levelId, presetId }).rows) {
-      for (const entry of rowEntries(tier, row)) entries.set(entryKey(entry), entry);
-    }
-  }
-  const out = { levelId, presetId, entries: [...entries.values()] };
-  needSetCache.set(cacheKey, out);
-  return out;
-}
-
-function allNeedSets(presetId) {
-  return manifestLevelIds().map((levelId) => needSetFor_(levelId, presetId));
-}
-
-/** Both shadow values: the Shadows setting can differ from the tier default. */
-function tableFor(needSet) {
-  return [...new Set([
-    ...programKeyTable(needSet, { shadows: false }),
-    ...programKeyTable(needSet, { shadows: true }),
-  ])];
-}
-
-function unionFor(presetId) {
-  const union = new Set();
-  for (const needSet of allNeedSets(presetId)) for (const key of tableFor(needSet)) union.add(key);
-  return union;
-}
-
-// ---- real objects, built the way the runtime hands them to the admission choke point -----------
-
-function tex() { const t = new THREE.Texture(); t.channel = 0; return t; }
-
-/** A few authored slot sets for one PBR material: none, base map only, the full set. */
-function authoredVariants(make) {
-  return [
-    () => make({}),
-    () => make({ map: tex() }),
-    () => make({ map: tex(), normalMap: tex(), roughnessMap: tex(), metalnessMap: tex(), aoMap: tex(), emissiveMap: tex() }),
-  ];
-}
-
-function realGeometry(kind, vertexColors) {
-  if (kind === 'points' || kind === 'sprite') {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
-    if (vertexColors) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(3), 3));
-    return g;
-  }
-  const g = new THREE.SphereGeometry(1, 6, 4);
-  if (vertexColors) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3));
-  if (kind === 'skinned') {
-    const n = g.attributes.position.count;
-    g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(n * 4), 4));
-    g.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(n * 4), 4));
-  }
-  return g;
-}
-
-function realObject(kind, geometry, material) {
-  if (kind === 'instanced') return new THREE.InstancedMesh(geometry, material, 4);
-  if (kind === 'skinned') return new THREE.SkinnedMesh(geometry, material);
-  if (kind === 'points') return new THREE.Points(geometry, material);
-  if (kind === 'sprite') return new THREE.Sprite(material);
-  return new THREE.Mesh(geometry, material);
-}
-
-/** Every real (material, object) pair one entry can show, across authored variants. */
-function realSubjects(entry) {
-  const { role, kind } = entry;
-  if (role === ROLE.TRANSPARENT_VFX) {
-    const material = kind === 'points'
-      ? new THREE.PointsMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
-      : kind === 'sprite'
-        ? new THREE.SpriteMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
-        : new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    return [{ material, object: realObject(kind, realGeometry(kind, false), material) }];
-  }
-  const vertexColors = role === ROLE.TERRAIN_PLACE;
-  const make = role === ROLE.GLASS
-    ? (maps) => new THREE.MeshPhysicalMaterial({
-      ...maps, color: 0x88aacc, roughness: 0.05, transmission: 0.6, thickness: 0.5, clearcoat: 1, transparent: true, opacity: 0.7,
-    })
-    : (maps) => new THREE.MeshStandardMaterial({
-      ...maps, color: 0x667788, roughness: 0.6, metalness: 0.4, vertexColors,
-      transparent: role === ROLE.DECAL_DAMAGE, opacity: role === ROLE.DECAL_DAMAGE ? 0.8 : 1,
-      emissive: role === ROLE.EMISSIVE_DRIVE ? 0xff8844 : 0x000000,
-    });
-  return authoredVariants(make).map((build) => {
-    const material = build();
-    return { material, object: realObject(kind, realGeometry(kind, vertexColors), material) };
+function liveProducerPlan(t) {
+  const factory = installVisualOverrides(createVisualFactory(), {
+    releaseMode: true, directAuthoredMount: true, authoredWholeShipsOnly: true,
   });
+  const root = factory.build({ ...lanternWardHardwareSpec('cradle'), id: 801, occupantGeneration: 3 });
+  assert.ok(root);
+  t.after(() => root.userData.disposeLanternWardVisual?.());
+  const compileSubjects = collectOpeningSubmissionLeaves(root, { includeOffscreen: true });
+  const census = createOpeningProducerCensus(root, { includeOffscreen: true });
+  return { plan: { compileSubjects }, census };
 }
 
-// ---- cases ---------------------------------------------------------------------------------------
+test('the veil compiles one subject per census program through the live post route, all awaited', async (t) => {
+  const { plan, census } = liveProducerPlan(t);
+  const table = programKeyTable({ subjects: plan.compileSubjects });
+  assert.ok(census.programKeys.length > 0);
+  assert.deepEqual(table, census.programKeys.map((entry) => entry.key).sort(), 'the table is the census program set');
+  const calls = [];
+  const render = {
+    camera: {}, scene: {}, state: {},
+    _compilePostRoute(route, subject, camera, scene, options) {
+      calls.push({ route, subject, options });
+      return Promise.resolve({ skipped: false });
+    },
+  };
+  const isActive = () => true;
+  const receipt = await compileOpeningProgramTable(render, plan, { isActive });
+  assert.equal(receipt.table, table.length);
+  assert.equal(receipt.issued, calls.length);
+  assert.ok(calls.length > 0 && calls.length <= table.length, 'no more compiles than programs');
+  assert.ok(calls.every((call) => call.route === 'renderGraph' && call.options.isActive === isActive));
+  const covered = new Set(calls.flatMap((call) => programKeyTable({ subjects: [call.subject] })));
+  assert.deepEqual([...covered].sort(), table, 'the compiled subjects together link every table program');
+});
 
-test('every level of the manifest names only families this test can enumerate, and every preset gets a table', () => {
-  const levels = manifestLevelIds();
-  assert.ok(levels.length > 10, 'the manifest names the title shell, the Swarm levels and every sector');
-  for (const presetId of PRESETS) {
-    assert.ok(needSetFor(presetId), `preset ${presetId} has a need set`);
-    for (const needSet of allNeedSets(presetId)) {
-      assert.ok(needSet.entries.length > 0, `${needSet.levelId}/${presetId} has entries`);
-      assert.ok(tableFor(needSet).length > 0, `${needSet.levelId}/${presetId} produces a non-empty table`);
-    }
-  }
-  assert.deepEqual(Object.keys(PRESET_NEED_SETS).sort(), ['high', 'low', 'medium', 'phone']);
+test('a retired owner aborts the veil program step instead of linking for a dead world', async (t) => {
+  const { plan } = liveProducerPlan(t);
+  const render = {
+    camera: {}, scene: {},
+    _compilePostRoute: () => Promise.reject(Object.assign(new Error('post-route compile owner became inactive'), { name: 'AbortError' })),
+  };
+  await assert.rejects(compileOpeningProgramTable(render, plan, { isActive: () => false }), { name: 'AbortError' });
 });
 
 test('table keys match the producer subject key rather than a driver program signature', () => {
   const material = new THREE.MeshStandardMaterial();
-  const object = new THREE.Mesh(realGeometry('mesh', false), material);
+  const object = new THREE.Mesh(new THREE.SphereGeometry(1, 6, 4), material);
   const table = new Set(programKeyTable({ subjects: [object] }));
   assert.ok(table.has(programKeyFor(material, object)));
-  const different = new THREE.MeshBasicMaterial();
-  assert.equal(table.has(programKeyFor(different, object)), false);
+  assert.equal(table.has(programKeyFor(new THREE.MeshBasicMaterial(), object)), false);
+  const twin = new THREE.Mesh(new THREE.SphereGeometry(1, 6, 4), material.clone());
+  assert.equal(programTableRepresentatives([object, twin]).representatives.length, 1, 'same program, one compile');
+  assert.throws(() => programKeyTable({ entries: [] }), /live producer subjects/);
 });
 
 function lightCensus(scene) {

@@ -15,7 +15,6 @@
 import * as THREE from 'three';
 import { protectSharedGpuResource } from './residencyManager.js';
 import { NOCTURNE_GPU_POINTS } from './nocturne/bridge.js';
-import { MATERIAL_ABI_ROLE } from './materialAbi.js';
 import { cloneMaterialPreservingUserData } from './userDataClone.js';
 import { openingProgramSubjectKey } from './openingSubmissionPlan.js';
 
@@ -507,63 +506,6 @@ export const PROGRAM_KEY_INPUTS = Object.freeze({
   fog: 'exp2', // scene.fog is one FogExp2; only colour and density change
   shadowMapEnabled: true,
 });
-export const PROGRAM_KEY_BUDGET = 40; // I16: 28-40 programs
-
-export const PROGRAM_KEY_KINDS = Object.freeze(['mesh', 'instanced', 'skinned', 'points', 'sprite']);
-const DEPTH_CASTER_KINDS = Object.freeze(['mesh', 'instanced', 'skinned']);
-
-function subjectGeometry(kind, vertexColors) {
-  if (kind === 'points' || kind === 'sprite') {
-    const points = new THREE.BufferGeometry();
-    points.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
-    if (vertexColors) points.setAttribute('color', new THREE.BufferAttribute(new Float32Array(3), 3));
-    return points;
-  }
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  if (vertexColors) {
-    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 3), 3));
-  }
-  if (kind === 'skinned') {
-    const count = geometry.attributes.position.count;
-    geometry.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(count * 4), 4));
-    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(count * 4), 4));
-  }
-  return geometry;
-}
-
-function subjectMaterial(role, kind, { transparent = false, vertexColors = false } = {}) {
-  if (role === MATERIAL_ABI_ROLE.TRANSPARENT_VFX) {
-    if (kind === 'points') {
-      return new THREE.PointsMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, vertexColors });
-    }
-    if (kind === 'sprite') {
-      return new THREE.SpriteMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    }
-    return new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, vertexColors });
-  }
-  if (kind === 'points' || kind === 'sprite') {
-    throw new Error(`programKeyTable: role "${role}" cannot be a ${kind}; only transparent_vfx is`);
-  }
-  if (role === MATERIAL_ABI_ROLE.GLASS) {
-    return new THREE.MeshPhysicalMaterial({
-      transmission: 0.6, thickness: 0.5, clearcoat: 1, transparent: true, opacity: 0.7, vertexColors,
-    });
-  }
-  return new THREE.MeshStandardMaterial({
-    transparent: transparent || role === MATERIAL_ABI_ROLE.DECAL_DAMAGE,
-    vertexColors: vertexColors || role === MATERIAL_ABI_ROLE.TERRAIN_PLACE,
-  });
-}
-
-function subjectObject(kind, geometry, material) {
-  if (kind === 'instanced') return new THREE.InstancedMesh(geometry, material, 1);
-  if (kind === 'skinned') return new THREE.SkinnedMesh(geometry, material);
-  if (kind === 'points') return new THREE.Points(geometry, material);
-  if (kind === 'sprite') return new THREE.Sprite(material);
-  if (kind === 'mesh') return new THREE.Mesh(geometry, material);
-  throw new Error(`programKeyTable: unknown object kind "${kind}"`);
-}
-
 /** The producer-side material subject key used by the opening census. */
 export function programKeyFor(material) {
   return openingProgramSubjectKey(material);
@@ -578,24 +520,37 @@ export function depthProgramKeyFor(object) {
 }
 
 /**
- * Producer material subjects use the same key space as the opening census. The legacy
- * role rows remain available until the veil is fed by the real producer set.
+ * The closed program list for a set of live producer subjects (the draw leaves an opening census
+ * walks). Keys are producer material subject keys, the same key space the opening census records.
+ * There are no synthetic role rows: a program is in the table because a real producer draws it.
  */
-export function programKeyTable(needSet, { shadows } = {}) {
+export function programKeyTable({ subjects } = {}) {
+  if (!Array.isArray(subjects)) throw new Error('programKeyTable: needs the live producer subjects');
   const keys = new Set();
-  if (needSet.subjects) {
-    for (const subject of needSet.subjects) {
-      const materials = Array.isArray(subject.material) ? subject.material : [subject.material];
-      for (const material of materials) {
-        const key = programKeyFor(material);
-        if (key) keys.add(key);
-      }
-    }
-  } else {
-    for (const entry of needSet.entries) {
-      const material = subjectMaterial(entry.role, entry.kind, entry);
-      keys.add(programKeyFor(material));
+  for (const subject of subjects) {
+    const materials = Array.isArray(subject && subject.material) ? subject.material : [subject && subject.material];
+    for (const material of materials) {
+      const key = programKeyFor(material);
+      if (key) keys.add(key);
     }
   }
   return [...keys].sort();
+}
+
+/**
+ * The table plus the fewest live subjects that, compiled, link every program in it (one
+ * representative per first-seen key, in census order). The loading veil compiles exactly these.
+ */
+export function programTableRepresentatives(subjects) {
+  const seen = new Set();
+  const representatives = [];
+  for (const subject of subjects || []) {
+    if (!subject) continue;
+    let fresh = false;
+    for (const key of programKeyTable({ subjects: [subject] })) {
+      if (!seen.has(key)) { seen.add(key); fresh = true; }
+    }
+    if (fresh) representatives.push(subject);
+  }
+  return { table: [...seen].sort(), representatives };
 }

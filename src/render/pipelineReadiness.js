@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { materialTextureFault } from './residencyManager.js';
+import { wallNowMs as unreadyGuardNowMs } from '../core/wallNow.js';
 import { currentResidencyContextGeneration } from './residencyManager.js';
 import {
   LEAN_PASS_OFFSCREEN,
@@ -14,6 +15,7 @@ import {
   proveAfterCleanDraw,
 } from './leanDrawProof.js';
 import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
+import { programTableRepresentatives } from './programCanon.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import {
   orientationDetachedHoldActive,
@@ -455,6 +457,8 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       const admitted = await submission;
       assertActive();
       if (admitted === false || admitted?.ok === false) throw new Error('opening submission admission failed');
+      await awaited(compileOpeningProgramTable(render, plan, { isActive }));
+      assertActive();
       startPhase('residency');
       const residency = Promise.resolve(render.prepareOpeningGpuResources({ required: true, isActive }));
       getLoadSession(render).promises.openingGpuResidency = residency;
@@ -559,6 +563,33 @@ async function waitForOpeningContextRebuild(loss, state, options, isTransitionCu
 
 const OPENING_PLAN_INCOMPLETE = 'OPENING_PLAN_INCOMPLETE';
 
+/**
+ * The veil's program step. The closed program table (programKeyTable) is read from the opening
+ * plan's live producer subjects, the same draw leaves the opening census keys; one representative
+ * per table key is issued through the live render-graph post route and all are awaited together,
+ * so every program the first picture's producers draw is linked before the veil lifts. Programs
+ * the submission drain already linked are cache hits. Records the receipt on the load census.
+ */
+export async function compileOpeningProgramTable(render, plan, { isActive } = {}) {
+  const subjects = plan && Array.isArray(plan.compileSubjects) ? plan.compileSubjects : [];
+  const { table, representatives } = programTableRepresentatives(subjects);
+  const receipt = { table: table.length, issued: 0, incomplete: 0, skipped: false };
+  const camera = render && render.camera;
+  const scene = render && render.scene;
+  if (!render || typeof render._compilePostRoute !== 'function' || !camera || !scene) {
+    receipt.skipped = true;
+  } else {
+    const issued = representatives.map((subject) => Promise.resolve(
+      render._compilePostRoute('renderGraph', subject, camera, scene, { isActive }),
+    ));
+    receipt.issued = issued.length;
+    const results = await Promise.all(issued);
+    receipt.incomplete = results.filter((result) => result && result.incomplete === true).length;
+  }
+  try { getLoadSession(render).census.programTable = receipt; } catch (_) { /* receipt only */ }
+  return receipt;
+}
+
 /** Retry the opening gate once within its original transition. */
 export async function waitForOpeningFirstPictureWithSingleOwnerRetry(state, options = {}) {
   const isTransitionCurrent = () => {
@@ -658,6 +689,8 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
     if (submission === false || submission?.ok === false) {
       throw new Error('mobile opening submission admission failed');
     }
+    await compileOpeningProgramTable(render, plan, { isActive });
+    assertActive();
     const residency = Promise.resolve(render.prepareOpeningGpuResources({ required: true, isActive }));
     if (strict) getLoadSession(render).promises.openingGpuResidency = residency;
     const resources = await residency;
@@ -3184,12 +3217,6 @@ const drawGuardContextBindings = new WeakMap();
 /** Rebind the installed color guard before a replacement context admits any programs. */
 export function rebindUnreadyDrawableGuardContext(renderer) {
   drawGuardContextBindings.get(renderer)?.();
-}
-
-function unreadyGuardNowMs() {
-  return (typeof performance !== 'undefined' && typeof performance.now === 'function')
-    ? performance.now()
-    : Date.now();
 }
 
 function hasPresentedColorDraw(object) {
