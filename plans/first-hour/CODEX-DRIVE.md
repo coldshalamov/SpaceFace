@@ -7,7 +7,6 @@ edits it while managers run, and the newest version wins.
 ## Lead notes (newest first; they override anything below)
 
 - **12-11 02:05: check:sim green at cbe1d19b91c.** Goldens re-recorded after the overnight sim ports (47-A 260853ef…, all 17 behaviour-lock replays deterministic). Never run `git add -N` or `git add .`: a stray intent-to-add of 387 files was cleaned up at 02:05.
-- **12-11 01:51: check:sim green at cbe1d19b91c.** Goldens re-recorded after the overnight sim ports.
 
 - **12-11 01:40: terra packets. Learned overnight (Manager R).**
   - Terra stops early on big tier-3 packets and reports a plan instead of code. Every terra build packet carries
