@@ -16,3 +16,7 @@
 - **Budget:** 75 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-boot-save-input-09-programs-one-compile-gate, fh2-engine-render-archetype-load-step
 - **Wave:** 3
+
+## Changed approach (12-11 04:20)
+
+Terra stopped (4.3 min, no code): the archetype load step this gate reads is not live on the default launch (BODIES_LEAN_DEFAULT is false in src/render/instanceLayer/leanBodies.js, so sectorArchetypeBank skips the bodies step and the loader reports only aggregate counts). Prerequisite before retrying: make the archetype load step expose the required opening hull ids and per-hull built/failed state on both default doors, with the bodies step running by default. Then wire requiredShipMeshes. Files then also include src/render/sectorArchetypeBank.js and the renderer owner of the placeholder path.
