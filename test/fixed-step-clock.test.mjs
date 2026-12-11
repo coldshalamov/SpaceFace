@@ -9,11 +9,11 @@ import {
 // production (engine.clock-fixedstep). The traces are wall-time scripts fed to a pure
 // clock; no simulation boots.
 
-test('constants pin the production rules: 60 Hz fixed step, 3-tick debt cap, 14 ms budget', () => {
+test('constants pin the production rules: 60 Hz fixed step, 250 ms debt cap, 14 ms budget', () => {
   assert.equal(TICKS_PER_SECOND, 60);
   assert.equal(SIM_DT, 1 / 60);
-  assert.equal(MAX_DEBT_TICKS, 3);
-  assert.equal(MAX_DEBT_SECONDS, 3 / 60);
+  assert.equal(MAX_DEBT_TICKS, 15);
+  assert.equal(MAX_DEBT_SECONDS, 15 / 60);
   assert.equal(CLOCK_WORK_BUDGET_MS, 14);
 });
 
@@ -29,27 +29,27 @@ test('steady trace: one frame of wall time owes exactly one step, nothing sheds'
   assert.ok(clock.accumulator < SIM_DT, 'no compounding residue at steady state');
 });
 
-test('a 200 ms stall sheds the backlog to the 3-tick cap and honors only the capped debt', () => {
+test('a 200 ms stall carries debt and executes four ticks', () => {
   const clock = new FixedStepClock();
-  clock.accrue(200, 1); // twelve ticks of wall time in one interval
+  clock.accrue(200, 1);
   const { steps, shedSteps } = clock.takeSteps({ capTicks: 4 });
-  assert.equal(shedSteps, 9, 'the cap is hard: nine of twelve owed ticks are lost time, never replayed');
-  assert.equal(steps, 3, 'only the 3-tick capped debt executes');
-  assert.ok(clock.accumulator < SIM_DT, 'no debt survives the batch');
+  assert.equal(shedSteps, 0);
+  assert.equal(steps, 4);
+  assert.ok(Math.abs(clock.accumulator - 8 * SIM_DT) < 1e-12);
 });
 
-test('debt shed at 3: exactly at the cap nothing sheds, one tick beyond it sheds the overflow', () => {
+test('debt shed at 250 ms: exactly at the cap nothing sheds, one tick beyond it sheds the overflow', () => {
   const atCap = new FixedStepClock();
   atCap.accrue(MAX_DEBT_SECONDS * 1000, 1);
   const exact = atCap.takeSteps({ capTicks: 4 });
   assert.equal(exact.shedSteps, 0, 'debt exactly at the cap is honored, not shed');
-  assert.equal(exact.steps, 3);
+  assert.equal(exact.steps, 4);
 
   const beyond = new FixedStepClock();
   beyond.accrue((MAX_DEBT_SECONDS + SIM_DT) * 1000, 1);
   const over = beyond.takeSteps({ capTicks: 4 });
   assert.equal(over.shedSteps, 1, 'only the overflow beyond the cap is shed');
-  assert.equal(over.steps, 3);
+  assert.equal(over.steps, 4);
 });
 
 test('scale zero owes nothing; fractional scale accrues proportionally', () => {

@@ -2617,6 +2617,7 @@ export function createSimLaneRuntime({
 
   // The 'post' items of one turn, in the legacy order: acks, the clock, the worker's diagnostics,
   // then the applied-command watermark (it releases the command flight) and the directive flush.
+  let observedPaceShedEpisodes = 0;
   function applyLeanPost(d) {
     if (!d) return;
     if (Array.isArray(d.rpcAcks) && d.rpcAcks.length) {
@@ -2642,7 +2643,14 @@ export function createSimLaneRuntime({
     }
     if (Number.isSafeInteger(d.stateTick)) lastShippedTick = d.stateTick;
     if (Number.isFinite(d.clockAccumulator)) state.accumulator = Math.max(0, d.clockAccumulator);
-    if (d.clockDiagnostics && typeof d.clockDiagnostics === 'object') noteWorkerClockDiagnostics(d.clockDiagnostics);
+    if (d.clockDiagnostics && typeof d.clockDiagnostics === 'object') {
+      const episodes = d.clockDiagnostics.shedEpisodes;
+      if (Number.isSafeInteger(episodes) && episodes > observedPaceShedEpisodes) {
+        state.paceShedSequence = (state.paceShedSequence || 0) + 1;
+      }
+      if (Number.isSafeInteger(episodes)) observedPaceShedEpisodes = episodes;
+      noteWorkerClockDiagnostics(d.clockDiagnostics);
+    }
     if (d.systemProfile && typeof d.systemProfile === 'object') workerSystemProfile = d.systemProfile;
     if (d.work && typeof d.work === 'object') {
       const w = d.work;

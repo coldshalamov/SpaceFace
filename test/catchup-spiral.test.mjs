@@ -30,7 +30,7 @@ test('HUD and voice skip only on extra catch-up steps', () => {
   assert.equal(shouldSkipSystemThisStep('physics', extra), false);
 });
 
-test('fixed-step advance sheds whole overdue ticks beyond the cap and preserves the sub-tick phase', () => {
+test('fixed-step advance carries overdue ticks up to the debt cap', () => {
   // Characterized from the deleted page-thread runner tests: this math is
   // shipping (the worker lane's clock consumes it), so the cases move here
   // through the loop facade instead of dying with the runner.
@@ -41,7 +41,7 @@ test('fixed-step advance sheds whole overdue ticks beyond the cap and preserves 
     { accumulator: LOOP_FIXED_DT * 0.75, frameDt: 0.2, timeScale: 0, steps: 0, shedSteps: 0, shedBacklog: false, remainder: LOOP_FIXED_DT * 0.75 },
     { accumulator: 0, frameDt: LOOP_FIXED_DT, timeScale: 1, steps: 1, shedSteps: 0, shedBacklog: false, remainder: 0 },
     { accumulator: LOOP_FIXED_DT * 0.25, frameDt: LOOP_FIXED_DT * 3, timeScale: 1, steps: 3, shedSteps: 0, shedBacklog: false, remainder: LOOP_FIXED_DT * 0.25 },
-    { accumulator: 0, frameDt: LOOP_FIXED_DT * 10.25, timeScale: 1, steps: 4, shedSteps: 6, shedBacklog: true, remainder: LOOP_FIXED_DT * 0.25 },
+    { accumulator: 0, frameDt: LOOP_FIXED_DT * 10.25, timeScale: 1, steps: 4, shedSteps: 0, shedBacklog: false, remainder: LOOP_FIXED_DT * 6.25 },
   ];
   for (const sample of cases) {
     let stepped = 0;

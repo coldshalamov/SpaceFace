@@ -1723,10 +1723,8 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     steps = Math.min(LOCAL_MAX_STEPS, explicitSteps);
   } else if (continueAdmissionReady == null && localClock.active && localClock.scale > 0 && !continueAdmissionHeld()) {
     accrueLocalClockElapsed(elapsedMs, now);
-    // Hard cap only: a spike longer than the cap is one honest pause, never a replayed backlog.
-    // Lean runs free: up to LOCAL_MAX_STEPS catch-up steps per wake (still inside the work budget).
-    // Legacy keeps its two-step batches.
-    const catchUpCap = lean.enabled ? LOCAL_MAX_STEPS : 2;
+    // Both worker transports use the shared four-step, bounded-debt clock.
+    const catchUpCap = 4;
     const taken = fixedClock.takeSteps({ capTicks: catchUpCap });
     steps = taken.steps;
     shedSteps = taken.shedSteps;
@@ -1847,6 +1845,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     directiveTicks: localClock.directiveTick,
     steps: localClock.stepCount,
     shedSteps: localClock.shedStepCount,
+    shedEpisodes: fixedClock.shedEpisodes,
     longGaps: localClock.longGaps.slice(),
     budgetDeferredSteps: localClock.budgetDeferredStepCount,
     detailDirectives: localClock.detailDirectives,

@@ -3,13 +3,16 @@ import { readTimeEffectScale } from '../core/timeEffects.js';
 // One short edge pulse for each change in the shared pace request.
 export function createPacePresentation(state, doc = globalThis.document) {
   let active = false;
+  let shedSequence = state.paceShedSequence || 0;
   let remaining = 0;
   let edge = null;
   return {
     frame(dt) {
       const next = state.mode === 'flight' && readTimeEffectScale(state, 'runtime:pace-assist') < 1;
-      if (next !== active) {
+      const shed = state.paceShedSequence || 0;
+      if (next !== active || shed !== shedSequence) {
         active = next;
+        shedSequence = shed;
         remaining = 0.55;
       }
       if (remaining > 0 && !edge && doc?.body) {

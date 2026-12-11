@@ -1,5 +1,6 @@
 // Main-thread simulation owner. Keeps the authoritative fixed-step policy separate from presentation
 // scheduling so a later transport change does not need to rediscover tick, backlog, or ordering rules.
+import { FixedStepClock } from './clock.js';
 import { createInputCommandSnapshotQueue } from './inputCommandSnapshot.js';
 import { registerLaneRpcHandler } from './simLaneCommands.js';
 import { shouldSkipFullTickSystems } from './presentationFreeze.js';
@@ -8,20 +9,8 @@ import { createLocalCombatPublication } from '../runtime/localCombatPublication.
 
 export const LOOP_FIXED_DT = 1 / 60;
 export const MAX_CATCHUP_STEPS = 4;
-// A SLOW FRAME RATE IS NOT A HITCH. Four catch-up steps cover every callback down to 15 fps at
-// full realtime (and ~10–12 fps with one shed tick): a 30 fps frame owes two ticks and gets two.
-// Capping those frames (the old one-step cap after a late present, two after any frame over
-// 33 ms, or treating every soft-GPU ~83 ms callback as a hitch) did not make the picture arrive
-// sooner — drawing is the cost on those machines, not the sim — it ran the whole game at
-// 40–65 % speed exactly where it was already struggling.
-//
-// A hitch is a callback that arrives more than HITCH_FRAME_TICKS late (GC, a long task, a blocked
-// present): the picture was frozen and the pilot could not steer. Replaying all of that time
-// would teleport the ship through whatever was ahead of it, so a hitch resumes the world two
-// ticks on and the rest of the debt is shed. Threshold stays above MAX_CATCHUP_STEPS so every
-// frame the catch-up ceiling can fully serve is classified as a slow frame, never a hitch.
-// 6.5 ticks (~108 ms) keeps soft-GPU sustained ~12 fps (and down through ~10 fps) on the slow
-// path; a true spike (120 ms+ in continuity / crucible) still sheds.
+// Legacy hitch classification remains available to diagnostics; pacing keeps the full
+// catch-up ceiling and lets the shared clock bound the debt.
 export const HITCH_FRAME_TICKS = 6.5;
 export const HITCH_CATCHUP_STEPS = 2;
 
@@ -31,17 +20,14 @@ export function isHitchFrame(frameDt, fixedDt = LOOP_FIXED_DT) {
   return Number.isFinite(frameDt) && frameDt > dt * HITCH_FRAME_TICKS;
 }
 
-/**
- * Step cap for this callback's simulation advance.
- * Steady frames keep the full catch-up ceiling (real-time down to 15 fps); a hitch sheds to two.
- */
+/** Step cap for this callback, including after a hitch. */
 export function frameSimStepCap({
   frameDt = 0,
   fixedDt = LOOP_FIXED_DT,
   maxSteps = MAX_CATCHUP_STEPS,
 } = {}) {
   const configured = Math.max(1, Math.floor(Number.isFinite(maxSteps) ? maxSteps : MAX_CATCHUP_STEPS));
-  return isHitchFrame(frameDt, fixedDt) ? Math.min(configured, HITCH_CATCHUP_STEPS) : configured;
+  return configured;
 }
 
 const DEFAULT_COMPLETED_TICK_CAPACITY = 8;
@@ -54,6 +40,7 @@ export function advanceFixedTimestep(
   out = null,
   dt = LOOP_FIXED_DT,
   maxSteps = MAX_CATCHUP_STEPS,
+  clock = new FixedStepClock(),
 ) {
   const result = out || { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
   result.steps = 0;
@@ -64,29 +51,18 @@ export function advanceFixedTimestep(
   const scale = Number.isFinite(timeScale) ? timeScale : 0;
   const frameSeconds = Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0;
   const fixedDt = Number.isFinite(dt) && dt > 0 ? dt : LOOP_FIXED_DT;
-  // Hard cap stays at MAX_CATCHUP_STEPS (4): enough for ~15–30 fps presentation catch-up, not
-  // an unbounded spiral. Whole-step debt beyond the cap is shed while keeping sub-step remainder
-  // so the next frame can resume at the correct 60 Hz phase without wall-clock/RNG dependence.
-  const stepCap = Math.max(1, Math.floor(Number.isFinite(maxSteps) ? maxSteps : MAX_CATCHUP_STEPS));
   if (!(scale > 0)) return result;
-
-  result.accumulator += frameSeconds * scale;
-  while (result.accumulator >= fixedDt && result.steps < stepCap) {
+  clock.accumulator = result.accumulator;
+  clock.accrue(frameSeconds * 1000, scale);
+  const taken = clock.takeSteps({ capTicks: maxSteps });
+  while (result.steps < taken.steps) {
     if (step(fixedDt) === false) break;
-    result.accumulator -= fixedDt;
     result.steps++;
   }
-
-  if (result.accumulator >= fixedDt) {
-    // Drop overdue whole ticks but retain the sub-tick phase. Resetting all the way to zero creates
-    // an avoidable long interval before the next sim step after a hitch. Accounting is explicit:
-    // shedSteps = floor(acc/dt) whole fixed ticks discarded; remainder stays for interpolation.
-    const wholeLeft = Math.floor(result.accumulator / fixedDt);
-    const remainder = result.accumulator - wholeLeft * fixedDt;
-    result.shedSteps = wholeLeft;
-    result.accumulator = remainder < 1e-12 || fixedDt - remainder < 1e-12 ? 0 : remainder;
-    result.shedBacklog = true;
-  }
+  clock.accumulator += (taken.steps - result.steps) * fixedDt;
+  result.accumulator = clock.accumulator;
+  result.shedSteps = taken.shedSteps;
+  result.shedBacklog = taken.shedSteps > 0;
   return result;
 }
 
@@ -215,6 +191,7 @@ export function createSimulationRunner(state, registry, deps = {}) {
     () => createCompletedTickRecord(),
   );
   const advanceResult = { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
+  const fixedClock = new FixedStepClock();
   let completedRead = 0;
   let completedWrite = 0;
   let completedCount = 0;
@@ -675,6 +652,7 @@ export function createSimulationRunner(state, registry, deps = {}) {
       if (effectiveStepCap < maxSteps) recoveryCappedAdvanceCount++;
       state.simCatchupIndex = 0;
       const continueHeld = localCombat?.continueAdmissionHeld();
+      const previousEpisodes = fixedClock.shedEpisodes;
       advanceFixedTimestep(
         continueHeld ? 0 : state.accumulator,
         continueHeld ? 0 : frameDt,
@@ -683,7 +661,9 @@ export function createSimulationRunner(state, registry, deps = {}) {
         advanceResult,
         fixedDt,
         effectiveStepCap,
+        fixedClock,
       );
+      if (fixedClock.shedEpisodes > previousEpisodes) state.paceShedSequence = (state.paceShedSequence || 0) + 1;
       advanceResult.stepCap = effectiveStepCap;
       advanceResult.catchupPresentationSkips = Math.max(0, (advanceResult.steps | 0) - 1);
       state.accumulator = advanceResult.accumulator;

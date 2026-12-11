@@ -1,6 +1,5 @@
 // One pure fixed-step clock, extracted from the worker host (engine.clock-fixedstep).
-// The arithmetic is bit-identical to the production rules it replaces: a hard debt cap
-// of 3 ticks (the world loses time it cannot compute instead of replaying a backlog),
+// The clock bounds catch-up debt while keeping a short backlog for recovery.
 // a 14 ms directive work budget, and deadline scheduling that skips missed deadlines in
 // one bounded jump rather than spinning zero-delay catch-up turns. Pacing only: which
 // steps run, and their order, is unchanged, so determinism and the replay golden hold.
@@ -23,12 +22,10 @@ export function nowMs() {
 // Explicit-step directives carry no budget and always run exactly the steps requested.
 export const CLOCK_WORK_BUDGET_MS = 14;
 
-// ONE WORLD CLOCK: the ordinary clock carries at most a few ticks of debt. When the
-// simulation cannot keep up, the world LOSES the time (it runs slow, all layers
-// together) instead of banking up to a second of it and replaying that at two steps a
-// wake — the fast-forward after a slow patch.
-export const MAX_DEBT_TICKS = 3;
+// Carry at most 250 ms of simulation debt and execute at most four ticks per wake.
+export const MAX_DEBT_TICKS = 15;
 export const MAX_DEBT_SECONDS = MAX_DEBT_TICKS / TICKS_PER_SECOND;
+export const MAX_CLOCK_STEPS = 4;
 
 // Keep timer wakeups on the fixed-step deadline rather than adding a full interval
 // after every asynchronous authoritative tick. A late callback (or a long tick) skips
@@ -55,6 +52,8 @@ export class FixedStepClock {
     // Ticks the wall clock has owed while active — stepped vs owed is the sim/wall
     // numerator and denominator the lane attributes.
     this.owedTicks = 0;
+    this.shedEpisodes = 0;
+    this.shedding = false;
   }
 
   // Close an elapsed wall interval at the given time scale: the owed sim seconds
@@ -71,14 +70,18 @@ export class FixedStepClock {
   // Returns { steps, shedSteps } — the steps to execute now and the steps the world
   // lost to the cap. Step sequence is unchanged; only how steps group into batches.
   takeSteps({ capTicks } = {}) {
-    const cap = Number.isSafeInteger(capTicks) && capTicks > 0 ? capTicks : 1;
+    const cap = Math.min(MAX_CLOCK_STEPS, Number.isSafeInteger(capTicks) && capTicks > 0 ? capTicks : 1);
     let steps = 0;
     let shedSteps = 0;
     if (this.accumulator > MAX_DEBT_SECONDS) {
       shedSteps = Math.max(0, Math.ceil(
         (this.accumulator - MAX_DEBT_SECONDS) / SIM_DT - 1e-9,
       ));
-      this.accumulator -= shedSteps * SIM_DT;
+      this.accumulator = MAX_DEBT_SECONDS;
+    }
+    if (shedSteps > 0 && !this.shedding) {
+      this.shedding = true;
+      this.shedEpisodes++;
     }
     while (this.accumulator + 1e-12 >= SIM_DT && steps < cap) {
       this.accumulator -= SIM_DT;
@@ -87,6 +90,7 @@ export class FixedStepClock {
     if (this.accumulator < 1e-12) {
       this.accumulator = 0;
     }
+    if (!shedSteps && this.accumulator < SIM_DT) this.shedding = false;
     return { steps, shedSteps };
   }
 
@@ -106,6 +110,7 @@ export class FixedStepClock {
   // A pause or epoch boundary preserves only the sub-tick phase. Whole-step debt from
   // the previous flight interval must not execute after a hidden or paused interval.
   resetPhase() {
+    this.shedding = false;
     this.accumulator %= SIM_DT;
     if (this.accumulator < 1e-12 || SIM_DT - this.accumulator < 1e-12) {
       this.accumulator = 0;
