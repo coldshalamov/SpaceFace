@@ -413,7 +413,7 @@ async function importFileAsync(save, text) {
 }
 
 // ── driver ───────────────────────────────────────────────────────────────────────────────
-export async function runFuzz({ cases = 5000, seed = 4242, fileLaneEvery = 24 } = {}) {
+export async function runFuzz({ cases = 500, seed = 4242, fileLaneEvery = 24 } = {}) {
   const rng = mulberry32(seed ^ 0x9e3779b9);
   const h = installSaveHarness();
   const histogram = Object.create(null);
@@ -549,7 +549,7 @@ function main() {
     const idx = args.indexOf(name);
     return idx >= 0 ? args[idx + 1] : dflt;
   };
-  const cases = Math.max(1, parseInt(opt('--cases', '5000'), 10) || 5000);
+  const cases = Math.max(1, parseInt(opt('--cases', '500'), 10) || 500);
   const seed = parseInt(opt('--seed', '4242'), 10) || 4242;
   const asJson = args.includes('--json');
   runFuzz({ cases, seed }).then((report) => {

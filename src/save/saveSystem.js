@@ -1471,9 +1471,9 @@ export const save = {
     const state = this.state;
     return saveSectionTable('slot', this).map((section) => {
       const nested = nestedSaveSections(section.key, this);
-      if (!nested.length) return [section.key, () => section.capture(this, state)];
+      if (!nested.length) return [section.key, () => captureSaveSection(section, this, state)];
       return [section.key, () => {
-        const value = section.capture(this, state);
+        const value = captureSaveSection(section, this, state);
         for (const child of nested) foldNestedSection(this, state, value, child);
         return value;
       }];
@@ -1492,6 +1492,17 @@ export const save = {
     return physics;
   },
 
+  capture() {
+    try { return { ok: true, data: this.serializeData() }; }
+    catch (error) { return { ok: false, failedSections: error.failedSections || [] }; }
+  },
+
+  _reportCaptureFailure(error, slot) {
+    if (!error?.failedSections?.length) return;
+    this.bus?.emit('save:failed', { slot, failedSections: error.failedSections,
+      section: error.failedSections[0], textKey: 'save.sectionFailed' });
+  },
+
   serializeData() {
     const it = this._serializeDataSteps();
     let r;
@@ -1506,7 +1517,7 @@ export const save = {
     // sections with no label ride in the same turn as the one before (the physical capture must
     // stay in one turn: it shares live entity references, attachment ids and solver handles).
     for (const section of saveSectionTable('slot', this)) {
-      data[section.key] = section.capture(this, state);
+      data[section.key] = captureSaveSection(section, this, state);
       if (section.phase) {
         if (typeof section.phase === 'string') yield section.phase;
         else yield* section.phase;
@@ -1988,8 +1999,7 @@ export const save = {
         // copied from live state. Preserve the defensive clone for every unmarked subsystem.
         return sys.saveSnapshotOwned === true ? snapshot : clonePlain(snapshot);
       } catch (err) {
-        if (this._rollbackCaptureActive) throw err;
-        console.error('[save] serialize ' + name, err);
+        throw err;
       }
     }
     return null;
@@ -2209,6 +2219,7 @@ export const save = {
       const prior = this._readIndex()[slot] || {};
       stampSlotCard(envelope, options, prior);
     } catch (err) {
+      this._reportCaptureFailure(err, slot);
       console.error('[save] serialize failed', err);
       const timing = this._saveTiming({ slot, reason, autosave, started, serializeMs, ok: false, failure: 'serialize_failed' });
       this._recordSaveTiming(timing);
@@ -2399,6 +2410,7 @@ export const save = {
         const rr = abortReason();
         if (rr) return fail(rr);
         if (err?.code === 'jump_in_progress') return fail(err.code);
+        this._reportCaptureFailure(err, slot);
         console.error('[save] serialize failed', err);
         return fail('serialize_failed');
       }
@@ -2656,24 +2668,12 @@ export const save = {
     if (previousPrepared && previousPrepared.ok) {
       try {
         this._setBlobKey(recoveryKey, previousRaw);
+        if (localStorage.getItem(recoveryKey) !== previousRaw) throw new Error('recovery verification failed');
         backupCreated = true;
         recoveryGone = false;
       }
       catch (err) {
-        if (err && err.name === 'QuotaExceededError') {
-          // The rotation doubles this slot's footprint only transiently; the stale recovery
-          // copy is the cheapest thing to free. Sacrifice it and retry once — a lost backup
-          // beats a lost save. If it still will not fit, proceed to the primary write: the
-          // read-back verify + rollback below protects the previous primary either way.
-          try { this._removeBlobKey(recoveryKey); recoveryGone = true; } catch (_) { /* keep going */ }
-          try {
-            this._setBlobKey(recoveryKey, previousRaw);
-            backupCreated = true;
-            recoveryGone = false;
-          } catch (_) { /* recovery sacrificed; primary still owns the save */ }
-        } else {
-          return { ok: false, reason: 'backup_write_failed', bytes: json.length, stringifyMs, storageMs, indexMs };
-        }
+        return { ok: false, reason: 'backup_write_failed', bytes: json.length, stringifyMs, storageMs, indexMs };
       }
     }
 
@@ -2712,8 +2712,7 @@ export const save = {
         }
         if (!fitted) {
           // A damaged primary has no authority to spend its surviving recovery generation.
-          if (previousPrepared?.ok) { try { this._removeBlobKey(recoveryKey); recoveryGone = true; } catch (_) {} }
-          backupCreated = false;
+          // Keep the recovery generation until the new primary is verified.
           try {
             const t = nowMs();
             this._setBlobKey(primaryKey, json);
@@ -4548,6 +4547,7 @@ export const save = {
       }
     } catch (error) {
       capture.captureEndedAtMs = workNowMs();
+      this._reportCaptureFailure(error, AUTOSAVE_SLOT);
       console.error('[save] autosave capture failed', error);
       return this._failAutosave(job, 'serialize_failed', capture, workNowMs() - started);
     }
@@ -5123,6 +5123,7 @@ export const save = {
         return this._failAutosave(job, 'save_size_limit', null, workNowMs() - sliceStarted);
       }
     } catch (err) {
+      this._reportCaptureFailure(err, AUTOSAVE_SLOT);
       console.error('[save] autosave snapshot failed', err);
       const snapshotSliceMs = workNowMs() - sliceStarted;
       const timing = this._saveTiming({
@@ -5612,24 +5613,13 @@ export const save = {
       const recoveryKey = AUTOSAVE_RECOVERY_KEY;
       try {
         this._setBlobKey(recoveryKey, tx.previousRaw);
+        if (localStorage.getItem(recoveryKey) !== tx.previousRaw) throw new Error('recovery verification failed');
         tx.recoveryWritten = true;
       } catch (error) {
-        if (error && error.name === 'QuotaExceededError') {
-          // Sacrifice the stale recovery copy and retry once — a lost backup beats a lost
-          // save. If it still will not fit, continue to the primary write; the read-back
-          // verify + rollback in _autosaveReadback protects the previous primary either way.
-          try { this._removeBlobKey(recoveryKey); tx.recoveryGone = true; } catch (_) { /* keep going */ }
-          try {
-            this._setBlobKey(recoveryKey, tx.previousRaw);
-            tx.recoveryWritten = true;
-            tx.recoveryGone = false;
-          } catch (_) { /* sacrificed — the mirror patch ships the tombstone */ }
-        } else {
-          const failureMs = workNowMs() - started;
-          tx.backupMs += failureMs;
-          this._pushAutosaveSlice(tx, 'storage_write_backup_error', failureMs);
-          return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'backup_write_failed' });
-        }
+        const failureMs = workNowMs() - started;
+        tx.backupMs += failureMs;
+        this._pushAutosaveSlice(tx, 'storage_write_backup_error', failureMs);
+        return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'backup_write_failed' });
       }
     }
     const sliceMs = workNowMs() - started;
@@ -10372,9 +10362,19 @@ function trimSaveMemory(snapshot, maxBytes, fields, repair) {
 
 // Deep-clone to plain JSON, stripping functions / Maps / Sets / THREE objects and sanitizing
 // non-finite numbers (NaN/Infinity → 0) so JSON round-trips cleanly (§ risks: serialization purity).
+function captureSaveSection(section, save, state) {
+  try { return section.capture(save, state); }
+  catch (cause) {
+    if (cause?.failedSections?.length) throw cause;
+    const error = new Error('Save section capture failed', { cause });
+    error.failedSections = [section.key];
+    throw error;
+  }
+}
+
 function foldNestedSection(save, state, host, section) {
   if (!host || typeof host !== 'object') return;
-  const value = section.capture(save, state);
+  const value = captureSaveSection(section, save, state);
   if (value !== undefined) host[section.key] = value;
 }
 
