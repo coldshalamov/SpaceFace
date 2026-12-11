@@ -15925,5 +15925,26 @@
     "playerValue": 2,
     "risk": 3,
     "perfStage": 2
+  },
+  {
+    "id": "fh2-feel-environment-cryo-frost-overlay",
+    "title": "Frost builds on the player hull in a Cryo freeze channel and melts in a warm lee",
+    "area": "feel-environment",
+    "side": "look",
+    "kind": "polish",
+    "brief": "plans/first-hour/briefs/fh2.feel-environment.cryo-frost-overlay.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/arenaSets/spaceStageSet.js",
+      "src/render/arenaSets/cryoSet.js"
+    ],
+    "dependsOn": [
+      "fh2-feel-environment-cryo-warmth-read"
+    ],
+    "budgetMin": 90,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 2
   }
 ]
