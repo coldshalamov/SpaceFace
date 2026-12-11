@@ -14,7 +14,7 @@ import { wallNowMs } from './wallNow.js';
 /** Promise handles the pre-submit gate counts: it holds the first draw behind every unsettled one. */
 export const OPENING_ADMISSION_HANDLES = Object.freeze([
   'pipelinePrecompile', 'exactPipelineWarmup', 'openingSubmission', 'liveSceneCook',
-  'authoredGpuAdmission', 'openingGpuResidency', 'liveScenePresent', 'postOpeningPipelines',
+  'authoredGpuAdmission', 'requiredShipMeshes', 'openingGpuResidency', 'liveScenePresent', 'postOpeningPipelines',
 ]);
 
 // ---- Boot stage ledger: every launch names and times the waits a player sits through ----
@@ -32,6 +32,8 @@ export const BOOT_STEP_TABLE = Object.freeze({
   openingSubmission: { kind: 'compute', label: 'Setting the stage' },
   liveSceneCook: { kind: 'compile', label: 'Warming the lights' },
   authoredGpuAdmission: { kind: 'decode', label: 'Loading ships' },
+  requiredShipMeshes: { kind: 'decode', label: 'Building ships' },
+  'required-meshes': { kind: 'decode', label: 'Building ships' },
   openingGpuResidency: { kind: 'upload', label: 'Loading ships' },
   liveScenePresent: { kind: 'draw', label: 'Almost there' },
   postOpeningPipelines: { kind: 'compile', label: 'Compiling shaders' },
@@ -221,14 +223,15 @@ export function watchOpeningHandles(session, ledger = bootLedger) {
     // the span the older handle began, then begin a fresh one at the current clock. Without this,
     // begin would hand the new handle the old token (and the old start time), so the older handle
     // settling late would end the newer wait.
-    const prior = sessionTokens.get(key);
-    if (prior !== undefined) ledger.end(key, undefined, false, prior);
-    const token = ledger.begin(key);
+    const stage = key === 'requiredShipMeshes' ? 'required-meshes' : key;
+    const prior = sessionTokens.get(stage);
+    if (prior !== undefined) ledger.end(stage, undefined, false, prior);
+    const token = ledger.begin(stage);
     if (token === 0) continue; // capacity: no slot exists, so there is nothing to close
-    sessionTokens.set(key, token);
+    sessionTokens.set(stage, token);
     // The token makes a late settlement from an abandoned launch a no-op: it can only close the
     // span it began, never a later launch's reopened span for the same stage.
-    const settle = () => { ledger.end(key, undefined, true, token); };
+    const settle = () => { ledger.end(stage, undefined, true, token); };
     Promise.resolve(handle).then(settle, settle);
   }
 }
@@ -262,7 +265,7 @@ function createPromises() {
   return {
     pipelinePrecompile: null, exactPipelineWarmup: null, openingSubmission: null,
     postOpeningPipelines: null, liveSceneCook: null, authoredGpuAdmission: null,
-    openingGpuResidency: null, liveScenePresent: null, openingLiveSector: null,
+    requiredShipMeshes: null, openingGpuResidency: null, liveScenePresent: null, openingLiveSector: null,
   };
 }
 

@@ -627,6 +627,7 @@ import {
   beginOpeningCookLedger,
   createGpuResidencyAdmissionTracker,
   createOpeningLoadingAdmission,
+  admitRequiredOpeningShipMeshes,
   openingFirstPictureIsReady,
   openingLoadingModeResetAction,
   createPipelineAdmissionTracker,
@@ -8194,7 +8195,7 @@ const RENDER_STATE_REFERENCE_KEYS = Object.freeze([
   'gpuTimers', 'diagnostics', 'resetPostTelemetrySample', 'warmPostProcess',
   'compileObjectPipelines', 'prepareAuthoredGpuResidency', 'pendingAuthoredGpuResidency',
   'touchSubjectExactTarget', 'openingResourceContext',
-  'beginOpeningLoadingAdmission', 'isRequiredOpeningEntity', 'trackOpeningLoadingWork', 'resolveAuthoredReadinessRoot',
+  'beginOpeningLoadingAdmission', 'prepareRequiredOpeningShipMeshes', 'isRequiredOpeningEntity', 'trackOpeningLoadingWork', 'resolveAuthoredReadinessRoot',
   'releaseOpeningPresentationHold', 'cancelOpeningPresentationHold',
   'yieldToNextPresent', 'prepareOpeningFirstPicture',
   'captureOpeningSubmissionPlan', 'drainOpeningSubmissionPlan', 'captureOpeningPipelinePlan',
@@ -12218,6 +12219,25 @@ export const render = {
       // Subject compiles/uploads overlap library loading. The post-visual readiness gate
       // starts the broad sector cook once its composition prerequisites have committed.
       return ready;
+    };
+    state.render.prepareRequiredOpeningShipMeshes = ({ isActive }) => {
+      const cohort = getLoadSession(this).opening.loadingAdmission;
+      if (!cohort) throw new Error('opening ship roster is unavailable');
+      return admitRequiredOpeningShipMeshes(cohort, {
+        isActive,
+        rootFor: (entity) => this._meshes.get(entity.id),
+        isBound: (entity, root) => {
+          const current = resolveWorldPresentationEntity(state, entity.id);
+          return this._meshes.get(entity.id) === root && current?.mesh === root
+            && current.view?.root === root && root.parent === scene;
+        },
+        admit: async (entity, root) => {
+          await requestAuthoredUpgrade(root, renderer, scene, { admissionVisible: true, isActive });
+          if (root.userData?.authoredAssetState === 'authored-prepared') {
+            publishPreparedAuthoredBoundary(root);
+          }
+        },
+      });
     };
     let openingCohort = createOpeningAdmissionCohort();
     this._resetOpeningAdmissionCohort = () => {

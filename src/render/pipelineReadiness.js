@@ -142,6 +142,31 @@ export function createOpeningLoadingAdmission({ entities = [], isRequired = () =
   };
 }
 
+/** Admit the opening roster's actual ship boundaries before the picture is sealed. */
+export async function admitRequiredOpeningShipMeshes(cohort, { rootFor, isBound, admit, isActive = () => true }) {
+  const ships = cohort.entities().filter((entity) => entity.type === 'ship' && entity.alive !== false);
+  await Promise.all(ships.map(async (entity) => {
+    const root = rootFor(entity);
+    if (!root || !isBound(entity, root)) throw new Error(`opening ship ${entity.id} has no bound mesh`);
+    if (typeof root.userData?.requestAuthoredUpgrade === 'function') {
+      await admit(entity, root);
+      const status = root.userData?.authoredAssetState;
+      if (status !== 'authored' && status !== 'authored-with-cleanup-error') {
+        throw new Error(`opening ship ${entity.id} authored mesh failed (${status || 'unknown'})`);
+      }
+    }
+    if (['unavailable', 'fallback-after-error', 'cancelled-before-load'].includes(root.userData?.authoredAssetState)) {
+      throw new Error(`opening ship ${entity.id} authored mesh failed (${root.userData.authoredAssetState})`);
+    }
+    let drawable = false;
+    root.traverse?.((node) => { if (node.isMesh && node.geometry && node.material) drawable = true; });
+    if (!isActive() || !isBound(entity, root) || !drawable) {
+      throw new Error(`opening ship ${entity.id} has no drawable bound body`);
+    }
+  }));
+  return true;
+}
+
 const openingFirstPictureRuns = new WeakMap();
 const exactOpeningReceipts = new WeakMap();
 const openingSectorContextLosses = new WeakMap();
@@ -354,6 +379,14 @@ export function waitForOpeningFirstPicture(state, options = {}) {
     if (castLoad?.handle?.ready) {
       startPhase('cast-decode');
       await awaited(Promise.resolve(castLoad.handle.ready).catch(() => null));
+      assertActive();
+    }
+    if (typeof render.prepareRequiredOpeningShipMeshes === 'function') {
+      startPhase('required-meshes');
+      const requiredMeshes = Promise.resolve().then(() => render.prepareRequiredOpeningShipMeshes({ isActive }));
+      getLoadSession(render).promises.requiredShipMeshes = requiredMeshes;
+      watchOpeningHandles(getLoadSession(render));
+      await awaited(requiredMeshes);
       assertActive();
     }
     // Main calls this gate after its library and visual prerequisites. Per-subject work
