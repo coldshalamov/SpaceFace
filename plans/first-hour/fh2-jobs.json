@@ -15888,10 +15888,8 @@
     "seat": "lane",
     "files": [
       "src/world/activityRuntime.js",
-      "src/core/coreSystem.js",
-      "src/systems/tacticalAI.js",
-      "test/activity-classify-incremental.test.mjs",
-      "src/core/spatialQuery.js"
+      "src/systems/survivalWave.js",
+      "test/activity-classify-incremental.test.mjs"
     ],
     "dependsOn": [
       "fh2-perf-classify"
