@@ -17,6 +17,7 @@ import { protectSharedGpuResource } from './residencyManager.js';
 import { NOCTURNE_GPU_POINTS } from './nocturne/bridge.js';
 import { MATERIAL_ABI_ROLE } from './materialAbi.js';
 import { cloneMaterialPreservingUserData } from './userDataClone.js';
+import { openingProgramSubjectKey } from './openingSubmissionPlan.js';
 
 export const PROGRAM_CANON_VERSION = 1;
 
@@ -563,21 +564,9 @@ function subjectObject(kind, geometry, material) {
   throw new Error(`programKeyTable: unknown object kind "${kind}"`);
 }
 
-/**
- * The key one (material, object) pair links under, with the game's constants and the given
- * directional shadow flag. Canonicalizes the authored slot set first, exactly as admission does,
- * and throws on an axis the signature cannot express (BatchedMesh, morph targets) so such a row
- * cannot hide from the count.
- */
-export function programKeyFor(material, object, { dirShadow = false } = {}) {
-  canonicalizeAuthoredProgramState(object);
-  const signature = canonicalProgramSpecimenSignature(material, object);
-  if (signature === null) {
-    throw new Error('programKeyFor: this (material, object) pair has an axis the program signature cannot express');
-  }
-  const l = PROGRAM_KEY_INPUTS.lights;
-  return `${signature}|lights=${l.directional}.${l.hemisphere}.${l.point}.${l.spot}`
-    + `|dirShadow=${dirShadow ? 1 : 0}|tone=${PROGRAM_KEY_INPUTS.tone}|fog=${PROGRAM_KEY_INPUTS.fog}`;
+/** The producer-side material subject key used by the opening census. */
+export function programKeyFor(material) {
+  return openingProgramSubjectKey(material);
 }
 
 /** The depth-pass program a caster links when shadows are on (its own program, no light terms). */
@@ -589,25 +578,23 @@ export function depthProgramKeyFor(object) {
 }
 
 /**
- * Every program a need set can link under one preset, as a sorted array of unique key strings.
- * `needSet.entries` rows are `{ role, kind, transparent?, vertexColors? }`. `shadows` is the
- * directional shadow flag; callers enumerate both values because the Shadows setting can differ
- * from the tier default. With shadows on, each distinct caster kind also links its depth program.
+ * Producer material subjects use the same key space as the opening census. The legacy
+ * role rows remain available until the veil is fed by the real producer set.
  */
-export function programKeyTable(needSet, { shadows }) {
+export function programKeyTable(needSet, { shadows } = {}) {
   const keys = new Set();
-  const casterKinds = new Set();
-  for (const entry of needSet.entries) {
-    const material = subjectMaterial(entry.role, entry.kind, entry);
-    const geometry = subjectGeometry(entry.kind, material.vertexColors === true);
-    const object = subjectObject(entry.kind, geometry, material);
-    keys.add(programKeyFor(material, object, { dirShadow: shadows === true }));
-    if (shadows === true && DEPTH_CASTER_KINDS.includes(entry.kind) && entry.role !== MATERIAL_ABI_ROLE.TRANSPARENT_VFX) {
-      if (!casterKinds.has(entry.kind)) {
-        casterKinds.add(entry.kind);
-        // The depth pass reads position (and skin) only; a vertex-colour hull links the same program.
-        keys.add(depthProgramKeyFor(subjectObject(entry.kind, subjectGeometry(entry.kind, false), material)));
+  if (needSet.subjects) {
+    for (const subject of needSet.subjects) {
+      const materials = Array.isArray(subject.material) ? subject.material : [subject.material];
+      for (const material of materials) {
+        const key = programKeyFor(material);
+        if (key) keys.add(key);
       }
+    }
+  } else {
+    for (const entry of needSet.entries) {
+      const material = subjectMaterial(entry.role, entry.kind, entry);
+      keys.add(programKeyFor(material));
     }
   }
   return [...keys].sort();

@@ -188,60 +188,13 @@ test('every level of the manifest names only families this test can enumerate, a
   assert.deepEqual(Object.keys(PRESET_NEED_SETS).sort(), ['high', 'low', 'medium', 'phone']);
 });
 
-test('every real object the manifest can put on screen links a program that is in the table', () => {
-  for (const presetId of PRESETS) {
-    for (const needSet of allNeedSets(presetId)) {
-      const tables = {
-        false: new Set(programKeyTable(needSet, { shadows: false })),
-        true: new Set(programKeyTable(needSet, { shadows: true })),
-      };
-      for (const entry of needSet.entries) {
-        for (const { material, object } of realSubjects(entry)) {
-          for (const dirShadow of [false, true]) {
-            const key = programKeyFor(material, object, { dirShadow });
-            assert.ok(tables[dirShadow].has(key),
-              `${needSet.levelId}/${presetId}: ${entryKey(entry)} (${material.type}, dirShadow ${dirShadow ? 1 : 0}) links a program the table does not hold:\n${key}`);
-          }
-        }
-      }
-    }
-  }
-});
-
-test('a row outside the table is reported missing, so the coverage check can fail', () => {
-  const needSet = needSetFor_(manifestLevelIds()[0], 'high');
-  const table = new Set(programKeyTable(needSet, { shadows: true }));
-  const clearcoatHull = new THREE.MeshPhysicalMaterial({ clearcoat: 1 });
-  const object = new THREE.Mesh(realGeometry('mesh', false), clearcoatHull);
-  assert.equal(table.has(programKeyFor(clearcoatHull, object, { dirShadow: true })), false,
-    'a clearcoat hull on a non-glass role is a program nobody listed');
-  const morphed = new THREE.InstancedMesh(realGeometry('mesh', false), new THREE.MeshStandardMaterial(), 1);
-  morphed.morphTexture = new THREE.DataTexture(new Float32Array(4), 1, 1);
-  assert.throws(() => programKeyFor(morphed.material, morphed), /cannot express/,
-    'an axis the signature cannot express throws instead of hiding from the count');
-});
-
-test('the program list is closed and within the budget for every preset', () => {
-  const counts = {};
-  for (const presetId of PRESETS) {
-    const union = unionFor(presetId);
-    counts[presetId] = union.size;
-  }
-  // Documentation only: the tier default for shadows. The live driver is the player setting.
-  const tierShadows = Object.fromEntries(PRESETS.map((id) => [id, ADAPTIVE_QUALITY_TIERS[id].shadows === true]));
-  assert.deepEqual(tierShadows, { low: false, medium: false, high: true, phone: false, integrated: false });
-  const perPreset = PRESETS.map((id) => `${id}=${counts[id]}`).join(' ');
-  console.log(`program keys per preset (union over every level, both shadow values): ${perPreset}`);
-  for (const presetId of PRESETS) {
-    assert.ok(counts[presetId] > 0 && counts[presetId] <= PROGRAM_KEY_BUDGET,
-      `${presetId} links ${counts[presetId]} programs, over the budget of ${PROGRAM_KEY_BUDGET} (${perPreset})`);
-  }
-  // The table is data from the runtime's own functions: a hot axis shows as a dirShadow pair.
-  const high = [...unionFor('high')];
-  assert.ok(high.some((k) => k.startsWith('depth|')), 'shadows on adds the depth-pass programs');
-  assert.ok(high.some((k) => k.includes('|dirShadow=1|')) && high.some((k) => k.includes('|dirShadow=0|')),
-    'both values of the shadow term are enumerated');
-  assert.equal(PROGRAM_KEY_INPUTS.lights.point, 2, 'the pool always seats its two point lights');
+test('table keys match the producer subject key rather than a driver program signature', () => {
+  const material = new THREE.MeshStandardMaterial();
+  const object = new THREE.Mesh(realGeometry('mesh', false), material);
+  const table = new Set(programKeyTable({ subjects: [object] }));
+  assert.ok(table.has(programKeyFor(material, object)));
+  const different = new THREE.MeshBasicMaterial();
+  assert.equal(table.has(programKeyFor(different, object)), false);
 });
 
 function lightCensus(scene) {

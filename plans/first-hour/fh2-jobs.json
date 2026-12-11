@@ -15784,5 +15784,36 @@
     "playerValue": 2,
     "risk": 2,
     "perfStage": 7
+  },
+  {
+    "id": "fh2-perf-program-table-live-veil",
+    "title": "Feed the opening veil from real producer subjects and ratchet the live program count",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-program-table-live-veil.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/programCanon.js",
+      "src/render/pipelineReadiness.js",
+      "src/render/contentManifest.js",
+      "design/program/engine/program-budget.json",
+      "test/render-program-trace.test.mjs",
+      "test/program-budget.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-program-table-veil-feed"
+    ],
+    "budgetMin": 80,
+    "wave": 2,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 4,
+    "bench": {
+      "cmd": "node --test test/render-program-trace.test.mjs test/program-budget.test.mjs",
+      "row": "Program count per preset today (166-300)",
+      "target": "Count at or under the committed ratchet; every live material is in the table."
+    }
   }
 ]
