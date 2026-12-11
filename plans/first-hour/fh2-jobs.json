@@ -15419,30 +15419,6 @@
     "perfStage": 4
   },
   {
-    "id": "fh2-perf-classify-2",
-    "title": "Activity owner visits only changed bodies each tick, not every record",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2-perf-classify-2.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/world/activityRuntime.js",
-      "src/core/coreSystem.js",
-      "src/systems/tacticalAI.js",
-      "test/activity-classify-incremental.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-perf-classify"
-    ],
-    "budgetMin": 80,
-    "wave": 1,
-    "playerValue": 2,
-    "risk": 3,
-    "perfStage": 2
-  },
-  {
     "id": "fh2-wire-post-graph-sole-finish",
     "title": "The bloom and native post routes the graph-sole job left behind are deleted",
     "area": "engine-render",
@@ -15786,6 +15762,28 @@
     "perfStage": 7
   },
   {
+    "id": "fh2-perf-program-table-veil-compile",
+    "title": "Compile real opening producer programs behind the veil",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-program-table-veil-compile.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/pipelineReadiness.js",
+      "src/render/contentManifest.js"
+    ],
+    "dependsOn": [
+      "fh2-perf-program-table-live-veil"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 4
+  },
+  {
     "id": "fh2-perf-program-table-live-veil",
     "title": "Feed the opening veil from real producer subjects and ratchet the live program count",
     "area": "engine-render",
@@ -15872,6 +15870,55 @@
     ],
     "dependsOn": [
       "fh2-engine-sim-33b"
+    ],
+    "budgetMin": 60,
+    "wave": 1,
+    "playerValue": 2,
+    "risk": 3,
+    "perfStage": 2
+  },
+  {
+    "id": "fh2-perf-classify-2a",
+    "title": "The activity owner is fed moved cells and due wake ticks",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-perf-classify-2a.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/world/activityRuntime.js",
+      "src/core/coreSystem.js",
+      "src/systems/tacticalAI.js",
+      "test/activity-classify-incremental.test.mjs",
+      "src/core/spatialQuery.js"
+    ],
+    "dependsOn": [
+      "fh2-perf-classify"
+    ],
+    "budgetMin": 60,
+    "wave": 1,
+    "playerValue": 2,
+    "risk": 3,
+    "perfStage": 2
+  },
+  {
+    "id": "fh2-perf-classify-2b",
+    "title": "The activity owner walks only its work list, once per tick",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-perf-classify-2b.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/world/activityRuntime.js",
+      "src/core/coreSystem.js",
+      "src/systems/tacticalAI.js",
+      "test/activity-classify-incremental.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-classify-2a"
     ],
     "budgetMin": 60,
     "wave": 1,

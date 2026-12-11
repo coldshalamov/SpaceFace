@@ -1,0 +1,16 @@
+# fh2-perf-classify-2a — the activity owner is told which bodies changed cell and which wake times are due (slice 1 of fh2-perf-classify-2)
+
+**Lane:** sim. **Budget:** 60 minutes. **Risk tier:** 3.
+
+## What the player gets
+No visible change; this is the input the owner needs so its per-tick work shrinks to what changed (2b removes the walk).
+
+## The work
+1. In `src/world/activityRuntime.js` add a work list the owner reads: (a) a wake-tick bucket or min-heap keyed by each record's next wake tick, filled where wake fields are written, (b) a `movedCells` id list published by the physics/spatial-hash step each tick (the hash already knows which bodies crossed a cell; expose it, do not recompute), (c) the existing queued events.
+2. Direct writes to position or wake fields by tests and legacy callers must still reach the work list: route them through the one setter the owner already exposes, or mark the record dirty there.
+3. In this job the owner still runs its current walk AND asserts, under `SF_CLASSIFY_VERIFY=1` only, that the work list is a superset of every record whose class actually changed that tick (no divergence over the 377k-body random walk). Report the divergence count.
+4. Keep every existing test green. `check:sim:quick` twice, same hash as HEAD.
+Wired-in: the feeds are produced on every tick by the live physics step. 2b deletes the walk and the verify assertion.
+
+## Done when
+Feeds exist and are produced on the live tick; zero divergences under SF_CLASSIFY_VERIFY; existing tests green; replay equal.

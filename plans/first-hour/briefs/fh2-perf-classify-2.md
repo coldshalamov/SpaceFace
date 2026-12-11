@@ -17,3 +17,6 @@ The owner in src/world/activityRuntime.js now updates on spawn, retire, type cha
 
 ## Wired-in
 Same live entry every system calls (`ensureActivityClassified`). No flag.
+
+## Changed approach (12-11 P2)
+First terra run stopped with no code: the spatial hash detects cell changes internally but does not publish them to the classifier, and the tests require direct position and wake-field mutations and same-tick admissions to stay visible. Split into two jobs: fh2-perf-classify-2a (publish the feeds, owner consumes them, no walk removed yet) and fh2-perf-classify-2b (replace the record walk and run the owner once per tick).
