@@ -13,7 +13,7 @@
 // they change blending, UV sets, or the lighting model, not a near-duplicate define.
 
 import * as THREE from 'three';
-import { protectSharedGpuResource } from './assetResidency.js';
+import { protectSharedGpuResource } from './residencyManager.js';
 import { NOCTURNE_GPU_POINTS } from './nocturne/bridge.js';
 import { MATERIAL_ABI_ROLE } from './materialAbi.js';
 import { cloneMaterialPreservingUserData } from './userDataClone.js';

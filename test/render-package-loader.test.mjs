@@ -13,7 +13,7 @@ import {
   renderPackageContentIdentity,
   stableJsonStringify,
 } from '../src/contracts/renderPackage.js';
-import { createAssetResidencyRegistry, getAssetResidency, disposeAssetResidency } from '../src/render/assetResidency.js';
+import { createAssetResidencyRegistry, getAssetResidency, disposeAssetResidency } from '../src/render/residencyManager.js';
 import { loadAuthoredRenderPackagePilot } from '../src/render/assetLoader.js';
 import {
   assertRenderResourceBindings,

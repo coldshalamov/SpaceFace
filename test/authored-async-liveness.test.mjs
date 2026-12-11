@@ -25,7 +25,7 @@ import {
   disposeDecodedResources,
   startMeshoptWorkerPool,
 } from '../src/render/renderPackageLoader.js';
-import { createAssetResidencyRegistry } from '../src/render/assetResidency.js';
+import { createAssetResidencyRegistry } from '../src/render/residencyManager.js';
 import { revealSubjectForCompile } from '../src/render/compilePresentSlice.js';
 import {
   RENDER_PACKAGE_SCHEMA,

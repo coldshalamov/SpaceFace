@@ -17,7 +17,7 @@ import { BeaconLampLayer, beaconLampHeight, beaconLampSize } from '../src/render
 import { lookupAsset } from '../src/render/assetIndex.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { prepareRenderPackageBlueprint, loadAuthoredRenderPackagePilot } from '../src/render/assetLoader.js';
-import { getAssetResidency } from '../src/render/assetResidency.js';
+import { getAssetResidency } from '../src/render/residencyManager.js';
 
 const ROOT = 'assets/ships/release/parts/';
 const BEACON = `${ROOT}places/place_lane_beacon.glb`;

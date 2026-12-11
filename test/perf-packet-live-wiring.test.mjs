@@ -22,7 +22,7 @@ test('PQ-054 frozen cohort gates live compile and residency', async () => {
 
 test('PQ-058 sector travel calls enforceBudget through applySectorExitResidency', async () => {
   const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const residency = await readFile(new URL('../src/render/assetResidency.js', import.meta.url), 'utf8');
+  const residency = await readFile(new URL('../src/render/residencyManager.js', import.meta.url), 'utf8');
   assert.match(renderer, /applySectorExitResidency\(this\._assetResidency/);
   assert.match(residency, /residency\.enforceBudget/);
 });

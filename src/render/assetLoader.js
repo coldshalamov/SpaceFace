@@ -16,7 +16,7 @@ import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialR
 import {
   disposeAssetResidency,
   getAssetResidency,
-} from './assetResidency.js';
+} from './residencyManager.js';
 import { activeDecodeClass, deadlineDecodeActive, DECODE_CLASS_RANK, regradeGltfCompile, regradeGltfParse, resolveDecodeTaskBudgetLimit, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget, withDeadlineDecodeClass, withVisibleDecodeClass } from './decodeTaskBudget.js';
 import { pinTextureBankForSector } from './textureBank.js';
 import { enforceCanonicalMaterialContract } from './canonicalMaterials.js';
@@ -187,7 +187,7 @@ const ASSET_RETAIN_ROLE_VALUES = new Set(Object.values(ASSET_RETAIN_ROLE));
 /**
  * The one call that keeps an authored asset resident.
  *
- * `residency.retain` is the registry's single refcount path (assetResidency.js); this wrapper is
+ * `residency.retain` is the registry's single refcount path (residencyManager.js); this wrapper is
  * its only authored-asset entry point. Preview leases, the post-decode cache lease and the
  * render-package lease all land here, so owner/sector/demand metadata is shaped in one place and
  * a new retain path cannot quietly grow a different flag set.

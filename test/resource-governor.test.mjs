@@ -9,7 +9,7 @@ import {
   isGovernorOwnerEvictable,
   selectEvictions,
 } from '../src/render/resourceGovernor.js';
-import { applySectorExitResidency, createAssetResidencyRegistry } from '../src/render/assetResidency.js';
+import { applySectorExitResidency, createAssetResidencyRegistry } from '../src/render/residencyManager.js';
 
 test('player and opening shell outrank previous-sector warmth', () => {
   assert.ok(evictionPriority({ role: 'player' }) < evictionPriority({ role: 'warm-previous-sector' }));

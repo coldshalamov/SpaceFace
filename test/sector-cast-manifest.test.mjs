@@ -13,7 +13,7 @@ import {
   stackCastItems,
 } from '../src/render/sectorArchetypeBank.js';
 import { levelStackFor } from '../src/render/contentManifest.js';
-import { createAssetResidencyRegistry } from '../src/render/assetResidency.js';
+import { createAssetResidencyRegistry } from '../src/render/residencyManager.js';
 
 test('collectSectorCastSpecs resolves complete closed cast across all 25 Adventure sectors', () => {
   for (const sector of SECTORS) {

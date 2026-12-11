@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loadAuthoredPart } from './assetLoader.js';
-import { getAssetResidency } from './assetResidency.js';
+import { getAssetResidency } from './residencyManager.js';
 import { isReleaseAssetMode } from './releaseMode.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
 import { readLineVisualProfile } from './lineVisualProfile.js';

@@ -19,7 +19,7 @@ import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
 import { machinedBoxGeometry } from '../arenaFinish.js';
 import { loadAuthoredPart } from '../assetLoader.js';
-import { getAssetResidency } from '../assetResidency.js';
+import { getAssetResidency } from '../residencyManager.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
 import { instantiatePackagedPrimitives } from '../visualFactory.js';
 import { rehydrateDetachedGeometries, retainPackageGeometryCpu } from '../packageCpuDetach.js';

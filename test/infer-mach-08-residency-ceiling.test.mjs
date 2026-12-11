@@ -4,7 +4,7 @@ import test from 'node:test';
 import {
   createAssetResidencyRegistry,
   residencyEvictionCeiling,
-} from '../src/render/assetResidency.js';
+} from '../src/render/residencyManager.js';
 import { GOVERNOR_RESIDENCY_BYTE_CEILING } from '../src/render/resourceGovernor.js';
 
 test('null ceiling is the governor constant and a pinned role is not evicted', () => {

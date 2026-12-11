@@ -12,7 +12,7 @@ import {
   renderPackageContentIdentity,
   stableJsonStringify,
 } from '../src/contracts/renderPackage.js';
-import { createAssetResidencyRegistry } from '../src/render/assetResidency.js';
+import { createAssetResidencyRegistry } from '../src/render/residencyManager.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import {
   claimSharedImageTexture,

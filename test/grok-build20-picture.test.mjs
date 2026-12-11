@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import {
   createAssetResidencyRegistry,
   protectSharedGpuResource,
-} from '../src/render/assetResidency.js';
+} from '../src/render/residencyManager.js';
 import {
   createAsteroidInstancePool,
   reserveAsteroidInstanceCapacity,

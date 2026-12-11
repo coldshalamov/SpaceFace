@@ -106,7 +106,7 @@ test('the canonical warmup textures that are float stay NEAREST-filtered', () =>
 // be checked the same way (NEAREST + texel-centre reads, or HalfFloatType when it is filtered) and
 // then added here with its reason.
 const AUDITED_FLOAT_TYPE_FILES = new Map([
-  ['src/render/assetResidency.js', 'byte-size accounting table only; creates no texture'],
+  ['src/render/residencyManager.js', 'byte-size accounting table only; creates no texture'],
   ['src/render/canonicalMaterials.js', 'flat-normal warmup texture, NEAREST (checked above)'],
   ['src/render/programCanon.js', 'flat-normal neutral texture, NEAREST'],
   ['src/render/foundryEnvironment.js', 'HDR decode to Float32 only; the texture it returns is RGBA16F'],

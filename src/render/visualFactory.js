@@ -112,7 +112,7 @@ import { attachLodState } from './lod.js';
 import { loadAuthoredPart } from './assetLoader.js';
 import { attachAuthoredMotionDriver, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
 import { createReadyPackagedBodyCache, readyBodyMaterialSource } from './readyPackagedBodies.js';
-import { getAssetResidency } from './assetResidency.js';
+import { getAssetResidency } from './residencyManager.js';
 import { primeDrawnCullStamps } from './visualCullRadius.js';
 import {
   admissionOwnerInactive,

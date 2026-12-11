@@ -76,7 +76,7 @@ import { attachNestBayIndicators } from './nestBayVisuals.js';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
 import { ironKrakenWreckProfileFor } from './ironKrakenWreckVisuals.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
-import { protectSharedGpuResource } from './assetResidency.js';
+import { protectSharedGpuResource } from './residencyManager.js';
 
 const KESTREL_HERO_ASSET_ID = 'SF_K0_KESTREL_BORROWED_TIME';
 

@@ -527,7 +527,7 @@ import { bodyAdmissionFamilyKey, bodyFamilyApplies, createBodyFamilyLedger } fro
 import { isSpaceLevelArena } from '../data/swarmSpaceLevels.js';
 import { doorSwarmRoundForecast } from '../data/swarmDoorRound.js';
 import { bootMark } from '../core/bootTimeline.js';
-import { applySectorExitResidency, getAssetResidency } from './assetResidency.js';
+import { applySectorExitResidency, getAssetResidency } from './residencyManager.js';
 import { createCrucibleWarmPackageResidency } from './crucibleWarmPackageResidency.js';
 import {
   ADMISSION_SLICE_TARGET_MS,

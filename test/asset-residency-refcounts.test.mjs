@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 import {
   createAssetResidencyRegistry,
   protectSharedGpuResource,
-} from '../src/render/assetResidency.js';
+} from '../src/render/residencyManager.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 
 function gpuResource(label, byteSize = 1024) {
@@ -484,7 +484,7 @@ test('headless real release-GLB traversal plateaus through live sector events an
 
     const proof = await page.evaluate(async () => {
       const loader = await import('/src/render/assetLoader.js');
-      const residencyModule = await import('/src/render/assetResidency.js');
+      const residencyModule = await import('/src/render/residencyManager.js');
       const renderer = window.SF.state.render.renderer;
       const residency = residencyModule.getAssetResidency(renderer);
       const presentationRoles = new Set([

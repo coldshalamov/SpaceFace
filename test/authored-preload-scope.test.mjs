@@ -4,7 +4,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import * as partsLibrary from '../src/render/partsLibrary.js';
-import { getAssetResidency } from '../src/render/assetResidency.js';
+import { getAssetResidency } from '../src/render/residencyManager.js';
 import {
   TABLE_DECODE_RUNWAY_SECONDS,
   TABLE_REFERENCE_SPEED_WU,

@@ -17,7 +17,7 @@ import { resolveSectorCastItemLoadSpec } from '../src/render/sectorArchetypeBank
 import { lookupAsset } from '../src/render/assetIndex.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { prepareRenderPackageBlueprint, loadAuthoredRenderPackagePilot } from '../src/render/assetLoader.js';
-import { getAssetResidency } from '../src/render/assetResidency.js';
+import { getAssetResidency } from '../src/render/residencyManager.js';
 import { computeRenderPackageContentHash, computeRenderPackageRuntimeHash } from '../src/contracts/renderPackage.js';
 
 const SOURCE = 'assets/ships/release/parts/wholeships/thimble_recorder.glb';

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 import { createArenaStageSet } from '../src/render/arenaSets/arenaStageSet.js';
 import { disposeSubtree } from '../src/render/disposeSubtree.js';
-import { getAssetResidency } from '../src/render/assetResidency.js';
+import { getAssetResidency } from '../src/render/residencyManager.js';
 
 const isShared = (r) => !!(r && r.userData && r.userData.spacefaceSharedAsset);
 const isSharedObject = (o) => !!o?.userData && ['spacefaceSharedAsset', 'sharedContactShadow',

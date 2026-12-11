@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   createAssetResidencyRegistry,
   protectSharedGpuResource,
-} from '../src/render/assetResidency.js';
+} from '../src/render/residencyManager.js';
 
 function gpuResource(label, byteSize = 1024) {
   let disposals = 0;

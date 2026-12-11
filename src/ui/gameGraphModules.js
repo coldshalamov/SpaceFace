@@ -962,7 +962,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/waspTrimEmission.js",
   "../render/packedOrmShader.js",
   "../render/resourceGovernor.js",
-  "../render/assetResidency.js",
+  "../render/residencyManager.js",
   "../render/nocturne/registry.js",
   "../render/nocturne/bridge.js",
   "../render/programCanon.js",

@@ -18,7 +18,7 @@ import {
   wrapShipWithAuthoredParts,
 } from '../src/render/partsLibrary.js';
 import { loadAuthoredPart } from '../src/render/assetLoader.js';
-import { getAssetResidency } from '../src/render/assetResidency.js';
+import { getAssetResidency } from '../src/render/residencyManager.js';
 import { isAuthoredPendingStatus, shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import { authoredPendingBoundarySubmitsStandIn } from '../src/render/renderer.js';
 import { presentationAllowsTargetLock } from '../src/core/presentationAdmission.js';

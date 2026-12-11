@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 import { readGlbJson, sceneFromGlbJson } from '../scripts/lib/renderPackageRuntimeTable.mjs';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
-import { createAssetResidencyRegistry } from '../src/render/assetResidency.js';
+import { createAssetResidencyRegistry } from '../src/render/residencyManager.js';
 import { prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
 

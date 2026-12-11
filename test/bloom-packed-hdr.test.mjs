@@ -9,7 +9,7 @@ import {
   packedHdrTargetOptions,
   probePackedHdrCapability,
 } from '../src/render/bloom.js';
-import { estimateGpuResourceBytes } from '../src/render/assetResidency.js';
+import { estimateGpuResourceBytes } from '../src/render/residencyManager.js';
 
 const bloomRenderTargets = (bloom) => bloom.contextLossResources()
   .filter((resource) => resource?.isWebGLRenderTarget);

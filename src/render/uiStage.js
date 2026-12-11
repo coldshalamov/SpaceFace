@@ -37,7 +37,7 @@ import { canvasIsProtectedDuringFreeze } from '../core/presentationFreeze.js';
 import { startupPictureRetired } from '../core/bootShellPacing.js';
 import { activeOwnedShip } from '../data/hullIdentity.js';
 import { loadAuthoredPart as loadAuthoredPartLive } from './assetLoader.js';
-import { getAssetResidency } from './assetResidency.js';
+import { getAssetResidency } from './residencyManager.js';
 import { detachStashedStaleWebGlDisposeListeners } from './contextResourceLifecycle.js';
 import { drawStageUpscaled, stageContentRect } from './uiStageUpscale.js';
 import { suppressKestrelPersonalMark, wholeShipVisualForEntity } from './partsLibrary.js';

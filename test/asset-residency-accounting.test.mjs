@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {
   createAssetResidencyRegistry,
   estimateGpuResourceBytes,
-} from '../src/render/assetResidency.js';
+} from '../src/render/residencyManager.js';
 
 function resident(registry, key, resources, options = {}) {
   registry.registerAsset(key, resources, options);

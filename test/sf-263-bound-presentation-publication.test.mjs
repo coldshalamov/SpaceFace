@@ -25,7 +25,7 @@ import {
 } from '../src/render/pipelineReadiness.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
-import { createAssetResidencyRegistry } from '../src/render/assetResidency.js';
+import { createAssetResidencyRegistry } from '../src/render/residencyManager.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 

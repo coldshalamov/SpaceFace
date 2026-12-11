@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   createAssetResidencyRegistry,
-} from '../src/render/assetResidency.js';
+} from '../src/render/residencyManager.js';
 
 const STALE_MS = 120000;
 const PRUNE_MS = 30000;

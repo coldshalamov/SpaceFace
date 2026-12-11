@@ -3,7 +3,7 @@
 // Pure presentation: zero collisions, zero sim writes, zero runtime THREE.PointLight mutations.
 import * as THREE from 'three';
 import { loadAuthoredPart } from '../assetLoader.js';
-import { getAssetResidency } from '../assetResidency.js';
+import { getAssetResidency } from '../residencyManager.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
 import { instantiatePackagedPrimitives } from '../visualFactory.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';

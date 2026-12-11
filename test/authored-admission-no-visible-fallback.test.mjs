@@ -37,7 +37,7 @@ import {
   visitAuthoredInstancePoolOwnerSlots,
   wrapShipWithAuthoredParts,
 } from '../src/render/partsLibrary.js';
-import { getAssetResidency } from '../src/render/assetResidency.js';
+import { getAssetResidency } from '../src/render/residencyManager.js';
 import { releaseStaticBatchGeometryTree } from '../src/render/staticBatchGeometryCache.js';
 import { registerEmbeddedKtx2Textures } from '../src/render/embeddedKtx2Textures.js';
 import { assembleRenderPackageRecord, loadAuthoredPart, prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';

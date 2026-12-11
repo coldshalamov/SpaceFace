@@ -11,7 +11,7 @@ import {commodityPresentationFor} from '../src/data/commodities.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
 import {createRenderPackageLoader} from '../src/render/renderPackageLoader.js';
 import {prepareRenderPackageBlueprint, loadAuthoredRenderPackagePilot} from '../src/render/assetLoader.js';
-import {getAssetResidency} from '../src/render/assetResidency.js';
+import {getAssetResidency} from '../src/render/residencyManager.js';
 import {disposeDetachedObject} from '../src/render/partsLibrary.js';
 import {createOrdnanceMotionTracker, resolveJettisonClaimBurn} from '../src/render/ordnanceMotionPresentation.js';
 

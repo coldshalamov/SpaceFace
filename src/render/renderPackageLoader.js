@@ -8,7 +8,7 @@ import {
 import {
   createAssetResidencyRegistry,
   getAssetResidency,
-} from './assetResidency.js';
+} from './residencyManager.js';
 import * as THREE from 'three';
 import { activeDecodeClass, regradeGltfCompile, regradeGltfParse, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget } from './decodeTaskBudget.js';
 import { createAsyncAdmission } from './asyncAdmission.js';

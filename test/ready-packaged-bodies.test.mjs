@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { createReadyPackagedBodyCache, READY_BODY_LIMITS } from '../src/render/readyPackagedBodies.js';
 import { createVisualFactory, wreckPackagedFile, deadenPackagedHulkSteps, updateHulkEmber } from '../src/render/visualFactory.js';
 import { commitAuthoredPlaceBoundary, disposeDetachedObject, disposeDetachedObjectSteps, releaseOwnerInstances } from '../src/render/partsLibrary.js';
-import { protectSharedGpuResource } from '../src/render/assetResidency.js';
+import { protectSharedGpuResource } from '../src/render/residencyManager.js';
 import { authoredMotionControllersFor } from '../src/render/authoredMotion.js';
 import { MOTION_BANK_SCHEMA } from '../src/contracts/motionBank.js';
 

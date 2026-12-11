@@ -171,7 +171,7 @@ test('stale-task subscription does not retain a completed warm owner scope', () 
 
 test('evicting a completed package does not abort its finished decode admission', () => {
   const loaderUrl = new URL('../src/render/renderPackageLoader.js', import.meta.url).href;
-  const residencyUrl = new URL('../src/render/assetResidency.js', import.meta.url).href;
+  const residencyUrl = new URL('../src/render/residencyManager.js', import.meta.url).href;
   const contractUrl = new URL('../src/contracts/renderPackage.js', import.meta.url).href;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';
