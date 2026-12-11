@@ -13,6 +13,8 @@
 //
 // PURE PRESENTATION LAYER: No simulation mutation, determinism-safe, zero allocations.
 
+import { createPoseOffsetRecord } from './instanceLayer/poseOffsets.js';
+
 export function createProjectileMotionTracker() {
   function updateProjectileMotion(entity, mesh, simTime, frameDt, a11y = {}) {
     if (!entity || !mesh) return;
@@ -26,7 +28,13 @@ export function createProjectileMotionTracker() {
     if (!isMissile && !isTorpedo) return;
 
     const entIdNum = Number(entity.id) || 1;
-    const dt = Math.min(0.05, Math.max(0.001, frameDt));
+    const motionData = mesh.userData || (mesh.userData = {});
+    if (motionData.projPose && (motionData.projOwner !== entity.id
+      || motionData.projGeneration !== entity.occupantGeneration)) releaseMesh(mesh);
+    motionData.projOwner = entity.id;
+    motionData.projGeneration = entity.occupantGeneration;
+    const pose = motionData.projPose || (motionData.projPose = createPoseOffsetRecord());
+    pose.scaleValid = false;
 
     // Birth time: prefer a real spawn stamp, else the first frame this mesh was presented.
     // `entity.spawnTime` was never written by the sim — without the mesh-side stamp the
@@ -45,7 +53,6 @@ export function createProjectileMotionTracker() {
     // 1. Guided missile attitude hunting (RCS pulse oscillation). The snapshot pose writer
     // updates root yaw only, so apply pitch/roll from the authored base rather than adding a
     // new offset to the previous frame's offset.
-    const motionData = mesh.userData || (mesh.userData = {});
     if (!Number.isFinite(motionData.projBasePitch)) {
       motionData.projBasePitch = mesh.rotation.x;
       motionData.projBaseRoll = mesh.rotation.z;
@@ -61,14 +68,14 @@ export function createProjectileMotionTracker() {
       // High-frequency attitude micro-oscillation in roll/pitch
       const wobbleRoll = Math.sin(phase) * 0.14;
       const wobblePitch = Math.cos(phase * 0.85) * 0.08;
-      mesh.rotation.z = motionData.projBaseRoll + wobbleRoll;
-      mesh.rotation.x = motionData.projBasePitch + wobblePitch;
+      pose.rz = motionData.projBaseRoll + wobbleRoll;
+      pose.rx = motionData.projBasePitch + wobblePitch;
     } else {
-      mesh.rotation.x = motionData.projBasePitch;
-      mesh.rotation.z = motionData.projBaseRoll;
+      pose.rx = motionData.projBasePitch;
+      pose.rz = motionData.projBaseRoll;
     }
-    motionData.projLastPitch = mesh.rotation.x;
-    motionData.projLastRoll = mesh.rotation.z;
+    motionData.projLastPitch = pose.rx;
+    motionData.projLastRoll = pose.rz;
 
     // 2. Torpedo warhead arming heartbeat strobe
     if (isTorpedo) {
@@ -128,13 +135,30 @@ export function createProjectileMotionTracker() {
         mesh.userData.projBaseScaleY = Number.isFinite(mesh.scale.y) ? mesh.scale.y : 1;
         mesh.userData.projBaseScaleZ = Number.isFinite(mesh.scale.z) ? mesh.scale.z : 1;
       }
-      const tx = mesh.userData.projBaseScaleX * scaleMulX;
-      const ty = mesh.userData.projBaseScaleY * scaleMulT;
-      const tz = mesh.userData.projBaseScaleZ * scaleMulT;
-      if (typeof mesh.scale.set === 'function') mesh.scale.set(tx, ty, tz);
-      else { mesh.scale.x = tx; mesh.scale.y = ty; mesh.scale.z = tz; }
+      pose.sx = mesh.userData.projBaseScaleX * scaleMulX;
+      pose.sy = mesh.userData.projBaseScaleY * scaleMulT;
+      pose.sz = mesh.userData.projBaseScaleZ * scaleMulT;
+      pose.scaleValid = true;
       mesh.userData.projScaleDirty = (scaleMulX !== 1 || scaleMulT !== 1);
     }
+    return pose;
+  }
+
+  function releaseMesh(mesh) {
+    const data = mesh?.userData;
+    if (!data?.projPose) return;
+    if (mesh.rotation) {
+      if (mesh.rotation.x === data.projLastPitch) mesh.rotation.x = data.projBasePitch;
+      if (mesh.rotation.z === data.projLastRoll) mesh.rotation.z = data.projBaseRoll;
+    }
+    if (data.projScaleDirty && mesh.scale && Number.isFinite(data.projBaseScaleX)
+      && mesh.scale.x === data.projPose.sx && mesh.scale.y === data.projPose.sy && mesh.scale.z === data.projPose.sz) {
+      if (typeof mesh.scale.set === 'function') mesh.scale.set(data.projBaseScaleX, data.projBaseScaleY, data.projBaseScaleZ);
+      else { mesh.scale.x = data.projBaseScaleX; mesh.scale.y = data.projBaseScaleY; mesh.scale.z = data.projBaseScaleZ; }
+    }
+    if (mesh.matrixAutoUpdate === false && typeof mesh.updateMatrix === 'function') mesh.updateMatrix();
+    for (const key of ['projPose', 'projOwner', 'projGeneration', 'projBornAt', 'projBasePitch', 'projBaseRoll',
+      'projLastPitch', 'projLastRoll', 'projBaseScaleX', 'projBaseScaleY', 'projBaseScaleZ', 'projScaleDirty']) delete data[key];
   }
 
   function calculateCorkscrewOffset(entityId, simTime, backX, backZ, radius = 0.45, out = { x: 0, z: 0 }) {
@@ -150,6 +174,7 @@ export function createProjectileMotionTracker() {
 
   return {
     updateProjectileMotion,
+    releaseMesh,
     calculateCorkscrewOffset,
   };
 }

@@ -44,3 +44,16 @@ export function releasePoseOffset(body, pose) {
   if (body.matrixAutoUpdate) body.updateMatrix();
   body.matrixWorldNeedsUpdate = true;
 }
+
+// Per-entity projectile roots keep their ordinary snapshot-owned position and yaw.
+export function applyLocalMotionPose(body, pose) {
+  if (!body?.rotation || !pose) return false;
+  body.rotation.x = pose.rx;
+  body.rotation.z = pose.rz;
+  if (pose.scaleValid && body.scale) {
+    if (typeof body.scale.set === 'function') body.scale.set(pose.sx, pose.sy, pose.sz);
+    else { body.scale.x = pose.sx; body.scale.y = pose.sy; body.scale.z = pose.sz; }
+  }
+  if (body.matrixAutoUpdate === false && typeof body.updateMatrix === 'function') body.updateMatrix();
+  return true;
+}

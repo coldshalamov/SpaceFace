@@ -311,6 +311,7 @@ import {
   warmAsteroidInstanceVariants,
 } from './instanceLayer/instanceLayer.js';
 import { createCreditChipBatch } from './creditChipBatch.js';
+import { applyLocalMotionPose } from './instanceLayer/poseOffsets.js';
 import { createScrapClearFlight } from './scrapClearFlight.js';
 import { clearFoundryTapPreparation } from './foundryTapPreparation.js';
 import { createBombPresentationPrecompileMesh } from './bombPresentation.js';
@@ -26154,6 +26155,7 @@ export const render = {
       const callerMatches = !marked || entityId == null
         || mesh.userData.sfBoundEntityId === entityId;
       if (callerMatches) {
+        globalProjectileMotion.releaseMesh(mesh);
         // Noted consumers were keyed under the mesh's own mark at sync time, so the
         // release must pay the mark's owner — a caller id that mismatches the mark
         // (a stranded rekeyed entry) would otherwise strip a different live
@@ -29870,7 +29872,8 @@ export const render = {
               globalLawArenaDressing.updateBossDressing(entity, mesh, simTime, frameDt, _craftMicroMotionOptions);
             }
           } else if (typeName === 'projectile') {
-            globalProjectileMotion.updateProjectileMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
+            const pose = globalProjectileMotion.updateProjectileMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
+            if (pose) applyLocalMotionPose(mesh, pose);
           } else if (typeName === 'asteroid') {
             // Sample once; the pool composes the pose for both instanced and source-leaf draws.
             if (machineAwake) {

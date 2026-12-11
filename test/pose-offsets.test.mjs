@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createAsteroidMotionTracker } from '../src/render/asteroidMotionPresentation.js';
+import { createProjectileMotionTracker } from '../src/render/projectileMotionPresentation.js';
+import { applyLocalMotionPose } from '../src/render/instanceLayer/poseOffsets.js';
 import { createAsteroidInstancePool, registerAsteroidBaseLeaf, submitAsteroidPose, syncAsteroidInstancePool } from '../src/render/instanceLayer/instanceLayer.js';
 
 test('live rock submission composes the sampled pose like the former object chain', () => {
@@ -60,4 +62,28 @@ test('retiring an old entity cannot release a recycled body owned by a newer pos
   assert.equal(body.matrixAutoUpdate, false, 'the current pose retains matrix ownership');
   tracker.releaseEntityMesh(2);
   assert.equal(body.matrixAutoUpdate, true, 'the current owner releases the body');
+});
+
+test('projectile submission preserves snapshot position and yaw and releases its pose on reuse', () => {
+  const mesh = new THREE.Group();
+  mesh.position.set(8, 2, -3);
+  mesh.rotation.set(0.2, 0.7, -0.3);
+  mesh.scale.set(2, 3, 4);
+  mesh.matrixAutoUpdate = false;
+  const tracker = createProjectileMotionTracker();
+  const entity = { id: 10, type: 'projectile', data: { kind: 'missile' }, spawnTime: 1 };
+  const pose = tracker.updateProjectileMotion(entity, mesh, 1, 1 / 60);
+  assert.deepEqual(mesh.rotation.toArray().slice(0, 3), [0.2, 0.7, -0.3], 'sampling does not pose the root');
+  applyLocalMotionPose(mesh, pose);
+  const expected = new THREE.Object3D();
+  expected.position.copy(mesh.position);
+  expected.rotation.set(pose.rx, 0.7, pose.rz);
+  expected.scale.set(pose.sx, pose.sy, pose.sz);
+  expected.updateMatrix();
+  for (let i = 0; i < 16; i++) assert.ok(Math.abs(mesh.matrix.elements[i] - expected.matrix.elements[i]) < 1e-9);
+  tracker.releaseMesh(mesh);
+  assert.equal(mesh.userData.projPose, undefined);
+  assert.deepEqual(mesh.scale.toArray(), [2, 3, 4]);
+  assert.equal(mesh.rotation.x, 0.2);
+  assert.equal(mesh.rotation.z, -0.3);
 });

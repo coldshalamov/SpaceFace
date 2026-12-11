@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
-import { createProjectileMotionTracker } from '../src/render/projectileMotionPresentation.js';
+import { createProjectileMotionTracker } from './helpers/projectileMotionHarness.mjs';
 import { createSnapshotFence, applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
 
 function createMockWeaponProp(isTurret = false) {
