@@ -16770,7 +16770,6 @@
   },
   {
     "id": "fh2-engine-render-micro-motion-offsets-ships",
-    "claim": "CX-codex-manager-render",
     "title": "Ship bank, tumble, recoil and engine heat written as pose offsets the per-entity ship path applies",
     "area": "engine-render",
     "side": "feel",
