@@ -1332,6 +1332,11 @@ export const input = {
         break;
       }
       case 'touchThrow': {
+        if (d.select === true && Number.isFinite(d.x) && Number.isFinite(d.z)) {
+          const pending = this._selPending || (this._selPending = []);
+          if (pending.length < SELECT_EDGE_CAP) pending.push({ kind: 'pick', x: d.x, z: d.z });
+          break;
+        }
         if (!Number.isFinite(d.x) || !Number.isFinite(d.z) || d.targetId == null) break;
         const length = Math.hypot(d.x, d.z);
         if (length > 0.001 && length < 2) {

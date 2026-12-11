@@ -135,6 +135,18 @@ function liveCycle(cycle, kind, now) {
  * in the cone it falls through to the same nearest-the-pointer pick over all rows.
  */
 export function selectNext(state, kind, pointer, cycle, coneDeg) {
+  if (kind === 'pick') {
+    if (!pointer || !Number.isFinite(pointer.x) || !Number.isFinite(pointer.z))
+      return { id: null, kind: null, cycle: null };
+    let best = null;
+    for (const candidateKind of ['hostile', 'object']) {
+      for (const row of collectSelectable(state, candidateKind)) {
+        const d = Math.hypot(row.e.pos.x - pointer.x, row.e.pos.z - pointer.z);
+        if (d <= 40 && (!best || d < best.d)) best = { id: row.e.id, kind: candidateKind, d };
+      }
+    }
+    return best ? { id: best.id, kind: best.kind, cycle: null } : { id: null, kind: null, cycle: null };
+  }
   const k = kind === 'object' ? 'object' : 'hostile';
   const player = playerOf(state);
   const now = simNow(state);
@@ -294,7 +306,15 @@ export function selectionMadeByPlayerEdge(state) {
 function applyEdge(state, memo, player, edge) {
   const inp = state.input;
   const kind = edge && edge.kind;
-  if (kind === 'tab' || kind === 'shiftTab') {
+  if (kind === 'pick') {
+    const pick = selectNext(state, 'pick', edge, null);
+    writeSelection(state, memo, pick.id, pick.kind, null);
+    memo.lockedByEdge = pick.id != null;
+    if (inp) {
+      inp.targetAssistDisabled = pick.id == null;
+      if (pick.id == null && inp.autoAim) inp.autoAim = null;
+    }
+  } else if (kind === 'tab' || kind === 'shiftTab') {
     const want = kind === 'tab' ? 'hostile' : 'object';
     const pointer = Number.isFinite(edge.x) && Number.isFinite(edge.z) ? edge : null;
     const cycle = state.player.selectCycle;
