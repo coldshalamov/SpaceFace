@@ -10,6 +10,11 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { RECIPES } from '../src/data/audioRecipes.js';
 import {
+  BOSS_DOWN_DUCK_GAIN,
+  BOSS_DOWN_DUCK_S,
+  BOSS_DOWN_DUCK_SOURCE,
+  BOSS_DOWN_GAIN,
+  BOSS_DOWN_RECIPE,
   HERO_BOSS_BREAK_SILENT_REASON,
   HERO_IMPACT_GAIN,
   HERO_PRIORITY_CLASS,
@@ -101,11 +106,16 @@ test('throw kill heavy and plough kill wallop with their impact, ducking the mus
   heroBeat.destroy();
 });
 
-test('boss break is silent here and no hero beat ever plays the kill-confirm voice', () => {
+test('the hero beat stays silent for a boss break; the boss fall speaks once on swarm:bossDown', () => {
   const h = harness();
   h.state.simTime = 4;
   h.bus.emit('swarm:bossDown', { name: 'THE ANVIL', wave: 5 });
-  assert.deepEqual(h.played, [], 'the boss fall is owned by boss-kill-moment (sfx_boss_down)');
+  // heroBeat answers swarm:bossDown with a bossBreak hero:beat — silent in the hero
+  // voice table — and this module's own swarm:bossDown row plays the fall once.
+  assert.deepEqual(recipesOf(h), [BOSS_DOWN_RECIPE],
+    'one horn on the bossDown event, none on the bossBreak beat beside it');
+  assert.equal(h.played[0].opts.gain, BOSS_DOWN_GAIN);
+  assert.deepEqual(h.ducks, [{ seconds: BOSS_DOWN_DUCK_S, opts: { source: BOSS_DOWN_DUCK_SOURCE, gain: BOSS_DOWN_DUCK_GAIN } }]);
   assert.equal(heroBeatVoice({ cause: 'bossBreak', pos: { x: 0, z: 0 }, massClass: 'heavy' }).silentReason,
     HERO_BOSS_BREAK_SILENT_REASON);
   assert.match(HERO_BOSS_BREAK_SILENT_REASON, /boss-kill-moment.*sfx_boss_down/);

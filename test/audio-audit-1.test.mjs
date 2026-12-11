@@ -84,7 +84,7 @@ const SHOW_ROUTE = Object.freeze([
   { leg: 'swarm', event: 'Alert: shield down', emitter: 'combat:shieldBreak (player) → audioSystem', recipe: 'sfx_shield_blowout_alarm', sample: 'ui_alert', gain: 0.8, minIntervalS: 0, cap: 0 },
   { leg: 'swarm', event: 'Alert: incoming mass', emitter: 'tacticalAI.emitIncomingMassCue → ai:telegraph {phase: incoming_mass}', recipe: 'sfx_ui_alert', sample: 'ui_alert', gain: 0.32, minIntervalS: 0.8, cap: 0 },
   { leg: 'swarm', event: 'Boss arrival', emitter: 'swarmJuice._slamCues heavy → audio:cue swarm.bossIntro', recipe: 'sfx_champion_arrive', sample: null, gain: 0.85, minIntervalS: 0.5, cap: 0 },
-  { leg: 'swarm', event: 'Boss death', emitter: 'swarmJuice._publishBossHp → audio:cue swarm.bossDown', recipe: 'sfx_boss_down', sample: null, gain: 0.9, minIntervalS: 0.5, cap: 0 },
+  { leg: 'swarm', event: 'Boss death', emitter: 'swarm:bossDown → feelVerbCues playBossDown', recipe: 'sfx_boss_down', sample: null, gain: 0.9, minIntervalS: 0, cap: 0 },
   { leg: 'swarm', event: 'Run Over plate', emitter: 'ui/screens/crucible.js onShow → cue(open)', recipe: 'sfx_ui_open', sample: 'ui_open', gain: 0.6, minIntervalS: 0, cap: 0 },
   { leg: 'swarm', event: 'Again', emitter: 'ui/screens/crucible.js startRunOverAgain → cue(confirm)', recipe: 'sfx_ui_confirm', sample: 'ui_confirm', gain: 0.6, minIntervalS: 0, cap: 0 },
 

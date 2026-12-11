@@ -9,9 +9,14 @@ const TIME_BEAT_ROWS = Object.freeze({
   // Your death is a vanquish, not a cut: the world dips to 0.3 for 400 ms wall and eases
   // back over 100 ms while the wreck breaks up. Run Over still opens on sim seconds.
   death: Object.freeze({ scale: 0.3, holdMs: 400, easeOutMs: 100 }),
+  // The boss going down gets MORE on top of the normal hero stop, not a different system:
+  // the world drags at 0.35 for 600 ms wall and eases back over 150 ms while the stencilled
+  // word and the horn land. Full effects only, like every row here.
+  boss: Object.freeze({ scale: 0.35, holdMs: 600, easeOutMs: 150 }),
 });
 export const HERO_TIME_BEAT_SOURCE = 'beat:hero';
 export const DEATH_TIME_BEAT_SOURCE = 'beat:death';
+export const BOSS_TIME_BEAT_SOURCE = 'beat:boss';
 
 export function beatEffectsAllowed(state) {
   return !!state && arcadeEffectsLevel(state.settings) === 'full'
@@ -38,11 +43,21 @@ export function registerTimeBeats({ state, bus, timeEffects = createTimeEffects(
     const id = p?.id ?? p?.targetId ?? p?.entityId;
     if (state.playerId != null && id === state.playerId) requestDeathBeat();
   });
+  // swarmJuice publishes exactly one swarm:bossDown per boss (its _bossDownSent
+  // census verdict), so this asks once per boss. The hero stop for the same fall
+  // still arrives through hero:beat (bossBreak); the lower scale wins while both
+  // live, then this row carries the drag on its own. No camera look is requested.
+  const offBossDown = bus.on('swarm:bossDown', () => {
+    if (!beatEffectsAllowed(state)) return;
+    timeEffects.holdFor(BOSS_TIME_BEAT_SOURCE, TIME_BEAT_ROWS.boss);
+  });
   return () => {
     offHero();
     offDeath();
     offPlayerKilled();
+    offBossDown();
     timeEffects.clear(HERO_TIME_BEAT_SOURCE);
     timeEffects.clear(DEATH_TIME_BEAT_SOURCE);
+    timeEffects.clear(BOSS_TIME_BEAT_SOURCE);
   };
 }

@@ -15,8 +15,13 @@
 // And `hero:beat` ({ cause, pos, impactNormal, massClass }): each cause has its own voice —
 // a razor release stays silent here because the graded Massline instrument owns its voice
 // (this beat drives only the visual stop), a heavy throw kill and a plough kill wallop with
-// their mass-graded impact under it, and a boss break stays silent here because the
-// boss-kill moment already owns that fall.
+// their mass-graded impact under it, and a boss break stays silent on the beat because the
+// boss-kill moment below owns that fall.
+//
+// And `swarm:bossDown` ({ name, wave }): the boss-kill moment's one voice — sfx_boss_down
+// (the wallop layered under a descending four-note horn) with the music ducked 4 dB for
+// 600 ms. swarmJuice publishes this event exactly once per boss, so the horn speaks once;
+// no second cue path plays it.
 //
 // The verb table marks these rows owned by 'feelVerbCues' so the generic dispatcher never adds a
 // second copy of the same voice. This module is the cast's one receipt: the mass-weighted body and
@@ -78,7 +83,15 @@ export const HERO_THROW_IMPACT_BY_CLASS = Object.freeze({
   heavy: 'sfx_throw_impact_heavy',
 });
 export const HERO_BOSS_BREAK_SILENT_REASON =
-  'Owned by boss-kill-moment (sfx_boss_down); the hero beat stays silent so the boss fall speaks once.';
+  'Owned by boss-kill-moment in this module (swarm:bossDown -> sfx_boss_down); the hero beat stays silent so the boss fall speaks once.';
+// The boss-kill moment's voice (fh2-feel-verbs-boss-kill-moment): on swarm:bossDown the
+// descending-horn wallop plays once and the music ducks 4 dB for 600 ms through the same
+// _duckMusic contribution the hero wallop uses — no second duck path.
+export const BOSS_DOWN_RECIPE = 'sfx_boss_down';
+export const BOSS_DOWN_GAIN = 0.9;
+export const BOSS_DOWN_DUCK_S = 0.6;
+export const BOSS_DOWN_DUCK_GAIN = 0.631; // -4 dB
+export const BOSS_DOWN_DUCK_SOURCE = 'bossDown';
 // The wallop ducks the music 4 dB for 250 ms through the existing duck contribution
 // (`_duckMusic`, source 'heroWallop') — no new duck path.
 export const HERO_WALLOP_DUCK_S = 0.25;
@@ -170,6 +183,21 @@ export function heroBeatVoice(payload) {
     };
   }
   return null;
+}
+
+/**
+ * Resolve one `swarm:bossDown` ({ name, wave }) to the boss-kill moment's voice: the
+ * sfx_boss_down horn with its 600 ms / 4 dB music duck. The emitter already fires once
+ * per boss, so no admission book here; a missing payload resolves to no voice.
+ */
+export function bossDownVoice(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  return {
+    layers: [{ recipe: BOSS_DOWN_RECIPE, gain: BOSS_DOWN_GAIN }],
+    duckS: BOSS_DOWN_DUCK_S,
+    duckGain: BOSS_DOWN_DUCK_GAIN,
+    duckSource: BOSS_DOWN_DUCK_SOURCE,
+  };
 }
 
 function entityMass(entity) {
@@ -332,7 +360,28 @@ function playHeroBeat(host, payload) {
   }
 }
 
-/** Subscribe the telekinesis feel verbs, the wreck-split layer and the hero beats. One subscriber list, beside the verb table. */
+// One duck request per boss fall, through the host's existing music-duck contribution
+// (a re-fire from the same source extends it; there is no second duck path).
+function playBossDown(host, payload) {
+  if (!host || typeof host.play !== 'function') return;
+  const voice = bossDownVoice(payload);
+  if (!voice) return;
+  if (typeof host._duckMusic === 'function') {
+    host._duckMusic(voice.duckS, { source: voice.duckSource, gain: voice.duckGain });
+  }
+  for (const layer of voice.layers) {
+    host.play(layer.recipe, {
+      gain: layer.gain,
+      rate: 1,
+      critical: true,
+      priorityCue: true,
+      priorityClass: HERO_PRIORITY_CLASS,
+      captionOwned: true,
+    });
+  }
+}
+
+/** Subscribe the telekinesis feel verbs, the wreck-split layer, the hero beats and the boss fall. One subscriber list, beside the verb table. */
 export function registerFeelVerbCues(bus, host) {
   if (!bus || typeof bus.on !== 'function') return [];
   bus.on('telekinesis:cast', (payload) => playCast(host, payload));
@@ -340,5 +389,6 @@ export function registerFeelVerbCues(bus, host) {
   bus.on('telekinesis:end', (payload) => playEnd(host, payload));
   bus.on('wreck:split', (payload) => playWreckSplit(host, payload));
   bus.on('hero:beat', (payload) => playHeroBeat(host, payload));
-  return ['telekinesis:cast', 'telekinesis:refused', 'telekinesis:end', 'wreck:split', 'hero:beat'];
+  bus.on('swarm:bossDown', (payload) => playBossDown(host, payload));
+  return ['telekinesis:cast', 'telekinesis:refused', 'telekinesis:end', 'wreck:split', 'hero:beat', 'swarm:bossDown'];
 }

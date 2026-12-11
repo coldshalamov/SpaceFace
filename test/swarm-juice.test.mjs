@@ -334,7 +334,8 @@ test('the boss bar: a champion wave reports hp, and the last champion down says 
   assert.equal(down.length, 1);
   assert.equal(down[0].payload.name, "Dreadnought 'Iron Maw'");
   assert.ok(named(h, 'swarm:announce').some((e) => e.payload.text === 'BOSS DOWN'));
-  assert.ok(named(h, 'audio:cue').some((e) => e.payload.id === 'swarm.bossDown'));
+  assert.equal(named(h, 'audio:cue').filter((e) => e.payload.id === 'swarm.bossDown').length, 0,
+    'the horn is owned by feelVerbCues on swarm:bossDown, so this census verdict never doubles it');
   assert.equal(h.state.timeScale, 1, 'R10: champion defeat never slows simulation');
   swarmJuice.destroy();
 });

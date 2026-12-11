@@ -117,7 +117,8 @@ test('champion defeat arms the boss-break look and never a camera hold — one 4
     feel.frame(0, h.state);
     assert.equal(camera.holdRemaining(), 0);
     assert.deepEqual(defeats, [5, 10, 15]);
-    assert.equal(stingers.length, 3);
+    assert.equal(stingers.length, 0,
+      'feelVerbCues owns the horn on swarm:bossDown; the census verdict emits no second cue');
     assert.equal(h.state.timeScale, 1);
   } finally {
     feel.destroy();
