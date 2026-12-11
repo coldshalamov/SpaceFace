@@ -35,6 +35,7 @@ test('paired lifecycle manifests bind one source/scenario candidate to distinct 
       'electron/preload.cjs',
       'src/core/presentationRunner.js',
       'src/core/loop.js',
+      'src/core/simulationRunner.js',
       'src/systems/input.js',
       'src/audio/audioSystem.js',
     ]) assert.ok(manifest.productionSourcePaths.includes(source), source);

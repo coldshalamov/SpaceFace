@@ -115,13 +115,18 @@ test('a worker-lane fault notifies once, stops scheduling, and keeps the cause',
   lane.runner.stepOnce();
   const flight = posts.at(-1);
   assert.equal(flight.kind, 'clockCommand', 'the lean lane steps by clock command');
+  assert.equal(flight.steps, 1, 'exactly one step is in flight to the worker');
+  const postsAtFault = posts.length;
   receive({ kind: 'error', seq: flight.seq, message: injection, stack });
-  const tickAtInjection = state.tick;
 
   silenceConsoleError(() => {
     raf.flushOne(1000 + 40);
   });
 
+  assert.equal(posts.length, postsAtFault,
+    'the quarantined tick must never be advanced a second time: no further directive is posted after the fault');
+  assert.equal(lane.runner.getDiagnostics().postedSteps, 1, 'exactly one step was ever posted to the worker');
+  assert.equal(lane.runner.getDiagnostics().pendingSteps, 0, 'no step is left pending behind the quarantine');
   assert.equal(draws, 0, 'a frame whose simulation was corrupted must never present');
   assert.equal(raf.count(), 0, 'no further frame may be scheduled after quarantine');
   assert.equal(failures.length, 1, 'the failure hook fires exactly once');
@@ -130,7 +135,13 @@ test('a worker-lane fault notifies once, stops scheduling, and keeps the cause',
   assert.equal(failure.message, laneCause, 'the failure keeps the worker cause, never a closed-runner message');
   assert.equal(failure.site, lane.runner.getDiagnostics().closeCauseSite);
   assert.ok(failure.site, 'the worker stack names where the fault happened');
-  assert.equal(failure.tick, tickAtInjection);
+  // The parent in-process pin was tick == 1 because that step incremented the tick before
+  // throwing. On the worker route no tick is applied to the main state before the fault
+  // arrives, so the faulting tick is 0; pinning the literal catches a spurious advance.
+  assert.equal(failure.tick, 0, 'no tick was applied before the worker fault');
+  assert.equal(failure.simTime, 0);
+  assert.equal(state.tick, 0, 'the presented tick never moved behind the fault');
+  assert.equal(state.simTime, 0);
 
   const diagnostics = controller.getDiagnostics();
   assert.equal(diagnostics.simulationFailureNotified, true);
@@ -138,9 +149,8 @@ test('a worker-lane fault notifies once, stops scheduling, and keeps the cause',
   assert.equal(diagnostics.destroyed, true);
   assert.equal(diagnostics.stopCount, 1);
   assert.equal(diagnostics.frameErrorCount, 1);
-  assert.match(diagnostics.lastFrameError, /fault-injection: broken component/,
+  assert.equal(diagnostics.lastFrameError, `SimulationRunner is closed — ${laneCause}`,
     'the recorded cause is the original worker fault, not a bare "SimulationRunner is closed"');
-  assert.notEqual(diagnostics.lastFrameError, 'SimulationRunner is closed');
   assert.equal(diagnostics.simulation.closed, true);
   assert.equal(diagnostics.simulation.closeCauseMessage, laneCause);
 });
@@ -350,6 +360,8 @@ test('a throwing failure hook cannot resurrect the loop or replace the recorded 
 
   lane.runner.stepOnce();
   const flight = posts.at(-1);
+  assert.equal(flight.steps, 1, 'exactly one step is in flight to the worker');
+  const postsAtFault = posts.length;
   receive({ kind: 'error', seq: flight.seq, message: injection, stack });
 
   silenceConsoleError(() => {
@@ -357,13 +369,18 @@ test('a throwing failure hook cannot resurrect the loop or replace the recorded 
   });
 
   assert.equal(hookCalls, 1);
+  assert.equal(posts.length, postsAtFault,
+    'the quarantined tick must never be advanced a second time: no further directive is posted after the fault');
   assert.equal(raf.count(), 0);
   const diagnostics = controller.getDiagnostics();
+  assert.equal(diagnostics.simulation.postedSteps, 1, 'exactly one step was ever posted to the worker');
+  assert.equal(diagnostics.simulation.pendingSteps, 0, 'no step is left pending behind the quarantine');
   assert.equal(diagnostics.destroyed, true);
   assert.equal(diagnostics.simulationFailureNotified, true);
   assert.equal(diagnostics.simulationFailure.message, laneCause);
   assert.equal(diagnostics.simulation.closeCauseMessage, laneCause);
-  assert.match(diagnostics.lastFrameError, /fault-injection: broken component/);
+  assert.equal(diagnostics.lastFrameError, `SimulationRunner is closed — ${laneCause}`,
+    'the recorded cause is the original worker fault, not the throwing hook');
 });
 
 test('a manual simulation close without a close cause is teardown, never a fault', async (t) => {

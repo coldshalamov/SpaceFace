@@ -368,6 +368,7 @@ test('hitch compile waits for leftover sim and sleeping islands skip extra WASM'
   let now = 0;
   const state = {
     mode: 'flight', timeScale: 1, accumulator: 0, simTime: 0, tick: 0, ui: {},
+    // Production installs no drainAfterPresentCompile callback today; the follow-up job fh2-wire-drain-after-present-compile owns wiring it, so this stub is not proof of production wiring.
     render: { displayHz: 60, drainAfterPresentCompile(arg) { drains.push(arg.leftoverMs); } },
     settings: { video: { frameCap: 30, vsync: true } },
   };
