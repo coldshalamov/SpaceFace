@@ -17,7 +17,9 @@
 
 const SEED_ROWS = Object.freeze([
   Object.freeze({ key: 'completedFirstHour', store: 'profile', default: false }),
-  Object.freeze({ key: 'bestSwarmBuild', store: 'profile', default: Object.freeze({ name: '', score: 0, pending: false }) }),
+  // `ranks` is the build's own cards (`{cardId: rank}`), so the Adventure rig screen can price
+  // what the pilot has yet to hold. A profile saved before it rode the record loads with none.
+  Object.freeze({ key: 'bestSwarmBuild', store: 'profile', default: Object.freeze({ name: '', score: 0, ranks: Object.freeze({}), pending: false }) }),
   Object.freeze({ key: 'runsStarted', store: 'crucible_meta', default: 0 }),
   Object.freeze({
     key: 'verbsDone',

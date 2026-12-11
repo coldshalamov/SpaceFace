@@ -36,9 +36,11 @@ import { adventureFittedRank } from '../src/data/pilotAdventure.js';
   session.destroy();
 });
 
-test('old profiles get an empty build; Static speaks the saved build at dock', () => {
+test('old profiles get an empty build (no name, no ranks); Static speaks the saved build at dock', () => {
+  // The record carries the build's own ranks beside its name (fh2-gap-build-round-trip): a
+  // profile from before that has none.
   assert.deepEqual(readProfileSettings({ getItem: () => JSON.stringify({ settings: { completedFirstHour: true } }) }).bestSwarmBuild,
-    { name: '', score: 0, pending: false });
+    { name: '', score: 0, ranks: {}, pending: false });
   const bus = createBus();
   const voices = [];
   const state = { settings: { bestSwarmBuild: { name: 'Gunline', score: 40, pending: true } },

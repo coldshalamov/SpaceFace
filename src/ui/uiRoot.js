@@ -11,7 +11,7 @@
 // is missing or throws on import/register does NOT break the HUD or the other screens.
 
 import { createScreenManager } from './screenManager.js';
-import { pickBuildName, SWARM_BUILD_NAMES } from '../data/swarmRanks.js';
+import { pickBuildName, SWARM_BUILD_NAMES, swarmRankCapFor, swarmRankCardIds, swarmRunRank } from '../data/swarmRanks.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
@@ -711,6 +711,35 @@ export function wireSaveFeedback(bus, { isTitleMenuActive, isLoadCoverVisible } 
       && ((typeof payload.error === 'string' && payload.error) || (typeof payload.region === 'string' && payload.region));
     bus.emit('toast', { text: saveErrorText(payload), kind: 'warn', ttl: loadFailureDetail ? 6000 : 3200 });
   });
+}
+
+/**
+ * fh2-gap-build-round-trip: the one writer of the profile's best Swarm build record
+ * (`settings.bestSwarmBuild`, a first-hour profile row). Runs on a run's settle, as
+ * survivalResults publishes it. `ui.init` registers it on the main bus and the round-trip test
+ * registers the same function, so the record's live producer runs without the whole UI.
+ */
+export function recordSwarmBuild(state, bus, payload) {
+  const settings = state.settings;
+  const run = state.run;
+  if (!(settings && run?.kind === 'survival' && payload?.ruleset === SWARM_RULESET && payload?.outcome !== 'aborted')) return false;
+  const rankedName = pickBuildName(run);
+  const name = rankedName !== SWARM_BUILD_NAMES.bare ? rankedName : payload.buildName;
+  if (!(typeof name === 'string' && name)) return false;
+  const previous = applyFirstHourDefaults('profile', settings).bestSwarmBuild;
+  const score = Math.max(0, Math.floor(Number(payload.score) || 0));
+  // The build's own cards ride beside its name: the Adventure rig screen prices what the pilot
+  // has yet to hold, and a bare-hull run (no ranked card) carries none.
+  const ranks = {};
+  for (const id of swarmRankCardIds()) {
+    const rank = swarmRunRank(run, id);
+    if (rank > 0) ranks[id] = Math.min(swarmRankCapFor(id), rank);
+  }
+  settings.bestSwarmBuild = !previous.name || score > previous.score
+    ? { name, score, ranks, pending: true } : { ...previous, pending: true };
+  laneWriteSetting(state, 'settings.bestSwarmBuild', settings.bestSwarmBuild);
+  bus.emit('settings:changed', { section: null, key: 'bestSwarmBuild' });
+  return true;
 }
 
 export const ui = {
@@ -1634,20 +1663,7 @@ export const ui = {
       this.bus.emit('settings:changed', { section: null, key: 'bestSwarmBuild' });
     });
     this.bus.on('run:resultsReady', (payload) => {
-      const settings = this.state.settings;
-      const run = this.state.run;
-      if (settings && run?.kind === 'survival' && payload?.ruleset === SWARM_RULESET && payload?.outcome !== 'aborted') {
-        const rankedName = pickBuildName(run);
-        const name = rankedName !== SWARM_BUILD_NAMES.bare ? rankedName : payload.buildName;
-        if (typeof name === 'string' && name) {
-          const previous = applyFirstHourDefaults('profile', settings).bestSwarmBuild;
-          const score = Math.max(0, Math.floor(Number(payload.score) || 0));
-          settings.bestSwarmBuild = !previous.name || score > previous.score
-            ? { name, score, pending: true } : { ...previous, pending: true };
-          laneWriteSetting(this.state, 'settings.bestSwarmBuild', settings.bestSwarmBuild);
-          this.bus.emit('settings:changed', { section: null, key: 'bestSwarmBuild' });
-        }
-      }
+      recordSwarmBuild(this.state, this.bus, payload);
       // A direct Main Menu abort still leaves immediately. Explicit End run waits for this
       // authoritative debrief, as does a wave-build failure that needs a visible explanation.
       if (payload && payload.outcome === 'aborted'

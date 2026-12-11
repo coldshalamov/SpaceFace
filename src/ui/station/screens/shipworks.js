@@ -134,10 +134,11 @@ import {
 } from './fhChrome.js';
 import { bindStationMarkup, markStationControl, stationControlAttrs, stationControlLabel } from '../stationBindingMap.js';
 import { counted } from '../../numberFormat.js';
-import { createFittedPilotCard, injectPilotCardsCss } from '../../pilotCards.js';
+import { createFittedPilotCard, injectPilotCardsCss, pilotCardFace } from '../../pilotCards.js';
 import { attackModifiersFromFit } from '../../../combat/adventureAttackReaders.js';
-import { adventureFittedRank } from '../../../data/pilotAdventure.js';
+import { adventureFittedRank, normalizeAdventureFitted } from '../../../data/pilotAdventure.js';
 import { swarmRankCardIds, swarmRankCapFor, SWARM_RANK_TRAITS } from '../../../data/swarmRanks.js';
+import { applyFirstHourDefaults } from '../../../data/firstHourProfileKeys.js';
 import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
 
 
@@ -544,6 +545,91 @@ let sharedStage = null;
 export function getSharedShipStage(ctx) {
   if (!sharedStage) sharedStage = createShipStage(ctx, { host: 'dock' });
   return sharedStage;
+}
+
+/** The cheapest utility rig this dock's counter stocks that carries one rank of `traitId`. */
+function rankShelfFitting(traitId, stationId) {
+  let best = null;
+  for (const def of MODULES) {
+    if (def.slotType !== 'utility') continue;
+    const offer = stationShopOffer(def, stationId);
+    if (!offer || !new Map(attackModifiersFromFit({ fittings: [def.id] })).has(traitId)) continue;
+    if (!best || offer.price < best.price) best = { defId: def.id, price: Math.round(offer.price) };
+  }
+  return best;
+}
+
+/**
+ * What the dock's Fitted ranks panel shows — the one model the screen renders from and the
+ * round-trip test reads.
+ *  `held`: one entry per ranked card the pilot holds in Adventure, the fitted record plus the
+ *          viewed hull's trait rigs under the shared cap.
+ *  `best`: the best Swarm run the shared profile carries (fh2-gap-build-round-trip), and one row
+ *          per card that build flew and the pilot has yet to hold: the rank flown, the rank held,
+ *          and the rig this dock stocks for one more rank with its shelf price. A gun card no
+ *          counter here stocks, and every rope / mind / body card (the Pilot Tree's), price null.
+ */
+export function fittedRanksModel(state, ship) {
+  const held = [];
+  const heldRank = new Map();
+  const traits = new Map(attackModifiersFromFit(ship));
+  for (const id of swarmRankCardIds()) {
+    const rank = Math.min(swarmRankCapFor(id), (adventureFittedRank(state.player?.pilot, id) + (traits.get(SWARM_RANK_TRAITS[id]) || 0)));
+    heldRank.set(id, rank);
+    if (rank) held.push({ id, rank });
+  }
+  const record = applyFirstHourDefaults('profile', state.settings).bestSwarmBuild;
+  if (!(typeof record.name === 'string' && record.name)) return { held, best: null };
+  const flownByCard = normalizeAdventureFitted(record.ranks);
+  const stationId = state.ui && state.ui.docked === true ? state.ui.dockedStationId : null;
+  const rows = [];
+  for (const id of swarmRankCardIds()) {
+    const flown = flownByCard[id];
+    if (!flown || flown <= (heldRank.get(id) || 0)) continue;
+    const shelf = SWARM_RANK_TRAITS[id] ? rankShelfFitting(SWARM_RANK_TRAITS[id], stationId) : null;
+    rows.push({
+      id,
+      name: (pilotCardFace(state, id) || {}).name || id,
+      rank: flown,
+      held: heldRank.get(id) || 0,
+      defId: shelf ? shelf.defId : null,
+      price: shelf ? shelf.price : null,
+      gun: !!SWARM_RANK_TRAITS[id],
+    });
+  }
+  return { held, best: { name: record.name, score: record.score, rows } };
+}
+
+/**
+ * The best Swarm run as the shop window: its sayable name and score, then each card the pilot
+ * has yet to hold with what one more rank costs here. Kit classes only. A build with one priced
+ * card gets its own verb; otherwise the panel's shortcut opens the same chooser.
+ */
+function bestSwarmRunBlock(best, openCounter) {
+  const block = document.createElement('div');
+  block.className = 'sx-rig-fit__best';
+  block.setAttribute('aria-label', 'Best Swarm run');
+  const score = Math.max(0, Math.floor(Number(best.score) || 0));
+  const cr = (price) => `${price.toLocaleString('en-US')} cr`;
+  block.innerHTML =
+    `<p class="k-caps sx-sw-band__label sx-rig-fit__heading">Best Swarm run · ${escapeHtml(best.name)}${score > 0 ? ` · score ${score.toLocaleString('en-US')}` : ''}</p>` +
+    `<ul class="k-rows">${best.rows.map((row) => {
+      const price = row.price != null ? cr(row.price) : row.gun ? 'Not stocked here' : 'Pilot Tree';
+      return `<li class="k-row k-row--static"><span class="k-row__name">${escapeHtml(row.name)}` +
+        `<span class="k-row__sub">rank ${row.rank} flown · ${row.held} held</span></span>` +
+        `<span class="k-row__num">${escapeHtml(price)}</span></li>`;
+    }).join('')}</ul>`;
+  const single = best.rows.length === 1 ? best.rows[0] : null;
+  if (openCounter && single && single.defId) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'k-word k-word--fine fh-key fh-key--small sx-rig-fit__open';
+    button.setAttribute('data-rig-buy', single.defId);
+    button.textContent = `Buy a rank · ${cr(single.price)}`;
+    button.addEventListener('click', openCounter);
+    block.appendChild(button);
+  }
+  return block;
 }
 
 /**
@@ -4229,12 +4315,10 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       heading.className = 'k-caps sx-sw-band__label sx-rig-fit__heading';
       heading.textContent = 'Fitted ranks';
       panel.appendChild(heading);
-      const traits = new Map(attackModifiersFromFit(s));
       const cards = document.createElement('div');
       cards.className = 'sx-rig-fit__cards';
-      for (const id of swarmRankCardIds()) {
-        const rank = Math.min(swarmRankCapFor(id), (adventureFittedRank(ctx.state.player?.pilot, id) + (traits.get(SWARM_RANK_TRAITS[id]) || 0)));
-        if (!rank) continue;
+      const model = fittedRanksModel(ctx.state, s);
+      for (const { id, rank } of model.held) {
         const card = createFittedPilotCard(document, ctx.state, id, rank);
         if (card) cards.appendChild(card);
       }
@@ -4246,6 +4330,9 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       }
       panel.appendChild(cards);
       const utility = slots.findIndex((slot) => slot.type === 'utility');
+      if (model.best) {
+        panel.appendChild(bestSwarmRunBlock(model.best, utility >= 0 ? () => openChooser(utility, null) : null));
+      }
       if (utility >= 0) {
         const button = document.createElement('button');
         button.type = 'button';
