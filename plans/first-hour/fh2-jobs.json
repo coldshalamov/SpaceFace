@@ -16690,5 +16690,52 @@
     "risk": 3,
     "perfStage": 5,
     "perfSlot": "5b"
+  },
+  {
+    "id": "fh2-wire-r4-sweep-restore",
+    "title": "Restore what the R4 plan commit swept away: Helios arrival, returning pilots, chart test imports",
+    "area": "wire",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-wire-r4-sweep-restore.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/runtime/adventureArrival.js",
+      "src/systems/survivalRecords.js",
+      "src/systems/telekinesis.js",
+      "src/data/swarmTeaching.js",
+      "src/ui/swarmTeaching.js",
+      "test/helios-arrival-frame.test.mjs",
+      "test/swarm-returning-pilot.test.mjs",
+      "test/save-newer-build.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 40,
+    "wave": 0,
+    "playerValue": 5,
+    "risk": 3
+  },
+  {
+    "id": "fh2-wire-tidy-after-deletes",
+    "title": "Scripts and the off-switch baseline stop naming deleted code",
+    "area": "wire",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-wire-tidy-after-deletes.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "scripts/check-combat-ceiling.mjs",
+      "scripts/check-wave15-flight-boot.mjs",
+      "src/systems/weapons.js",
+      "test/no-new-off-switches.test.mjs",
+      "test/fixtures/off-switch-baseline.json"
+    ],
+    "dependsOn": [],
+    "budgetMin": 20,
+    "wave": 0,
+    "playerValue": 2,
+    "risk": 1
   }
 ]
