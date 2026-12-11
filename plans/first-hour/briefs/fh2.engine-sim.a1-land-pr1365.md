@@ -82,3 +82,6 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 - Replay evidence is in `.devshots/lock/fh2-engine-sim-a1-land-pr1365/before` and the receipt in `.devshots/fleet/runs/CX-fh2-engine-sim-a1-land-pr1365.codex.*`.
 
 - 12-11 attempt (reverted): replacing the pack brain neighbor hash with CSR inside the existing tacticalAI slot measured 0.708 -> 0.744 ms/step through own-tree, failing the no-regression gate. Both runs ended with one ship and no active run; pack mean was 0.04 ms/step, so this bench does not represent the intended crowded fight. Next approach: first repair the swarm12 benchmark so its measured span keeps the run active and a representative crowd, then repeat the in-slot CSR port and the Corsair/tether replay comparison before moving the remaining core.
+
+- 12-11 attempt (reverted): PR core candidate recorded Corsair Wing 1,490 -> 2,678 events (+79.7%) and tether-throw 1,792 -> 7,787 (+334.5%), outside the 25% band. Swarm12 tacticalAI was 38.301 -> 20.800 ms/step and pack 4.216 -> 2.473, but heavy load changed and shared HEAD advanced including physics and flight, so these are not an isolated attribution.
+- Next approach: compare on a stable common HEAD, then carry forward the in-slot CSR and Corsair/tether rules before moving the rest; do not re-record goldens until the replay band holds.
