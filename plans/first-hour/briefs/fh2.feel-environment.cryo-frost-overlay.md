@@ -6,3 +6,7 @@
 - **Budget:** 90 minutes. **Seat:** terra. **Depends on:** fh2-feel-environment-cryo-warmth-read
 
 Tier 2. Done when: frost visible in the 2 s and 4 s stills, gone at the warm lip, test green.
+
+## Changed approach (12-11 04:10)
+
+Terra stopped because the job's file list was too narrow. Files widened to the real owners: src/render/illustratedSurface.js (hull wear/overlay shader slot), src/render/vfx.js (event-light pool), src/render/renderer.js (passes the cryo status from the presentation record), the arena set files, and new test/cryo-frost-overlay.test.mjs. The hull overlay is the existing wear/damage slot in illustratedSurface.js; extend it, add no second path.

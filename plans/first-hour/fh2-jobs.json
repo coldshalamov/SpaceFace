@@ -15935,7 +15935,11 @@
     "seat": "lane",
     "files": [
       "src/render/arenaSets/spaceStageSet.js",
-      "src/render/arenaSets/cryoSet.js"
+      "src/render/arenaSets/cryoSet.js",
+      "src/render/illustratedSurface.js",
+      "src/render/vfx.js",
+      "src/render/renderer.js",
+      "test/cryo-frost-overlay.test.mjs"
     ],
     "dependsOn": [
       "fh2-feel-environment-cryo-warmth-read"
