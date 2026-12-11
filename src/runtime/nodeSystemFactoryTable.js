@@ -279,6 +279,7 @@ import { survivorPod } from '../systems/survivorPod.js';
 import { recoveryEncounter } from '../systems/recoveryEncounter.js';
 import { stationSideEventDirector } from '../systems/stationSideEventDirector.js';
 import { stationServices } from '../systems/stationServices.js';
+import { stationParts } from '../systems/stationParts.js';
 import { difficultyDirector } from '../systems/difficultyDirector.js';
 import { stationContacts } from '../systems/stationContacts.js';
 import { stationContactLoadBoundary } from '../systems/stationContactLoadBoundary.js';
@@ -478,6 +479,7 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['bountyHunt', bountyHunt],
     ['stationSideEventDirector', stationSideEventDirector],
     ['stationServices', stationServices],
+    ['stationParts', stationParts],
     ['difficultyDirector', difficultyDirector],
     ['stationContacts', stationContacts],
     ['stationContactLoadBoundary', stationContactLoadBoundary],

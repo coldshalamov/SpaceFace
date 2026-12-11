@@ -17,12 +17,16 @@
 //   }
 // A blockade is NOT stored: factions owns the conflict map and it is time-varying, so the blockade
 // is derived on read from `state.conflicts` (blockadeFor) — nothing to save, nothing to expire.
+// A down fuel tank is derived the same way from `state.stationParts` (fh2-u-station-parts): the
+// parts system owns the tank row and its repair deadline, this module only reads the consequence —
+// dear refuel, dear fuel buys — until the crew finishes.
 //
 // The legacy `state.economy.stationOutages[id].repairUntil` shape is still honored on read so older
 // fixtures and saves keep working; new writes go to the record above.
 
 import { activeFrontForFaction } from '../data/conflictZones.js';
 import { marketDayMults } from '../data/worldCalendar.js';
+import { STATION_PART_DEFS, fuelTankDown, stationPartRow } from '../data/stationLife.js';
 
 export const STATION_CONDITION_LAW = Object.freeze({
   // One "day" in sim seconds — the same clock the rumor/fuel-reserve day latches use.
@@ -122,7 +126,7 @@ export function liveStationConditions(state, stationId, info = null) {
   const now = nowOf(state);
   const rec = stationConditionRecord(state, stationId);
   const legacy = state.economy && state.economy.stationOutages && state.economy.stationOutages[stationId];
-  const out = { stationId, outage: null, strike: null, boom: null, grudge: null, blockade: null };
+  const out = { stationId, outage: null, strike: null, boom: null, grudge: null, blockade: null, fuelTank: null };
   let any = false;
 
   const outageUntil = Math.max(
@@ -152,6 +156,16 @@ export function liveStationConditions(state, stationId, info = null) {
   }
   const blockade = blockadeFor(state, info);
   if (blockade) { out.blockade = blockade; any = true; }
+  if (fuelTankDown(state, stationId, now)) {
+    const row = stationPartRow(state, stationId, 'fuelTank');
+    const until = row && Number.isFinite(Number(row.repairUntil)) ? Number(row.repairUntil) : null;
+    out.fuelTank = {
+      untilSimTime: until,
+      remainingS: until != null ? Math.max(0, until - now) : null,
+      state: row ? row.state : 'destroyed',
+    };
+    any = true;
+  }
   return any ? out : null;
 }
 
@@ -163,7 +177,20 @@ export function stationServiceMult(state, stationId, service) {
   let mult = 1;
   if (live.strike) mult *= STATION_CONDITION_LAW.strike.serviceCostMult;
   if (live.boom) mult *= STATION_CONDITION_LAW.boom.serviceCostMult;
+  // The tank is down: every unit the pumps do sell costs more until the crew rebuilds it.
+  if (live.fuelTank && service === 'refuel') mult *= STATION_PART_DEFS.fuelTank.refuelMult;
   return mult;
+}
+
+/**
+ * Buy-price multiplier for ONE commodity at a berth whose fuel tank is down: fuel dear (the
+ * tank's own consequence numbers live in STATION_PART_DEFS.fuelTank), everything else at list.
+ * Economy's quote fold multiplies its buy side by this — the same market path every price rides.
+ */
+export function fuelTankBuyMult(state, stationId, commodityId) {
+  const def = STATION_PART_DEFS.fuelTank;
+  if (!def.fuelCommodities.includes(commodityId)) return 1;
+  return fuelTankDown(state, stationId) ? def.fuelBuyMult : 1;
 }
 
 /** Yard work-rate multiplier for the player's job at this berth (strike: slower crews). */
@@ -214,6 +241,7 @@ export function stationConditionChips(live, service) {
   if (live.strike) { chips.push({ text: 'crews on strike', kind: 'warn' }); reasons.push('crews are off the floor'); }
   if (live.boom) { chips.push({ text: 'yard flush', kind: 'ok' }); reasons.push('the yard is flush'); }
   if (live.blockade && service === 'refuel') { chips.push({ text: 'fuel rationed', kind: 'warn' }); reasons.push('blockade rationing'); }
+  if (live.fuelTank) { chips.push({ text: 'fuel tank down', kind: 'warn' }); reasons.push('fuel tank down — the pumps are dear until the crew rebuilds it'); }
   return { chips, reason: reasons.length ? reasons.join(', ') : null };
 }
 

@@ -55,7 +55,7 @@ export const PRODUCTION_INIT_ORDER = Object.freeze([
   'nemesis', 'nemesisEncounter', 'nemesisSignals', 'routeFollower',
   'travelLanes', 'livingPoiBehaviors', 'pirateRumor', 'ambushSignatures', 'bountyHunt',
   'stationSideEventDirector', 'stationContacts', 'stationContactLoadBoundary',
-  'stationServices', 'difficultyDirector',
+  'stationServices', 'stationParts', 'difficultyDirector',
   'gateControlDirector', 'morrow', 'vesper', 'bracket', 'ravel', 'solstice', 'rubric', 'ruckus', 'ruud', 'docket', 'wexTicket', 'salvage', 'tallyThree', 'lastShift', 'lastShiftPrompt', 'redKite', 'redKitePrompt', 'sableVenn', 'ilexArk', 'ilexArkPrompt', 'kilnback', 'mothlight', 'mothlightPrompt', 'palletJack', 'palletJackPrompt', 'secondRinse', 'lossInvestigation', 'salvageActions', 'survivorPod', 'rookBooth', 'kesslerScale', 'furnaceIntake', 'gateThreeWeir', 'slateColumn', 'bouncer', 'receipt', 'mop', 'tallyho', 'tare', 'lamplighter', 'shepherd12', 'quill', 'holdfast', 'bellhop', 'practiceYard', 'gravedigger',
   // (the eight faction-signature owners above already init at line 41 — the earlier
   // duplicate block here was a merge artifact; init ids are unique)
@@ -179,7 +179,7 @@ export const PRODUCTION_UPDATE_ORDER = Object.freeze([
   'asteroidFormations', 'wingmen', 'crafting', 'economy', 'intervention', 'world',
   'heistFacilities',
   'regionalEcology', 'tensionDirector', 'encounterDirector', 'rockCore', 'scissorwake', 'routeFollower', 'livingPoiBehaviors', 'pirateRumor',
-  'ambushSignatures', 'bountyHunt', 'stationSideEventDirector', 'stationServices',
+  'ambushSignatures', 'bountyHunt', 'stationSideEventDirector', 'stationServices', 'stationParts',
   'difficultyDirector', 'gateControlDirector',
   'salvage', 'tallyThree', 'lastShift', 'sableVenn', 'lossInvestigation', 'salvageActions', 'survivorPod', 'rookBooth', 'kesslerScale', 'furnaceIntake', 'gateThreeWeir', 'slateColumn', 'bouncer', 'receipt', 'mop', 'tallyho', 'tare', 'lamplighter', 'shepherd12', 'quill', 'holdfast', 'bellhop', 'practiceYard', 'gravedigger', 'recoveryEncounter',
   'factions',
@@ -518,6 +518,9 @@ export const CALENDAR_CLOCK_IDS = Object.freeze([
   // Ceres Belt sector is held and flight runs; a 2 Hz pass is generous for a seconds-scale
   // tally. Appended last so every existing cohort index stays put.
   'special500CollectiveHours',
+  // fh2-u-station-parts: the fuel-tank part owner — anchored-body sync, crew repair deadlines
+  // and welder posts are seconds-scale berth work. Appended last so every cohort index stays put.
+  'stationParts',
 ]);
 
 /**
@@ -936,6 +939,7 @@ export const SYSTEM_MODE_DECLARATIONS = Object.freeze({
   economy: MODE_SCOPE_ADVENTURE,
   stationSideEventDirector: MODE_SCOPE_ADVENTURE,
   stationServices: MODE_SCOPE_ADVENTURE,
+  stationParts: MODE_SCOPE_ADVENTURE,
   difficultyDirector: MODE_SCOPE_ADVENTURE,
   gateControlDirector: MODE_SCOPE_ADVENTURE,
   factions: MODE_SCOPE_ADVENTURE,

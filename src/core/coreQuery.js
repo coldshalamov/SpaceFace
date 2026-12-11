@@ -1,6 +1,6 @@
 import { queryStepRadius } from './spatialQuery.js';
 
-export const CORE_FLAGS = Object.freeze({ SHIP: 1, PROJECTILE: 2, PLAYER: 4, WRECK: 8, PYLON: 16 });
+export const CORE_FLAGS = Object.freeze({ SHIP: 1, PROJECTILE: 2, PLAYER: 4, WRECK: 8, PYLON: 16, PART: 32 });
 
 function flagsFor(state, entity) {
   let flags = entity.type === 'ship' || entity.type === 'drone' ? CORE_FLAGS.SHIP
@@ -19,6 +19,9 @@ export function queryEntities(state, x, z, radius, out = [], flagMask = 0) {
     if (!entity || entity.alive === false) continue;
     let flags = flagsFor(state, entity);
     if ((flagMask & CORE_FLAGS.PYLON) && entity.type === 'fieldEmitter' && entity.data?.shieldPylonEndpoint === true) flags |= CORE_FLAGS.PYLON;
+    // Station-part bodies (fh2-u-station-parts): a beam target like a pylon endpoint — the part
+    // flag is granted only to queries that ask for it (the beam sweep), never to ship lanes.
+    if ((flagMask & CORE_FLAGS.PART) && entity.data?.stationPartId) flags |= CORE_FLAGS.PART;
     if (flags && (!flagMask || (flags & flagMask))) out[write++] = entity;
   }
   out.length = write;

@@ -150,3 +150,89 @@ export function stationMarketLine(state, stationId, observed = null) {
     text: `Market desk: ${best.name} is ${best.drift > 0 ? 'up' : 'down'} ${cr} compared with ${Math.floor(now - best.observedAt)} seconds ago. Trade at the counter, not on the floor.`,
   };
 }
+
+// ── Station parts (fh2-u-station-parts) ───────────────────────────────────────────────────────
+// First slice: ONE part — the fuel tank — on ONE station kind (trade_hub: Helios on the ordinary
+// new-game route, plus every other trade hub). The part is a real anchored body owned by
+// src/systems/stationParts.js; this row is its durable state shape and price consequence numbers.
+// A station with an intact tank has NO row at all (the stationConditions lazy-record posture):
+// old saves carry no row, no mirror, and load with a full-hp tank by construction.
+export const STATION_PART_FLAGS_KEY = 'station_parts_v1';
+
+export const STATION_PART_DEFS = Object.freeze({
+  fuelTank: Object.freeze({
+    id: 'fuelTank',
+    label: 'fuel tank',
+    stationTypeId: 'trade_hub',
+    hp: 220,
+    radius: 13,
+    mass: 400000,
+    // Six game hours on the 600 s world day (25 s per game hour): long enough to read at the
+    // pumps, short enough that a pilot who judges the yard sees the crew finish the job.
+    repairS: 150,
+    refuelMult: 1.8,      // docked refuel unit price while the tank is down (stationServiceMult)
+    fuelBuyMult: 1.5,     // fuel-commodity buy price while down (economy quote fold)
+    fuelCommodities: Object.freeze(['cmdty_fuel_cells', 'cmdty_gas_hydrogen']),
+    blastDamage: 45,
+    blastRadius: 70,
+  }),
+});
+
+/** The part definition that applies to a station kind, or null (no part on this kind). */
+export function stationPartDefForStationType(stationTypeId, partId = 'fuelTank') {
+  const def = STATION_PART_DEFS[partId];
+  return def && def.stationTypeId === stationTypeId ? def : null;
+}
+
+/** The live parts bag (state.stationParts[stationId][partId] = row). Lazy-creates the bag. */
+export function stationPartsBag(state) {
+  if (!state || typeof state !== 'object') return null;
+  if (!state.stationParts || typeof state.stationParts !== 'object' || Array.isArray(state.stationParts)) {
+    state.stationParts = {};
+  }
+  return state.stationParts;
+}
+
+/** Read-only row lookup — never creates state, so pure price reads stay pure. */
+export function stationPartRow(state, stationId, partId = 'fuelTank') {
+  const bag = state && state.stationParts;
+  const byStation = bag && stationId ? bag[stationId] : null;
+  const row = byStation && typeof byStation === 'object' ? byStation[partId] : null;
+  return row && typeof row === 'object' ? row : null;
+}
+
+const partNum = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+
+/** Shape one hostile/corrupt saved row into the live row, or null when it carries nothing live. */
+export function normalizeStationPartRow(raw, def = STATION_PART_DEFS.fuelTank) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const state = raw.state === 'repairing' || raw.state === 'destroyed' ? raw.state
+    : raw.state === 'damaged' ? 'damaged' : null;
+  if (!state) return null;
+  const hpMax = Math.max(1, partNum(def && def.hp, 220));
+  const row = {
+    hp: Math.min(hpMax, Math.max(0, partNum(raw.hp, state === 'damaged' ? hpMax : 0))),
+    state,
+    destroyedAt: Number.isFinite(Number(raw.destroyedAt)) ? Number(raw.destroyedAt) : null,
+    repairUntil: Number.isFinite(Number(raw.repairUntil)) ? Number(raw.repairUntil) : null,
+    lastAttackerId: raw.lastAttackerId != null ? raw.lastAttackerId : null,
+  };
+  if (row.state === 'damaged' && !(row.hp > 0)) row.hp = 1; // a damaged row that lost its hp reads near-dead, never dead-forever
+  if (row.state !== 'damaged') row.hp = 0;
+  return row;
+}
+
+/**
+ * True while this berth's fuel tank is down (destroyed, or under crew repair before its
+ * deadline). A repair whose deadline has passed reads UP even before the parts system sweeps
+ * the row — the price consequence ends with the work, not with the bookkeeping.
+ */
+export function fuelTankDown(state, stationId, now = Number(state && state.simTime) || 0) {
+  const row = stationPartRow(state, stationId, 'fuelTank');
+  if (!row) return false;
+  if (row.state === 'destroyed') return true;
+  if (row.state === 'repairing') {
+    return !(Number.isFinite(Number(row.repairUntil)) && now >= Number(row.repairUntil));
+  }
+  return false;
+}

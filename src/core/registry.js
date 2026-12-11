@@ -292,6 +292,7 @@ import { stationSideEventDirector } from '../systems/stationSideEventDirector.js
 import { stationContacts } from '../systems/stationContacts.js';                   // contact memory + read-only freight receipts
 import { stationContactLoadBoundary } from '../systems/stationContactLoadBoundary.js'; // clear/normalize continuity at restore edge
 import { stationServices } from '../systems/stationServices.js';                   // station yard: berths, crews, service queue + timed repair/refuel delivery
+import { stationParts } from '../systems/stationParts.js';                         // fh2-u-station-parts: breakable fuel tank on trade hubs + crew repair
 import { difficultyDirector } from '../systems/difficultyDirector.js';             // pacing director: player-state reads → bounded pressure/opportunity mults + pin release
 import { gateControlDirector } from '../systems/gateControlDirector.js';          // A8: seeded gate traffic-control director (toll via economy:chargeCredits)
 import { render } from '../render/renderer.js';
@@ -529,6 +530,7 @@ function buildRegistrySystemLookup(aiSlot, flightSlot) {
     ['stationContacts', stationContacts],
     ['stationContactLoadBoundary', stationContactLoadBoundary],
     ['stationServices', stationServices],
+    ['stationParts', stationParts],
     ['difficultyDirector', difficultyDirector],
     ['gateControlDirector', gateControlDirector],
     ['morrow', morrow],

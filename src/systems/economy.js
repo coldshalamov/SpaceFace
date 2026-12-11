@@ -45,7 +45,7 @@ import { BOLUS_SECTOR_ID, BOLUS_STATION_ID } from '../data/theBolus.js';
 import { SHIPS } from '../data/ships.js';
 import {
   STATION_CONDITION_LAW, STATION_CREW_ROLES, liveStationConditions, stationServiceMult, stationTradeMults, stationTradeMultParts,
-  stationRefuelRationU, grudgeLive, splitStationConditionsForSave, stationGrudgeOwedCr,
+  stationRefuelRationU, grudgeLive, splitStationConditionsForSave, stationGrudgeOwedCr, fuelTankBuyMult,
 } from '../economy/stationConditions.js';
 import { ECON_CONTRACT_THRESHOLDS } from '../data/economyContractTemplates.js';
 import { effectiveDangerTierFor } from './sectorSim.js';
@@ -2399,7 +2399,7 @@ export const economy = {
       this._stampEntryQuote(e, def, stationId, cid);
       snapshot[cid] = {
         mid: e.lastMid,
-        buy: conditioned(e.lastBuy, trade.buy),
+        buy: conditioned(e.lastBuy, trade.buy * fuelTankBuyMult(state, stationId, cid)),
         sell: conditioned(e.lastSell, trade.sell),
         stock: e.stock, role: e.role,
         demandMult: Number(e.demandMult) || 1,
@@ -2494,7 +2494,7 @@ export const economy = {
         const e = market[cid];
         if (!e) continue;
         snapshot[cid] = {
-          buy: trade.buy === 1 || !Number.isFinite(e.lastBuy) ? e.lastBuy : e.lastBuy * trade.buy,
+          buy: !Number.isFinite(e.lastBuy) ? e.lastBuy : e.lastBuy * trade.buy * fuelTankBuyMult(state, station.id, cid),
           sell: trade.sell === 1 || !Number.isFinite(e.lastSell) ? e.lastSell : e.lastSell * trade.sell,
           demandMult: Number(e.demandMult) || 1,
           demandDrivers: Array.isArray(e.demandDrivers) ? e.demandDrivers.map((driver) => ({ ...driver })) : [],
@@ -2645,6 +2645,9 @@ export const economy = {
     standing.sell *= endingTerms.sell;
     standing.buy *= calendarMult.buy;
     standing.sell *= calendarMult.sell;
+    // fh2-u-station-parts: a berth whose fuel tank is down sells fuel dear — fuel commodities
+    // only, through this same standing fold, until the crew's repair deadline passes.
+    standing.buy *= fuelTankBuyMult(state, stationId, commodityId);
     // Low-tier ports buy valuable finds from the player but do not create an infinite local
     // supply of resources that only occur deeper in the world. This preserves discovery value
     // and stops starter markets from becoming risk-free rare-ore vending machines.

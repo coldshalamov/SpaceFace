@@ -8,7 +8,12 @@ const LAW_FACTIONS = new Set(['faction_scn', 'faction_mts', 'faction_dmc', 'fact
 export function isLawfulEntity(entity) {
   if (!entity) return false;
   const ai = entity.data && entity.data.ai || {};
-  return ai.lawful === true || (entity.type === 'station' && LAW_FACTIONS.has(entity.factionId));
+  if (ai.lawful === true) return true;
+  if (entity.type === 'station' && LAW_FACTIONS.has(entity.factionId)) return true;
+  // A station part (fh2-u-station-parts: the fuel tank body) stands under its station's law —
+  // shooting the tank is shooting the station, judged by the same crime rules, no new rule.
+  const partFaction = entity.factionId || (entity.data && entity.data.factionId);
+  return !!(entity.data && entity.data.stationPartId && LAW_FACTIONS.has(partFaction));
 }
 
 export function isProtectedCivilian(entity) {

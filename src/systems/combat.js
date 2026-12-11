@@ -1552,8 +1552,10 @@ export const combat = {
       for (const e of damageables) {
         if (!e.alive) continue;
         // A shield pylon endpoint is a destructible body (packet 06): a beam can hit it like a hull.
+        // A station part (fh2-u-station-parts: the anchored fuel tank) rides the same admission.
         if (e.type !== 'ship' && e.type !== 'station' && e.type !== 'drone'
-          && !(e.data && e.data.shieldPylonEndpoint === true)) continue;
+          && !(e.data && e.data.shieldPylonEndpoint === true)
+          && !(e.data && e.data.stationPartId)) continue;
         if (e.id === beam.ownerId) continue;
         if (e.id === state.playerId && this.playerIsDockProtected()) continue;
         if (friendlyFireRefuses(state, owner, e, beamOrigin, beamFlags)) continue; // no friendly fire
@@ -1708,7 +1710,7 @@ function beamDamageCandidates(host, state, beam, dx, dz) {
     center.z,
     queryRadius,
     host._beamTableScratch || (host._beamTableScratch = []),
-    CORE_FLAGS.SHIP | CORE_FLAGS.PYLON,
+    CORE_FLAGS.SHIP | CORE_FLAGS.PYLON | CORE_FLAGS.PART,
   );
   // Stations are outside the ship lane but remain valid beam targets.
   const stations = state.entityIndex && state.entityIndex.stations;
