@@ -30,7 +30,7 @@ function pairKeys(state, leftAction, rightAction) {
 
 function schemeOf(state) {
   const s = state && state.settings && state.settings.gameplay && state.settings.gameplay.controlScheme;
-  return (s === 'classic' || s === 'helm-assist' || s === 'pilot') ? s : 'helm-assist';
+  return (s === 'classic' || s === 'helm-assist' || s === 'pilot') ? s : 'pilot';
 }
 
 // R17: "No prompt may ever print a blank or the word 'unbound' — an unbound verb's hint simply
@@ -148,11 +148,11 @@ const TOUCH_PROMPTS = Object.freeze({
 });
 
 // Active kbm scheme — uiRoot keeps this current from settings (boot + settings:changed).
-let _kbmScheme = 'helm-assist';
+let _kbmScheme = 'pilot';
 let _promptState = null;
 
 export function setPromptScheme(scheme) {
-  _kbmScheme = (scheme === 'classic' || scheme === 'helm-assist' || scheme === 'pilot') ? scheme : 'helm-assist';
+  _kbmScheme = (scheme === 'classic' || scheme === 'helm-assist' || scheme === 'pilot') ? scheme : 'pilot';
 }
 
 /** Live bindings pointer so a remap re-labels every prompt without a restart. */

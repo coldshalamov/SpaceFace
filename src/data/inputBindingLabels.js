@@ -122,7 +122,7 @@ export const SCHEME_BINDINGS = { pilot: PILOT_BINDINGS, classic: DEFAULT_BINDING
 // turn the nose by hand. Pilot (keyboard yaw, mouse fights) and classic stay selectable.
 export function activeScheme(state) {
   const s = state.settings && state.settings.gameplay && state.settings.gameplay.controlScheme;
-  return SCHEME_BINDINGS[s] ? s : 'helm-assist';
+  return SCHEME_BINDINGS[s] ? s : 'pilot';
 }
 
 // Resolve the live binding for an action: player rebinds (settings) win, then the active scheme's

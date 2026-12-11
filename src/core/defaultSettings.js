@@ -63,10 +63,11 @@ export function defaultSettings() {
       aiBackend: 'sg06-tactical',
       // Explicit runtime profile (Phase 2). Never inferred from host environment.
       runtimeProfile: 'production',
-      // R17 (2026-11-20): new profiles fly the scheme a stranger expects — the ship faces the cursor,
-      // W/S thrust and brake, A/D strafe. Pilot (A/D turn) stays one Settings row away.
-      controlScheme: 'helm-assist',
+      // OWNER 2026-12-11: the keyboard flies, the mouse fights. The pointer never steers the ship;
+      // Helm Assist (nose follows the cursor) stays one Settings row away.
+      controlScheme: 'pilot',
       controlSchemeV2: true,
+      controlSchemeV3: true,
       orbitAssistStrength: 'standard',
       // FB-001: the pursuit-slot chase assist, re-surfaced as an opt-in assisted-flight option.
       // Default off so the default route, its feel, and every golden stay exactly as shipped;

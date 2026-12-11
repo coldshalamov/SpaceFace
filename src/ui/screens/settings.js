@@ -357,9 +357,9 @@ export const GAMEPAD_REBIND_LABELS = {
 };
 
 function controlSchemeFor(settings) {
-  const scheme = settings && settings.gameplay && settings.gameplay.controlScheme || 'helm-assist';
+  const scheme = settings && settings.gameplay && settings.gameplay.controlScheme || 'pilot';
   const schemes = INPUT_DEFAULTS.SCHEMES || {};
-  return schemes[scheme] ? scheme : 'helm-assist';
+  return schemes[scheme] ? scheme : 'pilot';
 }
 
 function schemeBindingsFor(settings) {
@@ -1400,7 +1400,7 @@ export const settingsScreen = {
       uiScaleRow(build, s, true, (section, key, value, persist) => this._set(ctx, section, key, value, persist));
       build.note('Colorblind mode also recolors radar blips and adds redundant shapes.');
     } else if (refs.active === 'Controls') {
-      rowSelect('Control scheme', () => s.gameplay.controlScheme || 'helm-assist',
+      rowSelect('Control scheme', () => s.gameplay.controlScheme || 'pilot',
         STEERING_SCHEMES.map((x) => [x.id, x.name]),
         (v) => {
           this._set(ctx, 'gameplay', 'controlScheme', v);

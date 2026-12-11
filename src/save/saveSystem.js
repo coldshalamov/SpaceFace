@@ -313,7 +313,7 @@ const PLAYER_CHUNKED_SAVE_WORKER_SOURCE = buildPlayerChunkedSaveWorkerSource(SAV
 const DEFAULT_FLIGHT_MODE = 'assisted';
 const DEFAULT_PHYSICS_BACKEND = 'rapier-dynamic';
 const DEFAULT_AI_BACKEND = 'sg06-tactical';
-const DEFAULT_CONTROL_SCHEME = 'helm-assist'; // R17: ship faces the cursor, A/D strafe
+const DEFAULT_CONTROL_SCHEME = 'pilot'; // OWNER 12-11: keyboard flies, mouse aims; the pointer never steers
 const DEFAULT_MASSLINE_RELEASE_ASSIST = 'snap';
 const DEFAULT_ORBIT_ASSIST_STRENGTH = 'standard';
 const DEFAULT_TARGET_ASSIST_STRENGTH = 'full';
@@ -11043,6 +11043,12 @@ function sanitizeRestoredSettings(settings) {
   if (!s.gameplay.controlSchemeV2) {
     if (s.gameplay.controlScheme === 'helm-assist') s.gameplay.controlScheme = DEFAULT_CONTROL_SCHEME;
     s.gameplay.controlSchemeV2 = true;
+  }
+  // OWNER 12-11: the pointer never steers the ship. Profiles left on the old Helm Assist default move to
+  // Pilot once; a later explicit pick of Helm Assist in Settings sticks (V3 flag).
+  if (!s.gameplay.controlSchemeV3) {
+    if (s.gameplay.controlScheme === 'helm-assist') s.gameplay.controlScheme = DEFAULT_CONTROL_SCHEME;
+    s.gameplay.controlSchemeV3 = true;
   }
   if (!VALID_CONTROL_SCHEMES.has(s.gameplay.controlScheme)) {
     s.gameplay.controlScheme = DEFAULT_CONTROL_SCHEME;

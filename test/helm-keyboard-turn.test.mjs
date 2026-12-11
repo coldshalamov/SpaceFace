@@ -1,4 +1,4 @@
-// W1-KEYBOARD-TURN: a keyboard-only pilot can steer in the default controls (helm-assist).
+// W1-KEYBOARD-TURN: a keyboard-only pilot can steer in Helm Assist (a Settings pick; the default is Pilot since owner 12-11).
 // The Left/Right arrows always turn the nose (also under thrust), A/D strafe, the keyboard owns
 // the nose while a yaw key is held, and a >4 px mouse move after release hands it back.
 import test from 'node:test';
@@ -12,6 +12,7 @@ const DT = 1 / 60;
 
 function makeHelm() {
   const state = createGameState(1325);
+  state.settings.gameplay.controlScheme = 'helm-assist';
   state.mode = 'flight';
   state.ui.screenStack = [];
   state.run = { kind: 'adventure', phase: 'active' };
@@ -34,7 +35,7 @@ function makeHelm() {
   return { state, host, send, mouse, tick, flight: state.input };
 }
 
-test('helm-assist is the default scheme and prints arrows for Steer left/right', () => {
+test('helm-assist, when picked, prints arrows for Steer left/right', () => {
   const { state } = makeHelm();
   assert.equal(activeScheme(state), 'helm-assist');
   assert.deepEqual(resolveActionCodes(state, 'yawLeft'), ['ArrowLeft']);
@@ -113,4 +114,9 @@ test('helm-assist: on an attached Line, W plus A or D is the orbit chord (no arr
     assert.equal(flight.moveX, sign, `${code} without W strafes again`);
     assert.equal(flight.turnIntentFromAim, true, 'the swing chord does not latch the nose: the cursor takes it back on release');
   }
+});
+
+test('owner 12-11: the default scheme is Pilot, so the pointer never steers the ship', () => {
+  const state = createGameState(1325);
+  assert.equal(activeScheme(state), 'pilot');
 });

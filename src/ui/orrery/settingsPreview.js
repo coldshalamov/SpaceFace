@@ -695,16 +695,16 @@ const FOOT_BY_TAB = Object.freeze({
 });
 /**
  * The steering schemes, once: the Controls select lists `name`, the sentence under it says `line`, and the bind
- * dial's legend wears `name`. `id` is `settings.gameplay.controlScheme` (the game's default is 'helm-assist').
+ * dial's legend wears `name`. `id` is `settings.gameplay.controlScheme` (the game's default is 'pilot').
  * The lines say what src/data/inputBindingLabels.js binds for each scheme.
  */
 export const STEERING_SCHEMES = Object.freeze([
-  Object.freeze({ id: 'helm-assist', name: 'Helm Assist', line: 'The ship faces your cursor; A and D strafe.' }),
   Object.freeze({ id: 'pilot', name: 'Pilot', line: 'A and D turn the ship; the mouse aims the guns.' }),
+  Object.freeze({ id: 'helm-assist', name: 'Helm Assist', line: 'The ship faces your cursor; A and D strafe.' }),
   Object.freeze({ id: 'classic', name: 'Classic Throttle', line: 'W and S thrust forward and back; A and D turn the ship.' }),
 ]);
 const schemeName = (settings) => {
-  const id = (settings && settings.gameplay && settings.gameplay.controlScheme) || 'helm-assist';
+  const id = (settings && settings.gameplay && settings.gameplay.controlScheme) || 'pilot';
   const hit = STEERING_SCHEMES.find((x) => x.id === id) || STEERING_SCHEMES[0];
   return hit.name;
 };
