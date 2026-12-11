@@ -42,3 +42,7 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 - A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
 - Off-route edge cases get a note unless they crash, lose input or corrupt a save.
 - One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Changed approach
+
+12-10 Manager P (terra, 10 min, candidate removed): the shared grid is src/core/spatialQuery.js (not family-column rows); its radius query tests current poses and returns ascending ids, while packCombatTable snapshots positions and returns lane order, so a drop-in swap changed hit order on a two-entity probe. DESIGN CALL (port rule: plays the same, not bit-for-bit): ascending id order is the new rule, the lane-order dependence is deleted, tests that pin lane order are rewritten with that rule in their message, current-pose membership replaces the snapshot, and the moved replays are noted for the lead to re-record. Move ONE caller family first (beams and physicalEffects), keep the combat table for its other consumers, and open the follow-up job for those consumers by id in fh2-jobs.json. The game-graph wave-1 size check failed only under own-tree text reads; regenerate with scripts/gen-game-graph-waves.mjs.

@@ -39,3 +39,10 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 - A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
 - Off-route edge cases get a note unless they crash, lose input or corrupt a save.
 - One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Changed approach
+
+- 12-10 attempt reverted by its builder: per-craft pooled result slots raised allocation (swarm6 +200 KB/tick, swarm12 +91 KB/tick), because the HUD, renderer and tests keep the result across calls and needed copies. Do not pool the result tree; first find which of the K1/K2 allocations is actually the 1.5 MB (allocation-site profile of flightV3 in swarm12), then remove that allocation directly.
+- Three focused tests of 47-A frame equality passed; two propulsion authority tests (yaw ceiling 4.2875 vs 2.45, Mule boost 300 vs 260) are red on HEAD.
+
+Manager P design call 12-10 23:20 (supersedes the pool ban): see .devshots/codex-drive/x-33.txt; one persistent flight result record per ship overwritten in place, retaining readers copy what they keep, plus scratch vectors for stepReaction, reactionAssistAcceleration and reactionLimitsUnscaled.

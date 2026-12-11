@@ -34,3 +34,7 @@ Tier 2. Focused tests through the live route and one still for anything visible.
 ## Bench gate (2026-12-09)
 
 Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.
+
+## Changed approach
+- 12-10: a fixed-surface cook merge cannot reach 8 draws on the Hornet: 23 root draws = 11 packaged primitives (3 fixed opaque, 8 hooks/canopy/lights) + 10 runtime bow-retro draws + 2 heat-scorch overlay draws.
+- Next try: merge/instance the runtime bow retros (src/render/thruster/retroMounts.js) and the heat-scorch overlay (src/render/livingHullPresentation.js) first, then the packaged hooks.

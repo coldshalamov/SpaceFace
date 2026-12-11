@@ -75,3 +75,10 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 - A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
 - Off-route edge cases get a note unless they crash, lose input or corrupt a save.
 - One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Changed approach
+
+- 12-10 attempt (candidate not committed): the PR's AI core ported cleanly (tests 31/31, check:sim:quick deterministic) but swarm12 tacticalAI rose 3.37 -> 4.23 ms/step (+25.7%, the post-flight steering slot adds 0.22 ms) and Corsair Wing (+75%) and tether-throw (-38%) final event counts left the 25% band. Next attempt: land the grid-backed steering inside tacticalAI first with no new slot, then move the Corsair/tether pack rules, and compare those two replays before touching the rest.
+- Replay evidence is in `.devshots/lock/fh2-engine-sim-a1-land-pr1365/before` and the receipt in `.devshots/fleet/runs/CX-fh2-engine-sim-a1-land-pr1365.codex.*`.
+
+- 12-11 attempt (reverted): replacing the pack brain neighbor hash with CSR inside the existing tacticalAI slot measured 0.708 -> 0.744 ms/step through own-tree, failing the no-regression gate. Both runs ended with one ship and no active run; pack mean was 0.04 ms/step, so this bench does not represent the intended crowded fight. Next approach: first repair the swarm12 benchmark so its measured span keeps the run active and a representative crowd, then repeat the in-slot CSR port and the Corsair/tether replay comparison before moving the remaining core.

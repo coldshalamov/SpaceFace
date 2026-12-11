@@ -30,3 +30,9 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 - Edge cases off the ordinary route get a note, not a fix, unless they crash, lose input or corrupt a save.
 - One review fix round, then commit the part that is right or revert.
 - Delete the old path in the same job. Never a capture campaign, a tuning loop or an investigation job.
+
+## Changed approach
+
+Reverted 12-10 (25516888b46): the single-entity path marked the whole classified frame current, so a mid-tick spawned ship was missing from activeAiEntities/activeTrafficEntities (no first AI or traffic update), a projectile followed by a mine in the same tick was absent from physicsDynamics (spatial hash missed the shot), and direct-killed or type-flipped bodies kept stale buckets. Redo it so a spawn/retire note only dirties its bucket and still queues the entity into the AI/traffic/wake publishes, and never advances the frame's membership version on an entity event.
+
+Second attempt 12-10 (codex, 41 min, reverted own hunks, nothing committed): bucket deltas kept the per-tick moving-body classify pass, so classify rose 1.90->2.25 ms mean (target 0.1) and the round-12 tape end hash moved (projectile hits 125 vs 121). The work to avoid is the new-tick pass itself (motion, pins, wakes, physics interests), not the tier lists; do not retry as bucket deltas.

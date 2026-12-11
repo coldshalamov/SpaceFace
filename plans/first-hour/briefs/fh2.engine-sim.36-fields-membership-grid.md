@@ -39,3 +39,7 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 - A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
 - Off-route edge cases get a note unless they crash, lose input or corrupt a save.
 - One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Changed approach
+
+Reverted 12-10 (3b840e3ae3e): codex built the grid (b87a5f1f681) but the one swarm12 profile read fields 2.70 ms/step against the 1.14 reference (target 0.4), membership row 1.26 ms, and 47-A plus swarm-r12-tape hashes moved. Fields membership still pays per-body distance tests over the grid's gather; do the per-cell batch (whole cell resolved once, bodies pre-sorted by id) inside fieldStepAccelerator so the row drops, and only land when the profile row is below 1.14.

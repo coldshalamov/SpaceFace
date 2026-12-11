@@ -44,3 +44,7 @@ Tier 2. Focused tests through the live route and one still for anything visible.
 ## Bench gate (2026-12-09)
 
 Blocked on fh2-perf-frame-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.
+
+## Changed approach
+
+Evening run: the graph route and the bloom route measured equal on the iGPU (1080p p50 13.908 vs 13.925 ms). A noise-based revert was wrong: the job exists to leave ONE post pipeline (built-but-off row 12). Equal speed is the reason to delete the bloom route. Make the graph route the only post path, move every caller, delete the bloom route code, keep the Foundry still identical.

@@ -47,3 +47,11 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 ## Bench gate (2026-12-09)
 
 Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it. This job is in the early render chain (stage 5a): it runs on the render lane from day 1, beside the sim stage, and the rocks job is the go or no-go for the whole instance chain.
+
+## Changed approach
+
+Two terra runs (12-10 evening) stopped without code: RTB2 archetype ids name cooked archetypes while the lean-body registry keys on visual keys derived from exemplar build inputs, and there is no family-ownership handoff that resolves the keys AND suppresses the ordinary entity draw (feeding without it double-renders). Before retrying, a prior job must publish one visual-key to RTB2 archetype-id map and one "family owned by instance layer" flag the entity draw reads; then build the feed on top.
+
+## Changed approach (2)
+
+Three terra runs stopped with no code: the job is too big for one packet (pose + appearance + driven parts + visibility + shadow + collisions + frame order). Split into slices, each its own job with its own commit: (a) feed pose-only for registered families that have no driven parts and no appearance channel (rocks, static debris) and set the ownership flag only for those members, ordinary mesh suppressed; (b) add culling/compaction; (c) appearance/driven parts (already tracked as instance-appearance-channels). Slice (a) is the next job; keep the old feed test/bench ported.

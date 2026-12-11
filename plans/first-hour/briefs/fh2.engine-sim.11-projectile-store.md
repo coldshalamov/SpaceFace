@@ -42,3 +42,7 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 - A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
 - Off-route edge cases get a note unless they crash, lose input or corrupt a save.
 - One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Changed approach
+
+12-10 23:55 (Manager P, terra, 3 min, nothing committed): the job as written builds a store with no producer ("job 13 adds it") and the old entity path dies in job 14, so under the wired-in gate it cannot land alone: weapons.js spawn, projectileFlight hit resolution and projectileDrawFrames all still read projectile entities. Needs a lead call: either merge 11-14c into ONE end-to-end job (store, spawn, sweep, draw, old path deleted; about 180 minutes, builder plus one refutation), or make job 11 land the store with the PLAIN-BOLT spawn path moved and the entity path kept only for non-plain projectiles. Do not rerun as written.

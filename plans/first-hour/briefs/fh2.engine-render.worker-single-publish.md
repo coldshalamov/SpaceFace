@@ -40,3 +40,9 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 - A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
 - Off-route edge cases get a note unless they crash, lose input or corrupt a save.
 - One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Changed approach
+
+Skipped 12-10 (Codex, 8 min, nothing committed): the main-thread combat/pose readers (simLaneMain.js:1611, 1825) and the held Continue admission path (:605, :939) still depend on the old combat packet/pose publishes, and RTB2 omits bodies owned by the combat packet (wholeSimBrowserWorker.js:206). Do the reader moves first (readers to RTB2, RTB2 includes those bodies), then retire the writers in the same job.
+
+Reverted/skipped twice 12-10 (second try: codex, 5 min, no edits): the reader migration spans renderer.js PSE1 roster applier (needs occupant token + journal watermark), the in-page sim, the non-shared worker transport and the held Continue receipt, and the Swarm 6 bench skips onStep so it cannot show the target. Split into reader-by-reader jobs (RTB2 roster complete with packet-owned bodies first, then renderer applier, then Continue receipt, then retire writers); do not retry as one job.

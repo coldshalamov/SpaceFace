@@ -48,3 +48,7 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 - A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
 - Off-route edge cases get a note unless they crash, lose input or corrupt a save.
 - One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Changed approach
+
+12-10 Manager P (terra, 20 min, prototype removed): the packet's "cosmetic" class is wrong for wreck-versus-wreck pairs: `src/systems/aftermathWrecks.js` `_shedImpactChips` and `src/systems/collisionConsequences.js` (Orchard pod, line-head) consume individual receipts, so dropping or merging them changes the result. The collision bit 0x0040 is already used by the floor collider (use 0x0080). DESIGN CALL: keep every gameplay receipt reaching its listener, and put the cap at the cosmetic consumer instead: `_shedImpactChips` processes at most 48 impacts per tick in ascending receipt order and folds the rest, per cell, into one weighted receipt whose chip count scales with the folded energy (chips are salvage sprays, so a pile-up of 300 contacts spawns a bounded 48-plus-cell-merge chips). The bus fan-out itself becomes a single array pass per tick. Moved replays are expected; name them.
