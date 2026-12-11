@@ -12778,7 +12778,9 @@
       "fh2-engine-boot-save-input-31-save-index-patch-on-write",
       "fh2-engine-boot-save-input-32-save-chain-fixture-ladder",
       "fh2-engine-render-gpu-frame-split",
-      "fh2-perf-save-write-off-main-store"
+      "fh2-perf-save-write-off-main-store",
+      "fh2-perf-save-write-off-main-tx",
+      "fh2-perf-save-write-off-main-b"
     ],
     "budgetMin": 80,
     "wave": 3,
@@ -16090,6 +16092,54 @@
       "fh2-perf-program-table-live-veil"
     ],
     "budgetMin": 60,
+    "risk": 3,
+    "perfStage": 4
+  },
+  {
+    "id": "fh2-perf-save-write-off-main-tx",
+    "title": "Autosave rotation is one worker transaction",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-save-write-off-main-tx.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/save/saveBlobStore.js",
+      "src/save/saveWorker.js",
+      "src/save/saveSystem.js",
+      "test/save-write-off-main.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-save-write-off-main-store"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3,
+    "perfStage": 4
+  },
+  {
+    "id": "fh2-perf-save-write-off-main-b",
+    "title": "The synchronous autosave path is deleted",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-save-write-off-main-b.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/save/saveSystem.js",
+      "src/core/hitchClassifier.js",
+      "src/core/hitchRecorder.js",
+      "test/save-write-off-main.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-save-write-off-main-tx"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 4,
     "risk": 3,
     "perfStage": 4
   }

@@ -31,3 +31,6 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 - Edge cases off the ordinary route get a note, not a fix, unless they crash, lose input or corrupt a save.
 - One review fix round, then commit the part that is right or revert.
 - Delete the old path in the same job. Never a capture campaign, a tuning loop or an investigation job.
+
+## Changed approach (12-11 P2)
+Terra stopped in 3 minutes with no code: the worker store is only a mirror with per-key put/get/delete, and boot rescues store-only bytes back into localStorage, so a one-job rewrite risks stale saves. Split: fh2-perf-save-write-off-main-tx (worker-owned atomic autosave rotation, live for autosaves when the worker store is ready; legacy sync path kept only as the fallback when the worker store is unavailable) then fh2-perf-save-write-off-main-b (boot stops rescuing store-only bytes into localStorage, the sync path and read-back are deleted, hitch class, 8 MB test).
