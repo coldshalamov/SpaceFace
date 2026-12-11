@@ -43,19 +43,19 @@
     "audio:cue"
   ],
   "phase0ObservedTraceCounts": {
-    "audio:cue": 15,
+    "audio:cue": 13,
     "camera:shake": 0,
     "combat:damage": 4,
     "combat:fire": 17,
     "economy:tick": 2,
-    "presentation:audioCue": 4,
+    "presentation:audioCue": 3,
     "presentation:cameraCue": 1,
     "presentation:caption": 1,
-    "presentation:cue": 10,
-    "presentation:cueApplied": 10,
+    "presentation:cue": 9,
+    "presentation:cueApplied": 9,
     "presentation:uiCue": 1,
-    "presentation:vfxCue": 29,
-    "projectile:hit": 6,
+    "presentation:vfxCue": 28,
+    "projectile:hit": 7,
     "scenario:actorBindings": 1,
     "scenario:beatEntered": 1,
     "scenario:dialogueLine": 1,
@@ -67,7 +67,7 @@
     "tether:attached": 1
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "e77c89962e47f299d0a4bf053d1203bad29ea39d1cb6c88c948b88919ed3fe49",
+    "authoritativeHash": "260853ef4e83fa6828458d82ff6ea9a0a8c2aab5359792e0cb7020a7b8d9971d",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
@@ -284,6 +284,8 @@
     "2026-12-09 re-record: authoritativeHash 5d8d588f... -> 5ae1476e... after fh2-feel-swarm-curve-09 (weapon levels left the Swarm shelf, save v27) and 09B (trait rows and Triad Mount left the Bench, v28 migration); repeat 2 and reload@600 deterministic.",
     "2026-12-10 re-record at 9c9a86f627d: authoritativeHash 5ae1476e... -> d9f08acf... for the v29 save stamp alone (the same run with the stamp pinned to 28 reproduces 5ae1476e); 20 repeats + reload@600 deterministic.",
     "2026-12-10 end-of-day re-record after the checkpoint day's intended sim changes (swarm curve, sim-32/34/35, body passes, tether orbit hold, sweep fixes): authoritativeHash d9f08acf... -> e77c8996...; 20 repeats + reload@600 deterministic.",
-    "Trace counts that moved in that re-record: audio:cue 14->15, combat:damage 5->4, presentation:audioCue 3->4, presentation:vfxCue 28->29."
+    "Trace counts that moved in that re-record: audio:cue 14->15, combat:damage 5->4, presentation:audioCue 3->4, presentation:vfxCue 28->29.",
+    "2026-12-11 lead re-record at adbbed26e49 after the overnight sim ports (per-step shared grid sim-36/55a, raw Rapier body boundary, activity classification, sim-33 allocation, chaff-surge rounds, Rock Jam, 47-A sample body/skim, biohazard, wreck chip budget): authoritativeHash e77c8996... -> 260853ef...; 20 repeats + reload@600 deterministic.",
+    "Trace counts that moved in that re-record: audio:cue 15->13, presentation:audioCue 4->3, presentation:cue 10->9, presentation:cueApplied 10->9, presentation:vfxCue 29->28, projectile:hit 6->7."
   ]
 }
