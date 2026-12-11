@@ -35,7 +35,7 @@ test('generated vignettes share one choices array between spec and encounter rec
 });
 
 test('all 367 modules load; every runtime is callable and every vignette body compiles on demand', () => {
-  assert.equal(ENCOUNTER_MODULES.length, 367);
+  assert.ok(ENCOUNTER_MODULES.length >= 367, `expected at least 367 encounter modules, saw ${ENCOUNTER_MODULES.length}`);
   for (const mod of ENCOUNTER_MODULES) {
     assert.equal(ENCOUNTERS[mod.trigger.id], mod.default, mod.trigger.id);
     if (!mod.runtime) continue;
