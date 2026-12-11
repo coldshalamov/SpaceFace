@@ -1161,7 +1161,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "map/harborPlan.js",
   "map/rockFieldRegion.js",
   "map/holoField.js",
-  "map/flightMinimap.js",
+  "chart/chartMinimap.js",
   "map/contactVisibility.js",
   "mapAuthority.js",
   "radar.js",

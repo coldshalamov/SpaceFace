@@ -48,7 +48,7 @@ import {
 import { canNavigateToKnowledge, discoveryKnowledge } from './sim/discoveryKnowledge.js';
 import { resolveEntitySelection } from './sim/stableSelection.js';
 import { installMapParityBridge } from './map/mapParityBridge.js';
-import { createFlightMinimap } from './map/flightMinimap.js';
+import { createChartMinimap } from './chart/chartMinimap.js';
 import { chartContactRead, radarBoardBlind, nebulaVeilActive, nebulaVeilBand, VEIL_CLEAR, VEIL_GHOST } from './map/contactVisibility.js';
 export { radarBoardBlind, nebulaVeilActive, nebulaVeilBand, VEIL_CLEAR, VEIL_GHOST, VEIL_HIDDEN, NEBULA_VEIL_GHOST_FRACTION, NEBULA_VEIL_HIDE_FRACTION } from './map/contactVisibility.js';
 import { MAP_FOCUS, openGalaxyMap } from './mapAuthority.js';
@@ -1839,7 +1839,7 @@ export function createRadar(ctx) {
   objectiveKey.append(objectiveReadout, legendRow);
   wrap.append(dial, objectiveKey);
 
-  const minimap = createFlightMinimap(document, dpr, () => draw(true));
+  const minimap = createChartMinimap(document, dpr, () => draw(true));
   const chartFooter = document.createElement('div');
   chartFooter.className = 'sf-flight-chart__footer';
   chartFooter.hidden = true;

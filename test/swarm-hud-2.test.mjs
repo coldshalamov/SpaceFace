@@ -11,7 +11,7 @@ import { isSwarmHudActive } from '../src/ui/swarmGlass.js';
 import { survivalHud, swarmChainBridge } from '../src/ui/survivalHud.js';
 import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
 import { swarmCourseFor } from '../src/data/swarmCourse.js';
-import { contactDisplayName } from '../src/ui/map/flightMinimap.js';
+import { contactDisplayName } from '../src/ui/chart/chartMinimap.js';
 import {
   SWARM_HUD_BODY_CLASS,
   SWARM_HUD_LAYER_CSS,

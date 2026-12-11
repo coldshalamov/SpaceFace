@@ -1,6 +1,6 @@
 // src/ui/map/holoField.js — the ship's map console: a hologram of what is really out there.
 //
-// One painter for both maps. The minimap (flightMinimap.js) has always drawn the real bodies around
+// One painter for both maps. The minimap (chartMinimap.js) has always drawn the real bodies around
 // the ship — every station and wall traced from its collision proxy, the trade hub's deck plan, the
 // rocks as their own polygons — in one ice-blue light. The chart now draws the same hologram, so
 // opening the map is looking down at the console's table: the shapes of the things around you out to

@@ -9,7 +9,7 @@ import { ChartView } from '../src/ui/chart/chartView.js';
 import { collectChartMarks } from '../src/ui/chart/chartLayers.js';
 import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
 import { openGalaxyMap, MAP_FOCUS } from '../src/ui/mapAuthority.js';
-import { createChartMinimap } from '../src/ui/chart/chartMinimap.js';
+import { createChartGroundViewport } from '../src/ui/chart/chartMinimap.js';
 
 test('flight chart uses the world snapshot, local marks and the same camera framing', () => {
   const state = createGameState(31);
@@ -28,7 +28,7 @@ test('flight chart uses the world snapshot, local marks and the same camera fram
   const view = new ChartView();
   const draw = view.draw.bind(view);
   view.draw = (g, args) => { drawnCamera = args.camera; return draw(g, args); };
-  const minimap = createChartMinimap({ model, view });
+  const minimap = createChartGroundViewport({ model, view });
   const g = new Proxy({}, { get: (_, key) => key === 'createRadialGradient' || key === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {} });
   const marks = minimap.draw(g, { pose: player, sizePx: { width: 360, height: 204 }, spanWU: 5000, state });
   const expected = collectChartMarks(model, 'local', drawnCamera, { layerIds: ['rock-fields', 'stations', 'hazards'] });
@@ -42,7 +42,7 @@ test('local chart open takes the framing painted by flight', () => {
   const state = createGameState(31);
   const model = new ChartWorldModel();
   model.refresh(state);
-  const minimap = createChartMinimap({ model, view: { draw() {} } });
+  const minimap = createChartGroundViewport({ model, view: { draw() {} } });
   const g = new Proxy({}, { get: () => () => {} });
   minimap.draw(g, { state, pose: { pos: { x: 120, z: -40 } }, sizePx: 200, spanWU: 5000 });
   const screen = Object.create(galaxyMapScreen);

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 import { HUD_CSS } from '../src/ui/views/hudStyles.js';
 import { SWARM_HUD_LAYER_CSS, createSwarmHudLayer } from '../src/ui/swarmHudLayer.js';
-import { createFlightMinimap } from '../src/ui/map/flightMinimap.js';
+import { createChartMinimap } from '../src/ui/chart/chartMinimap.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
 
 const VISOR_HUD_SKIN_CSS = readFileSync(new URL('../src/ui/orrery/visorHudSkin.js', import.meta.url), 'utf8');
@@ -189,7 +189,7 @@ test('HUD-POLISH-1: flightMinimap seeds initial contacts at full size and fades/
     return c;
   };
   const doc = { createElement: () => makeCanvas() };
-  const minimap = createFlightMinimap(doc, 1, noop);
+  const minimap = createChartMinimap(doc, 1, noop);
   const player = { id: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 };
   const initialHostile = { entity: { id: 101, pos: { x: 80, z: 40 }, vel: { x: 0, z: 0 }, rot: 0, alive: true, data: { enemyTypeId: 'raider' } }, distanceSq: 8000 };
   const arrivingHostile = { entity: { id: 202, pos: { x: -90, z: -30 }, vel: { x: 0, z: 0 }, rot: 0, alive: true, data: { enemyTypeId: 'raider' } }, distanceSq: 9000 };

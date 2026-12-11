@@ -37,13 +37,13 @@ test('the marker canvas never draws a word under the HUD text floor', () => {
 });
 
 test('the radar canvases draw no literal word size: one helper sizes every word to the floor at its shown scale', () => {
-  for (const file of ['src/ui/radar.js', 'src/ui/map/flightMinimap.js']) {
+  for (const file of ['src/ui/radar.js', 'src/ui/chart/chartMinimap.js']) {
     const src = read(file);
     assert.doesNotMatch(src, /canvasFont\([^,()]+,\s*\d+(\.\d+)?\s*,/, `${file} has a literal canvas font size`);
     assert.doesNotMatch(src, /\.font\s*=\s*['"`]/, `${file} sets a literal font string`);
   }
   assert.match(read('src/ui/radar.js'), /hudCanvasTextPx/);
-  assert.match(read('src/ui/map/flightMinimap.js'), /hudCanvasTextPx/);
+  assert.match(read('src/ui/chart/chartMinimap.js'), /hudCanvasTextPx/);
   // the old private threat-tell size is gone from hud.js; the skin's tier variable is the only size
   assert.doesNotMatch(read('src/ui/hud.js'), /\.sf-tell__(kind|hint) \{[^}]*font-size/);
 });
@@ -61,7 +61,7 @@ test('phone mode draws no contact names: a radar box under the width gate shows 
   assert.ok(RADAR_NAMES_MIN_BOX_PX >= 150 && RADAR_NAMES_MIN_BOX_PX <= 200);
   assert.ok(96 < RADAR_NAMES_MIN_BOX_PX, 'the phone radar box is under the gate');
   assert.ok(396 >= RADAR_NAMES_MIN_BOX_PX, 'the 1600x900 chart box keeps its names');
-  const src = read('src/ui/map/flightMinimap.js');
+  const src = read('src/ui/chart/chartMinimap.js');
   assert.match(src, /showNames = !measured \|\| rect\.width >= RADAR_NAMES_MIN_BOX_PX/);
   assert.match(src, /if \(showNames && objectiveAnchor && objectiveText\)/);
   assert.match(src, /const focusContact = showNames \?/);

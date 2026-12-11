@@ -3,7 +3,7 @@
 // hostile contact, wear no glyph. The hail hold in the camera balances ship and contact while
 // the hail is live, and the flight chart carries one legend line naming the sigil colours.
 // Proof goes through the live producers (resolveSelectionSigil -> contactHailAvailability,
-// createTargetReticle -> SelectionSigil, stepCameraFraming, createFlightMinimap paint), never
+// createTargetReticle -> SelectionSigil, stepCameraFraming, createChartMinimap paint), never
 // through hand-set fields alone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ import {
 import { createTargetReticle } from '../src/render/targetReticle.js';
 import { createCameraFramingState, stepCameraFraming } from '../src/render/cameraFraming.js';
 import { contactHailAvailability } from '../src/data/contactHail.js';
-import { MINIMAP_SIGIL_LEGEND, createFlightMinimap } from '../src/ui/map/flightMinimap.js';
+import { MINIMAP_SIGIL_LEGEND, createChartMinimap } from '../src/ui/chart/chartMinimap.js';
 import { CONTACT_JOB_ORDER, CONTACT_JOB_PALETTE } from '../src/ui/map/tacticalMapGrammar.js';
 
 globalThis.window = globalThis.window || { innerWidth: 1000, innerHeight: 800, devicePixelRatio: 1 };
@@ -225,7 +225,7 @@ test('painting the flight chart writes the one-line legend (and still paints)', 
       };
     },
   };
-  const mm = createFlightMinimap(fakeDoc, 1, noop);
+  const mm = createChartMinimap(fakeDoc, 1, noop);
   mm.paint({
     player: { id: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 },
     range: 600, gunRange: 420, lineReach: 390,

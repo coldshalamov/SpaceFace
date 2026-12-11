@@ -24,7 +24,7 @@ import {
   solveMinimapLabelPlacement,
 } from '../src/ui/map/tacticalMapGrammar.js';
 import { ENEMY_JOBS } from '../src/data/enemyJobs.js';
-import { contactDisplayName, createFlightMinimap, intersectChamferRim, isRockRecord, resolveContactCaption } from '../src/ui/map/flightMinimap.js';
+import { contactDisplayName, createChartMinimap, intersectChamferRim, isRockRecord, resolveContactCaption } from '../src/ui/chart/chartMinimap.js';
 import {
   gunRangeForEntity,
   lineReachForEntity,
@@ -236,7 +236,7 @@ test('flightMinimap caches static and room offscreen layers across steady draws 
     },
   };
 
-  const mm = createFlightMinimap(fakeDoc, 1, noop);
+  const mm = createChartMinimap(fakeDoc, 1, noop);
   const basePayload = {
     player: { id: 1, pos: { x: 0, z: 0 }, vel: { x: 20, z: 0 }, rot: 0 },
     range: 600,

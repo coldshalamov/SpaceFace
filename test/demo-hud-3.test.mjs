@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 import { ENEMY_TYPES, enemyKindWord } from '../src/data/enemies.js';
 import { haloKindWord } from '../src/ui/threatHalo.js';
-import { contactDisplayName } from '../src/ui/map/flightMinimap.js';
+import { contactDisplayName } from '../src/ui/chart/chartMinimap.js';
 import { setPromptDevice } from '../src/ui/bindings.js';
 import { verbChip, verbChipKey } from '../src/ui/controlPrompts.js';
 import { taughtLatchKey } from '../src/onboarding/verbSpeech.js';
