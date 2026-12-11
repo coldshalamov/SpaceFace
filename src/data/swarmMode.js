@@ -1385,7 +1385,7 @@ export function swarmActPackages(wave) {
   const act = SWARM_ACT[w];
   if (!act) return [];
   const used = [];
-  return act.packages.map((spec, index) => {
+  const resolved = act.packages.map((spec, index) => {
     const entry = SWARM_ROSTER.find((r) => r.enemyId === spec.enemyId);
     const gateGroup = spec.gate === 'free'
       ? swarmFreeGateFor(w, used)
@@ -1406,6 +1406,28 @@ export function swarmActPackages(wave) {
       ...(Number.isFinite(spec.distance) ? { distance: spec.distance } : {}),
     };
   });
+  // fh2-u-endless-twists — the breaker-yard act (waves 32-34) authors its
+  // opening outright, so its stacked twists append their bodies here instead
+  // of riding the generated burst. The act totals stay far under the 24 cap.
+  if (w > SWARM_WAVE_MAX) {
+    let index = resolved.length;
+    for (const twist of survivalEndlessTwistsFor(w, { boss: isSwarmBossWave(w) })) {
+      for (const spec of twist.opening || []) {
+        const count = Math.max(1, Math.trunc(Number(spec.count) || 0));
+        resolved.push({
+          atTick: 12 * index,
+          gateGroup: swarmGateFor(w, index + 1),
+          role: spec.role,
+          enemyId: spec.enemyId,
+          count,
+          batchSize: count,
+          batchGapTicks: 0,
+        });
+        index += 1;
+      }
+    }
+  }
+  return resolved;
 }
 
 // ── C01-04 — the course cast: each authored round fields the bodies its twist names ─────────
@@ -1690,16 +1712,33 @@ export function swarmOpeningPackages(wave, rng, roster, bossOverride) {
   const twistSpecs = [];
   {
     let budget = Math.max(0, left - 2);
-    for (const twist of twists) {
-      for (const spec of twist.opening || []) {
-        if (budget <= 0) break;
-        const count = Math.min(budget, Math.max(1, Math.trunc(Number(spec.count) || 0)));
-        if (count <= 0) continue;
-        twistSpecs.push({ ...spec, count });
-        budget -= count;
-        left -= count;
+    // Round-robin allocation: one body from every stacked spec lands before
+    // any spec spends its full share, so on a short boss-wave opening every
+    // twist in the stack still fields its bodies in the burst.
+    const rows = twists.map((twist) => (twist.opening || []).map((spec) => ({
+      spec, count: Math.max(1, Math.trunc(Number(spec.count) || 0)),
+    })));
+    const allocated = new Map();
+    const give = (specRow, wanted) => {
+      if (budget <= 0 || wanted <= 0) return;
+      const count = Math.min(budget, wanted);
+      allocated.set(specRow, (allocated.get(specRow) || 0) + count);
+      budget -= count;
+      left -= count;
+    };
+    for (const row of rows) {
+      for (const specRow of row) give(specRow, 1);
+    }
+    for (const row of rows) {
+      for (const specRow of row) {
+        give(specRow, specRow.count - (allocated.get(specRow) || 0));
       }
-      if (budget <= 0) break;
+    }
+    for (const row of rows) {
+      for (const specRow of row) {
+        const count = allocated.get(specRow) || 0;
+        if (count > 0) twistSpecs.push({ ...specRow.spec, count });
+      }
     }
   }
   for (let g = 0; g < groups && left > 0; g++) {
