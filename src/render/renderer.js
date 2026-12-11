@@ -7977,13 +7977,10 @@ export const POST_PROCESS_ROUTE = Object.freeze({
   NATIVE: 'straight',
 });
 
-  BLOOM: 'bloom',
-  NATIVE: 'straight',
 export function selectGpuDrawTimingPolicy(owner, route) {
   if (route === POST_PROCESS_ROUTE.BLOOM) return 'bloom-passes';
   if (route !== POST_PROCESS_ROUTE.GRAPH || !owner._renderGraph) return 'frame-total';
   return 'graph-passes';
-  if (route === POST_PROCESS_ROUTE.BLOOM) return 'bloom-passes';
 }
 
 /**
@@ -8613,7 +8610,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
     invokeRendererDisposer(owner.bloom, 'bloom', true);
     invokeRendererDisposer(owner._renderGraph, 'render graph', true);
     if (owner._envMapTarget && typeof owner._envMapTarget.dispose === 'function') {
-    invokeRendererDisposer(owner.bloom, 'bloom', true);
       // Render-target disposal releases the env texture, framebuffer, and depth buffer;
       // Texture.dispose() alone would be a no-op for a render-target texture.
       invokeRendererDisposer(owner._envMapTarget, 'environment map', true);
@@ -8760,7 +8756,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner.bloom = null;
   owner._renderGraph = null;
   owner._drawCensus = null;
-  owner.bloom = null;
   owner._gpuTimers = null;
   owner.diag = null;
   owner._glInstrumentation = null;
@@ -10039,7 +10034,6 @@ export const render = {
           bloom: this.bloom,
           renderGraph: this._renderGraph,
           vfxRoots,
-          bloom: this.bloom,
           vfxResources,
           entities: state.entityList,
         });
@@ -11010,7 +11004,6 @@ export const render = {
     state.render.bloom = this.bloom;
     this._firstPresentGpuReady = false;
     this._firstPresentGpuAdmission = (async () => {
-    state.render.bloom = this.bloom;
       try {
         const delayCompleted = await lifecycle.wait(140);
         if (!delayCompleted || !lifecycle.isActive()) return;
@@ -14094,9 +14087,6 @@ export const render = {
             this.bloom.rehearseScenePass(this.scene, recookCamera);
           } else if (recookCamera && typeof renderer.render === 'function') {
             const previousTarget = typeof renderer.getRenderTarget === 'function'
-          } else if (recookRoute === POST_PROCESS_ROUTE.BLOOM && recookCamera
-              && this.bloom && typeof this.bloom.rehearseScenePass === 'function') {
-            this.bloom.rehearseScenePass(this.scene, recookCamera);
               ? renderer.getRenderTarget() : null;
             const previousAutoClear = renderer.autoClear;
             try {
@@ -26115,7 +26105,6 @@ export const render = {
       video.renderGraph === true ? 1 : 0,
       video.ao === false ? 0 : 1,
     ].join('|');
-      video.renderGraph === true ? 1 : 0,
   },
 
   _invalidatePostOptionsCache() {
@@ -26194,7 +26183,6 @@ export const render = {
     if (this.bloom) this.bloom.setOptions(options);
     if (this.renderer) {
       this.renderer.toneMappingExposure = transitionExposure;
-    if (this.bloom) this.bloom.setOptions(options);
     }
     if (this._renderGraph && transitionVideo.renderGraph === true) {
       const graphOptions = this._sectorPostTransition.graphOptions;
@@ -26283,7 +26271,6 @@ export const render = {
     if (this.bloom) this.bloom.setOptions(postOpts);
     // Native presentation is reserved for a degraded post-processor fallback. Keep Three's exposure
     // and tone mapper aligned so that exceptional route still degrades predictably.
-    if (this.bloom) this.bloom.setOptions(postOpts);
     if (this.renderer) {
       this.renderer.toneMappingExposure = displayExposure;
     }
@@ -35883,8 +35870,6 @@ export const render = {
   },
 
   _getPostDiagnostics() {
-    } else if (activePath === 'bloom' && this.bloom && typeof this.bloom.diagnostics === 'function') {
-      pathDetails = this.bloom.diagnostics();
     const activePath = this._lastRenderPath || 'straight';
     const bloomSelected = !!(this.bloom && this.state.settings && this.state.settings.video && this.state.settings.video.bloom !== false);
     const drawSize = this.renderer ? this.renderer.getDrawingBufferSize(_drawSize) : _drawSize;
@@ -35995,7 +35980,6 @@ export const render = {
     if (scene === this.scene) this._nocturne?.flush(camera);
     // Check the final light budget after flush and before any post-route world draw.
     if (scene === this.scene && !rigidBatchDepthProvenOff(this, shadowCensusEpoch())) {
-      if (this.bloom) this.bloom.setOptions(options);
       this._rigidOpaqueBatchController?.setShadowDepthDisabled(false);
     }
     // Photo is a final presentation override: Nocturne's held world exposure must not replace
@@ -36728,13 +36712,6 @@ function afterBrowserPaint(callback, schedule = null) {
   if (typeof requestAnimationFrame !== 'function') {
     scheduleLater(callback);
     return;
-function fixedRasterRequiresBloom(state) {
-  // Keep the CPU renderer on the simpler post route. The source fill-cost probe can also request
-  // bloom's diagnostic content sub-rect. Both routes use the same drawing buffer.
-  return state?.render?.gpu?.software === true
-    || (Number.isFinite(state?.render?.dynResScale) && state.render.dynResScale < 1);
-}
-
   }
   requestAnimationFrame(() => {
     // Second hop rides the same post-present contract as every other resume
