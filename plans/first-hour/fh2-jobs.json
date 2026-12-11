@@ -16367,5 +16367,26 @@
     "playerValue": 5,
     "risk": 3,
     "perfStage": 2
+  },
+  {
+    "id": "fh2-wire-culture-faces",
+    "title": "Station contacts wear their own people's faces",
+    "area": "wire",
+    "side": "frontend",
+    "kind": "content",
+    "brief": "plans/first-hour/briefs/fh2.wire.culture-faces.md",
+    "lane": "assets",
+    "seat": "lane",
+    "files": [
+      "src/data/localPortraits.js",
+      "scripts/check-asset-reachability.mjs",
+      "test/culture-portraits.test.mjs",
+      "assets/portraits/cultures/"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 0,
+    "playerValue": 3,
+    "risk": 1
   }
 ]
