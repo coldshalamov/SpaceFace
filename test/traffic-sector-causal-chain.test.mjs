@@ -224,7 +224,14 @@ test('the Helios chain is a registered table row: four catalog events, none of t
   assert.equal(helios.chain, HELIOS_CAUSAL_CHAIN);
   assert.equal(helios.schema, SECTOR_SCHEMA);
   assert.equal(SECTOR_CAUSAL_CHAIN_DEFS[HELIOS].chain, HELIOS_CAUSAL_CHAIN);
-  assert.equal(SECTOR_CAUSAL_CHAINS.has('sector_pallas_drift'), false, 'every other sector is chainless');
+  // fh2-u-lived-in-events rewrote this pin: Pallas, Sedna and Sker now carry lived-in rows
+  // (one live link at a time, 90 s calm) instead of being chainless.
+  for (const sectorId of ['sector_pallas_drift', 'sector_sedna_dark', 'sector_sker_haven']) {
+    const row = SECTOR_CAUSAL_CHAINS.get(sectorId);
+    assert.ok(row, `${sectorId} has a lived-in chain row`);
+    assert.equal(row.maxConcurrent, 1, `${sectorId} runs one lived-in event at a time`);
+    assert.equal(row.calmS, 90, `${sectorId} keeps the calm opening`);
+  }
 
   // Same machinery, same tuning: one cap and one cycle gap for every sector.
   assert.equal(helios.maxConcurrent, CERES_CAUSAL_CHAIN_MAX_CONCURRENT);
@@ -490,7 +497,10 @@ test('a Helios hull destroyed for good skips its link and never stalls the cycle
 });
 
 test('entering any other sector resets the Helios chain; the Ceres chain still arms on its own', () => {
-  // Hard path: leave Helios the ordinary way and arrive in a chainless sector.
+  // Hard path: leave Helios the ordinary way and arrive in Pallas. fh2-u-lived-in-events gave
+  // Pallas its own lived-in chain, so the new rule is: the Helios ledger dies on entry, both
+  // live links abort cleanly, and Pallas arms its own ledger but starts nothing until its
+  // 90 s calm window has passed.
   {
     const { owner, bus, state, receipts, advanceTo } = bootHelios();
     advanceTo(60);
@@ -501,10 +511,13 @@ test('entering any other sector resets the Helios chain; the Ceres chain still a
       sectorId: PALLAS_ACTIVITY_SECTOR_ID,
       sector: SECTORS.find((sector) => sector.id === PALLAS_ACTIVITY_SECTOR_ID),
     });
-    assert.equal(owner.getCeresCausalChainSnapshot(), null, 'no ledger outlives the sector');
+    assert.equal(owner.getCeresCausalChainSnapshot().sectorId, PALLAS_ACTIVITY_SECTOR_ID,
+      'no Helios ledger outlives the sector; Pallas arms its own');
     assert.equal(receipts.filter((r) => r.kind === 'abort').length, 2, 'both live links aborted cleanly');
     advanceTo(120);
-    assert.equal(owner.getCeresCausalChainSnapshot(), null, 'and the chainless sector never arms one');
+    const snap = owner.getCeresCausalChainSnapshot();
+    assert.equal(snap.sectorId, PALLAS_ACTIVITY_SECTOR_ID);
+    assert.equal(snap.activeCount, 0, 'and Pallas starts nothing inside its calm window');
   }
 
   // Continuous path: a no-teleport handoff never runs the hard-enter cleanup. The first tick spent
@@ -516,7 +529,9 @@ test('entering any other sector resets the Helios chain; the Ceres chain still a
     assert.ok(miner.data.ceresCausalEventId, 'the miner is mid-beat');
     state.world.currentSectorId = PALLAS_ACTIVITY_SECTOR_ID;
     advanceTo(62);
-    assert.equal(owner.getCeresCausalChainSnapshot(), null);
+    const snap = owner.getCeresCausalChainSnapshot();
+    assert.equal(snap.sectorId, PALLAS_ACTIVITY_SECTOR_ID, 'the Helios ledger retired on the first Pallas tick');
+    assert.equal(snap.activeCount, 0, 'Pallas is still inside its calm window');
     assert.ok(receipts.some((r) => r.kind === 'abort' && r.reason === 'wrong_sector'));
     assert.equal(miner.data.ceresCausalEventId, undefined, 'the stamp is gone with the ledger');
     assert.equal(starts(receipts).length, 3, 'nothing new started in the wrong sector');

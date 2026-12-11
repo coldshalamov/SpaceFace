@@ -14,7 +14,14 @@
 // interruptSeeds, jobHints, phases }. A seed is planted when its link enters `seedAtPhase`, and on
 // every terminal outcome too (`interruptSeeds` when the story diverges), so a lost hull degrades
 // the chain instead of stalling it.
-import { HELIOS_ACTIVITY_SECTOR_ID, TETHYS_ACTIVITY_SECTOR_ID, VESTA_ACTIVITY_SECTOR_ID } from './sectorActivityPockets.js';
+import {
+  HELIOS_ACTIVITY_SECTOR_ID,
+  PALLAS_ACTIVITY_SECTOR_ID,
+  SEDNA_ACTIVITY_SECTOR_ID,
+  SKER_ACTIVITY_SECTOR_ID,
+  TETHYS_ACTIVITY_SECTOR_ID,
+  VESTA_ACTIVITY_SECTOR_ID,
+} from './sectorActivityPockets.js';
 
 // ── Dione Lane: "the convoy day" ─────────────────────────────────────────────────────────────────
 // The Lane's zone copy promises this afternoon twice over: the station chart note reads "Convoy
@@ -837,6 +844,304 @@ function orcusCycleNewsText(seeds) {
     : 'No supply hull made the pass on the Plinth round; the Shadow\'s one shelf stays empty.';
 }
 
+// ── Lived-in lane events (fh2-u-lived-in-events) ─────────────────────────────────────────────────
+// Five authored-but-unwired catalog ids reach the three pocket sectors that had no chain yet:
+// Pallas Drift, Sedna Dark and Sker Haven. Each sector's def below carries maxConcurrent 1 and a
+// 90 s calm window (traffic.js reads both off the def): one lived-in event at a time, nothing in
+// the opening minutes, and a link never starts on the same tick another one is live. The links
+// are sequential (each requires the seed the last one planted), so the cap is belt and braces.
+//
+//   Pallas  ev_gravity_snag     the ambush-run hauler is pulled off its lane to the grave
+//                               salvor's eddy post; the visit cuts one real fragment pickup free
+//           ev_static_squall   the seam crew shelters on the surveyor; traffic radio goes
+//                               silent while the squall phase runs (traffic.js gate)
+//           ev_dock_rush_hour  hub tender holds the hub; hauler, fence and seam miner stack
+//                               onto it across the window, then thin back out to their runs
+//   Sedna   ev_memorial_convoy  the whole rim cast gathers on the arc salvor at the sheared
+//                               plate; candle pickups are laid in a ring round the plate
+//   Sker    ev_toll_gate_popup  both press-gang pickets close on the apron runner and hold
+//                               it while a till of real pickups piles up; fold restores all
+//
+// Catalog boundaries, same discipline as the other chains: the snag's orbiting ring stays
+// unwired (the flat drift model cannot orbit — the pull, the hold and the freed fragment are
+// the staged shape); the squall's dust bank and arc damage stay unwired (the silence, the
+// shelter and the still hulls are the readable beat); the rush hour stacks the authored cast
+// rather than minting ambient hulls. Minted pickups ride the standard pipeline with a TTL and
+// a home sector, so a sector leave never orphans them.
+const PALLAS_GRAVE_SALVOR = 'pallas_grave_salvor';
+const PALLAS_AMBUSH_HAULER = 'pallas_ambush_hauler';
+const PALLAS_SEAM_MINER = 'pallas_seam_miner';
+const PALLAS_SEAM_SURVEYOR = 'pallas_seam_surveyor';
+const PALLAS_HUB_TENDER = 'pallas_hub_tender';
+const PALLAS_HUB_HAULER = 'pallas_hub_hauler';
+const PALLAS_DEN_FENCE = 'pallas_den_fence';
+
+export const PALLAS_CAUSAL_CHAIN = Object.freeze([
+  Object.freeze({
+    // environmental: the hauler's lane bends toward the grave salvor's post and holds there
+    // while the eddy "rings" the fragment; at the visit the salvor cuts it free (traffic.js
+    // mints the fragment pickup at the salvor's hull on that phase).
+    id: 'ev_gravity_snag',
+    actorSlots: Object.freeze([PALLAS_GRAVE_SALVOR, PALLAS_AMBUSH_HAULER]),
+    requires: Object.freeze([]),
+    seedAtPhase: 'ring',
+    seeds: Object.freeze(['fragment_ringed']),
+    // A hauler lost mid-pull never rang anything: the cycle news reads the honest branch.
+    interruptSeeds: Object.freeze([]),
+    jobHints: Object.freeze([
+      Object.freeze({
+        actorSlotId: PALLAS_AMBUSH_HAULER,
+        subjectSlotId: PALLAS_GRAVE_SALVOR,
+        phases: Object.freeze(['capture']),
+      }),
+      Object.freeze({
+        actorSlotId: PALLAS_GRAVE_SALVOR,
+        reaffirm: true,
+        phases: Object.freeze(['capture', 'ring', 'visit']),
+      }),
+      Object.freeze({
+        actorSlotId: PALLAS_AMBUSH_HAULER,
+        reaffirm: true,
+        phases: Object.freeze(['visit']),
+      }),
+    ]),
+    phases: Object.freeze([
+      Object.freeze({ name: 'capture', durationS: 40, cue: null }),
+      Object.freeze({ name: 'ring', durationS: 90, cue: null }),
+      Object.freeze({ name: 'visit', durationS: 50, cue: 'picking_the_bones' }),
+    ]),
+  }),
+  Object.freeze({
+    // environmental: the seam crew reads the squall before the player does — the miner leaves
+    // its marks and shelters on the surveyor's face, both hulls go dark and still while the
+    // bank crosses (traffic.js holds them and silences traffic radio for the squall phase),
+    // then the cones relight trade by trade.
+    id: 'ev_static_squall',
+    actorSlots: Object.freeze([PALLAS_SEAM_MINER, PALLAS_SEAM_SURVEYOR]),
+    requires: Object.freeze(['fragment_ringed']),
+    seedAtPhase: 'all_clear',
+    seeds: Object.freeze(['squall_passed']),
+    interruptSeeds: Object.freeze(['squall_passed']),
+    jobHints: Object.freeze([
+      Object.freeze({
+        actorSlotId: PALLAS_SEAM_MINER,
+        subjectSlotId: PALLAS_SEAM_SURVEYOR,
+        phases: Object.freeze(['warning']),
+      }),
+      Object.freeze({
+        actorSlotId: PALLAS_SEAM_SURVEYOR,
+        reaffirm: true,
+        phases: Object.freeze(['warning', 'squall', 'all_clear']),
+      }),
+      Object.freeze({
+        actorSlotId: PALLAS_SEAM_MINER,
+        reaffirm: true,
+        phases: Object.freeze(['all_clear']),
+      }),
+    ]),
+    phases: Object.freeze([
+      Object.freeze({ name: 'warning', durationS: 30, cue: null }),
+      Object.freeze({ name: 'squall', durationS: 90, cue: null }),
+      Object.freeze({ name: 'all_clear', durationS: 30, cue: 'blind_cone' }),
+    ]),
+  }),
+  Object.freeze({
+    // civilian: shift change at the hollow hub — the tender holds the face while the hub
+    // hauler, the den fence and the seam miner stack onto it, the door running two-way,
+    // then the ellipse empties one hull at a time back to their runs.
+    id: 'ev_dock_rush_hour',
+    actorSlots: Object.freeze([
+      PALLAS_HUB_TENDER, PALLAS_HUB_HAULER, PALLAS_DEN_FENCE, PALLAS_SEAM_MINER,
+    ]),
+    requires: Object.freeze(['squall_passed']),
+    seedAtPhase: 'cycle',
+    seeds: Object.freeze(['rush_worked']),
+    // Rush lost before the cycle never stacked: the news reads the thinner round.
+    interruptSeeds: Object.freeze([]),
+    jobHints: Object.freeze([
+      Object.freeze({
+        actorSlotId: PALLAS_HUB_TENDER,
+        reaffirm: true,
+        phases: Object.freeze(['converge', 'cycle', 'thin_out']),
+      }),
+      Object.freeze({
+        actorSlotId: PALLAS_HUB_HAULER,
+        subjectSlotId: PALLAS_HUB_TENDER,
+        phases: Object.freeze(['converge', 'cycle']),
+      }),
+      Object.freeze({
+        actorSlotId: PALLAS_DEN_FENCE,
+        subjectSlotId: PALLAS_HUB_TENDER,
+        phases: Object.freeze(['converge', 'cycle']),
+      }),
+      Object.freeze({
+        actorSlotId: PALLAS_SEAM_MINER,
+        subjectSlotId: PALLAS_HUB_TENDER,
+        phases: Object.freeze(['converge', 'cycle']),
+      }),
+      Object.freeze({
+        actorSlotId: PALLAS_HUB_HAULER,
+        reaffirm: true,
+        phases: Object.freeze(['thin_out']),
+      }),
+      Object.freeze({
+        actorSlotId: PALLAS_DEN_FENCE,
+        reaffirm: true,
+        phases: Object.freeze(['thin_out']),
+      }),
+      Object.freeze({
+        actorSlotId: PALLAS_SEAM_MINER,
+        reaffirm: true,
+        phases: Object.freeze(['thin_out']),
+      }),
+    ]),
+    phases: Object.freeze([
+      Object.freeze({ name: 'converge', durationS: 40, cue: 'stacking' }),
+      Object.freeze({ name: 'cycle', durationS: 90, cue: 'spilling_the_count' }),
+      Object.freeze({ name: 'thin_out', durationS: 40, cue: 'clean_burn' }),
+    ]),
+  }),
+]);
+
+function pallasCycleNewsText(seeds) {
+  if (seeds && seeds.rush_worked === true) {
+    return 'Pallas Drift worked its full round: a hauler bent off the Sker run, a seam closed for the squall, and a rush-hour stack at the hub.';
+  }
+  return seeds && seeds.fragment_ringed === true
+    ? 'Pallas Drift kept a thinner round: the snag bent a hauler, but the hub never stacked.'
+    : 'Pallas Drift kept a quiet round: no snag rang, and the hub never stacked.';
+}
+
+const SEDNA_ARC_SALVOR = 'sedna_arc_salvor';
+const SEDNA_ROUNDS_TENDER = 'sedna_rounds_tender';
+const SEDNA_ROUNDS_DISH = 'sedna_rounds_dish';
+const SEDNA_DRIFT_WATCHER = 'sedna_drift_watcher';
+
+export const SEDNA_CAUSAL_CHAIN = Object.freeze([
+  Object.freeze({
+    // civilian: every working hull on the rim leaves its rounds and falls into one slow file
+    // on the arc salvor at the sheared plate — the great wreck the post watches. At the
+    // candle drop traffic.js lays real lamp pickups in a ring round the plate; dispersing
+    // hulls reaffirm their authored rounds.
+    id: 'ev_memorial_convoy',
+    actorSlots: Object.freeze([
+      SEDNA_ARC_SALVOR, SEDNA_ROUNDS_TENDER, SEDNA_ROUNDS_DISH, SEDNA_DRIFT_WATCHER,
+    ]),
+    requires: Object.freeze([]),
+    seedAtPhase: 'orbit',
+    seeds: Object.freeze(['convoy_circled']),
+    // Attendance below a full file still flew the circuit shape, but a cast lost before the
+    // orbit never circled: the news reads the smaller grief honestly.
+    interruptSeeds: Object.freeze([]),
+    jobHints: Object.freeze([
+      Object.freeze({
+        actorSlotId: SEDNA_ARC_SALVOR,
+        reaffirm: true,
+        phases: Object.freeze(['gather', 'orbit', 'candle_drop', 'disperse']),
+      }),
+      Object.freeze({
+        actorSlotId: SEDNA_ROUNDS_TENDER,
+        subjectSlotId: SEDNA_ARC_SALVOR,
+        phases: Object.freeze(['gather', 'orbit']),
+      }),
+      Object.freeze({
+        actorSlotId: SEDNA_ROUNDS_DISH,
+        subjectSlotId: SEDNA_ARC_SALVOR,
+        phases: Object.freeze(['gather', 'orbit']),
+      }),
+      Object.freeze({
+        actorSlotId: SEDNA_DRIFT_WATCHER,
+        subjectSlotId: SEDNA_ARC_SALVOR,
+        phases: Object.freeze(['gather', 'orbit']),
+      }),
+      Object.freeze({
+        actorSlotId: SEDNA_ROUNDS_TENDER,
+        reaffirm: true,
+        phases: Object.freeze(['disperse']),
+      }),
+      Object.freeze({
+        actorSlotId: SEDNA_ROUNDS_DISH,
+        reaffirm: true,
+        phases: Object.freeze(['disperse']),
+      }),
+      Object.freeze({
+        actorSlotId: SEDNA_DRIFT_WATCHER,
+        reaffirm: true,
+        phases: Object.freeze(['disperse']),
+      }),
+    ]),
+    phases: Object.freeze([
+      Object.freeze({ name: 'gather', durationS: 40, cue: 'on_the_pin' }),
+      Object.freeze({ name: 'orbit', durationS: 80, cue: null }),
+      Object.freeze({ name: 'candle_drop', durationS: 30, cue: null }),
+      Object.freeze({ name: 'disperse', durationS: 30, cue: 'clean_burn' }),
+    ]),
+  }),
+]);
+
+function sednaCycleNewsText(seeds) {
+  return seeds && seeds.convoy_circled === true
+    ? 'The rim cast circled the sheared plate in single file and laid fresh candles on the arc.'
+    : 'Few hulls made the memorial circuit at the arc this round.';
+}
+
+const SKER_DOOR_PICKET = 'sker_door_picket';
+const SKER_SEAM_GUN = 'sker_seam_gun';
+const SKER_APRON_RUNNER = 'sker_apron_runner';
+
+export const SKER_CAUSAL_CHAIN = Object.freeze([
+  Object.freeze({
+    // crime: the press-gang's two pickets flank the apron runner at the haven bend, lights
+    // declaring the gate together; the runner is held still while its toll piles up as real
+    // till pickups between the pirates (traffic.js), then the gate folds and everyone
+    // restores their authored run.
+    id: 'ev_toll_gate_popup',
+    actorSlots: Object.freeze([SKER_DOOR_PICKET, SKER_SEAM_GUN, SKER_APRON_RUNNER]),
+    requires: Object.freeze([]),
+    seedAtPhase: 'collect',
+    seeds: Object.freeze(['toll_collected']),
+    interruptSeeds: Object.freeze([]),
+    jobHints: Object.freeze([
+      Object.freeze({
+        actorSlotId: SKER_DOOR_PICKET,
+        subjectSlotId: SKER_APRON_RUNNER,
+        phases: Object.freeze(['setup', 'collect']),
+      }),
+      Object.freeze({
+        actorSlotId: SKER_SEAM_GUN,
+        subjectSlotId: SKER_APRON_RUNNER,
+        phases: Object.freeze(['setup', 'collect']),
+      }),
+      Object.freeze({
+        actorSlotId: SKER_APRON_RUNNER,
+        reaffirm: true,
+        phases: Object.freeze(['setup', 'fold']),
+      }),
+      Object.freeze({
+        actorSlotId: SKER_DOOR_PICKET,
+        reaffirm: true,
+        phases: Object.freeze(['fold']),
+      }),
+      Object.freeze({
+        actorSlotId: SKER_SEAM_GUN,
+        reaffirm: true,
+        phases: Object.freeze(['fold']),
+      }),
+    ]),
+    phases: Object.freeze([
+      Object.freeze({ name: 'setup', durationS: 20, cue: 'on_the_pin' }),
+      Object.freeze({ name: 'collect', durationS: 90, cue: 'mouth_open' }),
+      Object.freeze({ name: 'fold', durationS: 20, cue: 'breaking_the_pattern' }),
+    ]),
+  }),
+]);
+
+function skerCycleNewsText(seeds) {
+  return seeds && seeds.toll_collected === true
+    ? 'Two pickets ran a pop-up toll on the haven bend and folded before the watch came looking.'
+    : 'The haven bend stayed open this round; no hand went out.';
+}
+
 /**
  * Every non-Ceres sector that runs a staged ambient chain, keyed by sector id. `traffic.js` turns
  * each row into a `SECTOR_CAUSAL_CHAINS` entry (shared cap, shared cycle gap).
@@ -883,6 +1188,35 @@ export const SECTOR_CAUSAL_CHAIN_DEFS = Object.freeze({
     stationId: 'station_orcus_shadow',
     newsKind: 'orcus_plinth_round',
     cycleNewsText: orcusCycleNewsText,
+  }),
+  // Lived-in sectors: one live link at a time (maxConcurrent 1, against the shared cap of two)
+  // and a 90 s calm after the ledger arms before the first link may start.
+  [PALLAS_ACTIVITY_SECTOR_ID]: Object.freeze({
+    sectorId: PALLAS_ACTIVITY_SECTOR_ID,
+    chain: PALLAS_CAUSAL_CHAIN,
+    stationId: 'station_smuggler',
+    newsKind: 'pallas_drift_day',
+    cycleNewsText: pallasCycleNewsText,
+    maxConcurrent: 1,
+    calmS: 90,
+  }),
+  [SEDNA_ACTIVITY_SECTOR_ID]: Object.freeze({
+    sectorId: SEDNA_ACTIVITY_SECTOR_ID,
+    chain: SEDNA_CAUSAL_CHAIN,
+    stationId: 'station_sedna',
+    newsKind: 'sedna_memorial_round',
+    cycleNewsText: sednaCycleNewsText,
+    maxConcurrent: 1,
+    calmS: 90,
+  }),
+  [SKER_ACTIVITY_SECTOR_ID]: Object.freeze({
+    sectorId: SKER_ACTIVITY_SECTOR_ID,
+    chain: SKER_CAUSAL_CHAIN,
+    stationId: 'station_sker',
+    newsKind: 'sker_toll_bend',
+    cycleNewsText: skerCycleNewsText,
+    maxConcurrent: 1,
+    calmS: 90,
   }),
 });
 
