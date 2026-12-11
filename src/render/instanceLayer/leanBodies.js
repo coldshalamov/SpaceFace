@@ -34,6 +34,7 @@
 // Budgets are Phase 0 family budgets (TARGET.md: 60 ships, 300 rocks); the layer itself doubles
 // every budget for headroom, so the numbers here are the Phase 0 numbers, not the doubled ones.
 import * as THREE from 'three';
+import { archetypeIndexOf } from '../../data/archetypeKeys.js';
 import { createInstanceLayer } from './instanceLayer.js';
 import { INSTANCE_OWNED_ATTRIBUTES } from './instanceAppearance.js';
 import { buildBodyArchetypeSteps, disposeArchetypeParts } from './bodyArchetypes.js';
@@ -478,6 +479,7 @@ export function createLeanBodies(options = {}) {
   group.name = LEAN_BODIES_GROUP_NAME;
   group.userData.leanBodies = true;
   const archetypes = new Map();
+  const visualKeyToArchetypeId = new Map();
   const fallbackKeys = new Map();
   /** type -> Map<read-set signature, entries>: the questions a live body is asked to find its key. */
   const readSets = new Map();
@@ -565,6 +567,17 @@ export function createLeanBodies(options = {}) {
   }
 
   /** Register one spec's visual key, as a generator (yields inside the body's build and probe). */
+  function noteArchetypeId(key, spec) {
+    const id = archetypeIndexOf(spec);
+    if (!id) return;
+    const previous = visualKeyToArchetypeId.get(key);
+    visualKeyToArchetypeId.set(key, previous === undefined || previous === id ? id : 0);
+  }
+
+  function archetypeIdForVisualKey(key) {
+    return visualKeyToArchetypeId.get(key) || 0;
+  }
+
   function* registerSpecSteps(spec) {
     if (disposed || !spec || spec.id == null || !spec.type) return false;
     stats.specs++;
@@ -574,7 +587,10 @@ export function createLeanBodies(options = {}) {
       return fail(String(spec.type), `not-a-crowd-type:${spec.type}`);
     }
     const known = keyOf(spec);
-    if (known) return archetypes.has(known);
+    if (known) {
+      if (archetypes.has(known)) noteArchetypeId(known, spec);
+      return archetypes.has(known);
+    }
     const scaled = RADIUS_SCALED.has(spec.type) && Number(spec.radius) > 0;
     // The build runs on a private copy: what it writes onto its entity stays off `spec` (and off
     // the twin made from it), and the probe then sees the entity as the build left it, as the
@@ -606,7 +622,7 @@ export function createLeanBodies(options = {}) {
       }
       key = visualKeyFromReads(spec.type, term, reads.entries);
       noteReadSet(spec.type, reads.entries);
-      if (archetypes.has(key)) return true;
+      if (archetypes.has(key)) { noteArchetypeId(key, spec); return true; }
       if (fallbackKeys.has(key)) return false;
       stats.keys++;
       if (!primary.ok) return fail(key, primary.reason);
@@ -664,6 +680,7 @@ export function createLeanBodies(options = {}) {
       if (primary.overlays && primary.overlays.length) stats.withOverlays++;
       archetypes.set(key, {
         key,
+        instanceLayerOwnsFamily: false,
         type: spec.type,
         budget,
         lods,
@@ -676,6 +693,7 @@ export function createLeanBodies(options = {}) {
         referenceRadius: Number(spec.radius) || 0,
         contactShadowRadius: primary.contactShadowRadius,
       });
+      noteArchetypeId(key, spec);
       stats.registered = archetypes.size;
       return true;
     } catch (error) {
@@ -852,6 +870,7 @@ export function createLeanBodies(options = {}) {
     exemplarRoots.length = 0;
     stats.exemplarsHeld = 0;
     archetypes.clear();
+    visualKeyToArchetypeId.clear();
     readSets.clear();
   }
 
@@ -899,6 +918,7 @@ export function createLeanBodies(options = {}) {
     registerSpecs,
     freeze,
     archetypeFor,
+    archetypeIdForVisualKey,
     attach,
     detach,
     dispose,

@@ -5,6 +5,8 @@
 // owns submission; the wider deterministic sim frame is a fallback for callers
 // without a live camera verdict.
 
+import { archetypeIndexOf } from '../data/archetypeKeys.js';
+
 export function isAuthoredPendingStatus(status) {
   return status === 'loading'
     || status === 'awaiting-authored-admission'
@@ -14,6 +16,16 @@ export function isAuthoredPendingStatus(status) {
 export function shouldSubmitEntityMesh(options = {}) {
   // Only deliberate concealment or the camera's cull may remove a submitted body.
   if (isProtectedEntityMesh(options)) return true;
+  const lean = options.leanBodies;
+  const entity = options.entity;
+  if (lean && entity && !lean.disposed) {
+    const key = lean.keyOf(entity);
+    const family = lean.archetypes.get(key);
+    if (family && family.instanceLayerOwnsFamily === true && lean.layer.hasMember(entity.id)) {
+      const id = lean.archetypeIdForVisualKey(key);
+      if (id !== 0 && id === archetypeIndexOf(entity)) return false;
+    }
+  }
   // A new identity cannot draw an old occupant’s pose; a presented body keeps its last pose.
   if (options.snapshotMissing === true && options.alreadyDrawn !== true) return false;
   if (options.hidden === true) return false;
