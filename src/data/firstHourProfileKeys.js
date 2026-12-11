@@ -16,6 +16,7 @@
 // the canonical hash. A `mission_save` row without that flag is sim state and stays in.
 
 const SEED_ROWS = Object.freeze([
+  Object.freeze({ key: 'completedFirstHour', store: 'profile', default: false }),
   Object.freeze({ key: 'runsStarted', store: 'crucible_meta', default: 0 }),
   Object.freeze({
     key: 'verbsDone',
@@ -64,6 +65,7 @@ function isPlainObject(value) {
  * missing ones (unknown keys are dropped); an open map (`{}` default) keeps every entry.
  */
 function normalizeAgainstDefault(fallback, value) {
+  if (typeof fallback === 'boolean') return typeof value === 'boolean' ? value : fallback;
   if (typeof fallback === 'number') {
     return Number.isInteger(value) && value >= 0 ? value : fallback;
   }

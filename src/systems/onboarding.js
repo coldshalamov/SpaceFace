@@ -21,6 +21,9 @@
 // without opening a menu.
 
 import { drawSeeded, hash32 } from '../core/rng.js';
+import { readProfileSettings } from '../core/graphicsProfileBootstrap.js';
+import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
+import { loadCrucibleMeta } from './survivalRecords.js';
 import { isFullHoldRefusal } from '../core/pickupAcceptance.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { firstUseLine, resolveFirstUseEntityId, RANGE_POINTER_LINE, shelfVerbLine } from '../ui/hudAttention.js';
@@ -1565,12 +1568,21 @@ export const onboarding = {
       powerSit: normalizePowerSit(null),
       startedAt: st.simTime || 0,
     };
+    const profile = applyFirstHourDefaults('profile', readProfileSettings());
+    const completedFirstHour = profile.completedFirstHour === true;
+    const verbs = loadCrucibleMeta().verbsDone;
     // Thesis-first tableau state (raid + claimed). Only staged on the default route — see
     // _beginRescue for the scenario-payload carve-out the 47-A slice harness depends on.
     st.onboarding.raid = null;
     // A fresh new game starts in tutorial mode (not story mode).
     this._storyMode = false;
     this._lastTextAtS = -Infinity;
+    if (completedFirstHour) {
+      if (st.settings) st.settings.completedFirstHour = true;
+      this._releasePreparedRescue();
+      this._finish();
+      return;
+    }
     if (!hintsOn) {
       // Player opted out of the tutorial entirely — still give them the story objective tracker so
       // they're never without a "what now" (P2-14).
@@ -1584,13 +1596,20 @@ export const onboarding = {
     // slice (47a sim, lab scenarios) keep their own cast and their golden snapshots.
     if (!payload || payload.scenario == null) {
       st.onboarding.pace = freshPaceState({ flownBefore });
-      this._beginRescue();
+      if (verbs.rope >= 3) {
+        this._releasePreparedRescue();
+        st.onboarding.currentBeat = BEATS.findIndex((beat) => beat.key === 'rope');
+        st.onboarding.beatDoneAt.rope = (st.simTime || 0) - SILENCE_S;
+      } else {
+        this._beginRescue();
+      }
+      if (verbs.throw >= 3) st.onboarding.beatDoneAt.raider = (st.simTime || 0) - SILENCE_S;
       // DEMO-ADV-2 (item 1): the first instruction is on the glass before the first simulated
       // frame. missions installs and tracks the 47-A cold-start contract on this same event (it
       // inits before onboarding), so for the ~1.2 s until the rail's first update tick the tracker
       // and the minimap showed the contract objective before the rope lesson took the slot. The
       // beat itself still starts on the ordinary tick; only the objective slot is seated here.
-      this._seatOpeningObjective();
+      if (!(verbs.rope >= 3)) this._seatOpeningObjective();
     }
     else this._releasePreparedRescue();
     // No intro modal (spec2/03 B0: "no modal"). The B0 line fires on the first update tick after the
@@ -1745,6 +1764,8 @@ export const onboarding = {
       const mapped = LEGACY_DONE_KEYS[key] || (BEAT_IDS.includes(key) ? key : null);
       if (mapped && ob.beatDoneAt[mapped] == null) ob.beatDoneAt[mapped] = at;
     }
+    // Old saves that recorded a completed ticket predate the profile flag.
+    if (ob.beatDoneAt.ticket != null) this._completeFirstHourProfile();
     // A save from the berth-first build (2026-11-21) can stand on the dock with the rope never
     // thrown. The rope comes first and the swing it starts gates the rest of the rail, so that
     // save resumes on the rope.
@@ -2419,7 +2440,18 @@ export const onboarding = {
     // X-02: the lesson landing releases the wing — it runs rather than fading out.
     if (beat.key === 'raider') this._stepRaidWing();
     this._maybeStartRescueBeat(beat.key);
-    if (beat.key === 'ticket') this._finish();
+    if (beat.key === 'ticket') {
+      this._completeFirstHourProfile();
+      this._finish();
+    }
+  },
+
+  _completeFirstHourProfile() {
+    const settings = this.state.settings || (this.state.settings = {});
+    const alreadyCompleted = applyFirstHourDefaults('profile', readProfileSettings()).completedFirstHour === true;
+    settings.completedFirstHour = true;
+    if (alreadyCompleted) return;
+    this.bus.emit('settings:changed', { section: null, key: 'completedFirstHour' });
   },
 
   _finish() {

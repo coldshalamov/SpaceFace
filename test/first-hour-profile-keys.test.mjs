@@ -31,10 +31,11 @@ function preChangeMissionBag(extra = {}) {
   };
 }
 
-test('the table has exactly the three seed rows and one owner per store', () => {
+test('the table includes the Adventure completion row and one owner per store', () => {
   assert.deepEqual(
     FIRST_HOUR_PROFILE_KEYS.map(({ key, store, default: def }) => [key, store, def]),
     [
+      ['completedFirstHour', 'profile', false],
       ['runsStarted', 'crucible_meta', 0],
       ['verbsDone', 'crucible_meta', { rope: 0, throw: 0, tab: 0, tk: 0 }],
       ['episodes', 'mission_save', {}],
@@ -42,7 +43,7 @@ test('the table has exactly the three seed rows and one owner per store', () => 
   );
   assert.equal(firstHourRowsFor('crucible_meta').length, 2);
   assert.equal(firstHourRowsFor('mission_save').length, 1);
-  assert.equal(firstHourRowsFor('profile').length, 0);
+  assert.equal(firstHourRowsFor('profile').length, 1);
 });
 
 test('a pre-change Swarm meta record loads with every default present', () => {

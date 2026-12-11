@@ -23,7 +23,7 @@ export const RACING_RIG_RANGES = Object.freeze({
 });
 
 /** Scalars on the root of state.settings that the profile carries. */
-export const PROFILE_ROOT_KEYS = Object.freeze(['uiScale', 'locale', 'glassPreset']);
+export const PROFILE_ROOT_KEYS = Object.freeze(['uiScale', 'locale', 'glassPreset', 'completedFirstHour']);
 
 /** Whole sections the profile carries verbatim (each is normalised as a section by the sanitizer). */
 export const PROFILE_WHOLE_SECTIONS = Object.freeze(['audio', 'video', 'controls', 'accessibility', 'capture']);
