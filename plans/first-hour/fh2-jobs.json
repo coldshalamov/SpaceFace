@@ -16363,5 +16363,28 @@
     "wave": 4,
     "playerValue": 4,
     "risk": 3
+  },
+  {
+    "id": "fh2-feel-swarm-curve-10c",
+    "title": "Chain Reactor chains kill to nearest hull; Overclock gives a rate and heat burst",
+    "area": "feel-swarm-curve",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-feel-swarm-curve-10c.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/swarmElites.js",
+      "src/systems/weapons.js",
+      "src/data/swarmRanks.js",
+      "test/swarm-perk-consumers.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-feel-swarm-curve-10b"
+    ],
+    "budgetMin": 60,
+    "wave": 4,
+    "playerValue": 4,
+    "risk": 3
   }
 ]
