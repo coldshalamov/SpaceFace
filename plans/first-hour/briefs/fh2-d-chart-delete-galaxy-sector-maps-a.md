@@ -1,0 +1,7 @@
+# fh2-d-chart-delete-galaxy-sector-maps-a: The old map support modules are gone
+
+- **Slice 1 of 3** of `fh2-d-chart-delete-galaxy-sector-maps`. (galaxyMap.js is the live chart screen file with 170+ referencing files, so the delete is cut by target, not tried in one run.)
+- **Player gets:** Nothing visible. The map's side modules that only the old map used are deleted; anything with a live non-map caller moves to its true owner first.
+- **Build:** For each of `src/ui/map/holoField.js`, `harborPlan.js`, `mapNavContext.js`, `mapParityBridge.js`: `git grep` its importers. If only galaxyMap.js / tests of the old map import it: delete the usage in galaxyMap.js (remove the painter/feature that used it; the chart renderer already draws the ground and marks), delete the file, move or delete its tests. If another live screen imports it, move the needed function to that owner and name it in the commit. Update `gameGraphModules.js` (`node scripts/gen-game-graph-waves.mjs` picks up unrelated edits: apply only the line removals by hand).
+- **Files:** src/ui/galaxyMap.js, src/ui/map/holoField.js, src/ui/map/harborPlan.js, src/ui/map/mapNavContext.js, src/ui/map/mapParityBridge.js, src/ui/gameGraphModules.js, plus the tests and scripts that import the deleted modules (import/usage edits or delete).
+- **Done-when:** the four files are absent, the chart (M / N / dossier link) still opens (ui-bench `chart` and `chart-local` stills open and clean), tests that imported them pass or are deleted with a stated reason. Tier 3. Budget 90 minutes.

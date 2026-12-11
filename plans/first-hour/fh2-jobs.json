@@ -14821,6 +14821,70 @@
     "brief": "plans/first-hour/briefs/fh2-d-chart-port-markers-b.md"
   },
   {
+    "id": "fh2-d-chart-delete-galaxy-sector-maps-a",
+    "title": "The old map support modules (holo field, harbor plan, nav context, parity bridge) are deleted",
+    "lane": "screens",
+    "kind": "delete",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/galaxyMap.js",
+      "src/ui/map/holoField.js",
+      "src/ui/map/harborPlan.js",
+      "src/ui/map/mapNavContext.js",
+      "src/ui/map/mapParityBridge.js",
+      "src/ui/gameGraphModules.js"
+    ],
+    "playerValue": 4,
+    "dependsOn": [
+      "fh2-d-chart-open-route",
+      "fh2-d-chart-open-route-b",
+      "fh2-d-chart-port-markers-a",
+      "fh2-d-chart-port-markers-b"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-delete-galaxy-sector-maps-a.md"
+  },
+  {
+    "id": "fh2-d-chart-delete-galaxy-sector-maps-b",
+    "title": "The old orrery chart chrome modules are deleted",
+    "lane": "screens",
+    "kind": "delete",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/galaxyMap.js",
+      "src/ui/orrery/chartHub.js",
+      "src/ui/orrery/chartInstruments.js",
+      "src/ui/orrery/chartLabels.js",
+      "src/ui/map/mapWorkbenchCss.js",
+      "src/ui/orrery/chartLayouts.js",
+      "src/ui/gameGraphModules.js"
+    ],
+    "playerValue": 4,
+    "dependsOn": [
+      "fh2-d-chart-delete-galaxy-sector-maps-a"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-delete-galaxy-sector-maps-b.md"
+  },
+  {
+    "id": "fh2-d-chart-delete-galaxy-sector-maps-c",
+    "title": "The chart screen file is the chart, not the old map",
+    "lane": "screens",
+    "kind": "delete",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/galaxyMap.js",
+      "src/ui/chart/chartScreen.js",
+      "test/chart-no-old-maps.test.mjs"
+    ],
+    "playerValue": 4,
+    "dependsOn": [
+      "fh2-d-chart-delete-galaxy-sector-maps-b"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-delete-galaxy-sector-maps-c.md"
+  },
+  {
     "id": "fh2-d-chart-delete-galaxy-sector-maps",
     "title": "The old galaxy map and sector map are deleted",
     "lane": "screens",
@@ -14845,7 +14909,8 @@
       "fh2-d-chart-open-route",
       "fh2-d-chart-port-markers-a",
       "fh2-d-chart-port-markers-b",
-      "fh2-d-chart-open-route-b"
+      "fh2-d-chart-open-route-b",
+      "fh2-d-chart-delete-galaxy-sector-maps-c"
     ],
     "brief": "plans/first-hour/briefs/fh2-d-chart-delete-galaxy-sector-maps.md"
   },
