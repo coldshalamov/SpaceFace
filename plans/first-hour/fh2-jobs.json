@@ -15524,9 +15524,15 @@
     "lane": "render",
     "seat": "lane",
     "files": [
+      "src/core/pacedSlice.js",
+      "src/core/frameTaskScheduler.js",
+      "src/core/eventBus.js",
+      "src/core/sectorEnterDefer.js",
+      "src/core/titleDwellRunner.js",
+      "src/ui/hud.js",
+      "src/render/decodeTaskBudget.js",
       "src/render/residencyManager.js",
       "src/render/renderer.js",
-      "src/core/frameTaskScheduler.js",
       "test/residency-one-owner.test.mjs"
     ],
     "dependsOn": [
