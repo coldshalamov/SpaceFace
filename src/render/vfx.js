@@ -719,7 +719,7 @@ export function visiblePointLightBudget(_video) {
 
 export function activeWeaponRenderGraph(state) {
   const graph = state && state.render && state.render.renderGraph;
-  return graph && state?.settings?.video?.renderGraph === true ? graph : state?.render?.bloom || null;
+  return graph || null;
 }
 
 export function weaponPresenterDepthTexture(_activeGraph) {

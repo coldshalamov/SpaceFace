@@ -10977,31 +10977,12 @@ export const render = {
           slowTimeMaskFrame.selectionInk = vfx?._targetReticle?.sigil.mesh;
           return slowTimeMaskFrame;
         };
-      this.bloom = createBloom(renderer, drawSize.x, drawSize.y, {
-        readSlowTimeMask: this._readSlowTimeMask,
-        getPerf: () => state.perfRuntime,
-        getGpuTimers: () => this._gpuFrameOrigin ? this._gpuTimers : null,
-        getGpuOrigin: () => this._gpuFrameOrigin || null,
-        getPreset: () => state.settings?.video?.qualityPreset,
-        drawCensus,
-        // Geometry AA request for the scene target — eligibility resolved here (hardware
-        // context + quality preset), capability clamped/proved inside bloom. `_syncPostOptions`
-        // re-publishes it on quality-preset switches.
-        sceneSamples: this._resolvePostSceneSamples(),
-        packedHdr: this._resolvePostPackedHdr(),
-      });
-      // The scene renders at the Render resolution inside the display-sized buffer; CAS reconstructs it.
-      // Seed that at boot — a below-res first frame must not wait for a resize.
-      this.bloom.setContentScale(state.render.worldContentScale ?? 1);
-      this.bloom.setSize(drawSize.x, drawSize.y, drawSize.x, drawSize.y);
-      this._nocturne?.attachPost(this.bloom);
+      if (!this._ensureRenderGraph()) throw new Error('SpaceRenderGraph unavailable');
     } catch (err) {
-      console.warn('[render] bloom unavailable, falling back:', err);
-      this.bloom = null;
-      this._postNativeFallbackReason = 'post-processor-unavailable';
-      publishWorldRaster(renderer, drawSize.x, drawSize.y);
+      console.error('[render] post graph unavailable:', err);
+      throw err;
     }
-    state.render.bloom = this.bloom;
+    state.render.bloom = null;
     this._firstPresentGpuReady = false;
     this._firstPresentGpuAdmission = (async () => {
       try {
@@ -24149,12 +24130,12 @@ export const render = {
       // The live cook owns post resources once Play starts. A menu allocation that
       // already waited for a browser turn must recheck ownership before issuing GL.
       const ownsMenuPost = () => alive() && state.mode === 'menu';
-      if (ownsMenuPost() && typeof this.bloom?.prepareResources === 'function') {
+      if (ownsMenuPost() && typeof this._renderGraph?.prepareResources === 'function') {
         const yieldForMenuPost = async () => {
           await (this._dwellYield ? this._dwellYield('scene') : yieldToBrowser());
           if (!ownsMenuPost()) throw new DOMException('Menu post-processing warm owner became inactive', 'AbortError');
         };
-        try { await track(this.bloom.prepareResources(yieldForMenuPost), 'menu-scene:post'); }
+        try { await track(this._renderGraph.prepareResources({ yieldToMain: yieldForMenuPost, camera: cam.obj }), 'menu-scene:post'); }
         catch (_) { /* post warm is best-effort */ }
       }
     } finally {
@@ -26184,7 +26165,7 @@ export const render = {
     if (this.renderer) {
       this.renderer.toneMappingExposure = transitionExposure;
     }
-    if (this._renderGraph && transitionVideo.renderGraph === true) {
+    if (this._renderGraph) {
       const graphOptions = this._sectorPostTransition.graphOptions;
       graphOptions.bloom = options.bloom !== false;
       graphOptions.bloomStrength = options.bloomStrength;
@@ -26274,12 +26255,12 @@ export const render = {
     if (this.renderer) {
       this.renderer.toneMappingExposure = displayExposure;
     }
-    if (this._renderGraph && vd.renderGraph === true) {
+    if (this._renderGraph) {
       const graphOpts = {
         ...postOpts,
         qualityPreset: vd.qualityPreset,
         ao: vd.qualityPreset === 'high' && vd.ao !== false,
-        renderScale: this.state?.render?.worldContentScale ?? 1,
+        renderScale: (this.state?.render?.worldContentScale ?? 1) * finiteInRange(this.state?.render?.dynResScale, 0.2, 1, 1),
         grain: norm.grain ?? 0,
       };
       this._renderGraph.setOptions(graphOpts);
@@ -35948,17 +35929,8 @@ export const render = {
   // One route authority for ordinary draw, hidden warm-up, opening-frame submission, and exact-target
   // compilation. Selective bloom controls never select a presentation route: off/zero only suppress
   // bloom pyramid passes inside the wrapper/graph composite.
-  _selectPostRoute(options = null) {
-    if (this._contextLost === true && options?.allowContextRecovery !== true) {
-      return POST_PROCESS_ROUTE.NATIVE;
-    }
-    const video = this.state?.settings?.video || {};
-    if (video.renderGraph === true && !fixedRasterRequiresBloom(this.state)
-        && this._ensureRenderGraph() && this._renderGraph) {
-      return POST_PROCESS_ROUTE.GRAPH;
-    }
-    if (this.bloom) return POST_PROCESS_ROUTE.BLOOM;
-    return POST_PROCESS_ROUTE.NATIVE;
+  _selectPostRoute() {
+    return POST_PROCESS_ROUTE.GRAPH;
   },
 
   _renderPostRoute(route, scene, camera, time = 0, graphTimers = null, gpuOrigin = null) {
@@ -36386,14 +36358,13 @@ export const render = {
       // Without the post chain the scene draws straight into the buffer at full size.
       publishWorldRaster(this.renderer, drawSize.x, drawSize.y);
     }
-    if (this._renderGraph && this.state?.settings?.video?.renderGraph === true) {
+    if (this._renderGraph) {
       const video = this.state?.settings?.video || {};
       this._renderGraph.setOptions({
         ao: video.qualityPreset === 'high' && video.ao !== false,
-        renderScale: this.state?.render?.worldContentScale ?? 1,
+        renderScale: (this.state?.render?.worldContentScale ?? 1) * finiteInRange(this.state?.render?.dynResScale, 0.2, 1, 1),
       });
       this._renderGraph.setSize(drawSize.x, drawSize.y);
-      this._nocturne?.attachGraph(this._renderGraph);
     }
     // Cache the CSS-pixel viewport for the LOD projector (projectedWidthPx expects CSS px, matching
     // the projected-width thresholds in spec §12.4). Drawing-buffer size carries devicePixelRatio.
@@ -36447,7 +36418,7 @@ export const render = {
       compactBloom: !!this._foundrySet && video.qualityPreset === 'low',
       sharpen: post.sharpen === true,
       bloom: post.bloom !== false,
-      renderScale: this.state?.render?.worldContentScale ?? 1,
+      renderScale: (this.state?.render?.worldContentScale ?? 1) * finiteInRange(this.state?.render?.dynResScale, 0.2, 1, 1),
       bloomStrength: post.bloomStrength,
       bloomThreshold: post.bloomThreshold,
       exposure: post.exposure,
@@ -36459,7 +36430,7 @@ export const render = {
     };
   },
 
-  // Lazily allocate the render graph only when the setting is on.
+  // Allocate the single flight post graph for this renderer generation.
   _ensureRenderGraph() {
     if (this._renderGraph) return true;
     if (this._renderGraphUnavailable) return false;
@@ -36477,10 +36448,10 @@ export const render = {
       this.state.render.renderGraphUnavailable = false;
       this._renderGraphFallbackReason = null;
       this._syncPostOptions(true);
-      this._nocturne?.attachGraph(this._renderGraph);
+      this._nocturne?.attachPost(this._renderGraph);
       return true;
     } catch (err) {
-      console.warn('[render] SpaceRenderGraph unavailable, falling back to bloom:', err);
+      console.error('[render] SpaceRenderGraph unavailable:', err);
       const failedGraph = this._renderGraph;
       this._renderGraph = null;
       if (this.state.render) this.state.render.renderGraph = null;

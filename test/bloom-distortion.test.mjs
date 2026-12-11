@@ -136,27 +136,14 @@ test('distortion participates in opening admission, resize, context rebuild and 
   } finally { bloom.dispose(); }
 });
 
-test('native presenter switches active compositor and unregisters on disposal', () => {
-  const h = harness();
-  const bloom = createBloom(h.renderer, 640, 360);
+test('weapon presenter attaches to the flight graph regardless of the old setting', () => {
   const graph = { producers: null, attachDistortionProducers(value) { this.producers = value; } };
-  const state = { settings: { video: { renderGraph: false } }, render: { bloom, renderGraph: graph } };
+  const state = { settings: { video: { renderGraph: false } }, render: { renderGraph: graph } };
   const presenter = new WeaponVfxPresenter({ scene: new THREE.Scene() });
-  try {
-    assert.equal(activeWeaponRenderGraph(state), bloom, 'the shipping default selects the active bloom compositor');
-    assert.equal(weaponPresenterDepthTexture(bloom), null, 'no feedback from current scene depth');
-    presenter.attachGraph(activeWeaponRenderGraph(state));
-    assert.equal(bloom.diagnostics().distortionAttached, true);
-    state.settings.video.renderGraph = true;
-    presenter.attachGraph(activeWeaponRenderGraph(state));
-    assert.equal(bloom.diagnostics().distortionAttached, false);
-    assert.equal(graph.producers, presenter.distortionProducers);
-    state.settings.video.renderGraph = false;
-    presenter.attachGraph(activeWeaponRenderGraph(state));
-    assert.equal(graph.producers, null);
-    assert.equal(bloom.diagnostics().distortionAttached, true);
-    presenter.dispose();
-    assert.equal(bloom.diagnostics().distortionAttached, false);
-    assert.equal(bloom.diagnostics().distortionTarget, null);
-  } finally { bloom.dispose(); }
+  assert.equal(activeWeaponRenderGraph(state), graph);
+  assert.equal(weaponPresenterDepthTexture(graph), null);
+  presenter.attachGraph(activeWeaponRenderGraph(state));
+  assert.equal(graph.producers, presenter.distortionProducers);
+  presenter.dispose();
+  assert.equal(graph.producers, null);
 });

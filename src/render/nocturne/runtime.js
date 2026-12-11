@@ -58,7 +58,6 @@ export class NocturneRuntime {
     if (renderer?.shadowMap && this.shadowConfigured) renderer.shadowMap.enabled = true;
     this.content = new NocturneContent(this.registry);
     this.atmosphere = null;
-    this.bloom = null;
     this.graph = null;
     this.exposure = 1;
     this.exposureBase = 1;
@@ -108,23 +107,17 @@ export class NocturneRuntime {
   requestLight(request) { return this.lightPool.requestLight(request); }
   shiftLights(ox, oz) { this.lightPool.shiftOrigin(ox, oz); }
 
-  attachPost(bloom) {
-    if (!bloom?.attachAtmosphere) return false;
-    this.bloom = bloom;
+  attachPost(graph) {
+    if (!graph?.attachAtmosphere) return false;
+    this.graph = graph;
     const size = new Vector2();
     this.renderer.getDrawingBufferSize(size);
     this.atmosphere?.dispose();
     this.atmosphere = createNocturneAtmosphere(this.renderer, size.x, size.y, { quality: this.quality });
     this.atmosphere.setMedia(this.content.media);
     this.atmosphere.setLights(this._lightInputs);
-    bloom.attachAtmosphere(this.atmosphere);
-    this.graph?.attachAtmosphere(this.atmosphere);
+    graph.attachAtmosphere(this.atmosphere);
     return true;
-  }
-
-  attachGraph(graph) {
-    this.graph = graph;
-    graph?.attachAtmosphere(this.atmosphere);
   }
 
   setExposureBase(value) { this.exposureBase = Number.isFinite(value) && value > 0 ? value : 1; }
@@ -190,7 +183,6 @@ export class NocturneRuntime {
     const target = this.exposureBase * factor;
     this.exposure += (target - this.exposure) * (1 - Math.exp(-step / 2.5));
     this._exposureOptions.exposure = this.exposure;
-    this.bloom?.setOptions(this._exposureOptions);
     this.graph?.setOptions(this._exposureOptions);
     if (this.renderer) this.renderer.toneMappingExposure = this.exposure;
     const diag = this._diagnostics;
@@ -265,7 +257,6 @@ export class NocturneRuntime {
     this._disposed = true;
     for (const off of this._subscriptions) off();
     this._subscriptions.length = 0;
-    this.bloom?.attachAtmosphere(null, { disposeGpu });
     this.graph?.attachAtmosphere(null);
     this.atmosphere?.dispose({ disposeGpu });
     this.atmosphere = null;
@@ -288,7 +279,7 @@ export class NocturneRuntime {
     this.shadowLight = null; this.shadowConfigured = false;
     this.enabled = false; this.shadowsEnabled = false;
     this._diagnostics.enabled = false; this._diagnostics.atmosphere = null;
-    this.bloom = null; this.graph = null;
+    this.graph = null;
     this.scene = null; this.renderer = null; this.state = null; this.gpu = null;
   }
 }
