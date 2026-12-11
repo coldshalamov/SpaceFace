@@ -211,7 +211,7 @@ export function createFrameTaskScheduler(options = {}) {
   function run() {
     const spentOnEntry = pacedFrameSpend();
     const budget = Math.max(0, PACED_FRAME_BUDGET_MS - spentOnEntry);
-    if (budget === 0 && forcedFrameSpend() >= FORCED_FRAME_BUDGET_MS) return 0;
+    const ceilingReached = forcedFrameSpend() >= FORCED_FRAME_BUDGET_MS;
     const startedAt = now();
     due.length = 0;
     for (let i = 0; i < tasks.length; i++) {
@@ -230,7 +230,7 @@ export function createFrameTaskScheduler(options = {}) {
       const task = due[i];
       const t = now();
       spent = t - startedAt;
-      if (i > 0 && spent >= budget) {
+      if ((i > 0 || ceilingReached) && spent >= budget) {
         // Budget spent. A starving job still runs, one per frame, so the worst case stays bounded.
         const starving = (t - task.lastRunAt - task.intervalMs) >= task.maxLateMs;
         if (!starving || ranOverBudget) { task.deferred++; continue; }

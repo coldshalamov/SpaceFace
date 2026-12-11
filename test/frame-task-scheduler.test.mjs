@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFrameTaskScheduler, frameTaskStats } from '../src/core/pacedSlice.js';
+import { createFrameTaskScheduler, frameTaskStats, notePacedFrameSpend, pacedFrameSpend } from '../src/core/pacedSlice.js';
 
 // A clock the test advances by hand; a job "costs" time by advancing it.
 let clockStart = 1000;
@@ -53,6 +53,38 @@ test('the most overdue job runs first and a starving job runs even when the budg
   const stats = s.stats();
   const slow = stats.tasks.find((x) => x.name === 'slow');
   assert.ok(slow.maxLateMs <= 300 + 16 + 6 + 1, `lateness bounded near maxLateMs (${slow.maxLateMs})`);
+});
+
+test('overdue jobs make bounded progress when every frame starts at the shared ceiling', () => {
+  const previousWindow = globalThis.window;
+  const previousPerformance = globalThis.performance;
+  const clock = harness();
+  let nextFrame;
+  globalThis.window = { requestAnimationFrame(callback) { nextFrame = callback; } };
+  try {
+    const s = createFrameTaskScheduler({ now: clock.now });
+    let count = 0;
+    for (const name of ['scope', 'target']) {
+      s.register(name, () => { count++; clock.advance(1); }, { hz: 60, maxLateMs: 100 });
+    }
+    // Arm the present epoch pump before advancing the first frame.
+    pacedFrameSpend();
+    for (let frame = 0; frame < 100; frame++) {
+      clock.advance(16);
+      nextFrame();
+      notePacedFrameSpend(14);
+      const before = count;
+      s.run();
+      assert.ok(count - before <= 1, 'at most one overdue job runs past the ceiling');
+      assert.equal(pacedFrameSpend(), 14 + count - before, 'the job is charged to the shared ledger');
+    }
+    assert.ok(count > 0, 'overdue requested jobs are not starved');
+    assert.ok(s.stats().tasks.every((task) => task.runs > 0), 'both jobs make progress');
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+    globalThis.performance = previousPerformance;
+  }
 });
 
 test('request() runs a job on the next frame and a throwing job does not break the frame', () => {
