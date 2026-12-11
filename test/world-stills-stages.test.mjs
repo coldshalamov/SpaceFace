@@ -130,7 +130,8 @@ test('verb stills are in the table with their stage, replay and tick', () => {
 test('every stage runs over a frozen simulation slice without writing it, and returns events plus holdFrames', () => {
   const holds = { slowtime: 3, tumble: 20, herobeat: 8, shatter: 3, bolts: 3,
     'bolts-rank0': 4, 'bolts-rank3': 4, 'bolts-rank12': 4,
-    'godship-rank0': 3, 'godship-rank6': 3, 'godship-rank12': 3, 'wreck-pileup': 18 };
+    'godship-rank0': 3, 'godship-rank6': 3, 'godship-rank12': 3, 'wreck-pileup': 18,
+    'rock-focus': 12, 'maw-feed': 4, 'cryo-frost': 220, 'cryo-melt': 215, 'cryo-heatcore': 4 };
   for (const name of Object.keys(STAGES)) {
     const state = stageWorld();
     const ctx = stageCtx(state);
