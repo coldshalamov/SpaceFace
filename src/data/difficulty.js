@@ -5,6 +5,8 @@
 // slightly faster kills, substantially more player survivability. Veteran/Ironman keep the
 // unsoftened combat baseline; Ironman only adds permadeath at the recovery layer.
 
+import { newPilotSwarmScale } from './swarmFeelProfile.js';
+
 export const DIFFICULTY_PROFILES = Object.freeze({
   casual: Object.freeze({
     id: 'casual',
@@ -95,11 +97,11 @@ export function pacingScale(state) {
 
 export function difficultyDamageScale(state, attackerId, targetId) {
   if (!state) return 1;
-  // FB-026: a live survival run is exempt from the damage profile AND the pacing fold —
-  // the arena's difficulty is wave composition, not an outgoing/incoming dial, so the
-  // standard profile's 0.50/1.15 must not reach inside a run (same gate defeatMercyScale
-  // already uses).
-  if (state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive') return 1;
+  // Survival ignores the general profile and pacing; only the first Swarm run has its
+  // own round-based incoming ramp. Outgoing and NPC damage stay at the arena baseline.
+  if (state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive') {
+    return targetId === state.playerId ? newPilotSwarmScale(state, 'damageTaken') : 1;
+  }
   const profile = difficultyProfile(state);
   const pacing = pacingScale(state);
   if (targetId === state.playerId) return profile.playerIncomingDamage * defeatMercyScale(state, profile) * pacing.incoming;

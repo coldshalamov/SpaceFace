@@ -36,6 +36,7 @@ import { getCombatKernel } from '../../combat/kernel.js';
 import { mulberry32 } from '../../core/rng.js';
 import { validateCombatLabSetup } from '../../contracts/combatLabSetupSchema.js';
 import { SWARM_RULESET } from '../../data/swarmMode.js';
+import { loadCrucibleMeta } from '../../systems/survivalRecords.js';
 import { POWERED_CONVEYOR_RULESET } from '../../data/survivalMutators.js';
 import { normalizeSwarmStake, swarmStakeFor } from '../../data/swarmStakes.js';
 import { swarmThreatPurseMult } from '../../data/swarmThreats.js';
@@ -1419,6 +1420,7 @@ export function applySandboxSetup(ctx, config) {
         ctx.bus.emit('run:beginRequested', {
           kind: 'survival',
           ruleset: launchRuleset,
+          newPilot: launchRuleset === SWARM_RULESET && loadCrucibleMeta().records.lifetime.runs === 0,
           seed: setup.seed,
           arenaId: setup.arenaId,
           openingLesson: cfg.openingLesson === true,

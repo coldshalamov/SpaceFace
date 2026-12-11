@@ -443,6 +443,7 @@ export const runSession = {
       // Perks come off the profile's stored pick (a request may override it — sandbox drives
       // and tests slot honestly), earned-checked against the same derived earns the door read.
       if (isSwarmRuleset(ruleset)) {
+        if (request?.newPilot === true) next.telemetry.newPilot = true;
         if (zeroScrapOpening) next.telemetry.zeroScrapOpening = true;
         next.telemetry.swarmBankOrdinal = nextSwarmBankOrdinal(next.telemetry.hangar);
         const threats = normalizeThreatIds(request && request.threats)

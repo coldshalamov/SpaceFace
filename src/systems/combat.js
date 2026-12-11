@@ -19,6 +19,7 @@ import { buildDefeatReceipt, buildRecoveryPlan, lawfulStationInSector,
   liveStationPosition } from '../combat/playerDefeat.js';
 import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { DEFEAT_STREAK_WINDOW_S, defeatMercyScale } from '../data/difficulty.js';
+import { newPilotSwarmScale } from '../data/swarmFeelProfile.js';
 import { isHostileToPlayer } from './scanner.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
@@ -1492,7 +1493,8 @@ export const combat = {
       if (regenerating) needsService = true;
       if (!regenerating && !isDirty(state, e.id, DIRTY.COMBAT | DIRTY.POSE)) continue;
       if (e.flags && e.flags.invuln && e._invulnUntil != null && state.simTime >= e._invulnUntil) e.flags.invuln = false;
-      if (e.shieldMax > 0 && e.shield < e.shieldMax && state.simTime - (e.lastDamageT || -1e9) >= (e.shieldRegenDelay || 3)) {
+      if (e.shieldMax > 0 && e.shield < e.shieldMax && state.simTime - (e.lastDamageT || -1e9) >= (e.shieldRegenDelay || 3)
+        * (e.id === state.playerId ? newPilotSwarmScale(state, 'shieldRegenDelay') : 1)) {
         const shieldWasDown = e.shield <= 0;
         e.shield = Math.min(e.shieldMax, e.shield + (e.shieldRegenRate || 0) * dt);
         // Shield collapse has a dramatic cue; coming back online deserved the same notice. Fires

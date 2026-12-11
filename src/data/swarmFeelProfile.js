@@ -18,6 +18,11 @@ export const SWARM_FEEL_STAMP = 'swarmFeel';
 export const SWARM_FEEL_PROFILE = Object.freeze({
   version: SWARM_FEEL_VERSION,
 
+  newPilot: Object.freeze({
+    damageTaken: Object.freeze([0.65, 0.65, 0.8, 0.9, 1]),
+    shieldRegenDelay: Object.freeze([0.7, 0.7, 0.85, 0.95, 1]),
+  }),
+
   // AUDIT P1/P2/P3 — enemy contact physics for the demolition derby.
   contact: Object.freeze({
     // Stamped enemies carry restitution 0.35 with the average combine rule: ship-vs-ship
@@ -221,4 +226,15 @@ export function swarmFeel(state) {
   if (run.ruleset !== SWARM_RULESET) return null;
   if (run.phase === 'inactive') return null;
   return SWARM_FEEL_PROFILE;
+}
+
+/** Run-local, settled-profile ramp; missing stamps keep the existing combat law. */
+export function newPilotSwarmScale(state, key) {
+  const profile = swarmFeel(state);
+  const run = state && state.run;
+  if (!profile || run.telemetry?.newPilot !== true) return 1;
+  const values = profile.newPilot[key];
+  if (!values) return 1;
+  const wave = Number.isInteger(run.wave) ? run.wave : 1;
+  return values[Math.max(0, Math.min(values.length - 1, wave - 1))];
 }
