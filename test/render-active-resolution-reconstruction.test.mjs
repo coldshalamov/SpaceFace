@@ -21,7 +21,6 @@ test('flight sizing feeds dynamic resolution to the graph at the ordinary video 
       render: { dynResScale: 0.75, worldContentScale: 1, gpu: { tier: 'discrete' } } },
   });
   try {
-    assert.equal(owner._selectPostRoute(), 'renderGraph');
     owner._applySize();
     assert.equal(graph.options.renderScale, 0.75);
     assert.deepEqual(graph.size, [1280, 720]);

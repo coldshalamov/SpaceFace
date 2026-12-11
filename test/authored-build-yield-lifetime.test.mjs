@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { notePacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../src/render/decodeTaskBudget.js';
+import { notePacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../src/render/decodeTasks.js';
 import * as THREE from 'three';
 import { Object3D as VendoredObject3D, spacefaceShadowCastersIn } from '../vendor/three.module.js';
 import {

@@ -386,7 +386,7 @@ test('individual exact-target touches reuse only the current cook drawable censu
   assert.equal(resolveTouchDrawableSession(census, otherScene, 7), null);
   assert.equal(resolveTouchDrawableSession(census, scene, 8), null);
   assert.equal(resolveTouchDrawableSession(null, scene, 7), null);
-  assert.match(renderer, /_touchPostRoute\(this\._selectPostRoute\(\), subject, cam\.obj, scene, \{ drawableSession, \.\.\.programOptions \}\)/,
+  assert.match(renderer, /_touchPostRoute\(POST_PROCESS_ROUTE\.GRAPH, subject, cam\.obj, scene, \{ drawableSession, \.\.\.programOptions \}\)/,
     'the exact touch passes the current cook drawable census plus the caller program options');
   assert.match(renderer, /const restore = revealSubjectWithAncestors\(subject\);[\s\S]{0,140}touchExactTargetSubject\(subject\)/,
     'the owner reveal/submit cancellation envelope remains in place');

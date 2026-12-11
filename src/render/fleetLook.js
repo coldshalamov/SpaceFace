@@ -180,11 +180,11 @@ let renderSystem = null;
 export function renderOnce(renderer, scene, cam, owner = renderSystem) {
   if (scene && typeof scene.updateMatrixWorld === 'function') scene.updateMatrixWorld();
   // Never turn a failed production post route into a convincing but misleading raw screenshot.
-  if (typeof owner?._selectPostRoute !== 'function' || typeof owner?._renderPostRoute !== 'function') {
+  if (typeof owner?._renderPostRoute !== 'function') {
     throw new Error('fleet-look shipping post route unavailable');
   }
   try {
-    return owner._renderPostRoute(owner._selectPostRoute(), scene, cam, 0);
+    return owner._renderPostRoute('renderGraph', scene, cam, 0);
   } catch (cause) {
     throw new Error(`fleet-look shipping post route failed: ${cause?.message || cause}`, { cause });
   }

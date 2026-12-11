@@ -12,7 +12,7 @@ import { createPresentationPublisher } from '../src/render/presentationPublisher
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { createSimLaneJournal } from '../src/core/simLaneJournal.js';
 import { setActivePoseFeed } from '../src/core/simPoseTable.js';
-import { notePacedFrameSpend } from '../src/render/decodeTaskBudget.js';
+import { notePacedFrameSpend } from '../src/render/decodeTasks.js';
 import { applyEntityMeshVisibility, shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';

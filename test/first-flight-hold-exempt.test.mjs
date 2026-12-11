@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createSimulation } from '../src/core/sim.js';
-import { notePacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../src/render/decodeTaskBudget.js';
+import { notePacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../src/render/decodeTasks.js';
 import { render, serviceRenderMeshResidency } from '../src/render/renderer.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { stageLoadSession } from '../src/core/loadSession.js';

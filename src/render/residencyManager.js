@@ -10214,6 +10214,7 @@ import {
 import { releaseSharedImageSource } from './imageSourceDedupe.js';
 import { pacedBootShellYield } from '../core/bootShellPacing.js';
 import { leanProofEpoch } from './leanDrawProof.js';
+import { wallNowMs as clockNow } from '../core/wallNow.js';
 
 const STARTUP_GEOMETRY_BATCH_DRAWABLES = 4;
 const STARTUP_GEOMETRY_BATCH_BYTES = 8 * 1024 * 1024;
@@ -11742,12 +11743,6 @@ export function yieldToNextPresent(options = {}) {
     }
     scheduleTask(resolve);
   });
-}
-
-function clockNow() {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now()
-    : Date.now();
 }
 
 function programCacheKeyOf(program) {

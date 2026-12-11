@@ -42,7 +42,7 @@ import {
 } from './kit/bind.js';
 import { ownListener } from './kit/listeners.js';
 import { HUD_RATES } from './hudRates.js';
-import { createFrameTaskScheduler } from '../core/frameTaskScheduler.js';
+import { createFrameTaskScheduler } from '../core/pacedSlice.js';
 import { seatPhoneTell } from './phoneTellSeat.js';
 import { createDamageIndicators } from './damageIndicators.js';
 import { createKillFeed, killFeedSentence } from './killFeed.js';
@@ -85,6 +85,7 @@ import { livingWorkStatusText } from '../data/contactHail.js';
 import { fuelReserveWarning } from './fuelReserveWarning.js';
 import { heavyHoldWarningText, liveFlightStopDistance } from './panels/massDelta.js';
 import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
+import { entityIndexMarked, entityIndexReady } from '../core/entityIndexRead.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { contactCensus } from './contactCensus.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
@@ -395,7 +396,7 @@ function mtRouteGuidance(state, waypoint) {
 export function resolveHudNavStation(state, stationId) {
   if (!state || !stationId) return null;
   const index = state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1) {
+  if (entityIndexMarked(index)) {
     const byStationId = index.byStationId;
     const indexed = byStationId && byStationId.get(stationId);
     if (indexed && indexed.alive !== false && indexed.type === 'station') return indexed;
@@ -4693,7 +4694,7 @@ export function createHud(ctx, alerts) {
     // are the same domain both paths walked (the shipLike bucket, or entityList without an
     // index); wrecks and dressing rows keep their own buckets.
     const index = state.entityIndex;
-    const indexed = !!(index && index.__spacefaceEntityIndexV1 && index.ready === true
+    const indexed = !!(entityIndexReady(state)
       && Array.isArray(index.shipLike) && Array.isArray(index.wrecks));
     for (const row of contactCensus(state, player).rows) consider(row.e, row);
     if (indexed) {
@@ -5026,14 +5027,14 @@ export function createHud(ctx, alerts) {
     }
   }
 
-  // The HUD's budgeted jobs (src/core/frameTaskScheduler.js): each has a wanted rate, the group
-  // has 1.5 ms a frame, the most overdue runs first and a starving job still runs. frame() runs
+  // The HUD's budgeted jobs (src/core/pacedSlice.js): each has a wanted rate, the group
+  // shares the frame budget, the most overdue runs first and a starving job still runs. frame() runs
   // them once, after everything that must track the picture frame for frame.
   //
   // HUD-RATE-1: the wanted rates are read from src/ui/hudRates.js, the one table that says how
   // often each part of the HUD may repaint. A scheduler job is only the carrier (it adds the time
   // budget and starvation protection); the rate itself is written down in exactly one place.
-  const hudTasks = createFrameTaskScheduler({ name: 'hud', budgetMs: 1.5 });
+  const hudTasks = createFrameTaskScheduler({ name: 'hud' });
   let targetPanelSlowDue = true;
   let targetPanelRuns = 0;
   let lastBudgetedTargetId;
@@ -5814,7 +5815,7 @@ export function createHud(ctx, alerts) {
   function resolveNavStation(nw) {
     if (!nw || !nw.stationId) return null;
     const index = state.entityIndex;
-    const indexVersion = index && index.__spacefaceEntityIndexV1 ? (index.version || 0) : -1;
+    const indexVersion = entityIndexMarked(index) ? (index.version || 0) : -1;
     const listLength = indexVersion >= 0 ? -1 : state.entityList.length;
     if (
       cachedNavStationId === nw.stationId &&

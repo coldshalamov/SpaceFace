@@ -9,7 +9,7 @@ import { casterDepthMarkAnyCurrent, casterDepthMarkCurrent,
   collectUnstagedShadowCastersFlag, isUnstagedCollectOverCover,
   shadowCensusEpoch, withheldDepthCasterProvablyDead } from '../residencyManager.js';
 import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend,
-  notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../decodeTaskBudget.js';
+  notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../decodeTasks.js';
 import { yieldToBrowser } from '../residencyManager.js';
 
 // Shadow-depth staging methods operate on the existing renderer owner.
@@ -350,7 +350,6 @@ export function createShadowDepthStageMethods({
         return;
       }
       this._depthStageLedgerSkips = 0;
-      const armForcedRun = armPacedSpent;
       let slice = null;
       let restoreIdx = -1;
       try {
@@ -1037,7 +1036,6 @@ export function createShadowDepthStageMethods({
         // the shared paced ledger so the frame's slicers see the spend, throw or not.
         const armElapsed = armNow() - armStartedAt;
         notePacedFrameSpend(armElapsed);
-        if (armForcedRun) noteForcedFrameSpend(armElapsed);
         // The re-arm lives in finally: a throw mid-slice must not leave
         // _depthStageScheduled === true with live pending entries — the queue
         // would wedge permanently and withheld casters stay dark forever.

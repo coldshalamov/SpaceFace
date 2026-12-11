@@ -71,7 +71,7 @@ import {
   setPresentationAdmission,
 } from '../core/presentationAdmission.js';
 import { yieldToBrowser } from './residencyManager.js';
-import { notePacedFrameSpend } from './decodeTaskBudget.js';
+import { notePacedFrameSpend } from './decodeTasks.js';
 import { attachNestBayIndicators } from './nestBayVisuals.js';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
 import { ironKrakenWreckProfileFor } from './ironKrakenWreckVisuals.js';

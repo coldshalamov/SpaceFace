@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 
 test('a completed compile releases its captured request state while its regrade token remains alive', () => {
-  const moduleUrl = new URL('../src/render/decodeTaskBudget.js', import.meta.url).href;
+  const moduleUrl = new URL('../src/render/decodeTasks.js', import.meta.url).href;
   const result = spawnSync(process.execPath, ['--expose-gc', '--input-type=module', '-e', `
     import assert from 'node:assert/strict';
     globalThis.requestAnimationFrame = fn => queueMicrotask(() => fn(performance.now()));

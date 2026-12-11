@@ -57,7 +57,7 @@ export const ALLOWED_WALL_TIME_FILES = new Map([
   ['src/core/renderUpdatePhase.js', 'render-phase timing instrumentation'],
   ['src/core/bootScheduler.js', 'boot scheduling instrumentation; no sim ownership'],
   ['src/core/bootTimeline.js', 'startup wall-clock instrumentation; dev probe surface is inert in retail'],
-  ['src/core/frameTaskScheduler.js', 'presentation frame-task pacing budget; wall stamps bound frame work, not sim state'],
+  ['src/core/pacedSlice.js', 'presentation frame-task pacing budget; wall stamps bound frame work, not sim state'],
   ['src/core/hitchRecorder.js', 'hitch report measurement timestamps only; no gameplay state'],
   ['src/core/hitchTelemetry.js', 'rare hitch diagnostic event stamps only; no gameplay state'],
   ['src/core/leanTransport.js', 'lean transport drain deadline; wall stamps bound frame time, not sim state'],

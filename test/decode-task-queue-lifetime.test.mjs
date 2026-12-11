@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 // Isolate browser scheduling and ask Node to fail on orphaned rejection branches.
 // The owner handles its rejection; accounting must not create a second one.
 function runQueueCase(body) {
-  const moduleUrl = new URL('../src/render/decodeTaskBudget.js', import.meta.url).href;
+  const moduleUrl = new URL('../src/render/decodeTasks.js', import.meta.url).href;
   const result = spawnSync(process.execPath, ['--unhandled-rejections=strict', '--input-type=module', '-e', `
     import assert from 'node:assert/strict';
     globalThis.requestAnimationFrame = (fn) => queueMicrotask(() => fn(performance.now()));

@@ -685,7 +685,7 @@ test('renderer entry points delegate route selection instead of branching on blo
   assert.doesNotMatch(openingWire, /_renderOpeningPostFrame\(/,
     'the loading path must not render a hidden discovery frame');
   assert.match(drawWire,
-    /const postRoute = this\._selectPostRoute\(\)[\s\S]*?this\._renderPostRoute\(postRoute,/);
+    /const postRoute = POST_PROCESS_ROUTE\.GRAPH[\s\S]*?this\._renderPostRoute\(postRoute,/);
   assert.doesNotMatch(`${warmWire}\n${compileWire}\n${openingWire}\n${drawWire}`,
     /video\.bloom|bloomStrength\s*[<=>]/,
     'bloom controls stay inside the selected post processor and never choose the route');

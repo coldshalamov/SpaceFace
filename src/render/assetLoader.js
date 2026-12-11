@@ -17,7 +17,7 @@ import {
   disposeAssetResidency,
   getAssetResidency,
 } from './residencyManager.js';
-import { activeDecodeClass, deadlineDecodeActive, DECODE_CLASS_RANK, regradeGltfCompile, regradeGltfParse, resolveDecodeTaskBudgetLimit, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget, withDeadlineDecodeClass, withVisibleDecodeClass } from './decodeTaskBudget.js';
+import { activeDecodeClass, deadlineDecodeActive, DECODE_CLASS_RANK, regradeGltfCompile, regradeGltfParse, resolveDecodeTaskBudgetLimit, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget, withDeadlineDecodeClass, withVisibleDecodeClass } from './decodeTasks.js';
 import { pinTextureBankForSector } from './textureBank.js';
 import { enforceCanonicalMaterialContract } from './canonicalMaterials.js';
 import { cloneMaterialPreservingUserData, projectUserDataForClone, restoreProjectedUserData } from './userDataClone.js';
@@ -33,12 +33,7 @@ import { createAsyncAdmission } from './asyncAdmission.js';
 import { preuploadAuthoredTextures } from './textureUploadLane.js';
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import { SF_DEV } from '../core/devMode.js';
-
-function decoderNowMs() {
-  return (typeof performance !== 'undefined' && typeof performance.now === 'function')
-    ? performance.now()
-    : Date.now();
-}
+import { wallNowMs as decoderNowMs } from '../core/wallNow.js';
 
 /** The boot timeline records the first presented title frame; read-only here (a probe surface). */
 function titleFramePresented() {

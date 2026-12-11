@@ -33,7 +33,7 @@ import {
 } from '../data/wholeShipVisualIdentity.js';
 import { EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID } from '../data/everydaySpaceKitDressing.js';
 import { WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../data/wreckAftermathDressing.js';
-import { resolveDecodeTaskBudgetLimit } from './decodeTaskBudget.js';
+import { resolveDecodeTaskBudgetLimit } from './decodeTasks.js';
 import { pinTextureBankForSector, unpinTextureBankSector } from './textureBank.js';
 import { loadAuthoredPart } from './assetLoader.js';
 import { lookupAsset } from './assetIndex.js';

@@ -104,7 +104,7 @@ import { PICKUP_ROLE, buildPickupRoleGeometry, pickupRoleForEntity } from './vfx
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { configureMaterialLibrary } from './materialLibrary.js';
 import { yieldToBrowser } from './residencyManager.js';
-import { notePacedFrameSpend } from './decodeTaskBudget.js';
+import { notePacedFrameSpend } from './decodeTasks.js';
 import { createEnergyMaterial } from './energy/energyMaterials.js';
 import * as kit from './ships/shipKit.js';
 import { applyProjectedDetailLod, attachStationHlod, isFarDetailSurface } from './hlod.js';

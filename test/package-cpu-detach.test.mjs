@@ -13,7 +13,7 @@ import {
 } from '../src/contracts/renderPackage.js';
 import { createAssetResidencyRegistry } from '../src/render/residencyManager.js';
 import { createRenderPackageLoader, fetchVerifiedRenderResources } from '../src/render/renderPackageLoader.js';
-import { activeDecodeClass } from '../src/render/decodeTaskBudget.js';
+import { activeDecodeClass } from '../src/render/decodeTasks.js';
 import {
   createPackageDetachManifest,
   assertPackageTextureRefillReady,

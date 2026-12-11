@@ -36,6 +36,7 @@ import { createDeterministicEventTrace } from './core/eventTrace.js';
 import { postTaskAtBackgroundPriorityBounded } from './core/backgroundPost.js';
 import { createTimeEffects } from './core/timeEffects.js';
 import { readBootCapability, probeBootEnvironment } from './core/bootCapability.js';
+import { wallNowMs as nowMs } from './core/wallNow.js';
 
 import { createRunTransitionGuard } from './core/runTransitionGuard.js';
 import { createWorkerRestartSession, installGameStartRecovery, trackWorkerRecoverySlot } from './core/gameStartRecovery.js';
@@ -989,11 +990,10 @@ async function bootBody(handoff = null) {
           import('./render/compilePipelinesSafely.js'),
         ]),
         bootMark,
-        // The warm links through the renderer's own post-route compile (bloom target, graph target or
-        // the screen), the very call the opening drain makes, so it links the variant flight draws.
+        // Warm the graph target variant used by the opening drain and flight.
         compileUnit: (node) => warmOwner._compilePostRoute(
-          warmOwner._selectPostRoute(), node, warmOwner.camera, warmOwner.scene),
-        proofPasses: () => [warmOwner._selectPostRoute() === 'straight' ? 'screen' : 'offscreen'],
+          'renderGraph', node, warmOwner.camera, warmOwner.scene),
+        proofPasses: () => ['offscreen'],
       });
       bus.on('mode:changed', ({ mode } = {}) => {
         if (mode === 'menu') warmLanes.reoffer();
@@ -2113,13 +2113,6 @@ function nextPaintSliced() {
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-
-function nowMs() {
-  return (typeof performance !== 'undefined' && performance && typeof performance.now === 'function')
-    ? performance.now()
-    : Date.now();
-}
-
 
 // SFQ-B228: a boot-stage failure (missing scenario asset, failed fetch, init throw) used to
 // dump a raw stack into the overlay — a cause, but no exit: a dead screen. The recovery pane

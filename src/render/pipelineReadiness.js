@@ -1,12 +1,13 @@
 import { shouldStartHeavyAdmission } from './admissionSliceBudget.js';
 import { getLoadSession, watchOpeningHandles } from '../core/loadSession.js';
-import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTaskBudget.js';
+import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTasks.js';
 import { reportBootWork } from '../core/bootWork.js';
 import { armCallbackAfterPresent } from './compilePresentSlice.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { cookLiveSceneGpu } from './liveSceneCook.js';
 import { settleOpeningCompositionTail } from './precompile.js';
 import { yieldToBrowser } from './residencyManager.js';
+import { wallNowMs as ledgerNow } from '../core/wallNow.js';
 
 function gpuContextIsLost(state) {
   const render = state && state.render;
@@ -781,12 +782,6 @@ export function assertMobileOpeningGraphicsHealthy(render) {
     }
   }
   if (failure) { failure.stage = 'gpu-resources'; throw failure; }
-}
-
-function ledgerNow() {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now()
-    : Date.now();
 }
 
 function settleOutcome(result) {

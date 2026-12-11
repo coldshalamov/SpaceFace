@@ -11,7 +11,7 @@ import {
   sharedDecodeTaskBudget,
   withRecoveryDecodeClass,
   withVisibleDecodeClass,
-} from '../src/render/decodeTaskBudget.js';
+} from '../src/render/decodeTasks.js';
 import {
   ASSET_RUNTIME_DECODER_CONTRACT,
   admitAuthoredAssetTask,

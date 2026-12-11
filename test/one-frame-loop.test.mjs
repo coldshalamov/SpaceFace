@@ -46,7 +46,7 @@ const ALLOW = new Map([
   ['src/systems/mobile/view.js', [1, 'phone deck view: coalesces its repaint to one frame (pending move onto the UI frame clock)']],
   // Render-owned.
   ['src/render/asteroidInteriorPreview.js', [1, RENDER]],
-  ['src/render/decodeTaskBudget.js', [1, RENDER]],
+  ['src/render/decodeTasks.js', [1, RENDER]],
   ['src/core/pacedSlice.js', [2, RENDER]], // the paced-spend ledger moved here from decodeTaskBudget (title leaf)
   ['src/render/partsLibrary.js', [1, RENDER]],
   ['src/render/pipelineReadiness.js', [1, RENDER]],

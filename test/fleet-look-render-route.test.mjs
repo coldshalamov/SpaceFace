@@ -11,43 +11,30 @@ function fixture() {
   return { scene, camera, renderer };
 }
 
-test('fleet look uses the renderer-selected post route, including native presentation', () => {
-  for (const route of ['bloom', 'native']) {
-    const { scene, camera, renderer } = fixture();
-    let observed = null;
-    const owner = {
-      _selectPostRoute() { return route; },
-      _renderPostRoute(...args) { observed = args; },
-    };
-    renderOnce(renderer, scene, camera, owner);
-    assert.deepEqual(observed, [route, scene, camera, 0]);
-    assert.equal(scene.updates, 1);
-    assert.equal(renderer.rawDraws, 0);
-  }
+test('fleet look uses the sole graph presentation route', () => {
+  const { scene, camera, renderer } = fixture();
+  let observed = null;
+  renderOnce(renderer, scene, camera, { _renderPostRoute(...args) { observed = args; } });
+  assert.deepEqual(observed, ['renderGraph', scene, camera, 0]);
+  assert.equal(scene.updates, 1);
+  assert.equal(renderer.rawDraws, 0);
 });
 
-test('fleet look rejects route selection and presentation errors instead of capturing a raw frame', async () => {
-  for (const failingMethod of ['_selectPostRoute', '_renderPostRoute']) {
-    const { scene, camera, renderer } = fixture();
-    const owner = {
-      _selectPostRoute() { return 'bloom'; },
-      _renderPostRoute() {},
-      [failingMethod]() { throw new Error(`injected ${failingMethod} failure`); },
-    };
-    let captures = 0;
-    await assert.rejects(captureReadyFleetLookFrame({
-      root: new Group(), isActive: () => true,
-      draw: () => renderOnce(renderer, scene, camera, owner),
-      capture: () => { captures++; return 'incorrect raw frame'; },
-      settle: async () => {}, maxAttempts: 1,
-    }), new RegExp(`injected ${failingMethod} failure`));
-    assert.equal(renderer.rawDraws, 0);
-    assert.equal(captures, 0);
-  }
+test('fleet look rejects presentation errors instead of capturing a raw frame', async () => {
+  const { scene, camera, renderer } = fixture();
+  let captures = 0;
+  await assert.rejects(captureReadyFleetLookFrame({
+    root: new Group(), isActive: () => true,
+    draw: () => renderOnce(renderer, scene, camera, { _renderPostRoute() { throw new Error('injected failure'); } }),
+    capture: () => { captures++; return 'incorrect raw frame'; },
+    settle: async () => {}, maxAttempts: 1,
+  }), /injected failure/);
+  assert.equal(renderer.rawDraws, 0);
+  assert.equal(captures, 0);
 });
 
-test('fleet look rejects an unavailable production route', () => {
-  for (const owner of [null, {}, { _renderPostRoute() {} }, { _selectPostRoute() {} }]) {
+test('fleet look rejects an unavailable graph', () => {
+  for (const owner of [null, {}, { _selectPostRoute() {} }]) {
     const { scene, camera, renderer } = fixture();
     assert.throws(() => renderOnce(renderer, scene, camera, owner), /fleet-look.*post route.*unavailable/i);
     assert.equal(renderer.rawDraws, 0);

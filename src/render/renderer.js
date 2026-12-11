@@ -37,9 +37,7 @@ import { updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
 import { notePresentationBind, presentationBindIsCurrent } from './presentationBindMemo.js';
 import { spawnBatchNeedsMeshReconcile } from './spawnReconcileGate.js';
 import { createOpaqueStateSort, createTransparentStateSort } from './opaqueStateSort.js';
-import { createFrameTaskScheduler } from '../core/frameTaskScheduler.js';
-// Per-frame budget for render work that only has to be recent (see _ensureFrameTasks).
-const FRAME_TASK_BUDGET_MS = 2;
+import { createFrameTaskScheduler } from '../core/pacedSlice.js';
 /** Wait for the title's next presented frame (or 100 ms if the tab never paints). */
 function nextPresentedFrame() {
   return new Promise((resolve) => {
@@ -385,6 +383,7 @@ import {
 } from '../world/asteroidField.js';
 import { laneCommandSink } from '../core/simLaneCommands.js';
 import { entityIndexVersion, indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
+import { entityIndexVersion as readEntityIndexVersion } from '../core/entityIndexRead.js';
 import { itineraryPositionInto, itineraryVelocityInto } from '../world/worldCatchup.js';
 import {
   applySnapshotPoseToMesh,
@@ -692,7 +691,7 @@ import {
   paceEpochNow,
   PACED_FRAME_BUDGET_MS,
   resolveDecodeTaskBudgetLimit,
-} from './decodeTaskBudget.js';
+} from './decodeTasks.js';
 import {
   GOVERNOR_CPU_RESIDENCY_BYTE_CEILING,
   GOVERNOR_RESIDENCY_BYTE_CEILING,
@@ -2885,7 +2884,6 @@ function drainDisposeQueueLane(owner, queueField, headField, iterField, ledgerFi
   if (drained > 0) {
     const elapsed = now() - startedAt;
     notePacedFrameSpend(elapsed);
-    if (forcedRun) noteForcedFrameSpend(elapsed);
   }
   if (owner[headField] >= queue.length) {
     queue.length = 0;
@@ -3462,7 +3460,6 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     // consumes moved (mesh set, entity tables, restore remap, sector serial),
     // plus a slow catch-all frame for key-heals the counters don't cover.
     const st = owner.state;
-    const entityIndex = st.entityIndex;
     const field = st.world && st.world.asteroidField;
     const dressing = st.world && st.world.dressing;
     const farActors = st.world && st.world.farActors;
@@ -3472,9 +3469,7 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     // insert/remove/mark; asteroidField membership joins the feed too.
     const reattachFeed = [
       owner._meshesVersion | 0,
-      entityIndex && entityIndex.__spacefaceEntityIndexV1 && Number.isFinite(entityIndex.version)
-        ? entityIndex.version
-        : (st.entities && typeof st.entities.size === 'number' ? st.entities.size : 0),
+      readEntityIndexVersion(st) ?? (st.entities && typeof st.entities.size === 'number' ? st.entities.size : 0),
       Array.isArray(st.entityList) ? st.entityList.length : 0,
       field && Number.isFinite(field.version) ? field.version : 0,
       dressing && Number.isFinite(dressing.version) ? dressing.version
@@ -10342,7 +10337,7 @@ export const render = {
                 }
                 throw rehydrateError;
               }
-              const restoredPostRoute = this._selectPostRoute({ allowContextRecovery: true });
+              const restoredPostRoute = POST_PROCESS_ROUTE.GRAPH;
               // Dummy catalog precompile is illegal mid-flight, including restore.
               // Compile the live scene that already owns the table, then yield so
               // Intel can finish links without a second TDR.
@@ -10392,7 +10387,7 @@ export const render = {
                   throw warmError;
                 }
                 await yieldRestore();
-                if (restoredPostRoute === POST_PROCESS_ROUTE.GRAPH && this._renderGraph) {
+                if (this._renderGraph) {
                   const graph = this._renderGraph;
                   await graph.prepareResources({
                     camera: cam.obj,
@@ -11064,7 +11059,7 @@ export const render = {
           }
           await yieldToBrowser();
         }
-        const route = this._selectPostRoute();
+        const route = POST_PROCESS_ROUTE.GRAPH;
         const firstPresentEnvironmentKey = this._environmentAdmissionKey();
         const admitSubjects = leaves.concat(extraVfx);
         const firstPresentCoversQuarks = admitSubjects.some(
@@ -11523,7 +11518,7 @@ export const render = {
       const drawableSession = resolveTouchDrawableSession(
         this._touchDrawableCensus, scene, this._liveSectorCookGeneration || 0,
       );
-      return this._touchPostRoute(this._selectPostRoute(), subject, cam.obj, scene, { drawableSession, ...programOptions });
+      return this._touchPostRoute(POST_PROCESS_ROUTE.GRAPH, subject, cam.obj, scene, { drawableSession, ...programOptions });
     };
     const ownerInactiveTouchError = () => {
       const error = new Error('exact-target touch owner became inactive');
@@ -11563,7 +11558,7 @@ export const render = {
       });
     };
     const openingResourceContext = () => `${state.contextRestoreSeq || 0}`
-      + `:${this._envMap?.uuid || ''}:${this._shadowDepthEnabled()}:${this._selectPostRoute()}`;
+      + `:${this._envMap?.uuid || ''}:${this._shadowDepthEnabled()}:${POST_PROCESS_ROUTE.GRAPH}`;
     // The run/admission serial is not a GPU input: the same untouched objects remain proven
     // across a same-sector Again. Physical invalidation belongs to the context below (context
     // restore, environment, shadow mode and post route) plus the leaf's own strict versions.
@@ -11594,7 +11589,7 @@ export const render = {
       const restores = [];
       try {
         for (const subject of list) restores.push(revealSubjectWithAncestors(subject));
-        return this._touchPostRoute(this._selectPostRoute(), list, cam.obj, scene, {
+        return this._touchPostRoute(POST_PROCESS_ROUTE.GRAPH, list, cam.obj, scene, {
           drawableSession, scissorForWarmup: scissorForWarmup && state.mode === 'loading',
         });
       } finally {
@@ -11748,7 +11743,7 @@ export const render = {
         releaseIssueLabel();
         compileOptions?.onIssueComplete?.();
       };
-      const route = this._selectPostRoute();
+      const route = POST_PROCESS_ROUTE.GRAPH;
       const admitFlightShadowDepth = () => {
         // Color-only compile leaves each new caster's shadow-depth variant unlinked; the next
         // scheduled shadow refresh would link it inside a measured frame. The synchronous
@@ -13304,7 +13299,7 @@ export const render = {
           ...(yield* collectFirstFlightEffectRootsSteps(scene)),
         ]);
       yield;
-      const openingRoute = this._selectPostRoute();
+      const openingRoute = POST_PROCESS_ROUTE.GRAPH;
       let propPackageVisited = 0;
       for (const candidate of candidates) {
         if ((++propPackageVisited % 8) === 0) yield;
@@ -13460,7 +13455,7 @@ export const render = {
         if (!subject) throw new Error(`Opening submission leaf ${descriptor.id} has no live subject`);
         subjects.push(subject);
       }
-      const route = this._selectPostRoute();
+      const route = POST_PROCESS_ROUTE.GRAPH;
       // Pooled/first-flight drawables are declared on the plan for identity only — count-0 pools
       // and dormant emitters never pass the leaf census — so without this their buffers and
       // shadow-state program variants land inside the first measured frame (the observed
@@ -13947,7 +13942,6 @@ export const render = {
         recordOpeningCookStep(state.render, 'live.sessionRecookMeshDrain', meshDrainStarted,
           pendingBuilds > 0 ? 'timeout' : 'resolved', { pending: pendingBuilds });
         const recookCamera = (state.camera && state.camera.obj) || (this.cam && this.cam.obj);
-        const recookRoute = typeof this._selectPostRoute === 'function' ? this._selectPostRoute() : null;
         // The whole-scene rehearsal render can bind a cpu-detached package texture whose next
         // upload re-enters three's uploader on the emptied mirror (D150) — re-attach just those
         // payloads first so the warm draws real bytes instead of throwing mid-render.
@@ -14048,8 +14042,7 @@ export const render = {
             const previousAutoClear = renderer.autoClear;
             try {
               renderer.autoClear = true;
-              const rehearsalTarget = recookRoute === POST_PROCESS_ROUTE.GRAPH
-                && this._renderGraph && this._renderGraph.sceneTarget
+              const rehearsalTarget = this._renderGraph && this._renderGraph.sceneTarget
                 ? this._renderGraph.sceneTarget : null;
               if (typeof renderer.setRenderTarget === 'function') renderer.setRenderTarget(rehearsalTarget);
               renderer.render(this.scene, recookCamera);
@@ -15752,7 +15745,7 @@ export const render = {
                 await stampSubjectEnvAsync(subject);
                 const restore = revealSubjectWithAncestors(subject);
                 try {
-                  return this._compilePostRoute(this._selectPostRoute(), subject, cam.obj, scene);
+                  return this._compilePostRoute(POST_PROCESS_ROUTE.GRAPH, subject, cam.obj, scene);
                 } finally {
                   restore();
                 }
@@ -16096,7 +16089,7 @@ export const render = {
             const latePoolRoots = sealCensus.roots;
             poolSealRoots = latePoolRoots.length;
             if (latePoolRoots.length > 0) {
-              const sealRoute = this._selectPostRoute();
+              const sealRoute = POST_PROCESS_ROUTE.GRAPH;
               const whileRevealed = (subject, run) => {
                 const restoreSubject = revealSubjectForCompile(subject);
                 try { return run(); } finally { restoreSubject(); }
@@ -16162,7 +16155,7 @@ export const render = {
               // dedupes by material/geometry so thousands of count-0 pool chunks sharing a
               // program family compile as one unit, sliced so the seal cannot monopolize a
               // frame. (Iterating the returned object itself throws — it is not a list.)
-              const sealLinearTarget = sealRoute === POST_PROCESS_ROUTE.GRAPH;
+              const sealLinearTarget = true;
               const skipReadySealMaterial = (material, object) => {
                 try {
                   return materialHasCompiledProgram(material,
@@ -16822,7 +16815,7 @@ export const render = {
         if (settledPlan && settledPlan.complete === true) {
           stampProducerReceipt(settledPlan);
           getLoadSession(state).picture.plan = settledPlan;
-          const settledRoute = this._selectPostRoute();
+          const settledRoute = POST_PROCESS_ROUTE.GRAPH;
           const settledPostMaterials = this._renderGraph?.openingProgramMaterials() || [];
           const settledReceiptIter = createOpeningSubmissionReceiptSteps(renderer, settledPlan, {
             scene,
@@ -17118,7 +17111,7 @@ export const render = {
         light: this._shadowDepthLight(),
         enabled: this._shadowDepthEnabled(),
       });
-      const route = this._selectPostRoute();
+      const route = POST_PROCESS_ROUTE.GRAPH;
       let programs = { skipped: true, reason: 'compile-unavailable' };
       let present = { skipped: true, reason: 'compile-only' };
       const programsStarted = cookNow();
@@ -17528,7 +17521,7 @@ export const render = {
           || ((firstPictureOrder.has(a) ? firstPictureOrder.get(a) : openingSubjects.length)
             - (firstPictureOrder.has(b) ? firstPictureOrder.get(b) : openingSubjects.length))
         ));
-        const touch = (subject) => this._touchPostRoute(this._selectPostRoute(), subject, cam.obj, scene);
+        const touch = (subject) => this._touchPostRoute(POST_PROCESS_ROUTE.GRAPH, subject, cam.obj, scene);
         // Ledger only: whether each subject's program had finished linking when it was drawn. A draw
         // against an unlinked program blocks the main thread in onFirstUse until ANGLE completes it.
         const subjectProgramAtTouch = (subject) => {
@@ -18296,7 +18289,7 @@ export const render = {
         // compileOne at issue time, so a material that linked in between still skips
         // the compile while one that lost its program (properties purge/dispose)
         // still issues instead of linking inside the first live draw.
-        const cookLinearTarget = route === POST_PROCESS_ROUTE.GRAPH;
+        const cookLinearTarget = true;
         const materialAlreadyLinked = (material, object) => {
           try {
             return materialHasCompiledProgram(
@@ -18791,7 +18784,7 @@ export const render = {
         return { subjects: out };
       };
       const dedupeLateSubjects = async (subjects, postRoute = null) => {
-        const linearTarget = postRoute === POST_PROCESS_ROUTE.GRAPH;
+        const linearTarget = true;
         const skipReady = (material, object) => {
           try {
             return materialHasCompiledProgram(
@@ -18905,7 +18898,7 @@ export const render = {
       if (lateCompileRoots.length > 0) {
         const lateSubjectSet = await subjectsForCompileRoots(lateCompileRoots, postCensus.subjects);
         if (lateSubjectSet.superseded === true) return postSupersededResult();
-        const route = this._selectPostRoute();
+        const route = POST_PROCESS_ROUTE.GRAPH;
         const units = await dedupeLateSubjects(lateSubjectSet.subjects, route);
         if (units.superseded === true) return postSupersededResult();
         colorPrepareMs = Math.round(postNow() - colorPrepareStarted);
@@ -19103,7 +19096,7 @@ export const render = {
         if (rescanDelta.length === 0) continue;
         const rescanSubjectSet = await subjectsForCompileRoots(rescanDelta, rescanCensus.subjects);
         if (rescanSubjectSet.superseded === true) return postSupersededResult();
-        const rescanRoute = this._selectPostRoute();
+        const rescanRoute = POST_PROCESS_ROUTE.GRAPH;
         const rescanUnits = await dedupeLateSubjects(rescanSubjectSet.subjects, rescanRoute);
         if (rescanUnits.superseded === true) return postSupersededResult();
         if (rescanUnits.programSubjects.length > 0) await admitPostColor(rescanUnits, rescanRoute);
@@ -19436,10 +19429,9 @@ export const render = {
         result.vfxRoots = plan.roots.filter((root) => root.role === 'vfx').length;
         result.vfxTextures = plan.textures.length;
         openingStepStarted = openingNow();
-        const postRoute = this._selectPostRoute();
+        const postRoute = POST_PROCESS_ROUTE.GRAPH;
         let openingPostMaterials = [];
-        if (postRoute === POST_PROCESS_ROUTE.GRAPH
-          && this._renderGraph && typeof this._renderGraph.prepareResources === 'function') {
+        if (this._renderGraph && typeof this._renderGraph.prepareResources === 'function') {
           const graph = this._renderGraph;
           const graphContext = state.contextRestoreSeq;
           result.post = await graph.prepareResources({
@@ -22758,7 +22750,7 @@ export const render = {
       group.add(mesh);
       hold = { group, material, textures, geometry, receipt, release, candidate, released: false };
       this._openingHulkKeyWarmHold = hold;
-      const work = this._compilePostRoute(this._selectPostRoute(), group, camera, scene);
+      const work = this._compilePostRoute(POST_PROCESS_ROUTE.GRAPH, group, camera, scene);
       receipt.ms = Math.round((performance.now() - t0) * 10) / 10;
       const programsOf = () => {
         const out = [];
@@ -25593,6 +25585,9 @@ export const render = {
         ao: vd.qualityPreset === 'high' && vd.ao !== false,
         renderScale: (this.state?.render?.worldContentScale ?? 1) * finiteInRange(this.state?.render?.dynResScale, 0.2, 1, 1),
         grain: norm.grain ?? 0,
+        // The graph's FXAA present gate mirrors bloom's: MSAA-eligible (High/discrete)
+        // routes skip FXAA because the scene samples already anti-alias the edges.
+        sceneSamples,
       };
       this._renderGraph.setOptions(graphOpts);
     }
@@ -26494,7 +26489,6 @@ export const render = {
         this._meshReleasePending = pending;
         const flushElapsed = flushNow() - flushStartedAt;
         notePacedFrameSpend(flushElapsed);
-        if (forcedRun) noteForcedFrameSpend(flushElapsed);
         return;
       }
     }
@@ -26509,7 +26503,6 @@ export const render = {
     }
     const flushElapsed = flushNow() - flushStartedAt;
     notePacedFrameSpend(flushElapsed);
-    if (forcedRun) noteForcedFrameSpend(flushElapsed);
   },
 
   _unbindPresentationMesh(entityId, mesh = null, disposeBound = false) {
@@ -27325,7 +27318,7 @@ export const render = {
       const roots = collectFirstFlightEffectRoots(scene)
         .filter((root) => root?.name === 'SF_QuarksBatchedRenderer');
       if (roots.length === 0) return true;
-      const route = this._selectPostRoute();
+      const route = POST_PROCESS_ROUTE.GRAPH;
       for (const root of roots) {
         if (!isCurrent()) return false;
         const restore = revealSubjectForCompile(root);
@@ -32156,7 +32149,7 @@ export const render = {
 
   _ensureFrameTasks() {
     if (this._frameTasks) return this._frameTasks;
-    const tasks = createFrameTaskScheduler({ name: 'render', budgetMs: FRAME_TASK_BUDGET_MS });
+    const tasks = createFrameTaskScheduler({ name: 'render' });
     tasks.register('activity-frame', () => {
       if (!this.state) return;
       this._activityFrameIndexVersion = entityIndexVersion(this.state);
@@ -32210,10 +32203,9 @@ export const render = {
   },
 
   /**
-   * LEAN PASSES C2: the program variant the presented world draws on `route`: the straight route
-   * renders to the screen; bloom and the render graph draw the world into their render targets.
+   * The presented world draws into the graph's offscreen scene target.
    */
-  _leanProofPass(route = this._selectPostRoute()) {
+  _leanProofPass(route = POST_PROCESS_ROUTE.GRAPH) {
     return MANIFEST_PASS_OFFSCREEN;
   },
 
@@ -32740,18 +32732,7 @@ export const render = {
           && performance.now() - (this._residencyServiceAtMs || 0) >= 33)) {
         tasks.request('residency-service');
       }
-      // One deferred-work budget a frame, shared with the lane: what this frame boundary already
-      // spent applying worker replies (past 4 ms) comes out of the frame tasks' 2 ms. The paced
-      // wallet is the outer box too — rebind and fence-pack work earlier in this same prepare
-      // pass debit it, so these tasks receive only the remainder instead of a private 2 ms slice.
-      const replySpentMs = Number(this.state.render && this.state.render.replyApplySpentMs) || 0;
-      const taskLaneBudgetMs = Math.max(0.5, FRAME_TASK_BUDGET_MS - Math.max(0, replySpentMs - 4));
-      const frameTaskBudgetMs = Math.min(taskLaneBudgetMs,
-        Math.max(0, PACED_FRAME_BUDGET_MS - pacedFrameSpend()));
-      if (frameTaskBudgetMs >= 0.5) {
-        const frameTaskSpentMs = tasks.run(frameTaskBudgetMs);
-        if (frameTaskSpentMs > 0) notePacedFrameSpend(frameTaskSpentMs);
-      }
+      tasks.run();
     } else if (this.state && this.state.mode !== 'flight' && !getLoadSession(this).picture.prepared) {
       // Loading may replace the entity table while retaining IDs and a saved tick. Classification
       // is a flight authority; publishing it here would turn optional restored actors into false
@@ -32785,8 +32766,8 @@ export const render = {
           && !Number.isFinite(this.state.render && getLoadSession(this.state).paint.firstPlayableFrameAt)));
     // No presentation path may hold poses while the sim keeps stepping. The kinetic crunch used to
     // do exactly that for 1–2 frames per heavy hit: every hull froze, the sim ran on underneath,
-    // and the picture then snapped a frame or two forward — the player's own ship included. Weight
-    // on impact is a time dip (feel.js hit-stop), which resumes from where it stopped.
+    // and the picture then snapped a frame or two forward — the player's own ship included.
+    // Hero beats slow both clocks through timeEffects so play resumes from the held moment.
     // ONE WORLD CLOCK: the opening hold draws a prepared still; its decor free-runs on the wall.
     if (holdOpeningPicture) this._beginWorldFrame(frameDt, true);
     if (!holdOpeningPicture) {
@@ -32828,8 +32809,11 @@ export const render = {
           && Number.isFinite(pm.position.x) && Number.isFinite(pm.position.z)
           ? pm.position
           : null;
+        // Hero stops slow even the chase springs, which otherwise use wall time for steering.
+        const chaseDt = timeEffectsModule.isTimedPacing(this.state)
+          ? cameraFrameDt * presentationTs : cameraFrameDt;
         tryPresentedCall(this, 'camera-follow', tailCameraFollow, undefined,
-          worldFrame.dt, frameAlpha, presented, cameraFrameDt);
+          worldFrame.dt, frameAlpha, presented, chaseDt);
         sealFrameRecord(this.state, this.cam.obj);
       }
     } else if (this.state && this.state.render) {
@@ -33013,7 +32997,7 @@ export const render = {
         this.scene,
         this.renderer,
       );
-      const postRoute = this._selectPostRoute();
+      const postRoute = POST_PROCESS_ROUTE.GRAPH;
       this._lastRenderPath = postRoute;
       // The first visible submission has a hard pre-submit identity gate.  Exact compile has
       // already populated the driver program census in the loading phase; this check now covers
@@ -33092,8 +33076,7 @@ export const render = {
             const sweepRenderer = this.renderer;
             const sweepCamera = (this.state.camera && this.state.camera.obj)
               || (this.cam && this.cam.obj);
-            const rehearsalTarget = postRoute === POST_PROCESS_ROUTE.GRAPH
-              && this._renderGraph && this._renderGraph.sceneTarget
+            const rehearsalTarget = this._renderGraph && this._renderGraph.sceneTarget
               ? this._renderGraph.sceneTarget : null;
             if (!sweepRenderer || typeof sweepRenderer.render !== 'function' || !sweepCamera || !rehearsalTarget) {
               this.state.render.openingFirstDrawShadowSweep = {
@@ -33145,7 +33128,7 @@ export const render = {
               // recapture unconditionally: the refreshed `before` census names every resource
               // the rehearsal admitted, not just new program keys.
               if (priorReceipt && plan) {
-                const sweepRoute = this._selectPostRoute();
+                const sweepRoute = POST_PROCESS_ROUTE.GRAPH;
                 let sweepPostMaterials = [];
                 sweepPostMaterials = this._renderGraph?.openingProgramMaterials() || [];
                 getLoadSession(this.state).picture.receipt = createOpeningSubmissionReceipt(
@@ -33271,7 +33254,7 @@ export const render = {
               const plan = getLoadSession(this.state).picture.plan;
               if (plan) {
                 try {
-                  const route = this._selectPostRoute();
+                  const route = POST_PROCESS_ROUTE.GRAPH;
                   let postMaterials = [];
                   postMaterials = this._renderGraph?.openingProgramMaterials() || [];
                   getLoadSession(this.state).picture.receipt = createOpeningSubmissionReceipt(
@@ -35229,13 +35212,6 @@ export const render = {
     };
   },
 
-  // One route authority for ordinary draw, hidden warm-up, opening-frame submission, and exact-target
-  // compilation. Selective bloom controls never select a presentation route: off/zero only suppress
-  // bloom pyramid passes inside the graph composite.
-  _selectPostRoute() {
-    return POST_PROCESS_ROUTE.GRAPH;
-  },
-
   _renderPostRoute(route, scene, camera, time = 0, graphTimers = null, gpuOrigin = null) {
     if (this._orientationResizePending) {
       if (!this._orientationResizeReady || scene !== this.scene) return false;
@@ -35473,13 +35449,13 @@ export const render = {
 
   _warmPostProcess(scene, camera) {
     return this._renderPostRoute(
-      this._selectPostRoute(), scene, camera, this._bgTime || 0,
+      POST_PROCESS_ROUTE.GRAPH, scene, camera, this._bgTime || 0,
     );
   },
 
   _renderOpeningPostFrame(scene, camera) {
     return this._renderPostRoute(
-      this._selectPostRoute(), scene, camera, this._bgTime || 0,
+      POST_PROCESS_ROUTE.GRAPH, scene, camera, this._bgTime || 0,
     );
   },
 
@@ -35685,6 +35661,7 @@ export const render = {
       vignette: post.vignette,
       toe: post.toe,
       grain: post.grain ?? 0,
+      sceneSamples: this._resolvePostSceneSamples(),
     };
   },
 
@@ -36313,7 +36290,6 @@ function drainSceneEnvRebindQueue(owner) {
   const elapsed = now() - startedAt;
   if (elapsed > 0) {
     notePacedFrameSpend(elapsed);
-    if (forcedRun) noteForcedFrameSpend(elapsed);
   }
 }
 

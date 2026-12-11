@@ -27,7 +27,6 @@ export const BASE_ALLOW = {
   'cameraWitness.js': { sim: 'camera diagnostics witness' },
   'feel.js': { sim: 'screen-space feel (shake, vignette, FOV punch, speed lines) is camera/UI', scale: 'screen-space feel owns the hit-stop scale' },
   'slowFrameOffer.js': { scale: 'UI offer logic; no motion' },
-  'uiStage.js': { wall: 'admission milestone clock, not animation' },
   // --- the two large mixed files: wall reads are budgets/telemetry; other clocks are count-pinned ---
   'renderer.js': {
     wall: 'load, compile, residency and retry budgets plus telemetry; world motion in this file takes the WorldFrame',
@@ -40,7 +39,7 @@ export const BASE_ALLOW = {
   'opticCellPresentation.js': { wall: { max: 1, reason: 'optic-cell pulse phase fallback when no performance clock; no world motion' } },
   'renderPackageLoader.js': { wall: { max: 2, reason: 'asset decode start/end cost telemetry, not animation' } },
   // --- diagnostics ---
-  'poseAgeRecorder.js': { wall: 'pose age telemetry', sim: 'pose age telemetry', scale: 'pose age telemetry' },
+  'poseAgeRecorder.js': { sim: 'pose age telemetry', scale: 'pose age telemetry' },
   'snapshotFence.js': { sim: 'the pack-stamp accessor inside the fence, the clock owner itself' },
   // --- gates and tools that read the sim clock without animating ---
   'authoredAdmissionPolicy.js': { sim: 'admission gate on the sim clock, not animation' },
@@ -53,8 +52,7 @@ export const BASE_ALLOW = {
   'bloom.js': { wall: 'frame-cost telemetry; film grain index is a screen-space post effect' },
   'characters/ruckusModel.js': { wall: TELEMETRY },
   'compilePresentSlice.js': { wall: TELEMETRY },
-  'decodeTaskBudget.js': { wall: TELEMETRY },
-  'deepSkyPlates.js': { wall: 'sky-plate bake timing' },
+  'decodeTasks.js': { wall: TELEMETRY },
   'fleetLook.js': { wall: 'dev cost harness with an injectable clock' },
   'gpuTimers.js': { wall: TELEMETRY },
   'imageSourceDedupe.js': { wall: TELEMETRY },
@@ -74,7 +72,6 @@ export const BASE_ALLOW = {
   'shipShot.js': { wall: 'dev screenshot tool' },
   'spaceBackground.js': { wall: 'background bake/promote cost telemetry' },
   'surveyorSurfaceLibrary.js': { wall: THROTTLE },
-  'thruster/volume/plumeNoiseVolume.js': { wall: 'noise-volume bake timing' },
   'visualCullRadius.js': { wall: THROTTLE },
   'visualFactory.js': { wall: 'build cost telemetry' },
   'visualOverrides.js': { wall: THROTTLE },

@@ -9,7 +9,7 @@ import {
 } from '../src/render/renderer.js';
 import { isLoadingHullUpgradeJob } from '../src/render/partsLibrary.js';
 import { createPipelineAdmissionTracker } from '../src/render/pipelineReadiness.js';
-import { FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from '../src/render/decodeTaskBudget.js';
+import { FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from '../src/render/decodeTasks.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;

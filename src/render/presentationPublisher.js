@@ -9,7 +9,7 @@ import {
   collectJournalPresentationEntitiesChunked,
   resolveWorldPresentationEntity,
 } from '../world/presentationSources.js';
-import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from './decodeTaskBudget.js';
+import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from './decodeTasks.js';
 
 function aliveEntities(state) {
   return collectJournalPresentationEntities(state);

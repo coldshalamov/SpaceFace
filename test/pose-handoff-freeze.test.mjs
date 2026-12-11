@@ -19,7 +19,7 @@ import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import {
   notePacedFrameSpend,
   PACED_FRAME_BUDGET_MS,
-} from '../src/render/decodeTaskBudget.js';
+} from '../src/render/decodeTasks.js';
 
 const COUNT = 64;
 // Bounded liveness: >=1 iterator step per consume per parked leg means the collect

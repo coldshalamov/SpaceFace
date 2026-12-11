@@ -1,5 +1,5 @@
 import { freezeHiddenSubtreeMatricesSteps, unfreezeHiddenSubtreeMatricesSteps } from '../staticChildMatrices.js';
-import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../decodeTaskBudget.js';
+import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../decodeTasks.js';
 
 // Culled-root subtree freeze mints drain this many roots per syncEntityViews
 // pass (see _queueHiddenSubtreeFreeze) so a cull storm amortizes over frames.

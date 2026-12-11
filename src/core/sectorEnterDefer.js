@@ -38,7 +38,7 @@ import {
   notePacedFrameSpend,
   pacedFrameSpend,
   PACED_FRAME_BUDGET_MS,
-} from '../render/decodeTaskBudget.js';
+} from './pacedSlice.js';
 
 export function dropDeadDeferredEnterEntries(state) {
   const render = state && state.render;

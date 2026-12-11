@@ -10,7 +10,7 @@ import {
   getAssetResidency,
 } from './residencyManager.js';
 import * as THREE from 'three';
-import { activeDecodeClass, regradeGltfCompile, regradeGltfParse, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget } from './decodeTaskBudget.js';
+import { activeDecodeClass, regradeGltfCompile, regradeGltfParse, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget } from './decodeTasks.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
 import { noteHitchTelemetryEvent } from '../core/hitchTelemetry.js';
 import { sharedGlbPrepasser } from './glbPrepass.js';

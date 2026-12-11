@@ -11,6 +11,7 @@
 // Scheduling only: decoded bytes, resolution values, and per-decoder task order are unchanged.
 
 import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
+import { wallNowMs } from '../core/wallNow.js';
 import {
   FORCED_FRAME_BUDGET_MS, forcedFrameSpend, noteForcedFrameSpend, notePacedFrameSpend, pacedFrameSpend,
   PACED_FRAME_BUDGET_MS, paceEpochNow,
@@ -281,9 +282,7 @@ function queuedLaneRank(lane, pending) {
 }
 
 function drainGltfParseQueue() {
-  const now = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-    ? () => performance.now()
-    : () => Date.now();
+  const now = wallNowMs;
   // The compile drain one stage later got the wallet contract already; the
   // parse drain never did: a decode burst settling N hulls on one rAF arm
   // used to land GLTF_PARSE_FRAME_LIMIT arbitrary-cost parseAsync scene-graph
@@ -298,7 +297,6 @@ function drainGltfParseQueue() {
     return;
   }
   gltfParseFramesSkipped = 0;
-  const forcedRun = pacedSpent;
   const start = now();
   let ran = 0;
   // Count floor preserved (<=2 starts per arm); the ms box drops a second
@@ -337,7 +335,6 @@ function drainGltfParseQueue() {
         const tail = now() - tailStart;
         if (tail > 0 && tail <= 24) {
           notePacedFrameSpend(tail);
-          if (forcedRun) noteForcedFrameSpend(tail);
         }
         const continuationStart = tail > 24 ? now() : 0;
         task.resolve(value);
@@ -348,16 +345,13 @@ function drainGltfParseQueue() {
         if (continuationStart) queueMicrotask(() => {
           const spent = now() - continuationStart;
           if (spent > 0) {
-            const forced = pacedFrameSpend() >= PACED_FRAME_BUDGET_MS;
             notePacedFrameSpend(spent);
-            if (forced) noteForcedFrameSpend(Math.min(spent, FORCED_FRAME_BUDGET_MS));
           }
         });
       }, (error) => {
         const tail = now() - tailStart;
         if (tail > 0 && tail <= 24) {
           notePacedFrameSpend(tail);
-          if (forcedRun) noteForcedFrameSpend(tail);
         }
         task.reject(error);
       });
@@ -368,7 +362,6 @@ function drainGltfParseQueue() {
   const elapsed = now() - start;
   if (elapsed > 0) {
     notePacedFrameSpend(elapsed);
-    if (forcedRun) noteForcedFrameSpend(elapsed);
   }
   // The tail must keep draining without a new push — re-arm while items remain
   // (the flag stays latched so pushes during the drain just enqueue).
@@ -447,9 +440,7 @@ function gltfCompileLaneFor(decodeClass) {
 }
 
 function drainGltfCompileQueue() {
-  const now = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-    ? () => performance.now()
-    : () => Date.now();
+  const now = wallNowMs;
   // Another paced slicer already ate the frame's JS budget — yield this frame rather than
   // stack a second slice on top. The aging cap keeps a busy visible/deadline stream from
   // starving ambient compile tails indefinitely. A cap-fired run is "forced" work: the
@@ -465,7 +456,6 @@ function drainGltfCompileQueue() {
     return;
   }
   gltfCompileFramesSkipped = 0;
-  const forcedRun = pacedSpent;
   const start = now();
   let ran = 0;
   while (ran === 0 || now() - start < PACED_FRAME_BUDGET_MS) {
@@ -487,7 +477,6 @@ function drainGltfCompileQueue() {
         const tail = now() - tailStart;
         if (tail > 0 && tail <= 24) {
           notePacedFrameSpend(tail);
-          if (forcedRun) noteForcedFrameSpend(tail);
           return;
         }
         // Late settle: the wait isn't spend, but the consumer continuation
@@ -497,9 +486,7 @@ function drainGltfCompileQueue() {
         queueMicrotask(() => {
           const spent = now() - continuationStart;
           if (spent > 0) {
-            const forced = pacedFrameSpend() >= PACED_FRAME_BUDGET_MS;
             notePacedFrameSpend(spent);
-            if (forced) noteForcedFrameSpend(Math.min(spent, FORCED_FRAME_BUDGET_MS));
           }
         });
       };
@@ -511,7 +498,6 @@ function drainGltfCompileQueue() {
   }
   const elapsed = now() - start;
   notePacedFrameSpend(elapsed);
-  if (forcedRun) noteForcedFrameSpend(elapsed);
   const pending = gltfCompilePending.visible.length
     || gltfCompilePending.deadline.length
     || gltfCompilePending.ambient.length;

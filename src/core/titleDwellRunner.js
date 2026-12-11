@@ -20,15 +20,11 @@
 
 import { requestUiFrame } from '../ui/uiFrameClock.js';
 import { notePacedFrameSpend } from './pacedSlice.js';
+import { wallNowMs as defaultNow } from './wallNow.js';
 
 const DOORS = ['continue', 'swarm', 'adventure'];
 const HOVER_DEBOUNCE_MS = 150;
 const FRAME_RING = 256;
-
-function defaultNow() {
-  return (typeof performance !== 'undefined' && typeof performance.now === 'function')
-    ? performance.now() : Date.now();
-}
 
 function defaultHidden() {
   return typeof document !== 'undefined' && document && document.visibilityState !== undefined

@@ -4,7 +4,7 @@
 // and a station merge-upload are both "one item". The drain always completes at least one item
 // so work makes progress, then spills the rest once the target milliseconds are spent.
 
-import { pacedFrameSpend, PACED_FRAME_BUDGET_MS } from './decodeTaskBudget.js';
+import { pacedFrameSpend, PACED_FRAME_BUDGET_MS } from './decodeTasks.js';
 
 export const ADMISSION_SLICE_TARGET_MS = 6;
 export const ADMISSION_SLICE_HARD_MS = 12;

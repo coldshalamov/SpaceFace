@@ -40,7 +40,7 @@ import {
   redundantDirectSpecimen,
   spatialInteractionLimit,
 } from '../src/render/pipelineAutoFlushPolicy.js';
-import { resolveDecodeTaskBudgetLimit } from '../src/render/decodeTaskBudget.js';
+import { resolveDecodeTaskBudgetLimit } from '../src/render/decodeTasks.js';
 import {
   GOVERNOR_CPU_RESIDENCY_BYTE_CEILING,
   GOVERNOR_RESIDENCY_BYTE_CEILING,

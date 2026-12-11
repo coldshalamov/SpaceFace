@@ -23,9 +23,10 @@
 // test/deep-sky-plate-pipeline.test.mjs, so a re-bake that changes a plate cannot silently
 // disagree with the sizes the runtime budgets from.
 import { shouldStartHeavyAdmissionEventually } from './admissionSliceBudget.js';
-import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTaskBudget.js';
+import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTasks.js';
 import { acquireSharedKtx2Loader, releaseSharedKtx2Loader } from './assetLoader.js';
 import { dedupError } from '../core/warnDedup.js';
+import { wallNowMs as now } from '../core/wallNow.js';
 
 /**
  * Root-relative URLs survive esbuild chunk relocation and use the same browser/Electron route,
@@ -368,9 +369,4 @@ export class DeepSkyPlateResidency {
     if (this._ktx2) releaseSharedKtx2Loader(this._ktx2);
     this._ktx2 = null;
   }
-}
-
-function now() {
-  return (typeof performance !== 'undefined' && typeof performance.now === 'function')
-    ? performance.now() : Date.now();
 }

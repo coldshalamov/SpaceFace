@@ -41,7 +41,7 @@ import {
 } from '../data/sectorVisualProfiles.js';
 import { DeepSkyPlateResidency, deepSkyPeakResidentBytes } from './deepSkyPlates.js';
 import { shouldStartHeavyAdmissionEventually } from './admissionSliceBudget.js';
-import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTaskBudget.js';
+import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTasks.js';
 import {
   resolveDeepFieldStructureRecipe,
   sampleAuthoredWidth,

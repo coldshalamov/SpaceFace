@@ -50,3 +50,20 @@ test('sector-enter materializer rejects a retired renderer before touching the a
   assert.deepEqual(await materialize({ id: 'helios' }, 1),
     { skipped: true, reason: 'sector-superseded' });
 });
+
+
+test('recurring frame tasks debit the same budget as residency work', async () => {
+  const budget = await import('../src/core/pacedSlice.js?one-owner-test');
+  let clock = 0;
+  const tasks = budget.createFrameTaskScheduler({ now: () => clock });
+  tasks.register('residency-service', () => { clock += 3; budget.notePacedFrameSpend(1); });
+  tasks.run();
+  assert.equal(budget.pacedFrameSpend(), 3);
+  assert.equal(budget.forcedFrameSpend(), 3);
+  budget.noteForcedFrameSpend(2);
+  assert.equal(budget.pacedFrameSpend(), 5);
+  await assert.rejects(access('src/core/frameTaskScheduler.js'));
+  await assert.rejects(access('src/render/decodeTaskBudget.js'));
+  const source = await readFile('src/core/pacedSlice.js', 'utf8');
+  assert.doesNotMatch(source, /let forcedFrameSpentMs/);
+});

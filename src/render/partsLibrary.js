@@ -115,7 +115,7 @@ export { installSingleSamplePackedOrmShader } from './packedOrmShader.js';
 import { configureRealtimeCanopyMaterials } from './canopyMaterialPolicy.js';
 import { invalidateShadowCasterPolicy } from './shadowCasterPolicy.js';
 import { armCallbackAfterPresent, postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
-import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS, forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTaskBudget.js';
+import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS, forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTasks.js';
 import { createAsyncAdmission, AUTHORED_ASYNC_DEADLINE_MS } from './asyncAdmission.js';
 import {
   TABLE_BAND,
@@ -7674,7 +7674,6 @@ function driveOpeningPublicationResume(render, queue) {
     const resumeForced = resumeSpent;
     const resumeStarted = monotonicNow();
     const entrySpend = pacedFrameSpend();
-    const entryForcedSpend = forcedFrameSpend();
     const batchLimit = Math.min(
       OPENING_PUBLICATION_RESUME_MAX_BATCH,
       Math.max(OPENING_PUBLICATION_RESUME_BATCH, Math.ceil(queue.length / 8)),
@@ -7735,8 +7734,7 @@ function driveOpeningPublicationResume(render, queue) {
       // double-counts both. Same residual shape as the hop debit: forced
       // pays only the unaccounted remainder.
       const forcedResidual = (monotonicNow() - resumeStarted)
-        - Math.max(0, pacedFrameSpend() - entrySpend)
-        - Math.max(0, forcedFrameSpend() - entryForcedSpend);
+        - Math.max(0, pacedFrameSpend() - entrySpend);
       if (forcedResidual > 0) {
         noteForcedFrameSpend(Math.min(forcedResidual, FORCED_FRAME_BUDGET_MS));
       }
@@ -11038,7 +11036,6 @@ function scheduleRetainedDisposeDrain() {
     retainedDisposeDrainSeq += 1;
     const started = monotonicNow();
     let ranLeg = false;
-    let forcedRan = false;
     while (retainedDisposeQueue.length) {
       // A skip-cap-fired leg is forced work: consult the shared forced wallet
       // so every cap-fired lane tripping on the same presented frame still
@@ -11050,7 +11047,6 @@ function scheduleRetainedDisposeDrain() {
         retainedDisposeLedgerSkips = Math.min(retainedDisposeLedgerSkips + 1, 2);
         break;
       }
-      if (legSpent) forcedRan = true;
       const head = retainedDisposeQueue[0];
       if (!head.starveNoted
           && retainedDisposeDrainSeq - (head.enqueuedSeq || 0) > RETAINED_DISPOSE_STARVE_DRAINS) {
@@ -11101,7 +11097,6 @@ function scheduleRetainedDisposeDrain() {
     if (ranLeg) retainedDisposeLedgerSkips = 0;
     const drainElapsed = monotonicNow() - started;
     notePacedFrameSpend(drainElapsed);
-    if (forcedRan) noteForcedFrameSpend(drainElapsed);
     if (retainedDisposeQueue.length) scheduleRetainedDisposeDrain();
   });
 }
@@ -17830,12 +17825,10 @@ function drivePoolAdmissionIfUnclaimed(admission, options) {
     // again double-counts all of it on forced (over-throttle under storms).
     const poolStarted = monotonicNow();
     const poolPacedBefore = pacedFrameSpend();
-    const poolForcedBefore = forcedFrameSpend();
     await prepareRenderPackagePoolAdmission(admission, options);
     activateRenderPackagePoolAdmission(admission);
     const poolResidual = (monotonicNow() - poolStarted)
-      - Math.max(0, pacedFrameSpend() - poolPacedBefore)
-      - Math.max(0, forcedFrameSpend() - poolForcedBefore);
+      - Math.max(0, pacedFrameSpend() - poolPacedBefore);
     if (poolResidual > 0) {
       noteForcedFrameSpend(Math.min(poolResidual, FORCED_FRAME_BUDGET_MS));
     }

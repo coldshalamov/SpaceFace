@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 test('a retried package can promote its own queued parse after a previous visible generation', () => {
   const assetLoaderUrl = new URL('../src/render/assetLoader.js', import.meta.url).href;
-  const decodeBudgetUrl = new URL('../src/render/decodeTaskBudget.js', import.meta.url).href;
+  const decodeBudgetUrl = new URL('../src/render/decodeTasks.js', import.meta.url).href;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';
     import { readFileSync } from 'node:fs';

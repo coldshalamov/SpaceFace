@@ -35,7 +35,7 @@ import {
   isBankTextureGpuResident,
   markBankTextureGpuResident,
 } from './textureBank.js';
-import { withRecoveryDecodeClass } from './decodeTaskBudget.js';
+import { withRecoveryDecodeClass } from './decodeTasks.js';
 
 // The detach serial lives in the leaf module so imageSourceDedupe's own shared-source releases
 // bump the same counter a restore consult watches — one serial covers the whole covered-release

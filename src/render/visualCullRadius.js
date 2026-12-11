@@ -12,7 +12,7 @@ import {
   noteForcedFrameSpend,
   pacedFrameSpend,
   PACED_FRAME_BUDGET_MS,
-} from './decodeTaskBudget.js';
+} from './decodeTasks.js';
 
 const _drawnCullBox = new THREE.Box3();
 const _motionPadBox = new THREE.Box3();
@@ -220,7 +220,7 @@ export function resetDrawnCullPassBudget(debitSpend) {
   _passRemeasureCount = spent;
   const drainedMs = _drainNow() - drainStart;
   if (drainedMs > 0 && typeof debitSpend === 'function') debitSpend(drainedMs);
-  if (drainedMs > 0 && forcedRun) noteForcedFrameSpend(drainedMs);
+  if (drainedMs > 0 && forcedRun && typeof debitSpend !== 'function') noteForcedFrameSpend(drainedMs);
 }
 
 function drawnCullRadiusForMesh(mesh) {
