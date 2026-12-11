@@ -13,6 +13,8 @@
 // threat, --sf-goal objective, --sf-calm chrome, --sf-paper copy) and never as the only channel —
 // every figure carries its own word. No animation at all, so reduced-motion needs no variant.
 
+import { capitalBossEncounter } from '../data/encounters/capital-boss.js';
+import { pickBuildName } from '../data/swarmRanks.js';
 import {
   SURVIVAL_ARENA_INTRO_TICKS,
   SURVIVAL_CLEANUP_TICKS,
@@ -575,15 +577,27 @@ export const survivalHud = {
     this._roomMultAt = -1;
     this._phaseTracked = null;
     this._phaseEnteredAt = 0;
+    this._bossBuildUntil = -1;
+    this._bossBuildName = '';
     this._swarmLayer = null;
     this._swarmView = Object.create(null);
     this._swarmHudClass = null;
     this._pilot = null;
     if (!this.bus || typeof this.bus.on !== 'function') return;
+    this._unsubs.push(this.bus.on('entity:killed', (p) => {
+      const boss = this.state?.entities?.get(p?.id);
+      const fights = this.state?.capitalBossEncounters?.fights;
+      const isFightBoss = fights && Object.values(fights).some((fight) => fight?.bossId === p?.id);
+      if (!isSwarmGlass(this.state) || (!boss?.data?.boss && !isFightBoss)) return;
+      this._bossBuildName = pickBuildName(this.state.run);
+      this._bossBuildUntil = (this.state.simTime || 0) + 2.5;
+    }));
     this._unsubs.push(this.bus.on('run:awarded', (p) => this._onAwarded(p)));
     this._unsubs.push(this.bus.on('run:levelUp', (p) => this._onLevelUp(p)));
     this._unsubs.push(this.bus.on('run:started', () => {
       this._clearEarn();
+      this._bossBuildUntil = -1;
+      this._bossBuildName = '';
       this._plan = null;
       this._planWave = null;
       this._objective = null;
@@ -991,6 +1005,7 @@ export const survivalHud = {
     const kicker = formatSwarmRoundKicker(run, circuitRound, overtime);
     const fallbackArena = run.arenaId === 'helios_core' ? 'Madame Kiln’s Foundry' : 'Arena';
 
+    v.bossBuildName = simTime < this._bossBuildUntil ? this._bossBuildName : '';
     v.bannerOwnsTop = !!swarmChainBridge.bannerActive;
     v.subCallActive = !!swarmChainBridge.subCallActive;
 
@@ -1025,6 +1040,11 @@ export const survivalHud = {
         ? `${baseName} parts remaining ${tally.attached} of ${tally.total}`
         : `${baseName} hull ${Math.round(frac * 100)} percent${tally ? `, ${tally.attached} of ${tally.total} plates attached` : ''}`;
       v.bossPips = entityBoss && entityBoss.plates ? entityBoss.plates.map((plate) => (plate.attached ? '1' : '0')).join('') : '';
+      const bossFight = Object.values(st.capitalBossEncounters?.fights || {}).find((fight) =>
+        fight && fight.terminal == null && st.entities?.get(fight.bossId)?.data?.boss);
+      const acts = bossFight ? capitalBossEncounter(bossFight.encounterId)?.score?.acts : null;
+      v.bossTicks = (acts || []).map((act) => act.enter?.hullAtMost)
+        .filter((value) => Number.isFinite(value) && value > 0 && value < 1).join(',');
       const instruction = swarmChainBridge.bossInstruction;
       v.bossInst = move && instruction ? `${move} · ${instruction}` : move;
       v.roundKicker = kicker;
@@ -1040,6 +1060,7 @@ export const survivalHud = {
       v.bossFracQ = 0;
       v.bossAria = '';
       v.bossPips = '';
+      v.bossTicks = '';
       v.bossInst = '';
 
       // DEMO-SWARM-UX-2: `wave_intro` is the round already starting — the header keeps the

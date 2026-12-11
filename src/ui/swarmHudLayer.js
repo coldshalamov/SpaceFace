@@ -255,6 +255,21 @@ export function createSwarmHudLayer() {
     }
   }
 
+  function setPhaseTicks(node, ticks) {
+    const value = ticks || '';
+    const key = `${node.__swKey}:ticks`;
+    if (cache[key] === value) return;
+    cache[key] = value;
+    while (node.firstChild) node.removeChild(node.firstChild);
+    for (const fraction of value.split(',').map(Number)) {
+      if (!(fraction > 0 && fraction < 1)) continue;
+      const tick = document.createElement('span');
+      tick.className = 'sf-swhud__boss-tick';
+      tick.style.left = `${fraction * 100}%`;
+      node.appendChild(tick);
+    }
+  }
+
   function setHidden(node, hidden) {
     if (!node) return;
     const next = !!hidden;
@@ -482,6 +497,9 @@ export function createSwarmHudLayer() {
     const bossInst = mk('div', 'sf-swhud__boss-inst', boss);
     bossInst.hidden = true;
 
+    const buildPlate = mk('div', 'sf-swhud__build-plate', centre);
+    buildPlate.setAttribute('role', 'status');
+    buildPlate.hidden = true;
     const chain = mk('div', 'sf-swhud__chain', centre);
     chain.hidden = true;
     const chainRow = mk('div', 'sf-swhud__chain-row', chain);
@@ -525,7 +543,7 @@ export function createSwarmHudLayer() {
       lv, lvN, lvRide, picks,
       notes, cast, castGlyphs, castLine, castAnswer, guidance, twist, heroCue, mods, death,
       centre, round, roundKicker, roundName, roundSep, roundStat, roundNum, roundUnit,
-      boss, bossKicker, bossName, bossPips, bossPct, bossBurn, bossFill, bossInst,
+      boss, bossKicker, bossName, bossPips, bossPct, bossBurn, bossFill, bossSegs, bossInst, buildPlate,
       chain, chainMult, chainPay, chainCount, chainLine, chainFill,
       purse, roomMult, scrapNum, scoreNum,
     };
@@ -598,6 +616,8 @@ export function createSwarmHudLayer() {
       out[i++] = v.bossFracQ;
       out[i++] = v.bossAria;
       out[i++] = v.bossPips;
+      out[i++] = v.bossTicks;
+      out[i++] = v.bossBuildName;
       out[i++] = v.bossInst;
       out[i++] = v.roundKicker;
       out[i++] = v.roundName;
@@ -707,6 +727,7 @@ export function createSwarmHudLayer() {
       setText(d.bossKicker, view.bossKicker);
       setTextSwap(d.bossName, view.bossName, view.reduced, freshMount);
       setPips(d.bossPips, view.bossPips);
+      setPhaseTicks(d.bossSegs, view.bossTicks);
       setText(d.bossPct, view.bossPctText);
       setScaleX(d.bossFill, view.bossFracQ);
       setScaleX(d.bossBurn, view.bossFracQ);
@@ -716,6 +737,9 @@ export function createSwarmHudLayer() {
       setHidden(d.bossInst, !hasInst);
       if (hasInst) setText(d.bossInst, view.bossInst);
     }
+
+    setHidden(d.buildPlate, !view.bossBuildName);
+    if (view.bossBuildName) setText(d.buildPlate, view.bossBuildName);
 
     // --- 3. Under the Round/Boss plate — Chain (only while live & clear of events/calls) --
     const showChain = !eventLineUp && !view.subCallActive && !!view.chainVisible;
@@ -1153,7 +1177,7 @@ export const SWARM_HUD_LAYER_CSS = `
 
 /* Boss readout keeps the instrument glass and signals danger along its top and armor bar. */
 .sf-swhud__boss {
-  width: min(420px, 56vw);
+  width: 18vw;
   padding: 7px 14px 9px;
   display: flex;
   flex-direction: column;
@@ -1258,13 +1282,10 @@ export const SWARM_HUD_LAYER_CSS = `
   background: var(--dp-fin-lit, linear-gradient(180deg, rgb(255 255 255 / .30), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / .16))), linear-gradient(180deg, #ff7a58 0%, var(--dp-danger, #ff5038) 38%, #a61e16 100%);
   transition: transform 180ms var(--dp-ease-out, ease-out);
 }
-.sf-swhud__boss-segs {
-  position: absolute;
-  inset: 0;
-  background:
-    repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 2px), rgb(8 9 12 / .94) calc(10% - 2px), rgb(8 9 12 / .94) 10%),
-    repeating-linear-gradient(90deg, transparent 0, transparent calc(25% - 3px), rgb(8 9 12 / .98) calc(25% - 3px), rgb(8 9 12 / .98) 25%);
-}
+.sf-swhud__boss-segs { position: absolute; inset: 0; }
+.sf-swhud__boss-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff2d2; }
+.sf-swhud__build-plate { padding: 6px 12px; color: #ffd98c; background: rgb(8 10 14 / .9); border: 1px solid #d89c4b; font-weight: 700; text-align: center; }
+.sf-swhud__build-plate[hidden] { display: none; }
 .sf-swhud__boss-inst {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;

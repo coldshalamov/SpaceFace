@@ -314,7 +314,7 @@ export const uniqueLootAbilities = {
     };
     // The weapon has reserved the original round. The spawn listener owns
     // only the extra body and must reserve its slot before publishing it.
-    reserveProjectileCapacity(this.state);
+    reserveProjectileCapacity(this.state, 1, projectile);
     this.helpers.spawnEntity({
       type: 'projectile',
       pos: childPos,

@@ -135,75 +135,51 @@ function liveProjectiles(state) {
   return (state && state.entityList) || [];
 }
 
-// Per-state memo of a provable live-count UPPER bound. laneVersions.projectiles bumps on
-// every structural lane mutation (spawn push, removal, corpse sweep), so laneVersion+length
-// equality proves the row multiset is unchanged; silent alive=false deaths can only LOWER
-// the true live count, keeping the cached bound conservative. When bound + need still
-// overflows the cap the caller pays the scan — which re-establishes an exact bound.
-const RESERVE_CAPACITY_MEMO = new WeakMap();
-const registeredStates = new WeakSet();
+// A friendly projectile is never sacrificed to make room for hostile fire.
+function isHostileProjectile(state, projectile) {
+  if (!projectile || projectile.type !== 'projectile' || projectile.alive === false) return false;
+  const player = state.entities && state.entities.get(state.playerId);
+  if (state.playerId != null && (projectile.ownerId === state.playerId || projectile.data?.ownerId === state.playerId)) return false;
+  return !player || player.team == null || projectile.team !== player.team;
+}
 
+const registeredStates = new WeakSet();
 function registerProjectilePool(state) {
   if (registeredStates.has(state)) return;
   registerPool('bolts', {
-    count: () => liveProjectiles(state).reduce((n, e) => n + (e && e.alive !== false && e.type === 'projectile' ? 1 : 0), 0),
-    evictOldest: (n) => {
-      let remaining = n;
-      for (const e of liveProjectiles(state)) {
-        if (remaining <= 0) break;
-        if (e && e.alive !== false && e.type === 'projectile') { e.alive = false; remaining--; }
-      }
-      RESERVE_CAPACITY_MEMO.delete(state);
-      return n - remaining;
-    },
+    count: () => liveProjectiles(state).filter((e) => isHostileProjectile(state, e)).length,
+    evictOldest: (n) => retireHostile(state, n),
   }, state);
   registeredStates.add(state);
 }
 
-function projectileLaneVersion(state) {
-  const index = state && state.entityIndex;
-  return entityIndexMarked(index) && index.laneVersions
-    ? (index.laneVersions.projectiles | 0)
-    : null;
-}
-
-/**
- * Make room for `incoming` new projectiles. Retires the oldest live rounds
- * first. Returns how many were retired.
- */
-export function reserveProjectileCapacity(state, incoming = 1) {
-  const need = Math.max(0, incoming | 0);
-  if (!state || need === 0) return 0;
-  registerProjectilePool(state);
+function retireHostile(state, count) {
   const list = liveProjectiles(state);
-  // The lane length is an upper bound, since spent rounds can await removal.
-  // No individual row can affect admission while even that bound fits.
-  if (list.length + need <= PROJECTILE_LIVE_CAP) return 0;
-  const laneVersion = projectileLaneVersion(state);
-  const memo = laneVersion != null ? RESERVE_CAPACITY_MEMO.get(state) : null;
-  if (memo && memo.list === list && memo.laneVersion === laneVersion
-    && memo.length === list.length
-    && memo.liveBound + need <= PROJECTILE_LIVE_CAP) return 0;
-  // Single backward pass: lane order is oldest-first, so keeping the newest (CAP - need)
-  // live rows and retiring every older one kills exactly the `live + need - CAP` oldest
-  // the former count-then-retire pair produced — same retired set in one traversal, and
-  // the survivors (`keep` headroom left) give the memo its exact bound.
-  let keep = PROJECTILE_LIVE_CAP - need;
   let retired = 0;
-  for (let i = list.length - 1; i >= 0; i--) {
-    const entity = list[i];
-    if (!entity || entity.alive === false || entity.type !== 'projectile') continue;
-    if (keep > 0) { keep -= 1; continue; }
-    entity.alive = false;
-    retired += 1;
-  }
-  if (laneVersion != null) {
-    RESERVE_CAPACITY_MEMO.set(state, {
-      list,
-      laneVersion,
-      length: list.length,
-      liveBound: Math.max(0, PROJECTILE_LIVE_CAP - need - keep),
-    });
+  // Unguided fire yields before shots with an explicit target; lane order is oldest first.
+  for (const aimed of [false, true]) {
+    for (const e of list) {
+      if (retired >= count) return retired;
+      if (!isHostileProjectile(state, e) || (e.data?.targetId != null) !== aimed) continue;
+      e.alive = false;
+      retired++;
+    }
   }
   return retired;
+}
+
+/** Reserve hostile seats; friendly fire does not consume or evict hostile seats. */
+export function reserveProjectileCapacity(state, incoming = 1, source = null) {
+  const need = Math.max(0, incoming | 0);
+  if (!state || !need) return 0;
+  registerProjectilePool(state);
+  const player = state.entities && state.entities.get(state.playerId);
+  if (source && ((state.playerId != null && (source.id === state.playerId || source.ownerId === state.playerId
+    || source.data?.ownerId === state.playerId))
+    || (player && player.team != null && source.team === player.team))) return 0;
+  const list = liveProjectiles(state);
+  if (list.length + need <= PROJECTILE_LIVE_CAP) return 0;
+  let live = 0;
+  for (const e of list) if (isHostileProjectile(state, e)) live++;
+  return retireHostile(state, Math.max(0, live + need - PROJECTILE_LIVE_CAP));
 }

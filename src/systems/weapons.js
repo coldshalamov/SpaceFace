@@ -2396,7 +2396,7 @@ export const weapons = {
       ? Math.floor((echoShots0 + volley.emitted.length) / 5) - Math.floor(echoShots0 / 5)
       : 0;
     if (volley.emitted.length + echoExtra > 0) {
-      reserveProjectileCapacity(state, volley.emitted.length + echoExtra);
+      reserveProjectileCapacity(state, volley.emitted.length + echoExtra, e);
     }
     for (const root of volley.emitted) {
       const spawnOpts = {
@@ -2542,7 +2542,7 @@ export const weapons = {
       return;
     }
 
-    reserveProjectileCapacity(state, 1);
+    reserveProjectileCapacity(state, 1, e);
     const spawned = this.helpers.spawnEntity({
       type: 'projectile',
       pos: muzzle,
@@ -3806,9 +3806,9 @@ function spawnOpticChildren(host, book, parent, rays) {
   // oldest-beyond-cap set the per-ray reserve(1)s would have, without rescanning
   // the projectile lane per child. The per-child reserve stays as the safety net
   // (a spawn listener could mint another projectile mid-fan).
-  if (rays.length) reserveProjectileCapacity(host.state, rays.length);
+  if (rays.length) reserveProjectileCapacity(host.state, rays.length, parent);
   for (const ray of rays) {
-    reserveProjectileCapacity(host.state, 1);
+    reserveProjectileCapacity(host.state, 1, parent);
     const child = host.helpers.spawnEntity(opticChildSpec(parent, ray));
     trackOpticProjectile(host, book, child);
   }
@@ -4088,7 +4088,7 @@ function spawnSplitChildren(host, parent, spec, children, payload) {
   // Same burst reservation as the optic fan: N up front retires exactly the
   // oldest the interleaved reserve(1)s would have; the in-loop reserve stays as
   // the safety net for listener-minted projectiles.
-  if (count) reserveProjectileCapacity(host.state, count);
+  if (count) reserveProjectileCapacity(host.state, count, parent);
   for (let i = 0; i < count; i++) {
     const child = children[i];
     const scale = Number.isFinite(child.payloadScale) ? child.payloadScale : 0.55;
@@ -4098,7 +4098,7 @@ function spawnSplitChildren(host, parent, spec, children, payload) {
     const data = cloneProjectileDataScaled(parent.data, scale);
     data.spawnPos = continued.spawnPos;
     data.flightDistance = continued.flightDistance;
-    reserveProjectileCapacity(host.state, 1);
+    reserveProjectileCapacity(host.state, 1, parent);
     const spawned = helpers.spawnEntity({
       type: 'projectile',
       pos: { x: pos.x, z: pos.z },
