@@ -1,0 +1,376 @@
+// fh2-perf-save-write-off-main-store: the save worker's IndexedDB blob store with
+// receipts, the per-key generation stamp, and the boot read path (new store first,
+// legacy fallback with copy-forward). Drives the REAL save system against the
+// ACTUAL embedded-source worker (SAVE_WORKER_SOURCE executed in a vm over a fake
+// IndexedDB) and the committed fixture ladder — the same rungs
+// test/save-fixture-ladder.test.mjs loads, here round-tripped through the store.
+// Run: node --test test/save-write-off-main.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { save } from '../src/save/saveSystem.js';
+import { SAVE_WORKER_SOURCE, handleSaveWorkerRequestAsync } from '../src/save/saveWorker.js';
+import {
+  createSaveBlobStore,
+  legacyGenForKey,
+  parseSaveStoreGenMap,
+  textToStoredBuffer,
+  storedBufferToText,
+} from '../src/save/saveBlobStore.js';
+import { fnv1a } from '../src/save/checksum.js';
+
+const fixture = (name) => readFileSync(new URL(`./fixtures/saves/${name}`, import.meta.url), 'utf8');
+const LADDER = new Map([
+  [1, 'frozen-v01.json'], [2, 'ladder-v02.json'], [3, 'ladder-v03.json'], [4, 'ladder-v04.json'],
+  [5, 'ladder-v05.json'], [6, 'ladder-v06.json'], [7, 'ladder-v07.json'], [8, 'ladder-v08.json'],
+  [9, 'ladder-v09.json'], [10, 'ladder-v10.json'], [11, 'machine/v11-primary.json'],
+  [12, 'frozen-v12.json'], [13, 'ladder-v13.json'], [14, 'machine/v14-primary.json'],
+  [15, 'continue-v15-free.json'], [16, 'continue-v16-free.json'], [17, 'continue-v17-free.json'],
+  [18, 'continue-v18-free.json'], [19, 'continue-v19-free.json'], [20, 'continue-v20-free.json'],
+  [21, 'continue-v21-free.json'], [22, 'continue-v22-free.json'], [23, 'continue-v23-free.json'],
+  [24, 'continue-v24-free.json'], [25, 'continue-v25-free.json'], [26, 'continue-v26-free.json'],
+  [27, 'continue-v27-free.json'], [28, 'ladder-v28.json'], [29, 'adventure-rig-v29.json'],
+  [30, 'ladder-v30.json'],
+]);
+
+// ── Minimal IndexedDB fake: just the surface createSaveBlobStore (and its
+// embedded twin) use — open/upgrade, transactions, put/get/delete/getAll.
+class FakeRequest {
+  constructor() { this.result = undefined; this.error = null; this.onsuccess = null; this.onerror = null; }
+}
+
+class FakeTx {
+  constructor(db) {
+    this.db = db; this.pending = 0;
+    this.oncomplete = null; this.onerror = null; this.onabort = null; this.error = null;
+  }
+  track() {
+    this.pending++;
+    queueMicrotask(() => {
+      if (--this.pending === 0) queueMicrotask(() => this.oncomplete?.({ target: this }));
+    });
+  }
+  objectStore(name) {
+    const tx = this;
+    const store = this.db.stores.get(name);
+    const request = (apply) => {
+      tx.track();
+      const req = new FakeRequest();
+      queueMicrotask(() => { req.result = apply(); req.onsuccess?.({ target: req }); });
+      return req;
+    };
+    return {
+      put: (value, key) => request(() => { store.set(key, value); return key; }),
+      get: (key) => request(() => store.get(key)),
+      delete: (key) => request(() => { store.delete(key); return undefined; }),
+      getAll: () => request(() => [...store.values()]),
+    };
+  }
+}
+
+class FakeIDB {
+  constructor() { this.dbs = new Map(); }
+  open(name) {
+    const req = new FakeRequest();
+    let db = this.dbs.get(name);
+    const isNew = !db;
+    if (!db) {
+      db = {
+        stores: new Map(),
+        objectStoreNames: null,
+        createObjectStore(storeName) { this.stores.set(storeName, new Map()); },
+        transaction() { return new FakeTx(this); },
+      };
+      db.objectStoreNames = { contains: (storeName) => db.stores.has(storeName) };
+      this.dbs.set(name, db);
+    }
+    queueMicrotask(() => {
+      req.result = db;
+      if (isNew) req.onupgradeneeded?.({ target: req });
+      req.onsuccess?.({ target: req });
+    });
+    return req;
+  }
+}
+
+// The actual embedded-source worker, executed for real over the fake IndexedDB.
+function createEmbeddedSaveWorker(indexedDB) {
+  const listeners = [];
+  const worker = {
+    onmessage: null,
+    onerror: null,
+    onmessageerror: null,
+    postMessage(message) {
+      queueMicrotask(() => {
+        for (const fn of [...listeners]) {
+          try { fn({ data: message }); } catch (error) { worker.onerror?.(error); }
+        }
+      });
+    },
+    terminate() { listeners.length = 0; },
+  };
+  const sandbox = {
+    console,
+    indexedDB,
+    Blob: globalThis.Blob,
+    CompressionStream: globalThis.CompressionStream,
+    DecompressionStream: globalThis.DecompressionStream,
+    Response: globalThis.Response,
+    btoa: globalThis.btoa,
+    atob: globalThis.atob,
+    TextEncoder: globalThis.TextEncoder,
+    TextDecoder: globalThis.TextDecoder,
+    performance: globalThis.performance,
+    setTimeout,
+    clearTimeout,
+    queueMicrotask,
+  };
+  sandbox.self = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.addEventListener = (type, fn) => { if (type === 'message') listeners.push(fn); };
+  sandbox.postMessage = (message) => {
+    queueMicrotask(() => { try { worker.onmessage?.({ data: message }); } catch (_) { /* routed above */ } });
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(SAVE_WORKER_SOURCE, sandbox, { filename: 'saveWorkerEmbedded.js' });
+  return worker;
+}
+
+function harness(t, entries = {}, indexedDB = new FakeIDB()) {
+  const previousStorage = globalThis.localStorage;
+  const previousWorker = globalThis.Worker;
+  globalThis.Worker = function TestWorker() {};
+  const values = new Map(Object.entries(entries));
+  const storage = {
+    get length() { return values.size; },
+    key: (i) => [...values.keys()][i] ?? null,
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: (key) => values.delete(key),
+    clear: () => values.clear(),
+  };
+  globalThis.localStorage = storage;
+  t.after(() => {
+    if (previousWorker === undefined) delete globalThis.Worker;
+    else globalThis.Worker = previousWorker;
+    if (previousStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previousStorage;
+  });
+
+  const state = createGameState(47);
+  state.mode = 'menu';
+  state.meta.playtimeS = 600;
+  state.world.currentSectorId = 'sector_helios_prime';
+  const player = {
+    id: 1, alive: true, type: 'ship', team: 0, factionId: 'faction_free',
+    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
+    radius: 9, mass: 18, hull: 100, hullMax: 100,
+    flags: { isPlayer: true }, data: { defId: 'ship_kestrel' },
+  };
+  state.playerId = player.id;
+  state.nextEntityId = player.id + 1;
+  state.entities.set(player.id, player);
+  state.entityList.push(player);
+
+  const owner = Object.create(save);
+  owner._createSaveWorker = () => createEmbeddedSaveWorker(indexedDB);
+  const bus = createBus();
+  const vec = (value = {}) => ({ x: value.x || 0, y: value.y || 0, z: value.z || 0,
+    set(x, y, z) { this.x = x; this.y = y || 0; this.z = z; return this; },
+    copy(other) { return this.set(other.x || 0, other.y || 0, other.z || 0); } });
+  const helpers = {
+    getEntity: (id) => state.entities.get(id),
+    player: () => state.entities.get(state.playerId),
+    spawnEntity(spec) {
+      const entity = { ...spec, id: state.nextEntityId++, pos: vec(spec.pos), vel: vec(spec.vel),
+        prevPos: vec(spec.pos), flags: { ...(spec.flags || {}) }, data: spec.data || {} };
+      state.entities.set(entity.id, entity); state.entityList.push(entity); return entity;
+    },
+  };
+  const ctx = { state, bus, helpers, registry: { get: (name) => name === 'save' ? owner : null } };
+  const tasks = [];
+  owner._scheduleAutosaveWork = (task) => tasks.push(task);
+  owner._restoreFrameYield = async () => {};
+  owner.init(ctx);
+  t.after(() => { try { owner.destroy(); } catch (_) { /* harness teardown */ } });
+  return { owner, ctx, storage, values, tasks, indexedDB };
+}
+
+async function flushMirrors(owner) {
+  for (let i = 0; i < 100 && owner._blobMirrorPending && owner._blobMirrorPending.size; i++) {
+    await Promise.all([...owner._blobMirrorPending]);
+  }
+}
+
+async function storeText(indexedDB, key) {
+  const store = createSaveBlobStore({ indexedDB });
+  const got = await store.get(key);
+  if (!got.ok) return null;
+  return { text: await storedBufferToText(got.buffer, got.gz), receipt: got.receipt };
+}
+
+test('boot copy-forward: fixture ladder and an 8 MB Adventure save load from the worker store, no loss', async (t) => {
+  const seeded = {};
+  for (const [version, name] of LADDER) seeded[`sf.save.rung${version}`] = fixture(name);
+  // 8 MB Adventure fixture: the newest rung re-sealed around an 8 MB pad field.
+  const paddedEnv = JSON.parse(seeded['sf.save.rung30']);
+  paddedEnv.data.pad = 'x'.repeat(8 * 1024 * 1024);
+  paddedEnv.checksum = fnv1a(JSON.stringify(paddedEnv.data));
+  const paddedRaw = JSON.stringify(paddedEnv);
+  seeded['sf.save.auto'] = paddedRaw;
+
+  const { owner, values, indexedDB } = harness(t, seeded);
+  await owner._primeSaveBlobStore();
+  await flushMirrors(owner);
+
+  // Receipts returned for every copied-forward key, under the legacy stamp (0).
+  const direct = createSaveBlobStore({ indexedDB });
+  const listed = await direct.list();
+  assert.equal(listed.ok, true);
+  const byKey = new Map(listed.receipts.map((r) => [r.key, r]));
+  assert.equal(byKey.size, LADDER.size + 1, 'every seeded blob copied forward');
+  for (const receipt of listed.receipts) {
+    assert.equal(receipt.gen, 0, `${receipt.key}: receipt records the legacy stamp`);
+    assert.equal(receipt.verified, true, `${receipt.key}: verify-after-write`);
+    assert.ok(receipt.bytes > 0);
+  }
+  // Copy-forward writes no stamp bump: legacy generations are untouched.
+  assert.equal(values.get('sf.storegen.v1'), undefined);
+
+  // The module twin answers the same protocol over the same IndexedDB.
+  const previousIdb = globalThis.indexedDB;
+  globalThis.indexedDB = indexedDB;
+  t.after(() => {
+    if (previousIdb === undefined) delete globalThis.indexedDB;
+    else globalThis.indexedDB = previousIdb;
+  });
+  const twinList = await handleSaveWorkerRequestAsync({ id: 991, type: 'store_list', payload: {} });
+  assert.equal(twinList.type, 'blob_list');
+  assert.equal(twinList.receipts.length, LADDER.size + 1);
+
+  // The store copy is byte-identical to what legacy held.
+  const storedAuto = await storeText(indexedDB, 'sf.save.auto');
+  assert.equal(storedAuto.text, paddedRaw);
+
+  // Every rung still loads through the real prepare chain off the new store read.
+  for (const [version] of LADDER) {
+    const raw = owner._rawForBlobKey(`sf.save.rung${version}`);
+    assert.equal(raw, seeded[`sf.save.rung${version}`], `v${version}: store read is byte-identical`);
+    const prepared = owner._prepareEnvelopeString(raw);
+    assert.equal(prepared.ok, true, `v${version}: prepared (${prepared.reason || ''})`);
+    assert.equal(prepared.version, version, `v${version}: ladder rung`);
+  }
+
+  // New-store-first: corrupting the legacy bytes (a writer that bypassed the
+  // stamp) does not poison the read — the current-stamp store copy wins.
+  values.set('sf.save.auto', '{"broken":true}');
+  const healed = owner._rawForBlobKey('sf.save.auto');
+  assert.equal(healed, paddedRaw);
+  assert.equal(owner._prepareEnvelopeString(healed).ok, true, '8 MB fixture loads from the store copy');
+});
+
+test('promotion re-stamps through the one writer; deleting a slot deletes both stores and stays deleted', async (t) => {
+  const primary = fixture('ladder-v28.json');
+  const recovery = fixture('continue-v27-free.json');
+  const older = fixture('continue-v26-free.json');
+  const indexedDB = new FakeIDB();
+  const { owner, values } = harness(t, {
+    'sf.save.auto': primary,
+    'sf.recovery.auto': recovery,
+    'sf.recovery.index': older,
+  }, indexedDB);
+  await owner._primeSaveBlobStore();
+  await flushMirrors(owner);
+  assert.equal((await storeText(indexedDB, 'sf.save.auto')).text, primary);
+  assert.equal((await storeText(indexedDB, 'sf.recovery.auto')).text, recovery);
+  assert.equal((await storeText(indexedDB, 'sf.recovery.index')).text, older);
+
+  // Recovery promotion (the self-heal write) goes through the stamp writer.
+  const backup = owner._prepareEnvelopeString(recovery);
+  assert.equal(backup.ok, true);
+  assert.equal(owner._promoteRecoveryCopy('auto', backup, recovery, primary), true);
+  assert.equal(values.get('sf.save.auto'), recovery, 'legacy primary healed');
+  await flushMirrors(owner);
+  const promoted = await storeText(indexedDB, 'sf.save.auto');
+  assert.equal(promoted.text, recovery, 'store primary follows the promotion');
+  assert.equal(promoted.receipt.gen, legacyGenForKey(parseSaveStoreGenMap(values.get('sf.storegen.v1')), 'sf.save.auto'));
+  assert.equal(promoted.receipt.gen, 1, 'promotion bumped the stamp exactly once');
+
+  // Delete removes both copies of every generation of the slot.
+  owner.deleteSlot('auto');
+  await flushMirrors(owner);
+  assert.equal(values.get('sf.save.auto'), undefined);
+  assert.equal(values.get('sf.recovery.auto'), undefined);
+  assert.equal(values.get('sf.recovery.index'), undefined);
+  assert.equal((await storeText(indexedDB, 'sf.save.auto')), null);
+  assert.equal((await storeText(indexedDB, 'sf.recovery.auto')), null);
+  assert.equal((await storeText(indexedDB, 'sf.recovery.index')), null);
+
+  // A stale store copy that outlives a crashed delete loses the stamp arbitration
+  // at the next boot: the tombstone generation is newer, so nothing resurrects.
+  const store = createSaveBlobStore({ indexedDB });
+  const stale = await textToStoredBuffer(primary);
+  const stalePut = await store.put({ key: 'sf.save.auto', gen: 1, buffer: stale.buffer, gz: stale.gz });
+  assert.equal(stalePut.ok, true);
+  const reboot = harness(t, Object.fromEntries(values), indexedDB);
+  await reboot.owner._primeSaveBlobStore();
+  await flushMirrors(reboot.owner);
+  assert.equal(reboot.owner._rawForBlobKey('sf.save.auto'), null, 'tombstoned slot does not resurrect from the store');
+  await flushMirrors(reboot.owner);
+  assert.equal(await storeText(indexedDB, 'sf.save.auto'), null, 'stale copy cleaned out at boot');
+});
+
+test('shared-store reconciliation writes through the stamp writer and mirrors; stale store copies are repaired', async (t) => {
+  const seeded = fixture('ladder-v28.json');
+  const env = JSON.parse(seeded);
+  env.savedAt = '2027-01-01T00:00:00.000Z';
+  const incoming = JSON.stringify(env);
+  const indexedDB = new FakeIDB();
+  const { owner, values } = harness(t, { 'sf.save.auto': seeded }, indexedDB);
+  await owner._primeSaveBlobStore();
+  await flushMirrors(owner);
+  assert.equal((await storeText(indexedDB, 'sf.save.auto')).receipt.gen, 0);
+
+  // The real reconcile: remote (newer) bytes land through the silenced apply.
+  const reconciled = await owner._reconcileWithRemote({
+    'sf.save.auto': incoming,
+    'sf.save.index': JSON.stringify({ auto: { slot: 'auto', savedAt: env.savedAt } }),
+  }, { skipPush: true });
+  assert.ok(reconciled.merged['sf.save.auto'] === incoming);
+  assert.equal(values.get('sf.save.auto'), incoming, 'legacy bytes are the reconciled generation');
+  assert.equal(legacyGenForKey(parseSaveStoreGenMap(values.get('sf.storegen.v1')), 'sf.save.auto'), 1,
+    'reconcile bumped the stamp once');
+  await flushMirrors(owner);
+  const stored = await storeText(indexedDB, 'sf.save.auto');
+  assert.equal(stored.text, incoming, 'store copy mirrors the reconciled bytes');
+  assert.equal(stored.receipt.gen, 1);
+  assert.equal(owner._rawForBlobKey('sf.save.auto'), incoming);
+
+  // A stale store copy (crashed mirror) loses to the stamped legacy bytes, and
+  // the next boot repairs it by copy-forward under the current stamp.
+  const store = createSaveBlobStore({ indexedDB });
+  const stale = await textToStoredBuffer(seeded);
+  assert.equal((await store.put({ key: 'sf.save.auto', gen: 0, buffer: stale.buffer, gz: stale.gz })).ok, true);
+  owner._blobRawCache.delete('sf.save.auto');
+  assert.equal(owner._rawForBlobKey('sf.save.auto'), incoming, 'stale store copy never wins the read');
+
+  const reboot = harness(t, Object.fromEntries(values), indexedDB);
+  await reboot.owner._primeSaveBlobStore();
+  await flushMirrors(reboot.owner);
+  const repaired = await storeText(indexedDB, 'sf.save.auto');
+  assert.equal(repaired.text, incoming, 'boot copy-forward repaired the stale store copy');
+  assert.equal(repaired.receipt.gen, 1);
+  assert.equal(reboot.owner._rawForBlobKey('sf.save.auto'), incoming);
+});
+
+
+test('legacy-only save reaches Continue after boot copy-forward', async (t) => {
+  const raw = fixture('continue-v27-free.json');
+  const { owner } = harness(t, { 'sf.save.auto': raw });
+  await owner._primeSaveBlobStore();
+  assert.equal(await owner.loadAsync('latest'), true);
+});

@@ -131,6 +131,16 @@ import {
   cardDataFromEnvelope,
 } from './saveWorker.js';
 import {
+  SAVE_STORE_GEN_KEY,
+  classifySaveBlobKey,
+  legacyGenForKey,
+  parseSaveStoreGenMap,
+  receiptIsCurrent,
+  stampSaveBlobWrite,
+  storedBufferToText,
+  textToStoredBuffer,
+} from './saveBlobStore.js';
+import {
   ACHIEVEMENTS_STORAGE_KEY,
   parseAchievementBag,
   saveAchievementBag,
@@ -161,6 +171,7 @@ import { registerBaseSaveSections } from './sectionTable.js';
 import { restoreShipbreakingYardSteps, afterContinueShipbreakingYard } from '../features/shipbreakingYard/save.js';
 import { restoreIndustrialDisasters } from '../features/industrialDisasters/saveAdapter.js';
 import { restoreRigWorkshopSaveSlot } from '../features/rigWorkshop/integration.js';
+import { wallNowMs as nowMs } from '../core/wallNow.js';
 
 const LS_PREFIX = STORAGE_KEYS.savePrefix;
 const INDEX_KEY = STORAGE_KEYS.indexKey;
@@ -392,6 +403,14 @@ export const save = {
     this._sharedStoreMirrorGeneration = (this._sharedStoreMirrorGeneration || 0) + 1;
     this._sharedStoreCollectQueued = false;
     this._sharedStoreCollectPromise = null;
+    // IndexedDB blob store state (see _setBlobKey): the raw-text cache reads accept
+    // only under a current receipt stamp, mirrors are tracked so nothing dangles,
+    // and the boot prime runs once per realm.
+    this._blobRawCache = new Map();
+    this._blobMirrorPending = new Set();
+    this._blobPrimePromise = null;
+    this._storeGenRaw = undefined;
+    this._storeGenMap = null;
     this._profileMirrorDirty = null;
     this._dirtyJournal = createSaveDirtyJournal();
     this._openingAutosaveRequested = false;
@@ -657,6 +676,10 @@ export const save = {
     // reconcile, so its first ordinary autosave also has a cache to patch.
     const indexOwner = this._sharedStoreMirrorGeneration;
     Promise.resolve(this._syncSharedPlayerStore()).then(() => {
+      // Boot copy-forward: prime the IndexedDB blob cache under receipt stamps —
+      // current IndexedDB copies are read first from here on, stale/absent ones are
+      // copied forward from legacy exactly once (receipt written last in the worker).
+      if (typeof this._primeSaveBlobStore === 'function') this._primeSaveBlobStore();
       if (this._sharedStoreMirrorGeneration === indexOwner
         && typeof this._scheduleSlotIndexValidation === 'function') {
         this._scheduleSlotIndexValidation(saveStoreSignature());
@@ -677,6 +700,235 @@ export const save = {
       if (_saveStoreGeneration === genBefore) return keys;
     }
     return collectLocalSharedStoreKeys();
+  },
+
+  // ── IndexedDB blob store (fh2-perf-save-write-off-main-store) ────────────────────────
+  // ONE synchronous writer for every save-blob key (primaries, recovery copies, the
+  // older-autosave generation): _setBlobKey/_removeBlobKey stamp the key's persisted
+  // generation, write the legacy bytes, then mirror asynchronously to the save worker's
+  // IndexedDB store. The stamp is what reads arbitrate with — an IndexedDB copy is
+  // accepted only when its receipt stamp is not older than the legacy bytes' stamp, so
+  // a crashed mirror can never resurrect superseded bytes and a deleted slot (stamp
+  // bumped, both copies removed) stays deleted. Legacy bytes remain authoritative in
+  // this piece; the mirror is fire-and-forget and its failure changes nothing. Keys
+  // that are not save blobs (index, settings, side bags) pass through unstamped.
+
+  _blobStoreRealmOk() {
+    try {
+      // The sim realm's save writes relay to the main realm, which owns the worker
+      // store — mirroring from inside a dedicated worker would double-write it.
+      if (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined'
+        && self instanceof WorkerGlobalScope) return false;
+    } catch (_) { /* fall through to the Worker check */ }
+    return typeof Worker === 'function';
+  },
+
+  _storeGenSnapshot() {
+    let raw = null;
+    try { raw = typeof localStorage !== 'undefined' ? localStorage.getItem(SAVE_STORE_GEN_KEY) : null; }
+    catch (_) { /* an unreadable stamp map reads as generation zero */ }
+    if (raw !== this._storeGenRaw) {
+      this._storeGenRaw = raw;
+      this._storeGenMap = parseSaveStoreGenMap(raw);
+    }
+    return this._storeGenMap || (this._storeGenMap = {});
+  },
+
+  _legacyStoreGen(key) {
+    return legacyGenForKey(this._storeGenSnapshot(), key);
+  },
+
+  _setBlobKey(key, raw) {
+    if (classifySaveBlobKey(key) === null) {
+      localStorage.setItem(key, raw);
+      return 0;
+    }
+    const stamped = stampSaveBlobWrite(globalThis.localStorage, key);
+    this._storeGenRaw = stamped.raw;
+    this._storeGenMap = parseSaveStoreGenMap(stamped.raw);
+    localStorage.setItem(key, raw);
+    this._scheduleBlobMirror(key, raw, stamped.gen);
+    return stamped.gen;
+  },
+
+  _removeBlobKey(key) {
+    if (classifySaveBlobKey(key) === null) {
+      localStorage.removeItem(key);
+      return 0;
+    }
+    const stamped = stampSaveBlobWrite(globalThis.localStorage, key);
+    this._storeGenRaw = stamped.raw;
+    this._storeGenMap = parseSaveStoreGenMap(stamped.raw);
+    localStorage.removeItem(key);
+    this._dropBlobCache(key);
+    this._scheduleBlobDelete(key);
+    return stamped.gen;
+  },
+
+  _dropBlobCache(key) {
+    try { if (this._blobRawCache) this._blobRawCache.delete(key); } catch (_) { /* cache is best-effort */ }
+  },
+
+  _trackBlobMirror(promise) {
+    const pending = this._blobMirrorPending || (this._blobMirrorPending = new Set());
+    pending.add(promise);
+    const cleanup = () => pending.delete(promise);
+    promise.then(cleanup, cleanup);
+    return promise;
+  },
+
+  _scheduleBlobMirror(key, raw, gen) {
+    if (!this._blobStoreRealmOk() || typeof raw !== 'string') return null;
+    const pending = (async () => {
+      try {
+        const { buffer, gz } = await textToStoredBuffer(raw);
+        const msg = await this._blobStoreRequest('store_put', { key, gen, buffer, gz }, { transfer: [buffer] });
+        if (msg && msg.type === 'stored' && msg.receipt) {
+          const cache = this._blobRawCache || (this._blobRawCache = new Map());
+          cache.set(key, { raw, gen: msg.receipt.gen });
+        }
+      } catch (_) { /* legacy bytes stay authoritative; the next boot copy-forward retries */ }
+    })();
+    return this._trackBlobMirror(pending);
+  },
+
+  _scheduleBlobDelete(key) {
+    if (!this._blobStoreRealmOk()) return null;
+    const pending = (async () => {
+      try { await this._blobStoreRequest('store_delete', { key }); } catch (_) { /* stale copies lose the stamp check */ }
+    })();
+    return this._trackBlobMirror(pending);
+  },
+
+  _blobStoreRequest(type, payload, options = {}) {
+    return new Promise((resolve) => {
+      let started = false;
+      try {
+        started = this._requestSaveWorker(type, payload,
+          (message) => resolve(message),
+          () => resolve(null),
+          { timeoutMs: 15000, transfer: options.transfer });
+      } catch (_) {
+        resolve(null);
+        return;
+      }
+      if (!started) resolve(null);
+    });
+  },
+
+  // Boot read path: ask the worker store for its receipts once, then per blob key
+  // accept the IndexedDB copy only when its stamp is not older than the legacy
+  // bytes' stamp; otherwise fall back to legacy and copy forward (the worker
+  // writes the receipt last, after verify-after-write). An IndexedDB-only copy
+  // whose stamp still beats the legacy tombstone generation is rescued back into
+  // legacy through the one writer; a tombstoned stale copy is scheduled for
+  // deletion and never resurrects. Runs once per realm; never throws.
+  _primeSaveBlobStore() {
+    if (this._blobPrimePromise) return this._blobPrimePromise;
+    const run = (async () => {
+      try { await this._primeSaveBlobStoreOnce(); }
+      catch (_) { /* boot never waits on the blob store */ }
+    })();
+    this._blobPrimePromise = run;
+    return run;
+  },
+
+  async _primeSaveBlobStoreOnce() {
+    if (!this._blobStoreRealmOk() || typeof localStorage === 'undefined') return;
+    const listMsg = await this._blobStoreRequest('store_list', {});
+    if (!listMsg || listMsg.type !== 'blob_list' || !Array.isArray(listMsg.receipts)) return;
+    const receipts = new Map();
+    for (const receipt of listMsg.receipts) {
+      if (receipt && classifySaveBlobKey(receipt.key) !== null && Number.isSafeInteger(receipt.gen)) {
+        receipts.set(receipt.key, receipt);
+      }
+    }
+    const legacyKeys = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && classifySaveBlobKey(key) !== null) legacyKeys.push(key);
+      }
+    } catch (_) { /* enumeration unavailable — receipts alone still prime */ }
+    const cache = this._blobRawCache || (this._blobRawCache = new Map());
+    const keys = new Set([...legacyKeys, ...receipts.keys()]);
+    for (const key of keys) {
+      const legacyGen = this._legacyStoreGen(key);
+      const receipt = receipts.get(key) || null;
+      let legacyRaw = null;
+      try { legacyRaw = localStorage.getItem(key); } catch (_) { /* treated as absent */ }
+      if (receipt && receiptIsCurrent(receipt, legacyGen)) {
+        const got = await this._blobStoreRequest('store_get', { key });
+        let raw = null;
+        if (got && got.ok && got.buffer && receiptIsCurrent(got.receipt, legacyGen)) {
+          try { raw = await storedBufferToText(got.buffer, got.gz); } catch (_) { /* fall through to legacy */ }
+        }
+        if (typeof raw === 'string') {
+          if (legacyRaw == null) {
+            // IndexedDB-only rescue: restore the legacy bytes through the one
+            // writer (its mirror refreshes the receipt under the new stamp); if
+            // storage refuses them the cache still serves the rescued bytes.
+            try { this._setBlobKey(key, raw); }
+            catch (_) { cache.set(key, { raw, gen: receipt.gen }); }
+            continue;
+          }
+          if (raw === legacyRaw) {
+            cache.set(key, { raw, gen: receipt.gen });
+            continue;
+          }
+          // Same stamp, diverged bytes (a writer that bypassed the stamp):
+          // legacy wins; the copy-forward below repairs the store copy.
+        }
+      } else if (receipt && legacyRaw == null) {
+        // The legacy tombstone generation is newer than the stored copy — a
+        // delete whose store cleanup never landed. Never resurrect it.
+        this._scheduleBlobDelete(key);
+        continue;
+      }
+      if (typeof legacyRaw !== 'string') continue;
+      // Legacy fallback, once at boot: copy forward under the legacy stamp. The
+      // worker verifies the stored bytes and writes the receipt last.
+      let prepared = null;
+      try { prepared = await textToStoredBuffer(legacyRaw); } catch (_) { /* prime is best-effort */ }
+      if (!prepared) continue;
+      const msg = await this._blobStoreRequest('store_put',
+        { key, gen: legacyGen, buffer: prepared.buffer, gz: prepared.gz }, { transfer: [prepared.buffer] });
+      if (msg && msg.type === 'stored' && msg.receipt) {
+        cache.set(key, { raw: legacyRaw, gen: msg.receipt.gen });
+      }
+    }
+  },
+
+  // The read every boot/load/card lane shares: the IndexedDB-primed copy when its
+  // stamp is still current, else the legacy bytes. Writer-internal compares and
+  // read-backs keep their direct localStorage reads — they verify the exact bytes
+  // a transaction just landed, stamp or no stamp.
+  _rawForBlobKey(key) {
+    if (typeof localStorage === 'undefined') return null;
+    if (classifySaveBlobKey(key) === null) return localStorage.getItem(key);
+    const cached = this._blobRawCache ? this._blobRawCache.get(key) : null;
+    if (cached && cached.gen >= this._legacyStoreGen(key)) return cached.raw;
+    return localStorage.getItem(key);
+  },
+
+  // Lane snapshot restores write storage outside the one writer; re-stamp every
+  // blob key they touched from the bytes actually on disk afterwards, so the
+  // store arbitration stays honest about what legacy now holds.
+  _restampBlobKeysAfterExternalRestore(snapshot) {
+    try {
+      if (!snapshot || typeof snapshot !== 'object' || typeof localStorage === 'undefined') return;
+      for (const key of Object.keys(snapshot)) {
+        if (classifySaveBlobKey(key) === null) continue;
+        this._dropBlobCache(key);
+        let raw = null;
+        try { raw = localStorage.getItem(key); } catch (_) { /* treated as absent */ }
+        const stamped = stampSaveBlobWrite(globalThis.localStorage, key);
+        this._storeGenRaw = stamped.raw;
+        this._storeGenMap = parseSaveStoreGenMap(stamped.raw);
+        if (typeof raw === 'string') this._scheduleBlobMirror(key, raw, stamped.gen);
+        else this._scheduleBlobDelete(key);
+      }
+    } catch (_) { /* lane rollback bookkeeping is best-effort */ }
   },
 
   isSharedStoreSyncPending() {
@@ -744,7 +996,7 @@ export const save = {
       setItem: (key, value) => {
         beginSaveStoreApply();
         try {
-          globalThis.localStorage.setItem(key, value);
+          this._setBlobKey(key, value);
           appliedWrites = true;
           this._slotIndexCache = null;
           if (isSharedPlayerStoreKey(key)) unavailable.delete(key);
@@ -756,7 +1008,7 @@ export const save = {
       removeItem: (key) => {
         beginSaveStoreApply();
         try {
-          globalThis.localStorage.removeItem(key);
+          this._removeBlobKey(key);
           appliedWrites = true;
           this._slotIndexCache = null;
           if (isSharedPlayerStoreKey(key)) unavailable.delete(key);
@@ -1795,7 +2047,7 @@ export const save = {
       for (const key of doomed) {
         try {
           const raw = localStorage.getItem(key);
-          localStorage.removeItem(key);
+          this._removeBlobKey(key);
           freed += raw ? raw.length : 0;
         } catch (_) { /* removal raced or storage disabled — keep evicting the rest */ }
       }
@@ -1809,7 +2061,7 @@ export const save = {
   },
 
   _readOlderAutosave(raws = null) {
-    try { return raws ? (raws.get(OLDER_AUTOSAVE_KEY) ?? null) : localStorage.getItem(OLDER_AUTOSAVE_KEY); }
+    try { return raws ? (raws.get(OLDER_AUTOSAVE_KEY) ?? null) : this._rawForBlobKey(OLDER_AUTOSAVE_KEY); }
     catch { return null; }
   },
 
@@ -1847,7 +2099,7 @@ export const save = {
     if (!raw) return null;
     try {
       if (localStorage.getItem(AUTOSAVE_RECOVERY_KEY) !== raw || this._readOlderAutosave() === raw) return null;
-      localStorage.setItem(OLDER_AUTOSAVE_KEY, raw);
+      this._setBlobKey(OLDER_AUTOSAVE_KEY, raw);
       return raw;
     } catch { return null; } // An optional generation cannot block an autosave under quota.
   },
@@ -1882,23 +2134,23 @@ export const save = {
         if (packed.length >= raw.length) continue;
         // Recheck immediately before replacing: a foreign writer must retain its generation.
         if (localStorage.getItem(key) !== raw) continue;
-        localStorage.setItem(key, packed);
+        this._setBlobKey(key, packed);
         replaced = true;
         let stored = null;
         try { stored = localStorage.getItem(key); } catch (_) { /* retry the read below */ }
         if (stored !== packed) { try { stored = localStorage.getItem(key); } catch (_) {} }
         if (stored !== packed) {
-          localStorage.setItem(key, raw);
+          this._setBlobKey(key, raw);
           continue;
         }
         verified = true;
         this._updateIndex(key.slice(LS_PREFIX.length), prepared.env, packed);
         this._queueSharedStoreMirror({ [key]: packed });
       } catch (_) {
-        if (replaced && !verified) { try { localStorage.setItem(key, raw); } catch (_) {} }
+        if (replaced && !verified) { try { this._setBlobKey(key, raw); } catch (_) {} }
         continue;
       }
-      try { localStorage.setItem(primaryKey, incoming); return true; }
+      try { this._setBlobKey(primaryKey, incoming); return true; }
       catch (error) { if (error?.name !== 'QuotaExceededError') return false; }
     }
     return false;
@@ -2393,7 +2645,7 @@ export const save = {
     let recoveryGone = false;
     if (previousPrepared && previousPrepared.ok) {
       try {
-        localStorage.setItem(recoveryKey, previousRaw);
+        this._setBlobKey(recoveryKey, previousRaw);
         backupCreated = true;
         recoveryGone = false;
       }
@@ -2403,9 +2655,9 @@ export const save = {
           // copy is the cheapest thing to free. Sacrifice it and retry once — a lost backup
           // beats a lost save. If it still will not fit, proceed to the primary write: the
           // read-back verify + rollback below protects the previous primary either way.
-          try { localStorage.removeItem(recoveryKey); recoveryGone = true; } catch (_) { /* keep going */ }
+          try { this._removeBlobKey(recoveryKey); recoveryGone = true; } catch (_) { /* keep going */ }
           try {
-            localStorage.setItem(recoveryKey, previousRaw);
+            this._setBlobKey(recoveryKey, previousRaw);
             backupCreated = true;
             recoveryGone = false;
           } catch (_) { /* recovery sacrificed; primary still owns the save */ }
@@ -2417,7 +2669,7 @@ export const save = {
 
     try {
       const t = nowMs();
-      localStorage.setItem(primaryKey, json);
+      this._setBlobKey(primaryKey, json);
       storageMs = nowMs() - t;
     } catch (err) {
       if (err && err.name === 'QuotaExceededError') {
@@ -2438,7 +2690,7 @@ export const save = {
             stringifyMs += nowMs() - t;
             if (packed.length < json.length) json = packed;
             const writtenAt = nowMs();
-            localStorage.setItem(primaryKey, json);
+            this._setBlobKey(primaryKey, json);
             storageMs = nowMs() - writtenAt;
             fitted = true;
           } catch (_) { /* the same bounded eviction ladder may still make room */ }
@@ -2450,16 +2702,16 @@ export const save = {
         }
         if (!fitted) {
           // A damaged primary has no authority to spend its surviving recovery generation.
-          if (previousPrepared?.ok) { try { localStorage.removeItem(recoveryKey); recoveryGone = true; } catch (_) {} }
+          if (previousPrepared?.ok) { try { this._removeBlobKey(recoveryKey); recoveryGone = true; } catch (_) {} }
           backupCreated = false;
           try {
             const t = nowMs();
-            localStorage.setItem(primaryKey, json);
+            this._setBlobKey(primaryKey, json);
             storageMs = nowMs() - t;
             fitted = true;
           } catch (retryErr) {
             if (!(retryErr && retryErr.name === 'QuotaExceededError')) {
-              if (previousPrepared?.ok) { try { localStorage.setItem(recoveryKey, previousRaw); recoveryGone = false; } catch (_) { /* recovery already spent */ } }
+              if (previousPrepared?.ok) { try { this._setBlobKey(recoveryKey, previousRaw); recoveryGone = false; } catch (_) { /* recovery already spent */ } }
               console.error('[save] write failed', retryErr);
               return { ok: false, reason: 'write_failed', bytes: json ? json.length : 0, stringifyMs, storageMs, indexMs };
             }
@@ -2469,13 +2721,13 @@ export const save = {
           this._evictForQuotaPressure({ keepRecoverySlot: slot });
           try {
             const t = nowMs();
-            localStorage.setItem(primaryKey, json);
+            this._setBlobKey(primaryKey, json);
             storageMs = nowMs() - t;
             fitted = true;
           } catch (_) { /* keep escalating */ }
         }
         if (!fitted) {
-          if (previousPrepared?.ok) { try { localStorage.setItem(recoveryKey, previousRaw); recoveryGone = false; } catch (_) { /* recovery already spent */ } }
+          if (previousPrepared?.ok) { try { this._setBlobKey(recoveryKey, previousRaw); recoveryGone = false; } catch (_) { /* recovery already spent */ } }
           console.error('[save] write failed: storage quota exceeded');
           return { ok: false, reason: 'quota', bytes: json ? json.length : 0, stringifyMs, storageMs, indexMs };
         }
@@ -2506,8 +2758,8 @@ export const save = {
       : this._prepareEnvelopeString(storedRaw);
     if (storedRaw !== json || !storedPrepared.ok) {
       try {
-        if (previousRaw == null) localStorage.removeItem(primaryKey);
-        else localStorage.setItem(primaryKey, previousRaw);
+        if (previousRaw == null) this._removeBlobKey(primaryKey);
+        else this._setBlobKey(primaryKey, previousRaw);
       } catch (err) { /* preserve the recovery copy; caller receives a failed receipt */ }
       return {
         ok: false,
@@ -2682,6 +2934,7 @@ export const save = {
           && typeof localStorage.restoreSaveSnapshot === 'function') {
           localStorage.restoreSaveSnapshot({ [OLDER_AUTOSAVE_KEY]: actual[OLDER_AUTOSAVE_KEY] }, null);
           bumpSaveStoreGeneration(null);
+          this._restampBlobKeysAfterExternalRestore({ [OLDER_AUTOSAVE_KEY]: actual[OLDER_AUTOSAVE_KEY] });
         }
         return { ...result, ok: true };
       };
@@ -2706,6 +2959,7 @@ export const save = {
           if (canRetry) {
             localStorage.restoreSaveSnapshot(local.snapshot, primary);
             bumpSaveStoreGeneration(null);
+            this._restampBlobKeysAfterExternalRestore(local.snapshot);
             const retry = this._writeSlot(slot, envelope, { json: expected });
             if (retry?.ok && retry.mirrorPatch) {
               attemptedPatches.push(retry.mirrorPatch);
@@ -2720,6 +2974,7 @@ export const save = {
               && localStorage.getItem(primary) === lastExpected && lastSnapshot) {
             localStorage.restoreSaveSnapshot(lastSnapshot, null);
             bumpSaveStoreGeneration(null);
+            this._restampBlobKeysAfterExternalRestore(lastSnapshot);
             localStorage.retireFailedSavePatches?.(attemptedPatches);
           }
         }
@@ -2925,7 +3180,7 @@ export const save = {
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
         if (!key || (!key.startsWith(LS_PREFIX) && !key.startsWith(RECOVERY_PREFIX))) continue;
-        raws.set(key, localStorage.getItem(key));
+        raws.set(key, this._rawForBlobKey(key));
       }
     } catch (err) {
       // A signature built from a partial walk could collide with a previously cached one and
@@ -2960,7 +3215,7 @@ export const save = {
           if (i > 0 && i % 16 === 0) await this._restoreFrameYield();
           const key = localStorage.key(i);
           if (!key || (!key.startsWith(LS_PREFIX) && !key.startsWith(RECOVERY_PREFIX))) continue;
-          raws.set(key, localStorage.getItem(key));
+          raws.set(key, this._rawForBlobKey(key));
         }
         if (_saveStoreGeneration === genBefore) return { sig: 'gen:' + genBefore, raws };
       } catch (err) {
@@ -3166,7 +3421,7 @@ export const save = {
           if (!isSaveSlotId(slot)) continue;
           const raw = (collectedRaws && collectedRaws.has(key))
             ? collectedRaws.get(key)
-            : localStorage.getItem(key);
+            : this._rawForBlobKey(key);
           if (typeof raw !== 'string' || !raw) continue;
           const card = indexed[slot];
           const kind = isRecovery ? 'recovery' : 'primary';
@@ -3267,7 +3522,7 @@ export const save = {
       const slot = selectLatestOccupiedSlot(merged);
       if (!slot) return;
       const raw = raws ? raws.get(LS_PREFIX + slot)
-        : (typeof localStorage !== 'undefined' ? localStorage.getItem(LS_PREFIX + slot) : null);
+        : this._rawForBlobKey(LS_PREFIX + slot);
       if (typeof raw !== 'string' || !raw) return;
       const prior = this._speculativeContinuePrepare;
       if (prior && prior.sig === sig) return;
@@ -3392,7 +3647,7 @@ export const save = {
         ? provided.raw
         : () => {
           try {
-            return (typeof localStorage !== 'undefined') ? localStorage.getItem(LS_PREFIX + slot) : null;
+            return this._rawForBlobKey(LS_PREFIX + slot);
           } catch (err) { return null; }
         };
       this._armSpeculativePrepare(slot, raw, sig, { immediate: !!(provided && provided.immediate) });
@@ -3453,12 +3708,13 @@ export const save = {
 
   _scanStoredSlots(indexed = {}, raws = null) {
     const out = {};
+    const self = this;
     if (raws == null && typeof localStorage === 'undefined') return out;
     try {
       const entries = raws != null ? raws.entries() : (function* () {
         for (let i = 0; i < localStorage.length; i++) {
           const key = localStorage.key(i);
-          yield [key, localStorage.getItem(key)];
+          yield [key, self._rawForBlobKey(key)];
         }
       })();
       for (const [key, raw] of entries) {
@@ -3516,7 +3772,7 @@ export const save = {
         const list = [];
         for (let i = 0; i < localStorage.length; i++) {
           const key = localStorage.key(i);
-          list.push([key, localStorage.getItem(key)]);
+          list.push([key, this._rawForBlobKey(key)]);
         }
         return list;
       })();
@@ -3569,12 +3825,13 @@ export const save = {
 
   _scanRecoverySlots(indexed = {}, primarySlots = {}, raws = null) {
     const out = {};
+    const self = this;
     if (raws == null && typeof localStorage === 'undefined') return out;
     try {
       const entries = raws != null ? raws.entries() : (function* () {
         for (let i = 0; i < localStorage.length; i++) {
           const key = localStorage.key(i);
-          yield [key, localStorage.getItem(key)];
+          yield [key, self._rawForBlobKey(key)];
         }
       })();
       for (const [key, raw] of entries) {
@@ -3622,7 +3879,7 @@ export const save = {
         const list = [];
         for (let i = 0; i < localStorage.length; i++) {
           const key = localStorage.key(i);
-          list.push([key, localStorage.getItem(key)]);
+          list.push([key, this._rawForBlobKey(key)]);
         }
         return list;
       })();
@@ -3726,8 +3983,8 @@ export const save = {
     let primaryRaw = null;
     let recoveryRaw = null;
     try {
-      primaryRaw = localStorage.getItem(LS_PREFIX + slot);
-      recoveryRaw = localStorage.getItem(RECOVERY_PREFIX + slot);
+      primaryRaw = this._rawForBlobKey(LS_PREFIX + slot);
+      recoveryRaw = this._rawForBlobKey(RECOVERY_PREFIX + slot);
     } catch (err) {
       return null;
     }
@@ -3769,8 +4026,8 @@ export const save = {
     let primaryRaw = null;
     let recoveryRaw = null;
     try {
-      primaryRaw = localStorage.getItem(LS_PREFIX + slot);
-      recoveryRaw = localStorage.getItem(RECOVERY_PREFIX + slot);
+      primaryRaw = this._rawForBlobKey(LS_PREFIX + slot);
+      recoveryRaw = this._rawForBlobKey(RECOVERY_PREFIX + slot);
     } catch (err) {
       return null;
     }
@@ -3810,8 +4067,8 @@ export const save = {
     if (this._latestSlot(burst) === best) return null; // newest is playable — no skip
     let primaryRaw = null, backupRaw = null;
     try {
-      primaryRaw = localStorage.getItem(LS_PREFIX + best);
-      backupRaw = localStorage.getItem(RECOVERY_PREFIX + best);
+      primaryRaw = this._rawForBlobKey(LS_PREFIX + best);
+      backupRaw = this._rawForBlobKey(RECOVERY_PREFIX + best);
     } catch (err) { return null; }
     const primary = this._prepareEnvelopeString(primaryRaw);
     if (primary.ok) return null;
@@ -3851,8 +4108,8 @@ export const save = {
         primaryRaw = burstRaws.has(LS_PREFIX + best) ? burstRaws.get(LS_PREFIX + best) : null;
         backupRaw = burstRaws.has(RECOVERY_PREFIX + best) ? burstRaws.get(RECOVERY_PREFIX + best) : null;
       } else {
-        primaryRaw = localStorage.getItem(LS_PREFIX + best);
-        backupRaw = localStorage.getItem(RECOVERY_PREFIX + best);
+        primaryRaw = this._rawForBlobKey(LS_PREFIX + best);
+        backupRaw = this._rawForBlobKey(RECOVERY_PREFIX + best);
       }
     } catch (err) { return null; }
     const [primary, backup] = await Promise.all([
@@ -3869,9 +4126,11 @@ export const save = {
       installSaveStoreWriteTracking();
       const generationBefore = _saveStoreGeneration;
       if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem(LS_PREFIX + slot);
-        localStorage.removeItem(RECOVERY_PREFIX + slot);
-        if (slot === AUTOSAVE_SLOT) localStorage.removeItem(OLDER_AUTOSAVE_KEY);
+        // Deleting a slot deletes both stores: _removeBlobKey bumps the stamp,
+        // removes the legacy bytes and schedules the IndexedDB delete.
+        this._removeBlobKey(LS_PREFIX + slot);
+        this._removeBlobKey(RECOVERY_PREFIX + slot);
+        if (slot === AUTOSAVE_SLOT) this._removeBlobKey(OLDER_AUTOSAVE_KEY);
       }
       // A delete is a self-describing mutation — it needs no blob verification. The
       // removeItems already bumped the generation, so consulting _slotIndexWithFallback
@@ -5149,7 +5408,10 @@ export const save = {
       };
       this._scheduleAutosaveWork(postNextChunk);
     } else {
-      try { worker.postMessage({ id, type, payload }); }
+      try {
+        if (options.transfer) worker.postMessage({ id, type, payload }, options.transfer);
+        else worker.postMessage({ id, type, payload });
+      }
       catch (error) { finish(onFailure, error); }
     }
     return true;
@@ -5325,16 +5587,16 @@ export const save = {
     if (tx.previousRaw && tx.previousValid) {
       const recoveryKey = AUTOSAVE_RECOVERY_KEY;
       try {
-        localStorage.setItem(recoveryKey, tx.previousRaw);
+        this._setBlobKey(recoveryKey, tx.previousRaw);
         tx.recoveryWritten = true;
       } catch (error) {
         if (error && error.name === 'QuotaExceededError') {
           // Sacrifice the stale recovery copy and retry once — a lost backup beats a lost
           // save. If it still will not fit, continue to the primary write; the read-back
           // verify + rollback in _autosaveReadback protects the previous primary either way.
-          try { localStorage.removeItem(recoveryKey); tx.recoveryGone = true; } catch (_) { /* keep going */ }
+          try { this._removeBlobKey(recoveryKey); tx.recoveryGone = true; } catch (_) { /* keep going */ }
           try {
-            localStorage.setItem(recoveryKey, tx.previousRaw);
+            this._setBlobKey(recoveryKey, tx.previousRaw);
             tx.recoveryWritten = true;
             tx.recoveryGone = false;
           } catch (_) { /* sacrificed — the mirror patch ships the tombstone */ }
@@ -5372,15 +5634,15 @@ export const save = {
         let recoveryRaw = null;
         try { recoveryRaw = localStorage.getItem(recoveryKey); } catch (_) { /* best effort */ }
         if (recoveryRaw === tx.previousRaw) {
-          try { localStorage.removeItem(recoveryKey); } catch (_) { /* best effort */ }
+          try { this._removeBlobKey(recoveryKey); } catch (_) { /* best effort */ }
         }
         if (tx.oldestWritten && this._readOlderAutosave() === tx.oldestWritten) {
-          try { localStorage.removeItem(OLDER_AUTOSAVE_KEY); } catch (_) { /* best effort */ }
+          try { this._removeBlobKey(OLDER_AUTOSAVE_KEY); } catch (_) { /* best effort */ }
         }
       }
       return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'superseded' });
     }
-    try { localStorage.setItem(LS_PREFIX + AUTOSAVE_SLOT, snapshot.json); }
+    try { this._setBlobKey(LS_PREFIX + AUTOSAVE_SLOT, snapshot.json); }
     catch (error) {
       // Under quota, recovery backups are the cheapest thing to free — but an autosave is itself
       // insurance, so it may never escalate to evicting another slot's primary the way a manual
@@ -5388,7 +5650,7 @@ export const save = {
       // next trigger retries against whatever the manual save left behind.
       if (error && error.name === 'QuotaExceededError' && this._evictForQuotaPressure({ keepRecoverySlot: AUTOSAVE_SLOT }) > 0) {
         try {
-          localStorage.setItem(LS_PREFIX + AUTOSAVE_SLOT, snapshot.json);
+          this._setBlobKey(LS_PREFIX + AUTOSAVE_SLOT, snapshot.json);
           const sliceMs = workNowMs() - started;
           tx.primaryWritten = true;
           tx.storageMs += sliceMs;
@@ -5487,8 +5749,8 @@ export const save = {
     }
     let rollbackOk = true;
     try {
-      if (tx.previousRaw == null) localStorage.removeItem(LS_PREFIX + AUTOSAVE_SLOT);
-      else localStorage.setItem(LS_PREFIX + AUTOSAVE_SLOT, tx.previousRaw);
+      if (tx.previousRaw == null) this._removeBlobKey(LS_PREFIX + AUTOSAVE_SLOT);
+      else this._setBlobKey(LS_PREFIX + AUTOSAVE_SLOT, tx.previousRaw);
     } catch (error) { rollbackOk = false; }
     const rollbackMs = workNowMs() - started;
     tx.storageMs += rollbackMs;
@@ -5688,7 +5950,7 @@ export const save = {
       if (localStorage.getItem(LS_PREFIX + slot) !== primaryRaw) return false;
       if (localStorage.getItem(recoveryKey) !== backupRaw) return false;
       if (recoveryKey === OLDER_AUTOSAVE_KEY && localStorage.getItem(AUTOSAVE_RECOVERY_KEY) !== nearerRaw) return false;
-      localStorage.setItem(LS_PREFIX + slot, backupRaw);
+      this._setBlobKey(LS_PREFIX + slot, backupRaw);
       promoted = localStorage.getItem(LS_PREFIX + slot) === backupRaw;
       if (promoted) {
         const index = this._updateIndex(slot, backup.env, backupRaw);
@@ -5745,7 +6007,7 @@ export const save = {
       && spec.sig === 'gen:' + _saveStoreGeneration;
     let raw = null;
     if (!specHit) {
-      try { raw = (typeof localStorage !== 'undefined') ? localStorage.getItem(LS_PREFIX + slot) : null; }
+      try { raw = this._rawForBlobKey(LS_PREFIX + slot); }
       catch (err) { this.bus.emit('save:error', { slot, reason: 'read_failed' }); return false; }
     }
     // The gen: sig proves the armed bytes are the disk bytes, and the worker's
@@ -5773,7 +6035,7 @@ export const save = {
     // A named load and title Continue both recover from the previous valid generation. Validation
     // happens before any destructive restore, and the corrupt bytes are never rotated over backup.
     let backupRaw = null;
-    try { backupRaw = (typeof localStorage !== 'undefined') ? localStorage.getItem(RECOVERY_PREFIX + slot) : null; }
+    try { backupRaw = this._rawForBlobKey(RECOVERY_PREFIX + slot); }
     catch (err) { /* primary failure below remains the player-facing reason */ }
     let backup = this._prepareEnvelopeString(backupRaw);
     let recoveryKey = RECOVERY_PREFIX + slot;
@@ -5871,7 +6133,7 @@ export const save = {
       if (burstRaws) {
         raw = burstRaws.has(LS_PREFIX + slot) ? burstRaws.get(LS_PREFIX + slot) : null;
       } else {
-        try { raw = (typeof localStorage !== 'undefined') ? localStorage.getItem(LS_PREFIX + slot) : null; }
+        try { raw = this._rawForBlobKey(LS_PREFIX + slot); }
         catch (err) {
           if (this._restoreRequestStale(request)) return true;
           this.bus.emit('save:error', { slot, reason: 'read_failed' });
@@ -5928,7 +6190,7 @@ export const save = {
     if (_saveStoreGeneration !== latchGen) {
       const recheckGen = _saveStoreGeneration;
       let freshRaw = null;
-      try { freshRaw = (typeof localStorage !== 'undefined') ? localStorage.getItem(LS_PREFIX + slot) : null; }
+      try { freshRaw = this._rawForBlobKey(LS_PREFIX + slot); }
       catch (err) { /* null — the prepare reports its own read reason */ }
       primary = await this._prepareEnvelopeStringAsync(freshRaw);
       if (this._restoreRequestStale(request)) return true;
@@ -5957,7 +6219,7 @@ export const save = {
     }
 
     let backupRaw = null;
-    try { backupRaw = (typeof localStorage !== 'undefined') ? localStorage.getItem(RECOVERY_PREFIX + slot) : null; }
+    try { backupRaw = this._rawForBlobKey(RECOVERY_PREFIX + slot); }
     catch (err) { /* primary failure below remains the player-facing reason */ }
     let backup = await this._prepareEnvelopeStringAsync(backupRaw);
     if (this._restoreRequestStale(request)) return true;
@@ -5967,7 +6229,7 @@ export const save = {
     // retries keep a continuously changing shared store from holding Continue open indefinitely.
     const readStoredSave = (key) => {
       if (typeof localStorage === 'undefined') return { ok: true, raw: null };
-      try { return { ok: true, raw: localStorage.getItem(key) }; }
+      try { return { ok: true, raw: this._rawForBlobKey(key) }; }
       catch (err) { return { ok: false, raw: null }; }
     };
     let observedPrimary = readStoredSave(LS_PREFIX + slot);
@@ -8983,13 +9245,13 @@ export const save = {
   exportSlot(slot) {
     slot = slot || this.state.save.currentSlot || 'quick';
     let json = null;
-    try { json = (typeof localStorage !== 'undefined') ? localStorage.getItem(LS_PREFIX + slot) : null; } catch (e) {}
+    try { json = this._rawForBlobKey(LS_PREFIX + slot); } catch (e) {}
     // Proven-envelope FIFO consult first: generations this process already wrote
     // or verified answer O(1); a miss pays the whole-ledger prepare as before.
     const primary = this._cachedPreparedEnvelope(json) || this._prepareEnvelopeString(json);
     if (!primary.ok) {
       let recovery = null;
-      try { recovery = (typeof localStorage !== 'undefined') ? localStorage.getItem(RECOVERY_PREFIX + slot) : null; } catch (e) {}
+      try { recovery = this._rawForBlobKey(RECOVERY_PREFIX + slot); } catch (e) {}
       let preparedRecovery = this._cachedPreparedEnvelope(recovery) || this._prepareEnvelopeString(recovery);
       if (!preparedRecovery.ok && slot === AUTOSAVE_SLOT) {
         recovery = this._readOlderAutosave();
@@ -9014,12 +9276,12 @@ export const save = {
   async exportSlotAsync(slot) {
     slot = slot || this.state.save.currentSlot || 'quick';
     let json = null;
-    try { json = (typeof localStorage !== 'undefined') ? localStorage.getItem(LS_PREFIX + slot) : null; } catch (e) {}
+    try { json = this._rawForBlobKey(LS_PREFIX + slot); } catch (e) {}
     const primary = this._cachedPreparedEnvelope(json)
       || await this._prepareEnvelopeStringAsync(json).catch(() => ({ ok: false, reason: 'load_failed' }));
     if (!primary.ok) {
       let recovery = null;
-      try { recovery = (typeof localStorage !== 'undefined') ? localStorage.getItem(RECOVERY_PREFIX + slot) : null; } catch (e) {}
+      try { recovery = this._rawForBlobKey(RECOVERY_PREFIX + slot); } catch (e) {}
       let preparedRecovery = this._cachedPreparedEnvelope(recovery)
         || await this._prepareEnvelopeStringAsync(recovery).catch(() => null);
       if (!preparedRecovery?.ok && slot === AUTOSAVE_SLOT) {
@@ -9195,8 +9457,8 @@ export const save = {
       let occupied = false;
       try {
         occupied = typeof localStorage !== 'undefined'
-          && (localStorage.getItem(LS_PREFIX + slot) != null
-            || localStorage.getItem(RECOVERY_PREFIX + slot) != null);
+          && (this._rawForBlobKey(LS_PREFIX + slot) != null
+            || this._rawForBlobKey(RECOVERY_PREFIX + slot) != null);
       } catch (err) { occupied = false; }
       if (!occupied) return slot;
     }
@@ -9358,10 +9620,6 @@ export function preflightSaveImport(value, options = SAVE_IMPORT_LIMITS) {
     }
   }
   return { ok: true, nodes };
-}
-
-function nowMs() {
-  return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
 }
 
 // Async-lane restore chunks share one frame boundary per slice of real work (~1 frame at

@@ -1,6 +1,7 @@
 import { validatePhysicsSavePayload } from './physicsSaveValidation.js';
 import { fnv1a } from './checksum.js';
 import { isSafeSlotThumbnail } from './slotStill.js';
+import { createSaveBlobStore } from './saveBlobStore.js';
 
 const encodeSessions = new Map();
 const validationSessions = new Map();
@@ -509,7 +510,52 @@ function handleSaveWorkerRequestCore(request, { asyncFinal } = {}) {
     }
     return done(validateSaveJson(request.payload && request.payload.raw, request.payload && request.payload.currentVersion));
   }
+  if (request.type === 'store_put' || request.type === 'store_get'
+    || request.type === 'store_delete' || request.type === 'store_list') {
+    // IndexedDB blob store (module twin of the embedded worker's store below):
+    // async-only — the synchronous twin has no event loop to wait on.
+    if (!asyncFinal) return { id: request.id, type: 'error', reason: 'store_async_only' };
+    const started = workerNow();
+    const done = (response) => ({ id: request.id, ...response, workerCpuMs: workerNow() - started });
+    const store = moduleBlobStore();
+    if (!store) return Promise.resolve(done({ type: 'error', reason: 'idb_unavailable' }));
+    const payload = request.payload || {};
+    if (request.type === 'store_put') {
+      return store.put({ key: payload.key, gen: payload.gen, buffer: payload.buffer, gz: payload.gz })
+        .then((r) => done(r.ok ? { type: 'stored', receipt: r.receipt } : { type: 'error', reason: r.reason || 'store_put_failed' }),
+          () => done({ type: 'error', reason: 'store_put_failed' }));
+    }
+    if (request.type === 'store_get') {
+      return store.get(payload.key)
+        .then((r) => done(r.ok
+          ? { type: 'blob', ok: true, key: r.key, buffer: r.buffer, gz: r.gz, receipt: r.receipt }
+          : { type: 'blob', ok: false, key: payload.key, reason: r.reason || 'missing' }),
+          () => done({ type: 'blob', ok: false, key: payload.key, reason: 'store_get_failed' }));
+    }
+    if (request.type === 'store_delete') {
+      return store.delete(payload.key)
+        .then((r) => done({ type: 'stored_delete', key: payload.key, deleted: !!r.ok }),
+          () => done({ type: 'error', reason: 'store_delete_failed' }));
+    }
+    return store.list()
+      .then((r) => done({ type: 'blob_list', receipts: r.receipts || [] }),
+        () => done({ type: 'error', reason: 'store_list_failed' }));
+  }
   return { id: request.id, type: 'error', reason: 'unknown_request' };
+}
+
+// Module-twin store singleton, keyed to the realm's current indexedDB factory
+// (a swapped factory — test harness — gets a fresh store over the new factory).
+let _moduleBlobStore = null;
+let _moduleBlobStoreIdb = null;
+function moduleBlobStore() {
+  const idb = typeof globalThis !== 'undefined' ? globalThis.indexedDB : undefined;
+  if (!idb) return null;
+  if (!_moduleBlobStore || _moduleBlobStoreIdb !== idb) {
+    _moduleBlobStoreIdb = idb;
+    _moduleBlobStore = createSaveBlobStore({ indexedDB: idb });
+  }
+  return _moduleBlobStore;
 }
 
 function workerNow() {
@@ -1055,6 +1101,139 @@ function peekCardDataJsonAsync(raw) {
     return decoded.ok ? peekCardDataJson(decoded.text) : decoded;
   });
 }
+// IndexedDB blob store — the embedded twin of saveBlobStore.js's factory. The
+// worker is the only realm that touches IndexedDB: blobs are transferable
+// gzipped ArrayBuffers, put verifies by reading the bytes back, and the receipt
+// (key/gen/bytes/checksum) is written last, after verification. A blob with no
+// receipt is an orphan a crash left behind; reads require both records.
+var __saveBlobDbPromise = null;
+var SAVE_BLOB_DB_NAME = 'spaceface-save-blobs';
+var SAVE_BLOB_MAX_BYTES = 12 * 1024 * 1024;
+function saveBlobClassify(key) {
+  if (typeof key !== 'string' || !key) return null;
+  if (key === 'sf.recovery.index') return 'older';
+  var slot = null;
+  if (key.indexOf('sf.recovery.') === 0) slot = key.slice('sf.recovery.'.length);
+  else if (key.indexOf('sf.save.') === 0) slot = key.slice('sf.save.'.length);
+  else return null;
+  if (!slot || slot.indexOf('deleted.') === 0) return null;
+  if (slot === 'index' || slot === 'achievements' || slot === 'crucible_meta' || slot === 'crucible_resume') return null;
+  if (slot === '__proto__' || slot === 'constructor' || slot === 'prototype') return null;
+  if (!/^[A-Za-z0-9._-]+$/.test(slot)) return null;
+  return key.indexOf('sf.recovery.') === 0 ? 'recovery' : 'primary';
+}
+function saveBlobFnv(bytes) {
+  var hash = 0x811c9dc5;
+  for (var i = 0; i < bytes.length; i++) {
+    hash ^= bytes[i];
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+function saveBlobRequestToPromise(request) {
+  return new Promise(function (resolve, reject) {
+    request.onsuccess = function () { resolve(request.result); };
+    request.onerror = function () { reject(request.error || new Error('indexeddb_request_failed')); };
+  });
+}
+function saveBlobTxToPromise(tx) {
+  return new Promise(function (resolve, reject) {
+    tx.oncomplete = function () { resolve(); };
+    tx.onerror = function () { reject(tx.error || new Error('indexeddb_transaction_failed')); };
+    tx.onabort = function () { reject(tx.error || new Error('indexeddb_transaction_aborted')); };
+  });
+}
+function saveBlobOpen() {
+  if (typeof indexedDB === 'undefined') return Promise.reject(new Error('idb_unavailable'));
+  if (!__saveBlobDbPromise) {
+    __saveBlobDbPromise = new Promise(function (resolve, reject) {
+      var request = indexedDB.open(SAVE_BLOB_DB_NAME, 1);
+      request.onupgradeneeded = function (event) {
+        var db = event.target.result;
+        if (!db.objectStoreNames.contains('blobs')) db.createObjectStore('blobs');
+        if (!db.objectStoreNames.contains('receipts')) db.createObjectStore('receipts');
+      };
+      request.onsuccess = function () { resolve(request.result); };
+      request.onerror = function () { __saveBlobDbPromise = null; reject(request.error || new Error('idb_open_failed')); };
+    });
+  }
+  return __saveBlobDbPromise;
+}
+function saveBlobPut(payload) {
+  var key = payload && payload.key;
+  var gen = payload && payload.gen;
+  var buffer = payload && payload.buffer;
+  var gz = !!(payload && payload.gz);
+  if (saveBlobClassify(key) === null || !Number.isSafeInteger(gen) || gen < 0
+    || !buffer || typeof buffer.byteLength !== 'number') {
+    return Promise.resolve({ ok: false, reason: 'bad_store_put' });
+  }
+  var bytes = new Uint8Array(buffer);
+  if (bytes.byteLength > SAVE_BLOB_MAX_BYTES) return Promise.resolve({ ok: false, reason: 'import_too_large' });
+  var checksum = saveBlobFnv(bytes);
+  var blobBuffer = bytes.buffer;
+  return saveBlobOpen().then(function (db) {
+    var tx = db.transaction(['blobs'], 'readwrite');
+    tx.objectStore('blobs').put({ key: key, buffer: blobBuffer, gz: gz }, key);
+    return saveBlobTxToPromise(tx).then(function () { return db; });
+  }).then(function (db) {
+    var readTx = db.transaction(['blobs'], 'readonly');
+    return saveBlobRequestToPromise(readTx.objectStore('blobs').get(key)).then(function (stored) {
+      if (!stored || saveBlobFnv(new Uint8Array(stored.buffer)) !== checksum) {
+        var cleanupTx = db.transaction(['blobs'], 'readwrite');
+        cleanupTx.objectStore('blobs').delete(key);
+        return saveBlobTxToPromise(cleanupTx).catch(function () {}).then(function () {
+          return { ok: false, reason: 'verify_failed' };
+        });
+      }
+      var receipt = { key: key, gen: gen, bytes: bytes.byteLength, checksum: checksum, gz: gz, verified: true };
+      var receiptTx = db.transaction(['receipts'], 'readwrite');
+      receiptTx.objectStore('receipts').put(receipt, key);
+      return saveBlobTxToPromise(receiptTx).then(function () {
+        return { ok: true, receipt: receipt };
+      });
+    });
+  });
+}
+function saveBlobGet(key) {
+  if (saveBlobClassify(key) === null) return Promise.resolve({ ok: false, reason: 'bad_store_key', key: key });
+  return saveBlobOpen().then(function (db) {
+    var tx = db.transaction(['blobs', 'receipts'], 'readonly');
+    var blobPromise = saveBlobRequestToPromise(tx.objectStore('blobs').get(key));
+    var receiptPromise = saveBlobRequestToPromise(tx.objectStore('receipts').get(key));
+    return Promise.all([blobPromise, receiptPromise]).then(function (pair) {
+      var blob = pair[0];
+      var receipt = pair[1];
+      if (!blob || !receipt) return { ok: false, reason: 'missing', key: key };
+      if (saveBlobFnv(new Uint8Array(blob.buffer)) !== receipt.checksum) {
+        return { ok: false, reason: 'verify_failed', key: key };
+      }
+      return { ok: true, key: key, buffer: blob.buffer, gz: !!blob.gz, receipt: receipt };
+    });
+  });
+}
+function saveBlobDelete(key) {
+  if (saveBlobClassify(key) === null) return Promise.resolve({ ok: false, reason: 'bad_store_key', key: key });
+  return saveBlobOpen().then(function (db) {
+    var tx = db.transaction(['blobs', 'receipts'], 'readwrite');
+    tx.objectStore('blobs').delete(key);
+    tx.objectStore('receipts').delete(key);
+    return saveBlobTxToPromise(tx).then(function () { return { ok: true, key: key, deleted: true }; });
+  });
+}
+function saveBlobList() {
+  return saveBlobOpen().then(function (db) {
+    var tx = db.transaction(['receipts'], 'readonly');
+    return saveBlobRequestToPromise(tx.objectStore('receipts').getAll()).then(function (receipts) {
+      return {
+        ok: true,
+        receipts: (Array.isArray(receipts) ? receipts : []).filter(function (receipt) {
+          return receipt && saveBlobClassify(receipt.key) !== null && Number.isSafeInteger(receipt.gen);
+        }),
+      };
+    });
+  });
+}
 self.addEventListener('message', function (event) {
   const request = event.data || {};
   try {
@@ -1167,6 +1346,51 @@ self.addEventListener('message', function (event) {
           workerCpuMs: now() - startedPrepare,
         });
       });
+      return;
+    }
+    if (request.type === 'store_put' || request.type === 'store_get'
+      || request.type === 'store_delete' || request.type === 'store_list') {
+      var startedStore = now();
+      var storePayload = request.payload || {};
+      var postStore = function (message) {
+        message.workerCpuMs = now() - startedStore;
+        try {
+          self.postMessage(message, message.buffer ? [message.buffer] : []);
+        } catch (error) {
+          self.postMessage(message);
+        }
+      };
+      var storeWork = null;
+      if (request.type === 'store_put') {
+        storeWork = saveBlobPut(storePayload).then(function (result) {
+          postStore(result.ok
+            ? { id: request.id, type: 'stored', receipt: result.receipt }
+            : { id: request.id, type: 'error', reason: result.reason || 'store_put_failed' });
+        }, function () {
+          postStore({ id: request.id, type: 'error', reason: 'store_put_failed' });
+        });
+      } else if (request.type === 'store_get') {
+        storeWork = saveBlobGet(storePayload.key).then(function (result) {
+          postStore(result.ok
+            ? { id: request.id, type: 'blob', ok: true, key: result.key, buffer: result.buffer, gz: result.gz, receipt: result.receipt }
+            : { id: request.id, type: 'blob', ok: false, key: storePayload.key, reason: result.reason || 'missing' });
+        }, function () {
+          postStore({ id: request.id, type: 'blob', ok: false, key: storePayload.key, reason: 'store_get_failed' });
+        });
+      } else if (request.type === 'store_delete') {
+        storeWork = saveBlobDelete(storePayload.key).then(function (result) {
+          postStore({ id: request.id, type: 'stored_delete', key: storePayload.key, deleted: !!result.ok });
+        }, function () {
+          postStore({ id: request.id, type: 'error', reason: 'store_delete_failed' });
+        });
+      } else {
+        storeWork = saveBlobList().then(function (result) {
+          postStore({ id: request.id, type: 'blob_list', receipts: result.receipts });
+        }, function () {
+          postStore({ id: request.id, type: 'error', reason: 'store_list_failed' });
+        });
+      }
+      void storeWork;
       return;
     }
     const started = now();
