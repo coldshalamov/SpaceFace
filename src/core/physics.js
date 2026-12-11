@@ -23,7 +23,7 @@ import {
   preSolveRadialClosingSpeed,
   SG02_BODY_RECORDS_SCHEMA_VERSION,
 } from './sg02DynamicBodyOwner.js';
-import { hasActiveSpatialHash } from './spatialQuery.js';
+import { hasActiveSpatialHash, queryStepColliders, syncStepSpatialQuery } from './spatialQuery.js';
 import {
   clearPickupAcceptanceRetry,
   finiteWholePickupAmount,
@@ -61,7 +61,6 @@ import {
   isCorridorSector,
   sectorGlobalOrigin,
 } from '../data/sectorCoordinates.js';
-import { SpatialHash } from './spatialHash.js';
 import { opticGenerationOf, opticMaterialOf, isOpticEnergyBolt, isOpticOrdnance } from '../combat/opticField.js';
 import { retireContinuingProjectile } from '../combat/attackHit.js';
 import { projectileTravelLimit } from '../combat/projectileFlight.js';
@@ -1776,13 +1775,10 @@ export const physics = {
     this._sweepUnionBoundsZ1 = unionMaxZ;
     this._sweepUnionRocksLive = unionRocks;
     this._sweepUnionActorsLive = unionActors;
-    // The broadphase is only consulted by a segment that survived the sweep limit — a
-    // projectile-free tick (plain cruise) needs no sector-wide dynamic-layer resync.
+    // Only refresh the settled poses if a projectile survived the sweep limit.
     if (sweepCandidate) this._syncProjectileBroadphase(state);
     const searchStart = profile ? nowNs() : 0;
     let publicationNs = 0;
-    const useBroadphase = !!(this._projectileBroadphaseReady && this._projectileBroadphase);
-    const useHash = !useBroadphase && hasActiveSpatialHash(state.spatialHash);
     // Native authority retains the shipped sweep masks; the legacy route honors authored ones.
     const honorAuthored = !usesSg02DynamicAuthority(state);
     for (const proj of projectiles) {
@@ -1794,29 +1790,16 @@ export const physics = {
         continue;
       }
       const end = limit;
-      let candidates = (state.entityIndex && state.entityIndex.collidables) || state.entityList;
       const sweepRadius = Math.hypot(end.x - start.x, end.z - start.z) * 0.5 + (proj.radius || 0);
-      const mx = (start.x + end.x) * 0.5;
-      const mz = (start.z + end.z) * 0.5;
-      if (useBroadphase) {
-        // Every live collider, not only the glass-pinned physics set. A round that
-        // has left the frame still has to hit the hull it was aimed at.
-        out.length = 0;
-        this._projectileBroadphase.queryRadius(mx, mz, sweepRadius + this._projectileHullPadding, out);
-        candidates = out;
-      } else if (useHash) {
-        out.length = 0;
-        if (typeof state.spatialHash.queryRadiusCoherent === 'function') {
-          state.spatialHash.queryRadiusCoherent(proj.id, mx, mz, sweepRadius + this._projectileHullPadding, out);
-        } else {
-          state.spatialHash.queryRadius(mx, mz, sweepRadius + this._projectileHullPadding, out);
-        }
-        candidates = out;
-      }
+      const center = this._projectileQueryCenter || (this._projectileQueryCenter = { x: 0, z: 0 });
+      center.x = (start.x + end.x) * 0.5;
+      center.z = (start.z + end.z) * 0.5;
+      // The shared query includes offscreen colliders and solid dressing.
+      const candidates = queryStepColliders(state, center, sweepRadius + this._projectileHullPadding, out);
       extra.length = 0;
       this._admitProjectileSweepBodies(state, proj, start, end, extra);
       let bestTarget = this._bestProjectileTarget(
-        proj, start, end, candidates, null, honorAuthored, useBroadphase ? this._projectileHullPadding : -1);
+        proj, start, end, candidates, null, honorAuthored, this._projectileHullPadding);
       bestTarget = this._bestProjectileTarget(proj, start, end, extra, bestTarget, honorAuthored);
       let broodOwner = null;
       let broodCandidate = null;
@@ -2008,47 +1991,7 @@ export const physics = {
       this._broadphaseHullPadVersion = padKey;
       this._diag.projectilePadAdditions = (this._diag.projectilePadAdditions | 0) + additions;
     }
-    const ready = !!(index && index.__spacefaceEntityIndexV1
-      && Array.isArray(index.spatialStatics) && Array.isArray(index.spatialDynamics));
-    this._projectileBroadphaseReady = ready;
-    if (!ready) return;
-    if (!this._projectileBroadphase) this._projectileBroadphase = new SpatialHash(64);
-    // Solid dressing rows join the sweep so rounds stop on the hulls the player sees.
-    const staticLayer = dressingStaticLayerFor(state, index.spatialStatics, index.spatialStaticVersion || 0);
-    const dynamics = index.spatialDynamics;
-    const dynamicsVersion = index.spatialDynamicsVersion || 0;
-    // The incremental rebuildLayers pass still walks every lane member each call — an
-    // O(spatialDynamics) visit per projectile-live tick on top of the main hash's own sync.
-    // A quiet tick can reuse the current layer while its collider coverage remains unchanged.
-    const gate = this._projectileBroadphaseGate
-      || (this._projectileBroadphaseGate = { mix: 0, members: -1, staticVersion: -1, dynamicsVersion: -1, indexVersion: -1, source: null, lastSyncTick: -1 });
-    const tick = Number.isInteger(state?.tick) ? state.tick : 0;
-    const indexVersion = entityIndexGateVersion(state);
-    const members = this._projectileBroadphase._dynamicMembers
-      ? this._projectileBroadphase._dynamicMembers.size : 0;
-    const canSkip = gate.lastSyncTick >= 0
-      && tick - gate.lastSyncTick < SPATIAL_HASH_FORCE_SYNC_TICKS
-      && gate.staticVersion === staticLayer.staticVersion
-      && gate.dynamicsVersion === dynamicsVersion
-      && gate.source === dynamics
-      && gate.members === members
-      && (indexVersion == null || indexVersion === gate.indexVersion);
-    const mix = dynamicMembershipMix(this._projectileBroadphase.cell, dynamics);
-    if (canSkip && gate.mix === mix) return;
-    this._projectileBroadphase.rebuildLayers(
-      staticLayer.statics,
-      dynamics,
-      staticLayer.staticVersion,
-      dynamicsVersion,
-    );
-    gate.mix = mix;
-    gate.members = this._projectileBroadphase._dynamicMembers
-      ? this._projectileBroadphase._dynamicMembers.size : 0;
-    gate.staticVersion = staticLayer.staticVersion;
-    gate.dynamicsVersion = dynamicsVersion;
-    gate.indexVersion = indexVersion;
-    gate.source = dynamics;
-    gate.lastSyncTick = tick;
+    syncStepSpatialQuery(state);
   },
 
   _bestProjectileTarget(proj, start, end, list, bestTarget, honorAuthored, padReject = -1) {

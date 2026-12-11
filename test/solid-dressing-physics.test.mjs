@@ -340,7 +340,7 @@ test('projectile sweeps and contact receipts see solid dressing rows', () => {
       data,
     });
 
-    // Projectile-sweep layer: the folded statics feed the projectile broadphase.
+    // The projectile sweep reads solid dressing even though it is outside entityList.
     const proj = {
       id: 990001, type: 'projectile', alive: true, collides: true,
       // Real rounds collide against ship/asteroid/station categories (DEFAULT_MASK.projectile).
@@ -364,8 +364,6 @@ test('projectile sweeps and contact receipts see solid dressing rows', () => {
     const impactPayloads = [];
     bus.on('projectile:hit', (payload) => impactPayloads.push(payload));
     physics.init({ state, bus, helpers: {} });
-    physics._syncProjectileBroadphase(state);
-    assert.equal(physics._projectileBroadphaseReady, true);
     const dt = 1 / 60;
     for (let tick = 0; tick < 40 && proj.alive; tick++) {
       proj.prevPos.x = proj.pos.x;

@@ -1,10 +1,10 @@
 // Shared spatial membership, cached body profiles, and zero-allocation force pass
-// for src/systems/fields.js. Preserves the exact iteration order and floating-point
-// arithmetic order of the field kernel and physical-effects admission path.
+// for src/systems/fields.js. Keeps field priority and force arithmetic in the kernel.
 
-import { hasActiveSpatialHash, queryNearbyEntities } from '../spatialQuery.js';
+import { hasActiveSpatialHash, queryStepRadius, queryStepField } from '../spatialQuery.js';
 import { nowNs } from '../simStepProfiler.js';
 import { COMBAT_TABLE_FLAGS } from '../combatTable.js';
+import { entityIndexMarked } from '../entityIndexRead.js';
 import { FIELD_KINDS, FIELD_COUPLING, FIELD_MAX_ACCEL } from '../../data/fields.js';
 import { fieldContainsPoint, fieldAffectsBody, sampleFieldAcceleration } from './fieldKernel.js';
 import { FIELD_EMITTER_TYPE } from './fieldReadModel.js';
@@ -149,8 +149,36 @@ function compareSlotsByDist(a, b) {
   return (a.sortDistSq - b.sortDistSq) || compareEntityIds(a.id, b.id);
 }
 
-function compareSlotsByDistNumericId(a, b) {
-  return (a.sortDistSq - b.sortDistSq) || (a.id - b.id);
+function combatFieldCandidate(table, id, x, z, radiusSq) {
+  if (!table?.count || (table.count >= COMBAT_HASH_MIN_COUNT && table.rowById)) return false;
+  let row = table.rowById?.get(id);
+  if (!table.rowById) row = table.id.subarray(0, table.count).indexOf(id);
+  if (row == null || row < 0 || (table.flags[row] & COMBAT_TABLE_GATHER_MASK) === 0) return false;
+  const dx = table.x[row] - x;
+  const dz = table.z[row] - z;
+  return dx * dx + dz * dz <= radiusSq;
+}
+
+export function queryFieldBodies(state, center, radius, out) {
+  queryStepRadius(state, center, radius, out);
+  if (!hasActiveSpatialHash(state.spatialHash)) return out;
+  // Preserve the active-physics domain and the two legacy supplements. The grid
+  // replaces their spatial lookups, while the classifier still owns who can wake.
+  const indexed = entityIndexMarked(state.entityIndex);
+  const table = state.combatTable;
+  const radiusSq = radius * radius;
+  let write = 0;
+  for (let i = 0; i < out.length; i++) {
+    const body = out[i];
+    if ((body.collides && body._physicsPartition !== 0)
+      || LOOSE_GATHER_TYPES.has(body.type)
+      || (!indexed && body.data?.majorDebris)
+      || combatFieldCandidate(table, body.id, center.x, center.z, radiusSq)) {
+      out[write++] = body;
+    }
+  }
+  out.length = write;
+  return out;
 }
 
 function commodityMaterialCategory(id) {
@@ -463,9 +491,6 @@ function sampleSimpleRadialInto(fm, posX, posZ, velSample, couple, out, receipts
 export function createFieldStepAccelerator() {
   const slots = new Array(4096);
   const slowSlots = new WeakMap();
-  let seenArr = new Int32Array(4096);
-  const seenSlow = new Set();
-  let seenStamp = 0;
 
   const rawScratch = [];
   const compactScratch = [];
@@ -503,25 +528,6 @@ export function createFieldStepAccelerator() {
     hasAnyThermal: false,
   };
   const membershipOutScratch = { queries: 0, phT: 0 };
-
-  function growSeenArr(id) {
-    let nextLen = seenArr.length;
-    while (nextLen <= id) nextLen *= 2;
-    const next = new Int32Array(nextLen);
-    next.set(seenArr);
-    seenArr = next;
-    return seenArr;
-  }
-
-  function nextSeenStamp() {
-    seenStamp++;
-    if (seenStamp > 0x7fffffff) {
-      seenArr.fill(0);
-      seenStamp = 1;
-    }
-    if (seenSlow.size > 0) seenSlow.clear();
-    return seenStamp;
-  }
 
   function peekSlot(entity) {
     if (!entity) return null;
@@ -904,7 +910,6 @@ export function createFieldStepAccelerator() {
     const fcx = fm.cx;
     const fcz = fm.cz;
     const env = fm.env;
-    const envSq = fm.envSq;
     const R2 = fm.R2;
     const isRadialSimple = fm.isRadialSimple;
     const isPin = fm.isPin;
@@ -927,309 +932,39 @@ export function createFieldStepAccelerator() {
       }
     }
 
-    const entities = state.entities && typeof state.entities.get === 'function' ? state.entities : null;
-    const hash = state.spatialHash;
-    const hasHash = hasActiveSpatialHash(hash);
-    const raw = queryNearbyEntities(state, field.center, env, rawScratch);
-    const stamp = nextSeenStamp();
-
-    function visit(e) {
-      if (!e || e.alive === false || !e.pos) return;
-      const eid = e.id;
-      if (typeof eid === 'number' && eid >= 0 && (eid | 0) === eid && eid < MAX_DENSE_SLOT_ID) {
-        if (eid >= seenArr.length) growSeenArr(eid);
-        if (seenArr[eid] === stamp) return;
-        seenArr[eid] = stamp;
-      } else {
-        if (seenSlow.has(eid)) return;
-        seenSlow.add(eid);
-      }
+    const raw = queryStepField(state, field.center, env, isRadialSimple,
+      (x, z) => fieldContainsPoint(field, x, z), rawScratch);
+    for (let i = 0; i < raw.length; i++) {
+      const e = raw[i];
       const ex = e.pos.x;
       const ez = e.pos.z;
       const dx = ex - fcx;
       const dz = ez - fcz;
       const distSq = dx * dx + dz * dz;
-      if (isRadialSimple) {
-        if (!(distSq < R2)) return;
-      } else {
-        if (distSq > envSq) return;
-        if (!fieldContainsPoint(field, ex, ez)) return;
-      }
       if (isPin) sys._noteFamilyPin(field, e, true);
-      const body = entities ? entities.get(eid) : e;
-      if (!body || body.alive === false || !body.pos) return;
-      const slot = resolveSlot(body);
-      if (!slot.eligible || !slot.forceable) return;
-      if (body === e) {
-        slot.sortDistSq = distSq;
-      } else {
-        const bdx = body.pos.x - fcx;
-        const bdz = body.pos.z - fcz;
-        slot.sortDistSq = bdx * bdx + bdz * bdz;
-      }
+      const slot = resolveSlot(e);
+      if (!slot.forceable) continue;
+      slot.sortDistSq = distSq;
       outSlots.push(slot);
     }
-
-    for (let i = 0, len = raw.length; i < len; i++) visit(raw[i]);
     rawScratch.length = 0;
 
-    if (hasHash) {
-      const table = state.combatTable;
-      if (table) {
-        if (table._hashScratch && table._hashScratch.length) table._hashScratch.length = 0;
-        if (table.count > 0 && entities && (table.count < COMBAT_HASH_MIN_COUNT || !table.rowById)) {
-          const n = table.count;
-          const flags = table.flags;
-          const ids = table.id;
-          const xs = table.x;
-          const zs = table.z;
-          const seenLen = seenArr.length;
-          for (let i = 0; i < n; i++) {
-            if ((flags[i] & COMBAT_TABLE_GATHER_MASK) === 0) continue;
-            const id = ids[i];
-            if (id < seenLen && seenArr[id] === stamp) continue;
-            const dx = xs[i] - fcx;
-            const dz = zs[i] - fcz;
-            if (dx * dx + dz * dz > envSq) continue;
-            const e = entities.get(id);
-            if (e) visit(e);
-          }
-        }
-      }
-      const index = state.entityIndex;
-      if (index && index.__spacefaceEntityIndexV1) {
-        visitLoose(index.pickups, stamp, visit);
-        visitLoose(index.wrecks, stamp, visit);
-        visitLoose(index.payloads, stamp, visit);
-        visitLoose(index.mines, stamp, visit);
-      } else if (state.entityList) {
-        visitLoose(state.entityList, stamp, visit);
-      }
-    }
-
-    if (outSlots.length > 1) outSlots.sort(compareSlotsByDist);
-  }
-
-  function visitLoose(list, stamp, visit) {
-    if (!list) return;
-    const seenLen = seenArr.length;
-    for (let i = 0, len = list.length; i < len; i++) {
-      const e = list[i];
-      if (!e || e.alive === false || !e.pos) continue;
-      const eid = e.id;
-      if (typeof eid === 'number' && eid >= 0 && eid < seenLen && (eid | 0) === eid && seenArr[eid] === stamp) {
-        continue;
-      }
-      if (!LOOSE_GATHER_TYPES.has(e.type) && !(e.data && e.data.majorDebris)) continue;
-      visit(e);
-    }
-  }
-
-  function gatherUnionFields(sys, state, fieldCount, ux, uz, ur, hasCompactRocks, outUnionSlots) {
-    outUnionSlots.length = 0;
-    unionCenterScratch.x = ux;
-    unionCenterScratch.z = uz;
-
-    if (hasCompactRocks) {
-      compactScratch.length = 0;
-      queryAsteroidField(state, unionCenterScratch, ur, compactScratch);
-      if (compactScratch.length > 0) {
-        compactScratch.length = 0;
-        const unionOut = sys._unionQueryOut || (sys._unionQueryOut = []);
-        const unionOpts = {
-          sort: false,
-          contains: (e) => {
-            const ex = e.pos.x;
-            const ez = e.pos.z;
-            for (let fi = 0; fi < fieldCount; fi++) {
-              const fm = fieldMetas[fi];
-              const dx = ex - fm.cx;
-              const dz = ez - fm.cz;
-              if (fm.isRadialSimple) {
-                if (dx * dx + dz * dz < fm.R2) return true;
-              } else if (dx * dx + dz * dz <= fm.envSq && fieldContainsPoint(fm.field, ex, ez)) {
-                return true;
-              }
-            }
-            return false;
-          },
-        };
-        queryPhysicalBodies(state, unionCenterScratch, ur, sys.helpers, unionOut, unionOpts);
-        for (let i = 0, len = unionOut.length; i < len; i++) {
-          const slot = resolveSlot(unionOut[i]);
-          if (slot.eligible) outUnionSlots.push(slot);
-        }
-        unionOut.length = 0;
-        return;
-      }
-    }
-
-    const entities = state.entities && typeof state.entities.get === 'function' ? state.entities : null;
-    const hash = state.spatialHash;
-    const hasHash = hasActiveSpatialHash(hash);
-    const raw = queryNearbyEntities(state, unionCenterScratch, ur, rawScratch);
-    const stamp = nextSeenStamp();
-    const urSq = ur * ur;
-
-    function visitUnion(e) {
-      if (!e || e.alive === false || !e.pos) return;
-      const eid = e.id;
-      if (typeof eid === 'number' && eid >= 0 && (eid | 0) === eid && eid < MAX_DENSE_SLOT_ID) {
-        if (eid >= seenArr.length) growSeenArr(eid);
-        if (seenArr[eid] === stamp) return;
-        seenArr[eid] = stamp;
-      } else {
-        if (seenSlow.has(eid)) return;
-        seenSlow.add(eid);
-      }
-      const ex = e.pos.x;
-      const ez = e.pos.z;
-      let insideAny = false;
-      for (let fi = 0; fi < fieldCount; fi++) {
-        const fm = fieldMetas[fi];
-        const dx = ex - fm.cx;
-        const dz = ez - fm.cz;
-        if (fm.isRadialSimple) {
-          if (dx * dx + dz * dz < fm.R2) { insideAny = true; break; }
-        } else if (dx * dx + dz * dz <= fm.envSq && fieldContainsPoint(fm.field, ex, ez)) {
-          insideAny = true;
-          break;
-        }
-      }
-      if (!insideAny) return;
-      const body = entities ? entities.get(eid) : e;
-      if (!body || body.alive === false || !body.pos) return;
-      const slot = resolveSlot(body);
-      if (!slot.eligible) return;
-      outUnionSlots.push(slot);
-    }
-
-    for (let i = 0, len = raw.length; i < len; i++) visitUnion(raw[i]);
-    rawScratch.length = 0;
-
-    if (hasHash) {
-      const table = state.combatTable;
-      if (table) {
-        if (table._hashScratch && table._hashScratch.length) table._hashScratch.length = 0;
-        if (table.count > 0 && entities && (table.count < COMBAT_HASH_MIN_COUNT || !table.rowById)) {
-          const n = table.count;
-          const flags = table.flags;
-          const ids = table.id;
-          const xs = table.x;
-          const zs = table.z;
-          const seenLen = seenArr.length;
-          for (let i = 0; i < n; i++) {
-            if ((flags[i] & COMBAT_TABLE_GATHER_MASK) === 0) continue;
-            const id = ids[i];
-            if (id < seenLen && seenArr[id] === stamp) continue;
-            const dx = xs[i] - ux;
-            const dz = zs[i] - uz;
-            if (dx * dx + dz * dz > urSq) continue;
-            const e = entities.get(id);
-            if (e) visitUnion(e);
-          }
-        }
-      }
-      const index = state.entityIndex;
-      if (index && index.__spacefaceEntityIndexV1) {
-        visitLoose(index.pickups, stamp, visitUnion);
-        visitLoose(index.wrecks, stamp, visitUnion);
-        visitLoose(index.payloads, stamp, visitUnion);
-        visitLoose(index.mines, stamp, visitUnion);
-      } else if (state.entityList) {
-        visitLoose(state.entityList, stamp, visitUnion);
-      }
-    }
+    if (outSlots.length > fm.maxAffected) outSlots.sort(compareSlotsByDist);
   }
 
   function runMembershipPass(sys, state, rt, fieldsList, metaSummary, affectedIds, hasAnyCombo, ph, phOn, phT) {
     const fieldCount = metaSummary.count;
-    const queryRadius = sys.helpers && sys.helpers.queryRadius;
-    const hasQueryRadiusFn = typeof queryRadius === 'function';
     const af = state.world && state.world.asteroidField;
     const hasCompactRocks = !!(af && Array.isArray(af.rocks) && af.rocks.length > 0);
-    const maxUnionSpanWu = 4000;
-    const useBatch = fieldCount >= 2
-      && (metaSummary.maxFx - metaSummary.minFx) <= maxUnionSpanWu
-      && (metaSummary.maxFz - metaSummary.minFz) <= maxUnionSpanWu;
-
     let queries = 0;
-
-    if (useBatch) {
-      const ux = (metaSummary.minFx + metaSummary.maxFx) * 0.5;
-      const uz = (metaSummary.minFz + metaSummary.maxFz) * 0.5;
-      const ur = Math.hypot((metaSummary.maxFx - metaSummary.minFx) * 0.5, (metaSummary.maxFz - metaSummary.minFz) * 0.5);
-      if (phOn) { ph.record('fields.prep', nowNs() - phT); phT = nowNs(); }
-      gatherUnionFields(sys, state, fieldCount, ux, uz, ur, hasCompactRocks, unionSlots);
-      if (phOn) { ph.record('fields.query', nowNs() - phT); phT = nowNs(); }
-      if (hasQueryRadiusFn) queries += fieldCount;
-
-      const uLen = unionSlots.length;
-      for (let i = 0; i < fieldCount; i++) {
-        const fm = fieldMetas[i];
-        const field = fm.field;
-        const fcx = fm.cx;
-        const fcz = fm.cz;
-        const envSq = fm.envSq;
-        const R2 = fm.R2;
-        const isRadialSimple = fm.isRadialSimple;
-        const isPin = fm.isPin;
-        perFieldSlots.length = 0;
-
-        for (let k = 0; k < uLen; k++) {
-          const slot = unionSlots[k];
-          const e = slot.entity;
-          const ex = e.pos.x;
-          const ez = e.pos.z;
-          const dx = ex - fcx;
-          const dz = ez - fcz;
-          const distSq = dx * dx + dz * dz;
-          if (isRadialSimple) {
-            if (!(distSq < R2)) continue;
-          } else {
-            if (distSq > envSq || !fieldContainsPoint(field, ex, ez)) continue;
-          }
-          if (isPin) sys._noteFamilyPin(field, e, true);
-          slot.sortDistSq = distSq;
-          perFieldSlots.push(slot);
-        }
-
-        const maxAffected = fm.maxAffected;
-        if (perFieldSlots.length > maxAffected) {
-          perFieldSlots.sort(compareSlotsByDistNumericId);
-        }
-
-        let fieldAffected = 0;
-        const isMatSel = fm.isMaterialSelective;
-        const hasFilters = fm.hasFilters;
-        for (let j = 0, pLen = perFieldSlots.length; j < pLen; j++) {
-          const slot = perFieldSlots[j];
-          if (!slot.forceable) continue;
-          const e = slot.entity;
-          if (isMatSel && fieldExcludesMaterialFast(field, e)) {
-            sys._noteInertFieldPass(e, field, state);
-            continue;
-          }
-          if (hasFilters) {
-            if (!fieldAffectsSlot(field, slot, e)) continue;
-          } else if (!slot.anchored && !slot.dynamic) {
-            continue;
-          }
-          admitToAffected(slot, e, fm, affectedIds, sys);
-          fieldAffected++;
-          if (fieldAffected >= maxAffected) break;
-        }
-      }
-      unionSlots.length = 0;
-      perFieldSlots.length = 0;
-    } else {
+    {
       // Single field or widely separated fields: query once per field.
       for (let i = 0, len = fieldsList.length; i < len; i++) {
         const field = fieldsList[i];
         if (!field || field.thermal) continue;
         const fm = fieldMetaByField.get(field);
-        if (hasQueryRadiusFn) queries++;
         if (!fm) continue;
+        queries++;
         gatherSingleField(sys, state, fm, hasCompactRocks, perFieldSlots);
         let fieldAffected = 0;
         const maxAffected = fm.maxAffected;

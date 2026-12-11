@@ -20,6 +20,9 @@ import {
   syncEntityTagsInIndex, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
   entityQueryVerifyEnabled, auditEntityQueries, bindTypeLaneSync,
 } from './entityQuery.js';
+import {
+  noteActivityEntityRetired, noteActivityEntitySpawned, noteActivityEntityTypeChangedForIndex,
+} from '../world/activityRuntime.js';
 
 // Tag lanes live on the entity index (index.byTag); the registry and query API are entityQuery.js.
 export { registerEntityTag, syncEntityTags } from './entityQuery.js';
@@ -470,6 +473,7 @@ export const core = {
       markEntityIndexSourceSynced(index, state.entityList);
       markDirty(state, e.id, DIRTY.MEMBERSHIP | DIRTY.POSE);
       publishPresentation('recordSpawn', e);
+      noteActivityEntitySpawned(state, e);
       bus.emit('entity:spawned', { id, type: e.type, entity: e });
       return e;
     };
@@ -512,6 +516,7 @@ export const core = {
           if(list[list.length-1]===entity)noteEntityListPush(list,entity);
           noteEntityMapAdd(entities,entity,false);
           publishPresentation('recordSpawn',entity);
+          noteActivityEntitySpawned(state,entity);
           if(current())bus.emit('entity:spawned',{id,type:entity.type,entity});
           return true;
         } catch(error){if(phase!=='committed' && !abortAttempted)abort();throw error;}
@@ -526,6 +531,7 @@ export const core = {
         deferredRemovalReasons.set(e, opts.reason);
       }
       e.alive = false;
+      noteActivityEntityRetired(state, e);
       if (opts && opts.immediate === true) {
         const hintedIndex = Number.isInteger(opts.index) ? opts.index : -1;
         const index = state.entityList[hintedIndex] === e
@@ -708,7 +714,7 @@ export const core = {
       // Force-kill command (missions/console).
       bus.on('entity:kill', ({ id, killerId }) => {
         const e = state.entities.get(id);
-        if (e && e.alive) { e.alive = false; e._killerId = killerId; }
+        if (e && e.alive) { e.alive = false; e._killerId = killerId; noteActivityEntityRetired(state, e); }
       }),
       bus.on('entity:spawnRequest', ({ spec }) => spawnEntity(spec)),
       bus.on('ship:appearanceChanged', ({ id }) => markEntityVisualChanged(id)),
@@ -813,6 +819,7 @@ export const core = {
     if (!e) return false;
     const wasSynced = entityIndexSourceSynced(state.entityIndex, list);
     e.alive = false;
+    noteActivityEntityRetired(state, e);
     clearEntityRuntime(e);
     this._publishPresentation?.('recordDestroy', e);
     markDirty(state, e.id, DIRTY.MEMBERSHIP);
@@ -859,6 +866,7 @@ export const core = {
       const e = list[i];
       if (!e) continue;
       e.alive = false;
+      noteActivityEntityRetired(state, e);
       clearEntityRuntime(e);
       this._publishPresentation?.('recordDestroy', e);
       markDirty(state, e.id, DIRTY.MEMBERSHIP);
@@ -1894,6 +1902,7 @@ export function syncEntityTypeLaneMembership(index, e) {
   syncEntityTagsInIndex(index, e);
   index.version++;
   index.classifiableVersion++;
+  noteActivityEntityTypeChangedForIndex(index, e);
 }
 bindTypeLaneSync(syncEntityTypeLaneMembership);
 
