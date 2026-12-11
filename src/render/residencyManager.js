@@ -12006,3 +12006,58 @@ export function runWorksPresentedFrame(gate, draw) {
     : worksPresentedFrameLinkedKeys([], observed);
   return { drew: true, linkedKeys };
 }
+
+
+import { MANIFEST_PASS_OFFSCREEN, manifestCoversBody, manifestEntryIdsForBody, manifestProofLedger, manifestStrict } from './contentManifest.js';
+
+/**
+ * The lean in-flight admission decision for one body. Returns
+ *   { owed: false, reason: 'proven' }      lean, and every program/buffer of the body's family
+ *                                          was proven at load on this context: no compile
+ *                                          slice, no residency work, draw it;
+ *   { owed: true, reason: 'legacy' }       lean is off: today's path, nothing recorded;
+ *   { owed: true, reason: 'no-family' }    the body's type has no manifest family (rocks in
+ *                                          their own lane, beacons, ...): today's path;
+ *   { owed: true, reason: 'unmanifested' } the manifest never named it: a miss (strict throws);
+ *   { owed: true, reason: 'unproven' }     named, but its load warm did not prove it: a miss.
+ * A miss runs today's guarded admission for that one body and wakes the residency service.
+ *
+ * `pass` is the program variant the flight world draws: the off-screen (linear, HDR graph)
+ * variant by default, since the presented world renders through bloom's render targets. A family
+ * proven only for the screen variant (the title-dwell warm compiles into the null target) is NOT
+ * proven for flight. Pass MANIFEST_PASS_SCREEN when the post route draws straight to the screen.
+ * `context` must be the token the feeders wrote under (precompile.manifestProofContextFor).
+ */
+export function leanFlightAdmission(entity, {
+  lean = false, ledger = manifestProofLedger(), pass = MANIFEST_PASS_OFFSCREEN, context,
+} = {}) {
+  if (lean !== true) return { owed: true, reason: 'legacy' };
+  const ids = manifestEntryIdsForBody(entity);
+  if (ids.length === 0) return { owed: true, reason: 'no-family' };
+  // The most specific named entry decides (an enemy's own hull, never a traffic hull that happens
+  // to share its ship id: the silhouette makes a different program family).
+  let named = null;
+  for (const id of ids) {
+    if (ledger.names(id)) { named = id; break; }
+  }
+  if (named !== null && ledger.isProven(named, context === undefined ? { pass } : { pass, context })) {
+    return { owed: false, reason: 'proven', entryId: named };
+  }
+  if (named === null) {
+    // Not in THIS run's manifest. The same coverage noteUnmanifestedFamily uses decides whether it
+    // is a true gap (no manifest anywhere names it) or a family another mode names that this run
+    // never proved.
+    if (!manifestCoversBody(entity)) {
+      if (manifestStrict()) {
+        throw new Error(`[contentManifest] body family "${ids[0]}" is not in the content manifest (strict)`);
+      }
+      ledger.noteMiss(ids[0], 'unmanifested');
+      return { owed: true, reason: 'unmanifested', entryId: ids[0] };
+    }
+    ledger.noteMiss(ids[0], 'unproven');
+    return { owed: true, reason: 'unproven', entryId: ids[0] };
+  }
+  ledger.noteMiss(named, 'unproven');
+  return { owed: true, reason: 'unproven', entryId: named };
+}
+

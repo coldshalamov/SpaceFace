@@ -1,3 +1,4 @@
+import { leanFlightAdmission } from '../src/render/residencyManager.js';
 // LEAN PASSES C2: everything a run can draw is proven behind the loading shell; in lean flight a
 // proven body owes no compile slice and no residency poll, and a miss is recorded (strict: thrown).
 import assert from 'node:assert/strict';
@@ -23,7 +24,6 @@ import {
   MANIFEST_PASS_SCREEN,
   adventureSectorManifest,
   createManifestProofLedger,
-  leanFlightAdmission,
   manifestEntryId,
   manifestEntryIdsForBody,
   manifestFamiliesForFeeder,

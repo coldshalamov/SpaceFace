@@ -1,3 +1,4 @@
+import { leanFlightAdmission } from './residencyManager.js';
 import * as timeEffectsModule from '../core/timeEffects.js';
 import { beginWorldFrame, getWorldFrame, noteWorldLayer, setWorldClockPublishTarget, worldPhase, worldTime } from './worldFrame.js';
 import { exposedWithVideoBrightness } from './brightness.js';
@@ -516,7 +517,6 @@ import {
   MANIFEST_PASS_OFFSCREEN,
   MANIFEST_PASS_SCREEN,
   contentManifestFor,
-  leanFlightAdmission,
   manifestProofIdsForWarmedBody,
   manifestProofLedger,
   noteUnmanifestedFamily,
