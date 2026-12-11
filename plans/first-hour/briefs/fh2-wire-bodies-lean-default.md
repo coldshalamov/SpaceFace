@@ -1,0 +1,7 @@
+# fh2-wire-bodies-lean-default: One body path
+
+- **Player gets:** Ships and rocks draw through one path; no default-off switch is left, so the opening load card can name required ships.
+- **Design call (lead, 12-11, BINDING):** `BODIES_LEAN_DEFAULT` (src/render/instanceLayer/leanBodies.js:42) is a default-off switch, which the rules forbid. Decide by test: turn it ON and run the lean path's tests and the Swarm and Adventure opening world-stills. If the lean archetype path is complete (tests pass, ships/rocks/wrecks still draw, nothing falls back through `fallbackKeys`), keep it, delete the switch, its env/storage override, `leanBodiesEnabled` and the old per-entity crowd path it replaces, and drop `BODIES_LEAN_DEFAULT` from test/fixtures/off-switch-baseline.json. If it is NOT complete, delete the lean path and its switch instead (leanBodies.js, the `renderer.js` walks, the archetype bank's bodies step) and rewrite the brief of fh2-engine-boot-save-input-43-load-card-required-ship-meshes against the live per-entity path. Either way exactly one path is left. Write which branch you took in the receipt.
+- **Files:** src/render/instanceLayer/leanBodies.js, src/render/sectorArchetypeBank.js, src/runtime/renderPath.js, src/render/renderer.js, test/fixtures/off-switch-baseline.json, test/instance-layer.test.mjs, plans/first-hour/briefs/fh2.engine-boot-save-input.43-load-card-required-ship-meshes.md.
+- **Look gate:** one world-still before and after (a hero ship with trim, a rock, a wreck); open both.
+- **Budget:** 90 minutes. **Tier:** 3.

@@ -7202,7 +7202,8 @@
       "src/render/instanceLayer/leanBodies.js",
       "src/render/renderer.js",
       "scripts/engine/instance-layer-bench.mjs",
-      "test/instance-layer.test.mjs"
+      "test/instance-layer.test.mjs",
+      "src/render/asteroidInstancePool.js"
     ],
     "dependsOn": [
       "fh2-engine-render-presented-reader",
@@ -8785,7 +8786,8 @@
     ],
     "dependsOn": [
       "fh2-engine-boot-save-input-09-programs-one-compile-gate",
-      "fh2-engine-render-archetype-load-step"
+      "fh2-engine-render-archetype-load-step",
+      "fh2-wire-bodies-lean-default"
     ],
     "budgetMin": 75,
     "wave": 4,
@@ -15110,7 +15112,8 @@
       "plans/first-hour/PERFORMANCE-PLAN.md"
     ],
     "dependsOn": [
-      "fh2-engine-render-post-graph-default"
+      "fh2-engine-render-post-graph-default",
+      "fh2-perf-composite-pass-merge"
     ],
     "budgetMin": 45,
     "wave": 2,
@@ -15791,7 +15794,7 @@
     "kind": "rebuild",
     "brief": "plans/first-hour/briefs/fh2-perf-program-table-live-veil.md",
     "lane": "render",
-    "seat": "lane",
+    "seat": "sonnet",
     "files": [
       "src/render/programCanon.js",
       "src/render/pipelineReadiness.js",
@@ -15948,5 +15951,99 @@
     "wave": 3,
     "playerValue": 3,
     "risk": 2
+  },
+  {
+    "area": "engine-render",
+    "side": "backend",
+    "lane": "render",
+    "seat": "lane",
+    "wave": 2,
+    "playerValue": 4,
+    "id": "fh2-engine-render-instance-table-feed-a1",
+    "title": "The rock pool is folded into the instance layer and deleted",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-engine-render-instance-table-feed-a1.md",
+    "files": [
+      "src/render/asteroidInstancePool.js",
+      "src/render/instanceLayer/instanceLayer.js",
+      "src/render/instanceLayer/tableFeed.js",
+      "src/render/renderer.js",
+      "test/instance-layer.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-instance-table-feed"
+    ],
+    "budgetMin": 90,
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5a1"
+  },
+  {
+    "area": "perf",
+    "side": "backend",
+    "lane": "render",
+    "seat": "lane",
+    "wave": 2,
+    "playerValue": 4,
+    "id": "fh2-perf-composite-pass-merge",
+    "title": "The final picture is one full-screen pass (composite, grade and present folded together)",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-composite-pass-merge.md",
+    "files": [
+      "src/render/post/spaceRenderGraph.js",
+      "src/render/post/postPresentation.js",
+      "src/render/post/postChainPlan.js",
+      "src/render/post/compositeSlowTime.js",
+      "test/render-graph-composite.test.mjs",
+      "plans/first-hour/PERFORMANCE-PLAN.md"
+    ],
+    "dependsOn": [],
+    "budgetMin": 90,
+    "risk": 2,
+    "perfStage": 3,
+    "perfSlot": "3c"
+  },
+  {
+    "area": "engine-render",
+    "side": "backend",
+    "lane": "render",
+    "seat": "lane",
+    "wave": 2,
+    "playerValue": 4,
+    "id": "fh2-wire-bodies-lean-default",
+    "title": "The lean body path is on or deleted: exactly one body path remains",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-wire-bodies-lean-default.md",
+    "files": [
+      "src/render/instanceLayer/leanBodies.js",
+      "src/render/sectorArchetypeBank.js",
+      "src/runtime/renderPath.js",
+      "src/render/renderer.js",
+      "test/fixtures/off-switch-baseline.json",
+      "test/instance-layer.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 90,
+    "risk": 3,
+    "perfStage": 4,
+    "perfSlot": "4z"
+  },
+  {
+    "area": "engine-render",
+    "side": "backend",
+    "lane": "render",
+    "seat": "lane",
+    "wave": 2,
+    "playerValue": 2,
+    "id": "fh2-wire-live-sector-cook-fixture",
+    "title": "live-sector-cook-owner-runtime tests green: fixture carries heliosArrivalFraming",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-wire-live-sector-cook-fixture.md",
+    "files": [
+      "test/live-sector-cook-owner-runtime.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 25,
+    "risk": 1
   }
 ]
