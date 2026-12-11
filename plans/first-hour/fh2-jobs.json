@@ -15484,5 +15484,77 @@
     "wave": 3,
     "playerValue": 1,
     "risk": 1
+  },
+  {
+    "id": "fh2-gap-pool-caps-render",
+    "title": "Render pools (debris, decals, particles) register in the one cap table",
+    "area": "gap",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-gap-pool-caps-render.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/floorMarks.js",
+      "src/render/vfx/gpuParticlePool.js",
+      "src/render/vfx/fragmentFamilies.js",
+      "src/render/vfx/quarksSystem.js",
+      "test/gap-pool-caps-render.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-gap-pool-caps-table"
+    ],
+    "budgetMin": 80,
+    "wave": 2,
+    "playerValue": 2,
+    "risk": 2,
+    "perfStage": 4
+  },
+  {
+    "id": "fh2-engine-render-residency-wallets-migrate",
+    "title": "The render frame-task lane and paced/forced wallets become one budget owned by the residency manager",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.residency-wallets-migrate.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/residencyManager.js",
+      "src/render/renderer.js",
+      "src/core/frameTaskScheduler.js",
+      "test/residency-one-owner.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-residency-sector-enter-wallets"
+    ],
+    "budgetMin": 90,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 3,
+    "perfStage": 4
+  },
+  {
+    "id": "fh2-feel-environment-delete-law-only-rooms-door-rest",
+    "title": "The two cut side rooms and the dead door-switch test leave the Swarm route",
+    "area": "feel-environment",
+    "side": "look",
+    "kind": "delete",
+    "brief": "plans/first-hour/briefs/fh2.feel-environment.delete-law-only-rooms-door-rest.md",
+    "lane": "screens",
+    "seat": "ember",
+    "files": [
+      "src/data/survivalWaves.js",
+      "src/systems/swarmArena.js",
+      "src/systems/survivalArena.js",
+      "src/ui/survivalHud.js",
+      "src/data/combatLabSetups.js",
+      "test/swarm-first-run-1.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 50,
+    "wave": 2,
+    "playerValue": 2,
+    "risk": 2
   }
 ]
