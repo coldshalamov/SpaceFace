@@ -6,6 +6,13 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 23:55: a commit tag means "landed".** `fh2-status` counts any commit carrying `[fh2:<id>]` as that job landed.
+  - A commit that only adds or edits a brief or a jobs.json entry must NOT carry the tag. One did, and the Mule ram
+    and Pelican lane wiring silently counted as done; it is back as `fh2-wire-hull-params`.
+  - Run every test and sim gate through `own-tree`, never in the bare working tree: other builders' half-finished
+    edits crash it.
+  - check:sim and all 17 behaviour-lock replays are green at HEAD (23:55).
+
 - **12-10 23:15: OWNER: "continue running through all our build plans with agentic review pipeline and don't leave
   anything un-wired, just march forwards until you have the completed game".**
   - **March.** Managers run until the open list is empty. A skipped or reverted job still needs finishing: write
