@@ -6,6 +6,26 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 23:15: OWNER: "continue running through all our build plans with agentic review pipeline and don't leave
+  anything un-wired, just march forwards until you have the completed game".**
+  - **March.** Managers run until the open list is empty. A skipped or reverted job still needs finishing: write
+    its changed approach into the brief and pick it up again later in the run. Leave a job blocked only on a
+    `dependsOn` that is still open.
+  - **Wired-in is a review gate, every tier.** Before landing, the manager answers in the log line: *where does the
+    player meet this on the default launch?* Name the screen, door, round or system tick.
+    - Built but unreached, behind a switch, a second path left alive, or a module with no live importer means
+      the job is NOT done: one fix round, then revert.
+    - A "PARTIAL" landing must name the follow-up job id it created in `fh2-jobs.json` (with a brief), so the
+      rest gets built too.
+  - **The built-but-off catalog joins the pool.** `plans/first-hour/catalog/built-but-off.md` rows whose plan job
+    is landed or missing are work. The lead's hourly wiring audit turns each one still off into a job in
+    `fh2-jobs.json` with a brief. Managers take them like any other job (sim rows to P/S, render rows to R/U).
+  - **The lead's hourly pipeline:**
+    - push master;
+    - full check:sim, then re-record goldens when the moves are intended ports;
+    - a wiring audit over the last hour's landed commits;
+    - findings become fix jobs, and dead managers are relaunched.
+
 - **12-10 18:10: EVENING RUN. OWNER: "use 6.1 terra in codex, and ember to finish all the plans starting with the
   perf work".** The checkpoint shipped to the web at 2e4c883e039. The 16:00 cutoff and the checkpoint bank lists
   below are void; the pool is now **every open job** in `fh2-status.mjs --json`.
