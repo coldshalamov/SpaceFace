@@ -145,6 +145,35 @@ test('the yard materializes charted beside Helios with free throwables, a crushe
   assert.equal(HELIOS_PRACTICE_YARD, YARD);
 });
 
+test('a new pilot at the Helios opening seat hears the hail once, before the yard materializes', () => {
+  // The real Adventure opening seat, read from the sector data the new-game boot uses.
+  const helios = Object.values(SECTORS).find((s) => s.id === YARD.sectorId);
+  assert.deepEqual(
+    { x: helios.openingSeat.x, z: helios.openingSeat.z },
+    { x: 1280, z: -560 },
+    'the authored Helios opening seat',
+  );
+  const seatDistance = Math.hypot(helios.openingSeat.x - YARD.center.x, helios.openingSeat.z - YARD.center.z);
+  assert.ok(seatDistance > YARD.materializeRadius, 'the seat sits outside the rack scope');
+  assert.ok(seatDistance <= YARD.hailRadius, 'the seat sits inside hail range');
+
+  const f = fixture({ playerPos: { ...helios.openingSeat } });
+  assert.equal(f.popupsFrom(YARD.hail.sender).length, 0, 'no hail before the tick speaks');
+  f.tick();
+  f.tick();
+  f.tick();
+  assert.equal(f.popupsFrom(YARD.hail.sender).length, 1, 'hail spoken once at the opening seat');
+  assert.match(f.popupsFrom(YARD.hail.sender)[0].text, /south-east of the starter seam/);
+  assert.equal(f.bodies().length, 0, 'nothing spawns at the seat');
+  assert.equal(f.sys.diagnostics().materialized, false);
+
+  // Flying in materializes the rack, but the hail does not repeat.
+  f.player.pos = { x: YARD.center.x - 550, z: YARD.center.z };
+  f.tick();
+  assert.equal(f.bodies().length, YARD.throwables.length, 'the rack appears on approach');
+  assert.equal(f.popupsFrom(YARD.hail.sender).length, 1, 'still one hail');
+});
+
 test('the crusher eats released throwables, spares held ones, and the rack refills', () => {
   const f = fixture();
   f.tick();

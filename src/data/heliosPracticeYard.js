@@ -35,6 +35,10 @@ export const HELIOS_PRACTICE_YARD = Object.freeze({
   // The yard materializes when a pilot is genuinely approaching (scope range), so a
   // deterministic replay that never comes near pays nothing and spawns nothing.
   materializeRadius: 700,
+  // The hail reaches farther than the objects do: the opening seat (1280,-560) is
+  // ~808 WU from the centre, outside materializeRadius, so a new pilot must hear
+  // the directions at the seat before anything spawns.
+  hailRadius: 1000,
   // A body fed to the crusher (or lost by violence / drift) is back on the rack
   // this long after it goes.
   respawnDelayS: 4,

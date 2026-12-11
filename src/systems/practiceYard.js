@@ -17,7 +17,9 @@
 // shot, crushed or drifted-away bodies are back on the rack after respawnDelayS.
 //
 // The yard materializes only when the pilot is approaching (materializeRadius),
-// so sectors and replays that never come near spawn nothing and pay nothing.
+// so sectors and replays that never come near spawn nothing and pay nothing. The
+// hail reaches hailRadius — past the opening seat — so a new pilot hears where
+// the yard is before the rack appears.
 import { HELIOS_PRACTICE_YARD, practiceYardMouthCenter, practiceYardSlotPos } from '../data/heliosPracticeYard.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
@@ -161,6 +163,19 @@ export function createPracticeYard() {
       if (!p) return false;
       return Math.hypot(p.pos.x - YARD.center.x, p.pos.z - YARD.center.z) <= YARD.materializeRadius;
     },
+    _withinHailRadius(state) {
+      const p = this._player(state);
+      if (!p) return false;
+      return Math.hypot(p.pos.x - YARD.center.x, p.pos.z - YARD.center.z) <= YARD.hailRadius;
+    },
+    _fireHailOnce() {
+      if (this._hailed) return;
+      this._hailed = true;
+      this._say('practiceYard_hail', YARD.hail.sender, YARD.hail.text, 12);
+    },
+    _hailIfInRange(state) {
+      if (!this._hailed && this._withinHailRadius(state)) this._fireHailOnce();
+    },
     _say(id, sender, text, ttl = 8) {
       this.bus?.emit?.('comms:popup', { id, sender, category: 'traffic', text, ttl, persist: false });
     },
@@ -218,10 +233,7 @@ export function createPracticeYard() {
       this._materialized = true;
       this._ensureCrusherProp();
       this._housekeep(this._now());
-      if (first && !this._hailed) {
-        this._hailed = true;
-        this._say('practiceYard_hail', YARD.hail.sender, YARD.hail.text, 12);
-      }
+      if (first) this._fireHailOnce();
     },
     _ensureCrusherProp() {
       if (this._crusherPropId != null) return;
@@ -322,6 +334,9 @@ export function createPracticeYard() {
         return;
       }
       if (!this._nearYard(s)) {
+        // Beyond the rack but within earshot (the opening seat sits here):
+        // hail once, spawn nothing.
+        this._hailIfInRange(s);
         if (this._materialized) this._drop();
         return;
       }
