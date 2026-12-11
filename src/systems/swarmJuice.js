@@ -22,6 +22,12 @@
 //   swarm:masteryStamp { id, text, wave, hero } — fh2-feel-verbs-mastery-marks: the once-ever
 //                      `feat:earned` receipt (achievements store) forwarded for the six verb
 //                      firsts only; chain_25/clean_round earn silently here
+//   swarm:lineTechniqueNear { id, name, text, wave } — fh2-u-line-techniques: a near-miss on a
+//                      named Line technique (Sling, Pendulum dodge, Reel-shot, Hammer, Whip);
+//                      the HUD's one-line card, at most once per run and never once learned
+//   swarm:masteryStamp { technique:true, techniqueId } — the same stamp surface, fired when a
+//                      technique is actually done (once per run here; the HUD marks it learned
+//                      ever and the card never shows again)
 //   swarm:rankUp       { entityId, id, rank, family } — fh2-feel-verbs-rank-up-moment: a power
 //                      card was taken; the render owner flares the hull in the family's colour
 //                      (250 ms, hullHitFlash) and the word path below stencils the card's name
@@ -142,6 +148,35 @@ export const SWARM_MASTERY_STAMPS = Object.freeze({
 });
 
 /**
+ * fh2-u-line-techniques — the five named Line techniques (CX-107 copy). `how` is the one-line
+ * card's teaching clause; the card itself reads `<name> · <how>`. Detection rides the existing
+ * receipts below and never writes physics: the rope never refuses, and no technique pays a bonus
+ * here — a done technique only earns its name (the mastery stamp surface).
+ *   sling           deliberate release at the swing's apex (rateRelease's releasedAtApex)
+ *   pendulum_dodge  latched under a live ai:telegraph, then a real swing release, undamaged
+ *   reel_shot       reeled in hard, released close-in as a swing
+ *   hammer          a lighter body orbited a full turn, released fast
+ *   whip            a still-latched mass strikes solid (tether:whipImpact, not slung)
+ */
+export const SWARM_LINE_TECHNIQUES = Object.freeze({
+  sling: Object.freeze({ name: 'SLING', how: 'Release on the curve to keep the speed.' }),
+  pendulum_dodge: Object.freeze({ name: 'PENDULUM DODGE', how: 'Swing through it.' }),
+  reel_shot: Object.freeze({ name: 'REEL-SHOT', how: 'Reel in, let go late.' }),
+  hammer: Object.freeze({ name: 'HAMMER', how: 'Spin it, then let go.' }),
+  whip: Object.freeze({ name: 'WHIP', how: 'A slack Line bites.' }),
+});
+/** A latch this soon after an `ai:telegraph` tell counts as latched under it (the tell's own window). */
+export const SWARM_LINE_TELEGRAPH_WINDOW_S = 3;
+/** Hammer: a full turn read off per-tick samples (2π minus the first sample's blind arc). */
+const LINE_HAMMER_FULL_TURN_RAD = Math.PI * 2 - 0.5;
+const LINE_HAMMER_NEAR_RAD = Math.PI * 0.9;
+/** Hammer: the released body's relative tangential speed — a spin at walking pace is a tow. */
+const LINE_HAMMER_MIN_TANGENTIAL = 30;
+/** Reel-shot: net reel-in (wu) and close-in release (fraction of the latch length) that count. */
+const LINE_REEL_MIN_WU = 15;
+const LINE_REEL_CLOSE_FRACTION = 0.55;
+
+/**
  * The non-hero stamp's quiet cue. The brief names `sfx_mastery_stamp`, but that recipe and its
  * asset were deleted in gate18 (be52d63) because no event fired it then — the feat event exists
  * now, the recipe does not come back in this job's files, so the stamp rides the existing quiet
@@ -234,6 +269,18 @@ export const swarmJuice = {
     // curve-32 — a named pair's first combination this run (runSession emits run:comboSeen
     // { id, name } once per combo per run); the word surface below stencils the pair name.
     this._unsubs.push(this.bus.on('run:comboSeen', (p) => this._onComboSeen(p)));
+    // fh2-u-line-techniques — the five named techniques read the Line's own receipts:
+    // latch/attach (mass ratio, rest length), reel (net drawn in), the telegraph tell, the
+    // rated deliberate release, and the whip-impact payoff. Ungated by ruleset like the
+    // mastery stamps: a technique is the same move in Swarm and in Adventure.
+    this._unsubs.push(this.bus.on('tether:attached', (p) => this._onLineAttached(p)));
+    this._unsubs.push(this.bus.on('tether:latched', (p) => this._onLineLatched(p)));
+    this._unsubs.push(this.bus.on('tether:reel', (p) => this._onLineReel(p)));
+    this._unsubs.push(this.bus.on('tether:releaseRated', (p) => this._onLineReleaseRated(p)));
+    this._unsubs.push(this.bus.on('tether:broken', (p) => this._onLineBroken(p)));
+    this._unsubs.push(this.bus.on('tether:broke', (p) => this._onLineBroken(p)));
+    this._unsubs.push(this.bus.on('tether:whipImpact', (p) => this._onLineWhipImpact(p)));
+    this._unsubs.push(this.bus.on('ai:telegraph', () => this._onLineTelegraph()));
     this._unsubs.push(this.bus.on('run:started', () => this._reset()));
     this._unsubs.push(this.bus.on('run:ended', () => this._reset()));
   },
@@ -250,6 +297,9 @@ export const swarmJuice = {
   update(_dt, state) {
     const st = state || this.state;
     this._flushKillWord(st.tick);
+    // The hammer's orbit is read tick-by-tick off the live pair (no bus receipt carries the
+    // swept angle); sampled in both doors, and a no-op unless a player latch is being timed.
+    this._sampleLineSwing(st);
     const run = liveSwarmRun(st);
     if (!run) {
       if (this._cueQueue) this._cueQueue.length = 0; // a tally tick never outlives its run
@@ -301,6 +351,10 @@ export const swarmJuice = {
     this._crushPending = new Map();  // entityId -> { toyId, tick } for a kernel-held (deferred) bite only
     this._masteryStampsSeen = new Set(); // feat ids already stamped this run (store dedupes once-ever)
     this._comboWordsSeen = new Set(); // combo ids already stencilled this run (runSession dedupes too)
+    this._lineLatch = null; // fh2-u-line-techniques: the latch being timed (see _onLineAttached)
+    this._lineNearSeen = new Set(); // technique ids already carded this run
+    this._lineStampsSeen = new Set(); // technique ids already stamped this run
+    this._lastTelegraphAt = -Infinity; // sim time of the last ai:telegraph tell
   },
 
   _onKilled(payload) {
@@ -512,6 +566,10 @@ export const swarmJuice = {
       this._lastHitterAt = simTimeOf(this.state);
     }
     if (Number(payload.hullDamage) > 0) this._hullLost = true;
+    // A pendulum dodge that took the hit was not a dodge — the latch timer reads it at release.
+    if (this._lineLatch && (Number(payload.hullDamage) > 0 || payload.shieldHit === true)) {
+      this._lineLatch.tookDamage = true;
+    }
   },
 
   /**
@@ -820,6 +878,185 @@ export const swarmJuice = {
       cause: 'combo',
       atS: simTimeOf(st) + IMPACT_CHAIN.wordS,
     });
+  },
+
+  // --- fh2-u-line-techniques: five named Line techniques, judged off the Line's own receipts --
+  // Nothing here writes physics or pays a bonus: a technique earns its name only. A plain throw
+  // (a tow/radial rated release, a slung impact) names nothing — every detector below needs the
+  // swing, the reel, the full spin, the tell, or the still-latched strike it is named for.
+
+  _lineLive() {
+    return !!this.state && impactFeedbackLive(this.state);
+  },
+
+  _lineWave() {
+    const run = this.state && this.state.run;
+    return run && Number.isFinite(run.wave) ? run.wave : null;
+  },
+
+  _lineIsPlayer(id) {
+    const pid = this.state && this.state.playerId;
+    return pid == null || id == null || id === pid;
+  },
+
+  _newLineLatch(p, massRatio) {
+    const now = simTimeOf(this.state);
+    return {
+      targetId: p.targetId,
+      at: now,
+      massRatio: Number.isFinite(massRatio) ? massRatio : null,
+      initialRestLength: Number.isFinite(p.restLength) && p.restLength > 0 ? p.restLength : null,
+      netReeled: 0,
+      sweptRad: 0,
+      lastAngle: null,
+      telegraphLatch: now - (this._lastTelegraphAt ?? -Infinity) <= SWARM_LINE_TELEGRAPH_WINDOW_S,
+      tookDamage: false,
+    };
+  },
+
+  _onLineTelegraph() {
+    if (!this._lineLive()) return;
+    this._lastTelegraphAt = simTimeOf(this.state);
+  },
+
+  _onLineAttached(p) {
+    if (!p || p.targetId == null || !this._lineLive() || !this._lineIsPlayer(p.actorId)) return;
+    this._lineLatch = this._newLineLatch(p, null);
+  },
+
+  _onLineLatched(p) {
+    if (!p || p.targetId == null || !this._lineLive()) return;
+    // The player's own latch names its source (tetherGameplay); a flail side-catch does not and
+    // is not the timed latch. A source-less receipt only enriches a latch already timed.
+    const timed = this._lineLatch && this._lineLatch.targetId === p.targetId;
+    if (!timed && !this._lineIsPlayer(p.sourceId)) return;
+    if (!timed) {
+      if (p.sourceId == null) return;
+      this._lineLatch = this._newLineLatch(p, p.massRatio);
+      return;
+    }
+    if (Number.isFinite(p.massRatio)) this._lineLatch.massRatio = p.massRatio;
+  },
+
+  _onLineReel(p) {
+    if (!p || !this._lineLatch || p.targetId !== this._lineLatch.targetId
+      || !this._lineIsPlayer(p.actorId)) return;
+    const before = Number(p.before);
+    const after = Number(p.after);
+    if (Number.isFinite(before) && Number.isFinite(after)) this._lineLatch.netReeled += before - after;
+  },
+
+  _onLineBroken(p) {
+    if (!p || !this._lineLatch || p.targetId !== this._lineLatch.targetId) return;
+    if (!this._lineIsPlayer(p.actorId ?? p.ownerId)) return;
+    this._lineLatch = null;
+  },
+
+  /** Accumulate the pair's swept angle while latched (the hammer's full turn). */
+  _sampleLineSwing(st) {
+    const rec = this._lineLatch;
+    if (!rec || !st || !impactFeedbackLive(st)) return;
+    const entities = st.entities;
+    if (!entities || typeof entities.get !== 'function' || st.playerId == null) return;
+    const player = entities.get(st.playerId);
+    const target = entities.get(rec.targetId);
+    if (!player?.pos || !target?.pos) return;
+    const dx = target.pos.x - player.pos.x;
+    const dz = target.pos.z - player.pos.z;
+    if (!(Math.hypot(dx, dz) > 1e-6)) return;
+    const angle = Math.atan2(dz, dx);
+    if (rec.lastAngle != null) {
+      let swept = angle - rec.lastAngle;
+      while (swept > Math.PI) swept -= Math.PI * 2;
+      while (swept < -Math.PI) swept += Math.PI * 2;
+      rec.sweptRad += swept;
+    }
+    rec.lastAngle = angle;
+  },
+
+  _nearLineTechnique(id) {
+    if (!this._lineNearSeen) this._lineNearSeen = new Set();
+    if (this._lineNearSeen.has(id)) return;
+    this._lineNearSeen.add(id);
+    const def = SWARM_LINE_TECHNIQUES[id];
+    this._emit('swarm:lineTechniqueNear', {
+      id, name: def.name, text: `${def.name} · ${def.how}`, wave: this._lineWave(),
+    });
+  },
+
+  _stampLineTechnique(id) {
+    if (!this._lineStampsSeen) this._lineStampsSeen = new Set();
+    if (this._lineStampsSeen.has(id)) return;
+    this._lineStampsSeen.add(id);
+    const def = SWARM_LINE_TECHNIQUES[id];
+    this._emit('swarm:masteryStamp', {
+      id: `line_${id}`,
+      text: def.name,
+      wave: this._lineWave(),
+      hero: false,
+      technique: true,
+      techniqueId: id,
+    });
+    this._emit('audio:cue', { ...SWARM_MASTERY_STAMP_CUE });
+  },
+
+  /**
+   * The rated release judges four of the five. Done takes the most specific move first
+   * (hammer's full spin, then the close-in reel, then the swing through the tell, then the
+   * generic apex sling); a near-miss names the same specific gesture that fell short. One
+   * release names at most one technique. A break or target loss (deliberate === false) is
+   * rated for evidence only and names nothing — it also ends the timed latch.
+   */
+  _onLineReleaseRated(p) {
+    if (!p || p.targetId == null) return;
+    if (!this._lineLive() || !this._lineIsPlayer(p.sourceId)) return;
+    const rec = this._lineLatch && this._lineLatch.targetId === p.targetId ? this._lineLatch : null;
+    if (this._lineLatch && !rec) this._lineLatch = null; // a release for another body ends the timing
+    if (p.deliberate !== true) {
+      this._lineLatch = null;
+      return;
+    }
+    const vt = Math.abs(Number(p.tangentialSpeed) || 0);
+    const score = Number.isFinite(p.releaseScore) ? p.releaseScore : 0;
+    const swingy = p.technique === 'swing' && score >= 0.35;
+    const player = this.state.entities && typeof this.state.entities.get === 'function'
+      && this.state.playerId != null ? this.state.entities.get(this.state.playerId) : null;
+    const playerMass = Number(player?.mass) || Number(player?.physicsBody?.mass) || null;
+    const massRatio = rec && Number.isFinite(rec.massRatio) ? rec.massRatio
+      : (playerMass > 0 && Number.isFinite(p.tonnageU) ? p.tonnageU / playerMass : null);
+    const lighter = massRatio != null && massRatio < 1;
+    const swept = rec ? Math.abs(rec.sweptRad) : 0;
+    const reeledHard = !!rec && rec.netReeled >= LINE_REEL_MIN_WU;
+    const closeIn = !!rec && rec.initialRestLength > 0
+      && Number.isFinite(p.distance) && p.distance <= rec.initialRestLength * LINE_REEL_CLOSE_FRACTION;
+
+    let done = null;
+    let near = null;
+    if (lighter && swept >= LINE_HAMMER_FULL_TURN_RAD && vt >= LINE_HAMMER_MIN_TANGENTIAL) done = 'hammer';
+    else if (reeledHard && closeIn && swingy) done = 'reel_shot';
+    else if (rec && rec.telegraphLatch && !rec.tookDamage && swingy) done = 'pendulum_dodge';
+    else if (p.releasedAtApex === true) done = 'sling';
+
+    if (!done) {
+      if (lighter && swept >= LINE_HAMMER_NEAR_RAD) near = 'hammer';
+      else if (reeledHard && !swingy) near = 'reel_shot';
+      else if (rec && rec.telegraphLatch && !swingy) near = 'pendulum_dodge';
+      else if (swingy && Number(p.maxAngularSpeedSinceLatch) >= 0.45) near = 'sling';
+    }
+
+    this._lineLatch = null;
+    if (done) this._stampLineTechnique(done);
+    else if (near) this._nearLineTechnique(near);
+  },
+
+  /**
+   * Whip: the shipped whip-impact receipt, still on the line. A slung (already released) mass
+   * striking is the plain throw the impact layer already names — it is not a whip.
+   */
+  _onLineWhipImpact(p) {
+    if (!p || !this._lineLive() || p.slung === true) return;
+    if (p.rating === 'solid' || p.rating === 'crushing') this._stampLineTechnique('whip');
+    else if (p.rating === 'glance') this._nearLineTechnique('whip');
   },
 
   _onChain(payload) {

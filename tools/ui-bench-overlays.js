@@ -97,6 +97,51 @@ KINDS.set('swarm-combo', async (B) => {
   return popup ? `combo stencil up (${combo.name})` : 'combo stencil did not show';
 });
 
+KINDS.set('swarm-line-technique', async (B) => {
+  // fh2-u-line-techniques: a reeled-in flat release earns the REEL-SHOT near-miss card, and a
+  // still-latched solid whip strike earns the WHIP stamp — both fed the way the game feeds
+  // them (tether receipts into the live swarmJuice detector, drawn by swarmJuiceHud).
+  const hud = await juice(B);
+  const { swarmJuice } = await import('../src/systems/swarmJuice.js');
+  const p = B.state.playerId;
+  swarmJuice.init({ state: B.state, bus: B.bus, helpers: {} });
+  B.release(() => swarmJuice.destroy());
+  B.bus.emit('tether:attached', {
+    actorId: p, ownerId: p, targetId: 9104, targetGeneration: 1, attachmentId: 11,
+    attachmentDefId: 'massline', restLength: 200,
+  });
+  B.bus.emit('tether:latched', { sourceId: p, targetId: 9104, massRatio: 2, type: 'massline', context: 'nearby' });
+  B.bus.emit('tether:reel', { actorId: p, targetId: 9104, attachmentId: 11, before: 200, after: 150 });
+  B.bus.emit('tether:reel', { actorId: p, targetId: 9104, attachmentId: 11, before: 150, after: 100 });
+  B.bus.emit('tether:releaseRated', {
+    targetId: 9104, sourceId: p, targetGeneration: 1, deliberate: true,
+    classification: 'messy', technique: 'radial', releaseScore: 0.2, speedReadiness: 0.3,
+    radialSpeed: 60, tangentialSpeed: 10, angularSpeed: 0.1, distance: 100, restLength: 100,
+    strain: 0.2, playerSpeed: 60, maxTangentialSpeedSinceLatch: 12,
+    maxAngularSpeedSinceLatch: 0.1, releasedAtApex: false, tonnageU: 200, load: 0.2,
+  });
+  // Re-latch for the whip strike (the release above ended that latch).
+  B.bus.emit('tether:attached', {
+    actorId: p, ownerId: p, targetId: 9104, targetGeneration: 1, attachmentId: 12,
+    attachmentDefId: 'massline', restLength: 120,
+  });
+  B.bus.emit('tether:whipImpact', {
+    targetId: 9104, victimId: 9105, relSpeed: 70, massSpeed: 65, mass: 50, momentum: 3250,
+    slung: false, severity: 0.74, rating: 'solid', tick: B.state.tick, time: B.state.simTime,
+  });
+  advance(B, 0.35);
+  hud.update(0.35, B.state);
+  const card = document.querySelector('#hud .sf-sj__techcard');
+  const stamp = document.querySelector('#hud .sf-sj__stamp');
+  if (card && !card.hidden) B.el(card);
+  else if (stamp && !stamp.hidden) B.el(stamp);
+  const cardUp = !!card && !card.hidden;
+  const stampUp = !!stamp && !stamp.hidden;
+  return cardUp || stampUp
+    ? `line technique card ${cardUp ? 'up' : 'down'} (${card?.textContent || '-'}) · stamp ${stampUp ? 'up' : 'down'} (${stamp?.textContent || '-'})`
+    : 'line technique card and stamp did not show';
+});
+
 KINDS.set('swarm-chain', async (B) => {
   const hud = await juice(B);
   B.bus.emit('swarm:chain', { chain: 12, best: 24, cause: 'rock', step: 3, at: 1, wave: 4 });
