@@ -19,7 +19,7 @@ import { mayRapierIslandSleep, shouldSkipSleepingKinematics } from '../src/core/
 import { npcFlightNeedsCommand } from '../src/systems/flightV3.js';
 import { core } from '../src/core/coreSystem.js';
 import { beacons } from '../src/systems/beacons.js';
-import { createPipelineAdmissionTracker } from '../src/render/pipelineReadiness.js';
+import { createPipelineAdmissionTracker, installAfterPresentCompileDrain } from '../src/render/pipelineReadiness.js';
 import {
   applySnapshotPoseToMesh,
   createSnapshotFence,
@@ -358,20 +358,19 @@ test('still NPCs do not need a flight command; live intent or residual motion do
   }), true, 'aiming a parked hull still needs a command');
 });
 
-test('hitch compile waits for leftover sim and sleeping islands skip extra WASM', () => {
-  // One loop order: the sim always runs before the picture, and compile only after both. Every
-  // callback offers the drain what truly remains of it (sim included), never the nominal budget.
-  // Observed on the surviving presentation owner so the contract survives its next rewrite.
+test('hitch compile waits for the picture and sleeping islands skip extra WASM', async () => {
+  // Simulation and picture precede the background pipeline admission.
   const frames = [];
   const order = [];
-  const drains = [];
+  const tracker = createPipelineAdmissionTracker((subjects) => { order.push(...subjects); }, { deferAutoFlush: () => true });
+  const pending = tracker.compile('compile');
   let now = 0;
   const state = {
     mode: 'flight', timeScale: 1, accumulator: 0, simTime: 0, tick: 0, ui: {},
-    // Production installs no drainAfterPresentCompile callback today; the follow-up job fh2-wire-drain-after-present-compile owns wiring it, so this stub is not proof of production wiring.
-    render: { displayHz: 60, drainAfterPresentCompile(arg) { drains.push(arg.leftoverMs); } },
+    render: { displayHz: 60 },
     settings: { video: { frameCap: 30, vsync: true } },
   };
+  installAfterPresentCompileDrain(state.render, tracker);
   const simulation = {
     advance() {
       order.push('sim');
@@ -395,10 +394,10 @@ test('hitch compile waits for leftover sim and sleeping islands skip extra WASM'
   try {
     frames.shift()(now += 1000 / 60);
     assert.deepEqual(order.slice(0, 2), ['sim', 'draw'], 'one order: the sim advances before the picture');
-    assert.equal(drains.length, 1, 'a presented frame arms exactly one compile drain');
-    assert.ok(Number.isFinite(drains[0]) && drains[0] >= 0, 'the drain gets the honest frame remainder');
+    await pending;
+    assert.deepEqual(order.slice(0, 3), ['sim', 'draw', 'compile'], 'compile runs after the picture');
     frames.shift()(now += 1000 / 60);
-    assert.equal(drains.length, 1, 'a cap-skipped frame never feeds the drain');
+    assert.equal(order.filter((item) => item === 'compile').length, 1);
   } finally { loop.close(); }
   const owner = fs.readFileSync(path.join(ROOT, 'src/core/sg02DynamicBodyOwner.js'), 'utf8');
   // Ledger D78 close, 2026-09-27: the sleeping-island CPU skip this pin awaited IS LANDED —

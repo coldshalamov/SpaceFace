@@ -634,6 +634,7 @@ import {
   openingFirstPictureIsReady,
   openingLoadingModeResetAction,
   createPipelineAdmissionTracker,
+  installAfterPresentCompileDrain,
   prepareMobileOpeningFirstPicture,
   assertMobileOpeningGraphicsHealthy,
   createSlicedYield,
@@ -8203,7 +8204,7 @@ const RENDER_STATE_REFERENCE_KEYS = Object.freeze([
   'yieldToNextPresent', 'prepareOpeningFirstPicture',
   'captureOpeningSubmissionPlan', 'drainOpeningSubmissionPlan', 'captureOpeningPipelinePlan',
   'drainOpeningPipelinePlan', 'captureOpeningGpuResidencyPlan', 'drainOpeningGpuResidencyPlan',
-  'resumeDeferredPipelineAdmissions', 'compileCurrentPipelines', 'pendingPipelineAdmissions',
+  'resumeDeferredPipelineAdmissions', 'compileCurrentPipelines', 'pendingPipelineAdmissions', 'drainAfterPresentCompile',
   'authoredVisualReadiness', 'openingAuthoredQueueDiagnostics',
   'preparePostOpeningPipelines', 'prepareOpeningGpuResources', 'retryAuthoredPartLibrary',
   'startupGpuResidency', 'rockSurfaceLibraryReady', 'rockFamilyLibraryReady', 'creatureSkinLibraryReady', 'planetDetailLibraryReady', 'authoredPartLibraryReady',
@@ -11999,6 +12000,9 @@ export const render = {
       onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
       getLastPresentDtMs: () => state.render && state.render.lastPresentDtMs,
     });
+    const compileDrainRenderState = state.render;
+    installAfterPresentCompileDrain(compileDrainRenderState, pipelineAdmissions,
+      () => rendererGenerationIsActive() && state.render === compileDrainRenderState);
     const assertResidencyOwnerActive = (subject, admissionOptions) => {
       if (typeof admissionOptions.isActive === 'function' && admissionOptions.isActive(subject) !== true) {
         // Owner-inactive is the admission design's expected-supersede class: AbortError is how

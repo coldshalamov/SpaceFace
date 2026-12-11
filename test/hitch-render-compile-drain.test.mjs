@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBackgroundDrainDispatcher } from '../src/render/compilePresentSlice.js';
+import { createPipelineAdmissionTracker, installAfterPresentCompileDrain } from '../src/render/pipelineReadiness.js';
 import { createPresentationRunner } from '../src/core/loop.js';
 
 test('background drain dispatcher never runs in the arming turn and coalesces while armed', async () => {
@@ -17,19 +18,20 @@ test('background drain dispatcher never runs in the arming turn and coalesces wh
   assert.deepEqual(events, ['arming-turn', 'drain', 'drain']);
 });
 
-test('the render compile drain is armed from a presented frame and never from a capped one', () => {
+test('installed readiness drain compiles one queued subject after each presented frame', async () => {
   const frames = [];
-  const drains = [];
+  const compiled = [];
+  const tracker = createPipelineAdmissionTracker((subjects) => { compiled.push(...subjects); }, { deferAutoFlush: () => true });
+  const pending = ['a', 'b', 'c'].map((subject) => tracker.compile(subject));
   let now = 0;
   let drew = 0;
   const state = {
     mode: 'flight', timeScale: 1, accumulator: 0, simTime: 0, ui: {},
-    render: {
-      displayHz: 60,
-      drainAfterPresentCompile(arg) { drains.push(arg.leftoverMs); },
-    },
+    render: { displayHz: 60 },
     settings: { video: { frameCap: 30, vsync: true } },
   };
+  installAfterPresentCompileDrain(state.render, tracker);
+  assert.equal(typeof state.render.drainAfterPresentCompile, 'function');
   const simulation = {
     advance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
     prepareWithoutAdvance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
@@ -50,10 +52,18 @@ test('the render compile drain is armed from a presented frame and never from a 
   try {
     frames.shift()(now += 1000 / 60);
     assert.equal(drew, 1, 'the first frame presents');
-    assert.equal(drains.length, 1, 'a presented frame arms exactly one compile drain');
-    assert.ok(Number.isFinite(drains[0]) && drains[0] >= 0, 'the drain gets the honest frame remainder');
+    assert.deepEqual(compiled, [], 'compilation does not run in the present callback');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(compiled, ['a']);
     frames.shift()(now += 1000 / 60);
     assert.equal(drew, 1, 'the 30 fps cap skips the second draw');
-    assert.equal(drains.length, 1, 'a capped frame must not arm the compile drain');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(compiled, ['a'], 'a capped frame does not drain');
+    for (const expected of [['a', 'b'], ['a', 'b', 'c']]) {
+      frames.shift()(now += 1000 / 30);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.deepEqual(compiled, expected);
+    }
+    await Promise.all(pending);
   } finally { runner.close(); }
 });

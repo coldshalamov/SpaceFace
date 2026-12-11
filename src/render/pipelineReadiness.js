@@ -14,7 +14,7 @@ import {
   noteLeanPass,
   proveAfterCleanDraw,
 } from './leanDrawProof.js';
-import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
+import { createBackgroundDrainDispatcher, postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 import { programTableRepresentatives } from './programCanon.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import {
@@ -988,6 +988,16 @@ function startOpeningCookLaneSampler(render) {
     try { recordOpeningCookStep(render, 'lane', NaN, 'sample', sample()); } catch { /* diagnostics only */ }
   }, 1000);
   return () => clearInterval(timer);
+}
+
+export function installAfterPresentCompileDrain(renderState, tracker, isActive = () => true) {
+  const drain = createBackgroundDrainDispatcher(() => {
+    if (isActive() && renderState.drainAfterPresentCompile === drain) {
+      tracker.flushOneAfterPresent();
+    }
+  }, { label: 'after-present-pipeline-admission' });
+  renderState.drainAfterPresentCompile = drain;
+  return drain;
 }
 
 /**
