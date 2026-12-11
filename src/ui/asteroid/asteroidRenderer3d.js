@@ -27,7 +27,7 @@
 //   - pickCell(clientX, clientY) raycasts the cut plane so the flat camera stays pixel-honest;
 //   - inputZoom(deltaY) snaps between the two zoom registers (wheel or key, law §4).
 //
-// The scene presents through the game's shared bloom/grade pipeline (src/render/bloom.js) — the
+// The scene presents through the game's shared render graph — the
 // same canonical ACES/exposure composite the flight world uses. No private EffectComposer.
 //
 // Determinism note: all layout variation derives from hash32(col,row) — the same rock always looks
@@ -43,8 +43,9 @@ import { contactKind, contactProfile } from '../../systems/siteProduction.js';
 import { asteroidSites } from '../../systems/asteroidSites.js';
 import { spawnParticleBurst, stepParticles } from '../screens/drill.js';
 import { ORE_TINTS, STATUS_COLORS } from './asteroidRenderer2d.js';
-import { beginScenePipelineReadinessBatch, createBloom } from '../../render/bloom.js';
-import { retryPendingExactTouch } from '../../render/openingGpuAdmission.js';
+import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget, createUnreadyDrawableGuard } from '../../render/bloom.js';
+import { SpaceRenderGraph } from '../../render/post/spaceRenderGraph.js';
+import { retryPendingExactTouch, touchSubjectOnExactTarget } from '../../render/openingGpuAdmission.js';
 import {
   preloadRockSurfaceLibrary, getReadyRockSurfaceTextures, ROCK_SURFACE_TEXTURE_REPEAT,
 } from '../../render/rockSurfaceLibrary.js';
@@ -1538,8 +1539,15 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
 
   // The game's canonical bloom/grade composite — same ACES + exposure presentation as flight.
   // Exposure 1.25 preserves the brightness the scene was authored for under the retired composer.
-  const bloom = createBloom(renderer, 1120, 640);
-  bloom.setOptions({ exposure: 1.25 });
+  const graph = new SpaceRenderGraph(renderer, { ao: false, exposure: 1.25 });
+  graph.setSize(1120, 640);
+  const worksDrawGuard = createUnreadyDrawableGuard(renderer, { disarmOnSettle: true });
+  const drawWorks = () => graph.render(scene, camera, {}, null, null, worksDrawGuard);
+  // The opening warm accepts the graph's preparation contract.
+  const worksPostWarm = {
+    prepareResources: (yieldToMain) => graph.prepareResources({ yieldToMain, camera }),
+    openingProgramMaterials: () => graph.openingProgramMaterials(),
+  };
 
   const envRT = bakeEnvMap(renderer);
   const envMap = envRT.texture;
@@ -1644,7 +1652,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       try {
         for (const leaf of leaves) {
           if (disposed || worksTearingDown) return false;
-          links.push(bloom.compileScenePipelines(leaf, camera, scene, {
+          links.push(compileScenePipelinesForRenderTarget(renderer, graph.sceneTarget, leaf, camera, scene, {
             readinessBatch: batch,
           }).catch(error => ({ skipped: true, reason: error?.message })));
           if (batch.paceQueue) await batch.paceQueue();
@@ -1661,7 +1669,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         // Compile alone can miss the variant selected by the actual HDR scene pass. Do not
         // clear the landing screen while that pass still suppresses the player's rover.
         const touched = await retryPendingExactTouch(
-          () => bloom.touchScenePipelines(subject, camera, scene),
+          () => touchSubjectOnExactTarget(renderer, graph.sceneTarget, subject, camera, scene),
           { renderer, isActive: () => !disposed && !worksTearingDown && !glTeardownDone },
         );
         if (touched?.skipped || touched?.incomplete) {
@@ -2240,7 +2248,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       return out;
     };
     try {
-      bloom.render(scene, camera);
+      drawWorks();
     } finally {
       renderer.render = orig;
     }
@@ -4376,7 +4384,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     const dpr = Math.min(1.75, window.devicePixelRatio || 1);
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
-    bloom.setSize(Math.round(w * dpr), Math.round(h * dpr));
+    graph.setSize(Math.round(w * dpr), Math.round(h * dpr));
     applyView();
     // The topology signature deliberately excludes viewport size. Refresh only the resident
     // projected-width probe after layout changes; no template acquire or conduit rebuild belongs
@@ -9419,7 +9427,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     if (!contextRestoreConsult && (worksOpeningGate.ready() || (rockSurfaceReady && authoredRoverState.group))) {
       const outcome = runWorksPresentedFrame(worksOpeningGate, () => {
         const before = rendererProgramCacheKeys(renderer);
-        bloom.render(scene, camera);
+        drawWorks();
         return worksPresentedFrameLinkedKeys(before, rendererProgramCacheKeys(renderer));
       });
       if (!outcome.drew) {
@@ -9427,7 +9435,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
           if (disposed || worksTearingDown) return { keys: [] };
           return warmWorksOpeningPrograms({
             renderer,
-            bloom,
+            bloom: worksPostWarm,
             scene,
             camera,
             light: key,
@@ -9516,7 +9524,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     clearAuthoredDerrick();
     if (backWall) { backWall.geometry.dispose(); backWall.material.dispose(); backWall = null; }
     if (ro) ro.disconnect();
-    bloom.dispose();
+    graph.dispose();
     scene.remove(stars);
     starGeo.dispose();
     starMat.dispose();
