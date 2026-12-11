@@ -9,6 +9,7 @@ to follow. Everything else is your judgment.
 
 ## Now (12-11 checkpoint)
 
+- Checkpoint: tag checkpoint-2026-12-11 (6e6187ec30fc8be5f495759f98d7d8dcf1275a03), check:sim and all 17 replays green.
 - **State:** 476 jobs landed, 231 open. Master is pushed. The 12-10 release is live on Vercel; master is not
   deployed.
 - **Order of work:**
