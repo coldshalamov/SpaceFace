@@ -11,7 +11,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { SpatialHash } from '../src/core/spatialHash.js';
-import { packCombatTable } from '../src/core/combatTable.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { SWARM_RANK_MIND_ID } from '../src/data/swarmRanks.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
@@ -51,7 +51,7 @@ function boot({ heldOnLine }) {
   state.entities = new Map(all.map((e) => [e.id, e])); state.entityList = all;
   state.nextEntityId = 1000;
   state.entityIndex = { shipLike: all, ships: all, projectiles: [], wrecks: [] };
-  state.spatialHash = new SpatialHash(32); state.spatialHash.rebuild(all); packCombatTable(state);
+  state.spatialHash = new SpatialHash(32); state.spatialHash.rebuild(all); primeCoreRows(state);
   state.input = { telekinesisEdges: [] };
   state.player.tether = { active: heldOnLine, targetId: heldOnLine ? victim.id : null };
   const bus = createBus();

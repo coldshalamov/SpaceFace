@@ -187,7 +187,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../ai/specialistPlans.js",
   "../ai/specialistCounterplay.js",
   "../core/dirtyJournal.js",
-  "../core/combatTable.js",
   "../core/stableEntityIdentity.js",
   "../data/anvilOrchardBody.js",
   "../data/anvilOrchardIdentity.js",

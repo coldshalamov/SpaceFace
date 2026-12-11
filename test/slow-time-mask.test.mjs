@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { packCombatTable } from '../src/core/combatTable.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { SpatialHash } from '../src/core/spatialHash.js';
@@ -33,7 +33,7 @@ function flight(t, bodies, { wide = false, raycast = null, gameSpeed = 1 } = {})
   state.entityIndex = { shipLike: all, ships: all, projectiles: [], wrecks: [] };
   state.spatialHash = new SpatialHash(32);
   state.spatialHash.rebuild(all);
-  packCombatTable(state);
+  primeCoreRows(state);
   state.input = { aimWorld: { x: 0, z: 0 }, selectEdges: [], telekinesisEdges: [] };
 
   const system = Object.create(telekinesis);

@@ -4,8 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { packCombatTable, queryCombatTableRadius, COMBAT_TABLE_FLAGS } from '../src/core/combatTable.js';
-import { beginDirtyTick, markDirty, isDirty, collectDirtyIds, hasDirty, DIRTY } from '../src/core/dirtyJournal.js';
+import { beginDirtyTick, markDirty, isDirty, collectDirtyIds, DIRTY } from '../src/core/dirtyJournal.js';
 import {
   stampNearWorkBudget,
   hasNearWorkSlot,
@@ -39,125 +38,6 @@ import { world as worldSystem } from '../src/systems/world.js';
 import { RESIDENCY_TIER } from '../src/data/sectorCoordinates.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
-test('combat SoA packs ships and projectiles and answers a radius query', () => {
-  const state = {
-    tick: 4,
-    playerId: 1,
-    entityIndex: {
-      shipLike: [
-        { id: 1, alive: true, isPlayer: true, pos: { x: 0, z: 0 }, vel: { x: 1, z: 0 }, rot: 0.2, radius: 6, team: 0 },
-        { id: 2, alive: true, pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, team: 1 },
-      ],
-      projectiles: [
-        { id: 9, alive: true, pos: { x: 8, z: 0 }, vel: { x: 20, z: 0 }, rot: 0, radius: 1, team: 0 },
-      ],
-      wrecks: [
-        { id: 4, alive: true, pos: { x: 5, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 4, team: 1 },
-      ],
-    },
-  };
-  const table = packCombatTable(state);
-  assert.equal(table.count, 4);
-  assert.equal(table.tick, 4);
-  assert.equal(table.flags[0] & COMBAT_TABLE_FLAGS.PLAYER, COMBAT_TABLE_FLAGS.PLAYER);
-  const ids = queryCombatTableRadius(table, 0, 0, 12, []);
-  assert.deepEqual(ids, [1, 9, 4]);
-  assert.equal(table.flags[3] & COMBAT_TABLE_FLAGS.WRECK, COMBAT_TABLE_FLAGS.WRECK);
-});
-
-test('combat SoA reuses last packed columns when pose and membership stay still', () => {
-  const state = {
-    tick: 8,
-    playerId: 1,
-    entityIndex: {
-      shipLike: [
-        { id: 1, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, team: 0 },
-      ],
-      projectiles: [],
-      wrecks: [],
-    },
-  };
-  beginDirtyTick(state, 8);
-  const first = packCombatTable(state);
-  assert.equal(first.count, 1);
-  first.x[0] = 99;
-  state.tick = 9;
-  beginDirtyTick(state, 9);
-  assert.equal(hasDirty(state, DIRTY.POSE | DIRTY.MEMBERSHIP), false);
-  const reused = packCombatTable(state);
-  assert.equal(reused.x[0], 99);
-  assert.equal(reused.tick, 9);
-  state.tick = 10;
-  beginDirtyTick(state, 10);
-  markDirty(state, 1, DIRTY.POSE);
-  state.entityIndex.shipLike[0].pos.x = 12;
-  const packed = packCombatTable(state);
-  assert.equal(packed.x[0], 12);
-});
-
-test('roster drift after the journal wipes still rebuilds the table', () => {
-  // Production order: beginDirtyTick wipes last tick's marks before pack runs,
-  // so MEMBERSHIP is never observed at pack time — entityIndex.version (bumped
-  // synchronously on every append/remove) is the rebuild signal.
-  const newcomer = { id: 7, alive: true, pos: { x: 9, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 3, team: 1 };
-  const state = {
-    tick: 20,
-    playerId: 1,
-    entities: new Map(),
-    entityIndex: {
-      __spacefaceEntityIndexV1: true,
-      ready: true,
-      // The drift signal is the per-lane counter, not the global version — shipLike is the
-      // lane the combat table reads (COMBAT_TABLE_LANES), bumped on every append/remove.
-      laneVersions: { shipLike: 0 },
-      laneEpoch: 0,
-      shipLike: [
-        { id: 1, alive: true, isPlayer: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, team: 0 },
-      ],
-      projectiles: [],
-      wrecks: [],
-    },
-  };
-  state.entities.set(1, state.entityIndex.shipLike[0]);
-  beginDirtyTick(state, 20);
-  const first = packCombatTable(state);
-  assert.equal(first.count, 1);
-  // A spawn landed mid-tick; by the next pack the MEMBERSHIP mark is wiped.
-  state.entityIndex.shipLike.push(newcomer);
-  state.entities.set(7, newcomer);
-  state.entityIndex.laneVersions.shipLike++;
-  state.tick = 21;
-  beginDirtyTick(state, 21);
-  markDirty(state, 1, DIRTY.POSE);
-  const packed = packCombatTable(state);
-  assert.equal(packed.count, 2);
-  assert.ok(packed.rowById.get(7) != null, 'new entity got a row');
-  // Removal with no marks at all still rebuilds on the version bump alone.
-  state.entityIndex.shipLike.pop();
-  state.entities.delete(7);
-  state.entityIndex.laneVersions.shipLike++;
-  state.tick = 22;
-  beginDirtyTick(state, 22);
-  const shrunk = packCombatTable(state);
-  assert.equal(shrunk.count, 1);
-  // A swapped index object at the SAME lane version is still drift (save restore).
-  const ghost = { id: 8, alive: true, pos: { x: 3, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 2, team: 1 };
-  state.entityIndex = {
-    __spacefaceEntityIndexV1: true,
-    ready: true,
-    laneVersions: { shipLike: 2 },
-    laneEpoch: 0,
-    shipLike: [state.entities.get(1), ghost],
-    projectiles: [],
-    wrecks: [],
-  };
-  state.tick = 23;
-  beginDirtyTick(state, 23);
-  const rebuilt = packCombatTable(state);
-  assert.equal(rebuilt.count, 2);
-  assert.ok(rebuilt.rowById.get(8) != null, 'swapped index member got a row');
-});
 
 test('dirty journal clears per tick and unions bits', () => {
   const state = {};
@@ -543,50 +423,6 @@ test('sleeping still dynamics skip spatial-hash cell-span; a restored center reh
   hash.rebuildLayers([], [parked], 1);
   assert.ok(hash.queryRadius(700, 4, 20, []).includes(parked),
     'a sleeping teleport with noInterp rehashes');
-});
-
-test('a teleport without velocity dirties pose so combat SoA repacks', () => {
-  function position(x, z) {
-    return {
-      x,
-      z,
-      copy(value) {
-        this.x = value.x;
-        this.z = value.z;
-        return this;
-      },
-    };
-  }
-  const ship = {
-    id: 1,
-    type: 'ship',
-    alive: true,
-    pos: position(0, 0),
-    prevPos: position(0, 0),
-    vel: { x: 0, z: 0 },
-    rot: 0,
-    prevRot: 0,
-    bank: 0,
-    prevBank: 0,
-    pitch: 0,
-    prevPitch: 0,
-    radius: 6,
-  };
-  const state = {
-    tick: 0,
-    simTime: 0,
-    days: 0,
-    meta: { playtimeS: 0 },
-    playerId: 1,
-    entityList: [ship],
-  };
-  core.preStep.call({ _lastDay: 0, bus: { emit() {} } }, 1 / 60, state);
-  const first = packCombatTable(state);
-  assert.equal(first.x[0], 0);
-  ship.pos.x = 80;
-  core.preStep.call({ _lastDay: 0, bus: { emit() {} } }, 1 / 60, state);
-  const packed = packCombatTable(state);
-  assert.equal(packed.x[0], 80);
 });
 
 test('a claim beacon lures only hostiles inside the lure radius', () => {

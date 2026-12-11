@@ -7,7 +7,6 @@ import { syncStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { queryEntities, queryRadiusIds, rowDistance, CORE_FLAGS } from '../src/core/coreQuery.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { createSimulation } from '../src/core/sim.js';
-import { packCombatTable } from '../src/core/combatTable.js';
 import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { shieldPylons } from '../src/systems/shieldPylons.js';
 import { PYLON_MODULE_ID } from '../src/data/shieldPylons.js';
@@ -46,7 +45,6 @@ test('a mid-tick spawned shooter damages a deployed shield pylon with a beam', (
     sim.step();
     const endpoint = [...state.entities.values()].find(e => e.data?.shieldPylonEndpoint);
     assert.ok(endpoint, 'the real deployment created an endpoint');
-    packCombatTable(state);
     buildStepSpatialQuery(state);
     const shooter = sim.spawn({ type: 'ship', team: 1, pos: { x: 200, z: 0 }, radius: 6,
       hull: 100, hullMax: 100, flags: {}, data: {} });

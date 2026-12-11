@@ -390,7 +390,7 @@ async function wellRun({ law, ownerId = null, strength = 34, handled = false }) 
   const { createGameState } = await import('../src/core/gameState.js');
   const { createBus } = await import('../src/core/eventBus.js');
   const { SpatialHash } = await import('../src/core/spatialHash.js');
-  const { packCombatTable } = await import('../src/core/combatTable.js');
+  const { primeCoreRows } = await import('./helpers/primeCoreRows.js');
   const { fields } = await import('../src/systems/fields.js');
   const { recordImpulseProvenance } = await import('../src/combat/impulseKernel.js');
   const state = createGameState(17);
@@ -423,9 +423,8 @@ async function wellRun({ law, ownerId = null, strength = 34, handled = false }) 
       state.tick++; state.simTime += DT;
       // A body the player keeps hitting (a shot every half second) is "player-handled" terrain.
       if (handled && i % 30 === 0) recordImpulseProvenance(r, { actorId: 1, weaponId: 'test_gun', tag: 'weapon_hit', appliedTick: state.tick, magnitude: 1 });
-      state.combatTable && (state.combatTable.packedOnce = false);
       state.spatialHash.rebuild(bodies);
-      packCombatTable(state);
+      primeCoreRows(state);
       fieldOwner._applyForces(DT, state, state.fields);
       owner.syncFromEntities(bodies);
       owner.step(DT);

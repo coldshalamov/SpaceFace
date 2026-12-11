@@ -21,6 +21,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { queryEntities, CORE_FLAGS } from '../src/core/coreQuery.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -129,4 +130,9 @@ test('core entity query finds ships', () => {
   const hits = queryEntities(state, 0, 0, 10, [], CORE_FLAGS.SHIP);
   assert.equal(hits.length, 1);
   assert.equal(hits[0].id, 3);
+});
+
+test('the simulation no longer references the deleted combat copy table', () => {
+  const result = spawnSync('git', ['grep', '-n', 'combatTable', '--', 'src'], { encoding: 'utf8' });
+  assert.equal(result.status, 1, result.stdout || result.stderr);
 });

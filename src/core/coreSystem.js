@@ -7,7 +7,6 @@ import { mulberry32, hash32, wrapAngle } from './rng.js';
 import { buildStepSpatialQuery, hasActiveSpatialHash, recordStepSpatialSpawn } from './spatialQuery.js';
 import { initializePresentationAdmission } from './presentationAdmission.js';
 import { markPlayerVisualRevision } from './playerVisualRevision.js';
-import { packCombatTable } from './combatTable.js';
 import { beginDirtyTick, markDirty, collectDirtyIds, ensureDirtyJournal, DIRTY } from './dirtyJournal.js';
 import { stampNearWorkBudget, refreshNearWorkAlwaysAwake } from './activityScheduler.js';
 import { modelTruthProxyManifest } from '../data/modelTruth.js';
@@ -799,7 +798,6 @@ export const core = {
       e.prevPitch = e.pitch; // snapshot pitch lean for renderer interpolation
       if ((vx * vx + vz * vz) > 1e-8 || !poseStill) markDirty(state, e.id, DIRTY.POSE);
     }
-    packCombatTable(state);
     stampNearWorkBudget(state);
     index.ready = true;
     if (entityQueryVerifyEnabled()) auditEntityQueries(state);

@@ -10,7 +10,7 @@ import { telekinesis } from '../src/systems/telekinesis.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { SpatialHash } from '../src/core/spatialHash.js';
 import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
-import { packCombatTable } from '../src/core/combatTable.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 
 function body(id, x, type = 'ship') {
@@ -25,7 +25,7 @@ function fixture() {
   state.playerId = 1; state.mode = 'flight'; state.tick = 10; state.simTime = 10 / 60;
   state.run = { ruleset: 'swarm', pilot: { nodes: ['gunner_flame', 'gunner_flame', 'bruiser_knockback'] } };
   state.entities = new Map(bodies.map(e => [e.id, e])); state.entityList = bodies;
-  state.spatialHash = new SpatialHash(32); state.spatialHash.rebuild(bodies); packCombatTable(state);
+  state.spatialHash = new SpatialHash(32); state.spatialHash.rebuild(bodies); primeCoreRows(state);
   ensureCombatState(state);
   const catalog = createCombatCatalog(), statuses = createStatusService({ state, catalog, bus });
   const kernel = { catalog, statuses, routeDamage: () => ({ ok: true }) };

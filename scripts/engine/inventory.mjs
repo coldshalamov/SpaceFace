@@ -151,7 +151,7 @@ function moduleForId(id) {
 }
 
 // ---------------------------------------------------------------- heat evidence
-const NAMES = 'entityList|entityIndex|shipLike|projectiles|bullets|asteroids|pickups|combatTable|dynamicRecords|debris';
+const NAMES = 'entityList|entityIndex|shipLike|projectiles|bullets|asteroids|pickups|dynamicRecords|debris';
 const LOOP_A = new RegExp(`\\bfor\\s*\\(.*\\b(${NAMES})\\b`);
 const LOOP_B = new RegExp(`\\b(${NAMES})\\b[\\w.?\\[\\]]*\\.(forEach|map|filter|reduce|some|every|find|flatMap)\\(`);
 const SWEEP = /\.traverse\(|\bfor\s*\(.*\.children\b|setMatrixAt\(|\.instanceMatrix\b|\bscene\.children\b/;
