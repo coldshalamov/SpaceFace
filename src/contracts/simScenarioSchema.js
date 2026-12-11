@@ -639,7 +639,7 @@ export function compileSimScenario(doc, options = {}) {
       fixtureProfile: (doc.world && doc.world.fixtureProfile) || 'empty-flight',
       sectorId: (doc.world && doc.world.sectorId) || 'sector_helios_prime',
       mode: (doc.world && doc.world.mode) || 'flight',
-      physicsBackend: (doc.world && doc.world.physicsBackend) || 'rapier-dynamic',
+      physicsBackend: 'rapier-dynamic',
       aiBackend: (doc.world && doc.world.aiBackend) || 'legacy',
       credits: (doc.world && Number.isFinite(doc.world.credits)) ? doc.world.credits : 5000,
     },

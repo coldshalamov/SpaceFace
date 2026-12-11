@@ -18,7 +18,7 @@ import {
   SENSOR_POST_POI_RANGE,
 } from '../src/systems/scanner.js';
 import { world } from '../src/systems/world.js';
-import { frontierRumorMapReadouts } from '../src/ui/frontierRumorMapLayer.js';
+import { frontierRumorMapReadouts } from '../src/ui/chart/chartLayers.js';
 import { recommendBaseBuildPlan } from '../src/ui/screens/base.js';
 
 const CLAIM_SECTOR = 'sector_io_reach';
