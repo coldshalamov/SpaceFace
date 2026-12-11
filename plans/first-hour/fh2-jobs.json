@@ -15855,5 +15855,28 @@
     "wave": 3,
     "playerValue": 1,
     "risk": 1
+  },
+  {
+    "id": "fh2-engine-sim-33c",
+    "title": "Flight results stop allocating per ship per step",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.33c-flight-makeresult.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/flight/propulsionKernel.js",
+      "src/core/flight/flightTelemetry.js",
+      "test/propulsion-result-pool.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-33b"
+    ],
+    "budgetMin": 60,
+    "wave": 1,
+    "playerValue": 2,
+    "risk": 3,
+    "perfStage": 2
   }
 ]
