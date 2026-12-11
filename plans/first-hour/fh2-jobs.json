@@ -15807,6 +15807,7 @@
   },
   {
     "id": "fh2-engine-render-rtb2-packet-bodies",
+    "claim": "CX-codex-manager-sim",
     "title": "RTB2 carries every body, including those the combat packet owns",
     "area": "engine-render",
     "side": "backend",
