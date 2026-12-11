@@ -2296,10 +2296,12 @@ function faunaBody(e) {
 }
 
 /** A hunter free to hunt: not fleeing, not charging (a trail, a lure or a provoked plume has
- *  it), not on a Line, not holding a carcass. */
-function hunterFree(state, eco) {
+ *  it), not on a Line, not holding a carcass. A roped hunter is pulled off its prey, exactly
+ *  as a roped prey is let go. */
+function hunterFree(state, eco, entityId) {
   return !!eco && eco.driveState !== 'flee' && eco.driveState !== 'charge'
-    && eco.driveState !== 'captured' && eco.driveState !== 'feed';
+    && eco.driveState !== 'captured' && eco.driveState !== 'feed'
+    && (entityId == null || !heldByLine(state, entityId));
 }
 
 function faunaSuppressed(world, state, e, sectorId) {
@@ -2326,13 +2328,18 @@ function resolveFoodWebHunt(world, state, ae, sectorId, player, now) {
   const eco = hunter && hunter.data && hunter.data.ecology;
   const gap = faunaBody(hunter) && faunaBody(prey)
     ? Math.sqrt(dist2(hunter.pos.x, hunter.pos.z, prey.pos.x, prey.pos.z)) : Infinity;
-  // Pulled off its prey (a trail, a lure, a provoked charge), panicked, roped, robbed of its
-  // kill, outrun or out of time: the prey goes free.
+  // Pulled off its prey (a trail, a lure, a provoked charge), panicked, roped — hunter or
+  // prey — robbed of its kill, outrun or out of time: the prey goes free. A non-finite gap
+  // (a body a physics step has poisoned) is lost, never a catch: every NaN comparison is
+  // false, so without this line the strike below would land on a broken position.
   const lost = !combat
     || !faunaBody(hunter) || !faunaBody(prey)
-    || !hunterFree(state, eco) || eco.driveState !== 'hunt'
+    || !Number.isFinite(gap)
+    || !hunterFree(state, eco, hunt.predatorId) || eco.driveState !== 'hunt'
     || hunter.homeSectorId !== sectorId
     || prey.data.ecology.siteId !== hunt.siteId || heldByLine(state, prey.id)
+    || heldByLine(state, hunt.predatorId)
+    || faunaSuppressed(world, state, hunter, sectorId)
     || now - hunt.since > FOOD_WEB.chaseS
     || gap > FOOD_WEB.loseR;
   if (lost) {
@@ -2370,6 +2377,15 @@ function stepFoodWebHunt(world, state, ae, sectorId, fauna, player, now) {
     return;
   }
   if (!combatSystem(world) || now < (ae.huntRestUntil || 0)) return;
+  // The herd floor is a ranking rule, not a gate on the winner: live bodies per
+  // site+species, counted once, so a species at its floor blocks only its own hunts and
+  // the next site in the sector still gets its hunt.
+  const herdCounts = new Map();
+  for (const f of fauna) {
+    if (!faunaBody(f)) continue;
+    const key = `${f.data.ecology.siteId}\n${f.data.ecology.speciesId}`;
+    herdCounts.set(key, (herdCounts.get(key) || 0) + 1);
+  }
   let hunter = null;
   let prey = null;
   let bestRank = Infinity;
@@ -2380,15 +2396,16 @@ function stepFoodWebHunt(world, state, ae, sectorId, fauna, player, now) {
     if (!faunaBody(e) || (ALIEN_SITES[eco.siteId] && ALIEN_SITES[eco.siteId].nursery)) continue;
     const species = faunaSpeciesById(eco.speciesId);
     if (!species || !species.preysOn || species.dormant || species.sessile) continue;
-    if (!hunterFree(state, eco) || now < (eco.huntRestUntil || 0)
+    if (!hunterFree(state, eco, e.id) || now < (eco.huntRestUntil || 0)
         || faunaSuppressed(world, state, e, sectorId)) continue;
     const since = eco.lastHuntEnd || 0;
     for (const f of fauna) {
       const feco = f.data.ecology;
       if (f === e || feco.siteId !== eco.siteId || !faunaBody(f) || feco.transient) continue;
       if (!faunaPreysOn(species, feco.speciesId) || heldByLine(state, f.id)) continue;
+      if ((herdCounts.get(`${feco.siteId}\n${feco.speciesId}`) || 0) <= FOOD_WEB.herdFloor) continue;
       const d = Math.sqrt(dist2(e.pos.x, e.pos.z, f.pos.x, f.pos.z));
-      if (d > FOOD_WEB.noticeR) continue;
+      if (!Number.isFinite(d) || d > FOOD_WEB.noticeR) continue;
       const rank = faunaOutruns(faunaSpeciesById(feco.speciesId), species) ? 1 : 0;
       if (rank > bestRank
           || (rank === bestRank && (since > bestSince || (since === bestSince && d >= bestD)))) continue;
@@ -2396,18 +2413,9 @@ function stepFoodWebHunt(world, state, ae, sectorId, fauna, player, now) {
     }
   }
   if (!hunter) return;
-  // The herd floor counts the species actually picked, on the site it lives on: a hunter
-  // never takes the last of them.
-  const preySpecies = prey.data.ecology.speciesId;
-  let herd = 0;
-  for (const f of fauna) {
-    if (faunaBody(f) && f.data.ecology.siteId === prey.data.ecology.siteId
-        && f.data.ecology.speciesId === preySpecies) herd += 1;
-  }
-  if (herd <= FOOD_WEB.herdFloor) return;
   ae.hunt = {
     sectorId, siteId: prey.data.ecology.siteId, predatorId: hunter.id, targetId: prey.id,
-    preySpecies, since: now,
+    preySpecies: prey.data.ecology.speciesId, since: now,
   };
   setDrive(hunter.data.ecology, 'hunt');
 }
@@ -2988,9 +2996,12 @@ function tickFauna(world, e, site, rec, coherent, shepherds, player, now, dt, se
     }
     case 'hunt': {
       // fh2-u-food-web: run the picked prey body down. The hunt step lands the strike, so
-      // the body only has to close.
+      // the body only has to close. A prey body with a broken position is never steered
+      // at — the hunt step has already let it go; steering would poison this hunter too.
       const target = aeL.hunt && state.entities.get(aeL.hunt.targetId);
-      if (!faunaBody(target)) { setDrive(eco, species.drives.idle); break; }
+      if (!faunaBody(target) || !Number.isFinite(target.pos.x) || !Number.isFinite(target.pos.z)) {
+        setDrive(eco, species.drives.idle); break;
+      }
       targetX = target.pos.x; targetZ = target.pos.z;
       speed = (species.fleeSpeed || species.speed) * speedMult;
       break;
@@ -3222,6 +3233,10 @@ function copyBrokenCalcite(raw) {
 
 export function deserializeAlienEcologyState(state, data) {
   const ae = ensureAlienEcologyState(state);
+  // A live hunt is transient and never saved: a restored world starts with no hunt running
+  // and no sector rest owed, whatever the state held before the load.
+  ae.hunt = null;
+  ae.huntRestUntil = 0;
   if (!data || typeof data !== 'object' || data.schema !== ALIEN_ECOLOGY_SCHEMA) return ae;
   ae.revelation = Math.max(0, Math.min(3, Math.trunc(data.revelation) || 0));
   ae.machineProtocol = typeof data.machineProtocol === 'string' ? data.machineProtocol : ae.machineProtocol;

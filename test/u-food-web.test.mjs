@@ -13,7 +13,10 @@ import { FAUNA_SPECIES, faunaSpeciesById } from '../src/data/alienFauna.js';
 import { mulberry32, hash32 } from '../src/core/rng.js';
 import { createBus } from '../src/core/eventBus.js';
 import { combat } from '../src/systems/combat.js';
-import { handleAlienEcologyEvent, materializeAlienEcology, tickAlienEcology } from '../src/systems/alienEcology.js';
+import {
+  handleAlienEcologyEvent, materializeAlienEcology, tickAlienEcology,
+  serializeAlienEcologyState, deserializeAlienEcologyState,
+} from '../src/systems/alienEcology.js';
 
 const DOCK = ALIEN_SITES.breathing_dock; // one furnace maw and its glassback herd
 const DT = 1 / 60;
@@ -99,6 +102,21 @@ function makePlayer() {
 }
 
 const combatCtx = (h) => ({ state: h.state, bus: h.world.bus, helpers: h.world.helpers });
+
+const speciesOf = (h, id) => {
+  const e = h.state.entities.get(id);
+  return e && e.data?.ecology?.speciesId;
+};
+
+// Take the dock herd down to its floor through the real death path (the player's kills),
+// exactly as a long visit leaves it.
+function floorTheDockHerd(h, player) {
+  const herd = faunaOf(h.state, 'glassback');
+  for (const g of herd.slice(0, herd.length - FOOD_WEB.herdFloor)) {
+    combat.kill.call(combatCtx(h), g, player.id, { origin: { kind: 'legacy', id: 'test-gun' } });
+  }
+  assert.equal(faunaOf(h.state, 'glassback').length, FOOD_WEB.herdFloor);
+}
 
 test('a maw with a herd in range runs one down: the herd scatters and the kill is an ordinary death', () => {
   const h = makeWorld({ player: makePlayer() });
@@ -244,4 +262,123 @@ test('the hunt never takes the player, and with no herd left a predator idles', 
       assert.ok(prey && prey.role !== 'hunter', `${species.id} preys on a non-hunter fauna row (${id})`);
     }
   }
+});
+
+test('a herd at its floor blocks only its own hunt: another site hunts in the same sector', () => {
+  const player = makePlayer();
+  const h = makeWorld({ player });
+  const maw = faunaOf(h.state, 'furnace_maw')[0];
+  floorTheDockHerd(h, player);
+
+  // The maw is the sector's best hunter and its glassbacks are at the floor. The floor is a
+  // ranking rule now: the maw's pair is skipped and the next site's hunt still starts.
+  let sawDockHunt = false;
+  let otherHunt = null;
+  for (let i = 0; i < 180 * 60 && !otherHunt; i += 1) {
+    step(h, 1, () => {
+      if (h.ae.hunt && h.ae.hunt.predatorId === maw.id) sawDockHunt = true;
+      if (h.ae.hunt && h.ae.hunt.siteId !== DOCK.siteId && !otherHunt) otherHunt = { ...h.ae.hunt };
+    });
+  }
+  assert.ok(otherHunt, 'a hunt starts at another site while the dock herd sits at its floor');
+  assert.notEqual(otherHunt.siteId, DOCK.siteId);
+  assert.equal(speciesOf(h, otherHunt.predatorId), 'bristle_ram');
+  assert.equal(speciesOf(h, otherHunt.targetId), 'needle_swarm');
+  assert.equal(sawDockHunt, false, 'the floored herd is never hunted');
+});
+
+test("a bristle ram's lunge at the needle swarm at converted_yards still runs", () => {
+  const player = makePlayer();
+  const h = makeWorld({ player });
+  // Floor the dock herd so the maw does not hold the sector gate ahead of the rams.
+  floorTheDockHerd(h, player);
+
+  let yardsHunt = null;
+  let ramDrive = null;
+  for (let i = 0; i < 420 * 60 && !yardsHunt; i += 1) {
+    step(h, 1, () => {
+      if (h.ae.hunt && h.ae.hunt.siteId === 'converted_yards' && !yardsHunt) {
+        yardsHunt = { ...h.ae.hunt };
+        ramDrive = h.state.entities.get(yardsHunt.predatorId)?.data?.ecology?.driveState;
+      }
+    });
+  }
+  assert.ok(yardsHunt, 'a ram at converted_yards starts its lunge at the swarm');
+  assert.equal(speciesOf(h, yardsHunt.predatorId), 'bristle_ram');
+  assert.equal(speciesOf(h, yardsHunt.targetId), 'needle_swarm');
+  assert.equal(ramDrive, 'hunt', 'the ram is on its live hunt, not merely named by ranking');
+});
+
+test('a roped hunter starts no hunt and drops a live one', () => {
+  // On a Line before the first tick: the maw never hunts. (The tether is read off
+  // state.player.tether — the seam heldByLine checks for hunter and prey alike.)
+  {
+    const player = makePlayer();
+    const h = makeWorld({ player });
+    const maw = faunaOf(h.state, 'furnace_maw')[0];
+    h.state.player.tether = { active: true, targetId: maw.id };
+    let sawMawHunt = false;
+    step(h, 10 * 60, () => {
+      sawMawHunt = sawMawHunt || (h.ae.hunt?.predatorId === maw.id)
+        || maw.data.ecology.driveState === 'hunt';
+    });
+    assert.equal(sawMawHunt, false, 'a hunter on a Line starts no hunt');
+  }
+  // Roped mid-hunt: the player pulls the predator off its prey and the prey goes free.
+  {
+    const player = makePlayer();
+    const h = makeWorld({ player });
+    const maw = faunaOf(h.state, 'furnace_maw')[0];
+    const kills = [];
+    h.world.bus.on('entity:killed', (p) => kills.push(p));
+    step(h, 1);
+    assert.equal(maw.data.ecology.driveState, 'hunt');
+    const prey = h.state.entities.get(h.ae.hunt.targetId);
+    assert.ok(prey, 'the live hunt has a prey body');
+
+    h.state.player.tether = { active: true, targetId: maw.id };
+    step(h, 5 * 60);
+    assert.equal(h.ae.hunt?.predatorId === maw.id, false, 'the roped hunter\'s hunt is dropped');
+    assert.notEqual(maw.data.ecology.driveState, 'hunt', 'the hunter comes off its hunt drive');
+    assert.equal(prey.alive, true, 'the prey goes free');
+    assert.equal(kills.filter((k) => k.killerId === maw.id).length, 0, 'no kill lands after the rope');
+  }
+});
+
+test('a prey body with a broken position is let go, not caught, and does not poison the hunter', () => {
+  const player = makePlayer();
+  const h = makeWorld({ player });
+  const maw = faunaOf(h.state, 'furnace_maw')[0];
+  const kills = [];
+  h.world.bus.on('entity:killed', (p) => kills.push(p));
+  step(h, 1);
+  assert.equal(maw.data.ecology.driveState, 'hunt');
+  const prey = h.state.entities.get(h.ae.hunt.targetId);
+  assert.ok(prey);
+
+  prey.pos.x = NaN;
+  let hunterFinite = true;
+  step(h, 2 * 60, () => {
+    hunterFinite = hunterFinite && Number.isFinite(maw.pos.x) && Number.isFinite(maw.pos.z);
+  });
+  assert.equal(prey.alive, true, 'a NaN gap is lost, not caught');
+  assert.equal(kills.filter((k) => k.killerId === maw.id).length, 0);
+  assert.equal(h.ae.hunt?.predatorId === maw.id, false, 'the hunt is let go');
+  assert.notEqual(maw.data.ecology.driveState, 'hunt');
+  assert.ok(hunterFinite, 'the hunter never steers at a broken position');
+});
+
+test('loading a saved ecology starts with no live hunt and no sector rest owed', () => {
+  const h = makeWorld({ player: makePlayer() });
+  step(h, 1);
+  assert.ok(h.ae.hunt, 'a hunt is live before the save');
+  const saved = serializeAlienEcologyState(h.state);
+  assert.equal('hunt' in saved, false, 'the live hunt is never saved');
+  assert.equal('huntRestUntil' in saved, false, 'the sector rest is never saved');
+
+  // Stale transient state from before the load must not survive it.
+  h.ae.huntRestUntil = h.state.simTime + 999;
+  deserializeAlienEcologyState(h.state, saved);
+  assert.equal(h.ae.hunt, null, 'no hunt carries over a load');
+  assert.ok(!h.ae.huntRestUntil, 'no sector rest is owed after a load');
 });
