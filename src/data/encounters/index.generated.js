@@ -368,6 +368,7 @@ import * as encounter364 from './8202-pro-rig-workshop.js';
 import * as encounter365 from './8203-pro-salvage-tender.js';
 import * as encounter366 from './8204-pro-salvage-outfits.js';
 import * as encounter367 from './8205-pro-industrial-disasters.js';
+import * as encounter368 from './8300-the-rock-jam.js';
 
 export const ENCOUNTER_MODULES = Object.freeze([
   encounter001,
@@ -737,5 +738,6 @@ export const ENCOUNTER_MODULES = Object.freeze([
   encounter365,
   encounter366,
   encounter367,
+  encounter368,
 ]);
 export const ENCOUNTERS = buildEncounterCatalog(ENCOUNTER_MODULES);
