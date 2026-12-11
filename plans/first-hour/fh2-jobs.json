@@ -7441,7 +7441,7 @@
   },
   {
     "id": "fh2-engine-render-micro-motion-offsets",
-    "title": "Rock, pickup and ordnance motion written as pose offsets the instance layer composes (ships follow in -ships)",
+    "title": "Pickup motion is composed once for direct and credit-chip draws",
     "area": "engine-render",
     "side": "feel",
     "kind": "rebuild",
@@ -7449,13 +7449,11 @@
     "lane": "render",
     "seat": "lane",
     "files": [
-      "src/render/instanceLayer/poseOffsets.js",
-      "src/render/instanceLayer/instanceLayer.js",
-      "src/render/instanceLayer/feedFromPoseTable.js",
-      "src/render/asteroidMotionPresentation.js",
       "src/render/pickupMotionPresentation.js",
-      "src/render/ordnanceMotionPresentation.js",
-      "src/render/projectileMotionPresentation.js",
+      "src/render/instanceLayer/poseOffsets.js",
+      "src/render/renderer.js",
+      "test/pickup-motion-presentation.test.mjs",
+      "test/credit-chip-instance-batch.test.mjs",
       "test/pose-offsets.test.mjs"
     ],
     "dependsOn": [
@@ -7471,7 +7469,8 @@
     "playerValue": 2,
     "risk": 3,
     "perfStage": 5,
-    "perfSlot": "5b"
+    "perfSlot": "5b",
+    "claim": "CX-codex-manager-render"
   },
   {
     "id": "fh2-engine-render-one-hitstop-writer",
