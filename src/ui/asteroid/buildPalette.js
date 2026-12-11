@@ -119,6 +119,16 @@ export const PALETTE_GLYPHS = {
     + '<path d="M7 12.4h10l1.4 4.4H5.6z"/>'
     + PLINTH,
   ),
+  // Assembly bay: gantry housing with a robot hull on the bed and its digger arm raised.
+  sm_robot_factory: svg(
+    '<rect x="4.4" y="3.2" width="15.2" height="2.2" rx="0.9"/>'
+    + '<rect x="4.4" y="5.4" width="2.4" height="11.6" rx="0.9"/>'
+    + '<rect x="17.2" y="5.4" width="2.4" height="11.6" rx="0.9"/>'
+    + '<rect x="9.2" y="9.6" width="5.6" height="4.2" rx="1"/>'
+    + '<path d="M12 9.6V6.8h3.4l1.8-2"/>'
+    + '<circle cx="17.2" cy="4.8" r="1.1"/>'
+    + PLINTH,
+  ),
   // Press frame: crosshead over twin uprights, ram with a shaped tip, one charge blank on the bed.
   sm_charge_press: svg(
     '<rect x="4.4" y="2.6" width="15.2" height="2.2" rx="0.9"/>'

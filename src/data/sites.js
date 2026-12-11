@@ -173,6 +173,19 @@ export const SITE_MACHINES = [
     installS: 9,
   },
   {
+    id: 'sm_robot_factory',
+    name: 'Robot Factory',
+    short: 'Factory',
+    verb: 'fabricate',
+    desc: 'Assembles excavation robots from lane-fed parts — one hull a minute, up to four aloft per factory. A finished robot flies itself to a wild rock and digs its ore straight into your lane stock. Shoot one down and the factory builds its replacement.',
+    power: -8,
+    usesGeology: false,
+    modes: ['sr_build_robot'],
+    defaultMode: 'sr_build_robot',
+    cost: { cmdty_regocrete: 4, cmdty_control_unit: 1, cmdty_refined_metals: 2, cmdty_electronics: 1 },
+    installS: 8,
+  },
+  {
     id: 'sm_charge_press',
     name: 'Charge Press',
     short: 'Press',
@@ -441,6 +454,14 @@ export const SITE_RECIPES = [
     buildS: 60, outOfLane: true,
   },
   {
+    // A finished robot never enters a lane — it leaves the factory as a flying body owned by
+    // the site (see EXCAVATION_ROBOT in data/automation.js for hull/speed/yield). `outOfLane`
+    // keeps the fabricator step from asking a store for room, like the charge press.
+    id: 'sr_build_robot', machine: 'sm_robot_factory', name: 'Build Excavation Robot',
+    inputs: { cmdty_refined_metals: 2, cmdty_electronics: 1, cmdty_control_unit: 1 }, output: { robot: 1 },
+    buildS: 60, outOfLane: true,
+  },
+  {
     id: 'sr_synth_polymers', machine: 'sm_deep_synthesizer', name: 'Synthesize Polymers',
     inputs: { cmdty_gas_hydrogen: 1, cmdty_silicate: 2 }, output: { cmdty_polymers: 1 },
     buildS: 50,
@@ -551,7 +572,7 @@ export function classifySiteSpecialization(site) {
   // mine, or two turrets parked beside it, does not change what the rock does. It must not: the
   // good-neighbours rule (NEIGHBOUR_RULES) pays rocks of different trades for being joined, so a
   // trade a player could flip with a cable or a turret would be free speed for two identical rocks.
-  if ((counts.sm_deep_synthesizer || 0) > 0 || (counts.sm_fabricator || 0) > 0 || (counts.sm_charge_press || 0) > 0) {
+  if ((counts.sm_deep_synthesizer || 0) > 0 || (counts.sm_fabricator || 0) > 0 || (counts.sm_charge_press || 0) > 0 || (counts.sm_robot_factory || 0) > 0) {
     return SITE_SPECIALIZATIONS.fabrication;
   }
   if ((counts.sm_refinery || 0) > 0) {

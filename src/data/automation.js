@@ -21,6 +21,19 @@ export const DRONES = [
   { id: 'drone_mk4', tier: 4, mineRate: 5.5,  bufferCap: 480, fuelMax: 720, fuelRate: 1.0, durabilityMax: 180, deployRange: 500, cost: 90000, upkeepPerMin: 60 },
 ];
 
+// The excavation robot a site Robot Factory (sm_robot_factory; recipe sr_build_robot in
+// data/sites.js, 60s build) assembles. Unlike the ship-bay DRONES above these are site-owned
+// bodies: they fly to a wild rock and their ore lands in the site lane stock, never credits.
+export const EXCAVATION_ROBOT = Object.freeze({
+  id: 'excavation_robot',
+  name: 'Excavation Robot',
+  hull: 40,
+  speedWuS: 95,
+  rangeWu: 1100,        // wild-rock reach from the works rock (the belt harvester's envelope)
+  mineRatePerMin: 4.5,  // ore units dug per minute at the rock face (the harvester's rate)
+  maxPerFactory: 4,     // robots aloft per factory before it idles
+});
+
 export const TRADERS = [
   { id: 'trader_hauler_l',    tier: 1, cargoVol: 80,  cycleTime: 180, tradeEff: 0.90, hireCost: 9000,  upkeepPerMin: 18, baseLossPerCycle: 0.02  },
   { id: 'trader_freighter_m', tier: 2, cargoVol: 200, cycleTime: 240, tradeEff: 0.92, hireCost: 28000, upkeepPerMin: 40, baseLossPerCycle: 0.025 },
