@@ -176,9 +176,10 @@ test('VERB-20 a bridle with two endpoints publishes both load fractions', () => 
     strainPill: el(), strainFill: el(), strainText,
   };
   masslineHud._updateMeters.call({ _lineLoad: null }, dom, { bulletTime: null, cloak: null }, state);
-  assert.equal(strainText.textContent, 'A 0.75 · B 0.25');
+  // fh2-content-47a-tension-readout: the pill prints the split as plain percentages.
+  assert.equal(strainText.textContent, 'A 75% · B 25%');
   assert.equal(dom.strainPill.style.display, 'flex');
-  assert.equal(dom.strainPill.attrs['aria-label'], 'Load split A 0.75 · B 0.25');
+  assert.equal(dom.strainPill.attrs['aria-label'], 'Load split A 75% · B 25%');
 });
 
 test('VERB-25 aiming at a seed publishes eligibility and the hold word', () => {

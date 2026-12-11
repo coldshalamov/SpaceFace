@@ -921,24 +921,24 @@ function writeMasslineHudFields(fields, state, player) {
   fields[index++] = selectedMass;
   fields[index++] = seedTetherEligible;
   fields[index++] = massSeedPhase;
-  // INF-014: solver-owned strain (quantized so the bar rolls with it).
+  // INF-014: solver-owned strain (quantized to whole percents so the signature rolls exactly
+  // when the pill's printed percentage moves, not on per-tick smoothing noise).
   let strain = 0;
   if (playerState.tether && playerState.tether.active) {
     const raw = Number.isFinite(playerState.tether.strain)
       ? playerState.tether.strain
       : finite(playerState.masslineTelemetry && playerState.masslineTelemetry.strain);
-    strain = Math.round(finite(raw) * 50) / 50;
+    strain = Math.round(finite(raw) * 100) / 100;
   }
   fields[index++] = strain;
   // SFQ-B026: the LINE pill's displayed value — the display-smoothed real load-vs-break-threshold
-  // estimate, quantized like strain so the signature rolls with visible bar steps, not per-tick
-  // smoothing noise.
+  // estimate, quantized like strain so the signature rolls with visible percent steps.
   let tensionEstimate = 0;
   if (playerState.tether && playerState.tether.active) {
     const rawEstimate = Number.isFinite(playerState.tether.tensionEstimate)
       ? playerState.tether.tensionEstimate
       : finite(playerState.masslineTelemetry && playerState.masslineTelemetry.tensionEstimate);
-    tensionEstimate = Math.round(finite(rawEstimate) * 50) / 50;
+    tensionEstimate = Math.round(finite(rawEstimate) * 100) / 100;
   }
   fields[index++] = tensionEstimate;
   // FB-006 — the RIDE chip repaints when the state flips or the measured figures move a step.
@@ -2263,10 +2263,17 @@ export const masslineHud = {
       const read = strainBarRead(shown, share, warned);
       setStyle(dom.strainFill, 'transform', `scaleX(${read.fill})`);
       setClass(dom.strainPill, 'ml2-warn', read.warn);
-      const label = share ? share.text : (coupling ? coupling.short : 'ROPE');
+      // The landed tension fraction, printed plainly: towing in 47-A the pilot reads the
+      // strain as a percentage on the pill itself, not only in the aria-label. A shared
+      // bridle prints both ends the same way. No new mass read — `shown` is the existing
+      // solver load-vs-break fraction the bar already draws.
+      const pct = Math.round(clamp01(shown) * 100);
+      const label = share
+        ? `A ${Math.round(clamp01(share.source) * 100)}% · B ${Math.round(clamp01(share.target) * 100)}%`
+        : `${coupling ? coupling.short : 'ROPE'} ${pct}%`;
       setText(dom.strainText, label);
       setAttr(dom.strainPill, 'aria-label', share
-        ? `Load split ${share.text}`
+        ? `Load split ${label}`
         : warned
           ? (breakAlarm
             ? `Massline line load high and ${trend > 0 ? 'rising' : 'holding'} — ease the turn before it breaks`

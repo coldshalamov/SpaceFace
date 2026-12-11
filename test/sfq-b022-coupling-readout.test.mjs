@@ -76,16 +76,18 @@ test('a missing mass stays quiet, and physics-body mass beats the authored numbe
   assert.equal(read.short, 'PAYLOAD');
 });
 
-test('seed 4242: an attached line paints the coupling word on the load pill', () => {
+test('seed 4242: an attached line paints the coupling word and the tension percent on the load pill', () => {
+  // fh2-content-47a-tension-readout: the pill now prints the landed tension fraction as a
+  // plain percentage beside the coupling word, so the exact label carries " 0%" at no load.
   const player = body(1, 400);
   const target = body(2, 2000);
   const painted = meters(player, target);
-  assert.equal(painted.strainText.textContent, 'ANCHOR');
+  assert.equal(painted.strainText.textContent, 'ANCHOR 0%');
   assert.equal(painted.strainPill.style.display, 'flex');
   assert.match(painted.strainPill.attrs['aria-label'], /Likely anchor/);
 
   const toss = meters(body(1, 3200), body(2, 800));
-  assert.equal(toss.strainText.textContent, 'PAYLOAD');
+  assert.equal(toss.strainText.textContent, 'PAYLOAD 0%');
   const mutual = meters(body(1, 900), body(2, 900));
-  assert.equal(mutual.strainText.textContent, 'EVEN');
+  assert.equal(mutual.strainText.textContent, 'EVEN 0%');
 });
