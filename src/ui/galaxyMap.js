@@ -28,7 +28,9 @@ import {
   sectorTokenUrl, factionCrestUrl, drawLabelLeader, trimPolylineSegments,
 } from './orrery/chartInstruments.js';
 import { placeChartLabels, placeChartCallout } from './orrery/chartLabels.js';
-import { planChartGround, drawDominionLane, drawTokenAura, releaseChartWorld, dominionRgb, drawSystemGround, drawGlow, CLASS_RGB } from './orrery/chartWorld.js';
+import { drawDominionLane, drawTokenAura, dominionRgb, dominionColours, CLASS_RGB } from './chart/chartStyle.js';
+import { ChartCamera } from './chart/chartCamera.js';
+import { ChartView } from './chart/chartView.js';
 import { mountChartHub, enhanceInspectorSections } from './orrery/chartHub.js';
 import { dressLampKey } from './orrery/lampKey.js';
 // src/ui/galaxyMap.js — ONE zoomable navigation map (GDD pillar 2).
@@ -5580,7 +5582,7 @@ export const galaxyMapScreen = {
     this._unsubscribeKills();
     this._rememberScreenState();
     if (this._hub) this._hub.closeAll();
-    releaseChartWorld();
+    if (this._chartView) this._chartView.release();
     this._localLiveContacts = 0;
     this._localModelDirty = true;
     this._inspectorPending = false;
@@ -9324,6 +9326,41 @@ _onCanvasDblClick(ev) {
     return this._atlas?.paint(w, h, originX, originY, Math.max(w * 0.9, h, tile), features, opts) || false;
   },
 
+  /**
+   * The zoomable terrain (src/ui/chart/chartView.js): baked per-band tiles of
+   * the chart world model under every level's marks, cross-faded by zoom so
+   * galaxy → sector → local is one place at three scales. Painted FIRST in
+   * _draw, on the shared camera; the level draws then paint their tokens,
+   * lanes and labels over it. The eased ChartCamera adopts the screen's live
+   * map-camera by cut each frame (input stays with this screen until the
+   * chart-input job folds it in), so terrain and marks never disagree.
+   */
+  _paintChartTerrain(g, state, w, h, model) {
+    try {
+      const worldModel = model || this._localIntel;
+      if (!worldModel || typeof worldModel.featuresForBand !== 'function') return;
+      if (!this._chartCamera) this._chartCamera = new ChartCamera({ reducedMotion: !!this._reduceMotion });
+      this._chartCamera.setReducedMotion(!!this._reduceMotion);
+      this._chartCamera.syncFrom(this._cameraOrInit());
+      if (!this._chartView) this._chartView = new ChartView();
+      this._chartView.draw(g, {
+        model: worldModel,
+        camera: this._chartCamera,
+        viewport: this._cameraViewport(w, h),
+        layers: this._layers,
+        factionNameOf,
+        // Fog comes from this screen's own charted check (the token layer's
+        // law): uncharted sectors get ghost basins only. The terrain key
+        // changes when discovery does, so baked tiles never serve stale fog.
+        isSectorCharted: (sectorId) => {
+          const record = sectorRecordById(state, sectorId);
+          return record ? isSectorCharted(state, record) : false;
+        },
+        terrainKey: `d${Object.values((state && state.world && state.world.discovery) || {}).filter((d) => d && (d.discovered || d.visited)).length}`,
+      });
+    } catch (_) { /* the chart reads without its terrain */ }
+  },
+
 _draw() {
     const g = this._g;
     if (!g || !this._canvas) return;
@@ -9356,14 +9393,18 @@ _draw() {
     }
     if (this._root && this._root.dataset && this._root.dataset.scale !== level) this._root.dataset.scale = level;
 
-    // Contact memory accrues whenever the chart is reading the near field (not GALAXY).
-    if (level !== 'galaxy') this._syncLocalIntel(state);
+    // Contact memory and the terrain tile index sync at every scale: the
+    // zoomable terrain (below) reads the same model from the whole system
+    // down to the rocks beside the ship. The sync early-outs while the
+    // snapshot is unchanged, so a still chart pays nothing.
+    const terrainModel = this._syncLocalIntel(state);
 
     // Resolved once per frame; the foot band and the framing controls both read this one object.
     const navContext = this._navContext(state);
     this._lastNavContext = navContext;
 
     this._lineReading = null;
+    this._paintChartTerrain(g, state, w, h, terrainModel);
     if (level === 'galaxy') this._drawGalaxy(g, state, w, h);
     else if (level === 'system') this._drawSystem(g, state, w, h);
     else this._drawLocal(g, state, w, h);
@@ -10159,22 +10200,26 @@ _draw() {
     for (const n of model.nodes) screenOf.set(n.id, { x: sx(n.x), y: sy(n.y) });
     this._galaxyScreen = screenOf;
 
-    // THE GROUND (src/ui/orrery/chartWorld.js): who holds the space, where holders meet, where it is
-    // dangerous, where the shooting is — painted across the WHOLE canvas, under the clip, so the world
-    // runs to every edge of the screen while the marks and their names keep to the clear field.
-    let ground = null;
+    // THE TERRAIN is the chart view's baked tiles (painted in _draw, before
+    // this level): sector basins in their holders' hues, lanes, fronts —
+    // one ground at every scale. What this level still resolves itself is
+    // the lane dressing: each holder's colours and which holder pairs are
+    // at war or tense (read from the factions' own record, never written).
+    let groundColours = new Map();
+    let frontOf = () => null;
+    let groundNodeById = new Map();
     try {
       const groundNodes = model.nodes.map((n) => {
         const at = screenOf.get(n.id);
-        const sig = n.charted ? sectorSignalFor(state, n.id) : null;
-        const conflict = n.charted ? sectorConflictSignal(state, n.id) : null;
         return {
           id: n.id, x: at.x, y: at.y, charted: n.charted, ownerId: n.ownerId, color: n.color,
-          danger: sig && Number.isFinite(sig.danger) ? sig.danger : (n.security != null ? 1 - n.security : 0),
-          wars: conflict ? conflict.wars : 0, tense: conflict ? conflict.tense : 0, current: !!n.current,
+          current: !!n.current,
         };
       });
-      // The fronts: each holder pair the factions system has at war or at tension (read, never written).
+      groundNodeById = new Map(groundNodes.map((n) => [n.id, n]));
+      for (const n of groundNodes) {
+        if (!groundColours.has(n.ownerId)) groundColours.set(n.ownerId, dominionColours(n.ownerId, n.color));
+      }
       const fronts = new Map();
       for (const pairKey of Object.keys(CONTESTED_SECTOR_BY_PAIR)) {
         const rec = state.conflicts && state.conflicts[pairKey];
@@ -10183,11 +10228,11 @@ _draw() {
         if (stance === 'war' || tension >= 75) fronts.set(pairKey, 'war');
         else if (stance === 'tense' || tension >= 40) fronts.set(pairKey, 'tense');
       }
-      ground = planChartGround(w, h, {
-        nodes: groundNodes, edges: model.edges, layers: this._layers, tokenR, field, dpr, reduced, animT, nameOf: factionNameOf, fronts,
-      });
-      if (ground) ground.nodeById = new Map(groundNodes.map((n) => [n.id, n]));
-    } catch (_) { ground = null; }
+      frontOf = (ownerA, ownerB) => {
+        if (!ownerA || !ownerB) return null;
+        return fronts.get(ownerA < ownerB ? `${ownerA}:${ownerB}` : `${ownerB}:${ownerA}`) || null;
+      };
+    } catch (_) { groundColours = new Map(); groundNodeById = new Map(); }
 
     g.save();
     g.beginPath();
@@ -10199,11 +10244,11 @@ _draw() {
     for (const e of model.edges) {
       const ax = sx(e.ax), ay = sy(e.ay), bx = sx(e.bx), by = sy(e.by);
       if (e.charted) {
-        const ga = ground && ground.nodeById.get(e.from);
-        const gb = ground && ground.nodeById.get(e.to);
+        const ga = groundNodeById.get(e.from);
+        const gb = groundNodeById.get(e.to);
         if (ga && gb && this._layers.faction) {
           // each lane runs from one holder's hue to the other's; a lane between holders at war runs hot
-          drawDominionLane(g, ga, gb, ground.colours, { war: !!this._layers.events && ground.frontOf(ga.ownerId, gb.ownerId) === 'war' });
+          drawDominionLane(g, ga, gb, groundColours, { war: !!this._layers.events && frontOf(ga.ownerId, gb.ownerId) === 'war' });
         } else {
           drawBand(g, (c) => { c.moveTo(ax, ay); c.lineTo(bx, by); }, { band: 8, bandA: 0.27, edge: 1.7, edgeA: 0.62, halo: 20, haloA: 0.04 });
         }
@@ -10479,7 +10524,7 @@ _draw() {
           g.restore();
         }
       }
-      if (ground && this._layers.faction && n.ownerId) drawTokenAura(g, x, y, r, ground.colours, n.ownerId, { a: n.current ? 0.55 : 0.28 });
+      if (this._layers.faction && n.ownerId) drawTokenAura(g, x, y, r, groundColours, n.ownerId, { a: n.current ? 0.55 : 0.28 });
       const drawnR = drawSectorToken(g, n.id, x, y, tokenSize, {
         dpr, lift, stale, berths: sectorBerthCount(state, n.id), onReady: this._tokenReadyHandler(),
       });
@@ -11022,18 +11067,8 @@ _draw() {
         if (pl && pl.visible && typeof pl.id === 'string' && pl.id.startsWith('badge:')) badgeSeats.set(pl.id, pl);
       }
     }
-    // The ground goes down once the labels are solved (its holder names keep off them), behind
-    // everything drawn so far: the field-edge fade above would otherwise erase it inside the clip and
-    // leave a crisp step. The labels, drawn next, land on top of it.
-    if (ground && ground.paint) {
-      const obstacles = [];
-      for (const lb of galaxyLabelLayout) if (lb && lb.visible) obstacles.push({ x: lb.x, y: lb.y, width: lb.width, height: lb.height });
-      for (const r of galaxyReserved) obstacles.push(r);
-      g.save();
-      g.globalCompositeOperation = 'destination-over';
-      try { ground.paint(g, { obstacles, requestRedraw: () => { galaxyMapScreen._drawPending = true; galaxyMapScreen._wake(); } }); } catch (_) { /* the chart reads without its ground */ }
-      g.restore();
-    }
+    // (The terrain ground is painted before this level in _draw — the chart
+    // view's baked tiles — so there is no second ground pass to lay here.)
     for (const badge of deferredBadges) {
       if (!inGalaxyField(badge.x, badge.y)) continue;
       if (!narrowChart) { badge.draw(0, badge.dy || 0); continue; }
@@ -11740,15 +11775,8 @@ _drawSystem(g, state, w, h) {
     // The scale lives on an edge ruler now: one honest bar of light, lower-left of the field.
     this._drawEdgeScale(g, field, pxPerWU);
 
-    // THE GROUND: the holder's hue washes the field behind everything drawn
-    // (src/ui/orrery/chartWorld.js), centred on the sector's seat — no dial rim to light.
-    if (this._layers.faction && !relief) {
-      const owner = (state.world && state.world.sectors && state.world.sectors[model.sectorId] && state.world.sectors[model.sectorId].owner) || (SECTOR_BY_ID.get(model.sectorId) || {}).factionId || null;
-      g.save();
-      g.globalCompositeOperation = 'destination-over';
-      try { drawSystemGround(g, w, h, { x: fieldCx, y: fieldCy, r: Math.min(field.width, field.height) * 0.5, ownerId: owner, fallbackHex: factionColorOf(owner), rim: false }); } catch (_) { /* the chart reads without its ground */ }
-      g.restore();
-    }
+    // The holder's hue wash is the chart view's terrain, painted in _draw
+    // before this level — no second ground here.
   },
 
   // --- LOCAL DRAW ---
@@ -12644,12 +12672,8 @@ _drawLocal(g, state, w, h) {
     }
     g.restore();
     this._drawEdgeScale(g, field, localScale);
-    if (this._layers.faction && !relief) {
-      g.save();
-      g.globalCompositeOperation = 'destination-over';
-      try { drawSystemGround(g, w, h, { x: fieldCx, y: fieldCy, r: ringBase, ownerId: localOwner, fallbackHex: factionColorOf(localOwner), rim: false }); } catch (_) { /* the chart reads without its ground */ }
-      g.restore();
-    }
+    // The holder's hue wash is the chart view's terrain, painted in _draw
+    // before this level — no second ground here.
   },
 };
 

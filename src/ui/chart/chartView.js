@@ -1,0 +1,513 @@
+// Chart view — the terrain under one continuous zoom.
+//
+// One canvas painter over the chart world model: sector basins, lanes and
+// faction fronts at the wide bands; rock-field density drawn as scattered
+// rock shapes and hazard zones as lit boundaries at the mid band; individual
+// rocks baked at the local band. Bands cross-fade in log-zoom
+// (`bandWeightsForZoom`) so nothing pops when the camera crosses a threshold.
+//
+// Cost shape (the brief's structure): static terrain is baked ONCE per band
+// per spatial tile into an offscreen canvas (cache keyed by band, tile,
+// scale bucket and the model's world revision; a tile is rebaked only when
+// its band's slice of the world changed). Tiles are slippy-map style: their
+// world size follows the camera's pixels-per-WU quantized to a power of two,
+// so a frame always blits a few dozen tiles whatever the zoom — baking at a
+// fixed world tile size would mint thousands of canvases at local zoom.
+// A frame is then tile blits at the bands' weights plus live marks drawn
+// fresh — traffic, wrecks, pickups, ticked rings and holder names — because
+// those move or turn with the camera. Headless (no canvas factory) the same
+// feature drawing runs un-baked at the live projection, which is what the
+// node tests exercise.
+
+import { ChartCamera } from './chartCamera.js';
+import { MAP_SCREEN_AXIS } from '../map/mapCamera.js';
+import {
+  CHART_STYLE, CLASS_RGB, dominionColours, drawTickedRings, hash01, rockOutline, rgbaStr,
+} from './chartStyle.js';
+
+export const TILE_CANVAS_PX = 256;
+const TILE_CACHE_MAX = 160;
+const ROCKFIELD_SCATTER_MAX = 72;
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+/**
+ * Band weights at a legacy zoom scalar. The mid band fades in across
+ * zoom 1.55→2.2 (it fully owns the view at chartLod's mid threshold, 2.2);
+ * the local band fades in across 2.35→2.8 (fully local at chartLod's local
+ * threshold, 2.8). Weights always sum to 1.
+ */
+export function bandWeightsForZoom(zoom) {
+  const z = Number(zoom) || 1;
+  const midIn = sstep(1.55, 2.2, z);
+  const localIn = sstep(2.35, 2.8, z);
+  return { system: 1 - midIn, mid: midIn * (1 - localIn), local: localIn };
+}
+
+/** Deterministic scatter of representative rocks inside a rock-field feature. */
+export function scatterRockfieldPoints(field, max = ROCKFIELD_SCATTER_MAX) {
+  const count = clamp(Math.round(Number(field && field.count) || 24), 1, max);
+  const R = Math.max(0, Number(field && field.radius) || 0);
+  const phase = hash01(field && field.id) * Math.PI * 2;
+  const pts = [];
+  for (let i = 0; i < count; i += 1) {
+    const r = R * 0.9 * Math.sqrt((i + 0.5) / count);
+    const a = i * 2.399963 + phase; // golden angle: even cover, no clumps, no RNG
+    pts.push({
+      x: field.x + Math.cos(a) * r,
+      z: field.z + Math.sin(a) * r * 0.86,
+      radiusWU: clamp(R * 0.035, 4, 60),
+      seed: hash01(`${field.id}:${i}`),
+    });
+  }
+  return pts;
+}
+
+function defaultCreateCanvas() {
+  try {
+    if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+      return () => document.createElement('canvas');
+    }
+  } catch (_) { /* headless */ }
+  return null;
+}
+
+export class ChartView {
+  constructor(options = {}) {
+    this._createCanvas = options.createCanvas || defaultCreateCanvas();
+    this._tiles = new Map(); // key -> {canvas, band, tx, tz}
+    this.stats = { tilesDrawn: 0, tilesBaked: 0, liveMarks: 0, bands: {} };
+  }
+
+  /** Free every baked tile (chart hidden). */
+  release() {
+    this._tiles.clear();
+  }
+
+  get tileCount() { return this._tiles.size; }
+
+  /**
+   * Paint the terrain for one frame. `camera` is a ChartCamera (or any plain
+   * {focusGlobal, spanWU} map-camera, adopted by cut). `viewport` is the
+   * camera viewport {x,y,width,height} in CSS pixels (the chart screen's
+   * clear-field-centred viewport). Returns draw stats.
+   */
+  draw(g, { model, camera, viewport, layers = {}, factionNameOf = null, selectedId = null, isSectorCharted = null, terrainKey = '' } = {}) {
+    const stats = { tilesDrawn: 0, tilesBaked: 0, liveMarks: 0, bands: {} };
+    this.stats = stats;
+    if (!g || !model || !camera || !viewport || !(viewport.width > 0) || !(viewport.height > 0)) return stats;
+
+    const cam = camera instanceof ChartCamera ? camera : new ChartCamera().syncFrom(camera);
+    const pxPerWU = cam.pixelsPerWU(viewport);
+    if (!(pxPerWU > 0)) return stats;
+    const weights = bandWeightsForZoom(cam.zoom);
+    const factionOn = layers.faction !== false;
+
+    // World bounds under the viewport corners (axis is flipped, so min/max both ways).
+    const c1 = cam.screenToWorld({ x: viewport.x, y: viewport.y }, viewport);
+    const c2 = cam.screenToWorld({ x: viewport.x + viewport.width, y: viewport.y + viewport.height }, viewport);
+    const bounds = {
+      minX: Math.min(c1.x, c2.x), maxX: Math.max(c1.x, c2.x),
+      minZ: Math.min(c1.z, c2.z), maxZ: Math.max(c1.z, c2.z),
+    };
+
+    const sectorFeatures = model.featuresForBand('system');
+    const sectorById = new Map();
+    for (const f of sectorFeatures) if (f.kind === 'sector') sectorById.set(f.sectorId, f);
+
+    const project = (wx, wz) => cam.worldToScreen({ x: wx, z: wz }, viewport);
+    const layerKey = `${factionOn ? 'f' : 'nf'}:${terrainKey || ''}`;
+
+    for (const band of ['system', 'mid', 'local']) {
+      const weight = weights[band];
+      if (!(weight > 0.02)) continue;
+      stats.bands[band] = weight;
+      const baked = this._drawBandBaked(g, {
+        band, weight, model, bounds, project, pxPerWU, factionOn, layerKey, sectorById, stats, isSectorCharted,
+      });
+      if (!baked) {
+        // No canvas factory (headless): draw the band's static features live.
+        const features = model.featuresForBand(band);
+        this._drawStaticFeatures(g, features, band, project, pxPerWU, { factionOn, sectorById, alpha: weight, isSectorCharted });
+        stats.tilesDrawn += 1;
+      }
+    }
+
+    // Live marks: only the local band carries moving things.
+    if (weights.local > 0.02) {
+      stats.liveMarks += this._drawLiveMarks(g, model, weights.local, project, viewport, selectedId);
+    }
+
+    // Holder names over their basins, wide band only, behind the screen's tokens
+    // (this view paints before them). Centroid of each holder's on-screen sectors.
+    if (factionOn && weights.system > 0.03 && typeof factionNameOf === 'function') {
+      stats.liveMarks += this._drawHolderNames(g, sectorFeatures, weights.system, project, bounds, viewport, factionNameOf, pxPerWU, isSectorCharted);
+    }
+
+    // Ticked range rings about the focus: live, because they turn with zoom.
+    const focusPx = project(cam.focusGlobal.x, cam.focusGlobal.z);
+    drawTickedRings(g, {
+      cx: focusPx.x, cy: focusPx.y, pxPerWU, spanWU: cam.spanWU,
+      turn: cam.current.logSpan, alpha: 0.35 + 0.65 * weights.local,
+    });
+
+    return stats;
+  }
+
+  _drawBandBaked(g, { band, weight, model, bounds, project, pxPerWU, factionOn, layerKey, sectorById, stats, isSectorCharted = null }) {
+    if (!this._createCanvas) return false;
+    const scaleExp = Math.round(Math.log2(Math.max(pxPerWU, 1e-9)));
+    const bakeScale = Math.pow(2, scaleExp); // px per WU inside the tile canvas
+    const tileSize = TILE_CANVAS_PX / bakeScale; // world units per tile edge at this scale
+    const tx0 = Math.floor(bounds.minX / tileSize);
+    const tx1 = Math.floor(bounds.maxX / tileSize);
+    const tz0 = Math.floor(bounds.minZ / tileSize);
+    const tz1 = Math.floor(bounds.maxZ / tileSize);
+    const revision = model.worldRevision || 0;
+    const allFeatures = model.featuresForBand(band);
+
+    g.save();
+    g.globalAlpha = Math.min(1, weight);
+    for (let tz = tz0; tz <= tz1; tz += 1) {
+      for (let tx = tx0; tx <= tx1; tx += 1) {
+        const key = `${band}:s${scaleExp}:${tx},${tz}:r${revision}:${layerKey}`;
+        let tile = this._tiles.get(key);
+        if (!tile) {
+          tile = this._bakeTile({ band, tx, tz, tileSize, bakeScale, allFeatures, factionOn, sectorById, key, isSectorCharted });
+          if (!tile) { g.restore(); return false; }
+          stats.tilesBaked += 1;
+        }
+        const centreW = { x: (tx + 0.5) * tileSize, z: (tz + 0.5) * tileSize };
+        const sc = project(centreW.x, centreW.z);
+        const size = tileSize * pxPerWU;
+        if (typeof g.drawImage === 'function') {
+          g.drawImage(tile.canvas, sc.x - size / 2, sc.y - size / 2, size, size);
+          stats.tilesDrawn += 1;
+        }
+      }
+    }
+    g.restore();
+    return true;
+  }
+
+  _bakeTile({ band, tx, tz, tileSize, bakeScale, allFeatures, factionOn, sectorById, key, isSectorCharted = null }) {
+    let canvas = null;
+    try { canvas = this._createCanvas(); } catch (_) { return null; }
+    if (!canvas) return null;
+    canvas.width = TILE_CANVAS_PX;
+    canvas.height = TILE_CANVAS_PX;
+    const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+    if (!ctx) return null;
+
+    const centreX = (tx + 0.5) * tileSize;
+    const centreZ = (tz + 0.5) * tileSize;
+    const project = (wx, wz) => ({
+      x: TILE_CANVAS_PX / 2 + MAP_SCREEN_AXIS * (wx - centreX) * bakeScale,
+      y: TILE_CANVAS_PX / 2 + MAP_SCREEN_AXIS * (wz - centreZ) * bakeScale,
+    });
+
+    // Machined dark plate with a quiet grid, one plate per tile.
+    ctx.save();
+    ctx.fillStyle = rgbaStr(CHART_STYLE.plate, CHART_STYLE.plateAlpha);
+    ctx.fillRect(0, 0, TILE_CANVAS_PX, TILE_CANVAS_PX);
+    ctx.strokeStyle = rgbaStr(CHART_STYLE.plateLine, 0.055);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    const cells = 8;
+    for (let i = 1; i < cells; i += 1) {
+      const p = (TILE_CANVAS_PX / cells) * i;
+      ctx.moveTo(p, 0); ctx.lineTo(p, TILE_CANVAS_PX);
+      ctx.moveTo(0, p); ctx.lineTo(TILE_CANVAS_PX, p);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    const minX = tx * tileSize; const maxX = minX + tileSize;
+    const minZ = tz * tileSize; const maxZ = minZ + tileSize;
+    const features = allFeatures.filter((f) => {
+      const r = Math.min(Math.abs(Number(f.radius) || 0), 8192);
+      return f.x >= minX - r && f.x <= maxX + r && f.z >= minZ - r && f.z <= maxZ + r;
+    });
+    this._drawStaticFeatures(ctx, features, band, project, bakeScale, { factionOn, sectorById, isSectorCharted });
+
+    // Cache with a hard cap: oldest tiles go first (Map insertion order).
+    this._tiles.set(key, { canvas, band, tx, tz });
+    while (this._tiles.size > TILE_CACHE_MAX) {
+      const oldest = this._tiles.keys().next().value;
+      if (oldest === key) break;
+      this._tiles.delete(oldest);
+    }
+    return this._tiles.get(key);
+  }
+
+  _drawStaticFeatures(g, features, band, project, scale, { factionOn, sectorById, alpha = 1, isSectorCharted = null } = {}) {
+    if (!g || typeof g.beginPath !== 'function') return;
+    g.save();
+    if (alpha < 1) g.globalAlpha = Math.max(0, Math.min(1, alpha));
+    const byKind = (kind) => features.filter((f) => f.kind === kind);
+    // Fog: an uncharted sector gets a ghost basin only — no lit rim, lane,
+    // front, station mark or holder name (the token layer stubs its lanes
+    // the same way). No callback (tests, headless) means everything charted.
+    const charted = (f) => !isSectorCharted || !f || !f.sectorId || !!isSectorCharted(f.sectorId);
+    const bothCharted = (a, b) => charted(a) && charted(b);
+
+    // Sector basins: the holder's hue pools behind its disc, rim lit.
+    for (const f of byKind('sector')) {
+      const p = project(f.x, f.z);
+      const r = Math.max(0, (Number(f.radius) || 0) * scale);
+      if (!(r > 1)) continue;
+      const known = charted(f);
+      const dim = known ? 1 : 0.3; // uncharted: a ghost disc, no lit rim
+      const tint = factionOn && known ? dominionColours(f.factionId).tint : [154, 168, 188];
+      g.save();
+      const grad = typeof g.createRadialGradient === 'function'
+        ? g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r) : null;
+      if (grad && typeof grad.addColorStop === 'function') {
+        grad.addColorStop(0, rgbaStr(tint, (f.current ? 0.32 : 0.26) * dim));
+        grad.addColorStop(0.62, rgbaStr(tint, 0.14 * dim));
+        grad.addColorStop(1, rgbaStr(tint, 0.06 * dim));
+        g.fillStyle = grad;
+      } else {
+        g.fillStyle = rgbaStr(tint, 0.16 * dim);
+      }
+      g.beginPath(); g.arc(p.x, p.y, r, 0, Math.PI * 2); g.fill();
+      if (known) {
+        g.strokeStyle = rgbaStr(tint, f.current ? 0.62 : 0.5);
+        g.lineWidth = f.current ? 1.4 : 1.1;
+        g.beginPath(); g.arc(p.x, p.y, r, 0, Math.PI * 2); g.stroke();
+      }
+      g.restore();
+    }
+
+    // Rock fields as scattered rock shapes (mid band upward).
+    if (band !== 'system') {
+      for (const f of byKind('rockfield')) {
+        if (!charted(f)) continue;
+        for (const rock of scatterRockfieldPoints(f)) {
+          const p = project(rock.x, rock.z);
+          const rr = Math.max(1.2, rock.radiusWU * scale);
+          if (rr < 1) continue;
+          const outline = rockOutline(rock.seed);
+          g.save();
+          g.fillStyle = rgbaStr(CHART_STYLE.ore, 0.34);
+          g.strokeStyle = rgbaStr(CHART_STYLE.ore, 0.72);
+          g.lineWidth = 1;
+          g.beginPath();
+          outline.forEach((pt, i) => {
+            const x = p.x + pt.x * rr;
+            const y = p.y + pt.y * rr;
+            if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+          });
+          g.closePath();
+          g.fill();
+          g.stroke();
+          g.restore();
+        }
+      }
+      // Hazard zones: a lit boundary, danger ink only on the rim.
+      for (const f of byKind('hazard')) {
+        if (!charted(f)) continue;
+        const p = project(f.x, f.z);
+        const r = Math.max(0, (Number(f.radius) || 0) * scale);
+        if (!(r > 2)) continue;
+        g.save();
+        g.fillStyle = rgbaStr(CHART_STYLE.danger, 0.05);
+        g.beginPath(); g.arc(p.x, p.y, r, 0, Math.PI * 2); g.fill();
+        if (typeof g.setLineDash === 'function') g.setLineDash([5, 4]);
+        g.strokeStyle = rgbaStr(CHART_STYLE.danger, 0.7);
+        g.lineWidth = 1.3;
+        g.beginPath(); g.arc(p.x, p.y, r, 0, Math.PI * 2); g.stroke();
+        if (typeof g.setLineDash === 'function') g.setLineDash([]);
+        g.strokeStyle = rgbaStr(CHART_STYLE.danger, 0.28);
+        g.beginPath(); g.arc(p.x, p.y, r * 0.72, 0, Math.PI * 2); g.stroke();
+        g.restore();
+      }
+    }
+
+    // Lanes between sector seats (wide bands; at local zoom they are far off-frame).
+    if (band !== 'local') {
+      for (const f of byKind('lane')) {
+        const a = sectorById && sectorById.get(f.fromSectorId);
+        const b = sectorById && sectorById.get(f.toSectorId);
+        if (!a || !b || !bothCharted(a, b)) continue;
+        const pa = project(a.x, a.z);
+        const pb = project(b.x, b.z);
+        const ca = factionOn ? dominionColours(f.factionId).lane : [154, 168, 188];
+        const cbF = factionOn ? dominionColours(b.factionId).lane : [154, 168, 188];
+        g.save();
+        g.lineCap = 'round';
+        g.strokeStyle = 'rgba(8,12,16,.7)';
+        g.lineWidth = 3;
+        g.beginPath(); g.moveTo(pa.x, pa.y); g.lineTo(pb.x, pb.y); g.stroke();
+        const mid = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
+        g.strokeStyle = rgbaStr(ca, 0.55); g.lineWidth = 1.2;
+        g.beginPath(); g.moveTo(pa.x, pa.y); g.lineTo(mid.x, mid.y); g.stroke();
+        g.strokeStyle = rgbaStr(cbF, 0.55);
+        g.beginPath(); g.moveTo(mid.x, mid.y); g.lineTo(pb.x, pb.y); g.stroke();
+        g.restore();
+      }
+      // Fronts: the border post where a lane crosses between holders.
+      for (const f of byKind('front')) {
+        const fa = sectorById && sectorById.get(f.fromSectorId);
+        const fb = sectorById && sectorById.get(f.toSectorId);
+        if (fa && fb && !bothCharted(fa, fb)) continue;
+        const p = project(f.x, f.z);
+        g.save();
+        g.fillStyle = rgbaStr(CHART_STYLE.danger, 0.85);
+        g.beginPath(); g.arc(p.x, p.y, 2.6, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = rgbaStr(CHART_STYLE.danger, 0.5);
+        g.lineWidth = 1.2;
+        g.beginPath(); g.arc(p.x, p.y, 7, 0, Math.PI * 2); g.stroke();
+        g.restore();
+      }
+    }
+
+    // Stations and gates as small baked marks under the screen's token art.
+    for (const f of features) {
+      if (f.kind !== 'station' && f.kind !== 'gate') continue;
+      if (!charted(f)) continue;
+      const p = project(f.x, f.z);
+      const isGate = f.kind === 'gate';
+      const rgb = isGate ? CLASS_RGB.gate.split(',').map(Number) : CLASS_RGB.station.split(',').map(Number);
+      const r = clamp(Math.max(2.5, (Number(f.radius) || 0) * scale * 0.4), 2.5, 9);
+      g.save();
+      g.strokeStyle = rgbaStr(rgb, 0.75);
+      g.fillStyle = rgbaStr(rgb, 0.18);
+      g.lineWidth = 1.2;
+      g.beginPath();
+      if (isGate) {
+        g.arc(p.x, p.y, r, 0, Math.PI * 2);
+      } else {
+        g.moveTo(p.x, p.y - r); g.lineTo(p.x + r, p.y); g.lineTo(p.x, p.y + r); g.lineTo(p.x - r, p.y);
+        g.closePath();
+      }
+      g.fill();
+      g.stroke();
+      g.restore();
+    }
+
+    // Individual rocks, baked at the local band (they are the local terrain).
+    if (band === 'local') {
+      for (const f of byKind('rock')) {
+        const p = project(f.x, f.z);
+        const rr = clamp(Math.max(1.4, (Number(f.radius) || 0) * scale), 1.4, 90);
+        const outline = rockOutline(hash01(f.id));
+        g.save();
+        g.fillStyle = rgbaStr(CHART_STYLE.ore, 0.3);
+        g.strokeStyle = rgbaStr(CHART_STYLE.ore, 0.7);
+        g.lineWidth = 1;
+        g.beginPath();
+        outline.forEach((pt, i) => {
+          const x = p.x + pt.x * rr;
+          const y = p.y + pt.y * rr;
+          if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+        });
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.restore();
+      }
+    }
+
+    g.restore();
+  }
+
+  _drawLiveMarks(g, model, weight, project, viewport, selectedId) {
+    let drawn = 0;
+    const features = model.featuresForBand('local');
+    const x0 = viewport.x - 48; const x1 = viewport.x + viewport.width + 48;
+    const y0 = viewport.y - 48; const y1 = viewport.y + viewport.height + 48;
+    g.save();
+    g.globalAlpha = Math.max(0, Math.min(1, weight));
+    for (const f of features) {
+      if (f.kind !== 'traffic' && f.kind !== 'wreck' && f.kind !== 'pickup') continue;
+      const p = project(f.x, f.z);
+      if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
+      const selected = selectedId != null && String(f.id) === String(selectedId);
+      g.save();
+      if (f.kind === 'traffic') {
+        const speed = Math.hypot(Number(f.vx) || 0, Number(f.vz) || 0);
+        const ang = speed > 1
+          ? Math.atan2(MAP_SCREEN_AXIS * (Number(f.vz) || 0), MAP_SCREEN_AXIS * (Number(f.vx) || 0))
+          : -Number(f.rot || 0);
+        const rgb = f.hostile ? CLASS_RGB.hostile : CLASS_RGB.friendly;
+        g.translate(p.x, p.y);
+        g.rotate(ang);
+        g.fillStyle = `rgba(${rgb},0.9)`;
+        g.beginPath();
+        g.moveTo(6, 0); g.lineTo(-4, -3.4); g.lineTo(-4, 3.4);
+        g.closePath();
+        g.fill();
+        if (selected) {
+          g.strokeStyle = rgbaStr(CHART_STYLE.ink, 0.9);
+          g.lineWidth = 1.2;
+          g.beginPath(); g.arc(0, 0, 10, 0, Math.PI * 2); g.stroke();
+        }
+      } else if (f.kind === 'wreck') {
+        g.translate(p.x, p.y);
+        g.rotate(hash01(f.id) * Math.PI);
+        g.fillStyle = `rgba(${CLASS_RGB.wreck},0.85)`;
+        g.fillRect(-4, -4, 8, 8);
+        if (selected) {
+          g.strokeStyle = rgbaStr(CHART_STYLE.ink, 0.9);
+          g.lineWidth = 1.2;
+          g.strokeRect(-8, -8, 16, 16);
+        }
+      } else {
+        g.strokeStyle = `rgba(${CLASS_RGB.objective},0.9)`;
+        g.fillStyle = `rgba(${CLASS_RGB.objective},0.35)`;
+        g.lineWidth = 1.4;
+        g.beginPath(); g.arc(p.x, p.y, selected ? 8 : 5, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
+      g.restore();
+      drawn += 1;
+    }
+    g.restore();
+    return drawn;
+  }
+
+  _drawHolderNames(g, sectorFeatures, weight, project, bounds, viewport, factionNameOf, pxPerWU = 0, isSectorCharted = null) {
+    const groups = new Map();
+    for (const f of sectorFeatures) {
+      if (f.kind !== 'sector' || !f.factionId) continue;
+      if (isSectorCharted && f.sectorId && !isSectorCharted(f.sectorId)) continue;
+      if (f.x < bounds.minX || f.x > bounds.maxX || f.z < bounds.minZ || f.z > bounds.maxZ) continue;
+      const list = groups.get(f.factionId) || [];
+      list.push(f);
+      groups.set(f.factionId, list);
+    }
+    let drawn = 0;
+    g.save();
+    if (typeof g.font === 'string' || 'font' in g) {
+      try { g.font = '600 15px Archivo, sans-serif'; } catch (_) { /* stub ctx */ }
+    }
+    try { g.textAlign = 'center'; g.textBaseline = 'middle'; } catch (_) { /* stub ctx */ }
+    try { if ('letterSpacing' in g) g.letterSpacing = '4px'; } catch (_) { /* stub ctx */ }
+    for (const [factionId, list] of groups) {
+      const label = String(factionNameOf(factionId) || '').toUpperCase();
+      if (!label) continue;
+      // Seat the name inside the holder's largest basin, above its token —
+      // at the centroid it would sit under the token art and never be read.
+      let seat = list[0];
+      for (const f of list) if ((Number(f.radius) || 0) > (Number(seat.radius) || 0)) seat = f;
+      const p = project(seat.x, seat.z);
+      const liftPx = Math.min(150, Math.max(40, (Number(seat.radius) || 0) * (pxPerWU || 0) * 0.75));
+      const y = p.y - liftPx;
+      if (p.x < viewport.x || p.x > viewport.x + viewport.width || y < viewport.y || y > viewport.y + viewport.height) continue;
+      const tint = dominionColours(factionId).ink;
+      g.fillStyle = rgbaStr(tint, 0.55 * Math.min(1, weight));
+      if (typeof g.fillText === 'function') g.fillText(label, p.x, y);
+      drawn += 1;
+    }
+    try { if ('letterSpacing' in g) g.letterSpacing = '0px'; } catch (_) { /* stub ctx */ }
+    g.restore();
+    return drawn;
+  }
+}
+
+export function createChartView(options = {}) {
+  return new ChartView(options);
+}

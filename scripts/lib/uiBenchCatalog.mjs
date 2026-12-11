@@ -168,6 +168,10 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'chart', screen: 'galaxyMap', backdrop: 'space', chart: 'seeded' },
   { id: 'galaxyMap', screen: 'galaxyMap', backdrop: 'space', chart: 'seeded' },
   { id: 'chart-galaxy', screen: 'galaxyMap', focus: 'galaxy', backdrop: 'space', chart: 'seeded' },
+  // fh2-d-chart-renderer: the same place at three scales of the one continuous zoom —
+  // the whole system of sectors, the ship's sector, and the rocks beside the ship.
+  { id: 'chart-system', screen: 'galaxyMap', focus: 'galaxy', backdrop: 'space', chart: 'seeded' },
+  { id: 'chart-sector', screen: 'galaxyMap', focus: 'system', backdrop: 'space', chart: 'seeded' },
   { id: 'chart-local', screen: 'galaxyMap', focus: 'local', backdrop: 'space', chart: 'seeded' },
   { id: 'chart-route', screen: 'galaxyMap', focus: 'galaxy', backdrop: 'space', chart: 'seeded', route: 'sector_io_reach' },
 

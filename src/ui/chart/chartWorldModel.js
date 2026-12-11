@@ -24,6 +24,7 @@ import {
   sectorLocalToGlobalForSector,
   sectorMembershipAtGlobal,
 } from '../../data/sectorCoordinates.js';
+import { SECTORS } from '../../data/sectors.js';
 import {
   CHART_BANDS,
   chartBandRank,
@@ -540,7 +541,11 @@ function sectorRecordsOf(snapshot) {
     const usable = list.filter((s) => s && s.id);
     if (usable.length) return usable;
   }
-  return [];
+  // No live records yet (a freshly created state that has not run world
+  // newGame — the UI bench's seeded state is one): fall back to the authored
+  // sector catalog, the same fallback the chart screen's sectorRecords()
+  // uses, so the terrain basins exist on every route that draws sectors.
+  return SECTORS.filter((s) => s && s.id);
 }
 
 function snapshotEntities(snapshot) {
