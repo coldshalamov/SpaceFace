@@ -16274,5 +16274,51 @@
     "risk": 3,
     "perfStage": 5,
     "perfSlot": "5a0b"
+  },
+  {
+    "area": "engine-render",
+    "side": "backend",
+    "lane": "render",
+    "seat": "lane",
+    "wave": 3,
+    "playerValue": 3,
+    "id": "fh2-engine-render-ship-lod-family-tiers",
+    "title": "Every hull family has LOD1/LOD2 tiers inside the triangle bands, ratcheted",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-engine-render-ship-lod-family-tiers.md",
+    "files": [
+      "src/render/wholeShipLodPolicy.js",
+      "src/render/partsLibrary.js",
+      "scripts/check-asset-cost.mjs",
+      "test/whole-ship-lod-policy.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-ship-lod-all-hulls"
+    ],
+    "budgetMin": 80,
+    "risk": 2,
+    "perfStage": 7
+  },
+  {
+    "area": "engine-render",
+    "side": "backend",
+    "lane": "render",
+    "seat": "lane",
+    "wave": 3,
+    "playerValue": 3,
+    "id": "fh2-perf-composite-clean-bench",
+    "title": "Clean 1080 GPU reading after the composite changes, and the 1080 flip decision",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-perf-composite-clean-bench.md",
+    "files": [
+      "plans/first-hour/PERFORMANCE-PLAN.md",
+      "plans/first-hour/briefs/fh2-perf-native-default-flip.md"
+    ],
+    "dependsOn": [
+      "fh2-perf-composite-pass-merge"
+    ],
+    "budgetMin": 30,
+    "risk": 1,
+    "perfStage": 3
   }
 ]
