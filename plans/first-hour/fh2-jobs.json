@@ -10041,6 +10041,7 @@
   },
   {
     "id": "fh2-converge-gun-recoil-by-family",
+    "claim": "CX-codex-manager-render",
     "title": "Every gun kicks the hull by what it is, not by what its id spells",
     "area": "converge",
     "side": "feel",
