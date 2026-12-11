@@ -20,7 +20,7 @@ test('live contact emits once until separation, and tear-off chips emit none', a
   const state = createGameState(91);
   state.mode = 'flight'; state.entityList = entities; state.entities = new Map(entities.map(e => [e.id, e]));
   const bus = createBus(), impacts = [];
-  bus.on('physics:impact', p => impacts.push([p.aId, p.bId]));
+  bus.on('physics:impact', p => impacts.push([p.aId, p.bId, p.preSolveClosingSpeed]));
   const system = Object.create(physics);
   system.init({ state, bus, helpers: {} });
   const owner = system._sg02 = await createSg02DynamicBodyOwner({ publishTelemetry: false });
@@ -40,7 +40,13 @@ test('live contact emits once until separation, and tear-off chips emit none', a
       step();
     }
     assert.ok(chipReceipts > 0, 'the real chip contact produced force receipts');
-    assert.deepEqual(impacts, [[1, 2]]);
+    assert.equal(impacts.length, 1, 'quiet sustained contact emits once');
+    const initialSpeed = impacts[0][2];
+    writePhysicsControl(a, { source: 'test', mode: 'assisted', force: { x: 300000, y: 0, z: 0 }, maxSpeed: 1000 });
+    step();
+    assert.equal(impacts.length, 2, 'a hard shove emits again while still touching');
+    assert.deepEqual(impacts[1].slice(0, 2), [1, 2]);
+    assert.ok(impacts[1][2] >= 8 && impacts[1][2] >= initialSpeed * 1.5);
     a.pos.x = -100; a.pos.z = 0; a.vel.x = 0;
     b.pos.x = 0; b.pos.z = 0; b.vel.x = 0;
     owner.resyncEntityPose(a); owner.resyncEntityPose(b);
@@ -52,6 +58,7 @@ test('live contact emits once until separation, and tear-off chips emit none', a
       writePhysicsControl(a, { source: 'test', mode: 'assisted', force: { x: 3000, y: 0, z: 0 }, maxSpeed: 100 });
       step();
     }
-    assert.deepEqual(impacts, [[1, 2], [1, 2]]);
+    assert.equal(impacts.length, 3, 'separation rearms the contact');
+    assert.deepEqual(impacts[2].slice(0, 2), [1, 2]);
   } finally { owner.dispose(); }
 });
