@@ -9,6 +9,8 @@
 export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'achievement:unlocked',
   'band:cycle',
+  'band:ghostSpoof',
+  'band:ghostSpoofSelect',
   'band:tune',
   'borrowedSun:charter',
   'borrowedSun:debtSettle',
@@ -363,4 +365,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=199 dynamic=44 legacy=23 excluded=8 total=236 knownUnforwarded=92
+// provenance: census=199 dynamic=44 legacy=23 excluded=8 total=238 knownUnforwarded=92

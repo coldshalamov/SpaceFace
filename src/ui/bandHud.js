@@ -212,7 +212,9 @@ export function createBandHud(ctx, options = {}) {
       <div class="sf-radio-tuner__status" role="status"></div></div>
       <div class="sf-radio-tuner__channels" role="group" aria-label="Select a channel"></div>
       <div class="sf-radio-tuner__foot"><button type="button" class="sf-radio-tuner__key" data-tuner-off>Turn radio off</button>
-        <button type="button" class="sf-radio-tuner__key" data-tuner-log>Radio log</button></div>`;
+        <button type="button" class="sf-radio-tuner__key" data-tuner-log>Radio log</button>
+        <button type="button" class="sf-radio-tuner__key" data-tuner-spoof-target disabled>Cycle spoof target</button>
+        <button type="button" class="sf-radio-tuner__key" data-tuner-spoof disabled>Send spoof order</button></div>`;
     const channels = panel.querySelector('.sf-radio-tuner__channels');
     const rows = TUNABLE_BAND_CHANNELS.map((channel) => {
       const row = documentRef.createElement('button');
@@ -232,6 +234,12 @@ export function createBandHud(ctx, options = {}) {
     const statusNode = panel.querySelector('.sf-radio-tuner__status');
     close.addEventListener('click', () => closeTuner(true));
     off.addEventListener('click', () => tune(null));
+    // fh2-u-ghost-eavesdrop: the spoof verbs ride the tuner — overheard packs from band:status
+    // ghostMarks; the sim band radio owns the accept/refuse verdict and the cold-state cost.
+    const spoof = panel.querySelector('[data-tuner-spoof]');
+    const spoofTarget = panel.querySelector('[data-tuner-spoof-target]');
+    spoof?.addEventListener('click', () => bus.emit('band:ghostSpoof', { source: 'radio-tuner' }));
+    spoofTarget?.addEventListener('click', () => bus.emit('band:ghostSpoofSelect', { source: 'radio-tuner' }));
     panel.querySelector('[data-tuner-log]').addEventListener('click', () => {
       closeTuner(true);
       if (!state.ui?.commsBacklogOpen) bus.emit('ui:toggleComms');
@@ -240,14 +248,20 @@ export function createBandHud(ctx, options = {}) {
     documentRef.addEventListener?.('pointerdown', onOutside, true);
     documentRef.addEventListener?.('keydown', onEscape, true);
     viewport?.addEventListener?.('resize', placeTuner);
-    return { root: panel, rows, close, off, statusNode };
+    return { root: panel, rows, close, off, statusNode, spoof, spoofTarget };
   }
 
   function paintTuner(channelId, text) {
     if (!tuner || tuner.root.hidden) return;
     for (const { id, row } of tuner.rows) setAttr(row, 'aria-pressed', String(id === channelId));
     tuner.off.disabled = !channelId;
-    setText(tuner.statusNode, text);
+    const readyMarks = ((status && status.ghostMarks) || []).filter((m) => m && !m.spoofed);
+    if (tuner.spoof) tuner.spoof.disabled = !readyMarks.length;
+    if (tuner.spoofTarget) tuner.spoofTarget.disabled = !readyMarks.length;
+    const ghostText = readyMarks.length
+      ? ` Overheard pack heading for ${readyMarks.map((m) => m.label).join(', ')}.`
+      : '';
+    setText(tuner.statusNode, `${text || ''}${ghostText}`);
   }
 
   function openTuner() {

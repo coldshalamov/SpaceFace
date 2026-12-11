@@ -6,7 +6,9 @@
 
 import { hash32 } from '../core/rng.js';
 import { weatherForecast } from '../data/seasonalWeather.js';
-import { WEATHER_SECTOR_IDS } from '../data/environmentalMachinery.js';
+import { WEATHER_SECTOR_IDS, rockStreamFrontRow } from '../data/environmentalMachinery.js';
+import { adventureSenseFor, packIdForEntity, SENSE_STATE } from '../ai/adventureSenses.js';
+import { coldBesideEntities, isPlayerColdDark } from './cloak.js';
 import { localizeText } from '../localization/sourceText.js';
 import { entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { conflictPressureForSector } from '../data/conflictZones.js';
@@ -36,6 +38,11 @@ export const BAND_LINE_TTL_S = 4;
 export const BAND_LINE_INTERVAL_S = 12;
 export const BAND_MIN_SIGNAL = 0.08;
 export const NUMBERS_DROP_DENOMINATOR = 29;
+// fh2-u-ghost-eavesdrop: running cold beside a pack overhears its destination order after a
+// short dwell; one canned spoof per pack then reroutes it to a chosen sector hazard.
+export const GHOST_SCAN_INTERVAL_S = 0.25;
+export const GHOST_DWELL_S = 2.0;
+export const GHOST_ARRIVE_WU = 160;
 
 const LANDMARK_PROXIMITY_SAMPLE_INTERVAL_S = 0.2;
 // Live landmark carriers, one per authored landmark (see flavor/060-quiessence, 070-hush, and the
@@ -451,6 +458,9 @@ export function defaultBandRadioState() {
     pendingBearingRequest: null,
     numbersReceipt: null,
     pendingBearingAnnouncement: null,
+    // fh2-u-ghost-eavesdrop: overheard pack orders, the one spoofed order per pack, and the
+    // player's chosen spoof target per pack. Additive saved shape: old saves normalize to empty.
+    ghost: { overheard: {}, spoofed: {}, targets: {} },
   };
 }
 
@@ -475,7 +485,41 @@ export function normalizeBandRadioState(value) {
     pendingBearingRequest: normalizeBearingRequest(input.pendingBearingRequest),
     numbersReceipt: normalizeBearingReceipt(input.numbersReceipt),
     pendingBearingAnnouncement: normalizeBearingReceipt(input.pendingBearingAnnouncement),
+    ghost: normalizeGhostState(input.ghost),
   };
+}
+
+function normalizeGhostState(value) {
+  const ghost = { overheard: {}, spoofed: {}, targets: {} };
+  if (!value || typeof value !== 'object') return ghost;
+  for (const [packId, row] of Object.entries(value.overheard && typeof value.overheard === 'object' ? value.overheard : {})) {
+    if (!packId || !row || typeof row !== 'object') continue;
+    if (!Number.isFinite(row.x) || !Number.isFinite(row.z)) continue;
+    if (Object.keys(ghost.overheard).length >= 64) break;
+    ghost.overheard[packId] = {
+      packId,
+      x: row.x, z: row.z,
+      label: nonEmpty(row.label) || 'the far lane',
+      memberIds: (Array.isArray(row.memberIds) ? row.memberIds : []).filter((id) => id != null).slice(0, 32),
+      atS: Math.max(0, finite(row.atS, 0)),
+      sectorId: stringOrNull(row.sectorId),
+    };
+  }
+  for (const [packId, row] of Object.entries(value.spoofed && typeof value.spoofed === 'object' ? value.spoofed : {})) {
+    if (!packId || !row || typeof row !== 'object') continue;
+    if (!Number.isFinite(row.x) || !Number.isFinite(row.z)) continue;
+    if (Object.keys(ghost.spoofed).length >= 64) break;
+    ghost.spoofed[packId] = {
+      packId,
+      x: row.x, z: row.z,
+      label: nonEmpty(row.label) || 'the marked hazard',
+      hazardId: stringOrNull(row.hazardId),
+      atS: Math.max(0, finite(row.atS, 0)),
+      sectorId: stringOrNull(row.sectorId),
+    };
+  }
+  ghost.targets = copyStringMap(value.targets);
+  return ghost;
 }
 
 export const bandRadio = {
@@ -517,6 +561,8 @@ export const bandRadio = {
         if (BAND_EVENT_KEYS.includes(eventKey)) own.eventKeys[eventKey] = true;
       }
     });
+    this._listen('band:ghostSpoof', (payload) => this._ghostSpoof(payload || {}));
+    this._listen('band:ghostSpoofSelect', (payload) => this._ghostSpoofSelect(payload || {}));
     this._listen('band:bearingResolved', (payload) => this._acceptBearingResolution(payload));
     this._listen('band:bearingUnavailable', (payload) => this._rejectBearingResolution(payload));
     this._listen('physics:impact', (payload) => {
@@ -550,6 +596,8 @@ export const bandRadio = {
       }
     });
     this._recentNearMissTimes = [];
+    this._ghostDwell = {};
+    this._nextGhostScanAtS = 0;
     const onNearMiss = (payload) => {
       if (!payload) return;
       const state = this.state;
@@ -616,6 +664,7 @@ export const bandRadio = {
     this._lastStatusSignature = null;
     this._lastBedSignature = null;
     this._bearingRequestEmitted = false;
+    this._ghostDwell = {};
     this._emitBed({ active: false, reason: 'new-game' });
     this._nextLandmarkProximitySampleAtS = 0;
     this._emitStatus();
@@ -653,6 +702,8 @@ export const bandRadio = {
     if (this._mercyObserver) this._mercyObserver.update(_dt, state);
     const own = this._ensureState();
     const now = Math.max(0, finite(this.state.simTime, 0));
+    // Ghost eavesdrop runs on the cold cloak, not the tuner: scan before every tuned early-return.
+    this._updateGhostEavesdrop(now);
     const tuned = own.channelId && BAND_CHANNEL_BY_ID[own.channelId];
     const inRun = this.state.run?.kind === 'survival' && this.state.run.phase !== 'inactive';
     if (!inRun) this._sampleLiveLandmarkProximity(now);
@@ -1119,6 +1170,249 @@ export const bandRadio = {
     }) !== false;
   },
 
+  // --- fh2-u-ghost-eavesdrop: cold-beside-pack overhear + one spoof per pack ------------------
+  // Band radio owns the saved rows; adventure senses read the spoofed order and steer the pack
+  // (no second command system). Overhearing never starts combat: it only listens.
+
+  _ghostToast(text, kind = 'info') {
+    if (this.bus && typeof this.bus.emit === 'function') {
+      this.bus.emit('toast', { text, kind, ttl: 3.2 });
+    }
+  },
+
+  _ghostEntities() {
+    const state = this.state;
+    if (state && state.entities && typeof state.entities.values === 'function') {
+      return [...state.entities.values()];
+    }
+    return Array.isArray(state && state.entityList) ? state.entityList : [];
+  },
+
+  _ghostPackId(entity) { return packIdForEntity(entity); },
+
+  _ghostPackMembers(packId) {
+    return this._ghostEntities().filter((e) => e && e.alive !== false
+      && (e.type === 'ship' || e.type === 'drone') && this._ghostPackId(e) === packId);
+  },
+
+  _ghostCentroid(members, useHome) {
+    let x = 0; let z = 0; let n = 0;
+    for (const m of members || []) {
+      const home = useHome && m.data && m.data.ai && m.data.ai.homePos;
+      const px = home && Number.isFinite(home.x) ? home.x : (m.pos ? m.pos.x : NaN);
+      const pz = home && Number.isFinite(home.z) ? home.z : (m.pos ? m.pos.z : NaN);
+      if (!Number.isFinite(px) || !Number.isFinite(pz)) continue;
+      x += px; z += pz; n += 1;
+    }
+    return n ? { x: x / n, z: z / n } : null;
+  },
+
+  _ghostLabelFor(x, z) {
+    const pois = this.state && this.state.world && this.state.world.activeSector
+      && Array.isArray(this.state.world.activeSector.pois) ? this.state.world.activeSector.pois : [];
+    let best = null; let bestD2 = Infinity;
+    for (const row of pois) {
+      if (!row || !finitePoint(row.pos)) continue;
+      const d2 = (row.pos.x - x) ** 2 + (row.pos.z - z) ** 2;
+      if (d2 < bestD2) { bestD2 = d2; best = row; }
+    }
+    const name = best && (nonEmpty(best.name) || nonEmpty(best.label));
+    return name || 'the far lane';
+  },
+
+  _ghostHazards(centroid) {
+    const state = this.state;
+    const sectorId = state && state.world ? state.world.currentSectorId : null;
+    const rows = [];
+    const front = rockStreamFrontRow();
+    if (front && front.sectorId === sectorId && front.localCenter && finitePoint(front.localCenter)) {
+      rows.push({
+        id: `hazard:${front.id}`, kind: 'rock_stream',
+        x: front.localCenter.x, z: front.localCenter.z,
+        label: 'Vesta rock stream lane',
+      });
+    }
+    const pois = state && state.world && state.world.activeSector
+      && Array.isArray(state.world.activeSector.pois) ? state.world.activeSector.pois : [];
+    for (const row of pois) {
+      if (!row || !finitePoint(row.pos)) continue;
+      const tag = `${row.poiId || ''} ${row.role || ''} ${row.name || ''} ${row.label || ''}`;
+      if (!/crusher|furnace|sinkhole/i.test(tag)) continue;
+      rows.push({
+        id: `hazard:poi:${row.poiId || row.name || 'site'}`, kind: 'hazard_site',
+        x: row.pos.x, z: row.pos.z,
+        label: nonEmpty(row.name) || nonEmpty(row.label) || 'crusher site',
+      });
+    }
+    rows.sort((a, b) => {
+      const da = (a.x - centroid.x) ** 2 + (a.z - centroid.z) ** 2;
+      const db = (b.x - centroid.x) ** 2 + (b.z - centroid.z) ** 2;
+      return da - db || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    });
+    return rows;
+  },
+
+  _ghostLatestPackId(ghost) {
+    let best = null; let bestAtS = -Infinity;
+    for (const row of Object.values(ghost.overheard)) {
+      if (row.atS >= bestAtS) { bestAtS = row.atS; best = row.packId; }
+    }
+    return best;
+  },
+
+  _updateGhostEavesdrop(now) {
+    const state = this.state;
+    if (!state) return;
+    const inRun = state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive';
+    if (inRun || state.mode !== 'flight' || (state.ui && state.ui.docked)) {
+      this._ghostDwell = {};
+      return;
+    }
+    if (now < finite(this._nextGhostScanAtS, 0)) return;
+    this._nextGhostScanAtS = now + GHOST_SCAN_INTERVAL_S;
+    const own = this._ensureState();
+    const ghost = own.ghost;
+    const sectorId = state.world && state.world.currentSectorId ? state.world.currentSectorId : null;
+    // Prune stale rows: wrong sector, pack gone, or spoofed order flown.
+    for (const packId of Object.keys(ghost.spoofed)) {
+      const row = ghost.spoofed[packId];
+      const members = this._ghostPackMembers(packId);
+      const centroid = members.length ? this._ghostCentroid(members, false) : null;
+      const arrived = centroid && Math.hypot(centroid.x - row.x, centroid.z - row.z) <= GHOST_ARRIVE_WU;
+      if (!members.length || (row.sectorId && sectorId && row.sectorId !== sectorId)) {
+        delete ghost.spoofed[packId];
+      } else if (arrived) {
+        delete ghost.spoofed[packId];
+        if (this.bus) this.bus.emit('band:ghostArrived', { packId, x: row.x, z: row.z, label: row.label });
+        this._emitStatus();
+      }
+    }
+    for (const packId of Object.keys(ghost.overheard)) {
+      const row = ghost.overheard[packId];
+      if (!this._ghostPackMembers(packId).length || (row.sectorId && sectorId && row.sectorId !== sectorId)) {
+        delete ghost.overheard[packId];
+        delete ghost.targets[packId];
+      }
+    }
+    if (!isPlayerColdDark(state)) {
+      this._ghostDwell = {};
+      return;
+    }
+    const packs = new Map();
+    for (const entity of coldBesideEntities(state)) {
+      const packId = this._ghostPackId(entity);
+      if (!packId) continue;
+      if (!packs.has(packId)) packs.set(packId, []);
+      packs.get(packId).push(entity);
+    }
+    const dwell = this._ghostDwell || (this._ghostDwell = {});
+    for (const packId of Object.keys(dwell)) {
+      if (!packs.has(packId)) delete dwell[packId];
+    }
+    for (const [packId, members] of packs) {
+      if (members.length < 2) continue;
+      if (ghost.overheard[packId] || ghost.spoofed[packId]) continue;
+      const slot = dwell[packId] || (dwell[packId] = { sinceS: now });
+      if (now - slot.sinceS < GHOST_DWELL_S) continue;
+      const allMembers = this._ghostPackMembers(packId);
+      const dest = this._ghostCentroid(allMembers, true);
+      if (!dest) continue;
+      const label = this._ghostLabelFor(dest.x, dest.z);
+      ghost.overheard[packId] = {
+        packId, x: dest.x, z: dest.z, label,
+        memberIds: allMembers.map((m) => m.id),
+        atS: now, sectorId,
+      };
+      delete dwell[packId];
+      this._ghostToast(`Overheard pack order: heading for ${label}. Spoof ready in the radio tuner.`);
+      this._say({ id: `ghost_${packId}`, text: `Overheard order: pack heading for ${label}.` }, 'ghost_eavesdrop');
+      if (this.bus) {
+        this.bus.emit('band:ghostOverheard', {
+          packId, x: dest.x, z: dest.z, label, memberIds: ghost.overheard[packId].memberIds,
+        });
+      }
+      this._emitStatus();
+    }
+  },
+
+  _ghostRefuse(text, packId, reason) {
+    this._ghostToast(text, 'warn');
+    if (this.bus) this.bus.emit('band:ghostSpoofRefused', { packId: packId || null, reason, text });
+    return false;
+  },
+
+  _ghostSpoofSelect(payload = {}) {
+    const own = this._ensureState();
+    const ghost = own.ghost;
+    const packId = nonEmpty(payload.packId) || this._ghostLatestPackId(ghost);
+    if (!packId || !ghost.overheard[packId]) {
+      return this._ghostRefuse('No pack order overheard yet — run cold beside a pack first.', payload.packId, 'no-order');
+    }
+    if (ghost.spoofed[packId]) {
+      return this._ghostRefuse('That pack already took its one spoofed order.', packId, 'already-spoofed');
+    }
+    const members = this._ghostPackMembers(packId);
+    const centroid = members.length ? this._ghostCentroid(members, false) : null;
+    if (!centroid) return this._ghostRefuse('That pack is gone.', packId, 'pack-gone');
+    const hazards = this._ghostHazards(centroid);
+    if (!hazards.length) {
+      return this._ghostRefuse('No hazard marked in this sector to aim at.', packId, 'no-hazard');
+    }
+    const current = hazards.findIndex((h) => h.id === ghost.targets[packId]);
+    const next = hazards[(current + 1) % hazards.length];
+    ghost.targets[packId] = next.id;
+    this._ghostToast(`Spoof target: ${next.label}. Send the spoof from the tuner to commit.`);
+    this._emitStatus();
+    return true;
+  },
+
+  _ghostSpoof(payload = {}) {
+    const state = this.state;
+    const own = this._ensureState();
+    const ghost = own.ghost;
+    const now = Math.max(0, finite(state && state.simTime, 0));
+    const packId = nonEmpty(payload.packId) || this._ghostLatestPackId(ghost);
+    if (!packId || !ghost.overheard[packId]) {
+      return this._ghostRefuse('No pack order overheard yet — run cold beside a pack first.', payload.packId, 'no-order');
+    }
+    if (ghost.spoofed[packId]) {
+      return this._ghostRefuse('That pack already took its one spoofed order.', packId, 'already-spoofed');
+    }
+    const members = this._ghostPackMembers(packId);
+    if (!members.length) return this._ghostRefuse('That pack is gone.', packId, 'pack-gone');
+    if (!isPlayerColdDark(state)) {
+      return this._ghostRefuse('Run cold to spoof — cloak dark and coast first.', packId, 'not-cold');
+    }
+    const aware = members.some((m) => {
+      const sense = adventureSenseFor(state, m);
+      return sense && sense.state === SENSE_STATE.ENGAGED;
+    });
+    if (aware) {
+      return this._ghostRefuse('Pack is onto you — spoof refused.', packId, 'aware');
+    }
+    const centroid = this._ghostCentroid(members, false);
+    const hazards = centroid ? this._ghostHazards(centroid) : [];
+    if (!hazards.length) {
+      return this._ghostRefuse('No hazard marked in this sector to aim at.', packId, 'no-hazard');
+    }
+    const wanted = nonEmpty(payload.hazardId) || ghost.targets[packId];
+    const chosen = hazards.find((h) => h.id === wanted) || hazards[0];
+    const sectorId = state && state.world && state.world.currentSectorId ? state.world.currentSectorId : null;
+    ghost.spoofed[packId] = {
+      packId, x: chosen.x, z: chosen.z, label: chosen.label,
+      hazardId: chosen.id, atS: now, sectorId,
+    };
+    if (this.bus) {
+      this.bus.emit('band:ghostSpoofed', {
+        packId, hazardId: chosen.id, x: chosen.x, z: chosen.z, label: chosen.label,
+      });
+    }
+    this._ghostToast(`Spoof order accepted — pack rerouted to ${chosen.label}.`);
+    this._say({ id: `ghost_spoof_${packId}`, text: `Spoof order sent: pack rerouted to ${chosen.label}.` }, 'ghost_eavesdrop');
+    this._emitStatus();
+    return true;
+  },
+
   _emitStatus(extra = {}) {
     if (!this.bus || typeof this.bus.emit !== 'function') return;
     const own = this._ensureState();
@@ -1128,6 +1422,11 @@ export const bandRadio = {
       sourceId: own.effectiveSourceId,
       signalStrength: own.signalStrength,
       bearingReceipt: own.numbersReceipt ? clonePlain(own.numbersReceipt) : null,
+      // fh2-u-ghost-eavesdrop chart marks: overheard destinations awaiting a spoof.
+      ghostMarks: Object.values(own.ghost.overheard).map((row) => ({
+        packId: row.packId, x: row.x, z: row.z, label: row.label,
+        spoofed: !!own.ghost.spoofed[row.packId],
+      })),
       ...extra,
     };
     const signature = JSON.stringify(payload);

@@ -57,6 +57,13 @@ export const COLD_DRIFT_RING = 0.5;
 export const AMBUSH_WINDOW_S = 1;
 export const AMBUSH_DAMAGE_MULT = 3;
 const AMBUSH_REARM_S = 2;
+// --- Ghost eavesdrop (fh2-u-ghost-eavesdrop) --------------------------------------------------
+// "Running cold" beside a pack: cloak active and unburned, ring at its quiet floor (coasting —
+// any thrust/boost/reel blooms it past this slack), so the pack's sensors get nothing while its
+// own radio traffic carries. Listening range is generous vs the detection ring: you must sit
+// OUTSIDE your own ring's detection radius from each hull (cloakHidesEntityFrom) yet inside earshot.
+export const GHOST_LISTEN_RANGE_WU = 700;
+export const GHOST_COLD_RING_SLACK = 1.15;
 
 export const cloak = {
   id: 'cloak',
@@ -115,6 +122,8 @@ export const cloak = {
       this._unsubs.push(this.bus.on('scan:pulse', (p) => this._onScanPulse(p)));
       // ghost_vanish: a kill inside the ambush window puts the player straight back in the dark.
       this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKill(p)));
+      // A sent spoof spends the cold state: the fake order goes out on your transmitter, loud.
+      this._unsubs.push(this.bus.on('band:ghostSpoofed', () => this._drop('spoofed')));
     }
   },
 
@@ -302,6 +311,8 @@ export const cloak = {
         this.bus.emit('toast', { text: 'Drive spool — the shroud burned off', kind: 'warn', ttl: 1.6 });
       } else if (reason === 'dumped') {
         this.bus.emit('toast', { text: 'Cargo dumped — the shroud blew off', kind: 'warn', ttl: 1.6 });
+      } else if (reason === 'spoofed') {
+        this.bus.emit('toast', { text: 'Spoof sent — the shroud spent', kind: 'warn', ttl: 1.6 });
       }
     }
   },
@@ -460,6 +471,43 @@ export function cloakHidesEntityFrom(state, observer, target) {
   const dx = finite(observer.pos.x) - finite(target.pos.x);
   const dz = finite(observer.pos.z) - finite(target.pos.z);
   return (dx * dx + dz * dz) > runtime.radius * runtime.radius;
+}
+
+/** fh2-u-ghost-eavesdrop: is the player running cold right now? Cloak engaged, not scan-burned,
+ *  and the signature ring still at its quiet floor (coasting dark — thrust, boost or a reel would
+ *  have bloomed it past the slack). Band radio's overhear scan reads only this cold state. */
+export function isPlayerColdDark(state) {
+  if (!state || !cloakEnabledForState(state)) return false;
+  const runtime = state.massline2 && state.massline2.cloak;
+  if (!runtime || runtime.active !== true || !(runtime.radius > 0)) return false;
+  if (Number.isFinite(runtime.revealUntil) && cloakTimeS(state) < runtime.revealUntil) return false;
+  const base = positive(runtime.baseRadius, 320);
+  return runtime.radius <= base * GHOST_COLD_RING_SLACK;
+}
+
+/** fh2-u-ghost-eavesdrop: ship/drone hulls the cold-dark player sits beside — inside listening
+ *  range, yet outside each hull's detection of her (the one cloak gate decides "hidden"). Empty
+ *  whenever she is not cold-dark. Band radio groups these hulls into packs by wing/squad id. */
+export function coldBesideEntities(state, rangeWU = GHOST_LISTEN_RANGE_WU) {
+  if (!isPlayerColdDark(state)) return [];
+  const player = state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(state.playerId)
+    : null;
+  if (!player || !player.pos || !Number.isFinite(player.pos.x) || !Number.isFinite(player.pos.z)) return [];
+  const range = Number.isFinite(rangeWU) && rangeWU > 0 ? rangeWU : GHOST_LISTEN_RANGE_WU;
+  const r2 = range * range;
+  const beside = [];
+  for (const entity of cloakCandidateEntities(state)) {
+    if (!entity || entity.alive === false || entity.id === state.playerId) continue;
+    if (entity.type !== 'ship' && entity.type !== 'drone') continue;
+    if (!entity.pos || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) continue;
+    const dx = entity.pos.x - player.pos.x;
+    const dz = entity.pos.z - player.pos.z;
+    if (dx * dx + dz * dz > r2) continue;
+    if (!cloakHidesEntityFrom(state, entity, player)) continue;
+    beside.push(entity);
+  }
+  return beside;
 }
 
 /** Instance-aware flag read — honors state.runtime.features profiles (headless contract runs,

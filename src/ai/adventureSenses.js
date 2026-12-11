@@ -253,13 +253,59 @@ export function bindAdventureSensesHostility(isHostileForAI) {
   updateAdventureSenses._hostileForAI = typeof isHostileForAI === 'function' ? isHostileForAI : null;
 }
 
+/** fh2-u-ghost-eavesdrop: a pack is the existing flight grouping — ships sharing
+ *  data.ai.wingId (or squadId). Null for solo hulls, which own no pack order to spoof. */
+export function packIdForEntity(entity) {
+  const ai = entity && entity.data && entity.data.ai;
+  const id = ai && (ai.wingId != null && ai.wingId !== '' ? ai.wingId : ai.squadId);
+  return id == null || id === '' ? null : String(id);
+}
+
+/**
+ * fh2-u-ghost-eavesdrop: the spoofed destination order band radio filed for this hull's pack, if
+ * any. Band radio owns the saved rows (state.bandRadio.ghost.spoofed); senses only read them —
+ * one writer, and the row survives save/load because band radio state does. A row filed in
+ * another sector is stale and reads as no order. Pure read, never advances the machine.
+ */
+export function spoofedOrderFor(state, entity) {
+  const packId = packIdForEntity(entity);
+  if (!packId) return null;
+  const ghost = state && state.bandRadio && state.bandRadio.ghost;
+  const row = ghost && ghost.spoofed && ghost.spoofed[packId];
+  if (!row || !Number.isFinite(row.x) || !Number.isFinite(row.z)) return null;
+  const here = state.world && state.world.currentSectorId;
+  if (row.sectorId && here && row.sectorId !== here) return null;
+  return Object.freeze({
+    packId,
+    x: row.x,
+    z: row.z,
+    label: typeof row.label === 'string' && row.label ? row.label : null,
+    hazardId: typeof row.hazardId === 'string' && row.hazardId ? row.hazardId : null,
+  });
+}
+
 /**
  * W2: pure steering law for a sensed-but-not-engaged Adventure ship. Suspicious ships turn
  * toward the disturbance and close cautiously with weapons cold; returning ships break off
  * and fly home. Anything engaged or unaware keeps its ordinary doctrine behavior (null).
  */
 export function adventureSenseSteeringOverride(state, entity, target) {
+  // fh2-u-ghost-eavesdrop: a spoofed pack order outranks investigate/return-to-post and steers
+  // even a never-sensed hull — the pack believes the order is its own. Engaged ships keep their
+  // combat steering: the spoof re-points a travelling pack, it does not talk a fighting one down.
+  const spoof = spoofedOrderFor(state, entity);
   const sense = adventureSenseFor(state, entity);
+  if (spoof && (!sense || sense.state !== SENSE_STATE.ENGAGED)) {
+    return Object.freeze({
+      mode: 'spoofed_order',
+      goalX: spoof.x,
+      goalZ: spoof.z,
+      speedScale: 0.85,
+      holdFire: true,
+      packId: spoof.packId,
+      hazardId: spoof.hazardId,
+    });
+  }
   if (!sense) return null;
   if (sense.state === SENSE_STATE.SUSPICIOUS && target && target.pos) {
     return Object.freeze({
