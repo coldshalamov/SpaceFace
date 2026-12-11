@@ -46,7 +46,7 @@ Other agents are editing this checkout right now. See NOW.md. Their half-done ed
 
 ## Manager instructions
 
-Slice 4 of the save chain (write side). The read side landed at 66831a82d48 (boot/Continue reads pointers, with legacy fallback). Read this brief, then the Lead call in fh2-perf-save-write-off-main-tx.md and the route findings in ...-tx-wire.md. Implement now and commit; your first commit should be the smallest working end-to-end path (primary autosave body to rotateGeneration plus pointer, with full fallback), then extend to recovery writes and deletes. Do not run check:sim.
+Second run of the write slice. The first stopped for lack of decisions; the brief's final section (Design call) now settles each one. Implement in the three ordered commits it names. Commits (a) and (b) must NOT carry the [fh2:] tag; only the last one does. Do not run check:sim.
 
 
 ## Codex rules (paste verbatim into every packet)
