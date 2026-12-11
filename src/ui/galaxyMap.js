@@ -16,10 +16,9 @@ import { bindMapMarkup, MAP_CONTROLS, mapControlAttrs, mapControlLabel, chartKey
 import { MAP_WORKBENCH_CSS } from './map/mapWorkbenchCss.js';
 import { chartContactRead } from './map/contactVisibility.js';
 import { chartObjectiveRoute, chartOpenFit, contaminationMarkFor, factionFrontFor } from './chart/chartObjective.js';
-import { createAtlasRelief } from './map/atlasRelief.js';
 import { createRockFieldPainter } from './map/rockFieldRegion.js';
 import { createHoloField } from './map/holoField.js';
-import { sectorTradeRead } from './map/chartTradeRead.js';
+import { sectorTradeRead } from './chart/chartLayers.js';
 import { CONTACT_JOB_PALETTE, TACTICAL_MAP_PALETTE, classifyContactGlyph, contactStanceFor, drawRoleGlyph, isBossContact } from './map/tacticalMapGrammar.js';
 import { injectChartLayouts } from './orrery/chartLayouts.js';
 import {
@@ -97,15 +96,15 @@ import {
 import { canNavigateToKnowledge, discoveryKnowledge, selectionKnowledgeLine } from './sim/discoveryKnowledge.js';
 import {
   careersTabAvailability, careersTabHtml, careersOverviewLineHtml,
-} from './map/careersReadout.js';
+} from './chart/chartLayers.js';
 import { resolveWaypointPresentationEntity, resolveWaypointPresentationPosition, resolveContract47aRecoveryTarget } from './navigationWaypoint.js';
 import { sectorLawProfile } from './securityReadout.js';
 import { causeFor } from './causeLedger.js';
-import { uniqueWreckMapReadouts } from './uniqueWreckMapLayer.js';
+import { uniqueWreckMapReadouts } from './chart/chartLayers.js';
 import { frontierRumorMapReadouts, frontierRumorMapTarget, frontierRumorCorroborations } from './chart/chartLayers.js';
 import { laneChatterForZone } from './chart/chartLayers.js';
-import { vestaOreCacheMapReadouts, vestaOreCacheMapTarget } from './vestaOreCacheMapLayer.js';
-import { pallasHiddenCacheMapReadouts, pallasHiddenCacheMapTarget } from './pallasHiddenCacheMapLayer.js';
+import { vestaOreCacheMapReadouts, vestaOreCacheMapTarget } from './chart/chartLayers.js';
+import { pallasHiddenCacheMapReadouts, pallasHiddenCacheMapTarget } from './chart/chartLayers.js';
 import { worldSiteMapMarkers } from './worldSiteMapLayer.js';
 import { getCounterweightCircuitMapMarkers } from '../features/counterweightCircuit/readModel.js';
 import { getBreakwaterSpurMapMarkers } from '../features/breakwaterSpur/readModel.js';
@@ -3675,25 +3674,6 @@ function stationChartServices(state, stationId, sectorId) {
   return stationServiceIds(state, stationId, sectorId).slice(0, 3).map((id) => SERVICE_WORDS[id]).join(' · ');
 }
 
-function atlasFeatures(state, sectorId, layers, sx, sy, scale, ox = 0, oz = 0) {
-  const projected = [];
-  for (const zone of zonesForSector(sectorId)) {
-    const hazard = zoneTypeMeta(zone.type).hazard;
-    if (hazard && !layers.hazard) continue;
-    const kind = zone.type === 'planetary_mass' ? 4 : hazard ? 2 : 1;
-    const { x = 0, z = 0 } = zone.center || {};
-    projected.push([sx(ox + x), sy(oz + z), Math.max(1, (zone.radius || 300) * scale), kind]);
-  }
-  if (layers.discovery || layers.market) {
-    for (const field of sectorRecordById(state, sectorId)?.fields || []) {
-      const { x = 0, z = 0 } = field.center || {};
-      const radius = field.clusterRadius || field.radius || 300;
-      projected.push([sx(ox + x), sy(oz + z), Math.max(1, radius * scale), 3]);
-    }
-  }
-  return projected;
-}
-
 /** Live/static world position for a station id (live entity first, then the static record). */
 function stationPositionById(state, stationId) {
   if (!state || !stationId) return null;
@@ -4820,8 +4800,6 @@ export const galaxyMapScreen = {
   mount(rootEl, ctx) {
     this._labelSolveReuse = null;
     this._clearFieldCache = null;
-    this._atlas?.dispose();
-    this._atlas = undefined;
     injectStyle();
     this._ctx = ctx;
     if (HAS_DOC && rootEl && this._setCourseButton && this._setCourseHandler) {
@@ -4887,7 +4865,6 @@ export const galaxyMapScreen = {
 
     this._body = rootEl.querySelector('.gm-viewport');
     this._canvas = rootEl.querySelector('canvas');
-    this._atlasCanvas = rootEl.querySelector('.gm-relief');
     this._g = this._canvas.getContext('2d');
     this._levelEl = rootEl.querySelector('[data-level]');
     this._inspectorDetails = rootEl.querySelector('.gm-inspector-details');
@@ -7434,7 +7411,7 @@ _stepAnimation(now) {
    *
    * The career simulation (npcJobsRuntime — the single writer) runs haulers, miners, salvors,
    * surveyors, patrols and tenders across the pockets, and before this tab nothing in the UI read
-   * it (build map §11.11 #1, measured). The roster itself is built by map/careersReadout.js — a
+   * it (build map §11.11 #1, measured). The roster itself is built by chart/chartLayers.js — a
    * pure join of the ledger, the live entity table and the entity resolver — so this method only
    * resolves the pocket in scope with the same idiom the Threat tab uses, and hands over. Doors
    * (hull / faction / station / sector) render through entityAttr/entitySpanHtml and open the
@@ -9484,17 +9461,6 @@ _onCanvasDblClick(ev) {
     if (this._g) this._g.setTransform(dpr, 0, 0, dpr, 0, 0);
   },
 
-  _paintAtlas(w, h, originX, originY, tile, features = [], opts = {}) {
-    if (!this._atlasCanvas || !(w > 2 && h > 2)) return false;
-    if (this._atlas === undefined) {
-      this._atlas = createAtlasRelief(this._atlasCanvas, () => {
-        this._drawPending = true;
-        this._wake();
-      });
-    }
-    return this._atlas?.paint(w, h, originX, originY, Math.max(w * 0.9, h, tile), features, opts) || false;
-  },
-
   /**
    * The zoomable terrain (src/ui/chart/chartView.js): baked per-band tiles of
    * the chart world model under every level's marks, cross-faded by zoom so
@@ -10347,8 +10313,6 @@ _draw() {
     const animT = this._animT || 0;
     const dpr = this._dpr || 1;
 
-    this._paintAtlas(w, h, sx(0), sy(0), graphScale * 9);
-
     const field = this._clearField(w, h);
     const fieldPad = 14;
     const inGalaxyField = (x, y) => x >= field.x - fieldPad && x <= field.x + field.width + fieldPad
@@ -10467,8 +10431,8 @@ _draw() {
       }
     }
 
-    // MAPS-2 lenses: read once per frame. Trade reads prices only through chartTradeRead (the price
-    // model is being rebuilt; that file is the seam). Jobs count the posted offers the player has seen.
+    // MAPS-2 lenses: read once per frame. Trade reads prices only through sectorTradeRead in
+    // chart/chartLayers.js (the price model is being rebuilt; that read is the seam). Jobs count the posted offers the player has seen.
     // Both reads are cached per second of game time and per selected good: a pan or an animation
     // frame reuses them.
     const lensKey = `${Math.floor(Number(state.simTime) || 0)}|${this._selectedCommodity}|${this._layers.market ? 1 : 0}${this._layers.mission ? 1 : 0}`;
@@ -11394,9 +11358,6 @@ _drawSystem(g, state, w, h) {
       edgeTicks.push(edgeTickOnField(field, fieldCx, fieldCy, x, y, color, shape, target));
     };
 
-    const relief = this._paintAtlas(w, h, sx(0), sz(0), pxPerWU * 5400,
-      atlasFeatures(state, model.sectorId, this._layers, sx, sz, pxPerWU));
-
     g.save();
     g.beginPath();
     g.rect(field.x - 8, field.y - 8, field.width + 16, field.height + 16);
@@ -11411,7 +11372,7 @@ _drawSystem(g, state, w, h) {
     g.globalCompositeOperation = 'lighten';
     const poolOwner = (state.world && state.world.sectors && state.world.sectors[model.sectorId] && state.world.sectors[model.sectorId].owner) || (SECTOR_BY_ID.get(model.sectorId) || {}).factionId || null;
     const poolTint = this._layers.faction ? dominionRgb(poolOwner, factionColorOf(poolOwner)).join(',') : '236,230,216';
-    for (const pool of relief ? [] : pools) {
+    for (const pool of pools) {
       const grad = g.createRadialGradient ? g.createRadialGradient(pool.x, pool.y, 0, pool.x, pool.y, pool.r) : null;
       if (grad) {
         grad.addColorStop(0, `rgba(${poolTint},0.12)`);
@@ -11516,7 +11477,7 @@ _drawSystem(g, state, w, h) {
         g.save();
         g.fillStyle = `rgba(${CLASS_RGB.ore},0.1)`;
         g.beginPath(); g.arc(fx, fy, fr, 0, Math.PI * 2); g.fill();
-        const grains = relief ? 0 : Math.max(10, Math.min(40, Math.round(fr * 0.9)));
+        const grains = Math.max(10, Math.min(40, Math.round(fr * 0.9)));
         for (let i = 0; i < grains; i += 1) {
           const a = i * 2.39996 + cosmeticHash01(String(f.id) + i) * 0.6;
           const rr = Math.sqrt((i + 0.5) / grains) * fr * 0.92;
