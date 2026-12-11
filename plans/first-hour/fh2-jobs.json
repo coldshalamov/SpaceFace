@@ -7348,7 +7348,6 @@
   },
   {
     "id": "fh2-engine-render-micro-motion-offsets",
-    "claim": "CX-codex-manager-render",
     "title": "Rock, pickup and ordnance motion written as pose offsets the instance layer composes (ships follow in -ships)",
     "area": "engine-render",
     "side": "feel",
@@ -16695,6 +16694,7 @@
   },
   {
     "id": "fh2-wire-r4-sweep-restore",
+    "claim": "CX-codex-manager-sim",
     "title": "Restore what the R4 plan commit swept away: Helios arrival, returning pilots, chart test imports",
     "area": "wire",
     "side": "backend",
