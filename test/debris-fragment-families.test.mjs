@@ -16,7 +16,6 @@ import {
   FRAGMENT_DETAIL,
   FRAGMENT_FAMILY,
   FRAGMENT_FAMILY_LIST,
-  FRAGMENT_POOL_CEILING,
   buildFragmentGeometry,
   createFragmentAtlas,
   createFragmentMaterial,
@@ -253,10 +252,6 @@ test('solid pools are bounded: a flood is truncated, never grown', () => {
     assert.ok(sys.particleNum <= ceiling, name + ' stayed inside its pool');
     assert.equal(batch.maxParticles, ceiling, name + ' batch never reallocated');
   }
-  // Every ceiling is the authored family budget, not the library's 1000-instance default.
-  for (const family of FRAGMENT_FAMILY_LIST) {
-    assert.ok(FRAGMENT_POOL_CEILING[family] > 0 && FRAGMENT_POOL_CEILING[family] < 1000);
-  }
   quarks.dispose();
 });
 
@@ -267,7 +262,7 @@ test('ice and cargo fragments stay opaque solids for their whole life and retire
   const deaths = [];
   let previous = quarks.iceSpall.particleNum + quarks.cargoDebris.particleNum;
   assert.ok(previous > 0, 'both families spawned');
-  for (let frame = 0; frame < 40; frame++) {
+  for (let frame = 0; frame < 50; frame++) {
     quarks.update(0.05);
     for (const sys of [quarks.iceSpall, quarks.cargoDebris]) {
       const batch = quarks.renderer.batches[quarks.renderer.systemToBatchIndex.get(sys)];

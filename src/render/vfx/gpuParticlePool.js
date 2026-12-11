@@ -57,6 +57,7 @@ import * as THREE from 'three';
 import { createShardStreakCloud } from '../particleShards.js';
 import { createInstancedTrailStreakMaterial, createTrailStreakGeometry } from '../engineTrailSurfaces.js';
 import { createFlipbookGeometry, createFlipbookMaterial } from '../combat/flipbookSprites.js';
+import { POOL_CAPS, registerPool, unregisterPool } from '../../core/poolCaps.js';
 import { spriteOverdrawArea } from '../combat/instancedSpritePool.js';
 import {
   assertDynamicBufferOwnerWritable,
@@ -91,8 +92,8 @@ export function setSceneParticleFloor(scene, y) {
   scenePools.get(scene)?.setFloorPlane(y);
 }
 
-// Keep the live trail and smoke caps. Shards take the remaining room after the two hot families.
-const FAMILY_CAPACITY = Object.freeze({ shard: 2648, streak: 96, puff: 256, spark: 1800, ember: 1200 });
+// The shared table divides the particle budget among the authored families.
+const FAMILY_CAPACITY = POOL_CAPS.particles.families;
 const SPARK_DRAG = 1.2;
 const SPARK_GRAVITY = 220;
 const SPARK_RESTITUTION = 0.35;
@@ -106,10 +107,8 @@ const EMBER_ORANGE = new THREE.Color(0xff8a3d);
 const EMBER_END = new THREE.Color(0x3a0a00);
 const EMBER_ORANGE_AGE = 0.5;
 
-const STRIDE = 28; // 7 x vec4 per record
+const STRIDE = 32; // 8 x vec4 per record
 const EPOCH_REBASE_S = 900;
-// Residents probed (from a rotating cursor) for the weakest one when a family is saturated.
-const EVICT_PROBE = 16;
 // Cover ledger: 64 buckets of 100 ms indexed by expiry time (cover releases at the end of its
 // expiry bucket). The ring is sized for the longest charged life plus a bucket — the capital
 // explosion-residue puff ((2.6 + 3 x 0.4) x 1.45 ~= 5.51 s) — so a charge lands in its actual
@@ -134,7 +133,7 @@ const SERIAL = 27;
 // 12 size0 size1 axis stretch | 16 colour0.rgb opacity0 | 20 colour1.rgb opacity1 |
 // 24 seed aspect hidden serial (hidden: the draw budget skips it this frame; serial: spawn order
 // since the clock last moved, read with uGpSerialCut for the held-frame draw rule)
-const ATTRIBUTE_NAMES = ['aGp0', 'aGp1', 'aGp2', 'aGp3', 'aGp4', 'aGp5', 'aGp6'];
+const ATTRIBUTE_NAMES = ['aGp0', 'aGp1', 'aGp2', 'aGp3', 'aGp4', 'aGp5', 'aGp6', 'aGp7'];
 
 // ---------------------------------------------------------------------------------------------
 // Pure curves. vfx.js imports these, so the CPU path and this mirror share one definition.
@@ -237,10 +236,20 @@ const GP_COMMON = /* glsl */`
   attribute vec4 aGp4; // colour0 rgb, opacity0
   attribute vec4 aGp5; // colour1 rgb, opacity1
   attribute vec4 aGp6; // seed, aspect, hidden, spawn serial
+  attribute vec4 aGp7; // retirement time, or -10000
   uniform float uGpTime;
+  float gpRetireFade() { return aGp7.x < -9999.0 ? 1.0 : 1.0 - smoothstep(0.0, 0.2, uGpTime - aGp7.x); }
   uniform float uGpStep;
   uniform float uGpSerialCut; // records with a lower serial saw this frame's (held) step
   uniform vec2 uGpShift; // origin rebase carried since the records were written
+
+  float gpDistanceFade(vec3 pos) {
+    float farPlane = abs(projectionMatrix[2][3]) > 0.5
+      ? projectionMatrix[3][2] / (projectionMatrix[2][2] + 1.0)
+      : (projectionMatrix[3][2] - 1.0) / projectionMatrix[2][2];
+    float depth = -(modelViewMatrix * vec4(pos, 1.0)).z;
+    return 1.0 - smoothstep(farPlane * 0.9, farPlane, depth);
+  }
 
   // Legacy draw rule: drawn once an integration step ran after the spawn. A moving clock means
   // age > 0; on a held frame an age-0 record spawned before that frame's step draws at rest.
@@ -315,7 +324,7 @@ const SHARD_VERTEX = /* glsl */`
     float trailStretch = aGp3.w;
     vShardUv = uv;
     vShardColor = mix(aGp4.rgb, aGp5.rgb, t);
-    vShardAlpha = alpha;
+    vShardAlpha = alpha * gpRetireFade() * gpDistanceFade(pos);
     vShardSeed = fract(trailAxis * 0.75487766 + trailStretch * 0.56984029);
     vec2 dir = vec2(cos(trailAxis), sin(trailAxis));
     vec2 perp = vec2(-dir.y, dir.x);
@@ -347,7 +356,7 @@ const STREAK_VERTEX = /* glsl */`
     float erode = t < 0.55 ? 1.0 : 1.0 - smoothstep(0.0, 1.0, (t - 0.55) / 0.45);
     vTrailUv = uv;
     vTrailColor = aGp4.rgb;
-    vTrailOpacity = max(0.0, aGp4.w * (1.0 - t * 0.85) * erode);
+    vTrailOpacity = max(0.0, aGp4.w * (1.0 - t * 0.85) * erode) * gpRetireFade() * gpDistanceFade(pos);
     // Same transform the legacy instance matrix carried: scale (width, 1, length), yaw about +Y.
     float width = max(0.01, aGp3.x * 0.42);
     float len = max(0.01, aGp3.x * aGp3.w);
@@ -397,7 +406,7 @@ const PUFF_VERTEX = /* glsl */`
     float drawScale = max(0.01, min(scale * 1.3, uGpMaxSmokeScale));
     vUv = uv;
     vTint = aGp4.rgb;
-    vOpacity = max(0.0, (aGp4.w + (aGp5.w - aGp4.w) * t) * cap);
+    vOpacity = max(0.0, (aGp4.w + (aGp5.w - aGp4.w) * t) * cap) * gpRetireFade() * gpDistanceFade(pos) * (1.0 - smoothstep(0.9, 1.0, t));
     vPhase = vec2(clamp(t, 0.0, 1.0), fract(seed));
     // Camera-facing quad, exactly the legacy flipbook vertex stage.
     vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
@@ -443,7 +452,7 @@ const HOT_PARTICLE_VERTEX = /* glsl */`
     float y = hasFloor ? max(pos.y, floorY) : pos.y;
     float vy = aGp1.y;
     vHotUv = uv;
-    vHotAlpha = (1.0 - t) * (1.0 - t);
+    vHotAlpha = (1.0 - t) * (1.0 - t) * gpRetireFade();
 
     #ifdef GP_SPARK
       float ay = hasFloor ? aGp2.y : 0.0;
@@ -488,6 +497,7 @@ const HOT_PARTICLE_VERTEX = /* glsl */`
         ? mix(aGp4.rgb, uGpEmberOrange, t / orangeAge)
         : mix(uGpEmberOrange, aGp5.rgb, (t - orangeAge) / (1.0 - orangeAge));
     #endif
+    vHotAlpha *= gpDistanceFade(pos);
     gl_Position = projectionMatrix * viewPos;
   }
 `;
@@ -703,7 +713,6 @@ function createFamily(scene, id, capacity, smokeSheet) {
     death: new Float64Array(cap), // absolute death time (pool clock); 0 = never used
     priority: new Float64Array(cap),
     head: 0, // first-fit scan cursor: every slot below it is live (rewinds when the clock moves)
-    evict: 0, // rotating cursor for the saturated-family eviction probe
     highWater: 0, // drawn instance count: one past the highest live (or just-written) slot
     anyHidden: false, // some record carries the draw-budget hidden flag
     dirtyMin: Infinity,
@@ -731,10 +740,9 @@ function trimHighWater(family, now) {
  * `head` to 0 then), so between two moves the forward scan from `head` is exact, and a slot past
  * the high-water mark is only ever taken at the mark itself (every slot above it is dead). Live
  * records stay packed at the bottom and the drawn count tracks how many are alive, not how many
- * slots the family has. Legacy evicted only when no slot was free; a failed scan parks `head` at
- * the end, so further spawns in the same frame can be dropped or evict without rescanning.
+ * slots the family has. A full family starts fading its oldest record and queues the replacement.
  */
-function allocate(family, now, priority) {
+function allocate(family, now) {
   const cap = family.activeCapacity;
   const death = family.death;
   for (let slot = family.head; slot < cap; slot++) {
@@ -744,26 +752,7 @@ function allocate(family, now, priority) {
     }
   }
   family.head = cap;
-  if (family.id === 'spark' || family.id === 'ember') return -1;
-  // Saturated: the weakest probed resident yields only to an equal or stronger spawn (legacy
-  // admission rule); among equals the one nearest its own end goes first.
-  const window = Math.min(EVICT_PROBE, cap);
-  const start = family.evict < cap ? family.evict : 0;
-  let best = -1;
-  let bestPriority = Infinity;
-  let bestDeath = Infinity;
-  for (let probe = 0; probe < window; probe++) {
-    const slot = (start + probe) % cap;
-    const p = family.priority[slot];
-    if (p < bestPriority || (p === bestPriority && death[slot] < bestDeath)) {
-      best = slot;
-      bestPriority = p;
-      bestDeath = death[slot];
-    }
-  }
-  if (best < 0 || bestPriority > priority) return -1;
-  family.evict = (best + 1) % cap;
-  return best;
+  return -1;
 }
 
 /**
@@ -799,10 +788,14 @@ export class GpuParticlePool {
       scenePools.set(scene, this);
       this.setFloorPlane(sceneFloors.get(scene) ?? null);
     }
+    this._poolOwner = { count: () => this._liveCount(), evictOldest: () => this._retireOldest() };
+    if (scene) registerPool('particles', this._poolOwner, scene);
     this.clock = 0; // owner effects clock, seconds
     this.epoch = 0; // stored times are clock - epoch
     this.shiftX = 0;
     this.shiftZ = 0;
+    this._pendingSpawns = [];
+    this._drainingSpawns = false;
     this.spawnSerial = 0; // spawns since the clock last moved
     this.serialCut = 0; // spawns before the last held (dt 0) advance; 0 after a moving one
     this.clockMoved = false; // the last advance moved the clock
@@ -913,6 +906,7 @@ export class GpuParticlePool {
       this.serialCut = 0;
       // Records retire only here, so first fit rescans from the bottom once per move.
       for (const family of this.familyList()) family.head = 0;
+      this._drainSpawns();
     } else {
       // A held step still counts as the step that draws everything spawned before it.
       this.clockMoved = false;
@@ -937,6 +931,7 @@ export class GpuParticlePool {
     d[o + 16] = r0; d[o + 17] = g0; d[o + 18] = b0; d[o + 19] = op0;
     d[o + 20] = r1; d[o + 21] = g1; d[o + 22] = b1; d[o + 23] = op1;
     d[o + 24] = seed; d[o + 25] = aspect; d[o + HIDDEN] = 0; d[o + SERIAL] = this.spawnSerial;
+    d[o + 28] = -10000;
     if (this.spawnSerial < SERIAL_LIMIT) this.spawnSerial++;
     family.death[slot] = this.clock + Math.max(0, life);
     if (slot + 1 > family.highWater) family.highWater = slot + 1;
@@ -945,12 +940,65 @@ export class GpuParticlePool {
     this.stats.spawns++;
   }
 
+  _liveCount() {
+    let count = 0;
+    for (const family of this._familyList) {
+      for (let i = 0; i < family.highWater; i++) if (family.death[i] > this.clock) count++;
+    }
+    return count;
+  }
+
+  _retireOldest(onlyFamily = null) {
+    let chosen = null, slot = -1, oldest = Infinity;
+    for (const family of this._familyList) {
+      if (onlyFamily && family !== onlyFamily) continue;
+      for (let i = 0; i < family.highWater; i++) {
+        const o = i * STRIDE;
+        if (family.death[i] <= this.clock || family.data[o + 28] > -9999) continue;
+        if (family.data[o + 3] < oldest) { oldest = family.data[o + 3]; chosen = family; slot = i; }
+      }
+    }
+    if (!chosen) return false;
+    const o = slot * STRIDE;
+    chosen.data[o + 28] = this._relativeNow();
+    chosen.death[slot] = Math.min(chosen.death[slot], this.clock + 0.2);
+    markDirty(chosen, slot);
+    return true;
+  }
+
+  _queueSpawn(method, family, args) {
+    if (!family || this._drainingSpawns) return;
+    if (this._pendingSpawns.length >= POOL_CAPS.particles.cap) {
+      this._pendingSpawns.shift();
+      this.stats.dropped++;
+    }
+    this._pendingSpawns.push({ method, family, args: Array.from(args) });
+  }
+
+  _drainSpawns() {
+    this._drainingSpawns = true;
+    try {
+      for (let i = 0; i < this._pendingSpawns.length;) {
+        const pending = this._pendingSpawns[i];
+        let free = false;
+        for (let slot = pending.family.head; slot < pending.family.activeCapacity; slot++) {
+          if (pending.family.death[slot] <= this.clock) { free = true; break; }
+        }
+        if (!free) { i++; continue; }
+        this._pendingSpawns.splice(i, 1);
+        this[pending.method](...pending.args);
+      }
+    } finally {
+      this._drainingSpawns = false;
+    }
+  }
+
   _claim(family, priority) {
     if (!family) return -1;
     if (family.owner) assertDynamicBufferOwnerWritable(family.owner);
     const p = Number.isFinite(priority) ? priority : DEFAULT_PRIORITY;
-    const slot = allocate(family, this.clock, p);
-    if (slot < 0) { this.stats.dropped++; return -1; }
+    const slot = allocate(family, this.clock);
+    if (slot < 0) { this._retireOldest(family); return -1; }
     family.priority[slot] = p;
     return slot;
   }
@@ -962,7 +1010,7 @@ export class GpuParticlePool {
     if (factor < 0) return -1;
     const family = this.families.shard;
     const slot = this._claim(family, priority);
-    if (slot < 0) return -1;
+    if (slot < 0) { this._queueSpawn('spawnShard', family, arguments); return -1; }
     const start = size0 * factor;
     this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, drag, life,
       start, size1, trailAxis, trailStretch, r0, g0, b0, 1, r1, g1, b1, 1, seed, 1);
@@ -977,7 +1025,7 @@ export class GpuParticlePool {
     if (factor < 0) return -1;
     const family = this.families.streak;
     const slot = this._claim(family, priority);
-    if (slot < 0) return -1;
+    if (slot < 0) { this._queueSpawn('spawnStreak', family, arguments); return -1; }
     const size = baseSize * factor;
     this._write(family, slot, x, y, z, vx, 0, vz, 0, 0, 0, 0, life,
       size, size, axisAngle, stretch, r, g, b, op0, r, g, b, op0, 0, 1);
@@ -992,7 +1040,7 @@ export class GpuParticlePool {
     if (factor < 0) return -1;
     const family = this.families.puff;
     const slot = this._claim(family, priority);
-    if (slot < 0) return -1;
+    if (slot < 0) { this._queueSpawn('spawnPuff', family, arguments); return -1; }
     const start = size0 * factor;
     this._write(family, slot, x, y, z, vx, 0, vz, 0, 0, 0, 0, life,
       start, size1, roll, 0, r, g, b, op0, r, g, b, op1, seed, aspect);
@@ -1013,7 +1061,7 @@ export class GpuParticlePool {
     const width = 0.18 + jitter * 0.14;
     const family = this.families.spark;
     const slot = this._claim(family);
-    if (slot < 0) return -1;
+    if (slot < 0) { this._queueSpawn('spawnSpark', family, arguments); return -1; }
     this._write(family, slot, x, y, z, vx, vy, vz, 0, -SPARK_GRAVITY, 0, SPARK_DRAG, life,
       width, width, 0, 0, SPARK_START.r * intensity, SPARK_START.g * intensity, SPARK_START.b * intensity, 1,
       SPARK_END.r, SPARK_END.g, SPARK_END.b, 0, jitter, 1);
@@ -1029,7 +1077,7 @@ export class GpuParticlePool {
     const size = 0.24 + jitter * 0.32;
     const family = this.families.ember;
     const slot = this._claim(family);
-    if (slot < 0) return -1;
+    if (slot < 0) { this._queueSpawn('spawnEmber', family, arguments); return -1; }
     this._write(family, slot, x, y, z, vx, vy, vz, 0, -EMBER_GRAVITY, 0, 0, life,
       size, size * 0.35, 0, 0, EMBER_START.r, EMBER_START.g, EMBER_START.b, 1,
       EMBER_END.r, EMBER_END.g, EMBER_END.b, 0, jitter, 1);
@@ -1189,6 +1237,7 @@ export class GpuParticlePool {
     if (!Number.isFinite(dx) || !Number.isFinite(dz) || (dx === 0 && dz === 0)) return;
     this.shiftX += dx;
     this.shiftZ += dz;
+    for (const pending of this._pendingSpawns) { pending.args[0] += dx; pending.args[2] += dz; }
     // Keep the accumulated shift small: fold it into the stored records when it grows.
     if (Math.abs(this.shiftX) > 4096 || Math.abs(this.shiftZ) > 4096) this._foldShift();
   }
@@ -1216,6 +1265,7 @@ export class GpuParticlePool {
         // the double delta differ in their low bits).
         const o = i * STRIDE + 3;
         d[o] = d[o] === now32 ? 0 : d[o] - delta;
+        if (d[o + 25] > -9999) d[o + 25] -= delta;
       }
       family.fullDirty = family.highWater > 0 || family.fullDirty;
     }
@@ -1224,6 +1274,8 @@ export class GpuParticlePool {
 
   /** Drop every record now (new world / transient clear), or only the named families. */
   clear(ids = null) {
+    if (!ids) this._pendingSpawns.length = 0;
+    else this._pendingSpawns = this._pendingSpawns.filter((pending) => !ids.includes(pending.family.id));
     // A full clear drops every charged sprite with it; a family-scoped clear leaves the
     // aggregate ledger to expire on its own (released within one window either way).
     if (!ids) {
@@ -1235,7 +1287,6 @@ export class GpuParticlePool {
       if (ids && !ids.includes(family.id)) continue;
       family.death.fill(0);
       family.head = 0;
-      family.evict = 0;
       family.anyHidden = false;
       family.highWater = 0;
       family.dirtyMin = Infinity;
@@ -1374,6 +1425,8 @@ export class GpuParticlePool {
   }
 
   dispose() {
+    this._pendingSpawns.length = 0;
+    if (this.scene) unregisterPool('particles', this._poolOwner, this.scene);
     if (scenePools.get(this.scene) === this) scenePools.delete(this.scene);
     for (const family of this.familyList()) {
       // Releasing an owner can throw mid-publication; the coordinator then still owns its callback,
@@ -1494,6 +1547,17 @@ export function evaluateGpuRecord(id, data, slot, time, shiftX = 0, shiftZ = 0, 
     out.size = scale;
     out.drawScale = Math.max(0.01, Math.min(scale * 1.3, maxSmokeScale));
     out.opacity = Math.max(0, (data[o + 19] + (data[o + 23] - data[o + 19]) * t) * cap);
+  }
+  const retireStart = data[o + 28];
+  const u = retireStart < -9999 ? 0 : Math.max(0, Math.min(1, (time - retireStart) / 0.2));
+  const retireFade = 1 - u * u * (3 - 2 * u);
+  if (id === 'shard' || hot) out.alpha *= retireFade;
+  else {
+    out.opacity *= retireFade;
+    if (id === 'puff') {
+      const end = Math.max(0, Math.min(1, (t - 0.9) / 0.1));
+      out.opacity *= 1 - end * end * (3 - 2 * end);
+    }
   }
   return out;
 }

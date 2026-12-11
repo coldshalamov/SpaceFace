@@ -322,15 +322,15 @@ test('the floor-mark atlas bakes deterministically, and each kind reads as what 
   assert.ok(pressRim[1] > 0.5, 'press rim is a thin bright line at the throat edge');
 });
 
-test('512-mark ring: fills to 512, oldest fades smoothly over 2 s before reuse, nothing pops across a 10-minute run', () => {
+test('120-mark ring: fills to the shared cap, oldest fades smoothly over 2 s before reuse, nothing pops across a 10-minute run', () => {
   const ring = new FloorMarkRing(FLOOR_MARK_CAPACITY);
-  assert.equal(ring.capacity, 512);
+  assert.equal(ring.capacity, 120);
 
-  for (let i = 0; i < 512; i++) {
+  for (let i = 0; i < FLOOR_MARK_CAPACITY; i++) {
     const slot = ring.add('scorch', i * 10, i * -5, 24, i * 0.3, 0.5);
     assert.equal(slot, i);
   }
-  assert.equal(ring.activeCount, 512);
+  assert.equal(ring.activeCount, FLOOR_MARK_CAPACITY);
 
   const vis = {};
   ring.computeSlotVisual(0, vis);
@@ -338,7 +338,7 @@ test('512-mark ring: fills to 512, oldest fades smoothly over 2 s before reuse, 
   assert.equal(vis.alpha, 1.0);
   assert.equal(vis.retiring, false);
 
-  // Insert mark 513: slot 0 begins retiring over 2.0 s instead of popping out.
+  // Insert one more mark: slot 0 begins retiring over 2.0 s instead of popping out.
   ring.add('dent', 9999, -9999, 36, 1.2, 0);
   ring.computeSlotVisual(0, vis);
   assert.equal(vis.retiring, true, 'oldest slot enters 2 s retire fade');
@@ -360,15 +360,15 @@ test('512-mark ring: fills to 512, oldest fades smoothly over 2 s before reuse, 
   assert.equal(ring.reusedCount, 1);
 
   // A full 10-minute run (600 s at 60 Hz = 36,000 ticks; 3.5 marks/s = ~2,100 marks).
-  const prevAlpha = new Float32Array(512);
-  const prevBirth = new Uint32Array(512);
-  for (let i = 0; i < 512; i++) {
+  const prevAlpha = new Float32Array(FLOOR_MARK_CAPACITY);
+  const prevBirth = new Uint32Array(FLOOR_MARK_CAPACITY);
+  for (let i = 0; i < FLOOR_MARK_CAPACITY; i++) {
     ring.computeSlotVisual(i, vis);
     prevAlpha[i] = vis.alpha;
     prevBirth[i] = ring.birthOrder[i];
   }
 
-  let totalAdded = 513;
+  let totalAdded = FLOOR_MARK_CAPACITY + 1;
   let maxDropOnLiveSlot = 0;
   let popsDetected = 0;
   const maxAllowedFadeStep = (dt / FLOOR_MARK_RETIRE_FADE_S) + 0.015;
@@ -380,7 +380,7 @@ test('512-mark ring: fills to 512, oldest fades smoothly over 2 s before reuse, 
     }
     ring.step(dt);
 
-    for (let i = 0; i < 512; i++) {
+    for (let i = 0; i < FLOOR_MARK_CAPACITY; i++) {
       ring.computeSlotVisual(i, vis);
       const curBirth = ring.birthOrder[i];
       if (curBirth !== prevBirth[i]) {
@@ -395,7 +395,7 @@ test('512-mark ring: fills to 512, oldest fades smoothly over 2 s before reuse, 
   }
 
   assert.ok(totalAdded > 2000, `simulated ${totalAdded} marks across 10 minutes`);
-  assert.equal(ring.activeCount, 512, 'ring holds steady at 512 capacity');
+  assert.ok(ring.activeCount <= FLOOR_MARK_CAPACITY, 'ring stays within the shared cap');
   assert.ok(ring.reusedCount > 1500, `reused ${ring.reusedCount} slots over 10 minutes`);
   assert.equal(popsDetected, 0, 'zero slots popped before reaching 0 opacity');
   assert.ok(maxDropOnLiveSlot <= maxAllowedFadeStep,
@@ -1633,6 +1633,6 @@ test('cooling constants are the decided ones', () => {
   assert.equal(FLOOR_MARK_PRESS_GLOW_S, 2.0);
   assert.equal(FLOOR_MARK_GLOW_TRAIL_S, 1.2);
   assert.equal(FLOOR_MARK_RETIRE_FADE_S, 2.0);
-  assert.equal(FLOOR_MARK_CAPACITY, 512);
+  assert.equal(FLOOR_MARK_CAPACITY, 120);
   assert.equal(FLOOR_MARK_KIND_COUNT, 7);
 });

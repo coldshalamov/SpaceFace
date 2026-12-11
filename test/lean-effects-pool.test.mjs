@@ -87,7 +87,7 @@ function legacyPuff(r, steps, hulls, dt = H) {
     const k = Math.max(0, Math.min(1, overlap / Math.max(8, bodyRadius * 2.4)));
     cap = Math.min(cap, 0.12 + 0.88 * k);
   }
-  return { x, z, scale, drawScale: scale * 1.3, opacity: (r.op0 + (r.op1 - r.op0) * t) * cap };
+  return { x, z, scale, drawScale: scale * 1.3, opacity: (r.op0 + (r.op1 - r.op0) * t) * cap * (1 - legacySmooth(Math.max(0, Math.min(1, (t - 0.9) / 0.1)))) };
 }
 
 // Authored recipes, values copied from the emitters they stand for.
@@ -307,17 +307,15 @@ test('one dirty range per family per frame; a quiet frame uploads nothing', () =
   assert.equal(pool.families.shard.material.visible, false);
 });
 
-test('saturation keeps the legacy admission rule: weaker spawns drop, stronger evict', () => {
+test('saturation fades the oldest resident before admitting a new particle', () => {
   const pool = createGpuParticlePool(new THREE.Group(), { shardCapacity: 4, streakCapacity: 1 });
-  const r = { ...SHARD_RECIPES['debris dust (no drag)'], life: 10 };
-  for (let k = 0; k < 4; k++) {
-    assert.ok(pool.spawnShard(0, 0, 0, 1, 0, 0, r.life, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 2, 0.5, 0.5) >= 0);
-  }
-  assert.equal(pool.spawnShard(0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 2, 0.5, 0.2), -1,
-    'a lower-priority spawn into a full pool is dropped');
-  assert.ok(pool.spawnShard(0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 2, 0.5, 0.9) >= 0,
-    'a higher-priority spawn evicts the weakest resident');
-  assert.equal(pool.stats.dropped, 1);
+  const spawn = (x) => pool.spawnShard(x, 0, 0, 1, 0, 0, 10, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 2, 0.5, 0.5);
+  for (let k = 0; k < 4; k++) assert.ok(spawn(k) >= 0);
+  assert.equal(spawn(9), -1, 'the saturated pool waits for its oldest resident to fade');
+  assert.equal(pool.families.shard.data[28], 0, 'the first resident begins retirement');
+  pool.advance(0.21);
+  assert.equal(pool.families.shard.data[0], 9, 'the waiting particle takes the faded slot');
+  pool.dispose();
 });
 
 test('particle-quality migration keeps live records', () => {

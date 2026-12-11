@@ -1,5 +1,8 @@
-// Caps for live simulation bodies. Render pools are registered by their owners.
+// Shared caps for simulation and render pools, registered by their owners.
 export const POOL_CAPS = Object.freeze({
+  particles: Object.freeze({ name: 'particles', cap: 600, maxAgeSec: null, evict: 'oldest', families: Object.freeze({ shard: 200, streak: 60, puff: 100, spark: 120, ember: 120 }) }),
+  debris: Object.freeze({ name: 'debris', cap: 300, maxAgeSec: 20, evict: 'oldest' }),
+  decals: Object.freeze({ name: 'decals', cap: 120, maxAgeSec: 60, evict: 'oldest' }),
   bolts: Object.freeze({ name: 'bolts', cap: 420, maxAgeSec: null, evict: 'oldest' }),
   wrecks: Object.freeze({ name: 'wrecks', cap: 8, maxAgeSec: null, evict: 'farthest-oldest' }),
 });
@@ -14,6 +17,11 @@ export function registerPool(name, owner, state) {
   if (!registered) pools.set(state, registered = new Map());
   registered.set(name, owner);
   return owner;
+}
+
+export function unregisterPool(name, owner, state) {
+  const registered = pools.get(state);
+  if (registered && registered.get(name) === owner) registered.delete(name);
 }
 
 export function checkPoolCaps(state) {

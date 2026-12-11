@@ -613,7 +613,7 @@ export class WeaponVfxPresenter {
         this._quarksSimTime=now;
       }
       noteWorldLayer('weapon-particles', particleDt);
-      this.quarks.update(particleDt, accessibilityProfile);
+      this.quarks.update(particleDt, accessibilityProfile, camera);
     }
     if (this._presenterAllQuiet(entities)) this._presenterQuietLatch();
   }

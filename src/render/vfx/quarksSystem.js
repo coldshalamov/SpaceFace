@@ -28,6 +28,7 @@
 //   - All spawn paths reuse scratch vectors/matrices; bursts only (emissionOverTime: 0).
 
 import * as THREE from 'three';
+import { POOL_CAPS, registerPool, unregisterPool } from '../../core/poolCaps.js';
 import { VFX_BUDGET } from './vfxBudget.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
 import { impactOutwardNormal, impactTangentFraction } from '../combat/impactEventRecord.js';
@@ -35,7 +36,6 @@ import {
   FRAGMENT_FAMILY,
   FRAGMENT_FAMILY_LIST,
   FRAGMENT_DETAIL,
-  FRAGMENT_POOL_CEILING,
   buildFragmentGeometry,
   createFragmentAtlas,
   createFragmentMaterial,
@@ -66,6 +66,7 @@ import {
 const _vUp = new THREE.Vector3(0, 1, 0);
 const _vForward = new THREE.Vector3(0, 0, 1);
 const _scaleOne = new THREE.Vector3(1, 1, 1);
+const _fadePosition = new THREE.Vector3();
 
 // Flat facets preserve each cut plane through rotation.
 function facet(geo) {
@@ -126,8 +127,25 @@ function shieldStressGeometry() {
 // Opaque fragments retain mass through their travel, then contract out of the pool.
 // Retirement never makes the remaining world visible through a rock or hull plate, and because
 // each fragment's own startLife is an interval the family never blinks out together.
-function solidRetirement() {
-  return new SizeOverLife(new PiecewiseBezier([
+function solidRetirement(cameraForFade) {
+  class RetiringSize extends SizeOverLife {
+    initialize(particle) { super.initialize(particle); particle.sfRetireAge = -1; }
+    update(particle) {
+      super.update(particle);
+      const camera = cameraForFade();
+      if (camera && camera.matrixWorldInverse && camera.far > 0) {
+        const depth = -_fadePosition.copy(particle.position).applyMatrix4(camera.matrixWorldInverse).z;
+        const t = clamp01((depth - camera.far * 0.9) / (camera.far * 0.1));
+        particle.size.multiplyScalar(1 - t * t * (3 - 2 * t));
+      }
+      if (particle.sfRetireAge >= 0) {
+        const fade = Math.max(0, 1 - (particle.age - particle.sfRetireAge) / 0.2);
+        particle.size.multiplyScalar(fade);
+        if (fade === 0) particle.age = particle.life;
+      }
+    }
+  }
+  return new RetiringSize(new PiecewiseBezier([
     [new Bezier(1, 1, 1, 1), 0],
     [new Bezier(1, 0.9, 0.35, 0), 0.82],
   ]));
@@ -266,7 +284,7 @@ export class QuarksVfxSystem {
       behaviors: [
         // Chamber-hot brass cooling to shadowed metal; alpha holds until the last breath.
         new ColorOverLife(heatGradient([[1.25, 1.05, 0.55, 0], [0.75, 0.6, 0.32, 0.55], [0.3, 0.24, 0.14, 1]], SOLID_ALPHA)),
-        solidRetirement(),
+        solidRetirement(() => this._fadeCamera),
         new SpeedOverLife(lifeCurve(1.0, 0.85, 0.65, 0.5)),
         new Rotation3DOverLife(new AxisAngleGenerator(_vForward, new IntervalValue(6, 14))),
       ],
@@ -323,7 +341,7 @@ export class QuarksVfxSystem {
       instancingGeometry: this._fragmentGeo[FRAGMENT_FAMILY.STONE],
       behaviors: [
         new ColorOverLife(heatGradient([[1.08, 1.0, 0.9, 0], [0.86, 0.83, 0.79, 0.5], [0.52, 0.5, 0.48, 1]], SOLID_ALPHA)),
-        solidRetirement(),
+        solidRetirement(() => this._fadeCamera),
         new SpeedOverLife(lifeCurve(1.0, 0.7, 0.45, 0.3)),
         new Rotation3DOverLife(new AxisAngleGenerator(_vUp, new IntervalValue(2, 8))),
       ],
@@ -353,7 +371,7 @@ export class QuarksVfxSystem {
       instancingGeometry: this._fragmentGeo[FRAGMENT_FAMILY.STONE],
       behaviors: [
         new ColorOverLife(heatGradient([[1.15, 1.1, 1.02, 0], [0.85, 0.82, 0.78, 0.6], [0.45, 0.43, 0.4, 1]], SOLID_ALPHA)),
-        solidRetirement(),
+        solidRetirement(() => this._fadeCamera),
         new SpeedOverLife(lifeCurve(1.0, 0.7, 0.5, 0.38)),
         new Rotation3DOverLife(new AxisAngleGenerator(_vUp, new IntervalValue(3, 10))),
       ],
@@ -412,7 +430,7 @@ export class QuarksVfxSystem {
         // Heat lives on the fresh edge at separation and is gone by mid-life; the plate finishes
         // as cold shadowed metal, never as a light.
         new ColorOverLife(heatGradient([[1.35, 1.0, 0.72, 0], [0.84, 0.83, 0.8, 0.45], [0.52, 0.55, 0.6, 1]], SOLID_ALPHA)),
-        solidRetirement(),
+        solidRetirement(() => this._fadeCamera),
         new SpeedOverLife(lifeCurve(1.0, 0.7, 0.45, 0.3)),
         // A plate that size tumbles slowly — a fast spin would read as confetti.
         new Rotation3DOverLife(new AxisAngleGenerator(_vUp, new IntervalValue(1.6, 5.5))),
@@ -441,7 +459,7 @@ export class QuarksVfxSystem {
       instancingGeometry: this._fragmentGeo[FRAGMENT_FAMILY.ICE],
       behaviors: [
         new ColorOverLife(heatGradient([[1.05, 1.1, 1.18, 0], [0.82, 0.9, 1.0, 0.55], [0.5, 0.58, 0.68, 1]], SOLID_ALPHA)),
-        solidRetirement(),
+        solidRetirement(() => this._fadeCamera),
         new SpeedOverLife(lifeCurve(1.0, 0.72, 0.5, 0.36)),
         // Flat slabs scythe rather than spin: a slower tumble keeps the shear plane readable.
         new Rotation3DOverLife(new AxisAngleGenerator(_vUp, new IntervalValue(2.2, 7))),
@@ -465,7 +483,7 @@ export class QuarksVfxSystem {
       instancingGeometry: this._fragmentGeo[FRAGMENT_FAMILY.CRYSTAL],
       behaviors: [
         new ColorOverLife(heatGradient([[1.22, 1.29, 1.42, 0], [0.71, 0.88, 1.06, 0.55], [0.59, 0.78, 0.96, 1]], SOLID_ALPHA)),
-        solidRetirement(),
+        solidRetirement(() => this._fadeCamera),
         new SpeedOverLife(lifeCurve(1.0, 0.78, 0.58, 0.42)),
         new Rotation3DOverLife(new AxisAngleGenerator(_vUp, new IntervalValue(3, 7))),
       ],
@@ -493,7 +511,7 @@ export class QuarksVfxSystem {
       instancingGeometry: this._fragmentGeo[FRAGMENT_FAMILY.CARGO],
       behaviors: [
         new ColorOverLife(heatGradient([[1.12, 1.02, 0.9, 0], [0.86, 0.83, 0.8, 0.5], [0.5, 0.49, 0.47, 1]], SOLID_ALPHA)),
-        solidRetirement(),
+        solidRetirement(() => this._fadeCamera),
         new SpeedOverLife(lifeCurve(1.0, 0.68, 0.44, 0.3)),
         new Rotation3DOverLife(new AxisAngleGenerator(_vForward, new IntervalValue(1.8, 6))),
       ],
@@ -537,27 +555,13 @@ export class QuarksVfxSystem {
       if (batch && batch.material) batch.material.toneMapped = false;
     }
 
-    // ---- bounded solid pools ----------------------------------------------------------------
-    // Per-family ceilings, enforced at the spawn call so a dense brawl cannot stack fragments
-    // without limit, and pushed down into the instanced buffers so the batch never reallocates
-    // mid-frame (three.quarks otherwise preallocates 1000 instances and DOUBLES on overflow).
-    // Mining ejecta and collision spall sit in one shared stone batch, so their caps sum to the
-    // stone ceiling rather than each claiming it.
-    this._solidCap = new Map([
-      [this.miningEjecta, Math.floor(FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.STONE] / 2)],
-      [this.collisionSpall, Math.ceil(FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.STONE] / 2)],
-      [this.shrapnel, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.METAL]],
-      [this.iceSpall, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.ICE]],
-      [this.crystalShards, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.CRYSTAL]],
-      [this.cargoDebris, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.CARGO]],
-      [this.casingEjection, 48],
-    ]);
-    this._boundBatch(this.miningEjecta, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.STONE]);
-    this._boundBatch(this.shrapnel, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.METAL]);
-    this._boundBatch(this.iceSpall, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.ICE]);
-    this._boundBatch(this.crystalShards, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.CRYSTAL]);
-    this._boundBatch(this.cargoDebris, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.CARGO]);
-    this._boundBatch(this.casingEjection, 48);
+    // All solid families share one live debris budget. Each batch can use the whole budget.
+    this._solidSystems = [this.miningEjecta, this.collisionSpall, this.shrapnel,
+      this.iceSpall, this.crystalShards, this.cargoDebris, this.casingEjection];
+    this._solidSerial = 0;
+    this._pendingDebris = [];
+    this._pendingDebrisCount = 0;
+    for (const sys of this._solidSystems) this._boundBatch(sys, POOL_CAPS.debris.cap);
 
     this._familySystem = {
       [FRAGMENT_FAMILY.METAL]: this.shrapnel,
@@ -598,27 +602,72 @@ export class QuarksVfxSystem {
     this._budgetActive = !!active;
   }
 
-  /**
-   * Spawn against a hard ceiling. A burst that would overrun the pool is truncated rather than
-   * growing the buffers; the family keeps its oldest matter and simply throws less new matter.
-   */
+  _debrisCount() {
+    let count = 0;
+    for (const sys of this._solidSystems) count += sys.particleNum;
+    return count;
+  }
+
+  _retireOldestDebris() {
+    let oldest = null;
+    for (const sys of this._solidSystems) {
+      for (let i = 0; i < sys.particleNum; i++) {
+        const p = sys.particles[i];
+        if (p.sfRetireAge >= 0) continue;
+        if (!oldest || p.sfBirth < oldest.sfBirth) oldest = p;
+      }
+    }
+    if (!oldest) return false;
+    oldest.sfRetireAge = oldest.age;
+    return true;
+  }
+
   _spawnCapped(sys, count, matrix) {
-    const cap = this._solidCap ? this._solidCap.get(sys) : null;
     let n = Math.round(Number(count) || 0);
     if (n <= 0) return 0;
-    let effCap = cap;
-    if (this._budgetActive) {
-      if (n > 1) n = Math.max(1, Math.round(n * VFX_BUDGET.quarksBurstScale));
-      if (effCap != null) effCap = Math.max(4, Math.round(effCap * VFX_BUDGET.quarksSolidCapScale));
+    if (this._budgetActive && n > 1) n = Math.max(1, Math.round(n * VFX_BUDGET.quarksBurstScale));
+    const available = Math.max(0, POOL_CAPS.debris.cap - this._debrisCount());
+    const admitted = Math.min(n, available);
+    if (admitted) this._emitDebris(sys, admitted, matrix);
+    for (let i = 0; i < Math.min(n - admitted, POOL_CAPS.debris.cap); i++) {
+      if (!this._retireOldestDebris()) break;
     }
-    if (effCap != null) n = Math.min(n, Math.max(0, effCap - sys.particleNum));
-    if (n <= 0) return 0;
-    sys.spawn(n, sys.emissionState, matrix);
+    const waiting = Math.min(n - admitted, POOL_CAPS.debris.cap);
+    if (waiting > 0) {
+      while (this._pendingDebrisCount + waiting > POOL_CAPS.debris.cap && this._pendingDebris.length) {
+        this._pendingDebrisCount -= this._pendingDebris.shift().count;
+      }
+      this._pendingDebris.push({ sys, count: waiting, matrix: matrix.clone() });
+      this._pendingDebrisCount += waiting;
+    }
+    return admitted;
+  }
+
+  _emitDebris(sys, count, matrix) {
+    const first = sys.particleNum;
+    sys.spawn(count, sys.emissionState, matrix);
+    for (let i = first; i < sys.particleNum; i++) {
+      sys.particles[i].sfBirth = ++this._solidSerial;
+      sys.particles[i].life = Math.min(sys.particles[i].life, POOL_CAPS.debris.maxAgeSec);
+    }
     this._quietEmpty = false;
-    return n;
+  }
+
+  _drainDebris() {
+    let available = POOL_CAPS.debris.cap - this._debrisCount();
+    while (available > 0 && this._pendingDebris.length) {
+      const pending = this._pendingDebris[0];
+      const count = Math.min(available, pending.count);
+      this._emitDebris(pending.sys, count, pending.matrix);
+      pending.count -= count;
+      this._pendingDebrisCount -= count;
+      available -= count;
+      if (!pending.count) this._pendingDebris.shift();
+    }
   }
 
   _spawnAdditiveBudgeted(sys, name, count, matrix) {
+    if (sys === this.casingEjection) return this._spawnCapped(sys, count, matrix);
     let n = Math.round(Number(count) || 0);
     if (n <= 0) return 0;
     if (this._budgetActive) {
@@ -681,7 +730,10 @@ export class QuarksVfxSystem {
 
   attach(scene) {
     if (!scene || this.scene === scene) return;
+    if (this.scene) unregisterPool('debris', this._poolOwner, this.scene);
     this.scene = scene;
+    this._poolOwner = { count: () => this._debrisCount(), evictOldest: () => this._retireOldestDebris() };
+    registerPool('debris', this._poolOwner, scene);
     scene.add(this.renderer);
     scene.add(this.root);
   }
@@ -697,7 +749,8 @@ export class QuarksVfxSystem {
     return false;
   }
 
-  update(dt, accessibility = null) {
+  update(dt, accessibility = null, camera = null) {
+    this._fadeCamera = camera;
     if (!this.scene) return;
     if (!Number.isFinite(dt) || dt <= 0) {
       // A paused / zero-step frame still counts as an empty observe — the latch may
@@ -716,6 +769,7 @@ export class QuarksVfxSystem {
     }
     const clampedDt = Math.min(0.05, dt);
     this.renderer.update(clampedDt);
+    this._drainDebris();
     this._emptyBatchPending = this._hideEmptyBatches();
     const profile = accessibility?.id || '';
     this._flowFrame.reducedMotion = !!accessibility?.reducedMotion || profile.includes('motion');
@@ -781,6 +835,9 @@ export class QuarksVfxSystem {
 
   reproject(dx, dz) {
     if (!Number.isFinite(dx) || !Number.isFinite(dz)) return;
+    for (const pending of this._pendingDebris) {
+      pending.matrix.elements[12] += dx; pending.matrix.elements[14] += dz;
+    }
     let live = false;
     for (const sys of this.renderer.systemToBatchIndex.keys()) {
       if (sys.particleNum > 0) live = true;
@@ -996,6 +1053,8 @@ export class QuarksVfxSystem {
   }
 
   reset() {
+    this._pendingDebris.length = 0;
+    this._pendingDebrisCount = 0;
     this.flow.clear();
     this.shieldShards.particleNum = 0;
     this.muzzleSparks.particleNum = 0;
@@ -1015,6 +1074,9 @@ export class QuarksVfxSystem {
   }
 
   dispose() {
+    this._pendingDebris.length = 0;
+    this._pendingDebrisCount = 0;
+    if (this.scene) unregisterPool('debris', this._poolOwner, this.scene);
     this.flow.dispose();
     // detach first so nothing renders a half-torn-down batch
     if (this.scene) {
@@ -1059,6 +1121,5 @@ export class QuarksVfxSystem {
       this.fragmentAtlas.dispose();
       this.fragmentAtlas = null;
     }
-    if (this._solidCap) this._solidCap.clear();
   }
 }

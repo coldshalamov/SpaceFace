@@ -6,7 +6,7 @@
 //      instanced quad that sweeps that footprint from directly under the body out along the light:
 //      55% dark at the body, 0 at the tip, the outline crisp (2 WU) at the body and dissolved (8 WU)
 //      at the tip. One draw per body kind; a pixel is darkened once, never twice.
-//   2. Floor marks. One instanced batch of 512 quads, one draw, alive for the whole run. When full,
+//   2. Floor marks. One capped instanced batch of quads, one draw, alive for the whole run. When full,
 //      the oldest mark fades over 2 s and its slot is reused. Six code-baked shapes per kind. A
 //      scorch is soot and never glows; only slag, the glow trail and the press rim carry heat.
 //      Instance `i` is ring slot `i`, so a frame rewrites only the marks that changed.
@@ -19,6 +19,7 @@
 //   While the field answers, of the hall's lamps only its low fires are visited (for reach).
 
 import * as THREE from 'three';
+import { POOL_CAPS, registerPool, unregisterPool } from '../core/poolCaps.js';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import {
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_PORTALS, FOUNDRY_HALL_SIDES,
@@ -32,16 +33,16 @@ import { openingProgramSubjectKey, stampOpeningSubmissionPackage } from './openi
 
 // ---- Decided values (CX-182 tables) ----------------------------------------------------------
 
-export const FLOOR_MARK_CAPACITY = 512;
+export const FLOOR_MARK_CAPACITY = POOL_CAPS.decals.cap;
 export const FLOOR_MARK_RETIRE_FADE_S = 2.0;
 // Totem scorch and char (an Arc Coil strike, a brazier wake): at most this many live hall-wide, and
 // the oldest past the cap fades out slowly instead of vanishing.
-export const FLOOR_MARK_TOTEM_CAP = 120;
+export const FLOOR_MARK_TOTEM_CAP = POOL_CAPS.decals.cap;
 export const FLOOR_MARK_TOTEM_FADE_S = 1;
 /** Longest a brazier char streak stretches over the gap towed since the last char, in WU. */
 export const FLOOR_MARK_WAKE_CHAR_MAX_WU = 56;
 // The cap counts live and fading marks together. Live marks stop at the cap minus this reserve, so a mark
-// pushed out has room to fade; a burst that outruns the reserve cuts the oldest fading mark short.
+// pushed out has room to fade; a burst that outruns the reserve waits for a fading slot.
 export const FLOOR_MARK_TOTEM_FADE_RESERVE = 8;
 export const FLOOR_MARK_GLOW_TRAIL_S = 1.2;
 export const FLOOR_MARK_SLAG_COOL_S = 4.0;
@@ -659,9 +660,15 @@ export class FloorMarkRing {
         this._touch(i);
         changed = true;
       }
+      let retireStep = stepDt;
+      const retireAt = POOL_CAPS.decals.maxAgeSec - FLOOR_MARK_RETIRE_FADE_S;
+      if (this.retiring[i] !== 1 && age >= retireAt) {
+        this.retireSlot(i, FLOOR_MARK_RETIRE_FADE_S);
+        retireStep = Math.max(0, age - retireAt);
+      }
       const frostExpired = k === FLOOR_MARK_KIND.frost && age >= FROST_LIFE_S;
       if (this.retiring[i] === 1 || frostExpired) {
-        this.retireElapsed[i] += stepDt;
+        this.retireElapsed[i] += retireStep;
         this._touch(i);
         changed = true;
         if (frostExpired || this.retireElapsed[i] >= this.retireSpan[i]) {
@@ -1251,7 +1258,12 @@ const FLOOR_MARKS_VERTEX_SHADER = /* glsl */`
       uFloorY,
       aMarkRect.y + lx * s + lz * c
     );
-    gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+    vec4 viewPos = viewMatrix * vec4(worldPos, 1.0);
+    float farPlane = abs(projectionMatrix[2][3]) > 0.5
+      ? projectionMatrix[3][2] / (projectionMatrix[2][2] + 1.0)
+      : (projectionMatrix[3][2] - 1.0) / projectionMatrix[2][2];
+    vAlpha *= 1.0 - smoothstep(farPlane * 0.9, farPlane, -viewPos.z);
+    gl_Position = projectionMatrix * viewPos;
   }
 `;
 
@@ -1949,11 +1961,13 @@ let floorMarksIdleIntake = null;
 export function setFloorMarksIdleIntake(fn) { floorMarksIdleIntake = typeof fn === 'function' ? fn : null; }
 
 export function createFloorMarksSystem(scene, options = {}) {
-  const capacity = options.capacity || FLOOR_MARK_CAPACITY;
+  const capacity = Math.min(options.capacity || FLOOR_MARK_CAPACITY, FLOOR_MARK_CAPACITY);
   const renderer = options.renderer || null;
   const onMeshCreated = typeof options.onMeshCreated === 'function' ? options.onMeshCreated : null;
   const baker = options.footprintBaker || (renderer ? createFootprintBaker(renderer) : null);
   const ring = new FloorMarkRing(capacity);
+  const poolOwner = { count: () => ring.activeCount, evictOldest: () => ring._beginRetireOldest() };
+  if (scene) registerPool('decals', poolOwner, scene);
 
   const root = new THREE.Group();
   root.name = 'SF_FloorMarks_Root';
@@ -2582,15 +2596,16 @@ export function createFloorMarksSystem(scene, options = {}) {
       totemFading += 1;
     }
     while (totemCount >= FLOOR_MARK_TOTEM_CAP) {
-      // Fading marks outran the reserve: the oldest is cut short, and its slot is free for this mark.
+      // Wait until the old mark is visually gone before reusing its slot.
       if (totemEntryLive(totemHead)) {
         const old = totemSlot[totemHead];
         ring.retireSlot(old, FLOOR_MARK_TOTEM_FADE_S);
+        if (ring.fadeFraction(old) < 0.99) return -1;
         ring.cutShortSlot(old);
       }
       popTotemHead();
     }
-    // A full floor never queues a totem mark and never pops a visible one. A char takes a fade that is at least half
+    // A full floor never queues a totem mark and never pops a visible one. A char takes a fade that is almost completely
     // gone and is not one of the fades nearest to finishing, which serve the queued marks (as many as are queued).
     // The oldest marks keep short fades in flight so one is always ripening; a char with none is skipped, and the
     // next one, stretched over the ground towed, covers the gap.
@@ -2599,13 +2614,18 @@ export function createFloorMarksSystem(scene, options = {}) {
       let freed = false;
       if (totemFading > 0 && totemEntryLive(totemHead)) {
         const head = totemSlot[totemHead];
-        if (ring.fadeFraction(head) >= 0.5 && ring.fadesNearerDone(head) >= queued) {
+        if (ring.fadeFraction(head) >= 0.99 && ring.fadesNearerDone(head) >= queued) {
           freed = ring.cutShortSlot(head);
           popTotemHead();
         }
       }
-      if (!freed) freed = ring.cutShortMostFaded(0.5, queued) >= 0;
-      if (!freed || ring.fadingCount() < queued + 2) ring._beginRetireOldest(FLOOR_MARK_TOTEM_FADE_S);
+      if (!freed) freed = ring.cutShortMostFaded(0.99, queued) >= 0;
+      // Keep enough fades in flight for a continuous wake and any queued combat marks.
+      let fading = ring.fadingCount();
+      while (fading < queued + 16) {
+        if (ring._beginRetireOldest(FLOOR_MARK_TOTEM_FADE_S) < 0) break;
+        fading += 1;
+      }
       if (!freed) return -1;
     }
     const slot = ring.add(FLOOR_MARK_KIND.scorch, x, z, size, angle, 0, sizeAcross);
@@ -3481,6 +3501,7 @@ export function createFloorMarksSystem(scene, options = {}) {
 
   function dispose() {
     disposed = true;
+    if (scene) unregisterPool('decals', poolOwner, scene);
     unbindBus();
     if (root.parent) root.parent.remove(root);
     markGeo.dispose();

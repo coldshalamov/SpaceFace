@@ -879,17 +879,6 @@ export function resolveFragmentFamily(materialId) {
   return null;
 }
 
-// Pool ceilings. At ~6 px/WU a burst of thirty chips is visual static, not matter: the readable
-// answer is fewer and larger. These are hard caps on live instances per family, enforced by the
-// spawn path, and they also size the instanced buffers so nothing reallocates mid-frame.
-export const FRAGMENT_POOL_CEILING = Object.freeze({
-  [FRAGMENT_FAMILY.METAL]: 72,
-  [FRAGMENT_FAMILY.STONE]: 112,
-  [FRAGMENT_FAMILY.ICE]: 80,
-  [FRAGMENT_FAMILY.CRYSTAL]: 48,
-  [FRAGMENT_FAMILY.CARGO]: 56,
-});
-
 // ---------------------------------------------------------------------------------------------
 // FB-075 — pickup role silhouettes. At chase distance the pilot must name five world roles by
 // shape alone; each is one deterministic signature construction, fit to the unit sphere so the
