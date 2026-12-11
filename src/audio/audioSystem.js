@@ -16,6 +16,7 @@
 // Early events before the first user gesture are dropped (one-shots) or remembered as desired
 // loop/alarm state and (re)started once audio resumes.
 
+import { readTimeEffectScale } from '../core/timeEffects.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { RECIPES, MUSIC_STEMS } from '../data/audioRecipes.js';
 import { castPortraitFor } from '../ui/speakerCard.js';
@@ -2909,6 +2910,14 @@ export function resolveCeresWorkAudioCue(receipt, state) {
     gain: profile.gain,
     rate: profile.rates[index],
   };
+}
+
+// The time-effects request is shared by worker and fallback hosts.
+export function updatePaceAudio(state, rt) {
+  const active = state.mode === 'flight' && readTimeEffectScale(state, 'runtime:pace-assist') < 1;
+  if (active === !!rt._paceAssistActive) return 0;
+  rt._paceAssistActive = active;
+  return active ? 1 : -1;
 }
 
 export const audio = {
@@ -10480,6 +10489,11 @@ export const audio = {
 
     // CV-EAR-1: rope and engine, one Elementary voice each, on this same context.
     this._pushElementaryVoices(dt);
+
+    const paceTransition = updatePaceAudio(this.state, rt);
+    if (paceTransition && !rt._paused && !this._isMuted()) {
+      this._beep(paceTransition > 0 ? 110 : 140, ctx.currentTime, 0.22, 0.025, 'sine');
+    }
 
     // Update continuous procedural sources
     this._updateEngineHum();

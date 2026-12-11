@@ -1,3 +1,4 @@
+import { createPacePresentation } from '../render/pacePresentation.js';
 import { collectCameraWitness } from '../render/cameraWitness.js';
 // Presentation owner: requestAnimationFrame, interpolation, Browser/Electron lifecycle, and restore.
 // Each rAF advances simulation by the time that passed, then presents that newest moment. The
@@ -195,6 +196,7 @@ export function createPresentationRuntimeCloser({
  * Dependencies are injectable so lifecycle policy can be verified without real timers or DOM work.
  */
 export function createPresentationRunner(state, registry, simulationRunner, deps = {}) {
+  const pacePresentation = createPacePresentation(state);
   if (!simulationRunner || typeof simulationRunner.advance !== 'function') {
     throw new TypeError('PresentationRunner requires a SimulationRunner');
   }
@@ -1437,6 +1439,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         state.render.presentDtBaselineMs = Number.isFinite(prior) ? prior + (presentMs - prior) * 0.05 : presentMs;
       }
     }
+    pacePresentation.frame(frameDt);
     presentationFrame.alpha = alpha;
     presentationFrame.lifecycleState = lifecycleState;
     presentationFrame.lifecycleGeneration = lifecycleGeneration;
