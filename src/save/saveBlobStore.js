@@ -163,6 +163,110 @@ export async function storedBufferToText(buffer, gz) {
   }
 }
 
+export const SAVE_POINTER_PREFIX = 'sf.savepointer.v1.';
+
+export function parsePointer(raw) {
+  try {
+    const p = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!p || !isSaveSlotId(p.slot) || !Number.isSafeInteger(p.generation) || p.generation < 1
+      || typeof p.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(p.sha256)
+      || !Number.isSafeInteger(p.bytes) || p.bytes < 0 || p.bytes > SAVE_BLOB_MAX_BYTES) return null;
+    return { generation: p.generation, sha256: p.sha256, bytes: p.bytes, slot: p.slot };
+  } catch { return null; }
+}
+
+export function makePointer(receipt) {
+  return receipt && receipt.ok ? parsePointer(receipt) : null;
+}
+
+// Shared by the module store and the self-contained worker. All writes and the
+// read-back occur in one transaction; keep it alive while Web Crypto hashes.
+export function createGenerationOperations(openDb, validSlot, maxBytes) {
+  const key = (slot, suffix) => 'sf.generation.v1.' + slot + '.' + suffix;
+  const digest = async (buffer) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buffer)))
+    .map((b) => b.toString(16).padStart(2, '0')).join('');
+  const req = (request) => new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('indexeddb_request_failed'));
+  });
+  async function rotateGeneration(slot, bytes, prevGeneration) {
+    if (!validSlot(slot) || !(bytes instanceof ArrayBuffer) || bytes.byteLength > maxBytes
+      || (prevGeneration != null && (!Number.isSafeInteger(prevGeneration) || prevGeneration < 0))) {
+      return { ok: false, reason: 'bad_rotate' };
+    }
+    try {
+      const expectedHash = await digest(bytes);
+      const db = await openDb();
+      return await new Promise((resolve) => {
+        const tx = db.transaction(['blobs'], 'readwrite');
+        const store = tx.objectStore('blobs');
+        let result = { ok: false, reason: 'transaction_aborted' };
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = tx.onerror = () => resolve({ ok: false, reason: (tx.error && tx.error.message) || 'transaction_aborted' });
+        const abort = (reason) => { result = { ok: false, reason }; try { tx.abort(); } catch {} };
+        (async () => {
+          try {
+            const primary = await req(store.get(key(slot, 'primary')));
+            if (prevGeneration != null && prevGeneration !== (primary ? primary.generation : 0)) {
+              abort('generation_conflict'); return;
+            }
+            if (primary && primary.sha256 === expectedHash && primary.buffer.byteLength === bytes.byteLength
+              && new Uint8Array(primary.buffer).every((b, i) => b === new Uint8Array(bytes)[i])) {
+              result = { ok: true, unchanged: true, slot, generation: primary.generation,
+                sha256: primary.sha256, bytes: primary.buffer.byteLength }; return;
+            }
+            const recovery = await req(store.get(key(slot, 'recovery')));
+            const generation = (primary ? primary.generation : 0) + 1;
+            if (!Number.isSafeInteger(generation)) { abort('generation_overflow'); return; }
+            if (recovery) store.put(recovery, key(slot, 'older')); else store.delete(key(slot, 'older'));
+            if (primary) store.put(primary, key(slot, 'recovery')); else store.delete(key(slot, 'recovery'));
+            store.put({ generation, buffer: bytes }, key(slot, 'primary'));
+            const readback = await req(store.get(key(slot, 'primary')));
+            if (!readback || readback.buffer.byteLength !== bytes.byteLength
+              || !new Uint8Array(readback.buffer).every((b, i) => b === new Uint8Array(bytes)[i])) {
+              abort('verify_failed'); return;
+            }
+            // Resume the final write from an IDB callback: a crypto promise may
+            // settle between tasks when the transaction is temporarily inactive.
+            await new Promise((resolveHash, rejectHash) => {
+              let hash = null;
+              let failure = null;
+              digest(readback.buffer).then((value) => { hash = value; }, (error) => { failure = error; });
+              const ping = () => {
+                const request = store.get(key(slot, 'primary'));
+                request.onerror = () => rejectHash(request.error || new Error('verify_failed'));
+                request.onsuccess = () => {
+                  if (failure) { rejectHash(failure); return; }
+                  if (!hash) { ping(); return; }
+                  if (hash !== expectedHash) { rejectHash(new Error('verify_failed')); return; }
+                  store.put({ generation, buffer: readback.buffer, sha256: hash }, key(slot, 'primary'));
+                  result = { ok: true, slot, generation, sha256: hash, bytes: bytes.byteLength };
+                  resolveHash();
+                };
+              };
+              ping();
+            });
+          } catch (error) { abort(error.message || 'rotate_failed'); }
+        })();
+      });
+    } catch (error) { return { ok: false, reason: error.message || 'rotate_failed' }; }
+  }
+  async function loadGeneration(slot, pointer) {
+    if (!validSlot(slot) || !pointer || (pointer.slot != null && pointer.slot !== slot)
+      || !Number.isSafeInteger(pointer.generation)
+      || pointer.generation < 1 || typeof pointer.sha256 !== 'string') return { ok: false };
+    try {
+      const db = await openDb();
+      const store = db.transaction(['blobs'], 'readonly').objectStore('blobs');
+      const entries = await Promise.all(['primary', 'recovery', 'older'].map((name) => req(store.get(key(slot, name)))));
+      const entry = entries.find((item) => item && item.generation === pointer.generation);
+      if (!entry || await digest(entry.buffer) !== pointer.sha256) return { ok: false };
+      return { ok: true, slot, generation: entry.generation, buffer: entry.buffer };
+    } catch { return { ok: false }; }
+  }
+  return { rotateGeneration, loadGeneration };
+}
+
 function requestToPromise(request) {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -281,5 +385,6 @@ export function createSaveBlobStore({ indexedDB } = {}) {
     get: getBlob,
     delete: deleteBlob,
     list: listReceipts,
+    ...createGenerationOperations(openDb, isSaveSlotId, SAVE_BLOB_MAX_BYTES),
   };
 }

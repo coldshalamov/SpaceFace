@@ -1,7 +1,7 @@
 import { validatePhysicsSavePayload } from './physicsSaveValidation.js';
 import { fnv1a } from './checksum.js';
 import { isSafeSlotThumbnail } from './slotStill.js';
-import { createSaveBlobStore } from './saveBlobStore.js';
+import { createSaveBlobStore, createGenerationOperations } from './saveBlobStore.js';
 
 const encodeSessions = new Map();
 const validationSessions = new Map();
@@ -509,6 +509,15 @@ function handleSaveWorkerRequestCore(request, { asyncFinal } = {}) {
       ).then(done);
     }
     return done(validateSaveJson(request.payload && request.payload.raw, request.payload && request.payload.currentVersion));
+  }
+  if (request.type === 'rotate' || request.type === 'loadByPointer') {
+    if (!asyncFinal) return { id: request.id, type: 'error', reason: 'store_async_only' };
+    const store = moduleBlobStore();
+    const p = request.payload || {};
+    if (!store) return Promise.resolve({ id: request.id, type: request.type, ok: false, reason: 'idb_unavailable' });
+    const work = request.type === 'rotate' ? store.rotateGeneration(p.slot, p.bytes, p.prevGeneration)
+      : store.loadGeneration(p.slot, p);
+    return work.then((result) => ({ id: request.id, type: request.type, ...result }));
   }
   if (request.type === 'store_put' || request.type === 'store_get'
     || request.type === 'store_delete' || request.type === 'store_list') {
@@ -1234,6 +1243,12 @@ function saveBlobList() {
     });
   });
 }
+var createGenerationOperations = ${createGenerationOperations.toString()};
+var generationStore = createGenerationOperations(saveBlobOpen, function (slot) {
+  return typeof slot === 'string' && !!slot && slot !== 'index'
+    && slot !== '__proto__' && slot !== 'constructor' && slot !== 'prototype'
+    && slot !== 'achievements' && slot !== 'crucible_meta' && slot !== 'crucible_resume';
+}, SAVE_BLOB_MAX_BYTES);
 self.addEventListener('message', function (event) {
   const request = event.data || {};
   try {
@@ -1345,6 +1360,17 @@ self.addEventListener('message', function (event) {
           result: { ok: false, reason: 'load_failed' },
           workerCpuMs: now() - startedPrepare,
         });
+      });
+      return;
+    }
+    if (request.type === 'rotate' || request.type === 'loadByPointer') {
+      var generationPayload = request.payload || {};
+      var generationWork = request.type === 'rotate'
+        ? generationStore.rotateGeneration(generationPayload.slot, generationPayload.bytes, generationPayload.prevGeneration)
+        : generationStore.loadGeneration(generationPayload.slot, generationPayload);
+      generationWork.then(function (result) {
+        var message = Object.assign({ id: request.id, type: request.type }, result);
+        self.postMessage(message, message.buffer ? [message.buffer] : []);
       });
       return;
     }
