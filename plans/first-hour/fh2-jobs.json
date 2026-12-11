@@ -7470,6 +7470,27 @@
     "risk": 3
   },
   {
+    "id": "fh2-engine-render-pace-assist-c",
+    "title": "The silent debt-shedding slowdown in the fixed-step clock is replaced by a bounded, announced one",
+    "area": "engine-render",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.pace-assist-c.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/clock.js",
+      "test/pace-assist-c.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-pace-assist-b"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3
+  },
+  {
     "id": "fh2-engine-render-post-graph-default",
     "title": "One post pipeline for everyone",
     "area": "engine-render",
