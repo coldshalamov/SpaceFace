@@ -454,7 +454,7 @@ function rockStreamFrontAt(simTime) {
   else { phase = 'calm'; centreAlong = ROCK_STREAM_TRAVEL + ROCK_STREAM_SPEED * (ROCK_STREAM_CYCLE_S - e); }
   return { phase, centreAlong, x: ROCK_STREAM_CENTRE.x + ROCK_STREAM_DIR.x * centreAlong, z: ROCK_STREAM_CENTRE.z + ROCK_STREAM_DIR.z * centreAlong };
 }
-function rockStreamReadAt(primeS, preCaptureSteps, holdFrames, { focusLeadingEdge = false, fillerRocks = false } = {}) {
+function rockStreamReadAt(primeS, preCaptureSteps, holdFrames, { focusAheadAlong = 0, fillerRocks = false } = {}) {
   return ({ state, spawn }) => {
     state.simTime = primeS;
     state.tick = Math.round(primeS * 60);
@@ -473,10 +473,10 @@ function rockStreamReadAt(primeS, preCaptureSteps, holdFrames, { focusLeadingEdg
       const perp = { x: -ROCK_STREAM_DIR.z, z: ROCK_STREAM_DIR.x };
       const hashFrac = (i, salt) => { const v = Math.sin((i + 1) * (127.1 + salt * 311.7)) * 43758.5453; return v - Math.floor(v); };
       let idx = 0;
-      for (const along of [-130, -65, 0, 65, 130]) for (const across of [-260, -175, -90, 0, 90, 175, 260]) {
-        const jx = (hashFrac(idx, 1) - 0.5) * 26, jz = (hashFrac(idx, 2) - 0.5) * 20;
+      for (const along of [-95, -55, -15, 25, 65, 105]) for (const across of [-150, -75, 0, 75, 150]) {
+        const jx = (hashFrac(idx, 1) - 0.5) * 22, jz = (hashFrac(idx, 2) - 0.5) * 18;
         const a = along + jx, c = across + jz;
-        const radius = 8 + Math.floor(hashFrac(idx, 3) * 10);
+        const radius = 12 + Math.floor(hashFrac(idx, 3) * 9);
         const x = atPrime.x + ROCK_STREAM_DIR.x * a + perp.x * c;
         const z = atPrime.z + ROCK_STREAM_DIR.z * a + perp.z * c;
         // Keep fillers clear of the pilot pose world-stills.mjs seats at attach (-170, 16361).
@@ -486,22 +486,23 @@ function rockStreamReadAt(primeS, preCaptureSteps, holdFrames, { focusLeadingEdg
         if (spawn({ type: 'asteroid', pos: { x, z },
           vel: { x: ROCK_STREAM_DIR.x * ROCK_STREAM_SPEED, z: ROCK_STREAM_DIR.z * ROCK_STREAM_SPEED },
           angVel: (idx % 2 ? 1 : -1) * (0.4 + hashFrac(idx, 4)),
-          radius, mass: 300, hull: 200, hullMax: 200, collides: false,
-          data: { typeId: 'ast_rock', tier: 1, tierCap: 2, size: radius, fieldId: 'vesta_rock_stream', rockStreamVisualFiller: true } })) fillers++;
+          radius, mass: 300, hull: 200, hullMax: 200, collides: false, homeSectorId: 'sector_vesta_forge',
+          physicsBody: { schemaVersion: 1, shape: 'ball', radius, mass: 300,
+            inertiaY: Math.round(radius * radius * 2), dynamic: true, material: 'rock', revision: 0 },
+          data: { typeId: 'ast_rock', tier: 1, tierCap: 2, size: radius, fieldId: 'vesta_rock_stream', sectorId: 'sector_vesta_forge', rockStreamVisualFiller: true } })) fillers++;
         idx++;
       }
     }
     // Warning focus sits ON the leading edge (band centre + half depth along dir) so the
-    // straight front line crosses the frame centre instead of sitting past its edge.
-    const focus = focusLeadingEdge
-      ? { x: atCapture.x + ROCK_STREAM_DIR.x * 150, z: atCapture.z + ROCK_STREAM_DIR.z * 150 }
-      : { x: atCapture.x, z: atCapture.z };
+    // straight front line crosses the frame centre instead of sitting past its edge;
+    // surge focus sits a little ahead of band centre so the line stays in frame.
+    const focus = { x: atCapture.x + ROCK_STREAM_DIR.x * focusAheadAlong, z: atCapture.z + ROCK_STREAM_DIR.z * focusAheadAlong };
     return { events: [], holdFrames, preCaptureSteps, focus, focusAbsolute: true, fillers,
       primedSimTime: primeS, phase: atCapture.phase, centreAlong: Math.round(atCapture.centreAlong) };
   };
 }
-const rockStreamWarning = rockStreamReadAt(ROCK_STREAM_OFFSET_S + ROCK_STREAM_WARNING_S - 3, 120, 8, { focusLeadingEdge: true }); // capture ~2 s before surge: leading edge approaching the lane, no rocks yet
-const rockStreamSurge = rockStreamReadAt(ROCK_STREAM_OFFSET_S + ROCK_STREAM_WARNING_S + 2, 60, 8, { fillerRocks: true }); // capture ~3 s into surge: staggered rocks flowing in along the sheet
+const rockStreamWarning = rockStreamReadAt(ROCK_STREAM_OFFSET_S + ROCK_STREAM_WARNING_S - 3, 120, 8, { focusAheadAlong: 150 }); // capture ~2 s before surge: leading edge approaching the lane, no rocks yet
+const rockStreamSurge = rockStreamReadAt(ROCK_STREAM_OFFSET_S + ROCK_STREAM_WARNING_S + 2, 60, 8, { focusAheadAlong: 50, fillerRocks: true }); // capture ~3 s into surge: staggered rocks flowing in along the sheet
 
 export const STAGES = Object.freeze({
   'kelp-focus': kelpFocus,

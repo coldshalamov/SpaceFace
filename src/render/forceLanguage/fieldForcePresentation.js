@@ -148,6 +148,7 @@ export class FieldForcePresentation {
     slot.seen=true;slot.release=-1;slot.lastSeen=this.time;
     slot.ownerId=field.ownerId??field.sourceId??null;
     slot.field.engaged=field.engaged===true;
+    slot.field.strength=finite(field.strength,0);
     slot.field.halfAngleRad=finite(field.halfAngleRad,0.56);
     slot.field.halfWidth=finite(field.halfWidth,52);
     if(field.kind==='seed'){
@@ -267,7 +268,7 @@ export class FieldForcePresentation {
         case 'sheet':this._sheet(s);break;
       }
       const pulse=Math.floor((this.time-s.born)/(.12+s.character*.037));
-      if(!motion && !this.releasing && pulse>s.particlePulse && s.kind!=='repulsor' && s.kind!=='well' && s.kind!=='cone' && s.kind!=='seed'){
+      if(!motion && !this.releasing && pulse>s.particlePulse && s.kind!=='repulsor' && s.kind!=='well' && s.kind!=='cone' && s.kind!=='seed' && s.ownerId!=='vesta_rock_stream' && s.id!=='environment_vesta_rock_stream'){
         const p=this.particleBurst;s.particlePulse=pulse;
         p.kind=shapeOfFieldKind(s.kind)==='sheet'?'skim':shapeOfFieldKind(s.kind);p.x=this.local.x;p.z=this.local.z;
         p.dx=Math.cos(s.angle);p.dz=Math.sin(s.angle);p.radius=s.kind==='seed'?Math.min(s.radius*.33,14):s.radius;
@@ -535,7 +536,57 @@ export class FieldForcePresentation {
     this._member('frame');
     for(let i=0;i<4;i++)this._surface(1,(i%2?1:-1)*.16,0,r*.02,Math.min(24,r*.18),Math.min(2.4,r*.024),0,0,i*.25,0,1,.86);
   }
+  // The Vesta rock-stream front is not a hand Skim tool: its one readable signal is a
+  // straight neon-amber front line crossing the whole lane, gear-tick teeth along it,
+  // chevrons pointing the way it advances, and a hatched danger band behind the line
+  // (streaks along travel in surge). Drawn as BOUNDARY/TRUTH surfaces — the only role
+  // the shader renders as a crisp measured line (working roles go through the living
+  // film volume, which breaks a 660-WU strip into scattered shards). The picture
+  // compiler quiets boundary alpha to 3% and width to ~19% for ordinary perimeters;
+  // the alphas/widths below pre-compensate those two known factors so this warning
+  // edge — the one line a pilot must read — lands at full strength. No skim particles
+  // for this front (they cool to orange blobs). Local frame: x along travel dir,
+  // z across the lane; the field centre is the band's trailing edge, so the leading
+  // edge sits at x=radius.
+  _rockFront(s){
+    const r=this.radius,w=Math.max(1,finite(s.field.halfWidth,52));
+    const surge=finite(s.field.strength,0)>150;
+    this.alpha=1;this.presence=1;this.role=FIELD_ROLE.BOUNDARY;this._member('truth');
+    this.tint=COLORS.get(0xffc36c);
+    if(!surge){
+      // Faint scan-hatch band behind the line: thin parallel diagonals, one/two
+      // ship-lengths deep, so the danger zone has a visible body before rocks fly.
+      for(let c=-w+15;c<w;c+=30){
+        this.phaseOffset=0.13;
+        this._line(r-46,c-13,r-13,c+13,4,0,5,0,1);
+      }
+    }else{
+      // Surge: short travel streaks through the band so speed/direction read on the rocks.
+      this.tint=COLORS.get(0xffe1a4);
+      for(let c=-w+22;c<w;c+=52){
+        this.phaseOffset=0.21;
+        this._line(r-112,c,r-78,c,5,0,8,0,1);
+      }
+      this.tint=COLORS.get(0xffc36c);
+    }
+    // Gear ticks: evenly spaced escapement teeth pointing back along -dir from the line.
+    for(let c=-w+28;c<w;c+=55){
+      this.phaseOffset=0;
+      this._line(r-18,c,r+1,c,7,0,14,0,1);
+    }
+    // The one straight front: a single crisp core line spanning the full lane width
+    // (its own hot strands bloom; a second wide pass only makes a hollow band).
+    this.phaseOffset=0;
+    this._line(r,-w*0.99,r,w*0.99,7,0,18,0,1);
+    // Chevrons on the advance side, apexes pointing along +dir.
+    for(let c=-w+55;c<w;c+=110){
+      this.phaseOffset=0;
+      this._line(r+8,c-16,r+26,c,7,0,14,0,1);
+      this._line(r+26,c,r+8,c+16,7,0,14,0,1);
+    }
+  }
   _sheet(s){
+    if(s.ownerId==='vesta_rock_stream'||s.id==='environment_vesta_rock_stream'){this._rockFront(s);return;}
     const r=this.radius,w=Math.max(1,finite(s.field.halfWidth,52));
     const ca=Math.cos(this.orientation),sa=Math.sin(this.orientation);
     // Zone-sized sheets (environmental machinery, r ~300) are not hand tools: ship-scale
