@@ -13,3 +13,6 @@
 - **Risk tier:** Tier 2 (normal): focused tests through the live route, one still for anything visible; one fresh reviewer reads the diff; one fix round.
 - **Budget:** 60 minutes.
 - **Depends on:** none
+
+## Changed approach (S4, 12-11)
+Run 1 removed its own work because no picker consumes it. The picker, the saved choice and paint propagation belong to `fh2-d-pilot-looks-picker` (depends on this job); do NOT build them. This job lands exactly Build steps 1-3: the eight records, their livery entries registered in illustratedLivery.js under the same lookup the existing livery ids use (so the picker only has to pass an id), and the shape test. Landing a data layer whose consumer is the next job is accepted here. Commit it; do not remove it.
