@@ -46,9 +46,20 @@ test('released asteroid rocks receive the stone surface through their Forge prof
     assert.equal(material.userData.spacefaceTriplanarRock, 'silicate');
     assert.ok(material.customProgramCacheKey().includes(ROCK_TRIPLANAR_TOKEN));
   }
+  // Solid rock, never ceramic glass: a ceramic-named chunk on a triplanar rock asset is stone
+  // (landed solid-rock rule) — opaque geology wearing the silicate family, like the canopy facet.
   for (const [name, role, id] of [
     ['Material_Ceramic_ice', 'ceramic', 'SF_PLACE_HELIOS_ROCK_B'],
     ['Material_Ceramic_xtal', 'ceramic', 'SF_PLACE_HELIOS_ROCK_C'],
+  ]) {
+    const material = new THREE.MeshStandardMaterial({ color: 0x66747c });
+    material.name = name;
+    material.userData = { spacefaceFinish: 'forge-v1', spacefaceMaterialRole: role };
+    assert.equal(applyAuthoredMaterialProfile(material, role, { assetId: id }), true);
+    assert.equal(material.transparent, false, `${name} is opaque stone, not a glassy chunk`);
+    assert.equal(material.userData.spacefaceTriplanarRock, 'silicate', `${name} wears the rock family`);
+  }
+  for (const [name, role, id] of [
     ['Material_Emissive_Cyan', 'signal', 'SF_PLACE_HELIOS_ROCK_C'],
     ['Material_Stone_vein', 'geology', 'SF_PLACE_ASTEROID_SEAMED_GEOLOGY_V3'],
     ['Material_Hull_tag1', 'hull', 'SF_PLACE_ASTEROID_GRAFFITI_GEOLOGY_V3'],
