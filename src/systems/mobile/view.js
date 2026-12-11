@@ -17,6 +17,7 @@ const UI_SELECTOR = 'button,a,input,textarea,select,label,[role="button"],[role=
 const NO_FLY_SELECTOR = '.screen,[aria-modal="true"],.sf-radar-wrap,#sf-sector-law';
 /** The left thumb's share of the screen. Everything from this line right is the gun's. */
 const LEFT_ZONE = 0.4;
+export const inStickZone = (x, width, lefty) => lefty ? x > width * (1 - LEFT_ZONE) : x < width * LEFT_ZONE;
 const STATUS_MS = 100;
 /** The five powers on the arc, in the lead's order: Pull, Shove, Pin, Bomb, Plow (the rig verb). */
 export const ARC_POWER_IDS = Object.freeze(['pull', 'shove', 'pin', 'bomb', 'rig']);
@@ -380,7 +381,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
       if (pinned) closeWheel(); // a tap in open space puts the wheel away and flies on, in one touch
       // The lead's grammar: the left 40% is the move stick, everything right of it aims and fires.
       const { w } = size();
-      const inLeft = hand() === 'left' ? e.clientX > w * (1 - LEFT_ZONE) : e.clientX < w * LEFT_ZONE;
+      const inLeft = inStickZone(e.clientX, w, hand() === 'left');
       role = inLeft ? (model.stick ? 'pinch' : 'stick') : 'fire';
       pointsAtWorld = role === 'fire';
       button = pointsAtWorld ? gunKey : null;

@@ -5,6 +5,7 @@ import { createTouch as createLegacyTouch } from './legacyTouch.js';
 import { enhanceMobileTouch } from './mobile/bridge.js';
 import { createLaneTouchReducer } from './mobile/laneTouchReducer.js';
 import { canFly } from './mobile/model.js';
+import { inStickZone } from './mobile/view.js';
 export function createTouch(ctx) {
   // Test seam. `legacy: true` keeps the old dual-stick overlay for the checks that pin it
   // (scripts/check-input-modalities.mjs); the live route always gets the phone deck. Other keys
@@ -25,6 +26,7 @@ export function createTouch(ctx) {
     const pane = e.target?.closest?.('.sf-leftcontext,[id="alerts"]');
     if (pane && pane.clientHeight > 0 && pane.scrollHeight > pane.clientHeight + 1) return;
     if (contacts.size) for (const contact of contacts.values()) contact.moved = true;
+    if (inStickZone(e.clientX, win.innerWidth, doc?.documentElement?.dataset?.sfMobileLefty === '1')) return;
     contacts.set(e.pointerId, { x: e.clientX, y: e.clientY, time: e.timeStamp, moved: contacts.size > 0 });
   };
   const move = e => {
