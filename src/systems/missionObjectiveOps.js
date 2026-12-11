@@ -45,6 +45,11 @@ import { ensureSpineBreakWorksite, isSpineBreakOperation, noteSpineBreakDisposit
   spineBreakOutcome } from '../missions/spineBreakWorksite.js';
 import { hasExplicitPickupAcceptance, finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { counted } from '../core/numberFormat.js';
+import {
+  RACK_BALL_ROLE, RACK_PIN_ROLE, laneFrom, lanePoint, laneReachWu, rackBowlBallThrown,
+  rackBowlGunsFired, rackBowlHold, rackBowlOf, rackBowlPins, rackBowlRockOnRack, rackBowlTally,
+  rackBowlWake,
+} from '../missions/rackBowl.js';
 
 // Hoisted out of _onEntityDestroyed: a destroyed receipt used to allocate this Set on every
 // corpse in a burst. One frozen module-level row is identical — the membership test is all
@@ -2099,6 +2104,7 @@ export const missionObjectiveOps = {
     const definition = authoredDefinitionOf(m);
     const encounter = authoredEncounterOf(definition);
     if (!helpers || !helpers.spawnEntity || !encounter) return;
+    if (encounter.lane && this._spawnStagedSetPieceTargets(m, encounter, nextRng, px, pz)) return;
     const have = this._countAuthoredRoles(m);
     const occupied = new Set((m.targetEntityIds || []).map((id) => (
       missionTargetSlotOf(this.state.entities.get(id), m.id)
@@ -2177,6 +2183,139 @@ export const missionObjectiveOps = {
         this._stampMissionTargetIdentity(ent, m, durableSlot);
         m.targetEntityIds.push(ent.id);
       }
+    }
+  },
+
+  /**
+   * A staged piece (encounter.lane): one finite cast along one lane. Every role/index is issued
+   * once and never topped up — a bowled pin stays down — and the lane is chosen once and kept on
+   * the contract, so a reload re-stages anything missing on the same lane. Returns false when no
+   * lane clears the port, and the caller falls back to the ordinary scatter.
+   */
+  _spawnStagedSetPieceTargets(m, encounter, nextRng, px, pz) {
+    const helpers = this.helpers;
+    const state = this.state;
+    m.params = m.params || {};
+    const stage = (m.params.laneStage ??= { lane: null, issued: {} });
+    if (!stage.lane) {
+      const rng = nextRng('lane');
+      const reach = laneReachWu(encounter);
+      for (let attempt = 0; attempt < 8 && !stage.lane; attempt++) {
+        const centre = missionHostileSpawnPos(state, { x: px, z: pz }, rng);
+        if (!centre) break;
+        const lane = laneFrom({ x: px, z: pz }, centre);
+        // The reef stands behind the rack: the whole lane clears the port, not only its centre.
+        if (lane && outsideMissionPortSafety(state, lanePoint(lane, reach, 0))) stage.lane = lane;
+      }
+      if (!stage.lane) return false;
+    }
+    const sector = SECTOR_BY_ID.get(m.destSectorId);
+    const [lvLo, lvHi] = sector ? (sector.enemyLevel || [2, 4]) : [2, 4];
+    const level = Math.round((lvLo + lvHi) / 2);
+    let slot = 0;
+    for (const actor of encounter.actors || []) {
+      const want = Math.max(1, actor.count || 1);
+      for (let index = 0; index < want; index++, slot++) {
+        const key = `${actor.role}/${index}`;
+        if (Object.hasOwn(stage.issued, key)) continue;
+        const rng = nextRng(key);
+        const offset = actor.stagingByIndex[index];
+        const pos = lanePoint(stage.lane, offset.forwardWu, offset.sideWu);
+        let spec;
+        if (actor.kind === 'ship') {
+          spec = makeEnemySpawnSpec(actor.archetype || 'wasp_swarmer', level, pos, {
+            startedTick: deferredEnterTick(state),
+          });
+          spec.data = spec.data || {};
+          if (Number.isFinite(actor.hull)) {
+            spec.hull = actor.hull;
+            spec.hullMax = actor.hull;
+          }
+          // The wedge faces back up the lane, at the approach.
+          spec.rot = Math.atan2(-stage.lane.uz, -stage.lane.ux);
+          if (actor.held) Object.assign(spec.data.ai, rackBowlHold(pos, deferredEnterTick(state)));
+        } else {
+          spec = {
+            type: actor.kind === 'asteroid' ? 'asteroid' : 'wreck',
+            team: 2,
+            pos,
+            vel: { x: 0, z: 0 },
+            rot: rng() * Math.PI * 2,
+            radius: actor.radius || 12,
+            mass: actor.mass || 40,
+            hull: actor.hull || 80,
+            hullMax: actor.hull || 80,
+            collides: true,
+            data: { tetherable: actor.tetherable !== false },
+          };
+          if (actor.fixed) {
+            // Fixed rock is the lane's furniture (the reef): the solver never moves it.
+            spec.physicsBody = {
+              schemaVersion: 1, shape: 'ball', dynamic: false,
+              radius: spec.radius, mass: spec.mass, material: 'asteroid', revision: 0,
+            };
+            spec.data.isLandmark = true;
+          }
+        }
+        spec.data = spec.data || {};
+        spec.data.missionTag = m.id;
+        spec.data.physicalRole = actor.role;
+        spec.data.scanLabel = actor.scanLabel || actor.role;
+        if (spec.type === 'wreck') spec.collisionMask = MISSION_WRECK_COLLISION_MASK;
+        if (actor.tetherable) spec.data.tetherable = true;
+        // The cast is authored: its own members are the formation, not obstacles to each other.
+        // The calm-world clearance still holds against everything else — a field rock or a
+        // hauler parked on a slot walks that one body aside, never the whole lane.
+        resolveClearSpawnPos(this.state, spec, {
+          rng,
+          ignore: (row) => !!(row && row.data && row.data.missionTag === m.id),
+        });
+        const ent = helpers.spawnEntity(spec);
+        if (!ent) continue; // denied this pass: not issued, so the next ensure retries it
+        stage.issued[key] = ent.id;
+        this._stampMissionTargetIdentity(ent, m, slot);
+        m.targetEntityIds.push(ent.id);
+      }
+    }
+    return true;
+  },
+
+  /**
+   * The rack settles through its own step (driveRackBowl). A contact only opens the strike
+   * window and wakes the pins: mass on a pin, or a ball leaving the line. Nothing completes here.
+   */
+  _rackBowlContact(m, on, role) {
+    const tally = rackBowlTally(m);
+    const now = Number(this.state.simTime) || 0;
+    if (role === RACK_PIN_ROLE && on === 'whip') {
+      rackBowlRockOnRack(tally, now);
+      this._wakeRack(m);
+    } else if (on === 'throw' && (role === RACK_PIN_ROLE || role === RACK_BALL_ROLE)) {
+      rackBowlBallThrown(tally, now);
+    }
+    return false;
+  },
+
+  /** Something touched a pin: every pin still holding breaks off and fights where it stands. */
+  _wakeRack(m) {
+    rackBowlWake(rackBowlPins(this, m), this.state.tick | 0);
+  },
+
+  /** The pilot opened fire: the rack is the guns' work until mass touches it again. */
+  _onRackBowlFire(p) {
+    if (!p || p.ownerId !== this.state.playerId) return;
+    for (const m of this.state.missions.active || []) {
+      if (m.status === 'active' && rackBowlOf(m)) rackBowlGunsFired(rackBowlTally(m));
+    }
+  },
+
+  /** Damage to a pin wakes the rack, whatever dealt it — a bullet, a hull, a thrown rock. */
+  _onRackBowlDamage(p) {
+    if (!p || p.targetId == null) return;
+    const target = this.state.entities.get(p.targetId);
+    if (!target || !target.data || target.data.physicalRole !== RACK_PIN_ROLE) return;
+    for (const m of this.state.missions.active || []) {
+      if (m.status === 'active' && rackBowlOf(m) && target.data.missionTag === m.id) this._wakeRack(m);
     }
   },
 
@@ -2597,6 +2736,9 @@ export const missionObjectiveOps = {
     const definition = authoredDefinitionOf(m);
     if (!definition) return false;
     if (entity && m.targetEntityIds && !m.targetEntityIds.includes(entity.id)) return false;
+    // The rack is a finite cast settled from its own bodies (driveRackBowl); a contact only
+    // opens its strike window.
+    if (rackBowlOf(m)) return this._rackBowlContact(m, on, role);
 
     const reelClear = authoredMethodFor(definition, 'reel_clear', role);
     if (on === 'reel' && reelClear) {
@@ -2833,6 +2975,7 @@ export const missionObjectiveOps = {
       && m.storyTag === CONTRACT_47A_B0_TAG && target?.data?.contract47aSample === true
       && target.data.missionTag === m.id && p.sourceId === this.state.playerId);
     if (sampleMission) {
+      (this._sample47aLatchPending ||= new Set()).add(target.id);
       sampleMission.params.sampleRecovered = true;
       sampleMission.params.sampleRecoveredAt = this.state.simTime || 0;
       sampleMission.objectiveProgress = 1;
@@ -2882,6 +3025,7 @@ export const missionObjectiveOps = {
     if (!p || p.targetId == null) return;
     const ownerId = p.ownerId != null ? p.ownerId : p.actorId;
     if (ownerId != null && ownerId !== this.state.playerId && p.controllerId !== this.state.playerId) return;
+    this._sample47aLatchPending?.delete(p.targetId);
     const sample = this.state.entities.get(p.targetId);
     const mission = (this.state.missions.active || []).find((m) => m.status === 'active'
       && m.storyTag === CONTRACT_47A_B0_TAG && sample?.data?.contract47aSample === true

@@ -5,6 +5,9 @@ import { createGameState } from '../src/core/gameState.js';
 import { createDockIntent } from '../src/core/dockIntent.js';
 import { addCargo } from '../src/systems/cargo.js';
 import { missions as prototype } from '../src/systems/missions.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { createAttachmentService } from '../src/combat/attachments.js';
+import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 
 function setup() {
   const state = createGameState(471);
@@ -12,11 +15,11 @@ function setup() {
   state.world.currentSectorId = 'sector_helios_prime';
   state.settings.gameplay.tutorialHints = false;
   state.onboarding = { active: false, finished: true };
-  const player = { id: state.playerId, type: 'ship', alive: true, pos: { x: 0, z: 0 } };
+  const player = { id: state.playerId, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 8, mass: 16, flags: {} };
   const rock = { id: 901, type: 'asteroid', alive: true, pos: { x: 160, z: 0 }, data: { fieldId: 'f_helios_starter', asteroidSlotId: 'sample-site' } };
   state.entities.set(player.id, player);
   state.entities.set(rock.id, rock);
-  state.entityList.push(rock);
+  state.entityList.push(player, rock);
   const bus = createBus();
   let next = 1000;
   const helpers = {
@@ -40,9 +43,39 @@ test('47-A spawns a heavy tow body; mining does not deliver it, docking on the l
   assert.equal(h.state.player.cargo.items.cmdty_47a_assay_sample || 0, 0);
   h.bus.emit('dock:docked', createDockIntent(h.state, { stationId: 'station_helios' }, h.player));
   assert.equal(h.mission.status, 'active');
-  h.state.player.tether = { active: true, targetId: sample.id };
-  h.bus.emit('tether:latched', { sourceId: h.state.playerId, targetId: sample.id, type: 'tether_standard' });
-  assert.equal(h.mission.params.sampleRecovered, true);
+  ensureCombatState(h.state);
+  const catalog = createCombatCatalog();
+  const physics = {
+    createAttachment(input) { return { id: input.attachmentId }; },
+    cutAttachment() { return true; },
+    setAttachmentReel() { return true; },
+    getAttachmentTelemetry() { return null; },
+  };
+  const helpers = { combatPhysics: physics };
+  const attachments = createAttachmentService({ state: h.state, catalog, helpers, bus: h.bus });
+  const kernel = { attachments, catalog: { attachments: catalog.attachments } };
+  const registry = { get: name => name === 'actions' || name === 'combat' ? { kernel } : null };
+  h.state.spatialHash = { queryRadius(x, z, radius, out) {
+    for (const entity of h.state.entityList) {
+      if (entity.alive !== false && Math.hypot(entity.pos.x - x, entity.pos.z - z) <= radius + (entity.radius || 0)) out.push(entity);
+    }
+  } };
+  h.state.player.targetId = sample.id;
+  h.state.player.targetKind = 'object';
+  h.state.input.aimWorld = { ...sample.pos };
+  h.state.input.actions = { tetherFire: true, tetherCut: false, reelDelta: 0 };
+  const tether = Object.create(tetherGameplay);
+  tether.init({ state: h.state, bus: h.bus, helpers, registry });
+  tether.update(1 / 60, h.state);
+  assert.equal(h.state.player.tether.active, false, 'latch tick precedes the tether mirror');
+  h.owner.update(1 / 60, h.state);
+  assert.equal(h.mission.params.sampleRecovered, true, 'latch tick keeps the dock objective');
+  assert.equal(h.mission.objectiveProgress, 1);
+  h.state.input.actions.tetherFire = false;
+  tether.update(1 / 60, h.state);
+  h.owner.update(1 / 60, h.state);
+  assert.equal(h.state.player.tether.targetId, sample.id);
+  assert.equal(h.mission.params.sampleRecovered, true, 'recovery remains while towing');
   h.bus.emit('dock:docked', createDockIntent(h.state, { stationId: 'station_helios' }, h.player));
   assert.equal(h.mission.status, 'completed');
   assert.equal(h.state.entities.has(sample.id), false);

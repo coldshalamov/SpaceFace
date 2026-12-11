@@ -1152,7 +1152,9 @@ export const missions = {
         if (sample?.pos) m.params.sampleBodyPos = { x: sample.pos.x, z: sample.pos.z };
         const tether = state.player?.tether;
         const legacyCargo = Number(state.player?.cargo?.items?.[CONTRACT_47A_SAMPLE_ID]) > 0;
-        if (m.params.sampleRecovered && !legacyCargo && (!sample || !tether?.active || tether.targetId !== sample.id)) {
+        // The latch event arrives before the tether mirror is populated on the next tick.
+        const latchedThisStep = sample && this._sample47aLatchPending?.delete(sample.id);
+        if (m.params.sampleRecovered && !legacyCargo && !latchedThisStep && (!sample || !tether?.active || tether.targetId !== sample.id)) {
           m.params.sampleRecovered = false;
           m.objectiveProgress = 0;
           this._refreshTrackedMissionNav(m);
