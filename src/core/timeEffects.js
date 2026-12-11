@@ -16,7 +16,8 @@
 // on every applyMinimum recompute, not only at request time.
 
 import { laneTimeEffectsSnapshot } from './simLaneSharedCommands.js';
-import { PacingRamp } from './clock.js';
+import { PacingRamp, crowdPaceAssist } from './clock.js';
+import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { perfNow } from './perfRuntime.js';
 
 const SERVICE_BY_STATE = new WeakMap();
@@ -80,6 +81,8 @@ export function easedPacingScale(state, nowMs = perfNow()) {
 }
 export function pacingScaleForFrame(state, nowMs = perfNow()) {
   const entry = pacingEntry(state, nowMs);
+  updatePaceAssist(state);
+  retargetPacing(state, entry, nowMs);
   const mean = entry.ramp.average(entry.lastMs, nowMs);
   entry.lastMs = nowMs;
   return mean;
@@ -161,6 +164,23 @@ function hasOwn(object, key) {
 function isLiveLabRun(state) {
   const run = state && state.run;
   return !!(run && run.kind === 'lab' && run.phase !== 'inactive');
+}
+
+const PACE_ASSIST_SOURCE = 'runtime:pace-assist';
+const PACE_ASSIST_EASE_MS = 500;
+
+// Called by each authoritative clock host before it samples its shared target.
+function updatePaceAssist(state) {
+  const assist = crowdPaceAssist(state, isHostileToPlayer);
+  state.paceAssist = assist;
+  const effects = createTimeEffects(state);
+  if (assist) {
+    if (readTimeEffectScale(state, PACE_ASSIST_SOURCE) !== 0.88) {
+      effects.set(PACE_ASSIST_SOURCE, { scale: 0.88, easeMs: PACE_ASSIST_EASE_MS, releaseEaseMs: PACE_ASSIST_EASE_MS });
+    }
+  } else if (readTimeEffectScale(state, PACE_ASSIST_SOURCE) !== 1) {
+    effects.clear(PACE_ASSIST_SOURCE);
+  }
 }
 
 export function createTimeEffects(state) {
@@ -369,6 +389,7 @@ export function createTimeEffects(state) {
     },
 
     getEffectiveScale() {
+      updatePaceAssist(state);
       return applyMinimum();
     },
 

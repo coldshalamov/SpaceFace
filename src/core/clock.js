@@ -195,6 +195,21 @@ export class PacingRamp {
   }
 }
 
+// The encounter, not machine speed, decides whether the world gets a slower beat.
+// Stop at three: the clock only needs the threshold, and the index owns the hull roster.
+export function crowdPaceAssist(state, isHostile) {
+  const player = state?.entities?.get(state.playerId);
+  if (!player?.alive || !player.pos) return 0;
+  let count = 0;
+  for (const hull of state.entityIndex?.shipLike || []) {
+    if (!hull.alive || hull === player || !hull.pos) continue;
+    const dx = hull.pos.x - player.pos.x;
+    const dy = hull.pos.y - player.pos.y;
+    if (dx * dx + dy * dy <= 900 * 900 && isHostile(hull, player.team, state) && ++count >= 3) return 1;
+  }
+  return 0;
+}
+
 // Below this eased pacing scale a telekinesis fire or cancel edge pulls the next tick forward.
 export const INSTANT_EDGE_PACING_BELOW = 0.2;
 
