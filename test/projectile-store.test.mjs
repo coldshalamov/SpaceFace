@@ -121,3 +121,88 @@ test('real bolt sweep hits a rock within its column-backed radius', () => {
   assert.ok(hits.some(hit => hit.targetId === rock.id));
   sim.dispose();
 });
+
+import { compileAttackSpec } from '../src/combat/attackSpec.js';
+import { createLineage } from '../src/combat/attackLineage.js';
+import { combat } from '../src/systems/combat.js';
+
+test('spawned split bolts retain column damage, team and owner through the real sweep', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  try {
+    const { state, bus } = sim;
+    state.mode = 'flight';
+    const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: -45, z: 0 } });
+    state.playerId = shooter.id;
+    const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 0, z: 0 }, radius: 3, hull: 800, hullMax: 800, collides: true });
+    const def = WEAPONS.find(row => row.id === 'wpn_pulse_laser_s');
+    const compiled = compileAttackSpec({ weaponId: def.id, modifiers: [['mod_forked_core', 1]] });
+    assert.equal(compiled.ok, true);
+    const runtime = createLineage({ spec: compiled.spec, createdTick: state.tick, sourceEntityId: shooter.id });
+    sim.registry.get('weapons')._spawnProjectile(shooter, { ...def, defId: def.id }, def, 0, target, false, state, { spec: compiled.spec, liveRuntime: runtime });
+    const shot = state.entityIndex.projectiles.at(-1), slot = shot._slot;
+    assert.equal(projectileStore.damage[slot], shot.data.damage);
+    assert.equal(projectileStore.owner[slot], shooter.id);
+    assert.equal(projectileStore.team[slot], shooter.team);
+    let hit;
+    bus.on('projectile:hit', payload => { if (payload.projectileId === shot.id) hit = payload; });
+    shot.prevPos.set(-18, 0, 0); shot.pos.set(8, 0, 0);
+    sim.registry.get('physics').sweepProjectiles(1 / 60, state);
+    assert.equal(hit.damage, projectileStore.damage[slot]);
+    const children = state.entityIndex.projectiles.filter(row => row !== shot);
+    assert.equal(children.length, 2);
+    for (const child of children) {
+      assert.equal(projectileStore.team[child._slot], shooter.team);
+      assert.equal(projectileStore.owner[child._slot], shooter.id);
+      assert.equal(projectileStore.damage[child._slot], shot.data.damage * 0.55);
+    }
+  } finally { sim.dispose(); }
+});
+
+test('shared volley pierce budget stays in live slots when a sibling retires', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  try {
+    const { state } = sim; state.mode = 'flight';
+    const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: -45, z: 0 } }); state.playerId = shooter.id;
+    const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 0, z: 0 }, radius: 3, hull: 800, hullMax: 800, collides: true });
+    const def = WEAPONS.find(row => row.id === 'wpn_pulse_laser_s');
+    const compiled = compileAttackSpec({ weaponId: def.id, modifiers: [['mod_piercing_core', 2]] });
+    assert.equal(compiled.ok, true);
+    const runtime = createLineage({ spec: compiled.spec, createdTick: state.tick, sourceEntityId: shooter.id });
+    const gun = sim.registry.get('weapons');
+    const launch = () => { gun._spawnProjectile(shooter, { ...def, defId: def.id }, def, 0, target, false, state, { spec: compiled.spec, liveRuntime: runtime }); return state.entityIndex.projectiles.at(-1); };
+    const first = launch(), sibling = launch();
+    const before = runtime.remaining.pierces;
+    assert.ok(before > 0);
+    assert.equal(projectileStore.pierceLeft[first._slot], before);
+    assert.equal(projectileStore.pierceLeft[sibling._slot], before);
+    sibling.prevPos.set(-18, 0, 40); sibling.pos.set(8, 0, 40);
+    first.prevPos.set(-18, 0, 0); first.pos.set(8, 0, 0);
+    sim.registry.get('physics').sweepProjectiles(1 / 60, state);
+    assert.equal(runtime.remaining.pierces, before - 1);
+    assert.equal(projectileStore.pierceLeft[sibling._slot], before - 1);
+    sim.helpers.removeEntity(first.id, { immediate: true });
+    assert.equal(runtime.remaining.pierces, before - 1);
+  } finally { sim.dispose(); }
+});
+
+
+test('a live hull ricochet spends its column bounce budget on the sweep', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  try {
+    const { state } = sim; state.mode = 'flight';
+    const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: -45, z: 0 } }); state.playerId = shooter.id;
+    const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 0, z: 0 }, radius: 3, hull: 800, hullMax: 800, collides: true });
+    const def = { ...WEAPONS.find(row => row.id === 'wpn_pulse_laser_s'), hullRicochet: true };
+    const compiled = compileAttackSpec({ weaponId: def.id, modifiers: [['mod_bank_shot', 1]] });
+    assert.equal(compiled.ok, true);
+    const runtime = createLineage({ spec: compiled.spec, createdTick: state.tick, sourceEntityId: shooter.id });
+    sim.registry.get('weapons')._spawnProjectile(shooter, { ...def, defId: def.id }, def, 0, target, false, state, { spec: compiled.spec, liveRuntime: runtime });
+    const shot = state.entityIndex.projectiles.at(-1), slot = shot._slot;
+    assert.equal(projectileStore.bounceLeft[slot], 1);
+    shot.prevPos.set(-18, 0, 0); shot.pos.set(8, 0, 0);
+    sim.registry.get('physics').sweepProjectiles(1 / 60, state);
+    assert.equal(projectileStore.bounceLeft[slot], 0);
+    assert.equal(shot.alive, true);
+    assert.ok(shot.vel.x < 0);
+  } finally { sim.dispose(); }
+});

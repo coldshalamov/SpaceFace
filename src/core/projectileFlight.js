@@ -71,6 +71,19 @@ export function bindBoltColumns(entity, tick = 0) {
   const slot = store.alloc(entity), generation = store.generation[slot];
   store.columnBound[slot] = true;
   store.life[slot] = life; store.radius[slot] = radius; store.spawnTick[slot] = tick;
+  store.damage[slot] = entity.data.damage || 0;
+  store.team[slot] = entity.team; store.owner[slot] = entity.ownerId; store.flags[slot] = entity.flags;
+  for (const [object, property, column] of [
+    [entity.data, 'damage', 'damage'], [entity.data, 'ownerId', 'owner'],
+    [entity, 'team', 'team'], [entity, 'ownerId', 'owner'], [entity, 'flags', 'flags'],
+  ]) {
+    if (!Object.hasOwn(object, property)) continue;
+    Object.defineProperty(object, property, {
+      enumerable: true, configurable: true,
+      get() { return store.generation[slot] === generation && store.entities[slot] === entity ? store[column][slot] : undefined; },
+      set(value) { if (store.generation[slot] === generation && store.entities[slot] === entity) store[column][slot] = value; },
+    });
+  }
   for (const [property, column] of [['ttl', 'life'], ['radius', 'radius']]) {
     Object.defineProperty(entity, property, {
       enumerable: true, configurable: true,
@@ -80,7 +93,44 @@ export function bindBoltColumns(entity, tick = 0) {
   }
 }
 
+// Volley siblings share a lineage budget. Keep each sibling's slot in sync so retiring
+// any one bolt does not retire the budget still used by the others.
+const attackGroups = new WeakMap();
+const boltAttackGroups = new WeakMap();
+export function bindBoltAttackRuntime(entity, runtime) {
+  const slot = entity?._slot;
+  if (!runtime?.remaining || !store.columnBound[slot] || store.entities[slot] !== entity) return;
+  let group = attackGroups.get(runtime);
+  if (!group) {
+    const remaining = runtime.remaining;
+    group = { members: new Set(), values: { pierceLeft: remaining.pierces, bounceLeft: remaining.bounces } };
+    attackGroups.set(runtime, group);
+    for (const [property, column] of [['pierces', 'pierceLeft'], ['bounces', 'bounceLeft']]) {
+      Object.defineProperty(remaining, property, {
+        enumerable: true, configurable: true,
+        get() {
+          const first = group.members.values().next().value;
+          return first ? store[column][first._slot] : group.values[column];
+        },
+        set(value) {
+          group.values[column] = value;
+          for (const bolt of group.members) store[column][bolt._slot] = value;
+        },
+      });
+    }
+  }
+  group.members.add(entity); boltAttackGroups.set(entity, group);
+  store.pierceLeft[slot] = group.values.pierceLeft; store.bounceLeft[slot] = group.values.bounceLeft;
+}
+
+export function projectileDamage(entity) {
+  const slot = entity?._slot;
+  return store.columnBound[slot] && store.entities[slot] === entity ? store.damage[slot] : entity?.data?.damage;
+}
+
 export function freeProjectileSlot(entity) {
+  const group = boltAttackGroups.get(entity);
+  if (group) { group.members.delete(entity); boltAttackGroups.delete(entity); }
   const slot = entity._slot;
   if (store.entities[slot] === entity) store.free(slot);
 }

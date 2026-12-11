@@ -42,6 +42,7 @@ import {
 } from '../data/modelTruth.js';
 import { wrapAngle } from '../core/rng.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
+import { bindBoltAttackRuntime } from '../core/projectileFlight.js';
 import {
   resolveWeaponImpulseForHit,
   recordImpulseProvenance,
@@ -3607,6 +3608,7 @@ function liveAttackForProjectile(host, projectile) {
 }
 
 function trackLiveAttack(host, projectile, spec, runtime) {
+  bindBoltAttackRuntime(projectile, runtime);
   const live = host._attackLive || (host._attackLive = new Map());
   live.set(projectile.id, {
     projectile,
