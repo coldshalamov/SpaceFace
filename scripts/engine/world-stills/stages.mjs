@@ -277,6 +277,31 @@ function cryoCold(ctx, coldTicks, holdFrames) {
 }
 function cryoFrost(ctx) { return cryoCold(ctx, 100000, 220); }
 function cryoMelt(ctx) { return cryoCold(ctx, 180, 215); }
+/** A dose field in its room. Dormant: the source framed on a tick. Charged: the mode edge and a dosing tick, the
+ *  events the hazard director sends, with hulls standing in the field for scale. The numbers mirror
+ *  RADIATION_SOURCE (src/data/hazardTotems.js); this file stays import-free. */
+function radiationRead(charged) {
+  return ({ state, spawn }) => {
+    const source = state.entityList.find((e) => e && e.alive !== false && e.data && e.data.hazardTotem === 'radiation');
+    if (!source) return { events: [], holdFrames: 4, found: false };
+    const reachWu = charged ? 240 : 120;
+    const hits = [];
+    const body = (mass, radius) => ({ schemaVersion: 1, shape: 'capsule', radius, mass,
+      inertiaY: 0.5 * mass * radius * radius, dynamic: true, ccd: false, material: 'debris', revision: 0 });
+    if (charged && typeof spawn === 'function') for (const [dx, dz, r] of [[reachWu * 0.2, 14, 14], [-reachWu * 0.45, 60, 12], [reachWu * 0.72, -70, 12]]) {
+      const wreck = spawn({ type: 'wreck', pos: { x: source.pos.x + dx, z: source.pos.z + dz }, vel: { x: 0, z: 0 }, angVel: 0.2,
+        radius: r, mass: 200, hull: 1, hullMax: 1, collides: true, physicsBody: body(200, r),
+        data: { parentType: 'ship', kind: 'wreck', label: 'Hull', name: 'Hull', wreckClass: 'battlefield', loot: [], salvagePool: {} } });
+      if (wreck) hits.push({ id: wreck.id, x: wreck.pos.x, z: wreck.pos.z, dose: 14, carrier: false, applied: 9 });
+    }
+    const events = charged
+      ? [['hazard:totemMode', { coilId: source.id, kind: 'radiation', mode: 'charged', latched: true, reachWu }],
+        ['hazard:doseTick', { coilId: source.id, kind: 'radiation', charged: true, reachWu, hits }]]
+      : [['hazard:doseTick', { coilId: source.id, kind: 'radiation', charged: false, reachWu, hits: [] }]];
+    return { events, holdFrames: charged ? 14 : 20, found: true, reach: reachWu, focus: { x: source.pos.x, z: source.pos.z } };
+  };
+}
+
 function cryoHeatcore(ctx) {
   const { state, spawn } = ctx;
   const core = state.entityList.find((e) => e && e.alive !== false && e.data && e.data.hazardTotem === 'heat');
@@ -301,6 +326,7 @@ export const STAGES = Object.freeze({
   'bolts-rank0': boltsRank0, 'bolts-rank3': boltsRank3, 'bolts-rank12': boltsRank12,
   'godship-rank0': godshipRank0, 'godship-rank6': godshipRank6, 'godship-rank12': godshipRank12,
   'wreck-pileup': wreckPileup,
+  'totem-radiation': radiationRead(false), 'totem-radiation-charged': radiationRead(true),
 });
 
 /** Apply the named stage to a live run; returns { events, holdFrames, ... }. An unknown name throws, so a typo cannot ship a plain still. */

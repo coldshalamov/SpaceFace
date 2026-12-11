@@ -15,8 +15,9 @@
 //     never a roll) paying the shared lineage proc budget (combat/attackLineage), the same pieces the
 //     Storm Lattice's conductAlongGraph walks with. It does not go through fields.js.
 //   * Presentation is told by events only: 'hazard:totemMode' (dormant/charged edges),
-//     'hazard:arcDischarge' (the committed walk, in sim coordinates) and 'hazard:totemHum'
-//     (the sustained loop's on/off edges). Render and audio never feed back.
+//     'hazard:arcDischarge' (the committed walk, in sim coordinates), 'hazard:totemHum'
+//     (the sustained loop's on/off edges) and 'hazard:doseTick' (one tick of a dose field).
+//     Render and audio never feed back.
 //
 // Determinism: state.simTime and state.tick only; no rng; ids and lineage ids are explicit.
 //
@@ -55,6 +56,7 @@ export const HAZARD_DISCHARGE_EVENT = 'hazard:arcDischarge';
 export const HAZARD_MODE_EVENT = 'hazard:totemMode';
 export const HAZARD_HUM_EVENT = 'hazard:totemHum';
 export const HAZARD_FIRE_WAKE_EVENT = 'hazard:fireWake';
+export const HAZARD_DOSE_EVENT = 'hazard:doseTick';
 const activePlace = (state) => activeFoundryHall(state) || activeSwarmSpaceLevel(state);
 
 function finite(value, fallback = 0) {
@@ -642,6 +644,48 @@ export function createHazardTotemDirector(ctx) {
     }
   }
 
+  /**
+   * One tick of a dose field (the Radiation Source). Every hostile inside the reach takes a dose
+   * that falls off linearly toward the edge; while the source is carried THE CARRIER takes the same
+   * dose — the source trails on the pilot's own line, inside its own field. A plain ordinary damage
+   * tick through combat's route (shields and armour apply), credited to the carrier while it is
+   * carried and to the source when it stands alone. The tick lands whether or not anybody stands in
+   * it, so the field's pulse is a steady heartbeat a pilot can read a range off.
+   */
+  function dose(rec, now, charged) {
+    const kind = rec.kind;
+    const tune = charged ? kind.charged : kind.dormant;
+    const source = rec.entity;
+    const origin = { x: source.pos.x, z: source.pos.z };
+    const tick = state.tick | 0;
+    const reach = tune.reachWu;
+    const reachSq = reach * reach;
+    const bodies = hazardTargetCandidates(state, origin, reach, scratch);
+    let kernel = null;
+    const hits = [];
+    for (let i = 0; i <= bodies.length; i++) {
+      // The carrier is dosed last, after every hostile: fixed order, never a roll.
+      const isCarrier = i === bodies.length;
+      const body = isCarrier ? (charged ? state.entities.get(state.playerId) : null) : bodies[i].entity;
+      if (!body || body.alive === false || !body.pos) continue;
+      const dx = body.pos.x - origin.x;
+      const dz = body.pos.z - origin.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > reachSq) continue;
+      const share = 1 - (1 - tune.edgeShare) * (Math.sqrt(d2) / reach);
+      const amount = tune.damage * share * (isHazardBossBody(body) ? kind.bossShare : 1);
+      if (!kernel) kernel = getCombatKernel(ctx);
+      const packet = scalarHitToDamagePacket({ damage: amount, damageType: kind.damageType, pos: body.pos,
+        source: { kind: 'hazard_dose', coilId: source.id, charged } });
+      const result = kernel.routeDamage({ attackerId: charged ? state.playerId : source.id, targetId: body.id, packet,
+        origin: { kind: 'hazard_dose', id: source.id } });
+      hits.push({ id: body.id, x: body.pos.x, z: body.pos.z, dose: amount, carrier: isCarrier,
+        applied: result && Number.isFinite(result.totalApplied) ? result.totalApplied : 0 });
+    }
+    emit(HAZARD_DOSE_EVENT, { coilId: source.id, kind: kind.id, charged, atSim: now, tick, origin,
+      reachWu: reach, hits });
+  }
+
   return {
     init() {
       unsubs = [];
@@ -693,6 +737,11 @@ export function createHazardTotemDirector(ctx) {
         if (kind.effect === 'pull') { pull(rec, charged, dt); continue; }
         if (now < rec.nextAt) continue;
         const tune = charged ? kind.charged : kind.dormant;
+        if (kind.effect === 'dose') {
+          dose(rec, now, charged);
+          rec.nextAt = now + tune.periodS;
+          continue;
+        }
         rec.nextAt = discharge(rec, now, charged) ? now + tune.periodS : now + kind.idleRecheckS;
       }
       if (live) maybeHint(now);

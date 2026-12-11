@@ -28,6 +28,7 @@ import * as THREE from 'three';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from '../sharedMaterialRoles.js';
 import { installIllustratedSurface, canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
+import { buildHazardKindVisual, updateHazardKindVisuals } from './hazardKindVisuals.js';
 import { HAZARD_TOTEM_TAG, hazardTotemKind } from '../../data/hazardTotems.js';
 import { buildFireBrazierVisual, updateFireBrazierVisuals } from './hazardFireVfx.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
@@ -396,8 +397,8 @@ export function installHazardTotemVisuals(vf) {
   if (!vf || typeof vf.build !== 'function' || vf.__hazardTotemWrapped) return vf;
   const inner = vf.build.bind(vf);
   vf.build = (entity) => (isHazardTotemEntity(entity)
-    ? entity.data[HAZARD_TOTEM_TAG] === 'fire' ? buildFireBrazierVisual(entity)
-      : (entity.data[HAZARD_TOTEM_TAG] === 'gravity' || entity.data[HAZARD_TOTEM_TAG] === 'heat') ? buildGravityCoreVisual(entity) : buildArcCoilVisual(entity)
+    ? buildHazardKindVisual(entity) || (entity.data[HAZARD_TOTEM_TAG] === 'fire' ? buildFireBrazierVisual(entity)
+      : (entity.data[HAZARD_TOTEM_TAG] === 'gravity' || entity.data[HAZARD_TOTEM_TAG] === 'heat') ? buildGravityCoreVisual(entity) : buildArcCoilVisual(entity))
     : inner(entity));
   vf.__hazardTotemWrapped = true;
   return vf;
@@ -728,6 +729,7 @@ function tickCoil(root, now, reduced, f, state, origin) {
  */
 export function updateHazardTotemVisuals(host, simNow, dt, a11y) {
   if (!host || !host.scene) return;
+  updateHazardKindVisuals(host, simNow, dt, a11y);
   updateFireBrazierVisuals(host, simNow, dt, a11y);
   bind(host.bus);
   if (coilRoots.size === 0 && queue.length === 0) return;

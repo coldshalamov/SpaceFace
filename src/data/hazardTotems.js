@@ -162,7 +162,44 @@ export const HEAT_CORE = Object.freeze({
     kicker: 'Hazard', title: 'Heat Core', line: 'Rope the Heat Core. Cold packs shatter on it.', nearWu: 400 }),
 });
 
-export const HAZARD_TOTEM_KINDS = Object.freeze({ arc: ARC_COIL, fire: FIRE_BRAZIER, gravity: GRAVITY_CORE, heat: HEAT_CORE });
+/**
+ * The Radiation Source — a spent reactor fuel assembly standing open in its cask. A field, not a
+ * strike: on each tick every hull inside the reach takes one dose that falls off toward the edge.
+ *   dormant  — hostiles only, a short reach on a slow clock: a trap and a landmark.
+ *   charged  — the pilot's line is on it (and for `hotS` after letting go): a long reach, a fast
+ *              clock, and THE SAME DOSE LANDS ON THE CARRIER. That honest price is the whole idea:
+ *              tow it into a crowd, drop it, leave.
+ * The field ticks whether or not anybody stands in it, so its pulse is a steady heartbeat that
+ * shows where it reaches. Damage is per tick, typed 'energy' through combat's damage route
+ * (shields, armour and the ion channel all apply), credited to the carrier while it is carried and
+ * to the source itself when it stands alone. A boss takes `bossShare` of each dose.
+ */
+export const RADIATION_SOURCE = Object.freeze({
+  id: 'radiation', effect: 'dose', label: 'Radiation Source', scanLabel: 'RADIATION SOURCE',
+  radius: 16, mass: 54, hull: 100000, hotS: 2, bossShare: 0.35,
+  dormant: Object.freeze({ reachWu: 120, periodS: 1.5, damage: 10, edgeShare: 0.4 }),
+  charged: Object.freeze({ reachWu: 240, periodS: 0.5, damage: 16, edgeShare: 0.35 }),
+  // How long a pulse takes to cross the reach, as a share of the tick's period (the look reads it).
+  pulseShare: 0.9,
+  damageType: 'energy',
+  // The look (render reads these; sim never does).
+  look: Object.freeze({
+    bodyColor: 0x262b30,
+    trimColor: 0x8f9499,
+    caskColor: 0x1a1e22,
+    rodColor: 0x3d444b,
+    glowColor: 0xa9ea48,
+    glowCoreColor: 0xf0ffd6,
+    hazardColor: 0xd8b01f,
+  }),
+  hint: Object.freeze({ id: 'swarm:teach:hazard_radiation_source', mechanic: 'hazardTow',
+    kicker: 'Hazard', title: 'Radiation Source', line: 'Rope the Radiation Source. Drop it in a crowd and leave: it doses you too.',
+    nearWu: 400 }),
+});
+
+export const HAZARD_TOTEM_KINDS = Object.freeze({
+  arc: ARC_COIL, fire: FIRE_BRAZIER, gravity: GRAVITY_CORE, heat: HEAT_CORE, radiation: RADIATION_SOURCE,
+});
 
 export function hazardTotemKind(kindId) {
   return (typeof kindId === 'string' && HAZARD_TOTEM_KINDS[kindId]) || null;
@@ -185,7 +222,12 @@ export const FOUNDRY_HAZARD_SPOTS = Object.freeze([
 export const HAZARD_SPOTS_BY_ARENA = Object.freeze({
   helios_core: FOUNDRY_HAZARD_SPOTS,
   cryo_drift: Object.freeze([Object.freeze({ id: 'heat_manifold', kind: 'heat', propRole: 'heat' })]),
-  lagrange_crucible: Object.freeze([Object.freeze({ id: 'gravity_start', kind: 'gravity', x: 150, z: 60 })]),
+  lagrange_crucible: Object.freeze([
+    Object.freeze({ id: 'gravity_start', kind: 'gravity', x: 150, z: 60 }),
+    // North of the start pocket, off the crossing lane's mouth: a second field-free stand a pilot
+    // flies toward and meets (446 WU from the start, so its card waits for the approach).
+    Object.freeze({ id: 'radiation_north', kind: 'radiation', x: 10, z: -220 }),
+  ]),
 });
 
 // Site-local placement, clear of the Forge yard's approach lane.

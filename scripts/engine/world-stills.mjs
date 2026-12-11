@@ -85,6 +85,8 @@ export const STILLS = [
   { id: 'helios-berth', replay: 'adv-sector-traffic', tick: 500, covers: 'Helios station berths, camera centred on the station', look: { follow: 'station' } },
   { id: 'yard-station', place: 'sector_ceres_belt', tick: 60, covers: 'Ceres yard station, camera centred on the station', look: { follow: 'station', apronStationId: 'station_ceres' } },
   { id: 'lagrange-start', arenaStart: 'lagrange_crucible', tick: 100, covers: 'Lagrange Rift start: pilot at the start pocket, scorched planet limb sliver at frame edge' },
+  { id: 'totem-radiation-lagrange', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-radiation', covers: 'Lagrange Radiation Source dormant: its field pulsing to the reach' },
+  { id: 'totem-radiation-lagrange-charged', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-radiation-charged', covers: 'Lagrange Radiation Source on the Line: wider field dosing the hulls inside it' },
   { id: 'cryo-rock-near', arenaStart: 'cryo_drift', tick: 300, stage: 'rock-focus', covers: 'Cryo: camera on the nearest rock' },
   { id: 'belt-rock-near', place: 'sector_ceres_belt', tick: 60, stage: 'rock-focus', covers: 'Ceres belt: camera on the nearest rock' },
   { id: 'foundry-rock-near', replay: 'swarm-r12-tape', tick: 300, stage: 'rock-focus', covers: 'Foundry: camera on the nearest rock' },
