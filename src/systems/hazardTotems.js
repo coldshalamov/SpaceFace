@@ -40,9 +40,10 @@ import { isFlammableBody } from '../combat/statuses.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
+import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { foundryHallFieldSpot } from '../data/foundryHall.js';
 import {
-  FOUNDRY_HAZARD_SPOTS,
+  HAZARD_SPOTS_BY_ARENA,
   HAZARD_TOTEM_TAG,
   hazardTotemKind,
 } from '../data/hazardTotems.js';
@@ -52,7 +53,7 @@ export const HAZARD_DISCHARGE_EVENT = 'hazard:arcDischarge';
 export const HAZARD_MODE_EVENT = 'hazard:totemMode';
 export const HAZARD_HUM_EVENT = 'hazard:totemHum';
 export const HAZARD_FIRE_WAKE_EVENT = 'hazard:fireWake';
-const HINT_STATE_KEY = 'hazardArcCoil';
+const activePlace = (state) => activeFoundryHall(state) || activeSwarmSpaceLevel(state);
 
 function finite(value, fallback = 0) {
   return Number.isFinite(value) ? value : fallback;
@@ -91,7 +92,7 @@ function onHallMachine(hall, x, z, r) {
  * door mouth or partition covers it — the nearest clear point on a fixed ring walk (8 bearings,
  * 60 WU steps, bearing order fixed). Never a roll.
  */
-export function planFoundryHazardSpots(hall, spots = FOUNDRY_HAZARD_SPOTS) {
+export function planHazardSpots(hall, spots = HAZARD_SPOTS_BY_ARENA[hall?.arenaId || (hall?.isSpaceLevel ? hall.id : 'helios_core')] || []) {
   const out = [];
   if (!hall || !hall.at) return out;
   for (const spot of spots) {
@@ -100,7 +101,9 @@ export function planFoundryHazardSpots(hall, spots = FOUNDRY_HAZARD_SPOTS) {
     const r = kind.radius;
     const bx = hall.at.x + spot.x;
     const bz = hall.at.z + spot.z;
-    const clear = (x, z) => foundryHallFieldSpot(hall, x, z, r) && !onHallMachine(hall, x, z, r);
+    const clear = (x, z) => hall.isSpaceLevel
+      ? hall.fieldSpot(x, z, r)
+      : foundryHallFieldSpot(hall, x, z, r) && !onHallMachine(hall, x, z, r);
     let pos = clear(bx, bz) ? { x: bx, z: bz } : null;
     for (let step = 1; !pos && step <= 6; step++) {
       for (let k = 0; k < 8 && !pos; k++) {
@@ -335,7 +338,7 @@ export function createHazardTotemDirector(ctx) {
     const now = simTimeOf(state);
     const have = new Set(coils.filter(liveCoil).map((rec) => rec.spotId));
     coils = coils.filter(liveCoil);
-    for (const spot of planFoundryHazardSpots(nextHall)) {
+    for (const spot of planHazardSpots(nextHall)) {
       if (have.has(spot.id)) continue;
       const spec = hazardTotemSpawnSpec(spot.kind, spot.id, spot.pos);
       const entity = spec ? spawn(spec) : null;
@@ -354,7 +357,7 @@ export function createHazardTotemDirector(ctx) {
 
   function onInstalled() {
     if (!state) return;
-    const nextHall = activeFoundryHall(state);
+    const nextHall = activePlace(state);
     if (!nextHall) return;
     if (hall && hall !== nextHall) release();
     // Persist across rounds: a coil the pilot towed somewhere stays there. A missing one (a new
@@ -565,22 +568,49 @@ export function createHazardTotemDirector(ctx) {
   }
 
   function maybeHint(now) {
-    const hint = coils.length && coils[0].kind ? coils[0].kind.hint : null;
-    if (!hint || !state.player) return;
+    if (!state.player) return;
     if (!state.player.hints) state.player.hints = {};
-    if (state.player.hints[HINT_STATE_KEY]) return;
     const player = state.entities.get(state.playerId);
     if (!player || !player.pos) return;
-    const r2 = hint.nearWu * hint.nearWu;
     for (const rec of coils) {
-      if (!liveCoil(rec) || !rec.kind.hint) continue;
+      const hint = rec.kind.hint;
+      const hintKey = hint?.id === 'swarm:teach:hazard_arc_coil' ? 'hazardArcCoil' : hint?.id;
+      if (!liveCoil(rec) || !hint || state.player.hints[hintKey]) continue;
       const dx = rec.entity.pos.x - player.pos.x;
       const dz = rec.entity.pos.z - player.pos.z;
-      if (dx * dx + dz * dz > r2) continue;
-      state.player.hints[HINT_STATE_KEY] = true;
+      if (dx * dx + dz * dz > hint.nearWu * hint.nearWu) continue;
+      state.player.hints[hintKey] = true;
       emit('swarm:teach', { id: hint.id, mechanic: hint.mechanic, kicker: hint.kicker,
         title: hint.title, line: hint.line, entityId: rec.entity.id, atSim: now });
       return;
+    }
+  }
+
+  function pull(rec, charged, dt) {
+    const kind = rec.kind;
+    const tune = charged ? kind.charged : kind.dormant;
+    const core = rec.entity;
+    const candidates = hazardTargetCandidates(state, core.pos, tune.reachWu, scratch,
+      (body) => body.id !== core.id && body.collides !== false && body.physicsBody?.dynamic !== false
+        && ['ship', 'drone', 'asteroid', 'wreck', 'prop', 'payload'].includes(body.type));
+    let kernel = null;
+    for (const { entity: body } of candidates) {
+      const dx = core.pos.x - body.pos.x;
+      const dz = core.pos.z - body.pos.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance < 1e-6) continue;
+      const mass = Math.max(1, finite(body.physicsBody?.mass, finite(body.mass, 20)));
+      const impulse = tune.acceleration * dt * Math.min(kind.shoveMassCap, mass) / Math.sqrt(mass);
+      queuePhysicsImpulse(body, { x: dx / distance * impulse, y: 0, z: dz / distance * impulse },
+        { tick: state.tick | 0, kind: 'hazard_pull', actorId: core.id, tag: 'hazard_pull' });
+      if (charged && distance <= tune.damageRadius && body.hullMax > 0) {
+        if (!kernel) kernel = getCombatKernel(ctx);
+        const packet = scalarHitToDamagePacket({ damage: body.hullMax * tune.hullSharePerS * dt,
+          damageType: kind.damageType, penetration: 1, subsystemShare: 0, pos: body.pos,
+          source: { kind: 'hazard_pull', coilId: core.id, charged } });
+        kernel.routeDamage({ attackerId: state.playerId, targetId: body.id, packet,
+          origin: { kind: 'hazard_pull', id: core.id } });
+      }
     }
   }
 
@@ -592,11 +622,11 @@ export function createHazardTotemDirector(ctx) {
       }
     },
 
-    update(_dt, st) {
+    update(dt, st) {
       if (!coils.length) return;
       const s = st || state;
       if (s !== state) return;
-      if (!activeFoundryHall(state)) { release(); return; }
+      if (activePlace(state) !== hall) { release(); return; }
       const now = simTimeOf(state);
       const live = fightLive();
       for (const rec of coils) {
@@ -616,7 +646,9 @@ export function createHazardTotemDirector(ctx) {
           emit(HAZARD_MODE_EVENT, { coilId: rec.entity.id, kind: kind.id, mode, latched,
             reachWu: charged ? kind.charged.reachWu : kind.dormant.reachWu, atSim: now });
         }
-        if (!live || now < rec.nextAt) continue;
+        if (!live) continue;
+        if (kind.effect === 'pull') { pull(rec, charged, dt); continue; }
+        if (now < rec.nextAt) continue;
         const tune = charged ? kind.charged : kind.dormant;
         rec.nextAt = discharge(rec, now, charged) ? now + tune.periodS : now + kind.idleRecheckS;
       }

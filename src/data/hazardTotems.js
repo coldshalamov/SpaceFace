@@ -144,7 +144,17 @@ export const FIRE_BRAZIER = Object.freeze({
   procBudget: ARC_COIL.procBudget,
 });
 
-export const HAZARD_TOTEM_KINDS = Object.freeze({ arc: ARC_COIL, fire: FIRE_BRAZIER });
+export const GRAVITY_CORE = Object.freeze({
+  id: 'gravity', effect: 'pull', label: 'Gravity Core', scanLabel: 'GRAVITY CORE',
+  radius: 20, mass: 90, hull: 100000, hotS: 2, shoveMassCap: 140,
+  dormant: Object.freeze({ reachWu: 160, acceleration: 40 }),
+  charged: Object.freeze({ reachWu: 300, acceleration: 120, damageRadius: 40, hullSharePerS: 0.08 }),
+  damageType: 'energy', audio: ARC_COIL.audio,
+  hint: Object.freeze({ id: 'swarm:teach:hazard_gravity_core', mechanic: 'hazardTow',
+    kicker: 'Hazard', title: 'Gravity Core', line: 'Rope the Gravity Core. Tow the swarm into a knot.', nearWu: 400 }),
+});
+
+export const HAZARD_TOTEM_KINDS = Object.freeze({ arc: ARC_COIL, fire: FIRE_BRAZIER, gravity: GRAVITY_CORE });
 
 export function hazardTotemKind(kindId) {
   return (typeof kindId === 'string' && HAZARD_TOTEM_KINDS[kindId]) || null;
@@ -163,3 +173,8 @@ export const FOUNDRY_HAZARD_SPOTS = Object.freeze([
   Object.freeze({ id: 'arc_wing_east', kind: 'arc', x: 1525, z: -60 }),
   Object.freeze({ id: 'fire_wing_west', kind: 'fire', x: -1365, z: -60 }),
 ]);
+
+export const HAZARD_SPOTS_BY_ARENA = Object.freeze({
+  helios_core: FOUNDRY_HAZARD_SPOTS,
+  lagrange_crucible: Object.freeze([Object.freeze({ id: 'gravity_start', kind: 'gravity', x: 150, z: 60 })]),
+});

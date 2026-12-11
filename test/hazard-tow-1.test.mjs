@@ -20,7 +20,7 @@ import {
   HAZARD_DISCHARGE_EVENT,
   HAZARD_HUM_EVENT,
   hazardTargetCandidates,
-  planFoundryHazardSpots,
+  planHazardSpots,
   walkHazardBurst,
 } from '../src/systems/hazardTotems.js';
 import { ARC_COIL, FOUNDRY_HAZARD_SPOTS, HAZARD_TOTEM_TAG, hazardTotemKind } from '../src/data/hazardTotems.js';
@@ -103,7 +103,7 @@ test('totems are always on: the authored hazards stand on clear Foundry floor an
   h.bus.emit('run:wavePlanned', { wave: 2, plan: planWave({ seed: 11, arenaId: FOUNDRY, wave: 2 }), tick: h.state.tick });
   assert.deepEqual(h.coils().map((c) => c.id).sort(), ids, 'round two keeps the same hazard bodies');
   assert.equal(start.alive, true);
-  assert.deepEqual(planFoundryHazardSpots(hall).map((s) => s.id), FOUNDRY_HAZARD_SPOTS.map((s) => s.id));
+  assert.deepEqual(planHazardSpots(hall).map((s) => s.id), FOUNDRY_HAZARD_SPOTS.map((s) => s.id));
 });
 
 test('the coil passes the tether latch eligibility and carries the loose-mass tether socket', (t) => {

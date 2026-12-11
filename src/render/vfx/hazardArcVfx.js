@@ -366,6 +366,27 @@ export function buildArcCoilVisual(entity) {
   return root;
 }
 
+/** A dense fractured neutron chunk, lit from within rather than a drawn range ring. */
+function buildGravityCoreVisual(entity) {
+  const root = new THREE.Group();
+  root.name = 'GravityCore';
+  const radius = Number(entity.radius) || 20;
+  const geometry = new THREE.IcosahedronGeometry(radius, 1);
+  const material = new THREE.MeshStandardMaterial({ color: 0x141c2b, roughness: 0.48,
+    metalness: 0.65, emissive: 0x102a42, emissiveIntensity: 0.65, flatShading: true });
+  const body = new THREE.Mesh(geometry, material);
+  body.scale.set(1, 0.78, 0.88);
+  root.add(body);
+  const light = new THREE.PointLight(0x6ad4ff, 300, 100);
+  light.position.y = radius * 0.5;
+  root.add(light);
+  root.userData.kind = 'prop';
+  root.userData.hazardTotem = 'gravity';
+  root.userData.generatedVisualProducer = 'visual-factory-procedural';
+  root.userData.disposeOwned = () => { geometry.dispose(); material.dispose(); };
+  return root;
+}
+
 /**
  * Wrap the live visual factory once, outside installVisualOverrides: a hazard body builds its own
  * drum, everything else goes to the factory untouched.
@@ -374,7 +395,8 @@ export function installHazardTotemVisuals(vf) {
   if (!vf || typeof vf.build !== 'function' || vf.__hazardTotemWrapped) return vf;
   const inner = vf.build.bind(vf);
   vf.build = (entity) => (isHazardTotemEntity(entity)
-    ? entity.data[HAZARD_TOTEM_TAG] === 'fire' ? buildFireBrazierVisual(entity) : buildArcCoilVisual(entity)
+    ? entity.data[HAZARD_TOTEM_TAG] === 'fire' ? buildFireBrazierVisual(entity)
+      : entity.data[HAZARD_TOTEM_TAG] === 'gravity' ? buildGravityCoreVisual(entity) : buildArcCoilVisual(entity)
     : inner(entity));
   vf.__hazardTotemWrapped = true;
   return vf;
