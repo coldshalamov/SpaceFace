@@ -31,6 +31,7 @@ import { placeChartLabels, placeChartCallout } from './orrery/chartLabels.js';
 import { drawDominionLane, drawTokenAura, dominionRgb, dominionColours, CLASS_RGB } from './chart/chartStyle.js';
 import { ChartCamera } from './chart/chartCamera.js';
 import { ChartView } from './chart/chartView.js';
+import { flightChartFraming } from './chart/chartMinimap.js';
 import { assertChartLegendComplete, buildChartLegend, chartLegendHtml } from './chart/chartLegend.js';
 import { mountChartHub, enhanceInspectorSections } from './orrery/chartHub.js';
 import { dressLampKey } from './orrery/lampKey.js';
@@ -5521,6 +5522,13 @@ export const galaxyMapScreen = {
     // starts.
     this._camera = null;
     this._adoptCameraFromLegacyView(state, view);
+    const flightFrame = intent.focus === MAP_FOCUS.LOCAL && ['keyboard', 'hud', 'touch'].includes(intent.source)
+      ? flightChartFraming(state) : null;
+    if (flightFrame) {
+      this._camera = setSpan(setFocus(this._camera, flightFrame.focusGlobal), flightFrame.spanWU);
+      this._syncLegacyFromCamera();
+      this._targetZoom = this._zoom;
+    }
     // Visible selection/inspector focus from missionId/stationId when resolvable.
     // Focus-only opens leave _selectedTarget null (do not invent a station).
     this._selectedTarget = view.openTarget || null;

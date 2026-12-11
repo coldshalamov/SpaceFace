@@ -7,6 +7,8 @@ import { world as worldSystem } from '../src/systems/world.js';
 import { ChartWorldModel } from '../src/ui/chart/chartWorldModel.js';
 import { ChartView } from '../src/ui/chart/chartView.js';
 import { collectChartMarks } from '../src/ui/chart/chartLayers.js';
+import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { openGalaxyMap, MAP_FOCUS } from '../src/ui/mapAuthority.js';
 import { createChartMinimap } from '../src/ui/chart/chartMinimap.js';
 
 test('flight chart uses the world snapshot, local marks and the same camera framing', () => {
@@ -28,9 +30,25 @@ test('flight chart uses the world snapshot, local marks and the same camera fram
   view.draw = (g, args) => { drawnCamera = args.camera; return draw(g, args); };
   const minimap = createChartMinimap({ model, view });
   const g = new Proxy({}, { get: (_, key) => key === 'createRadialGradient' || key === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {} });
-  const marks = minimap.draw(g, { pose: player, sizePx: { width: 360, height: 204 }, spanWU: 5000 });
+  const marks = minimap.draw(g, { pose: player, sizePx: { width: 360, height: 204 }, spanWU: 5000, state });
   const expected = collectChartMarks(model, 'local', drawnCamera, { layerIds: ['rock-fields', 'stations', 'hazards'] });
   assert.ok(expected.length > 0);
   assert.deepEqual(marks.map((m) => m.featureId), expected.map((m) => m.featureId));
   assert.deepEqual(minimap.framing(), { focusGlobal: { x: player.pos.x, z: player.pos.z }, spanWU: drawnCamera.spanWU });
+});
+
+
+test('local chart open takes the framing painted by flight', () => {
+  const state = createGameState(31);
+  const model = new ChartWorldModel();
+  model.refresh(state);
+  const minimap = createChartMinimap({ model, view: { draw() {} } });
+  const g = new Proxy({}, { get: () => () => {} });
+  minimap.draw(g, { state, pose: { pos: { x: 120, z: -40 } }, sizePx: 200, spanWU: 5000 });
+  const screen = Object.create(galaxyMapScreen);
+  for (const name of ['_syncReduceMotion', '_subscribeKills', '_restoreScreenState', '_syncMarketCommoditySelector', '_syncPublicIdentity', '_syncScaleButtons']) screen[name] = () => {};
+  const ctx = { state, screenManager: { pushScreen() { screen.onShow(ctx); return true; } } };
+  assert.equal(openGalaxyMap(ctx, { focus: MAP_FOCUS.LOCAL, source: 'keyboard' }), true);
+  assert.deepEqual(screen._camera.focusGlobal, minimap.framing().focusGlobal);
+  assert.ok(Math.abs(screen._camera.spanWU - minimap.framing().spanWU) < 1e-6);
 });

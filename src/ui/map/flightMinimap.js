@@ -1427,7 +1427,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
     ctx.save();
     defineChamferPath(ctx, width, height, 1.5, cut);
     ctx.clip();
-    chartMinimap.draw(ctx, { pose: player, sizePx: { width, height }, spanWU: Math.min(width, height) / scale });
+    chartMinimap.draw(ctx, { pose: player, sizePx: { width, height }, spanWU: Math.min(width, height) / scale, state });
     ctx.restore();
     // The cached range rings and labels sit above the chart ground.
     if (staticCtx) {
