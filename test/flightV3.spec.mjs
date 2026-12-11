@@ -7,7 +7,7 @@ import { advanceFixedTimestep, LOOP_FIXED_DT } from '../src/core/loop.js';
 import { estimateBrakingSolution } from '../src/core/flight/flightTelemetry.js';
 import { solveLeadSolution } from '../src/combat/leadAngle.js';
 import { estimateMasslineResponse, createMasslineRuntime, stepMassline } from '../src/core/constraints/masslineController.js';
-import { LocalSpaceIntel, rankTradeRoutes } from '../src/ui/navigation/localSpaceMapModel.js';
+import { ChartWorldModel, rankTradeRoutes } from '../src/ui/chart/chartWorldModel.js';
 
 const DT = 1 / 60;
 
@@ -276,7 +276,7 @@ function simulate({ profile, b, input, ticks, runtime }) {
 
 // 11. Local map remembers moving contacts and market beacons without omniscience.
 {
-  const intel = new LocalSpaceIntel();
+  const intel = new ChartWorldModel();
   intel.observeContact({ id: 'pirate-1', type: 'ship', hostile: true, pos: { x: 100, z: 0 }, vel: { x: 10, z: 0 } }, { timeS: 0 });
   intel.advance(5);
   const map = intel.buildLocalMap({ player: { id: 'p', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 }, mode: 'tactical' });

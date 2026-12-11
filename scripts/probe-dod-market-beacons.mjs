@@ -11,7 +11,7 @@
 //   16. Reliability flows into expected profit: expectedProfit = gross * reliability * (1 - risk*0.65),
 //       so a stale route's expected profit is strictly lower than a fresh route's.
 import assert from 'node:assert/strict';
-import { rankTradeRoutes } from '../src/ui/navigation/localSpaceMapModel.js';
+import { rankTradeRoutes } from '../src/ui/chart/chartWorldModel.js';
 
 const round = (v, p = 4) => Number(v.toFixed(p));
 const evidence = { schema: 'spaceface.dodMarketBeaconRouteRanking.v1', scenarios: {} };

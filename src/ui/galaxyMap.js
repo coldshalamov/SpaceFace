@@ -1,4 +1,5 @@
 import { isTextEntryTarget } from '../input/textEntry.js';
+import { entityIndexLane, entityIndexReady } from '../core/entityIndexRead.js';
 import { getCinderglassJobMapMarkers } from '../features/cinderglassJob/integration.js';
 import { worksObjectiveLine } from '../data/worksContractWords.js';
 import { expeditionSignpostsForSector } from '../data/expeditionSignposts.js';
@@ -120,7 +121,7 @@ import { regionalEcologyReadout } from '../systems/regionalEcology.js';
 import { REGIONAL_ECONOMY_PROFILES } from '../data/regionalEconomyProfiles.js';
 import { claimDefenseRating, depotPatrolMarker, DEPOT_PATROL_FACTION_ID } from '../systems/claims.js';
 import { bestKnownSellAtStations, knownStationQuotes, AGE_HOLLOW_S } from './marketIntelligence.js';
-import { LocalSpaceIntel, projectTrack } from './navigation/localSpaceMapModel.js';
+import { ChartWorldModel, projectTrack } from './chart/chartWorldModel.js';
 import { buildTradeLanesModel as buildCargoDeckTradeLanesModel } from './navigation/cargoDeck.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { computePreviewRoute as computePreviewRouteFromSectors, formatRoutePlanCost } from './map/routePreview.js';
@@ -1407,7 +1408,7 @@ function visitIndexedLists(lists, fn) {
 
 function visitClaimMarkerEntities(state, fn) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true) {
+  if (entityIndexReady(state)) {
     if (Array.isArray(index.fx)) {
       visitIndexedLists([index.asteroids, index.stations, index.fx], fn);
     } else {
@@ -1430,7 +1431,7 @@ function visitClaimMarkerEntities(state, fn) {
 
 function visitLocalChartContacts(state, fn) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true) {
+  if (entityIndexReady(state)) {
     visitIndexedLists([index.shipLike, index.stations, index.asteroids, index.payloads], fn);
     visitIndexedLists([index.wrecks], (entity) => {
       if (isCrackerRunWorkLoad(state, entity)) fn(entity);
@@ -2140,10 +2141,7 @@ function liveBoundWreckPositions(state) {
     if (!Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) return;
     found.set(String(markerId), { x: entity.pos.x, z: entity.pos.z });
   };
-  const index = state && state.entityIndex;
-  const indexed = index && index.__spacefaceEntityIndexV1 && index.ready === true
-    && Array.isArray(index.wrecks);
-  const list = indexed ? index.wrecks : entityIterator(state);
+  const list = entityIndexLane(state, 'wrecks') || entityIterator(state);
   for (let i = 0; i < list.length; i++) consider(list[i]);
   return found;
 }
@@ -6198,7 +6196,7 @@ _stepAnimation(now) {
    */
   _syncLocalIntel(state) {
     if (!state) return null;
-    if (!this._localIntel) this._localIntel = new LocalSpaceIntel();
+    if (!this._localIntel) this._localIntel = new ChartWorldModel();
     const intel = this._localIntel;
     const nowS = Math.max(0, Number(state.simTime) || 0);
     const sectorId = currentSectorId(state);
@@ -6246,6 +6244,10 @@ _stepAnimation(now) {
         radius: e.radius,
       }, { timeS: nowS, source: 'chart-sensor' });
     }
+    // The same instance is the chart's one world model: refresh its tile index
+    // from this published snapshot so later chart surfaces read sector shapes,
+    // lanes, stations, hazards, rock fields and traffic from one place.
+    intel.refresh(state, { isHostile: hostileFn });
     return intel;
   },
 

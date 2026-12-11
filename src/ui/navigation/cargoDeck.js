@@ -10,7 +10,7 @@ import { sectorSignalFor, effectiveDangerTierFor } from '../../systems/sectorSim
 import { getDerivedStats, shipworksStationAccess } from '../../systems/ships.js';
 import { SHIPS } from '../../data/ships.js';
 import { stationInfoFor } from '../../systems/missionShared.js';
-import { rankTradeRoutes } from './localSpaceMapModel.js';
+import { rankTradeRoutes } from '../chart/chartWorldModel.js';
 
 const DEFAULT_RISK = 0.18;
 
