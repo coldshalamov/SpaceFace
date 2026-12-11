@@ -25,6 +25,8 @@ import { isPhoneLayout } from '../../phoneLayout.js';
 import { dressLampKey } from '../../orrery/lampKey.js';
 import { arcD, polar } from '../../orrery/svg.js';
 import { SECTORS, SECTOR_BY_ID } from '../../../data/sectors.js';
+import { contaminationSurveyOffer } from '../../../data/alienEcology.js';
+import { stationInfo } from '../../../economy/stationMarketProfile.js';
 import { isUnsellableCargo, releasableContractUnits, reservedCargoQuantity, sellableCargoQuantity, slotFitFor, unitsPerSlotFor } from '../../../systems/cargo.js';
 import { fillSlots, freeSlotCount } from '../../../data/cargoSlots.js';
 import { compareDockedFreight, formatFreightComparison, marketStockStatus } from '../../../systems/economy.js';
@@ -1023,6 +1025,9 @@ export function createMarketScreen(ctx) {
   const routesEl = el.querySelector('.sx-mkt__routes');
   const pulseEl = el.querySelector('.sx-mkt__pulse');
   const decisionEl = el.querySelector('.sx-mkt__decision');
+  const surveysEl = document.createElement('section');
+  surveysEl.className = 'sx-mkt__surveys';
+  quoteEl.parentNode.insertBefore(surveysEl, quoteEl);
   const papers = createLaunderService({ bus: ctx.bus, getState: () => ctx.state || {}, document });
   // The market frame always parents the quote; a detached frame keeps the papers desk unmounted
   // rather than failing the whole Market (same guard as the tape anchor below).
@@ -2558,6 +2563,10 @@ export function createMarketScreen(ctx) {
   function renderAll(state) { return withQuoteBook(() => renderAllBody(state)); }
   function renderAllBody(state) {
     renderAdBoardNotice(adBoardEl, state);
+    const info = stationInfo(state, stationId(state));
+    const offers = info?.services?.includes('trade') ? Object.keys(state.world?.alienEcology?.mapKnowledge || {})
+      .map((id) => contaminationSurveyOffer(state, id, info.factionId)).filter(Boolean) : [];
+    surveysEl.innerHTML = offers.map((offer) => `<button type="button" class="k-row" data-sell-contamination="${escapeHtml(offer.sectorId)}">Sell contamination survey: ${escapeHtml(SECTOR_BY_ID.get(offer.sectorId)?.name || offer.sectorId)} · ${offer.band} · ${offer.price} cr</button>`).join('');
     const active = typeof document !== 'undefined' ? document.activeElement : null;
     const editingQuantity = !!(active && tradeEl.contains(active) && active.classList.contains('sx-qty__in'));
     renderList(state); renderStage(state);
@@ -2707,6 +2716,11 @@ export function createMarketScreen(ctx) {
   // Delegation rides the screen root, not consoleEl: the route table and trade leads live in
   // .sx-mkt__stage outside the console, and their Set Course buttons must reach this handler.
   el.addEventListener('click', async (ev) => {
+    const survey = ev.target.closest('[data-sell-contamination]');
+    if (survey) {
+      ctx.bus.emit('ui:service', { type: 'sell_contamination_survey', sectorId: survey.getAttribute('data-sell-contamination') });
+      return;
+    }
     const adventure = ev.target.closest('[data-adventure-option]');
     if (adventure) {
       const decisionId = adventure.getAttribute('data-adventure-id');

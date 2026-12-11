@@ -1389,6 +1389,18 @@ export function contaminationBandFor(state, sectorId) {
   return 'traces';
 }
 
+// A station buys each sector record once per faction. The copied record is the
+// faction's knowledge; the pilot's original remains available on the chart.
+export function contaminationSurveyOffer(state, sectorId, factionId) {
+  const ae = state?.world?.alienEcology;
+  const rec = ae?.mapKnowledge?.[sectorId];
+  const band = contaminationBandFor(state, sectorId);
+  if (!rec || !band || !CONTAMINATION_FACTION_POLICY[factionId] || rec.informedFactions?.[factionId]) return null;
+  const age = Math.max(0, (Number(state.simTime) || 0) - (Number(rec.seenAt) || 0));
+  const base = { clean: 100, traces: 250, heavy: 500 }[band];
+  return { sectorId, factionId, band, price: Math.max(1, Math.round(base / (1 + age / 3600))) };
+}
+
 // AE-075/077/078 — station quarantine + contaminated-salvage market + faction reactions.
 // One policy table drives all three: sector C band + station type + faction posture.
 export const CONTAMINATION_FACTION_POLICY = Object.freeze({

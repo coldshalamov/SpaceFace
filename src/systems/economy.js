@@ -31,6 +31,7 @@ import { ILEX_ARK, validIlexOutcome } from '../data/ilexArk.js';
 import { ECONOMY_BALANCE as BALANCE } from '../data/economyDerived.js';
 
 import { stationInfo, toleratesContraband } from '../economy/stationMarketProfile.js';
+import { contaminationSurveyOffer } from '../data/alienEcology.js';
 export { salvageBaySaleAllowsIllicit } from '../economy/stationMarketProfile.js';
 import { averageBoundedPrice, normalizedTradeQuantity, settleCredits, commodityStandingMultipliers } from '../economy/economyMath.js';
 import { resourceIntent, restoreResourceWork, serializeResourceWork } from '../economy/economyResources.js';
@@ -5072,6 +5073,21 @@ export const economy = {
     if (!type) return;
     if (!this._stationServicesDocked()) {
       this.bus.emit('toast', { text: 'Dock first', kind: 'error', ttl: 2 });
+      return;
+    }
+    if (type === 'sell_contamination_survey') {
+      const info = stationInfo(state, this._stationServiceStationId());
+      const offer = info?.services?.includes('trade')
+        ? contaminationSurveyOffer(state, p.sectorId, info.factionId) : null;
+      if (!offer || normalizeCredits(state.player.credits) > CREDITS_MAX - offer.price) {
+        this.bus.emit('toast', { text: 'This survey cannot be sold here', kind: 'warn', ttl: 3 });
+        return;
+      }
+      const rec = state.world.alienEcology.mapKnowledge[offer.sectorId];
+      rec.informedFactions ||= {};
+      rec.informedFactions[offer.factionId] = { seenAt: rec.seenAt, band: offer.band, notes: [...(rec.notes || [])] };
+      this.grantCredits(offer.price, 'survey:contamination');
+      this.bus.emit('toast', { text: `Survey sold for ${offer.price} cr`, kind: 'info', ttl: 3 });
       return;
     }
     if (type === 'survey_fix') {
