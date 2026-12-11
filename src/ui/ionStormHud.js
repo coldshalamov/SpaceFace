@@ -14,7 +14,8 @@ export function mountIonStormHud(root, state) {
   const rail = root.querySelector('.sf-leftcontext') || root;
   rail.appendChild(caption);
   // The rock-stream front rides the same announcer: one caption line, same rail, live while
-  // the front is inbound or crossing. The rocks themselves are the visible leading edge.
+  // the front is inbound or crossing. In the world its leading edge is the warning sheet
+  // sweeping in ahead of the rocks; the countdowns here measure lane arrival and clearing.
   const frontCaption = doc.createElement('div');
   frontCaption.className = 'k-text';
   frontCaption.setAttribute('role', 'status');
@@ -35,8 +36,10 @@ export function mountIonStormHud(root, state) {
         ? rockStreamRead(state.world?.currentSectorId, state.simTime)
         : null;
       const frontText = !front ? null : front.phase === 'warning'
-        ? `ROCK STREAM — inbound heading ${front.heading.toUpperCase()}, crossing the ${front.laneName.toUpperCase()}. Rocks in ${Math.ceil(front.remainingS)} s.`
-        : `ROCK STREAM — crossing now heading ${front.heading.toUpperCase()}, clears in ${Math.ceil(front.remainingS)} s.`;
+        ? `ROCK STREAM — inbound heading ${front.heading.toUpperCase()}, reaches the ${front.laneName.toUpperCase()} in ${Math.ceil(front.laneInS)} s.`
+        : front.crossingLane
+          ? `ROCK STREAM — crossing the ${front.laneName.toUpperCase()} heading ${front.heading.toUpperCase()}, clears in ${Math.ceil(front.clearsInS)} s.`
+          : `ROCK STREAM — arriving heading ${front.heading.toUpperCase()}, reaches the ${front.laneName.toUpperCase()} in ${Math.ceil(front.laneInS)} s.`;
       if (frontText !== previousFrontText) {
         previousFrontText = frontText;
         frontCaption.hidden = !frontText;

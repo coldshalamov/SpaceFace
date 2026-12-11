@@ -1360,7 +1360,9 @@ const ROCK_STREAM_LANE_CENTER = Object.freeze({ x: 200, z: 176 }); // on the seg
 const ROCK_STREAM_TRAVEL_ALONG = 675; // surge starts with the band centre this far off the lane
 const ROCK_STREAM_SPEED = 92; // WU/s — one constant, so the pure geometry and the bodies agree;
 // fast enough that a rock still arrives above the terrain-crumple threshold (30 WU/s)
-const ROCK_STREAM_SURGE_S = (ROCK_STREAM_TRAVEL_ALONG * 2) / ROCK_STREAM_SPEED; // 30 s traverse
+const ROCK_STREAM_WARNING_S = 10;
+const ROCK_STREAM_CYCLE_S = 120; // one pass every two minutes, by construction
+const ROCK_STREAM_SURGE_S = (ROCK_STREAM_TRAVEL_ALONG * 2) / ROCK_STREAM_SPEED; // 1350/92 ≈ 14.7 s traverse
 const ROCK_STREAM_LANE_BEARING = (() => {
   const dx = ROCK_STREAM_LANE_TO.x - ROCK_STREAM_LANE_FROM.x;
   const dz = ROCK_STREAM_LANE_TO.z - ROCK_STREAM_LANE_FROM.z;
@@ -1390,9 +1392,30 @@ export const ROCK_STREAM_FRONT = Object.freeze({
   rockCount: 12,
   rockMass: 520,
   rockHull: 240,
-  cycle: Object.freeze({ warningS: 10, surgeS: ROCK_STREAM_SURGE_S, calmS: 80 }),
+  // Spawn cadence: the pass flows in over this window (one rock per step), not in one tick.
+  spawnStaggerS: 2.5,
+  // The warning sheet rides at this strength (the surge sheet is ROCK_STREAM_FIELD.strength):
+  // a visible sweeping band ahead of the rocks, at a third of surge force.
+  warningFieldStrength: 84,
+  // A spent rock retires once it has coasted this far past the lane-side end of its travel,
+  // or after this many seconds aloft, whichever comes first — never while still on screen.
+  outboundMargin: 600,
+  outboundMaxS: 35,
+  // Lure credit: a stream-rock kill is credited to the player when the victim was hostile and
+  // had engaged the player within this window (the baiting case); else it credits nobody.
+  lureCreditWindowS: 20,
+  cycle: Object.freeze({
+    warningS: ROCK_STREAM_WARNING_S,
+    surgeS: ROCK_STREAM_SURGE_S,
+    calmS: ROCK_STREAM_CYCLE_S - ROCK_STREAM_WARNING_S - ROCK_STREAM_SURGE_S,
+  }),
   phaseOffsetS: 35,
 });
+
+/** The rock-stream row of the one front table — the source every reader steps from. */
+export function rockStreamFrontRow() {
+  return WEATHER_FRONT_TABLE.find((row) => row.kind === 'rock_stream') || ROCK_STREAM_FRONT;
+}
 
 export const ROCK_STREAM_FIELD = Object.freeze({
   id: `environment_${ROCK_STREAM_FRONT.id}`,
@@ -1422,8 +1445,8 @@ export const ROCK_STREAM_HEADING = compassLabelForDir(ROCK_STREAM_DIR);
  * −travel, surge traverses to +travel, calm has passed. Physics bodies spawned at surge
  * carry the same speed, so the geometry and the rocks never drift apart.
  */
-export function rockStreamFrontAt(simTime, out = null) {
-  const front = ROCK_STREAM_FRONT;
+export function rockStreamFrontAt(simTime, out = null, frontRow = null) {
+  const front = frontRow || rockStreamFrontRow();
   const cycle = front.cycle;
   const cycleS = cycle.warningS + cycle.surgeS + cycle.calmS;
   const totalS = finite(simTime) - front.phaseOffsetS;
@@ -1467,8 +1490,8 @@ const _rockStreamFrontScratch = { center: { x: 0, z: 0 } };
 /** Band membership at simTime — the same rectangle the spawned rocks fly through. */
 export function pointInsideRockStreamBand(point, simTime) {
   if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)) return false;
-  const front = ROCK_STREAM_FRONT;
-  const state = rockStreamFrontAt(simTime, _rockStreamFrontScratch);
+  const front = rockStreamFrontRow();
+  const state = rockStreamFrontAt(simTime, _rockStreamFrontScratch, front);
   const dx = point.x - front.globalCenter.x;
   const dz = point.z - front.globalCenter.z;
   const along = dx * front.dir.x + dz * front.dir.z - state.centerAlong;
@@ -1512,17 +1535,27 @@ export function rockStreamKey(cycleIndex, slotIndex) {
 
 /** The HUD/radio read for a sector, or null outside the front's sector or in calm. */
 export function rockStreamRead(sectorId, simTime) {
-  if (sectorId !== ROCK_STREAM_FRONT.sectorId) return null;
-  const state = rockStreamFrontAt(simTime);
+  const front = rockStreamFrontRow();
+  if (sectorId !== front.sectorId) return null;
+  const state = rockStreamFrontAt(simTime, null, front);
   if (state.phase === 'calm') return null;
+  const halfDepth = front.bandDepth / 2;
+  // Lane arrival is measured to the lane centre line, not to spawn: the countdown a pilot
+  // acts on. The band covers the lane centre while |centerAlong| <= halfDepth.
+  const laneInS = state.centerAlong < 0 ? -state.centerAlong / front.speed : 0;
+  const crossingLane = Math.abs(state.centerAlong) <= halfDepth;
+  const clearsInS = crossingLane ? Math.max(0, (halfDepth - state.centerAlong) / front.speed) : 0;
   return Object.freeze({
     id: state.id,
     phase: state.phase,
     remainingS: state.remainingS,
     cycleIndex: state.cycleIndex,
     heading: ROCK_STREAM_HEADING,
-    laneName: ROCK_STREAM_FRONT.laneName,
+    laneName: front.laneName,
     centerAlong: state.centerAlong,
+    laneInS,
+    crossingLane,
+    clearsInS,
   });
 }
 

@@ -398,11 +398,19 @@ function kelpFocus(ctx) {
   };
 }
 
+function rockStream(ctx) {
+  // The real front, not display rocks: the still's tick lands inside surge at the lane
+  // crossing, and this stage only centres the camera on the lane centre (global
+  // ROCK_STREAM_FRONT.globalCenter in Vesta Forge; pure stage, so the numbers ride here).
+  return { events: [], holdFrames: 8, focus: { x: 200, z: 16560 } };
+}
+
 export const STAGES = Object.freeze({
   'kelp-focus': kelpFocus,
   'totem-gravity': totemRead('gravity', false), 'totem-gravity-charged': totemRead('gravity', true),
   'totem-heat': totemRead('heat', false), 'totem-heat-charged': totemRead('heat', true),
   'rock-focus': (c) => { const [r] = nearestBodies(c.state, ['asteroid'], 1); return { events: [], holdFrames: 12, focus: r ? { x: r.pos.x, z: r.pos.z } : null, rock: r ? { id: r.id, typeId: r.data && r.data.typeId, radius: r.radius } : null }; },
+  'rock-stream': rockStream,
   'maw-feed': (c) => { const sw = c.state.swarm || (c.state.swarm = {}); sw.mawFedAt = (c.state.simTime || 0) - 0.02; return { events: [], holdFrames: 4 }; },
   'cryo-frost': cryoFrost, 'cryo-melt': cryoMelt, 'cryo-heatcore': cryoHeatcore,
   slowtime, tumble, herobeat, shatter, bolts,

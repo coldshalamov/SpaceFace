@@ -65,9 +65,9 @@ import {
   weatherVolumesForSector,
   ionStormBlackout,
   ALL_WEATHER_VOLUMES,
-  ROCK_STREAM_FRONT,
   ROCK_STREAM_FIELD,
   ROCK_STREAM_HEADING,
+  WEATHER_FRONT_TABLE,
   pointInsideRockStreamBand,
   rockStreamFrontAt,
   rockStreamKey,
@@ -251,12 +251,12 @@ export const environmentalMachinery = {
     // Rock-stream front (fh2-u-weather-front): twelve tracked bodies per pass, keyed by
     // pass+slot. The map is the whole census — retiring a pass iterates it alone.
     this._rockStreamRocks = new Map();
+    this._rockStreamSpawnedAt = new Map();
     this._rockStreamPhase = null;
     this._rockStreamAnnouncedCycle = null;
-    this._rockStreamAdoptedCycle = null;
     this._rockStreamPlayerInside = false;
     this._rockStreamFrontOut = { center: { x: 0, z: 0 } };
-    this._rockStreamFieldPatch = { center: { x: 0, z: 0 } };
+    this._rockStreamFieldPatch = { center: { x: 0, z: 0 }, strength: 0 };
     this._winnowPhaseOut = {};
     this._winnowLastPhase = null;
     this._winnowBanksEnsured = new Set();
@@ -1712,38 +1712,48 @@ export const environmentalMachinery = {
       this.bus?.emit('weather:ionBlackout', { active: blackout, sectorId });
       if (blackout) this.bus?.emit('audio:cue', { id: 'sfx_travel_interdiction', gain: 0.35 });
     }
-    if (sectorId === ROCK_STREAM_FRONT.sectorId) this._updateRockStream(state);
+    // The front table steps the stream: the rock_stream row IS the source of its sector,
+    // path, speed, band and cadence. No row, no stream.
+    const rockRow = WEATHER_FRONT_TABLE.find((row) => row.kind === 'rock_stream');
+    if (rockRow && sectorId === rockRow.sectorId) this._updateRockStream(state, rockRow);
     else this._retireRockStreamBodies();
   },
 
   // The rock-stream front: one weather front among the volumes above, not a second system.
-  // Warning announces (the ion-storm HUD line carries the heading; one toast speaks it);
-  // surge spawns the pass of rock bodies at the band's present geometry and registers the
-  // moving sheet, so the stream is seen coming, dodged, ridden, or baited into pirates.
-  _updateRockStream(state) {
+  // Warning draws the leading edge — the same environmental sheet the ion storm registers,
+  // riding at warning strength ahead of the rocks — and announces the heading and the lane
+  // arrival. Surge flows the pass of hazard rock bodies in along that edge and registers the
+  // full sheet. Calm drops the sheet but lets the rocks coast out; they retire only once
+  // they have left the lane's reach, never on screen at calm.
+  _updateRockStream(state, row) {
     const simTime = simTimeOf(state);
-    const front = rockStreamFrontAt(simTime, this._rockStreamFrontOut);
+    const front = rockStreamFrontAt(simTime, this._rockStreamFrontOut, row);
     if (front.phase !== this._rockStreamPhase) {
       const previous = this._rockStreamPhase;
       this._rockStreamPhase = front.phase;
       this._emitPhaseChanged({
-        siteId: ROCK_STREAM_FRONT.id, kind: 'weather', role: 'rock_stream',
+        siteId: row.id, kind: 'weather', role: 'rock_stream',
         previous, phase: front.phase, remainingS: front.remainingS,
       });
       if (front.phase === 'warning' && this._rockStreamAnnouncedCycle !== front.cycleIndex) {
         this._rockStreamAnnouncedCycle = front.cycleIndex;
+        const laneInS = front.centerAlong < 0 ? -front.centerAlong / row.speed : 0;
         this.bus?.emit('toast', {
-          text: `Rock stream crossing the ${ROCK_STREAM_FRONT.laneName} heading ${ROCK_STREAM_HEADING}`
-            + ` — rocks in ${Math.ceil(front.remainingS)} seconds.`,
+          text: `Rock stream crossing the ${row.laneName} heading ${ROCK_STREAM_HEADING}`
+            + ` — reaches the lane in ${Math.ceil(laneInS)} seconds.`,
           kind: 'info', ttl: 6,
         });
       }
     }
-    if (front.phase === 'surge') {
-      this._ensureRockStreamRocks(state, front);
-      this._upsertRockStreamField(front);
+    if (front.phase === 'warning') {
+      this._upsertRockStreamField(front, row, row.warningFieldStrength);
+      this._retireExitedRockStreamRocks(state, row);
+    } else if (front.phase === 'surge') {
+      this._ensureRockStreamRocks(state, front, row);
+      this._upsertRockStreamField(front, row, ROCK_STREAM_FIELD.strength);
     } else {
-      this._retireRockStreamBodies();
+      this._removeRockStreamField();
+      this._retireExitedRockStreamRocks(state, row);
     }
     const player = state && state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId)
@@ -1752,77 +1762,112 @@ export const environmentalMachinery = {
       && pointInsideRockStreamBand(player.pos, simTime));
     if (inside !== this._rockStreamPlayerInside) {
       this._rockStreamPlayerInside = inside;
-      this._emitHazardBoundary(inside, 'debris_current', ROCK_STREAM_FRONT.id,
-        ROCK_STREAM_FRONT.id, undefined, {
+      this._emitHazardBoundary(inside, 'debris_current', row.id,
+        row.id, undefined, {
           intensity: MACHINERY_STORM_INTENSITY.weather,
           remainingS: front.remainingS, phase: front.phase,
         });
     }
   },
 
-  _ensureRockStreamRocks(state, front) {
+  // Rocks are hazard bodies (hazard + hazardKind, the markers isContactHazardBody reads), so
+  // a rock flown or towed into a ship deals full contact damage and can kill — and a kill on
+  // a hostile that engaged the player is credited to the player by collisionConsequences.
+  // Rocks carry no persistent/stable identity: a save drops them, and a load remints the
+  // front fresh from the saved clock. There is no adoption scan because there is nothing
+  // restored to adopt.
+  _ensureRockStreamRocks(state, front, row) {
     const rocks = this._rockStreamRocks;
     if (!rocks) return;
-    if (this._rockStreamAdoptedCycle !== front.cycleIndex) {
-      // Once per pass, adopt any bodies a save/load restored mid-front so the respawn below
-      // never duplicates them. One scan per pass — never a scan per rock per tick.
-      this._rockStreamAdoptedCycle = front.cycleIndex;
-      const prefix = `${ROCK_STREAM_FRONT.id}:${front.cycleIndex}:`;
-      for (const entity of state.entityList || []) {
-        const key = entity?.data?.rockStreamKey;
-        if (typeof key === 'string' && key.startsWith(prefix) && !rocks.has(key)) {
-          rocks.set(key, entity);
-        }
-      }
-    }
+    const spawn = this._weatherHelpers?.spawnEntity;
+    if (typeof spawn !== 'function') return;
+    const simTime = simTimeOf(state);
+    const surgeElapsedS = front.elapsedS - row.cycle.warningS;
+    const stepS = row.spawnStaggerS / Math.max(1, row.rockCount);
     const slots = rockStreamRockSlots(front.cycleIndex);
     for (let i = 0; i < slots.length; i++) {
       const key = rockStreamKey(front.cycleIndex, i);
       if (rocks.has(key)) continue; // live or spent this pass: never reminted mid-pass
-      const spawn = this._weatherHelpers?.spawnEntity;
-      if (typeof spawn !== 'function') return;
+      if (surgeElapsedS < i * stepS) break; // the pass flows in along the edge, rock by rock
       const slot = slots[i];
+      const pos = this._rockStreamSpawnPos(state, front, slot);
       const entity = spawn({
         type: 'asteroid',
-        pos: {
-          x: front.center.x + front.dir.x * slot.along + front.perp.x * slot.across,
-          z: front.center.z + front.dir.z * slot.along + front.perp.z * slot.across,
-        },
+        pos,
         vel: { x: front.dir.x * front.speed, z: front.dir.z * front.speed },
         radius: slot.radius,
-        mass: ROCK_STREAM_FRONT.rockMass,
-        hull: ROCK_STREAM_FRONT.rockHull,
-        hullMax: ROCK_STREAM_FRONT.rockHull,
+        mass: row.rockMass,
+        hull: row.rockHull,
+        hullMax: row.rockHull,
         collides: true,
-        homeSectorId: ROCK_STREAM_FRONT.sectorId,
+        homeSectorId: row.sectorId,
         physicsBody: {
-          schemaVersion: 1, dynamic: true, mass: ROCK_STREAM_FRONT.rockMass,
+          schemaVersion: 1, dynamic: true, mass: row.rockMass,
           radius: slot.radius, inertiaY: Math.round(slot.radius * slot.radius * 2),
           material: 'rock', shape: 'ball', revision: 0,
         },
         data: {
-          typeId: 'ast_rock', tier: 1, tierCap: 2, oreHP: ROCK_STREAM_FRONT.rockHull,
-          oreHPMax: ROCK_STREAM_FRONT.rockHull, yieldU: 14, size: Math.round(slot.radius),
-          pctEjected: 0, isChunk: false, fieldId: ROCK_STREAM_FRONT.id,
-          rockStreamKey: key, rockStreamId: ROCK_STREAM_FRONT.id,
-          sectorId: ROCK_STREAM_FRONT.sectorId, masslineTetherable: true,
+          typeId: 'ast_rock', tier: 1, tierCap: 2, oreHP: row.rockHull,
+          oreHPMax: row.rockHull, yieldU: 14, size: Math.round(slot.radius),
+          pctEjected: 0, isChunk: false, fieldId: row.id,
+          hazard: true, hazardKind: 'rock_stream',
+          rockStreamKey: key, rockStreamId: row.id,
+          sectorId: row.sectorId, masslineTetherable: true,
         },
       });
-      if (entity) rocks.set(key, entity);
+      if (entity) {
+        rocks.set(key, entity);
+        this._rockStreamSpawnedAt.set(key, simTime);
+      }
     }
   },
 
-  _upsertRockStreamField(front) {
+  // A slot a hull already sits on is shifted along the edge (perp) until it clears the hull,
+  // so no rock spawns inside a ship. Bounded: at most eight shifts, then the last candidate.
+  _rockStreamSpawnPos(state, front, slot) {
+    let across = slot.across;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const pos = {
+        x: front.center.x + front.dir.x * slot.along + front.perp.x * across,
+        z: front.center.z + front.dir.z * slot.along + front.perp.z * across,
+      };
+      const blocker = this._rockStreamHullBlocker(state, pos, slot.radius);
+      if (!blocker) return pos;
+      const away = (pos.x - blocker.pos.x) * front.perp.x + (pos.z - blocker.pos.z) * front.perp.z;
+      across += (away >= 0 ? 1 : -1) * (slot.radius + (Number(blocker.radius) || 0) + 12);
+    }
+    return {
+      x: front.center.x + front.dir.x * slot.along + front.perp.x * across,
+      z: front.center.z + front.dir.z * slot.along + front.perp.z * across,
+    };
+  },
+
+  _rockStreamHullBlocker(state, pos, radius) {
+    for (const entity of state && state.entityList || []) {
+      if (!entity || entity.alive === false) continue;
+      if (entity.type !== 'ship' && entity.type !== 'drone') continue;
+      if (!entity.pos || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) continue;
+      const reach = radius + (Number(entity.radius) || 0) + 4;
+      const dx = entity.pos.x - pos.x;
+      const dz = entity.pos.z - pos.z;
+      if (dx * dx + dz * dz < reach * reach) return entity;
+    }
+    return null;
+  },
+
+  _upsertRockStreamField(front, row, strength) {
     const system = this._fieldsSystem();
     if (!system || typeof system.registerEnvironmental !== 'function') return;
     const patch = this._rockStreamFieldPatch;
-    patch.center.x = front.center.x - front.dir.x * (ROCK_STREAM_FRONT.bandDepth / 2);
-    patch.center.z = front.center.z - front.dir.z * (ROCK_STREAM_FRONT.bandDepth / 2);
+    patch.center.x = front.center.x - front.dir.x * (row.bandDepth / 2);
+    patch.center.z = front.center.z - front.dir.z * (row.bandDepth / 2);
+    patch.strength = strength;
     const live = typeof system.hasExternal === 'function'
       ? system.hasExternal(ROCK_STREAM_FIELD.id) : false;
     if (!live) {
       system.registerEnvironmental({
         ...ROCK_STREAM_FIELD,
+        strength,
         center: { x: patch.center.x, z: patch.center.z },
         dir: { x: front.dir.x, z: front.dir.z },
         createdAt: simTimeOf(this.state),
@@ -1830,6 +1875,34 @@ export const environmentalMachinery = {
       return;
     }
     if (typeof system.updateExternal === 'function') system.updateExternal(ROCK_STREAM_FIELD.id, patch);
+  },
+
+  // Coast-out retirement: a rock leaves the tracked pass only once it has flown past the
+  // lane-side end of its travel (plus the row's outbound margin) or has been aloft longer
+  // than the row allows. Iterates the tracked map only.
+  _retireExitedRockStreamRocks(state, row) {
+    const rocks = this._rockStreamRocks;
+    if (!rocks || !rocks.size) return;
+    const simTime = simTimeOf(state);
+    const remove = this._weatherHelpers?.removeEntity;
+    const retireAlong = row.travelAlong + row.outboundMargin;
+    for (const [key, entity] of rocks) {
+      if (!entity || entity.alive === false) {
+        rocks.delete(key);
+        this._rockStreamSpawnedAt.delete(key);
+        continue;
+      }
+      const dx = (Number(entity.pos && entity.pos.x) || 0) - row.globalCenter.x;
+      const dz = (Number(entity.pos && entity.pos.z) || 0) - row.globalCenter.z;
+      const along = dx * row.dir.x + dz * row.dir.z;
+      const spawnedAt = this._rockStreamSpawnedAt.get(key);
+      const aloftTooLong = spawnedAt != null && simTime - spawnedAt > row.outboundMaxS;
+      if (along <= retireAlong && !aloftTooLong) continue;
+      if (typeof remove === 'function') remove(entity.id, { immediate: true });
+      else entity.alive = false;
+      rocks.delete(key);
+      this._rockStreamSpawnedAt.delete(key);
+    }
   },
 
   _removeRockStreamField() {
@@ -1854,11 +1927,11 @@ export const environmentalMachinery = {
       }
       rocks.clear();
     }
-    this._rockStreamAdoptedCycle = null;
+    if (this._rockStreamSpawnedAt) this._rockStreamSpawnedAt.clear();
     this._removeRockStreamField();
     if (this._rockStreamPlayerInside) {
-      this._emitHazardBoundary(false, 'debris_current', ROCK_STREAM_FRONT.id,
-        ROCK_STREAM_FRONT.id, 'front_passed', { intensity: MACHINERY_STORM_INTENSITY.weather });
+      this._emitHazardBoundary(false, 'debris_current', ROCK_STREAM_FIELD.sourceId,
+        ROCK_STREAM_FIELD.sourceId, 'front_passed', { intensity: MACHINERY_STORM_INTENSITY.weather });
       this._rockStreamPlayerInside = false;
     }
   },

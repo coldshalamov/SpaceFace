@@ -97,6 +97,11 @@ export const STILLS = [
   { id: 'cryo-frost-peak', arenaStart: 'cryo_drift', tick: 300, stage: 'cryo-frost', covers: 'Cryo hull fully frosted while cold-locked' },
   { id: 'cryo-frost-melt', arenaStart: 'cryo_drift', tick: 300, stage: 'cryo-melt', covers: 'Cryo hull frost melting after the cold lock ends' },
   { id: 'cryo-heatcore', arenaStart: 'cryo_drift', tick: 300, stage: 'cryo-heatcore', covers: 'Cryo heat core warming hulls beside it' },
+  { id: 'totem-gravity-lagrange', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-gravity', covers: 'Lagrange Gravity Core dormant: dust falling in' },
+  { id: 'totem-gravity-lagrange-charged', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-gravity-charged', covers: 'Lagrange Gravity Core charged: tighter, brighter pull' },
+  { id: 'totem-heat-cryo', arenaStart: 'cryo_drift', tick: 300, stage: 'totem-heat', covers: 'Cryo Heat Core dormant: warm glow and shimmer' },
+  { id: 'totem-heat-cryo-charged', arenaStart: 'cryo_drift', tick: 300, stage: 'totem-heat-charged', covers: 'Cryo Heat Core charged: wider warm air' },
+  { id: 'vesta-rock-stream', place: 'sector_vesta_forge', tick: 3140, stage: 'rock-stream', covers: 'Vesta Forge at the rock-stream lane crossing (~52 s: surge centre on the lane, sheet and rocks centred)' },
   { id: 'cryo-start', arenaStart: 'cryo_drift', tick: 100, covers: 'Cryo Graveyard start: pilot at the start pocket, ice planet limb sliver at frame edge' },
 ];
 

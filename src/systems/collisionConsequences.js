@@ -9,6 +9,8 @@ import { onSlamImpact } from '../combat/lineHeadBehaviors.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 import { currentChainWreckWitness } from '../combat/killCausality.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { isHostileToPlayer } from './scannerReadModel.js';
+import { ROCK_STREAM_FRONT } from '../data/environmentalMachinery.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isRecovering, readTumbleStatus } from '../combat/tumbleStatus.js';
 import { bodyLife, evidenceForConsequenceLive } from '../combat/stuntEvidence.js';
@@ -365,6 +367,27 @@ export const collisionConsequences = {
   },
 
   _onCombatDamage(payload) {
+    // Lure-credit engagement memory: player-involved damage stamps the other hull, so a
+    // later stream-rock kill can tell a baited attacker (engaged within the row's window)
+    // from a neutral passer-by. Stamped before the overkill gate below, which only reads
+    // weapon/bomb/mine origins.
+    const playerId = this.state && this.state.playerId;
+    if (payload && playerId != null && this._lureEngagement) {
+      const now = Number(this.state.simTime) || 0;
+      const stamp = (id) => {
+        if (id == null || id === playerId) return;
+        const body = this.state.entities && typeof this.state.entities.get === 'function'
+          ? this.state.entities.get(id) : null;
+        const gen = body ? (body.occupantGeneration ?? null) : null;
+        if (this._lureEngagement.size > 512) {
+          const oldest = this._lureEngagement.keys().next().value;
+          if (oldest !== undefined) this._lureEngagement.delete(oldest);
+        }
+        this._lureEngagement.set(`${id}:${gen}`, now);
+      };
+      if (payload.attackerId === playerId) stamp(payload.targetId);
+      if (payload.targetId === playerId) stamp(payload.attackerId);
+    }
     // Overkill-fracture feed: damage.js clamps post-kill hull at zero, so the depth of the
     // killing blow (pre-hit hull + raw blow) is remembered here against the shared seam
     // catalog. Non-weapon/bomb/mine origins (collision, action, field) never qualify.
@@ -858,6 +881,32 @@ export const collisionConsequences = {
     for (const shard of shards) this._tearOffLive.add(shard.id);
   },
 
+  // Lure credit (fh2-u-weather-front): a kill by a stream rock credits the PLAYER only when
+  // the victim was hostile to the player and had engaged them within the front row's window
+  // (currently targeting the player, or player-involved combat stamped by _onCombatDamage).
+  // A neutral passer-by struck by the same rock credits nobody. No new damage rule: the
+  // hazard marker on the rock already makes the contact caused and full-strength.
+  _rockStreamLureCredit(target, other) {
+    if (!other || !other.data || other.data.rockStreamId == null) return false;
+    const state = this.state;
+    if (!state || target.id === state.playerId) return false;
+    const player = state.entities && typeof state.entities.get === 'function'
+      ? state.entities.get(state.playerId) : null;
+    if (!player) return false;
+    if (!isHostileToPlayer(target, player.team, state)) return false;
+    const data = target.data || {};
+    const combat = data.combat || {};
+    const ai = data.ai || {};
+    if (combat.targetId === state.playerId || combat.lockTarget === state.playerId
+      || ai.retaliationTargetId === state.playerId
+      || ai.forcePlayerTarget === true || ai.huntPlayer === true) return true;
+    const at = this._lureEngagement
+      ? this._lureEngagement.get(`${target.id}:${target.occupantGeneration ?? null}`) : undefined;
+    if (at == null) return false;
+    const windowS = Number(ROCK_STREAM_FRONT.lureCreditWindowS) || 20;
+    return (Number(state.simTime) || 0) - at <= windowS;
+  },
+
   _routeImpactDamage(target, other, receipt, damageOverride, chainContact = null, shattered = false) {
     const kernel = combatKernel(this);
     if (!kernel || typeof kernel.routeDamage !== 'function') return null;
@@ -877,8 +926,10 @@ export const collisionConsequences = {
     // routeDamage may synchronously cross the lethal threshold and invoke combat.kill. Snapshot the
     // live body/contact truth before that call so the sole death owner can publish an immutable
     // presentation receipt without querying a retired entity or inventing collision provenance.
+    const lureCredit = this._rockStreamLureCredit(target, other);
     const collisionPresentation = { ...buildCollisionPresentationProvenance(target, other, receipt),
-      slingshot: isLagrangeSlingshot(other, Number(this.state.simTime) || 0) };
+      slingshot: isLagrangeSlingshot(other, Number(this.state.simTime) || 0),
+      ...(lureCredit ? { lureCredit: true } : {}) };
     let chainWitness = null;
     if (chainContact?.body === other && receipt.provenance.actorId === chainContact.playerId) {
       const matches = (candidate) => candidate && candidate.actorId === receipt.provenance.actorId
@@ -904,7 +955,7 @@ export const collisionConsequences = {
     packet.flags = { allowAnyTarget: true, ignoreFriendlyFire: target.type === 'wreck' };
     const ploughing = other && other !== target ? isPloughing(this.state, other) : false;
     const routed = kernel.routeDamage({
-      attackerId: receipt.provenance.actorId,
+      attackerId: lureCredit ? this.state.playerId : receipt.provenance.actorId,
       targetId: target.id,
       packet,
       origin: {
@@ -1205,6 +1256,7 @@ export const collisionConsequences = {
   },
 
   _resetTransientState() {
+    this._lureEngagement = new Map();
     this._pairTicks = new Map();
     this._pendingCraftContacts = new Map();
     this._tearOffTickByVictim = new Map();
