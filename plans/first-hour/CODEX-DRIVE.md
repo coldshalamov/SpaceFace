@@ -6,6 +6,15 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-11 01:40: terra packets. Learned overnight (Manager R).**
+  - Terra stops early on big tier-3 packets and reports a plan instead of code. Every terra build packet carries
+    this line under the title: `Manager note: implement now, in this run. Do not stop at a plan. If own-commit.sh
+    stalls, commit your exact paths with git commit -m "<msg>" -- <paths>.`
+  - A job that stops twice with no code is too wide. Split it into slices of one deliverable each (new job ids,
+    with dependsOn chains) before the third try.
+  - A manager's plan-file edits (`fh2-jobs.json`, briefs) are committed by the manager when it makes them,
+    without an `[fh2:]` tag. Never leave them for the lead.
+
 - **12-10 23:55: a commit tag means "landed".** `fh2-status` counts any commit carrying `[fh2:<id>]` as that job landed.
   - A commit that only adds or edits a brief or a jobs.json entry must NOT carry the tag. One did, and the Mule ram
     and Pelican lane wiring silently counted as done; it is back as `fh2-wire-hull-params`.
