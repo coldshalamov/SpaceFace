@@ -1,5 +1,5 @@
 // One Continue rule: the slot the title card shows, the slot Continue hands the save owner,
-// and the slot the owner resolves must be the same slot (newest with real progress).
+// and the slot the owner resolves must be the same slot (newest saved slot).
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mainMenuScreen, latestContinueSave } from '../src/ui/screens/mainMenu.js';
@@ -22,7 +22,7 @@ function pressContinue(ctx) {
 }
 
 for (const registry of [true, false]) {
-  test(`Continue (registry ${registry}) hands the slot the title card shows: older campaign beats a few-second shell`, () => {
+  test(`Continue (registry ${registry}) hands the slot the title card shows: newest save is offered even after a short session`, () => {
     const list = [OLDER, SHELL];
     const card = latestContinueSave(slotsOf(list)).slot;
     const sys = { name: 'save', listSlotsIndexCards: () => list };
@@ -34,7 +34,7 @@ for (const registry of [true, false]) {
     try { handed = pressContinue({ registry: registry ? { get: () => sys } : null }); }
     finally { if (before === undefined) delete globalThis.localStorage; else globalThis.localStorage = before; }
     const resolved = handed === 'latest' ? selectLatestOccupiedSlot(slotsOf(list)) : handed;
-    assert.equal(card, '1');
+    assert.equal(card, 'auto');
     assert.equal(resolved, card, `Continue would load slot ${resolved} but the title card shows ${card}`);
   });
 }
@@ -49,7 +49,7 @@ test('a manual save older than the autosave: card, Continue and owner agree on t
   assert.equal(selectLatestOccupiedSlot(slotsOf(list)), 'auto');
 });
 
-test('worker-loss recovery after a Continue press reopens the pressed campaign slot, not a newer shell', async () => {
+test('worker-loss recovery after a Continue press reopens the pressed campaign slot, including a newer short session', async () => {
   const { trackWorkerRecoverySlot } = await import('../src/core/gameStartRecovery.js');
   const handlers = {};
   const bus = { on: (n, f) => { handlers[n] = f; } };
@@ -60,5 +60,5 @@ test('worker-loss recovery after a Continue press reopens the pressed campaign s
   const screen = Object.create(mainMenuScreen);
   screen._latestSave = undefined; screen._showContinueFade = () => {}; screen._render = () => {};
   screen._pick({ registry: { get: () => sys }, bus: { emit: (n, p) => { events.push([n, p]); if (n === 'game:load') handlers['game:load'](p); } } }, 'continue');
-  assert.equal(slotOf(), '1');
+  assert.equal(slotOf(), 'auto');
 });

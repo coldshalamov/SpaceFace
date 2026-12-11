@@ -186,7 +186,23 @@ export function confirm(opts) {
     if (extraNode) dialog.insertBefore(extraNode, dialog.querySelector('#sf-confirm-note'));
   }
   // Danger dialogs default to Cancel so a stray Enter never commits an irreversible action.
-  const initialFocus = opts.danger ? cancelBtn : okBtn;
+  let initialFocus = opts.danger ? cancelBtn : okBtn;
+  if (Array.isArray(opts.choices) && opts.choices.length) {
+    const keys = dialog.querySelector('.sf-confirm__keys');
+    keys.textContent = '';
+    keys.classList.add('sf-confirm__keys--choices');
+    for (const choice of opts.choices) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'sf-confirm__key';
+      button.textContent = choice.label;
+      button.disabled = !!choice.disabled;
+      button.addEventListener('click', (ev) => { ev.stopPropagation(); close(choice.value); });
+      keys.appendChild(button);
+    }
+    extraNode = keys;
+    initialFocus = keys.querySelector('.sf-confirm__key:not(:disabled)');
+  }
   const focusInitial = () => {
     if (root._sfConfirmToken !== token) return;
     try { initialFocus.focus({ preventScroll: true }); }
@@ -417,5 +433,5 @@ export function confirmGamepadCancel() {
   const root = confirmRoot();
   const cancel = root && root.querySelector('.sf-confirm__cancel');
   if (cancel && typeof cancel.click === 'function') { cancel.click(); return true; }
-  return false;
+  return dismissConfirm();
 }

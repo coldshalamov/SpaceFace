@@ -41,12 +41,12 @@ function pressContinue(ctx) {
 const OLDER = { slot: '1', savedAt: '2026-10-15T10:00:00.000Z', playtimeS: 3600, sectorName: 'Helios Belt' };
 const SHELL = { slot: '2', savedAt: '2026-10-16T10:00:00.000Z', playtimeS: 2 };
 
-test('Continue targets the older save with real progress when the newest slot is a fresh shell', () => {
+test('Continue targets the newest saved slot even when playtime is short', () => {
   const sys = { name: 'save', listSlotsIndexCards: () => [OLDER, SHELL] };
   const events = pressContinue({ registry: { get: () => sys } });
   assert.deepEqual(events, [
-    { name: 'fade' }, { name: 'game:load', payload: { slot: '1' } },
-  ], 'the under-five-seconds shell does not hide the older campaign');
+    { name: 'fade' }, { name: 'game:load', payload: { slot: '2' } },
+  ], 'the newest saved slot is offered');
 });
 
 test('Continue always hands the exact displayed slot, registry or not (one rule: newest with real progress; see continue-one-rule.test.mjs)', (t) => {

@@ -42,6 +42,10 @@ const ROW_BTN = `${ROW_LI} > button`;
 const LAB = `${T} .of-title-actions > ul.of-title-aside`;
 
 export const TITLE_DOORS_LAYOUT_CSS = `
+body .sf-confirm__keys--choices { display:flex; flex-direction:column; align-items:stretch; }
+body .sf-confirm__keys--choices .sf-confirm__key { width:100%; min-height:48px; justify-content:flex-start; text-align:left; white-space:normal; }
+body .sf-confirm__keys--choices .sf-confirm__key:focus { outline:2px solid ${GOLD}; outline-offset:2px; color:#141414; background:${GOLD}; }
+
 /* the stage: one column in the lower left — the doors, then the row. The frame (fixed, inset 0) is its
    containing block, so the body box must not claim it. */
 ${T} { font-synthesis:none; font-variant-numeric:tabular-nums; }
@@ -206,7 +210,6 @@ ${DOOR} > .of-door__go {
   box-shadow:var(--dp-fin-key);
   transition:color .16s ${EASE}, background-color .16s ${EASE}, transform var(--dp-d-press, .08s) ${EASE}; }
 ${DOOR} > .of-door__go::after { content:"\\2192"; font-size:15px; letter-spacing:0; transition:transform .16s ${EASE}; }
-${DOOR} > .of-door__plain { display:none !important; }
 /* awake — the pointer moves focus, so exactly one door is ever lit, and the lit edge is its focus mark
    too: a 2px gold edge (the 1px border and a 1px ring flush against it). */
 ${DOOR}:is(:hover, :focus, [data-awake]) {
@@ -263,11 +266,6 @@ ${ROW_BTN}[data-loading="1"] { color:rgb(255 255 255 / .4) !important; cursor:pr
 ${ROW_BTN}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) {
   color:rgb(255 255 255 / .4) !important; background:var(--dp-fin-key-face), #1a1a1d !important; border-color:rgb(255 255 255 / .12) !important;
   transform:none !important; box-shadow:var(--dp-fin-key), 0 6px 16px rgb(0 0 0 / .3) !important; }
-/* New Game in the row (a save owns the Adventure door): the plain word, none of the door's art */
-${ROW_LI}.of-title-row-item > button.of-door { height:40px !important; padding:0 14px !important; display:inline-flex !important; width:auto !important; flex-direction:row !important; isolation:auto; border-radius:8px !important; }
-${ROW_LI}.of-title-row-item > button.of-door > :not(.of-door__plain) { display:none !important; }
-${ROW_LI}.of-title-row-item > button.of-door > .of-door__plain { display:inline !important; }
-
 /* ── THE LAB ROW (dev switch only: ?titleLab=1) ────────────────────────────────────────────── */
 ${LAB} { display:flex !important; flex-wrap:wrap; gap:8px !important; margin:0 !important; padding:8px 0 0 !important; border-top:1px dashed rgb(${BONE} / .2); list-style:none; }
 ${LAB} > li { margin:0 !important; list-style:none; position:static !important; }
@@ -328,7 +326,6 @@ ${T} > .dp-frame__foot .dp-menu__item--fine:focus-visible { outline:2px solid ${
   ${T} .sf-title-plate__stage { margin-top:8px; font-size:12px; }
   ${ROW_LI} { flex:1 1 calc(50% - 6px) !important; }
   ${ROW_BTN} { width:100% !important; min-height:44px !important; height:44px; }
-  ${ROW_LI}.of-title-row-item > button.of-door { width:100% !important; height:44px !important; }
 }
 /* the phone deck's row doors (mobileScreenLayouts) are a name and a verb: no strip, no status */
 ${T}.orr-title--phone .of-door__verbs, ${T}.orr-title--phone .of-door__status { display:none !important; }

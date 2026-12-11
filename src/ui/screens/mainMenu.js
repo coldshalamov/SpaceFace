@@ -428,28 +428,9 @@ export const TITLE_DOORS = Object.freeze({
 /** The one line under the name. */
 export const TITLE_STRAPLINE = 'Rope it, throw it, fight.';
 
-/** A just-created save shell is not progress worth offering as Continue. Older saves without a
- *  playtime meter still count; a save that has not yet measured a minute of play does not. */
-export const TITLE_CONTINUE_MIN_PLAYTIME_S = 5;
-export function titleSaveHasRealProgress(meta) {
-  if (!meta || typeof meta !== 'object') return false;
-  if (meta.reason === 'newer_version') return true;
-  if (!Number.isFinite(Number(meta.playtimeS))) return true;
-  // Lead (2026-11-30): only a never-played shell hides. A player who flew 50 s and saved must still be
-  // offered Continue — hiding real saves loses a game from the title (and broke the playable gate).
-  return Number(meta.playtimeS) >= TITLE_CONTINUE_MIN_PLAYTIME_S;
-}
-
-/** Newest slot with real progress. A fresh shell saved a second ago must not hide an older
- *  campaign: the threshold filters first, then the newest eligible slot wins. */
+/** Continue names the newest saved slot, including a newly saved adventure. */
 export function latestContinueSave(slots) {
-  if (!slots || typeof slots !== 'object') return null;
-  const eligible = {};
-  for (const slot of Object.keys(slots)) {
-    const meta = slots[slot];
-    if (meta && titleSaveHasRealProgress(meta)) eligible[slot] = meta;
-  }
-  return latestSave(eligible);
+  return latestSave(slots);
 }
 
 /** Swarm's best round on the door face, reread from the settled record each time the title
@@ -672,7 +653,7 @@ export const mainMenuScreen = {
     const list = words(items, {
       ariaLabel: 'Title menu',
       system: 'light',
-      onPick: (action) => this._pick(ctx, action),
+      onPick: (action) => this._pick(ctx, action === 'newGame' ? 'adventure' : action),
     });
     // Focus is a light source, not a ring: the focused word lights its neighbours and the rest of
     // the column recedes. This replaces the gold rectangle that read as a browser focus ring.
@@ -727,7 +708,7 @@ export const mainMenuScreen = {
     const bSettings = byAction('settings');
     const bSandbox = byAction('sandbox');
     const bQuit = byAction('quit');
-    if (bNew) bNew.setAttribute('aria-label', coreText('newGame'));
+    if (bNew) bNew.setAttribute('aria-label', 'Adventure');
     if (bContinue) bContinue.setAttribute('aria-label', coreText('continue'));
     if (bSwarm) bSwarm.setAttribute('aria-label', 'Swarm — choose ship and equipment');
     if (bSwarmSetup) bSwarmSetup.setAttribute('aria-label', 'Customize the Swarm run: ship, room, difficulty');
@@ -767,9 +748,6 @@ export const mainMenuScreen = {
       name.setAttribute('aria-hidden', 'true');
       const verb = el('span', 'of-door__go', go);
       verb.setAttribute('aria-hidden', 'true');
-      // In the small row (New Game when a save owns the door) the button reads as its plain word.
-      const plain = el('span', 'of-door__plain', button.getAttribute('aria-label') || '');
-      plain.setAttribute('aria-hidden', 'true');
       const verbs = el('span', 'of-door__verbs');
       verbs.setAttribute('aria-hidden', 'true');
       for (const [key, label] of DOOR_VERBS[art] || []) {
@@ -780,12 +758,12 @@ export const mainMenuScreen = {
       // What the door knows about you: Swarm's best round, the save's bank. Empty until it has something.
       const status = el('span', 'of-door__status', '');
       status.setAttribute('aria-hidden', 'true');
-      button.append(pic, kicker, name, note, verbs, status, verb, plain);
+      button.append(pic, kicker, name, note, verbs, status, verb);
       return note;
     };
     dressDoor(bSwarm, TITLE_DOORS.swarm, TITLE_DOORS.swarm.go, 'swarm');
     if (bSwarm) bSwarm.querySelector('.of-door__line').textContent = TITLE_DOORS.swarm.line;
-    dressDoor(bNew, TITLE_DOORS.adventure, TITLE_DOORS.adventure.go, 'adventure');
+    dressDoor(bNew, TITLE_DOORS.adventure, 'Choose adventure', 'adventure');
     if (bNew) bNew.querySelector('.of-door__line').textContent = TITLE_DOORS.adventure.line;
     // The save summary rides Continue's line. `.sf-menu-save-summary` / `has-save` are inert hooks
     // the boot and title-continue checks query.
@@ -983,6 +961,16 @@ export const mainMenuScreen = {
       if (setupDoor && ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit('ui:titleDoorIntent', { door: setupDoor, source: 'setup' });
     }
     switch (action) {
+      case 'adventure': {
+        this._render(ctx);
+        const latest = this._latestSave;
+        const choices = [];
+        if (latest) choices.push({ label: 'Continue — ' + slotLabel(latest.slot) + ' · ' + (latest.meta.reason === 'newer_version' ? saveSummaryText(latest.slot, latest.meta) : continueDoorLine(latest.meta)), value: 'continue', disabled: latest.meta.reason === 'newer_version' });
+        choices.push({ label: 'New adventure', value: 'newGame' }, { label: 'Load', value: 'load' });
+        this._confirm({ title: 'Adventure', body: 'Choose your adventure', choices, dismissValue: null })
+          .then((choice) => { if (choice) this._pick(ctx, choice); });
+        return;
+      }
       case 'continue': {
         // A fresh click is the retry path: restore the ordinary save summary before loading again.
         this._render(ctx);
@@ -1130,7 +1118,7 @@ export const mainMenuScreen = {
   // (Settings, Help, Quit) is centred under the doors by how many of its words show.
   // `checking` is the shared-store wait with no local save: Continue is on screen but cannot act yet,
   // so it waits in the small row as its plain word — never as a dressed door card.
-  _layoutTitleRow(checking = false) {
+  _layoutTitleRow() {
     if (!refs || !refs.stage) return;
     const stage = refs.stage;
     const liOf = (a) => {
@@ -1142,15 +1130,9 @@ export const mainMenuScreen = {
     const cont = liOf('continue'); const ng = liOf('newGame'); const sw = liOf('swarm');
     for (const li of [cont, ng, sw]) if (li) li.classList.remove('of-title-door', 'is-adventure', 'is-swarm', 'of-title-row-item');
     if (sw) sw.classList.add('of-title-door', 'is-swarm');
-    // The Adventure door is Continue when a save exists, else New Game. With a save, New Game steps
-    // down into the small row as its plain word (starting over asks first, see _pick).
-    const adventure = hasSave ? cont : ng;
-    if (adventure) adventure.classList.add('of-title-door', 'is-adventure');
-    if (hasSave && ng) ng.classList.add('of-title-row-item');
-    // The shared store is still the only thing that could enable Continue: the word stands in the
-    // small row as its plain self (the row-item card hides every door span but the word), so a
-    // machine with no save never shows a dressed 'Checking saves' door among the small words.
-    if (checking && !hasSave && cont) cont.classList.add('of-title-row-item');
+    if (ng) ng.classList.add('of-title-door', 'is-adventure');
+    if (cont) cont.hidden = true;
+
   },
 
   _render(ctx) {
@@ -1197,7 +1179,7 @@ export const mainMenuScreen = {
       refs.saveSummary.classList.remove('has-save');
       refs.saveSummary.textContent = 'Checking saves…';
       this._syncCurrent();
-      this._layoutTitleRow(true);
+      this._layoutTitleRow();
       reapplyTitleContinueLoadFailure(refs);
       this._seatFocus();
       return;
@@ -1228,7 +1210,7 @@ export const mainMenuScreen = {
     // there is a save to continue; with none it is a dead word at the top of the list, so New Game
     // takes the lamp. Deciding this at build time would light a verb that cannot be used.
     const primaryAction = titlePrimaryAction(!!latest);
-    this._setPrimary(primaryAction === 'continue' ? refs.bContinue : refs.bSwarm);
+    this._setPrimary(primaryAction === 'continue' ? refs.bNew : refs.bSwarm);
     this._syncCurrent();
     this._layoutTitleRow();
     reapplyTitleContinueLoadFailure(refs);
