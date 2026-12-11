@@ -7841,7 +7841,10 @@
     ],
     "dependsOn": [
       "fh2-engine-render-combat-readers-move",
-      "fh2-engine-render-readers-camera-vfx-move"
+      "fh2-engine-render-readers-camera-vfx-move",
+      "fh2-engine-render-rtb2-packet-bodies",
+      "fh2-engine-render-rtb2-roster-applier",
+      "fh2-engine-render-rtb2-continue-receipt"
     ],
     "budgetMin": 60,
     "wave": 1,
@@ -15624,5 +15627,81 @@
     "playerValue": 3,
     "risk": 2,
     "perfStage": 2
+  },
+  {
+    "id": "fh2-engine-render-rtb2-packet-bodies",
+    "title": "RTB2 carries every body, including those the combat packet owns",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.rtb2-packet-bodies.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/wholeSimBrowserWorker.js",
+      "src/core/renderTable.js",
+      "test/render-table-combat-groups.test.mjs",
+      "test/pose-table-combat-coverage.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 50,
+    "wave": 1,
+    "playerValue": 4,
+    "risk": 3,
+    "perfStage": 2,
+    "perfSlot": "5a-prereq"
+  },
+  {
+    "id": "fh2-engine-render-rtb2-roster-applier",
+    "title": "The renderer's roster applier and the sim lane read RTB2, not the pose table",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.rtb2-roster-applier.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/render/renderer.js",
+      "src/core/simLaneMain.js",
+      "src/render/presentationWorld.js",
+      "src/render/poseAgeRecorder.js",
+      "src/render/instanceLayer/feedFromPoseTable.js",
+      "test/render-table-combat-groups.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-rtb2-packet-bodies"
+    ],
+    "budgetMin": 70,
+    "wave": 1,
+    "playerValue": 4,
+    "risk": 3,
+    "perfStage": 2,
+    "perfSlot": "5a-prereq"
+  },
+  {
+    "id": "fh2-engine-render-rtb2-continue-receipt",
+    "title": "The held Continue admission path reads RTB2",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.rtb2-continue-receipt.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/simLaneMain.js",
+      "src/runtime/laneSimulationService.js",
+      "src/core/presentationRunner.js",
+      "src/runtime/localCombatPublication.js",
+      "test/render-table-combat-groups.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-rtb2-roster-applier"
+    ],
+    "budgetMin": 50,
+    "wave": 1,
+    "playerValue": 4,
+    "risk": 3,
+    "perfStage": 2,
+    "perfSlot": "5a-prereq"
   }
 ]
