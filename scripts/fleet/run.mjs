@@ -39,7 +39,7 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync, createWriteStream, 
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readClaim, stale } from '../lib/gameLockOwnership.mjs';
-import { cardApplied, classifyAgyExit, classifyQuotaOut, nextWaitSliceMs, decideAfterExit, receiptIsDone, zcodeModel, zcodeTimeoutSec, ZCODE_RESUME_PROMPT } from './zcode-policy.mjs';
+import { cardApplied, classifyAgyExit, classifyQuotaOut, nextWaitSliceMs, decideAfterExit, receiptIsDone, isZcodeBackend, zcodeConfigFor, isQuotaExhaustedText, zcodeTimeoutSec, ZCODE_RESUME_PROMPT } from './zcode-policy.mjs';
 import { fleetMemoryPressure, withFleetHostAdmission } from './host-admission.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -70,9 +70,9 @@ const EMBER_ROUTES = ['ember11', 'ember11b', 'muse11'];
 const failoverFrom = (args.find((a) => a.startsWith('--failover-from=')) || '').split('=')[1] || '';
 const triedRoutes = new Set([...((args.find((a) => a.startsWith('--tried=')) || '').split('=')[1] || '').split(',').filter(Boolean), backend]);
 const nextEmberRoute = () => (EMBER_ROUTES.includes(backend) ? EMBER_ROUTES.find((r) => !triedRoutes.has(r)) : undefined);
-const timeoutMin = Math.max(Number((args.find((a) => a.startsWith('--timeout-min=')) || '=90').split('=')[1]), backend === 'zcode' ? 600 : 0);
+const timeoutMin = Math.max(Number((args.find((a) => a.startsWith('--timeout-min=')) || '=90').split('=')[1]), isZcodeBackend(backend) ? 600 : 0);
 if (!packetId || !backend) {
-  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|savant|hungerg|hungerg2|ember|wonder|glm|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
+  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|savant|hungerg|hungerg2|ember|wonder|glm|zcode|zcode54|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
   process.exit(2);
 }
 const packetPath = join(PACKETS, `${packetId}.md`);
@@ -244,14 +244,18 @@ if (devin) {
   cmdArgs = ['/d', '/s', '/c', join(HOME, 'bin', 'agy-acct.cmd'), acct[0], '--acct', acct[1], '--print',
     // Windows command lines mangle a long quoted prompt: hand agy one line that points at the prompt file.
     `Read the file ${join(runDir, 'PROMPT.txt')} and follow it exactly. Work in ${REPO}.`, '--model', 'gemini-4-neon-xhigh', '--dangerously-skip-permissions', '--output-format', 'text'];
-} else if (backend === 'zcode') {
-  // ZCode harness on the Z.ai coding plan, GLM 5.3 at max effort: a second GLM seat with its own limit.
+} else if (isZcodeBackend(backend)) {
+  // ZCode harness seats (zcode-policy.mjs owns model/provider): `zcode` = GLM 5.3 Flash on
+  // the Z.ai individual coding plan; `zcode54` = GLM-5.4 on the Start Plan pool — a separate
+  // allowance with its own daily refill, so it can run beside the coding-plan seat.
   // It rewrites CRLF files as LF: check `git diff --stat` on its commits and restore endings if needed.
+  // stream-json so the wrapper captures this run's own sessionId from the event stream
+  // (parallel zcode seats must never resume each other's sessions by newest-match).
+  const zcfg0 = zcodeConfigFor(backend);
   cmd = process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe';
   cmdArgs = ['/d', '/s', '/c', join(HOME, 'bin', 'zcode.cmd'), '-p',
     `Read the file ${join(runDir, 'PROMPT.txt')} and follow it exactly. Work in ${REPO}.`,
-    // Owner 2026-11-28: the seat is GLM 5.3 Flash on the individual coding plan (override with FLEET_ZCODE_MODEL).
-    '-m', zcodeModel(), '--provider', 'account:zai-individual-coding-plan', '--mode', 'build', '--effort', 'max', '-C', REPO];
+    '-m', zcfg0.model, '--provider', zcfg0.provider, '--mode', 'build', '--effort', 'max', '--output-format', 'stream-json', '-C', REPO];
   // Owner 2026-12-08: the CLI's own --keep-going resumed into a still-running turn ("A prompt is already running")
   // and killed runs. The wrapper owns continuation instead (zcode-policy.mjs): only after the process exits, on a
   // limit apply a banked reset card if one exists, else wait for the stated reset +1 min, then `-r <session>`.
@@ -339,8 +343,9 @@ async function resumeWorker() {
 }
 
 const ZCMD = join(HOME, 'bin', 'zcode.cmd');
+const zcfg = () => zcodeConfigFor(backend);
 const zcodeJson = (...a) => { try { return JSON.parse(execFileSync(process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe', ['/d', '/s', '/c', ZCMD, ...a], { encoding: 'utf8', timeout: 60_000, windowsHide: true })); } catch { return null; } };
-let zSession = null; let zStart = 0; let zTransient = 0;
+let zSession = null; let zStart = 0; let zTransient = 0; let zScan = '';
 function zcodeFindSession() {
   const list = zcodeJson('sessions', '--json');
   const mine = (Array.isArray(list) ? list : []).filter((x) => x.createdAt >= zStart - 5000 && /PROMPT\.txt|Read the file/.test(x.title || '') && String(x.workspace?.workspacePath || '').toLowerCase() === REPO.toLowerCase().replace(/\//g, '\\'));
@@ -382,9 +387,9 @@ function receiptFinished() {
 function launch(resume) {
   attempt += 1;
   let a = cmdArgs;
-  if (backend === 'zcode') {
+  if (isZcodeBackend(backend)) {
     if (!zStart) zStart = Date.now();
-    if (resume && zSession) a = ['/d', '/s', '/c', ZCMD, '-r', zSession, '-p', ZCODE_RESUME_PROMPT, '-m', zcodeModel(), '--provider', 'account:zai-individual-coding-plan', '--mode', 'build', '--effort', 'max', '-C', REPO];
+    if (resume && zSession) a = ['/d', '/s', '/c', ZCMD, '-r', zSession, '-p', ZCODE_RESUME_PROMPT, '-m', zcfg().model, '--provider', zcfg().provider, '--mode', 'build', '--effort', 'max', '--output-format', 'stream-json', '-C', REPO];
     // The CLI's default 1800 s turn cap ended every long run: hand it the run's remaining budget.
     a = [...a, '--timeout', String(zcodeTimeoutSec(deadline - Date.now()))];
   }
@@ -403,6 +408,12 @@ function launch(resume) {
   let limitHits = 0;
   const onData = (d) => {
     log.write(d); const t = d.toString(); tail = (tail + t).slice(-4000);
+    if (isZcodeBackend(backend)) {
+      // This run's own session id, straight from its event stream (the sessions-list
+      // newest-match fallback below only fires if the stream never carried one).
+      zScan = (zScan + t).slice(-4096);
+      for (const m of zScan.matchAll(/"sessionId"\s*:\s*"(sess_[^"]+)"/g)) zSession = m[1];
+    }
     if (!closed && nextEmberRoute()) {
       limitHits += (t.match(/rate_limit_error|Rate limit exceeded|quota exhausted|API error 429/gi) || []).length;
       if (limitHits >= 3 && !receiptFinished()) {
@@ -452,11 +463,13 @@ function launch(resume) {
     if (closed) return;
     closed = true;
     clearTimeout(timer);
-    if (backend === 'zcode') {
+    if (isZcodeBackend(backend)) {
       // The process has exited, so no turn is running: now (and only now) decide whether to continue.
       if (!zSession) zSession = zcodeFindSession();
       const receiptDone = receiptFinished();
-      const cards = /usage limit reached|\[1308\]|out of usage/i.test(tail) ? zcodeBankedCards() : 0;
+      // Reset cards restore coding-plan allowances only; a Start Plan seat (zcode54)
+      // waits for its own refill instead of burning a card that cannot help it.
+      const cards = backend === 'zcode' && isQuotaExhaustedText(tail) ? zcodeBankedCards() : 0;
       const d = decideAfterExit({ running: false, exitCode: code, tail, now: Date.now(), receiptDone, cardsAvailable: cards, transientCount: zTransient });
       if (d.action === 'finish' || attempt >= 200 || Date.now() + d.waitMs + 60_000 >= deadline) { finish(code); return; }
       zTransient = d.action === 'retry-later' ? zTransient + 1 : 0;

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Seat queue: keep one outside seat busy across its usage windows.
 //
-//   node scripts/fleet/seat-queue.mjs <backend>        (run in the background; one per seat)
+//   node scripts/fleet/seat-queue.mjs <backend> [--start-at=10:00]   (background; one per seat)
 //
 // Queue file: .devshots/fleet/queues/<backend>.txt — one packet per line: `<PACKET-ID> [timeout-min]`.
 // Lines starting with `#` are ignored; finished lines are rewritten as `done: ...` or `failed: ...`.
@@ -20,7 +20,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { QUOTA_OUT_EXIT, receiptIsDone } from './zcode-policy.mjs';
+import { QUOTA_OUT_EXIT, receiptIsDone, statedResetMs, isZcodeBackend, zcodeConfigFor, isQuotaExhaustedText, nextClockMs } from './zcode-policy.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const backend = process.argv[2];
@@ -88,13 +88,7 @@ function runPacket(id, timeout) {
 }
 
 
-// ZCode states its reset ("Your limit will reset at 2026-11-24 09:14:36", China time, UTC+8).
-function statedResetMs(tail) {
-  const m = /reset at (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})/i.exec(tail);
-  if (!m) return null;
-  const t = Date.parse(`${m[1]}T${m[2]}+08:00`);
-  return Number.isFinite(t) ? t : null;
-}
+// statedResetMs (ZCode's China-time reset stamp) lives in zcode-policy.mjs.
 // A one-line request on the seat: exit 0 and no limit text means the window has reset.
 function probeSeat() {
   const HOME = 'C:\\Users\\93rob';
@@ -108,8 +102,9 @@ function probeSeat() {
     cmd = cmdExe; args = ['/d', '/s', '/c', join(HOME, 'AppData', 'Local', 'cursor-agent', 'cursor-agent.cmd'), '-p', '--model', 'deepseek-v41-flash-1017-max', ask];
   } else if (/^devin\d$/.test(backend)) {
     cmd = 'C:\\Program Files\\Git\\bin\\bash.exe'; args = ['-lc', `devin-acct acct${backend.slice(-1)} -p "${ask}" --model swe-2-1-max --permission-mode auto`];
-  } else if (backend === 'zcode') {
-    cmd = cmdExe; args = ['/d', '/s', '/c', join(HOME, 'bin', 'zcode.cmd'), '-p', ask, '-m', 'glm-5.3-flash', '--provider', 'account:zai-individual-coding-plan'];
+  } else if (isZcodeBackend(backend)) {
+    const zcfg = zcodeConfigFor(backend);
+    cmd = cmdExe; args = ['/d', '/s', '/c', join(HOME, 'bin', 'zcode.cmd'), '-p', ask, '-m', zcfg.model, '--provider', zcfg.provider];
   } else return Promise.resolve(true);
   return new Promise((res) => {
     let out = '';
@@ -129,6 +124,14 @@ async function waitForReset(tail, id, code) {
     await sleep(ms);
     return;
   }
+  if (/start[- ]plan|balance|daily/i.test(tail)) {
+    // Start Plan buckets refill on the daily 10:00 local grant; probing a dead
+    // balance every 15 min for 6 h only burns attempts and can miss the refill.
+    const until = nextClockMs(Date.now(), 10, 0) + 60_000;
+    log(`${id}: Start Plan allowance out (exit ${code}); waiting for the 10:00 refill at ${new Date(until).toISOString()}`);
+    while (Date.now() < until && !existsSync(STOP)) await sleep(Math.min(60_000, until - Date.now()));
+    return;
+  }
   log(`${id}: usage limit (exit ${code}); probing the seat every 15 min until it answers (max 6 h)`);
   const until = Date.now() + 6 * 3600_000;
   while (Date.now() < until) {
@@ -140,9 +143,20 @@ async function waitForReset(tail, id, code) {
 }
 
 log(`seat-queue up for ${backend}`);
+// --start-at=HH:MM (local): idle until the clock time — arm the queue before a
+// grant lands (e.g. the 10:00 Start Plan refill) and it starts itself.
+const startAtArg = (process.argv.find((a) => a.startsWith('--start-at=')) || '').split('=')[1] || '';
+let startAtMs = null;
+if (startAtArg) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(startAtArg.trim());
+  if (!m) { console.error(`--start-at needs HH:MM (local), got "${startAtArg}"`); process.exit(2); }
+  startAtMs = nextClockMs(Date.now(), Number(m[1]), Number(m[2]));
+  log(`armed for ${new Date(startAtMs).toISOString()} local start`);
+}
 const retries = new Map();
 for (;;) {
   if (existsSync(STOP)) { log('stop file found; exiting'); break; }
+  if (startAtMs && Date.now() < startAtMs) { await sleep(Math.min(30_000, startAtMs - Date.now())); continue; }
   // A seat whose quota is out until T (run.mjs exit 5) takes nothing new before T.
   try {
     const until = Date.parse(readFileSync(OUT, 'utf8').trim());
@@ -177,7 +191,7 @@ for (;;) {
   try { const t = readFileSync(join(dir, 'run.log'), 'utf8'); tail = t.slice(-6000); } catch { /* none */ }
   let receiptText = '';
   try { receiptText = readFileSync(join(dir, 'RECEIPT.md'), 'utf8'); } catch { /* none */ }
-  if (!receiptIsDone(receiptText) && LIMIT_RE.test(tail)) {
+  if (!receiptIsDone(receiptText) && (LIMIT_RE.test(tail) || isQuotaExhaustedText(tail))) {
     const n = (retries.get(item.id) || 0) + 1;
     retries.set(item.id, n);
     if (n > 8) { log(`${item.id}: limit retries exhausted`); markLine(item.index, 'failed'); continue; }

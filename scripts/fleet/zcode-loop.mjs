@@ -7,7 +7,8 @@
  *        --done .devshots/fleet/zcode-runs/asset-pass/DONE
  *   Options: --provider account:bigmodel-start-plan  --model GLM-5.4  --effort max  --mode build
  *            --stall-min 20 (kill child after N minutes with no output)  --max-attempts N (default: unlimited)
- *            --quota-wait-min 30
+ *            --start-at 10:00 (local clock time; wait before the first attempt — arm the
+ *            runner before the Start Plan grant lands and it starts itself at refill)
  *
  * LAUNCH HIDDEN (PowerShell; no window, no focus steal):
  *   Start-Process node -WindowStyle Hidden -WorkingDirectory C:\Users\93rob\Documents\GitHub\SpaceFace `
@@ -23,10 +24,13 @@
  *   otherwise the agent quit early and is nudged to continue.
  *   No turn.completed / exit != 0 / stall (no output for --stall-min) = interrupted stream: back off
  *   5s..2min with jitter and resume the SAME session (-r <id>) with the continue prompt.
- *   Quota/token exhaustion text = wait 30 min, retry once, then stop. Fatal (auth/entitlement/bad args)
- *   x10 consecutive = stop.
+ *   Quota/token exhaustion (incl. "Start Plan balance is insufficient") = wait it out —
+ *   the provider's stated reset, or the next 10:00 local refill — then resume the same
+ *   session, indefinitely until DONE/STOP, so a daily grant can carry a job for many hours.
+ *   Fatal (auth/entitlement/bad args) x10 consecutive = stop.
  */
 import { spawn, spawnSync } from 'node:child_process';
+import { isQuotaExhaustedText, quotaWaitMs, nextClockMs } from './zcode-policy.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -43,8 +47,14 @@ const model = opt('model', 'GLM-5.4');
 const effort = opt('effort', 'max');
 const mode = opt('mode', 'build');
 const stallMs = Number(opt('stall-min', '20')) * 60000;
-const quotaWaitMs = Number(opt('quota-wait-min', '30')) * 60000;
 const maxAttempts = Number(opt('max-attempts', '0'));
+const startAtText = opt('start-at');
+let startAtMs = null;
+if (startAtText) {
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(startAtText).trim());
+  if (!m) { console.error(`--start-at needs HH:MM (local), got "${startAtText}"`); process.exit(64); }
+  startAtMs = nextClockMs(Date.now(), Number(m[1]), Number(m[2]));
+}
 const CONTINUE = 'Your stream was interrupted. Continue the task from where you were; re-read your last steps if needed.';
 const NUDGE = 'You stopped before the job was finished. The done marker file does not exist yet. Re-read PROGRESS.md, then continue the task until every item is resolved and the done marker is written.';
 
@@ -64,8 +74,16 @@ const log = (m) => fs.appendFileSync(logPath, `${new Date().toISOString()} ${m}\
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const done = () => fs.existsSync(doneFile);
 const stopped = () => fs.existsSync(stopFile);
+// Sleep in slices so a long quota/start-at wait still notices DONE/STOP promptly.
+async function sleepSliced(ms) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    if (done() || stopped()) return false;
+    await sleep(Math.min(30_000, until - Date.now()));
+  }
+  return true;
+}
 
-const QUOTA_RE = /quota|usage limit|out of usage|insufficient (balance|quota|token)|token.{0,20}(exhaust|used up|run out)|balance_(3|1)\d+|exhausted|1113|1308|1310/i;
 const FATAL_RE = /not entitled|unauthori[sz]ed|not logged|login required|sign.?in|invalid (api )?key|credential|forbidden|unknown (provider|model)|no such session|session not found|invalid request parameters|unrecognized/i;
 
 function killTree(pid) { spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }); }
@@ -115,8 +133,12 @@ function runOnce(promptText, resumeId) {
 
 (async () => {
   log(`runner start pid ${process.pid} provider=${provider} model=${model} effort=${effort} mode=${mode} resume=${state.sessionId || 'none'}`);
+  if (startAtMs && startAtMs > Date.now()) {
+    log(`scheduled start ${new Date(startAtMs).toISOString()} (in ${Math.round((startAtMs - Date.now()) / 60000)} min); waiting`);
+    await sleepSliced(startAtMs - Date.now());
+  }
   const firstPrompt = fs.readFileSync(path.resolve(repo, promptFile), 'utf8');
-  let backoff = 5000, fatalStreak = 0, quotaRetried = false, noProgress = 0;
+  let backoff = 5000, fatalStreak = 0, noProgress = 0;
   for (;;) {
     if (done()) { state.lastReason = 'done marker present'; save(); log('DONE marker present, finished'); break; }
     if (stopped()) { state.lastReason = 'stop file'; save(); log('STOP file present, exiting'); break; }
@@ -130,7 +152,7 @@ function runOnce(promptText, resumeId) {
     let reason;
     if (r.completed && r.exit === 0) reason = done() ? 'done' : 'finished-turn-no-done';
     else if (r.stalled) reason = 'stall';
-    else if (QUOTA_RE.test(err)) reason = 'quota';
+    else if (isQuotaExhaustedText(err) || (/not entitled/i.test(err) && /start-plan/.test(provider))) reason = 'quota';
     else if (FATAL_RE.test(err) && r.events === 0) reason = 'fatal';
     else reason = r.events > 0 ? 'interrupted' : 'setup-error';
     state.lastReason = reason; save();
@@ -138,14 +160,17 @@ function runOnce(promptText, resumeId) {
     if (reason === 'done') continue;
     if (reason === 'finished-turn-no-done') { backoff = 5000; fatalStreak = 0; noProgress = 0; await sleep(3000); continue; }
     if (reason === 'quota') {
-      if (quotaRetried) { log('quota still exhausted after retry, stopping'); state.lastReason = 'quota-exhausted'; save(); break; }
-      quotaRetried = true; log(`quota/tokens exhausted, waiting ${quotaWaitMs / 60000} min then retrying once`); await sleep(quotaWaitMs); continue;
+      // Wait out the allowance (stated reset or next 10:00 refill), then resume the
+      // same session. No retry cap: the next grant is the recovery, however far away.
+      const waitMs = quotaWaitMs(err, Date.now());
+      log(`quota/tokens exhausted, waiting ${Math.round(waitMs / 60000)} min (until ${new Date(Date.now() + waitMs).toISOString()}) then resuming same session`);
+      await sleepSliced(waitMs);
+      continue;
     }
-    quotaRetried = false;
     if (reason === 'fatal') { if (++fatalStreak >= 10) { log('fatal error x10, stopping'); state.lastReason = 'fatal-x10'; save(); break; } }
     else fatalStreak = 0;
     // overloaded-service setup timeouts are transient but must not spin forever with zero progress
-    if (r.events === 0) { if (++noProgress >= 200) { log('200 consecutive attempts with no events, stopping'); state.lastReason = 'no-progress'; save(); break; } } else noProgress = 0;
+    if (r.events === 0) { if (++noProgress >= 500) { log('500 consecutive attempts with no events, stopping'); state.lastReason = 'no-progress'; save(); break; } } else noProgress = 0;
     if (r.events > 3) backoff = 5000;
     const wait = Math.min(backoff, 120000) * (0.75 + Math.random() * 0.5);
     log(`backing off ${Math.round(wait / 1000)}s before resuming same session`);
