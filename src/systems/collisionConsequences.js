@@ -233,7 +233,8 @@ export const collisionConsequences = {
     // physics interns the identical sorted pair key on the pooled payload — reuse it instead
     // of allocating `${a}\0${b}` again per admitted contact.
     const internedKey = typeof payload.pairKey === 'string' ? payload.pairKey : null;
-    if (!this._admitPair(a.id, b.id, tick, internedKey)) return;
+    // Native physics has already admitted this contact or hard re-hit.
+    if (payload.contactAdmitted !== true && !this._admitPair(a.id, b.id, tick, internedKey)) return;
     const exchangedMomentum = Math.max(0, finite(payload.impulse, payload.dp));
     if (!(exchangedMomentum > 0)) return;
 

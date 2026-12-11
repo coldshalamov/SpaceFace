@@ -1222,16 +1222,19 @@ export const physics = {
       for (let i = 0; i < fresh.length; i++) {
         const receipt = fresh[i];
         const a = endpoints[i * 2], b = endpoints[i * 2 + 1];
-        // Tear-off chips are folded into their parent impact, not new impacts.
-        if (a?.data?.collisionTearOff || b?.data?.collisionTearOff) continue;
         const key = impactPairKeyFor(idKey(receipt.aId), idKey(receipt.bId));
         const prior = contacts.get(key);
         const closingSpeed = Number.isFinite(receipt.preSolveClosingSpeed) ? receipt.preSolveClosingSpeed : 0;
-        if (prior && (closingSpeed < 8 || closingSpeed < prior.closingSpeed * 1.5)) continue;
+        if (prior) {
+          const previousSpeed = prior.tick === state.tick - 1 ? prior.closingSpeed : 0;
+          prior.closingSpeed = closingSpeed;
+          prior.tick = state.tick;
+          if (closingSpeed < 8 || closingSpeed < previousSpeed * 1.5) continue;
+        }
         if (this._emitOneSg02Impact(state, receipt, consequences, impactProfile, a, b)) {
           emitted++;
           const ra = owner.records?.get(receipt.aId), rb = owner.records?.get(receipt.bId);
-          if (ra && rb) contacts.set(key, { aId: receipt.aId, bId: receipt.bId, a: ra, b: rb, closingSpeed });
+          if (ra && rb) contacts.set(key, { aId: receipt.aId, bId: receipt.bId, a: ra, b: rb, closingSpeed, tick: state.tick });
         }
       }
     } finally { endpoints.fill(null, 0, fresh.length * 2); }
@@ -1259,6 +1262,7 @@ export const physics = {
       // Every option field is rewritten per receipt; receipt fields absent on non-player
       // receipts come through as undefined, matching the old literal's Number.isFinite checks.
       options.backend = 'rapier-dynamic';
+      options.contactAdmitted = true;
       options.presentationOnly = presentationOnly;
       options.impactProfile = impactProfile;
       options.aGeneration = receipt.aGeneration;
@@ -2754,6 +2758,8 @@ function emitPhysicsImpact(bus, state, a, b, impulseMag, material, pos, options 
   const bKey = idKey(b.id);
   const payload = _impactPayload;
   payload.backend = String(options.backend || 'custom');
+  if (options.contactAdmitted === true) payload.contactAdmitted = true;
+  else delete payload.contactAdmitted;
   payload.tick = Number.isFinite(options.tick) ? Math.max(0, Math.trunc(options.tick)) : Math.max(0, Math.trunc(state && state.tick || 0));
   payload.aId = a.id;
   payload.bId = b.id;
