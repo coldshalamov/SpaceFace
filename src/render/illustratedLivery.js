@@ -2,6 +2,14 @@
 // texels receive pigment; authored coloured panels, markings, optics and machinery stay legible.
 // These are material uniforms, not shader variants or new texture sets.
 export const ILLUSTRATED_LIVERIES = Object.freeze({
+  pilot_kessler: Object.freeze({ hull: '#a78055', accent: '#64a6a2' }),
+  pilot_rook: Object.freeze({ hull: '#503b54', accent: '#d2ad60' }),
+  pilot_voss: Object.freeze({ hull: '#6b7955', accent: '#d28c4b' }),
+  pilot_hale: Object.freeze({ hull: '#6483a1', accent: '#d6c8a1' }),
+  pilot_mira: Object.freeze({ hull: '#a15450', accent: '#7fc6bf' }),
+  pilot_slate: Object.freeze({ hull: '#555f68', accent: '#dc8543' }),
+  pilot_drift: Object.freeze({ hull: '#66837e', accent: '#d3b884' }),
+  pilot_quinn: Object.freeze({ hull: '#8a6050', accent: '#c5aa63' }),
   hitch: Object.freeze({ hull: '#356b87', accent: '#53aaa3' }),
   courier: Object.freeze({ hull: '#289796', accent: '#d9b276' }),
   industrial: Object.freeze({ hull: '#c18a36', accent: '#589ba4' }),
@@ -25,6 +33,7 @@ export const ILLUSTRATED_LIVERIES = Object.freeze({
 
 export function illustratedLiveryForAsset(assetId = '') {
   const id = String(assetId).toLowerCase();
+  if (Object.hasOwn(ILLUSTRATED_LIVERIES, id)) return ILLUSTRATED_LIVERIES[id];
   if (/helios_span_dmc/.test(id)) return ILLUSTRATED_LIVERIES.foundry;
   if (/helios_span_mts|wasp_mts/.test(id)) return ILLUSTRATED_LIVERIES.meridian;
   if (/helios_span_reach/.test(id)) return ILLUSTRATED_LIVERIES.raider;
