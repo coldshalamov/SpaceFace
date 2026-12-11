@@ -2011,69 +2011,47 @@ export const save = {
       && typeof state.entities.get === 'function' && state.entities.get(state.playerId));
   },
 
-  /**
-   * Quota pressure escalation, per this file's own policy — a lost backup beats a lost save.
-   * Tier 1 evicts every `sf.recovery.*` backup (insurance copies, never primaries); tier 2 also
-   * drops the autosave primary, which is rolling insurance that the next trigger rewrites within
-   * seconds — a manual save the player just requested must outrank it. Deletions are mirrored to
-   * the shared store so a boot-time merge cannot resurrect them.
-   * @returns {number} bytes freed (approximate — measured pre-removal)
-   */
-  _evictForQuotaPressure({ includeAutosaveSlot = false, keepRecoverySlot = null } = {}) {
-    const doomed = [];
-    let freed = 0;
-    // FB-109 — one rollback always survives a quota pass. The write that triggered eviction is
-    // the freshest slot (its rotation just parked the previous save); when the caller cannot
-    // name one, fall back to the newest recovery-bearing slot the index knows. Never dropping
-    // the newest slot's primary AND recovery in the same pass keeps the end state loadable.
-    let keepRecoveryKey = keepRecoverySlot ? RECOVERY_PREFIX + keepRecoverySlot : null;
-    if (!keepRecoveryKey) {
-      try {
-        const merged = this._slotIndexWithFallback ? this._slotIndexWithFallback() : {};
-        let newestAt = null;
-        for (const slot in merged) {
-          const card = merged[slot];
-          if (!card || card.recoveryAvailable !== true) continue;
-          const at = Date.parse(card.savedAt || '') || 0;
-          if (newestAt == null || at >= newestAt) { newestAt = at; keepRecoveryKey = RECOVERY_PREFIX + slot; }
-        }
-      } catch (_) { /* index unreadable — fall through to the enumerated key below */ }
-    }
+  // Evict only copies backed by another verified generation. Restore every removed byte
+  // if the incoming write still cannot fit, and mirror tombstones only after it succeeds.
+  _evictForQuotaPressure({ includeAutosaveSlot = false, keepRecoverySlot = null } = {}, write) {
+    const removed = [];
+    const verified = (key) => {
+      const raw = localStorage.getItem(key);
+      return !!raw && !!(this._cachedPreparedEnvelope(raw) || this._prepareEnvelopeForWriter(raw))?.ok;
+    };
     try {
       const recoveries = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
         if (key && key.startsWith(RECOVERY_PREFIX)) recoveries.push(key);
       }
-      // A kept key must name a backup that exists — a stale index card or an already-
-      // sacrificed same-slot copy must not spend the keep on a dead key. Fall back to the
-      // last enumerated key: a deterministic survivor, never an all-or-nothing guess.
-      if (!keepRecoveryKey || !recoveries.includes(keepRecoveryKey)) {
-        keepRecoveryKey = recoveries[recoveries.length - 1] || null;
-      }
-      if (keepRecoveryKey === AUTOSAVE_RECOVERY_KEY && recoveries.includes(OLDER_AUTOSAVE_KEY)) {
-        const raw = localStorage.getItem(AUTOSAVE_RECOVERY_KEY);
-        const recovery = this._cachedPreparedEnvelope(raw) || this._prepareEnvelopeForWriter(raw);
-        if (!recovery.ok) keepRecoveryKey = OLDER_AUTOSAVE_KEY;
-      }
       for (const key of recoveries) {
-        if (key !== keepRecoveryKey) doomed.push(key);
+        if (key === RECOVERY_PREFIX + keepRecoverySlot) continue;
+        const slot = key === OLDER_AUTOSAVE_KEY ? AUTOSAVE_SLOT : key.slice(RECOVERY_PREFIX.length);
+        // An autosave may have two recovery generations. A verified primary is the
+        // authority for dropping either; absent that, retain both rather than risk the last.
+        if (!verified(LS_PREFIX + slot)) continue;
+        const raw = localStorage.getItem(key);
+        localStorage.removeItem(key);
+        removed.push([key, raw]);
       }
-      if (includeAutosaveSlot) doomed.push(LS_PREFIX + AUTOSAVE_SLOT);
-      for (const key of doomed) {
-        try {
-          const raw = localStorage.getItem(key);
-          this._removeBlobKey(key);
-          freed += raw ? raw.length : 0;
-        } catch (_) { /* removal raced or storage disabled — keep evicting the rest */ }
+      const autoKey = LS_PREFIX + AUTOSAVE_SLOT;
+      if (includeAutosaveSlot && (verified(AUTOSAVE_RECOVERY_KEY) || verified(OLDER_AUTOSAVE_KEY))) {
+        const raw = localStorage.getItem(autoKey);
+        if (raw != null) { localStorage.removeItem(autoKey); removed.push([autoKey, raw]); }
       }
-    } catch (_) { /* localStorage enumeration unavailable */ }
-    if (doomed.length) {
-      const patch = {};
-      for (const key of doomed) patch[key] = null;
-      this._queueSharedStoreMirror(patch);
+      if (!removed.length) return false;
+      write();
+    } catch (_) {
+      for (const [key, raw] of removed.reverse()) {
+        try { localStorage.setItem(key, raw); } catch (_) { /* storage became unavailable */ }
+      }
+      return false;
     }
-    return freed;
+    const patch = {};
+    for (const [key] of removed) { this._removeBlobKey(key); patch[key] = null; }
+    this._queueSharedStoreMirror(patch);
+    return true;
   },
 
   _readOlderAutosave(raws = null) {
@@ -2727,13 +2705,9 @@ export const save = {
           }
         }
         if (!fitted) {
-          this._evictForQuotaPressure({ keepRecoverySlot: slot });
-          try {
-            const t = nowMs();
-            this._setBlobKey(primaryKey, json);
-            storageMs = nowMs() - t;
-            fitted = true;
-          } catch (_) { /* keep escalating */ }
+          const t = nowMs();
+          fitted = this._evictForQuotaPressure({ keepRecoverySlot: slot }, () => this._setBlobKey(primaryKey, json));
+          storageMs += nowMs() - t;
         }
         if (!fitted) {
           if (previousPrepared?.ok) { try { this._setBlobKey(recoveryKey, previousRaw); recoveryGone = false; } catch (_) { /* recovery already spent */ } }
@@ -5662,22 +5636,15 @@ export const save = {
       // insurance, so it may never escalate to evicting another slot's primary the way a manual
       // save can. If the recovery sweep is not enough, this cycle's autosave simply fails; the
       // next trigger retries against whatever the manual save left behind.
-      if (error && error.name === 'QuotaExceededError' && this._evictForQuotaPressure({ keepRecoverySlot: AUTOSAVE_SLOT }) > 0) {
-        try {
-          this._setBlobKey(LS_PREFIX + AUTOSAVE_SLOT, snapshot.json);
-          const sliceMs = workNowMs() - started;
-          tx.primaryWritten = true;
-          tx.storageMs += sliceMs;
-          this._pushAutosaveSlice(tx, 'storage_write_primary', sliceMs);
-          this._scheduleAutosaveWork(() => this._autosaveReadback(job, snapshot, tx));
-          return true;
-        } catch (retryErr) {
-          const failureMs = workNowMs() - started;
-          tx.storageMs += failureMs;
-          this._pushAutosaveSlice(tx, 'storage_write_primary_error', failureMs);
-          const retryReason = retryErr && retryErr.name === 'QuotaExceededError' ? 'quota' : 'write_failed';
-          return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: retryReason });
-        }
+      if (error && error.name === 'QuotaExceededError'
+          && this._evictForQuotaPressure({ keepRecoverySlot: AUTOSAVE_SLOT },
+            () => this._setBlobKey(LS_PREFIX + AUTOSAVE_SLOT, snapshot.json))) {
+        const sliceMs = workNowMs() - started;
+        tx.primaryWritten = true;
+        tx.storageMs += sliceMs;
+        this._pushAutosaveSlice(tx, 'storage_write_primary', sliceMs);
+        this._scheduleAutosaveWork(() => this._autosaveReadback(job, snapshot, tx));
+        return true;
       }
       const failureMs = workNowMs() - started;
       tx.storageMs += failureMs;
