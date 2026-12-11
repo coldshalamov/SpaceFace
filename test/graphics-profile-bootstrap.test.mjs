@@ -31,11 +31,11 @@ const phoneEnvironment = {
   matchMedia: (query) => ({ matches: query === '(pointer: coarse)' }),
 };
 
-test('fresh phone profiles start at fixed 720p with Balanced effects', () => {
+test('fresh phone profiles start at fixed 1080p with Balanced effects', () => {
   const storage = storageWith(null);
   const state = createGameState(1);
   bootstrapProfileSettingsBeforeRegistry(state, storage, phoneEnvironment);
-  assert.equal(state.settings.video.resolution, 720);
+  assert.equal(state.settings.video.resolution, 1080);
   assert.equal(state.settings.video.qualityPreset, 'medium');
   assert.equal(state.settings.video.qualityMode, 'manual');
   assert.equal(state.settings.video.frameCap, 60);
@@ -51,7 +51,7 @@ test('a fresh tablet or UA-only mobile profile keeps the same Balanced default',
     matchMedia: (query) => ({ matches: query === '(pointer: coarse)' }) };
   const state = createGameState(2);
   bootstrapProfileSettingsBeforeRegistry(state, storageWith(null), tablet);
-  assert.equal(state.settings.video.resolution, 720);
+  assert.equal(state.settings.video.resolution, 1080);
   assert.equal(state.settings.video.qualityPreset, 'medium');
   assert.equal(state.settings.video.qualityMode, 'manual');
   assert.equal(state.settings.video.frameCap, 60);
@@ -164,7 +164,7 @@ test('legacy Balanced and Auto effects pin their saved picture and compatible fr
     assert.equal(video.bloom, false);
     assert.equal(video.particleQuality, 'low');
     assert.equal(video.frameCap, 30);
-    assert.equal(video.resolution, 720);
+    assert.equal(video.resolution, 1080);
   }
 });
 
@@ -172,7 +172,7 @@ test('explicit fixed resolution survives profile and save overlays independently
   const defaults = createGameState(42).settings;
   for (const resolution of [720, 1080, 'native']) {
     const profile = mergeProfileSettings(defaults,
-      { video: { resolution, qualityMode: 'manual', frameCap: 0, bloom: false } });
+      { video: { resolution, resolutionDefaultVersion: 1, qualityMode: 'manual', frameCap: 0, bloom: false } });
     const restored = mergeProfileSettings(profile, { video: { renderScale: 2, pixelRatioCap: 4, dynamicResolution: true } });
     assert.equal(restored.video.resolution, resolution);
     assert.equal(restored.video.frameCap, 0);
@@ -181,7 +181,7 @@ test('explicit fixed resolution survives profile and save overlays independently
     assert.equal(restored.video.resolution, resolution);
   }
   const malformed = mergeProfileSettings(defaults, { video: { resolution: '1080' } });
-  assert.equal(malformed.video.resolution, 720);
+  assert.equal(malformed.video.resolution, 1080);
 });
 
 test('max profile reaches full runtime values with no quality cap, then current restores', () => {
@@ -357,4 +357,17 @@ test('a profile that never chose its motion setting boots with full combat effec
   assert.equal(createGameState(12).settings.accessibility.motionPreference, 'full',
     'a fresh profile starts with full effects and carries the version');
   assert.equal(createGameState(12).settings.accessibility.motionDefaultVersion, GAME_MOTION_DEFAULT_VERSION);
+});
+
+
+test('old 720 profile migrates once and a later 720 choice survives the live bootstrap', () => {
+  const state = createGameState(44);
+  assert.equal(state.settings.video.resolution, 1080);
+  bootstrapProfileSettingsBeforeRegistry(state, storageWith(JSON.stringify({ settings: { video: { resolution: 720 } } })));
+  assert.equal(state.settings.video.resolution, 1080);
+  assert.equal(state.settings.video.resolutionDefaultVersion, 1);
+  state.settings.video.resolution = 720;
+  const next = createGameState(45);
+  bootstrapProfileSettingsBeforeRegistry(next, storageWith(JSON.stringify({ settings: state.settings })));
+  assert.equal(next.settings.video.resolution, 720);
 });

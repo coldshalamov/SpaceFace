@@ -629,10 +629,10 @@ export function createFrameCap({ vsync = true, displayHz = 60, apply } = {}) {
 }
 
 // ── world resolution (was render/worldResolution.js) ─────────────────────────────────────────
-export const DEFAULT_WORLD_RESOLUTION = 720;
+export const DEFAULT_WORLD_RESOLUTION = 1080;
 
 export function normalizeWorldResolution(value) {
-  return value === 1080 || value === 'native' ? value : DEFAULT_WORLD_RESOLUTION;
+  return value === 720 || value === 1080 || value === 'native' ? value : DEFAULT_WORLD_RESOLUTION;
 }
 
 // The canvas drawing buffer is the DISPLAY: CSS size x device pixel ratio, limited by the player's
