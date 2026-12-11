@@ -11,3 +11,5 @@
 - **Budget:** 25 minutes. **Seat:** zcode
 - **Depends on:** fh2-content-first-hour-swarm-returning-pilot
 - **Wave:** 2
+
+- 12-11 sim manager: live damage, shield and lock consumers require additional files; weapons.js is being edited by another agent, and the brief’s runsFinished field is absent (the settled count is records.lifetime.runs). Rebrief when those owners are clear.
