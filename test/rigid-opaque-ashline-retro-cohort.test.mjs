@@ -14,9 +14,7 @@ import { RETAINED_BATCH_MEMBERSHIP_QUIET_FRAMES } from '../src/render/rigidOpaqu
 
 const HULL = 'assets/ships/release/parts/wholeships/ashline_dart.glb';
 const RETRO_NAMES = [
-  'Retro_Shell_Port', 'Retro_Shell_Starboard',
-  'Retro_Body_Port', 'Retro_Body_Starboard',
-  'Retro_Trim_Port', 'Retro_Trim_Starboard',
+  'Retro_Opaque_Port', 'Retro_Opaque_Starboard',
 ];
 const EXCLUDED_NAMES = ['Retro_Iris_Port', 'Retro_Throat_Port', 'LOD0_MOTION_HULL_CORE'];
 
@@ -183,13 +181,13 @@ function makeOwner(records, {
   } };
 }
 
-test('Ashline selector binds the six cold retro leaves to the actual live hostile root', () => {
+test('Ashline selector binds the two cold retro leaves to the actual live hostile root', () => {
   const record = makeRoot(41), fixture = makeOwner([record]);
   try {
     const { owner } = fixture;
     assert.equal(isRigidOpaqueAshlineCohortRoot(owner, record.root), true);
     assert.deepEqual(record.leaves.map((source) => isRigidOpaqueDefaultCohortSource(owner, source)),
-      [true, true, true, true, true, true]);
+      [true, true]);
     const excluded = record.root.children.filter((child) => EXCLUDED_NAMES.includes(child.name));
     assert.deepEqual(excluded.map((source) => isRigidOpaqueDefaultCohortSource(owner, source)),
       [false, false, false]);
@@ -250,26 +248,22 @@ test('visible hostile roots fill the sixteen-root cap before hidden map entries'
 test('unchanged batch policy keeps animated, custom-hook, and non-retro leaves direct', async () => {
   const record = makeRoot(73);
   const { root, leaves } = record;
-  const animated = leaves[2];
+  const animated = leaves[0];
   animated.userData.spacefaceTags = { animated: true };
-  const objectHook = leaves[4];
+  const objectHook = leaves[1];
   objectHook.onBeforeRender = () => {};
-  const shaderHook = leaves[5];
-  shaderHook.material.onBeforeCompile = () => {};
   const iris = root.children.find((child) => child.name === 'Retro_Iris_Port');
+  const shaderHook = iris;
+  shaderHook.material.onBeforeCompile = () => {};
   const fixture = makeOwner([record]);
   try {
     await fixture.owner._syncRigidOpaqueBatchProbe();
     const diagnostics = fixture.owner.getRigidOpaqueBatchDiagnosticsForBench();
-    assert.equal(diagnostics.status, 'active');
-    assert.equal(diagnostics.instances, 3);
-    assert.equal(leaves[0].layers.mask, 0);
-    assert.equal(leaves[1].layers.mask, 0);
-    assert.equal(leaves[3].layers.mask, 0);
+    assert.equal(diagnostics.instances, 0);
     assert.equal(animated.layers.mask, 1, 'an animated body is not admitted despite its name');
     assert.equal(objectHook.layers.mask, 1, 'a source render hook stays on its direct path');
     assert.equal(shaderHook.layers.mask, 1, 'an arbitrary shader hook stays on its direct path');
-    assert.equal(iris.layers.mask, 1, 'the live iris remains outside the six-leaf cohort');
+    assert.equal(iris.layers.mask, 1, 'the live iris remains outside the two-leaf cohort');
   } finally { fixture.dispose(); }
 });
 

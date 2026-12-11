@@ -43,7 +43,7 @@ test('poolable retro metal is shared without sharing a ship’s heated hardware'
   const second = mount();
   const eligible = [];
   first.traverse((node) => { if (sharedRetroHardwareMaterial(node)) eligible.push(node); });
-  assert.equal(eligible.length, 6);
+  assert.equal(eligible.length, 2, 'one merged opaque mesh per side pools as shared hardware');
   for (const part of eligible) {
     const other = second.getObjectByName(part.name);
     const shared = sharedRetroHardwareMaterial(part);
@@ -54,6 +54,16 @@ test('poolable retro metal is shared without sharing a ship’s heated hardware'
     assert.equal(part.material.metalness, shared.metalness);
     assert.equal(part.geometry, other.geometry);
   }
+  for (const name of ['Retro_Opaque_Port', 'Retro_Opaque_Starboard']) {
+    const mesh = first.getObjectByName(name);
+    const colours = mesh.geometry.getAttribute('color');
+    assert.ok(colours && colours.count === mesh.geometry.getAttribute('position').count, name);
+    const seen = new Set();
+    for (let i = 0; i < colours.count; i += 1) {
+      seen.add([colours.getX(i), colours.getY(i), colours.getZ(i)].map((v) => v.toFixed(3)).join(','));
+    }
+    assert.equal(seen.size, 3, `${name}: shell, body and trim greys survive the merge`);
+  }
   for (const name of ['Retro_Throat_Port', 'Retro_Iris_Port']) {
     const one = first.getObjectByName(name);
     const two = second.getObjectByName(name);
@@ -62,7 +72,7 @@ test('poolable retro metal is shared without sharing a ship’s heated hardware'
   }
 });
 
-test('cached Wasp nozzles share four cross-ship pool keys with independent gimbals', () => {
+test('cached Wasp nozzles share the opaque/throat/iris cross-ship pool keys with independent gimbals', () => {
   const geometry = new THREE.BoxGeometry(1.72, 0.2, 0.75).translate(0, 0, 0.055);
   const skin = {
     bounds: { size: [1.72, 0.2, 0.75] },
@@ -88,7 +98,7 @@ test('cached Wasp nozzles share four cross-ship pool keys with independent gimba
   const actual = new THREE.Vector3();
   const expected = new THREE.Vector3();
   for (const side of ['Port', 'Starboard']) {
-    for (const part of ['Shell', 'Body', 'Trim', 'Throat', 'Iris']) {
+    for (const part of ['Opaque', 'Throat', 'Iris']) {
       const name = `Retro_${part}_${side}`;
       const mesh = cached.getObjectByName(name);
       const reference = separate.getObjectByName(name);
@@ -117,10 +127,10 @@ test('cached Wasp nozzles share four cross-ship pool keys with independent gimba
       }
     }
   }
-  assert.equal(oldKeys.size, 10);
-  assert.equal(keys.size, 6);
-  assert.notEqual(cached.getObjectByName('Retro_Shell_Port').geometry,
-    cached.getObjectByName('Retro_Shell_Starboard').geometry);
+  assert.equal(oldKeys.size, 6);
+  assert.equal(keys.size, 4);
+  assert.notEqual(cached.getObjectByName('Retro_Opaque_Port').geometry,
+    cached.getObjectByName('Retro_Opaque_Starboard').geometry);
   geometry.dispose();
 });
 
@@ -208,7 +218,7 @@ test('the paired mouths are physical hull parts, separated and mounted on every 
     assert.ok(portPivot && stbdPivot, `${id}: both pack pivots`);
     assert.equal(port.parent, portPivot, `${id}: port socket rides its pivot`);
     assert.equal(starboard.parent, stbdPivot, `${id}: starboard socket rides its pivot`);
-    assert.ok(portPivot.children.filter((c) => c.isMesh).length >= 4, `${id}: port pack is built`);
+    assert.equal(portPivot.children.filter((c) => c.isMesh).length, 3, `${id}: port pack is opaque+throat+iris`);
     assert.ok(port && starboard, `${id}: both physical mouth sockets`);
     assert.ok(portPivot.position.x > 0 && stbdPivot.position.x > 0, `${id}: bow-mounted`);
     assert.ok(portPivot.position.z < 0 && stbdPivot.position.z > 0, `${id}: separated sides`);
@@ -413,7 +423,7 @@ test('the pack bake is shared per hull record + engine profile, so wave spawns d
   };
   const a = packMeshes(mount('ship_wasp'));
   const b = packMeshes(mount('ship_wasp'));
-  assert.ok(a.length >= 10, 'five pack parts per side');
+  assert.equal(a.length, 6, 'three pack parts per side');
   assert.equal(a.length, b.length);
   for (let i = 0; i < a.length; i++) {
     assert.equal(a[i].geometry, b[i].geometry,
@@ -457,7 +467,7 @@ test('the pack bake is shared per hull record + engine profile, so wave spawns d
   attachRetroMounts(hullY, { data: { defId: 'ship_wasp' } });
   const mx = bare(hullX).filter((m) => m.geometry.userData.spacefaceSharedAsset);
   assert.equal(mx.length, 0, 'unmeasured hulls never enter the shared cache');
-  assert.ok(bare(hullY).length >= 10, 'unmeasured hulls still get a full pack');
+  assert.ok(bare(hullY).length >= 6, 'unmeasured hulls still get a full pack');
 });
 
 test('package records share the bake through their own subtree — the +29s wave-uploads path', () => {
@@ -488,7 +498,7 @@ test('package records share the bake through their own subtree — the +29s wave
   };
   const hullA = mountPackaged();
   const a = packMeshes(hullA);
-  assert.ok(a.length >= 10, 'packaged hull still gets the full two-pack hardware');
+  assert.equal(a.length, 6, 'packaged hull still gets the full two-pack hardware');
   const hullB = mountPackaged(
     // Hull B bolts a fat sibling beside the record subtree — a fitted mount. The shared bake
     // must ignore it: seats measure the authored body only.
