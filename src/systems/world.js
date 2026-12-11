@@ -130,6 +130,7 @@ import {
   findClearSpawnPoint, markFieldRockAtRest, resolveClearSpawnPos, spawnPointIsClear,
 } from './spawnClearance.js';
 import { planZoneSpawns, zoneAt, zoneThreat, zonesForSector } from '../data/sectorZones.js'; // named-zone purposeful spawning (WORLD_OVERHAUL_2_1)
+import { NINER_BASTION } from '../data/sectorVisualProfiles.js'; // the finite bastion owns its patrol role in its sector
 import {
   CERES_ACTIVITY_POCKETS,
   CERES_ACTIVITY_SECTOR_ID,
@@ -5280,7 +5281,9 @@ export const world = {
     // (so the SG-06 roster forms them up on the zone) instead of scattering singletons on random rings.
     // The ships are relocated onto believable zones, not multiplied. Sectors with no authored zones
     // keep the legacy ring path. `grant` (not `count`) caps how many we place, per the budget above.
-    const zonePlan = grant > 0 ? planZoneSpawns(sector.id, grant, sector.enemyLevel || [lvLo, lvHi], rng) : [];
+    const zonePlan = (grant > 0 ? planZoneSpawns(sector.id, grant, sector.enemyLevel || [lvLo, lvHi], rng) : [])
+      // The bastion owns the patrol-lawman role at Lane Customs: no untracked zone patrol there.
+      .filter((intent) => !this._isBastionAmbientRow(sector.id, intent.archetypeId));
     let spawned = 0;
     if (zonePlan.length) {
       const player = this.state.entities.get(this.state.playerId);
@@ -5329,8 +5332,8 @@ export const world = {
         }
       }
     } else if (grant > 0) {
-      const pool = this._enemyPool(sector);
-      for (let i = 0; i < grant; i++) {
+      const pool = this._enemyPool(sector).filter((t) => !this._isBastionAmbientRow(sector.id, t));
+      for (let i = 0; pool.length && i < grant; i++) {
         const typeId = pool[Math.floor(rng() * pool.length)];
         const level = Math.round(lvLo + (lvHi - lvLo) * (rng() * 0.6 + 0.4 * (1 - sec.security)));
         const pos = this._ambientEnemySpawnPos(sector, active, rng, wr);
@@ -5489,6 +5492,9 @@ export const world = {
         const ent = this.state.entities.get(id);
         if (!ent || ent.alive === false) continue;
         const d = ent.data || {};
+        // A pre-bastion save's untracked lawmen in the bastion sector are not adopted into
+        // the ambient cast — the finite bastion pool owns that role (no ambient refill).
+        if (this._isBastionAmbientRow(sectorId, d.enemyTypeId || d.enemyId || d.defId)) continue;
         this._stampAmbientSlot(ent, {
           typeId: d.enemyTypeId || d.enemyId || d.defId, level: d.level,
           factionId: ent.factionId, context: d.ai && d.ai.spawnContext,
@@ -5514,6 +5520,8 @@ export const world = {
     const slot = e && e.data && e.data.ambientSlot;
     if (!slot || typeof slot !== 'object') return;
     const sectorId = e.homeSectorId || e.data.homeSectorId;
+    // The bastion's patrol role is never an ambient vacancy: it does not refill ambiently.
+    if (this._isBastionAmbientRow(sectorId, slot.typeId)) return;
     const cast = this._ambientCastFor(sectorId, true);
     if (!cast) return;
     if (e.data._ambientVacancyNoted) return;
@@ -5548,6 +5556,12 @@ export const world = {
     const budget = this.helpers.spawnBudget;
     let arrived = 0;
     for (const v of due) {
+      // A vacancy in the bastion's patrol role (e.g. ledgered before this guard) is dropped,
+      // never backfilled: the garrison's wear stands until its own relief ships arrive.
+      if (this._isBastionAmbientRow(sector.id, v.typeId || this._enemyPool(sector)[0])) {
+        cast.vacancies.splice(cast.vacancies.indexOf(v), 1);
+        continue;
+      }
       const home = v.home && Number.isFinite(v.home.x) ? v.home : gates[0].pos;
       let gate = gates[0]; let best = Infinity;
       for (const g of gates) { const d = dist2(g.pos, home); if (d < best) { best = d; gate = g; } }
@@ -5664,6 +5678,14 @@ export const world = {
     active.enemies.push(ent.id);
     active.boss = { entityId: ent.id, poiId: bossPoi.id };
     return ent;
+  },
+
+  /** True when `typeId` is the Niner Bastion's own patrol role in the bastion's sector.
+   *  The bastion pool (systems/factions.js) is the sole, finite owner of that role there:
+   *  the ambient cast must never backfill it, or killing the picket would wear nothing down.
+   *  Ambient-only — ambush/interdiction pools (`_enemyPool`) are untouched. */
+  _isBastionAmbientRow(sectorId, typeId) {
+    return sectorId === NINER_BASTION.sectorId && typeId === NINER_BASTION.enemyTypeId;
   },
 
   _enemyPool(sector) {

@@ -677,16 +677,6 @@ export const factions = {
       budget.releaseEntity(p.id, victim);
     }
     if (this.bus) {
-      this.bus.emit('bastion:strengthChanged', {
-        bastionId: NINER_BASTION.id,
-        sectorId: NINER_BASTION.sectorId,
-        factionId: NINER_BASTION.factionId,
-        slotId,
-        strength: pool.strength,
-        maxStrength: NINER_BASTION.maxStrength,
-        nextReinforcementAt: pool.nextReinforcementAt,
-        t: Number(state.simTime) || 0,
-      });
       this.bus.emit('toast', {
         text: `Niner Bastion picket down — ${pool.strength} of ${NINER_BASTION.maxStrength} ships left`,
         kind: 'warn',
@@ -695,10 +685,13 @@ export const factions = {
     }
   },
 
-  /** One relief cycle: when the hourly timer lapses, the oldest dead slot revives. If the
-   *  player is inside the sector the replacement body arrives through the Tethys gate (a
-   *  visible, interceptable approach); away from the sector only the pool advances and the
-   *  body materializes at its berth on the next visit. */
+  /** One relief cycle: when the hourly timer lapses, the oldest dead slot is owed a relief.
+   *  The slot revives ONLY when a body actually spawns — in sector that spawn is through the
+   *  Tethys gate (a visible, interceptable approach), and the toast rides that same success.
+   *  Away from the sector the clock keeps running but the slot stays dead and owed: on return
+   *  the owed relief takes the same gate path, never a silent berth pop (the dead slot is
+   *  skipped by the garrison sync). A denied spawn leaves the slot dead and the timer due,
+   *  so the next tick retries — strength and toast never claim a ship that does not exist. */
   _tickBastionReinforcement(state, pool) {
     if (pool.strength >= NINER_BASTION.maxStrength) {
       pool.nextReinforcementAt = null;
@@ -710,34 +703,21 @@ export const factions = {
       return;
     }
     if (now < pool.nextReinforcementAt) return;
+    if (!this._bastionInSector(state)) return; // relief stays owed until the player returns
     const slot = pool.slots.find((s) => !s.alive);
     if (!slot) { pool.nextReinforcementAt = null; return; }
+    const body = this._spawnBastionShip(state, slot, 'gate');
+    if (!body) return; // spawn denied: slot stays dead, timer stays due, retry next tick
     slot.alive = true;
     pool.strength = pool.slots.filter((s) => s.alive).length;
     pool.nextReinforcementAt = pool.strength < NINER_BASTION.maxStrength
       ? now + NINER_BASTION.reinforcementIntervalS : null;
     if (this.bus) {
-      this.bus.emit('bastion:strengthChanged', {
-        bastionId: NINER_BASTION.id,
-        sectorId: NINER_BASTION.sectorId,
-        factionId: NINER_BASTION.factionId,
-        slotId: slot.id,
-        strength: pool.strength,
-        maxStrength: NINER_BASTION.maxStrength,
-        nextReinforcementAt: pool.nextReinforcementAt,
-        reinforced: true,
-        t: now,
+      this.bus.emit('toast', {
+        text: `A relief picket is coming through the Tethys gate — Niner Bastion back to ${pool.strength} ships`,
+        kind: 'info',
+        ttl: 6,
       });
-    }
-    if (this._bastionInSector(state)) {
-      this._spawnBastionShip(state, slot, 'gate');
-      if (this.bus) {
-        this.bus.emit('toast', {
-          text: `A relief picket is coming through the Tethys gate — Niner Bastion back to ${pool.strength} ships`,
-          kind: 'info',
-          ttl: 6,
-        });
-      }
     }
   },
 

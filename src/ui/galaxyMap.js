@@ -117,6 +117,7 @@ import { chartFilingBounty, normalizeChartFiling } from '../data/surveyCharts.js
 import { mapFactionPresenceNodes } from '../data/factionPresence.js';
 import { sectorSignalFor, forecastTransitFor } from '../systems/sectorSim.js';
 import { ninerBastionReadout } from '../systems/factions.js';
+import { NINER_BASTION } from '../data/sectorVisualProfiles.js';
 import { isHostileToPlayer } from '../systems/scanner.js';
 import { kesslerScaleWaypoint } from '../systems/kesslerScaleWorksite.js';
 import { conflictPairsForSector, CONTESTED_SECTOR_BY_PAIR } from '../data/conflictZones.js';
@@ -7346,7 +7347,7 @@ _stepAnimation(now) {
     // as a plain ship count here — how many are left, and when the next relief is due.
     const bastion = ninerBastionReadout(state, sectorId);
     const bastionLine = bastion
-      ? `${bastion.strength}/${bastion.maxStrength} ships left${bastion.reinforcementInS != null ? ` · relief in ${Math.max(1, Math.ceil(bastion.reinforcementInS / 25))} h` : ''}`
+      ? `${bastion.strength}/${bastion.maxStrength} ships left${bastion.reinforcementInS != null ? ` · relief in ${Math.max(1, Math.ceil(bastion.reinforcementInS / NINER_BASTION.reinforcementIntervalS))} h` : ''}`
       : null;
     const ecologyHazards = ecology && ecology.hazards && ecology.hazards.types && ecology.hazards.types.length
       ? ecology.hazards.types.map((type) => mapIdWords(String(type))).join(', ')
