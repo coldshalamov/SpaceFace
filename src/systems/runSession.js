@@ -8,6 +8,7 @@
 // the credits).
 // Golden-safety: every handler is a strict no-op when state.run is absent or malformed.
 
+import { ADVENTURE_EPISODES } from '../data/adventureEpisodes.js';
 import {
   RUN_OUTCOMES,
   canTransition,
@@ -50,7 +51,7 @@ import { isSwarmRuleset } from './survivalSwarm.js';
 import { SWARM_BOSS_FIRST } from '../data/swarmMode.js';
 import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
-import { isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX, swarmComboById, swarmComboNeedsMet } from '../data/swarmRanks.js';
+import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX, swarmComboById, swarmComboNeedsMet } from '../data/swarmRanks.js';
 import {
   SWARM_LEGENDARY_RECORD_KIND,
   SWARM_TUMBLER_OFFER,
@@ -281,6 +282,7 @@ export const runSession = {
     this._unsubs.push(this.bus.on('pilot:xpEarned', (payload) => this.awardAdventureXp(payload)));
     this._unsubs.push(this.bus.on('pilot:nodeRequested', (payload) => this.takeAdventureNode(payload && payload.nodeId)));
     this._unsubs.push(this.bus.on('pilot:respecRequested', () => this.respecAdventurePilot()));
+    this._unsubs.push(this.bus.on('episode:cleared', (payload) => this.grantEpisodeRank(payload)));
     this._unsubs.push(this.bus.on('game:exitToMenu', (payload) => this._onExitToMenu(payload)));
     // save:restoring fires first (before save:loaded). Reset here so a loaded Adventure
     // save cannot inherit a live Survival run and suppress campaign autosaves forever.
@@ -1020,6 +1022,21 @@ export const runSession = {
         ttl: 4,
       });
     }
+    return true;
+  },
+
+  /** Settle a cleared episode once, through the Adventure pilot's fitted-rank owner. */
+  grantEpisodeRank(payload) {
+    if (!this._adventureDoorOpen()) return false;
+    const row = ADVENTURE_EPISODES.find((episode) => episode.id === payload?.id);
+    const receipt = this.state.missions?.episodes?.[row?.id];
+    if (!row?.rewardItemId || !receipt || receipt.clearedAt == null || receipt.rankRewarded) return false;
+    const pilot = normalizeAdventurePilot(this.state.player.pilot);
+    const id = Object.keys(SWARM_RANK_TRAITS).find((key) => SWARM_RANK_TRAITS[key] === row.rewardItemId);
+    if (!id) return false;
+    pilot.fitted[id] = Math.min(swarmRankCapFor(id), (pilot.fitted[id] || 0) + 1);
+    this.state.player.pilot = normalizeAdventurePilot(pilot);
+    receipt.rankRewarded = true;
     return true;
   },
 

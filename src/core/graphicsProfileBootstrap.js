@@ -7,6 +7,7 @@ import {
   normalizeVideoBrightness, normalizeWorldResolution, qualityModeForVideo,
 } from './videoSettingsDefaults.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
+import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 
 export const PROFILE_SETTINGS_KEY = STORAGE_KEYS.profileKey;
 export const MASSLINE_BINDING_PROFILE_SPACE = 'space-v1';
@@ -31,7 +32,7 @@ export function readProfileSettings(storage = globalThis.localStorage) {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || !isPlainObject(parsed.settings)) return null;
-    return clonePlain(parsed.settings);
+    return applyFirstHourDefaults('profile', clonePlain(parsed.settings));
   } catch {
     return null;
   }

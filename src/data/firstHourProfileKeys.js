@@ -17,6 +17,7 @@
 
 const SEED_ROWS = Object.freeze([
   Object.freeze({ key: 'completedFirstHour', store: 'profile', default: false }),
+  Object.freeze({ key: 'bestSwarmBuild', store: 'profile', default: Object.freeze({ name: '', score: 0, pending: false }) }),
   Object.freeze({ key: 'runsStarted', store: 'crucible_meta', default: 0 }),
   Object.freeze({
     key: 'verbsDone',

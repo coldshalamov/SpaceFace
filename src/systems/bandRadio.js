@@ -12,6 +12,7 @@ import { entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { conflictPressureForSector } from '../data/conflictZones.js';
 import { isCivilianEntity } from '../combat/stuntContracts.js';
 import {
+  staticSwarmBuildLine,
   BAND_BEARING_TEMPLATE,
   BAND_CHANNEL_BY_ID,
   BAND_EVENT_KEYS,
@@ -569,6 +570,15 @@ export const bandRadio = {
     };
     this._listen('traffic:nearMiss', onNearMiss);
     this._listen('traffic:nearMissPlant', onNearMiss);
+    this._listen('dock:docked', () => {
+      const build = this.state.settings?.bestSwarmBuild;
+      if (build?.pending && typeof build.name === 'string' && build.name) {
+        if (this._say(staticSwarmBuildLine(build.name), 'the_static')) {
+          build.pending = false;
+          this.bus.emit('band:swarmBuildAnnounced', { name: build.name });
+        }
+      }
+    });
     for (const event of ['freight:loss', 'mission:completed', 'dock:docked', 'warrant:hunterDisabled', 'entity:killed', 'career:ladder:completed', 'line:classChanged', 'player:death', 'pitborn:cullSettled', 'heat:changed', 'band:lostWantedSearch',
       // Lane Nine plant receipts (the emitting plant owns the verdict) + composed receipts
       // from plantsRadioObserver + the yard/law/line seams the rows read.

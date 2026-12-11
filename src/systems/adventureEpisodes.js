@@ -13,8 +13,7 @@
 // the healer normalizeFirstHourMissionRows in missions.js wraps) and
 // `episode:cleared { id, clearedAt, name, rewardCr, kilnLine }` is emitted. The ring never
 // re-arms for a cleared episode in that save. The missions settle listener pays the row's
-// posted purse on that event and speaks the row's Kiln line; the rank-1 reward item stays
-// with god-build-bridge, which will grant it on the same event.
+// posted purse and speaks the row's Kiln line; runSession grants the fitted rank on that event.
 //
 // Pure simulation: no Three.js, no DOM, no Math.random, no wall clock — placement is a
 // deterministic function of the player/site geometry, timing reads state.simTime. Called from

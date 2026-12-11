@@ -6,6 +6,10 @@
 import { hash32 } from '../core/rng.js';
 import { FLAVOR_PACKS } from './flavor/index.generated.js';
 
+export function staticSwarmBuildLine(name) {
+  return { id: 'swarm-build', text: `Heard on the Pit loop: ${name}.` };
+}
+
 export const BAND_PACK = FLAVOR_PACKS.band;
 if (!BAND_PACK || BAND_PACK.kind !== 'radio_scripts') {
   throw new Error('A1 Band requires the canonical V2 radio_scripts flavor pack.');

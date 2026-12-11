@@ -1416,7 +1416,7 @@ const BRIDGE_EVENTS = [
   'presentation:cameraCue', 'presentation:caption', 'audio:cue', 'alert',
   'camera:shake', 'presentation:cueApplied', 'sector:enter', 'swarm:arenaEntered', 'cargo:changed',
   'survivalArena:stormWarning', 'survivalArena:stormResolve', 'survivalArena:stormCancel',
-  'automation:fleetChanged', 'combat:chainKill', 'comms:log', 'run:resultsReady',
+  'automation:fleetChanged', 'combat:chainKill', 'comms:log', 'run:resultsReady', 'band:swarmBuildAnnounced',
   'breakwaterSpur:offer', 'breakwaterSpur:close', 'breakwaterSpur:receipt', 'breakwaterSpur:cue',
   'cinderglassJob:offer', 'cinderglassJob:view', 'cinderglassJob:servicePrompt', 'cinderglassJob:fact', 'cinderglassJob:refused', 'cinderglassJob:serviceEnd', 'cinderglassJob:close',
 ];

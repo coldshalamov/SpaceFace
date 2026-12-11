@@ -35,9 +35,7 @@ function deepFreeze(value) {
 // composeEncounter: four rushers (the Wasp-class rusher, formation `river`), one strafing raider,
 // and the champion — one wall-job hull (bruiser_brawler) carrying the `shielded` affix from
 // swarmThreats.js, nameplate "Yard Foreman". Six hulls in all. Pay 1,400 cr, above the Hitch
-// chain's 840 top step (a fight outranks a haul). `rewardItemId` stays null for now: the rank-1
-// item grant on `episode:cleared` belongs to god-build-bridge, whose item ids are not landed yet,
-// so this row claims no item it cannot name.
+// chain's 840 top step (a fight outranks a haul). The reward is a rank of the shared +1 Shot primitive.
 export const ADVENTURE_EPISODES = deepFreeze([
   {
     id: 'episode_yard_raid',
@@ -54,7 +52,7 @@ export const ADVENTURE_EPISODES = deepFreeze([
     },
     champion: { enemyId: 'bruiser_brawler', affixId: 'shielded', name: 'Yard Foreman' },
     kilnLine: 'Raiders in my scrap. Keep the plate, ruin the rest.',
-    rewardItemId: null,
+    rewardItemId: 'mod_twin_mount',
     rewardCr: 1400,
     requires: [],
   },
@@ -69,7 +67,7 @@ export const ADVENTURE_EPISODES = deepFreeze([
   // one seize hull (tether_control_raider, the wrangler that grabs you with a line) carrying the
   // `rider` affix from swarmThreats.js ("rides the room current"), nameplate "Sluice Warden".
   // Six hulls in all. Pay 2,200 cr, above the yard raid's 1,400: the second fight outranks the
-  // first. `rewardItemId` stays null for the same reason as episode one above.
+  // first. The reward is a rank of the shared Bounce primitive.
   {
     id: 'episode_sluice_run',
     name: 'The Cinder Sluice run',
@@ -85,7 +83,7 @@ export const ADVENTURE_EPISODES = deepFreeze([
     },
     champion: { enemyId: 'tether_control_raider', affixId: 'rider', name: 'Sluice Warden' },
     kilnLine: 'The river keeps the change. Make it keep them.',
-    rewardItemId: null,
+    rewardItemId: 'mod_bank_shot',
     rewardCr: 2200,
     requires: ['episode_yard_raid'],
   },

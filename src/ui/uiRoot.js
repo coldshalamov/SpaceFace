@@ -11,6 +11,10 @@
 // is missing or throws on import/register does NOT break the HUD or the other screens.
 
 import { createScreenManager } from './screenManager.js';
+import { pickBuildName, SWARM_BUILD_NAMES } from '../data/swarmRanks.js';
+import { SWARM_RULESET } from '../data/swarmMode.js';
+import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
+import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { refreshDueAvoidRects } from './hudAvoidRects.js';
 import { pumpUiFrame } from './uiFrameClock.js';
 import { commitDockedUiState } from './dockStateCommit.js';
@@ -1622,7 +1626,28 @@ export const ui = {
     // Reset the one-shot gate when a new game starts or a save loads (a loaded save is alive again).
     // CRUCIBLE (PQ-133 CRU-018): results open for BOTH endings — a death (run:ended) and a
     // victory (a terminal phase transition, which emits no run:ended).
+    this.bus.on('band:swarmBuildAnnounced', ({ name } = {}) => {
+      const build = this.state.settings?.bestSwarmBuild;
+      if (!build || build.name !== name) return;
+      this.state.settings.bestSwarmBuild = { ...build, pending: false };
+      laneWriteSetting(this.state, 'settings.bestSwarmBuild', this.state.settings.bestSwarmBuild);
+      this.bus.emit('settings:changed', { section: null, key: 'bestSwarmBuild' });
+    });
     this.bus.on('run:resultsReady', (payload) => {
+      const settings = this.state.settings;
+      const run = this.state.run;
+      if (settings && run?.kind === 'survival' && payload?.ruleset === SWARM_RULESET && payload?.outcome !== 'aborted') {
+        const rankedName = pickBuildName(run);
+        const name = rankedName !== SWARM_BUILD_NAMES.bare ? rankedName : payload.buildName;
+        if (typeof name === 'string' && name) {
+          const previous = applyFirstHourDefaults('profile', settings).bestSwarmBuild;
+          const score = Math.max(0, Math.floor(Number(payload.score) || 0));
+          settings.bestSwarmBuild = !previous.name || score > previous.score
+            ? { name, score, pending: true } : { ...previous, pending: true };
+          laneWriteSetting(this.state, 'settings.bestSwarmBuild', settings.bestSwarmBuild);
+          this.bus.emit('settings:changed', { section: null, key: 'bestSwarmBuild' });
+        }
+      }
       // A direct Main Menu abort still leaves immediately. Explicit End run waits for this
       // authoritative debrief, as does a wave-build failure that needs a visible explanation.
       if (payload && payload.outcome === 'aborted'
