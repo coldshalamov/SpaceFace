@@ -987,13 +987,6 @@ function marketTradeBriefHtml({ state, sid, def, buy, sell, avg, demandWord: dem
     + `</dl></section>`;
 }
 
-// The docked chart says "fresh quote" from the live feed in renderStage.
-// Opening the market restamps seenAt, so a word computed only from that
-// stamp was a constant. Survey packets are labeled separately.
-export function quoteAgeWord(_state, _sid, _commodityId) {
-  return '';
-}
-
 function marketDecisionHtml(state, stationId) {
   if (!stationId) return '';
   // Repair is the hub's Service strip, not a card on the exchange (08_INTERFACE §7).

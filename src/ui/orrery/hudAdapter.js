@@ -18,7 +18,7 @@
 import { HEAT_AMBER_BAND, weaponHeatSummary, weaponHeatSlots } from '../weaponHeat.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
 import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, powerKeyLabel, readRailModel, RAIL_SLOTS, railSlotTip, telekinesisFill, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
-import { GAMEPAD_VERB_ALIASES, gamepadGlyphForName, resolveGamepadBindings } from '../../systems/gamepad.js';
+import { gamepadGlyphForAction } from '../bindings.js';
 import { createArsenalPresentation, readArsenalBindings } from '../../data/arsenalPresentation.js';
 import { masslineInstrumentReadout } from '../hudAttention.js';
 import { isSwarmGlass } from '../swarmGlass.js';
@@ -167,20 +167,6 @@ function readClusterBindings(state) {
   return bindings;
 }
 
-// CONTROLLER-1: when the pad was the last device used, a power tile prints the pad glyph instead
-// of the keyboard key — and back again the moment a key or the mouse moves. The resolved pad map
-// follows the player's remaps, and the face register follows their glyph set.
-function padSlotGlyph(state, action) {
-  if (!action || !(state && state.input && state.input.promptDevice === 'gamepad')) return '';
-  const map = resolveGamepadBindings(state.settings);
-  const padAction = GAMEPAD_VERB_ALIASES[action] || action;
-  const name = map && map[padAction] && map[padAction][0];
-  if (!name) return '';
-  const glyphSet = state.settings && state.settings.controls && state.settings.controls.gamepad
-    ? state.settings.controls.gamepad.glyphSet : undefined;
-  return gamepadGlyphForName(name, glyphSet) || '';
-}
-
 // One presentation reader per game state: its static part (text, glyphs, key labels) is cached on the
 // fitting / mode / binding signature, so the slow HUD clock only recomputes readiness.
 const PRESENTATION = new WeakMap();
@@ -237,7 +223,7 @@ function readTelekinesisEntry(state, fallbackKey) {
   const device = state && state.input && state.input.promptDevice;
   // The pad chord (LB + X) and the phone's touch key come from the same device register the other
   // tiles print; the keyboard reads the fixed right mouse seat.
-  const key = padSlotGlyph(state, TK_SLOT.action) || (device === 'touch' ? 'TAP' : (powerKeyLabel(state, 'telekinesis') || fallbackKey || TK_SLOT.fallback));
+  const key = (device === 'gamepad' ? gamepadGlyphForAction(TK_SLOT.action) : '') || (device === 'touch' ? 'TAP' : (powerKeyLabel(state, 'telekinesis') || fallbackKey || TK_SLOT.fallback));
   const phase = state && state.player && state.player.telekinesis ? state.player.telekinesis.phase : null;
   const entry = {
     state: cooling ? 'cooldown' : 'ready', key, arsenalId: '', iconOnly: false, lead: true, ready: fill, label: TK_SLOT.name,
@@ -289,7 +275,8 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
       : (SLOT_ARSENAL[slot.index] || '');
     const kbLabel = labels[slot.index] || '';
     // CONTROLLER-1: the pad's last-used state swaps the printed key for its glyph, on every tile.
-    const padLabel = padSlotGlyph(state, slot.action);
+    const padLabel = (state && state.input && state.input.promptDevice === 'gamepad' && slot.action)
+      ? gamepadGlyphForAction(slot.action) : '';
     const slotKeyLabel = padLabel || kbLabel || MOUSE_ACTION_LABELS[slot.action] || '';
     const entry = {
       state: st,
@@ -304,9 +291,7 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
       const ms = Math.max(0, Number(r.cooldownMs) || 0);
       entry.cooldownSec = ms > 0 ? Math.max(1, Math.ceil(ms / 1000)) : 0;
     }
-    const unlockedMap = state?.player?.unlockedPowers;
-    const powerLockedOut = !!(copy && unlockedMap && unlockedMap[copy.power] === false);
-    if (r.absent === true || r.unowned === true || powerLockedOut) entry.hidden = true;
+    if (r.absent === true || r.unowned === true) entry.hidden = true;
 
     const canHold = slot.index < 1 || slot.index > 5 || powerUsesReleasePreview(state, slot.action);
     const isHeld = canHold && ((held && VERB_TO_SLOT[held] === slot.index)

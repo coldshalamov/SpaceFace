@@ -13,7 +13,7 @@ import { COMMODITIES } from '../src/data/commodities.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { economy } from '../src/systems/economy.js';
 import { predictPriceCurve, regimeLabel } from '../src/systems/economyCycles.js';
-import { quoteAgeWord, resolveDockStationType } from '../src/ui/station/screens/market.js';
+import { resolveDockStationType } from '../src/ui/station/screens/market.js';
 import { marketQuoteHtml } from '../src/ui/views/marketPresentation.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -63,8 +63,9 @@ function lastTenMinutes(entry, nowS) {
   return windowed.length ? windowed : points.slice(-40);
 }
 
-function liveQuoteAge(state) {
-  return quoteAgeWord(state, 'station_ceres', IRON.id);
+function liveQuoteAge() {
+  // The market paints no quote-age word; the inspector's quoteAge stays empty.
+  return '';
 }
 
 function inspectorHtml(state, { saleQty = 1 } = {}) {
@@ -174,7 +175,6 @@ test('docked Ceres inspector does not paint a leftover quote-age word', () => {
   state.simTime = 2000;
   econ.snapshotIntel('station_ceres');
   const { html } = inspectorHtml(state);
-  assert.equal(quoteAgeWord(state, 'station_ceres', IRON.id), '');
   assert.doesNotMatch(html, /data-quote-age/);
   assert.doesNotMatch(html, /fresh quote|stale quote/);
   sim.dispose();
@@ -185,8 +185,9 @@ test('Orbital market screen paints leftover cone from leftover predictPriceCurve
   const marketSrc = readFileSync(join(ROOT, 'src/ui/station/screens/market.js'), 'utf8');
   assert.match(marketSrc, /predictPriceCurve\(state,\s*sid,\s*r\.id\)/);
   assert.match(marketSrc, /priceHistorySeries\(/);
-  assert.match(marketSrc, /regimeLabel\(/);
-  assert.match(marketSrc, /quoteAgeWord\(/);
+  // The regime word is painted by the driver presenter the screen feeds, not by market.js itself.
+  const presenterSrc = readFileSync(join(ROOT, 'src/ui/marketDriverPresenter.js'), 'utf8');
+  assert.match(presenterSrc, /regimeLabel\(/);
   assert.match(
     marketSrc,
     /producedBy:\s*def\.producedBy,\s*consumedBy:\s*def\.consumedBy,\s*stationType:\s*resolveDockStationType\(state\)/,
