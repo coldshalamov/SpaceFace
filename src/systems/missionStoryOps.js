@@ -1908,7 +1908,7 @@ export const missionStoryOps = {
   // Presentation-only shadow: the sample's latch starts the escort on the live flight path.
   story_spawn_escort(state) {
     const mission = (state.missions?.active || []).find(m => m?.storyTag === CONTRACT_47A_B0_TAG && m.status === 'active');
-    if (!mission || !mission.params?.sampleRecovered) return;
+    if (!mission || (!mission.params?.sampleRecovered && mission.params?.blackLineTug?.phase !== 'pulling')) return;
     const player = state.entities?.get(state.playerId);
     if (!player?.pos) return;
     let escort = this._blackLineEscortId != null ? state.entities.get(this._blackLineEscortId) : null;
@@ -1916,6 +1916,8 @@ export const missionStoryOps = {
     if (!escort) {
       const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x: player.pos.x + 240, z: player.pos.z + 160 });
       spec.team = 2;
+      spec.mass = (Number(player.mass) || Number(player.physicsBody?.mass) || 1) * 1.4;
+      if (spec.physicsBody) spec.physicsBody.mass = spec.mass;
       spec.data.ai.passive = true;
       spec.data.ai.activity = { kind: 'escort', targetId: player.id };
       spec.data.weapons = [];
@@ -1928,6 +1930,18 @@ export const missionStoryOps = {
       this.bus.emit('comms:popup', { sender: 'LANE TRAFFIC', category: 'story', ttl: 7,
         text: 'Unidentified ship on your line. It is keeping its distance.' });
       this._refreshTrackedMissionNav(mission);
+    }
+    const sample = this._contract47aSampleBody(mission);
+    const phase = this._stepBlackLineTug(state, mission, escort, player, sample);
+    if (sample && phase === 'approaching') {
+      steerIntentToward(escort, sample.pos.x, sample.pos.z, 100);
+      return;
+    }
+    if (sample && (phase === 'pulling' || phase === 'lost')) {
+      const dx = escort.pos.x - sample.pos.x, dz = escort.pos.z - sample.pos.z;
+      const length = Math.hypot(dx, dz) || 1;
+      steerIntentToward(escort, escort.pos.x + dx / length * 400, escort.pos.z + dz / length * 400, 20);
+      return;
     }
     const angle = player.rot || 0;
     steerIntentToward(escort, player.pos.x - Math.cos(angle) * 200 - Math.sin(angle) * 150,

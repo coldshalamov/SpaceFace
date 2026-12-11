@@ -1,3 +1,4 @@
+import { applyCounterplayPhysical } from '../ai/counterplay/adapterPatch.js';
 import { registryWritContact, registryWritCustody, registryWritForce } from '../missions/registryWrit.js';
 import { isSlateCore, slateCoreAtReceiver, prepareSlateReceipt } from '../missions/slateCoreWorksite.js';
 import { isWeighingOperation, isWeighingCasualty } from '../missions/weighingWorksite.js';
@@ -74,6 +75,52 @@ function ropeDeliverStageFor(m) {
 }
 
 export const missionObjectiveOps = {
+  // The shadow uses the same physical latch as the counterplay raider. The mission owns
+  // the contest clock; the attachment service owns the rope and its physics.
+  _stepBlackLineTug(state, mission, escort, player, sample) {
+    const now = Number(state.simTime) || 0;
+    const tug = mission.params.blackLineTug || (mission.params.blackLineTug = { phase: 'watching', since: now });
+    if (tug.phase === 'won' || tug.phase === 'lost') return tug.phase;
+    if (!sample || !player.pos || !escort.pos) return 'watching';
+    const towing = state.player?.tether?.active && state.player.tether.targetId === sample.id;
+    if (!towing && (tug.phase === 'watching' || tug.phase === 'approaching')) return 'watching';
+    if (tug.phase === 'watching' && now - tug.since < 3) return 'watching';
+    const ctx = { state, bus: this.bus, helpers: this.helpers, registry: this.registry };
+    if (tug.phase === 'watching' || tug.phase === 'approaching') {
+      tug.phase = 'approaching';
+      const result = applyCounterplayPhysical({ ctx, entity: escort,
+        sensed: [{ id: sample.id, role: 'prize' }],
+        decision: { verb: { kind: 'latch', targetRole: 'prize', maxRange: 180, restScale: 0.9 } } });
+      if (!result.ok) return 'approaching';
+      tug.phase = 'pulling';
+      tug.lineId = result.attachment.id;
+      tug.startedAt = now;
+      tug.lastAt = now;
+      tug.leadingFor = 0;
+    }
+    const line = state.combat?.attachments?.byId?.[tug.lineId];
+    if (!line || line.state !== 'active') {
+      tug.phase = 'won';
+    } else {
+      const pull = (hull, mass) => {
+        const dx = hull.pos.x - sample.pos.x, dz = hull.pos.z - sample.pos.z;
+        const length = Math.hypot(dx, dz);
+        return length ? mass * (Math.cos(hull.rot || 0) * dx + Math.sin(hull.rot || 0) * dz) / length : 0;
+      };
+      const mass = Math.max(0, Number(player.mass) || Number(player.physicsBody?.mass) || 1);
+      const elapsed = Math.max(0, now - tug.lastAt);
+      tug.lastAt = now;
+      tug.leadingFor = towing && pull(player, mass) > pull(escort, mass * 1.4) ? tug.leadingFor + elapsed : 0;
+      if (tug.leadingFor >= 20) tug.phase = 'won';
+      else if (now - tug.startedAt >= 20) tug.phase = 'lost';
+    }
+    if (tug.phase === 'won' || tug.phase === 'lost') {
+      if (tug.phase === 'won' && line?.state === 'active') applyCounterplayPhysical({ ctx, entity: escort,
+        decision: { verb: { kind: 'cut', attachmentId: tug.lineId } } });
+      this.bus.emit(`tug:${tug.phase}`, { missionId: mission.id, playerId: player.id, escortId: escort.id, targetId: sample.id });
+    }
+    return tug.phase;
+  },
   // =========================================================================================
   // OBJECTIVE TRACKING (event resolvers)
   // =========================================================================================
