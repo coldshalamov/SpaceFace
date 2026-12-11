@@ -10,6 +10,14 @@ wired in** (AGENTS.md).
 
 ## Lead notes (newest first; they override everything below)
 
+- **12-11 owner, within 2 seconds of play: "it's obviously screwed up."** Two faults shipped unseen: the
+  default steering flew the ship at the pointer (fixed at 85458c9df45: Pilot is the default, keyboard flies and
+  mouse aims), and the Adventure door started a game with no Continue/New/Load choice
+  (`fh2-fix-adventure-door-chooser`). Rule: **once per landed batch, someone plays the ordinary route for one
+  minute and looks**: title, then each door, from a profile WITH a save and one without, the first 30 seconds of
+  flight with keyboard and mouse. Use the in-app browser preview (`.claude/launch.json`, `sf-verify`) or the
+  Electron launcher; no capture campaign, just eyes. Tests and stills never replace this. The pointer is never a
+  flight-direction control in any scheme the game defaults to.
 - **12-11 checkpoint (lead stops here).** State at the stop: 476 jobs landed and 231 open. The 12-10 release is
   live on Vercel. Master is newer, pushed, and not deployed.
   - **First, if still open:**
