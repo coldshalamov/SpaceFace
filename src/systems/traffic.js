@@ -114,6 +114,7 @@ import {
 } from '../data/laneContacts.js';
 import { ASTEROIDS } from '../data/mining.js';
 import { massline2Flag } from '../data/featureFlags.js';
+import { trafficRoleRadioFor } from '../data/barks.js';
 import { SECTORS } from '../data/sectors.js';
 import {
   APERTURE_GLOBAL_POS,
@@ -218,6 +219,13 @@ function isHeliosStationTrafficStop(station) {
 
 // R16: no ambient hull is seated this close to the player (station seats mirror to the far apron).
 const TRAFFIC_PLAYER_CLEAR_WU = 400;
+
+// fh2-u-traffic-radio: calm lane radio in role. One line per role per half minute of sim
+// time, none while a fight reaches the hull. Session-only instance state (never saved):
+// a reload simply re-staggers the first line, so no save shape changes.
+export const TRAFFIC_RADIO_ROLE_GAP_S = 30;
+export const TRAFFIC_RADIO_ROLES = new Set(['hauler', 'courier', 'miner', 'patrol']);
+const TRAFFIC_RADIO_FIGHT_FSMS = new Set(['attack', 'strafe', 'engage', 'fight', 'flee', 'retreat', 'withdraw']);
 
 // SEED-PC-01 — a hull the player is watching does not materialize or vanish inside this
 // radius. Arrival wears an existing burn profile; departure wears the spine wake. Both
@@ -1816,6 +1824,8 @@ export const traffic = {
     this._coldburnRey = installColdburnRey(this);
     this._wellDragRegroup = new Map();
     this._wellDragSeen = new Set();
+    this._trafficRadioNextAt = Object.create(null);
+    this._trafficRadioSeq = 0;
     this._active = []; // entity ids we spawned (for cleanup)
     this._stationScratch = [];
     this._activeTrafficScratch = [];
@@ -4023,6 +4033,101 @@ export const traffic = {
     return rec[tag];
   },
 
+  // A fight reaches this hull when its own AI is attacking or fleeing, or traffic's
+  // nearby gunfire ring (real combat:fire/combat:damage inside 300 WU) has a live stamp
+  // on it. The ring expires on its own TTL, so calm radio resumes without a hand-reset.
+  _trafficRadioFightNow(entity, now) {
+    const ai = (entity.data && entity.data.ai) || {};
+    const fsm = String(ai.fsm || ai.state || ai.mode || '').toLowerCase();
+    if (TRAFFIC_RADIO_FIGHT_FSMS.has(fsm)) return true;
+    return typeof this._nearbyViolence === 'function'
+      ? !!this._nearbyViolence(entity, now)
+      : false;
+  },
+
+  // fh2-u-traffic-radio: one role line per role per TRAFFIC_RADIO_ROLE_GAP_S through the
+  // voice arbiter (helpers.voice.say on the bark channel), with the barkDirector:voice
+  // receipt carrying the same id so the radio voice schedules on the real arbiter floor —
+  // the same audible route npcJobsRuntime uses. Picks and staggers are pure hashes of the
+  // run seed, role and hull id: no state.rng draws, no save writes, no sim behaviour change.
+  _stepTrafficRadio(state) {
+    const voice = this.helpers && this.helpers.voice;
+    if (!voice || typeof voice.say !== 'function') return;
+    const now = Number(state && state.simTime);
+    if (!Number.isFinite(now)) return;
+    // The arbiter's own quiet window: no flavour radio while post-combat silence runs.
+    const silenceUntil = Number(state.barkDirector && state.barkDirector.postCombatSilenceUntil);
+    if (Number.isFinite(silenceUntil) && silenceUntil > now) return;
+    const entities = state.entities;
+    const player = entities && typeof entities.get === 'function' && state.playerId != null
+      ? entities.get(state.playerId)
+      : null;
+    if (!player || !player.pos || !Number.isFinite(player.pos.x) || !Number.isFinite(player.pos.z)) return;
+    const list = state.traffic && state.traffic.freighters;
+    if (!Array.isArray(list) || !list.length) return;
+    const radius = tableSimAuthorityWuFromState(state);
+    const radiusSq = Number.isFinite(radius) && radius > 0 ? radius * radius : Infinity;
+    const bag = this._trafficRadioNextAt || (this._trafficRadioNextAt = Object.create(null));
+    const seed = state.meta && state.meta.seed != null ? state.meta.seed : 0;
+    for (let i = 0; i < list.length; i++) {
+      const rec = list[i];
+      const e = rec && typeof entities.get === 'function' ? entities.get(rec.id) : null;
+      if (!e || e.alive === false || e.type !== 'ship' || !e.pos) continue;
+      if (!Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z)) continue;
+      const role = String(rec.role || (e.data && (e.data.trafficRole || e.data.role)) || '').toLowerCase();
+      if (!TRAFFIC_RADIO_ROLES.has(role)) continue;
+      const dx = e.pos.x - player.pos.x;
+      const dz = e.pos.z - player.pos.z;
+      if (dx * dx + dz * dz > radiusSq) continue;
+      const due = bag[role];
+      if (due != null && due > now) continue;
+      if (due == null) {
+        // First sighting this session: stagger the role's first line deterministically
+        // so four freighters entering together do not all key the mic on one tick.
+        bag[role] = now + 3 + (hash32(seed, 'traffic-radio', role, String(e.id)) % 9);
+        continue;
+      }
+      if (this._trafficRadioFightNow(e, now)) continue;
+      const picked = trafficRoleRadioFor(role,
+        hash32(seed, 'traffic-radio-line', role, String(e.id), Math.floor(now)));
+      if (!picked) continue;
+      const seq = (this._trafficRadioSeq = (this._trafficRadioSeq || 0) + 1);
+      const voiceId = `trafficRadio:${e.id}:${seq}`;
+      const factionId = e.factionId || (e.data && e.data.factionId) || null;
+      const accepted = voice.say({
+        channel: 'bark',
+        text: picked.text,
+        kind: 'barkDirector',
+        ttl: 4,
+        id: voiceId,
+        factionId,
+        register: role,
+        situation: `${role}-hail`,
+        speakerId: e.id,
+        valid: () => {
+          const cur = state.entities && typeof state.entities.get === 'function'
+            ? state.entities.get(e.id) : null;
+          return !!cur && cur.alive !== false;
+        },
+      });
+      if (!accepted) continue;
+      bag[role] = now + TRAFFIC_RADIO_ROLE_GAP_S;
+      if (this.bus && typeof this.bus.emit === 'function') {
+        this.bus.emit('barkDirector:voice', {
+          entityId: e.id,
+          situation: `${role}-hail`,
+          reason: 'traffic-radio',
+          text: picked.text,
+          factionId,
+          register: role,
+          voiceId,
+          t: now,
+        });
+      }
+      return; // one calm line per tick; the arbiter floor holds one voice at a time
+    }
+  },
+
   update(dt, state) {
     if (state.mode !== 'flight' || (state.run?.kind === 'survival' && state.run.phase !== 'inactive')
       || raceLeaseActive(state) || isRacingCorridorSession(state)) {
@@ -4033,6 +4138,7 @@ export const traffic = {
     ensureActivityClassified(state);
     this._ensureState();
     this._releaseTrafficWatches(state);
+    this._stepTrafficRadio(state);
     if (state.world && state.world.currentSectorId === 'sector_pallas_drift') {
       stepPallasWorkLoop(state, dt, this);
     }
