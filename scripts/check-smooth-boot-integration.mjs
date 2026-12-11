@@ -11,7 +11,7 @@ const paths=['src/main.js','src/core/registry.js','src/core/newGameStartTransiti
 'src/core/bootScheduler.js','src/core/bootSystemInit.js','src/core/bootWork.js',
 'src/ui/loadingPresenter.js','src/ui/bootEntry.js','src/ui/loadingProgressModel.js',
 'src/ui/loadingProgressDriver.js',
-'src/render/startupGpuResidency.js','src/render/pipelineReadiness.js','scripts/build-bundle.mjs'];
+'src/render/residencyManager.js','src/render/pipelineReadiness.js','scripts/build-bundle.mjs'];
 for(const path of paths){
   const result=spawnSync(process.execPath,['--check',resolve(root,path)],{encoding:'utf8'});
   assert.equal(result.status,0,`${path}\n${result.stderr}`);

@@ -15,7 +15,7 @@ const jobs = {
   'cx-002-foundry-launch-pair': {
     lane: '1', baseline: '372b72acf163f892db64c78b4ceed86fba8d010b',
     candidate: 'f135badfa38bb4383b470c128f7dc2bfa99ee333',
-    paths: ['src/render/openingGpuAdmission.js', 'src/render/renderer.js'],
+    paths: ['src/render/residencyManager.js', 'src/render/renderer.js'],
   },
   'cx-024-again-soak': { lane: '1' },
   'cx-001-round12-flight-pair': {

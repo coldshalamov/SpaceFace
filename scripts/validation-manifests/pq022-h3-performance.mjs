@@ -44,7 +44,7 @@ export function createPq022H3PerformanceManifest(overrides = {}) {
       'assets/ships/render-packages/pilots.json',
       ...renderPackageMetadata,
       'src/core/perfRuntime.js',
-      'src/render/assetResidency.js',
+      'src/render/residencyManager.js',
       'src/render/hlod.js',
       'src/render/lod.js',
       'src/render/partsLibrary.js',

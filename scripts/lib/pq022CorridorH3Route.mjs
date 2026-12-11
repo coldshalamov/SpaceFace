@@ -560,7 +560,7 @@ export async function installPq022H3PageHelpers(targetPage, identityRows) {
     const state = SF.state;
     const THREE = SF.THREE;
     if (!THREE) throw new Error('window.SF.THREE is unavailable');
-    const residencyModule = await import('/src/render/assetResidency.js');
+    const residencyModule = await import('/src/render/residencyManager.js');
     const partsLibrary = await import('/src/render/partsLibrary.js');
     const visibilityModule = await import('/src/render/entityMeshVisibility.js');
     const presentationSources = await import('/src/world/presentationSources.js');

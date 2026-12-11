@@ -487,7 +487,7 @@ async function threeCensus() {
       out.detachDiagnostics = typeof globalThis.__sfPackageDetachDiagnostics === 'function' ? (() => { const d = globalThis.__sfPackageDetachDiagnostics(); return { presentedBlocks: d.presentedBlocks, byCause: (d.presentedBlocksByCause || []).slice(0, 20) }; })() : null;
     } catch (e) { out.textureReversions = String(e); }
     // ---- 3) the game's own residency ledger and authored (GLB) cache
-    try { const AR = await import('/src/render/assetResidency.js'); const res = AR.getAssetResidency(renderer); const d = res && typeof res.diagnostics === 'function' ? res.diagnostics() : null; out.residency = d ? JSON.parse(JSON.stringify(d, (k, v) => (Array.isArray(v) && v.length > 60 ? v.slice(0, 60) : v))) : null; try { out.residencyOwnership = res.cacheOwnershipTotals(); } catch (_) {} } catch (e) { out.residency = 'err ' + String(e).slice(0, 160); }
+    try { const AR = await import('/src/render/residencyManager.js'); const res = AR.getAssetResidency(renderer); const d = res && typeof res.diagnostics === 'function' ? res.diagnostics() : null; out.residency = d ? JSON.parse(JSON.stringify(d, (k, v) => (Array.isArray(v) && v.length > 60 ? v.slice(0, 60) : v))) : null; try { out.residencyOwnership = res.cacheOwnershipTotals(); } catch (_) {} } catch (e) { out.residency = 'err ' + String(e).slice(0, 160); }
     try {
       const AL = await import('/src/render/assetLoader.js'); const rows = AL.peekSettledAuthoredEntries(renderer) || [];
       const urls = rows.map((r) => String(r.cacheKey));

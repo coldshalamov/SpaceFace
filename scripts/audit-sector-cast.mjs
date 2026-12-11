@@ -295,7 +295,7 @@ function inspectBackendReadiness() {
   };
   const lineCount = (txt) => (txt ? txt.split(/\r?\n/).length : 0);
 
-  const residency = read('src/render/assetResidency.js') || '';
+  const residency = read('src/render/residencyManager.js') || '';
   const upgrade = read('src/render/authoredUpgradePolicy.js') || '';
   const lod = read('src/render/wholeShipLodPolicy.js') || '';
   const canon = read('src/render/programCanon.js') || '';

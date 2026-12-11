@@ -89,7 +89,7 @@
     "src/core/simLaneMain.js",
     "src/data/audioRecipes.js",
     "src/data/barks.js",
-    "src/render/assetResidency.js",
+    "src/render/residencyManager.js",
     "src/render/bloom.js",
     "src/render/partsLibrary.js",
     "src/render/renderer.js",

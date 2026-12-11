@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
-import { createAssetResidencyRegistry } from '../src/render/assetResidency.js';
+import { createAssetResidencyRegistry } from '../src/render/residencyManager.js';
 import { prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
 import { readGlbJson as readGlbJsonChunk, sceneFromGlbJson as buildDecodedScene } from './lib/renderPackageRuntimeTable.mjs';
