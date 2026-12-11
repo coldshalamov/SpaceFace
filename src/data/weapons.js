@@ -32,6 +32,19 @@ import { SAUCER_WEAPONS } from './saucer.js';
 
 export const SHIPPED_WEAPONS = [
   ...SAUCER_WEAPONS,
+  // Hull Accretion provenance id (src/systems/gyreSnare.js): rubble stuck to the hull
+  // rams as the pilot's own mass. Intrinsic to the weekly mutator like the Saucer
+  // guns above — never stocked, salvage, or fitted; the def exists so credit readers
+  // that resolve weapon ids (survivalRewards, attackSpec) name the blow honestly.
+  Object.freeze({
+    id: 'wpn_hull_accretion', name: 'Hull Accretion',
+    slotType: 'weapon', size: 'L', tier: 5, mass: 0, price: 0, purchasable: false,
+    sentence: 'Built-in mass of rubble stuck to the pilot hull by the Hull Accretion week. Not a gun: the stuck rock is the weapon.',
+    dmg: 0, dps: 0, rof: 1, damageType: 'kinetic', energyCost: 0,
+    projSpeed: 0, range: 0, tracking: 'fixed', spreadDeg: 0,
+    heatPerShot: 0, heatMax: 1, heatDissip: 0,
+    impulsePerHit: 0, tumbleTorque: 0, impulseProvenance: 'hull_accretion',
+  }),
   {
     id: 'wpn_snarl_s', name: 'Snarl Webcaster', slotType: 'weapon', size: 'S', tier: 3,
     mass: 4, price: 38000, requiresTech: 'tech_fire_control',

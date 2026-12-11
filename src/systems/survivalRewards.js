@@ -40,6 +40,7 @@ const PHYSICAL_CAUSE_WORDS = Object.freeze({
   ship_collision: 'Collision',
   body_collision: 'Thrown mass',
   chain_detonation: 'Chain blast',
+  hull_accretion: 'Hull Accretion',
 });
 const WEAPON_NAME_BY_ID = new Map([
   ...WEAPONS.filter((def) => def && def.id && def.name).map((def) => [def.id, def.name]),
