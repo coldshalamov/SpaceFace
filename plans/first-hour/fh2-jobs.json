@@ -13719,6 +13719,7 @@
   },
   {
     "id": "fh2-show-physics-doc-stale",
+    "claim": "CX-codex-manager-render",
     "title": "docs/systems/physics.md still describes the deleted free-flight integrator",
     "area": "show",
     "side": "feel",
