@@ -13,7 +13,6 @@ import { resolveCollisionProxyManifest, proxyOuterRadiusWu, proxyScaleFor } from
 import { articulatedColliderRadius } from '../core/articulatedColliderBounds.js';
 import { restoreLifetime } from '../matter/aggregateLifetime.js';
 import { trainingWheelsOn } from '../onboarding/trainingWheels.js';
-import { simCoreFlag } from '../core/simCoreFlags.js';
 import { simGlassHalfExtentsFromState } from '../world/activityRuntime.js';
 import { isFoundryHallRun } from './foundryHallRuntime.js';
 
@@ -317,7 +316,7 @@ export const environmentMaterials = {
     const radius = Math.max(1, num(body.radius));
     const remaining = Math.max(0, num(d.yieldRemainingU ?? d.yieldU) * (1 - Math.min(1, num(d.pctEjected))));
     const count = 4;
-    if (radius / Math.cbrt(count) < ROCK_FRAGMENT_MIN_RADIUS && simCoreFlag('fragmentBudget')) {
+    if (radius / Math.cbrt(count) < ROCK_FRAGMENT_MIN_RADIUS) {
       // Too small to split into throwable pieces: the rock crumbles to grit.
       d.materialCondition.pending = false; d.materialCondition.reacted = true;
       d.fractured = true; d.destroyed = true; d.oreHP = 0; d.yieldRemainingU = 0;
@@ -504,7 +503,7 @@ export const environmentMaterials = {
     // Rows 509/510: substance behaviours tick on a slow cadence — sunlight melts ice mass and a
     // survival arena restocks ammunition instead of running dry. 90 ticks ≈ 1.5 s at 60 Hz.
     if (((this._substanceTick = (this._substanceTick || 0) + 1) % 90) === 0) this._tickRockSubstance(state);
-    if ((num(state.tick) % FRAGMENT_BUDGET_PERIOD_TICKS) === 0 && simCoreFlag('fragmentBudget')) this._enforceFragmentBudget(state);
+    if ((num(state.tick) % FRAGMENT_BUDGET_PERIOD_TICKS) === 0) this._enforceFragmentBudget(state);
     this._drainBlasts();
     const queue = state.materialReactions;
     if (!queue || queue.length === 0) return;

@@ -107,16 +107,6 @@ export function isNativeSolidContact(value, source = null, target = null) {
     && (!source || source===issued.source) && (!target || target===issued.target);
 }
 
-// simCoreFlags.physicsLeanStep, read once per sync pass and per fixed step (never per body).
-// Entity, data and body objects span dozens of hidden classes, so each property read on one is a
-// megamorphic lookup (~0.1-0.2 us in a busy Swarm round); the lean step only reorders or
-// de-duplicates reads that have no side effects, so its answers are the legacy answers.
-let LEAN_STEP = true;
-function refreshLeanStep() {
-  LEAN_STEP = simCoreFlag('physicsLeanStep');
-  return LEAN_STEP;
-}
-
 // isLatchBody(entity) requires this exact manifest id, so a body without it can never bind a
 // latch motor: stepLatchNative would return false without touching anything.
 function mayBeLatchBody(entity) {
@@ -146,15 +136,11 @@ function isLooseRestingBody(type) {
 
 export function mayRapierIslandSleep(entity, spec) {
   if (!entity || !spec || spec.dynamic !== true) return false;
-  if (LEAN_STEP) {
-    // The same verdict with the cheapest decisive input first. A projectile never sleeps, and a
-    // hull that is not one of the loose resting types sleeps only in the abstract/dormant/
-    // aggregate tiers, so the common Swarm ship needs none of the identity or data reads below.
-    if (spec.material === 'projectile') return false;
-    if (!isLooseRestingBody(entity.type)) {
-      const tier = entity.activity && entity.activity.simTier;
-      if (tier !== SIM_TIER.S2_ABSTRACT && tier !== SIM_TIER.S3_DORMANT && tier !== SIM_TIER.S4_AGGREGATE) return false;
-    }
+  // Reject common non-sleeping bodies before the remaining identity and data reads.
+  if (spec.material === 'projectile') return false;
+  if (!isLooseRestingBody(entity.type)) {
+    const tier = entity.activity && entity.activity.simTier;
+    if (tier !== SIM_TIER.S2_ABSTRACT && tier !== SIM_TIER.S3_DORMANT && tier !== SIM_TIER.S4_AGGREGATE) return false;
   }
   if (entity.isPlayer === true) return false;
   if (entity.type === 'projectile' || spec.material === 'projectile') return false;
@@ -1239,7 +1225,6 @@ export class Sg02DynamicBodyOwner {
   syncFromEntityLayers(staticEntities = [], dynamicEntities = [], staticVersion = 0, orderedEntities = null, options = null) {
     if(!orchardNativeMutationReady(this))return false;
     this._syncSerial++;
-    refreshLeanStep();
     // Rows follow the records map: a record swapped or discarded outside the owner (Orchard
     // recovery, Ceres layout staging) gives its row back here. Never true in steady play.
     if (this._bodyTable.count > this.records.size) this._bodyTable.reclaim(this.records);
@@ -2060,7 +2045,6 @@ export class Sg02DynamicBodyOwner {
   _bodyIn(table, count) {
     const tumbleChanges = this._tumbleChangesScratch || (this._tumbleChangesScratch = []);
     const tumbleFling = combatFlag('tumbleFling');
-    const lean = refreshLeanStep();
     this._stepTelemetryDemand = simCoreFlag('telemetryDemand');
     this._refreshSleepPolicy();
     // Ceres includes a fixed cradle, so its bounded registration set is independent of
@@ -2088,7 +2072,7 @@ export class Sg02DynamicBodyOwner {
         rec._preStepAngularValid = false;
         opened = i + 1;
         openPreStepYaw(rec, table.kinKnown(row) ? table.kinYaw[row] : undefined);
-        if (!lean || mayBeLatchBody(entity)) {
+        if (mayBeLatchBody(entity)) {
           stepLatchNative(this, rec, this.fixedDt, collisionPairsForm, coincidentSpineForCollider);
         }
         setZero3(rec.appliedForce);
@@ -3764,7 +3748,7 @@ export class Sg02DynamicBodyOwner {
         this.quantum, entity.id, globalX, globalZ, entity.rot, vel.x, vel.z, entity.angVel, spec.revision,
       ),
     };
-    if (simCoreFlag('physicsBookkeeping')) declareSteppedRecordFields(record);
+    declareSteppedRecordFields(record);
     // The pose mirror starts at the f32 translation the body was built with.
     record._row = this._bodyTable.alloc(record, entity, posX, posZ);
     record.expected = this._bodyTable.predictionView(record._row);
@@ -5529,7 +5513,7 @@ export class Sg02DynamicBodyOwner {
     if (!this.publishTelemetry) return;
     if (!rec.spec.dynamic) return;
     // E2: only bodies a gameplay owner declared it inspects when telemetryDemand is enabled.
-    const demand = LEAN_STEP ? this._stepTelemetryDemand : simCoreFlag('telemetryDemand');
+    const demand = this._stepTelemetryDemand;
     if (demand && rec.entity && rec.entity.physicsTelemetryRequested !== true) return;
     // Store raw post-solve scalars lazily; frozen vectors and thruster authority materialize only on read.
     const mass = positive(rec.effectiveMass, rec.spec.mass);

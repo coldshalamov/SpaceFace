@@ -30,41 +30,12 @@ const DEFAULTS = Object.freeze({
   /** The quantized per-body SG-02 snapshot is built lazily at a checkpoint, not every tick. */
   lazySg02Snapshot: true,
   /**
-   * Broken rock is debris with a budget (FREEZE lane, 2026-11-23): a rock too small to split
-   * into throwable pieces crumbles to grit, and past ROCK_FRAGMENT_BUDGET live fragments the
-   * oldest ones out of the player's sight crumble away. DEFAULT ON. Off restores unbounded
-   * fragments (every break makes four pieces that live 90 s and can break again), which filled
-   * a Swarm arena from 22 to 83 rocks by round 5.
-   */
-  fragmentBudget: true,
-  /**
-   * Resting contacts report once per consequence window (FREEZE lane, 2026-11-23): a non-player
-   * pair closing under 5 WU/s that already reported in the last 12 steps is folded away before
-   * the bus. DEFAULT ON. Off restores one receipt per pair per step.
-   */
-  impactCoalesce: true,
-  /**
    * Entities are fast V8 objects (sim performance, 2026-11-23): makeEntity re-parents its default
    * literal instead of copying 45 fields onto an empty shell, which had put every entity in
    * dictionary mode (each property read a hash probe, in every system). DEFAULT ON. Same keys,
    * order, values and prototype; off restores the legacy construction for matched A/B runs.
    */
   fastEntityShape: true,
-  /**
-   * Leaner physics bookkeeping around the Rapier solve (sim performance, 2026-11-23): native body
-   * records share one hidden class, and per-step work that cannot change the step's result is
-   * skipped. DEFAULT ON. Result-identical (check:sim and the bench hash hold); off restores the
-   * legacy path for matched A/B runs.
-   */
-  physicsBookkeeping: true,
-  /**
-   * Fewer per-body property reads in the physics owner's entity sync and fixed step (sim
-   * performance, 2026-11-23, pass 2). Entity, data and body objects span dozens of hidden classes,
-   * so every read of one is a megamorphic lookup; pure predicates now test their cheapest decisive
-   * input first and the step reads a field it needs several times once per body. DEFAULT ON.
-   * Result-identical (check:sim and the bench hash hold); off restores the legacy read order.
-   */
-  physicsLeanStep: true,
   /**
    * The force-field pass writes each body's impulse through one lean continuous-delivery call
    * (fields lane, 2026-11-23): same admission, player budget and queued command record as the
