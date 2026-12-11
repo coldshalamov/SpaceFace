@@ -14425,6 +14425,7 @@
   },
   {
     "id": "fh2-u-shelf-drop",
+    "claim": "CX-codex-manager-sim",
     "title": "The Shelf Drop: the face you are cutting lets go; latch the payable boulder or dive clear",
     "lane": "sim",
     "kind": "content",
