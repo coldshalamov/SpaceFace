@@ -22,13 +22,14 @@
 //             slow stately sway. An expireAt stamp drives a last-hours warning quicken.
 //
 // POSE CONTRACT: the snapshot fence owns mesh.position and mesh.rotation.y every posed frame and
-// never touches rotation.x/z or scale. This tracker therefore writes ONLY root rotation.x/z
-// (absolute assignment, never +=) and root scale (multiplicatively off a lazily captured base).
+// never touches rotation.x/z or scale. This tracker samples those channels into a pose record;
+// the renderer applies it to the root after the snapshot pose.
 // Shared materials are never touched — strobes ride scale pings, not emissive. Render-only,
 // determinism-safe, zero per-frame allocation.
 
 import { isLanternWardHardwareEntity } from '../data/lanternWardHardware.js';
 import { resolveMaydayLamp, maydayViewportBurn } from './survivorPodVisual.js';
+import { createPoseOffsetRecord } from './instanceLayer/poseOffsets.js';
 
 function hashId(id) {
   const s = String(id == null ? '' : id);
@@ -334,21 +335,18 @@ export function createOrdnanceMotionTracker() {
       // The Ward hardware's sockets and the pressure core's warning radius
       // both follow the native planar pose, including while a line is attached.
       const previous = meshMotion.get(mesh);
-      let changed = false;
-      if (mesh.rotation && (mesh.rotation.x !== 0 || mesh.rotation.z !== 0)) {
-        mesh.rotation.x = 0; mesh.rotation.z = 0; changed = true;
-      }
-      if (previous?.scaleDirty && mesh.scale) {
-        mesh.scale.x = previous.scaleX;
-        mesh.scale.y = previous.scaleY;
-        mesh.scale.z = previous.scaleZ;
-        changed = true;
+      const changed = !!(mesh.rotation && (mesh.rotation.x !== 0 || mesh.rotation.z !== 0))
+        || !!(previous?.scaleDirty && mesh.scale);
+      const pose = changed ? (previous?.pose || createPoseOffsetRecord()) : null;
+      if (pose) {
+        pose.rx = 0; pose.rz = 0;
+        pose.scaleValid = !!(previous?.scaleDirty && mesh.scale);
+        if (pose.scaleValid) { pose.sx = previous.scaleX; pose.sy = previous.scaleY; pose.sz = previous.scaleZ; }
       }
       if (previous && states.get(previous.id) === previous.record) states.delete(previous.id);
       states.delete(entity.id);
       meshMotion.delete(mesh);
-      if (changed && mesh.matrixAutoUpdate === false && typeof mesh.updateMatrix === 'function') mesh.updateMatrix();
-      return;
+      return pose;
     }
     const dt = Math.min(0.05, Math.max(0.001, frameDt));
     const animDt = Math.max(0, frameDt); // the WorldFrame dt: 0 while the world is held
@@ -356,11 +354,13 @@ export function createOrdnanceMotionTracker() {
     rec.animTime = rec.animTime == null ? (Number.isFinite(simTime) ? simTime : 0) : (rec.animTime + animDt);
     let presented = meshMotion.get(mesh);
     if (!presented) {
-      presented = { id: entity.id, record: rec, scaleDirty: false, scaleX: 0, scaleY: 0, scaleZ: 0 };
+      presented = { id: entity.id, record: rec, pose: createPoseOffsetRecord(), scaleDirty: false, scaleX: 0, scaleY: 0, scaleZ: 0 };
       meshMotion.set(mesh, presented);
     } else {
       presented.id = entity.id; presented.record = rec;
     }
+    const pose = presented.pose;
+    pose.scaleValid = false;
     const reducedMotion = a11y && (a11y.reducedMotion === true || a11y.motionReduce === true);
     const reducedFlash = a11y && (a11y.reducedFlash === true || a11y.flashReduce === true);
     const data = entity.data || {};
@@ -447,10 +447,8 @@ export function createOrdnanceMotionTracker() {
       tremorZ += Math.cos(simTime * 63 + rec.phase) * 0.004;
     }
 
-    if (mesh.rotation) {
-      mesh.rotation.x = rec.tumbleX + swayX + tremorX;
-      mesh.rotation.z = rec.tumbleZ + swayZ + tremorZ;
-    }
+    pose.rx = rec.tumbleX + swayX + tremorX;
+    pose.rz = rec.tumbleZ + swayZ + tremorZ;
 
     // --- Scale: unfold x arm-pop x heartbeat/strobe x gravity-well breathe x burndown.
     let scaleMul = 1;
@@ -514,12 +512,10 @@ export function createOrdnanceMotionTracker() {
         rec.baseScaleY = Number.isFinite(mesh.scale.y) ? mesh.scale.y : 1;
         rec.baseScaleZ = Number.isFinite(mesh.scale.z) ? mesh.scale.z : 1;
       }
-      const tx = rec.baseScaleX * scaleMul;
-      const ty = rec.baseScaleY * scaleMul;
-      const tz = rec.baseScaleZ * scaleMul;
-      if (typeof mesh.scale.set === 'function') mesh.scale.set(tx, ty, tz);
-      else if (typeof mesh.scale.setScalar === 'function') mesh.scale.setScalar(tx);
-      else { mesh.scale.x = tx; mesh.scale.y = ty; mesh.scale.z = tz; }
+      pose.sx = rec.baseScaleX * scaleMul;
+      pose.sy = rec.baseScaleY * scaleMul;
+      pose.sz = rec.baseScaleZ * scaleMul;
+      pose.scaleValid = true;
       rec.scaleDirty = scaleMul !== 1;
       presented.scaleDirty = rec.scaleDirty;
     }
@@ -566,6 +562,7 @@ export function createOrdnanceMotionTracker() {
         delete mesh.userData.jettisonClaimLamp;
       }
     }
+    return pose;
   }
 
   function prune(activeEntityIds) {

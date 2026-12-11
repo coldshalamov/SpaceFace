@@ -13,7 +13,8 @@ import {createRenderPackageLoader} from '../src/render/renderPackageLoader.js';
 import {prepareRenderPackageBlueprint, loadAuthoredRenderPackagePilot} from '../src/render/assetLoader.js';
 import {getAssetResidency} from '../src/render/residencyManager.js';
 import {disposeDetachedObject} from '../src/render/partsLibrary.js';
-import {createOrdnanceMotionTracker, resolveJettisonClaimBurn} from '../src/render/ordnanceMotionPresentation.js';
+import {resolveJettisonClaimBurn} from '../src/render/ordnanceMotionPresentation.js';
+import {createOrdnanceMotionTracker} from './helpers/ordnanceMotionHarness.mjs';
 
 const SOURCE='assets/ships/release/parts/pods/pod_cargo_container.glb';
 const disk=path=>readFile(new URL('../'+path,import.meta.url));

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createAsteroidMotionTracker } from '../src/render/asteroidMotionPresentation.js';
 import { createProjectileMotionTracker } from '../src/render/projectileMotionPresentation.js';
+import { createOrdnanceMotionTracker } from '../src/render/ordnanceMotionPresentation.js';
 import { applyLocalMotionPose } from '../src/render/instanceLayer/poseOffsets.js';
 import { createAsteroidInstancePool, registerAsteroidBaseLeaf, submitAsteroidPose, syncAsteroidInstancePool } from '../src/render/instanceLayer/instanceLayer.js';
 
@@ -86,4 +87,23 @@ test('projectile submission preserves snapshot position and yaw and releases its
   assert.deepEqual(mesh.scale.toArray(), [2, 3, 4]);
   assert.equal(mesh.rotation.x, 0.2);
   assert.equal(mesh.rotation.z, -0.3);
+});
+
+test('ordnance submission composes sampled motion without changing snapshot position or yaw', () => {
+  const mesh = new THREE.Group();
+  mesh.position.set(3, 1, -6);
+  mesh.rotation.y = 0.8;
+  mesh.scale.set(2, 3, 4);
+  mesh.matrixAutoUpdate = false;
+  const tracker = createOrdnanceMotionTracker();
+  const entity = { id: 18, type: 'mine', radius: 6, data: { armed: true }, pos: { x: 3, z: -6 } };
+  const pose = tracker.updateOrdnanceMotion(entity, mesh, 2, 0.05, { pos: { x: 5, z: -6 } });
+  assert.equal(mesh.rotation.x, 0, 'sampling does not pose the root');
+  applyLocalMotionPose(mesh, pose);
+  const expected = new THREE.Object3D();
+  expected.position.copy(mesh.position);
+  expected.rotation.set(pose.rx, 0.8, pose.rz);
+  expected.scale.set(pose.sx, pose.sy, pose.sz);
+  expected.updateMatrix();
+  for (let i = 0; i < 16; i++) assert.ok(Math.abs(mesh.matrix.elements[i] - expected.matrix.elements[i]) < 1e-9);
 });

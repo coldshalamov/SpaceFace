@@ -6,7 +6,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
-import { createOrdnanceMotionTracker } from '../src/render/ordnanceMotionPresentation.js';
+import { createOrdnanceMotionTracker } from './helpers/ordnanceMotionHarness.mjs';
 import { applySnapshotPoseToMesh, createSnapshotFence } from '../src/render/snapshotFence.js';
 import {
   LANTERN_WARD_HARDWARE_ROLES, lanternWardHardwareSpec,

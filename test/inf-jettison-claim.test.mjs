@@ -20,9 +20,9 @@ import {
   JETTISON_CLAIM_STEADY_GAIN,
   JETTISON_CLAIM_SPIKE_GAIN,
   JETTISON_CLAIM_SPIKE_DECAY,
-  createOrdnanceMotionTracker,
   resolveJettisonClaimBurn,
 } from '../src/render/ordnanceMotionPresentation.js';
+import { createOrdnanceMotionTracker } from './helpers/ordnanceMotionHarness.mjs';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 
 const BASE = 0.8; // the shared transponder's authored emissiveIntensity

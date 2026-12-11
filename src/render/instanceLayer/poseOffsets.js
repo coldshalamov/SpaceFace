@@ -52,6 +52,7 @@ export function applyLocalMotionPose(body, pose) {
   body.rotation.z = pose.rz;
   if (pose.scaleValid && body.scale) {
     if (typeof body.scale.set === 'function') body.scale.set(pose.sx, pose.sy, pose.sz);
+    else if (typeof body.scale.setScalar === 'function' && pose.sx === pose.sy && pose.sy === pose.sz) body.scale.setScalar(pose.sx);
     else { body.scale.x = pose.sx; body.scale.y = pose.sy; body.scale.z = pose.sz; }
   }
   if (body.matrixAutoUpdate === false && typeof body.updateMatrix === 'function') body.updateMatrix();

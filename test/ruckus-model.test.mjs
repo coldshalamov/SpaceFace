@@ -6,7 +6,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {buildRuckusVisual,disposeRuckusVisual,clearRuckusModelCache,warmRuckusModel} from '../src/render/characters/ruckusModel.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides, packagedPropSpec } from '../src/render/visualOverrides.js';
-import { createOrdnanceMotionTracker } from '../src/render/ordnanceMotionPresentation.js';
+import { createOrdnanceMotionTracker } from './helpers/ordnanceMotionHarness.mjs';
 import { collectEntityVitals, entityVitalsOf } from '../src/runtime/laneSimulationService.js';
 import { applyEntityVitals, applySpawnInfos, createReadModel } from '../scripts/lib/simReadModel.mjs';
 import {ruckusEntitySpec} from '../src/systems/ruckus.js';

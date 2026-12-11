@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  createOrdnanceMotionTracker,
   resolveBeaconSway,
   resolveBurndownShrink,
   resolveDeployUnfold,
@@ -11,6 +10,7 @@ import {
   resolveStrobePulse,
   resolveWarningStrobeHz,
 } from '../src/render/ordnanceMotionPresentation.js';
+import { createOrdnanceMotionTracker } from './helpers/ordnanceMotionHarness.mjs';
 
 function createMockMesh(scale = 1) {
   return {

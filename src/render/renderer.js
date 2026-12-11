@@ -29887,7 +29887,8 @@ export const render = {
           } else if (typeName === 'bomb' || typeName === 'mine' || typeName === 'vectormine'
               || typeName === 'charge' || typeName === 'payload' || typeName === 'beacon') {
             const playerEntity = framePlayer;
-            globalOrdnanceMotion.updateOrdnanceMotion(entity, mesh, simTime, frameDt, playerEntity, _worldSiteA11y);
+            const pose = globalOrdnanceMotion.updateOrdnanceMotion(entity, mesh, simTime, frameDt, playerEntity, _worldSiteA11y);
+            if (pose) applyLocalMotionPose(mesh, pose);
           } else if (typeName === 'station' && machineAwake) {
             const isGate = entity.data && (entity.data.isGate || entity.data.isWormhole);
             const playerEntity = framePlayer;
