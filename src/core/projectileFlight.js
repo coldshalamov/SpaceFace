@@ -17,6 +17,7 @@
 // file is the reference the cargo and node parity tests hold it to.
 
 import { laneCore } from './crowdCore/loader.js';
+import { ProjectileStore } from './projectileStore.js';
 
 export const GHOST_RESYNC_EPS2 = 1e-4;
 const fr = Math.fround;
@@ -59,75 +60,65 @@ export function wrapAngle(value) {
 // changes a replay.
 export function projectileFlightBackend() { return laneCore() ? 'wasm' : 'js'; }
 
-let cap = 0;
-let X, Z, VX, VZ;
-function grow(n) {
-  if (n <= cap) return;
-  cap = Math.max(64, n * 2);
-  X = new Float64Array(cap); Z = new Float64Array(cap); VX = new Float64Array(cap); VZ = new Float64Array(cap);
-}
-const batch = [];
+const store = new ProjectileStore();
 
-/**
- * Fly every live projectile one native step batch. `ctx`: { steps, substeps, h, ox, oz (frame origin),
- * consumeCommand(e) -> {impulses}|null, invMassOf(e), consumeContinuation(e) -> {velocity, yaw}|null }.
- * Per-entity body state lives on `e._ghost` ({x,z,vx,vz,yaw} in the origin frame, f32 values).
- */
+/** Fly the live projectile list in persistent slots, publishing the result to each entity. */
 export function flyProjectiles(list, ctx) {
   const { steps, substeps, h, ox, oz } = ctx;
-  batch.length = 0;
-  for (let i = 0; i < list.length; i++) {
-    const e = list[i];
+  // Entities can disappear from the index between ticks, so reclaim those slots before allocation.
+  const seen = ++store.epoch;
+  for (const e of list) {
+    const slot = e._slot;
+    if (e.alive && e.type === 'projectile' && e.physicsBody !== false && e.vel && store.entities[slot] === e) store.seen[slot] = seen;
+  }
+  for (let i = store.high - 1; i >= 0; i--) {
+    const e = store.entities[i];
+    if (e && store.seen[i] !== seen) store.free(i);
+  }
+  store.ensureColumns(store.high);
+  for (const e of list) {
     if (!e.alive || e.type !== 'projectile' || e.physicsBody === false || !e.vel) continue;
     const pos = e.pos, vel = e.vel;
-    let b = e._ghost;
     const lx = (+pos.x || 0) - ox, lz = (+pos.z || 0) - oz;
-    if (b !== undefined) {
-      const dx = lx - b.x, dz = lz - b.z;
-      if (dx * dx + dz * dz > GHOST_RESYNC_EPS2) b = undefined; // a gameplay move: rebuild where the entity is
+    let slot = e._slot;
+    let rebuild = slot === undefined || store.entities[slot] !== e;
+    if (rebuild) slot = store.alloc(e);
+    else {
+      const dx = lx - store.x[slot], dz = lz - store.z[slot];
+      rebuild = dx * dx + dz * dz > GHOST_RESYNC_EPS2;
     }
-    if (b === undefined) {
-      b = e._ghost = { x: fr(lx), z: fr(lz), vx: fr(+vel.x || 0), vz: fr(+vel.z || 0), yaw: Number.isFinite(e.rot) ? e.rot : 0, rot: NaN };
+    if (rebuild) {
+      store.x[slot] = fr(lx); store.z[slot] = fr(lz);
+      store.vx[slot] = fr(+vel.x || 0); store.vz[slot] = fr(+vel.z || 0);
+      store.rot[slot] = quantizedYaw(Number.isFinite(e.rot) ? e.rot : 0);
     } else if (e.data && e.data.kind === 'missile') {
-      // a steered round: the sim rewrites vel every tick and the body follows it
       const gx = +vel.x || 0, gz = +vel.z || 0;
-      if ((b.vx - gx) * (b.vx - gx) + (b.vz - gz) * (b.vz - gz) > 1e-6) { b.vx = fr(gx); b.vz = fr(gz); }
+      if ((store.vx[slot] - gx) ** 2 + (store.vz[slot] - gz) ** 2 > 1e-6) {
+        store.vx[slot] = fr(gx); store.vz[slot] = fr(gz);
+      }
     }
-    let yawSet = b.rot !== b.rot;
     const command = ctx.consumeCommand(e);
     if (command && command.impulses && command.impulses.length) {
       const invMass = fr(1 / fr(ctx.massOf(e)));
       for (const impulse of command.impulses) {
-        b.vx = fr(b.vx + fr(fr(+impulse.x || 0) * invMass));
-        b.vz = fr(b.vz + fr(fr(+impulse.z || 0) * invMass));
+        store.vx[slot] = fr(store.vx[slot] + fr(fr(+impulse.x || 0) * invMass));
+        store.vz[slot] = fr(store.vz[slot] + fr(fr(+impulse.z || 0) * invMass));
       }
     }
     const cont = ctx.consumeContinuation(e);
     if (cont) {
-      // the bounce: the body takes the entity's (already nudged) pose, the outgoing velocity and yaw
-      b.x = fr(lx); b.z = fr(lz);
-      b.vx = fr(+cont.velocity.x || 0); b.vz = fr(+cont.velocity.z || 0);
-      b.yaw = wrapAngle(cont.yaw); yawSet = true;
+      store.x[slot] = fr(lx); store.z[slot] = fr(lz);
+      store.vx[slot] = fr(+cont.velocity.x || 0); store.vz[slot] = fr(+cont.velocity.z || 0);
+      store.rot[slot] = quantizedYaw(wrapAngle(cont.yaw));
     }
-    if (yawSet) { b.rot = quantizedYaw(b.yaw); }
-    batch.push(e);
   }
-  const n = batch.length;
-  if (n === 0) return;
-  // Fly in the lane core's flight columns in place; the JS scratch columns only when it is absent.
-  const core = laneCore();
-  const lane = core !== null && n <= core.fly.capacity ? core.fly : null;
-  let x, z, vx, vz;
-  if (lane !== null) { x = lane.x; z = lane.z; vx = lane.vx; vz = lane.vz; } else { grow(n); x = X; z = Z; vx = VX; vz = VZ; }
-  for (let i = 0; i < n; i++) { const b = batch[i]._ghost; x[i] = b.x; z[i] = b.z; vx[i] = b.vx; vz[i] = b.vz; }
-  if (lane !== null) lane.run(n, steps, substeps, h);
-  else (ctx.fly || flyBatch)(x, z, vx, vz, n, steps, substeps, h);
-  for (let i = 0; i < n; i++) {
-    const e = batch[i], b = e._ghost;
-    b.x = x[i]; b.z = z[i];
-    e.pos.x = b.x + ox; e.pos.z = b.z + oz;
-    e.vel.x = b.vx; e.vel.z = b.vz;
-    e.rot = b.rot;
+  if (!store.high) return;
+  if (store.lane) store.lane.run(store.high, steps, substeps, h);
+  else (ctx.fly || flyBatch)(store.x, store.z, store.vx, store.vz, store.high, steps, substeps, h);
+  for (const e of list) {
+    if (!e.alive || e.type !== 'projectile' || e.physicsBody === false || !e.vel) continue;
+    const slot = e._slot;
+    e.pos.x = store.x[slot] + ox; e.pos.z = store.z[slot] + oz;
+    e.vel.x = store.vx[slot]; e.vel.z = store.vz[slot]; e.rot = store.rot[slot];
   }
-  batch.length = 0;
 }
