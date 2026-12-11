@@ -16,6 +16,9 @@
 // and the render side imports this module's PROJECTILE_DRAW_PAD_WU. Off-frame rounds stay
 // in the sim and are not submitted.
 
+import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { POOL_CAPS, registerPool } from '../core/poolCaps.js';
+
 /** Minimum time a fired round keeps its collision body, in seconds. */
 export const PROJECTILE_FLIGHT_SECONDS = 16;
 
@@ -27,7 +30,7 @@ export const PROJECTILE_BOUNCE_REFRESH_SECONDS = 12;
 export const PROJECTILE_BOUNCE_REFRESH_CAP = 3;
 
 /** Hard ceiling on simultaneous live projectiles. Oldest bodies retire first. */
-export const PROJECTILE_LIVE_CAP = 420;
+export const PROJECTILE_LIVE_CAP = POOL_CAPS.bolts.cap;
 
 /**
  * Pad outside the live draw envelope. A bolt's dash and a ribbon head sit
@@ -126,7 +129,7 @@ export function refreshFlightAfterBounce(projectile, returnTo) {
 
 function liveProjectiles(state) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.projectiles)) {
+  if (entityIndexMarked(index) && Array.isArray(index.projectiles)) {
     return index.projectiles;
   }
   return (state && state.entityList) || [];
@@ -138,10 +141,28 @@ function liveProjectiles(state) {
 // the true live count, keeping the cached bound conservative. When bound + need still
 // overflows the cap the caller pays the scan — which re-establishes an exact bound.
 const RESERVE_CAPACITY_MEMO = new WeakMap();
+const registeredStates = new WeakSet();
+
+function registerProjectilePool(state) {
+  if (registeredStates.has(state)) return;
+  registerPool('bolts', {
+    count: () => liveProjectiles(state).reduce((n, e) => n + (e && e.alive !== false && e.type === 'projectile' ? 1 : 0), 0),
+    evictOldest: (n) => {
+      let remaining = n;
+      for (const e of liveProjectiles(state)) {
+        if (remaining <= 0) break;
+        if (e && e.alive !== false && e.type === 'projectile') { e.alive = false; remaining--; }
+      }
+      RESERVE_CAPACITY_MEMO.delete(state);
+      return n - remaining;
+    },
+  }, state);
+  registeredStates.add(state);
+}
 
 function projectileLaneVersion(state) {
   const index = state && state.entityIndex;
-  return index && index.__spacefaceEntityIndexV1 && index.laneVersions
+  return entityIndexMarked(index) && index.laneVersions
     ? (index.laneVersions.projectiles | 0)
     : null;
 }
@@ -153,6 +174,7 @@ function projectileLaneVersion(state) {
 export function reserveProjectileCapacity(state, incoming = 1) {
   const need = Math.max(0, incoming | 0);
   if (!state || need === 0) return 0;
+  registerProjectilePool(state);
   const list = liveProjectiles(state);
   // The lane length is an upper bound, since spent rounds can await removal.
   // No individual row can affect admission while even that bound fits.

@@ -227,6 +227,9 @@ test('the ninth arena kill retires the wreck farthest from the player, never the
   const retiredEvent = h.emitted.find((e) => e.event === 'aftermathWreck:retired'
     && e.payload && e.payload.reason === 'arena_cap');
   assert.ok(retiredEvent, 'the retirement is a published event, not a silent sweep');
+  assert.ok(arenaMarkers(h).some(marker => marker.markerId === retiredEvent.payload.markerId),
+    'retiring a body preserves its durable marker');
+  assert.ok(aftermathWrecks.serialize().bySector[ARENA_FIELD_ID].some(marker => marker.markerId === retiredEvent.payload.markerId), 'save retains the marker');
   const newest = victims[victims.length - 1];
   assert.ok(bound.some((row) => row.marker.victimId === newest.id && row.entity.alive !== false),
     'the kill that hit the cap still leaves its own body');

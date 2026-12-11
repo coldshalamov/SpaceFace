@@ -10,10 +10,13 @@ import { ownsFiniteCharonSupplyManifest } from '../world/charonSalvageSupply.js'
 // salvage, or sectorSim edits.
 
 import { hash32 } from '../core/rng.js';
+import { POOL_CAPS, registerPool } from '../core/poolCaps.js';
+
+export const IMPACT_COSMETIC_PER_TICK = 48;
 import { entityIndexObject } from '../core/entityIndexRead.js';
 import { syncEntitySectorMembership } from '../core/coreSystem.js';
 import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
-import { validateRunStateForTick } from '../core/runState.js';
+import { liveSurvivalRun } from '../core/runState.js';
 import { salvagePoolFromManifest, spawnJettisonedCargoPod } from './lootShards.js';
 import { peekPendingSlam, IMPACT_TEAROFF_LAW, spawnCollisionTearOff } from './hullFracture.js';
 import { combatFlag } from '../data/featureFlags.js';
@@ -53,7 +56,8 @@ const WRECK_RADIUS = 9;
 // remembered under a run-namespaced field id (`arena:<arenaId>`) because the Crucible has no
 // sector — `world.currentSectorId` is null there, which is why they used to leave nothing.
 const ARENA_SECTOR_PREFIX = 'arena:';
-const ARENA_WRECK_CAP = 8;
+const ARENA_WRECK_CAP = POOL_CAPS.wrecks.cap;
+const ARENA_MARKER_CAP = 40;
 // §25 Phase 3 "the hit you can see" (ZERO_TO_HERO 2026-09-23 §3): within 250 ms an ordinary
 // arena kill must leave at least TWO moving, lit wreck bodies at ≥ the victim's own size. The
 // marker still owns exactly one durable whole-body hulk (the victim's dead ship, ember-lit,
@@ -447,18 +451,10 @@ function poseIsFlat(entity) {
   return !(Math.abs(pitch) > 1e-6 || Math.abs(bank) > 1e-6);
 }
 
-function liveSurvivalRunFor(state) {
-  const run = state && state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival' || run.phase === 'inactive') return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
-}
-
 // The Crucible has no sector, so its kills remember under a run-namespaced field id. The id is
 // never a real sector key, so sector entry/exit and re-entry materialization leave it alone.
 function arenaWreckSectorId(state) {
-  const run = liveSurvivalRunFor(state);
+  const run = liveSurvivalRun(state);
   if (!run) return null;
   return ARENA_SECTOR_PREFIX + String(run.arenaId || 'crucible');
 }
@@ -998,11 +994,13 @@ function rememberMarker(state, bus, marker, onEvicted = null, { publishNews = tr
       }
     }
   }
-  if (arr.length > MAX_PER_SECTOR) {
+  // Arena bodies are capped separately; retain a bounded history after bodies retire.
+  const markerCap = isArenaWreckSectorId(marker.sectorId) ? ARENA_MARKER_CAP : MAX_PER_SECTOR;
+  if (arr.length > markerCap) {
     // At most three real Cinder hull records may share the existing protected-row
     // overflow rule. This is metadata retention, never a live-body pin or sale permit.
     const evicted = [];
-    while (arr.length > MAX_PER_SECTOR) {
+    while (arr.length > markerCap) {
       let idx = -1;
       for (let i = arr.length - 1; i >= 0; i--) {
         if (!isProtectedMarker(arr[i]) && retained.get(arr[i]?.markerId) !== arr[i]) {
@@ -1140,7 +1138,7 @@ function normalizeMarker(input) {
   return marker;
 }
 
-function trimAndSort(markers, retained) {
+function trimAndSort(markers, retained, cap = MAX_PER_SECTOR) {
   let normalized = markers.filter(row => !isDuplicateRetainedRow(row, retained))
     .map(row => ({ row, marker: normalizeMarker(row) })).filter(item => item.marker);
   // The authored site has exactly one bounded row, including its terminal state.
@@ -1155,7 +1153,7 @@ function trimAndSort(markers, retained) {
   const rest = normalized
     .filter((item) => !keep(item)).map(item => item.marker)
     .sort((a, b) => (b.tick - a.tick) || (b.t - a.t) || String(a.markerId).localeCompare(String(b.markerId)))
-    .slice(0, Math.max(0, MAX_PER_SECTOR - protectedMarkers.length));
+    .slice(0, Math.max(0, cap - protectedMarkers.length));
   return [...protectedMarkers, ...rest].sort((a, b) => (b.tick - a.tick) || (b.t - a.t)
     || String(a.markerId).localeCompare(String(b.markerId)));
 }
@@ -1189,6 +1187,10 @@ export const aftermathWrecks = {
     this.helpers = ctx && ctx.helpers || {};
     this.registry = ctx && ctx.registry || null;
     this._spawned = new Map();
+    registerPool('wrecks', {
+      count: () => this._arenaWreckBodies(arenaWreckSectorId(this.state)).length,
+      evictOldest: (n) => this._enforceArenaWreckCap(arenaWreckSectorId(this.state), n),
+    }, this.state);
     // Transient object identity, not another persistence ledger. A recycled numeric id
     // (even with copied marker data) is not the body this owner actually bound.
     this._boundWreckMarkers = new WeakMap();
@@ -1363,6 +1365,7 @@ export const aftermathWrecks = {
   },
 
   update(_dt, state) {
+    this._flushImpactChips();
     const sectorId = state && state.world && state.world.currentSectorId;
     if (!sectorId || this._saveRestoring) return;
     this._reconcileSiteWreck();
@@ -1378,6 +1381,45 @@ export const aftermathWrecks = {
   // Ships keep the collisionConsequences path — this is the loose-body sibling, not a
   // second ship rule.
   _shedImpactChips(payload) {
+    const state = this.state;
+    if (!state || !payload) return;
+    const tick = state.tick | 0;
+    if (this._chipImpactTick !== tick) {
+      this._flushImpactChips();
+      this._chipImpactTick = tick;
+      this._chipImpactCount = 0;
+      const diag = this.registry?.get?.('physics')?._sg02?._diagnostics;
+      if (diag) { diag.receiptsCosmetic = 0; diag.receiptsMerged = 0; }
+    }
+    const a = state.entities.get(payload.aId);
+    const b = state.entities.get(payload.bId);
+    if (a?.type !== 'wreck' && b?.type !== 'wreck') return;
+    const diag = this.registry?.get?.('physics')?._sg02?._diagnostics;
+    if (diag) diag.receiptsCosmetic = (diag.receiptsCosmetic || 0) + 1;
+    if ((this._chipImpactCount++ || 0) < IMPACT_COSMETIC_PER_TICK) {
+      this._processImpactChips(payload);
+      return;
+    }
+    const dp = Math.abs(Number(payload.dp) || Number(payload.impulse) || 0);
+    if (!(dp > 0)) return;
+    if (diag) diag.receiptsMerged = (diag.receiptsMerged || 0) + 1;
+    const pos = payload.pos || a?.pos || b?.pos || { x: 0, z: 0 };
+    const key = `${Math.floor((Number(pos.x) || 0) / 160)},${Math.floor((Number(pos.z) || 0) / 160)}`;
+    const cells = this._chipImpactCells || (this._chipImpactCells = new Map());
+    const merged = cells.get(key);
+    if (merged) merged.dp += dp;
+    else cells.set(key, { aId: payload.aId, bId: payload.bId, dp,
+      normal: { x: Number(payload.normal?.x) || 0, z: Number(payload.normal?.z) || 0 } });
+  },
+
+  _flushImpactChips() {
+    const cells = this._chipImpactCells;
+    if (!cells || cells.size === 0) return;
+    for (const payload of cells.values()) this._processImpactChips(payload);
+    cells.clear();
+  },
+
+  _processImpactChips(payload) {
     if (!combatFlag('tumbleFling')) return;
     const state = this.state;
     if (!state || !payload) return;
@@ -1756,10 +1798,7 @@ export const aftermathWrecks = {
     const publishNews = !(payload.killerId === this.state.playerId && pirate);
     const marker = makeMarker(this.state, payload, entity);
     if (marker) marker.headline = newsLine(marker);
-    // Arena cap enforcement runs BEFORE the marker is remembered: the law is "the ninth body
-    // retires the FARTHEST wreck", and rememberMarker's own trim evicts the oldest marker —
-    // a different rule that would leave its unbound hulk standing forever. Retiring first
-    // keeps marker count and live-body count the same number.
+    // Make room before materializing the new body; its predecessor's marker remains durable.
     if (marker && isArenaWreckSectorId(marker.sectorId)) {
       this._enforceArenaWreckCap(marker.sectorId);
     }
@@ -1767,6 +1806,10 @@ export const aftermathWrecks = {
       if (!this._spawned) return;
       for (const item of evicted) {
         if (item && item.markerId) {
+          if (isArenaWreckSectorId(item.sectorId)) {
+            const body = this._resolveBoundWreck(item.markerId);
+            if (body) body.alive = false;
+          }
           this._spawned.delete(item.markerId);
           this._retireMarkerShard(item.markerId);
         }
@@ -1865,26 +1908,28 @@ export const aftermathWrecks = {
     return remembered;
   },
 
-  // The arena keeps at most ARENA_WRECK_CAP live battlefield bodies. When the cap is full the
-  // FARTHEST wreck from the player retires — never the oldest, so the hulk the player is
-  // lining up on is never the one that vanishes. Retirement is total: the body dies and its
-  // durable marker goes with it, so nothing rematerializes it later.
-  _enforceArenaWreckCap(sectorId) {
+  // Count only arena bodies bound to ordinary markers, not protected recovery wrecks.
+  _arenaWreckBodies(sectorId) {
     const own = ensureAftermathState(this.state);
     const list = own && Array.isArray(own.bySector[sectorId]) ? own.bySector[sectorId] : null;
-    if (!list || !this._spawned) return 0;
+    if (!list || !this._spawned) return [];
     const bound = [];
     for (const marker of list) {
       if (!marker || isProtectedMarker(marker)) continue;
       const entity = this._resolveBoundWreck(marker.markerId);
       if (entity) bound.push({ marker, entity });
     }
-    if (bound.length < ARENA_WRECK_CAP) return 0;
+    return bound;
+  },
+
+  _enforceArenaWreckCap(sectorId, incoming = 1) {
+    const bound = this._arenaWreckBodies(sectorId);
+    if (bound.length + incoming <= ARENA_WRECK_CAP) return 0;
     const player = entityFor(this.state, this.state && this.state.playerId);
     const px = player && player.pos && Number.isFinite(player.pos.x) ? player.pos.x : 0;
     const pz = player && player.pos && Number.isFinite(player.pos.z) ? player.pos.z : 0;
     let retired = 0;
-    while (bound.length >= ARENA_WRECK_CAP) {
+    while (bound.length && bound.length + incoming > ARENA_WRECK_CAP) {
       let pick = 0;
       let farthestSq = -1;
       for (let i = 0; i < bound.length; i++) {
@@ -1895,11 +1940,10 @@ export const aftermathWrecks = {
         if (distSq > farthestSq) { farthestSq = distSq; pick = i; }
       }
       const { marker, entity } = bound.splice(pick, 1)[0];
+      this._writeBackBoundWreck(marker);
       entity.alive = false;
       this._spawned.delete(marker.markerId);
       this._retireMarkerShard(marker.markerId);
-      const idx = list.indexOf(marker);
-      if (idx >= 0) list.splice(idx, 1);
       retired++;
       if (this.bus && typeof this.bus.emit === 'function') {
         this.bus.emit('aftermathWreck:retired', {
@@ -1937,7 +1981,7 @@ export const aftermathWrecks = {
     if (skipIfFracture && peekPendingSlam(marker.victimId, this.state && this.state.tick)) return null;
     // Snapshot the cohort at kill: the run can close between the emit and the drain, and the
     // wreck must read as a body of the run that killed it, not the next one.
-    const run = liveSurvivalRunFor(this.state);
+    const run = liveSurvivalRun(this.state);
     const runWave = run && Number.isInteger(run.wave) ? run.wave : null;
     const deferJob = this.helpers && this.helpers.deferEntitySpawnJob;
     if (typeof deferJob === 'function') {
@@ -1990,7 +2034,7 @@ export const aftermathWrecks = {
     const entity = this.helpers.spawnEntity(this._shardSpecForMarker(marker));
     if (!entity) return null;
     // run === undefined means a direct (non-deferred) call: read the cohort live as before.
-    const liveRun = run === undefined ? liveSurvivalRunFor(this.state) : run;
+    const liveRun = run === undefined ? liveSurvivalRun(this.state) : run;
     const liveWave = runWave !== undefined ? runWave
       : (liveRun && Number.isInteger(liveRun.wave) ? liveRun.wave : null);
     if (liveRun && entity.data) {
@@ -3162,7 +3206,7 @@ export const aftermathWrecks = {
     const retained = retainedCinderRows(this.state, own.bySector);
     const bySector = {};
     for (const sectorId of Object.keys(own.bySector)) {
-      const markers = trimAndSort(Array.isArray(own.bySector[sectorId]) ? own.bySector[sectorId] : [], retained);
+      const markers = trimAndSort(Array.isArray(own.bySector[sectorId]) ? own.bySector[sectorId] : [], retained, isArenaWreckSectorId(sectorId) ? ARENA_MARKER_CAP : MAX_PER_SECTOR);
       if (markers.length) bySector[sectorId] = markers;
     }
     return {
@@ -3203,7 +3247,7 @@ export const aftermathWrecks = {
     // overtook it).
     own.lastAmbientNewsAt = 0;
     for (const sectorId of Object.keys(bySector)) {
-      const markers = trimAndSort(Array.isArray(bySector[sectorId]) ? bySector[sectorId] : [], retained);
+      const markers = trimAndSort(Array.isArray(bySector[sectorId]) ? bySector[sectorId] : [], retained, isArenaWreckSectorId(sectorId) ? ARENA_MARKER_CAP : MAX_PER_SECTOR);
       for (const marker of markers) {
         if (marker.encounterFingerprint && own.causes[marker.encounterFingerprint]) {
           marker.cause = clonePlain(own.causes[marker.encounterFingerprint]);
