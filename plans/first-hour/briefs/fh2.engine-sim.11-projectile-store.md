@@ -58,3 +58,6 @@ Terra refused the staged version (store without producer is unwired; a producer 
 4. Readers needed for the ordinary route to look and play the same: `projectileDrawFrames.js` (or whatever the render packet reads) and the hit/damage consumers read store rows for these bolts.
 5. The entity path for plain bolts is deleted in the same commit (no second bolt system). Job 14 then moves the remaining readers (mines, stunt evidence, perception, killReplay, tacticalAI) and deletes leftovers; jobs 12 and 13 are closed by this job.
 The only way this lands is whole. If the builder cannot finish within budget it reverts its own hunks and writes down exactly which of the five parts is done.
+
+## Changed approach 3 (12-11 08:55, P2): terra refused the end-to-end version too (3 stops, no code; hit listeners, bounce and pierce resolve bolts through state.entities)
+The chain is sliced so that EVERY slice is wired and keeps the game playing: slice 1 = fh2-engine-sim-11a (flight state lives in persistent store columns; bolts stay entities). Later slices (separate jobs, written after 11a lands): bolts lose their entity id; the sweep and draw read rows; readers move. Jobs 11, 12, 13 as written are superseded by that sequence and stay open only as the umbrella: do not run them.

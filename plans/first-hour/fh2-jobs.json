@@ -16172,5 +16172,29 @@
     "playerValue": 4,
     "risk": 3,
     "perfStage": 4
+  },
+  {
+    "id": "fh2-engine-sim-11a",
+    "title": "A bolt flies in persistent store columns with no per-step copy",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.11a-bolt-flight-columns.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/projectileStore.js",
+      "src/core/projectileFlight.js",
+      "src/core/crowdCore/loader.js",
+      "test/projectile-store.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 70,
+    "wave": 2,
+    "playerValue": 5,
+    "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6b"
   }
 ]
