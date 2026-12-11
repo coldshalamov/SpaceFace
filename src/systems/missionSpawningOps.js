@@ -49,7 +49,7 @@ import { QUIET_APPROACH_RANGE_WU } from '../data/missionConditions.js';
 import { syncEntityCollisionIndexMembership, syncEntitySectorMembership } from '../core/coreSystem.js';
 import { setEntityType } from '../core/entityQuery.js';
 import { registerEntityWorldRecordId } from '../world/livingWorldViews.js';
-import { CONTRACT_47A_B2_TAG, missionTargetSlotOf } from './missionShared.js';
+import { CONTRACT_47A_B2_TAG, isStagedAuthoredPiece, missionTargetSlotOf } from './missionShared.js';
 import { authoredTenderHaul, isTenderRivalHull, spawnTenderRivals } from '../missions/tenderHaul.js';
 
 export const missionSpawningOps = {
@@ -161,6 +161,16 @@ export const missionSpawningOps = {
       if (!entity || entity.alive === false || entity.type !== 'asteroid'
           || this.state.entities.get(entity.id) !== entity
           || physicalRoleOf(entity) !== PHYSICAL_ROLE.SLAG_CORE
+          || String(missionIdentityOf(entity)) !== String(m.id)
+          || missionTargetSlotOf(entity, m.id) == null) return;
+      list.push(entity);
+    });
+    // A staged piece parks its rocks on its lane (the rack's balls and reef). The living-actor
+    // view never yields asteroids and the cast is never re-issued, so a reload must adopt them
+    // here through the rock domain or the lane comes back without its rocks.
+    if (isStagedAuthoredPiece(m)) forEachFieldRock(this.state, (entity) => {
+      if (!entity || entity.alive === false || entity.type !== 'asteroid'
+          || this.state.entities.get(entity.id) !== entity
           || String(missionIdentityOf(entity)) !== String(m.id)
           || missionTargetSlotOf(entity, m.id) == null) return;
       list.push(entity);
