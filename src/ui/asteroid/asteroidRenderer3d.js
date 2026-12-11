@@ -1186,9 +1186,15 @@ const MACHINE_KIND = {
   sm_mass_driver: 'mass_driver',
   sm_harmonic_resonator: 'harmonic_resonator',
   sm_bank_plate: 'bank_plate',
+  // fh2-u-site-heat-machines: the heat machines reuse authored sibling bodies on the ordinary
+  // route (mast spine, coolant tank manifold, battery cells) instead of falling through to
+  // the fabricator default.
+  sm_radiator_mast: 'relay',
+  sm_coolant_loop: 'cryo_condenser',
+  sm_battery_bank: 'capacitor_bank',
 };
 
-const FAULT_STATES = new Set(['no-power', 'starved', 'backlogged', 'no-network', 'no-geology', 'no-pods', 'needs-shuttle']);
+const FAULT_STATES = new Set(['no-power', 'starved', 'backlogged', 'no-network', 'no-geology', 'no-pods', 'needs-shuttle', 'overheat']);
 
 const worldX = (c) => (c - COLS / 2 + 0.5) * S;
 const worldY = (r) => (ROWS / 2 - r - 0.5) * S;
@@ -3250,7 +3256,9 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // gold want chip (PQ-130.07) and that stays. These two are different in kind: a machine seated
   // against the wrong rock, or bolted to no lane at all, will never resolve on its own — nobody is
   // bringing it anything. That earns the coral lamp §3.2 reserves for "cost you cannot pay".
-  const CORAL_FAULTS = new Set(['no-geology', 'no-network']);
+  // 'overheat' (thermal fault: output cut until the machine cools) earns the same lit coral
+  // lamp — it will not resolve on its own while the heat has nowhere to go.
+  const CORAL_FAULTS = new Set(['no-geology', 'no-network', 'overheat']);
 
   // Flow dots (law §7: slow dots on the tunnel floor, moving toward the port, ~1/s at work zoom).
   // SPEED IS CONSTANT and SPACING carries the buffer. Scaling speed with the buffer would make a

@@ -71,6 +71,10 @@ export const STATUS_COLORS = {
   // PQ-130.10b: the three fault hues align to --aw-coral (#ff6242, law §3.2 'danger, damage,
   // cost-you-can't-pay'). #ff5c5c was the old console red and it read pink beside the mint lamps.
   'no-power': '#ff6242',
+  // Thermal fault (siteThermalModel band 'fault', applied in asteroidSites): the machine has
+  // cut its output to protect itself. Coral like the other cannot-pay faults — without this
+  // entry an overheated machine fell through to the idle blue and read as merely off.
+  overheat: '#ff6242',
   'no-pods': '#ffb35c',
   'no-network': '#ff6242',
   'no-geology': '#ff6242',
@@ -564,6 +568,38 @@ export function paintMachine(g, defId, x, y, opts = {}) {
     g.moveTo(x + 15, y + TILE - 9);
     g.lineTo(cx + 12, y + 8);
     g.stroke();
+  } else if (defId === 'sm_radiator_mast') {
+    box(x + 10, y + 8, TILE - 20, TILE - 16);
+    // Fin stack climbing the spine: three vanes, widest at the foot.
+    g.fillStyle = '#8a6b3a';
+    g.fillRect(cx - 9, y + TILE - 16, 18, 3);
+    g.fillRect(cx - 7, y + TILE - 22, 14, 3);
+    g.fillRect(cx - 5, y + TILE - 28, 10, 3);
+    g.fillStyle = '#5cc8f2';
+    g.fillRect(cx - 1.5, y + 6, 3, 4);
+  } else if (defId === 'sm_coolant_loop') {
+    box(x + 8, y + 10, TILE - 16, TILE - 18);
+    // Twin risers joined by a crown pipe over the pump housing.
+    g.strokeStyle = '#7cd4fc';
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(cx - 6, y + TILE - 10);
+    g.lineTo(cx - 6, y + 12);
+    g.quadraticCurveTo(cx - 6, y + 6, cx, y + 6);
+    g.quadraticCurveTo(cx + 6, y + 6, cx + 6, y + 12);
+    g.lineTo(cx + 6, y + TILE - 10);
+    g.stroke();
+    g.fillStyle = '#5a6c8f';
+    g.beginPath();
+    g.arc(cx, y + TILE - 14, 3.4, 0, Math.PI * 2);
+    g.fill();
+  } else if (defId === 'sm_battery_bank') {
+    box(x + 6, y + 9, TILE - 12, 9);
+    box(x + 6, y + 20, TILE - 12, 9);
+    // Charge bars in each cell.
+    g.fillStyle = '#ffd25a';
+    g.fillRect(x + 10, y + 12.5, TILE - 26, 2.5);
+    g.fillRect(x + 10, y + 23.5, TILE - 26, 2.5);
   } else if (defId === 'sm_harmonic_resonator') {
     g.fillStyle = body;
     g.beginPath();
@@ -582,10 +618,36 @@ export function paintMachine(g, defId, x, y, opts = {}) {
     box(x + 8, y + 8, TILE - 16, TILE - 16);
   }
 
+  // Heat made visible on the housing itself (fh2-u-site-heat-machines): the thermal band the
+  // live tick put on this machine rides its status, and a throttle/fault band draws a ring of
+  // gear ticks around the housing — amber ticking while it throttles, coral while it has cut
+  // out — so the works reads hot from across the rock, in the neon clockwork register, never
+  // a steam plume. Reduced motion holds the ticks steady instead of pulsing them.
+  const heatBand = status && (status.thermalBand === 'throttle' || status.thermalBand === 'fault'
+    ? status.thermalBand
+    : status.state === 'overheat' ? 'fault' : null);
+  if (heatBand) {
+    const heatColor = heatBand === 'fault' ? '#ff6242' : '#ffb35c';
+    const pulse = opts.reducedMotion ? 0.75 : 0.55 + 0.35 * Math.sin((opts.timeS || 0) * (heatBand === 'fault' ? 6 : 3.5));
+    g.strokeStyle = heatColor;
+    g.globalAlpha = Math.max(0.3, Math.min(1, pulse));
+    g.lineWidth = 2;
+    g.lineCap = 'round';
+    const tickR = TILE / 2 - 1;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + (heatBand === 'fault' ? 0 : (opts.timeS || 0) * 0.6);
+      g.beginPath();
+      g.moveTo(cx + Math.cos(a) * tickR, cy + Math.sin(a) * tickR);
+      g.lineTo(cx + Math.cos(a) * (tickR + 3.5), cy + Math.sin(a) * (tickR + 3.5));
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+
   // Status LED — corner dot, doubled by an under-glow so state reads at map scale.
   g.fillStyle = led;
   g.fillRect(x + TILE - 8, y + 4, 4, 4);
-  const faulty = status && (status.state === 'no-power' || status.state === 'starved' || status.state === 'backlogged' || status.state === 'no-network' || status.state === 'no-geology' || status.state === 'no-pods');
+  const faulty = status && (status.state === 'no-power' || status.state === 'starved' || status.state === 'backlogged' || status.state === 'no-network' || status.state === 'no-geology' || status.state === 'no-pods' || status.state === 'overheat');
   const idle = status && status.state === 'idle';
   if (faulty || idle) {
     if (faulty) {

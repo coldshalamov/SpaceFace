@@ -193,7 +193,7 @@ const DRAWER_LABELS = Object.freeze({ ledger: 'Record', site: 'Site', help: 'Hel
 const LEDGER_TONE = Object.freeze({ good: 'mint', warn: 'gold', bad: 'coral', info: 'ink' });
 const NO_SITE_REASON = 'No claim on this rock yet.';
 // What the site reads as "dark" — the same set the renderer raises a want-chip for.
-const DRAWER_FAULT_STATES = new Set(['no-power', 'starved', 'backlogged', 'no-network', 'no-geology', 'no-pods']);
+const DRAWER_FAULT_STATES = new Set(['no-power', 'starved', 'backlogged', 'no-network', 'no-geology', 'no-pods', 'overheat']);
 const DRAWER_BUSY_STATES = new Set(['running', 'throttled', 'building', 'loading', 'unloading', 'staged']);
 
 /** Ledger clock — mono mm:ss off sim time. A timestamp, never a sentence. */
