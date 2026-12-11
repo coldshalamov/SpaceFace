@@ -10,3 +10,6 @@ No visible change. The bolt sweep in `physics.js`/`projectileFlight.js` and the 
 2. The sweep and the hit consumers (`src/systems/weapons.js` hit listeners, `combat.js` damage) read the scalars from the columns through small accessors; delete the duplicate fields on the entity `data` for plain bolts (missiles, torpedoes and mines keep theirs).
 3. Tests drive the real spawn and sweep: a pierce-2 bolt hits two ships then dies; a bounce-1 bolt ricochets once; life expiry frees the slot. `check:sim:quick` twice, same hash as before.
 Wired-in: the live weapons spawn and physics post phase. No flag.
+
+## Manager note (P3, 12-11): run 1 stopped on file scope and a dirty physics.js
+The live sweep reads scalar bolt damage in src/core/physics.js and the lifetime clock is in src/core/coreSystem.js; both are now in this job's files. physics.js is clean at HEAD now (CRLF blob; the old LF working-tree flip and the entity-index hunks were committed). Edit it keeping CRLF line endings (do not rewrite the file whole; check `git diff --stat` stays small). Implement now: migrate every scalar reader (damage, lifetime, owner/team, etc.) to the columns, delete the per-bolt object copy path, commit.

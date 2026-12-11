@@ -16245,7 +16245,9 @@
       "src/core/projectileFlight.js",
       "src/systems/weapons.js",
       "src/systems/combat.js",
-      "test/projectile-store.test.mjs"
+      "test/projectile-store.test.mjs",
+      "src/core/physics.js",
+      "src/core/coreSystem.js"
     ],
     "dependsOn": [
       "fh2-engine-sim-11a"

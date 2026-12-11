@@ -22,7 +22,9 @@ Manager note: implement now, in this run. Do not stop at a plan. If own-commit.s
   "src/core/projectileFlight.js",
   "src/systems/weapons.js",
   "src/systems/combat.js",
-  "test/projectile-store.test.mjs"
+  "test/projectile-store.test.mjs",
+  "src/core/physics.js",
+  "src/core/coreSystem.js"
  ],
  "dependsOn": [
   "fh2-engine-sim-11a"
@@ -38,13 +40,13 @@ Manager note: implement now, in this run. Do not stop at a plan. If own-commit.s
 ```
 
 Brief: `plans/first-hour/briefs/fh2.engine-sim.11b-bolt-scalars-in-columns.md`. **Read it in full first, including any "Changed approach" section at its end.** Risk tier 3.
-Files you may edit: src/core/projectileStore.js, src/core/projectileFlight.js, src/systems/weapons.js, src/systems/combat.js, test/projectile-store.test.mjs (plus new files the brief names).
+Files you may edit: src/core/projectileStore.js, src/core/projectileFlight.js, src/systems/weapons.js, src/systems/combat.js, test/projectile-store.test.mjs, src/core/physics.js, src/core/coreSystem.js (plus new files the brief names).
 
 Other agents are editing this checkout right now. See NOW.md. Their half-done edits are normal: don't be alarmed, don't revert them, don't wait for them. Commit only your own hunks. If a conflict breaks your work, fix it in your next tool call and keep going.
 
 ## Manager instructions
 
-Read the brief in full including any Changed approach. Do not run check:sim.
+Run 2. The previous run stopped on file scope; see the Manager note at the end of the brief. Implement and commit now. Do not run check:sim.
 
 
 ## Codex rules (paste verbatim into every packet)
