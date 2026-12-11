@@ -26,7 +26,7 @@ release manifest, and the appropriate `partsLibrary.js` map. Failure modes:
 - `cameraGlide.js` — predictive obstacle clearance: the camera dollies up-and-back along its own view
   ray ahead of solids (renderer `cameraRoofAt` answers any column). Never inside a solid is the
   invariant; tune `GLIDE_TUNING`, witness with `scripts/probe-camera-clearance.mjs`.
-- `bloom.js` — selective; tune from representative captures, not a universal cap.
+- `post/postPresentation.js` — selective bloom; tune from representative captures, not a universal cap.
 - `floorMarks.js` — the one owner of what lies on an arena deck: laid outline shadows (one instanced
   draw per body kind, each kind's footprint baked between frames; a kind's shadows fade in over
   0.15 s on the run clock once baked) and the 512-mark ring (one draw: scorch, scrape, dent, glow
@@ -47,7 +47,7 @@ release manifest, and the appropriate `partsLibrary.js` map. Failure modes:
 - Weapon bolts, shield contacts, and force-language pools do not apply damage and do not call
   `Math.random`. Cosmetic `Math.random` stays inside `vfx.js` / `feel.js` speed lines.
 - Thruster axis is −ax. Contrail is world-space and age-clocked. Do not retune it from the plume module.
-- `post/spaceRenderGraph.js` owns flight presentation; `bloom.js` supplies shared post utilities.
+- `post/spaceRenderGraph.js` owns flight presentation; `post/postPresentation.js` supplies the shared post constants and shaders.
 - Nested hazard notes: `combat/`, `ships/`, `vfx/`, `forceLanguage/`. Parent note is enough for
   `characters/`, `energy/`, `post/`, `thruster/`, and `weapons/`.
 
