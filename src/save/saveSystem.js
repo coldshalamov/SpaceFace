@@ -704,8 +704,8 @@ export const save = {
 
   // ── IndexedDB blob store (fh2-perf-save-write-off-main-store) ────────────────────────
   // ONE synchronous writer for every save-blob key (primaries, recovery copies, the
-  // older-autosave generation): _setBlobKey/_removeBlobKey stamp the key's persisted
-  // generation, write the legacy bytes, then mirror asynchronously to the save worker's
+  // older-autosave generation): _setBlobKey stamps before writing; _removeBlobKey frees
+  // the bytes before a best-effort stamp. Both mirror asynchronously to the save worker's
   // IndexedDB store. The stamp is what reads arbitrate with — an IndexedDB copy is
   // accepted only when its receipt stamp is not older than the legacy bytes' stamp, so
   // a crashed mirror can never resurrect superseded bytes and a deleted slot (stamp
@@ -756,13 +756,17 @@ export const save = {
       localStorage.removeItem(key);
       return 0;
     }
-    const stamped = stampSaveBlobWrite(globalThis.localStorage, key);
-    this._storeGenRaw = stamped.raw;
-    this._storeGenMap = parseSaveStoreGenMap(stamped.raw);
     localStorage.removeItem(key);
+    let stamped = null;
+    try { stamped = stampSaveBlobWrite(globalThis.localStorage, key); }
+    catch (_) { /* deletion must still free space when the stamp cannot grow */ }
+    if (stamped) {
+      this._storeGenRaw = stamped.raw;
+      this._storeGenMap = parseSaveStoreGenMap(stamped.raw);
+    }
     this._dropBlobCache(key);
     this._scheduleBlobDelete(key);
-    return stamped.gen;
+    return stamped?.gen ?? 0;
   },
 
   _dropBlobCache(key) {

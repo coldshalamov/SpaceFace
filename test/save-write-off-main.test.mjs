@@ -374,3 +374,35 @@ test('legacy-only save reaches Continue after boot copy-forward', async (t) => {
   await owner._primeSaveBlobStore();
   assert.equal(await owner.loadAsync('latest'), true);
 });
+
+test('a full legacy store frees recovery before stamping and saves the latest progress', (t) => {
+  const primary = fixture(LADDER.get(30));
+  const { owner, storage, values } = harness(t, {
+    'sf.save.quick': primary,
+    'sf.recovery.quick': primary,
+  });
+  const used = () => [...values.values()].reduce((sum, value) => sum + value.length, 0);
+  const quota = used();
+  const setItem = storage.setItem.bind(storage);
+  let rejectedGrowth = false;
+  let removedRecovery = false;
+  storage.setItem = (key, value) => {
+    const next = used() - (values.get(key)?.length || 0) + String(value).length;
+    if (next > quota) {
+      rejectedGrowth = true;
+      throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+    }
+    setItem(key, value);
+  };
+  const removeItem = storage.removeItem.bind(storage);
+  storage.removeItem = (key) => {
+    if (key === 'sf.recovery.quick') removedRecovery = true;
+    removeItem(key);
+  };
+
+  assert.equal(owner.save('quick'), true);
+  assert.equal(rejectedGrowth, true, 'the legacy quota rejected growth');
+  assert.equal(removedRecovery, true, 'the recovery was removed to free space');
+  assert.notEqual(values.get('sf.save.quick'), primary, 'the new save landed');
+  assert.equal(owner._prepareEnvelopeForWriter(values.get('sf.save.quick')).ok, true);
+});

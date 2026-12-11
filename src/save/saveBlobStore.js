@@ -71,8 +71,8 @@ export function legacyGenForKey(map, key) {
   return Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
 
-// THE generation stamp: every synchronous blob write (and delete) bumps the
-// key's persisted generation first and returns it for the store receipt. The
+// Every synchronous blob write bumps the key's persisted generation first
+// and returns it for the store receipt; deletes attempt the bump after removal. The
 // read-modify-write goes to storage on every call so generations stay monotonic
 // across realms/tabs that share the stamp key — never from a cached copy. A
 // failed persist (full quota) throws with the storage error's own name, exactly
@@ -86,13 +86,12 @@ export function stampSaveBlobWrite(storage, key) {
   return { gen, raw };
 }
 
-// A delete that cannot reach the save system (bare-storage fallbacks) still owes
-// the stamp bump: bump first, then remove, so a stale IndexedDB copy can never
-// outrank the tombstone generation and resurrect the slot.
+// Free the legacy bytes before attempting a tombstone: a full store may not
+// have room to add this key to the generation map until after deletion.
 export function removeSaveBlobKey(storage, key) {
-  const stamped = stampSaveBlobWrite(storage, key);
   storage.removeItem(key);
-  return stamped;
+  try { return stampSaveBlobWrite(storage, key); }
+  catch { return null; }
 }
 
 // Reads accept the IndexedDB copy only when its receipt stamp is not older than
