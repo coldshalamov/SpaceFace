@@ -99,6 +99,12 @@ medians varied by 5.6–11.3% of the lowest reading in three rows and by 16.7% a
 Separate browser launches can admit different draws, and these readings do not establish a 720-to-1080
 cost ratio. At 1080, both p95 totals exceeded 11 ms.
 
+**Native-default check (fh2-perf-native-default, manager GPU bench, bloom-size-table and edge-aa landed).**
+- WS_RESOLUTION=720: total p50 14.458 ms (p95 21.78 ms) — Intel iGPU, 1080p, Balanced, foundry-r12-t300.
+- WS_RESOLUTION=1080: total p50 13.268 ms (p95 24.70 ms) — Intel iGPU, 1080p, Balanced, foundry-r12-t300.
+
+Both totals are above the 11 ms line, so the default was not flipped (720 stays the default, no migration stamp); the lead must cut passes before 1080 can be the default.
+
 **Fight HUD tape baseline (fh2-perf-fight-hud-tape, 2026-12-10).**
 `node scripts/ui-bench.mjs --time=flight-hud-fight` (through the game lock, HEAD plus the bench
 change only) mounts the real flight HUD (the bench crucibleHud mount, real DOM and CSS, headless

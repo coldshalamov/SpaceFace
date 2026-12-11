@@ -89,6 +89,6 @@ test('a legacy automatic cap moves to 60 fps and an explicit 30 fps is kept', as
 
 test('Settings exposes only the three fixed resolution choices', () => {
   const source = read('../src/ui/screens/settings.js');
-  assert.match(source, /\[\['720', '720p'\], \['1080', '1080p'\], \['native', 'Native'\]\]/);
+  assert.match(source, /\[\['1080', '1080p'\], \['720', '720p \(faster\)'\], \['native', 'Native'\]\]/);
   assert.doesNotMatch(source, /row(?:Toggle|Slider)\('(?:Adaptive resolution|Render scale|Pixel ratio cap)'/);
 });

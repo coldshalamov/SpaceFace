@@ -995,7 +995,7 @@ export const settingsScreen = {
         }
       }
       rowSelect('Render resolution', () => String(normalizeWorldResolution(vd.resolution)),
-        [['720', '720p'], ['1080', '1080p'], ['native', 'Native']],
+        [['1080', '1080p'], ['720', '720p (faster)'], ['native', 'Native']],
         value => this._set(ctx, 'video', 'resolution', normalizeWorldResolution(value === 'native' ? value : Number(value))));
       const matched = matchingQualityPreset(vd);
       const isModePreset = CANONICAL_QUALITY_PRESET_IDS.includes(matched);
