@@ -206,6 +206,8 @@ export const SWEPT_HULL_DEFAULTS = Object.freeze({
  *    same denominator the braking HUD uses) to the current surface gap. When no contact is
  *    predicted there is nothing to stop before, so it is true by construction, not flattery.
  */
+const _sweepRelativePosition = { x: 0, z: 0 };
+const _sweepRelativeVelocity = { x: 0, z: 0 };
 export function computeSweptHullAdvisory(body, profile = {}, contacts = [], options = {}) {
   const b = normalizeBody(body);
   const horizonS = Math.max(0, finite(options.horizonS, SWEPT_HULL_DEFAULTS.horizonS));
@@ -250,7 +252,9 @@ export function computeSweptHullAdvisory(body, profile = {}, contacts = [], opti
     const relVelX = finite(contact.vel && contact.vel.x) - b.vel.x;
     const relVelZ = finite(contact.vel && contact.vel.z) - b.vel.z;
     const sumR = b.radius + radius;
-    const hitRaw = solveCircleContact({ x: relX, z: relZ }, { x: relVelX, z: relVelZ }, sumR);
+    _sweepRelativePosition.x = relX; _sweepRelativePosition.z = relZ;
+    _sweepRelativeVelocity.x = relVelX; _sweepRelativeVelocity.z = relVelZ;
+    const hitRaw = solveCircleContact(_sweepRelativePosition, _sweepRelativeVelocity, sumR);
     const hit = Number.isFinite(hitRaw) && hitRaw <= horizonS ? hitRaw : null;
     const relSpeed2 = relVelX * relVelX + relVelZ * relVelZ;
     const tClosest = clamp(

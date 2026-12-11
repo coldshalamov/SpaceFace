@@ -405,6 +405,19 @@ function advanceTravelDrive(drive, profile, baseCap, forwardSpeed, dt, out = nul
   return o;
 }
 
+// Derived profiles are retained per catalog profile; the tick only updates torch spool.
+const _rcsProfiles = new WeakMap();
+const _torchProfiles = new WeakMap();
+const _rendezvousProfiles = new WeakMap();
+const _torchAssist = Object.freeze({ settleTimeConstantS: 15, settleFloorAccel: 1.0,
+  lateralKillFraction: 0.12, commandedAxisDamping: 0.02, stopHorizonS: 6.5,
+  driftStopHorizonS: 12, deadSpeed: 0.25, deadInput: 0.025 });
+function derivedProfile(cache, profile, overrides) {
+  let derived = cache.get(profile);
+  if (!derived) { derived = Object.assign({}, profile, overrides); cache.set(profile, derived); }
+  return derived;
+}
+
 // An explicitly engaged flight computer may command a moving frame. This is a bounded
 // thruster servo, not a velocity write; collisions, missing drives and inertia still matter.
 function stepRendezvous(body, input, profile, runtime, environment, dt) {
@@ -418,9 +431,9 @@ function stepRendezvous(body, input, profile, runtime, environment, dt) {
     limits = { forward: accel * channelScale('forward'), reverse: brake * channelScale('reverse'), strafe: accel * channelScale('strafe') };
   } else {
     const reaction = profile.family === DRIVE_FAMILIES.PULSE_PLATE
-      ? { ...profile, mainAccel: profile.rcsForwardAccel, reverseAccel: profile.rcsReverseAccel, strafeAccel: profile.rcsStrafeAccel }
+      ? (_rendezvousProfiles.get(profile) || derivedProfile(_rendezvousProfiles, profile, { mainAccel: profile.rcsForwardAccel, reverseAccel: profile.rcsReverseAccel, strafeAccel: profile.rcsStrafeAccel }))
       : profile.family === DRIVE_FAMILIES.SAIL
-        ? { ...profile, mainAccel: profile.trimAccel, reverseAccel: profile.trimAccel, strafeAccel: profile.trimAccel } : profile;
+        ? (_rendezvousProfiles.get(profile) || derivedProfile(_rendezvousProfiles, profile, { mainAccel: profile.trimAccel, reverseAccel: profile.trimAccel, strafeAccel: profile.trimAccel })) : profile;
     limits = reactionLimits(reaction, 1);
   }
   const local = { forward: clamp(forwardError * 1.8, -limits.reverse, limits.forward), lateral: clamp(lateralError * 1.8, -limits.strafe, limits.strafe) };
@@ -763,23 +776,17 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
     ? { ...input, throttle: 0, strafe: 0, turn: 0 }
     : input;
 
-  const rcsProfile = {
-    ...profile,
+  let rcsProfile = _rcsProfiles.get(profile);
+  if (!rcsProfile) rcsProfile = derivedProfile(_rcsProfiles, profile, {
     mainAccel: positive(profile.rcsForwardAccel, 10),
     reverseAccel: positive(profile.rcsReverseAccel, 8),
-    strafeAccel: positive(profile.rcsStrafeAccel, 6),
-    boostAccelMult: 1,
-    assist: {
-      settleTimeConstantS: 8,
-      settleFloorAccel: input.assistMode === 'assisted' ? 1.0 : 0,
-      lateralKillFraction: input.assistMode === 'assisted' ? 0.12 : 0,
-      commandedAxisDamping: 0,
-      stopHorizonS: 7,
-      driftStopHorizonS: 12,
-      deadSpeed: 0.2,
-      deadInput: 0.025,
-    },
-  };
+    strafeAccel: positive(profile.rcsStrafeAccel, 6), boostAccelMult: 1,
+    assist: { settleTimeConstantS: 8, settleFloorAccel: 0, lateralKillFraction: 0,
+      commandedAxisDamping: 0, stopHorizonS: 7, driftStopHorizonS: 12,
+      deadSpeed: 0.2, deadInput: 0.025 },
+  });
+  rcsProfile.assist.settleFloorAccel = input.assistMode === 'assisted' ? 1.0 : 0;
+  rcsProfile.assist.lateralKillFraction = input.assistMode === 'assisted' ? 0.12 : 0;
   const limits = reactionLimits(rcsProfile, 1);
   const localVelocity = worldToLocal(body.vel, axes);
   const manualLocal = manualThrustLocal(manualInput, limits, rcsProfile, axes);
@@ -877,23 +884,14 @@ function stepTorch(body, input, profile, runtime, environment, dt) {
       : positive(profile.spoolDownS, 1.4))
   );
 
-  const effective = {
-    ...profile,
-    mainAccel: positive(profile.mainAccel, 60) * Math.max(spool, desiredSpool > 0 ? positive(profile.ignitionFloor, 0.15) : 0),
+  let effective = _torchProfiles.get(profile);
+  if (!effective) effective = derivedProfile(_torchProfiles, profile, {
     reverseAccel: positive(profile.reverseAccel, 10),
     strafeAccel: positive(profile.strafeAccel, 5),
-    boostAccelMult: input.boost ? positive(profile.boostAccelMult, 1.5) : 1,
-    assist: profile.assist || {
-      settleTimeConstantS: 15,
-      settleFloorAccel: 1.0,
-      lateralKillFraction: 0.12,
-      commandedAxisDamping: 0.02,
-      stopHorizonS: 6.5,
-      driftStopHorizonS: 12,
-      deadSpeed: 0.25,
-      deadInput: 0.025,
-    },
-  };
+    assist: profile.assist || _torchAssist,
+  });
+  effective.mainAccel = positive(profile.mainAccel, 60) * Math.max(spool, desiredSpool > 0 ? positive(profile.ignitionFloor, 0.15) : 0);
+  effective.boostAccelMult = input.boost ? positive(profile.boostAccelMult, 1.5) : 1;
 
   const axes = localAxes(body.rot);
   const limits = reactionLimits(effective, effective.boostAccelMult);
@@ -1520,7 +1518,7 @@ function makeResult({ body, profile, input, runtime, acceleration, angularAccele
   }
   force.x = finite(acceleration.x, 0) * body.mass; force.y = 0; force.z = finite(acceleration.z, 0) * body.mass;
   torque.x = 0; torque.y = finite(angularAcceleration, 0) * body.inertia; torque.z = 0;
-  const cosRot = Math.cos(body.rot), sinRot = Math.sin(body.rot);
+  const { fx: cosRot, fz: sinRot } = localAxes(body.rot, _resultAxes);
   result.schemaVersion = PROPULSION_RUNTIME_SCHEMA_VERSION;
   result.driveId = profile.id; result.family = profile.family; result.impulse = impulse;
   result.maxSpeed = finiteOrInfinity(maxSpeed); result.runtime = runtime;
@@ -1719,9 +1717,12 @@ function normalizeAssistMode(mode) {
   return FLIGHT_ASSIST_MODES.includes(mode) ? mode : 'assisted';
 }
 
+const _resultAxes = { fx: 0, fz: 0, rx: 0, rz: 0 };
+let _axesRot = NaN, _axesCos = 1, _axesSin = 0;
 function localAxes(rot, out = {}) {
-  const c = Math.cos(rot);
-  const s = Math.sin(rot);
+  if (rot !== _axesRot) { _axesRot = rot; _axesCos = Math.cos(rot); _axesSin = Math.sin(rot); }
+  const c = _axesCos;
+  const s = _axesSin;
   out.fx = c; out.fz = s; out.rx = -s; out.rz = c;
   return out;
 }

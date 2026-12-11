@@ -29,3 +29,19 @@ test('craft result is reused and remains isolated while alternating flight steps
     runtimes[i] = { ...actual.runtime };
   }
 });
+
+
+test('pulse and torch profiles keep their catalog values across alternating live steps', () => {
+  for (const profile of [PROPULSION_PROFILES.drive_pulse_plate_m, PROPULSION_PROFILES.drive_torch_l]) {
+    const before = structuredClone(profile);
+    const body = { pos: { x: 0, z: 0 }, vel: { x: 36, z: 12 }, rot: 0.3, mass: 20, inertia: 40 };
+    let runtime = createPropulsionRuntime(profile);
+    for (let tick = 0; tick < 30; tick++) {
+      const input = { throttle: tick % 2, boost: tick % 3 === 0, assistMode: tick % 2 ? 'assisted' : 'drift' };
+      const result = stepPropulsion({ dt: 1 / 60, body, profile, runtime, input, out: {} });
+      assert.ok(Number.isFinite(result.force.x));
+      runtime = { ...result.runtime };
+    }
+    assert.deepEqual(profile, before);
+  }
+});
