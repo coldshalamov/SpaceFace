@@ -10902,6 +10902,7 @@ export const render = {
       recordsDirty: true,
       presented: null,
       origin: null,
+      blend: null,
     };
     // LOD projector viewport (CSS px); onResize refreshes it. Initialize from drawSize so the first
     // frame before onResize has sane values.
@@ -31099,6 +31100,11 @@ export const render = {
     const frameRecord = this.state && this.state.render && this.state.render.frameRecord;
     options.presented = frameRecord && typeof frameRecord.presented === 'function' ? frameRecord.presented : null;
     options.origin = this._frameMembrane ? this._frameMembrane.origin : null;
+    options.blend = this._snapshotFence && typeof this._snapshotFence.blendDrawnPose === 'function'
+      ? (this._rockBlendFn || (this._rockBlendFn = (id, x, z, yaw, out) => {
+        const row = this.state.entities && this.state.entities.get(id);
+        return this._snapshotFence.blendDrawnPose(id, row && row.occupantGeneration, x, z, yaw, out, -1);
+      })) : null;
     if (frameRecord && (frameRecord.presentedTimeS !== this._rockPoseTimeS || frameRecord.alpha !== this._rockPoseAlpha)) {
       options.recordsDirty = true;
     }

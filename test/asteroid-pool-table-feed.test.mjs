@@ -90,3 +90,59 @@ test('a rock presented() cannot resolve (not a live entity) keeps its mesh pose 
     disposeAsteroidInstancePool(pool);
   }
 });
+
+function liveTable(ticks) {
+  const table = createRenderTable({ capacity: 16, shared: false });
+  const writer = createRenderTableWriter(table);
+  setActiveRenderTable(table);
+  const entity = rock(5, 100, 40);
+  const state = { render: {}, entities: new Map([[5, entity]]) };
+  for (const tick of ticks) {
+    entity.pos.x = 100 + tick * 2;
+    writer.writeTick({ tick, simTime: tick / 60, entities: state.entities, playerId: 1 }, tick, tick / 60, 0);
+  }
+  return { entity, state };
+}
+
+test('a snapshot correction is healed on the table pose, never snapped', () => {
+  const { entity, state } = liveTable([10, 11]);
+  const { pool, make, camera } = setup();
+  try {
+    const root = make(entity, 0, 0);
+    beginFrameRecord(state, 1, { sequence: 1, presentedTimeS: 11 / 60 }, 0, 0);
+    const seen = [];
+    // The fence's heal owns the correction offset: it receives the raw table pose and returns the drawn one.
+    const blend = (id, x, z, yaw, out) => { seen.push({ id, x, z }); out.x = x - 3; out.z = z + 1; out.yaw = yaw; return out; };
+    syncAsteroidInstancePool(pool, {
+      camera, records: [entity], recordsDirty: true, origin: { x: 100, z: 0 },
+      presented: state.render.frameRecord.presented, blend,
+    });
+    assert.deepEqual(seen, [{ id: 5, x: 122, z: 40 }], 'the raw table pose goes through the heal once');
+    assert.equal(root.position.x, 19, 'the drawn pose is the healed one');
+    assert.equal(root.position.z, 41);
+  } finally {
+    setActiveRenderTable(null);
+    disposeAsteroidInstancePool(pool);
+  }
+});
+
+test('a bucket that falls back to direct drawing hands the rock back to the ordinary pose path', () => {
+  const { entity, state } = liveTable([10, 11]);
+  const { pool, make, camera } = setup();
+  try {
+    const root = make(entity, 0, 0);
+    beginFrameRecord(state, 1, { sequence: 1, presentedTimeS: 11 / 60 }, 0, 0);
+    const feed = () => ({
+      camera, records: [entity], recordsDirty: true, origin: { x: 0, z: 0 }, presented: state.render.frameRecord.presented,
+    });
+    syncAsteroidInstancePool(pool, feed());
+    assert.equal(root.userData.sfRockPoseOwned, true);
+    // The batch is unadmitted with nothing bridging it: the leaves draw directly this pass.
+    pool.variants[0].mesh.userData.pipelinesPending = true;
+    syncAsteroidInstancePool(pool, feed());
+    assert.equal(root.userData.sfRockPoseOwned, false, 'the presentation pass must resume posing this rock');
+  } finally {
+    setActiveRenderTable(null);
+    disposeAsteroidInstancePool(pool);
+  }
+});

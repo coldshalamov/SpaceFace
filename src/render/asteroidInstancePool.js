@@ -698,14 +698,22 @@ function settleRetiringBucketMesh(pool, bucket) {
 // the presentation pass stops writing the root (sfRockPoseOwned) and the pose is read here, at the
 // drawn moment, from presented(). A rock with no table row yet keeps the ordinary mesh pose.
 const _rockPose = { x: 0, z: 0, rot: 0 };
+const _rockBlend = { x: 0, z: 0, yaw: 0 };
 function poseRootFromTable(feed, entityId, root) {
   const data = root.userData;
   const pose = feed ? feed.presented(entityId, _rockPose) : null;
   if (!pose) { if (data) data.sfRockPoseOwned = false; return; }
   const origin = feed.origin;
-  const x = pose.x - (Number.isFinite(origin.x) ? origin.x : 0);
-  const z = pose.z - (Number.isFinite(origin.z) ? origin.z : 0);
-  const yaw = -pose.rot;
+  let gx = pose.x;
+  let gz = pose.z;
+  let yaw = -pose.rot;
+  // The same correction heal the ordinary pose path ran: a snapshot correction slides, never snaps.
+  if (typeof feed.blend === 'function') {
+    const healed = feed.blend(entityId, gx, gz, yaw, _rockBlend);
+    if (healed) { gx = healed.x; gz = healed.z; yaw = healed.yaw; }
+  }
+  const x = gx - (Number.isFinite(origin.x) ? origin.x : 0);
+  const z = gz - (Number.isFinite(origin.z) ? origin.z : 0);
   if (root.position.x !== x || root.position.z !== z || root.rotation.y !== yaw) {
     root.position.x = x;
     root.position.z = z;
@@ -715,6 +723,14 @@ function poseRootFromTable(feed, entityId, root) {
   if (data) data.sfRockPoseOwned = true;
 }
 
+// A bucket that is not drawing instanced leaves its rocks to the ordinary mesh path, which must pose them.
+function releaseRockPoseOwnership(bucket) {
+  for (let i = 0; i < bucket.records.length; i++) {
+    const data = bucket.records[i].ownerRoot?.userData;
+    if (data) data.sfRockPoseOwned = false;
+  }
+}
+
 function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrustumReady) {
   const stats = pool.stats;
   variantStats.registered = bucket.records.length;
@@ -722,7 +738,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
   variantStats.capacity = bucket.capacity;
   variantStats.uploads = 0;
   variantStats.reuses = 0;
-  if (!bucket.mesh) return;
+  if (!bucket.mesh) { releaseRockPoseOwnership(bucket); return; }
 
   // A batch still behind the admission latch cannot draw its records — the
   // instanced variant is linking. With no retiring batch bridging them either,
@@ -736,6 +752,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
   const replacementPending = !poolBatchDrawReady(bucket.mesh);
   const bridgedRecords = replacementPending ? bucket.retiring?.submittedRecords : null;
   if (replacementPending && !bucket.retiring) {
+    releaseRockPoseOwnership(bucket);
     drawPendingBucketLeaves(bucket);
     bucket.mesh.visible = false;
     bucket.entityIds.length = 0;
@@ -749,6 +766,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
   if (bucket.dynamicBufferOwner && bucket.dynamicBufferOwner.invalid
     && !recoverRetiredBucket(pool, bucket, variantStats)) {
     // Out of rebuilds: the rocks still exist, so they are drawn one by one. Never nothing.
+    releaseRockPoseOwnership(bucket);
     drawBucketLeavesDirectly(bucket);
     variantStats.submitted = 0;
     return;
