@@ -15923,7 +15923,8 @@
     "playerValue": 4,
     "risk": 3,
     "perfStage": 2,
-    "perfSlot": "5a-prereq"
+    "perfSlot": "5a-prereq",
+    "claim": "CX-codex-manager-sim"
   },
   {
     "id": "fh2-engine-render-rtb2-roster-applier",
