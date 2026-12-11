@@ -43,7 +43,9 @@ import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js'
 import { isRepairCanisterEntity } from '../core/pickupKind.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { isPloughing, trackPloughReleases, ploughKill } from '../combat/ploughFlight.js';
+import { isPloughing, trackPloughReleases, ploughKill, PLOUGH_MIN_SPEED } from '../combat/ploughFlight.js';
+import { ensureCombatant } from '../combat/runtime.js';
+import { swarmRunRank, SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_BOUNCE_ID } from '../data/swarmRanks.js';
 import { cryoLockStacksFromRuntime } from '../combat/cryoLock.js';
 import { shatterFrozen } from '../combat/emergentPrimitives.js';
 import {
@@ -124,6 +126,27 @@ const PILOT_THUMP_KICK_MOMENTUM = (() => {
   return Number.isFinite(def && def.impulsePerHit) ? def.impulsePerHit : 920;
 })();
 
+// Release owners stamp a snapshot, so later picks cannot change a body already in flight.
+export function stampThrownCarry(state, body) {
+  const rank = (id) => swarmRunRank(state.run, id);
+  body.carry = { flame: rank(SWARM_RANK_FLAME_ID), knock: rank(SWARM_RANK_KNOCK_ID),
+    pierce: rank(SWARM_RANK_PIERCE_ID), bounce: rank(SWARM_RANK_BOUNCE_ID),
+    expiresTick: (state.tick | 0) + 240 };
+  const bodies = state.thrownCarryBodies || (state.thrownCarryBodies = new Set());
+  bodies.add(body);
+}
+
+function activeThrownCarry(state, body) {
+  const carry = body && body.carry;
+  if (!carry) return null;
+  if (state.tick >= carry.expiresTick || (state.tick > carry.expiresTick - 240
+      && Math.hypot(Number(body.vel?.x) || 0, Number(body.vel?.z) || 0) < PLOUGH_MIN_SPEED)) {
+    delete body.carry;
+    return null;
+  }
+  return carry;
+}
+
 export const collisionConsequences = {
   id: 'collisionConsequences',
   name: 'collisionConsequences',
@@ -167,6 +190,11 @@ export const collisionConsequences = {
   update(dt, state) {
     if (state?.mode === 'flight') holdAttachedPlatingLifetimes(state, dt);
     if (state?.mode === 'flight') trackPloughReleases(state);
+    if (state?.thrownCarryBodies) {
+      for (const body of state.thrownCarryBodies) {
+        if (body.alive === false || !activeThrownCarry(state, body)) state.thrownCarryBodies.delete(body);
+      }
+    }
     const enabled = combatFlag('weaponImpulseConsequences');
     if (!enabled) {
       if (this._applicationEnabled) this._resetTransientState();
@@ -641,7 +669,13 @@ export const collisionConsequences = {
       _impulseArg.attackerId = other.id;
       _impulseArg.attackerMass = hitstunAttackerMassForCollision(other);
       _impulseArg.victimMass = positiveMass(target);
-      _impulseArg.deltaV = receipt.deltaV;
+      const carry = activeThrownCarry(state, other);
+      const extraKnock = carry ? 0.5 * carry.knock : 0;
+      _impulseArg.deltaV = receipt.deltaV * (1 + extraKnock);
+      if (extraKnock > 0) {
+        const momentum = receipt.exchangedMomentum * extraKnock;
+        queuePhysicsImpulse(target, { x: pushDirX * momentum, z: pushDirZ * momentum });
+      }
       _impulseArg.dirX = pushDirX;
       _impulseArg.dirZ = pushDirZ;
       _hitSidePos.pos = receipt.pos;
@@ -878,6 +912,13 @@ export const collisionConsequences = {
         weaponId: receipt.provenance.weaponId,
       },
     });
+    const carry = activeThrownCarry(this.state, other);
+    if (carry?.flame > 0 && target.alive !== false && kernel.statuses && kernel.catalog) {
+      const runtime = ensureCombatant(this.state, target, kernel.catalog);
+      kernel.statuses.schedule(target, runtime, {
+        id: 'status_burning', stacks: 1, durationTicks: (3 + 2 * (carry.flame - 1)) * 60,
+      }, { attackerId: this.state.playerId, actionId: null, sustainedBurn: true });
+    }
     // THROW-01 plough: each kill costs the thrown body a share of its speed.
     // FEEL: the same contact can name a hero beat — a thrown body that kills a heavy is the
     // heavier cause, any other carry kill is the plough cause. ploughKill publishes the plough

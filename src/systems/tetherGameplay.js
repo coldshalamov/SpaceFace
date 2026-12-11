@@ -11,6 +11,7 @@
 // ADMISSION only (selection and the fresh press both fail closed with the same blocked reason the
 // latch will consume). A physics/terrain owner may still override isMasslineObstructed. A line
 // already carried is never severed because a rock crosses it.
+import { stampThrownCarry } from './collisionConsequences.js';
 import { openingBeforeClaim } from "../onboarding/openingQuiet.js";
 import { lockedBody, lockedKind } from '../combat/aimPoint.js';
 import {
@@ -341,6 +342,7 @@ export const tetherGameplay = {
                 // box seat and every future plant read this regardless of fitted line head.
                 target.data.thrownByPlayerUntil = (Number(st.simTime) || 0) + 4;
                 target.data.lastThrowerId = st.playerId;
+                stampThrownCarry(st, target);
               }
               const headId = st.player && st.player.lineHeadId;
               const pl = st.entities && st.entities.get ? st.entities.get(st.playerId) : null;

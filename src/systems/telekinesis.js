@@ -18,6 +18,7 @@
 //
 // Time: the sim only REQUESTS a scale with an easeMs; the clock hosts ease pacing in wall time
 // (src/core/clock.js PacingRamp). Sim ticks stay fixed. Deterministic: state.simTime only.
+import { stampThrownCarry } from './collisionConsequences.js';
 import { createTimeEffects, normalizeGameSpeed, GAME_SPEED_TIME_SOURCE } from '../core/timeEffects.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed } from '../combat/physicalEffects.js';
 import { ensureCombatant } from '../combat/runtime.js';
@@ -372,6 +373,7 @@ export const telekinesis = {
         const delivery = deliverPhysicalImpulseDetailed(state, body, _impulse, evidence, _impulseOptions);
         if (!delivery.accepted) continue;
         creditTelekinesis(state, body, _impulse);
+        stampThrownCarry(state, body);
         if (freezeKernel) this._freezeThrown(state, body, freezeKernel);
         thrown++;
         if (ids.length < LAST_CAST_IDS_MAX) ids.push(body.id);
