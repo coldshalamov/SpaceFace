@@ -10835,6 +10835,7 @@
   },
   {
     "id": "fh2-gap-profile-stats-strip",
+    "claim": "CX-codex-manager-render",
     "title": "The title shows your best round, best combo and best build",
     "area": "look-screens",
     "side": "feel",
