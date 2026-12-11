@@ -4,7 +4,7 @@
 // and caption text are pure functions of (faction, situation, line). Sim RNG is never read.
 // Agents run scripts/generate-bark-voice.mjs to emit representative WAVs.
 
-import { BARKS, BARK_EVENT_SITUATIONS, BARK_FACTIONS, BARK_SITUATIONS } from '../data/barks.js';
+import { BARKS, BARK_EVENT_SITUATIONS, BARK_FACTIONS, BARK_SITUATIONS, TRAFFIC_RADIO_SITUATIONS } from '../data/barks.js';
 import { SAMPLE_MANIFEST, SAMPLE_LOUDNESS_GAIN } from './sampleLibrary.js';
 import { detectPitchHz, decodePcmWav } from './themeCompose.js';
 
@@ -180,6 +180,18 @@ export function resolveVoiceRegister(factionId, mechanic = false) {
     : FACTION_VOICE_REGISTERS.faction_free;
 }
 
+// Calm traffic radio speaks in role, so each role-hail situation rides its own existing
+// parameter set instead of the speaker faction's `scan` register: hauler/miner are the
+// working crew (Drift shift voice), the courier is the quick clipped dispatcher voice, and
+// the patrol is the official Concord register. The speaker's factionId still reports through
+// (house identity/theme), only the voice body is the role's.
+export const TRAFFIC_RADIO_VOICE_REGISTERS = Object.freeze({
+  'hauler-hail': 'faction_dmc',
+  'miner-hail': 'faction_dmc',
+  'courier-hail': 'faction_fulfillment',
+  'patrol-hail': 'faction_scn',
+});
+
 function durationS(line, rate) {
   const words = String(line || '').trim().split(/\s+/).filter(Boolean).length;
   const seconds = 0.28 + words * 0.22 * (1 / Math.max(0.5, rate));
@@ -201,11 +213,14 @@ export function resolveBarkVoice(input = {}) {
   const situation = mechanic
     ? 'berth'
     : (BARK_SITUATIONS.includes(input.situation) || BARK_EVENT_SITUATIONS.includes(input.situation)
+      || TRAFFIC_RADIO_SITUATIONS.includes(input.situation)
       ? input.situation : 'scan');
   const line = typeof input.line === 'string' && input.line.trim()
     ? input.line.trim()
     : (mechanic ? MECHANIC_LINES[0] : ((BARKS[factionId] && BARKS[factionId][situation] && BARKS[factionId][situation][0]) || '...'));
-  const register = resolveVoiceRegister(factionId, mechanic);
+  const roleRegisterId = !mechanic && Object.hasOwn(TRAFFIC_RADIO_VOICE_REGISTERS, situation)
+    ? TRAFFIC_RADIO_VOICE_REGISTERS[situation] : null;
+  const register = resolveVoiceRegister(roleRegisterId || factionId, mechanic);
   const h = hash32(`${factionId}|${situation}|${line}`);
   const jitter = ((h % 17) - 8) / 400; // ±0.02, hashed, not Math.random
   const pitch = Math.round((register.pitch + jitter) * 1000) / 1000;

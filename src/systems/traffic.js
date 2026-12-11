@@ -114,7 +114,8 @@ import {
 } from '../data/laneContacts.js';
 import { ASTEROIDS } from '../data/mining.js';
 import { massline2Flag } from '../data/featureFlags.js';
-import { trafficRoleRadioFor } from '../data/barks.js';
+import { trafficRadioSituationFor, trafficRoleRadioFor } from '../data/barks.js';
+import { barkDirector, barkSectorFightLive } from './barkDirector.js';
 import { SECTORS } from '../data/sectors.js';
 import {
   APERTURE_GLOBAL_POS,
@@ -225,7 +226,8 @@ const TRAFFIC_PLAYER_CLEAR_WU = 400;
 // a reload simply re-staggers the first line, so no save shape changes.
 export const TRAFFIC_RADIO_ROLE_GAP_S = 30;
 export const TRAFFIC_RADIO_ROLES = new Set(['hauler', 'courier', 'miner', 'patrol']);
-const TRAFFIC_RADIO_FIGHT_FSMS = new Set(['attack', 'strafe', 'engage', 'fight', 'flee', 'retreat', 'withdraw']);
+// No local fight list: the shared sector predicate lives with the bark director
+// (barkSectorFightLive) so calm radio yields to exactly the fights every other bark yields to.
 
 // SEED-PC-01 — a hull the player is watching does not materialize or vanish inside this
 // radius. Arrival wears an existing burn profile; departure wears the spine wake. Both
@@ -4033,23 +4035,15 @@ export const traffic = {
     return rec[tag];
   },
 
-  // A fight reaches this hull when its own AI is attacking or fleeing, or traffic's
-  // nearby gunfire ring (real combat:fire/combat:damage inside 300 WU) has a live stamp
-  // on it. The ring expires on its own TTL, so calm radio resumes without a hand-reset.
-  _trafficRadioFightNow(entity, now) {
-    const ai = (entity.data && entity.data.ai) || {};
-    const fsm = String(ai.fsm || ai.state || ai.mode || '').toLowerCase();
-    if (TRAFFIC_RADIO_FIGHT_FSMS.has(fsm)) return true;
-    return typeof this._nearbyViolence === 'function'
-      ? !!this._nearbyViolence(entity, now)
-      : false;
-  },
-
   // fh2-u-traffic-radio: one role line per role per TRAFFIC_RADIO_ROLE_GAP_S through the
-  // voice arbiter (helpers.voice.say on the bark channel), with the barkDirector:voice
-  // receipt carrying the same id so the radio voice schedules on the real arbiter floor —
-  // the same audible route npcJobsRuntime uses. Picks and staggers are pure hashes of the
-  // run seed, role and hull id: no state.rng draws, no save writes, no sim behaviour change.
+  // bark director's admission gate (barkDirector._admitBark: mode tag, ten-minute line
+  // memory, speaker gap, telegraph lull) onto the voice arbiter, with the
+  // barkDirector:voice receipt carrying the same id so the radio voice schedules on the
+  // real arbiter floor. Picks and staggers are pure hashes of the run seed, role and hull
+  // id: no state.rng draws, no save writes, no sim behaviour change. Fight suppression is
+  // the director's shared sector predicate (barkSectorFightLive), checked lazily once per
+  // step when a role line is actually due — a fight anywhere in the player's sector, or the
+  // post-combat silence window, holds every calm line until it passes.
   _stepTrafficRadio(state) {
     const voice = this.helpers && this.helpers.voice;
     if (!voice || typeof voice.say !== 'function') return;
@@ -4069,6 +4063,7 @@ export const traffic = {
     const radiusSq = Number.isFinite(radius) && radius > 0 ? radius * radius : Infinity;
     const bag = this._trafficRadioNextAt || (this._trafficRadioNextAt = Object.create(null));
     const seed = state.meta && state.meta.seed != null ? state.meta.seed : 0;
+    let fightLive = null; // shared sector predicate, computed lazily once a line is due
     for (let i = 0; i < list.length; i++) {
       const rec = list[i];
       const e = rec && typeof entities.get === 'function' ? entities.get(rec.id) : null;
@@ -4087,14 +4082,21 @@ export const traffic = {
         bag[role] = now + 3 + (hash32(seed, 'traffic-radio', role, String(e.id)) % 9);
         continue;
       }
-      if (this._trafficRadioFightNow(e, now)) continue;
+      if (fightLive === null) fightLive = barkSectorFightLive(state, now);
+      if (fightLive) continue;
       const picked = trafficRoleRadioFor(role,
         hash32(seed, 'traffic-radio-line', role, String(e.id), Math.floor(now)));
       if (!picked) continue;
       const seq = (this._trafficRadioSeq = (this._trafficRadioSeq || 0) + 1);
       const voiceId = `trafficRadio:${e.id}:${seq}`;
       const factionId = e.factionId || (e.data && e.data.factionId) || null;
-      const accepted = voice.say({
+      const situation = trafficRadioSituationFor(role) || `${role}-hail`;
+      // Through the real director admission (600 s line memory, speaker gap, telegraph
+      // lull, mode tag), not raw voice.say — the per-role 30 s cap above stays in front.
+      const admit = barkDirector && typeof barkDirector._admitBark === 'function'
+        ? (req) => barkDirector._admitBark(req, voice, state)
+        : (req) => voice.say(req);
+      const accepted = admit({
         channel: 'bark',
         text: picked.text,
         kind: 'barkDirector',
@@ -4102,8 +4104,9 @@ export const traffic = {
         id: voiceId,
         factionId,
         register: role,
-        situation: `${role}-hail`,
+        situation,
         speakerId: e.id,
+        importance: 0.35,
         valid: () => {
           const cur = state.entities && typeof state.entities.get === 'function'
             ? state.entities.get(e.id) : null;
@@ -4115,7 +4118,7 @@ export const traffic = {
       if (this.bus && typeof this.bus.emit === 'function') {
         this.bus.emit('barkDirector:voice', {
           entityId: e.id,
-          situation: `${role}-hail`,
+          situation,
           reason: 'traffic-radio',
           text: picked.text,
           factionId,

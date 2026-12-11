@@ -3296,6 +3296,25 @@ export const TRAFFIC_RADIO_REGISTER = Object.freeze({
   ]),
 });
 
+/**
+ * Runtime voice situations for the calm traffic-radio lines, keyed by role. Deliberately NOT
+ * BARK_SITUATIONS (the generated-WAV index contract — it must not grow) and NOT
+ * BARK_EVENT_SITUATIONS (every faction must then carry a ≥12-line cell under that key; these
+ * lines live here in TRAFFIC_RADIO_REGISTER instead). src/audio/barkVoice.js resolves a
+ * situation from this list onto a role voice-parameter set, so each role sounds like itself
+ * rather than the `scan` fallback. The `-hail` suffix already tags them `both` in barkPolicy.
+ */
+export const TRAFFIC_RADIO_SITUATIONS = Object.freeze([
+  'hauler-hail', 'courier-hail', 'miner-hail', 'patrol-hail',
+]);
+
+/** The traffic-radio voice situation for `role`, or null when the role has no radio register. */
+export function trafficRadioSituationFor(role) {
+  const key = String(role || '').toLowerCase();
+  if (!Object.hasOwn(TRAFFIC_RADIO_REGISTER, key)) return null;
+  return `${key}-hail`;
+}
+
 /** One calm traffic-radio line for `role`, or null when the role has no radio register. */
 export function trafficRoleRadioFor(role, rng) {
   const key = String(role || '').toLowerCase();
@@ -3584,5 +3603,7 @@ export default {
   rescueHailFor,
   trafficRoleHail,
   TRAFFIC_RADIO_REGISTER,
+  TRAFFIC_RADIO_SITUATIONS,
+  trafficRadioSituationFor,
   trafficRoleRadioFor,
 };
