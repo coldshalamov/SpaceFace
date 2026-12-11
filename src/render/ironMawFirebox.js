@@ -15,8 +15,12 @@ const JAW_OPEN_S = 0.35;
 const JAW_CLOSE_S = 0.5;
 const JAW_OPEN_RAD = (24 * Math.PI) / 180;
 const EMISSIVE_BASE = 3.0;
+const EMISSIVE_FEED = 6.0;
 const LIGHT_ABOVE_FLOOR_WU = 6;
 const LIGHT_BASE_INTENSITY = 8;
+const LIGHT_FEED_INTENSITY = 14;
+const FEED_FLARE_S = 0.4;
+const FEED_JAW_HOLD_S = 0.5;
 const LIGHT_RANGE_OF_RADIUS = 2.5;
 const THROAT_LIGHT_ID = 'iron-maw-throat';
 
@@ -53,6 +57,22 @@ export function ironMawJawFade(jaw, active, dt) {
 /** Mandible yaw for an opening in 0..1, eased. Positive swings the port mandible outward. */
 export function ironMawJawAngle(jaw) {
   return JAW_OPEN_RAD * jaw * jaw * (3 - 2 * jaw);
+}
+
+function ironMawFeedAgeS(simTime, mawFedAt) {
+  return Number.isFinite(simTime) && Number.isFinite(mawFedAt) ? simTime - mawFedAt : NaN;
+}
+
+/** Feed flare envelope 0..1 as a pure function of simTime - mawFedAt: 1 at the feed, gone by 0.4 s. */
+export function ironMawFeedFlare(simTime, mawFedAt) {
+  const age = ironMawFeedAgeS(simTime, mawFedAt);
+  return age >= 0 && age < FEED_FLARE_S ? 1 - age / FEED_FLARE_S : 0;
+}
+
+/** A fresh feed holds the jaw open 0.5 s past the mouth's own close. */
+export function ironMawFeedJawHold(simTime, mawFedAt) {
+  const age = ironMawFeedAgeS(simTime, mawFedAt);
+  return age >= 0 && age < FEED_JAW_HOLD_S;
 }
 
 const scan = { rig: null };
@@ -150,11 +170,19 @@ export function updateIronMawFirebox(owner, dt = 0.016) {
 
   const mouth = readIronMawMouth(owner.state, _mouth);
   // A paused or held world keeps the fire as it was: it neither fades nor pulses on a zero step.
-  const active = !!(mouth && (owner.state.mode === 'flight' || owner.state.mode === 'paused'));
+  const live = owner.state.mode === 'flight' || owner.state.mode === 'paused';
+  const active = !!(mouth && live);
+  // A thrown body in the mouth stamps swarm.mawFedAt (capitalBossEncounters): the throat flares
+  // white-orange over 0.4 s and the jaw holds open 0.5 s, both pure functions of simTime - mawFedAt.
+  const fedAt = owner.state.swarm?.mawFedAt;
+  const simNow = owner.state.simTime;
+  const flare = ironMawFeedFlare(simNow, fedAt);
+  const feedHold = live && ironMawFeedJawHold(simNow, fedAt);
+  const jawActive = active || feedHold;
   const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
   fx.time += step;
-  fx.alpha = ironMawFireFade(fx.alpha, active, step);
-  fx.jaw = ironMawJawFade(fx.jaw, active, step);
+  fx.alpha = ironMawFireFade(fx.alpha, jawActive, step);
+  fx.jaw = ironMawJawFade(fx.jaw, jawActive, step);
 
   const angle = ironMawJawAngle(fx.jaw);
   rig.mandL.quaternion.copy(rig.restL).multiply(_turn.setFromAxisAngle(_Y, angle));
@@ -163,12 +191,12 @@ export function updateIronMawFirebox(owner, dt = 0.016) {
   rig.mandR.updateMatrix();
 
   const pulse = ironMawFirePulse(fx.time);
-  const glow = EMISSIVE_BASE * fx.alpha * (active ? pulse : 1);
+  const glow = (EMISSIVE_BASE + (EMISSIVE_FEED - EMISSIVE_BASE) * flare) * fx.alpha * (jawActive ? pulse : 1);
   for (let i = 0; i < rig.clones.length; i++) rig.clones[i].emissiveIntensity = glow;
-  if (fx.alpha <= 0.001 || !mouth) { fx.light.intensity = 0; return false; }
+  if (fx.alpha <= 0.001 || !(mouth || feedHold)) { fx.light.intensity = 0; return false; }
 
   rig.socket.getWorldPosition(_v);
   fx.light.position.set(_v.x, _v.y + LIGHT_ABOVE_FLOOR_WU, _v.z);
-  fx.light.intensity = LIGHT_BASE_INTENSITY * fx.alpha * pulse;
+  fx.light.intensity = (LIGHT_BASE_INTENSITY + (LIGHT_FEED_INTENSITY - LIGHT_BASE_INTENSITY) * flare) * fx.alpha * pulse;
   return true;
 }
