@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 import { surveyGridStep, drawSurveyStation } from '../src/ui/galaxyMap.js';
 import { createRockFieldPainter, isRockRecord } from '../src/ui/map/rockFieldRegion.js';
-import { createMapCamera, globalToScreen, screenToGlobal } from '../src/ui/map/mapCamera.js';
+import { createMapCamera, globalToScreen, screenToGlobal } from '../src/ui/chart/chartInput.js';
 import { projectRadarPoint, tacticalRadarMetrics } from '../src/ui/map/tacticalMapGrammar.js';
 import { playerBearingLetter } from '../src/core/playerCompass.js';
 

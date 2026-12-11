@@ -11,7 +11,8 @@ import { stationServiceGaps } from './dockArrival.js';
 import { factionBerthStatusLine } from './dockArrival.js';
 import { navigationFrameHtml } from './views/navigationFrame.js';
 import { CSS } from './views/navigationStyles.js';
-import { bindMapMarkup, MAP_CONTROLS, mapControlAttrs, mapControlLabel } from './map/mapControlMap.js';
+import { getPromptDevice } from './bindings.js';
+import { bindMapMarkup, MAP_CONTROLS, mapControlAttrs, mapControlLabel, chartKeyAction, chartPadActions } from './chart/chartInput.js';
 import { MAP_WORKBENCH_CSS } from './map/mapWorkbenchCss.js';
 import { chartContactRead } from './map/contactVisibility.js';
 import { chartObjectiveLinePoints } from './map/chartObjectiveLine.js';
@@ -153,7 +154,7 @@ import {
   MAP_SPAN_MAX_WU,
   LEVEL_SYSTEM_AT_SPAN_WU,
   LEVEL_LOCAL_AT_SPAN_WU,
-} from './map/mapCamera.js';
+} from './chart/chartInput.js';
 import {
   resolveMapNavContext,
   resolveMapFramingActions,
@@ -737,7 +738,7 @@ export function missionMapGeometry(state, mission) {
 }
 
 /** Pick a hit by semantic priority first, distance second, then source order for determinism. */
-export function pickMapTargetAt(targets, x, y) {
+export function pickMapTargetAt(targets, x, y, minRadius = 0) {
   let best = null;
   let bestPriority = -Infinity;
   let bestD2 = Infinity;
@@ -746,7 +747,7 @@ export function pickMapTargetAt(targets, x, y) {
     const dx = x - target.sx;
     const dy = y - target.sy;
     const d2 = dx * dx + dy * dy;
-    const radius = target.radiusPx || 14;
+    const radius = Math.max(minRadius, target.radiusPx || 14);
     const ringRadius = Number(target.ringRadiusPx) || 0;
     const ringBand = ringRadius > 0 ? Math.max(10, Math.min(20, ringRadius * 0.16)) : 0;
     const insideCenter = d2 <= radius * radius;
@@ -3457,7 +3458,7 @@ const HINT_ROWS = Object.freeze([
   ['Move around the map', 'Drag'],
   ['Zoom in or out', 'Scroll'],
   ['Inspect a place', 'Click'],
-  ['Set a course', 'Double-click'],
+  ['Fit the chart', 'Double-click'],
   ['Lay the line (preview, release to set)', 'Drag from you'],
   ['Toggle overlays', 'Click a lens'],
   ['Inspector tabs', '← →'],
@@ -5279,6 +5280,18 @@ export const galaxyMapScreen = {
     const clearSearchResults = () => {
       this._searchResultsList = [];
       this._searchSelectedIdx = 0;
+        const device = getPromptDevice();
+        const keys = device === 'gamepad' ? ['Left stick', 'Triggers', 'D-pad + A', '']
+          : device === 'touch' ? ['Drag', 'Pinch', 'Tap', 'Double-tap']
+          : ['Drag / arrows', 'Wheel / + −', 'Click / Tab + Enter', 'Double-click'];
+        const rows = hintsPanel.querySelectorAll('.gm-hint-row');
+        for (let i = 0; i < rows.length; i++) {
+          rows[i].hidden = device !== 'kbm' && i >= 4;
+          if (i < 4) {
+            const key = rows[i].querySelector('kbd');
+            if (key) key.textContent = keys[i];
+          }
+        }
       this._searchResultsQuery = null;
     };
     // A result row is eligible to commit only while the list it came from is the live, painted
@@ -5403,10 +5416,11 @@ export const galaxyMapScreen = {
     // Mouse Panning & Zooming Listeners
     // Pointer events carry the pan, the hover lens and the laid line (a PointerEvent is a MouseEvent,
     // so the handlers read the same fields); a real mouse fires both families, so only one is bound.
-    this._canvas.addEventListener('pointerdown', (ev) => this._onPointerDown(ev));
-    this._canvas.addEventListener('pointermove', (ev) => this._onMouseMove(ev));
-    this._canvas.addEventListener('pointerup', (ev) => this._onPointerUp(ev));
-    this._canvas.addEventListener('pointercancel', (ev) => this._onPointerCancel(ev));
+    this._canvas.style.touchAction = 'none';
+    this._canvas.addEventListener('pointerdown', (ev) => ev.pointerType === 'touch' ? this._chartTouch(ev, 'down') : this._onPointerDown(ev));
+    this._canvas.addEventListener('pointermove', (ev) => ev.pointerType === 'touch' ? this._chartTouch(ev, 'move') : this._onMouseMove(ev));
+    this._canvas.addEventListener('pointerup', (ev) => ev.pointerType === 'touch' ? this._chartTouch(ev, 'up') : this._onPointerUp(ev));
+    this._canvas.addEventListener('pointercancel', (ev) => ev.pointerType === 'touch' ? this._chartTouch(ev, 'cancel') : this._onPointerCancel(ev));
     this._canvas.addEventListener('pointerleave', () => this._onMouseLeave());
     this._canvas.addEventListener('wheel', (ev) => this._onWheel(ev), { passive: false });
     this._canvas.addEventListener('click', (ev) => this._onCanvasClick(ev));
@@ -6071,17 +6085,6 @@ _stepAnimation(now) {
       return true;
     }
 
-    // Keyboard primary action mirrors the inspector button for owned bases. Text-entry controls
-    // keep native Enter/Space behavior; the global UI input router normally filters them before
-    // this handler, and this local guard keeps direct/synthetic dispatch safe too.
-    if ((key === 'enter' || key === ' ' || key === 'spacebar')
-      && !target?.closest?.('button, select, a[href], [role="button"]')
-      && this._selectedTarget && this._selectedTarget.kind === 'claim') {
-      if (event && typeof event.preventDefault === 'function') event.preventDefault();
-      this._activateSelectedCourse();
-      return true;
-    }
-
     // The keyboard's way to the context menu: the ContextMenu key or Shift+F10 opens the verbs for the
     // selected mark (or, with nothing selected, the empty chart's), seated at the mark.
     if (key === 'contextmenu' || (event.shiftKey && key === 'f10')) {
@@ -6122,7 +6125,14 @@ _stepAnimation(now) {
     // field, the plot/engage rail) are ordinary focusable elements, so native traversal plus
     // the ScreenManager focus trap own the key — the same contract every other modal screen
     // keeps. Lens toggling stays on the .gm-layer-btn row and the context menu's Lenses group.
-    if (key === 'tab') return false;
+
+
+    const chartAction = chartKeyAction(event);
+    if (chartAction && chartAction !== 'close') {
+      event.preventDefault();
+      this._chartAction({ type: chartAction });
+      return true;
+    }
 
     // Esc lets a line being laid go before it closes the chart.
     if (key === 'escape' && this._cancelChartGesture(event)) return true;
@@ -7020,7 +7030,7 @@ _stepAnimation(now) {
     if (!state) {
       return `
       <div class="gm-ins-section">
-        <div class="gm-ins-note"><b>Drag from your ship</b> to lay a course — the line shows the route before you commit. Click a mark to inspect it; double-click also lays a course.</div>
+        <div class="gm-ins-note"><b>Drag from your ship</b> to lay a course — the line shows the route before you commit. Click a mark to inspect it; double-click fits the chart.</div>
       </div>`;
     }
 
@@ -8549,7 +8559,7 @@ _stepAnimation(now) {
       const action = resolveGalaxyMapPrimaryAction(state, t);
       items.push({ glyph: 'inspect', label: 'Inspect', key: 'Click', run: () => { this._selectedTarget = t; this.refresh(); } });
       if (action && action.kind === 'closed') items.push({ glyph: 'route', label: action.label, disabled: true, reason: action.reason });
-      else if (action) items.push({ glyph: 'route', label: action.label, key: 'Dbl-click', run: () => this._commitCourse(t) });
+      else if (action) items.push({ glyph: 'route', label: action.label, run: () => this._commitCourse(t) });
       items.push({ glyph: 'frame', label: 'Select and frame', run: () => this._selectSearchTarget(t) });
       items.push({ glyph: 'flag', label: 'Bookmark this view', sepBefore: true, run: () => this._addBookmark() });
       return { title: t.name || 'Mark', items };
@@ -8972,7 +8982,7 @@ _onMouseDown(ev) {
    * THE SIGNATURE — "lay the line". Press on YOU (or on the sector you are in) and drag toward a
    * destination: the Hand's beam previews along the course the game would actually fly, a reading
    * rides the pointer, and the line snaps to the mark it passes. Release on a mark commits exactly
-   * what a double-click commits; release on empty space (or Esc) lets the line go. A still press on
+   * what the course button commits; release on empty space (or Esc) lets the line go. A still press on
    * empty space becomes the same gesture after a moment (a hold ring fills under the pointer), so
    * dragging the table still pans it.
    */
@@ -9000,6 +9010,89 @@ _onMouseDown(ev) {
       const state = this._ctx && this._ctx.state;
       const here = state ? currentSectorId(state) : null;
       const node = here ? this._galaxyScreen.get(here) : null;
+  _chartAction(action) {
+    const type = action.type;
+    if (type === 'pan' || type.startsWith('pan')) {
+      const x = type === 'pan' ? action.x : type === 'panLeft' ? 60 : type === 'panRight' ? -60 : 0;
+      const y = type === 'pan' ? action.y : type === 'panUp' ? 60 : type === 'panDown' ? -60 : 0;
+      const rect = this._canvas.getBoundingClientRect();
+      const camera = this._cameraOrInit();
+      const px = pixelsPerWU(camera, { width: rect.width, height: rect.height });
+      if (px > 0) this._camera = panBy(camera, { x: -MAP_SCREEN_AXIS * x / px, z: -MAP_SCREEN_AXIS * y / px });
+      this._syncLegacyFromCamera(); this._draw(); this._wake();
+    } else if (type === 'zoomIn' || type === 'zoomOut') {
+      this._zoomStep(type === 'zoomIn' ? 1.3 : 1 / 1.3);
+    } else if (type === 'zoom') {
+      const camera = this._cameraOrInit();
+      this._applyWheelZoom(camera.focusGlobal, Math.log(action.factor));
+      this._draw(); this._wake();
+    } else if (type === 'nextMark' || type === 'previousMark') {
+      const targets = this._clickTargets || [];
+      if (!targets.length) return;
+      const index = targets.findIndex(t => t === this._chartFocusedTarget || (this._chartFocusedTarget && t.id === this._chartFocusedTarget.id && t.kind === this._chartFocusedTarget.kind));
+      const step = type === 'nextMark' ? 1 : -1;
+      this._chartFocusedTarget = targets[(index < 0 ? (step > 0 ? 0 : targets.length - 1) : (index + step + targets.length) % targets.length)];
+      this._hoverTarget = this._chartFocusedTarget;
+      this._draw(); this._wake();
+    } else if (type === 'select' && this._chartFocusedTarget) {
+      this._selectedTarget = this._chartFocusedTarget;
+      this.refresh();
+    } else if (type === 'fit') this._hubTool('fit');
+  },
+
+  onChartPad(pad, dt, ctx) {
+    const previous = this._chartPadPrevious || (this._chartPadPrevious = {});
+    for (const action of chartPadActions(pad, previous, dt)) this._chartAction(action);
+    const back = !!pad.buttons?.[1]?.pressed;
+    if (back && !previous[1] && !this.onEscape(null)) popCurrentScreen(ctx || this._ctx);
+    previous[1] = back;
+  },
+
+  _chartTouch(ev, phase) {
+    ev.preventDefault();
+    const points = this._chartTouches || (this._chartTouches = new Map());
+    if (phase === 'down') {
+      points.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, startX: ev.clientX, startY: ev.clientY });
+      this._canvas.setPointerCapture?.(ev.pointerId);
+      if (points.size > 1) this._chartTouchMoved = true;
+      else this._chartTouchMoved = false;
+      return;
+    }
+    const point = points.get(ev.pointerId);
+    if (!point) return;
+    if (phase === 'move') {
+      const before = [...points.values()];
+      const oldX = point.x, oldY = point.y;
+      const other = before.find(p => p !== point);
+      const oldDistance = other ? Math.hypot(point.x - other.x, point.y - other.y) : 0;
+      point.x = ev.clientX; point.y = ev.clientY;
+      if (Math.hypot(point.x - point.startX, point.y - point.startY) > 5) this._chartTouchMoved = true;
+      const fraction = other ? 0.5 : 1;
+      this._chartAction({ type: 'pan', x: (point.x - oldX) * fraction, y: (point.y - oldY) * fraction });
+      if (other && oldDistance > 0) {
+        const rect = this._canvas.getBoundingClientRect();
+        const center = { x: (point.x + other.x) / 2 - rect.left, y: (point.y + other.y) / 2 - rect.top };
+        const camera = this._cameraOrInit();
+        const anchor = screenToGlobal(camera, center, this._cameraViewport(rect.width, rect.height));
+        this._applyWheelZoom(anchor, Math.log(Math.hypot(point.x - other.x, point.y - other.y) / oldDistance));
+        this._draw(); this._wake();
+      }
+    } else {
+      points.delete(ev.pointerId);
+      if (phase === 'up' && !this._chartTouchMoved && !points.size) {
+        const now = this._nowMs();
+        if (this._chartLastTap && now - this._chartLastTap.time < 350 && Math.hypot(ev.clientX - this._chartLastTap.x, ev.clientY - this._chartLastTap.y) < 44) {
+          this._chartAction({ type: 'fit' }); this._chartLastTap = null;
+        } else {
+          const rect = this._canvas.getBoundingClientRect();
+          this._selectedTarget = pickMapTargetAt(this._clickTargets, ev.clientX - rect.left, ev.clientY - rect.top, 22);
+          this.refresh();
+          this._chartLastTap = { time: now, x: ev.clientX, y: ev.clientY };
+        }
+      }
+    }
+  },
+
       if (node && Math.hypot(x - node.x, y - node.y) <= Math.max(18, (this._galaxyTokenR || 20) * 0.8)) return true;
     }
     return false;
@@ -9219,8 +9312,7 @@ _onCanvasDblClick(ev) {
     const mx = ev.clientX - rect.left;
     const my = ev.clientY - rect.top;
 
-    const best = pickMapTargetAt(this._clickTargets, mx, my);
-    if (best) this._commitCourse(best);
+    this._chartAction({ type: 'fit' });
   },
 
   /**

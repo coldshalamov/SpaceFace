@@ -6,7 +6,7 @@ import test from 'node:test';
 import { searchEntities, resolveEntity, entityExists } from '../src/ui/entityResolver.js';
 import { createScreenMemory } from '../src/ui/screenMemory.js';
 import { createBus } from '../src/core/eventBus.js';
-import { mapControlAttrs, mapControlLabel } from '../src/ui/map/mapControlMap.js';
+import { mapControlAttrs, mapControlLabel } from '../src/ui/chart/chartInput.js';
 import galaxyMapScreen from '../src/ui/galaxyMap.js';
 
 function makeState() {

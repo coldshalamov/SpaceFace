@@ -27,7 +27,7 @@ import {
   MAP_SPAN_MIN_WU,
   MAP_SPAN_MAX_WU,
   MAP_SPAN_REFERENCE_WU,
-} from '../map/mapCamera.js';
+} from '../chart/chartInput.js';
 import { bandForZoom } from './chartLod.js';
 
 export { MAP_SPAN_MIN_WU, MAP_SPAN_MAX_WU, MAP_SPAN_REFERENCE_WU };

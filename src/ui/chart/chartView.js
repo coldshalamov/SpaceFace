@@ -21,7 +21,7 @@
 
 import { ChartCamera } from './chartCamera.js';
 import { collectChartMarks, chartLayerById } from './chartLayers.js';
-import { MAP_SCREEN_AXIS } from '../map/mapCamera.js';
+import { MAP_SCREEN_AXIS } from '../chart/chartInput.js';
 import {
   CHART_STYLE, CLASS_RGB, dominionColours, drawTickedRings, hash01, rockOutline, rgbaStr,
 } from './chartStyle.js';

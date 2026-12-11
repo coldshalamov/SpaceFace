@@ -1870,6 +1870,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         return;
       }
 
+      if (def && typeof def.onChartPad === 'function' && rawPad) {
+        def.onChartPad(rawPad, dt, ctx);
+        return;
+      }
+
       // Accept / Cancel (A / B).
       if (gp.actions.accept && gp.actions.accept.pressed) {
         activateFocused();

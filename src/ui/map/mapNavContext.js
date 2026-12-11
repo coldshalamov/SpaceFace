@@ -33,7 +33,7 @@ import {
   resolveDeepSpaceAddress,
   formatAddressLabel,
 } from '../../core/deepSpaceAddress.js';
-import { frameBoth, framePreset, MAP_PRESET_SPAN_WU } from './mapCamera.js';
+import { frameBoth, framePreset, MAP_PRESET_SPAN_WU } from '../chart/chartInput.js';
 import { sectorGlobalOrigin } from '../../data/sectorCoordinates.js';
 import { formatDistance } from '../units.js';
 import { counted } from '../numberFormat.js';

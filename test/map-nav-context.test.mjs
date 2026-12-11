@@ -16,7 +16,7 @@ import {
   resolveMapFramingActions,
   formatDistanceWU,
 } from '../src/ui/map/mapNavContext.js';
-import { MAP_PRESET_SPAN_WU, levelForSpan } from '../src/ui/map/mapCamera.js';
+import { MAP_PRESET_SPAN_WU, levelForSpan } from '../src/ui/chart/chartInput.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 
 const HELIOS = 'sector_helios_prime';

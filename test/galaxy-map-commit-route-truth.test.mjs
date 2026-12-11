@@ -7,7 +7,7 @@ import test from 'node:test';
 
 import { buildLocalModel, commitCoursePayload, galaxyMapScreen, galaxyPresenceInspectorHtml,
   mapSearchTargetPriority } from '../src/ui/galaxyMap.js';
-import { createMapCamera, screenToGlobal } from '../src/ui/map/mapCamera.js';
+import { createMapCamera, screenToGlobal } from '../src/ui/chart/chartInput.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { REGIONAL_ECONOMY_PROFILES } from '../src/data/regionalEconomyProfiles.js';
 

@@ -29,6 +29,13 @@ import {
   SWARM_HELP_ROWS,
 } from './swarmControls.js';
 
+// Chart actions are shared by the screen and its device adapters.
+export const CHART_KEYS = Object.freeze({
+  arrowleft: 'panLeft', arrowright: 'panRight', arrowup: 'panUp', arrowdown: 'panDown',
+  '+': 'zoomIn', '=': 'zoomIn', '-': 'zoomOut', '_': 'zoomOut',
+  tab: 'nextMark', enter: 'select', escape: 'close',
+});
+
 export const INPUT_CONTEXTS = Object.freeze(['swarm', 'station', 'map', 'combat', 'flight']);
 
 // R17 (2026-11-20): "Nothing may steal keys 1–5 in flight." Decision cards, the hail panel and

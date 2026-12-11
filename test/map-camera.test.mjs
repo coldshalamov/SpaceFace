@@ -51,7 +51,7 @@ import {
   MAP_SPAN_MAX_WU,
   MAP_PRESET_SPAN_WU,
   MAP_CHART_EXTENT,
-} from '../src/ui/map/mapCamera.js';
+} from '../src/ui/chart/chartInput.js';
 
 const HELIOS = Object.freeze({ x: 0, z: 0 });
 const TETHYS = sectorGlobalOrigin('sector_tethys_junction'); // (12288, 8192)

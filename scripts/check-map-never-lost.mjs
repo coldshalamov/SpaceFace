@@ -447,7 +447,7 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
   // Cursor-anchored zoom: the world point under the cursor stays under the cursor. Asserted through
   // the SCREEN's own handler, not the module, because the module's own tests already prove the maths
   // — what is unproven until here is that the screen feeds it the right frame.
-  const { screenToGlobal } = await import('../src/ui/map/mapCamera.js');
+  const { screenToGlobal } = await import('../src/ui/chart/chartInput.js');
   const viewport = { width: 1200, height: 820 };
   const cursor = { x: 300, y: 240 };
   const worldBefore = screenToGlobal(galaxyMapScreen._camera, cursor, viewport);

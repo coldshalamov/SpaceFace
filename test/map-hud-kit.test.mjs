@@ -17,7 +17,7 @@ import {
   MAP_CONTROLS,
   mapControlAttrs,
   mapControlLabel,
-} from '../src/ui/map/mapControlMap.js';
+} from '../src/ui/chart/chartInput.js';
 import { MAP_WORKBENCH_CSS } from '../src/ui/map/mapWorkbenchCss.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
