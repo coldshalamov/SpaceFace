@@ -1248,7 +1248,7 @@ export const survivalWave = {
       // bodies owed instead of silently dropping them or refilling through the hold.
       // The flag is the RUNNING breath only: a hold whose clock is already out is owed
       // a spend, not more suppression — work goes through so the stream can reach it.
-      if (this._swarm && holding) {
+      if (this._swarm && holding && !entry.chaffSurge) {
         this._stallSuppressed = true;
         this._pending[write++] = item;
         continue;
@@ -1266,6 +1266,8 @@ export const survivalWave = {
       // of dissolving into whatever the stream's remaining math might later approximate. The
       // spawn budget (raised to 38 for the run) is the real authority on whether there is
       // room, and it has plenty.
+      // A surge seat is an opportunity, never debt: a full room drops this Wasp.
+      if (entry.chaffSurge && (this.helpers?.spawnBudget?.current?.() ?? this._cohort.size) >= 30) continue;
       let count = entry.count;
       // A debut body is owed like a champion is owed (SF-064): the wave's staged introduction
       // must not be silently dropped because the room happened to be full when its tick came.
@@ -1275,7 +1277,7 @@ export const survivalWave = {
         (spec.kind === 'commander' && !spec.commanderMarked)
         || (spec.kind === 'nodes' && (spec.nodesMarked || 0) < (spec.nodeCount || 0))
       );
-      if (this._swarm && entry.champion !== true && entry.debut !== true && entry.wall !== true
+      if (this._swarm && !entry.chaffSurge && entry.champion !== true && entry.debut !== true && entry.wall !== true
         && !entry.characterScoreId && !oweObjective) {
         count = Math.min(count, Math.max(0, this._concurrent - this._cohort.size));
         if (count <= 0) {
@@ -1448,6 +1450,7 @@ export const survivalWave = {
         wave: this._wave,
         role: entry.role,
         enemyId: entry.enemyId,
+        ...(entry.chaffSurge ? { chaffSurge: true } : {}),
         ...(bossRec ? { boss: { kind: bossRec.kind, name: bossRec.name, scoreId: bossRec.scoreId } } : {}),
         gateGroup: receipt.gateGroup || entry.gateGroup,
         ...(receipt.sourceGateGroup ? { sourceGateGroup: receipt.sourceGateGroup } : {}),
@@ -1737,7 +1740,7 @@ export const survivalWave = {
     const cursor = Number.isInteger(this._cursor) ? this._cursor : 0;
     for (const item of this._pending) {
       const entry = item && item.entry;
-      if (entry && Number.isInteger(entry.atTick) && entry.atTick > cursor) ticks.push(entry.atTick);
+      if (entry && !entry.chaffSurge && Number.isInteger(entry.atTick) && entry.atTick > cursor) ticks.push(entry.atTick);
     }
     if (ticks.length < 2) return;
     ticks.sort((x, y) => x - y);
@@ -1751,7 +1754,7 @@ export const survivalWave = {
     }
     for (const item of this._pending) {
       const entry = item && item.entry;
-      if (entry && moved.has(entry.atTick)) entry.atTick = moved.get(entry.atTick);
+      if (entry && !entry.chaffSurge && moved.has(entry.atTick)) entry.atTick = moved.get(entry.atTick);
     }
   },
 
@@ -1983,7 +1986,7 @@ export const survivalWave = {
     let total = 0;
     if (this._pending && this._pending.length !== 0) {
       for (const item of this._pending) {
-        const count = item && item.entry && Number.isInteger(item.entry.count) ? item.entry.count : 0;
+        const count = item && item.entry && !item.entry.chaffSurge && Number.isInteger(item.entry.count) ? item.entry.count : 0;
         if (count > 0) total += count;
       }
     }

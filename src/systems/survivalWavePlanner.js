@@ -64,6 +64,7 @@ import {
   swarmWaveOf,
 } from '../data/swarmMode.js';
 import { swarmCastFor, swarmCastIssues } from '../data/swarmCourseCast.js';
+import { SWARM_EVENT_BY_ID } from '../data/swarmEvents.js';
 import { swarmTwistFor, SWARM_QUIET_HOLD_TICKS } from '../data/swarmTwists.js';
 import { swarmStakeFor } from '../data/swarmStakes.js';
 import { normalizeThreatIds, swarmThreatPressureMult } from '../data/swarmThreats.js';
@@ -209,6 +210,7 @@ function expandSchedule(packages) {
       };
       // Champion marker, carried only when a package sets it. Authored arc packages never do, so
       // an arc schedule is byte-identical to what it always was.
+      if (pkg.chaffSurge === true) entry.chaffSurge = true;
       if (pkg.champion === true) entry.champion = true;
       if (pkg.lesson === true) entry.lesson = true;
       if (pkg.debut === true) entry.debut = true;
@@ -624,7 +626,19 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
     // distinct ticks further apart, so the uniform shift survives verbatim.
     packages = packages.map((pkg) => ({ ...pkg, atTick: pkg.atTick + SWARM_QUIET_HOLD_TICKS }));
   }
+  const surge = !circuitRound && !heaviesOnly && SWARM_EVENT_BY_ID.chaff_surge.rounds.includes(w)
+    ? SWARM_EVENT_BY_ID.chaff_surge : null;
   const schedule = expandSchedule(packages);
+  if (surge) {
+    const surgePackage = { atTick: SWARM_WAVE_DURATION_TICKS - surge.leadTicks,
+      gateGroup: packages[0].gateGroup, enemyId: surge.enemyId, role: surge.role,
+      count: surge.count, batchSize: 1, batchGapTicks: surge.intervalTicks, chaffSurge: true };
+    for (const entry of expandSchedule([surgePackage])) {
+      entry.packageIndex = packages.length;
+      schedule.push(entry);
+    }
+    schedule.sort((a, b) => a.atTick - b.atTick || a.packageIndex - b.packageIndex);
+  }
   const opening = swarmOpeningCount(packages);
   const swarm = swarmPlanBlock(w, bossOverride, cast, arenaId);
   if (twist && twist.id === 'everything_must_go' && Number.isInteger(swarm.killTarget) && swarm.killTarget > 0) {
@@ -757,6 +771,8 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
       swarm.circuit.fill = 0;
     }
   }
+  // The surge is a clocked payoff: the stream keeps feeding until the round clock expires.
+  if (surge) { swarm.killTarget = 0; swarm.durationTicks = SWARM_WAVE_DURATION_TICKS; }
   const rewards = swarmRewards(w);
   const earnMul = circuitRound && Number(circuitRound.earnMul) > 0 ? circuitRound.earnMul : 1;
   const earn = stake.earn * earnMul;
@@ -793,7 +809,7 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
       ? { kind: 'refit', choices: null }
       : (isSwarmDraftWave(w) ? { kind: 'draft', choices: 3 } : { kind: 'none', choices: null }),
     completionRules: {
-      kind: surviveRound ? 'duration' : (specialKind || 'cohort'),
+      kind: surviveRound || surge ? 'duration' : (specialKind || 'cohort'),
       requiredPackagesMaterialized: true,
       blockingRoles: [],
       cleanupTicks: SWARM_CLEANUP_TICKS,

@@ -210,6 +210,12 @@ export const SWARM_EVENT_BY_ID = Object.freeze({
     wager: { score: 30, timeout: 'accept' },
   }),
 
+  // Scheduled combat card; it is spent by the wave planner, not the field director.
+  chaff_surge: event({
+    id: 'chaff_surge', kind: 'chaff_surge', rounds: Object.freeze([8, 14, 18, 24]),
+    enemyId: 'wasp_swarmer', role: 'mass', count: 18, intervalTicks: 30, leadTicks: 1200,
+  }),
+
   // ── shared cards — every arena can draw these ──
   mine_drift: event({
     id: 'mine_drift', name: 'Mine Drift', kind: 'mines', count: 4, windupS: 5, windowS: 0, minor: true,
