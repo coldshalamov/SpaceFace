@@ -1049,9 +1049,10 @@ export function missionNavReason(m, station, sector) {
     return `Salvage a wreck in ${sectorName} and recover its black box`;
   }
   if (m.storyTag === CONTRACT_47A_B0_TAG) {
-    return p.sampleRecovered
-      ? 'Bring the 47-A sample to Helios Station'
-      : 'Bring the 47-A sample to Helios Station';
+    if (p.blackLineTug?.phase === 'lost') return "Return to Helios for the black ship's trail";
+    if (p.blackLineTug?.phase === 'won') return 'Bring the secured 47-A sample to Helios Station';
+    if (p.blackLineTug?.phase === 'pulling') return 'Win the tug for the 47-A sample';
+    return 'Bring the 47-A sample to Helios Station';
   }
   if (m.storyTag === CONTRACT_47A_B1_TAG && m.type === 'cargo_delivery') {
     return p.cargoRecoveryNeeded

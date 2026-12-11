@@ -2758,8 +2758,11 @@ export const missions = {
       return {...base,reason:'Deliver the living frame to the claimant’s receiving berth; release it through Registry & recovery.'};
     }
 
+    if (m.storyTag === CONTRACT_47A_B0_TAG && m.params?.blackLineTug?.phase === 'lost') {
+      return { ...base, reason: missionNavReason(m) };
+    }
     if (m.storyTag === CONTRACT_47A_B0_TAG && m.params?.sampleRecovered) {
-      return { ...base, reason: 'Tow the 47-A sample to Helios. The scale disagrees with the contract. A black ship shadows your line.' };
+      return { ...base, reason: missionNavReason(m) };
     }
 
     if (m.storyTag === CONTRACT_47A_B0_TAG && !(m.params && m.params.sampleRecovered)) {
@@ -3294,6 +3297,7 @@ export const missions = {
   },
 
   _resolveContract47aSampleSource(m) {
+    if (m?.params?.blackLineTug?.phase === 'lost') return null;
     if (!m || m.storyTag !== CONTRACT_47A_B0_TAG) return null;
     const p = m.params || (m.params = {});
     const sector = this.state.world?.currentSectorId;
@@ -4407,9 +4411,10 @@ export const missions = {
         const tether = this.state.player?.tether;
         const towing = sample && tether?.active && tether.targetId === sample.id;
         const legacyCargo = (Number(this.state.player?.cargo?.items?.[CONTRACT_47A_SAMPLE_ID]) || 0) > 0;
-        if (!towing && !legacyCargo) continue;
+        const tugLost = m.params?.blackLineTug?.phase === 'lost';
+        if (!towing && !legacyCargo && !tugLost) continue;
         if (legacyCargo && !this._deliverCargo(m)) continue;
-        m.params.sampleRecovered = true;
+        m.params.sampleRecovered = !tugLost;
         m.objectiveProgress = 1;
         if (sample && this.helpers?.removeEntity) this.helpers.removeEntity(sample.id);
         this._completeMission(m, i);
@@ -4958,7 +4963,8 @@ export const missions = {
         + (zeroPayLandmark
           ? 'Field record filed; no credits issued.'
           : m.storyTag === CONTRACT_47A_B0_TAG
-            ? contract47aBalanceNote(rewardCr)
+            ? (m.params?.blackLineTug?.phase === 'won' || m.params?.blackLineTug?.phase === 'lost'
+              ? `${rewardCr.toLocaleString('en-US')} cr paid.` : contract47aBalanceNote(rewardCr))
             : this._missionPaydayNote(m, rewardCr, settlement))) : null,
     });
   },
@@ -5308,21 +5314,26 @@ export const missions = {
     }
     this._clearMissionNav(m.id);
     const displayRewardCr = m.storyTag === CONTRACT_47A_B0_TAG
-      ? CONTRACT_47A_REWARD_CR : settledRewardCr;
+      ? Math.round(CONTRACT_47A_REWARD_CR * (m.params?.blackLineTug?.phase === 'lost' ? 0.6 : 1)) : settledRewardCr;
     if (m.storyTag === CONTRACT_47A_B0_TAG) {
       state.story.flags = state.story.flags || {};
       state.story.flags.contract_47a_b0_delivered = true;
       // Canon: payment withheld / 47-A remains PENDING even when a settlement credit posts for balance.
-      state.story.flags.contract_47a_payment_withheld = true;
-      state.story.flags.contract_47a_pending = true;
+      const tugSettled = m.params?.blackLineTug?.phase === 'won' || m.params?.blackLineTug?.phase === 'lost';
+      state.story.flags.contract_47a_payment_withheld = !tugSettled;
+      state.story.flags.contract_47a_pending = !tugSettled;
       this.bus.emit('toast', {
-        text: '47-A pay is held until the weigh-in clears.',
+        text: m.params?.blackLineTug?.phase === 'lost' ? "47-A settled at 60%. Follow the black ship's trail at Helios." : tugSettled ? '47-A settled at full pay.' : '47-A pay is held until the weigh-in clears.',
         kind: 'warn',
         ttl: 5,
       });
+      if (m.params?.blackLineTug?.phase === 'lost') this.bus.emit('comms:popup', {
+        id: 'b0_black_line_lead', sender: 'KESSLER', category: 'story', ttl: 10, persist: true,
+        text: "The black ship's transponder points toward Ceres. Take the alloy run; Scale 4 and the Ceres furnace are our next leads.",
+      });
       // §34.7 Book 0 — The Pit: the manifest reads zero on the delivered slot, and the
       // airlock says what the office will not. The Skim took exactly the mass it knew.
-      this.bus.emit('comms:popup', {
+      if (!m.params?.blackLineTug || !['won', 'lost'].includes(m.params.blackLineTug.phase)) this.bus.emit('comms:popup', {
         id: 'b0_manifest_zero',
         sender: 'MANIFEST',
         text: 'SLOT01 TITANIUM ALLOY 00000KG',
@@ -5330,7 +5341,7 @@ export const missions = {
         ttl: 9,
         persist: true,
       });
-      this.bus.emit('comms:popup', {
+      if (!m.params?.blackLineTug || !['won', 'lost'].includes(m.params.blackLineTug.phase)) this.bus.emit('comms:popup', {
         id: 'b0_airlock_mass',
         sender: 'AIRLOCK',
         text: 'THEY KNEW THE MASS.',

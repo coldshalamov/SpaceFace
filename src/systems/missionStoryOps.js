@@ -1938,7 +1938,17 @@ export const missionStoryOps = {
       this._refreshTrackedMissionNav(mission);
     }
     const sample = this._contract47aSampleBody(mission);
+    const previousPhase = tug?.phase;
     const phase = this._stepBlackLineTug(state, mission, escort, player, sample);
+    if (phase === 'pulling' && previousPhase !== phase) this._refreshTrackedMissionNav(mission);
+    if ((phase === 'won' || phase === 'lost') && !mission.params.skimResolved) {
+      state.story.flags = state.story.flags || {};
+      state.story.flags.contract_47a_tug_outcome = phase;
+      if (phase === 'lost' && sample) this.helpers?.removeEntity?.(sample.id);
+      this._resolveContract47aSkim(mission, 'lane');
+      this._refreshTrackedMissionNav(mission);
+      this.bus.emit('mission:updated', { missionId: mission.id });
+    }
     if (phase === 'won' || phase === 'lost') {
       if ((Number(state.simTime) || 0) - tug.finishedAt >= 3) {
         this.helpers?.removeEntity?.(this._blackLineEscortId);
@@ -2118,21 +2128,22 @@ export const missionStoryOps = {
     const story = this.state.story;
     story.flags = story.flags || {};
     story.flags.contract_47a_skimmed = true;
-    const salvageWreckCount = this._spawnContract47aSkimWrecks(m, where);
+    const outcome = m.params.blackLineTug?.phase;
+    const salvageWreckCount = outcome ? 0 : this._spawnContract47aSkimWrecks(m, where);
     // The sample has reached the berth; the strain reading gives its recovered mass.
     this.bus.emit('comms:popup', {
       id: 'b0_skim_killfeed', sender: 'LANE TRAFFIC', category: 'story', ttl: 10, persist: true,
-      text: 'The escorts are gone. The 47-A sample is recovered.',
+      text: outcome === 'lost' ? 'The black ship took the sample. Its trail leads back to Helios.' : 'The 47-A sample is yours. Return to Helios.',
     });
     this.bus.emit('comms:popup', {
       id: 'b0_skim_strain', sender: 'LINE STRAIN', category: 'story', ttl: 9, persist: true,
-      text: 'Recovered sample: 12.4 t on the line.',
+      text: outcome === 'lost' ? 'Sample lost: 12.4 t. Return to Helios for the lead.' : 'Recovered sample: 12.4 t on the line.',
     });
     const salvageCue = salvageWreckCount > 0
       ? ` ${counted(salvageWreckCount, 'wreck', 'wrecks')} ${where === 'lane' ? 'ahead' : 'nearby'} to salvage, 1 alloy${salvageWreckCount === 1 ? '' : ' each'}.`
       : '';
     this.bus.emit('toast', {
-      text: `The 47-A sample was recovered.${salvageCue}`,
+      text: outcome === 'lost' ? 'The black ship took the sample. Return to Helios for the lead.' : `The 47-A sample was recovered.${salvageCue}`, 
       kind: 'warn', ttl: 7,
     });
     this.bus.emit('story:skimResolved', {
@@ -2452,7 +2463,11 @@ export const missionStoryOps = {
     const fromIndex = story.beatIndex;
     // Grant beat reward (credits + rep + research + unlock flag).
     if (beat.reward) {
-      if (beat.reward.credits && !options.skipCredits) this.bus.emit('economy:grantCredits', { amount: beat.reward.credits, reason: `story:${beat.id}` });
+      if (beat.reward.credits && !options.skipCredits) {
+        const amount = beat.beat === 0 && story.flags?.contract_47a_tug_outcome === 'lost'
+          ? Math.round(beat.reward.credits * 0.6) : beat.reward.credits;
+        this.bus.emit('economy:grantCredits', { amount, reason: `story:${beat.id}` });
+      }
       if (beat.reward.rp && !options.skipCredits) {
         // Missions is the sole positive RP writer — beat 0's field sample is the tutorial's
         // first research income (PQ-155 follow-on: closes the first-upgrade canyon).
