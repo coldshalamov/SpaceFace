@@ -255,8 +255,7 @@ export function acceptIntercept(state, hit, kind, info, sourceId = null) {
  * (`job.pylonDebited`), however many bodies the blast would have reached.
  */
 export function blastOccluded(state, job, center, body, sourceId, damage = 0, baseImpulse = 0) {
-  const m = pylonMirror(state);
-  if (!m || !(m.blocking > 0) || !center || !body || !body.pos) return false;
+  if (!hasBlockingPanels(state) || !center || !body || !body.pos) return false;
   const bx = body.pos.x; const bz = body.pos.z;
   const hit = interceptSegment(state, PYLON_CONTACT.BLAST, sourceId, center.x, center.z, bx, bz, 0,
     { exemptId: body.id, ignoreStartInside: true, fallbackTeam: job?.sourceTeam ?? null, sourceLife: job?.sourceLife ?? null });
@@ -273,8 +272,7 @@ export function blastOccluded(state, job, center, body, sourceId, damage = 0, ba
 
 /** Would a chain/arc hop from `from` to `to` cross a panel that blocks `sourceId`? (selection filter; no debit) */
 export function chainBlocked(state, from, to, sourceId, exemptId = null, fallbackTeam = null, sourceLife = undefined) {
-  const m = pylonMirror(state);
-  if (!m || !(m.blocking > 0) || !from || !to) return false;
+  if (!hasBlockingPanels(state) || !from || !to) return false;
   return interceptSegment(state, PYLON_CONTACT.CHAIN, sourceId, from.x, from.z, to.x, to.z, 0,
     { exemptId, ignoreStartInside: true, fallbackTeam, sourceLife }) !== null;
 }

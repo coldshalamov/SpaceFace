@@ -22,7 +22,7 @@ import { activeSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js'
 import { spaceFieldPullAt } from '../src/data/swarmSpaceLevels.js';
 import { SHIELD_BELL } from '../src/data/hazardTotems.js';
 import { PYLON_MODULE_ID, SHIELD_PYLON_DEF as DEF, PYLON_STATES as S } from '../src/data/shieldPylons.js';
-import { bellMirror, pylonMirror, relationOfSource } from '../src/combat/pylonShieldQuery.js';
+import { bellMirror, pylonMirror, relationOfSource, blastOccluded, chainBlocked, interceptSegment, acceptIntercept } from '../src/combat/pylonShieldQuery.js';
 import { PYLON_CONTACT, blocksContact } from '../src/combat/pylonShieldPolicy.js';
 import { shieldCapacityForSpan } from '../src/combat/shieldSurface.js';
 import { installHazardTotemVisuals, updateHazardTotemVisuals } from '../src/render/vfx/hazardArcVfx.js';
@@ -261,6 +261,15 @@ test('on the Line the bubble widens to the charged reach, and the pool that goes
   step(Math.round(2.2 / SIM_DT));
   assert.ok(Math.abs(surface.panel.h - SHIELD_BELL.dormant.reachWu) < 1e-9, 'released, back to the dormant pocket');
   assert.equal(bellMirror(state).blocking, 1, 'and still up');
+  pilot.alive = false;
+  step(1);
+  assert.equal(bellMirror(state).bells.length, 0, 'a dead carrier leaves no orphan bubble');
+  pilot.alive = true;
+  step(1);
+  assert.equal(bellMirror(state).bells.length, 1, 'a live owner restores the bubble');
+  bus.emit('save:loaded', {});
+  step(1);
+  assert.equal(bellMirror(state).bells.length, 0, 'loading clears the old Swarm bubble');
 });
 
 test('identical runs strain the same bubble identically', async (t) => {
@@ -328,4 +337,24 @@ test('the stopped shot reads as a sheet on the bubble, from the receipt the sim 
   // (The sheet's facing is judged on the still: .devshots/world-stills/totem-bell-lagrange.png.)
   run(1);
   assert.equal(lit(), 0, 'and it fades');
+});
+
+
+test('bell-only blast, chain and beam use the shield query', async (t) => {
+  const h = await boot(t);
+  assert.equal(pylonMirror(h.state), null);
+  const surface = bubble(h);
+  const shooter = ship(h, h.at(220, 0).x, h.at(220, 0).z);
+  const victim = ship(h, h.at(0, 20).x, h.at(0, 20).z, { team: 0 });
+  const from = { ...shooter.pos };
+  const initial = surface.energy;
+  assert.equal(blastOccluded(h.state, { sourceTeam: shooter.team }, from, victim, shooter.id, 30), true);
+  assert.ok(surface.pending > 0, 'blast pays the bubble');
+  assert.equal(chainBlocked(h.state, from, victim.pos, shooter.id, victim.id, shooter.team), true);
+  const hit = interceptSegment(h.state, PYLON_CONTACT.BEAM, shooter.id, from.x, from.z, victim.pos.x, victim.pos.z);
+  assert.ok(hit);
+  acceptIntercept(h.state, hit, PYLON_CONTACT.BEAM, { damage: 5 }, shooter.id);
+  steps(h, 1);
+  assert.ok(surface.energy < initial);
+  assert.ok(contacts(h, 'blast').length && contacts(h, 'beam').length);
 });

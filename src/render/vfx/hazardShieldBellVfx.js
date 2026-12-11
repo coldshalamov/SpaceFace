@@ -231,7 +231,6 @@ function reset() {
     rec.fx.ages.fill(Infinity);
     rec.fx.reach = SHIELD_BELL.dormant.reachWu;
     rec.fx.up = 1;
-    rec.fx.pending = true;
   }
 }
 

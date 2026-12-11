@@ -901,6 +901,11 @@ export function createHazardTotemDirector(ctx) {
           emit(HAZARD_MODE_EVENT, { coilId: rec.entity.id, kind: kind.id, mode, latched,
             reachWu: charged ? kind.charged.reachWu : kind.dormant.reachWu, atSim: now });
         }
+        if (kind.effect === 'shield_bubble') {
+          const owner = state.entities.get(state.playerId);
+          if (!owner || owner.alive === false) closeBell(rec);
+          else if (!rec.shield) openBell(rec);
+        }
         if (rec.shield) tickBell(rec, charged, dt, now, live);
         if (kind.effect === 'hot_bubble') {
           rec.entity.data.hazardReach = charged ? kind.charged.reachWu : kind.dormant.reachWu;
