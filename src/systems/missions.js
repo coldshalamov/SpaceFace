@@ -1147,6 +1147,17 @@ export const missions = {
     for (let i = active.length - 1; i >= 0; i--) {
       const m = active[i];
       if (m.status !== 'active') continue;
+      if (m.storyTag === CONTRACT_47A_B0_TAG) {
+        const sample = this._contract47aSampleBody(m);
+        if (sample?.pos) m.params.sampleBodyPos = { x: sample.pos.x, z: sample.pos.z };
+        const tether = state.player?.tether;
+        const legacyCargo = Number(state.player?.cargo?.items?.[CONTRACT_47A_SAMPLE_ID]) > 0;
+        if (m.params.sampleRecovered && !legacyCargo && (!sample || !tether?.active || tether.targetId !== sample.id)) {
+          m.params.sampleRecovered = false;
+          m.objectiveProgress = 0;
+          this._refreshTrackedMissionNav(m);
+        }
+      }
       if (m.type === DIONE_TARGET_PRACTICE) { driveDionePractice(this, m, i, dt); continue; }
       if (isWorksContract(m)) { driveWorksContract(this, m, i); if (m.status !== 'active' || active[i] !== m) continue; }
       if (authoredCinderRoute(m) && driveCinderRoute(this, m) && m.status !== 'active') continue;
@@ -2734,6 +2745,10 @@ export const missions = {
       return {...base,reason:'Deliver the living frame to the claimant’s receiving berth; release it through Registry & recovery.'};
     }
 
+    if (m.storyTag === CONTRACT_47A_B0_TAG && m.params?.sampleRecovered) {
+      return { ...base, reason: 'Tow the 47-A sample to Helios. The contract says one weight. Your scale says another.' };
+    }
+
     if (m.storyTag === CONTRACT_47A_B0_TAG && !(m.params && m.params.sampleRecovered)) {
       const source = this._resolveContract47aSampleSource(m);
       if (source) {
@@ -2747,10 +2762,9 @@ export const missions = {
             ? (m.destSectorId || (this.state.world && this.state.world.currentSectorId))
             : (this.state.world && this.state.world.currentSectorId || m.destSectorId),
           pos: { x: source.pos.x, z: source.pos.z },
-          ...(source.type === 'asteroid' && source.id != null ? {
+          ...(source.id != null ? {
             targetEntityId: source.id,
             stable: captureEntitySelection(source),
-            ...(m.params.sampleSource ? { recoverySource: { ...m.params.sampleSource } } : {}),
           } : {}),
         };
       }
@@ -3269,6 +3283,34 @@ export const missions = {
   _resolveContract47aSampleSource(m) {
     if (!m || m.storyTag !== CONTRACT_47A_B0_TAG) return null;
     const p = m.params || (m.params = {});
+    const sector = this.state.world?.currentSectorId;
+    if (m.destSectorId && sector !== m.destSectorId) return p.samplePos ? { type: 'sample_site', pos: p.samplePos } : null;
+    let body = this._contract47aSampleBody(m);
+    if (body) return body;
+    const site = p.sampleBodyPos ? { pos: p.sampleBodyPos } : this._resolveContract47aSampleSite(m);
+    if (!site?.pos || !this.helpers?.spawnEntity) return site;
+    body = this.helpers.spawnEntity({
+      type: 'wreck', pos: { x: site.pos.x + (p.sampleBodyPos ? 0 : 28), z: site.pos.z },
+      vel: { x: 0, z: 0 }, radius: 8, mass: (Number(p.massAcceptT) || 12.4) * 1.8,
+      hull: 500, hullMax: 500, collides: true, collisionMask: MISSION_WRECK_COLLISION_MASK,
+      data: { tetherable: true, missionTag: m.id, contract47aSample: true, scanLabel: '47-A sample' },
+    });
+    if (body) p.sampleBodyPos = { x: body.pos.x, z: body.pos.z };
+    return body || site;
+  },
+
+  _contract47aSampleBody(m) {
+    const cached = this._sample47aBody;
+    if (cached && cached.alive !== false && cached.data?.missionTag === m.id
+      && this.state.entities.get(cached.id) === cached) return cached;
+    this._sample47aBody = (this.state.entityList || []).find((e) => e && e.alive !== false
+      && e.data?.contract47aSample === true && e.data.missionTag === m.id) || null;
+    return this._sample47aBody;
+  },
+
+  _resolveContract47aSampleSite(m) {
+    if (!m || m.storyTag !== CONTRACT_47A_B0_TAG) return null;
+    const p = m.params || (m.params = {});
     const saved = p.samplePos && Number.isFinite(Number(p.samplePos.x)) && Number.isFinite(Number(p.samplePos.z))
       ? { x: Number(p.samplePos.x), z: Number(p.samplePos.z) } : null;
     const sectorId = this.state.world && this.state.world.currentSectorId;
@@ -3418,18 +3460,7 @@ export const missions = {
     const m = (this.state.missions && this.state.missions.active || [])
       .find((x) => x && x.status === 'active' && x.storyTag === CONTRACT_47A_B0_TAG
         && !(x.params && x.params.sampleRecovered));
-    const binding = m && m.params && m.params.sampleSource;
-    if (!binding) return null;
-    const sectorId = this.state.world && this.state.world.currentSectorId;
-    if (binding.sectorId !== sectorId) return null;
-    for (const entity of missionIndexedEntities(this.state, 'mineables', 'asteroids')) {
-      const data = entity && entity.data;
-      if (entity && entity.alive !== false && entity.type === 'asteroid' && entity.pos
-        && data && data.fieldId === binding.fieldId && data.asteroidSlotId === binding.slotId) {
-        return entity;
-      }
-    }
-    return null;
+    return m ? this._contract47aSampleBody(m) : null;
   },
 
   // OPENING-1: the recovery site's display fix, durable across the far-actor regime. The bound
@@ -3447,7 +3478,7 @@ export const missions = {
     if (binding && binding.sectorId && binding.sectorId !== sectorId) return null;
     const live = this.contract47aSampleEntity();
     if (live && live.pos) return { pos: { x: live.pos.x, z: live.pos.z }, live: true };
-    const pos = m.params && m.params.samplePos;
+    const pos = m.params && (m.params.sampleBodyPos || m.params.samplePos);
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return null;
     return { pos: { x: pos.x, z: pos.z }, live: false };
   },
@@ -3458,24 +3489,8 @@ export const missions = {
     const m = (this.state.missions && this.state.missions.active || [])
       .find((x) => x && x.status === 'active' && x.storyTag === CONTRACT_47A_B0_TAG
         && !(x.params && x.params.sampleRecovered));
-    const binding = m && m.params && m.params.sampleSource;
-    const sectorId = this.state.world && this.state.world.currentSectorId;
-    if (!binding || binding.sectorId !== sectorId) return null;
-    const source = this._resolveContract47aSampleSource(m);
-    if (source?.type === 'asteroid') return source;
-    const field = this.state.world && this.state.world.asteroidField;
-    let rec = null;
-    if (field && field.byId) {
-      for (const row of field.byId.values()) {
-        const data = row && row.data;
-        if (data && data.fieldId === binding.fieldId && data.asteroidSlotId === binding.slotId) {
-          rec = row;
-          break;
-        }
-      }
-    }
-    if (!rec || rec.id == null) return null;
-    return promoteAsteroidFieldRock(this.state, rec.id, this.helpers, '47a-recovery');
+    if (!m) return null;
+    return this._resolveContract47aSampleSource(m);
   },
 
   _nearestBulkChunk() {
@@ -4374,6 +4389,20 @@ export const missions = {
         continue;
       }
 
+      if (m.storyTag === CONTRACT_47A_B0_TAG) {
+        const sample = this._contract47aSampleBody(m);
+        const tether = this.state.player?.tether;
+        const towing = sample && tether?.active && tether.targetId === sample.id;
+        const legacyCargo = (Number(this.state.player?.cargo?.items?.[CONTRACT_47A_SAMPLE_ID]) || 0) > 0;
+        if (!towing && !legacyCargo) continue;
+        if (legacyCargo && !this._deliverCargo(m)) continue;
+        m.params.sampleRecovered = true;
+        m.objectiveProgress = 1;
+        if (sample && this.helpers?.removeEntity) this.helpers.removeEntity(sample.id);
+        this._completeMission(m, i);
+        continue;
+      }
+
       // A blocking physics term is checked BEFORE any cargo is consumed, so a refused turn-in costs
       // the player nothing but a second approach.
       if (this._refuseTurnInIfBlocked(m)) continue;
@@ -4507,20 +4536,6 @@ export const missions = {
           }
         }
         if (!this._deliverCargo(m)) {
-          if (m.storyTag === CONTRACT_47A_B0_TAG) {
-            // The opening docks at Helios before the sample is ever cut (demo route 2026-11-23):
-            // that first visit is not a loss, so it says nothing. Only a sample that was aboard
-            // and is gone earns the warning and the re-marked site.
-            const hadSample = m.params.sampleRecovered === true;
-            if (!hadSample) continue;
-            m.params.sampleRecovered = false;
-            m.objectiveProgress = 0;
-            this._resolveContract47aSampleSource(m);
-            this._refreshTrackedMissionNav(m);
-            this.bus.emit('mission:updated', { missionId: m.id, objectiveProgress: 0 });
-            this.bus.emit('toast', { text: '47-A sample missing. Recovery site re-marked.', kind: 'warn', ttl: 4 });
-            continue;
-          }
           if (isB1CargoDelivery(m)) {
             m.params.cargoRecoveryNeeded = true;
             this._refreshTrackedMissionNav(m);

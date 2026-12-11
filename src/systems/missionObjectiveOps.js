@@ -10,7 +10,7 @@ import { resolveClearSpawnPos } from './spawnClearance.js';
 import { authoredFurnaceWorksite, furnaceAccounting, isFurnaceOwnedLot, furnaceLots, furnaceReceiptMatches, furnaceLotCallout, newFurnaceCasingRecord } from '../missions/furnaceWorksite.js';
 // Row 413 extraction — methods moved verbatim out of missions.js;
 // spread back onto the missions object, so `this` still binds to the system at call time.
-import { addCargo, releasableContractUnits } from './cargo.js';
+import { releasableContractUnits } from './cargo.js';
 import { reckoningKilled } from '../missions/reckoningRuntime.js';
 import { b2RescueActorCount, mutationRecoveryTarget } from './missionShared.js';
 import { compactKillCausality, killCauseFamily } from '../combat/killCausality.js';
@@ -178,28 +178,6 @@ export const missionObjectiveOps = {
     // Ambient cutters publish the same yield facts. Only the player earns their contracts;
     // omitted identity remains compatible with legacy/headless player receipts.
     if (p.minerId === null || (p.minerId != null && p.minerId !== this.state.playerId)) return;
-    const b0 = (this.state.missions.active || []).find((m) => m && m.status === 'active' && m.storyTag === CONTRACT_47A_B0_TAG);
-    let b0SampleRecovered = false;
-    if (b0 && !(b0.params && b0.params.sampleRecovered) && p.minerId !== null
-      && (p.minerId == null || p.minerId === this.state.playerId)) {
-      const source = this._resolveContract47aSampleSource(b0);
-      const sector = this.state.world && this.state.world.currentSectorId;
-      const sourceMatches = sector === b0.destSectorId && source && source.type === 'asteroid'
-        && source.alive !== false && p.pos && Number.isFinite(p.pos.x) && Number.isFinite(p.pos.z)
-        && distSq(p.pos, source.pos) <= 1;
-      if (sourceMatches && addCargo(this.state, CONTRACT_47A_SAMPLE_ID, 1) === 1) {
-        b0.params.sampleRecovered = true;
-        // W-BOOKS-0-2 (§34.7): the Skim's lane delay is anchored on this stamp.
-        b0.params.sampleRecoveredAt = this.state.simTime || 0;
-        b0.objectiveProgress = 1;
-        const locked = this.state.story.persistentCargo || (this.state.story.persistentCargo = []);
-        if (!locked.includes(CONTRACT_47A_SAMPLE_ID)) locked.push(CONTRACT_47A_SAMPLE_ID);
-        b0SampleRecovered = true;
-        this._refreshTrackedMissionNav(b0);
-        this.bus.emit('mission:updated', { missionId: b0.id, objectiveProgress: 1 });
-        this._sayStoryLine('Sample secured. Dock at Helios.', 4);
-      }
-    }
     for (let i = this.state.missions.active.length - 1; i >= 0; i--) {
       const m = this.state.missions.active[i];
       if (m.status === 'active' && m.type === 'recon_scan'
@@ -227,9 +205,7 @@ export const missionObjectiveOps = {
       if (m.objectiveProgress >= m.objectiveTarget) this._completeMission(m, i);
       else { this._refreshTrackedMissionNav(m); this.bus.emit('mission:updated', { missionId: m.id }); }
     }
-    // New runs require the marked 47-A sample. Pos-less legacy/headless receipts remain compatible
-    // through sourceMatches above; saves without the authored B0 contract keep the old trigger.
-    if (!b0 || b0SampleRecovered || (b0.params && b0.params.sampleRecovered)) this._storyTrigger('mine', p);
+    if (!(this.state.missions.active || []).some((m) => m.status === 'active' && m.storyTag === CONTRACT_47A_B0_TAG)) this._storyTrigger('mine', p);
   },
 
   _onBulkHaulDelivered(p) {
@@ -2853,6 +2829,18 @@ export const missionObjectiveOps = {
   _onPhysicalTetherLatched(p) {
     if (!p || p.targetId == null) return;
     const target = this.state.entities.get(p.targetId);
+    const sampleMission = (this.state.missions.active || []).find((m) => m.status === 'active'
+      && m.storyTag === CONTRACT_47A_B0_TAG && target?.data?.contract47aSample === true
+      && target.data.missionTag === m.id && p.sourceId === this.state.playerId);
+    if (sampleMission) {
+      sampleMission.params.sampleRecovered = true;
+      sampleMission.params.sampleRecoveredAt = this.state.simTime || 0;
+      sampleMission.objectiveProgress = 1;
+      this._storyTrigger('mine', p);
+      this._refreshTrackedMissionNav(sampleMission);
+      this.bus.emit('mission:updated', { missionId: sampleMission.id, objectiveProgress: 1 });
+      this._sayStoryLine('The contract says one weight. Your scale says another. Tow the sample to Helios.', 5);
+    }
     const role = physicalRoleOf(target);
     if (!role) return;
     for (const m of this.state.missions.active || []) {
@@ -2894,6 +2882,16 @@ export const missionObjectiveOps = {
     if (!p || p.targetId == null) return;
     const ownerId = p.ownerId != null ? p.ownerId : p.actorId;
     if (ownerId != null && ownerId !== this.state.playerId && p.controllerId !== this.state.playerId) return;
+    const sample = this.state.entities.get(p.targetId);
+    const mission = (this.state.missions.active || []).find((m) => m.status === 'active'
+      && m.storyTag === CONTRACT_47A_B0_TAG && sample?.data?.contract47aSample === true
+      && sample.data.missionTag === m.id);
+    if (mission && !(Number(this.state.player?.cargo?.items?.[CONTRACT_47A_SAMPLE_ID]) > 0)) {
+      mission.params.sampleRecovered = false;
+      mission.objectiveProgress = 0;
+      this._refreshTrackedMissionNav(mission);
+      this.bus.emit('mission:updated', { missionId: mission.id, objectiveProgress: 0 });
+    }
     for (const m of this.state.missions.active || []) {
       if (!m || m.status !== 'active' || !m.params || m.params.latchedTargetId !== p.targetId) continue;
       m.params.latchedTargetId = null;
