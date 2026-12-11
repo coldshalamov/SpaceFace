@@ -14,3 +14,6 @@ The paced writer emits older backup, recovery, primary and durability-check repl
 4. **Epoch guard:** a per-slot counter bumps on any synchronous write or delete of that slot. A rotation receipt that returns with an older epoch is discarded (no pointer write; the orphan body is harmless and the next rotate overwrites the stale generation) and the autosave is treated as failed so the next tick retries.
 5. **Delete:** remove the pointer first, then the store bodies, then legacy keys; boot with no pointer and no legacy keys shows no save.
 Take it in this order and commit after each: (a) primary interception with fallback and epoch guard, (b) drop of legacy recovery/backup in pointer mode with the transition, (c) delete. Each commit keeps the tests green; only the final commit carries the job tag. Implement now.
+
+## Split (P3): slice 4a first
+Blockers named by the second stop (the relay's legacy-body durability check, and the stale-prevGeneration failure in `rotateGeneration`) are removed by `fh2-perf-save-write-off-main-tx-write-a`. This job is slice 4b: the interception, drop of legacy recovery/backup in pointer mode, and delete, per the Design call above, using the epoch API and tolerant rotate from 4a.
