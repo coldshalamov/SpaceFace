@@ -36,3 +36,8 @@ The renderer calls the four motion trackers on per-entity meshes, then synchroni
 
 2026-12-11: Live renderer-to-pool verification is blocked at HEAD: renderer imports shipMayStepDown, absent from HEAD wholeShipLodPolicy; a separate in-flight edit supplies it.
 
+
+## Slice order (12-11)
+
+The asteroid motion and pool composition are fh2-engine-render-micro-motion-offsets-rocks. This remaining job covers pickup, ordnance and projectile motion after that slice, against their actual per-entity and credit-chip submissions; it must not recreate the rock path.
+

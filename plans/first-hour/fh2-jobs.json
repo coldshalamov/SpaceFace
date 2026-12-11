@@ -7347,6 +7347,37 @@
     "perfSlot": "5a-prereq"
   },
   {
+    "id": "fh2-engine-render-micro-motion-offsets-rocks",
+    "title": "Asteroid motion is composed from the live pool pose record",
+    "area": "engine-render",
+    "side": "feel",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.micro-motion-offsets-rocks.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/instanceLayer/poseOffsets.js",
+      "src/render/instanceLayer/instanceLayer.js",
+      "src/render/asteroidMotionPresentation.js",
+      "src/render/renderer.js",
+      "test/asteroid-motion-presentation.test.mjs",
+      "test/pose-offsets.test.mjs",
+      "test/instance-layer.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-instance-table-feed-a1",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
+    ],
+    "budgetMin": 90,
+    "wave": 2,
+    "playerValue": 2,
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b",
+    "claim": "CX-codex-manager-render"
+  },
+  {
     "id": "fh2-engine-render-micro-motion-offsets",
     "title": "Rock, pickup and ordnance motion written as pose offsets the instance layer composes (ships follow in -ships)",
     "area": "engine-render",
@@ -7368,7 +7399,8 @@
     "dependsOn": [
       "fh2-engine-render-instance-table-feed-a1",
       "fh2-perf-frame-bench",
-      "fh2-perf-main-lane-bench"
+      "fh2-perf-main-lane-bench",
+      "fh2-engine-render-micro-motion-offsets-rocks"
     ],
     "budgetMin": 90,
     "wave": 2,
