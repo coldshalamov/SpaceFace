@@ -1,5 +1,4 @@
 import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
-import { simCoreFlag } from '../core/simCoreFlags.js';
 
 // Contact ink needs a real, visible surface. Builders may declare clone-safe footprints in
 // root.userData.contactShadowReceivers: [{ nodeName, outerRadius, innerRadius?, centerX?,
@@ -9,7 +8,6 @@ export const CONTACT_SHADOW_SURFACE_OFFSET = 0.025;
 
 /** The live arena floor's height for shadows (FLOOR-GRAVITY-1), or null when the arena has no law. */
 export function arenaFloorShadowY(state) {
-  if (!simCoreFlag('floorGravity')) return null;
   const law = arenaFloorLawFor(state && state.run && state.run.arenaId);
   return law ? law.floorTopY : null;
 }

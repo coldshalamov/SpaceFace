@@ -2989,11 +2989,10 @@ function clamp01(v) {
 }
 
 // FLOOR-GRAVITY-1: the live arena's floor law with the hall's anchor and extents, or null. The
-// Foundry's law applies only inside a live Foundry Swarm run with its hall fixed, and only while
-// the floorGravity switch is on; every other place (open space) has no law.
+// Foundry's law applies only inside a live Foundry Swarm run with its hall fixed;
+// every other place (open space) has no law.
 const FLOOR_LAW_CACHE = new WeakMap();
 export function resolveArenaFloorLaw(state) {
-  if (!simCoreFlag('floorGravity')) return null;
   const hall = activeFoundryHall(state);
   if (!hall || !hall.at) return null;
   const base = arenaFloorLawFor(state.run && state.run.arenaId);
