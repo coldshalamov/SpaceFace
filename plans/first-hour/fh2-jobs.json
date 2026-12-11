@@ -14759,6 +14759,24 @@
     "brief": "plans/first-hour/briefs/fh2-d-chart-open-route.md"
   },
   {
+    "id": "fh2-d-chart-open-route-b",
+    "title": "Dossier and entity links open the chart through the one map authority",
+    "lane": "screens",
+    "kind": "fix",
+    "risk": 2,
+    "budgetMin": 40,
+    "files": [
+      "src/ui/entityLinks.js",
+      "test/chart-open-route.test.mjs",
+      "src/ui/mapAuthority.js"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-d-chart-open-route"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-open-route-b.md"
+  },
+  {
     "id": "fh2-d-chart-port-markers-a",
     "title": "Rumours, lane chatter, convoy raids and race gates show on the new chart",
     "lane": "screens",
@@ -14826,7 +14844,8 @@
     "dependsOn": [
       "fh2-d-chart-open-route",
       "fh2-d-chart-port-markers-a",
-      "fh2-d-chart-port-markers-b"
+      "fh2-d-chart-port-markers-b",
+      "fh2-d-chart-open-route-b"
     ],
     "brief": "plans/first-hour/briefs/fh2-d-chart-delete-galaxy-sector-maps.md"
   },
