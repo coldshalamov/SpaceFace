@@ -24,6 +24,7 @@ import { hash32 } from '../core/rng.js';
 import { counted } from '../core/numberFormat.js';
 import { addCargo } from './cargo.js';
 import { normalizeBlackFlagJobs } from '../missions/blackFlagMissions.js';
+import { normalizeJunoRivalCreditedIds, normalizeJunoRivalLedger } from '../missions/junoRivalLedger.js';
 import { normalizeLanternWardReward } from '../missions/lanternWardStory.js';
 import { normalizeLanternWardConversation } from '../missions/lanternWardConversation.js';
 import { normalizeStandingOrders } from './captainStandingOrders.js';
@@ -3267,6 +3268,16 @@ export const missionStoryOps = {
     if (Array.isArray(m.killedMarkNames) && m.killedMarkNames.length) {
       serialized.killedMarkNames = [...m.killedMarkNames];
     }
+    // fh2-u-juno-rival: Juno's expiry ledger + dedupe list. Preserves absence
+    // like killedMarkNames — no credit yet, no key, so untouched saves stay
+    // byte-identical; a live ledger (capped at the newest 60) round-trips.
+    if (Array.isArray(m.junoRivalLedger) && m.junoRivalLedger.length) {
+      serialized.junoRivalLedger = normalizeJunoRivalLedger(m.junoRivalLedger)
+        .map((row) => ({ ...row }));
+    }
+    if (Array.isArray(m.junoRivalCreditedIds) && m.junoRivalCreditedIds.length) {
+      serialized.junoRivalCreditedIds = normalizeJunoRivalCreditedIds(m.junoRivalCreditedIds);
+    }
     return serialized;
   },
 
@@ -3385,6 +3396,20 @@ export const missionStoryOps = {
       state.missions.killedMarkNames = [...data.killedMarkNames];
     } else {
       delete state.missions.killedMarkNames;
+    }
+    // fh2-u-juno-rival: restore Juno's ledger + dedupe so a credited job is
+    // never credited twice after a reload. Absent on old saves — the fields
+    // stay absent (read as empty) until the next credit materialises them.
+    if (Array.isArray(data.junoRivalLedger) && data.junoRivalLedger.length) {
+      state.missions.junoRivalLedger = normalizeJunoRivalLedger(data.junoRivalLedger)
+        .map((row) => ({ ...row }));
+    } else {
+      delete state.missions.junoRivalLedger;
+    }
+    if (Array.isArray(data.junoRivalCreditedIds) && data.junoRivalCreditedIds.length) {
+      state.missions.junoRivalCreditedIds = normalizeJunoRivalCreditedIds(data.junoRivalCreditedIds);
+    } else {
+      delete state.missions.junoRivalCreditedIds;
     }
     yield 'missions-scalars';
     // Stale-target GC: clear live entity ids; targets re-spawn when the player (re-)enters the sector.

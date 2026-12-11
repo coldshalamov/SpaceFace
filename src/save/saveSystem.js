@@ -1,3 +1,5 @@
+import { freeProjectileSlot } from '../core/projectileFlight.js';
+import { normalizeJunoRivalCreditedIds, normalizeJunoRivalLedger } from '../missions/junoRivalLedger.js';
 import { isDetachedCapitalPlate } from '../combat/capitalPlatePersistence.js';
 import {
   saveStoreGeneration as _saveStoreGeneration,
@@ -319,7 +321,7 @@ const DEFAULT_ORBIT_ASSIST_STRENGTH = 'standard';
 const DEFAULT_TARGET_ASSIST_STRENGTH = 'full';
 const DEFAULT_AUTOSAVE_INTERVAL_S = 300; // CX-145: every 5 real minutes of flight
 const VALID_FLIGHT_MODES = new Set(['assisted', 'drift', 'newtonian']);
-const VALID_CONTROL_SCHEMES = new Set(['pilot', 'helm-assist', 'classic']);
+const VALID_CONTROL_SCHEMES = new Set(['pilot', 'classic']);
 const VALID_MASSLINE_RELEASE_ASSISTS = new Set(['arm', 'snap', 'off']);
 // The auto-target assist's domain lives in combat/autoTargetMode.js (TARGET_ASSIST_SCALES).
 // Deliberately hand-written rather than imported: that module pulls in flightV3, and the save
@@ -8666,6 +8668,19 @@ export const save = {
       this.state.missions.nextId = payload.nextId || 1;
       this.state.missions.config = payload.config || null;
     }
+    // fh2-u-juno-rival fallback (no missions system registered): Juno's
+    // ledger + dedupe ride the same payload; absent on old saves.
+    if (Array.isArray(payload.junoRivalLedger) && payload.junoRivalLedger.length) {
+      this.state.missions.junoRivalLedger = normalizeJunoRivalLedger(payload.junoRivalLedger)
+        .map((row) => ({ ...row }));
+    } else {
+      delete this.state.missions.junoRivalLedger;
+    }
+    if (Array.isArray(payload.junoRivalCreditedIds) && payload.junoRivalCreditedIds.length) {
+      this.state.missions.junoRivalCreditedIds = normalizeJunoRivalCreditedIds(payload.junoRivalCreditedIds);
+    } else {
+      delete this.state.missions.junoRivalCreditedIds;
+    }
     if (payload.story) this.state.story = payload.story;
   },
 
@@ -9137,6 +9152,7 @@ export const save = {
         sliceStart = nowMs();
       }
     }
+    for (const entity of list) freeProjectileSlot(entity);
     state.entities.clear(); resetEntityTransforms(state);
     state.entityList.length = 0;
     state.freeIds.length = 0;
@@ -11068,19 +11084,12 @@ function sanitizeRestoredSettings(settings) {
   if (Object.prototype.hasOwnProperty.call(s.gameplay, 'runtimeProfile')) {
     delete s.gameplay.runtimeProfile;
   }
-  // One-time scheme migration: pre-v2 saves carry the ambient default as a non-choice, so
-  // move them onto the current shipping default once. The flag makes any explicit re-pick
-  // of a scheme in Settings stick from then on.
-  if (!s.gameplay.controlSchemeV2) {
-    if (s.gameplay.controlScheme === 'helm-assist') s.gameplay.controlScheme = DEFAULT_CONTROL_SCHEME;
-    s.gameplay.controlSchemeV2 = true;
-  }
-  // OWNER 12-11: the pointer never steers the ship. Profiles left on the old Helm Assist default move to
-  // Pilot once; a later explicit pick of Helm Assist in Settings sticks (V3 flag).
-  if (!s.gameplay.controlSchemeV3) {
-    if (s.gameplay.controlScheme === 'helm-assist') s.gameplay.controlScheme = DEFAULT_CONTROL_SCHEME;
-    s.gameplay.controlSchemeV3 = true;
-  }
+  // OWNER 12-11: the pointer never steers the ship. Helm Assist is deleted, not just
+  // re-defaulted: any restored 'helm-assist' — however it was stored, flags or no flags —
+  // reads as Pilot. No one-time gate, so no stored profile can resurrect pointer steering.
+  if (s.gameplay.controlScheme === 'helm-assist') s.gameplay.controlScheme = DEFAULT_CONTROL_SCHEME;
+  s.gameplay.controlSchemeV2 = true;
+  s.gameplay.controlSchemeV3 = true;
   if (!VALID_CONTROL_SCHEMES.has(s.gameplay.controlScheme)) {
     s.gameplay.controlScheme = DEFAULT_CONTROL_SCHEME;
   }

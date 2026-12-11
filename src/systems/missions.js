@@ -834,11 +834,7 @@ export const missions = {
     // (read as empty via normalizeJunoRivalLedger). A saved ledger is kept,
     // filtered. Materialising [] here would change the state shape of every
     // save that has no Juno credit yet — the field appears on first credit.
-    if (Array.isArray(state.missions.junoRivalLedger)) {
-      state.missions.junoRivalLedger = normalizeJunoRivalLedger(state.missions.junoRivalLedger);
-    } else {
-      delete state.missions.junoRivalLedger;
-    }
+    reconcileJunoRivalLedger(state.missions);
     state.missions.receipts = normalizeMissionReceipts(state.missions.receipts);
     const setPieceSettlements = normalizeSetPieceSettlements(
       state.missions.setPieceSettlements,
@@ -881,11 +877,7 @@ export const missions = {
       // First-hour rows are additive; a save restored through any path gets its defaults
       // here, after the mission bag has been replaced by the loaded one.
       this.state.missions = normalizeFirstHourMissionRows(this.state.missions);
-      if (Array.isArray(this.state.missions.junoRivalLedger)) {
-        this.state.missions.junoRivalLedger = normalizeJunoRivalLedger(this.state.missions.junoRivalLedger);
-      } else {
-        delete this.state.missions.junoRivalLedger;
-      }
+      reconcileJunoRivalLedger(this.state.missions);
       // Persistent trains must rebind while the restore's identity window is open,
       // even if 3/3 couplers are already complete or the player saved in another sector.
       for (const m of this.state.missions?.active || []) {
@@ -954,9 +946,9 @@ export const missions = {
         }
         this._refreshNavigation({ silent: true });
       }
-      // fh2-u-juno-rival: an expired board is refreshed by ensureBoard below —
-      // credit one skipped job to Juno first, while its row is still posted.
-      this._creditExpiredJobsToJuno(stationId);
+      // fh2-u-juno-rival: ensureBoard credits one skipped job to Juno before
+      // it refreshes an expired board — the single refresh seam, so the
+      // scanner-hail path (which also calls ensureBoard) cannot bypass her.
       this.ensureBoard(stationId);
       // fh2-u-ore-purity: a refinery desk posts its standing supply order on the dock.
       this._syncRefinerySupplyOffer(stationId);
@@ -1776,6 +1768,8 @@ export const missions = {
     // window before collateral, freight, or branch selection can commit the stale contract.
     if (Number.isFinite(offer.expiresAtEpoch) && offer.expiresAtEpoch <= this._epoch()) {
       // fh2-u-juno-rival: the stale row is expiring unclaimed — Juno may have taken it.
+      // (This seam acknowledges expiry without refreshing the board, so it
+      // credits directly; the refresh seam itself lives in ensureBoard.)
       this._creditExpiredJobsToJuno(offer.stationId);
       if (board && Array.isArray(board.slots)) {
         board.slots = board.slots.filter((candidate) => candidate && candidate.id !== offer.id);

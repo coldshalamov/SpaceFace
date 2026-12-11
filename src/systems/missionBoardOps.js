@@ -1,6 +1,5 @@
 import { isWeighingOperation } from '../missions/weighingWorksite.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
-import { syncDioneTargetPracticeOffer } from '../missions/dioneTargetPractice.js';
 import { syncWorksContractOffers } from '../missions/worksContractRuntime.js';
 import { starterWorkSite, STARTER_WORKDAY_VERSION } from '../missions/starterWorkday.js';
 // Row 413 extraction — methods moved verbatim out of missions.js;
@@ -73,7 +72,22 @@ export const missionBoardOps = {
     if (!info) return null; // gates / unknown stations have no board
     const epoch = this._epoch();
     let board = state.missions.boards[stationId];
+    // fh2-u-juno-rival: the single board-refresh seam. Before an expired
+    // board is rebuilt (or a saved board still carrying expired rows is
+    // read), credit one skipped town job to Juno while its row is posted —
+    // every caller (dock, scanner resident hail, desk reads) gets this, so
+    // none can bypass her. Same-epoch fresh boards carry no expired rows.
+    if (board && typeof this._creditExpiredJobsToJuno === 'function'
+      && (board.refreshEpoch !== epoch
+        || (Array.isArray(board.slots) && board.slots.some((offer) => offer
+          && typeof offer.id === 'string' && offer.id.startsWith('mo_')
+          && Number.isFinite(offer.expiresAtEpoch) && offer.expiresAtEpoch <= epoch)))) {
+      this._creditExpiredJobsToJuno(stationId);
+    }
     if (board && board.refreshEpoch === epoch && board.slots && !this._boardNeedsStoryBranchIntro(info, board)) {
+      // Saved boards can still contain the retired Dione range offer.
+      const retiredIndex = board.slots.findIndex(offer => offer?.id === 'dione_target_practice_offer');
+      if (retiredIndex >= 0) board.slots.splice(retiredIndex, 1);
       const storyChanged = this._syncEmbodiedStoryOffer(info, board, epoch);
       const setPieceChanged = this._syncSetPieceOpeningOffers(info, board, epoch);
       const heistChanged = this._syncHeistOffer(info, board, epoch);
@@ -94,10 +108,9 @@ export const missionBoardOps = {
       const rankContractChanged = this._syncRankContractOffer(info, board, epoch);
       const captainChanged = syncCaptainStandingOrders(this, info, board);
       const reyChanged = syncColdburnBid(this, info, board);
-      const dioneChanged = syncDioneTargetPracticeOffer(this, info, board);
       const worksChanged = syncWorksContractOffers(this, info, board);
-      if (worksChanged || storyChanged || setPieceChanged || heistChanged || breakawayChanged
-        || counterweightChanged || yardChanged || cylinderChanged || warmCargoChanged || quietPassageChanged || tenderChanged || authoredChanged || megaHeistChanged || capitalChanged || speedChanged || shortageChanged || starterChanged || rankContractChanged || captainChanged || reyChanged || dioneChanged) {
+      if (retiredIndex >= 0 || worksChanged || storyChanged || setPieceChanged || heistChanged || breakawayChanged
+        || counterweightChanged || yardChanged || cylinderChanged || warmCargoChanged || quietPassageChanged || tenderChanged || authoredChanged || megaHeistChanged || capitalChanged || speedChanged || shortageChanged || starterChanged || rankContractChanged || captainChanged || reyChanged) {
         this.bus.emit('mission:updated', { missionId: null, stationId });
       }
       return board;
@@ -273,7 +286,6 @@ export const missionBoardOps = {
     this._syncRankContractOffer(info, board, epoch);
     syncCaptainStandingOrders(this, info, board);
     syncColdburnBid(this, info, board);
-    syncDioneTargetPracticeOffer(this, info, board);
     syncWorksContractOffers(this, info, board);
     this.bus.emit('mission:updated', { missionId: null });
     return board;

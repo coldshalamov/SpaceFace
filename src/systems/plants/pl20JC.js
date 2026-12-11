@@ -3,6 +3,7 @@
 // J.C. + you. Get to the third site before she does and the tag is yours to leave.
 // Invariants: plaques are real physical props; the upgrade fires once off a real completion
 // receipt or the world stamp; nothing here writes a wallet or a hull.
+import { barkDirector } from '../barkDirector.js';
 
 export const PL20_SEEN_EVENT = 'plants:pl20:markSeen';
 export const PL20_UPDATED_EVENT = 'plants:pl20:markUpdated';
@@ -22,10 +23,19 @@ export const PL20_RIVAL_HAILS = Object.freeze({
 });
 export const PL20_RIVAL_HAIL_FALLBACK = 'Juno Castellane took the \u201C{title}\u201D you left to expire.';
 
-export function pl20RivalHailFor(payload) {
+export function pl20RivalHailFor(payload, previous = null) {
   const template = PL20_RIVAL_HAILS[payload && payload.stationId] || PL20_RIVAL_HAIL_FALLBACK;
   const title = payload && payload.title ? String(payload.title) : 'posted job';
-  return template.replace('{title}', title);
+  let hail = template.replace('{title}', title);
+  // The town's NEXT hail after a first credit reads the record: it names the
+  // job she took before this one, so the second hail is earned history, not
+  // a repeated line (which the bark director would refuse anyway).
+  if (previous && typeof previous.offerId === 'string' && previous.offerId
+    && previous.offerId !== (payload && payload.offerId) && previous.title) {
+    const where = previous.town ? ` at ${previous.town}` : '';
+    hail += ` She had already taken \u201C${String(previous.title)}\u201D${where} before that.`;
+  }
+  return hail;
 }
 
 export const PL20_MARKS = Object.freeze({
@@ -74,8 +84,14 @@ export const pl20JC = {
     const s = this.state;
     if (!s) return;
     const world = this._world(s);
+    // Read the previous hail record BEFORE overwriting it: the next hail
+    // names the job she took before this one.
+    const previous = world.junoRivalLastHail && typeof world.junoRivalLastHail === 'object'
+      ? world.junoRivalLastHail : null;
+    const hail = pl20RivalHailFor(p, previous);
     world.junoRivalLastHail = {
       stationId: p.stationId || null,
+      town: p.town || null,
       offerId: p.offerId,
       title: p.title || null,
       atSimTime: Number.isFinite(s.simTime) ? s.simTime : (Number.isFinite(p.atSimTime) ? p.atSimTime : null),
@@ -83,9 +99,31 @@ export const pl20JC = {
     if (!this.bus) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     this.bus.emit(PL20_JUNO_TOOK_EVENT, {
-      stationId: p.stationId || null, offerId: p.offerId, title: p.title || null, t: now,
+      stationId: p.stationId || null, offerId: p.offerId, title: p.title || null, text: hail, t: now,
     });
-    this.bus.emit('toast', { text: pl20RivalHailFor(p), kind: 'info', ttl: 4.2 });
+    this.bus.emit('toast', { text: hail, kind: 'info', ttl: 4.2 });
+    // Her bark line, spoken through the bark director's admission gate
+    // (traffic-radio pattern: _admitBark with this run's state — mode tag,
+    // ten-minute line memory, per-town speaker gap, telegraph lull). The
+    // toast above always lands; a refused bark simply stays text.
+    const voice = this.helpers && this.helpers.voice;
+    if (voice && typeof voice.say === 'function') {
+      const request = {
+        channel: 'bark',
+        id: `plants:pl20:junoRival:${p.offerId}`,
+        text: hail,
+        kind: 'barkDirector',
+        situation: 'station-pa',
+        mode: 'adventure',
+        ttl: 4.2,
+        speakerKey: `juno-rival:${p.stationId || 'town'}`,
+        event: `juno-rival:${p.offerId}`,
+      };
+      const admit = barkDirector && typeof barkDirector._admitBark === 'function'
+        ? (req) => barkDirector._admitBark(req, voice, s)
+        : (req) => voice.say(req);
+      try { admit(request); } catch { /* flavour voice never breaks the hail */ }
+    }
   },
 
   _world(state) {
