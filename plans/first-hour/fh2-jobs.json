@@ -15300,5 +15300,189 @@
     "wave": 3,
     "playerValue": 1,
     "risk": 1
+  },
+  {
+    "id": "fh2-engine-render-post-graph-sole",
+    "title": "The render graph is the one post pipeline; bloom, native and composite routes deleted",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.post-graph-sole.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/bloom.js",
+      "src/render/post/spaceRenderGraph.js",
+      "src/render/renderer.js",
+      "src/ui/asteroid/asteroidRenderer3d.js",
+      "src/render/AGENTS.md",
+      "test/space-render-graph-gpu.test.mjs",
+      "test/bloom-packed-hdr.test.mjs",
+      "test/slow-time-mask.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-post-graph-default"
+    ],
+    "budgetMin": 90,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 2,
+    "perfStage": 7
+  },
+  {
+    "id": "fh2-content-47a-map-points-at-sample",
+    "title": "The chart marks the towable 47-A sample",
+    "area": "content-first-hour",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.content.47a-map-points-at-sample.md",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "src/ui/galaxyMap.js",
+      "test/galaxy-map-47a-sample.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 30,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 2
+  },
+  {
+    "id": "fh2-engine-render-post-graph-flight",
+    "title": "Flight draws through the graph only; old post routes deleted",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.post-graph-flight.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/bloom.js",
+      "src/render/post/spaceRenderGraph.js",
+      "src/render/renderer.js",
+      "src/render/AGENTS.md",
+      "test/space-render-graph-gpu.test.mjs",
+      "test/bloom-packed-hdr.test.mjs",
+      "src/render/nocturne/runtime.js",
+      "test/bloom-*.test.mjs",
+      "test/cas-sharpen.test.mjs",
+      "test/draw-census.test.mjs",
+      "test/dynres-target-pool.test.mjs",
+      "test/fresh-webgl-canvas-native.test.mjs",
+      "test/nocturne-atmosphere-graph.test.mjs",
+      "test/post-processing-restraint.test.mjs",
+      "test/render-active-resolution-reconstruction.test.mjs",
+      "test/render-target-pipeline-warmup.test.mjs",
+      "test/slow-time-mask.test.mjs",
+      "scripts/nocturne-atmosphere-check.mjs",
+      "scripts/nocturne-content-check.mjs",
+      "scripts/combat-feel/bench.js",
+      "scripts/wf-polish.js",
+      "scripts/vfx-gameplay-demo.html"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-post-graph-sole"
+    ],
+    "budgetMin": 110,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 2,
+    "perfStage": 7
+  },
+  {
+    "id": "fh2-engine-render-residency-sector-enter-wallets",
+    "title": "Sector-enter materializer and the paced/forced wallets live in the residency owner",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.residency-sector-enter-wallets.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/residencyManager.js",
+      "src/render/renderer.js",
+      "src/core/frameTaskScheduler.js",
+      "test/residency-one-owner.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-residency-fold-rest"
+    ],
+    "budgetMin": 90,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 3,
+    "perfStage": 4
+  },
+  {
+    "id": "fh2-perf-classify-2",
+    "title": "Activity owner visits only changed bodies each tick, not every record",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-perf-classify-2.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/world/activityRuntime.js",
+      "src/core/coreSystem.js",
+      "src/systems/tacticalAI.js",
+      "test/activity-classify-incremental.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-classify"
+    ],
+    "budgetMin": 80,
+    "wave": 1,
+    "playerValue": 2,
+    "risk": 3,
+    "perfStage": 2
+  },
+  {
+    "id": "fh2-wire-post-graph-sole-finish",
+    "title": "The bloom and native post routes the graph-sole job left behind are deleted",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "tidy",
+    "brief": "plans/first-hour/briefs/fh2.wire.post-graph-sole-finish.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/renderer.js",
+      "src/render/bloom.js",
+      "src/render/post/spaceRenderGraph.js",
+      "src/render/AGENTS.md",
+      "test/space-render-graph-gpu.test.mjs",
+      "test/bloom-packed-hdr.test.mjs",
+      "test/slow-time-mask.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 2,
+    "risk": 2,
+    "perfStage": 7
+  },
+  {
+    "id": "fh2-wire-residency-script-imports",
+    "title": "Scripts import the residency owner, not the deleted assetResidency module",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "tidy",
+    "brief": "plans/first-hour/briefs/fh2.wire.residency-script-imports.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "scripts/check-render-package-instance-plan.mjs",
+      "scripts/lib/pq022CorridorH3Route.mjs",
+      "scripts/probe-memory-census.mjs",
+      "scripts/engine/inventory.mjs",
+      "scripts/engine/ratchets.json"
+    ],
+    "dependsOn": [],
+    "budgetMin": 30,
+    "wave": 3,
+    "playerValue": 1,
+    "risk": 1
   }
 ]
