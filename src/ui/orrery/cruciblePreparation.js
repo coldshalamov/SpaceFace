@@ -644,8 +644,8 @@ export function createSwarmPlayFront({
   go.addEventListener('click', () => onPlay());
   const alt = make('div', 'sf-play__alt');
   const more = make('button', 'sf-play__quiet sf-play__more');
-  more.append(make('span', 'sf-play__quiet-word', 'More'), make('span', 'sf-play__quiet-sub', 'Gauntlet, Daily, seeds, records'));
-  more.setAttribute('aria-label', 'More: Gauntlet, Foundry Block, Daily, challenges, seeds and records');
+  more.append(make('span', 'sf-play__quiet-word', 'More'), make('span', 'sf-play__quiet-sub', 'Daily, seeds, records'));
+  more.setAttribute('aria-label', 'More: Foundry Block, Daily, challenges, seeds and records');
   more.addEventListener('click', () => onMore());
   alt.appendChild(more);
   if (resume) {

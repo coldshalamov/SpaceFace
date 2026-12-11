@@ -205,7 +205,9 @@ test('ordinary Swarm shows distinct ships and sends the chosen hull to equipment
       drifter.click();
       assert.equal(drifter.getAttribute('aria-pressed'), 'true');
       const setMode = id => findAll(root, node => node.classList.contains('sf-crd-mode') && node.dataset.ruleset === id)[0].click();
-      setMode('scored');
+      // fh2-feel-environment-gauntlet-fold-door: the Gauntlet card is gone — the Foundry Block
+      // is the non-Swarm sibling that shows the starter packages the same way.
+      root.querySelector('.sf-crd-block').click();
       assert.ok(visible().some(card => card.dataset.starterId === 'ricochet_runner'));
       setMode('swarm');
       assert.equal(drifter.getAttribute('aria-pressed'), 'true');
@@ -240,7 +242,9 @@ test('Daily stays outside disclosures and the original control launches a paired
     root.querySelector('.sf-play__more').click(); assert.equal(visibility.at(-1),true);
     root.querySelector('#sf-prep-tab-1').click(); assert.equal(visibility.at(-1),false);
     root.querySelector('#sf-prep-tab-0').click(); assert.equal(visibility.at(-1),true);
-    findAll(root,n=>n.classList.contains('sf-crd-mode') && n.dataset.ruleset==='scored')[0].click();
+    // fh2-feel-environment-gauntlet-fold-door: no Gauntlet card — the Foundry Block sibling
+    // click hides the attract the same way a non-Swarm mode pick did.
+    root.querySelector('.sf-crd-block').click();
     assert.equal(visibility.at(-1),false);
     const daily = root.querySelector('.sf-crd-daily'), reading = root.querySelector('.orr-prep-daily');
     assert.ok(daily); assert.ok(reading); assert.equal(daily.closest('details'),null);

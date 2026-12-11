@@ -40,10 +40,10 @@ export const CRUCIBLE_ARENA_ID = 'helios_core';
 /**
  * WHAT THE CRUCIBLE BUTTON PLAYS.
  *
- * Swarm is the default: clear a finite pack, spend or save, then launch the next
- * round. It has no last round. The authored thirty-wave Gauntlet remains under `scored`.
- * `block` (PQ-133.04 R4) is the bounded public ten-wave Foundry block ending in victory —
- * the same authored template recipes the Gauntlet's first act plays, with an ending.
+ * Swarm is the one course: clear a finite pack, spend or save, then launch the next
+ * round. It has no last round. `block` (PQ-133.04 R4) is the bounded public ten-wave
+ * Foundry block ending in victory — the same authored template recipes the opening
+ * rounds play, with an ending.
  */
 export const CRUCIBLE_DEFAULT_RULESET = SWARM_RULESET;
 // The fresh Crucible route teaches shove physics immediately; benchmark package IDs stay stable.
@@ -61,7 +61,9 @@ export function crucibleStarterIdForSetup(setup) {
   }
   return CRUCIBLE_DEFAULT_STARTER_ID;
 }
-export const CRUCIBLE_RULESETS = Object.freeze([SWARM_RULESET, 'scored', 'boss_circuit', BLOCK_RULESET, POWERED_CONVEYOR_RULESET]);
+// 'scored' (the folded Gauntlet) is deliberately absent: any saved or coded 'scored'
+// normalizes to Swarm at the reader below, so an old last-ruleset load plays the one course.
+export const CRUCIBLE_RULESETS = Object.freeze([SWARM_RULESET, 'boss_circuit', BLOCK_RULESET, POWERED_CONVEYOR_RULESET]);
 
 export function normalizeCrucibleRuleset(ruleset) {
   return CRUCIBLE_RULESETS.includes(ruleset) ? ruleset : CRUCIBLE_DEFAULT_RULESET;
@@ -448,11 +450,9 @@ export function practiceLaunchFor(line) {
   const rules = normalized.recordRules && typeof normalized.recordRules === 'object'
     ? normalized.recordRules : {};
   // PQ-133.04 R4: a best line earned on the bounded block relaunches as the same block, so
-  // practicing a line never changes the run shape it was earned on. Every other mode keeps
-  // its parent mapping — 'scored' stays the Gauntlet, anything else is the swarm floor.
-  const ruleset = rules.mode === 'scored'
-    ? 'scored'
-    : (rules.mode === BLOCK_RULESET ? BLOCK_RULESET : SWARM_RULESET);
+  // practicing a line never changes the run shape it was earned on. Every other mode is the
+  // one Swarm course — a stored 'scored' (Gauntlet) line folds to Swarm.
+  const ruleset = rules.mode === BLOCK_RULESET ? BLOCK_RULESET : SWARM_RULESET;
   return {
     seed: normalized.seed,
     ruleset,

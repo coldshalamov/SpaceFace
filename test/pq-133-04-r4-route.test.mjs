@@ -167,10 +167,12 @@ test('the block ruleset is a bounded public ruleset on the ordinary launch route
   assert.equal(BLOCK_RULESET, 'block');
   assert.ok(isBlockRuleset('block'));
   assert.ok(!isBlockRuleset('scored'));
-  assert.deepEqual([...CRUCIBLE_RULESETS], [SWARM_RULESET, 'scored', 'boss_circuit', 'block', 'trial_powered_conveyor']);
+  // fh2-feel-environment-gauntlet-fold-door: one course replaces two — 'scored' is no longer
+  // a launchable ruleset, and a saved 'scored' loads as Swarm at the reader.
+  assert.deepEqual([...CRUCIBLE_RULESETS], [SWARM_RULESET, 'boss_circuit', 'block', 'trial_powered_conveyor']);
   assert.equal(CRUCIBLE_DEFAULT_RULESET, SWARM_RULESET, 'the default the button plays is unchanged');
   assert.equal(normalizeCrucibleRuleset('block'), 'block');
-  assert.equal(normalizeCrucibleRuleset('scored'), 'scored');
+  assert.equal(normalizeCrucibleRuleset('scored'), SWARM_RULESET);
   assert.equal(normalizeCrucibleRuleset('nonsense'), SWARM_RULESET);
   // A block launch validates as the ordinary combat-lab setup with the ruleset riding beside it.
   const setup = crucibleSetupFor({ starterId: 'mirror_demonstrator', seed: SEED, ruleset: BLOCK_RULESET });
@@ -251,8 +253,9 @@ test('practiceLaunchFor maps a block best line back to the block', () => {
   assert.equal(block.ruleset, 'block');
   assert.equal(block.seed, 4242);
   assert.equal(block.arenaId, ARENA);
-  // The established mappings hold: scored stays scored, everything else stays the swarm floor.
-  assert.equal(practiceLaunchFor(bestLineWithMode('scored')).ruleset, 'scored');
+  // The established mappings hold under the new rule: a stored scored line folds to the one
+  // Swarm course, everything else stays the swarm floor.
+  assert.equal(practiceLaunchFor(bestLineWithMode('scored')).ruleset, SWARM_RULESET);
   assert.equal(practiceLaunchFor(bestLineWithMode('swarm')).ruleset, SWARM_RULESET);
   assert.equal(practiceLaunchFor(bestLineWithMode('practice')).ruleset, SWARM_RULESET);
   // A line that cannot name its seed never launches.

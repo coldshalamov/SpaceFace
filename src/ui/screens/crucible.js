@@ -284,9 +284,8 @@ function syncChoice(button, on) {
 
 const MODE_TILE = Object.freeze({
   swarm: 'assets/tiles/tile.mode.swarm.png',
-  scored: 'assets/tiles/tile.mode.gauntlet.png',
-  // The bounded block plays the same authored Foundry the Gauntlet opens with; the Gauntlet
-  // tile is its face. No new art for a ruleset.
+  // The bounded block — and the Boss Circuit, which has no tile of its own — play the same
+  // authored Foundry material; this tile is their face. No new art for a ruleset.
   [BLOCK_RULESET]: 'assets/tiles/tile.mode.gauntlet.png',
 });
 const HULL_ICON = Object.freeze({
@@ -558,9 +557,11 @@ export function historyRunRows(profile) {
   return hist.slice().reverse().map((run) => {
     const mutators = Array.isArray(run && run.mutators) ? run.mutators.length : 0;
     const ruleset = String((run && run.ruleset) || '').trim();
+    // A folded Gauntlet row reads as what it now launches: Swarm, the one course.
+    const shownRuleset = ruleset === 'scored' ? SWARM_RULESET : ruleset;
     const context = [
       run && run.arenaId ? String(run.arenaId).replace(/^arena_/, '').replace(/_/g, ' ') : '',
-      ruleset && ruleset !== 'scored' ? ruleset.replace(/_/g, ' ') : '',
+      shownRuleset ? shownRuleset.replace(/_/g, ' ') : '',
       run && run.trialId ? 'trial' : '',
       mutators > 0 ? `${counted(mutators, 'mutator', 'mutators')}` : '',
       run && run.dailyDateKey ? 'daily' : '',
@@ -696,11 +697,12 @@ function renderRecordRows(profile, hooks = {}) {
 }
 
 /**
- * The two rulesets behind one door. Swarm is first and is the default: it is the fast game — the
- * room never empties, the wave rolls on a kill count, and only the Bench every tenth round stops
- * for an upgrade. Gauntlet is the authored thirty-wave arc, kept because it asks a different question.
+ * The one ruleset behind the door: Swarm, the single thirty-round course in the three rooms.
+ * It is the fast game — the room never empties, the wave rolls on a kill count, and only the
+ * Bench every tenth round stops for an upgrade. Daily and Ghost ride beside it as their own
+ * controls, not as second courses.
  */
-const CRUCIBLE_MODE_CARDS = Object.freeze([
+export const CRUCIBLE_MODE_CARDS = Object.freeze([
   {
     ruleset: SWARM_RULESET,
     label: 'Swarm',
@@ -708,24 +710,16 @@ const CRUCIBLE_MODE_CARDS = Object.freeze([
     blurb: 'Build a ship and survive waves of enemies.',
     sub: 'Thirty rounds. Kills pay Scrap for guns on the floor; every level up is a card.',
   },
-  {
-    ruleset: 'scored',
-    label: 'Gauntlet',
-    verb: 'Enter the Gauntlet',
-    blurb: 'Thirty authored waves in three acts. One question per wave.',
-    sub: 'Thirty waves in three acts. Rearm between waves and refit at waves 10, 20, and 30. '
-      + 'Banked salvage goes to the Swarm hangar. Your Adventure save stays separate.',
-  },
 ]);
 
-const DAILY_CARD = Object.freeze({
+export const DAILY_CARD = Object.freeze({
   label: 'Daily',
   verb: 'Play today',
   blurb: 'The same seed for everyone, today.',
   sub: `Your score goes on the daily board. Clear ${SWARM_CHALLENGE_DAILY_WAVES} rounds for a one-time ${SWARM_CHALLENGE_DAILY_BOUNTY} cr bonus.`,
 });
 
-const GHOST_CARD = Object.freeze({
+export const GHOST_CARD = Object.freeze({
   label: 'Ghost',
   blurbOn: 'Race the last recorded hull for this seed.',
   blurbOff: 'No ghost for this seed yet.',
@@ -939,10 +933,10 @@ export const crucibleScreen = {
     }
 
     // THE MODE COMES FIRST, because it is the biggest difference between two runs — bigger than
-    // the hull and much bigger than the seed. Swarm leads: it is what the Crucible is.
-    // Daily sits beside the two rulesets as its own control (not a third .sf-crd-mode) so the
-    // existing two-mode door check still sees Swarm/Gauntlet as the ruleset pair. Weekly is the
-    // same kind of sibling: it locks this UTC week's mutator without becoming a fourth ruleset.
+    // the hull and much bigger than the seed. Swarm is the one course: it is what the Crucible is.
+    // Daily sits beside it as its own control (not a .sf-crd-mode), so the door check counts
+    // Swarm alone as the ruleset. Weekly is the same kind of sibling: it locks this UTC week's
+    // mutator without becoming another ruleset.
     const modeBody = settingRow('Mode', 'sf-crd-row--mode');
     const modes = el('ul', 'k-words k-words--row sf-crd-modes fh-cluster');
     modes.setAttribute('aria-label', 'Mode');
@@ -979,7 +973,7 @@ export const crucibleScreen = {
       addWord(modes, card);
     }
     if (isModeAvailable(doorProfile, 'boss_circuit')) {
-      const card = choiceTile('Boss Circuit', 'sf-crd-mode', kitUrl(MODE_TILE.scored));
+      const card = choiceTile('Boss Circuit', 'sf-crd-mode', kitUrl(MODE_TILE[BLOCK_RULESET] || MODE_TILE.swarm));
       card.dataset.ruleset = 'boss_circuit';
       syncChoice(card, ruleset === 'boss_circuit');
       card.addEventListener('click', () => {
@@ -998,12 +992,12 @@ export const crucibleScreen = {
       modeButtons.push(card);
       addWord(modes, card);
     }
-    // PQ-133.04 R4 — THE FOUNDRY BLOCK. The bounded public route: the same ten authored Foundry
-    // waves the Gauntlet opens with, ending in victory at wave ten instead of a refit bench. It
-    // is deliberately NOT a third .sf-crd-mode — the door check counts exactly the Swarm/Gauntlet
-    // pair, and a bounded block is a sibling control in the Daily/Weekly family, not a new
-    // permanent door. Same seed field, same starter row, public from a fresh profile.
-    blockButton = choiceTile('Foundry Block', 'sf-crd-block', kitUrl(MODE_TILE[BLOCK_RULESET] || MODE_TILE.scored));
+    // PQ-133.04 R4 — THE FOUNDRY BLOCK. The bounded public route: ten authored Foundry waves,
+    // ending in victory at wave ten instead of a refit bench. It is deliberately NOT a
+    // .sf-crd-mode — the door check counts Swarm alone, and a bounded block is a sibling
+    // control in the Daily/Weekly family, not a new permanent door. Same seed field, same
+    // starter row, public from a fresh profile.
+    blockButton = choiceTile('Foundry Block', 'sf-crd-block', kitUrl(MODE_TILE[BLOCK_RULESET] || MODE_TILE.swarm));
     syncChoice(blockButton, !daily && ruleset === BLOCK_RULESET);
     blockButton.addEventListener('click', () => {
       if (daily) {
@@ -1201,8 +1195,8 @@ export const crucibleScreen = {
           ? {
             // PQ-133.04 R4 — the bounded block's own voice. Ten authored waves with an ending.
             blurb: 'One authored block. Ten waves. An ending.',
-            sub: 'The Foundry teaches in one bounded block: the same ten authored waves the '
-              + 'Gauntlet opens with, ending in victory at wave ten. Nothing you earn here follows you home.',
+            sub: 'The Foundry teaches in one bounded block: ten authored waves, ending in '
+              + 'victory at wave ten. Nothing you earn here follows you home.',
             verb: 'Fly the Block',
           }
           : (CRUCIBLE_MODE_CARDS.find((m) => m.ruleset === ruleset) || CRUCIBLE_MODE_CARDS[0]));

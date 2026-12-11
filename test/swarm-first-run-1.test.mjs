@@ -10,11 +10,21 @@ import { test } from 'node:test';
 
 import {
   ARENA_DESCRIPTIONS,
+  CRUCIBLE_MODE_CARDS,
+  DAILY_CARD,
+  GHOST_CARD,
   crucibleDoorArenaIds,
 } from '../src/ui/screens/crucible.js';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { SPACE_LEVEL_ARENA_IDS } from '../src/data/swarmSpaceLevels.js';
-import { CRUCIBLE_ARENA_ID } from '../src/ui/crucibleLaunch.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import {
+  CRUCIBLE_ARENA_ID,
+  CRUCIBLE_RULESETS,
+  crucibleSetupFor,
+  normalizeCrucibleRuleset,
+  practiceLaunchFor,
+} from '../src/ui/crucibleLaunch.js';
 
 test('the Swarm door offers exactly three rooms', () => {
   const ids = crucibleDoorArenaIds(COMBAT_LAB_ARENAS);
@@ -29,6 +39,24 @@ test('the Swarm door offers exactly three rooms', () => {
     assert.ok(!ids.includes(gone), `${gone} is not on the door`);
     assert.equal(ARENA_DESCRIPTIONS[gone], undefined, `${gone} has no door card`);
   }
+});
+
+test('the Swarm door lists Swarm, Daily and Ghost and no Gauntlet', () => {
+  const labels = [...CRUCIBLE_MODE_CARDS.map((c) => c.label), DAILY_CARD.label, GHOST_CARD.label];
+  assert.deepEqual(labels, ['Swarm', 'Daily', 'Ghost'], 'one course replaces two');
+  assert.deepEqual(CRUCIBLE_MODE_CARDS.map((c) => c.ruleset), [SWARM_RULESET], 'one course replaces two');
+  assert.ok(!CRUCIBLE_RULESETS.includes('scored'), 'one course replaces two: no scored launch mapping remains');
+  // A saved scored ruleset loads as Swarm at the reader, and a scored launch folds with it.
+  assert.equal(normalizeCrucibleRuleset('scored'), SWARM_RULESET, 'a saved scored ruleset loads as Swarm');
+  const setup = crucibleSetupFor({ starterId: 'ricochet_runner', seed: 4242, ruleset: 'scored' });
+  assert.equal(setup.ok, true, JSON.stringify(setup.issues || []));
+  assert.equal(setup.ruleset, SWARM_RULESET, 'a scored launch folds to Swarm');
+  const line = {
+    points: 10, seed: 4242,
+    recordRules: { mode: 'scored', arenaId: 'helios_core' },
+    acts: [{ episodeId: 1, trickId: 'bank', name: 'bank', points: 10, evidence: [{ kind: 'contact' }] }],
+  };
+  assert.equal(practiceLaunchFor(line)?.ruleset, SWARM_RULESET, 'a stored scored best line folds to Swarm');
 });
 
 // ------------------------------------------------------------------- item 2: purse ----
