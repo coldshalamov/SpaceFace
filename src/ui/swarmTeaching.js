@@ -40,6 +40,9 @@
 //
 // Ownership: read-only presentation. It never writes state.run and never emits a gameplay intent.
 
+import { loadCrucibleMeta } from '../systems/survivalRecords.js';
+import { swarmTeachingVerb } from '../data/swarmTeaching.js';
+import { ensureStyle } from './kit/style.js';
 import {
   SWARM_TEACHING_TTL_S,
   SWARM_TEACH_MECHANIC,
@@ -443,10 +446,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
 
   if (!doc.getElementById('sf-teach-css') && doc.head) {
     try { injectOrrery(doc); } catch (_) { /* shim documents stay safe */ }
-    const style = doc.createElement('style');
-    style.id = 'sf-teach-css';
-    style.textContent = CARD_CSS;
-    doc.head.appendChild(style);
+    ensureStyle(doc, 'sf-teach-css', CARD_CSS);
   }
 
   /**
@@ -605,6 +605,8 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
    * it waits in offer order — behind the loading veil nothing seats at all.
    */
   const offer = (raw) => {
+    const verb = isSwarmRun(state) && swarmTeachingVerb(clean(raw?.mechanic));
+    if (verb && loadCrucibleMeta().verbsDone[verb] >= 3) return 'spent';
     const verdict = offerTeachingCard(raw);
     if (verdict !== 'accept') return verdict;
     const rec = {

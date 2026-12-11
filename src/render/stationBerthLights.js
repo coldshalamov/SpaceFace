@@ -231,12 +231,14 @@ export function selectBerthFixtures(fixtures, cx, cz, maxLive = BERTH_FLOOD_MAX_
   return out;
 }
 
-/** Steady-light envelope: ramp in over 0.4 s, out over 0.25 s. Pure; dt from the frame clock. */
-export function berthFloodEnvelope(level, wantOn, dt) {
+/** Ramp in over 0.4 s and out over 0.25 s, with Helios's numbered lamps staggered at arrival. */
+export function berthFloodEnvelope(level, wantOn, dt, arrivalAge = Infinity, berth = 1) {
   const step = Math.max(0, finite(dt));
   let next = finite(level);
-  if (wantOn) next += step / BERTH_FLOOD_RAMP_IN_S;
-  else next -= step / BERTH_FLOOD_RAMP_OUT_S;
+  if (wantOn) {
+    const age = arrivalAge < 6 ? Math.max(0, arrivalAge - (berth - 1) * 0.5) : Infinity;
+    next = Math.min(next + Math.min(step, age) / BERTH_FLOOD_RAMP_IN_S, age / BERTH_FLOOD_RAMP_IN_S);
+  } else next -= step / BERTH_FLOOD_RAMP_OUT_S;
   return next < 0 ? 0 : next > 1 ? 1 : next;
 }
 

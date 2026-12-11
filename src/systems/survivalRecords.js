@@ -1229,6 +1229,37 @@ export function loadCrucibleMeta(storage = liveStorage()) {
   return parseCrucibleMeta(raw);
 }
 
+/** File one demonstrated verb in the shared profile immediately, in either game mode. */
+export function recordFirstHourVerb(verb) {
+  if (!['rope', 'throw', 'tab', 'tk'].includes(verb)) return false;
+  const profile = loadCrucibleMeta();
+  profile.verbsDone[verb] += 1;
+  return saveCrucibleMeta(profile);
+}
+
+/** Bind the successful use events at the simulation's combat owner. */
+export function bindFirstHourVerbs(bus, state) {
+  const offs = [];
+  const landed = new Set();
+  offs.push(bus.on('game:started', () => landed.clear()));
+  offs.push(bus.on('tether:latched', p => {
+    if (p?.targetId != null && (p.sourceId == null || p.sourceId === state.playerId)) recordFirstHourVerb('rope');
+  }));
+  offs.push(bus.on('telekinesis:cast', p => {
+    if (p?.thrown > 0) recordFirstHourVerb('tk');
+  }));
+  offs.push(bus.on('combat:collisionConsequence', p => {
+    const prov = p?.provenance;
+    if (prov?.actorId === state.playerId && ['telekinesis', 'massline_throw', 'massline', 'rope_throw', 'massline_whip', 'tether_throw', 'tow_flail'].includes(prov.tag)) {
+      const key = Number.isFinite(prov.appliedTick) ? `${prov.tag}:${prov.appliedTick}` : null;
+      if (key && landed.has(key)) return;
+      if (key) { if (landed.size >= 256) landed.delete(landed.values().next().value); landed.add(key); }
+      recordFirstHourVerb('throw');
+    }
+  }));
+  return () => { for (const off of offs) off(); };
+}
+
 function envelopeFor(profile, savedAt) {
   const data = cloneJson(profile) || emptyCrucibleProfile();
   data.schemaVersion = CRUCIBLE_META_SCHEMA_VERSION;
