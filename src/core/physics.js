@@ -1707,21 +1707,7 @@ export const physics = {
     const staticVersion = index ? (index.spatialStaticVersion | 0) : -1;
     const padKey = version < 0 ? -1 : `${version}`;
     const staticKey = version < 0 ? -1 : `${staticVersion}`;
-    if (!simCoreFlag('projectilePadIncremental')) {
-      // Legacy arm (matched A/B): any membership or proxy-version move re-reads the roster.
-      const legacyKey = version < 0 ? -1 : `${version}|${staticVersion}|${list.length}`;
-      if (version < 0 || legacyKey !== this._broadphaseHullPadVersion) {
-        let pad = 0;
-        for (let i = 0; i < list.length; i++) {
-          const entity = list[i];
-          if (!entity?.alive || !entity.collides || entity.type === 'projectile') continue;
-          const manifest = resolveCollisionProxyManifest(entity);
-          pad = Math.max(pad, projectileProxyRadius(entity, manifest) - (entity.radius || 0));
-        }
-        this._projectileHullPadding = Math.max(0, pad);
-        this._broadphaseHullPadVersion = legacyKey;
-      }
-    } else if (version < 0) {
+    if (version < 0) {
       let pad = 0;
       for (let i = 0; i < list.length; i++) {
         const entity = list[i];
