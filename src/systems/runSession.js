@@ -371,6 +371,18 @@ export const runSession = {
           next.telemetry = { ...cloneRun(rr.telemetry), hangar };
           next.telemetry.startWave = (Number.isInteger(rr.wave) && rr.wave >= 0 ? rr.wave : startWave - 1) + 1;
         }
+        // fh2-u-endless-twists-F — the checkpoint's beaten-twist ledger and
+        // twist-order offset rehydrate onto telemetry (the bag survivalResults
+        // adopts at run:started); an old record without them leaves the
+        // empty-ledger / seed-derived defaults in place.
+        if (Array.isArray(rr.endlessTwistsBeaten) && next.telemetry) {
+          next.telemetry.endlessTwistsBeaten = rr.endlessTwistsBeaten
+            .filter((row) => row && Number.isInteger(row.wave) && typeof row.id === 'string' && row.id)
+            .map((row) => ({ wave: row.wave, id: row.id, name: typeof row.name === 'string' ? row.name : row.id }));
+        }
+        if (Number.isInteger(rr.endlessTwistOffset) && rr.endlessTwistOffset >= 0 && next.telemetry) {
+          next.telemetry.endlessTwistOffset = rr.endlessTwistOffset;
+        }
       }
     }
     // The swarm stake rides telemetry (schema-free, run-lifelong, never serialized): the wave

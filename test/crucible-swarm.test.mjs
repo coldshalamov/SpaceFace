@@ -177,7 +177,7 @@ test('every swarm wave names a live enemy, a legal gate and the room column repl
     const plan = planWave({ seed: SEED, arenaId: ARENA, wave, ruleset: SWARM_RULESET });
     assert.ok(!plan.error, `wave ${wave} plans`);
     assert.equal(plan.mode, SWARM_RULESET);
-    assert.equal(plan.arenaPhase, (swarmActFor(wave) && swarmActFor(wave).arenaPhase) || swarmArenaPhase(wave));
+    assert.equal(plan.arenaPhase, (swarmActFor(wave) && swarmActFor(wave).arenaPhase) || swarmArenaPhase(wave, SEED));
     assert.ok(plan.schedule.length > 0, `wave ${wave} has an opening burst`);
     for (const entry of plan.schedule) {
       assert.ok(ENEMY_IDS.has(entry.enemyId), `${entry.enemyId} is a live archetype`);
@@ -735,11 +735,11 @@ test('the champion changes: every course row a different shape of boss wave, in 
     assert.ok(boss.label && boss.line, `${boss.id} names itself`);
   }
   assert.equal(seen.length, 6, 'six distinct champions across the course');
-  // fh2-u-endless-twists — past the win every fifth round is a boss round: the
-  // half-decade rounds field the returning course champions (35 Iron Maw),
-  // while the decade marks keep their authored deep rows (40 Corsair Wing).
-  assert.equal(swarmBossFor(35).id, 'iron_maw', 'a deep ≡5-mod-10 round fields the returning champion');
-  assert.equal(swarmBossFor(40).id, 'corsair_wing', 'the deep clock answers with its own row');
+  // fh2-u-endless-twists-F — past the win one ordinal clock walks the whole
+  // roster (35 Iron Maw, 40 Mirrorjaw Foreman…), so adjacent boss rounds
+  // never repeat a champion.
+  assert.equal(swarmBossFor(35).id, 'iron_maw', 'the first endless boss is the roster head');
+  assert.equal(swarmBossFor(40).id, 'mirrorjaw_foreman', 'the second endless boss is the next roster row');
   assert.equal(swarmBossFor(7), null, 'an ordinary wave has no champion');
 });
 

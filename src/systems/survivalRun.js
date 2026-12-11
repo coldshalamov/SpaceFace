@@ -319,6 +319,14 @@ export const survivalRun = {
           style: run.style,
           buildCode: run.buildCode,
           practice: run.practice,
+          // fh2-u-endless-twists-F — survivalResults mirrors the beaten-twist
+          // ledger and the per-run twist offset onto telemetry as rounds clear;
+          // the checkpoint slot carries them so a resumed deep run keeps its
+          // ledger instead of restarting it empty.
+          endlessTwistsBeaten: Array.isArray(tele && tele.endlessTwistsBeaten)
+            ? tele.endlessTwistsBeaten : [],
+          endlessTwistOffset: Number.isInteger(tele && tele.endlessTwistOffset)
+            ? tele.endlessTwistOffset : null,
           telemetry: run.telemetry,
         },
       });

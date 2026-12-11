@@ -493,8 +493,8 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
   let packages = cast
     ? swarmCastPackages(w, bossOverride)
     : act
-      ? swarmActPackages(w)
-      : swarmOpeningPackages(w, rng, openingRoster, bossOverride);
+      ? swarmActPackages(w, seed)
+      : swarmOpeningPackages(w, rng, openingRoster, bossOverride, seed);
   if (debuting) {
     // The debut is one of the wave's bodies, not an extra: hand its seat back from the largest
     // ordinary group so the opening budget stays exactly what the pressure math asked for.
@@ -640,7 +640,7 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
     schedule.sort((a, b) => a.atTick - b.atTick || a.packageIndex - b.packageIndex);
   }
   const opening = swarmOpeningCount(packages);
-  const swarm = swarmPlanBlock(w, bossOverride, cast, arenaId);
+  const swarm = swarmPlanBlock(w, bossOverride, cast, arenaId, seed);
   if (twist && twist.id === 'everything_must_go' && Number.isInteger(swarm.killTarget) && swarm.killTarget > 0) {
     // The quota doubles — the round owes twice the bodies it sells.
     swarm.killTarget *= 2;
@@ -802,7 +802,7 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
     // An authored act round owns its room: the act table's phase wins over the cycle. A pact
     // mutator that rewrites the room's law (shutter_alternating) wins over both — the same
     // applyMutators the recipe path runs, and the authored blurb contracts every wave.
-    arenaPhase: applyMutators((act && act.arenaPhase) || swarmArenaPhase(w), mutators),
+    arenaPhase: applyMutators((act && act.arenaPhase) || swarmArenaPhase(w, seed), mutators),
     roomMachines: Object.freeze([...(swarmArenaRoom(w).machines || [])]),
     rewards,
     draftExpectation: isSwarmRefitWave(w)

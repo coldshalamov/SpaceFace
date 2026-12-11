@@ -808,6 +808,16 @@ function resumeInt(value, fallback = 0) {
 function resumeList(value) {
   return Array.isArray(value) ? (cloneJson(value) || []) : [];
 }
+/** The beaten-twist ledger rows a checkpoint carries (fh2-u-endless-twists-F):
+ *  validated `{wave, id, name}` copies; an old checkpoint without the field
+ *  normalizes to the empty ledger, never null. */
+function resumeEndlessTwists(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((row) => row && Number.isInteger(row.wave) && row.wave > 30
+      && typeof row.id === 'string' && row.id && typeof row.name === 'string' && row.name)
+    .map((row) => ({ wave: row.wave, id: row.id, name: row.name }));
+}
 
 /**
  * The one durable slot's contract: the round to restart at (`wave` — the wave the resume will
@@ -861,6 +871,12 @@ export function normalizeSwarmResume(raw) {
       } : null,
       style: asObject(run.style) ? cloneJson(run.style) : null,
       buildCode: typeof run.buildCode === 'string' ? run.buildCode : null,
+      // fh2-u-endless-twists-F — the twist ledger and the run's twist-order
+      // offset ride the checkpoint; old records without them read the empty
+      // ledger and a null offset (re-derived from the seed on resume).
+      endlessTwistsBeaten: resumeEndlessTwists(run.endlessTwistsBeaten),
+      endlessTwistOffset: Number.isInteger(run.endlessTwistOffset) && run.endlessTwistOffset >= 0
+        ? run.endlessTwistOffset : null,
       telemetry,
     },
     savedAt: typeof src.savedAt === 'string' ? src.savedAt : null,

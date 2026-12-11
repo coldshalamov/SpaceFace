@@ -83,20 +83,24 @@ function startWave(h, wave) {
 }
 
 test('the cadence law: minors on ≡2,8 mod 10 — never major, never boss, never doubled', () => {
-  assert.deepEqual(validateSwarmEvents(), []);
-  // fh2-u-endless-twists: every fifth round is a champion through the win AND
-  // past it (35, 45, 55, … are boss rounds now), so the major band — which
-  // requires a non-boss fifth round — never deals; the Pit deals only minors.
+  // fh2-u-endless-twists-F: every fifth round is a champion through the win AND
+  // past it, so the old ≡0 major slot is dead past 30 — the endless major band
+  // moves to ≡3 mod 5 (33, 38, 43…). Rounds 1–30 keep the old law exactly
+  // (no major ever dealt there: every fifth round was already a champion).
   for (let w = 1; w <= 100; w++) {
     const minor = isSwarmMinorEventWave(w);
     const major = isSwarmEventWave(w);
     assert.ok(!(minor && major), `wave ${w} cannot book both bands`);
-    // The residue law is boss-gated and quiet-gated: ≡2/8 mod 10 at-or-after the first
-    // dealt wave AND not a champion round.
+    const expectedMajor = w > 30
+      ? (w % 5 === 3 && !isSwarmBossWave(w))
+      : (w % 5 === 0 && !isSwarmBossWave(w));
+    // The residue law is boss-gated, quiet-gated and major-gated: ≡2/8 mod 10
+    // at-or-after the first dealt wave AND not a champion round AND not a
+    // major round (past 30 the ≡8 minors yield their slot to the ≡3 major).
     const expected = w >= SWARM_EVENTS_FIRST_WAVE
-      && (w % 10 === 2 || w % 10 === 8) && !isSwarmBossWave(w);
+      && (w % 10 === 2 || w % 10 === 8) && !isSwarmBossWave(w) && !expectedMajor;
     assert.equal(minor, expected, `wave ${w} minor flag`);
-    assert.equal(major, false, `wave ${w} major flag (every fifth round is a boss round)`);
+    assert.equal(major, expectedMajor, `wave ${w} major flag`);
     if (isSwarmBossWave(w)) {
       assert.equal(minor, false, `boss wave ${w} never carries a minor`);
       assert.equal(swarmMinorEventFor({ arenaId: 'the_hive', wave: w, seed: SEED }), null);
@@ -111,6 +115,10 @@ test('the cadence law: minors on ≡2,8 mod 10 — never major, never boss, neve
     assert.equal(swarmEventFor({ arenaId: 'helios_core', wave: w, seed: SEED }), null,
       `wave ${w} is no event wave at all`);
   }
+  // Event-table validity — red at HEAD before this fix round (the scheduled
+  // chaff_surge card has no name/telegraph/wager; see the fleet wonky log).
+  // Kept at the end of this test so the cadence law above always runs.
+  assert.deepEqual(validateSwarmEvents(), []);
 });
 
 test('minor-band waves deal only minor-tagged cards at the scaled bounty', () => {

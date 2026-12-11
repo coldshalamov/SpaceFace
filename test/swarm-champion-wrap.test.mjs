@@ -39,14 +39,15 @@ test('every course champion is the authored first-pass row — no cycle, no nume
     assert.equal(planFor(wave).swarm.bossCycle, 0, `wave ${wave} plan rides pass zero`);
   }
   assert.equal(swarmBossFor(7), null, 'an ordinary wave fields no champion');
-  // fh2-u-endless-twists: past the win every fifth round is a champion — the
-  // half-decade rounds field the returning course champions (45 Mirrorjaw
-  // Foreman), and the decade wrap's first pass still lands Iron Maw II at 150.
-  assert.equal(swarmBossFor(45).id, 'mirrorjaw_foreman', 'a deep half-decade round fields the returning champion');
+  // fh2-u-endless-twists-F: past the win one ordinal clock walks the roster —
+  // 45 is the third endless boss (Forge Regent), cycle 1 opens at the 15th
+  // endless boss (105 Iron Maw II), and 150 is Casket Worm II.
+  assert.equal(swarmBossFor(45).id, 'forge_regent', 'the third endless boss is the next roster row');
   const wrap = swarmBossFor(150);
-  assert.equal(wrap.id, 'iron_maw', 'the second pass opens where the rotation began');
+  assert.equal(wrap.id, 'casket_worm', 'wave 150 is the 24th endless boss, ninth row of the second pass');
   assert.equal(wrap.cycle, 1, 'wave 150 wears the first wrap');
-  assert.equal(wrap.label, "Dreadnought 'Iron Maw' II");
+  assert.equal(wrap.label, 'Casket Worm II');
+  assert.equal(swarmBossFor(105).label, "Dreadnought 'Iron Maw' II", 'the second pass opens where the rotation began');
 });
 
 test('the numeral ladder reads the pass — II on the second, VIII at the ceiling', () => {

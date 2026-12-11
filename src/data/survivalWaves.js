@@ -1328,11 +1328,31 @@ export const SURVIVAL_ENDLESS_TWIST_FIRST_WAVE = 31;
  * a second stacking in from round 41 and a third from round 61. The stack is
  * the endless scaling lever — composition and twist count, never HP or damage.
  */
-export function survivalEndlessTwistCountFor(wave) {
+export function survivalEndlessTwistCountFor(wave, boss = false) {
   if (!Number.isInteger(wave) || wave < SURVIVAL_ENDLESS_TWIST_FIRST_WAVE) return 0;
+  // A boss round stacks at most TWO twists (fh2-u-endless-twists-F): with three
+  // stacked openings the boss-wave burst budget starved the last twist's second
+  // body (wave 155/165 Heavy Weather never fielded its reaver_pirate). Two keeps
+  // every named twist's opening inside the burst the round already has.
+  if (boss) return wave < 41 ? 1 : 2;
   if (wave < 41) return 1;
   if (wave < 61) return 2;
   return 3;
+}
+
+/**
+ * The per-run start seat in the twist table, derived once from the run seed
+ * (fh2-u-endless-twists-F): two runs deal different twist orders, one seed
+ * always deals the same order — across a save/restore too, because the seed
+ * rides the resume record and the offset is saved with the ledger. A pure
+ * hash of the seed, never Math.random: the same mixing idiom the event draw
+ * uses, so ghosts and replays agree.
+ */
+export function survivalEndlessTwistOffsetForSeed(seed) {
+  let h = ((Number(seed) >>> 0) || 1) ^ 0x9e3779b9;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
+  h = (h ^ (h >>> 16)) >>> 0;
+  return h % SURVIVAL_ENDLESS_TWISTS.length;
 }
 
 function endlessTwistsIncompatible(a, b) {
@@ -1341,18 +1361,23 @@ function endlessTwistsIncompatible(a, b) {
 
 /**
  * The twists an endless round plays, in stack order. Pure and deterministic in
- * the wave alone (the plan block has no seed): the walk starts at the round's
- * own seat in the table and takes the first rows the compatibility list and
+ * (wave, boss, run offset): the walk starts at the round's own seat shifted by
+ * the run's per-seed offset and takes the first rows the compatibility list and
  * the boss gate allow, so consecutive rounds rotate their lead twist and any
  * incompatible pair is skipped rather than dealt. `boss` is the caller's own
  * boss-wave answer (isSwarmBossWave) — this data file never imports swarmMode.
  * Empty at or before round 30, always.
  */
-export function survivalEndlessTwistsFor(wave, { boss = false } = {}) {
-  const count = survivalEndlessTwistCountFor(wave);
+export function survivalEndlessTwistsFor(wave, { boss = false, offset = null, seed = null } = {}) {
+  const count = survivalEndlessTwistCountFor(wave, boss);
   if (count === 0) return [];
   const table = SURVIVAL_ENDLESS_TWISTS;
-  const start = (wave - SURVIVAL_ENDLESS_TWIST_FIRST_WAVE) % table.length;
+  const runOffset = Number.isInteger(offset) && offset >= 0
+    ? offset % table.length
+    : seed != null
+      ? survivalEndlessTwistOffsetForSeed(seed)
+      : 0;
+  const start = (runOffset + (wave - SURVIVAL_ENDLESS_TWIST_FIRST_WAVE)) % table.length;
   const picked = [];
   for (let i = 0; i < table.length && picked.length < count; i += 1) {
     const row = table[(start + i) % table.length];

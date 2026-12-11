@@ -26,14 +26,16 @@ import {
 } from '../src/data/survivalWaves.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { endlessTwistBannerText } from '../src/ui/survivalHud.js';
+import { isSwarmEventWave, swarmEventFor } from '../src/data/swarmEvents.js';
+import { swarmResumeFor, writeSwarmResume } from '../src/systems/survivalRecords.js';
 import { survivalResults, RESULTS_DEATH_DELAY_S } from '../src/systems/survivalResults.js';
 import { runOverTwistsLine } from '../src/ui/screens/crucible.js';
 
 const SEED = 73311;
 const ARENA = 'helios_core';
 
-function planFor(wave) {
-  return planWave({ seed: SEED, arenaId: ARENA, wave, ruleset: SWARM_RULESET });
+function planFor(wave, seed = SEED, arenaId = ARENA) {
+  return planWave({ seed, arenaId, wave, ruleset: SWARM_RULESET });
 }
 
 function waveHash(plan) {
@@ -99,12 +101,16 @@ test('round 31+ carries stacked named twists through the live planner, compatibl
   const byId = new Map(SURVIVAL_ENDLESS_TWISTS.map((row) => [row.id, row]));
   assert.deepEqual(waveHealthOverrideIssues(SURVIVAL_ENDLESS_TWISTS), [],
     'twists scale by composition, never HP or damage terms');
-  for (let wave = 31; wave <= 120; wave += 1) {
-    const plan = planFor(wave);
+  // fh2-u-endless-twists-F: the sweep now runs rounds 31–300 over several
+  // seeds and arenas (the old range stopped at 120, before the starved
+  // boss-wave openings at 155/165). Boss rounds stack at most two twists.
+  for (const seed of [SEED, 7, 4242]) for (const arenaId of [ARENA, 'lagrange_crucible']) for (let wave = 31; wave <= 300; wave += 1) {
+    const plan = planFor(wave, seed, arenaId);
     assert.notEqual(plan.ok, false, `wave ${wave} plan invalid: ${JSON.stringify(plan.issues || [])}`);
     const twists = plan.swarm.endlessTwists;
     assert.ok(Array.isArray(twists) && twists.length >= 1, `wave ${wave} carries twists`);
-    assert.equal(twists.length, survivalEndlessTwistCountFor(wave), `wave ${wave} twist stack depth`);
+    assert.equal(twists.length, survivalEndlessTwistCountFor(wave, isSwarmBossWave(wave)), `wave ${wave} twist stack depth`);
+    if (isSwarmBossWave(wave)) assert.ok(twists.length <= 2, `boss wave ${wave} stacks at most two twists`);
     for (const twist of twists) {
       assert.ok(twist.id && twist.name && twist.line, `wave ${wave} twist is named`);
       assert.ok(byId.has(twist.id), `wave ${wave} twist ${twist.id} is a table row`);
@@ -146,26 +152,82 @@ test('every fifth endless round is a boss round; decade champions keep their aut
     assert.equal(plan.packages.some((pkg) => pkg.champion === true), boss,
       `wave ${wave} champion packages`);
   }
-  // Half-decade rounds field the returning course champions, escalating.
+  // fh2-u-endless-twists-F — ONE ordinal clock past the win: the endless boss
+  // ordinal walks the full roster in order (35 iron_maw, 40 mirrorjaw, 45 forge,
+  // 50 corsair, 55 anvil, 60 quiet…), so no two adjacent boss rounds repeat.
   assert.equal(swarmBossFor(35).id, 'iron_maw');
-  assert.equal(swarmBossFor(45).id, 'mirrorjaw_foreman');
-  assert.equal(swarmBossFor(55).id, 'forge_regent');
-  assert.equal(swarmBossFor(65).label, "Dreadnought 'Iron Maw' II");
-  // Decade rounds are untouched: the authored deep clock still answers there.
-  assert.equal(swarmBossFor(40).id, 'corsair_wing');
+  assert.equal(swarmBossFor(40).id, 'mirrorjaw_foreman');
+  assert.equal(swarmBossFor(45).id, 'forge_regent');
+  assert.equal(swarmBossFor(55).id, 'the_anvil');
   assert.equal(swarmBossFor(60).id, 'quiet_choir');
-  assert.equal(swarmBossFor(80).id, 'brood_tendril');
-  assert.equal(swarmBossFor(150).id, 'iron_maw');
+  assert.equal(swarmBossFor(65).id, 'brood_queen');
+  assert.equal(swarmBossFor(65).label, 'Brood Queen');
+  assert.equal(swarmBossFor(80).id, 'casket_worm');
+  assert.equal(swarmBossFor(105).label, "Dreadnought 'Iron Maw' II", 'cycle 1 opens at the 15th endless boss');
+  assert.equal(swarmBossFor(150).id, 'casket_worm');
   assert.equal(swarmBossFor(150).cycle, 1);
   // The forward call lands on the next fifth round past the win.
   assert.equal(swarmNextBossFor(31).wave, 35);
-  assert.equal(swarmNextBossFor(77).id, 'brood_tendril');
+  assert.equal(swarmNextBossFor(31).id, 'iron_maw');
+  assert.equal(swarmNextBossFor(77).id, 'casket_worm');
   assert.equal(swarmNextBossFor(77).wave, 80);
 });
 
+test('through the real planner: no two adjacent endless boss rounds repeat a champion (35..999), every champion fields before any repeat', () => {
+  const ids = [];
+  for (let wave = 35; wave <= 999; wave += 5) {
+    const plan = planFor(wave);
+    assert.equal(plan.swarm.boss, true, `wave ${wave} is a boss round`);
+    ids.push(plan.swarm.bossId);
+  }
+  for (let i = 1; i < ids.length; i += 1) {
+    assert.notEqual(ids[i], ids[i - 1], `adjacent boss rounds ${i} and ${i + 1} repeat ${ids[i]}`);
+  }
+  assert.equal(new Set(ids.slice(0, 14)).size, 14, 'the first fourteen endless bosses are the whole roster, distinct');
+});
+
+test('past round 30 the major event band deals again on ≡3 rounds — through the real planner consult, never on a boss wave, rounds 1-30 unchanged', () => {
+  const majors = [];
+  for (let wave = 1; wave <= 150; wave += 1) {
+    const major = isSwarmEventWave(wave);
+    assert.equal(major, wave <= 30 ? false : wave % 5 === 3 && !isSwarmBossWave(wave), `wave ${wave} major flag`);
+    if (!major) continue;
+    majors.push(wave);
+    assert.equal(isSwarmBossWave(wave), false, `major wave ${wave} is never a boss wave`);
+    const card = swarmEventFor({ arenaId: ARENA, wave, seed: SEED });
+    assert.ok(card && card.id, `major wave ${wave} deals a named event card`);
+    assert.notEqual(planFor(wave).ok, false, `major wave ${wave} plans through the real planner`);
+    // The second opening body of every twist on the banner fields (planner-level check).
+    const plan = planFor(wave);
+    const byId = new Map(SURVIVAL_ENDLESS_TWISTS.map((row) => [row.id, row]));
+    for (const twist of plan.swarm.endlessTwists || []) {
+      for (const spec of byId.get(twist.id).opening || []) {
+        assert.ok(plan.packages.some((pkg) => pkg.enemyId === spec.enemyId),
+          `wave ${wave} twist ${twist.id} fields ${spec.enemyId}`);
+      }
+    }
+  }
+  assert.ok(majors.length >= 20, `major waves exist in 31-150 (${majors.join(',')})`);
+  assert.equal(majors[0], 33);
+});
+
+test('two seeds deal different twist orders; one seed is stable', () => {
+  const sequenceFor = (seed) => Array.from({ length: 15 }, (_, i) => {
+    const wave = 31 + i;
+    return planFor(wave, seed).swarm.endlessTwists.map((twist) => twist.id).join('+');
+  });
+  assert.notDeepEqual(sequenceFor(7), sequenceFor(SEED), 'different run seeds deal different twist orders');
+  assert.deepEqual(sequenceFor(SEED), sequenceFor(SEED), 'the same seed deals the same order again');
+  assert.equal(
+    survivalEndlessTwistsFor(31, { seed: SEED }).map((t) => t.id).join('+'),
+    planFor(31).swarm.endlessTwists.map((t) => t.id).join('+'),
+    'the generator consult and the planner agree for the run seed');
+});
+
 test('the round banner names the stacked twists from the real plan (and derives the same names pre-plan)', () => {
-  assert.equal(endlessTwistBannerText(31, planFor(31).swarm), 'Fast Fodder');
-  assert.equal(endlessTwistBannerText(31), 'Fast Fodder',
+  // Seed 73311's per-run offset seats wave 31 on Double Champions.
+  assert.equal(endlessTwistBannerText(31, planFor(31).swarm), 'Double Champions');
+  assert.equal(endlessTwistBannerText(31, null, SEED), 'Double Champions',
     'the between-rounds plate derives the identical line before the plan lands');
   assert.equal(endlessTwistBannerText(41, planFor(41).swarm),
     planFor(41).swarm.endlessTwists.map((twist) => twist.name).join(' + '));
@@ -184,7 +246,7 @@ const DEFEAT_RECEIPT = Object.freeze({
   vitalsPct: { shield: 0, armor: 0, hull: 0 },
 });
 
-function bootResults() {
+function bootResults(resume = null) {
   const state = createGameState(7);
   const raw = createBus();
   const emitted = [];
@@ -205,7 +267,8 @@ function bootResults() {
   const ctx = { state, bus, helpers: {} };
   runSession.init(ctx);
   survivalResults.init(ctx);
-  bus.emit('run:beginRequested', { kind: 'survival', ruleset: SWARM_RULESET, seed: 7, arenaId: ARENA });
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: SWARM_RULESET, seed: 7, arenaId: ARENA,
+    ...(resume ? { resume } : {}) });
   let from = 'loadout';
   for (const next of ['arena_intro', 'wave_intro', 'active']) {
     bus.emit('run:transitionRequested', { expectedPhase: from, nextPhase: next, reason: 't', tick: 0 });
@@ -232,13 +295,70 @@ test('Run Over reads the beaten-twist ledger back from real waveCleared receipts
   harness.bus.emit('run:waveCleared', { wave: 31, requested: 40, admitted: 40, starved: false });
   harness.state.run.wave = 33;
   const result = dieAndReadResult(harness);
-  assert.deepEqual(result.endlessTwistsBeaten, [
-    { wave: 31, id: 'fast_fodder', name: 'Fast Fodder' },
-    { wave: 32, id: 'mine_garden', name: 'Mine Garden' },
-  ]);
+  // Seed 7's per-run offset seats wave 31 on Screen Wall, 32 on Heavy Weather —
+  // derived from the live generator for this harness's seed, not hand-set.
+  const expectedRow = (wave) => survivalEndlessTwistsFor(wave, { boss: isSwarmBossWave(wave), seed: 7 })
+    .map((twist) => ({ wave, id: twist.id, name: twist.name }));
+  assert.deepEqual(result.endlessTwistsBeaten, [...expectedRow(31), ...expectedRow(32)]);
   const line = runOverTwistsLine(result);
-  assert.equal(line.main, 'Fast Fodder · Mine Garden');
+  assert.equal(line.main, 'Screen Wall · Heavy Weather');
   assert.match(line.detail, /2 twists beaten, rounds 31–32/);
+});
+
+test('the twist ledger survives a checkpoint resume through the real serialize/restore, with the same twist order', () => {
+  const first = bootResults();
+  first.bus.emit('run:waveCleared', { wave: 31, requested: 40, admitted: 40, starved: false });
+  first.bus.emit('run:waveCleared', { wave: 32, requested: 40, admitted: 40, starved: false });
+  const telemetry = first.state.run.telemetry;
+  const banked = telemetry.endlessTwistsBeaten;
+  assert.ok(Array.isArray(banked) && banked.length === 2, 'the results owner mirrors the ledger onto the run bag');
+  const offset = telemetry.endlessTwistOffset;
+  assert.ok(Number.isInteger(offset) && offset >= 0, 'the per-run twist offset is stamped on the run bag');
+
+  // The checkpoint slot, written the way survivalRun writes it and read back
+  // through the real normalizer on an in-memory store.
+  const store = new Map();
+  const storage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => { store.set(key, String(value)); },
+  };
+  assert.equal(writeSwarmResume({
+    wave: 33, seed: 7, arenaId: ARENA, ruleset: SWARM_RULESET,
+    ship: { defId: 'test_hull', loadout: [] },
+    run: {
+      wave: 32, telemetry,
+      endlessTwistsBeaten: banked, endlessTwistOffset: offset,
+    },
+  }, storage), true, 'the checkpoint slot writes');
+  const restored = swarmResumeFor(null, storage);
+  assert.ok(restored, 'the checkpoint slot reads back');
+  assert.deepEqual(restored.run.endlessTwistsBeaten, banked, 'the ledger rides the slot');
+  assert.equal(restored.run.endlessTwistOffset, offset, 'the twist-order offset rides the slot');
+
+  // An old checkpoint without the fields normalizes to the empty ledger.
+  const legacyStore = new Map();
+  const legacyStorage = {
+    getItem: (key) => (legacyStore.has(key) ? legacyStore.get(key) : null),
+    setItem: (key, value) => { legacyStore.set(key, String(value)); },
+  };
+  assert.equal(writeSwarmResume({
+    wave: 33, seed: 7, arenaId: ARENA, ruleset: SWARM_RULESET,
+    ship: { defId: 'test_hull', loadout: [] },
+    run: { wave: 32, telemetry: {} },
+  }, legacyStorage), true);
+  assert.deepEqual(swarmResumeFor(null, legacyStorage).run.endlessTwistsBeaten, [],
+    'an old checkpoint reads the empty ledger default');
+
+  const second = bootResults(restored);
+  assert.equal(second.state.run.telemetry.endlessTwistOffset, offset,
+    'one seed keeps the same twist order across the save/restore');
+  second.bus.emit('run:waveCleared', { wave: 33, requested: 40, admitted: 40, starved: false });
+  second.state.run.wave = 33;
+  const result = dieAndReadResult(second);
+  const expectedRow = (wave) => survivalEndlessTwistsFor(wave, { boss: isSwarmBossWave(wave), seed: 7 })
+    .map((twist) => ({ wave, id: twist.id, name: twist.name }));
+  assert.deepEqual(result.endlessTwistsBeaten, [...expectedRow(31), ...expectedRow(32), ...expectedRow(33)],
+    'twists beaten before the checkpoint are still on the Run Over ledger after resume');
 });
 
 test('a run that never passed round 30 carries no twist ledger and no Run Over line', () => {

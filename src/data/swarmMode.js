@@ -778,29 +778,25 @@ export function swarmBossFor(wave, arenaId = null) {
   const w = swarmWaveOf(wave);
   if (!isSwarmBossWave(w)) return null;
   if (SWARM_COURSE_BOSSES.has(w)) return swarmBossWithArenaIdentity(swarmCourseBossFor(w), arenaId, w);
-  // C01-03 — past the win the old course's own clock answers: the rotation step is the
-  // round's decade minus one, so the deep champions sit at their authored waves —
-  // 60 quiet_choir, 70 brood_queen, 80 brood_tendril, 90 nest_carrier, 100 casket_worm,
-  // 110 furnace_maw, 120 yardmaster, 130 adjudicator_44c, 140 hive_hulk — and the next
-  // pass wraps escalated from wave 150.
-  // fh2-u-endless-twists — the half-decade rounds (35, 45, 55, …) are boss rounds
-  // too, fielded by the RETURNING course champions (Iron Maw, Mirrorjaw Foreman,
-  // Forge Regent) escalating by cycle: 35/45/55 plain, 65/75/85 wearing the
-  // numeral and its warden guard. The decade clock above is untouched, so every
-  // authored deep champion keeps its wave and no two adjacent boss rounds repeat.
-  if (w % 10 === 5) {
-    const half = Math.floor((w - 35) / 10);
-    const returning = ['iron_maw', 'mirrorjaw_foreman', 'forge_regent']
-      .map((id) => swarmBossRowById(id))
-      .filter(Boolean);
-    const row = returning[half % returning.length] || SWARM_BOSS_ROTATION[0];
-    const cycle = Math.floor(half / Math.max(1, returning.length));
-    const boss = cycle > 0 ? swarmEscalatedBoss(row, cycle) : row;
-    return swarmBossWithArenaIdentity(boss, arenaId, w);
-  }
-  const step = Math.max(0, Math.floor(w / 10) - 1);
-  const row = SWARM_BOSS_ROTATION[step % SWARM_BOSS_ROTATION.length];
-  const cycle = Math.floor(step / SWARM_BOSS_ROTATION.length);
+  // fh2-u-endless-twists-F — past the win ONE clock answers: the endless boss
+  // ORDINAL (35 is the 1st endless boss, 40 the 2nd, 45 the 3rd…) walks the full
+  // roster in order, skipping the previous boss. The old two clocks (decade
+  // roster + half-decade returning three) collided at their wraps — 150 Iron Maw
+  // II then 155 Iron Maw V back to back. One ordinal walk can never deal the
+  // same champion twice in a row, and every champion fields once before any
+  // champion repeats. The escalation tier (II, V…) is a function of the ordinal:
+  // cycle 1 begins when the walk re-lands on the roster's first row.
+  const ordinal = Math.max(0, Math.round((w - 35) / SWARM_BOSS_EVERY));
+  const roster = SWARM_BOSS_ROTATION;
+  // The previous boss in the walk: the wave-30 course champion for the 1st
+  // endless boss, the prior ordinal's row after that. Skipped if it would repeat.
+  const previousId = ordinal > 0
+    ? roster[(ordinal - 1) % roster.length]?.id
+    : swarmCourseBossFor(SWARM_WAVE_MAX)?.id;
+  let index = ordinal % roster.length;
+  if (roster[index] && roster[index].id === previousId) index = (index + 1) % roster.length;
+  const row = roster[index] || roster[0];
+  const cycle = Math.floor(ordinal / roster.length);
   const boss = cycle > 0 ? swarmEscalatedBoss(row, cycle) : row;
   return swarmBossWithArenaIdentity(boss, arenaId, w);
 }
@@ -1380,7 +1376,7 @@ export function swarmActIssues(wave, act = SWARM_ACT[swarmWaveOf(wave)]) {
  * returns, so every downstream consumer (schedule, dispatch, owed-body law) sees one contract.
  * Roles come from the canonical roster, never the act table.
  */
-export function swarmActPackages(wave) {
+export function swarmActPackages(wave, seed = null) {
   const w = swarmWaveOf(wave);
   const act = SWARM_ACT[w];
   if (!act) return [];
@@ -1411,7 +1407,7 @@ export function swarmActPackages(wave) {
   // of riding the generated burst. The act totals stay far under the 24 cap.
   if (w > SWARM_WAVE_MAX) {
     let index = resolved.length;
-    for (const twist of survivalEndlessTwistsFor(w, { boss: isSwarmBossWave(w) })) {
+    for (const twist of survivalEndlessTwistsFor(w, { boss: isSwarmBossWave(w), seed })) {
       for (const spec of twist.opening || []) {
         const count = Math.max(1, Math.trunc(Number(spec.count) || 0));
         resolved.push({
@@ -1587,14 +1583,14 @@ export function swarmArenaRoom(wave) {
   return swarmCourseFor(((w - 1) % 30) + 1)?.room || { phase: 'idle', machines: [] };
 }
 
-export function swarmArenaPhase(wave) {
+export function swarmArenaPhase(wave, seed = null) {
   const w = swarmWaveOf(wave);
   if (isSwarmBossWave(w)) return 'boss';
   // fh2-u-endless-twists — past the course, a twist-round's room law is its first
   // phase-carrying twist's phase (Anchor Room, Furnace Lane, Cross Current,
   // Split Flanks). Rounds 1-30 keep the course room column byte-identical.
   if (w > SWARM_WAVE_MAX) {
-    const twist = survivalEndlessTwistsFor(w, { boss: false }).find((row) => row.phase);
+    const twist = survivalEndlessTwistsFor(w, { boss: false, seed }).find((row) => row.phase);
     if (twist) return twist.phase;
   }
   return swarmArenaRoom(w).phase || 'idle';
@@ -1678,7 +1674,7 @@ export function swarmRewards(wave) {
  * Returns plan `packages` (the schema survivalWaves.js validates) so nothing downstream needs a
  * second shape.
  */
-export function swarmOpeningPackages(wave, rng, roster, bossOverride) {
+export function swarmOpeningPackages(wave, rng, roster, bossOverride, seed = null) {
   const w = swarmWaveOf(wave);
   const roll = typeof rng === 'function' ? rng : () => 0.5;
   // The wave opens at its OPENING pressure, not its ceiling — see swarmPressureAt. Arriving at
@@ -1707,17 +1703,24 @@ export function swarmOpeningPackages(wave, rng, roster, bossOverride) {
   // never grows past its pressure ceiling and the 24-body planner cap holds.
   // An explicit `bossOverride: null` (Circuit suppression) deals no twists.
   const twists = w > SWARM_WAVE_MAX && bossOverride !== null
-    ? survivalEndlessTwistsFor(w, { boss: boss != null })
+    ? survivalEndlessTwistsFor(w, { boss: boss != null, seed })
     : [];
   const twistSpecs = [];
   {
-    let budget = Math.max(0, left - 2);
     // Round-robin allocation: one body from every stacked spec lands before
     // any spec spends its full share, so on a short boss-wave opening every
     // twist in the stack still fields its bodies in the burst.
     const rows = twists.map((twist) => (twist.opening || []).map((spec) => ({
       spec, count: Math.max(1, Math.trunc(Number(spec.count) || 0)),
     })));
+    // fh2-u-endless-twists-F — the share's floor is one body per stacked spec:
+    // a boss burst can leave `left - 2` below the spec count (escalated wings
+    // eat the opening), and a named twist whose opening never fields is a
+    // banner that lies. The floor may spend the two-body ordinary reserve —
+    // never more than the spec count — so the burst still holds its ceiling
+    // on every ordinary round and the 24-body cap everywhere.
+    const specCount = rows.reduce((sum, row) => sum + row.length, 0);
+    let budget = Math.max(0, Math.max(left - 2, specCount));
     const allocated = new Map();
     const give = (specRow, wanted) => {
       if (budget <= 0 || wanted <= 0) return;
@@ -1835,7 +1838,7 @@ export function swarmOpeningCount(packages) {
  * The swarm block carried on the plan. survivalWave.js reads this and nothing else to run the
  * reinforcement stream, so the whole streaming ruleset is described by one serializable object.
  */
-export function swarmPlanBlock(wave, bossOverride, castRow = undefined, arenaId = null) {
+export function swarmPlanBlock(wave, bossOverride, castRow = undefined, arenaId = null, seed = null) {
   const w = swarmWaveOf(wave);
   // C01-04 — `castRow === undefined` auto-resolves the course cast (the armory preview calls this
   // with the wave alone and should still see the round's real mix); an explicit `null` turns the
@@ -1852,7 +1855,7 @@ export function swarmPlanBlock(wave, bossOverride, castRow = undefined, arenaId 
   // so course plans keep their exact HEAD shape. The roster shares bend by
   // each twist's bias table; the bodies themselves ride the opening burst.
   const endlessTwists = w > SWARM_WAVE_MAX && bossOverride !== null
-    ? survivalEndlessTwistsFor(w, { boss: boss != null })
+    ? survivalEndlessTwistsFor(w, { boss: boss != null, seed })
     : [];
   const rosterOut = roster.map((entry) => {
     let weight = entry.weight;

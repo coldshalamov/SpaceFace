@@ -169,13 +169,13 @@ export function roundBannerText(presentation, openingLine = null) {
  * reads the UPCOMING wave before its plan exists, and both paths name one
  * round identically. Empty at or before round 30, always.
  */
-export function endlessTwistBannerText(wave, planSwarm = null) {
+export function endlessTwistBannerText(wave, planSwarm = null, seed = null) {
   const planned = planSwarm && Array.isArray(planSwarm.endlessTwists)
     ? planSwarm.endlessTwists.map((twist) => twist && twist.name).filter((name) => typeof name === 'string' && name)
     : null;
   if (planned && planned.length > 0) return planned.join(' + ');
   if (!Number.isInteger(wave) || wave <= 30) return '';
-  return survivalEndlessTwistsFor(wave, { boss: isSwarmBossWave(wave) })
+  return survivalEndlessTwistsFor(wave, { boss: isSwarmBossWave(wave), seed })
     .map((twist) => twist.name).join(' + ');
 }
 
@@ -1070,7 +1070,7 @@ export const survivalHud = {
         ? swarmChainBridge.bossMove : '';
       const baseName = liveName || matchingBridge?.name
         || formatSwarmRoundName(run, fallbackArena);
-      const bossTwists = endlessTwistBannerText(run.wave, planForWave && planForWave.swarm);
+      const bossTwists = endlessTwistBannerText(run.wave, planForWave && planForWave.swarm, run.seed);
       v.bossKicker = bossTwists ? `${kicker} · BOSS · ${bossTwists}` : `${kicker} · BOSS`;
       v.bossName = baseName;
       v.bossFracQ = Math.round(frac * 1000) / 1000;
@@ -1119,7 +1119,7 @@ export const survivalHud = {
           : Math.max(1, run.wave || 1);
         v.roundMode = 'between';
         v.roundKicker = 'NEXT ROUND';
-        v.roundName = endlessTwistBannerText(upcomingWave) || formatSwarmRoundName(run, fallbackArena, upcomingWave);
+        v.roundName = endlessTwistBannerText(upcomingWave, null, run.seed) || formatSwarmRoundName(run, fallbackArena, upcomingWave);
         // Cleanup lasts as long as this wave's own plan says (a Swarm round's is 45 ticks, not the
         // generic 180), so the countdown reaches zero when the next screen actually opens.
         const planCleanupTicks = planForWave && planForWave.completionRules
@@ -1143,7 +1143,7 @@ export const survivalHud = {
       } else {
         v.roundMode = 'fight';
         v.roundKicker = kicker;
-        v.roundName = endlessTwistBannerText(run.wave, planForWave && planForWave.swarm)
+        v.roundName = endlessTwistBannerText(run.wave, planForWave && planForWave.swarm, run.seed)
           || formatSwarmRoundName(run, fallbackArena);
         const timedObjective = objectiveKind === 'survive' || objectiveKind === 'hold'
           || objectiveKind === 'reach' || waveProgress?.completionKind === 'duration';

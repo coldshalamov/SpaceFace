@@ -11,7 +11,7 @@ import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { attackerLabel, physicalWeaponLabelFromDamage, weaponLabel } from '../combat/playerDefeat.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { SWARM_RULESET, isSwarmBossWave } from '../data/swarmMode.js';
-import { survivalEndlessTwistsFor } from '../data/survivalWaves.js';
+import { survivalEndlessTwistsFor, survivalEndlessTwistOffsetForSeed } from '../data/survivalWaves.js';
 import { swarmZoneIndexFor } from '../data/swarmLadder.js';
 import { SURVIVAL_ARC_LENGTH } from '../data/survivalActs.js';
 import { noteAdventureDeath, recordRulesFor, settleCrucibleRun } from './survivalRecords.js';
@@ -705,6 +705,33 @@ export const survivalResults = {
     this._lastCollisionTick = -1;
     this._lastCollisionOther = null;
     this._bossLast = null;
+    // fh2-u-endless-twists-F — a resumed deep run adopts the checkpoint's
+    // beaten-twist ledger (mirrored onto telemetry by _onWaveCleared and
+    // carried by the resume slot) instead of restarting it empty, and stamps
+    // the run's per-seed twist offset into the same bag the slot persists.
+    // A fresh run's telemetry carries neither: empty ledger, seed-derived offset.
+    this._endlessTwistOffset = null;
+    try {
+      const run = liveSurvivalRun(this.state);
+      const telemetry = run && run.telemetry && typeof run.telemetry === 'object' ? run.telemetry : null;
+      if (telemetry && Array.isArray(telemetry.endlessTwistsBeaten)) {
+        const adopted = [];
+        for (const row of telemetry.endlessTwistsBeaten) {
+          if (row && Number.isInteger(row.wave) && row.wave > 30
+            && typeof row.id === 'string' && row.id && typeof row.name === 'string' && row.name
+            && !adopted.some((seen) => seen.wave === row.wave && seen.id === row.id)) {
+            adopted.push({ wave: row.wave, id: row.id, name: row.name });
+          }
+        }
+        this._endlessTwistsBeaten = adopted;
+      }
+      if (telemetry) {
+        const saved = Number.isInteger(telemetry.endlessTwistOffset) && telemetry.endlessTwistOffset >= 0
+          ? telemetry.endlessTwistOffset : null;
+        this._endlessTwistOffset = saved != null ? saved : survivalEndlessTwistOffsetForSeed(run && run.seed);
+        telemetry.endlessTwistOffset = this._endlessTwistOffset;
+      }
+    } catch { /* adoption is best-effort — a malformed bag never stalls a start */ }
   },
 
   _onBossHp(payload) {
@@ -987,10 +1014,24 @@ export const survivalResults = {
     // a duplicate clear receipt cannot double-count. `_onSwarmDeepContinued`
     // never clears counters, so the ledger survives Keep going like the rest.
     if (Number.isInteger(wave) && wave > 30) {
-      for (const twist of survivalEndlessTwistsFor(wave, { boss: isSwarmBossWave(wave) })) {
+      // The run's own twist offset (adopted/stamped at run start, seed-derived
+      // when no checkpoint carried one) — the ledger banks the exact twists
+      // the seeded planner dealt, and the mirror below persists both.
+      const telemetry = run.telemetry && typeof run.telemetry === 'object' ? run.telemetry : null;
+      const offset = Number.isInteger(this._endlessTwistOffset) && this._endlessTwistOffset >= 0
+        ? this._endlessTwistOffset
+        : telemetry && Number.isInteger(telemetry.endlessTwistOffset) && telemetry.endlessTwistOffset >= 0
+          ? telemetry.endlessTwistOffset
+          : survivalEndlessTwistOffsetForSeed(run.seed);
+      this._endlessTwistOffset = offset;
+      if (telemetry) telemetry.endlessTwistOffset = offset;
+      for (const twist of survivalEndlessTwistsFor(wave, { boss: isSwarmBossWave(wave), offset })) {
         if (!this._endlessTwistsBeaten.some((row) => row.wave === wave && row.id === twist.id)) {
           this._endlessTwistsBeaten.push({ wave, id: twist.id, name: twist.name });
         }
+      }
+      if (telemetry) {
+        telemetry.endlessTwistsBeaten = this._endlessTwistsBeaten.map((row) => ({ ...row }));
       }
     }
     const mult = run.style && Number.isFinite(run.style.multiplier) ? run.style.multiplier : 1;

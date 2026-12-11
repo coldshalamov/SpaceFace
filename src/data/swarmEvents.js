@@ -26,7 +26,7 @@
 // `install` specs are pre-placed by planArenaInstall at wave-plan time — the inevitability comes
 // from placement: the lane the sluice floods, the mines' berth, the plate the storm rides.
 
-import { isSwarmBossWave, swarmWaveOf } from './swarmMode.js';
+import { SWARM_WAVE_MAX, isSwarmBossWave, swarmWaveOf } from './swarmMode.js';
 import { swarmCourseFor } from './swarmCourse.js';
 
 export const SWARM_EVENT_SCHEMA_VERSION = 1;
@@ -295,9 +295,19 @@ export function swarmEventPool(arenaId) {
 /**
  * Is this wave an event round at all — deterministic on wave alone, before the seeded pick.
  * Boss rounds always carry the boss room instead.
+ *
+ * fh2-u-endless-twists-F — past round 30 every fifth round IS a boss round, so the
+ * old ≡0 slot can never deal a major again (the seeded draw at swarmEventFor went
+ * dead). The endless major slot moves to ≡3 mod 5 (33, 38, 43…), clear of every
+ * boss round; rounds 1–30 keep the old law byte-for-byte. The minor guard below
+ * already refuses a wave the major band owns, so ≡8-mod-10 minors past 30 yield
+ * their slot to the major instead of double-booking.
  */
+export const SWARM_ENDLESS_EVENT_RESIDUE = 3;
+
 export function isSwarmEventWave(wave) {
   const w = swarmWaveOf(wave);
+  if (w > SWARM_WAVE_MAX) return w % SWARM_EVENT_EVERY === SWARM_ENDLESS_EVENT_RESIDUE && !isSwarmBossWave(w);
   return w % SWARM_EVENT_EVERY === 0 && !isSwarmBossWave(w);
 }
 

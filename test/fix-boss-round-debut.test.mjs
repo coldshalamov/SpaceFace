@@ -92,11 +92,11 @@ test('the S14 collision is real: wave 5 and wave 15 are champion rounds AND ship
   // late Brood debuts (55, 75) now share their round with the returning half-decade
   // champions, while the authored decade champions still hold 60 and 80.
   assert.equal(swarmBroodNewcomerFor(55).id, 'undertow');
-  assert.equal(swarmBossFor(55).id, 'forge_regent', '55 is a half-decade boss round now');
+  assert.equal(swarmBossFor(55).id, 'the_anvil', '55 is a half-decade boss round now (ordinal walk, fh2-u-endless-twists-F)');
   assert.equal(swarmBossFor(60).id, 'quiet_choir');
   assert.equal(swarmBroodNewcomerFor(75).id, 'poxsac');
-  assert.equal(swarmBossFor(75).id, 'mirrorjaw_foreman');
-  assert.equal(swarmBossFor(80).id, 'brood_tendril');
+  assert.equal(swarmBossFor(75).id, 'nest_carrier');
+  assert.equal(swarmBossFor(80).id, 'casket_worm');
 });
 
 test('wave 5: the versus card names the Iron Maw and the slam names the Detonator Dart', () => {
@@ -131,10 +131,10 @@ test('wave 15: the Foreman round still names the Patrol Lawman', () => {
 
 test('the deep Brood debuts keep the slam card beside the boss card: undertow at 55, pox sac at 75', () => {
   // fh2-u-endless-twists — past the win every fifth round is a boss round, so the
-  // late Brood debuts now share their round with a returning half-decade champion
-  // (Forge Regent at 55, Mirrorjaw Foreman II at 75): the versus card fires for the
+  // late Brood debuts now share their round with the ordinal-walk champion
+  // (The Anvil at 55, Nest Carrier at 75): the versus card fires for the
   // champion AND the slam still names the debut, marked brood — the wave-5 shape.
-  for (const [wave, name, bossLabel] of [[55, 'Undertow', 'Forge Regent'], [75, 'Pox Sac', 'Mirrorjaw Foreman II']]) {
+  for (const [wave, name, bossLabel] of [[55, 'Undertow', 'The Anvil'], [75, 'Pox Sac', 'Nest Carrier']]) {
     const r = playIntro(wave);
     assert.equal(r.slam[0].payload.newcomer.name, name);
     assert.equal(r.slam[0].payload.newcomer.brood, true);
@@ -143,7 +143,7 @@ test('the deep Brood debuts keep the slam card beside the boss card: undertow at
     assert.equal(r.hudSlam.sub, `New threat · ${name}`, `wave ${wave} slam names the brood debut`);
   }
   assert.equal(swarmBossFor(60).id, 'quiet_choir');
-  assert.equal(swarmBossFor(80).id, 'brood_tendril');
+  assert.equal(swarmBossFor(80).id, 'casket_worm');
 });
 
 test('boundaries: a champion round with no debut still says BOSS; a plain debut is unchanged', () => {
