@@ -1137,6 +1137,7 @@ export const runSession = {
       .filter((card) => card.id !== SWARM_RANK_SHOT_ID
         || pilotRankIn(pilot, card.id) + twinFitted < SWARM_RANK_SHOT_MAX);
     if (eligible.length === 0) return [];
+    const regularEligible = eligible.filter((card) => !card.wildOnly);
     const pickedIds = [];
     const drawFrom = (pool) => {
       if (pool.length === 0) return;
@@ -1179,7 +1180,7 @@ export const runSession = {
     const swarm = isSwarmRuleset(run.ruleset);
     const deepestHeld = deepest && Number.isInteger(pilot?.points?.[deepest]) ? pilot.points[deepest] : 0;
     if (deepest && pickedIds.length === 0 && (!swarm || deepestHeld > 2)) {
-      drawFrom(eligible.filter((card) => card.branch === deepest));
+      drawFrom(regularEligible.filter((card) => card.branch === deepest));
     }
 
     // Rule 2 — the other half of the CURRENT build. Current means the pilot record plus the
@@ -1194,7 +1195,7 @@ export const runSession = {
       const differentBranch = (card) => card.branch && card.branch !== firstBranch
         && !pickedIds.includes(card.id);
       const synergyPool = synergyBranches.length > 0
-        ? eligible.filter((card) => differentBranch(card) && synergyBranches.includes(card.branch))
+        ? regularEligible.filter((card) => differentBranch(card) && synergyBranches.includes(card.branch))
         : [];
       if (synergyPool.length > 0) {
         drawFrom(synergyPool);
@@ -1202,7 +1203,7 @@ export const runSession = {
         // No partner is open (a fresh pilot, or every partner already used): keep the pivot
         // possible from an untouched branch, exactly as the draw did before CX-144.
         const untouched = new Set(untouchedPilotBranches(pilot, door));
-        drawFrom(eligible.filter((card) => differentBranch(card) && untouched.has(card.branch)));
+        drawFrom(regularEligible.filter((card) => differentBranch(card) && untouched.has(card.branch)));
       }
     }
 

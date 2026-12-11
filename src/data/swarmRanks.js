@@ -56,11 +56,14 @@ export const SWARM_RANK_LONG_REEL_ID = 'rigger_long_reel_rank';
 export const SWARM_RANK_LONG_REEL_PER_RANK = 0.25;
 /** Rapid Fire: the card that replaces the retired gun_cycler passive shelf. */
 export const SWARM_RANK_RAPID_ID = 'gunner_rapid_fire';
+export const SWARM_CHAIN_REACTOR_ID = 'chain_reactor';
+export const SWARM_OVERCLOCK_ID = 'overclock';
 /** Gun rate each Rapid Fire rank adds, as a fraction of the authored rate. */
 export const SWARM_RANK_RAPID_PER_RANK = 0.12;
 
 /** One card's rank cap: Shot, Wide Mind and Strong Mind stop early (each for its own stated reason), the rest run to SWARM_RANK_MAX. */
 export function swarmRankCapFor(id) {
+  if (id === SWARM_CHAIN_REACTOR_ID || id === SWARM_OVERCLOCK_ID) return 1;
   if (id === SWARM_RANK_SHOT_ID) return SWARM_RANK_SHOT_MAX;
   if (id === SWARM_RANK_WIDE_ID) return SWARM_RANK_WIDE_MAX;
   if (id === SWARM_RANK_MIND_ID) return SWARM_RANK_MIND_MAX;
@@ -80,6 +83,8 @@ export const SWARM_RANK_TRAITS = Object.freeze({
  * Index 0 is rank 1. Kept short on purpose; it is the whole body of the card.
  */
 export const SWARM_RANK_STEPS = Object.freeze({
+  [SWARM_CHAIN_REACTOR_ID]: Object.freeze(['At chain 25, your kills blast nearby hulls.']),
+  [SWARM_OVERCLOCK_ID]: Object.freeze(['Your kills restore 14 boost energy.']),
   [SWARM_RANK_SHOT_ID]: Object.freeze([
     'Fire two bolts at once, side by side.',
     'Fire three bolts at once, side by side.',
@@ -215,6 +220,8 @@ const SPIN_UP_ID = 'gunner_spin_up';
 
 /** Per ranked card: which family it is and which Pilot branch it scores for. */
 export const SWARM_RANK_META = Object.freeze({
+  [SWARM_CHAIN_REACTOR_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
+  [SWARM_OVERCLOCK_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
   [SWARM_RANK_SHOT_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
   [SWARM_RANK_BOUNCE_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
   [SWARM_RANK_PIERCE_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),

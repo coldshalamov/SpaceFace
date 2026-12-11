@@ -37,7 +37,7 @@
 // Single-writer law holds: it never writes state.run (the blast and the chip request travel as
 // intents), never writes Adventure credits, never touches the profile.
 import { swarmPassiveHullBonus } from '../data/swarmDraft.js';
-import { SWARM_RANK_MAX, SWARM_RANK_SHIELD_ID, SWARM_RANK_SHIELD_PER_RANK, swarmRunRank } from '../data/swarmRanks.js';
+import { SWARM_RANK_MAX, SWARM_RANK_SHIELD_ID, SWARM_RANK_SHIELD_PER_RANK, SWARM_CHAIN_REACTOR_ID, SWARM_OVERCLOCK_ID, swarmRunRank } from '../data/swarmRanks.js';
 import { LAW_ARENA_IDS } from './survivalArena.js';
 import {
   SWARM_COVER_BREAK_TICKS,
@@ -717,7 +717,7 @@ export const swarmElites = {
     if (playerKill && this._deathLedger && !this._deathLedger.claim(victim)) return;
 
     // Chain Reactor — a kill past the mark detonates the body it fell (§4.3).
-    if (playerKill && runHasPerk(run, 'chain_reactor') && this._chain >= SWARM_CHAIN_REACTOR_MIN) {
+    if (playerKill && swarmRunRank(run, SWARM_CHAIN_REACTOR_ID) > 0 && this._chain >= SWARM_CHAIN_REACTOR_MIN) {
       this._blast(victim, this.state.playerId, 'chain_reactor');
       this._emit('swarm:perkTrigger', { perkId: 'chain_reactor', wave: run.wave });
     }
@@ -738,7 +738,7 @@ export const swarmElites = {
       }
     }
     // Overclock — every player kill feeds the boost reserve (§4.3).
-    if (playerKill && runHasPerk(run, 'overclock') && player && player.boost
+    if (playerKill && swarmRunRank(run, SWARM_OVERCLOCK_ID) > 0 && player && player.boost
       && Number.isFinite(player.boost.energy) && Number.isFinite(player.boost.max)) {
       const before = player.boost.energy;
       player.boost.energy = Math.min(player.boost.max, player.boost.energy + SWARM_OVERCLOCK_ENERGY);

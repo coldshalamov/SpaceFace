@@ -11,6 +11,8 @@ import { test } from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
+import { isPilotCardEligible, getPilotCard } from '../src/data/pilotTree.js';
+import { swarmRankCapFor, partnersOf } from '../src/data/swarmRanks.js';
 import { rerollPrice } from '../src/data/survivalDraft.js';
 import { migrateHangar } from '../src/data/swarmHangar.js';
 import { TECH_NODES } from '../src/data/tech.js';
@@ -39,8 +41,8 @@ function named(h, event) {
 
 /* ---- the field harness: the live run plus the kill/impact owners ------------- */
 
-function fieldHarness({ perks = [], wave = 5 } = {}) {
-  const state = createGameState(SEED);
+function fieldHarness({ perks = [], wave = 5, seed = SEED } = {}) {
+  const state = createGameState(seed);
   state.run = {
     // validateRunState holds the closed-key contract — spread the real shape, never hand-roll it.
     ...createRunState({ kind: 'survival', ruleset: SWARM, seed: SEED }),
@@ -123,10 +125,33 @@ test('scavenger: kills 10 and 20 mint a bonus chip that sweeps into the run wall
   );
 });
 
+// Earn a pick, enter the normal draft, and choose the actual dealt wild card.
+function cardHarness(id) {
+  for (let seed = 1; seed <= 500; seed += 1) {
+    const h = fieldHarness({ seed });
+    runSession.init({ state: h.state, bus: h.bus, helpers: {}, registry: { get: () => null } });
+    h.bus.emit('run:awardRequested', { xp: 1000, reason: 'test' });
+    h.bus.emit('run:transitionRequested', { expectedPhase: 'active', nextPhase: 'cleanup', reason: 'test', tick: 0 });
+    h.bus.emit('run:transitionRequested', { expectedPhase: 'cleanup', nextPhase: 'draft', reason: 'test', tick: 0 });
+    const cards = h.state.run.pilot.offer?.cards || [];
+    const index = cards.indexOf(id);
+    if (index >= 0) {
+      assert.equal(index, 2, 'single cards use the wild slot');
+      h.bus.emit('run:pilotCardRequested', { index });
+      assert.ok(h.state.run.pilot.nodes.includes(id), 'the actual pick enters the run');
+      assert.equal(swarmRankCapFor(id), 1);
+      assert.deepEqual(partnersOf(id), []);
+      assert.equal(isPilotCardEligible(getPilotCard(id), h.state.run.pilot, 'swarm'), false);
+      return h;
+    }
+  }
+  assert.fail(`${id} was never dealt`);
+}
+
 /* ---- overclock: every kill feeds the boost reserve ---------------------------- */
 
 test('overclock: a player kill feeds the boost reserve, capped at the tank', () => {
-  const h = fieldHarness({ perks: ['overclock'] });
+  const h = cardHarness('overclock');
   const player = {
     id: h.state.playerId, alive: true, type: 'ship', pos: { x: 0, z: 0 },
     boost: { energy: 10, max: 100 }, data: {},
@@ -151,7 +176,7 @@ test('overclock: a player kill feeds the boost reserve, capped at the tank', () 
 /* ---- chain_reactor: a kill past chain 25 detonates the body ------------------- */
 
 test('chain_reactor: a player kill at chain 25+ cooks off the body; below the mark it stays quiet', () => {
-  const h = fieldHarness({ perks: ['chain_reactor'] });
+  const h = cardHarness('chain_reactor');
   const bystander = cohortBody(2, 5);
   bystander.pos = { x: 30, z: 0 };
   h.state.entities.set(2, bystander);
