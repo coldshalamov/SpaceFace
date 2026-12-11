@@ -368,20 +368,21 @@ export function buildArcCoilVisual(entity) {
 
 /** A dense fractured neutron chunk, lit from within rather than a drawn range ring. */
 function buildGravityCoreVisual(entity) {
+  const heat = entity.data[HAZARD_TOTEM_TAG] === 'heat';
   const root = new THREE.Group();
-  root.name = 'GravityCore';
+  root.name = heat ? 'HeatCore' : 'GravityCore';
   const radius = Number(entity.radius) || 20;
   const geometry = new THREE.IcosahedronGeometry(radius, 1);
-  const material = new THREE.MeshStandardMaterial({ color: 0x141c2b, roughness: 0.48,
-    metalness: 0.65, emissive: 0x102a42, emissiveIntensity: 0.65, flatShading: true });
+  const material = new THREE.MeshStandardMaterial({ color: heat ? 0x583022 : 0x141c2b, roughness: 0.48,
+    metalness: 0.65, emissive: heat ? 0xff5810 : 0x102a42, emissiveIntensity: heat ? 1.4 : 0.65, flatShading: true });
   const body = new THREE.Mesh(geometry, material);
   body.scale.set(1, 0.78, 0.88);
   root.add(body);
-  const light = new THREE.PointLight(0x6ad4ff, 300, 100);
+  const light = new THREE.PointLight(heat ? 0xff7a25 : 0x6ad4ff, heat ? 700 : 300, heat ? 180 : 100);
   light.position.y = radius * 0.5;
   root.add(light);
   root.userData.kind = 'prop';
-  root.userData.hazardTotem = 'gravity';
+  root.userData.hazardTotem = heat ? 'heat' : 'gravity';
   root.userData.generatedVisualProducer = 'visual-factory-procedural';
   root.userData.disposeOwned = () => { geometry.dispose(); material.dispose(); };
   return root;
@@ -396,7 +397,7 @@ export function installHazardTotemVisuals(vf) {
   const inner = vf.build.bind(vf);
   vf.build = (entity) => (isHazardTotemEntity(entity)
     ? entity.data[HAZARD_TOTEM_TAG] === 'fire' ? buildFireBrazierVisual(entity)
-      : entity.data[HAZARD_TOTEM_TAG] === 'gravity' ? buildGravityCoreVisual(entity) : buildArcCoilVisual(entity)
+      : (entity.data[HAZARD_TOTEM_TAG] === 'gravity' || entity.data[HAZARD_TOTEM_TAG] === 'heat') ? buildGravityCoreVisual(entity) : buildArcCoilVisual(entity)
     : inner(entity));
   vf.__hazardTotemWrapped = true;
   return vf;

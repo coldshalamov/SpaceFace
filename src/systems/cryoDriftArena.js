@@ -68,6 +68,7 @@ function placeCryoToys(props) {
     id,
     kind: 'prop',
     propRole,
+    ...(propRole === 'heat' ? { entityType: 'prop' } : {}),
     hazardType: 'debris',
     usable: true,
     // FB-022: materializes as a dynamic room solid; the pocket rides its body.
@@ -75,7 +76,7 @@ function placeCryoToys(props) {
     dynamic: true,
     pos: { x: spot.x, z: spot.z },
     radius: CRYO_PROP_BODY_RADIUS,
-    mass: CRYO_PROP_MASS,
+    mass: propRole === 'heat' ? 70 : CRYO_PROP_MASS,
   });
   return [
     ...(coolant ? [propToy('coolant_tank', 'coolant', coolant)] : []),
@@ -149,9 +150,10 @@ export function cryoQuadrantKey(at, pos) {
 }
 
 function nearProp(pos, spots, radius) {
-  const r2 = radius * radius;
   for (let i = 0; i < spots.length; i++) {
     const spot = spots[i];
+    const reach = Number.isFinite(spot.radius) ? spot.radius : radius;
+    const r2 = reach * reach;
     const dx = finite(pos.x) - finite(spot.x);
     const dz = finite(pos.z) - finite(spot.z);
     if (dx * dx + dz * dz <= r2) return true;
@@ -164,17 +166,19 @@ function nearProp(pos, spots, radius) {
  * away from them the live props overlay the channels/plume. 'shock' is the existing internal
  * signal for overlapping portable sources, consumed once per exposure by survivalArena.
  */
-export function cryoZoneAt(room, pos) {
+export function cryoZoneAt(room, pos, friendly = false) {
   const at = room && room.at ? room.at : { x: 0, z: 0 };
   const dx = finite(pos && pos.x) - at.x;
   const dz = finite(pos && pos.z) - at.z;
   if (room && room.active === false) return 'outside';
   if (Math.abs(dx) > CRYO_HALF_X || Math.abs(dz) > CRYO_HALF_Z) return 'outside';
   const zone = cryoLevelZoneAt(dx, dz);
-  if (zone === 'insulated') return zone;
   const props = room && room.props ? room.props : { coolant: [], heat: [] };
   const onCoolant = nearProp(pos, props.coolant || [], CRYO_PROP_RADIUS);
   const onHeat = nearProp(pos, props.heat || [], CRYO_PROP_RADIUS);
+  if (onHeat && friendly) return 'insulated';
+  if (onHeat && zone === 'insulated') return 'hot';
+  if (zone === 'insulated') return zone;
   if (onCoolant && onHeat) return 'shock';
   if (onCoolant) return 'cold';
   if (onHeat) return 'hot';
@@ -206,7 +210,7 @@ export function applyCryoDrift(body, room, options = {}) {
   const vx = finite(body && body.vx);
   const vz = finite(body && body.vz);
   const statuses = statusList(body && body.statuses);
-  const zone = cryoZoneAt(room, body && body.pos);
+  const zone = cryoZoneAt(room, body && body.pos, options.friendly === true);
   if (zone === 'outside' || zone === 'insulated') {
     return {
       ok: true,

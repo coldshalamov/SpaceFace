@@ -154,7 +154,15 @@ export const GRAVITY_CORE = Object.freeze({
     kicker: 'Hazard', title: 'Gravity Core', line: 'Rope the Gravity Core. Tow the swarm into a knot.', nearWu: 400 }),
 });
 
-export const HAZARD_TOTEM_KINDS = Object.freeze({ arc: ARC_COIL, fire: FIRE_BRAZIER, gravity: GRAVITY_CORE });
+export const HEAT_CORE = Object.freeze({
+  id: 'heat', effect: 'hot_bubble', label: 'Heat Core', scanLabel: 'HEAT CORE',
+  radius: 12, mass: 70, hull: 100000, hotS: 2,
+  dormant: Object.freeze({ reachWu: 90 }), charged: Object.freeze({ reachWu: 220 }),
+  hint: Object.freeze({ id: 'swarm:teach:hazard_heat_core', mechanic: 'hazardTow',
+    kicker: 'Hazard', title: 'Heat Core', line: 'Rope the Heat Core. Cold packs shatter on it.', nearWu: 400 }),
+});
+
+export const HAZARD_TOTEM_KINDS = Object.freeze({ arc: ARC_COIL, fire: FIRE_BRAZIER, gravity: GRAVITY_CORE, heat: HEAT_CORE });
 
 export function hazardTotemKind(kindId) {
   return (typeof kindId === 'string' && HAZARD_TOTEM_KINDS[kindId]) || null;
@@ -176,5 +184,6 @@ export const FOUNDRY_HAZARD_SPOTS = Object.freeze([
 
 export const HAZARD_SPOTS_BY_ARENA = Object.freeze({
   helios_core: FOUNDRY_HAZARD_SPOTS,
+  cryo_drift: Object.freeze([Object.freeze({ id: 'heat_manifold', kind: 'heat', propRole: 'heat' })]),
   lagrange_crucible: Object.freeze([Object.freeze({ id: 'gravity_start', kind: 'gravity', x: 150, z: 60 })]),
 });

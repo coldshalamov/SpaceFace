@@ -325,6 +325,7 @@ export function createHazardTotemDirector(ctx) {
       clearFireWake(rec);
       if (!liveCoil(rec)) continue;
       if (rec.mode === 'charged') setHum(rec, false);
+      if (rec.adopted) continue;
       if (typeof remove === 'function') remove(rec.entity.id, { reason: 'hazard_totem_release' });
       else rec.entity.alive = false;
     }
@@ -338,13 +339,23 @@ export function createHazardTotemDirector(ctx) {
     const now = simTimeOf(state);
     const have = new Set(coils.filter(liveCoil).map((rec) => rec.spotId));
     coils = coils.filter(liveCoil);
-    for (const spot of planHazardSpots(nextHall)) {
+    const authored = HAZARD_SPOTS_BY_ARENA[nextHall.arenaId || (nextHall.isSpaceLevel ? nextHall.id : 'helios_core')] || [];
+    const adopted = authored.filter((spot) => spot.propRole);
+    for (const spot of [...planHazardSpots(nextHall, authored.filter((row) => !row.propRole)), ...adopted]) {
       if (have.has(spot.id)) continue;
-      const spec = hazardTotemSpawnSpec(spot.kind, spot.id, spot.pos);
-      const entity = spec ? spawn(spec) : null;
+      const spec = spot.propRole ? null : hazardTotemSpawnSpec(spot.kind, spot.id, spot.pos);
+      const entity = spot.propRole
+        ? state.entityList.find((body) => body?.alive !== false && body?.data?.propRole === spot.propRole)
+        : (spec ? spawn(spec) : null);
       if (!entity || typeof entity !== 'object') continue;
       const kind = hazardTotemKind(spot.kind);
-      coils.push({ entity, spotId: spot.id, kind, mode: 'dormant', latched: false,
+      if (spot.propRole) {
+        Object.assign(entity.data, { [HAZARD_TOTEM_TAG]: kind.id, hazardTotemSpot: spot.id,
+          combatProfileId: 'combat_profile_tether_anchor', masslineTetherable: true,
+          nonHostile: true, scanLabel: kind.scanLabel, displayName: kind.label, hazardReach: kind.dormant.reachWu });
+        entity.flags = { ...entity.flags, invuln: true };
+      }
+      coils.push({ entity, spotId: spot.id, kind, adopted: !!spot.propRole, mode: 'dormant', latched: false,
         nextAt: now + (kind.dormant.periodS || 0), hotUntil: -Infinity,
         fire: kind.effect === 'burning' ? {
           points: new Array(kind.charged.pointLimit), head: 0, count: 0, lastSampleTick: -1,
@@ -645,6 +656,10 @@ export function createHazardTotemDirector(ctx) {
           setHum(rec, charged);
           emit(HAZARD_MODE_EVENT, { coilId: rec.entity.id, kind: kind.id, mode, latched,
             reachWu: charged ? kind.charged.reachWu : kind.dormant.reachWu, atSim: now });
+        }
+        if (kind.effect === 'hot_bubble') {
+          rec.entity.data.hazardReach = charged ? kind.charged.reachWu : kind.dormant.reachWu;
+          continue;
         }
         if (!live) continue;
         if (kind.effect === 'pull') { pull(rec, charged, dt); continue; }

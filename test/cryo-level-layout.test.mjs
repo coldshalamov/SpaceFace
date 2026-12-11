@@ -178,9 +178,12 @@ test('the authored plume contains its midpoint, excludes the origin, and spends 
   }
 });
 
-test('every authored phase installs the same map, two zero-strength markers and two clear 140 t docks', () => {
+test('every authored phase installs the same map, two zero-strength markers and two clear towable docks', () => {
   for (const at of ANCHORS) {
     const level = spaceLevelFor(ARENA, at);
+    const heat = CRYO_PROP_DOCKS.heat;
+    assert.ok(Math.hypot(heat.x - CRYO_START.x, heat.z - CRYO_START.z) < 150);
+    assert.ok(Math.hypot(heat.x - CRYO_ISLANDS.liner.x, heat.z - CRYO_ISLANDS.liner.z) < CRYO_ISLANDS.liner.warmRadius);
     for (const arenaPhase of SURVIVAL_ARENA_PHASES) {
       const args = { arenaPhase, at, lane: { x: 0, z: -1 }, across: { x: 1, z: 0 }, spin: 2.3 };
       const room = planCryoSpaceInstall(args);
@@ -194,7 +197,7 @@ test('every authored phase installs the same map, two zero-strength markers and 
         assert.deepEqual(room.propDocks[role], dock);
         assert.deepEqual(room.fields[index].center, dock);
         assert.deepEqual(room.toys[index].pos, dock);
-        assert.equal(room.toys[index].mass, 140);
+        assert.equal(room.toys[index].mass, role === 'heat' ? 70 : 140);
         assert.equal(room.toys[index].dynamic, true);
         for (const solid of level.solids) assert.ok(hullDistance(dock, solid) > room.toys[index].radius);
       }

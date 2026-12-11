@@ -152,6 +152,7 @@ import { createSwarmCallinsDirector } from './swarmCallins.js';
 import { createFreightLaneDirector } from './freightLane.js';
 import { createSwarmFloorDirector } from './swarmFloor.js';
 import { createHazardTotemDirector } from './hazardTotems.js';
+import { isHostileToPlayer } from './scannerReadModel.js';
 import { HAZARD_TOTEM_TAG } from '../data/hazardTotems.js';
 import { emitFoundryPressCues } from './foundryGate.js';
 import { swarmEventFor } from '../data/swarmEvents.js';
@@ -1967,7 +1968,9 @@ export const survivalArena = {
       const dx = body.pos.x - vent.home.x;
       const dz = body.pos.z - vent.home.z;
       const displaced = dx * dx + dz * dz > CRYO_PROP_HOME_EPS * CRYO_PROP_HOME_EPS;
-      if (!displaced) {
+      if (role === 'heat') {
+        room.props[role] = [{ x: body.pos.x, z: body.pos.z, radius: body.data?.hazardReach || 90 }];
+      } else if (!displaced) {
         vent.charge = CRYO_PROP_VENT_TICKS;
         room.props[role] = [{ x: vent.home.x, z: vent.home.z }];
       } else if (vent.charge > 0) {
@@ -2010,7 +2013,10 @@ export const survivalArena = {
     const tick = Number.isInteger(state.tick) ? state.tick : 0;
     for (let i = 0; i < bodies.length; i++) {
       const entity = bodies[i];
-      const zone = cryoZoneAt(room, entity.pos);
+      const player = state.entities.get(state.playerId);
+      const friendly = entity.id === state.playerId || entity.isPlayer === true
+        || !isHostileToPlayer(entity, player?.team ?? 0, state);
+      const zone = cryoZoneAt(room, entity.pos, friendly);
       const wantsHot = zone === 'hot' || zone === 'shock';
       if (!wantsHot) this._cryoShocked?.delete(entity.id);
       if (zone === 'outside' || zone === 'insulated') {
@@ -2066,7 +2072,7 @@ export const survivalArena = {
       if (burning && burning.expiresTick > tick) {
         for (let stack = 0; stack < Math.max(1, Math.trunc(burning.stacks || 1)); stack++) statusIds.push(BURNING_STATUS_ID);
       }
-      const result = applyCryoDrift({ ...bodySnapshot(entity), statuses: statusIds }, room, { lineage });
+      const result = applyCryoDrift({ ...bodySnapshot(entity), statuses: statusIds }, room, { lineage, friendly });
       const hasCanonicalCryo = !!(cryo && cryo.expiresTick > tick);
       const hasCanonicalBurning = !!(burning && burning.expiresTick > tick);
       // D4 extinguishes active Burning under Cryo Lock. The room's plume and portable heat

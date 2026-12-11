@@ -37,7 +37,7 @@ export const CRYO_CHANNELS = Object.freeze([
 // Both docks sit on warm outer lips, clear of the full measured wreck hulls.
 export const CRYO_PROP_DOCKS = Object.freeze({
   coolant: Object.freeze({ x: -810, z: 800 }),
-  heat: Object.freeze({ x: 1240, z: 420 }),
+  heat: Object.freeze({ x: -900, z: 420 }),
 });
 
 export const CRYO_FLOOR_PLAN = Object.freeze({
