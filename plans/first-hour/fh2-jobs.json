@@ -15836,5 +15836,24 @@
     "wave": 0,
     "playerValue": 4,
     "risk": 3
+  },
+  {
+    "id": "fh2-wire-camera-check-pins",
+    "title": "check:camera and check:m1:tether-mass run green with today's pins",
+    "area": "feel-frame",
+    "side": "backend",
+    "kind": "tidy",
+    "brief": "plans/first-hour/briefs/fh2.wire.camera-check-pins.md",
+    "lane": "render",
+    "seat": "ember",
+    "files": [
+      "scripts/check-m1-tether-mass-grounding.mjs",
+      "scripts/check-camera-velocity-language.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 30,
+    "wave": 3,
+    "playerValue": 1,
+    "risk": 1
   }
 ]
