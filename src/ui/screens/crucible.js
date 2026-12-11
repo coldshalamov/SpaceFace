@@ -4572,6 +4572,8 @@ export const crucibleResultsScreen = {
     // The short line rides the quote's type (crucibleResultsLayouts); it has no speaker now.
     const lead = el('p', 'sf-runover__kiln');
     lead.appendChild(el('span', 'sf-runover__quote', runOverLine(result, kind)));
+    const bestMomentLine = runOverBestMomentLine(result);
+    if (bestMomentLine) lead.appendChild(el('span', 'sf-runover__best', bestMomentLine));
     headCopy.appendChild(lead);
     if (result.recordRules?.mode === 'practice') headCopy.appendChild(el('p', 'sf-runover__note', 'Practice run. No ranked score or rewards.'));
     else if (kind === 'retired') headCopy.appendChild(el('p', 'sf-runover__note', 'Ended early, so this run is unranked.'));
@@ -5294,6 +5296,39 @@ export function runOverLine(result, kind = 'defeat') {
   if (kind === 'extracted') return `Cashed out at round ${round}.${tail}`;
   const killer = runOverKiller(result);
   return `${killer.name} took you out.${tail}`;
+}
+
+/**
+ * Run Over's best moment in words, from the structured `result.bestMoment`
+ * (`bestMomentFor` in survivalResults): a stunt names the trick, the victim
+ * and the round; a chain and a busiest round name their numbers. No moment,
+ * no line — the plate simply carries Kiln's line alone.
+ */
+export function runOverBestMomentLine(result) {
+  const moment = result && result.bestMoment;
+  if (!moment || typeof moment !== 'object') return '';
+  const round = Number.isInteger(moment.wave) && moment.wave > 0 ? `, round ${moment.wave}` : '';
+  if (moment.kind === 'stunt') {
+    const name = typeof moment.name === 'string' && moment.name ? moment.name : null;
+    const victim = typeof moment.victim === 'string' && moment.victim ? moment.victim : null;
+    const who = victim && !/^(a|an|the)\s/i.test(victim) ? `a ${victim}` : victim;
+    if (name && who) return `${name} on ${who}${round}`;
+    if (name) return `${name}${round}`;
+    if (who) return `${who}${round}`;
+    return '';
+  }
+  if (moment.kind === 'chain') {
+    const count = Number(moment.count) || 0;
+    return count > 0 ? `${count}-kill chain${round}` : '';
+  }
+  if (moment.kind === 'round') {
+    const kills = Number(moment.kills) || 0;
+    if (kills <= 0) return '';
+    return Number.isInteger(moment.wave) && moment.wave > 0
+      ? `Busiest round: ${kills} down in round ${moment.wave}`
+      : `Busiest round: ${kills} down`;
+  }
+  return '';
 }
 
 const RUN_OVER_FIGURE_VALUE = Object.freeze({

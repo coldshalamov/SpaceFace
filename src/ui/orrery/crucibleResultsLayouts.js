@@ -454,6 +454,8 @@ ${RO} .sf-runover__title { margin:0; font:800 56px/.95 var(--dp-face-stencil, "S
 ${RO}.sf-runover .sf-runover__title { font-family:var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif) !important; letter-spacing:.02em !important; }
 ${RO} .sf-runover__kiln { margin:12px 0 0; display:flex; flex-direction:column; gap:4px; }
 ${RO} .sf-runover__quote { font:500 22px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-lamp-hot, #ffd98c); }
+${RO} .sf-runover__best { font:400 16px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba);
+  max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 ${RO} .sf-runover__by { font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0;
   text-transform:none; color:var(--dp-ink-mute, #aeafb4); }
 ${RO} .sf-runover__note { margin:8px 0 0; font:400 14px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }

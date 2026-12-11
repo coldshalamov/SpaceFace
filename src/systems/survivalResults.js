@@ -362,6 +362,28 @@ export function hitSourceFallback(packet = {}, attackerName = null) {
   return HIT_CHANNEL_WORDS[record.type] || 'impact';
 }
 
+/** The run's one best moment, structured: a room kill, else a chain, else a busy round. */
+export function bestMomentFor({ stuntKills = [], bestChain = 0, chainWave = null, waveStats = [] } = {}) {
+  let best = null;
+  for (const row of Array.isArray(stuntKills) ? stuntKills : []) {
+    if (!row || typeof row !== 'object') continue;
+    if (!best || (Number(row.points) || 0) > (Number(best.points) || 0)) best = row;
+  }
+  if (best) {
+    return { kind: 'stunt', trickId: best.trickId || null, name: best.name || null,
+      victim: typeof best.victim === 'string' && best.victim ? best.victim : null,
+      wave: Number.isInteger(best.wave) && best.wave > 0 ? best.wave : null };
+  }
+  const chain = Number(bestChain) || 0;
+  if (chain >= 5) return { kind: 'chain', count: chain, wave: Number.isInteger(chainWave) && chainWave > 0 ? chainWave : null };
+  let top = null;
+  for (const entry of Array.isArray(waveStats) ? waveStats : []) {
+    if (entry && (Number(entry.kills) || 0) > (Number(top && top.kills) || 0)) top = entry;
+  }
+  if (top) return { kind: 'round', kills: Number(top.kills) || 0, wave: Number(top.wave) || null };
+  return null;
+}
+
 export function storyMomentsFor(summary = {}) {
   const input = summary && typeof summary === 'object' ? summary : {};
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -1259,6 +1281,14 @@ export const survivalResults = {
       }),
       // PQ-174.06: the build the player converged on, and its shareable code — both read from
       // the draft the run recorded, never a constant.
+      // Run Over's best moment (04_SWARM.md §8): the run's best room kill, else its best chain,
+      // else its busiest round — structured, so the plate words it.
+      bestMoment: bestMomentFor({
+        stuntKills: this._stuntKills,
+        bestChain: this._bestChain,
+        chainWave: this._chainPeak && this._chainPeak.wave,
+        waveStats: this._waveStats,
+      }),
       buildName: buildNameFor(pickEntries),
       buildCode: buildCodeFor(pickEntries),
       // PQ-174.06: when the run ended, so a retry can be measured from the death moment.

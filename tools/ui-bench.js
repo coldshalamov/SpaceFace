@@ -27,7 +27,7 @@ import { survivalDraft } from '../src/systems/survivalDraft.js';
 import { ships as shipsSystem } from '../src/systems/ships.js';
 import { economy as economySystem } from '../src/systems/economy.js';
 import {
-  buildCodeFor, buildNameFor, counterplayFor, deathCauseText, deathSentence, storyMomentsFor,
+  bestMomentFor, buildCodeFor, buildNameFor, counterplayFor, deathCauseText, deathSentence, storyMomentsFor,
 } from '../src/systems/survivalResults.js';
 import { crucibleSetupFor, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
 import { ghostHash, loadCrucibleMeta, saveCrucibleMeta } from '../src/systems/survivalRecords.js';
@@ -1315,6 +1315,11 @@ const BENCH_CRUCIBLE_RESULT = Object.freeze({
     bestChain: 24, chainWave: 4,
     waveStats: [{ wave: 4, kills: 7 }, { wave: 6, kills: 11 }],
     heaviestHit: { amount: 18.4, weapon: 'Heavy Autocannon M' },
+  }),
+  bestMoment: bestMomentFor({
+    stuntKills: [{ name: 'Rock Discovery', trickId: 'rock_discovery', points: 50, victim: 'Wasp', wave: 4 }],
+    bestChain: 24, chainWave: 4,
+    waveStats: [{ wave: 4, kills: 7 }, { wave: 6, kills: 11 }],
   }),
   defeat: {
     attacker: 'Reaver Corsair', faction: 'Crimson Reach', weapon: 'Heavy Autocannon M',
