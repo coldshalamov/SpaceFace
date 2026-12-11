@@ -16170,7 +16170,8 @@
       "src/save/saveBlobStore.js",
       "src/save/saveWorker.js",
       "src/save/saveSystem.js",
-      "test/save-write-off-main.test.mjs"
+      "test/save-write-off-main.test.mjs",
+      "test/save-pointer-rotate.test.mjs"
     ],
     "dependsOn": [
       "fh2-perf-save-write-off-main-store",

@@ -1,5 +1,5 @@
-# CX-fh2-perf-save-write-off-main-tx — Autosave rotation is one worker transaction
-**Changes:** Autosave rotation is one worker transaction.
+# CX-fh2-perf-save-write-off-main-tx — Autosave rotation flips one pointer record; boot reads it (slice 2: wiring)
+**Changes:** Autosave rotation flips one pointer record; boot reads it (slice 2: wiring).
 **Number:** the brief's Done-when number or check
 **Budget:** 80 minutes.
 
@@ -10,7 +10,7 @@ Manager note: implement now, in this run. Do not stop at a plan. If own-commit.s
 ```json
 {
  "id": "fh2-perf-save-write-off-main-tx",
- "title": "Autosave rotation is one worker transaction",
+ "title": "Autosave rotation flips one pointer record; boot reads it (slice 2: wiring)",
  "area": "engine-sim",
  "side": "backend",
  "kind": "rebuild",
@@ -21,10 +21,12 @@ Manager note: implement now, in this run. Do not stop at a plan. If own-commit.s
   "src/save/saveBlobStore.js",
   "src/save/saveWorker.js",
   "src/save/saveSystem.js",
-  "test/save-write-off-main.test.mjs"
+  "test/save-write-off-main.test.mjs",
+  "test/save-pointer-rotate.test.mjs"
  ],
  "dependsOn": [
-  "fh2-perf-save-write-off-main-store"
+  "fh2-perf-save-write-off-main-store",
+  "fh2-perf-save-write-off-main-tx-a"
  ],
  "budgetMin": 80,
  "wave": 3,
@@ -35,13 +37,13 @@ Manager note: implement now, in this run. Do not stop at a plan. If own-commit.s
 ```
 
 Brief: `plans/first-hour/briefs/fh2-perf-save-write-off-main-tx.md`. **Read it in full first, including any "Changed approach" section at its end.** Risk tier 3.
-Files you may edit: src/save/saveBlobStore.js, src/save/saveWorker.js, src/save/saveSystem.js, test/save-write-off-main.test.mjs (plus new files the brief names).
+Files you may edit: src/save/saveBlobStore.js, src/save/saveWorker.js, src/save/saveSystem.js, test/save-write-off-main.test.mjs, test/save-pointer-rotate.test.mjs (plus new files the brief names).
 
 Other agents are editing this checkout right now. See NOW.md. Their half-done edits are normal: don't be alarmed, don't revert them, don't wait for them. Commit only your own hunks. If a conflict breaks your work, fix it in your next tool call and keep going.
 
 ## Manager instructions
 
-Read the brief in full including its Lead call section (the pointer-record design is approved); implement it now. Do not run check:sim.
+Slice 2 (wiring). Slice 1 has landed; read the brief including its Lead call and Slice 1 fix sections. Implement now; two earlier runs stopped with no code, this one must write code (start with the small fix in the worker, commit it, then the saveSystem wiring). Do not run check:sim.
 
 
 ## Codex rules (paste verbatim into every packet)

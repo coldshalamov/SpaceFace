@@ -19,3 +19,6 @@ Build the pointer-record design. Write the generation body (gzipped blob, sha256
 
 ## Split (P3, 12-11): this is slice 2
 Slice 1 is `fh2-perf-save-write-off-main-tx-a` (worker `rotate` + `loadByPointer` + pointer helpers in saveBlobStore/saveWorker). This slice wires `_autosaveWritePrimary` in saveSystem.js to call `rotateGeneration` then flip the pointer, and boot to read the pointer (with the legacy full-key fallback) as the Lead call says.
+
+## Slice 1 landed (213f29854f9) - fix inside this slice
+Slice 1's worker `rotate` awaits Web Crypto (sha256) while the IndexedDB transaction is open. Real IndexedDB auto-commits a transaction that goes idle across an await of a non-IDB promise, so in a browser the read-back writes would throw TransactionInactiveError (the fake IDB in the test does not catch this). First fix that in saveWorker.js/saveBlobStore.js: hash the incoming bytes BEFORE opening the transaction, and in the transaction only do IDB requests (write, read back, compare bytes to the written bytes), no non-IDB awaits. Keep the slice-1 tests green (add one that asserts no await of a non-request promise occurs while the transaction is open, e.g. a fake IDB that auto-closes on a microtask gap). Files add: src/save/saveWorker.js, src/save/saveBlobStore.js, test/save-pointer-rotate.test.mjs.
