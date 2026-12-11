@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createPresentationRunner } from '../src/core/presentationRunner.js';
+import { createPresentationRunner } from '../src/core/loop.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import {
   CLEAR_HARD_MAX,

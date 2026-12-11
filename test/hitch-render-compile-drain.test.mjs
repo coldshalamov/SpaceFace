@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createBackgroundDrainDispatcher } from '../src/render/compilePresentSlice.js';
+import { createPresentationRunner } from '../src/core/loop.js';
 
 test('background drain dispatcher never runs in the arming turn and coalesces while armed', async () => {
   const events = [];
@@ -17,11 +17,43 @@ test('background drain dispatcher never runs in the arming turn and coalesces wh
   assert.deepEqual(events, ['arming-turn', 'drain', 'drain']);
 });
 
-test('the render compile drain is armed from the frame but dispatched off-frame', () => {
-  const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const runner = readFileSync(new URL('../src/core/presentationRunner.js', import.meta.url), 'utf8');
-  assert.match(renderer, /createBackgroundDrainDispatcher\(\(\) => \{[\s\S]*?flushOneAfterPresent\(\)[\s\S]*?contact-pick/);
-  assert.match(renderer, /dispatchAfterPresentCompileDrain\(\);\s*return null;/);
-  assert.match(runner, /!skipPresentation && !capSkip[\s\S]*?drain\(_drainCompileArg\)/);
-  assert.doesNotMatch(runner, /remainMs >= 2/);
+test('the render compile drain is armed from a presented frame and never from a capped one', () => {
+  const frames = [];
+  const drains = [];
+  let now = 0;
+  let drew = 0;
+  const state = {
+    mode: 'flight', timeScale: 1, accumulator: 0, simTime: 0, ui: {},
+    render: {
+      displayHz: 60,
+      drainAfterPresentCompile(arg) { drains.push(arg.leftoverMs); },
+    },
+    settings: { video: { frameCap: 30, vsync: true } },
+  };
+  const simulation = {
+    advance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
+    prepareWithoutAdvance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
+    consumeLatestCompletedTick() { return 0; },
+    interpolationAlpha() { return 0; },
+    setLifecycleGeneration() {},
+    close() { return true; },
+    getDiagnostics() { return {}; },
+  };
+  const runner = createPresentationRunner(state, {
+    get: () => null,
+    renderUpdate() { drew += 1; return true; },
+  }, simulation, {
+    requestFrame(callback) { frames.push(callback); return frames.length; },
+    nowMs: () => now, perfNow: () => now,
+    visibilityTarget: null, focusTarget: null, lifecyclePort: null, inputResumeTarget: null,
+  });
+  try {
+    frames.shift()(now += 1000 / 60);
+    assert.equal(drew, 1, 'the first frame presents');
+    assert.equal(drains.length, 1, 'a presented frame arms exactly one compile drain');
+    assert.ok(Number.isFinite(drains[0]) && drains[0] >= 0, 'the drain gets the honest frame remainder');
+    frames.shift()(now += 1000 / 60);
+    assert.equal(drew, 1, 'the 30 fps cap skips the second draw');
+    assert.equal(drains.length, 1, 'a capped frame must not arm the compile drain');
+  } finally { runner.close(); }
 });

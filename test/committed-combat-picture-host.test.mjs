@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createPresentationRunner } from '../src/core/presentationRunner.js';
+import { createPresentationRunner } from '../src/core/loop.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { weaponDrawKey } from '../src/render/weapons/recipes.js';
 import {

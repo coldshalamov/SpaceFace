@@ -7,7 +7,6 @@ import {
   createInputCommandSnapshotRecord,
   projectInputCommandRecord,
 } from '../src/core/inputCommandSnapshot.js';
-import { createSimulationRunner, LOOP_FIXED_DT } from '../src/core/simulationRunner.js';
 
 function commandInput() {
   return {
@@ -196,185 +195,37 @@ test('InputCommandSnapshot queue overflow is explicit and target ticks may rewin
   });
 });
 
-test('SimulationRunner publishes commands after input update and before downstream mutation', () => {
-  const state = {
-    accumulator: 0,
-    timeScale: 1,
-    tick: 0,
-    simTime: 0,
-    input: commandInput(),
-  };
-  const order = [];
-  const observed = [];
-  const observedRecord = createInputCommandSnapshotRecord();
-  const registry = {
-    step(dt, tickBoundary) {
-      state.tick++;
-      state.simTime += dt;
-      order.push('input:update');
-      state.input.moveX = 0.5;
-      state.input.actions.scanPulse = true;
-      tickBoundary.publishInputCommand(state.input, state.tick);
-      order.push('input:published');
-      state.input.moveX = -0.9;
-      state.input.actions.scanPulse = false;
-      order.push('downstream');
-    },
-  };
-  const runner = createSimulationRunner(state, registry, {
-    onInputCommandSnapshot(reader, token) {
-      order.push('input:consumed');
-      reader.copyTo(token, observedRecord);
-      observed.push({
-        sequence: observedRecord.sequence,
-        targetTick: observedRecord.targetTick,
-        generation: observedRecord.lifecycleGeneration,
-        moveX: observedRecord.axes.moveX,
-        scanPulse: observedRecord.actions.scanPulse,
-      });
-    },
-  });
-  runner.setLifecycleGeneration(5);
-
-  runner.advance(LOOP_FIXED_DT, 1);
-  assert.deepEqual(order, [
-    'input:update',
-    'input:published',
-    'downstream',
-    'input:consumed',
-  ]);
-  assert.deepEqual(observed, [{
-    sequence: 1,
-    targetTick: 1,
-    generation: 5,
-    moveX: 0.5,
-    scanPulse: true,
-  }]);
-
-  const completed = {};
-  assert.equal(runner.consumeLatestCompletedTick(completed), 1);
-  assert.equal(completed.tick, 1);
-  assert.equal(completed.inputSequence, 1);
-  assert.equal(runner.getDiagnostics().inputBoundaryCaptureCount, 1);
-  assert.equal(runner.getDiagnostics().inputCommandSnapshots.consumedCount, 1);
-});
-
-test('input snapshot observer failure cannot create a completed-tick or input-sequence gap', () => {
-  const state = {
-    accumulator: 0,
-    timeScale: 1,
-    tick: 0,
-    simTime: 0,
-    input: commandInput(),
-  };
-  let observerCalls = 0;
-  const runner = createSimulationRunner(state, {
-    step(dt, tickBoundary) {
-      state.tick++;
-      state.simTime += dt;
-      tickBoundary.publishInputCommand(state.input, state.tick);
-    },
-  }, {
-    onInputCommandSnapshot() {
-      observerCalls++;
-      if (observerCalls === 1) throw new Error('observer failed');
-    },
-  });
-
-  const result = runner.advance(LOOP_FIXED_DT * 2.1, 1);
-  assert.equal(result.steps, 2);
-  const completed = {};
-  assert.equal(runner.consumeLatestCompletedTick(completed), 2);
-  assert.equal(completed.sequence, 2);
-  assert.equal(completed.tick, 2);
-  assert.equal(completed.inputSequence, 2);
-  assert.equal(runner.getDiagnostics().inputObserverErrorCount, 1);
-  assert.equal(runner.getDiagnostics().lastInputObserverError, 'observer failed');
-  assert.equal(runner.getDiagnostics().inputCommandSnapshots.consumerErrorCount, 1);
-});
-
-test('SimulationRunner fails before authoritative advancement when snapshot capacity is exhausted', () => {
-  const queue = createInputCommandSnapshotQueue(1);
-  queue.reserve(1, 99, 0);
-  const state = {
-    accumulator: 0,
-    timeScale: 1,
-    tick: 0,
-    simTime: 0,
-    input: commandInput(),
-  };
-  let steps = 0;
-  const runner = createSimulationRunner(state, {
-    step() { steps++; },
-  }, {
-    inputCommandSnapshots: queue,
-  });
-
-  assert.throws(() => runner.advance(LOOP_FIXED_DT, 1), /queue overflow/);
-  assert.equal(steps, 0);
-  assert.equal(state.tick, 0);
-  assert.equal(runner.getPendingCompletedTickCount(), 0);
-  assert.equal(queue.getDiagnostics().overflowCount, 1);
-});
-
-test('SimulationRunner rejects duplicate boundary publication without leaking a snapshot slot', () => {
-  const state = {
-    accumulator: 0,
-    timeScale: 1,
-    tick: 0,
-    simTime: 0,
-    input: commandInput(),
-  };
-  const runner = createSimulationRunner(state, {
-    step(dt, tickBoundary) {
-      state.tick++;
-      state.simTime += dt;
-      tickBoundary.publishInputCommand(state.input, state.tick);
-      tickBoundary.publishInputCommand(state.input, state.tick);
-    },
-  });
-
-  assert.throws(() => runner.advance(LOOP_FIXED_DT, 1), /published more than once/);
-  const diagnostics = runner.getDiagnostics();
-  assert.equal(diagnostics.inputBoundaryErrorCount, 1);
-  assert.equal(diagnostics.inputSnapshotCancelCount, 1);
-  assert.equal(diagnostics.inputCommandSnapshots.pending, 0);
-  assert.equal(runner.getPendingCompletedTickCount(), 0);
-});
-
-test('a stepped-but-frozen registry tick still publishes its input snapshot', async () => {
-  const { createGameState } = await import('../src/core/gameState.js');
-  const { createBus } = await import('../src/core/eventBus.js');
-  const { createRegistry } = await import('../src/core/registry.js');
-  const { input } = await import('../src/systems/input.js');
-
-  const state = createGameState(7);
-  // The real input system needs DOM init; headless the keepalive path only needs a tickable
-  // no-op in its place. Restored in the finally below.
-  const realUpdate = input.update;
-  input.update = () => {};
-  // Docked freezes the full tick (screen/menu/sector-cook windows freeze the same way), but the
-  // runner may still be asked to step inside that window: the step consumed input, so the input
-  // snapshot contract still applies. The step counter advances without simTime — a pause of the
-  // simulation, not of the runner's step accounting.
+test('the worker publishes the live input command for every hand-stepped tick', async () => {
+  const { createSimTestHost } = await import('../src/testing/simTestHost.js');
+  const host = await createSimTestHost({ seed: 47 });
   try {
-    state.ui.docked = true;
-    const registry = createRegistry({ state, bus: createBus(), helpers: {} });
-    const runner = createSimulationRunner(state, registry);
-    const simTimeBefore = state.simTime;
-    const tickBefore = state.tick;
+    const before = host.state.tick;
+    const first = await host.send(1);
+    const second = await host.send(1);
+    assert.equal(first.stepsExecuted, 1);
+    assert.equal(second.stepsExecuted, 1);
+    assert.equal(host.state.tick, before + 2);
+    assert.equal(first.inputPublishes.length, 1);
+    assert.equal(second.inputPublishes.length, 1);
+    assert.equal(first.inputPublishes[0].actualTick, before + 1);
+    assert.equal(second.inputPublishes[0].actualTick, before + 2);
+    assert.ok(first.inputPublishes[0].input.actions, 'the published command carries the live action surface');
+    assert.notEqual(first.inputPublishes[0].input, second.inputPublishes[0].input, 'each tick ships a detached command');
+  } finally { host.dispose(); }
+});
 
-    runner.advance(LOOP_FIXED_DT, 1);
-
-    assert.equal(state.simTime, simTimeBefore, 'frozen step must not advance the simulation clock');
-    assert.equal(state.tick, tickBefore + 1, 'the consumed step still counts as a step');
-    assert.equal(runner.getDiagnostics().inputBoundaryErrorCount, 0);
-    const completed = {};
-    assert.equal(runner.consumeLatestCompletedTick(completed), 1);
-    assert.equal(completed.tick, tickBefore + 1);
-  } finally {
-    input.update = realUpdate;
-  }
+test('a stepped-but-frozen docked tick still publishes its input snapshot', async () => {
+  const { createSimTestHost } = await import('../src/testing/simTestHost.js');
+  const host = await createSimTestHost({ seed: 47 });
+  try {
+    host.state.ui.docked = true;
+    const before = { tick: host.state.tick, simTime: host.state.simTime };
+    const reply = await host.send(1);
+    assert.equal(reply.stepsExecuted, 1);
+    assert.equal(host.state.tick, before.tick + 1, 'the consumed step still counts as a step');
+    assert.equal(host.state.simTime, before.simTime, 'a frozen step must not advance the simulation clock');
+    assert.equal(reply.inputPublishes.length, 1, 'the consumed step still publishes its input snapshot');
+  } finally { host.dispose(); }
 });
 
 test('a captured reel axis reaches the projected tape frame instead of silently zeroing', () => {

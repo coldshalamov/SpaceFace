@@ -3,10 +3,7 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
-import {
-  LOOP_FIXED_DT,
-  createSimulationRunner,
-} from '../src/core/simulationRunner.js';
+import { LOOP_FIXED_DT } from '../src/core/loop.js';
 import { combat } from '../src/systems/combat.js';
 import { weapons } from '../src/systems/weapons.js';
 
@@ -110,54 +107,6 @@ function initWeapons(state, bus) {
       getEntity(id) { return state.entities.get(id); },
     },
   });
-}
-
-function createRunnerState() {
-  return {
-    accumulator: 0,
-    timeScale: 1,
-    tick: 0,
-    simTime: 0,
-    input: {
-      moveX: 0,
-      moveZ: 0,
-      turnIntent: 0,
-      aimWorld: { x: 0, z: 0 },
-      mouseNdc: { x: 0, y: 0 },
-      pointerScreen: { x: 0, y: 0, active: false },
-      actions: {},
-    },
-  };
-}
-
-function createRegistry(state, observed = []) {
-  return {
-    step(dt, tickBoundary) {
-      state.tick++;
-      state.simTime += dt;
-      tickBoundary.publishInputCommand(state.input, state.tick);
-      observed.push({ tick: state.tick, dt });
-    },
-  };
-}
-
-function bookkeeping(runner, state) {
-  const diag = runner.getDiagnostics();
-  const latest = {};
-  const pending = runner.getPendingCompletedTickCount();
-  // Do not consume — just copy diagnostics and a peek via pending count.
-  return {
-    tick: state.tick,
-    simTime: state.simTime,
-    timeScale: state.timeScale,
-    pending,
-    completedSequence: diag.completedSequence,
-    inputSequence: diag.inputSequence,
-    inputBoundaryCaptureCount: diag.inputBoundaryCaptureCount,
-    capturedCount: diag.inputCommandSnapshots && diag.inputCommandSnapshots.capturedCount,
-    consumedCount: diag.inputCommandSnapshots && diag.inputCommandSnapshots.consumedCount,
-    latestTick: latest.tick || 0,
-  };
 }
 
 test('debug:refillPlayer restores combat vitals and clears entity heat without changing maxima', () => {
@@ -275,67 +224,34 @@ test('debug:invulnerable is a no-op outside a live Lab session', () => {
   assert.equal(player._invulnUntil, 1);
 });
 
-test('stepOnce advances exactly one tick through the normal path and matches advance() bookkeeping', () => {
-  const observedAdvance = [];
-  const observedStep = [];
-  const stateAdvance = createRunnerState();
-  const stateStep = createRunnerState();
-  const runnerAdvance = createSimulationRunner(stateAdvance, createRegistry(stateAdvance, observedAdvance));
-  const runnerStep = createSimulationRunner(stateStep, createRegistry(stateStep, observedStep));
-
-  const once = runnerStep.stepOnce();
-  assert.equal(once, true);
-  assert.equal(stateStep.tick, 1);
-  assert.equal(stateStep.simTime, LOOP_FIXED_DT);
-  assert.equal(runnerStep.getPendingCompletedTickCount(), 1);
-  assert.equal(observedStep.length, 1);
-  assert.equal(observedStep[0].dt, LOOP_FIXED_DT);
-
-  runnerAdvance.advance(LOOP_FIXED_DT, 1);
-  assert.deepEqual(bookkeeping(runnerStep, stateStep), bookkeeping(runnerAdvance, stateAdvance));
-
-  const latestStep = {};
-  const latestAdvance = {};
-  assert.equal(runnerStep.consumeLatestCompletedTick(latestStep), 1);
-  assert.equal(runnerAdvance.consumeLatestCompletedTick(latestAdvance), 1);
-  assert.deepEqual(latestStep, latestAdvance);
-
-  assert.equal(runnerStep.stepOnce(), true);
-  runnerAdvance.advance(LOOP_FIXED_DT, 1);
-  assert.equal(stateStep.tick, 2);
-  assert.equal(stateAdvance.tick, 2);
-  assert.deepEqual(bookkeeping(runnerStep, stateStep), bookkeeping(runnerAdvance, stateAdvance));
+test('Lab Step advances exactly one worker tick and leaves the clock accumulator alone', async () => {
+  const { createSimTestHost } = await import('../src/testing/simTestHost.js');
+  const { createTimeEffects } = await import('../src/core/timeEffects.js');
+  const host = await createSimTestHost({ seed: 47 });
+  try {
+    createTimeEffects(host.state).set('ui:pause', { scale: 0 });
+    const before = { tick: host.state.tick, accumulator: host.state.accumulator };
+    const reply = await host.send(1);
+    assert.equal(reply.stepsExecuted, 1);
+    assert.equal(host.state.tick, before.tick + 1);
+    assert.equal(host.state.accumulator, before.accumulator, 'Lab Step must not touch the frame accumulator');
+    assert.equal(host.state.timeScale, 0, 'a player pause still holds while the single Lab step runs');
+  } finally { host.dispose(); }
 });
 
-test('two stepOnce calls advance tick by exactly 2 and publish two snapshots', () => {
-  const state = createRunnerState();
-  const runner = createSimulationRunner(state, createRegistry(state));
-  runner.stepOnce();
-  runner.stepOnce();
-  assert.equal(state.tick, 2);
-  assert.equal(runner.getPendingCompletedTickCount(), 2);
-  const diag = runner.getDiagnostics();
-  assert.equal(diag.completedSequence, 2);
-  assert.equal(diag.inputSequence, 2);
-  assert.equal(diag.inputBoundaryCaptureCount, 2);
-  assert.equal(diag.inputCommandSnapshots.capturedCount, 2);
-});
-
-test('stepOnce does not touch accumulator, timeScale, or emit through pause seams', () => {
-  const state = createRunnerState();
-  state.accumulator = LOOP_FIXED_DT * 0.375;
-  state.timeScale = 0;
-  const runner = createSimulationRunner(state, createRegistry(state));
-  runner.stepOnce();
-  assert.equal(state.tick, 1);
-  assert.equal(state.accumulator, LOOP_FIXED_DT * 0.375);
-  assert.equal(state.timeScale, 0);
-});
-
-test('stepOnce respects assertOpen', () => {
-  const state = createRunnerState();
-  const runner = createSimulationRunner(state, createRegistry(state));
-  runner.close();
-  assert.throws(() => runner.stepOnce(), /SimulationRunner is closed/);
-  assert.equal(state.tick, 0);
+test('two hand-stepped worker ticks advance tick by exactly 2 and publish two input snapshots', async () => {
+  const { createSimTestHost } = await import('../src/testing/simTestHost.js');
+  const host = await createSimTestHost({ seed: 47 });
+  try {
+    const before = host.state.tick;
+    const first = await host.send(1);
+    const second = await host.send(1);
+    assert.equal(first.stepsExecuted, 1);
+    assert.equal(second.stepsExecuted, 1);
+    assert.equal(host.state.tick, before + 2);
+    assert.equal(first.inputPublishes.length, 1);
+    assert.equal(second.inputPublishes.length, 1);
+    assert.equal(first.inputPublishes[0].actualTick, before + 1);
+    assert.equal(second.inputPublishes[0].actualTick, before + 2);
+  } finally { host.dispose(); }
 });

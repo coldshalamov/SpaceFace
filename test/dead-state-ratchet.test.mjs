@@ -2,7 +2,7 @@
 // (waste audit W2/W9, .devshots/waste-audit-2026-12-08.md).
 //
 // Three fields were written for an audience of nobody:
-//   - state.render.lastPresentedCallbackMs (src/core/presentationRunner.js, every presented frame)
+//   - state.render.lastPresentedCallbackMs (src/core/loop.js, every presented frame)
 //   - state.render.persistentSubmitUploads (src/render/renderer.js, every presented frame)
 //   - state.render.persistentSubmitLanes (src/render/renderer.js, every presented frame;
 //     its diagnostics() allocated a frozen object per frame)

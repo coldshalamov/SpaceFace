@@ -29,7 +29,7 @@ import {
   releaseParkedCanvasBacking,
   restoreParkedCanvasVisibility,
 } from '../src/render/windowCanvasParking.js';
-import { advanceFixedTimestep, LOOP_FIXED_DT } from '../src/core/simulationRunner.js';
+import { advanceFixedTimestep, LOOP_FIXED_DT } from '../src/core/loop.js';
 import {
   createRendererLifecycleBindings,
   receiptReportsContextLost,

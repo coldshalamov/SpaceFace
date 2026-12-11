@@ -8,7 +8,7 @@ import {
   LOOP_FIXED_DT,
   MAX_CATCHUP_STEPS,
   advanceFixedTimestep,
-} from '../src/core/simulationRunner.js';
+} from '../src/core/loop.js';
 import { runSession } from '../src/systems/runSession.js';
 
 function effectsFor(run) {

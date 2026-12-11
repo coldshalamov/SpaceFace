@@ -16,7 +16,7 @@ import {
   normalizeGameSpeed,
   readTimeEffectsRequests,
 } from '../src/core/timeEffects.js';
-import { advanceFixedTimestep, LOOP_FIXED_DT } from '../src/core/simulationRunner.js';
+import { advanceFixedTimestep, LOOP_FIXED_DT } from '../src/core/loop.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
 import { save } from '../src/save/saveSystem.js';
 import { settingsScreen } from '../src/ui/screens/settings.js';

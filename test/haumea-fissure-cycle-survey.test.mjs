@@ -174,7 +174,7 @@ test('earned fracture lead reaches a real neighboring target and settles exactly
 
 test('production scanner-before-machinery order accepts previous fixed-step admission, including catch-up',async()=>{
  const {PRODUCTION_UPDATE_ORDER,getSystemClock,SYSTEM_CLOCK}=await import('../src/runtime/authoritativeSystemManifest.js');
- const {LOOP_FIXED_DT}=await import('../src/core/simulationRunner.js');
+ const {LOOP_FIXED_DT}=await import('../src/core/loop.js');
  assert.equal(LOOP_FIXED_DT,1/60);assert.equal(getSystemClock('environmentalMachinery'),SYSTEM_CLOCK.TABLE);
  assert.ok(PRODUCTION_UPDATE_ORDER.indexOf('scanner')<PRODUCTION_UPDATE_ORDER.indexOf('environmentalMachinery'));
  const h=boot();try{

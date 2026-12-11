@@ -1,7 +1,7 @@
 // FIRST-UX-1 (doc 25 F3 / doc 24 F2.5): focus loss pauses the game in both modes and no
 // key, mouse button or pad control survives the blur as a held flight command.
 //
-// Scope: the REAL presentation lifecycle (src/core/presentationRunner.js, the owner of window
+// Scope: the REAL presentation lifecycle (src/core/loop.js, the owner of window
 // blur / native shell occlusion), the REAL input owner (src/systems/input.js, which owns the
 // held-control release), the REAL screen manager aggregate pause, and the REAL gamepad sampler.
 // Each case asserts the committed contract consumers read (state.timeScale + state.input.*),
@@ -208,6 +208,7 @@ function makeSession({ swarm = false } = {}) {
     get(name) { return name === 'input' ? host : null; },
   }, {
     simulationRunner: {
+      clockOwner: 'worker-local',
       fixedDt: LOOP_FIXED_DT,
       maxSteps: 4,
       advance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },

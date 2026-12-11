@@ -7,7 +7,7 @@ import {
   applyDomainPathUpdate, configureDomainMirroring, createDomainDiffer,
   DOMAIN_COLD_BYTES, DOMAIN_COLD_TICKS,
 } from '../scripts/lib/simReadModel.mjs';
-import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 
 test('the handoff seed requires the actual posting verdict and never fabricates a facade row', async () => {
   const source = readFileSync(new URL('../scripts/check-mission-accept-handoff-runtime.mjs', import.meta.url), 'utf8');
@@ -44,35 +44,6 @@ test('the handoff seed requires the actual posting verdict and never fabricates 
   }
 });
 
-test('the handoff seed uses the canonical main owner after worker fallback', async () => {
-  const source = readFileSync(new URL('../scripts/check-mission-accept-handoff-runtime.mjs', import.meta.url), 'utf8');
-  const start = source.indexOf('async () => {', source.indexOf('const seeded = await page.evaluate('));
-  const end = source.indexOf('\n  });', start);
-  assert.ok(start >= 0 && end > start);
-  for (const accepted of [true, false]) {
-    const boards = Object.freeze({});
-    let posted = 0;
-    const owner = { postBoardOffer(offer) {
-      posted++;
-      assert.equal(offer.stationId, 'station_helios');
-      return accepted ? { ok: true, offerId: offer.id } : { ok: false, reason: 'bad_offer' };
-    } };
-    const sf = { ctx: { simLane: 'main' },
-      state: { ui: { dockedStationId: 'station_helios' }, missions: { boards },
-        economy: { markets: { station_helios: { cmdty_ore_iron: {} } } } },
-      registry: { get(name) { assert.equal(name, 'missions'); return owner; } },
-      laneRpc() { assert.fail('main fallback must use its real owner instead of a worker-only RPC'); },
-      bus: { emit() { assert.fail('the seed cannot fabricate facade publication'); } },
-    };
-    const seed = runInNewContext(`(${source.slice(start, end)}\n})`, { window: { SF: sf } });
-    const result = await seed();
-    assert.equal(posted, 1);
-    assert.equal(result.ok, accepted);
-    assert.equal(result.rpc, null);
-    assert.deepEqual(Object.keys(boards), []);
-  }
-});
-
 test('a leaf invalidation is lazy, one-shot, and preserves signature equality', () => {
   configureDomainMirroring({});
   const differ = createDomainDiffer();
@@ -92,12 +63,12 @@ test('a leaf invalidation is lazy, one-shot, and preserves signature equality', 
 });
 
 test('paused mission settlement publishes receipts and reputation in its next reply', async () => {
-  const lane = createSimHost();
+  const host = await createSimTestHost({ seed: 47, boot: null,
+    initExtra: { scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url))) } });
+  const lane = host.lane;
   let directive = 0;
   const tick = async () => lane.tick({ tick: ++directive, steps: 0, commands: [] });
   try {
-    await lane.init({ profile: 'production', seed: 47,
-      scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url))) });
     const state = lane.host.state;
     const missions = lane.host.registry.get('missions');
     lane.host.registry.get('factions').newGame();
@@ -142,11 +113,13 @@ test('paused mission settlement publishes receipts and reputation in its next re
       assert.ok(published?.v?.receipts?.some(row => row.missionId === next.id && row.outcome === outcome),
         `${outcome} receipt publishes`);
     }
-  } finally { lane.shutdown(); }
+  } finally { host.dispose(); }
 });
 
 test('paused production board posts, external offers, and acceptance publish in their own reply', async () => {
-  const lane = createSimHost();
+  const host = await createSimTestHost({ seed: 47, boot: null,
+    initExtra: { scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url))) } });
+  const lane = host.lane;
   let directive = 0;
   const domains = new Map();
   const touched = new Set();
@@ -173,8 +146,7 @@ test('paused production board posts, external offers, and acceptance publish in 
   const ids = () => domains.get('missions').boards.station_helios.slots.map(offer => offer.id);
   const missionUpdate = reply => reply.domainUpdates.find(u => u.segs[0] === 'missions');
   try {
-    apply(await lane.init({ profile: 'production', seed: 47,
-      scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url))) }));
+    apply(await tick());
     const state = lane.host.state;
     const missions = lane.host.registry.get('missions');
     state.timeScale = 0;
@@ -243,7 +215,7 @@ test('paused production board posts, external offers, and acceptance publish in 
       cargo: JSON.stringify(state.player.cargo), credits: state.player.credits }, before,
     'zero-step handoffs preserve the paused clock, cargo, and wallet');
   } finally {
-    lane.shutdown();
+    host.dispose();
     assert.equal(lane.host.missionBoardMirrorUnsubscribe, null, 'host teardown releases board listeners');
   }
 });

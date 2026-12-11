@@ -42,7 +42,7 @@ function fixture({ cargoOpen = false, flight = false, simLane, connected = true 
     tick: 1, mode: 'paused', timeScale: 0, ui: { screenStack: ['settings'] },
     player: {}, entities: new Map(), settings: { controls: { gamepad: { enabled: true } } },
   };
-  const gamepad = createGamepad({ state, bus }, { connectionEvents: simLane !== 'worker' });
+  const gamepad = createGamepad({ state, bus }, { connectionEvents: false });
   const opened = [];
   const manager = {
     isOpen: () => state.ui.screenStack.length > 0,
@@ -62,11 +62,6 @@ function fixture({ cargoOpen = false, flight = false, simLane, connected = true 
   const ui = createUiInput({ state, bus, gamepad, simLane }, manager);
   const tick = () => {
     state.tick++;
-    // Main flight samples in the simulation input system before its UI update. The worker
-    // presentation owner samples locally inside ui.tick with connection events disabled.
-    if (simLane !== 'worker' && state.mode === 'flight' && state.timeScale > 0 && !manager.isOpen()) {
-      gamepad.tick(1 / 60, state);
-    }
     ui.tick(1 / 60);
   };
   tick();
@@ -88,51 +83,49 @@ function fixture({ cargoOpen = false, flight = false, simLane, connected = true 
   };
 }
 
-for (const simLane of ['main', 'worker']) {
-  test(`${simLane} flight relabels prompts on neutral controller hot-plug`, () => {
-    const f = fixture({ flight: true, simLane, connected: false });
-    try {
-      assert.equal(getPromptDevice(), 'kbm');
-      assert.equal(promptLabel('dock'), '[ E ]');
-      const lastActivity = f.gamepad.lastActiveSeq;
-      f.plug();
-      f.tick();
-      assert.equal(f.gamepad.isConnected(), true);
-      assert.equal(getPromptDevice(), 'gamepad');
-      assert.equal(promptLabel('dock'), '[ ↑ ]');
-      assert.equal(f.gamepad.lastActiveSeq, lastActivity);
-      assert.equal(f.gamepad.helmGestureEdge, false);
+test('worker flight relabels prompts on neutral controller hot-plug', () => {
+  const f = fixture({ flight: true, simLane: 'worker', connected: false });
+  try {
+    assert.equal(getPromptDevice(), 'kbm');
+    assert.equal(promptLabel('dock'), '[ E ]');
+    const lastActivity = f.gamepad.lastActiveSeq;
+    f.plug();
+    f.tick();
+    assert.equal(f.gamepad.isConnected(), true);
+    assert.equal(getPromptDevice(), 'gamepad');
+    assert.equal(promptLabel('dock'), '[ ↑ ]');
+    assert.equal(f.gamepad.lastActiveSeq, lastActivity);
+    assert.equal(f.gamepad.helmGestureEdge, false);
 
-      f.keyboard();
-      f.tick();
-      f.tick();
-      assert.equal(getPromptDevice(), 'kbm');
-      assert.equal(promptLabel('dock'), '[ E ]');
-    } finally { f.cleanup(); }
-  });
+    f.keyboard();
+    f.tick();
+    f.tick();
+    assert.equal(getPromptDevice(), 'kbm');
+    assert.equal(promptLabel('dock'), '[ E ]');
+  } finally { f.cleanup(); }
+});
 
-  test(`${simLane} flight pauses once when a controller is unplugged under thrust and fire`, () => {
-    const f = fixture({ flight: true, simLane });
-    let broadcasts = 0;
-    f.bus.on('gamepad:disconnected', () => { broadcasts++; });
-    try {
-      f.axis(0, 0.8);
-      f.button(7, true);
-      f.tick();
-      assert.ok(f.gamepad.axes.leftX > 0.5);
-      assert.equal(f.gamepad.actions.fire.held, true);
-      f.unplug();
-      f.tick();
-      assert.equal(f.gamepad.axes.leftX, 0);
-      assert.equal(f.gamepad.actions.fire.held, false);
-      assert.equal(broadcasts, simLane === 'main' ? 1 : 0);
-      assert.deepEqual(f.opened, ['pause']);
-      f.state.ui.screenStack.length = 0;
-      f.tick();
-      assert.deepEqual(f.opened, ['pause'], 'remaining disconnected does not pause again');
-    } finally { f.cleanup(); }
-  });
-}
+test('worker flight pauses once when a controller is unplugged under thrust and fire', () => {
+  const f = fixture({ flight: true, simLane: 'worker' });
+  let broadcasts = 0;
+  f.bus.on('gamepad:disconnected', () => { broadcasts++; });
+  try {
+    f.axis(0, 0.8);
+    f.button(7, true);
+    f.tick();
+    assert.ok(f.gamepad.axes.leftX > 0.5);
+    assert.equal(f.gamepad.actions.fire.held, true);
+    f.unplug();
+    f.tick();
+    assert.equal(f.gamepad.axes.leftX, 0);
+    assert.equal(f.gamepad.actions.fire.held, false);
+    assert.equal(broadcasts, 0);
+    assert.deepEqual(f.opened, ['pause']);
+    f.state.ui.screenStack.length = 0;
+    f.tick();
+    assert.deepEqual(f.opened, ['pause'], 'remaining disconnected does not pause again');
+  } finally { f.cleanup(); }
+});
 
 test('worker pad loss leaves explicit disable and existing flight holds alone', () => {
   for (const reason of ['initially absent', 'disabled', 'modal', 'flight veil', 'sector admission', 'context recovery']) {
@@ -170,7 +163,7 @@ test('the first sampled button during a rebind waits for release', () => {
 });
 
 test('Cargo owns Pad Back and Pad Accept has to focus the timed decision deliberately', () => {
-  const f = fixture({ cargoOpen: true });
+  const f = fixture({ cargoOpen: true, simLane: 'worker' });
   try {
     const seen = [];
     const button = (name, x, y = 20) => ({
