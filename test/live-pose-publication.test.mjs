@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
   createAsteroidInstancePool, disposeAsteroidInstancePool, registerAsteroidBaseLeaf, syncAsteroidInstancePool,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 import { render } from '../src/render/renderer.js';
 import { createSnapshotFence, packPresentationWorldToFence } from '../src/render/snapshotFence.js';

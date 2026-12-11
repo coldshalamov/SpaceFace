@@ -13,7 +13,7 @@ import {
   createAsteroidInstancePool,
   reserveAsteroidInstanceCapacity,
   warmAsteroidInstanceVariants,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 import { mulberry32 } from '../src/core/rng.js';
 import {
   ARRIVAL_ROSTER_MISS_PRESENTS,

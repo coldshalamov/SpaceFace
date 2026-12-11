@@ -46,7 +46,7 @@ export const BASE_ALLOW = {
   'partsLibrary.js': { wall: 'admission escalation throttles and load-cost measurement', sim: 'admission gate on the sim clock' },
   'trailerStaging.js': { sim: 'trailer capture staging tool' },
   // --- budgets, telemetry, throttles ---
-  'asteroidInstancePool.js': { wall: TELEMETRY },
+  'instanceLayer/instanceLayer.js': { wall: TELEMETRY },
   'asteroidInteriorPreview.js': { wall: 'dev-only asteroid interior lab, never on the player route' },
   'authoredMotion.js': { wall: 'warn-storm heartbeat; the clip clock is the WorldFrame' },
   'pipelineReadiness.js': { wall: 'frame-cost telemetry; film grain index is a screen-space post effect' },

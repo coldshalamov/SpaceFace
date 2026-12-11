@@ -55,7 +55,7 @@ import {
   asteroidInstanceMembership,
   createAsteroidInstancePool,
   registerAsteroidBaseLeaf,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 
 test('the Breakaway Fork keeps its mouth origin and unit scale during and after admission', async () => {
   const meta = JSON.parse(await readFile(new URL('../assets/ships/release/render-packages/breakaway-fork/render-package.json', import.meta.url)));

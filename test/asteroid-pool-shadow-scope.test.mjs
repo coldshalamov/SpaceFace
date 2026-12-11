@@ -6,7 +6,7 @@ import {
   disposeAsteroidInstancePool,
   registerAsteroidBaseLeaf,
   syncAsteroidInstancePool,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 
 const scene = new THREE.Scene();
 const pool = createAsteroidInstancePool(scene);

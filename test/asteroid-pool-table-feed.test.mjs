@@ -8,7 +8,7 @@ import { createRenderTable, createRenderTableWriter, setActiveRenderTable } from
 import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
 import {
   createAsteroidInstancePool, disposeAsteroidInstancePool, readAsteroidTablePosition, registerAsteroidBaseLeaf, syncAsteroidInstancePool,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 
 function rock(id, x, z) {
   return { id, occupantGeneration: 1, alive: true, type: 'asteroid', pos: { x, y: 0, z }, vel: { x: 0, z: 0 }, rot: 0, team: 0 };

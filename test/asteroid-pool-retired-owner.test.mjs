@@ -15,7 +15,7 @@ import {
   invalidateAsteroidInstancePool,
   registerAsteroidBaseLeaf,
   syncAsteroidInstancePool,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 
 function buildField(count = 40) {

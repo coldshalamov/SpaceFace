@@ -228,7 +228,7 @@ batch({
   worker: 'agy1 (factory file + captures in flight)',
   reviewer: 'multimodal image review (agy1) — per-type silhouette variety + lod2 far read',
   match: ({ id }) => id.startsWith('procedural-asteroid:'),
-  reps: () => ({ code: [codeEntry('src/render/visualFactory.js'), codeEntry('src/render/asteroidInstancePool.js'), codeEntry('src/render/rockSurfaceLibrary.js'), codeEntry('src/render/partsLibrary.js')] }),
+  reps: () => ({ code: [codeEntry('src/render/visualFactory.js'), codeEntry('src/render/instanceLayer/instanceLayer.js'), codeEntry('src/render/rockSurfaceLibrary.js'), codeEntry('src/render/partsLibrary.js')] }),
   commandFor: () => `${LOCK}node scripts/fleet-look.mjs --asteroids=ast_common_rock,ast_crystalline,ast_gas_cloud,ast_icy,ast_metallic,ast_rare_exotic --variants=0,1,2,3,4 --lods=lod0,lod2 --views=chase,close --out=${OUT_BASE}/asteroids-<date>  # run one type per invocation per agy1 sizing`,
 });
 

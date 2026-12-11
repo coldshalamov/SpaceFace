@@ -17,7 +17,7 @@ import {
   releaseAsteroidInstancesForEntity,
   resolveAsteroidInstanceEntityId,
   syncAsteroidInstancePool,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 import * as partsLibrary from '../src/render/partsLibrary.js';
 
 function meshFor(entity, { shadow = false, authored = false, asteroid = false } = {}) {

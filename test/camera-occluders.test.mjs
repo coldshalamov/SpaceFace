@@ -21,7 +21,7 @@ import {
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const RENDERER_SRC = readFileSync(join(ROOT, 'src/render/renderer.js'), 'utf8');
 const PARTS_SRC = readFileSync(join(ROOT, 'src/render/partsLibrary.js'), 'utf8');
-const POOL_SRC = readFileSync(join(ROOT, 'src/render/asteroidInstancePool.js'), 'utf8');
+const POOL_SRC = readFileSync(join(ROOT, 'src/render/instanceLayer/instanceLayer.js'), 'utf8');
 
 function makeRoot() {
   const root = new THREE.Group();

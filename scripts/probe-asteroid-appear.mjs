@@ -105,7 +105,7 @@ async function installAsteroidAppearProbe() {
   if (typeof renderer.renderBufferDirect !== 'function') {
     return { installed: false, reason: 'renderBufferDirect missing' };
   }
-  const poolModule = await import('/src/render/asteroidInstancePool.js');
+  const poolModule = await import('/src/render/instanceLayer/instanceLayer.js');
   const membership = poolModule.asteroidInstanceMembership;
   const detachModule = await import('/src/render/packageCpuDetach.js');
   const detachedGeometryUploadPending = detachModule.detachedGeometryUploadPending;

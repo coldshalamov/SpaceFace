@@ -29,7 +29,7 @@ import {
   disposeAsteroidInstancePool,
   registerAsteroidBaseLeaf,
   syncAsteroidInstancePool,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 import {
   KESTREL_MAIN_PLUME_RECIPE,
   KESTREL_RCS_RECIPE,

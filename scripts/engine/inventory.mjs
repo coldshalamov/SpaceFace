@@ -201,7 +201,7 @@ function heatOf(f, kind) {
 const ALL_CODE = allSrc.filter(isCode);
 const baseOf = (f) => basename(f, extname(f));
 const DUP_DEFS = [
-  { id: 'draw-batching', seeds: ['rigidOpaqueBatch', 'scenarioPropBatching', 'asteroidInstancePool', 'foundryStaticIndexPrefix', 'creditChipBatch', 'compiledWorldDrawCommands'],
+  { id: 'draw-batching', seeds: ['rigidOpaqueBatch', 'scenarioPropBatching', 'instanceLayer', 'foundryStaticIndexPrefix', 'creditChipBatch', 'compiledWorldDrawCommands'],
     ext: /batch|instanc|drawcommand|pool/i, dirs: /^src\/(render|presentation|runtime|core|sim)\// },
   { id: 'readiness-admission', seeds: ['residencyManager', 'pipelineReadiness', 'asyncAdmission', 'authoredAdmissionPolicy', 'flightReadySet', 'openingAdmission'],
     ext: /admission|readiness|residency|flightready|prewarm/i, dirs: /^src\/(render|presentation|runtime|core)\// },

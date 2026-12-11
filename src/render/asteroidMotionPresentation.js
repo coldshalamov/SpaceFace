@@ -26,7 +26,7 @@
 import * as THREE from 'three';
 import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
 
-import { invalidateAsteroidInstancePool, registerAsteroidBaseLeaf, releaseAsteroidInstancesForEntity } from './asteroidInstancePool.js';
+import { invalidateAsteroidInstancePool, registerAsteroidBaseLeaf, releaseAsteroidInstancesForEntity } from './instanceLayer/instanceLayer.js';
 import { syncOpticCellSkin } from './opticCellPresentation.js';
 
 function hashId(id) {

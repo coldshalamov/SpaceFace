@@ -308,7 +308,7 @@ import {
   collectAsteroidInstancePoolLeafResources,
   warmAsteroidInstanceKeys,
   warmAsteroidInstanceVariants,
-} from './asteroidInstancePool.js';
+} from './instanceLayer/instanceLayer.js';
 import { createCreditChipBatch } from './creditChipBatch.js';
 import { createScrapClearFlight } from './scrapClearFlight.js';
 import { clearFoundryTapPreparation } from './foundryTapPreparation.js';

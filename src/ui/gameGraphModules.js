@@ -1244,7 +1244,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/trailTexture.js",
   "../render/engineTrailSurfaces.js",
   "../render/particleShards.js",
-  "../render/asteroidInstancePool.js",
+  "../render/instanceLayer/instanceLayer.js",
   "../render/asteroidMotionPresentation.js",
   "../render/pickupMotionPresentation.js",
   "../render/broodPresentation.js",

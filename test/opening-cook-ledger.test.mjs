@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import * as THREE from 'three';
 
-import { createAsteroidInstancePool, warmAsteroidInstanceKeys, warmAsteroidInstanceVariants } from '../src/render/asteroidInstancePool.js';
+import { createAsteroidInstancePool, warmAsteroidInstanceKeys, warmAsteroidInstanceVariants } from '../src/render/instanceLayer/instanceLayer.js';
 import { render as renderSystem } from '../src/render/renderer.js';
 import { holdStaticBatchGeometry } from '../src/render/staticBatchGeometryCache.js';
 import {

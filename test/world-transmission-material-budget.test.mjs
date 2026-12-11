@@ -7,7 +7,7 @@ import {
   OPTIC_DETAILS_USERDATA_KEY,
 } from '../src/render/opticCellPresentation.js';
 import { makeCanopyMaterial } from '../src/render/assetLoader.js';
-import { createAsteroidInstancePool, registerAsteroidBaseLeaf } from '../src/render/asteroidInstancePool.js';
+import { createAsteroidInstancePool, registerAsteroidBaseLeaf } from '../src/render/instanceLayer/instanceLayer.js';
 
 // CPU material construction uses the same canvas shim as the factory's focused tests;
 // pixels/GPU appearance remain the pilot's separate check.

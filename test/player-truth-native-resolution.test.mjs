@@ -9,7 +9,7 @@ import {
   disposeAsteroidInstancePool,
   registerAsteroidBaseLeaf,
   syncAsteroidInstancePool,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 import { checkBackdrop } from '../scripts/player-truth/checks.mjs';
 
 function fixture({ width = 200, height = 120, cssWidth = 200, cssHeight = 120,

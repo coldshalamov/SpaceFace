@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { createAsteroidInstancePool, registerAsteroidBaseLeaf, syncAsteroidInstancePool } from '../src/render/asteroidInstancePool.js';
+import { createAsteroidInstancePool, registerAsteroidBaseLeaf, syncAsteroidInstancePool } from '../src/render/instanceLayer/instanceLayer.js';
 
 function makeCommonRock(id, variant, geometry, material) {
   const root = new THREE.Group();

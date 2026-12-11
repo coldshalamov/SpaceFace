@@ -13,7 +13,7 @@ import {
   releaseAsteroidInstancesForEntity,
   resolveAsteroidInstanceEntityId,
   syncAsteroidInstancePool,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 
 const scene = new THREE.Scene();
 const pool = createAsteroidInstancePool(scene);
@@ -155,7 +155,7 @@ syncAsteroidInstancePool(pool, { camera: viewCamera, shadowCamera });
 
 const visualFactorySource = readFileSync(new URL('../src/render/visualFactory.js', import.meta.url), 'utf8');
 const rendererSource = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-const poolSource = readFileSync(new URL('../src/render/asteroidInstancePool.js', import.meta.url), 'utf8');
+const poolSource = readFileSync(new URL('../src/render/instanceLayer/instanceLayer.js', import.meta.url), 'utf8');
 assert.match(visualFactorySource, /asteroidInstanceBody = mesh/);
 assert.match(rendererSource, /syncAsteroidInstancePool\(this\._asteroidInstancePool,/);
 assert.match(rendererSource, /isBorrowedAsteroidInstanceResource/);

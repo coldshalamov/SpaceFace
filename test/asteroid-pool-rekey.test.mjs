@@ -9,7 +9,7 @@ import {
   rekeyAsteroidInstanceEntity,
   releaseAsteroidInstancesForEntity,
   syncAsteroidInstancePool,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 import { makeEntity, stampOccupantGeneration } from '../src/core/entity.js';
 import { createPersistentSubmitLanes, SUBMIT_LANE } from '../src/render/persistentSubmitLanes.js';
 import { stampGeometryGpuResident } from '../src/render/residencyManager.js';

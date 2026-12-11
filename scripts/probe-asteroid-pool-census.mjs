@@ -32,7 +32,7 @@ import {
   syncAsteroidInstancePool,
   warmAsteroidInstanceKeys,
   warmAsteroidInstanceVariants,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 
 // Matches OPTIC_MATERIALS in src/combat/opticField.js (typeId + tint per kind).
 const OPTIC = {
@@ -138,7 +138,7 @@ console.log('BEFORE draws for these leaves:', adoptedLeaves + directLeaves,
 // Reskin migration: flip 5 diamonds to spent through the real seam — body + facet
 // records must move to the swapped material's buckets.
 const { syncOpticCellSkin } = await import('../src/render/opticCellPresentation.js');
-const { releaseAsteroidInstancesForEntity } = await import('../src/render/asteroidInstancePool.js');
+const { releaseAsteroidInstancesForEntity } = await import('../src/render/instanceLayer/instanceLayer.js');
 let migrated = 0;
 for (const e of specs.filter((s) => s.data.opticMaterial === 'diamond').slice(0, 5)) {
   e.data.opticMaterial = 'spent';

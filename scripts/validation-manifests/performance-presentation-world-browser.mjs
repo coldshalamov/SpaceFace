@@ -54,7 +54,7 @@ const PRODUCTION_PATHS = Object.freeze([
   'src/core/coordinates.js',
   'src/core/perfRuntime.js',
   'src/core/presentationJournal.js',
-  'src/render/asteroidInstancePool.js',
+  'src/render/instanceLayer/instanceLayer.js',
   'src/render/camera.js',
   'src/render/canopyMaterialPolicy.js',
   'src/render/dynamicBufferRanges.js',

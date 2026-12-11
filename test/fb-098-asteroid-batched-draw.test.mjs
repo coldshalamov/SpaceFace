@@ -16,7 +16,7 @@ import {
   registerAsteroidBaseLeaf,
   releaseAsteroidInstancesForEntity,
   syncAsteroidInstancePool,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 
 test('seventy rocks of the asteroid archetype draw as instanced batches, not seventy meshes', () => {
   const scene = new THREE.Scene();

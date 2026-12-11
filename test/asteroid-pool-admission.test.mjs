@@ -10,7 +10,7 @@ import {
   releaseAsteroidInstancesForEntity,
   resolveAsteroidInstanceEntityId,
   syncAsteroidInstancePool,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 
 const RENDERER_SOURCE = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 

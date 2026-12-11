@@ -14,7 +14,7 @@ import {
   createAsteroidInstancePool,
   registerAsteroidBaseLeaf,
   reserveAsteroidInstanceCapacity,
-} from '../src/render/asteroidInstancePool.js';
+} from '../src/render/instanceLayer/instanceLayer.js';
 
 const RENDERER_SOURCE = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 const ROSTER = 500; // Ceres-scale census: 5 variants × 100 rocks — past the 64-slot birth capacity
