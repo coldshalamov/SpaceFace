@@ -46,3 +46,6 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 ## Changed approach
 
 12-10 23:55 (Manager P, terra, 3 min, nothing committed): the job as written builds a store with no producer ("job 13 adds it") and the old entity path dies in job 14, so under the wired-in gate it cannot land alone: weapons.js spawn, projectileFlight hit resolution and projectileDrawFrames all still read projectile entities. Needs a lead call: either merge 11-14c into ONE end-to-end job (store, spawn, sweep, draw, old path deleted; about 180 minutes, builder plus one refutation), or make job 11 land the store with the PLAIN-BOLT spawn path moved and the entity path kept only for non-plain projectiles. Do not rerun as written.
+
+## Lead call, run as ONE chain (12-11, Manager P2)
+Jobs 11, 12, 13, 14 run back to back as one chain by consecutive builders. Review and the wired-in gate apply at the END of 14 (plain bolts and lasers spawn as store rows, fly, sweep and are read from the store; the entity bolt path is deleted). Jobs 11 to 13 commit as they finish but are not judged alone: if the chain cannot finish, ALL of its commits are reverted. 14 no longer depends on 17 (AI doctrine): perception.js only needs to read bolts from the table. 14b and 14c follow if time allows.

@@ -6160,8 +6160,7 @@
     ],
     "dependsOn": [
       "fh2-engine-sim-13",
-      "fh2-engine-sim-07",
-      "fh2-engine-sim-17"
+      "fh2-engine-sim-07"
     ],
     "budgetMin": 80,
     "wave": 2,
