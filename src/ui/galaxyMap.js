@@ -102,14 +102,14 @@ import { resolveWaypointPresentationEntity, resolveWaypointPresentationPosition,
 import { sectorLawProfile } from './securityReadout.js';
 import { causeFor } from './causeLedger.js';
 import { uniqueWreckMapReadouts } from './uniqueWreckMapLayer.js';
-import { frontierRumorMapReadouts, frontierRumorMapTarget, frontierRumorCorroborations } from './frontierRumorMapLayer.js';
-import { laneChatterForZone } from './laneChatterMapLayer.js';
+import { frontierRumorMapReadouts, frontierRumorMapTarget, frontierRumorCorroborations } from './chart/chartLayers.js';
+import { laneChatterForZone } from './chart/chartLayers.js';
 import { vestaOreCacheMapReadouts, vestaOreCacheMapTarget } from './vestaOreCacheMapLayer.js';
 import { pallasHiddenCacheMapReadouts, pallasHiddenCacheMapTarget } from './pallasHiddenCacheMapLayer.js';
 import { worldSiteMapMarkers } from './worldSiteMapLayer.js';
 import { getCounterweightCircuitMapMarkers } from '../features/counterweightCircuit/readModel.js';
 import { getBreakwaterSpurMapMarkers } from '../features/breakwaterSpur/readModel.js';
-import { getSwitchbackMapMarkers } from '../features/convoyRaid/mapMarkers.js';
+import { getSwitchbackMapMarkers } from './chart/chartLayers.js';
 import { ceresArrivalChartTarget, ceresArrivalMapTarget } from '../story/ceresArrivalStory.js';
 import { orrinWitnessMapTarget } from '../data/orrinWitnessCase.js';
 import { sectorExplorationProgress } from '../world/explorationJournal.js';

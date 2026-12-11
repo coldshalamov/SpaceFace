@@ -12,7 +12,7 @@ import { readRaceRecords, raceRecordKey, normalizeSteeringView, preferredSteerin
 import { armRacingContract, stageRacingLaunch } from '../racingLaunch.js';
 import { setSteeringView, lastRacingResult } from '../racingControls.js';
 import { BINDINGS } from '../bindings.js';
-import { createRacingMap, formatRaceTime } from '../racingMap.js';
+import { createRacingMap, formatRaceTime } from '../chart/chartLayers.js';
 import { formatDistance } from '../units.js';
 import { DEFAULT_STARTER_ID, NEW_GAME_STARTERS } from '../../data/newGameDefaults.js';
 import { RACING_DRIVES } from '../../data/racingLoadouts.js';

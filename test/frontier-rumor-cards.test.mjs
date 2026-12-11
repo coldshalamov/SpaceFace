@@ -11,7 +11,7 @@ import {
 } from '../src/data/frontierRumors.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { world } from '../src/systems/world.js';
-import { frontierRumorMapReadouts } from '../src/ui/frontierRumorMapLayer.js';
+import { frontierRumorMapReadouts } from '../src/ui/chart/chartLayers.js';
 
 const STATION_IDS = SECTORS.flatMap((sector) => (sector.stations || []).map((station) => station.id));
 const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));

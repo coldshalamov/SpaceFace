@@ -126,7 +126,7 @@ test('each chart layer draws at its band and not outside it, through the live mo
   const { model, rock, wreck, hostileTraffic } = seededChart();
 
   assert.deepEqual(CHART_LAYERS.map((l) => l.id), [
-    'terrain', 'contamination', 'faction-fronts', 'rock-fields', 'stations', 'hazards', 'wrecks-pickups', 'traffic', 'contacts',
+    'terrain', 'contamination', 'faction-fronts', 'rock-fields', 'stations', 'hazards', 'wrecks-pickups', 'traffic', 'contacts', 'rumours', 'lane-chatter', 'convoy-raids', 'race-gates',
   ]);
 
   // Band from the camera zoom alone (system / mid / local), as the view passes it.

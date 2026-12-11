@@ -5,7 +5,7 @@ import { injectDeckplate } from './deckplate/index.js';
 import { BINDINGS, promptLabel } from './bindings.js';
 import { readRacingCoach } from './racingCoach.js';
 import { toggleSteeringView, rememberRacingResult } from './racingControls.js';
-import { createRacingMap, formatRaceTime } from './racingMap.js';
+import { createRacingMap, formatRaceTime } from './chart/chartLayers.js';
 import { finishRacingCupHeat, releaseRacingCupHeat, recordRaceMeeting } from '../systems/racingCareer.js';
 import { isRunSealed } from '../core/runSeal.js';
 import { applyWorldObjectSelection } from './worldObjectInteraction.js';
