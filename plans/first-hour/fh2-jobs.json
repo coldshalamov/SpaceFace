@@ -16042,7 +16042,8 @@
     "kind": "fix",
     "brief": "plans/first-hour/briefs/fh2-wire-live-sector-cook-fixture.md",
     "files": [
-      "test/live-sector-cook-owner-runtime.test.mjs"
+      "test/live-sector-cook-owner-runtime.test.mjs",
+      "test/post-opening-pipeline-admission.test.mjs"
     ],
     "dependsOn": [],
     "budgetMin": 25,

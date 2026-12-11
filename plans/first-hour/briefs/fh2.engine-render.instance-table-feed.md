@@ -67,3 +67,6 @@ Fourth terra stop (4.2 min, no code). New fact: rocks are already instanced by s
 ## Changed approach (5, 12-11 lead call, BINDING) — THIS JOB IS NOW (a0) ONLY
 
 The lead approved the (a0)/(a1) split. Scope of this job: feed the existing `src/render/asteroidInstancePool.js` from the render table through `tableFeed.js` (poses read through `presented()`), so the pool is the render half of the instance layer for rocks. The ownership flag is set for rocks and the per-entity mesh updates for rocks are deleted in the same change. There is never a double render: the pool is the one system drawing instanced rocks at this commit. Folding the pool into `instanceLayer.js` and deleting it is job `fh2-engine-render-instance-table-feed-a1`. Files now also include src/render/asteroidInstancePool.js. Culling/compaction beyond the pool's existing per-rock culling is `-b`. Landing (a0) alone is DONE for this job id.
+
+## Note (12-11 R3): leanBodies.js is gone
+`fh2-wire-bodies-lean-default` (f502c11cc98) took the delete branch: `leanBodies.js`, `BODIES_LEAN_DEFAULT` and the renderer walks are deleted; `instanceLayer.js` stays. Build a0 on `instanceLayer.js`, `tableFeed.js` and `asteroidInstancePool.js` only; ignore any leanBodies references above. Create the layer where the pool is created in renderer.js.
