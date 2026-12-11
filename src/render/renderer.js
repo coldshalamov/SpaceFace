@@ -276,7 +276,7 @@ import {
 } from './partsLibrary.js';
 import { entityIsMissionCritical, entityRequiresAuthoredPresentation, hasExplicitAuthoredPayloadPresentation,
   PRESENTATION_ADMISSION, setPresentationAdmission } from '../core/presentationAdmission.js';
-import { WHOLE_SHIP_LOD_RUNTIME_DEMOTION, isOrdinaryLodShip } from './wholeShipLodPolicy.js';
+import { WHOLE_SHIP_LOD_RUNTIME_DEMOTION, shipMayStepDown } from './wholeShipLodPolicy.js';
 import { scriptedOnboardingRosterRows } from './scriptedOnboardingRoster.js';
 import { aceById, escalatedStyleFromMemory, returnCrewForAce, stanceForRecord, styleLoadoutForAce } from '../data/namedAces.js';
 import { ROCK_BODIES } from '../data/rockSubstances.js';
@@ -8779,7 +8779,7 @@ export function warmHullFilesForSpecs(specs) {
     const family = visual.lodFamily;
     // The cold stand-in can use LOD2. LOD1 is only selected by the ordinary hostile controller.
     const siblings = WHOLE_SHIP_LOD_RUNTIME_DEMOTION === true
-      && isOrdinaryLodShip(spec)
+      && shipMayStepDown(spec)
       ? [family && family.lod1, family && family.lod2]
       : [family && family.lod2];
     for (const sibling of siblings) {
@@ -29624,7 +29624,7 @@ export const render = {
           : cullRadius;
         const shipFamily = typeName === 'ship' && userData.wholeShipLodFamilyInstalled === true;
         const sampledShip = typeName === 'ship' && !!entity && !isPlayer
-          && posed && isOrdinaryLodShip(entity);
+          && posed && shipMayStepDown(entity);
         const projectedPx = shipFamily && !posed ? Infinity : (shipFamily || sampledShip) ? projectedShipDiameterPx(
           mesh.position, shipLodSphereRadius(entity?.radius, lodRadius), this.cam && this.cam.obj, this.viewport,
         ) : presentedLodWidthPx(
@@ -29664,7 +29664,7 @@ export const render = {
           // flips which leaves are shown; no sibling body is loaded.
           const inFileTiers = !shipFamily && sampledShip && userData.inFileShipTiers === true;
           const shipTiered = shipFamily || inFileTiers;
-          const protectedShip = shipTiered && (isPlayer || !isOrdinaryLodShip(entity)
+          const protectedShip = shipTiered && (isPlayer || !shipMayStepDown(entity)
             || entityIsMissionCritical(entity, this.state));
           if (shipTiered && !userData.shipLodSelection) userData.shipLodSelection = createShipLodState(userData.wholeShipLodActiveLevel);
           const desiredLod = shipTiered
