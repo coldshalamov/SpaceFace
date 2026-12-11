@@ -7403,6 +7403,7 @@
   },
   {
     "id": "fh2-engine-render-pace-assist-look",
+    "claim": "CX-codex-manager-render",
     "title": "Pace assist has a look and a sound",
     "area": "engine-render",
     "side": "look",
