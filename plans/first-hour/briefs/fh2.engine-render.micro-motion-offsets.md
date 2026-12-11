@@ -44,3 +44,6 @@ The asteroid motion and pool composition are fh2-engine-render-micro-motion-offs
 
 Projectile pose composition is fh2-engine-render-micro-motion-offsets-projectiles. This remaining job covers pickup and ordnance after that slice; the credit-chip batch remains the pickup's existing owner.
 
+
+Ordnance pose composition is fh2-engine-render-micro-motion-offsets-ordnance. This remaining job covers pickup and its existing credit-chip batch after that slice.
+

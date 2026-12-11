@@ -7409,6 +7409,37 @@
     "claim": "CX-codex-manager-render"
   },
   {
+    "id": "fh2-engine-render-micro-motion-offsets-ordnance",
+    "title": "Ordnance motion is composed from a pose record",
+    "area": "engine-render",
+    "side": "feel",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.micro-motion-offsets-ordnance.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/ordnanceMotionPresentation.js",
+      "src/render/instanceLayer/poseOffsets.js",
+      "src/render/renderer.js",
+      "test/ordnance-motion-presentation.test.mjs",
+      "test/pose-offsets.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-instance-table-feed-a1",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench",
+      "fh2-engine-render-micro-motion-offsets-rocks",
+      "fh2-engine-render-micro-motion-offsets-projectiles"
+    ],
+    "budgetMin": 90,
+    "wave": 2,
+    "playerValue": 2,
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b",
+    "claim": "CX-codex-manager-render"
+  },
+  {
     "id": "fh2-engine-render-micro-motion-offsets",
     "title": "Rock, pickup and ordnance motion written as pose offsets the instance layer composes (ships follow in -ships)",
     "area": "engine-render",
@@ -7432,7 +7463,8 @@
       "fh2-perf-frame-bench",
       "fh2-perf-main-lane-bench",
       "fh2-engine-render-micro-motion-offsets-rocks",
-      "fh2-engine-render-micro-motion-offsets-projectiles"
+      "fh2-engine-render-micro-motion-offsets-projectiles",
+      "fh2-engine-render-micro-motion-offsets-ordnance"
     ],
     "budgetMin": 90,
     "wave": 2,
