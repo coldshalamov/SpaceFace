@@ -45,6 +45,7 @@ function liveRun(state) {
 export function resetKillReplay() {
   ring.count = 0;
   ring.head = 0;
+  replayTailBuilds = 0;
 }
 
 function pushSample(px, pz, bx, bz) {
@@ -57,7 +58,13 @@ function pushSample(px, pz, bx, bz) {
   if (ring.count < CAP) ring.count += 1;
 }
 
+let replayTailBuilds = 0;
+
+/** Number of object-list builds since the last ring reset. */
+export function killReplayTailBuildCount() { return replayTailBuilds; }
+
 function samplesFromRing() {
+  replayTailBuilds += 1;
   const n = ring.count;
   const out = new Array(n);
   const start = ring.count < CAP ? 0 : ring.head;
