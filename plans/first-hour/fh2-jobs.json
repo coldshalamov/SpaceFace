@@ -16135,8 +16135,31 @@
     "perfStage": 4
   },
   {
+    "id": "fh2-perf-save-write-off-main-tx-a",
+    "title": "The worker store rotates a generation and hands back a verified pointer",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-save-write-off-main-tx-a.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/save/saveBlobStore.js",
+      "src/save/saveWorker.js",
+      "test/save-pointer-rotate.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-save-write-off-main-store"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3,
+    "perfStage": 4
+  },
+  {
     "id": "fh2-perf-save-write-off-main-tx",
-    "title": "Autosave rotation is one worker transaction",
+    "title": "Autosave rotation flips one pointer record; boot reads it (slice 2: wiring)",
     "area": "engine-sim",
     "side": "backend",
     "kind": "rebuild",
@@ -16150,7 +16173,8 @@
       "test/save-write-off-main.test.mjs"
     ],
     "dependsOn": [
-      "fh2-perf-save-write-off-main-store"
+      "fh2-perf-save-write-off-main-store",
+      "fh2-perf-save-write-off-main-tx-a"
     ],
     "budgetMin": 80,
     "wave": 3,

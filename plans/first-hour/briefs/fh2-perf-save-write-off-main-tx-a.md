@@ -1,0 +1,10 @@
+# fh2-perf-save-write-off-main-tx-a: the worker store can rotate a generation and hand back a verified pointer (slice 1 of save-write-off-main-tx)
+
+**Lane:** sim. **Budget:** 60 minutes. **Risk tier:** 3. Terra stopped twice on the whole tx job with no code, so it is split. This slice touches only `src/save/saveBlobStore.js` and the worker in `src/save/saveWorker.js`; it does NOT touch `saveSystem.js` (slice B, `fh2-perf-save-write-off-main-tx`, wires it).
+
+## The work (implement now)
+1. Worker message `rotate` in saveWorker.js: input `{slot, bytes (transferred gzipped ArrayBuffer), prevGeneration}`. In ONE IndexedDB transaction: shift primary to recovery and recovery to older, write the new body as the next generation, read it back and compute sha256, then return the receipt `{ok, slot, generation, sha256, bytes}`. Skip (receipt `{ok:true, unchanged:true}`) when bytes equal the current primary. On any failure the transaction aborts and the previous generations are intact (receipt `{ok:false, reason}`).
+2. Worker message `loadByPointer`: input `{slot, generation, sha256}` returns the body only if that generation exists and its sha256 matches; otherwise `{ok:false}`.
+3. In saveBlobStore.js expose `rotateGeneration(slot, bytes)` and `loadGeneration(slot, pointer)` promise wrappers on the store object `createSaveBlobStore` returns (same worker plumbing as the existing mirror calls), plus pure helpers `makePointer(receipt)` / `parsePointer(raw)` for the small localStorage record `{generation, sha256, bytes, slot}` (key `sf.savepointer.v1.<slot>`; nothing writes it yet).
+4. Tests through the live worker/store with a fake IndexedDB the existing save-blob tests already use: rotate then loadByPointer round-trips; a corrupted body fails the sha check; an aborted transaction leaves the previous generation loadable; identical bytes report unchanged.
+No saveSystem changes, no behaviour change on the default launch yet (slice B wires it; this slice lands as PARTIAL with that follow-up).
