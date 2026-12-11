@@ -34,8 +34,11 @@ export const FOURTH_TOLL = Object.freeze({
   slotGapWu: 130,           // spacing between queue slots, front slot nearest the bar
   frontSlotWu: 150,         // the front queue slot sits this far short of the bar
   exitWu: 950,              // where a crossed hauler is headed when it clears the bar
-  pylonSideWu: 150,         // pylons astride the lane draw the gate corridor
-  barTravelWu: 90,          // how far the bar slides aside when the gate opens
+  pylonSideWu: 86,          // pylons astride the lane draw the gate corridor
+  barSegmentGapWu: 27,      // spacing along the lane across the bar (just beyond touching)
+  barSegmentRadiusWu: 13,   // one toll-gate wreck body link; plates overlap, bodies do not
+  pylonRadiusWu: 15,        // gate pylons are wreck bodies too, not lane beacons
+  barTravelWu: 115,         // how far the bar slides aside when the gate opens — clear of the lane
   barOpenS: 2.5,            // full slide time for the bar
   repPaidMts: 1,            // the warden logs a clean payer
 });
@@ -65,6 +68,7 @@ function holdAt(ent, live, now, reason) {
     },
     roe: RulesOfEngagement.HOLD_FIRE,
   });
+  flyPassive(ent);
 }
 
 /** A hull with a destination: along the lane, through the gate, or up one queue slot. */
@@ -80,6 +84,18 @@ function transitTo(ent, live, now, anchor, reason) {
     },
     roe: RulesOfEngagement.HOLD_FIRE,
   });
+  flyPassive(ent);
+}
+
+/**
+ * These hulls are passive (they never fight — hold_fire stands), but passive hulls are
+ * skipped by the tactical helm unless they may maneuver, which is why a bare TRANSIT
+ * doctrine left the queue frozen in place. Explicit passive navigation, the vignette
+ * contract: the helm flies them, engagement authority still says no.
+ */
+function flyPassive(ent) {
+  const ai = ent && ent.data && ent.data.ai;
+  if (ai) ai.allowPassiveManeuver = true;
 }
 
 /** A hull whose story is settled keeps living in the world past the resolve sweep. */
@@ -116,6 +132,14 @@ function alongOf(w, pos) {
   return dx * w.u.x + dz * w.u.z;
 }
 
+/** Every wreck segment of the bar, with the lateral offset it parks at when shut. */
+function gateSegments(state, w) {
+  const segs = Array.isArray(w.gateSegments) ? w.gateSegments : [];
+  return segs
+    .map((seg) => ({ ent: entityById(state, seg.id), offset: seg.offset }))
+    .filter((seg) => seg.ent);
+}
+
 function settle(d, live, state, outcome) {
   const w = live.data && live.data.fourthToll;
   if (!w || w.settled || live.phase === 'done') return;
@@ -130,18 +154,48 @@ function settle(d, live, state, outcome) {
   if (outcome === 'paid') {
     d.rep(WARDEN_FACTION, FOURTH_TOLL.repPaidMts, 'the_fourth_toll_paid');
     label(bar, 'TOLL GATE — OPEN, LANE CLEAR');
-    if (alive(bar)) releaseProp(live, w.gateId);
     label(warden, 'GATE WARDEN — TOLL PAID, LANE OPEN');
     for (const ship of cast) label(ship, 'TOLL QUEUE — STILL WAITING AT THE SHUT GATE');
   } else if (outcome === 'waited_through') {
     label(bar, 'TOLL GATE — OPEN, LANE CLEAR');
-    if (alive(bar)) releaseProp(live, w.gateId);
     label(warden, 'GATE WARDEN — QUEUE WAITED THROUGH, LANE OPEN');
     for (const ship of cast) label(ship, 'TOLL QUEUE — STILL WAITING AT THE GATE');
-  } else { // left — refused or untouched: the bar never moved, and the line stands
-    label(bar, `TOLL GATE — SHUT, TOLL ${FOURTH_TOLL.feeCr} CR`);
+  } else { // left — refused or untouched: the bar returns shut across the lane and stays there
+    w.barProgress = 0;
+    for (const seg of gateSegments(state, w)) {
+      seg.ent.pos = {
+        x: w.post.x + w.n.x * seg.offset,
+        z: w.post.z + w.n.z * seg.offset,
+      };
+      label(seg.ent, seg.ent.id === w.gateId
+        ? `TOLL GATE — SHUT, TOLL ${FOURTH_TOLL.feeCr} CR`
+        : 'TOLL GATE BAR — SHUT');
+    }
+    // A hauler caught mid-crossing short of the bar holds there; one already through
+    // keeps its transit and flies on. Either way the shut bar is the visible consequence.
+    const crossing = w.crossingId != null ? entityById(state, w.crossingId) : null;
+    if (crossing && alive(crossing) && alongOf(w, crossing.pos) < 0) {
+      holdAt(crossing, live, d.now(), 'the_fourth_toll:gate_shut_hold');
+    }
     label(warden, 'GATE WARDEN — GATE STAYS SHUT');
-    for (const ship of cast) label(ship, 'TOLL QUEUE — GATE STAYS SHUT');
+    for (const ship of cast) {
+      const through = ship === crossing && alongOf(w, ship.pos) >= 0;
+      label(ship, through ? 'TOLL QUEUE — PAID, THROUGH THE GATE' : 'TOLL QUEUE — GATE STAYS SHUT');
+    }
+  }
+
+  // The gate is world furniture, not encounter dressing: bar segments and pylons leave
+  // live.propIds on every outcome, so resolve's 45 s despawn sweep never erases the post
+  // (paid open, waited open, or refused shut) from under the pilot who just read it.
+  for (const seg of gateSegments(state, w)) {
+    seg.ent.vel = { x: 0, z: 0 };
+    releaseProp(live, seg.ent.id);
+  }
+  if (w.gateId != null) releaseProp(live, w.gateId);
+  for (const id of w.pylonIds || []) {
+    const pylon = entityById(state, id);
+    if (pylon) pylon.vel = { x: 0, z: 0 };
+    releaseProp(live, id);
   }
 
   if (alive(warden)) releaseShip(live, w.wardenId);
@@ -193,7 +247,9 @@ function spawnQueueShip(d, live, w, index, now) {
  * One gate cycle: the front of the line has paid (in the fiction every queued hauler pays its
  * own toll) and crosses; the rest shuffle one slot up; while the pilot has not chosen, a fresh
  * hauler joins the back so the line never empties on its own. For a pilot who chose to wait,
- * each crossing burns one ship of the count ahead of them — at zero their gate opens free.
+ * the ships still queued ahead of them are the count — recomputed from the live line every
+ * cycle, never decremented by hand, so a hauler already crossing (or lost) at the moment of
+ * choosing can never strand the counter above zero. At zero queued ahead, their gate opens free.
  */
 function advanceQueue(d, live, state, w, now) {
   w.queueIds = w.queueIds.filter((id) => alive(entityById(state, id)));
@@ -209,15 +265,18 @@ function advanceQueue(d, live, state, w, now) {
     w.crossingIds.push(frontId);
     w.crossingId = frontId;
     if (w.phase === 'waiting') {
-      w.ahead = Math.max(0, (w.ahead || 0) - 1);
+      w.ahead = w.queueIds.length;
       if (w.ahead <= 0) {
         startGateOpen(d, live, state, w, 'waited_through');
         return;
       }
     }
-  } else if (w.phase === 'waiting' && (w.ahead || 0) <= 0) {
-    startGateOpen(d, live, state, w, 'waited_through');
-    return;
+  } else if (w.phase === 'waiting') {
+    w.ahead = w.queueIds.length;
+    if (w.ahead <= 0) {
+      startGateOpen(d, live, state, w, 'waited_through');
+      return;
+    }
   }
 
   w.queueIds.forEach((id, i) => {
@@ -259,6 +318,7 @@ export const runtime = Object.freeze({
       u, n,
       slotJitter: [0, 1, 2, 3].map(() => (rng() - 0.5) * 24),
       gateId: null,
+      gateSegments: [],
       pylonIds: [],
       wardenId: null,
       queueIds: [],
@@ -276,31 +336,50 @@ export const runtime = Object.freeze({
     };
     const w = live.data.fourthToll;
 
-    // The bar across the lane: one wreck-body prop the tick physically slides aside.
-    const bar = d.spawnProp(live, {
-      pos: { x: center.x, z: center.z },
-      radius: 22, mass: 140,
-      scanLabel: `TOLL GATE — SHUT, TOLL ${FOURTH_TOLL.feeCr} CR`,
-      storyPropKind: 'fourth_toll_gate',
-      tetherable: false,
-    });
-    if (!bar) return d.abort(live, 'no_gate');
-    w.gateId = bar.id;
-    bar.data = bar.data || {};
-    bar.data.fourthTollGate = true;
+    // The bar across the lane: a chain of toll-gate wreck bodies (type 'wreck', the authored
+    // set-piece toll gate's own body) spanning pylon to pylon, spines turned across the lane.
+    // The tick physically slides the whole chain aside; the centre segment carries the gate's
+    // scan label and cue target. A default-type prop here would render as a lone lane beacon.
+    const barRot = Math.atan2(n.z, n.x);
+    for (const step of [-2, -1, 0, 1, 2]) {
+      const offset = step * FOURTH_TOLL.barSegmentGapWu;
+      const seg = d.spawnProp(live, {
+        type: 'wreck',
+        pos: {
+          x: center.x + n.x * offset,
+          z: center.z + n.z * offset,
+        },
+        radius: FOURTH_TOLL.barSegmentRadiusWu, mass: 1e6,
+        scanLabel: offset === 0
+          ? `TOLL GATE — SHUT, TOLL ${FOURTH_TOLL.feeCr} CR`
+          : 'TOLL GATE BAR — SHUT',
+        storyPropKind: 'fourth_toll_gate',
+        tetherable: false,
+      });
+      if (!seg) return d.abort(live, 'no_gate');
+      seg.rot = barRot;
+      seg.data = seg.data || {};
+      seg.data.fourthTollGate = true;
+      w.gateSegments.push({ id: seg.id, offset });
+      if (offset === 0) w.gateId = seg.id;
+    }
+    if (w.gateId == null) return d.abort(live, 'no_gate');
 
-    // The pylons draw the corridor the bar closes.
+    // The pylons draw the corridor the bar closes: wreck bodies at either end of the chain.
     for (const side of [-1, 1]) {
       const pylon = d.spawnProp(live, {
+        type: 'wreck',
         pos: {
           x: center.x + n.x * FOURTH_TOLL.pylonSideWu * side,
           z: center.z + n.z * FOURTH_TOLL.pylonSideWu * side,
         },
-        radius: 10, tetherable: false,
+        radius: FOURTH_TOLL.pylonRadiusWu, mass: 1e6, tetherable: false,
         scanLabel: 'GATE PYLON — TOLL CORRIDOR',
         storyPropKind: 'fourth_toll_pylon',
       });
-      if (pylon && pylon.id != null) w.pylonIds.push(pylon.id);
+      if (!pylon) return d.abort(live, 'no_gate');
+      pylon.rot = barRot;
+      if (pylon.id != null) w.pylonIds.push(pylon.id);
     }
 
     // The warden: a cutter holding the post beside the bar, guns cold by standing order.
@@ -351,8 +430,10 @@ export const runtime = Object.freeze({
     if (choiceId === 'wait_in_queue') {
       if (w.phase !== 'queued') return;
       w.phase = 'waiting';
-      w.ahead = w.queueIds.filter((id) => alive(entityById(state, id))).length
-        + (w.crossingId != null && alive(entityById(state, w.crossingId)) ? 1 : 0);
+      // Only ships still queued count ahead of the waiter. A hauler already crossing was
+      // shifted before the choice, so no later cycle will ever shift it again — counting it
+      // here stranded the counter at one and the gate never opened (the soft-lock).
+      w.ahead = w.queueIds.filter((id) => alive(entityById(state, id))).length;
       live.phase = 'waiting';
       d.say(live, 'bark',
         'In line behind the queued haulers. Every cycle one ship pays and crosses — yours is the free one at the end of it.',
@@ -431,17 +512,27 @@ export const runtime = Object.freeze({
     const step = dt / FOURTH_TOLL.barOpenS;
     w.barProgress = Math.max(0, Math.min(1,
       w.barProgress + (wantOpen ? step : -step)));
-    if (alive(bar)) {
-      bar.pos = {
-        x: w.post.x + w.n.x * FOURTH_TOLL.barTravelWu * w.barProgress,
-        z: w.post.z + w.n.z * FOURTH_TOLL.barTravelWu * w.barProgress,
-      };
+    const segments = gateSegments(state, w);
+    if (segments.length) {
+      for (const seg of segments) {
+        const lateral = seg.offset + FOURTH_TOLL.barTravelWu * w.barProgress;
+        seg.ent.pos = {
+          x: w.post.x + w.n.x * lateral,
+          z: w.post.z + w.n.z * lateral,
+        };
+      }
       const isOpen = w.barProgress >= 1;
       const isShut = w.barProgress <= 0;
-      if (isOpen && !w.barWasOpen && w.phase !== 'opening') {
-        label(bar, 'TOLL GATE — OPEN, LANE CLEAR');
-      } else if (isShut && w.barWasOpen && w.phase !== 'opening') {
-        label(bar, `TOLL GATE — SHUT, TOLL ${FOURTH_TOLL.feeCr} CR`);
+      if ((isOpen && !w.barWasOpen) || (isShut && w.barWasOpen)) {
+        if (w.phase !== 'opening') {
+          for (const seg of segments) {
+            label(seg.ent, seg.ent.id === w.gateId
+              ? (isOpen ? 'TOLL GATE — OPEN, LANE CLEAR' : `TOLL GATE — SHUT, TOLL ${FOURTH_TOLL.feeCr} CR`)
+              : (isOpen ? 'TOLL GATE BAR — OPEN' : 'TOLL GATE BAR — SHUT'));
+          }
+        } else if (isOpen) {
+          label(bar, 'TOLL GATE — OPEN, LANE CLEAR');
+        }
       }
       w.barWasOpen = isOpen;
     }
