@@ -560,6 +560,11 @@ function richLotSource(source, commodityId, qty) {
     ...(typeof source.legalStatus === 'string' && source.legalStatus
       ? { legalStatus: source.legalStatus }
       : {}),
+    // fh2-u-ore-purity: a mined lot's purity (0..1 share of its batch) rides the lot so the
+    // claim refinery can scale yield. Absent on pre-purity lots — readers default neutral.
+    ...(source.purity != null && Number.isFinite(Number(source.purity))
+      ? { purity: Math.max(0, Math.min(1, Number(source.purity))) }
+      : {}),
     sourceOwner: source.sourceOwner || (source.claimedByKind === 'npc' ? 'npc' : 'player'),
   };
 }
@@ -571,7 +576,13 @@ function appendRichLot(cargo, source, commodityId, qty) {
   if (!Array.isArray(cargo.richLots)) cargo.richLots = [];
   const existing = cargo.richLots.find((row) => row && row.lotId === lot.lotId);
   if (existing) {
+    const prevQty = existing.qty;
     existing.qty += lot.qty;
+    if (lot.purity != null) {
+      const prevPurity = existing.purity != null ? existing.purity : lot.purity;
+      existing.purity = existing.qty > 0
+        ? (prevPurity * prevQty + lot.purity * lot.qty) / existing.qty : lot.purity;
+    }
     if (existing.legalStatus == null && lot.legalStatus != null) existing.legalStatus = lot.legalStatus;
     return;
   }
