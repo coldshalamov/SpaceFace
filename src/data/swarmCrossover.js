@@ -81,7 +81,7 @@ export const SWARM_MILESTONE_BLUEPRINTS = Object.freeze([
     fittingId: 'conjurer_strong_mind',
     name: 'Strong Mind',
     stationId: 'station_helios',
-    blurb: 'Reached Round 30 in Swarm — Strong Mind rank 1 is stocked at Helios Shipworks.',
+    blurb: 'Reached Round 30 in Swarm — Strong Mind rank 1 is proven.',
   }),
 ]);
 
