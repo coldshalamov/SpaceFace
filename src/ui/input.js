@@ -1871,8 +1871,9 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       }
 
       if (def && typeof def.onChartPad === 'function' && rawPad) {
-        def.onChartPad(rawPad, dt, ctx);
-        return;
+        const root = activeScreenEl();
+        const focused = focusableInside(root).includes(document.activeElement);
+        if (def.onChartPad(rawPad, dt, ctx, focused)) return;
       }
 
       // Accept / Cancel (A / B).

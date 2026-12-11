@@ -569,7 +569,7 @@ export function bindMapMarkup(html) {
 // Device adapters produce the same chart actions; the screen owns their effects.
 export function chartKeyAction(event) {
   const action = CHART_KEYS[String(event.key || '').toLowerCase()];
-  return action === 'nextMark' && event.shiftKey ? 'previousMark' : action || null;
+  return action || null;
 }
 
 export function chartPadActions(pad, previous, dt) {
@@ -582,7 +582,7 @@ export function chartPadActions(pad, previous, dt) {
   const value = i => Number(buttons[i]?.value) || (buttons[i]?.pressed ? 1 : 0);
   const zoom = value(7) - value(6);
   if (zoom) actions.push({ type: 'zoom', factor: Math.exp(zoom * dt) });
-  for (const [i, type] of [[12, 'previousMark'], [14, 'previousMark'], [13, 'nextMark'], [15, 'nextMark'], [0, 'select']]) {
+  for (const [i, type] of [[12, 'previousMark'], [14, 'previousMark'], [13, 'nextMark'], [15, 'nextMark'], [0, 'select'], [2, 'focusControls'], [3, 'fit']]) {
     if (buttons[i]?.pressed && !previous[i]) actions.push({ type });
     previous[i] = !!buttons[i]?.pressed;
   }

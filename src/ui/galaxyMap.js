@@ -5280,6 +5280,18 @@ export const galaxyMapScreen = {
     const hintsPanel = rootEl.querySelector('.gm-hints');
     if (hintBtn && hintsPanel && typeof hintBtn.addEventListener === 'function') {
       hintBtn.addEventListener('click', () => {
+        const device = getPromptDevice();
+        const keys = device === 'gamepad' ? ['Left stick', 'Triggers', 'D-pad + A / X controls', 'Y · Fit']
+          : device === 'touch' ? ['Drag', 'Pinch', 'Tap', 'Double-tap']
+          : ['Drag / arrows', 'Wheel / + −', 'Click / [ ] + Enter', 'Double-click empty space'];
+        const rows = hintsPanel.querySelectorAll('.gm-hint-row');
+        for (let i = 0; i < rows.length; i++) {
+          rows[i].hidden = device !== 'kbm' && i >= 4;
+          if (i < 4) {
+            const key = rows[i].querySelector('kbd');
+            if (key) key.textContent = keys[i];
+          }
+        }
         const willOpen = hintsPanel.hidden;
         hintsPanel.hidden = !willOpen;
         hintBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
@@ -6127,6 +6139,21 @@ _stepAnimation(now) {
       if (this._hub) this._hub.focusPalette();
       return true;
     }
+    const controlFocused = !!target?.closest?.('button, select, a[href], [role="button"]');
+    if (!controlFocused && (key === 'enter' || key === ' ' || key === 'spacebar')
+      && this._selectedTarget?.kind === 'claim') {
+      event.preventDefault();
+      this._activateSelectedCourse();
+      return true;
+    }
+    if (controlFocused && (key === 'enter' || key === ' ' || key === 'spacebar')) return false;
+    const chartAction = chartKeyAction(event);
+    if (chartAction && chartAction !== 'close') {
+      event.preventDefault();
+      this._chartAction({ type: chartAction });
+      return true;
+    }
+
     // The view keys: + and - zoom, 0 frames you and your destination.
     if (!event.ctrlKey && !event.metaKey && !event.altKey && (key === '+' || key === '=' || key === '-' || key === '_' || key === '0')) {
       event.preventDefault();
@@ -6150,13 +6177,6 @@ _stepAnimation(now) {
     // the ScreenManager focus trap own the key — the same contract every other modal screen
     // keeps. Lens toggling stays on the .gm-layer-btn row and the context menu's Lenses group.
 
-
-    const chartAction = chartKeyAction(event);
-    if (chartAction && chartAction !== 'close') {
-      event.preventDefault();
-      this._chartAction({ type: chartAction });
-      return true;
-    }
 
     // Esc lets a line being laid go before it closes the chart.
     if (key === 'escape' && this._cancelChartGesture(event)) return true;
@@ -9037,21 +9057,34 @@ _onMouseDown(ev) {
     } else if (type === 'select' && this._chartFocusedTarget) {
       this._selectedTarget = this._chartFocusedTarget;
       this.refresh();
+    } else if (type === 'focusControls') {
+      this._root?.querySelector?.('button:not([disabled]), select:not([disabled]), a[href]')?.focus();
     } else if (type === 'fit') this._hubTool('fit');
   },
 
-  onChartPad(pad, dt, ctx) {
+  onChartPad(pad, dt, ctx, controlFocused = false) {
     const previous = this._chartPadPrevious || (this._chartPadPrevious = {});
-    for (const action of chartPadActions(pad, previous, dt)) this._chartAction(action);
+    for (const action of chartPadActions(pad, previous, dt)) {
+      if (!controlFocused || action.type === 'zoom' || action.type === 'fit') this._chartAction(action);
+    }
     const back = !!pad.buttons?.[1]?.pressed;
-    if (back && !previous[1] && !this.onEscape(null)) popCurrentScreen(ctx || this._ctx);
+    if (!controlFocused && back && !previous[1] && !this.onEscape(null)) popCurrentScreen(ctx || this._ctx);
     previous[1] = back;
+    return !controlFocused;
   },
 
   _chartTouch(ev, phase) {
     ev.preventDefault();
     const points = this._chartTouches || (this._chartTouches = new Map());
     if (phase === 'down') {
+      const rect = this._canvas.getBoundingClientRect();
+      if (!points.size && this._isYouAt(ev.clientX - rect.left, ev.clientY - rect.top)) {
+        this._chartLinePointer = ev.pointerId;
+        this._onPointerDown(ev);
+      } else if (this._chartLinePointer != null) {
+        this._endLine({ commit: false });
+        this._chartLinePointer = null;
+      }
       points.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, startX: ev.clientX, startY: ev.clientY });
       this._canvas.setPointerCapture?.(ev.pointerId);
       if (points.size > 1) this._chartTouchMoved = true;
@@ -9060,6 +9093,16 @@ _onMouseDown(ev) {
     }
     const point = points.get(ev.pointerId);
     if (!point) return;
+    if (this._chartLinePointer === ev.pointerId) {
+      if (phase === 'move') this._onMouseMove(ev);
+      else {
+        if (phase === 'up') this._onPointerUp(ev);
+        else this._onPointerCancel(ev);
+        points.delete(ev.pointerId);
+        this._chartLinePointer = null;
+      }
+      return;
+    }
     if (phase === 'move') {
       const before = [...points.values()];
       const oldX = point.x, oldY = point.y;
@@ -9336,7 +9379,9 @@ _onCanvasDblClick(ev) {
     const mx = ev.clientX - rect.left;
     const my = ev.clientY - rect.top;
 
-    this._chartAction({ type: 'fit' });
+    const best = pickMapTargetAt(this._clickTargets, mx, my);
+    if (best) this._commitCourse(best);
+    else this._chartAction({ type: 'fit' });
   },
 
   /**

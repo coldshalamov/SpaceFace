@@ -33,7 +33,7 @@ import {
 export const CHART_KEYS = Object.freeze({
   arrowleft: 'panLeft', arrowright: 'panRight', arrowup: 'panUp', arrowdown: 'panDown',
   '+': 'zoomIn', '=': 'zoomIn', '-': 'zoomOut', '_': 'zoomOut',
-  tab: 'nextMark', enter: 'select', escape: 'close',
+  '[': 'previousMark', ']': 'nextMark', enter: 'select', escape: 'close',
 });
 
 export const INPUT_CONTEXTS = Object.freeze(['swarm', 'station', 'map', 'combat', 'flight']);

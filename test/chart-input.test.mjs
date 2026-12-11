@@ -28,7 +28,7 @@ test('keyboard, mouse and controller drive the live chart camera and select a ma
   let span = s._camera.spanWU;
   s.onKey(key('+'), s._ctx);
   assert.ok(s._camera.spanWU < span);
-  s.onKey(key('Tab'), s._ctx); s.onKey(key('Enter'), s._ctx);
+  s.onKey(key(']'), s._ctx); s.onKey(key('Enter'), s._ctx);
   assert.equal(s._selectedTarget.id, 'one');
   span = s._camera.spanWU;
   s._onWheel({ preventDefault() {}, clientX: 400, clientY: 300, deltaY: -100 });
@@ -58,4 +58,68 @@ test('touch tap, drag and pinch use the live chart camera and 44px marks', () =>
   s._chartTouch(touch(1, 300, 300), 'down'); s._chartTouch(touch(2, 400, 300), 'down');
   s._chartTouch(touch(2, 450, 300), 'move');
   assert.ok(s._camera.spanWU < span);
+});
+
+
+test('Tab and focused control activation remain native; brackets traverse marks', () => {
+  const s = screen();
+  for (const shiftKey of [false, true]) {
+    let prevented = false;
+    assert.equal(s.onKey({ key: 'Tab', shiftKey, target: null, preventDefault() { prevented = true; } }, s._ctx), false);
+    assert.equal(prevented, false);
+  }
+  let prevented = false;
+  const button = { closest: () => button };
+  assert.equal(s.onKey({ key: 'Enter', target: button, preventDefault() { prevented = true; } }, s._ctx), false);
+  assert.equal(prevented, false);
+  s.onKey(key(']'), s._ctx);
+  assert.equal(s._chartFocusedTarget.id, 'one');
+  s.onKey(key('['), s._ctx);
+  assert.equal(s._chartFocusedTarget.id, 'one');
+});
+
+test('pad selects marks, enters controls, defers focused navigation, and fits', () => {
+  const s = screen(); let focused = 0, fits = 0;
+  s._root = { querySelector: () => ({ focus() { focused++; } }) };
+  s._hubTool = action => { if (action === 'fit') fits++; };
+  const gp = pad();
+  gp.buttons[15].pressed = true;
+  assert.equal(s.onChartPad(gp, 0.1, s._ctx, false), true);
+  assert.equal(s._chartFocusedTarget.id, 'one');
+  gp.buttons[15].pressed = false; gp.buttons[2].pressed = true;
+  s.onChartPad(gp, 0.1, s._ctx, false);
+  assert.equal(focused, 1);
+  gp.buttons[2].pressed = false; gp.buttons[0].pressed = true; gp.buttons[15].pressed = true; gp.buttons[3].pressed = true;
+  s._selectedTarget = null;
+  assert.equal(s.onChartPad(gp, 0.1, s._ctx, true), false);
+  assert.equal(s._selectedTarget, null);
+  assert.equal(fits, 1);
+});
+
+test('touch from ship and double-click on mark commit the real course; empty double-click fits', () => {
+  const s = screen(); const events = []; let fits = 0;
+  s._ctx = { state: { world: {}, nav: {} }, bus: { emit(name, payload) { events.push({ name, payload }); } } };
+  s._youScreen = { x: 100, y: 100 };
+  s._clickTargets = [{ id: 'fix', kind: 'station', sx: 200, sy: 200, x: 300, z: 400, name: 'Fix' }];
+  s._hubTool = action => { if (action === 'fit') fits++; };
+  const t = (x, y) => ({ ...touch(1, x, y), button: 0, isPrimary: true });
+  s._chartTouch(t(100, 100), 'down');
+  s._chartTouch(t(200, 200), 'move');
+  s._chartTouch(t(200, 200), 'up');
+  assert.ok(events.some(e => e.name === 'ui:setCourse'));
+  events.length = 0;
+  s._onCanvasDblClick({ clientX: 200, clientY: 200 });
+  assert.ok(events.some(e => e.name === 'ui:setCourse'));
+  s._onCanvasDblClick({ clientX: 500, clientY: 500 });
+  assert.equal(fits, 1);
+});
+
+test('selected claim retains Enter and Space primary action', () => {
+  for (const k of ['Enter', ' ']) {
+    const s = screen(); let activated = 0;
+    s._selectedTarget = { kind: 'claim' };
+    s._activateSelectedCourse = () => { activated++; };
+    assert.equal(s.onKey(key(k), s._ctx), true);
+    assert.equal(activated, 1);
+  }
 });
