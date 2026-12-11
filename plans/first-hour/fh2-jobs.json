@@ -16718,6 +16718,7 @@
   },
   {
     "id": "fh2-wire-tidy-after-deletes",
+    "claim": "CX-codex-manager-sim",
     "title": "Scripts and the off-switch baseline stop naming deleted code",
     "area": "wire",
     "side": "backend",
