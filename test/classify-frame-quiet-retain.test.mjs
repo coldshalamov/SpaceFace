@@ -63,15 +63,15 @@ function step(state) {
   return ensureActivityClassified(state);
 }
 
-test('frame quiet retain keeps glass/runway and reports frame-retain mode', () => {
+test('frame quiet retain keeps glass/runway under the incremental owner', () => {
   setClassifyFrameQuietRetainForBench(true);
   const state = makeWorld();
   ensureActivityClassified(state);
   step(state); // arm
   step(state); // first retain opportunity
   const rt = step(state);
-  assert.ok(rt.classifyMode === 'frame-retain' || rt.classifyMode === 'early-quiet-latch',
-    `expected frame-retain or early-quiet-latch, got ${rt.classifyMode}`);
+  assert.equal(rt.classifyMode, 'incremental',
+    `expected incremental owner, got ${rt.classifyMode}`);
   const glassA = state.activityRuntime.glassCount;
   const runwayA = state.activityRuntime.runwayCount;
   assert.ok(glassA + runwayA > 0, 'expected rocks on glass/runway');

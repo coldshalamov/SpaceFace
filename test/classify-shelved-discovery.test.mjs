@@ -1,10 +1,8 @@
-// W125 hitches F1 — shelved-member discovery cell map.
-//
-// The classify discovery authority used to walk O(entityList) every pass because the
-// spatial hash only sees last pass's physics lanes. Partition-0 members (shelved tiers,
-// unstamped gap entities) now sit in a coarse cell map keyed on build-time pos: quiet
-// passes query cells in O(cells + candidates); the full walk survives as the cold build
-// and a bounded audit cadence for silently-moved shelved members.
+// Shelved-member rediscovery under the incremental activity owner: every live body
+// (partition-0 shelved tiers included) carries an owner record from the seed pass, and
+// the per-tick liveness/settle sweep re-reads its live pose, so a far member is
+// rediscovered the tick the player returns — and a silently-moved member the tick after
+// its pose leaves the margin its last evaluation measured.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -85,38 +83,29 @@ function step(state) {
   return ensureActivityClassified(state);
 }
 
-// shelvedDiscovery is lazily created inside incremental passes — drive until it exists.
 function warm(state, max = 12) {
   let rt = step(state);
-  for (let i = 0; i < max && !(rt && rt.shelvedDiscovery && rt.shelvedDiscovery.cells); i++) {
-    rt = step(state);
-  }
+  for (let i = 0; i < max; i++) rt = step(state);
   return rt;
 }
 
-test('the cold build populates cells with partition-0 members', () => {
+test('the cold build records partition-0 members in the owner', () => {
   const state = makeWorld();
   ensureActivityClassified(state);
   const rt = warm(state);
-  const shelved = rt && rt.shelvedDiscovery;
-  assert.ok(shelved && shelved.cells instanceof Map, 'shelved discovery map exists');
-  let members = 0;
-  for (const bucket of shelved.cells.values()) members += bucket.size;
-  assert.ok(members > 0, 'partition-0 members land in cells');
-  assert.ok(shelved.walks >= 1, 'the cold build paid the authority walk');
+  assert.ok(rt.owner && rt.owner.records.has(state.far),
+    'the far partition-0 member carries an owner record from the seed');
+  assert.equal(state.far.activity.simTier, 'S3_DORMANT');
 });
 
 test('a far shelved member is rediscovered through the cells query when the player returns', () => {
   const state = makeWorld();
   ensureActivityClassified(state);
-  const rt = warm(state);
-  const shelved = rt.shelvedDiscovery;
-  assert.ok(shelved && shelved.cells, 'cells populated before the return');
+  warm(state);
   const far = state.far;
   assert.ok(far.activity && far.activity.simTier, 'far member carries a stamp');
-  const walksBefore = shelved.walks;
-  // Fly the player to the rock — same cells, different query band. No membership or
-  // partition movement means the fresh path must answer without re-walking the list.
+  // Fly the player to the rock — no membership movement; the settle sweep spends the
+  // rock's margin and reclassifies it on the return tick itself.
   state.player.pos.x = FAR_WU;
   state.player.pos.z = FAR_WU;
   let rtNow = null;
@@ -129,8 +118,6 @@ test('a far shelved member is rediscovered through the cells query when the play
     far.activity && (far.activity.simTier === 'S0_EXACT' || far.activity.simTier === 'S1_NEAR'),
     `returned player should re-discover the shelved rock, got ${far.activity && far.activity.simTier}`,
   );
-  assert.ok(shelved.queries >= 1, 'the fresh path served at least one cells query');
-  assert.equal(shelved.walks, walksBefore, 'no rebuild was needed for the origin move');
 });
 
 test('a silently-moved shelved member is recovered inside the audit cadence', () => {
@@ -141,9 +128,7 @@ test('a silently-moved shelved member is recovered inside the audit cadence', ()
   setClassifyFrameQuietRetainForBench(false);
   const state = makeWorld();
   ensureActivityClassified(state);
-  const rt = warm(state);
-  const shelved = rt.shelvedDiscovery;
-  assert.ok(shelved && shelved.cells, 'cells populated');
+  warm(state);
   const far = state.far;
   // Silent pos write — no index version, no partition flip, no restamp hook. This is the
   // exact miss the audit cadence exists to bound.
@@ -163,21 +148,19 @@ test('a silently-moved shelved member is recovered inside the audit cadence', ()
   );
 });
 
-test('a tier flip forces a rebuild on the next pass', () => {
+test('a tier flip republishes the bucket on the next pass', () => {
   const state = makeWorld();
   ensureActivityClassified(state);
-  const rt = warm(state);
-  const shelved = rt.shelvedDiscovery;
-  assert.ok(shelved && shelved.cells, 'cells populated');
-  const walksBefore = shelved.walks;
-  // Bring the far rock inside the discovery disc so its stamp flips dormant -> near —
-  // refreshPhysicsPartition inside the republish bumps the partition epoch and the next
-  // pass must rebuild rather than serve the pre-flip map.
+  warm(state);
+  const far = state.far;
+  assert.equal(far.activity.simTier, 'S3_DORMANT');
   state.player.pos.x = FAR_WU;
   state.player.pos.z = FAR_WU;
-  for (let i = 0; i < 6; i++) step(state);
+  let rt = null;
+  for (let i = 0; i < 6; i++) rt = step(state);
   assert.ok(
-    shelved.walks > walksBefore,
-    `a partition movement must rebuild the map (walks ${walksBefore} -> ${shelved.walks})`,
+    far.activity.simTier === 'S0_EXACT' || far.activity.simTier === 'S1_NEAR',
+    `tier flip must publish near/exact, got ${far.activity.simTier}`,
   );
+  assert.ok(rt.dormantIds.includes(far.id) === false, 'the flipped rock leaves the dormant bucket');
 });

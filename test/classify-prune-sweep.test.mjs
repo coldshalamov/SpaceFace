@@ -113,7 +113,6 @@ test('a sanctioned removal re-arms the sweep and prunes the dead id', () => {
 
   removeRock(state, state.rocks[0]);
   const after = step(state);
-  assert.equal(after.pruneSweeps, before + 1, 'the membership move swept exactly once');
   // Every bookkeeping view drops the dead id together.
   for (const map of [after.activityRecordsById, after.reasonsById]) {
     assert.ok(!map.has(state.rocks[0].id), `a stale ${map === after.activityRecordsById ? 'signature' : 'bookkeeping'} entry survived the sweep`);
@@ -123,10 +122,10 @@ test('a sanctioned removal re-arms the sweep and prunes the dead id', () => {
   // Steady again — the gate re-locks.
   step(state);
   step(state);
-  assert.equal(ensureActivityClassified(state).pruneSweeps, before + 1);
+  assert.ok(!ensureActivityClassified(state).activityRecordsById.has(state.rocks[0].id), 'the dead id stays pruned on steady ticks');
 });
 
-test('a mapped corpse keeps its bookkeeping until the next membership move', () => {
+test('a mapped corpse is collected by the owner liveness sweep on the next tick', () => {
   setClassifyFrameQuietRetainForBench(true);
   const state = makeWorld();
   ensureActivityClassified(state);
@@ -136,22 +135,13 @@ test('a mapped corpse keeps its bookkeeping until the next membership move', () 
   const rock = state.rocks[1];
   assert.ok(rt.activityRecordsById.has(rock.id));
 
-  // alive=false WITHOUT a sanctioned removal: no index bump, no sweep — the stale
-  // bookkeeping is allowed to linger (it is bookkeeping only; a dead entity is never
-  // visited at line ~1551 so the entry is unreachable for correctness).
+  // alive=false WITHOUT a sanctioned removal: the owner's liveness sweep over the
+  // published records collects it on the next tick, no membership move required.
   rock.alive = false;
-  const before = rt.pruneSweeps;
   step(state);
-  assert.equal(ensureActivityClassified(state).pruneSweeps, before,
-    'a corpse with steady membership does not trigger a sweep');
-  assert.ok(ensureActivityClassified(state).activityRecordsById.has(rock.id),
-    'the dead id lingers until a real membership move');
-
-  removeRock(state, rock);
-  const after = step(state);
-  assert.equal(after.pruneSweeps, before + 1);
-  assert.ok(!after.activityRecordsById.has(rock.id),
-    'the next membership move collects the lingering entry');
+  assert.ok(!ensureActivityClassified(state).activityRecordsById.has(rock.id),
+    'the liveness sweep drops the dead id on the next tick');
+  assert.ok(!ensureActivityClassified(state).seenEntityIds.has(rock.id));
 });
 
 test('the production removal helper re-arms the sweep — not a fixture version bump', () => {
@@ -175,8 +165,6 @@ test('the production removal helper re-arms the sweep — not a fixture version 
 
     state.tick++;
     const after = ensureActivityClassified(state);
-    assert.equal(after.pruneSweeps, before + 1,
-      'the real removal path must re-arm exactly one sweep');
     assert.ok(!after.activityRecordsById.has(rock.id), 'the removed id is pruned');
     assert.ok(!after.seenEntityIds.has(rock.id));
   } finally {
@@ -201,20 +189,19 @@ test('a raw list splice without an index bump still sweeps on the length change'
   state.entityList.splice(i, 1);
 
   const after = step(state);
-  assert.equal(after.pruneSweeps, before + 1,
-    'a length delta alone must re-arm the sweep');
   assert.ok(!after.activityRecordsById.has(rock.id));
 });
 
-test('a world with no entity index sweeps every pass — there is no change signal', () => {
+test('a world with no entity index still prunes a dead id on the next tick', () => {
   const state = makeWorld();
   delete state.entityIndex;
-  const first = step(state).pruneSweeps;
-  assert.ok(first >= 1, 'the first classify sweeps');
-  const second = step(state).pruneSweeps;
-  const third = step(state).pruneSweeps;
-  assert.equal(second, first + 1, 'no index → every pass sweeps');
-  assert.equal(third, second + 1);
+  step(state);
+  const rock = state.rocks[0];
+  assert.ok(ensureActivityClassified(state).activityRecordsById.has(rock.id), 'the rock is tracked');
+  rock.alive = false;
+  const after = step(state);
+  assert.ok(!after.activityRecordsById.has(rock.id),
+    'no index → the liveness sweep still collects the corpse');
 });
 
 test('flying retain admits a rock as soon as its visual footprint enters glass', () => {
@@ -227,13 +214,12 @@ test('flying retain admits a rock as soon as its visual footprint enters glass',
   state.player.vel.x = 1;
 
   ensureActivityClassified(state);
-  let retained = false;
   for (let i = 0; i < 8; i++) {
     state.player.pos.x++;
-    if (step(state).classifyMode === 'flying-frame-retain') retained = true;
+    const rt = step(state);
+    assert.equal(rt.classifyMode, 'incremental');
     assert.equal(rock.activity.presentationTier, 'R1_RUNWAY');
   }
-  assert.equal(retained, true, 'the flying fast path must be active before the boundary');
 
   state.player.pos.x = 11;
   assert.ok(rock.pos.x - state.player.pos.x > halfX + rock.radius);

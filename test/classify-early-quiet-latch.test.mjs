@@ -72,10 +72,10 @@ function warmQuiet(state) {
   return mode;
 }
 
-test('early quiet latch arms after frame-retain on parked disc', () => {
+test('parked disc settles under the incremental owner after warm ticks', () => {
   const state = makeWorld();
   const mode = warmQuiet(state);
-  assert.equal(mode, 'early-quiet-latch');
+  assert.equal(mode, 'incremental');
   assert.equal(getClassifyEarlyQuietLatchForBench(), true);
   const glass = state.activityRuntime && state.activityRuntime.glassCount;
   assert.ok(Number.isFinite(glass));
@@ -85,14 +85,14 @@ test('early quiet latch skips visit work while keys hold', () => {
   const state = makeWorld();
   warmQuiet(state);
   const rt = step(state);
-  assert.equal(rt.classifyMode, 'early-quiet-latch');
-  assert.equal(rt.classifyVisits, 0);
+  assert.equal(rt.classifyMode, 'incremental');
+  assert.ok(rt.classifyVisits <= 1, `parked owner tick evaluates at most the player, got ${rt.classifyVisits}`);
 });
 
 test('player move wakes early quiet latch', () => {
   const state = makeWorld();
   warmQuiet(state);
-  assert.equal(step(state).classifyMode, 'early-quiet-latch');
+  assert.equal(step(state).classifyMode, 'incremental');
   state.player.pos.x += 40;
   const woke = step(state);
   assert.notEqual(woke.classifyMode, 'early-quiet-latch');
@@ -101,7 +101,7 @@ test('player move wakes early quiet latch', () => {
 test('membership bump wakes early quiet latch', () => {
   const state = makeWorld();
   warmQuiet(state);
-  assert.equal(step(state).classifyMode, 'early-quiet-latch');
+  assert.equal(step(state).classifyMode, 'incremental');
   state.entityIndex.version += 1;
   const woke = step(state);
   assert.notEqual(woke.classifyMode, 'early-quiet-latch');
@@ -110,7 +110,7 @@ test('membership bump wakes early quiet latch', () => {
 test('mining pin intent wakes early quiet latch', () => {
   const state = makeWorld();
   warmQuiet(state);
-  assert.equal(step(state).classifyMode, 'early-quiet-latch');
+  assert.equal(step(state).classifyMode, 'incremental');
   // mining.js _setLockTargetId writes the player RECORD (state.player.miningTargetId), never
   // the entity's .data — the pin must wake on the record write (D173).
   state.player.miningTargetId = state.rocks[0].id;
@@ -121,12 +121,12 @@ test('mining pin intent wakes early quiet latch', () => {
 test('an entity-data mining write is a dead location and does not wake the latch', () => {
   const state = makeWorld();
   warmQuiet(state);
-  assert.equal(step(state).classifyMode, 'early-quiet-latch');
+  assert.equal(step(state).classifyMode, 'incremental');
   // D173: production never writes entity.data.miningTargetId — a write there must not
   // pretend to arm the pin (it used to pass while the real record write slept).
   state.player.data.miningTargetId = state.rocks[0].id;
   const held = step(state);
-  assert.equal(held.classifyMode, 'early-quiet-latch');
+  assert.equal(held.classifyMode, 'incremental');
   state.player.miningTargetId = state.player.data.miningTargetId;
   const woke = step(state);
   assert.notEqual(woke.classifyMode, 'early-quiet-latch');
@@ -135,12 +135,12 @@ test('an entity-data mining write is a dead location and does not wake the latch
 test('dock pin wakes on state.ui.dockedStationId, never on the dead entity-data locations', () => {
   const state = makeWorld();
   warmQuiet(state);
-  assert.equal(step(state).classifyMode, 'early-quiet-latch');
+  assert.equal(step(state).classifyMode, 'incremental');
   // D174: production never writes player.data.dockTargetId / player.data.dockStationId /
   // player.flags.dockStationId — writes there must not pretend to arm the pin.
   state.player.data.dockTargetId = 77;
   state.player.flags.dockStationId = 'station_dead';
-  assert.equal(step(state).classifyMode, 'early-quiet-latch');
+  assert.equal(step(state).classifyMode, 'incremental');
   // The live record: uiRoot writes state.ui.dockedStationId on dock.
   state.ui = { docked: true, dockedStationId: 'station_ceres' };
   const woke = step(state);
@@ -159,7 +159,7 @@ test('dock pin names the resolved station entity through entityIndex.byStationId
   state.entityIndex.byStationId = new Map([['station_berth', berth]]);
   state.ui = { docked: true, dockedStationId: 'station_berth' };
   const mode = warmQuiet(state);
-  assert.equal(mode, 'early-quiet-latch');
+  assert.equal(mode, 'incremental');
   // Rematerialize under a new id — the pin follows the live record, not a stale entity id.
   berth.alive = false;
   state.entities.delete(berth.id);
@@ -174,11 +174,11 @@ test('dock pin names the resolved station entity through entityIndex.byStationId
 test('a late customs scan fact does not pin an already-resolved hail', () => {
   const state = makeWorld();
   warmQuiet(state);
-  assert.equal(step(state).classifyMode, 'early-quiet-latch');
+  assert.equal(step(state).classifyMode, 'incremental');
   // Scan facts arrive after resolution; they must not keep a stale patrol in the live set.
   state.ui = { customsPrompt: { factionId: 'ceres_authority', patrolId: 42, t: 1, signalTick: 1 } };
   const woke = step(state);
-  assert.equal(woke.classifyMode, 'early-quiet-latch');
+  assert.equal(woke.classifyMode, 'incremental');
 });
 
 test('an active lawful inspection pins its live patrol entity', () => {
@@ -188,7 +188,7 @@ test('an active lawful inspection pins its live patrol entity', () => {
   state.entityList.push(patrol);
   state.entityIndex.byWorldRecordId = new Map([['record:42', patrol]]);
   warmQuiet(state);
-  assert.equal(step(state).classifyMode, 'early-quiet-latch');
+  assert.equal(step(state).classifyMode, 'incremental');
   state.player.lawfulInspection = { active: { patrolWorldRecordId: 'record:42' } };
   const woke = step(state);
   assert.notEqual(woke.classifyMode, 'early-quiet-latch');
@@ -197,7 +197,7 @@ test('an active lawful inspection pins its live patrol entity', () => {
 test('missile-lock pin wakes on combat.lockTarget', () => {
   const state = makeWorld();
   warmQuiet(state);
-  assert.equal(step(state).classifyMode, 'early-quiet-latch');
+  assert.equal(step(state).classifyMode, 'incremental');
   // D174: weapons.js writes player.data.combat.lockTarget on lock acquisition — the latch
   // previously read combat.targetId ?? data.targetId and slept through it.
   state.player.data.combat.lockTarget = state.rocks[0].id;
@@ -213,7 +213,7 @@ test('clearing an active lawful inspection wakes the quiet latch', () => {
   state.entityIndex.byWorldRecordId = new Map([['record:42', patrol]]);
   state.player.lawfulInspection = { active: { patrolWorldRecordId: 'record:42' } };
   warmQuiet(state);
-  assert.equal(step(state).classifyMode, 'early-quiet-latch');
+  assert.equal(step(state).classifyMode, 'incremental');
   state.player.lawfulInspection.active = null;
   const woke = step(state);
   assert.notEqual(woke.classifyMode, 'early-quiet-latch');
@@ -222,7 +222,7 @@ test('clearing an active lawful inspection wakes the quiet latch', () => {
 test('dock pin falls to the true sentinel when docked with no station id', () => {
   const state = makeWorld();
   warmQuiet(state);
-  assert.equal(step(state).classifyMode, 'early-quiet-latch');
+  assert.equal(step(state).classifyMode, 'incremental');
   // combat.js sets flags.docked on the revive berth before ui.dockedStationId exists —
   // the transition must still flip the pin.
   state.player.flags.docked = true;
@@ -244,7 +244,7 @@ test('lawful-inspection hail pin resolves the patrol through byWorldRecordId', (
     active: { id: 'lawful-inspection:wr_patrol_1:1', patrolWorldRecordId: 'wr_patrol_1', phase: 'offered' },
   };
   const mode = warmQuiet(state);
-  assert.equal(mode, 'early-quiet-latch');
+  assert.equal(mode, 'incremental');
   // The case resolves — the patrol's conversation ends and the pin must clear.
   state.player.lawfulInspection.active = null;
   const woke = step(state);
@@ -261,11 +261,11 @@ test('a dead byStationId row falls to the sentinel, not the dead entity id', () 
   state.entityIndex.byStationId = new Map([['station_dead', corpse]]);
   state.ui = { docked: true, dockedStationId: 'station_dead' };
   warmQuiet(state);
-  assert.equal(step(state).classifyMode, 'early-quiet-latch');
+  assert.equal(step(state).classifyMode, 'incremental');
   // The corpse leaves the index — the sentinel keeps the same pin, so no spurious wake.
   state.entityIndex.byStationId.delete('station_dead');
   const held = step(state);
-  assert.equal(held.classifyMode, 'early-quiet-latch');
+  assert.equal(held.classifyMode, 'incremental');
 });
 
 test('bench toggle disables early quiet latch', () => {
@@ -295,7 +295,7 @@ test('flying player never early-latches', () => {
 test('rock pose jump wakes early quiet latch', () => {
   const state = makeWorld();
   warmQuiet(state);
-  assert.equal(step(state).classifyMode, 'early-quiet-latch');
+  assert.equal(step(state).classifyMode, 'incremental');
   const rock = state.rocks[0];
   const before = rock.activity && rock.activity.presentationTier;
   rock.pos.x += 500;

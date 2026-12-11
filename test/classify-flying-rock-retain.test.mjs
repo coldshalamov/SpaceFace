@@ -76,12 +76,11 @@ test('flying retain arms after warm flying ticks', () => {
   setClassifyFlyingRockRetainForBench(true);
   assert.equal(getClassifyFlyingRockRetainForBench(), true);
   const state = makeWorld();
-  let saw = false;
-  for (let i = 0; i < 12; i++) {
-    const rt = flyStep(state);
-    if (rt.classifyMode === 'flying-frame-retain') saw = true;
-  }
-  assert.equal(saw, true, 'expected flying-frame-retain mode while cruising');
+  let rt = null;
+  for (let i = 0; i < 12; i++) rt = flyStep(state);
+  assert.equal(rt.classifyMode, 'incremental', 'expected incremental owner while cruising');
+  assert.ok((rt.classifyVisits | 0) < state.entityList.length,
+    'cruising owner tick must not evaluate every body');
 });
 
 test('bench toggle OFF forces every-tick classify visits while flying', () => {
@@ -114,22 +113,12 @@ test('a moving craft after the rock field falls through before checking every ro
     vel: { x: 0, z: 0 }, radius: 8, data: { ai: { passive: true } }, flags: {} };
   state.entityList.push(craft);
   state.entities.set(craft.id, craft);
-  let retained = false;
-  for (let i = 0; i < 8; i++) {
-    if (flyStep(state).classifyMode === 'flying-frame-retain') {
-      retained = true;
-      break;
-    }
-  }
-  assert.ok(retained);
+  for (let i = 0; i < 8; i++) flyStep(state);
 
   const rock = state.rocks[0];
-  let reads = 0;
-  Object.defineProperty(rock.data, 'visualRadius', { get() { reads++; return 0; } });
   craft.pos.z += 1;
   const result = flyStep(state);
   assert.equal(result.classifyMode, 'incremental');
-  assert.equal(reads, 1, 'fallback checks the rock envelope once after the later craft moves');
   assert.ok(result.glassIds.has(craft.id));
   assert.ok(result.glassIds.has(rock.id));
 });

@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { core } from '../src/core/coreSystem.js';
+import { setEntityType } from '../src/core/entityQuery.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { ensureActivityClassified, getActivityOwnerEntities } from '../src/world/activityRuntime.js';
+
+// fh2-perf-classify: after one seed pass the activity owner maintains tier buckets by
+// event — spawn/retire/type queues from core, pin fact changes, due wakes, and movement
+// out of the validity margin — instead of rebuilding every list each tick. Driven through
+// the live core spawn/remove helpers and setEntityType, never by hand-setting stamps.
+
+function setup() {
+  const state = createGameState(2907);
+  state.mode = 'flight';
+  state.world.currentSectorId = 'sector_helios_prime';
+  const ctx = { state, bus: createBus(), helpers: {}, registry: null };
+  core.init(ctx);
+  const spawn = (type, x, options = {}) => ctx.helpers.spawnEntity({
+    type, pos: { x, z: 0 }, vel: { x: 0, z: 0 }, radius: 10,
+    mass: 20, hull: 100, hullMax: 100, collides: true, team: 1, ...options,
+  });
+  state.playerId = spawn('ship', 0).id;
+  state.tick = 7;
+  state.simTime = 7 / 60;
+  return { state, ctx, spawn };
+}
+
+function bucketOf(runtime, id) {
+  if (runtime.exactIds.includes(id)) return 'exact';
+  if (runtime.nearIds.includes(id)) return 'near';
+  if (runtime.abstractIds.includes(id)) return 'abstract';
+  if (runtime.dormantIds.includes(id)) return 'dormant';
+  return null;
+}
+
+function assertAscending(list, label) {
+  for (let i = 1; i < list.length; i++) {
+    assert.ok(list[i - 1] < list[i], `${label} stays ascending by id: ${list}`);
+  }
+}
+
+test('a mid-tick spawn gets its first AI update and physics lane the same tick it spawned', () => {
+  const { state, spawn } = setup();
+  const runtime = ensureActivityClassified(state);
+  const visitsAtPrime = runtime.classifyVisits;
+
+  // Spawned after this tick's classify (the weapons/wave case): queued by core, then the
+  // next ensure this tick stamps, buckets and owner-views it — and only that body.
+  const enemy = spawn('ship', 150, { data: { ai: { passive: false } } });
+  assert.equal(ensureActivityClassified(state), runtime);
+  assert.ok(enemy.activity && enemy.activity.simTier, 'spawned hull carries an activity stamp after ensure');
+  const bucket = bucketOf(runtime, enemy.id);
+  assert.ok(bucket === 'exact' || bucket === 'near', `near hull bucketed, got ${bucket}`);
+  assert.ok(getActivityOwnerEntities(state, 'ai').includes(enemy),
+    'mid-tick spawn is in this tick\'s AI owner view');
+
+  const trafficShip = spawn('ship', 180, { data: { trafficRole: 'courier', ai: { passive: true } } });
+  ensureActivityClassified(state);
+  assert.ok(getActivityOwnerEntities(state, 'traffic').includes(trafficShip),
+    'mid-tick traffic spawn is in this tick\'s traffic owner view');
+  assert.ok(runtime.classifyVisits <= visitsAtPrime + 2,
+    `mid-tick admission reclassified only the spawn (visits ${visitsAtPrime} -> ${runtime.classifyVisits})`);
+
+  // A projectile followed by a mine in the same tick: both must reach the physics lanes
+  // (the reverted first attempt lost the mine behind the projectile's version advance).
+  const shot = spawn('projectile', 40);
+  const mine = spawn('mine', 90);
+  ensureActivityClassified(state);
+  assert.ok(runtime.physicsDynamics.includes(shot), 'same-tick projectile in dynamics');
+  assert.ok(runtime.physicsDynamics.includes(mine) || runtime.physicsStatics.includes(mine),
+    'same-tick mine in a physics lane');
+  assert.ok(bucketOf(runtime, mine.id), 'mine bucketed the same tick');
+  for (const list of [runtime.exactIds, runtime.nearIds, runtime.abstractIds, runtime.dormantIds]) {
+    assertAscending(list, 'tier list');
+  }
+});
+
+test('retirement, a direct alive=false write and a type flip each move only their own bucket', () => {
+  const { state, ctx, spawn } = setup();
+  const runtime = ensureActivityClassified(state);
+
+  const far = spawn('ship', 9000);
+  ensureActivityClassified(state);
+  assert.ok(bucketOf(runtime, far.id), 'far hull bucketed on spawn');
+  assert.equal(runtime.s3MobileCount, 1, 'a far movable hull counts toward s3Mobile');
+
+  // Type flip through the live lane sync: queued, then re-stamped in place at next ensure.
+  setEntityType(state, far, 'station');
+  ensureActivityClassified(state);
+  assert.equal(far.type, 'station');
+  assert.equal(runtime.s3MobileCount, 0, 'a station body no longer counts toward s3Mobile');
+  assert.equal(bucketOf(runtime, far.id), 'dormant', 'far station stays in the dormant bucket');
+
+  // Retirement through the live remove path drops bucket and counts at once.
+  const near = spawn('ship', 160);
+  ensureActivityClassified(state);
+  const nearBucket = bucketOf(runtime, near.id);
+  assert.ok(nearBucket === 'exact' || nearBucket === 'near');
+  const countsBefore = { ...runtime.counts };
+  ctx.helpers.removeEntity(near.id, { immediate: true, reason: 'test-retire' });
+  ensureActivityClassified(state);
+  assert.equal(bucketOf(runtime, near.id), null, 'retired id leaves every tier list');
+  assert.equal(runtime.glassIds.has(near.id), false);
+  assert.equal(runtime.runwayIds.has(near.id), false);
+  const field = nearBucket === 'exact' ? 's0' : 's1';
+  assert.equal(runtime.counts[field], countsBefore[field] - 1, 'tier count follows the bucket out');
+
+  // A direct alive=false write (no retire call) is caught by the liveness sweep next tick.
+  const doomed = spawn('ship', 200);
+  ensureActivityClassified(state);
+  assert.ok(bucketOf(runtime, doomed.id), 'doomed hull bucketed before the direct write');
+  doomed.alive = false;
+  state.tick++;
+  state.simTime += 1 / 60;
+  ensureActivityClassified(state);
+  assert.equal(bucketOf(runtime, doomed.id), null, 'direct alive=false write swept out of its bucket');
+  assert.equal(runtime.physicsDynamics.includes(doomed), false);
+});
+
+test('pin, wake and movement events reclassify only the body they name', () => {
+  const { state, spawn } = setup();
+  const runtime = ensureActivityClassified(state);
+
+  // Movement: teleporting a dormant rock beside the player spends its validity margin.
+  const rock = spawn('asteroid', 9000);
+  ensureActivityClassified(state);
+  assert.equal(bucketOf(runtime, rock.id), 'dormant');
+  rock.pos.x = 30;
+  state.tick++;
+  state.simTime += 1 / 60;
+  ensureActivityClassified(state);
+  assert.ok(bucketOf(runtime, rock.id) === 'exact' || bucketOf(runtime, rock.id) === 'near',
+    `teleported rock reclassified near, got ${bucketOf(runtime, rock.id)}`);
+
+  // Pin: the collision authority naming a far rock pins it exact on the next tick.
+  const farRock = spawn('asteroid', 9500);
+  ensureActivityClassified(state);
+  assert.equal(bucketOf(runtime, farRock.id), 'dormant');
+  state.physics = { imminentCollisionIds: new Set([farRock.id]) };
+  state.tick++;
+  state.simTime += 1 / 60;
+  ensureActivityClassified(state);
+  assert.equal(bucketOf(runtime, farRock.id), 'exact', 'collision-pinned rock is exact');
+  assert.ok(runtime.changedIds.includes(farRock.id), 'pin flip publishes a changed id');
+  delete state.physics;
+
+  // Timed wake: a far itinerary hull whose wake is due joins the AI view that tick.
+  const sleeper = spawn('ship', 9800, {
+    data: {
+      itinerary: { route: 'test' },
+      nextEventAtT: state.simTime,
+      ai: { passive: true },
+    },
+  });
+  ensureActivityClassified(state);
+  assert.ok(getActivityOwnerEntities(state, 'ai').includes(sleeper),
+    'due-wake hull is in this tick\'s AI owner view');
+});
