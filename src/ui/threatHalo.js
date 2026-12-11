@@ -7,7 +7,7 @@ import { HUD_RATES } from './hudRates.js';
 import { countermeasureReadiness } from '../systems/countermeasures.js';
 import { countArmedOwnerMines } from '../systems/mines.js';
 import { resolveWaypointPresentationPosition } from './navigationWaypoint.js';
-import { INK_SHADOW } from './hudBrackets.js';
+import { INK_SHADOW, championNameplateFor } from './hudBrackets.js';
 import {
   OCCUPATIONAL_ROLE_IDS,
   OCCUPATIONAL_SILHOUETTE_TOKENS,
@@ -157,6 +157,17 @@ export function haloKindWord(entity, role = '') {
   if (!last) return 'Hostile';
   return last.charAt(0).toUpperCase() + last.slice(1);
 }
+/**
+ * fh2-feel-swarm-curve-17 — the edge tag's word for one hull: the champion wears
+ * its stencilled short name and trick ("Iron Maw · Shielded") instead of the bare
+ * kind word, for as long as it lives; every other hull keeps the kind word. The
+ * champion's tag therefore never merges into a same-kind pack count.
+ */
+export function haloTagWord(entity, role = '') {
+  const plate = championNameplateFor(entity);
+  return plate ? plate.shortLabel : haloKindWord(entity, role);
+}
+
 export function haloDistanceText(distance) {
   const d = Number(distance);
   if (!Number.isFinite(d) || d < 0) return '';
@@ -918,13 +929,13 @@ export function createThreatHalo(root, busOrOpts) {
       for (let k = 0; k < labelled; k++) {
         if (tagEdge[k] === edge && Math.abs(tagAlong[k] - along) < clear) {
           show = false;
-          const word = haloKindWord(e, hostileRole[i]);
+          const word = haloTagWord(e, hostileRole[i]);
           if (tagSlot[k] && tagKindWord[k] === word) tagCount[k] += 1;
           break;
         }
       }
     }
-    const kind = show ? haloKindWord(e, hostileRole[i]) : '';
+    const kind = show ? haloTagWord(e, hostileRole[i]) : '';
     const dist = show ? haloDistanceText(Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z)) : '';
     // The tag never lands on the HUD: try the screen side of the arrow, then beside it along the
     // edge; a tag that fits nowhere drops its words (the arrow stays). Width is estimated from the

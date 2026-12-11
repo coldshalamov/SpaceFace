@@ -195,6 +195,42 @@ KINDS.set('swarm-boss', async (B) => {
   return col ? 'boss card up' : 'announcer column missing';
 });
 
+KINDS.set('swarm-champion', async (B) => {
+  // fh2-feel-swarm-curve-17: the round's one affixed champion. The body is shaped
+  // exactly as the sim stamps it (swarmElites._stampAffix: data.swarmAffix +
+  // data.boss + runCohort), seated in the entity bag the live juice HUD reads;
+  // the boss intro/HP receipts ride the same events swarmJuice emits.
+  const hud = await juice(B);
+  const champion = {
+    id: 9107, type: 'ship', alive: true, team: 1, radius: 20,
+    hull: 420, hullMax: 680, shield: 60, shieldMax: 60,
+    pos: { x: 190, y: 0, z: -150 }, vel: { x: 0, y: 0, z: 0 },
+    data: {
+      boss: { kind: 'swarm', name: 'Iron Maw', wave: 6 },
+      swarmAffix: 'shielded', swarmAffixWave: 6,
+      runCohort: 'survival', runRole: 'elite', runWave: 6,
+      enemyTypeId: 'bruiser_brawler',
+    },
+  };
+  B.state.entities.set(champion.id, champion);
+  if (!B.state.entityList.some((entity) => entity && entity.id === champion.id)) {
+    B.state.entityList.push(champion);
+  }
+  B.bus.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It opens its mouth to charge. Feed it a rock.', wave: 6 });
+  advance(B, 0.6);
+  hud.update(0.6, B.state);
+  B.bus.emit('swarm:bossHp', { name: 'Iron Maw', frac: 0.62, alive: true, total: 1 });
+  advance(B, 0.1);
+  hud.update(0.1, B.state);
+  const plate = document.querySelector('#hud .sf-sj__champion');
+  const col = document.querySelector('#hud .sf-sj');
+  if (plate && !plate.hidden) B.el(plate);
+  else if (col) B.el(col);
+  return plate && !plate.hidden
+    ? `champion plate up (${plate.textContent})`
+    : 'champion plate did not show';
+});
+
 KINDS.set('feed', async (B) => {
   // The stunt column and the kill feed over one fight: both mount with createHud and light on their events.
   const p = B.state.playerId;

@@ -15,6 +15,9 @@
 //
 // NOTE: consumers interpolate this into a template literal, so it must never contain a backtick.
 
+import { SWARM_AFFIX_BY_ID } from '../data/swarmThreats.js';
+import { ENEMY_KIND_WORD_BY_ID } from '../data/enemies.js';
+
 export const BRACKET_ARM = 11;
 
 /**
@@ -52,3 +55,89 @@ export function deboxCss(color) {
  * the one chromeless readout this build already trusted over arbitrary scenery.
  */
 export const INK_SHADOW = '0 1px 2px #000, 0 0 7px rgba(0,0,0,.9)';
+
+// ---------------------------------------------------------------------------
+// The champion's stencilled nameplate (fh2-feel-swarm-curve-17).
+//
+// The data reader lives here beside the ink it draws with — not in
+// orrery/hudAdapter.js — because its consumers (threatHalo's edge tags, the
+// Swarm juice layer's hull plate) already import this module, and threatHalo
+// is also imported by sim-side telemetry: pulling the whole ORRERY adapter
+// chain into that lane for one pure read would be the wrong trade. hudAdapter
+// re-exports the reader, so the adapter surface still supplies the data.
+//
+// The name is the boss record's own name when the champion is a boss, else
+// the enemy kind word the halo already reads — the same order haloKindWord
+// uses, so the plate and the edge tag can never disagree about who this is.
+// The trick is the round's one affix (a veteran champion carries two, joined
+// with '+'). Dead, unaffixed, and unknown-affix hulls wear no plate.
+// ---------------------------------------------------------------------------
+
+/**
+ * The live champion's nameplate words for one entity, or null when the hull
+ * wears none (dead, never affixed, or carrying a trick outside the catalog).
+ * @returns {Readonly<{id:*, entity:object, name:string, trick:string,
+ *   tricks:readonly string[], isBoss:boolean, label:string,
+ *   shortLabel:string}>|null}
+ */
+export function championNameplateFor(entity) {
+  if (!entity || entity.alive === false) return null;
+  const data = entity.data || {};
+  const primary = SWARM_AFFIX_BY_ID[data.swarmAffix];
+  if (!primary) return null;
+  const second = SWARM_AFFIX_BY_ID[data.swarmAffix2] || null;
+  const tricks = second && second.id !== primary.id ? [primary, second] : [primary];
+  const bossName = data.boss && typeof data.boss.name === 'string' ? data.boss.name.trim() : '';
+  const kind = ENEMY_KIND_WORD_BY_ID.get(data.enemyTypeId) || ENEMY_KIND_WORD_BY_ID.get(data.lootTableId) || '';
+  const name = bossName || kind || 'Champion';
+  const trickText = tricks.map((t) => t.name).join(' + ');
+  const label = `${name} · ${trickText}`;
+  return Object.freeze({
+    id: entity.id ?? null,
+    entity,
+    name,
+    trick: primary.name,
+    tricks: Object.freeze(tricks.map((t) => t.name)),
+    isBoss: data.boss != null,
+    label,
+    shortLabel: label.length > 34 ? `${name.slice(0, 24).trim()} · ${trickText}` : label,
+  });
+}
+
+/** The one affixed champion still standing in this state, or null. Pure read. */
+export function liveChampionNameplate(state) {
+  const entities = state && state.entities;
+  if (!entities) return null;
+  if (typeof entities.values === 'function') {
+    for (const entity of entities.values()) {
+      const plate = championNameplateFor(entity);
+      if (plate) return plate;
+    }
+    return null;
+  }
+  if (typeof entities.forEach === 'function') {
+    let found = null;
+    entities.forEach((entity) => { if (!found) found = championNameplateFor(entity); });
+    return found;
+  }
+  return null;
+}
+
+/**
+ * Declarations for the hull-attached plate element: stencil face, warm lamp
+ * tint, the house ink scrim, no box — the name sits on the hull and never
+ * covers the play area beyond its own glyphs. Consumers set the final
+ * transform (their projection owns the seat); the font size is fixed screen
+ * px so the words read at the Swarm base zoom at any window.
+ * @returns {string} declarations, safe to assign as an element's cssText.
+ */
+export function championNameplateCss() {
+  return [
+    'position:absolute; left:0; top:0; pointer-events:none; white-space:nowrap;',
+    'font-family:var(--dp-face-stencil, var(--sf-subhead-face));',
+    'font-size:14px; font-weight:800; letter-spacing:.14em; text-transform:uppercase;',
+    'color:var(--dp-lamp-hot, #ffd98c);',
+    `text-shadow:${INK_SHADOW};`,
+    'transform:translate(-50%,-100%);',
+  ].join(' ');
+}

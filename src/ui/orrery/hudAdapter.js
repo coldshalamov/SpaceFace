@@ -43,6 +43,10 @@ import { createFlightCluster, FLIGHT_CLUSTER_SIZE } from './flightCluster.js';
 import { applyOrreryHudSkin } from './hudSkin.js';
 import { currentDenial, mountArsenalDenials } from '../arsenalDenials.js';
 import { digitIndex, getPromptDeck } from '../promptDeck.js';
+// fh2-feel-swarm-curve-17: the champion nameplate data read. The reader lives in
+// hudBrackets.js beside its ink (threatHalo's sim-side importers must not pull this
+// adapter chain in); re-exported here so the read adapter supplies it, per the brief.
+export { championNameplateFor, liveChampionNameplate } from '../hudBrackets.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 

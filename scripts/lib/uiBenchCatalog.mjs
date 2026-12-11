@@ -137,6 +137,10 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'swarm-slam-5', screen: 'crucibleHud', overlay: 'swarm-slam-5', backdrop: 'world' },
   { id: 'swarm-clear', screen: 'crucibleHud', overlay: 'swarm-clear', backdrop: 'world' },
   { id: 'swarm-boss', screen: 'crucibleHud', overlay: 'swarm-boss', backdrop: 'world' },
+  // fh2-feel-swarm-curve-17: the round's affixed champion wearing its stencilled
+  // name + trick over its hull (and on the boss plate), fed through the live
+  // juice HUD with a real stamped champion body in the entity bag.
+  { id: 'swarm-champion', screen: 'crucibleHud', overlay: 'swarm-champion', backdrop: 'world' },
   { id: 'swarm-feed', screen: 'crucibleHud', overlay: 'feed', backdrop: 'world' },
   { id: 'flight-alerts', screen: 'flight', overlay: 'alerts', backdrop: 'world' },
   { id: 'flight-jettison', screen: 'flight', overlay: 'jettison', backdrop: 'world' },

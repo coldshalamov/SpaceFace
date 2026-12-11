@@ -228,7 +228,6 @@ export function circuitMarkGlyph(player, mark) {
 export function arenaLabel(arenaId) {
   if (!arenaId) return 'ARENA';
   if (arenaId === 'helios_core') return 'MADAME KILN’S FOUNDRY';
-  if (arenaId === 'tethys_hub') return 'TETHYS EXCHANGE';
   return String(arenaId).replace(/_/g, ' ').toUpperCase();
 }
 
@@ -990,8 +989,7 @@ export const survivalHud = {
     const waveProgress = this._waveProgress?.wave === run.wave ? this._waveProgress : null;
     const cohortRemaining = waveProgress?.completionKind === 'cohort' ? waveProgress.remaining : census.remaining;
     const kicker = formatSwarmRoundKicker(run, circuitRound, overtime);
-    const fallbackArena = run.arenaId === 'helios_core' ? 'Madame Kiln’s Foundry'
-      : run.arenaId === 'tethys_hub' ? 'Tethys Exchange' : 'Arena';
+    const fallbackArena = run.arenaId === 'helios_core' ? 'Madame Kiln’s Foundry' : 'Arena';
 
     v.bannerOwnsTop = !!swarmChainBridge.bannerActive;
     v.subCallActive = !!swarmChainBridge.subCallActive;

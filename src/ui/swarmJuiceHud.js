@@ -448,6 +448,7 @@ export const swarmJuiceHud = {
       swarmChainBridge.subCallActive = false;
       swarmChainBridge.clearActive = false;
       const reduced = !!(st.settings?.video?.motionReduce || st.settings?.accessibility?.flashReduce);
+      setHidden(dom.championPlate, true);
       this._paintImpactPopups(worldNowFor(st), reduced);
       return;
     }
@@ -637,7 +638,13 @@ export const swarmJuiceHud = {
         dom.col.classList?.add?.('is-boss');
       }
       const move = this._bossMove && (!this._bossMoveUntil || simNow < this._bossMoveUntil) ? this._bossMove : '';
-      this._text(dom.bossName, move ? `${this._bossHp.name} · ${move}` : this._bossHp.name);
+      // fh2-feel-swarm-curve-17: the trick rides the boss name on the bar too, the
+      // same words the hull plate wears. One scan serves both paints this frame.
+      const champion = liveChampionNameplate(st);
+      this._championNow = champion;
+      const trick = champion && champion.isBoss ? champion.tricks.join(' + ') : '';
+      const bossTitle = `${this._bossHp.name}${trick ? ` · ${trick}` : ''}${move ? ` · ${move}` : ''}`;
+      this._text(dom.bossName, bossTitle);
       const instruction = move ? this._bossInstruction : '';
       this._text(dom.bossInstruction, instruction);
       setHidden(dom.bossInstruction, !instruction);
@@ -720,6 +727,50 @@ export const swarmJuiceHud = {
 
     if (arcadeEffectsLevel(st.settings) === 'off') this._clearImpactPopups();
     else this._paintImpactPopups(worldNowFor(st), reduced);
+    this._paintChampionPlate(st);
+  },
+
+  /**
+   * fh2-feel-swarm-curve-17 — the champion's hull plate: the round's one affixed
+   * hull wears its stencilled name + trick over the hull for as long as it lives.
+   * Never fades, never animates, never queues behind a beat — a plain projected
+   * label like the popups, hidden only when the champion is dead, off-screen, or
+   * the juice layer itself is off/docked. Off-screen, the halo edge tag carries
+   * the same short name instead (threatHalo.haloTagWord).
+   */
+  _paintChampionPlate(st) {
+    const dom = this._dom;
+    const plate = dom && dom.championPlate;
+    if (!plate) return;
+    const hide = () => setHidden(plate, true);
+    const run = st && st.run;
+    const live = !!(run && run.kind === 'survival' && run.phase !== 'inactive' && isSwarmRuleset(run.ruleset));
+    if (!live || st.mode !== 'flight' || (st.ui && st.ui.docked)
+      || arcadeEffectsLevel(st.settings) === 'off') { hide(); return; }
+    const project = this.helpers?.worldToScreen;
+    const champion = this._championNow || liveChampionNameplate(st);
+    const entity = champion && champion.entity;
+    this._championNow = null;
+    if (!entity || !project || !entity.pos
+      || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) { hide(); return; }
+    _world.x = entity.pos.x; _world.y = 0; _world.z = entity.pos.z;
+    const screen = project(_world, _screen);
+    const onScreen = screen && screen.onScreen !== false
+      && Number.isFinite(screen.x) && Number.isFinite(screen.y);
+    if (!onScreen) { hide(); return; }
+    if (this._championPlateText !== champion.label) {
+      this._championPlateText = champion.label;
+      plate.textContent = champion.label;
+    }
+    const x = Math.round(screen.x);
+    const y = Math.round(screen.y) - 12;
+    const transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+    if (plate._sfChampionTransform !== transform) {
+      plate._sfChampionTransform = transform;
+      plate.style.transform = transform;
+    }
+    if (plate.style.opacity !== '1') plate.style.opacity = '1';
+    setHidden(plate, false);
   },
 
   _paintImpactPopups(now, reduced) {
@@ -1211,6 +1262,7 @@ export const swarmJuiceHud = {
       calls, shatter, stamp, techCard, slam, slamKicker, slamTitle, slamSub, slamAnswer, slamKiln,
       tally, tallyTitle, tallyRows, tallyKiln,
       col, card, cardTitle, cardLine, cardKiln, boss, bossName, bossBurn, bossFill, bossCount, bossInstruction, bossDown, bossDownTitle, bossDownCause,
+      championPlate,
     };
     return this._dom;
   },
@@ -1460,6 +1512,14 @@ body.sf-swarm-hud .sf-sj__boss,
 .sf-sj__pop[data-kind="hero"] { font-size:34px; color:var(--dp-lamp-hot, #ffd98c); }
 .sf-sj__pop[data-cause="terrain"], .sf-sj__pop[data-cause="collision"],
 .sf-sj__pop[data-cause="explosive"] { color:var(--dp-lamp-hot, #ffd98c); }
+/* — the champion's hull plate: stencilled name + trick, warm lamp ink, no box,
+   never fading or animating while the champion lives (fh2-feel-swarm-curve-17).
+   The same declarations ride inline from hudBrackets.championNameplateCss so the
+   plate reads even before this stylesheet lands; this rule owns the hidden state. — */
+.sf-sj__champion { font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif);
+  font-size:14px; font-weight:800; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--dp-lamp-hot, #ffd98c); white-space:nowrap; will-change:transform; }
+.sf-sj__champion[hidden] { display:none; }
 /* — beats — */
 @keyframes sf-sj-pop { from { opacity:0; transform:scale(.72); } to { opacity:1; transform:scale(1); } }
 @keyframes sf-sj-rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }

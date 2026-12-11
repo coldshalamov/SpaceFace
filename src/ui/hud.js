@@ -92,6 +92,7 @@ import { presentationAllowsTargetLock } from '../core/presentationAdmission.js';
 import { objectiveText } from './sim/missionRecap.js';
 import { adventureDecisionHudLine } from './adventureDecisions.js';
 import { mountOrreryCluster } from './orrery/hudAdapter.js';
+import { championNameplateFor } from './hudBrackets.js';
 import { createForkInstrument } from './forkInstrument.js';
 // FB-012 — the flight HUD mounts the stunt callout layer, so a wrecking ball, a clothesline or
 // a tow kill is NAMED in adventure too, not only inside a Crucible run. The layer self-gates:
@@ -4136,7 +4137,10 @@ export function createHud(ctx, alerts) {
         // Same presenter as the roster/panel: an unscanned wreck-like keeps its broadcast
         // callsign but never leaks its private name or scan label onto the edge ribbon.
         const name = String(targetDisplayName(tgt)).replace(/\s+/g, ' ').trim().slice(0, 26);
-        const text = `TARGET${marker.aft ? ' AFT' : ''} · ${name} · ${formatDistance(marker.distance)}`;
+        // fh2-feel-swarm-curve-17: a selected champion's edge arrow carries its
+        // trick beside its name, the same short words the hull plate wears.
+        const championPlate = championNameplateFor(tgt);
+        const text = `TARGET${marker.aft ? ' AFT' : ''} · ${name}${championPlate ? ` · ${championPlate.trick}` : ''} · ${formatDistance(marker.distance)}`;
         setText(targetEdgeLabel, text);
         setAttr(targetEdge, 'aria-label', text);
         setDataEdge(targetEdge, marker.edge);
