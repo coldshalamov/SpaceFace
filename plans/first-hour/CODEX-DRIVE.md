@@ -6,6 +6,8 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-11 08:00: OWNER: Claude usage is low; Codex runs the loop.** Two Codex terra builder-managers (packets CX-codex-manager-sim and CX-codex-manager-render) build jobs themselves, one at a time per lane, and get outside reviews from Ember (screens, tier 2) or a READ-ONLY terra run (tier 3 sim). No Sonnet managers. Keep the machine safe: the 06:53 session crashed the PC; at most one review run and one check:sim alive per manager. Never commit with the shared index holding other agents' staged files: 26760d7294f swept 43 files in and deleted a live module (restored at e66725665).
+
 - **12-11 04:40: check:sim green at a4db86e96e5.** 47-A golden unchanged; all 17 behaviour-lock replays re-recorded (15 at d37ef8dd0a8, swarm-chain and swarm-tether-throw at 0d9a24593fb after the Chain Reactor / Overclock wild cards), all deterministic.
 
 - **12-11 02:05: check:sim green at cbe1d19b91c.** Goldens re-recorded after the overnight sim ports (47-A 260853ef…, all 17 behaviour-lock replays deterministic). Never run `git add -N` or `git add .`: a stray intent-to-add of 387 files was cleaned up at 02:05.
