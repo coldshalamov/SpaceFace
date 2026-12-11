@@ -340,4 +340,3 @@ export function formatAddressLabel(address, options = {}) {
   const off = Math.round(Number.isFinite(t.offAxisWU) ? t.offAxisWU : 0);
   return `${t.from.callSign} ${arrow} ${t.to.callSign} TRANSIT ${dash} ${pct}%, ${off} WU off-axis`;
 }
-

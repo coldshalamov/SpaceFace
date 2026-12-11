@@ -344,4 +344,3 @@ test('the module is pure: identical inputs give deep-equal outputs', () => {
   assert.throws(() => { address.label = 'tampered'; }, TypeError);
   assert.throws(() => { address.globalPos.x = 0; }, TypeError);
 });
-
