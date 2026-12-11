@@ -8829,7 +8829,10 @@
     "files": [
       "src/core/loadSession.js",
       "src/render/pipelineReadiness.js",
-      "test/load-card-required-meshes.test.mjs"
+      "test/load-card-required-meshes.test.mjs",
+      "src/render/renderer.js",
+      "src/render/visualFactory.js",
+      "test/boot-stage-ledger.test.mjs"
     ],
     "dependsOn": [
       "fh2-engine-boot-save-input-09-programs-one-compile-gate",
