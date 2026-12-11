@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 
-import { collectInstancePoolCompileRoots, collectLateAdmittedCompileRoots } from '../src/render/latePipelineAdmission.js';
+import { collectInstancePoolCompileRoots, collectLateAdmittedCompileRoots } from '../src/render/residencyManager.js';
 
 test('late admission collects entity roots whose drawables were not in the opening leaf set', () => {
   const openingHull = { isMesh: true, name: 'player-hull' };

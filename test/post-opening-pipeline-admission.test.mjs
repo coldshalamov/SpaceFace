@@ -8,7 +8,7 @@ import {
   bindEnvironmentToStandardMaterials,
   collectFirstFlightEffectRoots,
   collectFirstFlightLayerDrawables,
-} from '../src/render/latePipelineAdmission.js';
+} from '../src/render/residencyManager.js';
 import { shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import { isEntityRenderRelevant } from '../src/render/renderer.js';
 import { isInitialAuthoredCompositionEntity } from '../src/render/partsLibrary.js';

@@ -1620,7 +1620,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../data/swarmDoorRound.js",
   "../render/crucibleWarmPackageResidency.js",
   "../render/shadowPresentCadence.js",
-  "../render/latePipelineAdmission.js",
   "../render/renderCapabilityProfile.js",
   "../render/openingEffectWarm.js",
   "../render/deferredAdventureStock.js",

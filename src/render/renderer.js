@@ -114,7 +114,7 @@ export {
   noteSharedTextureConsumer,
   releaseSharedTextureConsumer,
 };
-import { createLiveGeometryAdmissionQueue } from './liveGeometryAdmission.js';
+import { createLiveGeometryAdmissionQueue } from './residencyManager.js';
 import { applyMasslineReleaseCameraCue, createChaseCamera, PHOTO_EXPOSURE_MIN, PHOTO_EXPOSURE_MAX } from './camera.js';
 import { HELIOS_ARRIVAL_PLANET_SCREEN_X, heliosArrivalFraming } from '../runtime/adventureArrival.js';
 import { createCameraGate, createShakeAdmission } from './shakeAdmission.js';
@@ -593,7 +593,7 @@ import {
   collectLateAdmittedCompileRootsSteps,
   collectUncompiledSceneDrawables,
   collectUncompiledSceneDrawablesSteps,
-} from './latePipelineAdmission.js';
+} from './residencyManager.js';
 import {
   collectOpeningEffectSubjects,
   openingEffectWarmAllowed,

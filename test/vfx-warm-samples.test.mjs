@@ -8,7 +8,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { DENSITY_VOLUME_PAYLOAD_READY } from '../src/render/combat/densityVolumeData.js';
 import { FLIPBOOK_SHEETS } from '../src/render/combat/flipbookSprites.js';
 import { GAS_VOLUME_PAYLOAD_READY } from '../src/render/combat/gas/gasVolumeData.js';
-import { collectFirstFlightEffectRoots, collectFirstFlightLayerDrawables } from '../src/render/latePipelineAdmission.js';
+import { collectFirstFlightEffectRoots, collectFirstFlightLayerDrawables } from '../src/render/residencyManager.js';
 import { openingAdmissionSubjects } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { createActionPrimitivePrecompileMesh } from '../src/render/vfx/actionPrimitives.js';
 import { buildVfxPrecompileSalvoSliced, vfx } from '../src/render/vfx.js';

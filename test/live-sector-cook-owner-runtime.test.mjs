@@ -11,7 +11,7 @@ import { isRetiredRigidOpaqueBatch, retireDisposedRigidOpaqueBatchBeforeSceneDra
 import { createPhaseBlinkPresentation } from '../src/render/phaseBlinkPresentation.js';
 import { PersistentCombatBeamPool } from '../src/render/combat/persistentBeams.js';
 import { ArcadeStructuralFx } from '../src/render/combat/arcadeStructuralFx.js';
-import { collectFirstFlightEffectRoots } from '../src/render/latePipelineAdmission.js';
+import { collectFirstFlightEffectRoots } from '../src/render/residencyManager.js';
 import { clearStaleFlightStockReserve, isAdventureEntryGate, isFirstFlightCookEntity, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls } from '../src/render/partsLibrary.js';
 import { createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
