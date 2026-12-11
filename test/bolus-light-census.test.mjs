@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { BOLUS_SECTOR_ID } from '../src/data/theBolus.js';
 import { syncBolusView, disposeBolusView } from '../src/render/bolusView.js';
 import { syncMarrowCone, disposeMarrowCone } from '../src/render/marrowCone.js';
-import { lightCensusSignature, shadowCensusEpoch } from '../src/render/shadowDepthAdmission.js';
+import { lightCensusSignature, shadowCensusEpoch } from '../src/render/residencyManager.js';
 
 test('Bolus lights are logical and never change the rendered light census across mount, exit and reentry', () => {
   const player = { alive: true, pos: { x: 0, z: 0 }, rot: 0 };

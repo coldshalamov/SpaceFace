@@ -49,7 +49,7 @@ import { waitForRockSurfaceLibraryReady } from './rockSurfaceLibrary.js';
 import { opticCellBodyMaterial } from './opticCellPresentation.js';
 import { compileScenePipelinesSafely } from './compilePipelinesSafely.js';
 import { compileScenePipelinesForRenderTarget } from './bloom.js';
-import { noteShadowCensusLightMutation } from './shadowDepthAdmission.js';
+import { noteShadowCensusLightMutation } from './residencyManager.js';
 import { beginRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { nocturneForScene } from './nocturne/bridge.js';
 import { createBeaconLampPrecompileMesh } from './beaconLampLife.js';

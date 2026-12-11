@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { SpaceBackground } from '../src/render/spaceBackground.js';
 import { setBackdropSuppressed } from '../src/render/backdropSuppression.js';
 import { collectOpeningSubmissionLeaves } from '../src/render/openingSubmissionPlan.js';
-import { shadowCensusEpoch } from '../src/render/shadowDepthAdmission.js';
+import { shadowCensusEpoch } from '../src/render/residencyManager.js';
 import * as parallax from '../src/render/parallaxLayers.js';
 
 test('returning from an enclosed room restores the opening sky before a live update', () => {

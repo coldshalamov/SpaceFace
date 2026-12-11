@@ -21,7 +21,7 @@ import {
 } from './packageCpuDetach.js';
 import { releaseSharedImageSource } from './imageSourceDedupe.js';
 import { pacedBootShellYield } from '../core/bootShellPacing.js';
-import { compileShadowDepthPipelines, prepareShadowDepthTextureLease } from './shadowDepthAdmission.js';
+import { compileShadowDepthPipelines, prepareShadowDepthTextureLease } from './residencyManager.js';
 import {
   currentResidencyContextGeneration,
   geometryGpuResident,

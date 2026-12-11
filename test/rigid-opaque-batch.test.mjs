@@ -13,7 +13,7 @@ import {
 } from '../src/render/rigidOpaqueBatch.js';
 import { touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
 import { warmScenePipelinesForRenderTarget } from '../src/render/bloom.js';
-import { createShadowDepthStagingSession } from '../src/render/shadowDepthAdmission.js';
+import { createShadowDepthStagingSession } from '../src/render/residencyManager.js';
 import {
   createFoundryStoredLight, FOUNDRY_BODY_LIGHT_PROGRAM, makeFoundryBodyLightMaterial,
 } from '../src/render/arenaSets/foundryStoredLightMaterial.js';

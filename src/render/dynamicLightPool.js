@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { NocturneRegistry } from './nocturne/registry.js';
 import { NocturneDirector } from './nocturne/director.js';
 import { NOCTURNE_GPU_POINTS, eventPriorityClass } from './nocturne/bridge.js';
-import { noteShadowCensusLightMutation } from './shadowDepthAdmission.js';
+import { noteShadowCensusLightMutation } from './residencyManager.js';
 
 export const DYNAMIC_LIGHT_POOL_SIZE = NOCTURNE_GPU_POINTS;
 const DEFAULT_TTL = 0.12;

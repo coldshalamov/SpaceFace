@@ -7,7 +7,7 @@ import { casterDepthMarkAnyCurrent, casterDepthMarkCurrent,
   closeShadowDepthStagingSession as closeStagingSession,
   collectUnstagedShadowCasters, collectUnstagedShadowCastersBulkSteps,
   collectUnstagedShadowCastersFlag, isUnstagedCollectOverCover,
-  shadowCensusEpoch, withheldDepthCasterProvablyDead } from '../shadowDepthAdmission.js';
+  shadowCensusEpoch, withheldDepthCasterProvablyDead } from '../residencyManager.js';
 import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend,
   notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../decodeTaskBudget.js';
 import { yieldToBrowser } from '../startupGpuResidency.js';

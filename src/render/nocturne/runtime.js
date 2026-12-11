@@ -7,7 +7,7 @@ import { NocturneContent } from './content.js';
 import { NocturneHeadlightSources } from './headlightSources.js';
 import { createNocturneAtmosphere } from './atmosphere.js';
 import { NOCTURNE_GPU_POINTS, bindNocturneScene, createLogicalLight, unbindNocturneScene } from './bridge.js';
-import { noteShadowCensusLightMutation } from '../shadowDepthAdmission.js';
+import { noteShadowCensusLightMutation } from '../residencyManager.js';
 
 export { NOCTURNE_GPU_POINTS };
 export const NOCTURNE_QUALITY = Object.freeze({

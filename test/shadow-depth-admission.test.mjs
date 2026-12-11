@@ -20,7 +20,7 @@ import {
   collectUnstagedShadowCastersFlag,
   noteShadowCensusLightMutation,
   shadowCensusEpoch,
-} from '../src/render/shadowDepthAdmission.js';
+} from '../src/render/residencyManager.js';
 import { scheduleRealtimeShadowRefresh } from '../src/render/shadowPresentCadence.js';
 import { createShadowDepthStageMethods } from '../src/render/runtime/shadowDepthStage.js';
 import {

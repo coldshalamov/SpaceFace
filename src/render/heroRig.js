@@ -38,7 +38,7 @@
 // owner (DUST P3 edits are scoped to src/render).
 
 import * as THREE from 'three';
-import { noteShadowCensusLightMutation } from './shadowDepthAdmission.js';
+import { noteShadowCensusLightMutation } from './residencyManager.js';
 
 const HERO_RIM = Object.freeze({
   colorHex: 0xffb26b,   // warm amber edge: the dark starter hull reads against the cold void (Helios first look)

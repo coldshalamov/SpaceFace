@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { NocturneRegistry } from './registry.js';
 import { NocturneShadowBudget } from './shadows.js';
-import { noteShadowCensusLightMutation } from '../shadowDepthAdmission.js';
+import { noteShadowCensusLightMutation } from '../residencyManager.js';
 
 const finite = (n, fallback) => Number.isFinite(n) ? n : fallback;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));

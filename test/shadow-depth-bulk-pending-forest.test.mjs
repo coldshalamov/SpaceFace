@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {
   collectUnstagedShadowCasters,
   collectUnstagedShadowCastersBulkSteps,
-} from '../src/render/shadowDepthAdmission.js';
+} from '../src/render/residencyManager.js';
 
 function collect(scene, pending, { budget = 64, renderer = {} } = {}) {
   const nodeBudget = { remaining: budget };

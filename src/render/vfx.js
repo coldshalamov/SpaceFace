@@ -136,7 +136,7 @@ import { tetherVisualRadius } from '../runtime/combatLineFrames.js';
 import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../runtime/combatBeamFrames.js';
 import { weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
 import { readOwnedExceptionalSpeed } from './velocityLanguage.js';
-import { noteShadowCensusLightMutation } from './shadowDepthAdmission.js';
+import { noteShadowCensusLightMutation } from './residencyManager.js';
 import {
   lootMagnetFocusDelta,
   shouldDrawLootMagnetTrail,

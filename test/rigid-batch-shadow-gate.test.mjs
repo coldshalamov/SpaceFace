@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { rigidBatchDepthProvenOff, rigidBatchShadowWarmActive, subscribeRigidBatchShadowWarm } from '../src/render/rigidBatchShadowGate.js';
 import { prepareDirectionalShadowPipelineVariant } from '../src/render/precompile.js';
 import { render as renderSystem, POST_PROCESS_ROUTE } from '../src/render/renderer.js';
-import { lightCensusSignature, shadowCensusEpoch } from '../src/render/shadowDepthAdmission.js';
+import { lightCensusSignature, shadowCensusEpoch } from '../src/render/residencyManager.js';
 
 test('effective depth gate requires a fresh census and a disabled, unlit Nocturne caster', () => {
   const scene = new THREE.Scene(), light = new THREE.SpotLight(); scene.add(light);

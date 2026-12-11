@@ -849,7 +849,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/openingSubmissionPlan.js",
   "../render/rigidOpaqueBatch.js",
   "../render/gpuQueuePace.js",
-  "../render/shadowDepthAdmission.js",
+  "../render/residencyManager.js",
   "../render/leanDrawProof.js",
   "../render/startupGpuResidency.js",
   "../render/runtime/openingAdmissionPlanning.js",

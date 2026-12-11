@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { prepareNocturneShadowCamera } from '../src/render/nocturne/shadows.js';
 import { compileShadowDepthPipelines, disposeAdmissionShadowResources, lightCensusSignature }
-  from '../src/render/shadowDepthAdmission.js';
+  from '../src/render/residencyManager.js';
 
 test('local shadow culling poses the refreshed spot before submission and retains cached-map projection', () => {
   const light = new THREE.SpotLight(0xffffff, 9000, 200, 0.4, 0.6, 2);
