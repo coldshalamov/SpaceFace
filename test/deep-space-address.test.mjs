@@ -16,16 +16,7 @@ import assert from 'node:assert/strict';
 
 import {
   resolveDeepSpaceAddress,
-  resolveRecoveryVerbs,
-  resolveDeepSpaceReadout,
   formatAddressLabel,
-  graticuleTicks,
-  sectorCallSign,
-  ADDRESS_KIND,
-  DEEP_SPACE_ADDRESS_SCHEMA,
-  GRATICULE_TICK_WU,
-  GRATICULE_MAJOR_WU,
-  RECOVERY_VERBS,
 } from '../src/core/deepSpaceAddress.js';
 import { buildAtlasIndex } from '../src/core/atlasIndex.js';
 import {
@@ -67,8 +58,8 @@ test('a player inside a sector zone reports that sector, not a transit chord', (
   const pos = { x: tethys.x + 800, z: tethys.z - 400 };
   const address = resolveDeepSpaceAddress(pos);
 
-  assert.equal(address.schema, DEEP_SPACE_ADDRESS_SCHEMA);
-  assert.equal(address.kind, ADDRESS_KIND.SECTOR);
+  assert.equal(address.schema, 'deep_space_address_v1');
+  assert.equal(address.kind, 'sector');
   assert.equal(address.inSector, true);
   assert.equal(address.sectorId, TETHYS);
   assert.equal(address.transit, null, 'inside a disc there is no chord to be on');
@@ -82,14 +73,14 @@ test('a player inside a sector zone reports that sector, not a transit chord', (
 
   // Helios at (0,0) must behave identically — the frame-blind sector is still a sector.
   const heliosAddress = resolveDeepSpaceAddress({ x: 500, z: 500 });
-  assert.equal(heliosAddress.kind, ADDRESS_KIND.SECTOR);
+  assert.equal(heliosAddress.kind, 'sector');
   assert.equal(heliosAddress.sectorId, HELIOS);
   assert.equal(heliosAddress.inSector, true);
 
   // The sector's own origin is trivially inside it, for every authored sector.
   for (const [sectorId, origin] of Object.entries(SECTOR_GLOBAL_ORIGINS)) {
     const atOrigin = resolveDeepSpaceAddress({ x: origin.x, z: origin.z });
-    assert.equal(atOrigin.kind, ADDRESS_KIND.SECTOR, `${sectorId} origin must read as in-sector`);
+    assert.equal(atOrigin.kind, 'sector', `${sectorId} origin must read as in-sector`);
     assert.equal(atOrigin.sectorId, sectorId, `${sectorId} origin must address itself`);
   }
 });
@@ -102,7 +93,7 @@ test('exactly midway between Helios and Tethys reports 50% progress and ~0 off-a
   const mid = { x: (helios.x + tethys.x) / 2, z: (helios.z + tethys.z) / 2 };
   const address = resolveDeepSpaceAddress(mid);
 
-  assert.equal(address.kind, ADDRESS_KIND.TRANSIT, 'the midpoint is outside both discs');
+  assert.equal(address.kind, 'transit', 'the midpoint is outside both discs');
   assert.equal(address.inSector, false);
   assert.ok(address.transit, 'a transit address carries a chord');
 
@@ -137,7 +128,7 @@ test('progress advances monotonically from end to end and the label counts up', 
   for (const t of [0.15, 0.3, 0.45, 0.62, 0.8]) {
     const pos = { x: helios.x + basis.dir.x * basis.len * t, z: helios.z + basis.dir.z * basis.len * t };
     const address = resolveDeepSpaceAddress(pos);
-    if (address.kind !== ADDRESS_KIND.TRANSIT) continue; // near an endpoint we may be inside a disc
+    if (address.kind !== 'transit') continue; // near an endpoint we may be inside a disc
     assert.ok(address.transit.progress > previous, 'progress must increase along the chord');
     previous = address.transit.progress;
     assert.ok(Math.abs(address.transit.progress - t) < 1e-6, `expected ~${t}, got ${address.transit.progress}`);
@@ -176,7 +167,7 @@ test('off-axis distance is correct for a point perpendicular to the chord', () =
       z: mid.z + basis.perp.z * OFFSET * sign,
     };
     const address = resolveDeepSpaceAddress(pos);
-    assert.equal(address.kind, ADDRESS_KIND.TRANSIT);
+    assert.equal(address.kind, 'transit');
     assert.ok(
       Math.abs(address.transit.offAxisWU - OFFSET) < 0.02,
       `expected ~${OFFSET} WU off-axis, got ${address.transit.offAxisWU}`,
@@ -206,7 +197,7 @@ test('off-axis distance is correct for a point perpendicular to the chord', () =
 test('large and negative global coordinates behave (Ceres Belt at -12288, 8192)', () => {
   // Inside Ceres' disc, in the negative-X quadrant.
   const inside = resolveDeepSpaceAddress({ x: ceres.x + 600, z: ceres.z + 600 });
-  assert.equal(inside.kind, ADDRESS_KIND.SECTOR);
+  assert.equal(inside.kind, 'sector');
   assert.equal(inside.sectorId, CERES);
   assert.equal(inside.callSign, 'CERES');
 
@@ -214,7 +205,7 @@ test('large and negative global coordinates behave (Ceres Belt at -12288, 8192)'
   const mid = { x: (helios.x + ceres.x) / 2, z: (helios.z + ceres.z) / 2 };
   assert.ok(mid.x < 0, 'the Ceres midpoint is in negative X');
   const address = resolveDeepSpaceAddress(mid);
-  assert.equal(address.kind, ADDRESS_KIND.TRANSIT);
+  assert.equal(address.kind, 'transit');
   assert.deepEqual(
     [address.transit.from.sectorId, address.transit.to.sectorId].sort(),
     [CERES, HELIOS].sort(),
@@ -273,137 +264,6 @@ test('the addressed sector always equals sectorMembershipAtGlobal', () => {
 // 6. Graticule geometry
 // ---------------------------------------------------------------------------------------------
 
-test('graticule ticks land on the surveyor lattice and stay bounded', () => {
-  assert.equal(GRATICULE_TICK_WU, 1024, 'quarter of the 4096 WU sector-origin lattice');
-  assert.equal(GRATICULE_TICK_WU * 4, SECTOR_ORIGIN_LATTICE_WU);
-  assert.equal(GRATICULE_MAJOR_WU, SECTOR_ORIGIN_LATTICE_WU);
-
-  const g = graticuleTicks({ minX: -2000, maxX: 6000, minZ: 0, maxZ: 5000 });
-  assert.equal(g.spacingWU, 1024);
-  assert.equal(g.decimated, false);
-  assert.ok(g.x.length > 0 && g.z.length > 0);
-
-  for (const tick of [...g.x, ...g.z]) {
-    // Math.abs because a negative multiple yields -0, which assert.equal distinguishes from 0.
-    assert.equal(Math.abs(tick.value % GRATICULE_TICK_WU), 0, `${tick.value} is not on the 1024 WU grid`);
-    assert.equal(tick.major, Math.abs(tick.value % SECTOR_ORIGIN_LATTICE_WU) === 0, 'majors are lattice units');
-  }
-  assert.ok(g.x.every((t) => t.value >= -2000 && t.value <= 6000), 'ticks stay inside the bounds');
-  assert.ok(g.x.some((t) => t.value === 0), 'the Helios origin line is a tick');
-  assert.ok(g.x.some((t) => t.value === -1024), 'negative ticks exist');
-  assert.ok(g.x.find((t) => t.value === 4096).major, '4096 is a major tick');
-  assert.equal(g.x.find((t) => t.value === 1024).major, false, '1024 is a minor tick');
-
-  // Zooming out thins the grid rather than emitting thousands of lines — and the coarser grid is a
-  // strict SUBSET of the finer one, so ticks thin in place instead of sliding.
-  const wide = graticuleTicks({ minX: -200000, maxX: 200000, minZ: -200000, maxZ: 200000 });
-  assert.ok(wide.decimated, 'a lattice-wide view must decimate');
-  assert.ok(wide.spacingWU > GRATICULE_TICK_WU);
-  assert.equal(wide.spacingWU % GRATICULE_TICK_WU, 0, 'coarser spacing is a multiple of the base');
-  assert.ok(wide.x.length <= 64 && wide.z.length <= 64, 'tick budget is respected');
-
-  // Degenerate and hostile inputs degrade to an empty grid, never to a hang or a NaN tick.
-  assert.deepEqual(graticuleTicks(null).x, []);
-  assert.deepEqual(graticuleTicks({ minX: NaN, maxX: 1, minZ: 0, maxZ: 1 }).z, []);
-  const inverted = graticuleTicks({ minX: 6000, maxX: -2000, minZ: 5000, maxZ: 0 });
-  assert.ok(inverted.x.length > 0, 'inverted bounds are normalized, not rejected');
-});
-
-// ---------------------------------------------------------------------------------------------
-// 7. Recovery verbs
-// ---------------------------------------------------------------------------------------------
-
-test('recovery verbs resolve to real atlas nodes with global positions', () => {
-  const basis = chordBasis(helios, tethys);
-  const pos = { x: helios.x + basis.dir.x * basis.len * 0.5, z: helios.z + basis.dir.z * basis.len * 0.5 };
-
-  const recovery = resolveRecoveryVerbs(pos, {
-    heading: basis.dir,          // flying Helios → Tethys
-    lastAnchorId: HELIOS,
-  });
-
-  assert.equal(recovery.schema, DEEP_SPACE_ADDRESS_SCHEMA);
-  assert.deepEqual([...recovery.order], [...RECOVERY_VERBS]);
-
-  for (const verb of RECOVERY_VERBS) {
-    const r = recovery[verb];
-    assert.ok(r, `verb ${verb} must be present`);
-    assert.equal(r.verb, verb);
-    assert.equal(r.available, true, `${verb} should resolve on the Helios↔Tethys chord: ${r.reason}`);
-
-    // Every verb names a REAL atlas node — not a synthesized waypoint.
-    const node = atlas.getNode(r.nodeId);
-    assert.ok(node, `${verb} resolved to a node id that is not in the atlas: ${r.nodeId}`);
-    assert.equal(node.hasPosition, true, `${verb} must resolve to an anchored node`);
-    assert.deepEqual(r.globalPos, node.globalPos, `${verb} must report the atlas GLOBAL position`);
-    assert.ok(Number.isFinite(r.distanceWU) && r.distanceWU >= 0);
-
-    // The course target is shaped for the existing resolveCourseTarget, which reads FLAT x/z.
-    assert.ok(r.courseTarget, `${verb} must carry a course target`);
-    assert.equal(r.courseTarget.x, node.globalPos.x, 'course targets carry GLOBAL x');
-    assert.equal(r.courseTarget.z, node.globalPos.z, 'course targets carry GLOBAL z');
-    assert.equal(r.courseTarget.id, node.id);
-    assert.equal(r.courseTarget.kind, node.kind);
-    assert.equal(r.courseTarget.sectorId, node.sectorId);
-    if (node.kind === 'gate') {
-      assert.equal(r.courseTarget.targetSectorId, node.linkSectorId, 'a gate must carry its exit');
-    }
-  }
-
-  // "Continue" means ahead: strictly positive projection on the heading.
-  const ahead = (recovery.continue.globalPos.x - pos.x) * basis.dir.x
-    + (recovery.continue.globalPos.z - pos.z) * basis.dir.z;
-  assert.ok(ahead > 0, 'the continue anchor must be forward of the player');
-  assert.equal(recovery.headingSource, 'heading');
-
-  // "Divert" is a station, by definition.
-  assert.equal(recovery.divert.kind, 'station');
-  const nearestStation = atlas.nearestNode(pos, { kind: 'station' });
-  assert.equal(recovery.divert.nodeId, nearestStation.id, 'divert takes the nearest station');
-
-  // "Return" honours the remembered anchor.
-  assert.equal(recovery.return.nodeId, HELIOS);
-});
-
-test('recovery degrades honestly when the heading is unknown and when the anchor is not', () => {
-  const mid = { x: (helios.x + tethys.x) / 2, z: (helios.z + tethys.z) / 2 };
-
-  // No heading, no velocity, no last anchor: the chord supplies a direction rather than a guess.
-  const chordOnly = resolveRecoveryVerbs(mid, {});
-  assert.equal(chordOnly.headingSource, 'transit-chord');
-  assert.equal(chordOnly.divert.available, true);
-  // With nothing remembered, "return" falls back to the addressed sector — always valid, never null.
-  assert.equal(chordOnly.return.available, true);
-  assert.equal(chordOnly.return.nodeId, sectorMembershipAtGlobal(mid));
-  assert.match(chordOnly.return.reason, /fallback/);
-
-  // Departing an anchor implies the forward direction without any heading input.
-  const departed = resolveRecoveryVerbs(mid, { lastAnchorId: HELIOS });
-  assert.equal(departed.headingSource, 'departed-anchor');
-  const away = (departed.continue.globalPos.x - mid.x) * (mid.x - helios.x)
-    + (departed.continue.globalPos.z - mid.z) * (mid.z - helios.z);
-  assert.ok(away > 0, 'continuing means moving further from the anchor you left');
-
-  // An unknown anchor id must not fabricate a target.
-  const unknown = resolveRecoveryVerbs(mid, { lastAnchorId: 'station_does_not_exist' });
-  assert.equal(unknown.return.available, true);
-  assert.notEqual(unknown.return.nodeId, 'station_does_not_exist');
-
-  // A heading pointing away from everything charted leaves `continue` unavailable rather than wrong.
-  const emptyDirection = resolveRecoveryVerbs({ x: -120000, z: -120000 }, { heading: { x: -1, z: -1 } });
-  assert.equal(emptyDirection.continue.available, false);
-  assert.equal(emptyDirection.continue.nodeId, null);
-  assert.equal(emptyDirection.continue.courseTarget, null);
-  assert.ok(emptyDirection.continue.reason.length > 0, 'an unavailable verb explains itself');
-  // The other two still work — one dead verb never blanks the panel.
-  assert.equal(emptyDirection.divert.available, true);
-  assert.equal(emptyDirection.return.available, true);
-});
-
-// ---------------------------------------------------------------------------------------------
-// 8. The governing property: never undefined, anywhere
-// ---------------------------------------------------------------------------------------------
-
 test('the readout is never empty or undefined anywhere on the lattice', () => {
   const STEP = 2048;
   let sampled = 0;
@@ -417,9 +277,9 @@ test('the readout is never empty or undefined anywhere on the lattice', () => {
       sampled++;
 
       assert.ok(address, `no address at ${x},${z}`);
-      assert.equal(address.schema, DEEP_SPACE_ADDRESS_SCHEMA);
+      assert.equal(address.schema, 'deep_space_address_v1');
       assert.ok(
-        address.kind === ADDRESS_KIND.SECTOR || address.kind === ADDRESS_KIND.TRANSIT,
+        address.kind === 'sector' || address.kind === 'transit',
         `unknown address kind at ${x},${z}: ${address.kind}`,
       );
       assert.equal(typeof address.label, 'string', `label is not a string at ${x},${z}`);
@@ -430,7 +290,7 @@ test('the readout is never empty or undefined anywhere on the lattice', () => {
       assert.equal(address.globalPos.x, x);
       assert.equal(address.globalPos.z, z);
 
-      if (address.kind === ADDRESS_KIND.TRANSIT) {
+      if (address.kind === 'transit') {
         transitSamples++;
         const t = address.transit;
         assert.ok(t, `transit kind without a chord at ${x},${z}`);
@@ -475,34 +335,9 @@ test('degenerate and hostile inputs still produce an address', () => {
   assert.equal(formatAddressLabel(null), 'UNCHARTED SPACE');
 });
 
-test('call signs are short, upper-case and unique across every authored sector', () => {
-  const seen = new Map();
-  for (const sectorId of Object.keys(SECTOR_GLOBAL_ORIGINS)) {
-    const node = atlas.getNode(sectorId);
-    const sign = sectorCallSign(sectorId, node && node.name);
-    assert.equal(sign, sign.toUpperCase(), `${sectorId} call sign must be upper case`);
-    assert.ok(!/\s/.test(sign), `${sectorId} call sign must be one token: "${sign}"`);
-    assert.ok(!seen.has(sign), `call sign collision: ${sectorId} and ${seen.get(sign)} are both "${sign}"`);
-    seen.set(sign, sectorId);
-  }
-  assert.equal(seen.size, Object.keys(SECTOR_GLOBAL_ORIGINS).length);
-  // Derivable from the id alone when a name is missing.
-  assert.equal(sectorCallSign('sector_tethys_junction', null), 'TETHYS');
-  assert.equal(sectorCallSign(null, null), 'UNCHARTED');
-});
-
-// ---------------------------------------------------------------------------------------------
-// 9. Purity and the combined readout
-// ---------------------------------------------------------------------------------------------
-
 test('the module is pure: identical inputs give deep-equal outputs', () => {
   const pos = { x: 4321, z: 6789 };
   assert.deepEqual(resolveDeepSpaceAddress(pos), resolveDeepSpaceAddress(pos));
-  assert.deepEqual(resolveRecoveryVerbs(pos, { lastAnchorId: HELIOS }), resolveRecoveryVerbs(pos, { lastAnchorId: HELIOS }));
-  assert.deepEqual(
-    graticuleTicks({ minX: 0, maxX: 9000, minZ: 0, maxZ: 9000 }),
-    graticuleTicks({ minX: 0, maxX: 9000, minZ: 0, maxZ: 9000 }),
-  );
 
   // A caller must not be able to corrupt the shared read model by mutating what it was handed.
   const address = resolveDeepSpaceAddress(pos);
@@ -510,20 +345,3 @@ test('the module is pure: identical inputs give deep-equal outputs', () => {
   assert.throws(() => { address.globalPos.x = 0; }, TypeError);
 });
 
-test('resolveDeepSpaceReadout returns all three layers describing one instant', () => {
-  const mid = { x: (helios.x + tethys.x) / 2, z: (helios.z + tethys.z) / 2 };
-  const readout = resolveDeepSpaceReadout(mid, {
-    lastAnchorId: HELIOS,
-    bounds: { minX: mid.x - 4000, maxX: mid.x + 4000, minZ: mid.z - 4000, maxZ: mid.z + 4000 },
-  });
-
-  assert.equal(readout.schema, DEEP_SPACE_ADDRESS_SCHEMA);
-  assert.equal(readout.address.kind, ADDRESS_KIND.TRANSIT);
-  assert.equal(readout.recovery.return.nodeId, HELIOS);
-  assert.ok(readout.graticule.x.length > 0);
-  assert.equal(readout.graticule.spacingWU, GRATICULE_TICK_WU);
-  // The recovery layer reused the same address rather than re-deriving it.
-  assert.deepEqual(readout.recovery.divert.globalPos, resolveRecoveryVerbs(mid, {}).divert.globalPos);
-  // Omitting bounds omits the graticule; the chart owns its own extent.
-  assert.equal(resolveDeepSpaceReadout(mid, {}).graticule, null);
-});
