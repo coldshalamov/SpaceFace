@@ -114,6 +114,9 @@ function fullScan(state) {
   setClassifyFlyingRockRetainForBench(false);
   setClassifyRockVisitRetainForBench(false);
   try {
+    // The authoritative owner seeds once and then maintains by delta; reset it so this
+    // oracle stays a genuine full evaluation every pass, as the comparison requires.
+    resetActivityRuntimeForRestore(state);
     return ensureActivityClassified(state);
   } finally {
     setClassifyFrameQuietRetainForBench(true);

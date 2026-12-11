@@ -7,7 +7,6 @@ import { shouldOwnerThink } from '../src/core/activityScheduler.js';
 import { SpatialHash } from '../src/core/spatialHash.js';
 import { spatialHashLayersFromState } from '../src/core/physics.js';
 import {
-  admitSameTickProjectiles,
   ensureActivityClassified,
   entityNeedsAiThink,
   entityNeedsPhysics,
@@ -181,7 +180,7 @@ test('physical-interest expiry wakes an otherwise retained parked frame', () => 
     modes.add(runtime.classifyMode);
     assert.equal(runtime.physicsDynamics.includes(target), true);
   }
-  assert.ok(modes.has('early-quiet-latch') || modes.has('frame-retain'), [...modes].join(','));
+  assert.ok(modes.has('incremental'), [...modes].join(','));
   const membership = state.entityIndex.version;
   state.simTime = 13;
   const runtime = ensureActivityClassified(state);
@@ -319,7 +318,7 @@ test('stable entity-index membership skips the fat unstamped rescan', () => {
   assert.equal(skipUnstampedRescan(second.classifiedMembership, first.classifiedMembership), true);
 });
 
-test('same-tick projectile spawns append without reclassifying the world', () => {
+test('same-tick projectile spawns are admitted without reclassifying the world', () => {
   const player = ship(1, 0, { isPlayer: true, team: 0 });
   const farRocks = [];
   for (let i = 0; i < 24; i++) farRocks.push(rock(100 + i, 4000 + i * 10));
@@ -353,11 +352,11 @@ test('same-tick projectile spawns append without reclassifying the world', () =>
   state.entityIndex.projectiles.push(shot);
   state.entityIndex.version = 5;
   const afterShot = ensureActivityClassified(state);
-  assert.equal(afterShot.classifyMode, 'projectile-append');
-  assert.equal(afterShot.classifyVisits, visits, 'world visits must not rerun for a shot');
+  assert.equal(afterShot.classifyMode, 'incremental');
+  assert.equal(afterShot.classifyVisits, visits + 1, 'only the shot is evaluated mid-tick');
   assert.equal(entityNeedsPhysics(shot), true);
   assert.equal(afterShot.physicsDynamics.includes(shot), true);
-  assert.equal(admitSameTickProjectiles(state, first, 5), false, 'already admitted this membership');
+  assert.ok(afterShot.exactIds.includes(shot.id), 'shot bucketed exact the same tick');
 });
 
 test('same-tick retirement and recycling cannot masquerade as a projectile append', () => {
@@ -384,7 +383,6 @@ test('same-tick retirement and recycling cannot masquerade as a projectile appen
   state.entityIndex.projectiles.splice(0, 1, recycled, fresh);
   state.entityIndex.version += 3;
 
-  assert.equal(admitSameTickProjectiles(state, first, state.entityIndex.version), false);
   const current = ensureActivityClassified(state);
   assert.ok(current.physicsDynamics.includes(recycled), 'the replacement life enters physics this tick');
   assert.ok(current.physicsDynamics.includes(fresh), 'the fresh projectile enters physics this tick');
