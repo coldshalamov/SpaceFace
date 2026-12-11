@@ -581,13 +581,9 @@ export const tetherGameplay = {
       this.bus.emit('tether:latchDenied', { reason: 'spool_out', ...lineActionFields });
       return;
     }
-    // OVH-01c2 rigger_second_line — the run grants the existing twin_bridle capability: the
-    // pilot record answers exactly what the fitted head answers, behind the same feature flag.
-    // Without the node (and without the head) a second line is refused as today.
     const twinBridleFlag = massline2Flag('masslineHeadTwinBridle', state.runtime && state.runtime.features);
     const bridleHeadActive = twinBridleFlag
-      && (player.data?.derived?.masslineHeadId === TWIN_BRIDLE_HEAD_ID
-        || pilotHas(state, 'rigger_second_line'));
+      && player.data?.derived?.masslineHeadId === TWIN_BRIDLE_HEAD_ID;
     const remoteBridleActive = state.player?.remoteMassline?.active
       && state.player.remoteMassline.kind === TWIN_BRIDLE_HEAD_ID;
     if (bridleHeadActive || this._bridleSetup || this._bridleActive || remoteBridleActive) {

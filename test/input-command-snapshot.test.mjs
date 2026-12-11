@@ -26,7 +26,6 @@ function commandInput() {
     mouseNdc: { x: 0.2, y: -0.4 },
     pointerScreen: { x: 640, y: 360, active: true },
     tetherMode: 'nearest',
-    _activitySeq: 17,
     autoTargetVector: {
       active: true,
       screenX: 2,
@@ -34,14 +33,6 @@ function commandInput() {
       worldX: 4,
       worldZ: 5,
       magnitude: 0.8,
-    },
-    autoTargetPath: {
-      active: true,
-      drawing: false,
-      cursorX: 630,
-      cursorY: 350,
-      pointIndex: 1,
-      points: [{ x: 10, z: 20 }, { x: 30, z: 40 }],
     },
     travelDrive: {
       state: 'engaged',
@@ -91,7 +82,7 @@ test('InputCommandSnapshot is immutable, detached, exact-target, and consumed on
   input.aimWorld.x = -999;
   input.actions.scanPulse = false;
   input.actions.massline.phase = 'mutated';
-  input.autoTargetPath.points[1].x = -300;
+  input.autoTargetVector.worldX = -300;
 
   let retainedReader = null;
   let retainedToken = 0;
@@ -108,9 +99,7 @@ test('InputCommandSnapshot is immutable, detached, exact-target, and consumed on
     assert.equal(record.actions.scanPulse, true);
     assert.equal(record.massline.phase, 'line-control');
     assert.equal(record.travelDrive.ceiling, 420);
-    assert.equal(record.route.pointCount, 2);
-    assert.equal(record.route.lastX, 30);
-    assert.equal(record.route.inputActivitySequence, 17);
+    assert.equal(record.autoTarget.worldX, 4);
     assert.ok(Object.isFrozen(reader));
     assert.throws(() => { reader.read = null; }, TypeError);
   });

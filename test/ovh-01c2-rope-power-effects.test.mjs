@@ -506,7 +506,7 @@ test('rigger_crane: a body on your line hits as if it were twice as heavy', () =
   assert.equal(craned.payload.towedMassMult, 2);
 });
 
-test('rigger_second_line: the run grants twin_bridle; without it a second line is refused as today', () => {
+test('a removed Second Line pilot node does not grant the twin bridle', () => {
   const without = ropeHarness({ pilotNodes: null });
   const a = without.spawn(2, 'ship', 90, 0, { team: 1, mass: 55, physicsBody: { dynamic: true, mass: 55 } });
   const b = without.spawn(3, 'ship', 150, 40, { team: 1, mass: 55, physicsBody: { dynamic: true, mass: 55 } });
@@ -521,15 +521,13 @@ test('rigger_second_line: the run grants twin_bridle; without it a second line i
   const a2 = withNode.spawn(2, 'ship', 90, 0, { team: 1, mass: 55, physicsBody: { dynamic: true, mass: 55 } });
   const b2 = withNode.spawn(3, 'ship', 150, 40, { team: 1, mass: 55, physicsBody: { dynamic: true, mass: 55 } });
   withNode.step({ aim: a2.pos, latch: true });
-  assert.ok(withNode.events.some((e) => e.type === 'massline:bridleEndpointSelected'),
-    'the first press opens the twin bridle setup');
+  assert.ok(withNode.events.some((e) => e.type === 'tether:latched'),
+    'the first press takes the ordinary line');
   withNode.step({ aim: b2.pos, latch: true });
   const bridle = Object.values(withNode.state.combat.attachments.byId)
     .filter((entry) => entry.state === 'active');
-  assert.equal(bridle.length, 1, 'the run grants the existing twin_bridle capability');
-  assert.equal(bridle[0].controlMode, TWIN_BRIDLE_HEAD_ID);
-  assert.deepEqual([bridle[0].ownerId, bridle[0].targetId], [a2.id, b2.id]);
-  assert.equal(bridle[0].controllerId, withNode.player.id, 'the pilot owns the second line');
+  assert.equal(bridle.length, 1, 'the removed node cannot grant another line');
+  assert.notEqual(bridle[0].controlMode, TWIN_BRIDLE_HEAD_ID);
 });
 
 // ── Conjurer — the powers ────────────────────────────────────────────────────────────────────

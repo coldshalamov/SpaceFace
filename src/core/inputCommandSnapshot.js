@@ -91,20 +91,6 @@ const AUTO_TARGET_KEYS = Object.freeze([
   'magnitude',
 ]);
 
-const ROUTE_KEYS = Object.freeze([
-  'active',
-  'drawing',
-  'cursorX',
-  'cursorY',
-  'pointIndex',
-  'pointCount',
-  'firstX',
-  'firstZ',
-  'lastX',
-  'lastZ',
-  'inputActivitySequence',
-]);
-
 const COMMAND_KEYS = Object.freeze([
   'boost',
   'brake',
@@ -154,7 +140,6 @@ export function createInputCommandSnapshotRecord() {
     massline: createScalarMap(MASSLINE_KEYS),
     travelDrive: createScalarMap(TRAVEL_KEYS),
     autoTarget: createScalarMap(AUTO_TARGET_KEYS, 0),
-    route: createScalarMap(ROUTE_KEYS, 0),
   };
 }
 
@@ -178,7 +163,6 @@ function copyRecord(target, source) {
   for (const key of MASSLINE_KEYS) target.massline[key] = source.massline[key];
   for (const key of TRAVEL_KEYS) target.travelDrive[key] = source.travelDrive[key];
   for (const key of AUTO_TARGET_KEYS) target.autoTarget[key] = source.autoTarget[key];
-  for (const key of ROUTE_KEYS) target.route[key] = source.route[key];
   return target;
 }
 
@@ -214,10 +198,6 @@ function copyInput(slot, input) {
   const massline = actions.massline || EMPTY_OBJECT;
   const travel = source.travelDrive || EMPTY_OBJECT;
   const autoTarget = source.autoTargetVector || EMPTY_OBJECT;
-  const route = source.autoTargetPath || EMPTY_OBJECT;
-  const points = Array.isArray(route.points) ? route.points : null;
-  const first = points && points.length ? points[0] : null;
-  const last = points && points.length ? points[points.length - 1] : null;
 
   data.boost = source.boost === true;
   data.brake = source.brake === true;
@@ -251,22 +231,6 @@ function copyInput(slot, input) {
   data.autoTarget.worldZ = finite(autoTarget.worldZ);
   data.autoTarget.magnitude = finite(autoTarget.magnitude);
 
-  // The variable-length route remains owned by input.js. The snapshot carries a bounded descriptor,
-  // not a reference to its point array; a later transport can add an explicit route-revision channel
-  // without introducing per-tick path cloning here.
-  data.route.active = route.active === true;
-  data.route.drawing = route.drawing === true;
-  data.route.cursorX = finite(route.cursorX);
-  data.route.cursorY = finite(route.cursorY);
-  data.route.pointIndex = Number.isSafeInteger(route.pointIndex) ? route.pointIndex : 0;
-  data.route.pointCount = points ? points.length : 0;
-  data.route.firstX = finite(first && first.x);
-  data.route.firstZ = finite(first && first.z);
-  data.route.lastX = finite(last && last.x);
-  data.route.lastZ = finite(last && last.z);
-  data.route.inputActivitySequence = Number.isSafeInteger(source._activitySeq)
-    ? source._activitySeq
-    : 0;
 }
 
 /**

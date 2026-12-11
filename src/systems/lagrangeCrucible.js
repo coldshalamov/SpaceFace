@@ -105,14 +105,6 @@ function roomPoint(at, x, z) {
   return { x: at.x + x, z: at.z + z };
 }
 
-/**
- * PURE throat descriptor. Its radial intake is distinct from the two ambient field slots.
- * The shared crusher adapter handles `fieldKind: 'well'` radially (stepCrusher in
- * data/arenaModuleLibrary.js), so the room installs this descriptor as `innerThroat`;
- * listArenaToys appends it to the toy roster with the other furniture. It stays out of
- * `install.toys` because it is a radial intake, not a cone: treating it as a cone would
- * shove everything east instead of drawing bodies into its throat.
- */
 export function lagrangeInnerThroat(at = { x: 0, z: 0 }) {
   const center = roomPoint(at, LAGRANGE_CORE.x, LAGRANGE_CORE.z);
   return {
@@ -227,11 +219,6 @@ function reentryBurn(at) {
   };
 }
 
-/**
- * Zero-g Lagrange Rift law: one massive well at the collapsed core, one annular limb pull from
- * the burning planetoid shelf. Both anchors are the level's, never the pilot's. The saddle
- * between them is the start pocket, so ambient pull there is zero.
- */
 export function planLagrangeSpaceInstall({
   arenaPhase,
   at = { x: 0, z: 0 },

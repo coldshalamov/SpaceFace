@@ -15,11 +15,6 @@
 //   - OUTPOSTS: continuous production into a capped storage buffer; if autoSell, the local market
 //     buys the surplus at a 20% penalty each minute. Raidable on a 600s interval.
 //
-// THE SIGNATURE MECHANIC — GLOBAL PASSIVE CAP (spec risk #1): most passive credits still pass
-// through creditPassive()'s per-minute token bucket. Programmed-miner depot sales (drone:program)
-// are the proven exception (PQ-177.07): physical throughput, storage, fuel, and destination demand
-// are the primary bound, and those sales settle at the quoted total without the bucket haircut.
-//
 // Pure-data deps only (no 'three'). Reads economy via the registry (priceOf/quote/getMarket),
 // danger from the SECTORS catalog (dangerIndex), the player tier from player.droneTierCap.
 import { DRONES, TRADERS, OUTPOSTS, AUTO_BALANCE } from '../data/automation.js';

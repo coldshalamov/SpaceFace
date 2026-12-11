@@ -148,14 +148,7 @@ export function stepMassline(args = {}) {
 
   const overloadRatio = Math.max(tensionRatio, impulseRatio, yankRatio);
   const catastrophic = overloadRatio >= def.catastrophicRatio;
-  // OVH-07 overload slip (opt-in on def): an overloaded higher-class line pays out under load
-  // instead of fatiguing toward a break. A catastrophic yank still breaks exactly as before.
-  const slipping = def.overloadSlip === true && tensionRatio > 1 && !catastrophic && def.automaticBreak !== false;
-  if (slipping) {
-    restLength = clamp(restLength + (tensionRatio - 1) * def.reelOutSpeed * dt, def.minLength, def.maxLength);
-    events.push({ type: 'attachment:slipping', attachmentId: t.attachmentId, tensionRatio });
-    overloadS = Math.max(0, overloadS - dt * 1.8);
-  } else if (overloadRatio > 1 && def.automaticBreak !== false) {
+  if (overloadRatio > 1 && def.automaticBreak !== false) {
     overloadS += dt;
     integrity -= Math.max(0, overloadRatio - 1) * def.integrityDamagePerOverloadS * dt;
   } else {
@@ -187,8 +180,6 @@ export function stepMassline(args = {}) {
     });
   } else if (overheatLatched) {
     state = 'overheated';
-  } else if (slipping) {
-    state = 'slipping';
   } else if (requestedReel < -0.01) {
     state = 'reeling-in';
   } else if (requestedReel > 0.01) {

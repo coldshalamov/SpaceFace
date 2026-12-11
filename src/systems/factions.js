@@ -61,7 +61,6 @@ const PLAYER_WEIGHT = 25;     // playerLean contribution to war momentum
 // without the player. Weighted lower than the player's direct lean (the player should still feel
 // impactful) but high enough that a real power gap flips a sector over a few days of grinding.
 const POWER_WEIGHT = 0.9;
-const DECAY_POSITIVE = false; // default: only negative rep decays toward neutral (spec)
 
 // PQ-170.00 — fronts you can tilt. A kill ON the contested sector of a warring pair is a front
 // action, not background noise: it leans harder than a remote gank and banks real momentum that
@@ -859,16 +858,13 @@ export const factions = {
   _onDayTick(days) {
     const state = this.state || _state;
     if (!state) return;
-    // 1) Rep decay toward neutral (forgiveness): negatives drift up; positives slowly fade
-    //    only if DECAY_POSITIVE is enabled. Never crosses neutral (clamped at ±30).
+    // 1) Negative reputation drifts toward neutral, capped at -30.
     for (const id of FACTION_IDS) {
       const rec = ensureFaction(state, id);
       if (rec.rep < -30) {
         const next = Math.min(-30, rec.rep + 2 * days);
         if (next !== rec.rep) this._setRepDirect(id, rec, next, 'decay');
-      } else if (DECAY_POSITIVE && rec.rep > 30) {
-        const next = Math.max(30, rec.rep - 1 * days);
-        if (next !== rec.rep) this._setRepDirect(id, rec, next, 'decay');
+
       }
     }
     // 2) War resolution: every WAR_TICK (~once per sim-day here) accumulate momentum on active wars;
