@@ -40,3 +40,6 @@ The renderer creates and synchronizes `createAsteroidInstancePool` / `syncAstero
 
 2026-12-11: Renderer-to-pool verification is blocked at HEAD: renderer imports shipMayStepDown, absent from HEAD wholeShipLodPolicy; a separate in-flight edit supplies it.
 
+
+2026-12-11: Renderer import seam is fixed; the live rock pool has only instanceMatrix/instanceColor and needs its appearance shader attributes wired by a Sonnet builder before the feed can land.
+
