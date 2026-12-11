@@ -45,3 +45,20 @@ test('pulse and torch profiles keep their catalog values across alternating live
     assert.deepEqual(profile, before);
   }
 });
+
+test('a retained result drops telemetry from the previous drive or vectoring mode', () => {
+  const out = {};
+  const body = { pos: { x: 0, z: 0 }, vel: { x: 36, z: 12 }, rot: 0.3, mass: 20, inertia: 40 };
+  const reaction = PROPULSION_PROFILES.drive_reaction_m;
+  const torch = PROPULSION_PROFILES.drive_torch_l;
+  const step = (profile, input) => stepPropulsion({ dt: 1 / 60, body, profile,
+    runtime: createPropulsionRuntime(profile), input, out });
+  step(reaction, { throttle: 1, velocityVectoring: true });
+  assert.ok('vectoring' in out.telemetry);
+  step(reaction, { throttle: 1 });
+  assert.ok(!('vectoring' in out.telemetry));
+  assert.ok('manualLocal' in out.telemetry);
+  step(torch, { throttle: 1 });
+  assert.ok(!('manualLocal' in out.telemetry));
+  assert.ok('spool' in out.telemetry);
+});
