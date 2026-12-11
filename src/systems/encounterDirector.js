@@ -750,6 +750,12 @@ export const encounterDirector = {
         script.depart(this, live, this.state);
       } else if (live.script === 'namedHunter' && script) {
         script._depart(this, live, !!(live.data && live.data.engaged));
+      } else if (script && typeof script.depart === 'function') {
+        // A script that authors its own departure outcome (weirAmbush's seam,
+        // generalized): it settles itself here; anything still live after its
+        // depart falls through to the plain abort below.
+        script.depart(this, live, this.state);
+        if (dir.live[id]) this.abort(live, 'sector_exit');
       } else {
         if (leaveNestVisit(this, live)) continue;
         if (live.script === 'convoy') this._scriptEvent(live, 'lifecycle', { reason: 'sector_exit' });

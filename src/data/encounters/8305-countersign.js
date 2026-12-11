@@ -11,17 +11,22 @@
 //     when the tether system is up): the gun's doctrine breaks to weapons-free on the
 //     nearest crew hull, through the same retaliation authority a shot-down crew
 //     would earn, the crew turn tail from their own gun, and the turned gun fires
-//     real kernel volleys at them (fire cue at the gun, hull/shield falling on the
-//     crew bodies) for as long as the key rides the line and they stay in range.
-//   * TURNED: paid only on bodies — the crew destroyed under the turned gun, or driven
-//     clear of the checkpoint after the gun has really shot them (hull/shield read
-//     off their bodies tick by tick), while the key is still on your line.
-//   * CUT LOOSE: cut the key and the gun safes in the world — doctrine back to a
-//     hold-fire beat, the crew resume theirs. Grab the key again and it turns again.
+//     REAL projectiles at them through the weapons owner's projectile spawn (the
+//     swarm turret path: muzzle, lead solve, combat:fire — bodies in the way eat
+//     the shot) for as long as the key rides the line and they stay in range.
+//   * TURNED: paid only on bodies the GUN cleared — crew it killed (squadKill
+//     attribution names the gun), while the key is still on your line. The pilot's own kills never count as the gun's work.
+//   * CUT LOOSE: cut the key after the turn and the encounter resolves there —
+//     the gun safes in the world (doctrine back to a hold-fire beat, the crew
+//     resume theirs) and the cut receipt stands. A cut before any turn just
+//     safes nothing and the key waits for the next line.
 //   * LEAVE / DO NOTHING: the beat runs whether you act or not, and at the window's
 //     end the checkpoint stands as it was. No pay, no penalty.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../../ai/doctrine.js';
+import { occupantGenerationOf } from '../../core/entity.js';
+import { WEAPONS } from '../weapons.js';
+import { solveLeadAngle } from '../../combat/leadAngle.js';
 
 export const encounterOrder = 8305;
 
@@ -49,8 +54,9 @@ export const COUNTERSIGN = Object.freeze({
   keyRadiusWu: 8,
   gunRangeWu: 700,     // the turned gun only prosecutes a crew hull inside this range
   gunVolleyS: 2.4,     // one volley per this many sim-seconds while flipped and in range
-  gunVolleyKinetic: 16,
-  gunVolleyThermal: 5,
+  gunWeaponId: 'wpn_autocannon_s', // the checkpoint battery the turned gun fires (swarm turret path)
+  gunVolleyDamage: 99, // kinetic per round; a volley is a short burst of real projectiles
+  gunBurstRounds: 6,
   salvageCr: 700,      // wired when the turned gun clears its own checkpoint
   repTurnedMts: -5,    // the desk learns whose line countersigned its gun onto its crew
   repCutMts: -2,       // a countersign that fired and was cut still happened
@@ -64,6 +70,23 @@ function entityById(state, id) {
   if (id == null || !state || !state.entities) return null;
   return state.entities.get(id) || null;
 }
+
+/**
+ * A cast body by id, generation-checked: entity ids recycle (a dead crew hull's
+ * id is reissued to the next spawn), so a bare id can name a stranger one tick
+ * later. The generation stamped at spawn is the proof this id still names our
+ * gun/crew/key; anything else reads as gone.
+ */
+function castById(state, id, generation) {
+  const ent = entityById(state, id);
+  if (!ent) return null;
+  if (generation != null && occupantGenerationOf(ent) !== generation) return null;
+  return ent;
+}
+
+function gunById(state, w) { return castById(state, w.gunId, w.gunGen); }
+function crewById(state, w, id) { return castById(state, id, w.crewGen && w.crewGen[id]); }
+function keyById(state, w) { return castById(state, w.keyId, w.keyGen); }
 
 function alive(ent) {
   return !!ent && ent.alive !== false;
@@ -80,6 +103,68 @@ function dist(a, b) {
 }
 
 function tick60(now) { return Math.round(now * 60); }
+
+const WEAPON_BY_ID = new Map(WEAPONS.map((weapon) => [weapon.id, weapon]));
+
+/**
+ * Presentation cues in the shape the adapters honour. A bare `presentation:cue`
+ * (id + position only) reaches neither lane: presentationAdapters' VFX lane
+ * requires a vfx lane (:629) and its doctrine-audio lane requires a voice budget
+ * (:973). The lanes/budgets below are the cueRecipes shapes for these ids —
+ * combat.doctrine.break (vfx.direct_ai_telegraph, voices 1) and
+ * combat.doctrine.action (vfx.direct_combat_fire) — with the action cue's voice
+ * budget raised to 1 because this authored gunshot owns its sound (the recipe's
+ * 0 is for orchestrator doctrine cycles whose combat:fire already speaks; our
+ * volley speaks through the real combat:fire below AND this cue).
+ */
+function doctrineCue(d, { id, sourceEvent, sourceId, targetId, gun, tags }) {
+  d.emit('presentation:cue', {
+    id,
+    sourceEvent,
+    sourceId: sourceId != null ? sourceId : null,
+    targetId,
+    position: { x: gun.pos.x, z: gun.pos.z },
+    magnitude: 1,
+    material: 'doctrine',
+    lanes: {
+      camera: 'camera.none',
+      vfx: id === 'combat.doctrine.action' ? 'vfx.direct_combat_fire' : 'vfx.direct_ai_telegraph',
+      audio: 'audio.combat_doctrine',
+      ui: 'ui.none',
+      accessibility: 'accessibility.none',
+    },
+    budgets: { voices: 1 },
+    tags: tags || ['combat', 'doctrine', 'countersign'],
+  });
+}
+
+/** Gun-sourced damage attribution: live subscriptions beside the scene's state. */
+const damageWatchByLive = new WeakMap();
+
+function stopDamageWatch(live) {
+  const watch = damageWatchByLive.get(live);
+  if (!watch) return;
+  damageWatchByLive.delete(live);
+  for (const off of watch.offs) {
+    try { off(); } catch (_err) { /* already released */ }
+  }
+}
+
+function startDamageWatch(d, live, state, w) {
+  if (!d.bus || typeof d.bus.on !== 'function') return;
+  const offs = [];
+  offs.push(d.bus.on('combat:damage', (p) => {
+    if (!p || w.settled || live.phase === 'done') return;
+    if (p.attackerId !== w.gunId || !w.crewIds.includes(p.targetId)) return;
+    if (!(Number(p.applied) > 0)) return;
+    w.gunHitCrew[p.targetId] = true;
+    w.gunDamaged = true;
+  }));
+  offs.push(d.bus.on('encounter:resolved', (p) => {
+    if (p && p.encounterId === live.id) stopDamageWatch(live);
+  }));
+  damageWatchByLive.set(live, { offs });
+}
 
 /** A hull whose story is settled keeps living in the world past the resolve sweep. */
 function releaseShip(live, id) {
@@ -121,7 +206,7 @@ function transitBeat(ent, live, now, anchor, reason) {
  * explicit-target relation (engagementAuthority: retaliationTargetId outranks the
  * crew's team-2 neutrality), so the shots that land are real combat, not set dressing. */
 function turnGunOn(d, live, state, w, target, now) {
-  const gun = entityById(state, w.gunId);
+  const gun = gunById(state, w);
   if (!alive(gun) || !alive(target)) return false;
   setEntityDoctrine(gun, {
     activity: {
@@ -143,18 +228,18 @@ function turnGunOn(d, live, state, w, target, now) {
     ai.lawful = true;
   }
   label(gun, 'CHECKPOINT GUN — COUNTERSIGNED, FIRING ON ITS CREW');
-  d.emit('presentation:cue', {
+  doctrineCue(d, {
     id: 'combat.doctrine.break',
     sourceEvent: 'countersign:gun_turned',
     sourceId: (d.player() || {}).id != null ? d.player().id : null,
     targetId: gun.id,
-    position: { x: gun.pos.x, z: gun.pos.z },
-    magnitude: 1,
+    gun,
+    tags: ['combat', 'doctrine', 'break', 'countersign', 'turned'],
   });
   // The crew's answer to their own gun turning is to run from it: a real fleeing
   // transit away from the gun, held until the gun safes or the scene settles.
   for (const id of w.crewIds) {
-    const crew = entityById(state, id);
+    const crew = crewById(state, w, id);
     if (!alive(crew)) continue;
     let dx = crew.pos.x - gun.pos.x;
     let dz = crew.pos.z - gun.pos.z;
@@ -171,13 +256,11 @@ function turnGunOn(d, live, state, w, target, now) {
   w.flippedEver = true;
   w.gunTargetId = target.id;
   w.flipCount += 1;
-  // Hull+shield baselines at the flip: the pay below waits until the gun has really
-  // shot a crew hull down from these numbers, read off the bodies in tick.
-  w.crewVitalAtFlip = {};
-  for (const id of w.crewIds) {
-    const crew = entityById(state, id);
-    if (crew) w.crewVitalAtFlip[id] = (Number(crew.hull) || 0) + (Number(crew.shield) || 0);
-  }
+  // Attribution resets per turn: only damage this turn's gun lands counts toward
+  // the pay (combat:damage with the gun as attacker, recorded by the watch in
+  // fire()), and only kills the gun itself lands (squadKill killerId).
+  w.gunHitCrew = {};
+  w.gunDamaged = false;
   live.phase = 'turned';
   d.say(live, 'bark',
     'The gun reads your line as the countersign — it has turned on its own crew. Keep the key on your line.',
@@ -187,7 +270,7 @@ function turnGunOn(d, live, state, w, target, now) {
 
 /** The key leaves the line: the gun safes itself in the world and resumes its beat. */
 function safeGun(d, live, state, w, now, reason) {
-  const gun = entityById(state, w.gunId);
+  const gun = gunById(state, w);
   if (!alive(gun)) return;
   const ai = gun.data && gun.data.ai;
   if (ai) {
@@ -208,18 +291,18 @@ function safeGun(d, live, state, w, now, reason) {
   });
   flyPassive(gun);
   label(gun, 'CHECKPOINT GUN — SAFED, KEY OFF THE LINE');
-  d.emit('presentation:cue', {
+  doctrineCue(d, {
     id: 'combat.doctrine.break',
     sourceEvent: `countersign:gun_safed:${reason}`,
     sourceId: (d.player() || {}).id != null ? d.player().id : null,
     targetId: gun.id,
-    position: { x: gun.pos.x, z: gun.pos.z },
-    magnitude: 1,
+    gun,
+    tags: ['combat', 'doctrine', 'break', 'countersign', 'safed'],
   });
   // Crew still on the field resume their beats; a hull already driven clear keeps
   // running (it left the checkpoint — that fact survives the safing).
   for (const id of w.crewIds) {
-    const crew = entityById(state, id);
+    const crew = crewById(state, w, id);
     if (!alive(crew)) continue;
     label(crew, dist(crew.pos, w.post) >= COUNTERSIGN.fleeWu
       ? 'CHECKPOINT CREW — DRIVEN OFF, STILL RUNNING'
@@ -240,8 +323,8 @@ function safeGun(d, live, state, w, now, reason) {
 /** Released hulls keep real finishing jobs on every outcome. */
 function finishCast(d, live, state, w, mode) {
   const now = d.now();
-  const gun = entityById(state, w.gunId);
-  const crews = w.crewIds.map((id) => entityById(state, id)).filter(Boolean);
+  const gun = gunById(state, w);
+  const crews = w.crewIds.map((id) => crewById(state, w, id)).filter(Boolean);
   if (mode === 'turned') {
     if (w.flipped && alive(gun)) {
       const ai = gun.data && gun.data.ai;
@@ -260,7 +343,7 @@ function finishCast(d, live, state, w, mode) {
       label(crew, 'CHECKPOINT CREW — GUN WRECKED, RESUMING THE BEAT');
       transitBeat(crew, live, now, w.postSideEnds(crew, w.crewEnd[crew.id] || 0), 'the_countersign:crew_beat_resumed');
     }
-  } else { // left / key_lost / crew_down — whoever is left goes back to ordinary work
+  } else { // left / key_lost / crew_down / cut_loose — whoever is left goes back to ordinary work
     if (alive(gun)) {
       const ai = gun.data && gun.data.ai;
       if (ai) { ai.passive = true; delete ai.retaliationTargetId; }
@@ -287,31 +370,47 @@ function finishCast(d, live, state, w, mode) {
   for (const id of w.pylonIds) releaseProp(live, id);
 }
 
-/** One volley from the turned gun: a real kernel damage packet with the gun as the
- * attacker — the same seam bombs and mines write through — gated by range and a
- * sim-time volley clock, with the doctrine-action fire cue bursting at the gun hull.
- * The crew hull really loses shield/hull (and really dies) through the kernel. */
+/** One volley from the turned gun: REAL projectiles through the weapons owner's
+ * spawn path — the same seam the swarm turrets and fortify guns fire through
+ * (registry 'weapons' → _spawnProjectile with a synthetic mount, lead-solved
+ * angle, then the combat:fire receipt a player shot emits). The rounds are
+ * physical bodies owned by the gun: they fly from its muzzle, eat whatever
+ * crosses the line, and land through the ordinary projectile hit path with
+ * the gun as attacker — so a crew hull behind another hull is sheltered, and
+ * factions keeps the kills off the pilot's record. Gated by range and a
+ * sim-time volley clock. No weapons owner, no shot: never a damage packet
+ * dressed as fire. */
 function fireVolley(d, live, state, w, gun, target, now) {
-  d.emit('combat:routeDamage', {
-    attackerId: gun.id,
-    targetId: target.id,
-    packet: {
-      channels: { kinetic: COUNTERSIGN.gunVolleyKinetic, thermal: COUNTERSIGN.gunVolleyThermal, ion: 0, plasma: 0, phase: 0 },
-      penetration: 0, shieldBypass: 0, heat: 0,
-      flags: { ignoreFriendlyFire: true, allowAnyTarget: true },
-    },
-    origin: { kind: 'weapon', id: gun.id },
+  const weaponOwner = d.registry && typeof d.registry.get === 'function'
+    ? d.registry.get('weapons') : null;
+  const def = WEAPON_BY_ID.get(COUNTERSIGN.gunWeaponId);
+  if (!weaponOwner || typeof weaponOwner._spawnProjectile !== 'function' || !def) return false;
+  const mount = {
+    defId: COUNTERSIGN.gunWeaponId, slotIndex: 0,
+    dmg: COUNTERSIGN.gunVolleyDamage, damageType: def.damageType,
+    projSpeed: def.projSpeed, range: COUNTERSIGN.gunRangeWu,
+  };
+  const angle = solveLeadAngle(gun, target, mount.projSpeed);
+  const rounds = Math.max(1, COUNTERSIGN.gunBurstRounds | 0);
+  for (let i = 0; i < rounds; i++) {
+    const spread = (i - (rounds - 1) / 2) * 0.018;
+    weaponOwner._spawnProjectile(gun, mount, def, angle + spread, target, false, state, {});
+  }
+  d.emit('combat:fire', {
+    ownerId: gun.id, weaponId: COUNTERSIGN.gunWeaponId, hardpointIdx: 0,
+    origin: { x: gun.pos.x, z: gun.pos.z }, dir: angle,
   });
   w.volleyCount += 1;
   w.nextVolleyAt = now + COUNTERSIGN.gunVolleyS;
-  d.emit('presentation:cue', {
+  doctrineCue(d, {
     id: 'combat.doctrine.action',
     sourceEvent: 'countersign:gun_volley',
     sourceId: gun.id,
     targetId: target.id,
-    position: { x: gun.pos.x, z: gun.pos.z },
-    magnitude: 1,
+    gun,
+    tags: ['combat', 'doctrine', 'action', 'countersign', 'volley'],
   });
+  return true;
 }
 
 /** Re-point the turned gun at the nearest living crew hull (its first target died). */
@@ -338,7 +437,8 @@ function settle(d, live, state, outcome) {
   const w = live.data && live.data.countersign;
   if (!w || w.settled || live.phase === 'done') return;
   w.settled = true;
-  const key = entityById(state, w.keyId);
+  stopDamageWatch(live);
+  const key = keyById(state, w);
   if (outcome === 'turned') {
     d.grant(COUNTERSIGN.salvageCr, 'the_countersign:checkpoint_cleared');
     d.rep(CREW_FACTION, COUNTERSIGN.repTurnedMts, 'the_countersign_turned');
@@ -350,6 +450,11 @@ function settle(d, live, state, outcome) {
   } else if (outcome === 'gun_lost') {
     d.rep(CREW_FACTION, COUNTERSIGN.repGunLostMts, 'the_countersign_gun_lost');
     finishCast(d, live, state, w, 'gun_lost');
+  } else if (outcome === 'cut_loose') {
+    // The key came off the line after the gun had turned: the turn happened and
+    // the crew saw it. No salvage — the checkpoint was never cleared.
+    d.rep(CREW_FACTION, COUNTERSIGN.repCutMts, 'the_countersign_cut_loose');
+    finishCast(d, live, state, w, 'cut_loose');
   } else if (outcome === 'key_lost') {
     if (w.flippedEver) d.rep(CREW_FACTION, COUNTERSIGN.repCutMts, 'the_countersign_key_lost');
     finishCast(d, live, state, w, 'key_lost');
@@ -411,9 +516,10 @@ export const runtime = Object.freeze({
       flipCount: 0,
       keyCarried: false,
       gunDamaged: false,
+      gunHitCrew: {},   // crewId -> true once this turn's gun really hits it (combat:damage)
+      crewKiller: {},   // crewId -> killerId from squadKill (the gun's kills pay; nobody else's)
       volleyCount: 0,
       nextVolleyAt: null,
-      crewVitalAtFlip: {},
       firedAt: now,
       settled: false,
     };
@@ -435,6 +541,8 @@ export const runtime = Object.freeze({
         storyPropKind: 'countersign_pylon',
       });
       if (!pylon) return d.abort(live, 'no_post');
+      pylon.data = pylon.data || {};
+      pylon.data.masslineTetherable = false; // the Line must never take the furniture instead of the key
       pylon.physicsBody = { shape: 'ball', mass: 1e6, dynamic: false, revision: 1 };
       if (pylon.id != null) w.pylonIds.push(pylon.id);
     }
@@ -449,6 +557,8 @@ export const runtime = Object.freeze({
       storyPropKind: 'countersign_socket',
     });
     if (!socket) return d.abort(live, 'no_post');
+    socket.data = socket.data || {};
+    socket.data.masslineTetherable = false; // nearest-mode latch must find the key, never its cradle
     socket.physicsBody = { shape: 'ball', mass: 1e6, dynamic: false, revision: 1 };
     w.socketId = socket.id;
 
@@ -463,6 +573,7 @@ export const runtime = Object.freeze({
     });
     if (!key || key.id == null) return d.abort(live, 'no_key');
     w.keyId = key.id;
+    w.keyGen = occupantGenerationOf(key);
     key.data = key.data || {};
     key.data.scanLabel = 'COUNTERSIGN KEY — LATCH IT AND THE GUN ANSWERS YOUR LINE';
     key.data.masslineTetherable = true;
@@ -479,6 +590,7 @@ export const runtime = Object.freeze({
     const gun = gunIds.length ? entityById(state, gunIds[0]) : null;
     if (!gun) return d.abort(live, 'no_cast');
     w.gunId = gun.id;
+    w.gunGen = occupantGenerationOf(gun);
     if (gun.data && gun.data.ai) gun.data.ai.lawful = true;
     transitBeat(gun, live, now, w.beatEnds[1], 'the_countersign:gun_beat');
 
@@ -493,8 +605,10 @@ export const runtime = Object.freeze({
     d.spawnShips(live, crewSpecs);
     const crews = d.entsOf(live, 'crew');
     if (crews.length < 2) return d.abort(live, 'no_cast');
+    w.crewGen = {};
     for (const crew of crews) {
       w.crewIds.push(crew.id);
+      w.crewGen[crew.id] = occupantGenerationOf(crew);
       const side = dist(crew.pos, at(0, COUNTERSIGN.crewSideWu)) < dist(crew.pos, at(0, -COUNTERSIGN.crewSideWu)) ? 1 : -1;
       w.crewEnds[crew.id] = [
         at(-COUNTERSIGN.crewBeatHalfWu, side * COUNTERSIGN.crewSideWu),
@@ -512,11 +626,28 @@ export const runtime = Object.freeze({
     d.say(live, 'alert',
       'COUNTERSIGN: a checkpoint gun on its beat between the pylons, two crew cutters astride the lane, and a countersign key riding loose beside its socket. The gun is safed and answers only to a keyed order. Latch the key and carry it on your line, and the same gun turns on its own crew. Cut the key loose and it safes itself again.',
       null, { primary: true, literal: true });
+    startDamageWatch(d, live, state, w);
+  },
+
+  /** Hard sector departure (the director's depart seam, as weirAmbush's): the
+   * checkpoint stands as the pilot leaves it — the authored 'left' receipt,
+   * with the cut penalty only if the gun had already turned. */
+  depart(d, live, state) {
+    const w = live.data && live.data.countersign;
+    if (!w || w.settled || live.phase === 'done') return;
+    return settle(d, live, state, 'left');
   },
 
   event(d, live, state, name, payload) {
     const w = live.data && live.data.countersign;
     if (!w || w.settled || live.phase === 'done') return;
+    // Kill attribution arrives on the squad ledger: only the gun's own kills
+    // can clear a crew hull for the turned pay (tick checks crewKiller).
+    if (name === 'squadKill' && payload && payload.role === 'crew'
+      && w.crewIds.includes(payload.id)) {
+      w.crewKiller[payload.id] = payload.killerId != null ? payload.killerId : null;
+      return;
+    }
     const player = d.player();
     if (name === 'tetherAttached') {
       if (!payload || payload.targetId !== w.keyId) return;
@@ -535,11 +666,11 @@ export const runtime = Object.freeze({
     const w = live.data && live.data.countersign;
     if (!w || w.settled || live.phase === 'done') return;
 
-    const gun = entityById(state, w.gunId);
+    const gun = gunById(state, w);
     if (!alive(gun)) return settle(d, live, state, 'gun_lost');
 
     // The key body: gone while not carried ends the window of control for good.
-    const key = entityById(state, w.keyId);
+    const key = keyById(state, w);
     const carried = keyCarried(state, w) && alive(key);
     if (!alive(key) && !carried) {
       if (w.flipped) safeGun(d, live, state, w, now, 'key_lost');
@@ -552,25 +683,29 @@ export const runtime = Object.freeze({
       let target = null;
       let bestD = Infinity;
       for (const id of w.crewIds) {
-        const crew = entityById(state, id);
+        const crew = crewById(state, w, id);
         if (!alive(crew)) continue;
         const dd = dist(gun.pos, crew.pos);
         if (dd < bestD) { bestD = dd; target = crew; }
       }
       if (target) turnGunOn(d, live, state, w, target, now);
     } else if (!carried && w.flipped) {
+      // The turn happened and the key came off the line: the gun safes itself
+      // in the world and the encounter resolves on its authored cut receipt —
+      // it never idles to the deadline reported as merely left.
       safeGun(d, live, state, w, now, 'key_cut');
+      return settle(d, live, state, 'cut_loose');
     }
     if (w.settled) return;
 
     // The turned gun works its target: volleys through the kernel while a crew hull
     // is in range, re-pointing at the nearest living crew hull when one dies.
     if (w.flipped && alive(gun)) {
-      let target = entityById(state, w.gunTargetId);
+      let target = crewById(state, w, w.gunTargetId);
       if (!alive(target)) {
         let bestD = Infinity;
         for (const id of w.crewIds) {
-          const crew = entityById(state, id);
+          const crew = crewById(state, w, id);
           if (!alive(crew)) continue;
           const dd = dist(gun.pos, crew.pos);
           if (dd < bestD) { bestD = dd; target = crew; }
@@ -584,34 +719,19 @@ export const runtime = Object.freeze({
       }
     }
 
-    // Real incoming fire, read off the crew bodies: hull+shield below the flip
-    // baseline can only have come from the turned gun (or the pilot's own fire).
-    if (w.flipped) {
-      for (const id of w.crewIds) {
-        const crew = entityById(state, id);
-        if (!alive(crew)) continue;
-        const base = w.crewVitalAtFlip[id];
-        if (Number.isFinite(base) && (Number(crew.hull) || 0) + (Number(crew.shield) || 0) < base - 0.5) {
-          w.gunDamaged = true;
-        }
-      }
-    }
+    const crews = w.crewIds.map((id) => crewById(state, w, id));
 
-    const crews = w.crewIds.map((id) => entityById(state, id));
-    const crewDead = crews.filter((c) => !alive(c)).length;
-    const crewFled = crews.filter((c) => alive(c) && dist(c.pos, w.post) >= COUNTERSIGN.fleeWu).length;
-
-    // TURNED only on bodies: while the key rides the line, the crew destroyed under
-    // the turned gun — or driven clear of the checkpoint after real damage.
-    if (w.flipped && crewDead === crews.length) {
+    // TURNED only on crew killed by the gun while the key rides the line.
+    // Only actual kills attributed to this gun qualify, including after the
+    // killed hull has been removed or its entity id recycled.
+    if (w.flipped && w.crewIds.length > 0
+      && w.crewIds.every((id) => w.crewKiller[id] === w.gunId)) {
       return settle(d, live, state, 'turned');
     }
-    if (w.flipped && w.gunDamaged && crewDead + crewFled >= crews.length) {
-      return settle(d, live, state, 'turned');
-    }
-    // The crew shot down without the key ever turning the gun: a plain wrecking,
-    // settled as its own outcome with no salvage wired.
-    if (!w.flipped && crewDead === crews.length && crews.length > 0) {
+    // The crew all dead without the gun clearing them — shot down by the pilot
+    // (key or no key), or a mix the gun only partly had a hand in: its own
+    // outcome, no salvage wired.
+    if (crews.length > 0 && crews.every((c) => !alive(c))) {
       return settle(d, live, state, 'crew_down');
     }
 
