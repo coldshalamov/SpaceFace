@@ -16344,5 +16344,24 @@
     "budgetMin": 30,
     "risk": 1,
     "perfStage": 3
+  },
+  {
+    "id": "fh2-wire-save-quota-recovery",
+    "title": "A full browser store never costs you another slot's last good save",
+    "area": "engine-boot-save-input",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-wire-save-quota-recovery.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/save/saveSystem.js",
+      "test/save-quota-recovery.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 4,
+    "playerValue": 4,
+    "risk": 3
   }
 ]
