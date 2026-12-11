@@ -11025,8 +11025,7 @@
     "budgetMin": 60,
     "wave": 5,
     "playerValue": 4,
-    "risk": 2,
-    "claim": "CX-codex-manager-sim"
+    "risk": 2
   },
   {
     "id": "fh2-gap-pad-menu-navigation",

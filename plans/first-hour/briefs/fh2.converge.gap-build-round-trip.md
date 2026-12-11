@@ -11,3 +11,5 @@
 - **Budget:** 60 minutes. **Seat:** lane
 - **Depends on:** fh2-content-first-hour-god-build-bridge, fh2-feel-swarm-curve-28
 - **Wave:** 3
+
+- 12-11 sim manager: the named files are a physical rig workshop, not the fitted-rank bridge; the current adventureAttackReaders explicitly excludes Adventure ranks from Swarm. Swarm boot owner newGameBoot.js is in another agent’s active edit; this needs a rebrief against that live path.
