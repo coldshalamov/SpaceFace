@@ -12,8 +12,22 @@
 // to the receipt beacon at the lane's near end. The pay is wired once, on the delivered
 // body — never on the catch, never on the latch alone. Reach the far exit, or run the
 // window out, and she is gone into the dark.
+//
+// The dark itself is a lasting presentation state, not a cue burst: the encounter asks
+// the sector rig for a light level on the existing `swarm:arenaLights` seam (the swarm
+// Lights Out owner, render/sectorDimmer.js) when the lane dies and again, deeper, when
+// she kills her lamps, and asks level 1 back from `retire` on every terminal path. The
+// one-shot cues still burst at the moments the power dies, but the lane stays dark
+// between them for the whole window.
+//
+// The catch and the pay need a real chase: she must first flee untethered for a minimum
+// distance from her spawn before any latch counts as a catch, delivery only pays while
+// the player's line is CURRENTLY on her at the beacon, and while she is caught or in tow
+// the deadline rolls forward instead of resolving her as escaped.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../../ai/doctrine.js';
+import { getCombatKernel } from '../../combat/kernel.js';
+import { SWARM_LIGHTS_OUT_INTENSITY, SWARM_LIGHTS_OUT_RAMP_S } from '../swarmTwists.js';
 
 export const encounterOrder = 8303;
 export const trigger = deepFreeze({
@@ -45,6 +59,10 @@ export const BLACKOUT_COURIER = Object.freeze({
   interceptWu: 190,          // station distance at the merge that counts as cut off
   rendezvousHoldSpeedWuS: 90, // the shortcut wait is a station, not a fly-through
   towReturnWu: 280,          // the receipt beacon's delivery radius
+  minFleeWu: 400,            // untethered flee distance before any latch can count as a catch
+  laneDarkLevel: SWARM_LIGHTS_OUT_INTENSITY, // sector-rig light level while the lane is dark
+  lampsOutLevel: 0.12,       // deeper still while she runs dark after spotting the registry
+  darkFadeS: SWARM_LIGHTS_OUT_RAMP_S, // seconds the rig takes to cross to a new level
   payCr: 520,                // wired once, on the delivered courier
   repDeliveredMts: 4,        // the desk remembers the registry that brought its receipt back
   repDeliveredDmc: -2,       // the yard syndicate lost the runner it hired
@@ -79,6 +97,55 @@ function speedOf(ent) {
 }
 
 function tick60(now) { return Math.round(now * 60); }
+
+/**
+ * Bank the courier's untethered flee distance from her spawn. Only distance covered while
+ * she is neither caught nor on the player's line counts — a hull dragged away on a rope
+ * has not fled, and a latch made at the spawn (the receipt beacon stands there) must not
+ * be able to pay for a chase that never happened.
+ */
+function noteFlee(w, courier, onLine) {
+  if (!w || !courier || onLine || w.caught) return w.maxFleeWu || 0;
+  const fled = dist(courier.pos, w.startPoint);
+  if (fled > (w.maxFleeWu || 0)) w.maxFleeWu = fled;
+  return w.maxFleeWu;
+}
+
+function hasFled(w) {
+  return !!w && (w.maxFleeWu || 0) >= BLACKOUT_COURIER.minFleeWu;
+}
+
+/**
+ * Is the player's line on the courier RIGHT NOW? The combat kernel's attachment roster is
+ * the authority (an active player-owned attachment naming her); the tether mirror is the
+ * fallback for a boot without the kernel, the same event-plus-live-read pairing the
+ * freight disaster and countersign use. A latch banked earlier never counts here.
+ */
+function courierOnPlayerLine(d, state, w) {
+  if (!w || w.courierId == null || !state) return false;
+  try {
+    const kernel = getCombatKernel({ state, bus: d && d.bus });
+    const attachments = kernel && kernel.attachments;
+    if (attachments && typeof attachments.listForEntity === 'function') {
+      const rows = attachments.listForEntity(w.courierId) || [];
+      return rows.some((a) => a && a.state === 'active' && a.ownerId === state.playerId);
+    }
+  } catch { /* fall through to the mirror read */ }
+  const tether = state.player && state.player.tether;
+  return !!(tether && tether.active && tether.targetId === w.courierId);
+}
+
+/** Ask the sector rig (render/sectorDimmer, via `swarm:arenaLights`) for a light level. */
+function setLaneLights(d, w, level, reason) {
+  if (!w) return;
+  w.lightsLevel = level;
+  d.emit('swarm:arenaLights', {
+    level,
+    fadeS: BLACKOUT_COURIER.darkFadeS,
+    reason,
+    shape: 'the_blackout_courier',
+  });
+}
 
 /**
  * The courier's route leg: a real transit at the leg's marker body — the waypoint is a
@@ -162,7 +229,10 @@ function settle(d, live, state, outcome) {
  * through the existing presentation recipe. Until a line is on her she only drifts.
  */
 function catchCourier(d, live, state, w, route, now) {
-  if (w.caught || w.settled) return;
+  if (w.caught || w.settled) return false;
+  // No chase, no catch: a latch (or a tail) inside the first metres of her run counts
+  // for nothing — she has to have actually fled before her thrust can be cut.
+  if (!hasFled(w)) return false;
   w.caught = true;
   w.caughtRoute = route;
   w.caughtAt = now;
@@ -201,6 +271,7 @@ function catchCourier(d, live, state, w, route, now) {
       ? 'Cut off at the merge — she cuts thrust and drifts. Line on her and tow her back to the receipt beacon at the near end of the lane.'
       : 'Matched speed held — she cuts thrust and drifts. Line on her and tow her back to the receipt beacon at the near end of the lane.',
     null, { literal: true });
+  return true;
 }
 
 /** Which catch a point-blank latch on the still-fleeing courier amounts to, read off the bodies. */
@@ -256,11 +327,15 @@ export const runtime = Object.freeze({
       rockIds: [],
       dark: false,
       darkAt: null,
+      lightsLevel: null,
       caught: false,
       caughtRoute: null,
       caughtAt: null,
       matchedS: 0,
-      latchedOnce: false,
+      maxFleeWu: 0,
+      towing: false,
+      towSaid: false,
+      earlyLatchSaid: false,
       lastTickAt: now,
       firedAt: now,
       settled: false,
@@ -301,11 +376,13 @@ export const runtime = Object.freeze({
     }
 
     // The route markers: physical bodies at each leg of her line, so her transit flies
-    // at a hull she can see — the wide bend, the merge, and the far exit.
+    // at a hull she can see — the wide bend, the merge, and the far exit. They are
+    // lights, not walls: near-zero mass, so a hull that overshoots a leg boundary and
+    // bumps the marker she was aimed at is nudged, not killed by a 1e6-mass beacon.
     const markerAt = (pos, scanLabel, kind) => {
       const marker = d.spawnProp(live, {
         pos: { x: pos.x, z: pos.z },
-        radius: 7, tetherable: false,
+        radius: 7, tetherable: false, mass: 2,
         scanLabel,
         storyPropKind: kind,
       });
@@ -336,7 +413,9 @@ export const runtime = Object.freeze({
     transitToWaypoint(courier, live, now, w.route[0]);
 
     // The blackout itself is a world event, not a line: the cruise-interrupted cue bursts
-    // over the merge where the lane power dies, and the lane beacons go dark in the world.
+    // over the merge where the lane power dies, the lane beacons go dark in the world, and
+    // the sector rig itself dims on the existing Lights Out seam — a lasting level the
+    // dimmer holds until this encounter retires and asks full light back.
     const playerEnt = d.player();
     d.emit('presentation:cue', {
       id: 'travel.cruise.interrupted',
@@ -346,6 +425,7 @@ export const runtime = Object.freeze({
       position: { x: mergePoint.x, z: mergePoint.z },
       magnitude: 1,
     });
+    setLaneLights(d, w, BLACKOUT_COURIER.laneDarkLevel, 'blackout_courier:blackout');
     for (const id of w.laneBeaconIds) label(entityById(state, id), 'LANE BEACON — DARK IN THE BLACKOUT');
 
     live.deadlineAt = now + BLACKOUT_COURIER.windowS;
@@ -358,19 +438,53 @@ export const runtime = Object.freeze({
 
   event(d, live, state, name, payload) {
     const w = live.data && live.data.blackoutCourier;
-    if (!w || w.settled || live.phase === 'done' || name !== 'tetherAttached') return;
+    if (!w || w.settled || live.phase === 'done') return;
+    if (name === 'tetherBroken') {
+      if (!payload || payload.targetId !== w.courierId) return;
+      const player = d.player();
+      if (!player || (payload.actorId !== player.id && payload.ownerId !== player.id && payload.byPlayer !== true)) return;
+      w.towing = false;
+      if (live.phase === 'towing') live.phase = 'caught';
+      return;
+    }
+    if (name !== 'tetherAttached') return;
     if (!payload || payload.targetId !== w.courierId) return;
     const player = d.player();
     if (!player || (payload.actorId !== player.id && payload.byPlayer !== true)) return;
-    if (!w.caught) catchCourier(d, live, state, w, latchRoute(w, player, entityById(state, w.courierId)), d.now());
-    releaseHelm(entityById(state, w.courierId));
-    if (!w.latchedOnce) {
-      w.latchedOnce = true;
-      live.phase = 'towing';
+    const courier = entityById(state, w.courierId);
+    // Her flee distance at the instant of the latch, banked before the line counts as a tow.
+    noteFlee(w, courier, false);
+    if (!w.caught && !hasFled(w)) {
+      // A latch before she has run is just a rope on a fleeing ship: no catch, no tow
+      // credit, and the pay still needs the real chase, a real catch, and her body
+      // delivered on the line.
+      if (!w.earlyLatchSaid) {
+        w.earlyLatchSaid = true;
+        d.say(live, 'bark',
+          'Line on her, but she has not run yet — there is no receipt for a courier who never fled. Cut her loose and let her run, then catch her for real.',
+          null, { literal: true });
+      }
+      return;
+    }
+    if (!w.caught) catchCourier(d, live, state, w, latchRoute(w, player, courier), d.now());
+    if (!w.caught) return;
+    releaseHelm(courier);
+    w.towing = true;
+    live.phase = 'towing';
+    if (!w.towSaid) {
+      w.towSaid = true;
       d.say(live, 'bark',
         'The line reads on her — tow her back to the receipt beacon at the near end of the lane.',
         null, { literal: true });
     }
+  },
+
+  // Every terminal path (resolve and abort alike) retires through here: the lane gets
+  // its light back exactly once, however the encounter ended.
+  retire(d, live) {
+    const w = live.data && live.data.blackoutCourier;
+    if (!w || w.lightsLevel == null || w.lightsLevel === 1) return;
+    setLaneLights(d, w, 1, 'blackout_courier:lights_restore');
   },
 
   tick(d, live, state, now) {
@@ -383,22 +497,39 @@ export const runtime = Object.freeze({
     if (!alive(courier)) return settle(d, live, state, 'courier_lost');
     const player = d.player();
 
-    // Delivered: a line has been on her and her body is back at the receipt beacon.
-    // The live-route read beside the event: a line already on her starts the tow plan.
-    if (!w.latchedOnce && player) {
-      const tether = state.player && state.player.tether;
-      if (tether && tether.active && tether.targetId === w.courierId) {
-        if (!w.caught) catchCourier(d, live, state, w, latchRoute(w, player, courier), now);
+    // The chase, banked tick by tick: flee distance only accrues untethered and uncaught.
+    const onLine = courierOnPlayerLine(d, state, w);
+    noteFlee(w, courier, onLine);
+
+    // The live-route read beside the event: a line already on her starts (or continues)
+    // the tow — but only a courier who has really fled can be caught by it.
+    if (onLine && player && !w.caught && hasFled(w)) {
+      catchCourier(d, live, state, w, latchRoute(w, player, courier), now);
+    }
+    if (w.caught) {
+      // On the line she is deadweight: keep her helm released while the tow runs.
+      if (onLine) {
         releaseHelm(courier);
-        w.latchedOnce = true;
-        live.phase = 'towing';
+        if (!w.towing) {
+          w.towing = true;
+          live.phase = 'towing';
+          if (!w.towSaid) {
+            w.towSaid = true;
+            d.say(live, 'bark',
+              'The line reads on her — tow her back to the receipt beacon at the near end of the lane.',
+              null, { literal: true });
+          }
+        }
+        // Delivered: her body at the beacon WHILE the line is on her. A released
+        // tether pays nothing, however she got there and whenever she was latched.
+        if (dist(courier.pos, w.startPoint) <= BLACKOUT_COURIER.towReturnWu) {
+          return settle(d, live, state, 'delivered');
+        }
+      } else {
+        w.towing = false;
+        if (live.phase === 'towing') live.phase = 'caught';
       }
     }
-    if (w.latchedOnce && dist(courier.pos, w.startPoint) <= BLACKOUT_COURIER.towReturnWu) {
-      return settle(d, live, state, 'delivered');
-    }
-    // On the line she is deadweight: keep her helm released while the tow runs.
-    if (w.latchedOnce) releaseHelm(courier);
 
     if (!w.caught) {
       // The route: take each leg as the courier body reaches it, keeping her transit
@@ -420,11 +551,13 @@ export const runtime = Object.freeze({
 
       // Noticed: the registry this close and she kills her lamps — the existing
       // subsystem-disabled cue bursts at her hull as the lights go out in the world,
-      // and from here she runs dark. The deficit is distance only; the cue fires once.
+      // the sector rig dims deeper on the same lasting seam, and from here she runs
+      // dark. The deficit is distance only; the cue fires once.
       if (!w.dark && player && dist(player.pos, courier.pos) <= BLACKOUT_COURIER.fleeNoticeWu) {
         w.dark = true;
         w.darkAt = now;
         label(courier, 'COURIER — DARK, RUNNING FOR THE EXIT');
+        setLaneLights(d, w, BLACKOUT_COURIER.lampsOutLevel, 'blackout_courier:lights_out');
         d.emit('presentation:cue', {
           id: 'subsystem.disabled',
           sourceEvent: 'blackout_courier:lights_out',
@@ -445,11 +578,12 @@ export const runtime = Object.freeze({
           ((player.vel && player.vel.z) || 0) - ((courier.vel && courier.vel.z) || 0),
         );
         const matched = dist(player.pos, courier.pos) <= BLACKOUT_COURIER.catchWu
-          && relSpeed <= BLACKOUT_COURIER.matchSpeedWuS;
+          && relSpeed <= BLACKOUT_COURIER.matchSpeedWuS
+          && hasFled(w);
         w.matchedS = matched ? w.matchedS + dt : 0;
         if (w.matchedS >= BLACKOUT_COURIER.matchHoldS) {
           catchCourier(d, live, state, w, 'wide_line', now);
-        } else if (w.wpIndex >= 1
+        } else if (hasFled(w) && w.wpIndex >= 1
           && dist(player.pos, w.mergePoint) <= BLACKOUT_COURIER.interceptWu
           && dist(courier.pos, w.mergePoint) <= BLACKOUT_COURIER.interceptWu
           && speedOf(player) <= BLACKOUT_COURIER.rendezvousHoldSpeedWuS) {
@@ -459,7 +593,16 @@ export const runtime = Object.freeze({
       }
     }
 
-    if (now >= live.deadlineAt) return settle(d, live, state, 'escaped');
+    // The deadline only spends an uncaught courier. While she is caught or on the line
+    // the window rolls forward to the delivery instead of resolving her as escaped
+    // under the pilot's tow rope.
+    if (now >= live.deadlineAt) {
+      if (w.caught || onLine) {
+        live.deadlineAt = now + BLACKOUT_COURIER.windowS;
+      } else {
+        return settle(d, live, state, 'escaped');
+      }
+    }
   },
 });
 
