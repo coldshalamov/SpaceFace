@@ -33,6 +33,9 @@
 //                 farMembers caps the visual dart count in the far band
 //   commotion     impulse/rebound strength for physics species (bristle ram)
 //   juveniles     spindle-mother style: ornamental juvenile count rendered alongside
+//   preysOn       fh2-u-food-web — the species a hunter runs down (ids into this table).
+//                 The hunt is between species only: it never names the player's hull, and
+//                 only the hunter rows (role 'hunter') carry it.
 
 import { faunaFamilyId } from './discoveryPresentation.js';
 
@@ -47,6 +50,8 @@ export const FAUNA_DRIVES = Object.freeze([
   'captured',  // massline-latched (AE-059) — organism immobilized in the cradle
   // Phase 16 additions:
   'repair',    // suture mite — slow seam orbit knitting the colony's breaches
+  // fh2-u-food-web:
+  'hunt',      // a hunter closing on the prey body it picked — never the player
 ]);
 
 // Stimulus vocabulary (AE-051). The drive engine resolves these against species.stimuli.
@@ -225,6 +230,8 @@ export const FAUNA_SPECIES = Object.freeze({
     anatomy: Object.freeze({ hostTissue: 'calcified impact prow', fungalTissue: 'bristle sensor mat', relayTissue: false, cystLoad: 'low' }),
     coherenceLoss: Object.freeze({ alertMult: 0.8, speedMult: 0.9, latency: 1.5 }),
     drives: Object.freeze({ idle: 'drift', curious: 'investigate', tense: 'charge', panic: 'charge' }),
+    // It bursts into a swarm and scatters it; the needles outrun it, so the lunge is the point.
+    preysOn: Object.freeze(['needle_swarm']),
     note: 'Dense armored organism that solves threats by impact — Massline, impulse charges, terrain and momentum matter.',
   }),
   mourning_kite: Object.freeze({
@@ -281,6 +288,8 @@ export const FAUNA_SPECIES = Object.freeze({
     anatomy: Object.freeze({ hostTissue: 'heat-radiating plate stack', fungalTissue: 'feeding cavity tissue', relayTissue: false, cystLoad: 'none' }),
     coherenceLoss: Object.freeze({ alertMult: 0.7, speedMult: 0.8, latency: 4.0 }),
     drives: Object.freeze({ idle: 'drift', curious: 'shadow', tense: 'charge', panic: 'charge' }),
+    // Slow armored grazers cannot outrun it: the one hunt on the field that ends in a kill.
+    preysOn: Object.freeze(['glassback']),
     note: 'Heavy predator attracted to sustained reactor output. Cruise and overheat are ecological signals — thermal discipline is survival.',
   }),
   glassback: Object.freeze({
@@ -535,6 +544,18 @@ export const FAUNA_SPECIES = Object.freeze({
 
 export function faunaSpeciesById(id) {
   return FAUNA_SPECIES[id] || null;
+}
+
+/** True when `species` hunts the species `speciesId`. A hull is never on any list. */
+export function faunaPreysOn(species, speciesId) {
+  const list = species && species.preysOn;
+  return !!(typeof speciesId === 'string' && speciesId && list && list.includes(speciesId));
+}
+
+/** True when the prey's flight outruns the hunter's chase: a hunt on it is a lunge that
+ *  cannot land, so it must not hold a sector's one hunt against a hunter that can. */
+export function faunaOutruns(prey, hunter) {
+  return !!prey && !!hunter && (Number(prey.fleeSpeed) || 0) > (Number(hunter.fleeSpeed) || 0);
 }
 
 // Scan/Encyclopedia taxonomy unlock ids (doc 01 §research contact + doc 09 rewards).

@@ -396,7 +396,8 @@ export const ALIEN_SITES = Object.freeze({
     }),
     faunaCast: Object.freeze({
       furnace_maw: 1,
-      glassback: 2,
+      // fh2-u-food-web: a herd the maw can hunt without eating the site bare.
+      glassback: 4,
       spindle_mother: 1,
       wake_eel: 2,
       casket_worm: 2,
@@ -438,7 +439,7 @@ export const ALIEN_SITES = Object.freeze({
       void_carrier: 1,
       blind_shepherd: 2,
       mourning_kite: 2,
-      glassback: 2,
+      glassback: 4,
       needle_swarm: 5,
       furnace_maw: 1,
     }),
@@ -1948,6 +1949,26 @@ export const FIELD_LANGUAGE = Object.freeze({
   weatherMigrateMult: 0.6,
   // AE-160: cold bell toll leads a front by this many seconds.
   weatherFrontPeriodS: 240,
+});
+
+// ── fh2-u-food-web — the hunt on the real bodies ────────────────────────────────────────
+// faunaFoodWeb.js keeps the pasture and carcass counts the scanner reads. These numbers drive
+// the physical hunt a player can watch: one per sector, on a rest, never the last of a herd.
+// A hunter's kill leaves the ecosystem for the visit only — the cast is whole again on the
+// next visit — so a living sector does not eat itself empty over a long save. The player's own
+// kills stay permanent (deadFauna).
+export const FOOD_WEB = Object.freeze({
+  noticeR: 520,       // a hunter starts on prey inside this range (WU)
+  loseR: 900,         // prey past this range has outrun it
+  chaseS: 24,         // a chase that has not landed by now is abandoned
+  killPad: 6,         // the strike lands at hunter radius + prey radius + this pad (WU)
+  herdFloor: 2,       // no hunt starts on a species down to this many live bodies at the site
+  sectorRestS: 150,   // after a kill the sector is quiet this long before the next hunt
+  escapeRestS: 45,    // after a lost chase
+  fedS: 300,          // a hunter that has eaten rests this long
+  missedS: 150,       // ... a hunter that lost its chase rests this long
+  feedS: 20,          // ... and a fed one holds over the carcass this long
+  witnessR: 1800,     // the kill is noted to the player inside this range
 });
 
 // ── Phase 23 harvest loop (AE-226..AE-230) ───────────────────────────────────────────

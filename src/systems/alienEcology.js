@@ -30,6 +30,7 @@ import {
   LIVE_SPECIMEN_CMDTY,
   LURE_BURN_S,
   FIELD_LANGUAGE,
+  FOOD_WEB,
   FAUNA_DROPS,
   SUPPRESSION_DROPS,
   RIPENING,
@@ -43,7 +44,7 @@ import {
 import {
   carrierSpecies, faunaSpeciesById, faunaScanFlinch, faunaWeaponScatter,
   faunaDebrisPile, faunaWakeLeadsHunter, faunaRepairYank, faunaVentFeeds,
-  faunaOrchardFogName, faunaBellInReach, FAUNA_SPECIES,
+  faunaOrchardFogName, faunaBellInReach, faunaPreysOn, faunaOutruns, FAUNA_SPECIES,
 } from '../data/alienFauna.js';
 import { resolveFaunaApproachDrive } from '../data/faunaMotionRead.js';
 import { faunaFamilyId, faunaFamily } from '../data/discoveryPresentation.js';
@@ -1279,7 +1280,9 @@ export function handleAlienEcologyEvent(world, type, payload) {
         eco.deathProcessed = true;
         const r = eco.siteId ? siteRecord(state, eco.siteId) : null;
         const now = Number(state.simTime) || 0;
-        if (eco.faunaKey && r) r.deadFauna[eco.faunaKey] = true;
+        // A hunter's kill leaves the ecosystem for this visit only: the cast is whole
+        // again on the next visit, so predation never strips a living site for good.
+        if (eco.faunaKey && r && eco.huntedBy == null) r.deadFauna[eco.faunaKey] = true;
         // AE-172/D09 panic cascade: the kill posts a panic signal — the site cast scatters
         // now; after the propagation delay the wave reaches every species on the field.
         if (r) {
@@ -1991,6 +1994,8 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
     return sp && sp.heatHunter && f.alive !== false;
   });
 
+  stepFoodWebHunt(world, state, ae, sectorId, fauna, player, now);
+
   for (const definition of sites) {
     if (effectiveRevelation(state) < (definition.requiresRevelation || 0)) continue;
     const rec = siteRecord(state, definition.siteId);
@@ -2267,6 +2272,146 @@ export function applySiteFoodWeb(rec, fauna, siteId, stepAt) {
   return rec.foodWeb;
 }
 
+// ── fh2-u-food-web — the hunt on the real bodies ─────────────────────────────────────────
+// One hunt per sector, kept on state.world.alienEcology.hunt. It is transient: a restored
+// world re-materializes its cast and the next tick picks a hunt afresh. The hunt is between
+// species only — a body is picked off the hunter's own preysOn list, never the player's hull.
+// The kill is the combat system's ordinary death: combat.kill emits entity:killed, and the
+// handler above drops the harvest and scatters the cast exactly as for any other kill.
+
+function heldByLine(state, entityId) {
+  const tether = state.player && state.player.tether;
+  return !!(tether && tether.active && tether.targetId === entityId);
+}
+
+/** The combat system of this world — the one owner of a death. */
+function combatSystem(world) {
+  const registry = world.registry || world._registry;
+  const combat = registry && typeof registry.get === 'function' ? registry.get('combat') : null;
+  return combat && combat.state === world.state && typeof combat.kill === 'function' ? combat : null;
+}
+
+function faunaBody(e) {
+  return !!(e && e.alive !== false && e.pos && e.data && e.data.ecology && !e.data.ecology.aggregate);
+}
+
+/** A hunter free to hunt: not fleeing, not charging (a trail, a lure or a provoked plume has
+ *  it), not on a Line, not holding a carcass. */
+function hunterFree(state, eco) {
+  return !!eco && eco.driveState !== 'flee' && eco.driveState !== 'charge'
+    && eco.driveState !== 'captured' && eco.driveState !== 'feed';
+}
+
+function faunaSuppressed(world, state, e, sectorId) {
+  const local = world._toLocal ? world._toLocal(e.pos, sectorId) : e.pos;
+  return !!(suppressionFieldAt(sectorId, local.x, local.z)
+    || shepherdFieldAt(state, sectorId, local.x, local.z));
+}
+
+function endFoodWebHunt(ae, hunter, now, sectorRestS, hunterRestS) {
+  ae.hunt = null;
+  ae.huntRestUntil = now + sectorRestS;
+  const eco = hunter && hunter.data && hunter.data.ecology;
+  if (eco) {
+    eco.huntRestUntil = now + hunterRestS;
+    eco.lastHuntEnd = now;
+  }
+}
+
+function resolveFoodWebHunt(world, state, ae, sectorId, player, now) {
+  const hunt = ae.hunt;
+  const combat = combatSystem(world);
+  const hunter = state.entities.get(hunt.predatorId);
+  const prey = state.entities.get(hunt.targetId);
+  const eco = hunter && hunter.data && hunter.data.ecology;
+  const gap = faunaBody(hunter) && faunaBody(prey)
+    ? Math.sqrt(dist2(hunter.pos.x, hunter.pos.z, prey.pos.x, prey.pos.z)) : Infinity;
+  // Pulled off its prey (a trail, a lure, a provoked charge), panicked, roped, robbed of its
+  // kill, outrun or out of time: the prey goes free.
+  const lost = !combat
+    || !faunaBody(hunter) || !faunaBody(prey)
+    || !hunterFree(state, eco) || eco.driveState !== 'hunt'
+    || hunter.homeSectorId !== sectorId
+    || prey.data.ecology.siteId !== hunt.siteId || heldByLine(state, prey.id)
+    || now - hunt.since > FOOD_WEB.chaseS
+    || gap > FOOD_WEB.loseR;
+  if (lost) {
+    endFoodWebHunt(ae, hunter, now, FOOD_WEB.escapeRestS, FOOD_WEB.missedS);
+    return;
+  }
+  if (gap > (hunter.radius || 0) + (prey.radius || 0) + FOOD_WEB.killPad) return;
+  // The catch. The death handler reads huntedBy to leave the cast whole for the next visit.
+  const killX = prey.pos.x, killZ = prey.pos.z;
+  prey.data.ecology.huntedBy = hunter.id;
+  combat.kill(prey, hunter.id, { origin: { kind: 'fauna_hunt', id: hunter.id } });
+  endFoodWebHunt(ae, hunter, now, FOOD_WEB.sectorRestS, FOOD_WEB.fedS);
+  // A fed hunter holds over its kill instead of running off with the panicked cast.
+  eco.feedTarget = { x: killX, z: killZ };
+  eco.feedUntil = now + FOOD_WEB.feedS;
+  setDrive(eco, 'feed');
+  if (player && player.pos
+      && dist2(player.pos.x, player.pos.z, killX, killZ) < FOOD_WEB.witnessR * FOOD_WEB.witnessR) {
+    world.bus.emit('comms:log', {
+      from: 'Field notebook', kind: 'ecology',
+      text: `The ${revealedSpeciesName(state, faunaSpeciesById(eco.speciesId))} runs its prey down — the rest of the herd breaks away from it.`,
+    });
+  }
+}
+
+// The sector's one hunt, picked once per tick over every site's cast. A hunt that can land
+// goes ahead of a lunge at prey that outruns the hunter (a ram's charge at a swarm never
+// holds the gate against the maw). Inside a class the hunter that has gone longest without a
+// hunt takes the free gate — everyone gets a turn — then the nearest prey, then cast order.
+function stepFoodWebHunt(world, state, ae, sectorId, fauna, player, now) {
+  // A hunt belongs to one sector; its bodies do not outlive the visit.
+  if (ae.hunt && ae.hunt.sectorId !== sectorId) ae.hunt = null;
+  if (ae.hunt) {
+    resolveFoodWebHunt(world, state, ae, sectorId, player, now);
+    return;
+  }
+  if (!combatSystem(world) || now < (ae.huntRestUntil || 0)) return;
+  let hunter = null;
+  let prey = null;
+  let bestRank = Infinity;
+  let bestSince = Infinity;
+  let bestD = Infinity;
+  for (const e of fauna) {
+    const eco = e.data.ecology;
+    if (!faunaBody(e) || (ALIEN_SITES[eco.siteId] && ALIEN_SITES[eco.siteId].nursery)) continue;
+    const species = faunaSpeciesById(eco.speciesId);
+    if (!species || !species.preysOn || species.dormant || species.sessile) continue;
+    if (!hunterFree(state, eco) || now < (eco.huntRestUntil || 0)
+        || faunaSuppressed(world, state, e, sectorId)) continue;
+    const since = eco.lastHuntEnd || 0;
+    for (const f of fauna) {
+      const feco = f.data.ecology;
+      if (f === e || feco.siteId !== eco.siteId || !faunaBody(f) || feco.transient) continue;
+      if (!faunaPreysOn(species, feco.speciesId) || heldByLine(state, f.id)) continue;
+      const d = Math.sqrt(dist2(e.pos.x, e.pos.z, f.pos.x, f.pos.z));
+      if (d > FOOD_WEB.noticeR) continue;
+      const rank = faunaOutruns(faunaSpeciesById(feco.speciesId), species) ? 1 : 0;
+      if (rank > bestRank
+          || (rank === bestRank && (since > bestSince || (since === bestSince && d >= bestD)))) continue;
+      bestRank = rank; bestSince = since; bestD = d; hunter = e; prey = f;
+    }
+  }
+  if (!hunter) return;
+  // The herd floor counts the species actually picked, on the site it lives on: a hunter
+  // never takes the last of them.
+  const preySpecies = prey.data.ecology.speciesId;
+  let herd = 0;
+  for (const f of fauna) {
+    if (faunaBody(f) && f.data.ecology.siteId === prey.data.ecology.siteId
+        && f.data.ecology.speciesId === preySpecies) herd += 1;
+  }
+  if (herd <= FOOD_WEB.herdFloor) return;
+  ae.hunt = {
+    sectorId, siteId: prey.data.ecology.siteId, predatorId: hunter.id, targetId: prey.id,
+    preySpecies, since: now,
+  };
+  setDrive(hunter.data.ecology, 'hunt');
+}
+
 function tickFauna(world, e, site, rec, coherent, shepherds, player, now, dt, sectorId,
   predatorAlive = false, weatherSlow = false, stealthM = 1, siteFauna = null) {
   const state = world && world.state;
@@ -2539,6 +2684,24 @@ function tickFauna(world, e, site, rec, coherent, shepherds, player, now, dt, se
     setDrive(eco, species.heatHunter ? 'charge' : 'investigate');
   }
 
+  // ── fh2-u-food-web: the sector's one live hunt ──
+  // The hunter keeps its drive on the prey it picked. A live trail, a burning lure or a
+  // provoked charge settles above as 'charge' and pulls it off; the hunt step then lets the
+  // prey go. Every other body of that prey species inside its own notice ring breaks away
+  // from the hunter.
+  const hunt = aeL.hunt && aeL.hunt.sectorId === sectorId && aeL.hunt.siteId === site.siteId ? aeL.hunt : null;
+  if (hunt && eco.driveState !== 'flee' && eco.driveState !== 'feed' && eco.driveState !== 'captured') {
+    if (hunt.predatorId === e.id) {
+      if (eco.driveState !== 'charge') setDrive(eco, 'hunt');
+    } else if (species.id === hunt.preySpecies && !species.sessile && !species.dormant) {
+      const hunter = state.entities.get(hunt.predatorId);
+      if (faunaBody(hunter) && dist2(e.pos.x, e.pos.z, hunter.pos.x, hunter.pos.z) < species.alertR * species.alertR) {
+        eco.fleeFrom = { x: hunter.pos.x, z: hunter.pos.z };
+        setDrive(eco, 'flee');
+      }
+    }
+  }
+
   if (species.heatHunter && playerD >= (Number(species.threatenR) || 0) && playerD < alertR) {
     const aeTrial = ensureAlienEcologyState(state);
     const hadNote = !!(aeTrial.heatTrial && aeTrial.heatTrial.note);
@@ -2705,6 +2868,13 @@ function tickFauna(world, e, site, rec, coherent, shepherds, player, now, dt, se
       break;
     }
     case 'feed': {
+      // A hunter that has eaten holds over its kill for its feed window, then moves on.
+      if (eco.feedUntil && now >= eco.feedUntil) {
+        eco.feedTarget = null;
+        eco.feedUntil = 0;
+        setDrive(eco, species.drives.idle);
+        break;
+      }
       // Move to the rupture point and hold while the signal is fresh.
       if (!eco.feedTarget) { setDrive(eco, species.drives.idle); break; }
       targetX = eco.feedTarget.x; targetZ = eco.feedTarget.z;
@@ -2814,6 +2984,15 @@ function tickFauna(world, e, site, rec, coherent, shepherds, player, now, dt, se
       } else {
         targetX = e.pos.x; targetZ = e.pos.z; speed = 0;
       }
+      break;
+    }
+    case 'hunt': {
+      // fh2-u-food-web: run the picked prey body down. The hunt step lands the strike, so
+      // the body only has to close.
+      const target = aeL.hunt && state.entities.get(aeL.hunt.targetId);
+      if (!faunaBody(target)) { setDrive(eco, species.drives.idle); break; }
+      targetX = target.pos.x; targetZ = target.pos.z;
+      speed = (species.fleeSpeed || species.speed) * speedMult;
       break;
     }
     case 'flee': {

@@ -9,6 +9,7 @@ const MOTION_BY_DRIVE = Object.freeze({
   defend: 'defense',
   charge: 'defense',
   swarm: 'defense',
+  hunt: 'defense',
   flee: 'retreat',
   drift: 'quiet',
   forage: 'quiet',
