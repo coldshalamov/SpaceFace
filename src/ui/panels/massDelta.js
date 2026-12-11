@@ -7,6 +7,7 @@ import { MODULES } from '../../data/modules.js';
 import { SHIPS } from '../../data/ships.js';
 import { buildSlotList, fits, getDerivedStats } from '../../systems/ships.js';
 import { estimateBrakingSolution } from '../../core/flight/flightTelemetry.js';
+import { resolvePropulsionProfile } from '../../core/flight/propulsionCatalog.js';
 import { governedFightSpeedFor, travelSpeedFor, yawResponseFor } from '../../systems/shipCapabilities.js';
 
 export const MASS_DELTA_METRICS = Object.freeze([
@@ -126,6 +127,44 @@ export function liveStopDistance(derived) {
   if (!solution) return null;
   const best = Math.min(solution.directDistance, solution.flipBurnDistance);
   return Number.isFinite(best) ? best : null;
+}
+
+/**
+ * FH2-HEAVY-HOLD: the stop distance this body needs from its CURRENT velocity, flown
+ * on the live propulsion profile the flight model resolves for it (cargo mass already
+ * folded into that profile by the ships owner). This is the in-flight reader beside
+ * the fit-screen probe above: same braking estimator, live speed instead of the
+ * governed-fight-speed probe. Null when the body cannot be read, so callers show no
+ * number rather than a fantasy one; 0 at rest.
+ */
+export function liveFlightStopDistance(body, state = null) {
+  if (!body || !body.vel || !body.pos) return null;
+  const speed = Math.hypot(finite(body.vel.x, 0), finite(body.vel.z, 0));
+  if (!(speed > 0)) return 0;
+  const profile = resolvePropulsionProfile(body, state);
+  if (!profile) return null;
+  const solution = estimateBrakingSolution(body, profile);
+  if (!solution) return null;
+  const best = Math.min(solution.directDistance, solution.flipBurnDistance);
+  return Number.isFinite(best) ? best : null;
+}
+
+/**
+ * The heavy-hold tell, as one plain line: shown only when the distance needed to stop
+ * exceeds the surface distance to the nearest gate or rock. `hazard` is
+ * { label: 'gate' | 'rock', distance } in metres (world units read as metres, the
+ * same unit the speed dial prints). Null when the stop fits or either side is unknown.
+ */
+export function heavyHoldWarningText(stopDistance, hazard) {
+  const stop = finite(stopDistance, NaN);
+  const gap = hazard ? finite(hazard.distance, NaN) : NaN;
+  if (!Number.isFinite(stop) || !Number.isFinite(gap) || !(stop > gap)) return null;
+  const label = hazard.label === 'gate' ? 'gate' : 'rock';
+  return `Stop ${formatMetres(stop)} m · ${label} ${formatMetres(gap)} m`;
+}
+
+function formatMetres(value) {
+  return String(Math.round(finite(value, 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
 export function stopDistanceEstimate(flightModel) {

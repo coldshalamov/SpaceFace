@@ -83,6 +83,7 @@ import { objectiveIsOffSector } from './objectiveSector.js';
 import { contactThreatTier, contactStateWord, isHostileToPlayer, isWreckLike, wreckScanned } from '../systems/scanner.js';
 import { livingWorkStatusText } from '../data/contactHail.js';
 import { fuelReserveWarning } from './fuelReserveWarning.js';
+import { heavyHoldWarningText, liveFlightStopDistance } from './panels/massDelta.js';
 import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { contactCensus } from './contactCensus.js';
@@ -165,6 +166,44 @@ import {
 import { heldPower } from '../systems/powerVerbs.js';
 import { flightClusterLive } from './orrery/flightCluster.js';
 
+
+// FH2-HEAVY-HOLD: the nearest solid the stop warning measures against — a jump gate
+// or a rock, by surface distance (centre distance less both radii, the same clearance
+// flightTelemetry's canStopBeforeContact compares). Indexed lanes when the entity
+// index is ready; the master list filtered by the same predicates otherwise.
+export function nearestGateOrRock(state, p) {
+  if (!state || !p || !p.pos) return null;
+  const px = Number(p.pos.x) || 0;
+  const pz = Number(p.pos.z) || 0;
+  const ownR = Number.isFinite(p.radius) ? p.radius : 0;
+  let best = null;
+  const consider = (e, label) => {
+    if (!e || e.alive === false || !e.pos) return;
+    const dx = (Number(e.pos.x) || 0) - px;
+    const dz = (Number(e.pos.z) || 0) - pz;
+    const gap = Math.max(0, Math.hypot(dx, dz) - ownR - (Number.isFinite(e.radius) ? e.radius : 0));
+    if (!best || gap < best.distance) best = { label, distance: gap };
+  };
+  for (const e of indexedTypeScan(state, 'asteroids')) {
+    if (e && e.type === 'asteroid') consider(e, 'rock');
+  }
+  for (const e of indexedTypeScan(state, 'gates')) {
+    if (e && (e.type === 'gate' || (e.data && e.data.isGate))) consider(e, 'gate');
+  }
+  return best;
+}
+
+/**
+ * The one-line heavy-hold tell: your live stop distance, shown only when it no longer
+ * fits before the nearest gate or rock. Null whenever the stop fits (or cannot be
+ * read), so the flight HUD stays quiet for a light ship or an open lane.
+ */
+export function heavyHoldWarningLine(state, p) {
+  if (!state || !p) return null;
+  const stop = liveFlightStopDistance(p, state);
+  if (!(stop > 0)) return null;
+  return heavyHoldWarningText(stop, nearestGateOrRock(state, p));
+}
 
 // ---- Aerospace Optical G-Lag & G-LOC simulation helpers (Blueprint Category D) ----
 // True when #sf-visor-utility-row is actually painted: desktop flight at >=1100x580. Mirrors the
@@ -2376,6 +2415,23 @@ export function createHud(ctx, alerts) {
     }
     publishClusterReserve();
   }
+  // FH2-HEAVY-HOLD: one plain line under the speed dial's reading — the live stop
+  // distance when it no longer fits before the nearest gate or rock. Painted by the
+  // readouts job (updateHeavyHoldWarning); hidden whenever the stop fits.
+  const heavyStopEl = document.createElement('div');
+  heavyStopEl.className = 'sf-heavy-stop';
+  heavyStopEl.hidden = true;
+  heavyStopEl.style.fontFamily = 'var(--dp-face-label, inherit)';
+  heavyStopEl.style.fontSize = 'max(var(--sf-hud-fs-small, 14px), calc(14px / var(--orr-cluster-scale, 1)))';
+  heavyStopEl.style.fontWeight = '600';
+  heavyStopEl.style.color = '#ff8a70';
+  heavyStopEl.style.whiteSpace = 'nowrap';
+  heavyStopEl.style.textAlign = 'center';
+  heavyStopEl.style.textShadow = '0 0 1px rgb(3 4 7 / .95), 0 0 3px rgb(3 4 7 / .85), 0 0 9px rgb(3 4 7 / .6)';
+  const heavyStopSeat = (orreryCluster && orreryCluster.host
+    ? (orreryCluster.host.querySelector('.orr-speeddial__read') || orreryCluster.host.firstElementChild || orreryCluster.host)
+    : null) || root;
+  heavyStopSeat.appendChild(heavyStopEl);
   // The context strip's box feeds the edge-arrow obstacle set (D240): its height follows content
   // (a tracker appearing, the comms tape refilling), not only window resizes, so the box must
   // re-measure whenever the strip itself does.
@@ -5034,6 +5090,13 @@ export function createHud(ctx, alerts) {
 
   // The bodies below are the exact statements the `slow` gate used to run inline; the jobs
   // call them so the same writes land on the scheduler's cadence inside its budget.
+  function updateHeavyHoldWarning(p) {
+    if (!heavyStopEl) return;
+    const line = p ? heavyHoldWarningLine(state, p) : null;
+    setText(heavyStopEl, line || '');
+    setHidden(heavyStopEl, !line);
+  }
+
   function runSlowReadouts(dtS) {
     updateFlightCargoBarFamily();
     forkInstrument.update(state);
@@ -5047,6 +5110,7 @@ export function createHud(ctx, alerts) {
       && leanFamilyDue(HUD_FAMILY.POWER_RAIL, flightClusterLive(orreryClusterEl))) {
       orreryCluster.updateSlow(state, p);
     }
+    updateHeavyHoldWarning(p);
     if (!p) return;
     runSlowTetherBlock(p, dtS);
   }
