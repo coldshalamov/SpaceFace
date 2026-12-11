@@ -134,6 +134,10 @@ import {
 } from './fhChrome.js';
 import { bindStationMarkup, markStationControl, stationControlAttrs, stationControlLabel } from '../stationBindingMap.js';
 import { counted } from '../../numberFormat.js';
+import { createFittedPilotCard, injectPilotCardsCss } from '../../pilotCards.js';
+import { attackModifiersFromFit } from '../../../combat/adventureAttackReaders.js';
+import { adventureFittedRank } from '../../../data/pilotAdventure.js';
+import { swarmRankCardIds, swarmRankCapFor, SWARM_RANK_TRAITS } from '../../../data/swarmRanks.js';
 import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
 
 
@@ -4216,6 +4220,42 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         (inspectedIndex === activeIndex ? ransomDeskHtml() : '') +
         rackBlock +
       `</div>`;
+    if (host === 'dock') {
+      injectPilotCardsCss(document);
+      const panel = document.createElement('section');
+      panel.className = 'sx-rig-fit';
+      panel.setAttribute('aria-label', 'Fitted ranks');
+      const heading = document.createElement('h3');
+      heading.className = 'k-caps sx-rig-fit__heading';
+      heading.textContent = 'Fitted ranks';
+      panel.appendChild(heading);
+      const traits = new Map(attackModifiersFromFit(s));
+      const cards = document.createElement('div');
+      cards.className = 'sx-rig-fit__cards';
+      for (const id of swarmRankCardIds()) {
+        const rank = Math.min(swarmRankCapFor(id), Math.max(adventureFittedRank(ctx.state.player?.pilot, id), traits.get(SWARM_RANK_TRAITS[id]) || 0));
+        if (!rank) continue;
+        const card = createFittedPilotCard(document, ctx.state, id, rank);
+        if (card) cards.appendChild(card);
+      }
+      if (!cards.childElementCount) {
+        const empty = document.createElement('p');
+        empty.className = 'sx-rig-fit__empty';
+        empty.textContent = 'No ranks fitted yet.';
+        cards.appendChild(empty);
+      }
+      panel.appendChild(cards);
+      const utility = slots.findIndex((slot) => slot.type === 'utility');
+      if (utility >= 0) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'k-word k-word--fine sx-rig-fit__open';
+        button.textContent = 'Buy or fit a rig';
+        button.addEventListener('click', () => openChooser(utility, null));
+        panel.appendChild(button);
+      }
+      sideEl.querySelector('.sx-sw-circuit')?.prepend(panel);
+    }
     dressSide();
     syncCompactLotDesk(s.name || def.name);
   }

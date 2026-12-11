@@ -43,6 +43,20 @@ ${W} .sx-sw-row:active::before {
    shape; the dock host owns this emphasis) */
 ${W} .sx-modrow__chip.is-first-buy { font-size:12px !important; line-height:1.15; letter-spacing:.1em; color:var(--dp-hand, #f2b950) !important; animation:none !important; }
 
+
+/* Fitted ranks share the Swarm face and pips, compact enough for the berth inspector. */
+${W} .sx-rig-fit { padding:10px; background:#141922; border:1px solid #5d6470; }
+${W} .sx-rig-fit__heading { margin:0 0 8px; color:#f2b950; }
+${W} .sx-rig-fit__cards { display:flex; flex-wrap:wrap; gap:6px; }
+${W} .sx-rig-card { display:flex; align-items:center; gap:8px; padding:6px; min-width:150px; border:1px solid var(--pc); background:#20242c; color:#f6f4ee; cursor:default; animation:none; box-shadow:none; }
+${W} .sx-rig-card:hover { transform:none; box-shadow:none; }
+${W} .sx-rig-card .pc__art { width:48px; height:48px; margin:0; flex:none; }
+${W} .sx-rig-card__body { display:flex; flex-direction:column; gap:4px; }
+${W} .sx-rig-card .pc__name { font-size:14px; }
+${W} .sx-rig-card .pc__pips { margin:0; }
+${W} .sx-rig-card__rank, ${W} .sx-rig-fit__empty { font-size:12px; color:#d4d7df; margin:0; }
+${W} .sx-rig-fit__open { margin-top:8px; }
+${W}.orr-sw--jig > .sx-sw__side > .sx-sw-circuit > .sx-rig-fit { display:block !important; }
 `;
 
 export function injectOrreryStationShipworks(doc) {

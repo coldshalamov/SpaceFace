@@ -363,6 +363,26 @@ export function createHeldRanksStrip(doc, run, className = '') {
   return el;
 }
 
+/** A compact fitted face uses the same art and pip row as the Swarm hand. */
+export function createFittedPilotCard(doc, state, id, rank) {
+  const face = pilotCardFace(state, id);
+  if (!face) return null;
+  const card = make(doc, 'article', 'pc__card sx-rig-card');
+  card.dataset.rankId = id;
+  card.style.setProperty('--pc', face.color);
+  card.setAttribute('aria-label', `${face.name}, rank ${rank} of ${swarmRankCapFor(id)}`);
+  const art = make(doc, 'span', 'pc__art');
+  art.setAttribute('aria-hidden', 'true');
+  art.innerHTML = pilotCardArtSvg(face);
+  const body = make(doc, 'span', 'sx-rig-card__body');
+  body.appendChild(make(doc, 'strong', 'pc__name', face.name));
+  const pips = buildPips(doc, { held: rank, total: swarmRankCapFor(id), wrapClass: 'pc__pips', pipClass: 'pc__pip' });
+  body.appendChild(pips.wrap);
+  body.appendChild(make(doc, 'span', 'sx-rig-card__rank', `Rank ${rank} / ${swarmRankCapFor(id)}`));
+  card.append(art, body);
+  return card;
+}
+
 export function reducedMotionOn(doc) {
   const root = doc && doc.documentElement;
   return !!(root && root.classList && typeof root.classList.contains === 'function'

@@ -178,6 +178,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'station-hub', screen: 'station', tab: 'concourse', backdrop: 'shell' },
   { id: 'station-market', screen: 'station', tab: 'market', backdrop: 'shell' },
   { id: 'station-shipworks', screen: 'station', tab: 'shipworks', backdrop: 'shell' },
+  { id: 'station-shipworks-fit', screen: 'station', tab: 'shipworks', backdrop: 'shell' },
   { id: 'station-shipworks-impound', screen: 'station', tab: 'shipworks', backdrop: 'shell', impound: 'lot' },
   { id: 'station-shipworks-ransom', screen: 'station', tab: 'shipworks', backdrop: 'shell', impound: 'ransom' },
   { id: 'station-industry', screen: 'station', tab: 'industry', backdrop: 'shell' },
