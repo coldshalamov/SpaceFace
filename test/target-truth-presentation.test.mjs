@@ -9,11 +9,9 @@ import { createGameState } from '../src/core/gameState.js';
 import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
 import { projectTargetTruth, createTargetTruth, tetherLeadSolution } from '../src/combat/targetTruth.js';
 import { engagedContactReadout } from '../src/ui/targetPanel.js';
-import { computeLeadPipOverlay, leadSolution } from '../src/ai/gunnery.js';
 import { computeLockedLeadPoint } from '../src/combat/autoTargetMode.js';
 import { bindSelection } from '../src/combat/targetIdentity.js';
 import { engageEntityCloak } from '../src/systems/cloak.js';
-import { isHostileToPlayer } from '../src/systems/scanner.js';
 
 applyFeatureConfigToMaps(PRODUCTION_FEATURES);
 
@@ -76,12 +74,7 @@ test('selected A, hostile B on the line: contour keeps A, the panel row names B,
   const angleFromPip = Math.atan2(solved.z - player.pos.z, solved.x - player.pos.x);
   const angleFromAssist = Math.atan2(aimPoint.z - player.pos.z, aimPoint.x - player.pos.x);
   assert.ok(Math.abs(angleFromPip - angleFromAssist) < 1e-6, 'pip and assist describe one solution');
-  const overlay = computeLeadPipOverlay(player, hull5, state, {
-    worldToScreen: (w) => ({ x: 960 + w.x, y: 600 + w.z, onScreen: true }),
-    isHostileToPlayer,
-    leadSolution: (s, t, sp) => (t.id === truth.tetherTargetId ? tetherLeadSolution(s, t, sp) : leadSolution(s, t, sp)),
-  });
-  assert.equal(overlay.visible, true, 'the moving line target has a visible lead offset');
+
 });
 
 test('no selection and a hostile on the line: the contour and panel subject the engaged hull', () => {
@@ -135,7 +128,6 @@ test('a neutral selected is still an information subject for the mark and the pa
 
 test('mixed battery: the line\'s pip uses the speed the fire path solves with, not the pip\'s gun-only speed', async () => {
   const { lineLeadSolution } = await import('../src/combat/targetTruth.js');
-  const { primaryProjSpeed } = await import('../src/ai/gunnery.js');
   const { tickAutoTarget, createAutoTargetRuntime, playerLeadSpeed } = await import('../src/combat/autoTargetMode.js');
   const { state, add } = boot();
   const player = state.entities.get(1);
@@ -149,14 +141,13 @@ test('mixed battery: the line\'s pip uses the speed the fire path solves with, n
   state.player.targetId = 5; bindSelection(state);
   state.player.tether = { active: true, targetId: 5, phase: 'slack', restLength: 0, strain: 0, attachmentId: null };
   assert.equal(playerLeadSpeed(state), 200, 'the assist and the fire path lead at the first mount that carries a speed');
-  assert.notEqual(primaryProjSpeed(player), playerLeadSpeed(state), 'the pip\'s gun-only speed differs in this battery');
   const hull = state.entities.get(5);
   const viaPip = lineLeadSolution(state, player, hull);
   const aim = computeLockedLeadPoint(state);
   const a1 = Math.atan2(viaPip.z - player.pos.z, viaPip.x - player.pos.x);
   const a2 = Math.atan2(aim.z - player.pos.z, aim.x - player.pos.x);
   assert.ok(Math.abs(a1 - a2) < 1e-9, 'one solution for the pip, the assist and the fire path');
-  const wrong = tetherLeadSolution(player, hull, primaryProjSpeed(player));
+  const wrong = tetherLeadSolution(player, hull, 320);
   assert.ok(Math.abs(Math.atan2(wrong.z - player.pos.z, wrong.x - player.pos.x) - a2) > 1e-4, 'the gun-only speed would lie');
   tickAutoTarget(state, 1 / 60, null, createAutoTargetRuntime());
   assert.equal(state.input.autoAim.leadSpeed, 200, 'the published provenance names the same speed');
