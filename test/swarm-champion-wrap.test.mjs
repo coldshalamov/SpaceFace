@@ -39,9 +39,10 @@ test('every course champion is the authored first-pass row — no cycle, no nume
     assert.equal(planFor(wave).swarm.bossCycle, 0, `wave ${wave} plan rides pass zero`);
   }
   assert.equal(swarmBossFor(7), null, 'an ordinary wave fields no champion');
-  // C01-03: past the win the deep course resumes on the old clock — a champion every tenth
-  // round (45 is no champion row), and the wrap's first pass lands Iron Maw II at wave 150.
-  assert.equal(swarmBossFor(45), null, 'a deep non-decade round fields no champion');
+  // fh2-u-endless-twists: past the win every fifth round is a champion — the
+  // half-decade rounds field the returning course champions (45 Mirrorjaw
+  // Foreman), and the decade wrap's first pass still lands Iron Maw II at 150.
+  assert.equal(swarmBossFor(45).id, 'mirrorjaw_foreman', 'a deep half-decade round fields the returning champion');
   const wrap = swarmBossFor(150);
   assert.equal(wrap.id, 'iron_maw', 'the second pass opens where the rotation began');
   assert.equal(wrap.cycle, 1, 'wave 150 wears the first wrap');

@@ -84,9 +84,9 @@ function startWave(h, wave) {
 
 test('the cadence law: minors on ≡2,8 mod 10 — never major, never boss, never doubled', () => {
   assert.deepEqual(validateSwarmEvents(), []);
-  // C01-03: through the win every fifth round is a champion so the Pit deals only minors;
-  // past it the deep clock's ≡5-mod-10 rounds are real non-champion rows and the major
-  // band deals again (35, 45, 55, … — never a decade mark: those are champions).
+  // fh2-u-endless-twists: every fifth round is a champion through the win AND
+  // past it (35, 45, 55, … are boss rounds now), so the major band — which
+  // requires a non-boss fifth round — never deals; the Pit deals only minors.
   for (let w = 1; w <= 100; w++) {
     const minor = isSwarmMinorEventWave(w);
     const major = isSwarmEventWave(w);
@@ -96,7 +96,7 @@ test('the cadence law: minors on ≡2,8 mod 10 — never major, never boss, neve
     const expected = w >= SWARM_EVENTS_FIRST_WAVE
       && (w % 10 === 2 || w % 10 === 8) && !isSwarmBossWave(w);
     assert.equal(minor, expected, `wave ${w} minor flag`);
-    assert.equal(major, w > 30 && w % 10 === 5, `wave ${w} major flag`);
+    assert.equal(major, false, `wave ${w} major flag (every fifth round is a boss round)`);
     if (isSwarmBossWave(w)) {
       assert.equal(minor, false, `boss wave ${w} never carries a minor`);
       assert.equal(swarmMinorEventFor({ arenaId: 'the_hive', wave: w, seed: SEED }), null);

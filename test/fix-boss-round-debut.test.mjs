@@ -87,13 +87,15 @@ test('the S14 collision is real: wave 5 and wave 15 are champion rounds AND ship
     assert.equal(swarmNewcomerFor(wave).enemyId, debutId, `wave ${wave} also debuts ${debutId}`);
   }
   // FIX-05 — the deep-course rows moved with the compressed Pit (C01-01, ca74e15f33; the
-  // FIX-05 packet cited 2065539416): through the win the champions sit at 5/10/15/20/25/30,
-  // past it the old every-decade cadence resumes — so the late Brood debuts land on ordinary
-  // rounds (55, 75) and their champions hold the next decade (60, 80).
+  // FIX-05 packet cited 2065539416): through the win the champions sit at 5/10/15/20/25/30.
+  // fh2-u-endless-twists — past it every fifth round is a boss round again, so the
+  // late Brood debuts (55, 75) now share their round with the returning half-decade
+  // champions, while the authored decade champions still hold 60 and 80.
   assert.equal(swarmBroodNewcomerFor(55).id, 'undertow');
-  assert.equal(swarmBossFor(55), null, '55 is an ordinary deep round now');
+  assert.equal(swarmBossFor(55).id, 'forge_regent', '55 is a half-decade boss round now');
   assert.equal(swarmBossFor(60).id, 'quiet_choir');
   assert.equal(swarmBroodNewcomerFor(75).id, 'poxsac');
+  assert.equal(swarmBossFor(75).id, 'mirrorjaw_foreman');
   assert.equal(swarmBossFor(80).id, 'brood_tendril');
 });
 
@@ -127,16 +129,17 @@ test('wave 15: the Foreman round still names the Patrol Lawman', () => {
   assert.match(r.hudSlam.sub, /^New threat · .+/);
 });
 
-test('the deep Brood debuts keep the slam card on their ordinary rounds: undertow at 55, pox sac at 75', () => {
-  // FIX-05 — the compressed Pit (C01-01, ca74e15f33) moved the deep champions to decades, so
-  // the late Brood debuts no longer share a round with a champion card; the slam card itself
-  // (the debut named, marked brood) is the invariant the wave owes.
-  for (const [wave, name] of [[55, 'Undertow'], [75, 'Pox Sac']]) {
+test('the deep Brood debuts keep the slam card beside the boss card: undertow at 55, pox sac at 75', () => {
+  // fh2-u-endless-twists — past the win every fifth round is a boss round, so the
+  // late Brood debuts now share their round with a returning half-decade champion
+  // (Forge Regent at 55, Mirrorjaw Foreman II at 75): the versus card fires for the
+  // champion AND the slam still names the debut, marked brood — the wave-5 shape.
+  for (const [wave, name, bossLabel] of [[55, 'Undertow', 'Forge Regent'], [75, 'Pox Sac', 'Mirrorjaw Foreman II']]) {
     const r = playIntro(wave);
     assert.equal(r.slam[0].payload.newcomer.name, name);
     assert.equal(r.slam[0].payload.newcomer.brood, true);
-    assert.equal(r.intro.length, 0, `wave ${wave} is an ordinary deep round — no versus card`);
-    assert.equal(r.hudCard, null, 'the champions hold the decades (60, 80), not the debut rounds');
+    assert.equal(r.intro.length, 1, `wave ${wave} is a boss round now — the versus card fires`);
+    assert.equal(r.hudCard.title, bossLabel, `wave ${wave} champion holds the versus card`);
     assert.equal(r.hudSlam.sub, `New threat · ${name}`, `wave ${wave} slam names the brood debut`);
   }
   assert.equal(swarmBossFor(60).id, 'quiet_choir');

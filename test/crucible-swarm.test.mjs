@@ -735,19 +735,20 @@ test('the champion changes: every course row a different shape of boss wave, in 
     assert.ok(boss.label && boss.line, `${boss.id} names itself`);
   }
   assert.equal(seen.length, 6, 'six distinct champions across the course');
-  // C01-03 — past the win the deep course's own clock answers: 35 is an ordinary round and
-  // the decade marks re-open the authored rotation (40 rides the fourth row again).
-  assert.equal(swarmBossFor(35), null, 'a deep ≡5-mod-10 round fields no champion');
+  // fh2-u-endless-twists — past the win every fifth round is a boss round: the
+  // half-decade rounds field the returning course champions (35 Iron Maw),
+  // while the decade marks keep their authored deep rows (40 Corsair Wing).
+  assert.equal(swarmBossFor(35).id, 'iron_maw', 'a deep ≡5-mod-10 round fields the returning champion');
   assert.equal(swarmBossFor(40).id, 'corsair_wing', 'the deep clock answers with its own row');
   assert.equal(swarmBossFor(7), null, 'an ordinary wave has no champion');
 });
 
 test('every fifth wave of the course is a boss wave, and no other wave owes one', () => {
-  // C01-03: through the win champions hold every fifth round; past it the deep clock runs
-  // a champion on each decade mark, so a ≡5-mod-10 deep round plans an ordinary room.
+  // fh2-u-endless-twists: champions hold every fifth round through the win AND
+  // past it (35, 40, 45, …), so a deep ≡5-mod-10 round plans a boss room now.
   for (let wave = 1; wave <= 60; wave++) {
     const plan = planWave({ seed: SEED, arenaId: ARENA, wave, ruleset: SWARM_RULESET });
-    const expected = wave <= 30 ? wave % 5 === 0 : wave % 10 === 0;
+    const expected = wave % 5 === 0;
     assert.equal(plan.swarm.boss, expected, `wave ${wave} boss flag`);
     assert.equal(plan.swarm.requireBoss, expected);
     assert.equal(
