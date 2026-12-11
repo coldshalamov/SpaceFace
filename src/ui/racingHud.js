@@ -11,6 +11,7 @@ import { isRunSealed } from '../core/runSeal.js';
 import { applyWorldObjectSelection } from './worldObjectInteraction.js';
 import { createHudCombatLock } from './hudCombatLock.js';
 import { racingTakedownText } from './racingRecognition.js';
+import { createRaceGateWatch } from './screens/raceBoard.js';
 
 // These leaf properties also reflect to attributes. Rewriting a settled reading still
 // wakes DOM observers and style work, so only publish an actual change.
@@ -135,6 +136,9 @@ export function mountRacingHud({ root, bus, state, screens }) {
   let pendingResult = null;
   const offs = [];
   const combatLock = createHudCombatLock({ bus, state });
+  // The Circuits Gate on the Tethys bypass: flying into its ring opens the race board
+  // (the gate watch owns the edge trigger and the arrival the board reads on mount).
+  const raceGateWatch = createRaceGateWatch({ screens });
   let rowLocked = false;
   const setRowLocked = (locked) => {
     if (locked === rowLocked) return;
@@ -225,6 +229,7 @@ export function mountRacingHud({ root, bus, state, screens }) {
 
   return {
     frame(liveState) {
+      raceGateWatch.tick(liveState || state);
       tryShowResult();
       const st = liveState || state;
       const authored = activeAuthoredRace(st);
@@ -368,6 +373,6 @@ export function mountRacingHud({ root, bus, state, screens }) {
         `${tape.steerHint.toUpperCase()} ${Math.round(tape.distanceToGate)} m`+
         (tape.delta===null||personal?'':` · ${tape.delta>=0?'+':''}${tape.delta.toFixed(1)}s reference pace`))+personal+precision;
     },
-    dispose(){ pendingResult=null;for(const off of offs)off();combatLock.dispose();panel.remove(); },
+    dispose(){ pendingResult=null;raceGateWatch.destroy();for(const off of offs)off();combatLock.dispose();panel.remove(); },
   };
 }

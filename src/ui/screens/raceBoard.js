@@ -25,6 +25,8 @@ import { listRacingGhosts, exportRacingGhostByKey, clearRacingGhostByKey } from 
 import { renderRacingRecognition } from '../racingRecognition.js';
 import { racingSetPieceDefinitions } from '../../data/racingSetPieces.js';
 import { pluralWord } from '../numberFormat.js';
+import { SECTORS } from '../../data/sectors.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 
 const storageOf=()=>{try{return globalThis.localStorage||null;}catch{return null;}};
@@ -75,6 +77,12 @@ export const raceBoardScreen={
     title.append(el('h1','k-display k-t-title','Circuits'),
       el('p','k-sentence',`${RACING_CIRCUITS.length} circuits with the same ships and drives you fly in adventure.`));
     rootEl.appendChild(title);
+    // Opened by flying the Circuits Gate (createRaceGateWatch below): the arrival rides the
+    // screen def because pushScreen carries no payload. Consume it once; the shown arrival
+    // survives this board's own refreshes and clears on unmount.
+    if(this._gateArrival&&!this._arrivedGate)this._arrivedGate=this._gateArrival;
+    this._gateArrival=null;
+    if(this._arrivedGate)rootEl.appendChild(el('p','k-sentence','Circuits Gate — you are at the Tethys bypass start. Pick a circuit to fly it.'));
     const tools=el('div','race-board-tools');
     const restored=restoreRacingCup(storageOf());
     const fit=this._fit||(this._fit={starter:DEFAULT_STARTER_ID,drive:'standard'});
@@ -410,7 +418,64 @@ export const raceBoardScreen={
     for(const unit of units)unit.classList.add('orr-rise');
   },
   unmount(){if(this._root)this._root.replaceChildren();this._root=null;
-    this._entries=null;this._selectControls=null;this._selectedContractId=null;this._launching=false;},
+    this._entries=null;this._selectControls=null;this._selectedContractId=null;this._launching=false;
+    this._gateArrival=null;this._arrivedGate=null;},
   dispose(){this.unmount();},
   update(){},
 };
+
+// --- The Circuits Gate: racing as a place in the world -------------------------------------
+// The gate POI lives in src/data/sectors.js (poi_tethys_race_gate, sector-local pos on the
+// Tethys bypass). The flight HUD ticks this watch every frame (racingHud.frame, the same
+// always-live racing instrument that pushes this board after a circuit result); flying into
+// the ring edge-triggers the board open, with the gate position passed on the screen def
+// (pushScreen carries no payload). The title Circuits door stays as the second way in.
+export const RACE_GATE_POI_ID='poi_tethys_race_gate';
+export const RACE_GATE_RADIUS_WU=90;
+
+let _raceGateSite=null;
+export function raceGateSite(){
+  if(_raceGateSite)return _raceGateSite;
+  for(const sector of SECTORS){
+    const poi=(sector.pois||[]).find(row=>row&&row.id===RACE_GATE_POI_ID);
+    if(!poi)continue;
+    const local={x:Number(poi.pos?.x)||0,z:Number(poi.pos?.z)||0};
+    _raceGateSite={sectorId:sector.id,poiId:poi.id,name:poi.name||'Circuits Gate',local,
+      global:sectorLocalToGlobalForSector(local,sector.id)};
+    return _raceGateSite;
+  }
+  return null;
+}
+
+export function playerInsideRaceGate(state,site=raceGateSite()){
+  if(!state||!site||state.world?.currentSectorId!==site.sectorId)return false;
+  const player=state.entities?.get?.(state.playerId);
+  if(!player?.pos||player.alive===false)return false;
+  const dx=Number(player.pos.x)-site.global.x,dz=Number(player.pos.z)-site.global.z;
+  return Number.isFinite(dx)&&Number.isFinite(dz)&&dx*dx+dz*dz<=RACE_GATE_RADIUS_WU*RACE_GATE_RADIUS_WU;
+}
+
+function raceGateCanOpen(state,screens){
+  if(!state||state.mode!=='flight'||state.ui?.docked)return false;
+  if(state.run?.kind==='survival'||isRacingCorridorSession(state))return false;
+  if(activeRaceMission(state))return false;
+  if(screens?.isOpen?.()||screens?.top?.())return false;
+  return true;
+}
+
+export function createRaceGateWatch({screens}={}){
+  let inside=false;
+  return {
+    tick(state){
+      const site=raceGateSite();
+      const nowInside=playerInsideRaceGate(state,site);
+      const entered=nowInside&&!inside;
+      inside=nowInside; // latch on the transition itself: a blocked entry never fires late
+      if(!entered||!site||!raceGateCanOpen(state,screens))return false;
+      raceBoardScreen._gateArrival={poiId:site.poiId,sectorId:site.sectorId,name:site.name,pos:{...site.global}};
+      screens?.pushScreen?.('raceBoard');
+      return true;
+    },
+    destroy(){inside=false;},
+  };
+}
