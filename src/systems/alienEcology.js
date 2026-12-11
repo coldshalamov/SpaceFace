@@ -47,6 +47,7 @@ import {
   faunaOrchardFogName, faunaBellInReach, faunaPreysOn, faunaOutruns, FAUNA_SPECIES,
 } from '../data/alienFauna.js';
 import { resolveFaunaApproachDrive } from '../data/faunaMotionRead.js';
+import { Masks } from '../core/entity.js';
 import { syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { faunaFamilyId, faunaFamily } from '../data/discoveryPresentation.js';
 import { tickDiscoverySound } from './discoverySound.js';
@@ -734,6 +735,7 @@ export function materializeAlienEcology(world, sector, active, onlySites = null,
         // Physics species (ram, glassback) get a real body — collisions ARE the gameplay.
         // Capturable organisms get a sensor body so a massline can latch them.
         collides: !!species.physicsBody,
+        ...(species.shellback ? { collisionMask: Masks.PROJECTILE } : {}),
         physicsBody: species.physicsBody
           ? { dynamic: true, material: 'fauna', ...(species.shellback ? { density: 0.01 } : {}) }
           : (species.capturable ? { dynamic: true, material: 'massline_sensor' } : false),
@@ -1141,6 +1143,7 @@ export function handleAlienEcologyEvent(world, type, payload) {
     const target = state.entities.get(payload.targetId);
     const eco = target?.data?.ecology;
     if (target?.alive !== false && eco?.speciesId === 'shellback' && payload.applied > 0) {
+      eco.shellbackStruck = true;
       eco.shellbackUntil = (Number(state.simTime) || 0) + 6;
       eco.driveState = 'shellback_curl';
       syncDerivedPhysicsMass(target, 135, 12150, target.radius);

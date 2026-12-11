@@ -371,7 +371,7 @@ export function createDamageRouter(context, statusService, options = {}) {
       return rejectedResult;
     }
     if (isEnvironmentalBody(target)) addEnvironmentHeat(state, target, packet.heat + (packet.channels.thermal || 0) + (packet.channels.plasma || 0), mergedEnvHeatOrigin(input && input.attackerId, origin));
-    if (!packet.flags.allowAnyTarget && !verbAcceptsType('damage', target.type) && !isCeresWorkfleetHardware(target) && !isPhysicalMissionBody(target) && !isShieldPylonEndpoint(target) && !isSwarmFortifyStructure(target)) {
+    if (!packet.flags.allowAnyTarget && target.data?.ecology?.speciesId !== 'shellback' && !verbAcceptsType('damage', target.type) && !isCeresWorkfleetHardware(target) && !isPhysicalMissionBody(target) && !isShieldPylonEndpoint(target) && !isSwarmFortifyStructure(target)) {
       // Same forward order the .filter() + forEach gave — statuses are post-normalize
       // objects, so the match test needs no array of its own.
       const statuses = packet.statuses;
@@ -395,7 +395,7 @@ export function createDamageRouter(context, statusService, options = {}) {
     // PQ-015: damageable type-membership from the shared catalog (identical to the former
     // ship|station|drone|mine|massSeed literal). The allowAnyTarget bypass, dock/invuln/friendly-fire
     // layers below, and the 'target_not_damageable' reason string are ALL UNCHANGED.
-    if (!packet.flags.allowAnyTarget && !verbAcceptsType('damage', target.type) && !isCeresWorkfleetHardware(target) && !isPhysicalMissionBody(target) && !isShieldPylonEndpoint(target) && !isSwarmFortifyStructure(target)) return rejected('target_not_damageable', input, packet);
+    if (!packet.flags.allowAnyTarget && target.data?.ecology?.speciesId !== 'shellback' && !verbAcceptsType('damage', target.type) && !isCeresWorkfleetHardware(target) && !isPhysicalMissionBody(target) && !isShieldPylonEndpoint(target) && !isSwarmFortifyStructure(target)) return rejected('target_not_damageable', input, packet);
     if (target.flags && target.flags.invuln && !packet.flags.ignoreInvulnerability) return rejected('target_invulnerable', input, packet);
     // Player malice is adjudicated by law (player_assault/player_piracy incidents) and NPC
     // retaliation (self-defense motive), not by the NPC IFF team gate: neutral team-0 stations,
@@ -558,6 +558,15 @@ export function createDamageRouter(context, statusService, options = {}) {
       hullDamage += applied;
     }
     hullDamage = Math.min(Math.max(0, target.hull || 0), hullDamage);
+    // The shell's first strike folds it instead of destroying it outright. Later strikes use
+    // ordinary damage, so even a heavy first hit leaves a brief throwable body, not a sponge.
+    const shellback = target.data?.ecology;
+    if (shellback?.speciesId === 'shellback' && !shellback.shellbackStruck && hullDamage > 0) {
+      const capped = Math.min(hullDamage, Math.max(0, target.hull - 1));
+      const scale = capped / hullDamage;
+      for (const channel of model.channelOrder) hullByChannel[channel] *= scale;
+      hullDamage = capped;
+    }
     // OVH-01c3 gunner_execution — a hull already under 20 % dies to the player's
     // next hull-reaching WEAPON hit on a combat hull. Routing the full remainder through the
     // ordinary hullDamage write keeps the kill on the same lethal path (burst, credit);
