@@ -95,4 +95,11 @@ test('the real Line tows the booked source into the bell and credits its joint d
   sheets.getColorAt(0, color);
   assert.ok(color.r > 0, 'the actual combo pulse lights the bell surface');
   visual.userData.disposeOwned();
+  const save = runtime.getSystem('save');
+  const snapshot = save.serializeData();
+  let loaded = 0;
+  bus.on('save:loaded', () => { loaded++; });
+  save._restore(snapshot, 'combo-test');
+  assert.equal(loaded, 1, 'the actual save restore completed');
+  assert.ok((state.shieldBells?.bells.length || 0) <= 1, 'restore leaves no duplicate bell surface');
 });
