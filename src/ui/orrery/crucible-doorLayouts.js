@@ -312,21 +312,61 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
 /* a sideways phone (844x390): the panel is a half-width column, not the portrait phone's full-width sheet, and the
    inline ship stage made it ~880px tall. Centred, it overflowed above the scroll top, where no scroll reaches: the
    kicker, the Swarm title and its pitch were gone and the door opened on the ship's stat sheet with Launch 300px
-   down. The column starts at the top and reads tighter, and the Launch key rides the column's foot on its own
-   band until its place in the column scrolls in. */
+   down. The column starts at the top and reads tighter. Launch keeps its place in the column's scroll: the old
+   sticky Launch band pinned itself over whatever scrolled beneath it — the difficulty pick half-covered by
+   "Launch round 1" in a short window, the ship sheet's first stat rows buried under it on a phone — so it
+   rides in flow now and the panel scrolls the short distance to it. */
 @media (orientation:landscape) and (max-height:500px) {
-  ${PF} .sf-play__panel { justify-content:flex-start !important; padding-top:14px; padding-bottom:0; }
+  ${PF} .sf-play__panel { justify-content:flex-start !important; padding-top:14px; padding-bottom:14px; }
   ${PF} .sf-play__kicker { margin:0; }
   ${PF} .sf-play__title { font-size:34px; line-height:1.05; }
-  /* the ship and its names come straight under the title, so arrival shows the hull pick above the Launch band; the
-     three-line pitch follows the ship (the yard keeps its height: it seats its ring 96px above its own foot) */
+  /* the ship and its names come straight under the title; the three-line pitch follows the ship */
   ${PF} :is(.sf-play__kicker, .sf-play__title) { order:-2; }
   ${PF} .sf-play-ship.is-inline { order:-1; margin:8px 0 6px; }
   ${PF} .sf-play__pitch { margin:0 0 10px; font-size:13px; line-height:1.4; }
-  ${PF} .sf-play-ship.is-inline .sf-play-ship__yard { height:196px; }
-  ${PF} .sf-play__go { position:sticky; bottom:12px; z-index:3; flex-shrink:0; margin-top:12px; height:46px;
-    box-shadow:var(--dp-fin-key), 0 0 0 12px #0c0c0d, 0 -16px 16px 4px #0c0c0d; }
+  ${PF} .sf-play-ship.is-inline .sf-play-ship__yard { height:150px; }
+  ${PF} .sf-play__go { flex-shrink:0; margin-top:12px; height:48px; }
   ${PF} .sf-play__alt { padding-bottom:14px; }
+}
+/* a short landscape window (an 844px-wide desktop window at 390px tall): the non-inline ship stage used to
+   squeeze its yard and its 260px sheet side by side into the ~390px left beside the panel — names printed on
+   top of each other, the sheet's words cut at the screen edge, the powers plate shrunk to a sliver whose
+   title was severed by its own panel, and the room tag tangled with the exotic block. Short landscape stacks
+   the stage instead: head, a compact yard with its names, then the sheet full-width with two-column stats.
+   The powers plate and room tag stand down here (the portrait phone already hides both); the sheet keeps
+   hull, role and stats, and the exotic keeps its name — its one-line goal is the row that was clipped. */
+@media (orientation:landscape) and (max-height:600px) {
+  ${PF} .sf-play__powers, ${PF} .sf-play__room { display:none; }
+  ${PF} .sf-play-ship:not(.is-inline) { top:12px; bottom:12px; left:calc(var(--sf-play-panel-width) + 16px); right:16px;
+    grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr) auto;
+    grid-template-areas:"head" "yard" "sheet"; gap:6px 0; }
+  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__yard { top:0; height:auto; min-height:0; }
+  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__hero { left:14%; width:72%; top:6%; height:60%; }
+  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__names { position:absolute !important; left:0; right:0; bottom:0 !important;
+    top:auto !important; display:flex !important; gap:8px; justify-content:space-between; }
+  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__names > li { position:static !important; transform:none !important;
+    left:auto !important; top:auto !important; flex:1 1 0; min-width:0; opacity:1 !important; text-align:center;
+    pointer-events:auto !important; }
+  ${PF} .sf-play-ship:not(.is-inline) .orr-yard > svg.orr-svg,
+  ${PF} .sf-play-ship:not(.is-inline) .orr-yard__back { display:none !important; }
+  ${PF} .sf-play-ship:not(.is-inline) .orr-yard__model.is-rear { opacity:0 !important; visibility:hidden; }
+  ${PF} .sf-play-ship:not(.is-inline) .k-word { font-size:14px; padding:4px 10px 5px; }
+  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__sheet { align-self:stretch; padding:10px 12px; margin:0; }
+  ${PF} .sf-play-ship:not(.is-inline) .sfs__stats { grid-template-columns:1fr 1fr; column-gap:16px; }
+  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__blurb,
+  ${PF} .sf-play-ship:not(.is-inline) .sfs__line,
+  ${PF} .sf-play-ship:not(.is-inline) .sfs__verdict,
+  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__exotic-line { display:none; }
+  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__exotic { margin-top:8px; padding-top:8px; }
+}
+/* the picks at a narrow panel: the 104px label column left the chosen face too narrow for long room and
+   gun names ("Madame Kil…" at 844 wide). A shorter label and smaller steppers give the name its width. */
+@media (orientation:landscape) and (max-height:600px) and (max-width:1100px) {
+  ${PF} .sf-play__panel { padding-left:16px; padding-right:16px; }
+  ${PF} .sf-play-pick { grid-template-columns:64px minmax(0, 1fr) 28px 28px; padding:8px 8px 8px 12px; }
+  ${PF} .sf-play-pick--sub { padding:8px 8px 8px 12px; }
+  ${PF} .sf-play-pick__step { width:28px; height:28px; }
+  ${PF} .sf-play-pick__opt { font-size:15px; }
 }
 
   html.sf-reduce-motion ${PF} .sf-play__img.is-on { animation:none; }
