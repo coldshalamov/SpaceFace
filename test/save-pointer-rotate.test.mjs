@@ -7,7 +7,7 @@ import { SAVE_WORKER_SOURCE, handleSaveWorkerRequestAsync } from '../src/save/sa
 
 // Task-scheduled requests model IDB transaction completion and rollback.
 class FakeIDB {
-  constructor() { this.stores = new Map(); this.fail = false; }
+  constructor() { this.stores = new Map(); this.fail = false; this.active = 0; }
   open() {
     const request = {};
     const db = this;
@@ -22,11 +22,12 @@ class FakeIDB {
   createObjectStore(name) { this.stores.set(name, new Map()); }
   transaction(names, mode) {
     const db = this;
+    if (mode === 'readwrite') db.active++;
     const copies = new Map(names.map((name) => [name, new Map(db.stores.get(name))]));
     let pending = 0; let aborted = false; let finished = false;
     const tx = {
       error: null,
-      abort() { if (finished || aborted) return; aborted = true; setImmediate(() => tx.onabort?.()); },
+      abort() { if (finished || aborted) return; aborted = true; if (mode === 'readwrite') db.active--; setImmediate(() => tx.onabort?.()); },
       objectStore(name) {
         const map = copies.get(name);
         const request = (action, write = false) => {
@@ -38,7 +39,7 @@ class FakeIDB {
             pending--;
             setImmediate(() => {
               if (!pending && !aborted && !finished) {
-                finished = true;
+                finished = true; if (mode === 'readwrite') db.active--;
                 if (mode === 'readwrite') for (const [key, value] of copies) db.stores.set(key, value);
                 tx.oncomplete?.();
               }
@@ -59,7 +60,11 @@ class FakeIDB {
 
 function embedded(idb) {
   let listener; const pending = new Map(); let id = 0;
-  const sandbox = { indexedDB: idb, crypto: webcrypto, ArrayBuffer, Uint8Array, Promise, Map,
+  const crypto = { subtle: { digest(...args) {
+    assert.equal(idb.active, 0, 'crypto must run outside an IndexedDB transaction');
+    return webcrypto.subtle.digest(...args);
+  } } };
+  const sandbox = { indexedDB: idb, crypto, ArrayBuffer, Uint8Array, Promise, Map,
     Object, Number, Error, console, performance, setTimeout, clearTimeout };
   sandbox.self = sandbox;
   sandbox.addEventListener = (_, fn) => { listener = fn; };

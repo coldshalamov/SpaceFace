@@ -180,7 +180,7 @@ export function makePointer(receipt) {
 }
 
 // Shared by the module store and the self-contained worker. All writes and the
-// read-back occur in one transaction; keep it alive while Web Crypto hashes.
+// read-back occur in one transaction; hash before opening it.
 export function createGenerationOperations(openDb, validSlot, maxBytes) {
   const key = (slot, suffix) => 'sf.generation.v1.' + slot + '.' + suffix;
   const digest = async (buffer) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buffer)))
@@ -226,26 +226,8 @@ export function createGenerationOperations(openDb, validSlot, maxBytes) {
               || !new Uint8Array(readback.buffer).every((b, i) => b === new Uint8Array(bytes)[i])) {
               abort('verify_failed'); return;
             }
-            // Resume the final write from an IDB callback: a crypto promise may
-            // settle between tasks when the transaction is temporarily inactive.
-            await new Promise((resolveHash, rejectHash) => {
-              let hash = null;
-              let failure = null;
-              digest(readback.buffer).then((value) => { hash = value; }, (error) => { failure = error; });
-              const ping = () => {
-                const request = store.get(key(slot, 'primary'));
-                request.onerror = () => rejectHash(request.error || new Error('verify_failed'));
-                request.onsuccess = () => {
-                  if (failure) { rejectHash(failure); return; }
-                  if (!hash) { ping(); return; }
-                  if (hash !== expectedHash) { rejectHash(new Error('verify_failed')); return; }
-                  store.put({ generation, buffer: readback.buffer, sha256: hash }, key(slot, 'primary'));
-                  result = { ok: true, slot, generation, sha256: hash, bytes: bytes.byteLength };
-                  resolveHash();
-                };
-              };
-              ping();
-            });
+            store.put({ generation, buffer: readback.buffer, sha256: expectedHash }, key(slot, 'primary'));
+            result = { ok: true, slot, generation, sha256: expectedHash, bytes: bytes.byteLength };
           } catch (error) { abort(error.message || 'rotate_failed'); }
         })();
       });
