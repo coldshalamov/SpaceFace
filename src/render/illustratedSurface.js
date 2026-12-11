@@ -422,6 +422,17 @@ export function* canonicalizeObjectSurfaceProgramKeysSteps(root) {
   return changed;
 }
 
+// Advance the player hull's frost from the combat status published by the simulation.
+export function updateCryoFrost(state, mesh, previous, dt) {
+  const player = state?.entities?.get?.(state.playerId);
+  const status = state?.combat?.entities?.[state.playerId]?.statuses?.status_cryo_lock;
+  const inCryo = state?.run?.arenaId === 'cryo_drift' && player && player.alive !== false;
+  const cold = inCryo && status && status.expiresTick > (state.tick || 0);
+  const frost = Math.max(0, Math.min(1, (previous || 0) + Math.max(0, dt || 0) * (cold ? 0.25 : -0.5)));
+  if (mesh) mesh.userData.cryoFrost = frost;
+  return frost;
+}
+
 /** Chain existing packed-ORM/breakup hooks. One version key for every colour and hull. */
 export function installIllustratedSurface(material) {
   if (!material || (!material.isMeshStandardMaterial && !material.isMeshPhysicalMaterial)
@@ -433,6 +444,7 @@ export function installIllustratedSurface(material) {
   const rimOnly = !Object.hasOwn(material, 'onBeforeRender')
     && previousBeforeRender === Material.prototype.onBeforeRender;
   const plowRimUniform = { value: 0 };
+  const frostUniform = { value: 0 };
   function illustratedSurfaceShader(shader, renderer) {
     previousHook?.call(this, shader, renderer);
     if (!shader.fragmentShader.includes(LIGHT_NEEDLE) || !shader.fragmentShader.includes(OUTPUT_NEEDLE)) {
@@ -443,6 +455,7 @@ export function installIllustratedSurface(material) {
     // Shared objects, not copies: look.js writes one value and every hull program reads it.
     Object.assign(shader.uniforms, LOOK_SURFACE_UNIFORMS);
     shader.uniforms.sfPlowRim = plowRimUniform;
+    shader.uniforms.sfFrost = frostUniform;
     shader.uniforms.sfPlowRimColor = PLOW_RIM_COLOR_UNIFORM;
     // Honour the authored/role env intensity under scene.environment (three only applies
     // material.envMapIntensity to an explicit material.envMap), scaled by the Look.
@@ -534,6 +547,7 @@ export function installIllustratedSurface(material) {
         uniform vec3 sfStencilSize;
         uniform sampler2D sfWearMap;
         uniform float sfWearStrength;
+        uniform float sfFrost;
         uniform vec3 sfWearCenter;
         uniform vec3 sfWearSize;
         uniform vec4 sfHostileRim;
@@ -548,7 +562,7 @@ export function installIllustratedSurface(material) {
         // contributions here (mix(c, x, 0) == c), so the whole chain skips under one
         // uniform-coherent predicate — no new program key, no per-pixel branch. Layout still
         // reads sfAlbedoY/sfNeutralPaint, so the shared terms sit inside the disjunction.
-        if (sfPaintStrength > 0.0 || sfLayoutStrength > 0.0 || sfStencilStrength > 0.0 || sfWearStrength > 0.0) {
+        if (sfPaintStrength > 0.0 || sfLayoutStrength > 0.0 || sfStencilStrength > 0.0 || sfWearStrength > 0.0 || sfFrost > 0.0) {
           float sfAlbedoY = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
           float sfChroma = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))
             - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
@@ -568,6 +582,17 @@ export function installIllustratedSurface(material) {
           if (sfLayoutStrength > 0.0) { ${HULL_LAYOUT_GLSL} }
           if (sfStencilStrength > 0.0) { ${STENCIL_GLSL} }
           if (sfWearStrength > 0.0) { ${WEAR_GLSL} }
+          if (sfFrost > 0.0) {
+            // Reuse the hull detail sheet and its hull-space projection for ice on panel edges.
+            vec3 fp = (vSfHullPosition - sfWearCenter) / max(sfWearSize, vec3(0.001));
+            vec2 uv = fp.xz + 0.5;
+            vec4 detail = texture2D(sfWearMap, uv);
+            float edge = smoothstep(0.18, 0.48, max(abs(fp.x), abs(fp.z)));
+            float ice = clamp(sfFrost * (0.48 + 0.35 * edge + 0.65 * max(detail.a, detail.b)), 0.0, 0.9);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.88, 0.98), ice);
+            sfSurfaceRoughnessDelta += ice * 0.3;
+            sfSurfaceMetalnessScale *= 1.0 - ice * 0.5;
+          }
         }
       `)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -701,6 +726,9 @@ export function installIllustratedSurface(material) {
   material.onBeforeRender = function illustratedPlowRimBeforeRender(renderer, scene, camera, geometry, object, group) {
     previousBeforeRender?.call(this, renderer, scene, camera, geometry, object, group);
     plowRimUniform.value = Number(object?.userData?.powerPlowRim) || 0;
+    let hull = object;
+    while (hull && hull.userData?.cryoFrost === undefined) hull = hull.parent;
+    frostUniform.value = Number(hull?.userData?.cryoFrost) || 0;
   };
   if (rimOnly) rimOnlyRenderHooks.add(material.onBeforeRender);
   const familyKey = canonicalizeSurfaceProgramFamilyKey(previousKey, ILLUSTRATED_SURFACE_KEY);

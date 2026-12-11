@@ -127,15 +127,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
   } : null;
   // Practical local pools ride Nocturne's fixed GPU slots, never raw THREE.PointLights.
   if (nocturne && typeof nocturne.createLight === 'function') {
-    const plumeLight = level?.plume ? {
-      id: 'plume-warm', color: level.plume.accentHex ?? 0xff7b38,
-      x: (level.plume.from.x + level.plume.to.x) / 2,
-      z: (level.plume.from.z + level.plume.to.z) / 2,
-      y: 35, intensity: 15000,
-      range: Math.hypot(level.plume.to.x - level.plume.from.x, level.plume.to.z - level.plume.from.z) / 2 + level.plume.width / 2,
-      priority: 1,
-    } : null;
-    const defs = [...lightDefs, ...[accretionLight, plumeLight].filter(Boolean)];
+    const defs = [...lightDefs, ...[accretionLight].filter(Boolean)];
     for (let i = 0; i < defs.length; i++) {
       const def = defs[i];
       try {

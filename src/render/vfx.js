@@ -2,6 +2,7 @@ import { npcPropulsionVisible } from './npcPropulsionOwnership.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { getLoadSession } from '../core/loadSession.js';
 import { foundryGroundEventSpec } from './arenaSets/foundryEventLight.js';
+import { CRYO_PLUME } from '../data/cryoLevel.js';
 import { frameClock, getWorldFrame, noteWorldLayer, worldNowFor } from './worldFrame.js';
 import { isLatchActor,latchNinePropulsionAwake,createLatchNinePlumeBatch } from './latchNineVisuals.js';
 import { createParticlePriorityIndex } from './particlePriorityIndex.js';
@@ -1475,6 +1476,7 @@ export const vfx = {
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
+    this._cryoRenderRegistry = ctx.registry;
     this._vfxTextures = ctx.vfxTextures || null;
     this._t = 0;
     this._scene = null;
@@ -12274,6 +12276,27 @@ export const vfx = {
     }
   },
 
+  _syncCryoPlumeLight() {
+    if (!this._lights || !this._scene) return;
+    const key = 'cryo-plume-warm';
+    let slot = this._findSustainedEventLight(key);
+    if (this.state?.run?.arenaId !== 'cryo_drift') {
+      if (slot) this._retireEventLightSlot(slot);
+      return;
+    }
+    slot = slot || this._claimEventLightSlot(0.3, key);
+    if (!slot) return;
+    const center = this._cryoRenderRegistry?.get?.('render')?._arenaStageSet?.center || { x: 0, z: 0 };
+    const p = this._toLocalXZ(center.x + (CRYO_PLUME.from.x + CRYO_PLUME.to.x) / 2,
+      center.z + (CRYO_PLUME.from.z + CRYO_PLUME.to.z) / 2, this._spawnLocalXZ);
+    slot.obj.position.set(p.x, 35, p.z);
+    slot.obj.color.setHex(CRYO_PLUME.accentHex);
+    slot.obj.distance = Math.hypot(CRYO_PLUME.to.x - CRYO_PLUME.from.x, CRYO_PLUME.to.z - CRYO_PLUME.from.z) / 2 + CRYO_PLUME.width / 2;
+    slot.intensity = slot.peak = 15000 / EVENT_LIGHT_GAIN;
+    slot.obj.intensity = slot.intensity * EVENT_LIGHT_GAIN;
+    slot.decay = slot.t = 0; slot.sustained = true; slot.admissionPriority = 0.3;
+  },
+
   _syncMaterialContactLight() {
     // One shared request, not one light per particle/system. Priority stays below actual weapon
     // hits and the player drive. Saturation simply denies this decorative contact request.
@@ -12593,6 +12616,7 @@ export const vfx = {
       sub.fieldFlow = fields ? fields.surfaces : 0;
     } else sub.fieldFlow = 0;
     this._syncFieldPowerLights();
+    this._syncCryoPlumeLight();
     // Telekinesis presentation: one property read while idle; outside the wake registry because it
     // owns its own idle latch and must also zero the slow-time grey when the mode changes.
     this._updatePowerFx(dt);

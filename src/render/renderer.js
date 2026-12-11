@@ -574,7 +574,7 @@ import {
   shouldSliceFlightAdmission,
   yieldAfterPresent,
 } from './compilePresentSlice.js';
-import { canonicalizeObjectSurfaceProgramKeys, installIllustratedSurface } from './illustratedSurface.js';
+import { canonicalizeObjectSurfaceProgramKeys, installIllustratedSurface, updateCryoFrost } from './illustratedSurface.js';
 import {
   bindEnvironmentToStandardMaterials,
   bindEnvironmentToStandardMaterialsSteps,
@@ -32369,6 +32369,8 @@ export const render = {
     const poseFeed = tryPresentedCall(this, 'pose-table', tailPoseTable, undefined, publication)
       || this._poseFeedResult || { active: false, advancedForPack: false };
     syncRepresentativeCombatActors(this.state, this);
+    this._cryoFrost = updateCryoFrost(this.state, this._meshes?.get?.(this.state?.playerId),
+      this._cryoFrost, this._presentationFrameDt);
     // A worker restore can replace the structural player object after its opening mesh was
     // admitted. The mesh remains keyed and mounted, but the replacement object's mesh/view
     // references begin empty; when this happens inside the first-flight reconcile hold the
