@@ -34,7 +34,7 @@ test('paired lifecycle manifests bind one source/scenario candidate to distinct 
       'electron/main.cjs',
       'electron/preload.cjs',
       'src/core/presentationRunner.js',
-      'src/core/simulationRunner.js',
+      'src/core/loop.js',
       'src/systems/input.js',
       'src/audio/audioSystem.js',
     ]) assert.ok(manifest.productionSourcePaths.includes(source), source);
@@ -52,6 +52,17 @@ test('paired lifecycle manifests bind one source/scenario candidate to distinct 
   assert.deepEqual(browserManifest.productionSourcePaths, electronManifest.productionSourcePaths);
   assert.deepEqual(browserManifest.harnessSourcePaths, electronManifest.harnessSourcePaths);
   assert.notEqual(path.normalize(browserManifest.artifactRoot), path.normalize(electronManifest.artifactRoot));
+});
+
+test('every production source named by a lifecycle manifest exists on disk', async () => {
+  for (const manifest of [browserManifest, electronManifest]) {
+    await assert.doesNotReject(
+      Promise.all(manifest.productionSourcePaths.map(
+        (source) => readFile(new URL('../' + source, import.meta.url)),
+      )),
+      `${manifest.id} names a production source that no longer exists`,
+    );
+  }
 });
 
 test('both lifecycle manifests resolve only through the tracked registry', async () => {

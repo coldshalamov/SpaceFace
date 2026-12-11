@@ -5,31 +5,6 @@
 // second step order. Tests drive the live input system and read the live
 // state/bus; the host packs lane commands into the same typed envelopes
 // {seq, t, p, wallMs} the worker drain consumes.
-//
-// WORK LIST (fh2-engine-boot-save-input-05, deleted by 05c when empty):
-// Remaining test files still naming the in-process runners, to port onto
-// this host (05b): test/al-pr-16-game-speed-assist-4242.test.mjs,
-// test/committed-combat-picture-host.test.mjs,
-// test/context-resource-lifecycle.test.mjs, test/crucible-lab-controls.test.mjs,
-// test/crucible-lab-debug-seams.test.mjs, test/crucible-lab-speed.test.mjs,
-// test/dead-state-ratchet.test.mjs, test/first-ux-focus-pause.test.mjs,
-// test/haumea-fissure-cycle-survey.test.mjs,
-// test/hitch-render-compile-drain.test.mjs,
-// test/input-command-snapshot.test.mjs,
-// test/input-gamepad-capture-boundary.test.mjs,
-// test/local-combat-publication.test.mjs, test/massline-input-grammar.test.mjs,
-// test/mission-board-worker-publication.test.mjs,
-// test/mobile-camera-witness.test.mjs.
-// (05c): test/native-focus-input-release.test.mjs,
-// test/no-runtime-quality-adaptation.test.mjs,
-// test/performance-lifecycle-manifests.test.mjs, test/power-hold-preview.test.mjs,
-// test/pq-204-advanced-perf.test.mjs, test/presentation-journal-owners.test.mjs,
-// test/runtime-failure-recovery.test.mjs, test/shell-focus-pause-release.test.mjs,
-// test/sim-lane-dom-interruptions.test.mjs,
-// test/snapshot-fence-review-fixes.test.mjs, test/soak-console-verdict.test.mjs,
-// test/startup-loading-presentation.test.mjs,
-// test/startup-route-cancellation.test.mjs, test/station-yard-frozen-dock.test.mjs,
-// test/tk-pacing.test.mjs.
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

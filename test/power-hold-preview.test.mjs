@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
-import { advanceFixedTimestep } from '../src/core/simulationRunner.js';
+import { advanceFixedTimestep } from '../src/core/loop.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { input, applyFlightKeyEvent } from '../src/systems/input.js';
 import { heldPower, powersFireOnPress } from '../src/systems/powerVerbs.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
@@ -140,28 +141,41 @@ test('pad powers grip and fire the same way; two held powers preview the newest 
   assert.equal(heldPower(t.state), null);
 });
 
-test('one press schedule counts the same uses at 30, 60 and 120 Hz catch-up in hold mode', () => {
+test('one press schedule counts the same uses at 30, 60 and 120 Hz catch-up in hold mode', async () => {
   // Times in 1/6000 seconds make every tested render-frame boundary an integer. The first
   // and third uses are quick taps; the second spans many steps; the final press stays gripped.
+  // This drives the shipping worker host the same way the lane pump does: one directive per
+  // render frame carrying that frame's exact due step count.
   const events = [[30, true], [60, false], [1200, true], [2400, false], [3030, true], [3060, false], [3630, true]];
   const totals = [];
   for (const hz of [30, 60, 120]) {
-    const t = boot();
-    let nextEvent = 0;
-    let accumulator = 0;
-    let uses = 0;
-    for (let frameEnd = 6000 / hz; frameEnd <= 6000; frameEnd += 6000 / hz) {
-      while (nextEvent < events.length && events[nextEvent][0] <= frameEnd) {
-        t.key('Digit1', events[nextEvent++][1]);
+    const host = await createSimTestHost({ seed: 4931 });
+    try {
+      host.state.settings.gameplay.powerFire = 'aim';
+      let nextEvent = 0;
+      let accumulator = 0;
+      let uses = 0;
+      for (let frameEnd = 6000 / hz; frameEnd <= 6000; frameEnd += 6000 / hz) {
+        while (nextEvent < events.length && events[nextEvent][0] <= frameEnd) {
+          applyFlightKeyEvent(host.input, { code: 'Digit1', pressed: events[nextEvent++][1] });
+        }
+        const frame = advanceFixedTimestep(accumulator, 1 / hz, 1, () => {});
+        accumulator = frame.accumulator;
+        assert.equal(frame.shedBacklog, false, `${hz} Hz does not exceed the catch-up budget`);
+        const reply = await host.send(frame.steps);
+        assert.equal(reply.stepsExecuted, frame.steps, `${hz} Hz steps every due tick`);
+        // The host publishes the input owner's action sample once per executed fixed step,
+        // before the field owner consumes deployWell; count the tick the press fires, not the
+        // end-of-frame tail.
+        for (const published of reply.inputPublishes || []) {
+          if (published.input?.actions?.deployWell === true) uses++;
+        }
       }
-      const frame = advanceFixedTimestep(accumulator, 1 / hz, 1, () => {
-        if (t.step().includes('deployWell')) uses++;
-      });
-      accumulator = frame.accumulator;
-      assert.equal(frame.shedBacklog, false, `${hz} Hz does not exceed the catch-up budget`);
+      assert.equal(heldPower(host.state), 'pull', `${hz} Hz leaves the unfinished press previewed`);
+      totals.push(uses);
+    } finally {
+      host.dispose();
     }
-    assert.equal(heldPower(t.state), 'pull', `${hz} Hz leaves the unfinished press previewed`);
-    totals.push(uses);
   }
   assert.deepEqual(totals, [3, 3, 3], 'each released press fires once at every actual render cadence');
 });

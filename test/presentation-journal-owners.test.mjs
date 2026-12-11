@@ -10,7 +10,7 @@ import {
   PRESENTATION_JOURNAL_KINDS,
 } from '../src/core/presentationJournal.js';
 import { DIRTY, markDirty } from '../src/core/dirtyJournal.js';
-import { LOOP_FIXED_DT } from '../src/core/simulationRunner.js';
+import { LOOP_FIXED_DT } from '../src/core/loop.js';
 
 function recordAt(journal, sequence) {
   const record = createPresentationJournalRecord();

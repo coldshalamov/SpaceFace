@@ -26,6 +26,7 @@ import {
   packPresentationWorldToFence,
 } from '../src/render/snapshotFence.js';
 import { canonicalizeSurfaceProgramFamilyKey } from '../src/render/illustratedSurface.js';
+import { createPresentationRunner } from '../src/core/loop.js';
 import {
   shouldFreezeFlightSubmit,
   shouldSkipFlightDraw,
@@ -358,22 +359,46 @@ test('still NPCs do not need a flight command; live intent or residual motion do
 });
 
 test('hitch compile waits for leftover sim and sleeping islands skip extra WASM', () => {
-  const runner = fs.readFileSync(path.join(ROOT, 'src/core/presentationRunner.js'), 'utf8');
   // One loop order: the sim always runs before the picture, and compile only after both. Every
   // callback offers the drain what truly remains of it (sim included), never the nominal budget.
-  // 3f786c3cc860 added the rawFrameDt tail arg to the present call; the pinned order is
-  // still sim-before-picture.
-  assert.match(runner, /advanceSimulation\(frameDt, false, stepCap, perf\);[\s\S]*presentLastCompletedSnapshot\(frameDt, restoring, perf, fixedDt, rawFrameDt\)/);
-  assert.match(runner, /const remainMs = Math\.max\(0, frameBudgetMs - \(measureNow\(\) - callbackStart\)\);\s*diagnostics\.lastLeftoverMs = remainMs;/);
-  // The drain reads a scratch arg now (alloc-free): leftoverMs still carries remainMs,
-  // but the admission itself is dispatched off the presented frame rather than gated on
-  // two spare milliseconds inside it. Cap-skipped frames still never feed the drain.
-  assert.match(runner, /!skipPresentation && !capSkip[\s\S]*?_drainCompileArg\.leftoverMs = remainMs;/);
-  assert.doesNotMatch(runner, /remainMs >= 2/);
-  assert.doesNotMatch(runner, /drainAfterPresentCompile\(diagnostics\.lastLeftoverMs\)/);
-  // Arrival slices now drain through the bus's emit-slice budget rather than a bespoke call —
-  // the call grew a maxMs arg (the same drain, also time-bounded): pin the budget, allow the ms cap.
-  assert.match(runner, /sliceBus\.drainEmitSlice\(SECTOR_ENTER_DRAIN_BUDGET/);
+  // Observed on the surviving presentation owner so the contract survives its next rewrite.
+  const frames = [];
+  const order = [];
+  const drains = [];
+  let now = 0;
+  const state = {
+    mode: 'flight', timeScale: 1, accumulator: 0, simTime: 0, tick: 0, ui: {},
+    render: { displayHz: 60, drainAfterPresentCompile(arg) { drains.push(arg.leftoverMs); } },
+    settings: { video: { frameCap: 30, vsync: true } },
+  };
+  const simulation = {
+    advance() {
+      order.push('sim');
+      return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
+    },
+    prepareWithoutAdvance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
+    consumeLatestCompletedTick() { return 0; },
+    interpolationAlpha() { return 0; },
+    setLifecycleGeneration() {},
+    close() { return true; },
+    getDiagnostics() { return {}; },
+  };
+  const loop = createPresentationRunner(state, {
+    get: () => null,
+    renderUpdate() { order.push('draw'); },
+  }, simulation, {
+    requestFrame(callback) { frames.push(callback); return frames.length; },
+    nowMs: () => now,
+    visibilityTarget: null, focusTarget: null, lifecyclePort: null, inputResumeTarget: null,
+  });
+  try {
+    frames.shift()(now += 1000 / 60);
+    assert.deepEqual(order.slice(0, 2), ['sim', 'draw'], 'one order: the sim advances before the picture');
+    assert.equal(drains.length, 1, 'a presented frame arms exactly one compile drain');
+    assert.ok(Number.isFinite(drains[0]) && drains[0] >= 0, 'the drain gets the honest frame remainder');
+    frames.shift()(now += 1000 / 60);
+    assert.equal(drains.length, 1, 'a cap-skipped frame never feeds the drain');
+  } finally { loop.close(); }
   const owner = fs.readFileSync(path.join(ROOT, 'src/core/sg02DynamicBodyOwner.js'), 'utf8');
   // Ledger D78 close, 2026-09-27: the sleeping-island CPU skip this pin awaited IS LANDED —
   // `_sleepingRecordSkipsCpu` guards the commandless step-through (the vm patch's mechanism,

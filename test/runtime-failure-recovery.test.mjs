@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { LOOP_FIXED_DT, startLoop, createSimulationRunner } from '../src/core/loop.js';
+import { startLoop } from '../src/core/loop.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { laneRpc } from '../src/core/simLaneCommands.js';
@@ -53,22 +53,56 @@ function createFlightState() {
   };
 }
 
-test('a quarantined simulation step notifies once, stops scheduling, and keeps the cause', () => {
+// The shipping worker lane is the only simulation owner these recovery tests may drive: the
+// retried in-process runner is gone. This is the same fake-channel recipe the lane tests below
+// use, so a fault reaches the loop through the real transport error path.
+function createLaneState() {
+  return Object.assign(createFlightState(), {
+    mode: 'flight',
+    entities: new Map(),
+    entityList: [],
+    ui: { screenStack: [] },
+    meta: { seed: 1 },
+  });
+}
+
+async function createReadyWorkerLane(t, state, registry) {
+  const posts = [];
+  let receive = null;
+  const lane = createSimLaneRuntime({
+    state,
+    registry,
+    bus: createBus(),
+    flags: { lane: 'worker', warnings: [], sab: false },
+    channelFactory: () => ({
+      post(message) { posts.push(message); },
+      onMessage(handler) { receive = handler; },
+      terminate() {},
+    }),
+  });
+  assert.ok(lane);
+  t.after(() => lane.close());
+  const lean = createLeanWorkerHarness({ init: posts[0], host: null });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: lean.ready });
+  await lane.readyPromise;
+  return { lane, posts, receive };
+}
+
+test('a worker-lane fault notifies once, stops scheduling, and keeps the cause', async (t) => {
   const raf = createRaf();
-  const state = createFlightState();
-  let steps = 0;
+  const state = createLaneState();
   let draws = 0;
   const failures = [];
   const registry = {
-    step() {
-      steps++;
-      state.tick++;
-      throw new Error('fault-injection: broken component');
-    },
     renderUpdate() { draws++; },
     get() { return null; },
   };
+  const { lane, posts, receive } = await createReadyWorkerLane(t, state, registry);
+  const injection = 'fault-injection: broken component';
+  const laneCause = `sim worker directive failed: ${injection}`;
+  const stack = `Error: ${injection}\n    at worker.step (worker.js:1:1)`;
   const controller = startLoop(state, registry, {
+    simulationRunner: lane.runner,
     requestFrame: raf.requestFrame,
     cancelFrame: raf.cancelFrame,
     nowMs: () => 1000,
@@ -76,21 +110,27 @@ test('a quarantined simulation step notifies once, stops scheduling, and keeps t
     lifecyclePort: null,
     onSimulationFailure(failure) { failures.push(failure); },
   });
+  t.after(() => controller.destroy());
+
+  lane.runner.stepOnce();
+  const flight = posts.at(-1);
+  assert.equal(flight.kind, 'clockCommand', 'the lean lane steps by clock command');
+  receive({ kind: 'error', seq: flight.seq, message: injection, stack });
+  const tickAtInjection = state.tick;
 
   silenceConsoleError(() => {
     raf.flushOne(1000 + 40);
   });
 
-  assert.equal(steps, 1, 'the quarantined tick must never be advanced a second time');
   assert.equal(draws, 0, 'a frame whose simulation was corrupted must never present');
   assert.equal(raf.count(), 0, 'no further frame may be scheduled after quarantine');
   assert.equal(failures.length, 1, 'the failure hook fires exactly once');
   const failure = failures[0];
   assert.equal(Object.isFrozen(failure), true);
-  assert.equal(failure.message, 'fault-injection: broken component');
-  assert.equal(failure.site, controller.simulationRunner.getDiagnostics().closeCauseSite);
-  assert.equal(failure.tick, 1);
-  assert.equal(failure.simTime, 0);
+  assert.equal(failure.message, laneCause, 'the failure keeps the worker cause, never a closed-runner message');
+  assert.equal(failure.site, lane.runner.getDiagnostics().closeCauseSite);
+  assert.ok(failure.site, 'the worker stack names where the fault happened');
+  assert.equal(failure.tick, tickAtInjection);
 
   const diagnostics = controller.getDiagnostics();
   assert.equal(diagnostics.simulationFailureNotified, true);
@@ -98,10 +138,11 @@ test('a quarantined simulation step notifies once, stops scheduling, and keeps t
   assert.equal(diagnostics.destroyed, true);
   assert.equal(diagnostics.stopCount, 1);
   assert.equal(diagnostics.frameErrorCount, 1);
-  assert.equal(diagnostics.lastFrameError, 'fault-injection: broken component',
-    'the recorded cause is the original step error, not "SimulationRunner is closed"');
+  assert.match(diagnostics.lastFrameError, /fault-injection: broken component/,
+    'the recorded cause is the original worker fault, not a bare "SimulationRunner is closed"');
+  assert.notEqual(diagnostics.lastFrameError, 'SimulationRunner is closed');
   assert.equal(diagnostics.simulation.closed, true);
-  assert.equal(diagnostics.simulation.closeCauseMessage, 'fault-injection: broken component');
+  assert.equal(diagnostics.simulation.closeCauseMessage, laneCause);
 });
 
 test('a real worker-lane error revokes authority before reporting failure on the first frame', async (t) => {
@@ -281,21 +322,20 @@ test('a deliberate worker shutdown still accepts its final durable write after a
   assert.equal(lane.getDiagnostics().closeCauseMessage, null);
 });
 
-test('a throwing failure hook cannot resurrect the loop or replace the recorded cause', () => {
+test('a throwing failure hook cannot resurrect the loop or replace the recorded cause', async (t) => {
   const raf = createRaf();
-  const state = createFlightState();
-  let steps = 0;
+  const state = createLaneState();
   let hookCalls = 0;
   const registry = {
-    step() {
-      steps++;
-      state.tick++;
-      throw new Error('fault-injection: broken component');
-    },
     renderUpdate() {},
     get() { return null; },
   };
+  const { lane, posts, receive } = await createReadyWorkerLane(t, state, registry);
+  const injection = 'fault-injection: broken component';
+  const laneCause = `sim worker directive failed: ${injection}`;
+  const stack = `Error: ${injection}\n    at worker.step (worker.js:1:1)`;
   const controller = startLoop(state, registry, {
+    simulationRunner: lane.runner,
     requestFrame: raf.requestFrame,
     cancelFrame: raf.cancelFrame,
     nowMs: () => 1000,
@@ -306,35 +346,37 @@ test('a throwing failure hook cannot resurrect the loop or replace the recorded 
       throw new Error('recovery hook exploded');
     },
   });
+  t.after(() => controller.destroy());
+
+  lane.runner.stepOnce();
+  const flight = posts.at(-1);
+  receive({ kind: 'error', seq: flight.seq, message: injection, stack });
 
   silenceConsoleError(() => {
     raf.flushOne(1000 + 40);
   });
 
   assert.equal(hookCalls, 1);
-  assert.equal(steps, 1);
   assert.equal(raf.count(), 0);
   const diagnostics = controller.getDiagnostics();
   assert.equal(diagnostics.destroyed, true);
   assert.equal(diagnostics.simulationFailureNotified, true);
-  assert.equal(diagnostics.simulationFailure.message, 'fault-injection: broken component');
-  assert.equal(diagnostics.lastFrameError, 'fault-injection: broken component');
+  assert.equal(diagnostics.simulationFailure.message, laneCause);
+  assert.equal(diagnostics.simulation.closeCauseMessage, laneCause);
+  assert.match(diagnostics.lastFrameError, /fault-injection: broken component/);
 });
 
-test('a manual simulation close without a close cause is teardown, never a fault', () => {
+test('a manual simulation close without a close cause is teardown, never a fault', async (t) => {
   const raf = createRaf();
-  const state = createFlightState();
+  const state = createLaneState();
   const failures = [];
   const registry = {
-    step(dt, tickBoundary) {
-      state.tick++;
-      state.simTime += dt;
-      tickBoundary.publishInputCommand(state.input, state.tick);
-    },
     renderUpdate() {},
     get() { return null; },
   };
+  const { lane } = await createReadyWorkerLane(t, state, registry);
   const controller = startLoop(state, registry, {
+    simulationRunner: lane.runner,
     requestFrame: raf.requestFrame,
     cancelFrame: raf.cancelFrame,
     nowMs: () => 1000,
@@ -342,10 +384,11 @@ test('a manual simulation close without a close cause is teardown, never a fault
     lifecyclePort: null,
     onSimulationFailure(failure) { failures.push(failure); },
   });
+  t.after(() => controller.destroy());
 
-  controller.simulationRunner.close();
-  assert.equal(controller.simulationRunner.getDiagnostics().closed, true);
-  assert.equal(controller.simulationRunner.getDiagnostics().closeCauseMessage, null);
+  lane.runner.close();
+  assert.equal(lane.runner.getDiagnostics().closed, true);
+  assert.equal(lane.runner.getDiagnostics().closeCauseMessage, null);
 
   silenceConsoleError(() => {
     raf.flushOne(1000 + 40);
@@ -359,24 +402,21 @@ test('a manual simulation close without a close cause is teardown, never a fault
   controller.destroy();
 });
 
-test('recoverable draw exceptions keep rescheduling and never raise the failure hook', () => {
+test('recoverable draw exceptions keep rescheduling and never raise the failure hook', async (t) => {
   const raf = createRaf();
-  const state = createFlightState();
+  const state = createLaneState();
   let draws = 0;
   const failures = [];
   const registry = {
-    step(dt, tickBoundary) {
-      state.tick++;
-      state.simTime += dt;
-      tickBoundary.publishInputCommand(state.input, state.tick);
-    },
     renderUpdate() {
       draws++;
       throw new Error('transient draw failure');
     },
     get() { return null; },
   };
+  const { lane } = await createReadyWorkerLane(t, state, registry);
   const controller = startLoop(state, registry, {
+    simulationRunner: lane.runner,
     requestFrame: raf.requestFrame,
     cancelFrame: raf.cancelFrame,
     nowMs: () => 1000,
@@ -384,6 +424,7 @@ test('recoverable draw exceptions keep rescheduling and never raise the failure 
     lifecyclePort: null,
     onSimulationFailure(failure) { failures.push(failure); },
   });
+  t.after(() => controller.destroy());
 
   silenceConsoleError(() => {
     for (let i = 0; i < 3; i++) raf.flushOne(1000 + 20 * (i + 1));

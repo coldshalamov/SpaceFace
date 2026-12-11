@@ -15,6 +15,7 @@ import * as pipelineReadinessModule from '../src/render/pipelineReadiness.js';
 // The title chunk imports no render code, so the game runtime hands the presenter its readiness module.
 installLoadingReadiness(pipelineReadinessModule);
 import { PREROLL_SMOOTH_FRAMES } from '../src/ui/veilPreroll.js';
+import { LOOP_FIXED_DT, startLoop } from '../src/core/loop.js';
 
 test('loading presenter replaces a frozen route with stage progress and releases it at flight', () => {
   const bus = createBus();
@@ -672,19 +673,141 @@ test('an Adventure exact opening drains and pre-rolls like every launch, then sk
   }
 });
 
-test('the flight veil holds the sim: presentationRunner advances nothing while flightVeilHoldsSim', async () => {
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../src/core/presentationRunner.js', import.meta.url), 'utf8');
-  assert.match(src, /const flightVeilHeld = \(\) => !!\(state\.render && state\.render\.loadSession\?\.veil\?\.holdsSim === true\);/);
-  // Held frames prepare without advancing, except the veil warm steps (one fixed step per
-  // presented frame, cap 1, at most VEIL_WARM_MAX_STEPS per hold) that move the cold first step
-  // and first interval ticks behind the veil.
-  assert.match(src, /const stepResult = warmStep\s*\? simulationRunner\.advance\(warmDt, 1, 1\)\s*: restoring \|\| workerPumpOwnsClock \|\| veilHeld\s*\? \(!restoring && !veilHeld[^\n]*\n(?:[^\n]*\n){2}\s*: simulationRunner\.prepareWithoutAdvance\(\)\)/);
-  assert.match(src, /if \(veilWarm\.count >= VEIL_WARM_MAX_STEPS\) return false;/);
-  assert.match(src, /const VEIL_WARM_MAX_STEPS = 8;/);
-  // Worker lane: the veil pauses the worker clock, so the bounded warm is queued as explicit
-  // single worker steps instead of a main-thread advance.
-  assert.match(src, /const workerWarmStep = warmEligible && workerPumpOwnsClock\s*&& typeof simulationRunner\.stepOnce === 'function' && simulationRunner\.stepOnce\(\) !== false;/);
+test('the flight veil holds the sim: presentationRunner advances nothing while flightVeilHoldsSim', () => {
+  // Behavioural twin of the old source pin: drive the loop facade the player meets and observe
+  // which clock call the presentation owner makes. VEIL_WARM_MAX_STEPS keeps its old named bound.
+  const VEIL_WARM_MAX_STEPS = 8;
+  const createClock = (start = 1000) => {
+    let now = start;
+    return {
+      nowMs: () => now,
+      advance(ms) {
+        now += ms;
+        return now;
+      },
+    };
+  };
+  const createRaf = () => {
+    let nextId = 1;
+    const pending = new Map();
+    return {
+      requestFrame(callback) {
+        const id = nextId++;
+        pending.set(id, callback);
+        return id;
+      },
+      cancelFrame(id) {
+        pending.delete(id);
+      },
+      flushOne(now) {
+        const entry = pending.entries().next().value;
+        assert.ok(entry, 'expected one scheduled frame');
+        pending.delete(entry[0]);
+        entry[1](now);
+      },
+    };
+  };
+  const createFlightState = () => ({
+    accumulator: 0,
+    timeScale: 1,
+    tick: 0,
+    simTime: 0,
+    mode: 'flight',
+    input: { actions: {} },
+    settings: { video: {} },
+    render: {
+      loadSession: { veil: { holdsSim: true }, paint: { firstPlayableFrameAt: 1 } },
+    },
+  });
+  // A recording clock double, not a simulation stub: the case observes WHICH clock call the
+  // presentation owner makes on a held frame.
+  const createClockDouble = (overrides = {}) => {
+    const advances = [];
+    let prepares = 0;
+    return {
+      advances,
+      fixedDt: LOOP_FIXED_DT,
+      maxSteps: 4,
+      advance(dt, scale, cap) {
+        advances.push({ dt, scale, cap });
+        return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
+      },
+      prepareWithoutAdvance() {
+        prepares += 1;
+        return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
+      },
+      consumeLatestCompletedTick() { return 0; },
+      interpolationAlpha() { return 0; },
+      setLifecycleGeneration() {},
+      setClockActive() {},
+      close() { return true; },
+      getDiagnostics() { return {}; },
+      get prepares() { return prepares; },
+      ...overrides,
+    };
+  };
+  const deps = (clock, raf, simulationRunner) => ({
+    simulationRunner,
+    requestFrame: raf.requestFrame,
+    cancelFrame: raf.cancelFrame,
+    nowMs: clock.nowMs,
+    visibilityTarget: null,
+    focusTarget: null,
+    lifecyclePort: null,
+    inputResumeTarget: null,
+  });
+  const registry = { renderUpdate() {}, get() { return null; } };
+
+  const clock = createClock();
+  const raf = createRaf();
+  const state = createFlightState();
+  const simulationRunner = createClockDouble();
+  const controller = startLoop(state, registry, deps(clock, raf, simulationRunner));
+  try {
+    for (let i = 0; i < 20; i++) raf.flushOne(clock.advance(16.7));
+    assert.equal(simulationRunner.advances.length, VEIL_WARM_MAX_STEPS,
+      'held frames advance only the bounded veil-warm steps');
+    assert.ok(simulationRunner.advances.every((call) => call.dt === LOOP_FIXED_DT
+      && call.scale === 1 && call.cap === 1),
+      'each veil-warm step is one fixed step (dt=LOOP_FIXED_DT, scale=1, cap=1)');
+    assert.equal(simulationRunner.prepares, 20 - VEIL_WARM_MAX_STEPS,
+      'held frames after the warm window prepare without advancing the sim');
+
+    state.render.loadSession.veil.holdsSim = false;
+    const beforeRelease = simulationRunner.advances.length;
+    raf.flushOne(clock.advance(16.7));
+    assert.equal(simulationRunner.advances.length, beforeRelease + 1,
+      'the lifted veil resumes ordinary fixed-step advances');
+    const ordinary = simulationRunner.advances.at(-1);
+    assert.ok(ordinary.dt > 0, 'an ordinary frame advances by the positive presented frame dt');
+    assert.equal(ordinary.cap, 4, 'the ordinary advance keeps the runner catch-up cap');
+  } finally {
+    controller.close();
+  }
+
+  // Worker lane: the veil pauses the worker clock, so the bounded warm is queued as one explicit
+  // single worker step instead of a main-thread advance.
+  const workerClock = createClock();
+  const workerRaf = createRaf();
+  const workerState = createFlightState();
+  let workerSteps = 0;
+  const workerRunner = createClockDouble({
+    clockOwner: 'worker-local',
+    stepOnce() {
+      workerSteps += 1;
+      return true;
+    },
+  });
+  const workerController = startLoop(workerState, registry, deps(workerClock, workerRaf, workerRunner));
+  try {
+    workerRaf.flushOne(workerClock.advance(16.7));
+    assert.equal(workerSteps, 1,
+      'the worker lane queues the veil warm as one explicit single step');
+    assert.equal(workerRunner.advances.length, 0,
+      'a held worker-owned clock never takes a main-thread advance');
+  } finally {
+    workerController.close();
+  }
 });
 
 test('Continue yields its destructive restore until the loading shell can paint', () => {

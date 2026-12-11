@@ -8,7 +8,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { LOOP_FIXED_DT, startLoop } from '../src/core/loop.js';
+import { startLoop } from '../src/core/loop.js';
+import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import {
   FOCUS_LOSS_TIME_SOURCE,
   syncFocusLossHold,
@@ -56,7 +59,34 @@ function createFocusTarget() {
   };
 }
 
-function createHarness({ state } = {}) {
+async function createLane(state) {
+  const posts = [];
+  let receive = null;
+  const lane = createSimLaneRuntime({
+    state,
+    bus: createBus(),
+    registry: {},
+    flags: { lane: 'worker', warnings: [], sab: false },
+    channelFactory: () => ({
+      post(message) {
+        posts.push(message);
+        // The real worker echoes every liveness beat; without the echo the lane's
+        // 3 s heartbeat watchdog closes it during a long presented-frame run.
+        if (message.kind === 'laneHeartbeat' && receive) {
+          receive({ kind: 'laneHeartbeatSample', motionSampleId: message.motionSampleId });
+        }
+      },
+      onMessage(handler) { receive = handler; },
+      terminate() {},
+    }),
+  });
+  const lean = createLeanWorkerHarness({ init: posts[0], host: null });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: lean.ready });
+  await lane.readyPromise;
+  return lane;
+}
+
+async function createHarness({ state } = {}) {
   const raf = createRaf();
   let now = 1000;
   const focusTarget = createFocusTarget();
@@ -72,28 +102,22 @@ function createHarness({ state } = {}) {
     addEventListener() {},
     removeEventListener() {},
   };
+  const authoredEntities = state.entities instanceof Map ? [...state.entities] : [];
+  const lane = await createLane(state);
+  // createSimLaneRuntime swaps state.entities for the lane read model; the focused
+  // fixture rows belong in that map so the presented state stays the authored state.
+  if (authoredEntities.length) {
+    for (const [id, row] of authoredEntities) state.entities.set(id, row);
+    state.entityList.length = 0;
+    for (const row of state.entities.values()) state.entityList.push(row);
+  }
   const controller = startLoop(state, {
     renderUpdate() {
       if (state.render) state.render.worldSubmittedFrames = (state.render.worldSubmittedFrames || 0) + 1;
     },
     get() { return null; },
   }, {
-    simulationRunner: {
-      fixedDt: LOOP_FIXED_DT,
-      maxSteps: 4,
-      advance() {
-        return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
-      },
-      prepareWithoutAdvance() {
-        return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
-      },
-      consumeLatestCompletedTick() { return 0; },
-      interpolationAlpha() { return 0; },
-      setLifecycleGeneration() {},
-      setClockActive() {},
-      close() { return true; },
-      getDiagnostics() { return {}; },
-    },
+    simulationRunner: lane.runner,
     requestFrame: raf.requestFrame,
     cancelFrame: raf.cancelFrame,
     nowMs: () => now,
@@ -102,17 +126,26 @@ function createHarness({ state } = {}) {
     inputResumeTarget: null,
     lifecyclePort,
   });
-  return { raf, focusTarget, controller, shell: (command) => shellListener(command),
+  return { raf, focusTarget, controller, lane, shell: (command) => shellListener(command),
     frame(ms = 17) { now += ms; raf.flushOne(now); } };
+}
+
+function createState(overrides = {}) {
+  return {
+    accumulator: 0, timeScale: 1, tick: 0, simTime: 0, mode: 'flight',
+    input: { actions: {} }, entities: new Map(), entityList: [],
+    ui: { screenStack: [] }, meta: { seed: 1 }, world: {}, settings: { video: {} },
+    ...overrides,
+  };
 }
 
 function pausedSources(state) {
   return Object.keys(createTimeEffects(state).describeRequests()).sort();
 }
 
-test('accepted foreground-visible shell command releases the blur hold', () => {
-  const state = { accumulator: 0, timeScale: 1, tick: 0, simTime: 0, input: { actions: {} } };
-  const { focusTarget, controller, shell } = createHarness({ state });
+test('accepted foreground-visible shell command releases the blur hold', async () => {
+  const state = createState();
+  const { focusTarget, controller, lane, shell } = await createHarness({ state });
 
   focusTarget.emit('blur');
   assert.equal(state.timeScale, 0, 'DOM blur must raise the focus-loss pause');
@@ -127,11 +160,12 @@ test('accepted foreground-visible shell command releases the blur hold', () => {
   assert.deepEqual(pausedSources(state), []);
 
   controller.stop();
+  lane.close();
 });
 
-test('foreground-visible releases only window-focus-loss, not independent holds', () => {
-  const state = { accumulator: 0, timeScale: 1, tick: 0, simTime: 0, input: { actions: {} } };
-  const { focusTarget, controller, shell } = createHarness({ state });
+test('foreground-visible releases only window-focus-loss, not independent holds', async () => {
+  const state = createState();
+  const { focusTarget, controller, lane, shell } = await createHarness({ state });
 
   focusTarget.emit('blur');
   createTimeEffects(state).set(UI_SOURCE, { scale: 0 });
@@ -147,11 +181,12 @@ test('foreground-visible releases only window-focus-loss, not independent holds'
   assert.equal(state.timeScale, 1);
 
   controller.stop();
+  lane.close();
 });
 
-test('invalid, stale, and non-foreground shell commands keep the blur hold', () => {
-  const state = { accumulator: 0, timeScale: 1, tick: 0, simTime: 0, input: { actions: {} } };
-  const { focusTarget, controller, shell } = createHarness({ state });
+test('invalid, stale, and non-foreground shell commands keep the blur hold', async () => {
+  const state = createState();
+  const { focusTarget, controller, lane, shell } = await createHarness({ state });
 
   focusTarget.emit('blur');
   assert.equal(state.timeScale, 0);
@@ -184,21 +219,23 @@ test('invalid, stale, and non-foreground shell commands keep the blur hold', () 
   assert.equal(controller.getDiagnostics().duplicateShellCommandCount, 1);
 
   controller.stop();
+  lane.close();
 });
 
-test('late DOM blur cannot override accepted native foreground focus', () => {
-  const state = { accumulator: 0, timeScale: 1, tick: 0, simTime: 0, input: { actions: {} } };
-  const { focusTarget, controller, shell } = createHarness({ state });
+test('late DOM blur cannot override accepted native foreground focus', async () => {
+  const state = createState();
+  const { focusTarget, controller, lane, shell } = await createHarness({ state });
   shell({ state: 'foreground-visible', sequence: 1, reason: 'focus' });
   focusTarget.emit('blur');
   assert.equal(state.timeScale, 1, 'native focus wins over a delayed DOM blur');
   assert.deepEqual(pausedSources(state), []);
   controller.stop();
+  lane.close();
 });
 
-test('a delayed DOM focus cannot release the hold from a newer native blur', () => {
-  const state = { accumulator: 0, timeScale: 1, tick: 0, simTime: 0, input: { actions: {} } };
-  const { focusTarget, controller, shell } = createHarness({ state });
+test('a delayed DOM focus cannot release the hold from a newer native blur', async () => {
+  const state = createState();
+  const { focusTarget, controller, lane, shell } = await createHarness({ state });
   try {
     shell({ state: 'foreground-visible', sequence: 1, reason: 'focus' });
     shell({ state: 'foreground-occluded', sequence: 2, reason: 'blur' });
@@ -209,12 +246,13 @@ test('a delayed DOM focus cannot release the hold from a newer native blur', () 
     assert.equal(state.timeScale, 1);
   } finally {
     controller.stop();
+    lane.close();
   }
 });
 
-test('native occlusion pauses without DOM blur and native focus resumes without DOM focus', () => {
-  const state = { accumulator: 0, timeScale: 1, tick: 0, simTime: 0, input: { actions: {} } };
-  const { focusTarget, controller, shell } = createHarness({ state });
+test('native occlusion pauses without DOM blur and native focus resumes without DOM focus', async () => {
+  const state = createState();
+  const { focusTarget, controller, lane, shell } = await createHarness({ state });
   shell({ state: 'foreground-visible', sequence: 1, reason: 'focus' });
   shell({ state: 'foreground-occluded', sequence: 2, reason: 'blur' });
   assert.equal(state.timeScale, 0);
@@ -224,13 +262,15 @@ test('native occlusion pauses without DOM blur and native focus resumes without 
   focusTarget.emit('blur');
   assert.equal(state.timeScale, 1, 'a late DOM event cannot orphan the pause again');
   controller.stop();
+  lane.close();
 });
 
-test('a silent pose hold records the actual pause owner while world submissions continue', () => {
-  const state = { accumulator: 0, timeScale: 1, tick: 0, simTime: 0, mode: 'flight',
-    input: { actions: {} }, playerId: 1, render: { worldSubmittedFrames: 0 },
-    entities: new Map([[1, { pos: { x: 10, z: 20 }, vel: { x: 200, z: 0 } }]]) };
-  const h = createHarness({ state });
+test('a silent pose hold records the actual pause owner while world submissions continue', async () => {
+  const state = createState({
+    playerId: 1, render: { worldSubmittedFrames: 0 },
+    entities: new Map([[1, { pos: { x: 10, z: 20 }, vel: { x: 200, z: 0 } }]]),
+  });
+  const h = await createHarness({ state });
   const reports = [];
   const original = console.info;
   console.info = (prefix, payload) => { if (prefix === '[world-motion-hold]') reports.push(JSON.parse(payload)); };
@@ -243,14 +283,15 @@ test('a silent pose hold records the actual pause owner while world submissions 
     assert.equal(reports[0].shellState, 'foreground-occluded');
     assert.ok(reports[0].worldSubmissions > 0);
     assert.equal(state.timeScale, 0, 'observation does not clear or create pause requests');
-  } finally { console.info = original; h.controller.stop(); }
+  } finally { console.info = original; h.controller.stop(); h.lane.close(); }
 });
 
-test('ordinary movement and a resting ship do not report a motion hold', () => {
+test('ordinary movement and a resting ship do not report a motion hold', async () => {
   const player = { pos: { x: 10, z: 20 }, vel: { x: 200, z: 0 } };
-  const state = { accumulator: 0, timeScale: 1, tick: 0, simTime: 0, mode: 'flight',
-    input: { actions: {} }, playerId: 1, render: { worldSubmittedFrames: 0 }, entities: new Map([[1, player]]) };
-  const h = createHarness({ state });
+  const state = createState({
+    playerId: 1, render: { worldSubmittedFrames: 0 }, entities: new Map([[1, player]]),
+  });
+  const h = await createHarness({ state });
   let reports = 0;
   const original = console.info;
   console.info = (prefix) => { if (prefix === '[world-motion-hold]') reports++; };
@@ -259,5 +300,5 @@ test('ordinary movement and a resting ship do not report a motion hold', () => {
     player.vel.x = 0;
     for (let i = 0; i < 180; i++) h.frame();
     assert.equal(reports, 0);
-  } finally { console.info = original; h.controller.stop(); }
+  } finally { console.info = original; h.controller.stop(); h.lane.close(); }
 });

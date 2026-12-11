@@ -9,12 +9,13 @@ import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-// The displayed Line mark is published on the frame owner, not by an input helper: presentationRunner
-// installs `state.render.getSubmittedLineMark`, and flightKeyDownDescriptor reads exactly that when a
-// tether key is pressed. masslineHud._displayedAcquisition() stamps the receipt it actually painted
-// with `submittedPicture`/`displayed` (plus the source life), and tetherGameplay._consumeAcquisitionReceipt
-// trusts a displayed mark past its worker preview deadline only while that source life still matches.
-// Mirror that exact shape so the latch is tested against the same seam production uses.
+// The displayed Line mark is published on the frame owner, not by an input helper: the presentation
+// frame installs `state.render.getSubmittedLineMark`, and flightKeyDownDescriptor reads exactly that
+// when a tether key is pressed. masslineHud._displayedAcquisition() stamps the receipt it actually
+// painted with `submittedPicture`/`displayed` (plus the source life), and
+// tetherGameplay._consumeAcquisitionReceipt trusts a displayed mark past its worker preview deadline
+// only while that source life still matches. Mirror that exact shape so the latch is tested against
+// the same seam production uses.
 function publishDisplayedMasslineMark(mainState, receipt) {
   const source = mainState.entities?.get?.(mainState.playerId);
   const shown = {

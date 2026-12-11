@@ -6,6 +6,8 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
+import { LOOP_FIXED_DT, startLoop } from '../src/core/loop.js';
+import { createAuthoritativeStepper } from '../src/core/authoritativeSimStep.js';
 import {
   shouldSkipFullTickSystems,
   HIDDEN_KEEPALIVE_SYSTEM_NAMES,
@@ -144,15 +146,14 @@ test('the frozen-dock delivery path is the real keepalive wiring, not a fixture 
   assert.ok(HIDDEN_KEEPALIVE_SYSTEM_NAMES.includes('stationServices'),
     'the yard must be a named hidden keepalive system');
   const registrySrc = readFileSync(join(ROOT, 'src/core/registry.js'), 'utf8');
-  const runnerSrc = readFileSync(join(ROOT, 'src/core/presentationRunner.js'), 'utf8');
   // Production delivery runs through registry.keepalive's yard call fed by the runner's
   // wall-frame dt — sim.js's own frozen loop is a parallel harness path, not this one.
-  // registry.keepalive hands its wall dt to the one shared frozen-service contract
+  // registry.keepalive is the authoritative stepper's keepalive (registry.js aliases it), and
+  // that stepper hands its wall dt to the one shared frozen-service contract
   // (presentationFreeze.runHiddenKeepalive) — the yard is a row in that contract, not a call
   // spelled out in registry.js.
-  assert.match(registrySrc,
-    /keepalive\(dt = 0, wallDt = dt\)\s*\{[\s\S]*?runHiddenKeepalive\(\{[^}]*\bwallDt\b[^}]*getSystem/,
-    'registry.keepalive must tick the yard through the shared keepalive contract');
+  assert.match(registrySrc, /keepalive:\s*stepper\.keepalive/,
+    'registry must expose the authoritative stepper keepalive');
   // ...and that contract really drives the yard on the wall clock while the world clock is 0.
   const calls = [];
   const yardDouble = { update: (elapsed, st) => calls.push({ elapsed, st }) };
@@ -163,6 +164,78 @@ test('the frozen-dock delivery path is the real keepalive wiring, not a fixture 
   });
   assert.deepEqual(calls, [{ elapsed: 0.25, st: frozenState }],
     'registry.keepalive must tick the yard with the wall-frame dt');
-  assert.match(runnerSrc, /registry\.keepalive\(0, \w+\)/,
-    'the frozen presentation frame must feed keepalive a wall-clock dt');
+  // The stepper's own keepalive adapter is what registry aliases: drive it directly so the
+  // wall-dt argument path is proven behaviourally, not from source text.
+  const stepperCalls = [];
+  const stepperYard = { update: (elapsed, st) => stepperCalls.push({ elapsed, st }) };
+  const stepperState = { ui: { docked: true } };
+  const stepper = createAuthoritativeStepper({
+    state: stepperState,
+    getSystem: (name) => (name === 'stationServices' ? stepperYard : null),
+    postInputPartitions: { all: [] },
+  });
+  stepper.keepalive(0, 0.25);
+  assert.deepEqual(stepperCalls, [{ elapsed: 0.25, st: stepperState }],
+    'registry.keepalive must tick the yard with the wall-frame dt');
+  // The frozen presentation frame must hand keepalive a wall-clock dt. Drive the real loop
+  // facade with a recording clock double: the player meets this frame, not the source text.
+  const keepaliveCalls = [];
+  const keepaliveRegistry = {
+    keepalive(dt, wallDt) { keepaliveCalls.push({ dt, wallDt }); },
+    get() { return null; },
+    renderUpdate() {},
+  };
+  const loopState = {
+    accumulator: 0,
+    timeScale: 0,
+    tick: 0,
+    simTime: 0,
+    mode: 'flight',
+    input: { actions: {} },
+    settings: { video: {} },
+    ui: { docked: true },
+  };
+  const advances = [];
+  const simulation = {
+    fixedDt: LOOP_FIXED_DT,
+    maxSteps: 4,
+    advance(dt, scale, cap) {
+      advances.push({ dt, scale, cap });
+      return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
+    },
+    prepareWithoutAdvance() {
+      return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
+    },
+    consumeLatestCompletedTick() { return 0; },
+    interpolationAlpha() { return 0; },
+    setLifecycleGeneration() {},
+    setClockActive() {},
+    close() { return true; },
+    getDiagnostics() { return {}; },
+  };
+  let now = 0;
+  const queued = [];
+  const controller = startLoop(loopState, keepaliveRegistry, {
+    simulationRunner: simulation,
+    requestFrame(callback) { queued.push(callback); return queued.length; },
+    cancelFrame() { queued.length = 0; },
+    nowMs: () => now,
+    visibilityTarget: null,
+    focusTarget: null,
+    lifecyclePort: null,
+    inputResumeTarget: null,
+  });
+  try {
+    now += 17;
+    assert.equal(queued.length, 1, 'a presented frame is scheduled');
+    queued.shift()(now);
+  } finally {
+    controller.close();
+  }
+  assert.equal(keepaliveCalls.length, 1,
+    'a frozen presentation frame ticks the hidden keepalive once');
+  assert.equal(keepaliveCalls[0].dt, 0,
+    'the frozen frame passes no simulation time to the keepalive');
+  assert.ok(Math.abs(keepaliveCalls[0].wallDt - 17 / 1000) < 1e-9,
+    'the frozen presentation frame feeds keepalive a wall-clock dt');
 });

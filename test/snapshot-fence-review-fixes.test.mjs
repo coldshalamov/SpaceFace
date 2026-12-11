@@ -49,7 +49,7 @@ function leadStats(fence, scratch) {
 }
 
 // Wall-paced cadence: `rate` is the game time scale, so the fence receives time-scaled frame
-// elapsed exactly like presentationRunner does. Packs are placed at their EXACT scheduled sim
+// elapsed exactly like the presentation loop does. Packs are placed at their EXACT scheduled sim
 // times (sub-frame), so `packMs` is the real emulated reply interval rather than the next frame
 // boundary: at 12.3 fps a 123 ms reply is 123 ms, not 162.6 ms.
 function runCadence({ fps, packMs, seconds, rate = 1, warmS = 6, speed = SPEED }) {
@@ -186,8 +186,8 @@ test('a long no-frame interval re-seats instead of replaying the occlusion backl
   draw(fence, mesh, DT);
   const before = mesh.position.x;
   // A 2 s hidden-tab frame reaches the fence as TWO values: the loop-clamped 0.25 s presented
-  // elapsed and the unclamped 2 s raw interval (presentationRunner stamps rawFrameDt and the
-  // renderer forwards it). The raw value is what re-seats.
+  // elapsed and the unclamped 2 s raw interval (the loop stamps rawFrameDt and the renderer
+  // forwards it). The raw value is what re-seats.
   draw(fence, mesh, 0.25, 2);
   const diag = fence.getPlayoutDiagnostics();
   assert.equal(diag.gapResets, 1, 'the long frame re-seated');

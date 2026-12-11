@@ -13,7 +13,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { LOOP_FIXED_DT, startLoop } from '../src/core/loop.js';
+import { startLoop } from '../src/core/loop.js';
+import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
 
 function createRaf() {
   let nextId = 1;
@@ -54,7 +57,27 @@ function createFocusTarget() {
   };
 }
 
-function createHarness({ state } = {}) {
+async function createLane(state) {
+  const posts = [];
+  let receive = null;
+  const lane = createSimLaneRuntime({
+    state,
+    bus: createBus(),
+    registry: {},
+    flags: { lane: 'worker', warnings: [], sab: false },
+    channelFactory: () => ({
+      post(message) { posts.push(message); },
+      onMessage(handler) { receive = handler; },
+      terminate() {},
+    }),
+  });
+  const lean = createLeanWorkerHarness({ init: posts[0], host: null });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: lean.ready });
+  await lane.readyPromise;
+  return lane;
+}
+
+async function createHarness({ state } = {}) {
   const raf = createRaf();
   let now = 1000;
   const focusTarget = createFocusTarget();
@@ -71,6 +94,7 @@ function createHarness({ state } = {}) {
     removeEventListener() {},
   };
   const releases = [];
+  const lane = await createLane(state);
   const controller = startLoop(state, {
     renderUpdate() {
       if (state.render) state.render.worldSubmittedFrames = (state.render.worldSubmittedFrames || 0) + 1;
@@ -82,22 +106,7 @@ function createHarness({ state } = {}) {
       return null;
     },
   }, {
-    simulationRunner: {
-      fixedDt: LOOP_FIXED_DT,
-      maxSteps: 4,
-      advance() {
-        return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
-      },
-      prepareWithoutAdvance() {
-        return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
-      },
-      consumeLatestCompletedTick() { return 0; },
-      interpolationAlpha() { return 0; },
-      setLifecycleGeneration() {},
-      setClockActive() {},
-      close() { return true; },
-      getDiagnostics() { return {}; },
-    },
+    simulationRunner: lane.runner,
     requestFrame: raf.requestFrame,
     cancelFrame: raf.cancelFrame,
     nowMs: () => now,
@@ -106,18 +115,22 @@ function createHarness({ state } = {}) {
     inputResumeTarget: null,
     lifecyclePort,
   });
-  return { raf, focusTarget, controller, releases,
+  return { raf, focusTarget, controller, lane, releases,
     shell: (command) => shellListener(command),
     frame(ms = 17) { now += ms; raf.flushOne(now); } };
 }
 
 function createState() {
-  return { accumulator: 0, timeScale: 1, tick: 0, simTime: 0, input: { actions: {} } };
+  return {
+    accumulator: 0, timeScale: 1, tick: 0, simTime: 0, input: { actions: {} },
+    mode: 'flight', entities: new Map(), entityList: [],
+    ui: { screenStack: [] }, meta: { seed: 1 }, world: {}, settings: { video: {} },
+  };
 }
 
-test('accepted native focus loss releases held controls once per occluded edge', () => {
+test('accepted native focus loss releases held controls once per occluded edge', async () => {
   const state = createState();
-  const { controller, releases, shell } = createHarness({ state });
+  const { controller, lane, releases, shell } = await createHarness({ state });
 
   shell({ state: 'foreground-visible', sequence: 1, reason: 'focus' });
   assert.equal(releases.length, 0, 'focus gain is never an input release');
@@ -137,11 +150,12 @@ test('accepted native focus loss releases held controls once per occluded edge',
   assert.equal(controller.getDiagnostics().nativeFocusInputReleaseCount, 1);
 
   controller.stop();
+  lane.close();
 });
 
-test('rejected occluded commands can never wipe live input', () => {
+test('rejected occluded commands can never wipe live input', async () => {
   const state = createState();
-  const { controller, releases, shell } = createHarness({ state });
+  const { controller, lane, releases, shell } = await createHarness({ state });
 
   shell({ state: 'foreground-visible', sequence: 1, reason: 'focus' });
   shell({ state: 'foreground-occluded', sequence: 2, reason: 'blur' });
@@ -166,11 +180,12 @@ test('rejected occluded commands can never wipe live input', () => {
   assert.equal(state.timeScale, 1, 'the rejected occluded claims never paused');
 
   controller.stop();
+  lane.close();
 });
 
-test('each new focus-loss episode releases again — held keys cannot survive resume', () => {
+test('each new focus-loss episode releases again — held keys cannot survive resume', async () => {
   const state = createState();
-  const { focusTarget, controller, releases, shell } = createHarness({ state });
+  const { focusTarget, controller, lane, releases, shell } = await createHarness({ state });
 
   // Electron blur/focus drops the DOM pair; the shell command is the only
   // focus edge the runner sees.
@@ -193,11 +208,12 @@ test('each new focus-loss episode releases again — held keys cannot survive re
   assert.equal(state.timeScale, 1, 'late DOM blur cannot re-pause either');
 
   controller.stop();
+  lane.close();
 });
 
-test('suspend paths still release exactly once at the non-presenting edge', () => {
+test('suspend paths still release exactly once at the non-presenting edge', async () => {
   const state = createState();
-  const { controller, releases, shell } = createHarness({ state });
+  const { controller, lane, releases, shell } = await createHarness({ state });
 
   shell({ state: 'hidden-or-minimized', sequence: 1, reason: 'minimize' });
   assert.equal(releases.length, 1, 'the existing suspend release is intact');
@@ -214,4 +230,5 @@ test('suspend paths still release exactly once at the non-presenting edge', () =
     'an occluded window still presents — it is not the suspend path');
 
   controller.stop();
+  lane.close();
 });
