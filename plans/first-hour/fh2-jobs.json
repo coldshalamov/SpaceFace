@@ -16196,5 +16196,32 @@
     "risk": 3,
     "perfStage": 6,
     "perfSlot": "6b"
+  },
+  {
+    "id": "fh2-engine-sim-11b",
+    "title": "A bolt keeps its life, damage, pierce and bounce in store columns",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.11b-bolt-scalars-in-columns.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/projectileStore.js",
+      "src/core/projectileFlight.js",
+      "src/systems/weapons.js",
+      "src/systems/combat.js",
+      "test/projectile-store.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-11a"
+    ],
+    "budgetMin": 80,
+    "wave": 2,
+    "playerValue": 5,
+    "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6b"
   }
 ]
