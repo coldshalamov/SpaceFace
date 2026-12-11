@@ -170,6 +170,21 @@ const CORE_SECTORS = [
       { id: 'poi_helios_tally', type: 'beacon', name: 'Helios Weigh-Point', nocturne: poiLamp(LAMP_AMBER, 2400, 120) },
       { id: 'poi_helios_claim_mark', type: 'beacon', name: 'Starter Seam Claim', nocturne: poiLamp(LAMP_AMBER, 2600, 120) },
       {
+        // The practice yard (heliosPracticeYard.js owns the geometry): free stones
+        // and crates to throw, a crusher that eats what you feed it, nothing priced.
+        id: 'poi_helios_practice_yard',
+        type: 'beacon',
+        name: 'Practice Yard',
+        nocturne: poiLamp(LAMP_AMBER, 2600, 120),
+        discoveryPlate: {
+          title: 'Practice Yard',
+          body: 'Helios keeps a quiet yard south-east of the starter seam so new pilots can '
+            + 'learn the Line without buying anything or breaking anything priced. Stones '
+            + 'and empty crates sit on the rack; the crusher eats whatever you throw into '
+            + 'its mouth. Fresh ones appear. Nothing here enters a hold.',
+        },
+      },
+      {
         id: 'poi_helios_locker',
         type: 'cache',
         scannerSignalKind: 'cache',
