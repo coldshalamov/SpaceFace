@@ -1,0 +1,15 @@
+# fh2-perf-save-write-off-main-tx-wire: the ordinary autosave and Continue use the pointer and the worker generation store (slice 3)
+
+**Lane:** sim. **Budget:** 120 minutes. **Risk tier:** 3. Slices 1 and 2 landed (213f29854f9, 98824e63343): the worker store rotates generations and returns a verified pointer, hashing before the IDB transaction. Nothing calls it yet. This job wires it on the ordinary route. Read the "Lead call" and "Split" sections of `plans/first-hour/briefs/fh2-perf-save-write-off-main-tx.md` for the approved pointer design.
+
+## What the previous run found (terra, 12-11), the real shape of the route
+- `src/save/saveSystem.js` disables the blob store inside a worker; the sim runs in a worker lane. `src/runtime/laneSimulationService.js` stages storage writes and `src/core/simLaneMain.js` applies them on the MAIN thread. So the sim worker's autosave bytes arrive on main as staged localStorage writes: that is where the main-thread freeze is.
+- Boot stages legacy keys through `src/runtime/simWorkerChannel.js`; the blob prime is async and not awaited by load, so Continue cannot yet get the body from the store.
+- Rotation must survive a crash that leaves an uncommitted newer body: the pointer still names the previous complete generation and boot loads that one. Coordinate with synchronous saves and deletes (delete removes the pointer first, then the bodies).
+
+## The work (implement now; commit in two steps if needed)
+1. Main-thread side (the host that applies staged storage writes, simLaneMain/laneSimulationService): when an autosave primary write arrives, hand the bytes to the blob store `rotateGeneration` (transferred), and on the ok receipt write only the small pointer record `{generation, sha256, bytes, slot}` (key `sf.savepointer.v1.<slot>`). If the store is unavailable or the receipt fails, fall back to today's full localStorage write.
+2. Boot/Continue: before loading a slot, read the pointer; load the body by `loadGeneration`; verify sha256; hand the bytes to the same load path. Missing or bad pointer/body: fall back once to the legacy full keys and copy them forward. Await the blob prime before the Continue read.
+3. Files you may edit: src/save/saveSystem.js, src/save/saveBlobStore.js, src/save/saveWorker.js, src/runtime/laneSimulationService.js, src/core/simLaneMain.js, src/runtime/simWorkerChannel.js, test/save-write-off-main.test.mjs, test/save-pointer-rotate.test.mjs, test/save-pointer-wire.test.mjs (new).
+4. Tests through the live producer: an autosave from the staged-write path leaves an 8 MB body going to the store and only a pointer in localStorage; Continue loads it back identical; a crash between body and pointer loads the previous generation; a legacy full-key save still loads and is copied forward; store failure falls back and the save still lands. `check:sim:quick` is run by the manager (saves do not touch the sim).
+The 'full legacy store' test in save-write-off-main.test.mjs is red at HEAD before this job; fix it if the cause is in this route, else name it.

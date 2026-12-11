@@ -16159,7 +16159,7 @@
   },
   {
     "id": "fh2-perf-save-write-off-main-tx",
-    "title": "Autosave rotation flips one pointer record; boot reads it (slice 2: wiring)",
+    "title": "Autosave rotation verifies its write inside the transaction (slice 2 of 3)",
     "area": "engine-sim",
     "side": "backend",
     "kind": "rebuild",
@@ -16178,6 +16178,35 @@
       "fh2-perf-save-write-off-main-tx-a"
     ],
     "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3,
+    "perfStage": 4
+  },
+  {
+    "id": "fh2-perf-save-write-off-main-tx-wire",
+    "title": "Autosave and Continue run through the pointer and the worker generation store",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-save-write-off-main-tx-wire.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/save/saveSystem.js",
+      "src/save/saveBlobStore.js",
+      "src/save/saveWorker.js",
+      "src/runtime/laneSimulationService.js",
+      "src/core/simLaneMain.js",
+      "src/runtime/simWorkerChannel.js",
+      "test/save-write-off-main.test.mjs",
+      "test/save-pointer-rotate.test.mjs",
+      "test/save-pointer-wire.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-save-write-off-main-tx"
+    ],
+    "budgetMin": 120,
     "wave": 3,
     "playerValue": 4,
     "risk": 3,
