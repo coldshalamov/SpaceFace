@@ -46,7 +46,7 @@ test('a cold boot keeps Telekinesis in its seat after Target, before Powers', ()
   assert.ok(tk, 'the cold-boot card still teaches Telekinesis');
   assert.equal(tk.keys, 'Right mouse');
   assert.deepEqual(rows.filter((row) => !row.lead).map((row) => row.verb),
-    ['Fly', 'Steer and aim', 'Fire', 'Target', 'Telekinesis', 'Powers', 'Boost', 'Pause'],
+    ['Fly', 'Aim', 'Fire', 'Target', 'Telekinesis', 'Powers', 'Boost', 'Pause'],
     'the row keeps its seat under the lead Rope row');
 });
 
