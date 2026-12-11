@@ -4,7 +4,6 @@ import * as THREE from 'three';
 
 import {
   PACKED_HDR_MODE,
-  createBloom,
   normalizePackedHdrMode,
   packedHdrTargetOptions,
   probePackedHdrCapability,
@@ -82,44 +81,7 @@ test('packed HDR capability probe restores the caller target and fails closed', 
   });
 });
 
-test('bloom keeps HalfFloat by default, supports pyramid/all opt-in modes, and re-probes restore', () => {
-  const h = rendererHarness();
-  const bloom = createBloom(h.renderer, 640, 360);
-  try {
-    const initial = bloom.diagnostics();
-    assert.equal(initial.packedHdrRequested, PACKED_HDR_MODE.OFF);
-    assert.equal(initial.packedHdrMode, PACKED_HDR_MODE.OFF);
-    assert.equal(initial.packedHdrFormat, 'rgba16f');
-    assert.equal(bloomRenderTargets(bloom)[0].texture.format, THREE.RGBAFormat);
-    assert.equal(bloomRenderTargets(bloom)[0].texture.type, THREE.HalfFloatType);
 
-    bloom.setPackedHdrMode(PACKED_HDR_MODE.PYRAMID);
-    let diag = bloom.diagnostics();
-    assert.equal(diag.packedHdrRequested, PACKED_HDR_MODE.PYRAMID);
-    assert.equal(diag.packedHdrMode, PACKED_HDR_MODE.PYRAMID);
-    assert.equal(diag.packedHdrFormat, 'r11g11b10f');
-    const pyramidTargets = bloomRenderTargets(bloom);
-    assert.equal(pyramidTargets[0].texture.type, THREE.HalfFloatType, 'pyramid mode keeps scene precision');
-    assert.ok(pyramidTargets.slice(1).every((target) => target.texture.format === THREE.RGBFormat));
-    assert.ok(pyramidTargets.slice(1).every((target) => target.texture.type === THREE.UnsignedInt101111Type));
-
-    bloom.setOptions({ packedHdr: PACKED_HDR_MODE.ALL });
-    diag = bloom.diagnostics();
-    assert.equal(diag.packedHdrMode, PACKED_HDR_MODE.ALL);
-    assert.ok(bloomRenderTargets(bloom).every((target) => target.texture.format === THREE.RGBFormat));
-    assert.ok(bloomRenderTargets(bloom).every((target) => target.texture.type === THREE.UnsignedInt101111Type));
-
-    h.gl.getExtension = () => null;
-    bloom.rebuild();
-    diag = bloom.diagnostics();
-    assert.equal(diag.packedHdrRequested, PACKED_HDR_MODE.ALL);
-    assert.equal(diag.packedHdrMode, PACKED_HDR_MODE.OFF);
-    assert.equal(diag.packedHdrCapability.reason, 'ext-color-buffer-float-required');
-    assert.ok(bloomRenderTargets(bloom).every((target) => target.texture.type === THREE.HalfFloatType));
-  } finally {
-    bloom.dispose();
-  }
-});
 
 test('residency accounts packed RGB HDR as one four-byte word per pixel', () => {
   const texture = new THREE.Texture({ width: 2, height: 3 });

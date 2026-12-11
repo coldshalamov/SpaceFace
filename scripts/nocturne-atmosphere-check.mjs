@@ -36,9 +36,8 @@ const bounded = (value, fallback, min, max) => Number.isFinite(Number(value))
 const width = bounded(args.width, 1280, 640, 2560);
 const height = bounded(args.height, 720, 360, 1440);
 const samples = bounded(args.samples, 16, 4, 120);
-const route = args.route || 'bloom';
-assert.ok(route === 'bloom' || route === 'graph', '--route must be bloom or graph');
-const graphRoute = route === 'graph';
+const route = 'graph';
+const graphRoute = true;
 const OUT = path.resolve(ROOT, String(args.out || `.devshots/nocturne-atmosphere${graphRoute ? '-graph' : ''}`));
 const softwareRequested = process.env.SF_GL === 'swiftshader';
 const executablePath = process.env.SF_BROWSER_EXECUTABLE || process.env.CHROMIUM_EXECUTABLE_PATH;
@@ -52,7 +51,6 @@ body{margin:0;background:#010207;color:#a5b8ce;font:11px/1.4 system-ui,sans-seri
 <div id="label"><b>NOCTURNE / ATMOSPHERE TRANSPORT / ${route.toUpperCase()}</b><br><span id="mode">DUST + SHADOWED SPOT / DIAGNOSTIC GEOMETRY</span></div>
 <script type="module">
 import * as THREE from 'three';
-import { createBloom } from '/src/render/bloom.js';
 import { createNocturneAtmosphere } from '/src/render/nocturne/atmosphere.js';
 import { SpaceRenderGraph } from '/src/render/post/spaceRenderGraph.js';
 const width=${width},height=${height},graphRoute=${graphRoute};
@@ -83,10 +81,10 @@ const atmosphere=createNocturneAtmosphere(renderer,width,height,{quality:'balanc
 const media=[{id:'yard-dust',center:new THREE.Vector3(0,8,0),radii:new THREE.Vector3(95,40,95),
   density:.012,color:new THREE.Color(.85,.8,.7),anisotropy:.35}];
 atmosphere.setMedia(media);atmosphere.setLights([spot,point]);
-const bloom=graphRoute?new SpaceRenderGraph(renderer,{ao:true,bloom:false}):createBloom(renderer,width,height);
+const bloom=new SpaceRenderGraph(renderer,{ao:true,bloom:false});
 bloom.setSize(width,height);bloom.attachAtmosphere(atmosphere);
 bloom.setOptions({bloom:false,exposure:1.5});
-if(graphRoute)await bloom.prepareResources({camera});else await bloom.prepareResources();
+await bloom.prepareResources({camera});
 renderer.compile(scene,camera);
 const gl=renderer.getContext();const debug=gl.getExtension('WEBGL_debug_renderer_info');
 const timer=gl.getExtension('EXT_disjoint_timer_query_webgl2');
@@ -131,7 +129,7 @@ window.nocturneAtmosphereProbe={render,setMode,measure,diagnostics,renderer,atmo
     timerQuery:!!timer,maxDrawBuffers:gl.getParameter(gl.MAX_DRAW_BUFFERS),
     maxTextureImageUnits:gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS),
     camera:{type:'perspective',fov:camera.fov,position:camera.position.toArray(),quaternion:camera.quaternion.toArray(),near:camera.near,far:camera.far},
-    viewport:{width,height},route:graphRoute?'renderGraph':'bloom',ao:graphRoute,bloom:false,exposure:1.5,shadowResolution:512,
+    viewport:{width,height},route:'renderGraph',ao:true,bloom:false,exposure:1.5,shadowResolution:512,
     geometry:'One floor, one 14x30x55 blocker and five 14x8x20 blocks; no game assets.'},
   async restoreContext(){
     const extension=gl.getExtension('WEBGL_lose_context');if(!extension)return{skipped:true,reason:'extension-unavailable'};
@@ -141,7 +139,7 @@ window.nocturneAtmosphereProbe={render,setMode,measure,diagnostics,renderer,atmo
       renderer.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();setTimeout(()=>extension.restoreContext(),40);},{once:true});
       extension.loseContext();
     });
-    if(graphRoute){atmosphere.rebuild();await bloom.prepareResources({camera});}else bloom.rebuild();
+    atmosphere.rebuild();await bloom.prepareResources({camera});
     spot.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;
     render(16);return{skipped:false,...diagnostics()};
   },

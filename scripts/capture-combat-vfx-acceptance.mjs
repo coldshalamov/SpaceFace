@@ -769,7 +769,7 @@ async function prepareCaptureTarget(targetPage) {
       sf.registry.get('render')?._adaptive?.setEnabled?.(false);
       sf.state.render.dynResScale = 1;
       sf.registry.get('render')?._applySize?.();
-      try { sf.state.render.bloom?.setOptions?.({ bloom: true }); } catch (_) { /* best effort */ }
+      try { sf.state.render.renderGraph?.setOptions?.({ bloom: true }); } catch (_) { /* best effort */ }
     }
     const player = sf.state.entities.get(sf.state.playerId);
     const vfx = sf.registry.get('vfx');

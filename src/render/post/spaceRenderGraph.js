@@ -622,8 +622,7 @@ export class SpaceRenderGraph {
   }
 
   // Compatibility: one DistortionField. Prefer attachDistortionProducers when the presenter
-  // owns weapon haze plus well slots. Either path is a no-op on the bloom/native route —
-  // SpaceRenderGraph only runs when settings.video.renderGraph is true.
+  // owns weapon haze plus well slots.
   attachDistortionField(field) {
     this.distortionField = field || null;
   }

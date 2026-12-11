@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createNocturneAtmosphere } from '../src/render/nocturne/atmosphere.js';
 import { SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
-import { createBloom } from '../src/render/bloom.js';
+
 
 function fixture({ ao = true, renderScale = 0.75 } = {}) {
   let target = null, scissorTest = false, alpha = 1;
@@ -51,10 +51,9 @@ test('graph uses its existing resolved scene depth and composes transport after 
   const composite = h.graph.compositeMaterial;
   h.graph.render(h.scene, h.camera);
   const scatterIndex = h.draws.findIndex(draw => draw.material === atmosphericMaterial);
-  const normalIndex = h.draws.findIndex(draw => draw.material === h.graph.normalMaterial);
   const aoIndex = h.draws.findLastIndex(draw => draw.material === h.graph.blurMaterial);
   const compositeIndex = h.draws.findIndex(draw => draw.material === composite);
-  assert.ok(normalIndex >= 0 && aoIndex > normalIndex);
+  assert.ok(aoIndex >= 0);
   assert.ok(scatterIndex > aoIndex && compositeIndex > scatterIndex);
   assert.strictEqual(h.graph.depthTexture, depth, 'attachment reuses graph depth');
   assert.strictEqual(h.graph.sceneTarget, sceneTarget, 'attachment does not replace the scene target');
@@ -118,24 +117,4 @@ test('graph warm-up includes atmospheric targets/programs and context cleanup ex
   h.dispose();
 });
 
-test('bloom detaches atmospheric depth without GPU disposal events after context loss', () => {
-  const h = fixture({ ao: false });
-  const bloom = createBloom(h.renderer, 800, 600);
-  bloom.attachAtmosphere(h.atmosphere);
-  const sceneTarget = bloom.contextLossResources().find(resource => resource.depthTexture?.name === 'Bloom:NOCTURNE:SceneDepth');
-  assert.ok(sceneTarget);
-  const composite = bloom.openingProgramMaterials().find(material => material.uniforms.uNocturneAtmosphere);
-  let disposalEvents = 0;
-  sceneTarget.addEventListener('dispose', () => { disposalEvents++; });
-  bloom.attachAtmosphere(null, { disposeGpu: false });
-  assert.equal(disposalEvents, 0);
-  assert.equal(sceneTarget.depthTexture, null);
-  assert.equal(composite.uniforms.uNocturneAtmosphere.value, 0);
-  assert.equal(composite.uniforms.tNocturneSceneDepth.value, null);
-  assert.equal(h.atmosphere.openingProgramMaterials().length, 1, 'compositor does not dispose the runtime-owned pass');
-  bloom.attachAtmosphere(h.atmosphere);
-  disposalEvents = 0;
-  bloom.attachAtmosphere(null);
-  assert.equal(disposalEvents, 1, 'live-context detach still rebuilds the scene attachment');
-  bloom.dispose(); h.dispose();
-});
+

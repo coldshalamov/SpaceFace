@@ -90,7 +90,7 @@ export async function runShipShot(SF) {
     } catch (err) { console.error('[shipShot] capture', name, 'failed', err); }
   };
 
-  video.bloom = true; if (state.render.bloom) state.render.bloom.setOptions && state.render.bloom.setOptions({ bloom: true });
+  video.bloom = true; if (state.render.renderGraph) state.render.renderGraph.setOptions({ bloom: true });
   await captureAt('kestrel_bloom_on', [34, 26, 34]);
   video.bloom = false;
   await captureAt('kestrel_bloom_off', [34, 26, 34]);

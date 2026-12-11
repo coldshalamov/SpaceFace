@@ -124,7 +124,6 @@ test('Photo exposure reaches the final post owners after held Nocturne exposure'
     scene, state: { render: { photoMode } }, renderer: { toneMappingExposure: 0.93 },
     _postFrameOptions: { time: 0 },
     _nocturne: { exposure: 0.93, flush() { writes.push(['nocturne']); } },
-    bloom: { setOptions(options) { writes.push(['bloom', options.exposure]); }, render() { return true; } },
     _renderGraph: {
       setOptions(options) { writes.push(['graph', options.exposure]); },
       render(graphScene, camera, frame, timers, origin, guard) {
@@ -139,13 +138,13 @@ test('Photo exposure reaches the final post owners after held Nocturne exposure'
   const bag = owner._postFrameOptions;
   renderer._renderPostRoute.call(owner, POST_PROCESS_ROUTE.GRAPH, scene, {});
   assert.equal(owner.renderer.toneMappingExposure, 1.85);
-  assert.deepEqual(writes, [['nocturne'], ['bloom', 1.85], ['graph', 1.85], ['graph draw']]);
+  assert.deepEqual(writes, [['nocturne'], ['graph', 1.85], ['graph draw']]);
   assert.equal(owner._nocturne.exposure, 0.93, 'Photo leaves held adaptation untouched');
   assert.equal(owner._postFrameOptions, bag, 'the existing frame options bag is reused');
 
   for (const [requested, expected] of [[99, 2.2], [-1, 0.35]]) {
     photoMode.exposure = requested;
-    renderer._renderPostRoute.call(owner, POST_PROCESS_ROUTE.BLOOM, scene, {});
+    renderer._renderPostRoute.call(owner, POST_PROCESS_ROUTE.GRAPH, scene, {});
     assert.equal(owner.renderer.toneMappingExposure, expected);
   }
 

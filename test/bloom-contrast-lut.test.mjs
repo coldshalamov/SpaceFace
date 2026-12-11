@@ -7,7 +7,7 @@ import {
   SPACE_POST_PRESENTATION_GLSL,
   buildContrastLutData,
   contrastShapedSquared,
-  createBloom,
+  
   sampleContrastLutData,
 } from '../src/render/bloom.js';
 import { LOOK_POST_UNIFORMS } from '../src/render/look.js';
@@ -188,58 +188,4 @@ test('contrast LUT uses portable RG8 encoding and stays within one final sRGB by
   assert.ok(maxByteError < 1, `max final sRGB error ${maxByteError} bytes`);
 });
 
-test('contrast LUT is opt-in, rebuilds on contrast changes, and fails closed without WebGL2', () => {
-  const renderer = rendererHarness();
-  const bloom = createBloom(renderer, 640, 360);
-  try {
-    let diag = bloom.diagnostics();
-    assert.equal(diag.contrastLutRequested, false);
-    assert.equal(diag.contrastLutEnabled, false);
-    assert.equal(diag.contrastLutFormat, null);
-    assert.equal(bloom.openingProgramMaterials()[1].defines?.SF_CONTRAST_LUT, undefined);
 
-    bloom.setContrastLutEnabled(true);
-    diag = bloom.diagnostics();
-    assert.equal(diag.contrastLutRequested, true);
-    assert.equal(diag.contrastLutEnabled, true);
-    assert.equal(diag.contrastLutFormat, CONTRAST_LUT_FORMAT);
-    assert.equal(diag.contrastLutSize, CONTRAST_LUT_SIZE);
-    assert.equal(bloom.openingProgramMaterials()[1].defines.SF_CONTRAST_LUT, 1);
-    const lutTexture = bloom.openingProgramMaterials()[1].uniforms.tLookContrastLut.value;
-    const stableVersion = lutTexture.version;
-    bloom.setContrastLutEnabled(true);
-    assert.equal(lutTexture.version, stableVersion, 'unchanged contrast must reuse the uploaded table');
-    const previousContrast = LOOK_POST_UNIFORMS.uLookContrast.value;
-    try {
-      LOOK_POST_UNIFORMS.uLookContrast.value = 1.08;
-      bloom.setContrastLutEnabled(true);
-      assert.ok(lutTexture.version > stableVersion, 'contrast change must refresh the table payload');
-    } finally {
-      LOOK_POST_UNIFORMS.uLookContrast.value = previousContrast;
-    }
-    bloom.setContrastLutEnabled(true);
-
-    const beforeRestore = lutTexture.version;
-    bloom.rebuild();
-    assert.equal(bloom.diagnostics().contrastLutEnabled, true);
-    assert.ok(lutTexture.version > beforeRestore, 'context rebuild must re-upload the retained LUT payload');
-    bloom.setOptions({ contrastLut: false });
-    diag = bloom.diagnostics();
-    assert.equal(diag.contrastLutEnabled, false);
-    assert.equal(diag.contrastLutSize, 0);
-    assert.equal(bloom.openingProgramMaterials()[1].defines?.SF_CONTRAST_LUT, undefined);
-  } finally {
-    bloom.dispose();
-  }
-
-  const webgl1 = createBloom(rendererHarness({ webgl2: false }), 320, 180);
-  try {
-    webgl1.setContrastLutEnabled(true);
-    const diag = webgl1.diagnostics();
-    assert.equal(diag.contrastLutRequested, true);
-    assert.equal(diag.contrastLutEnabled, false);
-    assert.equal(diag.contrastLutReason, 'webgl2-required');
-  } finally {
-    webgl1.dispose();
-  }
-});

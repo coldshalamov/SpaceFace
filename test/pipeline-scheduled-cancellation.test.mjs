@@ -58,7 +58,7 @@ test('scheduled pipeline cancellations remain consumer rejections without global
     assert.deepEqual(compiled, ['visible']);
     assert.equal(queued.tracker.pendingCount, 0);
 
-    // Native post-route compilation finishes after its renderer generation retires.
+    // Graph post-route compilation finishes after its renderer generation retires.
     let resolveCompile;
     let started;
     const compileStarted = new Promise((resolve) => { started = resolve; });
@@ -72,10 +72,10 @@ test('scheduled pipeline cancellations remain consumer rejections without global
       info: { programs: [] },
     };
     const owner = Object.assign(Object.create(renderSystem), {
-      state: { render: { admissionRunGeneration: 3 } }, renderer, bloom: null, _renderGraph: null,
+      state: { render: { admissionRunGeneration: 3 } }, renderer, _renderGraph: { sceneTarget: {} },
     });
     const native = resumedTracker(([subject]) => owner._compilePostRoute(
-      POST_PROCESS_ROUTE.NATIVE, subject, {}, {},
+      POST_PROCESS_ROUTE.GRAPH, subject, {}, {},
     ));
     const staleNative = native.tracker.compile({ name: 'native-subject' });
     native.release();

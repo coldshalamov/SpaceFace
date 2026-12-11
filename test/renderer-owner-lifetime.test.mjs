@@ -553,8 +553,7 @@ function postRouteOwner(compileImpl) {
   const owner = Object.assign(Object.create(renderSystem), {
     state: { render: { admissionRunGeneration: 3 } },
     renderer,
-    bloom: null,
-    _renderGraph: null,
+    _renderGraph: { sceneTarget: {} },
   });
   return { owner, compileCalls };
 }
@@ -562,14 +561,14 @@ function postRouteOwner(compileImpl) {
 test('a post-route compile rejects for a disposed owner and a retired generation', async () => {
   const healthy = postRouteOwner();
   await healthy.owner._compilePostRoute(
-    POST_PROCESS_ROUTE.NATIVE, {}, {}, {},
+    POST_PROCESS_ROUTE.GRAPH, {}, {}, {},
   );
-  assert.equal(healthy.compileCalls.length, 1, 'a live owner still compiles natively');
+  assert.equal(healthy.compileCalls.length, 1, 'a live owner still compiles for the graph target');
 
   const disposed = postRouteOwner();
   disposed.owner._rendererResourcesDisposed = true;
   await assert.rejects(
-    disposed.owner._compilePostRoute(POST_PROCESS_ROUTE.NATIVE, {}, {}, {}),
+    disposed.owner._compilePostRoute(POST_PROCESS_ROUTE.GRAPH, {}, {}, {}),
     (error) => error.name === 'AbortError',
   );
   assert.equal(disposed.compileCalls.length, 0,
@@ -578,13 +577,13 @@ test('a post-route compile rejects for a disposed owner and a retired generation
   const missing = postRouteOwner();
   missing.owner.renderer = null;
   await assert.rejects(
-    missing.owner._compilePostRoute(POST_PROCESS_ROUTE.NATIVE, {}, {}, {}),
+    missing.owner._compilePostRoute(POST_PROCESS_ROUTE.GRAPH, {}, {}, {}),
     (error) => error.name === 'AbortError',
   );
 
   const stalled = deferred();
   const midFlight = postRouteOwner(() => stalled.promise);
-  const compile = midFlight.owner._compilePostRoute(POST_PROCESS_ROUTE.NATIVE, {}, {}, {});
+  const compile = midFlight.owner._compilePostRoute(POST_PROCESS_ROUTE.GRAPH, {}, {}, {});
   await flushMicrotasks();
   assert.equal(midFlight.compileCalls.length, 1);
   midFlight.owner.state.render.admissionRunGeneration = 4;
@@ -1008,10 +1007,10 @@ test('post-route compiles are observed while cohort owners defer awaiting across
   try {
     const disposed = postRouteOwner();
     disposed.owner._rendererResourcesDisposed = true;
-    const early = disposed.owner._compilePostRoute(POST_PROCESS_ROUTE.NATIVE, {}, {}, {});
+    const early = disposed.owner._compilePostRoute(POST_PROCESS_ROUTE.GRAPH, {}, {}, {});
     const stalled = deferred();
     const fixture = postRouteOwner(() => stalled.promise);
-    const late = fixture.owner._compilePostRoute(POST_PROCESS_ROUTE.NATIVE, {}, {}, {});
+    const late = fixture.owner._compilePostRoute(POST_PROCESS_ROUTE.GRAPH, {}, {}, {});
     await flushMicrotasks();
     fixture.owner.state.render.admissionRunGeneration += 1;
     stalled.resolve('retired');
@@ -1034,7 +1033,7 @@ test('an observed background admission rejection stays off the global unhandledR
     const owner = postRouteOwner(() => stalled.promise);
     let observerCalls = 0;
     const compile = observePipelineAdmission(
-      owner.owner._compilePostRoute(POST_PROCESS_ROUTE.NATIVE, {}, {}, {}),
+      owner.owner._compilePostRoute(POST_PROCESS_ROUTE.GRAPH, {}, {}, {}),
       () => { observerCalls += 1; },
     );
     await flushMicrotasks();

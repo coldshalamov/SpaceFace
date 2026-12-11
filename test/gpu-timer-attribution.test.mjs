@@ -270,6 +270,4 @@ test('fixed High graph gets pass timers even after an adaptive profile armed the
   // save that opted into dynamic resolution still times the graph per pass.
   owner.state.settings.video.dynamicResolution = true;
   assert.equal(selectGpuDrawTimingPolicy(owner, POST_PROCESS_ROUTE.GRAPH), 'graph-passes');
-  assert.equal(selectGpuDrawTimingPolicy(owner, POST_PROCESS_ROUTE.BLOOM), 'bloom-passes');
-  assert.equal(selectGpuDrawTimingPolicy(owner, POST_PROCESS_ROUTE.NATIVE), 'frame-total');
 });

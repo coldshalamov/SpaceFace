@@ -100,7 +100,7 @@ function collectRenderOwner(render, playerId) {
   if (subjects?.[Symbol.iterator]) for (const subject of subjects) { if (pending.length >= 12) break; pending.push(node(subject)); }
   // These existing getters read JS closure values; neither enters a draw nor consults GL.
   const target = renderer.getRenderTarget?.();
-  const post = render.bloom?.diagnostics?.();
+  const post = render.renderGraph?.diagnostics?.();
   return { available: true, playerRoot: node(root), ancestors, playerNodes: nodes, materials, geometries,
     limits: { playerVisited: seen.size, playerNodeLimit: 128, playerTruncated: stack.length > 0 || dropped > 0,
       materialLimit: 16, geometryLimit: 16, sceneChildLimit: 64, sceneChildrenTruncated: children.length > 64,

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BoxGeometry, InstancedMesh, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Sprite, SpriteMaterial } from 'three';
 import { createDrawCensus, classifyDrawable, isDrawCensusQueryArmed } from '../src/render/frameStats.js';
-import { createBloom } from '../src/render/bloom.js';
+
 import { SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
 
 function fakeRenderer(autoReset = false) {
@@ -384,66 +384,4 @@ function censusRendererHarness(autoReset) {
   return renderer;
 }
 
-for (const autoReset of [true, false]) {
-  test(`one shared census covers both the bloom and render-graph routes (autoReset: ${autoReset})`, () => {
-    let preset = 'medium';
-    const drawCensus = createDrawCensus({ sampleEvery: 3, getPreset: () => preset });
-    const renderer = censusRendererHarness(autoReset);
-    const bloom = createBloom(renderer, 640, 360, {
-      getPreset: () => preset,
-      drawCensus,
-    });
-    const graph = new SpaceRenderGraph(renderer, { drawCensus, ao: true, bloom: true, bloomStrength: 1 });
-    graph.setSize(640, 360);
-    try {
-      const scene = new Scene();
-      const camera = realCam();
 
-      bloom.render(scene, camera);
-      assert.deepEqual(drawCensus.snapshot(), {}, 'an unarmed census keeps no books on either route');
-      drawCensus.arm();
-      bloom.render(scene, camera);
-      const medium = drawCensus.snapshot().medium;
-      assert.equal(medium.sampledFrames, 0, 'armed frame 1 of 3 never walks the scene');
-      for (const name of ['scene', 'bloom', 'composite']) {
-        assert.ok(medium.passes[name] && medium.passes[name].callsPerFrame > 0, `medium laps ${name}`);
-      }
-      if (autoReset) {
-        assert.equal(medium.passes.distortion, undefined, 'the skipped distortion pass is never falsely charged');
-      } else {
-        assert.ok(!(medium.passes.distortion && medium.passes.distortion.callsPerFrame > 0),
-          'a skipped distortion pass attributes zero calls');
-      }
-
-      preset = 'high';
-      assert.equal(typeof graph.render(scene, camera, {}), 'boolean');
-      const high = drawCensus.snapshot().high;
-      assert.equal(high.sampledFrames, 0, 'armed frame 2 of 3 never walks the scene');
-      assert.ok(high.passes.scene && high.passes.scene.callsPerFrame > 0, 'high laps scene');
-      assert.ok(high.passes.normal && high.passes.normal.callsPerFrame > 0, 'high laps normal');
-      assert.equal(high.passes.ao.callsPerFrame, 9, 'three ao quad draws of 3 calls each land in one lap group');
-      assert.equal(high.passes.bloom.callsPerFrame, 21, 'seven bloom pyramid draws land in one lap group');
-      assert.equal(high.passes.composite.callsPerFrame, 3);
-      assert.equal(high.frames, 1);
-
-      drawCensus.arm();
-      drawCensus.beginFrame(); drawCensus.beginFrame();
-      const walkScene = new Scene();
-      const frontMesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
-      frontMesh.userData.kind = 'ship';
-      frontMesh.position.set(0, 0, -5);
-      const behindMesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
-      behindMesh.userData.kind = 'ship';
-      behindMesh.position.set(0, 0, 5);
-      walkScene.add(frontMesh, behindMesh);
-      walkScene.updateMatrixWorld(true);
-      graph.render(walkScene, camera, {});
-      const walked = drawCensus.snapshot().high;
-      assert.equal(walked.sampledFrames, 1, 'the armed graph frame walks the scene once');
-      assert.equal(walked.categories.hull.draws, 1, 'only the in-front hull is counted');
-    } finally {
-      bloom.dispose();
-      graph.dispose();
-    }
-  });
-}

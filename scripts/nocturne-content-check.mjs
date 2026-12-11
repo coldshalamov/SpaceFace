@@ -51,7 +51,7 @@ body{margin:0;background:#010207;color:#9aacc0;font:11px/1.4 system-ui,sans-seri
 <div id="label"><b>NOCTURNE / CONTENT &amp; PHYSICAL SURFACES</b><br><span id="mode"></span><br>AUTHORING RIG · DEFAULT CHASE CAMERA · NO GAMEPLAY ACCEPTANCE</div>
 <script type="module">
 import * as THREE from 'three';
-import { createBloom } from '/src/render/bloom.js';
+import { SpaceRenderGraph } from '/src/render/post/spaceRenderGraph.js';
 import { createNocturneAtmosphere } from '/src/render/nocturne/atmosphere.js';
 import { NocturneRegistry } from '/src/render/nocturne/registry.js';
 import { NocturneDirector } from '/src/render/nocturne/director.js';
@@ -79,8 +79,8 @@ const director=new NocturneDirector(scene,{registry,renderer,pointCount:8,spotCo
 const content=new NocturneContent(registry);const headlights=new NocturneHeadlightSources(registry,{capacity:2});
 const atmosphere=createNocturneAtmosphere(renderer,width,height,{quality:'integrated'});
 atmosphere.setLights(director.slots.map(slot=>slot.light));
-const bloom=createBloom(renderer,width,height);bloom.attachAtmosphere(atmosphere);
-bloom.setOptions({bloom:false,exposure:.9,grain:0,vignette:0,grade:0,toe:0});window.nocturneContentPhase='prepare-post';await bloom.prepareResources();
+const bloom=new SpaceRenderGraph(renderer);bloom.setSize(width,height);bloom.attachAtmosphere(atmosphere);
+bloom.setOptions({bloom:false,exposure:.9,grain:0,vignette:0,grade:0,toe:0});window.nocturneContentPhase='prepare-post';await bloom.prepareResources({camera});
 window.nocturneContentPhase='build-fixtures';
 const membrane={toLocal(p,out){out.x=p.x;out.z=p.z;return out;}};
 const metal=new THREE.MeshStandardMaterial({color:0x687581,roughness:.42,metalness:.45});installIllustratedSurface(metal);

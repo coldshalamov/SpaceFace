@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { resolveHitstunLaw, signedHitSide } from '../../src/combat/impulseKernel.js';
 import { SHIPS } from '../../src/data/ships.js';
 import { loadAuthoredPart } from '../../src/render/assetLoader.js';
-import { createBloom } from '../../src/render/bloom.js';
+import { SpaceRenderGraph } from '../../src/render/post/spaceRenderGraph.js';
 import { lookupAsset } from '../../src/render/assetIndex.js';
 import { createShipMicroMotionTracker } from '../../src/render/shipMicroMotion.js';
 import { updateShipPitchPresentation } from '../../src/render/shipPitchPresentation.js';
@@ -54,7 +54,7 @@ const OWNERS = Object.freeze({
   tumblePose: 'src/render/shipPitchPresentation.js · updateShipPitchPresentation',
   tumbleLaw: 'src/combat/impulseKernel.js · resolveHitstunLaw',
   shieldResponse: 'src/render/weapons/shieldBubblePresentation.js · updateEntityShieldBubblePresentation',
-  bloom: 'src/render/bloom.js · createBloom',
+  bloom: 'src/render/post/spaceRenderGraph.js · SpaceRenderGraph',
   assets: 'src/render/assetLoader.js · loadAuthoredPart (release GLBs)',
 });
 
@@ -241,8 +241,8 @@ export async function bootCombatFeelBench({ canvas, statusElement, errorElement 
   rim.position.set(60, 40, 32);
   scene.add(rim);
   addStarfield(scene, 0x9e3779b9 ^ seed);
-  const bloom = createBloom(renderer, globalThis.innerWidth, globalThis.innerHeight);
-  bloom.enabled = true;
+  const bloom = new SpaceRenderGraph(renderer);
+  bloom.setSize(globalThis.innerWidth, globalThis.innerHeight);
 
   const ownerDef = OWNER_DEF || { id: OWNER_SHIP_ID, hull: 140, shield: 55, mass: 18, collisionRadius: 14 };
   const targetDef = TARGET_DEF || { id: TARGET_SHIP_ID, hull: 150, shield: 110, mass: 16, collisionRadius: 14 };
@@ -350,7 +350,7 @@ export async function bootCombatFeelBench({ canvas, statusElement, errorElement 
     settings: makeSettings(),
     render: {
       camera,
-      bloom,
+      renderGraph: bloom,
       scene,
       meshes: new Map([[OWNER_ID, ownerRoot], [TARGET_ID, targetRoot]]),
     },

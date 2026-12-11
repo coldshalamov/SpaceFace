@@ -17,7 +17,7 @@ export function captureSmoothWorldFrame(halfFloatType, page = window) {
         let sceneRgbPeakHalf = null;
         let sceneTextureType = null;
         try {
-          const target = owner.bloom?.contextLossResources().find(resource => resource.isWebGLRenderTarget && resource.depthTexture);
+          const target = owner._renderGraph?.sceneTarget;
           sceneTextureType = target?.texture?.type ?? null;
           if (target?.isWebGLRenderTarget && target.texture.type === halfFloatType) {
             const scene = new Uint16Array(4 * 16 * 16);

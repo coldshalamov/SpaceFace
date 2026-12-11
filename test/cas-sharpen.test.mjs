@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { createBloom } from '../src/render/bloom.js';
+
 import {
   CAS_FRAG,
   CAS_SHARPNESS,
@@ -73,36 +73,7 @@ test('FXAA gate: native single-sampled frames anti-alias, below-res and MSAA fra
   assert.equal(createCasUniforms().uFxaa.value, false, 'CAS-only callers default to the CAS half');
 });
 
-test('an MSAA scene target retires FXAA: native composite presents straight to screen', () => {
-  // A WebGL2 context that proves a 4-sample scene target complete (probeMultisampleSceneTarget).
-  const gl = { FRAMEBUFFER: 1, FRAMEBUFFER_COMPLETE: 1, checkFramebufferStatus: () => 1 };
-  let target = null;
-  const draws = [];
-  const renderer = {
-    capabilities: { isWebGL2: true, maxSamples: 4 },
-    autoClear: true,
-    getContext: () => gl,
-    initRenderTarget() {},
-    getRenderTarget: () => target,
-    setRenderTarget(value) { target = value; },
-    setViewport() {}, getViewport(out) { return out.set(0, 0, 640, 360); },
-    setScissor() {}, getScissor(out) { return out.set(0, 0, 640, 360); },
-    setScissorTest() {}, getScissorTest() { return false; },
-    clear() {},
-    render() { draws.push(target); },
-  };
-  // High is the one preset row whose post-chain plan leaves scene samples unclamped.
-  const bloom = createBloom(renderer, 640, 360, { sceneSamples: 4, getPreset: () => 'high' });
-  try {
-    assert.equal(bloom.diagnostics().sceneSamples, 4, 'the probe admits the requested MSAA scene target');
-    bloom.setSize(640, 360, 640, 360);
-    assert.equal(bloom.diagnostics().fxaaActive, false, 'scene samples above 0 skip FXAA');
-    assert.equal(bloom.diagnostics().presentMode, 'direct');
-    bloom.render({ kind: 'scene' }, { kind: 'camera' });
-    assert.equal(draws.at(-1), null, 'composite is the last draw, straight to screen');
-    assert.equal(bloom.diagnostics().passFamilies.fxaa, 0);
-  } finally { bloom.dispose(); }
-});
+
 
 test('CAS fragment shader embeds the vendored AMD headers byte-for-byte — the filter is not rewritten', () => {
   // The generated module must match a fresh regen of the vendor headers (drift check).
@@ -179,126 +150,10 @@ test('applyCasSetup matches the ffx_cas.h CasSetup contract', () => {
   assert.equal(CAS_SHARPNESS, 0, 'shipping sharpness is AMD default');
 });
 
-test('below-res bloom frame runs composite into rtPost then CasFilter to screen', () => {
-  const harness = rendererHarness();
-  const bloom = createBloom(harness.renderer, 640, 360);
-  try {
-    // The halo pyramid's depth belongs to the look owner (tier 2 is the wide neon pyramid); this
-    // pins where the composite lands and that CAS runs once after it, around whatever depth ships.
-    const halo = (events) => events.filter((e) => e.startsWith('render:quad:')
-      && e !== 'render:quad:640x360' && e !== 'render:quad:screen');
-    // Below-res: 640x360 buffer on a 1280x720 display footprint.
-    bloom.setSize(640, 360, 1280, 720);
-    assert.equal(bloom.diagnostics().casSharpenActive, true);
-    bloom.render({ kind: 'scene' }, { kind: 'camera' });
-    const renders = harness.events.filter((e) => e.startsWith('render:'));
-    const pyramid = halo(renders);
-    assert.ok(pyramid.length >= 2, 'the bloom pyramid still runs below the composite');
-    assert.deepEqual(renders, [
-      'render:scene:640x360',
-      ...pyramid,
-      'render:quad:640x360', // composite presents into rtPost instead of screen
-      'render:quad:screen',  // CasFilter sharpens rtPost onto the canvas
-    ]);
-    assert.equal(bloom.diagnostics().passFamilies.cas, 1);
 
-    // Full-res: CAS retires, but the same present pass now runs FXAA — composite lands in
-    // rtPost at buffer size and the present material anti-aliases it onto the canvas.
-    harness.events.length = 0;
-    bloom.setSize(640, 360, 640, 360);
-    assert.equal(bloom.diagnostics().casSharpenActive, false);
-    assert.equal(bloom.diagnostics().fxaaActive, true);
-    assert.equal(bloom.diagnostics().presentMode, 'fxaa');
-    bloom.render({ kind: 'scene' }, { kind: 'camera' });
-    assert.deepEqual(harness.events.filter((e) => e.startsWith('render:')), [
-      'render:scene:640x360',
-      ...pyramid,
-      'render:quad:640x360',
-      'render:quad:screen',
-    ]);
-    assert.equal(bloom.diagnostics().passFamilies.cas, 0);
-    assert.equal(bloom.diagnostics().passFamilies.fxaa, 1);
-    assert.equal(bloom.openingProgramMaterials()[2].uniforms.uFxaa.value, true);
-  } finally {
-    bloom.dispose();
-  }
-});
 
-test('a frame returning to full resolution drops the CAS pass without losing rtPost on rebuild', () => {
-  const harness = rendererHarness();
-  const bloom = createBloom(harness.renderer, 640, 360);
-  try {
-    bloom.setSize(640, 360, 1280, 720);
-    bloom.render({ kind: 'scene' }, { kind: 'camera' });
-    // Dynamic-res recovery: back to full res mid-session.
-    bloom.setSize(640, 360, 640, 360);
-    bloom.render({ kind: 'scene' }, { kind: 'camera' });
-    const tail = harness.events.filter((e) => e.startsWith('render:')).slice(-1)[0];
-    assert.equal(tail, 'render:quad:screen', 'at full res the present pass is FXAA, still ending on screen');
-    // Context restore while active re-arms the post target at the current size.
-    bloom.setSize(640, 360, 1280, 720);
-    bloom.rebuild();
-    bloom.render({ kind: 'scene' }, { kind: 'camera' });
-    const last2 = harness.events.filter((e) => e.startsWith('render:')).slice(-2);
-    assert.deepEqual(last2, ['render:quad:640x360', 'render:quad:screen']);
-  } finally {
-    bloom.dispose();
-  }
-});
 
-test('opening preparation links every composite output variant before full-res and CAS presentation', async () => {
-  for (const belowDisplayResolution of [false, true]) {
-    const { renderer } = rendererHarness();
-    const programs = new Map();
-    let links = 0;
-    const link = (scene) => {
-      const material = scene.children?.[0]?.material;
-      if (!material) return;
-      // Three's program key includes the target output color space: ordinary offscreen targets
-      // use working space, while the default framebuffer uses renderer.outputColorSpace.
-      const space = renderer.getRenderTarget() ? 'working' : 'canvas';
-      let variants = programs.get(material);
-      if (!variants) programs.set(material, variants = new Set());
-      if (!variants.has(space)) { variants.add(space); links += 1; }
-    };
-    renderer.initRenderTarget = () => {};
-    renderer.compile = link;
-    const render = renderer.render;
-    renderer.render = (scene, camera) => { link(scene); render(scene, camera); };
-    const bloom = createBloom(renderer, 640, 360);
-    try {
-      bloom.setSize(640, 360, belowDisplayResolution ? 1280 : 640, belowDisplayResolution ? 720 : 360);
-      await bloom.prepareResources();
-      const composite = bloom.openingProgramMaterials()[1];
-      assert.equal(programs.get(composite).has('canvas'), true);
-      assert.equal(programs.get(composite).has('working'), true,
-        'the reserved CAS target prepares the offscreen variant before the first Auto reduction');
-      const warmedLinks = links;
-      bloom.render({ kind: 'scene' }, { kind: 'camera' });
-      assert.equal(links, warmedLinks, 'the first real composite/CAS pass must not link another program');
-    } finally {
-      bloom.dispose();
-    }
-  }
-});
 
-test('a failed CAS composite warm restores the exact prior renderer target', async () => {
-  const { renderer } = rendererHarness();
-  renderer.initRenderTarget = () => {};
-  const bloom = createBloom(renderer, 640, 360);
-  try {
-    bloom.setSize(640, 360, 1280, 720);
-    const composite = bloom.openingProgramMaterials()[1];
-    renderer.compile = (scene) => {
-      if (scene.children[0].material === composite && renderer.getRenderTarget()) {
-        throw new Error('CAS intermediate compile failed');
-      }
-    };
-    const priorTarget = { name: 'pre-existing-render-target' };
-    renderer.setRenderTarget(priorTarget);
-    await assert.rejects(bloom.prepareResources(), /CAS intermediate compile failed/);
-    assert.strictEqual(renderer.getRenderTarget(), priorTarget);
-  } finally {
-    bloom.dispose();
-  }
-});
+
+
+

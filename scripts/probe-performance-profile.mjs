@@ -1279,7 +1279,7 @@ async function runDiagnosticVariants(cdp) {
         const sf = window.SF || null;
         const state = sf && sf.state;
         const video = state && state.settings && state.settings.video;
-        const bloom = state && state.render && state.render.bloom;
+        const bloom = state && state.render && state.render.renderGraph;
         if (!state || !video) return { applied: false };
         window.__SF_PERF_VARIANT_RESTORE__ = window.__SF_PERF_VARIANT_RESTORE__ || {};
         window.__SF_PERF_VARIANT_RESTORE__.bloom = video.bloom;
@@ -1290,7 +1290,7 @@ async function runDiagnosticVariants(cdp) {
       restore: `(() => {
         const state = window.SF && window.SF.state;
         const video = state && state.settings && state.settings.video;
-        const bloom = state && state.render && state.render.bloom;
+        const bloom = state && state.render && state.render.renderGraph;
         const saved = window.__SF_PERF_VARIANT_RESTORE__ || {};
         if (video && saved.bloom !== undefined) video.bloom = saved.bloom;
         if (bloom && typeof bloom.setOptions === 'function') bloom.setOptions({ bloom: video ? video.bloom : true });
@@ -1303,13 +1303,13 @@ async function runDiagnosticVariants(cdp) {
       apply: `(() => {
         const sf = window.SF || null;
         const state = sf && sf.state;
-        const bloom = state && state.render && state.render.bloom;
+        const bloom = state && state.render && state.render.renderGraph;
         if (!bloom || typeof bloom.setOptions !== 'function') return { applied: false, reason: 'bloom_missing' };
         bloom.setOptions({ grain: 0, vignette: 0, grade: 0 });
         return { applied: true };
       })()`,
       restore: `(() => {
-        const bloom = window.SF && window.SF.state && window.SF.state.render && window.SF.state.render.bloom;
+        const bloom = window.SF && window.SF.state && window.SF.state.render && window.SF.state.render.renderGraph;
         if (bloom && typeof bloom.setOptions === 'function') bloom.setOptions({ grain: 0.35, vignette: 0.85, grade: 0.55 });
         return { restored: true };
       })()`,
@@ -1320,35 +1320,15 @@ async function runDiagnosticVariants(cdp) {
       apply: `(() => {
         const sf = window.SF || null;
         const state = sf && sf.state;
-        const bloom = state && state.render && state.render.bloom;
+        const bloom = state && state.render && state.render.renderGraph;
         if (!bloom || typeof bloom.setOptions !== 'function') return { applied: false, reason: 'bloom_missing' };
         bloom.setOptions({ grain: 0 });
         return { applied: true };
       })()`,
       restore: `(() => {
-        const bloom = window.SF && window.SF.state && window.SF.state.render && window.SF.state.render.bloom;
+        const bloom = window.SF && window.SF.state && window.SF.state.render && window.SF.state.render.renderGraph;
         if (bloom && typeof bloom.setOptions === 'function') bloom.setOptions({ grain: 0.35 });
         return { restored: true };
-      })()`,
-    },
-    {
-      name: 'render-graph-on-diagnostic',
-      note: 'Diagnostic only: routes through the authored render graph to compare post pipelines; not a settings/default change.',
-      apply: `(() => {
-        const state = window.SF && window.SF.state;
-        const video = state && state.settings && state.settings.video;
-        if (!state || !video) return { applied: false };
-        window.__SF_PERF_VARIANT_RESTORE__ = window.__SF_PERF_VARIANT_RESTORE__ || {};
-        window.__SF_PERF_VARIANT_RESTORE__.renderGraph = video.renderGraph;
-        video.renderGraph = true;
-        return { applied: true, renderGraph: video.renderGraph };
-      })()`,
-      restore: `(() => {
-        const state = window.SF && window.SF.state;
-        const video = state && state.settings && state.settings.video;
-        const saved = window.__SF_PERF_VARIANT_RESTORE__ || {};
-        if (video && saved.renderGraph !== undefined) video.renderGraph = saved.renderGraph;
-        return { restored: true, renderGraph: video && video.renderGraph };
       })()`,
     },
     {
@@ -1980,7 +1960,6 @@ function classifyBottleneck({ rafFrameP95, diagnosticFrameP95, phaseP95, callbac
   const bloomOff = variants.get('bloom-off-straight-render');
   const bloomPostGradeOff = variants.get('bloom-post-grade-off');
   const bloomGrainOff = variants.get('bloom-grain-off');
-  const renderGraphOn = variants.get('render-graph-on-diagnostic');
   const simPausedBloomOff = variants.get('sim-paused-bloom-off');
   const evidence = [
     diagnosisMetric('baseline.raf.p95', rafFrameP95, 'real browser requestAnimationFrame p95'),
@@ -2013,7 +1992,6 @@ function classifyBottleneck({ rafFrameP95, diagnosticFrameP95, phaseP95, callbac
     variantMetric(bloomOff, 'bloom-off.raf.p95', 'rAF p95 when bloom is stripped diagnostically'),
     variantMetric(bloomPostGradeOff, 'bloom-post-grade-off.raf.p95', 'rAF p95 when bloom remains enabled but grade/vignette/grain are stripped diagnostically'),
     variantMetric(bloomGrainOff, 'bloom-grain-off.raf.p95', 'rAF p95 when bloom remains enabled but grain is stripped diagnostically'),
-    variantMetric(renderGraphOn, 'render-graph-on.raf.p95', 'rAF p95 when the authored render graph is enabled diagnostically'),
     variantMetric(simPausedBloomOff, 'sim-paused-bloom-off.raf.p95', 'rAF p95 when simulation is paused and bloom is stripped diagnostically'),
   ].filter(Boolean);
 
@@ -2040,7 +2018,6 @@ function classifyBottleneck({ rafFrameP95, diagnosticFrameP95, phaseP95, callbac
   const bloomOffP95 = variantFrameP95(bloomOff);
   const bloomPostGradeOffP95 = variantFrameP95(bloomPostGradeOff);
   const bloomGrainOffP95 = variantFrameP95(bloomGrainOff);
-  const renderGraphOnP95 = variantFrameP95(renderGraphOn);
   const simPausedBloomOffP95 = variantFrameP95(simPausedBloomOff);
   const materialKeys = sceneStats && sceneStats.visibleMaterialKeyCount;
   const shedBacklogFrames = loopDiagnostic(finalSample, 'shedBacklogFrames');
@@ -2169,14 +2146,6 @@ function classifyBottleneck({ rafFrameP95, diagnosticFrameP95, phaseP95, callbac
   ) {
     labels.push('post-composite-shader-secondary');
     nextContracts.push('Keep the cinematic grade reachable, but simplify the full-screen composite shader or move expensive grain/grade work into a cheaper lookup path.');
-  }
-  if (
-    Number.isFinite(renderGraphOnP95)
-    && Number.isFinite(rafFrameP95)
-    && renderGraphOnP95 < rafFrameP95 - 5
-  ) {
-    labels.push('render-graph-candidate');
-    nextContracts.push('If the render graph wins consistently, promote one maintained post path instead of shipping parallel bloom/renderGraph implementations with different defaults.');
   }
 
   if (!labels.length && Number.isFinite(rafFrameP95) && rafFrameP95 > FRAME_FLOOR_MS) {

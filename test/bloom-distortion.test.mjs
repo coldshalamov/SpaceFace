@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { createBloom } from '../src/render/bloom.js';
+
 import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
 import { activeWeaponRenderGraph, weaponPresenterDepthTexture } from '../src/render/vfx.js';
 
@@ -33,108 +33,11 @@ function activate(field) {
   field.update(0);
 }
 
-test('default bloom has no distortion target or draw without an attached producer', () => {
-  const h = harness();
-  const bloom = createBloom(h.renderer, 640, 360);
-  try {
-    const resources = bloom.contextLossResources();
-    assert.ok(resources.some((resource) => resource?.isBufferGeometry
-      && resource.name === 'SF_Bloom_SharedFullscreenQuad'),
-    'the off-scene fullscreen geometry participates in context-loss cleanup');
-    for (const material of bloom.openingProgramMaterials()) {
-      assert.ok(resources.includes(material), 'every off-scene post material participates in cleanup');
-    }
-    bloom.render(new THREE.Scene(), new THREE.PerspectiveCamera());
-    // scene + the four-level halo pyramid (1/2, 1/4, 1/8, 1/16) + composite.
-    assert.equal(h.draws.length, 9, 'the existing scene/pyramid/upsample/composite cost is unchanged');
-    assert.equal(bloom.diagnostics().renderTargetCount, 5);
-    assert.equal(bloom.diagnostics().distortionAttached, false);
-    assert.equal(bloom.diagnostics().passFamilies.distortion, 0);
-    assert.equal(h.draws.at(-1).distortion, 0, 'the idle shader skips displacement texture sampling');
-  } finally { bloom.dispose(); }
-});
 
-test('native weapon and Well producers share one default-route target, then sleep at expiry', () => {
-  const h = harness();
-  const bloom = createBloom(h.renderer, 640, 360);
-  const presenter = new WeaponVfxPresenter({ scene: new THREE.Scene() });
-  const camera = new THREE.PerspectiveCamera();
-  try {
-    presenter.attachGraph(bloom);
-    const target = bloom.contextLossResources().find((rt) => rt.texture.name === 'Bloom:Distortion');
-    assert.ok(target);
-    bloom.render(new THREE.Scene(), camera);
-    assert.equal(h.draws.length, 9, 'attached idle pools add no draw');
-    activate(presenter.distortion);
-    activate(presenter.wellDistortion);
-    h.draws.length = 0;
-    bloom.render(new THREE.Scene(), camera);
-    assert.deepEqual(h.draws.filter((draw) => draw.target === target).map((draw) => draw.scene),
-      [presenter.distortion.scene, presenter.wellDistortion.scene]);
-    assert.equal(bloom.diagnostics().passFamilies.distortion, 1);
-    assert.equal(bloom.diagnostics().passFamilies.distortionProducers, 2);
-    assert.equal(h.draws.at(-1).texture, target.texture);
-    assert.equal(h.draws.at(-1).distortion, 1);
-    const clear = h.clears.find((entry) => entry.target === target);
-    assert.deepEqual(clear.color.toArray(), [0, 0, 0]);
-    assert.equal(target.texture.type, THREE.HalfFloatType, 'signed offsets preserve the 12 px bound without 8 bit quantization');
-    assert.equal(clear.alpha, 0);
-    assert.equal(h.color.getHex(), 0x102030);
-    assert.equal(h.alpha, 0.75);
-    assert.equal(h.renderer.autoClear, true);
-    assert.equal(h.renderer.getRenderTarget(), null);
-    const composite = bloom.openingProgramMaterials().find((mat) => mat.uniforms.uDistortion);
-    assert.equal(composite.uniforms.tDistortion.value, null, 'no cross-frame framebuffer feedback binding');
 
-    bloom.enabled = false;
-    h.draws.length = 0;
-    bloom.render(new THREE.Scene(), camera);
-    assert.equal(h.draws.length, 4, 'bloom-off keeps scene, two live producer draws and composite');
-    assert.equal(bloom.diagnostics().bloomPasses, 0);
-    assert.equal(h.draws.at(-1).distortion, 1, 'glow control does not disable weapon refraction');
-    presenter.distortion.update(1);
-    presenter.wellDistortion.update(1);
-    h.draws.length = 0;
-    bloom.render(new THREE.Scene(), camera);
-    assert.equal(h.draws.length, 2);
-    assert.equal(h.draws.at(-1).distortion, 0, 'expired vectors cannot ghost into later frames');
-    assert.equal(bloom.contextLossResources().find((rt) => rt.texture.name === 'Bloom:Distortion'), target,
-      'active and idle frames never allocate a replacement target');
-  } finally { presenter.dispose(); bloom.dispose(); }
-});
 
-test('distortion participates in opening admission, resize, context rebuild and disposal', async () => {
-  const h = harness();
-  const bloom = createBloom(h.renderer, 800, 600);
-  const producer = { hasLive: false, scene: new THREE.Scene() };
-  const producers = [producer];
-  try {
-    bloom.attachDistortionProducers(producers);
-    const first = bloom.contextLossResources().find((rt) => rt.texture.name === 'Bloom:Distortion');
-    let firstDisposed = 0;
-    first.addEventListener('dispose', () => firstDisposed++);
-    bloom.attachDistortionProducers(producers);
-    await bloom.prepareResources();
-    assert.ok(h.initialized.includes(first), 'target is admitted during loading, before the first shot');
-    bloom.setSize(1024, 768);
-    // Post-chain plan (fh2-perf-bloom-size-table): a bare compositor resolves to the Balanced row,
-    // whose distortion divisor is 4 — a quarter target (256x192), not the historical half.
-    assert.equal(first.width, 256);
-    assert.equal(first.height, 192);
-    const afterResize = firstDisposed;
-    bloom.rebuild();
-    assert.equal(firstDisposed, afterResize + 1);
-    const rebuilt = bloom.contextLossResources().find((rt) => rt.texture.name === 'Bloom:Distortion');
-    assert.notEqual(rebuilt, first);
-    assert.deepEqual([rebuilt.width, rebuilt.height], [256, 192]);
-    let rebuiltDisposed = 0;
-    rebuilt.addEventListener('dispose', () => rebuiltDisposed++);
-    bloom.attachDistortionProducers(null);
-    assert.equal(rebuiltDisposed, 1);
-    assert.equal(bloom.diagnostics().distortionAttached, false);
-    assert.equal(bloom.contextLossResources().includes(rebuilt), false);
-  } finally { bloom.dispose(); }
-});
+
+
 
 test('weapon presenter attaches to the flight graph regardless of the old setting', () => {
   const graph = { producers: null, attachDistortionProducers(value) { this.producers = value; } };

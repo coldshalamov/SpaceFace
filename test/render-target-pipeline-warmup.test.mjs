@@ -6,7 +6,7 @@ import * as THREE from 'three';
 
 import {
   compileScenePipelinesForRenderTarget,
-  createBloom,
+  
   warmScenePipelinesForRenderTarget,
 } from '../src/render/bloom.js';
 import {
@@ -250,94 +250,11 @@ test('covered graph warm-up keeps native visibility and off-camera casters on th
   }
 });
 
-test('bloom instance exposes the loading warm-up contract used by renderer admission', async () => {
-  const targets = [];
-  const compileTargets = [];
-  let activeTarget = null;
-  const renderer = {
-    capabilities: { isWebGL2: false, maxSamples: 0 },
-    autoClear: true,
-    getRenderTarget: () => activeTarget,
-    setRenderTarget: (target) => { activeTarget = target; targets.push(target); },
-    render() {},
-    async compileAsync() { compileTargets.push(activeTarget); },
-    info: { programs: [] },
-  };
-  const bloom = createBloom(renderer, 64, 64);
-  const scene = new THREE.Scene();
-  const subject = new THREE.Group();
 
-  const result = await bloom.warmScenePipelines(subject, new THREE.PerspectiveCamera(), scene);
 
-  assert.equal(result.skipped, false);
-  assert.equal(result.mode, 'forced-render');
-  assert.equal(subject.parent, null);
-  assert.ok(targets.some(Boolean), 'warm-up selects the bloom HDR scene target');
-  const compileResult = await bloom.compileScenePipelines(
-    subject, new THREE.PerspectiveCamera(), scene,
-  );
-  assert.equal(compileResult.skipped, false);
-  assert.strictEqual(compileTargets[0], bloomRenderTargets(bloom)[0],
-    'the wrapper compile seam selects its exact HDR scene target');
-  assert.strictEqual(activeTarget, null, 'the wrapper restores the prior screen target');
-  assert.equal(bloomRenderTargets(bloom).length, bloom.diagnostics().renderTargetCount,
-    'context loss exposes every bloom render target before rebuild/resize can dispose it');
-  bloom.dispose();
-});
 
-test('bloom resource preparation submits its private fullscreen geometry before opening receipt capture', async () => {
-  const initializedTargets = [];
-  const renders = [];
-  const priorTarget = { name: 'existing offscreen target' };
-  let activeTarget = priorTarget;
-  const renderer = {
-    capabilities: { isWebGL2: false, maxSamples: 0 },
-    autoClear: true,
-    getRenderTarget: () => activeTarget,
-    setRenderTarget: (target) => { activeTarget = target; },
-    initRenderTarget: (target) => { initializedTargets.push(target); },
-    compile() {},
-    render(scene, camera) { renders.push({ scene, camera, target: activeTarget }); },
-  };
-  const bloom = createBloom(renderer, 64, 64);
 
-  const result = await bloom.prepareResources();
 
-  assert.equal(result.skipped, false);
-  assert.equal(initializedTargets.length, bloomRenderTargets(bloom).length);
-  assert.equal(renders.length, 1, 'one private offscreen quad submission admits its geometry');
-  assert.strictEqual(renders[0].target, bloomRenderTargets(bloom)[1],
-    'the admission draw stays on the initialized first bloom target');
-  assert.strictEqual(activeTarget, priorTarget, 'resource preparation restores the prior target');
-  bloom.dispose();
-});
-
-test('bloom resource preparation links every opening post material, CAS included', async () => {
-  // The opening submission gate refuses the first picture until every openingProgramMaterials()
-  // entry holds a program. The CAS sharpen material was listed but never compiled, so each New
-  // Game waited out the gate's 15 s failsafe ('post:2:unprepared-material').
-  const compiled = [];
-  let activeTarget = null;
-  const renderer = {
-    capabilities: { isWebGL2: true, maxSamples: 0 },
-    autoClear: true,
-    getRenderTarget: () => activeTarget,
-    setRenderTarget: (target) => { activeTarget = target; },
-    initRenderTarget() {},
-    compile(scene) {
-      scene.traverse((object) => { if (object.material) compiled.push(object.material); });
-    },
-    render() {},
-  };
-  const bloom = createBloom(renderer, 64, 64);
-  await bloom.prepareResources();
-  const opening = bloom.openingProgramMaterials();
-  assert.ok(opening.length >= 3, 'downsample, composite and CAS are opening post materials');
-  for (const [index, material] of opening.entries()) {
-    assert.ok(compiled.includes(material), `opening post material ${index} must be compiled during preparation`);
-  }
-  bloom.dispose();
-});
 
 test('render graph exposes every off-scene target to context-loss cleanup', () => {
   const renderer = {
@@ -475,178 +392,15 @@ test('render graph owns one clamped scene scale and reallocates when only that s
   graph.dispose();
 });
 
-test('one post-route dispatcher keeps warm-up and opening frames on canonical presentation', () => {
-  const cases = [];
-  for (const renderGraph of [false, true]) {
-    for (const bloom of [false, true]) {
-      for (const bloomStrength of [0, 0.52]) {
-        cases.push({ renderGraph, bloom, bloomStrength });
-      }
-    }
-  }
 
-  for (const options of cases) {
-    const harness = createPostRouteHarness(options);
-    const expectedRoute = options.renderGraph
-      ? POST_PROCESS_ROUTE.GRAPH
-      : POST_PROCESS_ROUTE.BLOOM;
 
-    harness.owner._warmPostProcess(harness.scene, harness.camera);
-    assert.deepEqual(harness.renderCalls.map((call) => call.route), [expectedRoute],
-      `warm route for ${JSON.stringify(options)}`);
-    assert.strictEqual(harness.renderCalls[0].scene, harness.scene);
-    assert.strictEqual(harness.renderCalls[0].camera, harness.camera);
-    if (expectedRoute === POST_PROCESS_ROUTE.GRAPH) {
-      assert.equal(harness.renderCalls[0].frame.time, 19);
-    }
 
-    harness.renderCalls.length = 0;
-    harness.owner._renderOpeningPostFrame(harness.scene, harness.camera);
-    assert.deepEqual(harness.renderCalls.map((call) => call.route), [expectedRoute],
-      `opening route for ${JSON.stringify(options)}`);
-  }
 
-  const graphFailure = createPostRouteHarness({
-    renderGraph: true,
-    graphAvailable: false,
-    bloom: false,
-    bloomStrength: 0,
-  });
-  graphFailure.owner._warmPostProcess(graphFailure.scene, graphFailure.camera);
-  assert.deepEqual(graphFailure.renderCalls.map((call) => call.route), [POST_PROCESS_ROUTE.BLOOM],
-    'a failed optional graph falls back to the HDR bloom wrapper, not the native screen target');
 
-  const noPostProcessor = createPostRouteHarness({ bloomAvailable: false });
-  assert.equal(noPostProcessor.owner._selectPostRoute(), POST_PROCESS_ROUTE.NATIVE);
-  noPostProcessor.owner._renderOpeningPostFrame(noPostProcessor.scene, noPostProcessor.camera);
-  assert.deepEqual(noPostProcessor.renderCalls.map((call) => call.route), [POST_PROCESS_ROUTE.NATIVE]);
-  assert.equal(noPostProcessor.owner._postNativeFallbackReason, 'post-processor-unavailable');
 
-  const lostContext = createPostRouteHarness({ renderGraph: true, contextLost: true });
-  assert.equal(lostContext.owner._selectPostRoute(), POST_PROCESS_ROUTE.NATIVE);
-  assert.equal(lostContext.owner._warmPostProcess(lostContext.scene, lostContext.camera), false);
-  assert.deepEqual(lostContext.renderCalls, [], 'context loss selects the fallback but submits no unsafe draw');
-});
 
-test('post-route color touches use the selected graph, bloom, or screen target', () => {
-  for (const [options, expectedRoute] of [
-    [{ renderGraph: true }, POST_PROCESS_ROUTE.GRAPH],
-    [{ renderGraph: true, graphAvailable: false }, POST_PROCESS_ROUTE.BLOOM],
-    [{ bloomAvailable: false }, POST_PROCESS_ROUTE.NATIVE],
-  ]) {
-    const fixture = createPostRouteHarness(options);
-    const { owner } = fixture;
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera();
-    const subject = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
-    scene.add(subject);
-    const touches = [];
-    owner.renderer.render = () => { touches.push(fixture.activeTarget()); };
-    if (owner.bloom) owner.bloom.touchScenePipelines = (...args) => touches.push(args);
-    const route = owner._selectPostRoute();
-    assert.equal(route, expectedRoute);
-    const touchOptions = {};
-    try {
-      owner._touchPostRoute(route, subject, camera, scene, touchOptions);
-      if (route === POST_PROCESS_ROUTE.BLOOM) {
-        assert.deepEqual(touches, [[subject, camera, scene, touchOptions]]);
-      } else {
-        assert.deepEqual(touches, [route === POST_PROCESS_ROUTE.GRAPH ? fixture.graphTarget : null]);
-      }
-      assert.equal(fixture.activeTarget(), fixture.previousTarget);
-    } finally {
-      subject.geometry.dispose();
-      subject.material.dispose();
-    }
-  }
-});
 
-test('fixed resolution keeps the requested graph, with a simpler software route', () => {
-  const legacy = createPostRouteHarness({ renderGraph: true });
-  Object.assign(legacy.owner.state.settings.video, { qualityMode: 'auto', dynamicResolution: true, renderScale: 0.75 });
-  assert.equal(legacy.owner._selectPostRoute(), POST_PROCESS_ROUTE.GRAPH);
-  assert.equal(legacy.owner._worldGraphOptions().renderScale, 1, 'world graph uses the selected raster once');
 
-  const diagnosticSubRect = createPostRouteHarness({ renderGraph: true });
-  diagnosticSubRect.owner.state.render.dynResScale = 0.75;
-  assert.equal(diagnosticSubRect.owner._selectPostRoute(), POST_PROCESS_ROUTE.BLOOM,
-    'explicit source sub-rect probing uses bloom');
-
-  const softwareUser = createPostRouteHarness({ renderGraph: true });
-  softwareUser.owner.state.render.gpu = { tier: 'software', software: true };
-  assert.equal(softwareUser.owner._selectPostRoute(), POST_PROCESS_ROUTE.BLOOM,
-    'software rendering avoids the graph without shrinking the raster');
-});
-
-test('post-route compilation targets the graph scene target or the bloom HDR admission seam', async () => {
-  const graph = createPostRouteHarness({ renderGraph: true, bloom: false, bloomStrength: 0 });
-  await graph.owner._compilePostRoute(
-    graph.owner._selectPostRoute(), graph.subject, graph.camera, graph.scene,
-  );
-  assert.equal(graph.compileCalls.length, 1);
-  assert.strictEqual(graph.compileCalls[0].target, graph.graphTarget,
-    'graph admission compiles the exact graph scene target');
-  assert.strictEqual(graph.activeTarget(), graph.previousTarget,
-    'graph admission restores the renderer target');
-
-  const bloom = createPostRouteHarness({ renderGraph: false, bloom: false, bloomStrength: 0 });
-  const bloomResult = await bloom.owner._compilePostRoute(
-    bloom.owner._selectPostRoute(), bloom.subject, bloom.camera, bloom.scene,
-  );
-  assert.deepEqual(bloomResult, { skipped: false, route: 'bloom-hdr' });
-  assert.deepEqual(bloom.bloomCompileCalls, [{
-    subject: bloom.subject,
-    camera: bloom.camera,
-    lightingScene: bloom.scene,
-  }], 'bloom off/zero still uses the wrapper-owned HDR compile seam');
-  assert.deepEqual(bloom.compileCalls, [], 'the dispatcher never substitutes a screen-target compile');
-
-  const unavailable = createPostRouteHarness({ bloomAvailable: false });
-  await unavailable.owner._compilePostRoute(
-    unavailable.owner._selectPostRoute(), unavailable.subject, unavailable.camera, unavailable.scene,
-  );
-  assert.equal(unavailable.compileCalls.length, 1);
-  assert.strictEqual(unavailable.compileCalls[0].target, null,
-    'only the diagnosed unavailable-post fallback compiles for the native screen target');
-});
-
-test('a post route resolved before disposal degrades to native instead of dereferencing it', async () => {
-  // Save/Continue admission resolves the route, then the chain can be disposed before the
-  // async compile runs — a stale BLOOM route must not dereference the dead wrapper (D102).
-  const staleBloom = createPostRouteHarness();
-  const route = staleBloom.owner._selectPostRoute();
-  assert.equal(route, POST_PROCESS_ROUTE.BLOOM);
-  staleBloom.owner.bloom = null;
-  await staleBloom.owner._compilePostRoute(
-    route, staleBloom.subject, staleBloom.camera, staleBloom.scene,
-  );
-  assert.equal(staleBloom.compileCalls.length, 1);
-  assert.strictEqual(staleBloom.compileCalls[0].target, null,
-    'the stale bloom route compiles through the native screen target');
-  assert.equal(staleBloom.bloomCompileCalls.length, 0, 'the disposed wrapper is never touched');
-
-  staleBloom.renderCalls.length = 0;
-  staleBloom.owner._renderPostRoute(route, staleBloom.scene, staleBloom.camera, 0);
-  assert.deepEqual(staleBloom.renderCalls.map((call) => call.route), [POST_PROCESS_ROUTE.NATIVE],
-    'a stale bloom route presents through the native path');
-
-  const staleGraph = createPostRouteHarness({ renderGraph: true });
-  const graphRoute = staleGraph.owner._selectPostRoute();
-  assert.equal(graphRoute, POST_PROCESS_ROUTE.GRAPH);
-  staleGraph.owner._renderGraph = null;
-  staleGraph.owner._ensureRenderGraph = () => false;
-  await staleGraph.owner._compilePostRoute(
-    graphRoute, staleGraph.subject, staleGraph.camera, staleGraph.scene,
-  );
-  assert.equal(staleGraph.compileCalls.length, 1);
-  assert.strictEqual(staleGraph.compileCalls[0].target, null,
-    'the stale graph route compiles through the native screen target');
-
-  staleGraph.renderCalls.length = 0;
-  staleGraph.owner._renderPostRoute(graphRoute, staleGraph.scene, staleGraph.camera, 0);
-  assert.deepEqual(staleGraph.renderCalls.map((call) => call.route), [POST_PROCESS_ROUTE.NATIVE],
-    'a stale graph route presents through the native path');
-});
 
 test('AO and zero/off bloom skip their pass families without skipping presentation', () => {
   let activeTarget = null;
@@ -1081,98 +835,7 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function createPostRouteHarness({
-  renderGraph = false,
-  graphAvailable = true,
-  bloomAvailable = true,
-  bloom = true,
-  bloomStrength = 0.52,
-  contextLost = false,
-} = {}) {
-  const previousTarget = { name: 'previous-target' };
-  const graphTarget = { name: 'graph-scene-target' };
-  const scene = { name: 'route-scene' };
-  const subject = { name: 'route-subject' };
-  const camera = { name: 'route-camera' };
-  const renderCalls = [];
-  const compileCalls = [];
-  const bloomCompileCalls = [];
-  let activeTarget = previousTarget;
 
-  const renderer = {
-    getRenderTarget: () => activeTarget,
-    setRenderTarget(target) { activeTarget = target; },
-    render(renderScene, renderCamera) {
-      renderCalls.push({
-        route: POST_PROCESS_ROUTE.NATIVE,
-        scene: renderScene,
-        camera: renderCamera,
-      });
-    },
-    async compileAsync(...args) {
-      compileCalls.push({ args, target: activeTarget });
-    },
-    getContext: () => ({ isContextLost: () => contextLost }),
-    info: { programs: [] },
-  };
-  const graph = {
-    sceneTarget: graphTarget,
-    render(renderScene, renderCamera, frame) {
-      renderCalls.push({
-        route: POST_PROCESS_ROUTE.GRAPH,
-        scene: renderScene,
-        camera: renderCamera,
-        frame,
-      });
-    },
-  };
-  const bloomWrapper = {
-    render(renderScene, renderCamera) {
-      renderCalls.push({
-        route: POST_PROCESS_ROUTE.BLOOM,
-        scene: renderScene,
-        camera: renderCamera,
-      });
-    },
-    async compileScenePipelines(compileSubject, compileCamera, lightingScene) {
-      bloomCompileCalls.push({ subject: compileSubject, camera: compileCamera, lightingScene });
-      return { skipped: false, route: 'bloom-hdr' };
-    },
-  };
-  const owner = Object.assign(Object.create(renderSystem), {
-    state: {
-      settings: { video: { renderGraph, bloom, bloomStrength } },
-      render: {},
-    },
-    renderer,
-    bloom: bloomAvailable ? bloomWrapper : null,
-    _renderGraph: renderGraph && graphAvailable ? graph : null,
-    _contextLost: contextLost,
-    _bgTime: 19,
-    _postFrameOptions: { time: 0 },
-    _ensureRenderGraph() {
-      if (!graphAvailable) {
-        this._renderGraph = null;
-        return false;
-      }
-      this._renderGraph = graph;
-      return true;
-    },
-  });
-
-  return {
-    owner,
-    previousTarget,
-    graphTarget,
-    scene,
-    subject,
-    camera,
-    renderCalls,
-    compileCalls,
-    bloomCompileCalls,
-    activeTarget: () => activeTarget,
-  };
-}
 
 test('owned readiness polling reads handle validity from COMPLETION_STATUS, never a synchronous isProgram (#169)', async () => {
   const material = {};

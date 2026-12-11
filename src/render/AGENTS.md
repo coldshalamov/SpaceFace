@@ -47,7 +47,7 @@ release manifest, and the appropriate `partsLibrary.js` map. Failure modes:
 - Weapon bolts, shield contacts, and force-language pools do not apply damage and do not call
   `Math.random`. Cosmetic `Math.random` stays inside `vfx.js` / `feel.js` speed lines.
 - Thruster axis is −ax. Contrail is world-space and age-clocked. Do not retune it from the plume module.
-- `post/spaceRenderGraph.js` is opt-in. The default present is `bloom.js`.
+- `post/spaceRenderGraph.js` owns flight presentation; `bloom.js` supplies shared post utilities.
 - Nested hazard notes: `combat/`, `ships/`, `vfx/`, `forceLanguage/`. Parent note is enough for
   `characters/`, `energy/`, `post/`, `thruster/`, and `weapons/`.
 

@@ -107,6 +107,6 @@ test('post-route restores normalized sources after final Nocturne flush and befo
   owner._rigidOpaqueBatchController = { setShadowDepthDisabled(value) {
     assert.equal(value, false); assert.equal(light.intensity, 2); restored = true;
   } };
-  owner.bloom = { render() { assert.equal(restored, true); return 'drawn'; } };
-  assert.equal(owner._renderPostRoute(POST_PROCESS_ROUTE.BLOOM, scene, new THREE.PerspectiveCamera()), 'drawn');
+  owner._renderGraph = { render() { assert.equal(restored, true); return 'drawn'; } };
+  assert.equal(owner._renderPostRoute(POST_PROCESS_ROUTE.GRAPH, scene, new THREE.PerspectiveCamera()), 'drawn');
 });
