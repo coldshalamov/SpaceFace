@@ -2225,6 +2225,37 @@ export class Sg02DynamicBodyOwner {
       }
     }
     const { rosterRows, records, giveRows, outPending, outMasks, stepFlags } = table;
+    const publishChips = this._publishChips || (this._publishChips = new Set());
+    publishChips.clear();
+    const chips = this._publishChipRoster || (this._publishChipRoster = []);
+    const candidates = this._publishChipCandidates || (this._publishChipCandidates = []);
+    const membership = this._publishChipMembership || (this._publishChipMembership = new Set());
+    candidates.length = 0;
+    let changed = false;
+    for (let i = 0; i < count; i++) {
+      const rec = records[rosterRows[i]];
+      if (publishSlicedBody(rec)) {
+        candidates.push(rec);
+        if (!membership.has(rec)) changed = true;
+      }
+    }
+    if (changed || candidates.length !== chips.length) {
+      chips.length = 0;
+      membership.clear();
+      for (const rec of candidates) { chips.push(rec); membership.add(rec); }
+      chips.sort((a, b) => compareIds(a.entity.id, b.entity.id));
+    }
+    let start = 0;
+    if (this._publishChipCursor != null) {
+      start = chips.findIndex(rec => compareIds(rec.entity.id, this._publishChipCursor) > 0);
+      if (start < 0) start = 0;
+    }
+    const selected = Math.min(chips.length, SG02_PUBLISH_BODIES_PER_TICK);
+    for (let i = 0; i < selected; i++) publishChips.add(chips[(start + i) % chips.length]);
+    if (selected) this._publishChipCursor = chips[(start + selected - 1) % chips.length].entity.id;
+    this._diagnostics.awakeBodies = 0;
+    this._diagnostics.publishBodiesThisTick = selected;
+    this._diagnostics.receiptsTotal = stepReceipts.length;
     let giveCount = 0;
     let pendingCount = 0;
     let hasDirtyRows = false;
@@ -2242,6 +2273,7 @@ export class Sg02DynamicBodyOwner {
         outPending[pendingCount++] = i;
         continue;
       }
+      this._diagnostics.awakeBodies++;
       this._readPostStepKinematics(rec, row, (stepFlags[row] & STEP_PLAYER) !== 0);
       const give = this._needsStructuralGive(table, row, stepReceipts.length > 0);
       if (give) giveRows[giveCount++] = row;
@@ -2286,7 +2318,7 @@ export class Sg02DynamicBodyOwner {
 
     if (stepReceipts.length > 0) {
       this._distributeAppliedPlayerDeltaV(stepReceipts);
-      this._contactImpacts.push(...stepReceipts);
+      for (let i = 0; i < stepReceipts.length; i++) this._contactImpacts.push(stepReceipts[i]);
       for (let i = 0; i < stepReceipts.length; i++) {
         const receipt = stepReceipts[i];
         this._wakeSleepingBody(this.records.get(receipt.aId));
@@ -2300,7 +2332,7 @@ export class Sg02DynamicBodyOwner {
       const rec = records[row];
       rec._skippedSleepKinematics = rec._postStepSleepSkip === true;
       if (rec._skippedSleepKinematics) {
-        this._stampIslandSleep(rec, true);
+        if (!publishSlicedBody(rec) || publishChips.has(rec)) this._stampIslandSleep(rec, true);
         publishedSleeping++;
         continue;
       }
@@ -2347,6 +2379,7 @@ export class Sg02DynamicBodyOwner {
 
   _publishBodyRow(rec, row) {
     this._syncEntityFromKinematics(rec, row);
+    if (publishSlicedBody(rec) && !this._publishChips.has(rec)) return 0;
     this._publishTelemetry(rec);
     return this._stampPublishedSleep(rec);
   }
@@ -6468,23 +6501,34 @@ const COLLISION_GROUP_SOLID   = 0x0001; // stations, rocks
 const COLLISION_GROUP_CRAFT   = 0x0002; // ships, drones, pods
 const COLLISION_GROUP_DEBRIS  = 0x0004; // wrecks, payloads
 const COLLISION_GROUP_PICKUP  = 0x0008; // pickups (cargo, ore)
+const COLLISION_GROUP_CHIP = 0x0080;
+export const SG02_PUBLISH_BODIES_PER_TICK = 64;
+
+function publishSlicedBody(rec) {
+  const entity = rec.entity;
+  if (entity?.data?.collisionTearOff === true) return true;
+  return entity && !entity.isPlayer && !['ship', 'drone', 'station', 'rock', 'asteroid', 'wreck'].includes(entity.type);
+}
 
 function computeCollisionGroups(entity, spec, material) {
   if (material && material.ghost) return 0;
+  if (entity?.data?.collisionTearOff === true) {
+    return (COLLISION_GROUP_CHIP << 16) | (COLLISION_GROUP_SOLID | COLLISION_GROUP_CRAFT);
+  }
   if (entity && entity.type === 'pickup') {
     // Pickups collide with solids and debris, but pass through craft for JS collection
     return (COLLISION_GROUP_PICKUP << 16) | (COLLISION_GROUP_SOLID | COLLISION_GROUP_DEBRIS);
   }
   if (entity && (entity.type === 'ship' || entity.type === 'drone')) {
     // Craft collide with solids, other craft, and debris, but exclude pickups (avoiding solver knock)
-    return (COLLISION_GROUP_CRAFT << 16) | (COLLISION_GROUP_SOLID | COLLISION_GROUP_CRAFT | COLLISION_GROUP_DEBRIS);
+    return (COLLISION_GROUP_CRAFT << 16) | (COLLISION_GROUP_SOLID | COLLISION_GROUP_CRAFT | COLLISION_GROUP_DEBRIS | COLLISION_GROUP_CHIP);
   }
   if (entity && (entity.type === 'wreck' || entity.type === 'payload')) {
     // Debris/payloads collide with everything
     return (COLLISION_GROUP_DEBRIS << 16) | (COLLISION_GROUP_SOLID | COLLISION_GROUP_CRAFT | COLLISION_GROUP_DEBRIS | COLLISION_GROUP_PICKUP);
   }
   // Solids (stations, rocks, default) collide with everything
-  return (COLLISION_GROUP_SOLID << 16) | (COLLISION_GROUP_SOLID | COLLISION_GROUP_CRAFT | COLLISION_GROUP_DEBRIS | COLLISION_GROUP_PICKUP);
+  return (COLLISION_GROUP_SOLID << 16) | (COLLISION_GROUP_SOLID | COLLISION_GROUP_CRAFT | COLLISION_GROUP_DEBRIS | COLLISION_GROUP_PICKUP | COLLISION_GROUP_CHIP);
 }
 
 // Lantern Ward's lamp seats in the cradle's open center well by construction. The cradle's
@@ -6721,7 +6765,7 @@ function floorLawCollisionGroups(entity, spec, material) {
   const member = ((base >>> 16) & 0xffff) | COLLISION_GROUP_FLOOR_BODY;
   // A floor body meets a craft through its keel column only: the column's walls push it out
   // sideways, where a hull's rounded underside would press it into the floor.
-  const filter = ((base & 0xffff) & ~COLLISION_GROUP_CRAFT) | COLLISION_GROUP_FLOOR_BODY | COLLISION_GROUP_KEEL | COLLISION_GROUP_FLOOR;
+  const filter = ((base & 0xffff) & ~COLLISION_GROUP_CRAFT) | (entity?.data?.collisionTearOff === true ? 0 : COLLISION_GROUP_FLOOR_BODY) | COLLISION_GROUP_KEEL | COLLISION_GROUP_FLOOR;
   return (member << 16) | filter;
 }
 

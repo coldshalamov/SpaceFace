@@ -244,15 +244,7 @@ export const physics = {
     // rewritten per receipt — including writing undefined over a prior receipt's measured fields.
     // Kept separate from _impactOptionsScratch so the custom-backend path never inherits stale
     // player-receipt fields if the backend flips on load.
-    // Impact receipts past the per-tick fan-out cap wait here for the next tick (in order, each
-    // with the tick it happened on). See _emitSg02ContactImpacts.
-    this._sg02ImpactCarry = [];
-    this._sg02ImpactCarryNext = [];
     this._sg02FreshImpactEndpoints = [];
-    // Resting-contact coalescing (see SG02_RESTING_PAIR_TICKS): pair key -> tick of the pair's
-    // last reported receipt. Transient: a load or teardown clears it with the carry.
-    this._sg02PairLastEmit = new Map();
-    this._sg02PairExpiryTick = null;
     this._sg02ImpactOptionsScratch = {
       backend: 'rapier-dynamic',
       tick: 0,
@@ -1231,115 +1223,31 @@ export const physics = {
     if (!this._sg02 || typeof this._sg02.drainContactImpacts !== 'function') return 0;
     const drained = this._sg02.drainContactImpacts();
     const fresh = Array.isArray(drained) ? drained : [];
-    const carried = this._sg02ImpactCarry;
-    if (impactProfile) {
-      impactProfile.fresh = fresh.length;
-      impactProfile.carried = carried.length;
+    if (impactProfile) { impactProfile.fresh = fresh.length; impactProfile.carried = 0; }
+    const consequences = this.registry?.get?.('collisionConsequences');
+    const endpoints = this._sg02FreshImpactEndpoints || (this._sg02FreshImpactEndpoints = []);
+    // Capture generations before any listener can recycle a body.
+    for (let i = 0; i < fresh.length; i++) {
+      const receipt = fresh[i];
+      const a = impactBodyForReceipt(state, receipt.aId);
+      const b = impactBodyForReceipt(state, receipt.bId);
+      if (a?.occupantGeneration === receipt.aGeneration && a?.alive !== false
+        && b?.occupantGeneration === receipt.bGeneration && b?.alive !== false) {
+        endpoints[i * 2] = a; endpoints[i * 2 + 1] = b;
+      }
     }
-    if (!fresh.length && !carried.length) return 0;
-    // Bus fan-out is the cost of an impact burst (a rock pile collapsing, a horde shoved into a
-    // wall): every receipt runs every physics:impact listener. Carry excess ambient receipts in
-    // order with their contact tick. Direct player contacts and the consequences of the player's
-    // own throws, kicks, and shots must publish on the contact tick.
-    const cap = SG02_IMPACT_FANOUT_CAP;
-    const next = this._sg02ImpactCarryNext;
-    next.length = 0;
-    let delivered = 0;
     let emitted = 0;
-    // A pile pressed onto furniture by a well reports the same pairs every step at almost no
-    // closing speed (round-6 Swarm fight: 80 % of receipts repeated the previous step's pair and
-    // 47 % closed under 1 WU/s), and every receipt runs every physics:impact listener. A fresh
-    // non-player receipt for a resting pair that already reported inside the consequence cooldown
-    // is folded away: collision consequences refuse the same pair inside that cooldown anyway, a
-    // real hit (closing fast) always goes, and the pair reports again once the window lapses, so
-    // crusher pressure keeps its cadence.
-    const coalesce = simCoreFlag('impactCoalesce');
-    let folded = 0;
-    const playerId = state && state.playerId;
-    const consequences = playerId == null ? null : this.registry?.get?.('collisionConsequences');
-    const endpoints = this._sg02FreshImpactEndpoints;
-    if (endpoints && typeof this.bus?.emitPresentationOnly === 'function') {
-      // Pin the original bodies before callbacks run. A later receipt remains a trusted
-      // observation only if both captured generations matched at the start of publication.
-      for (let i = carried.length ? 0 : 1; i < fresh.length; i++) {
-        const receipt = fresh[i];
-        if (!Number.isSafeInteger(receipt.aGeneration) || !Number.isSafeInteger(receipt.bGeneration)) continue;
-        const a = impactBodyForReceipt(state, receipt.aId);
-        const b = impactBodyForReceipt(state, receipt.bId);
-        if (a?.occupantGeneration !== receipt.aGeneration || a.alive === false
-          || b?.occupantGeneration !== receipt.bGeneration || b.alive === false) continue;
-        endpoints[i * 2] = a;
-        endpoints[i * 2 + 1] = b;
-      }
-    }
     try {
-      for (let pass = 0; pass < 2; pass++) {
-        const list = pass === 0 ? carried : fresh;
-        for (let i = 0; i < list.length; i++) {
-          const receipt = list[i];
-          const touchesPlayer = playerId != null && (receipt.aId === playerId || receipt.bId === playerId);
-          if (pass === 1 && coalesce && !touchesPlayer && this._restingPairRepeat(receipt, state.tick)) {
-            folded++;
-            continue;
-          }
-          const capturedA = pass === 1 ? endpoints?.[i * 2] : null;
-          const capturedB = pass === 1 ? endpoints?.[i * 2 + 1] : null;
-          if (!touchesPlayer && delivered >= cap && next.length < SG02_IMPACT_CARRY_MAX) {
-            // Consult the same provenance selector as damage only when a fresh contact would
-            // otherwise wait. A later hit must never reprioritize an older carried receipt.
-            if (pass === 1 && this._emitOneSg02Impact(state, receipt, consequences, true, impactProfile, capturedA, capturedB)) {
-              emitted++;
-              continue;
-            }
-            if (pass === 1) receipt.carriedFromTick = state.tick;
-            next.push(receipt);
-            continue;
-          }
-          if (!touchesPlayer) delivered++;
-          const needsCause = pass === 1 && !touchesPlayer;
-          if (this._emitOneSg02Impact(state, receipt, needsCause ? consequences : null, false, impactProfile, capturedA, capturedB)) emitted++;
-        }
+      for (let i = 0; i < fresh.length; i++) {
+        if (this._emitOneSg02Impact(state, fresh[i], consequences, impactProfile,
+          endpoints[i * 2], endpoints[i * 2 + 1])) emitted++;
       }
-    } finally {
-      // Release the old body references while keeping the scratch capacity for the next batch.
-      endpoints?.fill(null, 0, fresh.length * 2);
-    }
-    // Swap the carry buffers: what waited this tick and still waits becomes the new carry.
-    this._sg02ImpactCarry = next;
-    this._sg02ImpactCarryNext = carried;
-    carried.length = 0;
-    const diag = this._diag;
-    if (diag) {
-      // How big bursts really are, and how much waits: read by the no-freeze probe.
-      if (!(diag.impactReceiptsMaxPerTick >= fresh.length)) diag.impactReceiptsMaxPerTick = fresh.length;
-      if (!(diag.impactCarryMax >= next.length)) diag.impactCarryMax = next.length;
-      diag.impactCarriedTotal = (diag.impactCarriedTotal || 0) + next.length;
-      diag.impactFoldedTotal = (diag.impactFoldedTotal || 0) + folded;
-    }
+    } finally { endpoints.fill(null, 0, fresh.length * 2); }
     if (impactProfile) impactProfile.emitted = emitted;
     return emitted;
   },
 
-  // True when this fresh receipt repeats a resting pair that already reported within the window,
-  // so it is folded away. Otherwise the pair's report tick is stamped (the receipt goes now or
-  // waits in the carry) and false is returned.
-  _restingPairRepeat(receipt, tick) {
-    const last = this._sg02PairLastEmit;
-    const key = impactPairKeyFor(String(receipt.aId), String(receipt.bId));
-    const closing = receipt.preSolveClosingSpeed;
-    const prev = last.get(key);
-    if (prev !== undefined && Number.isFinite(closing) && closing < SG02_RESTING_CLOSING_WU_S
-      && tick - prev >= 0 && tick - prev < SG02_RESTING_PAIR_TICKS) return true;
-    last.set(key, tick);
-    // Every later insertion on this tick is fresh. A dense burst needs just one expiry scan.
-    if (last.size > 2048 && this._sg02PairExpiryTick !== tick) {
-      this._sg02PairExpiryTick = tick;
-      for (const [k, t] of last) if (!(tick - t < SG02_RESTING_PAIR_TICKS)) last.delete(k);
-    }
-    return false;
-  },
-
-  _emitOneSg02Impact(state, receipt, consequences, playerCauseOnly = false, impactProfile = null,
+  _emitOneSg02Impact(state, receipt, consequences, impactProfile = null,
     capturedA = null, capturedB = null) {
     {
       let a = impactBodyForReceipt(state, receipt.aId);
@@ -1354,7 +1262,6 @@ export const physics = {
         b = capturedB;
       }
       const playerCaused = consequences?.hasPlayerContactCause?.(a, b, state.tick) === true;
-      if (playerCauseOnly && !playerCaused) return false;
       const options = this._sg02ImpactOptionsScratch;
       const material = pairMaterialInto(this._pairMaterialScratch, a, b);
       // Every option field is rewritten per receipt; receipt fields absent on non-player
@@ -1366,7 +1273,7 @@ export const physics = {
       options.bGeneration = receipt.bGeneration;
       // Owner tick is lifetime-local and restarts whenever SG-02 is rebuilt. Consequence
       // provenance/status expiry belongs to the canonical simulation tick.
-      options.tick = Number.isFinite(receipt.carriedFromTick) ? receipt.carriedFromTick : state.tick;
+      options.tick = state.tick;
       options.normal = receipt.normal;
       options.causalActorId = receipt.causalActorId;
       options.playerCaused = playerCaused;
@@ -1420,10 +1327,6 @@ export const physics = {
 
   _resetSg02AfterLoad() {
     const state = this.state;
-    // Receipts carried from before the load name bodies of the old world.
-    this._sg02ImpactCarry.length = 0;
-    if (this._sg02PairLastEmit) this._sg02PairLastEmit.clear();
-    this._sg02PairExpiryTick = null;
     if (!usesSg02DynamicAuthority(state)) {
       this._disableSg02DynamicAuthority();
     } else if (!this._nativeRestoreDeferred) {
@@ -1535,9 +1438,6 @@ export const physics = {
 
   _disableSg02DynamicAuthority() {
     this._nativeRestoreLease = null;
-    if (this._sg02ImpactCarry) this._sg02ImpactCarry.length = 0;
-    if (this._sg02PairLastEmit) this._sg02PairLastEmit.clear();
-    this._sg02PairExpiryTick = null;
     if (this._sg02 || this._sg02Init) this._sg02Token++;
     this._sg02DiagnosticsOwner = null;
     // A teardown (load boundary, backend change) ends the episode being timed; a fresh one starts.
@@ -2440,17 +2340,6 @@ function usesSg02DynamicAuthority(state) {
  * Contact-receipt body resolution: solver bodies that are not entities (solid dressing rows)
  * still owe their contact receipts an impact event, so fall back to the dressing table.
  */
-// Ambient impact receipts delivered to the bus per tick before the carry is used.
-// The carry itself is bounded: past it, receipts deliver inline rather than wait (never lost).
-export const SG02_IMPACT_FANOUT_CAP = 32;
-const SG02_IMPACT_CARRY_MAX = 512;
-// Resting-contact coalescing: a non-player pair closing slower than this (WU/s) that already
-// reported inside the window is folded away. The window is the consequence cooldown
-// (COLLISION_CONSEQUENCE_PAIR_COOLDOWN_TICKS in collisionConsequences.js), so every receipt that
-// system would admit still arrives.
-const SG02_RESTING_CLOSING_WU_S = 5;
-const SG02_RESTING_PAIR_TICKS = 12;
-
 // Contact publication can recycle an endpoint before the next receipt is delivered.
 function staleImpactGeneration(entity, generation) {
   return Number.isSafeInteger(generation) && Number.isSafeInteger(entity.occupantGeneration)

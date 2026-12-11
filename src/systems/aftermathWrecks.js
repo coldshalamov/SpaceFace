@@ -45,6 +45,8 @@ import { registrySlotFor } from '../data/shipRegistry.js';
 import { GENERIC_ROLE_LABELS } from '../data/contactHail.js';
 import { hasWholeHulkGeometry, wholeHulkVisualForEntity, MULE_SITE_COLLISION_PROFILE } from '../data/wholeShipVisualIdentity.js';
 
+export const IMPACT_COSMETIC_PER_TICK = 48;
+
 const STATE_VERSION = 3;
 const MAX_PER_SECTOR = 8;
 const MAX_SPAWNED_PER_SECTOR = 6;
