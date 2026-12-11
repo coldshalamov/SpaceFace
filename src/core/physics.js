@@ -67,7 +67,7 @@ import { PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock, queryAstero
 import { promoteFarActor, queryFarActors } from '../world/farActorTable.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';
 import { getDressingRow } from '../world/dressingTable.js';
-import { flyProjectiles } from './projectileFlight.js';
+import { flyProjectiles, projectileRadius } from './projectileFlight.js';
 import { preloadLaneTransforms } from './crowdCore/coreTransformTable.js';
 const _projectileFlightCtx = {
   steps: 1, substeps: 6, h: 0, ox: 0, oz: 0, fly: null,
@@ -1522,7 +1522,7 @@ export const physics = {
       const limit = this._projectileSweepLimitScratch;
       if (!projectileSweepLimitInto(limit, proj, start, proj.pos)) continue;
       sweepCandidate = true;
-      const reach = Math.hypot(proj.pos.x - start.x, proj.pos.z - start.z) * 0.5 + (proj.radius || 0) + 120;
+      const reach = Math.hypot(proj.pos.x - start.x, proj.pos.z - start.z) * 0.5 + (projectileRadius(proj) || 0) + 120;
       if (!(reach > 0)) continue;
       const cx = (start.x + proj.pos.x) * 0.5;
       const cz = (start.z + proj.pos.z) * 0.5;
@@ -1569,7 +1569,7 @@ export const physics = {
         continue;
       }
       const end = limit;
-      const sweepRadius = Math.hypot(end.x - start.x, end.z - start.z) * 0.5 + (proj.radius || 0);
+      const sweepRadius = Math.hypot(end.x - start.x, end.z - start.z) * 0.5 + (projectileRadius(proj) || 0);
       const center = this._projectileQueryCenter || (this._projectileQueryCenter = { x: 0, z: 0 });
       center.x = (start.x + end.x) * 0.5;
       center.z = (start.z + end.z) * 0.5;
@@ -1590,7 +1590,7 @@ export const physics = {
         const request = this._broodSweepRequestScratch;
         request.from.x = start.x; request.from.z = start.z;
         request.to.x = end.x; request.to.z = end.z;
-        request.radius = proj.radius || 0;
+        request.radius = projectileRadius(proj) || 0;
         broodCandidate = broodOwner.queryBroodProjectileHit(request, this._broodHitScratch);
       }
       // Linked shield pylons (packet 06): a hostile round stops at the first panel crossing on this
@@ -1599,7 +1599,7 @@ export const physics = {
       // the accepted contact is only RECORDED here - the shieldPylons system debits it once.
       if (hasBlockingPanels(state)) {
         const wall = interceptSegment(state, PYLON_CONTACT.PROJECTILE, proj.ownerId,
-          start.x, start.z, end.x, end.z, proj.radius || 0, { fallbackTeam: proj.data?.attackSource?.team ?? proj.team, sourceLife: proj.data?.attackSource?.life ?? null });
+          start.x, start.z, end.x, end.z, projectileRadius(proj) || 0, { fallbackTeam: proj.data?.attackSource?.team ?? proj.team, sourceLife: proj.data?.attackSource?.life ?? null });
         const wallBeatsEntity = wall && (!bestTarget || wall.t < this._bestSegmentHitScratch.t);
         const wallBeatsBrood = wall && (!broodCandidate || wall.t <= broodCandidate.t);
         if (wallBeatsEntity && wallBeatsBrood) {
@@ -1785,15 +1785,15 @@ export const physics = {
       // passes through it (PQ-205.02) exactly as if it had hit the owner ship itself.
       if (tgt.type === 'bomb' && tgt.data && tgt.data.ownerId === proj.ownerId) continue;
       if (!canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
-      if (padReject >= 0 && !segmentCircleHitInto(hit, start, end, tgt.pos, (proj.radius || 0) + (tgt.radius || 0) + padReject)) continue;
+      if (padReject >= 0 && !segmentCircleHitInto(hit, start, end, tgt.pos, (projectileRadius(proj) || 0) + (tgt.radius || 0) + padReject)) continue;
       // Optic recipes own circular receiver geometry at the reference radius; the visual
       // asset proxy and calibrated moving-body envelope cannot change their bank/fuse paths.
       const manifest = tgt.shield > 0 || authoredOpticReceiver(tgt, proj) ? null : resolveCollisionProxyManifest(tgt);
-      if (!segmentCircleHitInto(hit, start, end, tgt.pos, (proj.radius || 0) + projectileProxyRadius(tgt, manifest))) continue;
+      if (!segmentCircleHitInto(hit, start, end, tgt.pos, (projectileRadius(proj) || 0) + projectileProxyRadius(tgt, manifest))) continue;
       // The broad circle is not a solid hull: authored/measured compounds can have
       // open mouths and corridors. Active shields retain their spherical interception
       // (including player shield protection); damage/attribution still uses the same owner.
-      if (manifest && !sweepCollisionProxyInto(hit, tgt, manifest, start, end, proj.radius || 0)) continue;
+      if (manifest && !sweepCollisionProxyInto(hit, tgt, manifest, start, end, projectileRadius(proj) || 0)) continue;
       if (!bestTarget || hit.t < bestHit.t) {
         bestTarget = tgt;
         copySegmentHit(bestHit, hit);
@@ -1809,7 +1809,7 @@ export const physics = {
    */
   _admitProjectileSweepBodies(state, proj, start, end, into) {
     const wake = this._projectileWake || (this._projectileWake = []);
-    const radius = proj.radius || 0;
+    const radius = projectileRadius(proj) || 0;
     for (let i = 0; i < wake.length; i++) {
       const entity = wake[i];
       if (!entity || entity.alive === false) continue;
@@ -1995,7 +1995,7 @@ export const physics = {
     const player = state && state.entities && state.entities.get(state.playerId);
     if (!player || !player.alive || !player.pos || proj.ownerId === player.id) return;
     if (proj.team != null && player.team != null && proj.team === player.team) return;
-    const hitRadius = (proj.radius || 0) + (player.radius || 0);
+    const hitRadius = (projectileRadius(proj) || 0) + (player.radius || 0);
     const closest = closestPointOnSegmentInto(this._nearMissClosestScratch, start, end, player.pos);
     if (closest.distance <= hitRadius || closest.distance > hitRadius + PLAYER_PROJECTILE_NEAR_MISS_MARGIN) return;
     this._nearMissEmitted.add(proj);

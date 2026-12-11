@@ -60,7 +60,36 @@ export function wrapAngle(value) {
 // changes a replay.
 export function projectileFlightBackend() { return laneCore() ? 'wasm' : 'js'; }
 
-const store = new ProjectileStore();
+export const projectileStore = new ProjectileStore();
+const store = projectileStore;
+
+// The public entity shape remains unchanged for rendering and serialization. Generation
+// guards prevent a retired entity from reading or changing a later occupant of its slot.
+export function bindBoltColumns(entity, tick = 0) {
+  if (entity.type !== 'projectile' || entity.data?.kind !== 'bullet') return;
+  const life = entity.ttl, radius = entity.radius;
+  const slot = store.alloc(entity), generation = store.generation[slot];
+  store.columnBound[slot] = true;
+  store.life[slot] = life; store.radius[slot] = radius; store.spawnTick[slot] = tick;
+  for (const [property, column] of [['ttl', 'life'], ['radius', 'radius']]) {
+    Object.defineProperty(entity, property, {
+      enumerable: true, configurable: true,
+      get() { return store.generation[slot] === generation && store.entities[slot] === entity ? store[column][slot] : 0; },
+      set(value) { if (store.generation[slot] === generation && store.entities[slot] === entity) store[column][slot] = value; },
+    });
+  }
+}
+
+export function freeProjectileSlot(entity) {
+  const slot = entity._slot;
+  if (store.entities[slot] === entity) store.free(slot);
+}
+
+export function projectileRadius(entity) {
+  const slot = entity._slot;
+  return store.columnBound[slot] && store.entities[slot] === entity
+    ? store.radius[slot] : entity.radius;
+}
 
 /** Fly the live projectile list in persistent slots, publishing the result to each entity. */
 export function flyProjectiles(list, ctx) {
@@ -73,7 +102,7 @@ export function flyProjectiles(list, ctx) {
   }
   for (let i = store.high - 1; i >= 0; i--) {
     const e = store.entities[i];
-    if (e && store.seen[i] !== seen) store.free(i);
+    if (e && store.seen[i] !== seen && !store.columnBound[i]) store.free(i);
   }
   store.ensureColumns(store.high);
   for (const e of list) {
@@ -83,11 +112,13 @@ export function flyProjectiles(list, ctx) {
     let slot = e._slot;
     let rebuild = slot === undefined || store.entities[slot] !== e;
     if (rebuild) slot = store.alloc(e);
+    else if (!store.flightReady[slot]) rebuild = true;
     else {
       const dx = lx - store.x[slot], dz = lz - store.z[slot];
       rebuild = dx * dx + dz * dz > GHOST_RESYNC_EPS2;
     }
     if (rebuild) {
+      store.flightReady[slot] = true;
       store.x[slot] = fr(lx); store.z[slot] = fr(lz);
       store.vx[slot] = fr(+vel.x || 0); store.vz[slot] = fr(+vel.z || 0);
       store.rot[slot] = quantizedYaw(Number.isFinite(e.rot) ? e.rot : 0);

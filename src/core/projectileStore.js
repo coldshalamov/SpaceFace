@@ -7,6 +7,9 @@ export class ProjectileStore {
     this.x = new Float64Array(this.capacity); this.z = new Float64Array(this.capacity);
     this.vx = new Float64Array(this.capacity); this.vz = new Float64Array(this.capacity);
     this.rot = new Float64Array(this.capacity);
+    this.life = new Float64Array(this.capacity); this.radius = new Float64Array(this.capacity);
+    this.spawnTick = new Float64Array(this.capacity); this.generation = new Uint32Array(this.capacity);
+    this.flightReady = []; this.columnBound = [];
     this.entities = []; this.seen = []; this.epoch = 0; this.freeSlots = []; this.high = 0; this.lane = null;
   }
 
@@ -23,7 +26,12 @@ export class ProjectileStore {
     x.set(this.x.subarray(0, this.high)); z.set(this.z.subarray(0, this.high));
     vx.set(this.vx.subarray(0, this.high)); vz.set(this.vz.subarray(0, this.high));
     this.x = x; this.z = z; this.vx = vx; this.vz = vz;
-    if (capacity !== this.capacity) { const rot = new Float64Array(capacity); rot.set(this.rot.subarray(0, this.high)); this.rot = rot; }
+    if (capacity !== this.capacity) {
+      for (const key of ['rot', 'life', 'radius', 'spawnTick', 'generation']) {
+        const column = new this[key].constructor(capacity);
+        column.set(this[key].subarray(0, this.high)); this[key] = column;
+      }
+    }
     this.capacity = capacity; this.lane = lane;
   }
 
@@ -39,6 +47,8 @@ export class ProjectileStore {
     if (!entity) return;
     if (entity._slot === slot) delete entity._slot;
     this.entities[slot] = undefined;
+    this.generation[slot]++; this.life[slot] = 0; this.radius[slot] = 0; this.spawnTick[slot] = 0;
+    this.flightReady[slot] = false; this.columnBound[slot] = false;
     this.vx[slot] = 0; this.vz[slot] = 0;
     let i = 0; while (i < this.freeSlots.length && this.freeSlots[i] < slot) i++;
     this.freeSlots.splice(i, 0, slot);

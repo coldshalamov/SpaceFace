@@ -1,6 +1,7 @@
 // Core system: owns the entity store + lifecycle, the per-step prelude (tick/time/snapshot),
 // the end-of-step lifetime sweep, and the cross-cutting helpers exposed via ctx.helpers (§4.3).
 import { bindEntityTransform, releaseEntityTransform } from './transformTable.js';
+import { bindBoltColumns, freeProjectileSlot, projectileStore } from './projectileFlight.js';
 import { allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime } from './entity.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physicsAuthority.js';
 import { mulberry32, hash32, wrapAngle } from './rng.js';
@@ -463,6 +464,7 @@ export const core = {
       const index = ensureEntityIndex(state);
       reconcileEntityIndexSource(index, state.entityList);
       const e=constructEntity(spec),id=e.id;
+      bindBoltColumns(e, state.tick);
       const entities = state.entities, hadKey = entities.has(id);
       entities.set(id, e);
       noteEntityMapAdd(entities, e, hadKey);
@@ -512,6 +514,7 @@ export const core = {
           // Native commit and this delta are a callback-free publication boundary. The
           // existing classifier and all growth/allocation already ran on private storage.
           publication.publish();phase='committed';
+          bindBoltColumns(entity, state.tick);
           recordStepSpatialSpawn(state,entity);
           // Query side tables (list position, Map sequence) follow the published push/set.
           if(list[list.length-1]===entity)noteEntityListPush(list,entity);
@@ -755,6 +758,7 @@ export const core = {
   },
 
   destroy() {
+    for (const entity of this.state?.entityList || []) freeProjectileSlot(entity);
     if (Array.isArray(this._presentationJournalUnsubscribes)) {
       for (const unsubscribe of this._presentationJournalUnsubscribes) unsubscribe();
       this._presentationJournalUnsubscribes.length = 0;
@@ -832,6 +836,7 @@ export const core = {
     noteRemovalReason(destroyed, e, opts);
     this.bus.queue('entity:destroyed', destroyed);
     noteEntityMapDelete(state.entities, e, state.entities.delete(e.id));
+    freeProjectileSlot(e);
     releaseEntityTransform(state.transforms, e);
     // Far shelving writes its row before removing the body, and dressing/field rows can hold an
     // id too. Recycling a held id let the next spawn or row take it, so two world objects shared
@@ -878,6 +883,7 @@ export const core = {
       noteRemovalReason(destroyed, e, opts);
       this.bus.queue('entity:destroyed', destroyed);
       noteEntityMapDelete(state.entities, e, state.entities.delete(e.id));
+      freeProjectileSlot(e);
       releaseEntityTransform(state.transforms, e);
       // Same recycle guard as the single path: ledger-held ids come back when the row dies.
       if (!worldLedgerHoldsId(state.world, e.id)) {
@@ -987,9 +993,14 @@ export const core = {
       for (let i = 0; i < clocks.length; i++) {
         const e = clocks[i];
         if (!e || e.id === state.playerId) continue;
-        if (e.alive && e.ttl !== Infinity) {
-          e.ttl -= dt;
-          if (e.ttl <= 0) {
+        const slot = e._slot;
+        const bolt = projectileStore.columnBound[slot] && projectileStore.entities[slot] === e;
+        const life = bolt ? projectileStore.life[slot] : e.ttl;
+        if (e.alive && life !== Infinity) {
+          const remaining = life - dt;
+          if (bolt) projectileStore.life[slot] = remaining;
+          else e.ttl = remaining;
+          if (remaining <= 0) {
             e.alive = false;
             markDirty(state, e.id, DIRTY.MEMBERSHIP);
           }

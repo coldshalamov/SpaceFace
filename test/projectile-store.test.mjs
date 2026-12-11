@@ -64,3 +64,60 @@ test('live flight applies impulses, bounce continuations, steering and displaced
   flyProjectiles(list, ctx);
   assert.equal(bolt.vel.x, fr(prior + 2));
 });
+
+import { createSimulation } from '../src/core/sim.js';
+import { weapons } from '../src/systems/weapons.js';
+import { WEAPONS } from '../src/data/weapons.js';
+import { physics } from '../src/core/physics.js';
+import { save } from '../src/save/saveSystem.js';
+import { projectileStore } from '../src/core/projectileFlight.js';
+import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
+
+function liveShot() {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics] });
+  const { state } = sim;
+  state.mode = 'flight';
+  const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: -45, z: 0 } });
+  state.playerId = shooter.id;
+  const def = WEAPONS.find(row => row.id === 'wpn_pulse_laser_s');
+  sim.registry.get('weapons')._spawnProjectile(shooter, { ...def, defId: def.id }, def, 0, null, false, state, {});
+  return { sim, shot: state.entityIndex.projectiles.at(-1) };
+}
+
+test('real bolt spawn preserves its saved fields, accessor and expiry release', () => {
+  const { sim, shot } = liveShot();
+  const slot = shot._slot, generation = projectileStore.generation[slot];
+  assert.equal(projectileStore.spawnTick[slot], sim.state.tick);
+  assert.equal(projectileStore.radius[slot], shot.radius);
+  shot.ttl = 0.01;
+  assert.equal(projectileStore.life[slot], 0.01);
+  const saveHost = Object.assign(Object.create(save), { state: sim.state });
+  const row = saveHost._serializeEntities().persistent.find(e => e.id === shot.id);
+  assert.equal(row.ttl, shot.ttl);
+  assert.equal(row.radius, shot.radius);
+  assert.equal(Object.hasOwn(row, 'spawnTick'), false);
+  const plainShot = { ...shot, ttl: shot.ttl, radius: shot.radius, occupantGeneration: shot.occupantGeneration };
+  const oldShapeHost = Object.assign(Object.create(save), { state: { ...sim.state, entityList: sim.state.entityList.map(e => e === shot ? plainShot : e) } });
+  assert.deepEqual(row, oldShapeHost._serializeEntities().persistent.find(e => e.id === shot.id));
+  sim.step(1 / 60);
+  assert.equal(shot.alive, false);
+  assert.equal(projectileStore.entities[slot], undefined);
+  assert.equal(projectileStore.generation[slot], generation + 1);
+  assert.equal(shot.ttl, 0);
+  assert.equal(shot.radius, 0);
+  sim.dispose();
+});
+
+test('real bolt sweep hits a rock within its column-backed radius', () => {
+  const { sim, shot } = liveShot();
+  const { state, bus } = sim;
+  shot.prevPos.x = 360; shot.prevPos.z = 0;
+  shot.pos.x = 390; shot.pos.z = 0;
+  shot.radius = 8;
+  const rock = insertAsteroidFieldRock(state, { pos: { x: 390, z: 20 }, radius: 14, hull: 40, hullMax: 40 });
+  const hits = [];
+  bus.on('projectile:hit', payload => hits.push(payload));
+  sim.registry.get('physics').sweepProjectiles(1 / 60, state);
+  assert.ok(hits.some(hit => hit.targetId === rock.id));
+  sim.dispose();
+});
