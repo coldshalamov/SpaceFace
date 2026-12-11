@@ -13,3 +13,7 @@
 - **Risk tier:** Tier 3 (high): tier 2 plus check:sim (and behaviour-lock for replays it can move) and a migration with an old-save fixture where saved shape changes; strongest reviewer, one fix round.
 - **Budget:** 80 minutes.
 - **Depends on:** none
+
+## Changed approach
+
+Terra's first run stopped with no change (12-11): the live site raid (`beltEmpireSystem.js` ~703-725, `raidWorstGuardedRock`) only deducts stock, so machine hulls have nothing to receive hits and no repair action exists in `asteroidScreen.js`. Split before building: (1) a prerequisite job makes a site raid a real Swarm encounter with a combat entity per machine record; (2) the repair interaction in the site screen; (3) this job's hull persistence and migration. Do not build this job until (1) is written and landed.
