@@ -614,6 +614,43 @@ export function mountThermalPlume(ctx, opts = {}) {
   return { group, length };
 }
 
+function warmIslandShimmerMaterial() {
+  return new THREE.ShaderMaterial({
+    name: 'SF_Cryo_Warm_Shimmer',
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float uClock; uniform float uMotion; varying vec2 vUv;
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float edge = 1.0 - smoothstep(0.25, 1.0, length(p));
+        float waves = 0.5 + 0.5 * sin(p.x * 24.0 + sin(p.y * 13.0 + uClock) * 2.0 - uClock * 1.4);
+        float heat = edge * mix(0.16, 0.08 + waves * 0.16, uMotion);
+        gl_FragColor = vec4(1.0, 0.42, 0.12, heat);
+        #include <colorspace_fragment>
+      }`,
+    uniforms: { uClock: { value: 0 }, uMotion: { value: 1 } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide, toneMapped: false, fog: false,
+  });
+}
+
+/** Heat haze over the sheltered wrecks, kept inside their authored warm pockets. */
+export function mountWarmIslandShimmer(ctx, islands) {
+  const geometry = ctx.own(new THREE.PlaneGeometry(1, 1));
+  geometry.rotateX(-Math.PI / 2);
+  const material = ctx.own(warmIslandShimmerMaterial());
+  for (const island of Object.values(islands || {})) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'cryo-warm-island-shimmer';
+    mesh.position.set(island.x, 45, island.z);
+    mesh.scale.setScalar(island.warmRadius * 1.25);
+    ctx.root.add(mesh);
+  }
+  ctx.addFrame((dt, { motionReduce = false, flashReduce = false } = {}) => {
+    material.uniforms.uClock.value += dt;
+    material.uniforms.uMotion.value = motionReduce || flashReduce ? 0 : 1;
+  });
+}
+
 /**
  * Mount the Jump-Ring gates and perimeter interdiction buoys.
  * `opts.gates`: [{ pos, dir, id }] — authored GLBs are mounted when `ctx.loadAuthored` exists;
@@ -742,6 +779,7 @@ export function createSpaceArenaPrecompileGroup() {
   add('SF_Precompile_SpaceArenaPlanet', sphere, planetSurfaceMaterial(atm));
   add('SF_Precompile_SpaceArenaShards', singularityShardGeometry(0x6ad4ff), singularityShardMaterial(), { instanced: true });
   add('SF_Precompile_SpaceArenaPlume', thermalPlumeGeometry(1, 0.2), thermalPlumeMaterial(0xff7b38, 1, 0.2));
+  add('SF_Precompile_CryoWarmShimmer', new THREE.PlaneGeometry(1, 1), warmIslandShimmerMaterial());
   add('SF_Precompile_SpaceArenaAccretion', new THREE.PlaneGeometry(1, 1), accretionGlowMaterial(0.1));
   add('SF_Precompile_SpaceArenaInflowDust', new THREE.BoxGeometry(1, 1, 1), inflowDustMaterial(), { instanced: true });
   group.children[group.children.length - 1].setColorAt(0, new THREE.Color(1, 1, 1));
