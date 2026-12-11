@@ -44,3 +44,5 @@ Tier 2. Focused tests through the live route and one still for anything visible.
 ## Bench gate (2026-12-09)
 
 Blocked on fh2-perf-frame-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.
+
+2026-12-11: Skipped by CX-codex-manager-render: the required played sessions are excluded by the manager packet.
