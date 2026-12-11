@@ -685,6 +685,14 @@ export const flightV3 = {
     // Composed once above, including for the dash. Applied once in the kernel.
     // Recorded on the command so physics does not scale the force again.
     _stepArgs.authority = driveAuthority;
+    let resultSlot = _craftResults.get(entity);
+    if (!resultSlot) {
+      resultSlot = { schemaVersion: 0, driveId: '', family: '', force: {}, torque: {}, impulse: null,
+        maxSpeed: 0, runtime: null, resourceDelta: {}, events: [], telemetry: { family: '', driveId: '', assistMode: '', acceleration: {},
+      angularAcceleration: 0, force: null, torque: null, speed: 0, forwardSpeed: 0, lateralSpeed: 0 } };
+      _craftResults.set(entity, resultSlot);
+    }
+    _stepArgs.out = resultSlot;
     const result = stepPropulsion(_stepArgs);
     if (saucer) {
       const automatic = !!(autopilot?.active);
@@ -1416,6 +1424,7 @@ function travelDriveCooldownInput(drive) {
 // entity's retained control record, and nothing downstream stores a reference. Player and NPC
 // get separate input packets so player-only modifier keys (travelDrive, velocityVectoring,
 // massline momentum fields) can never linger into an NPC's input.
+const _craftResults = new WeakMap();
 const _stepBody = { pos: null, vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1, radius: 0 };
 const _envFieldDefault = { x: 1, z: 0 };
 const _stepEnvDir = { x: 1, z: 0 };
@@ -2387,11 +2396,7 @@ function assignPropulsionRuntime(entity, runtime, boost) {
 }
 
 function assignFlightFrame(entity, result, mode) {
-  // Attach kernel telemetry by reference. Object.assign into a retained frame copied ~15 keys
-  // every craft step and left stale optional keys (travelDrive/vectoring) when the kernel omitted
-  // them. Telemetry is freshly allocated in makeResult and discarded after this call; the player
-  // path mutates the same object for autopilot/orbitAssist. Consumers re-read entity._flightFrame
-  // each frame — they do not retain identity across ticks.
+  // The result and its telemetry belong to this craft and are overwritten on its next flight tick.
   const frame = result.telemetry || {};
   frame.mode = mode;
   frame.driveId = result.driveId;

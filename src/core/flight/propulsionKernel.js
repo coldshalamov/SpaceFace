@@ -190,6 +190,8 @@ const TAU = Math.PI * 2;
 // channel stays zero: writing 0 into mainAccel would not, because positive()
 // treats 0 as "missing" and substitutes the catalog fallback.
 let stepAuthority = null;
+let stepResult = null;
+const _assistLocal = Symbol("flight assist local");
 
 function channelScale(channel) {
   const authority = stepAuthority;
@@ -216,6 +218,7 @@ export function stepPropulsion(args = {}) {
   const environment = normalizeEnvironment(args.environment, _packetEnv, _packetEnvSubs);
 
   stepAuthority = channelAuthorityIsFull(args.authority) ? null : args.authority;
+  stepResult = args.out || null;
   try {
     if (!(dt > 0)) return idleResult(body, profile, runtime, input);
 
@@ -236,6 +239,7 @@ export function stepPropulsion(args = {}) {
     }
   } finally {
     stepAuthority = null;
+    stepResult = null;
   }
 }
 
@@ -431,32 +435,36 @@ function stepRendezvous(body, input, profile, runtime, environment, dt) {
   });
 }
 
+const _reactionAxes = { fx: 0, fz: 0, rx: 0, rz: 0 };
+const _reactionVelocity = { forward: 0, lateral: 0 };
+const _reactionCombined = { forward: 0, lateral: 0 };
+const _reactionAcceleration = { x: 0, z: 0 };
 function stepReaction(body, input, profile, runtime, environment, dt) {
-  const axes = localAxes(body.rot);
+  const axes = localAxes(body.rot, _reactionAxes);
   const boostMult = input.boost ? positive(profile.boostAccelMult, 1) : 1;
   const limits = reactionLimits(profile, boostMult);
   const controlLimits = input.brake ? reactionBrakeLimits(profile) : limits;
-  const localVelocity = worldToLocal(body.vel, axes);
+  const localVelocity = worldToLocal(body.vel, axes, _reactionVelocity);
 
   const manualLocal = manualThrustLocal(input, limits, profile, axes);
   const governor = applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, dt);
 
   const assist = reactionAssistAcceleration(body, axes, input, profile, false);
-  const combined = clampLocalAcceleration({
-    forward: manualLocal.forward + assist.local.forward,
-    lateral: manualLocal.lateral + assist.local.lateral,
-  }, controlLimits);
+  const combined = _reactionCombined;
+  combined.forward = clamp(finite(manualLocal.forward + assist.local.forward, 0), -controlLimits.reverse, controlLimits.forward);
+  combined.lateral = clamp(finite(manualLocal.lateral + assist.local.lateral, 0), -controlLimits.strafe, controlLimits.strafe);
 
-  let accel = localToWorld(combined, axes);
+  const accel = localToWorld(combined, axes, _reactionAcceleration);
   const environmental = environmentalDragAcceleration(body, environment);
-  accel = add2(accel, environmental);
+  accel.x = finite(accel.x) + finite(environmental.x);
+  accel.z = finite(accel.z) + finite(environmental.z);
 
   // Resource demand is taken from the thrust the pilot and the ordinary assist commanded; the
   // vectoring assist below redirects that thrust rather than burning more, so it adds no cost.
   const demand = resourceDemand(profile, accel, input.boost, dt);
   const nextRuntime = coolRuntime(runtime, profile, demand, dt);
   const vectoring = velocityVectoringAcceleration(body, input, profile, limits, governor, dt,
-    reactionLimitsUnscaled(profile, boostMult).forward);
+    reactionLimitsUnscaled(profile, boostMult, _unscaledScratch).forward);
   if (vectoring && vectoring.active) {
     accel.x += vectoring.ax;
     accel.z += vectoring.az;
@@ -904,7 +912,7 @@ function stepTorch(body, input, profile, runtime, environment, dt) {
   // Same opt-in vectoring as the reaction drive; `limits.forward` carries the spool, so a cold
   // torch vectors as little as it pushes.
   const vectoring = velocityVectoringAcceleration(body, input, effective, limits, governor, dt,
-    reactionLimitsUnscaled(profile, effective.boostAccelMult).forward);
+    reactionLimitsUnscaled(profile, effective.boostAccelMult, _unscaledScratch).forward);
   if (vectoring && vectoring.active) {
     accel.x += vectoring.ax;
     accel.z += vectoring.az;
@@ -1004,9 +1012,14 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
   });
 }
 
+const _assistScratch = { accel: { x: 0, z: 0 }, local: { forward: 0, lateral: 0 }, reason: '' };
+const _assistVelocity = { forward: 0, lateral: 0 };
+const _assistLimits = { forward: 0, reverse: 0, strafe: 0 };
 function reactionAssistAcceleration(body, axes, input, profile, forceBrake) {
   if (input.orbitAcceleration && !forceBrake) {
-    return { accel: zero2(), local: { forward: 0, lateral: 0 }, reason: 'orbit-hold' };
+    _assistScratch.accel.x = _assistScratch.accel.z = 0;
+    _assistScratch.local.forward = _assistScratch.local.lateral = 0;
+    _assistScratch.reason = 'orbit-hold'; return _assistScratch;
   }
   const mode = normalizeAssistMode(input.assistMode);
   const settings = profile.assist || {};
@@ -1016,8 +1029,8 @@ function reactionAssistAcceleration(body, axes, input, profile, forceBrake) {
   const hasManual = Math.abs(input.throttle) > deadInput
     || Math.abs(input.strafe) > deadInput
     || Math.abs(finite(input.turn, 0)) > deadInput;
-  const localVelocity = worldToLocal(body.vel, axes);
-  const limits = (forceBrake || input.brake) ? reactionBrakeLimits(profile) : reactionLimits(profile, 1);
+  const localVelocity = worldToLocal(body.vel, axes, _assistVelocity);
+  const limits = (forceBrake || input.brake) ? reactionBrakeLimits(profile) : reactionLimits(profile, 1, _assistLimits);
   const earnedAssistScale = input.physicsEarnedMomentum && !input.brake && !forceBrake
     ? clamp(finite(input.earnedMomentumAssistScale, 1), 0, 1)
     : 1;
@@ -1032,7 +1045,11 @@ function reactionAssistAcceleration(body, axes, input, profile, forceBrake) {
   let lateral = 0;
   let reason = 'none';
 
-  if (mode === 'newtonian' && !forceBrake && !input.brake) return { accel: zero2(), local: { forward: 0, lateral: 0 }, reason };
+  if (mode === 'newtonian' && !forceBrake && !input.brake) {
+    _assistScratch.accel.x = _assistScratch.accel.z = 0;
+    _assistScratch.local.forward = _assistScratch.local.lateral = 0;
+    _assistScratch.reason = reason; return _assistScratch;
+  }
 
   if (forceBrake || input.brake || !hasManual) {
     const horizon = input.brake || forceBrake
@@ -1075,8 +1092,12 @@ function reactionAssistAcceleration(body, axes, input, profile, forceBrake) {
   if (Math.abs(localVelocity.forward) < deadSpeed && Math.abs(input.throttle) <= deadInput) forward = 0;
   if (Math.abs(localVelocity.lateral) < deadSpeed && Math.abs(input.strafe) <= deadInput) lateral = 0;
 
-  const local = clampLocalAcceleration({ forward, lateral }, limits);
-  return { accel: localToWorld(local, axes), local, reason };
+  const local = _assistScratch.local;
+  local.forward = clamp(finite(forward, 0), -limits.reverse, limits.forward);
+  local.lateral = clamp(finite(lateral, 0), -limits.strafe, limits.strafe);
+  localToWorld(local, axes, _assistScratch.accel);
+  _assistScratch.reason = reason;
+  return _assistScratch;
 }
 
 /**
@@ -1342,16 +1363,16 @@ function computeHeadingControl(body, desiredHeading, profile, dt, input = null) 
   return { targetYawRate, angularAcceleration, coastHelm: helm > 1 };
 }
 
-function reactionLimitsUnscaled(profile, boostMult) {
-  return {
-    forward: positive(profile.mainAccel, 40) * positive(boostMult, 1),
-    reverse: positive(profile.reverseAccel, positive(profile.mainAccel, 40) * 0.5),
-    strafe: positive(profile.strafeAccel, positive(profile.mainAccel, 40) * 0.45),
-  };
+const _unscaledScratch = { forward: 0, reverse: 0, strafe: 0 };
+function reactionLimitsUnscaled(profile, boostMult, out = {}) {
+  out.forward = positive(profile.mainAccel, 40) * positive(boostMult, 1);
+  out.reverse = positive(profile.reverseAccel, positive(profile.mainAccel, 40) * 0.5);
+  out.strafe = positive(profile.strafeAccel, positive(profile.mainAccel, 40) * 0.45);
+  return out;
 }
 
-function reactionLimits(profile, boostMult) {
-  return scaleTranslationLimits(reactionLimitsUnscaled(profile, boostMult));
+function reactionLimits(profile, boostMult, out) {
+  return scaleTranslationLimits(reactionLimitsUnscaled(profile, boostMult, out));
 }
 
 function manualThrustLocal(input, limits, profile, axes) {
@@ -1472,7 +1493,8 @@ function coolRuntime(runtime, profile, demand, dt, patch = null) {
 }
 
 function transitionEvents(previous, next, input, profile) {
-  const events = [];
+  const events = stepResult ? (stepResult.events || (stepResult.events = [])) : [];
+  events.length = 0;
   if (!!input.boost !== !!previous.boosting) {
     events.push({ type: input.boost ? 'propulsion:boostStart' : 'propulsion:boostStop', driveId: profile.id });
   }
@@ -1481,46 +1503,52 @@ function transitionEvents(previous, next, input, profile) {
 }
 
 function makeResult({ body, profile, input, runtime, acceleration, angularAcceleration, impulse = null, maxSpeed, demand, events, telemetry }) {
-  const force = {
-    x: finite(acceleration.x, 0) * body.mass,
-    y: 0,
-    z: finite(acceleration.z, 0) * body.mass,
-  };
-  const torque = {
-    x: 0,
-    y: finite(angularAcceleration, 0) * body.inertia,
-    z: 0,
-  };
+  // A caller may provide a result owned by its craft. Other callers receive their own record.
+  const result = stepResult || { schemaVersion: 0, driveId: '', family: '', force: {}, torque: {},
+    impulse: null, maxSpeed: 0, runtime: null, resourceDelta: {}, events: [], telemetry: { family: '', driveId: '', assistMode: '', acceleration: {},
+      angularAcceleration: 0, force: null, torque: null, speed: 0, forwardSpeed: 0, lateralSpeed: 0 } };
+  const force = result.force || (result.force = {});
+  const torque = result.torque || (result.torque = {});
+  const resourceDelta = result.resourceDelta || (result.resourceDelta = {});
+  const t = result.telemetry || (result.telemetry = {});
+  const accelerationOut = t.acceleration || (t.acceleration = {});
+  // Flight adds transient fields to telemetry; clear all optional fields before publishing again.
+  for (const key in t) {
+    if (key !== 'family' && key !== 'driveId' && key !== 'assistMode' && key !== 'acceleration'
+      && key !== 'angularAcceleration' && key !== 'force' && key !== 'torque'
+      && key !== 'speed' && key !== 'forwardSpeed' && key !== 'lateralSpeed') delete t[key];
+  }
+  force.x = finite(acceleration.x, 0) * body.mass; force.y = 0; force.z = finite(acceleration.z, 0) * body.mass;
+  torque.x = 0; torque.y = finite(angularAcceleration, 0) * body.inertia; torque.z = 0;
   const cosRot = Math.cos(body.rot), sinRot = Math.sin(body.rot);
-  const result = {
-    schemaVersion: PROPULSION_RUNTIME_SCHEMA_VERSION,
-    driveId: profile.id,
-    family: profile.family,
-    force,
-    torque,
-    impulse,
-    maxSpeed: finiteOrInfinity(maxSpeed),
-    runtime,
-    resourceDelta: {
-      energy: -Math.max(0, finite(demand && demand.energy, 0)),
-      heat: Math.max(0, finite(demand && demand.heat, 0)),
-      fuel: -Math.max(0, finite(demand && demand.fuel, 0)),
-    },
-    events: Array.isArray(events) ? events : [],
-    telemetry: {
-      family: profile.family,
-      driveId: profile.id,
-      assistMode: input.assistMode,
-      acceleration: { x: finite(acceleration.x, 0), z: finite(acceleration.z, 0) },
-      angularAcceleration: finite(angularAcceleration, 0),
-      force,
-      torque,
-      speed: length2(body.vel),
-      forwardSpeed: finite(body.vel && body.vel.x) * cosRot + finite(body.vel && body.vel.z) * sinRot,
-      lateralSpeed: finite(body.vel && body.vel.x) * -sinRot + finite(body.vel && body.vel.z) * cosRot,
-      ...telemetry,
-    },
-  };
+  result.schemaVersion = PROPULSION_RUNTIME_SCHEMA_VERSION;
+  result.driveId = profile.id; result.family = profile.family; result.impulse = impulse;
+  result.maxSpeed = finiteOrInfinity(maxSpeed); result.runtime = runtime;
+  resourceDelta.energy = -Math.max(0, finite(demand && demand.energy, 0));
+  resourceDelta.heat = Math.max(0, finite(demand && demand.heat, 0));
+  resourceDelta.fuel = -Math.max(0, finite(demand && demand.fuel, 0));
+  if (result.events !== events) {
+    const resultEvents = result.events || (result.events = []);
+    resultEvents.length = 0;
+    if (Array.isArray(events)) for (const event of events) resultEvents.push(event);
+  }
+  t.family = profile.family; t.driveId = profile.id; t.assistMode = input.assistMode;
+  accelerationOut.x = finite(acceleration.x, 0); accelerationOut.z = finite(acceleration.z, 0);
+  t.angularAcceleration = finite(angularAcceleration, 0); t.force = force; t.torque = torque;
+  t.speed = length2(body.vel);
+  t.forwardSpeed = finite(body.vel && body.vel.x) * cosRot + finite(body.vel && body.vel.z) * sinRot;
+  t.lateralSpeed = finite(body.vel && body.vel.x) * -sinRot + finite(body.vel && body.vel.z) * cosRot;
+  if (telemetry && telemetry.assistLocal) {
+    let savedAssist = result[_assistLocal];
+    if (!savedAssist) {
+      savedAssist = {};
+      Object.defineProperty(result, _assistLocal, { value: savedAssist });
+    }
+    savedAssist.forward = telemetry.assistLocal.forward;
+    savedAssist.lateral = telemetry.assistLocal.lateral;
+    Object.assign(t, telemetry);
+    t.assistLocal = savedAssist;
+  } else Object.assign(t, telemetry);
   // Travel-drive publication (D5), FLAT and at the top level of telemetry rather than nested
   // under `governor`. The nesting was the obvious place, but `governor` is null for the
   // ungoverned families and whenever throttle sits below `deadInput` — so a nested V-MAX would
@@ -1691,24 +1719,23 @@ function normalizeAssistMode(mode) {
   return FLIGHT_ASSIST_MODES.includes(mode) ? mode : 'assisted';
 }
 
-function localAxes(rot) {
+function localAxes(rot, out = {}) {
   const c = Math.cos(rot);
   const s = Math.sin(rot);
-  return { fx: c, fz: s, rx: -s, rz: c };
+  out.fx = c; out.fz = s; out.rx = -s; out.rz = c;
+  return out;
 }
 
-function worldToLocal(v, axes) {
-  return {
-    forward: v.x * axes.fx + v.z * axes.fz,
-    lateral: v.x * axes.rx + v.z * axes.rz,
-  };
+function worldToLocal(v, axes, out = {}) {
+  out.forward = v.x * axes.fx + v.z * axes.fz;
+  out.lateral = v.x * axes.rx + v.z * axes.rz;
+  return out;
 }
 
-function localToWorld(local, axes) {
-  return {
-    x: axes.fx * finite(local.forward, 0) + axes.rx * finite(local.lateral, 0),
-    z: axes.fz * finite(local.forward, 0) + axes.rz * finite(local.lateral, 0),
-  };
+function localToWorld(local, axes, out = {}) {
+  out.x = axes.fx * finite(local.forward, 0) + axes.rx * finite(local.lateral, 0);
+  out.z = axes.fz * finite(local.forward, 0) + axes.rz * finite(local.lateral, 0);
+  return out;
 }
 
 function zero2() { return { x: 0, z: 0 }; }
