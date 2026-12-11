@@ -44,7 +44,7 @@ const EXPECTED_FITTED = {
 
 test('the v29 rig fixture walks v29→current: legacy nodes become fitted ranks, rigs stay on the hull', () => {
   const envelope = fixture();
-  assert.equal(envelope.version, CURRENT_VERSION - 1, 'fixture predates the fitted-rank migration');
+  assert.equal(envelope.version, 29, 'fixture predates the fitted-rank migration');
   const data = prepare(envelope).data;
 
   assert.deepEqual(data.player.pilot.fitted, EXPECTED_FITTED, 'fitted ranks equal the old Pilot Tree skills only');
