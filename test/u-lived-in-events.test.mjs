@@ -1,8 +1,10 @@
 // fh2-u-lived-in-events: five lived-in lane events reach every pocket sector that had no
-// chain yet — gravity snag, static squall and dock rush hour in Pallas Drift, the memorial
-// convoy in Sedna Dark, the pop-up toll in Sker Haven. Proved through the real producer:
-// a real sector:enter drives traffic's real cast spawn, the real chain step, the real
-// redirect/hold seams and the real traffic-radio gate, in simulated seconds on seed 4242.
+// chain yet — gravity snag, static squall, dock rush hour and the memorial convoy in Pallas
+// Drift (the memorial moved here from tier-4 Sedna so a first-hour player reaches it), and
+// the pop-up toll gate in Sker Haven (a real prop gate you pay or run). Proved through the
+// real producer: a real sector:enter drives traffic's real cast spawn, the real chain step,
+// the real redirect/hold seams and the real traffic-radio gate, in simulated seconds on
+// seed 4242.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,14 +19,11 @@ import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import {
   PALLAS_ACTIVITY_SECTOR_ID,
   PALLAS_POCKET_ACTOR_SLOT_ORDER,
-  SEDNA_ACTIVITY_SECTOR_ID,
-  SEDNA_POCKET_ACTOR_SLOT_ORDER,
   SKER_ACTIVITY_SECTOR_ID,
   SKER_POCKET_ACTOR_SLOT_ORDER,
 } from '../src/data/sectorActivityPockets.js';
 import {
   PALLAS_CAUSAL_CHAIN,
-  SEDNA_CAUSAL_CHAIN,
   SKER_CAUSAL_CHAIN,
 } from '../src/data/sectorCausalChains.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
@@ -40,7 +39,6 @@ import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 
 const SEED = 4242;
 const PALLAS = PALLAS_ACTIVITY_SECTOR_ID;
-const SEDNA = SEDNA_ACTIVITY_SECTOR_ID;
 const SKER = SKER_ACTIVITY_SECTOR_ID;
 
 const CATALOG_DIR = path.join(
@@ -122,7 +120,6 @@ test('the five lived-in links are catalog events on real casts, one live link at
   const catalog = loadCatalog();
   const rows = [
     [PALLAS, PALLAS_CAUSAL_CHAIN, new Set(PALLAS_POCKET_ACTOR_SLOT_ORDER)],
-    [SEDNA, SEDNA_CAUSAL_CHAIN, new Set(SEDNA_POCKET_ACTOR_SLOT_ORDER)],
     [SKER, SKER_CAUSAL_CHAIN, new Set(SKER_POCKET_ACTOR_SLOT_ORDER)],
   ];
   const seen = new Set();
@@ -182,6 +179,10 @@ test('Pallas: calm opening, the snag pulls the hauler off its lane, the squall s
   // Visit cuts the fragment free as a real pickup at the salvor.
   advanceTo(235);
   assert.ok(pickups('livedInFragment').length >= 1, 'the freed fragment is a real pickup');
+  for (const fragment of pickups('livedInFragment')) {
+    assert.equal(fragment.data.livedInEventId, 'ev_gravity_snag', 'the fragment carries its event id for save/load');
+    assert.equal(fragment.data.livedInRole, 'fragment', 'the fragment carries its chain role for save/load');
+  }
 
   // Static squall: crew shelters, holds still, and traffic radio goes silent for the phase.
   // Stage the player on the seam miner through the warning so the freeze check below is
@@ -234,43 +235,95 @@ test('Pallas: calm opening, the snag pulls the hauler off its lane, the squall s
     'the rush stamp is wiped with the ledger');
 });
 
-test('Sedna: the rim cast gathers on the arc salvor and lays real candles, then disperses clean', () => {
-  const h = boot(SEDNA);
-  const { receipts, advanceTo, bySlot, pickups, dist } = h;
+test('Pallas memorial: the grave cast gathers, really orbits the salvor at a fixed radius, lays candles, disperses clean', () => {
+  // The memorial convoy is the fourth Pallas link (after rush_worked): ~630 s after entry
+  // the orbit phase starts. This harness has no flight integrator (see the Pallas test
+  // above), so orbit movement is proved at the job route waypoint the real flight systems
+  // consume each tick — traffic advances it on the circle from state.simTime.
+  const h = boot(PALLAS);
+  const { receipts, advanceTo, bySlot, pickups } = h;
+  const ORBITERS = ['pallas_grave_patrol', 'pallas_ambush_escort', 'pallas_shoal_scav'];
+  const subjectPos = (slotId) => {
+    const entity = bySlot(slotId);
+    assert.ok(entity && entity.data.jobId, `${slotId} is live with a job`);
+    const route = h.state.npcJobs.byId[entity.data.jobId].job.route;
+    const node = route.find((entry) => entry.id === 'causal:ev_memorial_convoy:subject');
+    assert.ok(node, `${slotId} flies the memorial subject waypoint`);
+    return node.pos;
+  };
 
   advanceTo(80);
-  assert.equal(starts(receipts).length, 0, 'Sedna opens calm');
-  advanceTo(95);
-  const tender = bySlot('sedna_rounds_tender');
-  const salvor = bySlot('sedna_arc_salvor');
-  assert.ok(tender && salvor, 'memorial cast is live');
-  assert.equal(tender.data.ceresCausalEventId, 'ev_memorial_convoy');
-  assert.deepEqual(h.jobRouteIds(tender), [
-    'causal:ev_memorial_convoy:origin', 'causal:ev_memorial_convoy:subject',
-  ], 'the tender leaves its rounds route and files onto the arc salvor');
-  const subjectNode = h.state.npcJobs.byId[tender.data.jobId].job.route[1];
-  assert.ok(Math.hypot(subjectNode.pos.x - salvor.pos.x, subjectNode.pos.z - salvor.pos.z) < 1,
-    'the file closes on the salvor at the sheared plate');
+  assert.equal(starts(receipts).length, 0, 'Pallas opens calm');
+  // Ride the authored cycle to the memorial gather (snag 180 + squall 150 + rush 170 after
+  // the 90 s calm), then confirm the file closes on the grave salvor.
+  advanceTo(600);
+  const salvor = bySlot('pallas_grave_salvor');
+  assert.ok(salvor, 'memorial beacon is live');
+  advanceTo(605);
+  const patrol = bySlot('pallas_grave_patrol');
+  assert.ok(patrol, 'memorial cast is live');
+  assert.equal(patrol.data.ceresCausalEventId, 'ev_memorial_convoy');
 
-  advanceTo(225);
+  // Orbit: three samples of the commanded hull position, 5 s apart, must differ and must
+  // stay on the 60 wu circle around the beacon.
+  const samples = [];
+  for (const t of [650, 655, 660]) {
+    advanceTo(t);
+    const snap = {};
+    for (const slotId of ORBITERS) snap[slotId] = { ...subjectPos(slotId) };
+    samples.push(snap);
+  }
+  for (const slotId of ORBITERS) {
+    const radii = samples.map((snap) => Math.hypot(
+      snap[slotId].x - salvor.pos.x, snap[slotId].z - salvor.pos.z,
+    ));
+    for (const radius of radii) {
+      assert.ok(radius > 56 && radius < 64, `${slotId} orbits at the fixed radius (${radius.toFixed(1)} wu)`);
+    }
+    const step1 = Math.hypot(samples[1][slotId].x - samples[0][slotId].x,
+      samples[1][slotId].z - samples[0][slotId].z);
+    const step2 = Math.hypot(samples[2][slotId].x - samples[1][slotId].x,
+      samples[2][slotId].z - samples[1][slotId].z);
+    assert.ok(step1 > 10 && step2 > 10,
+      `${slotId} actually moves around the beacon (steps ${step1.toFixed(1)}, ${step2.toFixed(1)} wu)`);
+  }
+
+  advanceTo(725);
   const candles = pickups('livedInCandle');
   assert.ok(candles.length >= 4, 'candle pickups are laid in a ring at the drop');
   for (const candle of candles) {
     const ring = Math.hypot(candle.pos.x - salvor.pos.x, candle.pos.z - salvor.pos.z);
     assert.ok(ring > 40 && ring < 80, `each candle lies on the memorial ring (${ring.toFixed(1)} wu)`);
+    assert.equal(candle.data.livedInEventId, 'ev_memorial_convoy', 'candles carry their event id for save/load');
+    assert.equal(candle.data.livedInRole, 'candle', 'candles carry their chain role for save/load');
   }
 
-  advanceTo(275);
-  const snapCast = ['sedna_arc_salvor', 'sedna_rounds_tender', 'sedna_rounds_dish', 'sedna_drift_watcher'];
+  advanceTo(785);
+  const snapCast = ['pallas_grave_salvor', ...ORBITERS];
   for (const slotId of snapCast) {
     assert.equal(bySlot(slotId).data.ceresCausalEventId, undefined, `${slotId} is clean after disperse`);
   }
-  assert.ok(receipts.every((r) => r.activeCount <= 1), 'Sedna never runs two lived-in events at once');
+  assert.ok(receipts.every((r) => r.activeCount <= 1), 'Pallas never runs two lived-in events at once');
 });
 
-test('Sker: pickets close on the runner, hold it, and pile a real till; fold restores everyone', () => {
+function tollPylons(h) {
+  return h.state.entityList.filter((entity) => entity.alive !== false
+    && entity.type === 'prop' && entity.data && entity.data.livedInTollPylon === true);
+}
+function tollGateCentre(h) {
+  const pylons = tollPylons(h);
+  assert.equal(pylons.length, 2, 'the toll gate is a real pair of pylon bodies');
+  return {
+    x: (pylons[0].pos.x + pylons[1].pos.x) / 2,
+    z: (pylons[0].pos.z + pylons[1].pos.z) / 2,
+  };
+}
+
+test('Sker toll gate: a real gate you pay once to pass — hail, one 40 cr charge, pickets stand down, till after payment, no orphans on sector leave', () => {
   const h = boot(SKER);
   const { receipts, advanceTo, bySlot, pickups, jobRouteIds } = h;
+  const hails = [];
+  h.bus.on('comms:popup', (payload) => { if (payload && payload.sender === 'Sker toll gate') hails.push(payload); });
 
   advanceTo(80);
   assert.equal(starts(receipts).length, 0, 'Sker opens calm');
@@ -280,16 +333,80 @@ test('Sker: pickets close on the runner, hold it, and pile a real till; fold res
   assert.ok(picket && runner, 'toll cast is live');
   assert.ok(jobRouteIds(picket).includes('causal:ev_toll_gate_popup:subject'),
     'the door picket is routed onto the runner: the gate declaring itself');
+  const centre = tollGateCentre(h);
+  assert.equal(pickups('livedInTill').length, 0, 'no till before the gate is settled');
+
+  // Hail: come within hail range (but outside the gate) and the toll is named once.
+  h.state.player.credits = 1000;
+  h.player.pos.x = centre.x + 200;
+  h.player.pos.z = centre.z;
+  advanceTo(102);
+  assert.ok(hails.some((hail) => hail.text.includes('Toll gate: 40 cr to pass')),
+    'the hail names the toll: "Toll gate: 40 cr to pass"');
+  assert.equal(h.state.player.credits, 1000, 'hail range alone charges nothing');
+
+  // Pay: fly the gate centre. Exactly one 40 cr charge through the economy owner, the
+  // pickets stand down (not hostile), and lingering in the gate does not charge twice.
+  h.player.pos.x = centre.x;
+  h.player.pos.z = centre.z;
+  advanceTo(104);
+  assert.equal(h.state.player.credits, 960, 'flying the gate pays the 40 cr toll once');
+  assert.equal(bySlot('sker_door_picket').data.livedInTollPaid, true, 'the paid picket stands down');
+  assert.notEqual(bySlot('sker_door_picket').data.ai.forcePlayerTarget, true, 'a paid gate does not fight');
+  advanceTo(115);
+  assert.equal(h.state.player.credits, 960, 'staying in the gate never charges twice');
+
+  advanceTo(140);
+  const till = pickups('livedInTill');
+  assert.ok(till.length >= 3, 'after payment the till piles up for the runner job');
+  for (const pickup of till) {
+    assert.equal(pickup.data.livedInEventId, 'ev_toll_gate_popup', 'till carries its event id for save/load');
+    assert.equal(pickup.data.livedInRole, 'till', 'till carries its chain role for save/load');
+  }
+
+  // Sector leave mid-event: the pylons are removed with the event, never orphaned.
+  h.state.world.currentSectorId = 'sector_helios_prime';
+  advanceTo(145);
+  assert.equal(tollPylons(h).length, 0, 'no gate pylons outlive the sector');
+  assert.equal(bySlot('sker_door_picket').data.ai.passive, true, 'the picket is passive again after the gate folds');
+  assert.ok(receipts.every((r) => r.activeCount <= 1), 'Sker never runs two lived-in events at once');
+});
+
+test('Sker toll gate run: flying it broke turns both pickets hostile (crime-free), the till still mints after the fight starts, and a save/load mid-event never re-mints it', () => {
+  const h = boot(SKER);
+  const { advanceTo, bySlot, pickups } = h;
+
+  advanceTo(105);
+  const centre = tollGateCentre(h);
+  h.state.player.credits = 10; // cannot pay the 40 cr toll
+  h.state.player.heat = 0;
+  h.player.pos.x = centre.x;
+  h.player.pos.z = centre.z;
+  advanceTo(107);
+  assert.equal(h.state.player.credits, 10, 'a broke run charges nothing (no clamped partial toll)');
+  for (const slotId of ['sker_door_picket', 'sker_seam_gun']) {
+    const picket = bySlot(slotId);
+    assert.equal(picket.data.ai.passive, false, `${slotId} drops its passive tax on the run`);
+    assert.equal(picket.data.ai.forcePlayerTarget, true, `${slotId} hunts the player`);
+    assert.equal(picket.data.livedInTollRun, true, `${slotId} is stamped as the aggrieved picket`);
+    assert.ok(Array.isArray(picket.data.ai.hostileTeams) && picket.data.ai.hostileTeams.includes(0),
+      `${slotId} declares the player team hostile (the ordinary hostile contract tacticalAI reads; traffic hulls are team 2, so the scanner read is not the fight signal)`);
+  }
+  assert.equal(h.state.player.heat, 0, 'the toll fight is crime-free: no heat for running a pirate gate');
 
   advanceTo(135);
-  assert.equal(bySlot('sker_apron_runner').data.ceresCausalDisabled, true,
-    'the held runner sits still while the toll collects');
-  assert.ok(pickups('livedInTill').length >= 3, 'the till is a real pile of pickups between the pirates');
+  assert.ok(pickups('livedInTill').length >= 3, 'the till mints after the run turns hostile');
+  const tillIds = pickups('livedInTill').map((pickup) => pickup.id).sort((a, b) => a - b);
 
-  advanceTo(225);
-  assert.equal(bySlot('sker_apron_runner').data.ceresCausalEventId, undefined, 'the runner is clean after the fold');
-  assert.notEqual(bySlot('sker_apron_runner').data.ceresCausalDisabled, true, 'the runner is released');
-  assert.ok(receipts.every((r) => r.activeCount <= 1), 'Sker never runs two lived-in events at once');
+  // Save mid-event: the transient link and its mint flag die, but the minted till pickups
+  // are saved entities carrying their event/role — after the fresh calm the chain must
+  // rebuild its mint-once flag from them instead of minting a second pile.
+  h.bus.emit('save:loaded', {});
+  advanceTo(235); // fresh 90 s calm after load, then setup re-declares the gate
+  assert.equal(tollPylons(h).length, 2, 'the gate re-declares after load (fresh calm, then setup)');
+  advanceTo(300); // collect reaches the mint check again well before this
+  const tillAfterLoad = pickups('livedInTill').map((pickup) => pickup.id).sort((a, b) => a - b);
+  assert.deepEqual(tillAfterLoad, tillIds, 'load never mints a second till');
 });
 
 test('deterministic: two seed-4242 Sker boots start the toll on the same tick', () => {

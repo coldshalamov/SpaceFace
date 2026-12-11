@@ -234,6 +234,19 @@ export const TRAFFIC_RADIO_ROLES = new Set(['hauler', 'courier', 'miner', 'patro
 // ceresCausalDisabled stamp npcJobsRuntime already reads as a zero-intent hold.
 export const LIVED_IN_SQUALL_SLOTS = Object.freeze(['pallas_seam_miner', 'pallas_seam_surveyor']);
 export const LIVED_IN_TOLL_SLOTS = Object.freeze(['sker_apron_runner']);
+// fh2-u-lived-in-events fix round: the toll is a real gate — two prop pylons flanking the
+// runner (a beam-tagged pair, never a ring graphic) with a 40 cr toll. Flying the gate
+// centre with credits in hand pays through economy:chargeCredits and the pickets stand
+// down; flying it broke (or with too few credits to pay) turns both pickets hostile.
+export const LIVED_IN_TOLL_CREDITS = 40;
+export const LIVED_IN_TOLL_PICKET_SLOTS = Object.freeze(['sker_door_picket', 'sker_seam_gun']);
+const LIVED_IN_TOLL_GATE_HALF_WU = 42;
+const LIVED_IN_TOLL_PASS_WU = 38;
+const LIVED_IN_TOLL_HAIL_WU = 300;
+// The memorial convoy now flies in Pallas (see sectorCausalChains.js): the grave salvor is
+// the beacon hull, the other three cast slots orbit it in the orbit phase.
+export const LIVED_IN_MEMORIAL_BEACON_SLOT = 'pallas_grave_salvor';
+const LIVED_IN_MEMORIAL_ORBIT_SPEED_WU_S = 20;
 const LIVED_IN_FRAGMENT_TTL_S = 300;
 const LIVED_IN_TILL_TTL_S = 300;
 const LIVED_IN_CANDLE_TTL_S = 600;
@@ -4108,6 +4121,218 @@ export const traffic = {
     return true;
   },
 
+  // Mint-once rebuild after a save/load: the mint flags live on the transient link, but the
+  // minted pickups are saved entities. Every minted pickup carries its event id + chain role
+  // in data, so on load (a fresh link, flags unset) the surviving pickups themselves say
+  // "already minted" and no second fragment/till/candle set is ever minted.
+  _livedInAlreadyMinted(eventId, role, live, flag) {
+    if (live && live[flag] === true) return true;
+    const list = this.state && this.state.entityList;
+    if (Array.isArray(list)) {
+      for (let i = 0; i < list.length; i++) {
+        const entity = list[i];
+        if (!entity || entity.alive === false || entity.type !== 'pickup' || !entity.data) continue;
+        if (entity.data.livedInEventId === eventId && entity.data.livedInRole === role) {
+          if (live) live[flag] = true; // rebuild the transient flag from the surviving pickup
+          return true;
+        }
+      }
+    }
+    return false;
+  },
+
+  _livedInPlayerEntity() {
+    const state = this.state;
+    if (!state || state.playerId == null || !state.entities
+      || typeof state.entities.get !== 'function') return null;
+    return state.entities.get(state.playerId) || null;
+  },
+
+  _setLivedInTollPicketsHostile(hostile) {
+    for (let i = 0; i < LIVED_IN_TOLL_PICKET_SLOTS.length; i++) {
+      const bound = this._ceresCausalActorBySlot(LIVED_IN_TOLL_PICKET_SLOTS[i]);
+      const entity = bound && bound.entity;
+      if (!entity || !entity.data) continue;
+      if (!entity.data.ai || typeof entity.data.ai !== 'object') entity.data.ai = {};
+      const ai = entity.data.ai;
+      if (hostile) {
+        // Crime-free fight: the pickets hunt the player with no law incident and no heat —
+        // forcePlayerTarget/hostileTeams is the ordinary hostile contract tacticalAI reads.
+        ai.passive = false;
+        ai.forcePlayerTarget = true;
+        ai.hostileTeams = [0];
+        ai.lawful = false;
+        entity.data.livedInTollRun = true;
+      } else {
+        ai.passive = true;
+        ai.forcePlayerTarget = false;
+        if (Array.isArray(ai.hostileTeams)) ai.hostileTeams = ai.hostileTeams.filter((team) => team !== 0);
+        delete entity.data.livedInTollRun;
+      }
+    }
+  },
+
+  _ensureLivedInTollGate(toll, sectorId) {
+    if (!toll || toll._livedInTollGate) return toll && toll._livedInTollGate || null;
+    const runnerBound = this._ceresCausalActorBySlot('sker_apron_runner');
+    const runner = runnerBound && runnerBound.entity;
+    if (!runner || !runner.pos || !Number.isFinite(runner.pos.x) || !Number.isFinite(runner.pos.z)) return null;
+    if (!this.helpers || typeof this.helpers.spawnEntity !== 'function') return null;
+    const pickets = LIVED_IN_TOLL_PICKET_SLOTS.map((slotId) => {
+      const bound = this._ceresCausalActorBySlot(slotId);
+      return bound && bound.entity && bound.entity.pos ? bound.entity : null;
+    });
+    let axisX = 1;
+    let axisZ = 0;
+    if (pickets[0] && pickets[1]) {
+      const dx = pickets[1].pos.x - pickets[0].pos.x;
+      const dz = pickets[1].pos.z - pickets[0].pos.z;
+      const length = Math.hypot(dx, dz);
+      if (length > 1) { axisX = dx / length; axisZ = dz / length; }
+    }
+    const perpX = -axisZ;
+    const perpZ = axisX;
+    const centre = { x: runner.pos.x, z: runner.pos.z };
+    const gateId = `toll_gate:${sectorId}:${Math.round(Number(this.state.simTime) || 0)}`;
+    const pylonIds = [];
+    for (let side = -1; side <= 1; side += 2) {
+      const created = this.helpers.spawnEntity({
+        type: 'prop',
+        pos: {
+          x: centre.x + perpX * side * LIVED_IN_TOLL_GATE_HALF_WU,
+          z: centre.z + perpZ * side * LIVED_IN_TOLL_GATE_HALF_WU,
+        },
+        vel: { x: 0, z: 0 },
+        radius: 7, mass: 400, collides: true,
+        homeSectorId: sectorId,
+        data: {
+          livedInTollPylon: true,
+          livedInEventId: 'ev_toll_gate_popup',
+          livedInRole: 'toll_pylon',
+          tollGateId: gateId,
+          tollGateBeam: true,
+          name: 'Toll gate pylon',
+          nonHostile: true,
+          dockable: false,
+        },
+      });
+      const entity = created && typeof created === 'object' ? created
+        : (created != null && this.state.entities ? this.state.entities.get(created) : null);
+      if (entity) pylonIds.push(entity.id);
+    }
+    // Link the pair: each pylon names its beam partner so presentation can draw the
+    // gear-tick beam between the two real bodies (the bodies are the gate; no ring graphic).
+    if (pylonIds.length === 2 && this.state.entities) {
+      for (let i = 0; i < 2; i++) {
+        const pylon = this.state.entities.get(pylonIds[i]);
+        if (pylon && pylon.data) pylon.data.tollGatePartnerId = pylonIds[1 - i];
+      }
+    }
+    const gate = {
+      centre, perpX, perpZ, pylonIds, paid: false, ran: false, hailed: false,
+    };
+    toll._livedInTollGate = gate;
+    this._livedInTollGateState = gate;
+    return gate;
+  },
+
+  _cleanupLivedInTollGate() {
+    const gate = this._livedInTollGateState;
+    if (!gate) return;
+    this._livedInTollGateState = null;
+    const remove = this.helpers && (this.helpers.removeEntity || this.helpers.despawnEntity);
+    for (let i = 0; gate.pylonIds && i < gate.pylonIds.length; i++) {
+      const id = gate.pylonIds[i];
+      const entity = this.state && this.state.entities ? this.state.entities.get(id) : null;
+      if (!entity) continue;
+      if (typeof remove === 'function') { try { remove(id); } catch (_) { entity.alive = false; } }
+      else entity.alive = false;
+    }
+    // A run that ended with the event/sector restores the pickets to their passive authored tax.
+    this._setLivedInTollPicketsHostile(false);
+  },
+
+  _stepLivedInTollGate(toll, sectorId) {
+    if (!toll) { this._cleanupLivedInTollGate(); return null; }
+    if (toll.phase !== 'setup' && toll.phase !== 'collect') return toll._livedInTollGate || null;
+    const gate = this._ensureLivedInTollGate(toll, sectorId);
+    if (!gate) return null;
+    const player = this._livedInPlayerEntity();
+    if (!player || !player.pos || !Number.isFinite(player.pos.x) || !Number.isFinite(player.pos.z)) return gate;
+    const distToCentre = Math.hypot(player.pos.x - gate.centre.x, player.pos.z - gate.centre.z);
+    if (!gate.hailed && !gate.paid && !gate.ran && distToCentre <= LIVED_IN_TOLL_HAIL_WU) {
+      gate.hailed = true;
+      if (this.bus && typeof this.bus.emit === 'function') {
+        this.bus.emit('comms:popup', {
+          id: `toll-gate-hail:${gate.centre.x | 0}:${gate.centre.z | 0}`,
+          sender: 'Sker toll gate',
+          text: `Toll gate: ${LIVED_IN_TOLL_CREDITS} cr to pass`,
+          category: 'ambient',
+          ttl: 8,
+        });
+      }
+    }
+    if (gate.paid || gate.ran || distToCentre > LIVED_IN_TOLL_PASS_WU) return gate;
+    // The player is flying the gate. With the toll in hand it is charged once through the
+    // economy owner and the pickets stand down; broke, the run turns both pickets hostile.
+    const credits = Number(this.state.player && this.state.player.credits) || 0;
+    if (credits >= LIVED_IN_TOLL_CREDITS) {
+      gate.paid = true;
+      if (this.bus && typeof this.bus.emit === 'function') {
+        this.bus.emit('economy:chargeCredits', { amount: LIVED_IN_TOLL_CREDITS, reason: 'toll:sker_gate' });
+      }
+      for (let i = 0; i < LIVED_IN_TOLL_PICKET_SLOTS.length; i++) {
+        const bound = this._ceresCausalActorBySlot(LIVED_IN_TOLL_PICKET_SLOTS[i]);
+        if (bound && bound.entity && bound.entity.data) bound.entity.data.livedInTollPaid = true;
+      }
+    } else {
+      gate.ran = true;
+      this._setLivedInTollPicketsHostile(true);
+    }
+    return gate;
+  },
+
+  _stepLivedInMemorialOrbit(memorial) {
+    if (!memorial || memorial.phase !== 'orbit') return;
+    const beaconBound = this._ceresCausalActorBySlot(LIVED_IN_MEMORIAL_BEACON_SLOT);
+    const beacon = beaconBound && beaconBound.entity;
+    if (!beacon || !beacon.pos || !Number.isFinite(beacon.pos.x) || !Number.isFinite(beacon.pos.z)) return;
+    const now = Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
+    if (!Number.isFinite(memorial._livedInOrbitStartS)) memorial._livedInOrbitStartS = now;
+    const elapsed = Math.max(0, now - memorial._livedInOrbitStartS);
+    const omega = LIVED_IN_MEMORIAL_ORBIT_SPEED_WU_S / LIVED_IN_CANDLE_RING_WU;
+    const getJob = this.helpers && this.helpers.npcJobs && this.helpers.npcJobs.get;
+    if (typeof getJob !== 'function' || !Array.isArray(memorial.actorSlotIds)) return;
+    let orbiterIndex = 0;
+    for (let i = 0; i < memorial.actorSlotIds.length; i++) {
+      const slotId = memorial.actorSlotIds[i];
+      if (slotId === LIVED_IN_MEMORIAL_BEACON_SLOT) continue;
+      const baseAngle = orbiterIndex * (Math.PI * 2 / 3);
+      orbiterIndex++;
+      const bound = this._ceresCausalActorBySlot(slotId);
+      const entity = bound && bound.entity;
+      if (!entity || !entity.data) continue;
+      const jobId = entity.data.jobId;
+      const entry = jobId ? getJob(jobId) : null;
+      const route = entry && entry.job && entry.job.route;
+      if (!Array.isArray(route)) continue;
+      const angle = baseAngle + omega * elapsed;
+      const target = {
+        x: beacon.pos.x + Math.cos(angle) * LIVED_IN_CANDLE_RING_WU,
+        z: beacon.pos.z + Math.sin(angle) * LIVED_IN_CANDLE_RING_WU,
+      };
+      // The existing redirect route mechanism: the job kernel flies the hull to its route
+      // subject waypoint every tick, so advancing that waypoint on the circle (from
+      // state.simTime) is real orbiting movement for the flight systems.
+      for (let node = 0; node < route.length; node++) {
+        if (route[node] && route[node].id === 'causal:ev_memorial_convoy:subject') {
+          route[node].pos = { ...target };
+          break;
+        }
+      }
+    }
+  },
+
   _stepLivedInEffects() {
     const chain = this._ceresCausal;
     // Holds release the tick their phase ends (and on sector leave the chain reset wipes the
@@ -4115,10 +4340,16 @@ export const traffic = {
     const squall = this._livedInActiveLink('ev_static_squall');
     this._setLivedInHolds(LIVED_IN_SQUALL_SLOTS, !!squall && squall.phase === 'squall');
     const toll = this._livedInActiveLink('ev_toll_gate_popup');
-    this._setLivedInHolds(LIVED_IN_TOLL_SLOTS, !!toll && toll.phase === 'collect');
-    if (!chain) return;
+    const tollGate = toll && toll._livedInTollGate ? toll._livedInTollGate : null;
+    const tollResolved = !!(tollGate && (tollGate.paid || tollGate.ran));
+    this._setLivedInHolds(LIVED_IN_TOLL_SLOTS, !!toll && toll.phase === 'collect' && !tollResolved);
+    if (!chain) { this._cleanupLivedInTollGate(); return; }
     const sectorId = chain.sectorId;
-    if (toll && toll.phase === 'collect' && !toll._livedInTillMinted) {
+    const gate = this._stepLivedInTollGate(toll, sectorId);
+    // The till is the runner-job pile: it mints only once the gate has been settled by the
+    // player — paid through, or run and fought. Ignoring the gate mints nothing for anyone.
+    if (toll && toll.phase === 'collect' && gate && (gate.paid || gate.ran)
+      && !this._livedInAlreadyMinted('ev_toll_gate_popup', 'till', toll, '_livedInTillMinted')) {
       const bound = this._ceresCausalActorBySlot('sker_apron_runner');
       const pos = bound && bound.entity && bound.entity.pos;
       if (pos) {
@@ -4128,27 +4359,36 @@ export const traffic = {
           this._mintLivedInPickup(
             { x: pos.x + Math.cos(angle) * radius, z: pos.z + Math.sin(angle) * radius },
             sectorId, 'livedInTill', LIVED_IN_TILL_TTL_S,
-            { kind: 'cargo', commodityId: 'cmdty_scrap_metal', amount: 1 },
+            {
+              kind: 'cargo', commodityId: 'cmdty_scrap_metal', amount: 1,
+              livedInEventId: 'ev_toll_gate_popup', livedInRole: 'till',
+            },
           );
         }
         toll._livedInTillMinted = true;
       }
     }
     const snag = this._livedInActiveLink('ev_gravity_snag');
-    if (snag && snag.phase === 'visit' && !snag._livedInFragmentMinted) {
+    if (snag && snag.phase === 'visit'
+      && !this._livedInAlreadyMinted('ev_gravity_snag', 'fragment', snag, '_livedInFragmentMinted')) {
       const bound = this._ceresCausalActorBySlot('pallas_grave_salvor');
       const pos = bound && bound.entity && bound.entity.pos;
       if (pos && this._mintLivedInPickup(
         { x: pos.x + 14, z: pos.z },
         sectorId, 'livedInFragment', LIVED_IN_FRAGMENT_TTL_S,
-        { kind: 'ore', commodityId: 'cmdty_scrap_metal', amount: 3 },
+        {
+          kind: 'ore', commodityId: 'cmdty_scrap_metal', amount: 3,
+          livedInEventId: 'ev_gravity_snag', livedInRole: 'fragment',
+        },
       )) {
         snag._livedInFragmentMinted = true;
       }
     }
     const memorial = this._livedInActiveLink('ev_memorial_convoy');
-    if (memorial && memorial.phase === 'candle_drop' && !memorial._livedInCandlesMinted) {
-      const bound = this._ceresCausalActorBySlot('sedna_arc_salvor');
+    this._stepLivedInMemorialOrbit(memorial);
+    if (memorial && memorial.phase === 'candle_drop'
+      && !this._livedInAlreadyMinted('ev_memorial_convoy', 'candle', memorial, '_livedInCandlesMinted')) {
+      const bound = this._ceresCausalActorBySlot(LIVED_IN_MEMORIAL_BEACON_SLOT);
       const pos = bound && bound.entity && bound.entity.pos;
       if (pos) {
         for (let index = 0; index < 4; index++) {
@@ -4159,7 +4399,10 @@ export const traffic = {
               z: pos.z + Math.sin(angle) * LIVED_IN_CANDLE_RING_WU,
             },
             sectorId, 'livedInCandle', LIVED_IN_CANDLE_TTL_S,
-            { kind: 'ore', commodityId: 'cmdty_scrap_metal', amount: 1 },
+            {
+              kind: 'ore', commodityId: 'cmdty_scrap_metal', amount: 1,
+              livedInEventId: 'ev_memorial_convoy', livedInRole: 'candle',
+            },
           );
         }
         memorial._livedInCandlesMinted = true;

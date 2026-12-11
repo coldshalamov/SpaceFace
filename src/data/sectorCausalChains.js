@@ -845,8 +845,8 @@ function orcusCycleNewsText(seeds) {
 }
 
 // ── Lived-in lane events (fh2-u-lived-in-events) ─────────────────────────────────────────────────
-// Five authored-but-unwired catalog ids reach the three pocket sectors that had no chain yet:
-// Pallas Drift, Sedna Dark and Sker Haven. Each sector's def below carries maxConcurrent 1 and a
+// Five authored-but-unwired catalog ids reach the pocket sectors that had no chain yet:
+// Pallas Drift and Sker Haven. Each sector's def below carries maxConcurrent 1 and a
 // 90 s calm window (traffic.js reads both off the def): one lived-in event at a time, nothing in
 // the opening minutes, and a link never starts on the same tick another one is live. The links
 // are sequential (each requires the seed the last one planted), so the cap is belt and braces.
@@ -857,10 +857,17 @@ function orcusCycleNewsText(seeds) {
 //                               silent while the squall phase runs (traffic.js gate)
 //           ev_dock_rush_hour  hub tender holds the hub; hauler, fence and seam miner stack
 //                               onto it across the window, then thin back out to their runs
-//   Sedna   ev_memorial_convoy  the whole rim cast gathers on the arc salvor at the sheared
-//                               plate; candle pickups are laid in a ring round the plate
+//           ev_memorial_convoy  the Grave Drift cast gathers on the grave salvor and orbits
+//                               it at a fixed radius (per-tick waypoints, traffic.js); candle
+//                               pickups are laid in a ring round the salvor at the drop
 //   Sker    ev_toll_gate_popup  both press-gang pickets close on the apron runner and hold
 //                               it while a till of real pickups piles up; fold restores all
+//
+// The memorial convoy belongs to Pallas (fourth link, after rush_worked), not Sedna: Sedna is
+// tier 4 deep frontier, hours past the first hour, while Pallas is two jumps from the Helios
+// start (Helios -> Ceres -> Pallas) and its grave/ambush/den pockets held three cast slots no
+// other link used. It fires ~590 s after entering Pallas (90 calm + 180 snag + 150 squall +
+// 170 rush), orbit proper ~630 s in — inside a first-hour session that reaches Pallas.
 //
 // Catalog boundaries, same discipline as the other chains: the snag's orbiting ring stays
 // unwired (the flat drift model cannot orbit — the pull, the hold and the freed fragment are
@@ -875,6 +882,11 @@ const PALLAS_SEAM_SURVEYOR = 'pallas_seam_surveyor';
 const PALLAS_HUB_TENDER = 'pallas_hub_tender';
 const PALLAS_HUB_HAULER = 'pallas_hub_hauler';
 const PALLAS_DEN_FENCE = 'pallas_den_fence';
+// The memorial convoy's orbiters: the pockets' unused slots (grave patrol, ambush escort,
+// shoal scavenger) — no other lived-in link flies them, so the memorial reads as its own beat.
+const PALLAS_GRAVE_PATROL = 'pallas_grave_patrol';
+const PALLAS_AMBUSH_ESCORT = 'pallas_ambush_escort';
+const PALLAS_SHOAL_SCAV = 'pallas_shoal_scav';
 
 export const PALLAS_CAUSAL_CHAIN = Object.freeze([
   Object.freeze({
@@ -1001,33 +1013,18 @@ export const PALLAS_CAUSAL_CHAIN = Object.freeze([
       Object.freeze({ name: 'thin_out', durationS: 40, cue: 'clean_burn' }),
     ]),
   }),
-]);
-
-function pallasCycleNewsText(seeds) {
-  if (seeds && seeds.rush_worked === true) {
-    return 'Pallas Drift worked its full round: a hauler bent off the Sker run, a seam closed for the squall, and a rush-hour stack at the hub.';
-  }
-  return seeds && seeds.fragment_ringed === true
-    ? 'Pallas Drift kept a thinner round: the snag bent a hauler, but the hub never stacked.'
-    : 'Pallas Drift kept a quiet round: no snag rang, and the hub never stacked.';
-}
-
-const SEDNA_ARC_SALVOR = 'sedna_arc_salvor';
-const SEDNA_ROUNDS_TENDER = 'sedna_rounds_tender';
-const SEDNA_ROUNDS_DISH = 'sedna_rounds_dish';
-const SEDNA_DRIFT_WATCHER = 'sedna_drift_watcher';
-
-export const SEDNA_CAUSAL_CHAIN = Object.freeze([
   Object.freeze({
-    // civilian: every working hull on the rim leaves its rounds and falls into one slow file
-    // on the arc salvor at the sheared plate — the great wreck the post watches. At the
-    // candle drop traffic.js lays real lamp pickups in a ring round the plate; dispersing
-    // hulls reaffirm their authored rounds.
+    // civilian: the grave-drift cast leaves its rounds and files onto the grave salvor —
+    // the hull working the shard. In the orbit phase traffic.js advances each orbiter's
+    // route waypoint around the salvor on a fixed-radius circle from simTime, so the hulls
+    // really circle (the flight systems consume that waypoint); at the candle drop it lays
+    // real lamp pickups in the same ring round the salvor; dispersing hulls reaffirm their
+    // authored rounds.
     id: 'ev_memorial_convoy',
     actorSlots: Object.freeze([
-      SEDNA_ARC_SALVOR, SEDNA_ROUNDS_TENDER, SEDNA_ROUNDS_DISH, SEDNA_DRIFT_WATCHER,
+      PALLAS_GRAVE_SALVOR, PALLAS_GRAVE_PATROL, PALLAS_AMBUSH_ESCORT, PALLAS_SHOAL_SCAV,
     ]),
-    requires: Object.freeze([]),
+    requires: Object.freeze(['rush_worked']),
     seedAtPhase: 'orbit',
     seeds: Object.freeze(['convoy_circled']),
     // Attendance below a full file still flew the circuit shape, but a cast lost before the
@@ -1035,37 +1032,37 @@ export const SEDNA_CAUSAL_CHAIN = Object.freeze([
     interruptSeeds: Object.freeze([]),
     jobHints: Object.freeze([
       Object.freeze({
-        actorSlotId: SEDNA_ARC_SALVOR,
+        actorSlotId: PALLAS_GRAVE_SALVOR,
         reaffirm: true,
         phases: Object.freeze(['gather', 'orbit', 'candle_drop', 'disperse']),
       }),
       Object.freeze({
-        actorSlotId: SEDNA_ROUNDS_TENDER,
-        subjectSlotId: SEDNA_ARC_SALVOR,
+        actorSlotId: PALLAS_GRAVE_PATROL,
+        subjectSlotId: PALLAS_GRAVE_SALVOR,
         phases: Object.freeze(['gather', 'orbit']),
       }),
       Object.freeze({
-        actorSlotId: SEDNA_ROUNDS_DISH,
-        subjectSlotId: SEDNA_ARC_SALVOR,
+        actorSlotId: PALLAS_AMBUSH_ESCORT,
+        subjectSlotId: PALLAS_GRAVE_SALVOR,
         phases: Object.freeze(['gather', 'orbit']),
       }),
       Object.freeze({
-        actorSlotId: SEDNA_DRIFT_WATCHER,
-        subjectSlotId: SEDNA_ARC_SALVOR,
+        actorSlotId: PALLAS_SHOAL_SCAV,
+        subjectSlotId: PALLAS_GRAVE_SALVOR,
         phases: Object.freeze(['gather', 'orbit']),
       }),
       Object.freeze({
-        actorSlotId: SEDNA_ROUNDS_TENDER,
+        actorSlotId: PALLAS_GRAVE_PATROL,
         reaffirm: true,
         phases: Object.freeze(['disperse']),
       }),
       Object.freeze({
-        actorSlotId: SEDNA_ROUNDS_DISH,
+        actorSlotId: PALLAS_AMBUSH_ESCORT,
         reaffirm: true,
         phases: Object.freeze(['disperse']),
       }),
       Object.freeze({
-        actorSlotId: SEDNA_DRIFT_WATCHER,
+        actorSlotId: PALLAS_SHOAL_SCAV,
         reaffirm: true,
         phases: Object.freeze(['disperse']),
       }),
@@ -1079,10 +1076,16 @@ export const SEDNA_CAUSAL_CHAIN = Object.freeze([
   }),
 ]);
 
-function sednaCycleNewsText(seeds) {
-  return seeds && seeds.convoy_circled === true
-    ? 'The rim cast circled the sheared plate in single file and laid fresh candles on the arc.'
-    : 'Few hulls made the memorial circuit at the arc this round.';
+function pallasCycleNewsText(seeds) {
+  if (seeds && seeds.convoy_circled === true) {
+    return 'Pallas Drift worked its full round: a hauler bent off the Sker run, a seam closed for the squall, a rush-hour stack at the hub, and the grave cast circled the salvor laying candles on the drift.';
+  }
+  if (seeds && seeds.rush_worked === true) {
+    return 'Pallas Drift worked its round without the memorial: a hauler bent off the Sker run, a seam closed for the squall, and a rush-hour stack at the hub.';
+  }
+  return seeds && seeds.fragment_ringed === true
+    ? 'Pallas Drift kept a thinner round: the snag bent a hauler, but the hub never stacked.'
+    : 'Pallas Drift kept a quiet round: no snag rang, and the hub never stacked.';
 }
 
 const SKER_DOOR_PICKET = 'sker_door_picket';
@@ -1197,15 +1200,6 @@ export const SECTOR_CAUSAL_CHAIN_DEFS = Object.freeze({
     stationId: 'station_smuggler',
     newsKind: 'pallas_drift_day',
     cycleNewsText: pallasCycleNewsText,
-    maxConcurrent: 1,
-    calmS: 90,
-  }),
-  [SEDNA_ACTIVITY_SECTOR_ID]: Object.freeze({
-    sectorId: SEDNA_ACTIVITY_SECTOR_ID,
-    chain: SEDNA_CAUSAL_CHAIN,
-    stationId: 'station_sedna',
-    newsKind: 'sedna_memorial_round',
-    cycleNewsText: sednaCycleNewsText,
     maxConcurrent: 1,
     calmS: 90,
   }),

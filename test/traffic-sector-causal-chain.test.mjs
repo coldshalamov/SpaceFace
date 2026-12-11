@@ -224,14 +224,18 @@ test('the Helios chain is a registered table row: four catalog events, none of t
   assert.equal(helios.chain, HELIOS_CAUSAL_CHAIN);
   assert.equal(helios.schema, SECTOR_SCHEMA);
   assert.equal(SECTOR_CAUSAL_CHAIN_DEFS[HELIOS].chain, HELIOS_CAUSAL_CHAIN);
-  // fh2-u-lived-in-events rewrote this pin: Pallas, Sedna and Sker now carry lived-in rows
-  // (one live link at a time, 90 s calm) instead of being chainless.
-  for (const sectorId of ['sector_pallas_drift', 'sector_sedna_dark', 'sector_sker_haven']) {
+  // fh2-u-lived-in-events rewrote this pin: Pallas and Sker carry lived-in rows
+  // (one live link at a time, 90 s calm) instead of being chainless. The memorial convoy
+  // moved from tier-4 Sedna to Pallas (fourth link) in the fix round, so Sedna is the
+  // chainless one again.
+  for (const sectorId of ['sector_pallas_drift', 'sector_sker_haven']) {
     const row = SECTOR_CAUSAL_CHAINS.get(sectorId);
     assert.ok(row, `${sectorId} has a lived-in chain row`);
     assert.equal(row.maxConcurrent, 1, `${sectorId} runs one lived-in event at a time`);
     assert.equal(row.calmS, 90, `${sectorId} keeps the calm opening`);
   }
+  assert.equal(SECTOR_CAUSAL_CHAINS.get('sector_sedna_dark'), undefined,
+    'Sedna carries no chain row: the memorial convoy lives in first-hour Pallas now');
 
   // Same machinery, same tuning: one cap and one cycle gap for every sector.
   assert.equal(helios.maxConcurrent, CERES_CAUSAL_CHAIN_MAX_CONCURRENT);

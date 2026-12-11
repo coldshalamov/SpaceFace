@@ -260,6 +260,9 @@ export const trafficCausalChainOps = {
   },
 
   _resetCeresCausalChain(reason = 'reset') {
+    // The lived-in toll gate's pylons are real sector bodies: no reset path (sector leave,
+    // save load, hard cleanup) may leave them orphaned.
+    if (typeof this._cleanupLivedInTollGate === 'function') this._cleanupLivedInTollGate();
     if (this._ceresCausal && this._ceresCausal.active && this._ceresCausal.active.length) {
       for (const live of this._ceresCausal.active.slice()) {
         this._restoreCeresCausalJobs(live);
