@@ -77,6 +77,26 @@ KINDS.set('teach', async (B) => {
   return card ? 'teaching card up' : 'teaching card did not seat';
 });
 
+KINDS.set('swarm-combo', async (B) => {
+  // fh2-feel-swarm-curve-32b: a named pair's first combination this run. Fed the way the game
+  // feeds it — runSession's `run:comboSeen { id, name }` (the row read from swarmRanks, never
+  // retyped here) into the live swarmJuice detector, which stencils it through `swarm:word`
+  // onto the one kill-word surface swarmJuiceHud draws.
+  const hud = await juice(B);
+  const { swarmJuice } = await import('../src/systems/swarmJuice.js');
+  const { swarmComboById } = await import('../src/data/swarmRanks.js');
+  const combo = swarmComboById('firestorm');
+  swarmJuice.init({ state: B.state, bus: B.bus, helpers: {} });
+  B.release(() => swarmJuice.destroy());
+  B.bus.emit('run:comboSeen', { id: combo.id, name: combo.name });
+  advance(B, 0.35);
+  hud.update(0.35, B.state);
+  const popup = [...document.querySelectorAll('#hud .sf-sj__pop')]
+    .find((n) => !n.hidden && n.textContent === combo.name);
+  if (popup) B.el(popup);
+  return popup ? `combo stencil up (${combo.name})` : 'combo stencil did not show';
+});
+
 KINDS.set('swarm-chain', async (B) => {
   const hud = await juice(B);
   B.bus.emit('swarm:chain', { chain: 12, best: 24, cause: 'rock', step: 3, at: 1, wave: 4 });
