@@ -549,7 +549,6 @@ import {
   isAuthoredPendingStatus,
   isProtectedEntityMesh,
   noteBodyDrawn,
-  retainShownCameraGlass,
   shouldSubmitEntityMesh,
 } from './entityMeshVisibility.js';
 import {
@@ -1163,11 +1162,7 @@ const _submitVisibilityOptions = {
   neverCull: false,
   hidden: false,
   snapshotMissing: false,
-  pipelinesPending: false,
-  authoredPending: false,
-  resolvingMarker: false,
-  geometryPending: false,
-  standInResident: false,
+  alreadyDrawn: false,
   activityFrame: null,
   entityId: null,
   ledgerRow: false,
@@ -5481,7 +5476,7 @@ export function consumeTerminalProceduralFallback(parentData, nowMs) {
  * admission lane once the first playable frame exists — and the root compiles through the
  * normal subject pipeline under a counted pipelinesPending hold. The latch hides a boundary
  * that is not already drawing; one the camera already shows on the live glass keeps drawing
- * (retainShownCameraGlass) and the lane's urgent pass uploads it within a couple of presents,
+ * and the lane's urgent pass uploads it within a couple of presents,
  * the same no-blank rule the mesh-build path applies on glass. A substrate that never linked
  * stays hidden behind the pipelinesPending hold; one already stamped sfAdmittedOnce keeps
  * drawing its marker/stand-in and bloom's per-material scan + renderBufferDirect guard skip
@@ -10538,7 +10533,7 @@ export const render = {
       // Every way a body can reach a frame unfinished, counted in one plain always-on object: popIn (a
       // visible body not yet resident), overflow (a draw key full), lateBuild (a key the load did not build,
       // built the same frame and still drawn), lateCompile (a program linked after the load).
-      state.render.drawMisses = { popIn: 0, overflow: 0, lateBuild: 0, lateCompile: 0 };
+      state.render.drawMisses = { popIn: 0, overflow: 0, lateBuild: 0, lateCompile: 0, hiddenAgain: 0 };
       // The active sector load's finished cost over planned cost (0..1; 1 when nothing is loading).
       state.render.progress = () => {
         const progress = this._sectorArchetypeBank
@@ -29648,8 +29643,7 @@ export const render = {
             noteLaneFault(this.state, 'authoredMotion');
           }
         }
-        applyBoundMeshVisibility(m, old ? old.visible : true,
-          !!(m.userData && m.userData[RESIDENCY_HELD] === true));
+        applyBoundMeshVisibility(m, old ? old.visible : true);
         noteBodyDrawn(id, m.visible !== false);
         record.committed = true;
       } catch (error) {
@@ -30400,8 +30394,6 @@ export const render = {
         _protectedRootOptions.neverCull = neverCull;
         const protectedRoot = isProtectedEntityMesh(_protectedRootOptions);
         if (protectedRoot && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
-        // A protected root keeps its prior visibility when the latest fence has no pose for it.
-        // Ordinary stale identities still fail closed and leave the submit list immediately.
         const concealed = !isPlayer && entityRidesConcealed(entity, this.state);
         if (mesh.userData && (mesh.userData.presentationConcealed === true) !== concealed) {
           mesh.userData.presentationConcealed = concealed;
@@ -30413,22 +30405,13 @@ export const render = {
         // Contact horizon (STREAM-BUILD-1): the query drops rows behind the camera, but a
         // solid inside collision reach can be hit there anyway — an off-screen hull with a
         // safe drawable (marker, stand-in, resident body) must stay submitted instead of
-        // becoming the invisible body the player rams. Pending/residency latches above the
-        // contact clause still hide genuinely unready roots.
+        // becoming the invisible body the player rams.
         const contactSolid = entityInsideContactHorizon(entity, this.state, mesh);
-        _submitVisibilityOptions.hidden = contactSolid !== true;
+        const onFrustum = isOnLiveCameraView(liveViewFrustum, mesh.position, cullRadius);
+        _submitVisibilityOptions.hidden = contactSolid !== true && !onFrustum;
         if (concealed) _submitVisibilityOptions.hidden = true;
         _submitVisibilityOptions.snapshotMissing = !posed;
-        _submitVisibilityOptions.pipelinesPending = !!(mesh.userData && mesh.userData.pipelinesPending);
-        _submitVisibilityOptions.sfAdmittedOnce = !!(mesh.userData && (mesh.userData.sfAdmittedOnce || mesh.userData.sfFamilyAdmitted));
-        _submitVisibilityOptions.authoredPending = isAuthoredPendingStatus(mesh.userData && mesh.userData.authoredAssetState)
-          && !authoredPendingBoundarySubmitsStandIn(mesh);
-        _submitVisibilityOptions.resolvingMarker = !!(mesh.userData && mesh.userData.authoredResolvingMarker);
-        _submitVisibilityOptions.geometryPending = !!(mesh.userData && mesh.userData.geometryPending);
-        _submitVisibilityOptions.residencyHeld = !!(mesh.userData && mesh.userData[RESIDENCY_HELD]);
-        _submitVisibilityOptions.standInResident = (_submitVisibilityOptions.pipelinesPending
-          || _submitVisibilityOptions.geometryPending || _submitVisibilityOptions.authoredPending)
-          && rootDrawsResidentStandIn(mesh);
+        _submitVisibilityOptions.alreadyDrawn = bodyDrawn(entityId);
         _submitVisibilityOptions.activityFrame = this._activityFrame;
         _submitVisibilityOptions.entityId = entityId;
         _submitVisibilityOptions.ledgerRow = !!(packedFlags & PRESENTATION_FLAGS.LEDGER) || isPresentationLedgerRow(entity);
@@ -30437,47 +30420,24 @@ export const render = {
         _submitVisibilityOptions.type = null;
         _submitVisibilityOptions.projectedPx = 0;
         _submitVisibilityOptions.allowShadowCast = false;
-        _submitVisibilityOptions.onLiveGlass = false;
+        _submitVisibilityOptions.onLiveGlass = onFrustum;
         _submitVisibilityOptions.contactHorizon = contactSolid;
-        // The query dropped this row, but a limb can still be inside the camera.
-        // Blanking a picture that is already on that glass, then revealing it when
-        // the query takes the row back, is the in-view pop. The hold does not
-        // reveal a root that has not been shown, and it does not keep a root
-        // whose pose is missing. Off the frustum the ordinary rule releases it.
-        const retainShown = this.state.mode === 'flight' && retainShownCameraGlass({
-          alreadyVisible: mesh.visible !== false && !concealed,
-          onFrustum: isOnLiveCameraView(liveViewFrustum, mesh.position, cullRadius),
-          snapshotMissing: !posed,
-          alive: !entity || entity.alive !== false,
-        });
-        const wantsVisible = retainShown || (posed && shouldSubmitEntityMesh(_submitVisibilityOptions));
-        // Honest submit-side blink counter: a root that was on screen and is being taken
-        // off for a pending latch is a presented-then-refused draw even though bloom's
-        // draw guard never sees it.
-        if (!wantsVisible && !retainShown && mesh.visible !== false
-            && (_submitVisibilityOptions.pipelinesPending === true
-                || _submitVisibilityOptions.geometryPending === true
-                || _submitVisibilityOptions.authoredPending === true)) {
-          this._residencyManager?.noteRefusedDraw?.(mesh,
-            _submitVisibilityOptions.pipelinesPending === true ? 'submit-pipelines-pending'
-              : _submitVisibilityOptions.geometryPending === true ? 'submit-geometry-pending'
-                : 'submit-authored-pending');
-        }
-        const visibilityChanged = !(!posed && protectedRoot)
-          && applyEntityMeshVisibility(mesh, wantsVisible);
+        const wantsVisible = shouldSubmitEntityMesh(_submitVisibilityOptions);
+        const visibilityChanged = applyEntityMeshVisibility(mesh, wantsVisible, bodyDrawn(entityId) ? this.state.render?.drawMisses : null,
+            concealed || !onFrustum || (entity && entity.alive === false));
         if (visibilityChanged) this._persistentSubmitLanes.markDirty(entityId, 'visibility');
         noteBodyDrawn(entityId, mesh.visible !== false);
-        if (!retainShown && mesh.userData && mesh.userData.asteroidInstanceBody) {
+        if (!wantsVisible && mesh.userData && mesh.userData.asteroidInstanceBody) {
           mesh.userData.asteroidInstanceViewCulled = true;
         }
         world.clearDirty(slot);
         // Out of the visible set the root's local transform is never rewritten (the pose above
         // was its final write until re-entry), so the walk's per-frame updateMatrix compose and
-        // the force it propagates through the subtree are dead work. A retained survival body
+        // the force it propagates through the subtree are dead work. A submitted body
         // is still being drawn, so it keeps the live compose. Frozen roots still refresh
         // their matrixWorld when a moved ancestor forces the walk, and hidden pose writers all
         // run the matrixAutoUpdate === false hook — output is identical, the compose is gone.
-        if (!retainShown) this._queueHiddenSubtreeFreeze(mesh);
+        if (!wantsVisible) this._queueHiddenSubtreeFreeze(mesh);
         transformed++;
         } catch (rowError) {
           notePresentationRowFault(this, mesh, entityId, rowError);
@@ -30793,45 +30753,16 @@ export const render = {
         _submitVisibilityOptions.projectedPx = projectedPx;
         _submitVisibilityOptions.allowShadowCast = false;
         _submitVisibilityOptions.snapshotMissing = !posed;
-        _submitVisibilityOptions.pipelinesPending = !!(mesh.userData && mesh.userData.pipelinesPending);
-        _submitVisibilityOptions.sfAdmittedOnce = !!(mesh.userData && (mesh.userData.sfAdmittedOnce || mesh.userData.sfFamilyAdmitted));
-        _submitVisibilityOptions.authoredPending = isAuthoredPendingStatus(mesh.userData && mesh.userData.authoredAssetState)
-          && !authoredPendingBoundarySubmitsStandIn(mesh);
-        _submitVisibilityOptions.resolvingMarker = !!(mesh.userData && mesh.userData.authoredResolvingMarker);
-        _submitVisibilityOptions.geometryPending = !!(mesh.userData && mesh.userData.geometryPending);
-        _submitVisibilityOptions.residencyHeld = !!(mesh.userData && mesh.userData[RESIDENCY_HELD]);
-        _submitVisibilityOptions.standInResident = (_submitVisibilityOptions.pipelinesPending
-          || _submitVisibilityOptions.geometryPending || _submitVisibilityOptions.authoredPending)
-          && rootDrawsResidentStandIn(mesh);
+        _submitVisibilityOptions.alreadyDrawn = bodyDrawn(entityId);
         _submitVisibilityOptions.activityFrame = this._activityFrame;
         _submitVisibilityOptions.entityId = entityId;
         _submitVisibilityOptions.ledgerRow = !!(packedFlags & PRESENTATION_FLAGS.LEDGER) || isPresentationLedgerRow(entity);
         _submitVisibilityOptions.presentationTier = entity && entity.activity && entity.activity.presentationTier;
         _submitVisibilityOptions.onLiveGlass = onLiveGlass;
         _submitVisibilityOptions.contactHorizon = entityInsideContactHorizon(entity, this.state, mesh);
-        // Pending latches hide an ordinary root until compile finishes. On a body
-        // the camera is already drawing, that blank and the later reveal are the
-        // in-view pop. The hold is not a first-show skip: a root that is not
-        // already visible still waits on shouldSubmitEntityMesh.
-        const retainShown = this.state.mode === 'flight' && retainShownCameraGlass({
-          alreadyVisible: mesh.visible !== false && !concealed,
-          onFrustum: onLiveGlass === true,
-          snapshotMissing: !posed,
-          alive: !entity || entity.alive !== false,
-        });
-        const wantsVisible = retainShown || shouldSubmitEntityMesh(_submitVisibilityOptions);
-        // Same honest submit-side blink counter as the frustum branch above.
-        if (!wantsVisible && !retainShown && mesh.visible !== false
-            && (_submitVisibilityOptions.pipelinesPending === true
-                || _submitVisibilityOptions.geometryPending === true
-                || _submitVisibilityOptions.authoredPending === true)) {
-          this._residencyManager?.noteRefusedDraw?.(mesh,
-            _submitVisibilityOptions.pipelinesPending === true ? 'submit-pipelines-pending'
-              : _submitVisibilityOptions.geometryPending === true ? 'submit-geometry-pending'
-                : 'submit-authored-pending');
-        }
-        const visibilityChanged = !(!posed && protectedRoot)
-          && applyEntityMeshVisibility(mesh, wantsVisible);
+        const wantsVisible = shouldSubmitEntityMesh(_submitVisibilityOptions);
+        const visibilityChanged = applyEntityMeshVisibility(mesh, wantsVisible, bodyDrawn(entityId) ? this.state.render?.drawMisses : null,
+            concealed || !onLiveGlass || (entity && entity.alive === false));
         if (visibilityChanged) this._persistentSubmitLanes.markDirty(entityId, 'visibility');
         noteBodyDrawn(entityId, mesh.visible !== false);
         // PERF-HOT-03: a credit chip that actually submits this frame joins the instanced batch

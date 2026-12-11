@@ -7,8 +7,6 @@ import {
   applyEntityMeshVisibility,
   bodyDrawn,
   noteBodyDrawn,
-  retainShownCameraGlass,
-  retainShownSurvivalGlass,
   shouldSubmitEntityMesh,
 } from '../src/render/entityMeshVisibility.js';
 
@@ -39,31 +37,8 @@ test('a solid inside the contact horizon submits off the camera; concealment sti
   assert.equal(shouldSubmitEntityMesh({ contactHorizon: true, onLiveGlass: false }), true);
   assert.equal(shouldSubmitEntityMesh({ contactHorizon: true, hidden: true }), false,
     'a concealed rider never draws just because it is inside the hit band');
-  assert.equal(shouldSubmitEntityMesh({ contactHorizon: true, geometryPending: true }), false,
-    'an unready root still waits for its geometry');
-});
-
-test('uncompiled ordinary roots stay off the submit list; the player still submits', () => {
-  assert.equal(shouldSubmitEntityMesh({ pipelinesPending: true }), false);
-  assert.equal(shouldSubmitEntityMesh({ isPlayer: true, pipelinesPending: true }), true);
-  assert.equal(shouldSubmitEntityMesh({ forceRender: true, pipelinesPending: true }), true);
-});
-
-test('ordinary roots still decoding an authored body stay off the submit list', () => {
-  assert.equal(shouldSubmitEntityMesh({ authoredPending: true }), false);
-  assert.equal(shouldSubmitEntityMesh({ isPlayer: true, authoredPending: true }), true);
-});
-
-test('ordinary roots wait for 1x1 geometry residency before the first bloom submit', () => {
-  assert.equal(shouldSubmitEntityMesh({ geometryPending: true }), false);
-  assert.equal(shouldSubmitEntityMesh({ isPlayer: true, geometryPending: true }), true);
-});
-
-test('missing fenced poses retain protected roots but fail closed for ordinary roots', () => {
-  assert.equal(shouldSubmitEntityMesh({ isPlayer: true, snapshotMissing: true }), true);
-  assert.equal(shouldSubmitEntityMesh({ forceRender: true, snapshotMissing: true }), true);
-  assert.equal(shouldSubmitEntityMesh({ neverCull: true, snapshotMissing: true }), true);
-  assert.equal(shouldSubmitEntityMesh({ entityId: 7, snapshotMissing: true }), false);
+  assert.equal(shouldSubmitEntityMesh({ contactHorizon: true, geometryPending: true }), true,
+    'pending geometry cannot hide a contact');
 });
 
 test('the completed activity frame owns glass submission while runway stays resident-only', () => {
@@ -82,8 +57,8 @@ test('the completed activity frame owns glass submission while runway stays resi
     'a ledger row demoted to metadata stays unsubmitted');
   assert.equal(shouldSubmitEntityMesh({ activityFrame, entityId: 8, ledgerRow: true }), false,
     'a ledger row on the runway keeps runway semantics');
-  assert.equal(shouldSubmitEntityMesh({ activityFrame, entityId: 7, snapshotMissing: true }), false,
-    'an ordinary stale root stays hidden until the fenced snapshot contains its entity');
+  assert.equal(shouldSubmitEntityMesh({ activityFrame, entityId: 7, snapshotMissing: true, alreadyDrawn: true }), true,
+    'a shown root keeps its last pose through a fence gap');
   assert.equal(shouldSubmitEntityMesh({ activityFrame, entityId: 7, isPlayer: true, snapshotMissing: true }), true,
     'the player keeps its last safe visibility through a fenced-pose gap');
 });
@@ -103,44 +78,16 @@ test('a root inside the live glass submits even when the sim frame still classes
     'unlisted on a complete frame but inside the live glass submits');
   assert.equal(shouldSubmitEntityMesh({ activityFrame, entityId: 8, onLiveGlass: false }), false,
     'off the live glass keeps runway residency semantics');
-  assert.equal(shouldSubmitEntityMesh({ activityFrame, entityId: 8, onLiveGlass: true, authoredPending: true }), false,
-    'a pending authored decode still holds an on-glass root');
-  assert.equal(shouldSubmitEntityMesh({ activityFrame, entityId: 8, onLiveGlass: true, pipelinesPending: true }), false,
-    'uncompiled pipelines still hold an on-glass root');
-  assert.equal(shouldSubmitEntityMesh({ activityFrame, entityId: 8, onLiveGlass: true, geometryPending: true }), false,
-    'unregistered geometry still holds an on-glass root');
-  assert.equal(shouldSubmitEntityMesh({ activityFrame, entityId: 8, onLiveGlass: true, snapshotMissing: true }), false,
-    'a missing fenced pose still fails closed on the live glass');
+  assert.equal(shouldSubmitEntityMesh({ activityFrame, entityId: 8, onLiveGlass: true, authoredPending: true }), true,
+    'pending work does not hide an on-glass root');
+  assert.equal(shouldSubmitEntityMesh({ activityFrame, entityId: 8, onLiveGlass: true, pipelinesPending: true }), true,
+    'pending work does not hide an on-glass root');
+  assert.equal(shouldSubmitEntityMesh({ activityFrame, entityId: 8, onLiveGlass: true, geometryPending: true }), true,
+    'pending work does not hide an on-glass root');
+  assert.equal(shouldSubmitEntityMesh({ activityFrame, entityId: 8, onLiveGlass: true, snapshotMissing: true, alreadyDrawn: true }), true,
+    'a shown body keeps its last pose on the live glass');
   assert.equal(shouldSubmitEntityMesh({ activityFrame, entityId: 8, onLiveGlass: true, hidden: true }), false,
     'a root outside the query bounds entirely stays hidden');
-});
-
-test('a shown survival body stays up while the frustum still holds it', () => {
-  const shown = {
-    survival: true,
-    alreadyVisible: true,
-    onFrustum: true,
-    snapshotMissing: false,
-    alive: true,
-  };
-  assert.equal(retainShownSurvivalGlass(shown), true);
-  assert.equal(retainShownSurvivalGlass({ ...shown, survival: false }), false);
-  assert.equal(retainShownSurvivalGlass({ ...shown, alreadyVisible: false }), false,
-    'a root that has not been shown still waits on the first-submit rule');
-  assert.equal(retainShownSurvivalGlass({ ...shown, onFrustum: false }), false,
-    'off the frustum the ordinary rule releases the picture');
-  assert.equal(retainShownSurvivalGlass({ ...shown, snapshotMissing: true }), false);
-  assert.equal(retainShownSurvivalGlass({ ...shown, alive: false }), false);
-  // The pending latches still hide an ordinary root. The caller ORs the retain
-  // so an already-drawn survival body does not blank and reveal in view.
-  assert.equal(shouldSubmitEntityMesh({
-    hidden: true,
-    onLiveGlass: false,
-    pipelinesPending: true,
-    authoredPending: true,
-    geometryPending: true,
-  }), false);
-  assert.equal(retainShownSurvivalGlass(shown), true);
 });
 
 test('visibility helper only writes when the flag changes', () => {
@@ -152,11 +99,10 @@ test('visibility helper only writes when the flag changes', () => {
   assert.equal(mesh.visible, true);
 });
 
-test('a bind commit cannot overwrite a residency hold with the prior visible state', () => {
+test('a bind commit preserves the prior visible state', () => {
   const held = { visible: false, userData: { sfResidencyHeld: true } };
-  assert.equal(applyBoundMeshVisibility(held, true, true), false,
-    'the bind restore is a no-op when the hold already hid the root');
-  assert.equal(held.visible, false, 'the held root stays hidden through the bind commit');
+  assert.equal(applyBoundMeshVisibility(held, true, true), true);
+  assert.equal(held.visible, true, 'the replacement inherits the shown body');
   const free = { visible: false, userData: {} };
   assert.equal(applyBoundMeshVisibility(free, true, false), true);
   assert.equal(free.visible, true, 'an unheld rebound root restores its prior visibility');
@@ -175,20 +121,6 @@ test('a protected root is never hidden by a residency hold in the submit pass', 
   }
 });
 
-test('Adventure retains a shown wreck through a pending admission without revealing an unshown root', () => {
-  const shown = { alreadyVisible: true, onFrustum: true, snapshotMissing: false, alive: true };
-  const pending = { onLiveGlass: true, pipelinesPending: true, geometryPending: true };
-  const mesh = { visible: true };
-  assert.equal(shouldSubmitEntityMesh(pending), false, 'pending work still owns first admission');
-  assert.equal(applyEntityMeshVisibility(mesh,
-    retainShownCameraGlass(shown) || shouldSubmitEntityMesh(pending)), false);
-  assert.equal(mesh.visible, true, 'a published wreck does not blink during re-admission');
-  assert.equal(retainShownCameraGlass({ ...shown, alreadyVisible: false }), false);
-  assert.equal(retainShownCameraGlass({ ...shown, onFrustum: false }), false);
-  assert.equal(retainShownCameraGlass({ ...shown, snapshotMissing: true }), false);
-  assert.equal(retainShownCameraGlass({ ...shown, alive: false }), false);
-});
-
 test('the live camera owns submission in both directions, independent of sim glass membership', () => {
   const activityFrame = {
     complete: true,
@@ -205,10 +137,10 @@ test('the live camera owns submission in both directions, independent of sim gla
     'a retained ready root on the real screen does not disappear on a stale sim tier');
   assert.equal(shouldSubmitEntityMesh({ isPlayer: true, onLiveGlass: false }), true);
   assert.equal(shouldSubmitEntityMesh({ forceRender: true, onLiveGlass: false }), true);
-  assert.equal(shouldSubmitEntityMesh({ onLiveGlass: true, authoredPending: true }), false);
-  assert.equal(shouldSubmitEntityMesh({ onLiveGlass: true, pipelinesPending: true }), false);
-  assert.equal(shouldSubmitEntityMesh({ onLiveGlass: true, geometryPending: true }), false);
-  assert.equal(shouldSubmitEntityMesh({ onLiveGlass: true, snapshotMissing: true }), false);
+  assert.equal(shouldSubmitEntityMesh({ onLiveGlass: true, authoredPending: true }), true);
+  assert.equal(shouldSubmitEntityMesh({ onLiveGlass: true, pipelinesPending: true }), true);
+  assert.equal(shouldSubmitEntityMesh({ onLiveGlass: true, geometryPending: true }), true);
+  assert.equal(shouldSubmitEntityMesh({ onLiveGlass: true, snapshotMissing: true, alreadyDrawn: true }), true);
 });
 
 test('authored station and place commits merge static plates before freeze', async () => {
@@ -239,41 +171,6 @@ test('default video settings still request full picture quality', async () => {
   assert.match(source, /particleQuality:\s*'medium'/);
 });
 
-test('live entity view sync hides off-runway roots through the helper', async () => {
-  const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.match(source, /const wantsVisible = retainShown \|\| \(posed && shouldSubmitEntityMesh\(_submitVisibilityOptions\)\)/);
-  assert.match(source, /const wantsVisible = retainShown \|\| shouldSubmitEntityMesh\(_submitVisibilityOptions\)/,
-    'the hidden-boundary site submits through the same scratch');
-  assert.equal((source.match(/applyEntityMeshVisibility\(mesh,\s*wantsVisible\)/g) || []).length, 2,
-    'both submit sites hand the helper the same visibility verdict');
-  assert.match(source, /applyBoundMeshVisibility\(m, old \? old\.visible : true,/,
-    'the appearance bind commit cannot restore visibility over a live residency hold');
-  assert.match(source, /mesh\.__sfResidencyProtected = true/,
-    'the submit pass latches packed-flag protected roots for the manager');
-  assert.match(source, /noteRefusedDraw\?\.\(mesh,[\s\S]*?'submit-pipelines-pending'[\s\S]*?'submit-geometry-pending'[\s\S]*?'submit-authored-pending'\)/,
-    'a presented root hidden by a pending latch is counted and split by cause');
-  assert.doesNotMatch(source, /noteRefusedDraw\?\.\(mesh, 'submit-pending', true\)/,
-    'presentation is derived from the drawable, never a caller constant');
-  assert.match(source, /this\.state\.mode === 'flight' && retainShownCameraGlass\(\{/);
-  assert.match(source, /if \(!retainShown\) this\._queueHiddenSubtreeFreeze\(mesh\)/,
-    'a retained survival body stays on the live compose path');
-  assert.match(source, /_submitVisibilityOptions\.hidden\s*=\s*contactSolid !== true/,
-    'the hidden pass keeps a contact-horizon solid submitted instead of hiding it outright');
-  assert.match(source, /_submitVisibilityOptions\.hidden\s*=\s*false/);
-  assert.match(source, /_submitVisibilityOptions\.snapshotMissing\s*=\s*!posed/);
-  assert.match(source, /else\s*\{\s*(?:\/\/[^\r\n]*\r?\n\s*)*posed = this\._hasCompletedPresentationPose\(slot,\s*entityId(?:,\s*\w+)?\)/,
-    'clean roots derive pose validity from the latest completed fence');
-  assert.match(source, /snapshotIndexOf\(snapshot,\s*entityId\)/,
-    'ordinary roots fail closed when the completed fence has no matching identity');
-  assert.match(source, /_submitVisibilityOptions\.middleBand\s*=\s*viewBand === 'middle'/);
-  assert.match(source, /_submitVisibilityOptions\.pipelinesPending\s*=\s*!!\(mesh\.userData && mesh\.userData\.pipelinesPending\)/);
-  assert.match(source, /_submitVisibilityOptions\.authoredPending\s*=\s*isAuthoredPendingStatus\(mesh\.userData && mesh\.userData\.authoredAssetState\)/);
-  assert.match(source, /onLiveGlass/,
-    'the live-glass submit override reaches the visibility rule');
-  assert.equal((source.match(/_submitVisibilityOptions\.ledgerRow\s*=\s*!!\(packedFlags & PRESENTATION_FLAGS\.LEDGER\) \|\| isPresentationLedgerRow\(entity\)/g) || []).length, 2,
-    'both submit sites tell the visibility rule which roots are far/field/dressing ledger rows');
-});
-
 test('bodyDrawn follows the submit verdict the renderer applies, not mesh binding', () => {
   // The producer sequence both renderer submit sweeps run per row: verdict ->
   // applyEntityMeshVisibility -> noteBodyDrawn(id, mesh.visible !== false).
@@ -284,8 +181,7 @@ test('bodyDrawn follows the submit verdict the renderer applies, not mesh bindin
     noteBodyDrawn(id, mesh.visible !== false);
   };
   submitRow(9101, { authoredPending: true });
-  assert.equal(bodyDrawn(9101), false,
-    'a bound root still decoding its authored body is not drawn, though its mesh exists');
+  assert.equal(bodyDrawn(9101), true, 'pending work does not hide a submitted root');
   submitRow(9101, { authoredPending: false });
   assert.equal(bodyDrawn(9101), true, 'the submitted row is drawn');
   submitRow(9101, { hidden: true });

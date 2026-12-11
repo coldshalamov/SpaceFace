@@ -13,7 +13,7 @@ import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { createSimLaneJournal } from '../src/core/simLaneJournal.js';
 import { setActivePoseFeed } from '../src/core/simPoseTable.js';
 import { notePacedFrameSpend } from '../src/render/decodeTaskBudget.js';
-import { applyEntityMeshVisibility, retainShownCameraGlass, shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
+import { applyEntityMeshVisibility, shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';
 import { currentResidencyContextGeneration, stampGeometryGpuResident } from '../src/render/residencyManager.js';
@@ -98,9 +98,8 @@ test('a drawn field rock keeps its pose and body while promotion reaches the del
     if (applied && firstApplied === null) firstApplied = tick;
     if (firstApplied !== null) assert.equal(applied, true, `tick ${tick}: once reached, the spawn stays posed`);
     const posed = owner._keepFieldPromotionPose(slot, root, rock, applied) || applied;
-    const retainShown = retainShownCameraGlass({ alreadyVisible: root.visible, onFrustum: true, snapshotMissing: !posed });
-    applyEntityMeshVisibility(root, retainShown || shouldSubmitEntityMesh({
-      onLiveGlass: true, snapshotMissing: !posed, geometryPending: root.userData.geometryPending,
+    applyEntityMeshVisibility(root, shouldSubmitEntityMesh({
+      onLiveGlass: true, snapshotMissing: !posed, alreadyDrawn: true, geometryPending: root.userData.geometryPending,
     }));
     assert.equal(root.visible, true);
     assert.equal(root.position.x, applied ? 11 : 10);

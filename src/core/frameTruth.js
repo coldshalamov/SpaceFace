@@ -69,6 +69,7 @@ const FRAME_FIELDS = Object.freeze([
   'recorderCostMs',
   'allocBytesPerSec',
   'popIn',           // visible-unready drawables (residency), 0 when the probe is absent
+  'hiddenAgain',     // cumulative non-deliberate visible-to-hidden transitions
   'poseSourceCode',  // 1 mirrored / 2 presented (legend in the export)
   'laneCode',        // 1 main / 2 worker
   'transportCode',   // 1 main / 2 worker-local / 3 worker-pump
@@ -616,6 +617,7 @@ export function ensureFrameTruth(state) {
     values.recorderCostMs = sample.recorderCostMs;
     values.allocBytesPerSec = allocBytesPerSec;
     values.popIn = sample.popIn;
+    values.hiddenAgain = state.render?.drawMisses?.hiddenAgain;
     values.poseSourceCode = codeFor(POSE_SOURCE_CODES, recorder.lastPoseSource);
     values.laneCode = codeFor(LANE_CODES, lane);
     values.transportCode = codeFor(TRANSPORT_CODES, transport);
