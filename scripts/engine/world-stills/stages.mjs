@@ -213,6 +213,52 @@ function godshipAtRanks(ctx, total) {
     focus: pl && pl.pos ? { x: pl.pos.x, z: pl.pos.z } : null };
 }
 
+/** Wreck pile-up (fh2-engine-sim-49b): two hulls crushed together ahead of the pilot with a
+ *  60-chip spray of tear-off debris (hullFracture's chip spec shape) bursting out of them. The
+ *  chips and hulls are real wreck bodies through the entity feed; capture()'s hold frames step
+ *  the live sim, so physics and the aftermath chip shedder work the pile while it is photographed.
+ *  The point of the still: the capped per-tick fan-out still reads as a spray, not a gap. */
+function wreckPileup(ctx) {
+  const { state, spawn } = ctx;
+  const pl = state.entities.get(state.playerId);
+  if (!pl || !pl.pos || typeof spawn !== 'function') return { events: [], holdFrames: 18 };
+  const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
+  const cx = pl.pos.x + Math.cos(heading) * 190;
+  const cz = pl.pos.z + Math.sin(heading) * 190;
+  const body = (mass, radius) => ({ schemaVersion: 1, shape: 'capsule', radius, mass,
+    inertiaY: 0.5 * mass * radius * radius, dynamic: true, ccd: false, material: 'debris', revision: 0 });
+  const wreckData = (label) => ({ parentType: 'ship', kind: 'wreck', label, scanLabel: label, name: label,
+    wreckClass: 'battlefield', wreckClassLabel: 'Battlefield Wreck', collisionTearOff: true,
+    collisionTearOffOf: null, persistenceOwner: 'collisionConsequences', loot: [], salvagePool: { cmdty_scrap_metal: 1 } });
+  let n = 0;
+  // The pile: two heavy hulls closing on each other so the live aftermath shedder fires on them too.
+  for (const [dx, dz, vx, vz, radius, mass] of [
+    [-17, -6, 26, 9, 15, 300],
+    [17, 7, -24, -8, 11, 180],
+  ]) {
+    if (spawn({ type: 'wreck', pos: { x: cx + dx, z: cz + dz }, vel: { x: vx, z: vz },
+      angVel: dx < 0 ? 0.7 : -0.9, radius, mass, hull: 1, hullMax: 1, collides: true,
+      physicsBody: body(mass, radius), data: wreckData('Battlefield Wreck') })) n++;
+  }
+  const hulls = n;
+  // Decorrelated deterministic scatter (hash fracs, no rng draw): a dense burst hugging the
+  // pile with a thinning tail, so the spray reads around the hulls instead of ringing the frame.
+  const hashFrac = (i, salt) => { const v = Math.sin((i + 1) * (127.1 + salt * 311.7)) * 43758.5453; return v - Math.floor(v); };
+  for (let i = 0; i < 60; i++) {
+    const a = hashFrac(i, 1) * Math.PI * 2;
+    const dist = 14 + Math.pow(hashFrac(i, 2), 1.5) * 82;
+    const speed = 16 + hashFrac(i, 3) * 75;
+    const radius = 3.2 + (i % 3) * 1.2;
+    const mass = 2 + (i % 5);
+    if (spawn({ type: 'wreck',
+      pos: { x: cx + Math.cos(a) * dist, z: cz + Math.sin(a) * dist },
+      vel: { x: Math.cos(a) * speed, z: Math.sin(a) * speed },
+      angVel: (i % 2 ? 1 : -1) * (1 + hashFrac(i, 4) * 3), radius, mass, hull: 1, hullMax: 1, collides: true,
+      physicsBody: body(mass, radius), data: wreckData('Hull Debris') })) n++;
+  }
+  return { events: [], holdFrames: 18, spawned: n, hulls, chips: n - hulls, focus: { x: cx, z: cz } };
+}
+
 function godshipRank0(ctx) { return godshipAtRanks(ctx, 0); }
 function godshipRank6(ctx) { return godshipAtRanks(ctx, 6); }
 function godshipRank12(ctx) { return godshipAtRanks(ctx, 12); }
@@ -221,6 +267,7 @@ export const STAGES = Object.freeze({
   slowtime, tumble, herobeat, shatter, bolts,
   'bolts-rank0': boltsRank0, 'bolts-rank3': boltsRank3, 'bolts-rank12': boltsRank12,
   'godship-rank0': godshipRank0, 'godship-rank6': godshipRank6, 'godship-rank12': godshipRank12,
+  'wreck-pileup': wreckPileup,
 });
 
 /** Apply the named stage to a live run; returns { events, holdFrames, ... }. An unknown name throws, so a typo cannot ship a plain still. */

@@ -59,6 +59,9 @@ export const STILLS = [
   { id: 'verb-tumble-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'tumble', covers: 'The nearest enemy hull tumbling end over end' },
   { id: 'verb-herobeat-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'herobeat', covers: 'A thrown-heavy kill: collision consequence and hero beat at the nearest hull' },
   { id: 'verb-shatter-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'shatter', covers: 'A crystal body shattering into its burst' },
+  // Wreck pile-up (fh2-engine-sim-49b): two hulls crushed together shedding a 60-chip spray under
+  // the live aftermath systems — the capped impact fan-out still has to read as a spray, not a gap.
+  { id: 'wreck-pileup-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'wreck-pileup', covers: '60-chip wreck pile-up: two crushed hulls and a spray of tear-off chips ahead of the pilot' },
   { id: 'verb-bolts-r12', replay: 'boss-iron_maw', tick: 800, stage: 'bolts', covers: 'A bolt storm: 400 player bolts and 60 enemy bolts on screen' },
   // Rank bolt strip (fh2-feel-swarm-curve-08): the same bolt storm at 0, 3 and 12 total held
   // ranks, plus one staged bounce flash ahead of the pilot — player bolts fatten +10% a rank

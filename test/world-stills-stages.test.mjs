@@ -128,7 +128,9 @@ test('verb stills are in the table with their stage, replay and tick', () => {
 });
 
 test('every stage runs over a frozen simulation slice without writing it, and returns events plus holdFrames', () => {
-  const holds = { slowtime: 3, tumble: 20, herobeat: 8, shatter: 3, bolts: 3 };
+  const holds = { slowtime: 3, tumble: 20, herobeat: 8, shatter: 3, bolts: 3,
+    'bolts-rank0': 4, 'bolts-rank3': 4, 'bolts-rank12': 4,
+    'godship-rank0': 3, 'godship-rank6': 3, 'godship-rank12': 3, 'wreck-pileup': 18 };
   for (const name of Object.keys(STAGES)) {
     const state = stageWorld();
     const ctx = stageCtx(state);
@@ -194,6 +196,23 @@ test('bolts spawn 400 player and 60 enemy projectiles through the entity feed', 
   assert.equal(ctx.spawned.filter((e) => e.team === 0).length, 400);
   assert.equal(ctx.spawned.filter((e) => e.team === 1).length, 60);
   assert.ok(ctx.spawned.every((e) => e.type === 'projectile' && e.data.weaponId === 'wpn_autocannon_m'));
+});
+
+test('wreck-pileup drops two crushed hulls and a 60-chip spray ahead of the pilot (fh2-engine-sim-49b)', () => {
+  const ctx = stageCtx(stageWorld());
+  const out = applyStage('wreck-pileup', ctx);
+  assert.equal(ctx.spawned.length, 62);
+  assert.equal(out.hulls, 2);
+  assert.equal(out.chips, 60);
+  const chips = ctx.spawned.filter((e) => e.data && e.data.collisionTearOff === true && e.mass < 10);
+  assert.equal(chips.length, 60);
+  assert.ok(chips.every((e) => e.type === 'wreck' && e.physicsBody && e.physicsBody.dynamic === true));
+  // The pile stands ahead of the pilot (player at origin, heading 0) and is the frame focus.
+  assert.deepEqual(out.focus, { x: 190, z: 0 });
+  const still = byId.get('wreck-pileup-foundry');
+  assert.equal(still.stage, 'wreck-pileup');
+  assert.equal(still.replay, 'swarm-r12-tape');
+  assert.equal(still.tick, 700);
 });
 
 test('an unknown stage throws and nearestBodies orders by distance', () => {

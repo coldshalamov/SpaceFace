@@ -678,17 +678,28 @@ async function runArm(label, flags) {
     await h.enterFlight({ steps: 1 });
     // Let asynchronous owners (the Rapier authority) finish starting.
     for (let i = 0; i < 40; i++) { await new Promise((ok) => setImmediate(ok)); await send(1); }
+    // The profile/budget bench's burst segments (bench-rows/p99.mjs) fire a wave arrival and a
+    // mass death inside the measured span, but only against an active run. Left alone the bot
+    // clears the round during warm-up and the rest of the span measures an idle draft screen
+    // (both triggers report no-active-run). So a profile burst bench keeps the crowd precedent
+    // below: the run is held active and the room topped to a floor of hulls for the burst to
+    // spend. A tape bench replays a recorded fight and is never held.
+    const burstHold = Boolean(swarmRound && !TAPE && (PROFILE || argv.p99 === true));
+    const crowdTarget = CROWD > 0 ? CROWD : (burstHold ? 12 : 0);
     if (swarmRound) for (let i = 0; i < (TAPE ? 960 : 240) && state.run && state.run.phase !== 'active'; i++) {
-      if (CROWD > 0 && state.run.phase === 'draft') {
+      if (crowdTarget > 0 && state.run.phase === 'draft') {
         const choice = circuitChoicesFor(state.run)[0];
         await send(0, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: choice?.id ?? null } },
           { kind: 'busEmit', emit: 'run:breathEndRequested', payload: {} });
       }
       await send(TAPE ? 1 : 4);
     }
-    if (swarmRound && CROWD > 0) {
-      if (state.run?.phase !== 'active') throw new Error('Crowd bench could not start an active run: ' + JSON.stringify({ phase: state.run?.phase, wave: state.run?.wave, mode: state.mode, timeScale: state.timeScale, pilot: state.run?.pilot, draft: lane.host.registry.get('survivalDraft')?.lastNotice(), owner: { resolved: lane.host.registry.get('survivalRun')?._draftResolved, breath: lane.host.registry.get('survivalRun')?._breathEnded } }));
-      out.crowd = topUpCrowd(h, CROWD);
+    if (swarmRound && crowdTarget > 0) {
+      if (state.run?.phase !== 'active') {
+        if (CROWD > 0) throw new Error('Crowd bench could not start an active run: ' + JSON.stringify({ phase: state.run?.phase, wave: state.run?.wave, mode: state.mode, timeScale: state.timeScale, pilot: state.run?.pilot, draft: lane.host.registry.get('survivalDraft')?.lastNotice(), owner: { resolved: lane.host.registry.get('survivalRun')?._draftResolved, breath: lane.host.registry.get('survivalRun')?._breathEnded } }));
+      } else {
+        out.crowd = topUpCrowd(h, crowdTarget);
+      }
       // The real wave can finish on its kill quota while the synthetic crowd is still fighting.
       // Hold this bench in the active phase instead of advancing to the draft screen.
       const runOwner = lane.host.registry.get('survivalRun');
@@ -839,7 +850,7 @@ async function runArm(label, flags) {
         if (sub === 6) { if (turn) commands.push(key('keyup', turn)); if (beat % 3 === 0) commands.push(key('keyup', power)); }
         keepAlive();
       }
-      if (out.crowd && state.run?.phase === 'active') topUpCrowd(h, CROWD);
+      if (out.crowd && state.run?.phase === 'active') topUpCrowd(h, crowdTarget);
       if (god) await holdGodLoad();
       if (i >= WARM) for (const row of stepCollectors) row.beforeStep?.(i - WARM);
       const t0 = now();
