@@ -18,3 +18,8 @@
 - **Budget:** 85 minutes. **Seat:** lane
 - **Depends on:** fh2-feel-swarm-curve-14
 - **Wave:** 3
+
+## Changed approach
+
+- Run 1 (terra) failed: a post-solve position/velocity override made the thrown body skip the heavy target. Do NOT correct after the solve. Pass-through must happen BEFORE the solve: use Rapier physics hooks (`ActiveHooks.FILTER_CONTACT_PAIRS` on the thrown body's collider, a `filterContactPair` hook given to `world.step(eventQueue, hooks)`) that returns null (no contact) for a pair whose target is in the thrown body's pierce set (light enough, pierce count left). Add the target to the set on the first overlap receipt, apply impact damage through the existing consequence receipt, cut speed 20%. A heavy target is never added, so it stops the body normally. Bounce stays on the existing restitution path.
+- Keep the test on the real Rapier world: two light targets passed, heavy one stops it.
