@@ -23,6 +23,7 @@ import {
   SURVIVAL_WAVE_INTRO_TICKS,
 } from '../systems/survivalRun.js';
 import { waveOpeningLine } from '../systems/survivalAnnounce.js';
+import { SURVIVAL_MUTATOR_BY_ID } from '../data/survivalMutators.js';
 import { wavePresentationFor, survivalEndlessTwistsFor } from '../data/survivalWaves.js';
 import { buildCapitalBossRecord, capitalBossMeterFraction } from '../systems/capitalBossRecord.js';
 import { isSwarmBossWave, isSwarmRuleset } from '../systems/survivalSwarm.js';
@@ -150,6 +151,20 @@ export function buildCastAnnouncementModel(payload, { showAnswer = true } = {}) 
  * plan's own opening line (the true bearings off the actual packages) still spoken after.
  * A missing presentation falls back to the opening line alone, never to a bare name.
  */
+/**
+ * The run's mutator names for the round-start line, in stamped order ("Hull
+ * Accretion"). Unknown ids name nothing rather than leaking a raw id onto the
+ * glass. Empty with no mutators — the ordinary round reads exactly as before.
+ */
+export function mutatorBannerText(arenaMutators) {
+  if (!Array.isArray(arenaMutators) || arenaMutators.length === 0) return '';
+  return arenaMutators
+    .map((id) => SURVIVAL_MUTATOR_BY_ID[id])
+    .filter((def) => def && typeof def.label === 'string' && def.label)
+    .map((def) => def.label)
+    .join(' · ');
+}
+
 export function roundBannerText(presentation, openingLine = null) {
   const opening = typeof openingLine === 'string' && openingLine ? openingLine : null;
   if (!presentation || typeof presentation !== 'object') return opening;
@@ -843,7 +858,14 @@ export const survivalHud = {
     const bannerLive = this._roundBanner && this._roundBanner.wave === run.wave
       && Number.isFinite(st.simTime) && st.simTime <= this._roundBanner.until
       ? this._roundBanner : null;
-    const instruction = bannerLive ? roundBannerText(bannerLive, opening) : opening;
+    // Mutator weeks (Hull Accretion and kin) are named on this same round-start
+    // line: the door's weekly card sits behind a toggle, so without this the week
+    // itself never speaks before the first gather. The line keeps its 12px floor
+    // (.sf-crun__intro) — the name rides the existing line, never a smaller one.
+    const mutatorName = mutatorBannerText(run.arenaMutators);
+    const baseInstruction = bannerLive ? roundBannerText(bannerLive, opening) : opening;
+    const instruction = baseInstruction && mutatorName
+      ? `${baseInstruction} · ${mutatorName}` : baseInstruction;
     this._setClass(dom.intro, 'sf-crun__intro');
     this._setHidden(dom.intro, !instruction);
     if (instruction) this._setText(dom.intro, instruction);

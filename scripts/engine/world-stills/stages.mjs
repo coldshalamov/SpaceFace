@@ -278,11 +278,15 @@ function hullAccretion(ctx) {
   const vz = pl.vel && Number.isFinite(pl.vel.z) ? pl.vel.z : 0;
   const body = (mass, radius) => ({ schemaVersion: 1, radius, mass,
     inertiaY: 0.5 * mass * radius * radius, dynamic: true, ccd: false, material: 'debris', revision: 0 });
-  const slot = pr + 13;
+  // Seat the core INTO the nose silhouette (centre distance pr+8 with an r11 core:
+  // the rock's near edge sits inside the ship's nose line, so the frame reads
+  // stuck-on rather than floating beside the hull — the earlier pr+13/r9 seat
+  // photographed as a gap, which is the one read this still must not give).
+  const slot = pr + 8;
   const cx = pl.pos.x + Math.cos(heading) * slot;
   const cz = pl.pos.z + Math.sin(heading) * slot;
   spawn({ type: 'asteroid', pos: { x: cx, z: cz }, vel: { x: vx, z: vz }, angVel: 0.3,
-    radius: 9, mass: 90, hull: 40, hullMax: 40, collides: true, physicsBody: body(90, 9), data: {} });
+    radius: 11, mass: 90, hull: 40, hullMax: 40, collides: true, physicsBody: body(90, 11), data: {} });
   for (const [side, radius, mass] of [[-1, 5, 18], [1, 4, 10]]) {
     const a = heading + side * 0.9;
     spawn({ type: 'asteroid',

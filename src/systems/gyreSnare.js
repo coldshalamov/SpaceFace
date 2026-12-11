@@ -1508,7 +1508,12 @@ export const gyreSnare = {
     let springK = D.holdSpringK;
     if (accretion) {
       const bearing = (rt.stickReady ? rt.stickBearing : 0) + finite(player.rot);
-      const slotR = entityRadius(player) + rt.clumpRadius * 0.9 + 4;
+      // Slot centre must clear the summed collider radii (playerR + clumpR) at every
+      // clump size up to maxClumpRadius (60): the old *0.9 sat the core inside the hull
+      // collider past r=40 and the stick spring fought the contact impulse every tick.
+      // The margin scales with the clump for ship-rotation transients; the approach
+      // overshoot itself is killed by the seat's critical damping below.
+      const slotR = entityRadius(player) + rt.clumpRadius + 4 + rt.clumpRadius * 0.1;
       tx = player.pos.x + Math.cos(bearing) * slotR;
       tz = player.pos.z + Math.sin(bearing) * slotR;
       springK = D.holdSpringK * ACCRETION_STICK_K_MULT;
@@ -1553,8 +1558,13 @@ export const gyreSnare = {
     // Spring → orbit slot, damped vs ship frame so the ball tracks the ship.
     const shipVx = finite(player.vel && player.vel.x);
     const shipVz = finite(player.vel && player.vel.z);
+    // The stuck seat is critically damped (2·√k): the loose orbit's half-critical
+    // damping overshoots the slot by ~20% of the snag travel, which at max clump
+    // size carries the core through the hull collider. A rigid seat must arrive
+    // without overshoot; the orbit keeps its authored float.
+    const springDamping = accretion ? 2 * Math.sqrt(springK) : D.holdDamping;
     const spring = springAccel(core.pos.x, core.pos.z, finite(core.vel && core.vel.x), finite(core.vel && core.vel.z),
-      tx, tz, shipVx, shipVz, springK, D.holdDamping, D.holdMaxAccel, this._springScratch || (this._springScratch = { ax: 0, az: 0 }));
+      tx, tz, shipVx, shipVz, springK, springDamping, D.holdMaxAccel, this._springScratch || (this._springScratch = { ax: 0, az: 0 }));
     const ax = spring.ax, az = spring.az;
     // The authored body carries the real clump mass (grown on every absorb via
     // syncDerivedPhysicsMass), so impulse = a·m·dt produces the authored Δv regardless of how
