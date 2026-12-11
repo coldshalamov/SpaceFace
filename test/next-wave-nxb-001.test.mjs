@@ -127,7 +127,10 @@ test('NXB-001 a noisy unused pad never changes the keyboard flight vector', () =
   } finally { restore(); }
 });
 
-test('NXB-001 pointer helm stays put across 600 noisy samples, then a real stick registers', () => {
+test('NXB-001 pointer never steers or claims the helm across 600 noisy samples, then a real stick registers', () => {
+  // Owner 2026-12-11: the helm-assist pointer-steering scheme is deleted. A stored
+  // 'helm-assist' value resolves to Pilot, so pointer samples neither turn the ship nor
+  // claim movement ownership — only a real device gesture does.
   const pads = [
     fakePad('noise', [0.05, -0.05, 0, 0]),
     fakePad('parked', [0, -0.9, 0, 0]),
@@ -140,14 +143,15 @@ test('NXB-001 pointer helm stays put across 600 noisy samples, then a real stick
     host._lastKbmSeq = 2;
     state.tick = 1;
     step(host, state);
-    const turn = state.input.turnIntent;
-    assert.ok(turn > 0.5, 'the cursor is steering');
-    assert.equal(host.movementSource, 'keyboard');
+    assert.equal(state.input.turnIntent, 0, 'the cursor does not steer');
+    assert.equal(state.input.turnIntentFromAim, false, 'no aim-derived turn exists');
     const changes = host.movementSourceChanges;
     for (let i = 0; i < 600; i++) {
       pads[0].axes[1] = (i % 2 === 0 ? 0.05 : -0.05);
+      host._screen.x = 40 + (i % 7);
       step(host, state);
-      assert.equal(state.input.turnIntent, turn);
+      assert.equal(state.input.turnIntent, 0, 'pointer noise never turns the ship');
+      assert.equal(state.input.turnIntentFromAim, false);
     }
     assert.equal(host.movementSourceChanges, changes);
     assert.ok(host.gamepad.lastActiveTick < host._lastKbmTick);
@@ -157,7 +161,7 @@ test('NXB-001 pointer helm stays put across 600 noisy samples, then a real stick
     pads[1].axes[1] = -1;
     step(host, state);
     assert.equal(host.movementSource, 'gamepad');
-    assert.notEqual(state.input.turnIntent, turn);
+    assert.ok(Math.abs(state.input.moveZ) > 0.3, 'the real stick gesture registers');
   } finally { restore(); }
 });
 

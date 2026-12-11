@@ -35,8 +35,8 @@ import {
 } from '../core/inputCapture.js';
 import { requestInstantTick } from '../core/clock.js';
 // Input system: samples keyboard + mouse, projects the cursor to the world plane, and writes
-// state.input each tick. THREE control schemes, picked by settings.gameplay.controlScheme
-// ('pilot' default | 'helm-assist' | 'classic'):
+// state.input each tick. TWO control schemes, picked by settings.gameplay.controlScheme
+// ('pilot' default | 'classic'):
 //
 //   PILOT (default) — KEYBOARD FLIES, MOUSE FIGHTS. The mouse never steers the nose: it aims
 //   weapons, picks targets and throws the Massline. W/↑ thrust, S/↓ brakes/reverses.
@@ -45,16 +45,13 @@ import { requestInstantTick } from '../core/clock.js';
 //   stayed cocked out of the vapor trail for as long as the key was down, and it only evened
 //   out after the key came up. Q/E is the strafe in every state. LMB fire.
 //
-//   HELM ASSIST — the ship's NOSE FOLLOWS THE MOUSE CURSOR (rate-limited by the ship's
-//   own turn stats, so mass still reads). W thrusts, S/↓ brakes/reverses, A/D lateral strafe.
-//   Braking is computed through the normal thrust pipeline — heavy ships brake
-//   heavy). LMB fire. Arrows also fly: up/down thrust, left/right strafe while forward thrust is
-//   held; left/right arrows yaw the ship when forward thrust is not held so keyboard pilots still
-//   have direct nose control.
-//
 //   CLASSIC — the 1.x scheme: ↑/W throttle, A/D yaw the nose (bank into turns), Q/E strafe,
 //   mouse aims weapons independently, LMB fires. The arrow cluster keeps the same flight split:
 //   bare ←/→ yaw, W/↑ + ←/→ strafe.
+//
+//   There is no pointer-steering scheme. The old Helm Assist (nose chases the cursor) was
+//   deleted at the owner's direction (2026-12-11); a stored 'helm-assist' value resolves to
+//   Pilot in activeScheme, so the cursor can never take the nose again.
 //
 //   ALL schemes: G mining beam (group 2) · Shift boost/dash · X full stop ·
 //   F Massline (tap to latch or release, hold for line control) · C scanner pulse.
@@ -102,12 +99,11 @@ import { applyAimAssist, coneAimAssistTarget } from '../combat/aimAssist.js';
 // R17: S held above this forward speed (wu/s) is a brake; below it, S reverses.
 const S_BRAKE_MIN_FORWARD_SPEED = 25;
 
-// Helm-assist steering: turnIntent saturates at ±1 beyond this much nose-to-cursor error (rad),
-// so the ship's own yaw controller (rate caps, banking, class tuning) shapes the actual turn.
+// Pad twin-stick aim steering (below): turnIntent saturates at ±1 beyond this much
+// nose-to-aim error (rad), so the ship's own yaw controller (rate caps, banking, class
+// tuning) shapes the actual turn. The mouse pointer never steers the nose.
 const HELM_SOFT_ANGLE = 0.55;
-
-const HELM_KEY_RELEASE_PX = 4;  // px of mouse travel after a yaw key lets go that hands the nose back to the cursor
-const HELM_DEADBAND = 0.012;   // rad — below this the nose is "on" the cursor; stops micro-jitter
+const HELM_DEADBAND = 0.012;   // rad — below this the nose is "on" the aim; stops micro-jitter
 const BRAKE_SOFT_SPEED = 24;   // wu/s — counter-thrust ramps down below this for a smooth settle
 
 // CONTROLLER-1 pad aim: the reticle rides stick deflection between these distances (wu), and
@@ -2180,7 +2176,6 @@ export const input = {
     };
     // --- direction: yaw the nose + throttle forward/reverse along the nose (rebindable) ---
     const scheme = activeScheme(state);
-    const helm = scheme === 'helm-assist';
     const pilot = scheme === 'pilot';
     const up = this._held(state, 'forward');
     const down = this._held(state, 'reverse');
@@ -2189,7 +2184,6 @@ export const input = {
     let kbdTurn = 0;
     let kbdMoveX = 0;
     let kbdLineOrbit = 0;
-    let helmYawKeyTurn = false; // helm: a yaw key (arrow) is turning the nose this tick
     let pilotProjection = null;
     if (pilot) {
       // PILOT: A/D always yaws the nose, whether coasting, thrusting, or braking.
@@ -2212,23 +2206,6 @@ export const input = {
       kbdLineOrbit = pilotProjection.lineOrbit;
       kbdMoveX = pilotProjection.moveX;
       kbdTurn = pilotProjection.turnIntent;
-    } else if (helm) {
-      // HELM ASSIST: the yaw keys (Left/Right arrows) always turn the nose, with or without
-      // thrust, and A/D are the strafe keys. On an attached Line, forward plus a side key is the
-      // orbit chord (Flight V3 tracks the swing off kbdLineOrbit): A/D as well as the arrows, so a
-      // mouse + WASD pilot keeps the swing with no hand on the arrows (W-1, 2026-12-06). While the
-      // chord or a yaw key is down the keyboard owns the nose — see the cursor-follow block below.
-      const line = state.player?.tether;
-      const helmOrbit = up && !down && !kbdBrakeHeld && line?.active === true && line.targetId != null;
-      const sideRight = this._held(state, 'strafeRight');
-      const sideLeft = this._held(state, 'strafeLeft');
-      const strafeRight = !helmOrbit && (sideRight || wheelOn('strafeRight'));
-      const strafeLeft = !helmOrbit && (sideLeft || wheelOn('strafeLeft'));
-      helmYawKeyTurn = this._held(state, 'yawRight') !== this._held(state, 'yawLeft');
-      kbdTurn = ((this._held(state, 'yawRight') || (helmOrbit && sideRight)) ? 1 : 0)
-        - ((this._held(state, 'yawLeft') || (helmOrbit && sideLeft)) ? 1 : 0);
-      kbdLineOrbit = kbdTurn;
-      kbdMoveX = (strafeRight ? 1 : 0) - (strafeLeft ? 1 : 0);
     } else {
       const arrowLeftHeld = legacySteeringArrowHeld(state, this._keys, 'ArrowLeft', 'yawLeft', 'strafeLeft');
       const arrowRightHeld = legacySteeringArrowHeld(state, this._keys, 'ArrowRight', 'yawRight', 'strafeRight');
@@ -2245,10 +2222,6 @@ export const input = {
       kbdLineOrbit = kbdTurn;
       kbdMoveX = (strafeRight ? 1 : 0) - (strafeLeft ? 1 : 0);
     }
-    // Helm assist: a yaw key held this tick (before device ownership can zero kbdTurn). Only the
-    // yaw keys latch the nose to the keyboard: the W+A/D swing chord is a mouse pilot's move, so
-    // the cursor takes the nose back the moment the chord is released (as before W-1).
-    const helmYawKeyHeld = helm && helmYawKeyTurn && kbdTurn !== 0;
     let kbdMoveZ = pilotProjection
       ? pilotProjection.moveZ
       : (up ? 1 : 0) - (down ? 1 : 0);
@@ -2285,7 +2258,7 @@ export const input = {
       const rightStickAllowed = this._gamepadLifecycleActionAllowed('rightStick');
       if (leftStickAllowed && padScheme === 'twinstick' && p && p.pos) {
         // The stick points where the ship pushes on screen — decomposed into the hull's
-        // forward/strafe axes the same way helm-assist decomposes a brake vector. The curve
+        // forward/strafe axes the same way a brake-to-stop decomposes a brake vector. The curve
         // reshapes the magnitude so the pushed direction survives untouched.
         const fly = shapePadVector(gp.axes.leftX, -gp.axes.leftY, padCurve, padSensFly);
         const world = stickWorldDirection(this, state, p, fly);
@@ -2345,10 +2318,10 @@ export const input = {
       || this._held(state, 'strafeLeft') || this._held(state, 'strafeRight')
       || wheelOn('strafeLeft') || wheelOn('strafeRight'));
     const kbdDrive = !!(saucerKeys || kbdTurn || kbdMoveX || kbdMoveZ || kbdBrakeHeld || kbdBoost);
-    const pointerOwnsHelm = !!(helm && kbmRecent && this._screen && this._screen.active);
-    const pointerHelmEdge = !!(this._pointerHelmEdge && pointerOwnsHelm);
+    // The pointer never owns the helm: mouse motion claims the keyboard/mouse device for AIM
+    // (kbmRecent stamps above), never movement ownership. Movement stays with keys/pad/touch.
     this._pointerHelmEdge = false;
-    resolveMovementOwner(this, { kbdDrive, gp, tp, pointerHelmEdge, pointerOwnsHelm });
+    resolveMovementOwner(this, { kbdDrive, gp, tp });
     let keyboardBrake = !!kbdBrakeHeld;
     // Ownership gates the drive vector only (turn/move axes). Boost and brake are modifiers,
     // not drive authority — like fire and mine they merge from whichever device holds them,
@@ -2911,53 +2884,12 @@ export const input = {
     // Travel reads the same ordinary flight intent after the Massline adds its independent verbs.
     stepTravelLatch(this, state, inp, dt, lineOwnsTravelAxis);
 
-    // --- Helm Assist steering (GDD §4.1): the nose chases the cursor unless direct yaw is held.
-    // Gamepad/touch players keep stick-yaw even in helm scheme (kbmRecent gates the override).
-    // KEYBOARD OWNS THE NOSE (one rule, here): while a yaw key is held the cursor does not steer,
-    // and after release the nose stays put until the mouse moves more than HELM_KEY_RELEASE_PX
-    // from where it sat at release, which hands the nose back to the cursor.
-    let helmKeyOwnsNose = false;
-    if (!helm) this._helmKeyNoseAnchor = null;
-    else if (helmYawKeyHeld) {
-      this._helmKeyNoseAnchor = { x: this._screen.x, y: this._screen.y };
-      helmKeyOwnsNose = true;
-    } else if (this._helmKeyNoseAnchor) {
-      const anchor = this._helmKeyNoseAnchor;
-      if (Math.hypot(this._screen.x - anchor.x, this._screen.y - anchor.y) > HELM_KEY_RELEASE_PX) {
-        this._helmKeyNoseAnchor = null;
-      } else helmKeyOwnsNose = true;
-    }
-    if (helm && p && kbmRecent && this._screen.active) {
-      const manualYaw = helmKeyOwnsNose || Math.abs(inp.turnIntent) > 0.001;
-      if (!manualYaw) {
-        const err = wrapAngle(inp.aimAngle - p.rot);
-        inp.turnIntent = Math.abs(err) < HELM_DEADBAND
-          ? 0
-          : Math.max(-1, Math.min(1, err / HELM_SOFT_ANGLE));
-        inp.turnIntentFromAim = true;
-      }
-      if (inp.brake) {
-        // Brake-to-stop: decompose the counter-velocity direction into the SAME ship axes
-        // stepTranslation uses (forward = cos/sin rot, right = -sin/cos rot) and feed it through
-        // the normal thrust pipeline — so braking respects per-class accel and reads as mass.
-        const speed = Math.hypot(p.vel.x, p.vel.z);
-        if (speed > 0.5) {
-          const nx = -p.vel.x / speed, nz = -p.vel.z / speed;
-          const cf = Math.cos(p.rot), sf = Math.sin(p.rot);
-          const k = Math.min(1, Math.max(0.4, speed / BRAKE_SOFT_SPEED));
-          inp.moveZ = (nx * cf + nz * sf) * k;
-          inp.moveX = (nx * -sf + nz * cf) * k;
-        } else {
-          inp.moveZ = 0; inp.moveX = 0;
-        }
-      }
-    }
-
     // --- Twin-stick steering (PQ-164.04): in the pad's twin-stick scheme the right stick is
-    // facing too — the nose chases the aim at the helm scheme's soft-band gain so forward
-    // thrust and visuals follow the fight, while the left stick's world-frame drive vector
-    // (already written into moveX/moveZ above) keeps translation free. The brake decomposes
-    // counter-velocity through the same ship axes helm-assist uses.
+    // facing too — the nose chases the aim at the soft-band gain so forward thrust and
+    // visuals follow the fight, while the left stick's world-frame drive vector (already
+    // written into moveX/moveZ above) keeps translation free. The brake decomposes
+    // counter-velocity through the same ship axes stepTranslation uses. Pad only: the
+    // kbmRecent gate below keeps a mouse hand from ever being steered by this block.
     if (padScheme === 'twinstick' && p && p.pos && gp && gp.isConnected()) {
       if (gpAimActive && !tpAimActive && !kbmRecent && Number.isFinite(inp.aimAngle)) {
         const err = wrapAngle(inp.aimAngle - (p.rot || 0));

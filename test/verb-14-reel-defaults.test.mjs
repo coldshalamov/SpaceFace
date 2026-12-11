@@ -2,7 +2,7 @@
 //
 // BracketLeft/Right are free repo-wide (no flight verb, no UI shortcut claims them) and form a
 // natural in/out pair. Editing input.js needs focused input/rebind validation:
-//   1. defaults exist in pilot, helm-assist and classic and collide with nothing;
+//   1. defaults exist in pilot and classic and collide with nothing;
 //   2. a held key drives the winch (acts.reelDelta) and releases cleanly;
 //   3. a rebind moves the verb and the old key stops meaning it;
 //   4. no reel while a modal owns input;
@@ -70,7 +70,6 @@ function schemeTables() {
   return {
     classic: DEFAULTS.BINDINGS,
     pilot: PILOT_BINDINGS,
-    'helm-assist': DEFAULTS.SCHEMES['helm-assist'],
   };
 }
 
@@ -94,7 +93,7 @@ test('BracketLeft/Right are the default in every scheme and nothing else uses th
 });
 
 test('resolveActionCodes is non-empty in every scheme', () => {
-  for (const scheme of ['pilot', 'helm-assist', 'classic']) {
+  for (const scheme of ['pilot', 'classic']) {
     withInput(null, ({ state }) => {
       assert.deepEqual(resolveActionCodes(state, 'reelIn'), ['BracketLeft'], `${scheme}: reelIn resolves`);
       assert.deepEqual(resolveActionCodes(state, 'reelOut'), ['BracketRight'], `${scheme}: reelOut resolves`);

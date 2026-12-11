@@ -229,13 +229,13 @@ export function mergeProfileSettings(baseSettings, profileSettings) {
   // The heavy-fight slow motion was retired with combat pace: an old profile or save still carries
   // its switch, and it is dropped on read so it can never come back through a later merge.
   if (isPlainObject(merged.accessibility)) delete merged.accessibility.slowMotionInHeavyFights;
-  // Owner 12-11: the pointer never steers by default. A stored profile or save still on the old Helm Assist
-  // default moves to Pilot once; the V3 flag it then carries lets a later explicit Helm Assist pick stick.
-  const storedGameplay = isPlainObject(profileSettings?.gameplay) ? profileSettings.gameplay : null;
-  if (storedGameplay && isPlainObject(merged.gameplay) && storedGameplay.controlSchemeV3 !== true) {
-    if (merged.gameplay.controlScheme === 'helm-assist') merged.gameplay.controlScheme = 'pilot';
-    merged.gameplay.controlSchemeV3 = true;
+  // Owner 12-11: the pointer never steers the ship. Helm Assist is deleted, not just
+  // re-defaulted — a stored 'helm-assist' (from any old profile or save) always reads as
+  // Pilot here, with no one-time flag that could strand it.
+  if (isPlainObject(merged.gameplay) && merged.gameplay.controlScheme === 'helm-assist') {
+    merged.gameplay.controlScheme = 'pilot';
   }
+  if (isPlainObject(merged.gameplay)) merged.gameplay.controlSchemeV3 = true;
   return merged;
 }
 

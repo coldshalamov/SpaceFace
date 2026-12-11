@@ -14,11 +14,12 @@ import {
   FLIGHT_CARD_FOOTER, FLIGHT_CARD_TITLE, flightCardRows, flightCardRowText,
 } from '../src/ui/loadingFlightCard.js';
 import { MOVE_CARD_ACTIONS } from '../src/data/inputContexts.js';
-import { HELM_BINDINGS, formatBindingCode } from '../src/data/inputBindingLabels.js';
+import { PILOT_BINDINGS, formatBindingCode } from '../src/data/inputBindingLabels.js';
 
 const ROOT = new URL('../', import.meta.url);
 const SRC = readFileSync(new URL('src/ui/loadingPresenter.js', ROOT), 'utf8');
 const CSS = readFileSync(new URL('styles/intro.css', ROOT), 'utf8');
+const BRAND_CSS = readFileSync(new URL('styles/brand-mark.css', ROOT), 'utf8');
 
 test('every launch picture is a file that ships', () => {
   for (const [scene, rel] of Object.entries(LOADING_SCENE_ART)) {
@@ -29,14 +30,13 @@ test('every launch picture is a file that ships', () => {
 // WEB-FIRST-RUN-1: the loading card a stranger reads is fixed player copy — the words below are
 // the packet's, and every key is resolved from the live input map so a rebind never teaches a
 // phantom. The cold boot and every launch share this one card.
-// W-1 (a2f22b16866): under the default helm-assist scheme the arrows turn the nose and A/D strafe, so
-// the Fly row shows the primary seat of every move action in MOVE_CARD_ACTIONS order, read from the
-// live helm table rather than typed out here.
-// Fly names letters only (V1): the arrow seats turn the nose and live in the Steer and aim row.
-const helmMoveKeys = (overrides = {}) => MOVE_CARD_ACTIONS
-  .map((action) => (overrides[action] || HELM_BINDINGS[action]).filter((c) => !/^Arrow/.test(c))[0])
+// Owner 2026-12-11: Pilot is the only default — A/D turn the nose, the mouse only aims. The
+// Fly row shows the primary seat of every move action in MOVE_CARD_ACTIONS order, read from
+// the live pilot table rather than typed out here. Fly names letters only (V1).
+const pilotMoveKeys = (overrides = {}) => MOVE_CARD_ACTIONS
+  .map((action) => (overrides[action] || PILOT_BINDINGS[action]).filter((c) => !/^Arrow/.test(c))[0])
   .filter(Boolean).map((code) => formatBindingCode(code)).join(' ');
-const STRANGER_STATE = { settings: { controls: {}, gameplay: { controlScheme: 'helm-assist' } } };
+const STRANGER_STATE = { settings: { controls: {}, gameplay: { controlScheme: 'pilot' } } };
 
 test('the loading card leads with the Line, then says the five things a stranger needs', () => {
   const rows = flightCardRows(STRANGER_STATE);
@@ -45,7 +45,7 @@ test('the loading card leads with the Line, then says the five things a stranger
   assert.equal(rows[0].verb, 'The Rope', 'the Rope leads the card');
   assert.equal(rows[0].lead, true);
   assert.equal(flightCardRowText(rows[0]), 'F: rope it. Hold to reel, let go to throw.');
-  assert.deepEqual(rows.slice(1).map((row) => row.verb), ['Fly', 'Steer and aim', 'Fire', 'Target', 'Telekinesis', 'Powers', 'Boost', 'Pause'],
+  assert.deepEqual(rows.slice(1).map((row) => row.verb), ['Fly', 'Aim', 'Fire', 'Target', 'Telekinesis', 'Powers', 'Boost', 'Pause'],
     'the other rows keep their order under it');
   const markup = readFileSync(new URL('index.html', ROOT), 'utf8');
   assert.match(markup, /<ul class="boot-flt__list">\s*<li class="boot-flt__row boot-flt__row--lead"><span class="boot-flt__keys">F<\/span><span class="boot-flt__lead-words">: rope it\. Hold to reel, let go to throw\.<\/span><\/li>\s*<li class="boot-flt__row"><span class="boot-flt__verb">Fly<\/span>/,
@@ -54,14 +54,12 @@ test('the loading card leads with the Line, then says the five things a stranger
     'the Line row spans the card in the display face at 1.25x the 13 px rows');
   assert.equal(FLIGHT_CARD_TITLE, 'Flight controls');
   assert.equal(FLIGHT_CARD_FOOTER, 'Best with mouse and keyboard, full screen.');
-  assert.equal(byVerb.Fly.keys, helmMoveKeys(), 'Fly lists forward, strafe-left, reverse, strafe-right');
-  assert.equal(byVerb.Fly.keys, 'W A S D', 'Fly is letters only; the arrows that turn the nose live in Steer and aim');
-  // Rule: the mouse steers the nose and the arrow keys turn it too (A/D strafe), so the card says so
-  // from the live yawLeft/yawRight bindings; with neither bound the note is dropped.
-  assert.equal(byVerb['Steer and aim'].keys, 'Mouse');
-  assert.equal(flightCardRowText(byVerb['Steer and aim']), 'Steer and aim — Mouse · ← → turn');
-  const unbound = flightCardRows({ settings: { controls: { bindings: { yawLeft: [], yawRight: [] } }, gameplay: { controlScheme: 'helm-assist' } } });
-  assert.equal(flightCardRowText(unbound.find((row) => row.verb === 'Steer and aim')), 'Steer and aim — Mouse', 'no turn keys, no note');
+  assert.equal(byVerb.Fly.keys, pilotMoveKeys(), 'Fly lists forward, yaw-left, reverse, yaw-right');
+  assert.equal(byVerb.Fly.keys, 'W A S D', 'Fly is letters only');
+  // Rule (owner 2026-12-11): the keyboard flies and the mouse only aims — the card's Aim row
+  // teaches exactly that, in every scheme, with no steer note.
+  assert.equal(byVerb.Aim.keys, 'Mouse');
+  assert.equal(flightCardRowText(byVerb.Aim), 'Aim — Mouse');
   assert.equal(byVerb.Fire.keys, 'Left mouse');
   assert.equal(flightCardRowText(byVerb.Powers), 'Powers — 1 Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
   assert.equal(byVerb.Boost.keys, 'Shift');
@@ -82,11 +80,11 @@ test('the loading card reads a rebind from the live input map instead of the sto
   const rebound = {
     settings: {
       controls: { bindings: { forward: ['KeyI'], boost: ['KeyJ'], tether: ['KeyK'], pull: ['KeyU'] } },
-      gameplay: { controlScheme: 'helm-assist' },
+      gameplay: { controlScheme: 'pilot' },
     },
   };
   const rows = Object.fromEntries(flightCardRows(rebound).map((row) => [row.verb, row]));
-  assert.equal(rows.Fly.keys, helmMoveKeys({ forward: ['KeyI'] }), 'the rebound forward key replaces W');
+  assert.equal(rows.Fly.keys, pilotMoveKeys({ forward: ['KeyI'] }), 'the rebound forward key replaces W');
   assert.equal(rows.Fly.keys, 'I A S D');
   assert.equal(rows['The Rope'].keys, 'K');
   assert.equal(rows.Powers.keys, 'U Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
@@ -117,7 +115,16 @@ test('a Swarm launch names the room it is entering; a Gauntlet names itself', ()
 test('a launch shows the place picture; the film belongs to the cold boot', () => {
   const why = 'a launch shows the place picture; the film belongs to the cold boot (08_INTERFACE section 2, reversing e02ee47)';
   assert.match(SRC, /if \(placeShown\) \{\s*\/\/ The film stays paused under a place[^]*?const film = artwork\(\);\s*if \(film !== NO_ART\) \{ film\.stop\(\); detachPointer\(\);[^}]*\}\s*return;/, why);
-  assert.match(CSS, /\[data-loading-scene\] :is\(\.boot-video, \.boot-canvas, \.boot-meta, \.boot-instrument, \.boot-wordmark, \.boot-scrim\) \{ display:none !important; \}/, why);
+  assert.match(CSS, /\[data-loading-scene\] :is\(\.boot-video, \.boot-canvas, \.boot-meta, \.boot-instrument, \.boot-scrim\) \{ display:none !important; \}/, why);
+  // Owner call: the game logotype gets a hero role on every loading screen, not just the cold
+  // boot. On a launch veil it is a top-centre poster header over the place picture (the film,
+  // canvas, meta, ring and scrim stay boot-only above); on the cold boot it runs wide.
+  assert.match(CSS, /\[data-loading-scene\] \.boot-wordmark \{\s*display:block; position:fixed; left:50%; top:clamp\(24px, 4\.5vh, 48px\); transform:translateX\(-50%\);\s*width:min\(56vw, 520px\)/, 'the launch logotype is a top-centre header');
+  assert.match(CSS, /#boot-overlay \.boot-wordmark \{\s*display:block; width:min\(84vw, 620px\)/, 'the boot logotype is hero-sized, not a 380 px caption');
+  // The punk spray tag is deliberately incongruous against the clean Heinlein-military screen;
+  // that only reads as intentional (the punks' signature on the hull) at poster size. At badge
+  // size it looks like a stray smudge, so the veil tag stays in the 220 px class, like the title's.
+  assert.match(BRAND_CSS, /\.sf-mark--veil \{\s*--sf-mark-size: clamp\(144px, 22vh, 224px\)/, 'the veil spray tag is poster-sized, not a badge');
   assert.doesNotMatch(CSS, /\[data-loading-scene\]\.boot-video-live/, why);
   // The place plate keeps a slow endless drift (a 100 s cold start must never look frozen) and its shade.
   assert.match(CSS, /\.boot-dest__art\.is-ready \{ opacity:1; animation:boot-dest-drift 48s ease-in-out infinite alternate/, why);

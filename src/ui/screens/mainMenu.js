@@ -21,7 +21,7 @@ import { playerFacingObjectiveSummary } from '../objectiveSummary.js';
 import { resolveActionLabel } from '../../data/inputBindingLabels.js';
 import { TARGET_KEY_HOSTILE } from '../targetKeys.js';
 import { SF_DEV, devSurfacesOpen } from '../../core/devMode.js';
-import { confirm, dismissConfirm } from '../confirm.js';
+import { confirm } from '../confirm.js';
 import {
   applyLeftoverVersionText,
   leftoverBuildToken,
@@ -532,13 +532,17 @@ function titleTabLadder(r) {
   });
 }
 /**
- * The run-2 card: the Threat wager as a row of toggles, an empty wager slot (the Kiln fills it later),
- * and one confirm key that skips straight into the run. It is the shared confirm dialog with a custom
- * body, so the keyboard, the mouse, touch and the controller (A / D-pad / B) all drive it the way they
- * drive every other dialog. Resolves `{ play, threats }`, `{ more }`, or null (Back / Esc / B).
+ * The wager popup, shown by the Crucible setup screen's Launch right before the drop-in:
+ * the Threat wager as a row of toggles, an empty wager slot (the Kiln fills it later), and
+ * one confirm key that flies. It is the shared confirm dialog with a custom body, so the
+ * keyboard, the mouse, touch and the controller (A / D-pad / B) all drive it the way they
+ * drive every other dialog. Seeded with the setup screen's own Threat picks, so the popup
+ * shows what is already chosen and can only change it. Resolves `{ play, threats }` or null
+ * (Back / Esc / B — stay on the setup screen).
  */
-export function openSwarmRunCard(threatRows) {
-  const picks = new Set();
+export function openSwarmRunCard(threatRows, initialPicks = []) {
+  const seeded = new Set(Array.isArray(initialPicks) ? initialPicks : []);
+  const picks = new Set((threatRows || []).filter((r) => seeded.has(r.id)).map((r) => r.id));
   const render = (close) => {
     const wrap = el('div', 'sf-swarm-card__body');
     wrap.style.cssText = 'display:flex;flex-direction:column;gap:12px;';
@@ -551,7 +555,7 @@ export function openSwarmRunCard(threatRows) {
       chip.type = 'button';
       chip.dataset.threat = threat.id;
       chip.setAttribute('role', 'checkbox');
-      chip.setAttribute('aria-checked', 'false');
+      chip.setAttribute('aria-checked', picks.has(threat.id) ? 'true' : 'false');
       chip.setAttribute('aria-description', threat.blurb);
       chip.title = threat.blurb;
       chip.style.cssText = 'flex:1 1 30%;min-width:170px;justify-content:flex-start;';
@@ -567,12 +571,7 @@ export function openSwarmRunCard(threatRows) {
     const wager = el('p', 'sf-confirm__body sf-swarm-card__wager', '');
     wager.dataset.slot = 'wager';
     wager.hidden = true;
-    const more = el('button', 'sf-confirm__key sf-swarm-card__more', 'Ship and room');
-    more.type = 'button';
-    more.dataset.action = 'more';
-    more.style.cssText = 'align-self:flex-start;';
-    more.addEventListener('click', (ev) => { ev.stopPropagation(); close({ more: true }); });
-    wrap.append(row, wager, more);
+    wrap.append(row, wager);
     return wrap;
   };
   return confirm({
@@ -1025,9 +1024,9 @@ export const mainMenuScreen = {
   },
 
   /**
-   * ONE PRESS TO PLAY. A pilot with no launched run goes straight into Swarm round 1 (Foundry,
-   * starter hull, no Threat, no wager) behind the ordinary loading cover. From run 2 the door shows the
-   * run card first. The setup screen stays reachable from the card's Ship and room key and Run Over's Back to Swarm.
+   * THE SWARM DOOR OPENS THE SETUP SCREEN. Owner 2026-12-11: pick your ship and room first,
+   * on the Crucible screen itself; pressing its Launch then shows the Threat wager popup
+   * right before the drop-in. No instant launch, no wager card in front of the setup.
    */
   async _playSwarm(ctx) {
     if (this._swarmDoorBusy) return;
@@ -1058,29 +1057,12 @@ export const mainMenuScreen = {
       if (ctx && ctx.bus && typeof ctx.bus.on === 'function') {
         offFailed = ctx.bus.on('game:startFailed', unlock);
       }
-      // Hear this run's feats from the title press on: the one-press launch and the run card
-      // both skip the Swarm setup screen, so a tracker installed only at the setup door or
-      // the Run Over plate would miss feats earned early in the run. One tracker per bus —
-      // installing here is a no-op when one already lives, and run:started clears it.
+      // Hear this run's feats from the title press on. One tracker per bus — installing here
+      // is a no-op when one already lives, and run:started clears it.
       const { runOverFeatTrackerFor } = await import('./crucible.js');
       runOverFeatTrackerFor(ctx.bus);
-      const launch = await import('../crucibleLaunch.js');
-      if (launch.swarmDoorRoute() === 'launch') {
-        cue('confirm');
-        launched = launch.launchSwarmDoor(ctx.bus);
-        if (!launched) pushWhenReady(ctx, 'crucible', 'Swarm');
-        return;
-      }
-      const { SWARM_THREATS } = await import('../../data/swarmThreats.js');
-      // A new game or a load (from any door) ends the card; it must never stay over the loading cover.
-      const closeCard = () => { try { dismissConfirm(); } catch (_) { /* nothing open */ } };
-      if (ctx.bus && typeof ctx.bus.on === 'function') offs = [ctx.bus.on('game:new', closeCard), ctx.bus.on('game:load', closeCard)];
-      const answer = await openSwarmRunCard(SWARM_THREATS);
-      if (answer && answer.more) pushWhenReady(ctx, 'crucible', 'Swarm');
-      else if (answer && answer.play) {
-        launched = launch.launchSwarmDoor(ctx.bus, { threats: answer.threats });
-        if (!launched) pushWhenReady(ctx, 'crucible', 'Swarm');
-      }
+      cue('confirm');
+      pushWhenReady(ctx, 'crucible', 'Swarm');
     } catch {
       pushWhenReady(ctx, 'crucible', 'Swarm');
     } finally {

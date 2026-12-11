@@ -63,8 +63,8 @@ export function defaultSettings() {
       aiBackend: 'sg06-tactical',
       // Explicit runtime profile (Phase 2). Never inferred from host environment.
       runtimeProfile: 'production',
-      // OWNER 2026-12-11: the keyboard flies, the mouse fights. The pointer never steers the ship;
-      // Helm Assist (nose follows the cursor) stays one Settings row away.
+      // OWNER 2026-12-11: the keyboard flies, the mouse fights. The pointer never steers the
+      // ship — the old Helm Assist scheme is deleted, not just un-defaulted.
       controlScheme: 'pilot',
       controlSchemeV2: true,
       controlSchemeV3: true,

@@ -1486,7 +1486,7 @@ console.log('toast-modal-focus-fast-follow: toast steal/strand + confirm cancel/
   key('Enter'); assert.equal(chipClicks, 1, 'Enter presses the focused Threat chip');
   key(' '); assert.equal(chipClicks, 2, 'Space presses the focused Threat chip');
   key('Enter', { repeat: true }); assert.equal(chipClicks, 2, 'a held key does not repeat the press');
-  more.focus(); key('Enter'); assert.equal(moreClicks, 1, 'Enter presses the Ship and room key');
+  more.focus(); key('Enter'); assert.equal(moreClicks, 1, 'Enter presses the second card key');
   assert.equal(isConfirmOpen(), true, 'pressing a chip does not close the card');
   assert.ok(prevented > 0);
   // Space on the card's own Fly/Back buttons does what Enter does (the native press is blocked).

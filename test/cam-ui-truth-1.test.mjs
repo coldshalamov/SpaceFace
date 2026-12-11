@@ -195,7 +195,8 @@ test('Help: live mining (G), scan (C), and Line (F) match current defaults and f
   assert.equal(resolveActionLabel(helmState, 'mine'), 'G', 'the Flight row paints the live Mine key G');
   assert.equal(resolveActionLabel(helmState, 'scanPulse'), 'C', 'the Flight row paints the live Scan key C');
   assert.equal(resolveActionLabel(helmState, 'tether'), 'F', 'the Flight row paints the Line as F');
-  assert.equal(flight.get('Steer & aim (nose follows cursor)')?.[2], 'Mouse', 'Helm Assist names Mouse steer & aim');
+  assert.equal(flight.get('Steer & aim (nose follows cursor)'), undefined, 'no mouse-steer row exists: the pointer never steers');
+  assert.ok(flight.has('yawLeft') && flight.has('yawRight'), 'the keyboard steer rows are the steer rows');
 
   assert.ok(flight.has('mine'), 'Flight list includes rebindable mine row');
   assert.ok(flight.has('scanPulse'), 'Flight list includes rebindable scanPulse row');
@@ -218,13 +219,16 @@ test('Help: live mining (G), scan (C), and Line (F) match current defaults and f
   assert.deepEqual(reboundStations.get('tether').kb, { main: 'R', alt: '' });
 });
 
-test('Help: merges duplicate Mouse steer stations in Helm Assist and keeps Steer left/right in Pilot', () => {
+test('Help: no Mouse steer station exists in any scheme; Steer left/right stations stay', () => {
+  // A stored 'helm-assist' value (the deleted pointer-steering scheme) resolves to Pilot,
+  // so even that state shows the keyboard steer stations and never a merged Steer & aim.
   const helm = createGameState(42);
   helm.settings.gameplay.controlScheme = 'helm-assist';
   const helmStations = rigStations(helm);
-  const helmMouseStations = helmStations.filter((s) => s.kb && s.kb.main === 'Mouse');
-  assert.equal(helmMouseStations.length, 1, 'Helm Assist shows exactly one Mouse steering station, not duplicates');
-  assert.equal(helmMouseStations[0].verb, 'Steer & aim');
+  assert.equal(helmStations.find((s) => s.id === 'steer'), undefined, 'no merged steer-and-aim station');
+  assert.equal(helmStations.some((s) => s.verb === 'Steer & aim'), false, 'the Mouse steer station is gone');
+  assert.equal(helmStations.find((s) => s.id === 'yawLeft')?.kb.main, 'A');
+  assert.equal(helmStations.find((s) => s.id === 'yawRight')?.kb.main, 'D');
   assert.equal(helmStations.find((s) => s.id === 'mine')?.kb.main, 'G', 'Mine beam diagram station reads G');
   assert.equal(helmStations.find((s) => s.id === 'scanPulse')?.kb.main, 'C', 'Scan diagram station reads C');
   assert.deepEqual(helmStations.find((s) => s.id === 'tether')?.kb, { main: 'F', alt: '' });

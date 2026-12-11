@@ -1170,7 +1170,7 @@ function vectoringIdle(reason) {
  * 90-degree lead allowance: no extra force, just a held turn that cannot repeatedly retro-burn.
  */
 function assistedTurnBound(body, input, profile, accel, dt) {
-  // Standard scheme (nose follows the cursor): thrust never slows the turn — ruling 2026-11-20.
+  // Aim-steered turns (pad twin-stick right stick): thrust never slows the turn.
   if (input.aimSteered === true) return null;
   // OVH-07 Orbit-Fire: a pilot orbiting latched to an ANCHOR must keep their nose off the tangent —
   // the cruise governor would otherwise force them back onto it and the gimbal could never bear.
@@ -1639,8 +1639,8 @@ function normalizeInput(input = {}, out = null, subs = null) {
   // OVH-07 Orbit-Fire: listed so the rebuilt packet keeps it — an unlisted key is dropped here
   // before assistedTurnBound ever reads it.
   o.anchoredOrbit = input.anchoredOrbit === true;
-  // Standard scheme: the nose follows the cursor and thrust never slows the turn (listed here so
-  // the rebuilt packet keeps it).
+  // Aim-steered (pad twin-stick): thrust never slows the turn (listed here so the rebuilt
+  // packet keeps it).
   o.aimSteered = input.aimSteered === true;
   o.orbitAcceleration = Number.isFinite(input.orbitAcceleration?.x) && Number.isFinite(input.orbitAcceleration?.z)
     ? input.orbitAcceleration : null;

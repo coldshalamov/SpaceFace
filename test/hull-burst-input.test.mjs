@@ -95,7 +95,7 @@ test('a live session never publishes a hullBurst action — not on ticks, keys, 
 });
 
 test('boost is the ONE meter: Shift in every scheme, Backslash free again', () => {
-  for (const [scheme, table] of Object.entries({ classic: DEFAULTS.BINDINGS, pilot: PILOT_BINDINGS, 'helm-assist': DEFAULTS.SCHEMES['helm-assist'] })) {
+  for (const [scheme, table] of Object.entries({ classic: DEFAULTS.BINDINGS, pilot: PILOT_BINDINGS })) {
     assert.deepEqual(table.boost, ['ShiftLeft', 'ShiftRight'], `${scheme}: boost is Shift — one set of keys`);
     for (const [action, codes] of Object.entries(table)) {
       assert.ok(!(codes || []).includes('Backslash') && !(codes || []).includes('IntlBackslash'),

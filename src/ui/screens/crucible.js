@@ -2373,7 +2373,8 @@ export const crucibleScreen = {
     const footWords = el('ul', 'k-words k-words--row');
     footWords.setAttribute('aria-label', 'Swarm');
     let trainingOpening = false;
-    function launchCurrent(trialRuleset = null) {
+    let wagerPopupOpen = false;
+    async function launchCurrent(trialRuleset = null) {
       const conveyor = trialRuleset === POWERED_CONVEYOR_RULESET || ruleset === POWERED_CONVEYOR_RULESET;
       const chosenStarterId = conveyor ? starterId : currentStarterId();
       const launchRuleset = conveyor ? POWERED_CONVEYOR_RULESET : ruleset;
@@ -2424,9 +2425,31 @@ export const crucibleScreen = {
         ctx.bus.emit('toast', { text: 'Swarm setup invalid', kind: 'error', ttl: 4 });
         return;
       }
+      // Owner 2026-12-11 flow: ship and room are picked HERE, then the Threat wager popup
+      // shows right before the drop-in. Ordinary Swarm only — a daily, a shared challenge,
+      // practice and the conveyor already carry their terms and fly as picked. The popup is
+      // seeded with this screen's Threat picks; Back/Esc stays on the setup screen.
+      let wagerThreats = null;
+      if (launchRuleset === SWARM_RULESET && !conveyor && !daily && !practiceQueued && !pendingShare) {
+        const terms = doorChallengeTerms();
+        const sharedTerms = !!(terms.weeklyMutatorId || terms.challengeMutators.length || terms.shareDailyKey);
+        if (!sharedTerms) {
+          if (wagerPopupOpen) return;
+          wagerPopupOpen = true;
+          let answer = null;
+          try {
+            const { openSwarmRunCard } = await import('./mainMenu.js');
+            answer = await openSwarmRunCard(SWARM_THREATS, launchThreats || []);
+          } catch { answer = null; }
+          wagerPopupOpen = false;
+          if (!answer || !answer.play) return;
+          wagerThreats = Array.isArray(answer.threats) ? answer.threats : [];
+        }
+      }
       cue('confirm');
       if (launchRuleset === SWARM_RULESET && launchStake) rememberSwarmStake(launchStake);
       const payload = { ...setup.value };
+      if (wagerThreats) payload.swarmThreats = wagerThreats;
       if (!conveyor && zeroScrapOpening()) payload.zeroScrapOpening = true;
       const offer = currentGhostOffer();
       let ghostHash = !conveyor && raceGhost && offer.available ? offer.hash : null;

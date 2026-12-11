@@ -145,13 +145,12 @@ test('jettisonLot resolves non-empty in every scheme', () => {
   const tables = {
     classic: DEFAULTS.BINDINGS,
     pilot: PILOT_BINDINGS,
-    'helm-assist': DEFAULTS.SCHEMES['helm-assist'],
   };
   for (const scheme of Object.keys(tables)) {
     assert.ok(tables[scheme].jettisonLot && tables[scheme].jettisonLot.length > 0,
       `${scheme}: the chord's base verb stays bound`);
   }
-  for (const scheme of ['pilot', 'helm-assist', 'classic']) {
+  for (const scheme of ['pilot', 'classic']) {
     withInput(null, ({ state }) => {
       assert.ok(resolveActionCodes(state, 'jettisonLot').length > 0, `${scheme}: jettisonLot resolves codes`);
     }, scheme);

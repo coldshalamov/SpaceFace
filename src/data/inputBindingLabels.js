@@ -80,23 +80,6 @@ export const DEFAULT_BINDINGS = {   // CLASSIC scheme (1.x) + the new verbs
   // LMB fires; keyboard bindings are remappable.
 };
 
-export const HELM_BINDINGS = {      // HELM ASSIST (default): the nose follows the cursor, A/D strafe
-  forward:  ['KeyW', 'ArrowUp'],
-  reverse:  ['KeyS', 'ArrowDown'],
-  yawRight: ['ArrowRight'],    // arrows always turn the nose (also under thrust) and take it from the cursor
-  yawLeft:  ['ArrowLeft'],
-  strafeLeft:  ['KeyA'],
-  strafeRight: ['KeyD'],
-  fire:     [],                // LMB only
-  brake:    ['KeyX'],          // R17: X is full stop; S/Down commands governed reverse thrust
-  autoFire: [],
-  countermeasure: [],
-  bomb: ['Digit4'],
-  reelIn:  [],
-  reelOut: [],
-  ...VERB_BINDINGS,
-};
-
 export const PILOT_BINDINGS = {     // PILOT (default): keyboard flies, mouse fights
   forward:  ['KeyW', 'ArrowUp'],
   reverse:  ['KeyS', 'ArrowDown'],
@@ -115,11 +98,12 @@ export const PILOT_BINDINGS = {     // PILOT (default): keyboard flies, mouse fi
   ...VERB_BINDINGS,
 };
 
-export const SCHEME_BINDINGS = { pilot: PILOT_BINDINGS, classic: DEFAULT_BINDINGS, 'helm-assist': HELM_BINDINGS };
+export const SCHEME_BINDINGS = { pilot: PILOT_BINDINGS, classic: DEFAULT_BINDINGS };
 
-// Active control scheme; helm-assist is the default (owner ruling 2026-11-20): a cursor-faced
-// twin-stick where the ship faces the cursor, W/S thrust, A/D strafe, and the Left/Right arrows
-// turn the nose by hand. Pilot (keyboard yaw, mouse fights) and classic stay selectable.
+// Active control scheme. Pilot is the default (owner 2026-12-11): keyboard yaw, mouse aims.
+// The retired 'helm-assist' scheme (the nose followed the cursor) was deleted at the owner's
+// direction; a stored profile still naming it resolves to Pilot here, so no save or profile
+// can resurrect pointer steering.
 export function activeScheme(state) {
   const s = state.settings && state.settings.gameplay && state.settings.gameplay.controlScheme;
   return SCHEME_BINDINGS[s] ? s : 'pilot';

@@ -15,12 +15,15 @@ function wrap(angle) {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
-async function flightFixture(t, { direction = 1, aimPilot = false, tethered = true, helmControls = aimPilot, speed = 76 } = {}) {
+async function flightFixture(t, { direction = 1, tethered = true, bindings = null, speed = 76 } = {}) {
   const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay] });
   const { state, registry } = sim;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.controlScheme = helmControls ? 'helm-assist' : 'pilot';
+  // Stored 'helm-assist' resolves to Pilot (the scheme is deleted); set it here so the
+  // fixture also proves a legacy stored value flies the keyboard scheme.
+  state.settings.gameplay.controlScheme = 'helm-assist';
+  if (bindings) state.settings.controls.bindings = bindings;
   const player = sim.spawn(makeShipEntitySpec('ship_kestrel', {
     team: 0, isPlayer: true, player: state.player, pos: { x: 120, z: 0 },
     rot: direction * Math.PI / 2,
@@ -47,26 +50,19 @@ async function flightFixture(t, { direction = 1, aimPilot = false, tethered = tr
   }
   const helm = registry.get('input');
   const key = (code, pressed) => helm.ingestLaneDomEvent({ type: pressed ? 'keydown' : 'keyup', code, pressed });
-  const aim = (angle) => helm.ingestLaneDomEvent({ type: 'cursorProjection',
-    x: player.pos.x + Math.cos(angle) * 160, z: player.pos.z + Math.sin(angle) * 160 });
-  return { sim, player, anchor, key, helm, aim };
+  return { sim, player, anchor, key, helm };
 }
 
 for (const direction of [-1, 1]) {
-  for (const aimPilot of [false, true]) {
-    test(`a held ${direction < 0 ? 'clockwise' : 'counterclockwise'} turn keeps its orbit for 12 seconds (${aimPilot ? 'aim helm' : 'direct turn'})`, async (t) => {
-      const { sim, player, anchor, key, helm, aim } = await flightFixture(t, { direction, aimPilot });
+    test(`a held ${direction < 0 ? 'clockwise' : 'counterclockwise'} turn keeps its orbit for 12 seconds (direct turn)`, async (t) => {
+      const { sim, player, anchor, key } = await flightFixture(t, { direction });
       const turn = direction > 0 ? 'ArrowRight' : 'ArrowLeft';
-      let parkedAim;
-      if (aimPilot) helm.ingestLaneDomEvent({ type: 'pointermove', clientX: 800, clientY: 400 });
-      else key(turn, true);
+      key(turn, true);
       const samples = [];
       for (let tick = 0; tick < 1080; tick++) {
-        if (aimPilot) aim(parkedAim ?? (player.rot + direction * 0.4));
         sim.step(SIM_DT);
         const assist = player._flightFrame.orbitAssist;
         if (assist.targetRadius != null) {
-          parkedAim ??= player.rot + direction * 0.4;
           const x = player.pos.x - anchor.pos.x;
           const z = player.pos.z - anchor.pos.z;
           const vx = player.vel.x - anchor.vel.x;
@@ -79,7 +75,7 @@ for (const direction of [-1, 1]) {
         }
       }
       assert.ok(samples.length >= 960, `held on ${samples.length}/1080 ticks; last result ${JSON.stringify(player._flightFrame.orbitAssist)}`);
-      assert.equal(sim.state.input.turnIntentFromAim, aimPilot);
+      assert.equal(sim.state.input.turnIntentFromAim, false, 'a direct hand turn, never an aim-derived one');
       const settled = samples.slice(-720);
       const first = settled[0];
       assert.equal(settled.at(-1).tick - first.tick, 719, 'hold stays engaged for 12 consecutive seconds');
@@ -93,12 +89,10 @@ for (const direction of [-1, 1]) {
       assert.ok(headingError < 0.08, `tangent error ${headingError} rad`);
       assert.ok(Math.abs(settled.at(-1).headingError - first.headingError) < 0.025, `heading error does not accumulate: ${first.headingError} to ${settled.at(-1).headingError}`);
       t.diagnostic(`12 s hold: radius ${(100 * radiusError).toFixed(2)}%, rate ${(100 * rateError).toFixed(2)}%, tangent ${(headingError * 180 / Math.PI).toFixed(2)} degrees`);
-      if (aimPilot) key('KeyX', true);
-      else key(turn, false);
+      key(turn, false);
       sim.step(SIM_DT);
-      assert.equal(player._flightFrame.orbitAssist.targetRadius, undefined, 'release or brake clears the held radius');
+      assert.equal(player._flightFrame.orbitAssist.targetRadius, undefined, 'release clears the held radius');
     });
-  }
 }
 
 test('a slow orbit carries its hold through a parked aim bearing', () => {
@@ -128,12 +122,13 @@ test('a slow orbit carries its hold through a parked aim bearing', () => {
   assert.ok(capturedRate > 0);
 });
 
-for (const [name, code, axis, sign] of [
-  ['reverse', 'KeyS', 'moveZ', -1],
-  ['strafe', 'KeyD', 'moveX', 1],
+for (const [name, code, axis, sign, bindings] of [
+  ['reverse', 'KeyS', 'moveZ', -1, null],
+  // Pilot leaves strafe keyless by default (wheel slices); bind it for this leg.
+  ['strafe', 'KeyL', 'moveX', 1, { strafeRight: ['KeyL'] }],
 ]) {
   test(`${name} takes the thrusters back while the direct turn key stays held`, async (t) => {
-    const { sim, player, key } = await flightFixture(t, { helmControls: true, speed: name === 'reverse' ? 18 : 76 });
+    const { sim, player, key } = await flightFixture(t, { bindings, speed: name === 'reverse' ? 18 : 76 });
     key('ArrowRight', true);
     for (let tick = 0; tick < 300; tick++) sim.step(SIM_DT);
     assert.ok(player._flightFrame.orbitAssist.targetRadius > 0, 'the orbit was held');

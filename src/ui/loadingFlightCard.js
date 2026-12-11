@@ -7,7 +7,7 @@ import { TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from './targetKeys.js';
 import { telekinesisOwned } from '../data/telekinesis.js';
 import { activePilotRecord } from '../data/pilotTree.js';
 import { MOVE_CARD_ACTIONS } from '../data/inputContexts.js';
-import { activeScheme, formatBindingCode, resolveActionCodes, resolveActionLabel } from '../data/inputBindingLabels.js';
+import { formatBindingCode, resolveActionCodes, resolveActionLabel } from '../data/inputBindingLabels.js';
 
 export const FLIGHT_CARD_TITLE = 'Flight controls';
 export const FLIGHT_CARD_FOOTER = 'Best with mouse and keyboard, full screen.';
@@ -58,16 +58,6 @@ function powerKeys(state) {
   return parts.join(' · ');
 }
 
-/** In the default helm scheme the mouse steers the nose and the turn keys (arrows) also turn it, while
- *  A/D strafe. The note names the live yawLeft/yawRight keys so a rebind is followed; with no key on
- *  either action there is nothing to teach and the note is dropped. */
-function turnNote(state) {
-  const left = resolveActionCodes(state, 'yawLeft');
-  const right = resolveActionCodes(state, 'yawRight');
-  if (!left.length || !right.length) return undefined;
-  return `${formatBindingCode(left[0])} ${formatBindingCode(right[0])} turn`;
-}
-
 /** Rows in the order a first minute needs them: `verb` is the action, `keys` the live binding(s).
  *  The first row is the Line (`lead`): it reads as one sentence, `<keys>: rope something...`. */
 export function flightCardRows(input, { scene } = {}) {
@@ -77,7 +67,7 @@ export function flightCardRows(input, { scene } = {}) {
   // cluster a stranger's hands already know; Help still lists the arrows beside it.
   const moves = MOVE_CARD_ACTIONS
     .map((action) => {
-      // Fly = letters only; an arrow seat (helm-assist turns on the arrows) lives in "Steer and aim".
+      // Fly = letters only; the card teaches the letter cluster a stranger's hands already know.
       const codes = resolveActionCodes(state, action).filter((c) => !/^Arrow/.test(String(c)));
       return codes.length ? formatBindingCode(codes[0]) : '';
     })
@@ -86,11 +76,8 @@ export function flightCardRows(input, { scene } = {}) {
   return [
     { verb: 'The Rope', keys: lineKeys(state), note: FLIGHT_CARD_LINE_LEAD, lead: true },
     { verb: 'Fly', keys: moves.length ? moves.join(' ') : 'W A S D' },
-    // Owner 12-11: the default Pilot scheme flies on the keyboard (A/D turn) and the mouse only aims;
-    // only a Helm Assist pick steers the nose with the mouse.
-    activeScheme(state) === 'helm-assist'
-      ? { verb: 'Steer and aim', keys: 'Mouse', note: turnNote(state) }
-      : { verb: 'Aim', keys: 'Mouse' },
+    // Owner 12-11: the keyboard flies (A/D turn) and the mouse only aims — always.
+    { verb: 'Aim', keys: 'Mouse' },
     { verb: 'Fire', keys: 'Left mouse' },
     { verb: 'Target', keys: TARGET_KEY_HOSTILE, note: `target the next enemy (your guns lead it) · ${TARGET_KEY_OBJECT}: target an object` },
     // Taught on a cold boot (no live run, no pilot record yet) and wherever it is owned: Swarm

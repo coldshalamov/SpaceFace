@@ -30,7 +30,7 @@ function pairKeys(state, leftAction, rightAction) {
 
 function schemeOf(state) {
   const s = state && state.settings && state.settings.gameplay && state.settings.gameplay.controlScheme;
-  return (s === 'classic' || s === 'helm-assist' || s === 'pilot') ? s : 'pilot';
+  return (s === 'classic' || s === 'pilot') ? s : 'pilot';
 }
 
 // R17: "No prompt may ever print a blank or the word 'unbound' — an unbound verb's hint simply
@@ -90,16 +90,6 @@ function buildKbmPromptsRaw(state) {
     firstGate: `Open the Star Map (${BINDINGS.starmap.label}). Plot a gate route.`,
   };
 
-  if (scheme === 'helm-assist') {
-    return {
-      ...classic,
-      flight: `Mouse steer+aim  •  ${forwardFirst} thrust  •  ${brake} or ${reverse} brake  •  ${strafe} strafe  •  ${fire} fire  •  ${mine} select · hold to use  •  ${boost} boost  •  ${tether} Rope: hold to reel, let go to throw  •  ${shove} shove  •  ${seed} pin  •  ${autoFire} auto-target  •  Right mouse: telekinesis  •  Tab cycle targets  •  ${mapChart}`,
-      combat: `${autoFire} auto-target (guns track lock)  •  Right mouse: telekinesis  •  ${tether} Rope: hold to reel, let go to throw  •  ${shove} shove  •  ${fire} fire  •  ${brake} or ${reverse} brake  •  ${bomb} bomb  •  ${bombCycle} cycle bombs`,
-      tutorialFlight: `Follow the yellow nav arrow. Nose follows the mouse — ${forwardFirst} thrusts, ${brake} or ${reverse} brakes, ${tether} Rope: hold to reel, let go to throw.`,
-      firstFlight: `Nose follows the mouse. ${forwardFirst} thrusts. ${brake} or ${reverse} brakes to a stop.`,
-      firstCombat: `${autoFire} toggles auto-target. ${tether} Rope: hold to reel, let go to throw. ${shove} shove. Guns track lock.`,
-    };
-  }
   if (scheme === 'pilot') {
     return {
       ...classic,
@@ -152,7 +142,7 @@ let _kbmScheme = 'pilot';
 let _promptState = null;
 
 export function setPromptScheme(scheme) {
-  _kbmScheme = (scheme === 'classic' || scheme === 'helm-assist' || scheme === 'pilot') ? scheme : 'pilot';
+  _kbmScheme = (scheme === 'classic' || scheme === 'pilot') ? scheme : 'pilot';
 }
 
 /** Live bindings pointer so a remap re-labels every prompt without a restart. */

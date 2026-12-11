@@ -26,13 +26,6 @@ const CLASSIC_KBM = Object.freeze({
 
 const SCHEME_OVERRIDES = Object.freeze({
   classic: Object.freeze({}),
-  'helm-assist': Object.freeze({
-    flight: 'Mouse steer+aim  •  W thrust  •  X or S/Down brake  •  A D strafe  •  LMB fire  •  G select · hold to use  •  Shift boost  •  F Rope: hold to reel, let go to throw  •  2 shove  •  3 pin  •  Right mouse: telekinesis  •  Tab cycle targets  •  M map  •  N chart',
-    combat: 'Right mouse: telekinesis  •  F Rope: hold to reel, let go to throw  •  2 shove  •  LMB fire  •  X or S/Down brake  •  4 bomb',
-    tutorialFlight: 'Follow the yellow nav arrow. Nose follows the mouse — W thrusts, X or S/Down brakes, F Rope: hold to reel, let go to throw.',
-    firstFlight: 'Nose follows the mouse. W thrusts. X or S/Down brakes to a stop.',
-    firstCombat: 'F Rope: hold to reel, let go to throw. 2 shove. Guns track lock.',
-  }),
   pilot: Object.freeze({
     flight: 'W thrust  •  X or S/Down brake  •  A D turn  •  Mouse aim  •  LMB fire  •  G select · hold to use  •  Right mouse: telekinesis  •  F Rope: hold to reel, let go to throw  •  2 shove  •  3 pin  •  Shift boost  •  Tab cycle targets  •  M map  •  N chart',
     combat: 'Right mouse: telekinesis  •  F Rope: hold to reel, let go to throw  •  2 shove  •  LMB fire  •  4 bomb',
@@ -83,7 +76,7 @@ function promptFamily(scheme) {
 }
 
 test('all active keyboard prompt families teach the shipped control semantics', () => {
-  for (const scheme of ['classic', 'helm-assist', 'pilot']) {
+  for (const scheme of ['classic', 'pilot']) {
     assert.deepEqual(
       promptFamily(scheme),
       { ...CLASSIC_KBM, ...SCHEME_OVERRIDES[scheme] },
@@ -92,9 +85,10 @@ test('all active keyboard prompt families teach the shipped control semantics', 
   }
 });
 
-test('Pilot and Helm prompts contain no rejected pursuit-slot teaching', () => {
+test('Pilot prompts contain no rejected pursuit-slot teaching; a stored helm-assist reads as Pilot', () => {
   const rejected = /MMB[^•]*(?:pursue|course)|pursue locked ship|flight keys break pursuit/i;
-  for (const scheme of ['helm-assist', 'pilot']) {
+  assert.deepEqual(promptFamily('helm-assist'), promptFamily('pilot'), 'the deleted scheme prompts as Pilot');
+  for (const scheme of ['pilot']) {
     const prompts = promptFamily(scheme);
     for (const [key, prompt] of Object.entries(prompts)) {
       assert.doesNotMatch(prompt, rejected, `${scheme}.${key} resurrects rejected pursuit copy`);

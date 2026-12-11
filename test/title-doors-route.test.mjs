@@ -85,9 +85,11 @@ test('the doors are the composition at every size, and the lab verbs are hidden 
     'the predicate moved to devMode.js and left nothing behind');
 });
 
-test('the Swarm door is one press to play: the title launches through the door helper, never the raw run request', () => {
+test('the Swarm door opens the setup screen: ship and room first, the wager popup at Launch, never a title-side launch', () => {
   assert.match(MENU, /case 'swarm': this\._playSwarm\(ctx\); return;/);
-  assert.match(MENU, /launch\.launchSwarmDoor\(ctx\.bus/, 'the title launches only through the door helper (setup, counter and request live in crucibleLaunch)');
-  assert.doesNotMatch(MENU, /requestCrucibleRun\(|requestSwarmQuickStart\(/, 'the title never builds a run request itself');
+  assert.match(MENU, /pushWhenReady\(ctx, 'crucible', 'Swarm'\)/, 'the door opens the Crucible setup screen where ship and room are picked');
+  assert.doesNotMatch(MENU, /launchSwarmDoor\(|requestCrucibleRun\(|requestSwarmQuickStart\(/, 'the title never launches a run itself; the setup screen owns Launch');
+  assert.match(MENU, /export function openSwarmRunCard\(threatRows, initialPicks = \[\]\)/, 'the wager popup stays here for the setup screen Launch to show right before drop-in');
+  assert.doesNotMatch(MENU, /'Ship and room'/, 'no cryptic jump button: the setup screen already showed');
   assert.match(CSS, /pointer-events:auto !important; touch-action:manipulation; user-select:none;/);
 });
