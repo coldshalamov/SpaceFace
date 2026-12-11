@@ -626,7 +626,7 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
       const meals = swallows.filter(event => event.bodyId === body.id);
       assert.equal(meals.length, 1);
       assert.equal(meals[0].credit, 'full', 'a body released from the player\'s Line is the full feed');
-      assert.equal(meals[0].damage, boss.hullMax * (liveDart ? 0.25 : 0.10));
+      assert.ok(Math.abs(meals[0].damage - boss.hullMax * (lethal ? 0.25 : (liveDart ? 0.25 : 0.10) * 3)) < 1e-8);
       if (lethal) {
         step(true);
         assert.equal(swallows.filter(event => event.bodyId === meals[0].bodyId).length, 1);
@@ -639,6 +639,8 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
         assert.equal(readIronMawMouth(state), null);
         continue;
       }
+      // A triple feed can advance the score to its next act immediately.
+      if (fight.phase !== 'recovery' || (opening === 'recovery' && fight.recovery !== openedRecovery)) continue;
       if (opening !== 'recovery') {
         const extension = opening === 'stun' ? IRON_MAW.swarmMouth.liveDartExtensionTicks : 0;
         assert.equal(fight.mawStunUntil, opening === 'stun' ? previousStunEnd + extension : previousStunEnd);

@@ -38,6 +38,11 @@ export function registerTimeBeats({ state, bus, timeEffects = createTimeEffects(
   // entity:killed for the player — while the damage fallback still names that kill
   // entity:killed. Either receipt for the player's own hull asks once, through the
   // one death source; NPC kills never ask.
+  const offMawIntro = bus.on('swarm:bossIntro', (intro) => {
+    if (intro?.wave === 5 && /iron maw/i.test(intro.name || '') && beatEffectsAllowed(state)) {
+      timeEffects.holdFor(HERO_TIME_BEAT_SOURCE, TIME_BEAT_ROWS.hero);
+    }
+  });
   const offDeath = bus.on('player:death', requestDeathBeat);
   const offPlayerKilled = bus.on('entity:killed', (p) => {
     const id = p?.id ?? p?.targetId ?? p?.entityId;
@@ -53,6 +58,7 @@ export function registerTimeBeats({ state, bus, timeEffects = createTimeEffects(
   });
   return () => {
     offHero();
+    offMawIntro();
     offDeath();
     offPlayerKilled();
     offBossDown();

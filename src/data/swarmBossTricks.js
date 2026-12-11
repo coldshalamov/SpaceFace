@@ -154,6 +154,7 @@ export function swarmBossTrickFor(bossId) {
 
 /** Kiln's boss-card line for a round, or null when the round is not one of the five tricks. */
 export function swarmBossKilnLineFor(wave) {
+  if (wave === 5) return 'Feed the Maw its own room.';
   for (const trick of Object.values(SWARM_BOSS_TRICKS)) {
     if (trick.wave === wave) return trick.kilnLine;
   }

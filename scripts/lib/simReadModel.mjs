@@ -1018,6 +1018,7 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   'survivalDraftPublic', 'survivalResultsPublic', 'careers',
   // Current score-backed fights feed the main-side warning and boss readouts.
   'capitalBossEncounters',
+  'swarm',
   'physicsVenueSession', 'world.wreckCourtRulings',
   // Home/worksite labels and offers join native bodies through the ordinary entity journal.
   'salvageTender', 'salvageTenderOffer', 'salvageOutfits', 'rigWorkshop',

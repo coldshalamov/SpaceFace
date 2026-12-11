@@ -319,18 +319,20 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
     // stamp came from the shot that knocked it loose.
     const credit = onPlayerLine || (chain && chain.rootVerb !== 'weapon_hit') ? 'full'
       : chain ? 'shot' : 'none';
+    const thrown = chain?.rootActorId === state.playerId && chain.rootVerb === 'tether_throw';
     let hit = { hullDamage: 0 };
     if (credit !== 'none') {
       const creditScale = credit === 'full' ? 1 : 0.35;
       hit = helpers.routeCombatDamage({
         attackerId: chain?.rootActorId ?? null,
         targetId: boss.id,
-        packet: { channels: { kinetic: boss.hullMax * mawSpec.bites[bite].open * creditScale }, subsystemShare: 0,
+        packet: { channels: { kinetic: boss.hullMax * mawSpec.bites[bite].open * creditScale * (thrown ? 3 : 1) }, subsystemShare: 0,
           flags: { structuralHull: true, ignoreFriendlyFire: true },
           source: { kind: 'iron_maw_intake', entityId: body.id, credit, ...(chain && { assistChain: chain }) } },
         origin: { kind: 'iron_maw_intake', id: body.id },
       });
       if (!(hit?.hullDamage > 0)) return false;
+      if (thrown) (state.swarm ??= {}).mawFedAt = state.simTime;
     }
     if (!helpers.removeEntity(body.id, { reason: 'iron_maw_swallowed' })) return false;
     if (bite === 'liveDart') {
