@@ -125,6 +125,17 @@ function shared() {
   return resources;
 }
 
+/**
+ * The combo name's floor geometry. Laid flat `rotateX(-PI/2)` alone, the canvas reads rotated
+ * 180° under the chase camera (eye at -z, world +x screen-left, +z screen-up): texture-right
+ * lands on +x and texture-up on -z, both inverted. The half-turn (rotateY(PI) on the flat quad)
+ * puts it on the arena-signage law (spaceArenaKit): the text's top toward +z and its reading
+ * direction toward -x, so it reads upright and left-to-right on screen.
+ */
+export function bellComboStencilGeometry() {
+  return new THREE.PlaneGeometry(150, 28).rotateX(-Math.PI / 2).rotateY(Math.PI);
+}
+
 /** PURE-ish builder: the bell, sized to the entity's collider, with its sheet pool attached. */
 export function buildShieldBellVisual(entity) {
   const s = shared();
@@ -182,7 +193,7 @@ export function buildShieldBellVisual(entity) {
     const context = canvas.getContext('2d');
     if (context) {
       stencilTexture = new THREE.CanvasTexture(canvas);
-      stencil = new THREE.Mesh(new THREE.PlaneGeometry(150, 28).rotateX(-Math.PI / 2),
+      stencil = new THREE.Mesh(bellComboStencilGeometry(),
         new THREE.MeshBasicMaterial({ map: stencilTexture, transparent: true, depthWrite: false,
           side: THREE.DoubleSide, toneMapped: false }));
       stencil.name = 'bell-combo-stencil';

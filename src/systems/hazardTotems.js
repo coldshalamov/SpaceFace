@@ -322,6 +322,39 @@ export function totemsOverlap(a, b, joinR) {
   return dx * dx + dz * dz <= joinR * joinR;
 }
 
+/** At most two live combos in a room: the player starts every chain, there is no pinball. */
+export const MAX_LIVE_COMBOS = 2;
+
+/**
+ * PURE pair selection for new combos, in coil order: a pair whose bodies are live and inside
+ * their join radius, with at least one body on the pilot's Line, and whose key is not already
+ * live, starts only while fewer than `cap` combos are live (existing plus those just picked).
+ * The director runs this each tick; the cap is enforced here so a third pair never starts.
+ */
+export function selectComboStarts(recs, { existing = new Set(), cap = MAX_LIVE_COMBOS, isLive, isHeld } = {}) {
+  const starts = [];
+  const seen = new Set(existing);
+  const live = typeof isLive === 'function' ? isLive : () => true;
+  const held = typeof isHeld === 'function' ? isHeld : () => false;
+  const list = Array.isArray(recs) ? recs : [];
+  outer: for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    if (!a || !live(a)) continue;
+    for (let j = i + 1; j < list.length; j++) {
+      if (existing.size + starts.length >= cap) break outer;
+      const b = list[j];
+      const row = comboForPair(a.kind.id, b.kind.id);
+      if (!row || !live(b) || !totemsOverlap(a.entity, b.entity, row.joinR)) continue;
+      const key = [String(a.entity.id), String(b.entity.id)].sort().join(':');
+      if (seen.has(key)) continue;
+      if (!held(a) && !held(b)) continue;
+      seen.add(key);
+      starts.push({ a, b, row, key });
+    }
+  }
+  return starts;
+}
+
 // ---- the director -----------------------------------------------------------------------------
 
 /**
@@ -450,18 +483,11 @@ export function createHazardTotemDirector(ctx) {
       if (!liveCoil(combo.a) || !liveCoil(combo.b)
         || !totemsOverlap(combo.a.entity, combo.b.entity, combo.row.joinR)) combos.delete(key);
     }
-    for (let i = 0; i < coils.length && combos.size < 2; i++) {
-      const a = coils[i];
-      if (!liveCoil(a)) continue;
-      for (let j = i + 1; j < coils.length && combos.size < 2; j++) {
-        const b = coils[j];
-        const row = comboForPair(a.kind.id, b.kind.id);
-        if (!row || !liveCoil(b) || !totemsOverlap(a.entity, b.entity, row.joinR)) continue;
-        const key = [String(a.entity.id), String(b.entity.id)].sort().join(':');
-        if (!combos.has(key) && (heldByPilot(a.entity.id) || heldByPilot(b.entity.id))) {
-          combos.set(key, { a, b, row, nextAt: now });
-        }
-      }
+    for (const start of selectComboStarts(coils, {
+      existing: new Set(combos.keys()), isLive: liveCoil,
+      isHeld: (rec) => heldByPilot(rec.entity.id),
+    })) {
+      combos.set(start.key, { a: start.a, b: start.b, row: start.row, nextAt: now });
     }
     for (const combo of combos.values()) {
       if (now < combo.nextAt) continue;
@@ -470,14 +496,32 @@ export function createHazardTotemDirector(ctx) {
       const source = bell === combo.a ? combo.b : combo.a;
       const origin = { x: bell.entity.pos.x, z: bell.entity.pos.z };
       const reach = bell.shield?.panel?.h || bell.kind.dormant.reachWu;
+      // A bubble that is down does not burn: overloaded/recovering (anything but the blocking
+      // active/strained states the one shield query counts) skips the dose and its voice.
+      const bubbleUp = !!(bell.shield && (bell.shield.state === POOL.ACTIVE || bell.shield.state === POOL.STRAINED));
       const hits = [];
-      for (const candidate of hazardTargetCandidates(state, origin, reach, scratch)) {
+      if (bubbleUp) for (const candidate of hazardTargetCandidates(state, origin, reach, scratch)) {
         const body = candidate.entity;
         const amount = combo.row.damage * (isHazardBossBody(body) ? source.kind.bossShare : 1);
+        const isArc = source.kind.id === 'arc';
         const packet = scalarHitToDamagePacket({ damage: amount, damageType: 'energy', pos: body.pos,
+          approach: isArc ? { x: body.pos.x - source.entity.pos.x, z: body.pos.z - source.entity.pos.z } : null,
+          // Storm Bubble carries a real arc strike's payload: ionized, like every discharge.
+          statuses: isArc ? [{ id: 'status_ionized', stacks: 1 }] : [],
           source: { kind: 'hazard_combo', coilId: source.entity.id, combo: combo.row.name } });
         const result = getCombatKernel(ctx).routeDamage({ attackerId: state.playerId, targetId: body.id, packet,
           origin: { kind: 'hazard_combo', id: source.entity.id } });
+        if (isArc && body.alive !== false) {
+          // ...and its capped jolt, from the coil along the strike, exactly as discharge() shoves.
+          const dx = body.pos.x - source.entity.pos.x;
+          const dz = body.pos.z - source.entity.pos.z;
+          const d = Math.hypot(dx, dz) || 1;
+          const mass = Math.min(source.kind.shoveMassCap,
+            Math.max(1, finite(body.physicsBody && body.physicsBody.mass, finite(body.mass, 20))));
+          queuePhysicsImpulse(body, { x: (dx / d) * source.kind.charged.shoveWuS * mass, y: 0,
+            z: (dz / d) * source.kind.charged.shoveWuS * mass },
+            { tick: state.tick | 0, kind: 'hazard_arc_shove', actorId: source.entity.id, tag: 'hazard_arc_shove' });
+        }
         hits.push({ id: body.id, x: body.pos.x, z: body.pos.z, dose: amount,
           applied: Number.isFinite(result?.totalApplied) ? result.totalApplied : 0 });
       }
@@ -490,7 +534,8 @@ export function createHazardTotemDirector(ctx) {
           atSim: now, tick: state.tick | 0, origin: { x: from.x, z: from.z },
           segments: hits.map((hit) => ({ ax: from.x, az: from.z, bx: hit.x, bz: hit.z, hop: 0 })),
           hits, strikes: hits.length, suppressed: 0 });
-      } else if (source.kind.id === 'radiation') {
+      } else if (source.kind.id === 'radiation' && hits.length) {
+        // Only a burn that hurt someone cracks: an empty (or downed) bubble is silent.
         emit('audio:cue', { id: 'sfx.shieldHit', position: origin, gain: 0.35 });
       }
     }
