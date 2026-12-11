@@ -67,7 +67,7 @@ import { PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock, queryAstero
 import { promoteFarActor, queryFarActors } from '../world/farActorTable.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';
 import { getDressingRow } from '../world/dressingTable.js';
-import { flyProjectiles, projectileRadius } from './projectileFlight.js';
+import { flyProjectiles, projectileRadius, projectileDamage } from './projectileFlight.js';
 import { preloadLaneTransforms } from './crowdCore/coreTransformTable.js';
 const _projectileFlightCtx = {
   steps: 1, substeps: 6, h: 0, ox: 0, oz: 0, fly: null,
@@ -2573,7 +2573,7 @@ export function projectileHitPayload(proj, targetOrId, pos, receipt) {
     projectileVelocity: { x:vx,z:vz },
     targetVelocity: target?.vel ? { x:target.vel.x,z:target.vel.z } : null,
     ownerId: proj.ownerId,
-    damage: pd.damage || 0,
+    damage: projectileDamage(proj) || 0,
     damageType: pd.damageType || 'kinetic',
     pos,
     approach: frame.approach,
