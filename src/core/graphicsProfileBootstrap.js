@@ -6,6 +6,7 @@ import {
   DEFAULT_QUALITY_PRESET, DEFAULT_VIDEO_FRAME_CAP, applyQualityPreset, chooseFirstRunPreset,
   normalizeVideoBrightness, normalizeWorldResolution, qualityModeForVideo,
 } from './videoSettingsDefaults.js';
+import { migrateSettings } from '../save/settingsMigrations.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 
@@ -32,7 +33,8 @@ export function readProfileSettings(storage = globalThis.localStorage) {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || !isPlainObject(parsed.settings)) return null;
-    return applyFirstHourDefaults('profile', clonePlain(parsed.settings));
+    const migrated = migrateSettings(clonePlain(parsed.settings));
+    return migrated ? applyFirstHourDefaults('profile', migrated) : null;
   } catch {
     return null;
   }

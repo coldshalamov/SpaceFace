@@ -37,7 +37,7 @@ function saveErrorReasonText(payload = {}) {
     case 'no_data':
     case 'checksum':
       return slot + ' is corrupt or not a SpaceFace save';
-    case 'newer_version': return slot + ' requires a newer game version';
+    case 'newer_version': return 'This save is from a newer version of SpaceFace';
     case 'migration_failed': return 'Could not upgrade ' + slot;
     case 'invalid_player': return slot + ' has no playable ship';
     case 'serialize_failed':

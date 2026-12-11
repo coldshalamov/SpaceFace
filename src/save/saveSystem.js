@@ -37,6 +37,7 @@ import { configureRacingCorridorSession } from '../world/racingCorridor.js';
 // candidate and validates (fmt → version ≤ CURRENT → checksum → migrate) BEFORE any destructive
 // restore, so a bad save aborts with save:error and leaves live state untouched.
 import { fnv1a } from './checksum.js';
+import { SETTINGS_VERSION } from './settingsMigrations.js';
 import { sha256Hex } from '../runtime/runtimeFingerprint.js';
 import { normalizeShipjack } from '../shipjack/model.js';
 import { DEFAULT_CONFIG as CHRONICLER_CONFIG, MAX_RETAINED_FACTS } from '../chronicler/schema.js';
@@ -3473,7 +3474,10 @@ export const save = {
         for (const slot in verdicts) {
           const v = verdicts[slot];
           const card = curIndexed[slot];
-          if (v.primary && card) {
+          const newer = newerSaveCard(slot, primaryRaws.get(LS_PREFIX + slot));
+          if (newer) {
+            merged[slot] = newer;
+          } else if (v.primary && card) {
             const clean = Object.assign({}, card);
             delete clean._blobHash;
             delete clean._recoveryBlobHash;
@@ -3731,6 +3735,8 @@ export const save = {
         // stringify walk when the bytes are unchanged; anything else (missing fingerprint,
         // foreign write, flipped byte) still pays the full validation so an unplayable slot
         // is never advertised — the Continue resolver depends on that hiding contract.
+        const newer = newerSaveCard(slot, raw);
+        if (newer) { out[slot] = newer; continue; }
         const indexCard = indexed && typeof indexed === 'object' ? indexed[slot] : null;
         if (indexCard && typeof indexCard._blobHash === 'string' && typeof raw === 'string') {
           if (fnv1a(raw) === indexCard._blobHash) {
@@ -3786,6 +3792,8 @@ export const save = {
         if (!key || !key.startsWith(LS_PREFIX) || key === INDEX_KEY) continue;
         const slot = key.slice(LS_PREFIX.length);
         if (!isSaveSlotId(slot)) continue;
+        const newer = newerSaveCard(slot, raw);
+        if (newer) { out[slot] = newer; continue; }
         const indexCard = indexed && typeof indexed === 'object' ? indexed[slot] : null;
         if (indexCard && typeof indexCard._blobHash === 'string' && typeof raw === 'string'
             && fnv1a(raw) === indexCard._blobHash) {
@@ -6036,6 +6044,11 @@ export const save = {
       return this.loadAsync(slot);
     }
 
+    if (primary.reason === 'newer_version') {
+      this.bus.emit('save:error', { slot, reason: 'newer_version' });
+      return false;
+    }
+
     // A named load and title Continue both recover from the previous valid generation. Validation
     // happens before any destructive restore, and the corrupt bytes are never rotated over backup.
     let backupRaw = null;
@@ -6289,6 +6302,10 @@ export const save = {
         rollbackSnapshot,
         rollbackSnapshotError,
       });
+    }
+    if (primary.reason === 'newer_version') {
+      this.bus.emit('save:error', { slot, reason: 'newer_version' });
+      return false;
     }
     let recoveryKey = RECOVERY_PREFIX + slot;
     const nearerRaw = backupRaw;
@@ -10676,6 +10693,15 @@ export function isSaveSlotId(slot) {
   });
 }
 
+function newerSaveCard(slot, raw) {
+  try {
+    const env = JSON.parse(raw);
+    if (!env || (env.fmt !== FMT && env.fmt !== SAVE_GZIP_FORMAT)
+      || !Number.isSafeInteger(env.version) || env.version <= CURRENT_VERSION) return null;
+    return { slot, savedAt: env.savedAt || '', version: env.version, reason: 'newer_version' };
+  } catch (_) { return null; }
+}
+
 function normalizeSlotIndex(idx) {
   const out = {};
   if (!idx || typeof idx !== 'object') return out;
@@ -10705,6 +10731,7 @@ function mergeSlotIndexes(indexed, scanned) {
 }
 
 function mergeSlotMeta(indexed, scanned) {
+  if (scanned && scanned.reason === 'newer_version') return scanned;
   if (!indexed) return scanned || null;
   if (!scanned) return indexed;
   const indexedScore = slotMetaScore(indexed);
@@ -11035,7 +11062,7 @@ function sanitizeRestoredSettings(settings) {
 // values that are already in-domain.
 function profileSettingsSnapshot(settings) {
   const s = sanitizeRestoredSettings(clonePlain(settings || {}));
-  const out = {};
+  const out = { version: SETTINGS_VERSION };
   for (const key of PROFILE_ROOT_KEYS) out[key] = s[key];
   for (const section of PROFILE_WHOLE_SECTIONS) out[section] = clonePlain(s[section] || {});
   out.gameplay = profileGameplaySnapshot(s.gameplay);

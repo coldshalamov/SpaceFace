@@ -336,6 +336,7 @@ function fmtCredits(value) {
 }
 
 function saveSummaryText(slot, meta) {
+  if (meta?.reason === 'newer_version') return 'This save is from a newer version of SpaceFace';
   // Scan order: which save, how fresh, where, who, what next. ' · ' separators (house style)
   // instead of hyphens so save fields never read as one hyphenated run-on.
   const parts = [slotLabel(slot)];
@@ -432,6 +433,7 @@ export const TITLE_STRAPLINE = 'Rope it, throw it, fight.';
 export const TITLE_CONTINUE_MIN_PLAYTIME_S = 5;
 export function titleSaveHasRealProgress(meta) {
   if (!meta || typeof meta !== 'object') return false;
+  if (meta.reason === 'newer_version') return true;
   if (!Number.isFinite(Number(meta.playtimeS))) return true;
   // Lead (2026-11-30): only a never-played shell hides. A player who flew 50 s and saved must still be
   // offered Continue — hiding real saves loses a game from the title (and broke the playable gate).
@@ -1206,10 +1208,10 @@ export const mainMenuScreen = {
       const summary = saveSummaryText(latest.slot, latest.meta);
       // The door's line is the ship, the place and the time played; the full record (slot, date,
       // objective, credits) is the button's hover title and the Load screen's card.
-      refs.saveSummary.textContent = continueDoorLine(latest.meta);
+      refs.saveSummary.textContent = latest.meta.reason === 'newer_version' ? 'This save is from a newer version of SpaceFace' : continueDoorLine(latest.meta);
       const bank = refs.bContinue.querySelector('.of-door__status');
       if (bank) bank.textContent = fmtCredits(latest.meta && latest.meta.credits);
-      setDisabled(refs.bContinue, false, 'Load ' + summary);
+      setDisabled(refs.bContinue, latest.meta.reason === 'newer_version', summary);
       setDisabled(refs.bLoad, false, '');
       bContinueRow(refs, true);
     } else {

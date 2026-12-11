@@ -367,6 +367,7 @@ export function saveCountLine(slots, now = Date.now()) {
 
 export function slotSummaryLines(meta) {
   if (!isOccupied(meta)) return { context: 'Empty slot', detail: 'No save data yet' };
+  if (meta.reason === 'newer_version') return { context: 'Saved game', detail: 'This save is from a newer version of SpaceFace' };
   const context = [
     meta && meta.sectorName,
     shipLabel(meta && meta.shipName),
@@ -467,7 +468,7 @@ export function slotBadgeRole(badge) {
 }
 
 function isOccupied(meta) {
-  return !!meta && (meta.savedAt || meta.lastSavedAt || meta.playtimeS != null);
+  return !!meta && (meta.reason === 'newer_version' || meta.savedAt || meta.lastSavedAt || meta.playtimeS != null);
 }
 
 // PRO-20 — the slot's game-mode word in player language. The card resolves `mode`
@@ -486,6 +487,7 @@ export function slotModeLabel(meta) {
  */
 export function slotRowSubLine(meta, noteText) {
   if (!isOccupied(meta)) return 'Empty slot';
+  if (meta.reason === 'newer_version') return 'This save is from a newer version of SpaceFace';
   const played = fmtPlaytime(meta && meta.playtimeS).replace(/ /g, '\u00A0');
   return [slotModeLabel(meta), meta && meta.shipName && shipLabel(meta.shipName),
     meta && meta.sectorName, played, noteText]
@@ -1372,6 +1374,7 @@ export const saveLoadScreen = {
       const item = items.find((entry) => entry.id === row.dataset.id);
       row.classList.add('sf-slot');
       if (!item.occupied) row.classList.add('empty');
+      if (slots[item.id]?.reason === 'newer_version') row.style.opacity = '0.5';
       if (!refs.orr) paintSlotRow(row, item.selected);
       else {
         // The frame above the rail: the save's hull as produced art (its starboard elevation); a
@@ -1631,8 +1634,8 @@ export const saveLoadScreen = {
     // The save's words: Load, Save here, Delete — or New game on an empty slot at the title.
     const items = [];
     if (occupied) {
-      items.push({ action: 'load', label: 'Load', primary: true });
-      if (saveAllowed) items.push({ action: 'save', label: 'Save here' });
+      if (meta.reason !== 'newer_version') items.push({ action: 'load', label: 'Load', primary: true });
+      if (saveAllowed && meta.reason !== 'newer_version') items.push({ action: 'save', label: 'Save here' });
       items.push({ action: 'delete', label: 'Delete', danger: true });
     } else if (saveAllowed) {
       items.push({ action: 'save', label: 'Save here', primary: true });
