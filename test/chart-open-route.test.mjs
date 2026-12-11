@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createUiInput } from '../src/ui/input.js';
 import { takeMapOpenIntent } from '../src/ui/mapAuthority.js';
-import { applyMapOpenIntentToView, galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { applyMapOpenIntentToView, galaxyMapScreen, levelForZoom } from '../src/ui/galaxyMap.js';
+import { createEntityLinks } from '../src/ui/entityLinks.js';
 import { MAP_PRESET_SPAN_WU } from '../src/ui/chart/chartInput.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 
@@ -50,6 +51,114 @@ test('M and N open the same chart with ship and system framing through the keybo
     } finally { galaxyMapScreen._ctx = priorCtx; galaxyMapScreen._camera = priorCamera; }
   } finally {
     input.dispose(); globalThis.document = previousDoc; globalThis.window = previousWindow;
+  }
+});
+
+// Minimal DOM the real entityLinks drawer builds with: elements, classes, attributes,
+// children and click listeners — enough for the delegated link click and the apron verb.
+class FakeEl {
+  constructor(tag) {
+    this.tagName = String(tag).toUpperCase();
+    this.children = [];
+    this.parentNode = null;
+    this._text = '';
+    this._attrs = new Map();
+    this._classes = new Set();
+    this._listeners = new Map();
+    this.isConnected = true;
+    this.inert = false;
+    this.classList = {
+      add: (...cs) => cs.forEach((c) => this._classes.add(c)),
+      remove: (...cs) => cs.forEach((c) => this._classes.delete(c)),
+      contains: (c) => this._classes.has(c),
+    };
+  }
+  get className() { return [...this._classes].join(' '); }
+  set className(v) { this._classes = new Set(String(v).split(/\s+/).filter(Boolean)); }
+  get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); }
+  set textContent(v) {
+    this._text = v == null ? '' : String(v);
+    for (const c of this.children) c.parentNode = null;
+    this.children = [];
+  }
+  get innerHTML() { return this._html || ''; }
+  set innerHTML(v) { this._html = String(v); }
+  get firstElementChild() { return this.children[0] || null; }
+  appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+  removeChild(c) { this.children = this.children.filter((x) => x !== c); c.parentNode = null; return c; }
+  setAttribute(k, v) { this._attrs.set(k, String(v)); }
+  getAttribute(k) { return this._attrs.has(k) ? this._attrs.get(k) : null; }
+  removeAttribute(k) { this._attrs.delete(k); }
+  addEventListener(t, fn) { const rows = this._listeners.get(t) || []; rows.push(fn); this._listeners.set(t, rows); }
+  removeEventListener(t, fn) { this._listeners.set(t, (this._listeners.get(t) || []).filter((r) => r !== fn)); }
+  dispatch(t, ev) { for (const fn of this._listeners.get(t) || []) fn(ev); }
+  matches() { return false; }
+  querySelector() { return null; }
+  querySelectorAll() { return []; }
+  closest() { return null; }
+  focus() {}
+}
+
+function findButton(root, text) {
+  if (root.tagName === 'BUTTON' && root.textContent === text) return root;
+  for (const c of root.children) { const hit = findButton(c, text); if (hit) return hit; }
+  return null;
+}
+
+test('a real entity link opens the chart framed on its place through mapAuthority', () => {
+  const previousDoc = globalThis.document, previousWindow = globalThis.window;
+  const screensRoot = new FakeEl('div');
+  const screenRoot = new FakeEl('div');
+  screensRoot.querySelector = (sel) => (sel.includes('aria-modal') ? screenRoot : null);
+  const doc = {
+    createElement: (tag) => new FakeEl(tag),
+    getElementById: (id) => (id === 'screens' ? screensRoot : null),
+    body: new FakeEl('body'),
+    activeElement: null,
+  };
+  doc.activeElement = doc.body;
+  globalThis.document = doc; globalThis.window = {};
+  // The pilot stands in Helios; the tapped place is Tethys, one jump away.
+  const state = { mode: 'flight', ui: {}, settings: {}, playerId: 1,
+    entities: new Map([[1, { id: 1, pos: { x: 0, z: 0 } }]]),
+    world: { currentSectorId: 'sector_helios_prime' },
+    nav: { waypoint: null, route: null }, missions: { active: [] } };
+  const opened = [];
+  const manager = { hasScreen: (id) => id === 'galaxyMap' || id === 'ship', top: () => null,
+    pushScreen(id) { opened.push({ id, intent: takeMapOpenIntent(state) }); return true; },
+    getActiveScreenDef: () => null };
+  const bus = createBus();
+  const routes = [];
+  bus.on('ui:entityRoute', (p) => routes.push(p));
+  let links = null;
+  try {
+    links = createEntityLinks({ state, bus, screenManager: manager });
+    // The ordinary route: click the tagged place link, then the dossier's chart verb.
+    const link = new FakeEl('button');
+    link.setAttribute('data-entity', 'sector:sector_tethys_junction');
+    link.closest = () => link;
+    screensRoot.dispatch('click', { target: link, preventDefault() {}, stopPropagation() {} });
+    assert.equal(links.isOpen(), true, 'the real link opens the sector dossier');
+    const verb = findButton(screenRoot, 'Open on the Chart');
+    assert.ok(verb, 'the dossier offers the chart verb for a chart route');
+
+    verb.dispatch('click', {});
+    assert.equal(links.isOpen(), false, 'the drawer closes as the chart takes over');
+    assert.deepEqual(routes.map((r) => r.route.focus), ['sector:sector_tethys_junction'],
+      'the routeFollower contract event still fires');
+    assert.deepEqual(opened.map((r) => r.id), ['galaxyMap'], 'the chart opens through the one authority');
+    assert.ok(opened[0].intent, 'the open carries a named-place intent, not a bare push');
+    assert.equal(opened[0].intent.sectorId, 'sector_tethys_junction');
+    assert.equal(opened[0].intent.focus, 'galaxy', 'an off-sector place opens at galaxy framing');
+    assert.equal(opened[0].intent.source, 'entityLinks');
+
+    const view = applyMapOpenIntentToView({}, opened[0].intent, state);
+    assert.equal(levelForZoom(view.zoom), 'galaxy');
+    assert.equal(view.cams.galaxy.cx, 3, 'galaxy cam centres on the Tethys node');
+    assert.equal(view.cams.galaxy.cy, 2);
+  } finally {
+    if (links) links.destroy();
+    globalThis.document = previousDoc; globalThis.window = previousWindow;
   }
 });
 

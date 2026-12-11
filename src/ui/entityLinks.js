@@ -31,6 +31,8 @@ import { resolveEntity } from './entityResolver.js';
 import { pinKindForRef, isWatched, toggleWatchPin, watchlistPins } from './watchlist.js';
 import { ensurePopupsLayout } from './orrery/popupsLayouts.js';
 import { requestUiFrame } from './uiFrameClock.js';
+import { openGalaxyMap, MAP_FOCUS } from './mapAuthority.js';
+import { STATION_SECTOR_BY_ID } from '../data/sectors.js';
 
 const MAX_BACK = 12;   // capped: the trail is a convenience, not a history feature (J6 owns history)
 
@@ -47,6 +49,40 @@ const GROUP_LABELS = {
   faction: 'Powers', sector: 'Places', station: 'Docks', commodity: 'Goods',
   hull: 'Hulls', module: 'Modules', captain: 'People', contract: 'Contracts',
 };
+
+// Translate a dossier route's focus (`sector:<id>` / `station:<id>`, as entityResolver writes
+// it) into the map authority's named-place intent — the same same-sector/off-sector call the
+// Mission Log handoff makes: here → LOCAL on the station (SYSTEM for the sector itself, so the
+// frame is the sector, not the ship), elsewhere → GALAXY centred on that sector's node. A focus
+// with no place (a commodity) carries no target and the chart's plain-open objective framing
+// applies, exactly as a bare M/N open does.
+function chartIntentForRoute(state, route) {
+  const focusStr = route && typeof route.focus === 'string' ? route.focus : '';
+  const colon = focusStr.indexOf(':');
+  const kind = colon > 0 ? focusStr.slice(0, colon) : '';
+  const id = colon > 0 ? focusStr.slice(colon + 1) : '';
+  const currentSectorId = (state && state.world && state.world.currentSectorId) || null;
+  if (kind === 'sector' && id) {
+    const here = currentSectorId && id === currentSectorId;
+    return {
+      focus: here ? MAP_FOCUS.SYSTEM : MAP_FOCUS.GALAXY,
+      sectorId: id,
+      source: 'entityLinks',
+    };
+  }
+  if (kind === 'station' && id) {
+    const sector = STATION_SECTOR_BY_ID.get(id);
+    const sectorId = (sector && sector.id) || null;
+    const here = sectorId && currentSectorId && sectorId === currentSectorId;
+    return {
+      focus: here ? MAP_FOCUS.LOCAL : MAP_FOCUS.GALAXY,
+      stationId: id,
+      sectorId,
+      source: 'entityLinks',
+    };
+  }
+  return { focus: MAP_FOCUS.SYSTEM, source: 'entityLinks' };
+}
 
 function el(tag, className, opts = {}) {
   const node = document.createElement(tag);
@@ -243,11 +279,20 @@ export function createEntityLinks(ctx) {
         : (ROUTE_VERBS[d.route.screen] || 'Open');
       const btn = el('button', 'sf-drawer__verb', { text: label, attrs: { type: 'button' } });
       btn.addEventListener('click', () => {
+        // The emit stays: routeFollower consumes chart routes whose focus is the destination
+        // of a plotted route and engages it. What changes below is only how the Chart opens.
         if (bus && bus.emit) bus.emit('ui:entityRoute', { ref: d.ref, route: d.route });
         close();
+        if (d.route.screen === 'chart') {
+          // Through the one map authority, framed on the entity's place — never a bare push.
+          // openGalaxyMap also owns the already-on-the-Chart case (re-show with the new
+          // framing instead of pushing a second copy), so "Focus on the Chart" focuses.
+          openGalaxyMap({ state, bus, screenManager }, chartIntentForRoute(state, d.route));
+          return;
+        }
         // Do NOT push a screen that already owns the stack. screenManager.pushScreen has no
-        // duplicate guard — it runs onHide, then pushes unconditionally — so opening the Chart
-        // FROM the Chart would tear it down, replay its enter transition, and leave it on the
+        // duplicate guard — it runs onHide, then pushes unconditionally — so opening the Ship
+        // FROM the Ship would tear it down, replay its enter transition, and leave it on the
         // stack twice, costing the player two Escapes to get back to flight. When we are already
         // there, the emitted route event is the whole action.
         const already = screenManager.top && screenManager.top() === routeScreen;
