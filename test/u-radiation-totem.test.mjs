@@ -224,3 +224,46 @@ test('the field reads through the real totem visual factory on the events the di
   root.getObjectByName('hazard-radiation-fx').getWorldQuaternion(worldQ);
   assert.ok(Math.abs(worldQ.x) < 1e-6 && Math.abs(worldQ.z) < 1e-6, 'the field stays flat while the cask tumbles');
 });
+
+
+test('refused doses stay dim; applied doses light the hit pulse, and rebuilt visuals dispose their materials', (t) => {
+  const h = fixture(t);
+  const target = h.body(1, 40);
+  target.flags = { ...(target.flags || {}), invuln: true };
+  const vf = installHazardTotemVisuals({ build: () => null });
+  const root = vf.build(h.source);
+  const scene = new THREE.Scene(); scene.add(root);
+  const handlers = new Map();
+  const bus = { on(e, f) { (handlers.get(e) || handlers.set(e, []).get(e)).push(f); return () => {}; },
+    emit(e, p) { for (const f of handlers.get(e) || []) f(p); } };
+  const host = { scene, bus, state: h.state };
+  updateHazardTotemVisuals(host, 100, 1 / 60, null);
+  h.step(95);
+  const refused = h.ticksOf().at(-1).payload;
+  assert.ok(refused.hits.length && refused.hits.every((hit) => hit.applied === 0));
+  bus.emit(HAZARD_DOSE_EVENT, refused);
+  updateHazardTotemVisuals(host, 101, 1 / 60, null);
+  const pulse = root.getObjectByName('hazard-radiation-pulse');
+  assert.equal(pulse.material.opacity, 0.26);
+  target.flags.invuln = false;
+  h.step(95);
+  const applied = h.ticksOf().at(-1).payload;
+  assert.ok(applied.hits.some((hit) => hit.applied > 0));
+  bus.emit(HAZARD_DOSE_EVENT, applied);
+  updateHazardTotemVisuals(host, 102, 1 / 60, null);
+  assert.equal(pulse.material.opacity, 0.52);
+  const materials = [root.getObjectByName('source-rods').material, root.getObjectByName('hazard-radiation-field').material, pulse.material];
+  // The rod tips carry the per-source glow, not the shared rod material.
+  materials[0] = root.getObjectByName('source-rod-tips').material;
+  let disposed = 0;
+  for (const material of materials) material.addEventListener('dispose', () => disposed++);
+  const replacement = vf.build(h.source);
+  assert.equal(disposed, 3);
+  const replacementMaterials = [replacement.getObjectByName('source-rod-tips').material,
+    replacement.getObjectByName('hazard-radiation-field').material, replacement.getObjectByName('hazard-radiation-pulse').material];
+  let removed = 0;
+  for (const material of replacementMaterials) material.addEventListener('dispose', () => removed++);
+  scene.add(replacement); scene.remove(replacement);
+  updateHazardTotemVisuals(host, 103, 1 / 60, null);
+  assert.equal(removed, 3);
+});

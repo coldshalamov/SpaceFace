@@ -122,6 +122,8 @@ function shared() {
 
 /** PURE-ish builder: the source's cask, sized to the entity's collider, with its field attached. */
 export function buildRadiationSourceVisual(entity) {
+  const previous = roots.get(entity.id);
+  if (previous) previous.root.userData.disposeOwned();
   const s = shared();
   const r = Number(entity.radius) > 0 ? Number(entity.radius) : RADIATION_SOURCE.radius;
   const root = new THREE.Group();
@@ -197,7 +199,10 @@ export function buildRadiationSourceVisual(entity) {
   root.userData.kind = 'prop';
   root.userData.hazardTotem = 'radiation';
   root.userData.generatedVisualProducer = 'visual-factory-procedural';
+  let disposed = false;
   root.userData.disposeOwned = () => {
+    if (disposed) return;
+    disposed = true;
     fieldMat.dispose();
     pulseMat.dispose();
     glowMat.dispose();
@@ -223,7 +228,7 @@ function bind(bus) {
     bus.on('hazard:doseTick', (p) => {
       const rec = p && roots.get(p.coilId);
       if (!rec || p.kind !== 'radiation') return;
-      rec.fx.pulseArmed = { charged: p.charged === true, bit: Array.isArray(p.hits) && p.hits.length > 0 ? 1 : 0 };
+      rec.fx.pulseArmed = { charged: p.charged === true, bit: Array.isArray(p.hits) && p.hits.some((hit) => hit.applied > 0) ? 1 : 0 };
     }),
     bus.on('game:started', () => resetPulses()),
     bus.on('save:loaded', () => resetPulses()),
@@ -292,9 +297,8 @@ export function updateRadiationVisuals(host, simNow, dt, a11y) {
   const reduced = !!(a11y && (a11y.reducedFlash || a11y.reducedMotion || a11y.motionReduce));
   for (const [id, rec] of roots) {
     if (!rec.root.parent || !inScene(rec.root, host.scene)) {
-      // A detached root (the body was retired) is forgotten once it has been gone a while.
-      if (!rec.detachedAt) rec.detachedAt = now;
-      else if (now - rec.detachedAt > 5) roots.delete(id);
+      // The body was retired: release this source's materials.
+      rec.root.userData.disposeOwned();
       continue;
     }
     rec.detachedAt = 0;
