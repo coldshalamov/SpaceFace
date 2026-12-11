@@ -2308,7 +2308,9 @@ function isLivePickup(e) {
 }
 
 function isPickupCollector(e) {
-  return !!(e && e.alive && e.collides && (e.type === 'ship' || e.type === 'drone') && e.pos);
+  // noPickup bodies stay fully colliding/shootable (bullets, ramming, line of sight all
+  // still see them) but never vacuum loose pickups — the site shuttle flies the ore lane.
+  return !!(e && e.alive && e.collides && !e.noPickup && (e.type === 'ship' || e.type === 'drone') && e.pos);
 }
 
 function maxLivePickupRadius(pickups) {

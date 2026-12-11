@@ -551,8 +551,19 @@ function normalizeShuttleState(site) {
       if (phase === 'outbound') custody += storeTotal(outboundCargo);
     }
   } else if (f && !hasDock) {
-    // The dock is gone: the lot can never launch or land, so its goods go home to the buffer.
-    refundSitePodCargo(site, normalizeSiteStoreMap(f.outboundCargo, { integers: true }));
+    // The dock is gone: the lot can never launch or land. An UNSEALED outbound lot never
+    // sold, so its goods go home to the buffer exactly once (the rebuilt record below
+    // carries no flight, so a second normalize cannot refund again). A SEALED lot was
+    // already paid once — refunding its outbound cargo would clone credited goods — so
+    // only the prepaid return goods aboard come home, never the sold load.
+    const receipts = isPlainObject(site.saleReceipts) ? site.saleReceipts : {};
+    const intentId = typeof f.intentId === 'string' && f.intentId ? f.intentId : null;
+    const sealed = (intentId ? receipts[intentId] : null) || f.outboundSealed === true || f.phase === 'returning';
+    if (!sealed) {
+      refundSitePodCargo(site, normalizeSiteStoreMap(f.outboundCargo, { integers: true }));
+    } else {
+      refundSitePodCargo(site, normalizeSiteStoreMap(f.returnCargo, { integers: true }));
+    }
   }
   const hullsReady = flight ? 0 : (raw.status === 'needs-replacement' ? 0 : 1);
   site.shuttle = {
@@ -2144,6 +2155,12 @@ export const asteroidSites = {
 
     // The exterior Bank Plate body leaves with its machine record.
     if (machine.defId === 'sm_bank_plate') this._removeBankPlateEntity(machine.id);
+
+    // Dismantling the Shuttle Dock cancels any flight cleanly (cargo settled there,
+    // body retired, record dropped) — never a sale or a hull charge after the dock is gone.
+    if (machine.defId === 'sm_shuttle_dock' && isPlainObject(site.shuttle)) {
+      this._cancelShuttleFlight(site);
+    }
 
     if (salvaged.length) {
       this._ledger(site, 'good', `Salvage reclaimed — ${salvaged.join(', ')} back on the lane.`);
@@ -4352,10 +4369,13 @@ export const asteroidSites = {
 
   _ensureShuttle(site) {
     if (!site) return null;
+    // A shuttle record without its dock is inert: no launch, and NEVER an auto-bought
+    // replacement hull charged against a dock that no longer exists. Reinstalling the
+    // dock berths a fresh hull (see installMachine), so nothing is lost by refusing here.
+    const hasDock = Array.isArray(site.machines)
+      && site.machines.some((m) => m && m.defId === 'sm_shuttle_dock');
+    if (!hasDock) return null;
     if (!isPlainObject(site.shuttle)) {
-      const hasDock = Array.isArray(site.machines)
-        && site.machines.some((m) => m && m.defId === 'sm_shuttle_dock');
-      if (!hasDock) return null;
       site.shuttle = {
         status: 'docked', hullsReady: 1, launches: 0, delivered: 0, lost: 0, lastLaunchT: -1e9, flight: null,
       };
@@ -4416,6 +4436,39 @@ export const asteroidSites = {
     if (!ent) return;
     ent.alive = false;
     if (ent.data) ent.data.despawnAt = this.state ? this.state.simTime : 0;
+  },
+
+  /**
+   * The dock is gone mid-flight: cancel the flight cleanly, exactly once. The visible
+   * body is retired; an unsealed outbound lot returns to the launch buffer (`_pod`
+   * custody released with it); a sealed lot was already paid, so nothing of the sold
+   * load is refunded — only its prepaid return goods come home to the buffer. The hull
+   * leaves with the dock (reinstalling berths a fresh one), so the shuttle record is
+   * dropped whole: no flight can sell, and no replacement can be auto-bought, afterwards.
+   */
+  _cancelShuttleFlight(site) {
+    const shuttle = isPlainObject(site.shuttle) ? site.shuttle : null;
+    if (!shuttle) return false;
+    const flight = isPlainObject(shuttle.flight) ? shuttle.flight : null;
+    if (flight) {
+      const receipts = isPlainObject(site.saleReceipts) ? site.saleReceipts : {};
+      const sealed = (flight.intentId ? receipts[flight.intentId] : null)
+        || flight.outboundSealed === true || flight.phase === 'returning';
+      this._retireShuttleEntity(site, flight);
+      if (!sealed) {
+        const returned = refundSitePodCargo(site, flight.outboundCargo);
+        takeFromShipment(site, '_pod', storeTotal(flight.outboundCargo || {}));
+        if (returned > 0) {
+          this._ledger(site, 'warn', `Shuttle dock dismantled mid-flight — ${returned}u returned to the launch buffer.`);
+        }
+      } else if (storeTotal(flight.returnCargo || {}) > 0) {
+        const landed = refundSitePodCargo(site, flight.returnCargo);
+        this._ledger(site, 'warn', `Shuttle dock dismantled with goods aboard — ${landed}u of return goods landed in the launch buffer.`);
+      }
+      shuttle.flight = null;
+    }
+    delete site.shuttle;
+    return true;
   },
 
   _tryLaunchShuttle(site, state, portStatus, dockMachineId) {
@@ -4614,6 +4667,14 @@ export const asteroidSites = {
   _resolveShuttle(site, state) {
     const shuttle = site && isPlainObject(site.shuttle) ? site.shuttle : null;
     if (!shuttle) return;
+    // No dock, no flight: settle any stranded flight once and never auto-buy a hull
+    // for a dock that does not exist (removeMachine normally cancels first).
+    const hasDock = Array.isArray(site.machines)
+      && site.machines.some((m) => m && m.defId === 'sm_shuttle_dock');
+    if (!hasDock) {
+      this._cancelShuttleFlight(site);
+      return;
+    }
     const flight = shuttle.flight;
     if (!flight || !isPlainObject(flight)) {
       this._tryReplaceShuttle(site, state);
@@ -4668,13 +4729,11 @@ export const asteroidSites = {
           id: goodId,
           price: this._shuttleBuyPrice(flight.stationId, goodId),
         }));
-        // A paying sale always brings the cheapest basket unit home: a cheap ore load's half
-        // share cannot cover an import's price, and an empty return would break the lane's
-        // promise. The unit is still charged to the wallet below, so the ledger balances.
-        if (credited > 0 && goods.length) {
-          const cheapest = Math.min(...goods.map((g) => g.price));
-          if (budget < cheapest) budget = cheapest;
-        }
+        // The return load is bought ONLY from the budget actually available: if the
+        // sale's share cannot cover the cheapest unit, the shuttle flies home empty
+        // (shuttleReturnLoad returns zero units) instead of the wallet being charged
+        // past what it holds while goods are minted free — economy:chargeCredits
+        // clamps at zero, so any bumped-up budget would deliver unpaid goods.
         const load = shuttleReturnLoad({ budgetCr: budget, capacity: storeTotal(flight.outboundCargo), goods });
         flight.returnCargo = load.cargo;
         flight.returnSpentCr = load.spentCr;
@@ -4785,8 +4844,14 @@ export const asteroidSites = {
         radius: 5,
         mass: 14,
         collides: true,
-        hp: 40,
-        maxHp: 40,
+        // noPickup: physics would otherwise treat this colliding drone as a pickup
+        // collector and vacuum the player's loose ore off the works rock. The body
+        // stays colliding, so guns/ramming still hit it; only collection skips it.
+        noPickup: true,
+        // hull/hullMax are the fields makeEntity actually reads (hp/maxHp are accessors
+        // defined AFTER the spec copy and would read the drone default hull of 1).
+        hull: 40,
+        hullMax: 40,
         drag: 0,
         maxSpeed: Math.max(speed, 90),
         data: {

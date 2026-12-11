@@ -7,6 +7,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { generateDrillField, tileIndex, DRILL_CONST } from '../src/systems/drill.js';
+import { makeEntity } from '../src/core/entity.js';
+import { physics } from '../src/core/physics.js';
+import { createCombatKernel } from '../src/combat/kernel.js';
+import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { SITE_BALANCE, SITE_MACHINE_BY_ID } from '../src/data/sites.js';
 import { COMMODITIES } from '../src/data/commodities.js';
@@ -61,8 +65,10 @@ function makeHarness({ credits = 100000, seed = 7 } = {}) {
   let nextId = 100;
   const helpers = {
     spawnEntity(spec) {
-      const ent = { id: nextId++, alive: true, ...spec };
-      ent.data = spec.data || {};
+      // Spawn through the REAL entity factory (the production helpers.spawnEntity does):
+      // hull/hullMax defaults, the hp accessor and collision masks all behave as live.
+      const ent = makeEntity(spec);
+      ent.id = nextId++;
       entities.set(ent.id, ent);
       return ent;
     },
@@ -194,7 +200,9 @@ test('a docked shuttle launches through the tick, flies the lane, delivers and r
   const { siteId, site } = buildShuttleSite(h);
   assert.equal(site.shuttle.hullsReady, 1, 'the dock berths one hull');
 
-  site.exportBuffer.cmdty_silicate = SITE_BALANCE.shuttleCapacity;
+  // Electronics, not cheap silicate: this sale's half-share must cover the cheapest
+  // return good, or the (correct) empty-return rule would fly it home empty.
+  site.exportBuffer.cmdty_electronics = SITE_BALANCE.shuttleCapacity;
   tick(h, 5);
   assert.ok(site.shuttle.flight, 'the dock launched a shuttle through the real tick');
   assert.equal(site.shuttle.flight.phase, 'outbound');
@@ -239,6 +247,10 @@ test('a docked shuttle launches through the tick, flies the lane, delivers and r
   const landed = delivered[0].payload.returnUnits;
   const landedSum = SITE_BALANCE.shuttleReturnGoods.reduce((s, g) => s + (onSite[g] || 0), 0);
   assert.equal(landedSum, landed, 'the return goods landed on the site lane/buffer');
+  // Charged equals the value of goods delivered, unit for unit, at station buy prices.
+  const deliveredValue = SITE_BALANCE.shuttleReturnGoods.reduce(
+    (s, g) => s + (onSite[g] || 0) * h.sys._shuttleBuyPrice(delivered[0].payload.stationId, g), 0);
+  assert.equal(deliveredValue, delivered[0].payload.returnSpentCr, 'no free goods: paid value == delivered value');
 
   const receipts = Object.values(site.saleReceipts || {}).map((e) => e.receipt);
   assert.equal(receipts.length, 1, 'exactly one sale receipt for the round trip');
@@ -329,4 +341,210 @@ test('save mid-flight restores the same flight once; an old save without shuttle
   h2.sys._normalize(h2.state.sites);
   assert.equal(old.shuttle, undefined, 'no shuttle state is stamped onto a shuttle-less site');
   assert.doesNotThrow(() => tick(h2, 3));
+});
+
+// ------------------------------------------------------------------ fix round (CX-fh2-u-shuttle-drones-F)
+
+function launchShuttle(h, goodId = 'cmdty_electronics') {
+  const { site } = buildShuttleSite(h);
+  site.exportBuffer[goodId] = SITE_BALANCE.shuttleCapacity;
+  tick(h, 5);
+  assert.ok(site.shuttle.flight, 'shuttle away');
+  const body = shuttleEntity(h);
+  assert.ok(body, 'visible body on the lane');
+  return { site, body };
+}
+
+function dockMachineId(site) {
+  const m = (site.machines || []).find((mm) => mm.defId === 'sm_shuttle_dock');
+  assert.ok(m, 'dock machine present');
+  return m.id;
+}
+
+test('the shuttle body really has its 40 hull: a scrape does not kill it, lethal weapon damage does and records the loss', () => {
+  const h = makeHarness({ credits: 100000 });
+  const { site, body } = launchShuttle(h);
+  assert.equal(body.hull, 40, 'spawned through the real factory with its 40 hull');
+  assert.equal(body.hullMax, 40);
+  assert.equal(body.hp, 40, 'the hp accessor reads the same hull');
+
+  const enemy = makeEntity({
+    type: 'ship', team: 1, factionId: 'faction_pirate',
+    pos: { x: body.pos.x, z: body.pos.z }, vel: { x: 0, z: 0 }, radius: 8,
+  });
+  enemy.id = 999;
+  h.entities.set(999, enemy);
+  const kernel = createCombatKernel({
+    state: h.state, bus: h.bus,
+    helpers: { ...h.helpers, getEntity: (id) => h.entities.get(id) },
+  });
+  const weaponHit = (damage) => {
+    kernel.routeDamage({
+      attackerId: 999, targetId: body.id,
+      packet: scalarHitToDamagePacket({
+        damage, damageType: 'kinetic', pos: { x: body.pos.x, z: body.pos.z },
+      }),
+    });
+    h.state.tick += 1;
+    kernel.prePhysics(1 / 60);
+  };
+
+  weaponHit(1); // a single scrape
+  tick(h, 3);
+  assert.ok(body.hull > 0 && body.hull < 40, `the scrape dented but did not kill it (hull ${body.hull})`);
+  assert.ok(site.shuttle.flight, 'still flying after one point of damage');
+  assert.equal(site.shuttle.lost, 0);
+
+  weaponHit(1000); // lethal weapon damage through the real combat kernel
+  tick(h, 3);
+  assert.equal(site.shuttle.flight, null, 'the wrecked body ends the flight');
+  assert.equal(site.shuttle.lost, 1, 'the loss is recorded');
+  assert.equal(h.bus.events.some((e) => e.name === 'site:shuttleLost'), true);
+  kernel.dispose();
+});
+
+test('the shuttle body does not vacuum a loose ore pickup on its lane', () => {
+  const h = makeHarness();
+  const { body } = launchShuttle(h, 'cmdty_silicate');
+  physics.init({ state: h.state, bus: h.bus, helpers: {} });
+  const pickup = makeEntity({
+    type: 'pickup', pos: { x: body.pos.x, z: body.pos.z }, vel: { x: 0, z: 0 },
+    radius: 2.2, collides: true,
+    data: { kind: 'cargo', commodityId: 'cmdty_silicate', amount: 3 },
+  });
+  pickup.id = 777;
+  h.entities.set(777, pickup);
+  h.state.entityList = [...h.entities.values()];
+
+  assert.equal(body.noPickup, true, 'the shuttle body is flagged out of the pickup collector');
+  physics.collectPickups(h.state);
+  assert.equal(pickup.alive, true, 'the shuttle passed over the ore and left it for the player');
+
+  // Control: the same colliding drone WITHOUT the flag does vacuum it — the trap is real.
+  delete body.noPickup;
+  physics.collectPickups(h.state);
+  assert.equal(pickup.alive, false, 'control: an unflagged colliding drone collects the pickup');
+});
+
+test('dismantling the dock mid-outbound cancels the flight: cargo home once, body gone, no hull charge after', () => {
+  const h = makeHarness({ credits: 100000 });
+  const { site, body } = launchShuttle(h, 'cmdty_silicate');
+  assert.equal(site.exportBuffer.cmdty_silicate || 0, 0, 'the load left the buffer at launch');
+
+  const creditsBefore = h.state.player.credits;
+  const removed = h.sys.removeMachine(site.id, dockMachineId(site), { confirmSpill: true });
+  assert.equal(removed.ok, true, JSON.stringify(removed));
+
+  assert.equal(site.shuttle, undefined, 'the shuttle record leaves with the dock');
+  assert.equal(body.alive, false, 'the visible body is retired');
+  assert.equal(site.exportBuffer.cmdty_silicate, SITE_BALANCE.shuttleCapacity, 'unsealed outbound cargo returned to the site stock');
+  assert.equal(site.shipment?.items?._pod || 0, 0, 'pod custody released with the cancellation');
+
+  tick(h, 10);
+  assert.equal(site.exportBuffer.cmdty_silicate, SITE_BALANCE.shuttleCapacity, 'no second refund on later ticks');
+  assert.equal(h.state.player.credits, creditsBefore, 'no replacement hull bought for a dock that is gone');
+  assert.equal(h.bus.events.some((e) => e.name === 'site:shuttleDelivered'), false, 'the cancelled flight never sells');
+  assert.equal(h.bus.events.filter((e) => e.name === 'site:shuttleLaunched').length, 1, 'and never relaunches');
+});
+
+test('dismantling the dock after the seal refunds nothing sold; the prepaid return goods come home', () => {
+  const h = makeHarness({ credits: 100000 });
+  const { site, body } = launchShuttle(h);
+  for (let i = 0; i < 300 && site.shuttle.flight?.phase !== 'returning'; i++) tick(h, 1);
+  assert.equal(site.shuttle.flight?.phase, 'returning', 'the sale sealed and the return leg began');
+  const delivered = h.bus.events.find((e) => e.name === 'site:shuttleDelivered');
+  assert.ok(delivered.payload.returnUnits > 0, 'return goods aboard');
+  assert.equal(Object.keys(site.saleReceipts || {}).length, 1);
+  const aboard = { ...site.shuttle.flight.returnCargo };
+  const bufferBefore = { ...site.exportBuffer };
+
+  const removed = h.sys.removeMachine(site.id, dockMachineId(site), { confirmSpill: true });
+  assert.equal(removed.ok, true, JSON.stringify(removed));
+
+  assert.equal(site.shuttle, undefined);
+  assert.equal(body.alive, false);
+  // The buffer gained EXACTLY the prepaid return goods aboard — not one unit of the
+  // sold load on top of them (that refund would clone the sale).
+  for (const g of SITE_BALANCE.shuttleReturnGoods) {
+    assert.equal(
+      (site.exportBuffer[g] || 0) - (bufferBefore[g] || 0), aboard[g] || 0,
+      `${g}: buffer gained only the prepaid return goods`);
+  }
+  assert.ok(
+    (site.exportBuffer.cmdty_electronics || 0) < SITE_BALANCE.shuttleCapacity,
+    'the 24u sold electronics load was not refunded');
+  assert.equal(Object.keys(site.saleReceipts || {}).length, 1, 'still exactly one receipt');
+  const returnGoodsHome = SITE_BALANCE.shuttleReturnGoods.reduce(
+    (s, g) => s + ((site.exportBuffer[g] || 0) - (bufferBefore[g] || 0)), 0);
+  assert.equal(returnGoodsHome, delivered.payload.returnUnits, 'the prepaid return goods landed in the buffer');
+
+  tick(h, 10);
+  assert.equal(
+    SITE_BALANCE.shuttleReturnGoods.reduce(
+      (s, g) => s + ((site.exportBuffer[g] || 0) - (bufferBefore[g] || 0)), 0),
+    delivered.payload.returnUnits, 'no double landing on later ticks');
+});
+
+test('save/load with no dock refunds an unsealed flight exactly once, and a sealed one not at all', () => {
+  // Unsealed outbound, dock gone at load.
+  const h1 = makeHarness();
+  const { site: site1 } = launchShuttle(h1, 'cmdty_silicate');
+  h1.state.sites.byId[site1.id] = JSON.parse(JSON.stringify(site1));
+  const restored1 = h1.state.sites.byId[site1.id];
+  restored1.machines = restored1.machines.filter((m) => m.defId !== 'sm_shuttle_dock');
+  h1.sys._normalize(h1.state.sites);
+  assert.equal(restored1.exportBuffer.cmdty_silicate, SITE_BALANCE.shuttleCapacity, 'unsealed load refunded to the buffer');
+  h1.sys._normalize(h1.state.sites);
+  assert.equal(restored1.exportBuffer.cmdty_silicate, SITE_BALANCE.shuttleCapacity, '...exactly once across repeated normalize sweeps');
+  assert.equal(restored1.shuttle.flight, null, 'no flight survives without its dock');
+
+  // Sealed (returning), dock gone at load.
+  const h2 = makeHarness({ credits: 100000 });
+  const { site: site2 } = launchShuttle(h2);
+  for (let i = 0; i < 300 && site2.shuttle.flight?.phase !== 'returning'; i++) tick(h2, 1);
+  assert.equal(site2.shuttle.flight?.phase, 'returning');
+  const delivered2 = h2.bus.events.find((e) => e.name === 'site:shuttleDelivered');
+  h2.state.sites.byId[site2.id] = JSON.parse(JSON.stringify(site2));
+  const restored2 = h2.state.sites.byId[site2.id];
+  const aboard2 = { ...restored2.shuttle.flight.returnCargo };
+  const bufferBefore2 = { ...restored2.exportBuffer };
+  restored2.machines = restored2.machines.filter((m) => m.defId !== 'sm_shuttle_dock');
+  h2.sys._normalize(h2.state.sites);
+  h2.sys._normalize(h2.state.sites);
+  for (const g of SITE_BALANCE.shuttleReturnGoods) {
+    assert.equal(
+      (restored2.exportBuffer[g] || 0) - (bufferBefore2[g] || 0), aboard2[g] || 0,
+      `${g}: load gained only the prepaid return goods, exactly once`);
+  }
+  assert.ok(
+    (restored2.exportBuffer.cmdty_electronics || 0) < SITE_BALANCE.shuttleCapacity,
+    'the sold load is never refunded on load');
+  assert.equal(Object.keys(restored2.saleReceipts || {}).length, 1, 'one receipt, never duplicated');
+  const returnHome2 = SITE_BALANCE.shuttleReturnGoods.reduce(
+    (s, g) => s + ((restored2.exportBuffer[g] || 0) - (bufferBefore2[g] || 0)), 0);
+  assert.equal(returnHome2, delivered2.payload.returnUnits, 'prepaid return goods come home once');
+});
+
+test('a sale too small for the cheapest return good flies home empty: nothing delivered, nothing charged', () => {
+  const h = makeHarness({ credits: 100000 });
+  const { site } = launchShuttle(h, 'cmdty_silicate');
+  const creditsAfterLaunch = h.state.player.credits;
+  tick(h, 300);
+
+  const delivered = h.bus.events.find((e) => e.name === 'site:shuttleDelivered');
+  assert.ok(delivered, 'the cheap sale still banked');
+  assert.ok(delivered.payload.creditedCr > 0);
+  // Self-check the setup really is below the cheapest unit at this station.
+  const cheapest = Math.min(
+    ...SITE_BALANCE.shuttleReturnGoods.map((g) => h.sys._shuttleBuyPrice(delivered.payload.stationId, g)));
+  assert.ok(
+    Math.floor(delivered.payload.creditedCr * SITE_BALANCE.shuttleReturnBudgetShare) < cheapest,
+    'setup: the sale share cannot cover the cheapest return good');
+  assert.equal(delivered.payload.returnUnits, 0, 'no goods delivered that were not paid for');
+  assert.equal(delivered.payload.returnSpentCr, 0);
+  assert.equal(
+    h.bus.events.filter((e) => e.name === 'economy:chargeCredits' && e.payload.reason === 'site:shuttleReturn').length,
+    0, 'the wallet was never charged past the credited proceeds');
+  assert.equal(h.state.player.credits, creditsAfterLaunch, 'no charge of any kind hit the wallet for the empty return');
+  assert.equal(returnGoodsOnSite(site).cmdty_refined_metals || 0, 0, 'nothing landed for free');
 });

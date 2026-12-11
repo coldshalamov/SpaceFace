@@ -32,7 +32,6 @@
 //
 // Determinism note: all layout variation derives from hash32(col,row) — the same rock always looks
 // the same. Math.random only feathers cosmetic particle bursts, as the shipped 2D screen did.
-import { ensureStyle } from '../kit/style.js';
 import * as THREE from 'three';
 import { hash32 } from '../../core/rng.js';
 import { DRILL_CONST, tileIndex, avatarDrawPos, drillTierReqForOre } from '../../systems/drill.js';
@@ -1199,7 +1198,10 @@ const rnd01 = (c, r, salt) => (hash32(c, r, salt) % 1000) / 1000;
 
 const STYLE_ID = 'sf-ast3d-style';
 function injectOverlayStyle() {
-  ensureStyle(document, STYLE_ID, `
+  if (document.getElementById(STYLE_ID)) return;
+  const s = document.createElement('style');
+  s.id = STYLE_ID;
+  s.textContent = `
 .ast3d-overlay { position:absolute; inset:0; pointer-events:none; overflow:hidden; font-family:"Spline Sans Mono", ui-monospace, Consolas, monospace; }
 .ast3d-floater { position:absolute; transform:translate(-50%,-50%); font-size:13px; font-weight:500; color:#ffb648; text-shadow:0 1px 3px rgba(0,0,0,.8); white-space:nowrap; }
 /* Law §9 "Damage: edge vignette + camera kick, never a modal". These are EDGE vignettes: the
@@ -1221,7 +1223,8 @@ function injectOverlayStyle() {
   background:rgba(24,16,7,.85); border:1px solid rgba(255,182,72,.4); border-radius:3px;
   text-shadow:0 1px 3px rgba(0,0,0,.8); }
 .ast3d-conduit-fault.ast3d-conduit-fault-hard { color:#ffb648; border-color:rgba(255,98,66,.55); }
-`);
+`;
+  document.head.appendChild(s);
 }
 
 // Tiny procedural "workshop" environment baked through PMREM so the metal machines have
