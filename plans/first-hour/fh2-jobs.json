@@ -15301,7 +15301,8 @@
     ],
     "dependsOn": [
       "fh2-engine-render-post-graph-default",
-      "fh2-perf-composite-pass-merge"
+      "fh2-perf-composite-pass-merge",
+      "fh2-perf-composite-clean-bench"
     ],
     "budgetMin": 45,
     "wave": 2,
