@@ -287,6 +287,8 @@ export function shapeSteeredManeuver(steered, state) {
  * a frozen request, never touches entity transforms. Engaged/unaware ships pass through.
  */
 export function shapeAdventureSenseManeuverRequest(request, state) {
+  // CX-fh2-u-ghost-eavesdrop-F (defect 5): a brake request passes through untouched even
+  // under a spoofed/sense order — steering never overrides a hull that is braking.
   if (!request || request.brake) return request;
   const entity = entityForManeuver(state, request.entityId);
   if (!entity || !entity.pos) return request;
@@ -301,6 +303,10 @@ export function shapeAdventureSenseManeuverRequest(request, state) {
   const nextForce = { ...baseForce, forward };
   if (Object.isFrozen(request.forceLocal) || Object.isFrozen(request)) Object.freeze(nextForce);
   const next = { ...request, targetHeading: desiredHeading, forceLocal: nextForce };
+  // CX-fh2-u-ghost-eavesdrop-F (defect 5): the override's holdFire rides the shaped request
+  // so downstream consumers honour it (a spoofed/suspicious/returning hull flies cold).
+  if (override.holdFire === true) next.holdFire = true;
+  if (typeof override.mode === 'string' && override.mode) next.senseMode = override.mode;
   if (request[NORMALIZED_THRUSTER_REQUEST_FLAG] === true) {
     Object.defineProperty(next, NORMALIZED_THRUSTER_REQUEST_FLAG, { value: true });
   }

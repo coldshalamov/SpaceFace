@@ -90,6 +90,7 @@ export function seedChartShot(state, shot) {
     frontierRumors: state.world.frontierRumors,
     marketMemory: state.player && state.player.marketMemory,
     boards: state.missions && state.missions.boards,
+    ghost: state.bandRadio && state.bandRadio.ghost,
   };
   // MAPS-2 lenses: what a pilot some hours in remembers — iron prices at four markets (two with a
   // previous price, so a trend shows) and the jobs posted where they docked.
@@ -137,6 +138,33 @@ export function seedChartShot(state, shot) {
     state.entities.set(ent.id, ent);
     state.entityList.push(ent);
     seeded.push(ent.id);
+  }
+  // CX-fh2-u-ghost-eavesdrop-F: an overheard pirate pack heading for Helios Station, so the
+  // chart's tick-ringed order arrow is visible on the bench shots. Saved shape, restored on unseed.
+  const packIds = [];
+  for (const [px, pz] of [[700, 150], [820, 210]]) {
+    const ent = {
+      id: id++, alive: true, type: 'ship', team: 3, radius: 14,
+      pos: { x: px, y: 0, z: pz }, vel: { x: 24, y: 0, z: -10 }, rot: 0.4,
+      factionId: 'faction_pitborn',
+      data: { homeSectorId: SECTOR, name: 'Reaver pack', defId: 'ship_raider', [BENCH_TAG]: true, ai: { wingId: 'bench_ghost_pack', archetype: 'pirate' } },
+    };
+    state.entities.set(ent.id, ent);
+    state.entityList.push(ent);
+    seeded.push(ent.id);
+    packIds.push(ent.id);
+  }
+  state.bandRadio = state.bandRadio || {};
+  {
+    state.bandRadio.ghost = {
+      overheard: {
+        bench_ghost_pack: {
+          packId: 'bench_ghost_pack', x: 1280, z: -420, label: 'Helios Station',
+          memberIds: packIds, atS: 0, sectorId: SECTOR, holding: false, goalKind: 'travel',
+        },
+      },
+      spoofed: {}, targets: {}, spent: {},
+    };
   }
   // `route: '<sector id>'` plots a course the way ENGAGE ROUTE would find it: the game's planner.
   if (shot && shot.route && benchWorld) {
@@ -188,6 +216,7 @@ export function unseedChartShot(state) {
     state.world.frontierRumors = saved.frontierRumors;
     if (state.player) state.player.marketMemory = saved.marketMemory;
     if (state.missions) state.missions.boards = saved.boards;
+    if (state.bandRadio) state.bandRadio.ghost = saved.ghost;
     saved = null;
   }
 }

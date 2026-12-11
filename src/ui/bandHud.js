@@ -255,12 +255,33 @@ export function createBandHud(ctx, options = {}) {
     if (!tuner || tuner.root.hidden) return;
     for (const { id, row } of tuner.rows) setAttr(row, 'aria-pressed', String(id === channelId));
     tuner.off.disabled = !channelId;
-    const readyMarks = ((status && status.ghostMarks) || []).filter((m) => m && !m.spoofed);
+    const allMarks = (status && status.ghostMarks) || [];
+    const readyMarks = allMarks.filter((m) => m && !m.spoofed && !m.spent);
     if (tuner.spoof) tuner.spoof.disabled = !readyMarks.length;
     if (tuner.spoofTarget) tuner.spoofTarget.disabled = !readyMarks.length;
+    // CX-fh2-u-ghost-eavesdrop-F (defect 4): the disabled spoof verbs say why, and a cold
+    // listen in progress shows its dwell as a gear-tick meter (status text is 13px, above
+    // the 12px floor).
+    const hint = status && status.ghostHint && typeof status.ghostHint.text === 'string' ? status.ghostHint : null;
+    const frac = hint && Number.isFinite(hint.dwellFrac) ? Math.max(0, Math.min(1, hint.dwellFrac)) : 0;
+    const ticks = frac > 0 ? ` Listening ${'●'.repeat(Math.round(frac * 8))}${'○'.repeat(8 - Math.round(frac * 8))} ${Math.round(frac * 100)}%.` : '';
+    const spentMarks = allMarks.some((m) => m && m.spent);
+    const disabledReason = readyMarks.length ? ''
+      : hint ? hint.text
+        : spentMarks ? 'This pack already took your bait — overhear a fresh pack to spoof again.'
+          : 'No pack order overheard yet. Run cold beside a pack (cloak dark, no thrust or boost) to listen in.';
+    if (tuner.spoof) {
+      setAttr(tuner.spoof, 'title', disabledReason || 'Send the spoofed order to the overheard pack.');
+      setAttr(tuner.spoof, 'aria-label', disabledReason ? `Send spoof order. ${disabledReason}` : 'Send spoof order');
+    }
+    if (tuner.spoofTarget) {
+      setAttr(tuner.spoofTarget, 'title', disabledReason || 'Cycle the hazard the spoof aims at.');
+    }
     const ghostText = readyMarks.length
-      ? ` Overheard pack heading for ${readyMarks.map((m) => m.label).join(', ')}.`
-      : '';
+      ? ` Overheard pack ${readyMarks.some((m) => m.holding) ? 'holding near' : 'heading for'} ${readyMarks.map((m) => m.label).join(', ')}.`
+      : hint ? ` ${hint.text}${ticks}`
+        : spentMarks ? ' This pack already took your bait.'
+          : '';
     setText(tuner.statusNode, `${text || ''}${ghostText}`);
   }
 

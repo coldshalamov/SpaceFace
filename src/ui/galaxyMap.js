@@ -2494,6 +2494,85 @@ export function buildSystemModel(state, sectorId, options = {}) {
  *
  * @returns {{ level:'local', sectorId, player, contacts:Array }}
  */
+/**
+ * CX-fh2-u-ghost-eavesdrop-F (defect 2): overheard pack orders as chart marks. Rows come from
+ * the band:status ghostMarks the band radio publishes (options.ghostMarks), falling back to
+ * the saved ghost state on the state object. A mark lives only while its pack does: the arrow
+ * runs from the pack's live centroid to its (possibly spoofed) destination, and spent orders
+ * are cleared. Destinations are sector-local sim coords, lifted into the chart frame by the
+ * sector origin exactly like the survey's hazard/deposit points; pack positions ride the same
+ * entity frame the contacts use.
+ */
+export function ghostChartMarks(state, sectorId, overrideMarks = null) {
+  const ghost = state && state.bandRadio && state.bandRadio.ghost;
+  let rows = null;
+  if (Array.isArray(overrideMarks) && overrideMarks.length) {
+    rows = overrideMarks.map((m) => (m && typeof m === 'object' ? {
+      packId: m.packId,
+      destX: Number.isFinite(m.destX) ? m.destX : m.x,
+      destZ: Number.isFinite(m.destZ) ? m.destZ : m.z,
+      label: m.label || 'the far lane',
+      holding: m.holding === true,
+      spoofed: m.spoofed === true,
+      spent: m.spent === true,
+      memberIds: Array.isArray(m.memberIds) ? m.memberIds : [],
+    } : null)).filter(Boolean);
+  } else if (ghost && ghost.overheard && typeof ghost.overheard === 'object') {
+    rows = Object.values(ghost.overheard).filter((row) => row && row.packId).map((row) => {
+      const spoof = ghost.spoofed && ghost.spoofed[row.packId];
+      return {
+        packId: row.packId,
+        destX: spoof && Number.isFinite(spoof.x) ? spoof.x : row.x,
+        destZ: spoof && Number.isFinite(spoof.z) ? spoof.z : row.z,
+        label: row.label || 'the far lane',
+        holding: row.holding === true,
+        spoofed: !!spoof,
+        spent: !!(ghost.spent && ghost.spent[row.packId]),
+        memberIds: Array.isArray(row.memberIds) ? row.memberIds : [],
+      };
+    });
+  }
+  if (!rows || !rows.length) return [];
+  const origin = sectorGlobalOrigin(sectorId) || { x: 0, z: 0 };
+  const entities = [];
+  const seen = new Set();
+  const visit = (e) => {
+    if (!e || e.id == null || seen.has(e.id)) return;
+    seen.add(e.id);
+    entities.push(e);
+  };
+  if (state && state.entities && typeof state.entities.values === 'function') {
+    for (const e of state.entities.values()) visit(e);
+  }
+  if (Array.isArray(state && state.entityList)) for (const e of state.entityList) visit(e);
+  const marks = [];
+  for (const row of rows) {
+    if (!row.packId || row.spent) continue;
+    if (!Number.isFinite(row.destX) || !Number.isFinite(row.destZ)) continue;
+    const memberSet = new Set((row.memberIds || []).map(String));
+    let x = 0; let z = 0; let n = 0;
+    for (const e of entities) {
+      if (!e || e.alive === false || !e.pos || !Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z)) continue;
+      if (e.type !== 'ship' && e.type !== 'drone') continue;
+      const ai = e.data && e.data.ai;
+      const packId = ai && (ai.wingId != null && ai.wingId !== '' ? String(ai.wingId) : (ai.squadId != null && ai.squadId !== '' ? String(ai.squadId) : null));
+      if ((!packId || packId !== String(row.packId)) && !memberSet.has(String(e.id))) continue;
+      x += e.pos.x; z += e.pos.z; n += 1;
+    }
+    if (!n) continue; // the pack is gone: its mark is cleared with it
+    marks.push({
+      id: `ghost:${row.packId}`,
+      packId: row.packId,
+      x: x / n, z: z / n,
+      destX: origin.x + row.destX, destZ: origin.z + row.destZ,
+      label: row.label,
+      holding: row.holding === true,
+      spoofed: row.spoofed === true,
+    });
+  }
+  return marks;
+}
+
 export function buildLocalModel(state, isHostile, options = {}) {
   const player = playerEntity(state);
   const sectorId = currentSectorId(state);
@@ -2613,6 +2692,7 @@ export function buildLocalModel(state, isHostile, options = {}) {
     bearings: discoveryBearingReadouts(state, sectorId),
     rumorCorroborations: frontierRumorCorroborations(state, sectorId),
     wrecks: aftermathChartMarkers(state, sectorId),
+    ghostMarks: ghostChartMarks(state, sectorId, options.ghostMarks),
   };
 }
 
@@ -3452,6 +3532,10 @@ const LEGEND_MARKS = Object.freeze([
   {
     name: 'Last known fix',
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="7.5" stroke-dasharray="2.4 2.6"/><path d="M12 8.5l3.2 6.4H8.8z"/></svg>',
+  },
+  {
+    name: 'Overheard order',
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="15" cy="15" r="4.5"/><path d="M15 8.5v-2M15 23.5v-2M8.5 15h-2M23.5 15h-2M10.4 10.4L9 9M21 21l-1.4-1.4M19.6 10.4L21 9M9 21l1.4-1.4" stroke-linecap="round"/><path d="M3 3l7 7M6.5 10h4v-4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   },
 ]);
 
@@ -5749,6 +5833,14 @@ export const galaxyMapScreen = {
         : (typeof bus.off === 'function' ? () => bus.off(event, handler) : null);
       if (typeof disposer === 'function') this._busUnsubs.push(disposer);
     };
+    // CX-fh2-u-ghost-eavesdrop-F (defect 2): the chart's overheard-order marks ride the same
+    // band:status stream the tuner reads; a fresh payload rebuilds the local model.
+    on('band:status', (payload) => {
+      const marks = payload && Array.isArray(payload.ghostMarks) ? payload.ghostMarks : null;
+      galaxyMapScreen._ghostStatusMarks = marks;
+      galaxyMapScreen._localModelDirty = true;
+      galaxyMapScreen._wake();
+    }, { presentation: true });
     on('entity:killed', (payload) => {
       const id = payload && payload.id;
       const intel = galaxyMapScreen._localIntel;
@@ -11892,6 +11984,7 @@ _drawSystem(g, state, w, h) {
     const model = buildLocalModel(state, this._isHostile, {
       claimsSystem: this._claimsSystem(),
       intel: this._localIntel,
+      ghostMarks: this._ghostStatusMarks || null,
     });
     this._localModelCache = model;
     this._localModelCacheState = state;
@@ -12349,6 +12442,19 @@ _drawLocal(g, state, w, h) {
       if (c.kind !== 'gate' || c.foreign || c.remembered) continue;
       const base = String(c.name || 'Gate');
       localGateNameCounts.set(base, (localGateNameCounts.get(base) || 0) + 1);
+    }
+
+    // CX-fh2-u-ghost-eavesdrop-F (defect 2): overheard pack orders — a tick-ringed arrow from
+    // the pack to its overheard (or spoofed) destination, labelled at the 13px chart floor.
+    for (const mark of model.ghostMarks || []) {
+      const x1 = sx(mark.x); const y1 = sz(mark.z);
+      const x2 = sx(mark.destX); const y2 = sz(mark.destZ);
+      if (offView(x1, y1) && offView(x2, y2)) continue;
+      drawGhostOrderArrow(g, x1, y1, x2, y2, mark.spoofed === true);
+      labelCandidates.push(makeMapLabelCandidate(g, { id: `ghost:${mark.packId}`, kind: 'poi',
+        text: mark.holding ? `Overheard: holding near ${mark.label}` : `Overheard: ${mark.label}`,
+        lines: [mark.holding ? `Overheard: holding near ${mark.label}` : `Overheard: ${mark.label}`],
+        x: x2, y: y2, anchorRadius: 16, color: CHART_INK.lit(0.95), named: true }));
     }
 
     // Contacts: keyed marks of light, constant screen size. Rocks declutter off-frame silently;
@@ -12981,6 +13087,49 @@ function drawGateMark(g, x, y, angle = 0) {
   g.beginPath(); g.arc(0, 0, 9, 0.55, Math.PI - 0.55); g.stroke();
   g.beginPath(); g.arc(0, 0, 9, Math.PI + 0.55, Math.PI * 2 - 0.55); g.stroke();
   g.beginPath(); g.moveTo(-4, 0); g.lineTo(4, 0); g.stroke();
+  g.restore();
+}
+
+/** CX-fh2-u-ghost-eavesdrop-F: neon-clockwork order arrow — dashed flight line from the pack,
+ *  an arrowhead at the destination, and a tick-ringed circle standing on the destination. */
+function drawGhostOrderArrow(g, x1, y1, x2, y2, spoofed) {
+  const dx = x2 - x1; const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  if (!(len > 4)) return;
+  const ux = dx / len; const uy = dy / len;
+  const color = spoofed ? 'rgba(255, 96, 64, 0.92)' : CHART_INK.lit(0.92);
+  g.save();
+  g.strokeStyle = color;
+  g.fillStyle = color;
+  g.lineWidth = 1.6;
+  g.lineCap = 'round';
+  g.setLineDash([5, 4]);
+  g.beginPath();
+  g.moveTo(x1 + ux * 10, y1 + uy * 10);
+  g.lineTo(x2 - ux * 16, y2 - uy * 16);
+  g.stroke();
+  g.setLineDash([]);
+  // Arrowhead at the destination, pointing along the order.
+  const hx = x2 - uy * 5; const hy = y2 + ux * 5;
+  g.beginPath();
+  g.moveTo(x2, y2);
+  g.lineTo(hx - ux * 10, hy - uy * 10);
+  g.lineTo(hx + ux * 10, hy + uy * 10);
+  g.closePath();
+  g.fill();
+  // Tick-ringed circle on the destination.
+  g.lineWidth = 1.4;
+  g.beginPath();
+  g.arc(x2, y2, 9, 0, Math.PI * 2);
+  g.stroke();
+  g.beginPath();
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2;
+    const ca = Math.cos(a); const sa = Math.sin(a);
+    g.moveTo(x2 + ca * 11, y2 + sa * 11);
+    g.lineTo(x2 + ca * 14.5, y2 + sa * 14.5);
+  }
+  g.stroke();
   g.restore();
 }
 

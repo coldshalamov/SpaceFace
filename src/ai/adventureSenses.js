@@ -268,6 +268,13 @@ export function packIdForEntity(entity) {
  * another sector is stale and reads as no order. Pure read, never advances the machine.
  */
 export function spoofedOrderFor(state, entity) {
+  // CX-fh2-u-ghost-eavesdrop-F (defect 6): a friendly/lawful/protected hull never takes a
+  // spoofed order, even if a stale row names its pack.
+  if (!isAdventureSensesActive(state, entity)) return null;
+  if (entity.data && entity.data.ai && entity.data.ai.lawful) return null;
+  const playerEnt = state && state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(state.playerId) : null;
+  if (playerEnt && entity.team != null && playerEnt.team != null && entity.team === playerEnt.team) return null;
   const packId = packIdForEntity(entity);
   if (!packId) return null;
   const ghost = state && state.bandRadio && state.bandRadio.ghost;
