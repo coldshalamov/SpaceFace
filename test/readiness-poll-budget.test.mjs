@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { compileScenePipelinesForRenderTarget } from '../src/render/bloom.js';
+import { compileScenePipelinesForRenderTarget } from '../src/render/pipelineReadiness.js';
 import { assertCompleteAppearanceAdmission } from '../src/render/renderer.js';
 
 function fakeRenderer({ count, isReady, contextLost = () => false }) {

@@ -1,6 +1,6 @@
 // Grep guard: the title scheduler and the title-time blocks of main.js / uiRoot.js never read a
 // program's link status, a shader parameter, or pixels, and never call warmupStage. Readiness is
-// COMPLETION_STATUS through bloom.js isReady(), which is allow-listed because it reads LINK_STATUS
+// COMPLETION_STATUS through pipelineReadiness.js isReady(), which is allow-listed because it reads LINK_STATUS
 // only after the completion flag is true. A green guard is not proof the title never blocks; the
 // T4 run is. This guard only scans the files the title path owns.
 import test from 'node:test';

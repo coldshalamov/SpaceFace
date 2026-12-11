@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HalfFloatType, OneFactor, PerspectiveCamera, Scene, UnsignedInt101111Type } from 'three';
 import { RETRY_WORLD_DRAW, SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
-import { BLOOM_DOWNSAMPLE_FRAG, BLOOM_UPSAMPLE_FRAG } from '../src/render/bloom.js';
+import { BLOOM_DOWNSAMPLE_FRAG, BLOOM_UPSAMPLE_FRAG } from '../src/render/post/postPresentation.js';
 
 function fixture({ ao, shadows, fail = false } = {}) {
   const events = [];

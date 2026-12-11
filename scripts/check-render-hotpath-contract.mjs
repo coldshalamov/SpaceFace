@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const RENDERER = join(ROOT, 'src', 'render', 'renderer.js');
-const BLOOM = join(ROOT, 'src', 'render', 'bloom.js');
+const BLOOM = join(ROOT, 'src', 'render', 'post', 'spaceRenderGraph.js');
 const RENDER_GRAPH = join(ROOT, 'src', 'render', 'post', 'spaceRenderGraph.js');
 const POST_TELEMETRY = join(ROOT, 'src', 'render', 'postTelemetry.js');
 const PROBE = join(ROOT, 'scripts', 'probe-performance-profile.mjs');

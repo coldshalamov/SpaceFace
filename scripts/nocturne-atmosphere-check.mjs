@@ -158,7 +158,7 @@ const server = createGameServer({ root: ROOT, devDiagnostics: false, extraRoutes
 }, { test: (_method, url) => url === '/favicon.ico', handle(_req, res) { res.writeHead(204); res.end(); } }] });
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const sourcePaths=['src/render/nocturne/atmosphere.js','src/render/bloom.js','src/render/post/spaceRenderGraph.js',
+const sourcePaths=['src/render/nocturne/atmosphere.js','src/render/pipelineReadiness.js', 'src/render/post/postPresentation.js','src/render/post/spaceRenderGraph.js',
   'src/render/look.js','src/data/lookMoods.js','vendor/three.module.js','vendor/three.core.js','scripts/nocturne-atmosphere-check.mjs'];
 async function sourceHashes() {
   const hashes={};for(const relative of sourcePaths)hashes[relative]=hash(await readFile(path.join(ROOT,relative)));

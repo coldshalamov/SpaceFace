@@ -6,7 +6,7 @@
 //
 // A mood is a flat bag of numbers. Every global stage that shapes the picture reads it:
 //   surface  -> src/render/illustratedSurface.js   (how every lit hull answers light)
-//   post     -> src/render/bloom.js                 (grade, contrast, ink, bloom colour, vignette)
+//   post     -> src/render/pipelineReadiness.js                 (grade, contrast, ink, bloom colour, vignette)
 //   rig      -> src/render/renderer.js              (key / rim / fill / ambient colours)
 // The runtime owner is src/render/look.js: it lerps between moods on sector change and writes
 // the shared shader uniforms. Nothing else in the renderer hardcodes a look constant.

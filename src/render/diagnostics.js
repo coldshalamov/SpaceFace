@@ -12,7 +12,7 @@
 // WHY "after the draw, once per frame" is load-bearing:
 //   renderer.info.render.{calls,triangles,points,lines} are PER-render() counters. By default
 //   info.autoReset === true, so they zero at the START of every renderer.render() call. The bloom
-//   path (bloom.js) issues several render() calls per frame — one scene render plus a pyramid of
+//   path (pipelineReadiness.js) issues several render() calls per frame — one scene render plus a pyramid of
 //   fullscreen downsample/upsample blits — so a naive read would see only the LAST pass (~1 draw
 //   call) instead of the true frame total. installDiagnostics sets renderer.info.autoReset = false
 //   and update() calls renderer.info.reset() at the END of each sample, so calls/triangles

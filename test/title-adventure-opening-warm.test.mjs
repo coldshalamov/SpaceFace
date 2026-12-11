@@ -7,7 +7,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createTitleDwellRunner } from '../src/core/titleDwellRunner.js';
-import { compileScenePipelinesForRenderTarget } from '../src/render/bloom.js';
+import { compileScenePipelinesForRenderTarget } from '../src/render/pipelineReadiness.js';
 import { registerTitleWarmLanes } from '../src/render/titlePipelineWarm.js';
 import * as precompile from '../src/render/precompile.js';
 import * as compileModule from '../src/render/compilePipelinesSafely.js';

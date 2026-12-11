@@ -16,7 +16,7 @@ const tests = [
 const sourceFiles = [
   ...readdirSync(path.join(root, 'src/render/nocturne')).filter(name => name.endsWith('.js')).map(name => `src/render/nocturne/${name}`),
   'src/data/nocturneLighting.js', 'src/data/lookMoods.js', 'src/render/renderer.js',
-  'src/render/illustratedSurface.js', 'src/render/bloom.js', 'src/render/post/spaceRenderGraph.js',
+  'src/render/illustratedSurface.js', 'src/render/pipelineReadiness.js', 'src/render/post/postPresentation.js', 'src/render/post/spaceRenderGraph.js',
   'src/render/residencyManager.js', 'src/render/vfx.js', 'src/render/weapons/weaponLights.js',
   ...tests.map(name => `test/${name}.test.mjs`),
 ];

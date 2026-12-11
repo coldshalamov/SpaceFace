@@ -299,7 +299,7 @@ function inspectBackendReadiness() {
   const upgrade = read('src/render/authoredUpgradePolicy.js') || '';
   const lod = read('src/render/wholeShipLodPolicy.js') || '';
   const canon = read('src/render/programCanon.js') || '';
-  const bloom = read('src/render/bloom.js') || '';
+  const bloom = read('src/render/pipelineReadiness.js') || '';
   const dedupe = read('src/render/imageSourceDedupe.js') || '';
   const embeddedKtx2 = read('src/render/embeddedKtx2Textures.js') || '';
   const precompile = read('src/render/precompile.js') || '';

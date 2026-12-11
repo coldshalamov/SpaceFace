@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { render, runWebGlContextRestoreRebuild, disposeObjectNode, disposeRendererOwnedResources } from '../src/render/renderer.js';
-import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
+import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible } from '../src/render/focusPausePlate.js';
 import {
   createPackageDetachManifest,

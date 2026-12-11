@@ -222,7 +222,7 @@ test('the bench files mount the production owners, not a second VFX renderer', (
     '../../src/render/combat/persistentBeams.js',
     '../../src/render/shipMicroMotion.js',
     '../../src/render/shipPitchPresentation.js',
-    '../../src/render/bloom.js',
+    '../../src/render/pipelineReadiness.js',
     '../../src/render/assetLoader.js',
     '../../src/render/weapons/shieldBubblePresentation.js',
     '../../src/render/ships/shipKit.js',

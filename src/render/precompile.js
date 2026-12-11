@@ -48,7 +48,7 @@ export { visiblePointLightBudget };
 import { waitForRockSurfaceLibraryReady } from './rockSurfaceLibrary.js';
 import { opticCellBodyMaterial } from './opticCellPresentation.js';
 import { compileScenePipelinesSafely } from './compilePipelinesSafely.js';
-import { compileScenePipelinesForRenderTarget } from './bloom.js';
+import { compileScenePipelinesForRenderTarget } from './pipelineReadiness.js';
 import { noteShadowCensusLightMutation } from './residencyManager.js';
 import { beginRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { nocturneForScene } from './nocturne/bridge.js';
@@ -359,7 +359,7 @@ export function* syncVisiblePointLightBudgetSteps(scene, video, nodesPerSlice = 
  * Warm the linear working-space program variants alongside the screen-target compile above.
  * Three keys every program on the active target's output color space: a null target compiles
  * the sRGB screen variants, while any bound HDR/graph target compiles the linear working-space
- * variants the live scene actually draws into (bloom.js keeps every RT texture linear). Without
+ * variants the live scene actually draws into (pipelineReadiness.js keeps every RT texture linear). Without
  * this second compile the first live draw of each staged material links synchronously on the
  * driver — the first-sector pop-in/hitch the trail-instancing WebGL pin guards against.
  * The scratch target is never drawn into; only its (linear) working-space key matters.

@@ -85,7 +85,7 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 }, deviceScaleFactor: 1.25 });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => { if (report.errors.length < 20) report.errors.push(String(e.message || e).slice(0, 300)); });
-  // First-use stalls name themselves: bloom.js warns "[GPU brick] bloomScene N ms {owners,newPrograms}".
+  // First-use stalls name themselves: pipelineReadiness.js warns "[GPU brick] bloomScene N ms {owners,newPrograms}".
   report.bricks = [];
   page.on('console', (m) => { const t = m.text(); if (/GPU brick|in-frame link|first-use|late admission/i.test(t) && report.bricks.length < 40) report.bricks.push({ at: Date.now(), text: t.slice(0, 1500) }); });
   await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch {} });

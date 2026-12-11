@@ -8,7 +8,7 @@ import {
   compileScenePipelinesForRenderTarget,
   
   warmScenePipelinesForRenderTarget,
-} from '../src/render/bloom.js';
+} from '../src/render/pipelineReadiness.js';
 import {
   createGpuResidencyAdmissionTracker,
   createPipelineAdmissionTracker,

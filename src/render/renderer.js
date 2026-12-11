@@ -177,10 +177,8 @@ import {
   retireScenePipelineReadinessPrograms,
   scenePipelineReadinessBatchOpen,
   warmScenePipelinesForRenderTarget,
-  DEFAULT_BLOOM_STRENGTH,
-  resolveAuthoredSectorPost,
-  resolveEffectiveSectorPost,
-} from './bloom.js';
+} from './pipelineReadiness.js';
+import { DEFAULT_BLOOM_STRENGTH, resolveAuthoredSectorPost, resolveEffectiveSectorPost } from './post/postPresentation.js';
 import { SpaceRenderGraph } from './post/spaceRenderGraph.js';
 import { createDrawCensus, isDrawCensusQueryArmed } from './frameStats.js';
 import { FLIGHT_READY_ROLE } from './flightReadySet.js';
@@ -9598,10 +9596,10 @@ export const render = {
     } catch (_) {
       this._opaqueBatchSupported = false;
     }
-    // ACES on the renderer covers the DIRECT-to-canvas draws; bloom.js's composite covers the bloom
+    // ACES on the renderer covers the DIRECT-to-canvas draws; post/spaceRenderGraph.js's composite covers the bloom
     // path. Both are needed and they do not overlap, which is the fix for a real divergence:
     //
-    // bloom.js moved ACES into its composite shader, and its own COLOR-MANAGEMENT INVARIANT (bloom.js
+    // post/spaceRenderGraph.js moved ACES into its composite shader, and its own COLOR-MANAGEMENT INVARIANT (post/spaceRenderGraph.js
     // ~line 27) predicted exactly what would go wrong — "if you later set renderer.toneMapping,
     // three renders to render targets with NoToneMapping regardless, so rtScene would be un-tonemapped
     // while the bloom-off path tonemaps — they'd diverge. At that point tone-mapping must move INTO

@@ -82,7 +82,7 @@ export const LEAN_LINKED_COMPILE_RESULT = Object.freeze({ ok: true, linked: true
  * stamping, shadow-depth admission); only the colour program compile is skipped. The draw guard
  * still checks every draw of a body that has no C1 draw proof yet.
  *
- * Needs the guard's variant resolver (bloom.js installs renderer.__sfLeanResolveVariant); without
+ * Needs the guard's variant resolver (pipelineReadiness.js installs renderer.__sfLeanResolveVariant); without
  * it nothing is proven.
  */
 export function leanSubjectProgramsLinked(subject, renderer, kind) {

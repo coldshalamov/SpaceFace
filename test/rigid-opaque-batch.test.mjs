@@ -12,7 +12,7 @@ import {
   retireDisposedRigidOpaqueBatchBeforeSceneDraw,
 } from '../src/render/rigidOpaqueBatch.js';
 import { touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
-import { warmScenePipelinesForRenderTarget } from '../src/render/bloom.js';
+import { warmScenePipelinesForRenderTarget } from '../src/render/pipelineReadiness.js';
 import { createShadowDepthStagingSession } from '../src/render/residencyManager.js';
 import {
   createFoundryStoredLight, FOUNDRY_BODY_LIGHT_PROGRAM, makeFoundryBodyLightMaterial,

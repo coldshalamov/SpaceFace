@@ -4,7 +4,7 @@
 //
 //   programs      every shader program created after the first playable frame, with the object,
 //                 scene root and material that own it, and whether it was created inside a presented
-//                 scene pass (globalThis.__SF_LIVE_PROGRAMS__, src/render/bloom.js)
+//                 scene pass (globalThis.__SF_LIVE_PROGRAMS__, src/render/pipelineReadiness.js)
 //   tasks         every background task over 4 ms, by the file:line that armed it
 //                 (globalThis.__SF_BG_TASKS__, src/render/compilePresentSlice.js)
 //   long frames   long-animation-frame entries over 50 ms while the world was live, with scripts

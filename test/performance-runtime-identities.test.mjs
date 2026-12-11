@@ -154,7 +154,7 @@ test('disabled attribution hot paths reuse caller storage and branch before deta
 
   const [renderer, bloom, partsLibrary] = await Promise.all([
     readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8'),
-    readFile(new URL('../src/render/bloom.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/render/post/spaceRenderGraph.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8'),
   ]);
   assert.match(renderer, /const t0 = useCpu \? performance\.now\(\) : 0/);

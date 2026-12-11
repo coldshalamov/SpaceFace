@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import {
   DEFAULT_POST_PRESENTATION,
   resolvePostPresentation,
-} from '../src/render/bloom.js';
+} from '../src/render/post/postPresentation.js';
 
 const require = createRequire(import.meta.url);
 const { createGameServer } = require('../scripts/lib/gameServer.cjs');

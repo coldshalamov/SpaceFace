@@ -11173,7 +11173,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
   try {
     const counters = options.counters || null;
     await enqueueGeometryResidencyBatches(renderer, async () => {
-      const compiler = typeof renderer.compileAsync === 'function' ? await import('./bloom.js') : null;
+      const compiler = typeof renderer.compileAsync === 'function' ? await import('./pipelineReadiness.js') : null;
       for (let index = 0; index < batches.length; index++) {
         const batch = batches[index];
         if (!submitSerial && paceQueue) await paceQueue();

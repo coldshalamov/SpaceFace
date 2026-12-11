@@ -49,7 +49,7 @@ export const BASE_ALLOW = {
   'asteroidInstancePool.js': { wall: TELEMETRY },
   'asteroidInteriorPreview.js': { wall: 'dev-only asteroid interior lab, never on the player route' },
   'authoredMotion.js': { wall: 'warn-storm heartbeat; the clip clock is the WorldFrame' },
-  'bloom.js': { wall: 'frame-cost telemetry; film grain index is a screen-space post effect' },
+  'pipelineReadiness.js': { wall: 'frame-cost telemetry; film grain index is a screen-space post effect' },
   'characters/ruckusModel.js': { wall: TELEMETRY },
   'compilePresentSlice.js': { wall: TELEMETRY },
   'decodeTasks.js': { wall: TELEMETRY },

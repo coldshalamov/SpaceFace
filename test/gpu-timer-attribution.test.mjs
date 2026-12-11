@@ -241,7 +241,7 @@ test('bounded drain reports and terminates an unavailable delayed result', async
 test('renderer and bloom end only the query instance whose begin succeeded', async () => {
   const [renderer, bloom] = await Promise.all([
     readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8'),
-    readFile(new URL('../src/render/bloom.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/render/post/spaceRenderGraph.js', import.meta.url), 'utf8'),
   ]);
   assert.match(renderer, /const gpuQueryBegan = gpuTimingPolicy === 'frame-total' && gpu\.begin\('drawPreparedFrame', gpuOrigin\)/);
   assert.match(renderer, /if \(gpuQueryBegan\) gpu\.end\(\)/);

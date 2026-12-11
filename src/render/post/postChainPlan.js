@@ -7,7 +7,7 @@
 // at load from the preset and re-resolved only when the preset itself changes (a settings switch,
 // never frame time). Unknown ids get Balanced (medium), matching qualityTierForPreset's fallback.
 //
-// Consumed by src/render/bloom.js (pyramid first-level divisor, distortion divisor, scene-sample
+// Consumed by src/render/pipelineReadiness.js (pyramid first-level divisor, distortion divisor, scene-sample
 // clamp, atmosphere scale cap) — search POST_CHAIN_BY_PRESET / planForPreset for the call sites.
 import { postChainSizingForPreset } from '../../core/videoSettingsDefaults.js';
 

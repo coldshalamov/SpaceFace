@@ -2,7 +2,7 @@
 // objects attached to verified GLB sockets; it never writes simulation state or authored materials.
 
 import * as THREE from 'three';
-import { recordMountedRootForUnreadyScan } from './bloom.js';
+import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
 import { impairedDutyCycle, worldSiteConditionForStatus } from '../presentation/worldSiteDamageStates.js';
 
 const TAU = Math.PI * 2;

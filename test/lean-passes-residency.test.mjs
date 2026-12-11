@@ -7,7 +7,7 @@ import * as THREE from 'three';
 
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { SECTORS } from '../src/data/sectors.js';
-import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
+import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 import {
   LEAN_PASS_OFFSCREEN,
   LEAN_PASS_SCREEN,

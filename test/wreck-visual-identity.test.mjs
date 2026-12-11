@@ -8,7 +8,7 @@ import {
   materializeBoundaryResolvingMarker,
   setBoundaryStandInResolver,
 } from '../src/render/visualOverrides.js';
-import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
+import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 import { preloadAuthoredPartLibrary, residentAuthoredRecordForFile } from '../src/render/partsLibrary.js';
 import { syncResolvingMarker } from '../src/render/renderer.js';
 import { createResidencyManager, stampGeometryGpuResident } from '../src/render/residencyManager.js';

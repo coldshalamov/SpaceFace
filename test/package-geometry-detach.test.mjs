@@ -21,7 +21,7 @@ import {
   createRenderPackageLoader,
   fetchVerifiedRenderResources,
 } from '../src/render/renderPackageLoader.js';
-import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
+import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 import { admitOpeningUnitsAcrossSlices, touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
 import { hasUnresidentGeometry, prepareStartupGeometryResidency } from '../src/render/residencyManager.js';
 import { preparePreviewDetachedPayloads } from '../src/ui/shipPreviewMount.js';
@@ -946,7 +946,7 @@ test('source pins: every remaining F2 gate/detach/ledger call site exists verbat
   assert.match(asteroid, /detachedGeometryUploadPending\(geometry, renderer\)/);
   assert.match(asteroid, /armGeometryGpuResidentLedger\(drawable\);/);
   assert.match(asteroid, /dropGeometryGpuResidencyLedger\(renderer\);/);
-  const bloom = read('src/render/bloom.js');
+  const bloom = read('src/render/pipelineReadiness.js');
   assert.match(bloom, /preparePresentedDraw\(renderer, geometry, material\)/);
   assert.match(bloom, /const orientationHold = orientationDetachedHoldActive\(renderer\)/);
   assert.match(bloom, /orientationHoldHidesDrawable\(renderer, object\)/);

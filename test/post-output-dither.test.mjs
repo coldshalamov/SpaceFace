@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { POST_DITHER_LSB, SPACE_POST_PRESENTATION_GLSL } from '../src/render/bloom.js';
+import { POST_DITHER_LSB, SPACE_POST_PRESENTATION_GLSL } from '../src/render/post/postPresentation.js';
 
 const GLSL = SPACE_POST_PRESENTATION_GLSL;
 const fract = (v) => v - Math.floor(v);

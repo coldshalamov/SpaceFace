@@ -200,7 +200,7 @@ test('controller command is wired and restoration is failure-atomic', async () =
     readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/render/vfx.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/render/engineTrailSurfaces.js', import.meta.url), 'utf8'),
-    readFile(new URL('../src/render/bloom.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8'),
   ]);
   assert.equal(pkg.scripts['check:perf:attribution'], 'node scripts/check-performance-attribution.mjs');
   for (const route of ATTRIBUTION_ROUTE_TAGS) assert.match(commandSource + probeSource, new RegExp(route));

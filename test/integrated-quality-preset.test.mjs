@@ -18,7 +18,7 @@ import {
   qualityTierForPreset,
   shouldSuggestIntegratedPreset,
 } from '../src/core/videoSettingsDefaults.js';
-import { resolveEffectiveSectorPost as resolvePost } from '../src/render/bloom.js';
+import { resolveEffectiveSectorPost as resolvePost } from '../src/render/post/postPresentation.js';
 
 const SEED = 8694;
 

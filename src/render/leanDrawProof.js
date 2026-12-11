@@ -1,6 +1,6 @@
 // LEAN PASSES, step C1: prove a drawable once, then draw it plainly.
 //
-// The presented draw guard (bloom.js unreadyDrawGuard) re-asks every frame, for every draw, the
+// The presented draw guard (pipelineReadiness.js unreadyDrawGuard) re-asks every frame, for every draw, the
 // same questions: is the geometry on the GPU, are its maps sampleable, is its program linked for
 // this pass. For a body whose answers cannot change between frames that is ~65 us of JS per draw
 // spent re-proving a fact. This module answers the questions ONCE per object and stamps the

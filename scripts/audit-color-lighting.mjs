@@ -88,7 +88,7 @@ function check(name, ok, detail = '') {
 }
 // 5. Bloom defaults unchanged (threshold 1.0, strength 0.40 — owner bloom discipline 2026-10-27).
 {
-  const bloom = read('src/render/bloom.js');
+  const bloom = read('src/render/post/postPresentation.js');
   check('bloom threshold 1.0', /let threshold = 1\.0;/.test(bloom));
   check('bloom strength 0.40', /DEFAULT_BLOOM_STRENGTH\s*=\s*0\.40/.test(bloom));
 }

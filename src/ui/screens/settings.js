@@ -23,7 +23,7 @@ import { reelRebindText } from '../../systems/masslineInputGrammar.js';
 import { listUserMods, userContentDirLabel } from '../../data/userContent.js';
 import { MASSLINE_BINDING_PROFILE_SPACE } from '../../core/graphicsProfileBootstrap.js';
 import { POWER_LEGACY_ACTIONS } from '../../systems/powerVerbs.js';
-import { DEFAULT_BLOOM_STRENGTH } from '../../render/bloom.js';
+import { DEFAULT_BLOOM_STRENGTH } from '../../render/post/postPresentation.js';
 import { normalizeWorldResolution } from '../../core/videoSettingsDefaults.js';
 import { createGameState } from '../../core/gameState.js';
 import {

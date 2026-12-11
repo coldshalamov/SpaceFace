@@ -534,7 +534,7 @@ export function createShipPreviewMount(canvas, opts) {
   renderer.setSize(W, H, false);
   renderer.setClearColor(useDock ? 0x0a0908 : 0x000000, useDock ? 1 : 0);
   // Match flight: the one tone curve wherever a hull is drawn is Khronos PBR Neutral (the curve
-  // bloom.js's composite runs) at flight's base exposure, so paint keeps its hue into the
+  // pipelineReadiness.js's composite runs) at flight's base exposure, so paint keeps its hue into the
   // highlights and a hull reads the same on this pad as it does in flight.
   if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
   if ('toneMapping' in renderer) {

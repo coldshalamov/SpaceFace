@@ -24,7 +24,7 @@
 // PURE RENDER-ONLY PRESENTATION: Never alters physics positions/radii, zero per-frame garbage.
 
 import * as THREE from 'three';
-import { recordMountedRootForUnreadyScan } from './bloom.js';
+import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
 
 import { invalidateAsteroidInstancePool, registerAsteroidBaseLeaf, releaseAsteroidInstancesForEntity } from './asteroidInstancePool.js';
 import { syncOpticCellSkin } from './opticCellPresentation.js';

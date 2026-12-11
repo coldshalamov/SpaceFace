@@ -9,7 +9,7 @@ import {
   contrastShapedSquared,
   
   sampleContrastLutData,
-} from '../src/render/bloom.js';
+} from '../src/render/post/postPresentation.js';
 import { LOOK_POST_UNIFORMS } from '../src/render/look.js';
 import { LOOK_MOODS, resolveLookMood } from '../src/data/lookMoods.js';
 

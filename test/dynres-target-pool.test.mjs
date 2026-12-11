@@ -14,7 +14,7 @@ import {
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const RENDERER_SRC = readFileSync(join(ROOT, 'src/render/renderer.js'), 'utf8');
-const BLOOM_SRC = readFileSync(join(ROOT, 'src/render/bloom.js'), 'utf8');
+const BLOOM_SRC = readFileSync(join(ROOT, 'src/render/post/spaceRenderGraph.js'), 'utf8');
 
 function rendererHarness() {
   const events = [];

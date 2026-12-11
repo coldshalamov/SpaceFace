@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {
   createAsteroidInstancePool, disposeAsteroidInstancePool, registerAsteroidBaseLeaf, syncAsteroidInstancePool,
 } from '../src/render/asteroidInstancePool.js';
-import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
+import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 import { render } from '../src/render/renderer.js';
 import { createSnapshotFence, packPresentationWorldToFence } from '../src/render/snapshotFence.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';

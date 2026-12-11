@@ -4,7 +4,7 @@
 // change is a lerp of numbers written into those objects — no recompile, no material walk, no
 // per-frame allocation. Consumers attach the SAME objects:
 //   illustratedSurface.js : Object.assign(shader.uniforms, LOOK_SURFACE_UNIFORMS)
-//   bloom.js / spaceRenderGraph.js : { ...LOOK_POST_UNIFORMS } in the composite material
+//   pipelineReadiness.js / spaceRenderGraph.js : { ...LOOK_POST_UNIFORMS } in the composite material
 import { Vector3 } from 'three';
 import { DEFAULT_LOOK_MOOD, FOUNDRY_LIGHT, resolveLookMood } from '../data/lookMoods.js';
 import { resolveBackgroundComposition } from '../data/sectorVisualProfiles.js';

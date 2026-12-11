@@ -85,7 +85,7 @@ test('P4: source ramps in over .15 s and release emits only a .2 s light pulse',
 });
 
 test('P4: existing post hook samples scene colour and existing cook warms the refraction program',()=>{
-  const bloom=readFileSync(new URL('../src/render/bloom.js',import.meta.url),'utf8');
+  const bloom=readFileSync(new URL('../src/render/post/spaceRenderGraph.js',import.meta.url),'utf8');
   const graph=readFileSync(new URL('../src/render/post/spaceRenderGraph.js',import.meta.url),'utf8');
   const cook=readFileSync(new URL('../src/render/vfx.js',import.meta.url),'utf8');
   assert.match(bloom,/attachDistortionProducers/);assert.match(bloom,/sceneUv \+ distortion.xy/);

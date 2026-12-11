@@ -38,7 +38,7 @@
 
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
-import { recordMountedRootForUnreadyScan } from './bloom.js';
+import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
 import { CRUSHER_CYCLE, crusherPhase, SHUTTER_CYCLE, shutterPhase } from '../data/arenaModuleLibrary.js';
 import { CINDER_ARENA_ID, stepCinderMachinery } from '../systems/cinderSluiceArena.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';

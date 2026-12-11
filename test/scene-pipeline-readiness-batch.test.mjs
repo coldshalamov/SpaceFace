@@ -7,7 +7,7 @@ import {
   compileScenePipelinesForRenderTarget,
   programWrapperDead,
   retireScenePipelineReadinessPrograms,
-} from '../src/render/bloom.js';
+} from '../src/render/pipelineReadiness.js';
 import { createPipelineAdmissionTracker } from '../src/render/pipelineReadiness.js';
 
 test('separate admission issues restore target before overlapping their own shared-material variants', async () => {

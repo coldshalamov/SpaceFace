@@ -445,7 +445,7 @@ function checkLinkStatus(program, context) {
     if (typeof gl.isContextLost === 'function' && gl.isContextLost()) return;
     // A handle orphaned by context loss (the new context recreates it lazily on the
     // next acquire) reads as GL_INVALID_VALUE on ANGLE when queried. isProgram()
-    // answers false for that dead handle without raising — same check bloom.js's
+    // answers false for that dead handle without raising — same check pipelineReadiness.js's
     // readiness wait uses for handles released under it. The call is a synchronous
     // round trip to the GPU process, so it only runs for a wrapper that could carry
     // a stale handle — one guarded before the last context loss.

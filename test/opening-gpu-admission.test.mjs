@@ -25,7 +25,7 @@ import {
 } from '../src/render/packageCpuDetach.js';
 import { openingCompileIssueKey } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { revealSubjectForCompile, revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
-import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget } from '../src/render/bloom.js';
+import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget } from '../src/render/pipelineReadiness.js';
 
 test('loading color batches share lighting setup while preserving exact leaf order and ownership', () => {
   const scene = new THREE.Scene();
@@ -584,7 +584,7 @@ test('an exact-target touch restores a foreign subject to its original child ind
 test('an exact-target touch draws a frustum-cullable subject and restores the flag', () => {
   // The touch exists to link the subject's program on the exact target — a subject outside the
   // camera frustum (a parked detached root at its pre-commit pose) would be culled and stay
-  // cold. Same contract bloom.js and compilePresentSlice.js already keep for their warm draws.
+  // cold. Same contract pipelineReadiness.js and compilePresentSlice.js already keep for their warm draws.
   const scene = new THREE.Scene();
   const holder = new THREE.Group();
   const subject = new THREE.Group();

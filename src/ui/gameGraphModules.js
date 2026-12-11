@@ -861,7 +861,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/frameStats.js",
   "../render/nocturne/atmosphere.js",
   "../render/post/postChainPlan.js",
-  "../render/bloom.js",
+  "../render/post/postPresentation.js",
   "../render/compilePipelinesSafely.js",
   "../render/liveSceneCook.js",
   "../render/windowCanvasParking.js",

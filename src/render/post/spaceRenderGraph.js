@@ -28,7 +28,7 @@ import {
   resolveEffectiveSectorPost,
   resolvePostSceneSampleCount,
   SPACE_POST_PRESENTATION_GLSL,
-} from '../bloom.js';
+} from './postPresentation.js';
 import { CAS_FRAG, CAS_SHARPNESS, FXAA_EDGE_THRESHOLD, FXAA_SUBPIXEL, applyCasSetup, casSupportsScaling, createCasUniforms, resolveFxaaActive } from '../cas.js';
 import { planForPreset } from './postChainPlan.js';
 import { recordPostRenderTargetAllocation } from '../postTelemetry.js';

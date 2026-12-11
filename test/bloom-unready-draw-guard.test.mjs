@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { WebGLPrograms } from 'three/src/renderers/webgl/WebGLPrograms.js';
 import { spacefaceSelectedProgramDeferred } from '../vendor/three.module.js';
 
-import { createUnreadyDrawableGuard, programWrapperDead, rebindUnreadyDrawableGuardContext } from '../src/render/bloom.js';
+import { createUnreadyDrawableGuard, programWrapperDead, rebindUnreadyDrawableGuardContext } from '../src/render/pipelineReadiness.js';
 import { createResidencyManager, RESIDENCY_INLINE_UPLOAD_BYTES, stampGeometryGpuResident, stampInstanceResidency } from '../src/render/residencyManager.js';
 import { bumpPackageDetachSerial, packageDetachSerialNow } from '../src/render/imageSourceDedupe.js';
 import {

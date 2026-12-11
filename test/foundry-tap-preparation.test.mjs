@@ -6,7 +6,7 @@ import {
 } from '../src/render/foundryTapPreparation.js';
 import { touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
 import { openingPreparedLeafKey } from '../src/render/runtime/openingAdmissionPlanning.js';
-import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
+import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 import { stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import {
   createPackageDetachManifest, detachPackageGeometry, detachedGeometryUploadPending,

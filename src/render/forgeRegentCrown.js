@@ -25,7 +25,7 @@
 // pulse to a steady glow. No per-frame allocations; deterministic seeded plate variation.
 
 import * as THREE from 'three';
-import { recordMountedRootForUnreadyScan } from './bloom.js';
+import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
 import { WORKS_FURNACE_HEAT } from './industrialMaterialFamilies.js';
 
 const CROWN_KIND = 'forge_crown';

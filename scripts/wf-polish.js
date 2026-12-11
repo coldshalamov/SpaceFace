@@ -22,7 +22,7 @@ const tasks = [
     - ASTEROIDS: stronger noise displacement + per-type tint/roughness (read data.typeId), a few crystal/metal variants. STATIONS: bigger greebled structures with rings, modules, blinking emissive lights. PICKUPS: glowing spinning gems by commodity color. PROJECTILES: bright tracers. Add subtle per-entity material variety. Keep it performant (cache geometries/materials/textures by key; don't allocate per-frame).
     - Build must never throw for any entity type (fallback to a simple mesh). node --check clean.`,
   },
-  { key: 'vfx-bloom', file: 'src/render/vfx.js + src/render/bloom.js (new)', spec: '10-art-vfx-direction-three-js-primitives-only.md', prompt:
+  { key: 'vfx-bloom', file: 'src/render/vfx.js + src/render/pipelineReadiness.js (new)', spec: '10-art-vfx-direction-three-js-primitives-only.md', prompt:
     `Two things. (1) Enrich src/render/vfx.js (keep \`export const vfx = { name:'vfx', init(ctx), update(frameDt) }\`): punchier explosions (multi-layer flash + shockwave ring + sparks + smoke), engine thrust trails, weapon muzzle flashes + impact sparks, shield-hit fresnel ripples, mining beam sparks, and a warp/jump streak — all pooled, additive, cosmetic Math.random allowed. Subscribe to the same events it already uses (combat:fire, projectile:hit, combat:damage, entity:killed/destroyed, mining:tick, ship:thrust/boost, jump:start) + emit camera:shake on big hits.
     (2) Improve the existing bloom/post path instead of creating a parallel renderer. Use the existing SpaceRenderGraph in src/render/post/spaceRenderGraph.js. Prefer maintained repo code and dependency-review notes over one-off reinvention. Keep it cheap (half-res/downsampled blur targets) and preserve default visual quality. node --check clean.`,
   },

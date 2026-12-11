@@ -9,7 +9,7 @@ const {
   updateStreamingCensus,
 } = rendererModule;
 const rendererSource = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-const bloomSource = readFileSync(new URL('../src/render/bloom.js', import.meta.url), 'utf8');
+const bloomSource = readFileSync(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
 
 function fakeState() {
   const player = {

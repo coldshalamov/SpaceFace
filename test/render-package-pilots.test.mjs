@@ -7,7 +7,7 @@ import { build, transform } from 'esbuild';
 
 import * as THREE from 'three';
 import * as RetailTHREE from '../vendor/three.module.js';
-import { createUnreadyDrawableGuard, retireScenePipelineReadinessPrograms } from '../src/render/bloom.js';
+import { createUnreadyDrawableGuard, retireScenePipelineReadinessPrograms } from '../src/render/pipelineReadiness.js';
 
 import {
   derivePilotSemanticManifest,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../vendor/three.module.js';
-import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
+import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 import {
   admitCompiledProjectionGroup, admitCompiledRigidLayout, createCompiledWorldDrawCommands,
   invalidateCompiledProjectionGroup, invalidateCompiledRigidLayout,

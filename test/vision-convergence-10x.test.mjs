@@ -19,7 +19,7 @@ import { MODULES } from '../src/data/modules.js';
 import { TEAM_FALLBACK_PALETTES } from '../src/data/palettes.js';
 import { SECTOR_VISUAL_PROFILES } from '../src/data/sectorVisualProfiles.js';
 import { createRibbonTrail } from '../src/render/engineTrailSurfaces.js';
-import { DEFAULT_BLOOM_STRENGTH } from '../src/render/bloom.js';
+import { DEFAULT_BLOOM_STRENGTH } from '../src/render/post/postPresentation.js';
 import { KESTREL_HERO_COLORS } from '../src/render/ships/kestrelHero.js';
 import {
   VL_ALPHA_MAX,

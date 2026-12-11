@@ -85,7 +85,7 @@
     "src/data/audioRecipes.js",
     "src/data/barks.js",
     "src/render/residencyManager.js",
-    "src/render/bloom.js",
+    "src/render/pipelineReadiness.js", "src/render/post/postPresentation.js",
     "src/render/partsLibrary.js",
     "src/render/renderer.js",
     "src/render/spaceBackground.js",

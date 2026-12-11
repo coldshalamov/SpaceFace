@@ -1,6 +1,6 @@
 // One tone curve wherever the world or a hull is drawn: Khronos PBR Neutral.
 //
-// Flight's composite (bloom.js, LOOK_BASE.post.toneNeutral = 1) already runs it. These tests pin the
+// Flight's composite (pipelineReadiness.js, LOOK_BASE.post.toneNeutral = 1) already runs it. These tests pin the
 // other places a hull or the world reaches the canvas: the renderer's straight-to-canvas route
 // (context loss, degraded post-processor) and the two preview canvases (the hull pad in the
 // shipworks, hangar and new game; the Pip and Spanner crew in the armory). Before this they ran
@@ -15,7 +15,7 @@ import { LOOK_BASE } from '../src/data/lookMoods.js';
 import { render } from '../src/render/renderer.js';
 import { createPipSpannerPreview } from '../src/ui/orrery/pipSpannerPreview.js';
 
-// Flight's base exposure: bloom.js's composite default and the renderer's own fallback value.
+// Flight's base exposure: pipelineReadiness.js's composite default and the renderer's own fallback value.
 // Sector profiles only trim it by a few percent either side.
 const FLIGHT_BASE_EXPOSURE = 1;
 

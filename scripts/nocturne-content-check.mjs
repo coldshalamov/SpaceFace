@@ -301,7 +301,7 @@ try {
   const paths=['scripts/nocturne-content-check.mjs','src/data/nocturneLighting.js','src/render/nocturne/content.js','src/render/nocturne/probes.js',
     'src/render/nocturne/registry.js','src/render/nocturne/director.js','src/render/nocturne/headlightSources.js','src/render/nocturne/atmosphere.js',
     'src/render/illustratedSurface.js','src/render/authoredMaterialProfiles.js','src/render/look.js','src/data/lookMoods.js',
-    'src/render/camera.js','src/render/bloom.js','vendor/three.module.js','vendor/three.core.js'];
+    'src/render/camera.js','src/render/pipelineReadiness.js', 'src/render/post/postPresentation.js','vendor/three.module.js','vendor/three.core.js'];
   const hashes={};for(const relative of paths)hashes[relative]=hash(await readFile(path.join(ROOT,relative)));
   let parentCommit=null;try{parentCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:ROOT,encoding:'utf8'}).trim();}catch{}
   const report={schema:'spaceface.nocturne.content-evidence.v1',createdAt:new Date().toISOString(),

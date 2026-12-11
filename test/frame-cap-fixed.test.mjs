@@ -44,7 +44,7 @@ test('the renderer has no boot-time Auto pick and the preset sharpen path is pre
   const src = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   assert.ok(!/applyAutoQualityPreset|autoWebQualityPresetForGpu|shouldSuggestIntegratedPreset|_bootQualityApplied/.test(src),
     'the unreachable Auto iGPU pick is deleted');
-  const bloom = readFileSync(new URL('../src/render/bloom.js', import.meta.url), 'utf8');
+  const bloom = readFileSync(new URL('../src/render/post/spaceRenderGraph.js', import.meta.url), 'utf8');
   assert.ok(/let casEnabled = true;/.test(bloom), 'CAS defaults on in every preset');
   assert.ok(!/casEnabled:\s*(preset|video)/.test(src), 'no preset turns CAS off');
 });

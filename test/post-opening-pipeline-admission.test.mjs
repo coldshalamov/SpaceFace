@@ -348,7 +348,7 @@ test('admission queues compiles during loading and retries the starting sector a
   assert.match(renderer, /Include count-0 and drawRange-0 effect layers/,
     'the opening cook still walks the count-0 and drawRange-0 effect layers (comment reworded from "effect drawables")');
   assert.match(renderer, /restLiveFlightEffectsAfterCook/);
-  const bloom = await readFile(new URL('../src/render/bloom.js', import.meta.url), 'utf8');
+  const bloom = await readFile(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
   assert.match(bloom, /unstampedVisible/);
   assert.match(bloom, /spacefaceGpuResident/);
   assert.doesNotMatch(renderer, /SF_LiveSectorShadowDepthAdmission/);

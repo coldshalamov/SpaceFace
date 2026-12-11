@@ -8,12 +8,12 @@
 // leaving the title stage for New Game (uiStage), hovering a ship row away mid-compile
 // (shipPreviewMount), and the loading/fallback cooks that precede them.
 //
-// bloom.js owns the hardened wait used by the live renderer: it polls with gl.isProgram() guards,
+// pipelineReadiness.js owns the hardened wait used by the live renderer: it polls with gl.isProgram() guards,
 // retires its timer on context loss, and joins the shared readiness batch. This wrapper is the thin
 // adapter the rest of the render layer calls; renderers without a render-target API (test/lab
 // doubles) keep the plain compileAsync contract.
 
-import { compileScenePipelinesForRenderTarget } from './bloom.js';
+import { compileScenePipelinesForRenderTarget } from './pipelineReadiness.js';
 
 export async function compileScenePipelinesSafely(renderer, subject, camera, lightingScene = subject) {
   if (!renderer) return { skipped: true, reason: 'no-renderer' };

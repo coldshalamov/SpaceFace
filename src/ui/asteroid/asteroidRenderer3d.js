@@ -43,7 +43,7 @@ import { contactKind, contactProfile } from '../../systems/siteProduction.js';
 import { asteroidSites } from '../../systems/asteroidSites.js';
 import { spawnParticleBurst, stepParticles } from '../screens/drill.js';
 import { ORE_TINTS, STATUS_COLORS } from './asteroidRenderer2d.js';
-import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget, createUnreadyDrawableGuard } from '../../render/bloom.js';
+import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget, createUnreadyDrawableGuard } from '../../render/pipelineReadiness.js';
 import { SpaceRenderGraph } from '../../render/post/spaceRenderGraph.js';
 import { retryPendingExactTouch, touchSubjectOnExactTarget } from '../../render/residencyManager.js';
 import {

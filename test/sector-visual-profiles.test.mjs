@@ -18,7 +18,7 @@ import {
   DEFAULT_CINEMATIC_TOE,
   resolveEffectiveSectorPost,
   resolvePostToeFloorSrgb,
-} from '../src/render/bloom.js';
+} from '../src/render/post/postPresentation.js';
 import { resolveDeepFieldStructureRecipe } from '../src/render/deepFieldStructureRecipes.js';
 import {
   applyAuthoredSurfaceTint,

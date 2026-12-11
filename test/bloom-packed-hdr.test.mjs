@@ -7,7 +7,7 @@ import {
   normalizePackedHdrMode,
   packedHdrTargetOptions,
   probePackedHdrCapability,
-} from '../src/render/bloom.js';
+} from '../src/render/post/postPresentation.js';
 import { estimateGpuResourceBytes } from '../src/render/residencyManager.js';
 
 const bloomRenderTargets = (bloom) => bloom.contextLossResources()

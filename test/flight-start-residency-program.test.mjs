@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { load } from './flight-start-support.mjs';
 const { prepareStartupGeometryResidency } = await load('04-residency-program','src/render/residencyManager.js');
-const { beginScenePipelineReadinessBatch } = await load('04-residency-program','src/render/bloom.js');
+const { beginScenePipelineReadinessBatch } = await load('04-residency-program','src/render/pipelineReadiness.js');
 function fixture(result={contextLost:false}) {
  let target=null,draws=0,compiles=0,active=true;const saved={name:'presented'};target=saved;
  const renderer={autoClear:true,xr:{enabled:true},shadowMap:{autoUpdate:true,needsUpdate:true},info:{memory:{geometries:0}},getRenderTarget:()=>target,setRenderTarget:v=>{target=v;},

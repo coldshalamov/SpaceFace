@@ -80,7 +80,7 @@ catalog also exposes `railgun-stagger` and `shield-contact`.
   entry spin from the weapon's real `impulsePerHit`; `signedHitSide` picks tumble chirality.
 - `src/render/weapons/shieldBubblePresentation.js` + `src/render/ships/shipKit.js` — the Wasp
   shield is the real shell material and the real flash/contact/collapse presenter.
-- `src/render/bloom.js` — the shipping bloom/distortion composite.
+- `src/render/pipelineReadiness.js` — the shipping bloom/distortion composite.
 - `src/render/assetLoader.js` — `loadAuthoredPart` loads
   `assets/ships/release/parts/wholeships/kestrel.glb` and
   `assets/ships/release/parts/wholeships/wasp_production_v1.glb`, including the authored
