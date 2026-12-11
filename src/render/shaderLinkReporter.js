@@ -291,6 +291,39 @@ export function linkObjectProgramsWhileHidden(renderer, root) {
   return pool.linkNow(programs);
 }
 
+// Count-0 effect pools (gpuParticlePool families, instanced sprite buckets) keep their material
+// hidden (material.visible = false) until the first particle spawns, so three's render list skips
+// them. The opening admission compiles them (renderer.compile ignores material.visible) but its
+// touch draw cannot reach a hidden material, so on the serial-link route (no
+// KHR_parallel_shader_compile) the driver link was paid on the first spawn in flight: puff, spark,
+// streak, ember and Flipbook_fire, 112-471 ms each, ~1-1.3 s in the first 10 s after lift on
+// SwiftShader (m1f2c dg-z1..z3, created ~57 s before lift). While the picture is still hidden,
+// first-use those materials' compiled programs right after their compile so the link is paid
+// under the loading shell. Visible materials are left to the touch draw they already get.
+export function linkHiddenMaterialProgramsWhileHidden(renderer, materials) {
+  const data = renderer && renderer.userData;
+  const pool = data && data.spacefaceUnusedPrograms;
+  const hidden = data && data.spacefaceHiddenLinkWindow;
+  if (!pool || typeof pool.linkNow !== 'function' || typeof hidden !== 'function') return 0;
+  if (!materials || typeof materials[Symbol.iterator] !== 'function') return 0;
+  let open = false;
+  try { open = hidden() === true; } catch (_) { open = false; }
+  if (!open) return 0;
+  const props = renderer.properties;
+  if (!props || typeof props.get !== 'function') return 0;
+  let programs = null;
+  for (const material of materials) {
+    if (!material || material.visible !== false) continue;
+    let rec = null;
+    try { rec = props.get(material); } catch (_) { rec = null; }
+    const program = rec && rec.currentProgram;
+    if (!program) continue;
+    if (!programs) programs = new Set();
+    programs.add(program);
+  }
+  return programs ? pool.linkNow(programs) : 0;
+}
+
 // COMPLETION_STATUS_KHR is the non-blocking readiness read: false while the link is in flight,
 // true once it has finished whether it succeeded or not. Without the extension the link is already
 // synchronous, so the program is always treated as settled and the check behaves exactly as before.

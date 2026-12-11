@@ -16,6 +16,7 @@ import {
 } from './leanDrawProof.js';
 import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 import { programTableRepresentatives } from './programCanon.js';
+import { linkHiddenMaterialProgramsWhileHidden } from './shaderLinkReporter.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import {
   orientationDetachedHoldActive,
@@ -2971,6 +2972,11 @@ function compilePipelinesOnce(renderer, subject, camera, lightingScene, options 
     // (beginScenePipelineReadinessBatch) is worth 15 s of loading.
     const parallelCompile = renderer.extensions.get('KHR_parallel_shader_compile');
     if (!parallelCompile || !materials || materials.size === 0) {
+      // Serial-link route: compile() only created the programs. A hidden (count-0 pool) material
+      // gets no touch draw, so link it now while the picture is hidden, not on its first spawn.
+      if (!parallelCompile && materials && materials.size > 0) {
+        try { linkHiddenMaterialProgramsWhileHidden(renderer, materials); } catch (_) { /* draw path links */ }
+      }
       finish({ contextLost: false });
       return;
     }
