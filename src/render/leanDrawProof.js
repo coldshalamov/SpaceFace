@@ -41,7 +41,7 @@ import {
   geometryGpuResident,
   instanceDrawHoldReason,
 } from './residencyManager.js';
-import { materialTextureFault, materialTextureSlots } from './textureReadiness.js';
+import { materialTextureFault, materialTextureSlots } from './residencyManager.js';
 import { detachedPresentedDrawBlocked, orientationDetachedHoldActive } from './packageCpuDetach.js';
 
 export const PASSES_LEAN_DEFAULT = true;

@@ -39,7 +39,7 @@ import { recordPostRenderTargetAllocation } from './postTelemetry.js';
 import { touchSubjectOnExactTarget } from './openingGpuAdmission.js';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
-import { materialTextureFault } from './textureReadiness.js';
+import { materialTextureFault } from './residencyManager.js';
 import { currentResidencyContextGeneration } from './residencyManager.js';
 import {
   LEAN_PASS_OFFSCREEN,

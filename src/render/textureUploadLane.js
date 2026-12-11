@@ -10,7 +10,7 @@
 //
 // This module is the seam between the loaders (`assetLoader.js` knows when a blueprint exists)
 // and the residency manager (which owns the time-sliced upload lane and its telemetry).
-import { collectMaterialTextures, textureReadinessFault } from './textureReadiness.js';
+import { collectMaterialTextures, textureReadinessFault } from './residencyManager.js';
 
 function pushMaterials(source, materials) {
   if (!source) return;

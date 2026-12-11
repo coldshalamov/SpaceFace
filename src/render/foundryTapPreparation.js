@@ -4,7 +4,7 @@ import { openingPreparedLeafKey } from './runtime/openingAdmissionPlanning.js';
 import { authoredBoundaryPreparationSignature } from './runtime/residencyAdmissionQueries.js';
 import { currentResidencyContextGeneration, geometryGpuResident } from './residencyManager.js';
 import { detachPackageGeometry, detachedGeometryUploadPending, isPackageTextureDetached } from './packageCpuDetach.js';
-import { materialTextureFault } from './textureReadiness.js';
+import { materialTextureFault } from './residencyManager.js';
 
 const proofsByRenderer = new WeakMap();
 const proofMemoryByRenderer = new WeakMap();

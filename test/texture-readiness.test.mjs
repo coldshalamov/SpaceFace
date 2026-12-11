@@ -14,7 +14,7 @@ import {
   materialTextureFault,
   materialTextureSlots,
   textureReadinessFault,
-} from '../src/render/textureReadiness.js';
+} from '../src/render/residencyManager.js';
 
 // A renderer stub with three's WebGLProperties surface: get() returns the per-texture record.
 function rendererWith(records = new Map()) {

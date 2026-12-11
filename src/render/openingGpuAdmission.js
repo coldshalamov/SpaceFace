@@ -39,7 +39,7 @@ import {
 } from './openingSubmissionPlan.js';
 import { openingPreparedLeafKey } from './runtime/openingAdmissionPlanning.js';
 import { geometryGpuResident } from './residencyManager.js';
-import { materialTextureFault } from './textureReadiness.js';
+import { materialTextureFault } from './residencyManager.js';
 
 /**
  * A touch can require fresh GPU uploads after its package's CPU mirrors were released.

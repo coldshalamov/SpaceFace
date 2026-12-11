@@ -53,7 +53,7 @@ import { isPalletJackEntity, PALLET_JACK_RADIUS } from '../data/palletJackBody.j
 import { isMothlightTender, isMothlightLamp, MOTHLIGHT_RADIUS } from '../data/mothlightBody.js';
 import { recordCeresWorkfleetAuthoredSource, recordLatchAuthoredSource } from '../core/machineryPresentation.js';
 import { dedupWarn, noteLaneFault } from '../core/warnDedup.js';
-import { rootTextureFault } from './textureReadiness.js';
+import { rootTextureFault } from './residencyManager.js';
 import { installCeresCradleLayoutGuard, installCeresCradleLayoutGuardSteps } from './ceresCradleLayoutVisuals.js';
 import { ceresWorkfleetCatalogRows, ceresWorkfleetRole, isCeresWorkfleetPlace, ceresWorkfleetPlaceFile, ceresWorkfleetPlaceTransform, CERES_BREAKER_ASSET, CERES_BREAKER_FILE, CERES_BREAKER_NORMALIZED_SCALE } from './ceresWorkfleetVisuals.js';
 import { normalizeCeresWorkfleetPackageNodes } from './ceresWorkfleetPackageNodes.js';
