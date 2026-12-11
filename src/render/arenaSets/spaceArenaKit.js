@@ -8,6 +8,8 @@
 // The kit is deliberately declarative: a level file says where the planet, singularity, plume,
 // gates and buoys are; `lagrangeSet.js` / `cryoSet.js` hand those numbers here.
 
+import { createGravityHazardPrewarmGroup } from '../vfx/hazardGravityVfx.js';
+import { createHeatHazardPrewarmGroup } from '../vfx/hazardHeatVfx.js';
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { PLANET_COLORS } from '../planetFactory.js';
@@ -1071,5 +1073,7 @@ export function createSpaceArenaPrecompileGroup() {
   add('SF_Precompile_SpaceArenaBuoyPip', sharedSimpleBoxGeometry(), hdrMaterial(0x6ad4ff, 2.1), { instanced: true });
   add('SF_Precompile_SpaceArenaCircuitSignage', new THREE.PlaneGeometry(1, 1), circuitSignageMaterial());
   add('SF_Precompile_SpaceArenaFrame', sharedSimpleBoxGeometry(), greyMaterial(0x3b4658, 0.62, 0.35), { instanced: true });
+  // The towable cores' own programs (hazardGravityVfx.js, hazardHeatVfx.js) share this stage entry.
+  group.add(createGravityHazardPrewarmGroup(), createHeatHazardPrewarmGroup());
   return group;
 }

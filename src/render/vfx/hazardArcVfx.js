@@ -31,6 +31,8 @@ import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 import { buildHazardKindVisual, updateHazardKindVisuals } from './hazardKindVisuals.js';
 import { HAZARD_TOTEM_TAG, hazardTotemKind } from '../../data/hazardTotems.js';
 import { buildFireBrazierVisual, updateFireBrazierVisuals } from './hazardFireVfx.js';
+import { attachGravityFx, tickGravityFx, disposeGravityFx } from './hazardGravityVfx.js';
+import { attachHeatFx, tickHeatFx, disposeHeatFx } from './hazardHeatVfx.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 
 const BOLT_LIFE_S = 0.11;
@@ -257,6 +259,7 @@ export function isHazardTotemEntity(entity) {
 }
 
 const coilRoots = new Map(); // entity id -> root
+const coreRoots = new Map(); // gravity / heat core entity id -> { root, kind, fx }: each kind is its own module
 
 /** PURE-ish builder: the Arc Coil's drum, sized to the entity's collider. */
 export function buildArcCoilVisual(entity) {
@@ -385,7 +388,14 @@ function buildGravityCoreVisual(entity) {
   root.userData.kind = 'prop';
   root.userData.hazardTotem = heat ? 'heat' : 'gravity';
   root.userData.generatedVisualProducer = 'visual-factory-procedural';
-  root.userData.disposeOwned = () => { geometry.dispose(); material.dispose(); };
+  const kind = heat ? 'heat' : 'gravity';
+  const fx = heat ? attachHeatFx(root, entity) : attachGravityFx(root, entity);
+  coreRoots.set(entity.id, { root, kind, fx });
+  root.userData.disposeOwned = () => {
+    geometry.dispose(); material.dispose();
+    if (heat) disposeHeatFx(fx); else disposeGravityFx(fx);
+    if (coreRoots.get(entity.id)?.root === root) coreRoots.delete(entity.id);
+  };
   return root;
 }
 
@@ -732,6 +742,15 @@ export function updateHazardTotemVisuals(host, simNow, dt, a11y) {
   updateHazardKindVisuals(host, simNow, dt, a11y);
   updateFireBrazierVisuals(host, simNow, dt, a11y);
   bind(host.bus);
+  if (coreRoots.size > 0) {
+    const t = Number.isFinite(simNow) ? simNow : simClock + (Number(dt) || 0);
+    const calm = !!(a11y && (a11y.reducedFlash || a11y.reducedMotion || a11y.motionReduce));
+    for (const [id, c] of coreRoots) {
+      if (!c.root.parent) continue;
+      if (c.kind === 'heat') tickHeatFx(c.root, c.fx, modes.get(id), t, calm);
+      else tickGravityFx(c.root, c.fx, modes.get(id), t, calm);
+    }
+  }
   if (coilRoots.size === 0 && queue.length === 0) return;
   const scene = host.scene;
   const origin = host._frameMembrane ? host._frameMembrane.origin : null;
