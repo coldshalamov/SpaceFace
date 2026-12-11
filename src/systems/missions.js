@@ -6,9 +6,11 @@ import { firstWaspRouteFocus } from '../missions/starterWaspRoute.js';
 import { firstBuoyReceiptFields } from '../missions/starterBuoyAftermath.js';
 import { compostRouteFocus } from '../missions/compostRoute.js';
 import {
-  DIONE_TARGET_PRACTICE, clearDionePractice, dionePracticeResult, dionePracticeWaypoint,
-  driveDionePractice, onDionePracticeImpact, onDionePracticeShot, onDionePracticeThrow,
-} from '../missions/dioneTargetPractice.js';
+  JUNO_RIVAL_LEDGER_CAP, normalizeJunoRivalCreditedIds, normalizeJunoRivalLedger,
+  reconcileJunoRivalLedger,
+} from '../missions/junoRivalLedger.js';
+
+export { JUNO_RIVAL_LEDGER_CAP, normalizeJunoRivalCreditedIds, normalizeJunoRivalLedger };
 import { driveRackBowl, rackBowlBonusCr, rackBowlOf } from '../missions/rackBowl.js';
 import {
   WORKS_CONTRACT_TYPE, driveWorksContract, grantWorksKit, isWorksContract, onWorksCourierDelivered, onWorksDefenseDeployed,
@@ -530,6 +532,17 @@ export function isJunoRivalEligibleOffer(offer, stationId, epoch) {
   return Number.isFinite(offer.expiresAtEpoch) && offer.expiresAtEpoch <= epoch;
 }
 
+// fh2-u-ore-purity — refineries post a standing supply order for refined goods. It rides
+// the ordinary bulk_trade completion (sell the named good at the posting refinery), but
+// its reward is priced above market at posting: REFINERY_SUPPLY_PAY_MULT × base price per
+// unit, so refining pure ore ends in a paying contract, not just a raw sale. One standing
+// order per refinery per board epoch; a completion stamps the epoch in a lazy ledger
+// (absent on old saves) so the desk does not repost the same order the same epoch.
+export const REFINERY_SUPPLY_SOURCE = 'refinerySupply';
+export const REFINERY_SUPPLY_GOOD = 'cmdty_refined_metals';
+export const REFINERY_SUPPLY_QTY = 8;
+export const REFINERY_SUPPLY_PAY_MULT = 1.6;
+
 export const missions = {
   // The ops spreads must stay in the literal, not only in init: tests and tools clone or
   // call the exported composite without init, and a consumer that never initializes must
@@ -595,6 +608,55 @@ export const missions = {
       return entry;
     }
     return null;
+  },
+
+  /**
+   * fh2-u-ore-purity — post the standing refinery supply order on a refinery station's
+   * board (called on dock, after ensureBoard). No-op at non-refinery stations, while an
+   * order already stands or is active there, or after one completed this board epoch.
+   */
+  _syncRefinerySupplyOffer(stationId) {
+    const state = this.state;
+    if (!state || !state.missions || !stationId) return null;
+    const info = stationInfoFor(state, stationId);
+    if (!info || info.type !== 'refinery') return null;
+    const epoch = this._epoch();
+    const active = (state.missions.active || []).some((m) => m && m.status === 'active'
+      && m.source === REFINERY_SUPPLY_SOURCE && m.stationId === stationId);
+    if (active) return null;
+    const board = state.missions.boards && state.missions.boards[stationId];
+    if (board && Array.isArray(board.slots)
+      && board.slots.some((o) => o && o.source === REFINERY_SUPPLY_SOURCE)) return null;
+    const ledger = state.missions.refinerySupplyLedger;
+    if (ledger && typeof ledger === 'object' && ledger[stationId] === epoch) return null;
+    const good = COMMODITY_BY_ID.get(REFINERY_SUPPLY_GOOD);
+    const basePrice = good && Number.isFinite(good.basePrice) ? good.basePrice : 91;
+    const qty = REFINERY_SUPPLY_QTY;
+    const goodName = good ? good.name : 'Refined Metals';
+    const stationName = info.name || 'the refinery';
+    const text = `Sell ${qty}u ${goodName} at ${stationName} — the refinery pays above market.`;
+    return this.postBoardOffer({
+      id: `refinery_supply:${stationId}:${epoch}`,
+      source: REFINERY_SUPPLY_SOURCE,
+      type: 'bulk_trade',
+      stationId,
+      factionId: info.factionId || null,
+      destStationId: stationId,
+      destSectorId: info.sectorId || null,
+      distance: 0,
+      reward_cr: Math.round(qty * basePrice * REFINERY_SUPPLY_PAY_MULT),
+      collateral_cr: 0,
+      riskTier: 1,
+      minRep: 0,
+      time_limit_s: 1800,
+      duration_s: 1800,
+      title: 'Refinery Supply Order',
+      brief: text,
+      summary: text,
+      params: { cmdtyId: REFINERY_SUPPLY_GOOD, qty, refinerySupply: true },
+      expiresAtEpoch: epoch + 1,
+      storyTag: null,
+    });
   },
 
   _adoptLiveMissionTargets(m) {
@@ -896,6 +958,8 @@ export const missions = {
       // credit one skipped job to Juno first, while its row is still posted.
       this._creditExpiredJobsToJuno(stationId);
       this.ensureBoard(stationId);
+      // fh2-u-ore-purity: a refinery desk posts its standing supply order on the dock.
+      this._syncRefinerySupplyOffer(stationId);
       this._onDockedAuthoredRaces(stationId);
       // W-BOOKS-0-2 (§34.7): the Skim resolves inline at the Pit before the dock step is
       // recorded — the ordered B0 list needs 'skim' landed before 'dock'.
@@ -1066,19 +1130,13 @@ export const missions = {
     this._unsubs.push(bus.on('tether:whipImpact', (p) => this._onPhysicalWhipImpact(p)));
     this._unsubs.push(bus.on('massline:throw', (p) => {
       this._onPhysicalThrow(p);
-      onDionePracticeThrow(this, p);
     }));
-    this._unsubs.push(bus.on('physics:impact', (p) => onDionePracticeImpact(this, p)));
     this._unsubs.push(bus.on('physics:impact', (p) => this._onRopeTowImpact(p)));
     // The rack: the pilot's own fire closes the strike window; damage to a pin wakes the wedge.
     this._unsubs.push(bus.on('combat:damage', (p) => {
-      onDionePracticeShot(this, p);
       this._onRackBowlDamage(p);
     }));
     this._unsubs.push(bus.on('combat:fire', (p) => this._onRackBowlFire(p)));
-    for (const event of ['mission:completed', 'mission:failed', 'mission:expired']) {
-      this._unsubs.push(bus.on(event, (p) => clearDionePractice(this, p?.missionId)));
-    }
     // Works contracts: the rover, the site system and the planet already say what happened.
     this._unsubs.push(bus.on('drill:yield', (p) => onWorksDrillYield(this, p)));
     this._unsubs.push(bus.on('drill:break', (p) => onWorksDrillBreak(this, p)));
@@ -1285,7 +1343,6 @@ export const missions = {
           this._refreshTrackedMissionNav(m);
         }
       }
-      if (m.type === DIONE_TARGET_PRACTICE) { driveDionePractice(this, m, i, dt); continue; }
       if (isWorksContract(m)) { driveWorksContract(this, m, i); if (m.status !== 'active' || active[i] !== m) continue; }
       if (authoredCinderRoute(m) && driveCinderRoute(this, m) && m.status !== 'active') continue;
       if (m.params?.workingBattlefield) { driveWorkingBattlefield(this, m, i); continue; }
@@ -2473,7 +2530,6 @@ export const missions = {
 
   _objectiveTarget(typeId, params) {
     switch (typeId) {
-      case DIONE_TARGET_PRACTICE: return 3;
       case WORKS_CONTRACT_TYPE: return worksObjectiveTarget(params && params.works && params.works.goal);
       case 'bulk_trade': return params.qty;
       // W-TENDER: the desk's count is the lot — 440 u of iron ore sold into the intake.
@@ -2839,8 +2895,6 @@ export const missions = {
       const instruction = anchor.kind === 'mooring' ? 'Moor at the approach marker.' : 'Dock at the berth.';
       return { ...base, pos: { x: anchor.x, z: anchor.z }, reason: `${base.reason}. ${instruction}` };
     }
-    const dionePractice = dionePracticeWaypoint(this.state, m);
-    if (dionePractice) return { ...base, ...dionePractice };
     const worksFocus = worksContractWaypoint(this, m);
     if (worksFocus) return { ...base, ...worksFocus };
     const waspFocus = firstWaspRouteFocus(m, this.state);
@@ -4954,6 +5008,9 @@ export const missions = {
           ? `Short manifest signed at ${dest} — ${p.deliveredUnits || 0}u accepted, ${p.shortfallUnits || 0}u written off the bill. The client paid on what arrived.`
           : 'Manifest sealed at ' + dest + '. ' + cargo + ' cleared the dock and the client released payment.';
       case 'bulk_trade':
+        if (m && m.source === REFINERY_SUPPLY_SOURCE) {
+          return 'Refined goods received at ' + dest + '. The refinery logged the supply order and paid above market.';
+        }
         return 'The shortage at ' + dest + ' is covered for now. Your sale moved the board and the client noticed.';
       case BULK_HAUL_TYPE:
         return 'Bulk ore received at ' + dest + '. The refinery logged the tether-haul and cleared the contract.';
@@ -5032,11 +5089,6 @@ export const missions = {
   _missionLossDebriefText(m, reason) {
     const dest = this._destName(m);
     if (isWorksContract(m)) return worksContractLossText(m, reason);
-    if (m.type === DIONE_TARGET_PRACTICE) {
-      if (reason === 'range_foul') return 'Sorrel: Foul. The score does not stand.';
-      if (reason === 'range_no_score') return 'Sorrel: No score. Try the rail again.';
-      return 'Sorrel: The range closed without a score.';
-    }
     if (m && m.params && m.params.wakeHandoff && reason === 'wake_missed') {
       return 'The hauler left the lane. The wake closed before the crate changed hands.';
     }
@@ -5347,6 +5399,15 @@ export const missions = {
    * points and the status guard stops a second settlement, so payment stays exactly-once.
    */
   _completeMission(m, index) {
+    // fh2-u-ore-purity: stamp the refinery supply ledger so the desk posts at most one
+    // completed order per station per board epoch (lazy field — old saves stay untouched).
+    if (m && m.source === REFINERY_SUPPLY_SOURCE && this.state && this.state.missions && m.stationId) {
+      const ledger = this.state.missions.refinerySupplyLedger
+        && typeof this.state.missions.refinerySupplyLedger === 'object'
+        ? this.state.missions.refinerySupplyLedger
+        : (this.state.missions.refinerySupplyLedger = {});
+      ledger[m.stationId] = this._epoch();
+    }
     try {
       this._completeMissionBody(m, index);
     } finally {
@@ -6246,8 +6307,6 @@ export const missions = {
 
 
 function receiptTitle(m) {
-  const range = dionePracticeResult(m);
-  if (range) return `Target Practice · ${range.score} pts${range.callsign ? ` · ${range.callsign}` : ''}`;
   return (m && (m.title || m.name)) || String(m && m.type || 'contract')
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
@@ -6293,7 +6352,6 @@ export function missionPaydayLine(m, rewardCr) {
 }
 
 export function missionReceiptFor(m, outcome, reason, settlement = {}) {
-  const dionePractice = dionePracticeResult(m);
   const completed = outcome === 'completed';
   const missionId = String(m && m.id || 'mission');
   const rewardCr = Math.max(0, Math.round(Number(settlement.rewardCr != null ? settlement.rewardCr : (completed ? (m && m.reward_cr) : 0)) || 0));
@@ -6349,7 +6407,6 @@ export function missionReceiptFor(m, outcome, reason, settlement = {}) {
     source: m && m.source || null,
     sourceOfferId: m && m.sourceOfferId || null,
     ...firstBuoyReceiptFields(m, outcome),
-    ...(dionePractice ? { dionePractice } : {}),
     causeFingerprint: m && m.cause && m.cause.fingerprint || null,
     ...setPieceFields,
     targetRecordId: m && m.params && m.params.poiSignalFollowup
