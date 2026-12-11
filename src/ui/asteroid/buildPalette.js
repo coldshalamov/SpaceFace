@@ -198,6 +198,36 @@ export const PALETTE_GLYPHS = {
     + '<path d="M6.4 17.4h3v2.1h-3zM14.6 17.4h3v2.1h-3z"/>'
     + PLINTH,
   ),
+  // Radiator mast: fin stack climbing a ducted spine, anchored in the rock.
+  sm_radiator_mast: svg(
+    '<rect x="10.9" y="2.2" width="2.2" height="15.8" rx="0.7"/>'
+    + '<rect x="5.2" y="3.2" width="13.6" height="1.7" rx="0.8"/>'
+    + '<rect x="6.6" y="6.4" width="10.8" height="1.7" rx="0.8"/>'
+    + '<rect x="8" y="9.6" width="8" height="1.7" rx="0.8"/>'
+    + '<rect x="9.4" y="12.8" width="5.2" height="1.7" rx="0.8"/>'
+    + '<path d="M6.4 18h11.2l-1.4 1.5H7.8z"/>'
+    + PLINTH,
+  ),
+  // Coolant loop: twin risers joined by a crown pipe over the pump housing.
+  sm_coolant_loop: svg(
+    '<path d="M6.2 15.5V8.2a5.8 5.8 0 0 1 11.6 0v7.3h-2.6V8.2a3.2 3.2 0 0 0-6.4 0v7.3z"/>'
+    + '<rect x="7.6" y="14.6" width="8.8" height="4.4" rx="1"/>'
+    + '<circle cx="12" cy="16.8" r="1.15"/>'
+    + PLINTH,
+  ),
+  // Battery bank: three stacked cells with terminal caps and charge bars.
+  sm_battery_bank: svg(
+    '<rect x="5" y="3.2" width="14" height="3.6" rx="1"/>'
+    + '<rect x="9.5" y="2.1" width="5" height="1.4" rx="0.6"/>'
+    + '<rect x="5" y="8.4" width="14" height="3.6" rx="1"/>'
+    + '<rect x="9.5" y="7.3" width="5" height="1.4" rx="0.6"/>'
+    + '<rect x="5" y="13.6" width="14" height="3.6" rx="1"/>'
+    + '<rect x="9.5" y="12.5" width="5" height="1.4" rx="0.6"/>'
+    + '<rect x="7" y="4.6" width="3.4" height="1.1" rx="0.55"/>'
+    + '<rect x="7" y="9.8" width="3.4" height="1.1" rx="0.55"/>'
+    + '<rect x="7" y="15" width="3.4" height="1.1" rx="0.55"/>'
+    + PLINTH,
+  ),
   // Verbs: no plinth. Nothing is installed by these.
   power: svg('<path d="M13.9 1.9 5.9 13.6h4.9l-1.4 8.5 8-12h-4.9z"/>'),
   lane: svg(

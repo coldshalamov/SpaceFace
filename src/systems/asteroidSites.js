@@ -426,6 +426,9 @@ function normalizeSiteMachines(site) {
       && !Number.isFinite(m.exteriorBearingRad)) {
       delete m.exteriorBearingRad;
     }
+    // Stored heat rides the machine record (the thermal tick persists it there). An old save
+    // predates the field and reads as cold; a corrupt one fails cold too — never NaN/negative.
+    m.storedHeat = Math.max(0, finiteNumber(m.storedHeat, 0));
     const carry = isPlainObject(m.carry) ? m.carry : {};
     m.carry = {};
     for (const [key, qty] of Object.entries(carry)) {
@@ -1762,6 +1765,7 @@ export const asteroidSites = {
       installT: state.simTime,
       job: null,
       carry: {},
+      storedHeat: 0,
     };
     // The Bank Plate's aim is a persisted orientation (radians from the face-the-rock
     // square facing); its mode ids are the player-facing names for the same offsets.
@@ -3543,6 +3547,9 @@ export const asteroidSites = {
         id: m.id, defId: m.defId, profile: rt.geo[m.id], powerRatio: baseRatio,
         mode: m.mode, storedHeat: Number(m.storedHeat) || 0,
         coolingRate: synergies.machineModifiers[m.id]?.coolingRate || 0,
+        // Cell position rides the snapshot so the kernel can credit Radiator Mast / Coolant
+        // Loop neighbour cooling within their authored radius (unknown cell = no credit).
+        col: m.col, row: m.row,
       };
     });
     rt.thermal = stepSiteThermal({ dtS, machines: thermalIn, radiatorFins: site.radiatorFins });
@@ -3848,7 +3855,8 @@ export const asteroidSites = {
           status.ratePerMin.bite = round3(clamp01(powerRatio) * 60 / SITE_BALANCE.autoDrillBiteS);
         }
       } else if (def.id === 'sm_relay' || def.id === 'sm_cryo_condenser' || def.id === 'sm_seismic_brace'
-        || def.id === 'sm_capacitor_bank' || def.id === 'sm_mass_driver' || def.id === 'sm_harmonic_resonator') {
+        || def.id === 'sm_capacitor_bank' || def.id === 'sm_mass_driver' || def.id === 'sm_harmonic_resonator'
+        || def.id === 'sm_radiator_mast' || def.id === 'sm_coolant_loop' || def.id === 'sm_battery_bank') {
         // Presence / aura housings: powered they project their cooling, bracing, capacitance,
         // extraction resonance, or orbital link-boost fields; unpowered they go offline.
         status.state = powerRatio > 0 || def.power >= 0 ? 'running' : 'no-power';
@@ -3861,6 +3869,11 @@ export const asteroidSites = {
         status.thermalBand = therm.band;
         if (therm.band === 'fault' && status.state !== 'no-power') {
           status.state = 'overheat';
+          status.limit = 'thermal';
+        } else if (therm.band === 'throttle' && status.state === 'running') {
+          // Presence/aura machines have no production branch to call themselves throttled;
+          // the thermal derate above already cut their served power, so say so on the status.
+          status.state = 'throttled';
           status.limit = 'thermal';
         }
       }

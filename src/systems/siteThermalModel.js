@@ -49,8 +49,10 @@
 // the thermal vocabulary is expressed as a ratio against that anchor.
 //
 // AUTHORED CONSTANTS ARE EXPECTED TO MOVE. There is no shipped thermal balance data — SITE_BALANCE
-// (src/data/sites.js:134-158) has no heat term, and no cooling machine exists in SITE_MACHINES yet
-// (Radiator Mast / Coolant Loop / Battery Bank are the unbuilt Wave 2 roster at VISION:90). So every
+// (src/data/sites.js:134-158) has no heat term. The Wave 2 cooling roster has since landed as
+// ordinary SITE_MACHINES rows (Radiator Mast / Coolant Loop / Battery Bank): this kernel counts
+// their neighbour cooling and battery storage from the def fields those rows declare, and the live
+// tick (asteroidSites) still owns applying the resulting derate. So every
 // magnitude below is a NAMED, EXPORTED, FROZEN parameter rather than a literal buried in a formula,
 // and test/site-thermal-model.test.mjs asserts INVARIANTS — ordering, monotonicity, ratios, the
 // hollow-hall floor — instead of magnitudes. Pinning an invented constant to itself proves nothing;
@@ -485,10 +487,10 @@ function bandIndexOf(id) {
  *   @prop {number} [powerRatio]   served power fraction
  *   @prop {string} [mode]
  *   @prop {number} [storedHeat]   heat carried in from the previous step
- *   @prop {number} [coolingRate]  external cooling, heat units/min. NO SUPPLIER EXISTS YET — the
- *                                 Radiator Mast and Coolant Loop are unbuilt Wave 2 machines
- *                                 (VISION:90), so this stays a named parameter rather than an
- *                                 invented sm_radiator. Same stance as A08's `masking`.
+ *   @prop {number} [coolingRate]  external cooling, heat units/min (the synergy owner's cryo aura).
+ *   @prop {number} [neighbourCooling] cooling from installed Radiator Mast / Coolant Loop machines
+ *                                 within their authored radius, counted by stepSiteThermal from the
+ *                                 snapshot's own machine list; 0 for a lone machineThermalState call.
  *   @prop {number} [finSink]      exterior vanes, heat units/min. 0 when none are intact.
  *                                 Separate from coolingRate so a sheared fin cannot hide in it.
  *   @prop {number} [dtS]          step length in seconds
@@ -500,8 +502,9 @@ export function machineThermalState(input) {
   const heat = heatPerMachine(def, inp.profile, inp.powerRatio, inp.mode);
   const rockSink = rockSinkFor(inp.profile);
   const cooling = nonNegative(inp.coolingRate);
+  const neighbourCooling = nonNegative(inp.neighbourCooling);
   const finSink = nonNegative(inp.finSink);
-  const sinkRaw = stableSum([rockSink, cooling, finSink]);
+  const sinkRaw = stableSum([rockSink, cooling, neighbourCooling, finSink]);
   const sink = sinkRaw > SITE_THERMAL.maxEnergy ? SITE_THERMAL.maxEnergy : nonNegative(sinkRaw);
 
   const load = roundRatio(thermalLoad(heat, sink));
@@ -536,6 +539,7 @@ export function machineThermalState(input) {
     net: nz(heat - sink),
     rockSink: nonNegative(rockSink),
     cooling,
+    neighbourCooling,
     finSink,
     load,
     band,
@@ -555,6 +559,56 @@ export function machineThermalState(input) {
     },
     saturation: roundRatio(clamp01(capacity > 0 ? storedAfter / capacity : 1)),
   };
+}
+
+// --- Neighbour cooling + battery storage (Radiator Mast / Coolant Loop / Battery Bank) ----------
+//
+// The cooling machines price their placement against geology exactly like every other machine:
+// a Radiator Mast sheds in proportion to the rock sink OF ITS OWN RING (a mast in a hollow hall
+// sheds nothing), and a powered Coolant Loop carries (base + per-solid-contact × the solid contacts
+// in ITS ring) — gas pockets count as solid for neither, for the same reason rockSinkFor excludes
+// them everywhere else. Both project onto neighbours within the def's authored `coolingRadius`
+// (Chebyshev). A machine with no known cell position earns no neighbour credit and extends none:
+// absence of information is not refrigeration, the same fail-hot stance as the sink itself.
+// Battery Bank storage is a plain MW·s sum over installed defs (`batteryMwS`); the live power
+// tick keeps owning charge/discharge through the one buffer pool, this kernel only counts it.
+
+/** Solid (conducting) contact count in a normalised ring: matrix + basalt + ores. Gas excluded. */
+function solidContactCount(contacts) {
+  let solid = contacts.matrix + contacts.basalt;
+  for (const oreId of Object.keys(contacts.ores).sort()) solid += contacts.ores[oreId];
+  return Number.isFinite(solid) && solid > 0 ? solid : 0;
+}
+
+function cellPositionOf(m) {
+  const col = toNumber(m && m.col);
+  const row = toNumber(m && m.row);
+  return Number.isFinite(col) && Number.isFinite(row) ? { col, row } : null;
+}
+
+/**
+ * Heat units/min one installed machine sheds to a neighbour at `targetPos`, from its own def
+ * fields and ring. 0 for ordinary machines (no cooling fields), for a source that cannot state
+ * its position, and — for the powered loop — in proportion to power actually served.
+ */
+function coolingOutputOf(def, profile, powerRatio, sourcePos, targetPos) {
+  if (!def || typeof def !== 'object' || !sourcePos || !targetPos) return 0;
+  const radius = num(def.coolingRadius, -1);
+  if (!(radius >= 0)) return 0;
+  const dc = Math.abs(sourcePos.col - targetPos.col);
+  const dr = Math.abs(sourcePos.row - targetPos.row);
+  if (dc > radius || dr > radius) return 0;
+
+  let output = 0;
+  const mast = nonNegative(def.mastCoolingPerRockSink);
+  if (mast > 0) output += mast * rockSinkFor(profile);
+  const loopBase = nonNegative(def.loopCoolingBase);
+  const loopPerSolid = nonNegative(def.loopCoolingPerSolidContact);
+  if (loopBase > 0 || loopPerSolid > 0) {
+    const contacts = readContacts(profile);
+    output += (loopBase + loopPerSolid * solidContactCount(contacts)) * clamp01(num(powerRatio, 0));
+  }
+  return Number.isFinite(output) && output > 0 ? output : 0;
 }
 
 // --- Whole-site pass ----------------------------------------------------------------------------
@@ -654,7 +708,7 @@ export function stepSiteThermal(snapshot) {
   keyed.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 
   const seenIds = new Set();
-  const machines = [];
+  const resolved = [];
   for (const { m } of keyed) {
     const id = typeof m.id === 'string' && m.id.length > 0 ? m.id : null;
     const defId = typeof m.defId === 'string' ? m.defId : null;
@@ -672,18 +726,37 @@ export function stepSiteThermal(snapshot) {
       continue;
     }
 
-    machines.push(machineThermalState({
-      id,
-      def,
-      profile: m.profile,
-      powerRatio: m.powerRatio,
-      mode: m.mode,
-      storedHeat: m.storedHeat,
-      coolingRate: m.coolingRate,
+    resolved.push({ m, id, def, pos: cellPositionOf(m) });
+  }
+
+  // Neighbour cooling is a sum over the whole resolved set, so it is computed from the set —
+  // never incrementally in caller order. `resolved` is already in canonical (key-sorted) order
+  // and each target's contributions go through stableSum, keeping the record permutation-proof.
+  const machines = resolved.map((entry, i) => {
+    const contributions = [];
+    for (let j = 0; j < resolved.length; j++) {
+      if (j === i) continue;
+      const src = resolved[j];
+      const out = coolingOutputOf(src.def, src.m.profile, src.m.powerRatio, src.pos, entry.pos);
+      if (out > 0) contributions.push(out);
+    }
+    const neighbourCooling = contributions.length ? stableSum(contributions) : 0;
+    return machineThermalState({
+      id: entry.id,
+      def: entry.def,
+      profile: entry.m.profile,
+      powerRatio: entry.m.powerRatio,
+      mode: entry.m.mode,
+      storedHeat: entry.m.storedHeat,
+      coolingRate: entry.m.coolingRate,
+      neighbourCooling: neighbourCooling > SITE_THERMAL.maxEnergy ? SITE_THERMAL.maxEnergy : neighbourCooling,
       finSink,
       dtS,
-    }));
-  }
+    });
+  });
+
+  // Installed electrical storage (Battery Bank defs), counted once per solved machine.
+  const batteryCapacityMwS = stableSum(resolved.map((e) => nonNegative(e.def.batteryMwS)));
 
   const totals = {
     machineCount: machines.length,
@@ -712,6 +785,7 @@ export function stepSiteThermal(snapshot) {
     version: THERMAL_MODEL_VERSION,
     dtS,
     machines,
+    batteryCapacityMwS: batteryCapacityMwS > SITE_THERMAL.maxEnergy ? SITE_THERMAL.maxEnergy : batteryCapacityMwS,
     totals,
     bandCounts,
     worstBand: worst ? worst.band : THERMAL_BANDS[0].id,

@@ -174,6 +174,7 @@ export function evaluateSubterraneanSynergies({
   const resonators = [];
   const drivers = [];
   const capacitors = [];
+  const batteries = [];
 
   for (const m of machines) {
     const pk = powerCompByMachine[m.id];
@@ -185,7 +186,12 @@ export function evaluateSubterraneanSynergies({
     else if (m.defId === 'sm_harmonic_resonator') resonators.push(m);
     else if (m.defId === 'sm_mass_driver') drivers.push(m);
     else if (m.defId === 'sm_capacitor_bank') capacitors.push(m);
+    else if (m.defId === 'sm_battery_bank') batteries.push(m);
   }
+  // Battery Banks feed the SAME buffer pool as Capacitor Banks (one charge/discharge owner in
+  // asteroidSites); they only add capacity. Reported separately so the drawer can name them.
+  const batteryCapacityMwS = batteries.reduce(
+    (sum, m) => sum + (SITE_MACHINE_BY_ID.get(m.defId)?.batteryMwS || 0), 0);
 
   const machineModifiers = {};
   let cryoCooledCount = 0;
@@ -284,7 +290,9 @@ export function evaluateSubterraneanSynergies({
       resonatorBoostedExtractors: resonatorBoostedCount,
       massDrivers: drivers.length,
       capacitorBanks: capacitors.length,
-      capacitorCapacityMwS: capacitors.length * SUBTERRANEAN_SYNERGY_RULES.capacitorCapacityMwS,
+      batteryBanks: batteries.length,
+      batteryCapacityMwS,
+      capacitorCapacityMwS: capacitors.length * SUBTERRANEAN_SYNERGY_RULES.capacitorCapacityMwS + batteryCapacityMwS,
       totalLinkRateBoostPerMin: drivers.length * SUBTERRANEAN_SYNERGY_RULES.massDriverLinkBoostPerMin
         + orbitalLinkRateBonus
         + anomalyLinkBoost
