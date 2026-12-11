@@ -9,10 +9,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { webcrypto } from 'node:crypto';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { save } from '../src/save/saveSystem.js';
+import { collectSimInitStorageKeys } from '../src/runtime/simWorkerChannel.js';
 import { SAVE_WORKER_SOURCE, handleSaveWorkerRequestAsync } from '../src/save/saveWorker.js';
 import {
   createSaveBlobStore,
@@ -50,8 +52,10 @@ class FakeTx {
   }
   track() {
     this.pending++;
-    queueMicrotask(() => {
-      if (--this.pending === 0) queueMicrotask(() => this.oncomplete?.({ target: this }));
+    setImmediate(() => {
+      if (--this.pending === 0) setImmediate(() => {
+        if (this.pending === 0) this.oncomplete?.({ target: this });
+      });
     });
   }
   objectStore(name) {
@@ -116,6 +120,7 @@ function createEmbeddedSaveWorker(indexedDB) {
   const sandbox = {
     console,
     indexedDB,
+    crypto: webcrypto,
     Blob: globalThis.Blob,
     CompressionStream: globalThis.CompressionStream,
     DecompressionStream: globalThis.DecompressionStream,
@@ -405,4 +410,28 @@ test('a full legacy store frees recovery before stamping and saves the latest pr
   assert.equal(removedRecovery, true, 'the recovery was removed to free space');
   assert.notEqual(values.get('sf.save.quick'), primary, 'the new save landed');
   assert.equal(owner._prepareEnvelopeForWriter(values.get('sf.save.quick')).ok, true);
+});
+
+
+test('Continue reads the committed pointer and falls back to a legacy save on a bad hash', async (t) => {
+  const raw = fixture('continue-v27-free.json');
+  const legacy = fixture('continue-v26-free.json');
+  const idb = new FakeIDB();
+  const store = createSaveBlobStore({ indexedDB: idb });
+  const body = await textToStoredBuffer(raw);
+  const pointer = await store.rotateGeneration('auto', body.buffer, 0);
+  assert.equal(pointer.ok, true);
+  // A second completed body without a pointer flip models a crash before commit.
+  const newer = await textToStoredBuffer(legacy);
+  assert.equal((await store.rotateGeneration('auto', newer.buffer, pointer.generation)).ok, true);
+  const { owner, storage } = harness(t, { 'sf.savepointer.v1.auto': JSON.stringify(pointer) }, idb);
+  assert.equal(collectSimInitStorageKeys({ storage }).initialSharedStoreKeys['sf.savepointer.v1.auto'], JSON.stringify(pointer));
+  assert.equal(await owner.load('latest', { preferAsync: true }), true);
+  assert.equal(owner._rawForBlobKey('sf.save.auto'), raw);
+  const bad = harness(t, { 'sf.savepointer.v1.auto': JSON.stringify({ ...pointer, sha256: '0'.repeat(64) }),
+    'sf.save.auto': legacy }, idb);
+  assert.equal(await bad.owner.load('latest', { preferAsync: true }), true);
+  assert.equal(bad.owner._rawForBlobKey('sf.save.auto'), legacy);
+  const copied = await storeText(idb, 'sf.save.auto');
+  assert.equal(copied.text, legacy);
 });

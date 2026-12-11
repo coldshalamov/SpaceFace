@@ -15,6 +15,7 @@ import { createSharedGameplayFactChannel } from '../core/simGameplayFactChannel.
 import { createSimEventRingBuffer } from '../core/simEventRing.js';
 import { createLaneSabJournalArena } from '../core/simLaneJournal.js';
 import { collectLocalSharedStoreKeys } from '../save/sharedPlayerStore.js';
+import { SAVE_POINTER_PREFIX } from '../save/saveBlobStore.js';
 
 // Pre-boot queue room for prepare + init + a shutdown that races boot.
 export const SIM_WORKER_PRE_BOOT_QUEUE_CAP = 3;
@@ -64,6 +65,15 @@ export function collectSimInitStorageKeys({ storage = globalThis.localStorage, r
   let initialSharedStoreKeys = null;
   try { initialSharedStoreKeys = collectLocalSharedStoreKeys(storage); }
   catch (_) { initialSharedStoreKeys = null; }
+  try {
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (key?.startsWith(SAVE_POINTER_PREFIX)) {
+        const value = storage.getItem(key);
+        if (typeof value === 'string') (initialSharedStoreKeys ||= {})[key] = value;
+      }
+    }
+  } catch (_) { /* pointer snapshot is best-effort */ }
   const initialRacingStorage = {};
   try {
     for (const key of racingKeys) {

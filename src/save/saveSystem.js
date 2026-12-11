@@ -133,6 +133,8 @@ import {
 } from './saveWorker.js';
 import {
   SAVE_STORE_GEN_KEY,
+  SAVE_POINTER_PREFIX,
+  parsePointer,
   classifySaveBlobKey,
   legacyGenForKey,
   parseSaveStoreGenMap,
@@ -411,6 +413,7 @@ export const save = {
     this._blobRawCache = new Map();
     this._blobMirrorPending = new Set();
     this._blobPrimePromise = null;
+    this._pointerBodies = new Map();
     this._storeGenRaw = undefined;
     this._storeGenMap = null;
     this._profileMirrorDirty = null;
@@ -677,11 +680,12 @@ export const save = {
     // by calling listSlotsIndexCards. Validate the initial store once, after staging and
     // reconcile, so its first ordinary autosave also has a cache to patch.
     const indexOwner = this._sharedStoreMirrorGeneration;
-    Promise.resolve(this._syncSharedPlayerStore()).then(() => {
+    this._saveBootPrime = Promise.resolve(this._syncSharedPlayerStore()).then(async () => {
       // Boot copy-forward: prime the IndexedDB blob cache under receipt stamps —
       // current IndexedDB copies are read first from here on, stale/absent ones are
       // copied forward from legacy exactly once (receipt written last in the worker).
-      if (typeof this._primeSaveBlobStore === 'function') this._primeSaveBlobStore();
+      if (typeof this._primeSaveBlobStore === 'function') await this._primeSaveBlobStore();
+      if (typeof this._primePointerBodies === 'function') await this._primePointerBodies();
       if (this._sharedStoreMirrorGeneration === indexOwner
         && typeof this._scheduleSlotIndexValidation === 'function') {
         this._scheduleSlotIndexValidation(saveStoreSignature());
@@ -915,6 +919,34 @@ export const save = {
     }
   },
 
+  // Pointer records name the only committed generation. Resolve them before slot
+  // selection, and keep the body in memory rather than copying it to localStorage.
+  async _primePointerBodies() {
+    if (typeof localStorage === 'undefined') return;
+    const bodies = new Map();
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith(SAVE_POINTER_PREFIX)) continue;
+        try {
+          const record = localStorage.getItem(key);
+          const pointer = parsePointer(record);
+          if (!pointer || key !== SAVE_POINTER_PREFIX + pointer.slot) continue;
+          const result = await this._blobStoreRequest('loadByPointer', pointer);
+          if (!result?.ok || !(result.buffer instanceof ArrayBuffer)
+            || result.buffer.byteLength !== pointer.bytes || localStorage.getItem(key) !== record) continue;
+          const bytes = new Uint8Array(result.buffer);
+          const raw = await storedBufferToText(result.buffer, bytes[0] === 0x1f && bytes[1] === 0x8b);
+          if (localStorage.getItem(key) === record) bodies.set(LS_PREFIX + pointer.slot, { record, raw });
+        } catch (_) { /* a bad body must not hide other slots */ }
+      }
+    } catch (_) { /* missing or invalid bodies fall back to legacy */ }
+    this._pointerBodies = bodies;
+    this._slotIndexCache = null;
+    this._sharedStoreCollectCache = null;
+    this._slotIndexValidationSig = null;
+  },
+
   // The read every boot/load/card lane shares: the IndexedDB-primed copy when its
   // stamp is still current, else the legacy bytes. Writer-internal compares and
   // read-backs keep their direct localStorage reads — they verify the exact bytes
@@ -922,6 +954,8 @@ export const save = {
   _rawForBlobKey(key) {
     if (typeof localStorage === 'undefined') return null;
     if (classifySaveBlobKey(key) === null) return localStorage.getItem(key);
+    const pointerBody = this._pointerBodies?.get(key);
+    if (pointerBody && localStorage.getItem(SAVE_POINTER_PREFIX + key.slice(LS_PREFIX.length)) === pointerBody.record) return pointerBody.raw;
     const cached = this._blobRawCache ? this._blobRawCache.get(key) : null;
     if (cached && cached.gen >= this._legacyStoreGen(key)) return cached.raw;
     return localStorage.getItem(key);
@@ -3247,6 +3281,7 @@ export const save = {
       // never match — each call re-attempts the walk until the store is readable again.
       return { sig: 'sig-error:' + (this._slotSigErrorSeq = (this._slotSigErrorSeq || 0) + 1), raws };
     }
+    for (const [key] of this._pointerBodies || []) raws.set(key, this._rawForBlobKey(key));
     return { sig, raws };
   },
 
@@ -3276,6 +3311,7 @@ export const save = {
           if (!key || (!key.startsWith(LS_PREFIX) && !key.startsWith(RECOVERY_PREFIX))) continue;
           raws.set(key, this._rawForBlobKey(key));
         }
+        for (const [key] of this._pointerBodies || []) raws.set(key, this._rawForBlobKey(key));
         if (_saveStoreGeneration === genBefore) return { sig: 'gen:' + genBefore, raws };
       } catch (err) {
         return { sig: 'sig-error:' + (this._slotSigErrorSeq = (this._slotSigErrorSeq || 0) + 1), raws };
@@ -3465,14 +3501,18 @@ export const save = {
         const collectedRaws = collected && collected.gen === _saveStoreGeneration
           ? collected.raws : null;
         const jobs = [];
-        for (let i = 0; i < localStorage.length; i++) {
+        const validationKeys = new Set();
+        for (let i = 0; i < localStorage.length; i++) validationKeys.add(localStorage.key(i));
+        for (const [key] of this._pointerBodies || []) validationKeys.add(key);
+        const validationList = [...validationKeys];
+        for (let i = 0; i < validationList.length; i++) {
           // The getItem + fnv1a walk is one synchronous task per write generation — slice it
           // like the shared-store collect so a multi-MB store can't hitch a menu paint.
           if (i > 0 && i % 16 === 0) {
             await this._restoreFrameYield();
             if (saveStoreSignature() !== sig) return;
           }
-          const key = localStorage.key(i);
+          const key = validationList[i];
           if (!key || key === INDEX_KEY) continue;
           const isRecovery = key.startsWith(RECOVERY_PREFIX);
           if (!isRecovery && !key.startsWith(LS_PREFIX)) continue;
@@ -6045,7 +6085,13 @@ export const save = {
     // preferAsync: the painted Continue lane asks for the worker-backed restore; callers that
     // stub `load` as the restore primitive (tests, overrides) keep the seam — options are just
     // a second argument to them.
-    if (options && options.preferAsync === true && typeof this.loadAsync === 'function') {
+    let hasPointer = false;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        if (localStorage.key(i)?.startsWith(SAVE_POINTER_PREFIX)) { hasPointer = true; break; }
+      }
+    } catch (_) { /* inaccessible storage follows the normal error path */ }
+    if ((hasPointer || options?.preferAsync === true) && typeof this.loadAsync === 'function') {
       return this.loadAsync(slot);
     }
     slot = slot || 'quick';
@@ -6163,6 +6209,10 @@ export const save = {
     const acceptSeq = this._restoreSequence;
     const acceptEpoch = this._runEpoch;
     const request = { acceptSeq, acceptEpoch };
+    if (this._saveBootPrime) await this._saveBootPrime;
+    await this._primeSaveBlobStore();
+    await this._primePointerBodies();
+    if (this._restoreRequestStale(request)) return true;
     let skippedNewer = null;
     let slotBurst = null;
     if (slot === 'latest') {
