@@ -7,9 +7,6 @@ import { createInstanceLayer, composePartMatrix } from '../src/render/instanceLa
 import { createPoseFeed, FREE_ATTITUDE_FLAG } from '../src/render/instanceLayer/feedFromPoseTable.js';
 import { createAppearance, installInstanceAppearance } from '../src/render/instanceLayer/instanceAppearance.js';
 import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
-import { createLeanBodies } from '../src/render/instanceLayer/leanBodies.js';
-import { shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
-import { archetypeIndexOf } from '../src/data/archetypeKeys.js';
 
 function lcg(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
 
@@ -482,33 +479,4 @@ test('steady-state feed + commit allocates nothing that grows the heap', () => {
   assert.deepEqual(layer.keyList.map(k => k.matrices), buffers);
   assert.equal(layer.stats.reallocations, 0);
   assert.equal(layer.memberCount(), N);
-});
-
-
-test('registered visual keys map to published IDs and the drawn member hands off its mesh', () => {
-  const geometry = new THREE.BoxGeometry();
-  const material = new THREE.MeshStandardMaterial();
-  const lean = createLeanBodies({ twinCheck: false, build: () => {
-    const root = new THREE.Group();
-    root.add(new THREE.Mesh(geometry, material));
-    return root;
-  } });
-  const ship = { id: 42, type: 'ship', data: { defId: 'ship_wasp' } };
-  assert.equal(lean.registerSpec(ship), true);
-  const key = lean.keyOf(ship);
-  const family = lean.archetypes.get(key);
-  assert.equal(lean.archetypeIdForVisualKey(key), archetypeIndexOf(ship));
-  assert.notEqual(lean.archetypeIdForVisualKey(key), 0);
-  assert.equal(lean.archetypeIdForVisualKey('missing'), 0);
-  const options = { leanBodies: lean, entity: ship, onLiveGlass: true };
-  assert.equal(shouldSubmitEntityMesh(options), true);
-  lean.freeze();
-  const feed = createPoseFeed(lean.layer, { archetypeOf: () => lean.archetypeFor(key) });
-  feed.feedColumns(makeSnapshot(1, lcg(3), [ship.id]), null, 1, null);
-  assert.equal(shouldSubmitEntityMesh(options), true, 'registration and membership alone do not claim the family');
-  family.instanceLayerOwnsFamily = true;
-  assert.equal(shouldSubmitEntityMesh(options), false);
-  lean.layer.removeMember(ship.id);
-  assert.equal(shouldSubmitEntityMesh(options), true, 'a missing member keeps its ordinary mesh');
-  lean.dispose();
 });

@@ -20,3 +20,6 @@
 ## Changed approach (12-11 04:20)
 
 Terra stopped (4.3 min, no code): the archetype load step this gate reads is not live on the default launch (BODIES_LEAN_DEFAULT is false in src/render/instanceLayer/leanBodies.js, so sectorArchetypeBank skips the bodies step and the loader reports only aggregate counts). Prerequisite before retrying: make the archetype load step expose the required opening hull ids and per-hull built/failed state on both default doors, with the bodies step running by default. Then wire requiredShipMeshes. Files then also include src/render/sectorArchetypeBank.js and the renderer owner of the placeholder path.
+
+## Changed approach (12-11: one body path)
+The lean archetype registry was removed because it did not cover both doors or all bodies. Build this gate against the live per-entity visual factory and renderer binding: derive the required opening hull identities from the actual opening roster for each door, track each required entity through its authored mesh admission to a drawable bound root, and complete the handle only after every required hull is ready. Route failed required hull admissions to Retry. Do not use the removed bodies step or its aggregate counts. Include the renderer and its live admission owner in the implementation files, and test through the real opening producer and binding path.

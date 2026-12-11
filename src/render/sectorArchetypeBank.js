@@ -11,12 +11,6 @@
 //   isSectorReady(id)   files settled, every body of the level resident, and the fenced touch draw of
 //                       the arrival epoch is done.
 //
-// The archetype step (the `bodies` step of a load): once a sector's files settled, the loader reads the
-// cooked record of each level tier (assets/cooked/archetypes.<level>.json, registerLevel) and hands the
-// level's keys to the renderer's `makeBodiesResident`, which appends the missing archetypes to the live
-// instance layer (append-only; existing keys and buffers untouched) and proves each new draw key. It runs
-// inside the same run as the file decode, so the charge prefetch does it during the jump charge and the
-// tunnel, and isSectorLoaded only turns true after it. Leaving a sector drops the level's keys from the bank.
 // A bounded LRU keyed on the sector-tier manifest id keeps recent destinations; it never evicts a
 // leased sector (the one the player stands in holds the 'arrival' lease).
 //
@@ -37,49 +31,6 @@ import { resolveDecodeTaskBudgetLimit } from './decodeTasks.js';
 import { pinTextureBankForSector, unpinTextureBankSector } from './textureBank.js';
 import { loadAuthoredPart } from './assetLoader.js';
 import { lookupAsset } from './assetIndex.js';
-import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
-
-const ARCHETYPE_TABLE_ROOT = 'assets/cooked/';
-const ARCHETYPE_TABLE_INDEX = `${ARCHETYPE_TABLE_ROOT}archetypes.index.json`;
-
-/** One cooked level table as the loader reads it: { levelId, records: { key: record } } -> a frozen summary. */
-export function summarizeLevelTable(levelId, table) {
-  const records = table && typeof table === 'object' && table.records && typeof table.records === 'object' ? table.records : {};
-  const keys = Object.keys(records).sort();
-  const families = new Set();
-  const ids = new Map(); // family -> Set of ids
-  let budget = 0;
-  for (const key of keys) {
-    const record = records[key] || {};
-    const family = String(record.family || key.split('|')[0]);
-    families.add(family);
-    if (!ids.has(family)) ids.set(family, new Set());
-    ids.get(family).add(String(record.id != null ? record.id : key.split('|')[1] || ''));
-    budget += Number(record.budget) || 0;
-  }
-  return Object.freeze({ levelId: String(levelId), keys: Object.freeze(keys), records, families, idsByFamily: ids, budget });
-}
-
-/** Default reader of a cooked level table: the index names the file, the table is fetched once. */
-export function createCookedTableReader({ fetchJson = null } = {}) {
-  const load = fetchJson || (async (path) => {
-    if (typeof globalThis.fetch !== 'function') return null;
-    const response = await globalThis.fetch(runtimeAssetUrl(path, import.meta.url));
-    return response && response.ok ? response.json() : null;
-  });
-  let indexPromise = null;
-  const tables = new Map();
-  return async function readLevelTable(levelId) {
-    const id = String(levelId);
-    if (tables.has(id)) return tables.get(id);
-    if (!indexPromise) indexPromise = Promise.resolve(load(ARCHETYPE_TABLE_INDEX)).catch(() => null);
-    const index = await indexPromise;
-    const row = index && Array.isArray(index.levels) ? index.levels.find((level) => level.levelId === id) : null;
-    const promise = row ? Promise.resolve(load(`${ARCHETYPE_TABLE_ROOT}${row.file}`)).catch(() => null) : Promise.resolve(null);
-    tables.set(id, promise);
-    return promise;
-  };
-}
 
 const RELEASE_PARTS_PREFIX = 'assets/ships/release/parts/';
 
@@ -314,12 +265,6 @@ export function createSectorArchetypeBank(options = {}) {
   const planTable = options.planTable || createResidencyPlanTable({ fileBytesEstimate: options.fileBytesEstimate });
   const residentKeys = Object.freeze({ has: (key) => planTable.isResident(key) });
   const inFlightBySector = new Map(); // sectorId -> Promise
-  const readLevelTable = typeof options.readLevelTable === 'function' ? options.readLevelTable : createCookedTableReader();
-  const makeBodiesResident = typeof options.makeBodiesResident === 'function' ? options.makeBodiesResident : null;
-  // Asked once per load: false when the renderer holds no crowd registry to append to (the default launch), so
-  // the step is skipped outright: no table fetch and no extra await before the run clears.
-  const bodiesAvailable = typeof options.bodiesAvailable === 'function' ? options.bodiesAvailable : () => true;
-  const registeredLevels = new Map(); // levelId -> summary (registerLevel)
   let activeSectorId = null;
 
   function makeDefaultLoadItem(renderer, role) {
@@ -563,11 +508,6 @@ export function createSectorArchetypeBank(options = {}) {
     if (!entry.leases.delete(owner)) return false;
     // The arrival lease went while files may still be pending: the Plan is a runway again (or nothing's).
     if (owner === 'arrival' && entry.plan) planTable.demotePlan(entry.plan, entry.leases.size > 0 ? DEADLINE_CLASS.RUNWAY : DEADLINE_CLASS.BACKGROUND);
-    if (entry.leases.size === 0) {
-      // Leaving a sector releases its keys: the next visit reads its cooked tables again.
-      for (const levelId of entry.levelIds) registeredLevels.delete(levelId);
-      entry.bodies = null;
-    }
     if (entry.leases.size === 0 && entry.pinned) {
       // Pin goes; the decoded files stay cached and evictable (disposal is residency's own slices).
       entry.pinned = false;
@@ -600,66 +540,10 @@ export function createSectorArchetypeBank(options = {}) {
     }
   }
 
-  /** Register one cooked level table (the tier records of a level); returns its summary. */
-  function registerLevel(levelId, table) {
-    const summary = summarizeLevelTable(levelId, table);
-    registeredLevels.set(summary.levelId, summary);
-    return summary;
-  }
-
-  /** The keys the bank holds for the levels of a sector (what leaving it releases). */
-  function levelKeys(sectorId) {
-    const id = entryIdBySector.get(String(sectorId || ''));
-    const entry = id ? sectorLoads.get(id) : null;
-    const out = [];
-    if (entry) for (const levelId of entry.levelIds) { const level = registeredLevels.get(levelId); if (level) out.push(...level.keys); }
-    return out;
-  }
-
-  /**
-   * The `bodies` step of one sector load: read each tier's cooked table, register it, hand the levels to the
-   * renderer to append to the instance layer. Once per entry; an abort leaves it to run again.
-   */
-  async function runBodiesStep(entry, { state = null, isActive = () => true } = {}) {
-    if (entry.bodies) return entry.bodies;
-    if (!makeBodiesResident) return null;
-    const started = Date.now();
-    const levels = [];
-    for (const levelId of entry.levelIds) {
-      if (!isActive()) return null;
-      let level = registeredLevels.get(levelId);
-      if (!level) {
-        let table = null;
-        try { table = await readLevelTable(levelId); } catch (_) { table = null; }
-        if (table) level = registerLevel(levelId, table);
-      }
-      if (level) levels.push(level);
-    }
-    if (!isActive()) return null;
-    let report = null;
-    try {
-      report = await makeBodiesResident({ sectorId: entry.sectorId, levels, state, isActive });
-    } catch (error) {
-      warn(`[render] sector load ${entry.sectorId}: bodies step failed; ${(error && error.message) || error}`);
-      report = { ok: false, error: String((error && error.message) || error) };
-    }
-    if (!isActive()) return null;
-    entry.bodies = Object.freeze({ levels: levels.map((level) => level.levelId), keys: levels.reduce((n, level) => n + level.keys.length, 0), ms: Date.now() - started, report });
-    return entry.bodies;
-  }
-
   function startRun(entry, { state = null, loadItem = null, concurrency = 2 } = {}) {
     if (entry.run) return entry.run;
-    const filesRun = startFileRun(entry, { state, loadItem, concurrency });
-    const isActive = () => entry.leases.size > 0 && sectorLoads.get(entry.manifestId) === entry;
-    const run = filesRun.then((outcome) => {
-      if (!makeBodiesResident || !bodiesAvailable()) return outcome;
-      return runBodiesAndJoin(outcome);
-    }).finally(() => { if (entry.run === run) entry.run = null; });
-    const runBodiesAndJoin = async (outcome) => {
-      const bodies = await runBodiesStep(entry, { state, isActive });
-      return bodies ? Object.freeze({ ...outcome, bodies }) : outcome;
-    };
+    const run = startFileRun(entry, { state, loadItem, concurrency })
+      .finally(() => { if (entry.run === run) entry.run = null; });
     entry.run = run;
     return run;
   }
@@ -835,7 +719,6 @@ export function createSectorArchetypeBank(options = {}) {
       }
     }
     leaseSector.clear();
-    registeredLevels.clear();
     return reason;
   }
 
@@ -907,8 +790,6 @@ export function createSectorArchetypeBank(options = {}) {
 
   return Object.freeze({
     prepareSectorCast,
-    registerLevel,
-    levelKeys,
     prefetchSector,
     loadSector,
     releaseSector,

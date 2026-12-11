@@ -1594,7 +1594,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/instanceLayer/instanceAppearance.js",
   "../render/instanceLayer/instanceLayer.js",
   "../render/instanceLayer/bodyArchetypes.js",
-  "../render/instanceLayer/leanBodies.js",
   "../render/forgeRegentCrown.js",
   "../render/ironMawFirebox.js",
   "../render/lawArenaDressing.js",

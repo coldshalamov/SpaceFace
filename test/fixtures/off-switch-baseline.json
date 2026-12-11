@@ -1,6 +1,5 @@
 {
   "CULTURE_FACES_SHIPPED": "src/data/localPortraits.js",
   "PHOTO_FILTERS_DEFAULT": "src/render/camera.js",
-  "BODIES_LEAN_DEFAULT": "src/render/instanceLayer/leanBodies.js",
   "DECAY_POSITIVE": "src/systems/factions.js"
 }
