@@ -526,8 +526,7 @@ export const aiPorts = {
     const index = state && state.entityIndex;
     const dense = entityIndexMarked(index) && Array.isArray(index.collidables) &&
       index.collidables.length >= AI_SPATIAL_MIN_COLLIDABLES;
-    const hash = state && state.spatialHash;
-    const canBatch = dense && hash && typeof hash.queryRadiusBatch === 'function';
+    const canBatch = dense;
     const requests = [];
     if (canBatch) {
       for (const id of ids) {
@@ -535,7 +534,7 @@ export const aiPorts = {
         if (!entity || !entity.alive) continue;
         requests.push({ id, x: entity.pos.x, z: entity.pos.z, r: sensorRangeFor(entity, combatRuntimeFor(state, entity.id)), out: [] });
       }
-      hash.queryRadiusBatch(requests, { shareResults: true, shareSupersetResults: true });
+      querySensorBatch(state, requests);
       this._diag.sensorBatches++;
     }
     const candidatesById = new Map(requests.map((request) => [request.id, request.out]));
@@ -570,8 +569,7 @@ export const aiPorts = {
     const index = state && state.entityIndex;
     const dense = entityIndexMarked(index) && Array.isArray(index.collidables) &&
       index.collidables.length >= AI_SPATIAL_MIN_COLLIDABLES;
-    const hash = state && state.spatialHash;
-    const canBatch = ids.length > 1 && dense && hash && typeof hash.queryRadiusBatch === 'function';
+    const canBatch = ids.length > 1 && dense;
 
     for (let index = 0; index < ids.length; index++) {
       const id = ids[index];
@@ -596,13 +594,7 @@ export const aiPorts = {
     }
 
     if (requests.length) {
-      // This caller consumes candidates synchronously and never exposes them. Keeping the shared
-      // arrays mutable is what lets the next decision reuse them instead of allocating/freeze-GC.
-      hash.queryRadiusBatch(requests, {
-        shareResults: true,
-        shareSupersetResults: true,
-        mutableSharedResults: true,
-      });
+      querySensorBatch(state, requests);
       this._diag.sensorBatches++;
     }
 
@@ -2204,6 +2196,25 @@ function nearbyEntities(state, pos, range, helpers = null, scratch = null) {
   return queryStepRadius(state, pos, Math.SQRT2 * (range + cell), scratch || []);
 }
 
+
+// One conservative union of the observers' cell-footprint circles, shared by the batch.
+// The contact builder applies each observer's actual range after this broad phase.
+function querySensorBatch(state, requests) {
+  if (!requests.length) return;
+  const cell = state.spatialHash?.cell ?? 64;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const request of requests) {
+    const radius = Math.SQRT2 * (request.r + cell);
+    minX = Math.min(minX, request.x - radius);
+    maxX = Math.max(maxX, request.x + radius);
+    minZ = Math.min(minZ, request.z - radius);
+    maxZ = Math.max(maxZ, request.z + radius);
+  }
+  const center = { x: (minX + maxX) * 0.5, z: (minZ + maxZ) * 0.5 };
+  const radius = Math.hypot(maxX - minX, maxZ - minZ) * 0.5;
+  const shared = queryStepRadius(state, center, radius, requests[0].out);
+  for (const request of requests) request.out = shared;
+}
 
 function liveSensorBatchEntry(entries, index) {
   let entry = entries[index];
