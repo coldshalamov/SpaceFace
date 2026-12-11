@@ -16,3 +16,5 @@
 
 ## Changed approach (U3, run 1 stopped: file list too narrow)
 - Files widened: radar.js (imports flightMinimap: move it to chartMinimap), map/holoField.js (also reads it), galaxyMap.js (expand hands the camera over: keep the framing instead of the open-reset), gameGraphModules.js (regenerate with `node scripts/gen-game-graph-waves.mjs` after the delete). Still id is `flight`, not hud-flight. Implement now, slice 1 = chartMinimap viewport + radar/holoField moved + flightMinimap deleted.
+
+- Split (U3): slice 1 is fh2-d-chart-minimap-a (new module + static ground swap). This job is slice 2: with minimap-a landed, do expand-hands-framing (galaxyMap open keeps the minimap framing), move radar.js / holoField.js off flightMinimap, delete flightMinimap.js, hudLayout slot, regenerate gameGraphModules. If it stops with no code again, split further by caller.

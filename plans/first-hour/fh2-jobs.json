@@ -14683,6 +14683,26 @@
     "brief": "plans/first-hour/briefs/fh2-d-chart-objectives-routes.md"
   },
   {
+    "id": "fh2-d-chart-minimap-a",
+    "title": "The corner minimap ground is the chart view at local zoom",
+    "lane": "screens",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/chart/chartMinimap.js",
+      "src/ui/map/flightMinimap.js",
+      "src/ui/chart/chartLayers.js",
+      "test/chart-minimap.test.mjs"
+    ],
+    "playerValue": 5,
+    "dependsOn": [
+      "fh2-d-chart-layers",
+      "fh2-d-chart-objectives-routes"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-minimap-a.md"
+  },
+  {
     "id": "fh2-d-chart-minimap",
     "title": "The corner minimap is the same chart at local zoom, with the radar contacts on it",
     "lane": "screens",
@@ -14703,7 +14723,8 @@
     "playerValue": 5,
     "dependsOn": [
       "fh2-d-chart-layers",
-      "fh2-d-chart-objectives-routes"
+      "fh2-d-chart-objectives-routes",
+      "fh2-d-chart-minimap-a"
     ],
     "brief": "plans/first-hour/briefs/fh2-d-chart-minimap.md"
   },
