@@ -2748,7 +2748,7 @@ export const missions = {
     }
 
     if (m.storyTag === CONTRACT_47A_B0_TAG && m.params?.sampleRecovered) {
-      return { ...base, reason: 'Tow the 47-A sample to Helios. The contract says one weight. Your scale says another.' };
+      return { ...base, reason: 'Tow the 47-A sample to Helios. The scale disagrees with the contract. A black ship shadows your line.' };
     }
 
     if (m.storyTag === CONTRACT_47A_B0_TAG && !(m.params && m.params.sampleRecovered)) {

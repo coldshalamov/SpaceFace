@@ -1905,7 +1905,37 @@ export const missionStoryOps = {
   // aborts unseen retries; a scene the player stood in marks story.flags[def.flag] forever.
   // =========================================================================================
 
+  // Presentation-only shadow: the sample's latch starts the escort on the live flight path.
+  story_spawn_escort(state) {
+    const mission = (state.missions?.active || []).find(m => m?.storyTag === CONTRACT_47A_B0_TAG && m.status === 'active');
+    if (!mission || !mission.params?.sampleRecovered) return;
+    const player = state.entities?.get(state.playerId);
+    if (!player?.pos) return;
+    let escort = this._blackLineEscortId != null ? state.entities.get(this._blackLineEscortId) : null;
+    if (this._blackLineEscortId != null && (!escort || escort.alive === false)) return;
+    if (!escort) {
+      const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x: player.pos.x + 240, z: player.pos.z + 160 });
+      spec.team = 2;
+      spec.data.ai.passive = true;
+      spec.data.ai.activity = { kind: 'escort', targetId: player.id };
+      spec.data.weapons = [];
+      spec.data.fittings = [];
+      spec.data.appearance = { hullColor: '#11151c', accentColor: '#303a48', finish: 'satin', wear: 0, decalId: 'none' };
+      spec.data.scanLabel = 'UNIDENTIFIED SHIP';
+      escort = this.helpers?.spawnEntity?.(spec);
+      if (!escort) return;
+      this._blackLineEscortId = escort.id;
+      this.bus.emit('comms:popup', { sender: 'LANE TRAFFIC', category: 'story', ttl: 7,
+        text: 'Unidentified ship on your line. It is keeping its distance.' });
+      this._refreshTrackedMissionNav(mission);
+    }
+    const angle = player.rot || 0;
+    steerIntentToward(escort, player.pos.x - Math.cos(angle) * 200 - Math.sin(angle) * 150,
+      player.pos.z - Math.sin(angle) * 200 + Math.cos(angle) * 150, 45);
+  },
+
   _stepCampaign47aInterludes(state) {
+    this.story_spawn_escort(state);
     const story = state && state.story;
     if (!story || !Array.isArray(CAMPAIGN_INTERLUDES)) return false;
     const now = state.simTime || 0;
@@ -2026,6 +2056,10 @@ export const missionStoryOps = {
     const towing = sample && tether?.active && tether.targetId === sample.id;
     const legacyCargo = Number(this.state.player?.cargo?.items?.[CONTRACT_47A_SAMPLE_ID]) > 0;
     if (!towing && !legacyCargo) return false;
+    if (this._blackLineEscortId != null) {
+      this.helpers?.removeEntity?.(this._blackLineEscortId);
+      this._blackLineEscortId = null;
+    }
     const status = getBeatStepStatus(this.state, 0);
     let mineDone = !!(status && (status.steps || []).some((s) => s.id === 'mine' && s.done));
     if (!mineDone) {
