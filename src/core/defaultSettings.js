@@ -1,7 +1,7 @@
 // The default settings object a fresh profile starts from. A zero-graph leaf (it imports only the
 // stamp versions and the video defaults): the title chunk builds its own state from this before the
 // game graph exists, and createGameState fills a New Game with the same defaults.
-import { AUDIO_DEFAULT_MUTE_VERSION, AUTO_FRAME_CAP_VERSION, GAME_MOTION_DEFAULT_VERSION, SHADOWS_DEFAULT_VERSION, STUNT_MOMENTS_DEFAULT_VERSION, RESOLUTION_DEFAULT_VERSION } from './graphicsProfileBootstrap.js';
+import { AUDIO_DEFAULT_MUTE_VERSION, AUTO_FRAME_CAP_VERSION, GAME_MOTION_DEFAULT_VERSION, SHADOWS_DEFAULT_VERSION, STUNT_MOMENTS_DEFAULT_VERSION } from './graphicsProfileBootstrap.js';
 import { DEFAULT_VIDEO_FRAME_CAP, DEFAULT_WORLD_RESOLUTION } from './videoSettingsDefaults.js';
 
 export function defaultSettings() {
@@ -40,7 +40,7 @@ export function defaultSettings() {
     // affords, sun shadow-maps read as crawling miscolored clumps, not depth. The pooled contact
     // shadow carries grounding; the toggle/Quality preset still live-applies the opt-in pass.
     // shadowsDefaultVersion stamps the migration policy (graphicsProfileBootstrap owns it).
-    video: { resolution: DEFAULT_WORLD_RESOLUTION, resolutionDefaultVersion: RESOLUTION_DEFAULT_VERSION, renderScale: 1.0, bloom: true, bloomStrength: 0.40, bloomThreshold: 1.0, vsync: true, fov: 50, particleQuality: 'medium', engineTrails: true, pixelRatioCap: 2, motionReduce: false, shadows: false, shadowsDefaultVersion: SHADOWS_DEFAULT_VERSION, autoFrameCapVersion: AUTO_FRAME_CAP_VERSION, nocturne: true, nocturneShadows: false, nocturneAtmosphere: true, nocturneQuality: 'auto', energyMaterials: true, renderGraph: false, dynamicResolution: false, qualityMode: 'manual', chaseClose: false, qualityPreset: 'medium', frameCap: DEFAULT_VIDEO_FRAME_CAP, bloomLevels: 2, postFx: true, sharpen: false, screenShake: 100, brightness: 1, hudScale: 1, hudOpacity: 1, arcadeEffects: 'full' },
+    video: { resolution: DEFAULT_WORLD_RESOLUTION, renderScale: 1.0, bloom: true, bloomStrength: 0.40, bloomThreshold: 1.0, vsync: true, fov: 50, particleQuality: 'medium', engineTrails: true, pixelRatioCap: 2, motionReduce: false, shadows: false, shadowsDefaultVersion: SHADOWS_DEFAULT_VERSION, autoFrameCapVersion: AUTO_FRAME_CAP_VERSION, nocturne: true, nocturneShadows: false, nocturneAtmosphere: true, nocturneQuality: 'auto', energyMaterials: true, renderGraph: false, dynamicResolution: false, qualityMode: 'manual', chaseClose: false, qualityPreset: 'medium', frameCap: DEFAULT_VIDEO_FRAME_CAP, bloomLevels: 2, postFx: true, sharpen: false, screenShake: 100, brightness: 1, hudScale: 1, hudOpacity: 1, arcadeEffects: 'full' },
     // Capture is strictly opt-in: while this is off the flight-clip recorder never installs —
     // no captureStream, no MediaRecorder, no per-frame present hook in flight (the recorder
     // killed the renderer on machines without a power-efficient encoder). The logbook's

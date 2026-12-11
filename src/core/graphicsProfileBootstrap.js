@@ -20,7 +20,6 @@ export const SHADOWS_DEFAULT_VERSION = 1;
 export const STUNT_MOMENTS_DEFAULT_VERSION = 1;
 // Stamp for the Auto frame-cap migration below.
 export const AUTO_FRAME_CAP_VERSION = 1;
-export const RESOLUTION_DEFAULT_VERSION = 1;
 
 const LOCKED_GAMEPLAY_KEYS = Object.freeze([
   'physicsBackend',
@@ -195,14 +194,6 @@ export function mergeProfileSettings(baseSettings, profileSettings) {
   const incomingVideo = profileSettings?.video;
   if (isPlainObject(merged.video)) {
     migrateAutoFrameCap(incomingVideo, merged.video);
-    // Read the stamp from the incoming layer before fresh defaults can mask an old profile.
-    // Only the former default moves; other choices and later explicit 720 selections survive.
-    if (isPlainObject(incomingVideo) && Object.hasOwn(incomingVideo, 'resolution')) {
-      const version = incomingVideo.resolutionDefaultVersion;
-      if (!(typeof version === 'number' && version >= RESOLUTION_DEFAULT_VERSION)
-          && incomingVideo.resolution === 720) merged.video.resolution = 1080;
-    }
-    merged.video.resolutionDefaultVersion = Math.max(RESOLUTION_DEFAULT_VERSION, Number(incomingVideo?.resolutionDefaultVersion) || 0);
     // A legacy Auto profile carries the effects it last used. Pin those effects. Its old
     // default cap of 0 used the retired GPU policy; named caps and manual 0 are player choices.
     if (isPlainObject(incomingVideo) && !Object.hasOwn(incomingVideo, 'resolution') && merged.video.frameCap === 0
