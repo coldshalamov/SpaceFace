@@ -14691,7 +14691,11 @@
       "src/ui/map/flightMinimap.js",
       "src/ui/hud.js",
       "src/ui/hudLayout.js",
-      "test/chart-minimap.test.mjs"
+      "test/chart-minimap.test.mjs",
+      "src/ui/radar.js",
+      "src/ui/map/holoField.js",
+      "src/ui/galaxyMap.js",
+      "src/ui/gameGraphModules.js"
     ],
     "playerValue": 5,
     "dependsOn": [

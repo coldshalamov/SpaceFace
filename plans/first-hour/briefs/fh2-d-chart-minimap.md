@@ -9,7 +9,10 @@
 - **Files:** src/ui/chart/chartMinimap.js, src/ui/map/flightMinimap.js, src/ui/hud.js, src/ui/hudLayout.js, test/chart-minimap.test.mjs. **Lane:** screens.
 - **Deletes:** src/ui/map/flightMinimap.js once nothing reads it (the radar file goes in the radar delete job).
 - **Done-when:** The HUD shows the new minimap in flight on the default launch, in both doors. It lands switched on and wired into the ordinary route; no flag, no second path; the old path named under Deletes is gone in the same chain.
-- **Check:** node --test test/chart-minimap.test.mjs; node scripts/ui-bench.mjs --shot=hud-flight --walk and open the PNG.
+- **Check:** node --test test/chart-minimap.test.mjs; node scripts/ui-bench.mjs --shot=flight --walk and open the PNG.
 - **Risk tier:** Tier 3 (high): tier 2 plus check:sim (and behaviour-lock for replays it can move) and a migration with an old-save fixture where saved shape changes; strongest reviewer, one fix round.
 - **Budget:** 90 minutes.
 - **Depends on:** fh2-d-chart-layers, fh2-d-chart-objectives-routes
+
+## Changed approach (U3, run 1 stopped: file list too narrow)
+- Files widened: radar.js (imports flightMinimap: move it to chartMinimap), map/holoField.js (also reads it), galaxyMap.js (expand hands the camera over: keep the framing instead of the open-reset), gameGraphModules.js (regenerate with `node scripts/gen-game-graph-waves.mjs` after the delete). Still id is `flight`, not hud-flight. Implement now, slice 1 = chartMinimap viewport + radar/holoField moved + flightMinimap deleted.
