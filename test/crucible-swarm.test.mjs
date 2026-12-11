@@ -50,6 +50,7 @@ import {
   resetSwarmPressureState,
 } from '../src/data/swarmMode.js';
 import { swarmTwistFor } from '../src/data/swarmTwists.js';
+import { SWARM_EVENT_BY_ID } from '../src/data/swarmEvents.js';
 import { isSwarmRuleset, swarmWaveEndsInMenu } from '../src/systems/survivalSwarm.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { SPAWN_BUDGET_DEFAULT_MAX } from '../src/data/survivalActs.js';
@@ -191,14 +192,22 @@ test('every swarm wave names a live enemy, a legal gate and the room column repl
     // PQ-174.01 design memo: a wave ends on a sixty-second clock, not a kill quota.
     // The old quota numbers survive only as chip valuation (`rewardReferenceKills`).
     assert.ok(plan.swarm.rewardReferenceKills > 0);
-    assert.equal(plan.completionRules.kind, 'cohort');
+    // Chaff-surge rounds end on the sixty-second clock (`duration`, killTarget 0) so the
+    // stream can pour for the last twenty seconds; every other round ends on its cohort.
+    const surgeRounds = SWARM_EVENT_BY_ID.chaff_surge.rounds;
+    const isSurgeRound = surgeRounds.includes(wave);
+    assert.equal(plan.completionRules.kind, isSurgeRound ? 'duration' : 'cohort',
+      `wave ${wave} ${isSurgeRound ? 'is a chaff-surge round (chaff_surge rounds) and ends on the sixty-second duration clock' : 'is not a chaff-surge round and ends on its cohort'}`);
     // G08-02 (aad98992ac) gave the authored thirty rounds names and twists; Everything Must Go
     // (round 24) deliberately doubles the bodies the round owes, so the quota is the base course
-    // quota times that twist's own multiplier.
+    // quota times that twist's own multiplier — but round 24 is now a surge round, whose
+    // duration clock owes no kill target at all.
     const twist = swarmTwistFor(wave, ARENA);
     const twistDoubles = twist && twist.id === 'everything_must_go';
-    assert.equal(plan.swarm.killTarget, swarmCourseQuota(wave) * (twistDoubles ? 2 : 1),
-      `wave ${wave} owes its course quota${twistDoubles ? ' doubled by its twist' : ''}`);
+    assert.equal(plan.swarm.killTarget, isSurgeRound ? 0 : swarmCourseQuota(wave) * (twistDoubles ? 2 : 1),
+      isSurgeRound
+        ? `wave ${wave} is a chaff-surge duration round and owes no kill target`
+        : `wave ${wave} owes its course quota${twistDoubles ? ' doubled by its twist' : ''}`);
   }
 });
 
