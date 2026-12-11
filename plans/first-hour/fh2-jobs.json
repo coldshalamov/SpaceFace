@@ -11591,7 +11591,8 @@
       "test/ai-core-brain.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-sim-a1-land-pr1365-grid"
+      "fh2-engine-sim-a1-land-pr1365-grid",
+      "fh2-engine-sim-a1-bench-crowd"
     ],
     "budgetMin": 90,
     "wave": 0,
@@ -15603,5 +15604,25 @@
     "risk": 3,
     "perfStage": 5,
     "perfSlot": "5a"
+  },
+  {
+    "id": "fh2-engine-sim-a1-bench-crowd",
+    "title": "The swarm12 crowd bench keeps a real crowd alive for the whole measured span",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.a1-bench-crowd.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "scripts/bench-sim-fight.mjs",
+      "test/bench-sim-fight-crowd.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 50,
+    "wave": 0,
+    "playerValue": 3,
+    "risk": 2,
+    "perfStage": 2
   }
 ]
