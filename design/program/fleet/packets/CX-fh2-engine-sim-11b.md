@@ -1,5 +1,5 @@
-# CX-fh2-engine-sim-11b — A bolt keeps its life, damage, pierce and bounce in store columns
-**Changes:** A bolt keeps its life, damage, pierce and bounce in store columns.
+# CX-fh2-engine-sim-11b — Bolt flight scalars (prev, life, radius, spawn tick) live in the store columns
+**Changes:** Bolt flight scalars (prev, life, radius, spawn tick) live in the store columns.
 **Number:** the brief's Done-when number or check
 **Budget:** 80 minutes.
 
@@ -10,7 +10,7 @@ Manager note: implement now, in this run. Do not stop at a plan. If own-commit.s
 ```json
 {
  "id": "fh2-engine-sim-11b",
- "title": "A bolt keeps its life, damage, pierce and bounce in store columns",
+ "title": "Bolt flight scalars (prev, life, radius, spawn tick) live in the store columns",
  "area": "engine-sim",
  "side": "backend",
  "kind": "rebuild",
@@ -24,7 +24,8 @@ Manager note: implement now, in this run. Do not stop at a plan. If own-commit.s
   "src/systems/combat.js",
   "test/projectile-store.test.mjs",
   "src/core/physics.js",
-  "src/core/coreSystem.js"
+  "src/core/coreSystem.js",
+  "src/combat/projectileFlight.js"
  ],
  "dependsOn": [
   "fh2-engine-sim-11a"
@@ -40,13 +41,13 @@ Manager note: implement now, in this run. Do not stop at a plan. If own-commit.s
 ```
 
 Brief: `plans/first-hour/briefs/fh2.engine-sim.11b-bolt-scalars-in-columns.md`. **Read it in full first, including any "Changed approach" section at its end.** Risk tier 3.
-Files you may edit: src/core/projectileStore.js, src/core/projectileFlight.js, src/systems/weapons.js, src/systems/combat.js, test/projectile-store.test.mjs, src/core/physics.js, src/core/coreSystem.js (plus new files the brief names).
+Files you may edit: src/core/projectileStore.js, src/core/projectileFlight.js, src/systems/weapons.js, src/systems/combat.js, test/projectile-store.test.mjs, src/core/physics.js, src/core/coreSystem.js, src/combat/projectileFlight.js (plus new files the brief names).
 
 Other agents are editing this checkout right now. See NOW.md. Their half-done edits are normal: don't be alarmed, don't revert them, don't wait for them. Commit only your own hunks. If a conflict breaks your work, fix it in your next tool call and keep going.
 
 ## Manager instructions
 
-Run 2. The previous run stopped on file scope; see the Manager note at the end of the brief. Implement and commit now. Do not run check:sim.
+Slice of a split chain; the earlier run on the wider scope stopped with no code. Read the brief in full, especially its Split section. Implement now and commit; do not stop at a plan or at 'needs coordination': the brief states the narrowed scope. Do not run check:sim.
 
 
 ## Codex rules (paste verbatim into every packet)

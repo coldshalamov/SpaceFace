@@ -12829,7 +12829,7 @@
       "fh2-engine-boot-save-input-32-save-chain-fixture-ladder",
       "fh2-engine-render-gpu-frame-split",
       "fh2-perf-save-write-off-main-store",
-      "fh2-perf-save-write-off-main-tx",
+      "fh2-perf-save-write-off-main-tx-write",
       "fh2-perf-save-write-off-main-b"
     ],
     "budgetMin": 80,
@@ -16204,7 +16204,7 @@
   },
   {
     "id": "fh2-perf-save-write-off-main-tx-wire",
-    "title": "Autosave and Continue run through the pointer and the worker generation store",
+    "title": "Boot and Continue read the save pointer and the worker generation store",
     "area": "engine-sim",
     "side": "backend",
     "kind": "rebuild",
@@ -16224,6 +16224,35 @@
     ],
     "dependsOn": [
       "fh2-perf-save-write-off-main-tx"
+    ],
+    "budgetMin": 90,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3,
+    "perfStage": 4
+  },
+  {
+    "id": "fh2-perf-save-write-off-main-tx-write",
+    "title": "Autosave bytes go to the worker generation store and one pointer record",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-save-write-off-main-tx-write.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/save/saveSystem.js",
+      "src/save/saveBlobStore.js",
+      "src/save/saveWorker.js",
+      "src/runtime/laneSimulationService.js",
+      "src/core/simLaneMain.js",
+      "src/runtime/simWorkerChannel.js",
+      "test/save-write-off-main.test.mjs",
+      "test/save-pointer-rotate.test.mjs",
+      "test/save-pointer-wire.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-save-write-off-main-tx-wire"
     ],
     "budgetMin": 120,
     "wave": 3,
@@ -16247,7 +16276,7 @@
       "test/save-write-off-main.test.mjs"
     ],
     "dependsOn": [
-      "fh2-perf-save-write-off-main-tx"
+      "fh2-perf-save-write-off-main-tx-write"
     ],
     "budgetMin": 60,
     "wave": 3,
@@ -16281,7 +16310,7 @@
   },
   {
     "id": "fh2-engine-sim-11b",
-    "title": "A bolt keeps its life, damage, pierce and bounce in store columns",
+    "title": "Bolt flight scalars (prev, life, radius, spawn tick) live in the store columns",
     "area": "engine-sim",
     "side": "backend",
     "kind": "rebuild",
@@ -16295,12 +16324,44 @@
       "src/systems/combat.js",
       "test/projectile-store.test.mjs",
       "src/core/physics.js",
-      "src/core/coreSystem.js"
+      "src/core/coreSystem.js",
+      "src/combat/projectileFlight.js"
     ],
     "dependsOn": [
       "fh2-engine-sim-11a"
     ],
     "budgetMin": 80,
+    "wave": 2,
+    "playerValue": 5,
+    "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6b"
+  },
+  {
+    "id": "fh2-engine-sim-11c",
+    "title": "Bolt combat scalars (damage, team, owner, pierce, bounce, flags) live in the store columns",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.11c-bolt-combat-scalars-in-columns.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/projectileStore.js",
+      "src/core/projectileFlight.js",
+      "src/combat/projectileFlight.js",
+      "src/combat/attackPropagation.js",
+      "src/combat/opticField.js",
+      "src/systems/weapons.js",
+      "src/systems/combat.js",
+      "src/core/physics.js",
+      "test/projectile-store.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-11b"
+    ],
+    "budgetMin": 90,
     "wave": 2,
     "playerValue": 5,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",

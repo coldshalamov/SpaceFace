@@ -1,7 +1,7 @@
-# CX-fh2-perf-save-write-off-main-tx-wire — Autosave and Continue run through the pointer and the worker generation store
-**Changes:** Autosave and Continue run through the pointer and the worker generation store.
+# CX-fh2-perf-save-write-off-main-tx-wire — Boot and Continue read the save pointer and the worker generation store
+**Changes:** Boot and Continue read the save pointer and the worker generation store.
 **Number:** the brief's Done-when number or check
-**Budget:** 120 minutes.
+**Budget:** 90 minutes.
 
 Manager note: implement now, in this run. Do not stop at a plan. If own-commit.sh stalls, commit your exact paths with git commit -m "<msg>" -- <paths>.
 
@@ -10,7 +10,7 @@ Manager note: implement now, in this run. Do not stop at a plan. If own-commit.s
 ```json
 {
  "id": "fh2-perf-save-write-off-main-tx-wire",
- "title": "Autosave and Continue run through the pointer and the worker generation store",
+ "title": "Boot and Continue read the save pointer and the worker generation store",
  "area": "engine-sim",
  "side": "backend",
  "kind": "rebuild",
@@ -31,7 +31,7 @@ Manager note: implement now, in this run. Do not stop at a plan. If own-commit.s
  "dependsOn": [
   "fh2-perf-save-write-off-main-tx"
  ],
- "budgetMin": 120,
+ "budgetMin": 90,
  "wave": 3,
  "playerValue": 4,
  "risk": 3,
@@ -46,7 +46,7 @@ Other agents are editing this checkout right now. See NOW.md. Their half-done ed
 
 ## Manager instructions
 
-Slice 3 of the save chain. Slices 1 and 2 landed. Read the brief in full; it describes the real route found by the last run. Implement now and commit (you may commit in two steps). The commit for the final wiring carries the job tag; earlier partial steps must NOT carry it. Do not run check:sim.
+Slice of a split chain; the earlier run on the wider scope stopped with no code. Read the brief in full, especially its Split section. Implement now and commit; do not stop at a plan or at 'needs coordination': the brief states the narrowed scope. Do not run check:sim.
 
 
 ## Codex rules (paste verbatim into every packet)
