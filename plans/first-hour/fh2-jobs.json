@@ -16791,8 +16791,7 @@
     "playerValue": 2,
     "risk": 3,
     "perfStage": 5,
-    "perfSlot": "5b",
-    "claim": "CX-codex-manager-render"
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-wire-r4-sweep-restore",
