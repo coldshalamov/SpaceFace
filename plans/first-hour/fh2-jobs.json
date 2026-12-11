@@ -15815,5 +15815,26 @@
       "row": "Program count per preset today (166-300)",
       "target": "Count at or under the committed ratchet; every live material is in the table."
     }
+  },
+  {
+    "id": "fh2-wire-impact-event-dedupe",
+    "title": "A crash emits one impact event per contact begin",
+    "area": "wire",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.wire.impact-event-dedupe.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/physics.js",
+      "src/systems/aftermathWrecks.js",
+      "src/core/collisionConsequences.js",
+      "test/physics-impact-once-per-contact.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 0,
+    "playerValue": 4,
+    "risk": 3
   }
 ]
