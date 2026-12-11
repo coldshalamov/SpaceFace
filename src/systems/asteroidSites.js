@@ -61,6 +61,7 @@ import {
   previewStoreReconciliation, wouldOwnComponent, storePressure, stagedCourierLoad,
   shuttleLossChance, shuttleTravelS, shuttleReturnLoad, shuttlePositionAt,
 } from './siteLogistics.js';
+import { EXCAVATION_ROBOT } from '../data/automation.js';
 import { SECTOR_BY_ID, dangerIndex } from '../data/sectors.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
@@ -583,6 +584,52 @@ function normalizeShuttleState(site) {
 }
 
 /**
+ * Excavation-robot repair (fh2-u-excavation-robots): the durable record is a small per-robot
+ * row (factory, target rock, dug carry); the flying BODY does not survive a save boundary,
+ * so the step revalidates entityId against the live map (kind + robot id) and respawns
+ * exactly one body when it is stale — never a duplicate. A site with no factory and no
+ * rows stays untouched (old saves byte-identical,
+ * like the shuttle-less site); a row whose factory is gone is dropped, never orphaned.
+ */
+function normalizeExcavationRobots(site) {
+  if (!Array.isArray(site.excavationRobots)) {
+    if (site.excavationRobots != null) delete site.excavationRobots;
+    return;
+  }
+  const factoryIds = new Set(
+    (Array.isArray(site.machines) ? site.machines : [])
+      .filter((m) => m && m.defId === 'sm_robot_factory').map((m) => m.id),
+  );
+  const out = [];
+  const seen = new Set();
+  let maxSeq = 0;
+  for (const raw of site.excavationRobots) {
+    if (!isPlainObject(raw)) continue;
+    const id = typeof raw.id === 'string' && raw.id ? raw.id : null;
+    if (!id || seen.has(id) || !factoryIds.has(raw.factoryMachineId)) continue;
+    seen.add(id);
+    const seqMatch = /_(\d+)$/.exec(id);
+    if (seqMatch) maxSeq = Math.max(maxSeq, Number(seqMatch[1]));
+    const cargoU = finiteNumber(raw.cargoU, 0);
+    out.push({
+      id,
+      factoryMachineId: raw.factoryMachineId,
+      entityId: Number.isFinite(Number(raw.entityId)) ? Math.trunc(Number(raw.entityId)) : null,
+      targetAsteroidId: Number.isFinite(Number(raw.targetAsteroidId)) ? Math.trunc(Number(raw.targetAsteroidId)) : null,
+      phase: ['seeking', 'digging', 'idle'].includes(raw.phase) ? raw.phase : 'seeking',
+      cargoGood: typeof raw.cargoGood === 'string' && COMMODITY_BY_ID.has(raw.cargoGood) ? raw.cargoGood : null,
+      cargoU: Math.max(0, Math.min(cargoU, 64)),
+      dugU: Math.max(0, Math.trunc(finiteNumber(raw.dugU, 0))),
+      builtT: Math.max(0, finiteNumber(raw.builtT, 0)),
+      shotDown: false,
+    });
+  }
+  site.robotSeq = Math.max(0, Math.trunc(finiteNumber(site.robotSeq, 0)), maxSeq);
+  if (out.length) site.excavationRobots = out;
+  else delete site.excavationRobots;
+}
+
+/**
  * Custody + fleet repair (SF-273). An in-flight courier pod IS the interrupted handoff:
  * goods already left the launch buffer and live in `shipment._pod` until one seal converts them
  * into exactly one receipt. Honest saves satisfy `_pod === Σ pod cargo` exactly; the seal path
@@ -1053,6 +1100,11 @@ export const asteroidSites = {
           const s = sitesState.byId[sid];
           const flight = s && s.shuttle && s.shuttle.flight;
           if (flight && flight.entityId === killedId) flight.shotDown = true;
+          // Same signal for a factory robot body: flag the row now, and the robot step
+          // settles the loss (record dropped, factory rebuilds over time) on its next tick.
+          for (const robot of (s && Array.isArray(s.excavationRobots) ? s.excavationRobots : [])) {
+            if (robot && robot.entityId === killedId) robot.shotDown = true;
+          }
         }
       }
     });
@@ -1218,6 +1270,7 @@ export const asteroidSites = {
       // shape guards above so each pass sees real objects; both are fixed points on honest data.
       normalizeSiteMachines(site);
       normalizeSiteCustody(site);
+      normalizeExcavationRobots(site);
       // A save taken inside a sealed bore may still list the mouth as open.
       // Continue has to put that cell back in the rock before the field is rebuilt.
       applySealedDeadDropCap(site, null);
@@ -1803,6 +1856,9 @@ export const asteroidSites = {
       }
       this._ledger(site, 'info', 'Shuttle berthed — stage a full load and the dock flies it home and back.');
     }
+    if (defId === 'sm_robot_factory') {
+      this._ledger(site, 'info', 'Robot Factory online — feed it parts on the lane and it rolls out excavation robots, one a minute.');
+    }
 
     this._stampStructures(site);
     this._ledger(site, 'good', `${def.name} installed at ${col},${row}.`);
@@ -2169,6 +2225,11 @@ export const asteroidSites = {
     // body retired, record dropped) — never a sale or a hull charge after the dock is gone.
     if (machine.defId === 'sm_shuttle_dock' && isPlainObject(site.shuttle)) {
       this._cancelShuttleFlight(site);
+    }
+
+    // Dismantling the Robot Factory stands its robots down wherever they are flying.
+    if (machine.defId === 'sm_robot_factory') {
+      this._retireFactoryRobots(site, machine.id);
     }
 
     if (salvaged.length) {
@@ -3813,6 +3874,37 @@ export const asteroidSites = {
             status.state = staged > 0 ? 'running' : (storeTotal(site.exportBuffer) > 0 ? 'staged' : 'idle');
           }
         }
+      } else if (def.id === 'sm_robot_factory') {
+        // Discrete builds like the charge press: parts load from the lane, one robot rolls
+        // off per buildS, and the hull leaves as a flying body — never a lane good. The
+        // factory idles (fleet-full) once its hold of robots is aloft; a lost robot frees
+        // a berth and the next build replaces it over time.
+        if (!store) { status.state = 'no-network'; status.limit = 'lane'; }
+        else {
+          const wantsRobot = this._robotsOfFactory(site, m.id).length < EXCAVATION_ROBOT.maxPerFactory;
+          const speed = processSpeedParts(machineCapability(def, rt.geo[m.id], m.mode));
+          const res = stepFabricator({
+            machine: m,
+            processMultiplier: speed.processMultiplier,
+            speedMultiplier: speed.speedMultiplier * neighbourMult,
+            recipeId: m.mode,
+            dtS,
+            powerRatio,
+            store,
+            roomFor,
+            wantsBuild: wantsRobot,
+            throughputBudget: laneBudget[laneKey],
+          });
+          laneBudget[laneKey] = Math.max(0, laneBudget[laneKey] - res.moved);
+          status.state = res.status === 'completed' ? 'building' : res.status;
+          status.limit = res.limit;
+          const recipe = SITE_RECIPE_BY_ID.get(m.mode);
+          status.progress = res.progress || (m.job ? m.job.progressS / (recipe ? recipe.buildS : 1) : 0);
+          if (!wantsRobot && !m.job) status.state = 'fleet-full';
+          if (res.completed && res.completed.outputId === 'robot') {
+            this._completeExcavationRobot(site, m, state);
+          }
+        }
       } else if (def.id === 'sm_charge_press') {
         // Discrete press batches — a charge_puck lands on the rock's ordnance rack
         // (ent.data.chargeStock), not in a lane store. The recipe never asks a lane for room.
@@ -3997,6 +4089,11 @@ export const asteroidSites = {
       }
     }
     const droneSummary = !workbench ? stepBeltDroneFleet(site, state, dtS, rt, synergies, empire) : null;
+    // Factory robots are bodies, not belt-fleet records: they fly and dig only while the
+    // works sector is live (the belt harvester's abstract yield still runs for its records).
+    if (!workbench && Array.isArray(site.excavationRobots) && site.excavationRobots.length) {
+      this._stepExcavationRobots(site, state, rt, dtS);
+    }
     const totalLinkBoost = (synergies.summary.totalLinkRateBoostPerMin || 0)
       + ((empMods.massDriverVelocityMult > 1 ? synergies.summary.massDrivers * SUBTERRANEAN_SYNERGY_RULES.massDriverLinkBoostPerMin * (empMods.massDriverVelocityMult - 1) : 0))
       + (droneSummary?.shuttleLinkBoostPerMin || 0);
@@ -4505,6 +4602,275 @@ export const asteroidSites = {
     }
     delete site.shuttle;
     return true;
+  },
+
+  _robotsOfFactory(site, factoryMachineId) {
+    return (Array.isArray(site && site.excavationRobots) ? site.excavationRobots : [])
+      .filter((r) => r && r.factoryMachineId === factoryMachineId);
+  },
+
+  /**
+   * A factory build finished: the robot joins the site as a durable row plus (when the
+   * works sector is live) a real flying body beside the rock. It then sets itself on the
+   * nearest wild rock — the belt harvester's target rule — or waits for an explicit
+   * assignExcavationRobot order.
+   */
+  _completeExcavationRobot(site, machine, state) {
+    if (!Array.isArray(site.excavationRobots)) site.excavationRobots = [];
+    site.robotSeq = Math.max(0, Math.trunc(finiteNumber(site.robotSeq, 0))) + 1;
+    const robot = {
+      id: `robot_${machine.id}_${site.robotSeq}`,
+      factoryMachineId: machine.id,
+      entityId: null,
+      targetAsteroidId: null,
+      phase: 'seeking',
+      cargoGood: null,
+      cargoU: 0,
+      dugU: 0,
+      builtT: Number(state && state.simTime) || 0,
+      shotDown: false,
+    };
+    site.excavationRobots.push(robot);
+    this._ledger(site, 'good', 'Excavation robot rolled off the line — it is flying to a wild rock to dig.');
+    this.bus.emit('site:robotBuilt', { siteId: site.id, robotId: robot.id, factoryMachineId: machine.id });
+    this._emitProductionReceipt(site, machine, { outputId: 'robot', qty: 1, recipeId: 'sr_build_robot' });
+    this._ensureRobotBody(site, robot, state);
+    return robot;
+  },
+
+  _ensureRobotBody(site, robot, state, rockEnt = null) {
+    const spawnEntity = this.ctx && this.ctx.helpers && this.ctx.helpers.spawnEntity;
+    if (typeof spawnEntity !== 'function') return null;
+    if (state.world && site.sectorId && state.world.currentSectorId !== site.sectorId) return null;
+    const rock = rockEnt || (state.entities && typeof state.entities.get === 'function'
+      ? state.entities.get(site.asteroidId) : null);
+    if (!rock || !rock.pos || !Number.isFinite(rock.pos.x) || !Number.isFinite(rock.pos.z)) return null;
+    const ang = ((hash32(robot.id, 'robot-berth') % 628) / 100);
+    const dist = (Number(rock.radius) || 9) + 12;
+    // collides + noPickup (the shuttle fix): guns and ramming hit the hull, but physics'
+    // pickup collector skips it, so a robot never vacuums the player's loose ore.
+    // hull/hullMax are the fields makeEntity reads (hp/maxHp would read the drone default 1).
+    const ent = spawnEntity({
+      type: 'drone',
+      team: 0,
+      factionId: 'faction_player',
+      pos: { x: rock.pos.x + Math.cos(ang) * dist, z: rock.pos.z + Math.sin(ang) * dist },
+      rot: ang + Math.PI,
+      vel: { x: 0, z: 0 },
+      radius: 4,
+      mass: 10,
+      collides: true,
+      noPickup: true,
+      hull: EXCAVATION_ROBOT.hull,
+      hullMax: EXCAVATION_ROBOT.hull,
+      drag: 0,
+      maxSpeed: Math.max(EXCAVATION_ROBOT.speedWuS, 90),
+      data: {
+        kind: 'excavation_robot',
+        siteId: site.id,
+        robotId: robot.id,
+        factoryMachineId: robot.factoryMachineId,
+        sectorId: site.sectorId,
+        homeSectorId: site.sectorId,
+        digging: false,
+        targetAsteroidId: null,
+      },
+    });
+    if (ent) robot.entityId = ent.id;
+    return ent || null;
+  },
+
+  _retireFactoryRobots(site, factoryMachineId) {
+    const robots = Array.isArray(site.excavationRobots) ? site.excavationRobots : [];
+    const mine = robots.filter((r) => r && r.factoryMachineId === factoryMachineId);
+    if (!mine.length) return false;
+    for (const robot of mine) {
+      const ent = robot.entityId != null && this.state && this.state.entities
+        ? this.state.entities.get(robot.entityId) : null;
+      if (ent && ent.data && ent.data.kind === 'excavation_robot' && ent.data.robotId === robot.id) {
+        ent.alive = false;
+        ent.data.despawnAt = (this.state && this.state.simTime) || 0;
+      }
+    }
+    site.excavationRobots = robots.filter((r) => r && r.factoryMachineId !== factoryMachineId);
+    if (!site.excavationRobots.length) delete site.excavationRobots;
+    this._ledger(site, 'warn', 'Excavation robots stood down with the dismantled factory.');
+    return true;
+  },
+
+  /**
+   * Player assignment verb, mirroring automation.assignProgram(droneId, …): set a factory
+   * robot on a specific wild rock. Automatic nearest-rock seeking is the default; this
+   * overrides the target on the same durable row — no second assignment system.
+   */
+  assignExcavationRobot(robotId, asteroidId) {
+    const state = this.state;
+    if (!state || !state.sites || !state.entities) return { ok: false, reason: 'no-robot' };
+    for (const sid of state.sites.order || []) {
+      const site = state.sites.byId[sid];
+      const robot = site && Array.isArray(site.excavationRobots)
+        ? site.excavationRobots.find((r) => r && r.id === robotId) : null;
+      if (!robot) continue;
+      const target = typeof state.entities.get === 'function' ? state.entities.get(asteroidId) : null;
+      if (!target || target.alive === false || target.type !== 'asteroid'
+        || target.id === site.asteroidId || (target.data && target.data.siteId)) {
+        return { ok: false, reason: 'bad-target', siteId: site.id, robotId };
+      }
+      robot.targetAsteroidId = target.id;
+      robot.phase = 'seeking';
+      robot.shotDown = false;
+      const ent = robot.entityId != null && typeof state.entities.get === 'function'
+        ? state.entities.get(robot.entityId) : null;
+      if (ent && ent.data) ent.data.targetAsteroidId = target.id;
+      this._ledger(site, 'info', 'Excavation robot set on a wild rock.');
+      this.bus.emit('site:robotAssigned', { siteId: site.id, robotId: robot.id, asteroidId: target.id });
+      return { ok: true, siteId: site.id, robotId: robot.id, asteroidId: target.id };
+    }
+    return { ok: false, reason: 'no-robot', robotId };
+  },
+
+  /** The harvester's rule (beltEmpireSystem.findNearestHarvestRock): nearest unclaimed rock. */
+  _nearestWildRockForRobot(site, state, rockEnt) {
+    if (!state.entities || typeof state.entities.forEach !== 'function') return null;
+    let best = null;
+    let bestDist = Infinity;
+    state.entities.forEach((ent) => {
+      if (!ent || ent.alive === false || ent.type !== 'asteroid' || ent.id === site.asteroidId) return;
+      if (ent.data && ent.data.siteId) return;
+      if (!ent.pos || !Number.isFinite(ent.pos.x) || !Number.isFinite(ent.pos.z)) return;
+      const dist = Math.hypot(ent.pos.x - rockEnt.pos.x, ent.pos.z - rockEnt.pos.z);
+      if (dist <= EXCAVATION_ROBOT.rangeWu && dist < bestDist) { best = ent; bestDist = dist; }
+    });
+    return best;
+  },
+
+  /**
+   * Fly each robot body to its rock, then dig: whole units land in the factory's lane
+   * store (the belt harvester's deposit), or the launch buffer when no lane reaches the
+   * factory. A body found dead (or flagged by entity:killed) drops its row — the factory
+   * frees a berth and builds the replacement over the next cycle.
+   */
+  _stepExcavationRobots(site, state, rt, dtS) {
+    if (!state.world || state.world.currentSectorId !== site.sectorId) return;
+    const rockEnt = state.entities && typeof state.entities.get === 'function'
+      ? state.entities.get(site.asteroidId) : null;
+    if (!rockEnt || !rockEnt.pos || !Number.isFinite(rockEnt.pos.x) || !Number.isFinite(rockEnt.pos.z)) {
+      for (const robot of site.excavationRobots) if (robot) robot.entityId = null;
+      return;
+    }
+    const robots = site.excavationRobots;
+    for (let i = robots.length - 1; i >= 0; i--) {
+      const robot = robots[i];
+      if (!robot) continue;
+      const factory = (site.machines || []).find((m) => m.id === robot.factoryMachineId && m.defId === 'sm_robot_factory');
+      let ent = robot.entityId != null && typeof state.entities.get === 'function'
+        ? state.entities.get(robot.entityId) : null;
+      if (ent && !(ent.data && ent.data.kind === 'excavation_robot' && ent.data.robotId === robot.id)) ent = null;
+      if (!factory) {
+        if (ent) { ent.alive = false; if (ent.data) ent.data.despawnAt = state.simTime || 0; }
+        robots.splice(i, 1);
+        continue;
+      }
+      const hp = ent ? Number(ent.hp) : NaN;
+      if (robot.shotDown === true || (ent && (ent.alive === false || (Number.isFinite(hp) && hp <= 0)))) {
+        robots.splice(i, 1);
+        this._ledger(site, 'warn', 'Excavation robot lost — the factory will build its replacement.');
+        this.bus.emit('site:robotLost', { siteId: site.id, robotId: robot.id, factoryMachineId: robot.factoryMachineId });
+        continue;
+      }
+      if (!ent) ent = this._ensureRobotBody(site, robot, state, rockEnt);
+      if (!ent || !ent.pos) { robot.phase = 'idle'; continue; }
+      if (!ent.vel) ent.vel = { x: 0, z: 0 };
+      if (!ent.pos) ent.pos = { x: rockEnt.pos.x, z: rockEnt.pos.z };
+
+      let target = robot.targetAsteroidId != null && typeof state.entities.get === 'function'
+        ? state.entities.get(robot.targetAsteroidId) : null;
+      const targetOk = !!(target && target.alive !== false && target.type === 'asteroid'
+        && target.id !== site.asteroidId && !(target.data && target.data.siteId)
+        && target.pos && Number.isFinite(target.pos.x) && Number.isFinite(target.pos.z));
+      if (!targetOk) {
+        target = this._nearestWildRockForRobot(site, state, rockEnt);
+        robot.targetAsteroidId = target ? target.id : null;
+        if (robot.phase === 'digging') robot.phase = 'seeking';
+      }
+      if (!target) {
+        robot.phase = 'idle';
+        ent.vel.x = 0; ent.vel.z = 0;
+        if (ent.data) { ent.data.digging = false; ent.data.targetAsteroidId = null; }
+        continue;
+      }
+      if (ent.data) ent.data.targetAsteroidId = target.id;
+
+      const ang = (hash32(robot.id, 'robot-dig') % 628) / 100;
+      const standoffDist = (Number(target.radius) || 9) + 16;
+      const px = target.pos.x + Math.cos(ang) * standoffDist;
+      const pz = target.pos.z + Math.sin(ang) * standoffDist;
+      const dx = px - ent.pos.x;
+      const dz = pz - ent.pos.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (robot.phase === 'digging' && dist <= 8) {
+        const toRock = Math.atan2(target.pos.z - ent.pos.z, target.pos.x - ent.pos.x);
+        const bob = Math.sin((Number(state.simTime) || 0) * 3) * 1.2;
+        ent.pos.x = px + Math.cos(ang) * bob;
+        ent.pos.z = pz + Math.sin(ang) * bob;
+        ent.vel.x = Math.cos(toRock) * 6;
+        ent.vel.z = Math.sin(toRock) * 6;
+        ent.rot = toRock;
+        if (ent.data) {
+          ent.data.digging = true;
+          ent.data.digPhase = Math.round((Number(state.simTime) || 0) * 10) / 10;
+        }
+        const oreGood = (target.data && typeof target.data.oreType === 'string'
+          && COMMODITY_BY_ID.has(target.data.oreType)) ? target.data.oreType : 'cmdty_ore_iron';
+        robot.cargoGood = oreGood;
+        robot.cargoU = Math.max(0, Number(robot.cargoU) || 0) + (EXCAVATION_ROBOT.mineRatePerMin / 60) * dtS;
+        const whole = Math.floor(robot.cargoU + 1e-9);
+        if (whole > 0) {
+          const laneKey = rt && rt.laneCompByMachine ? rt.laneCompByMachine[robot.factoryMachineId] : null;
+          const store = laneKey != null && rt.stores ? rt.stores[laneKey] : null;
+          let put = 0;
+          if (store) {
+            const cap = Number(rt.capacity && rt.capacity[laneKey]) || 0;
+            const room = Math.max(0, Math.floor(cap - storeTotal(store)));
+            put = Math.min(whole, room);
+            if (put > 0) store[oreGood] = (Number(store[oreGood]) || 0) + put;
+          } else {
+            put = whole;
+            if (!isPlainObject(site.exportBuffer)) site.exportBuffer = {};
+            site.exportBuffer[oreGood] = (Number(site.exportBuffer[oreGood]) || 0) + put;
+          }
+          if (put > 0) {
+            robot.cargoU = Math.max(0, robot.cargoU - put);
+            robot.dugU = (Number(robot.dugU) || 0) + put;
+            this._emitProductionReceipt(site, factory, { outputId: oreGood, qty: put, recipeId: 'sr_build_robot' });
+          }
+        }
+        continue;
+      }
+
+      robot.phase = 'seeking';
+      if (ent.data) ent.data.digging = false;
+      const speed = Math.max(1, EXCAVATION_ROBOT.speedWuS);
+      const stepLen = speed * Math.max(0, Number(dtS) || 0);
+      if (dist <= Math.max(stepLen, 6)) {
+        ent.pos.x = px;
+        ent.pos.z = pz;
+        ent.rot = Math.atan2(target.pos.z - pz, target.pos.x - px);
+        ent.vel.x = 0;
+        ent.vel.z = 0;
+        robot.phase = 'digging';
+      } else {
+        const ux = dx / dist;
+        const uz = dz / dist;
+        ent.pos.x += ux * stepLen;
+        ent.pos.z += uz * stepLen;
+        ent.vel.x = ux * speed;
+        ent.vel.z = uz * speed;
+        ent.rot = Math.atan2(uz, ux);
+      }
+    }
+    if (!robots.length) delete site.excavationRobots;
   },
 
   _tryLaunchShuttle(site, state, portStatus, dockMachineId) {

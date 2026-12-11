@@ -841,6 +841,17 @@ export const asteroidSiteReadMethods = {
         replacementCostCr: SITE_BALANCE.shuttleReplacementCostCr,
         shuttleCapacity: SITE_BALANCE.shuttleCapacity,
       } : null,
+      // Factory robots: durable rows for the drawer (bodies fly in the world beside the rock).
+      excavationRobots: (Array.isArray(site.excavationRobots) ? site.excavationRobots : []).map((r) => ({
+        id: r.id,
+        factoryMachineId: r.factoryMachineId,
+        phase: r.phase || 'seeking',
+        targetAsteroidId: r.targetAsteroidId != null ? r.targetAsteroidId : null,
+        cargoGood: r.cargoGood || null,
+        cargoU: round3(Number(r.cargoU) || 0),
+        dugU: Math.max(0, Math.trunc(Number(r.dugU) || 0)),
+        entityId: r.entityId != null ? r.entityId : null,
+      })),
       exportBuffer: site.exportBuffer,
       exportOff: site.exportOff,
       field: rt.field,
