@@ -69,6 +69,7 @@ export const LOOK_BASE = deepFreeze({
     // dark geological faces without changing their hue or texture strata; it is never emission.
     rockFloor: 0.12,
     rockRim: 0.20,
+    cryoRockGloss: 0,
     // Brightest a lit pigment may get (scene-linear luminance). Kept under the bloom
     // threshold of 1.0: paint never emits.
     paintCeiling: 0.72,
@@ -391,6 +392,23 @@ export const LOOK_MOODS = deepFreeze({
     },
     rig: { keyHex: 0xe8f2ff, rimHex: 0x8fe0cf, fillHex: 0x8fb0d8, ambientHex: 0x24304c,
       ambientGain: 0.80, fillGain: 0.70 },
+  },
+
+  // Cryo Graveyard: a distant cold star and blue shadow; the heat core supplies local warmth.
+  cryo_graveyard: {
+    keyAngle: 2.35,
+    surface: {
+      albedoSaturation: 1.14, shadowTint: [0.42, 0.58, 1.16],
+      lightTint: [0.94, 1.00, 1.12], coatRoughness: 0.26, coatEnv: 0.70,
+      rim: [0.35, 0.90, 1.0], rimStrength: 0.62, rimPower: 2.8, cryoRockGloss: 1,
+    },
+    post: {
+      shadowTint: [0.84, 0.96, 1.20], grade: 0.62, vignette: 0.12,
+      highlightTint: [0.96, 1.02, 1.10], contrast: 1.04, saturation: 1.12,
+      bloomTint: [0.97, 1.03, 1.08], vignetteTint: [0.01, 0.02, 0.05],
+    },
+    rig: { keyHex: 0xdfeaff, rimHex: 0x65dbff, fillHex: 0x527cb5,
+      ambientHex: 0x1a2a4a, ambientGain: 1, fillGain: 0.70 },
   },
 
   // PLACES-1 (INV-25 items 1+2) — Ashfall Reach: a dull ember key against a cold ash-teal edge.

@@ -497,7 +497,7 @@ import { NocturneRuntime } from './nocturne/runtime.js';
 import { prepareNocturneShadowCamera } from './nocturne/shadows.js';
 import { syncBolusView, disposeBolusView } from './bolusView.js';
 import { resolveSectorVisualProfile } from '../data/sectorVisualProfiles.js';
-import { resolveLookLighting, resolveLookMoodId, resolveLookPost } from '../data/lookMoods.js';
+import { resolveLookLighting, resolveLookMood, resolveLookMoodId, resolveLookPost } from '../data/lookMoods.js';
 import {
   arenaLookProfile, beginLookMood, foundryLookProfile, resolveLookSkyAngle, setLookKeyAngle, updateLook,
 } from './look.js';
@@ -8433,6 +8433,7 @@ function arenaStageFrameOptions(owner) {
   options.flashReduce = !!settings?.accessibility?.flashReduce;
   options.membrane = owner._frameMembrane;
   options.camera = owner.cam?.obj || null;
+  options.entities = owner.state?.entityList;
   return options;
 }
 
@@ -30340,7 +30341,7 @@ export const render = {
     const moodId = resolveLookMoodId(profile);
     if (this._heroRig) {
       const { light, look } = this._heroRig;
-      light.color.setHex(moodId === 'lagrange_core' ? lighting?.ambientColor ?? look.colorHex : look.colorHex);
+      light.color.setHex((moodId === 'lagrange_core' || moodId === 'cryo_graveyard') ? lighting?.ambientColor ?? look.colorHex : look.colorHex);
     }
     const seconds = this._lookMoodApplied === true && this.state.mode !== 'loading'
       ? SECTOR_PALETTE_LERP_SECONDS : 0;
@@ -30349,7 +30350,8 @@ export const render = {
     // Arena backdrops can reuse an Adventure sector's sky (including its planet). Their mounted
     // stage keeps its own rig even when both doors visit the same sector.
     const arenaOwnsRig = this._foundrySet || this._arenaStageSet;
-    const skyAngle = arenaOwnsRig ? null : resolveLookSkyAngle(profile, moodId);
+    const skyAngle = moodId === 'cryo_graveyard' ? resolveLookMood(moodId).keyAngle
+      : arenaOwnsRig ? null : resolveLookSkyAngle(profile, moodId);
     // The guard must consider the authored light rig too. Two sectors can share a palette class
     // while authoring different key/fill ratios, and — more importantly — the boot sector's palette
     // is already the construction-time target, so keying only on palette identity would skip the

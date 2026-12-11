@@ -121,7 +121,11 @@ export const ILLUSTRATED_SURFACE_GLSL = /* glsl */`
   float sfFinish = (1.0 - 0.85 * metalnessFactor) * (1.0 - smoothstep(0.50, 0.95, roughnessFactor));
   float sfStyle = 0.35 + 0.65 * sfFinish;
   float sfShaped = mix(sfLow, sfBands, sfLookBandMix * sfStyle) + sfResidual;
-  vec3 sfInkTint = mix(sfLookShadowTint, sfLookLightTint, sfBodyLight);
+  vec3 sfHeatView = (viewMatrix * vec4(sfHeatCorePosition, 1.0)).xyz;
+  float sfHeat = sfHeatCoreRadius > 0.0
+    ? 1.0 - smoothstep(0.0, sfHeatCoreRadius, distance(-vViewPosition, sfHeatView)) : 0.0;
+  vec3 sfWarmKey = mix(sfLookLightTint, vec3(1.0, 0.434, 0.117), sfHeat);
+  vec3 sfInkTint = mix(sfLookShadowTint, sfWarmKey, sfBodyLight);
   sfInkTint = mix(vec3(dot(sfInkTint, vec3(0.2126, 0.7152, 0.0722))), sfInkTint, sfStyle);
   vec3 sfLightScale = sfInkTint * (sfShaped / max(sfLight, 0.025));
   reflectedLight.directDiffuse = max(reflectedLight.directDiffuse - sfLocalPhysicalDiffuse, vec3(0.0))
@@ -529,9 +533,12 @@ export function installIllustratedSurface(material) {
         uniform float sfLookRockFill;
         uniform float sfLookRockFloor;
         uniform float sfLookRockRim;
+        uniform float sfLookCryoRockGloss;
         uniform float sfRockSurface;
         uniform vec3 sfLookShadowTint;
         uniform vec3 sfLookLightTint;
+        uniform vec3 sfHeatCorePosition;
+        uniform float sfHeatCoreRadius;
         uniform vec3 sfLookCoatTint;
         uniform vec3 sfLookRim;
         uniform vec3 sfPaintPigment;
@@ -622,6 +629,7 @@ export function installIllustratedSurface(material) {
         metalnessFactor = clamp(metalnessFactor * sfSurfaceMetalnessScale, 0.0, 1.0);
         metalnessFactor = mix(metalnessFactor, metalnessFactor * 0.80, 1.0 - metalnessFactor);
         roughnessFactor = clamp(roughnessFactor + sfSurfaceRoughnessDelta, 0.04, 0.98);
+        roughnessFactor = mix(roughnessFactor, 0.25, sfRockSurface * sfLookCryoRockGloss);
         #include <lights_physical_fragment>`)
       .replace('#include <lights_fragment_begin>', NOCTURNE_PHYSICAL_LIGHT_CHUNK)
       .replace(LIGHT_NEEDLE, LIGHT_NEEDLE + '\n' + ILLUSTRATED_SURFACE_GLSL)

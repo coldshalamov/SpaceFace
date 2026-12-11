@@ -39,7 +39,7 @@ export function arenaLookProfile(profile, arenaId) {
   if (arenaId === 'cryo_drift') {
     let arenaProfile = cryoProfiles.get(profile);
     if (!arenaProfile) {
-      arenaProfile = { ...profile, look: 'cryo_graveyard' };
+      arenaProfile = { ...profile, look: 'cryo_graveyard', lighting: { ...profile.lighting, ambient: 0.16 } };
       cryoProfiles.set(profile, arenaProfile);
     }
     return arenaProfile;
@@ -112,7 +112,7 @@ function aimCoreKey(rig, focus, origin, anchor, shadowReceivers) {
 }
 
 const SURFACE_SCALARS = ['albedoGamma', 'albedoSaturation', 'bandMix', 'contour', 'coat',
-  'coatRoughness', 'coatEnv', 'coatSun', 'coatEdge', 'rimStrength', 'rimPower', 'rockFill', 'rockFloor', 'rockRim', 'paintCeiling', 'surfaceCeiling', 'sceneEnv'];
+  'coatRoughness', 'coatEnv', 'coatSun', 'coatEdge', 'rimStrength', 'rimPower', 'rockFill', 'rockFloor', 'rockRim', 'cryoRockGloss', 'paintCeiling', 'surfaceCeiling', 'sceneEnv'];
 const SURFACE_COLORS = ['shadowTint', 'lightTint', 'coatTint', 'rim'];
 const POST_SCALARS = ['contrast', 'saturation', 'vibrance', 'ink', 'toneNeutral'];
 const POST_COLORS = ['shadowTint', 'highlightTint', 'bloomTint', 'vignetteTint'];
@@ -132,7 +132,8 @@ const boot = resolveLookMood(DEFAULT_LOOK_MOOD);
 
 /** Shared by every material the illustrated-surface hook touches (sfLook*). */
 export const LOOK_SURFACE_UNIFORMS = Object.freeze(
-  createUniforms('sfLook', SURFACE_SCALARS, SURFACE_COLORS, boot.surface));
+  { ...createUniforms('sfLook', SURFACE_SCALARS, SURFACE_COLORS, boot.surface),
+    sfHeatCorePosition: { value: new Vector3() }, sfHeatCoreRadius: { value: 0 } });
 /** Shared by both post composites (uLook*). */
 export const LOOK_POST_UNIFORMS = Object.freeze(
   createUniforms('uLook', POST_SCALARS, POST_COLORS, boot.post));

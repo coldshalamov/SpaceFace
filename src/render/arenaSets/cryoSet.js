@@ -6,6 +6,7 @@
 
 import { spaceLevelFor } from '../../data/swarmSpaceLevels.js';
 import { createSpaceStageSet } from './spaceStageSet.js';
+import { LOOK_SURFACE_UNIFORMS } from '../look.js';
 
 function shelterApproachChevrons(level) {
   const approaches = [
@@ -33,10 +34,26 @@ export function createCryoSet(scene, opts = {}) {
   const level = spaceLevelFor('cryo_drift', { x: 0, z: 0 });
   // Salvage beacons bracket each sheltered approach and point into full-grip flight.
   // Their amber arms share the existing perimeter instance batch.
-  return createSpaceStageSet(scene, 'cryo_drift', level, {
+  const set = createSpaceStageSet(scene, 'cryo_drift', level, {
     ...opts,
     approachChevrons: shelterApproachChevrons(level),
   });
+  const frame = set.frame;
+  const dispose = set.dispose;
+  const local = { x: 0, z: 0 };
+  set.frame = (dt, options = {}) => {
+    frame(dt, options);
+    const core = options.entities?.find(row => row?.alive !== false && row?.data?.hazardTotem === 'heat');
+    const pos = core?.pos;
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) && core.data.hazardReach > 0) {
+      if (options.membrane?.toLocal) options.membrane.toLocal(pos, local);
+      else { local.x = pos.x; local.z = pos.z; }
+      LOOK_SURFACE_UNIFORMS.sfHeatCorePosition.value.set(local.x, 0, local.z);
+      LOOK_SURFACE_UNIFORMS.sfHeatCoreRadius.value = core.data.hazardReach;
+    } else LOOK_SURFACE_UNIFORMS.sfHeatCoreRadius.value = 0;
+  };
+  set.dispose = () => { LOOK_SURFACE_UNIFORMS.sfHeatCoreRadius.value = 0; dispose(); };
+  return set;
 }
 
 export function createCryoPrecompileNodes() {
