@@ -1296,7 +1296,8 @@ export function weatherScanScale(sectorId, point, simTime) {
 
 export function ionStormBlackout(state, player) {
   const sectorId = state?.world?.currentSectorId;
-  if (!player?.pos || !WEATHER_SECTOR_IDS.has(sectorId)) return false;
+  const ionFront = WEATHER_FRONTS.find((row) => row.id === 'ion_storm');
+  if (!player?.pos || !ionFront || !ionFront.sectorIds.has(sectorId)) return false;
   return weatherScanScale(sectorId, player.pos, state.simTime) === 0;
 }
 
@@ -1329,6 +1330,203 @@ export function weatherHazardZones(sectorId) {
     intensity: MACHINERY_STORM_INTENSITY.weather,
   }));
 }
+
+// ───────────────────────────────────────────────────────────────────────────────────────────────
+// WEATHER FRONTS — the one front table. The ion storm used to be a lone row buried in the
+// seasonal volumes; it is now a front row like any other, and the rock stream joins it here
+// instead of growing a second weather system beside it. A front is pure saved-clock math:
+// warning announces, surge is the bite, calm is the safe window — the same law as every
+// volume above. Later front types (solar flare, gravity tide) are rows added to this table.
+// ───────────────────────────────────────────────────────────────────────────────────────────────
+export const WEATHER_FRONTS = Object.freeze([
+  Object.freeze({
+    id: 'ion_storm',
+    kind: 'ion_storm',
+    // The seasonal ion_storm volumes above own the blackout; this row names the front so the
+    // blackout gate reads the table, not a second hard-coded sector list.
+    sectorIds: WEATHER_SECTOR_IDS,
+    scanScale: 0,
+  }),
+]);
+
+// fh2-u-weather-front — a rock stream crossing the Vesta Forge haul lane (Forge → Depot
+// Three). The band travels perpendicular to the lane bearing on a straight announced path:
+// warning says it is coming, surge puts twelve real rock bodies in the lane, and the gaps
+// between rows are the run you time, the detour you fly, or the water you bait a pirate
+// into. One pass every two minutes off the saved clock; no visit timer can reroll it.
+const ROCK_STREAM_LANE_FROM = Object.freeze({ x: -480, z: 720 }); // station_forge
+const ROCK_STREAM_LANE_TO = Object.freeze({ x: 1120, z: -560 }); // station_depot3
+const ROCK_STREAM_LANE_CENTER = Object.freeze({ x: 200, z: 176 }); // on the segment at t=0.425
+const ROCK_STREAM_TRAVEL_ALONG = 675; // surge starts with the band centre this far off the lane
+const ROCK_STREAM_SPEED = 92; // WU/s — one constant, so the pure geometry and the bodies agree;
+// fast enough that a rock still arrives above the terrain-crumple threshold (30 WU/s)
+const ROCK_STREAM_SURGE_S = (ROCK_STREAM_TRAVEL_ALONG * 2) / ROCK_STREAM_SPEED; // 30 s traverse
+const ROCK_STREAM_LANE_BEARING = (() => {
+  const dx = ROCK_STREAM_LANE_TO.x - ROCK_STREAM_LANE_FROM.x;
+  const dz = ROCK_STREAM_LANE_TO.z - ROCK_STREAM_LANE_FROM.z;
+  const len = Math.hypot(dx, dz);
+  return freezeVec(dx / len, dz / len);
+})();
+const ROCK_STREAM_DIR = freezeVec(-ROCK_STREAM_LANE_BEARING.z, ROCK_STREAM_LANE_BEARING.x);
+const ROCK_STREAM_PERP = freezeVec(-ROCK_STREAM_DIR.z, ROCK_STREAM_DIR.x);
+
+export const ROCK_STREAM_FRONT = Object.freeze({
+  id: 'vesta_rock_stream',
+  kind: 'rock_stream',
+  sectorId: VESTA_WEATHER_SECTOR_ID,
+  laneName: 'Forge haul lane',
+  laneFrom: ROCK_STREAM_LANE_FROM,
+  laneTo: ROCK_STREAM_LANE_TO,
+  localCenter: ROCK_STREAM_LANE_CENTER,
+  globalCenter: Object.freeze(
+    sectorLocalToGlobalForSector(ROCK_STREAM_LANE_CENTER, VESTA_WEATHER_SECTOR_ID),
+  ),
+  dir: ROCK_STREAM_DIR,
+  perp: ROCK_STREAM_PERP,
+  speed: ROCK_STREAM_SPEED,
+  travelAlong: ROCK_STREAM_TRAVEL_ALONG,
+  bandDepth: 300, // along the travel direction
+  bandWidth: 660, // across the lane
+  rockCount: 12,
+  rockMass: 520,
+  rockHull: 240,
+  cycle: Object.freeze({ warningS: 10, surgeS: ROCK_STREAM_SURGE_S, calmS: 80 }),
+  phaseOffsetS: 35,
+});
+
+export const ROCK_STREAM_FIELD = Object.freeze({
+  id: `environment_${ROCK_STREAM_FRONT.id}`,
+  kind: 'sheet',
+  // Sheet law: the centre is the trailing edge and `radius` runs along dir from it.
+  radius: ROCK_STREAM_FRONT.bandDepth,
+  halfWidth: ROCK_STREAM_FRONT.bandWidth / 2,
+  strength: 240,
+  falloff: 1.0,
+  sourceId: ROCK_STREAM_FRONT.id,
+  team: null,
+});
+
+const COMPASS_8 = Object.freeze([
+  'north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west',
+]);
+export function compassLabelForDir(dir) {
+  const bearing = Math.atan2(Number(dir?.x) || 0, Number(dir?.z) || 0);
+  const index = Math.round(bearing / (Math.PI / 4));
+  return COMPASS_8[((index % 8) + 8) % 8];
+}
+export const ROCK_STREAM_HEADING = compassLabelForDir(ROCK_STREAM_DIR);
+
+/**
+ * The front's exact state from the saved clock alone. `centerAlong` is the band centre's
+ * signed distance from the lane centre along the travel direction: warning approaches from
+ * −travel, surge traverses to +travel, calm has passed. Physics bodies spawned at surge
+ * carry the same speed, so the geometry and the rocks never drift apart.
+ */
+export function rockStreamFrontAt(simTime, out = null) {
+  const front = ROCK_STREAM_FRONT;
+  const cycle = front.cycle;
+  const cycleS = cycle.warningS + cycle.surgeS + cycle.calmS;
+  const totalS = finite(simTime) - front.phaseOffsetS;
+  const cycleIndex = Math.floor(totalS / cycleS);
+  const elapsedS = totalS - cycleIndex * cycleS;
+  let phase;
+  let remainingS;
+  let centerAlong;
+  if (elapsedS < cycle.warningS) {
+    phase = 'warning';
+    remainingS = cycle.warningS - elapsedS;
+    centerAlong = -front.travelAlong - front.speed * remainingS;
+  } else if (elapsedS < cycle.warningS + cycle.surgeS) {
+    phase = 'surge';
+    remainingS = cycle.warningS + cycle.surgeS - elapsedS;
+    centerAlong = -front.travelAlong + front.speed * (elapsedS - cycle.warningS);
+  } else {
+    phase = 'calm';
+    remainingS = cycleS - elapsedS;
+    centerAlong = front.travelAlong + front.speed * remainingS;
+  }
+  const result = out || {};
+  result.id = front.id;
+  result.sectorId = front.sectorId;
+  result.phase = phase;
+  result.cycleIndex = cycleIndex;
+  result.elapsedS = elapsedS;
+  result.remainingS = remainingS;
+  result.centerAlong = centerAlong;
+  result.cycleS = cycleS;
+  if (!result.center || typeof result.center !== 'object') result.center = { x: 0, z: 0 };
+  result.center.x = front.globalCenter.x + front.dir.x * centerAlong;
+  result.center.z = front.globalCenter.z + front.dir.z * centerAlong;
+  result.dir = front.dir;
+  result.perp = front.perp;
+  result.speed = front.speed;
+  return result;
+}
+
+const _rockStreamFrontScratch = { center: { x: 0, z: 0 } };
+/** Band membership at simTime — the same rectangle the spawned rocks fly through. */
+export function pointInsideRockStreamBand(point, simTime) {
+  if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)) return false;
+  const front = ROCK_STREAM_FRONT;
+  const state = rockStreamFrontAt(simTime, _rockStreamFrontScratch);
+  const dx = point.x - front.globalCenter.x;
+  const dz = point.z - front.globalCenter.z;
+  const along = dx * front.dir.x + dz * front.dir.z - state.centerAlong;
+  if (Math.abs(along) > front.bandDepth / 2) return false;
+  const lateral = dx * front.perp.x + dz * front.perp.z;
+  return Math.abs(lateral) <= front.bandWidth / 2;
+}
+
+/**
+ * One pass of rock slots: a 3×4 grid over the band, jittered by a mulberry32 stream seeded
+ * from the pass index — the same pass always flies the same stream, across saves and reloads,
+ * and no tick-time RNG draw can reroll it mid-flight.
+ */
+let _rockSlotsCacheCycle = null;
+let _rockSlotsCache = null;
+export function rockStreamRockSlots(cycleIndex) {
+  const cycle = Number.isFinite(cycleIndex) ? Math.trunc(cycleIndex) : 0;
+  if (_rockSlotsCacheCycle === cycle && _rockSlotsCache) return _rockSlotsCache;
+  const seed = hash32(7241, cycle, ROCK_STREAM_FRONT.id) || 1;
+  const rng = mulberry32(seed);
+  const rows = [-120, 0, 120];
+  const cols = [-247, -82, 82, 247];
+  const slots = [];
+  for (const row of rows) {
+    for (const col of cols) {
+      slots.push(Object.freeze({
+        along: row + (rng() * 2 - 1) * 30,
+        across: col + (rng() * 2 - 1) * 24,
+        radius: 12 + rng() * 4,
+      }));
+    }
+  }
+  _rockSlotsCache = Object.freeze(slots);
+  _rockSlotsCacheCycle = cycle;
+  return _rockSlotsCache;
+}
+
+export function rockStreamKey(cycleIndex, slotIndex) {
+  return `${ROCK_STREAM_FRONT.id}:${cycleIndex}:${slotIndex}`;
+}
+
+/** The HUD/radio read for a sector, or null outside the front's sector or in calm. */
+export function rockStreamRead(sectorId, simTime) {
+  if (sectorId !== ROCK_STREAM_FRONT.sectorId) return null;
+  const state = rockStreamFrontAt(simTime);
+  if (state.phase === 'calm') return null;
+  return Object.freeze({
+    id: state.id,
+    phase: state.phase,
+    remainingS: state.remainingS,
+    cycleIndex: state.cycleIndex,
+    heading: ROCK_STREAM_HEADING,
+    laneName: ROCK_STREAM_FRONT.laneName,
+    centerAlong: state.centerAlong,
+  });
+}
+
+export const WEATHER_FRONT_TABLE = Object.freeze([...WEATHER_FRONTS, ROCK_STREAM_FRONT]);
 
 // PQ-027.03 — Ceres Refinery hangar aperture. The door locks on a schedule; stuffing a hull
 // into the mouth jams it. Jam is occupancy plus an inward hold cone — the field moves mass,
