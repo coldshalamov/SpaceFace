@@ -911,8 +911,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         screenManager.pushScreen('pause');
         bus.emit('audio:cue', { id: 'ui_open' });
         return;
-      // Map authority: M → galaxyMap LOCAL (near-field first); N → galaxyMap GALAXY (star chart).
-      // Legacy localmap/starmap screens remain registered for tools/checks only.
+      // Both keys open the chart: M frames the ship/objective, N frames the current system.
       case BINDINGS.localmap.key:
       case BINDINGS.localmap.label:
         if (!contextUiAllowed(state, 'localmap')) return;
@@ -923,7 +922,9 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       case BINDINGS.starmap.label:
         if (!contextUiAllowed(state, 'starmap')) return;
         ev.preventDefault();
-        openGalaxyMap({ state, bus, screenManager }, { focus: MAP_FOCUS.GALAXY, source: 'keyboard' });
+        openGalaxyMap({ state, bus, screenManager }, {
+          focus: MAP_FOCUS.SYSTEM, sectorId: state.world?.currentSectorId || state.world?.sectorId, source: 'keyboard',
+        });
         return;
       case BINDINGS.techTree.key:
       case BINDINGS.techTree.label:
