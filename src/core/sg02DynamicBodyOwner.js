@@ -496,6 +496,9 @@ export class Sg02DynamicBodyOwner {
     this._stepTelemetryDemand = false;
     this.captureContactImpacts = options.captureContactImpacts !== false;
     this._colliderOwners = new Map();
+    this._pierceReceipts = [];
+    this._piercedCarries = new WeakMap();
+    this._contactHooks = { filterContactPair: (a, b) => this._filterThrownContact(a, b) };
     // Retired-body pool keyed by collider contract (shape + bucketed geometry + collision
     // groups + material identity + canSleep/ccd). It began life as _ghostProjectilePool:
     // projectile ghosts were the first class proved interchangeable (no contact pairs), and
@@ -2096,6 +2099,13 @@ export class Sg02DynamicBodyOwner {
         rec._ownedControlReceiptTick = -1;
         rec.maxSpeed = Infinity;
         rec._tumbling = false;
+        const carry = rec.entity?.carry;
+        const activeCarry = carry && (this._simTick == null || this._simTick < carry.expiresTick);
+        const hook = activeCarry && carry.pierce > 0 ? this.RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS : 0;
+        if (rec._carryHook !== hook) {
+          for (const collider of rec.colliders) collider.setActiveHooks(hook);
+          rec._carryHook = hook;
+        }
         const command = consumePhysicsCommand(rec.entity);
         // PQ-133.04: a projectile bounce continuation queued during the previous hit emit lands
         // here, at the start of the next step, before the expected-kinematics capture reads the
@@ -2125,14 +2135,22 @@ export class Sg02DynamicBodyOwner {
           }
           if (continuation) this._applyProjectileContinuation(rec, continuation);
         }
+        if (rec._pendingPierceScale != null) {
+          const v = bodyLinvel(rec.body), scale = rec._pendingPierceScale;
+          setBodyLinvel(rec.body, { x: v.x * scale, y: v.y * scale, z: v.z * scale }, true);
+          rec._pendingPierceScale = null;
+        }
         // Switching the feature off must retire an already-installed tumble profile too.
         // Fresh legacy bodies retain their untouched base-material path.
-        if (rec._tumbling !== rec._tumbleMaterial && (tumbleFling || rec._tumbleMaterial === true)) {
+        const bounce = activeCarry && carry.bounce > 0;
+        const materialTumble = rec._tumbling || bounce;
+        rec._carryBounceMaterial = bounce;
+        if (materialTumble !== rec._tumbleMaterial && (tumbleFling || rec._tumbleMaterial === true || bounce)) {
           tumbleChanges.push(rec);
         }
       }
       // Apply after all command and continuation writes, in the same native order.
-      for (const rec of tumbleChanges) this._syncTumbleMaterial(rec, rec._tumbling === true);
+      for (const rec of tumbleChanges) this._syncTumbleMaterial(rec, rec._tumbling === true || rec._carryBounceMaterial === true);
 
       const recoilRecords = this._stepAnchoredRecoil();
       this._applyAttachmentSprings();
@@ -2195,18 +2213,71 @@ export class Sg02DynamicBodyOwner {
     const recoilRecords = this._bodyIn(table, count);
     if (sphOn) { sph.record('sg02.preStep', nowNs() - sphT); sphT = nowNs(); }
     let stepReceipts = [];
+    this._pierceReceipts.length = 0;
     if(!permitOrchardNativeSolve(this,ORCHARD_OWNER_CAPABILITIES.get(this)))throw new Error('orchard_native_solve_refused');
     if (this._eventQueue) {
-      this.world.step(this._eventQueue);
+      this.world.step(this._eventQueue, this._contactHooks);
       if (sphOn) { sph.record('sg02.worldStep', nowNs() - sphT); sphT = nowNs(); }
       stepReceipts = this._captureContactImpacts() || [];
       if (sphOn) { sph.record('sg02.contacts', nowNs() - sphT); sphT = nowNs(); }
     } else {
-      this.world.step();
+      this.world.step(undefined, this._contactHooks);
       if (sphOn) { sph.record('sg02.worldStep', nowNs() - sphT); sphT = nowNs(); }
+    }
+    for (const receipt of stepReceipts) {
+      const a = this.records.get(receipt.aId), b = this.records.get(receipt.bId);
+      if (!a || !b || !(receipt.preSolveClosingSpeed > 0)) continue;
+      if (!(a.entity?.carry?.bounce > 0) && !(b.entity?.carry?.bounce > 0)) continue;
+      const av = bodyLinvel(a.body), bv = bodyLinvel(b.body);
+      const separating = (bv.x - av.x) * receipt.normal.x + (bv.z - av.z) * receipt.normal.z;
+      if (!(separating > 0)) continue;
+      for (const rec of [a, b]) {
+        if (rec.entity?.carry?.bounce > 0) rec.entity.carry.bounce--;
+      }
+    }
+    for (const { rec, receipt } of this._pierceReceipts) {
+      // Apply the speed cost before the next solve; never restore a solved trajectory.
+      rec._pendingPierceScale = (rec._pendingPierceScale ?? 1) * 0.8;
+      stepReceipts.push(receipt);
     }
     this.tick++;
     return this._bodyOut(table, count, stepReceipts, recoilRecords, sphOn ? sph : null, sphT);
+  }
+
+  _filterThrownContact(handleA, handleB) {
+    const a = this._colliderOwners.get(handleA)?.rec;
+    const b = this._colliderOwners.get(handleB)?.rec;
+    if (!a || !b || a === b) return this.RAPIER.SolverFlags.COMPUTE_IMPULSE;
+    for (const [thrown, target] of [[a, b], [b, a]]) {
+      const carry = thrown.entity?.carry;
+      if (!carry || !(carry.pierce > 0) || (this._simTick != null && this._simTick >= carry.expiresTick)) continue;
+      let passed = this._piercedCarries.get(carry);
+      if (!passed) this._piercedCarries.set(carry, passed = new Set());
+      if (passed.has(target.entity)) return null;
+      if (passed.size >= carry.pierce || !target.spec.dynamic || target.spec.mass > 1.5 * thrown.spec.mass) continue;
+      const dx = finite(target.expected?.x, this._kinOf(target, 'kinX')) - finite(thrown.expected?.x, this._kinOf(thrown, 'kinX'));
+      const dz = finite(target.expected?.z, this._kinOf(target, 'kinZ')) - finite(thrown.expected?.z, this._kinOf(thrown, 'kinZ'));
+      const d = Math.hypot(dx, dz);
+      const nx = d > 0 ? dx / d : 1, nz = d > 0 ? dz / d : 0;
+      const tv = thrown.expected, ov = target.expected;
+      const closing = Math.max(0, (finite(tv?.vx) - finite(ov?.vx)) * nx + (finite(tv?.vz) - finite(ov?.vz)) * nz);
+      if (!(closing > 0)) return this.RAPIER.SolverFlags.COMPUTE_IMPULSE;
+      passed.add(target.entity);
+      const first = compareIds(thrown.entity.id, target.entity.id) <= 0;
+      const left = first ? thrown : target, right = first ? target : thrown;
+      const sign = first ? 1 : -1;
+      const massA = thrown.spec.mass, massB = target.spec.mass;
+      this._pierceReceipts.push({ rec: thrown, receipt: {
+        schemaVersion: 1, tick: this.tick + 1, aId: left.entity.id, bId: right.entity.id,
+        aGeneration: left.entity.occupantGeneration, bGeneration: right.entity.occupantGeneration,
+        impulse: closing * massA * massB / (massA + massB), preSolveClosingSpeed: closing,
+        normal: { x: nx * sign, z: nz * sign },
+        pos: { x: (finite(thrown.entity.pos?.x) + finite(target.entity.pos?.x)) * 0.5,
+          z: (finite(thrown.entity.pos?.z) + finite(target.entity.pos?.z)) * 0.5 },
+      } });
+      return null;
+    }
+    return this.RAPIER.SolverFlags.COMPUTE_IMPULSE;
   }
 
   _bodyOut(table, count, stepReceipts, recoilRecords, profiler, profileStart) {
@@ -3391,7 +3462,7 @@ export class Sg02DynamicBodyOwner {
     rec._tumbleMaterial = tumbling;
     if (!rules || !Array.isArray(rec.colliders)) return;
     const base = contactMaterialFor(rec.entity, rec.spec);
-    const restitution = tumbling ? tumbleRestitutionFor(rec) : base.restitution;
+    const restitution = tumbling ? (rec._carryBounceMaterial ? TUMBLE_RESTITUTION : tumbleRestitutionFor(rec)) : base.restitution;
     const rule = tumbling ? rules.Max : (base.restitutionCombine === 'min' ? rules.Min
       : base.restitutionCombine === 'max' ? rules.Max
       : rules.Average);
