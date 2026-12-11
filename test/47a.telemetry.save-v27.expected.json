@@ -67,7 +67,7 @@
     "tether:attached": 1
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "260853ef4e83fa6828458d82ff6ea9a0a8c2aab5359792e0cb7020a7b8d9971d",
+    "authoritativeHash": "ec53367027f5ebceb31ed1d184c2cb97586d18cfbb6145747939d95c1e1f0829",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
@@ -286,6 +286,7 @@
     "2026-12-10 end-of-day re-record after the checkpoint day's intended sim changes (swarm curve, sim-32/34/35, body passes, tether orbit hold, sweep fixes): authoritativeHash d9f08acf... -> e77c8996...; 20 repeats + reload@600 deterministic.",
     "Trace counts that moved in that re-record: audio:cue 14->15, combat:damage 5->4, presentation:audioCue 3->4, presentation:vfxCue 28->29.",
     "2026-12-11 re-record at adbbed26e49 after the overnight sim ports (shared grid, raw body boundary, classify, sim-33, chaff surge, Rock Jam, biohazard, wreck chips): authoritativeHash e77c8996... -> 260853ef...; 20 repeats + reload@600 deterministic.",
-    "Trace counts moved: audio:cue 15->13, presentation:audioCue 4->3, presentation:cue and cueApplied 10->9, presentation:vfxCue 29->28, projectile:hit 6->7."
+    "Trace counts moved: audio:cue 15->13, presentation:audioCue 4->3, presentation:cue and cueApplied 10->9, presentation:vfxCue 29->28, projectile:hit 6->7.",
+    "2026-12-11 checkpoint re-record at badca0a97c54140e95f2098765c04755a2453160: 260853ef... -> ec533670...; 20 repeats + reload@600 deterministic."
   ]
 }
