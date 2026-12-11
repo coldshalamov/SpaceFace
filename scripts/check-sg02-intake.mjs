@@ -87,6 +87,7 @@ function activeDynamicMarkers() {
 }
 
 function assertNoKinematicAuthority() {
+  for (const rel of ['src/core/physics.js']) {
     if (!exists(rel)) continue;
     const text = read(rel);
     assert(!text.includes('kinematicPositionBased'), `${rel} still creates kinematic Rapier bodies`);
