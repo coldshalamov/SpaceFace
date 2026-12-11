@@ -10,7 +10,7 @@ import { playerBearingLetter } from '../core/playerCompass.js';
 import { stationServiceGaps } from './dockArrival.js';
 import { factionBerthStatusLine } from './dockArrival.js';
 import { navigationFrameHtml } from './views/navigationFrame.js';
-import { CSS } from './views/navigationStyles.js';
+import { CSS } from './views/navigationStyles.js';
 import { getPromptDevice } from './bindings.js';
 import { bindMapMarkup, MAP_CONTROLS, mapControlAttrs, mapControlLabel, chartKeyAction, chartPadActions } from './chart/chartInput.js';
 import { MAP_WORKBENCH_CSS } from './map/mapWorkbenchCss.js';
@@ -5304,18 +5304,18 @@ export const galaxyMapScreen = {
     const clearSearchResults = () => {
       this._searchResultsList = [];
       this._searchSelectedIdx = 0;
-        const device = getPromptDevice();
-        const keys = device === 'gamepad' ? ['Left stick', 'Triggers', 'D-pad + A', '']
-          : device === 'touch' ? ['Drag', 'Pinch', 'Tap', 'Double-tap']
-          : ['Drag / arrows', 'Wheel / + −', 'Click / Tab + Enter', 'Double-click'];
-        const rows = hintsPanel.querySelectorAll('.gm-hint-row');
-        for (let i = 0; i < rows.length; i++) {
-          rows[i].hidden = device !== 'kbm' && i >= 4;
-          if (i < 4) {
-            const key = rows[i].querySelector('kbd');
-            if (key) key.textContent = keys[i];
-          }
-        }
+        const device = getPromptDevice();
+        const keys = device === 'gamepad' ? ['Left stick', 'Triggers', 'D-pad + A', '']
+          : device === 'touch' ? ['Drag', 'Pinch', 'Tap', 'Double-tap']
+          : ['Drag / arrows', 'Wheel / + −', 'Click / Tab + Enter', 'Double-click'];
+        const rows = hintsPanel.querySelectorAll('.gm-hint-row');
+        for (let i = 0; i < rows.length; i++) {
+          rows[i].hidden = device !== 'kbm' && i >= 4;
+          if (i < 4) {
+            const key = rows[i].querySelector('kbd');
+            if (key) key.textContent = keys[i];
+          }
+        }
       this._searchResultsQuery = null;
     };
     // A result row is eligible to commit only while the list it came from is the live, painted
