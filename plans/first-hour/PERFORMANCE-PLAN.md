@@ -41,6 +41,8 @@ Goal: 60 fps, full world speed (at least 0.99x worst 10 s), no hitches, a sharp 
 
 ## 2. Budgets and today's numbers
 
+- **12-11 01:50 1080 flip check (R2):** Balanced foundry-r12-t300 at 1080 on the post graph, taken once with three builders running: total p50 15.6 ms (scene 8.95, bloom 0.90, composite 5.74), p95 27.5 ms. Above the 11 ms line, so the default stays 720; `fh2-perf-native-default-flip` stays open. The pass to cut is the composite (5.7 ms, the largest non-scene pass), then scene.
+
 | Budget | Today (source) | Target |
 |---|---|---|
 | Sim step, swarm6 (headless bench, VM) | 17.8 ms mean, p99 46 ms, max 128 ms; physics 4.5, tacticalAI 4.3, reply tail 3.1, fields 1.1, rest 4.8 plus 1.4 untimed; 1.63 MB per tick, 88-124 GC pauses a minute (plain Node; Electron pins a 128 MB semi-space) | mean about 7 ms (AI 1.5, physics 2.2 against Rapier's own 0.95, tail 0.5, fields 0.4, rest 2.5); p99 at most 14 ms (two times the mean: the tail is bursts and GC, owned by sim-45, sim-48/48b, sim-49 and sim-60) and max at most 33 ms at swarm12. **These are bench budgets for relative before and after only.** |
