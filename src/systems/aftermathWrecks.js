@@ -1368,7 +1368,6 @@ export const aftermathWrecks = {
 
   update(_dt, state) {
     this._flushImpactChips();
-    this._flushImpactChips();
     const sectorId = state && state.world && state.world.currentSectorId;
     if (!sectorId || this._saveRestoring) return;
     this._reconcileSiteWreck();
