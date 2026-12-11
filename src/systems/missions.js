@@ -509,13 +509,9 @@ export function junoRivalRoll(seed, stationId, offerId) {
   return (hash32(seed, stationId, offerId, 'juno-rival') >>> 0) / 4294967296;
 }
 
-/** Old saves have no ledger: the default is an empty array, filled here on init and on load. */
-export function normalizeJunoRivalLedger(value) {
-  if (!Array.isArray(value)) return [];
-  return value.filter((row) => row && typeof row === 'object'
-    && typeof row.offerId === 'string' && row.offerId
-    && typeof row.stationId === 'string' && row.stationId);
-}
+// normalizeJunoRivalLedger / JUNO_RIVAL_LEDGER_CAP live in the leaf module
+// src/missions/junoRivalLedger.js (re-exported above) so missionStoryOps and
+// the save fallback normalize identically without importing this composite.
 
 /**
  * An ordinary procedural board job that has expired unclaimed. Procedural
@@ -555,59 +551,78 @@ export const missions = {
 
   /**
    * fh2-u-juno-rival — scan one town board for expired-unclaimed ordinary
-   * jobs and credit at most one to Juno (seeded roll). Called before
-   * ensureBoard refreshes the board on dock, and on the stale-row accept
-   * seam, so the credit lands on the ordinary route. Records the credit in
-   * the saved ledger (state.missions.junoRivalLedger) and emits
-   * JUNO_RIVAL_EVENT for pl20JC's town hail; pays nobody anything.
+   * jobs and credit at most one to Juno (seeded roll). The ONE refresh seam
+   * calls this: ensureBoard credits before it rebuilds an expired board, so
+   * no caller (dock, scanner resident hail, any desk read) can refresh a
+   * town board past her. The stale-row accept seam also calls it — that path
+   * acknowledges an expired row without refreshing the board. Records the
+   * credit in the saved ledger (state.missions.junoRivalLedger, capped at
+   * the newest JUNO_RIVAL_LEDGER_CAP rows; junoRivalCreditedIds is the
+   * dedupe list that survives trimming while an offer is still posted) and
+   * emits JUNO_RIVAL_EVENT for pl20JC's town hail; pays nobody anything.
+   * Idempotent within a pass: the ledger/dedupe check plus the re-entry
+   * guard make a repeated call credit nothing twice.
    */
   _creditExpiredJobsToJuno(stationId) {
+    if (this._junoRivalCrediting) return null;
     const state = this.state;
     if (!state || !state.missions || !Object.prototype.hasOwnProperty.call(JUNO_RIVAL_TOWNS, stationId)) return null;
     const board = state.missions.boards && state.missions.boards[stationId];
     if (!board || !Array.isArray(board.slots)) return null;
-    // The ledger field is materialised only when a credit is recorded: a
-    // save with no Juno credit carries no field, so state shape (and every
-    // replay that never expires a town job) is bit-identical to before.
-    let ledger = Array.isArray(state.missions.junoRivalLedger) ? state.missions.junoRivalLedger : null;
-    const credited = new Set((ledger || []).map((row) => row && row.offerId));
-    const activeIds = new Set();
-    for (const m of state.missions.active || []) {
-      if (!m) continue;
-      if (m.id) activeIds.add(m.id);
-      if (m.sourceOfferId) activeIds.add(m.sourceOfferId);
-    }
-    const epoch = this._epoch();
-    const seed = state.meta && state.meta.seed != null ? state.meta.seed : 0;
-    const town = JUNO_RIVAL_TOWNS[stationId];
-    for (const offer of board.slots.slice()) {
-      if (!offer || credited.has(offer.id) || activeIds.has(offer.id)) continue;
-      if (!isJunoRivalEligibleOffer(offer, stationId, epoch)) continue;
-      if (!(junoRivalRoll(seed, stationId, offer.id) < JUNO_RIVAL_CHANCE)) continue;
-      const entry = {
-        offerId: String(offer.id),
-        stationId,
-        town: town.town,
-        sectorId: town.sectorId,
-        title: String(offer.title || offer.type || 'posted job'),
-        type: offer.type || null,
-        expiredEpoch: epoch,
-        atSimTime: Number.isFinite(state.simTime) ? state.simTime : null,
-        rewardCr: Math.max(0, Math.round(Number(offer.reward_cr) || 0)),
-      };
-      if (!ledger) {
-        ledger = [];
-        state.missions.junoRivalLedger = ledger;
+    this._junoRivalCrediting = true;
+    try {
+      // The ledger field is materialised only when a credit is recorded: a
+      // save with no Juno credit carries no field, so state shape (and every
+      // replay that never expires a town job) is bit-identical to before.
+      reconcileJunoRivalLedger(state.missions);
+      let ledger = Array.isArray(state.missions.junoRivalLedger) ? state.missions.junoRivalLedger : null;
+      const credited = new Set([
+        ...normalizeJunoRivalCreditedIds(state.missions.junoRivalCreditedIds),
+        ...(ledger || []).map((row) => row && row.offerId),
+      ]);
+      const activeIds = new Set();
+      for (const m of state.missions.active || []) {
+        if (!m) continue;
+        if (m.id) activeIds.add(m.id);
+        if (m.sourceOfferId) activeIds.add(m.sourceOfferId);
       }
-      ledger.push(entry);
-      if (this.bus) {
-        this.bus.emit(JUNO_RIVAL_EVENT, {
-          ...entry, partnerId: 'juno_castellane', partnerName: 'Juno Castellane', juno: true,
-        });
+      const epoch = this._epoch();
+      const seed = state.meta && state.meta.seed != null ? state.meta.seed : 0;
+      const town = JUNO_RIVAL_TOWNS[stationId];
+      for (const offer of board.slots.slice()) {
+        if (!offer || credited.has(offer.id) || activeIds.has(offer.id)) continue;
+        if (!isJunoRivalEligibleOffer(offer, stationId, epoch)) continue;
+        if (!(junoRivalRoll(seed, stationId, offer.id) < JUNO_RIVAL_CHANCE)) continue;
+        const entry = {
+          offerId: String(offer.id),
+          stationId,
+          town: town.town,
+          sectorId: town.sectorId,
+          title: String(offer.title || offer.type || 'posted job'),
+          type: offer.type || null,
+          expiredEpoch: epoch,
+          atSimTime: Number.isFinite(state.simTime) ? state.simTime : null,
+          rewardCr: Math.max(0, Math.round(Number(offer.reward_cr) || 0)),
+        };
+        if (!ledger) {
+          ledger = [];
+          state.missions.junoRivalLedger = ledger;
+        }
+        ledger.push(entry);
+        // Cap at the newest rows and sync the dedupe list (the credited
+        // offer is still posted at this instant, so its id is retained).
+        reconcileJunoRivalLedger(state.missions);
+        if (this.bus) {
+          this.bus.emit(JUNO_RIVAL_EVENT, {
+            ...entry, partnerId: 'juno_castellane', partnerName: 'Juno Castellane', juno: true,
+          });
+        }
+        return entry;
       }
-      return entry;
+      return null;
+    } finally {
+      this._junoRivalCrediting = false;
     }
-    return null;
   },
 
   /**
