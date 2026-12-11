@@ -13,7 +13,7 @@ import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { PLANET_COLORS } from '../planetFactory.js';
 import { sharedSimpleBoxGeometry, buildInstancedBlocks } from './stageDeckUtils.js';
 import { markWideReceiver } from '../opaqueStateSort.js';
-import { FOUNDRY_STENCIL_TEXTURE_PATH, stencilCellUv } from './foundryStencils.js';
+import { FOUNDRY_STENCIL_TEXTURE_PATH, MAX_SMILEY_TAGS, STENCIL_CELL, stencilCellUv } from './foundryStencils.js';
 import { SMILEY_BONE } from '../smileyMark.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
 import { SPACE_LEVEL_ARENA_IDS, spaceLevelFor } from '../../data/swarmSpaceLevels.js';
@@ -660,26 +660,47 @@ export function mountWarmIslandShimmer(ctx, islands) {
 // follow in ladder order. Every gate of a room carries its number, so the progression is something a pilot
 // can read at the perimeter; each room keeps its own law, and nothing lands on a landmark.
 //
-// The chase camera looks along +z and reaches only the foot of a pillar, so the number a pilot reads is an
-// upright quad on a pillar's -z face, low. It is a decal from the Foundry's stencil atlas (one load, shared
-// by both open-space rooms) on one static mesh per arena, self-lit because no light reaches the perimeter.
-// Rows are stage-local and shaped like the hall's own wall stencils, so the Foundry numbers its gate
-// through the same helper.
+// The chase camera never yaws: it looks along +z from above, so only an upright quad facing -z reads, and
+// only where that face looks into the room — one gate in four. A flat quad facing up reads from every
+// approach instead, like the Foundry's deck stencils, so each open-space numeral lies on a threshold sill
+// spanning the gate pillars just inside the mouth, its top toward screen-up (+z) whatever way the gate
+// faces. The marks are decals from the Foundry's stencil atlas (one load, shared by both open-space rooms)
+// on one static mesh per arena, self-lit because no light reaches the perimeter. Rows are stage-local and
+// shaped like the hall's own stencils, so the Foundry numbers its gatehouse wall (the one upright face the
+// camera always reaches) through the same helper.
 
 /** The circuit in fighting order: a room's number is its place here, from 1. */
 const CIRCUIT_ORDER = Object.freeze([FOUNDRY_ARENA_ID, ...SPACE_LEVEL_ARENA_IDS]);
 
 /**
  * The kit's gate frame: an 18-WU square pillar this far either side of the opening. It stands 150 WU tall
- * about the flight plane, so 75 of it rise above it. The ring's own pylon leans across the pillar's face and
- * leaves clear only a strip about 17 to 36 WU up it, so that is where the number goes. Its quad is as wide as
- * the pillar, and the glyphs fill under half their atlas cell, so the paint stays on the pillar.
+ * about the flight plane, so 75 of it rise above it.
  */
 const GATE_PILLAR_OFFSET = 92;
 const GATE_PILLAR_WIDTH = 18;
-const GATE_PILLAR_HALF = GATE_PILLAR_WIDTH / 2;
-const NUMERAL_SIZE = 19;
-const NUMERAL_Y = 26.5;
+/**
+ * The threshold sill a gate's numeral is painted on: a thin runway strip spanning pillar to pillar from the
+ * gate plane into the room, below the flight plane, so hulls cross it and the number reads flat from any
+ * approach. The strip itself runs from the gate (`NEAR`) to `FAR` inside it, ends embedded in the pillars.
+ * Where the number sits on the strip depends on which side of the room the gate is on: at a near or side
+ * gate it sits at the mouth, while at a far gate (its `dir` pointing away from the chase camera) it sits
+ * deeper in, because the ring's bottom segment lies between the camera and the sill and would otherwise
+ * cross the painted number — the same camera-aware placement as the Foundry's wall tag.
+ */
+const THRESHOLD_NEAR_WU = 0;
+const THRESHOLD_FAR_WU = 132;
+const THRESHOLD_WIDTH = 176;
+const THRESHOLD_THICKNESS = 6;
+const THRESHOLD_TOP_Y = -14;
+const NUMERAL_NEAR_WU = 48;
+const NUMERAL_FAR_EXTRA_WU = 52;
+const NUMERAL_SIZE = 54;
+const TAG_SIZE = 36;
+const TAG_HEX = 0xd22f78;
+/** Gap between the numeral quad and the crew tag quad beside it, along the sill. */
+const TAG_GAP = 14;
+/** Screen-up under the chase camera, which never yaws: a flat mark's top points along +z at every gate. */
+const SIGNAGE_TOP = Object.freeze({ ux: 0, uz: 1 });
 /** A mark stands this far off the face it is painted on, so it never z-fights the steel. */
 const MARK_STANDOFF = 1.5;
 
@@ -719,26 +740,39 @@ export function perimeterBuoyPoints(halfX, halfZ) {
 }
 
 /**
- * Where a gate's numeral goes when the gate names no face of its own: the -z face of the kit's pillar
- * nearest the chase camera (on a tie the one to screen-right, since the ring's landing leg crosses the
- * other), in the strip the ring's pylon leaves clear. `{ x, y, z, size }` is the centre of the numeral on
- * that face.
+ * The threshold sill at a gate: the runway strip `plate` (its long axis across the opening, the plate's
+ * local +x after `yaw`, spanning into both pillars) and the point on it its numeral is painted (`x`, `z`).
+ * Shared by the plate mount and the rows painted on it, so the number and the sill it sits on cannot
+ * disagree.
  */
-function kitGateFace(gate) {
-  const perp = { x: -gate.dir.z, z: gate.dir.x };
-  const pillars = [-1, 1].map((side) => ({
-    x: gate.pos.x + perp.x * GATE_PILLAR_OFFSET * side,
-    z: gate.pos.z + perp.z * GATE_PILLAR_OFFSET * side - GATE_PILLAR_HALF,
-  }));
-  pillars.sort((a, b) => a.z - b.z || a.x - b.x);
-  return { x: pillars[0].x, y: NUMERAL_Y, z: pillars[0].z, size: NUMERAL_SIZE };
+function thresholdForGate(gate) {
+  const length = Math.hypot(gate.dir?.x || 0, gate.dir?.z || 0) || 1;
+  const dir = { x: (gate.dir?.x || 0) / length, z: (gate.dir?.z || 0) / length };
+  const perp = { x: -dir.z, z: dir.x };
+  const inward = NUMERAL_NEAR_WU + NUMERAL_FAR_EXTRA_WU * Math.max(0, dir.z);
+  const plateMid = (THRESHOLD_NEAR_WU + THRESHOLD_FAR_WU) / 2;
+  return {
+    x: gate.pos.x + dir.x * inward,
+    z: gate.pos.z + dir.z * inward,
+    plate: {
+      x: gate.pos.x + dir.x * plateMid,
+      z: gate.pos.z + dir.z * plateMid,
+      y: THRESHOLD_TOP_Y - THRESHOLD_THICKNESS / 2,
+      yaw: Math.atan2(-perp.z, perp.x),
+    },
+    dir,
+    perp,
+  };
 }
 
 /**
  * Kiln's numbers for one room, stage-local. `level` is the room's authored level: `arenaId`, `gates` and
- * `landmarks`. A gate may name the face it is stencilled on (`face`); otherwise the kit's own pillar is used.
- * Rows are `{ kind: 'numeral', ... }`, shaped like the hall's wall stencils (`wall`, `cell`, `x`, `y`, `z`,
- * `size`, `hex`). Deterministic. No row lands on a landmark.
+ * `landmarks`. A gate may name the upright face it is stencilled on (`face`, the Foundry gatehouse wall);
+ * otherwise its numeral lies flat, top toward screen-up, on the centre of its threshold sill. One gate per
+ * room — the first that survives the landmark check — also carries the crews' tag on the same sill beside
+ * its numeral, capped by the hall's shared `MAX_SMILEY_TAGS`. Rows are flat (`flat`, with `ux`/`uz` the
+ * decal's top) or upright (`wall`), shaped like the hall's own stencils. Deterministic. No row lands on a
+ * landmark.
  */
 export function circuitSignageRows(level) {
   const rows = [];
@@ -747,19 +781,42 @@ export function circuitSignageRows(level) {
   if (!room || gates.length === 0) return rows;
   const landmarks = Array.isArray(level.landmarks) ? level.landmarks : [];
   const onLandmark = (x, z) => landmarks.some((mark) => Math.hypot(x - mark.x, z - mark.z) < (mark.radius || 0));
+  let tagsLeft = Math.min(1, MAX_SMILEY_TAGS);
   for (const gate of gates) {
-    const face = gate.face || kitGateFace(gate);
-    if (onLandmark(face.x, face.z)) continue;
+    if (gate.face) {
+      const face = gate.face;
+      if (onLandmark(face.x, face.z)) continue;
+      rows.push({
+        kind: 'numeral', wall: true, gateId: gate.id, cell: room, x: face.x, y: face.y,
+        z: face.z - MARK_STANDOFF, size: face.size, hex: SMILEY_BONE,
+      });
+      continue;
+    }
+    const sill = thresholdForGate(gate);
+    if (onLandmark(sill.x, sill.z)) continue;
+    const y = THRESHOLD_TOP_Y + MARK_STANDOFF;
     rows.push({
-      kind: 'numeral', wall: true, gateId: gate.id, cell: room, x: face.x, y: face.y,
-      z: face.z - MARK_STANDOFF, size: face.size, hex: SMILEY_BONE,
+      kind: 'numeral', flat: true, gateId: gate.id, cell: room, x: sill.x, y, z: sill.z,
+      size: NUMERAL_SIZE, hex: SMILEY_BONE, ...SIGNAGE_TOP,
     });
+    if (tagsLeft > 0) {
+      const along = (NUMERAL_SIZE + TAG_SIZE) / 2 + TAG_GAP;
+      const tagX = sill.x + sill.perp.x * along;
+      const tagZ = sill.z + sill.perp.z * along;
+      if (!onLandmark(tagX, tagZ)) {
+        tagsLeft--;
+        rows.push({
+          kind: 'tag', flat: true, gateId: gate.id, cell: STENCIL_CELL.smiley, x: tagX, y, z: tagZ,
+          size: TAG_SIZE, hex: TAG_HEX, ...SIGNAGE_TOP,
+        });
+      }
+    }
   }
   return rows;
 }
 
-/** One static geometry for every row: each number an upright quad facing the chase camera, cut from the
- * stencil atlas and tinted per vertex. */
+/** One static geometry for every row: each mark flat facing up (or upright for a named wall face), cut from
+ * the stencil atlas and tinted per vertex. */
 export function buildCircuitSignageGeometry(rows) {
   const position = [];
   const normal = [];
@@ -769,18 +826,41 @@ export function buildCircuitSignageGeometry(rows) {
   const tint = new THREE.Color();
   rows.forEach((row, i) => {
     const { u0, u1, v0, v1 } = stencilCellUv(row.cell);
-    // top-left, top-right, bottom-right, bottom-left as the camera reads them (screen-right is -x)
-    const corners = [[row.x + row.size / 2, row.y + row.size / 2], [row.x - row.size / 2, row.y + row.size / 2],
-      [row.x - row.size / 2, row.y - row.size / 2], [row.x + row.size / 2, row.y - row.size / 2]];
-    const uvs = [[u0, v1], [u1, v1], [u1, v0], [u0, v0]];
+    const uvs = [[u0, v1], [u1, v1], [u1, v0], [u0, v0]]; // top-left, top-right, bottom-right, bottom-left
     tint.setHex(row.hex);
-    corners.forEach(([x, y], k) => {
-      position.push(x, y, row.z);
-      normal.push(0, 0, -1);
+    if (row.wall) {
+      const corners = [[row.x + row.size / 2, row.y + row.size / 2], [row.x - row.size / 2, row.y + row.size / 2],
+        [row.x - row.size / 2, row.y - row.size / 2], [row.x + row.size / 2, row.y - row.size / 2]];
+      corners.forEach(([x, y], k) => {
+        position.push(x, y, row.z);
+        normal.push(0, 0, -1);
+        uv.push(...uvs[k]);
+        color.push(tint.r, tint.g, tint.b);
+      });
+      index.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4, i * 4 + 3, i * 4 + 2); // faces -z
+      return;
+    }
+    // Flat on a horizontal face: (ux, uz) is where the decal's top points; the right runs a half-turn from
+    // it (screen-right is -x for a +z top), exactly as the Foundry's floor stencils lay.
+    const ux = row.ux ?? 0;
+    const uz = row.uz ?? 1;
+    const rx = -uz;
+    const rz = ux;
+    const half = row.size / 2;
+    const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]]
+      .map(([r, u]) => [row.x + rx * r * half + ux * u * half, row.z + rz * r * half + uz * u * half]);
+    corners.forEach(([x, z], k) => {
+      position.push(x, row.y, z);
+      normal.push(0, 1, 0);
       uv.push(...uvs[k]);
       color.push(tint.r, tint.g, tint.b);
     });
-    index.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4, i * 4 + 3, i * 4 + 2); // faces -z
+    // Wind the quad so its face points up whichever way the decal is turned.
+    const e1 = [corners[1][0] - corners[0][0], corners[1][1] - corners[0][1]];
+    const e2 = [corners[2][0] - corners[0][0], corners[2][1] - corners[0][1]];
+    const up = e1[1] * e2[0] - e1[0] * e2[1] > 0; // (e2 x e1).y of the (x, z) edges: +y facing for 0,1,2
+    index.push(...(up ? [i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3]
+      : [i * 4, i * 4 + 2, i * 4 + 1, i * 4, i * 4 + 3, i * 4 + 2]));
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
@@ -878,6 +958,7 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
   // Fallback / accent architecture: a heavy doorway the authored ring can dress.
   const postRows = [];
   const hdrRows = [];
+  const thresholdRows = [];
   const postHex = 0x2a3444;
   for (const gate of gates) {
     const perp = { x: -gate.dir.z, z: gate.dir.x };
@@ -889,6 +970,9 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
     }
     postRows.push([gate.pos.x, 140, gate.pos.z, 200, 18, 18, postHex]);
     hdrRows.push([gate.pos.x, 150, gate.pos.z, 150, 4, 4, accentHex]);
+    const sill = thresholdForGate(gate);
+    thresholdRows.push([sill.plate.x, sill.plate.y, sill.plate.z, THRESHOLD_WIDTH, THRESHOLD_THICKNESS,
+      THRESHOLD_FAR_WU - THRESHOLD_NEAR_WU, null, sill.plate.yaw]);
   }
   const corridor = opts.markedCorridor;
   if (corridor) {
@@ -911,6 +995,14 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
     buildInstancedBlocks(group, 'space-arena-gate-frames', sharedSimpleBoxGeometry(),
       frameMat, postRows,
       { receiveShadow: true, castShadow: false, colored: true, own: ctx.own });
+  }
+  if (thresholdRows.length) {
+    // Unlit steel: no light reaches the perimeter, and the sill must read as the surface its number is
+    // painted on, not as a hole in the dark. The numeral decal above it is unlit for the same reason.
+    const sillMat = ctx.own(new THREE.MeshBasicMaterial({ color: 0x2e394b, fog: false }));
+    buildInstancedBlocks(group, 'space-arena-gate-thresholds', sharedSimpleBoxGeometry(),
+      sillMat, thresholdRows,
+      { receiveShadow: false, castShadow: false, colored: false, own: ctx.own });
   }
   if (hdrRows.length) {
     const gatePipMat = ctx.own(hdrMaterial(accentHex, 2.4));
