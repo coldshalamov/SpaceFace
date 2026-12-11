@@ -109,7 +109,7 @@ const ON = typeof argv.on === 'string' ? argv.on.split(',').filter(Boolean) : []
 const EMIT_RESULT = argv['emit-result'] === true;
 const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
 const ARENA = typeof argv.arena === 'string' ? argv.arena : null;
-const CROWD = Number(argv.crowd || 0);
+const CROWD = Number(argv.crowd ?? (SCENE === 'swarm12' && argv.profile === true ? 30 : 0));
 const FLOOR_STATS = argv['floor-stats'] === true;
 const PAY = argv.pay === true;
 const WEAPON_ID = typeof argv.weapon === 'string' ? argv.weapon : null;
@@ -146,6 +146,7 @@ const { resolveArenaFloorLaw } = await loadArmModule('../src/core/physics.js');
 const { fieldContainsPoint } = await loadArmModule('../src/core/fields/fieldKernel.js');
 const { materializeWaveBatch, SURVIVAL_COHORT_TAG } = await loadArmModule('../src/systems/waveMaterialization.js');
 const { waveOwnerId } = await loadArmModule('../src/systems/survivalWave.js');
+const { circuitChoicesFor } = await loadArmModule('../src/systems/survivalCircuit.js');
 const { WEAPONS: WEAPON_ROWS } = await loadArmModule('../src/data/weapons.js');
 const weaponDefs = new Map((WEAPON_ROWS || []).map((row) => [row.id, row]));
 
@@ -678,9 +679,21 @@ async function runArm(label, flags) {
     // Let asynchronous owners (the Rapier authority) finish starting.
     for (let i = 0; i < 40; i++) { await new Promise((ok) => setImmediate(ok)); await send(1); }
     if (swarmRound) for (let i = 0; i < (TAPE ? 960 : 240) && state.run && state.run.phase !== 'active'; i++) {
+      if (CROWD > 0 && state.run.phase === 'draft') {
+        const choice = circuitChoicesFor(state.run)[0];
+        await send(0, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: choice?.id ?? null } },
+          { kind: 'busEmit', emit: 'run:breathEndRequested', payload: {} });
+      }
       await send(TAPE ? 1 : 4);
     }
-    if (swarmRound && CROWD > 0) out.crowd = topUpCrowd(h, CROWD);
+    if (swarmRound && CROWD > 0) {
+      if (state.run?.phase !== 'active') throw new Error('Crowd bench could not start an active run: ' + JSON.stringify({ phase: state.run?.phase, wave: state.run?.wave, mode: state.mode, timeScale: state.timeScale, pilot: state.run?.pilot, draft: lane.host.registry.get('survivalDraft')?.lastNotice(), owner: { resolved: lane.host.registry.get('survivalRun')?._draftResolved, breath: lane.host.registry.get('survivalRun')?._breathEnded } }));
+      out.crowd = topUpCrowd(h, CROWD);
+      // The real wave can finish on its kill quota while the synthetic crowd is still fighting.
+      // Hold this bench in the active phase instead of advancing to the draft screen.
+      const runOwner = lane.host.registry.get('survivalRun');
+      if (runOwner) runOwner._onWaveCleared = () => {};
+    }
 
     // --ranks=shot:3,bounce:3,pierce:3 stands the ranked level-up cards in the run's pilot record
     // (ids as src/data/swarmRanks.js names them), so the tick cost of a max-rank build is measurable.
@@ -708,6 +721,7 @@ async function runArm(label, flags) {
       if (MORTAL) return;
       const p = player();
       if (!p) return;
+      if (out.crowd) { p.flags ||= {}; p.flags.invuln = true; }
       if (Number.isFinite(p.hullMax) && p.hull < p.hullMax) p.hull = p.hullMax;
       if (Number.isFinite(p.shieldMax) && p.shield < p.shieldMax * 0.5) p.shield = p.shieldMax;
     };
@@ -725,6 +739,7 @@ async function runArm(label, flags) {
     // attributed to the step or to the reply.
     const replyClocks = { stepsMs: [], packMs: [], tailMs: [], drainMs: [], workMs: [], domainShipBytes: [] };
     const ents = []; const ships = [];
+    let crowdTotal = 0;
     let deaths = 0; let spawned = 0;
     lane.host.bus.on('entity:destroyed', () => { deaths++; });
     const floor = FLOOR_STATS ? { landings: 0, landingMax: 0, samples: 0, bodiesMax: 0, below: 0, escaped: 0, lowest: Infinity,
@@ -824,6 +839,7 @@ async function runArm(label, flags) {
         if (sub === 6) { if (turn) commands.push(key('keyup', turn)); if (beat % 3 === 0) commands.push(key('keyup', power)); }
         keepAlive();
       }
+      if (out.crowd && state.run?.phase === 'active') topUpCrowd(h, CROWD);
       if (god) await holdGodLoad();
       if (i >= WARM) for (const row of stepCollectors) row.beforeStep?.(i - WARM);
       const t0 = now();
@@ -834,6 +850,7 @@ async function runArm(label, flags) {
       if (i >= WARM) for (const row of stepCollectors) row.afterStep?.(i - WARM, t0, dt);
       if (statusTally) statusTally.tick();
       if (i >= WARM) {
+        if (out.crowd) crowdTotal += crowdAiShips(state);
         times.push(dt);
         cpuTimes.push((c1.user + c1.system) / 1000);
         if (tail) {
@@ -902,6 +919,7 @@ async function runArm(label, flags) {
     for (const row of rowCollectors) row.afterRun?.(out, times);
     const sorted = times.slice().sort((a, b) => a - b);
     out.ticks = times.length;
+    if (out.crowd) out.crowd.meanAiShips = crowdTotal / Math.max(1, out.ticks);
     out.meanMs = r2(times.reduce((a, b) => a + b, 0) / Math.max(1, times.length));
     out.p50 = r2(q(sorted, 0.5)); out.p95 = r2(q(sorted, 0.95)); out.p99 = r2(q(sorted, 0.99)); out.max = r2(sorted.at(-1) || 0);
     out.over16 = times.filter((t) => t > 16.7).length;
@@ -1044,6 +1062,11 @@ async function runArm(label, flags) {
       out.hash = h.toString(16);
     }
     for (const row of rowCollectors) row.finish?.(out);
+    if (PROFILE && out.crowd) {
+      const rows = profiler.snapshot().systems;
+      out.crowd.aiProfile = Object.fromEntries(['tacticalAI', 'tacticalAI.pack'].map((id) =>
+        [id, rows.find((row) => row.id === id)?.meanMsPerTick ?? 0]));
+    }
     out.wallS = r2((now() - measuredFrom) / 1000);
   } finally {
     for (const row of rowCollectors) row.dispose?.();
@@ -1187,6 +1210,16 @@ if (COMPARE) {
   if (!EMIT_RESULT) console.log(`bench-sim-fight ${SCENE} on ${os.cpus()[0].model.trim()} (${res.wallS} s wall for ${res.simTime} s sim)`);
   console.log(line(res));
   printRows('summary', res);
+  if (res.crowd) {
+    console.log(`crowd mean AI ships per step: ${r2(res.crowd.meanAiShips)} (target ${res.crowd.effective})`);
+    if (res.crowd.aiProfile) for (const [id, ms] of Object.entries(res.crowd.aiProfile)) {
+      console.log(`  ${id} ${ms} ms/step`);
+    }
+    if (res.crowd.meanAiShips < res.crowd.effective / 2) {
+      console.error(`Crowd bench failed: mean AI ships below half the target (${res.crowd.effective / 2}).`);
+      exitCode = 1;
+    }
+  }
   if (!EMIT_RESULT) {
     if (res.crowd) {
       const { requested, effective, admitted, aiShips } = res.crowd;
