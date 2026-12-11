@@ -68,9 +68,9 @@ test('live flight applies impulses, bounce continuations, steering and displaced
 import { createSimulation } from '../src/core/sim.js';
 import { weapons } from '../src/systems/weapons.js';
 import { WEAPONS } from '../src/data/weapons.js';
-import { physics } from '../src/core/physics.js';
+import { physics, projectileHitPayload } from '../src/core/physics.js';
 import { save } from '../src/save/saveSystem.js';
-import { projectileStore } from '../src/core/projectileFlight.js';
+import { projectileStore, projectileDamage, bindBoltColumns, freeProjectileSlot } from '../src/core/projectileFlight.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 
 function liveShot() {
@@ -205,4 +205,84 @@ test('a live hull ricochet spends its column bounce budget on the sweep', () => 
     assert.equal(shot.alive, true);
     assert.ok(shot.vel.x < 0);
   } finally { sim.dispose(); }
+});
+
+
+test('a pierce-2 bolt hits two ships then dies on the third', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  try {
+    const { state, bus } = sim; state.mode = 'flight';
+    const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: -45, z: 0 } }); state.playerId = shooter.id;
+    const targets = [0, 30, 60].map(x => sim.spawn({ type: 'ship', team: 1, pos: { x, z: 0 }, radius: 3, hull: 800, hullMax: 800, collides: true }));
+    const def = WEAPONS.find(row => row.id === 'wpn_pulse_laser_s');
+    const compiled = compileAttackSpec({ weaponId: def.id, modifiers: [['mod_piercing_core', 2]] });
+    const runtime = createLineage({ spec: compiled.spec, createdTick: state.tick, sourceEntityId: shooter.id });
+    sim.registry.get('weapons')._spawnProjectile(shooter, { ...def, defId: def.id }, def, 0, targets[0], false, state, { spec: compiled.spec, liveRuntime: runtime });
+    const shot = state.entityIndex.projectiles.at(-1), slot = shot._slot, damage = projectileStore.damage[slot], hits = [];
+    bus.on('projectile:hit', hit => { if (hit.projectileId === shot.id) hits.push(hit); });
+    for (let i = 0; i < 3; i++) {
+      shot.prevPos.set(i * 30 - 18, 0, 0); shot.pos.set(i * 30 + 8, 0, 0);
+      sim.registry.get('physics').sweepProjectiles(1 / 60, state);
+      assert.equal(hits[i].targetId, targets[i].id);
+      assert.equal(hits[i].damage, damage);
+      assert.ok(targets[i].hull < 800);
+      assert.equal(shot.alive, i < 2);
+      assert.equal(runtime.remaining.pierces, Math.max(0, 1 - i));
+      if (i < 2) assert.equal(projectileStore.pierceLeft[slot], 1 - i);
+    }
+  } finally { sim.dispose(); }
+});
+
+test('bare bullet bridges writes, flags, retirement and slot reuse', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics] });
+  try {
+    const spawn = (team, ownerId) => sim.spawn({ type: 'projectile', team, ownerId, pos: { x: 0, z: 9 }, vel: { x: 10, z: 0 }, radius: 1, ttl: 5, data: { kind: 'bullet' } });
+    const old = spawn(1, 4242), slot = old._slot;
+    old.data.damage = 42; old.data.ownerId = 999; old.flags = { tagged: true };
+    assert.equal(projectileDamage(old), 42); assert.equal(projectileStore.damage[slot], 42);
+    assert.equal(old.ownerId, 999); assert.equal(projectileStore.owner[slot], 999);
+    assert.equal(projectileStore.flags[slot], old.flags);
+    sim.helpers.removeEntity(old.id, { immediate: true });
+    for (const value of [old.data.damage, old.data.ownerId, old.team, old.ownerId, old.flags, old.ttl, old.radius]) assert.equal(value, 0);
+    const next = spawn(5, 123);
+    assert.equal(next._slot, slot); assert.equal(next.data.damage, 0); assert.equal(next.team, 5); assert.equal(next.ownerId, 123);
+    assert.notDeepEqual(next.flags, { tagged: true });
+    old.data.damage = 99; old.ownerId = 888; old.flags = { stale: true };
+    assert.equal(next.data.damage, 0); assert.equal(next.ownerId, 123); assert.notDeepEqual(next.flags, { stale: true });
+    assert.equal(old.data.damage, 0);
+  } finally { sim.dispose(); }
+});
+
+test('optic prism children retain the parent columns', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons] });
+  try {
+    const { state, bus } = sim; state.mode = 'flight';
+    const shooter = sim.spawn({ type: 'ship', team: 2, pos: { x: -100, z: 0 } }); state.playerId = shooter.id;
+    const prism = sim.spawn({ type: 'asteroid', pos: { x: 0, z: 0 }, radius: 13, collides: true, data: { opticMaterial: 'diamond' } });
+    const parent = sim.spawn({ type: 'projectile', ownerId: shooter.id, team: 2, pos: { x: -20, z: 0 }, vel: { x: 220, z: 0 }, ttl: 10, radius: 1, data: { kind: 'bullet', damageType: 'energy', damage: 20, ownerId: shooter.id } });
+    const before = new Set(state.entityIndex.projectiles.map(e => e.id));
+    bus.emit('projectile:hit', projectileHitPayload(parent, prism, prism.pos));
+    const children = state.entityIndex.projectiles.filter(e => !before.has(e.id));
+    assert.equal(children.length, 8);
+    for (const child of children) {
+      assert.equal(projectileStore.team[child._slot], parent.team);
+      assert.equal(projectileStore.owner[child._slot], parent.ownerId);
+      assert.equal(projectileStore.damage[child._slot], parent.data.damage * 0.92);
+    }
+  } finally { sim.dispose(); }
+});
+
+test('columns grow beyond 1024 live bolts without losing values', () => {
+  const bolts = [];
+  try {
+    for (let i = 0; i < 1100; i++) {
+      const bolt = { type: 'projectile', data: { kind: 'bullet', damage: i + 1 }, team: i % 3, ownerId: i + 10, flags: 0, ttl: 5, radius: 1 };
+      bindBoltColumns(bolt); bolts.push(bolt);
+    }
+    assert.ok(projectileStore.capacity > 1024);
+    for (let i = 0; i < bolts.length; i++) {
+      const bolt = bolts[i]; assert.equal(projectileStore.damage[bolt._slot], i + 1);
+      assert.equal(projectileStore.team[bolt._slot], i % 3); assert.equal(projectileStore.owner[bolt._slot], i + 10);
+    }
+  } finally { for (const bolt of bolts) freeProjectileSlot(bolt); }
 });

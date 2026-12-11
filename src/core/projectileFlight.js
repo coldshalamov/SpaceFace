@@ -77,10 +77,10 @@ export function bindBoltColumns(entity, tick = 0) {
     [entity.data, 'damage', 'damage'], [entity.data, 'ownerId', 'owner'],
     [entity, 'team', 'team'], [entity, 'ownerId', 'owner'], [entity, 'flags', 'flags'],
   ]) {
-    if (!Object.hasOwn(object, property)) continue;
+    if (object === entity && !Object.hasOwn(object, property)) continue;
     Object.defineProperty(object, property, {
       enumerable: true, configurable: true,
-      get() { return store.generation[slot] === generation && store.entities[slot] === entity ? store[column][slot] : undefined; },
+      get() { return store.generation[slot] === generation && store.entities[slot] === entity ? store[column][slot] : 0; },
       set(value) { if (store.generation[slot] === generation && store.entities[slot] === entity) store[column][slot] = value; },
     });
   }
@@ -109,8 +109,7 @@ export function bindBoltAttackRuntime(entity, runtime) {
       Object.defineProperty(remaining, property, {
         enumerable: true, configurable: true,
         get() {
-          const first = group.members.values().next().value;
-          return first ? store[column][first._slot] : group.values[column];
+          return group.values[column];
         },
         set(value) {
           group.values[column] = value;
