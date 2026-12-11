@@ -33,6 +33,8 @@ import {
 import { getStage } from './stage.js';
 import { floatLedger, FT_PRIORITY } from './floatingTextRules.js';
 import { arcadeEffectsLevel, kilnMomentLine } from '../data/swarmJuice.js';
+import { KILN_ZONE_BARKS } from '../data/barks.js';
+import { visibleTeachingCardId } from './swarmTeaching.js';
 import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { worldNowFor } from '../render/worldFrame.js';
 import { injectOrrery } from './orrery/tokens.js';
@@ -47,6 +49,8 @@ const SLAM_LINGER_S = 0.75;
 const SLAM_MAX_S = 1.9;
 /** A round that asks a question holds its card long enough to read the question and find the key. */
 const SLAM_ANSWER_S = 3.0;
+/** fh2-content-first-hour-zone-chapter-plates — a zone-opening chapter plate holds 2.2 s. */
+export const SWARM_ZONE_PLATE_S = 2.2;
 export const TALLY_ROW_STAGGER_S = 0.16;
 const TALLY_HOLD_S = 1.7;
 const CARD_TTL_S = 1.55;
@@ -205,23 +209,49 @@ export function swarmSlamSub({ wave = null, boss = null, newcomer = null, arenaI
 }
 
 /**
+ * The chapter plate's words, from the slam payload's `zone` field (zone-plate-data):
+ * the chapter name in stencil capitals, the stars banked in that zone's record as
+ * three glyphs (the crucible door's own marks), and Kiln's chapter line at zones
+ * two and three. Null when the payload carries no zone or a malformed one — an
+ * ordinary round's slam has no chapter row.
+ */
+export function swarmZonePlate(zone) {
+  if (!zone || typeof zone !== 'object') return null;
+  const name = typeof zone.name === 'string' ? zone.name.trim().replace(/\s+/g, ' ') : '';
+  if (!Number.isInteger(zone.index) || zone.index < 0 || !name) return null;
+  const stars = Number.isInteger(zone.starsEarned) ? Math.max(0, Math.min(3, zone.starsEarned)) : 0;
+  const bark = KILN_ZONE_BARKS[zone.index];
+  return Object.freeze({
+    index: zone.index,
+    title: name.toUpperCase(),
+    stars: '★'.repeat(stars) + '☆'.repeat(3 - stars),
+    starsEarned: stars,
+    kiln: bark && typeof bark.text === 'string' ? bark.text : null,
+  });
+}
+
+/**
  * The round-slam card's words. The persistent Round Plate already reads `ROUND N · <Name> · N
  * left`, so the card below it must not repeat the kicker or the name; it carries the round's one
  * subtitle and any host line. Round one's host line belongs to its clear. Later cards add her
  * start line only when the subtitle is not already Madame Kiln's authored question.
+ * The one exception to the no-name rule is a zone start: its `chapter` row carries the
+ * zone's own name (never the round's course name, which is the persistent plate's).
  */
-export function swarmSlamBanner({ wave = null, boss = null, newcomer = null, arenaId = null } = {}) {
+export function swarmSlamBanner({ wave = null, boss = null, newcomer = null, arenaId = null, zone = null } = {}) {
   const sub = swarmSlamSub({ wave, boss, newcomer, arenaId });
   const course = Number.isInteger(wave) ? swarmCourseFor(wave, arenaId) : null;
   const answer = Number.isInteger(wave) ? swarmRoundAnswer(wave, arenaId) : null;
   const subIsKiln = !!answer || !!(course && typeof course.question === 'string'
     && sub === course.question.trim());
+  const chapter = swarmZonePlate(zone);
   return Object.freeze({
     kicker: '',
     title: '',
+    chapter,
     sub,
     answer,
-    kiln: subIsKiln ? null : kilnMomentLine('start', { wave: Number.isInteger(wave) ? wave : 0 }),
+    kiln: chapter?.kiln || (subIsKiln ? null : kilnMomentLine('start', { wave: Number.isInteger(wave) ? wave : 0 })),
   });
 }
 
@@ -495,6 +525,20 @@ export const swarmJuiceHud = {
     // announcer call > chain shatter > Tab scoreboard. Round banners and the boss bar
     // never stack on top of each other: a banner takes the Stage banner seat for <= ~2 s,
     // then yields cleanly to the round or boss machine-plate.
+    // fh2-content-first-hour-zone-chapter-plates — a chapter plate is a title, not an
+    // instruction: while a teaching card is on the glass it waits hidden (one
+    // instruction at a time) instead of expiring unseen. Its 2.2 s starts when it
+    // actually shows (the shownAt cap below); held past the stale-beat window it
+    // lapses silently, like any beat that waited too long for the lane.
+    let zonePlateHeld = !!(this._slam?.chapter && this._slam.shownAt == null && visibleTeachingCardId());
+    if (zonePlateHeld) {
+      if (Number.isFinite(this._slam.at) && simNow - this._slam.at > BEAT_STALE_S) {
+        this._slam = null;
+        zonePlateHeld = false;
+      } else {
+        this._slam.until = Math.max(this._slam.until, simNow + 0.5);
+      }
+    }
     if (this._slam && Number.isFinite(this._slam.until) && simNow >= this._slam.until) {
       this._slam = null;
     }
@@ -506,7 +550,7 @@ export const swarmJuiceHud = {
     let beat = '';
     if (this._clear && (firstClear || level === 'off')) beat = 'clear';
     else if (simNow < this._bossDownUntil) beat = 'bossDown';
-    else if (this._slam || (simNow < this._fightUntil && this._fightWord)) beat = 'slam';
+    else if (!zonePlateHeld && (this._slam || (simNow < this._fightUntil && this._fightWord))) beat = 'slam';
     else if (this._card && (this._card.shownAt == null || simNow < this._card.until)) beat = 'card';
     else if (this._clear) beat = 'clear';
     else if (this._calls.length > 0) beat = 'call';
@@ -545,13 +589,25 @@ export const swarmJuiceHud = {
       if (slam) {
         if (slam.shownAt == null) {
           slam.shownAt = simNow;
-          // Cap total visible display within ~2 s even if a higher beat delayed arrival.
-          slam.until = Math.min(slam.until, simNow + (slam.answer ? SLAM_ANSWER_S : SLAM_MAX_S));
+          // Cap total visible display even if a higher beat delayed arrival.
+          // A chapter plate instead starts its 2.2 s at the moment it actually
+          // shows — its held deadline was only rolling forward while it waited.
+          slam.until = slam.chapter
+            ? simNow + SWARM_ZONE_PLATE_S
+            : Math.min(slam.until, simNow + (slam.answer ? SLAM_ANSWER_S : SLAM_MAX_S));
         }
         this._text(dom.slamKicker, slam.kicker || '');
         setHidden(dom.slamKicker, !slam.kicker);
-        this._text(dom.slamTitle, slam.title || '');
-        setHidden(dom.slamTitle, !slam.title);
+        // The chapter row (zone name + banked stars) takes the title node; an
+        // ordinary round leaves it empty, exactly as before.
+        const titleText = slam.chapter?.title || slam.title || '';
+        this._text(dom.slamTitle, titleText);
+        setHidden(dom.slamTitle, !titleText);
+        if (dom.slamStars) {
+          this._text(dom.slamStars, slam.chapter ? slam.chapter.stars : '');
+          setHidden(dom.slamStars, !slam.chapter);
+        }
+        if (dom.slamChapter) setHidden(dom.slamChapter, !titleText);
         this._text(dom.slamSub, slam.sub);
         setHidden(dom.slamSub, !slam.sub);
         this._paintAnswer(dom, slam.answer);
@@ -563,6 +619,8 @@ export const swarmJuiceHud = {
         setHidden(dom.slamKicker, true);
         this._text(dom.slamTitle, this._fightWord || '');
         setHidden(dom.slamTitle, !this._fightWord);
+        if (dom.slamStars) { this._text(dom.slamStars, ''); setHidden(dom.slamStars, true); }
+        if (dom.slamChapter) setHidden(dom.slamChapter, !this._fightWord);
         setHidden(dom.slamSub, true);
         this._paintAnswer(dom, null);
         setHidden(dom.slamKiln.root, true);
@@ -998,12 +1056,17 @@ export const swarmJuiceHud = {
     const arenaId = this.state && this.state.run ? this.state.run.arenaId : null;
     // The Round Plate owns `ROUND N · <Name>`; the event line below carries only what the plate
     // cannot say. Kiln speaks at the first clear; later rounds can use her line on the slam.
+    // A zone start additionally carries the chapter row (zone name + banked stars),
+    // held for the chapter plate's own 2.2 s; `swarmJuice` puts that zone on the
+    // payload only at rounds 1, 11 and 21 (zone-plate-data).
+    const banner = swarmSlamBanner({ ...p, wave, arenaId });
     this._slam = {
       wave: p.wave,
-      ...swarmSlamBanner({ ...p, wave, arenaId }),
+      ...banner,
       threat: !!(p.boss?.name || p.newcomer?.name),
       shownAt: null,
-      until: now + (this._slamAnswer(wave, arenaId) ? SLAM_ANSWER_S : SLAM_MAX_S),
+      at: now,
+      until: now + (banner.chapter ? SWARM_ZONE_PLATE_S : banner.answer ? SLAM_ANSWER_S : SLAM_MAX_S),
     };
     this._fightWord = 'FIGHT';
     this._fightUntil = 0;
@@ -1012,11 +1075,6 @@ export const swarmJuiceHud = {
       this._clear = null;
       if (this._dom) this._dom.tally.hidden = true;
     }
-  },
-
-  /** Whether this round's card carries an answering verb (its card then holds ~3 s). */
-  _slamAnswer(wave, arenaId) {
-    return !!swarmRoundAnswer(wave, arenaId);
   },
 
   _onFight(p) {
@@ -1207,7 +1265,12 @@ export const swarmJuiceHud = {
     const slam = makeNode(doc, 'div', 'sf-sj__slam', col);
     const slamKicker = makeNode(doc, 'div', 'sf-sj__slamkicker', slam);
     slamKicker.hidden = true;
-    const slamTitle = makeNode(doc, 'div', 'sf-sj__slamtitle', slam);
+    // The chapter row: the zone's stencil name with its banked stars beside it.
+    // Hidden on every ordinary round (the persistent Round Plate owns the name there).
+    const slamChapter = makeNode(doc, 'div', 'sf-sj__slamchapter', slam);
+    const slamTitle = makeNode(doc, 'span', 'sf-sj__slamtitle', slamChapter);
+    const slamStars = makeNode(doc, 'span', 'sf-sj__slamstars', slamChapter);
+    slamStars.hidden = true;
     const slamSub = makeNode(doc, 'div', 'sf-sj__slamsub', slam);
     // The answering verb: key glyph(s) and the verb's word, one line under the question.
     const slamAnswer = makeNode(doc, 'div', 'sf-sj__slamanswer', slam);
@@ -1278,7 +1341,7 @@ export const swarmJuiceHud = {
     host.appendChild(root);
     this._dom = {
       root, hero, heroTier, heroFig, heroMix, heroBest, heroDeplete,
-      calls, shatter, stamp, techCard, slam, slamKicker, slamTitle, slamSub, slamAnswer, slamKiln,
+      calls, shatter, stamp, techCard, slam, slamKicker, slamChapter, slamTitle, slamStars, slamSub, slamAnswer, slamKiln,
       tally, tallyTitle, tallyRows, tallyKiln,
       col, card, cardTitle, cardLine, cardKiln, boss, bossName, bossBurn, bossFill, bossCount, bossInstruction, bossDown, bossDownTitle, bossDownCause,
       championPlate,
@@ -1415,10 +1478,20 @@ body.sf-swarm-hud .sf-sj__boss,
   font-weight:600; font-size:12px; letter-spacing:.12em; text-transform:uppercase;
   font-variant-caps:small-caps; color:var(--dp-lamp, #f2b950); }
 .sf-sj__slamkicker[hidden] { display:none; }
-.sf-sj__slamtitle { font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
-  font-weight:800; font-size:26px; line-height:1.05; letter-spacing:-.01em;
+/* The chapter row: zone name in the title's stencil face beside its banked stars.
+   The title node also carries the bare FIGHT fallback word, cut the same way. */
+.sf-sj__slamchapter { display:inline-flex; align-items:baseline; justify-content:center; gap:12px; max-width:100%; }
+.sf-sj__slamchapter[hidden] { display:none; }
+.sf-sj__slamtitle { font-family:var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", system-ui, sans-serif);
+  font-weight:800; font-size:28px; line-height:1.05; letter-spacing:.06em; text-transform:uppercase;
   color:var(--dp-ink, var(--sf-paper));
-  text-shadow:0 1px 6px rgb(3 8 12 / .92); }
+  /* 2px spray edge in the plate colour at 35%, under the ink drop */
+  text-shadow:0 2px 2px rgb(8 12 18 / .35), 0 1px 6px rgb(3 8 12 / .92); }
+.sf-sj__slamtitle[hidden] { display:none; }
+.sf-sj__slamstars { font-family:var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", system-ui, sans-serif);
+  font-weight:800; font-size:19px; line-height:1; letter-spacing:.22em; white-space:nowrap;
+  color:var(--dp-lamp-hot, #ffd98c); text-shadow:0 1px 0 rgb(0 0 0 / .6); }
+.sf-sj__slamstars[hidden] { display:none; }
 .sf-sj__slamsub { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight:550; font-size:13px; letter-spacing:.01em;
   color:var(--visor-copy, var(--dp-ink, var(--sf-paper))); text-align:center; }
@@ -1549,6 +1622,11 @@ body.sf-swarm-hud .sf-sj__boss,
 /* Phones: the column is 94vw at most; the big words scale down instead of clipping. */
 @media (max-width: 700px) {
   .sf-sj__slamtitle { font-size:clamp(30px, 11vw, 64px); letter-spacing:.14em; }
+  /* A chapter name is the long word: it may wrap at its space instead of clipping,
+     with the stars dropping under it rather than pushing it off the plate. */
+  .sf-sj__slamchapter { flex-wrap:wrap; row-gap:2px; }
+  .sf-sj__slamchapter .sf-sj__slamtitle { font-size:clamp(24px, 8.5vw, 34px); }
+  .sf-sj__slamstars { font-size:16px; }
   .sf-sj__slamsub { letter-spacing:.14em; text-align:center; }
   .sf-sj__call { font-size:clamp(18px, 6vw, 30px); letter-spacing:.12em; text-align:center; }
   .sf-sj__bossdowntitle { font-size:clamp(24px, 8vw, 44px); letter-spacing:.1em; }
@@ -1572,7 +1650,7 @@ html.sf-reduce-motion .sf-sj__bossburn, html.sf-reduce-motion .sf-sj__bossfill {
   html.sf-reduce-motion .sf-sj__bossburn, html.sf-reduce-motion .sf-sj__bossfill { transition:none; }
 
 @media (forced-colors: active) {
-  .sf-sj__herofig, .sf-sj__call, .sf-sj__slamtitle, .sf-sj__bossdowntitle, .sf-sj__bossdowncause, .sf-sj__kilnline, .sf-sj__kilnname, .sf-sj__stamp, .sf-sj__techcard { color:CanvasText; text-shadow:none; }
+  .sf-sj__herofig, .sf-sj__call, .sf-sj__slamtitle, .sf-sj__slamstars, .sf-sj__bossdowntitle, .sf-sj__bossdowncause, .sf-sj__kilnline, .sf-sj__kilnname, .sf-sj__stamp, .sf-sj__techcard { color:CanvasText; text-shadow:none; }
   .sf-sj__bossfill, .sf-sj__herodeplete { background:Highlight; forced-color-adjust:none; }
 }
 `;

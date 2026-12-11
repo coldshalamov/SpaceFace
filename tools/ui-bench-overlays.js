@@ -153,9 +153,12 @@ KINDS.set('swarm-chain', async (B) => {
   return col ? 'chain hero up' : 'announcer column missing';
 });
 
-const slamKind = (wave) => async (B) => {
+const slamKind = (wave, zone = null) => async (B) => {
   const hud = await juice(B);
-  B.bus.emit('swarm:roundSlam', { wave });
+  // A zone start carries the zone the sim puts on the payload (zone-plate-data)
+  // beside the round's planned newcomer — round 11's real debut is the Warden Escort.
+  const newcomer = wave === 11 ? { enemyId: 'warden_escort', name: 'Warden Escort', counter: null } : null;
+  B.bus.emit('swarm:roundSlam', zone ? { wave, zone, newcomer } : { wave });
   advance(B, 0.4);
   hud.update(0.4, B.state);
   B.bus.emit('run:waveStarted', { wave });
@@ -168,6 +171,7 @@ const slamKind = (wave) => async (B) => {
   return col ? 'round slam up' : 'announcer column missing';
 };
 for (const wave of [1, 2, 5]) KINDS.set(`swarm-slam-${wave}`, slamKind(wave));
+KINDS.set('swarm-slam-11', slamKind(11, { index: 1, name: 'The Wing', startWave: 11, starsEarned: 2 }));
 KINDS.set('swarm-slam', slamKind(5));
 
 KINDS.set('swarm-clear', async (B) => {

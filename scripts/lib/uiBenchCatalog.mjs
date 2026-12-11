@@ -135,6 +135,9 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'swarm-slam-1', screen: 'crucibleHud', overlay: 'swarm-slam-1', backdrop: 'world' },
   { id: 'swarm-slam-2', screen: 'crucibleHud', overlay: 'swarm-slam-2', backdrop: 'world' },
   { id: 'swarm-slam-5', screen: 'crucibleHud', overlay: 'swarm-slam-5', backdrop: 'world' },
+  // fh2-content-first-hour-zone-chapter-plates: round 11 opens zone two — THE WING in
+  // stencil with its banked stars, the debut line and Kiln's chapter line on the slam.
+  { id: 'swarm-slam-11', screen: 'crucibleHud', overlay: 'swarm-slam-11', backdrop: 'world' },
   { id: 'swarm-clear', screen: 'crucibleHud', overlay: 'swarm-clear', backdrop: 'world' },
   { id: 'swarm-boss', screen: 'crucibleHud', overlay: 'swarm-boss', backdrop: 'world' },
   // fh2-feel-swarm-curve-17: the round's affixed champion wearing its stencilled
