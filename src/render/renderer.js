@@ -171,7 +171,6 @@ import { asteroidLeafResources, asteroidPoolCensusKeys, asteroidPoolWarmResource
 import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, packagedPropSpec, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, upgradeAdmissionStandIn } from './visualOverrides.js';
 import {
   beginScenePipelineReadinessBatch,
-  createBloom,
   compileScenePipelinesForRenderTarget,
   createUnreadyDrawableGuard,
   programWrapperDead,
@@ -7973,12 +7972,9 @@ const _openingRootSphere = new THREE.Sphere();
 
 export const POST_PROCESS_ROUTE = Object.freeze({
   GRAPH: 'renderGraph',
-  BLOOM: 'bloom',
-  NATIVE: 'straight',
 });
 
 export function selectGpuDrawTimingPolicy(owner, route) {
-  if (route === POST_PROCESS_ROUTE.BLOOM) return 'bloom-passes';
   if (route !== POST_PROCESS_ROUTE.GRAPH || !owner._renderGraph) return 'frame-total';
   return 'graph-passes';
 }
@@ -8607,7 +8603,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
     invokeRendererDisposer(parallax, 'parallax layers', true);
     invokeRendererDisposer(options.farPlaneLife || farPlaneLife, 'far plane life', true);
     invokeRendererDisposer(collision, 'collision debug', true);
-    invokeRendererDisposer(owner.bloom, 'bloom', true);
     invokeRendererDisposer(owner._renderGraph, 'render graph', true);
     if (owner._envMapTarget && typeof owner._envMapTarget.dispose === 'function') {
       // Render-target disposal releases the env texture, framebuffer, and depth buffer;
@@ -8753,7 +8748,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner.cam = null;
   owner.spaceBg = null;
   owner.vf = null;
-  owner.bloom = null;
   owner._renderGraph = null;
   owner._drawCensus = null;
   owner._gpuTimers = null;
@@ -10031,7 +10025,6 @@ export const render = {
           scene,
           environment: this._envMap,
           spaceBackground: this.spaceBg,
-          bloom: this.bloom,
           renderGraph: this._renderGraph,
           vfxRoots,
           vfxResources,
@@ -10388,22 +10381,9 @@ export const render = {
                 // target finishes every link (and uploads every visible buffer/texture) while
                 // recovery.pending still gates presented frames.
                 try {
-                  if (restoredPostRoute === POST_PROCESS_ROUTE.BLOOM
-                      && this.bloom && typeof this.bloom.warmScenePipelines === 'function') {
-                    await this.bloom.warmScenePipelines(scene, cam.obj, scene);
-                  } else {
-                    // Keep the blanket shader and residency passes, but do not force hidden
-                    // or offscreen paths through this extra draw.
-                    await warmScenePipelinesForRenderTarget(
-                      renderer,
-                      restoredPostRoute === POST_PROCESS_ROUTE.GRAPH && this._renderGraph
-                        ? this._renderGraph.sceneTarget
-                        : null,
-                      scene,
-                      cam.obj,
-                      scene,
-                    );
-                  }
+                  await warmScenePipelinesForRenderTarget(
+                    renderer, this._renderGraph.sceneTarget, scene, cam.obj, scene,
+                  );
                 } catch (warmError) {
                   if (typeof console !== 'undefined') {
                     console.warn('[render] context-restore link force failed', warmError);
@@ -10982,7 +10962,6 @@ export const render = {
       console.error('[render] post graph unavailable:', err);
       throw err;
     }
-    state.render.bloom = null;
     this._firstPresentGpuReady = false;
     this._firstPresentGpuAdmission = (async () => {
       try {
@@ -11411,7 +11390,7 @@ export const render = {
     const softwareEmergency = softwareRendererEmergencyProfile(gpu);
     if (softwareEmergency) {
       state.render.softwareRenderer = true;
-      try { if (this.bloom) this.bloom.setOptions({ bloom: false }); } catch (_) {}
+      try { this._renderGraph?.setOptions({ bloom: false }); } catch (_) {}
       scheduleTimeout(() => {
         try {
           bus.emit('toast', { ...softwareEmergency.toast });
@@ -11447,8 +11426,7 @@ export const render = {
     state.render.readWorldRaster = () => {
       const path = this._lastWorldRasterPath;
       if (!path || this.renderer !== renderer) return null;
-      const size = path === 'bloom' ? this.bloom?.readContentSize()
-        : path === 'renderGraph' ? this._renderGraph?.sceneTarget : renderer.domElement;
+      const size = this._renderGraph?.sceneTarget;
       return size ? { path, width: size.width, height: size.height } : null;
     };
     this._lastWorldRasterPath = null;
@@ -13344,7 +13322,7 @@ export const render = {
             includeOffscreen: candidate.includeOffscreen === true,
             route: {
               shadow: this._shadowDepthEnabled(),
-              target: openingRoute === POST_PROCESS_ROUTE.NATIVE ? 'screen' : 'hdr-scene-target',
+              target: 'hdr-scene-target',
             },
             textures,
           },
@@ -13363,7 +13341,7 @@ export const render = {
         textures,
         flightReady: readiness && readiness.flightReady,
         route: openingRoute,
-        bloomActive: openingRoute !== POST_PROCESS_ROUTE.NATIVE,
+        bloomActive: true,
         shadows: this._shadowDepthEnabled(),
         // These are supplied only by a content-hash-bound producer.  An absent census is a hard
         // startup failure; deriving one from whatever happened to be in renderer.info would turn
@@ -14063,9 +14041,6 @@ export const render = {
         try {
           if (recookStale()) {
             rehearsalOutcome = 'skipped';
-          } else if (recookRoute === POST_PROCESS_ROUTE.BLOOM && recookCamera
-              && this.bloom && typeof this.bloom.rehearseScenePass === 'function') {
-            this.bloom.rehearseScenePass(this.scene, recookCamera);
           } else if (recookCamera && typeof renderer.render === 'function') {
             const previousTarget = typeof renderer.getRenderTarget === 'function'
               ? renderer.getRenderTarget() : null;
@@ -16186,7 +16161,7 @@ export const render = {
               // dedupes by material/geometry so thousands of count-0 pool chunks sharing a
               // program family compile as one unit, sliced so the seal cannot monopolize a
               // frame. (Iterating the returned object itself throws — it is not a list.)
-              const sealLinearTarget = sealRoute === POST_PROCESS_ROUTE.BLOOM || sealRoute === POST_PROCESS_ROUTE.GRAPH;
+              const sealLinearTarget = sealRoute === POST_PROCESS_ROUTE.GRAPH;
               const skipReadySealMaterial = (material, object) => {
                 try {
                   return materialHasCompiledProgram(material,
@@ -16847,13 +16822,7 @@ export const render = {
           stampProducerReceipt(settledPlan);
           getLoadSession(state).picture.plan = settledPlan;
           const settledRoute = this._selectPostRoute();
-          const settledPostMaterials = settledRoute === POST_PROCESS_ROUTE.BLOOM
-            && this.bloom && typeof this.bloom.openingProgramMaterials === 'function'
-            ? this.bloom.openingProgramMaterials()
-            : settledRoute === POST_PROCESS_ROUTE.GRAPH
-              && this._renderGraph && typeof this._renderGraph.openingProgramMaterials === 'function'
-              ? this._renderGraph.openingProgramMaterials()
-              : [];
+          const settledPostMaterials = this._renderGraph?.openingProgramMaterials() || [];
           const settledReceiptIter = createOpeningSubmissionReceiptSteps(renderer, settledPlan, {
             scene,
             programMaterials: settledPostMaterials,
@@ -18326,7 +18295,7 @@ export const render = {
         // compileOne at issue time, so a material that linked in between still skips
         // the compile while one that lost its program (properties purge/dispose)
         // still issues instead of linking inside the first live draw.
-        const cookLinearTarget = route === POST_PROCESS_ROUTE.BLOOM || route === POST_PROCESS_ROUTE.GRAPH;
+        const cookLinearTarget = route === POST_PROCESS_ROUTE.GRAPH;
         const materialAlreadyLinked = (material, object) => {
           try {
             return materialHasCompiledProgram(
@@ -19453,7 +19422,7 @@ export const render = {
         return { subjects: out };
       };
       const dedupeLateSubjects = async (subjects, postRoute = null) => {
-        const linearTarget = postRoute === POST_PROCESS_ROUTE.BLOOM || postRoute === POST_PROCESS_ROUTE.GRAPH;
+        const linearTarget = postRoute === POST_PROCESS_ROUTE.GRAPH;
         const skipReady = (material, object) => {
           try {
             return materialHasCompiledProgram(
@@ -20100,11 +20069,7 @@ export const render = {
         openingStepStarted = openingNow();
         const postRoute = this._selectPostRoute();
         let openingPostMaterials = [];
-        if (postRoute === POST_PROCESS_ROUTE.BLOOM
-          && this.bloom && typeof this.bloom.prepareResources === 'function') {
-          result.post = await this.bloom.prepareResources(yieldToBrowser);
-          openingPostMaterials = this.bloom.openingProgramMaterials();
-        } else if (postRoute === POST_PROCESS_ROUTE.GRAPH
+        if (postRoute === POST_PROCESS_ROUTE.GRAPH
           && this._renderGraph && typeof this._renderGraph.prepareResources === 'function') {
           const graph = this._renderGraph;
           const graphContext = state.contextRestoreSeq;
@@ -21308,7 +21273,7 @@ export const render = {
 
     this._resizeHandler = () => this.onResize();
     lifecycle.listenResize(window, this._resizeHandler);
-    // Apply persisted video/post settings once bloom exists (createBloom defaults otherwise win).
+    // Apply persisted video and post settings to the graph.
     this._syncPostOptions();
     // Lean bodies B1 (lean path only): a renderer that comes up inside a live Swarm flight (a
     // renderer rebuilt mid-run after a lost context, or one attached to a replayed run) never
@@ -24135,7 +24100,7 @@ export const render = {
           await (this._dwellYield ? this._dwellYield('scene') : yieldToBrowser());
           if (!ownsMenuPost()) throw new DOMException('Menu post-processing warm owner became inactive', 'AbortError');
         };
-        try { await track(this._renderGraph.prepareResources({ yieldToMain: yieldForMenuPost, camera: cam.obj }), 'menu-scene:post'); }
+        try { await track(this._renderGraph.prepareResources({ yieldToMain: yieldForMenuPost, camera: this.cam?.obj, isActive: ownsMenuPost }), 'menu-scene:post'); }
         catch (_) { /* post warm is best-effort */ }
       }
     } finally {
@@ -26083,7 +26048,6 @@ export const render = {
       // the resolved sample count must participate or the cache would serve the stale routing.
       Number.isFinite(sceneSamples) ? (sceneSamples | 0) : 0,
       video.qualityPreset,
-      video.renderGraph === true ? 1 : 0,
       video.ao === false ? 0 : 1,
     ].join('|');
   },
@@ -26161,7 +26125,6 @@ export const render = {
     const transitionExposure = exposedWithVideoBrightness(options.exposure, transitionVideo);
     this._nocturne?.setExposureBase(transitionExposure);
     options.exposure = transitionExposure;
-    if (this.bloom) this.bloom.setOptions(options);
     if (this.renderer) {
       this.renderer.toneMappingExposure = transitionExposure;
     }
@@ -26249,7 +26212,6 @@ export const render = {
       grain: norm.grain ?? 0,
       sceneSamples,
     };
-    if (this.bloom) this.bloom.setOptions(postOpts);
     // Native presentation is reserved for a degraded post-processor fallback. Keep Three's exposure
     // and tone mapper aligned so that exceptional route still degrades predictably.
     if (this.renderer) {
@@ -32883,7 +32845,7 @@ export const render = {
    * renders to the screen; bloom and the render graph draw the world into their render targets.
    */
   _leanProofPass(route = this._selectPostRoute()) {
-    return route === POST_PROCESS_ROUTE.NATIVE ? MANIFEST_PASS_SCREEN : MANIFEST_PASS_OFFSCREEN;
+    return MANIFEST_PASS_OFFSCREEN;
   },
 
   /**
@@ -33764,10 +33726,7 @@ export const render = {
             const rehearsalTarget = postRoute === POST_PROCESS_ROUTE.GRAPH
               && this._renderGraph && this._renderGraph.sceneTarget
               ? this._renderGraph.sceneTarget : null;
-            const canRehearseIntoBloom = postRoute === POST_PROCESS_ROUTE.BLOOM
-              && this.bloom && typeof this.bloom.rehearseScenePass === 'function';
-            if (!sweepRenderer || typeof sweepRenderer.render !== 'function' || !sweepCamera
-              || (postRoute === POST_PROCESS_ROUTE.BLOOM && !canRehearseIntoBloom)) {
+            if (!sweepRenderer || typeof sweepRenderer.render !== 'function' || !sweepCamera || !rehearsalTarget) {
               this.state.render.openingFirstDrawShadowSweep = {
                 skipped: true,
                 reason: !sweepRenderer ? 'no-renderer'
@@ -33782,9 +33741,7 @@ export const render = {
                 (sweepRenderer.info && sweepRenderer.info.programs || [])
                   .map(programKeyOf).filter(Boolean),
               );
-              if (canRehearseIntoBloom) {
-                this.bloom.rehearseScenePass(this.scene, sweepCamera);
-              } else {
+              {
                 const previousTarget = typeof sweepRenderer.getRenderTarget === 'function'
                   ? sweepRenderer.getRenderTarget() : null;
                 const previousAutoClear = sweepRenderer.autoClear;
@@ -33821,14 +33778,7 @@ export const render = {
               if (priorReceipt && plan) {
                 const sweepRoute = this._selectPostRoute();
                 let sweepPostMaterials = [];
-                if (sweepRoute === POST_PROCESS_ROUTE.BLOOM
-                  && this.bloom && typeof this.bloom.openingProgramMaterials === 'function') {
-                  sweepPostMaterials = this.bloom.openingProgramMaterials();
-                } else if (sweepRoute === POST_PROCESS_ROUTE.GRAPH
-                  && this._renderGraph
-                  && typeof this._renderGraph.openingProgramMaterials === 'function') {
-                  sweepPostMaterials = this._renderGraph.openingProgramMaterials();
-                }
+                sweepPostMaterials = this._renderGraph?.openingProgramMaterials() || [];
                 getLoadSession(this.state).picture.receipt = createOpeningSubmissionReceipt(
                   this.renderer,
                   plan,
@@ -33954,14 +33904,7 @@ export const render = {
                 try {
                   const route = this._selectPostRoute();
                   let postMaterials = [];
-                  if (route === POST_PROCESS_ROUTE.BLOOM
-                    && this.bloom && typeof this.bloom.openingProgramMaterials === 'function') {
-                    postMaterials = this.bloom.openingProgramMaterials();
-                  } else if (route === POST_PROCESS_ROUTE.GRAPH
-                    && this._renderGraph
-                    && typeof this._renderGraph.openingProgramMaterials === 'function') {
-                    postMaterials = this._renderGraph.openingProgramMaterials();
-                  }
+                  postMaterials = this._renderGraph?.openingProgramMaterials() || [];
                   getLoadSession(this.state).picture.receipt = createOpeningSubmissionReceipt(
                     this.renderer,
                     plan,
@@ -35851,19 +35794,16 @@ export const render = {
   },
 
   _getPostDiagnostics() {
-    const activePath = this._lastRenderPath || 'straight';
-    const bloomSelected = !!(this.bloom && this.state.settings && this.state.settings.video && this.state.settings.video.bloom !== false);
+    const activePath = this._lastRenderPath || 'renderGraph';
+    const bloomSelected = this.state?.settings?.video?.bloom !== false;
     const drawSize = this.renderer ? this.renderer.getDrawingBufferSize(_drawSize) : _drawSize;
     const telemetry = getPostRenderTargetTelemetry();
 
     let pathDetails = null;
     if (activePath === 'renderGraph' && this._renderGraph && typeof this._renderGraph.diagnostics === 'function') {
       pathDetails = this._renderGraph.diagnostics();
-    } else if (activePath === 'bloom' && this.bloom && typeof this.bloom.diagnostics === 'function') {
-      pathDetails = this.bloom.diagnostics();
     }
 
-    const bloomDiag = this.bloom && typeof this.bloom.diagnostics === 'function' ? this.bloom.diagnostics() : null;
     const renderGraphDiag = this._renderGraph && typeof this._renderGraph.diagnostics === 'function'
       ? this._renderGraph.diagnostics()
       : null;
@@ -35896,13 +35836,7 @@ export const render = {
       effectiveSceneScale: pathDetails && Number.isFinite(pathDetails.effectiveSceneScale)
         ? pathDetails.effectiveSceneScale
         : 1,
-      nativeFallbackReason: activePath === 'straight'
-        ? (this._postNativeFallbackReason || 'post-processor-unavailable')
-        : null,
-      renderGraphFallbackReason: this.state?.settings?.video?.renderGraph === true
-        && activePath !== 'renderGraph'
-        ? (this._renderGraphFallbackReason || 'render-graph-unavailable')
-        : null,
+      renderGraphFallbackReason: this._renderGraphFallbackReason || null,
       fullFramePasses: pathDetails && Number.isFinite(pathDetails.fullFramePasses) ? pathDetails.fullFramePasses : 1,
       bloomPasses: pathDetails && Number.isFinite(pathDetails.bloomPasses) ? pathDetails.bloomPasses : 0,
       passFamilies: pathDetails && pathDetails.passFamilies
@@ -35917,7 +35851,7 @@ export const render = {
       renderTargetAllocationsTotal: telemetry.renderTargetAllocationsTotal,
       renderTargetAllocationsDuringSample: telemetry.renderTargetAllocationsDuringSample,
       lastAllocationReason: telemetry.lastAllocationReason,
-      bloom: bloomDiag,
+      bloom: pathDetails,
       renderGraphDetails: renderGraphDiag,
       gpuTimers,
       dynResScale: Number.isFinite(this.state?.render?.dynResScale) ? this.state.render.dynResScale : 1,
@@ -35928,7 +35862,7 @@ export const render = {
 
   // One route authority for ordinary draw, hidden warm-up, opening-frame submission, and exact-target
   // compilation. Selective bloom controls never select a presentation route: off/zero only suppress
-  // bloom pyramid passes inside the wrapper/graph composite.
+  // bloom pyramid passes inside the graph composite.
   _selectPostRoute() {
     return POST_PROCESS_ROUTE.GRAPH;
   },
@@ -35960,7 +35894,6 @@ export const render = {
     if (photo?.active === true && Number.isFinite(photo.exposure)) {
       const options = this._postFrameOptions || (this._postFrameOptions = { time: 0 });
       options.exposure = Math.max(PHOTO_EXPOSURE_MIN, Math.min(PHOTO_EXPOSURE_MAX, photo.exposure));
-      if (this.bloom) this.bloom.setOptions(options);
       if (this._renderGraph) this._renderGraph.setOptions(options);
       options.exposure = exposedWithVideoBrightness(options.exposure, this.state?.settings?.video);
       if (this.renderer) this.renderer.toneMappingExposure = options.exposure;
@@ -35983,31 +35916,15 @@ export const render = {
       this._foundrySet.applyStaticSectorVisibility?.(pickingLiveSectors ? camera : null, sightlineFocus);
     }
     // Still-linking drawables wait out the driver inside whichever scene pass draws them first.
-    // The bloom route brackets its own passes; the graph and native routes get the same
-    // hide→render→restore guard here so a mid-link program cannot stall either presented path.
+    // The graph uses this hide→render→restore guard so a mid-link program cannot stall presentation.
     const guard = this._unreadyDrawableGuard
       || (this._unreadyDrawableGuard = createUnreadyDrawableGuard(this.renderer, { disarmOnSettle: true }));
     const combatVignette = scene === this.scene && !photo?.active ? this.state?.render?.combatPaceVignette || 0 : 0;
-    if (route === POST_PROCESS_ROUTE.GRAPH && this._renderGraph) {
-      const frame = this._postFrameOptions || (this._postFrameOptions = { time: 0 });
-      frame.time = Number.isFinite(time) ? time : 0;
-      frame.combatVignette = combatVignette;
-      return this._renderGraph.render(scene, camera, frame, graphTimers, gpuOrigin, guard);
-    }
-    if (route === POST_PROCESS_ROUTE.BLOOM && this.bloom) {
-      return this.bloom.render(scene, camera, combatVignette);
-    }
-    this._postNativeFallbackReason = this._contextLost === true
-      ? 'context-loss'
-      : (this._postNativeFallbackReason || 'post-processor-unavailable');
-    if (isWebGlContextUnavailable(this._contextLost, this.renderer)) return false;
-    this.renderer.setRenderTarget(null);
-    guard.hide(scene);
-    try {
-      return this.renderer.render(scene, camera);
-    } finally {
-      guard.restore();
-    }
+    if (!this._renderGraph || isWebGlContextUnavailable(this._contextLost, this.renderer)) return false;
+    const frame = this._postFrameOptions || (this._postFrameOptions = { time: 0 });
+    frame.time = Number.isFinite(time) ? time : 0;
+    frame.combatVignette = combatVignette;
+    return this._renderGraph.render(scene, camera, frame, graphTimers, gpuOrigin, guard);
   },
 
   _disarmDrawHistogram() {
@@ -36146,9 +36063,7 @@ export const render = {
   },
 
   _compilePostRoute(route, subject, camera, lightingScene, options = {}) {
-    // The route is resolved before an async gap (save/Continue admission, prewarm); the post
-    // chain it names can be disposed meanwhile. A stale route compiles through the native
-    // target — the scene programs are what the warm is for, not the disposed pass.
+    // A graph captured before an async admission may be retired before compilation settles.
     const abortError = () => {
       const error = new Error('post-route compile owner became inactive');
       error.name = 'AbortError';
@@ -36158,20 +36073,12 @@ export const render = {
       ? this.state.render.admissionRunGeneration
       : undefined;
     const capturedRenderer = this.renderer;
-    const capturedPass = route === POST_PROCESS_ROUTE.GRAPH ? (this._renderGraph || null)
-      : route === POST_PROCESS_ROUTE.BLOOM ? (this.bloom || null)
-        : null;
-    // A sibling post route staying live while the captured one was disposed must not abort the
-    // warm either: the native screen-target compile still populates the shared program cache
-    // the surviving route renders from (D102).
+    const capturedPass = this._renderGraph || null;
     const isActive = options && options.isActive;
     const ownerActive = () => (
       this._rendererResourcesDisposed !== true && !!this.renderer
       && this.renderer === capturedRenderer
-      && ((route !== POST_PROCESS_ROUTE.GRAPH && route !== POST_PROCESS_ROUTE.BLOOM)
-        || capturedPass === null
-        || (route === POST_PROCESS_ROUTE.GRAPH ? this._renderGraph === capturedPass
-          : this.bloom === capturedPass))
+      && capturedPass !== null && this._renderGraph === capturedPass
       && (capturedGeneration === undefined
         || (this.state && this.state.render
           && this.state.render.admissionRunGeneration === capturedGeneration))
@@ -36181,15 +36088,9 @@ export const render = {
     // Retirement during that gap is expected cancellation, never a global unhandled rejection;
     // observation retains the original rejection for the eventual awaiting owner.
     if (!ownerActive()) return observePipelineAdmission(Promise.reject(abortError()));
-    const work = route === POST_PROCESS_ROUTE.GRAPH && capturedPass
-      ? compileScenePipelinesForRenderTarget(
-        this.renderer, capturedPass.sceneTarget, subject, camera, lightingScene, options,
-      )
-      : route === POST_PROCESS_ROUTE.BLOOM && capturedPass
-        ? capturedPass.compileScenePipelines(subject, camera, lightingScene, options)
-        : compileScenePipelinesForRenderTarget(
-          this.renderer, null, subject, camera, lightingScene, options,
-        );
+    const work = compileScenePipelinesForRenderTarget(
+      this.renderer, capturedPass.sceneTarget, subject, camera, lightingScene, options,
+    );
     return observePipelineAdmission(Promise.resolve(work).then((value) => {
       if (!ownerActive()) throw abortError();
       return value;
@@ -36197,10 +36098,7 @@ export const render = {
   },
 
   _touchPostRoute(route, subject, camera, lightingScene, options) {
-    if (route === POST_PROCESS_ROUTE.BLOOM && this.bloom?.touchScenePipelines) {
-      return this.bloom.touchScenePipelines(subject, camera, lightingScene, options);
-    }
-    const target = route === POST_PROCESS_ROUTE.GRAPH ? this._renderGraph?.sceneTarget : null;
+    const target = this._renderGraph?.sceneTarget;
     return touchSubjectOnExactTarget(this.renderer, target ?? null, subject, camera, lightingScene, options);
   },
 
@@ -36347,17 +36245,6 @@ export const render = {
     }
     this._drawBufferAspectClass = nextAspect;
     // The scene uses the full selected raster in play. Diagnostic sub-rects reuse these targets.
-    const dyn = finiteInRange(this.state?.render?.dynResScale, 0.2, 1, 1);
-    if (this.bloom) {
-      // The buffer is the display; the scene is drawn at the Render resolution inside it and CAS
-      // reconstructs it to the buffer. Size/scale transitions publish active content before the
-      // display gate is reconciled.
-      this.bloom.setContentScale((this.state?.render?.worldContentScale ?? 1) * dyn);
-      this.bloom.setSize(drawSize.x, drawSize.y, drawSize.x, drawSize.y);
-    } else {
-      // Without the post chain the scene draws straight into the buffer at full size.
-      publishWorldRaster(this.renderer, drawSize.x, drawSize.y);
-    }
     if (this._renderGraph) {
       const video = this.state?.settings?.video || {};
       this._renderGraph.setOptions({
@@ -36365,6 +36252,8 @@ export const render = {
         renderScale: (this.state?.render?.worldContentScale ?? 1) * finiteInRange(this.state?.render?.dynResScale, 0.2, 1, 1),
       });
       this._renderGraph.setSize(drawSize.x, drawSize.y);
+      const target = this._renderGraph.sceneTarget;
+      if (target) publishWorldRaster(this.renderer, target.width, target.height);
     }
     // Cache the CSS-pixel viewport for the LOD projector (projectedWidthPx expects CSS px, matching
     // the projected-width thresholds in spec §12.4). Drawing-buffer size carries devicePixelRatio.
@@ -36690,13 +36579,6 @@ function afterBrowserPaint(callback, schedule = null) {
     // next frame's rAF task (the surface shape closed everywhere else).
     scheduleLater(() => postTaskAtBackgroundPriorityBounded(callback));
   });
-}
-
-function fixedRasterRequiresBloom(state) {
-  // Keep the CPU renderer on the simpler post route. The source fill-cost probe can also request
-  // bloom's diagnostic content sub-rect. Both routes use the same drawing buffer.
-  return state?.render?.gpu?.software === true
-    || (Number.isFinite(state?.render?.dynResScale) && state.render.dynResScale < 1);
 }
 
 function collectOrientationResizeResources(scene, camera, renderer, keyLight) {
