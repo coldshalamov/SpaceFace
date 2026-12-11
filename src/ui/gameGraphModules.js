@@ -90,6 +90,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../shipjack/market.js",
   "../core/entityIndexRead.js",
   "../core/spatialQuery.js",
+  "../core/coreQuery.js",
   "../core/physicalObstacleQuery.js",
   "../world/livingWorldViews.js",
   "../core/convexHullQuery.js",

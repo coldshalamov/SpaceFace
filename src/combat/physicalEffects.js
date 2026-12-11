@@ -1,7 +1,7 @@
 // Shared force recipient discovery and arcade response. Rapier still owns motion.
 import { hasActiveSpatialHash } from '../core/spatialQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { queryCombatTableEntities, COMBAT_TABLE_FLAGS } from '../core/combatTable.js';
+import { queryEntities, CORE_FLAGS } from '../core/coreQuery.js';
 import { resolvePhysicsBodySpec, queuePhysicsImpulse, prepareExternalPhysicsImpulse, prepareExternalPhysicsImpulseTransient } from '../core/physicsAuthority.js';
 import { environmentResponse, isEnvironmentalBody, isAnchoredPhysicalBody, isPhysicalMissionBody, PHYSICAL_REFERENCE_MASS } from '../core/physicalResponse.js';
 import { queryAsteroidField, getAsteroidFieldRock, promoteAsteroidFieldRock,
@@ -49,7 +49,7 @@ function promote(state, record, helpers, rt) {
 }
 
 // One candidate walk for every caller: live bodies come from the spatial hash +
-// combat table + the entity-index loose lists (the same union the field system's
+// core grid + the entity-index loose lists (the same union the field system's
 // HEAD gatherer used); compact rocks come from the asteroid-field grid. With no
 // active hash the whole entityList is the live set. Retained scratch below keeps
 // the hot path allocation-free; a nested gather (a `contains` predicate that
@@ -98,10 +98,9 @@ function gatherPhysicalCandidates(state, center, radius, options) {
     if (options.queryLive) {
       options.queryLive(state, center, radius, live);
     } else if (hasActiveSpatialHash(state.spatialHash)) {
-      const spatialCandidates = state.spatialHash.queryRadius(cx, cz, liveRadius, live);
-      queryCombatTableEntities(state, cx, cz, liveRadius, combat,
-        COMBAT_TABLE_FLAGS.SHIP | COMBAT_TABLE_FLAGS.PROJECTILE | COMBAT_TABLE_FLAGS.WRECK,
-        spatialCandidates);
+      state.spatialHash.queryRadius(cx, cz, liveRadius, live);
+      queryEntities(state, cx, cz, liveRadius, combat,
+        CORE_FLAGS.SHIP | CORE_FLAGS.PROJECTILE | CORE_FLAGS.WRECK);
       for (let i = 0; i < combat.length; i++) live.push(combat[i]);
       const index = state.entityIndex;
       if (index && index.__spacefaceEntityIndexV1) {
@@ -128,7 +127,7 @@ function gatherPhysicalCandidates(state, center, radius, options) {
       // The loose lists are the non-hash coverage (jettisoned cargo spawns
       // collides:false and never enters the hash); without a ready index the
       // entityList fallback yields only those same loose types, since ships and
-      // table bodies already arrived via hash + combat table. Explicit alsoEligible
+      // table bodies already arrived via hash + core grid. Explicit alsoEligible
       // callers additionally recover their noncolliding fauna, with the same
       // species predicate in both indexed and not-yet-indexed worlds.
       for (let i = 0; i < lists.length; i++) {

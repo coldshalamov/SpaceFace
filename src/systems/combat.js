@@ -9,7 +9,7 @@ import { getCombatKernel } from '../combat/kernel.js';
 import { friendlyFireRefuses, legacyHitToDamagePacket, scalarHitToDamagePacket } from '../combat/damage.js';
 import { createVictimRewardRng, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
-import { queryCombatTableEntities, COMBAT_TABLE_FLAGS } from '../core/combatTable.js';
+import { queryEntities, CORE_FLAGS } from '../core/coreQuery.js';
 import { opticBeamHit, opticMaterialOf, planArcWireContact } from '../combat/opticField.js';
 import { activeWebChords, noteArcWireShot } from '../combat/tetherWebs.js';
 import { markDirty, isDirty, hasDirty, DIRTY } from '../core/dirtyJournal.js';
@@ -1695,33 +1695,19 @@ const BEAM_ADMISSION_ORIGIN = { kind: 'weapon', id: null, weaponId: null };
 
 function beamDamageCandidates(host, state, beam, dx, dz) {
   ensureCombatRuntime(host);
-  const fallback = (state.entityIndex && state.entityIndex.damageables) || state.entityList;
   const center = host._beamQueryCenter;
   center.x = (beam.from.x + beam.to.x) * 0.5;
   center.z = (beam.from.z + beam.to.z) * 0.5;
   const queryRadius = Math.hypot(dx, dz) * 0.5 + BEAM_QUERY_RADIUS_PAD;
-  const tableHits = queryCombatTableEntities(
+  const tableHits = queryEntities(
     state,
     center.x,
     center.z,
     queryRadius,
     host._beamTableScratch || (host._beamTableScratch = []),
-    COMBAT_TABLE_FLAGS.SHIP,
+    CORE_FLAGS.SHIP,
   );
-  if (!tableHits.length) {
-    const candidates = hasActiveSpatialHash(state.spatialHash)
-      ? beamSharedDisc(host, state, beam, dx, dz)
-      : queryNearbyEntities(state, center, queryRadius, host._beamCandidateScratch, fallback);
-    if (candidates === host._beamCandidateScratch || candidates === host._beamDiscScratch) {
-      host._diag.beamSpatialQueries++;
-    }
-    host._diag.beamCandidates += candidates.length;
-    return candidates;
-  }
-  // The table only packs ship/projectile/wreck lanes, and the beam owner's own row keeps
-  // tableHits non-empty — returning it alone strands the station lane the hit loop accepts
-  // (packCombatTable must stay ship-lane-only: its projectile consumers assume that domain).
-  // Stations are few, so a linear scan appended into the same reused scratch is the cheap fix.
+  // Stations are outside the ship lane but remain valid beam targets.
   const stations = state.entityIndex && state.entityIndex.stations;
   if (stations && stations.length) {
     const r2 = queryRadius * queryRadius;
@@ -1734,6 +1720,7 @@ function beamDamageCandidates(host, state, beam, dx, dz) {
       tableHits.push(s);
     }
   }
+  tableHits.sort((a, b) => a.id - b.id);
   host._diag.beamSpatialQueries++;
   host._diag.beamCandidates += tableHits.length;
   return tableHits;
