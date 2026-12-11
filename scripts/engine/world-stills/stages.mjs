@@ -398,19 +398,52 @@ function kelpFocus(ctx) {
   };
 }
 
-function rockStream(ctx) {
-  // The real front, not display rocks: the still's tick lands inside surge at the lane
-  // crossing, and this stage only centres the camera on the lane centre (global
-  // ROCK_STREAM_FRONT.globalCenter in Vesta Forge; pure stage, so the numbers ride here).
-  return { events: [], holdFrames: 8, focus: { x: 200, z: 16560 } };
+// The Vesta rock stream (src/data/environmentalMachinery.js ROCK_STREAM_FRONT; this file
+// stays import-free, so the pure front law's constants ride here). The front runs off the
+// saved clock alone: phaseOffset 35 s, then a 120 s cycle — 10 s warning, ~14.7 s surge
+// (band centre travels -675..+675 WU along dir at 92 WU/s), calm. The still rows step the
+// boot only a few seconds; the stage primes simTime+tick together (the one legitimate set,
+// as test/u-weather-front.test.mjs primeClock does) into late warning or ~3 s into surge,
+// and capture()'s hold frames then step the REAL environmentalMachinery: warning registers
+// the sheet at warning strength, surge flows the twelve hazard rocks in staggered. Focus is
+// the band centre at the capture moment (prime + hold), not the lane centre — in warning
+// the sheet is still approaching the lane, and a lane-centred frame shows empty space.
+const ROCK_STREAM_CENTRE = { x: 200, z: 16560 };
+const ROCK_STREAM_DIR = { x: 0.6246950475544243, z: 0.7808688094430304 };
+const ROCK_STREAM_SPEED = 92, ROCK_STREAM_TRAVEL = 675;
+const ROCK_STREAM_OFFSET_S = 35, ROCK_STREAM_WARNING_S = 10, ROCK_STREAM_CYCLE_S = 120;
+const ROCK_STREAM_SURGE_S = (ROCK_STREAM_TRAVEL * 2) / ROCK_STREAM_SPEED;
+function rockStreamFrontAt(simTime) {
+  const e = ((simTime - ROCK_STREAM_OFFSET_S) % ROCK_STREAM_CYCLE_S + ROCK_STREAM_CYCLE_S) % ROCK_STREAM_CYCLE_S;
+  let phase, centreAlong;
+  if (e < ROCK_STREAM_WARNING_S) { phase = 'warning'; centreAlong = -ROCK_STREAM_TRAVEL - ROCK_STREAM_SPEED * (ROCK_STREAM_WARNING_S - e); }
+  else if (e < ROCK_STREAM_WARNING_S + ROCK_STREAM_SURGE_S) { phase = 'surge'; centreAlong = -ROCK_STREAM_TRAVEL + ROCK_STREAM_SPEED * (e - ROCK_STREAM_WARNING_S); }
+  else { phase = 'calm'; centreAlong = ROCK_STREAM_TRAVEL + ROCK_STREAM_SPEED * (ROCK_STREAM_CYCLE_S - e); }
+  return { phase, centreAlong, x: ROCK_STREAM_CENTRE.x + ROCK_STREAM_DIR.x * centreAlong, z: ROCK_STREAM_CENTRE.z + ROCK_STREAM_DIR.z * centreAlong };
 }
+function rockStreamReadAt(primeS, preCaptureSteps, holdFrames) {
+  return ({ state }) => {
+    state.simTime = primeS;
+    state.tick = Math.round(primeS * 60);
+    // preCaptureSteps run in host.stage() before attach: the real machinery registers the
+    // sheet and spawns the staggered rocks while the presentation journal rebuild in
+    // settle() can still take them (rocks spawned only during capture() would never be
+    // journaled). Capture then steps holdFrames more ticks to the photographed moment.
+    const atCapture = rockStreamFrontAt(primeS + (preCaptureSteps + holdFrames) / 60);
+    return { events: [], holdFrames, preCaptureSteps, focus: { x: atCapture.x, z: atCapture.z }, focusAbsolute: true,
+      primedSimTime: primeS, phase: atCapture.phase, centreAlong: Math.round(atCapture.centreAlong) };
+  };
+}
+const rockStreamWarning = rockStreamReadAt(ROCK_STREAM_OFFSET_S + ROCK_STREAM_WARNING_S - 3, 120, 8); // capture ~2 s before surge: leading edge approaching the lane, no rocks yet
+const rockStreamSurge = rockStreamReadAt(ROCK_STREAM_OFFSET_S + ROCK_STREAM_WARNING_S + 2, 60, 8); // capture ~3 s into surge: staggered rocks flowing in along the sheet
 
 export const STAGES = Object.freeze({
   'kelp-focus': kelpFocus,
   'totem-gravity': totemRead('gravity', false), 'totem-gravity-charged': totemRead('gravity', true),
   'totem-heat': totemRead('heat', false), 'totem-heat-charged': totemRead('heat', true),
   'rock-focus': (c) => { const [r] = nearestBodies(c.state, ['asteroid'], 1); return { events: [], holdFrames: 12, focus: r ? { x: r.pos.x, z: r.pos.z } : null, rock: r ? { id: r.id, typeId: r.data && r.data.typeId, radius: r.radius } : null }; },
-  'rock-stream': rockStream,
+  'rock-stream-warning': rockStreamWarning,
+  'rock-stream': rockStreamSurge,
   'maw-feed': (c) => { const sw = c.state.swarm || (c.state.swarm = {}); sw.mawFedAt = (c.state.simTime || 0) - 0.02; return { events: [], holdFrames: 4 }; },
   'cryo-frost': cryoFrost, 'cryo-melt': cryoMelt, 'cryo-heatcore': cryoHeatcore,
   slowtime, tumble, herobeat, shatter, bolts,

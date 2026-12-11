@@ -90,12 +90,31 @@ function frameSlowTime(camera, pilot, panel) {
  *  has posed for the player, slide it over so a named target is the frame centre. Same height and pitch; the
  *  gameplay camera is not touched. 'boss' = the live capital boss's mouth point; 'station' = the nearest
  *  station entity; 'scene:<name>' = the named scene object (e.g. 'Foundry wall tag', "Kiln's tally board"). */
+/** Seat the camera on an absolute stage focus at play zoom (rock-stream stages): capture
+ *  the snapped follow offset once, then place the camera at focusLocal + offset aimed at
+ *  the focus. Must run between prepareFrame and the VFX update as well as at draw: the
+ *  chase camera re-poses (position + aim at the player) every prepare, and the field
+ *  presentation frustum-culls during prep's vfx.update — a draw-only shift leaves a far
+ *  focus (~3.5k WU from the landing pilot in place stills) off-axis and culled. */
+function seatStageCamera() {
+  if (!S || !S.stageFocus || !S.stageFocusAbsolute) return;
+  const st = S.rt.state, r = st.render, pl = st.entities.get(st.playerId);
+  if (!r || !r.camera || !pl) return;
+  const focusLocal = vfx._toLocalXZ(S.stageFocus.x, S.stageFocus.z, {});
+  const playerLocal = vfx._toLocalXZ(pl.pos.x, pl.pos.z, {});
+  if (!S._stageCamOffset) S._stageCamOffset = { x: r.camera.position.x - playerLocal.x, y: r.camera.position.y - (pl.pos.y || 0), z: r.camera.position.z - playerLocal.z };
+  const o = S._stageCamOffset;
+  r.camera.position.set(focusLocal.x + o.x, (pl.pos.y || 0) + o.y, focusLocal.z + o.z);
+  r.camera.lookAt(focusLocal.x, pl.pos.y || 0, focusLocal.z);
+  r.camera.updateMatrixWorld(true);
+}
 function followShift() {
   if (S && S.stageFocus) { // a verb stage names the body the still is about: centre the frame on it
     const st = S.rt.state, r = st.render, pl = st.entities.get(st.playerId);
     if (r && r.camera && pl) {
       const panel = S.stageName === 'slowtime' && st.player.telekinesis?.boxes[0];
       if (panel) frameSlowTime(r.camera, pl, panel);
+      else if (S.stageFocusAbsolute) seatStageCamera();
       else {
         r.camera.position.x += S.stageFocus.x - pl.pos.x;
         r.camera.position.z += S.stageFocus.z - pl.pos.z;
@@ -168,7 +187,9 @@ function poseMaw() {
 }
 /** One presentation step. Staged stills also run the VFX system, as the main loop does after prepareFrame; the unstaged stills stay exactly as recorded. */
 function prep() {
+  seatStageCamera(); // before prepareFrame: the prepared frame snapshots this camera for the raster
   render.prepareFrame(1, DT);
+  seatStageCamera(); // before vfx.update: field-geometry culling reads this camera (see seatStageCamera)
   if (!S || !S.vfxOn) return;
   // The presented sim moment is frozen in a still, so the world frame reports dt 0 and the VFX pools
   // would never age: step them by the presented frame step instead, as the live loop does at 60 Hz.
@@ -361,6 +382,13 @@ export const api = {
     S.stageHoldFrames = out.holdFrames ?? 0;
     S.vfxOn = true;
     S.stageFocus = out.focus || null;
+    S.stageFocusAbsolute = out.focusAbsolute === true;
+    S._stageCamOffset = null;
+    // A stage may ask for real sim steps before attach (rock-stream: the machinery must
+    // register its sheet and spawn its rocks before settle()'s journal rebuild, or the
+    // photographed frame never contains them). Digests were already taken by the caller.
+    const preSteps = Math.max(0, out.preCaptureSteps | 0);
+    for (let k = 0; k < preSteps; k++) api.stepTo(S.step + 1);
     if (name === 'slowtime') SLOW_TIME_POST_UNIFORMS.uSlowTime.value = SLOW_TIME_GREY;
     const { events, focus, ...facts } = out;
     return { ...facts, focus: focus || null, held: S.stageEvents.length };
@@ -408,6 +436,18 @@ export const api = {
       pilot.pos.z = berth.z + axis.z * 84;
       if (pilot.prevPos) Object.assign(pilot.prevPos, pilot.pos);
       S.apronVfx = (await import('/src/render/vfx.js')).vfx;
+    }
+    const pilotAt = window.__wsFlags?.pilotAt;
+    if (pilotAt) {
+      // Pose the frozen capture at a named world point (rock-stream stills: the pilot
+      // stands on the lane at the front's band centre, so the real chase camera frames
+      // the sheet and rocks at play zoom instead of a focus shift fighting the prepared
+      // camera). Same seam as the apron pose above: attach-time only, never sim logic.
+      const pilot = rt.state.entities.get(rt.state.playerId);
+      if (!pilot) throw new Error('Missing still pose pilot');
+      pilot.pos.x = pilotAt.x;
+      pilot.pos.z = pilotAt.z;
+      if (pilot.prevPos) Object.assign(pilot.prevPos, pilot.pos);
     }
     const arrivalListeners = new Map();
     const renderBus = rendererArrivalEvents.size > 0 ? {
@@ -594,6 +634,9 @@ export const api = {
       tkMeshVisible: vfx._telekinesisVfx ? vfx._telekinesisVfx.group.children.map((c) => c.visible) : null,
       tkEntryAge: tkDbg ? +tkDbg.entryAge[0].toFixed(3) : null,
       vfxLive: vfx._liveCount ?? null, vfxSprites: vfx._liveSpriteCount ?? null,
+      streamRocks: st.entityList.filter((e) => e.alive !== false && e.data?.rockStreamKey).length,
+      fieldsActive: (st.fields?.active || []).map((f) => `${f.id}:${f.kind}:${f.strength}`),
+      fieldGeom: vfx._fieldGeom ? vfx._fieldGeom.inspect().stats : null,
       contactLive: vfx._combatContactVfx ? vfx._combatContactVfx.live : null,
       worldDt: getWorldFrame().dt, worldT: +getWorldFrame().t.toFixed(3),
       vfxErr: S.vfxErr || null,

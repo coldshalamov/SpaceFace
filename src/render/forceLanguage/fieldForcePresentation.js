@@ -538,28 +538,47 @@ export class FieldForcePresentation {
   _sheet(s){
     const r=this.radius,w=Math.max(1,finite(s.field.halfWidth,52));
     const ca=Math.cos(this.orientation),sa=Math.sin(this.orientation);
+    // Zone-sized sheets (environmental machinery, r ~300) are not hand tools: ship-scale
+    // width caps made their rails sub-pixel smears at play zoom and the leading edge
+    // unreadable. Widths scale with the sheet, floored at the hand-tool sizes so small
+    // sheets keep their authored read. The bright accent tint is set BEFORE the surfaces
+    // (it used to be set after, so only the end caps drew bright).
+    this.tint=COLORS.get(0xd9ffe0);
+    this.presence=Math.max(this.presence,.85);
+    const railW=Math.max(4.6,Math.min(10,w*.045));
+    const scoopW=Math.max(4.4,Math.min(12,w*.05));
     // True parallel rectangular banks; the ordinary cone visibly diverges, Skim does not.
     for(let side=-1;side<=1;side+=2){
-      const shift=side*(w-Math.min(1,w*.018));
+      const shift=side*(w-Math.min(3,w*.018));
       if(!this.releasing){this.role=FIELD_ROLE.BOUNDARY;this._member('truth');
-        this._surface(1,0,0,0,r,Math.min(1,w*.018),0,0,0,0,0,.88,-sa*shift,ca*shift,0);
+        this._surface(1,0,0,0,r,Math.max(1.6,Math.min(3,w*.018)),0,0,0,0,0,.95,-sa*shift,ca*shift,0);
         this.role=FIELD_ROLE.BODY;}
       const inner=side*w*.82;
       // The long bank is a ribbed rail — its structure is what proves the two banks stay parallel.
       this._member('spar');
-      this._surface(1,0,0,r*.035,r*.965,Math.min(4.6,w*.12),Math.min(4,w*.12),0,0,0,1,.85,-sa*inner,ca*inner,0);
+      this._surface(1,0,0,r*.035,r*.965,railW,Math.min(6,w*.018),0,0,0,1,1,-sa*inner,ca*inner,0);
       this._member('membrane');
-      for(let i=0;i<6;i++){
+      for(let i=0;i<8;i++){
         // Cross-stream scoops point INWARD toward the axis, matching the published sheet kernel.
-        const along=r*(.12+i*.14);
+        const along=r*(.10+i*.11);
         const x=ca*along-sa*(side*w*.76),z=sa*along+ca*(side*w*.76);
-        this.phaseOffset=i/6;this._member(i%2?'filament':'membrane');
-        this._surface(1,-side*Math.PI/2,0,0,w*.60,Math.min(4.4,w*.16),Math.min(4.8,w*.18),w*.16,i/6,2,1,.88,x,z);
+        this.phaseOffset=i/8;this._member(i%2?'filament':'membrane');
+        this._surface(1,-side*Math.PI/2,0,0,w*.60,scoopW,Math.min(6,w*.022),w*.16,i/8,2,1,1,x,z);
       }
     }
-    this.tint=COLORS.get(0xd9ffe0);
     if(!this.releasing){this.role=FIELD_ROLE.BOUNDARY;this._member('truth');
-      for(let end=0;end<2;end++)this._surface(1,Math.PI/2,0,-w,w,w*.016,0,0,0,0,0,.6,ca*end*r,sa*end*r,0);
+      // End caps. The leading edge (far end, +dir) is the line a pilot must read BEFORE
+      // the rocks arrive: full-bright and thick enough to survive the 1280x720 floor.
+      this._surface(1,Math.PI/2,0,-w,w,Math.max(2.5,Math.min(7,w*.02)),0,0,0,0,0,.55,0,0,0);
+      this._surface(1,Math.PI/2,0,-w,w,Math.max(6,Math.min(16,r*.05)),0,0,0,0,0,1,ca*r,sa*r,0);
+      // Gear-tick hatch along the leading edge, teeth pointing back along -dir against
+      // travel: the front's direction reads even where the cap line itself is foreshortened.
+      this.phaseOffset=0;
+      for(let i=0;i<11;i++){
+        const across=-w*.9+(1.8*w)*(i/10);
+        const x=ca*r-sa*across,z=sa*r+ca*across;
+        this._surface(1,Math.PI,0,0,Math.min(42,r*.16),Math.max(4,Math.min(9,w*.024)),0,0,i/11,0,0,.95,x,z,0);
+      }
       this.role=FIELD_ROLE.BODY;}
   }
   _seed(s,seed,motion){
