@@ -486,6 +486,50 @@ export function normalizeFirstHourMissionRows(bag) {
   return applyFirstHourDefaults('mission_save', bag);
 }
 
+// fh2-u-juno-rival — Juno Castellane takes the jobs you skip in her three towns
+// (the PL-20 mark sectors' principal stations). When an ordinary board job
+// expires unclaimed, a seeded roll can credit it to Juno instead: the job is
+// gone from the board, its reward is paid to nobody, and the town's hail (in
+// pl20JC.js, which owns Juno's voice surfaces) names her. An accepted job is
+// never eligible — accepted offers leave the board and live in `active`, and
+// this roll only ever scans board slots. The roll is hash32(seed, station,
+// offer), never an rng draw, so no other replay stream shifts. At most one
+// credit per expiry pass: one job, one hail, no toast flood.
+export const JUNO_RIVAL_EVENT = 'juno:tookExpiredJob';
+export const JUNO_RIVAL_TOWNS = Object.freeze({
+  station_ceres: Object.freeze({ town: 'Ceres Refinery', sectorId: 'sector_ceres_belt' }),
+  station_drift: Object.freeze({ town: 'Drift Market', sectorId: 'sector_pallas_drift' }),
+  station_reach: Object.freeze({ town: 'Reach Station', sectorId: 'sector_io_reach' }),
+});
+export const JUNO_RIVAL_CHANCE = 0.25;
+
+export function junoRivalRoll(seed, stationId, offerId) {
+  return (hash32(seed, stationId, offerId, 'juno-rival') >>> 0) / 4294967296;
+}
+
+/** Old saves have no ledger: the default is an empty array, filled here on init and on load. */
+export function normalizeJunoRivalLedger(value) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((row) => row && typeof row === 'object'
+    && typeof row.offerId === 'string' && row.offerId
+    && typeof row.stationId === 'string' && row.stationId);
+}
+
+/**
+ * An ordinary procedural board job that has expired unclaimed. Procedural
+ * offers are the `mo_<station>_<epoch>_<idx>` rows _rollOffer stamps with
+ * expiresAtEpoch = epoch+1; authored and one-shot rows carry a `source` (or a
+ * story tag) and are retained or re-posted by ensureBoard, so they never
+ * "expire" for the player and Juno never takes them.
+ */
+export function isJunoRivalEligibleOffer(offer, stationId, epoch) {
+  if (!offer || typeof offer.id !== 'string' || !offer.id.startsWith('mo_')) return false;
+  if (offer.source || offer.storyTag || offer.storyDisposition) return false;
+  if (!Object.prototype.hasOwnProperty.call(JUNO_RIVAL_TOWNS, stationId)) return false;
+  if (offer.stationId && offer.stationId !== stationId) return false;
+  return Number.isFinite(offer.expiresAtEpoch) && offer.expiresAtEpoch <= epoch;
+}
+
 export const missions = {
   // The ops spreads must stay in the literal, not only in init: tests and tools clone or
   // call the exported composite without init, and a consumer that never initializes must
@@ -495,6 +539,63 @@ export const missions = {
   ...missionSpawningOps,
   ...missionStoryOps,
   name: 'missions',
+
+  /**
+   * fh2-u-juno-rival — scan one town board for expired-unclaimed ordinary
+   * jobs and credit at most one to Juno (seeded roll). Called before
+   * ensureBoard refreshes the board on dock, and on the stale-row accept
+   * seam, so the credit lands on the ordinary route. Records the credit in
+   * the saved ledger (state.missions.junoRivalLedger) and emits
+   * JUNO_RIVAL_EVENT for pl20JC's town hail; pays nobody anything.
+   */
+  _creditExpiredJobsToJuno(stationId) {
+    const state = this.state;
+    if (!state || !state.missions || !Object.prototype.hasOwnProperty.call(JUNO_RIVAL_TOWNS, stationId)) return null;
+    const board = state.missions.boards && state.missions.boards[stationId];
+    if (!board || !Array.isArray(board.slots)) return null;
+    // The ledger field is materialised only when a credit is recorded: a
+    // save with no Juno credit carries no field, so state shape (and every
+    // replay that never expires a town job) is bit-identical to before.
+    let ledger = Array.isArray(state.missions.junoRivalLedger) ? state.missions.junoRivalLedger : null;
+    const credited = new Set((ledger || []).map((row) => row && row.offerId));
+    const activeIds = new Set();
+    for (const m of state.missions.active || []) {
+      if (!m) continue;
+      if (m.id) activeIds.add(m.id);
+      if (m.sourceOfferId) activeIds.add(m.sourceOfferId);
+    }
+    const epoch = this._epoch();
+    const seed = state.meta && state.meta.seed != null ? state.meta.seed : 0;
+    const town = JUNO_RIVAL_TOWNS[stationId];
+    for (const offer of board.slots.slice()) {
+      if (!offer || credited.has(offer.id) || activeIds.has(offer.id)) continue;
+      if (!isJunoRivalEligibleOffer(offer, stationId, epoch)) continue;
+      if (!(junoRivalRoll(seed, stationId, offer.id) < JUNO_RIVAL_CHANCE)) continue;
+      const entry = {
+        offerId: String(offer.id),
+        stationId,
+        town: town.town,
+        sectorId: town.sectorId,
+        title: String(offer.title || offer.type || 'posted job'),
+        type: offer.type || null,
+        expiredEpoch: epoch,
+        atSimTime: Number.isFinite(state.simTime) ? state.simTime : null,
+        rewardCr: Math.max(0, Math.round(Number(offer.reward_cr) || 0)),
+      };
+      if (!ledger) {
+        ledger = [];
+        state.missions.junoRivalLedger = ledger;
+      }
+      ledger.push(entry);
+      if (this.bus) {
+        this.bus.emit(JUNO_RIVAL_EVENT, {
+          ...entry, partnerId: 'juno_castellane', partnerName: 'Juno Castellane', juno: true,
+        });
+      }
+      return entry;
+    }
+    return null;
+  },
 
   _adoptLiveMissionTargets(m) {
     // This version's targets are physical Frontier-owned module/frame entities, not the
@@ -667,6 +768,15 @@ export const missions = {
     // Ensure the state tree exists (gameState seeds it, but be defensive for headless tests).
     if (!state.missions) state.missions = { boards: {}, active: [], completedLog: [], receipts: [], nextId: 1, config: null };
     state.missions = normalizeFirstHourMissionRows(state.missions);
+    // Old saves predate the Juno rival ledger: their default is "no field"
+    // (read as empty via normalizeJunoRivalLedger). A saved ledger is kept,
+    // filtered. Materialising [] here would change the state shape of every
+    // save that has no Juno credit yet — the field appears on first credit.
+    if (Array.isArray(state.missions.junoRivalLedger)) {
+      state.missions.junoRivalLedger = normalizeJunoRivalLedger(state.missions.junoRivalLedger);
+    } else {
+      delete state.missions.junoRivalLedger;
+    }
     state.missions.receipts = normalizeMissionReceipts(state.missions.receipts);
     const setPieceSettlements = normalizeSetPieceSettlements(
       state.missions.setPieceSettlements,
@@ -709,6 +819,11 @@ export const missions = {
       // First-hour rows are additive; a save restored through any path gets its defaults
       // here, after the mission bag has been replaced by the loaded one.
       this.state.missions = normalizeFirstHourMissionRows(this.state.missions);
+      if (Array.isArray(this.state.missions.junoRivalLedger)) {
+        this.state.missions.junoRivalLedger = normalizeJunoRivalLedger(this.state.missions.junoRivalLedger);
+      } else {
+        delete this.state.missions.junoRivalLedger;
+      }
       // Persistent trains must rebind while the restore's identity window is open,
       // even if 3/3 couplers are already complete or the player saved in another sector.
       for (const m of this.state.missions?.active || []) {
@@ -777,6 +892,9 @@ export const missions = {
         }
         this._refreshNavigation({ silent: true });
       }
+      // fh2-u-juno-rival: an expired board is refreshed by ensureBoard below —
+      // credit one skipped job to Juno first, while its row is still posted.
+      this._creditExpiredJobsToJuno(stationId);
       this.ensureBoard(stationId);
       this._onDockedAuthoredRaces(stationId);
       // W-BOOKS-0-2 (§34.7): the Skim resolves inline at the Pit before the dock step is
@@ -1600,6 +1718,8 @@ export const missions = {
     // A row can remain displayed across a refresh boundary. Revalidate its own published
     // window before collateral, freight, or branch selection can commit the stale contract.
     if (Number.isFinite(offer.expiresAtEpoch) && offer.expiresAtEpoch <= this._epoch()) {
+      // fh2-u-juno-rival: the stale row is expiring unclaimed — Juno may have taken it.
+      this._creditExpiredJobsToJuno(offer.stationId);
       if (board && Array.isArray(board.slots)) {
         board.slots = board.slots.filter((candidate) => candidate && candidate.id !== offer.id);
       }

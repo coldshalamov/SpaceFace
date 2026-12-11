@@ -7,6 +7,26 @@
 export const PL20_SEEN_EVENT = 'plants:pl20:markSeen';
 export const PL20_UPDATED_EVENT = 'plants:pl20:markUpdated';
 export const PL20_FIRST_EVENT = 'plants:pl20:gotThereFirst';
+// fh2-u-juno-rival — missions emits this when Juno Castellane is credited with
+// an expired-unclaimed board job in one of her three towns. PL-20 owns Juno's
+// voice surfaces, so the town hail is spoken here. This is NOT a shared job:
+// the player did not fly it with her, so it must never set junoJobTogether
+// (that is juno:jobCompleted's/_onCompletion's alone).
+export const PL20_JUNO_TOOK_EVENT = 'plants:pl20:junoTookJob';
+export const PL20_RIVAL_IN_EVENT = 'juno:tookExpiredJob';
+
+export const PL20_RIVAL_HAILS = Object.freeze({
+  station_ceres: 'Ceres Refinery desk: Juno Castellane took the \u201C{title}\u201D you left to expire.',
+  station_drift: 'Drift Market clerk: Juno Castellane cleared the \u201C{title}\u201D you skipped.',
+  station_reach: 'Reach Station: Juno Castellane filed the \u201C{title}\u201D you left posted.',
+});
+export const PL20_RIVAL_HAIL_FALLBACK = 'Juno Castellane took the \u201C{title}\u201D you left to expire.';
+
+export function pl20RivalHailFor(payload) {
+  const template = PL20_RIVAL_HAILS[payload && payload.stationId] || PL20_RIVAL_HAIL_FALLBACK;
+  const title = payload && payload.title ? String(payload.title) : 'posted job';
+  return template.replace('{title}', title);
+}
 
 export const PL20_MARKS = Object.freeze({
   sector_ceres_belt: { x: 1180, z: -1020 },
@@ -46,6 +66,26 @@ export const pl20JC = {
     on('mission:completed', (p) => this._onCompletion(p));
     on('contract:completed', (p) => this._onCompletion(p));
     on('juno:jobCompleted', (p) => this._onCompletion(p || {}));
+    on(PL20_RIVAL_IN_EVENT, (p) => this._onJunoTookExpiredJob(p || {}));
+  },
+
+  _onJunoTookExpiredJob(p) {
+    if (!p || typeof p.offerId !== 'string' || !p.offerId) return;
+    const s = this.state;
+    if (!s) return;
+    const world = this._world(s);
+    world.junoRivalLastHail = {
+      stationId: p.stationId || null,
+      offerId: p.offerId,
+      title: p.title || null,
+      atSimTime: Number.isFinite(s.simTime) ? s.simTime : (Number.isFinite(p.atSimTime) ? p.atSimTime : null),
+    };
+    if (!this.bus) return;
+    const now = Number.isFinite(s.simTime) ? s.simTime : 0;
+    this.bus.emit(PL20_JUNO_TOOK_EVENT, {
+      stationId: p.stationId || null, offerId: p.offerId, title: p.title || null, t: now,
+    });
+    this.bus.emit('toast', { text: pl20RivalHailFor(p), kind: 'info', ttl: 4.2 });
   },
 
   _world(state) {
