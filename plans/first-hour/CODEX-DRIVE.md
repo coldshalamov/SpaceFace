@@ -32,6 +32,7 @@ to follow. Everything else is your judgment.
   `fh2-engine-render-instance-rocks` and the remaining instance jobs. Pull a job only after its `dependsOn` landed.
   Shader or model work goes to a Sonnet brief note, not to you. The 47-A golden is stale at HEAD: the sim manager
   re-records it, and nobody else touches it.
+- **Orchestrator note 12-11 11:20 (sim lane):** run 1 landed two jobs and released four whose files other agents are editing (new-pilot-ramp, death-makes-a-job, build-round-trip, living food web). Do not retake those until their brief notes are cleared. Take self-contained jobs first, one new file plus its test each, nobody else writing them: `fh2-u-shelf-drop`, `fh2-u-blackout-courier`, `fh2-u-ceres-freight-disaster`, `fh2-u-countersign`, `fh2-u-fourth-toll` (encounter data under src/data/encounters), then `fh2-engine-sim-44`, `fh2-engine-sim-51`, `fh2-perf-static-solids-query` and the other jobs whose files `git status` shows clean. Check for dirty files with `git status --short -- <job files>` before claiming; a dirty file means pick another job, not a claim and release. Each encounter job: read the existing encounters in that folder as the pattern, make it play on the ordinary Adventure route, add one test that drives the real spawner.
 - **Owner-reported bugs without a job yet:**
   - pad B on the radio log also shoves the ship;
   - the Foundry crane is silent;
