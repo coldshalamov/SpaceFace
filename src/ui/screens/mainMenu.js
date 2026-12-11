@@ -550,33 +550,50 @@ export function openSwarmRunCard(threatRows, initialPicks = []) {
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', 'Threats');
     row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;';
+    const byId = new Map((threatRows || []).map((r) => [r.id, r]));
+    const totalLine = el('p', 'sf-confirm__body sf-swarm-card__total', '');
+    const syncTotal = () => {
+      if (!picks.size) {
+        totalLine.textContent = 'No wager: normal banked Bounty.';
+        return;
+      }
+      let mult = 1;
+      for (const id of picks) mult *= (1 + (byId.get(id)?.bounty || 0));
+      totalLine.textContent = `Banked Bounty at the end of the run: ×${mult.toFixed(2)} (${Math.round((mult - 1) * 100)}% more hangar credits).`;
+    };
     for (const threat of threatRows) {
-      const chip = el('button', 'sf-confirm__key sf-swarm-card__threat', `${threat.name}  +${Math.round(threat.bounty * 100)}%`);
+      const chip = el('button', 'sf-confirm__key sf-swarm-card__threat');
+      const head = el('span', 'sf-swarm-card__threat-head', `${threat.name} · +${Math.round(threat.bounty * 100)}% Bounty`);
+      const sub = el('span', 'sf-swarm-card__threat-sub', threat.blurb);
+      sub.style.cssText = 'display:block;font-size:12px;opacity:.8;margin-top:2px;';
+      chip.append(head, sub);
       chip.type = 'button';
       chip.dataset.threat = threat.id;
       chip.setAttribute('role', 'checkbox');
       chip.setAttribute('aria-checked', picks.has(threat.id) ? 'true' : 'false');
       chip.setAttribute('aria-description', threat.blurb);
       chip.title = threat.blurb;
-      chip.style.cssText = 'flex:1 1 30%;min-width:170px;justify-content:flex-start;';
+      chip.style.cssText = 'flex:1 1 30%;min-width:170px;justify-content:flex-start;flex-direction:column;align-items:flex-start;text-align:left;';
       chip.addEventListener('click', (ev) => {
         ev.stopPropagation();
         if (picks.has(threat.id)) picks.delete(threat.id); else picks.add(threat.id);
         chip.setAttribute('aria-checked', picks.has(threat.id) ? 'true' : 'false');
+        syncTotal();
         cue('confirm');
       });
       row.appendChild(chip);
     }
+    syncTotal();
     // The Kiln fills this later; until it does the slot stays out of the way.
     const wager = el('p', 'sf-confirm__body sf-swarm-card__wager', '');
     wager.dataset.slot = 'wager';
     wager.hidden = true;
-    wrap.append(row, wager);
+    wrap.append(row, totalLine, wager);
     return wrap;
   };
   return confirm({
     title: 'Raise the stakes?',
-    body: 'Optional. Each Threat makes the room harder and pays a bigger Bounty. Skip it to fly the plain run.',
+    body: 'Optional harder rules. Each one you turn on pays more banked Bounty credits when the run ends — the permanent hangar money that buys bay hulls. They stack. Fly with none for the plain run.',
     confirmLabel: 'Fly',
     cancelLabel: 'Back',
     cancelValue: null,

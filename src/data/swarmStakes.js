@@ -24,8 +24,8 @@ export const SWARM_STAKES = Object.freeze([
     pressure: 0.65,
     earn: 0.75,
     score: 0.5,
-    blurb: 'Fewer enemies. Rounds pay 25% less and score half.',
-    openingBlurb: 'Start with 0 Scrap. Fewer enemies, less pay.',
+    blurb: '35% fewer enemies than normal. Cleared rounds pay 25% less Scrap and score at half rate.',
+    openingBlurb: '35% fewer enemies than normal. Cleared rounds pay 25% less Scrap and score at half rate.',
   }),
   Object.freeze({
     id: 'contender',
@@ -34,8 +34,8 @@ export const SWARM_STAKES = Object.freeze([
     pressure: 1.0,
     earn: 1.0,
     score: 1.0,
-    blurb: 'The fight as it is tuned. Normal pay and score.',
-    openingBlurb: 'Start with 0 Scrap. The fight as it is tuned.',
+    blurb: 'Normal enemy count. Cleared rounds pay normal Scrap and score normally.',
+    openingBlurb: 'Normal enemy count. Cleared rounds pay normal Scrap and score normally.',
   }),
   Object.freeze({
     id: 'veteran',
@@ -44,8 +44,8 @@ export const SWARM_STAKES = Object.freeze([
     pressure: 1.15,
     earn: 1.25,
     score: 1.5,
-    blurb: 'More enemies. Rounds pay 25% more and score 50% more.',
-    openingBlurb: 'Start with 0 Scrap. More enemies, more pay.',
+    blurb: '15% more enemies than normal. Cleared rounds pay 25% more Scrap and score 50% more.',
+    openingBlurb: '15% more enemies than normal. Cleared rounds pay 25% more Scrap and score 50% more.',
   }),
   Object.freeze({
     id: 'ironbound',
@@ -54,8 +54,8 @@ export const SWARM_STAKES = Object.freeze([
     pressure: 1.3,
     earn: 1.5,
     score: 2.0,
-    blurb: 'The biggest waves. Rounds pay 50% more and score double.',
-    openingBlurb: 'Start with 0 Scrap. The biggest waves, the most pay.',
+    blurb: '30% more enemies than normal. Cleared rounds pay 50% more Scrap and score double.',
+    openingBlurb: '30% more enemies than normal. Cleared rounds pay 50% more Scrap and score double.',
   }),
 ]);
 
@@ -91,18 +91,20 @@ export function swarmStakePitch(stakeId, zeroScrapOpening = false) {
   const stake = swarmStakeFor(stakeId);
   // Plain words (design/overhaul/08_INTERFACE.md §5): no purse, no ×, no "% pressure".
   const start = zeroScrapOpening || !(stake.purse > 0) ? 'Start with 0 Scrap' : `Start with ${stake.purse} Scrap`;
-  const pressure = stake.pressure === 1 ? 'normal waves'
-    : stake.pressure < 1 ? 'fewer enemies' : 'more enemies';
+  const pressurePct = Math.round(Math.abs(stake.pressure - 1) * 100);
+  const pressure = stake.pressure === 1 ? 'normal enemy count'
+    : stake.pressure < 1 ? `${pressurePct}% fewer enemies` : `${pressurePct}% more enemies`;
   return `${start} · ${pressure} · ${swarmStakeYield(stakeId)}`;
 }
 
 /**
- * The tile's third line: round pay and score, spelled out once ('25% more pay · double score').
- * The door's sentence keeps only the blurb — one fact lives in exactly one place.
+ * The tile's third line: what a cleared round pays and how score counts, spelled out once
+ * ('25% more Scrap per cleared round · 50% more score points'). The door's sentence keeps
+ * only the blurb — one fact lives in exactly one place.
  */
 export function swarmStakeYield(stakeId) {
   const stake = swarmStakeFor(stakeId);
-  return `${plainMultiplier(stake.earn)} pay · ${plainMultiplier(stake.score)} score`;
+  return `${plainMultiplier(stake.earn)} Scrap per cleared round · ${plainMultiplier(stake.score)} score points`;
 }
 
 /** Data sanity, checkable without a DOM. */

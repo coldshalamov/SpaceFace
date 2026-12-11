@@ -179,7 +179,7 @@ test('Draftless: the armory never deals — no shelf, no transactions, and the r
   assert.equal(named(h, 'run:shopPurchased').length, 0);
 });
 
-test('No Re-rolls: the shelf deals once, then every bench — free or paid — is refused', () => {
+test('No Re-rolls: the armory cannot be re-rolled, then every bench — free or paid — is refused', () => {
   const h = boot();
   waveArmory(h, ['no_rerolls'], 10);
   assert.deepEqual(h.state.run.telemetry.threats, ['no_rerolls']);
@@ -196,7 +196,7 @@ test('No Re-rolls: the shelf deals once, then every bench — free or paid — i
   const info = survivalDraft.rerollState();
   assert.equal(info.available, false);
   assert.equal(info.reason, 'no_reroll');
-  assert.match(info.note, /shelf deals once/i);
+  assert.match(info.note, /cannot re-roll armory offers/i);
 
   const shelfBefore = survivalDraft.currentOffers().map((row) => row.id).join('|');
   const creditsBefore = h.state.run.credits;
@@ -218,7 +218,7 @@ test('No Re-rolls: the shelf deals once, then every bench — free or paid — i
     survivalDraft.currentOffers().map((row) => row.id).join('|'), shelfBefore,
     'the dealt shelf is the shelf you fly',
   );
-  assert.match(survivalDraft.lastNotice(), /shelf deals once/i);
+  assert.match(survivalDraft.lastNotice(), /cannot re-roll armory offers/i);
 
   // Shopping itself still works — the wager is a re-roll ban, not a closed armory.
   const offer = survivalDraft.currentOffers().find((row) => row.available);

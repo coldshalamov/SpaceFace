@@ -828,7 +828,7 @@ export const survivalDraft = {
 
   _rerollRefusalText(info) {
     if (info && info.reason === 'no_reroll') {
-      return 'No re-rolls — the shelf deals once. What it says is what you fly.';
+      return 'No re-rolls in this run: you cannot re-roll armory offers.';
     }
     if (info && info.reason === 'pool_exhausted') {
       return 'Nothing else in the pool fits this hull — a re-roll would deal the same three.';

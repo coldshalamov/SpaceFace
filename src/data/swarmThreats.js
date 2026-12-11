@@ -19,27 +19,27 @@
 export const SWARM_THREATS = Object.freeze([
   Object.freeze({
     id: 'thick_pack', name: 'Thick Pack', bounty: 0.25, pressure: 1.35,
-    blurb: 'Thirty-five percent more bodies in every room.',
+    blurb: 'Every round has 35% more enemies.',
   }),
   Object.freeze({
     id: 'thin_purse', name: 'Thin Purse', bounty: 0.15, purse: 0.5,
-    blurb: 'The stake purse halves — the armory earns every card.',
+    blurb: 'Halves the Scrap you start the run with.',
   }),
   Object.freeze({
     id: 'no_rerolls', name: 'No Re-rolls', bounty: 0.10, mutator: 'no_reroll',
-    blurb: 'The shelf deals once. What it says is what you fly.',
+    blurb: 'You cannot re-roll armory offers.',
   }),
   Object.freeze({
     id: 'draftless', name: 'Draftless', bounty: 0.20, mutator: 'draftless',
-    blurb: 'No armory between rounds. The launch kit is the kit.',
+    blurb: 'No armory between rounds. You fly the whole run with your launch kit.',
   }),
   Object.freeze({
     id: 'fast_lane', name: 'Fast Lane', bounty: 0.20, speed: 1.15,
-    blurb: 'Every hostile hull runs fifteen percent hotter.',
+    blurb: 'Every enemy flies 15% faster.',
   }),
   Object.freeze({
     id: 'armoured_elites', name: 'Armoured Elites', bounty: 0.25, eliteHull: 1.5,
-    blurb: 'Champions plate up half again — and affixes ride every wave.',
+    blurb: 'Champion enemies have 50% more hull, and a tricked-up champion appears from round 1 instead of round 6.',
   }),
 ]);
 

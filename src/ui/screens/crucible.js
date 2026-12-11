@@ -1270,7 +1270,7 @@ export const crucibleScreen = {
     // that stack, each paying its Bounty multiplier because the room it buys is honestly
     // harder. Same parity law as the stake: a daily is a shared challenge, so the row hides
     // and no wager rides. The sentence reads the stacked bounty the settle will apply.
-    const threatBody = settingRow('Threat', 'sf-crd-row--threat');
+    const threatBody = settingRow('Threat wager', 'sf-crd-row--threat');
     const threatLi = threatBody.parentNode;
     const threats = el('ul', 'k-words k-words--row sf-crd-threats fh-cluster');
     threats.setAttribute('aria-label', 'Threat wagers');
@@ -1290,15 +1290,16 @@ export const crucibleScreen = {
         syncChoice(other, picks.includes(other.dataset.threatId));
       }
       if (!picks.length) {
-        threatSentence.textContent = 'No wager — the room plays at its honest difficulty.';
+        threatSentence.textContent = 'No Threat wager. The run plays normally, with no extra Bounty credits.';
         return;
       }
       const names = picks.map(id => SWARM_THREAT_BY_ID[id].name).join(' + ');
       const mult = swarmThreatBountyMult(picks);
-      threatSentence.textContent = `${names} — the bounty lands at ×${mult.toFixed(2)}.`;
+      const extraPct = Math.round((mult - 1) * 100);
+      threatSentence.textContent = `${names} on. When the run ends, your banked Bounty is paid at ×${mult.toFixed(2)} — ${extraPct}% more hangar credits (the permanent money that buys bay hulls).`;
     }
     for (const threat of SWARM_THREATS) {
-      const card = word(`${threat.name} · +${Math.round(threat.bounty * 100)}%`, 'k-word--fine sf-crd-threat');
+      const card = word(`${threat.name} · +${Math.round(threat.bounty * 100)}% Bounty`, 'k-word--fine sf-crd-threat');
       paintKey(card, 'small');
       card.dataset.threatId = threat.id;
       card.title = threat.blurb;
