@@ -14,3 +14,5 @@
 - **Budget:** 30 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-render-micro-motion-offsets
 - **Wave:** 2
+
+2026-12-11: CX-codex-manager-render reverted: the requested mapping only changes barrel stroke and fin heat; hull recoil is already owned separately by feel.js. Replan the hull requirement against that live owner.
