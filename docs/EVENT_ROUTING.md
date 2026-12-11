@@ -26,7 +26,7 @@
 | `aftermathWreck:siteUnavailable` | `systems/aftermathWrecks.js:2129` | — |
 | `aftermathWreck:spawned` | `systems/aftermathWrecks.js:2779` | `systems/alienEcology.js:425`, `systems/dyingHull.js:183`, `systems/lawSecurity.js:430`, `systems/salvage.js:162` |
 | `ai:counterTether` | `ai/sg03ActionPort.js:386` | `systems/presentationOrchestrator.js:172` |
-| `ai:doctrinePhase` | `ai/pack/packBrain.js:756`, `systems/tacticalAI.js:856`, `systems/tacticalAI.js:906` | `systems/presentationOrchestrator.js:173`, `systems/scissorwake.js:81`, `systems/tetherGameplay.js:383`, `ui/threatHalo.js:941` |
+| `ai:doctrinePhase` | `ai/core/brain.js:909`, `systems/tacticalAI.js:856`, `systems/tacticalAI.js:906` | `systems/presentationOrchestrator.js:173`, `systems/scissorwake.js:81`, `systems/tetherGameplay.js:383`, `ui/threatHalo.js:941` |
 | `ai:egressExit` | `ai/egressExit.js:111`, `systems/missionStoryOps.js:1315` | — |
 | `ai:encounterCommand` | `systems/aiPorts.js:403` | — |
 | `ai:flee` | `systems/tacticalAI.js:352`, `systems/trafficRoleOps.js:498`, `systems/wingMorale.js:331` | `render/authoredMotion.js:1195`, `render/vfx.js:3156`, `systems/barkDirector.js:877`, `systems/combatOutcome.js:264`, `systems/encounterDirector.js:443`, `systems/presentationOrchestrator.js:174` |
@@ -34,7 +34,7 @@
 | `ai:mayday` | `ai/shovePanic.js:72` | — |
 | `ai:reinforcementScheduled` | — | `systems/barkDirector.js:879` |
 | `ai:stateChange` | — | `render/authoredMotion.js:1212`, `systems/combatOutcome.js:302` |
-| `ai:telegraph` | `ai/counterplay/live.js:138`, `ai/pack/packBrain.js:730`, `systems/encounterScripts.js:173`, `systems/encounterScripts.js:1223`, `systems/encounterScripts/weirAmbush.js:256`, `systems/masslineSnares.js:347`, `systems/mines.js:212`, `systems/tacticalAI.js:137`, `systems/tacticalAI.js:173`, `systems/tacticalAI.js:883`, `systems/tacticalAI.js:1082` | `audio/audioSystem.js:3198`, `render/authoredMotion.js:1194`, `render/vfx.js:2927`, `render/vfx.js:3155`, `systems/presentationOrchestrator.js:171`, `systems/scissorwake.js:74`, `systems/survivalResults.js:536`, `ui/survivalHud.js:490`, `ui/threatHalo.js:937` |
+| `ai:telegraph` | `ai/counterplay/live.js:138`, `ai/core/brain.js:883`, `systems/encounterScripts.js:173`, `systems/encounterScripts.js:1223`, `systems/encounterScripts/weirAmbush.js:256`, `systems/masslineSnares.js:347`, `systems/mines.js:212`, `systems/tacticalAI.js:137`, `systems/tacticalAI.js:173`, `systems/tacticalAI.js:883`, `systems/tacticalAI.js:1082` | `audio/audioSystem.js:3198`, `render/authoredMotion.js:1194`, `render/vfx.js:2927`, `render/vfx.js:3155`, `systems/presentationOrchestrator.js:171`, `systems/scissorwake.js:74`, `systems/survivalResults.js:536`, `ui/survivalHud.js:490`, `ui/threatHalo.js:937` |
 | `ai:ventPress` | `ai/ventPress.js:153` | — |
 | `aiTrader:requestTrade` | `systems/trafficEscortOps.js:170` | `systems/economy.js:1751` |
 | `alienEcology:blackBoxRecovered` | `systems/world.js:986` | `systems/world.js:957` |

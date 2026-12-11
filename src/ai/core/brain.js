@@ -847,8 +847,9 @@ export class AICoreBrain {
     const ctx = this.ctx || {};
     for (const rec of this.units) {
       const e = rec && rec.entity;
+      if (!e || e.alive === false) continue;
       const live = state.entities && typeof state.entities.get === 'function' ? state.entities.get(e.id) : e;
-      if (!e || e.alive === false || live !== e) continue;
+      if (live !== e) continue;
       if (flightBlocked && flightBlocked(e)) continue;
       if (rec.lastSteerTick !== state.tick) {
         this._think(state, ctx, rec, state.tick, playerLive ? player : null,
@@ -1054,4 +1055,3 @@ function steeringRadius(b) {
   STEER_RADIUS_CACHE.set(b, { radius: b.radius, value });
   return value;
 }
-
