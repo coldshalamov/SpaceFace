@@ -16087,7 +16087,10 @@
       "src/render/pipelineReadiness.js",
       "src/render/contentManifest.js",
       "src/render/programCanon.js",
-      "test/render-program-trace.test.mjs"
+      "test/render-program-trace.test.mjs",
+      "src/render/renderer.js",
+      "src/render/precompile.js",
+      "src/render/titlePipelineWarm.js"
     ],
     "dependsOn": [
       "fh2-perf-program-table-live-veil"

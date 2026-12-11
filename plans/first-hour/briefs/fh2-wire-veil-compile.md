@@ -7,3 +7,6 @@ Why this exists: commit a39d3ee87fe carried the `[fh2:fh2-perf-program-table-vei
 - **Files:** `src/render/pipelineReadiness.js`, `src/render/contentManifest.js`, `src/render/programCanon.js`, `test/render-program-trace.test.mjs`.
 - **Check:** a focused test through the real producer and live gate: for both doors every census program is compiled before the veil lifts. Run through own-tree. No boot.
 - **Risk:** 3. **Budget:** 60 minutes. Depends on `fh2-perf-program-table-live-veil`.
+
+## State at 12-11 R3 (BINDING)
+The compile half landed in c6ff137dc9d (tagged live-veil): `compileOpeningProgramTable` in pipelineReadiness.js runs on both doors before GPU residency, and the role-specimen path in programCanon.js is deleted. What is left for THIS job, one deliverable: delete the superseded warm lanes the table step now covers (the post-opening and title warm lists in `src/render/renderer.js`, `src/render/precompile.js`, `src/render/titlePipelineWarm.js`, `contentManifest.js` warm lists), moving every caller; keep any warm that covers something the table does NOT (the shadow depth pass is not in the table: keep its warm, or add it to the table step). Built by a Sonnet subagent, edit only the files named, commit by exact path with this job's tag. Files now also: src/render/renderer.js, src/render/precompile.js, src/render/titlePipelineWarm.js and their tests.
