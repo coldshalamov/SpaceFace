@@ -618,6 +618,8 @@ export function syncAsteroidInstancePool(pool, options = {}) {
     return stats;
   }
 
+  // The render table feeds the rock poses (presented()); the pool writes the root pose itself.
+  pool._presentedFeed = typeof options.presented === 'function' && options.origin ? options : null;
   const viewFrustumReady = prepareFrustum(options.camera, _viewProjection, _viewFrustum);
   const shadowFrustumReady = prepareFrustum(options.shadowCamera, _shadowProjection, _shadowFrustum);
   _syncRootsSeen.clear();
@@ -692,6 +694,27 @@ function settleRetiringBucketMesh(pool, bucket) {
   return false;
 }
 
+// The pool is the one owner of a rock root's x, z and heading once the render table has posed it:
+// the presentation pass stops writing the root (sfRockPoseOwned) and the pose is read here, at the
+// drawn moment, from presented(). A rock with no table row yet keeps the ordinary mesh pose.
+const _rockPose = { x: 0, z: 0, rot: 0 };
+function poseRootFromTable(feed, entityId, root) {
+  const data = root.userData;
+  const pose = feed ? feed.presented(entityId, _rockPose) : null;
+  if (!pose) { if (data) data.sfRockPoseOwned = false; return; }
+  const origin = feed.origin;
+  const x = pose.x - (Number.isFinite(origin.x) ? origin.x : 0);
+  const z = pose.z - (Number.isFinite(origin.z) ? origin.z : 0);
+  const yaw = -pose.rot;
+  if (root.position.x !== x || root.position.z !== z || root.rotation.y !== yaw) {
+    root.position.x = x;
+    root.position.z = z;
+    root.rotation.y = yaw;
+    if (root.matrixAutoUpdate === false) root.updateMatrix();
+  }
+  if (data) data.sfRockPoseOwned = true;
+}
+
 function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrustumReady) {
   const stats = pool.stats;
   variantStats.registered = bucket.records.length;
@@ -754,6 +777,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
     // only recomposes the leaf itself.
     if (!_syncRootsSeen.has(root)) {
       _syncRootsSeen.add(root);
+      poseRootFromTable(pool._presentedFeed, record.entityId, root);
       root.updateWorldMatrix(true, true);
     }
     leaf.updateWorldMatrix(false, false);

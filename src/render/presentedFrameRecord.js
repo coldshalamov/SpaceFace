@@ -216,6 +216,12 @@ export function readPresentedXZ(entity, alpha, out, slotHint = -1, state = null)
     out.z += root.position.z;
     return out;
   }
+  // A rock's drawn pose is the render table's (the instanced rock pool is fed from it).
+  if (entity && entity.type === 'asteroid' && readTablePose(state, entity, _tablePoseScratch)) {
+    out.x = _tablePoseScratch.x;
+    out.z = _tablePoseScratch.z;
+    return out;
+  }
   const presented = fencePresentedPose(entity, slotHint);
   if (presented) {
     out.x = presented.x;
@@ -252,6 +258,7 @@ export function readPresentedRot(entity, alpha, slotHint = -1, state = null) {
   if (represented) return represented.rot || 0;
   const meshYaw = posedStructuralLineRoot(state, entity)?.rotation?.y;
   if (Number.isFinite(meshYaw)) return -meshYaw;
+  if (entity && entity.type === 'asteroid' && readTablePose(state, entity, _tablePoseScratch)) return _tablePoseScratch.rot;
   const presented = fencePresentedPose(entity, slotHint);
   if (presented) return presented.rot;
   if (readTablePose(state, entity, _tablePoseScratch)) return _tablePoseScratch.rot;

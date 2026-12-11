@@ -1,0 +1,92 @@
+// The instanced rock pool draws rocks where the render table says they are: the live table writer
+// publishes ticks, the frame record's presented() reads them at the presented moment, and the pool
+// poses each rock root from that. A rock with no live entity keeps its ordinary mesh pose.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createRenderTable, createRenderTableWriter, setActiveRenderTable } from '../src/core/renderTable.js';
+import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
+import {
+  createAsteroidInstancePool, disposeAsteroidInstancePool, registerAsteroidBaseLeaf, syncAsteroidInstancePool,
+} from '../src/render/asteroidInstancePool.js';
+
+function rock(id, x, z) {
+  return { id, occupantGeneration: 1, alive: true, type: 'asteroid', pos: { x, y: 0, z }, vel: { x: 0, z: 0 }, rot: 0, team: 0 };
+}
+
+function setup() {
+  const scene = new THREE.Scene();
+  const pool = createAsteroidInstancePool(scene);
+  const geometry = new THREE.IcosahedronGeometry(1, 1);
+  const material = new THREE.MeshStandardMaterial();
+  const make = (entity, rx, rz) => {
+    const root = new THREE.Group();
+    root.position.set(rx, 0, rz);
+    const leaf = new THREE.Mesh(geometry, material);
+    leaf.userData.asteroidInstanceTypeId = 'ast_common_rock';
+    leaf.userData.asteroidInstanceVariant = 0;
+    root.userData.asteroidInstanceBody = leaf;
+    root.add(leaf);
+    scene.add(root);
+    assert.equal(registerAsteroidBaseLeaf(pool, entity, root), true);
+    return root;
+  };
+  const camera = new THREE.PerspectiveCamera(90, 1, 0.1, 5000);
+  camera.position.set(0, 0, 900);
+  camera.lookAt(0, 0, 0);
+  return { pool, make, camera };
+}
+
+test('rock roots are posed from the render table at the presented moment', () => {
+  const table = createRenderTable({ capacity: 16, shared: false });
+  const writer = createRenderTableWriter(table);
+  setActiveRenderTable(table);
+  const { pool, make, camera } = setup();
+  try {
+    const entity = rock(5, 100, 40);
+    const root = make(entity, -999, -999); // a stale mesh pose the table must override
+    const state = { render: {}, entities: new Map([[5, entity]]) };
+    for (const tick of [10, 11]) {
+      entity.pos.x = 100 + tick * 2;
+      entity.rot = tick / 100;
+      writer.writeTick({ tick, simTime: tick / 60, entities: state.entities, playerId: 1 }, tick, tick / 60, 0);
+    }
+    beginFrameRecord(state, 0.5, { sequence: 1, presentedTimeS: 10.5 / 60 }, 0, 0);
+    const feed = { camera, records: [entity], recordsDirty: true, origin: { x: 100, z: 0 }, presented: state.render.frameRecord.presented };
+    const stats = syncAsteroidInstancePool(pool, feed);
+    assert.equal(stats.submitted, 1);
+    assert.ok(Math.abs(root.position.x - 21) < 1e-9, `x between ticks 10 and 11 in frame-local units, got ${root.position.x}`);
+    assert.equal(root.position.z, 40);
+    assert.ok(Math.abs(root.rotation.y + 0.105) < 1e-9);
+    assert.equal(root.userData.sfRockPoseOwned, true, 'the pool now owns this root pose');
+    const mesh = pool.variants[0].mesh;
+    assert.ok(Math.abs(mesh.instanceMatrix.array[12] - 21) < 1e-4, 'the drawn instance sits at the table pose');
+  } finally {
+    setActiveRenderTable(null);
+    disposeAsteroidInstancePool(pool);
+  }
+});
+
+test('a rock presented() cannot resolve (not a live entity) keeps its mesh pose and is not pool-owned', () => {
+  const table = createRenderTable({ capacity: 16, shared: false });
+  const writer = createRenderTableWriter(table);
+  setActiveRenderTable(table);
+  const { pool, make, camera } = setup();
+  try {
+    const known = rock(5, 100, 0);
+    const unknown = rock(6, 0, 0);
+    const root = make(unknown, 12, 7);
+    const state = { render: {}, entities: new Map([[5, known]]) };
+    writer.writeTick({ tick: 3, simTime: 3 / 60, entities: new Map([[5, known]]), playerId: 1 }, 3, 3 / 60, 0);
+    beginFrameRecord(state, 1, { sequence: 1, presentedTimeS: 3 / 60 }, 0, 0);
+    syncAsteroidInstancePool(pool, {
+      camera, records: [unknown], recordsDirty: true, origin: { x: 0, z: 0 }, presented: state.render.frameRecord.presented,
+    });
+    assert.equal(root.position.x, 12);
+    assert.equal(root.position.z, 7);
+    assert.notEqual(root.userData.sfRockPoseOwned, true);
+  } finally {
+    setActiveRenderTable(null);
+    disposeAsteroidInstancePool(pool);
+  }
+});

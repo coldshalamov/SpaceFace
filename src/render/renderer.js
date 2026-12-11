@@ -10902,6 +10902,8 @@ export const render = {
       shadowCamera: null,
       records: null,
       recordsDirty: true,
+      presented: null,
+      origin: null,
     };
     // LOD projector viewport (CSS px); onResize refreshes it. Initialize from drawSize so the first
     // frame before onResize has sane values.
@@ -29048,6 +29050,9 @@ export const render = {
   _applyPresentationPose(slot, mesh, alpha, currentOnly = false,
     selectedSnapshot, selectedPrevious, selectedAlpha) {
     if (!mesh || !mesh.position) return false;
+    // A rock the instanced pool has taken is posed there, from the render table (asteroidInstancePool).
+    // A hidden root is posed the ordinary way so it can wake when it moves into view.
+    if (mesh.visible !== false && mesh.userData && mesh.userData.sfRockPoseOwned === true) return true;
     const world = this._presentationWorld;
     const origin = this._frameMembrane && this._frameMembrane.origin;
     if (!world || !origin) return false;
@@ -31194,6 +31199,14 @@ export const render = {
     options.records = this._entityFrame.asteroids;
     options.recordsDirty = this._presentationWorld.consumeAsteroidDirty()
       || (this._cameraOccluderState && this._cameraOccluderState.sinksDirty === true);
+    // Rock poses come from the render table through presented(); a new presented moment moves them.
+    const frameRecord = this.state && this.state.render && this.state.render.frameRecord;
+    options.presented = frameRecord && typeof frameRecord.presented === 'function' ? frameRecord.presented : null;
+    options.origin = this._frameMembrane ? this._frameMembrane.origin : null;
+    if (frameRecord && (frameRecord.presentedTimeS !== this._rockPoseTimeS || frameRecord.alpha !== this._rockPoseAlpha)) {
+      options.recordsDirty = true;
+    }
+    if (frameRecord) { this._rockPoseTimeS = frameRecord.presentedTimeS; this._rockPoseAlpha = frameRecord.alpha; }
     const result = syncAsteroidInstancePool(this._asteroidInstancePool, options);
     if ((result?.shadowMatrixUploads || 0) > 0) {
       // rfx shadowCadence: a tumbling debris field uploads shadow-relevant matrices every frame,
