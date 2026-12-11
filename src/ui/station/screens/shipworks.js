@@ -4226,7 +4226,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       panel.className = 'sx-rig-fit';
       panel.setAttribute('aria-label', 'Fitted ranks');
       const heading = document.createElement('h3');
-      heading.className = 'k-caps sx-rig-fit__heading';
+      heading.className = 'k-caps sx-sw-band__label sx-rig-fit__heading';
       heading.textContent = 'Fitted ranks';
       panel.appendChild(heading);
       const traits = new Map(attackModifiersFromFit(s));
@@ -4249,7 +4249,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       if (utility >= 0) {
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'k-word k-word--fine sx-rig-fit__open';
+        button.className = 'k-word k-word--fine fh-key fh-key--small sx-rig-fit__open';
         button.textContent = 'Buy or fit a rig';
         button.addEventListener('click', () => openChooser(utility, null));
         panel.appendChild(button);
