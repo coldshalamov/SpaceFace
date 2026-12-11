@@ -17,6 +17,7 @@ import { rerollPrice } from '../src/data/survivalDraft.js';
 import { migrateHangar } from '../src/data/swarmHangar.js';
 import { TECH_NODES } from '../src/data/tech.js';
 import { economy } from '../src/systems/economy.js';
+import { combat } from '../src/systems/combat.js';
 import { runSession } from '../src/systems/runSession.js';
 import { ships } from '../src/systems/ships.js';
 import {
@@ -28,6 +29,7 @@ import { survivalRun } from '../src/systems/survivalRun.js';
 import {
   resetCrucibleMetaForTests,
   saveCrucibleMeta,
+  loadCrucibleMeta, swarmResumeFor, useCrucibleMetaStorage,
 } from '../src/systems/survivalRecords.js';
 import { swarmElites } from '../src/systems/swarmElites.js';
 import { weapons } from '../src/systems/weapons.js';
@@ -197,7 +199,9 @@ test('chain_reactor: a real kill chains through nearest hostiles at most four li
   });
   const friend = { ...cohortBody(99, 5), team: 1, pos: { x: 2, z: 0 } };
   h.state.entities.set(friend.id, friend);
-  const router = createDamageRouter({ state: h.state, bus: h.bus, catalog: createCombatCatalog(), helpers: {} }, { schedule: () => {} });
+  const owner = Object.assign(Object.create(combat), { state: h.state, bus: h.bus, helpers: {} });
+  const router = createDamageRouter({ state: h.state, bus: h.bus, catalog: createCombatCatalog(), helpers: {} }, { schedule: () => {} },
+    { onKill: (target, killerId, lethal) => owner.kill(target, killerId, lethal) });
   h.helpers.routeCombatDamage = (call) => { h.routed.push(call); return router(call); };
   router({ attackerId: player.id, targetId: enemies[0].id,
     packet: scalarHitToDamagePacket({ damage: 100, damageType: 'explosive', source: { kind: 'test' } }),
@@ -209,6 +213,58 @@ test('chain_reactor: a real kill chains through nearest hostiles at most four li
   assert.equal(friend.hull, 100, 'friendly hulls are skipped');
   const cues = named(h, 'charge:detonated').filter((e) => e.payload.trigger === 'chain_reactor');
   assert.deepEqual(cues.map((e) => e.payload.pos.x), [40, 80, 120, 160]);
+});
+
+test('chain_reactor: deferred hits retain the four-link limit across ticks', () => {
+  const h = cardHarness('chain_reactor');
+  const player = { id: h.state.playerId, alive: true, type: 'ship', team: 1, pos: { x: -50, z: 0 }, data: {} };
+  h.state.entities.set(player.id, player);
+  const enemies = Array.from({ length: 7 }, (_, i) => {
+    const body = cohortBody(10 + i, 5);
+    Object.assign(body, { team: 3, pos: { x: i * 40, z: 0 }, hull: 20 });
+    body.data.ai = { huntPlayer: true };
+    h.state.entities.set(body.id, body);
+    return body;
+  });
+  const owner = Object.assign(Object.create(combat), { state: h.state, bus: h.bus, helpers: {} });
+  const router = createDamageRouter({ state: h.state, bus: h.bus, catalog: createCombatCatalog(), helpers: {} },
+    { schedule: () => {} }, { onKill: (target, killerId, lethal) => owner.kill(target, killerId, lethal) });
+  const pending = [];
+  h.helpers.routeCombatDamage = (call) => { h.routed.push(call); pending.push(call); };
+  router({ attackerId: player.id, targetId: enemies[0].id,
+    packet: scalarHitToDamagePacket({ damage: 100, damageType: 'explosive', source: { kind: 'test' } }),
+    origin: { kind: 'weapon', id: 'test' } });
+  while (pending.length) { h.state.tick += 1; router(pending.shift()); }
+  assert.deepEqual(h.routed.map((call) => call.origin.links), [1, 2, 3, 4]);
+  assert.deepEqual(enemies.map((e) => e.alive), [false, false, false, false, false, true, true]);
+});
+
+test('overclock: a saved active burst is cleared by resume', () => {
+  const bag = new Map();
+  const storage = { getItem: (key) => bag.get(key) ?? null, setItem: (key, value) => bag.set(key, String(value)),
+    removeItem: (key) => bag.delete(key) };
+  useCrucibleMetaStorage(storage);
+  const h = cardHarness('overclock');
+  h.state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: [] }];
+  h.state.player.activeShipIndex = 0;
+  h.state.simTime = 10;
+  killBody(h, cohortBody(101, 5));
+  assert.equal(h.state.run.telemetry.overclockUntil, 13);
+  survivalRun.init({ state: h.state, bus: h.bus, helpers: {}, registry: { get: () => null } });
+  survivalRun._writeSwarmResume(h.state.run);
+  const resume = swarmResumeFor(loadCrucibleMeta(storage), storage);
+  assert.equal(resume.run.telemetry.overclockUntil, 13, 'the checkpoint captured the active burst');
+  h.state.simTime = 0;
+  h.state.run = createRunState();
+  h.bus.emit('run:beginRequested', { kind: 'survival', ruleset: SWARM, seed: SEED, arenaId: ARENA, resume });
+  assert.equal(h.state.run.telemetry.overclockUntil, undefined);
+  const player = { id: h.state.playerId, alive: true, type: 'ship', team: 1, pos: { x: 0, z: 0 }, rot: 0, data: {} };
+  const sys = Object.assign(Object.create(weapons), { bus: h.bus, _emitProjectileVolley: () => {} });
+  const gun = { _cooldown: 0, _heat: 0, heat: 8, heatMax: 100, energyCost: 0, rof: 2 };
+  sys._serviceProjectileWeapon(player, gun, { heatPerShot: 8, heatMax: 100, rof: 2 }, true, 50, 1 / 60, h.state, 0, null);
+  assert.equal(gun._heat, 8, 'resumed fire has no burst');
+  survivalRun.destroy();
+  useCrucibleMetaStorage(null);
 });
 
 /* ---- ram_plate: the hull hits like the plated module --------------------------- */

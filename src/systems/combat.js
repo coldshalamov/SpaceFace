@@ -995,6 +995,7 @@ export const combat = {
     const shardsOwnKillBurst = massline2Flag('lootShards') && authoredRewardEligible && targetHostileToPlayer;
     bus.emit('entity:killed', {
       id: t.id, killerId, type: t.type, pos: { x: t.pos.x, z: t.pos.z },
+      provenance: lethal?.origin ? { ...lethal.origin, actorId: killerId } : null,
       // Keep the death footprint when the worker retires the hull before presentation draws it.
       mass: t.mass, radius: t.radius, capital: !!t.capital,
       // bountyCr is the CAMPAIGN payout figure and drives the "+N CR" kill toast. A Survival

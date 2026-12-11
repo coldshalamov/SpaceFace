@@ -524,7 +524,7 @@ export const swarmElites = {
     this._scanIn = 0;
     this._affixOrdinal = 0;
     this._affixStampedWaves = new Set();
-    this._reactorDepth = 0;
+    if (this.state?.run?.telemetry) delete this.state.run.telemetry.overclockUntil;
     this._scavengerKills = 0;
     this._ramAt = new Map();
     if (this._deathLedger) this._deathLedger.clear();
@@ -712,9 +712,11 @@ export const swarmElites = {
 
     if (playerKill && this._deathLedger && !this._deathLedger.claim(victim)) return;
 
-    // Chain Reactor follows synchronous kill receipts, bounded per original kill.
-    if (playerKill && swarmRunRank(run, SWARM_CHAIN_REACTOR_ID) > 0 && this._reactorDepth < SWARM_CHAIN_REACTOR_DEPTH) {
-      this._chainReactor(victim, player, run);
+    // The lethal origin keeps the chain bounded even when combat defers a hit.
+    const origin = payload.provenance;
+    const links = origin?.kind === 'chain_reactor' ? (Number(origin.links) || 0) : 0;
+    if (playerKill && swarmRunRank(run, SWARM_CHAIN_REACTOR_ID) > 0 && links < SWARM_CHAIN_REACTOR_DEPTH) {
+      this._chainReactor(victim, player, run, links + 1);
     }
     // Scavenger — every Nth player kill drops a bonus chip through the run wallet's own mint.
     if (playerKill && runOwnsReward(victim) && runHasPerk(run, 'scavenger')) {
@@ -747,7 +749,7 @@ export const swarmElites = {
     if (runOwnsReward(victim) && data && bodyHasAffix(data, 'splitter')) this._split(victim, run);
   },
 
-  _chainReactor(victim, player, run) {
+  _chainReactor(victim, player, run, links) {
     const route = this.helpers?.routeCombatDamage;
     if (!victim.pos || !player || typeof route !== 'function' || !this.state.entities) return;
     let target = null;
@@ -772,13 +774,8 @@ export const swarmElites = {
     this._emit('charge:detonated', { pos, radius: SWARM_AFFIX_BLAST_RADIUS, hits: [target.id],
       shoves: [], trigger: 'chain_reactor', hostId: victim.id });
     this._emit('swarm:perkTrigger', { perkId: 'chain_reactor', wave: run.wave });
-    this._reactorDepth += 1;
-    try {
-      route.call(this.helpers, { attackerId: this.state.playerId, targetId: target.id, packet,
-        origin: { kind: 'chain_reactor', id: victim.id } });
-    } finally {
-      this._reactorDepth -= 1;
-    }
+    route.call(this.helpers, { attackerId: this.state.playerId, targetId: target.id, packet,
+      origin: { kind: 'chain_reactor', id: victim.id, links } });
   },
 
   /**
