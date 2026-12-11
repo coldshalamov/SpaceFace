@@ -17,7 +17,7 @@ import { economy } from '../src/systems/economy.js';
 import { missions } from '../src/systems/missions.js';
 import { fragileCargo } from '../src/systems/fragileCargo.js';
 import { ADVENTURE_EPISODES } from '../src/data/adventureEpisodes.js';
-import { episodeRingMarkers } from '../src/ui/map/mapRouteRibbon.js';
+import { episodeRingMarkers } from '../src/ui/chart/chartObjective.js';
 import { resolveEpisodeGoal } from '../src/ui/map/mapNavContext.js';
 import { episodeObjectiveSource, objectiveMarkerLine, objectiveTravelReadout } from '../src/ui/hud.js';
 import { galaxyMapScreen } from '../src/ui/galaxyMap.js';

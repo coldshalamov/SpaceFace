@@ -11,7 +11,7 @@ import {
   ROUTE_BASE_FUEL,
   ROUTE_GATE_CHARGE,
 } from '../src/systems/routePlanner.js';
-import { resolveRouteRibbon } from '../src/ui/map/mapRouteRibbon.js';
+import { resolveRouteRibbon } from '../src/ui/chart/chartObjective.js';
 
 const SEED = 4242;
 const BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));

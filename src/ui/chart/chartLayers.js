@@ -5,7 +5,9 @@
 // band id); each layer appears at its minimum band and stays visible at every
 // closer band, cumulative like the model's tile bands (chartLod.js):
 //
-//   terrain          sector basins, lanes, faction fronts      system +
+//   terrain          sector basins, lanes                       system +
+//   contamination    surveyed contamination (clean/traces/heavy) system +
+//   faction fronts   border posts where holders meet            system +
 //   rock fields      rock-field outlines, individual rocks     mid + / local +
 //   stations         stations and gates (named as you zoom in) system +
 //   hazards          hazard zones                              mid +
@@ -44,6 +46,7 @@ import {
   classifyContactGlyph,
   contactStanceFor,
 } from '../map/tacticalMapGrammar.js';
+import { CHART_CONTAMINATION_LAYER, CHART_FACTION_FRONT_LAYER } from './chartObjective.js';
 
 const finite = (v, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
 
@@ -187,18 +190,21 @@ export const CHART_LAYERS = Object.freeze([
     label: 'Terrain',
     meaning: 'The shape of the place: sector basins, the lanes between them, and where holders meet.',
     minBand: 'system',
-    kinds: ['sector', 'lane', 'front'],
+    kinds: ['sector', 'lane'],
     legend: [
       { markKind: 'sector', label: 'Sector', meaning: 'A named region of space; its holder’s hue pools inside the rim.', svg: svgMark('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/>') },
       { markKind: 'lane', label: 'Lane', meaning: 'A travelled route between neighbouring sectors.', svg: svgMark('<path d="M4 19 L10 12 L15 15 L20 5"/><circle cx="4" cy="19" r="1.8"/><circle cx="20" cy="5" r="1.8"/>') },
-      { markKind: 'front', label: 'Faction front', meaning: 'Where a lane crosses from one holder to another — expect trouble there.', svg: svgMark('<circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="7.5" stroke-dasharray="3 3"/>') },
     ],
     marks(model, band, _camera, opts) {
-      return featureMarks(this, (f) => (f.kind === 'sector' || f.kind === 'lane' || f.kind === 'front' ? f.kind : null), model, band, opts, (f) => ({
+      return featureMarks(this, (f) => (f.kind === 'sector' || f.kind === 'lane' ? f.kind : null), model, band, opts, (f) => ({
         showLabel: f.kind === 'sector',
       }));
     },
   }),
+  // Contamination and faction fronts (chartObjective.js): surveyed-sector tint and
+  // the border post where a lane crosses between holders, on this same table.
+  CHART_CONTAMINATION_LAYER,
+  CHART_FACTION_FRONT_LAYER,
   defineLayer({
     id: 'rock-fields',
     label: 'Rock fields',

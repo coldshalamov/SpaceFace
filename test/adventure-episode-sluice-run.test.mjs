@@ -25,7 +25,7 @@ import { normalizeFirstHourMissionRows } from '../src/systems/missions.js';
 import {
   episodeBoardPresentation, episodeDossierHtml, episodeIdOfOffer,
 } from '../src/ui/station/screens/contracts.js';
-import { episodeRingMarkers } from '../src/ui/map/mapRouteRibbon.js';
+import { episodeRingMarkers } from '../src/ui/chart/chartObjective.js';
 
 const HELIOS = { id: 'station_helios', sectorId: 'sector_helios_prime' };
 

@@ -10,12 +10,12 @@ import { playerBearingLetter } from '../core/playerCompass.js';
 import { stationServiceGaps } from './dockArrival.js';
 import { factionBerthStatusLine } from './dockArrival.js';
 import { navigationFrameHtml } from './views/navigationFrame.js';
-import { CSS } from './views/navigationStyles.js';
+import { CSS } from './views/navigationStyles.js';
 import { getPromptDevice } from './bindings.js';
 import { bindMapMarkup, MAP_CONTROLS, mapControlAttrs, mapControlLabel, chartKeyAction, chartPadActions } from './chart/chartInput.js';
 import { MAP_WORKBENCH_CSS } from './map/mapWorkbenchCss.js';
 import { chartContactRead } from './map/contactVisibility.js';
-import { chartObjectiveLinePoints } from './map/chartObjectiveLine.js';
+import { chartObjectiveRoute, chartOpenFit, contaminationMarkFor, factionFrontFor } from './chart/chartObjective.js';
 import { createAtlasRelief } from './map/atlasRelief.js';
 import { createRockFieldPainter } from './map/rockFieldRegion.js';
 import { createHoloField } from './map/holoField.js';
@@ -128,9 +128,9 @@ import { bestKnownSellAtStations, knownStationQuotes, AGE_HOLLOW_S } from './mar
 import { ChartWorldModel, projectTrack } from './chart/chartWorldModel.js';
 import { buildTradeLanesModel as buildCargoDeckTradeLanesModel } from './navigation/cargoDeck.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
-import { computePreviewRoute as computePreviewRouteFromSectors, formatRoutePlanCost } from './map/routePreview.js';
+import { computePreviewRoute as computePreviewRouteFromSectors, formatRoutePlanCost } from './chart/chartObjective.js';
 
-export { formatRoutePlanCost } from './map/routePreview.js';
+export { formatRoutePlanCost } from './chart/chartObjective.js';
 
 export { buildCargoDeckTradeLanesModel as buildTradeLanesModel };
 // Wave 2 — the chart's camera and its always-present navigation readout, both pure modules.
@@ -171,7 +171,7 @@ import {
   RIBBON_LEG_STATE,
   RIBBON_ACTION_IDS,
   formatDurationS,
-} from './map/mapRouteRibbon.js';
+} from './chart/chartObjective.js';
 import { counted, pluralWord } from './numberFormat.js';
 import { createJournalStrip } from './kit/journalStrip.js';
 import { flightObjectiveWords } from './hud.js';
@@ -4578,7 +4578,31 @@ export const galaxyMapScreen = {
     const preset = framePreset(level, { playerGlobal, sectorId: sid, focusGlobal });
     const referralSectors = view?.openIntent?.source === 'station-bar:ceres-arrival' && view.openTarget?.kind === 'sector'
       ? [sid, view.openTarget.sectorId] : undefined;
-    const known = level === 'galaxy' ? this._galaxyFrame(referralSectors) : null;
+    // A plain open (the chart key, a station door — no pos/mission/station/sector named)
+    // frames the ship and the live objective together (chartObjective.js's open fit):
+    // at galaxy level both sector origins fitted to the clear field, in-sector the
+    // ship fix and the objective fix fitted inside the system span. Explicit intent
+    // keeps the framing applyMapOpenIntentToView already chose, above.
+    const openIntent = view?.openIntent || null;
+    const plainOpen = !(openIntent && (
+      (openIntent.pos && Number.isFinite(openIntent.pos.x) && Number.isFinite(openIntent.pos.z))
+      || openIntent.missionId != null || openIntent.stationId != null || openIntent.sectorId != null
+      || openIntent.selectionTarget != null || openIntent.source === 'station-bar:ceres-arrival'));
+    let known = null;
+    if (level === 'galaxy') {
+      const goal = plainOpen && state ? activeMapGoal(state) : null;
+      known = referralSectors
+        ? this._galaxyFrame(referralSectors)
+        : (goal && goal.sectorId && goal.sectorId !== sid
+          ? this._galaxyFrame([sid, goal.sectorId])
+          : this._galaxyFrame());
+    } else if (plainOpen && state) {
+      const fallback = chartOpenObjectiveFallback(state);
+      const fit = fallback && fallback.pos
+        ? chartOpenFit({ ship: playerGlobal, objective: fallback.pos, maxSpanWU: LEVEL_SYSTEM_AT_SPAN_WU })
+        : null;
+      if (fit) known = fit;
+    }
     const sector = level === 'system' ? this._systemSpan() : null;
     this._camera = createMapCamera({
       focusGlobal: known ? known.focusGlobal : (focusGlobal || preset.focusGlobal),
@@ -5280,18 +5304,18 @@ export const galaxyMapScreen = {
     const clearSearchResults = () => {
       this._searchResultsList = [];
       this._searchSelectedIdx = 0;
-        const device = getPromptDevice();
-        const keys = device === 'gamepad' ? ['Left stick', 'Triggers', 'D-pad + A', '']
-          : device === 'touch' ? ['Drag', 'Pinch', 'Tap', 'Double-tap']
-          : ['Drag / arrows', 'Wheel / + −', 'Click / Tab + Enter', 'Double-click'];
-        const rows = hintsPanel.querySelectorAll('.gm-hint-row');
-        for (let i = 0; i < rows.length; i++) {
-          rows[i].hidden = device !== 'kbm' && i >= 4;
-          if (i < 4) {
-            const key = rows[i].querySelector('kbd');
-            if (key) key.textContent = keys[i];
-          }
-        }
+        const device = getPromptDevice();
+        const keys = device === 'gamepad' ? ['Left stick', 'Triggers', 'D-pad + A', '']
+          : device === 'touch' ? ['Drag', 'Pinch', 'Tap', 'Double-tap']
+          : ['Drag / arrows', 'Wheel / + −', 'Click / Tab + Enter', 'Double-click'];
+        const rows = hintsPanel.querySelectorAll('.gm-hint-row');
+        for (let i = 0; i < rows.length; i++) {
+          rows[i].hidden = device !== 'kbm' && i >= 4;
+          if (i < 4) {
+            const key = rows[i].querySelector('kbd');
+            if (key) key.textContent = keys[i];
+          }
+        }
       this._searchResultsQuery = null;
     };
     // A result row is eligible to commit only while the list it came from is the live, painted
@@ -8986,30 +9010,6 @@ _onMouseDown(ev) {
    * empty space becomes the same gesture after a moment (a hold ring fills under the pointer), so
    * dragging the table still pans it.
    */
-  _onPointerDown(ev) {
-    if (!ev || ev.button !== 0 || ev.isPrimary === false) return;
-    if (this._hub) this._hub.closeAll();
-    const rect = this._canvas.getBoundingClientRect();
-    const x = ev.clientX - rect.left;
-    const y = ev.clientY - rect.top;
-    this._panEnded = false;
-    this._lineGesture = false;
-    if (this._isYouAt(x, y)) {
-      this._beginLine(x, y, ev);
-      return;
-    }
-    this._onMouseDown(ev);
-    this._hold = { x, y, t0: this._nowMs(), pointerId: ev.pointerId };
-    this._wake();
-  },
-
-  _isYouAt(x, y) {
-    const you = this._youScreen;
-    if (you && Math.hypot(x - you.x, y - you.y) <= 24) return true;
-    if (this._activeLevel() === 'galaxy' && this._galaxyScreen) {
-      const state = this._ctx && this._ctx.state;
-      const here = state ? currentSectorId(state) : null;
-      const node = here ? this._galaxyScreen.get(here) : null;
   _chartAction(action) {
     const type = action.type;
     if (type === 'pan' || type.startsWith('pan')) {
@@ -9093,6 +9093,30 @@ _onMouseDown(ev) {
     }
   },
 
+  _onPointerDown(ev) {
+    if (!ev || ev.button !== 0 || ev.isPrimary === false) return;
+    if (this._hub) this._hub.closeAll();
+    const rect = this._canvas.getBoundingClientRect();
+    const x = ev.clientX - rect.left;
+    const y = ev.clientY - rect.top;
+    this._panEnded = false;
+    this._lineGesture = false;
+    if (this._isYouAt(x, y)) {
+      this._beginLine(x, y, ev);
+      return;
+    }
+    this._onMouseDown(ev);
+    this._hold = { x, y, t0: this._nowMs(), pointerId: ev.pointerId };
+    this._wake();
+  },
+
+  _isYouAt(x, y) {
+    const you = this._youScreen;
+    if (you && Math.hypot(x - you.x, y - you.y) <= 24) return true;
+    if (this._activeLevel() === 'galaxy' && this._galaxyScreen) {
+      const state = this._ctx && this._ctx.state;
+      const here = state ? currentSectorId(state) : null;
+      const node = here ? this._galaxyScreen.get(here) : null;
       if (node && Math.hypot(x - node.x, y - node.y) <= Math.max(18, (this._galaxyTokenR || 20) * 0.8)) return true;
     }
     return false;
@@ -10320,18 +10344,9 @@ _draw() {
       for (const n of groundNodes) {
         if (!groundColours.has(n.ownerId)) groundColours.set(n.ownerId, dominionColours(n.ownerId, n.color));
       }
-      const fronts = new Map();
-      for (const pairKey of Object.keys(CONTESTED_SECTOR_BY_PAIR)) {
-        const rec = state.conflicts && state.conflicts[pairKey];
-        const tension = Number(rec && rec.tension) || 0;
-        const stance = String(rec && rec.state || 'cold').toLowerCase();
-        if (stance === 'war' || tension >= 75) fronts.set(pairKey, 'war');
-        else if (stance === 'tense' || tension >= 40) fronts.set(pairKey, 'tense');
-      }
-      frontOf = (ownerA, ownerB) => {
-        if (!ownerA || !ownerB) return null;
-        return fronts.get(ownerA < ownerB ? `${ownerA}:${ownerB}` : `${ownerB}:${ownerA}`) || null;
-      };
+      // The faction-front read (war / tense per holder pair) lives with the chart's
+      // front layer in chartObjective.js; this draw only asks it per lane.
+      frontOf = (ownerA, ownerB) => factionFrontFor(state, ownerA, ownerB);
     } catch (_) { groundColours = new Map(); groundNodeById = new Map(); }
 
     g.save();
@@ -10502,16 +10517,25 @@ _draw() {
     // The line being laid (or the course a focused target would take): the same beam, previewed.
     this._drawGalaxyPreview(g, state, screenOf, { reduced, animT });
 
-    // The way to a tracked off-sector objective when nothing is plotted to it: one straight
-    // dashed line from the ship to the goal sector. Static dashes (2 px, 6 on / 6 off —
-    // the routeBeam copy spec), so reduced motion needs no special case. A plotted course
-    // (the Hand beam above) or a line being laid already shows the way, and in-sector
-    // ship→waypoint beams live in the system/local draws, so none of those is doubled here.
+    // The way to a tracked off-sector objective when nothing is plotted to it: one dashed
+    // route from the ship through the sectors the autopilot would fly (the planner
+    // preview's chain, the same source the Hand preview above uses) to the goal sector —
+    // straight ship→goal only when no charted path exists yet. Static dashes (2 px,
+    // 6 on / 6 off — the routeBeam copy spec), so reduced motion needs no special case:
+    // the line never animates. A plotted course (the Hand beam above) or a line being
+    // laid already shows the way, and in-sector ship→waypoint beams live in the
+    // system/local draws, so none of those is doubled here.
     {
-      const objectivePts = chartObjectiveLinePoints({
-        goal: activeMapGoal(state),
-        currentSectorId: currentSectorId(state),
+      const goal = activeMapGoal(state);
+      const here = currentSectorId(state);
+      const previewPlan = goal && goal.sectorId && goal.sectorId !== here && this._layers.route
+        ? this._previewPathTo(goal.sectorId) : null;
+      const objectiveRoute = chartObjectiveRoute({
+        goal,
+        currentSectorId: here,
         route,
+        routeSectorIds: previewPlan && previewPlan.ids,
+        routePlan: previewPlan && previewPlan.route,
         routeLayer: this._layers.route,
         missionLayer: this._layers.mission,
         layingLine: !!this._line,
@@ -10519,6 +10543,7 @@ _draw() {
           ? { x: sx(model.player.drawPos.x), y: sy(model.player.drawPos.z) } : null,
         pointForSector: screenOf,
       });
+      const objectivePts = objectiveRoute && objectiveRoute.points;
       if (objectivePts && objectivePts.length > 1) {
         for (let i = 1; i < objectivePts.length; i += 1) {
           routeScreenSegs.push({ x1: objectivePts[i - 1].x, y1: objectivePts[i - 1].y, x2: objectivePts[i].x, y2: objectivePts[i].y });
@@ -10630,12 +10655,12 @@ _draw() {
       });
 
       // Surveyed contamination: a plain fill on the token itself (never a ring), only
-      // where the saved note exists — contaminationBand is null otherwise.
-      if (n.contaminationBand) {
+      // where the saved note exists — the contamination layer's read (chartObjective.js)
+      // is null otherwise, so unsurveyed space shows nothing here either.
+      const contaminationMark = contaminationMarkFor(state, n.id);
+      if (contaminationMark) {
         g.save();
-        g.fillStyle = n.contaminationBand === 'heavy' ? 'rgba(255, 77, 61, 0.34)'
-          : n.contaminationBand === 'traces' ? 'rgba(242, 185, 80, 0.26)'
-          : 'rgba(155, 216, 160, 0.20)';
+        g.fillStyle = contaminationMark.fill;
         g.beginPath(); g.arc(x, y, drawnR, 0, Math.PI * 2); g.fill();
         g.restore();
       }

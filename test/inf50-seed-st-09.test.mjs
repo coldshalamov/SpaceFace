@@ -5,7 +5,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { speakPlottedRouteTeach } from '../src/ui/hud.js';
-import { plottedRouteEngageTeach } from '../src/ui/map/mapRouteRibbon.js';
+import { plottedRouteEngageTeach } from '../src/ui/chart/chartObjective.js';
 import { promptLabel, setPromptDevice } from '../src/ui/bindings.js';
 
 function crossRoute() {

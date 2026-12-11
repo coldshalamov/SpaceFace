@@ -299,7 +299,7 @@ const {
   readRouteExecutorForMap,
   MAP_INSPECTOR_TAB_IDS,
 } = await import('../src/ui/galaxyMap.js');
-const { resolveRouteRibbon, RIBBON_ACTION_IDS } = await import('../src/ui/map/mapRouteRibbon.js');
+const { resolveRouteRibbon, RIBBON_ACTION_IDS } = await import('../src/ui/chart/chartObjective.js');
 const { ROUTE_EXECUTOR_STATUS } = await import('../src/systems/routeFollower.js');
 
 const MAP_SOURCE = readFileSync(new URL('../src/ui/galaxyMap.js', import.meta.url), 'utf8');

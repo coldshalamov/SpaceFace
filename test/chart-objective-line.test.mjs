@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { activeMapGoal, galaxyMapScreen } from '../src/ui/galaxyMap.js';
-import { chartObjectiveLinePoints } from '../src/ui/map/chartObjectiveLine.js';
+import { chartObjectiveLinePoints } from '../src/ui/chart/chartObjective.js';
 import { createSimulation } from '../src/core/sim.js';
 import { world } from '../src/systems/world.js';
 

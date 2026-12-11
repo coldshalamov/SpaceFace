@@ -28,7 +28,7 @@ import {
   episodeIdOfOffer,
   missionDossierHtml,
 } from '../src/ui/station/screens/contracts.js';
-import { episodeRingMarkers, resolveRouteRibbon } from '../src/ui/map/mapRouteRibbon.js';
+import { episodeRingMarkers, resolveRouteRibbon } from '../src/ui/chart/chartObjective.js';
 
 // A synthetic episode in the frozen record shape (the same fixture shape
 // test/adventure-episode-data.test.mjs proves against the validator), at a real authored site.

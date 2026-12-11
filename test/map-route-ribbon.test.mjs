@@ -21,7 +21,7 @@ import {
   RIBBON_HAZARD,
   RIBBON_ACTION_IDS,
   MAP_ROUTE_RIBBON_SCHEMA,
-} from '../src/ui/map/mapRouteRibbon.js';
+} from '../src/ui/chart/chartObjective.js';
 
 const HELIOS = 'sector_helios_prime';
 const CERES = 'sector_ceres_waypoint';

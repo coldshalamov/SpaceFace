@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computePreviewRoute, formatRoutePlanCost } from '../src/ui/map/routePreview.js';
+import { computePreviewRoute, formatRoutePlanCost } from '../src/ui/chart/chartObjective.js';
 
 test('route preview stays inside charted sectors except for the chosen endpoint', () => {
   const sectors = [

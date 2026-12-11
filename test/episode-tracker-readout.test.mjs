@@ -12,7 +12,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { economy } from '../src/systems/economy.js';
 import { missions } from '../src/systems/missions.js';
 import { fragileCargo } from '../src/systems/fragileCargo.js';
-import { episodeRingMarkers } from '../src/ui/map/mapRouteRibbon.js';
+import { episodeRingMarkers } from '../src/ui/chart/chartObjective.js';
 import { flightDestinationSurface, resolveFlightObjectiveCommand } from '../src/ui/hud.js';
 
 const HELIOS = 'sector_helios_prime';
