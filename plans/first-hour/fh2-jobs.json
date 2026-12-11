@@ -14718,7 +14718,13 @@
       "src/ui/radar.js",
       "src/ui/map/holoField.js",
       "src/ui/galaxyMap.js",
-      "src/ui/gameGraphModules.js"
+      "src/ui/gameGraphModules.js",
+      "test/contact-hail-glyph.test.mjs",
+      "test/demo-hud-3.test.mjs",
+      "test/hud-polish-1-motion.test.mjs",
+      "test/hud-text-floor-elements.test.mjs",
+      "test/maps-1-minimap.test.mjs",
+      "test/swarm-hud-2.test.mjs"
     ],
     "playerValue": 5,
     "dependsOn": [
