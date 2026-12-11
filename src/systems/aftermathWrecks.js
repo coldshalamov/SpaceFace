@@ -2004,6 +2004,8 @@ export const aftermathWrecks = {
     const bound = this._resolveBoundWreck(marker.markerId);
     if (bound && bound.alive !== false) return bound;
     if (this._cinderBodyDeferred(marker)) return null;
+    // Other kills may have queued bodies since the admission check at kill time.
+    if (isArenaWreckSectorId(marker.sectorId)) this._enforceArenaWreckCap(marker.sectorId);
     const entity = this.helpers.spawnEntity(this._specForMarker(marker, { atKill: true }));
     if (!entity) return null;
     if (run && entity.data) {

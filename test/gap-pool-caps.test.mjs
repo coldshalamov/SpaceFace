@@ -34,6 +34,7 @@ import {
 } from '../src/systems/hullFracture.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
+import { core } from '../src/core/coreSystem.js';
 
 const DT = 1 / 60;
 const ARENA = 'helios_core';
@@ -49,6 +50,8 @@ function boot(seed = 4242, ruleset = 'swarm') {
     on: raw.on.bind(raw),
     off: raw.off.bind(raw),
     once: raw.once.bind(raw),
+    queue: raw.queue.bind(raw),
+    flush: raw.flush.bind(raw),
     emit(event, payload) {
       emitted.push({ event, payload });
       raw.emit(event, payload);
@@ -134,6 +137,29 @@ function boundWrecks(h) {
 
 import { POOL_CAPS, checkPoolCaps } from '../src/core/poolCaps.js';
 import { uniqueLootAbilities } from '../src/systems/uniqueLootAbilities.js';
+
+test('simultaneous arena kills stay capped as the real deferred spawn queue drains', () => {
+  const h = boot();
+  const coreHelpers = {};
+  core.init({ state: h.state, bus: h.bus, helpers: coreHelpers, registry: null });
+  h.helpers.deferEntitySpawnJob = coreHelpers.deferEntitySpawnJob;
+  const count = POOL_CAPS.wrecks.cap + 4;
+  for (let i = 0; i < count; i++) {
+    const victim = h.helpers.spawnEntity({ type: 'ship', team: 2,
+      pos: { x: i * 50, z: 50 }, vel: { x: 0, z: 0 }, radius: 12,
+      mass: 16, hull: 40, hullMax: 40, data: { defId: 'ship_wasp', shipClass: 'wasp' } });
+    killByGunfire(h, victim);
+  }
+  assert.equal(coreHelpers.pendingEntitySpawnJobs(), count);
+  assert.equal(boundWrecks(h).length, 0);
+  while (coreHelpers.pendingEntitySpawnJobs()) {
+    h.state.tick++;
+    core.lifetimeSweep(DT, h.state);
+    assert.ok(boundWrecks(h).length <= POOL_CAPS.wrecks.cap);
+  }
+  assert.equal(boundWrecks(h).length, POOL_CAPS.wrecks.cap);
+  assert.equal(arenaMarkers(h).length, count, 'retired bodies keep their markers');
+});
 
 test('live arena kills and projectile splits stay capped over 60000 ticks', () => {
   const h = boot();
