@@ -18,12 +18,22 @@
 // Findings vocabulary (each names the player-visible failure):
 //   text-occluded     a text node whose sampled points are covered by a painted element
 //   control-occluded  an interactive element whose centre is covered (unclickable / unreadable)
-//   text-clipped      text wider/taller than its own non-scrolling box
+//   text-clipped      text wider/taller than its own non-scrolling box with no full-text path
+//                     (kit rule: an ellipsis alone never passes — the full text must be one
+//                     hover title, focus-expand clamp or aria label away)
 //   text-overlap      two text-bearing elements occupying the same pixels, neither containing
 //                     the other — the "overlapping text" report, measured not inferred
 //   hover-buried      a hover revealed element that is not topmost at its own centre —
 //                     the "tooltip under the box" report
 //   hover-offscreen   a hover revealed element drawn outside the viewport
+//   child-overflow    an in-flow child box wider/taller than the parent that holds it
+//   control-overlap   two interactive boxes occupying the same pixels
+//   control-too-small an interactive box under 44px in a dimension on a touch size
+//
+// The last four rules are the layout kit's contract (fh2-d-layout-kit-check): `layoutProbe`
+// measures plain boxes and `judgeKitLayout` below judges them, so the kit check
+// (scripts/check-ui-layout.mjs), the bench audit (scripts/lib/uiBenchAudit.mjs) and the unit
+// tests all apply one rule set instead of three copies of it.
 
 // ---------------------------------------------------------------------------------------------
 // Pure geometry/classification helpers (importable for tests)
@@ -58,6 +68,177 @@ export function summarizeFindings(findings) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The layout kit check (fh2-d-layout-kit-check): four rules over measured boxes at every
+// shown size. Pure judgement — `layoutProbe` supplies the boxes, tests and the bench audit
+// supply fixture boxes of the same shape:
+//
+//   { key, parentKey, path, rect:{left,top,right,bottom}, parentRect, parentPath,
+//     position, scrollable, interactive, label, inputType,
+//     text, textClipped, fullTextPath, clipDetail }
+// ---------------------------------------------------------------------------------------------
+
+/** The sizes a screen is shown at: the three desktop windows plus the 390x844 phone. */
+export const SHOW_SIZES = Object.freeze([
+  Object.freeze({ width: 1280, height: 720 }),
+  Object.freeze({ width: 1920, height: 1080 }),
+  Object.freeze({ width: 2560, height: 1440 }),
+  Object.freeze({ width: 390, height: 844, touch: true }),
+]);
+
+/** The smallest touch target, in CSS pixels, on a touch size. */
+export const MIN_TOUCH_PX = 44;
+
+/** Native indicators whose labelled row is the touch target; their own box is never 44px. */
+const TOUCH_EXEMPT_INPUT_TYPES = new Set(['checkbox', 'radio', 'range', 'file', 'hidden', 'color']);
+
+function normText(value) {
+  return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Does the full text survive clipping somewhere a player can reach it? One of:
+ * a hover title carrying the whole text, a kit clamp whose focus expands it, or an aria
+ * label/description carrying the whole text. An ellipsis on its own is NOT a path.
+ */
+export function hasFullTextPath(info = {}) {
+  const full = normText(info.text);
+  if (!full) return false;
+  const title = normText(info.title);
+  if (title && (title === full || title.includes(full))) return true;
+  const ariaLabel = normText(info.ariaLabel);
+  if (ariaLabel && (ariaLabel === full || ariaLabel.includes(full))) return true;
+  const ariaDescription = normText(info.ariaDescription);
+  if (ariaDescription && (ariaDescription === full || ariaDescription.includes(full))) return true;
+  return info.clampFocus === true;
+}
+
+function boxRect(box) {
+  const r = box && box.rect;
+  if (!r) return null;
+  const left = Number(r.left), top = Number(r.top);
+  const right = r.right != null ? Number(r.right) : left + Number(r.width || 0);
+  const bottom = r.bottom != null ? Number(r.bottom) : top + Number(r.height || 0);
+  if (![left, top, right, bottom].every(Number.isFinite)) return null;
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
+function rectOutOf(r) {
+  return r ? { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } : null;
+}
+
+function fmtPx(value) {
+  return String(Math.round(Number(value) * 10) / 10);
+}
+
+/**
+ * Judge measured boxes against the kit's four rules. `touch: true` switches on the 44px
+ * rule (a phone-sized context). Returns findings in the probe vocabulary; the caller
+ * dedupes/caps with `dedupeFindings`. Exemptions, each a deliberate layout choice a player
+ * can still use: children in a scrollable ancestor (reachable by scrolling), absolutely
+ * positioned boxes (placement judged by occlusion/off-viewport instead of parent fit),
+ * and native checkbox/radio/range/file/hidden/color inputs on touch (their labelled row
+ * is the target). Parent-fit tolerance is 4px: inline boxes ride a few pixels past their
+ * line box on font metrics alone (the bench audit's clip verdict uses the same 4px).
+ */
+export function judgeKitLayout({ boxes = [], touch = false, surfaceId = null } = {}) {
+  const findings = [];
+  const measured = [];
+  for (const box of boxes || []) {
+    const rect = boxRect(box);
+    if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+    measured.push({ box, rect, parentRect: boxRect({ rect: box.parentRect }) });
+  }
+  const byKey = new Map();
+  for (const entry of measured) {
+    const key = entry.box.key != null ? entry.box.key : entry.box.path;
+    if (key != null) byKey.set(key, entry);
+  }
+  const keyOf = (box) => (box.key != null ? box.key : box.path);
+  const isAncestorKey = (maybeAncestorKey, box) => {
+    let cur = box;
+    const guard = new Set();
+    while (cur && cur.parentKey != null && !guard.has(keyOf(cur))) {
+      guard.add(keyOf(cur));
+      if (cur.parentKey === maybeAncestorKey) return true;
+      cur = byKey.get(cur.parentKey)?.box;
+    }
+    return false;
+  };
+  const labelOf = (entry) => {
+    const label = normText(entry.box.label || entry.box.text || '');
+    return label ? ` "${label.slice(0, 40)}"` : '';
+  };
+
+  for (const { box, rect, parentRect } of measured) {
+    const victim = `${box.path || '(box)'}${labelOf({ box })}`;
+    // Rule 1: no in-flow child box exceeds its parent.
+    if (parentRect && !box.scrollable && box.position !== 'absolute' && box.position !== 'fixed') {
+      const excess = {
+        left: parentRect.left - rect.left,
+        right: rect.right - parentRect.right,
+        top: parentRect.top - rect.top,
+        bottom: rect.bottom - parentRect.bottom,
+      };
+      const worst = Math.max(excess.left, excess.right, excess.top, excess.bottom);
+      if (worst > 4) {
+        const sides = Object.entries(excess).filter(([, v]) => v > 4)
+          .map(([side, v]) => `${side} by ${fmtPx(v)}px`).join(', ');
+        findings.push({
+          rule: 'child-overflow',
+          victim,
+          occluder: box.parentPath || null,
+          detail: `box ${fmtPx(rect.width)}x${fmtPx(rect.height)} exceeds parent ${box.parentPath || '(parent)'}: ${sides}`,
+          victimRect: rectOutOf(rect),
+          occluderRect: rectOutOf(parentRect),
+        });
+      }
+    }
+    // Rule 3: no clipped text without a full-text path.
+    if (box.textClipped && !box.fullTextPath && !hasFullTextPath(box)) {
+      findings.push({
+        rule: 'text-clipped',
+        victim,
+        detail: `text clipped by its box with no full-text path (hover title, focus-expand clamp or aria label)${box.clipDetail ? ` — ${box.clipDetail}` : ''}${surfaceId ? ` on ${surfaceId}` : ''}`,
+        victimRect: rectOutOf(rect),
+      });
+    }
+    // Rule 4: every control at least 44px on touch.
+    if (touch && box.interactive && !TOUCH_EXEMPT_INPUT_TYPES.has(String(box.inputType || '').toLowerCase())) {
+      if (rect.width < MIN_TOUCH_PX || rect.height < MIN_TOUCH_PX) {
+        findings.push({
+          rule: 'control-too-small',
+          victim,
+          detail: `box ${fmtPx(rect.width)}x${fmtPx(rect.height)}px, needs ${MIN_TOUCH_PX}px on touch`,
+          victimRect: rectOutOf(rect),
+        });
+      }
+    }
+  }
+
+  // Rule 2: no two interactive boxes overlap.
+  const controls = measured.filter((entry) => entry.box.interactive);
+  for (let i = 0; i < controls.length; i += 1) {
+    for (let j = i + 1; j < controls.length; j += 1) {
+      const a = controls[i], b = controls[j];
+      if (keyOf(a.box) != null && keyOf(a.box) === keyOf(b.box)) continue;
+      if (isAncestorKey(keyOf(a.box), b.box) || isAncestorKey(keyOf(b.box), a.box)) continue;
+      const w = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+      const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
+      if (w <= 1 || h <= 1) continue;
+      findings.push({
+        rule: 'control-overlap',
+        victim: `${a.box.path || '(control)'}${labelOf(a)}`,
+        occluder: `${b.box.path || '(control)'}${labelOf(b)}`,
+        detail: `overlap ${fmtPx(w)}x${fmtPx(h)}px (${fmtPx(w * h)}px²)`,
+        victimRect: rectOutOf(a.rect),
+        occluderRect: rectOutOf(b.rect),
+      });
+    }
+  }
+  return findings;
+}
+
+// ---------------------------------------------------------------------------------------------
 // The browser probe. SELF-CONTAINED and READ-ONLY — no imports, no closures, no game calls.
 // ---------------------------------------------------------------------------------------------
 
@@ -72,6 +253,7 @@ export function layoutProbe(arg) {
     rootSelector: null,
     found: false,
     findings: [],
+    kitBoxes: [],
     nodesSeen: 0,
     textNodesSeen: 0,
     controlsSeen: 0,
@@ -152,6 +334,27 @@ export function layoutProbe(arg) {
       if (child.nodeType === 3) text += child.nodeValue;
     }
     return text.replace(/\s+/g, ' ').trim();
+  }
+  // Mirror of the pure `hasFullTextPath` in this file's Node half (the probe cannot import
+  // it): hover title carrying the whole text (on the node or an ancestor), a kit clamp
+  // whose :focus expands it, or an aria label/description on the node carrying it all.
+  function fullTextPathFor(node, text) {
+    const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
+    const full = norm(text);
+    if (!full) return false;
+    for (let cur = node; cur && cur.nodeType === 1; cur = cur.parentElement) {
+      const title = norm(cur.getAttribute && cur.getAttribute('title'));
+      if (title && (title === full || title.indexOf(full) !== -1)) return true;
+      if (cur === node) {
+        const ariaLabel = norm(cur.getAttribute && cur.getAttribute('aria-label'));
+        if (ariaLabel && (ariaLabel === full || ariaLabel.indexOf(full) !== -1)) return true;
+        const ariaDesc = norm(cur.getAttribute && cur.getAttribute('aria-description'));
+        if (ariaDesc && (ariaDesc === full || ariaDesc.indexOf(full) !== -1)) return true;
+        if (cur.getAttribute && cur.getAttribute('data-k-clamp') !== null
+          && cur.classList && cur.classList.contains('k-clamp')) return true;
+      }
+    }
+    return false;
   }
   // Glyph-level truth: Range.getClientRects on each direct text child gives the boxes the
   // letters actually paint. A full-width h1 whose glyphs sit in the first 150 px is measured
@@ -358,10 +561,17 @@ export function layoutProbe(arg) {
   out.found = true;
 
   const all = [root].concat(Array.prototype.slice.call(root.querySelectorAll('*')));
+  const nodeIndex = new Map(all.map((node, index) => [node, index]));
   const viewport = { w: window.innerWidth, h: window.innerHeight };
   const textNodes = [];
   const controlSel = 'button, a[href], input, select, textarea, [role="button"], [role="link"],'
     + ' [role="tab"], [tabindex]:not([tabindex="-1"])';
+  const plainRect = (r) => (r ? {
+    left: Math.round(r.left), top: Math.round(r.top),
+    right: Math.round(r.right), bottom: Math.round(r.bottom),
+    width: Math.round(r.width != null ? r.width : r.right - r.left),
+    height: Math.round(r.height != null ? r.height : r.bottom - r.top),
+  } : null);
 
   for (const node of all) {
     if (!visible(node)) continue;
@@ -390,6 +600,28 @@ export function layoutProbe(arg) {
       continue;
     }
 
+    // Kit box for `judgeKitLayout` (Node side): plain geometry + the facts the four rules
+    // judge. SVG-internal nodes are decoration inside their <svg> box, not layout children.
+    const inSvg = !!(node.namespaceURI && node.namespaceURI.indexOf('svg') !== -1 && node.tagName !== 'svg');
+    const parent = node.parentElement;
+    const kitBox = inSvg ? null : {
+      key: nodeIndex.get(node),
+      parentKey: parent && nodeIndex.has(parent) ? nodeIndex.get(parent) : -1,
+      path: cssPath(node),
+      rect: plainRect(rect),
+      parentRect: parent ? plainRect(parent.getBoundingClientRect()) : null,
+      parentPath: parent ? cssPath(parent) : null,
+      position: style.position || 'static',
+      scrollable,
+      interactive: !!(node.matches && node.matches(controlSel) && style.pointerEvents !== 'none'),
+      label: (text || (node.getAttribute && node.getAttribute('aria-label')) || '').slice(0, 40),
+      inputType: node.tagName === 'INPUT' ? String(node.type || 'text').toLowerCase() : null,
+      text,
+      textClipped: false,
+      fullTextPath: false,
+      clipDetail: null,
+    };
+
     if (text) {
       out.textNodesSeen += 1;
       // The node's own box clips its text when it clips overflow: Range.getClientRects returns
@@ -405,24 +637,20 @@ export function layoutProbe(arg) {
       if (!glyphRects.length) glyphRects = [paint];
       textNodes.push({ node, rects: glyphRects, text });
 
-      // text-clipped: the node's own box cannot hold its text AND it clips that overflow. A
-      // scrollable box reaching its content is working as designed; overflow:visible is a spill
-      // the overlap checks will catch where it lands. A 1 px box is a hidden carrier (live
-      // regions, aria text) — never meant to be read.
+      // text-clipped (kit rule 3, judged in Node by judgeKitLayout): the node's own box
+      // cannot hold its text AND it clips that overflow. A scrollable box reaching its
+      // content is working as designed; overflow:visible is a spill the overlap checks will
+      // catch where it lands. A 1 px box is a hidden carrier (live regions, aria text) —
+      // never meant to be read. An ellipsis alone no longer discloses the cut: the full
+      // text must be reachable (fullTextPathFor), or the kit judge fails it.
       const clipsX = style.overflowX === 'hidden' || style.overflowX === 'clip';
       const clipsY = style.overflowY === 'hidden' || style.overflowY === 'clip';
-      // text-overflow:ellipsis is a disclosed truncation — the reader sees the "…" and knows.
-      // A silent horizontal cut (or any vertical cut) is still a defect.
-      const xDisclosed = clipsX && style.textOverflow === 'ellipsis';
-      if (node.clientWidth > 1 && node.clientHeight > 1
-        && ((clipsX && !xDisclosed && node.scrollWidth - node.clientWidth > 1)
+      if (kitBox && node.clientWidth > 1 && node.clientHeight > 1
+        && ((clipsX && node.scrollWidth - node.clientWidth > 1)
           || (clipsY && node.scrollHeight - node.clientHeight > 1))) {
-        out.findings.push({
-          rule: 'text-clipped',
-          victim: cssPath(node) + ` "${text.slice(0, 40)}"`,
-          detail: `scroll ${node.scrollWidth}x${node.scrollHeight} > client ${node.clientWidth}x${node.clientHeight}`,
-          victimRect: rectOut(rect),
-        });
+        kitBox.textClipped = true;
+        kitBox.fullTextPath = fullTextPathFor(node, text);
+        kitBox.clipDetail = `scroll ${node.scrollWidth}x${node.scrollHeight} > client ${node.clientWidth}x${node.clientHeight}`;
       }
 
       // text-occluded: a painted element hit-tests on top of this text's GLYPHS. `topAbove`
@@ -471,6 +699,7 @@ export function layoutProbe(arg) {
         });
       }
     }
+    if (kitBox) out.kitBoxes.push(kitBox);
   }
 
   // text-overlap: two visible text elements in the same pixels. Ancestor/descendant pairs are a

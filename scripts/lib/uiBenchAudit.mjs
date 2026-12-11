@@ -8,8 +8,13 @@
 // action/dock bar, dev strings, and text whose hue equals its own fill. Insets, composited
 // contrast and off-palette colours are a report the builder reads, never a gate
 // (brief ui-screens.ds-bench-audit §3; LEAD ANSWERS 22:15 2026-12-06 override the intent).
+// The layout kit check shares its four-rule judge with this file (judgeKitLayout in
+// ui-layout-measure.mjs): clipped text with a full-text path is a report here too, and
+// measured kit boxes a caller supplies are hard lines (OVERFLOW / CONTROL OVERLAP /
+// TOUCH TARGET) under the same tags the kit check reports.
 import { measure, luminance, contrast } from '../ui-contrast.mjs';
 import { parseCssColor } from '../../tools/ui-bench-controls.js';
+import { judgeKitLayout } from './ui-layout-measure.mjs';
 
 // Words that are never copy. Pip and Spanner are deliberately NOT here: they are the shipped crew
 // characters (src/ui/orrery/pipSpannerCrew.js), ruled crew, not dev strings (lead, 22:15).
@@ -37,16 +42,24 @@ const INSET_PX = 12;        // closest a run may sit to its card's edge, scaled 
 const REPORT_CAP = 24;      // report lines printed per screen before a tail note
 const PALETTE_CAP = 12;     // off-palette colours printed per screen before a tail note
 
+const KIT_AUDIT_TAGS = Object.freeze({
+  'child-overflow': 'OVERFLOW',
+  'control-overlap': 'CONTROL OVERLAP',
+  'control-too-small': 'TOUCH TARGET',
+});
+
 /** One screen's audit: `{hard, report, palette}` line arrays plus the counts. See judgeAudit. */
 export function judgeAudit({ id, viewport = { width: 0, height: 0 }, records = [], screenText = '',
-  png = null, file = '', usedColors = [], tokenColors = [] }) {
+  png = null, file = '', usedColors = [], tokenColors = [], kitBoxes = [] }) {
   const at = `${id || 'screen'}@${viewport.width}x${viewport.height}`;
   const hard = [], report = [], palette = [];
   const devSeen = new Set();
   for (const record of records) {
     const where = record.selector || '(unknown)';
     const quoted = `"${record.text}"`;
-    if (record.clipped) hard.push(line('CLIP', at, where, quoted, clipNote(record.clipped), file));
+    if (record.clipped && record.fullTextPath) {
+      report.push(line('CLIP PATH', at, where, quoted, `${clipNote(record.clipped)}, full text reachable (title, focus-expand clamp or aria label)`, file));
+    } else if (record.clipped) hard.push(line('CLIP', at, where, quoted, clipNote(record.clipped), file));
     if (record.coveredBy) hard.push(line('COVERED', at, where, quoted, `covered by ${record.coveredBy}`, file));
     for (const [index, { pattern, why }] of DEV_STRINGS.entries()) {
       const hit = pattern.exec(record.text);
@@ -70,6 +83,18 @@ export function judgeAudit({ id, viewport = { width: 0, height: 0 }, records = [
     if (contrast && contrast.ratio < contrast.required) {
       report.push(line('CONTRAST', at, where, quoted,
         `${contrast.ratio.toFixed(2)}:1 on the composited pixels, needs ${contrast.required}`, file));
+    }
+  }
+  // Measured kit boxes (the layoutProbe shape) under the kit check's own judge. Text-clipped
+  // is excluded: the records above already hard-fail it as CLIP, so one defect is one line.
+  // Touch targets apply at phone widths, mirroring the kit check's 390px show size.
+  if (kitBoxes && kitBoxes.length) {
+    const touch = viewport.width > 0 && viewport.width <= 480;
+    for (const finding of judgeKitLayout({ boxes: kitBoxes, touch, surfaceId: id || null })) {
+      if (finding.rule === 'text-clipped') continue;
+      const tag = KIT_AUDIT_TAGS[finding.rule];
+      if (!tag) continue;
+      hard.push(line(tag, at, finding.victim, finding.occluder ? `"vs ${finding.occluder}"` : '(kit box)', finding.detail, file));
     }
   }
   // A dev string the collector's floors skipped but the screen's innerText still shows.

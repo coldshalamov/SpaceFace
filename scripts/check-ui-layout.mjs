@@ -5,12 +5,23 @@
 // controls a click cannot reach, hover tooltips rendered UNDER the card that raised them,
 // text clipped by its own container, and elements drawn off the viewport.
 //
+// The layout kit check (fh2-d-layout-kit-check) rides on the same probe: every registered
+// surface (the manifest in ui-grammar-surfaces.mjs — there is no second screen list) is
+// measured at every shown size (1280x720, 1920x1080, 2560x1440, 390x844 phone) and judged
+// by judgeKitLayout: no child box exceeds its parent, no two interactive boxes overlap, no
+// text box is clipped without a full-text path, and every control is at least 44px on touch.
+// The per-screen size checks (new-game, station missions, mobile screens/receipts) measure
+// screens that are rows in this same manifest; screens join the kit by moving onto the
+// primitives, not by joining a second list here.
+//
 // Every finding names the surface, the victim element, and the element covering it, so a row
 // is a work order, not a mood.
 //
 // Usage:
-//   node scripts/check-ui-layout.mjs                  all automatable surfaces, 1920x1080
+//   node scripts/check-ui-layout.mjs                  all automatable surfaces, all show sizes
 //   node scripts/check-ui-layout.mjs --only=title,flight
+//   node scripts/check-ui-layout.mjs --only=title --sizes=1280x720,390x844
+//   node scripts/check-ui-layout.mjs --viewport=1280x720   one size only (gates that pin a size)
 //   node scripts/check-ui-layout.mjs --json=.devshots/ui-layout/report.json
 //   node scripts/check-ui-layout.mjs --pixels         also measure text against the drawn ground
 //   node scripts/check-ui-layout.mjs --headed
@@ -27,7 +38,9 @@ import {
   hoverBegin,
   hoverDiff,
   hoverTriggers,
+  judgeKitLayout,
   layoutProbe,
+  SHOW_SIZES,
   summarizeFindings,
 } from './lib/ui-layout-measure.mjs';
 import { LEGIBILITY_PROBE, legibilityFindings } from './lib/ui-legibility.mjs';
@@ -54,10 +67,13 @@ try {
       const missing = args.only.filter((id) => !selected.some((s) => s.id === id));
       throw new Error(`--only names unknown surface(s): ${missing.join(', ')}`);
     }
-    const report = await auditAllSurfaces(selected);
+    const viewports = args.viewport
+      ? [normalizeSize(args.viewport)]
+      : (args.sizes ? args.sizes.map(normalizeSize) : SHOW_SIZES.map(normalizeSize));
+    const report = await auditAllSurfaces(selected, viewports);
     printReport(report);
     if (args.json) writeJson(args.json, report);
-    process.exitCode = report.surfacesWithFindings > 0 || report.surfacesOpened < selected.length ? 1 : 0;
+    process.exitCode = report.surfacesWithFindings > 0 || report.surfacesOpened < report.expectedOpens ? 1 : 0;
   }
 } catch (error) {
   console.error(error && error.stack ? error.stack : String(error));
@@ -66,23 +82,74 @@ try {
 
 // ------------------------------------------------------------------ args
 
+function parseSize(text, flag) {
+  const m = /^(\d+)x(\d+)$/.exec(text);
+  if (!m) throw new Error(`${flag} expects WxH sizes, e.g. --viewport=1280x720`);
+  return { width: Number(m[1]), height: Number(m[2]) };
+}
+
+/** A phone-width size boots as a touch device (the game's mobile mode keys off coarse
+ * pointer detection at boot, so a narrow desktop window is not a phone). */
+function normalizeSize(size) {
+  return { width: size.width, height: size.height, touch: size.touch === true || size.width <= 480 };
+}
+
 function parseArgs(argv) {
-  const parsed = { headed: argv.includes('--headed'), json: null, only: null, pixels: argv.includes('--pixels'), viewport: null };
+  const parsed = { headed: argv.includes('--headed'), json: null, only: null, pixels: argv.includes('--pixels'), viewport: null, sizes: null };
   for (const arg of argv) {
     if (arg.startsWith('--json=')) parsed.json = arg.slice('--json='.length);
     if (arg.startsWith('--only=')) parsed.only = arg.slice('--only='.length).split(',').map((s) => s.trim()).filter(Boolean);
-    if (arg.startsWith('--viewport=')) {
-      const m = /^(\d+)x(\d+)$/.exec(arg.slice('--viewport='.length));
-      if (!m) throw new Error('--viewport expects WxH, e.g. --viewport=1280x720');
-      parsed.viewport = { width: Number(m[1]), height: Number(m[2]) };
+    if (arg.startsWith('--viewport=')) parsed.viewport = parseSize(arg.slice('--viewport='.length), '--viewport');
+    if (arg.startsWith('--sizes=')) {
+      parsed.sizes = arg.slice('--sizes='.length).split(',').map((s) => s.trim()).filter(Boolean)
+        .map((s) => parseSize(s, '--sizes'));
+      if (!parsed.sizes.length) throw new Error('--sizes names no sizes');
     }
   }
+  if (parsed.viewport && parsed.sizes) throw new Error('--viewport and --sizes are mutually exclusive');
   return parsed;
 }
 
 // ------------------------------------------------------------------ runtime audit
 
-async function auditAllSurfaces(surfaces) {
+/** Every registered surface at every shown size, one boot pass per size, merged by screen. */
+async function auditAllSurfaces(surfaces, viewports) {
+  const bySurface = new Map();
+  let surfacesOpened = 0;
+  let totalFindings = 0;
+  const ruleCounts = {};
+  for (const viewport of viewports) {
+    const run = await auditAtViewport(surfaces, viewport);
+    surfacesOpened += run.surfacesOpened;
+    totalFindings += run.totalFindings;
+    for (const [rule, count] of Object.entries(run.ruleCounts)) {
+      ruleCounts[rule] = (ruleCounts[rule] || 0) + count;
+    }
+    const sizeKey = `${viewport.width}x${viewport.height}`;
+    for (const result of Object.values(run.results)) {
+      let entry = bySurface.get(result.surfaceId);
+      if (!entry) {
+        entry = { surfaceId: result.surfaceId, found: false, byViewport: {}, findings: [] };
+        bySurface.set(result.surfaceId, entry);
+      }
+      entry.byViewport[sizeKey] = { found: result.found, error: result.error || null, findings: result.findings };
+      entry.found = entry.found || result.found;
+      for (const finding of result.findings) entry.findings.push({ ...finding, viewport: sizeKey });
+    }
+  }
+  const results = Object.fromEntries(bySurface);
+  return {
+    results,
+    viewports,
+    surfacesOpened,
+    expectedOpens: surfaces.length * viewports.length,
+    surfacesWithFindings: Object.values(results).filter((entry) => entry.findings.length > 0).length,
+    totalFindings,
+    ruleCounts,
+  };
+}
+
+async function auditAtViewport(surfaces, viewport) {
   const {
     closeSurface,
     ensureFlightIdle,
@@ -93,9 +160,13 @@ async function auditAllSurfaces(surfaces) {
   const { loadPlaywright } = await import('./lib/load-playwright.mjs');
   const { chromium } = await loadPlaywright({ disposableScratch: true });
 
-  // --viewport=WxH audits another window size (RC-49 audits the station at 1280x720). Default
-  // stays the 1080p pass every existing gate and receipt was recorded at.
-  const viewport = args.viewport || { width: 1920, height: 1080 };
+  // One shown size per boot pass. The caller picks the sizes: the kit show sizes by
+  // default, or one pinned size (--viewport) for gates recorded at a single size.
+  const touch = viewport.touch === true || viewport.width <= 480;
+  const kitFindingsFor = (probe) => judgeKitLayout({
+    boxes: (probe && probe.kitBoxes) || [], touch, surfaceId: probe && probe.surfaceId,
+  });
+  const probeFindings = (probe) => [...((probe && probe.findings) || []), ...kitFindingsFor(probe)];
   const ordered = orderForOneBoot(surfaces);
   const preLaunchIds = new Set(ordered.filter((s) => s.entry.kind === 'boot' || s.entry.kind === 'boot-nested').map((s) => s.id));
   const destructive = ordered.filter((s) => s.destructive || s.isolatedBoot);
@@ -113,7 +184,8 @@ async function auditAllSurfaces(surfaces) {
     results[surface.id] = result;
     const n = result.findings.length;
     const mark = !result.found ? 'no ' : n ? `${String(n).padStart(2)} ` : 'ok ';
-    console.log(`  ${mark} ${surface.id.padEnd(24)}${result.found ? (n ? `findings` : '') : `— ${result.error || 'not opened'}`}`);
+    const at = `${surface.id}@${viewport.width}x${viewport.height}`;
+    console.log(`  ${mark} ${at.padEnd(32)}${result.found ? (n ? `findings` : '') : `— ${result.error || 'not opened'}`}`);
     for (const finding of result.findings.slice(0, 6)) {
       console.log(`       ${finding.rule.padEnd(17)} ${finding.victim}${finding.occluder ? `  under ${finding.occluder}` : ''}${finding.detail ? `  (${finding.detail})` : ''}`);
     }
@@ -132,7 +204,7 @@ async function auditAllSurfaces(surfaces) {
       surfaceId: surface.id,
       selectors: surface.root || [],
     });
-    const findings = probe.findings || [];
+    const findings = probeFindings(probe);
     // The rendered-pixel pass (`--pixels`): geometry cannot see text that is under nothing but
     // still unreadable because of what is DRAWN behind it. Only run on surfaces we opened.
     if (args.pixels && probe.found) {
@@ -177,7 +249,7 @@ async function auditAllSurfaces(surfaces) {
           surfaceId: surface.id,
           selectors: surface.root || [],
         });
-        for (const finding of (underHover.findings || [])) {
+        for (const finding of probeFindings(underHover)) {
           const key = `${finding.rule}|${finding.victim}|${finding.occluder || ''}`;
           if (restKeys.has(key)) continue;
           restKeys.add(key); // a hover defect reported once, not once per trigger
@@ -237,7 +309,7 @@ async function auditAllSurfaces(surfaces) {
   }
 
   console.log(`check:ui:layout — geometric forensics over ${surfaces.length} automatable surfaces`);
-  console.log(`renderer: ${args.headed ? 'headed Chromium' : 'headless Chromium'} — viewport ${viewport.width}x${viewport.height}\n`);
+  console.log(`renderer: ${args.headed ? 'headed Chromium' : 'headless Chromium'} — viewport ${viewport.width}x${viewport.height}${touch ? ' (touch device)' : ''}\n`);
 
   try {
     const menuPhase = async (page, stageId) => {
@@ -252,9 +324,9 @@ async function auditAllSurfaces(surfaces) {
             ? {
               surfaceId: surface.id,
               found: true,
-              findings: (await page.evaluate(layoutProbe, {
+              findings: probeFindings(await page.evaluate(layoutProbe, {
                 surfaceId: surface.id, selectors: surface.root || [],
-              })).findings || [],
+              })),
             }
             : await auditSurface(page, surface, { stage: stageId });
           if (isStage) {
@@ -343,13 +415,26 @@ async function auditAllSurfaces(surfaces) {
 
 function printReport(report) {
   console.log('\nlayout forensics — summary');
-  console.log(`  surfaces opened:    ${report.surfacesOpened}`);
+  if (report.viewports && report.viewports.length) {
+    console.log(`  sizes measured:     ${report.viewports.map((v) => `${v.width}x${v.height}`).join(', ')}`);
+  }
+  console.log(`  surfaces opened:    ${report.surfacesOpened}${report.expectedOpens ? ` of ${report.expectedOpens} screen-sizes` : ''}`);
   console.log(`  surfaces flagged:   ${report.surfacesWithFindings}`);
   console.log(`  findings (deduped): ${report.totalFindings}`);
   if (report.totalFindings) {
     console.log('  by rule:');
     for (const [rule, count] of Object.entries(report.ruleCounts).sort((a, b) => b[1] - a[1])) {
       console.log(`    ${rule.padEnd(18)} ${count}`);
+    }
+    const failing = [];
+    for (const entry of Object.values(report.results || {})) {
+      for (const [size, sized] of Object.entries(entry.byViewport || {})) {
+        if (sized.findings && sized.findings.length) failing.push(`${entry.surfaceId}@${size}`);
+      }
+    }
+    if (failing.length) {
+      console.log('\n  failing screens (each finding above names the box that broke):');
+      for (const name of failing) console.log(`    ${name}`);
     }
     console.log('\n  Each finding above names the victim and the element covering it.');
     console.log('  A surface that did not open is a reachability failure, not a clean row.');

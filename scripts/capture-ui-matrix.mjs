@@ -1936,6 +1936,10 @@ export async function openBoot({ browser, baseUrl, viewport, locale = null, menu
     screen: { width: viewport.width, height: viewport.height },
     deviceScaleFactor: 1,
     colorScheme: 'dark',
+    // A touch size (the layout kit check's 390x844 phone) boots as a phone: coarse
+    // pointer + mobile viewport, which is what switches the game's touch mode on.
+    hasTouch: viewport.touch === true,
+    isMobile: viewport.touch === true,
   });
   try {
     const page = await context.newPage();
