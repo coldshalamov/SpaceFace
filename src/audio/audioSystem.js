@@ -615,14 +615,15 @@ function activeMusicDuckFromReqs(rt, nowS) {
 export function applyBulletTimeAudioTreatment(rt, requestedActive, muted = false) {
   if (!rt) return;
   rt._bulletTimeAudioActive = !!requestedActive;
-  const active = !!requestedActive && !muted;
-  rt._bulletTimePitch = active ? BULLET_TIME_AUDIO.loopRate : 1;
-  rt._bulletTimeMusicMult = active ? BULLET_TIME_AUDIO.musicMult : 1;
+  const strength = muted ? 0 : requestedActive ? 1 : rt._paceAssistActive ? 0.5 : 0;
+  const active = strength > 0;
+  rt._bulletTimePitch = requestedActive && !muted ? BULLET_TIME_AUDIO.loopRate : 1;
+  rt._bulletTimeMusicMult = requestedActive && !muted ? BULLET_TIME_AUDIO.musicMult : 1;
   const ctx = rt.ctx;
   if (!ctx) return;
   const now = ctx.currentTime;
   const duration = active ? BULLET_TIME_AUDIO.enterS : BULLET_TIME_AUDIO.exitS;
-  const cutoff = active ? BULLET_TIME_AUDIO.cutoffHz : BULLET_TIME_AUDIO.openHz;
+  const cutoff = BULLET_TIME_AUDIO.openHz * (BULLET_TIME_AUDIO.cutoffHz / BULLET_TIME_AUDIO.openHz) ** strength;
   for (const filter of rt._bulletTimeFilters || []) {
     const param = filter && filter.frequency;
     if (!param) continue;
@@ -2918,6 +2919,12 @@ export function updatePaceAudio(state, rt) {
   if (active === !!rt._paceAssistActive) return 0;
   rt._paceAssistActive = active;
   return active ? 1 : -1;
+}
+
+export function syncPaceAudio(state, rt, muted = false) {
+  const transition = updatePaceAudio(state, rt);
+  if (transition) applyBulletTimeAudioTreatment(rt, !!rt._bulletTimeAudioActive, muted);
+  return transition;
 }
 
 export const audio = {
@@ -10490,7 +10497,7 @@ export const audio = {
     // CV-EAR-1: rope and engine, one Elementary voice each, on this same context.
     this._pushElementaryVoices(dt);
 
-    const paceTransition = updatePaceAudio(this.state, rt);
+    const paceTransition = syncPaceAudio(this.state, rt, this._isMuted());
     if (paceTransition && !rt._paused && !this._isMuted()) {
       this._beep(paceTransition > 0 ? 110 : 140, ctx.currentTime, 0.22, 0.025, 'sine');
     }

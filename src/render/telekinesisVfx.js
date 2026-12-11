@@ -477,6 +477,7 @@ export function createTelekinesisVfx({
   for (let i = 0; i < MAX_STREAKS; i++) flashes.push({ id: null, age: BODY_FLASH_S });
   let seenCast = undefined; // lastCast.tick last seen (undefined = first sight: never flash on load)
   let easedDepth = 0;
+  let easedPaceDepth = 0;
   let drew = false;
 
   function startRelease(cast, entities) {
@@ -802,7 +803,12 @@ export function createTelekinesisVfx({
         else if (cast.tick !== seenCast) { seenCast = cast.tick; startRelease(cast, state.entities); }
       } else if (seenCast === undefined && tk) seenCast = null;
 
-      const busy = aiming || pending.n > 0 || collapse.n > 0 || easedDepth > 0.002
+      const paceTarget = state?.mode === 'flight'
+        && timeEffects.readTimeEffectScale(state, 'runtime:pace-assist') < 1 ? 0.5 : 0;
+      const wallDt = Math.min(MAX_WALL_DT, Math.max(0, Number.isFinite(opts?.wallDt) ? opts.wallDt : 0));
+      const paceStep = wallDt; // half strength over the clock's 500 ms ease
+      easedPaceDepth += Math.max(-paceStep, Math.min(paceStep, paceTarget - easedPaceDepth));
+      const busy = paceTarget > 0 || easedPaceDepth > 0.002 || aiming || pending.n > 0 || collapse.n > 0 || easedDepth > 0.002
         || SLOW_TIME_POST_UNIFORMS.uSlowTime.value > 0.002 || drew || streakLive();
       if (!busy) {
         if (SLOW_TIME_POST_UNIFORMS.uSlowTime.value !== 0) SLOW_TIME_POST_UNIFORMS.uSlowTime.value = 0;
@@ -813,9 +819,6 @@ export function createTelekinesisVfx({
 
       // The one frame clock (worldFrame.js frameClock): wall seconds for this overlay's animation
       // (the sim runs at 0.03x while aiming) and the eased pacing rate, both read once per frame.
-      let wallDt = opts && Number.isFinite(opts.wallDt) ? opts.wallDt : 0;
-      if (!(wallDt >= 0)) wallDt = 0;
-      if (wallDt > MAX_WALL_DT) wallDt = MAX_WALL_DT;
       const reduced = !!(opts && opts.reduced);
 
       // Slow time: the eased pacing scale if the clock host exposes one, else our own ease to the same ends.
@@ -827,9 +830,10 @@ export function createTelekinesisVfx({
         easedDepth += Math.max(-rate, Math.min(rate, target - easedDepth));
         depth = easedDepth;
       } else easedDepth = depth;
-      SLOW_TIME_POST_UNIFORMS.uSlowTime.value = depth * SLOW_TIME_GREY;
+      SLOW_TIME_POST_UNIFORMS.uSlowTime.value = Math.max(depth, easedPaceDepth) * SLOW_TIME_GREY;
       const wasMasking = masking;
-      masking = SLOW_TIME_POST_UNIFORMS.uSlowTime.value > SLOW_TIME_MASK_THRESHOLD;
+      masking = (aiming || (wasMasking && depth > easedPaceDepth))
+        && depth * SLOW_TIME_GREY > SLOW_TIME_MASK_THRESHOLD;
       maskInputs.boxCount = 0;
       maskInputs.boxVertexCount = 0;
       if (masking && !wasMasking) resetMaskBodies(state);
