@@ -13969,7 +13969,8 @@
     ],
     "playerValue": 3,
     "dependsOn": [],
-    "brief": "plans/first-hour/briefs/fh2-u-food-web.md"
+    "brief": "plans/first-hour/briefs/fh2-u-food-web.md",
+    "claim": "CX-zcode-ecology-chain"
   },
   {
     "id": "fh2-u-drift-kelp",
@@ -13985,7 +13986,8 @@
     ],
     "playerValue": 3,
     "dependsOn": [],
-    "brief": "plans/first-hour/briefs/fh2-u-drift-kelp.md"
+    "brief": "plans/first-hour/briefs/fh2-u-drift-kelp.md",
+    "claim": "CX-zcode-ecology-chain"
   },
   {
     "id": "fh2-u-shellbacks",
@@ -14001,7 +14003,8 @@
     ],
     "playerValue": 3,
     "dependsOn": [],
-    "brief": "plans/first-hour/briefs/fh2-u-shellbacks.md"
+    "brief": "plans/first-hour/briefs/fh2-u-shellbacks.md",
+    "claim": "CX-zcode-ecology-chain"
   },
   {
     "id": "fh2-u-weather-front",
