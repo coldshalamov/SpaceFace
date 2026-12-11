@@ -15,3 +15,6 @@
 - **Budget:** 60 minutes. **Seat:** lane
 - **Depends on:** fh2-content-first-hour-profile-keys-one-owner, fh2-content-first-hour-one-teaching-ledger, fh2-content-first-hour-adventure-returning-pilot-skip
 - **Wave:** 4
+
+
+**Lead note (12-11 02:45, wiring audit 4):** `onboarding.js` runs in the sim worker. Prove through the live path that the worker sees the saved lesson record on a fresh page load (first new game after reload), not only the staged completed-first-hour flag. If it reads empty, the rope and throw skip never fires: stage the lesson record into the worker at start the same way the flag is staged.
