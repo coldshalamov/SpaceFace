@@ -268,7 +268,6 @@ assert.deepEqual(spoolStats(['mod_massline_spool_m', 'mod_winch_hd', 'mod_massli
       sourceWorld: { x: -8, y: 0, z: 0 }, targetWorld: { x: 8, y: 0, z: 0 },
       restLength: 16,
       break: { maxTension: 10500000, maxImpulse: 190000, maxYank: 150000 },
-      spring: { mode: 'legacy_rope' },
       tick: 0,
     });
     assert(handle, 'fixture creates a live standard tether');
