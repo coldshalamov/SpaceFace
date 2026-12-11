@@ -41,6 +41,7 @@ import { hunterTrickById } from './hunterTricks.js';
 import { arenaBossIdentityFor } from './arenaBossIdentities.js';
 import { swarmCastFor, swarmCastIdsFor, swarmRoundBudget } from './swarmCourseCast.js';
 import { swarmCourseFor } from './swarmCourse.js';
+import { survivalEndlessTwistsFor } from './survivalWaves.js';
 
 import { SWARM_RULESET } from './swarmRuleset.js';
 export { SWARM_RULESET };
@@ -782,6 +783,21 @@ export function swarmBossFor(wave, arenaId = null) {
   // 60 quiet_choir, 70 brood_queen, 80 brood_tendril, 90 nest_carrier, 100 casket_worm,
   // 110 furnace_maw, 120 yardmaster, 130 adjudicator_44c, 140 hive_hulk — and the next
   // pass wraps escalated from wave 150.
+  // fh2-u-endless-twists — the half-decade rounds (35, 45, 55, …) are boss rounds
+  // too, fielded by the RETURNING course champions (Iron Maw, Mirrorjaw Foreman,
+  // Forge Regent) escalating by cycle: 35/45/55 plain, 65/75/85 wearing the
+  // numeral and its warden guard. The decade clock above is untouched, so every
+  // authored deep champion keeps its wave and no two adjacent boss rounds repeat.
+  if (w % 10 === 5) {
+    const half = Math.floor((w - 35) / 10);
+    const returning = ['iron_maw', 'mirrorjaw_foreman', 'forge_regent']
+      .map((id) => swarmBossRowById(id))
+      .filter(Boolean);
+    const row = returning[half % returning.length] || SWARM_BOSS_ROTATION[0];
+    const cycle = Math.floor(half / Math.max(1, returning.length));
+    const boss = cycle > 0 ? swarmEscalatedBoss(row, cycle) : row;
+    return swarmBossWithArenaIdentity(boss, arenaId, w);
+  }
   const step = Math.max(0, Math.floor(w / 10) - 1);
   const row = SWARM_BOSS_ROTATION[step % SWARM_BOSS_ROTATION.length];
   const cycle = Math.floor(step / SWARM_BOSS_ROTATION.length);
@@ -806,10 +822,11 @@ export const SWARM_CHAMPION_LEAD_WAVES = 3;
 export function swarmNextBossFor(wave, arenaId = null) {
   const w = swarmWaveOf(wave);
   // C01-03 — the course cadence and the deep cadence are different clocks: through the win
-  // the next champion is the next fifth round; past it the next tenth.
+  // the next champion is the next fifth round; past it fh2-u-endless-twists keeps the
+  // every-fifth cadence (35, 40, 45, …), so the next champion is the next fifth round.
   const at = w <= SWARM_WAVE_MAX
     ? Math.ceil((w - SWARM_BOSS_FIRST) / SWARM_BOSS_EVERY) * SWARM_BOSS_EVERY + SWARM_BOSS_FIRST
-    : Math.ceil(w / 10) * 10;
+    : Math.ceil(w / 5) * 5;
   if (at > SWARM_DEEP_WAVE_MAX) return null;
   const boss = swarmBossFor(at, arenaId);
   if (!boss) return null;
@@ -838,9 +855,10 @@ export function swarmWaveOf(wave) {
 export function isSwarmBossWave(wave) {
   const w = swarmWaveOf(wave);
   if (w < SWARM_BOSS_FIRST || (w - SWARM_BOSS_FIRST) % SWARM_BOSS_EVERY !== 0) return false;
-  // C01-03 — past the win the old endless cadence resumes: a champion every tenth round
-  // (40, 50, 60, …), not the Pit's every-fifth sprint. Round 35 is not a boss round.
-  if (w > SWARM_WAVE_MAX && w % 10 !== 0) return false;
+  // fh2-u-endless-twists — past the win every fifth endless round is a boss round
+  // (35, 40, 45, …): the decade rounds keep their authored deep champions and the
+  // half-decade rounds field the returning course champions (see swarmBossFor).
+  // Rounds 1-30 keep the course cadence exactly.
   return true;
 }
 
@@ -1550,6 +1568,13 @@ export function swarmArenaRoom(wave) {
 export function swarmArenaPhase(wave) {
   const w = swarmWaveOf(wave);
   if (isSwarmBossWave(w)) return 'boss';
+  // fh2-u-endless-twists — past the course, a twist-round's room law is its first
+  // phase-carrying twist's phase (Anchor Room, Furnace Lane, Cross Current,
+  // Split Flanks). Rounds 1-30 keep the course room column byte-identical.
+  if (w > SWARM_WAVE_MAX) {
+    const twist = survivalEndlessTwistsFor(w, { boss: false }).find((row) => row.phase);
+    if (twist) return twist.phase;
+  }
   return swarmArenaRoom(w).phase || 'idle';
 }
 
@@ -1654,6 +1679,29 @@ export function swarmOpeningPackages(wave, rng, roster, bossOverride) {
     ? bossPackagesFor(boss).reduce((sum, pkg) => sum + pkg.count, 0)
     : 0;
   let left = Math.max(2, opening - bossBodies);
+  // fh2-u-endless-twists — past round 30 the round's stacked twists substitute
+  // their own bodies into this same opening burst: the twist share is deducted
+  // from `left` (keeping at least two ordinary bodies), so the burst total
+  // never grows past its pressure ceiling and the 24-body planner cap holds.
+  // An explicit `bossOverride: null` (Circuit suppression) deals no twists.
+  const twists = w > SWARM_WAVE_MAX && bossOverride !== null
+    ? survivalEndlessTwistsFor(w, { boss: boss != null })
+    : [];
+  const twistSpecs = [];
+  {
+    let budget = Math.max(0, left - 2);
+    for (const twist of twists) {
+      for (const spec of twist.opening || []) {
+        if (budget <= 0) break;
+        const count = Math.min(budget, Math.max(1, Math.trunc(Number(spec.count) || 0)));
+        if (count <= 0) continue;
+        twistSpecs.push({ ...spec, count });
+        budget -= count;
+        left -= count;
+      }
+      if (budget <= 0) break;
+    }
+  }
   for (let g = 0; g < groups && left > 0; g++) {
     const share = g === groups - 1 ? left : Math.max(1, Math.round(left / (groups - g)));
     const count = Math.min(left, share);
@@ -1671,6 +1719,17 @@ export function swarmOpeningPackages(wave, rng, roster, bossOverride) {
       batchGapTicks: 0,
     });
   }
+  twistSpecs.forEach((spec, index) => {
+    packages.push({
+      atTick: 12 * (groups + index),
+      gateGroup: swarmGateFor(w, groups + 1 + index),
+      role: spec.role,
+      enemyId: spec.enemyId,
+      count: spec.count,
+      batchSize: spec.count,
+      batchGapTicks: 0,
+    });
+  });
   return packages;
 }
 
@@ -1749,6 +1808,28 @@ export function swarmPlanBlock(wave, bossOverride, castRow = undefined, arenaId 
   // SWARM-08 B5 — boss presence follows the override when one is given, not the cadence, so a
   // Circuit survive round suppresses the cadence champion and a Circuit boss round forces its own.
   const bossWave = bossOverride === undefined ? isSwarmBossWave(w) : boss != null;
+  // fh2-u-endless-twists — the stacked endless twists, past round 30 only. The
+  // field is ABSENT at or before round 30 (and on an explicit boss suppression),
+  // so course plans keep their exact HEAD shape. The roster shares bend by
+  // each twist's bias table; the bodies themselves ride the opening burst.
+  const endlessTwists = w > SWARM_WAVE_MAX && bossOverride !== null
+    ? survivalEndlessTwistsFor(w, { boss: boss != null })
+    : [];
+  const rosterOut = roster.map((entry) => {
+    let weight = entry.weight;
+    for (const twist of endlessTwists) {
+      const mult = twist.bias && Number(twist.bias[entry.enemyId]);
+      if (Number.isFinite(mult) && mult > 0) weight *= mult;
+    }
+    return {
+      enemyId: entry.enemyId,
+      role: entry.role,
+      weight,
+      // `fromWave` rides along so a biased roster fed back into pickSwarmArchetype keeps the
+      // fresh-silhouette boost honest instead of treating every entry as veteran.
+      fromWave: entry.fromWave,
+    };
+  });
   return {
     schemaVersion: SWARM_SCHEMA_VERSION,
     wave: w,
@@ -1789,15 +1870,13 @@ export function swarmPlanBlock(wave, bossOverride, castRow = undefined, arenaId 
     clearKills: SWARM_CLEAR_KILLS,
     breathTicks: SWARM_BREATH_TICKS,
     spawnDistance: SWARM_SPAWN_DISTANCE,
-    roster: roster.map((entry) => ({
-      enemyId: entry.enemyId,
-      role: entry.role,
-      weight: entry.weight,
-      // `fromWave` rides along so a biased roster fed back into pickSwarmArchetype keeps the
-      // fresh-silhouette boost honest instead of treating every entry as veteran.
-      fromWave: entry.fromWave,
-    })),
+    roster: rosterOut,
     newcomer: newcomer ? { enemyId: newcomer.enemyId, name: newcomer.name } : null,
+    ...(endlessTwists.length > 0 ? {
+      endlessTwists: endlessTwists.map((twist) => ({
+        id: twist.id, name: twist.name, line: twist.line,
+      })),
+    } : {}),
   };
 }
 

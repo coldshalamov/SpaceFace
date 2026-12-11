@@ -536,6 +536,19 @@ function catalogEnemyIdIssues() {
       if (overlay[key] != null) checkId(`endlessOverlays.${overlay.id}.${key}`, overlay[key]);
     }
   }
+  // fh2-u-endless-twists — every enemy a twist biases or substitutes into the
+  // opening must be a live catalog member, same law as the overlays above.
+  for (const twist of SURVIVAL_ENDLESS_TWISTS) {
+    for (const enemyId of Object.keys(twist.bias || {})) {
+      checkId(`endlessTwists.${twist.id}.bias.${enemyId}`, enemyId);
+    }
+    for (const spec of twist.opening || []) {
+      checkId(`endlessTwists.${twist.id}.opening`, spec && spec.enemyId);
+    }
+    if (twist.phase != null && !ARENA_PHASE_SET.has(twist.phase)) {
+      issues.push(issue(`endlessTwists.${twist.id}.phase`, `unknown arenaPhase ${JSON.stringify(twist.phase)}`));
+    }
+  }
   return issues;
 }
 
@@ -1201,6 +1214,154 @@ export const SURVIVAL_ENDLESS_OVERLAYS = freezeDeep([
     arenaPhase: 'shutter_lane_close',
   },
 ]);
+
+/**
+ * fh2-u-endless-twists — the endless twist table (Swarm past round 30 only).
+ *
+ * Each row is a COMPOSITION twist, never a stat twist: `bias` bends the stream's
+ * roster shares, `opening` substitutes bodies into the opening burst (swarmMode
+ * deducts them from the ordinary opening share, so the burst never grows past
+ * its pressure ceiling), and `phase` names a real arena room law. No row carries
+ * an HP/damage term — `waveHealthOverrideIssues` would fail it on sight.
+ *
+ * `incompatibleWith` is the compatibility list: a pair that names each other (in
+ * either direction) is never stacked on one round. `bossOk: false` rows are
+ * skipped on boss rounds by the selector, so a boss round never also deals the
+ * Double Champions twist on top of its champion.
+ */
+export const SURVIVAL_ENDLESS_TWISTS = freezeDeep([
+  {
+    id: 'fast_fodder', name: 'Fast Fodder',
+    line: 'Light hulls in a hurry. Throw them into each other.',
+    bias: { wasp_swarmer: 3, reaver_pirate: 2, detonator_dart: 2 },
+    opening: [{ enemyId: 'wasp_swarmer', role: 'mass', count: 4 }],
+    incompatibleWith: ['heavy_weather'],
+  },
+  {
+    id: 'mine_garden', name: 'Mine Garden',
+    line: 'The lanes are salted. Shove a miner into the pack.',
+    bias: { mine_layer_jackal: 4 },
+    opening: [{ enemyId: 'mine_layer_jackal', role: 'disruptor', count: 2 }],
+    incompatibleWith: ['anchor_room'],
+  },
+  {
+    id: 'ghost_net', name: 'Ghost Net',
+    line: 'Shooters blink in and out. Close fast, throw hard.',
+    bias: { quiet_ghost: 3, lancer_sniper: 2 },
+    opening: [{ enemyId: 'quiet_ghost', role: 'reach', count: 2 }],
+    incompatibleWith: ['screen_wall'],
+  },
+  {
+    id: 'anchor_room', name: 'Anchor Room',
+    line: 'A snare well holds the middle. Rope the hull that carries it.',
+    phase: 'absorbent_screen',
+    bias: { field_anchor_controller: 4 },
+    opening: [
+      { enemyId: 'field_anchor_controller', role: 'anchor', count: 1 },
+      { enemyId: 'wasp_swarmer', role: 'mass', count: 2 },
+    ],
+    incompatibleWith: ['mine_garden', 'furnace_lane'],
+  },
+  {
+    id: 'screen_wall', name: 'Screen Wall',
+    line: 'Screens cover the pack. Well the cluster apart.',
+    bias: { pd_screen_escort: 4, warden_escort: 2 },
+    opening: [{ enemyId: 'pd_screen_escort', role: 'support', count: 2 }],
+    incompatibleWith: ['ghost_net'],
+  },
+  {
+    id: 'heavy_weather', name: 'Heavy Weather',
+    line: 'Plated hulls shrug guns. Throw the room at them.',
+    bias: { bruiser_brawler: 3, patrol_lawman: 2 },
+    opening: [
+      { enemyId: 'bruiser_brawler', role: 'anchor', count: 1 },
+      { enemyId: 'reaver_pirate', role: 'pressure', count: 2 },
+    ],
+    incompatibleWith: ['fast_fodder'],
+  },
+  {
+    id: 'choir_tide', name: 'Choir Tide',
+    line: 'Zealots on every bearing. Break the song, not the swarm.',
+    bias: { choir_zealot: 3 },
+    opening: [{ enemyId: 'choir_zealot', role: 'mass', count: 4 }],
+    incompatibleWith: [],
+  },
+  {
+    id: 'furnace_lane', name: 'Furnace Lane',
+    line: 'The middle burns. Do not camp the centre.',
+    phase: 'furnace_active',
+    bias: { reaver_pirate: 2, mine_layer_jackal: 2 },
+    opening: [{ enemyId: 'reaver_pirate', role: 'pressure', count: 3 }],
+    incompatibleWith: ['anchor_room'],
+  },
+  {
+    id: 'cross_current', name: 'Cross Current',
+    line: 'The room leans sideways. Frame your throws into the lean.',
+    phase: 'shutter_slow',
+    bias: { lancer_sniper: 2, tether_control_raider: 2 },
+    opening: [{ enemyId: 'tether_control_raider', role: 'control', count: 1 }],
+    incompatibleWith: [],
+  },
+  {
+    id: 'split_flanks', name: 'Split Flanks',
+    line: 'Two doors at once, then a third behind you.',
+    phase: 'shutter_alternating',
+    bias: { wasp_swarmer: 2, choir_zealot: 2 },
+    opening: [{ enemyId: 'choir_zealot', role: 'mass', count: 3 }],
+    incompatibleWith: [],
+  },
+  {
+    id: 'double_champions', name: 'Double Champions',
+    line: 'Two aces share the room. Pick one apart.',
+    bias: { corsair_raider: 3, patrol_lawman: 2 },
+    opening: [{ enemyId: 'corsair_raider', role: 'elite', count: 2 }],
+    bossOk: false,
+    incompatibleWith: [],
+  },
+]);
+
+/** First wave the endless twists play. Rounds 1-30 never carry one. */
+export const SURVIVAL_ENDLESS_TWIST_FIRST_WAVE = 31;
+
+/**
+ * How many twists stack on an endless round: one new named twist every round,
+ * a second stacking in from round 41 and a third from round 61. The stack is
+ * the endless scaling lever — composition and twist count, never HP or damage.
+ */
+export function survivalEndlessTwistCountFor(wave) {
+  if (!Number.isInteger(wave) || wave < SURVIVAL_ENDLESS_TWIST_FIRST_WAVE) return 0;
+  if (wave < 41) return 1;
+  if (wave < 61) return 2;
+  return 3;
+}
+
+function endlessTwistsIncompatible(a, b) {
+  return (a.incompatibleWith || []).includes(b.id) || (b.incompatibleWith || []).includes(a.id);
+}
+
+/**
+ * The twists an endless round plays, in stack order. Pure and deterministic in
+ * the wave alone (the plan block has no seed): the walk starts at the round's
+ * own seat in the table and takes the first rows the compatibility list and
+ * the boss gate allow, so consecutive rounds rotate their lead twist and any
+ * incompatible pair is skipped rather than dealt. `boss` is the caller's own
+ * boss-wave answer (isSwarmBossWave) — this data file never imports swarmMode.
+ * Empty at or before round 30, always.
+ */
+export function survivalEndlessTwistsFor(wave, { boss = false } = {}) {
+  const count = survivalEndlessTwistCountFor(wave);
+  if (count === 0) return [];
+  const table = SURVIVAL_ENDLESS_TWISTS;
+  const start = (wave - SURVIVAL_ENDLESS_TWIST_FIRST_WAVE) % table.length;
+  const picked = [];
+  for (let i = 0; i < table.length && picked.length < count; i += 1) {
+    const row = table[(start + i) % table.length];
+    if (boss && row.bossOk === false) continue;
+    if (picked.some((other) => endlessTwistsIncompatible(row, other))) continue;
+    picked.push(row);
+  }
+  return picked;
+}
 
 /** Extraction cash-out windows: every ten-wave boundary from wave 10 onward. */
 export const SURVIVAL_EXTRACTION_PERIOD = 10;
