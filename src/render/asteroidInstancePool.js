@@ -695,14 +695,28 @@ function settleRetiringBucketMesh(pool, bucket) {
 }
 
 // The pool is the one owner of a rock root's x, z and heading once the render table has posed it:
-// the presentation pass stops writing the root (sfRockPoseOwned) and the pose is read here, at the
-// drawn moment, from presented(). A rock with no table row yet keeps the ordinary mesh pose.
+// the presentation pass never writes a pool rock's root, and the pose is read here, at the drawn
+// moment, from presented(). A rock with no table row yet keeps the ordinary mesh pose.
 const _rockPose = { x: 0, z: 0, rot: 0 };
 const _rockBlend = { x: 0, z: 0, yaw: 0 };
+
+/**
+ * Where the render table draws a pool rock, in frame-local units, or null when the pool does not own
+ * its pose (not registered, or no table row). The presentation pass classifies view and band from this,
+ * not from the root transform, so a hidden rock wakes when its table pose enters view.
+ */
+export function readAsteroidTablePosition(pool, presented, origin, entityId, y, out) {
+  if (!pool || pool.disposed || typeof presented !== 'function' || !origin) return null;
+  if (!pool.byEntity.has(entityId) && !pool.byDetailOwner.has(entityId)) return null;
+  const pose = presented(entityId, _rockPose);
+  if (!pose) return null;
+  out.set(pose.x - (Number.isFinite(origin.x) ? origin.x : 0), y, pose.z - (Number.isFinite(origin.z) ? origin.z : 0));
+  return out;
+}
+
 function poseRootFromTable(feed, entityId, root) {
-  const data = root.userData;
   const pose = feed ? feed.presented(entityId, _rockPose) : null;
-  if (!pose) { if (data) data.sfRockPoseOwned = false; return; }
+  if (!pose) return;
   const origin = feed.origin;
   let gx = pose.x;
   let gz = pose.z;
@@ -720,14 +734,17 @@ function poseRootFromTable(feed, entityId, root) {
     root.rotation.y = yaw;
     if (root.matrixAutoUpdate === false) root.updateMatrix();
   }
-  if (data) data.sfRockPoseOwned = true;
 }
 
-// A bucket that is not drawing instanced leaves its rocks to the ordinary mesh path, which must pose them.
-function releaseRockPoseOwnership(bucket) {
+// A bucket that is not drawing instanced still draws its source leaves under their roots, so the pool
+// poses every root of the bucket from the table (the presentation pass leaves pool rocks alone).
+function poseBucketRootsFromTable(pool, bucket) {
+  const feed = pool._presentedFeed;
+  if (!feed) return;
   for (let i = 0; i < bucket.records.length; i++) {
-    const data = bucket.records[i].ownerRoot?.userData;
-    if (data) data.sfRockPoseOwned = false;
+    const record = bucket.records[i];
+    const root = record.ownerRoot;
+    if (root) poseRootFromTable(feed, record.entityId, root);
   }
 }
 
@@ -738,7 +755,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
   variantStats.capacity = bucket.capacity;
   variantStats.uploads = 0;
   variantStats.reuses = 0;
-  if (!bucket.mesh) { releaseRockPoseOwnership(bucket); return; }
+  if (!bucket.mesh) { poseBucketRootsFromTable(pool, bucket); return; }
 
   // A batch still behind the admission latch cannot draw its records — the
   // instanced variant is linking. With no retiring batch bridging them either,
@@ -752,7 +769,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
   const replacementPending = !poolBatchDrawReady(bucket.mesh);
   const bridgedRecords = replacementPending ? bucket.retiring?.submittedRecords : null;
   if (replacementPending && !bucket.retiring) {
-    releaseRockPoseOwnership(bucket);
+    poseBucketRootsFromTable(pool, bucket);
     drawPendingBucketLeaves(bucket);
     bucket.mesh.visible = false;
     bucket.entityIds.length = 0;
@@ -766,7 +783,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
   if (bucket.dynamicBufferOwner && bucket.dynamicBufferOwner.invalid
     && !recoverRetiredBucket(pool, bucket, variantStats)) {
     // Out of rebuilds: the rocks still exist, so they are drawn one by one. Never nothing.
-    releaseRockPoseOwnership(bucket);
+    poseBucketRootsFromTable(pool, bucket);
     drawBucketLeavesDirectly(bucket);
     variantStats.submitted = 0;
     return;

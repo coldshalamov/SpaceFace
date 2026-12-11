@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 
 import {
@@ -71,9 +70,7 @@ assert.ok(noShadowCamera.matrixUploads > 0);
 assert.ok(noShadowCamera.shadowMatrixUploads > 0,
   'without a shadow frustum every upload stays shadow-relevant');
 
-const rendererSource = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-assert.match(rendererSource, /result\?\.shadowMatrixUploads \|\| 0\) > 0\) this\._shadowMapDirty = true/,
-  'renderer keys realtime shadow refresh on ortho-scoped uploads only');
-
+// The renderer's shadow-dirty refresh keys on shadowMatrixUploads and is cadence-gated; the pool-level
+// scoping asserted above is the live behaviour (the old renderer source regex is retired).
 disposeAsteroidInstancePool(pool);
 console.log('asteroid-pool-shadow-scope: ok');

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createRenderTable, createRenderTableWriter, setActiveRenderTable } from '../src/core/renderTable.js';
 import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
 import {
-  createAsteroidInstancePool, disposeAsteroidInstancePool, registerAsteroidBaseLeaf, syncAsteroidInstancePool,
+  createAsteroidInstancePool, disposeAsteroidInstancePool, readAsteroidTablePosition, registerAsteroidBaseLeaf, syncAsteroidInstancePool,
 } from '../src/render/asteroidInstancePool.js';
 
 function rock(id, x, z) {
@@ -58,7 +58,6 @@ test('rock roots are posed from the render table at the presented moment', () =>
     assert.ok(Math.abs(root.position.x - 21) < 1e-9, `x between ticks 10 and 11 in frame-local units, got ${root.position.x}`);
     assert.equal(root.position.z, 40);
     assert.ok(Math.abs(root.rotation.y + 0.105) < 1e-9);
-    assert.equal(root.userData.sfRockPoseOwned, true, 'the pool now owns this root pose');
     const mesh = pool.variants[0].mesh;
     assert.ok(Math.abs(mesh.instanceMatrix.array[12] - 21) < 1e-4, 'the drawn instance sits at the table pose');
   } finally {
@@ -67,7 +66,7 @@ test('rock roots are posed from the render table at the presented moment', () =>
   }
 });
 
-test('a rock presented() cannot resolve (not a live entity) keeps its mesh pose and is not pool-owned', () => {
+test('a rock presented() cannot resolve (not a live entity) keeps its mesh pose', () => {
   const table = createRenderTable({ capacity: 16, shared: false });
   const writer = createRenderTableWriter(table);
   setActiveRenderTable(table);
@@ -84,7 +83,8 @@ test('a rock presented() cannot resolve (not a live entity) keeps its mesh pose 
     });
     assert.equal(root.position.x, 12);
     assert.equal(root.position.z, 7);
-    assert.notEqual(root.userData.sfRockPoseOwned, true);
+    assert.equal(readAsteroidTablePosition(pool, state.render.frameRecord.presented, { x: 0, z: 0 }, 6, 0, new THREE.Vector3()), null,
+      'no table row: the ordinary mesh pose path keeps the rock');
   } finally {
     setActiveRenderTable(null);
     disposeAsteroidInstancePool(pool);
@@ -126,7 +126,7 @@ test('a snapshot correction is healed on the table pose, never snapped', () => {
   }
 });
 
-test('a bucket that falls back to direct drawing hands the rock back to the ordinary pose path', () => {
+test('a bucket that falls back to direct drawing still poses the rock root from the table', () => {
   const { entity, state } = liveTable([10, 11]);
   const { pool, make, camera } = setup();
   try {
@@ -136,11 +136,37 @@ test('a bucket that falls back to direct drawing hands the rock back to the ordi
       camera, records: [entity], recordsDirty: true, origin: { x: 0, z: 0 }, presented: state.render.frameRecord.presented,
     });
     syncAsteroidInstancePool(pool, feed());
-    assert.equal(root.userData.sfRockPoseOwned, true);
+    root.position.set(-5, 0, -5); // something else moved the root: the fallback must still re-pose it
     // The batch is unadmitted with nothing bridging it: the leaves draw directly this pass.
     pool.variants[0].mesh.userData.pipelinesPending = true;
     syncAsteroidInstancePool(pool, feed());
-    assert.equal(root.userData.sfRockPoseOwned, false, 'the presentation pass must resume posing this rock');
+    assert.equal(root.position.x, 122, 'the direct-drawn rock sits at the table pose');
+    assert.equal(root.position.z, 40);
+  } finally {
+    setActiveRenderTable(null);
+    disposeAsteroidInstancePool(pool);
+  }
+});
+
+test('a hidden rock wakes from the table pose, not its stale root transform', () => {
+  const { entity, state } = liveTable([10, 11]);
+  const { pool, make, camera } = setup();
+  try {
+    const root = make(entity, 90000, 90000); // stale root far outside the view
+    root.visible = false;
+    beginFrameRecord(state, 1, { sequence: 1, presentedTimeS: 11 / 60 }, 0, 0);
+    const presented = state.render.frameRecord.presented;
+    const position = readAsteroidTablePosition(pool, presented, { x: 100, z: 0 }, 5, 0, new THREE.Vector3());
+    assert.deepEqual([position.x, position.z], [22, 40], 'classification reads the table pose');
+    camera.updateMatrixWorld();
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    assert.equal(frustum.containsPoint(root.position), false, 'the stale root is not in view');
+    assert.equal(frustum.containsPoint(position), true, 'the table pose is in view');
+    assert.equal(syncAsteroidInstancePool(pool, { camera, records: [entity], recordsDirty: true, origin: { x: 100, z: 0 }, presented }).submitted, 0);
+    root.visible = true; // the presentation pass wakes it from the table classification
+    assert.equal(syncAsteroidInstancePool(pool, { camera, records: [entity], recordsDirty: true, origin: { x: 100, z: 0 }, presented }).submitted, 1);
+    assert.equal(root.position.x, 22);
   } finally {
     setActiveRenderTable(null);
     disposeAsteroidInstancePool(pool);

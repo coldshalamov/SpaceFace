@@ -297,6 +297,7 @@ import {
   isBorrowedAsteroidInstanceResource,
   asteroidInstanceDetailSubmission,
   asteroidInstanceMembership,
+  readAsteroidTablePosition,
   registerAsteroidBaseLeaf,
   rekeyAsteroidInstanceEntity,
   releaseAsteroidInstancesForEntity,
@@ -28964,12 +28965,23 @@ export const render = {
       : poseSpanAlpha(snapshot, previous, this.state?.accumulator, LOOP_FIXED_DT, alpha);
   },
 
+  // Where the render table draws a pool-owned rock (frame-local), or null when the pool does not own it.
+  _rockTablePosition(entityId, mesh) {
+    const frameRecord = this.state && this.state.render && this.state.render.frameRecord;
+    const origin = this._frameMembrane && this._frameMembrane.origin;
+    if (!frameRecord || !origin) return null;
+    const out = this._rockTablePositionScratch || (this._rockTablePositionScratch = new THREE.Vector3());
+    return readAsteroidTablePosition(this._asteroidInstancePool, frameRecord.presented, origin,
+      entityId, mesh.position.y, out);
+  },
+
   _applyPresentationPose(slot, mesh, alpha, currentOnly = false,
     selectedSnapshot, selectedPrevious, selectedAlpha) {
     if (!mesh || !mesh.position) return false;
-    // A rock the instanced pool has taken is posed there, from the render table (asteroidInstancePool).
-    // A hidden root is posed the ordinary way so it can wake when it moves into view.
-    if (mesh.visible !== false && mesh.userData && mesh.userData.sfRockPoseOwned === true) return true;
+    // A rock the instanced pool owns is posed there, from the render table (asteroidInstancePool);
+    // view and band are classified from the same table pose (_rockTablePosition), never this root.
+    if (mesh.userData && mesh.userData.asteroidInstanceBody
+        && this._rockTablePosition(this._presentationWorld?.entityIds[slot], mesh)) return true;
     const world = this._presentationWorld;
     const origin = this._frameMembrane && this._frameMembrane.origin;
     if (!world || !origin) return false;
@@ -29348,7 +29360,8 @@ export const render = {
         // safe drawable (marker, stand-in, resident body) must stay submitted instead of
         // becoming the invisible body the player rams.
         const contactSolid = entityInsideContactHorizon(entity, this.state, mesh);
-        const onFrustum = isOnLiveCameraView(liveViewFrustum, mesh.position, cullRadius);
+        const rockPosition = userData.asteroidInstanceBody ? this._rockTablePosition(entityId, mesh) : null;
+        const onFrustum = isOnLiveCameraView(liveViewFrustum, rockPosition || mesh.position, cullRadius);
         _submitVisibilityOptions.hidden = contactSolid !== true && !onFrustum;
         if (concealed) _submitVisibilityOptions.hidden = true;
         _submitVisibilityOptions.snapshotMissing = !posed;
