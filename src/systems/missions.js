@@ -655,6 +655,7 @@ export const missions = {
     this._racingOpponents = null;
     if (this.state) resetRacingGhostSession(this.state);
     this.state = ctx.state;
+    this._skillTow = null;
     // R6-partial — publish mission:updated through the per-step coalescing façade (see
     // createMissionStepBus): every mixed-in ops module and mission runtime reaches the bus
     // through this reference, so no emit site anywhere in the family changes shape.
@@ -950,6 +951,7 @@ export const missions = {
       onDionePracticeThrow(this, p);
     }));
     this._unsubs.push(bus.on('physics:impact', (p) => onDionePracticeImpact(this, p)));
+    this._unsubs.push(bus.on('physics:impact', (p) => this._onRopeTowImpact(p)));
     // The rack: the pilot's own fire closes the strike window; damage to a pin wakes the wedge.
     this._unsubs.push(bus.on('combat:damage', (p) => {
       onDionePracticeShot(this, p);

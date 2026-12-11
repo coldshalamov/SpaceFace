@@ -36,6 +36,7 @@ import { arcadeEffectsLevel, kilnMomentLine } from '../data/swarmJuice.js';
 import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { worldNowFor } from '../render/worldFrame.js';
 import { injectOrrery } from './orrery/tokens.js';
+import { championNameplateCss, liveChampionNameplate } from './hudBrackets.js';
 
 const STYLE_ID = 'sf-sj-css';
 const POPUP_POOL = 40;
@@ -356,9 +357,11 @@ export const swarmJuiceHud = {
     this._bossDownWord = null;
     this._lastKillCause = null;
     this._isBossClass = null;
+    this._championPlateText = '';
     this._mawAperture = {};
     this._shatter = null;
     this._stamp = null;
+    this._stampQueue = [];
     // fh2-u-line-techniques: the card is once per run (this set) and never once learned
     // (persisted storage, unioned with anything learned this session).
     this._techCard = null;
@@ -421,7 +424,10 @@ export const swarmJuiceHud = {
       && this._level !== 'off';
     if (!visible) {
       const simNow = Number.isFinite(st.simTime) ? st.simTime : 0;
-      if (this._stamp && simNow >= this._stamp.until) this._stamp = null;
+      if (this._stamp && simNow >= this._stamp.until) {
+        this._stamp = this._stampQueue.shift() || null;
+        if (this._stamp) this._stamp.until = simNow + SWARM_MASTERY_STAMP_TTL_S;
+      }
       if (this._techCard && simNow >= this._techCard.until) this._techCard = null;
       const flight = !!run && st.mode === 'flight' && !st.ui?.docked;
       const showImpact = flight && run.kind === 'adventure'
@@ -714,7 +720,10 @@ export const swarmJuiceHud = {
     }
 
     // --- the mastery stamp (a once-ever first; top-centre with the other beats) ---
-    if (this._stamp && simNow >= this._stamp.until) this._stamp = null;
+    if (this._stamp && simNow >= this._stamp.until) {
+      this._stamp = this._stampQueue.shift() || null;
+      if (this._stamp) this._stamp.until = simNow + SWARM_MASTERY_STAMP_TTL_S;
+    }
     const showStamp = level !== 'off' && !!this._stamp;
     setHidden(dom.stamp, !showStamp);
     if (showStamp) this._text(dom.stamp, this._stamp.text);
@@ -903,17 +912,20 @@ export const swarmJuiceHud = {
   /**
    * fh2-feel-verbs-mastery-marks — model only: the stamp lands top-centre for
    * SWARM_MASTERY_STAMP_TTL_S (0.9 s) and never queues behind the announcer; a newer
-   * stamp replaces an older one still up. Painting happens in update(), in Swarm and
+   * stamp replaces an older one still up; Adventure skill marks wait their turn. Painting happens in update(), in Swarm and
    * alone in Adventure flight.
    */
   _onMasteryStamp(p) {
     if (!p || typeof p.text !== 'string' || !p.text) return;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
-    this._stamp = {
+    const stamp = {
       id: typeof p.id === 'string' ? p.id : '',
       text: p.text,
       until: now + SWARM_MASTERY_STAMP_TTL_S,
     };
+    if (this._stamp && now < this._stamp.until
+        && ['clean_tow', 'hopper_swing', 'tug_won'].includes(stamp.id)) this._stampQueue.push(stamp);
+    else this._stamp = stamp;
     // fh2-u-line-techniques: a technique stamp is the learned moment — from here its card
     // never shows again (persisted across runs and sessions), and a card still up retires.
     if (typeof p.techniqueId === 'string' && p.techniqueId && /^[a-z][a-z0-9_]*$/.test(p.techniqueId)) {
@@ -1249,6 +1261,12 @@ export const swarmJuiceHud = {
 
     // The pooled kill popups — absolutely positioned, re-projected each frame.
     const popLayer = makeNode(doc, 'div', 'sf-sj__pops', root);
+    // fh2-feel-swarm-curve-17 — the champion's hull plate: one persistent
+    // stencilled name+trick over the round's one affixed hull, re-projected
+    // each frame like the popups but never fading while the champion lives.
+    const championPlate = makeNode(doc, 'div', 'sf-sj__champion', popLayer);
+    championPlate.hidden = true;
+    if (championPlate.style) championPlate.style.cssText = championNameplateCss();
     this._popupPool = [];
     for (let i = 0; i < POPUP_POOL; i++) {
       const pop = makeNode(doc, 'div', 'sf-sj__pop', popLayer);

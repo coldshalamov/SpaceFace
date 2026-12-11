@@ -139,6 +139,9 @@ export const SWARM_MOMENT_CUES = Object.freeze({
  * `chain_25` and `clean_round` are deliberately absent: they earn silently on this surface.
  */
 export const SWARM_MASTERY_STAMPS = Object.freeze({
+  clean_tow: Object.freeze({ text: 'CLEAN TOW', hero: false }),
+  hopper_swing: Object.freeze({ text: 'HOPPER SWING', hero: false }),
+  tug_won: Object.freeze({ text: 'TUG WON', hero: false }),
   first_rope: Object.freeze({ text: 'FIRST ROPE', hero: false }),
   first_throw: Object.freeze({ text: 'FIRST THROW', hero: false }),
   razor_release: Object.freeze({ text: 'FIRST RAZOR RELEASE', hero: true }),

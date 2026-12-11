@@ -63,15 +63,15 @@ test.beforeEach(() => {
   useAchievementClock(() => clockNow);
 });
 
-test('the feat table is the 8-row union, raw events only', () => {
+test('the feat table includes Adventure marks and raw event handlers', () => {
   assert.deepEqual(MASTERY_FEATS.map((f) => f.id), [
-    'first_rope', 'first_throw', 'razor_release', 'throw_kill_heavy',
+    'clean_tow', 'hopper_swing', 'tug_won', 'first_rope', 'first_throw', 'razor_release', 'throw_kill_heavy',
     'plough_kill', 'tk_box_3', 'chain_25', 'clean_round',
   ]);
   // Every table row except clean_round (earned by the wave tracker) has a raw-event handler.
   assert.deepEqual(
     Object.keys(MASTERY_FEAT_EVENT_HANDLERS).sort(),
-    MASTERY_FEATS.filter((f) => f.id !== 'clean_round').map((f) => f.event).sort(),
+    [...new Set(MASTERY_FEATS.filter((f) => !['clean_round', 'clean_tow', 'hopper_swing'].includes(f.id)).map((f) => f.event))].sort(),
   );
   assert.ok(!Object.keys(MASTERY_FEAT_EVENT_HANDLERS).includes('hero:beat'));
 });

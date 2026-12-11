@@ -10,7 +10,7 @@
 // booted, or the stored bag when it has not booted one, so the title and Pause read the same truth.
 // Hidden achievements stay masked until earned; counted goals show their progress.
 import { ACHIEVEMENT_CATEGORIES } from '../../data/achievements.js';
-import { ACHIEVEMENT_UNLOCKED_EVENT, readAchievementRows } from '../../systems/achievements.js';
+import { ACHIEVEMENT_UNLOCKED_EVENT, readAchievementRows, readAdventureSkillMarks } from '../../systems/achievements.js';
 import { el, words, settle, cue } from '../kit/index.js';
 import { injectDeckplate, dpIcon } from '../deckplate/index.js';
 import { createMedalOrrery, createWordScale, medalDialSvg, medalProgress, medalState } from '../orrery/constellationMedals.js';
@@ -68,6 +68,7 @@ export function rowsForSection(rows, sectionId) {
 /** Each achievement's emblem: a glyph from the one kit family, chosen by what the deed is. */
 const ACHIEVEMENT_EMBLEM = Object.freeze({
   berth_assigned: 'dock', rock_has_a_price: 'ore', paper_trail: 'market', signed_and_delivered: 'check',
+  feat_clean_tow: 'tow', feat_hopper_swing: 'asteroid', feat_tug_won: 'line',
   out_of_the_pocket: 'gate', made_contact: 'line', light_ships_are_ammunition: 'tow', razor_release: 'target',
   keep_the_speed: 'boost', into_the_crucible: 'fire', tenth_wave: 'shield', better_than_last_time: 'record',
   same_seed_same_day: 'seed', walked_out: 'undock', paperwork_filed: 'ledger', six_figures: 'credits',
@@ -390,7 +391,7 @@ export const achievementsScreen = {
   _render({ quiet = false } = {}) {
     if (!refs) return;
     let rows = [];
-    try { rows = readAchievementRows(); } catch (e) { rows = []; }
+    try { rows = [...readAchievementRows(), ...readAdventureSkillMarks()]; } catch (e) { rows = []; }
     const before = new Set((refs.rows || []).filter((r) => r.unlocked).map((r) => r.id));
     refs.rows = rows;
     refs.summary.textContent = nextGoalText(rows);

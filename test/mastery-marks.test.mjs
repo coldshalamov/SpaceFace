@@ -47,7 +47,10 @@ function boot({ kind = 'survival', ruleset = 'swarm', touchEnvelope = true } = {
 const stamps = (h) => h.emitted.filter((e) => e.event === 'swarm:masteryStamp').map((e) => e.payload);
 const cues = (h) => h.emitted.filter((e) => e.event === 'audio:cue').map((e) => e.payload);
 
-const SIX = Object.freeze({
+const STAMPS = Object.freeze({
+  clean_tow: 'CLEAN TOW',
+  hopper_swing: 'HOPPER SWING',
+  tug_won: 'TUG WON',
   first_rope: 'FIRST ROPE',
   first_throw: 'FIRST THROW',
   razor_release: 'FIRST RAZOR RELEASE',
@@ -57,8 +60,8 @@ const SIX = Object.freeze({
 });
 const HERO = Object.freeze(['razor_release', 'throw_kill_heavy', 'plough_kill']);
 
-test('the stamp table is exactly the six verb firsts, hero beats marked', () => {
-  assert.deepEqual(Object.keys(SWARM_MASTERY_STAMPS).sort(), Object.keys(SIX).sort());
+test('the stamp table includes Adventure marks and the verb firsts', () => {
+  assert.deepEqual(Object.keys(SWARM_MASTERY_STAMPS).sort(), Object.keys(STAMPS).sort());
   for (const id of HERO) assert.equal(SWARM_MASTERY_STAMPS[id].hero, true, `${id} is a hero beat`);
   for (const id of ['first_rope', 'first_throw', 'tk_box_3']) {
     assert.equal(SWARM_MASTERY_STAMPS[id].hero, false, `${id} is not a hero beat`);
@@ -68,7 +71,7 @@ test('the stamp table is exactly the six verb firsts, hero beats marked', () => 
 test('each stamped feat id earns one stamp with its text, through the live bus', (t) => {
   const h = boot();
   t.after(h.cleanup);
-  for (const [id, text] of Object.entries(SIX)) {
+  for (const [id, text] of Object.entries(STAMPS)) {
     h.bus.emit('feat:earned', { id, wave: 4 });
     const mine = stamps(h).filter((s) => s.id === id);
     assert.equal(mine.length, 1, `${id} stamps once`);
@@ -76,7 +79,7 @@ test('each stamped feat id earns one stamp with its text, through the live bus',
     assert.equal(mine[0].wave, 4, 'the wave rides the stamp receipt');
     assert.equal(mine[0].hero, HERO.includes(id), `${id} hero flag`);
   }
-  assert.equal(stamps(h).length, 6);
+  assert.equal(stamps(h).length, 9);
 });
 
 test('chain_25 and clean_round earn silently here; unknown and malformed ids stamp nothing', (t) => {

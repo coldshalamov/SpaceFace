@@ -2242,6 +2242,10 @@ export const missionObjectiveOps = {
             spec.hull = actor.hull;
             spec.hullMax = actor.hull;
           }
+          if (Number.isFinite(actor.shield)) {
+            spec.shield = actor.shield;
+            spec.shieldMax = actor.shield;
+          }
           // The wedge faces back up the lane, at the approach.
           spec.rot = Math.atan2(-stage.lane.uz, -stage.lane.ux);
           if (actor.held) Object.assign(spec.data.ai, rackBowlHold(pos, deferredEnterTick(state)));
@@ -2902,6 +2906,23 @@ export const missionObjectiveOps = {
     return Math.hypot(entity.pos.x - hopper.x, entity.pos.z - hopper.z) <= stage.hopperRadiusWu;
   },
 
+  _ropeDeliveryDetails(entity, via) {
+    const tow = this._skillTow;
+    return {
+      targetId: entity.id,
+      speed: Math.hypot(Number(entity.vel?.x) || 0, Number(entity.vel?.z) || 0),
+      cleanTow: !!tow && tow.targetId === entity.id && !tow.contacted,
+      via,
+    };
+  },
+
+  _onRopeTowImpact(p) {
+    const tow = this._skillTow;
+    if (!tow || !p) return;
+    if (p.aId === tow.targetId || p.bId === tow.targetId
+        || p.aId === this.state.playerId || p.bId === this.state.playerId) tow.contacted = true;
+  },
+
   _tryRopeDeliver(m, index, entity, via) {
     const stage = this._ropeDeliverStage(m);
     if (!stage || !entity || entity.alive === false) return false;
@@ -2911,7 +2932,7 @@ export const missionObjectiveOps = {
     this.bus.emit('objective:rope_delivered', {
       missionId: m.id,
       claimBodyId: stage.claimBodyId,
-      via: via || 'hopper',
+      ...this._ropeDeliveryDetails(entity, via || 'hopper'),
       at: this.state.simTime || 0,
     });
     return true;
@@ -2937,7 +2958,7 @@ export const missionObjectiveOps = {
           this.bus.emit('objective:rope_delivered', {
             missionId: m.id,
             claimBodyId: ropeStage.claimBodyId,
-            via: 'dock',
+            ...this._ropeDeliveryDetails(latched, 'dock'),
             at: this.state.simTime || 0,
           });
           return true;
@@ -3026,6 +3047,9 @@ export const missionObjectiveOps = {
         if (index >= 0) this._tryCompleteAuthored(m, index, 'latch', role, target);
       }
       if (this._ropeDeliverStage(m) && this._ropeLatchFromPlayer(p)) {
+        if (!this._skillTow || this._skillTow.targetId !== target.id) {
+          this._skillTow = { targetId: target.id, contacted: false };
+        }
         const index = this.state.missions.active.indexOf(m);
         if (index >= 0) this._tryRopeDeliver(m, index, target, 'latched');
       }

@@ -664,6 +664,7 @@ export const MASTERY_FEAT_EVENT_HANDLERS = Object.freeze({
     return Number.isFinite(thrown) && thrown >= 3 ? 'tk_box_3' : null;
   },
   'swarm:chain': (p) => (Number(p && p.chain) >= 25 ? 'chain_25' : null),
+  'economy:grantCredits': (p) => (p && p.reason === 'pl38_third_rope' ? 'tug_won' : null),
 });
 
 /** The mastery feat one raw event just earned, or null. Read-only; never writes sim state. */
@@ -917,6 +918,17 @@ export function readAchievementRows() {
   if (activeLedger) return activeLedger.rows();
   const bag = loadAchievementBag();
   return achievementRows(bag, crucibleFactsFromProfile(safeLoadCrucibleMeta()));
+}
+
+/** Adventure skill marks, from the same persisted feat bag as the live stamps. */
+export function readAdventureSkillMarks() {
+  const feats = activeLedger ? activeLedger.snapshot().feats : loadAchievementBag().feats;
+  return ['clean_tow', 'hopper_swing', 'tug_won'].map((id) => {
+    const def = masteryFeatById(id);
+    const stamp = feats[id];
+    return { id: `feat_${id}`, category: 'adventure', name: def.name, description: def.description,
+      unlocked: !!stamp, current: stamp ? 1 : 0, target: 1, status: '', masked: false };
+  });
 }
 
 /**
@@ -1320,6 +1332,14 @@ export function installAchievements({
     if (id) earnMasteryFeat(id, waveForFeat(payload), event);
   }
 
+  function onRopeDelivered(payload) {
+    if (disposed || !payload) return;
+    if (payload.cleanTow === true) earnMasteryFeat('clean_tow', null, 'objective:rope_delivered');
+    if (payload.via !== 'dock' && Number(payload.speed) >= 18) {
+      earnMasteryFeat('hopper_swing', null, 'objective:rope_delivered');
+    }
+  }
+
   function onPlayerDamage(payload) {
     if (disposed) return;
     hullDamageSinceWaveCleared += playerHullDamageAmount(payload, eventContext);
@@ -1411,6 +1431,8 @@ export function installAchievements({
     const off = bus.on(event, (payload) => onMasteryEvent(event, payload));
     if (typeof off === 'function') unsubs.push(off);
   }
+  const offRopeDelivered = bus.on('objective:rope_delivered', onRopeDelivered);
+  if (typeof offRopeDelivered === 'function') unsubs.push(offRopeDelivered);
   const offPlayerDamage = bus.on('combat:damage', (payload) => onPlayerDamage(payload));
   if (typeof offPlayerDamage === 'function') unsubs.push(offPlayerDamage);
   const offWaveCleared = bus.on('run:waveCleared', (payload) => onWaveClearedForMastery(payload));

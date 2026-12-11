@@ -441,6 +441,12 @@ function masteryFeat(spec) {
 }
 
 export const MASTERY_FEATS = Object.freeze([
+  masteryFeat({ id: 'clean_tow', name: 'Clean Tow', event: 'objective:rope_delivered',
+    description: 'Deliver the claim boulder without a collision during the tow.' }),
+  masteryFeat({ id: 'hopper_swing', name: 'Hopper Swing', event: 'objective:rope_delivered',
+    description: 'Swing the claim boulder into the hopper at speed.' }),
+  masteryFeat({ id: 'tug_won', name: 'Tug Won', event: 'economy:grantCredits',
+    description: 'Haul the contested crate clear of the pirates.' }),
   masteryFeat({
     id: 'first_rope', name: 'First Rope', event: 'tether:latched',
     description: 'Latch a body with the Rope.',

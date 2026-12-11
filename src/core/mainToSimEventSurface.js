@@ -64,6 +64,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'entity:kill',
   'entity:spawnRequest',
   'faction:bribe',
+  'feat:earned',
   'firsthour:sentencePresented',
   'fuel:crackCell',
   'game:exitToMenu',
@@ -362,4 +363,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=199 dynamic=43 legacy=23 excluded=8 total=235 knownUnforwarded=92
+// provenance: census=199 dynamic=44 legacy=23 excluded=8 total=236 knownUnforwarded=92
