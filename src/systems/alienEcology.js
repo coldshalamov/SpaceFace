@@ -47,6 +47,7 @@ import {
   faunaOrchardFogName, faunaBellInReach, faunaPreysOn, faunaOutruns, FAUNA_SPECIES,
 } from '../data/alienFauna.js';
 import { resolveFaunaApproachDrive } from '../data/faunaMotionRead.js';
+import { syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { faunaFamilyId, faunaFamily } from '../data/discoveryPresentation.js';
 import { tickDiscoverySound } from './discoverySound.js';
 import { noteHeatTrial } from '../data/heatProximityTrial.js';
@@ -728,15 +729,17 @@ export function materializeAlienEcology(world, sector, active, onlySites = null,
         type: 'fauna',
         pos,
         rot: member.phase,
+        ...(species.shellback ? { vel: { x: Math.cos(member.phase) * species.speed, z: Math.sin(member.phase) * species.speed } } : {}),
         radius: species.radius,
         // Physics species (ram, glassback) get a real body — collisions ARE the gameplay.
         // Capturable organisms get a sensor body so a massline can latch them.
         collides: !!species.physicsBody,
         physicsBody: species.physicsBody
-          ? { dynamic: true, material: 'fauna' }
+          ? { dynamic: true, material: 'fauna', ...(species.shellback ? { density: 0.01 } : {}) }
           : (species.capturable ? { dynamic: true, material: 'massline_sensor' } : false),
         homeSectorId: sector.id,
         hull: species.sessile ? 400 : 60, // killable; sessile bodies are tougher
+        ...(species.shellback ? { hullMax: 60 } : {}),
         data: {
           // Display name obeys the same reveal ladder as the scanner label: at low
           // revelation the target panel reads the generic scan term, not the taxonomy name.
@@ -752,6 +755,7 @@ export function materializeAlienEcology(world, sector, active, onlySites = null,
           siteId: site.siteId,
               anatomy: species.anatomy || null,
           role: species.role || null,
+          ...(species.shellback ? { combatProfileId: 'combat_profile_tether_anchor', masslineTetherable: true } : {}),
           capturable: !!species.capturable,
           beamResist: species.beamResist || 0,
           ecology: {
@@ -1133,6 +1137,16 @@ function noteWreckCut(world, sectorId) {
 export function handleAlienEcologyEvent(world, type, payload) {
   const state = world && world.state;
   if (!state || !payload) return;
+  if (type === 'combat:damage') {
+    const target = state.entities.get(payload.targetId);
+    const eco = target?.data?.ecology;
+    if (target?.alive !== false && eco?.speciesId === 'shellback' && payload.applied > 0) {
+      eco.shellbackUntil = (Number(state.simTime) || 0) + 6;
+      eco.driveState = 'shellback_curl';
+      syncDerivedPhysicsMass(target, 135, 12150, target.radius);
+    }
+    return;
+  }
   handlePlayerHullEchoEvent(world, ALIEN_SITES.preserved_cockpit, type, payload);
   handleVeilNurseryEvent(world, ALIEN_SITES[VEIL_NURSERY_ID], type, payload);
   const siteId = payload.siteId || 'cinder_nursery';
@@ -2661,6 +2675,14 @@ function tickFauna(world, e, site, rec, coherent, shepherds, player, now, dt, se
   const eco = e.data.ecology;
   const species = faunaSpeciesById(eco.speciesId);
   if (!species || !state) return;
+  if (species.shellback) {
+    if (eco.shellbackUntil && now >= eco.shellbackUntil) {
+      eco.shellbackUntil = 0;
+      eco.driveState = 'drift';
+      syncDerivedPhysicsMass(e, 33.75, 3037.5, e.radius);
+    }
+    return; // the physics owner moves the grazer and its curled shell
+  }
   eco.driveT = (eco.driveT || 0) + dt;
 
   // AE-171 — juvenile promotion: rupture-spawned juveniles that survive on an awake/bloom

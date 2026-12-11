@@ -845,6 +845,7 @@ export const world = {
     this._unsubs.push(bus.on('fuel:crackCell', () => this._onCrackFuelCell()));
     this._unsubs.push(bus.on('combat:lockChanged', (p) => this._onLockChanged(p || {})));
     this._unsubs.push(bus.on('combat:damage', (p) => this._onSpoolStrike(p || {})));
+    this._unsubs.push(bus.on('combat:damage', (p) => handleAlienEcologyEvent(this, 'combat:damage', p || {})));
     this._unsubs.push(bus.on('module:equipped', () => this._resolveShipModules()));
     this._unsubs.push(bus.on('module:unequipped', () => this._resolveShipModules()));
     this._unsubs.push(bus.on('ship:statsChanged', () => this._resolveShipModules()));

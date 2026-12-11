@@ -508,7 +508,7 @@ export const ALIEN_SITES = Object.freeze({
       mid: 'It does not maneuver. Whatever it was, it is hollow — a shell the size of a cutter.',
       close: 'Shed membrane, not a shipwreck and not a carcass. The inside is clean enough to shelter in.',
     }),
-    faunaCast: Object.freeze({ black_sail: 2, drift_kelp: 2 }),
+    faunaCast: Object.freeze({ black_sail: 2, drift_kelp: 2, shellback: 3 }),
     growthRing: Object.freeze({ inner: 18, outer: 60, count: 8 }),
     morphologyMix: Object.freeze(['membrane_patch', 'filament_sheet', 'silt_root', 'dead_crown']),
     surveyOfferId: 'em_missing_crew_empty_skin',

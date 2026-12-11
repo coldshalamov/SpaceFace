@@ -1457,7 +1457,68 @@ function installKelpStrandFacing(root, initialEntity) {
   };
   root.userData.updateAuthoredMotion(initialEntity, 0, {}, null);
 }
+function buildShellback(colors, species) {
+  const root = new THREE.Group();
+  const grazing = new THREE.Group();
+  const curled = new THREE.Group();
+  const shell = tissueMat(colors.tissue);
+  const seams = glowMat(colors.glow, 0.8);
+  const r = species.radius;
+  const back = new THREE.Mesh(geo('shellback_carapace', () => new THREE.SphereGeometry(1, 20, 12)), shell);
+  back.scale.set(r, r * 0.45, r * 0.72);
+  grazing.add(back);
+  const dark = tissueMat(colors.filament);
+  const head = new THREE.Mesh(geo('shellback_head', () => new THREE.SphereGeometry(1, 12, 8)), dark);
+  head.position.set(r * 0.9, -r * 0.08, 0);
+  head.scale.set(r * 0.38, r * 0.23, r * 0.3);
+  grazing.add(head);
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(geo('shellback_eye', () => new THREE.SphereGeometry(1, 8, 6)), seams);
+    eye.position.set(r * 1.08, r * 0.02, side * r * 0.19);
+    eye.scale.setScalar(r * 0.055);
+    grazing.add(eye);
+    for (let i = -1; i <= 1; i++) {
+      const foot = new THREE.Mesh(geo('shellback_foot', () => new THREE.SphereGeometry(1, 10, 6)), dark);
+      foot.position.set(i * r * 0.52, -r * 0.22, side * r * 0.68);
+      foot.rotation.y = side * 0.55;
+      foot.scale.set(r * 0.3, r * 0.12, r * 0.22);
+      grazing.add(foot);
+    }
+  }
+  for (let i = -1; i <= 1; i++) {
+    const plate = new THREE.Mesh(geo('shellback_plate', () => new THREE.SphereGeometry(1, 16, 10)), shell);
+    plate.position.set(i * r * 0.48, r * 0.18, 0);
+    plate.scale.set(r * 0.3, r * 0.32, r * 0.71);
+    grazing.add(plate);
+  }
+  for (let i = -1; i <= 1; i++) {
+    const rib = new THREE.Mesh(geo('shellback_rib', () => new THREE.TorusGeometry(1, 0.06, 6, 24)), seams);
+    rib.rotation.y = Math.PI / 2;
+    rib.position.x = i * r * 0.38;
+    rib.scale.set(r * 0.65, r * 0.4, r * 0.65);
+    grazing.add(rib);
+  }
+  const ball = new THREE.Mesh(geo('shellback_ball', () => new THREE.IcosahedronGeometry(1, 2)), shell);
+  ball.scale.setScalar(r);
+  curled.add(ball);
+  const band = new THREE.Mesh(geo('shellback_band', () => new THREE.TorusGeometry(1, 0.045, 6, 32)), seams);
+  band.rotation.x = Math.PI / 2;
+  band.scale.setScalar(r * 1.01);
+  curled.add(band);
+  for (const angle of [-0.65, 0.65]) {
+    const rib = new THREE.Mesh(geo('shellback_ball_rib', () => new THREE.TorusGeometry(1, 0.035, 6, 32)), dark);
+    rib.rotation.set(Math.PI / 2, angle, 0);
+    rib.scale.setScalar(r * 1.015);
+    curled.add(rib);
+  }
+  root.add(grazing, curled);
+  root.userData.shellbackParts = { grazing, curled };
+  root.name = 'SF_Fauna_shellback';
+  return root;
+}
+
 const BUILDERS = {
+  shellback: (c, s) => buildShellback(c, s),
   veil_ray: (c, s) => buildVeilRay(c),
   needle_swarm: (c, s) => buildNeedleSwarm(c, s),
   blind_shepherd: (c, s) => buildBlindShepherd(c),
@@ -1621,6 +1682,16 @@ export function buildFaunaMesh(entity) {
     root.userData.kind = 'fauna';
     root.userData.speciesId = species.id;
     installFaunaMotion(root, entity, species, colors);
+    if (root.userData.shellbackParts) {
+      const baseMotion = root.userData.updateAuthoredMotion;
+      root.userData.updateAuthoredMotion = (current, now = 0, a11y = {}, state = null) => {
+        baseMotion(current, now, a11y, state);
+        const curled = current?.data?.ecology?.driveState === 'shellback_curl';
+        root.userData.shellbackParts.grazing.visible = !curled;
+        root.userData.shellbackParts.curled.visible = curled;
+      };
+      root.userData.updateAuthoredMotion(entity, 0, {}, null);
+    }
     if (root.userData.kelpLink) installKelpStrandFacing(root, entity);
     if (root.userData.rayWings && typeof root.userData.updateAuthoredMotion === 'function') {
       const baseMotion = root.userData.updateAuthoredMotion;

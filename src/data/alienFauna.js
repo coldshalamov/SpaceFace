@@ -95,6 +95,17 @@ function bolusFauna(id, name, radius, speed, role, note) {
 }
 
 export const FAUNA_SPECIES = Object.freeze({
+  shellback: Object.freeze({
+    id: 'shellback', name: 'Shellback', signature: 'fauna', role: 'grazer',
+    radius: 15, members: 1, speed: 8, fleeSpeed: 8, turnRate: 0.4,
+    alertR: 0, threatenR: 0, preferredR: 90, relayAffinity: 0,
+    physicsBody: true, shellback: true,
+    stimuli: Object.freeze({ heat: 0, vibration: 0, scan: 0, mass: 0, weapon: 0, precursor_tone: 0, spore_density: 0 }),
+    anatomy: Object.freeze({ hostTissue: 'armoured grazer', fungalTissue: 'shell seams', relayTissue: false, cystLoad: 'none' }),
+    coherenceLoss: Object.freeze({ alertMult: 1, speedMult: 1, latency: 0 }),
+    drives: Object.freeze({ idle: 'drift', curious: 'drift', tense: 'drift', panic: 'drift' }),
+    note: 'A slow grazer that curls into a dense rolling shell when struck.',
+  }),
   // ── Phase 0–4 vertical-slice species ────────────────────────────────────────────────
   needle_swarm: Object.freeze({
     id: 'needle_swarm',
