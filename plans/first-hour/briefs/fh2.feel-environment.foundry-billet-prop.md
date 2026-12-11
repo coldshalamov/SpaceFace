@@ -17,3 +17,6 @@
 - **Budget:** 60 minutes. **Seat:** lane
 - **Depends on:** fh2-feel-environment-foundry-machines-catch-throws
 - **Wave:** 4
+
+## Changed approach (S4, 12-11)
+Run 1 stopped with no code because no live producer spawns a billet. That is by design: this job lands the `billet` prop row and the landing footprint verdict (live in the Foundry's landing path, so any billet that lands is judged); the crane job (`fh2-feel-environment-foundry-bridge-crane`, depends on this one) is the producer that arms it. Do not build a crane or a drop cycle. Build steps 1-3 as written: the test spawns the billet through the same prop-spawn path the arena plan row uses and drives the real `physics:floorLanding` event; the verdict code in survivalArena.js must run on every landing in the Foundry (not behind a flag). A prop row nothing spawns is accepted here because the crane job directly follows.
