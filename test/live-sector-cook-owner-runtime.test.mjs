@@ -111,7 +111,12 @@ assert.equal(ownerActiveAdmissionMatches.length, 1,
   'expected exactly one async admitted-owner continuation with an owned exact-target touch');
 [ownerActiveAdmissionNode] = ownerActiveAdmissionMatches;
 assert.ok(cookNode && pipelineNode);
-const cookCode = source.slice(cookNode.start, cookNode.end);
+const residencySource = readFileSync(new URL('../src/render/residencyManager.js', import.meta.url), 'utf8');
+const residencyAst = parse(residencySource, { sourceType: 'module' });
+const materializer = residencyAst.program.body.find(node => node.type === 'ExportNamedDeclaration'
+  && node.declaration?.id?.name === 'createSectorEnterMaterializer').declaration;
+const materializerBody = materializer.body.body.find(node => node.type === 'ReturnStatement').argument;
+const cookCode = residencySource.slice(materializerBody.start, materializerBody.end);
 const pipelineCode = source.slice(pipelineNode.start, pipelineNode.end);
 // OVH-04: the renderer names its sector-enter listener (a Swarm arena entry reuses it), so an
 // identifier argument resolves to that listener's own definition.
