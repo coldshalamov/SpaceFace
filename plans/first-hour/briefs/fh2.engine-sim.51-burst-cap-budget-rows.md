@@ -18,3 +18,6 @@
 - **Budget:** 50 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-sim-10, fh2-engine-sim-45, fh2-engine-sim-47, fh2-engine-sim-48, fh2-engine-sim-48b, fh2-engine-sim-49
 - **Wave:** 2
+
+## Changed approach (12-11 P2)
+Terra stopped (7.7 min, no code): the counters this job reads do not all exist. Missing producers: `spawnUnitsThisTick` in the spawn ledger (src/core/coreSystem.js), per-tick mint and removal counts in src/core/sg02DynamicBodyOwner.js, and a numeric cap for the combat rescan (it is ceil(roster/30), a formula, not a number); job 49's 48-receipt cap lives at aftermathWrecks (the capped-consumer counter), not at physics fan-out. Do it in two steps: (1) add those diag counters at their producers (the files named here), each with the cap constant exported and a test line; (2) then this job's bench rows, budget.json `maxPerTick` and the comparator, with the combat rescan row expressed as a formula-derived max per scene, and the 49 row read from the aftermathWrecks counter.
