@@ -16020,7 +16020,8 @@
       "test/instance-layer.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-instance-table-feed"
+      "fh2-engine-render-instance-table-feed",
+      "fh2-engine-render-instance-table-feed-a0b"
     ],
     "budgetMin": 90,
     "risk": 3,
@@ -16244,5 +16245,30 @@
     "risk": 3,
     "perfStage": 6,
     "perfSlot": "6b"
+  },
+  {
+    "area": "engine-render",
+    "side": "backend",
+    "lane": "render",
+    "seat": "lane",
+    "wave": 2,
+    "playerValue": 4,
+    "id": "fh2-engine-render-instance-table-feed-a0b",
+    "title": "Rock roots take no per-entity pose write: the pool owns rock poses outright",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-engine-render-instance-table-feed-a0b.md",
+    "files": [
+      "src/render/asteroidInstancePool.js",
+      "src/render/renderer.js",
+      "src/render/presentedFrameRecord.js",
+      "test/asteroid-pool-table-feed.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-instance-table-feed"
+    ],
+    "budgetMin": 70,
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5a0b"
   }
 ]
