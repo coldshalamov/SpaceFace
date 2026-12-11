@@ -41,6 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { readClaim, stale } from '../lib/gameLockOwnership.mjs';
 import { cardApplied, classifyAgyExit, classifyQuotaOut, nextWaitSliceMs, decideAfterExit, receiptIsDone, isZcodeBackend, zcodeConfigFor, isQuotaExhaustedText, zcodeTimeoutSec, ZCODE_RESUME_PROMPT } from './zcode-policy.mjs';
 import { fleetMemoryPressure, withFleetHostAdmission } from './host-admission.mjs';
+import { writeFallbackReceipt } from './fallback-receipt.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PACKETS = join(REPO, 'design', 'program', 'fleet', 'packets');
@@ -80,8 +81,15 @@ if (!existsSync(packetPath)) { console.error(`no packet ${packetPath}`); process
 // Owner 2026-12-04: no measure-only jobs. A packet must say what it changes, the number it moves and its budget,
 // so a worker can never spend days capturing without changing the game. READ-ONLY investigation packets for the
 // lead's design work state `Read-only` and still need a Budget line.
+let packetBudgetMin = null;
 {
   const text = readFileSync(packetPath, 'utf8');
+  packetBudgetMin = (() => {
+    const m = /Budget:\**\s*([0-9]+(?:\.[0-9]+)?)\s*(hours?|hrs?|minutes?|mins?|h|m)?\b/i.exec(text);
+    if (!m) return null;
+    const n = Number(m[1]);
+    return m[2] && /^h/i.test(m[2]) ? n * 60 : n;
+  })();
   const has = (label) => new RegExp(`^\\s*(?:[-*]\\s*)?\\**${label}\\**\\s*:`, 'im').test(text);
   const readOnly = /read-only/i.test(text);
   const missing = ['Budget', ...(readOnly ? [] : ['Changes', 'Number'])].filter((l) => !has(l));
@@ -176,11 +184,15 @@ function opencodeProfileArgs() { return (OPENCODE_PROFILE[backend] || EMBER_ROUT
 // OpenCode requires session ids that start with "ses".
 const OPENCODE_SESSION = `ses_fleet_${packetId}_${stamp}`.replace(/[^A-Za-z0-9_]/g, '_');
 
+const budgetMinForPrompt = packetBudgetMin || timeoutMin;
+const receiptSkeletonMin = Math.max(1, Math.round(budgetMinForPrompt * 0.25));
+const receiptStopMin = Math.max(receiptSkeletonMin, Math.round(budgetMinForPrompt * 0.8));
 const prompt = [
   `You are a worker on the SpaceFace game repository (current folder).`,
   `Step 1: read AGENTS.md, then design/program/fleet/PROTOCOL.md in full.`,
   `Step 2: read design/program/fleet/packets/${packetId}.md in full. It is your whole job: do all of it.`,
   `Step 3: write your receipt to ${receiptRel} using the protocol's headings.`,
+  `RECEIPT DISCIPLINE: your budget for this packet is ${budgetMinForPrompt} minutes. Write RECEIPT.md as a skeleton at the 25% mark (minute ${receiptSkeletonMin}: Result: PARTIAL, what you have found or changed so far) and update it as you go; at the 80% mark (minute ${receiptStopMin}) stop starting new work, commit what is green, and finish the receipt. A run with no receipt counts as lost.`,
   `MACHINE SAFETY: only a FULL game boot (check:play-route, gate:show, check:playable, player-truth, Electron) goes through node scripts/fleet/game-lock.mjs run -- <command>. Tests, check:sim:quick, replays and ui-bench stills run directly, never through the lock and never waiting on anyone (owner 12-10: agents must not queue). Seats run npm run -s check:sim:quick, not the full check:sim.`,
   `WONKINESS CHECKLIST (owner 12-07): while you work, note anything in the game that looks, reads, feels or behaves weird OUTSIDE your packet (a wrong word, a mark in the wrong place, a dead control, a stutter, two systems doing one job, a leftover from a deleted feature). Do not fix it (another agent may own that file). Append one JSON line per item to .devshots/codex/deep-review/sweep-0107/rows/wonky.jsonl: {"by":"${packetId}","where":"<file:line, screen or frame path>","playerSees":"<what a player meets>","why":"<why it is wrong>","severity":"A|B|C"}. Also list them under a "Wonky" heading in your receipt. The lead and the advisor turn that list into one plan.`,
   `Work until the packet is finished or genuinely blocked. Do not ask questions; nobody will answer.`,
@@ -303,6 +315,7 @@ const t0 = Date.now();
 const deadline = t0 + timeoutMin * 60_000;
 const MAX_ATTEMPTS = 12;
 let attempt = 0;
+let runEnded = false;
 let tail = '';
 
 // Devin (and the others) hit short provider rate limits. On a retryable failure, wait and resume
@@ -519,8 +532,41 @@ function launch(resume) {
 console.log(`[fleet] ${packetId} on ${backend} -> ${runDir}`);
 launch(false);
 
-function finish(code, extra = {}) {
+// 80%-of-budget warning (CX-fleet-runner-never-lose-a-run): only OpenCode-model seats have a proven
+// mid-run steer channel — their resume path re-enters the same session (`opencode run -s <session>`),
+// and the server behind it accepts a `session.prompt` for that session id. Every other backend's
+// prompt is consumed at launch (stdin/file/print), or, for zcode, must never be sent into a running
+// turn (zcode-policy.mjs) — those seats are skipped silently. Best effort: a failed steer changes nothing.
+function steerAt80Percent() {
+  if (runEnded || !(backend in OPENCODE_MODELS)) return;
+  try {
+    const steerText = 'You are at 80% of your time budget: stop new work, commit what is green, write the receipt.';
+    const steerArgs = ['api', ...opencodeProfileArgs(), 'session.prompt', '--param', `sessionID=${OPENCODE_SESSION}`, '--data', JSON.stringify({ parts: [{ type: 'text', text: steerText }] })];
+    const c = spawn(OPENCODE, steerArgs, { cwd: REPO, env, windowsHide: true, stdio: 'ignore' });
+    c.on('error', () => { /* silent skip */ });
+    c.unref();
+    log.write('\n[fleet] 80% of the time budget reached; budget warning sent to the session\n');
+  } catch { /* silent skip */ }
+}
+{
+  const warnDelay = Math.round(timeoutMin * 60_000 * 0.8) - (Date.now() - t0);
+  if (backend in OPENCODE_MODELS && warnDelay > 0) setTimeout(steerAt80Percent, warnDelay);
+}
+// User kill (when the runner gets a catchable signal): leave a runner-written receipt before exiting.
+function userKill(sig) {
+  if (runEnded) return;
+  runEnded = true;
+  let written = false;
+  try { written = !!writeFallbackReceipt({ runDir, packetId, reason: { label: 'FAILED', note: `The runner received ${sig} before the worker finished.` }, startedAt: new Date(t0), headBefore, beforeStatus: before, repo: REPO, logText: tail })?.written; } catch { /* ignore */ }
+  try { writeFileSync(join(runDir, 'EXIT.json'), JSON.stringify({ packetId, backend, signal: sig, code: sig === 'SIGINT' ? 130 : 143, receipt: written ? 'runner-written' : existsSync(join(runDir, 'RECEIPT.md')), minutes: +((Date.now() - t0) / 60000).toFixed(1) }, null, 2)); } catch { /* ignore */ }
+  try { log.end(); } catch { /* ignore */ }
+  process.exit(sig === 'SIGINT' ? 130 : 143);
+}
+process.on('SIGINT', () => userKill('SIGINT'));
+process.on('SIGTERM', () => userKill('SIGTERM'));
 
+function finish(code, extra = {}) {
+  runEnded = true;
   const after = gitStatus();
   const headAfter = gitHead();
   let commits = '';
@@ -534,7 +580,12 @@ function finish(code, extra = {}) {
   writeFileSync(join(runDir, 'CHANGED.txt'),
     `commits since start (anyone's):\n${commits}\nnew working-tree changes (anyone's):\n${newDirt}\n`);
   const receipt = join(runDir, 'RECEIPT.md');
-  const exit = { packetId, backend, code, attempts: attempt, minutes: +((Date.now() - t0) / 60000).toFixed(1), receipt: existsSync(receipt), ...extra };
+  let receiptField = existsSync(receipt);
+  try {
+    const fb = writeFallbackReceipt({ runDir, packetId, reason: { code, note: extra.failover ? `Rate-limited on ${backend}; the packet was handed to ${extra.failover}.` : extra.quotaOut ? `Seat quota exhausted until ${extra.until}.` : '' }, startedAt: new Date(t0), headBefore, beforeStatus: before, repo: REPO, logText: tail });
+    if (fb?.written) receiptField = 'runner-written';
+  } catch { /* never lose the exit record to a fallback failure */ }
+  const exit = { packetId, backend, code, attempts: attempt, minutes: +((Date.now() - t0) / 60000).toFixed(1), receipt: receiptField, ...extra };
   writeFileSync(join(runDir, 'EXIT.json'), JSON.stringify(exit, null, 2));
   log.end();
   console.log(`[fleet] done ${JSON.stringify(exit)}`);
