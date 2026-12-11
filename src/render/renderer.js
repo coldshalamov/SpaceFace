@@ -563,7 +563,6 @@ import {
   collectCompileSubjectsSteps,
   collectUniqueCompileSubjects,
   compileSubjectsAcrossPresents,
-  createBackgroundDrainDispatcher,
   LEAN_LINKED_COMPILE_RESULT,
   leanSubjectProgramsLinked,
   postTaskAtBackgroundPriorityBounded,
@@ -8695,7 +8694,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._presentationHandleScratch = null;
   owner._presentationQueryOptions = null;
   owner._postOpeningPipelineAdmissionReleased = false;
-  owner._postOpeningRescanRequested = false;
   // Every per-load flag, hold, handle and stamp goes with the session: its cleanups resolve a held
   // graph-publication gate, close the roster iterator and forget a scheduled first paint.
   dropLoadSession(owner, owner.state, 'renderer-disposed');
@@ -11261,7 +11259,6 @@ export const render = {
       built: 0,
     };
     this._postOpeningPipelineAdmissionReleased = false;
-    this._postOpeningRescanRequested = false;
     if (this._sectorArchetypeBank) this._sectorArchetypeBank.releaseAll('renderer-reset');
     this._authoredPreparationEpoch = 0;
     // PQ-210.00 survival roster prewarm: exemplar spec ids admitted or in flight, the weapon
@@ -12930,19 +12927,6 @@ export const render = {
           this._shadowReceiversDirty = true;
         }
       }
-    };
-    const dispatchAfterPresentCompileDrain = createBackgroundDrainDispatcher(() => {
-      const flushed = pipelineAdmissions.flushOneAfterPresent();
-      return flushed;
-    }, { label: 'drainAfterPresentCompile' });
-    state.render.drainAfterPresentCompile = () => {
-      if (typeof pipelineAdmissions.flushOneAfterPresent !== 'function') return null;
-      // The drain is ambient GPU admission work. Even queueing it here used to let the
-      // promise continuation compile inside this same presented callback; the dispatcher
-      // always resumes on a bounded background turn, so the presented frame spends only
-      // the few instructions needed to arm it. Calls while one drain is armed coalesce.
-      dispatchAfterPresentCompileDrain();
-      return null;
     };
     // The one urgency verdict body the live admission lane's isUrgent runs — kept as a
     // closure so the debug hook below answers with the exact same terms (and the same
@@ -15899,7 +15883,6 @@ export const render = {
           // A superseded cook must not force the live cook's pass to re-run.
           if (!cookStale()) {
             this._postOpeningPipelineAdmissionReleased = false;
-            this._postOpeningRescanRequested = false;
           }
         }
         // Survival's widened cook enqueues the arena's authored jobs long after the early
@@ -15994,7 +15977,6 @@ export const render = {
           // the iterations that did run may already have published new subtrees.
           if (!cookStale()) {
             this._postOpeningPipelineAdmissionReleased = false;
-            this._postOpeningRescanRequested = false;
           }
         }
         // Pool chunks created during the roster settle/drain (witness promotions, drained
@@ -19053,77 +19035,6 @@ export const render = {
           await this._runRigidOpaqueBatchSpecimenWarm(this._rosterPrewarmRoots || []);
         } catch (_) { /* batch specimen warm is best-effort */ }
       }
-      // Unlatch-into-join: a caller that joined this pass in flight needed a cohort
-      // the first collection minted too early (attach jobs, decoded exemplar subtrees,
-      // pool chunks landing mid-pass). Re-collect the delta, compile + depth it once,
-      // then stamp — looping because a join can land during the rescan's own awaits.
-      const postRescanStarted = postNow();
-      let rescanPasses = 0;
-      while (this._postOpeningRescanRequested === true && !postSuperseded()) {
-        rescanPasses += 1;
-        this._postOpeningRescanRequested = false;
-        // The re-collect rides the same fused census + paced clock as the first
-        // pass — a flight-mode joiner's rescan legs used to pay the whole
-        // traverse set atomically inside a presented frame.
-        const rescanCensus = await collectLateAdmissionCensus();
-        if (rescanCensus.superseded === true) return postSupersededResult();
-        const rescanRoots = [
-          ...rescanCensus.lateEntities,
-          ...rescanCensus.roots,
-          ...rescanCensus.uncompiled,
-          ...(this._rosterPrewarmRoots || []),
-        ];
-        if (this._rosterPartCatalogRoot) rescanRoots.push(this._rosterPartCatalogRoot);
-        const rescanDelta = [];
-        for (const root of rescanRoots) {
-          if (!root || seenLate.has(root)) continue;
-          seenLate.add(root);
-          rescanDelta.push(root);
-          lateCandidates.push(root);
-        }
-        if (rescanDelta.length === 0) continue;
-        const rescanSubjectSet = await subjectsForCompileRoots(rescanDelta, rescanCensus.subjects);
-        if (rescanSubjectSet.superseded === true) return postSupersededResult();
-        const rescanRoute = POST_PROCESS_ROUTE.GRAPH;
-        const rescanUnits = await dedupeLateSubjects(rescanSubjectSet.subjects, rescanRoute);
-        if (rescanUnits.superseded === true) return postSupersededResult();
-        if (rescanUnits.programSubjects.length > 0) await admitPostColor(rescanUnits, rescanRoute);
-        // The depth leg used to pay the whole-scene staging ceremony on every non-empty
-        // delta — a join trickle then re-linked the same material set per pass. Only
-        // casters whose depth-variant signature was never staged under the live light
-        // census still need the ceremony; a repeat pass over the same set skips it.
-        const unstagedRescanDelta = [];
-        const rescanCollectBudget = { remaining: SHADOW_DEPTH_PASS_NODE_CAP };
-        for (let i = 0; i < rescanDelta.length; i += 512) {
-          const rescanSig = freshDepthLightSig();
-          if (rescanSig == null) {
-            // Same unsigned-window contract as the first collect pass — queue
-            // the un-swept remainder for the arm's sig-gated re-collect rather
-            // than letting flagged casters draw unproven.
-            for (let j = i; j < rescanDelta.length; j += 1) {
-              const tailRoot = rescanDelta[j];
-              if (!tailRoot) continue;
-              this._invalidateShadowPolicy(tailRoot);
-              if (tailRoot.userData) {
-                tailRoot.userData[STAGE_SELF_DIRTY_KEY] = shadowCasterPolicyDirtySeq(tailRoot);
-                tailRoot.userData[STAGE_COLLECT_EPOCH_KEY] = shadowCensusEpoch();
-              }
-              this._queueShadowDepthStage(tailRoot,
-                (tailRoot.userData && tailRoot.userData.lod && tailRoot.userData.lod.level) || 'lod0',
-                shadowPolicyEntityOf(tailRoot, this.state));
-            }
-            break;
-          }
-          const unstagedPart = collectUnstagedShadowCasters(
-            renderer, rescanDelta.slice(i, i + 512), scene, rescanSig, rescanCollectBudget);
-          if (isUnstagedCollectOverCover(unstagedPart)) break;
-          if (unstagedPart.length > 0) unstagedRescanDelta.push(...unstagedPart);
-          if (await postPace()) return postSupersededResult();
-        }
-        if (unstagedRescanDelta.length > 0) {
-          await driveDepthCompile(unstagedRescanDelta, 'SF_PostOpeningRescanShadowDepth');
-        }
-      }
       if (postSuperseded()) return postSupersededResult();
       return {
         skipped: pendingCount === 0 && lateCandidates.length === 0 && !sectorResult,
@@ -19136,9 +19047,7 @@ export const render = {
           postEntryMs: Math.round(colorPrepareStarted - postEntryStarted),
           postColorMs: Math.round(postShadowStarted - colorPrepareStarted),
           postShadowMs: Math.round(postSpecimenStarted - postShadowStarted),
-          postSpecimenMs: Math.round(postRescanStarted - postSpecimenStarted),
-          postRescanMs: Math.round(postNow() - postRescanStarted),
-          postRescans: rescanPasses,
+          postSpecimenMs: Math.round(postNow() - postSpecimenStarted),
         },
         lateColor,
         depth,
@@ -19148,7 +19057,6 @@ export const render = {
       const openingSession = getLoadSession(state);
       if (this._postOpeningPipelinesInFlight
           && openingSession.promises.postOpeningPipelines === this._postOpeningPipelinesInFlight) {
-        this._postOpeningRescanRequested = true;
         return this._postOpeningPipelinesInFlight;
       }
       const postStale = captureLiveSectorCookStale();
@@ -19197,6 +19105,8 @@ export const render = {
             if (failed) throw failed.reason;
             assertPostActive();
           }
+          await this._floorMarks?.warmFootprints();
+          assertPostActive();
           const postEnvironmentStarted = postNow();
           this._drainFoundryEnvPending?.();
           const result = await runPostOpeningPipelines(
@@ -20562,7 +20472,6 @@ export const render = {
             }
           } else {
             this._postOpeningPipelineAdmissionReleased = false;
-            this._postOpeningRescanRequested = false;
             // A foundry HDRI that landed during the frozen first picture is promoted under the
             // veil — the curated shot kept its env; the live one gets the industrial light. Armed,
             // not baked here: this listener runs inside the Launch reply (enterLoadingMode's
@@ -20990,14 +20899,6 @@ export const render = {
       observePipelineAdmission(drain.finally(() => {
         if (this._rosterPrewarmPending) this._rosterPrewarmPending.delete(drain);
       }));
-      // A drive minted between the settle hold's exit and the released stamp
-      // lands after the post-opening pass's collection cut — arm the rescan so
-      // the late cohort sweeps under the pass instead of compiling cold inside
-      // flight. Post-release emits leave the flag alone: their drain is the
-      // ordinary paced in-flight path.
-      if (this._postOpeningPipelineAdmissionReleased !== true) {
-        this._postOpeningRescanRequested = true;
-      }
     }
   },
 
@@ -28125,10 +28026,6 @@ export const render = {
       this._meshes.set(e.id, m);
       this._meshesVersion += 1;
       this.scene.add(m);
-      // A mount landing while the post-opening pass is mid-sweep predates its
-      // census mint — flag one bounded rescan so the newcomer joins the delta
-      // instead of first-linking inside a presented frame.
-      if (this._postOpeningPipelinesInFlight) this._postOpeningRescanRequested = true;
       this._bindPresentationMesh(e, m);
       // A body already inside the readable glass must not be inserted hidden and then
       // revealed: that hidden→onscreen pair is the pop the player and the harness both see.
@@ -28350,7 +28247,6 @@ export const render = {
     this._meshes.set(id, m);
     this._meshesVersion += 1;
     this.scene.add(m);
-    if (this._postOpeningPipelinesInFlight) this._postOpeningRescanRequested = true;
     this._bindPresentationMesh(e, m);
     if (this.state.mode === 'flight'
         && !isFirstFlightProtectedEntity(e)
