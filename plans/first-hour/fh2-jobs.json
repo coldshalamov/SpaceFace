@@ -10789,6 +10789,26 @@
     "risk": 3
   },
   {
+    "id": "fh2-gap-boss-hud-god-budget-b",
+    "title": "Boss fights keep their beauty at god-mode volume: fades, telegraph dim, hero-safe pools, perk names",
+    "lane": "screens",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 70,
+    "files": [
+      "src/combat/projectileFlight.js",
+      "src/core/poolCaps.js",
+      "src/ui/swarmHudLayer.js",
+      "src/ui/survivalHud.js",
+      "test/gap-boss-hud-god-budget.test.mjs"
+    ],
+    "playerValue": 5,
+    "dependsOn": [
+      "fh2-gap-boss-hud-god-budget"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-gap-boss-hud-god-budget-b.md"
+  },
+  {
     "id": "fh2-gap-pool-caps-table",
     "title": "Every pool has a lifetime and a cap, and a test fails if one grows without bound",
     "area": "engine-render",
@@ -16299,8 +16319,37 @@
     "perfStage": 4
   },
   {
+    "id": "fh2-perf-save-write-off-main-tx-write-a",
+    "title": "The save store and durability check are ready for pointer-backed async writes",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-save-write-off-main-tx-write-a.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/save/saveBlobStore.js",
+      "src/save/saveWorker.js",
+      "src/save/saveSystem.js",
+      "src/core/simLaneMain.js",
+      "src/runtime/laneSimulationService.js",
+      "src/runtime/simWorkerChannel.js",
+      "test/save-pointer-rotate.test.mjs",
+      "test/save-write-off-main.test.mjs",
+      "test/save-pointer-wire.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-save-write-off-main-tx-wire"
+    ],
+    "budgetMin": 70,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3,
+    "perfStage": 4
+  },
+  {
     "id": "fh2-perf-save-write-off-main-tx-write",
-    "title": "Autosave bytes go to the worker generation store and one pointer record",
+    "title": "Autosave bytes go to the worker generation store and one pointer record (slice 4b)",
     "area": "engine-sim",
     "side": "backend",
     "kind": "rebuild",
@@ -16319,7 +16368,7 @@
       "test/save-pointer-wire.test.mjs"
     ],
     "dependsOn": [
-      "fh2-perf-save-write-off-main-tx-wire"
+      "fh2-perf-save-write-off-main-tx-write-a"
     ],
     "budgetMin": 120,
     "wave": 3,
