@@ -1379,8 +1379,9 @@ export const mining = {
     // exact existing shape). The batch seq makes lot ids unique per release with no rng draw.
     const playerMiner = !!(miner && this.state && miner.id === this.state.playerId);
     const purityBatchSeq = playerMiner && rockData ? (rockData._puritySeq = (rockData._puritySeq || 0) + 1) : 0;
+    if (playerMiner) noteOreReleaseBatchForPurity(rockData, buckets);
     for (const [commodityId, qty] of buckets) {
-      const purity = playerMiner ? noteOreReleaseForPurity(rockData, commodityId, qty) : null;
+      const purity = playerMiner ? orePurityFromTrack(rockData, commodityId) : null;
       const purityLot = purity != null ? { lotId: `ore-lot:${ast.id}:${purityBatchSeq}:${commodityId}`, purity } : null;
       const richQty = richLotSource && rockData && rockData._richBonusPending > 0
         ? Math.min(qty, rockData._richBonusPending)
@@ -3446,17 +3447,26 @@ function resetMiningDiagnostics(diag) {
 
 // fh2-u-ore-purity: a lot's purity is its commodity's share of every unit this rock has
 // released so far — a single-ore rock stamps 1.0, a mixed rock stamps each kind at its
-// share. Cumulative (not per-trickle) so a one-unit tick off a mixed rock is not "pure".
-// Pure arithmetic on counts already rolled: no rng draw, so no replay stream shifts.
-function noteOreReleaseForPurity(rockData, commodityId, qty) {
-  if (!rockData || !(qty > 0)) return null;
+// share. Cumulative (not per-trickle) so a one-unit tick off a mixed rock is not "pure",
+// and counted over the WHOLE release before any bucket stamps, so bucket order in the
+// burst cannot crown the first kind pure. Pure arithmetic: no rng draw, no stream shift.
+function noteOreReleaseBatchForPurity(rockData, buckets) {
+  if (!rockData || !buckets) return;
   if (!rockData._purityTrack || typeof rockData._purityTrack !== 'object') {
     rockData._purityTrack = { total: 0, counts: {} };
   }
   const track = rockData._purityTrack;
-  track.total += qty;
-  track.counts[commodityId] = (track.counts[commodityId] || 0) + qty;
-  return track.total > 0 ? track.counts[commodityId] / track.total : null;
+  for (const [commodityId, qty] of buckets) {
+    if (!(qty > 0)) continue;
+    track.total += qty;
+    track.counts[commodityId] = (track.counts[commodityId] || 0) + qty;
+  }
+}
+
+function orePurityFromTrack(rockData, commodityId) {
+  const track = rockData && rockData._purityTrack;
+  if (!track || !(track.total > 0)) return null;
+  return (track.counts[commodityId] || 0) / track.total;
 }
 
 function clamp(n, lo, hi) {
