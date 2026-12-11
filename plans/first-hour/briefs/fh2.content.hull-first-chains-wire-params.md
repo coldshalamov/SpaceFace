@@ -7,3 +7,7 @@
 - **Done means on:** the Helios board, a Mule or Pelican player's first jobs.
 - **Check:** `node --test test/starter-job-params.test.mjs test/starter-job-pay.test.mjs`; `npm run -s check:sim:quick` twice, same hash.
 - **Budget:** 60 minutes.
+
+## Wiring audit 12-10 23:40
+
+Commit 9ba0a899c9a carried this job's `[fh2:...]` tag on a brief-only change, so `fh2-status` counted `fh2-content-hull-first-chains-wire-params` as landed while `ramCount` and `hazardLane` are still read by nothing (`git grep ramCount -- src` finds only `starterJobs.js`). The open job is **`fh2-wire-hull-params`**. Take this brief as written. Tag the landing commit `[fh2:fh2-wire-hull-params]` and make sure it changes the `src/systems` files named above, not only the brief.

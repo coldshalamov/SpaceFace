@@ -3029,7 +3029,9 @@
     "dependsOn": [
       "fh2-feel-environment-space-totem-director",
       "fh2-feel-environment-switches-closeout",
-      "fh2-content-first-hour-47a-towed-sample"
+      "fh2-content-47a-sample-body",
+      "fh2-content-47a-skim-reconcile",
+      "fh2-content-47a-tension-readout"
     ],
     "budgetMin": 70,
     "wave": 4,
@@ -4519,31 +4521,6 @@
     "risk": 2
   },
   {
-    "id": "fh2-content-first-hour-47a-towed-sample",
-    "title": "The 47-A sample is a towed rock whose mass reads wrong on the rope",
-    "area": "content-first-hour",
-    "side": "feel",
-    "kind": "content",
-    "brief": "plans/first-hour/briefs/fh2.content-first-hour.47a-towed-sample.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/systems/missionObjectiveOps.js",
-      "src/systems/missionStoryOps.js",
-      "src/systems/onboarding.js",
-      "test/47a-towed-sample.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-feel-verbs-rope-tension-read",
-      "fh2-content-first-hour-adventure-five-beats",
-      "fh2-feel-verbs-rope-live-spring"
-    ],
-    "budgetMin": 90,
-    "wave": 3,
-    "playerValue": 3,
-    "risk": 3
-  },
-  {
     "id": "fh2-content-first-hour-adventure-five-beats",
     "title": "The Adventure opening is five named beats, and the ticket is offered at first dock",
     "area": "content-first-hour",
@@ -4604,8 +4581,10 @@
     ],
     "dependsOn": [
       "fh2-content-first-hour-adventure-five-beats",
-      "fh2-content-first-hour-47a-towed-sample",
-      "fh2-content-first-hour-profile-keys-one-owner"
+      "fh2-content-first-hour-profile-keys-one-owner",
+      "fh2-content-47a-sample-body",
+      "fh2-content-47a-skim-reconcile",
+      "fh2-content-47a-tension-readout"
     ],
     "budgetMin": 60,
     "wave": 3,
@@ -4673,7 +4652,9 @@
       "test/black-line-presentation.test.mjs"
     ],
     "dependsOn": [
-      "fh2-content-first-hour-47a-towed-sample"
+      "fh2-content-47a-sample-body",
+      "fh2-content-47a-skim-reconcile",
+      "fh2-content-47a-tension-readout"
     ],
     "budgetMin": 45,
     "wave": 3,
@@ -5220,8 +5201,10 @@
     ],
     "dependsOn": [
       "fh2-content-first-hour-adventure-five-beats",
-      "fh2-content-first-hour-47a-towed-sample",
-      "fh2-content-first-hour-hull-first-chains"
+      "fh2-content-first-hour-hull-first-chains",
+      "fh2-content-47a-sample-body",
+      "fh2-content-47a-skim-reconcile",
+      "fh2-content-47a-tension-readout"
     ],
     "budgetMin": 90,
     "wave": 3,
@@ -5544,11 +5527,13 @@
       "fh2-content-first-hour-episode-goal-marker",
       "fh2-content-first-hour-sluice-run-episode",
       "fh2-content-first-hour-god-build-bridge",
-      "fh2-content-first-hour-47a-towed-sample",
       "fh2-content-first-hour-black-line-tug",
       "fh2-content-first-hour-death-makes-a-job",
       "fh2-content-first-hour-adventure-returning-pilot-skip",
-      "fh2-content-first-hour-adventure-skill-marks"
+      "fh2-content-first-hour-adventure-skill-marks",
+      "fh2-content-47a-sample-body",
+      "fh2-content-47a-skim-reconcile",
+      "fh2-content-47a-tension-readout"
     ],
     "budgetMin": 60,
     "wave": 4,
@@ -7224,7 +7209,8 @@
       "fh2-engine-render-archetype-id-column",
       "fh2-engine-render-archetype-load-step",
       "fh2-perf-frame-bench",
-      "fh2-perf-main-lane-bench"
+      "fh2-perf-main-lane-bench",
+      "fh2-engine-render-instance-family-handoff"
     ],
     "budgetMin": 90,
     "wave": 2,
@@ -15071,5 +15057,248 @@
       "fh2-d-rig-screen"
     ],
     "brief": "plans/first-hour/briefs/fh2-d-pilot-looks-picker.md"
+  },
+  {
+    "id": "fh2-engine-render-residency-fold-rest",
+    "title": "Every residency and admission module lives in the one residency owner",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.residency-fold-rest.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/residencyManager.js",
+      "src/render/contentManifest.js",
+      "src/render/assetResidency.js",
+      "src/render/startupGpuResidency.js",
+      "src/render/openingGpuAdmission.js",
+      "src/render/shadowDepthAdmission.js",
+      "src/render/liveGeometryAdmission.js",
+      "src/render/latePipelineAdmission.js",
+      "test/residency-one-owner.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-residency-fold"
+    ],
+    "budgetMin": 90,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 3,
+    "perfStage": 4
+  },
+  {
+    "id": "fh2-perf-native-default-flip",
+    "title": "The world renders at 1080 rows by default, with a stamped one-time migration",
+    "area": "perf",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-perf-native-default-flip.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/core/videoSettingsDefaults.js",
+      "src/core/defaultSettings.js",
+      "src/core/graphicsProfileBootstrap.js",
+      "src/ui/screens/settings.js",
+      "test/pq-165-00-presets.test.mjs",
+      "test/frame-cap-fixed.test.mjs",
+      "plans/first-hour/PERFORMANCE-PLAN.md"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-post-graph-default"
+    ],
+    "budgetMin": 45,
+    "wave": 2,
+    "playerValue": 4,
+    "risk": 2,
+    "perfStage": 3
+  },
+  {
+    "id": "fh2-content-hull-first-chains-wire-params",
+    "title": "The Mule rams three times and the Pelican catches its buoy in a hazard lane",
+    "area": "content-first-hour",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.content.hull-first-chains-wire-params.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/data/starterJobs.js",
+      "src/systems/missionObjectiveOps.js",
+      "src/systems/missions.js",
+      "test/starter-job-params.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-render-instance-family-handoff",
+    "title": "One visual-key to archetype-id map and one instance-layer ownership flag",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.instance-family-handoff.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/instanceLayer/leanBodies.js",
+      "src/render/instanceLayer/bodyArchetypes.js",
+      "src/render/entityMeshVisibility.js",
+      "test/instance-layer.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 3,
+    "perfStage": 5
+  },
+  {
+    "id": "fh2-engine-sim-33b",
+    "title": "Flight allocation remainder: profile spreads, sweep scratch",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.33b-flight-alloc-remainder.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/flight/propulsionKernel.js",
+      "src/systems/flightV3.js",
+      "test/propulsion-result-pool.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-33"
+    ],
+    "budgetMin": 80,
+    "wave": 1,
+    "playerValue": 2,
+    "risk": 3,
+    "perfStage": 2
+  },
+  {
+    "id": "fh2-content-47a-sample-body",
+    "title": "The 47-A sample is a body you tow to the dock",
+    "area": "content-first-hour",
+    "side": "feel",
+    "kind": "content",
+    "brief": "plans/first-hour/briefs/fh2.content.47a-sample-body.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/missions.js",
+      "src/systems/missionObjectiveOps.js",
+      "src/systems/onboarding.js",
+      "test/47a-towed-sample.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-content-47a-skim-reconcile",
+    "title": "The Skim story matches a towed sample",
+    "area": "content-first-hour",
+    "side": "feel",
+    "kind": "content",
+    "brief": "plans/first-hour/briefs/fh2.content.47a-skim-reconcile.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/missionStoryOps.js",
+      "test/47a-skim-order.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-content-47a-sample-body"
+    ],
+    "budgetMin": 40,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-content-47a-tension-readout",
+    "title": "The rope HUD shows the tow strain as a percentage",
+    "area": "content-first-hour",
+    "side": "feel",
+    "kind": "content",
+    "brief": "plans/first-hour/briefs/fh2.content.47a-tension-readout.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/ui/masslineHud.js",
+      "test/massline-hud-tension-percent.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 40,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-wire-hull-params",
+    "title": "The Mule needs three rams and the Pelican buoy drifts in a hazard lane, as the data already says",
+    "area": "content-first-hour",
+    "side": "feel",
+    "kind": "content",
+    "brief": "plans/first-hour/briefs/fh2.content.hull-first-chains-wire-params.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/data/starterJobs.js",
+      "src/systems/missionObjectiveOps.js",
+      "src/systems/missions.js",
+      "test/starter-job-params.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-wire-camera-check-scripts",
+    "title": "The camera check script stops importing the deleted chase composition",
+    "area": "feel-frame",
+    "side": "backend",
+    "kind": "tidy",
+    "brief": "plans/first-hour/briefs/fh2.wire.camera-check-scripts.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "scripts/check-camera-composition.mjs",
+      "scripts/check-m1-tether-mass-grounding.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 30,
+    "wave": 3,
+    "playerValue": 1,
+    "risk": 1
+  },
+  {
+    "id": "fh2-wire-bbo-24-deep-space-dead-exports",
+    "title": "The deep-space address file keeps only the two exports screens call",
+    "area": "converge",
+    "side": "backend",
+    "kind": "delete",
+    "brief": "plans/first-hour/briefs/fh2.wire.bbo-24-deep-space-dead-exports.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/deepSpaceAddress.js",
+      "test/deep-space-address.test.mjs",
+      "test/map-nav-context.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 40,
+    "wave": 3,
+    "playerValue": 1,
+    "risk": 1
   }
 ]
