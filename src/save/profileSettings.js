@@ -54,6 +54,7 @@ export const PROFILE_GAMEPLAY_PICKERS = Object.freeze({
   tutorialHints: (g) => g.tutorialHints,
   controlScheme: (g) => g.controlScheme,
   controlSchemeV2: (g) => g.controlSchemeV2,
+  controlSchemeV3: (g) => g.controlSchemeV3,
   masslineReleaseAssist: (g) => g.masslineReleaseAssist,
   // Already in-domain: the snapshot sanitises before it picks, so a second normalisation here
   // would only duplicate the rule and risk disagreeing with it.

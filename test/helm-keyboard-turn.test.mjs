@@ -120,3 +120,12 @@ test('owner 12-11: the default scheme is Pilot, so the pointer never steers the 
   const state = createGameState(1325);
   assert.equal(activeScheme(state), 'pilot');
 });
+
+test('owner 12-11: a stored profile on the old Helm Assist default flies Pilot; a later explicit pick sticks', async () => {
+  const { mergeProfileSettings } = await import('../src/core/graphicsProfileBootstrap.js');
+  const base = createGameState(7).settings;
+  const old = mergeProfileSettings(base, { gameplay: { controlScheme: 'helm-assist', controlSchemeV2: true } });
+  assert.equal(old.gameplay.controlScheme, 'pilot');
+  const picked = mergeProfileSettings(base, { gameplay: { controlScheme: 'helm-assist', controlSchemeV2: true, controlSchemeV3: true } });
+  assert.equal(picked.gameplay.controlScheme, 'helm-assist');
+});
