@@ -28,8 +28,9 @@ awake or asleep — is a Rapier body. The `physicsBackend` setting is `'rapier-d
 (`src/core/defaultSettings.js`); restored settings are normalized back to it on load
 (`sanitizeRestoredSettings` in `src/save/saveSystem.js`), and the Settings screen's Gameplay
 tab forces it too, so the ordinary route cannot select another backend. The crowd-core
-free-flight integrator (`src/core/crowdCore/coreFreeFlight.js`, behind `SF_PHYS_CORE`) is
-deleted — it flew no body — so no second integrator remains to describe. Projectiles are the
+free-flight integrator (`src/core/crowdCore/coreFreeFlight.js`, behind `SF_PHYS_CORE`), custom
+circle solver and optional Rapier observer world are deleted. `SF_PHYS_CHAOS` remains a
+development yardstick, not a second ordinary body solver. Projectiles are the
 one exception to "everything is a Rapier body": they fly in `src/core/projectileFlight.js`
 and hit through `sweepProjectiles` (below).
 
@@ -38,7 +39,7 @@ and hit through `sweepProjectiles` (below).
   the world, sweeps projectiles (`sweepProjectiles`, a JS swept-segment test; projectiles fly in
   `src/core/projectileFlight.js` and are not Rapier bodies), and publishes impact receipts as
   `physics:impact` events. Exports
-  `PHYSICS_LIVE_SYNC_OPTIONS` and `SG02_IMPACT_FANOUT_CAP`. Collision materials per class are in
+  `PHYSICS_LIVE_SYNC_OPTIONS`. Collision materials per class are in
   its `COLLISION_MATERIALS` table.
 - `src/core/sg02DynamicBodyOwner.js`: the one owner of native bodies, colliders, joints and
   attachments. It builds a body from an entity's `physicsBody` spec, rebuilds failed bodies, and
@@ -49,9 +50,7 @@ and hit through `sweepProjectiles` (below).
   (`'physics-native-body-failed'`).
 - `src/core/physicsBodyTable.js`, `src/core/rapierBodyIO.js`, `src/core/rapierBatchIO.js`:
   the SG-02 body table (one column row per body record) and the batched reads and writes of
-  native state between Rapier and that table. (`src/core/rapierCollisionWorld.js` is not part
-  of this path: it is the optional collision-only observer world stepped only by the legacy
-  branch in §4.)
+  native state between Rapier and that table.
 - `src/core/collisionProxySweep.js`, `src/core/planarProxyGeometry.js`,
   `src/core/convexHullQuery.js`: collider shape proxies (the `collisionProxyManifest` on a
   `physicsBody`, shared with measured skins).
@@ -125,7 +124,6 @@ The calm net (R11):
 - `COLLISION_CONSEQUENCE_PAIR_COOLDOWN_TICKS` = 12 per pair.
 
 Other:
-- `SG02_IMPACT_FANOUT_CAP` = 32 impact receipts per tick, with carry-over (`SG02_IMPACT_CARRY_MAX` 512).
 - `SWEEP_ADMIT_CELL` = 256 WU: the projectile sweep bins rocks and actors into this grid.
 - Tear-off plating: `TEAROFF_COOLDOWN_TICKS` = 120 per victim, admitted only when spall count reaches
   `TEAROFF_MIN_DEBRIS_COUNT` 10.
@@ -142,15 +140,6 @@ Other:
 - A per-class material row replaces by-entity physics branches, with a tumble substrate (job
   `engine.phys-material-rows`).
 - Rapier sleep stays on and is saved; `physicsBackend` leaves saves (job `engine.phys-sleep-saved`).
-- Part of the legacy deletion is already done: the crowd-core free-flight integrator and its
-  `SF_PHYS_CORE` env path are deleted (job `fh2-engine-sim-39`), so interacting bodies stay on
-  the Rapier path. What remains in the tree, unreachable on the ordinary route because restored
-  settings normalize `physicsBackend` to `'rapier-dynamic'`, is the custom circle-solver branch
-  (`integrate`/`collide` in `physics.js`, taken only when the backend is not `'rapier-dynamic'`),
-  the diagnostics/observer world (`rapierCollisionWorld.js`, stepped by `_syncOptionalBackend`
-  only in that branch when the backend is `'rapier'`), and the `SF_PHYS_CHAOS` yardstick switch.
-  Deleting those leftovers is decided (job `engine.phys-delete-custom-backend`; the legacy arms
-  of the physics simCore keys go in `engine.flags-sim-core-physics`).
 - If lattice cost ever matters, merge each contiguous run of stone cells into one cuboid
   collider; diamonds stay separate because visit tracking is per surface
   (optic-collider-cost-2026-09-25).
