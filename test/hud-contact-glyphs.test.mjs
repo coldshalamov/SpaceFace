@@ -91,6 +91,57 @@ test('the flight HUD prints in-font contact rows and draws only lit threat bars'
   }
 });
 
+test('mounted roster detail lines (scanned wreck, working hauler, wingman) stay in the HUD font', () => {
+  const state = createGameState(1);
+  state.mode = 'flight';
+  state.playerId = 1;
+  const contacts = [
+    makeEntity({ id: 1, type: 'ship', team: 1, data: {} }),
+    makeEntity({ id: 2, type: 'wreck', team: 0, mass: 800, pos: { x: 420, z: -140 },
+      data: { callsign: 'Broken Freighter', scanned: true, weakPoint: { label: 'REACTOR VENT' },
+        manifest: [
+          { id: 'cmdty_ore_iron', qty: 4 },
+          { id: 'cmdty_ore_copper', qty: 2 },
+          { id: 'cmdty_silicate', qty: 1 },
+        ] } }),
+    makeEntity({ id: 3, type: 'ship', team: 2, mass: 400, pos: { x: 400, z: -60 },
+      data: { callsign: 'Hauler One', ai: { passive: true }, trafficRole: 'hauler', jobPhase: 'loading' } }),
+    makeEntity({ id: 4, type: 'ship', team: 0, mass: 120, pos: { x: 180, z: -80 },
+      data: { callsign: 'Wing Pal', isWingman: true } }),
+    makeEntity({ id: 5, type: 'wreck', team: 0, mass: 800, pos: { x: 350, z: 120 },
+      data: { callsign: 'Derelict Hull' } }),
+  ];
+  for (const contact of contacts) {
+    state.entities.set(contact.id, contact);
+    state.entityList.push(contact);
+  }
+
+  const dom = installDom();
+  const bus = createBus();
+  let hud;
+  try {
+    hud = createHud({ state, bus, helpers: {} }, null);
+    bus.emit('ui:toggleOverview'); // The flight input's O command.
+    const roster = dom.hudRoot.querySelector('.sf-overview');
+    assert.ok(roster, 'pinning mounts the roster in the flight HUD');
+    const rows = [...roster.querySelectorAll('.sf-overview-row')];
+    assert.equal(rows.length, 4, 'scanned wreck, working hauler, wingman and unscanned wreck all mount');
+    assertInFont(rows.map(row => row.textContent), 'mounted roster row');
+    const details = rows.map(row => row.querySelector('.sf-overview-row__detail')?.textContent || '');
+    assert.ok(details.some(d => d.includes('Iron Ore') && d.includes('WEAK REACTOR VENT')),
+      `scanned wreck prints its manifest and weak point: ${details.join(' / ')}`);
+    assert.ok(details.some(d => d === '??? UNSCANNED'), 'unscanned wreck keeps the ghost detail line');
+    assert.ok(details.some(d => d.includes('WORK')), 'a working hauler prints its job phase on the detail line');
+    const wingman = rows.find(row => row.querySelector('.sf-overview-row__state').textContent === 'WINGMAN');
+    assert.ok(wingman, 'the wingman row carries the WINGMAN tag');
+    assert.equal(wingman.querySelector('.sf-overview-row__tier').querySelectorAll('i').length, 0,
+      'a tier-0 wingman paints no threat bars behind its tag');
+  } finally {
+    hud?.destroy();
+    dom.restore();
+  }
+});
+
 test('every roster state word, count, overflow and manifest string is in the HUD font', () => {
   const state = { playerId: 'player', world: { currentSectorId: 'sector_helios_prime' } };
   // Entity shapes the live producers send (scanner.js branches): a hunting raider, a
