@@ -482,7 +482,17 @@ export function createHazardTotemDirector(ctx) {
           applied: Number.isFinite(result?.totalApplied) ? result.totalApplied : 0 });
       }
       emit(HAZARD_DOSE_EVENT, { coilId: source.entity.id, kind: source.kind.id, charged: true,
-        atSim: now, tick: state.tick | 0, origin, reachWu: reach, hits, combo: combo.row.name });
+        bellId: bell.entity.id, atSim: now, tick: state.tick | 0, origin, reachWu: reach, hits, combo: combo.row.name });
+      if (source.kind.id === 'arc' && hits.length) {
+        serial += 1;
+        const from = source.entity.pos;
+        emit(HAZARD_DISCHARGE_EVENT, { serial, coilId: source.entity.id, kind: source.kind.id, charged: true,
+          atSim: now, tick: state.tick | 0, origin: { x: from.x, z: from.z },
+          segments: hits.map((hit) => ({ ax: from.x, az: from.z, bx: hit.x, bz: hit.z, hop: 0 })),
+          hits, strikes: hits.length, suppressed: 0 });
+      } else if (source.kind.id === 'radiation') {
+        emit('audio:cue', { id: 'sfx.shieldHit', position: origin, gain: 0.35 });
+      }
     }
   }
 

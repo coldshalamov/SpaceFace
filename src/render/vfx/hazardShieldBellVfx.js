@@ -173,6 +173,26 @@ export function buildShieldBellVisual(entity) {
     sheets.setColorAt(i, tint.setRGB(0, 0, 0));
   }
   group.add(sheets);
+  // Names are drawn on the play plane and follow the same pulse that lights the bubble.
+  let stencil = null;
+  let stencilTexture = null;
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 96;
+    const context = canvas.getContext('2d');
+    if (context) {
+      stencilTexture = new THREE.CanvasTexture(canvas);
+      stencil = new THREE.Mesh(new THREE.PlaneGeometry(150, 28).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: stencilTexture, transparent: true, depthWrite: false,
+          side: THREE.DoubleSide, toneMapped: false }));
+      stencil.name = 'bell-combo-stencil';
+      stencil.position.set(0, -5, 50);
+      stencil.visible = false;
+      stencil.renderOrder = 7;
+      stencil.userData.canvas = canvas;
+      group.add(stencil);
+    }
+  }
   root.add(group);
   root.userData.kind = 'prop';
   root.userData.hazardTotem = 'shield_bell';
@@ -181,11 +201,13 @@ export function buildShieldBellVisual(entity) {
     sheetMat.dispose();
     coreMat.dispose();
     sheets.dispose();
+    if (stencil) { stencil.geometry.dispose(); stencil.material.dispose(); stencilTexture.dispose(); }
     if (roots.get(entity.id)?.root === root) roots.delete(entity.id);
   };
   canonicalizeObjectSurfaceProgramKeys(root);
   roots.set(entity.id, { root, coreMat, surfaceId: `bell_${entity.id}`, detachedAt: 0,
-    fx: { group, sheets, ages, next: 0, reach: SHIELD_BELL.dormant.reachWu, up: 1 } });
+    fx: { group, sheets, ages, stencil, stencilTexture, comboUntil: -Infinity,
+      next: 0, reach: SHIELD_BELL.dormant.reachWu, up: 1 } });
   return root;
 }
 
@@ -197,6 +219,32 @@ function bind(bus) {
     bus.on('hazard:totemMode', (p) => {
       const rec = p && roots.get(p.coilId);
       if (rec && Number(p.reachWu) > 0) rec.fx.reach = Number(p.reachWu);
+    }),
+    bus.on('hazard:doseTick', (p) => {
+      const rec = p?.combo && roots.get(p.bellId);
+      if (!rec) return;
+      const fx = rec.fx;
+      fx.comboUntil = clock + 1.65;
+      if (fx.stencil) {
+        const canvas = fx.stencil.userData.canvas;
+        const context = canvas.getContext('2d');
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.font = 'bold 48px sans-serif';
+        context.textAlign = 'center'; context.textBaseline = 'middle';
+        context.fillStyle = '#d8ffff';
+        context.fillText(p.combo.toUpperCase(), canvas.width / 2, canvas.height / 2);
+        fx.stencilTexture.needsUpdate = true;
+      }
+      for (let i = 0; i < SHEET_POOL; i++) {
+        const angle = i * TAU / SHEET_POOL;
+        const nx = Math.cos(angle), nz = Math.sin(angle);
+        fx.ages[i] = clock;
+        pose.position.set(nx * fx.reach, SHEET_Y, nz * fx.reach);
+        pose.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(nx, 0.35, nz).normalize());
+        pose.scale.setScalar(fx.reach); pose.updateMatrix();
+        fx.sheets.setMatrixAt(i, pose.matrix);
+      }
+      fx.sheets.instanceMatrix.needsUpdate = true;
     }),
     // The shield's own contact receipt. A bell's carries `bellId`; a pylon wall's does not.
     bus.on('shieldPylon:contact', (p) => {
@@ -231,6 +279,7 @@ function reset() {
     rec.fx.ages.fill(Infinity);
     rec.fx.reach = SHIELD_BELL.dormant.reachWu;
     rec.fx.up = 1;
+    rec.fx.comboUntil = -Infinity;
   }
 }
 
@@ -265,6 +314,7 @@ export function updateShieldBellVisuals(host, simNow, dt, a11y) {
     }
     rec.detachedAt = 0;
     const fx = rec.fx;
+    if (fx.stencil) fx.stencil.visible = now < fx.comboUntil;
     // The group cancels the body's turn, so a sheet stays where the shot died in the room.
     fx.group.quaternion.copy(rec.root.quaternion).invert();
     // The core: lit and breathing while the pool stands, a dead ember while it is overloaded.

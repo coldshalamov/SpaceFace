@@ -7,6 +7,9 @@ import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { steer, DT } from './helpers/foundryHallRuntime.mjs';
+import * as THREE from 'three';
+import { createBus } from '../src/core/eventBus.js';
+import { buildShieldBellVisual, updateShieldBellVisuals } from '../src/render/vfx/hazardShieldBellVfx.js';
 
 test('totem pairs are unordered and join at their defined radius', () => {
   const row = comboForPair('shield_bell', 'radiation');
@@ -44,13 +47,17 @@ test('the real Line tows the booked source into the bell and credits its joint d
   const source = state.entityList.find((e) => e.data?.hazardTotem === 'radiation');
   const bell = state.entityList.find((e) => e.data?.hazardTotem === 'shield_bell');
   assert.ok(source && bell);
+  assert.ok(state.entityList.some((e) => e.data?.hazardTotemSpot === 'arc_south'),
+    'the arc and bell are booked in the same arena');
   const damage = [];
   bus.on('combat:damage', (p) => { if (p.origin?.kind === 'hazard_combo') damage.push(p); });
   let joined = false;
   state.input.tetherMode = 'cursor';
   state.input.aimIntentActive = true;
   const doses = [];
+  const voices = [];
   bus.on('hazard:doseTick', (p) => { if (p.combo === 'Sterile Burn') doses.push(p); });
+  bus.on('audio:cue', (p) => { if (p.id === 'sfx.shieldHit') voices.push(p); });
   for (let i = 0; i < 1200 && !state.player.tether?.active; i++) {
     const dx = source.pos.x - player.pos.x, dz = source.pos.z - player.pos.z;
     if (Math.hypot(dx, dz) > 130) steer(state, player, dx, dz);
@@ -67,6 +74,7 @@ test('the real Line tows the booked source into the bell and credits its joint d
     joined = doses.length > 0;
   }
   assert.ok(joined, 'towing the source into the bell starts the joint pulse');
+  assert.ok(voices.length, 'the joint pulse sends a real shield voice');
   const enemy = runtime.spawn({ type: 'drone', team: 1, pos: { x: bell.pos.x + 25, z: bell.pos.z },
     vel: { x: 0, z: 0 }, radius: 8, mass: 25, hull: 5000, hullMax: 5000,
     shield: 0, shieldMax: 0, data: { ai: { huntPlayer: true } } });
@@ -74,4 +82,17 @@ test('the real Line tows the booked source into the bell and credits its joint d
   for (let i = 0; i < 100 && !damage.some((hit) => hit.targetId === enemy.id); i++) runtime.step(DT);
   assert.ok(damage.some((hit) => hit.targetId === enemy.id && hit.attackerId === player.id),
     'the ordinary combat route credits the dose to the pilot');
+  const scene = new THREE.Scene();
+  const visual = buildShieldBellVisual(bell);
+  scene.add(visual);
+  const visualBus = createBus();
+  const host = { scene, bus: visualBus };
+  updateShieldBellVisuals(host, 1, DT, null);
+  visualBus.emit('hazard:doseTick', doses[0]);
+  updateShieldBellVisuals(host, 1.05, DT, null);
+  const sheets = visual.getObjectByName('bell-sheets');
+  const color = new THREE.Color();
+  sheets.getColorAt(0, color);
+  assert.ok(color.r > 0, 'the actual combo pulse lights the bell surface');
+  visual.userData.disposeOwned();
 });

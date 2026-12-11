@@ -271,10 +271,11 @@ export const HAZARD_SPOTS_BY_ARENA = Object.freeze({
   cryo_drift: Object.freeze([Object.freeze({ id: 'heat_manifold', kind: 'heat', propRole: 'heat' })]),
   lagrange_crucible: Object.freeze([
     Object.freeze({ id: 'gravity_start', kind: 'gravity', x: 150, z: 60 }),
-    // North of the start pocket, off the crossing lane's mouth: a second field-free stand a pilot
+    Object.freeze({ id: 'arc_south', kind: 'arc', x: 450, z: 260 }),
+    // North of the start pocket, off the crossing lane's mouth: a field-free stand a pilot
     // flies toward and meets (446 WU from the start, so its card waits for the approach).
     Object.freeze({ id: 'radiation_north', kind: 'radiation', x: 10, z: -220 }),
-    // South-west of the start pocket, past the cove and the south wall gun's lane: the third stand.
+    // South-west of the start pocket, past the cove and the south wall gun's lane.
     Object.freeze({ id: 'shield_bell_south', kind: 'shield_bell', x: -100, z: 640 }),
   ]),
 });
