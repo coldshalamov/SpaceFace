@@ -15703,5 +15703,29 @@
     "risk": 3,
     "perfStage": 2,
     "perfSlot": "5a-prereq"
+  },
+  {
+    "id": "fh2-wire-rack-bowl-land",
+    "title": "The Ceres Bowl the raider rack contract lands whole: HEAD imports a module that is not committed",
+    "area": "content-first-hour",
+    "side": "feel",
+    "kind": "content",
+    "brief": "plans/first-hour/briefs/fh2.wire.rack-bowl-land.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/missions/rackBowl.js",
+      "src/systems/missions.js",
+      "src/systems/missionShared.js",
+      "src/systems/missionObjectiveOps.js",
+      "src/data/missionsData.js",
+      "src/data/encounters/set-piece-authored.js",
+      "test/rack-bowl.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
   }
 ]
