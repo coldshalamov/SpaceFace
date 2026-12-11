@@ -21,7 +21,7 @@ test('totem pairs are unordered and join at their defined radius', () => {
   assert.equal(totemsOverlap({ pos: { x: 0, z: 0 } }, { pos: { x: row.joinR + 1, z: 0 } }, row.joinR), false);
 });
 
-test('the real Line tows the booked source into the bell and credits its joint dose', async (t) => {
+for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble']]) test(`the real Line starts ${name} and credits its damage`, async (t) => {
   const table = getNodeSystemFactoryTable({ tacticalAI: true });
   const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 11,
     systemLookup: table, slots: { aiSlot: table.get('aiSlot'), flightSlot: table.get('flightSlot'), aiBackend: 'sg06-tactical' } });
@@ -44,7 +44,7 @@ test('the real Line tows the booked source into the bell and credits its joint d
     runtime.step(DT);
   }
   assert.equal(state.run?.phase, 'active');
-  const source = state.entityList.find((e) => e.data?.hazardTotem === 'radiation');
+  const source = state.entityList.find((e) => e.data?.hazardTotem === kind);
   const bell = state.entityList.find((e) => e.data?.hazardTotem === 'shield_bell');
   assert.ok(source && bell);
   assert.ok(state.entityList.some((e) => e.data?.hazardTotemSpot === 'arc_south'),
@@ -56,7 +56,7 @@ test('the real Line tows the booked source into the bell and credits its joint d
   state.input.aimIntentActive = true;
   const doses = [];
   const voices = [];
-  bus.on('hazard:doseTick', (p) => { if (p.combo === 'Sterile Burn') doses.push(p); });
+  bus.on('hazard:doseTick', (p) => { if (p.combo === name) doses.push(p); });
   bus.on('audio:cue', (p) => { if (p.id === 'sfx.shieldHit') voices.push(p); });
   for (let i = 0; i < 1200 && !state.player.tether?.active; i++) {
     const dx = source.pos.x - player.pos.x, dz = source.pos.z - player.pos.z;
@@ -68,16 +68,20 @@ test('the real Line tows the booked source into the bell and credits its joint d
     state.input.actions.tetherFire = false;
   }
   assert.equal(state.player.tether?.targetId, source.id, 'the Line caught the booked source');
+  let enemy;
   for (let i = 0; i < 2400 && !joined; i++) {
+    if (!enemy && Math.hypot(source.pos.x - bell.pos.x, source.pos.z - bell.pos.z) < 200) {
+      enemy = runtime.spawn({ type: 'drone', team: 1, pos: { x: bell.pos.x + 25, z: bell.pos.z },
+        vel: { x: 0, z: 0 }, radius: 8, mass: 25, hull: 5000, hullMax: 5000,
+        shield: 0, shieldMax: 0, data: { ai: { huntPlayer: true } } });
+    }
     steer(state, player, bell.pos.x - source.pos.x, bell.pos.z - source.pos.z);
     runtime.step(DT);
     joined = doses.length > 0;
   }
   assert.ok(joined, 'towing the source into the bell starts the joint pulse');
-  assert.ok(voices.length, 'the joint pulse sends a real shield voice');
-  const enemy = runtime.spawn({ type: 'drone', team: 1, pos: { x: bell.pos.x + 25, z: bell.pos.z },
-    vel: { x: 0, z: 0 }, radius: 8, mass: 25, hull: 5000, hullMax: 5000,
-    shield: 0, shieldMax: 0, data: { ai: { huntPlayer: true } } });
+  if (kind === 'radiation') assert.ok(voices.length, 'the joint pulse sends a real shield voice');
+  assert.ok(enemy);
   state.input.moveX = 0; state.input.moveZ = 0;
   for (let i = 0; i < 100 && !damage.some((hit) => hit.targetId === enemy.id); i++) runtime.step(DT);
   assert.ok(damage.some((hit) => hit.targetId === enemy.id && hit.attackerId === player.id),
