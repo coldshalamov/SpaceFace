@@ -16696,7 +16696,6 @@
   },
   {
     "id": "fh2-wire-r4-sweep-restore",
-    "claim": "CX-codex-manager-sim",
     "title": "Restore what the R4 plan commit swept away: Helios arrival, returning pilots, chart test imports",
     "area": "wire",
     "side": "backend",
