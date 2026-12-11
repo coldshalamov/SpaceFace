@@ -263,7 +263,40 @@ function godshipRank0(ctx) { return godshipAtRanks(ctx, 0); }
 function godshipRank6(ctx) { return godshipAtRanks(ctx, 6); }
 function godshipRank12(ctx) { return godshipAtRanks(ctx, 12); }
 
+/** Cryo look stages: the player is cold-locked for `coldTicks` of the hold, so the renderer's frost builds then melts
+ *  (updateCryoFrost reads status_cryo_lock off the combat record). 'cryo-heatcore' frames the heat manifold with
+ *  two display-only wrecks beside it to show the warm key light on hulls. */
+function cryoCold(ctx, coldTicks, holdFrames) {
+  const { state } = ctx;
+  const id = state.playerId;
+  const combat = state.combat || (state.combat = { entities: {} });
+  const rec = combat.entities[id] || (combat.entities[id] = { statuses: {} });
+  rec.statuses = rec.statuses || {};
+  rec.statuses.status_cryo_lock = { expiresTick: (state.tick || 0) + coldTicks };
+  return { events: [], holdFrames, coldTicks };
+}
+function cryoFrost(ctx) { return cryoCold(ctx, 100000, 220); }
+function cryoMelt(ctx) { return cryoCold(ctx, 180, 215); }
+function cryoHeatcore(ctx) {
+  const { state, spawn } = ctx;
+  const core = state.entityList.find((e) => e && e.alive !== false && e.data && e.data.hazardTotem === 'heat');
+  if (!core) return { events: [], holdFrames: 4, found: false };
+  const reach = Number(core.data.hazardReach) || 0;
+  let n = 0;
+  const body = (mass, radius) => ({ schemaVersion: 1, shape: 'capsule', radius, mass,
+    inertiaY: 0.5 * mass * radius * radius, dynamic: true, ccd: false, material: 'debris', revision: 0 });
+  if (typeof spawn === 'function') for (const [dx, dz, r] of [[reach * 0.35, 0, 14], [-reach * 0.7, reach * 0.3, 12], [reach * 1.6, -reach * 0.2, 12]]) {
+    if (spawn({ type: 'wreck', pos: { x: core.pos.x + dx, z: core.pos.z + dz }, vel: { x: 0, z: 0 }, angVel: 0.2,
+      radius: r, mass: 200, hull: 1, hullMax: 1, collides: true, physicsBody: body(200, r),
+      data: { parentType: 'ship', kind: 'wreck', label: 'Hull', name: 'Hull', wreckClass: 'battlefield', loot: [], salvagePool: {} } })) n++;
+  }
+  return { events: [], holdFrames: 12, found: true, reach, spawned: n, focus: { x: core.pos.x, z: core.pos.z } };
+}
+
 export const STAGES = Object.freeze({
+  'rock-focus': (c) => { const [r] = nearestBodies(c.state, ['asteroid'], 1); return { events: [], holdFrames: 12, focus: r ? { x: r.pos.x, z: r.pos.z } : null, rock: r ? { id: r.id, typeId: r.data && r.data.typeId, radius: r.radius } : null }; },
+  'maw-feed': (c) => { const sw = c.state.swarm || (c.state.swarm = {}); sw.mawFedAt = (c.state.simTime || 0) - 0.02; return { events: [], holdFrames: 4 }; },
+  'cryo-frost': cryoFrost, 'cryo-melt': cryoMelt, 'cryo-heatcore': cryoHeatcore,
   slowtime, tumble, herobeat, shatter, bolts,
   'bolts-rank0': boltsRank0, 'bolts-rank3': boltsRank3, 'bolts-rank12': boltsRank12,
   'godship-rank0': godshipRank0, 'godship-rank6': godshipRank6, 'godship-rank12': godshipRank12,
