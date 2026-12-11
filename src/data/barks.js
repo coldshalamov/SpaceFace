@@ -3260,6 +3260,50 @@ export function rescueHailFor(rng) {
   return RESCUE_HAIL_REGISTER[pickIndex(rng, RESCUE_HAIL_REGISTER.length)];
 }
 
+// fh2-u-traffic-radio — calm lane radio in role. These are the periodic working lines a
+// hauler, courier, miner or patrol keys on the open channel when nothing is wrong: the
+// lane sounds inhabited before the player touches it. Distinct from the pass-by hails
+// above (a close pass earns one hail) and from HAULER_REGISTER (the empty-berth grumble):
+// traffic requests one of these through the voice arbiter, rate-capped per role.
+export const TRAFFIC_RADIO_REGISTER = Object.freeze({
+  hauler: Object.freeze([
+    'Mule convoy on the bearing. Holding lane, holding schedule.',
+    'Heavy haul, light conversation. Keep clear of the wake.',
+    'Freight to the gate on time. Mind the drift, friend.',
+    'Loaded and rolling slow. Brakes early, arrives honest.',
+    'Hauler on approach. Give us the wide line, please.',
+  ]),
+  courier: Object.freeze([
+    'Packet run, sealed and timed. The clock is the cargo.',
+    'Courier through the lane. Do not pace me, pilot.',
+    'Light hull, hard schedule. Clear the wake please.',
+    'Sealed pouch to the dock. No stops on my manifest.',
+    'Fast lane, short words. Courier passing.',
+  ]),
+  miner: Object.freeze([
+    'Barge on the face. Rock pays slow, cuts pay honest.',
+    'Mining barge working the seam. Mind the sweep, friend.',
+    'Cutting now, hold is filling. Keep clear of the line.',
+    'Pelican on station. Dust in the seals, ore in the hold.',
+    'Working the belt face. Slow hands, full bucket.',
+  ]),
+  patrol: Object.freeze([
+    'Patrol on the beat. Transponder lit, lane held.',
+    'System patrol passing. Fly the number and we stay friendly.',
+    'Wasp on station. Eyes on the lane, guns cold.',
+    'Patrol sweep running. Keep your manifest honest.',
+    'Lawful hull on patrol. Nothing to file today.',
+  ]),
+});
+
+/** One calm traffic-radio line for `role`, or null when the role has no radio register. */
+export function trafficRoleRadioFor(role, rng) {
+  const key = String(role || '').toLowerCase();
+  const lines = Object.hasOwn(TRAFFIC_RADIO_REGISTER, key) ? TRAFFIC_RADIO_REGISTER[key] : null;
+  if (!lines || !lines.length) return null;
+  return { register: key, text: lines[pickIndex(rng, lines.length)] };
+}
+
 /** Tourist, hauler, Grandee, and working-role pass-by lines. */
 export function trafficRoleHail(role, rng) {
   const key = String(role || '').toLowerCase();
@@ -3539,4 +3583,6 @@ export default {
   tugHailFor,
   rescueHailFor,
   trafficRoleHail,
+  TRAFFIC_RADIO_REGISTER,
+  trafficRoleRadioFor,
 };
