@@ -16867,5 +16867,28 @@
     "playerValue": 2,
     "risk": 3,
     "claim": "CX-codex-manager-render"
+  },
+  {
+    "id": "fh2-wire-drain-after-present-compile",
+    "title": "The after-present compile drain is installed in production",
+    "area": "wire",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-wire-drain-after-present-compile.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/renderer.js",
+      "src/render/compilePresentSlice.js",
+      "src/render/pipelineReadiness.js",
+      "src/core/presentationRunner.js",
+      "test/hitch-render-compile-drain.test.mjs",
+      "test/pq-204-advanced-perf.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 70,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 3
   }
 ]
