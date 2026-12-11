@@ -915,7 +915,7 @@ test('the live geometry admission queue drains nearest-deadline-first', () => {
     'explicit focus (player, target, forced roots) must outrank every deadline');
   assert.match(queueBlock, /entityTimeToGlassSeconds\(entity, env, state/,
     'ordinary roots must be graded by predicted time-to-glass');
-  const queueSource = readFileSync(new URL('../src/render/liveGeometryAdmission.js', import.meta.url), 'utf8');
+  const queueSource = readFileSync(new URL('../src/render/residencyManager.js', import.meta.url), 'utf8');
   assert.match(queueSource, /priorityOf/,
     'the queue itself must accept a grading function');
   assert.match(queueSource, /pending\.splice\(pending\.indexOf\(best\), 1\)/,

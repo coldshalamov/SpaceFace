@@ -1546,7 +1546,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/racingDraftView.js",
   "../render/racingCourseView.js",
   "../render/decodeRunwayPick.js",
-  "../render/liveGeometryAdmission.js",
   "../data/survivalArenas.js",
   "../render/openingSkyPrepare.js",
   "../render/flightPlaneProjection.js",

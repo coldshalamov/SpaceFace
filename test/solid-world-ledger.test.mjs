@@ -9,7 +9,7 @@ import {
   tableTravelSpeed,
 } from '../src/render/tabletopPolicy.js';
 import { isEntityRenderRelevant } from '../src/render/renderer.js';
-import { createLiveGeometryAdmissionQueue } from '../src/render/liveGeometryAdmission.js';
+import { createLiveGeometryAdmissionQueue } from '../src/render/residencyManager.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { collectMeshPresentationEntities } from '../src/world/presentationSources.js';
 

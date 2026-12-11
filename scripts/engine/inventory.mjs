@@ -203,7 +203,7 @@ const baseOf = (f) => basename(f, extname(f));
 const DUP_DEFS = [
   { id: 'draw-batching', seeds: ['rigidOpaqueBatch', 'scenarioPropBatching', 'asteroidInstancePool', 'foundryStaticIndexPrefix', 'creditChipBatch', 'compiledWorldDrawCommands'],
     ext: /batch|instanc|drawcommand|pool/i, dirs: /^src\/(render|presentation|runtime|core|sim)\// },
-  { id: 'readiness-admission', seeds: ['residencyManager', 'assetResidency', 'startupGpuResidency', 'pipelineReadiness', 'openingGpuAdmission', 'asyncAdmission', 'authoredAdmissionPolicy', 'flightReadySet', 'latePipelineAdmission', 'openingAdmission', 'liveGeometryAdmission', 'textureReadiness', 'shadowDepthAdmission'],
+  { id: 'readiness-admission', seeds: ['residencyManager', 'assetResidency', 'startupGpuResidency', 'pipelineReadiness', 'openingGpuAdmission', 'asyncAdmission', 'authoredAdmissionPolicy', 'flightReadySet', 'latePipelineAdmission', 'openingAdmission', 'textureReadiness', 'shadowDepthAdmission'],
     ext: /admission|readiness|residency|flightready|prewarm/i, dirs: /^src\/(render|presentation|runtime|core)\// },
   { id: 'clocks', seeds: ['worldFrame', 'presentationSimClock', 'periodicClock'],
     ext: /clock|localClock/i, dirs: /^src\/(render|presentation|runtime|core|sim)\// },

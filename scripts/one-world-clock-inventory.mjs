@@ -59,7 +59,6 @@ export const BASE_ALLOW = {
   'gpuTimers.js': { wall: TELEMETRY },
   'imageSourceDedupe.js': { wall: TELEMETRY },
   'lineHardware.js': { wall: 'headless fallback when no world frame and no sim exist' },
-  'liveGeometryAdmission.js': { wall: THROTTLE },
   'nocturne/director.js': { wall: TELEMETRY },
   'pipelineAutoFlushPolicy.js': { wall: THROTTLE },
   'precompile.js': { wall: TELEMETRY },

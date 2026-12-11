@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLiveGeometryAdmissionQueue } from '../src/render/liveGeometryAdmission.js';
+import { createLiveGeometryAdmissionQueue } from '../src/render/residencyManager.js';
 
 test('late rocks upload serially, become ready only after upload, and reject retired identities', async () => {
   const calls = [], ready = [];

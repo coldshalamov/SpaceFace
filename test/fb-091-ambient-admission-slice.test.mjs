@@ -4,7 +4,7 @@
 // by milliseconds, never by "one item per frame".
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLiveGeometryAdmissionQueue } from '../src/render/liveGeometryAdmission.js';
+import { createLiveGeometryAdmissionQueue } from '../src/render/residencyManager.js';
 import { createAmbientAdmissionYield } from '../src/render/pipelineAutoFlushPolicy.js';
 
 const ROOT_COUNT = 40;

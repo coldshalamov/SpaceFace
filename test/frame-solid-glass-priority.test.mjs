@@ -19,7 +19,7 @@ import * as THREE from 'three';
 import { createSimulation } from '../src/core/sim.js';
 import { asteroidInstanceMembership, createAsteroidInstancePool, disposeAsteroidInstancePool,
   syncAsteroidInstancePool } from '../src/render/asteroidInstancePool.js';
-import { createLiveGeometryAdmissionQueue } from '../src/render/liveGeometryAdmission.js';
+import { createLiveGeometryAdmissionQueue } from '../src/render/residencyManager.js';
 import { createPipelineAdmissionTracker } from '../src/render/pipelineReadiness.js';
 import {
   compilePipelineSubject,
