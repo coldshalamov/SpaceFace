@@ -1211,11 +1211,13 @@ export const barkDirector = {
    * event that already has one; and a non-warning line inside the two-second telegraph lull.
    * Only an accepted line spends the line/speaker/event slot — a refused say did not happen.
    */
-  _admitBark(request, voice) {
+  _admitBark(request, voice, stateOverride = null) {
     if (!request || !voice || typeof voice.say !== 'function') return false;
     // Only the radio carries the bark budget. Tutorials, alerts and story keep their channels.
     if (request.channel !== 'bark') return voice.say(request);
-    const state = this.state;
+    // A caller on another fork/instance (createSimulation forks systems) passes its live
+    // state so the ledger lands on the run that is actually speaking, not this singleton's.
+    const state = stateOverride || this.state;
     if (!state) return voice.say(request);
     const rt = barkDirectorRuntime(state);
     const now = Number(state.simTime) || 0;
@@ -4215,6 +4217,46 @@ function isAttackingPlayer(entity, state, fsm) {
   if (targeting && ATTACK_FSMS.has(fsm)) return true;
   if (intent.fire === true && (targeting || isHostileToPlayer(entity, playerTeam(state), state))) return true;
   return false;
+}
+
+/**
+ * The shared "a fight is live on this hull" union every bark consumer reads: the director's
+ * attack set, the scanner's pursuing set, and the fleeing/surrendering set (a hull breaking
+ * off is still a fight to the ear). One owner — flavour radio elsewhere imports this instead
+ * of inventing a local list that misses `pursue`/`surrender`.
+ */
+export const BARK_FIGHT_LIVE_FSMS = new Set([
+  ...ATTACK_FSMS, 'pursue', ...FLEE_FSMS, 'surrender',
+]);
+
+/** True when this hull is attacking, pursuing, fleeing or surrendering right now. */
+export function barkEntityFightLive(entity, state) {
+  if (!entity || entity.alive === false) return false;
+  const data = entity.data || {};
+  const ai = data.ai || {};
+  const fsm = String(ai.fsm || ai.state || ai.mode || '').toLowerCase();
+  if (BARK_FIGHT_LIVE_FSMS.has(fsm)) return true;
+  if (ai.forceFlee === true) return true;
+  return isAttackingPlayer(entity, state, fsm);
+}
+
+/**
+ * True while any fight is live in the player's sector (the entity table is sector-local) or
+ * the director's post-combat silence window still runs. Sector-wide on purpose: calm flavour
+ * radio yields to a fight anywhere the player could hear it, not only beside the speaker.
+ */
+export function barkSectorFightLive(state, now = null) {
+  if (!state) return false;
+  const t = now == null ? (Number(state.simTime) || 0) : Number(now);
+  const silence = Number(state.barkDirector && state.barkDirector.postCombatSilenceUntil);
+  if (Number.isFinite(silence) && silence > t) return true;
+  const playerId = state.playerId;
+  let live = false;
+  forEachLivingWorldActor(state, (entity) => {
+    if (live || !entity || entity.id === playerId) return;
+    if (barkEntityFightLive(entity, state)) live = true;
+  });
+  return live;
 }
 
 function hullCrippled(entity) {
