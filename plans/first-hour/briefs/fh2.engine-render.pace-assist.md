@@ -40,3 +40,7 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 - A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
 - Off-route edge cases get a note unless they crash, lose input or corrupt a save.
 - One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Changed approach
+
+- Run 1 (terra, 6 min) stopped with no code: the packet reached for cues and both clock hosts. Narrowed: THIS job is the sim half only. Owner call settled: build the 0.88 floor as written. Do: compute `state.paceAssist` from hostile count within 900 WU (entity index), ease it with PacingRamp, feed the shared min-rule scale in timeEffects.js, apply in the worker clock host and the fallback host through the same call. Do NOT delete the old slowdown path and do NOT add cues here; those are fh2-engine-render-pace-assist-b. Test with synthetic hostile counts.

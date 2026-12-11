@@ -7422,7 +7422,7 @@
   },
   {
     "id": "fh2-engine-render-pace-assist",
-    "title": "Honest slowdown: the world eases down when it cannot keep up, on one clock",
+    "title": "The world eases to 0.88 when three or more hostile hulls crowd you (sim half, shared time-effects scale)",
     "area": "engine-render",
     "side": "feel",
     "kind": "fix",
@@ -7437,8 +7437,31 @@
     "dependsOn": [
       "fh2-engine-render-hitstop-time-effects"
     ],
-    "budgetMin": 75,
+    "budgetMin": 60,
     "wave": 2,
+    "playerValue": 4,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-render-pace-assist-b",
+    "title": "Pace assist is heard and seen, and the silent worker slowdown is deleted",
+    "area": "engine-render",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.pace-assist-b.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/clock.js",
+      "src/render/pacePresentation.js",
+      "src/audio/audioSystem.js",
+      "test/pace-assist-b.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-pace-assist"
+    ],
+    "budgetMin": 70,
+    "wave": 3,
     "playerValue": 4,
     "risk": 3
   },
