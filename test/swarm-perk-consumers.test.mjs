@@ -30,6 +30,9 @@ import {
   saveCrucibleMeta,
 } from '../src/systems/survivalRecords.js';
 import { swarmElites } from '../src/systems/swarmElites.js';
+import { weapons } from '../src/systems/weapons.js';
+import { createDamageRouter, scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { createCombatCatalog } from '../src/combat/runtime.js';
 
 const SEED = 90210;
 const ARENA = 'helios_core';
@@ -71,7 +74,7 @@ function fieldHarness({ perks = [], wave = 5, seed = SEED } = {}) {
   };
   swarmElites.init(ctx);
   survivalRewards.init(ctx);
-  return { state, bus, emitted, routed };
+  return { state, bus, emitted, routed, helpers: ctx.helpers };
 }
 
 function cohortBody(id, wave, { champion = false, role = 'fodder' } = {}) {
@@ -148,61 +151,64 @@ function cardHarness(id) {
   assert.fail(`${id} was never dealt`);
 }
 
-/* ---- overclock: every kill feeds the boost reserve ---------------------------- */
+/* ---- overclock: kills grant a burst of faster, cooler fire ------------------- */
 
-test('overclock: a player kill feeds the boost reserve, capped at the tank', () => {
+test('overclock: a kill refreshes faster, cooler player fire for three seconds', () => {
   const h = cardHarness('overclock');
-  const player = {
-    id: h.state.playerId, alive: true, type: 'ship', pos: { x: 0, z: 0 },
-    boost: { energy: 10, max: 100 }, data: {},
+  const player = { id: h.state.playerId, alive: true, type: 'ship', team: 1,
+    pos: { x: 0, z: 0 }, rot: 0, data: {} };
+  h.state.entities.set(player.id, player);
+  const sys = Object.assign(Object.create(weapons), { bus: h.bus, _emitProjectileVolley: () => {} });
+  const fire = () => {
+    const gun = { _cooldown: 0, _heat: 0, heat: 8, heatMax: 100, energyCost: 0, rof: 2 };
+    sys._serviceProjectileWeapon(player, gun, { heatPerShot: 8, heatMax: 100, rof: 2 }, true, 50, 1 / 60, h.state, 0, null);
+    return gun;
   };
-  h.state.entities.set(h.state.playerId, player);
+  const normal = fire();
+  h.state.simTime = 10;
   killBody(h, cohortBody(1, 5));
-  assert.equal(player.boost.energy, 24, 'the kill fed the reserve by the perk\'s trickle');
-  player.boost.energy = 95;
+  const boosted = fire();
+  assert.ok(Math.abs(boosted._cooldown - normal._cooldown / 1.35) < 1e-9);
+  assert.equal(boosted._heat, normal._heat / 2);
+  h.state.simTime = 12;
   killBody(h, cohortBody(2, 5));
-  assert.equal(player.boost.energy, 100, 'the feed caps at the tank, never overfills');
-
-  const off = fieldHarness({ perks: [] });
-  const pilot = {
-    id: off.state.playerId, alive: true, type: 'ship', pos: { x: 0, z: 0 },
-    boost: { energy: 10, max: 100 }, data: {},
-  };
-  off.state.entities.set(off.state.playerId, pilot);
-  killBody(off, cohortBody(1, 5));
-  assert.equal(pilot.boost.energy, 10, 'unperked, the reserve stays where it was');
+  h.state.simTime = 14;
+  assert.equal(fire()._heat, boosted._heat, 'another kill refreshed the burst');
+  h.state.simTime = 15;
+  const expired = fire();
+  assert.equal(expired._cooldown, normal._cooldown);
+  assert.equal(expired._heat, normal._heat);
 });
 
-/* ---- chain_reactor: a kill past chain 25 detonates the body ------------------- */
+/* ---- chain_reactor: each kill jumps to the nearest hostile hull -------------- */
 
-test('chain_reactor: a player kill at chain 25+ cooks off the body; below the mark it stays quiet', () => {
+test('chain_reactor: a real kill chains through nearest hostiles at most four links', () => {
   const h = cardHarness('chain_reactor');
-  const bystander = cohortBody(2, 5);
-  bystander.pos = { x: 30, z: 0 };
-  h.state.entities.set(2, bystander);
-
-  h.bus.emit('swarm:chain', { chain: 24, wave: 5 });
-  killBody(h, cohortBody(1, 5));
-  assert.equal(h.routed.length, 0, 'chain 24 is under the perk\'s mark');
-  assert.equal(named(h, 'charge:detonated').length, 0);
-
-  h.bus.emit('swarm:chain', { chain: 25, wave: 5 });
-  killBody(h, cohortBody(3, 5));
-  assert.ok(h.routed.length >= 1, 'the blast routed damage to the hull in reach');
-  assert.equal(h.routed[0].targetId, 2);
-  assert.ok(channelTotal(h.routed[0].packet) > 0);
-  const det = named(h, 'charge:detonated');
-  assert.equal(det.length, 1);
-  assert.equal(det[0].payload.trigger, 'chain_reactor');
-
-  const off = fieldHarness({ perks: [] });
-  const near = cohortBody(2, 5);
-  near.pos = { x: 30, z: 0 };
-  off.state.entities.set(2, near);
-  off.bus.emit('swarm:chain', { chain: 60, wave: 5 });
-  killBody(off, cohortBody(1, 5));
-  assert.equal(off.routed.length, 0, 'no chain, however hot, detonates without the perk');
-  assert.equal(named(off, 'charge:detonated').length, 0);
+  const player = { id: h.state.playerId, alive: true, type: 'ship', team: 1, pos: { x: -50, z: 0 }, data: {} };
+  h.state.entities.set(player.id, player);
+  const enemies = Array.from({ length: 6 }, (_, i) => {
+    const body = cohortBody(10 + i, 5);
+    body.team = 3;
+    body.pos = { x: i * 40, z: 0 };
+    body.hull = 20;
+    body.data.ai = { huntPlayer: true };
+    h.state.entities.set(body.id, body);
+    return body;
+  });
+  const friend = { ...cohortBody(99, 5), team: 1, pos: { x: 2, z: 0 } };
+  h.state.entities.set(friend.id, friend);
+  const router = createDamageRouter({ state: h.state, bus: h.bus, catalog: createCombatCatalog(), helpers: {} }, { schedule: () => {} });
+  h.helpers.routeCombatDamage = (call) => { h.routed.push(call); return router(call); };
+  router({ attackerId: player.id, targetId: enemies[0].id,
+    packet: scalarHitToDamagePacket({ damage: 100, damageType: 'explosive', source: { kind: 'test' } }),
+    origin: { kind: 'weapon', id: 'test' } });
+  assert.deepEqual(h.routed.map((call) => call.targetId), [11, 12, 13, 14]);
+  assert.ok(h.routed.every((call) => call.attackerId === player.id && channelTotal(call.packet) === 40));
+  assert.equal(enemies[4].alive, false, 'the fourth link died');
+  assert.equal(enemies[5].alive, true, 'the chain stops at four links');
+  assert.equal(friend.hull, 100, 'friendly hulls are skipped');
+  const cues = named(h, 'charge:detonated').filter((e) => e.payload.trigger === 'chain_reactor');
+  assert.deepEqual(cues.map((e) => e.payload.pos.x), [40, 80, 120, 160]);
 });
 
 /* ---- ram_plate: the hull hits like the plated module --------------------------- */

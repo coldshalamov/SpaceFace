@@ -83,8 +83,8 @@ export const SWARM_RANK_TRAITS = Object.freeze({
  * Index 0 is rank 1. Kept short on purpose; it is the whole body of the card.
  */
 export const SWARM_RANK_STEPS = Object.freeze({
-  [SWARM_CHAIN_REACTOR_ID]: Object.freeze(['At chain 25, your kills blast nearby hulls.']),
-  [SWARM_OVERCLOCK_ID]: Object.freeze(['Your kills restore 14 boost energy.']),
+  [SWARM_CHAIN_REACTOR_ID]: Object.freeze(['Your kills chain into the nearest hull.']),
+  [SWARM_OVERCLOCK_ID]: Object.freeze(['Each kill: 3 s of faster, cooler fire.']),
   [SWARM_RANK_SHOT_ID]: Object.freeze([
     'Fire two bolts at once, side by side.',
     'Fire three bolts at once, side by side.',

@@ -551,8 +551,13 @@ export function swarmRapidFireScale(state) {
   return 1 + rank * SWARM_RANK_RAPID_PER_RANK;
 }
 
+function swarmOverclockActive(state) {
+  const until = state?.run?.telemetry?.overclockUntil;
+  return Number.isFinite(until) && Number.isFinite(state.simTime) && state.simTime < until;
+}
+
 function armedCooldown(playerGun, rof, fallback, state = null) {
-  const scale = playerGun ? swarmChainFireRateScale() * swarmModFireRateScale(state) * swarmRapidFireScale(state) : 1;
+  const scale = playerGun ? swarmChainFireRateScale() * swarmModFireRateScale(state) * swarmRapidFireScale(state) * (swarmOverclockActive(state) ? 1.35 : 1) : 1;
   const effective = rof > 0 ? rof * scale : 0;
   return effective > 0 ? 1 / effective : fallback;
 }
@@ -1796,7 +1801,7 @@ export const weapons = {
     }
     capLeft -= energyCost * dt;
     // A01-05 - Hair Trigger's heat trade reaches the beam too (player only).
-    w._heat = (w._heat || 0) + heatPerSec * dt * (e.id === state.playerId ? swarmModHeatScale(state) : 1);
+    w._heat = (w._heat || 0) + heatPerSec * dt * (e.id === state.playerId ? swarmModHeatScale(state) * (swarmOverclockActive(state) ? 0.5 : 1) : 1);
     if (w._heat >= heatMax) {
       w._heat = heatMax;
       // SF-2b #6: trip the forced vent here, like the projectile paths do. The vent check in
@@ -2180,7 +2185,7 @@ export const weapons = {
 
     const spec = this._attackSpecFor(w, def, state, e);
     const heatScale = spec && spec.costs && Number.isFinite(spec.costs.heatScale) ? spec.costs.heatScale : 1;
-    const heatCost = heatPerShot * heatScale * (isPlayer ? swarmModHeatScale(state) : 1);
+    const heatCost = heatPerShot * heatScale * (isPlayer ? swarmModHeatScale(state) * (swarmOverclockActive(state) ? 0.5 : 1) : 1);
 
     // --- commit: spend cap + heat, set cooldown ---
     capLeft -= energyCost;
@@ -2733,7 +2738,7 @@ export const weapons = {
     capLeft -= energyCost;
     if (heatPerShot) {
       // A01-05 - Hair Trigger's heat trade (player only), as on the projectile path.
-      w._heat = Math.min(heatMax, (w._heat || 0) + heatPerShot * (isPlayer ? swarmModHeatScale(state) : 1));
+      w._heat = Math.min(heatMax, (w._heat || 0) + heatPerShot * (isPlayer ? swarmModHeatScale(state) * (swarmOverclockActive(state) ? 0.5 : 1) : 1));
       if (w._heat >= heatMax) this._beginVent(e, state, w);
     }
     const rof = w.rof != null ? w.rof : def.rof || 0;

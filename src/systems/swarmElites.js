@@ -30,12 +30,11 @@
 //     shelf's own seam). What this file owns:
 //       scavenger     — every 10th player kill requests a bonus chip through survivalRewards'
 //                       own mint, so the chip pays the run wallet exactly like a cohort chip
-//       overclock     — every player kill feeds the boost reserve
-//       chain_reactor — a player kill at chain 25+ detonates the body like a volatile
+//       overclock     — kills briefly speed and cool player guns
+//       chain_reactor — kills chain into the nearest hostile hull
 //       ram_plate     — the player's hull hits like a plated module: contact damage
 //
-// Single-writer law holds: it never writes state.run (the blast and the chip request travel as
-// intents), never writes Adventure credits, never touches the profile.
+// The burst deadline lives in run telemetry; it never writes Adventure credits or the profile.
 import { swarmPassiveHullBonus } from '../data/swarmDraft.js';
 import { SWARM_RANK_MAX, SWARM_RANK_SHIELD_ID, SWARM_RANK_SHIELD_PER_RANK, SWARM_CHAIN_REACTOR_ID, SWARM_OVERCLOCK_ID, swarmRunRank } from '../data/swarmRanks.js';
 import { LAW_ARENA_IDS } from './survivalArena.js';
@@ -70,6 +69,7 @@ import {
   swarmThreatSpeedMult,
 } from '../data/swarmThreats.js';
 import { queryTagged, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
+import { isHostileToPlayer } from './scannerReadModel.js';
 
 /** How often the stamp scan runs. Spawns also arrive as receipts, so 12 ticks is slack, not lag. */
 const SWARM_ELITE_SCAN_TICKS = 12;
@@ -82,7 +82,7 @@ const SWARM_AFFIX_VETERAN_PICK_SALT = 0x85ebca;
 const SWARM_AFFIX_BUBBLE = 70;
 /** Hasted: §6.4 — a third faster than its kin. */
 const SWARM_AFFIX_HASTE = 1.33;
-/** Volatile / Chain Reactor: the blast's footprint and teeth. */
+/** Volatile: the blast's footprint and teeth. */
 const SWARM_AFFIX_BLAST_RADIUS = 110;
 const SWARM_AFFIX_BLAST_DAMAGE = 46;
 const SWARM_AFFIX_BLAST_IMPULSE = 9;
@@ -101,14 +101,16 @@ const SWARM_SPLITTER_EJECT = 16;
 /** The spawn-budget requester id. Must carry the survival-wave prefix — the budget locks its
  * slots to the wave owner while a run is live. */
 const SWARM_ELITE_OWNER = 'survival-wave:swarmElites';
-/** Chain Reactor: the chain a kill has to land past before the body cooks off (§4.3). */
-const SWARM_CHAIN_REACTOR_MIN = 25;
+/** Chain Reactor: one nearest hostile per link, up to four links. */
+const SWARM_CHAIN_REACTOR_RANGE = 520;
+const SWARM_CHAIN_REACTOR_DAMAGE = 40;
+const SWARM_CHAIN_REACTOR_DEPTH = 4;
 /** Scavenger: every Nth player kill drops a bonus chip. */
 const SWARM_SCAVENGER_EVERY = 10;
 /** The bonus chip's purse — small enough to be a trickle, real enough to chase. */
 const SWARM_SCAVENGER_CREDITS = 25;
-/** Overclock: boost reserve a kill feeds. */
-const SWARM_OVERCLOCK_ENERGY = 14;
+/** Overclock: seconds of faster, cooler fire after a kill. */
+const SWARM_OVERCLOCK_SECONDS = 3;
 /** Ram Plate: contact damage the player's hull deals, scaled from the measured impact. */
 const SWARM_RAM_PLATE_DAMAGE = 34;
 const SWARM_RAM_PLATE_MIN_DP = 220;
@@ -191,8 +193,6 @@ export const swarmElites = {
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onCoverDamage(p)));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onDiveDamage(p)));
     this._unsubs.push(this.bus.on('physics:impact', (p) => this._onImpact(p)));
-    this._unsubs.push(this.bus.on('swarm:chain', (p) => this._onChain(p)));
-    this._unsubs.push(this.bus.on('swarm:chainBroken', () => { this._chain = 0; }));
     this._unsubs.push(this.bus.on('run:started', () => this._reset()));
     this._unsubs.push(this.bus.on('run:ended', () => this._reset()));
   },
@@ -524,7 +524,7 @@ export const swarmElites = {
     this._scanIn = 0;
     this._affixOrdinal = 0;
     this._affixStampedWaves = new Set();
-    this._chain = 0;
+    this._reactorDepth = 0;
     this._scavengerKills = 0;
     this._ramAt = new Map();
     if (this._deathLedger) this._deathLedger.clear();
@@ -694,10 +694,6 @@ export const swarmElites = {
 
   // ---- kills -----------------------------------------------------------------
 
-  _onChain(payload) {
-    this._chain = Number.isFinite(payload && payload.chain) ? payload.chain : this._chain;
-  },
-
   _onKilled(payload) {
     const run = liveSwarmRun(this.state);
     if (!run) return;
@@ -706,7 +702,7 @@ export const swarmElites = {
     const victim = this.state.entities && typeof this.state.entities.get === 'function'
       ? this.state.entities.get(id)
       : null;
-    if (!runOwnsReward(victim)) return;
+    if (!victim) return;
     const data = entityData(victim);
     const killerId = payload.killerId ?? (payload.provenance && payload.provenance.actorId);
     const playerKill = this.state.playerId != null && killerId === this.state.playerId;
@@ -716,13 +712,12 @@ export const swarmElites = {
 
     if (playerKill && this._deathLedger && !this._deathLedger.claim(victim)) return;
 
-    // Chain Reactor — a kill past the mark detonates the body it fell (§4.3).
-    if (playerKill && swarmRunRank(run, SWARM_CHAIN_REACTOR_ID) > 0 && this._chain >= SWARM_CHAIN_REACTOR_MIN) {
-      this._blast(victim, this.state.playerId, 'chain_reactor');
-      this._emit('swarm:perkTrigger', { perkId: 'chain_reactor', wave: run.wave });
+    // Chain Reactor follows synchronous kill receipts, bounded per original kill.
+    if (playerKill && swarmRunRank(run, SWARM_CHAIN_REACTOR_ID) > 0 && this._reactorDepth < SWARM_CHAIN_REACTOR_DEPTH) {
+      this._chainReactor(victim, player, run);
     }
     // Scavenger — every Nth player kill drops a bonus chip through the run wallet's own mint.
-    if (playerKill && runHasPerk(run, 'scavenger')) {
+    if (playerKill && runOwnsReward(victim) && runHasPerk(run, 'scavenger')) {
       this._scavengerKills += 1;
       if (this._scavengerKills % SWARM_SCAVENGER_EVERY === 0) {
         const pos = victim && victim.pos ? { x: victim.pos.x, z: victim.pos.z } : null;
@@ -737,27 +732,57 @@ export const swarmElites = {
         }
       }
     }
-    // Overclock — every player kill feeds the boost reserve (§4.3).
-    if (playerKill && swarmRunRank(run, SWARM_OVERCLOCK_ID) > 0 && player && player.boost
-      && Number.isFinite(player.boost.energy) && Number.isFinite(player.boost.max)) {
-      const before = player.boost.energy;
-      player.boost.energy = Math.min(player.boost.max, player.boost.energy + SWARM_OVERCLOCK_ENERGY);
-      if (player.boost.energy > before) {
-        this._emit('swarm:perkTrigger', { perkId: 'overclock', wave: run.wave });
-      }
+    // Overclock refreshes from simulation time, including kills made by the chain.
+    if (playerKill && swarmRunRank(run, SWARM_OVERCLOCK_ID) > 0) {
+      run.telemetry.overclockUntil = (Number(this.state.simTime) || 0) + SWARM_OVERCLOCK_SECONDS;
+      this._emit('swarm:perkTrigger', { perkId: 'overclock', wave: run.wave });
     }
 
     // A veteran pair fires both of its tricks — a volatile splitter still blasts AND bursts.
-    if (data && bodyHasAffix(data, 'volatile')) {
+    if (runOwnsReward(victim) && data && bodyHasAffix(data, 'volatile')) {
       // A volatile killed BY its own blast chain attributes through the killer that started it —
       // a body a thrown rock popped still belongs to the throw (the receipt's own provenance).
       this._blast(victim, playerKill ? this.state.playerId : (killerId != null ? killerId : id), 'volatile');
     }
-    if (data && bodyHasAffix(data, 'splitter')) this._split(victim, run);
+    if (runOwnsReward(victim) && data && bodyHasAffix(data, 'splitter')) this._split(victim, run);
+  },
+
+  _chainReactor(victim, player, run) {
+    const route = this.helpers?.routeCombatDamage;
+    if (!victim.pos || !player || typeof route !== 'function' || !this.state.entities) return;
+    let target = null;
+    let nearestSq = SWARM_CHAIN_REACTOR_RANGE ** 2;
+    this.state.entities.forEach((e) => {
+      if (!e || e === victim || e.alive === false || !e.pos
+        || (e.type !== 'ship' && e.type !== 'drone')
+        || !isHostileToPlayer(e, player.team, this.state)) return;
+      const dx = e.pos.x - victim.pos.x, dz = e.pos.z - victim.pos.z;
+      const distanceSq = dx * dx + dz * dz;
+      if (distanceSq <= nearestSq && (!target || distanceSq < nearestSq)) {
+        target = e;
+        nearestSq = distanceSq;
+      }
+    });
+    if (!target) return;
+    const pos = { x: target.pos.x, z: target.pos.z };
+    const packet = scalarHitToDamagePacket({
+      damage: SWARM_CHAIN_REACTOR_DAMAGE, damageType: 'explosive', pos,
+      source: { kind: 'chain_reactor', chargeId: 'chain_reactor' },
+    });
+    this._emit('charge:detonated', { pos, radius: SWARM_AFFIX_BLAST_RADIUS, hits: [target.id],
+      shoves: [], trigger: 'chain_reactor', hostId: victim.id });
+    this._emit('swarm:perkTrigger', { perkId: 'chain_reactor', wave: run.wave });
+    this._reactorDepth += 1;
+    try {
+      route.call(this.helpers, { attackerId: this.state.playerId, targetId: target.id, packet,
+        origin: { kind: 'chain_reactor', id: victim.id } });
+    } finally {
+      this._reactorDepth -= 1;
+    }
   },
 
   /**
-   * The burst a volatile (or a chain-reactor kill) becomes: shared blast law — falloff by
+   * The burst a volatile becomes: shared blast law — falloff by
    * distance, the damage router every other explosion uses, and the player's credit when the
    * player started it. Team-agnostic: the room's own hulls take it too — that is the throw the
    * affix is selling.
