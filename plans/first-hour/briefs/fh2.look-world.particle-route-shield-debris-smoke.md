@@ -17,3 +17,5 @@
 - **Budget:** 90 minutes. **Seat:** lane
 - **Depends on:** fh2-look-world-particle-pool-callers-move
 - **Wave:** 4
+
+2026-12-11: Shield break is sliced into fh2-look-world-particle-shield-break-pool; this parent retains debris, spall, smoke and remaining callers.

@@ -4487,7 +4487,8 @@
       "test/explosion-rupture.test.mjs"
     ],
     "dependsOn": [
-      "fh2-look-world-particle-pool-callers-move"
+      "fh2-look-world-particle-pool-callers-move",
+      "fh2-look-world-particle-shield-break-pool"
     ],
     "budgetMin": 90,
     "wave": 5,
@@ -16837,5 +16838,27 @@
     "wave": 0,
     "playerValue": 2,
     "risk": 1
+  },
+  {
+    "id": "fh2-look-world-particle-shield-break-pool",
+    "title": "Shield breaks use the existing GPU particle pool",
+    "area": "look-world",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.look-world.particle-shield-break-pool.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/vfx.js",
+      "test/shield-break-pool.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-look-world-particle-pool-callers-move"
+    ],
+    "budgetMin": 60,
+    "wave": 5,
+    "playerValue": 2,
+    "risk": 3,
+    "claim": "CX-codex-manager-render"
   }
 ]
