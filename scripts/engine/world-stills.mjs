@@ -84,6 +84,8 @@ export const STILLS = [
   { id: 'boss-arena-iron-maw-entry', replay: 'boss-iron_maw', tick: 700, covers: 'Iron Maw boss live in the hall, boss mouth lower-centre (tick 700)', look: { follow: 'boss' } },
   { id: 'helios-apron-t300', replay: 'adv-sector-traffic', tick: 300, covers: 'Helios apron from Adventure flight (tick 300)' },
   { id: 'helios-berth', replay: 'adv-sector-traffic', tick: 500, covers: 'Helios station berths, camera centred on the station', look: { follow: 'station' } },
+  { id: 'station-fuel-tank', replay: 'adv-sector-traffic', tick: 500, stage: 'station-fuel-tank', covers: 'Helios fuel tank intact: banded drum with hazard stripe ahead of the pilot' },
+  { id: 'station-fuel-tank-wreck', replay: 'adv-sector-traffic', tick: 500, stage: 'station-fuel-tank-wreck', covers: 'Helios fuel tank wrecked: split blackened drum with ember glints ahead of the pilot' },
   { id: 'yard-station', place: 'sector_ceres_belt', tick: 60, covers: 'Ceres yard station, camera centred on the station', look: { follow: 'station', apronStationId: 'station_ceres' } },
   { id: 'lagrange-start', arenaStart: 'lagrange_crucible', tick: 100, covers: 'Lagrange Rift start: pilot at the start pocket, scorched planet limb sliver at frame edge' },
   { id: 'totem-radiation-lagrange', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-radiation', covers: 'Lagrange Radiation Source dormant: its field pulsing to the reach' },

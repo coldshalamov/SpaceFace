@@ -12,14 +12,17 @@
 // kernel, never a second blast path): the core crew starts rebuilding at once. A scorched wreck
 // body stays on the spar where the tank stood, a welder drone holds station on it throwing arc
 // sparks, and the berth's fuel consequence runs through the EXISTING price paths — docked refuel
-// dearer (stationServiceMult), fuel-commodity buys dearer (the economy quote fold) — until the
-// repair deadline (150 sim-seconds = six game hours on the 600 s world day) passes. Then the
-// wreck and welder leave, a full tank stands again, and prices fall back on the same reads.
+// dearer (stationServiceMult), fuel-commodity buys dearer (the economy quote fold). The repair is
+// a real contest (fh2-u-station-parts-F): progress only advances while the welder lives, so
+// shooting the welder down freezes the deadline and the price spike runs until a replacement
+// crew musters two game hours later and finishes the job. When the work completes the wreck and
+// welder leave, a full tank stands again, and prices fall back on the same reads.
 //
 // STATE: state.stationParts[stationId].fuelTank is the live row (absent = intact full-hp tank,
 // so old saves load intact by construction). The durable mirror rides story flags
 // (STATION_PART_FLAGS_KEY) — the bouncer records pattern — because the save envelope's section
-// table is another owner's lane; serialize()/deserialize() expose the same rows for it.
+// table is another owner's lane; that mirror is the only save seam (there is no section-table
+// serialize/deserialize pair: the save envelope clones state.story whole).
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import {
   STATION_PART_DEFS, STATION_PART_FLAGS_KEY, stationPartDefForStationType, stationPartsBag,
@@ -62,6 +65,11 @@ export function createStationParts() {
       this.registry = ctx.registry || null;
       this._unsubs = [];
       this._sparkAt = new Map();   // stationId -> simTime of last welder arc (session only)
+      // bodyId -> stationId, captured at spawn: a kill receipt whose body already retired from
+      // the live scans still names its station (the row would otherwise drop the kill).
+      this._partStationByBody = new Map();
+      this._welderBodyIds = new Set();
+      this._wreckBodyIds = new Set();
       this._nextSyncAt = 0;
       const on = (event, fn) => {
         const off = this.bus?.on?.(event, fn);
@@ -87,6 +95,9 @@ export function createStationParts() {
     destroy() {
       for (const off of this._unsubs || []) off();
       this._unsubs = [];
+      this._partStationByBody?.clear();
+      this._welderBodyIds?.clear();
+      this._wreckBodyIds?.clear();
       this._removeOwned();
     },
 
@@ -121,19 +132,11 @@ export function createStationParts() {
       this._writeMirror();
     },
 
-    serialize() {
-      return { version: 1, parts: cloneRows(this.state?.stationParts) };
-    },
-    deserialize(data) {
-      if (!data || typeof data !== 'object') return;
-      const restored = rowsFromSource(data);
-      const bag = stationPartsBag(this.state);
-      if (!bag) return;
-      for (const k of Object.keys(bag)) delete bag[k];
-      Object.assign(bag, restored);
-      this._sparkAt?.clear();
-      this._writeMirror();
-      this._nextSyncAt = 0;
+    _registerBody(entity, stationId) {
+      if (!entity || entity.id == null || !stationId) return;
+      this._partStationByBody?.set(entity.id, stationId);
+      if (entity.data?.stationPartWelder === true) this._welderBodyIds?.add(entity.id);
+      if (entity.data?.stationPartWreck === true) this._wreckBodyIds?.add(entity.id);
     },
 
     // ── entity scans ──────────────────────────────────────────────────────────────────────────
@@ -263,6 +266,7 @@ export function createStationParts() {
         homeSectorId: station.data.homeSectorId || station.data.sectorId || null,
         data: {
           stationPartWelder: true, welderForStationId: stationId,
+          factionId: station.factionId || station.data.factionId || null,
           parentType: 'story_prop',
           name: 'Repair crew welder', scanLabel: 'Repair Crew Welder',
           label: 'Repair Crew Welder',
@@ -285,7 +289,9 @@ export function createStationParts() {
       if (down) {
         if (tank) this._removeEntity(tank);
         const liveWreck = wreck && wreck.alive !== false ? wreck : null;
-        if (!liveWreck && this.helpers?.spawnEntity) this.helpers.spawnEntity(this._wreckSpec(station, def, anchor));
+        if (!liveWreck && this.helpers?.spawnEntity) {
+          this._registerBody(this.helpers.spawnEntity(this._wreckSpec(station, def, anchor)), stationId);
+        }
         else if (liveWreck) this._seat(liveWreck, anchor.x, anchor.z);
         this._ensureWelder(station, def, anchor);
         return;
@@ -304,13 +310,21 @@ export function createStationParts() {
       if (this.helpers?.spawnEntity) {
         const hp = row && row.state === 'damaged' && Number.isFinite(Number(row.hp))
           ? Math.min(def.hp, Math.max(1, Number(row.hp))) : def.hp;
-        this.helpers.spawnEntity(this._tankSpec(station, def, anchor, hp));
+        this._registerBody(this.helpers.spawnEntity(this._tankSpec(station, def, anchor, hp)), stationId);
       }
     },
 
     _ensureWelder(station, def, anchor) {
       const stationId = station.data.stationId;
       const existing = this._findWelder(stationId);
+      if (!existing) {
+        // Crew contest: a shot-down welder is replaced only after the crew-replacement delay
+        // (two game hours). Until the muster time the repair clock stays frozen in _sync.
+        const row = stationPartRow(this.state, stationId, 'fuelTank');
+        const nextAt = row && row.nextWelderAt != null && Number.isFinite(Number(row.nextWelderAt))
+          ? Number(row.nextWelderAt) : null;
+        if (nextAt != null && (Number(this.state?.simTime) || 0) < nextAt) return null;
+      }
       if (existing) {
         const post = this._welderPost(def, anchor);
         if (post && existing.pos && (existing.mass > 0)) {
@@ -329,6 +343,14 @@ export function createStationParts() {
       }
       if (!this.helpers?.spawnEntity) return null;
       const spawned = this.helpers.spawnEntity(this._welderSpec(station, def, anchor));
+      if (spawned) {
+        this._registerBody(spawned, stationId);
+        // The replacement mustered: clear the contest bookkeeping so work resumes now.
+        const row = stationPartRow(this.state, stationId, 'fuelTank');
+        if (row && (row.nextWelderAt != null || row.welderDownAt != null)) {
+          this._setRow(stationId, { ...row, welderDownAt: null, nextWelderAt: null, lastSyncAt: Number(this.state?.simTime) || 0 });
+        }
+      }
       return spawned || null;
     },
 
@@ -402,10 +424,29 @@ export function createStationParts() {
       if (!p || p.id == null) return;
       const victim = this._entityById(p.id);
       const data = victim?.data || {};
-      // The kill receipt is the producer on the ordinary route; pos/type ride it when the body
-      // is already retired from the live scans.
-      const stationId = data.stationId || (p.type === 'payload' ? null : null);
-      if (!stationId || data.stationPartId !== 'fuelTank' || data.stationPartWreck === true) return;
+      // The kill receipt is the producer on the ordinary route; when the body already retired
+      // from the live scans, the spawn-time body->station map still names its station.
+      const mappedStationId = this._partStationByBody?.get(p.id) || null;
+      // The welder falling is the contest: stamp the replacement muster time now; _sync freezes
+      // the repair clock until the replacement crew arrives.
+      if (data.stationPartWelder === true || this._welderBodyIds?.has(p.id)) {
+        const stationId = data.welderForStationId || mappedStationId;
+        if (stationId) {
+          const def = STATION_PART_DEFS.fuelTank;
+          const now = Number(this.state?.simTime) || 0;
+          const row = stationPartRow(this.state, stationId, def.id);
+          if (row && row.state === 'repairing' && row.nextWelderAt == null) {
+            this._setRow(stationId, { ...row, welderDownAt: now, nextWelderAt: now + def.welderReplaceS });
+          }
+        }
+        return;
+      }
+      const stationId = data.stationId || mappedStationId;
+      // A retired tank body carries no live data: the spawn-time map names it, and the wreck /
+      // welder body-id sets keep a retired wreck or welder from reopening the tank's own row.
+      const retiredTank = !victim && !!mappedStationId
+        && !this._welderBodyIds?.has(p.id) && !this._wreckBodyIds?.has(p.id);
+      if (!stationId || !(data.stationPartId === 'fuelTank' || retiredTank) || data.stationPartWreck === true) return;
       const def = STATION_PART_DEFS.fuelTank;
       const now = Number(this.state?.simTime) || 0;
       const prev = stationPartRow(this.state, stationId, def.id);
@@ -414,6 +455,7 @@ export function createStationParts() {
       this._setRow(stationId, {
         hp: 0, state: 'repairing', destroyedAt: now, repairUntil: now + def.repairS,
         lastAttackerId: p.killerId != null ? p.killerId : prev?.lastAttackerId ?? null,
+        welderDownAt: null, nextWelderAt: null, lastSyncAt: now,
       });
       this._blast(this.state, stationId, def, at, p.killerId);
       const profile = stationLifeProfile(this.state, stationId);
@@ -433,9 +475,17 @@ export function createStationParts() {
       this._setRow(stationId, null);
       this._sparkAt.delete(stationId);
       const wreck = this._findPart(stationId, true);
-      if (wreck) this._removeEntity(wreck);
+      if (wreck) {
+        this._partStationByBody?.delete(wreck.id);
+        this._wreckBodyIds?.delete(wreck.id);
+        this._removeEntity(wreck);
+      }
       const welder = this._findWelder(stationId);
-      if (welder) this._removeEntity(welder);
+      if (welder) {
+        this._partStationByBody?.delete(welder.id);
+        this._welderBodyIds?.delete(welder.id);
+        this._removeEntity(welder);
+      }
       const profile = stationLifeProfile(this.state, stationId);
       const stationName = profile ? profile.stationName : stationId;
       this.bus?.emit?.('toast', {
@@ -470,16 +520,52 @@ export function createStationParts() {
       if (!state) return;
       if (!this._adventure(state)) { this._removeOwned(); return; }
       const now = Number(state.simTime) || 0;
-      // Repair deadlines settle first: an expired row clears (and its price consequence ends)
-      // whether or not its station is in this sector — the crew works berth-side regardless.
+      const def = STATION_PART_DEFS.fuelTank;
+      // Capture every owned body's station for the kill-receipt fallback (bodies materialized
+      // before this system booted, or restored by a load, register here on the first sweep).
+      for (const e of this._entities()) {
+        if (!e || e.alive === false || !e.data) continue;
+        if (e.data.stationPartWelder === true) this._registerBody(e, e.data.welderForStationId);
+        else if (e.data.stationPartId === 'fuelTank') this._registerBody(e, e.data.stationId);
+      }
+      // Repair accounting settles first. A repairing row with no finite deadline (a legacy
+      // 'destroyed' row normalized on load, a hand-corrupt save) gets a fresh full crew window
+      // now — it must never sit down forever. While the station is here and its welder is dead
+      // the clock freezes: the deadline shifts by the elapsed step and the replacement muster
+      // time stands, so the price spike lasts until the new crew arrives and finishes. An
+      // expired row whose welder was never stamped down completes outright (the crew finished
+      // while the station was away), as does any row whose station left the sector.
       const bag = state.stationParts;
       if (bag && typeof bag === 'object') {
+        const liveStations = this._stations();
         for (const stationId of Object.keys(bag)) {
           const row = stationPartRow(state, stationId, 'fuelTank');
-          if (row && row.state === 'repairing' && Number.isFinite(Number(row.repairUntil))
-            && now >= Number(row.repairUntil)) {
-            const station = this._stations().find((s) => s.data.stationId === stationId) || null;
-            this._completeRepair(stationId, station);
+          if (!row || row.state !== 'repairing') continue;
+          const until = row.repairUntil != null && Number.isFinite(Number(row.repairUntil))
+            ? Number(row.repairUntil) : null;
+          if (until == null) {
+            this._setRow(stationId, { ...row, repairUntil: now + def.repairS, lastSyncAt: now });
+            continue;
+          }
+          const station = liveStations.find((s) => s.data.stationId === stationId) || null;
+          const welderGone = !!station && !this._findWelder(stationId);
+          // Only a stamped-down welder (shot down; _onKilled stamps the muster time) freezes the
+          // clock. A merely not-yet-spawned welder is _ensurePart's job later in this same sync.
+          const stampedDown = row.nextWelderAt != null && Number.isFinite(Number(row.nextWelderAt));
+          if (welderGone && stampedDown) {
+            const lastSyncAt = row.lastSyncAt != null && Number.isFinite(Number(row.lastSyncAt)) ? Number(row.lastSyncAt) : now;
+            const step = Math.max(0, now - lastSyncAt);
+            this._setRow(stationId, {
+              ...row,
+              repairUntil: until + step,
+              welderDownAt: row.welderDownAt != null && Number.isFinite(Number(row.welderDownAt)) ? Number(row.welderDownAt) : now,
+              lastSyncAt: now,
+            });
+            continue;
+          }
+          if (now >= Number(row.repairUntil)) this._completeRepair(stationId, station);
+          else if (Number(row.lastSyncAt) !== now) {
+            this._setRow(stationId, { ...row, lastSyncAt: now });
           }
         }
       }

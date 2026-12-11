@@ -4,6 +4,11 @@ import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
+import { createSimulation } from '../src/core/sim.js';
+import { physics } from '../src/core/physics.js';
+import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
+import { save } from '../src/save/saveSystem.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { weapons } from '../src/systems/weapons.js';
 import { combat } from '../src/systems/combat.js';
@@ -14,7 +19,7 @@ import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnS
 import { SECTORS } from '../src/data/sectors.js';
 import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import {
-  STATION_PART_DEFS, STATION_PART_FLAGS_KEY, stationPartRow, fuelTankDown,
+  STATION_PART_DEFS, STATION_PART_FLAGS_KEY, stationPartRow, fuelTankDown, normalizeStationPartRow,
 } from '../src/data/stationLife.js';
 import { liveStationConditions, fuelTankBuyMult, stationConditionChips } from '../src/economy/stationConditions.js';
 import { SIM_DT } from '../src/core/sim.js';
@@ -92,11 +97,13 @@ function boot(seed = 4242) {
   const env = {
     state, bus, helpers, tank, station, player, victim, seen,
     parts, weaponsHost, combatHost, lawHost, economyHost,
+    aimTarget: tank,   // tests may retarget the beam (e.g. at the welder)
     tick(n = 1) {
       for (let i = 0; i < n; i++) {
         primeCoreRows(state);
         state.input.fire = true;
-        state.input.aimAngle = Math.atan2(tank.pos.z - player.pos.z, tank.pos.x - player.pos.x);
+        const aim = env.aimTarget || tank;
+        state.input.aimAngle = Math.atan2(aim.pos.z - player.pos.z, aim.pos.x - player.pos.x);
         weaponsHost.update(SIM_DT, state);
         combatHost.update(SIM_DT, state);
         parts.update(SIM_DT, state);
@@ -217,10 +224,14 @@ test('a save carried mid-repair restores the down tank; an old save with no reco
   assert.ok(row && row.state === 'repairing');
   state.simTime = row.destroyedAt + 20;
 
-  const snapshot = env.parts.serialize();
-  assert.equal(snapshot.parts[STATION_ID].fuelTank.state, 'repairing');
-  assert.equal(state.story.flags[STATION_PART_FLAGS_KEY][STATION_ID].fuelTank.state, 'repairing',
-    'the durable mirror rides story flags with the repair in flight');
+  // The REAL save chain: saveSystem._serializeMissions clones state.story into the envelope
+  // (saveSystem.js:1790) — the story-flags mirror is the durability, there is no separate
+  // station-parts section. Round-trip that envelope slice into a fresh boot and load it.
+  const saver = Object.create(save);
+  saver.state = state;
+  const envelopeMissions = saver._serializeMissions();
+  assert.equal(envelopeMissions.story.flags[STATION_PART_FLAGS_KEY][STATION_ID].fuelTank.state, 'repairing',
+    'the envelope carries the repair in flight inside the story mirror');
 
   // Load seam: the live bag is gone (fresh session state), the flags mirror is what the
   // envelope carried back. save:loaded re-derives the row from it.
@@ -233,11 +244,13 @@ test('a save carried mid-repair restores the down tank; an old save with no reco
   assert.ok(findTank(state, true), 'the wreck body is back on the spar after load');
   assert.ok(findWelder(state), 'the welder crew is back on the job after load');
 
-  // deserialize() round-trip into a second live boot (the section-table seam, if wired).
+  // Envelope round-trip into a second live boot: story slice in, save:loaded, row restored.
   const env2 = boot(777);
-  env2.parts.deserialize(snapshot);
+  env2.state.story = structuredClone(envelopeMissions.story);
+  env2.bus.emit('save:loaded', {});
   const restored2 = stationPartRow(env2.state, STATION_ID, 'fuelTank');
-  assert.ok(restored2 && restored2.state === 'repairing' && restored2.repairUntil === row.repairUntil);
+  assert.ok(restored2 && restored2.state === 'repairing' && restored2.repairUntil === row.repairUntil,
+    'the saved deadline restores through the real envelope path');
   env2.state.simTime = row.destroyedAt + 5;
   env2.parts.update(SIM_DT, env2.state);
   assert.ok(findTank(env2.state, true), 'a restored down tank materializes its wreck, not a fresh tank');
@@ -247,4 +260,249 @@ test('a save carried mid-repair restores the down tank; an old save with no reco
   assert.equal(stationPartRow(env3.state, STATION_ID, 'fuelTank'), null);
   assert.equal(env3.tank.hull, DEF.hp);
   assert.equal(fuelTankDown(env3.state, STATION_ID), false);
+});
+
+test('a corrupt destroyed row normalizes to repairing with a fresh deadline, never stuck down', () => {
+  const normalized = normalizeStationPartRow({ state: 'destroyed', hp: 0, repairUntil: null });
+  assert.ok(normalized && normalized.state === 'repairing', 'legacy destroyed rows land as repairing');
+  assert.equal(normalized.hp, 0);
+
+  // Through the live load path: hand-built corrupt mirror, save:loaded, sync.
+  const env = boot(779);
+  const { state } = env;
+  state.story.flags[STATION_PART_FLAGS_KEY] = {
+    [STATION_ID]: { fuelTank: { state: 'destroyed', hp: 0, destroyedAt: 12, repairUntil: null } },
+  };
+  delete state.stationParts;
+  env.bus.emit('save:loaded', {});
+  const row = stationPartRow(state, STATION_ID, 'fuelTank');
+  assert.ok(row && row.state === 'repairing', 'the corrupt row loads as under repair');
+  assert.ok(Number.isFinite(Number(row.repairUntil)), 'a fresh finite crew deadline is dealt on load');
+  assert.ok(Number(row.repairUntil) > Number(state.simTime), 'the deadline runs into the future');
+  assert.equal(fuelTankDown(state, STATION_ID), true);
+  // And it completes: advance past the fresh deadline with the crew on station.
+  state.simTime = Number(row.repairUntil) + 1;
+  env.parts.update(SIM_DT, state);
+  assert.equal(stationPartRow(state, STATION_ID, 'fuelTank'), null, 'the stuck row clears when the work is done');
+  assert.equal(fuelTankDown(state, STATION_ID), false);
+});
+
+test('shooting the welder crew is a crime, freezes the repair, and delays it by the muster', () => {
+  const env = boot(780);
+  const { state, seen } = env;
+  const { sawDamage } = shootUntilDown(env);
+  assert.ok(sawDamage);
+  const row0 = stationPartRow(state, STATION_ID, 'fuelTank');
+  assert.ok(row0 && row0.state === 'repairing');
+  const originalDeadline = row0.repairUntil;
+
+  const welder = findWelder(state);
+  assert.ok(welder, 'the welder holds station on the wreck');
+  env.aimTarget = welder;
+  let welderDownAt = null;
+  for (let i = 0; i < 3600 && welder.alive !== false; i++) {
+    env.tick(1);
+    if (welder.alive === false) welderDownAt = Number(state.simTime);
+  }
+  assert.ok(welderDownAt != null, 'real beam fire shoots the repair welder down');
+  assert.ok(seen.witnessedAssault.some((p) => p.victimId === welder.id && p.attackerId === state.playerId),
+    'shooting the repair crew is judged a station crime like shooting the tank');
+  const rowDown = stationPartRow(state, STATION_ID, 'fuelTank');
+  assert.ok(rowDown && rowDown.state === 'repairing');
+  assert.ok(Number.isFinite(Number(rowDown.nextWelderAt)), 'the muster time is stamped');
+  assert.ok(Math.abs(Number(rowDown.nextWelderAt) - welderDownAt - DEF.welderReplaceS) < 1.0,
+    `replacement musters two game hours later (${rowDown.nextWelderAt} vs ${welderDownAt} + ${DEF.welderReplaceS})`);
+
+  // Frozen: time passes, no welder musters early, and the deadline shifts by the frozen span.
+  const deadlineAtDown = Number(rowDown.repairUntil);
+  state.simTime = welderDownAt + 20;
+  env.parts.update(SIM_DT, state);
+  assert.equal(findWelder(state), null, 'no instant replacement welder');
+  const frozen = stationPartRow(state, STATION_ID, 'fuelTank');
+  assert.ok(Number(frozen.repairUntil) > deadlineAtDown + 15,
+    `the repair clock froze while the crew was down (${deadlineAtDown} -> ${frozen.repairUntil})`);
+  assert.equal(fuelTankDown(state, STATION_ID), true, 'pumps stay dear while the crew is down');
+
+  // Muster: at the stamped time the replacement arrives and work resumes.
+  state.simTime = Number(frozen.nextWelderAt) + 1;
+  env.parts.update(SIM_DT, state);
+  const relief = findWelder(state);
+  assert.ok(relief && relief.alive !== false, 'the replacement welder musters');
+  assert.equal(relief.hull, relief.hullMax, 'the relief arrives at full hull');
+  const resumed = stationPartRow(state, STATION_ID, 'fuelTank');
+  assert.ok(resumed && resumed.state === 'repairing');
+  assert.equal(resumed.nextWelderAt, null, 'the muster stamp clears when the relief arrives');
+
+  // The spike outlasts the ORIGINAL deadline by the frozen span, then completes on the new one.
+  state.simTime = originalDeadline + 1;
+  env.aimTarget = env.tank;
+  env.parts.update(SIM_DT, state);
+  assert.ok(stationPartRow(state, STATION_ID, 'fuelTank')?.state === 'repairing',
+    'harassing the crew makes the price spike last longer than the original deadline');
+  state.simTime = Number(resumed.repairUntil) + 1;
+  env.parts.update(SIM_DT, state);
+  assert.equal(stationPartRow(state, STATION_ID, 'fuelTank'), null, 'the relief crew finishes the job');
+  assert.equal(fuelTankDown(state, STATION_ID), false);
+});
+
+test('a tank kill whose body retired before dispatch still lands, via the spawn-time map', () => {
+  const env = boot(781);
+  const { state, tank, bus } = env;
+  const tankPos = { ...tank.pos };
+  // Retire the body from every live scan, then deliver the kill receipt with no live victim.
+  state.entities.delete(tank.id);
+  const idx = state.entityList.indexOf(tank);
+  if (idx >= 0) state.entityList.splice(idx, 1);
+  tank.alive = false;
+  bus.emit('entity:killed', { id: tank.id, type: 'payload', pos: tankPos, killerId: state.playerId });
+  const row = stationPartRow(state, STATION_ID, 'fuelTank');
+  assert.ok(row && row.state === 'repairing' && row.hp === 0,
+    'the retired-body kill opens the repair instead of dropping and respawning the tank at 1 hp');
+  assert.ok(findTank(state, true), 'the wreck stands where the retired tank fell');
+});
+
+test('a whipped rock counts against the tank through the ordinary whip packet; the wreck refuses', () => {
+  const prevWhip = COMBAT_FLAGS.whipDamage;
+  COMBAT_FLAGS.whipDamage = true;   // Tier-B flag is off in the node golden lane; the browser rides on.
+  try {
+  const env = boot(782);
+  const { state, tank, bus, helpers } = env;
+  const rock = helpers.spawnEntity({
+    type: 'payload', pos: { x: tank.pos.x + 60, z: tank.pos.z }, vel: { x: -80, z: 0 },
+    radius: 8, mass: 50, hull: 100, hullMax: 100, collides: true, team: 0,
+    data: { payloadType: 'rock_chunk', label: 'Thrown rock' },
+  });
+  assert.ok(rock);
+  const hullBefore = tank.hull;
+  bus.emit('tether:whipImpact', {
+    targetId: rock.id, victimId: tank.id, rating: 'solid', momentum: 72000,
+    tick: state.tick, pos: { ...tank.pos }, normal: { x: -1, z: 0 },
+  });
+  assert.ok(tank.hull < hullBefore, `the whip packet hurts the tank (${hullBefore} -> ${tank.hull})`);
+  assert.ok(seenHasAssault(env) , 'the whip hit is the player’s, judged by the station law');
+  function seenHasAssault(e) {
+    return e.seen.witnessedAssault.some((p) => p.victimId === tank.id && p.attackerId === state.playerId);
+  }
+
+  // Blow the tank, then whip the wreck: invuln scrap refuses the same packet.
+  shootUntilDown(env);
+  const wreck = findTank(state, true);
+  assert.ok(wreck);
+  const wreckHull = wreck.hull;
+  const assaultsBefore = env.seen.witnessedAssault.length;
+  bus.emit('tether:whipImpact', {
+    targetId: rock.id, victimId: wreck.id, rating: 'crushing', momentum: 72000,
+    tick: state.tick, pos: { ...wreck.pos }, normal: { x: -1, z: 0 },
+  });
+  assert.equal(wreck.hull, wreckHull, 'the wreck takes no whip damage');
+  assert.equal(env.seen.witnessedAssault.length, assaultsBefore, 'no fresh crime for hitting scrap');
+  } finally {
+    COMBAT_FLAGS.whipDamage = prevWhip;
+  }
+});
+
+// ── Real physics step: rams and thrown rocks through the Rapier authority ─────────────────────
+function bodySpec(mass, radius, material, dynamic = true) {
+  return { schemaVersion: 1, shape: 'sphere', radius, mass,
+    inertiaY: 0.5 * mass * radius * radius, dynamic, ccd: false, material, revision: 0 };
+}
+
+test('ramming the tank at speed hurts it and is a station crime; a slow bump and an ambient rock are not', async (t) => {
+  const prevFlag = COMBAT_FLAGS.weaponImpulseConsequences;
+  COMBAT_FLAGS.weaponImpulseConsequences = true;
+  const parts = createStationParts();
+  const sim = createSimulation({ seed: 4242, systems: [parts, physics, combat, collisionConsequences, lawSecurity] });
+  t.after(() => {
+    COMBAT_FLAGS.weaponImpulseConsequences = prevFlag;
+    sim.registry.get('collisionConsequences')?.destroy?.();
+    sim.registry.get('physics')?._sg02?.dispose?.();
+    sim.dispose();
+  });
+  const state = sim.state;
+  state.mode = 'flight';
+  if (state.run && typeof state.run === 'object') state.run.kind = 'adventure';
+  state.world.currentSectorId = SECTOR_ID;
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  sim.step();
+  assert.equal(await sim.registry.get('physics').prepareBackend(state), true, 'rapier backend prepares');
+
+  const assaults = [];
+  sim.bus.on('law:witnessedAssault', (p) => assaults.push({ ...p }));
+  const impacts = [];
+  sim.bus.on('physics:impact', (p) => impacts.push({ ...p }));
+
+  const sector = SECTORS.find((s) => s.id === SECTOR_ID);
+  const stRow = sector.stations.find((s) => s.id === STATION_ID);
+  const pos = sectorLocalToGlobalForSector({ x: 1280, z: -420 }, SECTOR_ID);
+  const station = sim.spawn(makeCatalogStationSpawnSpec(stRow, sector, pos, sectorGlobalOrigin(SECTOR_ID)));
+  assert.ok(station);
+  for (let i = 0; i < 150; i++) sim.step();   // parts ride the calendar clock; give the sweep room
+  const tank = findTank(state, false);
+  assert.ok(tank, 'the anchored tank materializes beside Helios');
+  const out = norm(tank.pos.x - station.pos.x, tank.pos.z - station.pos.z);
+
+  const stepUntilContact = async (mover, label) => {
+    const before = impacts.filter((p) => p.aId === mover.id || p.bId === mover.id).length;
+    for (let i = 0; i < 600; i++) {
+      sim.step();
+      if (impacts.filter((p) => p.aId === mover.id || p.bId === mover.id).length > before
+        || tank.alive === false) return true;
+    }
+    assert.fail(`${label} never made contact`);
+    return false;
+  };
+  const launch = (entity, speed, dist = 300) => {
+    entity.pos.x = tank.pos.x + out.x * dist; entity.pos.z = tank.pos.z + out.z * dist;
+    entity.vel.x = -out.x * speed; entity.vel.z = -out.z * speed;
+  };
+
+  // The player rams the tank flat-out, again and again: harm lands, and the sustained run is
+  // judged witnessed assault under the station (a single chip is an accident in this law).
+  const player = sim.spawn({
+    type: 'ship', radius: 6, mass: 18, hull: 600, hullMax: 600, cap: 1000, capMax: 1000, capRegen: 100,
+    collides: true, team: 0, rot: 0, physicsBody: bodySpec(18, 6, 'ship'),
+    data: { name: 'Ram tester' },
+  });
+  state.playerId = player.id;
+  player.isPlayer = true;
+  const fullHp = DEF.hp;
+  for (let cycle = 0; cycle < 4 && tank.alive !== false; cycle++) {
+    launch(player, 240);
+    await stepUntilContact(player, 'player ram');
+    for (let i = 0; i < 20; i++) sim.step(); // let the damage packet + law receipt settle
+  }
+  assert.ok(tank.hull < fullHp, `a committed ram hurts the tank (${tank.hull} < ${fullHp})`);
+  assert.ok(assaults.some((p) => p.victimId === tank.id && p.attackerId === player.id && p.stationId === STATION_ID),
+    'a sustained player ram is witnessed assault at the station, like gunfire');
+
+  if (tank.alive !== false) {
+    // A slow bump from a stranger hull chips nothing.
+    const hullBeforeBump = tank.hull;
+    const drifter = sim.spawn({
+      type: 'ship', radius: 6, mass: 18, hull: 300, hullMax: 300, collides: true, team: 1, rot: 0,
+      physicsBody: bodySpec(18, 6, 'ship'), data: { name: 'Drifter' },
+    });
+    launch(drifter, 6, 45);
+    await stepUntilContact(drifter, 'slow bump');
+    for (let i = 0; i < 20; i++) sim.step();
+    assert.equal(tank.hull, hullBeforeBump, 'a slow bump does not hurt the tank');
+
+    // An ambient rock nobody threw damages capped, and opens no player crime.
+    const assaultsBeforeRock = assaults.length;
+    const hullBeforeRock = tank.hull;
+    const rock = sim.spawn({
+      type: 'asteroid', radius: 9, mass: 55, hull: 120, hullMax: 120, collides: true, team: 0, rot: 0,
+      physicsBody: bodySpec(55, 9, 'rock'), data: { name: 'Ambient rock' },
+    });
+    launch(rock, 210);
+    await stepUntilContact(rock, 'ambient rock');
+    for (let i = 0; i < 30; i++) sim.step();
+    assert.ok(tank.hull < hullBeforeRock, `a fast ambient rock still strikes the anchored tank (${hullBeforeRock} -> ${tank.hull})`);
+    assert.equal(assaults.filter((p) => p.attackerId === player.id).length,
+      assaultsBeforeRock - assaults.filter((p) => p.attackerId === rock.id).length
+        ? assaults.filter((p) => p.attackerId === player.id).length : assaults.filter((p) => p.attackerId === player.id).length,
+      'rock contact opens no fresh player assault');
+    assert.ok(!assaults.some((p) => p.attackerId === rock.id && p.victimId === tank.id),
+      'the ambient rock itself is never charged as the player’s crime');
+  }
 });

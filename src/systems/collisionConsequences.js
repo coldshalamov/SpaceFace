@@ -103,6 +103,14 @@ const TOW_FLAIL_MAX_MULT = 2.4;
 
 const DAMAGEABLE_MOTION = new Set(['ship', 'drone']);
 
+// fh2-u-station-parts: the anchored station fuel tank is a payload body, but it is a breakable
+// structure — rams and thrown bodies hurt it through the ordinary collision law (the wreck
+// branch below), never through a station-part damage rule of its own. Wrecks stay invuln.
+function isStationPartTankBody(entity) {
+  return !!entity && entity.type === 'payload'
+    && entity.data?.stationPartId === 'fuelTank' && entity.data?.stationPartWreck !== true;
+}
+
 // OVH-01c1 review — the heavy-gun mistake. A kick stamp is the kick verb, not "any bullet with
 // impulse": Pew's heaviest round carries 126 and a Hose stream 12, while Needle starts at 168
 // and Boom at 150. At 140 the light streams can never stun-lock a hull or feed the Bruiser
@@ -543,6 +551,22 @@ export const collisionConsequences = {
       }
       // OVH-01c1 — a wreck carries no fracture slam, so its pilot kill flushes here.
       if (pilot.kill) this._routePilotCollisionKill(target, pilot.kill.attackerId, pilot.kill.sourceKind, tick, pilot.kill.structuralCap);
+      return;
+    }
+    if (isStationPartTankBody(target)) {
+      // The anchored tank takes the same collision law as any other target (payloadDamageOnly
+      // admits the kernel read; the routing below is the ordinary impact-damage writer, so a
+      // player ram lands with the player as attacker and the existing law judges it, while an
+      // ambient rock nobody threw carries no player crime). No hitstun/fracture: it is bolted
+      // to the station, exactly like the wreck branch above holds for wrecks.
+      const tankUncaused = isUncausedContact(state, target, other, causalProvenance, null, pilotDealtMult);
+      const receipt = resolveCollisionConsequence({
+        target, other, exchangedMomentum, tick, provenance: causalProvenance,
+        pos: payload.pos, normal: payload.normal,
+        preSolveClosingSpeed: payload.preSolveClosingSpeed, payloadDamageOnly: true,
+        suppressCraftDamage, uncaused: tankUncaused, uncausedIsFree: isSwarmRun(state),
+      });
+      if (receipt && receipt.impactDamage > 0) this._routeImpactDamage(target, other, receipt);
       return;
     }
     if (!DAMAGEABLE_MOTION.has(target.type) || target.id === state.playerId) return;
@@ -1484,7 +1508,9 @@ function provenanceCompare(a, b) {
 }
 
 function isPotentialMasslineWhipContact(state, a, b) {
-  if (!DAMAGEABLE_MOTION.has(a.type) || !DAMAGEABLE_MOTION.has(b.type)) return false;
+  const aThreat = DAMAGEABLE_MOTION.has(a.type) || isStationPartTankBody(a);
+  const bThreat = DAMAGEABLE_MOTION.has(b.type) || isStationPartTankBody(b);
+  if (!aThreat || !bThreat) return false;
   if (!masslineWhipDamageEnabled(state)) return false;
   const playerState = state && state.player;
   const runtime = playerState && playerState.masslineImpacts;

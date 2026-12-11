@@ -508,7 +508,35 @@ function rockStreamReadAt(primeS, preCaptureSteps, holdFrames, { focusAheadAlong
 const rockStreamWarning = rockStreamReadAt(ROCK_STREAM_OFFSET_S + ROCK_STREAM_WARNING_S - 3, 120, 8, { focusAheadAlong: 150 }); // capture ~2 s before surge: leading edge approaching the lane, no rocks yet
 const rockStreamSurge = rockStreamReadAt(ROCK_STREAM_OFFSET_S + ROCK_STREAM_WARNING_S + 2, 60, 8, { focusAheadAlong: 50, fillerRocks: true }); // capture ~3 s into surge: staggered rocks flowing in along the sheet
 
+/** Station fuel tank (fh2-u-station-parts-F): a display tank seated ahead of the pilot so the
+ *  banded drum (or its split, blackened wreck) can be judged at chase distance. Display-only
+ *  bodies through the entity feed, like wreck-pileup; hold frames step the live sim. */
+function stationFuelTank(wrecked) {
+  return (ctx) => {
+    const { state, spawn } = ctx;
+    const pl = state.entities.get(state.playerId);
+    if (!pl || !pl.pos || typeof spawn !== 'function') return { events: [], holdFrames: 12 };
+    const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
+    const cx = pl.pos.x + Math.cos(heading) * 110;
+    const cz = pl.pos.z + Math.sin(heading) * 110;
+    const radius = wrecked ? 8 : 13;
+    // Display-only body keyed on payloadType (the tank's authored kind): no stationPartId, so
+    // the live parts system neither seats it at the berth anchor nor strikes it as a wreck.
+    const spawned = spawn({ type: 'payload', pos: { x: cx, z: cz }, vel: { x: 0, z: 0 }, rot: heading,
+      radius, mass: 60, hull: wrecked ? 1 : 220, hullMax: wrecked ? 1 : 220, collides: true,
+      physicsBody: { dynamic: false, ccd: false, mass: 60, radius },
+      data: { ...(wrecked ? { stationPartWreck: true } : {}),
+        payloadType: 'station_fuel_tank',
+        masslineTetherable: false, name: wrecked ? 'Helios fuel tank wreck' : 'Helios fuel tank',
+        scanLabel: wrecked ? 'Fuel Tank Wreck' : 'Fuel Tank' } });
+    return { events: [], holdFrames: 12, spawned: spawned ? 1 : 0, wrecked,
+      focus: { x: cx, z: cz } };
+  };
+}
+
 export const STAGES = Object.freeze({
+  'station-fuel-tank': stationFuelTank(false),
+  'station-fuel-tank-wreck': stationFuelTank(true),
   'kelp-focus': kelpFocus,
   'totem-gravity': totemRead('gravity', false), 'totem-gravity-charged': totemRead('gravity', true),
   'totem-heat': totemRead('heat', false), 'totem-heat-charged': totemRead('heat', true),

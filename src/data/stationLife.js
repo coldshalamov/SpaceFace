@@ -166,7 +166,12 @@ export const STATION_PART_DEFS = Object.freeze({
     stationTypeId: 'trade_hub',
     hp: 220,
     radius: 13,
-    mass: 400000,
+    // Structural mass the collision-damage law reads (a ram's share of the closing speed). The
+    // anchor is physicsBody.dynamic:false, not this number — a ship-mass vessel shell that the
+    // solver holds fixed beside its station.
+    mass: 60,
+    // Crew-replacement delay after the welder is shot down: two game hours on the 600 s day.
+    welderReplaceS: 50,
     // Six game hours on the 600 s world day (25 s per game hour): long enough to read at the
     // pumps, short enough that a pilot who judges the yard sees the crew finish the job.
     repairS: 150,
@@ -206,16 +211,25 @@ const partNum = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 /** Shape one hostile/corrupt saved row into the live row, or null when it carries nothing live. */
 export function normalizeStationPartRow(raw, def = STATION_PART_DEFS.fuelTank) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const state = raw.state === 'repairing' || raw.state === 'destroyed' ? raw.state
+  // Legacy 'destroyed' rows land as 'repairing': a destroyed tank is a tank under crew repair,
+  // and only repairing rows ever complete (stationParts gives a null deadline a fresh one).
+  const state = raw.state === 'repairing' || raw.state === 'destroyed' ? 'repairing'
     : raw.state === 'damaged' ? 'damaged' : null;
   if (!state) return null;
   const hpMax = Math.max(1, partNum(def && def.hp, 220));
+  // Number(null) is 0, which is finite — a null field must read as absent, never as simTime 0.
+  const fin = (v) => (v != null && Number.isFinite(Number(v)) ? Number(v) : null);
   const row = {
     hp: Math.min(hpMax, Math.max(0, partNum(raw.hp, state === 'damaged' ? hpMax : 0))),
     state,
-    destroyedAt: Number.isFinite(Number(raw.destroyedAt)) ? Number(raw.destroyedAt) : null,
-    repairUntil: Number.isFinite(Number(raw.repairUntil)) ? Number(raw.repairUntil) : null,
+    destroyedAt: fin(raw.destroyedAt),
+    repairUntil: fin(raw.repairUntil),
     lastAttackerId: raw.lastAttackerId != null ? raw.lastAttackerId : null,
+    // Crew-repair contest bookkeeping (fh2-u-station-parts-F): when the welder was lost and when
+    // its replacement musters, plus the last sync the repair clock was accounted at.
+    welderDownAt: fin(raw.welderDownAt),
+    nextWelderAt: fin(raw.nextWelderAt),
+    lastSyncAt: fin(raw.lastSyncAt),
   };
   if (row.state === 'damaged' && !(row.hp > 0)) row.hp = 1; // a damaged row that lost its hp reads near-dead, never dead-forever
   if (row.state !== 'damaged') row.hp = 0;
@@ -232,7 +246,9 @@ export function fuelTankDown(state, stationId, now = Number(state && state.simTi
   if (!row) return false;
   if (row.state === 'destroyed') return true;
   if (row.state === 'repairing') {
-    return !(Number.isFinite(Number(row.repairUntil)) && now >= Number(row.repairUntil));
+    // A null deadline is not due yet (Number(null) is 0, which would read as long past).
+    const until = row.repairUntil != null && Number.isFinite(Number(row.repairUntil)) ? Number(row.repairUntil) : null;
+    return !(until != null && now >= until);
   }
   return false;
 }

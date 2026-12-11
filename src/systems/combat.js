@@ -859,7 +859,12 @@ export const combat = {
     if (!combatFlag('whipDamage')) return null;
     if (payload.rating !== 'solid' && payload.rating !== 'crushing') return null;
     const victim = this.state.entities.get(payload.victimId);
-    if (!victim || victim.alive === false || !WHIP_DAMAGE_TYPES.has(victim.type)) return null;
+    // fh2-u-station-parts: the anchored fuel tank is a payload body, but a whipped body into it
+    // counts like a whip into any structure — same momentum packet, no new rule. Its wreck is
+    // invuln scrap and stays refused.
+    const isStationTank = !!victim && victim.type === 'payload'
+      && victim.data?.stationPartId === 'fuelTank' && victim.data?.stationPartWreck !== true;
+    if (!victim || victim.alive === false || (!WHIP_DAMAGE_TYPES.has(victim.type) && !isStationTank)) return null;
     if (payload.victimGeneration != null && victim.occupantGeneration !== payload.victimGeneration) return null;
     // Hull-into-hull is owned by the collision consequence below: one terrain-crumple verdict,
     // not this small momentum packet plus a second multiplier. Rocks and other masses keep it.

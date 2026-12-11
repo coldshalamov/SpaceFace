@@ -12,8 +12,11 @@ export function isLawfulEntity(entity) {
   if (entity.type === 'station' && LAW_FACTIONS.has(entity.factionId)) return true;
   // A station part (fh2-u-station-parts: the fuel tank body) stands under its station's law —
   // shooting the tank is shooting the station, judged by the same crime rules, no new rule.
+  // The repair-crew welder stands under the same law (fh2-u-station-parts-F): shooting the crew
+  // drone is a crime like shooting any station crew.
   const partFaction = entity.factionId || (entity.data && entity.data.factionId);
-  return !!(entity.data && entity.data.stationPartId && LAW_FACTIONS.has(partFaction));
+  return !!(entity.data && (entity.data.stationPartId || entity.data.stationPartWelder === true)
+    && LAW_FACTIONS.has(partFaction));
 }
 
 export function isProtectedCivilian(entity) {
