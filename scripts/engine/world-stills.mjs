@@ -91,6 +91,7 @@ export const STILLS = [
   { id: 'totem-bell-lagrange-charged', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-bell-charged', covers: 'Lagrange Shield Bell on the Line: wider bubble, rounds stopped on it' },
   { id: 'cryo-rock-near', arenaStart: 'cryo_drift', tick: 300, stage: 'rock-focus', covers: 'Cryo: camera on the nearest rock' },
   { id: 'belt-rock-near', place: 'sector_ceres_belt', tick: 60, stage: 'rock-focus', covers: 'Ceres belt: camera on the nearest rock' },
+  { id: 'kelp-holdfast-ceres', place: 'sector_ceres_belt', tick: 60, stage: 'kelp-focus', covers: 'Drift kelp ahead of the pilot (display strand staged by kelp-focus): holdfast knot with its lit core doming out, ringed links along their stems' },
   { id: 'foundry-rock-near', replay: 'swarm-r12-tape', tick: 300, stage: 'rock-focus', covers: 'Foundry: camera on the nearest rock' },
   { id: 'maw-feed-flare', replay: 'boss-iron_maw', tick: 800, stage: 'maw-feed', covers: 'Iron Maw throat flaring white just after a thrown body is fed', look: { follow: 'boss' } },
   { id: 'cryo-frost-peak', arenaStart: 'cryo_drift', tick: 300, stage: 'cryo-frost', covers: 'Cryo hull fully frosted while cold-locked' },

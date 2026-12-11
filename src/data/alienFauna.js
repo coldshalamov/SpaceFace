@@ -538,8 +538,8 @@ export const FAUNA_SPECIES = Object.freeze({
     anatomy: Object.freeze({ hostTissue: 'laminar frond links', fungalTissue: 'holdfast cord', relayTissue: false, cystLoad: 'none' }),
     coherenceLoss: Object.freeze({ alertMult: 1, speedMult: 1, latency: 0 }),
     drives: Object.freeze({ idle: 'anchored', curious: 'anchored', tense: 'anchored', panic: 'anchored' }),
-    // One cast slot is one strand: a fixed heavy root and a chain of light links, one passive
-    // rope between neighbours (the physics owner's own attachment constraint).
+    // One cast slot is one strand: a heavy rooted holdfast and a chain of light links, one
+    // passive rope between neighbours (the physics owner's own attachment constraint).
     kelp: Object.freeze({
       links: 6,
       spacing: 22,
@@ -547,8 +547,18 @@ export const FAUNA_SPECIES = Object.freeze({
       rootRadius: 16,
       rootHull: 240,
       linkHull: 40,
-      // mass = density × radius³: a link is 10 (lighter than a hull); the root does not move.
+      // mass = density × radius³, and mass decides who moves. A link is ~10 — lighter than a
+      // hull. The holdfast is ~3700, about 230 hulls (30x the link density, and a far larger
+      // body): a fighter's swing turns about it, a small hull cannot budge it, and a heavy
+      // hauler or a big shove moves it a little before its rooting pulls it home.
+      rootDensity: 0.9,
       linkDensity: 0.03,
+      // The rooting spring on the holdfast, per second² per WU off its anchor and per WU/s of
+      // drift: omega 0.5 rad/s at zeta 0.7, so it settles home without ringing.
+      rootAnchorK: 0.25,
+      rootAnchorDamp: 0.7,
+      // A severed strand's downstream chunk withers this long after the cut (sim seconds).
+      witherAfterS: 1.5,
       stem: Object.freeze({ K: 900, zeta: 0.6 }),
       // A hull inside a link is dragged: this share of its velocity per second.
       tangleDamp: 0.9,

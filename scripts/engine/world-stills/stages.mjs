@@ -339,7 +339,69 @@ function cryoHeatcore(ctx) {
   return { events: [], holdFrames: 12, found: true, reach, spawned: n, focus: { x: core.pos.x, z: core.pos.z } };
 }
 
+/** A towable core in its room, dormant or charged: frames the core and, when charged, sends the mode edge the sim sends. */
+function totemRead(kind, charged) {
+  return ({ state }) => {
+    const core = state.entityList.find((e) => e && e.alive !== false && e.data && e.data.hazardTotem === kind);
+    if (!core) return { events: [], holdFrames: 4, found: false };
+    const reachWu = Number(core.data.hazardReach) || 0;
+    const events = charged ? [['hazard:totemMode', { coilId: core.id, kind, mode: 'charged', latched: true, reachWu: kind === 'gravity' ? 300 : 220 }]] : [];
+    return { events, holdFrames: charged ? 90 : 20, found: true, reach: reachWu, focus: { x: core.pos.x, z: core.pos.z } };
+  };
+}
+
+/** Drift kelp: frame a whole strand, holdfast to tip, so its lit core can be judged at play
+ *  zoom. The live strand stands beyond the refinery dressing, too far for the still host's
+ *  residency lanes to admit its meshes, so — like wreck-pileup — the stage lays a display
+ *  strand (the same spawn shape spawnKelpStrand uses) ahead of the pilot and frames that. */
+function kelpFocus(ctx) {
+  const { state, spawn } = ctx;
+  const pl = state.entities.get(state.playerId);
+  const live = state.entityList.find((e) => e && e.alive !== false && e.data && e.data.ecology
+    && e.data.ecology.kelpRoot === true && e.data.ecology.speciesId === 'drift_kelp');
+  if (!pl || !pl.pos || typeof spawn !== 'function') return { events: [], holdFrames: 4, found: !!live };
+  const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
+  const hx = Math.cos(heading), hz = Math.sin(heading);
+  const px = -hz, pz = hx;
+  const rootX = pl.pos.x + hx * 190;
+  const rootZ = pl.pos.z + hz * 190;
+  const body = (radius, mass) => ({ schemaVersion: 1, shape: 'ball', radius, mass,
+    inertiaY: 0.5 * mass * radius * radius, dynamic: true, material: 'fauna', density: mass / (radius ** 3) });
+  const shared = {
+    speciesId: 'drift_kelp', siteId: live ? live.data.ecology.siteId : null,
+    driveState: 'anchored', driveT: 0, latency: 0, stim: {}, phase: heading,
+    bornAt: state.simTime || 0, faunaKey: null, transient: true,
+  };
+  const root = spawn({ type: 'fauna', pos: { x: rootX, z: rootZ }, rot: heading, radius: 16,
+    collides: true, hull: 240, hullMax: 240, homeSectorId: pl.homeSectorId,
+    physicsBody: body(16, 3686),
+    data: { name: 'Drift Kelp', scanLabel: 'Drift Kelp', ecology: { ...shared, kelpRoot: true, kelpLinks: [], anchor: { x: rootX, z: rootZ } } } });
+  if (!root) return { events: [], holdFrames: 4, found: !!live };
+  let tip = root;
+  for (let i = 0; i < 6; i++) {
+    const along = 22 * (i + 1);
+    const across = 22 * 0.45 * Math.sin(i * 0.9);
+    const x = rootX + hx * along + px * across;
+    const z = rootZ + hz * along + pz * across;
+    const link = spawn({ type: 'fauna', pos: { x, z }, rot: heading, radius: 7,
+      collides: true, hull: 40, hullMax: 40, homeSectorId: pl.homeSectorId,
+      physicsBody: body(7, 10),
+      data: { name: 'Drift Kelp', scanLabel: 'Drift Kelp',
+        ecology: { ...shared, kelpRootId: root.id, kelpIndex: i, anchor: { x, z } } } });
+    if (!link) break;
+    root.data.ecology.kelpLinks.push(link.id);
+    tip = link;
+  }
+  return {
+    events: [], holdFrames: 60, found: !!live, links: root.data.ecology.kelpLinks.length,
+    focus: { x: (rootX + tip.pos.x) / 2, z: (rootZ + tip.pos.z) / 2 },
+  };
+}
+
 export const STAGES = Object.freeze({
+  'kelp-focus': kelpFocus,
+  'totem-gravity': totemRead('gravity', false), 'totem-gravity-charged': totemRead('gravity', true),
+  'totem-heat': totemRead('heat', false), 'totem-heat-charged': totemRead('heat', true),
   'rock-focus': (c) => { const [r] = nearestBodies(c.state, ['asteroid'], 1); return { events: [], holdFrames: 12, focus: r ? { x: r.pos.x, z: r.pos.z } : null, rock: r ? { id: r.id, typeId: r.data && r.data.typeId, radius: r.radius } : null }; },
   'maw-feed': (c) => { const sw = c.state.swarm || (c.state.swarm = {}); sw.mawFedAt = (c.state.simTime || 0) - 0.02; return { events: [], holdFrames: 4 }; },
   'cryo-frost': cryoFrost, 'cryo-melt': cryoMelt, 'cryo-heatcore': cryoHeatcore,

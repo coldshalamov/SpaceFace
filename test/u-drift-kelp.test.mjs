@@ -12,6 +12,7 @@ import { Vector3 } from 'three';
 
 import { createSimulation } from '../src/core/sim.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { combat } from '../src/systems/combat.js';
 import { tetherGameplay, isAttachable } from '../src/systems/tetherGameplay.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
@@ -93,7 +94,7 @@ async function boot() {
 const dist = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
 const bearing = (root, p) => Math.atan2(p.pos.z - root.pos.z, p.pos.x - root.pos.x);
 
-test('a strand spawns off a living site as a fixed root and a chain of light linked bodies', async () => {
+test('a strand spawns off a living site as one heavy rooted holdfast and a chain of light linked bodies', async () => {
   assert.ok(Object.values(ALIEN_SITES).some((site) => (site.faunaCast || {}).drift_kelp > 0),
     'a living sector casts the kelp');
   const h = await boot();
@@ -104,11 +105,17 @@ test('a strand spawns off a living site as a fixed root and a chain of light lin
     assert.equal(links.length, KELP.links);
     assert.equal(links.filter((e) => e && e.alive !== false).length, KELP.links);
 
-    // The root is a fixed heavy body; every link is a light dynamic one (mass = density × r³).
-    assert.equal(root.physicsBody.dynamic, false);
+    // Every body is free and its mass is density × r³: the holdfast about 150 hulls, a link
+    // lighter than the hull. Mass decides who moves.
+    const playerMass = resolvePhysicsBodySpec(h.player).mass;
+    const rootMass = resolvePhysicsBodySpec(root).mass;
+    assert.equal(root.physicsBody.dynamic, true);
+    assert.equal(root.physicsBody.density, KELP.rootDensity);
+    assert.ok(rootMass > 100 * playerMass, `the holdfast is heavy (${rootMass} against a ${playerMass} hull)`);
     for (const link of links) {
       assert.equal(link.physicsBody.dynamic, true);
       assert.equal(link.physicsBody.density, KELP.linkDensity);
+      assert.ok(resolvePhysicsBodySpec(link).mass < playerMass, 'a link is lighter than the hull');
       assert.ok(link.physicsBody !== false && isAttachable(link, h.player.id, h.state),
         'a link is a body the ordinary Line can take');
       // A fauna wears no combat profile of its own: without the loose-mass tether socket the
@@ -153,7 +160,31 @@ test('a strand spawns off a living site as a fixed root and a chain of light lin
     const farEnd = cord.localToWorld(new Vector3(0, 0.5, 0)); // the cord's far end, in the world
     assert.ok(Math.hypot(farEnd.x - parent.pos.x, farEnd.z - parent.pos.z) < 1e-6,
       'the cord ends on the link before it');
-    assert.equal(buildFaunaMesh(root).children.some((c) => c.name === 'dk_knot'), true, 'the holdfast is drawn');
+    const rootMesh = buildFaunaMesh(root);
+    assert.equal(rootMesh.children.some((c) => c.name === 'dk_knot'), true, 'the holdfast is drawn');
+    // The lit core domes out of the knot's surface (knot crown at 0.66R): it is the bright
+    // point the holdfast is seen by, not geometry buried inside the opaque knot.
+    const coreMesh = rootMesh.children.find((c) => c.name === 'dk_core');
+    assert.ok(coreMesh, 'the holdfast wears its lit core');
+    assert.ok(coreMesh.position.y + coreMesh.scale.y > KELP.rootRadius * 0.66,
+      `the lit core clears the knot surface (crown ${(coreMesh.position.y + coreMesh.scale.y).toFixed(1)} of ${KELP.rootRadius} WU)`);
+
+    // Rooted, not fixed: a knock worth three WU/s on the holdfast budges the whole strand
+    // as one chain (its rooting spring brings it home over the seconds after).
+    const before = { x: root.pos.x, z: root.pos.z };
+    const tipBefore = { x: links[links.length - 1].pos.x, z: links[links.length - 1].pos.z };
+    const knock = resolvePhysicsBodySpec(root).mass * 3;
+    h.native.applyImpulse({ entityId: root.id, impulse: { x: knock, y: 0, z: 0 } });
+    h.step(60);
+    const moved = Math.hypot(root.pos.x - before.x, root.pos.z - before.z);
+    assert.ok(moved > 0.5 && moved < 6,
+      `the knock is a slow drift, not a launch (${moved.toFixed(1)} WU in a second)`);
+    // The light links whip ahead of the heavy holdfast and settle back on their stems.
+    const tipDx = links[links.length - 1].pos.x - tipBefore.x;
+    assert.ok(tipDx > moved * 0.5,
+      `the strand goes with it (tip ${tipDx.toFixed(1)} WU, holdfast ${moved.toFixed(1)} WU)`);
+    assert.ok(dist(root, links[links.length - 1]) <= KELP.links * KELP.spacing + 40,
+      'still one chain: every link is back on its stem');
   } finally { h.close(); }
 });
 
@@ -214,8 +245,8 @@ test('the Line latches a link and a swing carries the ship about the root', asyn
     assert.ok(travelled > 80, `the ship moved (${travelled.toFixed(0)} WU)`);
     assert.ok(far <= KELP.links * KELP.spacing + 390,
       `the chain holds it to the root (${far.toFixed(0)} WU at most)`);
-    assert.ok(Math.hypot(root.pos.x - rootStart.x, root.pos.z - rootStart.z) < 0.01,
-      'the heavy root stays where it is: the ship moves, not the anchor');
+    assert.ok(Math.hypot(root.pos.x - rootStart.x, root.pos.z - rootStart.z) < 2,
+      'the heavy holdfast barely moves: the ship circles, the anchor drifts less than two WU');
     assert.equal(h.state.player.tether.active, true, 'the Line holds through the swing');
 
     // The pulled chain still draws as one line: the tip's cord ends on the link before it.
@@ -228,6 +259,92 @@ test('the Line latches a link and a swing carries the ship about the root', asyn
     const farEnd = cord.localToWorld(new Vector3(0, 0.5, 0));
     assert.ok(Math.hypot(farEnd.x - parentOfTip.pos.x, farEnd.z - parentOfTip.pos.z) < 1e-6,
       'the frond follows the chain it hangs on');
+  } finally { h.close(); }
+});
+
+test('a link shot away severs the strand: the downstream chunk withers, the upstream half stays rooted', async () => {
+  const h = await boot();
+  try {
+    const { root, links } = h.strand();
+    const others = h.bodies().filter((e) => e.data.ecology.kelpRoot === true && e !== root);
+    h.step(4);
+    assert.equal(root.data.ecology.kelpBound, KELP.links, 'every stem bound before the cut');
+    const dead = links[2];
+    const upstream = links.slice(0, 2);
+    const downstream = links.slice(3);
+    const downstreamIds = new Set(downstream.map((e) => e.id));
+
+    // The real death flow: combat emits entity:killed with this shape (src/combat/kernel.js),
+    // the harness routes it to the ecology handler, and lifetime then retires the body.
+    h.sim.bus.emit('entity:killed', {
+      id: dead.id, killerId: h.player.id, type: dead.type,
+      pos: { x: dead.pos.x, z: dead.pos.z }, impactorId: null,
+    });
+    h.world.helpers.removeEntity(dead.id, { immediate: true });
+
+    // The dead link leaves kelpLinks at once; the chunk beyond it withers on a beat, not instantly.
+    assert.ok(!root.data.ecology.kelpLinks.includes(dead.id), 'the dead link is pruned from kelpLinks at once');
+    assert.deepEqual(root.data.ecology.kelpLinks, [...upstream.map((e) => e.id), ...downstream.map((e) => e.id)],
+      'only the shot link is gone while the severed chunk withers');
+    h.step(30); // half a second: inside the wither beat
+    for (const e of downstream) assert.equal(e.alive !== false, true, 'the severed chunk still hangs for its beat');
+
+    h.step(150); // well past the beat: 1.5 sim-seconds (90 ticks) plus margin
+    assert.deepEqual(root.data.ecology.kelpLinks, upstream.map((e) => e.id),
+      'kelpLinks is exactly the rooted upstream half');
+    const liveIds = new Set(h.state.entityList.filter((e) => e.alive !== false).map((e) => e.id));
+    for (const e of downstream) {
+      assert.equal(liveIds.has(e.id), false, 'the severed chunk is gone: no towable orphan remains');
+    }
+    for (const e of upstream) {
+      assert.equal(liveIds.has(e.id), true, 'the rooted upstream links stay');
+      assert.ok(Number.isFinite(e.pos.x) && Number.isFinite(e.pos.z)
+        && Number.isFinite(e.vel.x) && Number.isFinite(e.vel.z), 'upstream links stay finite');
+    }
+    // Stems: upstream stems live, the dead and downstream stems were cut as strays.
+    assert.ok(h.native.getAttachmentTelemetry({ attachmentId: `kelp:${root.id}:0` }), 'root stem stands');
+    assert.ok(h.native.getAttachmentTelemetry({ attachmentId: `kelp:${root.id}:1` }), 'upstream stem stands');
+    assert.ok(!h.native.getAttachmentTelemetry({ attachmentId: `kelp:${root.id}:2` }),
+      'the cut stem is gone');
+    assert.ok(!h.native.getAttachmentTelemetry({ attachmentId: `kelp:${root.id}:5` }),
+      'downstream stems are gone with the chunk');
+    assert.equal(root.data.ecology.kelpBound, upstream.length, 'the bound count matches the rooted half');
+    // Nothing leaks: the other strand is untouched, and no kelp body is left unaccounted for.
+    assert.equal(h.bodies().length, 1 + upstream.length + (KELP.links + 1) * others.length,
+      'one rooted strand, one whole strand, nothing else');
+  } finally { h.close(); }
+});
+
+test('the holdfast shrugs off a small push, budges for a large one, and settles home', async () => {
+  const h = await boot();
+  try {
+    const { root } = h.strand();
+    h.step(30); // let the strand settle onto its stems
+    assert.equal(root.data.ecology.kelpBound, KELP.links, 'every stem bound');
+    const anchor = root.data.ecology.anchor;
+    const mass = resolvePhysicsBodySpec(root).mass;
+    const fromAnchor = () => Math.hypot(root.pos.x - anchor.x, root.pos.z - anchor.z);
+
+    // A small push (0.15 WU/s on the holdfast): it does not move measurably.
+    const start = fromAnchor();
+    h.native.applyImpulse({ entityId: root.id, impulse: { x: mass * 0.15, y: 0, z: 0 } });
+    let worst = start;
+    h.step(120, () => { worst = Math.max(worst, fromAnchor()); });
+    assert.ok(worst - start < 0.6,
+      `a small push barely moves the holdfast (${(worst - start).toFixed(2)} WU off its rest)`);
+    h.step(180); // let the rooting spring bring it fully home before the big shove
+
+    // A large impulse (3 WU/s): the holdfast budges, then its rooting settles it home.
+    h.native.applyImpulse({ entityId: root.id, impulse: { x: mass * 3, y: 0, z: 0 } });
+    let budged = 0;
+    h.step(180, () => { budged = Math.max(budged, fromAnchor()); });
+    assert.ok(budged > 2, `a large shove budges the holdfast (${budged.toFixed(1)} WU)`);
+    h.step(600); // ten sim-seconds: rooted, the drift dies out
+    assert.ok(fromAnchor() < 1, `the holdfast settles home (${fromAnchor().toFixed(2)} WU off anchor)`);
+    const speed = Math.hypot(root.vel.x, root.vel.z);
+    assert.ok(speed < 0.5, `and it comes to rest (${speed.toFixed(2)} WU/s)`);
+    assert.ok(Number.isFinite(root.pos.x) && Number.isFinite(root.pos.z)
+      && Number.isFinite(root.vel.x) && Number.isFinite(root.vel.z), 'finite everywhere');
   } finally { h.close(); }
 });
 

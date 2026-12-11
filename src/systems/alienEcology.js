@@ -48,7 +48,7 @@ import {
 } from '../data/alienFauna.js';
 import { resolveFaunaApproachDrive } from '../data/faunaMotionRead.js';
 import { Masks } from '../core/entity.js';
-import { syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
+import { syncDerivedPhysicsMass, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { faunaFamilyId, faunaFamily } from '../data/discoveryPresentation.js';
 import { tickDiscoverySound } from './discoverySound.js';
 import { noteHeatTrial } from '../data/heatProximityTrial.js';
@@ -1341,6 +1341,16 @@ export function handleAlienEcologyEvent(world, type, payload) {
           }
           eco.kelpLinks = [];
         }
+        // fh2-u-drift-kelp: a link shot away severs the strand. The dead link leaves kelpLinks
+        // now; the chunk beyond it, no longer rooted, withers on the sim clock in the tick.
+        if (!eco.kelpRoot && eco.kelpRootId != null && Number.isFinite(eco.kelpIndex)) {
+          const kelpRootEnt = state.entities.get(eco.kelpRootId);
+          const kelpLinks = kelpRootEnt?.data?.ecology?.kelpLinks;
+          if (kelpRootEnt?.data?.ecology?.kelpRoot && Array.isArray(kelpLinks)) {
+            const at = kelpLinks.indexOf(e.id);
+            if (at >= 0) kelpSeverStrand(state, kelpRootEnt, at, now);
+          }
+        }
         // AE-054 carrier rupture: killing a carrier seeds a bloom patch, releases juvenile
         // forms, pushes local C, and flips nearby fauna to feed.
         const carrier = carrierSpecies(eco.speciesId);
@@ -2458,12 +2468,16 @@ function stepFoodWebHunt(world, state, ae, sectorId, fauna, player, now) {
   setDrive(hunter.data.ecology, 'hunt');
 }
 
-// ── fh2-u-drift-kelp — one strand: a fixed heavy root and its chain of light links ─────────
-// Nothing here moves a body. The links are ordinary dynamic bodies and the root an ordinary
-// fixed one, so the Line latches a link the way it latches any mass. The stem between
-// neighbours is the physics owner's own attachment constraint, bound in the tick once both
-// bodies are in the owner: a Line on any link pulls against the root through real constraints
-// and mass decides who moves. The strand never damages anything.
+// ── fh2-u-drift-kelp — one strand: a heavy rooted holdfast and its chain of light links ─────
+// Nothing here moves a body directly. Every body of the strand is an ordinary dynamic body —
+// light links, a holdfast of about 230 hull masses — so the Line latches one the way it latches
+// any mass. The stem between neighbours is the physics owner's own attachment constraint, bound
+// in the tick once both bodies are in the owner: a Line on any link pulls against the holdfast
+// through real constraints and mass decides who moves. The holdfast is rooted, not fixed: a
+// damped spring on the physics membrane pulls it back to its anchor, so a small hull cannot
+// budge it and a big shove moves it a little before it settles home. A link shot away severs
+// the strand: the dead link leaves kelpLinks at once and the downstream chunk withers. The
+// strand never damages anything.
 
 const KELP = (FAUNA_SPECIES.drift_kelp && FAUNA_SPECIES.drift_kelp.kelp) || null;
 
@@ -2521,8 +2535,10 @@ function spawnKelpStrand(world, sector, site, member, species, strain, slotPos) 
     rot: heading,
     radius: plan.rootRadius,
     collides: true,
-    // A fixed body: the holdfast is the anchor a swing turns around.
-    physicsBody: { dynamic: false, material: 'fauna' },
+    // A dynamic body of very large density (mass = density × radius³ ≈ 3700, about 230 hulls):
+    // mass decides who moves. tickKelpStrands roots it to eco.anchor with a damped spring
+    // queued on the physics membrane, so it budges only for a real shove and settles home.
+    physicsBody: { dynamic: true, material: 'fauna', density: plan.rootDensity },
     homeSectorId: sector.id,
     hull: plan.rootHull,
     data: {
@@ -2600,10 +2616,29 @@ function cutStrayKelpStems(world, state, physics) {
   }
 }
 
-/** Per tick: bind each strand's stems as its bodies reach the physics owner, and drag a hull
- *  that is inside a link. `hasKelp` is the tick's own count of roots, so a sector without a
- *  strand pays nothing here. A link's place and facing stay the physics owner's; the frond
- *  art is turned along its stem by the renderer. */
+/** A link of the strand at index `at` is gone: prune it from kelpLinks now and mark every
+ *  link beyond it to wither after the kelp tune's beat (state.simTime). `kelpCutAt` is the
+ *  first downstream index in the pruned list — the gap sits just before it — so the tick
+ *  binds no stem across the cut while the chunk withers. */
+function kelpSeverStrand(state, root, at, now) {
+  const eco = root && root.data && root.data.ecology;
+  if (!eco || eco.kelpRoot !== true || !Array.isArray(eco.kelpLinks)) return;
+  if (!(at >= 0) || at >= eco.kelpLinks.length) return;
+  eco.kelpLinks.splice(at, 1);
+  eco.kelpCutAt = at;
+  const witherAt = now + ((KELP && KELP.witherAfterS) || 1.5);
+  for (let i = at; i < eco.kelpLinks.length; i += 1) {
+    const link = state.entities.get(eco.kelpLinks[i]);
+    const leco = link && link.data && link.data.ecology;
+    if (leco) leco.kelpWitherAt = witherAt;
+  }
+}
+
+/** Per tick: bind each strand's stems as its bodies reach the physics owner, root the
+ *  holdfast to its anchor, wither a severed chunk, and drag a hull that is inside a link.
+ *  `hasKelp` is the tick's own count of roots, so a sector without a strand pays nothing
+ *  here. A link's place and facing stay the physics owner's; the frond art is turned along
+ *  its stem by the renderer. */
 function tickKelpStrands(world, state, fauna, player, now, dt, hasKelp) {
   if (!hasKelp || !KELP) return;
   const physics = world.helpers && world.helpers.combatPhysics;
@@ -2616,14 +2651,67 @@ function tickKelpStrands(world, state, fauna, player, now, dt, hasKelp) {
     const eco = e.data.ecology;
     if (!eco.kelpRoot || e.alive === false) continue;
     const links = eco.kelpLinks;
-    if (!Array.isArray(links) || !links.length) continue;
-    if (canBind && (eco.kelpBound || 0) < links.length) {
+    if (!Array.isArray(links)) continue;
+    // A link removed without the entity:killed flow (residency, restore) severs the strand
+    // the same way a shot link does: prune it and wither what hung beyond it.
+    for (let i = 0; i < links.length; i += 1) {
+      if (!faunaBody(state.entities.get(links[i]))) {
+        kelpSeverStrand(state, e, i, now);
+        break;
+      }
+    }
+    // The wither beat is up: the severed chunk goes the way a whole strand goes when its
+    // root dies (removeEntity, immediate), and its stems are cut as strays. What hung
+    // upstream of the cut stays rooted and stemmed.
+    if (eco.kelpCutAt != null && eco.kelpCutAt < links.length) {
+      const head = state.entities.get(links[eco.kelpCutAt]);
+      const headEco = head && head.data && head.data.ecology;
+      if (headEco && Number.isFinite(headEco.kelpWitherAt) && now >= headEco.kelpWitherAt) {
+        for (let i = eco.kelpCutAt; i < links.length; i += 1) {
+          const link = state.entities.get(links[i]);
+          if (link && link.alive !== false && world.helpers && typeof world.helpers.removeEntity === 'function') {
+            world.helpers.removeEntity(link.id, { immediate: true });
+          }
+        }
+        links.length = eco.kelpCutAt;
+        eco.kelpCutAt = null;
+        eco.kelpBound = Math.min(eco.kelpBound || 0, links.length);
+        if (canBind) cutStrayKelpStems(world, state, physics);
+      }
+    }
+    // Rooting: a damped spring back to the holdfast's anchor, queued as an impulse on the
+    // physics membrane (the seam every fauna body is pushed through) with this body's own
+    // resolved mass, so mass decides who moves and the pull costs nothing at rest.
+    const anchor = eco.anchor;
+    if (anchor && Number.isFinite(anchor.x) && Number.isFinite(anchor.z)
+        && Number.isFinite(e.pos.x) && Number.isFinite(e.pos.z)) {
+      const offX = e.pos.x - anchor.x;
+      const offZ = e.pos.z - anchor.z;
+      const velX = e.vel && Number.isFinite(e.vel.x) ? e.vel.x : 0;
+      const velZ = e.vel && Number.isFinite(e.vel.z) ? e.vel.z : 0;
+      if (offX || offZ || velX || velZ) {
+        const spec = resolvePhysicsBodySpec(e);
+        const mass = spec && spec.mass;
+        if (mass > 0 && Number.isFinite(mass)) {
+          const k = KELP.rootAnchorK ?? 0.25;
+          const damp = KELP.rootAnchorDamp ?? 0.7;
+          queuePhysicsImpulse(e, {
+            x: mass * (-k * offX - damp * velX) * dt, y: 0,
+            z: mass * (-k * offZ - damp * velZ) * dt,
+          });
+        }
+      }
+    }
+    if (!links.length) continue;
+    // Never bind a stem across a severed gap: the downstream chunk is withering, not rooted.
+    const bindLimit = eco.kelpCutAt != null ? Math.min(links.length, eco.kelpCutAt) : links.length;
+    if (canBind && (eco.kelpBound || 0) < bindLimit) {
       cutStrayKelpStems(world, state, physics);
       let bound = eco.kelpBound || 0;
-      while (bound < links.length) {
+      while (bound < bindLimit) {
         const link = state.entities.get(links[bound]);
         const parent = state.entities.get(bound === 0 ? e.id : links[bound - 1]);
-        // A link shot away before its stem bound leaves the rest of the strand free.
+        // A link gone before its stem bound is already pruned above; this guards the rest.
         if (!faunaBody(link) || !faunaBody(parent)) { bound += 1; continue; }
         const id = `kelp:${e.id}:${bound}`;
         // A stem the owner already holds (a strand whose bodies it admitted first) is bound.
