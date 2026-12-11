@@ -21,3 +21,11 @@
 ## Bench gate (2026-12-09)
 
 Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.
+
+## Changed approach (R4, 12-11, binding)
+
+The ship instance feed this brief assumed is gone. Rocks, pickups and debris draw through the one instance layer (`src/render/instanceLayer/instanceLayer.js` + `feedFromPoseTable.js`); ships draw per entity through `renderer.js`. One path per family.
+
+This job is the rocks, pickups and ordnance half: `asteroidMotionPresentation.js`, `pickupMotionPresentation.js`, `ordnanceMotionPresentation.js`, `projectileMotionPresentation.js` stop writing Object3Ds and fill the plain `PoseOffsetRecord` (new `src/render/instanceLayer/poseOffsets.js`); the instance layer composes the record into the member matrix. Test: the record composes to the same matrix as the old Object3D chain to 1e-6, and a tumbling rock in the live layer shows it.
+`shipMicroMotion.js` and the player rig are NOT in this job; they are `fh2-engine-render-micro-motion-offsets-ships`. Do not build a second pose path.
+Check: `node --test test/pose-offsets.test.mjs test/instance-layer.test.mjs`.

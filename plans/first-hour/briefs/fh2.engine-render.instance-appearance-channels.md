@@ -22,3 +22,14 @@
 ## Bench gate (2026-12-09)
 
 Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it. This job is in the early render chain (stage 5a): it runs on the render lane from day 1, beside the sim stage, and the rocks job is the go or no-go for the whole instance chain.
+
+## Changed approach (R4, 12-11, binding)
+
+The ship instance feed this brief assumed is gone. Live paths: rocks and debris draw through the one instance layer (`src/render/instanceLayer/instanceLayer.js`, fed by `feedFromPoseTable.js`; `asteroidInstancePool.js`, `tableFeed.js` and `leanBodies.js` are deleted). Ships draw per entity through `renderer.js` and `hullHitFlash.js`. There is exactly one path per family.
+
+This job is the rocks-and-debris half. `instanceAppearance.js` already carries the channels (tint, glow, flash, dissolve, alpha) and `setMember(..., appearance)` writes them.
+1. Feed them for instanced rocks and debris: flash level decays per member and is raised by IMPACT/DAMAGE records; tint and glow from the table; dissolve on DYING.
+2. Status effects (freeze, fire, shatter) on a rock must show: `vfx/statusMatterVfx.js`, `combatContactVfx.js`, `kit/powerPlow.js` and `cameraWitness.js` read part geometry and the member matrix from the layer (add `memberGeometry(id)` there) instead of hiding when there is no model.
+3. Test on an instanced rock through the live feed: flash decays, a frozen rock still gets its frost.
+Do not touch `hullHitFlash.js` or ship drawing here; ships are `fh2-engine-render-instance-appearance-channels-ships`. No second feed, no second appearance store.
+Check: `node --test test/instance-appearance.test.mjs test/instance-layer.test.mjs`; one world-stills frozen-rock still, opened.

@@ -6926,7 +6926,7 @@
   },
   {
     "id": "fh2-engine-render-instance-appearance-channels",
-    "title": "Hit flash, tint, dissolve and status effects live on the instance, not on a cloned model",
+    "title": "Hit flash, tint, dissolve and status effects on instanced rocks and debris (ships follow in -ships)",
     "area": "engine-render",
     "side": "look",
     "kind": "rebuild",
@@ -6935,8 +6935,8 @@
     "seat": "lane",
     "files": [
       "src/render/instanceLayer/instanceAppearance.js",
-      "src/render/instanceLayer/tableFeed.js",
-      "src/render/hullHitFlash.js",
+      "src/render/instanceLayer/instanceLayer.js",
+      "src/render/instanceLayer/feedFromPoseTable.js",
       "src/render/vfx/statusMatterVfx.js",
       "src/render/vfx/combatContactVfx.js",
       "src/render/vfx/kit/powerPlow.js",
@@ -6944,7 +6944,7 @@
       "test/instance-appearance.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-instance-table-feed",
+      "fh2-engine-render-instance-table-feed-a1",
       "fh2-perf-frame-bench",
       "fh2-perf-main-lane-bench"
     ],
@@ -7348,7 +7348,7 @@
   },
   {
     "id": "fh2-engine-render-micro-motion-offsets",
-    "title": "Bank, tumble, recoil and engine heat are written as offsets any body can wear",
+    "title": "Rock, pickup and ordnance motion written as pose offsets the instance layer composes (ships follow in -ships)",
     "area": "engine-render",
     "side": "feel",
     "kind": "rebuild",
@@ -7357,15 +7357,16 @@
     "seat": "lane",
     "files": [
       "src/render/instanceLayer/poseOffsets.js",
-      "src/render/shipMicroMotion.js",
+      "src/render/instanceLayer/instanceLayer.js",
+      "src/render/instanceLayer/feedFromPoseTable.js",
       "src/render/asteroidMotionPresentation.js",
       "src/render/pickupMotionPresentation.js",
       "src/render/ordnanceMotionPresentation.js",
       "src/render/projectileMotionPresentation.js",
-      "test/ship-micro-motion.test.mjs"
+      "test/pose-offsets.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-instance-table-feed",
+      "fh2-engine-render-instance-table-feed-a1",
       "fh2-perf-frame-bench",
       "fh2-perf-main-lane-bench"
     ],
@@ -15758,7 +15759,8 @@
     "playerValue": 2,
     "risk": 3,
     "perfStage": 5,
-    "perfSlot": "5a"
+    "perfSlot": "5a",
+    "closed": "closed by decision 12-11: culling and compaction now live in the instance layer (instanceLayer.js camera cull) after a1; nothing left to build"
   },
   {
     "id": "fh2-engine-sim-a1-bench-crowd",
@@ -16589,5 +16591,55 @@
     "wave": 0,
     "playerValue": 3,
     "risk": 1
+  },
+  {
+    "id": "fh2-engine-render-instance-appearance-channels-ships",
+    "title": "Ship hit flash, tint, dissolve and status effects through the one per-entity ship path",
+    "area": "engine-render",
+    "side": "look",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-engine-render-instance-appearance-channels-ships.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/hullHitFlash.js",
+      "src/render/renderer.js",
+      "src/render/cameraWitness.js",
+      "test/instance-appearance-ships.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-instance-appearance-channels"
+    ],
+    "budgetMin": 80,
+    "wave": 2,
+    "playerValue": 2,
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5a"
+  },
+  {
+    "id": "fh2-engine-render-micro-motion-offsets-ships",
+    "title": "Ship bank, tumble, recoil and engine heat written as pose offsets the per-entity ship path applies",
+    "area": "engine-render",
+    "side": "feel",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-engine-render-micro-motion-offsets-ships.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/shipMicroMotion.js",
+      "src/render/instanceLayer/poseOffsets.js",
+      "src/render/renderer.js",
+      "test/ship-micro-motion.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-micro-motion-offsets"
+    ],
+    "budgetMin": 80,
+    "wave": 2,
+    "playerValue": 2,
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b"
   }
 ]
