@@ -16,11 +16,13 @@
 //   3. SEAM WORD — ON SEAM (amber: aim here) / OFF SEAM (mute bone) from mining:tick.seamHit.
 //      Off-seam beam time pays 35% of the ore (SEAM_YIELD_OFF); the word is where the player
 //      learns where the seam is.
-//   4. NOISE BAR — a thin straight bar under the dial, present only while beaming. The sim's own
-//      noise meter (state.player.miningNoise: +8/s beaming, −3/s idle, danger past 70) is never
-//      published, so this sheet mirrors it by integrating the same exported constants over sim
-//      time from the _beaming edge — no sim event, no replay change. The tick on the bar is the
-//      danger line: fill past it and loud mining starts drawing hunters.
+//   4. NOISE BAR — a thin straight bar under the dial, present only while beaming. It shows the
+//      sim's own meter (state.player.miningNoise: +8/s beaming, −3/s idle, danger past 70),
+//      read straight from the state this sheet is handed each frame: the whole `player` root is
+//      a domain-mirrored key (scripts/lib/simReadModel.mjs, expand depth 1), so the miningNoise
+//      leaf already reaches the main thread every tick it changes — there is no private copy to
+//      drift, and a save-load/sector/death residual shows as soon as the beam returns. The tick
+//      on the bar is the danger line: fill past it and loud mining starts drawing hunters.
 //
 // Reads ONLY bus events the sim already emits — mining:start/stop, mining:heatChanged
 // {pct, band}, mining:tick {contactPos, seamHit}, mining:richCoreExposed/ChargeStart/Completed/
@@ -35,13 +37,9 @@
 // so the instrument works standalone exactly like its siblings.
 
 import { arcD, polar, svg } from './orrery/svg.js';
-// The sim's noise rates, imported — not copied — so the mirror below can never drift from the
-// meter it mirrors. Constants only; mining.js logic and events are untouched.
-import {
-  MINING_NOISE_DANGER,
-  MINING_NOISE_DECAY_PER_S,
-  MINING_NOISE_GAIN_PER_S,
-} from '../systems/mining.js';
+// Only the danger line is imported: the level itself is read from state.player.miningNoise
+// (simReadModel mirrors the whole player root), never re-integrated here.
+import { MINING_NOISE_DANGER } from '../systems/mining.js';
 
 // ── The published numbers (test/ and this sheet agree on these) ────────────────────────────────
 // Vent band: heat climbs at BEAM_HEAT_RATE 22/s toward a 100-point gauge, so the band's lower
@@ -58,9 +56,10 @@ export const HEAT_VISIBLE_MIN_PCT = 0.05; // below this the heat arc shows nothi
 export const SEAM_WORD_ON = 'ON SEAM';
 export const SEAM_WORD_OFF = 'OFF SEAM';
 export const SEAM_YIELD_OFF = 0.35; // what an off-seam tick pays — the reason the word exists
-// Noise bar: the sim meter runs 0..100, gaining MINING_NOISE_GAIN_PER_S while beaming and
-// decaying MINING_NOISE_DECAY_PER_S idle, danger past MINING_NOISE_DANGER (70). The bar stays
-// hidden for the first couple of points so a beam tap never flashes the instrument (≈0.25 s on).
+// Noise bar: the sim meter runs 0..100, gaining while beaming and decaying idle, danger past
+// MINING_NOISE_DANGER (70) — all sim-owned; this sheet only draws state.player.miningNoise.
+// The bar stays hidden for the first couple of points so a beam tap never flashes the
+// instrument (≈0.25 s on).
 export const NOISE_VISIBLE_MIN = 2;
 
 const RESOLVE_LATCH_S = 1.2;    // hit/fizzle stays readable for a beat, then the ring retires
@@ -132,15 +131,14 @@ export function seamWordFor(seamHit) {
 }
 
 /**
- * Pure: one step of the HUD's noise mirror — the sim's own integration
- * (src/systems/mining.js _updateMiningNoise) run over elapsed SIM seconds. The rates are the
- * sim's exported constants, so the mirror rises and decays exactly as the real meter does.
+ * Pure: the sim's real mining-noise value for a state — state.player.miningNoise clamped to
+ * the meter's 0..100. Absent/non-finite (a save that predates the meter, a stub state) reads
+ * as quiet. This is the ONLY source the bar draws from: no local integration, so beam edges
+ * skipped between HUD updates and load/sector/death residuals cannot drift it from the sim.
  */
-export function advanceNoiseMirror(current, beaming, elapsedS) {
-  const before = Math.max(0, Math.min(100, Number(current) || 0));
-  const elapsed = Math.max(0, Number(elapsedS) || 0);
-  const rate = beaming ? MINING_NOISE_GAIN_PER_S : -MINING_NOISE_DECAY_PER_S;
-  return Math.max(0, Math.min(100, before + rate * elapsed));
+export function simMiningNoise(state) {
+  const value = state && state.player ? Number(state.player.miningNoise) : NaN;
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
 }
 
 /** Pure: the noise bar's render state. Present only while beaming; danger past the sim's line. */
@@ -223,8 +221,11 @@ export const MINING_HUD_CSS = `
   .sf-mining-dial path { stroke: CanvasText; }
   .sf-mining-dial circle { fill: CanvasText; }
   .sf-mining-word { color: CanvasText; text-shadow: none; forced-color-adjust: none; }
+  /* Track CanvasText against a Highlight fill: both CanvasText made the filled level vanish
+     into the track. Highlight is the one forced-colors hue that stays distinct from text. */
   .sf-mining-noise { background: CanvasText; forced-color-adjust: none; }
-  .sf-mining-noise-fill, .sf-mining-noise-tick { background: CanvasText; }
+  .sf-mining-noise-fill { background: Highlight; forced-color-adjust: none; }
+  .sf-mining-noise-tick { background: CanvasText; forced-color-adjust: none; }
 }
 `;
 
@@ -239,8 +240,6 @@ export const miningHud = {
     this._dom = null;
     // Event-mirrored state (plain data only — DOM work lives in update()).
     this._beaming = false;
-    this._noise = 0;        // mirrored sim noise (0..100), integrated in update() on sim time
-    this._noiseAt = null;   // simTime the mirror last integrated to
     this._heat = { pct: 0, band: 'cold' };
     this._core = null;      // { window, durationS, openedAt, expiresAt, charging, chargeStartedAt, resolved, resolvedAt, finalProgress }
     this._seam = null;      // { seamHit, at }
@@ -292,8 +291,6 @@ export const miningHud = {
     this._bus = null;
     this._handlers = null;
     this._beaming = false;
-    this._noise = 0;
-    this._noiseAt = null;
     this._core = null;
     this._seam = null;
     this._writeCaches();
@@ -384,11 +381,10 @@ export const miningHud = {
     if (typeof document === 'undefined') return;
     const dom = this._ensureDom();
     if (!dom) return;
-    // The noise mirror integrates on sim time BEFORE the visibility gates: sim seconds spent
-    // docked or off-flight still decay the real meter, and the delta-based step accounts for
-    // them on the next flight frame instead of freezing the bar at a stale loudness.
+    // No noise bookkeeping here: the bar reads state.player.miningNoise directly below, so
+    // sim seconds spent docked, off-flight, or between HUD updates are already reflected in
+    // the value the sim itself carries — nothing to catch up, nothing to reconcile.
     this._state = state;
-    this._advanceNoise(this._now());
     if (state.mode !== 'flight' || (state.ui && state.ui.docked)) { this._hideAll(dom); return; }
 
     const reducedMotion = !!(state.settings && state.settings.video && state.settings.video.motionReduce)
@@ -414,7 +410,7 @@ export const miningHud = {
     // otherwise the beam-off frame would hide the instrument before the word was ever seen.
     const cleanWord = this._cleanWordUntil > 0 && now < this._cleanWordUntil;
     if (!cleanWord) this._cleanWordUntil = 0;
-    const noise = resolveNoiseBar({ beaming: this._beaming, noise: this._noise });
+    const noise = resolveNoiseBar({ beaming: this._beaming, noise: simMiningNoise(state) });
     const anyVisible = heat.visible || !!seam || coreCue.visible || cleanWord || noise.visible;
     if (!anyVisible) { this._hideAll(dom); return; }
 
@@ -427,17 +423,6 @@ export const miningHud = {
     this._renderSeam(dom, seam, cleanWord);
     this._renderAria(dom, heat, coreCue, seam, cleanWord, noise);
     this._visible = true;
-  },
-
-  // Advance the mirrored noise meter to `now` (sim time) at the sim's own rates. A rewound
-  // clock (new run, reset state) restarts the mirror from quiet rather than integrating backwards.
-  _advanceNoise(now) {
-    if (!Number.isFinite(now)) return;
-    if (this._noiseAt == null) { this._noiseAt = now; return; }
-    if (now < this._noiseAt) { this._noise = 0; this._noiseAt = now; return; }
-    const elapsed = now - this._noiseAt;
-    if (elapsed > 0) this._noise = advanceNoiseMirror(this._noise, this._beaming, elapsed);
-    this._noiseAt = now;
   },
 
   _renderNoise(dom, cue) {
