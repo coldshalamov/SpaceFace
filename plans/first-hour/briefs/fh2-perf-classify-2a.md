@@ -14,3 +14,6 @@ Wired-in: the feeds are produced on every tick by the live physics step. 2b dele
 
 ## Done when
 Feeds exist and are produced on the live tick; zero divergences under SF_CLASSIFY_VERIFY; existing tests green; replay equal.
+
+## Changed approach (12-11 P2, after the first terra stop with no code)
+Terra found that class depends on distance from the PLAYER, so a stationary body can change class when only the player moves, and no spatial-hash cell feed can see that. Use a kinetic deadline instead of a cell feed: when a body is classified and settles (the existing settle proof), compute `deadline = tick + floor((distanceToNearestClassEdge - margin) / (maxBodySpeed + maxPlayerSpeed) / dt)` using the speed caps the game already enforces, and put the body in the wake bucket/heap at that tick. A body cannot cross an edge before its deadline, so it needs no visit until then. Direct position or wake writes (survivalWave.js:2254-2255 and 2325-2326, teleports, spawns) must call `requestActivityReclassify(record)` (existing explicit notification) which re-buckets at the current tick; update those producers in the same job. Under SF_CLASSIFY_VERIFY=1 assert that no body changes class before its deadline over the 377k random walk. Drop the spatial-hash `movedCells` feed entirely; the files list shrinks to activityRuntime.js, survivalWave.js, the test.
