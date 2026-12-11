@@ -4,7 +4,7 @@ import test from 'node:test';
 import { queuePhysicsImpulse, writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { POST_P_DIRTY } from '../src/core/physicsBodyTable.js';
-import { BODY_TRANSLATION } from '../src/core/rapierBatchIO.js';
+import { BODY_TRANSLATION } from '../src/core/rapierBodyIO.js';
 
 const DT = 1 / 60;
 
@@ -112,8 +112,8 @@ test('contact receipts read native body centers only for missing manifold coordi
     };
 
     assert.deepEqual(capture([{ x: 110, z: 24 }, { x: 113, z: 26 }]), { pos: { x: 113, z: 26 }, reads: 0 });
-    assert.deepEqual(capture([{ x: 118, z: NaN }]), { pos: { x: 118, z: 30 }, reads: 2 });
-    assert.deepEqual(capture([]), { pos: { x: 150, z: 30 }, reads: 2 });
+    assert.deepEqual(capture([{ x: 118, z: NaN }]), { pos: { x: 118, z: 30 }, reads: 0 });
+    assert.deepEqual(capture([]), { pos: { x: 150, z: 30 }, reads: 0 });
   } finally {
     owner._eventQueue = queue;
     owner.world.contactPair = contactPair;

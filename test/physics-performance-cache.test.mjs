@@ -14,7 +14,7 @@ import {
   writePhysicsTelemetry,
 } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
-import { BODY_ANGVEL } from '../src/core/rapierBatchIO.js';
+import { BODY_ANGVEL } from '../src/core/rapierBodyIO.js';
 import { createSimulation } from '../src/core/sim.js';
 import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
@@ -298,9 +298,9 @@ test('pre-step angular sampling removes duplicate Rapier getter work', async () 
       owner.step(DT, tick);
     }
 
-    // One class read remains for the command torque clamp and one raw post-solve readback.
+    // The command and post-solve reads now cross the raw boundary, never the class getter.
     // The queued impulse and expected kinematics capture consume the retained pre-step sample.
-    assert.equal(reads, 8);
+    assert.equal(reads, 0);
     assert.equal(rawReads, 8);
   } finally {
     owner.dispose();

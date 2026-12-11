@@ -6,8 +6,9 @@ import { loadRapierCompatRuntime, rapierRawWasmExports } from '../src/core/rapie
 import {
   BODY_ALL, BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_STRIDE,
   RAW_BOX_PAYLOAD_BYTE_OFFSET, bindRapierBatchIO, rapierBatchIOAvailable, rapierBatchIOFor,
-  readPlanar, writePlanar,
-} from '../src/core/rapierBatchIO.js';
+  readPlanar, writePlanar, bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
+  setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
+} from '../src/core/rapierBodyIO.js';
 
 const R = await loadRapierCompatRuntime();
 
@@ -298,4 +299,24 @@ test('the vendored bundle is the npm 0.19.3 bundle plus exactly the pinned expor
   assert.deepEqual(verifyVendored(), []);
   assert.throws(() => applyExportEdit('no anchor here'), /exactly once/);
   assert.throws(() => applyExportEdit(`a${pins.vendoredBundle.edit.anchor}b${pins.vendoredBundle.edit.anchor}`), /exactly once/);
+});
+
+test('single body reads and writes match the class boundary', () => {
+  const a = buildWorld(7, 2), b = buildWorld(7, 2);
+  try {
+    rapierBatchIOFor(b.world);
+    const left = a.bodies[1], right = b.bodies[1];
+    const p = { x: 12.25, y: -1.5, z: 8.75 };
+    const q = { x: 0, y: 0.5, z: 0, w: 0.8660254 };
+    const v = { x: 4.25, y: -3.5, z: 2.75 };
+    left.setTranslation(p, true); setBodyTranslation(right, p, true);
+    left.setRotation(q, true); setBodyRotation(right, q, true);
+    left.setLinvel(v, true); setBodyLinvel(right, v, true);
+    left.setAngvel(v, true); setBodyAngvel(right, v, true);
+    assert.deepEqual(bodyTranslation(right), { ...left.translation() });
+    assert.deepEqual(bodyRotation(right), { ...left.rotation() });
+    assert.deepEqual(bodyLinvel(right), { ...left.linvel() });
+    assert.deepEqual(bodyAngvel(right), { ...left.angvel() });
+    assert.deepEqual(snapshotBytes(b.world), snapshotBytes(a.world));
+  } finally { a.world.free(); b.world.free(); }
 });

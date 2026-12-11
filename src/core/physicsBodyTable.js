@@ -37,7 +37,7 @@
 // them for code outside the owner; a record whose row is reclaimed keeps its last kinematics in
 // its view and hands them to the row it is adopted into.
 
-import { PLANAR_QY, PLANAR_TX, PLANAR_TZ, PLANAR_VX, PLANAR_VZ, PLANAR_WY } from './rapierBatchIO.js';
+import { PLANAR_QY, PLANAR_TX, PLANAR_TZ, PLANAR_VX, PLANAR_VZ, PLANAR_WY } from './rapierBodyIO.js';
 
 export const ROW_FLAG_POSE_KNOWN = 1;       // poseX/poseZ mirror the body's f32 translation
 export const ROW_FLAG_PROXY_CACHED = 2;     // proxyId + proxy key hold a selector answer

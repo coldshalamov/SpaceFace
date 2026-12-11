@@ -19,13 +19,12 @@ import {
   BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION,
   PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_TX, PLANAR_TY, PLANAR_TZ,
   PLANAR_VX, PLANAR_VY, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ,
-  readRow, writeRow, writeRows,
+  writeRow, rapierBatchIOFor,
   bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
   setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
   applyBodyImpulse, applyBodyTorqueImpulse, setBodyNextKinematicTranslation, setBodyType,
   wakeBody, sleepBody,
 } from './rapierBodyIO.js';
-import { rapierBatchIOFor } from './rapierBatchIO.js';
 import { ColumnVec3 } from './transformTable.js';
 import { LATCH_BODY_ID } from '../data/latchNineBody.js';
 import { stepCeresWorkfleetSlides, syncCeresWorkfleetColliders } from './ceresWorkfleetArticulation.js';
@@ -464,6 +463,7 @@ export class Sg02DynamicBodyOwner {
     this.RAPIER = RAPIER;
     this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
     this._batchIO = rapierBatchIOFor(this.world);
+    if (!this._batchIO) throw new Error('SG-02 requires the raw Rapier body boundary');
     this.fixedDt = positive(options.fixedDt, SG02_DYNAMIC_BODY_OWNER_DT);
     this.world.timestep = this.fixedDt;
     if (this.world.integrationParameters) {
@@ -2330,9 +2330,7 @@ export class Sg02DynamicBodyOwner {
           outMasks[dirtyCount++] = mask;
         }
       }
-      const io = this._batchIO;
-      if (io) io.writePlanar(this.world, table.handle, dirtyCount, table.staged, outMasks, true, giveRows);
-      else writeRows(this.world, table, giveRows, dirtyCount, outMasks);
+      this._batchIO.writePlanar(this.world, table.handle, dirtyCount, table.staged, outMasks, true, giveRows);
     }
     // Publish after the native writes so the sleep stamp sees the final wake state.
     for (let i = 0; i < count; i++) {
@@ -2575,28 +2573,12 @@ export class Sg02DynamicBodyOwner {
     const table = this._bodyTable;
     const o = row * POST_STRIDE;
     const useAngularSample = rec._preStepAngularCaptureOpen === true && rec._preStepAngularValid === true;
-    const io = this._batchIO;
-    let vx, vz, wx, wy, wz;
-    if (io) {
-      const pred = table.pred;
-      io.readRow(this.world, table.handle, row, pred, BODY_LINVEL | (useAngularSample ? 0 : BODY_ANGVEL));
-      vx = pred[o + PLANAR_VX];
-      vz = pred[o + PLANAR_VZ];
-      if (!useAngularSample) {
-        wx = pred[o + PLANAR_WX];
-        wy = pred[o + PLANAR_WY];
-        wz = pred[o + PLANAR_WZ];
-      }
-    } else {
-      const v = bodyLinvel(rec.body);
-      vx = v.x;
-      vz = v.z;
-      if (!useAngularSample) {
-        const w = bodyAngvel(rec.body);
-        wx = w.x;
-        wy = w.y;
-        wz = w.z;
-      }
+    const pred = table.pred;
+    this._batchIO.readRow(this.world, table.handle, row, pred, BODY_LINVEL | (useAngularSample ? 0 : BODY_ANGVEL));
+    let vx = pred[o + PLANAR_VX], vz = pred[o + PLANAR_VZ];
+    let wx, wy, wz;
+    if (!useAngularSample) {
+      wx = pred[o + PLANAR_WX]; wy = pred[o + PLANAR_WY]; wz = pred[o + PLANAR_WZ];
     }
     if (useAngularSample) {
       wx = rec._preStepAngvelX;
@@ -2663,9 +2645,7 @@ export class Sg02DynamicBodyOwner {
 
   _readBodyRow(row, mask) {
     const table = this._bodyTable;
-    const io = this._batchIO;
-    if (io) io.readRow(this.world, table.handle, row, table.post, mask);
-    else readRow(this.world, table, row, mask);
+    this._batchIO.readRow(this.world, table.handle, row, table.post, mask);
   }
 
   // The player needs the solver quaternion for give. Other planar rows can defer rotation
