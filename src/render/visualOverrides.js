@@ -70,7 +70,7 @@ import {
   PRESENTATION_ADMISSION,
   setPresentationAdmission,
 } from '../core/presentationAdmission.js';
-import { yieldToBrowser } from './startupGpuResidency.js';
+import { yieldToBrowser } from './residencyManager.js';
 import { notePacedFrameSpend } from './decodeTaskBudget.js';
 import { attachNestBayIndicators } from './nestBayVisuals.js';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';

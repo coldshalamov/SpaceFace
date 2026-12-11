@@ -40,7 +40,7 @@ function paceYield(unstickMs, scheduleTask) {
 /**
  * One real task-queue slot: resume in a macrotask after the next rAF (falling back to a plain
  * task when there is no compositor cadence). Mirrors the shape of yieldToNextPresent in
- * startupGpuResidency.js — reimplemented here to keep this module import-cycle free.
+ * residencyManager.js — reimplemented here to keep this module import-cycle free.
  */
 function waitForPresentedFrame(unstickMs = DEFAULT_UNSTICK_MS, scheduleTask = null) {
   return new Promise((resolve) => {

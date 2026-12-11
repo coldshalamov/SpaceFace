@@ -15,7 +15,7 @@ import {
 } from '../src/render/planetDetailLibrary.js';
 import { PLANET_COLORS } from '../src/render/planetFactory.js';
 import { buildPlanetSiteVisual } from '../src/render/planetSiteVisual.js';
-import { prepareStartupGpuResidency } from '../src/render/startupGpuResidency.js';
+import { prepareStartupGpuResidency } from '../src/render/residencyManager.js';
 import { createGpuResidencyAdmissionTracker } from '../src/render/pipelineReadiness.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 

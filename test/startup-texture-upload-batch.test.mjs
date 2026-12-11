@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
-import { estimateTextureUploadBytes, prepareStartupGpuResidency } from '../src/render/startupGpuResidency.js';
+import { estimateTextureUploadBytes, prepareStartupGpuResidency } from '../src/render/residencyManager.js';
 
 function serialRenderer(timeline) {
   const gl = { finish() { timeline.push('finish'); }, isContextLost: () => false, getExtension: () => null };

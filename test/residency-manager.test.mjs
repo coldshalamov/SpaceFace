@@ -29,7 +29,7 @@ import {
   RESIDENCY_HELD,
   RESIDENCY_INLINE_UPLOAD_BYTES,
 } from '../src/render/residencyManager.js';
-import { hasUnresidentGeometry } from '../src/render/startupGpuResidency.js';
+import { hasUnresidentGeometry } from '../src/render/residencyManager.js';
 import { render } from '../src/render/renderer.js';
 import { shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 

@@ -11,7 +11,7 @@ import {
   runWorksPresentedFrame,
   warmWorksOpeningPrograms,
   worksPresentedFrameLinkedKeys,
-} from '../src/render/startupGpuResidency.js';
+} from '../src/render/residencyManager.js';
 
 const POST_KEYS = ['works-post-cas', 'works-post-composite', 'works-post-downsample'];
 const COLOR_KEY = 'works-rock-color';

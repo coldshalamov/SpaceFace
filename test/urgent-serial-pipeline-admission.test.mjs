@@ -9,7 +9,7 @@ import { makeGpuQueuePacer } from '../src/render/gpuQueuePace.js';
 import { collectUniqueCompileSubjects, compileSubjectsAcrossPresents,
   shouldSliceFlightAdmission, postTaskAtBackgroundPriorityBounded } from '../src/render/compilePresentSlice.js';
 import { createPipelineAdmissionTracker, observePipelineAdmission } from '../src/render/pipelineReadiness.js';
-import { yieldToNextPresent } from '../src/render/startupGpuResidency.js';
+import { yieldToNextPresent } from '../src/render/residencyManager.js';
 
 // Execute the live renderer admission owner without initializing a GPU. The real selector,
 // unique-subject collector, tracker, readiness batch and serial queue pacer retain their order.

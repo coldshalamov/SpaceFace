@@ -72,7 +72,7 @@ import { fitLegacyMultiroleCockpit } from './modularMultiroleCockpitPlacement.js
 import { attachSwarmSpecialistVisual } from './swarmSpecialistVisuals.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { detachPackageTexture, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu, LIVE_PACKAGE_CPU_PAYLOAD } from './packageCpuDetach.js';
-import { textureGpuResident } from './startupGpuResidency.js';
+import { textureGpuResident } from './residencyManager.js';
 import { FACTION_PALETTES, HOSTILE_TRIM, TEAM_FALLBACK_PALETTES, WEAR_BY_CLASS, civilLiveryDecalId, paintDecalForPersonality, wearClassFor } from '../data/palettes.js';
 import { dyingHullTier } from '../combat/lifecycle.js';
 import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } from '../core/shipAppearance.js';

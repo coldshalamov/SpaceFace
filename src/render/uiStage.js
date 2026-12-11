@@ -44,7 +44,7 @@ import { suppressKestrelPersonalMark, wholeShipVisualForEntity } from './partsLi
 import { dedupWarn } from '../core/warnDedup.js';
 import { isReleaseAssetMode } from './releaseMode.js';
 import { compileScenePipelinesSafely } from './compilePipelinesSafely.js';
-import { yieldToBrowser } from './startupGpuResidency.js';
+import { yieldToBrowser } from './residencyManager.js';
 import { buildKillcamStage } from './killcamStage.js';
 import { takeKillcamTape } from '../sim/killcamTape.js';
 import { wallNowMs as stageNow } from '../core/wallNow.js';

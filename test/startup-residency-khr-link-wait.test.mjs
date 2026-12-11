@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
-import { prepareStartupGeometryResidency } from '../src/render/startupGpuResidency.js';
+import { prepareStartupGeometryResidency } from '../src/render/residencyManager.js';
 
 test('urgent residency waits for an already-issued KHR program to finish linking', async () => {
   let ready = false;

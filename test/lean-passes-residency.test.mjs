@@ -59,7 +59,7 @@ import { assertCompleteAppearanceAdmission } from '../src/render/appearanceAdmis
 import {
   leanResidencyProofCurrent,
   prepareStartupGpuResidency,
-} from '../src/render/startupGpuResidency.js';
+} from '../src/render/residencyManager.js';
 import { currentResidencyContextGeneration } from '../src/render/residencyManager.js';
 
 const swarm = swarmContentManifest();

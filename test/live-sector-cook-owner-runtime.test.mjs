@@ -19,7 +19,7 @@ import { adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY } from '
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
 import * as lifecycleHelpers from '../src/core/sectorEnterDefer.js';
 import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
-import { collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps } from '../src/render/startupGpuResidency.js';
+import { collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps } from '../src/render/residencyManager.js';
 import { stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import { retainPackageGeometryCpu } from '../src/render/packageCpuDetach.js';
 import { createOpeningLoadingAdmission, createSlicedYield, observePipelineAdmission, prepareMobileOpeningFirstPicture, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';

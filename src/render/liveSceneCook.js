@@ -2,7 +2,7 @@
 // upload its buffers. Dummy catalog prewarm is not this path.
 
 import { compileScenePipelinesSafely } from './compilePipelinesSafely.js';
-import { prepareStartupGpuResidency } from './startupGpuResidency.js';
+import { prepareStartupGpuResidency } from './residencyManager.js';
 
 function remember(render, result) {
   if (render) render.liveSceneCook = result;

@@ -10,7 +10,7 @@ import {
   createOpeningSubmissionReceipt,
   validateOpeningSubmissionReceipt,
 } from '../src/render/openingSubmissionPlan.js';
-import { yieldToNextPresent } from '../src/render/startupGpuResidency.js';
+import { yieldToNextPresent } from '../src/render/residencyManager.js';
 
 const CONTENT_HASH = 'a'.repeat(64);
 

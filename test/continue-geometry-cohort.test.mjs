@@ -14,7 +14,7 @@ import {
 } from '../src/render/partsLibrary.js';
 import {
   prepareStartupGpuResidency,
-} from '../src/render/startupGpuResidency.js';
+} from '../src/render/residencyManager.js';
 
 const RENDERER_SOURCE = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 

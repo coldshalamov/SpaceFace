@@ -715,7 +715,7 @@ import {
   textureGpuResident,
   yieldToBrowser,
   yieldToNextPresent,
-} from './startupGpuResidency.js';
+} from './residencyManager.js';
 import {
   createResidencyManager,
   createResidencyPlanTable,

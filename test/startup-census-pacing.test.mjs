@@ -21,7 +21,7 @@ import {
   collectStartupTextures,
   collectStartupTexturesSteps,
   collectUnresidentInstancedDrawablesSteps,
-} from '../src/render/startupGpuResidency.js';
+} from '../src/render/residencyManager.js';
 
 const FRAME_MS = 1000 / 60;
 const SUBJECTS = 595;
@@ -129,7 +129,7 @@ test('opening admission finds the same ordered texture and geometry mirrors in o
 // defect in its await form: it stamped the stride clock BEFORE `await yieldToMain()`, so after the frame-long wait the next
 // resident row read >= 2 ms over and yielded again, one frame per texture. 600 resident textures cost ~600 frame waits.
 test('re-verifying an already-resident texture set yields on the stride, not once per texture', async () => {
-  const { prepareStartupGpuResidency } = await import('../src/render/startupGpuResidency.js');
+  const { prepareStartupGpuResidency } = await import('../src/render/residencyManager.js');
   const textures = Array.from({ length: SUBJECTS }, (_, index) => {
     const texture = new THREE.Texture();
     texture.name = `resident-${index}`;

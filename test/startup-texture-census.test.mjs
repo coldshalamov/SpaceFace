@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {
   collectStartupTextures,
   collectStartupTexturesSteps,
-} from '../src/render/startupGpuResidency.js';
+} from '../src/render/residencyManager.js';
 
 for (const [name, collect] of [
   ['synchronous', collectStartupTextures],

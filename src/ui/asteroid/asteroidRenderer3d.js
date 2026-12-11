@@ -69,7 +69,7 @@ import {
   collectStartupGeometries, collectStartupGeometryDrawables, collectStartupTextures,
   createWorksOpeningGate, rendererProgramCacheKeys, runWorksPresentedFrame,
   warmWorksOpeningPrograms, worksPresentedFrameLinkedKeys, yieldToBrowser,
-} from '../../render/startupGpuResidency.js';
+} from '../../render/residencyManager.js';
 import {
   armGeometryGpuResidentLedger,
   detachedGeometryUploadPending,

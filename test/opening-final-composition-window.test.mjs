@@ -9,7 +9,7 @@ import { waitForOpeningCompositionSettled, buildAuthoredStationArchetype, enqueu
   pumpAuthoredUpgradeQueue, cancelAuthoredUpgradeQueue, describeAuthoredUpgradeQueue,
   isInitialAuthoredCompositionEntity } from '../src/render/partsLibrary.js';
 import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
-import { prepareStartupGpuResidency as prepareRealStartupGpuResidency } from '../src/render/startupGpuResidency.js';
+import { prepareStartupGpuResidency as prepareRealStartupGpuResidency } from '../src/render/residencyManager.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.

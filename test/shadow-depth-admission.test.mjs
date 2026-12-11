@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import * as THREE from 'three';
 import { driveCompileShadowDepthPipelines, render } from '../src/render/renderer.js';
-import { warmWorksOpeningPrograms } from '../src/render/startupGpuResidency.js';
+import { warmWorksOpeningPrograms } from '../src/render/residencyManager.js';
 
 import {
   armAdmissionShadows,

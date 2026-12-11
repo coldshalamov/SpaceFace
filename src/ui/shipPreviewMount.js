@@ -23,7 +23,7 @@ import { compileScenePipelinesSafely } from '../render/compilePipelinesSafely.js
 import { retireWhenProgramsReady } from './previewContextRetire.js';
 import { preloadAuthoredPartLibrary } from '../render/partsLibrary.js';
 import { isReleaseAssetMode } from '../render/releaseMode.js';
-import { collectStartupGeometries, collectStartupGeometryDrawables, collectStartupTextures, yieldToBrowser } from '../render/startupGpuResidency.js';
+import { collectStartupGeometries, collectStartupGeometryDrawables, collectStartupTextures, yieldToBrowser } from '../render/residencyManager.js';
 import {
   armGeometryGpuResidentLedger,
   assertPackageGeometryRefillReady,

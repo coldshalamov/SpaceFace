@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildFaunaMesh } from '../src/render/faunaVisuals.js';
-import { hasUnresidentGeometry } from '../src/render/startupGpuResidency.js';
+import { hasUnresidentGeometry } from '../src/render/residencyManager.js';
 import { geometryGpuResident, invalidateResidencyContextGeneration, stampGeometryGpuResident }
   from '../src/render/residencyManager.js';
 

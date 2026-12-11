@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { buildStaticBatchGeometrySteps } from '../src/render/partsLibrary.js';
 import { clearStaticBatchGeometryCacheForTests } from '../src/render/staticBatchGeometryCache.js';
-import { collectUnresidentInstancedDrawables } from '../src/render/startupGpuResidency.js';
+import { collectUnresidentInstancedDrawables } from '../src/render/residencyManager.js';
 import {
   createPackageDetachManifest, detachPackageGeometry, rehydrateDetachedGeometries,
   resetPackageDetachManifestsForTests, retainPackageGeometryCpu,

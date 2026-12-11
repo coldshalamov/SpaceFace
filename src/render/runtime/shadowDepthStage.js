@@ -10,7 +10,7 @@ import { casterDepthMarkAnyCurrent, casterDepthMarkCurrent,
   shadowCensusEpoch, withheldDepthCasterProvablyDead } from '../residencyManager.js';
 import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend,
   notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../decodeTaskBudget.js';
-import { yieldToBrowser } from '../startupGpuResidency.js';
+import { yieldToBrowser } from '../residencyManager.js';
 
 // Shadow-depth staging methods operate on the existing renderer owner.
 // Dependencies are bound once; queues, lifecycle and scene state stay on `this`.

@@ -6,7 +6,7 @@ import { armCallbackAfterPresent } from './compilePresentSlice.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { cookLiveSceneGpu } from './liveSceneCook.js';
 import { settleOpeningCompositionTail } from './precompile.js';
-import { yieldToBrowser } from './startupGpuResidency.js';
+import { yieldToBrowser } from './residencyManager.js';
 
 function gpuContextIsLost(state) {
   const render = state && state.render;

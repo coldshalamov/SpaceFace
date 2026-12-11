@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { yieldToNextPresent } from '../src/render/startupGpuResidency.js';
+import { yieldToNextPresent } from '../src/render/residencyManager.js';
 
 test('next-present yield waits for one animation frame when rAF exists', async () => {
   let frames = 0;

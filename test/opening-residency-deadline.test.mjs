@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const residencySrc = readFileSync(join(root, 'src/render/startupGpuResidency.js'), 'utf8');
+const residencySrc = readFileSync(join(root, 'src/render/residencyManager.js'), 'utf8');
 const rendererSrc = readFileSync(join(root, 'src/render/renderer.js'), 'utf8');
 
 test('prepareStartupGpuResidency honors deadlineMs and stops early', () => {
@@ -16,7 +16,7 @@ test('prepareStartupGpuResidency honors deadlineMs and stops early', () => {
 });
 
 test('soft-GPU partial residency continues past skipped=false', () => {
-  const residencySrc = readFileSync(join(root, 'src/render/startupGpuResidency.js'), 'utf8');
+  const residencySrc = readFileSync(join(root, 'src/render/residencyManager.js'), 'utf8');
   assert.match(residencySrc, /loading-deadline-partial/);
   assert.doesNotMatch(
     residencySrc.slice(residencySrc.indexOf('hitDeadline'), residencySrc.indexOf('hitDeadline') + 800),

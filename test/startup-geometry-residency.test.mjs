@@ -15,7 +15,7 @@ import {
   prepareStartupGeometryResidency,
   prepareStartupGpuResidency,
   textureGpuResident,
-} from '../src/render/startupGpuResidency.js';
+} from '../src/render/residencyManager.js';
 import { stampInstanceResidency } from '../src/render/residencyManager.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.

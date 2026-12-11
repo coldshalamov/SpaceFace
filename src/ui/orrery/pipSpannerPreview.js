@@ -5,7 +5,7 @@ import { createAuthoredAssetLease, disposeAuthoredAssetRuntime } from '../../ren
 import { cloneMaterialPreservingShaderHooks } from '../../render/materialClone.js';
 import { applyAuthoredMaterialProfile } from '../../render/authoredMaterialProfiles.js';
 import { compileScenePipelinesSafely } from '../../render/compilePipelinesSafely.js';
-import { collectStartupGeometries, collectStartupGeometryDrawables, collectStartupTextures } from '../../render/startupGpuResidency.js';
+import { collectStartupGeometries, collectStartupGeometryDrawables, collectStartupTextures } from '../../render/residencyManager.js';
 import {
   armGeometryGpuResidentLedger,
   detachedGeometryUploadPending,

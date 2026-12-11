@@ -23,7 +23,7 @@ import {
 } from '../src/render/renderPackageLoader.js';
 import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
 import { admitOpeningUnitsAcrossSlices, touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
-import { hasUnresidentGeometry, prepareStartupGeometryResidency } from '../src/render/startupGpuResidency.js';
+import { hasUnresidentGeometry, prepareStartupGeometryResidency } from '../src/render/residencyManager.js';
 import { preparePreviewDetachedPayloads } from '../src/ui/shipPreviewMount.js';
 import {
   claimSharedImageTexture,
@@ -920,7 +920,7 @@ for (const retire of [false, true]) test(`opening resource refill honors texture
 
 test('source pins: every remaining F2 gate/detach/ledger call site exists verbatim', () => {
   const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-  const residency = read('src/render/startupGpuResidency.js');
+  const residency = read('src/render/residencyManager.js');
   assert.equal(residency.match(/detachPackageGeometry\(geometry\);/g).length, 2,
     'stamped-skip detach retries in both work-item mints');
   assert.equal(residency.match(/detachPackageGeometry\(object\.geometry\);/g).length, 2,

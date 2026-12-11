@@ -11,7 +11,7 @@ import {
   resetPackageDetachManifestsForTests,
   retainPresentedTextureLeases,
 } from '../src/render/packageCpuDetach.js';
-import { prepareStartupGpuResidency } from '../src/render/startupGpuResidency.js';
+import { prepareStartupGpuResidency } from '../src/render/residencyManager.js';
 
 function fixture(count = 1) {
   resetPackageDetachManifestsForTests();

@@ -38,7 +38,7 @@ import {
   resetImageSourceDedupeForTests,
   sharedImageTextureFor,
 } from '../src/render/imageSourceDedupe.js';
-import { prepareStartupGpuResidency } from '../src/render/startupGpuResidency.js';
+import { prepareStartupGpuResidency } from '../src/render/residencyManager.js';
 
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 

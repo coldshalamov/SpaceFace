@@ -14,7 +14,7 @@ import { createPipelineAdmissionTracker, createGpuResidencyAdmissionTracker, obs
 // Execute the live renderer admission owner without initializing a GPU. The real selector,
 // unique-subject collector, tracker, readiness batch and serial queue pacer retain their order.
 // Only GPU submission/drain are modeled; this proves queue size, not hardware milliseconds.
-import { prepareStartupGpuResidency, prepareStartupGeometryResidency } from '../src/render/startupGpuResidency.js';
+import { prepareStartupGpuResidency, prepareStartupGeometryResidency } from '../src/render/residencyManager.js';
 
 const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 const begin = source.indexOf('const compileForCurrentTarget = ');

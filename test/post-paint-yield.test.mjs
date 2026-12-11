@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { yieldToNextPresent } from '../src/render/startupGpuResidency.js';
+import { yieldToNextPresent } from '../src/render/residencyManager.js';
 
 test('next-present yield resumes in a macrotask after the requested frame callback', async () => {
   const timeline = [];

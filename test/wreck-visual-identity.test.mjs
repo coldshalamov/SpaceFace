@@ -12,7 +12,7 @@ import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
 import { preloadAuthoredPartLibrary, residentAuthoredRecordForFile } from '../src/render/partsLibrary.js';
 import { syncResolvingMarker } from '../src/render/renderer.js';
 import { createResidencyManager, stampGeometryGpuResident } from '../src/render/residencyManager.js';
-import { hasUnresidentGeometry } from '../src/render/startupGpuResidency.js';
+import { hasUnresidentGeometry } from '../src/render/residencyManager.js';
 
 function build(data = {}) {
   return createVisualFactory().build({

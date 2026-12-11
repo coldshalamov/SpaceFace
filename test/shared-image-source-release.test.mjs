@@ -26,7 +26,7 @@ import {
   isPackageTextureDetached,
   resetPackageDetachManifestsForTests,
 } from '../src/render/packageCpuDetach.js';
-import { textureGpuResident } from '../src/render/startupGpuResidency.js';
+import { textureGpuResident } from '../src/render/residencyManager.js';
 
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
@@ -179,7 +179,7 @@ test('a resident user without detach-manifest coverage keeps its payload (W140-D
 });
 
 test('source pins: F3 release call sites exist verbatim', () => {
-  const residency = readFileSync(new URL('../src/render/startupGpuResidency.js', import.meta.url), 'utf8');
+  const residency = readFileSync(new URL('../src/render/residencyManager.js', import.meta.url), 'utf8');
   assert.equal(
     residency.match(/releaseSharedImageSource\(texture, \(user\) => textureGpuResident\(user, renderer\), packageTextureDetachCovers\);/g).length,
     3, 'release attempt beside all three detachPackageTexture sites');
