@@ -1346,10 +1346,13 @@ function buildDriftKelp(colors, species, eco) {
     knot.name = 'dk_knot';
     knot.scale.setScalar(R);
     g.add(knot);
-    // The lit core: the one bright point the holdfast is seen by.
+    // The lit core: the one bright point the holdfast is seen by. It domes out of the knot's
+    // top surface (the knot reaches 0.66R up; the core's crown reaches 0.82R), so the socket
+    // shows from above instead of being buried inside the opaque knot.
     const core = ownMat(new THREE.Mesh(geo('dk_core_v1', () => new THREE.SphereGeometry(1, 12, 8)), coreMat), coreMat, owned);
     core.name = 'dk_core';
-    core.scale.set(R * 0.42, R * 0.3, R * 0.42);
+    core.position.set(0, R * 0.52, 0);
+    core.scale.set(R * 0.36, R * 0.3, R * 0.36);
     g.add(core);
     for (const tilt of [-0.5, 0.5]) {
       const hoop = ownMat(new THREE.Mesh(geo('dk_hoop_v1', () => new THREE.TorusGeometry(1, 0.09, 6, 28)), coreMat), coreMat, owned);
