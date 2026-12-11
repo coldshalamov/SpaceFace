@@ -12,7 +12,6 @@ import { ownsFiniteCharonSupplyManifest } from '../world/charonSalvageSupply.js'
 import { hash32 } from '../core/rng.js';
 import { POOL_CAPS, registerPool } from '../core/poolCaps.js';
 
-export const IMPACT_COSMETIC_PER_TICK = 48;
 import { entityIndexObject } from '../core/entityIndexRead.js';
 import { syncEntitySectorMembership } from '../core/coreSystem.js';
 import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
