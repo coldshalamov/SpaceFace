@@ -46,7 +46,7 @@ would build, sized for this engine. The built-but-off list (`catalog/built-but-o
 - **One brief per job:** `briefs/<job id>.md`. The brief is the whole assignment; the design call is made there.
 - **Who is working on what:** `NOW.md` at the repo root (live, untracked).
 - **How much checking a job gets:** the three risk tiers in the root [`AGENTS.md`](../../AGENTS.md).
-- **The live run:** [`CODEX-DRIVE.md`](CODEX-DRIVE.md) is the current run file for driving builders today.
+- **The live run:** [`CODEX-DRIVE.md`](CODEX-DRIVE.md) is how any agent keeps building without the lead: the loop, the failure modes we hit and their guards, the Codex rules, and the current Lead notes.
 - **Reference catalogs:** `catalog/plan-catalog.json` (mined ideas with verified states), `catalog/built-but-off.md`,
   `catalog/regressions.md`.
 

@@ -1,12 +1,20 @@
 # CX-codex-manager-render: run the render lane of the first-hour plan to completion
 
+
+Changes: builds and lands the open render-lane jobs of plans/first-hour/fh2-jobs.json, wired into the ordinary route.
+Number: open render-lane jobs in fh2-status.mjs goes down.
+Budget: 6 hours.
 Manager note: implement now, in this run. Do not stop at a plan. If own-commit.sh stalls, commit your exact paths with git commit -m "<msg>" -- <paths>.
 
 You are a Codex builder-manager in SpaceFace. The owner's order: "continue running through all our build plans with agentic review pipeline and don't leave anything un-wired, just march forwards until you have the completed game". The Claude lead is short on usage, so you run the loop yourself.
 
-Read first: AGENTS.md, plans/first-hour/CODEX-DRIVE.md (Lead notes newest first override everything; "The loop" and "Codex rules" are your method). Re-read the Lead notes before each job.
+Order of work: follow the Lead notes in plans/first-hour/CODEX-DRIVE.md (checkpoint first: open restores, the 47-A golden, PARTIAL follow-ups, built-but-off rows; then perf; then the rest). Read first: AGENTS.md, plans/first-hour/CODEX-DRIVE.md (Lead notes newest first override everything; "The loop" and "Codex rules" are your method). Re-read the Lead notes before each job.
 
 Your lane: render and screens lane: jobs whose lane is render or screens (perf first by perfStage, then the rest). Skip fh2-perf-composite-clean-bench (needs the T4 GPU). Re-plan fh2-engine-render-instance-appearance-channels and -micro-motion-offsets against the live paths (rocks/debris = the one instance layer, ships = per-entity) before building. The other lane is run by a second Codex manager at the same time: never touch a job outside your lane, and claim each job in plans/first-hour/fh2-jobs.json (commit the claim, no [fh2:] tag) before you build it.
+
+Do not stop after one job: a receipt with fewer than 4 jobs landed or reverted is a failed run unless your lane is empty. Lead rulings: check:sim and ui-bench stills are headless and need no game lock; never wait for it. A blocked job never ends the run: write one line on why in its brief, take the next open job. fh2-perf-native-default-flip stays closed until the T4 GPU bench; never flip 1080 on.
+
+Job choice (lead ruling): take the next open job in your lane that you can finish fully in this run. Skip any job whose brief needs a game boot, a played session or the T4 GPU (leave one line in its brief). A job too large for one run: split it into slices with new ids and dependsOn chains in fh2-jobs.json, commit that, then build slice a at once. Never end a run having only read briefs.
 
 Loop, one job at a time, until the open list for your lane is empty or 6 hours pass:
 1. Pick the next open job (node plans/first-hour/fh2-status.mjs --json joined to fh2-jobs.json; respect dependsOn). Read its brief.
