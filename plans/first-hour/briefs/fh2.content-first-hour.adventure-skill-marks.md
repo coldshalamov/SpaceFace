@@ -11,3 +11,7 @@
 - **Budget:** 45 minutes. **Seat:** lane
 - **Depends on:** fh2-content-first-hour-mastery-feats, fh2-feel-verbs-mastery-marks
 - **Wave:** 4
+
+## Changed approach (S2, 12-11)
+
+First run failed because the listed files are too narrow. Allowed extra files: `src/systems/missionObjectiveOps.js` (add delivered-speed and clean-tow contact data to `objective:rope_delivered`, simulation side), `src/systems/swarmJuice.js` (extend the stamp mapping so the three feats present), and any ledger presentation file the feat line needs. Build the three feats through those live producers, one test through the real delivery event.
