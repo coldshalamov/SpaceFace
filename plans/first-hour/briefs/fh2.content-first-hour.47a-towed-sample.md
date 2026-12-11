@@ -21,3 +21,7 @@
 ## Changed approach
 
 The first terra run (12-11, 2 min) stopped with no change: the live 47-A source binding, navigation and cargo-at-dock settlement are in `src/systems/missions.js`, outside the packet's files, and the rope-tension dependency has no numeric gauge. Edit `src/systems/missions.js` and `src/systems/missionStoryOps.js` as needed (they are now in the file list). For the gauge, show the rope's existing tension fraction from the landed rope-tension read as a plain percentage; do not build a new mass system. Build the sample body, its dock delivery, the Skim-story reconcile and the old-save migration in one pass; re-record nothing (the lead re-records goldens).
+
+## Changed approach (second)
+
+Three terra runs ended with no change: the job is too wide for one pass. It is split into three jobs that each land wired on their own: `fh2-content-47a-sample-body` (the sample is a towable body and dock delivery settles it, with the save migration), `fh2-content-47a-skim-reconcile` (the Skim story fires after the tow and says the sample was recovered), `fh2-content-47a-tension-readout` (the rope HUD, `src/ui/masslineHud.js`, shows the existing tension fraction as a percentage). This job is closed by them.
