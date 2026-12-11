@@ -275,6 +275,46 @@ export function holdOpeningPresentationUntilPaint(state, timeEffects) {
   return cancel;
 }
 
+/**
+ * The loading-deferred admission lane never flushes itself; only an explicit drain moves it. The
+ * current-sector cook's authored upgrade jobs wait on admissions queued in that lane, and since the
+ * per-present drain was retired (856b65a27e) nothing drained them before the cook's own flush,
+ * so the phase waited until the load stall watch failed the launch. While the cook is pending,
+ * this owner issues the explicit drain (one in flight at a time) whenever admissions are pending.
+ * Returns `work` unchanged; the pump stops when it settles or the owner goes inactive.
+ */
+export function drainLoadingAdmissionsWhile(work, render, {
+  isActive = () => true,
+  intervalMs = 500,
+  schedule = (callback, ms) => setTimeout(callback, ms),
+} = {}) {
+  if (!render || typeof render.drainPendingPipelineAdmissions !== 'function') return work;
+  let settled = false;
+  let inFlight = null;
+  const settle = () => { settled = true; };
+  Promise.resolve(work).then(settle, settle);
+  const tick = () => {
+    if (settled) return;
+    let active = false;
+    try { active = isActive() === true; } catch (_) { active = false; }
+    if (!active) return;
+    let pendingCount = 0;
+    try { pendingCount = Number(render.pendingPipelineAdmissions?.()) || 0; } catch (_) { pendingCount = 0; }
+    if (!inFlight && pendingCount > 0) {
+      try {
+        inFlight = Promise.resolve(render.drainPendingPipelineAdmissions({ timeoutMs: 8000 }))
+          .catch(() => null)
+          .finally(() => { inFlight = null; });
+      } catch (_) {
+        inFlight = null;
+      }
+    }
+    schedule(tick, intervalMs);
+  };
+  schedule(tick, intervalMs);
+  return work;
+}
+
 /** Both launch routes join one exact-picture preparation owned by this renderer/run/context. */
 export function waitForOpeningFirstPicture(state, options = {}) {
   const render = state?.render;
@@ -399,7 +439,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       getLoadSession(render).promises.openingLiveSector = sectorCook;
       let cooked;
       try {
-        cooked = await awaited(sectorCook);
+        cooked = await awaited(drainLoadingAdmissionsWhile(sectorCook, render, { isActive }));
       } catch (error) {
         const ownerInactive = error?.code === 'GPU_RESIDENCY_OWNER_INACTIVE';
         sectorContextLost = openingContextWasLost(error) || ((ownerInactive
