@@ -63,6 +63,34 @@ export const TELEKINESIS_REFERENCE_AREA_WU2 = 160 * 160;
 export const TELEKINESIS_DENSITY_EXPONENT = 1;
 
 /**
+ * Plate orbit (fh2-u-plate-orbit): kill plates boxed by a cast gather into a hold around the
+ * ship instead of being thrown with that cast. Six at most, at one fixed radius, as real
+ * bodies the hold spring (an impulse toward their slot velocity, every tick) keeps there.
+ * Mass decides who moves: angular speed falls off with mass from the reference mass, the
+ * same reference the impulse budgets use. Release throws every held plate with the ordinary
+ * cast impulse (telekinesisImpulse below); a cast with no boxes of its own throws them at
+ * the reference-box speed, so an orbit-only throw spends the same one budget a reference
+ * box would.
+ */
+export const TELEKINESIS_ORBIT_MAX_PLATES = 6;
+/** Fixed orbit radius in world units from the ship's centre (clears hull + plate radius). */
+export const TELEKINESIS_ORBIT_RADIUS_WU = 64;
+/** Angular speed (rad/s) at or below the reference mass. */
+export const TELEKINESIS_ORBIT_BASE_ANGULAR_SPEED = 1.15;
+/** Reference mass the angular-speed falloff starts from (the physical-effects reference). */
+export const TELEKINESIS_ORBIT_REFERENCE_MASS = 16;
+/** The slowest an orbiting plate may crawl, as a fraction of the base angular speed. */
+export const TELEKINESIS_ORBIT_MIN_ANGULAR_FRACTION = 0.18;
+/** Slot correction gain (1/s): how fast a plate closes on its orbit slot. */
+export const TELEKINESIS_ORBIT_RADIAL_GAIN_PER_S = 3;
+/** Cap on the slot-correction speed (wu/s), so a gathered plate flies in, not teleports. */
+export const TELEKINESIS_ORBIT_MAX_CORRECTION_WU_S = 140;
+/** The reference box an orbit-only throw is charged at (one 160 x 160 box, the base speed). */
+export const TELEKINESIS_ORBIT_THROW_BOXES = Object.freeze([
+  Object.freeze({ x0: 0, z0: 0, x1: 160, z1: 160 }),
+]);
+
+/**
  * Per level: `deltaV` is the launch speed (wu/s) of a fully coupled body in the reference box;
  * `cap` is the bullet speed a tiny box saturates at. Both are before mass coupling.
  * Level 1 endpoints (coupling from fieldKernel): tiny box flings a 16-mass drone at 390 wu/s and
@@ -256,5 +284,65 @@ export function telekinesisImpulse(level, boxes, body, direction, out = { x: 0, 
   const mass = Math.max(0, finite(body?.mass));
   out.x = finite(direction?.x) * dv * mass;
   out.z = finite(direction?.z) * dv * mass;
+  return out;
+}
+
+/**
+ * Is this body a kill plate the orbit can hold? Only plating that came off a hull: a torn
+ * boss armor plate (detachedBossPlate), the seam offcut a ruptured hull splits along
+ * (fracturePiece 'seam' — the remainder is the rest of the ship, not a plate), or plating a
+ * hard contact tore off (collisionTearOff). Rocks, whole wrecks and shatter shards are not
+ * plates. A plate must be a telekinesis-eligible, colliding body: it blocks shots only by
+ * being exactly that, through the ordinary projectile-body collision path.
+ */
+export function telekinesisPlateBody(body, playerId) {
+  if (!telekinesisEligible(body, playerId)) return false;
+  if (body.collides === false) return false;
+  if (body.type !== 'wreck' && body.type !== 'debris') return false;
+  const data = body.data || {};
+  return data.detachedBossPlate === true
+    || data.fracturePiece === 'seam'
+    || data.collisionTearOff === true;
+}
+
+/**
+ * Orbit angular speed (rad/s) for this plate: the base speed at or below the reference
+ * mass, falling off inversely with mass past it, floored so the heaviest plate still
+ * circles. Heavier plates orbit slower — mass decides who moves, in the hold too.
+ */
+export function telekinesisOrbitAngularSpeed(body) {
+  const mass = Math.max(finite(body?.mass), TELEKINESIS_ORBIT_REFERENCE_MASS);
+  const fraction = Math.max(
+    TELEKINESIS_ORBIT_MIN_ANGULAR_FRACTION,
+    TELEKINESIS_ORBIT_REFERENCE_MASS / mass,
+  );
+  return TELEKINESIS_ORBIT_BASE_ANGULAR_SPEED * fraction;
+}
+
+/**
+ * The velocity an orbiting plate should hold this tick: the ship's own velocity, the
+ * tangential orbit speed at its slot angle, plus a capped correction closing on the slot
+ * (ship centre + orbit radius at that angle). The sim turns the gap between this and the
+ * plate's real velocity into an ordinary physical impulse — the hold spring.
+ */
+export function telekinesisOrbitDesiredVelocity({
+  playerPos, playerVel, platePos, angle, omega,
+  radius = TELEKINESIS_ORBIT_RADIUS_WU,
+}, out = { x: 0, z: 0 }) {
+  const a = finite(angle);
+  const w = Math.max(0, finite(omega));
+  const r = Math.max(0, finite(radius, TELEKINESIS_ORBIT_RADIUS_WU));
+  const slotX = finite(playerPos?.x) + Math.cos(a) * r;
+  const slotZ = finite(playerPos?.z) + Math.sin(a) * r;
+  let cx = (slotX - finite(platePos?.x)) * TELEKINESIS_ORBIT_RADIAL_GAIN_PER_S;
+  let cz = (slotZ - finite(platePos?.z)) * TELEKINESIS_ORBIT_RADIAL_GAIN_PER_S;
+  const correction = Math.hypot(cx, cz);
+  if (correction > TELEKINESIS_ORBIT_MAX_CORRECTION_WU_S && correction > 0) {
+    const scale = TELEKINESIS_ORBIT_MAX_CORRECTION_WU_S / correction;
+    cx *= scale; cz *= scale;
+  }
+  const tangential = w * r;
+  out.x = finite(playerVel?.x) - Math.sin(a) * tangential + cx;
+  out.z = finite(playerVel?.z) + Math.cos(a) * tangential + cz;
   return out;
 }
