@@ -314,7 +314,7 @@ test('the live space census uses native pocket coverage and keeps the room cap',
   assert.deepEqual(touches, [1]);
 });
 
-test('Cryo fills each of its authored pockets with its ice family and no extra room bodies', (t) => {
+test('Cryo fills its launch pocket with ice and a hull plate within the room cap', (t) => {
   const { ctx, state, run, bus } = bootSpaceArena('cryo_drift', SWARM_ARCADE_SEEDS.cryo_drift);
   t.after(() => { swarmArena.destroy(); survivalArena.destroy(); });
   swarmArena.init(ctx);
@@ -326,15 +326,16 @@ test('Cryo fills each of its authored pockets with its ice family and no extra r
     // fh2-look-world-arena-rock-themes: Cryo's family is ice with silicate as the second
     // pebble family; every body is the room's own, never a Foundry or generic family.
     const bodyId = String(body.data.placeId || '').replace(/^place_/, '');
-    assert.ok(ARENA_ROCK_BODY_IDS.cryo_drift.includes(bodyId),
+    if (body.type !== 'wreck') assert.ok(ARENA_ROCK_BODY_IDS.cryo_drift.includes(bodyId),
       `Cryo's pocket body is the room's family (got ${bodyId})`);
-    assert.ok(body.data.material === 'cryo' || body.data.material === 'rock');
+    assert.ok(body.type === 'wreck' || body.data.material === 'cryo' || body.data.material === 'rock');
     const pocket = spaceDebrisPocketAt(level, body.pos.x, body.pos.z, clearanceFootprint(body));
     assert.ok(pocket);
     counts.set(pocket.id, (counts.get(pocket.id) ?? 0) + 1);
   }
-  assert.deepEqual(level.debrisPockets.map(pocket => counts.get(pocket.id)), [4, 4, 4]);
-  assert.equal(bodies.length, 12);
+  assert.deepEqual(level.debrisPockets.map(pocket => counts.get(pocket.id)), [7, 4, 3]);
+  assert.equal(bodies.filter(body => body.type === 'wreck').length, 1);
+  assert.equal(bodies.length, 14);
 });
 
 test('a space run materializes its static level once and tears it down with the run', () => {

@@ -40,7 +40,7 @@ test('Cryo Graveyard passes the space audit at the origin and translated run anc
     });
     assert.equal(report.ok, true, report.issues.join('\n'));
     assert.deepEqual(report.metrics, {
-      solids: 18, gates: 4, debrisPockets: 3, looseDebris: 12, shops: 8,
+      solids: 42, gates: 4, debrisPockets: 3, looseDebris: 14, shops: 8,
       lanes: 2, routedLanes: 0, fieldSlots: 2, toys: 2, lights: 4,
     });
     assert.equal(level.floorGravity, false);
@@ -100,13 +100,13 @@ test('the detached liner sections leave a flyable breach within the warm pocket'
   }
 });
 
-test('three calm ice pockets reserve four rocks each with a twelve-body cap and zero ambient pull', () => {
+test('three calm pockets reserve launch mass and keep zero ambient pull', () => {
   const level = spaceLevelFor(ARENA);
-  assert.equal(level.maxDebris, 12);
+  assert.equal(level.maxDebris, 14);
   assert.deepEqual(level.debrisPockets.map(({ x, z, radius, count, pull, material }) => (
     { x, z, radius, count, pull, material }
   )), [
-    { x: -680, z: 420, radius: 150, count: 4, pull: 0, material: 'cryo' },
+    { x: -640, z: 360, radius: 130, count: 7, pull: 0, material: 'cryo' },
     { x: 680, z: 420, radius: 150, count: 4, pull: 0, material: 'cryo' },
     { x: 0, z: -600, radius: 150, count: 4, pull: 0, material: 'cryo' },
   ]);
@@ -123,12 +123,12 @@ test('three calm ice pockets reserve four rocks each with a twelve-body cap and 
   });
   const rocks = makePlan();
   assert.deepEqual(rocks, makePlan(), 'the authored arcade seed produces a repeatable pocket layout');
-  assert.equal(rocks.length, 12);
+  assert.equal(rocks.length, 14);
   for (const pocket of level.debrisPockets) {
-    assert.equal(rocks.filter((rock) => rock.pocketId === pocket.id).length, 4);
+    assert.equal(rocks.filter((rock) => rock.pocketId === pocket.id).length, pocket.id === 'cryo-pocket-start' ? 7 : (pocket.id === 'cryo-lip-se' ? 4 : 3));
   }
   for (const rock of rocks) {
-    assert.equal(rock.material, 'cryo', 'the accepted Cryo material family casts authored ice');
+    assert.ok(rock.material === 'cryo' || rock.material === 'debris');
     assert.equal(level.fieldSpot(rock.x, rock.z, rock.radius), true);
     for (const solid of level.solids) assert.ok(hullDistance(rock, solid) >= rock.radius + 24);
   }
@@ -244,7 +244,7 @@ test('the live stage graph mounts the ice planet, amber plume and cathedral guid
     await stage.ready;
     assert.deepEqual(stage.diagnostics(), {
       arenaId: ARENA, omitDeck: true, planet: true, vortex: false, plume: true,
-      gates: 4, buoys: 20, setpieces: 17, lights: 4,
+      gates: 4, buoys: 20, setpieces: 41, lights: 4,
     });
     const planet = stage.root.getObjectByName('space-arena-planet-body');
     assert.equal(planet.scale.x, 1150);

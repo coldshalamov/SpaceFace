@@ -5,6 +5,7 @@
 // spaceLevelFor translates the level and cryoDriftArena applies its thermal law.
 
 import { solidsForSetpiece } from './spaceSetpieceCatalog.js';
+import { spaceRimSetpieces } from './swarmSpaceLevels.js';
 
 export const CRYO_LEVEL_ID = 'cryo_drift';
 export const CRYO_HALF_X = 2100;
@@ -111,20 +112,17 @@ function corridorWalls() {
   });
 }
 
-function iceSpires() {
-  const spots = [
-    [-1880, -1120, 0.2], [-1880, 1120, 0.9], [1880, -1120, 1.7], [1880, 1120, 2.4],
-    [-1500, -1450, 0.5], [1500, -1450, 1.1], [-1500, 1400, 1.9], [1500, 1400, 2.8],
-  ];
-  return spots.map(([x, z, yaw], index) => solidsForSetpiece({
-    id: 'place_rock_ice_monolith', instance: `ice-spire-${index}`, x, z, yaw, fit: 110, solidMode: 'disc',
-    extra: { spaceStructure: 'ice-spire', spireIndex: index },
-  }));
-}
-
 function debrisPockets() {
   return [
-    { id: 'cryo-lip-sw', x: -680, z: 420, radius: 150, count: 4, pull: 0, material: 'cryo' },
+    {
+      id: 'cryo-pocket-start', x: -640, z: 360, radius: 130, count: 7, pull: 0, material: 'cryo',
+      spots: [
+        { dx: -50, dz: -65, radius: 11 }, { dx: 5, dz: -85, radius: 11 },
+        { dx: 60, dz: -65, radius: 11 }, { dx: -25, dz: -15, radius: 11 },
+        { dx: 30, dz: -15, radius: 11 }, { dx: 85, dz: -15, radius: 11 },
+        { dx: 50, dz: 40, radius: 16, material: 'debris' },
+      ],
+    },
     { id: 'cryo-lip-se', x: 680, z: 420, radius: 150, count: 4, pull: 0, material: 'cryo' },
     { id: 'cryo-lip-n', x: 0, z: -600, radius: 150, count: 4, pull: 0, material: 'cryo' },
   ];
@@ -179,8 +177,25 @@ function plumeZoneAt(x, z) {
 export function CRYO_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
   void at;
   const islands = islandSolids();
-  const spires = iceSpires();
-  const setpieces = [...islands, ...corridorWalls(), ...spires];
+  const jumpGates = gates();
+  const rimArgs = { halfX: 2100, halfZ: 1580, slots: 39, instancePrefix: 'cryo-rim', gates: jumpGates };
+  const slotOf = piece => Number(piece.toys[0].id.match(/cryo-rim-(\d+)/)[1]);
+  const rim = [
+    ...spaceRimSetpieces({ ...rimArgs, fit: 300, setpieceId: 'place_rock_ice_monolith' })
+      .filter(piece => slotOf(piece) % 2 === 0),
+    ...spaceRimSetpieces({ ...rimArgs, fit: 260, setpieceId: 'place_dead_hulk' })
+      .filter(piece => slotOf(piece) % 2 === 1)
+      .map(piece => {
+        // The hulk's long axis is local X; the shared helper aligns a local Z axis.
+        const yaw = piece.prop.yaw + Math.PI / 2;
+        return solidsForSetpiece({
+          id: piece.id, instance: `cryo-rim-${slotOf(piece)}`,
+          x: piece.prop.x, z: piece.prop.z, yaw, fit: 260,
+          extra: { spaceStructure: 'rim', normal: { x: Math.sin(yaw), z: Math.cos(yaw) } },
+        });
+      }),
+  ];
+  const setpieces = [...islands, ...corridorWalls(), ...rim];
   const solids = setpieces.flatMap((piece) => piece.toys);
   const pockets = debrisPockets();
   const laneList = CRYO_CHANNELS;
@@ -197,12 +212,12 @@ export function CRYO_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
     startFieldFree: true,
     setpieces,
     solids,
-    gates: gates(),
+    gates: jumpGates,
     debrisPockets: pockets,
-    maxDebris: 12,
+    maxDebris: 14,
     landmarks: landmarks(),
     lanePairs: [
-      { id: 'cryo-lane-north', a: { x: -1000, z: -1560 }, b: { x: 1000, z: -1560 }, clearanceWu: 350 },
+      { id: 'cryo-lane-crossing', a: { x: -500, z: -200 }, b: { x: 500, z: -200 }, clearanceWu: 350 },
       { id: 'cryo-lane-centre', a: { x: 0, z: -350 }, b: { x: 0, z: 1400 } },
     ],
     corridors: [
