@@ -41,6 +41,7 @@ import { contactKind, contactProfile } from '../../systems/siteProduction.js';
 // asteroidScreen's ghost gets, so a mint cell can never disagree with the refusal the click earns.
 // `asteroidSites` is the module singleton the registry hands to ctx, so this is the live system.
 import { asteroidSites } from '../../systems/asteroidSites.js';
+import { bankPlateFacingOffset } from '../../data/sites.js';
 import { spawnParticleBurst, stepParticles } from '../screens/drill.js';
 import { ORE_TINTS, STATUS_COLORS } from './asteroidRenderer2d.js';
 import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget, createUnreadyDrawableGuard } from '../../render/pipelineReadiness.js';
@@ -1183,6 +1184,7 @@ const MACHINE_KIND = {
   sm_deep_synthesizer: 'deep_synthesizer',
   sm_mass_driver: 'mass_driver',
   sm_harmonic_resonator: 'harmonic_resonator',
+  sm_bank_plate: 'bank_plate',
 };
 
 const FAULT_STATES = new Set(['no-power', 'starved', 'backlogged', 'no-network', 'no-geology', 'no-pods']);
@@ -5569,6 +5571,11 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       }
     });
     built.group.position.set(worldX(m.col), worldY(m.row), 0);
+    // The Bank Plate's facing turns its slab in the works view, as it turns the
+    // exterior body's face in flight (mode ids are the facing names).
+    if (m.defId === 'sm_bank_plate') {
+      built.group.rotation.z = -bankPlateFacingOffset(m.mode);
+    }
     siteRoot.add(built.group);
     const rec = {
       id: m.id, group: built.group, defId: m.defId, dyn: built.dyn || {}, col: m.col, row: m.row,
