@@ -16,3 +16,6 @@ Wired-in: the live flightV3 tick. Delete the allocate-per-call path.
 
 ## Done when
 Steady-state flight allocation under 100 KB per tick at swarm12; propulsion tests green; replay equal.
+
+## Manager note (P3)
+Read the sampler once, steady-state only (skip warm-up ticks). Do not chase the number with repeat runs; land the structure with the allocate-per-call path deleted.
