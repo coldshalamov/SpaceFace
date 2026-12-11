@@ -37,3 +37,6 @@ Check: `node --test test/instance-appearance.test.mjs test/instance-layer.test.m
 ## Live-path correction (12-11)
 
 The renderer creates and synchronizes `createAsteroidInstancePool` / `syncAsteroidInstancePool` from `instanceLayer.js`. It does not import `feedFromPoseTable.js` or construct its generic `InstanceLayer`. Implement the rock appearance feed on the live pool submission and its existing per-entity records; do not wire a second pool merely to satisfy the earlier feed assumption. Preserve the live material and effect ownership, and cover the renderer-to-pool route in the test. Shader work needs the designated Sonnet builder.
+
+2026-12-11: Renderer-to-pool verification is blocked at HEAD: renderer imports shipMayStepDown, absent from HEAD wholeShipLodPolicy; a separate in-flight edit supplies it.
+

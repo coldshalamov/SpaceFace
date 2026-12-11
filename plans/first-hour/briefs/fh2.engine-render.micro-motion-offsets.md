@@ -33,3 +33,6 @@ Check: `node --test test/pose-offsets.test.mjs test/instance-layer.test.mjs`.
 ## Live-path correction (12-11)
 
 The renderer calls the four motion trackers on per-entity meshes, then synchronizes the rock pool from `instanceLayer.js`; it does not import `feedFromPoseTable.js` or construct the generic `InstanceLayer`. Credit chips also use `creditChipBatch.js`. Rework this job against those live submissions: preserve each family's actual ordinary-route draw and compose the same motion once in its owning submission, moving callers and removing superseded pose writes in the same change. Do not implement against the unused generic feed or introduce another draw path.
+
+2026-12-11: Live renderer-to-pool verification is blocked at HEAD: renderer imports shipMayStepDown, absent from HEAD wholeShipLodPolicy; a separate in-flight edit supplies it.
+
