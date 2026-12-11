@@ -1447,11 +1447,26 @@ export const claims = {
       const dest = this._relayDestination(body);
       if (load.state === 'ready' && dest && this._economyPeer()) {
         const { goodId, qty } = load;
+        // fh2-u-ore-purity (fix round): dispatch draws the purity ledger down
+        // proportionally, exactly as a refinery batch/withdrawal does, and the
+        // leg carries its lot's average purity so a return re-seeds what left.
+        // No ledger (the ordinary path): nothing is drawn, nothing is stamped.
+        const storedBefore = Math.max(0, Math.floor(Number(spec.store.input[goodId]) || 0));
+        const purityLedger = spec.inputPurity && typeof spec.inputPurity === 'object'
+          && !Array.isArray(spec.inputPurity) ? spec.inputPurity : null;
+        let convoyPurity = null;
+        if (purityLedger && purityLedger[goodId] != null && storedBefore > 0) {
+          convoyPurity = Math.max(0, Math.min(1, Number(purityLedger[goodId]) / storedBefore));
+          const leftQty = storedBefore - qty;
+          if (leftQty <= 0) delete purityLedger[goodId];
+          else purityLedger[goodId] = convoyPurity * leftQty;
+        }
         spec.store.input[goodId] -= qty;
         if (spec.store.input[goodId] <= 0) delete spec.store.input[goodId];
         const convoySeq = (spec.convoySeq || 0) + 1;
         spec.convoySeq = convoySeq;
         spec.convoy = {
+          ...(convoyPurity != null ? { inputPurity: convoyPurity } : {}),
           goodId, qty, destStationId: dest, departedAt: t, arriveAt: t + def.transitS,
           convoyId: body.id + ':cv' + convoySeq,
           bodyId: body.id,
@@ -1496,7 +1511,13 @@ export const claims = {
     const saleTotal = quoted && quoted.ok === true && Number.isFinite(quoted.total) && quoted.total > 0
       ? quoted.total : null;
     if (!(listed > 0) || !(saleTotal > 0)) {
+      // fh2-u-ore-purity (fix round): freight coming home re-seeds the purity it
+      // carried out (neutral on a ledger-less leg: no stamp, reads neutral).
+      const returnedPurity = convoy.inputPurity != null && Number.isFinite(Number(convoy.inputPurity))
+        ? Math.max(0, Math.min(1, Number(convoy.inputPurity))) : ORE_PURITY_NEUTRAL;
+      const storedBeforeReturn = Math.max(0, Math.floor(Number(spec.store.input[convoy.goodId]) || 0));
       spec.store.input[convoy.goodId] = (spec.store.input[convoy.goodId] || 0) + qty;
+      this._specPurityAdd(spec, convoy.goodId, qty, returnedPurity, storedBeforeReturn);
       if (convoy.qtyLedger) convoy.qtyLedger.returned = qty;
       this._receipt(
         body,
@@ -1550,7 +1571,12 @@ export const claims = {
     const recoverable = ledger.recoverable;
     const spilled = ledger.lost;
     if (recoverable > 0) {
+      // fh2-u-ore-purity (fix round): recovered freight re-seeds its leg purity.
+      const recoveredPurity = convoy.inputPurity != null && Number.isFinite(Number(convoy.inputPurity))
+        ? Math.max(0, Math.min(1, Number(convoy.inputPurity))) : ORE_PURITY_NEUTRAL;
+      const storedBeforeRecover = Math.max(0, Math.floor(Number(spec.store.input[convoy.goodId]) || 0));
       spec.store.input[convoy.goodId] = (spec.store.input[convoy.goodId] || 0) + recoverable;
+      this._specPurityAdd(spec, convoy.goodId, recoverable, recoveredPurity, storedBeforeRecover);
       this._receipt(body, 'convoy_recovered', 'Recovered freight returned to the relay',
         { goodId: convoy.goodId, qty: recoverable, destStationId: convoy.destStationId });
     }

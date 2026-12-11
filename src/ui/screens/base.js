@@ -229,6 +229,33 @@ function ledgerValue(value, suffix = '') {
   return Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 1 }) + suffix : '—';
 }
 
+/**
+ * fh2-u-ore-purity (fix round) — the refinery's current yield readout, shown on
+ * every claim-screen visit (not only when a batch completes): the qty-weighted
+ * average purity of the ore actually in the store, through the same curve the
+ * tick uses (multiplier = 0.75 + 0.5·purity; neutral/unledgered ore reads ×1.00).
+ */
+export function refineryYieldLabel(spec) {
+  const input = (spec && spec.store && spec.store.input) || {};
+  const ledger = (spec && spec.inputPurity && typeof spec.inputPurity === 'object') ? spec.inputPurity : null;
+  let qty = 0;
+  let weighted = 0;
+  for (const [id, count] of Object.entries(input)) {
+    const n = Math.max(0, Math.floor(Number(count) || 0));
+    if (!(n > 0)) continue;
+    const avg = ledger && ledger[id] != null && Number.isFinite(Number(ledger[id]))
+      ? Math.max(0, Math.min(1, Number(ledger[id]) / Math.max(1, Number(count) || 1)))
+      : 0.5;
+    qty += n;
+    weighted += n * avg;
+  }
+  if (!(qty > 0)) return '×1.00 · no ore stored';
+  const purity = weighted / qty;
+  const mult = 0.75 + 0.5 * purity;
+  const word = purity >= 0.99 ? 'pure ore' : purity > 0.51 ? 'good ore' : purity < 0.49 ? 'mixed ore' : 'neutral ore';
+  return '×' + mult.toFixed(2) + ' · ' + word + ' · ' + Math.round(purity * 100) + '% pure';
+}
+
 function appendLedgerCell(parent, label, value) {
   const cell = document.createElement('div');
   cell.className = 'base-ledger-cell';
@@ -920,6 +947,9 @@ export const baseScreen = {
       }
       if (ledger.throughput && ledger.specId === 'spec_refinery') {
         appendLedgerCell(grid, 'Throughput', ledgerValue(ledger.throughput.refineRatePerS, ' ore/s'));
+        appendLedgerCell(grid, 'Refinery yield', refineryYieldLabel(body.spec));
+      } else if (ledger.specId === 'spec_refinery') {
+        appendLedgerCell(grid, 'Refinery yield', refineryYieldLabel(body.spec));
       } else if (ledger.throughput && ledger.specId === 'spec_relay') {
         appendLedgerCell(grid, 'Convoy load', ledgerValue(ledger.throughput.convoyLoadU, 'u'));
       } else if (ledger.readiness) {

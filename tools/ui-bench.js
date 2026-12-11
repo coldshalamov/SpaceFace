@@ -1916,7 +1916,10 @@ async function openOverlay(kind) {
     // mirror left the grid empty ("Slots 0/12 · Mass 0.0 t") beside a worth figure.
     const { addCargo } = await import('../src/systems/cargo.js');
     cargo.items = {}; cargo.slots = []; cargo.usedVolume = 0; cargo.usedMass = 0;
-    addCargo(state, 'cmdty_ore_iron', 4);
+    // fh2-u-ore-purity (fix round): one pure lot and one mixed lot, so the bag's
+    // purity tags ("Pure 100%" / "Mixed 62%") are in the still, not just in code.
+    addCargo(state, 'cmdty_ore_iron', 4, { lotId: 'bench-pure-iron', purity: 1 });
+    addCargo(state, 'cmdty_ore_copper', 6, { lotId: 'bench-mixed-copper', purity: 0.62 });
     addCargo(state, 'cmdty_fuel_cells', 3);
     bus.emit('ui:toggleCargo');
     releaseFlightPopup = () => { bus.emit('ui:closeCargo'); state.player.cargo = before; };

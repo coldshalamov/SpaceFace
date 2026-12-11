@@ -142,6 +142,8 @@ function makeOwner(m, { simTime = 100, holdItems = {}, credits = 5000 } = {}) {
     // _onTrade dispatches the tender family through this._onTenderTrade — the stub carries the
     // real composite methods so the production code, not a copy, runs under test.
     _onTenderTrade: missions._onTenderTrade,
+    _onRefineryDeskBuy: missions._onRefineryDeskBuy,
+    _refinerySupplyCountableQty: missions._refinerySupplyCountableQty,
     _clearCompletedTradeWaypoint: missions._clearCompletedTradeWaypoint,
     _refreshTrackedMissionNav: () => {},
   };

@@ -129,15 +129,24 @@ export const missionObjectiveOps = {
     if (!p || !p.commodityId) return;
     // W-TENDER: a BUY at the desk market is tallied so the desk never counts its own ore bought
     // and sold straight back. Buys settle nothing else here.
-    if (p.side === 'buy') { this._onTenderDeskBuy(p); return; }
+    if (p.side === 'buy') { this._onTenderDeskBuy(p); this._onRefineryDeskBuy(p); return; }
     if (p.side !== 'sell') return;
     const stationId = p.stationId;
+    const soldQty = Math.max(0, Math.floor(Number(p.qty) || 0));
+    // fh2-u-ore-purity (fix round): desk-bought refined units sit at the FRONT of the
+    // hold (first-in), so this sale spends them first and only the remainder can
+    // progress a refinery supply order. Other bulk_trade orders keep the full qty.
+    const refineryCountableQty = this._refinerySupplyCountableQty(p, soldQty);
     for (let i = this.state.missions.active.length - 1; i >= 0; i--) {
       const m = this.state.missions.active[i];
       if (m.status !== 'active' || m.type !== 'bulk_trade') continue;
       if (m.params.cmdtyId !== p.commodityId) continue;
       if (m.destStationId && stationId && m.destStationId !== stationId) continue; // sell at the named buyer
-      m.objectiveProgress = Math.min(m.objectiveTarget, m.objectiveProgress + (p.qty || 0));
+      const isRefinerySupply = m.source === 'refinerySupply'
+        || !!(m.params && m.params.refinerySupply === true);
+      const creditQty = isRefinerySupply ? refineryCountableQty : soldQty;
+      if (creditQty <= 0) continue; // desk-bought units sold back: the refinery order does not progress
+      m.objectiveProgress = Math.min(m.objectiveTarget, m.objectiveProgress + creditQty);
       if (m.objectiveProgress >= m.objectiveTarget) this._completeMission(m, i);
       else { this._refreshTrackedMissionNav(m); this.bus.emit('mission:updated', { missionId: m.id }); }
     }
@@ -209,6 +218,57 @@ export const missionObjectiveOps = {
       tallied = true;
     }
     return tallied;
+  },
+
+  /**
+   * fh2-u-ore-purity (fix round) — the money loop: a refinery supply order pays 1.6x
+   * base for refined metals, and the same desk sells refined metals, so buy-at-desk /
+   * sell-back / collect-reward farmed forever with no mining. Close it with the tender
+   * guard's own mechanism, widened to the player ledger: every refined unit BOUGHT at
+   * any station market lands in `state.player.deskBought` (per-good, created lazily —
+   * a hold that never buys refined metals carries no field and no replay moves).
+   * The counter predates any order, so buying first and accepting second helps nobody.
+   * Only the refinery-supply good is tallied; every other market keeps its behaviour.
+   */
+  _onRefineryDeskBuy(p) {
+    if (!p || p.side !== 'buy' || !p.commodityId || !p.stationId) return false;
+    if (p.commodityId !== 'cmdty_refined_metals') return false;
+    const qty = Math.max(0, Math.floor(Number(p.qty) || 0));
+    if (qty <= 0) return false;
+    const player = this.state && this.state.player;
+    if (!player) return false;
+    const ledger = player.deskBought && typeof player.deskBought === 'object'
+      && !Array.isArray(player.deskBought)
+      ? player.deskBought : (player.deskBought = {});
+    ledger[p.commodityId] = Math.max(0, Math.floor(Number(ledger[p.commodityId]) || 0)) + qty;
+    return true;
+  },
+
+  /**
+   * fh2-u-ore-purity (fix round) — spend the desk-bought counter first-in against a
+   * sale and return how much of the sale is countable toward a refinery supply
+   * order: units the player mined/refined (or salvaged), never units bought at a
+   * desk at any station. Runs on every refined sale at any station, so desk units
+   * leave the hold's front of the queue whichever desk they are sold back to.
+   * The counter is clamped to what the hold held before this sale (cargo is
+   * already removed when the trade event lands), so units that left by another
+   * route (jettison, a claim delivery) cannot haunt a later honest sale.
+   */
+  _refinerySupplyCountableQty(p, soldQty) {
+    const qty = Math.max(0, Math.floor(Number(soldQty) || 0));
+    if (!p || p.commodityId !== 'cmdty_refined_metals' || qty <= 0) return qty;
+    const player = this.state && this.state.player;
+    if (!player) return qty;
+    const ledger = player.deskBought && typeof player.deskBought === 'object'
+      && !Array.isArray(player.deskBought) ? player.deskBought : null;
+    if (!ledger || !(Number(ledger[p.commodityId]) > 0)) return qty;
+    const heldNow = Math.max(0, Math.floor(Number(
+      player.cargo && player.cargo.items && player.cargo.items[p.commodityId]) || 0));
+    const desk = Math.min(Math.max(0, Math.floor(Number(ledger[p.commodityId]) || 0)), heldNow + qty);
+    const consumed = Math.min(desk, qty);
+    const left = desk - consumed;
+    if (left > 0) ledger[p.commodityId] = left; else delete ledger[p.commodityId];
+    return qty - consumed;
   },
 
   _clearCompletedTradeWaypoint(p) {

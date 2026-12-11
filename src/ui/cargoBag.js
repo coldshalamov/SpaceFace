@@ -50,6 +50,35 @@ export const BAG_TABS = Object.freeze([
 
 function titleCase(s) { return String(s || '').replace(/(^|[\s_-])([a-z])/g, (_, a, b) => `${a === '_' || a === '-' ? ' ' : a}${b.toUpperCase()}`); }
 
+/**
+ * fh2-u-ore-purity (fix round) — the hold's purity readout for one good: the
+ * qty-weighted average purity over its rich lots (the same lots the claim
+ * refinery reads FIFO), as a tag the slot can wear: "Pure 100%" / "Mixed 62%".
+ * No purity-stamped lots (old saves, desk-bought goods) read null — no tag.
+ */
+export function lotPurityTag(state, commodityId) {
+  const lots = state && state.player && state.player.cargo && state.player.cargo.richLots;
+  if (!Array.isArray(lots) || !commodityId) return null;
+  let qty = 0;
+  let weighted = 0;
+  for (const lot of lots) {
+    if (!lot || lot.commodityId !== commodityId || !(lot.qty > 0)) continue;
+    if (lot.purity == null || !Number.isFinite(Number(lot.purity))) continue;
+    const p = Math.max(0, Math.min(1, Number(lot.purity)));
+    qty += lot.qty;
+    weighted += lot.qty * p;
+  }
+  if (!(qty > 0)) return null;
+  const purity = weighted / qty;
+  const pct = Math.round(purity * 100);
+  return {
+    purity,
+    pct,
+    tag: `${purity >= 0.99 ? 'Pure' : 'Mixed'} ${pct}%`,
+    yieldMult: 0.75 + 0.5 * purity,
+  };
+}
+
 /** Plain name for a bag item. */
 export function bagItemName(item) {
   if (!item) return '';
@@ -87,6 +116,7 @@ export function bagModel(state, tab = 'cargo') {
     if (!s || !(s.qty > 0)) { slots.push(null); continue; }
     const def = CMDTY.get(s.commodityId);
     const cap = Math.max(1, unitsPerSlotFor(state, s.commodityId) || CARGO_SLOTS.stackOrdinary);
+    const purity = tab === 'cargo' ? lotPurityTag(state, s.commodityId) : null;
     slots.push({
       index: i,
       kind: 'commodity',
@@ -94,6 +124,9 @@ export function bagModel(state, tab = 'cargo') {
       qty: s.qty,
       cap,
       name: bagItemName(s),
+      purityTag: purity ? purity.tag : null,
+      purityPct: purity ? purity.pct : null,
+      purityYieldMult: purity ? purity.yieldMult : null,
       bulky: cap === CARGO_SLOTS.stackBulky,
       sealed: tab === 'cargo' && reservedCargoQty(state, s.commodityId) > 0,
       illegal: !!(def && def.legality && def.legality !== 'legal'),
@@ -152,6 +185,10 @@ const CSS = `
 .sf-bag__mark--bulky { color:#cfe3ea; background:rgb(16 34 46 / .85); }
 .sf-bag__mark--sealed { color:#15202b; background:#e8d3a4; }
 .sf-bag__mark--illegal { color:#15202b; background:#ff8a70; left:auto; right:3px; }
+.sf-bag__purity { position:absolute; left:3px; bottom:16px; z-index:5; font:700 12px/1.15 var(--visor-font, var(--dp-face-read, sans-serif)); padding:1px 3px; border-radius:2px; white-space:nowrap; pointer-events:none; }
+.sf-bag__purity-line { display:block; }
+.sf-bag__purity--pure { color:#e8d3a4; background:rgb(16 34 46 / .88); }
+.sf-bag__purity--mixed { color:#cfe3ea; background:rgb(16 34 46 / .85); }
 .sf-bag__card { position:absolute; right:calc(100% + 8px); top:118px; width:228px; box-shadow:0 10px 24px rgb(0 0 0 / .45); background:rgb(8 18 25 / .94) !important; min-height:0; padding:7px 9px; border:1px solid rgb(188 222 234 / .2); background:rgb(6 14 20 / .6); font-size:12px; color:#c9d8de; }
 .sf-bag__card[hidden] { display:none; }
 .sf-bag__card b { display:block; color:#fff1cf; font-size:13px; margin-bottom:2px; }
@@ -358,7 +395,7 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
   }
 
   function paintSlot(b, i, s) {
-    const sig = s ? `${s.kind}|${s.commodityId || s.defId}|${s.qty}|${s.cap}|${s.sealed}|${s.illegal}|${s.over}` : 'empty';
+    const sig = s ? `${s.kind}|${s.commodityId || s.defId}|${s.qty}|${s.cap}|${s.sealed}|${s.illegal}|${s.over}|${s.purityTag || ''}` : 'empty';
     if (slotSig[i] === sig) return;
     const prevQty = slotSig[i] && slotSig[i] !== 'empty' ? Number(slotSig[i].split('|')[2]) : null;
     slotSig[i] = sig;
@@ -394,7 +431,17 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
     if (s.sealed) b.appendChild(el(doc, 'span', 'sf-bag__mark sf-bag__mark--sealed', 'Sealed'));
     else if (s.bulky) b.appendChild(el(doc, 'span', 'sf-bag__mark sf-bag__mark--bulky', 'Bulky'));
     if (s.illegal) b.appendChild(el(doc, 'span', 'sf-bag__mark sf-bag__mark--illegal', '!'));
-    const marks = [s.sealed && 'sealed for a contract', s.bulky && 'bulky', s.illegal && 'illegal here', s.over && 'over capacity'].filter(Boolean).join(', ');
+    if (s.purityTag) {
+      const pure = s.purityTag.startsWith('Pure');
+      // Two stacked lines ("Pure" over "100%"): the full wording at the 12px
+      // floor fits inside one slot (~54px) where a single line would clip.
+      const tagEl = el(doc, 'span', `sf-bag__purity ${pure ? 'sf-bag__purity--pure' : 'sf-bag__purity--mixed'}`);
+      const [word, pct] = String(s.purityTag).split(' ');
+      tagEl.appendChild(el(doc, 'span', 'sf-bag__purity-line', word || s.purityTag));
+      if (pct) tagEl.appendChild(el(doc, 'span', 'sf-bag__purity-line', pct));
+      b.appendChild(tagEl);
+    }
+    const marks = [s.sealed && 'sealed for a contract', s.bulky && 'bulky', s.illegal && 'illegal here', s.over && 'over capacity', s.purityTag].filter(Boolean).join(', ');
     b.setAttribute('aria-label', `${s.name}${s.cap > 1 ? `, ${s.qty} of ${s.cap}` : ''}${marks ? `, ${marks}` : ''}`);
   }
 
@@ -422,6 +469,10 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
       if (q > 0) origin = `Bought for about ${formatCount(Math.round(c / q), state)} ${money()} each`;
     }
     card.appendChild(el(doc, 'div', null, origin));
+    if (s.purityTag) {
+      const mult = s.purityYieldMult != null ? ` · refinery yield ×${Number(s.purityYieldMult).toFixed(2)}` : '';
+      card.appendChild(el(doc, 'div', null, `${s.purityTag} ore${mult}`));
+    }
     let best = null;
     try { best = bestKnownSellFor(state, s.commodityId); } catch { best = null; }
     const where = best && best.stationName && !/_/.test(best.stationName) ? best.stationName : 'a station you visited';

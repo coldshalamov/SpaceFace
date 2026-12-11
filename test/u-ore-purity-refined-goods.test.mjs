@@ -18,6 +18,8 @@ import {
   missions as missionsProto,
 } from '../src/systems/missions.js';
 import { createGameState } from '../src/core/gameState.js';
+import { bagModel, lotPurityTag } from '../src/ui/cargoBag.js';
+import { refineryYieldLabel } from '../src/ui/screens/base.js';
 
 const IRON = 'cmdty_ore_iron';
 const SILICATE = 'cmdty_silicate';
@@ -321,6 +323,175 @@ test('a refinery posts a supply order on the real board; selling refined goods a
   h.bus.emit('dock:docked', { stationId: CERES });
   assert.ok(h.missions.ensureBoard(CERES).slots.some((o) => o && o.source === REFINERY_SUPPLY_SOURCE),
     'the order stands again next epoch');
+});
+
+// ── fh2-u-ore-purity fix round: the desk-buy money loop is closed ────────────
+// Real seam throughout: buys/sells land as the exact economy:tradeCompleted
+// payloads economy.afterTrade emits, cargo moves through addCargo/removeCargo.
+
+function acceptSupplyOrder(h) {
+  h.bus.emit('dock:docked', { stationId: CERES });
+  const offer = h.missions.ensureBoard(CERES).slots.find((o) => o && o.source === REFINERY_SUPPLY_SOURCE);
+  assert.ok(offer, 'supply order posted');
+  assert.equal(h.missions.acceptMission(offer.id), true, 'supply order accepted');
+  return offer;
+}
+
+function deskBuy(h, stationId, qty) {
+  addCargo(h.state, REFINED, qty);
+  h.bus.emit('economy:tradeCompleted', {
+    stationId, commodityId: REFINED, side: 'buy', qty,
+    unitAvg: 109, total: 109 * qty, priceImpactPct: 0, profit: null,
+    factionId: null, receiptId: 'test-buy', tradeSequence: 1,
+  });
+}
+
+function deskSell(h, stationId, qty) {
+  assert.equal(removeCargo(h.state, REFINED, qty), qty, 'goods left the hold');
+  h.bus.emit('economy:tradeCompleted', {
+    stationId, commodityId: REFINED, side: 'sell', qty,
+    unitAvg: 73, total: 73 * qty, priceImpactPct: 0, profit: 0,
+    factionId: null, receiptId: 'test-sell', tradeSequence: 2,
+  });
+}
+
+function supplyMission(h) {
+  return h.state.missions.active.find((m) => m.source === REFINERY_SUPPLY_SOURCE) || null;
+}
+
+test('fix round: buying 8 at the desk and selling them back does not progress the order and loses cash', () => {
+  const h = bootMissions(47);
+  const offer = acceptSupplyOrder(h);
+  const start = h.state.player.credits;
+  // Worst-spread desk price (~109u): the loop's buy leg, charged on the real seam.
+  deskBuy(h, CERES, REFINERY_SUPPLY_QTY);
+  h.bus.emit('economy:chargeCredits', { amount: 874, reason: 'test_desk_buy' });
+  deskSell(h, CERES, REFINERY_SUPPLY_QTY);
+  // The market pays ~73u for the metal itself; the supply reward is the loop's profit.
+  h.bus.emit('economy:grantCredits', { amount: 582, reason: 'test_market_sell' });
+  const m = supplyMission(h);
+  assert.ok(m, 'supply order still active after the desk round-trip');
+  assert.equal(m.objectiveProgress || 0, 0, 'desk-bought units count nothing toward the order');
+  assert.equal(h.state.player.credits, start - 874 + 582,
+    'net cash is a loss (-292cr), and no 1165cr reward was paid');
+  assert.ok(h.state.player.credits < start, 'the round-trip cannot farm');
+  assert.ok(offer.reward_cr > 0, 'the posted reward the loop chased exists and was not paid');
+});
+
+test('fix round: units bought before accepting (at any station) still count nothing', () => {
+  const h = bootMissions(47);
+  deskBuy(h, HELIOS, REFINERY_SUPPLY_QTY); // bought at a different desk, before any order
+  acceptSupplyOrder(h);
+  deskSell(h, CERES, REFINERY_SUPPLY_QTY);
+  const m = supplyMission(h);
+  assert.ok(m, 'supply order still active');
+  assert.equal(m.objectiveProgress || 0, 0,
+    'pre-accept desk buys at any station do not progress the refinery order');
+});
+
+test('fix round: desk-bought units sell first-in; the mined units behind them then complete and pay 1.6x', () => {
+  const h = bootMissions(47);
+  const offer = acceptSupplyOrder(h);
+  deskBuy(h, CERES, REFINERY_SUPPLY_QTY);
+  addCargo(h.state, REFINED, REFINERY_SUPPLY_QTY); // the player's own refined output, no desk tally
+  deskSell(h, CERES, REFINERY_SUPPLY_QTY);
+  let m = supplyMission(h);
+  assert.ok(m, 'first sale (the desk units) leaves the order open');
+  assert.equal(m.objectiveProgress || 0, 0, 'first-in desk units consumed the first sale');
+  const before = h.state.player.credits;
+  deskSell(h, CERES, REFINERY_SUPPLY_QTY);
+  assert.equal(supplyMission(h), null, 'second sale (the refined units) completes the order');
+  assert.equal(h.state.player.credits - before, offer.reward_cr,
+    'completion pays the posted 1.6x reward');
+});
+
+test('fix round: refined goods hauled from a real claim refinery complete the order and pay', () => {
+  const h = bootSim(47);
+  h.state.missions = createGameState(47).missions;
+  const missions = Object.create(missionsProto);
+  missions.init({ state: h.state, bus: h.bus, helpers: h.helpers, registry: h.registry });
+  const body = commissionRefinery(h, 'poi_legit');
+  const rock = makeAsteroid(h.state, 31, 'ast_metallic', IRON);
+  h.mining._releaseOre(rock, { oreTable: { [IRON]: 1 } }, 40, h.playerEnt);
+  assert.equal(h.claims.deliverToClaim(body.id, IRON, 40), 40);
+  runClaims(h, 400);
+  assert.ok((body.spec.store.output[REFINED] || 0) >= REFINERY_SUPPLY_QTY, 'refinery produced the goods');
+  assert.ok(h.claims.collectFromClaim(body.id) >= REFINERY_SUPPLY_QTY, 'refined output hauled to the hold');
+  h.bus.emit('dock:docked', { stationId: CERES });
+  const offer = missions.ensureBoard(CERES).slots.find((o) => o && o.source === REFINERY_SUPPLY_SOURCE);
+  assert.ok(offer, 'supply order posted for the legit haul');
+  assert.equal(missions.acceptMission(offer.id), true);
+  const before = h.state.player.credits;
+  assert.equal(removeCargo(h.state, REFINED, REFINERY_SUPPLY_QTY), REFINERY_SUPPLY_QTY);
+  h.bus.emit('economy:tradeCompleted', {
+    stationId: CERES, commodityId: REFINED, side: 'sell', qty: REFINERY_SUPPLY_QTY,
+    unitAvg: COMMODITY_BY_ID.get(REFINED).basePrice, total: 0, priceImpactPct: 0, profit: 0,
+    factionId: null, receiptId: 'test-legit', tradeSequence: 1,
+  });
+  assert.equal(h.state.missions.active.some((m) => m.source === REFINERY_SUPPLY_SOURCE), false,
+    'claim-refined goods complete the supply order');
+  assert.equal(h.state.player.credits - before, offer.reward_cr, 'pays the posted 1.6x reward');
+});
+
+// ── fh2-u-ore-purity fix round: convoy dispatch/return keeps the ledger honest ──
+
+test('fix round: convoy dispatch draws purity down and a no-buyer return re-seeds it (average unchanged)', () => {
+  const h = bootSim(5150);
+  assert.equal(h.claims.claim({ id: 'poi_relay', name: 'Relay yard', size: 'M', pos: { x: 40, z: 10 } }), true);
+  const body = h.state.claims.bodies.at(-1);
+  const def = BODY_SPECIALIZATION_BY_ID.get('spec_relay');
+  assert.equal(h.claims.buildModule(body.id, def.requiresModule), true);
+  assert.equal(h.claims.specialize(body.id, 'spec_relay'), true);
+  // Fixture freight with a known ledger: 80u at 0.80 average purity.
+  body.spec.store.input[REFINED] = 80;
+  body.spec.inputPurity = { [REFINED]: 80 * 0.8 };
+  body.spec.nextDispatchAt = 0;
+  const avgPurity = () => {
+    const qty = body.spec.store.input[REFINED] || 0;
+    const banked = body.spec.inputPurity && body.spec.inputPurity[REFINED];
+    return qty > 0 && banked != null ? banked / qty : null;
+  };
+  assert.ok(Math.abs(avgPurity() - 0.8) < 1e-9, 'seeded average purity 0.80');
+  // Real dispatch tick: a 60u convoy leaves (convoyLoadU), 20u remain.
+  runClaims(h, 2);
+  assert.ok(body.spec.convoy, 'convoy dispatched on the real tick');
+  assert.equal(body.spec.convoy.qty, def.convoyLoadU, 'convoy carries the published load');
+  assert.ok(Math.abs((body.spec.convoy.inputPurity ?? -1) - 0.8) < 1e-9, 'leg carries the lot purity');
+  assert.equal(body.spec.store.input[REFINED], 20, 'store drawn down by the dispatch');
+  assert.ok(Math.abs(avgPurity() - 0.8) < 1e-9, 'remaining stock keeps the same average');
+  // No market in this harness: the leg comes home whole (transit 90s) and re-seeds.
+  runClaims(h, 120);
+  assert.equal(body.spec.convoy, null, 'leg settled and returned');
+  assert.equal(body.spec.store.input[REFINED], 80, 'returned freight is back in store');
+  assert.ok(Math.abs(avgPurity() - 0.8) < 1e-9,
+    `dispatch-then-return leaves average purity unchanged (got ${avgPurity()})`);
+});
+
+// ── fh2-u-ore-purity fix round: purity is readable in the hold and at the refinery ──
+
+test('fix round: the bag model tags pure and mixed lots, and the claim screen shows the yield line', () => {
+  const h = bootSim(606);
+  addCargo(h.state, IRON, 10, { lotId: 'tag-pure', purity: 1 });
+  addCargo(h.state, COPPER, 10, { lotId: 'tag-mixed', purity: 0.62 });
+  addCargo(h.state, SILICATE, 5); // no lot stamp: no tag
+  assert.equal(lotPurityTag(h.state, IRON).tag, 'Pure 100%');
+  assert.equal(lotPurityTag(h.state, COPPER).tag, 'Mixed 62%');
+  assert.equal(lotPurityTag(h.state, SILICATE), null, 'unstamped goods carry no purity tag');
+  const model = bagModel(h.state, 'cargo');
+  const ironSlot = model.slots.find((s) => s && s.commodityId === IRON);
+  const copperSlot = model.slots.find((s) => s && s.commodityId === COPPER);
+  assert.equal(ironSlot.purityTag, 'Pure 100%', 'slot wears the pure tag');
+  assert.equal(copperSlot.purityTag, 'Mixed 62%', 'slot wears the mixed tag');
+  assert.ok(Math.abs(copperSlot.purityYieldMult - (0.75 + 0.5 * 0.62)) < 1e-9, 'slot carries its yield multiplier');
+
+  assert.equal(
+    refineryYieldLabel({ store: { input: { [IRON]: 40 } }, inputPurity: { [IRON]: 40 } }),
+    '×1.25 · pure ore · 100% pure', 'claim screen: pure store reads ×1.25');
+  assert.match(
+    refineryYieldLabel({ store: { input: { [IRON]: 40 } } }),
+    /^×1\.00 · neutral ore · 50% pure$/, 'unledgered store reads neutral ×1.00');
+  assert.equal(refineryYieldLabel({ store: { input: {} } }), '×1.00 · no ore stored',
+    'empty refinery still shows a yield line');
 });
 
 test('a non-refinery station posts no supply order, and an old save loads the defaults', () => {
