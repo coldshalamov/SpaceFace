@@ -14,7 +14,7 @@ import * as THREE from 'three';
 // object.visible === false early-out keeps that read from happening. Hiding
 // the node alone would cull its whole subtree though, so children of a hidden
 // node are re-seated under the nearest visible in-scene ancestor for the draw.
-import { touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
+import { touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
 
 function makeRendererStub({ calls, drawn }) {
   return {

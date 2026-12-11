@@ -45,7 +45,7 @@ import { spawnParticleBurst, stepParticles } from '../screens/drill.js';
 import { ORE_TINTS, STATUS_COLORS } from './asteroidRenderer2d.js';
 import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget, createUnreadyDrawableGuard } from '../../render/bloom.js';
 import { SpaceRenderGraph } from '../../render/post/spaceRenderGraph.js';
-import { retryPendingExactTouch, touchSubjectOnExactTarget } from '../../render/openingGpuAdmission.js';
+import { retryPendingExactTouch, touchSubjectOnExactTarget } from '../../render/residencyManager.js';
 import {
   preloadRockSurfaceLibrary, getReadyRockSurfaceTextures, ROCK_SURFACE_TEXTURE_REPEAT,
 } from '../../render/rockSurfaceLibrary.js';

@@ -781,7 +781,7 @@ import {
   retryPendingExactTouch,
   touchSubjectOnExactTarget,
   uniqueAdmissionUnits,
-} from './openingGpuAdmission.js';
+} from './residencyManager.js';
 import {
   stampContactShadowPoolPackage,
   stampShipAuxPoolPackage,

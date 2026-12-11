@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
+import { touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
 
 const VENDOR_URL = new URL('../vendor/three.module.js', import.meta.url);
 const SRC = readFileSync(fileURLToPath(VENDOR_URL), 'utf8');

@@ -15,7 +15,7 @@ import {
 } from '../src/render/packageCpuDetach.js';
 import { revealSubjectForCompile } from '../src/render/compilePresentSlice.js';
 import { render } from '../src/render/renderer.js';
-import { touchSubjectOnExactTarget, retryPendingExactTouch, admitOpeningUnitsAcrossSlices } from '../src/render/openingGpuAdmission.js';
+import { touchSubjectOnExactTarget, retryPendingExactTouch, admitOpeningUnitsAcrossSlices } from '../src/render/residencyManager.js';
 
 test('exact touch waits for the actual already-current pending program and restores its guard', async () => {
   let ready = false, uniforms = 0, submits = 0;

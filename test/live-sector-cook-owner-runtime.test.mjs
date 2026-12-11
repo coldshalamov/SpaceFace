@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import * as THREE from 'three';
 import { revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
-import { touchSubjectOnExactTarget, retryPendingExactTouch } from '../src/render/openingGpuAdmission.js';
+import { touchSubjectOnExactTarget, retryPendingExactTouch } from '../src/render/residencyManager.js';
 import { isRetiredRigidOpaqueBatch, retireDisposedRigidOpaqueBatchBeforeSceneDraw } from '../src/render/rigidOpaqueBatch.js';
 import { createPhaseBlinkPresentation } from '../src/render/phaseBlinkPresentation.js';
 import { PersistentCombatBeamPool } from '../src/render/combat/persistentBeams.js';

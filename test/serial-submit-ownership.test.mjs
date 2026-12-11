@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { makeGpuQueueSubmitter } from '../src/render/gpuQueuePace.js';
-import { retryPendingExactTouch } from '../src/render/openingGpuAdmission.js';
+import { retryPendingExactTouch } from '../src/render/residencyManager.js';
 import { isRetiredRigidOpaqueBatch } from '../src/render/rigidOpaqueBatch.js';
 
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };

@@ -6,7 +6,7 @@ import {
   beginOpeningFirstDrawObservation,
   captureOpeningAdmissionIdentity,
   captureOpeningAdmissionIdentitySteps,
-} from '../src/render/openingGpuAdmission.js';
+} from '../src/render/residencyManager.js';
 import {
   OPENING_SUBMISSION_PLAN_SCHEMA,
   captureOpeningResourceIdentitySets,

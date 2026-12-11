@@ -7,7 +7,7 @@ import * as VendorThree from '../vendor/three.module.js';
 import {
   captureOpeningAdmissionIdentity,
   describeOpeningAdmissionIdentityDelta,
-} from '../src/render/openingGpuAdmission.js';
+} from '../src/render/residencyManager.js';
 import {
   collectStartupGeometryDrawables,
   collectUnresidentInstancedDrawables,

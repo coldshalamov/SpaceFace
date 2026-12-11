@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { admitOpeningUnitsAcrossSlices } from '../src/render/openingGpuAdmission.js';
+import { admitOpeningUnitsAcrossSlices } from '../src/render/residencyManager.js';
 
 function subject(id) {
   return { id, material: { uuid: `m-${id}` }, geometry: { uuid: `g-${id}` } };

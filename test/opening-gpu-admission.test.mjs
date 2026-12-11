@@ -13,7 +13,7 @@ import {
   touchSubjectOnExactTarget,
   uniqueAdmissionUnits,
   withOnlySubjectsDrawable,
-} from '../src/render/openingGpuAdmission.js';
+} from '../src/render/residencyManager.js';
 import {
   createPackageDetachManifest,
   detachPackageGeometry,

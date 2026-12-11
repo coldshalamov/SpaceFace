@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { load } from './flight-start-support.mjs';
-const { admitOpeningUnitsAcrossSlices,uniqueAdmissionUnits,drawableHideSession,touchSubjectOnExactTarget } = await load('01-touch-visible-only','src/render/openingGpuAdmission.js');
+const { admitOpeningUnitsAcrossSlices,uniqueAdmissionUnits,drawableHideSession,touchSubjectOnExactTarget } = await load('01-touch-visible-only','src/render/residencyManager.js');
 const { revealSubjectWithAncestors } = await load('01-touch-visible-only','src/render/compilePresentSlice.js');
 const source=fs.readFileSync('src/render/renderer.js','utf8');
 const anchor=source.indexOf('            materialSettle = await admitOpeningUnitsAcrossSlices({');

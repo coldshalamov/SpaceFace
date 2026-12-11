@@ -36,7 +36,7 @@
 // drop-in replacement for renderer.render — the render layer calls bloom.render(scene, camera) instead.
 import * as THREE from 'three';
 import { recordPostRenderTargetAllocation } from './postTelemetry.js';
-import { touchSubjectOnExactTarget } from './openingGpuAdmission.js';
+import { touchSubjectOnExactTarget } from './residencyManager.js';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { materialTextureFault } from './residencyManager.js';

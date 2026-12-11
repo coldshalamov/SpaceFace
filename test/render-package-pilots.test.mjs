@@ -49,7 +49,7 @@ import { bindAuthoredMotion, validateMotionBank } from '../src/contracts/motionB
 import { attachAuthoredMotionDriver, authoredMotionControllersFor } from '../src/render/authoredMotion.js';
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 import { detachStaleWebGlDisposeListeners } from '../src/render/contextResourceLifecycle.js';
-import { drawableHideSession, touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
+import { drawableHideSession, touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
 import { assetIndexEntries, lookupAsset } from '../src/render/assetIndex.js';
 
 test('render-package pilot builder keeps external KTX2 opt-in and scopes candidate outputs', () => {

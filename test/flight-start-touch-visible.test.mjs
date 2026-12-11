@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { load } from './flight-start-support.mjs';
-const { withOnlySubjectsDrawable, drawableHideSession } = await load('01-touch-visible-only','src/render/openingGpuAdmission.js');
+const { withOnlySubjectsDrawable, drawableHideSession } = await load('01-touch-visible-only','src/render/residencyManager.js');
 for (const sessionMode of [false,true]) test(`touch leaves hidden drawables untouched (session=${sessionMode})`,()=>{
  const scene=new THREE.Scene(),keep=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());
  const hidden=new THREE.Mesh(keep.geometry,keep.material),other=new THREE.Mesh(keep.geometry,keep.material);
