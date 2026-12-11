@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
+import { advanceFixedTimestep, createPresentationRunner } from '../src/core/loop.js';
+import { createTimeEffects } from '../src/core/timeEffects.js';
 import { sampleLaneCameraFrame } from '../src/core/simLaneMain.js';
 import { applyLaneCameraFrame } from '../src/core/simLaneCommands.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
@@ -704,6 +706,105 @@ for (const route of ['worker', 'untimed replay']) {
     }
   });
 }
+
+// Restored from the parent of 556c85f22a3 through the loop facade (the
+// sibling cases' import route): the presentation runner samples the local
+// gamepad on every rAF callback (presentationRunner.js sampleLocalGamepadFrame,
+// gated on a local input host) before the frame-cap present decision, so a
+// tap that starts and ends between due fixed steps is queued by the real
+// input reducer and cuts on the following step. On the worker lane the same
+// every-frame sample is simLaneMain's appendGamepadFrame feeding
+// gamepadFrame descriptors into this same reducer (see the sibling worker
+// cases above); this case pins the sampling-then-cap-skip half at the facade.
+test('in-process frame-cap skips still sample a Line tap entirely between slowed steps', (t) => {
+  const state = makeState();
+  Object.assign(state, { timeScale: 0.70, accumulator: 0, render: { displayHz: 60 } });
+  state.settings.video = { frameCap: 30 };
+  Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 8, load: 1 });
+  const ctx = { state, simLane: 'main' };
+  const host = makeInput(createGamepad(ctx));
+  host.state = state;
+
+  let now = 1000;
+  let held = false;
+  let rumble = 0;
+  t.mock.method(performance, 'now', () => now);
+  const original = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [{
+    id: 'local-line', index: 0, mapping: 'standard', connected: true, axes: [0, 0, 0, 0],
+    vibrationActuator: { playEffect() { rumble++; } },
+    buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: held && i === 6, value: held && i === 6 ? 1 : 0 })),
+  }] });
+  t.after(() => {
+    if (original) Object.defineProperty(navigator, 'getGamepads', original);
+    else delete navigator.getGamepads;
+  });
+
+  const commands = [];
+  const runTick = (dt) => {
+    state.tick++;
+    state.simTime += dt;
+    host.update(dt, state);
+    commands.push({ ...state.input.actions.massline });
+  };
+  const simulation = {
+    advance(frameDt, scale, cap) {
+      const result = advanceFixedTimestep(state.accumulator, frameDt, scale, runTick, {}, DT, cap);
+      state.accumulator = result.accumulator;
+      return result;
+    },
+    consumeLatestCompletedTick() { return 0; },
+    interpolationAlpha() { return 0; },
+    close() { return true; },
+    getDiagnostics() { return {}; },
+    fixedDt: DT,
+    maxSteps: 5,
+  };
+  // The runner now feeds advance() the presentation pacing scale, and the
+  // time-effects bridge (sole owner of state.timeScale) resets a bare
+  // timeScale to 1 when it initializes — so the 0.70x pacing is registered
+  // as a request instead of only written onto the state.
+  createTimeEffects(state).set('test:massline-frame-cap', { scale: 0.70 });
+  let frame;
+  const runner = createPresentationRunner(state, {
+    ctx, get(name) { return name === 'input' ? host : null; }, renderUpdate() {},
+  }, simulation, {
+    requestFrame(callback) { frame = callback; return 1; }, cancelFrame() { frame = null; }, nowMs: () => now,
+    visibilityTarget: null, focusTarget: null, lifecyclePort: null, inputResumeTarget: null,
+  });
+  t.after(() => runner.close());
+  const pump = (ms) => { now += ms; frame(now); };
+
+  pump(24);
+  assert.equal(state.tick, 1);
+  held = true; pump(5);
+  held = false; pump(5);
+  assert.equal(state.tick, 1, 'both physical edges are between due simulation steps');
+  assert.equal(runner.getDiagnostics().frameCapSkips, 2, 'both sampling callbacks skipped drawing');
+  pump(15);
+  assert.equal(commands[1].source, 'gamepad');
+  assert.equal(commands[1].cut, false);
+  pump(24);
+  assert.equal(commands[2].cut, true, 'the tap releases on the following ordered step');
+  assert.equal(rumble, 3, 'the sampled local pad still receives native haptics once per fixed step');
+
+  held = true; pump(3);
+  held = false; pump(3);
+  state.ui.screenStack.push('pause');
+  pump(24);
+  state.ui.screenStack.pop();
+  pump(24);
+  assert.ok(commands.slice(3).every(command => !command.cut && command.source === null),
+    'a tap queued before a modal does not leak through on resume');
+
+  const beforeBlur = commands.length;
+  held = true; pump(3);
+  held = false; pump(3);
+  host.releaseHeldControls('window-blur');
+  pump(24);
+  assert.ok(commands.slice(beforeBlur).every(command => !command.cut && command.source === null),
+    'window blur still cancels a queued local tap');
+});
 
 test('one F press can grab a throwable body without immediately throwing it or a replacement', (t) => {
   const saved = { ...MASSLINE2_FLAGS };

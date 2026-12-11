@@ -195,22 +195,94 @@ test('InputCommandSnapshot queue overflow is explicit and target ticks may rewin
   });
 });
 
-test('the worker publishes the live input command for every hand-stepped tick', async () => {
+test('the worker publishes commands after input update and before downstream mutation', async () => {
   const { createSimTestHost } = await import('../src/testing/simTestHost.js');
   const host = await createSimTestHost({ seed: 47 });
   try {
-    const before = host.state.tick;
-    const first = await host.send(1);
+    const order = [];
+    // Instrumentation only: wrap the real input owner, the real wire boundary
+    // (host.tickBoundary, the object the worker turn hands to runtime.step),
+    // and the first post-input owner (autoTargetAssist, next in
+    // PRODUCTION_UPDATE_ORDER after input). Their real bodies still run.
+    const input = host.input;
+    const realUpdate = input.update.bind(input);
+    input.update = (dt, state) => {
+      order.push('input:update');
+      realUpdate(dt, state);
+      state.input.moveX = 0.5;
+      state.input.actions.scanPulse = true;
+    };
+    const boundary = host.host.tickBoundary;
+    const realPublish = boundary.publishInputCommand;
+    boundary.publishInputCommand = (published, tick, stamp) => {
+      order.push('input:published');
+      return realPublish(published, tick, stamp);
+    };
+    const downstream = host.registry.get('autoTargetAssist');
+    assert.ok(downstream && typeof downstream.update === 'function', 'the first post-input owner is live on the worker host');
+    const realDownstream = downstream.update.bind(downstream);
+    downstream.update = (dt, state) => {
+      const result = realDownstream(dt, state);
+      order.push('downstream');
+      state.input.moveX = -0.9;
+      state.input.actions.scanPulse = false;
+      return result;
+    };
+    try {
+      // Mirror the parent case's generation: the worker stamps its current
+      // lifecycle generation onto the consumed snapshot.
+      host.host.lifecycleGeneration = 5;
+      const before = host.state.tick;
+      const reply = await host.send(1);
+      assert.equal(reply.stepsExecuted, 1);
+      assert.equal(host.state.tick, before + 1);
+      assert.equal(reply.inputPublishes.length, 1);
+      assert.equal(reply.inputPublishes[0].actualTick, before + 1);
+      // Consumption is the main lane's job (applyLaneInputPublishes in
+      // simLaneMain.js publishes each reply row into its snapshot queue and
+      // consumes it); replay that consumption here from the reply row so the
+      // fourth position in the order is observed, not assumed.
+      const queue = createInputCommandSnapshotQueue(1);
+      const record = createInputCommandSnapshotRecord();
+      const observed = [];
+      for (const pub of reply.inputPublishes) {
+        queue.publish(1, pub.actualTick, host.host.lifecycleGeneration ?? 0, pub.input);
+        queue.consume(1, (reader, token) => {
+          order.push('input:consumed');
+          reader.copyTo(token, record);
+          observed.push({
+            sequence: record.sequence,
+            targetTick: record.targetTick,
+            generation: record.lifecycleGeneration,
+            moveX: record.axes.moveX,
+            scanPulse: record.actions.scanPulse,
+          });
+        });
+      }
+      assert.deepEqual(order, ['input:update', 'input:published', 'downstream', 'input:consumed']);
+      assert.deepEqual(observed, [{
+        sequence: 1,
+        targetTick: before + 1,
+        generation: 5,
+        moveX: 0.5,
+        scanPulse: true,
+      }]);
+      // The published row was cloned at publish time: the downstream mutation
+      // is visible on the live input and absent from the published command.
+      assert.equal(host.state.input.moveX, -0.9);
+      assert.equal(host.state.input.actions.scanPulse, false);
+      assert.equal(reply.inputPublishes[0].input.moveX, 0.5);
+      assert.equal(reply.inputPublishes[0].input.actions.scanPulse, true);
+    } finally {
+      input.update = realUpdate;
+      boundary.publishInputCommand = realPublish;
+      downstream.update = realDownstream;
+    }
     const second = await host.send(1);
-    assert.equal(first.stepsExecuted, 1);
     assert.equal(second.stepsExecuted, 1);
-    assert.equal(host.state.tick, before + 2);
-    assert.equal(first.inputPublishes.length, 1);
     assert.equal(second.inputPublishes.length, 1);
-    assert.equal(first.inputPublishes[0].actualTick, before + 1);
-    assert.equal(second.inputPublishes[0].actualTick, before + 2);
-    assert.ok(first.inputPublishes[0].input.actions, 'the published command carries the live action surface');
-    assert.notEqual(first.inputPublishes[0].input, second.inputPublishes[0].input, 'each tick ships a detached command');
+    assert.equal(second.inputPublishes[0].actualTick, host.state.tick);
+    assert.ok(second.inputPublishes[0].input.actions, 'the published command carries the live action surface');
   } finally { host.dispose(); }
 });
 
