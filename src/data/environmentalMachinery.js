@@ -1958,3 +1958,236 @@ export function movingHazardTick(row, simTime, programSeed) {
   row.intensityScale = surge.intensityScale;
   return surge.venting;
 }
+
+// ───────────────────────────────────────────────────────────────────────────────
+// TETHYS SWITCHYARD — an inhabited freight district in Tethys Junction whose
+// working freight you can interrupt. Two closed rail loops north-west of
+// station_tethys carry real freight bodies around the yard; cars keep loop
+// spacing, so a derailed car blocks its loop and the cars behind queue up
+// behind it. Shooting or ramming a car derails it: it drifts free beside the
+// rail, spills its cargo as an ordinary owned jettison pod (the existing
+// lawSecurity payload-theft door judges scooping it), the yard crew flies to
+// the fault and hails the player, and after the crew's re-rail delay the car
+// is towed back onto its frozen loop slot. The yard's durable state is one
+// small ledger row in the sector discovery bucket (same home as the kill
+// shutdowns and weather meteors above), so it keeps working on the saved
+// clock whether the player is present or cycles sectors, and an old save
+// loads with the yard in its fresh default state.
+// ───────────────────────────────────────────────────────────────────────────────
+export const TETHYS_SWITCHYARD_SECTOR_ID = 'sector_tethys_junction';
+export const TETHYS_SWITCHYARD_ID = 'tethys_switchyard';
+export const TETHYS_SWITCHYARD_OWNER_ID = 'station_tethys';
+export const SWITCHYARD_GAME_HOUR_S = 25; // the game day is 600 s (worldCalendar CAL_DAY_S)
+
+function buildSwitchyardLoop({ id, centerLocal, halfX, halfZ, carCount, speed, commodityId, amount }) {
+  const globalCenter = Object.freeze(sectorLocalToGlobalForSector(centerLocal, TETHYS_SWITCHYARD_SECTOR_ID));
+  const corners = Object.freeze([
+    freezeVec(globalCenter.x - halfX, globalCenter.z - halfZ),
+    freezeVec(globalCenter.x + halfX, globalCenter.z - halfZ),
+    freezeVec(globalCenter.x + halfX, globalCenter.z + halfZ),
+    freezeVec(globalCenter.x - halfX, globalCenter.z + halfZ),
+  ]);
+  const segments = Object.freeze(corners.map((from, i) => {
+    const to = corners[(i + 1) % corners.length];
+    const dx = to.x - from.x, dz = to.z - from.z;
+    const length = Math.hypot(dx, dz);
+    return Object.freeze({ from, to, length, dirX: length > 0 ? dx / length : 1, dirZ: length > 0 ? dz / length : 0 });
+  }));
+  const length = segments.reduce((sum, seg) => sum + seg.length, 0);
+  return Object.freeze({
+    id,
+    centerLocal: Object.freeze({ x: centerLocal.x, z: centerLocal.z }),
+    globalCenter,
+    halfX: positive(halfX, 200),
+    halfZ: positive(halfZ, 60),
+    carCount: Math.max(1, Math.trunc(carCount) || 1),
+    speed: positive(speed, 24),
+    commodityId,
+    amount: Math.max(0, Math.trunc(amount) || 0),
+    corners,
+    segments,
+    length,
+  });
+}
+
+export const TETHYS_SWITCHYARD_LOOPS = Object.freeze([
+  buildSwitchyardLoop({
+    id: 'main', centerLocal: { x: 620, z: 600 }, halfX: 280, halfZ: 80,
+    carCount: 3, speed: 26, commodityId: 'cmdty_food', amount: 6,
+  }),
+  buildSwitchyardLoop({
+    id: 'spur', centerLocal: { x: 620, z: 915 }, halfX: 220, halfZ: 65,
+    carCount: 2, speed: 22, commodityId: 'cmdty_scrap_metal', amount: 4,
+  }),
+]);
+
+export const TETHYS_SWITCHYARD_LOOP_BY_ID = Object.freeze(Object.fromEntries(
+  TETHYS_SWITCHYARD_LOOPS.map((loop) => [loop.id, loop]),
+));
+
+export const TETHYS_SWITCHYARD = Object.freeze({
+  id: TETHYS_SWITCHYARD_ID,
+  sectorId: TETHYS_SWITCHYARD_SECTOR_ID,
+  ownerId: TETHYS_SWITCHYARD_OWNER_ID,
+  originId: 'station_tethys',
+  destinationId: 'station_customs',
+  carRadius: 13,
+  carMass: 900,
+  carHull: 140,
+  // Loop-centre spacing a follower keeps; a derailed car's frozen slot blocks
+  // at this same spacing, so the cars behind it queue up nose-to-tail.
+  minGap: 84,
+  // Four game hours (game day = 600 s) until the crew tows a car back on.
+  reRailAfterS: 4 * SWITCHYARD_GAME_HOUR_S,
+  reRailTowS: 5,
+  derailKick: 34, // WU/s thrown off the rail line at a derail
+  ramDerailSpeed: 26, // closing speed at which a ram tears a car off its loop
+  driftTauS: 3, // a derailed car brakes to rest over this time constant
+  crewShipId: 'ship_mule',
+  crewFactionId: 'faction_free',
+  loops: TETHYS_SWITCHYARD_LOOPS,
+});
+
+export const SWITCHYARD_CARS = Object.freeze(TETHYS_SWITCHYARD_LOOPS.flatMap((loop) => (
+  Array.from({ length: loop.carCount }, (_, i) => Object.freeze({
+    id: `${loop.id}_car_${i}`,
+    loopId: loop.id,
+    seat: i,
+    s0: (i * loop.length) / loop.carCount,
+    commodityId: loop.commodityId,
+    amount: loop.amount,
+  }))
+)));
+export const SWITCHYARD_CAR_BY_ID = Object.freeze(Object.fromEntries(
+  SWITCHYARD_CARS.map((car) => [car.id, car]),
+));
+
+export const SWITCHYARD_CREW = Object.freeze([
+  Object.freeze({ id: 'crew_a', homeLocal: Object.freeze({ x: 960, z: 600 }) }),
+  Object.freeze({ id: 'crew_b', homeLocal: Object.freeze({ x: 300, z: 600 }) }),
+].map((row) => Object.freeze({
+  ...row,
+  homeGlobal: Object.freeze(sectorLocalToGlobalForSector(row.homeLocal, TETHYS_SWITCHYARD_SECTOR_ID)),
+})));
+export const SWITCHYARD_CREW_BY_ID = Object.freeze(Object.fromEntries(
+  SWITCHYARD_CREW.map((crew) => [crew.id, crew]),
+));
+
+const SWITCHYARD_CAR_STATES = new Set(['railed', 'derailed', 'rerailling']);
+
+/** Point and heading at arclength `s` on a loop (s wraps the loop length). */
+export function switchyardLoopPoint(loop, s, out = null) {
+  const result = out || {};
+  if (!loop || !Number.isFinite(loop.length) || loop.length <= 0) {
+    result.x = 0; result.z = 0; result.dirX = 1; result.dirZ = 0; result.rot = 0;
+    return result;
+  }
+  let at = positiveModulo(finite(s), loop.length);
+  for (const seg of loop.segments) {
+    if (at <= seg.length || seg === loop.segments[loop.segments.length - 1]) {
+      const t = seg.length > 0 ? Math.min(1, Math.max(0, at / seg.length)) : 0;
+      result.x = seg.from.x + (seg.to.x - seg.from.x) * t;
+      result.z = seg.from.z + (seg.to.z - seg.from.z) * t;
+      result.dirX = seg.dirX;
+      result.dirZ = seg.dirZ;
+      result.rot = Math.atan2(seg.dirZ, seg.dirX);
+      return result;
+    }
+    at -= seg.length;
+  }
+  result.x = loop.corners[0].x; result.z = loop.corners[0].z;
+  result.dirX = 1; result.dirZ = 0; result.rot = 0;
+  return result;
+}
+
+/** Circular (ahead) distance from `fromS` to `toS` on a loop of `length`. */
+export function switchyardAheadDistance(fromS, toS, length) {
+  if (!Number.isFinite(length) || length <= 0) return Infinity;
+  return positiveModulo(finite(toS) - finite(fromS), length);
+}
+
+function freshSwitchyardCarRow(spec) {
+  return {
+    id: spec.id,
+    loopId: spec.loopId,
+    s: spec.s0,
+    state: 'railed',
+    hull: TETHYS_SWITCHYARD.carHull,
+    spilled: false,
+    derailedAtS: null,
+    reRailAtS: null,
+    towFrom: null,
+    towAtS: null,
+    pos: null,
+    vel: null,
+  };
+}
+
+/** The yard's fresh durable ledger: every car railed at its seat, crew at home. */
+export function freshSwitchyardRecord() {
+  return {
+    version: 1,
+    updatedAtS: 0,
+    cars: Object.fromEntries(SWITCHYARD_CARS.map((spec) => [spec.id, freshSwitchyardCarRow(spec)])),
+    crew: Object.fromEntries(SWITCHYARD_CREW.map((crew) => [crew.id, {
+      id: crew.id, mode: 'hold', targetCarId: null,
+    }])),
+  };
+}
+
+function switchyardFinitePoint(raw) {
+  if (!raw || !Number.isFinite(Number(raw.x)) || !Number.isFinite(Number(raw.z))) return null;
+  return { x: Number(raw.x), z: Number(raw.z) };
+}
+
+export function normalizeSwitchyardRecord(raw) {
+  const record = freshSwitchyardRecord();
+  if (!raw || raw.version !== 1 || typeof raw !== 'object') return record;
+  record.updatedAtS = Number.isFinite(Number(raw.updatedAtS)) && Number(raw.updatedAtS) >= 0
+    ? Number(raw.updatedAtS) : 0;
+  for (const spec of SWITCHYARD_CARS) {
+    const row = record.cars[spec.id];
+    const src = raw.cars && typeof raw.cars === 'object' ? raw.cars[spec.id] : null;
+    if (!src || typeof src !== 'object') continue;
+    const loop = TETHYS_SWITCHYARD_LOOP_BY_ID[spec.loopId];
+    if (Number.isFinite(Number(src.s)) && loop) row.s = positiveModulo(Number(src.s), loop.length);
+    if (SWITCHYARD_CAR_STATES.has(src.state)) row.state = src.state;
+    if (Number.isFinite(Number(src.hull))) {
+      row.hull = Math.max(1, Math.min(TETHYS_SWITCHYARD.carHull, Number(src.hull)));
+    }
+    row.spilled = src.spilled === true;
+    if (Number.isFinite(Number(src.derailedAtS)) && Number(src.derailedAtS) >= 0) row.derailedAtS = Number(src.derailedAtS);
+    if (Number.isFinite(Number(src.reRailAtS)) && Number(src.reRailAtS) >= 0) row.reRailAtS = Number(src.reRailAtS);
+    if (Number.isFinite(Number(src.towAtS)) && Number(src.towAtS) >= 0) row.towAtS = Number(src.towAtS);
+    row.towFrom = switchyardFinitePoint(src.towFrom);
+    row.pos = switchyardFinitePoint(src.pos);
+    row.vel = switchyardFinitePoint(src.vel);
+    if (row.state === 'derailed' && !row.pos && row.derailedAtS == null) row.state = 'railed';
+    if (row.state === 'rerailling' && (!row.towFrom || row.towAtS == null)) row.state = 'derailed';
+  }
+  for (const crew of SWITCHYARD_CREW) {
+    const src = raw.crew && typeof raw.crew === 'object' ? raw.crew[crew.id] : null;
+    if (!src || typeof src !== 'object') continue;
+    if (src.mode === 'respond' && SWITCHYARD_CAR_BY_ID[src.targetCarId]) {
+      record.crew[crew.id] = { id: crew.id, mode: 'respond', targetCarId: src.targetCarId };
+    }
+  }
+  return record;
+}
+
+/** Rail furniture rows: conveyor-truss segments spaced along each loop. */
+export const SWITCHYARD_TRUSS_ROWS = Object.freeze(TETHYS_SWITCHYARD_LOOPS.flatMap((loop) => {
+  const stepS = 115;
+  const count = Math.max(4, Math.floor(loop.length / stepS));
+  const rows = [];
+  for (let i = 0; i < count; i++) {
+    const pt = switchyardLoopPoint(loop, (i * loop.length) / count, {});
+    rows.push(Object.freeze({
+      id: `switchyard_truss_${loop.id}_${i}`,
+      pos: freezeVec(pt.x, pt.z),
+      rot: pt.rot,
+      radius: 14,
+    }));
+  }
+  return rows;
+}));
