@@ -23,7 +23,7 @@ import { buildShipLedger } from '../src/systems/shipLedger.js';
 import { world as worldProto } from '../src/systems/world.js';
 import { buildSystemModel, resolveCourseTarget } from '../src/ui/galaxyMap.js';
 import { pallasHiddenCachePromptView } from '../src/ui/recoveryEncounterPrompt.js';
-import { pallasHiddenCacheMapReadouts, pallasHiddenCacheMapTarget } from '../src/ui/pallasHiddenCacheMapLayer.js';
+import { pallasHiddenCacheMapReadouts, pallasHiddenCacheMapTarget } from '../src/ui/chart/chartLayers.js';
 
 const PALLAS = SECTORS.find((sector) => sector.id === PALLAS_HIDDEN_CACHE.sectorId);
 

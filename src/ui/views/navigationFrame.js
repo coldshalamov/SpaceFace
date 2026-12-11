@@ -96,7 +96,6 @@ export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', lay
         <!-- Viewport -->
         <div class="gm-viewport">
           <canvas aria-label="Galaxy navigation map"></canvas>
-          <canvas class="gm-relief" aria-hidden="true" hidden></canvas>
         </div>
 
         <!-- ═══ RIGHT INSPECTOR ═════════════════════════════════════════════════════════════════

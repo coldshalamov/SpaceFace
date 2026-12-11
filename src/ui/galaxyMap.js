@@ -12241,9 +12241,8 @@ _drawLocal(g, state, w, h) {
     };
 
     const origin = sectorGlobalOrigin(model.sectorId) || { x: 0, z: 0 };
-    // MAPS-2: the local survey sits on a quiet dark chart ground (the atlas paper, no sky art, no
-    // ore smudges); rock fields are drawn from the real rocks by _drawLocalSurvey.
-    const relief = this._paintAtlas(w, h, sx(origin.x), sz(origin.z), localScale * 3200, [], { quiet: true });
+    // The local survey sits on the baked chart terrain painted first in _draw; rock fields
+    // are drawn from the real rocks by _drawLocalSurvey.
 
     if (this._layers.discovery || this._layers.market) {
       for (const deposit of sectorRecordById(state, model.sectorId)?.fields || []) {

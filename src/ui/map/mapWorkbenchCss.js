@@ -6,7 +6,7 @@
  *  This sheet is injected LAST on the chart (src/ui/galaxyMap.js injectStyle: navigationStyles
  *  -> CHART_HARDWARE -> this), after the deckplate CHART block and the ORRERY chartLayouts
  *  sheet, so equal-specificity rules here win the cascade. */
-import { ATLAS_ART_URL } from './atlasRelief.js';
+const ATLAS_ART_URL = new URL('../../../assets/ui/generated/chart/atlas/atlas-relief.webp', import.meta.url).href;
 
 const CHART = 'html body #screens #sf-galaxymap.of-chart.orr-chart';
 
@@ -80,7 +80,6 @@ html body #screens #sf-galaxymap.of-chart.orr-chart .gm-right-inspector .gm-ribb
 /* A matte chart bed under two stable reading margins. */
 ${CHART} .gm-viewport { isolation:isolate; background:var(--dp-metal-0) url("${ATLAS_ART_URL}") center / cover; }
 ${CHART} .gm-viewport canvas:first-child { position:relative; z-index:1; cursor:grab; touch-action:none; }
-${CHART} .gm-viewport .gm-relief { position:absolute; inset:0; z-index:0; pointer-events:none; }
 ${CHART} .gm-head::before { content:""; position:absolute; inset:-36px -4vw 0; z-index:-1; pointer-events:none;
   background:linear-gradient(180deg, var(--dp-metal-0) 18%, transparent); }
 ${CHART} .gm-search-input.k-input { min-height:40px; padding:6px 76px 6px 12px !important; border:1px solid var(--dp-rule) !important;

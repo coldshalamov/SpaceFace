@@ -20,7 +20,7 @@ import { salvageActions } from '../src/systems/salvageActions.js';
 import { ships } from '../src/systems/ships.js';
 import { uniqueWrecks } from '../src/systems/uniqueWrecks.js';
 import { createMarketNews } from '../src/ui/marketNews.js';
-import { uniqueWreckMapReadouts } from '../src/ui/uniqueWreckMapLayer.js';
+import { uniqueWreckMapReadouts } from '../src/ui/chart/chartLayers.js';
 import { resolveCourseTarget } from '../src/ui/galaxyMap.js';
 
 const D10 = 'wreck_choir_tender';

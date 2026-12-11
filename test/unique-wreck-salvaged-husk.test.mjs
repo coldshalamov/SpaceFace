@@ -7,7 +7,7 @@ import { economy } from '../src/systems/economy.js';
 import { salvageActions } from '../src/systems/salvageActions.js';
 import { ships } from '../src/systems/ships.js';
 import { uniqueWrecks } from '../src/systems/uniqueWrecks.js';
-import { uniqueWreckMapReadouts } from '../src/ui/uniqueWreckMapLayer.js';
+import { uniqueWreckMapReadouts } from '../src/ui/chart/chartLayers.js';
 
 const META_SEED = 4242;
 const D10 = 'wreck_choir_tender';

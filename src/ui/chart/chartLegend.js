@@ -33,7 +33,13 @@ export function buildChartLegend(layers = CHART_LAYERS) {
 export function chartLegendRowsForBand(band, camera, layers = CHART_LAYERS) {
   const resolved = resolveChartBand(band, camera);
   const rank = chartBandRank(resolved);
-  return buildChartLegend(layers).filter((row) => chartBandRank(row.band) <= rank);
+  const byId = new Map((layers || []).map((layer) => [layer.id, layer]));
+  return buildChartLegend(layers).filter((row) => {
+    const layer = byId.get(row.layerId);
+    // Zoom-gated overlays (onlyBand) name their marks at exactly one band.
+    if (layer && typeof layer.visibleAt === 'function') return layer.visibleAt(resolved);
+    return chartBandRank(row.band) <= rank;
+  });
 }
 
 /**

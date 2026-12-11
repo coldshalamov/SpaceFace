@@ -8,7 +8,7 @@ import {
   isAdventureSensesActive, resetAdventureSenses,
   DEFAULT_ADVENTURE_PERCEPTION_WU, SUSPICIOUS_RING_MULT, ADVENTURE_LEASH_WU,
 } from '../src/ai/adventureSenses.js';
-import { sectorTradeRead, regimeToTrend } from '../src/ui/map/chartTradeRead.js';
+import { sectorTradeRead, regimeToTrend } from '../src/ui/chart/chartLayers.js';
 import { presentMarketDrivers, lastMoveCause } from '../src/ui/marketDriverPresenter.js';
 import { STORY_BEATS } from '../src/data/missionsData.js';
 import { COMMODITIES } from '../src/data/commodities.js';

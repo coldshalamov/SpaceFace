@@ -17,7 +17,7 @@ import { buildShipLedger } from '../src/systems/shipLedger.js';
 import { world as worldProto } from '../src/systems/world.js';
 import { buildSystemModel, resolveCourseTarget } from '../src/ui/galaxyMap.js';
 import { vestaOreCachePromptView } from '../src/ui/recoveryEncounterPrompt.js';
-import { vestaOreCacheMapReadouts, vestaOreCacheMapTarget } from '../src/ui/vestaOreCacheMapLayer.js';
+import { vestaOreCacheMapReadouts, vestaOreCacheMapTarget } from '../src/ui/chart/chartLayers.js';
 
 const VESTA = SECTORS.find((sector) => sector.id === VESTA_ORE_CACHE.sectorId);
 

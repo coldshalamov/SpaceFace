@@ -10,7 +10,7 @@ import { save } from '../src/save/saveSystem.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { globalToSectorLocalForSector, sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
-import { careersForSector } from '../src/ui/map/careersReadout.js';
+import { careersForSector } from '../src/ui/chart/chartLayers.js';
 import { buildClaimOwnershipMarkers } from '../src/ui/galaxyMap.js';
 
 const SEED = 14500;

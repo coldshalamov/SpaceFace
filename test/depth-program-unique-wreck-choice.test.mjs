@@ -9,7 +9,7 @@ import { factions } from '../src/systems/factions.js';
 import { salvageActions } from '../src/systems/salvageActions.js';
 import { ships } from '../src/systems/ships.js';
 import { uniqueWrecks } from '../src/systems/uniqueWrecks.js';
-import { uniqueWreckMapReadouts } from '../src/ui/uniqueWreckMapLayer.js';
+import { uniqueWreckMapReadouts } from '../src/ui/chart/chartLayers.js';
 
 const WRECK_ID = 'wreck_choir_tender';
 const UNIQUE_DROP_ID = 'unique_knitbots';

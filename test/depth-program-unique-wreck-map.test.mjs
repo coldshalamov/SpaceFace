@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
-import { uniqueWreckMapReadouts } from '../src/ui/uniqueWreckMapLayer.js';
+import { uniqueWreckMapReadouts } from '../src/ui/chart/chartLayers.js';
 import {
   buildGalaxyModel,
   buildLocalModel,

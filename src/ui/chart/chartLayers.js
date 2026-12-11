@@ -18,6 +18,11 @@
 //   lane chatter     lanes the station boards flag as hot      system +
 //   convoy raids     the SWITCHBACK coupled-hauler departure   system +
 //   race gates       the gates of the circuit being raced      local +
+//   unique wrecks    named wreck bearings you have heard of    system +
+//   pallas cache     the Black-Wake weapons-cache ring/fix     system +
+//   vesta cache      the Shift-End ore-cache ring/fix          system +
+//   trade            best known buy/sell sectors + best margin system only
+//   careers          working hulls of the pocket in scope      system only
 //
 // Marks are plain data — world position, radius, name, stance/role for glyphs,
 // and a focusable target ({focusable, focusId, target}) the chart-input job
@@ -53,7 +58,15 @@ import {
 import { CHART_CONTAMINATION_LAYER, CHART_FACTION_FRONT_LAYER } from './chartObjective.js';
 import { frontierRumorRecords, TETHYS_BLACK_MARKET_DISCOVERY } from '../../data/frontierRumors.js';
 import { zonesForSector } from '../../data/sectorZones.js';
-import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { SECTORS } from '../../data/sectors.js';
+import { PALLAS_HIDDEN_CACHE, normalizePallasHiddenCacheState } from '../../data/pallasHiddenCache.js';
+import { VESTA_ORE_CACHE, normalizeVestaOreCacheState } from '../../data/vestaOreCache.js';
+import { knownStationQuotes } from '../marketIntelligence.js';
+import { marketRegimeStateFor } from '../../economy/marketModel.js';
+import { NPC_JOB_KIND, NPC_JOB_PHASE } from '../../systems/npcJobs.js';
+import { entityExists, entityLabel, entitySpanHtml } from '../entityResolver.js';
+import { counted } from '../numberFormat.js';
 import {
   pirateBaseCandidateForZone,
   routeDangerFeedbackForZone,
@@ -154,21 +167,26 @@ function featureMarks(layer, markKindOf, model, band, opts, extra = () => ({})) 
   return out;
 }
 
-function defineLayer({ id, label, meaning, minBand, kinds, legend, marks }) {
+function defineLayer({ id, label, meaning, minBand, onlyBand, kinds, legend, marks }) {
   const minRank = chartBandRank(minBand);
+  // A zoom-gated overlay (trade, careers): present at exactly one band, absent
+  // closer in — the opposite of the cumulative bands every other layer rides.
+  const exactBand = onlyBand ? normalizeChartBand(onlyBand) : null;
   return Object.freeze({
     id,
     label,
     meaning,
     minBand,
+    onlyBand: exactBand,
     kinds: Object.freeze([...kinds]),
     legend: Object.freeze(legend.map((row) => Object.freeze({ ...row }))),
     visibleAt(band) {
-      return chartBandRank(band) >= minRank;
+      const resolved = normalizeChartBand(band);
+      return exactBand ? resolved === exactBand : chartBandRank(resolved) >= minRank;
     },
     marksFor(model, band, camera, opts = {}) {
       const resolved = resolveChartBand(opts.band != null ? opts.band : band, camera);
-      if (chartBandRank(resolved) < minRank) return [];
+      if (exactBand ? resolved !== exactBand : chartBandRank(resolved) < minRank) return [];
       return marks.call(this, model, resolved, camera, opts);
     },
   });
@@ -516,6 +534,554 @@ export function formatRaceTime(value) {
   return minutes ? `${minutes}:${seconds.padStart(5,'0')}` : `${seconds}s`;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Ported mark producers (fh2-d-chart-port-markers-b) — the pure reads that used to live in
+// uniqueWreckMapLayer.js, pallasHiddenCacheMapLayer.js, vestaOreCacheMapLayer.js,
+// map/chartTradeRead.js and map/careersReadout.js, folded onto this table with their exact
+// export shapes kept, so the chart screen's bearings, inspector tabs and trade arrow read the
+// same values from their new home. atlasRelief.js (the WebGL terrain wash) is NOT ported: the
+// baked terrain layer above supersedes it, and the screen paints its pools and grain itself.
+// ---------------------------------------------------------------------------------------------
+
+// --- Unique-wreck bearings: the durable system owns state.player.uniqueWrecks; this only
+// projects knowledge the player has actually read. A rumored bearing never exposes exactPos.
+const UNIQUE_WRECK_KNOWN_PHASES = new Set(['rumored', 'fixed', 'decision', 'salvaged']);
+const UNIQUE_WRECK_FALLBACK_NAME = 'Wreck Bearing';
+
+function uniqueWreckFinitePoint(value) {
+  if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.z)) return null;
+  return { x: Number(value.x), z: Number(value.z) };
+}
+
+function uniqueWreckSafeName(value) {
+  const text = String(value || '').replace(/\?+/g, '').replace(/\s+/g, ' ').trim();
+  return text || UNIQUE_WRECK_FALLBACK_NAME;
+}
+
+function uniqueWreckBearingRecords(state) {
+  const bearings = state && state.player && state.player.uniqueWrecks
+    && state.player.uniqueWrecks.bearings;
+  if (!bearings || typeof bearings !== 'object') return [];
+  if (typeof bearings.values === 'function') return Array.from(bearings.values());
+  return Object.values(bearings);
+}
+
+function uniqueWreckPhaseLanguage(phase, name, receipt) {
+  if (phase === 'rumored') return {
+    statusLabel: 'SEARCH AREA',
+    objective: `Search the amber ring for ${name}. Pulse scanner to resolve it.`,
+    detail: 'Approximate bearing only. The exact wreck remains unknown.',
+  };
+  if (phase === 'fixed') return {
+    statusLabel: 'WRECK FIXED',
+    objective: `Set the amber bearing. Reach and recover ${name}.`,
+    detail: 'Named physical wreck fixed by scanner.',
+  };
+  if (phase === 'decision') return {
+    statusLabel: 'RECOVERY DECISION',
+    objective: `Choose whether to claim or hand over ${name}.`,
+    detail: 'Recovery complete. Named rewards remain withheld until you choose.',
+  };
+  return {
+    statusLabel: 'OUTCOME RECORDED',
+    objective: receipt?.title || `${name} recovery closed.`,
+    detail: receipt?.detail || 'Recovery choice saved. No duplicate collection.',
+  };
+}
+
+/**
+ * Map-safe unique-wreck knowledge for one sector. Rumored records expose only
+ * {center,radius}; fixed/salvaged records may additionally expose the durable global_v1
+ * fixed point and a canonical galaxyMap course target. Fresh clones: canvas/model
+ * consumers cannot mutate save state by accident.
+ */
+export function uniqueWreckMapReadouts(state, sectorId = null) {
+  const wantedSector = sectorId == null ? null : String(sectorId);
+  const rows = [];
+
+  for (const record of uniqueWreckBearingRecords(state)) {
+    if (!record || typeof record !== 'object') continue;
+    const wreckId = String(record.wreckId || '').trim();
+    const recordSectorId = String(record.sectorId || '').trim();
+    const phase = String(record.phase || '').trim();
+    const center = uniqueWreckFinitePoint(record.bearingCenter);
+    const radius = Number(record.radius);
+    if (!wreckId || !recordSectorId || !UNIQUE_WRECK_KNOWN_PHASES.has(phase) || !center || !(radius > 0)) continue;
+    if (wantedSector && recordSectorId !== wantedSector) continue;
+
+    const name = uniqueWreckSafeName(record.name);
+    const fixedPos = phase === 'rumored' ? null : uniqueWreckFinitePoint(record.fixedPos);
+    const courseTarget = phase === 'fixed' && fixedPos ? {
+      kind: 'bearing',
+      id: wreckId,
+      name,
+      x: fixedPos.x,
+      z: fixedPos.z,
+    } : null;
+
+    const language = uniqueWreckPhaseLanguage(phase, name, record.rewardReceipt);
+    rows.push({
+      wreckId,
+      name,
+      sectorId: recordSectorId,
+      phase,
+      coordSpace: 'global_v1',
+      center,
+      radius,
+      fixedPos,
+      courseTarget,
+      ...language,
+    });
+  }
+
+  return rows.sort((a, b) => a.wreckId.localeCompare(b.wreckId));
+}
+
+// --- Pallas black-wake cache: the wreck clue exposes an approximate ring. Only physical
+// cache investigation exposes a fixed return/course point; never derived from authored POIs.
+export function pallasHiddenCacheMapReadouts(state, sectorId = null) {
+  const own = normalizePallasHiddenCacheState(state && state.world && state.world.pallasHiddenCache);
+  if (own.phase === 'unfound' || !own.search) return [];
+  if (sectorId != null && String(sectorId) !== PALLAS_HIDDEN_CACHE.sectorId) return [];
+  const center = finitePoint(own.search.center);
+  if (!center) return [];
+  const fixedPos = own.phase === 'searching' ? null : finitePoint(own.cache && own.cache.fixedPos);
+  const terminal = ['recovered', 'reported', 'criminal_used'].includes(own.phase);
+  const statusLabel = own.phase === 'searching' ? 'BLACK-WAKE SEARCH'
+    : own.phase === 'choice' ? 'CACHE DECISION'
+      : terminal ? 'CACHE RECORDED' : 'CACHE FIXED';
+  return [{
+    wreckId: own.recordId,
+    cacheRecordId: own.recordId,
+    name: 'Black-Wake Weapons Cache',
+    sectorId: PALLAS_HIDDEN_CACHE.sectorId,
+    phase: own.phase,
+    coordSpace: 'global_v1',
+    center,
+    radius: fixedPos ? 0 : Math.max(1, Number(own.search.radius) || PALLAS_HIDDEN_CACHE.searchRadiusWu),
+    fixedPos,
+    manualSearch: !fixedPos,
+    courseDisabled: !fixedPos,
+    selectable: true,
+    statusLabel,
+    objective: fixedPos
+      ? 'Set a return course to the physically fixed cache.'
+      : 'Fly the black-wake search patch manually and pulse the scanner for the sealed weapons cache.',
+    detail: fixedPos
+      ? `Physical cache fixed. Disposition: ${String(own.choiceId || 'awaiting choice').replace(/_/g, ' ')}.`
+      : 'A manifest fragment from Pirate Wreckage narrowed the cache to an approximate ring. No waypoint has been set.',
+    courseTarget: fixedPos ? {
+      kind: 'bearing',
+      id: own.recordId,
+      name: 'Black-Wake Weapons Cache',
+      x: fixedPos.x,
+      z: fixedPos.z,
+    } : null,
+  }];
+}
+
+export function pallasHiddenCacheMapTarget(readout) {
+  if (!readout || readout.cacheRecordId !== PALLAS_HIDDEN_CACHE.recordId
+    || readout.selectable !== true || readout.courseDisabled !== true) return null;
+  const center = finitePoint(readout.center);
+  if (!center) return null;
+  return {
+    id: readout.cacheRecordId,
+    kind: 'bearing',
+    name: readout.name,
+    sectorId: readout.sectorId,
+    x: center.x,
+    z: center.z,
+    center,
+    radius: readout.radius,
+    statusLabel: readout.statusLabel,
+    detail: readout.detail,
+    objective: readout.objective,
+    manualSearch: true,
+    courseDisabled: true,
+  };
+}
+
+// --- Vesta shift-end ore cache: the relay clue exposes an approximate ring. Only physical
+// cache investigation exposes a fixed return/course point; never inferred from authored POIs.
+export function vestaOreCacheMapReadouts(state, sectorId = null) {
+  const own = normalizeVestaOreCacheState(state && state.world && state.world.vestaOreCache);
+  if (own.phase === 'unfound' || !own.search) return [];
+  if (sectorId != null && String(sectorId) !== VESTA_ORE_CACHE.sectorId) return [];
+  const center = finitePoint(own.search.center);
+  if (!center) return [];
+  const fixedPos = own.phase === 'searching' ? null : finitePoint(own.cache && own.cache.fixedPos);
+  const terminal = ['preserved', 'reported', 'taken'].includes(own.phase);
+  const statusLabel = own.phase === 'searching' ? 'RESIDUE SEARCH'
+    : own.phase === 'choice' ? 'CACHE DECISION'
+      : terminal ? 'CACHE RECORDED' : 'CACHE FIXED';
+  return [{
+    wreckId: own.recordId,
+    cacheRecordId: own.recordId,
+    name: 'Shift-End Ore Cache',
+    sectorId: VESTA_ORE_CACHE.sectorId,
+    phase: own.phase,
+    coordSpace: 'global_v1',
+    center,
+    radius: fixedPos ? 0 : Math.max(1, Number(own.search.radius) || VESTA_ORE_CACHE.searchRadiusWu),
+    fixedPos,
+    manualSearch: !fixedPos,
+    courseDisabled: !fixedPos,
+    selectable: true,
+    statusLabel,
+    objective: fixedPos
+      ? 'Set a return course to the physically fixed cache.'
+      : 'Fly the residue patch manually and pulse the scanner for the sealed ore mass.',
+    detail: fixedPos
+      ? `Physical cache fixed. Disposition: ${String(own.choiceId || 'awaiting choice').replace(/_/g, ' ')}.`
+      : 'Ore residue recovered from the Slag-Choir Relay. The ring is approximate and sets no waypoint.',
+    courseTarget: fixedPos ? {
+      kind: 'bearing',
+      id: own.recordId,
+      name: 'Shift-End Ore Cache',
+      x: fixedPos.x,
+      z: fixedPos.z,
+    } : null,
+  }];
+}
+
+export function vestaOreCacheMapTarget(readout) {
+  if (!readout || readout.cacheRecordId !== VESTA_ORE_CACHE.recordId
+    || readout.selectable !== true || readout.courseDisabled !== true) return null;
+  const center = finitePoint(readout.center);
+  if (!center) return null;
+  return {
+    id: readout.cacheRecordId,
+    kind: 'bearing',
+    name: readout.name,
+    sectorId: readout.sectorId,
+    x: center.x,
+    z: center.z,
+    center,
+    radius: readout.radius,
+    statusLabel: readout.statusLabel,
+    detail: readout.detail,
+    objective: readout.objective,
+    manualSearch: true,
+    courseDisabled: true,
+  };
+}
+
+// --- Trade read: the chart's one read of prices. Reads the player's market memory (one
+// remembered quote per station); the chart never reads economy state directly. When the
+// price model lands, only this read changes — it returns the same shape.
+// sectorTradeRead(state, commodityId, sectors) -> { bySector, arrow } where bySector rows
+// carry {buy, buyStationId, sell, sellStationId, trend, regime, regimeLabel} and arrow is
+// the best place to buy -> best place to sell ({from,to,buy,sell,margin}) or null.
+function tradeStationSectorIndex(sectors) {
+  const index = new Map();
+  for (const sector of sectors || []) {
+    for (const station of (sector && sector.stations) || []) {
+      if (station && station.id) index.set(String(station.id), sector.id);
+    }
+  }
+  return index;
+}
+
+function tradeTrendOf(quote, raw) {
+  // Market memory keeps no previous price today; prevSell is the field it will read.
+  const prev = Number(raw && raw.prevSell);
+  const now = Number(quote && quote.sell);
+  if (!Number.isFinite(prev) || !Number.isFinite(now) || prev <= 0) return null;
+  const delta = (now - prev) / prev;
+  if (delta > 0.03) return 'rising';
+  if (delta < -0.03) return 'falling';
+  return 'flat';
+}
+
+/** Map a live market regime to the chart's three trend arrows. */
+export function regimeToTrend(kind) {
+  if (kind === 'climb' || kind === 'squeeze') return 'rising';
+  if (kind === 'slide' || kind === 'glut') return 'falling';
+  if (kind === 'steady' || kind === 'swing') return 'flat';
+  return null;
+}
+
+export function sectorTradeRead(state, commodityId, sectors) {
+  const bySector = new Map();
+  const memory = state && state.player && state.player.marketMemory;
+  if (!memory || !commodityId) return { bySector, arrow: null };
+  const nowS = Math.max(0, Number(state && state.simTime) || 0);
+  const where = tradeStationSectorIndex(sectors);
+  for (const quote of knownStationQuotes(memory, commodityId, nowS) || []) {
+    const sectorId = where.get(String(quote.stationId));
+    if (!sectorId) continue;
+    const raw = memory[quote.stationId] && memory[quote.stationId][commodityId];
+    let row = bySector.get(sectorId);
+    if (!row) { row = { buy: null, buyStationId: null, sell: null, sellStationId: null, trend: null, regime: null, regimeLabel: null }; bySector.set(sectorId, row); }
+    if (quote.buy != null && (row.buy == null || quote.buy < row.buy)) { row.buy = quote.buy; row.buyStationId = quote.stationId; }
+    if (quote.sell != null && (row.sell == null || quote.sell > row.sell)) {
+      row.sell = quote.sell; row.sellStationId = quote.stationId;
+      const regimeState = state ? marketRegimeStateFor(state, quote.stationId, commodityId, nowS) : null;
+      row.trend = regimeToTrend(regimeState && regimeState.kind) || tradeTrendOf(quote, raw);
+      row.regime = (regimeState && regimeState.kind) || null;
+      row.regimeLabel = (regimeState && regimeState.label) || null;
+    }
+  }
+  let cheapest = null;
+  let dearest = null;
+  for (const [sectorId, row] of bySector) {
+    if (row.buy != null && (!cheapest || row.buy < cheapest.buy)) cheapest = { sectorId, buy: row.buy };
+    if (row.sell != null && (!dearest || row.sell > dearest.sell)) dearest = { sectorId, sell: row.sell };
+  }
+  const arrow = cheapest && dearest && cheapest.sectorId !== dearest.sectorId && dearest.sell > cheapest.buy
+    ? { from: cheapest.sectorId, to: dearest.sectorId, buy: cheapest.buy, sell: dearest.sell, margin: dearest.sell - cheapest.buy }
+    : null;
+  return { bySector, arrow };
+}
+
+// --- Careers: the NPC career roster as a pure read for the chart. Read-only over
+// state.npcJobs (the runtime is its single writer); roles/phases render only through
+// phrase banks keyed by the kernel's frozen enums, and unknown kinds render nothing.
+const CAREER_ROLE_PHRASES = {
+  [NPC_JOB_KIND.MINER]: 'Miner',
+  [NPC_JOB_KIND.HAULER]: 'Hauler',
+  [NPC_JOB_KIND.PATROL]: 'Patrol',
+  [NPC_JOB_KIND.SURVEYOR]: 'Surveyor',
+  [NPC_JOB_KIND.SALVOR]: 'Salvor',
+  [NPC_JOB_KIND.TENDER]: 'Tender',
+};
+
+const CAREER_PHASE_PHRASES = {
+  [NPC_JOB_PHASE.COMMISSION]: 'Commissioning',
+  [NPC_JOB_PHASE.DEPART]: 'Departing',
+  [NPC_JOB_PHASE.TRANSIT]: 'In transit',
+  [NPC_JOB_PHASE.APPROACH]: 'Approaching',
+  [NPC_JOB_PHASE.WORK]: 'Working',
+  [NPC_JOB_PHASE.LOAD]: 'Loading',
+  [NPC_JOB_PHASE.UNLOAD]: 'Unloading',
+  [NPC_JOB_PHASE.RETURN]: 'Returning',
+  [NPC_JOB_PHASE.HOLD]: 'Holding the beat',
+  [NPC_JOB_PHASE.FLEE]: 'Fleeing',
+  [NPC_JOB_PHASE.COMPLETE]: 'Run complete',
+};
+
+const CAREER_ROLE_ORDER = Object.values(NPC_JOB_KIND);
+
+function careerEscapeHtml(value) {
+  return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** Authored waypoint labels are snake_case ids; capitalise so a route label reads as a place. */
+function careerPlaceLabel(label) {
+  return String(label).replace(/_/g, ' ')
+    .replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+}
+
+/**
+ * A route waypoint's `targetRef` names live world authority. Only `station:<id>…` and
+ * `dest:<stationId>` name a station the resolver understands; the candidate must still
+ * resolve, or there is no door.
+ */
+function careerStationRefFromTargetRef(ref) {
+  if (typeof ref !== 'string') return null;
+  const cut = ref.indexOf(':');
+  if (cut < 1) return null;
+  const type = ref.slice(0, cut);
+  if (type !== 'station' && type !== 'dest') return null;
+  const stationId = ref.slice(cut + 1).split(':')[0];
+  if (!stationId) return null;
+  const candidate = 'station:' + stationId;
+  return entityExists(candidate) ? candidate : null;
+}
+
+function careerLiveEntityOf(state, entry) {
+  if (!entry || entry.entityId == null || !state || !state.entities || typeof state.entities.get !== 'function') {
+    return null;
+  }
+  const entity = state.entities.get(entry.entityId);
+  return entity && entity.alive !== false ? entity : null;
+}
+
+function careerRow(state, jobId, entry) {
+  const job = entry && entry.job;
+  if (!job) return null; // a shape the runtime never writes: not a worker, not an error, nothing
+  if (job.corrupt === true) return { corrupt: true, jobId };
+  const role = CAREER_ROLE_PHRASES[job.kind];
+  if (!role) return { corrupt: false, jobId }; // unknown kind: no honest role, never listed
+
+  const entity = careerLiveEntityOf(state, entry);
+  const data = (entity && entity.data) || null;
+
+  const factionRef = data && data.factionId ? 'faction:' + data.factionId : null;
+  const hullRef = data && data.defId ? 'hull:' + data.defId : null;
+
+  const stationRefs = [];
+  for (const waypoint of Array.isArray(job.route) ? job.route : []) {
+    const ref = waypoint && careerStationRefFromTargetRef(waypoint.targetRef);
+    if (ref && !stationRefs.includes(ref)) stationRefs.push(ref);
+  }
+  const currentWaypoint = Array.isArray(job.route) && Number.isInteger(job.routeIndex)
+    ? job.route[job.routeIndex]
+    : null;
+  const siteLabel = currentWaypoint && currentWaypoint.label ? careerPlaceLabel(currentWaypoint.label) : null;
+
+  return {
+    corrupt: false,
+    jobId: String(job.id || jobId),
+    kind: job.kind,
+    role,
+    phasePhrase: CAREER_PHASE_PHRASES[job.phase] || null,
+    loopCount: Number.isInteger(job.loopCount) ? job.loopCount : 0,
+    stationRefs,
+    siteLabel,
+    hullRef: hullRef && entityLabel(hullRef) ? hullRef : null,
+    factionRef: factionRef && entityLabel(factionRef) ? factionRef : null,
+    workerName: data && typeof data.name === 'string' && data.name ? data.name : null,
+    // The live hull's global position, for the careers layer; null when the job runs
+    // virtual (no hull in the sector), exactly as its hull/faction doors go missing.
+    pos: entity && entity.pos && Number.isFinite(Number(entity.pos.x)) && Number.isFinite(Number(entity.pos.z))
+      ? { x: Number(entity.pos.x), z: Number(entity.pos.z) }
+      : null,
+  };
+}
+
+/**
+ * careersForSector(state, sectorId) -> frozen roster record.
+ * status 'denied' | 'loading' | 'empty' | 'error' | 'ready'; rows ordered by trade then id.
+ */
+export function careersForSector(state, sectorId) {
+  if (!sectorId) {
+    return Object.freeze({
+      status: 'denied', sectorId: null, rows: [], corruptCount: 0,
+      reason: 'No pocket in frame — select a sector to read who works it.',
+    });
+  }
+  const byId = state && state.npcJobs && state.npcJobs.byId;
+  if (!byId || typeof byId !== 'object') {
+    return Object.freeze({
+      status: 'loading', sectorId, rows: [], corruptCount: 0,
+      reason: 'Career ledger not started — working hulls begin taking jobs as sectors activate.',
+    });
+  }
+
+  const rows = [];
+  let corruptCount = 0;
+  for (const jobId of Object.keys(byId)) {
+    const entry = byId[jobId];
+    if (!entry || entry.sectorId !== sectorId) continue;
+    const row = careerRow(state, jobId, entry);
+    if (!row) continue;
+    if (row.corrupt) { corruptCount += 1; continue; }
+    if (row.role) rows.push(row);
+  }
+  rows.sort((a, b) => {
+    const ka = CAREER_ROLE_ORDER.indexOf(a.kind);
+    const kb = CAREER_ROLE_ORDER.indexOf(b.kind);
+    if (ka !== kb) return (ka < 0 ? 99 : ka) - (kb < 0 ? 99 : kb);
+    return a.jobId < b.jobId ? -1 : a.jobId > b.jobId ? 1 : 0;
+  });
+
+  if (!rows.length && corruptCount) {
+    return Object.freeze({
+      status: 'error', sectorId, rows: [], corruptCount,
+      reason: `${counted(corruptCount, 'career record', 'career records')} unreadable — the pocket's working hulls will list as their records recover.`,
+    });
+  }
+  if (!rows.length) {
+    return Object.freeze({
+      status: 'empty', sectorId, rows: [], corruptCount: 0,
+      reason: 'No careers on record here — working hulls take jobs when this pocket is active.',
+    });
+  }
+  return Object.freeze({
+    status: 'ready', sectorId, rows, corruptCount,
+    reason: `${counted(rows.length, 'career', 'careers')} at work in this pocket.`,
+  });
+}
+
+/** Availability sentence for the tab strip (`available` + a `reason` in BOTH states). */
+export function careersTabAvailability(state, sectorId) {
+  const roster = careersForSector(state, sectorId);
+  return Object.freeze({ available: roster.status === 'ready', reason: roster.reason, roster });
+}
+
+function careerDoorSpan(ref, escapedFallback) {
+  const label = entityLabel(ref);
+  if (!label) return escapedFallback || '';
+  return entitySpanHtml(ref, careerEscapeHtml(label));
+}
+
+function careerRowHtml(row) {
+  const place = []
+    .concat(row.stationRefs.map((ref) => careerDoorSpan(ref, null)))
+    .concat(row.siteLabel ? [careerEscapeHtml(row.siteLabel)] : [])
+    .filter(Boolean)
+    .join(' · ');
+  const who = []
+    .concat(row.workerName ? [careerEscapeHtml(row.workerName)] : [])
+    .concat(row.hullRef ? [careerDoorSpan(row.hullRef, null)] : [])
+    .concat(row.factionRef ? [careerDoorSpan(row.factionRef, null)] : [])
+    .filter(Boolean)
+    .join(' · ');
+  const phase = row.phasePhrase ? `<span class="gm-career__phase">${careerEscapeHtml(row.phasePhrase)}</span>` : '';
+  return `
+      <div class="gm-career" data-career-kind="${careerEscapeHtml(row.kind)}"${row.phasePhrase ? ` data-career-phase="${careerEscapeHtml(row.phasePhrase)}"` : ''}>
+        <div class="gm-career__head">
+          <span class="gm-career__role">${careerEscapeHtml(row.role)}</span>
+          ${phase}
+          <span class="gm-career__fig">${counted(row.loopCount, 'circuit', 'circuits')}</span>
+        </div>
+        ${place ? `<div class="gm-career__place">${place}</div>` : ''}
+        ${who ? `<div class="gm-career__who">${who}</div>` : ''}
+      </div>`;
+}
+
+/** The Careers tab body, all four data states included. Pure string for the Chart's innerHTML path. */
+export function careersTabHtml(state, sectorId) {
+  const roster = careersForSector(state, sectorId);
+  if (roster.status !== 'ready') {
+    const title = { denied: 'Careers', loading: 'Careers', empty: 'Careers', error: 'Careers' }[roster.status] || 'Careers';
+    return `<div class="gm-ins-section"><div class="gm-ins-title">${title}</div>
+      <div class="gm-ins-note">${careerEscapeHtml(roster.reason)}</div></div>`;
+  }
+  const sectorLabel = entityLabel('sector:' + roster.sectorId);
+  const sectorDoor = sectorLabel
+    ? entitySpanHtml('sector:' + roster.sectorId, careerEscapeHtml(sectorLabel))
+    : careerEscapeHtml(roster.sectorId);
+  const corruptLine = roster.corruptCount
+    ? `<div class="gm-ins-note">${careerEscapeHtml(
+      `${counted(roster.corruptCount, 'career record', 'career records')} unreadable — not listed.`)}</div>`
+    : '';
+  return `
+      <div class="gm-ins-section">
+        <div class="gm-ins-kind">Working the pocket</div>
+        <div class="gm-ins-target-name">${sectorDoor}</div>
+        <div class="gm-ins-row"><span>Careers</span><span class="gm-ins-row-val gm-fig">${roster.rows.length} on record</span></div>
+      </div>
+      <div class="gm-ins-section">
+        <div class="gm-ins-title">Who is working here</div>
+        ${roster.rows.map(careerRowHtml).join('')}
+        ${corruptLine}
+      </div>`;
+}
+
+/** One-line Overview presence: the pocket's trades at a glance, rendered only when ready. */
+export function careersOverviewLineHtml(state, sectorId) {
+  const roster = careersForSector(state, sectorId);
+  if (roster.status !== 'ready' || !roster.rows.length) return '';
+  const trades = [];
+  for (const row of roster.rows) {
+    if (!trades.includes(row.role)) trades.push(row.role);
+  }
+  const sectorLabel = entityLabel('sector:' + roster.sectorId);
+  const door = sectorLabel
+    ? entitySpanHtml('sector:' + roster.sectorId, careerEscapeHtml(sectorLabel))
+    : careerEscapeHtml(roster.sectorId);
+  return `
+      <div class="gm-ins-section">
+        <div class="gm-ins-title">Working this pocket</div>
+        <div class="gm-career__place">${door} · ${careerEscapeHtml(trades.join(' · '))}</div>
+        <div class="gm-ins-note">${counted(roster.rows.length, 'career', 'careers')} on record — the Careers tab lists role, place and each worker.</div>
+      </div>`;
+}
+
 export const CHART_LAYERS = Object.freeze([
   defineLayer({
     id: 'terrain',
@@ -845,6 +1411,219 @@ export const CHART_LAYERS = Object.freeze([
           current: false,
         }));
       });
+      return out;
+    },
+  }),
+  // Ported marks (fh2-d-chart-port-markers-b): unique-wreck bearings and the two
+  // hidden caches are search rings that resolve to a fixed point, drawn with the
+  // terrain like the rumours above. Trade and careers are sector-scale reads: they
+  // ride the table as zoom-gated overlays at the system band only (the galaxy/system
+  // framing), and leave the chart as you zoom to mid and local.
+  defineLayer({
+    id: 'unique-wrecks',
+    label: 'Unique wrecks',
+    meaning: 'Named wrecks you have heard of: an amber search ring until your scanner fixes the hull.',
+    minBand: 'system',
+    kinds: ['unique-wreck'],
+    legend: [
+      { markKind: 'unique-wreck', label: 'Unique wreck', meaning: 'A named wreck bearing — search the ring and pulse the scanner; once fixed, set a course to it.', svg: svgMark('<path d="M4 15l7-8 9 3-4 8-7 1z"/><path d="M9 11l3 3"/>') },
+    ],
+    marks(model, band, _camera, opts) {
+      const state = opts.state || null;
+      if (!state) return [];
+      const sectorId = opts.sectorId != null ? opts.sectorId : ((model && model.sectorId) || null);
+      const bounds = opts.bounds || null;
+      const out = [];
+      for (const readout of uniqueWreckMapReadouts(state, sectorId)) {
+        const pos = readout.fixedPos || readout.center;
+        const radius = readout.fixedPos ? 0 : readout.radius;
+        if (!inBounds(pos.x, pos.z, radius, bounds)) continue;
+        out.push(makeMark(this, 'unique-wreck', {
+          kind: 'unique-wreck',
+          featureId: `unique-wreck:${readout.wreckId}`,
+          x: pos.x,
+          z: pos.z,
+          radius,
+          name: readout.name,
+          label: readout.name,
+          showLabel: !!readout.fixedPos,
+          sectorId: readout.sectorId,
+        }));
+      }
+      return out;
+    },
+  }),
+  defineLayer({
+    id: 'pallas-cache',
+    label: 'Black-Wake cache',
+    meaning: 'The sealed weapons cache a pirate-wreck manifest points to: search the patch, fix it, then choose its fate.',
+    minBand: 'system',
+    kinds: ['pallas-cache'],
+    legend: [
+      { markKind: 'pallas-cache', label: 'Black-Wake weapons cache', meaning: 'A manifest fragment narrowed the cache to this ring — fly it and pulse the scanner. Once fixed, set a return course.', svg: svgMark('<rect x="4" y="9" width="16" height="10" rx="1.5"/><path d="M4 13h16M12 9v4"/>') },
+    ],
+    marks(model, band, _camera, opts) {
+      const state = opts.state || null;
+      if (!state) return [];
+      const sectorId = opts.sectorId != null ? opts.sectorId : ((model && model.sectorId) || null);
+      const bounds = opts.bounds || null;
+      const out = [];
+      for (const readout of pallasHiddenCacheMapReadouts(state, sectorId)) {
+        const pos = readout.fixedPos || readout.center;
+        if (!inBounds(pos.x, pos.z, readout.radius, bounds)) continue;
+        out.push(makeMark(this, 'pallas-cache', {
+          kind: 'pallas-cache',
+          featureId: `pallas-cache:${readout.cacheRecordId}`,
+          x: pos.x,
+          z: pos.z,
+          radius: readout.radius,
+          name: readout.name,
+          label: readout.name,
+          showLabel: !!readout.fixedPos,
+          sectorId: readout.sectorId,
+        }));
+      }
+      return out;
+    },
+  }),
+  defineLayer({
+    id: 'vesta-cache',
+    label: 'Shift-End cache',
+    meaning: 'The sealed ore mass the Slag-Choir relay points to: search the residue patch, fix it, then keep, file or take it.',
+    minBand: 'system',
+    kinds: ['vesta-cache'],
+    legend: [
+      { markKind: 'vesta-cache', label: 'Shift-End ore cache', meaning: 'Ore residue narrowed the sealed cache to this ring — fly it and pulse the scanner. Once fixed, set a return course.', svg: svgMark('<rect x="4" y="9" width="16" height="10" rx="1.5"/><path d="M4 13h16M12 9v4"/>') },
+    ],
+    marks(model, band, _camera, opts) {
+      const state = opts.state || null;
+      if (!state) return [];
+      const sectorId = opts.sectorId != null ? opts.sectorId : ((model && model.sectorId) || null);
+      const bounds = opts.bounds || null;
+      const out = [];
+      for (const readout of vestaOreCacheMapReadouts(state, sectorId)) {
+        const pos = readout.fixedPos || readout.center;
+        if (!inBounds(pos.x, pos.z, readout.radius, bounds)) continue;
+        out.push(makeMark(this, 'vesta-cache', {
+          kind: 'vesta-cache',
+          featureId: `vesta-cache:${readout.cacheRecordId}`,
+          x: pos.x,
+          z: pos.z,
+          radius: readout.radius,
+          name: readout.name,
+          label: readout.name,
+          showLabel: !!readout.fixedPos,
+          sectorId: readout.sectorId,
+        }));
+      }
+      return out;
+    },
+  }),
+  defineLayer({
+    id: 'trade',
+    label: 'Trade',
+    meaning: 'What your market memory knows: the best known buy and sell places for the selected good, and the best margin between them. System band only.',
+    minBand: 'system',
+    onlyBand: 'system',
+    kinds: ['trade-sector', 'trade-arrow'],
+    legend: [
+      { markKind: 'trade-sector', label: 'Trade sector', meaning: 'Best known prices in this sector from your memory — buy low here, sell high there. Prices move; old quotes fade.', svg: svgMark('<path d="M4 17h16M8 17V9m8 8V5"/>') },
+      { markKind: 'trade-arrow', label: 'Best margin', meaning: 'The best known run for the selected good: buy at the tail, sell at the head, margin per unit labelled.', svg: svgMark('<path d="M4 19 L17 6M11 5h6v6"/>') },
+    ],
+    marks(model, band, _camera, opts) {
+      const state = opts.state || null;
+      if (!state) return [];
+      const commodityId = opts.commodityId || opts.selectedCommodity || opts.commodity || null;
+      if (!commodityId) return [];
+      const sectors = Array.isArray(opts.sectors) && opts.sectors.length ? opts.sectors : SECTORS;
+      const byId = new Map();
+      for (const sector of sectors) if (sector && sector.id) byId.set(String(sector.id), sector);
+      const { bySector, arrow } = sectorTradeRead(state, commodityId, sectors);
+      const bounds = opts.bounds || null;
+      const centreOf = (sectorId) => {
+        const record = byId.get(String(sectorId));
+        return record ? sectorGlobalOrigin(sectorId) : null;
+      };
+      const price = (value) => (value == null ? '—' : Number(value).toLocaleString('en-US'));
+      const out = [];
+      for (const [sectorId, row] of bySector) {
+        const centre = centreOf(sectorId);
+        if (!centre || !inBounds(centre.x, centre.z, 0, bounds)) continue;
+        const record = byId.get(String(sectorId));
+        const name = (record && record.name) || String(sectorId);
+        const trend = row.trend ? ` · ${row.trend}` : '';
+        out.push(makeMark(this, 'trade-sector', {
+          kind: 'trade-sector',
+          featureId: `trade-sector:${sectorId}:${commodityId}`,
+          x: centre.x,
+          z: centre.z,
+          radius: 0,
+          name,
+          label: `${name} · buy ${price(row.buy)} · sell ${price(row.sell)}${trend}`,
+          sectorId,
+        }));
+      }
+      if (arrow) {
+        const a = centreOf(arrow.from);
+        const b = centreOf(arrow.to);
+        if (a && b) {
+          const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+          if (inBounds(mid.x, mid.z, 0, bounds)) {
+            const label = `+${price(arrow.margin)} cr each`;
+            out.push(makeMark(this, 'trade-arrow', {
+              kind: 'trade-arrow',
+              featureId: `trade-arrow:${arrow.from}:${arrow.to}:${commodityId}`,
+              x: mid.x,
+              z: mid.z,
+              radius: 0,
+              name: label,
+              label,
+              showLabel: true,
+              sectorId: arrow.from,
+              fromSectorId: arrow.from,
+              toSectorId: arrow.to,
+            }));
+          }
+        }
+      }
+      return out;
+    },
+  }),
+  defineLayer({
+    id: 'careers',
+    label: 'Careers',
+    meaning: 'Who is working this pocket: miners, haulers, salvors and patrols on the job, hull by hull. System band only.',
+    minBand: 'system',
+    onlyBand: 'system',
+    kinds: ['career'],
+    legend: [
+      { markKind: 'career', label: 'Working hull', meaning: 'A ship at work in this pocket — its trade and what it is doing ride the mark. The Careers tab lists them all.', svg: svgMark('<path d="M12 3l3 6-3 12-3-12z"/><path d="M9 9h6"/>') },
+    ],
+    marks(model, band, _camera, opts) {
+      const state = opts.state || null;
+      if (!state) return [];
+      const sectorId = opts.sectorId != null ? opts.sectorId
+        : ((model && model.sectorId) || (state.world && state.world.currentSectorId) || null);
+      if (!sectorId) return [];
+      const roster = careersForSector(state, sectorId);
+      if (roster.status !== 'ready') return [];
+      const bounds = opts.bounds || null;
+      const out = [];
+      for (const row of roster.rows) {
+        if (!row.pos) continue;
+        if (!inBounds(row.pos.x, row.pos.z, 0, bounds)) continue;
+        const who = row.workerName ? `${row.role} · ${row.workerName}` : row.role;
+        out.push(makeMark(this, 'career', {
+          kind: 'career',
+          featureId: `career:${row.jobId}`,
+          x: row.pos.x,
+          z: row.pos.z,
+          radius: 0,
+          name: row.workerName || row.role,
+          label: row.phasePhrase ? `${who} · ${row.phasePhrase}` : who,
+          sectorId,
+        }));
+      }
       return out;
     },
   }),
