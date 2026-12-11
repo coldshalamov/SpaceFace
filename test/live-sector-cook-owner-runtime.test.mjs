@@ -16,6 +16,7 @@ import { clearStaleFlightStockReserve, isAdventureEntryGate, isFirstFlightCookEn
 import { createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
 import { adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY } from '../src/runtime/adventureTrafficRecipes.js';
+import { heliosArrivalFraming } from '../src/runtime/adventureArrival.js';
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
 import * as lifecycleHelpers from '../src/core/sectorEnterDefer.js';
 import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
@@ -912,6 +913,7 @@ function fixture(providers = [], overrides = {}) {
     _buildRunFlightReserve: async () => null };
   const noop = () => {};
   const values = { ...lifecycleHelpers, openingLoadPolicy, state, clearStaleFlightStockReserve, isAdventureEntryGate,
+    heliosArrivalFraming, POST_PROCESS_ROUTE: { GRAPH: 'renderGraph' },
     adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY, representativeCombatActorRecipe,
     representativeCombatRecipeForEntity, observePipelineAdmission, createFoundrySet, isFoundrySetEntry,
     isMobileRenderContext: () => false,

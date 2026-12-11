@@ -214,9 +214,13 @@ test('GPU-stage loading builds the on-table 47-A spindle, not the far wreck', ()
   assert.equal(isEntityRenderRelevant(nearbyWreck, loading), false);
 });
 
-test('uncompiled ordinary roots are held; protected roots still submit', () => {
-  assert.equal(shouldSubmitEntityMesh({ pipelinesPending: true }), false);
+test('pending ordinary roots are held off the live glass; protected roots still submit', () => {
+  // The pending latch no longer hides a root in this helper (entity-mesh-visibility's live
+  // contract: pending work does not hide an on-glass root); the camera glass owns the hold.
+  assert.equal(shouldSubmitEntityMesh({ pipelinesPending: true, onLiveGlass: true }), true);
+  assert.equal(shouldSubmitEntityMesh({ pipelinesPending: true, onLiveGlass: false }), false);
   assert.equal(shouldSubmitEntityMesh({ isPlayer: true, pipelinesPending: true }), true);
+  assert.equal(shouldSubmitEntityMesh({ isPlayer: true, hidden: true }), true);
 });
 
 test('GPU residency recooks the live scene with a real present after maps land', async () => {
@@ -348,9 +352,9 @@ test('admission queues compiles during loading and retries the starting sector a
   assert.match(renderer, /Include count-0 and drawRange-0 effect layers/,
     'the opening cook still walks the count-0 and drawRange-0 effect layers (comment reworded from "effect drawables")');
   assert.match(renderer, /restLiveFlightEffectsAfterCook/);
-  const bloom = await readFile(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
-  assert.match(bloom, /unstampedVisible/);
-  assert.match(bloom, /spacefaceGpuResident/);
+  // The GPU-residency stamp lives on the residency owner now, not the deleted bloom route.
+  const residency = await readFile(new URL('../src/render/residencyManager.js', import.meta.url), 'utf8');
+  assert.match(residency, /spacefaceGpuResident/);
   assert.doesNotMatch(renderer, /SF_LiveSectorShadowDepthAdmission/);
   // (/compileAsteroid/ pinned a local variable removed 2026-10-02 (834c18df0b); the asteroid pool wiring is
   // asserted by the identifiers that follow.)
