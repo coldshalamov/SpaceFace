@@ -337,16 +337,16 @@ test('static: applyRendererSize uses one resolution-owned scale and is used at b
   );
 });
 
-test('static: settings:changed re-applies size for resolution / renderGraph / section-wide', () => {
+test('static: settings:changed re-applies size for resolution / renderGraph / pixelRatioCap / section-wide', () => {
   const handler = extractSettingsChangedHandler(rendererSource);
   assert.match(handler, /section\s*!==\s*['"]video['"]/, 'handler scopes to video section');
-  // New rule (the resolution-driven buffer policy): the keys that reshape the drawing buffer are
-  // `resolution` and `renderGraph`, plus the section-wide key==null. renderScale/pixelRatioCap no
-  // longer drive the buffer, so they correctly do not appear here.
+  // New rule (fh2-fix-brightness-and-pixel-ratio-live): the keys that reshape the drawing buffer are
+  // `resolution`, `renderGraph` and `pixelRatioCap` (a hardware preset that only moves the cap must
+  // resize at once, not on relaunch), plus the section-wide key==null. renderScale does not appear.
   assert.match(
     handler,
-    /p\.key\s*===\s*['"]resolution['"]\s*\|\|\s*p\.key\s*===\s*['"]renderGraph['"]\s*\|\|\s*p\.key\s*==\s*null\)\s*this\.onResize\s*\(\s*\)/,
-    'resolution, renderGraph and key==null must be the resize triggers',
+    /p\.key\s*===\s*['"]resolution['"]\s*\|\|\s*p\.key\s*===\s*['"]renderGraph['"]\s*\|\|\s*p\.key\s*===\s*['"]pixelRatioCap['"]\s*\|\|\s*p\.key\s*==\s*null\)\s*this\.onResize\s*\(\s*\)/,
+    'resolution, renderGraph, pixelRatioCap and key==null must be the resize triggers',
   );
 });
 
@@ -567,8 +567,8 @@ test('static: section-wide video change (key==null) covers size and shadows flag
   );
   assert.match(
     handler,
-    /p\.key\s*===\s*['"]resolution['"]\s*\|\|\s*p\.key\s*===\s*['"]renderGraph['"]\s*\|\|\s*p\.key\s*==\s*null\)\s*this\.onResize\s*\(\s*\)/,
-    'key==null must refresh draw buffer (the resize triggers are resolution/renderGraph/key==null)',
+    /p\.key\s*===\s*['"]resolution['"]\s*\|\|\s*p\.key\s*===\s*['"]renderGraph['"]\s*\|\|\s*p\.key\s*===\s*['"]pixelRatioCap['"]\s*\|\|\s*p\.key\s*==\s*null\)\s*this\.onResize\s*\(\s*\)/,
+    'key==null must refresh draw buffer (the resize triggers are resolution/renderGraph/pixelRatioCap/key==null)',
   );
   // Product truth: key==null must also hit the key-light ensure seam (same as shadows key).
   const sectionWideEnsuresKey =

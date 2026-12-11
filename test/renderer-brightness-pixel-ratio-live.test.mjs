@@ -16,9 +16,10 @@ test('moving Brightness to 150% pushes exposure 1.5 through the post-options syn
       settings: { video: { qualityPreset: 'medium', brightness: 1 } },
       render: { gpu: { tier: 'discrete' } },
     },
-    bloom: { setOptions: (opts) => pushes.push(opts) },
+    // The live post route: _syncPostOptions pushes the brightness-adjusted exposure to the
+    // render graph (and mirrors it onto renderer.toneMappingExposure for the fallback path).
+    _renderGraph: { setOptions: (opts) => pushes.push(opts) },
     renderer: {},
-    _renderGraph: null,
     _sectorPost: null,
   });
 
