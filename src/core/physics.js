@@ -12,6 +12,7 @@ import { reconcileMachineryBeforePhysics } from './machineryPresentation.js';
 import { reconcileLatchBeforePhysics } from './latchNineMaterialization.js';
 import { resolveDockRange } from './dockRange.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
+import { entityIndexMarked, entityIndexVersion } from './entityIndexRead.js';
 import { simCoreFlag } from './simCoreFlags.js';
 // Physics system: integrate positions, rebuild the spatial hash, broad-phase + circle/circle
 // collision with response, swept projectile tests. Runs as steps 5-7 of the sim spine (§2.3).
@@ -468,7 +469,7 @@ export const physics = {
     const layers = knownLayers || spatialHashLayersFromState(state);
     gate.lastSyncTick = state && Number.isInteger(state.tick) ? state.tick : 0;
     gate.staticVersion = layers && Number.isFinite(layers.staticVersion) ? layers.staticVersion : 0;
-    const indexVersion = entityIndexGateVersion(state);
+    const indexVersion = entityIndexVersion(state);
     if (indexVersion != null) gate.indexVersion = indexVersion;
     gate.members = hash && hash._dynamicMembers ? hash._dynamicMembers.size : 0;
     gate.mix = knownMix !== null
@@ -1689,7 +1690,7 @@ export const physics = {
   _syncProjectileBroadphase(state) {
     const index = state && state.entityIndex;
     const list = index?.collidables || state.entityList || [];
-    const version = index && index.__spacefaceEntityIndexV1 ? (index.classifiableVersion | 0) : -1;
+    const version = entityIndexMarked(index) ? (index.classifiableVersion | 0) : -1;
     // Hull padding is a pure function of the classified collider roster (which entities own
     // proxy manifests and how much larger each proxy is than entity.radius). Membership
     // changes move classifiableVersion/length; a same-life manifest, body revision or proxy
@@ -2207,7 +2208,7 @@ export function spatialHashLayersFromState(state) {
     };
   }
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready &&
+  if (entityIndexMarked(index) && index.ready &&
     Array.isArray(index.spatialStatics) && Array.isArray(index.spatialDynamics)) {
     return {
       statics: index.spatialStatics,
@@ -2238,13 +2239,6 @@ function spatialHashGateFor(state) {
     SPATIAL_HASH_GATE.set(state, gate);
   }
   return gate;
-}
-
-function entityIndexGateVersion(state) {
-  const index = state && state.entityIndex;
-  return index && index.__spacefaceEntityIndexV1 && Number.isFinite(index.version)
-    ? index.version
-    : null;
 }
 
 /**
@@ -2297,7 +2291,7 @@ function checkDynamicSpatialHashGate(state) {
   const staticVersion = Number.isFinite(layers.staticVersion) ? layers.staticVersion : 0;
   if (staticVersion !== gate.staticVersion) return out;
   // Spawn/despawn/index rebuild: sanctioned membership moves bump the index version.
-  const indexVersion = entityIndexGateVersion(state);
+  const indexVersion = entityIndexVersion(state);
   if (indexVersion != null && indexVersion !== gate.indexVersion) return out;
   const members = hash._dynamicMembers ? hash._dynamicMembers.size : 0;
   if (members !== gate.members) return out;
@@ -2436,7 +2430,7 @@ function sectorFenceDeltaV(b, e, dt, out) {
 
 function physicsMovableEntities(state) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.movables) return index.movables;
+  if (entityIndexMarked(index) && index.movables) return index.movables;
   return (state && state.entityList) || [];
 }
 
