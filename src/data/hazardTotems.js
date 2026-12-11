@@ -237,6 +237,17 @@ export const HAZARD_TOTEM_KINDS = Object.freeze({
   shield_bell: SHIELD_BELL,
 });
 
+// Unordered pairs share one effect regardless of which body the pilot tows.
+export const HAZARD_TOTEM_COMBOS = Object.freeze([
+  Object.freeze({ kinds: Object.freeze(['radiation', 'shield_bell']), name: 'Sterile Burn', joinR: 144, periodS: 1.5, damage: 48 }),
+  Object.freeze({ kinds: Object.freeze(['arc', 'shield_bell']), name: 'Storm Bubble', joinR: 144, periodS: 1.5, damage: 110 }),
+]);
+
+export function comboForPair(a, b) {
+  return HAZARD_TOTEM_COMBOS.find((row) => (row.kinds[0] === a && row.kinds[1] === b)
+    || (row.kinds[0] === b && row.kinds[1] === a)) || null;
+}
+
 export function hazardTotemKind(kindId) {
   return (typeof kindId === 'string' && HAZARD_TOTEM_KINDS[kindId]) || null;
 }

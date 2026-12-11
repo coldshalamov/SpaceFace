@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { comboForPair } from '../src/data/hazardTotems.js';
+import { totemsOverlap } from '../src/systems/hazardTotems.js';
+import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
+import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { steer, DT } from './helpers/foundryHallRuntime.mjs';
+
+test('totem pairs are unordered and join at their defined radius', () => {
+  const row = comboForPair('shield_bell', 'radiation');
+  assert.equal(row.name, 'Sterile Burn');
+  assert.equal(comboForPair('radiation', 'shield_bell'), row);
+  assert.equal(comboForPair('arc', 'shield_bell').name, 'Storm Bubble');
+  assert.equal(comboForPair('fire', 'shield_bell'), null);
+  assert.equal(totemsOverlap({ pos: { x: 0, z: 0 } }, { pos: { x: row.joinR, z: 0 } }, row.joinR), true);
+  assert.equal(totemsOverlap({ pos: { x: 0, z: 0 } }, { pos: { x: row.joinR + 1, z: 0 } }, row.joinR), false);
+});
+
+test('the real Line tows the booked source into the bell and credits its joint dose', async (t) => {
+  const table = getNodeSystemFactoryTable({ tacticalAI: true });
+  const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 11,
+    systemLookup: table, slots: { aiSlot: table.get('aiSlot'), flightSlot: table.get('flightSlot'), aiBackend: 'sg06-tactical' } });
+  t.after(() => runtime.dispose());
+  const { state, bus } = runtime;
+  state.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  state.input.actions = {};
+  const input = runtime.getSystem('input');
+  if (input) input.update = () => {};
+  const player = runtime.spawn(makeShipEntitySpec('ship_hornet', { isPlayer: true, player: state.player,
+    pos: { x: 0, z: 0 }, factionId: 'faction_free' }));
+  state.playerId = player.id;
+  assert.equal(await runtime.getSystem('physics').prepareBackend(state, { reset: true }), true);
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: SWARM_RULESET, seed: 11, arenaId: 'lagrange_crucible', startWave: 1 });
+  bus.emit('run:loadoutReady', {});
+  for (let i = 0; i < 600 && state.run?.phase !== 'active'; i++) {
+    if (state.run?.phase === 'draft') bus.emit('run:draftResolved', {});
+    if (state.run?.phase === 'wave_intro') bus.emit('run:waveIntroComplete', {});
+    runtime.step(DT);
+  }
+  assert.equal(state.run?.phase, 'active');
+  const source = state.entityList.find((e) => e.data?.hazardTotem === 'radiation');
+  const bell = state.entityList.find((e) => e.data?.hazardTotem === 'shield_bell');
+  assert.ok(source && bell);
+  const damage = [];
+  bus.on('combat:damage', (p) => { if (p.origin?.kind === 'hazard_combo') damage.push(p); });
+  let joined = false;
+  state.input.tetherMode = 'cursor';
+  state.input.aimIntentActive = true;
+  const doses = [];
+  bus.on('hazard:doseTick', (p) => { if (p.combo === 'Sterile Burn') doses.push(p); });
+  for (let i = 0; i < 1200 && !state.player.tether?.active; i++) {
+    const dx = source.pos.x - player.pos.x, dz = source.pos.z - player.pos.z;
+    if (Math.hypot(dx, dz) > 130) steer(state, player, dx, dz);
+    else { state.input.moveX = 0; state.input.moveZ = 0; }
+    state.input.aimWorld = { x: source.pos.x, z: source.pos.z };
+    state.input.actions.tetherFire = i % 30 === 0;
+    runtime.step(DT);
+    state.input.actions.tetherFire = false;
+  }
+  assert.equal(state.player.tether?.targetId, source.id, 'the Line caught the booked source');
+  for (let i = 0; i < 2400 && !joined; i++) {
+    steer(state, player, bell.pos.x - source.pos.x, bell.pos.z - source.pos.z);
+    runtime.step(DT);
+    joined = doses.length > 0;
+  }
+  assert.ok(joined, 'towing the source into the bell starts the joint pulse');
+  const enemy = runtime.spawn({ type: 'drone', team: 1, pos: { x: bell.pos.x + 25, z: bell.pos.z },
+    vel: { x: 0, z: 0 }, radius: 8, mass: 25, hull: 5000, hullMax: 5000,
+    shield: 0, shieldMax: 0, data: { ai: { huntPlayer: true } } });
+  state.input.moveX = 0; state.input.moveZ = 0;
+  for (let i = 0; i < 100 && !damage.some((hit) => hit.targetId === enemy.id); i++) runtime.step(DT);
+  assert.ok(damage.some((hit) => hit.targetId === enemy.id && hit.attackerId === player.id),
+    'the ordinary combat route credits the dose to the pilot');
+});

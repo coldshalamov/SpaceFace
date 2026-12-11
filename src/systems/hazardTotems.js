@@ -52,6 +52,7 @@ import {
   HAZARD_SPOTS_BY_ARENA,
   HAZARD_SPOTS_BY_SITE,
   HAZARD_TOTEM_TAG,
+  comboForPair,
   hazardTotemKind,
 } from '../data/hazardTotems.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
@@ -313,6 +314,14 @@ export function walkHazardFire(candidates, lineage, { tick = 0 } = {}) {
   return { hits, suppressed: [] };
 }
 
+/** Whether two positions are close enough to join. */
+export function totemsOverlap(a, b, joinR) {
+  if (!a?.pos || !b?.pos || !Number.isFinite(joinR) || joinR <= 0) return false;
+  const dx = a.pos.x - b.pos.x;
+  const dz = a.pos.z - b.pos.z;
+  return dx * dx + dz * dz <= joinR * joinR;
+}
+
 // ---- the director -----------------------------------------------------------------------------
 
 /**
@@ -323,6 +332,7 @@ export function createHazardTotemDirector(ctx) {
   const state = ctx && ctx.state;
   const bus = ctx && ctx.bus;
   let coils = [];          // { entity, spotId, kind, mode, nextAt, hotUntil, latched }
+  const combos = new Map();
   let hall = null;
   let serial = 0;
   let unsubs = [];
@@ -339,6 +349,7 @@ export function createHazardTotemDirector(ctx) {
   }
 
   function release() {
+    combos.clear();
     const remove = ctx && ctx.helpers && ctx.helpers.removeEntity;
     for (const rec of coils) {
       clearFireWake(rec);
@@ -431,6 +442,48 @@ export function createHazardTotemDirector(ctx) {
     return state.mode === 'flight' && (hall?.siteId
       ? run?.kind !== 'survival'
       : !!run && (run.phase === 'active' || run.phase === 'cleanup'));
+  }
+
+  function updateCombos(now) {
+    // Retain a started pair until its bodies separate; a new pair needs the pilot's line.
+    for (const [key, combo] of combos) {
+      if (!liveCoil(combo.a) || !liveCoil(combo.b)
+        || !totemsOverlap(combo.a.entity, combo.b.entity, combo.row.joinR)) combos.delete(key);
+    }
+    for (let i = 0; i < coils.length && combos.size < 2; i++) {
+      const a = coils[i];
+      if (!liveCoil(a)) continue;
+      for (let j = i + 1; j < coils.length && combos.size < 2; j++) {
+        const b = coils[j];
+        const row = comboForPair(a.kind.id, b.kind.id);
+        if (!row || !liveCoil(b) || !totemsOverlap(a.entity, b.entity, row.joinR)) continue;
+        const key = [String(a.entity.id), String(b.entity.id)].sort().join(':');
+        if (!combos.has(key) && (heldByPilot(a.entity.id) || heldByPilot(b.entity.id))) {
+          combos.set(key, { a, b, row, nextAt: now });
+        }
+      }
+    }
+    for (const combo of combos.values()) {
+      if (now < combo.nextAt) continue;
+      combo.nextAt = now + combo.row.periodS;
+      const bell = combo.a.kind.effect === 'shield_bubble' ? combo.a : combo.b;
+      const source = bell === combo.a ? combo.b : combo.a;
+      const origin = { x: bell.entity.pos.x, z: bell.entity.pos.z };
+      const reach = bell.shield?.panel?.h || bell.kind.dormant.reachWu;
+      const hits = [];
+      for (const candidate of hazardTargetCandidates(state, origin, reach, scratch)) {
+        const body = candidate.entity;
+        const amount = combo.row.damage * (isHazardBossBody(body) ? source.kind.bossShare : 1);
+        const packet = scalarHitToDamagePacket({ damage: amount, damageType: 'energy', pos: body.pos,
+          source: { kind: 'hazard_combo', coilId: source.entity.id, combo: combo.row.name } });
+        const result = getCombatKernel(ctx).routeDamage({ attackerId: state.playerId, targetId: body.id, packet,
+          origin: { kind: 'hazard_combo', id: source.entity.id } });
+        hits.push({ id: body.id, x: body.pos.x, z: body.pos.z, dose: amount,
+          applied: Number.isFinite(result?.totalApplied) ? result.totalApplied : 0 });
+      }
+      emit(HAZARD_DOSE_EVENT, { coilId: source.entity.id, kind: source.kind.id, charged: true,
+        atSim: now, tick: state.tick | 0, origin, reachWu: reach, hits, combo: combo.row.name });
+    }
   }
 
   function emitFireWake(rec, tick = state.tick | 0) {
@@ -866,6 +919,7 @@ export function createHazardTotemDirector(ctx) {
         unsubs.push(bus.on('adventureArenaSite:entered', onSiteEntered));
         unsubs.push(bus.on('sector:exit', () => { if (hall?.siteId) release(); }));
         unsubs.push(bus.on('save:loaded', () => {
+          combos.clear();
           if (hall?.siteId) { for (const rec of coils) closeBell(rec); coils = []; hall = null; }
           const activeId = state.world?.adventureArenaSites?.activeSiteId;
           const site = ADVENTURE_ARENA_SITES.find((row) => row.sectorId === state.world?.currentSectorId
@@ -923,6 +977,7 @@ export function createHazardTotemDirector(ctx) {
         rec.nextAt = discharge(rec, now, charged) ? now + tune.periodS : now + kind.idleRecheckS;
       }
       syncBellBlocking();
+      if (live) updateCombos(now);
       if (live) maybeHint(now);
     },
 
@@ -932,12 +987,14 @@ export function createHazardTotemDirector(ctx) {
       for (const rec of coils) if (rec.mode === 'charged') setHum(rec, false);
       for (const rec of coils) { clearFireWake(rec); closeBell(rec); }
       coils = [];
+      combos.clear();
       hall = null;
     },
 
     diagnostics() {
       return {
         serial,
+        combos: Array.from(combos.values(), (combo) => combo.row.name),
         coils: coils.map((rec) => ({
           id: rec.entity && rec.entity.id,
           spot: rec.spotId,
