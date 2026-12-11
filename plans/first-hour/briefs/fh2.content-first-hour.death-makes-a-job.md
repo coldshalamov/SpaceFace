@@ -11,3 +11,5 @@
 - **Budget:** 60 minutes. **Seat:** lane
 - **Depends on:** fh2-content-first-hour-adventure-five-beats, fh2-content-first-hour-black-line-tug
 - **Wave:** 4
+
+- 12-11 sim manager: the actual death subscription and existing cargo-loss recovery are in missionObjectiveOps.js and missions.js, both under active edits; integrate there after those writers finish to avoid competing handlers.

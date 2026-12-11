@@ -4827,8 +4827,7 @@
     "budgetMin": 60,
     "wave": 4,
     "playerValue": 3,
-    "risk": 3,
-    "claim": "CX-codex-manager-sim"
+    "risk": 3
   },
   {
     "id": "fh2-content-first-hour-death-salvor-race",
