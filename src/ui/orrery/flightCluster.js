@@ -223,7 +223,7 @@ const CSS = `
 /* fh2-u-plate-orbit D7: the orbit held-count beside the TK recharge pip — one 12 px neon
    gear tick per orbiting plate, filled from the foot by that plate's hull fraction. Empty
    (nothing held) the row does not exist on screen. */
-.orr-cluster__orbitpips { position:absolute; left:50%; top:50%; transform:translate(18px, 25px); display:flex; gap:3px; pointer-events:none; }
+.orr-cluster__orbitpips { position:absolute; left:50%; top:50%; transform:translate(-50%, -42px); display:flex; gap:3px; pointer-events:none; }
 .orr-cluster__orbitpips i { display:block; width:5px; height:12px; border:1px solid rgb(125 249 255 / .45);
   background:linear-gradient(to top, #7df9ff var(--pip-fill, 100%), rgb(125 249 255 / .14) 0); }
 /* S12 — the two-slot Swarm perk loadout. Alternate identical animations to replay a pulse
