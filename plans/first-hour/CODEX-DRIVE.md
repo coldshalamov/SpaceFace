@@ -6,6 +6,37 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 18:10: EVENING RUN. OWNER: "use 6.1 terra in codex, and ember to finish all the plans starting with the
+  perf work".** The checkpoint shipped to the web at 2e4c883e039. The 16:00 cutoff and the checkpoint bank lists
+  below are void; the pool is now **every open job** in `fh2-status.mjs --json`.
+  - **Seats.** Code builds run on `terra` (gpt-6.1-terra), never `codex` (sol). Ember runs on `ember11b` first, then
+    `muse11`; run.mjs fails over between Ember routes by itself. Ember takes tier 1-2 jobs (screens, copy, assets,
+    docs, tests, deletes of unreachable code); terra takes tier 3 and anything in the sim or render core.
+    Refutations for tier 3 go to `terra` with a packet whose first line after the title says
+    `READ-ONLY: change no tracked file`.
+  - **Order: perf first.** Jobs with a `perfStage` (91 open: 54 sim, 35 render, 2 screens) go first, lowest
+    stage first, per the loop below. Non-perf managers run beside them only on jobs that share no file with any
+    open perf job; when perf is done, everyone takes the whole list.
+  - **Managers and lanes.**
+    - **P:** sim perf.
+    - **R:** render and screens perf.
+    - **S:** sim non-perf.
+    - **U:** screens, assets and render non-perf, Ember-heavy.
+    - Up to 3 builders per manager at once; never wait between jobs.
+  - **Lead calls on the two held jobs.**
+    - `fh2-perf-native-default` is open to Manager R. Follow its own brief's branch: run the GPU bench once, and
+      flip the default only if 1080 is within 11 ms.
+    - `fh2-engine-sim-a1-land-pr1365` is open to Manager P. Land it only if `node scripts/bench-sim-fight.mjs
+      --profile` shows the AI row at or below the old path; otherwise revert it and write the changed approach
+      into the brief. The jobs that depend on it wait for that answer.
+  - **Gates.**
+    - Sim jobs: `check:sim:quick` twice with the same hash. Moved replays are expected for ports; the lead
+      re-records goldens after each batch.
+    - Full boots only through game-lock, and only when a brief says to.
+  - **Stability.** A builder still running after its budget + 20 is killed by PID and its own hunks reverted.
+  - **Handoff.** A manager whose context is getting long writes one handoff line to `.devshots/codex-drive/log.md`
+    (jobs in flight, with their PIDs) and ends; the lead starts a fresh one.
+
 - **12-10 17:24: check:sim green at be4f3f094f1.** Goldens re-recorded.
 - **12-10 16:00: CUTOFF.** No new jobs start.
   - Fixes from the bug hunts and the wrap-up boots (the lead's sweep agent) continue until 17:15. Each must be small:
