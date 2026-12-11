@@ -321,12 +321,6 @@ export function createDamageRouter(context, statusService, options = {}) {
     const diffScale = (shieldOnly || structural || difficultyInvariantDisablePacket(packet))
       ? 1
       : difficultyDamageScale(state, input && input.attackerId, input && input.targetId);
-    if (diffScale !== 1) {
-      for (const channel of catalog.damageModel.channelOrder) {
-        packet.channels[channel] = (packet.channels[channel] || 0) * diffScale;
-      }
-      packet.heat = (packet.heat || 0) * diffScale;
-    }
     // SWARM-SURVIVE-1 — Easy's opening three rounds are the teaching room. The pilot's incoming
     // damage eases while a stranger learns the controls; the stake's own pressure contract
     // (fewer bodies) is untouched, and the hand fades to 1 by round four. Room furniture keeps
@@ -334,11 +328,15 @@ export function createDamageRouter(context, statusService, options = {}) {
     const newcomerScale = !shieldOnly && !structural && playerIsDamageTarget(state, target)
       ? swarmNewcomerIncomingScale(state, input && input.origin)
       : 1;
-    if (newcomerScale !== 1) {
+    // The first-run Swarm ramp rides inside diffScale for a live Swarm run. Both are
+    // newcomer incoming eases, so they must not multiply: where the Easy teaching grace
+    // applies, the stronger (lower) of the two scales wins, applied once.
+    const incomingScale = newcomerScale < 1 ? Math.min(diffScale, newcomerScale) : diffScale;
+    if (incomingScale !== 1) {
       for (const channel of catalog.damageModel.channelOrder) {
-        packet.channels[channel] = (packet.channels[channel] || 0) * newcomerScale;
+        packet.channels[channel] = (packet.channels[channel] || 0) * incomingScale;
       }
-      packet.heat = (packet.heat || 0) * newcomerScale;
+      packet.heat = (packet.heat || 0) * incomingScale;
     }
     const origin = input && input.origin || null;
     // THROW-01 grip grace: the body on the player's Line is the player's weapon (heldBodyGrip.js).

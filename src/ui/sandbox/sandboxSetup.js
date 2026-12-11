@@ -36,7 +36,7 @@ import { getCombatKernel } from '../../combat/kernel.js';
 import { mulberry32 } from '../../core/rng.js';
 import { validateCombatLabSetup } from '../../contracts/combatLabSetupSchema.js';
 import { SWARM_RULESET } from '../../data/swarmMode.js';
-import { loadCrucibleMeta } from '../../systems/survivalRecords.js';
+import { swarmRunsStarted } from '../crucibleLaunch.js';
 import { POWERED_CONVEYOR_RULESET } from '../../data/survivalMutators.js';
 import { normalizeSwarmStake, swarmStakeFor } from '../../data/swarmStakes.js';
 import { swarmThreatPurseMult } from '../../data/swarmThreats.js';
@@ -184,6 +184,15 @@ export function buildSandboxLaunchConfig(baseConfig = {}, overrides = {}) {
       // has no rulesets. Unknown values are dropped, so a bad string can never reach runSession.
       if (SURVIVAL_LAUNCH_RULESETS.has(overrides.survivalRuleset)) {
         out.survivalRuleset = overrides.survivalRuleset;
+      }
+      // New-pilot ramp stamp, read at BUILD time: requestCrucibleRun bumps runsStarted
+      // right after staging this config, before applySandboxSetup runs, so an apply-time
+      // "has started" read would see this launch's own bump and miss the first run.
+      // swarmRunsStarted (crucibleLaunch) is the one predicate: max of runsStarted,
+      // settled runs and history — an old save with no settled `runs` still counts.
+      if (out.survivalRuleset === SWARM_RULESET
+        && (overrides.newPilot === true || swarmRunsStarted() === 0)) {
+        out.newPilot = true;
       }
       // The swarm stake rides beside the setup the same way the ruleset does — it is a run
       // contract (purse + pressure + earn), not launch geometry, and unknown ids normalize
@@ -435,6 +444,9 @@ function gameNewOptionsForSandboxConfig(config) {
       // The boot rehearsal's marker must ride the serialized setup too — the worker lane never
       // reads this module's pendingConfig.
       bootRehearsal: config.bootRehearsal,
+      // Same for the new-pilot stamp: decided before the launch bump, carried so the
+      // worker lane reads the same answer the main thread staged.
+      newPilot: config.newPilot,
     });
   }
   // Sandbox writes belong to the simulation lane. In worker mode, carry the complete validated
@@ -1420,7 +1432,7 @@ export function applySandboxSetup(ctx, config) {
         ctx.bus.emit('run:beginRequested', {
           kind: 'survival',
           ruleset: launchRuleset,
-          newPilot: launchRuleset === SWARM_RULESET && loadCrucibleMeta().records.lifetime.runs === 0,
+          newPilot: launchRuleset === SWARM_RULESET && (cfg.newPilot === true || swarmRunsStarted() === 0),
           seed: setup.seed,
           arenaId: setup.arenaId,
           openingLesson: cfg.openingLesson === true,
