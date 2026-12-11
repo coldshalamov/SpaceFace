@@ -3,6 +3,7 @@
 import { FRONTIER_ZONES } from './frontierRegions/index.js';
 import { BOLUS_ZONES } from './theBolus.js';
 import { appendAuthoredZones, ZONE_CERES_THROUGHLINE } from './authoredPlaces.js';
+import { HELIOS_PRACTICE_YARD } from './heliosPracticeYard.js';
 import {
   userContentCandidates, claimUserContentId, acceptUserContent, rejectUserContent,
 } from './userContent.js';
@@ -101,6 +102,11 @@ const CORE_SECTOR_ZONES = {
     { id: 'zone_helios_claim', name: 'Sanctioned Claim', type: 'mining_belt', factionId: 'faction_scn',
       reason: 'A safe starter claim the Concord keeps clear so green pilots can learn to mine.',
       center: { x: 720, z: -260 }, radius: 420, threat: 0 },
+    // The practice yard's chart identity — geometry owned by heliosPracticeYard.js.
+    { id: HELIOS_PRACTICE_YARD.zoneId, name: HELIOS_PRACTICE_YARD.name, type: 'mining_belt',
+      factionId: HELIOS_PRACTICE_YARD.factionId, reason: HELIOS_PRACTICE_YARD.reason,
+      center: { ...HELIOS_PRACTICE_YARD.centerLocal }, radius: HELIOS_PRACTICE_YARD.radius,
+      threat: HELIOS_PRACTICE_YARD.threat },
     // Freight spine between Helios Station and Coalition — anchors convoy/trader economy beats.
     { id: 'zone_helios_freight', name: 'Helios Freight Spine', type: 'trade_lane', factionId: 'faction_mts',
       reason: 'Licensed bulk moves between Helios Station and the Coalition yard — the core economy\'s short hop.',

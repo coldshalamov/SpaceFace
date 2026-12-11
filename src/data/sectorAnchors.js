@@ -4,6 +4,7 @@
 
 import { FRONTIER_ANCHORS, FRONTIER_CORE_GATE_PATCHES } from './frontierRegions/index.js';
 import { PQ019_FACILITY_ANCHORS } from './heistFacilities.js';
+import { HELIOS_PRACTICE_YARD } from './heliosPracticeYard.js';
 import { BOLUS_ANCHORS } from './theBolus.js';
 
 const GATE_R = 0.82;
@@ -56,6 +57,8 @@ const CORE_SECTOR_ANCHORS = {
       { id: 'poi_helios_lane_pin', pos: { x: 215, z: -70 }, landmarkGlb: 'place_lane_pin', visualRadius: 10 },
       { id: 'poi_helios_tally', pos: { x: 120, z: 180 }, landmarkGlb: 'place_tally_post', visualRadius: 9 },
       { id: 'poi_helios_claim_mark', pos: { x: 636, z: -214 }, landmarkGlb: 'place_claim_mark', visualRadius: 5 },
+      // Practice Yard beacon — position owned by heliosPracticeYard.js.
+      { id: HELIOS_PRACTICE_YARD.poiId, pos: { ...HELIOS_PRACTICE_YARD.centerLocal }, landmarkGlb: 'place_lane_beacon', visualRadius: 10 },
       { id: 'poi_helios_locker', pos: { x: 772, z: -302 }, landmarkGlb: 'place_cold_locker', visualRadius: 11 },
       // FRAME-QA-4: Bay 7 used to float 170 wu off the hull, reading as a lit grey crate in the
       // void beside the berth. It now sits on the station's east spar tip (0.88R), so the cache

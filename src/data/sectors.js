@@ -623,6 +623,26 @@ const CORE_SECTORS = [
           body: 'A weigh-post on the braid\u2019s inner field where three lanes\u2019 worth of ore changes hands informally. The post\u2019s brass plate is worn to the grain; the tally marks are fresh every shift, and none of them are filed.',
         },
       },
+      {
+        // The Circuits Gate: the race board's start line on the Tethys bypass (the old
+        // racer's lane, west end). Flying into this ring opens the existing circuit board
+        // (raceBoard.js createRaceGateWatch, ticked by the flight HUD); the title menu
+        // Circuits door stays as the second way in. Inline sector-local pos, as above.
+        id: 'poi_tethys_race_gate',
+        type: 'beacon',
+        name: 'Circuits Gate',
+        pos: { x: -450, z: 980 },
+        landmarkGlb: 'place_lane_pin',
+        visualRadius: 12,
+        factionId: 'faction_mts',
+        chartNote: 'Race start gate on the bypass. Fly through the gate to open the circuit board.',
+        discoveryPlate: {
+          title: 'Circuits Gate',
+          body: 'A lane pin planted at the west end of the bypass, lamps sequenced like a start line. '
+            + 'The circuit board keeps its dates here: fly through the gate and the board opens — '
+            + 'same circuits, same ships, no detour through a menu.',
+        },
+      },
     ],
   },
   {

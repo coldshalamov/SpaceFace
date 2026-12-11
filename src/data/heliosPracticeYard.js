@@ -1,0 +1,92 @@
+// The Helios Practice Yard — authored placement for the free-throw yard beside the
+// starter seam. Pure data: the charted zone, the POI, the crusher and the throwable
+// rack all read their geometry from here, and src/systems/practiceYard.js owns the
+// spawn / crush / respawn behaviour. One anchor, never a second copy of the numbers.
+//
+// Site choice: south-east of the starter seam (720,-260) and ~800 WU south-east of
+// the opening seat (1280,-560) — a short hop on the corridor a new pilot already
+// flies, clear of the seam cluster (rim ~930 WU from centre), the Claim Cracker
+// mouth (720,-420), the memorial array and both stations. Sector-local coordinates
+// (Helios Prime's origin is (0,0), so local and global agree numerically today;
+// the global form is still derived once through the shared converter).
+
+import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
+
+export const HELIOS_PRACTICE_YARD_SECTOR_ID = 'sector_helios_prime';
+export const HELIOS_PRACTICE_YARD_ZONE_ID = 'zone_helios_practice_yard';
+export const HELIOS_PRACTICE_YARD_POI_ID = 'poi_helios_practice_yard';
+
+const CENTER_LOCAL = Object.freeze({ x: 1450, z: -1350 });
+
+export const HELIOS_PRACTICE_YARD = Object.freeze({
+  id: 'helios_practice_yard',
+  name: 'Practice Yard',
+  sectorId: HELIOS_PRACTICE_YARD_SECTOR_ID,
+  factionId: 'faction_scn',
+  zoneId: HELIOS_PRACTICE_YARD_ZONE_ID,
+  poiId: HELIOS_PRACTICE_YARD_POI_ID,
+  centerLocal: CENTER_LOCAL,
+  center: Object.freeze(sectorLocalToGlobalForSector(CENTER_LOCAL, HELIOS_PRACTICE_YARD_SECTOR_ID)),
+  radius: 280,
+  threat: 0,
+  reason: 'A Concord-kept yard south-east of the starter seam: free stones and crates '
+    + 'to latch, swing and throw, and a crusher that eats what you feed it. Nothing '
+    + 'here is priced, mined or for sale.',
+  // The yard materializes when a pilot is genuinely approaching (scope range), so a
+  // deterministic replay that never comes near pays nothing and spawns nothing.
+  materializeRadius: 700,
+  // A body fed to the crusher (or lost by violence / drift) is back on the rack
+  // this long after it goes.
+  respawnDelayS: 4,
+  // A released practice body found farther than this from the yard centre is
+  // recalled to the rack — the yard is bounded, the sector is not its bin.
+  recallRadius: 620,
+  crusher: Object.freeze({
+    id: 'helios_practice_crusher',
+    name: 'Practice Crusher',
+    placeId: 'place_crusher_module',
+    // East edge of the yard, mouth turned back across the rack so a throw crosses
+    // the whole yard. Rot aims +x along the mouth direction (toward the centre).
+    posLocal: Object.freeze({ x: 1600, z: -1390 }),
+    pos: Object.freeze(sectorLocalToGlobalForSector({ x: 1600, z: -1390 }, HELIOS_PRACTICE_YARD_SECTOR_ID)),
+    rot: Math.atan2(40, -150),
+    mouthRadius: 34,
+    mouthAlong: 18,
+    visualRadius: 18,
+  }),
+  // The rack: west and north-west of centre, 250–350 WU from the crusher mouth —
+  // one good swing's throw. Rocks are real asteroid bodies with yieldU 0; crates
+  // are payloads with no commodity and no salvage pool, so the cargo collector
+  // passes over both: nothing here can enter cargo or the economy.
+  throwables: Object.freeze([
+    Object.freeze({ slot: 'rock_a', kind: 'rock', name: 'Practice stone', offset: Object.freeze({ x: -170, z: 80 }), radius: 13, mass: 60 }),
+    Object.freeze({ slot: 'rock_b', kind: 'rock', name: 'Practice stone', offset: Object.freeze({ x: -200, z: -40 }), radius: 17, mass: 140 }),
+    Object.freeze({ slot: 'rock_c', kind: 'rock', name: 'Practice stone', offset: Object.freeze({ x: -130, z: -150 }), radius: 10, mass: 35 }),
+    Object.freeze({ slot: 'crate_a', kind: 'crate', name: 'Practice crate', offset: Object.freeze({ x: -70, z: 160 }), radius: 11, mass: 45 }),
+    Object.freeze({ slot: 'crate_b', kind: 'crate', name: 'Practice crate', offset: Object.freeze({ x: 20, z: 180 }), radius: 11, mass: 80 }),
+  ]),
+  hail: Object.freeze({
+    sender: 'Helios Yard Control',
+    text: 'Helios Yard Control: practice yard on your scope, south-east of the starter '
+      + 'seam — free stones and crates, crusher included. Nothing to buy, nothing to lose.',
+  }),
+  arrivalLine: 'Practice Yard — latch a stone, swing, let go. The crusher eats what you feed it.',
+  crushedLine: 'Crusher took it. Fresh stones on the rack in a moment.',
+});
+
+/** Crusher mouth centre in global coordinates: where a thrown body gets eaten. */
+export function practiceYardMouthCenter(yard = HELIOS_PRACTICE_YARD) {
+  const c = yard.crusher;
+  return Object.freeze({
+    x: c.pos.x + Math.cos(c.rot) * c.mouthAlong,
+    z: c.pos.z + Math.sin(c.rot) * c.mouthAlong,
+  });
+}
+
+/** A throwable slot's home position in global coordinates. */
+export function practiceYardSlotPos(slotDef, yard = HELIOS_PRACTICE_YARD) {
+  return Object.freeze({
+    x: yard.center.x + slotDef.offset.x,
+    z: yard.center.z + slotDef.offset.z,
+  });
+}

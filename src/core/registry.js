@@ -246,6 +246,7 @@ import { shepherd12 } from '../systems/shepherd12.js';
 import { quill } from '../systems/quill.js';
 import { holdfast } from '../systems/holdfast.js';
 import { bellhop } from '../systems/bellhop.js';
+import { practiceYard } from '../systems/practiceYard.js';
 import { gravedigger } from '../systems/gravedigger.js';
 import { salvage } from '../systems/salvage.js';                     // derelict-field discovery loop
 import { voiceArbiter } from '../ui/voiceArbiter.js';                // "one voice at a time" priority queue (ctx.helpers.voice)
@@ -570,6 +571,7 @@ function buildRegistrySystemLookup(aiSlot, flightSlot) {
     ['quill', quill],
     ['holdfast', holdfast],
     ['bellhop', bellhop],
+    ['practiceYard', practiceYard],
     ['gravedigger', gravedigger],
     ['salvage', salvage],
     ['lossInvestigation', lossInvestigation],

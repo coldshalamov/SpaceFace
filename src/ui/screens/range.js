@@ -49,6 +49,7 @@ import {
   SKIM_COLLECTS_BAND_DRILL_ID,
   POWER_RUNG_IDS,
 } from '../../data/rangeRails.js';
+import { HELIOS_PRACTICE_YARD } from '../../data/heliosPracticeYard.js';
 import { pluralWord } from '../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
@@ -599,6 +600,9 @@ export {
   CONE_PLOWS_LANE_DRILL_ID,
   SKIM_COLLECTS_BAND_DRILL_ID,
   POWER_RUNG_IDS,
+  // The world-space half of the throw drills: the yard's placing data, read by the
+  // practiceYard system and named in the tractor-throw rung's instruction.
+  HELIOS_PRACTICE_YARD,
 };
 
 // PQ-030.02 — blind-reviewer path. Tokens only (silhouette / telegraph / verb / sweep). No plan id.

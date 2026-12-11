@@ -49,7 +49,9 @@ const RAIL_ROWS = Object.freeze([
     id: TRACTOR_THROW_DRILL_ID,
     group: 'MASSLINE',
     rule: 'PICK UP, SPIN, THROW',
-    instruction: 'Latch the pod, swing it up, and cut so it flies through the gate.',
+    instruction: 'Latch the pod, swing it up, and cut so it flies through the gate. '
+      + 'Free practice lives in the Practice Yard by the Helios starter seam — stones, '
+      + 'crates and a crusher, no clock.',
     durationSeconds: TRACTOR_THROW_DRILL_SECONDS,
   }),
   Object.freeze({

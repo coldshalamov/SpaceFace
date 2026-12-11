@@ -56,7 +56,7 @@ export const PRODUCTION_INIT_ORDER = Object.freeze([
   'travelLanes', 'livingPoiBehaviors', 'pirateRumor', 'ambushSignatures', 'bountyHunt',
   'stationSideEventDirector', 'stationContacts', 'stationContactLoadBoundary',
   'stationServices', 'difficultyDirector',
-  'gateControlDirector', 'morrow', 'vesper', 'bracket', 'ravel', 'solstice', 'rubric', 'ruckus', 'ruud', 'docket', 'wexTicket', 'salvage', 'tallyThree', 'lastShift', 'lastShiftPrompt', 'redKite', 'redKitePrompt', 'sableVenn', 'ilexArk', 'ilexArkPrompt', 'kilnback', 'mothlight', 'mothlightPrompt', 'palletJack', 'palletJackPrompt', 'secondRinse', 'lossInvestigation', 'salvageActions', 'survivorPod', 'rookBooth', 'kesslerScale', 'furnaceIntake', 'gateThreeWeir', 'slateColumn', 'bouncer', 'receipt', 'mop', 'tallyho', 'tare', 'lamplighter', 'shepherd12', 'quill', 'holdfast', 'bellhop', 'gravedigger',
+  'gateControlDirector', 'morrow', 'vesper', 'bracket', 'ravel', 'solstice', 'rubric', 'ruckus', 'ruud', 'docket', 'wexTicket', 'salvage', 'tallyThree', 'lastShift', 'lastShiftPrompt', 'redKite', 'redKitePrompt', 'sableVenn', 'ilexArk', 'ilexArkPrompt', 'kilnback', 'mothlight', 'mothlightPrompt', 'palletJack', 'palletJackPrompt', 'secondRinse', 'lossInvestigation', 'salvageActions', 'survivorPod', 'rookBooth', 'kesslerScale', 'furnaceIntake', 'gateThreeWeir', 'slateColumn', 'bouncer', 'receipt', 'mop', 'tallyho', 'tare', 'lamplighter', 'shepherd12', 'quill', 'holdfast', 'bellhop', 'practiceYard', 'gravedigger',
   // (the eight faction-signature owners above already init at line 41 — the earlier
   // duplicate block here was a merge artifact; init ids are unique)
   'recoveryEncounter', 'factions',
@@ -181,7 +181,7 @@ export const PRODUCTION_UPDATE_ORDER = Object.freeze([
   'regionalEcology', 'tensionDirector', 'encounterDirector', 'rockCore', 'scissorwake', 'routeFollower', 'livingPoiBehaviors', 'pirateRumor',
   'ambushSignatures', 'bountyHunt', 'stationSideEventDirector', 'stationServices',
   'difficultyDirector', 'gateControlDirector',
-  'salvage', 'tallyThree', 'lastShift', 'sableVenn', 'lossInvestigation', 'salvageActions', 'survivorPod', 'rookBooth', 'kesslerScale', 'furnaceIntake', 'gateThreeWeir', 'slateColumn', 'bouncer', 'receipt', 'mop', 'tallyho', 'tare', 'lamplighter', 'shepherd12', 'quill', 'holdfast', 'bellhop', 'gravedigger', 'recoveryEncounter',
+  'salvage', 'tallyThree', 'lastShift', 'sableVenn', 'lossInvestigation', 'salvageActions', 'survivorPod', 'rookBooth', 'kesslerScale', 'furnaceIntake', 'gateThreeWeir', 'slateColumn', 'bouncer', 'receipt', 'mop', 'tallyho', 'tare', 'lamplighter', 'shepherd12', 'quill', 'holdfast', 'bellhop', 'practiceYard', 'gravedigger', 'recoveryEncounter',
   'factions',
   // §34 rows 513/515/516/526/530: these five tick real per-step work — the sweep-ring
   // sensor model, formation lock, coupler snap, flag-flip/lien dwell, and pylon claims all
@@ -685,6 +685,9 @@ export const TABLE_CLOCK_IDS = Object.freeze([
   'lootShards', 'mining', 'fieldDepletion', 'fragileCargo',
   // NXB-008 volatile cargo exposure: table clock; the system's own tick%15 gate limits the pass.
   'volatileExposure',
+  // practiceYard: the crusher-mouth and recall pass reads settled body positions every
+  // tick — a thrown stone crosses the mouth in well under a calendar period.
+  'practiceYard',
   // Survival/Crucible phase machines and per-tick recorders.
   'survivalArena', 'swarmArena', 'swarmFortify', 'survivalWave', 'survivalRun', 'swarmChain',
   'survivalResults', 'killReplay', 'killcamRecorder',
@@ -1083,6 +1086,7 @@ export const SYSTEM_MODE_DECLARATIONS = Object.freeze({
   quill: MODE_SCOPE_FLIGHT_ONLY,
   holdfast: MODE_SCOPE_FLIGHT_ONLY,
   bellhop: MODE_SCOPE_FLIGHT_ONLY,
+  practiceYard: MODE_SCOPE_FLIGHT_ONLY,
   gravedigger: MODE_SCOPE_FLIGHT_ONLY,
   recoveryEncounter: MODE_SCOPE_FLIGHT_ONLY,
   massSignature: MODE_SCOPE_FLIGHT_ONLY,
@@ -1217,6 +1221,7 @@ const STRICT_EVENT_MODE_SCOPES = Object.freeze({
   quill: EVENT_SCOPE_ADVENTURE_SET,
   holdfast: EVENT_SCOPE_ADVENTURE_SET,
   bellhop: EVENT_SCOPE_ADVENTURE_SET,
+  practiceYard: EVENT_SCOPE_ADVENTURE_SET,
   gravedigger: EVENT_SCOPE_ADVENTURE_SET,
   recoveryEncounter: EVENT_SCOPE_ADVENTURE_SET,
   borrowedSun: EVENT_SCOPE_ADVENTURE_SET,
