@@ -16,3 +16,5 @@ The landed tagged commits are right and the sweep is wrong. For every code or te
 
 ## Done when
 No file at HEAD imports a path missing from HEAD (`git ls-tree -r HEAD` check over `src/`), the six tests are green, and the report names any swept hunk that was kept on purpose.
+
+- 12-11 sim manager: returning-pilot, Helios lights and passing chart/save tests landed at 413544484a9; remaining swept tests include pickup/physics and racing-board failures and need reconciliation before closing this job.
