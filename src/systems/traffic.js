@@ -229,6 +229,16 @@ export const TRAFFIC_RADIO_ROLES = new Set(['hauler', 'courier', 'miner', 'patro
 // No local fight list: the shared sector predicate lives with the bark director
 // (barkSectorFightLive) so calm radio yields to exactly the fights every other bark yields to.
 
+// fh2-u-lived-in-events effect legs (data: src/data/sectorCausalChains.js). The squall holds
+// the seam crew dark and still and the toll holds the runner, both through the shared
+// ceresCausalDisabled stamp npcJobsRuntime already reads as a zero-intent hold.
+export const LIVED_IN_SQUALL_SLOTS = Object.freeze(['pallas_seam_miner', 'pallas_seam_surveyor']);
+export const LIVED_IN_TOLL_SLOTS = Object.freeze(['sker_apron_runner']);
+const LIVED_IN_FRAGMENT_TTL_S = 300;
+const LIVED_IN_TILL_TTL_S = 300;
+const LIVED_IN_CANDLE_TTL_S = 600;
+const LIVED_IN_CANDLE_RING_WU = 60;
+
 // SEED-PC-01 — a hull the player is watching does not materialize or vanish inside this
 // radius. Arrival wears an existing burn profile; departure wears the spine wake. Both
 // ids are keys of NPC_JOB_SIGNATURE_PROFILES, so the job-signature renderer already
@@ -1194,16 +1204,19 @@ function ceresCycleNews(chain) {
   };
 }
 
-function causalChainSpec({ sectorId, schema, chain, cycleNews }) {
+function causalChainSpec({ sectorId, schema, chain, cycleNews, maxConcurrent, calmS }) {
   return Object.freeze({
     sectorId,
     schema,
     chain,
     byId: new Map(chain.map((entry) => [entry.id, entry])),
-    // One cap and one gap for every sector: a second chain is more of the same machinery, not a
-    // second tuning surface.
-    maxConcurrent: CERES_CAUSAL_CHAIN_MAX_CONCURRENT,
+    // One gap for every sector. The cap defaults to the shared two; a data def may ask for one
+    // live link at a time (the lived-in sectors: one event per sector, never two at once).
+    maxConcurrent: Number.isSafeInteger(maxConcurrent) && maxConcurrent > 0
+      ? maxConcurrent : CERES_CAUSAL_CHAIN_MAX_CONCURRENT,
     cycleGapS: CERES_CAUSAL_CHAIN_CYCLE_GAP_S,
+    // Seconds after the ledger arms during which no link may start (lived-in calm opening).
+    calmS: Number.isFinite(calmS) && calmS > 0 ? calmS : 0,
     isCeres: sectorId === CERES_ACTIVITY_SECTOR_ID,
     cycleNews,
   });
@@ -1227,6 +1240,8 @@ for (const def of Object.values(SECTOR_CAUSAL_CHAIN_DEFS)) {
     sectorId: def.sectorId,
     schema: SECTOR_CAUSAL_CHAIN_SCHEMA,
     chain: def.chain,
+    maxConcurrent: def.maxConcurrent,
+    calmS: def.calmS,
     cycleNews: (ledger) => ({
       text: def.cycleNewsText(ledger.seeds),
       kind: def.newsKind,
@@ -4035,6 +4050,123 @@ export const traffic = {
     return rec[tag];
   },
 
+  // fh2-u-lived-in-events: the five lived-in links' physical legs. Movement stays job-owned
+  // (the data jobHints redirect/reaffirm the authored cast); traffic owns only the effects
+  // the chain itself cannot express: the calm push, the squall/toll holds, the radio gate
+  // above, and real TTL pickups minted at the anchor hull (the Tethys legs' pipeline).
+  _livedInActiveLink(eventId) {
+    const chain = this._ceresCausal;
+    if (!chain || !Array.isArray(chain.active)) return null;
+    for (let i = 0; i < chain.active.length; i++) {
+      if (chain.active[i] && chain.active[i].eventId === eventId) return chain.active[i];
+    }
+    return null;
+  },
+
+  _applyLivedInCalm(sectorId) {
+    const spec = SECTOR_CAUSAL_CHAINS.get(sectorId);
+    if (!spec || !(spec.calmS > 0)) return;
+    const chain = this._ceresCausal;
+    if (!chain || chain.sectorId !== sectorId) return;
+    const startedAt = Number.isFinite(chain.startedAt) ? chain.startedAt : 0;
+    const calmUntil = startedAt + spec.calmS;
+    if (Number.isFinite(chain.nextEligibleAt) && chain.nextEligibleAt < calmUntil) {
+      chain.nextEligibleAt = calmUntil;
+    }
+  },
+
+  _livedInSquallActive() {
+    const live = this._livedInActiveLink('ev_static_squall');
+    return !!live && live.phase === 'squall';
+  },
+
+  _setLivedInHolds(slotIds, held) {
+    const heldSlots = this._livedInHeldSlots || (this._livedInHeldSlots = new Set());
+    for (let i = 0; i < slotIds.length; i++) {
+      if (held) {
+        this._setCeresCausalDisabled(slotIds[i], true);
+        heldSlots.add(slotIds[i]);
+      } else if (heldSlots.has(slotIds[i])) {
+        this._setCeresCausalDisabled(slotIds[i], false);
+        heldSlots.delete(slotIds[i]);
+      }
+    }
+  },
+
+  _mintLivedInPickup(anchorPos, sectorId, mark, ttlS, data) {
+    if (!anchorPos || !Number.isFinite(anchorPos.x) || !Number.isFinite(anchorPos.z)) return false;
+    if (!this.helpers || typeof this.helpers.spawnEntity !== 'function') return false;
+    const now = Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
+    this.helpers.spawnEntity({
+      type: 'pickup',
+      pos: { x: anchorPos.x, z: anchorPos.z },
+      vel: { x: 0, z: 0 },
+      radius: 2.4, mass: 0.4, collides: true,
+      homeSectorId: sectorId,
+      data: { ...data, despawnAt: now + ttlS, [mark]: true },
+    });
+    return true;
+  },
+
+  _stepLivedInEffects() {
+    const chain = this._ceresCausal;
+    // Holds release the tick their phase ends (and on sector leave the chain reset wipes the
+    // stamps; the held-set clear here just stops this instance re-asserting them).
+    const squall = this._livedInActiveLink('ev_static_squall');
+    this._setLivedInHolds(LIVED_IN_SQUALL_SLOTS, !!squall && squall.phase === 'squall');
+    const toll = this._livedInActiveLink('ev_toll_gate_popup');
+    this._setLivedInHolds(LIVED_IN_TOLL_SLOTS, !!toll && toll.phase === 'collect');
+    if (!chain) return;
+    const sectorId = chain.sectorId;
+    if (toll && toll.phase === 'collect' && !toll._livedInTillMinted) {
+      const bound = this._ceresCausalActorBySlot('sker_apron_runner');
+      const pos = bound && bound.entity && bound.entity.pos;
+      if (pos) {
+        for (let index = 0; index < 3; index++) {
+          const angle = (hash32(toll.eventId, index, 'lived-in-till') % 6284) / 1000;
+          const radius = 8 + (hash32(toll.eventId, index, 'lived-in-till-radius') % 7);
+          this._mintLivedInPickup(
+            { x: pos.x + Math.cos(angle) * radius, z: pos.z + Math.sin(angle) * radius },
+            sectorId, 'livedInTill', LIVED_IN_TILL_TTL_S,
+            { kind: 'cargo', commodityId: 'cmdty_scrap_metal', amount: 1 },
+          );
+        }
+        toll._livedInTillMinted = true;
+      }
+    }
+    const snag = this._livedInActiveLink('ev_gravity_snag');
+    if (snag && snag.phase === 'visit' && !snag._livedInFragmentMinted) {
+      const bound = this._ceresCausalActorBySlot('pallas_grave_salvor');
+      const pos = bound && bound.entity && bound.entity.pos;
+      if (pos && this._mintLivedInPickup(
+        { x: pos.x + 14, z: pos.z },
+        sectorId, 'livedInFragment', LIVED_IN_FRAGMENT_TTL_S,
+        { kind: 'ore', commodityId: 'cmdty_scrap_metal', amount: 3 },
+      )) {
+        snag._livedInFragmentMinted = true;
+      }
+    }
+    const memorial = this._livedInActiveLink('ev_memorial_convoy');
+    if (memorial && memorial.phase === 'candle_drop' && !memorial._livedInCandlesMinted) {
+      const bound = this._ceresCausalActorBySlot('sedna_arc_salvor');
+      const pos = bound && bound.entity && bound.entity.pos;
+      if (pos) {
+        for (let index = 0; index < 4; index++) {
+          const angle = (hash32(memorial.eventId, index, 'lived-in-candle') % 6284) / 1000;
+          this._mintLivedInPickup(
+            {
+              x: pos.x + Math.cos(angle) * LIVED_IN_CANDLE_RING_WU,
+              z: pos.z + Math.sin(angle) * LIVED_IN_CANDLE_RING_WU,
+            },
+            sectorId, 'livedInCandle', LIVED_IN_CANDLE_TTL_S,
+            { kind: 'ore', commodityId: 'cmdty_scrap_metal', amount: 1 },
+          );
+        }
+        memorial._livedInCandlesMinted = true;
+      }
+    }
+  },
+
   // fh2-u-traffic-radio: one role line per role per TRAFFIC_RADIO_ROLE_GAP_S through the
   // bark director's admission gate (barkDirector._admitBark: mode tag, ten-minute line
   // memory, speaker gap, telegraph lull) onto the voice arbiter, with the
@@ -4052,6 +4184,9 @@ export const traffic = {
     // The arbiter's own quiet window: no flavour radio while post-combat silence runs.
     const silenceUntil = Number(state.barkDirector && state.barkDirector.postCombatSilenceUntil);
     if (Number.isFinite(silenceUntil) && silenceUntil > now) return;
+    // fh2-u-lived-in-events: a static squall closes the worksite — calm lane radio is
+    // silenced for the squall phase through this same producer gate.
+    if (this._livedInSquallActive()) return;
     const entities = state.entities;
     const player = entities && typeof entities.get === 'function' && state.playerId != null
       ? entities.get(state.playerId)
@@ -4199,7 +4334,9 @@ export const traffic = {
     // Timer-cadence only: one chain step per traffic update, not a freighter scan.
     const causalSectorId = state.world && state.world.currentSectorId;
     if (SECTOR_CAUSAL_CHAINS.has(causalSectorId)) {
+      this._applyLivedInCalm(causalSectorId);
       this._stepCeresCausalChain(dt);
+      this._stepLivedInEffects();
       if (causalSectorId === CERES_ACTIVITY_SECTOR_ID) {
         // A save may restore the compact service incident before its transient choreography link.
         // Let that exact orphan rebind once; an active link drives its own incident in the chain step.
