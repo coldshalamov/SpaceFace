@@ -4637,9 +4637,19 @@ export const vfx = {
             playerContact ? contactPriority : undefined,
           );
         }
-        if (this._weaponPresenter && this._weaponPresenter.quarks) {
-          const local = this._toLocalXZ(cx, cz, this._spawnLocalXZ);
-          this._weaponPresenter.quarks.spawnShieldBreak(local.x, 0.35, local.z, 24);
+        // The shield's energy glass shares the same bounded, GPU-aged shard pool as the
+        // rest of the fight. Positions are world coordinates; the pool applies its own origin.
+        this._c0.set('#9fefff'); this._c1.set('#1684b8');
+        const shardCount = reducedFlash ? 8 : 28;
+        for (let k = 0; k < shardCount; k++) {
+          const a = (k / shardCount) * Math.PI * 2;
+          const speed = reducedFlash ? 35 + Math.random() * 30 : 140 + Math.random() * 120;
+          this._spawnParticle(cx, cz, Math.cos(a) * speed, Math.sin(a) * speed,
+            0.5, 1.1, 0.05, this._c0, this._c1, 0.9, 0.35, 0, a, 2.2, contactPriority);
+        }
+        if (!reducedFlash) {
+          this._spawnSprite(SPR_PUFF, cx, 0.35, cz, 0.32, r * 0.3, r * 0.9,
+            0.36, 0, '#9fefff', 0, 0, 1, 0, contactPriority);
         }
         this._c0.set(col); this._c1.set('#102040');
         const bn = Math.max(8, Math.round(14 * (this._burst || 1)));

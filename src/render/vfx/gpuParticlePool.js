@@ -972,7 +972,7 @@ export class GpuParticlePool {
       this._pendingSpawns.shift();
       this.stats.dropped++;
     }
-    this._pendingSpawns.push({ method, family, args: Array.from(args) });
+    this._pendingSpawns.push({ method, family, args: Array.from(args), queuedAt: this.clock });
   }
 
   _drainSpawns() {
@@ -986,7 +986,17 @@ export class GpuParticlePool {
         }
         if (!free) { i++; continue; }
         this._pendingSpawns.splice(i, 1);
-        this[pending.method](...pending.args);
+        const age = Math.max(0, this.clock - pending.queuedAt);
+        // Delayed shards and puffs continue from the original hit time. Otherwise a full
+        // pool can paint a fresh burst at a location the player has already left.
+        const lifeIndex = pending.method === 'spawnShard' ? 6 : pending.method === 'spawnPuff' ? 5 : -1;
+        if (lifeIndex >= 0 && age >= pending.args[lifeIndex]) continue;
+        const slot = this[pending.method](...pending.args);
+        if (lifeIndex >= 0 && slot >= 0 && age > 0) {
+          pending.family.data[slot * STRIDE + 3] -= age;
+          pending.family.death[slot] -= age;
+          markDirty(pending.family, slot);
+        }
       }
     } finally {
       this._drainingSpawns = false;
