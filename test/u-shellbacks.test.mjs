@@ -14,6 +14,8 @@ import { readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { save } from '../src/save/saveSystem.js';
+import { world as worldSystem } from '../src/systems/world.js';
 
 const dt = 1 / 60;
 test('the site casts a grazer which curls on combat damage, moves as a body, and uncurls', async () => {
@@ -115,5 +117,14 @@ test('the site casts a grazer which curls on combat damage, moves as a body, and
     assert.equal(animal.alive, false, 'a later hit can kill the grazer');
     native.syncFromEntities(state.entityList);
     assert.equal(native.records.has(animal.id), false, 'death retires the same body');
+    const survivor = state.entityList.find(e => e.alive && e.data?.ecology?.speciesId === 'shellback');
+    assert.ok(survivor);
+    const snapshot = Object.assign(Object.create(save), { state })._serializeEntities();
+    assert.ok(snapshot.persistent.filter(row => row.id === survivor.id).length <= 1, 'save has no duplicate body');
+    assert.ok(native.records.has(survivor.id), 'saving leaves the live body intact');
+    const residency = Object.assign(Object.create(worldSystem), { state, helpers: sim.helpers });
+    residency._despawnEntitiesForSector(site.sectorId);
+    native.syncFromEntities(state.entityList);
+    assert.equal(native.records.has(survivor.id), false, 'sector departure retires the body');
   } finally { sim.dispose(); COMBAT_FLAGS.weaponImpulseConsequences = previousImpulse; }
 });
