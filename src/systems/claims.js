@@ -90,6 +90,25 @@ export const REFINABLE_ORE_IDS = CLAIM_REFINERY_INPUT_IDS.slice(); // still incl
 export const RELAY_FEED_EVERY_S = 30;   // refinery → same-sector relay forward cadence (s of simTime)
 export const CLAIM_RECIPE_BOOK = 1;     // spec.recipeBook stamp; absent = pre-row-402 save
 
+// fh2-u-ore-purity — purity is a cargo quality on a lot (mining stamps it from how
+// single-ore the rock's cut is; claims reads it here). It scales refinery YIELD, never
+// rate: multiplier = 0.75 + 0.5*purity, so the neutral purity of un-lotted ore (old saves,
+// plain cargo, drone freight) is exactly 0.5 → multiplier 1.0 and yields are unchanged
+// bit-for-bit. The fractional delta banks in an accumulator and crosses whole units, so
+// outputs stay integers and a pure/mixed campaign nets to its exact average yield.
+export const ORE_PURITY_NEUTRAL = 0.5;
+
+export function purityYieldFor(acc, outputU, purity) {
+  const base = Math.max(0, Math.floor(Number(outputU) || 0));
+  const p = purity != null && Number.isFinite(Number(purity))
+    ? Math.max(0, Math.min(1, Number(purity))) : ORE_PURITY_NEUTRAL;
+  let credit = (Number.isFinite(Number(acc)) ? Number(acc) : 0) + base * 0.5 * (p - ORE_PURITY_NEUTRAL);
+  let produced = base;
+  while (credit >= 1) { produced += 1; credit -= 1; }
+  while (credit <= -1 && produced > 0) { produced -= 1; credit += 1; }
+  return { produced, acc: credit };
+}
+
 function claimBodyOrdinal(id) { const m = /^claim_(\d+)$/.exec(id || ''); return m ? parseInt(m[1], 10) : Infinity; }
 
 // Specialization cadences and raid contract (legacy outpost truth, claim-scoped).
@@ -615,9 +634,12 @@ export const claims = {
       return 0;
     }
     const ask = Math.min(ask0, room, available);
+    const deliveredPurity = def.id === 'spec_refinery' ? this._cargoLotPurity(this.state, goodId, ask) : null;
+    const storedBefore = body.spec.store.input[goodId] || 0;
     const moved = removeCargo(this.state, goodId, ask);
     if (moved > 0) {
       body.spec.store.input[goodId] = (body.spec.store.input[goodId] || 0) + moved;
+      if (def.id === 'spec_refinery') this._specPurityAdd(body.spec, goodId, moved, deliveredPurity, storedBefore);
       this._receipt(body, 'delivered', 'Received ' + moved + 'u of freight', { goodId, qty: moved });
     }
     return moved;
@@ -666,7 +688,12 @@ export const claims = {
       if (!have) return refuse('Drone shipment has no selected freight');
       if (room < 1) return refuse('Claim input is full');
       moved = takeFromShipment(g, good, Math.min(qty, have, Math.floor(room)));
-      if (moved > 0) store.input[good] = (store.input[good] || 0) + moved;
+      if (moved > 0) {
+        const storedBefore = store.input[good] || 0;
+        store.input[good] = (store.input[good] || 0) + moved;
+        // Drone buffers carry no lot purity: neutral in, seeded over what is already stored.
+        if (def.id === 'spec_refinery') this._specPurityAdd(body.spec, good, moved, ORE_PURITY_NEUTRAL, storedBefore);
+      }
     }
     if (moved > 0) this._receipt(body, direction === 'collect' ? 'drone_collected' : 'drone_delivered',
       `${direction === 'collect' ? 'Drone collected' : 'Drone delivered'} ${moved}u of freight`, { groupId, goodId: good, qty: moved });
@@ -682,6 +709,12 @@ export const claims = {
     if (ask <= 0) return 0;
     const accepted = addCargo(this.state, goodId, ask);
     if (accepted > 0) {
+      const ledger = body.spec.inputPurity && typeof body.spec.inputPurity === 'object' ? body.spec.inputPurity : null;
+      if (ledger && ledger[goodId] != null && have > 0) {
+        const avg = Math.max(0, Math.min(1, ledger[goodId] / have));
+        const left = have - accepted;
+        if (left <= 0) delete ledger[goodId]; else ledger[goodId] = avg * left;
+      }
       body.spec.store.input[goodId] = have - accepted;
       if (body.spec.store.input[goodId] <= 0) delete body.spec.store.input[goodId];
       this._receipt(body, 'withdrawn', 'Released ' + accepted + 'u back to the hold', { goodId, qty: accepted });
@@ -1188,6 +1221,69 @@ export const claims = {
     // spec_bastion has no per-tick production — its work happens in _rollRaids + the ledger.
   },
 
+  // Weighted purity of the next `qty` units of `goodId` the hold would give up, read in
+  // the same FIFO order removeCargo consumes lots. Un-lotted units count neutral.
+  _cargoLotPurity(state, goodId, qty) {
+    const cargo = state && state.player && state.player.cargo;
+    const want = Math.max(0, Math.floor(Number(qty) || 0));
+    if (!cargo || want <= 0) return ORE_PURITY_NEUTRAL;
+    if (!Array.isArray(cargo.richLots)) return ORE_PURITY_NEUTRAL;
+    let remaining = want;
+    let weighted = 0;
+    for (const lot of cargo.richLots) {
+      if (remaining <= 0) break;
+      if (!lot || lot.commodityId !== goodId || !(lot.qty > 0)) continue;
+      const take = Math.min(remaining, lot.qty);
+      const p = lot.purity != null && Number.isFinite(Number(lot.purity))
+        ? Math.max(0, Math.min(1, Number(lot.purity))) : ORE_PURITY_NEUTRAL;
+      weighted += take * p;
+      remaining -= take;
+    }
+    return (weighted + remaining * ORE_PURITY_NEUTRAL) / want;
+  },
+
+  // Bank delivered units into the spec's purity ledger (sibling of the store — the store
+  // shape itself never changes). First entry for a good seeds the units already stored
+  // at neutral, so drone freight and pre-ledger saves stay exactly neutral.
+  _specPurityAdd(spec, goodId, qty, purity, storedBefore) {
+    const moved = Math.max(0, Math.floor(Number(qty) || 0));
+    if (moved <= 0) return;
+    // Neutral freight into a never-seeded ledger stays absent: absent already reads
+    // neutral, so untouched saves keep their exact shape.
+    if ((purity == null || purity === ORE_PURITY_NEUTRAL)
+      && !(spec.inputPurity && spec.inputPurity[goodId] != null)) return;
+    if (!spec.inputPurity || typeof spec.inputPurity !== 'object') spec.inputPurity = {};
+    if (spec.inputPurity[goodId] == null) {
+      spec.inputPurity[goodId] = Math.max(0, Math.floor(Number(storedBefore) || 0)) * ORE_PURITY_NEUTRAL;
+    }
+    const p = purity != null && Number.isFinite(Number(purity))
+      ? Math.max(0, Math.min(1, Number(purity))) : ORE_PURITY_NEUTRAL;
+    spec.inputPurity[goodId] += moved * p;
+  },
+
+  // Batch purity for one recipe consumed from the site store, and the ledger draw-down
+  // that pays for it. Absent ledger = neutral (old save / never-delivered-through-seam).
+  _specBatchPurity(spec, recipe) {
+    const input = (spec.store && spec.store.input) || {};
+    const ledger = spec.inputPurity && typeof spec.inputPurity === 'object' ? spec.inputPurity : null;
+    let weighted = 0;
+    let total = 0;
+    for (const id of Object.keys(recipe.inputs).sort()) {
+      const consume = recipe.inputs[id];
+      const stored = Math.max(0, Math.floor(Number(input[id]) || 0));
+      let avg = ORE_PURITY_NEUTRAL;
+      if (ledger && ledger[id] != null && stored > 0) {
+        avg = Math.max(0, Math.min(1, ledger[id] / stored));
+        const left = stored - consume;
+        if (left <= 0) delete ledger[id];
+        else ledger[id] = avg * left;
+      }
+      weighted += consume * avg;
+      total += consume;
+    }
+    return total > 0 ? weighted / total : ORE_PURITY_NEUTRAL;
+  },
+
   _tickSpecRefinery(body, def, dt) {
     const spec = body.spec;
     if (spec.status !== 'active') return;
@@ -1206,12 +1302,25 @@ export const claims = {
     let ready = this._refineryReadiness(spec, def);
     while (ready.working && spec.acc >= ready.recipe.batchU) {
       const r = ready.recipe;
+      const batchPurity = this._specBatchPurity(spec, r);
       for (const id of Object.keys(r.inputs).sort()) {
         spec.store.input[id] -= r.inputs[id];
         if (spec.store.input[id] <= 0) delete spec.store.input[id];
       }
-      spec.store.output[r.outputId] = (spec.store.output[r.outputId] || 0) + r.outputU;
-      spec.totals.refinedTotalU += r.outputU;
+      const adj = purityYieldFor(spec.purityAcc, r.outputU, batchPurity);
+      if (adj.acc !== 0) spec.purityAcc = adj.acc; else delete spec.purityAcc;
+      if (adj.produced > 0) {
+        spec.store.output[r.outputId] = (spec.store.output[r.outputId] || 0) + adj.produced;
+      }
+      spec.totals.refinedTotalU += adj.produced;
+      if (adj.produced !== r.outputU) {
+        const delta = adj.produced - r.outputU;
+        this._receipt(body, 'purity_yield',
+          (batchPurity > ORE_PURITY_NEUTRAL ? 'Pure ore refined better — ' : 'Mixed ore refined thin — ')
+          + (delta > 0 ? '+' : '') + delta + 'u ' + materialName(r.outputId)
+          + ' (' + Math.round(batchPurity * 100) + '% pure)',
+          { goodId: r.outputId, purity: batchPurity, delta });
+      }
       spec.acc -= r.batchU;
       // The batch that lands on the cap is the stop. A later attempt only
       // repeats the note when a pickup cleared the flag and the store is still full.
@@ -1941,8 +2050,17 @@ export const claims = {
     for (let guard = 0; guard < 64; guard++) {
       const r = readyClaimRecipe(cargo.items);
       if (!r || body._refineAcc < r.batchU) return;
+      let weighted = 0;
+      let total = 0;
+      for (const id of Object.keys(r.inputs).sort()) {
+        weighted += r.inputs[id] * this._cargoLotPurity(this.state, id, r.inputs[id]);
+        total += r.inputs[id];
+      }
+      const batchPurity = total > 0 ? weighted / total : ORE_PURITY_NEUTRAL;
       for (const id of Object.keys(r.inputs).sort()) removeCargo(this.state, id, r.inputs[id]);
-      addCargo(this.state, r.outputId, r.outputU);
+      const adj = purityYieldFor(body._purityAcc, r.outputU, batchPurity);
+      if (adj.acc !== 0) body._purityAcc = adj.acc; else delete body._purityAcc;
+      if (adj.produced > 0) addCargo(this.state, r.outputId, adj.produced);
       body._refineAcc -= r.batchU;
     }
   },
