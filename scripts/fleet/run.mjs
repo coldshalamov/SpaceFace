@@ -24,6 +24,7 @@
 //   codex                      Codex 0.167, gpt-6.2-sol high — the senior agent (reviews, architecture, 3D, images)
 //   codexro                    the same model for adversarial review/investigation; source edits are rejected
 //   terra                      Codex 0.167, gpt-6.1-terra high (owner, 12-10): the faster, cheaper Codex for tier 1-2 builds
+//   astra                      Codex, the newest Astra the catalog lists (model slug read from .devshots/fleet/astra-model.txt, written by orchestrator/astra-watch.sh; owner 12-11: the design director)
 //   hydrogen                   agy, gemini-4-hydrogen-xhigh — critic/investigator; reads frames (verify its claims)
 //   grok | grok46 | dsx        cursor-agent, grok-4.7-high | cursor-grok-4.6-high | deepseek-v41-flash-1017-max
 //
@@ -57,6 +58,7 @@ const AGY = join(HOME, 'AppData', 'Local', 'agy', 'bin', 'agy.exe');
 const CURSOR = join(HOME, 'AppData', 'Local', 'cursor-agent', 'cursor-agent.cmd');
 const MUSE = join(HOME, 'AppData', 'Local', 'Programs', 'muse', 'muse.cmd');
 const CODEX_JS = join(HOME, 'AppData', 'Roaming', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+function astraModel() { try { const m = readFileSync(join(REPO, '.devshots', 'fleet', 'astra-model.txt'), 'utf8').trim(); if (m) return m; } catch { /* not found yet */ } return 'gpt-6.3-astra'; }
 
 const args = process.argv.slice(2);
 if (args[0] === '--list') {
@@ -271,7 +273,7 @@ if (devin) {
   // Owner 2026-12-08: the CLI's own --keep-going resumed into a still-running turn ("A prompt is already running")
   // and killed runs. The wrapper owns continuation instead (zcode-policy.mjs): only after the process exits, on a
   // limit apply a banked reset card if one exists, else wait for the stated reset +1 min, then `-r <session>`.
-} else if (backend === 'codex' || backend === 'codexro' || backend === 'terra') {
+} else if (backend === 'codex' || backend === 'codexro' || backend === 'terra' || backend === 'astra') {
   // The senior agent (owner, 2026-11-24): GPT 6.2 Sol, high effort, via the npm codex 0.167 shim
   // (the codex.exe on PATH is an old desktop bundle). Prompt on stdin. Use for hard backend /
   // architecture reviews, batched reviews, 3D/Blender work and image/texture/mockup generation.
@@ -280,7 +282,7 @@ if (devin) {
   // the shared checkout rather than creating worktrees, with exact file ownership doing collision control.
   cmd = process.execPath;
   const sandbox = 'danger-full-access'; // 12-10: Windows workspace-write falls back to read-only and the worker cannot read or write the checkout
-  cmdArgs = [CODEX_JS, 'exec', '--ignore-user-config', '-m', backend === 'terra' ? 'gpt-6.1-terra' : 'gpt-6.2-sol', '-c', 'model_reasoning_effort="high"', '-s', sandbox, '-C', REPO, '-'];
+  cmdArgs = [CODEX_JS, 'exec', '--ignore-user-config', '-m', backend === 'astra' ? astraModel() : backend === 'terra' ? 'gpt-6.1-terra' : 'gpt-6.2-sol', '-c', 'model_reasoning_effort="high"', '-s', sandbox, '-C', REPO, '-'];
 } else if (backend === 'flash') {
   cmd = AGY;
   // 2026-12-06: agy retired Gemini 3.8 Flash; Gemini 4 Carbon High is its fast tier now.
@@ -417,7 +419,7 @@ function launch(resume) {
 [fleet] attempt ${attempt}${resume ? ' (resume)' : ''} at ${new Date().toISOString()}
 `);
   const child = spawn(cmd, a, { cwd: REPO, env, windowsHide: true, windowsVerbatimArguments: backend === 'grok' || backend === 'grok46' || backend === 'dsx' || backend === 'ember' || backend === 'wonder' || backend === 'muse11' });
-  if (backend === 'codex' || backend === 'codexro' || backend === 'terra') child.stdin.end(prompt); else child.stdin.end();
+  if (backend === 'codex' || backend === 'codexro' || backend === 'terra' || backend === 'astra') child.stdin.end(prompt); else child.stdin.end();
   let limitHits = 0;
   const onData = (d) => {
     log.write(d); const t = d.toString(); tail = (tail + t).slice(-4000);
