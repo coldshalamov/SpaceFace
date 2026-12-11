@@ -97,10 +97,16 @@ for (const mode of ['module', 'embedded']) {
     const second = await send('rotate', { slot: 'slot1', bytes: data(2), prevGeneration: 1 });
     assert.equal(second.generation, 2);
     assert.equal((await send('loadByPointer', pointer)).ok, true);
+    const stale = await send('rotate', { slot: 'slot1', bytes: data(3), prevGeneration: 1 });
+    assert.equal(stale.ok, true);
+    assert.equal(stale.generation, 3);
+    assert.equal((await send('loadByPointer', makePointer(stale))).ok, true);
+    const staleSame = await send('rotate', { slot: 'slot1', bytes: data(3), prevGeneration: 1 });
+    assert.equal(staleSame.generation, 4, 'a stale hint rotates even identical bytes');
     const blobs = idb.stores.get('blobs');
     const primary = blobs.get('sf.generation.v1.slot1.primary');
     new Uint8Array(primary.buffer)[0] = 99;
-    assert.equal((await send('loadByPointer', makePointer(second))).ok, false);
+    assert.equal((await send('loadByPointer', makePointer(staleSame))).ok, false);
   });
 }
 

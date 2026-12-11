@@ -414,6 +414,7 @@ export const save = {
     this._blobMirrorPending = new Set();
     this._blobPrimePromise = null;
     this._pointerBodies = new Map();
+    this._slotEpochs = new Map();
     this._storeGenRaw = undefined;
     this._storeGenMap = null;
     this._profileMirrorDirty = null;
@@ -744,6 +745,24 @@ export const save = {
     return legacyGenForKey(this._storeGenSnapshot(), key);
   },
 
+  slotEpoch(slot) {
+    return this._slotEpochs?.get(slot) || 0;
+  },
+
+  bumpSlotEpoch(slot) {
+    if (!this._slotEpochs) this._slotEpochs = new Map();
+    const next = this.slotEpoch(slot) + 1;
+    this._slotEpochs.set(slot, next);
+    return next;
+  },
+
+  _bumpBlobSlotEpoch(key) {
+    const family = classifySaveBlobKey(key);
+    if (family === 'older') this.bumpSlotEpoch(AUTOSAVE_SLOT);
+    else if (family === 'primary') this.bumpSlotEpoch(key.slice(LS_PREFIX.length));
+    else if (family === 'recovery') this.bumpSlotEpoch(key.slice(RECOVERY_PREFIX.length));
+  },
+
   _setBlobKey(key, raw) {
     if (classifySaveBlobKey(key) === null) {
       localStorage.setItem(key, raw);
@@ -763,6 +782,7 @@ export const save = {
       } catch (restoreError) { console.error('[save] failed to restore generation stamp', restoreError); }
       throw error;
     }
+    this._bumpBlobSlotEpoch(key);
     this._scheduleBlobMirror(key, raw, stamped.gen);
     return stamped.gen;
   },
@@ -773,6 +793,7 @@ export const save = {
       return 0;
     }
     localStorage.removeItem(key);
+    this._bumpBlobSlotEpoch(key);
     let stamped = null;
     try { stamped = stampSaveBlobWrite(globalThis.localStorage, key); }
     catch (_) { /* deletion must still free space when the stamp cannot grow */ }
@@ -2719,7 +2740,7 @@ export const save = {
     let recoveryGone = false;
     if (previousPrepared && previousPrepared.ok) {
       try {
-        this._setBlobKey(recoveryKey, previousRaw);
+        if (recoveryBeforeWrite !== previousRaw) this._setBlobKey(recoveryKey, previousRaw);
         if (localStorage.getItem(recoveryKey) !== previousRaw) throw new Error('recovery verification failed');
         backupCreated = true;
         recoveryGone = false;
@@ -2797,8 +2818,12 @@ export const save = {
         }
         if (!fitted) {
           const t = nowMs();
-          quotaEviction = this._evictForQuotaPressure({ keepRecoverySlot: slot, beforeRestore: restoreBeforeWrite }, () => this._setBlobKey(primaryKey, json));
+          quotaEviction = this._evictForQuotaPressure({ keepRecoverySlot: previousPrepared?.ok ? null : slot, beforeRestore: restoreBeforeWrite }, () => this._setBlobKey(primaryKey, json));
           fitted = !!quotaEviction;
+          if (quotaEviction?.removed.some(([key]) => key === recoveryKey)) {
+            recoveryGone = true;
+            backupCreated = false;
+          }
           storageMs += nowMs() - t;
         }
         if (!fitted) {

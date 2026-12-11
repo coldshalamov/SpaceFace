@@ -22,6 +22,8 @@
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
+import { SAVE_POINTER_PREFIX, parsePointer } from '../save/saveBlobStore.js';
+import { sha256Hex } from '../runtime/runtimeFingerprint.js';
 import { noteHitchTelemetryEvent } from './hitchTelemetry.js';
 import {
   COMMITTED_IMPACT_CUE_EVENTS,
@@ -215,7 +217,7 @@ const AUTO_RECOVERY_KEY = `${STORAGE_KEYS.recoveryPrefix}auto`;
 
 // Worker save writes ride on the next reply. Keep the relay per-operation so one malformed or
 // quota-blocked write cannot suppress later operations, and keep clear scoped to SpaceFace keys.
-function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites = null, onCheck = null) {
+export function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites = null, onCheck = null) {
   if (!Array.isArray(ops) || !ops.length) return;
   let storage;
   try { storage = globalThis.localStorage; } catch { storage = null; }
@@ -256,7 +258,11 @@ function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites = null,
           if (!isSharedPlayerStoreKey(key) || (expected !== null && typeof expected !== 'string')) { ok = false; continue; }
           const actual = storage ? storage.getItem(key) : null;
           snapshot[key] = actual;
-          if (actual !== expected) {
+          const slot = key.startsWith(STORAGE_KEYS.savePrefix) ? key.slice(STORAGE_KEYS.savePrefix.length) : null;
+          const pointer = slot && typeof expected === 'string'
+            ? parsePointer(storage?.getItem(SAVE_POINTER_PREFIX + slot)) : null;
+          const matches = pointer && pointer.slot === slot ? pointer.sha256 === sha256Hex(expected) : actual === expected;
+          if (!matches) {
             ok = false;
             if (failedWrites?.get(key) === 'QuotaExceededError') { quota = true; quotaKeys.push(key); }
           }

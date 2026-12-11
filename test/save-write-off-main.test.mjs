@@ -306,7 +306,9 @@ test('promotion re-stamps through the one writer; deleting a slot deletes both s
   assert.equal(promoted.receipt.gen, 1, 'promotion bumped the stamp exactly once');
 
   // Delete removes both copies of every generation of the slot.
+  const epoch = owner.slotEpoch('auto');
   owner.deleteSlot('auto');
+  assert.ok(owner.slotEpoch('auto') > epoch, 'delete bumps its slot epoch');
   await flushMirrors(owner);
   assert.equal(values.get('sf.save.auto'), undefined);
   assert.equal(values.get('sf.recovery.auto'), undefined);
@@ -378,6 +380,14 @@ test('legacy-only save reaches Continue after boot copy-forward', async (t) => {
   const { owner } = harness(t, { 'sf.save.auto': raw });
   await owner._primeSaveBlobStore();
   assert.equal(await owner.loadAsync('latest'), true);
+});
+
+test('synchronous saves advance only the written slot epoch', (t) => {
+  const { owner } = harness(t);
+  const epoch = owner.slotEpoch('quick');
+  assert.equal(owner.save('quick'), true);
+  assert.ok(owner.slotEpoch('quick') > epoch);
+  assert.equal(owner.slotEpoch('auto'), 0);
 });
 
 test('a full legacy store frees recovery before stamping and saves the latest progress', (t) => {

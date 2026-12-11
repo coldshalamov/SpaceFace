@@ -207,16 +207,17 @@ export function createGenerationOperations(openDb, validSlot, maxBytes) {
         (async () => {
           try {
             const primary = await req(store.get(key(slot, 'primary')));
-            if (prevGeneration != null && prevGeneration !== (primary ? primary.generation : 0)) {
-              abort('generation_conflict'); return;
-            }
-            if (primary && primary.sha256 === expectedHash && primary.buffer.byteLength === bytes.byteLength
+            // The caller's pointer can lag a completed or discarded rotation.
+            // The transaction's stored generations, not that hint, own the sequence.
+            if ((prevGeneration == null || prevGeneration === (primary ? primary.generation : 0))
+              && primary && primary.sha256 === expectedHash && primary.buffer.byteLength === bytes.byteLength
               && new Uint8Array(primary.buffer).every((b, i) => b === new Uint8Array(bytes)[i])) {
               result = { ok: true, unchanged: true, slot, generation: primary.generation,
                 sha256: primary.sha256, bytes: primary.buffer.byteLength }; return;
             }
             const recovery = await req(store.get(key(slot, 'recovery')));
-            const generation = (primary ? primary.generation : 0) + 1;
+            const older = await req(store.get(key(slot, 'older')));
+            const generation = Math.max(primary?.generation || 0, recovery?.generation || 0, older?.generation || 0) + 1;
             if (!Number.isSafeInteger(generation)) { abort('generation_overflow'); return; }
             if (recovery) store.put(recovery, key(slot, 'older')); else store.delete(key(slot, 'older'));
             if (primary) store.put(primary, key(slot, 'recovery')); else store.delete(key(slot, 'recovery'));
