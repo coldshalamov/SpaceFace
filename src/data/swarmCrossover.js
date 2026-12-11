@@ -18,14 +18,72 @@
 //     one number quote and charge share) comes down the row's tenth on top of whatever
 //     standing already earns. Off-station work never sees it.
 //
+//   * THE MILESTONE BLUEPRINTS (fh2-feel-swarm-curve-29): reaching a round in Swarm stocks
+//     one named Adventure fitting at Helios Shipworks earlier than its Adventure route
+//     opens it — Round 10 stocks Bounce rank 1 (Bank Shot), Round 20 Flame rank 1
+//     (Incendiary Payload), Round 30 Strong Mind rank 1. Every fitting keeps its
+//     Adventure-only path (the first-ticket shelf, research, the Pilot Tree); the
+//     milestone only moves the shelf earlier. Earning writes the ledger only — no stat
+//     is granted outside the run, and the fitting still costs its shelf price to buy.
+//
 // Pure frozen data + pure functions. No bus, no RNG, no DOM.
 
 import { WEAPONS } from './weapons.js';
 import { SHIPS } from './ships.js';
+import { SWARM_RANK_BOUNCE_ID, SWARM_RANK_FLAME_ID, SWARM_RANK_MIND_ID } from './swarmRanks.js';
 
 export const SWARM_SAUCER_EARN_WAVE = 30;
 export const SWARM_YARD_CHIT_EARN_WAVE = 20;
 export const SWARM_YARD_CHIT_SERVICE_DISCOUNT = 0.10;
+
+/**
+ * The milestone blueprints (fh2-feel-swarm-curve-29): one fitting per milestone round,
+ * stocked at Helios Shipworks once a Swarm run's cleared span covers the round. The
+ * input is the round reached — never GOD_RANK_TOTAL. `fittingId` is the Adventure def
+ * the shelf sells (a module rig, or Strong Mind's Pilot Tree node id, whose Adventure
+ * purchase is the pilot point spent on that node).
+ */
+export const SWARM_MILESTONE_BLUEPRINTS = Object.freeze([
+  Object.freeze({
+    id: 'blueprint:bank_shot',
+    kind: 'fitting',
+    round: 10,
+    earnWave: 10,
+    primitiveId: SWARM_RANK_BOUNCE_ID,
+    primitive: 'Bounce',
+    rank: 1,
+    fittingId: 'mod_bank_shot',
+    name: 'Bank Shot',
+    stationId: 'station_helios',
+    blurb: 'Reached Round 10 in Swarm — Bank Shot, Bounce rank 1, is stocked at Helios Shipworks.',
+  }),
+  Object.freeze({
+    id: 'blueprint:incendiary_payload',
+    kind: 'fitting',
+    round: 20,
+    earnWave: 20,
+    primitiveId: SWARM_RANK_FLAME_ID,
+    primitive: 'Flame',
+    rank: 1,
+    fittingId: 'mod_incendiary_payload',
+    name: 'Incendiary Payload',
+    stationId: 'station_helios',
+    blurb: 'Reached Round 20 in Swarm — Incendiary Payload, Flame rank 1, is stocked at Helios Shipworks.',
+  }),
+  Object.freeze({
+    id: 'blueprint:strong_mind',
+    kind: 'fitting',
+    round: 30,
+    earnWave: 30,
+    primitiveId: SWARM_RANK_MIND_ID,
+    primitive: 'Strong Mind',
+    rank: 1,
+    fittingId: 'conjurer_strong_mind',
+    name: 'Strong Mind',
+    stationId: 'station_helios',
+    blurb: 'Reached Round 30 in Swarm — Strong Mind rank 1 is stocked at Helios Shipworks.',
+  }),
+]);
 
 export const SWARM_CROSSOVER_CATALOG = Object.freeze([
   Object.freeze({
@@ -44,6 +102,7 @@ export const SWARM_CROSSOVER_CATALOG = Object.freeze([
     serviceDiscount: SWARM_YARD_CHIT_SERVICE_DISCOUNT,
     blurb: 'Fell the Zone 2 boss — docked yards take a tenth off the service rate for the pilot who proved it.',
   }),
+  ...SWARM_MILESTONE_BLUEPRINTS,
 ]);
 
 const CROSSOVER_BY_ID = new Map(SWARM_CROSSOVER_CATALOG.map((row) => [row.id, row]));
@@ -280,4 +339,30 @@ export function swarmCrossoverServiceDiscount() {
     }
   }
   return best;
+}
+
+const MILESTONE_BY_FITTING = new Map(SWARM_MILESTONE_BLUEPRINTS.map((row) => [row.fittingId, row]));
+
+/** The milestone blueprint that stocks `fittingId`, or null when no milestone names it. */
+export function swarmMilestoneBlueprintForFitting(fittingId) {
+  return MILESTONE_BY_FITTING.get(fittingId) || null;
+}
+
+/** The blueprints whose round a best round reached has covered, in milestone order. */
+export function swarmMilestoneBlueprintsForBestRound(bestRound) {
+  const round = Number.isInteger(bestRound) && bestRound > 0 ? bestRound : 0;
+  return SWARM_MILESTONE_BLUEPRINTS.filter((row) => row.round <= round);
+}
+
+/**
+ * Is this fitting stocked at `stationId` (Helios by default in the table) by a proven
+ * milestone? The one read the Shipworks counter's stationShopOffer makes, so the
+ * milestone moves the shelf earlier without touching the Adventure purchase routes.
+ * No reader, no earn, no stock — never a guess.
+ */
+export function swarmMilestoneFittingStocked(fittingId, stationId = null) {
+  const row = MILESTONE_BY_FITTING.get(fittingId);
+  if (!row) return false;
+  if (stationId && row.stationId !== stationId) return false;
+  return swarmCrossoverEarned(row.id);
 }

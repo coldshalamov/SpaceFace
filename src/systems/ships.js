@@ -67,7 +67,7 @@ import {
   shouldAdmitScar,
 } from '../combat/hullScars.js';
 import { cleanShipName, hullNameForOwnedShip } from '../data/hullIdentity.js';
-import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned } from '../data/swarmCrossover.js';
+import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned, swarmMilestoneFittingStocked } from '../data/swarmCrossover.js';
 import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { hash32 } from '../core/rng.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
@@ -114,11 +114,22 @@ function defById(id) { return MODULE_BY_ID.get(id) || WEAPON_BY_ID.get(id) || nu
 export function stationShopOffer(def, stationId, state = null) {
   const offers = def && def.shopOffers;
   const offer = offers && stationId ? offers[stationId] : null;
-  if (offer?.afterStarterTicket && !STARTER_JOBS.some(({ id }) => starterJobStepsDone(state, id) > 0)) {
+  // fh2-feel-swarm-curve-29: a proven Swarm milestone stocks its fitting at its station
+  // earlier than the standing shelf opens it — past the first-ticket gate below, and
+  // (for a fitting with no standing offer there) at its catalog price. The Adventure
+  // routes (first ticket, research) are untouched; this only adds the earlier shelf.
+  const milestoneStocked = !!def && !!stationId && swarmMilestoneFittingStocked(def.id, stationId);
+  if (offer?.afterStarterTicket && !milestoneStocked
+    && !STARTER_JOBS.some(({ id }) => starterJobStepsDone(state, id) > 0)) {
     return null;
   }
   const price = offer && Number(offer.price);
-  return Number.isFinite(price) ? { price: Math.max(0, price), exclusive: offer.exclusive === true } : null;
+  if (Number.isFinite(price)) return { price: Math.max(0, price), exclusive: offer.exclusive === true };
+  if (milestoneStocked) {
+    const catalogPrice = Number(def.price);
+    return Number.isFinite(catalogPrice) ? { price: Math.max(0, catalogPrice), exclusive: false } : null;
+  }
+  return null;
 }
 
 /** FB-062 — the one yard that builds this hull, when an offer marks itself exclusive; else null. */

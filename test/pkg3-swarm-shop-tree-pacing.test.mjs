@@ -37,9 +37,9 @@ function pilotState(nodes, extra = {}) {
 }
 
 // ── 1: the Shop Window ledger ────────────────────────────────────────────────
-test('the crossover catalog keeps its two earn entries; old profiles migrate clean', () => {
-  assert.equal(SWARM_CROSSOVER_CATALOG.length, 2);
-  assert.deepEqual(SWARM_CROSSOVER_CATALOG.map((e) => e.id), ['hull:ship_saucer', 'permit:yard_chit']);
+test('the crossover catalog keeps its earn entries (hull, permit, milestone fittings); old profiles migrate clean', () => {
+  assert.equal(SWARM_CROSSOVER_CATALOG.length, 5);
+  assert.deepEqual(SWARM_CROSSOVER_CATALOG.map((e) => e.id), ['hull:ship_saucer', 'permit:yard_chit', 'blueprint:bank_shot', 'blueprint:incendiary_payload', 'blueprint:strong_mind']);
   const legacy = migrateCrossover({ earned: { 'hull:ship_saucer': { wave: 30, at: 'x' } } });
   assert.deepEqual(legacy.seenWeapons, {});
   assert.deepEqual(legacy.seenHulls, {});
