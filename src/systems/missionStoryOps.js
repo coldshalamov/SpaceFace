@@ -1908,11 +1908,17 @@ export const missionStoryOps = {
   // Presentation-only shadow: the sample's latch starts the escort on the live flight path.
   story_spawn_escort(state) {
     const mission = (state.missions?.active || []).find(m => m?.storyTag === CONTRACT_47A_B0_TAG && m.status === 'active');
-    if (!mission || (!mission.params?.sampleRecovered && mission.params?.blackLineTug?.phase !== 'pulling')) return;
+    const tug = mission?.params?.blackLineTug;
+    const finished = tug?.phase === 'won' || tug?.phase === 'lost';
+    if (!mission || (!mission.params?.sampleRecovered && tug?.phase !== 'pulling' && !finished)) return;
     const player = state.entities?.get(state.playerId);
     if (!player?.pos) return;
     let escort = this._blackLineEscortId != null ? state.entities.get(this._blackLineEscortId) : null;
-    if (this._blackLineEscortId != null && (!escort || escort.alive === false)) return;
+    if (this._blackLineEscortId != null && (!escort || escort.alive === false)) {
+      this._blackLineEscortId = null;
+      return;
+    }
+    if (!escort && finished) return;
     if (!escort) {
       const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x: player.pos.x + 240, z: player.pos.z + 160 });
       spec.team = 2;
@@ -1933,11 +1939,22 @@ export const missionStoryOps = {
     }
     const sample = this._contract47aSampleBody(mission);
     const phase = this._stepBlackLineTug(state, mission, escort, player, sample);
+    if (phase === 'won' || phase === 'lost') {
+      if ((Number(state.simTime) || 0) - tug.finishedAt >= 3) {
+        this.helpers?.removeEntity?.(this._blackLineEscortId);
+        this._blackLineEscortId = null;
+      } else {
+        const dx = escort.pos.x - player.pos.x, dz = escort.pos.z - player.pos.z;
+        const length = Math.hypot(dx, dz) || 1;
+        steerIntentToward(escort, escort.pos.x + dx / length * 400, escort.pos.z + dz / length * 400, 20);
+      }
+      return;
+    }
     if (sample && phase === 'approaching') {
       steerIntentToward(escort, sample.pos.x, sample.pos.z, 100);
       return;
     }
-    if (sample && (phase === 'pulling' || phase === 'lost')) {
+    if (sample && phase === 'pulling') {
       const dx = escort.pos.x - sample.pos.x, dz = escort.pos.z - sample.pos.z;
       const length = Math.hypot(dx, dz) || 1;
       steerIntentToward(escort, escort.pos.x + dx / length * 400, escort.pos.z + dz / length * 400, 20);

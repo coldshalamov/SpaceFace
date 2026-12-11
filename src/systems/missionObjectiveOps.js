@@ -115,8 +115,9 @@ export const missionObjectiveOps = {
       else if (now - tug.startedAt >= 20) tug.phase = 'lost';
     }
     if (tug.phase === 'won' || tug.phase === 'lost') {
-      if (tug.phase === 'won' && line?.state === 'active') applyCounterplayPhysical({ ctx, entity: escort,
+      if (line?.state === 'active') applyCounterplayPhysical({ ctx, entity: escort,
         decision: { verb: { kind: 'cut', attachmentId: tug.lineId } } });
+      tug.finishedAt = now;
       this.bus.emit(`tug:${tug.phase}`, { missionId: mission.id, playerId: player.id, escortId: escort.id, targetId: sample.id });
     }
     return tug.phase;
@@ -3094,9 +3095,7 @@ export const missionObjectiveOps = {
         if (index >= 0) this._tryCompleteAuthored(m, index, 'latch', role, target);
       }
       if (this._ropeDeliverStage(m) && this._ropeLatchFromPlayer(p)) {
-        if (!this._skillTow || this._skillTow.targetId !== target.id) {
-          this._skillTow = { targetId: target.id, contacted: false };
-        }
+        this._skillTow = { targetId: target.id, contacted: false };
         const index = this.state.missions.active.indexOf(m);
         if (index >= 0) this._tryRopeDeliver(m, index, target, 'latched');
       }

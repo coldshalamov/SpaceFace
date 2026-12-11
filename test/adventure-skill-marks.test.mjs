@@ -111,6 +111,23 @@ test('live hopper delivery stamps both feats, persists ledger lines, and a colli
   }
 });
 
+test('a fresh player latch resets contact from the previous tow', () => {
+  resetAchievementsForTests();
+  const h = boot();
+  const ledger = installAchievements({ bus: h.sim.bus, state: h.state, storage: storage(), shell: null, voice: false });
+  try {
+    const { core, hopper } = acceptRopeStep(h);
+    h.sim.bus.emit('tether:latched', { sourceId: h.state.playerId, targetId: core.id });
+    h.sim.bus.emit('physics:impact', { aId: core.id, bId: 987 });
+    h.sim.bus.emit('tether:detached', { ownerId: h.state.playerId, targetId: core.id });
+    h.sim.bus.emit('tether:latched', { sourceId: h.state.playerId, targetId: core.id });
+    core.pos.x = hopper.x; core.pos.z = hopper.z;
+    h.sim.bus.emit('tether:reel', { actorId: h.state.playerId, targetId: core.id });
+    assert.equal(h.ropeDelivered[0].cleanTow, true);
+    assert.equal(ledger.isMasteryFeatEarned('clean_tow'), true);
+  } finally { ledger.dispose(); h.sim.dispose(); }
+});
+
 test('mastery stamps cross into the simulation presenter', () => {
   assert.ok(MAIN_TO_SIM_BUS_EVENTS.has('feat:earned'));
 });
