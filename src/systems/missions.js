@@ -9,6 +9,7 @@ import {
   DIONE_TARGET_PRACTICE, clearDionePractice, dionePracticeResult, dionePracticeWaypoint,
   driveDionePractice, onDionePracticeImpact, onDionePracticeShot, onDionePracticeThrow,
 } from '../missions/dioneTargetPractice.js';
+import { driveRackBowl, rackBowlBonusCr, rackBowlOf } from '../missions/rackBowl.js';
 import {
   WORKS_CONTRACT_TYPE, driveWorksContract, grantWorksKit, isWorksContract, onWorksCourierDelivered, onWorksDefenseDeployed,
   onWorksYardChanged,
@@ -949,7 +950,12 @@ export const missions = {
       onDionePracticeThrow(this, p);
     }));
     this._unsubs.push(bus.on('physics:impact', (p) => onDionePracticeImpact(this, p)));
-    this._unsubs.push(bus.on('combat:damage', (p) => onDionePracticeShot(this, p)));
+    // The rack: the pilot's own fire closes the strike window; damage to a pin wakes the wedge.
+    this._unsubs.push(bus.on('combat:damage', (p) => {
+      onDionePracticeShot(this, p);
+      this._onRackBowlDamage(p);
+    }));
+    this._unsubs.push(bus.on('combat:fire', (p) => this._onRackBowlFire(p)));
     for (const event of ['mission:completed', 'mission:failed', 'mission:expired']) {
       this._unsubs.push(bus.on(event, (p) => clearDionePractice(this, p?.missionId)));
     }
@@ -1177,6 +1183,9 @@ export const missions = {
       // duration_s, so the deadline branch above can never mint the red EXPIRED), and the settle
       // re-prices late lots instead of voiding them.
       if (m.tender) { this._driveTender(m, i); continue; }
+      // The rack is a finite cast: its pins are read off the bodies each step, never topped up,
+      // and the step settles the contract when the last one leaves.
+      if (rackBowlOf(m)) { driveRackBowl(this, m, i); continue; }
       // Escort: steer the friendly escortee toward the destination each tick.
       if (m.type === 'escort' && m._escorteeId != null) {
         this._steerEscortee(m, state, dt);
@@ -5287,7 +5296,7 @@ export const missions = {
     // SP2-053: Quinn's stool regulars get the +1 cr nudge on contracts offered at her bars
     // (tiny, real — the flag read lives with the counter leg that writes it).
     const settledRewardCr = clauseSettlement.rewardCr + coldburnDeliveryBonus(state, m)
-      + quinnStoolPayoutBonus(state, m);
+      + quinnStoolPayoutBonus(state, m) + rackBowlBonusCr(m);
     m.status = 'completed';
     noteStandingOrderCompletion(state, m);
     if (m.params?.workingBattlefield) state.story.flags.workingBattlefieldCompleted = true;

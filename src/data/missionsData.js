@@ -2232,6 +2232,33 @@ const AUTHORED_SET_PIECE_ROWS = [
       breach_the_seal: { on: ['whip', 'throw'], role: 'liner_locker' },
     },
   },
+  {
+    // The rack: five raiders parked in a wedge on the Ceres lane mouth, three rocks on the
+    // approach and the reef behind them. One rock through the middle is the strike; guns clear
+    // the rack for the base fee. The encounter stages the whole cast along one lane, and
+    // src/missions/rackBowl.js owns the hold, the wake and the strike tally that picks the method.
+    id: 'rack_bowl',
+    title: 'Bowl the raider rack',
+    brief: 'Swing a rock through five parked raiders, or cut them down.',
+    physicalVerb: 'bowl',
+    startStationId: 'station_ceres',
+    destStationId: 'station_ceres',
+    destSectorId: 'sector_ceres_belt',
+    factionId: 'faction_dmc',
+    riskTier: 2,
+    rewardCr: 2200,
+    collateralCr: 300,
+    durationS: 1800,
+    distance: 2000,
+    twistClauseId: 'mass_on_target',
+    encounterId: 'set_piece_rack_bowl',
+    methods: ['bowl_the_rack', 'cut_down_the_rack'],
+    primaryRole: 'rack_raider',
+    methodHooks: {
+      bowl_the_rack: { on: ['hostiles_clear'], role: 'rack_raider' },
+      cut_down_the_rack: { on: ['kill'], role: 'rack_raider' },
+    },
+  },
 ];
 
 export const AUTHORED_SET_PIECES = AUTHORED_SET_PIECE_ROWS.map((row) => Object.freeze({

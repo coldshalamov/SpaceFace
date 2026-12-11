@@ -1,4 +1,5 @@
 import { isReportInRestitution } from '../missions/restitutionReadout.js';
+import { rackBowlNavLine, rackBowlOf } from '../missions/rackBowl.js';
 import { entityIndexObject, entityIndexLane } from '../core/entityIndexRead.js';
 // Shared mission helpers extracted from missions.js so the ops modules can import the
 // vocabulary without importing the composite. This module must never import './missions.js':
@@ -185,6 +186,13 @@ export function authoredEncounterOf(definition) {
   return AUTHORED_SET_PIECE_ENCOUNTERS[definition.id] || MEGA_HEIST_ENCOUNTERS[definition.id] || null;
 }
 
+/** True for an authored piece whose cast is staged along a lane (encounter.lane), never scattered. */
+export function isStagedAuthoredPiece(mission) {
+  if (!mission || mission.type !== AUTHORED_SET_PIECE_TYPE) return false;
+  const encounter = authoredEncounterOf(authoredDefinitionOf(mission));
+  return !!(encounter && encounter.lane);
+}
+
 export function isCampaign47aB2Rescue(mission) {
   return !!(mission && mission.type === 'rescue_under_fire'
     && String(mission.storyTag || '') === CONTRACT_47A_B2_TAG
@@ -291,8 +299,10 @@ export function authoredMethodDebriefPhrase(method) {
     cut_the_slurry: 'cutting the slurry feed',
     ram_the_gate: 'ramming the gate with swung mass',
     cut_the_gate: 'cutting down the toll gate',
-    slip_the_locker: 'reeling the locker out quietly',
+    breach_the_locker: 'reeling the locker out quietly',
     breach_the_seal: 'breaking the locker seal with thrown mass',
+    bowl_the_rack: 'bowling the rack over with thrown mass',
+    cut_down_the_rack: 'cutting the rack down with guns',
   };
   // A missing method has no phrase — the debrief drops the "closed by" clause instead of
   // inventing one ("physics"). Every catalog method is listed above (sfq-b072 checks it); an
@@ -1003,6 +1013,8 @@ export function missionNavReason(m, station, sector) {
   const sectorName = sector && sector.name || 'target sector';
   const remaining = Math.max(0, (m.objectiveTarget || p.qty || 1) - (m.objectiveProgress || 0));
   const wreckName = p.wreckName || 'the marked wreck';
+  // The rack carries its own count: pins down, and how many of them one rock took.
+  if (rackBowlOf(m) && p.rackBowl) return rackBowlNavLine(m);
   if (p.frontierBarnRaisingVersion === 1) {
     const remainingModules = Math.max(0, FRONTIER_MODULES.length - Math.max(0, Number(m.objectiveProgress) || 0));
     return remainingModules > 0

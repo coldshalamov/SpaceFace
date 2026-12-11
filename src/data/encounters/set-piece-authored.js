@@ -14,6 +14,9 @@ function piece(id, body) {
     shape: Object.freeze(body.shape),
     placeName: body.placeName,
     twist: body.twist,
+    // A staged piece: every actor carries a slot per index (stagingByIndex) and the owner places
+    // the whole cast along one lane instead of scattering it round the pilot.
+    lane: body.lane === true,
     actors: freezeActors(body.actors),
   });
 }
@@ -342,6 +345,61 @@ export const AUTHORED_SET_PIECE_ENCOUNTERS = Object.freeze({
       },
     ],
   }),
+  // The one staged piece. Offsets are [forwardWu down the lane, sideWu across it] from the rack's
+  // own centre; the pilot comes up the lane from behind the balls, and the reef closes the far end.
+  rack_bowl: piece('set_piece_rack_bowl', {
+    shape: {
+      situation: 'set_piece',
+      place: 'trade_lane',
+      twist: 'named',
+      actor: 'reaver_pirate',
+    },
+    placeName: 'Ceres lane mouth',
+    twist: 'Five raiders parked in a wedge, the reef behind them. The rock is the fast way; the guns wake them.',
+    lane: true,
+    actors: [
+      {
+        // A 1-2-2 arrowhead, apex toward the approach, each pair wing to wing. A rock kills a
+        // light hull on contact, but only along the contact normal: the ball itself has to reach
+        // every pin, near head-on, so the pairs sit tight enough that a straight ball down the
+        // middle meets all five. Shields are cold while they park. `held`: guns cold until touched.
+        role: 'rack_raider', kind: 'ship', scanLabel: 'RACK RAIDER',
+        count: 5, archetype: 'wasp_swarmer', hostile: true, held: true, shield: 0,
+        stagingByIndex: Object.freeze([
+          Object.freeze({ forwardWu: -60, sideWu: 0 }),
+          Object.freeze({ forwardWu: -20, sideWu: -12 }),
+          Object.freeze({ forwardWu: -20, sideWu: 12 }),
+          Object.freeze({ forwardWu: 20, sideWu: -12 }),
+          Object.freeze({ forwardWu: 20, sideWu: 12 }),
+        ]),
+      },
+      {
+        // Three balls on the approach, the middle one on the lane's own line. Wide enough that
+        // the arrowhead cannot let one through untouched, light enough for a starter to swing.
+        role: 'bowl_iron', kind: 'asteroid', scanLabel: 'BOWL IRON',
+        count: 3, radius: 18, mass: 54, hull: 200, tetherable: true,
+        stagingByIndex: Object.freeze([
+          Object.freeze({ forwardWu: -300, sideWu: -110 }),
+          Object.freeze({ forwardWu: -300, sideWu: 0 }),
+          Object.freeze({ forwardWu: -300, sideWu: 110 }),
+        ]),
+      },
+      {
+        // The reef: fixed heavy rock closing the far end of the lane, where a spent ball stops.
+        role: 'rack_reef', kind: 'asteroid', scanLabel: 'REEF',
+        count: 7, radius: 20, mass: 220, hull: 600, tetherable: true, fixed: true,
+        stagingByIndex: Object.freeze([
+          Object.freeze({ forwardWu: 110, sideWu: -170 }),
+          Object.freeze({ forwardWu: 150, sideWu: -115 }),
+          Object.freeze({ forwardWu: 110, sideWu: -58 }),
+          Object.freeze({ forwardWu: 150, sideWu: 0 }),
+          Object.freeze({ forwardWu: 110, sideWu: 58 }),
+          Object.freeze({ forwardWu: 150, sideWu: 115 }),
+          Object.freeze({ forwardWu: 110, sideWu: 170 }),
+        ]),
+      },
+    ],
+  }),
 });
 
 export function authoredSetPieceEncounter(id) {
@@ -381,6 +439,18 @@ export function validateAuthoredSetPieceEncounters(
     }
     for (const actor of encounter.actors) {
       if (actor.kind === 'ship' && !actor.archetype) problems.push(`${row.id}/${actor.role} ship needs an archetype`);
+      if (actor.held && actor.kind !== 'ship') problems.push(`${row.id}/${actor.role} only a ship can hold`);
+      if (actor.fixed && actor.kind !== 'asteroid') problems.push(`${row.id}/${actor.role} only a rock can be fixed`);
+      if (encounter.lane) {
+        // A staged cast is placed by its slots: an unstaged index would have nowhere to stand.
+        const staged = Array.isArray(actor.stagingByIndex) ? actor.stagingByIndex : [];
+        for (let index = 0; index < Math.max(1, actor.count || 1); index++) {
+          const slot = staged[index];
+          if (!slot || !Number.isFinite(slot.forwardWu) || !Number.isFinite(slot.sideWu)) {
+            problems.push(`${row.id}/${actor.role} index ${index} is not staged`);
+          }
+        }
+      }
     }
   }
   return problems;
