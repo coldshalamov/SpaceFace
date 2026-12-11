@@ -55,3 +55,7 @@ Two terra runs (12-10 evening) stopped without code: RTB2 archetype ids name coo
 ## Changed approach (2)
 
 Three terra runs stopped with no code: the job is too big for one packet (pose + appearance + driven parts + visibility + shadow + collisions + frame order). Split into slices, each its own job with its own commit: (a) feed pose-only for registered families that have no driven parts and no appearance channel (rocks, static debris) and set the ownership flag only for those members, ordinary mesh suppressed; (b) add culling/compaction; (c) appearance/driven parts (already tracked as instance-appearance-channels). Slice (a) is the next job; keep the old feed test/bench ported.
+
+## Changed approach (3, 12-11 01:30) — THIS JOB IS NOW SLICE (a) ONLY
+
+Scope is exactly: pose-only feed (instanceLayer reading the pose table through tableFeed.js) for registered families with no driven parts and no appearance channel (rocks, static debris), the key-to-archetype map and ownership flag from fh2-engine-render-instance-family-handoff (landed) set only for those members, the ordinary entity mesh for those members suppressed (no double render), the layer constructed at every flight load, old feedFromPoseTable.js cases for those families deleted, test/instance-layer.test.mjs and the 300-member bench ported. Culling/compaction is job fh2-engine-render-instance-table-feed-b; appearance and driven parts are instance-appearance-channels. A landing of (a) alone is DONE for this job id.

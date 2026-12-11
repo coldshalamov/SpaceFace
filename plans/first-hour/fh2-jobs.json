@@ -15578,5 +15578,30 @@
     "playerValue": 1,
     "risk": 2,
     "perfStage": 2
+  },
+  {
+    "id": "fh2-engine-render-instance-table-feed-b",
+    "title": "The instance layer culls and compacts the pose-only members",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.instance-table-feed-b.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/instanceLayer/instanceLayer.js",
+      "src/render/instanceLayer/tableFeed.js",
+      "test/instance-layer.test.mjs",
+      "scripts/engine/instance-layer-bench.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-instance-table-feed"
+    ],
+    "budgetMin": 60,
+    "wave": 2,
+    "playerValue": 2,
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5a"
   }
 ]
