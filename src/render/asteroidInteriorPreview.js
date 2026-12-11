@@ -616,7 +616,6 @@ export function makeMachine(kind, S, envMap) {
       foot.castShadow = true; foot.receiveShadow = true;
       g.add(foot);
     }
-    dyn.bankSlab = slab;
   }
   if (kind !== 'conduit') {
     // The one glyph every machine shares: a small hooded status lamp. It is a LAMP — a real

@@ -124,6 +124,20 @@ const WORLD_SITE_PAYLOAD_CAPTURE_TICKS = 15;
 
 const { COLS, ROWS } = DRILL_CONST;
 
+/**
+ * The Bank Plate exterior bearing for a works cell: the cell centre's polar angle
+ * about the grid centre (the rock face's centre, at (COLS-1)/2, (ROWS-1)/2). Row 0 is
+ * the surface, so a shallow cell bearings the plate to the near side of flight space
+ * and a deep/right cell bearings it there instead — the cell the player picked is
+ * where the slab stands. No other placed machine has an exterior body to mirror
+ * (the defense props and the relay use hash bearings), so this is the one rule.
+ */
+function bankPlateExteriorBearingRad(col, row) {
+  const dx = Number(col) - (COLS - 1) / 2;
+  const dy = Number(row) - (ROWS - 1) / 2;
+  return Math.atan2(dy, dx);
+}
+
 function commoditySpoken(id) {
   const row = COMMODITY_BY_ID.get(id);
   const name = row && typeof row.name === 'string' ? row.name.trim() : '';
@@ -402,6 +416,14 @@ function normalizeSiteMachines(site) {
     // hand-edited record) re-derives it from the mode instead of losing the aim.
     if (m.defId === 'sm_bank_plate' && !Number.isFinite(m.orientation)) {
       m.orientation = bankPlateFacingOffset(m.mode);
+    }
+    // Exterior bearing: a finite persisted value rides the save untouched. A corrupt
+    // one is dropped (the hash fallback then applies, as it always has for legacy
+    // records) — never synthesized from the cell here, or an old save's plate would
+    // jump to a new bearing on load.
+    if (m.defId === 'sm_bank_plate' && 'exteriorBearingRad' in m
+      && !Number.isFinite(m.exteriorBearingRad)) {
+      delete m.exteriorBearingRad;
     }
     const carry = isPlainObject(m.carry) ? m.carry : {};
     m.carry = {};
@@ -1620,7 +1642,14 @@ export const asteroidSites = {
     };
     // The Bank Plate's aim is a persisted orientation (radians from the face-the-rock
     // square facing); its mode ids are the player-facing names for the same offsets.
-    if (defId === 'sm_bank_plate') machine.orientation = bankPlateFacingOffset(machine.mode);
+    // Its exterior bearing is likewise persisted at install: the works cell the player
+    // picked, as a polar angle about the cell grid's centre, so the flight body stands
+    // where the layout says. Only new placements write the field — a legacy record
+    // without it keeps its hash bearing in _ensureBankPlate and never moves.
+    if (defId === 'sm_bank_plate') {
+      machine.orientation = bankPlateFacingOffset(machine.mode);
+      machine.exteriorBearingRad = bankPlateExteriorBearingRad(col, row);
+    }
     site.machines.push(machine);
     this._markDirty(site.id, { field: false, net: true });
     const rt = this._rt.get(site.id);
@@ -2813,8 +2842,10 @@ export const asteroidSites = {
    * The Bank Plate's exterior body: a real collidable slab beside the rock carrying the
    * authored foundry:bank-plate proxy (the same body the Foundry plates and the swarm
    * Reflector Fin use), so physics banks bank-capable fire off its face with no new
-   * bounce rule. Position is a deterministic hash bearing off the rock (the defense-prop
-   * pattern); the face points at the rock rotated by the machine's orientation. Re-ensured
+   * bounce rule. Position bearings off the rock at the cell the player picked when the
+   * machine record carries one (written at install); a legacy record without the field
+   * keeps the old deterministic hash bearing (the defense-prop pattern) so existing
+   * plates never move. The face points at the rock rotated by its orientation. Re-ensured
    * on install, on facing change, and on every sector entry; the stored machine record
    * (mode + orientation) is the durable truth, this body is its live-sector shadow.
    * Indestructible for now (rock-scale hull): site-machine hulls are a separate job.
@@ -2826,7 +2857,9 @@ export const asteroidSites = {
     if (!rock || !rock.pos) return null;
     const def = SITE_MACHINE_BY_ID.get('sm_bank_plate');
     const plateDef = (def && def.plate) || { halfWidth: 48, referenceRadius: 26 };
-    const ang = ((hash32(site.id, machine.id) % 628) / 100);
+    const ang = Number.isFinite(machine.exteriorBearingRad)
+      ? machine.exteriorBearingRad
+      : ((hash32(site.id, machine.id) % 628) / 100);
     const dist = (rock.radius || 8) + 30;
     const pos = { x: rock.pos.x + Math.cos(ang) * dist, z: rock.pos.z + Math.sin(ang) * dist };
     const inwardLen = Math.hypot(rock.pos.x - pos.x, rock.pos.z - pos.z) || 1;
@@ -2847,6 +2880,7 @@ export const asteroidSites = {
         siteId: site.id,
         machineId: machine.id,
         orientation: offset,
+        bearingRad: ang,
         faceNormal: { x: face.x, z: face.z },
       },
       siteId: site.id,
