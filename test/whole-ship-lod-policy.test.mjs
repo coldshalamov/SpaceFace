@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createLodState, LOD_THRESHOLDS } from '../src/render/lod.js';
+import { createLodState, SHIP_LOD_THRESHOLDS } from '../src/render/lod.js';
 import {
   installWholeShipLodFamilyController,
   isPackagedLiveWholeShipFile,
@@ -83,9 +83,10 @@ test('player ships never install a demotion family even when a catalog exists', 
 });
 
 test('distant spawn projected size selects cheaper resident files without touching LOD0 near', () => {
-  assert.equal(selectSpawnLodLevel(200, LOD_THRESHOLDS), 'lod0');
-  assert.equal(selectSpawnLodLevel(80, LOD_THRESHOLDS), 'lod1');
-  assert.equal(selectSpawnLodLevel(20, LOD_THRESHOLDS), 'lod2');
+  assert.ok(SHIP_LOD_THRESHOLDS.LOD2_BELOW < SHIP_LOD_THRESHOLDS.LOD1_BELOW);
+  assert.equal(selectSpawnLodLevel(400), 'lod0');
+  assert.equal(selectSpawnLodLevel(200), 'lod1');
+  assert.equal(selectSpawnLodLevel(80), 'lod2');
   const family = wholeShipVisualForEntity(
     { type: 'ship', data: { defId: 'ship_wasp' } },
     { requiredWholeShip: true },
@@ -214,4 +215,9 @@ test('the spawn-time pick matches the live bands and stays fail-safe on bad inpu
   assert.equal(initialShipLodStillSafe('lod2', 200), false);
   assert.equal(initialShipLodStillSafe('lod2', Infinity), false);
   assert.equal(initialShipLodStillSafe('lod0', Infinity), true);
+});
+
+test('shipped hull tiers do not regress beyond the asset cost ratchet', async () => {
+  const { checkShipLodRatchet } = await import('../scripts/check-asset-cost.mjs');
+  assert.deepEqual(checkShipLodRatchet(), []);
 });
