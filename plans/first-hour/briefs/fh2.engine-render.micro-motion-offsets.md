@@ -41,3 +41,6 @@ The renderer calls the four motion trackers on per-entity meshes, then synchroni
 
 The asteroid motion and pool composition are fh2-engine-render-micro-motion-offsets-rocks. This remaining job covers pickup, ordnance and projectile motion after that slice, against their actual per-entity and credit-chip submissions; it must not recreate the rock path.
 
+
+Projectile pose composition is fh2-engine-render-micro-motion-offsets-projectiles. This remaining job covers pickup and ordnance after that slice; the credit-chip batch remains the pickup's existing owner.
+
