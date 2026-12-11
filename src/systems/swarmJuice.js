@@ -119,7 +119,7 @@ export const SWARM_MOMENT_CUES = Object.freeze({
   tallyTick: 'swarm.tallyTick',       // one per tally row
   clearResolve: 'swarm.clearResolve', // the chord that closes the tally (sfx_round_clear)
   bossIntro: 'swarm.bossIntro',       // the champion horn: the boss round's one stinger
-  bossDown: 'swarm.bossDown',         // the boss's fall: wallop + horn, one stinger
+  bossDown: 'swarm.bossDown',         // the boss's fall cue id; feelVerbCues voices swarm:bossDown itself (sfx_boss_down)
   chainTier: 'swarm.chainTier',       // IGNITION .. SINGULARITY
   chainShatter: 'swarm.chainShatter', // a broken chain
 });
@@ -1047,7 +1047,8 @@ export const swarmJuice = {
       const name = this._bossName || 'CHAMPION';
       this._emit('swarm:bossDown', { name, wave });
       this._emit('swarm:announce', { kind: 'bossdown', text: 'BOSS DOWN', count: 1 });
-      this._emit('audio:cue', { id: SWARM_MOMENT_CUES.bossDown, gain: 0.9, duck: true });
+      // No audio:cue here: feelVerbCues owns the fall's one voice (swarm:bossDown ->
+      // sfx_boss_down with its 600 ms duck), so the horn speaks exactly once.
     }
   },
 
