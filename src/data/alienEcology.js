@@ -508,7 +508,7 @@ export const ALIEN_SITES = Object.freeze({
       mid: 'It does not maneuver. Whatever it was, it is hollow — a shell the size of a cutter.',
       close: 'Shed membrane, not a shipwreck and not a carcass. The inside is clean enough to shelter in.',
     }),
-    faunaCast: Object.freeze({ black_sail: 2 }),
+    faunaCast: Object.freeze({ black_sail: 2, drift_kelp: 2 }),
     growthRing: Object.freeze({ inner: 18, outer: 60, count: 8 }),
     morphologyMix: Object.freeze(['membrane_patch', 'filament_sheet', 'silt_root', 'dead_crown']),
     surveyOfferId: 'em_missing_crew_empty_skin',
@@ -535,6 +535,8 @@ export const ALIEN_SITES = Object.freeze({
       archive_crab: 2,
       casket_worm: 3,
       stone_lung: 1,
+      // fh2-u-drift-kelp: two strands adrift off the east face.
+      drift_kelp: 2,
     }),
     // The four marked seams face the open east. The Caskets can still be caught by an
     // inward blast, and their usual feed drive now draws them to the western refuge.
@@ -662,6 +664,7 @@ export const ALIEN_SITES = Object.freeze({
       glassback: 5,
       stone_lung: 2,
       veil_ray: 2,
+      drift_kelp: 2,
     }),
     growthRing: Object.freeze({ inner: 50, outer: 200, count: 30 }),
     morphologyMix: Object.freeze(['mineral_root', 'dead_crown', 'silt_root', 'membrane_patch']),

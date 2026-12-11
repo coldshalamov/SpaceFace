@@ -717,6 +717,11 @@ export function materializeAlienEcology(world, sector, active, onlySites = null,
         ? Math.hypot(playerEnt.pos.x - pos.x, playerEnt.pos.z - pos.z)
         : Infinity;
       const fogName = !disguised ? faunaOrchardFogName(species, site, fogDistance) : null;
+      // fh2-u-drift-kelp: a kelp slot is a whole strand, built by its own body builder.
+      if (species.kelp) {
+        spawnKelpStrand(world, sector, site, member, species, strain, pos);
+        continue;
+      }
       const budget = site.nursery ? world.helpers.spawnBudget : null;
       if (site.nursery && (!budget || budget.request(1, member.faunaKey) !== 1)) continue;
       const ent = world.helpers.spawnEntity({
@@ -1309,6 +1314,16 @@ export function handleAlienEcologyEvent(world, type, payload) {
           toast('The crab dies and the pile collapses — the arrangement is gone.', 'warn', 5);
         }
         dropFaunaHarvest(world, e, eco);
+        // fh2-u-drift-kelp: a strand dies with its root.
+        if (eco.kelpRoot && Array.isArray(eco.kelpLinks)) {
+          for (const linkId of eco.kelpLinks) {
+            const link = linkId != null ? state.entities.get(linkId) : null;
+            if (link && link.alive !== false && world.helpers && typeof world.helpers.removeEntity === 'function') {
+              world.helpers.removeEntity(link.id, { immediate: true });
+            }
+          }
+          eco.kelpLinks = [];
+        }
         // AE-054 carrier rupture: killing a carrier seeds a bloom patch, releases juvenile
         // forms, pushes local C, and flips nearby fauna to feed.
         const carrier = carrierSpecies(eco.speciesId);
@@ -1729,7 +1744,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
   // The 'fauna' lane narrows it further: members are e.type==='fauna' only (shepherds
   // are relay-species fauna), so ship/pickup/asteroid churn can't invalidate the cast.
   const faunaCache = ae._faunaScanCache || (ae._faunaScanCache = {
-    version: -1, sectorId: null, fauna: [], shepherds: [],
+    version: -1, sectorId: null, fauna: [], shepherds: [], kelp: 0,
   });
   const faunaLaneVersion = entityIndexLaneVersion(state, FAUNA_SCAN_LANES);
   const faunaVersion = faunaLaneVersion === -1 ? entityIndexVersion(state) : faunaLaneVersion;
@@ -1741,6 +1756,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
     faunaCache.sectorId = sectorId;
     faunaCache.fauna.length = 0;
     faunaCache.shepherds.length = 0;
+    faunaCache.kelp = 0;
     // The sector lane holds every indexed entity under its canonical claim — walking
     // this sector's bucket is O(members) instead of the fauna lane + filter. The
     // per-member predicates are unchanged, so cast membership matches the old walk.
@@ -1753,6 +1769,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
       if (!e || e.alive === false || e.type !== 'fauna' || !e.data || !e.data.ecology) continue;
       if (e.homeSectorId !== sectorId) continue;
       faunaCache.fauna.push(e);
+      if (e.data.ecology.kelpRoot) faunaCache.kelp += 1;
       const sp = faunaSpeciesById(e.data.ecology.speciesId);
       if (sp && sp.relay) faunaCache.shepherds.push(e);
     }
@@ -1995,6 +2012,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
   });
 
   stepFoodWebHunt(world, state, ae, sectorId, fauna, player, now);
+  tickKelpStrands(world, state, fauna, player, now, dt, faunaCache.kelp);
 
   for (const definition of sites) {
     if (effectiveRevelation(state) < (definition.requiresRevelation || 0)) continue;
@@ -2200,6 +2218,9 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
       const eco = e.data.ecology;
       if (eco.siteId !== site.siteId) continue;
       if (eco.aggregate) continue;
+      // A kelp strand is a physics chain: its bodies are placed by the physics owner and bound
+      // by tickKelpStrands, never walked by kinematic steering.
+      if (eco.kelpRoot || eco.kelpRootId != null) continue;
       tickFauna(world, e, site, rec, coherent, shepherds, player, now, dt, sectorId,
         predatorAlive, weatherSlow, stealthM, fauna);
     }
@@ -2418,6 +2439,220 @@ function stepFoodWebHunt(world, state, ae, sectorId, fauna, player, now) {
     preySpecies: prey.data.ecology.speciesId, since: now,
   };
   setDrive(hunter.data.ecology, 'hunt');
+}
+
+// ── fh2-u-drift-kelp — one strand: a fixed heavy root and its chain of light links ─────────
+// Nothing here moves a body. The links are ordinary dynamic bodies and the root an ordinary
+// fixed one, so the Line latches a link the way it latches any mass. The stem between
+// neighbours is the physics owner's own attachment constraint, bound in the tick once both
+// bodies are in the owner: a Line on any link pulls against the root through real constraints
+// and mass decides who moves. The strand never damages anything.
+
+const KELP = (FAUNA_SPECIES.drift_kelp && FAUNA_SPECIES.drift_kelp.kelp) || null;
+
+function spawnKelpStrand(world, sector, site, member, species, strain, slotPos) {
+  const state = world.state;
+  const plan = species.kelp;
+  // The root sits clear of the site, out along its cast slot's own bearing.
+  const center = world._toGlobal({ x: site.center.x, z: site.center.z }, sector.id);
+  const ox = slotPos.x - center.x;
+  const oz = slotPos.z - center.z;
+  const reach = Math.hypot(ox, oz) || 1;
+  const rootX = center.x + (ox / reach) * (reach + plan.standOff);
+  const rootZ = center.z + (oz / reach) * (reach + plan.standOff);
+  // The strand lies along the slot's phase — already a seeded draw — so it consumes none and
+  // every other member of the cast keeps its place.
+  const heading = Number(member.phase) || 0;
+  const hx = Math.cos(heading), hz = Math.sin(heading);
+  const px = -hz, pz = hx;
+  const tier = effectiveRevelation(state);
+  const label = scannerBiologyLabel(tier, species.signature);
+  const name = tier >= 2 ? species.name : label;
+  const shared = {
+    strainId: strain ? strain.id : null,
+    siteId: site.siteId,
+    anatomy: species.anatomy || null,
+    role: species.role || null,
+    capturable: false,
+    beamResist: 0,
+    // Real mass on the Line. A 'fauna' has no combat profile of its own, and the attachment
+    // authority takes a latch only on a body that wears a tether socket — without this the
+    // Line refuses every organism (target_socket_unavailable). This is the loose-mass socket
+    // rocks and wrecks wear.
+    combatProfileId: 'combat_profile_tether_anchor',
+    masslineTetherable: true,
+  };
+  const base = {
+    speciesId: species.id,
+    siteId: site.siteId,
+    driveState: 'anchored',
+    driveT: 0,
+    latency: 0,
+    attachTargetId: null,
+    migration: null,
+    stim: {},
+    feedTarget: null,
+    disguised: false,
+    chainTo: null,
+    bornAt: state.simTime || 0,
+    phase: heading,
+  };
+  const dressing = world.active && Array.isArray(world.active.dressing) ? world.active.dressing : null;
+  const root = world.helpers.spawnEntity({
+    type: 'fauna',
+    pos: { x: rootX, z: rootZ },
+    rot: heading,
+    radius: plan.rootRadius,
+    collides: true,
+    // A fixed body: the holdfast is the anchor a swing turns around.
+    physicsBody: { dynamic: false, material: 'fauna' },
+    homeSectorId: sector.id,
+    hull: plan.rootHull,
+    data: {
+      name,
+      scanLabel: label,
+      scannerSignalKind: 'anomaly',
+      ...shared,
+      ecology: {
+        ...base,
+        // The cast slot: kill the root and the strand is gone for good.
+        faunaKey: member.faunaKey,
+        anchor: { x: rootX, z: rootZ },
+        kelpRoot: true,
+        kelpLinks: [],
+      },
+    },
+  });
+  if (!root) return;
+  if (dressing) dressing.push({ id: root.id, placeId: null, pos: root.pos, paletteClass: 'alien' });
+  const links = root.data.ecology.kelpLinks;
+  for (let i = 0; i < plan.links; i += 1) {
+    // A gentle curve: the strand reads as frond, not as a rod.
+    const along = plan.spacing * (i + 1);
+    const across = plan.spacing * 0.45 * Math.sin(i * 0.9);
+    const x = rootX + hx * along + px * across;
+    const z = rootZ + hz * along + pz * across;
+    const link = world.helpers.spawnEntity({
+      type: 'fauna',
+      pos: { x, z },
+      rot: heading,
+      radius: species.radius,
+      collides: true,
+      physicsBody: { dynamic: true, material: 'fauna', density: plan.linkDensity },
+      homeSectorId: sector.id,
+      hull: plan.linkHull,
+      data: {
+        name,
+        scanLabel: label,
+        scannerSignalKind: 'anomaly',
+        ...shared,
+        ecology: {
+          ...base,
+          // A link is part of the root's slot, not a slot of its own.
+          faunaKey: null,
+          transient: true,
+          anchor: { x, z },
+          kelpRootId: root.id,
+          kelpIndex: i,
+        },
+      },
+    });
+    if (!link) break;
+    links.push(link.id);
+    if (dressing) dressing.push({ id: link.id, placeId: null, pos: link.pos, paletteClass: 'alien' });
+  }
+}
+
+/** The physics owner saves its attachments with the save. A stem is rebuilt from its strand
+ *  every time the strand materializes, so a saved one that names no live stem — a save taken
+ *  beside a strand, restored onto other bodies — is cut before the strand binds its own. */
+function cutStrayKelpStems(world, state, physics) {
+  const attachments = physics && physics.attachments;
+  if (!(attachments instanceof Map)) return;
+  for (const stem of [...attachments.values()]) {
+    if (typeof stem.id !== 'string' || !stem.id.startsWith('kelp:')) continue;
+    const [rootId, index] = stem.id.slice(5).split(':');
+    const root = state.entities.get(Number(rootId));
+    const links = root && root.data && root.data.ecology && root.data.ecology.kelpLinks;
+    const i = Number(index);
+    const live = faunaBody(root) && root.data.ecology.kelpRoot === true && Array.isArray(links)
+      && links[i] === stem.targetId && (i === 0 ? root.id === stem.ownerId : links[i - 1] === stem.ownerId);
+    if (!live && typeof physics.cutAttachment === 'function') {
+      physics.cutAttachment({ attachmentId: stem.id, reason: 'stray', tick: state.tick });
+    }
+  }
+}
+
+/** Per tick: bind each strand's stems as its bodies reach the physics owner, and drag a hull
+ *  that is inside a link. `hasKelp` is the tick's own count of roots, so a sector without a
+ *  strand pays nothing here. A link's place and facing stay the physics owner's; the frond
+ *  art is turned along its stem by the renderer. */
+function tickKelpStrands(world, state, fauna, player, now, dt, hasKelp) {
+  if (!hasKelp || !KELP) return;
+  const physics = world.helpers && world.helpers.combatPhysics;
+  const canBind = !!(physics && typeof physics.createAttachment === 'function');
+  const hull = player && player.pos && player.vel && Number.isFinite(player.radius) ? player : null;
+  const reach = (hull ? player.radius : 8) + FAUNA_SPECIES.drift_kelp.radius + KELP.tanglePad;
+  let tangled = 0;
+  let told = null;
+  for (const e of fauna) {
+    const eco = e.data.ecology;
+    if (!eco.kelpRoot || e.alive === false) continue;
+    const links = eco.kelpLinks;
+    if (!Array.isArray(links) || !links.length) continue;
+    if (canBind && (eco.kelpBound || 0) < links.length) {
+      cutStrayKelpStems(world, state, physics);
+      let bound = eco.kelpBound || 0;
+      while (bound < links.length) {
+        const link = state.entities.get(links[bound]);
+        const parent = state.entities.get(bound === 0 ? e.id : links[bound - 1]);
+        // A link shot away before its stem bound leaves the rest of the strand free.
+        if (!faunaBody(link) || !faunaBody(parent)) { bound += 1; continue; }
+        const id = `kelp:${e.id}:${bound}`;
+        // A stem the owner already holds (a strand whose bodies it admitted first) is bound.
+        const made = (physics.attachments instanceof Map && physics.attachments.has(id))
+          || physics.createAttachment({
+            attachmentId: id,
+            ownerId: parent.id,
+            targetId: link.id,
+            restLength: KELP.spacing,
+            defId: 'kelp_stem',
+            spring: KELP.stem,
+            tick: state.tick,
+          });
+        // A body the owner has not admitted yet: bind it on a later tick.
+        if (!made) break;
+        bound += 1;
+      }
+      eco.kelpBound = bound;
+    }
+    if (!hull) continue;
+    let inside = false;
+    for (let i = 0; i < links.length; i += 1) {
+      const link = state.entities.get(links[i]);
+      if (faunaBody(link) && dist2(player.pos.x, player.pos.z, link.pos.x, link.pos.z) < reach * reach) {
+        inside = true;
+        tangled += 1;
+      }
+    }
+    if (inside && now >= (eco.kelpTangleTellAt || 0)) {
+      eco.kelpTangleTellAt = now + 8;
+      told = eco;
+    }
+  }
+  if (told) {
+    world.bus.emit('toast', {
+      text: 'Drift kelp wraps the hull and drags. Burn clear, or put a Line on a link and swing.',
+      kind: 'info', ttl: 4,
+    });
+  }
+  // The grip is a player impulse with a named source through the physics membrane — the
+  // same drag rule the adhesive tendrils use. The hull's velocity is never written here.
+  if (tangled && (player.vel.x || player.vel.z)) {
+    const damp = Math.max(0, 1 - KELP.tangleDamp * tangled * dt);
+    queuePlayerImpulse(state, player, player.vel.x * (damp - 1), player.vel.z * (damp - 1),
+      'alienEcologyKelpTangle', { continuous: true, dt });
+  }
 }
 
 function tickFauna(world, e, site, rec, coherent, shepherds, player, now, dt, sectorId,

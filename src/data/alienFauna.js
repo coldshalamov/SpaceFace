@@ -36,6 +36,8 @@
 //   preysOn       fh2-u-food-web — the species a hunter runs down (ids into this table).
 //                 The hunt is between species only: it never names the player's hull, and
 //                 only the hunter rows (role 'hunter') carry it.
+//   kelp          fh2-u-drift-kelp — one cast slot is one strand: a fixed root body plus a
+//                 chain of light link bodies (links, spacing, densities, the stem rope tune).
 
 import { faunaFamilyId } from './discoveryPresentation.js';
 
@@ -503,6 +505,45 @@ export const FAUNA_SPECIES = Object.freeze({
     coherenceLoss: Object.freeze({ alertMult: 0.9, speedMult: 0.9, latency: 2.0 }),
     drives: Object.freeze({ idle: 'migrate', curious: 'migrate', tense: 'migrate', panic: 'flee' }),
     note: 'A procession of linked segments walking a route older than the charts. Where it ends, nothing has reached yet.',
+  }),
+
+  // ── fh2-u-drift-kelp — a living thing the Line can use ────────────────────────────────
+  drift_kelp: Object.freeze({
+    id: 'drift_kelp',
+    name: 'Drift Kelp',
+    signature: 'growth',
+    role: 'colony',
+    radius: 7,          // one link of the strand
+    members: 1,
+    speed: 0, fleeSpeed: 0,
+    turnRate: 0,
+    alertR: 0, threatenR: 0, preferredR: 0,
+    relayAffinity: 0,
+    sessile: true,      // nothing in the strand self-moves: the stem and the physics own it
+    // Not an organism for the cradle. The Line holds a link as a mass and never bags it.
+    capturable: false,
+    physicsBody: true,
+    stimuli: Object.freeze({ heat: 0.0, vibration: 0.0, scan: 0.0, mass: 0.0, weapon: 0.0, precursor_tone: 0.0, spore_density: 0.0 }),
+    anatomy: Object.freeze({ hostTissue: 'laminar frond links', fungalTissue: 'holdfast cord', relayTissue: false, cystLoad: 'none' }),
+    coherenceLoss: Object.freeze({ alertMult: 1, speedMult: 1, latency: 0 }),
+    drives: Object.freeze({ idle: 'anchored', curious: 'anchored', tense: 'anchored', panic: 'anchored' }),
+    // One cast slot is one strand: a fixed heavy root and a chain of light links, one passive
+    // rope between neighbours (the physics owner's own attachment constraint).
+    kelp: Object.freeze({
+      links: 6,
+      spacing: 22,
+      standOff: 140,     // the root sits this far beyond its cast slot, clear of the site
+      rootRadius: 16,
+      rootHull: 240,
+      linkHull: 40,
+      // mass = density × radius³: a link is 10 (lighter than a hull); the root does not move.
+      linkDensity: 0.03,
+      stem: Object.freeze({ K: 900, zeta: 0.6 }),
+      // A hull inside a link is dragged: this share of its velocity per second.
+      tangleDamp: 0.9,
+      tanglePad: 5,
+    }),
+    note: 'A strand of living kelp adrift on a dense holdfast. Calm until touched: the Line can hold any link and swing on it, and a hull that flies through is dragged.',
   }),
   bolus_knob: bolusFauna('bolus_knob', 'Cartilage Knob', 22, 0, 'sessile', 'A swing point on the wall road. It holds.'),
   bolus_tendon: bolusFauna('bolus_tendon', 'Tract Tendon', 24, 0, 'sessile', 'A taut line here stalls the swallow for one cycle.'),

@@ -1321,6 +1321,142 @@ function buildBolusFauna(colors, species) {
   return g;
 }
 
+// ── fh2-u-drift-kelp — a frond chain on a dense holdfast ───────────────────────────────────
+// The root entity is the holdfast. Every other body of the species is one link: a lens-shaped
+// vertebra with a lit ganglion ring and two swept ribs. A link is a ball on a stem in the
+// simulation — it has no facing of its own — so each frame its vertebra is turned to lie along
+// its stem and its cord is stretched back to the link before it: the strand reads as one line
+// however the chain is pulled.
+function buildDriftKelp(colors, species, eco) {
+  const g = new THREE.Group();
+  const owned = new Set();
+  const plan = species.kelp || {};
+  const spacing = plan.spacing || 22;
+  const r = species.radius;
+  if (eco && eco.kelpRoot === true) {
+    const R = plan.rootRadius || 16;
+    const knotMat = tissueMat(mixColor(colors.tissue, 0x2c2822, 0.42));
+    const gripMat = tissueMat(mixColor(colors.filament, 0x2a2622, 0.35));
+    const coreMat = glowMat(colors.glow, 0.8);
+    const knot = ownMat(new THREE.Mesh(geo('dk_knot_v1', () => {
+      const s = new THREE.SphereGeometry(1, 18, 12);
+      s.scale(1, 0.66, 1);
+      return s;
+    }), knotMat), knotMat, owned);
+    knot.name = 'dk_knot';
+    knot.scale.setScalar(R);
+    g.add(knot);
+    // The lit core: the one bright point the holdfast is seen by.
+    const core = ownMat(new THREE.Mesh(geo('dk_core_v1', () => new THREE.SphereGeometry(1, 12, 8)), coreMat), coreMat, owned);
+    core.name = 'dk_core';
+    core.scale.set(R * 0.42, R * 0.3, R * 0.42);
+    g.add(core);
+    for (const tilt of [-0.5, 0.5]) {
+      const hoop = ownMat(new THREE.Mesh(geo('dk_hoop_v1', () => new THREE.TorusGeometry(1, 0.09, 6, 28)), coreMat), coreMat, owned);
+      hoop.name = 'dk_hoop';
+      hoop.scale.setScalar(R * 0.86);
+      hoop.rotation.set(Math.PI / 2 + tilt, tilt * 0.6, 0);
+      g.add(hoop);
+    }
+    // Grips on the drift, radiating from the knot.
+    for (let i = 0; i < 6; i += 1) {
+      const arm = new THREE.Group();
+      arm.name = 'dk_arm';
+      arm.rotation.y = -(i / 6) * Math.PI * 2 - 0.35;
+      const cord = ownMat(new THREE.Mesh(geo('dk_grip_v1', () => new THREE.CylinderGeometry(0.1, 0.26, 1, 7)), gripMat), gripMat, owned);
+      cord.name = 'dk_grip';
+      cord.rotation.z = Math.PI / 2;
+      cord.scale.set(R * 0.2, R * 1.6, R * 0.2);
+      cord.position.x = R * 0.9 + R * 0.8;
+      arm.add(cord);
+      g.add(arm);
+    }
+  } else {
+    const linkMat = tissueMat(colors.tissue);
+    const ribMat = tissueMat(mixColor(colors.filament, colors.tissue, 0.45));
+    const cordMat = tissueMat(mixColor(colors.filament, 0x2a2622, 0.35));
+    const nodeMat = glowMat(colors.glow, 0.75);
+    const facing = new THREE.Group();
+    facing.name = 'dk_facing';
+    const link = ownMat(new THREE.Mesh(geo('dk_link_v1', () => {
+      const s = new THREE.SphereGeometry(1, 16, 10);
+      s.scale(1, 0.4, 0.72);
+      return s;
+    }), linkMat), linkMat, owned);
+    link.name = 'dk_link';
+    link.scale.set(spacing * 0.46, r * 0.62, r);
+    facing.add(link);
+    for (const side of [-1, 1]) {
+      const rib = ownMat(new THREE.Mesh(geo('dk_rib_v1', () => {
+        const s = new THREE.SphereGeometry(1, 10, 6);
+        s.scale(1, 0.12, 0.3);
+        return s;
+      }), ribMat), ribMat, owned);
+      rib.name = 'dk_rib';
+      rib.scale.set(spacing * 0.4, r * 0.22, r * 0.5);
+      rib.rotation.y = -side * 0.85;
+      rib.position.set(-spacing * 0.1, r * 0.2, side * r * 0.52);
+      facing.add(rib);
+    }
+    const node = ownMat(new THREE.Mesh(geo('dk_node_v1', () => new THREE.SphereGeometry(1, 12, 8)), nodeMat), nodeMat, owned);
+    node.name = 'dk_node';
+    node.scale.setScalar(r * 0.3);
+    facing.add(node);
+    const ring = ownMat(new THREE.Mesh(geo('dk_ring_v1', () => new THREE.TorusGeometry(1, 0.1, 6, 24)), nodeMat), nodeMat, owned);
+    ring.name = 'dk_ring';
+    ring.rotation.y = Math.PI / 2; // the ring's axis runs along the link
+    ring.scale.set(r * 0.78, r * 0.52, r * 0.78);
+    facing.add(ring);
+    // The cord back to the link before this one: a unit length along X, stretched each frame.
+    const cord = ownMat(new THREE.Mesh(geo('dk_cord_v1', () => new THREE.CylinderGeometry(0.5, 0.5, 1, 6)), cordMat), cordMat, owned);
+    cord.name = 'dk_cord';
+    cord.rotation.z = Math.PI / 2;
+    cord.scale.set(r * 0.16, 0, r * 0.16);
+    facing.add(cord);
+    g.add(facing);
+    g.userData.kelpLink = { facing, cord, thickness: r * 0.16 };
+  }
+  g.name = 'SF_Fauna_drift_kelp';
+  return g;
+}
+
+/** The body a link's stem runs back to: the holdfast for the first link, the link before it
+ *  for every other. Read from the live entities, so a link cut loose has none. */
+function kelpStemParent(link, state) {
+  const eco = link && link.data && link.data.ecology;
+  const entities = state && state.entities;
+  if (!eco || eco.kelpRootId == null || !entities || typeof entities.get !== 'function') return null;
+  const root = entities.get(eco.kelpRootId);
+  const links = root && root.data && root.data.ecology ? root.data.ecology.kelpLinks : null;
+  const i = Number(eco.kelpIndex) || 0;
+  if (!Array.isArray(links)) return null;
+  const parent = entities.get(i === 0 ? root.id : links[i - 1]);
+  return parent && parent.alive !== false && parent.pos ? parent : null;
+}
+
+// One frame of a link: its vertebra turned along its stem, its cord stretched back to the link
+// before it. The root mesh keeps the body's own yaw (the renderer points it along entity.rot),
+// so the turn is the difference between that yaw and the stem.
+function installKelpStrandFacing(root, initialEntity) {
+  const parts = root.userData.kelpLink;
+  const base = root.userData.updateAuthoredMotion;
+  root.userData.updateAuthoredMotion = (current, now = 0, a11y = {}, state = null) => {
+    if (typeof base === 'function') base(current, now, a11y, state);
+    const live = (current && typeof current === 'object') ? current : initialEntity;
+    const parent = kelpStemParent(live, state);
+    if (!parent || !live.pos) {
+      parts.cord.scale.y = 0;
+      return;
+    }
+    const dx = live.pos.x - parent.pos.x;
+    const dz = live.pos.z - parent.pos.z;
+    const len = Math.hypot(dx, dz);
+    parts.facing.rotation.y = -(Math.atan2(dz, dx) - (Number(live.rot) || 0));
+    parts.cord.scale.y = len;
+    parts.cord.position.x = -len * 0.5;
+  };
+  root.userData.updateAuthoredMotion(initialEntity, 0, {}, null);
+}
 const BUILDERS = {
   veil_ray: (c, s) => buildVeilRay(c),
   needle_swarm: (c, s) => buildNeedleSwarm(c, s),
@@ -1344,6 +1480,8 @@ const BUILDERS = {
   black_sail: (c) => buildBlackSail(c),
   stone_lung: (c) => buildStoneLung(c),
   pilgrim_spine: (c) => buildPilgrimSpine(c),
+  // fh2-u-drift-kelp: the holdfast and every frond link, told apart by the body's own part.
+  drift_kelp: (c, s, eco) => buildDriftKelp(c, s, eco),
 };
 
 for (const speciesId of Object.keys(FAUNA_SPECIES)) {
@@ -1478,11 +1616,12 @@ export function buildFaunaMesh(entity) {
   if (eco.siteId === 'veil_ray_nursery') {
     return eco.aggregate ? buildNurseryFlock(entity, colors, tissueMat) : buildNurseryRay(entity, colors, tissueMat);
   }
-  const root = BUILDERS[species.id] ? BUILDERS[species.id](colors, species) : null;
+  const root = BUILDERS[species.id] ? BUILDERS[species.id](colors, species, eco) : null;
   if (root) {
     root.userData.kind = 'fauna';
     root.userData.speciesId = species.id;
     installFaunaMotion(root, entity, species, colors);
+    if (root.userData.kelpLink) installKelpStrandFacing(root, entity);
     if (root.userData.rayWings && typeof root.userData.updateAuthoredMotion === 'function') {
       const baseMotion = root.userData.updateAuthoredMotion;
       const wings = root.userData.rayWings;

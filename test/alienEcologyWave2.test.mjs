@@ -131,7 +131,10 @@ test('Closed Refinery keeps a fixed work face and a Casket refuge across seeds a
         assert.deepEqual(animal.data.ecology.anchor, animal.pos);
       }
     }
-    assert.equal(animals.length, 12 - Object.keys(deadFauna).length);
+    // Twelve cast members, less the dead — plus the two kelp strands the same cast carries
+    // since fh2-u-drift-kelp: each is a holdfast and its chain of links.
+    const kelpBodies = (site.faunaCast.drift_kelp || 0) * (1 + FAUNA_SPECIES.drift_kelp.kelp.links);
+    assert.equal(animals.length, 12 + kelpBodies - Object.keys(deadFauna).length);
     assert.deepEqual(ecology.sites[site.siteId].deadFauna, deadFauna);
     assert.equal(ecology.sites[site.siteId].scanRevealed, true);
     assert.deepEqual(ecology.sites[site.siteId].signals, [], 'Continue must not lure Caskets to the old vent');
