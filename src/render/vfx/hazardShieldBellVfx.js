@@ -18,7 +18,7 @@ import { installIllustratedSurface, canonicalizeObjectSurfaceProgramKeys } from 
 const TAU = Math.PI * 2;
 const SHEET_POOL = 24;      // contacts remembered per bell
 const SHEET_LIFE_S = 0.42;
-const SHEET_ARC = 0.5;      // a patch spans this angle of the bubble (radians)
+const SHEET_ARC = 0.25;      // a patch spans this angle of the bubble (radians)
 const NOTHING = 0.0001;
 const SHEET_Y = 5;        // hull height on the play plane
 
@@ -66,7 +66,7 @@ function sheetGeometry() {
   for (let j = 0; j <= n; j++) {
     for (let i = 0; i <= n; i++) {
       const a = (i / n - 0.5) * SHEET_ARC;
-      const b = (j / n - 0.5) * SHEET_ARC;
+      const b = (j / n - 0.5) * SHEET_ARC * 0.35;
       positions.push(Math.sin(a) * Math.cos(b), Math.sin(b) * Math.cos(a), Math.cos(a) * Math.cos(b) - 1);
       uvs.push(i / n, j / n);
     }
@@ -107,9 +107,9 @@ function shared() {
     // toneMapped off, value past 1: a stopped shot feeds the bloom like the game's other energy.
     sheetFor: () => {
       const material = new THREE.MeshBasicMaterial({ color: look.sheetColor, map: resources.sheetTex,
-        transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+        transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
         side: THREE.DoubleSide, fog: false });
-      material.color.set(look.sheetColor).lerp(new THREE.Color(look.sheetCoreColor), 0.35).multiplyScalar(2.1);
+      material.color.set(look.sheetColor).lerp(new THREE.Color(look.sheetCoreColor), 0.18).multiplyScalar(1.3);
       material.forceSinglePass = true;
       material.dispose = () => {};
       return material;
@@ -209,8 +209,8 @@ function bind(bus) {
       // On the surface at the contact, at hull height; its face is turned back along the shot and
       // tipped toward the camera so a top-down pilot reads it as a patch of the bubble, not an edge.
       pose.position.set(p.nx * fx.reach, SHEET_Y, p.nz * fx.reach);
-      pose.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(p.nx, 0.6, p.nz).normalize());
-      pose.scale.setScalar(fx.reach * 0.9);
+      pose.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(p.nx, 0.35, p.nz).normalize());
+      pose.scale.setScalar(fx.reach);
       pose.updateMatrix();
       fx.sheets.setMatrixAt(i, pose.matrix);
       fx.sheets.instanceMatrix.needsUpdate = true;
