@@ -94,6 +94,9 @@ export function createPracticeYard() {
       for (const def of YARD.throwables) {
         this._slots.set(def.slot, { def, entity: null, generation: null, respawnAtS: null, crushed: 0 });
       }
+      this._targets = new Map(YARD.drills.map(def => [def.id, { def, entity: null, start: null, hits: 0, respawnAt: 0 }]));
+      this._boardPropId = null;
+      this._boardNearby = false;
       this._materialized = false;
       this._hailed = false;
       this._arrived = false;
@@ -108,6 +111,7 @@ export function createPracticeYard() {
         this._arrived = false;
         this._lastCrushSayS = -Infinity;
       };
+      on('entity:killed', (p) => this._targetKilled(p));
       on('sector:enter', (p) => {
         seam();
         if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
@@ -199,6 +203,12 @@ export function createPracticeYard() {
         slot.generation = null;
         slot.respawnAtS = null;
       }
+      for (const target of this._targets?.values() || []) {
+        if (target.entity) this._removeEntity(target.entity);
+        target.entity = null; target.start = null; target.hits = 0; target.respawnAt = 0;
+      }
+      this._boardPropId = null;
+      this._boardNearby = false;
       // The crusher prop is a world dressing row: the world reaps it with the
       // sector visit (same lifetime as the environmental machinery mouths).
       this._crusherPropId = null;
@@ -232,6 +242,7 @@ export function createPracticeYard() {
       const first = !this._materialized;
       this._materialized = true;
       this._ensureCrusherProp();
+      this._ensureBoardProp();
       this._housekeep(this._now());
       if (first) this._fireHailOnce();
     },
@@ -256,6 +267,91 @@ export function createPracticeYard() {
         const row = active.dressing.find((item) => item.id === ent.id);
         if (row) row.environmentalMachineryId = YARD.crusher.id;
       }
+    },
+    _ensureBoardProp() {
+      if (this._boardPropId != null) return;
+      const world = this.registry?.get?.('world');
+      const active = this.state?.world?.activeSector;
+      const sector = this.state?.world?.sectors?.[YARD.sectorId];
+      if (!world?._spawnPlaceProp || !Array.isArray(active?.dressing) || !sector) return;
+      const existing = active.dressing.find(row => row.environmentalMachineryId === 'practice_records_board');
+      if (existing) { this._boardPropId = existing.id; return; }
+      const pos = { x: YARD.center.x + YARD.board.offset.x, z: YARD.center.z + YARD.board.offset.z };
+      const ent = world._spawnPlaceProp(active, sector, 'place_station_billboard', pos,
+        { name: 'Practice Records Board', radius: 10, worldOneOff: true });
+      if (ent?.id != null) {
+        this._boardPropId = ent.id;
+        const row = active.dressing.find(item => item.id === ent.id);
+        if (row) row.environmentalMachineryId = 'practice_records_board';
+      }
+    },
+    _targetKilled(event) {
+      for (const target of this._targets.values()) {
+        if (!target.entity || target.entity.id !== event?.id) continue;
+        target.entity = null;
+        const now = this._now();
+        target.respawnAt = now + 2;
+        if (target.start == null) target.start = now;
+        target.hits += 1;
+        if (target.hits >= YARD.drillTargets) {
+          const seconds = Math.round((now - target.start) * 10) / 10;
+          const player = this.state.player;
+          if (!player.practiceYard || typeof player.practiceYard !== 'object') player.practiceYard = { best: {} };
+          const best = player.practiceYard.best || (player.practiceYard.best = {});
+          const previous = best[target.def.id];
+          if (!previous || seconds < previous.seconds) best[target.def.id] = { seconds, count: target.hits };
+          this._say('practiceYard_result', 'Practice Records Board',
+            `${target.def.name}: ${target.hits} targets in ${seconds.toFixed(1)}s. Best: ${best[target.def.id].seconds.toFixed(1)}s.`, 8);
+          target.start = null; target.hits = 0;
+        }
+        return;
+      }
+    },
+    _updateTargets(now, dt) {
+      for (const target of this._targets.values()) {
+        const def = target.def;
+        let e = target.entity;
+        if (e && (e.alive === false || this.state.entities?.get?.(e.id) !== e)) {
+          target.entity = null; target.respawnAt = now + 2; e = null;
+        }
+        if (!e && now >= target.respawnAt) {
+          e = this.helpers?.spawnEntity?.({
+            type: 'drone', team: 2, name: `Practice drone — ${def.name}`,
+            pos: { x: YARD.center.x + def.offset.x, z: YARD.center.z + def.offset.z },
+            vel: { x: 0, z: 0 }, radius: 9, mass: 30, hull: 35, hullMax: 35,
+            collides: true, physicsBody: { dynamic: true, radius: 9, mass: 30 },
+            data: { kind: 'practice_target', practiceYardTarget: def.id, homeSectorId: YARD.sectorId,
+              scanLabel: `Practice drone · ${def.name} · harmless` },
+          });
+          target.entity = e || null;
+        }
+        if (!e) continue;
+        // Follow a circular course with bounded corrective thrust through the physics owner.
+        const phase = now * def.speed / 55;
+        const x = YARD.center.x + def.offset.x + Math.cos(phase) * 55;
+        const z = YARD.center.z + def.offset.z + Math.sin(phase) * 55;
+        const vx = -Math.sin(phase) * def.speed + (x - e.pos.x) * 0.8;
+        const vz = Math.cos(phase) * def.speed + (z - e.pos.z) * 0.8;
+        const physics = this.helpers?.combatPhysics;
+        if (physics?.applyImpulse && dt > 0) {
+          physics.applyImpulse({ entityId: e.id, impulse: { x: (vx - e.vel.x) * 30 * Math.min(1, dt * 3), z: (vz - e.vel.z) * 30 * Math.min(1, dt * 3) },
+            reason: 'practice_course', tick: this.state.tick });
+        }
+      }
+    },
+    _readBoard(state) {
+      const p = this._player(state);
+      const x = YARD.center.x + YARD.board.offset.x, z = YARD.center.z + YARD.board.offset.z;
+      const near = !!p && Math.hypot(p.pos.x - x, p.pos.z - z) <= YARD.board.readRadius;
+      if (near && !this._boardNearby) {
+        const best = state.player?.practiceYard?.best || {};
+        const lines = YARD.drills.map(def => {
+          const record = best[def.id];
+          return record && Number.isFinite(record.seconds) ? `${def.name}: ${record.count} in ${record.seconds.toFixed(1)}s` : `${def.name}: no record`;
+        });
+        this._say('practiceYard_board', 'Practice Records Board', lines.join(' · '), 12);
+      }
+      this._boardNearby = near;
     },
     _spawnSlot(slot) {
       const spawn = this.helpers?.spawnEntity;
@@ -345,6 +441,9 @@ export function createPracticeYard() {
       else this._ensureCrusherProp();
       this._housekeep(now);
       this._crushCheck(s, now);
+      this._ensureBoardProp();
+      this._updateTargets(now, dt);
+      this._readBoard(s);
       if (!this._arrived) {
         const p = this._player(s);
         if (p && Math.hypot(p.pos.x - YARD.center.x, p.pos.z - YARD.center.z) <= YARD.radius) {

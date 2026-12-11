@@ -686,6 +686,17 @@ export const MIGRATIONS = [
       player.pilot = normalizeAdventurePilot(pilot);
     },
   },
+  {
+    from: 30,
+    to: 31,
+    fn(data) {
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+      if (!data.player || typeof data.player !== 'object' || Array.isArray(data.player)) data.player = {};
+      if (!data.player.practiceYard || typeof data.player.practiceYard !== 'object' || Array.isArray(data.player.practiceYard)) {
+        data.player.practiceYard = { best: {} };
+      }
+    },
+  },
 ];
 
 // The oldest envelope version this build can still load. readSaveVersion rejects anything

@@ -41,4 +41,5 @@
 //      Heavy Slugs, Long Reel, Wide Mind) convert onto fitted ranks at the power they
 //      already carried, while the active ship's trait rigs stay hull fittings
 //      (fh2-feel-swarm-curve-27, corrected by CX-fh2-fix-v29-rig-migration).
-export const CURRENT_VERSION = 30;
+// v31: practice yard records live in player.practiceYard.
+export const CURRENT_VERSION = 31;

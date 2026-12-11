@@ -126,7 +126,7 @@ test('the yard materializes charted beside Helios with free throwables, a crushe
   }
 
   // The crusher is a real world prop, placed once per visit.
-  assert.equal(f.propCalls.length, 1);
+  assert.equal(f.propCalls.length, 2, 'crusher and records board are placed');
   assert.equal(f.propCalls[0].placeId, YARD.crusher.placeId);
   assert.deepEqual(f.propCalls[0].pos, { ...YARD.crusher.pos });
   assert.ok(f.sys.diagnostics().crusherPropId != null);

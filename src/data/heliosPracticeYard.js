@@ -69,12 +69,19 @@ export const HELIOS_PRACTICE_YARD = Object.freeze({
     Object.freeze({ slot: 'crate_a', kind: 'crate', name: 'Practice crate', offset: Object.freeze({ x: -70, z: 160 }), radius: 11, mass: 45 }),
     Object.freeze({ slot: 'crate_b', kind: 'crate', name: 'Practice crate', offset: Object.freeze({ x: 20, z: 180 }), radius: 11, mass: 80 }),
   ]),
+  board: Object.freeze({ offset: Object.freeze({ x: -40, z: -210 }), readRadius: 75 }),
+  drills: Object.freeze([
+    Object.freeze({ id: 'slow', name: 'Slow course', speed: 18, offset: Object.freeze({ x: 30, z: -100 }) }),
+    Object.freeze({ id: 'medium', name: 'Medium course', speed: 32, offset: Object.freeze({ x: 90, z: 0 }) }),
+    Object.freeze({ id: 'fast', name: 'Fast course', speed: 48, offset: Object.freeze({ x: 15, z: 90 }) }),
+  ]),
+  drillTargets: 3,
   hail: Object.freeze({
     sender: 'Helios Yard Control',
     text: 'Helios Yard Control: practice yard on your scope, south-east of the starter '
       + 'seam — free stones and crates, crusher included. Nothing to buy, nothing to lose.',
   }),
-  arrivalLine: 'Practice Yard — latch a stone, swing, let go. The crusher eats what you feed it.',
+  arrivalLine: 'Practice Yard — shoot or throw at the drones. Three of a speed completes a drill. Fly close to the records board to read your best.',
   crushedLine: 'Crusher took it. Fresh stones on the rack in a moment.',
 });
 
