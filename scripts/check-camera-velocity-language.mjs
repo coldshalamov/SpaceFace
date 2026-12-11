@@ -167,11 +167,13 @@ check('exceptional speed is published on the same owner-bound v1 record', () => 
 // ================================================================================================
 // 3. THE CAMERA ACTUALLY MOVES (behavioral, end-to-end)
 // ================================================================================================
-// The lead is applied as an offset along the velocity vector inside the existing lookahead block. To
-// isolate it from the ordinary lookahead, lookAhead is pinned to 0 so the only velocity-axis bias is
-// the published lead. The focus is damped, so we measure the STEADY-STATE offset between focus.x and
-// player.x — the damping lag is identical across runs with the same velocity, so it cancels in the
-// comparison and the residual is exactly the published lead.
+// The lead is applied in camera.js as an offset along the velocity vector on TOP of the framing
+// focus (after stepCameraFraming), then safe-rect clamped. To isolate it, lookAhead is pinned to 0
+// (camera.js legacy rule: lookAhead 0 disables Approach-B leadAhead/leadSpring only) and the fixture
+// speed stays below safe-rect saturation. The remaining velocity-axis baseline — the framing
+// playerSpring's vel*followLag feed-forward in src/render/cameraFraming.js — is identical across
+// runs at the same velocity, so it cancels in the difference and the residual is exactly the
+// published lead.
 const FOV = 50;
 const TILT = 60;
 const DT = 1 / 60;
@@ -187,9 +189,16 @@ function makePlayer() {
     hull: 100,
     team: 0,
     pos: { x: 0, z: 0 },
-    // High +X velocity: the ship is well above the 1 WU/s threshold that gates the lookahead block,
-    // and the velocity vector is along +X so the lead must displace the focus in +X.
-    vel: { x: 900, z: 0 },
+    // +X velocity above the 1 WU/s threshold that gates the published-lead block, along +X so the
+    // lead must displace the focus in +X. Deliberately UNSATURATED: today's framing brain
+    // (src/render/cameraFraming.js stepCameraFraming) owns the baseline focus — its playerSpring
+    // feed-forwards px + vel*followLag (followSettleS lag, ~0.172 s) even with leadAhead off — and
+    // camera.js then clamps to the HUD safe rect (clampFocusToPlayerSafeRect; at this fixture's
+    // zoom 72 / fov 50 / 16:9 the +X limit is 22.347 WU). At the old 900 WU/s fixture the baseline
+    // alone saturates that clamp, so the published 6 WU lead was clamped away (delta 0.000) and
+    // the pin measured the clamp, not the lead. At 60 WU/s the baseline sits at ~10.3 WU and the
+    // published lead lands visibly on top of it.
+    vel: { x: 60, z: 0 },
     radius: 7,
     maxSpeed: MAX_SPEED,
     // PQ-137.03: the chase zoom envelope keys the ordinary frame to the hull's GOVERNED combat
@@ -282,9 +291,11 @@ check('extreme-speed lead shifts the chase focus along the velocity vector by ~c
   // without weakening the assertion that the lead is REAL and of the designed magnitude.
   assert.ok(delta > extremeDrive.cameraLeadWU * 0.75 && delta < extremeDrive.cameraLeadWU * 1.25,
     `focus shifted ${delta.toFixed(3)} WU along velocity; expected ~${extremeDrive.cameraLeadWU.toFixed(3)} ` +
-    `(offsetWith=${offsetWith.toFixed(3)} offsetWithout=${offsetWithout.toFixed(3)})`);
+    `(offsetWith=${offsetWith.toFixed(3)} offsetWithout=${offsetWithout.toFixed(3)}); today's rule: camera.js adds the ` +
+    'published lead after stepCameraFraming and before the safe-rect clamp — the unsaturated fixture keeps it observable');
   // And the sign is correct — lead is FORWARDS along the velocity vector (+X here), never backwards.
-  assert.ok(delta > 0, 'camera lead must shift the focus FORWARDS along the velocity vector');
+  assert.ok(delta > 0,
+    'camera lead must shift the focus FORWARDS along the velocity vector (published lead added after framing, before safe-rect clamp)');
 });
 
 check('physics-earned overspeed opens farther than ordinary max thrust, then returns smoothly', () => {
@@ -378,20 +389,29 @@ check('camera lead is ZERO under motionReduce (the prompt requirement, end-to-en
     `by ${delta.toFixed(3)} — camera lead must contribute ZERO under motionReduce`);
 });
 
-check('absent record (nothing published) leaves the focus dead-centre and the shake at zero', () => {
-  // Fail-safe: if feel.js has not yet published (first frame, docked, or a future code path that
-  // skips the publisher), the camera must fall back to lead 0 — ordinary chase behaviour, not a
-  // crash and not a stuck lead. R10: camera shake is gone — no trauma surface remains to
-  // exercise, and camera trauma stays identically 0 through ordinary steering.
-  const { state, player } = makeState(false, null);
+check('absent record (nothing published) adds no lead over ordinary framing and shake at zero', () => {
+  // Fail-safe, today's rule: if feel.js has not yet published (first frame, docked, or a future
+  // code path that skips the publisher), the published lead falls back to 0 and the camera shows
+  // ORDINARY framing — not a crash and not a stuck lead. Ordinary framing is the cameraFraming
+  // brain (src/render/cameraFraming.js): its playerSpring feed-forwards px + vel*followLag, so at
+  // this fixture's velocity the steady focus legitimately sits ahead of the hull (~10.3 WU at
+  // 60 WU/s), clamped to the safe rect. The old pin demanded dead-centre (< 1.0 WU), which was
+  // the deleted chase composition damping directly to the hull — that behaviour no longer exists.
+  // The durable rule is equality with the silent (band-0, lead 0) baseline at the same velocity.
+  // R10: camera shake is gone — no trauma surface remains to exercise, and camera trauma stays
+  // identically 0 through ordinary steering.
+  const { state } = makeState(false, null);
   assert.equal(state.render, undefined, 'precondition: nothing published');
   const cam = createChaseCamera(state);
-  cam.snapToPlayer();
-  for (let i = 0; i < 30; i++) cam.follow(DT);
-  // focus must stay near the player (no spurious lead) — within the safe-rect clamp distance.
-  const offset = Math.abs(state.camera.focus.x - player.pos.x);
-  assert.ok(offset < 1.0,
-    `with no published record the focus offset ${offset.toFixed(3)} must be ~0 (no stuck lead)`);
+  const absentOffset = steadyFocusOffset(state, cam);
+  const silentDrive = velocityBandDrive(0.5 * MAX_SPEED, MAX_SPEED, false, false);
+  assert.equal(silentDrive.cameraLeadWU, 0, 'precondition: silent baseline publishes no lead');
+  const silent = makeState(false, silentDrive);
+  const silentOffset = steadyFocusOffset(silent.state, createChaseCamera(silent.state));
+  assert.ok(Math.abs(absentOffset - silentOffset) < 0.5,
+    `absent record offset ${absentOffset.toFixed(3)} must match ordinary-framing baseline ` +
+    `${silentOffset.toFixed(3)} (cameraFraming playerSpring vel*followLag feed-forward, safe-rect clamped; ` +
+    'absent record adds no published lead over it — no stuck lead, no crash)');
   assert.equal(state.camera.trauma, 0, 'R10: camera shake is gone — steering never raises camera trauma');
 });
 
