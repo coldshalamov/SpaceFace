@@ -745,10 +745,20 @@ export const save = {
       localStorage.setItem(key, raw);
       return 0;
     }
+    const previousStamp = localStorage.getItem(SAVE_STORE_GEN_KEY);
     const stamped = stampSaveBlobWrite(globalThis.localStorage, key);
     this._storeGenRaw = stamped.raw;
     this._storeGenMap = parseSaveStoreGenMap(stamped.raw);
-    localStorage.setItem(key, raw);
+    try { localStorage.setItem(key, raw); }
+    catch (error) {
+      try {
+        if (previousStamp === null) localStorage.removeItem(SAVE_STORE_GEN_KEY);
+        else localStorage.setItem(SAVE_STORE_GEN_KEY, previousStamp);
+        this._storeGenRaw = previousStamp;
+        this._storeGenMap = parseSaveStoreGenMap(previousStamp);
+      } catch (restoreError) { console.error('[save] failed to restore generation stamp', restoreError); }
+      throw error;
+    }
     this._scheduleBlobMirror(key, raw, stamped.gen);
     return stamped.gen;
   },
@@ -2013,7 +2023,7 @@ export const save = {
 
   // Evict only copies backed by another verified generation. Restore every removed byte
   // if the incoming write still cannot fit, and mirror tombstones only after it succeeds.
-  _evictForQuotaPressure({ includeAutosaveSlot = false, keepRecoverySlot = null } = {}, write) {
+  _evictForQuotaPressure({ includeAutosaveSlot = false, keepRecoverySlot = null, beforeRestore = null } = {}, write) {
     const removed = [];
     const verified = (key) => {
       const raw = localStorage.getItem(key);
@@ -2041,17 +2051,42 @@ export const save = {
         if (raw != null) { localStorage.removeItem(autoKey); removed.push([autoKey, raw]); }
       }
       if (!removed.length) return false;
-      write();
-    } catch (_) {
-      for (const [key, raw] of removed.reverse()) {
-        try { localStorage.setItem(key, raw); } catch (_) { /* storage became unavailable */ }
+      const stamp = localStorage.getItem(SAVE_STORE_GEN_KEY);
+      try { write(); }
+      catch (error) {
+        if (beforeRestore) beforeRestore();
+        this._restoreQuotaEvictions(removed, stamp, !beforeRestore);
+        return false;
       }
+      return { removed, stamp };
+    } catch (error) {
+      this._restoreQuotaEvictions(removed, null, false);
+      console.error('[save] quota eviction failed', error);
       return false;
     }
+  },
+
+  _restoreQuotaEvictions(removed, stamp, restoreStamp = true) {
+    try {
+      if (restoreStamp) {
+        if (stamp === null) localStorage.removeItem(SAVE_STORE_GEN_KEY);
+        else localStorage.setItem(SAVE_STORE_GEN_KEY, stamp);
+        this._storeGenRaw = stamp;
+        this._storeGenMap = parseSaveStoreGenMap(stamp);
+      }
+      for (const [key, raw] of removed) localStorage.setItem(key, raw);
+      return true;
+    } catch (error) {
+      console.error('[save] quota eviction restore failed', error);
+      return false;
+    }
+  },
+
+  _commitQuotaEvictions(eviction) {
+    if (!eviction) return;
     const patch = {};
-    for (const [key] of removed) { this._removeBlobKey(key); patch[key] = null; }
+    for (const [key] of eviction.removed) { this._removeBlobKey(key); patch[key] = null; }
     this._queueSharedStoreMirror(patch);
-    return true;
   },
 
   _readOlderAutosave(raws = null) {
@@ -2102,7 +2137,7 @@ export const save = {
 
   // Last-chance synchronous compaction. Keep every primary and its exact decoded envelope;
   // replacing one validated plaintext slot usually frees enough room for the incoming gzip.
-  _compactPrimariesForQuotaPressure(primaryKey, incoming) {
+  _compactPrimariesForQuotaPressure(primaryKey, incoming, compacted) {
     if (!saveGzipAvailable()) return false;
     const candidates = [];
     try {
@@ -2138,8 +2173,7 @@ export const save = {
           continue;
         }
         verified = true;
-        this._updateIndex(key.slice(LS_PREFIX.length), prepared.env, packed);
-        this._queueSharedStoreMirror({ [key]: packed });
+        compacted.push({ key, raw, packed, env: prepared.env });
       } catch (_) {
         if (replaced && !verified) { try { this._setBlobKey(key, raw); } catch (_) {} }
         continue;
@@ -2628,6 +2662,12 @@ export const save = {
       previousPrepared = this._cachedPreparedEnvelope(previousRaw) || this._prepareEnvelopeForWriter(previousRaw);
       this._rememberPreparedEnvelope(previousRaw, previousPrepared);
     }
+    let stampBeforeWrite, recoveryBeforeWrite, historyBeforeWrite;
+    try {
+      stampBeforeWrite = localStorage.getItem(SAVE_STORE_GEN_KEY);
+      recoveryBeforeWrite = localStorage.getItem(recoveryKey);
+      historyBeforeWrite = slot === AUTOSAVE_SLOT ? localStorage.getItem(OLDER_AUTOSAVE_KEY) : null;
+    } catch (err) { return { ok: false, reason: 'read_failed', bytes: json.length, stringifyMs, storageMs, indexMs }; }
     let oldestWritten = null;
     if (slot === AUTOSAVE_SLOT && previousPrepared?.ok) {
       let historyRaw = options.historyRaw;
@@ -2655,6 +2695,23 @@ export const save = {
       }
     }
 
+    let quotaEviction = null;
+    const compacted = [];
+    const restoreBeforeWrite = () => {
+      try {
+        if (recoveryBeforeWrite === null) localStorage.removeItem(recoveryKey);
+        else localStorage.setItem(recoveryKey, recoveryBeforeWrite);
+        if (slot === AUTOSAVE_SLOT) {
+          if (historyBeforeWrite === null) localStorage.removeItem(OLDER_AUTOSAVE_KEY);
+          else localStorage.setItem(OLDER_AUTOSAVE_KEY, historyBeforeWrite);
+        }
+        if (stampBeforeWrite === null) localStorage.removeItem(SAVE_STORE_GEN_KEY);
+        else localStorage.setItem(SAVE_STORE_GEN_KEY, stampBeforeWrite);
+        this._storeGenRaw = stampBeforeWrite;
+        this._storeGenMap = parseSaveStoreGenMap(stampBeforeWrite);
+        for (const item of compacted) localStorage.setItem(item.key, item.raw);
+      } catch (restoreError) { console.error('[save] quota rollback failed', restoreError); }
+    };
     try {
       const t = nowMs();
       this._setBlobKey(primaryKey, json);
@@ -2685,7 +2742,7 @@ export const save = {
         }
         if (!fitted) {
           const t = nowMs();
-          fitted = this._compactPrimariesForQuotaPressure(primaryKey, json);
+          fitted = this._compactPrimariesForQuotaPressure(primaryKey, json, compacted);
           storageMs += nowMs() - t;
         }
         if (!fitted) {
@@ -2706,11 +2763,12 @@ export const save = {
         }
         if (!fitted) {
           const t = nowMs();
-          fitted = this._evictForQuotaPressure({ keepRecoverySlot: slot }, () => this._setBlobKey(primaryKey, json));
+          quotaEviction = this._evictForQuotaPressure({ keepRecoverySlot: slot, beforeRestore: restoreBeforeWrite }, () => this._setBlobKey(primaryKey, json));
+          fitted = !!quotaEviction;
           storageMs += nowMs() - t;
         }
         if (!fitted) {
-          if (previousPrepared?.ok) { try { this._setBlobKey(recoveryKey, previousRaw); recoveryGone = false; } catch (_) { /* recovery already spent */ } }
+          restoreBeforeWrite();
           console.error('[save] write failed: storage quota exceeded');
           return { ok: false, reason: 'quota', bytes: json ? json.length : 0, stringifyMs, storageMs, indexMs };
         }
@@ -2741,9 +2799,16 @@ export const save = {
       : this._prepareEnvelopeString(storedRaw);
     if (storedRaw !== json || !storedPrepared.ok) {
       try {
-        if (previousRaw == null) this._removeBlobKey(primaryKey);
+        if (quotaEviction) {
+          if (previousRaw == null) localStorage.removeItem(primaryKey);
+          else localStorage.setItem(primaryKey, previousRaw);
+        } else if (previousRaw == null) this._removeBlobKey(primaryKey);
         else this._setBlobKey(primaryKey, previousRaw);
-      } catch (err) { /* preserve the recovery copy; caller receives a failed receipt */ }
+      } catch (err) { console.error('[save] primary restore failed', err); }
+      if (quotaEviction || compacted.length) restoreBeforeWrite();
+      if (quotaEviction && !this._restoreQuotaEvictions(quotaEviction.removed, null, false)) {
+        return { ok: false, reason: 'quota', bytes: json.length, stringifyMs, storageMs, indexMs };
+      }
       return {
         ok: false,
         reason: storedPrepared.reason === 'parse_failed' ? 'write_verify_parse' : 'write_verify_failed',
@@ -2761,6 +2826,11 @@ export const save = {
       };
     }
     const t = nowMs();
+    for (const item of compacted) {
+      this._updateIndex(item.key.slice(LS_PREFIX.length), item.env, item.packed);
+      this._queueSharedStoreMirror({ [item.key]: item.packed });
+    }
+    this._commitQuotaEvictions(quotaEviction);
     const index = this._updateIndex(slot, envelope, json,
       backupCreated && previousPrepared && previousPrepared.env
         ? { raw: previousRaw, env: previousPrepared.env, blobHash: previousPrepared.blobHash } : null);
@@ -2932,6 +3002,7 @@ export const save = {
           const primary = LS_PREFIX + slot;
           const expected = write.mirrorPatch?.[primary];
           const attemptedPatches = [write.mirrorPatch];
+          const quotaSeen = local?.quota === true;
           let lastSnapshot = local?.snapshot;
           let lastExpected = expected;
           const canRetry = local?.quotaKeys?.includes(primary) === true && typeof expected === 'string'
@@ -2950,8 +3021,9 @@ export const save = {
               local = await checkLocalSave(retry.mirrorPatch);
               lastSnapshot = local?.snapshot || lastSnapshot;
             }
-            else local = { ok: false };
+            else local = { ok: false, quota: local?.quota || retry?.reason === 'quota' };
           }
+          if (local?.ok !== true && quotaSeen) local = { ...local, quota: true };
           landed = local?.ok === true;
           if (!landed && this._laneSaveCommitSerial === localSerial && ownerCurrent()
               && localStorage.getItem(primary) === lastExpected && lastSnapshot) {
@@ -2977,7 +3049,7 @@ export const save = {
           this.bus.emit('save:completed', envelope?.savedAt ? { ...timing, savedAt: envelope.savedAt } : timing);
           return true;
         } else {
-          const failure = localOnly && local?.ok !== true ? 'local_storage_write_failed' : 'shared_store_write_failed';
+          const failure = localOnly && local?.ok !== true ? (local?.quota ? 'quota' : 'local_storage_write_failed') : 'shared_store_write_failed';
           this._emitSaveTimingError({ ...timing, ok: false, failure,
             reason: failure, localSaved: local?.ok === true });
           return false;
@@ -5637,8 +5709,8 @@ export const save = {
       // save can. If the recovery sweep is not enough, this cycle's autosave simply fails; the
       // next trigger retries against whatever the manual save left behind.
       if (error && error.name === 'QuotaExceededError'
-          && this._evictForQuotaPressure({ keepRecoverySlot: AUTOSAVE_SLOT },
-            () => this._setBlobKey(LS_PREFIX + AUTOSAVE_SLOT, snapshot.json))) {
+          && (tx.quotaEviction = this._evictForQuotaPressure({ keepRecoverySlot: AUTOSAVE_SLOT },
+            () => this._setBlobKey(LS_PREFIX + AUTOSAVE_SLOT, snapshot.json)))) {
         const sliceMs = workNowMs() - started;
         tx.primaryWritten = true;
         tx.storageMs += sliceMs;
@@ -5677,6 +5749,8 @@ export const save = {
     // encode), the same proven-bytes contract _writeSlot's read-back documents. The worker
     // validate this leg used to post was one structured-clone + parse + checksum per autosave
     // that its own sync fallback already refused to pay.
+    this._commitQuotaEvictions(tx.quotaEviction);
+    tx.quotaEviction = null;
     this._scheduleAutosaveWork(() => this._autosaveWriteIndex(job, snapshot, tx));
     return true;
   },
@@ -5713,6 +5787,10 @@ export const save = {
     let currentRaw = null;
     try { currentRaw = localStorage.getItem(LS_PREFIX + AUTOSAVE_SLOT); } catch (error) { /* treated as corrupt */ }
     if (currentRaw == null) {
+      if (tx.quotaEviction) {
+        this._restoreQuotaEvictions(tx.quotaEviction.removed, tx.quotaEviction.stamp);
+        tx.quotaEviction = null;
+      }
       tx.rollbackDone = true;
       this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'superseded' });
       return true;
@@ -5720,6 +5798,10 @@ export const save = {
     if (currentRaw !== snapshot.json && currentRaw !== tx.previousRaw) {
       const foreign = this._prepareEnvelopeForWriter(currentRaw);
       if (foreign && foreign.ok) {
+        if (tx.quotaEviction) {
+          this._restoreQuotaEvictions(tx.quotaEviction.removed, null, false);
+          tx.quotaEviction = null;
+        }
         tx.rollbackDone = true;
         const concededMs = workNowMs() - started;
         tx.storageMs += concededMs;
@@ -5730,9 +5812,16 @@ export const save = {
     }
     let rollbackOk = true;
     try {
-      if (tx.previousRaw == null) this._removeBlobKey(LS_PREFIX + AUTOSAVE_SLOT);
+      if (tx.quotaEviction) {
+        if (tx.previousRaw == null) localStorage.removeItem(LS_PREFIX + AUTOSAVE_SLOT);
+        else localStorage.setItem(LS_PREFIX + AUTOSAVE_SLOT, tx.previousRaw);
+      } else if (tx.previousRaw == null) this._removeBlobKey(LS_PREFIX + AUTOSAVE_SLOT);
       else this._setBlobKey(LS_PREFIX + AUTOSAVE_SLOT, tx.previousRaw);
     } catch (error) { rollbackOk = false; }
+    if (tx.quotaEviction) {
+      if (!this._restoreQuotaEvictions(tx.quotaEviction.removed, tx.quotaEviction.stamp)) reason = 'quota';
+      tx.quotaEviction = null;
+    }
     const rollbackMs = workNowMs() - started;
     tx.storageMs += rollbackMs;
     this._pushAutosaveSlice(tx, 'storage_rollback', rollbackMs);

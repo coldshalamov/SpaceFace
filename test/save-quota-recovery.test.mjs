@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 import { save as definition } from '../src/save/saveSystem.js';
 import { fnv1a } from '../src/save/checksum.js';
 import { saveErrorText, shouldToastSaveError } from '../src/ui/saveFeedback.js';
+import { wireSaveFeedback } from '../src/ui/uiRoot.js';
+import { createBus } from '../src/core/eventBus.js';
+import { installLaneStorage, stageLaneStorage, settleLaneStorageCheck } from '../scripts/lib/simRealm.mjs';
 
 const old = JSON.parse(readFileSync(new URL('./fixtures/fb-save-v01.json', import.meta.url)));
 function envelope(slot, size = 0) {
@@ -93,5 +96,62 @@ test('autosave reports a full store and preserves its older last good generation
     const failure = events.find(e => e.name === 'save:error');
     assert.equal(failure?.payload.reason, 'quota');
     assert.equal(saveErrorText(failure.payload), 'Save storage is full; export a backup');
+  } finally { console.error = log; if (previous === undefined) delete globalThis.localStorage; else globalThis.localStorage = previous; }
+});
+
+test('a failed retry restores every byte at an exact quota boundary', () => {
+  const previous = globalThis.localStorage, log = console.error; const store = storage(); globalThis.localStorage = store; console.error = () => {};
+  try {
+    const { sys } = harness(store); seed(sys, store, 500);
+    for (let i = 0; i < 7; i++) assert.equal(sys._writeSlot('b', envelope('b')).ok, true);
+    const before = new Map(store.values); store.limit = store.size();
+    assert.equal(sys._writeSlot('b', envelope('b', 12000)).reason, 'quota');
+    assert.deepEqual(store.values, before);
+  } finally { console.error = log; if (previous === undefined) delete globalThis.localStorage; else globalThis.localStorage = previous; }
+});
+
+test('read-back failure restores evictions without mirroring tombstones', () => {
+  const previous = globalThis.localStorage; const store = storage(); globalThis.localStorage = store;
+  try {
+    const { sys } = harness(store); seed(sys, store, 12000);
+    const backup = store.getItem('sf.recovery.c'); const patches = [];
+    sys._queueSharedStoreMirror = patch => patches.push(patch);
+    store.limit = store.size();
+    const set = store.setItem;
+    store.setItem = function (key, value) {
+      if (key === 'sf.save.b' && !this.getItem('sf.recovery.c')) value = String(value).slice(0, 100);
+      return set.call(this, key, value);
+    };
+    const result = sys._writeSlot('b', envelope('b', 5000));
+    assert.equal(result.ok, false);
+    assert.equal(store.getItem('sf.recovery.c'), backup);
+    assert.deepEqual(patches, []);
+  } finally { if (previous === undefined) delete globalThis.localStorage; else globalThis.localStorage = previous; }
+});
+
+test('worker host quota rejection reaches the save feedback for every save route', async () => {
+  const previous = globalThis.localStorage, log = console.error; console.error = () => {};
+  try {
+    delete globalThis.localStorage;
+    const host = storage(); const failures = new Map();
+    installLaneStorage(globalThis, { onWrite(op, key, value) {
+      if (op === 'check') {
+        const snapshot = Object.fromEntries(Object.keys(value).map(k => [k, host.getItem(k)]));
+        const quotaKeys = Object.keys(value).filter(k => snapshot[k] !== value[k] && failures.get(k));
+        queueMicrotask(() => settleLaneStorageCheck(key, { ok: Object.keys(value).every(k => snapshot[k] === value[k]), quota: !!quotaKeys.length, quotaKeys, snapshot }));
+      } else if (op === 'set') {
+        if (key.startsWith('sf.save.') && key !== 'sf.save.index') failures.set(key, true);
+        else host.setItem(key, value);
+      } else if (op === 'remove') host.removeItem(key);
+    } });
+    for (const [slot, reason] of [['b', 'manual'], ['quick', 'quick'], ['auto', 'autosave']]) {
+      stageLaneStorage({}); failures.clear();
+      const { sys } = harness(globalThis.localStorage); const bus = createBus(); const toasts = [];
+      wireSaveFeedback(bus); bus.on('toast', toast => toasts.push(toast));
+      sys.bus = bus; sys.serialize = () => envelope(slot); sys._queueSharedStoreMirror = async () => false;
+      assert.equal(sys.save(slot, { reason, autosave: slot === 'auto' }), true);
+      assert.equal(await sys._lastSaveDurability, false);
+      assert.equal(toasts.at(-1)?.text, 'Save storage is full; export a backup');
+    }
   } finally { console.error = log; if (previous === undefined) delete globalThis.localStorage; else globalThis.localStorage = previous; }
 });
