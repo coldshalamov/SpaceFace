@@ -390,6 +390,22 @@ test('synchronous saves advance only the written slot epoch', (t) => {
   assert.equal(owner.slotEpoch('auto'), 0);
 });
 
+test('quota eviction and rollback each advance the affected slot epoch', (t) => {
+  const primary = fixture(LADDER.get(30));
+  const { owner, values } = harness(t, { 'sf.save.quick': primary, 'sf.recovery.quick': primary });
+  const before = owner.slotEpoch('quick');
+  let afterRemoval;
+  const result = owner._evictForQuotaPressure({}, () => {
+    afterRemoval = owner.slotEpoch('quick');
+    assert.equal(values.has('sf.recovery.quick'), false);
+    throw new Error('write did not fit');
+  });
+  assert.equal(result, false);
+  assert.ok(afterRemoval > before, 'eviction removal advances the epoch');
+  assert.ok(owner.slotEpoch('quick') > afterRemoval, 'quota restoration advances the epoch');
+  assert.equal(values.get('sf.recovery.quick'), primary);
+});
+
 test('a full legacy store frees recovery before stamping and saves the latest progress', (t) => {
   const primary = fixture(LADDER.get(30));
   const { owner, storage, values } = harness(t, {

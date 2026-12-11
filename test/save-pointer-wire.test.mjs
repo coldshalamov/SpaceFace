@@ -24,6 +24,12 @@ test('the save relay settles checks against a committed pointer or legacy body',
     return pending;
   }
   assert.equal((await check(body)).ok, true);
+  entries.set('sf.savepointer.v1.auto', JSON.stringify({ ...pointer, bytes: pointer.bytes + 1 }));
+  assert.equal((await check(body)).ok, false, 'wrong byte count is not durable');
+  entries.set('sf.save.auto', body);
+  entries.set('sf.savepointer.v1.auto', JSON.stringify({ ...pointer, generation: 0 }));
+  assert.equal((await check(body)).ok, false, 'invalid generation is not durable even when legacy matches');
+  entries.set('sf.savepointer.v1.auto', JSON.stringify(pointer));
   entries.set('sf.save.auto', 'different body');
   assert.equal((await check('different body')).ok, false, 'pointer mode rejects a mismatched body even if legacy matches');
   entries.delete('sf.savepointer.v1.auto');

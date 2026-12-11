@@ -259,9 +259,13 @@ export function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites 
           const actual = storage ? storage.getItem(key) : null;
           snapshot[key] = actual;
           const slot = key.startsWith(STORAGE_KEYS.savePrefix) ? key.slice(STORAGE_KEYS.savePrefix.length) : null;
-          const pointer = slot && typeof expected === 'string'
-            ? parsePointer(storage?.getItem(SAVE_POINTER_PREFIX + slot)) : null;
-          const matches = pointer && pointer.slot === slot ? pointer.sha256 === sha256Hex(expected) : actual === expected;
+          const pointerRaw = slot && typeof expected === 'string'
+            ? storage?.getItem(SAVE_POINTER_PREFIX + slot) : null;
+          const pointer = pointerRaw != null ? parsePointer(pointerRaw) : null;
+          const matches = pointerRaw != null
+            ? !!pointer && pointer.slot === slot && pointer.sha256 === sha256Hex(expected)
+              && pointer.bytes === new TextEncoder().encode(expected).byteLength
+            : actual === expected;
           if (!matches) {
             ok = false;
             if (failedWrites?.get(key) === 'QuotaExceededError') { quota = true; quotaKeys.push(key); }

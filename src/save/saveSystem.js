@@ -991,6 +991,7 @@ export const save = {
       for (const key of Object.keys(snapshot)) {
         if (classifySaveBlobKey(key) === null) continue;
         this._dropBlobCache(key);
+        this._bumpBlobSlotEpoch(key);
         let raw = null;
         try { raw = localStorage.getItem(key); } catch (_) { /* treated as absent */ }
         const stamped = stampSaveBlobWrite(globalThis.localStorage, key);
@@ -2098,12 +2099,13 @@ export const save = {
         if (!verified(LS_PREFIX + slot)) continue;
         const raw = localStorage.getItem(key);
         localStorage.removeItem(key);
+        this._bumpBlobSlotEpoch(key);
         removed.push([key, raw]);
       }
       const autoKey = LS_PREFIX + AUTOSAVE_SLOT;
       if (includeAutosaveSlot && (verified(AUTOSAVE_RECOVERY_KEY) || verified(OLDER_AUTOSAVE_KEY))) {
         const raw = localStorage.getItem(autoKey);
-        if (raw != null) { localStorage.removeItem(autoKey); removed.push([autoKey, raw]); }
+        if (raw != null) { localStorage.removeItem(autoKey); this._bumpBlobSlotEpoch(autoKey); removed.push([autoKey, raw]); }
       }
       if (!removed.length) return false;
       const stamp = localStorage.getItem(SAVE_STORE_GEN_KEY);
@@ -2129,7 +2131,7 @@ export const save = {
         this._storeGenRaw = stamp;
         this._storeGenMap = parseSaveStoreGenMap(stamp);
       }
-      for (const [key, raw] of removed) localStorage.setItem(key, raw);
+      for (const [key, raw] of removed) { localStorage.setItem(key, raw); this._bumpBlobSlotEpoch(key); }
       return true;
     } catch (error) {
       console.error('[save] quota eviction restore failed', error);
@@ -2756,15 +2758,17 @@ export const save = {
       try {
         if (recoveryBeforeWrite === null) localStorage.removeItem(recoveryKey);
         else localStorage.setItem(recoveryKey, recoveryBeforeWrite);
+        this._bumpBlobSlotEpoch(recoveryKey);
         if (slot === AUTOSAVE_SLOT) {
           if (historyBeforeWrite === null) localStorage.removeItem(OLDER_AUTOSAVE_KEY);
           else localStorage.setItem(OLDER_AUTOSAVE_KEY, historyBeforeWrite);
+          this._bumpBlobSlotEpoch(OLDER_AUTOSAVE_KEY);
         }
         if (stampBeforeWrite === null) localStorage.removeItem(SAVE_STORE_GEN_KEY);
         else localStorage.setItem(SAVE_STORE_GEN_KEY, stampBeforeWrite);
         this._storeGenRaw = stampBeforeWrite;
         this._storeGenMap = parseSaveStoreGenMap(stampBeforeWrite);
-        for (const item of compacted) localStorage.setItem(item.key, item.raw);
+        for (const item of compacted) { localStorage.setItem(item.key, item.raw); this._bumpBlobSlotEpoch(item.key); }
       } catch (restoreError) { console.error('[save] quota rollback failed', restoreError); }
     };
     try {
@@ -2820,7 +2824,7 @@ export const save = {
           const t = nowMs();
           quotaEviction = this._evictForQuotaPressure({ keepRecoverySlot: previousPrepared?.ok ? null : slot, beforeRestore: restoreBeforeWrite }, () => this._setBlobKey(primaryKey, json));
           fitted = !!quotaEviction;
-          if (quotaEviction?.removed.some(([key]) => key === recoveryKey)) {
+          if (quotaEviction?.removed?.some(([key]) => key === recoveryKey)) {
             recoveryGone = true;
             backupCreated = false;
           }
@@ -2861,6 +2865,7 @@ export const save = {
         if (quotaEviction) {
           if (previousRaw == null) localStorage.removeItem(primaryKey);
           else localStorage.setItem(primaryKey, previousRaw);
+          this._bumpBlobSlotEpoch(primaryKey);
         } else if (previousRaw == null) this._removeBlobKey(primaryKey);
         else this._setBlobKey(primaryKey, previousRaw);
       } catch (err) { console.error('[save] primary restore failed', err); }
@@ -5880,6 +5885,7 @@ export const save = {
       if (tx.quotaEviction) {
         if (tx.previousRaw == null) localStorage.removeItem(LS_PREFIX + AUTOSAVE_SLOT);
         else localStorage.setItem(LS_PREFIX + AUTOSAVE_SLOT, tx.previousRaw);
+        this._bumpBlobSlotEpoch(LS_PREFIX + AUTOSAVE_SLOT);
       } else if (tx.previousRaw == null) this._removeBlobKey(LS_PREFIX + AUTOSAVE_SLOT);
       else this._setBlobKey(LS_PREFIX + AUTOSAVE_SLOT, tx.previousRaw);
     } catch (error) { rollbackOk = false; }
