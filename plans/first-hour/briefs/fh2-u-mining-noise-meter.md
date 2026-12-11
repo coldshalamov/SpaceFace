@@ -12,3 +12,5 @@
 - **Risk tier:** Tier 2 (normal): focused tests through the live route, one still for anything visible, one fresh reviewer, one fix round.
 - **Budget:** 45 minutes.
 - **Depends on:** none
+
+2026-12-11: CX-codex-manager-render reverted the noise-event approach: adv-econ-mining diverged at tick 40; HEAD passes. Use a presentation transport that preserves replay events.

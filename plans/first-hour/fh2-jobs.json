@@ -14640,7 +14640,6 @@
   },
   {
     "id": "fh2-u-mining-noise-meter",
-    "claim": "CX-codex-manager-render",
     "title": "A mining noise meter in flight so you can choose loud rich seams or quiet work",
     "lane": "screens",
     "kind": "polish",
