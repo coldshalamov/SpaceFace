@@ -1,10 +1,12 @@
 // 8301 — THE SHELF DROP. A marked rich face in the Belt: a metallic shelf overhangs the seam
-// you are cutting. Beam the face sustainedly and the cut you have already made is the warning —
-// at a quarter of the face's ore gone the shelf cracks audibly (one second), then lets go: one
-// payable boulder tumbles out toward where you were beaming from, among rubble that is just
-// loose mass. Latch the boulder on the Massline for the pay, or dive clear and watch it tumble
-// past. No new damage system: the boulder and the rubble only ever hurt through ordinary
-// collision, and the face only ever gives way in response to ore the real mining beam removed.
+// you are cutting. Hold YOUR beam on the face and the shelf reads the strain: ore YOUR held
+// beam cuts inside one short window cracks it — a real fracture-anticipation cue bursts at the
+// face with its positioned crack sound, and only then does the one-second drop clock start.
+// Then the shelf lets go: one payable boulder tumbles out toward where you were beaming from,
+// among rubble that is just loose mass. Latch the boulder on the Massline for the pay, or dive
+// clear and watch it tumble past. No new damage system: the boulder and the rubble only ever
+// hurt through ordinary collision, and the face only ever gives way in response to ore the
+// player's own sustained beam removed — automation cuts and scattered snips never count.
 import { deepFreeze, defineEncounter } from './catalog.js';
 
 export const encounterOrder = 8301;
@@ -25,8 +27,9 @@ export const SHELF_DROP = Object.freeze({
   faceRadiusWu: 26,       // the marked face: one big metallic shelf, bigger than a field rock
   faceOreHP: 720,         // top of the ast_metallic band — a rich face is worth cutting deep
   faceYieldU: 36,
-  crackCut: 180,          // ore-HP sustainedly beamed out of the face before the shelf cracks
-  crackTelegraphS: 1.0,   // the crack reads and sounds a full second before anything falls
+  crackCut: 180,          // ore-HP the PLAYER's held beam cuts inside crackWindowS before it cracks
+  crackWindowS: 20,       // trailing sustained-beam window; older cuts expire, never accumulate
+  crackTelegraphS: 1.0,   // the crack cue fires, then a full second passes before anything falls
   boulderRadiusWu: 12,
   boulderPayCr: 550,      // latched on the line
   boulderSpeedWuS: 85,    // tumbling out toward the beam position — dive clear or stay for it
@@ -54,9 +57,11 @@ function releaseProp(live, id) {
 }
 
 /**
- * Ore left in the face. The shelf only lets go for beaming: the held mining beam shaves ore-HP
- * (and syncs hull to it), so ore-HP is the cut the crack reads. Hull-only damage from guns does
- * not count toward the drop.
+ * Ore left in the face. Ore-HP is the ledger every extraction writes (player beam, drones and
+ * guns alike), so the crack never reads it raw: tick() only banks the ore-HP delta observed
+ * while the PLAYER's held beam is locked on this face (state.player.miningTargetId, the field
+ * mining's own _setLockTargetId writes while beaming, with fireGroup 2 held). Hull-only damage
+ * from guns does not move ore-HP at all and never counts toward the drop.
  */
 function faceWorkLeft(face) {
   const ore = Number(face && face.data && face.data.oreHP);
@@ -227,6 +232,8 @@ export const runtime = Object.freeze({
       u, p,
       phase: 'cutting',
       cut: 0,
+      lastOreHP: SHELF_DROP.faceOreHP,
+      windowCuts: [],
       crackAt: null,
       dropAt: null,
       boulderId: null,
@@ -272,14 +279,48 @@ export const runtime = Object.freeze({
 
     const face = entityById(state, w.faceId);
     if (alive(face)) {
-      const cut = SHELF_DROP.faceOreHP - faceWorkLeft(face);
-      if (cut > w.cut) w.cut = cut;
+      // Bank only the cut the player's own held beam made since the last tick: the ore-HP delta
+      // lands in the window only while mining's beam lock (state.player.miningTargetId, written
+      // by its _setLockTargetId) sits on this face with fireGroup 2 held. Automation extraction
+      // moves the same ore-HP pool, but with no player beam on the face its cuts are observed
+      // and discarded — and cuts older than the window expire instead of accumulating.
+      const oreNow = faceWorkLeft(face);
+      const delta = Math.max(0, (Number.isFinite(w.lastOreHP) ? w.lastOreHP : oreNow) - oreNow);
+      w.lastOreHP = oreNow;
+      if (w.phase === 'cutting') {
+        const playerBeamingFace = !!(
+          state.player && state.player.miningTargetId === w.faceId
+          && state.input && state.input.fireGroup === 2
+        );
+        if (playerBeamingFace && delta > 0) {
+          (w.windowCuts || (w.windowCuts = [])).push({ t: now, cut: delta });
+        }
+        const cutoff = now - SHELF_DROP.crackWindowS;
+        w.windowCuts = (w.windowCuts || []).filter((b) => b.t >= cutoff);
+        w.cut = w.windowCuts.reduce((sum, b) => sum + b.cut, 0);
+      }
     } else if (w.phase === 'cutting') {
       // The face broke up before the shelf ever cracked: nothing payable comes down.
       return settle(d, live, state, w, 'face_gone');
     }
 
     if (w.phase === 'cutting' && w.cut >= SHELF_DROP.crackCut) {
+      // The crack cue fires FIRST, in the world at the face, through the existing fracture
+      // owner: `mining.fracture.anticipation` on presentation:cue is the same cue the
+      // presentation orchestrator raises as a rock nears fracture — its composed world cue
+      // bursts a stress sheet on the face and presentationAdapters maps it to the positioned
+      // sfx_mining_fracture_warning crack voice at this position. No voice-queue line gates
+      // the warning, and the drop clock below starts only after this emit has fired.
+      const pos = (alive(face) && face.pos) || w.center;
+      const player = d.player();
+      d.emit('presentation:cue', {
+        id: 'mining.fracture.anticipation',
+        sourceEvent: 'shelf_drop:crack',
+        sourceId: player ? player.id : null,
+        targetId: w.faceId,
+        position: { x: pos.x, z: pos.z },
+        magnitude: 1,
+      });
       w.phase = 'cracking';
       w.crackAt = now;
       w.dropAt = now + SHELF_DROP.crackTelegraphS;
@@ -289,9 +330,6 @@ export const runtime = Object.freeze({
         face.data.scanLabel = 'MARKED FACE — CRACKING, THE SHELF IS LETTING GO';
         face.data.shelfCracking = true;
       }
-      d.say(live, 'alert',
-        'CRACK — the shelf face is letting go. Dive clear; the boulder coming down is the pay if you latch it.',
-        null, { literal: true });
       return;
     }
 

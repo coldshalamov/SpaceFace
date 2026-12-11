@@ -1,8 +1,13 @@
 // fh2-u-shelf-drop — THE SHELF DROP. A marked rich face in the Belt carries a loose shelf over
-// its seam. Sustained beaming cuts the face with the real mining extraction (applyMining, the
-// exact call the held beam makes every tick); at a quarter cut the shelf cracks, sounds, and
-// gives one second before one payable boulder tumbles out among rubble that only ever hurts
-// through ordinary collision. Latch the boulder for the pay, or dive clear and it tumbles past.
+// its seam. The player's OWN held mining beam (fireGroup 2 through mining's _runPlayerBeam —
+// the ordinary input route, no direct extraction calls) must cut crackCut ore-HP inside one
+// short trailing window; automation extraction and cuts older than the window never count.
+// At the crack threshold a real world cue fires at the face — the existing
+// `mining.fracture.anticipation` presentation cue (composed stress burst + positioned
+// fracture-warning crack sound through the adapters) — and only then does the one-second
+// drop clock start: one payable boulder tumbles out among rubble that only ever hurts through
+// ordinary collision. Latch it through the combat kernel's real attachment path for the pay,
+// or dive clear and it tumbles past unpaid.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
@@ -23,21 +28,28 @@ const SEED = 4242;
 const SECTOR = 'sector_ceres_belt';
 const ANCHOR = Object.freeze({ x: 7000, z: -6000 });
 const SHAPE = 'the_shelf_drop';
+const CRACK_CUE_ID = 'mining.fracture.anticipation';
 
-async function boot() {
+async function boot({ withDrone = false } = {}) {
+  const hulls = [
+    { hullId: 'ship_kestrel', pos: { x: ANCHOR.x + 150, z: ANCHOR.z + 150 }, isPlayer: true, factionId: 'faction_free' },
+  ];
+  if (withDrone) {
+    hulls.push({ hullId: 'ship_kestrel', pos: { x: ANCHOR.x - 150, z: ANCHOR.z - 150 }, isPlayer: false, factionId: 'faction_free' });
+  }
   const host = await bootRealPath({
     seed: SEED,
     systems: [spawnBudget, encounterDirector, economy, cargo, factions, lootShards, mining,
       'collisionConsequences', 'physics', combat],
-    hulls: [{ hullId: 'ship_kestrel', pos: { x: ANCHOR.x + 150, z: ANCHOR.z + 150 }, isPlayer: true, factionId: 'faction_free' }],
+    hulls,
   });
   const { state, bus } = host;
   state.world.currentSectorId = SECTOR;
   state.world.activeSector = { stations: [], fields: [], hazards: [], pois: [], gates: [] };
   state.player.credits = 5000;
   const events = [];
-  for (const name of ['encounter:resolved', 'encounter:voice', 'economy:grantCredits']) {
-    bus.on(name, (p) => events.push({ name, p: { ...p } }));
+  for (const name of ['encounter:resolved', 'encounter:voice', 'economy:grantCredits', 'presentation:cue', 'mining:start']) {
+    bus.on(name, (p) => events.push({ name, p: { ...p }, at: state.simTime }));
   }
   const director = host.runtime.getSystem('encounterDirector');
   const res = director.requestAuthoredEncounter({
@@ -50,43 +62,90 @@ async function boot() {
   const w = live.data.shelfDrop;
   host.step(4);
   const ent = (id) => state.entities.get(id);
-  return { host, state, bus, director, live, w, events, ent };
+  const drone = withDrone ? host.hulls.find((e) => e.id !== state.playerId) : null;
+  return { host, state, bus, director, live, w, events, ent, drone };
 }
 
 const outcomes = (h) => h.events.filter((e) => e.name === 'encounter:resolved').map((e) => e.p.outcome);
 const grants = (h) => h.events.filter((e) => e.name === 'economy:grantCredits').map((e) => e.p.amount);
+const crackCues = (h) => h.events.filter((e) => e.name === 'presentation:cue' && e.p.id === CRACK_CUE_ID);
 const runUntilResolved = (h, maxTicks) => h.host.step(maxTicks, { after: () => outcomes(h).length === 0 });
 
 /**
- * Cut the face with the mining system's own extraction — the same applyMining(dps, dt) the held
- * player beam calls per tick (mining.js _runPlayerBeam, verb 'extract'). Ore-HP falls through
- * the real producer; the encounter only reads the damage already done.
+ * Stage the player ship inside beam range of the face, aimed at it. Fixture placement only —
+ * the cut itself below comes from the held beam through mining's own update.
  */
-function cutFaceUntilCracking(h) {
+function stagePlayerAtFace(h, dist = 120) {
+  const face = h.ent(h.w.faceId);
+  const player = h.state.entities.get(h.state.playerId);
+  assert.ok(face && player, 'face and player are live bodies');
+  player.pos = { x: face.pos.x + dist, z: face.pos.z };
+  player.vel = { x: 0, z: 0 };
+  h.state.input.aimAngle = Math.atan2(face.pos.z - player.pos.z, face.pos.x - player.pos.x);
+  return player;
+}
+
+/**
+ * Hold the real player beam: fireGroup 2 is the ordinary Mine input; mining's update acquires
+ * the face, locks it (state.player.miningTargetId) and extracts every tick. Re-stage each
+ * second so the ship stays in range of the drifting face.
+ */
+function holdPlayerBeamTicks(h, ticks) {
+  h.state.input.fireGroup = 2;
+  let stepped = 0;
+  while (stepped < ticks && h.w.phase === 'cutting') {
+    stagePlayerAtFace(h);
+    const n = Math.min(60, ticks - stepped);
+    h.host.step(n);
+    stepped += n;
+  }
+  h.state.input.fireGroup = null;
+  return stepped;
+}
+
+function holdPlayerBeamUntilCracking(h, maxTicks = 6000) {
+  const stepped = holdPlayerBeamTicks(h, maxTicks);
+  assert.equal(h.w.phase, 'cracking',
+    `the player's held beam cracks the shelf (stepped=${stepped}, windowCut=${h.w.cut})`);
+  const starts = h.events.filter(
+    (e) => e.name === 'mining:start' && e.p.targetId === h.w.faceId && e.p.minerId === h.state.playerId,
+  );
+  assert.ok(starts.length >= 1, 'mining itself started a player beam on the marked face');
+  return stepped;
+}
+
+/**
+ * Automation extraction: the exact applyMining(dps, dt, minerId) call mining drones reuse,
+ * with a non-player miner — ore-HP falls through the shared pool but no player beam is held.
+ */
+function automationCut(h, oreToRemove) {
+  assert.ok(h.drone, 'this boot carries an automation drone hull');
   const miningSystem = h.host.runtime.getSystem('mining');
-  assert.ok(miningSystem && typeof miningSystem.applyMining === 'function', 'mining system is live');
+  const face = h.ent(h.w.faceId);
+  const oreFloor = face.data.oreHP - oreToRemove;
   let calls = 0;
-  while (h.w.phase === 'cutting' && calls < 400) {
-    miningSystem.applyMining(h.w.faceId, 18, 1, h.state.playerId);
+  while (face.data.oreHP > oreFloor && calls < 200) {
+    miningSystem.applyMining(h.w.faceId, 18, 1, h.drone.id);
     calls++;
     h.host.step(2);
   }
-  assert.equal(h.w.phase, 'cracking', `the sustained cut cracks the shelf (calls=${calls})`);
+  assert.ok(face.data.oreHP <= oreFloor, `automation removed ${oreToRemove}+ ore-HP (calls=${calls})`);
   return calls;
 }
 
-/** A real player line through the shared kernel — the attachment the encounter reads. */
+/**
+ * Latch through the real attachment path: the combat kernel creates the attachment itself
+ * (physics joint, roster, and its own `tether:attached` emit the encounterDirector routes to
+ * the encounter). Nothing is fabricated — if the kernel refuses, this fails here.
+ */
 function playerLatch(h, targetId) {
   const kernel = getCombatKernel({ state: h.state, bus: h.bus });
-  const made = kernel.attachments.create({
+  const made = h.host.withFeatures(() => kernel.attachments.create({
     defId: 'tether_standard', ownerId: h.state.playerId, targetId,
-  });
-  const att = made && made.ok === true ? made.attachment : null;
-  h.host.withFeatures(() => h.bus.emit('tether:attached', {
-    targetId, actorId: h.state.playerId, byPlayer: true,
-    attachmentId: att ? att.id : null,
   }));
-  return att;
+  assert.equal(made.ok, true, `kernel refused the latch: ${JSON.stringify(made)}`);
+  assert.ok(made.attachment && made.attachment.state === 'active', 'the attachment is live in the kernel');
+  return made.attachment;
 }
 
 function stepUntilDropped(h, maxTicks = 600) {
@@ -119,36 +178,73 @@ test('registered for the Belt mining route, booked by the planner, and the marke
     assert.match(face.data.scanLabel, /MARKED FACE/);
     assert.equal(isBeamTargetEligible(face, h.state), true, 'the beam can cut the marked face');
     assert.equal(face.data.oreHP, SHELF_DROP.faceOreHP);
-    // Untouched, nothing happens: no crack, no boulder, no resolution.
+    // Untouched, nothing happens: no crack, no cue, no boulder, no resolution.
     h.host.step(120);
     assert.equal(h.w.phase, 'cutting');
     assert.equal(h.w.boulderId, null);
+    assert.equal(crackCues(h).length, 0, 'no crack cue without a cut');
     assert.deepEqual(outcomes(h), []);
   } finally { h.host.dispose(); }
 });
 
-test('the crack telegraph precedes the drop by a second; the boulder is ropeable and latching it wires the pay', async () => {
+test('automation extraction alone never cracks the shelf; only the player beam inside the window does', async () => {
+  const h = await boot({ withDrone: true });
+  try {
+    const face = h.ent(h.w.faceId);
+    const oreStart = face.data.oreHP;
+    // A drone works the face well past the crack threshold through the shared extraction call.
+    automationCut(h, SHELF_DROP.crackCut + 60);
+    assert.ok(face.data.oreHP < oreStart - SHELF_DROP.crackCut, 'automation really removed the ore');
+    h.host.step(300);
+    assert.equal(h.w.phase, 'cutting', 'automation cuts alone do not crack the shelf');
+    assert.equal(h.w.boulderId, null, 'no boulder from automation work');
+    assert.equal(crackCues(h).length, 0, 'no crack cue from automation work');
+    assert.ok(h.w.cut < SHELF_DROP.crackCut, `banked player cut stays below threshold (cut=${h.w.cut})`);
+
+    // A short player snip banks some window cut; idle past the window and it expires —
+    // scattered cuts do not accumulate toward the drop.
+    const snipTicks = holdPlayerBeamTicks(h, 240);
+    assert.ok(snipTicks > 0 && h.w.phase === 'cutting', 'a short beam hold does not crack the shelf');
+    assert.ok(h.w.cut > 0, `the short hold banked window cut (cut=${h.w.cut})`);
+    h.host.step(Math.round((SHELF_DROP.crackWindowS + 5) * 60));
+    assert.equal(h.w.phase, 'cutting', 'expired cuts do not crack the shelf later');
+    assert.ok(h.w.cut < SHELF_DROP.crackCut, `window expired back under threshold (cut=${h.w.cut})`);
+
+    // Now the sustained player beam: the crack comes from this window's cuts alone.
+    holdPlayerBeamUntilCracking(h);
+    assert.equal(crackCues(h).length, 1, 'the sustained player beam fires exactly one crack cue');
+  } finally { h.host.dispose(); }
+});
+
+test('the crack cue fires at the face before the boulder spawns; the boulder latches through the kernel for the pay', async () => {
   const h = await boot();
   try {
     const face = h.ent(h.w.faceId);
     const oreBefore = face.data.oreHP;
-    cutFaceUntilCracking(h);
-    assert.ok(face.data.oreHP < oreBefore, 'the real beam cut ore out of the face');
-    assert.ok(h.w.cut >= SHELF_DROP.crackCut, `cut ${h.w.cut} reaches the crack threshold`);
-    // The telegraph lands before anything falls: cracked label, voice line, still no boulder.
-    assert.match(face.data.scanLabel, /CRACKING/);
-    assert.equal(face.data.shelfCracking, true);
+    holdPlayerBeamUntilCracking(h);
+    assert.ok(face.data.oreHP < oreBefore, 'the held beam cut ore out of the face');
+    assert.ok(h.w.cut >= SHELF_DROP.crackCut, `window cut ${h.w.cut} reaches the crack threshold`);
+
+    // The world cue fired at the crack moment, at the face, before anything fell.
     assert.equal(h.w.boulderId, null, 'no boulder during the crack second');
-    const crackVoice = h.events.find(
-      (e) => e.name === 'encounter:voice' && /CRACK/.test(String(e.p.text)),
-    );
-    assert.ok(crackVoice, 'the crack is sounded on the voice wire');
+    assert.match(face.data.scanLabel, /CRACKING/);
+    const cues = crackCues(h);
+    assert.equal(cues.length, 1, 'exactly one crack cue fired');
+    const cue = cues[0];
+    assert.equal(cue.p.targetId, h.w.faceId, 'the cue names the marked face');
+    assert.equal(cue.p.sourceEvent, 'shelf_drop:crack', 'the cue is the shelf crack, not a routine mining cue');
     assert.ok(
-      Math.abs(crackVoice.p.t - h.w.crackAt) < 1e-9,
-      'the crack sounds when the crack phase opens',
+      Math.hypot(cue.p.position.x - face.pos.x, cue.p.position.z - face.pos.z) <= face.radius,
+      'the cue bursts at the face itself',
     );
+    assert.ok(Math.abs(cue.at - h.w.crackAt) < 1e-9,
+      `the cue fired when the crack opened (cue at ${cue.at}, crackAt ${h.w.crackAt})`);
+    assert.ok(h.w.dropAt - cue.at >= SHELF_DROP.crackTelegraphS - 1e-9,
+      'the drop clock started only after the cue, with the full second of lead');
+
     h.host.step(30); // half the telegraph second
     assert.equal(h.w.boulderId, null, 'still nothing fallen inside the telegraph second');
+    assert.equal(crackCues(h).length, 1, 'the cue does not re-fire during the telegraph');
 
     stepUntilDropped(h);
     assert.equal(h.w.phase, 'dropped');
@@ -168,8 +264,13 @@ test('the crack telegraph precedes the drop by a second; the boulder is ropeable
     }
     assert.match(face.data.scanLabel, /THE SHELF IS DOWN/);
 
+    // Latch it through the kernel's own attachment path (which emits tether:attached itself).
+    const player = h.state.entities.get(h.state.playerId);
+    player.pos = { x: boulder.pos.x + 70, z: boulder.pos.z };
+    player.vel = { x: 0, z: 0 };
     const before = h.state.player.credits;
-    playerLatch(h, h.w.boulderId);
+    const attachment = playerLatch(h, h.w.boulderId);
+    assert.equal(attachment.targetId, h.w.boulderId, 'the live attachment holds the boulder');
     runUntilResolved(h, 120);
     assert.deepEqual(outcomes(h), ['latched']);
     assert.deepEqual(grants(h), [SHELF_DROP.boulderPayCr]);
@@ -186,7 +287,7 @@ test('the crack telegraph precedes the drop by a second; the boulder is ropeable
 test('dive clear: an unlatched boulder tumbles past the catch window unpaid', async () => {
   const h = await boot();
   try {
-    cutFaceUntilCracking(h);
+    holdPlayerBeamUntilCracking(h);
     stepUntilDropped(h);
     const boulder = h.ent(h.w.boulderId);
     assert.ok(boulder && boulder.alive !== false);
