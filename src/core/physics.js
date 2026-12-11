@@ -236,6 +236,8 @@ export const physics = {
     // Kept separate from _impactOptionsScratch so the custom-backend path never inherits stale
     // player-receipt fields if the backend flips on load.
     this._sg02FreshImpactEndpoints = [];
+    this._impactContactWorld = null;
+    this._impactContacts = new Map();
     this._sg02ImpactOptionsScratch = {
       backend: 'rapier-dynamic',
       tick: 0,
@@ -1180,6 +1182,30 @@ export const physics = {
     const fresh = Array.isArray(drained) ? drained : [];
     if (impactProfile) { impactProfile.fresh = fresh.length; impactProfile.carried = 0; }
     const consequences = this.registry?.get?.('collisionConsequences');
+    // Force events recur while bodies press together. Retain each emitted pair until
+    // the native narrow phase reports separation, including quiet force-free steps.
+    const owner = this._sg02;
+    if (this._impactContactWorld !== owner.world) {
+      this._impactContactWorld = owner.world;
+      this._impactContacts = new Map();
+    }
+    const contacts = this._impactContacts || (this._impactContacts = new Map());
+    for (const [key, pair] of contacts) {
+      const a = owner.records?.get(pair.aId), b = owner.records?.get(pair.bId);
+      let touching = false;
+      if (a === pair.a && b === pair.b) {
+        for (const ca of a.colliders) {
+          for (const cb of b.colliders) {
+            owner.world.contactPair(ca, cb, manifold => {
+              if (manifold.numSolverContacts() > 0) touching = true;
+            });
+            if (touching) break;
+          }
+          if (touching) break;
+        }
+      }
+      if (!touching) contacts.delete(key);
+    }
     const endpoints = this._sg02FreshImpactEndpoints || (this._sg02FreshImpactEndpoints = []);
     // Capture generations before any listener can recycle a body.
     for (let i = 0; i < fresh.length; i++) {
@@ -1194,8 +1220,17 @@ export const physics = {
     let emitted = 0;
     try {
       for (let i = 0; i < fresh.length; i++) {
-        if (this._emitOneSg02Impact(state, fresh[i], consequences, impactProfile,
-          endpoints[i * 2], endpoints[i * 2 + 1])) emitted++;
+        const receipt = fresh[i];
+        const a = endpoints[i * 2], b = endpoints[i * 2 + 1];
+        // Tear-off chips are folded into their parent impact, not new impacts.
+        if (a?.data?.collisionTearOff || b?.data?.collisionTearOff) continue;
+        const key = impactPairKeyFor(idKey(receipt.aId), idKey(receipt.bId));
+        if (contacts.has(key)) continue;
+        if (this._emitOneSg02Impact(state, receipt, consequences, impactProfile, a, b)) {
+          emitted++;
+          const ra = owner.records?.get(receipt.aId), rb = owner.records?.get(receipt.bId);
+          if (ra && rb) contacts.set(key, { aId: receipt.aId, bId: receipt.bId, a: ra, b: rb });
+        }
       }
     } finally { endpoints.fill(null, 0, fresh.length * 2); }
     if (impactProfile) impactProfile.emitted = emitted;
