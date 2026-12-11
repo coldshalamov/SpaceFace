@@ -51,8 +51,9 @@
 // AUTHORED CONSTANTS ARE EXPECTED TO MOVE. There is no shipped thermal balance data — SITE_BALANCE
 // (src/data/sites.js:134-158) has no heat term. The Wave 2 cooling roster has since landed as
 // ordinary SITE_MACHINES rows (Radiator Mast / Coolant Loop / Battery Bank): this kernel counts
-// their neighbour cooling and battery storage from the def fields those rows declare, and the live
-// tick (asteroidSites) still owns applying the resulting derate. So every
+// their neighbour cooling and battery storage from the def fields those rows declare — a powered
+// loop's credit derated by the band it carried last tick, so a throttling/faulted loop really
+// cools less — and the live tick (asteroidSites) still owns applying the derate to production. So every
 // magnitude below is a NAMED, EXPORTED, FROZEN parameter rather than a literal buried in a formula,
 // and test/site-thermal-model.test.mjs asserts INVARIANTS — ordering, monotonicity, ratios, the
 // hollow-hall floor — instead of magnitudes. Pinning an invented constant to itself proves nothing;
@@ -144,6 +145,20 @@ export const THERMAL_BANDS = Object.freeze([
   Object.freeze({ id: 'throttle', label: 'Throttling', minLoad: 0.65 }),
   Object.freeze({ id: 'fault', label: 'Thermal Fault', minLoad: 0.85 }),
 ]);
+
+/**
+ * Power-service derate per band — the ONE table both derate consumers read: the live tick
+ * (asteroidSites) applies it to a machine's production, and this kernel applies it to a powered
+ * Coolant Loop's neighbour-cooling credit. A throttling machine is served 55%, a faulting one
+ * is cut to nothing; nominal and warm pass full power.
+ */
+export const THERMAL_DERATE = Object.freeze({ nominal: 1, warm: 1, throttle: 0.55, fault: 0 });
+
+/** Derate for a band id. An unknown/missing id (fresh install, old save) reads nominal. */
+export function thermalDerateFor(band) {
+  const d = THERMAL_DERATE[typeof band === 'string' ? band : 'nominal'];
+  return Number.isFinite(d) ? d : 1;
+}
 
 /** Decimal places every emitted RATIO is rounded to. Energies are deliberately NOT rounded. */
 export const THERMAL_PRECISION = 6;
@@ -589,9 +604,13 @@ function cellPositionOf(m) {
 /**
  * Heat units/min one installed machine sheds to a neighbour at `targetPos`, from its own def
  * fields and ring. 0 for ordinary machines (no cooling fields), for a source that cannot state
- * its position, and — for the powered loop — in proportion to power actually served.
+ * its position, and — for the powered loop — in proportion to power actually served, further
+ * derated by the thermal band the source carried LAST tick (`prevBand`, THERMAL_DERATE): a loop
+ * throttling at 0.55 cools at 0.55 and a faulted loop cools at 0. Last tick's band (persisted on
+ * the machine record by the live tick) keeps this single-pass: this tick's bands are computed
+ * from these credits, so the credit cannot depend on them.
  */
-function coolingOutputOf(def, profile, powerRatio, sourcePos, targetPos) {
+function coolingOutputOf(def, profile, powerRatio, sourcePos, targetPos, prevBand) {
   if (!def || typeof def !== 'object' || !sourcePos || !targetPos) return 0;
   const radius = num(def.coolingRadius, -1);
   if (!(radius >= 0)) return 0;
@@ -606,7 +625,7 @@ function coolingOutputOf(def, profile, powerRatio, sourcePos, targetPos) {
   const loopPerSolid = nonNegative(def.loopCoolingPerSolidContact);
   if (loopBase > 0 || loopPerSolid > 0) {
     const contacts = readContacts(profile);
-    output += (loopBase + loopPerSolid * solidContactCount(contacts)) * clamp01(num(powerRatio, 0));
+    output += (loopBase + loopPerSolid * solidContactCount(contacts)) * clamp01(num(powerRatio, 0)) * thermalDerateFor(prevBand);
   }
   return Number.isFinite(output) && output > 0 ? output : 0;
 }
@@ -635,6 +654,7 @@ function machineKey(m) {
   const ores = Object.fromEntries(Object.keys(prof.ores).sort().map((k) => [k, prof.ores[k]]));
   const content = JSON.stringify([
     num(m.powerRatio, -1), nonNegative(m.storedHeat), nonNegative(m.coolingRate),
+    typeof m.thermalBand === 'string' ? m.thermalBand : '',
     prof.matrix, prof.basalt, prof.gas, prof.vented, ores,
   ]);
   return [id, defId, num(m.col, -1), num(m.row, -1), typeof m.mode === 'string' ? m.mode : '', content]
@@ -658,7 +678,9 @@ function sortRejected(list) {
  *
  * @param {object|null} snapshot
  *   @prop {number}   [dtS]        step length in seconds. 0 is a legal no-op; negative is rejected.
- *   @prop {object[]} [machines]   {id, defId, profile, powerRatio, mode, storedHeat, coolingRate}
+ *   @prop {object[]} [machines]   {id, defId, profile, powerRatio, mode, storedHeat, coolingRate,
+ *                                  thermalBand (the band carried from the previous tick; derates
+ *                                  a powered loop's cooling credit), col, row}
  * @returns {object} deeply frozen thermal record
  */
 export function stepSiteThermal(snapshot) {
@@ -734,11 +756,24 @@ export function stepSiteThermal(snapshot) {
   // and each target's contributions go through stableSum, keeping the record permutation-proof.
   const machines = resolved.map((entry, i) => {
     const contributions = [];
+    const mastContributions = [];
     for (let j = 0; j < resolved.length; j++) {
       if (j === i) continue;
       const src = resolved[j];
-      const out = coolingOutputOf(src.def, src.m.profile, src.m.powerRatio, src.pos, entry.pos);
-      if (out > 0) contributions.push(out);
+      const out = coolingOutputOf(src.def, src.m.profile, src.m.powerRatio, src.pos, entry.pos, src.m.thermalBand);
+      if (out > 0) {
+        if (nonNegative(src.def.mastCoolingPerRockSink) > 0) mastContributions.push(out);
+        else contributions.push(out);
+      }
+    }
+    // Mast stacking, diminishing returns: masts sharing one neighbourhood shed their heat into
+    // overlapping rock, so they share it — the strongest mast sheds in full, the second at 60%,
+    // the third at 35%, and every mast beyond the third at 15%. Sorted descending first, so
+    // which mast carries the full share never depends on caller order.
+    mastContributions.sort((a, b) => b - a);
+    for (let k = 0; k < mastContributions.length; k++) {
+      const factor = k === 0 ? 1 : k === 1 ? 0.6 : k === 2 ? 0.35 : 0.15;
+      contributions.push(mastContributions[k] * factor);
     }
     const neighbourCooling = contributions.length ? stableSum(contributions) : 0;
     return machineThermalState({

@@ -54,7 +54,7 @@ import { siteSeating } from './siteReport.js';
 import {
   stepSiteStructure, normalizeSiteStructure, paintStructuralFalls, paintStructuralFracture,
 } from './siteStructuralModel.js';
-import { stepSiteThermal, THERMAL_BANDS } from './siteThermalModel.js';
+import { stepSiteThermal, THERMAL_BANDS, THERMAL_DERATE } from './siteThermalModel.js';
 import { buildSiteSignature } from './siteSignatureModel.js';
 import {
   buildComponents, laneCapacity, laneThroughput, storeTotal, reconcileStores, podLossChance, podTravelS,
@@ -429,6 +429,10 @@ function normalizeSiteMachines(site) {
     // Stored heat rides the machine record (the thermal tick persists it there). An old save
     // predates the field and reads as cold; a corrupt one fails cold too — never NaN/negative.
     m.storedHeat = Math.max(0, finiteNumber(m.storedHeat, 0));
+    // The band the machine carried on its last tick rides beside stored heat: the next tick
+    // derates a powered loop's cooling credit by it, so a save taken mid-fault must restore it
+    // (an old/corrupt save reads nominal — full cooling, never a stuck fault).
+    m.thermalBand = THERMAL_BANDS.some((b) => b.id === m.thermalBand) ? m.thermalBand : 'nominal';
     const carry = isPlainObject(m.carry) ? m.carry : {};
     m.carry = {};
     for (const [key, qty] of Object.entries(carry)) {
@@ -1766,6 +1770,7 @@ export const asteroidSites = {
       job: null,
       carry: {},
       storedHeat: 0,
+      thermalBand: 'nominal',
     };
     // The Bank Plate's aim is a persisted orientation (radians from the face-the-rock
     // square facing); its mode ids are the player-facing names for the same offsets.
@@ -3457,6 +3462,17 @@ export const asteroidSites = {
     const orbitalPowerDelta = Number(preSynergies.summary.orbitalPowerNetMw) || 0;
     if (orbitalPowerDelta > 0) incomingPowerMw += orbitalPowerDelta;
     let orbitalDrawLeft = orbitalPowerDelta < 0 ? Math.abs(orbitalPowerDelta) : 0;
+    // Pool discharge ceiling read from the installed storage rows: any row declaring
+    // maxDischargeMw (Capacitor Bank, Battery Bank — both authored at the global 10 MW) sets
+    // the cap at the strongest declaring row; no declaring row falls back to the global rule.
+    let poolDischargeCapMw = 0;
+    for (const m of site.machines) {
+      const d = SITE_MACHINE_BY_ID.get(m.defId);
+      if (d && Number.isFinite(d.maxDischargeMw) && d.maxDischargeMw > 0) {
+        poolDischargeCapMw = Math.max(poolDischargeCapMw, d.maxDischargeMw);
+      }
+    }
+    if (!(poolDischargeCapMw > 0)) poolDischargeCapMw = SUBTERRANEAN_SYNERGY_RULES.capacitorMaxDischargeMw;
     let sharedLeft = incomingPowerMw;
     rt.compRatio = {};
     const compPower = {};
@@ -3494,7 +3510,7 @@ export const asteroidSites = {
           const needMw = draw - gen;
           const availMw = Math.min(
             needMw,
-            SUBTERRANEAN_SYNERGY_RULES.capacitorMaxDischargeMw,
+            poolDischargeCapMw,
             (Number(site.capacitorMwS) || 0) / dtS,
           );
           if (availMw > 0) {
@@ -3546,6 +3562,9 @@ export const asteroidSites = {
       return {
         id: m.id, defId: m.defId, profile: rt.geo[m.id], powerRatio: baseRatio,
         mode: m.mode, storedHeat: Number(m.storedHeat) || 0,
+        // Previous tick's band (persisted on the record): the kernel derates this machine's
+        // cooling credit by it — a loop faulted last tick cools nothing this tick.
+        thermalBand: m.thermalBand || 'nominal',
         coolingRate: synergies.machineModifiers[m.id]?.coolingRate || 0,
         // Cell position rides the snapshot so the kernel can credit Radiator Mast / Coolant
         // Loop neighbour cooling within their authored radius (unknown cell = no credit).
@@ -3560,9 +3579,13 @@ export const asteroidSites = {
     for (const rec of rt.thermal.machines || []) {
       thermById[rec.id] = rec;
       const m = site.machines.find((x) => x.id === rec.id);
-      if (m) m.storedHeat = rec.step.storedAfter;
+      if (m) {
+        m.storedHeat = rec.step.storedAfter;
+        m.thermalBand = rec.band;
+      }
     }
-    const THERMAL_DERATE = { nominal: 1, warm: 1, throttle: 0.55, fault: 0 };
+    // THERMAL_DERATE is imported from the kernel — the same table the kernel reads to derate a
+    // loop's cooling credit by its previous-tick band, so production and cooling sag together.
 
     // Apply orbital bulk silo + doctrine lane capacity bonuses smoothly on runtime capacities
     const bonusLaneCap = (synergies.summary.orbitalStorageBonus || 0) + (empMods.laneCapacityBonus || 0);

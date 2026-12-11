@@ -13,7 +13,9 @@ import assert from 'node:assert/strict';
 
 import { generateDrillField, tileIndex } from '../src/systems/drill.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
-import { stepSiteThermal } from '../src/systems/siteThermalModel.js';
+import { stepSiteThermal, THERMAL_DERATE } from '../src/systems/siteThermalModel.js';
+import { SUBTERRANEAN_SYNERGY_RULES } from '../src/data/beltEmpireData.js';
+import { heatBandForStatus, heatTickVisible } from '../src/ui/asteroid/asteroidRenderer3d.js';
 import { SITE_MACHINE_BY_ID } from '../src/data/sites.js';
 import { PALETTE_ITEMS, PALETTE_GLYPHS } from '../src/ui/asteroid/buildPalette.js';
 import { paintMachine, STATUS_COLORS } from '../src/ui/asteroid/asteroidRenderer2d.js';
@@ -240,6 +242,151 @@ test('Battery Bank charges and drains through the existing power pool; stored he
   for (const m of loaded.machines) {
     assert.ok(Number.isFinite(m.storedHeat) && m.storedHeat >= 0, `${m.defId} ticks finite after load`);
   }
+});
+
+test('a throttled loop cools at the derate and a faulted loop cools at zero (previous-tick band, real kernel + live tick)', () => {
+  const hollow = { matrix: 0, basalt: 0, gas: 0, ores: {} };
+  const basalt = { matrix: 0, basalt: 7, gas: 0, ores: {} };
+  const solve = (loopBand) => stepSiteThermal({
+    dtS: 60,
+    machines: [
+      { id: 'core', defId: 'sm_massline_core', col: 14, row: 1, profile: hollow, powerRatio: 1 },
+      { id: 'loop', defId: 'sm_coolant_loop', col: 14, row: 2, profile: basalt, powerRatio: 1, thermalBand: loopBand },
+    ],
+  });
+  const credit = (band) => solve(band).machines.find((r) => r.id === 'core').neighbourCooling;
+  const full = credit('nominal');
+  assert.ok(Math.abs(full - 13.2) < 1e-9, `powered loop on basalt-7 credits its full 13.2 (got ${full})`);
+  assert.ok(Math.abs(credit('warm') - full) < 1e-9, 'a warm loop still cools in full');
+  assert.ok(Math.abs(credit('throttle') - full * THERMAL_DERATE.throttle) < 1e-9,
+    `a throttled loop cools at ${THERMAL_DERATE.throttle} (got ${credit('throttle')})`);
+  assert.equal(credit('fault'), 0, 'a faulted loop cools at zero');
+  assert.equal(credit('bogus'), full, 'an unknown band reads nominal, like a fresh install');
+
+  // Live route: the powered loop in the hollow pocket throttles/faults, and once its persisted
+  // band is fault the NEXT tick credits the core no loop cooling at all.
+  const h = harness();
+  const core = h.site.machines.find((m) => m.defId === 'sm_massline_core');
+  // Clear the one solid ring cell the pocket leaves the loop at (14,2) — (15,3) — dug out the
+  // way a player digs it, so the loop's own ring conducts nothing and it faults outright.
+  h.field[15][3] = EMPTY();
+  const idx33 = tileIndex(15, 3);
+  if (!h.site.cleared.includes(idx33)) h.site.cleared.push(idx33);
+  const rt0 = h.sys._rt && h.sys._rt.get(h.site.id);
+  if (rt0) rt0.fieldDirty = true;
+  const loop = installHeatMachine(h, 'sm_coolant_loop', 14, 2);
+  const seen = [];
+  let faultTick = -1;
+  let stoppedAfterFault = false;
+  for (let t = 0; t < 8; t++) {
+    h.sys._tickSite(h.site, 1, h.state);
+    const loopStatus = machineStatus(h, loop);
+    const coreRow = h.sys._runtime(h.site).thermal.machines.find((r) => r.id === core.id);
+    seen.push(`${loopStatus.thermalBand}/${coreRow.neighbourCooling}`);
+    if (loopStatus.thermalBand === 'fault' && faultTick < 0) faultTick = t;
+    else if (faultTick >= 0 && t > faultTick) {
+      assert.equal(coreRow.neighbourCooling, 0, 'the tick after the loop faults, it credits the core no cooling');
+      assert.equal(loop.thermalBand, loopStatus.thermalBand, 'the loop band persists on the machine record');
+      stoppedAfterFault = true;
+      break;
+    }
+  }
+  assert.ok(faultTick >= 0, `the hollow-pocket loop reaches fault live (seen ${seen.join(', ')})`);
+  assert.ok(stoppedAfterFault, 'faulted loop stops cooling on a following live tick');
+});
+
+test('mast stacking diminishes: 1, 2 and 8 basalt masts credit 100% / 160% / 270% of one mast', () => {
+  const hollow = { matrix: 0, basalt: 0, gas: 0, ores: {} };
+  const basalt = { matrix: 0, basalt: 7, gas: 0, ores: {} };
+  const seats = [[12, 1], [13, 1], [15, 1], [16, 1], [12, 2], [16, 2], [12, 3], [16, 3]];
+  const credit = (n) => stepSiteThermal({
+    dtS: 60,
+    machines: [
+      { id: 'core', defId: 'sm_massline_core', col: 14, row: 2, profile: hollow, powerRatio: 1 },
+      ...seats.slice(0, n).map(([col, row], i) => ({
+        id: `mast${i}`, defId: 'sm_radiator_mast', col, row, profile: basalt, powerRatio: 0,
+      })),
+    ],
+  }).machines.find((r) => r.id === 'core').neighbourCooling;
+  const one = credit(1);
+  assert.ok(Math.abs(one - 18.48) < 1e-9, `one basalt-7 mast credits 18.48 (got ${one})`);
+  assert.ok(Math.abs(credit(2) - one * 1.6) < 1e-9, 'second mast adds 60%');
+  const eight = credit(8);
+  assert.ok(Math.abs(eight - one * 2.7) < 1e-9, `eight masts credit 270% of one (got ${eight})`);
+  assert.ok(eight < one * 8, 'eight masts cannot stack linearly');
+});
+
+test('thermal band + stored heat persist mid-fault through the real save chain; old/corrupt saves default', () => {
+  const h = harness();
+  const core = h.site.machines.find((m) => m.defId === 'sm_massline_core');
+  h.sys._tickSite(h.site, 1, h.state);
+  assert.equal(core.thermalBand, 'fault', 'precondition: hollow core faults and persists its band');
+  const heatBefore = core.storedHeat;
+  assert.ok(heatBefore > 0, 'heat accrued in the fault tick');
+
+  const saved = h.sys.serialize();
+  const savedCore = saved.byId[h.site.id].machines.find((m) => m.defId === 'sm_massline_core');
+  assert.equal(savedCore.thermalBand, 'fault', 'band is in the save payload');
+  assert.equal(savedCore.storedHeat, heatBefore, 'stored heat is in the save payload');
+  h.sys.deserialize(saved);
+  let loadedCore = h.sys.getSite(h.site.id).machines.find((m) => m.defId === 'sm_massline_core');
+  assert.equal(loadedCore.thermalBand, 'fault', 'a save/load mid-fault restores the band');
+  assert.equal(loadedCore.storedHeat, heatBefore, 'and the stored heat');
+
+  // An old save predates the band field; a corrupt one names no band. Both read nominal.
+  const old = h.sys.serialize();
+  const oldCore = old.byId[h.site.id].machines.find((m) => m.defId === 'sm_massline_core');
+  delete oldCore.thermalBand;
+  h.sys.deserialize(old);
+  loadedCore = h.sys.getSite(h.site.id).machines.find((m) => m.defId === 'sm_massline_core');
+  assert.equal(loadedCore.thermalBand, 'nominal', 'old save defaults the band to nominal');
+  const corrupt = h.sys.serialize();
+  corrupt.byId[h.site.id].machines.find((m) => m.defId === 'sm_massline_core').thermalBand = 'bogus';
+  h.sys.deserialize(corrupt);
+  loadedCore = h.sys.getSite(h.site.id).machines.find((m) => m.defId === 'sm_massline_core');
+  assert.equal(loadedCore.thermalBand, 'nominal', 'corrupt band repairs to nominal');
+  h.sys._tickSite(h.sys.getSite(h.site.id), 1, h.state);
+  assert.ok(Number.isFinite(loadedCore.storedHeat) && loadedCore.storedHeat >= 0, 'ticks finite after load');
+});
+
+test('the pool discharge cap is read from the installed storage rows (both authored at the global 10 MW)', () => {
+  const batteryDef = SITE_MACHINE_BY_ID.get('sm_battery_bank');
+  const capacitorDef = SITE_MACHINE_BY_ID.get('sm_capacitor_bank');
+  assert.equal(batteryDef.maxDischargeMw, SUBTERRANEAN_SYNERGY_RULES.capacitorMaxDischargeMw,
+    'Battery Bank declares the global discharge cap on its row');
+  assert.equal(capacitorDef.maxDischargeMw, SUBTERRANEAN_SYNERGY_RULES.capacitorMaxDischargeMw,
+    'Capacitor Bank row value matches the global, so its behaviour is unchanged');
+
+  const h = harness();
+  installHeatMachine(h, 'sm_battery_bank', 15, 1);
+  for (let i = 0; i < 5; i++) h.sys._tickSite(h.site, 1, h.state);
+  const charged = Number(h.site.capacitorMwS) || 0;
+  assert.ok(charged > 0, 'precondition: pool charged');
+  const synth = h.sys.installMachine({ asteroidId: 42, defId: 'sm_deep_synthesizer', col: 15, row: 2 });
+  assert.equal(synth.ok, true, synth.reason || 'synthesizer installs');
+  h.sys._tickSite(h.site, 1, h.state);
+  const drained = charged - (Number(h.site.capacitorMwS) || 0);
+  assert.ok(drained > 0, 'the pool discharges into the draw');
+  assert.ok(drained <= batteryDef.maxDischargeMw + 1e-9,
+    `one 1s tick discharges at most the row cap (${drained} <= ${batteryDef.maxDischargeMw})`);
+});
+
+test('the 3D heat ring reads throttle/fault by shape: throttle ticks whole, fault ticks broken', () => {
+  assert.equal(heatBandForStatus({ state: 'running', thermalBand: 'throttle' }), 'throttle');
+  assert.equal(heatBandForStatus({ state: 'overheat', thermalBand: 'fault' }), 'fault');
+  assert.equal(heatBandForStatus({ state: 'overheat' }), 'fault', 'overheat alone reads fault, as in 2D');
+  assert.equal(heatBandForStatus({ state: 'throttled', limit: 'thermal' }), 'throttle',
+    'a thermally throttled status reads throttle even without a band field');
+  assert.equal(heatBandForStatus({ state: 'throttled', limit: 'power' }), null,
+    'a power-throttled machine draws no heat ring');
+  assert.equal(heatBandForStatus({ state: 'running', thermalBand: 'nominal' }), null);
+  assert.equal(heatBandForStatus(null), null);
+  for (let i = 0; i < 12; i++) {
+    assert.equal(heatTickVisible('throttle', i), true, `throttle tick ${i} present`);
+  }
+  const faultTicks = Array.from({ length: 12 }, (_, i) => heatTickVisible('fault', i));
+  assert.equal(faultTicks.filter(Boolean).length, 8, 'fault ring is broken: every third tick missing');
+  assert.deepEqual(faultTicks.map((v, i) => (v ? i : -1)).filter((i) => i >= 0), [0, 1, 3, 4, 6, 7, 9, 10]);
 });
 
 test('the machine painter reads hot: overheat is coral (not idle blue) and a fault band ticks around the housing', () => {

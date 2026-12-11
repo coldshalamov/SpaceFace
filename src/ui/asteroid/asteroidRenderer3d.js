@@ -147,6 +147,24 @@ export function worksFlashPresentation({ motionReduce = false, flashReduce = fal
   };
 }
 
+// Heat made visible by SHAPE in 3D (parity with the 2D gear-tick ring): throttle/fault is not
+// a lamp hue alone. heatBandForStatus reads the same status fields the 2D painter reads —
+// thermalBand first, then the overheat state, then a thermal-limit throttle.
+export function heatBandForStatus(status) {
+  if (!status || typeof status !== 'object') return null;
+  if (status.thermalBand === 'throttle' || status.thermalBand === 'fault') return status.thermalBand;
+  if (status.state === 'overheat') return 'fault';
+  if (status.state === 'throttled' && status.limit === 'thermal') return 'throttle';
+  return null;
+}
+
+// Which ticks of the 12-tick ring stand: a throttling machine ticks whole; a faulted machine's
+// ring is BROKEN — every third tooth missing — so fault and throttle differ by shape.
+export function heatTickVisible(band, index) {
+  if (band === 'fault') return index % 3 !== 2;
+  return true;
+}
+
 // Annotation plates are pooled and re-emitted every frame. Reassigning `map` to the texture the
 // material is already sampling still costs a material invalidation, and the Works board re-emits
 // every why-plate, seam chip and want chip on every frame — so the steady state was paying for a
@@ -5678,6 +5696,57 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     rec.arms = arms;
   }
 
+  // Heat tick ring (3D parity with the 2D gear ticks): gear teeth standing around the housing.
+  // Throttle: the whole 12-tooth ring lit amber and turning. Fault: the ring broken — every
+  // third tooth gone, the rest shoved outward in alternation, coral and stopped. Hidden while
+  // the machine runs cool, so the shape never cries wolf.
+  function ensureHeatRing(rec) {
+    if (rec.heatRing) return rec.heatRing;
+    const group = new THREE.Group();
+    group.name = 'worksHeatRing';
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x2a2118, emissive: 0xffb35c, emissiveIntensity: 1.3, roughness: 0.4, metalness: 0.2,
+    });
+    mat._own = true;
+    const geo = new THREE.BoxGeometry(S * 0.17, S * 0.055, S * 0.24);
+    const ticks = [];
+    for (let i = 0; i < 12; i++) {
+      const tick = new THREE.Mesh(geo, mat);
+      tick.rotation.z = (i / 12) * Math.PI * 2;
+      group.add(tick);
+      ticks.push(tick);
+    }
+    group.visible = false;
+    rec.group.add(group);
+    rec.heatRing = { group, mat, ticks };
+    return rec.heatRing;
+  }
+
+  function syncHeatRing(rec, status, timeS) {
+    const band = heatBandForStatus(status);
+    if (!band) {
+      if (rec.heatRing) rec.heatRing.group.visible = false;
+      return;
+    }
+    const ring = ensureHeatRing(rec);
+    ring.group.visible = true;
+    const fault = band === 'fault';
+    const hex = fault ? 0xff6242 : 0xffb35c;
+    ring.mat.emissive.setHex(hex);
+    ring.mat.color.setHex(hex);
+    ring.mat.emissiveIntensity = motionReduce ? 1.25 : 1.05 + 0.45 * Math.sin(timeS * (fault ? 6 : 3.5));
+    ring.group.rotation.z = fault || motionReduce ? 0 : timeS * 0.6;
+    for (let i = 0; i < ring.ticks.length; i++) {
+      const tick = ring.ticks[i];
+      tick.visible = heatTickVisible(band, i);
+      const angle = tick.rotation.z;
+      const radius = S * (fault && i % 2 === 1 ? 0.52 : 0.45);
+      tick.position.set(Math.cos(angle) * radius, Math.sin(angle) * radius, S * 0.3);
+    }
+    // Same pixel floor as the status lamp, so the ring still reads at site zoom.
+    const ringPx = S * 0.11 * pxPerWorldUnit();
+    ring.group.scale.setScalar(Math.max(1, 5 / Math.max(0.001, ringPx)));
+  }
   const machineStatusColor = new THREE.Color();
   function statusColorHex(state) {
     return machineStatusColor.set(STATUS_COLORS[state] || STATUS_COLORS.idle).getHex();
@@ -5750,6 +5819,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
           const lampPx = S * 0.11 * pxPerWorldUnit();
           rec.dyn.lampAnchor.scale.setScalar(Math.max(1, 5 / Math.max(0.001, lampPx)));
         }
+        syncHeatRing(rec, status, timeS);
         const running = RUNNING_STATES.has(state);
         rec.lightRunning = running;
         rec.lightState = state;

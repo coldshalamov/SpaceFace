@@ -961,6 +961,19 @@ async function seedDrillShot(gameState, kind = 'claimed') {
     cleared.add(tileIndex(col, row));
   }
   ent.data.drillCleared = [...cleared].sort((a, b) => a - b);
+  // The heat variant: dig the whole machine row's rings hollow (rows 0-2 across the seats below)
+  // so the live thermal tick faults the seeded machines — the still must show the heat tick ring.
+  if (kind === 'heat') {
+    for (let col = 12; col <= 20; col++) {
+      for (let row = 0; row <= 2; row++) {
+        if (d.field[col] && d.field[col][row]) {
+          d.field[col][row] = { type: 'empty', hp: 0, maxHp: 0, ore: null, hazard: false, tierReq: 1, hardness: 0 };
+        }
+        cleared.add(tileIndex(col, row));
+      }
+    }
+    ent.data.drillCleared = [...cleared].sort((a, b) => a - b);
+  }
   // (b)+(c) stake the claim — the first install anchors the site and commits the survey with its
   // formation cells — and raise Core + 2 machines, joined by one lane.
   const core = benchSitesOwner.installMachine({ asteroidId, defId: 'sm_massline_core', col: 14, row: 1 });
@@ -972,6 +985,12 @@ async function seedDrillShot(gameState, kind = 'claimed') {
   const site = benchSitesOwner.getSite(core.siteId);
   benchSitesOwner.setOverlay(site.id, 'lane', 15, 1, true);
   benchSitesOwner.setOverlay(site.id, 'lane', 17, 1, true);
+  // Heat variant: run the real thermal tick so the hollow-ringed machines fault/throttle live
+  // and their status carries the band the 3D heat ring reads.
+  if (kind === 'heat') {
+    benchSitesOwner._tickSite(site, 1, gameState);
+    benchSitesOwner._tickSite(site, 1, gameState);
+  }
   // (d) heat ~40%, charge ~65%, half-full hold, one ledger event. The build-row bore paid
   // ore — the crest yield reads it, and the ore sits in the half-full hold below.
   d.drillTemp = 40;
