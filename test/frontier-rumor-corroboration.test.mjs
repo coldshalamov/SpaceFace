@@ -5,7 +5,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { normalizeFrontierRumorState } from '../src/data/frontierRumors.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { SECTORS } from '../src/data/sectors.js';
-import { frontierRumorCorroborations } from '../src/ui/chart/chartLayers.js';
+import { frontierRumorCorroborations } from '../src/ui/frontierRumorMapLayer.js';
 
 const SECTOR = SECTORS.find((sector) => (sector.pois || []).some((poi) => poi.type === 'cache'));
 const TARGET = SECTOR.pois.find((poi) => poi.type === 'cache');

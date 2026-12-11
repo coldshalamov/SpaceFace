@@ -1,4 +1,0 @@
-# fh2-d-chart-delete-galaxy-sector-maps-c: The chart screen file is the chart, not the old map
-
-- **Slice 3 of 3.** After slices 1 and 2, `src/ui/galaxyMap.js` is the chart screen with the old painters trimmed to what the chart route uses. Finish it: delete every painter, tab and handler the chart route does not reach (check by running the chart stills and the tests, not by guessing), then rename the file to `src/ui/chart/chartScreen.js` (export `chartScreen`, screen id stays so saves and callers keep working unless a pin says otherwise) and update every importer with one mechanical `sed` over `git grep -l`. Add `test/chart-no-old-maps.test.mjs`: no src file imports `galaxyMap.js`, holoField, harborPlan, mapNavContext, mapParityBridge, chartHub, chartInstruments, chartLabels or mapWorkbenchCss. Tier 3. Budget 90 minutes.
-- **Files:** src/ui/galaxyMap.js, src/ui/chart/chartScreen.js (new), every importer, test/chart-no-old-maps.test.mjs.

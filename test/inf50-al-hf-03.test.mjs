@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { RACE_LEVELS, courseForLevel, medalForCourseTime, racingOfferFor } from '../src/data/raceLevels.js';
 import { awardCourseMedal, readRacingCareer, stageRacingMeeting } from '../src/systems/racingCareer.js';
 import { raceRecordKey } from '../src/systems/racingSteer.js';
-import { formatRaceTime } from '../src/ui/chart/chartLayers.js';
+import { formatRaceTime } from '../src/ui/racingMap.js';
 import { raceBoardScreen } from '../src/ui/screens/raceBoard.js';
 import { rememberRacingResult } from '../src/ui/racingControls.js';
 import { fakeDom, textLines } from './helpers/fake-dom.mjs';

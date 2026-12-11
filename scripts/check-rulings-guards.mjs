@@ -36,6 +36,7 @@ export const BASELINE_PATH = 'test/rulings-guard-baseline.json';
 const PHYSICS_OWNER = Object.freeze([
   'src/core/sg02DynamicBodyOwner.js',
   'src/core/physics.js',
+  'src/core/rapierCollisionWorld.js',
   'src/core/physicsAuthority.js',
 ]);
 

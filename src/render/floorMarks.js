@@ -1563,9 +1563,7 @@ export function createFootprintBaker(renderer) {
   const triangle = new THREE.BufferGeometry();
   triangle.setAttribute('position', new THREE.Float32BufferAttribute([-0.01, 0, -0.01, 0.01, 0, -0.01, 0, 0, 0.01], 3));
   let disposed = false;
-  let warmPromise = null;
-  // Non-WebGL renderers have no GPU program to link.
-  let ready = renderer.isWebGLRenderer !== true;
+  let warmed = false;
 
   function acquireSlot() {
     return freeSlots.length > 0 ? freeSlots.pop() : -1;
@@ -1668,8 +1666,9 @@ export function createFootprintBaker(renderer) {
    * atlas is made once it is done.
    */
   function warm() {
-    if (warmPromise || disposed) return warmPromise;
-    warmPromise = (async () => {
+    if (warmed || disposed) return;
+    warmed = true;
+    try {
       let proxy = proxies[0];
       if (!proxy) {
         proxy = new THREE.Mesh(triangle, material);
@@ -1683,13 +1682,14 @@ export function createFootprintBaker(renderer) {
       proxy.matrixWorldNeedsUpdate = true;
       for (let i = 1; i < proxies.length; i++) proxies[i].visible = false;
       setFrustum({ span: 2, cx: 0, cz: 0 });
-      if (typeof renderer.compileAsync === 'function') await renderer.compileAsync(bakeScene, camera);
-      if (!disposed) {
+      const compiled = typeof renderer.compileAsync === 'function'
+        ? renderer.compileAsync(bakeScene, camera)
+        : Promise.resolve();
+      compiled.then(() => {
+        if (disposed) return;
         withSlot(warmSlot, () => renderer.render(bakeScene, camera));
-        ready = true;
-      }
-    })();
-    return warmPromise;
+      }, () => { /* the first real bake links it instead */ });
+    } catch (_) { /* the first real bake links it instead */ }
   }
 
   function dispose() {
@@ -1702,7 +1702,6 @@ export function createFootprintBaker(renderer) {
 
   return {
     texture: target.texture,
-    get ready() { return ready; },
     target,
     slotCount: slotsPerSide * slotsPerSide - 1,
     acquireSlot,
@@ -2312,7 +2311,6 @@ export function createFloorMarksSystem(scene, options = {}) {
   // (tools, tests, the opening) measures and bakes everything waiting, whatever the frame.
   function runPendingBakes(budget = 2, measureAll = false, deadline = null) {
     if (disposed) return;
-    if (baker?.ready === false) { bakeScheduled = false; return; }
     timedSlice(() => {
       bakeScheduled = false;
       const sliceStarted = clockNow();
@@ -3518,8 +3516,9 @@ export function createFloorMarksSystem(scene, options = {}) {
     atlasData = null;
   }
 
-  // Atlas data is prepared between frames; the opening gate awaits the bake program.
+  // The mark atlas and the bake program are prepared between frames, long before a deck appears.
   idle(atlasSlice);
+  if (baker && baker.warm) idle(() => baker.warm());
 
   return {
     root,
@@ -3530,11 +3529,6 @@ export function createFloorMarksSystem(scene, options = {}) {
     buckets,
     bucketList,
     baker,
-    async warmFootprints() {
-      if (!baker) return;
-      await baker.warm();
-      if (pendingBakes.length || pendingMeasure.length) scheduleSlice();
-    },
     stats,
     addStrikeScorch,
     addWakeChar,

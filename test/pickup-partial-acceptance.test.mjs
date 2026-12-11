@@ -144,22 +144,22 @@ for (const spatial of [false, true]) {
   });
 }
 
-test('physics pickup collection honors the same partial contract and retry backoff', () => {
+test('physics pair-resolution contact honors the same partial contract and retry backoff', () => {
   const h = bootPhysics({ capVolume: 2, amount: 5 });
-  physics.collectPickups(h.state);
+  physics.resolvePair(h.pickup, h.player, 1, 1, 0, h.bus, h.state);
   assert.equal(h.pickup.alive, true);
   assert.equal(h.pickup.data.amount, 3);
   assert.equal(h.pickup.data.pickupAcceptanceRetryCollectorId, h.player.id);
   assert.equal(h.state.player.cargo.items[COMMODITY_ID], 2);
   assertAcceptance(h.events[0], { amount: 5, accepted: 2, rejected: 3 });
 
-  for (let i = 0; i < 20; i++) physics.collectPickups(h.state);
+  for (let i = 0; i < 20; i++) physics.resolvePair(h.pickup, h.player, 1, 1, 0, h.bus, h.state);
   assert.equal(h.events.length, 1);
   assert.equal(h.fullEvents.length, 1);
 
   h.state.player.cargo.capVolume = 5;
   h.state.simTime = h.events[0].acceptanceRetryAt;
-  physics.collectPickups(h.state);
+  physics.resolvePair(h.pickup, h.player, 1, 1, 0, h.bus, h.state);
   assert.equal(h.pickup.alive, false);
   assert.equal('pickupAcceptanceRetryAt' in h.pickup.data, false);
   assert.equal('pickupAcceptanceRetryCollectorId' in h.pickup.data, false);
@@ -355,7 +355,7 @@ test('non-finite, non-positive, and missing pickup quantities fail closed withou
     assert.equal(addCargo(scan.state, COMMODITY_ID, amount), 0);
 
     const pair = bootPhysics({ capVolume: 20, amount });
-    physics.collectPickups(pair.state);
+    physics.resolvePair(pair.pickup, pair.player, 1, 1, 0, pair.bus, pair.state);
     assert.equal(pair.pickup.alive, false, `pair invalid amount ${String(amount)}`);
     assert.equal(pair.events.length, 0);
     assert.deepEqual(pair.state.player.cargo.items, {});

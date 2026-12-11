@@ -146,10 +146,11 @@ function lethalPlayerHit(run, target) {
   return playerHit(run, target, 1000);
 }
 
-async function resolveDynamicCraftContact(run) {
-  const owner = run.sim.registry.get('physics');
-  assert.equal(await owner.prepareBackend(run.state), true);
-  for (let i = 0; i < 8 && run.damageEvents.length === 0; i++) run.sim.step();
+function resolveCustomCraftContact(run, a, b) {
+  const dx = b.pos.x - a.pos.x;
+  const dz = b.pos.z - a.pos.z;
+  const dist = Math.hypot(dx, dz);
+  return run.sim.registry.get('physics').resolvePair(a, b, dist, dx, dz, run.bus, run.state);
 }
 
 function rematerializeThroughSavedWorldRecord(run, entity, recordId) {
@@ -446,11 +447,7 @@ test('production-order clean authored trader kill becomes WANTED and earns no ho
   run.sim.dispose();
 }));
 
-test('player-initiated Rapier craft contact routes through combat into a clean-civilian reckless_kill conviction', async (t) => {
-  const priorLoot = { enabled: MASSLINE2_FLAGS.enabled, lootShards: MASSLINE2_FLAGS.lootShards };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-  t.after(() => Object.assign(MASSLINE2_FLAGS, priorLoot));
+test('player-initiated craft contact routes through combat into a clean-civilian reckless_kill conviction', (t) => withLootShardsEnabled(() => {
   const previous = COMBAT_FLAGS.weaponImpulseConsequences;
   COMBAT_FLAGS.weaponImpulseConsequences = true;
   t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previous; });
@@ -468,7 +465,7 @@ test('player-initiated Rapier craft contact routes through combat into a clean-c
   });
   lawfulWitness(run, { x: 60, z: -160 }); // lawful eyes on the ram, clear of the contact lane
 
-  await resolveDynamicCraftContact(run);
+  resolveCustomCraftContact(run, run.player, trader);
 
   assert.equal(run.damageEvents.length, 1, 'physical contact reaches the sole combat damage owner');
   assert.equal(run.damageEvents[0].attackerId, run.player.id);
@@ -488,13 +485,9 @@ test('player-initiated Rapier craft contact routes through combat into a clean-c
   assert.equal(shardDropsOf(run).length, 0, 'civilian contact death cannot mint hostile rewards');
   assert.equal(run.player.hull, 200, 'player collision hull immunity remains intact');
   run.sim.dispose();
-});
+}));
 
-test('an NPC striking a stationary player never assigns player legal causality through Rapier', async (t) => {
-  const priorLoot = { enabled: MASSLINE2_FLAGS.enabled, lootShards: MASSLINE2_FLAGS.lootShards };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-  t.after(() => Object.assign(MASSLINE2_FLAGS, priorLoot));
+test('an NPC striking a stationary player never assigns player legal causality', (t) => withLootShardsEnabled(() => {
   const previous = COMBAT_FLAGS.weaponImpulseConsequences;
   COMBAT_FLAGS.weaponImpulseConsequences = true;
   t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previous; });
@@ -513,7 +506,7 @@ test('an NPC striking a stationary player never assigns player legal causality t
     hull: 1, hullMax: 1, shield: 0, shieldMax: 0, armorHp: 0, armorMax: 0,
   });
 
-  await resolveDynamicCraftContact(run);
+  resolveCustomCraftContact(run, run.player, trader);
 
   assert.equal(run.damageEvents.length, 1);
   assert.equal(run.damageEvents[0].attackerId, trader.id,
@@ -523,7 +516,7 @@ test('an NPC striking a stationary player never assigns player legal causality t
   assert.equal(shardDropsOf(run).length, 0, 'NPC-caused contact cannot enter the player reward fountain');
   assert.equal(run.player.hull, 200, 'player collision hull immunity remains intact');
   run.sim.dispose();
-});
+}));
 
 test('production-order multi-hit trader kill preserves first-hit clean provenance', () => withLootShardsEnabled(() => {
   const run = bootCombat([lawSecurity, combat, lootShards, heat]);

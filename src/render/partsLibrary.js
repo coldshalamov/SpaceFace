@@ -146,7 +146,7 @@ import { createDetonatorDartFuse, optimizeStaticBatchesForRoot } from './visualF
 import { attachLodState } from './lod.js';
 import {
   canInstallWholeShipLodFamily,
-  shipMayStepDown,
+  isOrdinaryLodShip,
   initialShipLodFromProjection,
   initialShipLodStillSafe,
   lodFileFromFamily,
@@ -2697,7 +2697,7 @@ function activeRootCarriesInFileTiers(boundary) {
 export function initialWholeShipLodForBoundary(entity, boundary, now = monotonicNow()) {
   const sample = boundary?.userData?.initialShipLodSample;
   const state = authoredRuntimeState(boundary);
-  if (!shipMayStepDown(entity) || !sample || sample.entity !== entity
+  if (!isOrdinaryLodShip(entity) || !sample || sample.entity !== entity
       || sample.protectedBody || entityIsMissionCritical(entity, state)
       || !Number.isFinite(sample.at) || now < sample.at || now - sample.at > 250
       || !initialShipProjectionCurrent(sample, state)) return 'lod0';
@@ -2714,7 +2714,7 @@ export function initialWholeShipLodPublicationSafe(entity, boundary, level, file
   if (level === 'lod0') return true;
   const sample = boundary?.userData?.initialShipLodSample;
   const state = authoredRuntimeState(boundary);
-  if (!shipMayStepDown(entity) || !sample || sample.entity !== entity
+  if (!isOrdinaryLodShip(entity) || !sample || sample.entity !== entity
       || sample.protectedBody || entityIsMissionCritical(entity, state)
       || !Number.isFinite(sample.at) || now < sample.at || now - sample.at > 250
       || !initialShipProjectionCurrent(sample, state)) return false;
@@ -2736,7 +2736,7 @@ export function initialWholeShipLodPublicationSafe(entity, boundary, level, file
 export function liveWholeShipLodPublicationSafe(entity, boundary, level, file, now = monotonicNow()) {
   if (level === 'lod0') return true;
   const state = authoredRuntimeState(boundary);
-  if (!shipMayStepDown(entity) || entityIsMissionCritical(entity, state)) return false;
+  if (!isOrdinaryLodShip(entity) || entityIsMissionCritical(entity, state)) return false;
   const visual = wholeShipVisualForEntity(entity, { requiredWholeShip: true });
   if (!visual?.lodFamily || visual.lodFamily.lod0 !== visual.file
       || packagedLiveWholeShipFile(visual.lodFamily[level]) !== file) return false;
@@ -11116,13 +11116,13 @@ export function queuePacedDetachedTeardown(root, iter) {
 export function installWholeShipLodFamilyController(boundary, entity, setActive, options = {}) {  if (!boundary || !entity) return false;
   let selection = wholeShipVisualForEntity(entity, { ...options, requiredWholeShip: true });
   let family = selection && selection.lodFamily;
-  const eligible = canInstallWholeShipLodFamily(entity, selection) && shipMayStepDown(entity)
+  const eligible = canInstallWholeShipLodFamily(entity, selection) && isOrdinaryLodShip(entity)
     && !!packagedLiveWholeShipFile(family?.lod1) && !!packagedLiveWholeShipFile(family?.lod2);
   // In-file tiers: this body carries its own lower levels, so the selector flips leaves and no
   // sibling body is ever composed for it (see IN-FILE SHIP TIERS above).
   boundary.userData.inFileShipTiers = false;
   if (!boundary.userData.wholeShipLodFamilyInstalled && inFileShipTiersAllowed(boundary)
-      && shipMayStepDown(entity) && activeRootCarriesInFileTiers(boundary)) {
+      && isOrdinaryLodShip(entity) && activeRootCarriesInFileTiers(boundary)) {
     boundary.userData.inFileShipTiers = true;
     delete boundary.userData.shipLodSelection;
     boundary.userData._appliedLodLevel = undefined;
@@ -11336,7 +11336,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
     if (!roots[activeLevel]) return;
     const requested = normalizeRequestedLod(level);
     const liveEntity = boundaryLiveEntity(boundary, entity);
-    const safeRequested = shipMayStepDown(liveEntity) ? requested : 'lod0';
+    const safeRequested = isOrdinaryLodShip(liveEntity) ? requested : 'lod0';
     boundary.userData.wholeShipLodDesiredLevel = safeRequested;
     if (typeof baseUpdate === 'function') baseUpdate(activeLevel);
     // The visible root stays in place while its exact sibling is prepared hidden.
@@ -11378,7 +11378,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
       if (!isAuthoredAdmissionBoundaryCurrent(options)) aborts.push('boundary-current');
       if (typeof options.isResidencyOwnerActive === 'function' && !options.isResidencyOwnerActive()) aborts.push('owner-inactive');
       if (boundary.userData.wholeShipLodDesiredLevel !== requestedLevel) aborts.push('desired-changed');
-      if (requestedLevel !== 'lod0' && !shipMayStepDown(live)) aborts.push('not-ordinary');
+      if (requestedLevel !== 'lod0' && !isOrdinaryLodShip(live)) aborts.push('not-ordinary');
       if (requestedLevel !== 'lod0' && !liveWholeShipLodPublicationSafe(live, boundary, requestedLevel, file)) aborts.push('publication');
       if (!shouldCommitWholeShipLodLoad(pendingLevel, requestedLevel, boundaryBelongsToScene(boundary, scene))) aborts.push('pending-or-detached');
       if (JSON.stringify(paletteFor(live)) !== paletteSignature) aborts.push('palette');

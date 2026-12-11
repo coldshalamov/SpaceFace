@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { laneChatterForZone } from '../src/ui/chart/chartLayers.js';
+import { laneChatterForZone } from '../src/ui/laneChatterMapLayer.js';
 import { buildSystemModel, getSearchTargets } from '../src/ui/galaxyMap.js';
 import { rumorKey } from '../src/systems/pirateRumor.js';
 

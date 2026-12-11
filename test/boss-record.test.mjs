@@ -12,7 +12,7 @@ import { isBossBody } from '../src/audio/audioSystem.js';
 import { isHazardBossBody } from '../src/systems/hazardTotems.js';
 import { isBossShip } from '../src/render/vfx/kit/shipMarkers.js';
 import { isBossContact } from '../src/ui/map/tacticalMapGrammar.js';
-import { shipMayStepDown } from '../src/render/wholeShipLodPolicy.js';
+import { isOrdinaryLodShip } from '../src/render/wholeShipLodPolicy.js';
 import { captureEntityRecord } from '../src/world/worldRecords.js';
 import { decorateCapitalBossSpawnSpec } from '../src/missions/capitalBossSpawn.js';
 import { requireCapitalBossEncounter } from '../src/data/encounters/capital-boss.js';
@@ -68,13 +68,13 @@ test('every reader answers true for each boss kind and false for a plain ship', 
     assert.equal(isHazardBossBody(boss), true, `hazard ${kind}`);
     assert.equal(isBossShip(boss), true, `marker ${kind}`);
     assert.equal(isBossContact(boss), true, `map ${kind}`);
-    assert.equal(shipMayStepDown(boss), false, `lod ${kind}`);
+    assert.equal(isOrdinaryLodShip(boss), false, `lod ${kind}`);
   }
   assert.equal(isBossBody(plain), false);
   assert.equal(isHazardBossBody(plain), false);
   assert.equal(isBossShip(plain), false);
   assert.equal(isBossContact(plain), false);
-  assert.equal(shipMayStepDown(plain), true);
+  assert.equal(isOrdinaryLodShip(plain), true);
   // A crown or a doctrine tag is dressing, not a boss: only the record makes one.
   const crowned = { type: 'ship', team: 1, alive: true, data: { bossDressing: { kind: 'forge_crown' }, missionTag: 'capital_boss' } };
   assert.equal(isBossBody(crowned), false);

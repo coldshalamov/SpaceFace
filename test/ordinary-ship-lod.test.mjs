@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { projectedShipDiameterPx, createShipLodState } from '../src/render/lod.js';
-import { shipMayStepDown, resolveLiveWholeShipLodTransition } from '../src/render/wholeShipLodPolicy.js';
+import { isOrdinaryLodShip, resolveLiveWholeShipLodTransition } from '../src/render/wholeShipLodPolicy.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { wholeShipVisualForEntity, initialWholeShipLodForBoundary, initialWholeShipLodPublicationSafe,
   authoredPrewarmRequestsForEntities, installWholeShipLodFamilyController, primeAuthoredState } from '../src/render/partsLibrary.js';
@@ -51,18 +51,14 @@ test('a dead-band hover never moves the presented tier in either direction', () 
   assert.equal(deep.resolve(200, 1.7), 'lod1');
 });
 
-test('aces, allies and traffic can step down while player, bosses and interactive ships stay full', () => {
+test('only ordinary anonymous hostile ships are eligible and live loads require explicit controller ownership', () => {
   const npc = { type: 'ship', team: 1, data: { defId: 'ship_wasp' } };
-  for (const ship of [npc, { ...npc, team: 2 },
-    { ...npc, data: { champion: true, namedAceId: 'ace', callsign: 'Ace' } },
-    { ...npc, data: { trafficRole: 'hauler', name: 'Trader' } }]) {
-    assert.equal(shipMayStepDown(ship), true, 'named ace, ally or trader must be eligible');
+  assert.equal(isOrdinaryLodShip(npc), true);
+  for (const data of [{ boss: { kind: 'sector' } }, { namedAceId: 'a' }, { missionTag: 'x' }, { interactive: true }]) {
+    assert.equal(isOrdinaryLodShip({ ...npc, data }), false);
   }
-  for (const ship of [{ ...npc, isPlayer: true }, { ...npc, data: { boss: { kind: 'sector' } } },
-    { ...npc, data: { encounterBoss: true } }, { ...npc, data: { interactive: true } },
-    { ...npc, flags: { hero: true } }]) {
-    assert.equal(shipMayStepDown(ship), false, 'player, boss or framed/interactive contact must stay full');
-  }
+  assert.equal(isOrdinaryLodShip({ ...npc, isPlayer: true }), false);
+  assert.equal(isOrdinaryLodShip({ ...npc, team: 2 }), false);
   assert.equal(resolveLiveWholeShipLodTransition('lod0', 'lod1', { allowLoad: true }).action, 'load');
   assert.equal(resolveLiveWholeShipLodTransition('lod0', 'lod1', {}).action, 'keep');
 });
@@ -72,7 +68,7 @@ test('real combat specs select their exact available visual families', () => {
   const dart = makeEnemySpawnSpec('wasp_swarmer', 2, { x: 0, z: 0 });
   const waspVisual = wholeShipVisualForEntity(lancer, { requiredWholeShip: true });
   const dartVisual = wholeShipVisualForEntity(dart, { requiredWholeShip: true });
-  assert.equal(shipMayStepDown(lancer), true);
+  assert.equal(isOrdinaryLodShip(lancer), true);
   assert.equal(waspVisual.lodFamily.lod1, 'wholeships/wasp_production_v1_lod1.glb');
   assert.equal(dartVisual.file, 'wholeships/ashline_dart.glb');
   assert.equal(dartVisual.lodFamily.lod1, 'wholeships/ashline_dart_lod1.glb');
@@ -90,13 +86,6 @@ test('first admission and prewarm use a fresh exact-family projection, and rejec
   const boundary = { userData: { initialShipLodSample: sample } };
   const file = 'wholeships/wasp_production_v1_lod2.glb';
   assert.equal(initialWholeShipLodForBoundary(entity, boundary, 1100), 'lod2');
-  entity.data.champion = true; entity.data.namedAceId = 'ace'; sample.px = 60;
-  assert.equal(initialWholeShipLodForBoundary(entity, boundary, 1100), 'lod2', 'champion ace at 60 px steps down');
-  entity.team = 2; entity.data.trafficRole = 'hauler'; sample.px = 150;
-  assert.equal(initialWholeShipLodForBoundary(entity, boundary, 1100), 'lod1', 'friendly trader admits the mid tier');
-  entity.isPlayer = true;
-  assert.equal(initialWholeShipLodForBoundary(entity, boundary, 1100), 'lod0', 'player never steps down');
-  entity.isPlayer = false; sample.px = 24;
   assert.equal(initialWholeShipLodPublicationSafe(entity, boundary, 'lod2', file, 1100), true);
   sample.px = 150;
   assert.equal(initialWholeShipLodForBoundary(entity, boundary, 1100), 'lod1',

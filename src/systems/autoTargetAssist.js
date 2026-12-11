@@ -94,8 +94,6 @@ function releasePointerLockIfHeld() {
   setPointerLock(false);
 }
 
-import { recordFirstHourVerb } from './survivalRecords.js';
-
 export const autoTargetAssist = {
   name: 'autoTargetAssist',
 
@@ -269,7 +267,7 @@ export const autoTargetAssist = {
     // is sim truth: it must not wait on pointer-lock legitimacy or window focus (an unfocused or
     // automated page never locks), so it runs in flight before the lock gate below.
     if (live && (!live.mode || live.mode === 'flight')) {
-      tickSelection(live, () => recordFirstHourVerb('tab'));
+      tickSelection(live);
       publishAimLead(live);
     }
     if (!inPureFlightForLock(live)) {

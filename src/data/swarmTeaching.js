@@ -33,11 +33,5 @@ export const SWARM_TEACH_MECHANIC_BY_ENEMY = Object.freeze({
   tether_control_raider: SWARM_TEACH_MECHANIC.line,
 });
 
-/** The shared profile verb taught by each mechanic. */
-export function swarmTeachingVerb(mechanic) {
-  return ({ line: 'rope', tether: 'rope', rope: 'rope', rope_throw: 'throw',
-    throw: 'throw', throw_hit: 'throw', lock: 'tab', telekinesis: 'tk' })[mechanic] || null;
-}
-
 /** Rounds 1-5 each teach ONE verb. The card copy lives in src/ui/swarmTeaching.js. */
 export const SWARM_TEACHING_LADDER_ROUNDS = 5;

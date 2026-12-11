@@ -937,6 +937,41 @@ test('pre-solve closing speed is radial, adapters preserve it, and crumple damag
   });
   assert.equal(structure.impactDamage, 253.125, 'structure uses multiplier 1.0 on the same close');
 
+  const customA = physicsEntity(1, 'ship', -8, 120, 10, 20);
+  const customB = physicsEntity(2, 'asteroid', 8, 0, 10, 1_000_000);
+  const customState = {
+    tick: 12,
+    playerId: 99,
+    entities: new Map([[customA.id, customA], [customB.id, customB]]),
+    entityList: [customA, customB],
+  };
+  const customBus = createBus();
+  const customImpacts = [];
+  customBus.on('physics:impact', (payload) => customImpacts.push(payload));
+  physics.init({ state: customState, bus: customBus, helpers: {} });
+  try {
+    physics.resolvePair(customA, customB, 16, 16, 0, customBus, customState);
+    assert.equal(customImpacts.length, 1);
+    assert.equal(customImpacts[0].preSolveClosingSpeed, 120);
+    assert.equal(physics._impactOptionsScratch.preSolveClosingSpeed, 120);
+
+    const awayA = physicsEntity(1, 'ship', -8, -80, 10, 20);
+    const awayB = physicsEntity(2, 'asteroid', 8, 0, 10, 1_000_000);
+    physics.resolvePair(awayA, awayB, 16, 16, 0, customBus, customState);
+    assert.equal(physics._impactOptionsScratch.preSolveClosingSpeed, 0,
+      'custom path resets scratch closing speed; separating reports zero not a leftover close');
+
+    const tanA = physicsEntity(1, 'ship', -8, 0, 10, 20);
+    tanA.vel.z = 80;
+    const tanB = physicsEntity(2, 'asteroid', 8, 0, 10, 1_000_000);
+    physics.resolvePair(tanA, tanB, 16, 16, 0, customBus, customState);
+    assert.equal(physics._impactOptionsScratch.preSolveClosingSpeed, 0,
+      'tangential custom contact reports zero radial closure');
+  } finally {
+    physics._disableSg02DynamicAuthority();
+    customBus.clear();
+  }
+
   const signedBus = createBus();
   const signedImpacts = [];
   signedBus.on('physics:impact', (payload) => signedImpacts.push(payload));
@@ -983,7 +1018,7 @@ test('pre-solve closing speed is radial, adapters preserve it, and crumple damag
   }
 });
 
-test('SG-02 contacts identify fair pre-contact initiators and fail closed on ties', async () => {
+test('custom and SG-02 contacts agree on fair pre-contact initiators and fail closed on ties', async () => {
   const [{ physics }, { createSg02DynamicBodyOwner, directContactCausalActorId }] = await Promise.all([
     import('../src/core/physics.js'),
     import('../src/core/sg02DynamicBodyOwner.js'),
@@ -1001,6 +1036,24 @@ test('SG-02 contacts identify fair pre-contact initiators and fail closed on tie
   ];
 
   for (const scenario of scenarios) {
+    const customA = physicsEntity(1, 'ship', -8, scenario.aVx, 10, 20);
+    const customB = physicsEntity(2, 'ship', 8, scenario.bVx, 10, 20);
+    const customState = {
+      tick: 12,
+      playerId: customA.id,
+      entities: new Map([[customA.id, customA], [customB.id, customB]]),
+      entityList: [customA, customB],
+    };
+    const customBus = createBus();
+    const customImpacts = [];
+    customBus.on('physics:impact', (payload) => customImpacts.push(payload));
+    physics.init({ state: customState, bus: customBus, helpers: {} });
+    physics.resolvePair(customA, customB, 16, 16, 0, customBus, customState);
+    assert.equal(customImpacts.length, 1, `${scenario.label}: custom emits one impact`);
+    assert.equal(customImpacts[0].causalActorId, scenario.expected, `${scenario.label}: custom attribution`);
+    physics._disableSg02DynamicAuthority();
+    customBus.clear();
+
     const owner = await createSg02DynamicBodyOwner({
       fixedDt: 1 / 60,
       publishTelemetry: false,
@@ -1017,6 +1070,8 @@ test('SG-02 contacts identify fair pre-contact initiators and fail closed on tie
       }
       assert.equal(contacts.length, 1, `${scenario.label}: SG-02 emits one merged impact`);
       assert.equal(contacts[0].causalActorId, scenario.expected, `${scenario.label}: SG-02 attribution`);
+      assert.equal(contacts[0].causalActorId, customImpacts[0].causalActorId,
+        `${scenario.label}: custom/Rapier parity`);
     } finally {
       owner.dispose();
     }

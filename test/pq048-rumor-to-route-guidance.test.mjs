@@ -14,7 +14,7 @@ import {
   resolveGalaxyMapPlotAction,
   resolveGalaxyMapPrimaryAction,
 } from '../src/ui/galaxyMap.js';
-import { frontierRumorMapReadouts, frontierRumorMapTarget } from '../src/ui/chart/chartLayers.js';
+import { frontierRumorMapReadouts, frontierRumorMapTarget } from '../src/ui/frontierRumorMapLayer.js';
 import { openTethysRumorGuidanceMap, tethysRumorGuidance } from '../src/ui/station/screens/bar.js';
 
 const DISCOVERY = TETHYS_BLACK_MARKET_DISCOVERY;

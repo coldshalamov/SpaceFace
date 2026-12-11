@@ -14,7 +14,7 @@ import { CUP_HEATS, currentRacingCup, abandonRacingCup, finishRacingCupHeat } fr
 import { installSimCommandSink, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
 import { raceRecordKey } from '../src/systems/racingSteer.js';
 import { RACING_GHOST_STORAGE_KEY } from '../src/systems/racingGhosts.js';
-import { formatRaceTime } from '../src/ui/chart/chartLayers.js';
+import { formatRaceTime } from '../src/ui/racingMap.js';
 import { fakeDom, findButtons, findAll, textLines } from './helpers/fake-dom.mjs';
 
 const SEED = 4242;

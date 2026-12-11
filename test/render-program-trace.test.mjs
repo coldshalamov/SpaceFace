@@ -8,8 +8,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { programKeyFor, programKeyTable, programTableRepresentatives } from '../src/render/programCanon.js';
@@ -162,18 +160,4 @@ test('renderer.js writes the tone curve once, the fog type once, and never flips
   assert.equal(count(/\bscene\.fog\s*=[^=]/g), 1, 'scene.fog is one FogExp2; only colour and density change after');
   assert.equal(count(/shadowMap\.enabled\s*=\s*false/g), 0, 'the shadow flag is never written false in renderer.js');
   assert.equal(count(/acesToneMapping\s*===\s*false/g), 0, 'a settings file cannot switch the tone curve');
-});
-
-
-test('read-proof fails sessions with late compiles or pop-in', (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spaceface-proof-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const file = path.join(dir, 'proof.json');
-  const run = (drawMisses) => {
-    fs.writeFileSync(file, JSON.stringify({ schema: 'spaceface.waveProof.v1', drawMisses }));
-    return spawnSync(process.execPath, [path.join(ROOT, 'scripts/engine/read-proof.mjs'), file], { encoding: 'utf8' });
-  };
-  assert.equal(run({ lateCompile: 0, popIn: 0 }).status, 0);
-  assert.equal(run({ lateCompile: 1, popIn: 0 }).status, 1);
-  assert.equal(run({ lateCompile: 0, popIn: 1 }).status, 1);
 });

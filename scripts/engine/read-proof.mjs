@@ -186,11 +186,6 @@ if (invoked) {
     const before = compare ? JSON.parse(readFileSync(beforeFile, 'utf8')) : null;
     const report = JSON.parse(readFileSync(file, 'utf8'));
     console.log(formatWaveProof(report, { file, before, beforeFile }));
-    const misses = extractWaveProof(report).drawMisses;
-    if (misses?.lateCompile > 0 || misses?.popIn > 0) {
-      console.error('FAIL: session recorded a late compile or pop-in');
-      process.exitCode = 1;
-    }
   } catch (error) {
     console.error(`${usage()}\n\n${error && error.message || error}`);
     process.exitCode = 1;

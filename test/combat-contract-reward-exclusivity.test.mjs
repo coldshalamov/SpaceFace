@@ -170,7 +170,32 @@ function bootRewardScenario({
   bus.on('entity:killed', (payload) => killedEvents.push(structuredClone(payload)));
 
   if (!deferKill) {
-    withLootFlags(() => registry.get('combat').kill(target, killer.id));
+    if (collisionRoute) {
+      Object.assign(player, {
+        pos: { x: -8, z: 0 }, vel: { x: 120, z: 0 }, radius: 10, mass: 20,
+      });
+      Object.assign(target, {
+        pos: { x: 8, z: 0 }, vel: { x: 0, z: 0 }, radius: 10, mass: 20,
+        hull: 1, hullMax: 1, shield: 0, shieldMax: 0, armorHp: 0, armorMax: 0,
+      });
+      const previousCollisionConsequences = COMBAT_FLAGS.weaponImpulseConsequences;
+      COMBAT_FLAGS.weaponImpulseConsequences = true;
+      try {
+        withLootFlags(() => registry.get('physics').resolvePair(
+          player,
+          target,
+          16,
+          16,
+          0,
+          bus,
+          state,
+        ));
+      } finally {
+        COMBAT_FLAGS.weaponImpulseConsequences = previousCollisionConsequences;
+      }
+    } else {
+      withLootFlags(() => registry.get('combat').kill(target, killer.id));
+    }
   }
   return { sim, state, bus, player, killer, target, creditEvents, lootDrops, killedEvents };
 }
@@ -321,25 +346,13 @@ test('ambient hostile player kill pays only through the collectible shard burst'
   repeat.sim.dispose();
 });
 
-test('dynamic Rapier craft contact death enters the same multi-pickup reward fountain', async (t) => {
+test('hostile craft contact death enters the same multi-pickup reward fountain', () => {
   const run = bootRewardScenario({
     collisionRoute: true,
-    deferKill: true,
     hostile: true,
     authoredReward: false,
     stableIdentity: 'reward-contact-hostile',
   });
-  const priorLoot = { enabled: MASSLINE2_FLAGS.enabled, lootShards: MASSLINE2_FLAGS.lootShards };
-  const priorConsequences = COMBAT_FLAGS.weaponImpulseConsequences;
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { Object.assign(MASSLINE2_FLAGS, priorLoot); COMBAT_FLAGS.weaponImpulseConsequences = priorConsequences; });
-  Object.assign(run.player, { pos: { x: -8, z: 0 }, vel: { x: 120, z: 0 }, radius: 10, mass: 20 });
-  Object.assign(run.target, { pos: { x: 8, z: 0 }, vel: { x: 0, z: 0 }, radius: 10, mass: 20,
-    hull: 1, hullMax: 1, shield: 0, shieldMax: 0, armorHp: 0, armorMax: 0 });
-  assert.equal(await run.sim.registry.get('physics').prepareBackend(run.state), true);
-  for (let i = 0; i < 8 && run.killedEvents.length === 0; i++) run.sim.step();
   const shardDrop = shardDropsOf(run)[0];
 
   assert.equal(run.killedEvents.length, 1, 'collision consequence crosses combat death once');
@@ -347,6 +360,7 @@ test('dynamic Rapier craft contact death enters the same multi-pickup reward fou
     'pre-contact player approach survives through the death receipt');
   assert.ok(shardDrop, 'hostile collision death remains reward eligible');
   assert.equal(shardDrop.items.length, 7, 'the accepted kill creates the bounded visible burst');
+  assert.equal(run.state.entityList.filter((entity) => entity.type === 'pickup').length, 7);
   const wrecks = run.state.entityList.filter((entity) => entity.type === 'wreck');
   assert.equal(wrecks.length, 2,
     'a slam kill takes the authored fracture route: one hull becomes two seam pieces');

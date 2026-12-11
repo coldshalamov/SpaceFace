@@ -14,12 +14,17 @@ import { SHIP_LOD_THRESHOLDS } from './lod.js';
 // cannot recur — the flag records that the safe-swap machinery is the only path a demotion takes.
 export const WHOLE_SHIP_LOD_RUNTIME_DEMOTION = true;
 
-// Keep the player, bosses, framed contacts and interactive mission ships at full detail.
-export function shipMayStepDown(entity) {
-  if (!entity || entity.type !== 'ship' || entity.isPlayer || entity.alive === false) return false;
+// Limit the first default rollout to anonymous hostile ships. Named, mission and interactive
+// hulls keep their close-detail presentation even if they share an ordinary family.
+export function isOrdinaryLodShip(entity) {
+  if (!entity || entity.type !== 'ship' || entity.isPlayer || entity.alive === false || entity.team !== 1) return false;
   const d = entity.data || {}, ai = d.ai || {}, flags = entity.flags || {};
-  return !(d.boss || d.encounterBoss || ai.isBoss || ai.encounterRole === 'boss' || flags.boss
-    || d.interactive || d.missionCritical || flags.interactive || flags.missionCritical || flags.hero);
+  return !(d.boss || d.encounterBoss || d.bossDressing
+    || d.champion || d.namedAceId || d.aceId || d.aceMemory || d.promotedPilot
+    || d.storyTargetId || d.missionTag || d.missionId || d.trafficRole || d.name || d.callsign
+    || d.interactive || d.missionCritical || ai.isBoss || ai.namedAceId || ai.aceId
+    || ai.ace || ai.fanatic || ai.name || ai.encounterRole === 'boss'
+    || flags.missionCritical || flags.interactive || flags.hero || flags.boss);
 }
 
 // A missing, stale or invalid projection must never choose a cheap initial body — the fail-safe
