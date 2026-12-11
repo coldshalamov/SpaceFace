@@ -41,9 +41,11 @@ import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
+import { ADVENTURE_ARENA_SITES } from '../data/adventureArenaSites.js';
 import { foundryHallFieldSpot } from '../data/foundryHall.js';
 import {
   HAZARD_SPOTS_BY_ARENA,
+  HAZARD_SPOTS_BY_SITE,
   HAZARD_TOTEM_TAG,
   hazardTotemKind,
 } from '../data/hazardTotems.js';
@@ -339,14 +341,19 @@ export function createHazardTotemDirector(ctx) {
     const now = simTimeOf(state);
     const have = new Set(coils.filter(liveCoil).map((rec) => rec.spotId));
     coils = coils.filter(liveCoil);
-    const authored = HAZARD_SPOTS_BY_ARENA[nextHall.arenaId || (nextHall.isSpaceLevel ? nextHall.id : 'helios_core')] || [];
+    const authored = nextHall.siteId ? (HAZARD_SPOTS_BY_SITE[nextHall.siteId] || [])
+      : (HAZARD_SPOTS_BY_ARENA[nextHall.arenaId || (nextHall.isSpaceLevel ? nextHall.id : 'helios_core')] || []);
     const adopted = authored.filter((spot) => spot.propRole);
-    for (const spot of [...planHazardSpots(nextHall, authored.filter((row) => !row.propRole)), ...adopted]) {
+    const placed = nextHall.siteId
+      ? authored.map((spot) => ({ ...spot, pos: { x: nextHall.center.x + spot.x, z: nextHall.center.z + spot.z } }))
+      : planHazardSpots(nextHall, authored.filter((row) => !row.propRole));
+    for (const spot of [...placed, ...adopted]) {
       if (have.has(spot.id)) continue;
       const spec = spot.propRole ? null : hazardTotemSpawnSpec(spot.kind, spot.id, spot.pos);
       const entity = spot.propRole
         ? state.entityList.find((body) => body?.alive !== false && body?.data?.propRole === spot.propRole)
-        : (spec ? spawn(spec) : null);
+        : (nextHall.siteId && state.entityList.find((body) => body?.alive !== false
+          && body?.data?.hazardTotemSpot === spot.id) || (spec ? spawn(spec) : null));
       if (!entity || typeof entity !== 'object') continue;
       const kind = hazardTotemKind(spot.kind);
       if (spot.propRole) {
@@ -376,6 +383,14 @@ export function createHazardTotemDirector(ctx) {
     spawnFor(nextHall);
   }
 
+  function onSiteEntered({ siteId } = {}) {
+    const site = ADVENTURE_ARENA_SITES.find((row) => row.siteId === siteId
+      && row.sectorId === state.world?.currentSectorId);
+    if (!site || !HAZARD_SPOTS_BY_SITE[siteId] || state.run?.kind === 'survival') return;
+    if (hall && hall !== site) release();
+    spawnFor(site);
+  }
+
   function heldByPilot(coilId) {
     const byId = state.combat && state.combat.attachments ? state.combat.attachments.byId : null;
     if (!byId || typeof byId !== 'object') return false;
@@ -393,7 +408,9 @@ export function createHazardTotemDirector(ctx) {
 
   function fightLive() {
     const run = state.run;
-    return state.mode === 'flight' && !!run && (run.phase === 'active' || run.phase === 'cleanup');
+    return state.mode === 'flight' && (hall?.siteId
+      ? run?.kind !== 'survival'
+      : !!run && (run.phase === 'active' || run.phase === 'cleanup'));
   }
 
   function emitFireWake(rec, tick = state.tick | 0) {
@@ -630,6 +647,17 @@ export function createHazardTotemDirector(ctx) {
       unsubs = [];
       if (bus && typeof bus.on === 'function') {
         unsubs.push(bus.on('survivalArena:installed', () => onInstalled()));
+        unsubs.push(bus.on('adventureArenaSite:entered', onSiteEntered));
+        unsubs.push(bus.on('sector:exit', () => { if (hall?.siteId) release(); }));
+        unsubs.push(bus.on('save:loaded', () => {
+          if (hall?.siteId) { coils = []; hall = null; }
+          const activeId = state.world?.adventureArenaSites?.activeSiteId;
+          const site = ADVENTURE_ARENA_SITES.find((row) => row.sectorId === state.world?.currentSectorId
+            && HAZARD_SPOTS_BY_SITE[row.siteId]
+            && (row.arenaId === activeId || HAZARD_SPOTS_BY_SITE[row.siteId].some((spot) =>
+              state.entityList.some((body) => body?.alive !== false && body?.data?.hazardTotemSpot === spot.id))));
+          if (site) onSiteEntered({ siteId: site.siteId });
+        }));
       }
     },
 
@@ -637,7 +665,7 @@ export function createHazardTotemDirector(ctx) {
       if (!coils.length) return;
       const s = st || state;
       if (s !== state) return;
-      if (activePlace(state) !== hall) { release(); return; }
+      if (hall?.siteId ? state.world?.currentSectorId !== hall.sectorId : activePlace(state) !== hall) { release(); return; }
       const now = simTimeOf(state);
       const live = fightLive();
       for (const rec of coils) {

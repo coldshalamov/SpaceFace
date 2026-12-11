@@ -187,3 +187,8 @@ export const HAZARD_SPOTS_BY_ARENA = Object.freeze({
   cryo_drift: Object.freeze([Object.freeze({ id: 'heat_manifold', kind: 'heat', propRole: 'heat' })]),
   lagrange_crucible: Object.freeze([Object.freeze({ id: 'gravity_start', kind: 'gravity', x: 150, z: 60 })]),
 });
+
+// Site-local placement, clear of the Forge yard's approach lane.
+export const HAZARD_SPOTS_BY_SITE = Object.freeze({
+  zone_vesta_forge: Object.freeze([Object.freeze({ id: 'arc_yard', kind: 'arc', x: 220, z: 100 })]),
+});
