@@ -4,17 +4,12 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import { packCombatTable } from '../src/core/combatTable.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { weapons } from '../src/systems/weapons.js';
 import { combat } from '../src/systems/combat.js';
 import { SIM_DT } from '../src/core/sim.js';
 
-// Beam candidates must see stations. The combat table packs only ship/projectile/wreck lanes,
-// and the beam owner's own row keeps the table query non-empty, so the fast path used to strand
-// the only lane that could return a station — a beam crossed a station without ever scratching
-// it. packCombatTable runs in core's preStep every production tick; the harness calls it for the
-// same reason, so the beam sweep exercises the packed-table fast path, not the no-table fallback
-// lane that (returning the whole damageables list) always saw stations on its own.
+// The grid is primed just as it is in the production step, so beam candidates include stations.
 // Everything here runs the production seams: weapons pushes the real state.combat.beams ray,
 // combat's _applyBeamDamage arbitrates first-body-on-the-ray.
 
@@ -67,11 +62,8 @@ function beamRaider(env, x, z) {
 }
 
 function packLikePreStep(env) {
-  packCombatTable(env.state);
-  // The fast path is the condition under test: without packed rows this harness would only
-  // exercise the no-table fallback lane, which never hid stations in the first place.
-  assert.ok(env.state.combatTable && env.state.combatTable.count > 0,
-    'combat table packed with ship-lane rows');
+  const grid = primeCoreRows(env.state);
+  assert.ok(grid.rows.length > 0, 'step grid contains the spawned bodies');
 }
 
 function beamTick(env, firing = true) {

@@ -6,7 +6,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects, readTimeEaseMs, readTimeEffectsRequests } from '../src/core/timeEffects.js';
 import { SpatialHash } from '../src/core/spatialHash.js';
-import { packCombatTable } from '../src/core/combatTable.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
@@ -30,7 +30,7 @@ function boot(extra = []) {
   state.run = { ...(state.run || {}), ruleset: SWARM_RULESET };
   state.entities = new Map(all.map((e) => [e.id, e])); state.entityList = all;
   state.entityIndex = { shipLike: all, ships: all, projectiles: [], wrecks: [] };
-  state.spatialHash = new SpatialHash(32); state.spatialHash.rebuild(all); packCombatTable(state);
+  state.spatialHash = new SpatialHash(32); state.spatialHash.rebuild(all); primeCoreRows(state);
   state.input = { telekinesisEdges: [] };
   const bus = createBus(); const events = [];
   for (const name of ['bulletTime:start', 'bulletTime:end', 'telekinesis:cast', 'telekinesis:end']) bus.on(name, (p) => events.push([name, p]));

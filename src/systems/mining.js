@@ -33,7 +33,7 @@ import { combatFlag } from '../data/featureFlags.js';
 import { MODULES } from '../data/modules.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
 import { entityIndexMarked, entityIndexLane, entityIndexVersion } from '../core/entityIndexRead.js';
-import { queryCombatTableEntities, combatTableRowDistance, COMBAT_TABLE_FLAGS } from '../core/combatTable.js';
+import { queryEntities, rowDistance, CORE_FLAGS } from '../core/coreQuery.js';
 import { collectDirtyIds, markDirty, DIRTY } from '../core/dirtyJournal.js';
 import { queuePhysicsImpulse, isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { markFieldRockAtRest } from './spawnClearance.js';
@@ -3256,13 +3256,13 @@ const miningFieldScratch = [];
 function mineablesNearShip(state, ship, radius, out) {
   const nearby = queryNearbyEntities(state, ship.pos, radius, out,
     (state.entityIndex && state.entityIndex.mineables) || state.entityList);
-  const wreckHits = queryCombatTableEntities(
+  const wreckHits = queryEntities(
     state,
     ship.pos.x,
     ship.pos.z,
     radius,
     miningCombatScratch,
-    COMBAT_TABLE_FLAGS.WRECK,
+    CORE_FLAGS.WRECK,
   );
   const fieldHits = queryAsteroidField(state, ship.pos, radius, miningFieldScratch);
   // F12: jettisoned cargo pods live on the payloads index, not `mineables` — the beam acquires
@@ -3368,9 +3368,8 @@ function activeMineableTetherTarget(state, ship, range) {
     ids.push(att.targetId);
   }
   if (!ids.length) return undefined;
-  const table = state.combatTable;
   for (const id of ids) {
-    const tableDist = combatTableRowDistance(table, id, ship.pos.x, ship.pos.z);
+    const tableDist = rowDistance(state, id, ship.pos.x, ship.pos.z);
     const target = state.entities && state.entities.get && state.entities.get(id);
     if (!target || !target.alive
       || (target.type !== 'asteroid' && target.type !== 'wreck' && !isBeamSplittableCargoPod(target)

@@ -5,7 +5,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { core } from '../src/core/coreSystem.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
-import { packCombatTable } from '../src/core/combatTable.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { mulberry32FromContinuation } from '../src/core/rng.js';
 import { consumePhysicsCommand, queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { composePlayerDriveAuthority } from '../src/core/flight/driveAuthority.js';
@@ -42,7 +42,7 @@ function firingWorld({ weaponId = GUN } = {}) {
   const shock = (entity = ship) => fight.kernel.statuses.schedule(entity, runtime(entity),
     { id: ID, stacks: 1, applyTick: state.tick });
   const tick = (fire = true) => {
-    packCombatTable(state);
+    primeCoreRows(state);
     state.input.fire = fire; state.input.aimAngle = 0;
     fight.kernel.prePhysics(DT);
     gun.update(DT, state); fight.update(DT, state);

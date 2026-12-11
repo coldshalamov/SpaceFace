@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import { packCombatTable } from '../src/core/combatTable.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { weapons, incineratorBeamOrigins } from '../src/systems/weapons.js';
 import { combat } from '../src/systems/combat.js';
 import { WEAPONS } from '../src/data/weapons.js';
@@ -39,7 +39,7 @@ function world() {
       cap:0,capMax:0,collides:true,rot:0,data:{}});
   }
   function tick(fire=true) {
-    packCombatTable(state);
+    primeCoreRows(state);
     state.input.fire=fire;
     state.input.aimAngle=Math.PI/2; // the battery must not follow mouse aim
     fight.kernel.prePhysics(DT);

@@ -18,7 +18,8 @@ import {
   qualityTierForPreset,
 } from '../src/core/videoSettingsDefaults.js';
 import { createBus } from '../src/core/eventBus.js';
-import { packCombatTable, queryCombatTableEntities, COMBAT_TABLE_FLAGS } from '../src/core/combatTable.js';
+import { queryEntities, CORE_FLAGS } from '../src/core/coreQuery.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -113,7 +114,7 @@ test('event bus reuses the listener snapshot until on/off', () => {
   assert.deepEqual(hits, ['a', 'b', 'a', 'b', 'a']);
 });
 
-test('combat table entity query still hits packed ships', () => {
+test('core entity query finds ships', () => {
   const ship = {
     id: 3, type: 'ship', alive: true, pos: { x: 4, z: 0 }, vel: { x: 0, z: 0 }, radius: 6, team: 1,
   };
@@ -121,10 +122,11 @@ test('combat table entity query still hits packed ships', () => {
     tick: 4,
     playerId: 1,
     entities: new Map([[3, ship]]),
+    entityList: [ship],
     entityIndex: { shipLike: [ship], projectiles: [], wrecks: [] },
   };
-  packCombatTable(state);
-  const hits = queryCombatTableEntities(state, 0, 0, 10, [], COMBAT_TABLE_FLAGS.SHIP);
+  primeCoreRows(state);
+  const hits = queryEntities(state, 0, 0, 10, [], CORE_FLAGS.SHIP);
   assert.equal(hits.length, 1);
   assert.equal(hits[0].id, 3);
 });

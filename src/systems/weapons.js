@@ -62,7 +62,7 @@ import {
 } from '../combat/tetherFireControl.js';
 import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmission.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
-import { queryCombatTableEntities, COMBAT_TABLE_FLAGS } from '../core/combatTable.js';
+import { queryStepStrikeCandidates } from '../core/spatialQuery.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { physicalBodyCollisionRadius } from '../world/asteroidField.js';
 import {
@@ -2820,7 +2820,7 @@ export const weapons = {
     const list = liveVectorMineList(state);
     if (!list.length) return;
     const now = state.simTime || 0;
-    const ships = (state.entityIndex && state.entityIndex.ships) || state.entityList || list;
+    const candidates = [];
     for (const mine of list) {
       if (mine.type !== 'vectormine' || !mine.alive) continue;
       const d = mine.data;
@@ -2847,26 +2847,12 @@ export const weapons = {
       }
       const trigR = d.triggerRadius;
       let triggered = false;
-      const table = state.combatTable;
-      if (table && table.count > 0) {
-        const mx = mine.pos.x;
-        const mz = mine.pos.z;
-        const n = table.count;
-        const shipFlag = COMBAT_TABLE_FLAGS.SHIP;
-        for (let i = 0; i < n; i++) {
-          if ((table.flags[i] & shipFlag) === 0) continue;
-          const rr = trigR + (table.radius[i] || 0);
-          const dx = table.x[i] - mx;
-          const dz = table.z[i] - mz;
-          if (dx * dx + dz * dz <= rr * rr) { triggered = true; break; }
-        }
-      } else {
-        for (const s of ships) {
-          if (!s.alive || (s.type !== 'ship' && s.type !== 'drone')) continue;
-          const dx = s.pos.x - mine.pos.x, dz = s.pos.z - mine.pos.z;
-          const rr = trigR + (s.radius || 0);
-          if (dx * dx + dz * dz <= rr * rr) { triggered = true; break; }
-        }
+      queryStepStrikeCandidates(state, mine.pos, trigR, candidates);
+      for (const ship of candidates) {
+        if (!ship.alive || (ship.type !== 'ship' && ship.type !== 'drone')) continue;
+        const dx = ship.pos.x - mine.pos.x, dz = ship.pos.z - mine.pos.z;
+        const rr = trigR + (ship.radius || 0);
+        if (dx * dx + dz * dz <= rr * rr) { triggered = true; break; }
       }
       if (triggered) this._detonateVectorMine(mine, d, state);
     }

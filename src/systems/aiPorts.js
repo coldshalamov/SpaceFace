@@ -26,8 +26,7 @@ import { authorizeAIEngagement, isHostileForAI, isOffensiveActionDef } from '../
 import { isDynamicPhysicsBodyEntity, measureThrusterAuthority, writePhysicsControl, writeOwnedPhysicsControl, cancelOwnedPhysicsControl, ensurePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { resolveFlightProfile } from '../core/flightDynamics.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
-import { hasActiveSpatialHash } from '../core/spatialQuery.js';
-import { queryCombatTableEntities, COMBAT_TABLE_FLAGS } from '../core/combatTable.js';
+import { queryStepRadius } from '../core/spatialQuery.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import { steerManeuverRequest } from '../ai/steeringMotor.js';
 import { cloakHidesEntityFrom, cloakRuntimeFor, cloakTimeS } from './cloak.js';
@@ -2199,90 +2198,9 @@ function tagsFor(entity, runtime, freeze = Object.freeze) {
 }
 
 function nearbyEntities(state, pos, range, helpers = null, scratch = null) {
-  const helper = helpers && helpers.queryRadius;
-  const out = scratch || [];
-  out.length = 0;
-  const index = state && state.entityIndex;
-  const collidables = entityIndexMarked(index) && Array.isArray(index.collidables)
-    ? index.collidables
-    : null;
-  const scanSmallIndex = collidables && collidables.length > 0
-    && collidables.length < AI_SPATIAL_MIN_COLLIDABLES && pos;
-  const hash = state && state.spatialHash;
-  const useHash = !scanSmallIndex && hasActiveSpatialHash(hash) && typeof hash.queryRadius === 'function';
-  let spatialCandidates;
-  if (useHash) {
-    nearbyHashScratch.length = 0;
-    spatialCandidates = hash.queryRadius(pos.x, pos.z, range, nearbyHashScratch);
-  }
-  const tableHits = queryCombatTableEntities(
-    state,
-    pos && pos.x,
-    pos && pos.z,
-    range,
-    nearbyCombatScratch,
-    COMBAT_TABLE_FLAGS.SHIP | COMBAT_TABLE_FLAGS.PROJECTILE | COMBAT_TABLE_FLAGS.WRECK,
-    spatialCandidates,
-  );
-  const seen = nearbySeen;
-  seen.clear();
-  for (let i = 0; i < tableHits.length; i++) {
-    const entity = tableHits[i];
-    if (!entity || seen.has(entity.id)) continue;
-    seen.add(entity.id);
-    out.push(entity);
-  }
-  if (scanSmallIndex) {
-    for (let i = 0; i < collidables.length; i++) {
-      const entity = collidables[i];
-      if (!entity || seen.has(entity.id) || entity.alive === false || !entity.pos) continue;
-      const dx = entity.pos.x - pos.x;
-      const dz = entity.pos.z - pos.z;
-      if (dx * dx + dz * dz > range * range) continue;
-      seen.add(entity.id);
-      out.push(entity);
-    }
-    return out;
-  }
-  if (useHash) {
-    for (let i = 0; i < nearbyHashScratch.length; i++) {
-      const entity = nearbyHashScratch[i];
-      if (!entity || seen.has(entity.id)) continue;
-      seen.add(entity.id);
-      out.push(entity);
-    }
-    return out;
-  }
-  if (typeof helper === 'function') {
-    nearbyHashScratch.length = 0;
-    helper(pos, range, nearbyHashScratch);
-    for (let i = 0; i < nearbyHashScratch.length; i++) {
-      const entity = nearbyHashScratch[i];
-      if (!entity || seen.has(entity.id)) continue;
-      seen.add(entity.id);
-      out.push(entity);
-    }
-    return out;
-  }
-  if (collidables && pos) {
-    for (let i = 0; i < collidables.length; i++) {
-      const entity = collidables[i];
-      if (!entity || seen.has(entity.id) || entity.alive === false || !entity.pos) continue;
-      const dx = entity.pos.x - pos.x;
-      const dz = entity.pos.z - pos.z;
-      if (dx * dx + dz * dz > range * range) continue;
-      seen.add(entity.id);
-      out.push(entity);
-    }
-    return out;
-  }
-  if (Array.isArray(state.entityList) && out.length === 0) return state.entityList;
-  return out;
+  return queryStepRadius(state, pos, range, scratch || []);
 }
 
-const nearbyCombatScratch = [];
-const nearbyHashScratch = [];
-const nearbySeen = new Set();
 
 function liveSensorBatchEntry(entries, index) {
   let entry = entries[index];

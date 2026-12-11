@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import { packCombatTable } from '../src/core/combatTable.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { weapons } from '../src/systems/weapons.js';
 import { combat } from '../src/systems/combat.js';
 import { SIM_DT } from '../src/core/sim.js';
@@ -51,7 +51,7 @@ function target(env, x, extra = {}) {
 }
 
 function beamTick(env) {
-  packCombatTable(env.state);
+  primeCoreRows(env.state);
   env.state.input.fire = true;
   env.state.input.aimAngle = 0;
   env.weaponsHost.update(SIM_DT, env.state);

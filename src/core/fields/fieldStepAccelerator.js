@@ -3,7 +3,6 @@
 
 import { hasActiveSpatialHash, queryStepRadius, queryStepField } from '../spatialQuery.js';
 import { nowNs } from '../simStepProfiler.js';
-import { COMBAT_TABLE_FLAGS } from '../combatTable.js';
 import { entityIndexMarked } from '../entityIndexRead.js';
 import { FIELD_KINDS, FIELD_COUPLING, FIELD_MAX_ACCEL } from '../../data/fields.js';
 import { fieldContainsPoint, fieldAffectsBody, sampleFieldAcceleration } from './fieldKernel.js';
@@ -26,8 +25,6 @@ const AMBIENT_TERRAIN_CONE_DRIFT_CAP_WU_S = 24;
 const LOOSE_GATHER_TYPES = new Set(['pickup', 'wreck', 'payload', 'mine']);
 const NON_ENV_BODY_TYPES = new Set(['ship', 'drone', 'projectile', 'station', 'gate', 'planet', 'structure', 'fx']);
 const INERT_PASS_MATERIALS = new Set(['token', 'precursor_composite', 'mineral']);
-const COMBAT_TABLE_GATHER_MASK = COMBAT_TABLE_FLAGS.SHIP | COMBAT_TABLE_FLAGS.PROJECTILE | COMBAT_TABLE_FLAGS.WRECK;
-const COMBAT_HASH_MIN_COUNT = 48;
 const MAX_DENSE_SLOT_ID = 65536;
 const BOOST_COUPLE = Number.isFinite(FIELD_COUPLING.boostCouple) ? FIELD_COUPLING.boostCouple : 0.28;
 
@@ -149,31 +146,19 @@ function compareSlotsByDist(a, b) {
   return (a.sortDistSq - b.sortDistSq) || compareEntityIds(a.id, b.id);
 }
 
-function combatFieldCandidate(table, id, x, z, radiusSq) {
-  if (!table?.count || (table.count >= COMBAT_HASH_MIN_COUNT && table.rowById)) return false;
-  let row = table.rowById?.get(id);
-  if (!table.rowById) row = table.id.subarray(0, table.count).indexOf(id);
-  if (row == null || row < 0 || (table.flags[row] & COMBAT_TABLE_GATHER_MASK) === 0) return false;
-  const dx = table.x[row] - x;
-  const dz = table.z[row] - z;
-  return dx * dx + dz * dz <= radiusSq;
-}
-
 export function queryFieldBodies(state, center, radius, out) {
   queryStepRadius(state, center, radius, out);
   if (!hasActiveSpatialHash(state.spatialHash)) return out;
   // Preserve the active-physics domain and the two legacy supplements. The grid
   // replaces their spatial lookups, while the classifier still owns who can wake.
   const indexed = entityIndexMarked(state.entityIndex);
-  const table = state.combatTable;
-  const radiusSq = radius * radius;
   let write = 0;
   for (let i = 0; i < out.length; i++) {
     const body = out[i];
     if ((body.collides && body._physicsPartition !== 0)
       || LOOSE_GATHER_TYPES.has(body.type)
       || (!indexed && body.data?.majorDebris)
-      || combatFieldCandidate(table, body.id, center.x, center.z, radiusSq)) {
+      || body.type === 'ship' || body.type === 'drone' || body.type === 'projectile' || body.type === 'wreck') {
       out[write++] = body;
     }
   }

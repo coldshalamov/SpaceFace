@@ -4,7 +4,8 @@ import {createHash} from 'node:crypto';
 import {createGameState} from '../src/core/gameState.js';
 import {createBus} from '../src/core/eventBus.js';
 import {SpatialHash} from '../src/core/spatialHash.js';
-import {packCombatTable,queryCombatTableEntities,COMBAT_TABLE_FLAGS as FLAGS} from '../src/core/combatTable.js';
+import {queryEntities,CORE_FLAGS as FLAGS} from '../src/core/coreQuery.js';
+import {primeCoreRows} from './helpers/primeCoreRows.js';
 import {consumePhysicsCommand} from '../src/core/physicsAuthority.js';
 import {createSg02DynamicBodyOwner} from '../src/core/sg02DynamicBodyOwner.js';
 import {fields} from '../src/systems/fields.js';
@@ -15,43 +16,23 @@ function fixture(count=64){
   pos:{x:8*(i%8)+8,z:8*Math.floor(i/8)},vel:{x:0,z:0},rot:0,angVel:0,radius:1,mass:100,hull:100,team:1,data:{},
   physicsBody:{schemaVersion:1,dynamic:true,mass:100,radius:1,inertiaY:40,shape:'ball',useMeasuredSkin:false,material:'ship',ccd:true}}));
  state.tick=1;state.simTime=DT;state.entities=new Map(ships.map(e=>[e.id,e]));state.entityList=ships;
- state.entityIndex={shipLike:ships,ships,projectiles:[],wrecks:[]};state.spatialHash=new SpatialHash(32);state.spatialHash.rebuild(ships);packCombatTable(state);
+ state.entityIndex={shipLike:ships,ships,projectiles:[],wrecks:[]};state.spatialHash=new SpatialHash(32);state.spatialHash.rebuild(ships);primeCoreRows(state);
  return {state,ships};
 }
 const ids=items=>items.map(e=>e.id);
-test('repeated hash-backed queries own bounded scratch and one ordered occurrence per current body',()=>{
+test('step queries reuse output and return current bodies in ascending id order',()=>{
  const {state,ships}=fixture(),out=[];
- const first=ids(queryCombatTableEntities(state,0,0,100,out,FLAGS.SHIP));assert.equal(first.length,64);
- for(let i=0;i<5000;i++){
-  assert.equal(queryCombatTableEntities(state,0,0,100,out,FLAGS.SHIP),out);
-  assert.deepEqual(ids(out),first);assert.ok(state.combatTable._hashScratch.length<=ships.length);
- }
-});
-test('query changes, flag masks, removal and same-ID replacement match a fresh-scratch oracle',()=>{
- const {state,ships}=fixture(),out=[];
- for(const [x,z,r,mask] of [[0,0,100,FLAGS.SHIP],[64,56,20,FLAGS.SHIP],[0,0,100,FLAGS.PROJECTILE],[8,0,1,0]]){
-  const oracle=[];state.combatTable._hashScratch=[];
-  queryCombatTableEntities(state,x,z,r,oracle,mask);const expected=ids(oracle);
-  for(let i=0;i<20;i++)assert.deepEqual(ids(queryCombatTableEntities(state,x,z,r,out,mask)),expected);
- }
- const old=ships[0],fresh={...old,occupantGeneration:999,pos:{...old.pos}};old.alive=false;ships[0]=fresh;state.entities.set(fresh.id,fresh);
- state.tick++;state.combatTable.packedOnce=false;state.spatialHash.rebuild(ships);packCombatTable(state);
- const result=queryCombatTableEntities(state,8,0,1,out,FLAGS.SHIP);assert.deepEqual(result,[fresh]);assert.ok(!state.combatTable._hashScratch.includes(old));
-});
-test('fallback and empty queries release prior owned scratch references without changing output identity',()=>{
- const {state}=fixture(),out=[];queryCombatTableEntities(state,0,0,100,out,FLAGS.SHIP);const scratch=state.combatTable._hashScratch;
- state.spatialHash=null;assert.equal(queryCombatTableEntities(state,0,0,100,out,FLAGS.SHIP),out);assert.equal(out.length,64);assert.equal(scratch.length,0);
- state.combatTable.count=0;queryCombatTableEntities(state,0,0,100,out);assert.equal(out.length,0);assert.equal(scratch.length,0);
-});
-test('a throwing append-style query cannot contaminate the next successful query',()=>{
- const {state}=fixture(),out=[];const hash=state.spatialHash,original=hash.queryRadius;
- hash.queryRadius=function(x,z,r,scratch){scratch.push(state.entities.get(1));throw new Error('injected query failure');};
- assert.throws(()=>queryCombatTableEntities(state,0,0,100,out),/injected/);assert.equal(out.length,0);
- hash.queryRadius=original;const hits=queryCombatTableEntities(state,0,0,100,out);assert.equal(hits.length,64);assert.equal(new Set(hits).size,64);
+ assert.equal(queryEntities(state,0,0,100,out,FLAGS.SHIP),out);
+ assert.deepEqual(ids(out),ships.map(e=>e.id));
+ const old=ships[0],fresh={...old,occupantGeneration:999,pos:{...old.pos}};
+ old.alive=false;ships[0]=fresh;state.entities.set(fresh.id,fresh);
+ state.tick++;primeCoreRows(state);
+ assert.deepEqual(queryEntities(state,8,0,1,out,FLAGS.SHIP),[fresh]);
+ assert.deepEqual(queryEntities(state,0,0,100,out,FLAGS.PROJECTILE),[]);
 });
 for(const warmups of [0,2,100])test(`ordinary vector mine issues exactly one authored impulse per target after ${warmups} earlier queries`,()=>{
  const {state}=fixture(),calls=[];
- for(let i=0;i<warmups;i++)queryCombatTableEntities(state,0,0,100,[],FLAGS.SHIP);
+ for(let i=0;i<warmups;i++)queryEntities(state,0,0,100,[],FLAGS.SHIP);
  const hash = state.spatialHash;
  const originalQuery = hash.queryRadius.bind(hash);
  let radiusQueries = 0;
@@ -74,8 +55,8 @@ for(const warmups of [0,2,100])test(`ordinary vector mine issues exactly one aut
 async function nativeMine(warmups,freshScratch){
  const {state,ships}=fixture(),native=await createSg02DynamicBodyOwner({publishTelemetry:false,fixedDt:DT}),calls=[];
  try{
-  native.syncFromEntities(ships);for(let i=0;i<warmups;i++)queryCombatTableEntities(state,0,0,100,[],FLAGS.SHIP);
-  if(freshScratch)state.combatTable._hashScratch=[];
+  native.syncFromEntities(ships);for(let i=0;i<warmups;i++)queryEntities(state,0,0,100,[],FLAGS.SHIP);
+  if(freshScratch)primeCoreRows(state);
   weapons._detonateVectorMine.call({helpers:{combatPhysics:{applyImpulse:r=>{calls.push(r);return native.applyImpulse(r);}}}},
    {id:1000,alive:true,pos:{x:0,z:0}},{blastRadius:100,impulse:10,ownerId:1,weaponId:'test-vector-mine'},state);
   const result=[];for(let i=0;i<30;i++){native.step(DT);result.push({poses:ships.map(e=>[e.pos.x,e.pos.z,e.vel.x,e.vel.z,e.rot,e.angVel]),native:createHash('sha256').update(JSON.stringify(native.exportBodyRecords())).digest('hex')});}
@@ -92,11 +73,10 @@ async function fieldTrace(freshScratch){
  try{
   native.syncFromEntities(ships);const trace=[];
   for(let i=0;i<120;i++){
-   state.tick++;state.simTime+=DT;state.combatTable.packedOnce=false;state.spatialHash.rebuild(ships);packCombatTable(state);
-   if(freshScratch)state.combatTable._hashScratch=[];
+   state.tick++;state.simTime+=DT;state.spatialHash.rebuild(ships);primeCoreRows(state);
+   if(freshScratch)primeCoreRows(state);
    const result=owner._applyForces(DT,state,state.fields);native.step(DT);
    trace.push({result,poses:ships.map(e=>[e.pos.x,e.pos.z,e.vel.x,e.vel.z]),native:createHash('sha256').update(JSON.stringify(native.exportBodyRecords())).digest('hex')});
-   assert.ok((state.combatTable._hashScratch?.length || 0) <= 64);
   }
   return trace;
  }finally{owner.destroy?.();native.dispose();bus.clear?.();}

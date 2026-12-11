@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import { packCombatTable } from '../src/core/combatTable.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { SpatialHash } from '../src/core/spatialHash.js';
 import { queryPhysicalBodies } from '../src/combat/physicalEffects.js';
 import { asteroidFieldCollisionRadiusBound, ensureAsteroidField, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
@@ -106,7 +106,7 @@ function combatWorld() {
     cap: 0, capMax: 0, collides: true, rot: 0, data: {},
   });
   const tick = (fire = true) => {
-    packCombatTable(state);
+    primeCoreRows(state);
     state.input.fire = fire; state.input.aimAngle = 0;
     fight.kernel.prePhysics(DT);
     gun.update(DT, state);

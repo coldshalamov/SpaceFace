@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import { packCombatTable } from '../src/core/combatTable.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { weapons, BEAM_ARMOR_PACKET_S } from '../src/systems/weapons.js';
 import { combat } from '../src/systems/combat.js';
 import { normalizeDamagePacket, scalarHitToDamagePacket } from '../src/combat/damage.js';
@@ -54,7 +54,7 @@ function plated(env, armorFlat) {
 }
 
 function tick(env) {
-  packCombatTable(env.state);
+  primeCoreRows(env.state);
   env.state.input.fire = true;
   env.state.input.aimAngle = 0;
   env.weaponsHost.update(SIM_DT, env.state);
@@ -92,7 +92,7 @@ test('beam packets carry their tick share of the window; other packets keep thei
   const env = bootWorld();
   shooter(env, { defId: 'wpn_beam_laser_m', slotIndex: 0, heatPerSec: 0 });
   plated(env, 2);
-  packCombatTable(env.state);
+  primeCoreRows(env.state);
   env.state.input.fire = true;
   env.state.input.aimAngle = 0;
   env.weaponsHost.update(SIM_DT, env.state);

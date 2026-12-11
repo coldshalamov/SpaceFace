@@ -18,8 +18,9 @@ import {
   PD_SCREEN_DEFAULT_RADIUS,
 } from '../ai/pdScreen.js';
 import { isPlayerWanted } from './heat.js';
-import { collidesFlipEpoch, indexedShipLikeScan } from '../world/livingWorldViews.js';
-import { queryCombatTableRadius } from '../core/combatTable.js';
+import { collidesFlipEpoch } from '../world/livingWorldViews.js';
+import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
+import { queryEntities } from '../core/coreQuery.js';
 import { solveLeadAngle } from '../combat/leadAngle.js';
 import { witnessLineOfSight } from '../combat/lineOfSight.js';
 
@@ -295,9 +296,9 @@ export function applyAIFiringIntent(decision, state) {
  * payloads for every armed actor. Headless/minimal states retain the complete fallback.
  */
 export function friendlyFireLaneEntities(state) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready && Array.isArray(index.shipLike)) {
-    return index.shipLike;
+  const shipLike = entityIndexLane(state, 'shipLike');
+  if (shipLike) {
+    return shipLike;
   }
   return state?.entityList || state?.entities;
 }
@@ -313,7 +314,7 @@ const EMPTY_OPTIC_LANE_BODIES = Object.freeze([]);
  */
 export function opticLaneBodies(state) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1) {
+  if (entityIndexMarked(index)) {
     return index.ready === true && Array.isArray(index.collidables)
       ? index.collidables
       : EMPTY_OPTIC_LANE_BODIES;
@@ -502,29 +503,12 @@ export function applyPdScreenTargetPolicy(entity, state, decision = null) {
 
 function collectPdContacts(self, state, charge) {
   const out = [];
-  const table = state && state.combatTable;
-  const useTable = !!(table && table.tick === (state.tick | 0) && table.count > 0 && self && self.pos
-    && state.entities && typeof state.entities.get === 'function');
-  if (useTable) {
-    const origin = (charge && charge.pos) || self.pos;
-    const radius = ((self.data && self.data.pdScreenRadius) || PD_SCREEN_DEFAULT_RADIUS)
-      + PD_TABLE_RADIUS_PAD_WU;
-    queryCombatTableRadius(table, origin.x, origin.z, radius, PD_CONTACT_ID_SCRATCH);
-    for (let i = 0; i < PD_CONTACT_ID_SCRATCH.length; i++) {
-      considerPdContact(self, state, charge, state.entities.get(PD_CONTACT_ID_SCRATCH[i]), out);
-    }
-    return out;
-  }
-  const index = state.entityIndex;
-  const ships = indexedShipLikeScan(state);
-  const projectiles = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.projectiles)
-    ? index.projectiles
-    : (state.entityList || []);
-  const lists = [projectiles, ships];
-  for (let b = 0; b < lists.length; b++) {
-    const list = lists[b];
-    if (!list) continue;
-    for (let i = 0; i < list.length; i++) considerPdContact(self, state, charge, list[i], out);
+  const origin = (charge && charge.pos) || self.pos;
+  const radius = ((self.data && self.data.pdScreenRadius) || PD_SCREEN_DEFAULT_RADIUS)
+    + PD_TABLE_RADIUS_PAD_WU;
+  const contacts = queryEntities(state, origin.x, origin.z, radius, PD_CONTACT_ID_SCRATCH);
+  for (let i = 0; i < contacts.length; i++) {
+    considerPdContact(self, state, charge, contacts[i], out);
   }
   return out;
 }
