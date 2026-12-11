@@ -578,24 +578,6 @@ export function paintMachine(g, defId, x, y, opts = {}) {
     g.beginPath();
     g.arc(cx, cy + 2, 2.8, 0, Math.PI * 2);
     g.fill();
-  } else if (defId === 'sm_bank_plate') {
-    // A flat reflective slab on feet: a pale mirror bar across a dark frame, clamped
-    // end to end — orientation readable from the bar's angle (opts.tilt, radians).
-    const tilt = Number.isFinite(opts.tilt) ? opts.tilt : 0;
-    g.save();
-    g.translate(cx, cy);
-    g.rotate(tilt);
-    g.fillStyle = frame;
-    g.fillRect(-TILE * 0.36, -TILE * 0.2, TILE * 0.72, TILE * 0.4);
-    g.fillStyle = '#9fd3e8';
-    g.fillRect(-TILE * 0.3, -TILE * 0.13, TILE * 0.6, TILE * 0.26);
-    g.strokeStyle = edge;
-    g.lineWidth = 1.5;
-    g.strokeRect(-TILE * 0.36, -TILE * 0.2, TILE * 0.72, TILE * 0.4);
-    g.fillStyle = body;
-    g.fillRect(-TILE * 0.34, TILE * 0.16, TILE * 0.14, TILE * 0.16);
-    g.fillRect(TILE * 0.2, TILE * 0.16, TILE * 0.14, TILE * 0.16);
-    g.restore();
   } else {
     box(x + 8, y + 8, TILE - 16, TILE - 16);
   }
