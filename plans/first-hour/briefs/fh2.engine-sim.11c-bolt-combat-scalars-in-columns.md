@@ -11,3 +11,6 @@ No visible change. Hit consumers read a bolt's `damage, team, owner, pierceLeft,
 3. Tests drive the real spawn and sweep: a pierce-2 bolt hits two ships then dies; a bounce-1 bolt ricochets once; a split child carries its parent's team and owner; damage applied equals the column damage. `check:sim:quick` twice, same hash (manager runs it).
 Wired-in: the live weapons spawn, the physics post phase and the combat damage path. No flag.
 - **Files:** src/core/projectileStore.js, src/core/projectileFlight.js, src/combat/projectileFlight.js, src/combat/attackPropagation.js, src/combat/opticField.js, src/systems/weapons.js, src/systems/combat.js, src/core/physics.js, test/projectile-store.test.mjs. **Budget:** 90 minutes.
+
+## Design call (P3): same accessor bridge as 11b
+Follow the 11b brief's "Design call" section: columns authoritative, the entity keeps the same property names as accessors defined once at spawn; hot loops read columns by slot; saved shape unchanged.

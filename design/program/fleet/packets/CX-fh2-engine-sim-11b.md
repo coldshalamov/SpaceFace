@@ -47,7 +47,7 @@ Other agents are editing this checkout right now. See NOW.md. Their half-done ed
 
 ## Manager instructions
 
-Slice of a split chain; the earlier run on the wider scope stopped with no code. Read the brief in full, especially its Split section. Implement now and commit; do not stop at a plan or at 'needs coordination': the brief states the narrowed scope. Do not run check:sim.
+Fourth run: the earlier stops were about a missing design; the brief's last section (Design call) now settles it. Read it and implement now. Commit your own files. Do not run check:sim.
 
 
 ## Codex rules (paste verbatim into every packet)
