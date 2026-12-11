@@ -21,6 +21,7 @@
 
 import { presentationTableDrawWu } from './worldFrame.js';
 import { worthReadFor } from './pickupWorthRead.js';
+import { createPoseOffsetRecord } from './instanceLayer/poseOffsets.js';
 
 /** Largest pitch/roll of a Swarm drop cartridge; its lens stays toward the camera. */
 export const SWARM_DROP_WOBBLE_RAD = 0.3;
@@ -215,6 +216,10 @@ export function resolvePickupHaloPose(simTime, phase, reducedMotion, out = null,
   return rec;
 }
 
+export function pickupMotionTarget(mesh) {
+  return (mesh?.userData && mesh.userData.gem) || (mesh?.children && mesh.children[0]) || mesh;
+}
+
 export function createPickupMotionTracker() {
   const pickupStates = new Map();
   const vortexScratch = { radius: 0, x: 0, z: 0 };
@@ -243,6 +248,7 @@ export function createPickupMotionTracker() {
         vortexAngle: phase,
         scaleRatio: 1.0,
         materializeT0: -1,
+        pose: createPoseOffsetRecord(),
       };
       pickupStates.set(pickupId, rec);
     }
@@ -335,10 +341,12 @@ export function createPickupMotionTracker() {
     // Vertical zero-G levitation bobbing
     const bob = reducedMotion ? 0 : Math.sin(rec.animTime * 2.2 + rec.phase) * (isMagnetized ? 0.15 : 0.45);
 
-    // Apply to mesh root / child group
-    const targetObj = (mesh.userData && mesh.userData.gem)
-      || (mesh.children && mesh.children[0])
-      || mesh;
+    // Sample the pose for the mesh root or child group.
+    const targetObj = pickupMotionTarget(mesh);
+    const pose = rec.pose;
+    pose.positionValid = true;
+    pose.yawValid = true;
+    pose.scaleValid = false;
 
     // Applied pose. The accumulators keep running underneath, so if the pull is broken the drop
     // picks its own tumble back up instead of staying frozen in the intake attitude.
@@ -347,13 +355,12 @@ export function createPickupMotionTracker() {
     const lensUp = mesh.userData?.pickupVisual === 'swarm_drop';
     const pitch = lensUp ? Math.sin(rec.rotX) * SWARM_DROP_WOBBLE_RAD : rec.rotX;
     const roll = lensUp ? Math.sin(rec.rotZ) * SWARM_DROP_WOBBLE_RAD : rec.rotZ;
-    targetObj.rotation.x = pitch * (1 - alignment);
-    targetObj.rotation.y = alignment > 0 ? blendAngle(rec.rotY, approachYaw, alignment) : rec.rotY;
-    targetObj.rotation.z = roll * (1 - alignment);
-
-    targetObj.position.x = vortexOffsetX;
-    targetObj.position.y = bob;
-    targetObj.position.z = vortexOffsetZ;
+    pose.rx = pitch * (1 - alignment);
+    pose.ry = alignment > 0 ? blendAngle(rec.rotY, approachYaw, alignment) : rec.rotY;
+    pose.rz = roll * (1 - alignment);
+    pose.x = vortexOffsetX;
+    pose.y = bob;
+    pose.z = vortexOffsetZ;
 
     // Transponder strobe: aviation-grade double-flash carried as a scale ping (two sharp kicks
     // ~150ms apart per cycle, phased per drop). Deterministic, zero-allocation.
@@ -389,13 +396,14 @@ export function createPickupMotionTracker() {
         // Squeezed across the throat and drawn out along the approach: the body is being taken
         // in, not shrunk in place. Local +Z is the approach axis once the yaw blend has landed.
         const stretch = resolveIntakeStretch(alignment, stretchScratch);
-        scale.set(s * stretch.transverse, s * stretch.transverse, s * stretch.along);
+        pose.sx = s * stretch.transverse; pose.sy = s * stretch.transverse; pose.sz = s * stretch.along;
       } else {
-        scale.set(s, s, s);
+        pose.sx = s; pose.sy = s; pose.sz = s;
       }
+      pose.scaleValid = true;
     } else if (scale && typeof scale.setScalar === 'function') {
       // Scalar-only mock/lite rigs lose the intake stretch but keep the compression + ping.
-      scale.setScalar(s);
+      pose.sx = s; pose.sy = s; pose.sz = s; pose.scaleValid = true;
     }
 
     // CX-093: no drawn rims, rings, or orbiting halos on pickups — material light on the body
@@ -412,6 +420,7 @@ export function createPickupMotionTracker() {
       const bandMat = band.material;
       if (bandMat && 'opacity' in bandMat) bandMat.opacity = 0;
     }
+    return pose;
   }
 
   function prune(activeEntityIds) {

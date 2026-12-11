@@ -473,7 +473,7 @@ import { installHazardTotemVisuals, updateHazardTotemVisuals } from './vfx/hazar
 import { createFlightOverheadPresentation } from './flightOverheadPresentation.js';
 import { writeSlipstreamState } from '../presentation/flightOverheadMath.js';
 import { createAsteroidMotionTracker, globalAsteroidMotion } from './asteroidMotionPresentation.js';
-import { createPickupMotionTracker, globalPickupMotion } from './pickupMotionPresentation.js';
+import { createPickupMotionTracker, globalPickupMotion, pickupMotionTarget } from './pickupMotionPresentation.js';
 import { createInfrastructureMotionTracker, globalInfrastructureMotion } from './infrastructureMotion.js';
 import { globalProjectileMotion } from './projectileMotionPresentation.js';
 import { createOrdnanceMotionTracker, globalOrdnanceMotion } from './ordnanceMotionPresentation.js';
@@ -29883,7 +29883,8 @@ export const render = {
             }
           } else if (typeName === 'pickup') {
             const playerEntity = framePlayer;
-            globalPickupMotion.updatePickupMotion(entity, mesh, simTime, frameDt, playerEntity, _worldSiteA11y);
+            const pose = globalPickupMotion.updatePickupMotion(entity, mesh, simTime, frameDt, playerEntity, _worldSiteA11y);
+            if (pose) applyLocalMotionPose(pickupMotionTarget(mesh), pose);
           } else if (typeName === 'bomb' || typeName === 'mine' || typeName === 'vectormine'
               || typeName === 'charge' || typeName === 'payload' || typeName === 'beacon') {
             const playerEntity = framePlayer;

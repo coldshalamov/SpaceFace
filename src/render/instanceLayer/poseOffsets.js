@@ -3,7 +3,8 @@ import * as THREE from 'three';
 // One reusable local pose per presented member. The pool composes it into the source
 // leaf's matrix, which also keeps direct-draw fallbacks and attached effects aligned.
 export function createPoseOffsetRecord() {
-  return { body: null, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1, scaleValid: false };
+  return { body: null, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1,
+    positionValid: false, yawValid: false, scaleValid: false };
 }
 
 const position = new THREE.Vector3();
@@ -45,10 +46,14 @@ export function releasePoseOffset(body, pose) {
   body.matrixWorldNeedsUpdate = true;
 }
 
-// Per-entity projectile roots keep their ordinary snapshot-owned position and yaw.
+// Per-entity draws retain snapshot position and yaw unless the record owns those channels.
 export function applyLocalMotionPose(body, pose) {
   if (!body?.rotation || !pose) return false;
+  if (pose.positionValid && body.position) {
+    body.position.x = pose.x; body.position.y = pose.y; body.position.z = pose.z;
+  }
   body.rotation.x = pose.rx;
+  if (pose.yawValid) body.rotation.y = pose.ry;
   body.rotation.z = pose.rz;
   if (pose.scaleValid && body.scale) {
     if (typeof body.scale.set === 'function') body.scale.set(pose.sx, pose.sy, pose.sz);

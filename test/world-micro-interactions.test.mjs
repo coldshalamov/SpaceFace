@@ -30,7 +30,6 @@ import {
 } from '../src/render/asteroidMotionPresentation.js';
 import { createAsteroidMotionTracker } from './helpers/asteroidMotionHarness.mjs';
 import {
-  createPickupMotionTracker,
   isTractorMagnetized,
   resolveFunnelMoteStream,
   resolveTractorPullFactor,
@@ -41,6 +40,7 @@ import {
   TRACTOR_VORTEX_MAX_RADIUS_WU,
   TRACTOR_VORTEX_RANGE_WU,
 } from '../src/render/pickupMotionPresentation.js';
+import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
 import { createBus } from '../src/core/eventBus.js';
 
 const DT = 1 / 60;

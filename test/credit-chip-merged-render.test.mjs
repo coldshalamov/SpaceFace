@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createVisualFactory, invalidateVisualFactoryCaches } from '../src/render/visualFactory.js';
-import { createPickupMotionTracker } from '../src/render/pickupMotionPresentation.js';
+import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
 
 test('credit chip body preserves each authored cylinder while sharing one cached draw', () => {
   const entity = { id: 103, type: 'pickup', radius: 2, pos: { x: 0, z: 0 },

@@ -19,7 +19,7 @@ import {
   pickupRoleGeometryHash,
 } from '../src/render/vfx/fragmentFamilies.js';
 import { createVisualFactory, invalidateVisualFactoryCaches } from '../src/render/visualFactory.js';
-import { globalPickupMotion } from '../src/render/pickupMotionPresentation.js';
+import { globalPickupMotion } from './helpers/pickupMotionHarness.mjs';
 import * as THREE from 'three';
 
 const PX_PER_WU_AT_ZOOM_144 = 5.96;

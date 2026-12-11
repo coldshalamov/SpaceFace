@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createVisualFactory, setFactoryPresentationNow} from '../src/render/visualFactory.js';
-import {createPickupMotionTracker, SWARM_DROP_WOBBLE_RAD} from '../src/render/pickupMotionPresentation.js';
+import {SWARM_DROP_WOBBLE_RAD} from '../src/render/pickupMotionPresentation.js';
+import {createPickupMotionTracker} from './helpers/pickupMotionHarness.mjs';
 
 test('Swarm drop draw callback respects reduced motion, pause and per-drop state', () => {
   const makeEntity = (id) => ({id,type:'pickup',radius:3,pos:{x:600,z:600},data:{kind:'swarm_drop',dropId:'magnet'}});

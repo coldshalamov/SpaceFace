@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  createPickupMotionTracker,
   resolvePickupHaloPose,
 } from '../src/render/pickupMotionPresentation.js';
+import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
 
 function createMockPickupMesh() {
   const gem = {

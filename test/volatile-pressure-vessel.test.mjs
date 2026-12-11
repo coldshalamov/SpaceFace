@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import {createVisualFactory, invalidateVisualFactoryCaches} from '../src/render/visualFactory.js';
-import {globalPickupMotion} from '../src/render/pickupMotionPresentation.js';
+import {globalPickupMotion} from './helpers/pickupMotionHarness.mjs';
 
 const entity = (id, volatileClass='explosive', type='payload') => ({id, type, alive:true, radius:6, pos:{x:0,z:0}, vel:{x:0,z:0}, rot:0, data:{volatileClass}});
 

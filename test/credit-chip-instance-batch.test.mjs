@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createVisualFactory, invalidateVisualFactoryCaches } from '../src/render/visualFactory.js';
-import { createPickupMotionTracker } from '../src/render/pickupMotionPresentation.js';
+import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
 import { collectPresentedBodyLeaves } from '../src/render/worldObjectPicking.js';
 import {
   CREDIT_CHIP_PART_NAMES,

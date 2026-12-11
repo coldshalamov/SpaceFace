@@ -26,12 +26,12 @@ import {
 import { QuarksVfxSystem } from '../src/render/vfx/quarksSystem.js';
 import { makeImpactRecord, createImpactRecord } from '../src/render/combat/impactEventRecord.js';
 import {
-  createPickupMotionTracker,
   resolveIntakeAlignment,
   resolveIntakeStretch,
   resolveIntakeYaw,
   TRACTOR_INTAKE_RANGE_WU,
 } from '../src/render/pickupMotionPresentation.js';
+import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
 
 function signature(geometry) {
   const p = geometry.getAttribute('position').array;

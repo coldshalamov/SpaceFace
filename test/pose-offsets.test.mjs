@@ -4,8 +4,24 @@ import * as THREE from 'three';
 import { createAsteroidMotionTracker } from '../src/render/asteroidMotionPresentation.js';
 import { createProjectileMotionTracker } from '../src/render/projectileMotionPresentation.js';
 import { createOrdnanceMotionTracker } from '../src/render/ordnanceMotionPresentation.js';
+import { createPickupMotionTracker, pickupMotionTarget } from '../src/render/pickupMotionPresentation.js';
 import { applyLocalMotionPose } from '../src/render/instanceLayer/poseOffsets.js';
 import { createAsteroidInstancePool, registerAsteroidBaseLeaf, submitAsteroidPose, syncAsteroidInstancePool } from '../src/render/instanceLayer/instanceLayer.js';
+
+test('pickup pose is sampled before submission and composes on its live child', () => {
+  const root = new THREE.Group();
+  const body = new THREE.Object3D();
+  root.add(body);
+  root.userData.gem = body;
+  const tracker = createPickupMotionTracker();
+  const pose = tracker.updatePickupMotion({ id: 100, pos: { x: 5, z: 5 } }, root, 2, 0.05, { pos: { x: 0, z: 0 } });
+  assert.deepEqual(body.position.toArray(), [0, 0, 0]);
+  assert.deepEqual(body.rotation.toArray().slice(0, 3), [0, 0, 0]);
+  applyLocalMotionPose(pickupMotionTarget(root), pose);
+  assert.deepEqual(body.position.toArray(), [pose.x, pose.y, pose.z]);
+  assert.deepEqual(body.rotation.toArray().slice(0, 3), [pose.rx, pose.ry, pose.rz]);
+  assert.deepEqual(body.scale.toArray(), [pose.sx, pose.sy, pose.sz]);
+});
 
 test('live rock submission composes the sampled pose like the former object chain', () => {
   const scene = new THREE.Scene();

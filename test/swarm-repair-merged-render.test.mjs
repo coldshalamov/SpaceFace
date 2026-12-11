@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createVisualFactory } from '../src/render/visualFactory.js';
-import { createPickupMotionTracker } from '../src/render/pickupMotionPresentation.js';
+import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
 
 test('merged repair shell and bands preserve indexed geometry through pickup motion', () => {
   const entity = { id: 42, type: 'pickup', radius: 2, pos: { x: 0, z: 0 }, data: { swarmRepair: true } };

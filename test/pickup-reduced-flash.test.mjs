@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createVisualFactory, setFactoryPresentationNow} from '../src/render/visualFactory.js';
-import {createPickupMotionTracker} from '../src/render/pickupMotionPresentation.js';
+import {createPickupMotionTracker} from './helpers/pickupMotionHarness.mjs';
 import {worthReadFor} from '../src/render/pickupWorthRead.js';
 
 test('live pickup reduced flash keeps a steady worth glint without rings (no rings around things, owner 2026-11-23)', () => {

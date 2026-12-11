@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createVisualFactory, setFactoryPresentationNow } from '../src/render/visualFactory.js';
-import { createPickupMotionTracker } from '../src/render/pickupMotionPresentation.js';
+import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
 
 test('Swarm pickup meshes retain edge visibility and resume their draw callbacks on re-entry', () => {
   const camera = new THREE.OrthographicCamera(-20, 20, 20, -20, 0.1, 200);
