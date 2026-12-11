@@ -547,12 +547,14 @@ export function getSharedShipStage(ctx) {
   return sharedStage;
 }
 
-/** The cheapest utility rig this dock's counter stocks that carries one rank of `traitId`. */
-function rankShelfFitting(traitId, stationId) {
+/** The cheapest utility rig this dock's counter stocks that carries one rank of `traitId`.
+ *  `state` goes through to the offer read, so a ticket-gated shelf (Bank Shot at Helios)
+ *  prices here exactly as the counter prices it for this pilot — never off a stateless read. */
+function rankShelfFitting(traitId, stationId, state) {
   let best = null;
   for (const def of MODULES) {
     if (def.slotType !== 'utility') continue;
-    const offer = stationShopOffer(def, stationId);
+    const offer = stationShopOffer(def, stationId, state);
     if (!offer || !new Map(attackModifiersFromFit({ fittings: [def.id] })).has(traitId)) continue;
     if (!best || offer.price < best.price) best = { defId: def.id, price: Math.round(offer.price) };
   }
@@ -568,6 +570,9 @@ function rankShelfFitting(traitId, stationId) {
  *          per card that build flew and the pilot has yet to hold: the rank flown, the rank held,
  *          and the rig this dock stocks for one more rank with its shelf price. A gun card no
  *          counter here stocks, and every rope / mind / body card (the Pilot Tree's), price null.
+ *          A record that flew no ranked card (an old rankless save, a bare-name run) yields no
+ *          `best` at all; a build whose every rank is already held keeps its `best` with empty
+ *          rows, and the block says so in words instead of listing nothing.
  */
 export function fittedRanksModel(state, ship) {
   const held = [];
@@ -581,12 +586,13 @@ export function fittedRanksModel(state, ship) {
   const record = applyFirstHourDefaults('profile', state.settings).bestSwarmBuild;
   if (!(typeof record.name === 'string' && record.name)) return { held, best: null };
   const flownByCard = normalizeAdventureFitted(record.ranks);
+  if (!Object.keys(flownByCard).length) return { held, best: null };
   const stationId = state.ui && state.ui.docked === true ? state.ui.dockedStationId : null;
   const rows = [];
   for (const id of swarmRankCardIds()) {
     const flown = flownByCard[id];
     if (!flown || flown <= (heldRank.get(id) || 0)) continue;
-    const shelf = SWARM_RANK_TRAITS[id] ? rankShelfFitting(SWARM_RANK_TRAITS[id], stationId) : null;
+    const shelf = SWARM_RANK_TRAITS[id] ? rankShelfFitting(SWARM_RANK_TRAITS[id], stationId, state) : null;
     rows.push({
       id,
       name: (pilotCardFace(state, id) || {}).name || id,
@@ -603,16 +609,24 @@ export function fittedRanksModel(state, ship) {
 /**
  * The best Swarm run as the shop window: its sayable name and score, then each card the pilot
  * has yet to hold with what one more rank costs here. Kit classes only. A build with one priced
- * card gets its own verb; otherwise the panel's shortcut opens the same chooser.
+ * card gets its own verb; otherwise the panel's shortcut opens the same chooser. A build with
+ * nothing left to buy says so in one line — never a heading over an empty list. Exported for
+ * the round-trip test, which reads the panel's words off this block.
  */
-function bestSwarmRunBlock(best, openCounter) {
+export function bestSwarmRunBlock(best, openCounter) {
   const block = document.createElement('div');
   block.className = 'sx-rig-fit__best';
   block.setAttribute('aria-label', 'Best Swarm run');
   const score = Math.max(0, Math.floor(Number(best.score) || 0));
   const cr = (price) => `${price.toLocaleString('en-US')} cr`;
-  block.innerHTML =
-    `<p class="k-caps sx-sw-band__label sx-rig-fit__heading">Best Swarm run · ${escapeHtml(best.name)}${score > 0 ? ` · score ${score.toLocaleString('en-US')}` : ''}</p>` +
+  const heading =
+    `<p class="k-caps sx-sw-band__label sx-rig-fit__heading">Best Swarm run · ${escapeHtml(best.name)}${score > 0 ? ` · score ${score.toLocaleString('en-US')}` : ''}</p>`;
+  if (!best.rows.length) {
+    block.innerHTML = heading +
+      `<p class="sx-rig-fit__complete">Every rank of ${escapeHtml(best.name)} is already on your hull.</p>`;
+    return block;
+  }
+  block.innerHTML = heading +
     `<ul class="k-rows">${best.rows.map((row) => {
       const price = row.price != null ? cr(row.price) : row.gun ? 'Not stocked here' : 'Pilot Tree';
       return `<li class="k-row k-row--static"><span class="k-row__name">${escapeHtml(row.name)}` +

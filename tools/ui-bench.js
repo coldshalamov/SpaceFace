@@ -178,6 +178,52 @@ function seedStoryRewardShot(state, kind) {
 /** POLISH-2: the risk gauge's end-stop shot needs a routine-tier offer; the board snapshot happens
  *  to post none. Rebuild the board's slots from the snapshot every shot so the override never leaks
  *  into another picture. */
+/** fh2-gap-build-round-trip fix: the shipworks-fit shot mounts over a pilot who has flown Swarm —
+ *  the profile carries a best build (Gunline: +1 Shot flown 2, Bounce flown 2), one Shot rank is
+ *  already held in the pilot record, and the first starter ticket is settled so Helios stocks
+ *  Bank Shot at the counter's price. Every other shot restores the baseline profile, so the
+ *  fixture never leaks into another picture. */
+let benchBestBuildSaved = null;
+function seedBestBuildShot(state, kind) {
+  if (!benchBestBuildSaved) {
+    benchBestBuildSaved = {
+      bestSwarmBuild: state.settings && state.settings.bestSwarmBuild != null
+        ? structuredClone(state.settings.bestSwarmBuild) : null,
+      starterJobStep: state.missions && state.missions.starterJobStep != null
+        ? structuredClone(state.missions.starterJobStep) : null,
+      pilotFitted: state.player && state.player.pilot && state.player.pilot.fitted != null
+        ? structuredClone(state.player.pilot.fitted) : null,
+    };
+  }
+  const saved = benchBestBuildSaved;
+  if (!kind) {
+    if (state.settings) {
+      if (saved.bestSwarmBuild == null) delete state.settings.bestSwarmBuild;
+      else state.settings.bestSwarmBuild = structuredClone(saved.bestSwarmBuild);
+    }
+    if (state.missions) {
+      if (saved.starterJobStep == null) delete state.missions.starterJobStep;
+      else state.missions.starterJobStep = structuredClone(saved.starterJobStep);
+    }
+    if (state.player && state.player.pilot) {
+      if (saved.pilotFitted == null) delete state.player.pilot.fitted;
+      else state.player.pilot.fitted = structuredClone(saved.pilotFitted);
+    }
+    return;
+  }
+  state.settings = state.settings || {};
+  state.settings.bestSwarmBuild = {
+    name: 'Gunline', score: 1840,
+    ranks: { gunner_plus_shot: 2, gunner_bounce: 2 },
+    pending: false,
+  };
+  state.missions = state.missions || {};
+  state.missions.starterJobStep = { starter_hitch: 1 };
+  state.player = state.player || {};
+  state.player.pilot = state.player.pilot || {};
+  state.player.pilot.fitted = { ...(state.player.pilot.fitted || {}), gunner_plus_shot: 1 };
+}
+
 function seedRiskScaleShot(state, kind) {
   const board = state.missions && state.missions.boards && state.missions.boards.station_helios;
   if (!board) return;
@@ -1661,6 +1707,8 @@ async function goto(rawId) {
       seedRiskScaleShot(state, shot.risk || null);
       // `impound: 'lot' | 'ransom'` opens Shipworks over the impound lot's attendant desk (tools/ui-bench-impound.js).
       seedImpoundShot(state, bus, screenMemory, shot.impound || null);
+      // A `bestBuild` shot mounts over a pilot whose best Swarm build the rig screen lists priced.
+      seedBestBuildShot(state, shot.bestBuild || null);
       // X-03 visual fixture: ?fitOfferDefId=<id> stamps the named-module hint so the yard row
       // wears its chip in the shot. Plain shots leave player.hints untouched.
       if (params.get('fitOfferDefId')) {

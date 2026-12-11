@@ -13,7 +13,9 @@ export const BACKDROPS = Object.freeze({
  *  `drill` / `base` pick the populated seeds (seedDrillShot / seedBaseShot). `defeat` picks the
  *  Game Over fixture (seedGameOverShot): 'populated' mounts a real buildDefeatReceipt plate,
  *  'empty' the clean state. `seed` overrides the run seed a shot writes into state.meta.seed.
- *  @type {readonly {id: string, screen: string, backdrop: keyof typeof BACKDROPS, tab?: string, overlay?: string, focus?: string, row?: string, features?: string, ruleset?: string, chart?: string, route?: string, drill?: string, base?: string, manifestStake?: number, mobile?: string, defeat?: string, lawFine?: string, seed?: number, heldRanks?: boolean}[]} */
+ *  `bestBuild` mounts the fit shot over a pilot whose best Swarm build is on the profile
+ *  (seedBestBuildShot in tools/ui-bench.js), so the Best Swarm block is in the photograph.
+ *  @type {readonly {id: string, screen: string, backdrop: keyof typeof BACKDROPS, tab?: string, overlay?: string, focus?: string, row?: string, features?: string, ruleset?: string, chart?: string, route?: string, drill?: string, base?: string, manifestStake?: number, mobile?: string, defeat?: string, lawFine?: string, seed?: number, heldRanks?: boolean, bestBuild?: string}[]} */
 export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'title', screen: 'mainMenu', backdrop: 'title' },
   // TITLE-01: the title with a life on file (the Adventure door reads Continue; New Game stands on it).
@@ -185,7 +187,11 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'station-hub', screen: 'station', tab: 'concourse', backdrop: 'shell' },
   { id: 'station-market', screen: 'station', tab: 'market', backdrop: 'shell' },
   { id: 'station-shipworks', screen: 'station', tab: 'shipworks', backdrop: 'shell' },
-  { id: 'station-shipworks-fit', screen: 'station', tab: 'shipworks', backdrop: 'shell' },
+  // fh2-gap-build-round-trip fix: over a pilot whose best Swarm build (Gunline: +1 Shot flown
+  // 2 / held 1, Bounce flown 2 / held 0, first ticket settled so Helios stocks Bank Shot) the
+  // rig screen lists priced — the Best Swarm block must be in this photograph
+  // (seedBestBuildShot in tools/ui-bench.js).
+  { id: 'station-shipworks-fit', screen: 'station', tab: 'shipworks', backdrop: 'shell', bestBuild: 'gunline' },
   { id: 'station-shipworks-impound', screen: 'station', tab: 'shipworks', backdrop: 'shell', impound: 'lot' },
   { id: 'station-shipworks-ransom', screen: 'station', tab: 'shipworks', backdrop: 'shell', impound: 'ransom' },
   { id: 'station-industry', screen: 'station', tab: 'industry', backdrop: 'shell' },

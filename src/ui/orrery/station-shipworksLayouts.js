@@ -60,6 +60,11 @@ ${W} .sx-rig-card .pc__name { font-size:14px; }
 ${W} .sx-rig-card .pc__pips { margin:0; }
 ${W} .sx-rig-card__rank { font-size:12px; color:#d4d7df; margin:0; }
 ${W} .sx-rig-fit__empty { font-size:12px; color:rgb(${BONE} / .62); margin:0; }
+${W} .sx-rig-fit__best { margin-top:10px; }
+${W} .sx-rig-fit__best .sx-rig-fit__heading { margin:0 0 4px; }
+${W} .sx-rig-fit__best .k-rows { margin:0; }
+${W} .sx-rig-fit__best .k-row__sub { display:block; margin-top:2px; font-size:12px !important; line-height:1.25; color:rgb(${BONE} / .62) !important; }
+${W} .sx-rig-fit__complete { font-size:12px; color:rgb(${BONE} / .62); margin:0; line-height:1.3; }
 ${W} .sx-rig-fit__open { margin-top:8px; }
 ${W}.orr-sw--jig > .sx-sw__side > .sx-sw-circuit > .sx-rig-fit { display:block !important; }
 `;
