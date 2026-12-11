@@ -102,6 +102,9 @@ export function compileChallenge(seed, mutators, ruleset = 'scored') {
   let physicsOnly = false;
   let wellCount = 0;
   let reefLayoutId = null;
+  let hullAccretion = false;
+  let accretionMaxBodies = 0;
+  let accretionMaxMass = 0;
   let arenaId = DEFAULT_CRUCIBLE_ARENA_ID;
   for (const id of all) {
     const def = SURVIVAL_MUTATOR_BY_ID[id];
@@ -112,6 +115,15 @@ export function compileChallenge(seed, mutators, ruleset = 'scored') {
     if (def.physicsOnly) physicsOnly = true;
     if (def.weaponLock && !weaponLock) weaponLock = def.weaponLock;
     if (Number.isInteger(def.wellCount) && def.wellCount > wellCount) wellCount = def.wellCount;
+    if (def.hullAccretion === true) {
+      hullAccretion = true;
+      if (Number.isInteger(def.accretionMaxBodies) && def.accretionMaxBodies > accretionMaxBodies) {
+        accretionMaxBodies = def.accretionMaxBodies;
+      }
+      if (Number.isFinite(def.accretionMaxMass) && def.accretionMaxMass > accretionMaxMass) {
+        accretionMaxMass = def.accretionMaxMass;
+      }
+    }
     if (typeof def.reefLayoutId === 'string' && def.reefLayoutId && !reefLayoutId) {
       reefLayoutId = def.reefLayoutId;
     }
@@ -137,6 +149,9 @@ export function compileChallenge(seed, mutators, ruleset = 'scored') {
     weaponLock,
     physicsOnly,
     wellCount,
+    hullAccretion,
+    accretionMaxBodies,
+    accretionMaxMass,
     arenaId,
     reefLayoutId,
     hullId: trial && trial.hullId ? trial.hullId : null,
@@ -307,10 +322,11 @@ export function weeklyGameSignature(mutatorId, seed, wave = 1) {
     seed: (Number.isInteger(seed) ? seed : 0) >>> 0,
     wellCount: tel.wellCount,
     physicsOnly: tel.physicsOnly === true,
+    hullAccretion: tel.hullAccretion === true,
     reefLayoutId: tel.reefLayoutId || null,
     heavyCount: tel.heavyCount,
     fodder: tel.fodder,
-    game: `${tel.wellCount}|${tel.physicsOnly ? 1 : 0}|${tel.reefLayoutId || '-'}|H${tel.heavyCount}|F${tel.fodder}`,
+    game: `${tel.wellCount}|${tel.physicsOnly ? 1 : 0}|${tel.reefLayoutId || '-'}|H${tel.heavyCount}|F${tel.fodder}|A${tel.hullAccretion ? 1 : 0}`,
   });
 }
 
@@ -343,6 +359,9 @@ export function weeklyTelemetry(mutatorId, seed, wave) {
   return Object.freeze({
     mutatorId: id,
     wellCount: challenge.wellCount,
+    hullAccretion: challenge.hullAccretion === true,
+    accretionMaxBodies: challenge.accretionMaxBodies,
+    accretionMaxMass: challenge.accretionMaxMass,
     physicsOnly: challenge.physicsOnly === true,
     skipDraft: challenge.skipDraft === true,
     weaponLock: challenge.weaponLock,

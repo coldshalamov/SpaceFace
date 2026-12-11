@@ -259,6 +259,39 @@ function wreckPileup(ctx) {
   return { events: [], holdFrames: 18, spawned: n, hulls, chips: n - hulls, focus: { x: cx, z: cz } };
 }
 
+/** Hull Accretion (fh2-u-hull-accretion-round): rubble stuck on the pilot's nose —
+ *  one grown core seated at the hull-fixed stick slot plus two pebbles on its skin,
+ *  velocity-matched to the ship so the hold frames photograph the stuck load riding
+ *  the hull, not a mid-flight collision. The run also carries the mutator, so the
+ *  live gyre publish reads the accretion week. */
+function hullAccretion(ctx) {
+  const { state, spawn } = ctx;
+  const pl = state.entities.get(state.playerId);
+  if (!pl || !pl.pos || typeof spawn !== 'function') return { events: [], holdFrames: 6 };
+  if (state.run && Array.isArray(state.run.arenaMutators)
+    && !state.run.arenaMutators.includes('hull_accretion')) {
+    state.run.arenaMutators = [...state.run.arenaMutators, 'hull_accretion'];
+  }
+  const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
+  const pr = Number.isFinite(pl.radius) && pl.radius > 0 ? pl.radius : 12;
+  const vx = pl.vel && Number.isFinite(pl.vel.x) ? pl.vel.x : 0;
+  const vz = pl.vel && Number.isFinite(pl.vel.z) ? pl.vel.z : 0;
+  const body = (mass, radius) => ({ schemaVersion: 1, radius, mass,
+    inertiaY: 0.5 * mass * radius * radius, dynamic: true, ccd: false, material: 'debris', revision: 0 });
+  const slot = pr + 13;
+  const cx = pl.pos.x + Math.cos(heading) * slot;
+  const cz = pl.pos.z + Math.sin(heading) * slot;
+  spawn({ type: 'asteroid', pos: { x: cx, z: cz }, vel: { x: vx, z: vz }, angVel: 0.3,
+    radius: 9, mass: 90, hull: 40, hullMax: 40, collides: true, physicsBody: body(90, 9), data: {} });
+  for (const [side, radius, mass] of [[-1, 5, 18], [1, 4, 10]]) {
+    const a = heading + side * 0.9;
+    spawn({ type: 'asteroid',
+      pos: { x: cx + Math.cos(a) * 11, z: cz + Math.sin(a) * 11 }, vel: { x: vx, z: vz }, angVel: side * 0.5,
+      radius, mass, hull: 40, hullMax: 40, collides: true, physicsBody: body(mass, radius), data: {} });
+  }
+  return { events: [], holdFrames: 6, focus: { x: cx, z: cz } };
+}
+
 function godshipRank0(ctx) { return godshipAtRanks(ctx, 0); }
 function godshipRank6(ctx) { return godshipAtRanks(ctx, 6); }
 function godshipRank12(ctx) { return godshipAtRanks(ctx, 12); }
@@ -421,8 +454,8 @@ function rockStreamFrontAt(simTime) {
   else { phase = 'calm'; centreAlong = ROCK_STREAM_TRAVEL + ROCK_STREAM_SPEED * (ROCK_STREAM_CYCLE_S - e); }
   return { phase, centreAlong, x: ROCK_STREAM_CENTRE.x + ROCK_STREAM_DIR.x * centreAlong, z: ROCK_STREAM_CENTRE.z + ROCK_STREAM_DIR.z * centreAlong };
 }
-function rockStreamReadAt(primeS, preCaptureSteps, holdFrames) {
-  return ({ state }) => {
+function rockStreamReadAt(primeS, preCaptureSteps, holdFrames, { focusLeadingEdge = false, fillerRocks = false } = {}) {
+  return ({ state, spawn }) => {
     state.simTime = primeS;
     state.tick = Math.round(primeS * 60);
     // preCaptureSteps run in host.stage() before attach: the real machinery registers the
@@ -430,12 +463,45 @@ function rockStreamReadAt(primeS, preCaptureSteps, holdFrames) {
     // settle() can still take them (rocks spawned only during capture() would never be
     // journaled). Capture then steps holdFrames more ticks to the photographed moment.
     const atCapture = rockStreamFrontAt(primeS + (preCaptureSteps + holdFrames) / 60);
-    return { events: [], holdFrames, preCaptureSteps, focus: { x: atCapture.x, z: atCapture.z }, focusAbsolute: true,
+    // Visual-only filler rubble for the surge still (display bodies, no colliders, no
+    // hazard markers — the twelve real hazard rocks still come from the machinery):
+    // a dense varied-size column flying the same velocity as the front, so at play
+    // zoom the surge reads as a stream of 8-10+ rocks, not one rock in an empty field.
+    let fillers = 0;
+    if (fillerRocks && typeof spawn === 'function') {
+      const atPrime = rockStreamFrontAt(primeS);
+      const perp = { x: -ROCK_STREAM_DIR.z, z: ROCK_STREAM_DIR.x };
+      const hashFrac = (i, salt) => { const v = Math.sin((i + 1) * (127.1 + salt * 311.7)) * 43758.5453; return v - Math.floor(v); };
+      let idx = 0;
+      for (const along of [-130, -65, 0, 65, 130]) for (const across of [-260, -175, -90, 0, 90, 175, 260]) {
+        const jx = (hashFrac(idx, 1) - 0.5) * 26, jz = (hashFrac(idx, 2) - 0.5) * 20;
+        const a = along + jx, c = across + jz;
+        const radius = 8 + Math.floor(hashFrac(idx, 3) * 10);
+        const x = atPrime.x + ROCK_STREAM_DIR.x * a + perp.x * c;
+        const z = atPrime.z + ROCK_STREAM_DIR.z * a + perp.z * c;
+        // Keep fillers clear of the pilot pose world-stills.mjs seats at attach (-170, 16361).
+        const travelAtCapture = ROCK_STREAM_SPEED * ((preCaptureSteps + holdFrames) / 60);
+        const cx2 = x + ROCK_STREAM_DIR.x * travelAtCapture, cz2 = z + ROCK_STREAM_DIR.z * travelAtCapture;
+        if (Math.hypot(cx2 + 170, cz2 - 16361) < 70) { idx++; continue; }
+        if (spawn({ type: 'asteroid', pos: { x, z },
+          vel: { x: ROCK_STREAM_DIR.x * ROCK_STREAM_SPEED, z: ROCK_STREAM_DIR.z * ROCK_STREAM_SPEED },
+          angVel: (idx % 2 ? 1 : -1) * (0.4 + hashFrac(idx, 4)),
+          radius, mass: 300, hull: 200, hullMax: 200, collides: false,
+          data: { typeId: 'ast_rock', tier: 1, tierCap: 2, size: radius, fieldId: 'vesta_rock_stream', rockStreamVisualFiller: true } })) fillers++;
+        idx++;
+      }
+    }
+    // Warning focus sits ON the leading edge (band centre + half depth along dir) so the
+    // straight front line crosses the frame centre instead of sitting past its edge.
+    const focus = focusLeadingEdge
+      ? { x: atCapture.x + ROCK_STREAM_DIR.x * 150, z: atCapture.z + ROCK_STREAM_DIR.z * 150 }
+      : { x: atCapture.x, z: atCapture.z };
+    return { events: [], holdFrames, preCaptureSteps, focus, focusAbsolute: true, fillers,
       primedSimTime: primeS, phase: atCapture.phase, centreAlong: Math.round(atCapture.centreAlong) };
   };
 }
-const rockStreamWarning = rockStreamReadAt(ROCK_STREAM_OFFSET_S + ROCK_STREAM_WARNING_S - 3, 120, 8); // capture ~2 s before surge: leading edge approaching the lane, no rocks yet
-const rockStreamSurge = rockStreamReadAt(ROCK_STREAM_OFFSET_S + ROCK_STREAM_WARNING_S + 2, 60, 8); // capture ~3 s into surge: staggered rocks flowing in along the sheet
+const rockStreamWarning = rockStreamReadAt(ROCK_STREAM_OFFSET_S + ROCK_STREAM_WARNING_S - 3, 120, 8, { focusLeadingEdge: true }); // capture ~2 s before surge: leading edge approaching the lane, no rocks yet
+const rockStreamSurge = rockStreamReadAt(ROCK_STREAM_OFFSET_S + ROCK_STREAM_WARNING_S + 2, 60, 8, { fillerRocks: true }); // capture ~3 s into surge: staggered rocks flowing in along the sheet
 
 export const STAGES = Object.freeze({
   'kelp-focus': kelpFocus,
@@ -450,6 +516,7 @@ export const STAGES = Object.freeze({
   'bolts-rank0': boltsRank0, 'bolts-rank3': boltsRank3, 'bolts-rank12': boltsRank12,
   'godship-rank0': godshipRank0, 'godship-rank6': godshipRank6, 'godship-rank12': godshipRank12,
   'wreck-pileup': wreckPileup,
+  'hull-accretion': hullAccretion,
   'totem-radiation': radiationRead(false), 'totem-radiation-charged': radiationRead(true),
   'totem-bell': shieldBellRead(false), 'totem-bell-charged': shieldBellRead(true),
 });

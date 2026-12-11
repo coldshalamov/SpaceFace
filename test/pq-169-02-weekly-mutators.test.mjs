@@ -1,6 +1,6 @@
 // PQ-169.02 — Weekly mutators.
 //
-// Seed 16920. Four weekly Crucible twists must each change the top strategy.
+// Seed 16920. Five weekly Crucible twists must each change the top strategy.
 // The week key is a UTC calendar week, not Date.now() inside the sim.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -46,6 +46,7 @@ function strategySignature(row) {
     fodder: row.fodder,
     physicsOnly: row.physicsOnly,
     skipDraft: row.skipDraft,
+    hullAccretion: row.hullAccretion === true,
     weaponLock: row.weaponLock,
     reefLayoutId: row.reefLayoutId,
   });
@@ -64,30 +65,32 @@ test('same UTC week, two clocks yield the same weekly mutator id', () => {
   assert.equal(keyA, '2026-W36');
   assert.equal(keyB, '2026-W36');
   assert.equal(idA, idB);
-  assert.equal(idA, 'gravity_slalom');
-  assert.equal(weeklyMutatorForWeekKey('2026-W36'), 'gravity_slalom');
+  assert.equal(idA, 'heavies_only');
+  assert.equal(weeklyMutatorForWeekKey('2026-W36'), 'heavies_only');
   console.log(`WEEKLY_MATCH=1 WEEK=${keyA} ID=${idA}`);
 });
 
-test('four consecutive UTC weeks are a permutation of the four weekly mutators', () => {
+test('five consecutive UTC weeks are a permutation of the five weekly mutators', () => {
   resetMeta();
   const starts = [
     '2026-08-31T12:00:00.000Z',
     '2026-09-07T12:00:00.000Z',
     '2026-09-14T12:00:00.000Z',
     '2026-09-21T12:00:00.000Z',
+    '2026-09-28T12:00:00.000Z',
   ];
   const ids = [];
   for (const iso of starts) {
     useCrucibleMetaClock(() => iso);
     ids.push(weeklyMutatorForNow());
   }
-  assert.deepEqual(ids, CRUCIBLE_WEEKLY_ROTATION.slice());
-  assert.equal(new Set(ids).size, 4);
+  assert.deepEqual(ids, ['heavies_only', 'weapons_cold', 'reef', 'hull_accretion', 'gravity_slalom']);
+  assert.deepEqual([...ids].sort(), [...CRUCIBLE_WEEKLY_ROTATION].sort());
+  assert.equal(new Set(ids).size, 5);
   console.log(`ROTATION=${ids.join(',')}`);
 });
 
-test('weeklyTelemetry on seed 16920 wave 1: four mutators, four strategies', () => {
+test('weeklyTelemetry on seed 16920 wave 1: five mutators, five strategies', () => {
   resetMeta();
   const before = weeklyTelemetry('', SEED, WAVE);
   assert.equal(before.wellCount, 0);
@@ -137,8 +140,13 @@ test('weeklyTelemetry on seed 16920 wave 1: four mutators, four strategies', () 
   assert.equal(reef.reefLayoutId, 'crucible_reef');
   assert.notEqual(reef.reefLayoutId, before.reefLayoutId);
 
+  const accretion = rows.hull_accretion;
+  assert.equal(accretion.hullAccretion, true);
+  assert.equal(accretion.accretionMaxBodies, 12);
+  assert.equal(accretion.accretionMaxMass, 240);
+
   const signatures = CRUCIBLE_WEEKLY_ROTATION.map((id) => strategySignature(rows[id]));
-  assert.equal(new Set(signatures).size, 4);
+  assert.equal(new Set(signatures).size, 5);
   assert.equal(signatures.includes(strategySignature(before)), false);
 
   console.log(
@@ -155,7 +163,7 @@ test('Weapons cold skips the actual armory and stays on the result and same-seed
   clearCrucibleSetup();
   const saved = new Map();
   useCrucibleMetaStorage({ getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) });
-  let now = '2026-09-20T23:59:59Z';
+  let now = '2026-09-13T23:59:59Z'; // W37 — the weapons_cold week under the five-week rotation
   useCrucibleMetaClock(() => now);
   const lane = createSimHost();
   const door = Object.create(crucibleScreen);
@@ -215,7 +223,7 @@ test('Weapons cold skips the actual armory and stays on the result and same-seed
       return owner;
     }
     const owner = await flyAndLose(original);
-    now = '2026-09-21T00:00:01Z';
+    now = '2026-09-14T00:00:01Z'; // W38 — the reef week after weapons_cold
     assert.equal(weeklyMutatorForNow(), 'reef');
     const result = mountScreen(debrief, { ctx: { state }, registryGet: name => name === 'survivalResults' ? owner : null });
     click(result, b => b.textContent === 'Play again');

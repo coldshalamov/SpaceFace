@@ -48,6 +48,7 @@ import {
 } from '../matter/aggregateEligibility.js';
 import { planMeal, applyMeal } from '../matter/aggregateCapture.js';
 import { stashLifetime, restoreLifetime } from '../matter/aggregateLifetime.js';
+import { SURVIVAL_MUTATOR_BY_ID } from '../data/survivalMutators.js';
 
 const D = GYRE_SNARE;
 const TICKS_PER_S = 60; // sim tick -> simTime ratio shared by the provenance hold
@@ -66,6 +67,22 @@ const PULL_SKIP_TYPES = new Set(['station', 'fx', 'fieldEmitter', 'massSeed', 'm
 // …except drones, which DO get tugged lightly (coupling-shrugged) — they're listed in neither set.
 const WEAPON_ID = 'wpn_gyre_snare';
 const PROV_TAG = 'gyre_snare';
+// Hull Accretion (mutator `hull_accretion`): the snag sticks instead of bowling. The
+// carried clump rides a hull-fixed slot, release merges the core into the player
+// through the same planMeal/applyMeal attach call absorbs use, and the stuck tonnes
+// stay on the hull until the run ends. Caps live on the mutator row
+// (src/data/survivalMutators.js); the numbers here are the flight-load grades.
+const ACCRETION_MUTATOR_ID = 'hull_accretion';
+const ACCRETION_WEAPON_ID = 'wpn_hull_accretion';
+const ACCRETION_DEFAULT_MAX_BODIES = 12;
+const ACCRETION_DEFAULT_MAX_MASS = 240;
+const ACCRETION_YAW_DAMP_PER_S = 4.5; // counter-torque grade at full stuck mass: flight
+                                       // force/torque scale with live physicsBody mass, so
+                                       // grown mass alone cancels out of the helm — the
+                                       // turn-rate drop rides this damping lane instead
+const ACCRETION_LIN_DAMP_PER_S = 0.5;
+const ACCRETION_IMPACT_SCALE_PER_FRAC = 2; // ram scale 1 → 3× across the stuck-mass cap
+const ACCRETION_STICK_K_MULT = 2.2;        // hull slot spring vs the loose orbit spring
 
 function finite(v, d = 0) { return Number.isFinite(v) ? v : d; }
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -202,6 +219,17 @@ function freshRuntime() {
                            // spanning two sim ticks still sees the changed value, where the
                            // one-tick thrownBeat flag would flip true->false between reads.
                            // Never reset on drop/finish — 'larger than last seen' IS the edge.
+    // Hull Accretion ledger (mutator only; inert otherwise): tonnes/bodies already
+    // merged into the player hull, the VFX member list that rides the hull after the
+    // transfer, the captured pre-accretion hull body, and the carried clump's
+    // ship-frame stick bearing. Reset only by detach (run end/death/boundary) — a
+    // plain beam drop must not shed stuck mass.
+    hullStuckMass: 0,
+    hullStuckBodies: 0,
+    hullMembers: [],
+    hullBase: null,        // { mass, inertia } captured before the first growth
+    stickBearing: 0,       // snag angle in ship frame (world angle − player rot)
+    stickReady: false,
   };
 }
 
@@ -238,6 +266,9 @@ export const gyreSnare = {
       on('save:loaded', () => this._drop('save_loaded'));
       on('game:newGame', () => this._drop('new_game'));
       on('sector:exit', () => this._drop('sector_exit'));
+      // Round end sheds stuck mass with the run (the carry is freed alive by the
+      // drop; transferred tonnes restore — no orphan colliders past the run).
+      on('run:ended', () => { this._drop('run_ended'); this._detachAccretion(); });
       // A thrown aggregate that strikes a loose body OFF-CENTRE spins it (packet 05): the solver's
       // contact is frictionless, so without this an off-centre hit moves a rock and turns nothing.
       on('physics:impact', (p) => this._onBallImpact(p));
@@ -286,6 +317,7 @@ export const gyreSnare = {
     // tracked core's mark first (its authored stashes are current-timeline and restore),
     // then sweep untracked residue — a held body left marked is pull/snag/suck-immune
     // forever, and a stashless ex-core is immortal debris.
+    this._detachAccretion();
     this._clearCoreMark();
     this._rt = freshRuntime();
     // Sweep AFTER the fresh runtime: the sweep re-adopts live marked balls into
@@ -317,6 +349,9 @@ export const gyreSnare = {
     } else if (!wasOff) {
       this._clearCoreMark();
     }
+    // Boundaries, run end and pilot loss shed stuck hull mass (transferred tonnes
+    // restore on the pre-boundary hull; a post-load hull carries no stash of ours).
+    if (boundary || reason === 'run_ended' || reason === 'player_lost') this._detachAccretion();
     const droppedPhase = rt.phase;
     const droppedMass = rt.clumpMass;
     // Coil-abort capture (before the ledger reset zeroes it): a non-boundary
@@ -580,6 +615,17 @@ export const gyreSnare = {
     if (core && core.data && core.data.gyreCore) {
       delete core.data.gyreCore;
       this._restoreLifetime(core);
+      // Hull Accretion: a freed (not stuck) core sheds the graded ram scale and
+      // takes its authored scale back, like _disarmBall for a thrown ball.
+      if ('hullPrevImpactScale' in core.data) {
+        if (core.physicsBody && core.physicsBody !== false) {
+          if (core.data.hullPrevImpactScale != null) core.physicsBody.impactDamageScale = core.data.hullPrevImpactScale;
+          else delete core.physicsBody.impactDamageScale;
+          const rev = Number(core.physicsBody.revision);
+          core.physicsBody.revision = (Number.isFinite(rev) ? Math.max(0, Math.trunc(rev)) : 0) + 1;
+        }
+        delete core.data.hullPrevImpactScale;
+      }
       if (this.helpers && typeof this.helpers.markEntityVisualChanged === 'function') {
         this.helpers.markEntityVisualChanged(core);
       }
@@ -653,6 +699,15 @@ export const gyreSnare = {
     ents.forEach((e) => {
       if (e && e.data && e.data.gyreCore) {
         delete e.data.gyreCore;
+        if ('hullPrevImpactScale' in e.data) {
+          if (e.physicsBody && e.physicsBody !== false) {
+            if (e.data.hullPrevImpactScale != null) e.physicsBody.impactDamageScale = e.data.hullPrevImpactScale;
+            else delete e.physicsBody.impactDamageScale;
+            const rev = Number(e.physicsBody.revision);
+            e.physicsBody.revision = (Number.isFinite(rev) ? Math.max(0, Math.trunc(rev)) : 0) + 1;
+          }
+          delete e.data.hullPrevImpactScale;
+        }
         // simTime survives save:load — the stashed authored deadlines are still on
         // the SAME timeline, so a mid-hold-saved timed body resumes its authored
         // life on continue instead of becoming immortal debris. (Both channels
@@ -892,6 +947,168 @@ export const gyreSnare = {
     // callsites, instead of writing `tick: undefined` into the evidence.
     ev.tick = tick | 0;
     return ev;
+  },
+
+  // ── Hull Accretion ─────────────────────────────────────────────────────────────
+  // The mutator rides run.arenaMutators, stamped by survivalRun from the queued
+  // challenge (the weekly rotation draws it on the ordinary Swarm door). Adventure
+  // runs carry no such list, so the stick never arms outside a survival run and
+  // Swarm never reads Adventure state.
+  _accretionActive(state) {
+    const run = state && state.run;
+    if (!run || !Array.isArray(run.arenaMutators)) return false;
+    if (run.kind != null && run.kind !== 'survival') return false;
+    return run.arenaMutators.includes(ACCRETION_MUTATOR_ID);
+  },
+
+  _accretionCaps() {
+    const def = SURVIVAL_MUTATOR_BY_ID[ACCRETION_MUTATOR_ID] || {};
+    const bodies = Number.isInteger(def.accretionMaxBodies) && def.accretionMaxBodies > 0
+      ? def.accretionMaxBodies : ACCRETION_DEFAULT_MAX_BODIES;
+    const mass = Number.isFinite(def.accretionMaxMass) && def.accretionMaxMass > 0
+      ? def.accretionMaxMass : ACCRETION_DEFAULT_MAX_MASS;
+    return { maxBodies: bodies, maxMass: mass };
+  },
+
+  /** Stuck totals: transferred tonnes/bodies plus the clump currently carried. */
+  _accretionTotals() {
+    const rt = this._rt;
+    const carried = rt.phase === PHASE.HOLD;
+    return {
+      mass: finite(rt.hullStuckMass) + (carried ? finite(rt.clumpMass) : 0),
+      bodies: (rt.hullStuckBodies | 0) + (carried ? 1 + (rt.totalAbsorbed | 0) : 0),
+    };
+  },
+
+  _accretionFrac() {
+    const { maxMass } = this._accretionCaps();
+    return clamp(this._accretionTotals().mass / Math.max(1, maxMass), 0, 1);
+  },
+
+  _hullPlayer(state) {
+    const st = state || this.state;
+    if (!st || !st.entities || st.playerId == null) return null;
+    // Alive or dead: detach restores the captured body either way, and a recycled
+    // heir carries no accretion stash of ours, so the restore no-ops on it.
+    return st.entities.get(st.playerId) || null;
+  },
+
+  /** Capture the hull's pre-accretion body once (rt + a data stash for reloads). */
+  _captureHullBase(player) {
+    const rt = this._rt;
+    if (rt.hullBase) return rt.hullBase;
+    if (!player || !player.physicsBody || player.physicsBody === false) return null;
+    const data = player.data || (player.data = {});
+    const stashed = data.hullAccretionBase;
+    // A surviving stash (system reload on the same hull) beats a fresh read: the
+    // live body may already carry accretion growth.
+    let base = null;
+    if (stashed && Number.isFinite(stashed.mass) && stashed.mass > 0
+      && Number.isFinite(stashed.inertia) && stashed.inertia > 0) {
+      base = { mass: stashed.mass, inertia: stashed.inertia };
+    } else {
+      const mass = finite(player.physicsBody.mass, finite(player.mass));
+      const inertia = finite(player.physicsBody.inertiaY);
+      if (!(mass > 0)) return null;
+      base = { mass, inertia: inertia > 0 ? inertia : mass * Math.max(1, entityRadius(player)) ** 2 * 0.4 };
+      data.hullAccretionBase = {
+        mass: base.mass, inertia: base.inertia,
+        impactScale: player.physicsBody.impactDamageScale ?? null,
+      };
+    }
+    rt.hullBase = base;
+    return base;
+  },
+
+  /**
+   * Reassert the grown hull body for this tick: base + stuck tonnes, inertia scaled
+   * by the same ratio (mass rides the canonical writer; radius never grows — the
+   * rubble reads on the carried core and the members, not a swollen hull collider).
+   * Ram scale grades with the stuck fraction. Runs after ships/flight have read
+   * their derived record this tick, so a mid-round refit recompute next tick is
+   * re-grown here from the captured base instead of silently shedding the load.
+   */
+  _applyHullMass(player) {
+    const rt = this._rt;
+    if (!player || !player.physicsBody || player.physicsBody === false) return null;
+    const base = this._captureHullBase(player);
+    if (!base) return null;
+    const stuck = Math.max(0, finite(this._accretionTotals().mass));
+    const total = base.mass + stuck;
+    const inertia = base.inertia * (total / base.mass);
+    const body = syncDerivedPhysicsMass(player, total, inertia, player.physicsBody.radius);
+    if (body) {
+      const scale = 1 + ACCRETION_IMPACT_SCALE_PER_FRAC * this._accretionFrac();
+      const cur = Number.isFinite(body.impactDamageScale) ? body.impactDamageScale : 1;
+      if (Math.abs(cur - scale) > 1e-6) {
+        body.impactDamageScale = scale;
+        body.revision = Math.max(0, Math.trunc(finite(body.revision))) + 1;
+      }
+    }
+    return base;
+  },
+
+  /** Restore the captured hull body exactly (detach). No stash → nothing of ours rides this hull. */
+  _restoreHullMass(player) {
+    const rt = this._rt;
+    if (!player || !player.physicsBody || player.physicsBody === false) { rt.hullBase = null; return false; }
+    const data = player.data || {};
+    const stash = data.hullAccretionBase;
+    const base = (stash && Number.isFinite(stash.mass) && stash.mass > 0)
+      ? stash : rt.hullBase;
+    if (!base || !(base.mass > 0)) { rt.hullBase = null; return false; }
+    syncDerivedPhysicsMass(player, base.mass, finite(base.inertia, base.mass), player.physicsBody.radius);
+    const body = player.physicsBody;
+    const restored = stash && 'impactScale' in stash ? stash.impactScale : null;
+    const cur = Number.isFinite(body.impactDamageScale) ? body.impactDamageScale : null;
+    if (restored == null) { if (cur != null) delete body.impactDamageScale; }
+    else body.impactDamageScale = restored;
+    if (cur !== restored) body.revision = Math.max(0, Math.trunc(finite(body.revision))) + 1;
+    if (player.data) delete player.data.hullAccretionBase;
+    rt.hullBase = null;
+    return true;
+  },
+
+  /** Shed every stuck tonne and restore the hull. Idempotent; the carried core is
+   *  freed by the caller's _drop (alive), transferred bodies were consumed at the
+   *  stick — nothing orphaned either way. */
+  _detachAccretion() {
+    const rt = this._rt;
+    if (!rt) return false;
+    const had = rt.hullStuckMass > 0 || rt.hullStuckBodies > 0 || rt.hullMembers.length > 0 || rt.hullBase != null;
+    rt.hullStuckMass = 0;
+    rt.hullStuckBodies = 0;
+    rt.hullMembers.length = 0;
+    rt.stickReady = false;
+    rt.stickBearing = 0;
+    this._restoreHullMass(this._hullPlayer(this.state));
+    return had;
+  },
+
+  /**
+   * The flight-load lane: graded counter-torque + linear damping impulses opposing
+   * the helm/velocity, so stuck mass visibly slows the turn and the push while the
+   * pilot keeps full authority inputs. Additive membrane writes only (the hold
+   * back-reaction contract) — never overwrites the pilot's control command.
+   */
+  _accretionFlightLoad(dt, state, player) {
+    if (!(dt > 0) || !player || player.alive === false) return;
+    const frac = this._accretionFrac();
+    if (!(frac > 0)) return;
+    const body = player.physicsBody && player.physicsBody !== false ? player.physicsBody : null;
+    const mass = entityMass(player);
+    const inertia = finite(body && body.inertiaY) || mass * entityRadius(player) * entityRadius(player) * 0.4;
+    const ev = this._evidence(state.tick);
+    const yawDamp = ACCRETION_YAW_DAMP_PER_S * frac;
+    const w = finite(player.angVel);
+    if (w !== 0 && yawDamp > 0 && inertia > 0) {
+      queuePhysicsTorqueImpulse(player, { x: 0, y: -w * inertia * yawDamp * dt, z: 0 }, ev);
+    }
+    const linDamp = ACCRETION_LIN_DAMP_PER_S * frac;
+    const vx = finite(player.vel && player.vel.x), vz = finite(player.vel && player.vel.z);
+    if (linDamp > 0 && (vx !== 0 || vz !== 0) && mass > 0) {
+      queuePhysicsImpulse(player, { x: -vx * mass * linDamp * dt, y: 0, z: -vz * mass * linDamp * dt }, ev);
+    }
   },
 
   // Body profile for couplingScale — same mass-shrug contract fields read.
@@ -1157,6 +1374,7 @@ export const gyreSnare = {
     // core on frame 1, before the funnel exists. The catch is the verb's
     // biggest early beat; it fires once the drawn edge is ~70% there.
     if (Math.min(1, this._rt.beamWake / 0.15) < 0.7) return false;
+    const accretion = this._accretionActive(state);
     const cands = queryPhysicalBodies(state, maw, D.snagRadius, this.helpers, this._scratch, this._livePhysicalQuery);
     let best = null, bestD = Infinity;
     for (let i = 0; i < cands.length; i++) {
@@ -1177,6 +1395,14 @@ export const gyreSnare = {
       // absorbable authored with a sensor collider — it would bowl a ball that hits nothing.
       if (e.physicsBody && e.physicsBody.material === 'sensor') continue;
       if ((e.flags && e.flags.persistent) || (e.data && e.data.worldRecordId)) continue;
+      // Hull Accretion caps are whole-body: a core that would breach the stuck
+      // body/tonne cap is refused outright (it stays loose mass, never half-stuck).
+      if (accretion) {
+        const totals = this._accretionTotals();
+        const caps = this._accretionCaps();
+        if (totals.bodies + 1 > caps.maxBodies) { tallyRefusal(this._rt, MATTER_REFUSAL.SATURATED); continue; }
+        if (totals.mass + entityMass(e) > caps.maxMass) { tallyRefusal(this._rt, MATTER_REFUSAL.SATURATED); continue; }
+      }
       const d = Math.hypot(e.pos.x - maw.x, e.pos.z - maw.z);
       if (d < bestD) { bestD = d; best = e; }
     }
@@ -1221,6 +1447,24 @@ export const gyreSnare = {
     // finite values stash verbatim.
     stashLifetime(best); // both channels (aggregateLifetime.js): `ttl` belongs to the lifetime sweep, so
     // it is stashed and restored symmetrically on the drop and the future-only hand-back alike.
+    if (accretion) {
+      // Stick bearing in ship frame + hull base capture + ram provenance: the stuck
+      // core collides as the pilot's own mass (ordinary collision damage credited to
+      // the player), graded impact scale like a launched ball but held by the hull.
+      const ship = state.entities ? state.entities.get(state.playerId) : null;
+      if (ship && ship.pos && best.pos) {
+        rt.stickBearing = Math.atan2(best.pos.z - ship.pos.z, best.pos.x - ship.pos.x) - finite(ship.rot);
+      }
+      rt.stickReady = true;
+      if (ship) this._captureHullBase(ship);
+      best.data.hullPrevImpactScale = (best.physicsBody && best.physicsBody !== false)
+        ? (best.physicsBody.impactDamageScale ?? null) : null;
+      recordImpulseProvenance(best, {
+        actorId: state.playerId, weaponId: ACCRETION_WEAPON_ID, tag: 'hull_accretion',
+        appliedTick: state.tick | 0, magnitude: rt.clumpMass * 100,
+      });
+      holdImpulseProvenance(best, (state.tick | 0) + Math.round(D.launchProvenanceHoldS * TICKS_PER_S), state.tick | 0);
+    }
     if (this.helpers && typeof this.helpers.markEntityVisualChanged === 'function') this.helpers.markEntityVisualChanged(best);
     if (this.bus) {
       this.bus.emit(GYRE_EVENTS.snagged, {
@@ -1256,24 +1500,47 @@ export const gyreSnare = {
     const coreDistMaw = Math.hypot(core.pos.x - maw.x, core.pos.z - maw.z);
     if (coreDistMaw > D.holdBreakDist) { this._drop('strained'); return; }
 
-    // Orbit slot: revolves around the maw, breathes in/out — "loosely floating in zero G".
-    const orbitBaseR = Math.max(D.orbitRadiusMin, rt.clumpRadius * D.orbitRadiusScale);
-    const orbitR = orbitBaseR
-      // Lift scales with the revolve radius (capped 2x): a fixed 3.5 wu bob
-      // reads as breathing on a pebble but goes invisible on a capped moon
-      // orbiting at ~72 wu — the loose float must not go rigid at the climax.
-      + Math.sin(t * D.orbitLiftRate + rt.orbitSeed)
-        * D.orbitLiftWu * Math.min(2, orbitBaseR / D.orbitRadiusMin);
-    const orbitRateEff = this._orbitRate(rt);
-    // Integrated phase, not rate × absolute t: orbitRateEff derates as the clump
-    // grows (orbitRatePonderR), and a rate change against absolute time would
-    // teleport the slot by simTime·Δrate — a spring lurch plus a holdLag spike
-    // that could false-fire the strain warn on routine mid-arc absorbs.
-    rt.orbitAngle += rt.orbitDir * orbitRateEff * dt;
-    const angle = rt.orbitAngle
-      + Math.sin(t * D.orbitWobbleRate + rt.orbitSeed) * D.orbitWobbleRad;
-    const tx = maw.x + Math.cos(angle) * orbitR;
-    const tz = maw.z + Math.sin(angle) * orbitR;
+    // Slot: normally the maw orbit ("loosely floating in zero G"); under Hull
+    // Accretion the clump sticks to a hull-fixed bearing instead — same spring, a
+    // rigid seat on the hull skin that rotates with the ship.
+    const accretion = this._accretionActive(state);
+    let tx, tz;
+    let springK = D.holdSpringK;
+    if (accretion) {
+      const bearing = (rt.stickReady ? rt.stickBearing : 0) + finite(player.rot);
+      const slotR = entityRadius(player) + rt.clumpRadius * 0.9 + 4;
+      tx = player.pos.x + Math.cos(bearing) * slotR;
+      tz = player.pos.z + Math.sin(bearing) * slotR;
+      springK = D.holdSpringK * ACCRETION_STICK_K_MULT;
+      // Ram provenance + graded scale ride the stuck core for this tick's contacts.
+      if (core.physicsBody && core.physicsBody !== false) {
+        const scale = 1 + ACCRETION_IMPACT_SCALE_PER_FRAC * this._accretionFrac();
+        const cur = Number.isFinite(core.physicsBody.impactDamageScale) ? core.physicsBody.impactDamageScale : 1;
+        if (Math.abs(cur - scale) > 1e-6) {
+          core.physicsBody.impactDamageScale = scale;
+          core.physicsBody.revision = Math.max(0, Math.trunc(finite(core.physicsBody.revision))) + 1;
+        }
+      }
+      holdImpulseProvenance(core, (state.tick | 0) + Math.round(D.launchProvenanceHoldS * TICKS_PER_S), state.tick | 0);
+    } else {
+      const orbitBaseR = Math.max(D.orbitRadiusMin, rt.clumpRadius * D.orbitRadiusScale);
+      const orbitR = orbitBaseR
+        // Lift scales with the revolve radius (capped 2x): a fixed 3.5 wu bob
+        // reads as breathing on a pebble but goes invisible on a capped moon
+        // orbiting at ~72 wu — the loose float must not go rigid at the climax.
+        + Math.sin(t * D.orbitLiftRate + rt.orbitSeed)
+          * D.orbitLiftWu * Math.min(2, orbitBaseR / D.orbitRadiusMin);
+      const orbitRateEff = this._orbitRate(rt);
+      // Integrated phase, not rate × absolute t: orbitRateEff derates as the clump
+      // grows (orbitRatePonderR), and a rate change against absolute time would
+      // teleport the slot by simTime·Δrate — a spring lurch plus a holdLag spike
+      // that could false-fire the strain warn on routine mid-arc absorbs.
+      rt.orbitAngle += rt.orbitDir * orbitRateEff * dt;
+      const angle = rt.orbitAngle
+        + Math.sin(t * D.orbitWobbleRate + rt.orbitSeed) * D.orbitWobbleRad;
+      tx = maw.x + Math.cos(angle) * orbitR;
+      tz = maw.z + Math.sin(angle) * orbitR;
+    }
     // The spring's residual error — how far the clump rides off its slot. Zero at a
     // calm float, grows while a fast-moving ship drags the ball behind: the milder
     // "lashing" read strain01 folds in at publish (capped below the tear band).
@@ -1287,7 +1554,7 @@ export const gyreSnare = {
     const shipVx = finite(player.vel && player.vel.x);
     const shipVz = finite(player.vel && player.vel.z);
     const spring = springAccel(core.pos.x, core.pos.z, finite(core.vel && core.vel.x), finite(core.vel && core.vel.z),
-      tx, tz, shipVx, shipVz, D.holdSpringK, D.holdDamping, D.holdMaxAccel, this._springScratch || (this._springScratch = { ax: 0, az: 0 }));
+      tx, tz, shipVx, shipVz, springK, D.holdDamping, D.holdMaxAccel, this._springScratch || (this._springScratch = { ax: 0, az: 0 }));
     const ax = spring.ax, az = spring.az;
     // The authored body carries the real clump mass (grown on every absorb via
     // syncDerivedPhysicsMass), so impulse = a·m·dt produces the authored Δv regardless of how
@@ -1534,6 +1801,16 @@ export const gyreSnare = {
   _absorb(state, rt, core, e, dx, dz, dist) {
     if (clumpFull(rt)) return false;
     if (ingestionReason(e) !== null) return false;
+    // Hull Accretion caps bind before the reservation: a meal that would breach the
+    // stuck body/tonne cap rests at the skin, whole and alive, refused saturated.
+    if (this._accretionActive(state)) {
+      const totals = this._accretionTotals();
+      const caps = this._accretionCaps();
+      if (totals.bodies + 1 > caps.maxBodies || totals.mass + entityMass(e) > caps.maxMass) {
+        tallyRefusal(rt, MATTER_REFUSAL.SATURATED);
+        return false;
+      }
+    }
     // Capture is a representation transaction: RESERVE before any mass moves. A reentrant call
     // (an event subscriber, a repeated contact, a save callback) finds the ticket and is refused,
     // so one body can never be counted twice. The ref carries the occupant generation, so a
@@ -1647,8 +1924,66 @@ export const gyreSnare = {
     this._drop('core_adopted');
   },
 
+  /**
+   * Accretion release: stick the carried clump to the hull. The merge is the same
+   * attach call an absorb performs (planMeal/applyMeal — wire through the physics
+   * membrane, consume the core entity, grow the authored body), with the PLAYER as
+   * the aggregate core and the clump as the meal. Radius is capped at the hull's own
+   * so the ram silhouette never swells; _applyHullMass then reasserts the canonical
+   * base+stuck mass/inertia. The core entity is gone — no orphan collider — and its
+   * member ledger rides the hull members for the presentation lumps.
+   */
+  _stickTransfer(state, player) {
+    const rt = this._rt;
+    const core = this._heldCore(state);
+    if (!player || !core || core.alive === false || !core.pos) {
+      this._drop(!player ? 'player_lost' : 'core_lost');
+      return false;
+    }
+    if (hasProtectedContent(core)) { this._releaseProtectedCore(core); return false; }
+    const base = this._captureHullBase(player);
+    const playerR = entityRadius(player);
+    const dx = player.pos.x - core.pos.x;
+    const dz = player.pos.z - core.pos.z;
+    const plan = planMeal(player, core,
+      { mass: (base ? base.mass : entityMass(player)) + finite(rt.hullStuckMass), radius: playerR },
+      { dx, dz, dist: Math.hypot(dx, dz) }, D, playerR,
+      this._stickScratch || (this._stickScratch = {}));
+    const coreMember = { type: core.type, material: environmentMaterialOf(core),
+      typeId: core.data?.typeId || null, mass: finite(plan.em), radius: finite(plan.er),
+      nx: finite(plan.nx), nz: finite(plan.nz) };
+    const carriedMembers = rt.members.slice();
+    const carriedBodies = 1 + (rt.totalAbsorbed | 0);
+    applyMeal({
+      helpers: this.helpers, evidence: this._evidence(state.tick), ledger: null,
+      markVisual: this.helpers && typeof this.helpers.markEntityVisualChanged === 'function'
+        ? this.helpers.markEntityVisualChanged : null,
+    }, player, core, plan, null);
+    rt.hullStuckMass += finite(plan.em);
+    rt.hullStuckBodies += carriedBodies;
+    rt.hullMembers.push(coreMember, ...carriedMembers);
+    if (rt.hullMembers.length > 32) rt.hullMembers = rt.hullMembers.slice(0, 32);
+    this._drop('stuck');
+    this._applyHullMass(player);
+    if (this.bus) {
+      const totals = this._accretionTotals();
+      const caps = this._accretionCaps();
+      const capped = totals.bodies >= caps.maxBodies || totals.mass >= caps.maxMass;
+      this.bus.emit('toast', {
+        kind: 'info',
+        text: capped ? 'Hull full — load stuck' : 'Stuck to the hull',
+        ttl: 1.6,
+      });
+      if (capped) this.bus.emit('audio:cue', { id: 'gyre_snare_full', gain: 0.8 });
+    }
+    return true;
+  },
+
   /** Release: bowl the clump along the nose. */
   _launch(state, player) {
+    // Under Hull Accretion a release sticks instead of bowling — divert here so no
+    // caller (release edge, dry edge, a future one) can bowl a stuck load.
+    if (player && this._accretionActive(state)) { this._stickTransfer(state, player); return; }
     const rt = this._rt;
     const core = this._heldCore(state);
     if (!player || !core || core.alive === false || !core.pos) {
@@ -2243,6 +2578,9 @@ export const gyreSnare = {
       // init and the first publish tick sees these too, not undefined.
       suckRadius: 0, swirlBlend: 1, orbitSeed: 0,
       ballTtlS: 0, full: false,
+      // Hull Accretion read: stuck tonnes/bodies on the hull (carried + transferred),
+      // the caps, and the stuck fraction the flight load grades by.
+      hullStuckMass: 0, hullStuckBodies: 0, hullAccretionMaxMass: 0, hullAccretionMaxBodies: 0, hullFrac: 0,
       // Why the net is not taking something, by MATTER_REFUSAL code (counts this tick), and the one
       // the pilot should hear about first. The words live in explainRefusal(), not here.
       refusals: { protected: 0, 'too-heavy': 0, anchored: 0, collectible: 0, claimed: 0, saturated: 0 },
@@ -2316,6 +2654,17 @@ export const gyreSnare = {
     pub.deflectLane = rt.deflectLane;
     pub.ballOverflow = rt.ballOverflow || 0;
     pub.tooHeavyCount = rt.tooHeavyCount || 0;
+    // Hull Accretion totals publish every tick (OFF included — the stuck load is a
+    // between-beams read, not a beam read).
+    {
+      const totals = this._accretionTotals();
+      const caps = this._accretionCaps();
+      pub.hullStuckMass = totals.mass;
+      pub.hullStuckBodies = totals.bodies;
+      pub.hullAccretionMaxMass = caps.maxMass;
+      pub.hullAccretionMaxBodies = caps.maxBodies;
+      pub.hullFrac = clamp(totals.mass / Math.max(1, caps.maxMass), 0, 1);
+    }
     for (let i = 0; i < REFUSE_KEYS.length; i++) pub.refusals[REFUSE_KEYS[i]] = rt.refuse[REFUSE_KEYS[i]] | 0;
     pub.refusal = topRefusal(rt.refuse);
     this._refusalCues(state, rt);
@@ -2392,6 +2741,15 @@ export const gyreSnare = {
         pub.absorbDir.x = lm ? finite(lm.nx) : 0;
         pub.absorbDir.z = lm ? finite(lm.nz) : 0;
         pub.absorbR = lm ? finite(lm.radius) : 0;
+      } else if (rt.hullStuckMass > 0) {
+        // Stuck load between beams: the member lumps ride the hull itself (corePos
+        // = player pos — the same read the carried clump publishes while held).
+        pub.members = rt.hullMembers.length ? rt.hullMembers : null;
+        pub.clumpMass = rt.hullStuckMass;
+        pub.clumpRadius = player ? entityRadius(player) : 0;
+        pub.absorbs = rt.hullStuckBodies;
+        if (player && player.pos) { pub.corePos.x = player.pos.x; pub.corePos.z = player.pos.z; }
+        pub.absorbDir.x = 0; pub.absorbDir.z = 0; pub.absorbR = 0;
       } else {
         pub.members = null;
         pub.clumpMass = 0; pub.clumpRadius = 0; pub.absorbs = 0;
@@ -2694,9 +3052,18 @@ export const gyreSnare = {
   update(dt, state) {
     this.state = state;
     const rt = this._rt;
-    if (!state || state.mode !== 'flight') { if (rt.phase !== PHASE.OFF) this._drop('not_flight'); rt.wasHeld = false; if (state) { this._sweepBallWatch(state); this._publish(state, null); } return; }
+    if (!state || state.mode !== 'flight') { if (rt.phase !== PHASE.OFF) this._drop('not_flight'); this._detachAccretion(); rt.wasHeld = false; if (state) { this._sweepBallWatch(state); this._publish(state, null); } return; }
     const player = this._playerCapable(state);
     const held = this._held(state) && !!player;
+    const accretionNow = this._accretionActive(state);
+    // Stuck mass lives only while its run and pilot do: player loss (death) or a
+    // run that no longer carries the mutator detaches everything this tick — the
+    // carried core is freed alive by the drop, transferred tonnes restore.
+    if ((rt.hullStuckMass > 0 || rt.hullStuckBodies > 0 || rt.hullMembers.length > 0 || rt.hullBase != null)
+      && (!player || !accretionNow)) {
+      if (rt.phase !== PHASE.OFF) this._drop(player ? 'released' : 'player_lost');
+      this._detachAccretion();
+    }
     // One state read for the whole tick — the fuse freeze, the dry edge, and the
     // release-edge deferral all read the same modal contract. (screenStack itself
     // suspends every non-keepalive system's update, so its release edge arrives
@@ -2769,7 +3136,15 @@ export const gyreSnare = {
     // first tick the screen lifts — never committed blind.
     if (!modalHeld) rt.wasHeld = held;
 
-    if (rt.phase === PHASE.OFF) { this._sweepBallWatch(state); this._publish(state, player); return; }
+    if (rt.phase === PHASE.OFF) {
+      // Stuck mass persists between beams (the wrecking-ball phase): reassert the
+      // grown hull body and keep the flight load on while the run carries it.
+      if (player && accretionNow && this._accretionTotals().mass > 0) {
+        this._applyHullMass(player);
+        this._accretionFlightLoad(dt, state, player);
+      }
+      this._sweepBallWatch(state); this._publish(state, player); return;
+    }
     if (!player) {
       // Docked and gone are different stories — the beamOff reason is the only record
       // of why the lash died, so keep it honest.
@@ -2970,12 +3345,22 @@ export const gyreSnare = {
     // why: an unattributed launch reads as "the lash fired itself". The toast lands
     // before the normal launch beat so the cause is legible at the moment of surprise.
     if (dry && rt.phase === PHASE.HOLD) {
-      if (this.bus) {
-        this.bus.emit('toast', { kind: 'warn', text: 'Gather drained — clump away', ttl: 1.6 });
-        this.bus.emit('audio:cue', { id: 'ui_deny', gain: 0.5 });
+      if (accretionNow) {
+        // Drained under accretion: the load sticks instead of bowling away.
+        if (this.bus) {
+          this.bus.emit('toast', { kind: 'warn', text: 'Gather drained — hull took the load', ttl: 1.6 });
+          this.bus.emit('audio:cue', { id: 'ui_deny', gain: 0.5 });
+        }
+        rt.dryDenyDone = true;
+        this._stickTransfer(state, player);
+      } else {
+        if (this.bus) {
+          this.bus.emit('toast', { kind: 'warn', text: 'Gather drained — clump away', ttl: 1.6 });
+          this.bus.emit('audio:cue', { id: 'ui_deny', gain: 0.5 });
+        }
+        rt.dryDenyDone = true; // the drain toast IS the wake attempt's narration
+        this._launch(state, player);
       }
-      rt.dryDenyDone = true; // the drain toast IS the wake attempt's narration
-      this._launch(state, player);
     }
     // An empty beam dying of thirst gets the same attribution: the cone vanishes and
     // the pill goes dark — say why, or the lash reads as self-closing.
@@ -2983,6 +3368,13 @@ export const gyreSnare = {
       if (this.bus) this.bus.emit('toast', { kind: 'warn', text: 'Gather drained — off', ttl: 1.6 });
       rt.dryDenyDone = true;
       this._drop('cap_dry');
+    }
+
+    // Carried + transferred tonnes ride the hull body this tick (and the flight
+    // load damps the helm by the stuck fraction) before physics reads the body.
+    if (player && accretionNow && this._accretionTotals().mass > 0) {
+      this._applyHullMass(player);
+      this._accretionFlightLoad(dt, state, player);
     }
 
     this._sweepBallWatch(state);

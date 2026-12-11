@@ -24,12 +24,13 @@ export const SURVIVAL_PLANNER_MUTATORS = Object.freeze([
   'reef',
 ]);
 
-/** PQ-169.02: weekly rotation is a permutation of these four, in this order. Not a hash lottery. */
+/** PQ-169.02: weekly rotation is a permutation of these five, in this order. Not a hash lottery. */
 export const CRUCIBLE_WEEKLY_ROTATION = Object.freeze([
   'gravity_slalom',
   'heavies_only',
   'weapons_cold',
   'reef',
+  'hull_accretion',
 ]);
 
 export const CRUCIBLE_REEF_LAYOUT_ID = 'crucible_reef';
@@ -167,6 +168,25 @@ export const SURVIVAL_MUTATOR_CATALOG = freezeDeep([
     weaponLock: null,
     physicsOnly: false,
     planner: false,
+  },
+  {
+    // Hull Accretion: the Gyre Snare's snag sticks instead of bowling. Latched rubble
+    // rides the hull as rigid mass (capped by bodies and tonnes in the row below) until
+    // the run ends — mass decides who moves in the collision, so the run starts a
+    // hummingbird and finishes a wrecking ball that can ram the boss. gyreSnare owns
+    // the stick; this row only carries the caps.
+    id: 'hull_accretion',
+    label: 'Hull Accretion',
+    blurb: 'Rubble you gather sticks to the hull and stays. Grow heavy enough to ram the room.',
+    skipDraft: false,
+    skipReroll: false,
+    hullLocked: false,
+    weaponLock: null,
+    physicsOnly: false,
+    planner: false,
+    hullAccretion: true,
+    accretionMaxBodies: 12,
+    accretionMaxMass: 240,
   },
 ]);
 
