@@ -27,8 +27,9 @@ test('the proving job exists on the ordinary authored board', () => {
   assert.equal(ROW.startStationId, 'station_beltout', 'posted at a working board');
   const validation = validateAuthoredSetPieceCatalog();
   assert.equal(validation.ok, true, 'catalog validates: ' + validation.errors.join('; '));
-  // INF-082 made it eleven; six far-out pieces (Io Reach, Expanse, Sker, Ashcache, Drift) followed.
-  assert.equal(AUTHORED_SET_PIECES.length, 17, 'eleven near the core plus six far out');
+  // INF-082 made it eleven; six far-out pieces (Io Reach, Expanse, Sker, Ashcache, Drift) followed,
+  // and the staged raider rack at Ceres Refinery made it eighteen.
+  assert.equal(AUTHORED_SET_PIECES.length, 18, 'eleven near the core, six far out, and the rack');
   const offer = buildAuthoredSetPieceOffer('heavy_tow', 7);
   assert.ok(offer && offer.id.includes('heavy_tow'), 'an accept/decline offer builds');
   assert.equal(offer.stationId, 'station_beltout', 'offer carries its board');

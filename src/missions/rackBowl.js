@@ -15,7 +15,6 @@ import { AUTHORED_SET_PIECE_ENCOUNTERS } from '../data/encounters/set-piece-auth
 
 export const RACK_BOWL_ID = 'rack_bowl';
 export const RACK_PIN_ROLE = 'rack_raider';
-export const RACK_BALL_ROLE = 'bowl_iron';
 
 export const RACK_BOWL_METHODS = Object.freeze({
   bowl: 'bowl_the_rack',
@@ -49,12 +48,18 @@ export function rackBowlOf(mission) {
     && mission.params && mission.params.authoredSetPieceId === RACK_BOWL_ID);
 }
 
-/** The strike record. Created on first touch and carried on mission.params from then on. */
+/**
+ * The strike record. Created on first touch and carried on mission.params from then on, so a
+ * save carries the fallen pins and the open strike window. A pin is down when its kill is
+ * reported, never when it is missing: a cast unloaded by a sector change is not a rack that
+ * fell. `pending` holds kills the step has not read yet (it does not run every tick), so one
+ * reported a moment before a save is still waiting after the Continue.
+ */
 export function rackBowlTally(mission) {
   mission.params = mission.params || {};
   return mission.params.rackBowl || (mission.params.rackBowl = {
     version: 1,
-    seen: 0,         // pins the rack has shown so far; it only ever grows, capped at the staged count
+    pending: 0,      // kills reported since the step last read the rack
     fallen: 0,       // pins down, however they went
     bowled: 0,       // pins that fell while a rock had the rack live
     chain: 0,        // bowled pins in a row, unbroken by the guns
@@ -80,6 +85,16 @@ export function rackBowlPins(owner, mission) {
       && entity.data.physicalRole === RACK_PIN_ROLE) pins.push(entity);
   }
   return pins;
+}
+
+/**
+ * The one ship actor a staged cast stages, or null when a lane stages more than one ship role.
+ * A body restored from a world record keeps its tag and its AI but not its authored role, so
+ * the owner puts this role back on the contract's live ships.
+ */
+export function stagedShipActor(encounter) {
+  const ships = ((encounter && encounter.actors) || []).filter((actor) => actor.kind === 'ship');
+  return ships.length === 1 ? ships[0] : null;
 }
 
 // ── the lane ────────────────────────────────────────────────────────────────────────────────
@@ -240,32 +255,31 @@ function numberWord(n) {
 // ── the step ────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Reconcile the rack from the bodies themselves, never from a kill receipt: any pin no longer
- * standing went down, whatever brought it down — the rock, the reef, another pin, the guns.
- * Settles the contract on the step the last pin leaves. The owner calls this once per step while
- * the contract is active and the pilot is in the lane's sector; anywhere else the pins are not
- * on the board, and an absent rack must never be read as a fallen one.
+ * Read the rack's reported kills and settle the contract on the step that takes the last pin.
+ * A fall is a kill the owner was told about (`pending`), never a body that went missing: the
+ * sector evicts its residents before it changes hands, so an absent rack may simply be unloaded.
+ * The strike window is read here rather than at the kill, so the rock that struck first and
+ * opened the rack in the same tick still owns the pin it took with it.
+ *
+ * The owner calls this once per step while the contract is active. Only in the lane's sector:
+ * elsewhere the pins are not on the board, and a kill waits in `pending` until the pilot is back.
  */
 export function driveRackBowl(owner, mission, index) {
   const state = owner.state;
   const tally = rackBowlTally(mission);
   const pins = rackBowlPinCount(mission);
   if (state.world.currentSectorId !== mission.destSectorId) return;
-  // After a load the lane's targets are adopted back onto the contract; until then there is
-  // nothing standing to read.
-  if (!(mission.targetEntityIds || []).length && tally.fallen < pins) return;
 
   const now = Number(state.simTime) || 0;
-  const standing = rackBowlPins(owner, mission).length;
-  tally.seen = Math.min(pins, Math.max(tally.seen, standing + tally.fallen));
-  for (let newlyFallen = tally.seen - standing - tally.fallen; newlyFallen > 0; newlyFallen -= 1) {
-    if (rackBowlPinDown(tally, now)) {
-      const line = rackBowlPinLine(tally, pins);
-      if (line) owner._sayStoryLine(line, 4);
-    }
+  // One line per step, the highest: a strike lands inside a second and must not talk over itself.
+  let line = null;
+  for (let kills = Number(tally.pending) || 0; kills > 0; kills -= 1) {
+    if (rackBowlPinDown(tally, now)) line = rackBowlPinLine(tally, pins) || line;
   }
+  tally.pending = 0;
   mission.objectiveTarget = pins;
-  mission.objectiveProgress = tally.fallen;
-  if (standing > 0 || tally.fallen < pins) return; // still standing, or the cast is not all out
+  mission.objectiveProgress = Math.min(pins, tally.fallen);
+  if (line) owner._sayStoryLine(line, 4);
+  if (tally.fallen < pins) return;
   owner._completePhysical(mission, index, rackBowlMethod(tally));
 }

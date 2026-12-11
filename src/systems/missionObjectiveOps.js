@@ -47,9 +47,9 @@ import { ensureSpineBreakWorksite, isSpineBreakOperation, noteSpineBreakDisposit
 import { hasExplicitPickupAcceptance, finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { counted } from '../core/numberFormat.js';
 import {
-  RACK_BALL_ROLE, RACK_PIN_ROLE, laneFrom, lanePoint, laneReachWu, rackBowlBallThrown,
+  RACK_PIN_ROLE, laneFrom, lanePoint, laneReachWu, rackBowlBallThrown,
   rackBowlGunsFired, rackBowlHold, rackBowlOf, rackBowlPins, rackBowlRockOnRack, rackBowlTally,
-  rackBowlWake,
+  rackBowlWake, stagedShipActor,
 } from '../missions/rackBowl.js';
 
 // Hoisted out of _onEntityDestroyed: a destroyed receipt used to allocate this Set on every
@@ -2248,12 +2248,25 @@ export const missionObjectiveOps = {
   /**
    * A staged piece (encounter.lane): one finite cast along one lane. Every role/index is issued
    * once and never topped up — a bowled pin stays down — and the lane is chosen once and kept on
-   * the contract, so a reload re-stages anything missing on the same lane. Returns false when no
-   * lane clears the port, and the caller falls back to the ordinary scatter.
+   * the contract. Returns false when no lane clears the port, and the caller falls back to the
+   * ordinary scatter.
    */
   _spawnStagedSetPieceTargets(m, encounter, nextRng, px, pz) {
     const helpers = this.helpers;
     const state = this.state;
+    // A cast that went through a world record (a sector round trip) comes back with its tag and
+    // its AI but without its authored role. Put the role back before anything reads the cast:
+    // an unrecognised pin still holds its slot with guns cold while the pilot shoots at it.
+    const shipActor = stagedShipActor(encounter);
+    if (shipActor) {
+      for (const id of m.targetEntityIds || []) {
+        const entity = state.entities.get(id);
+        if (!entity || entity.alive === false || entity.type !== 'ship' || physicalRoleOf(entity)) continue;
+        const data = entity.data || (entity.data = {});
+        data.physicalRole = shipActor.role;
+        data.scanLabel = shipActor.scanLabel || shipActor.role;
+      }
+    }
     m.params = m.params || {};
     const stage = (m.params.laneStage ??= { lane: null, issued: {} });
     if (!stage.lane) {
@@ -2335,7 +2348,8 @@ export const missionObjectiveOps = {
         });
         const ent = helpers.spawnEntity(spec);
         if (!ent) continue; // denied this pass: not issued, so the next ensure retries it
-        stage.issued[key] = ent.id;
+        // Only "issued or not" is ever read: entity ids are remapped by a load.
+        stage.issued[key] = true;
         this._stampMissionTargetIdentity(ent, m, slot);
         m.targetEntityIds.push(ent.id);
       }
@@ -2344,17 +2358,17 @@ export const missionObjectiveOps = {
   },
 
   /**
-   * The rack settles through its own step (driveRackBowl). A contact only opens the strike
-   * window and wakes the pins: mass on a pin, or a ball leaving the line. Nothing completes here.
+   * The rack settles through its own step (driveRackBowl). A contact only keeps the tally
+   * current: a reported kill is a pin down, and mass striking a pin opens the strike window and
+   * wakes the wedge. Nothing completes here.
    */
   _rackBowlContact(m, on, role) {
     const tally = rackBowlTally(m);
-    const now = Number(this.state.simTime) || 0;
-    if (role === RACK_PIN_ROLE && on === 'whip') {
-      rackBowlRockOnRack(tally, now);
+    if (on === 'kill') {
+      tally.pending = (Number(tally.pending) || 0) + 1;
+    } else if (role === RACK_PIN_ROLE && on === 'whip') {
+      rackBowlRockOnRack(tally, Number(this.state.simTime) || 0);
       this._wakeRack(m);
-    } else if (on === 'throw' && (role === RACK_PIN_ROLE || role === RACK_BALL_ROLE)) {
-      rackBowlBallThrown(tally, now);
     }
     return false;
   },
@@ -3160,9 +3174,13 @@ export const missionObjectiveOps = {
 
   _onPhysicalThrow(p) {
     if (!p || p.payloadId == null) return;
+    const now = Number(this.state.simTime) || 0;
     for (let i = this.state.missions.active.length - 1; i >= 0; i--) {
       const m = this.state.missions.active[i];
       if (!m || m.status !== 'active') continue;
+      // The rack counts any mass the pilot releases, not only the iron it staged: after a sector
+      // round trip the lane's own rocks are gone, and a swung field rock is the same verb.
+      if (rackBowlOf(m)) rackBowlBallThrown(rackBowlTally(m), now);
       if (m.type === AUTHORED_SET_PIECE_TYPE) {
         const payload = this.state.entities.get(p.payloadId);
         const aim = p.aimTargetId != null ? this.state.entities.get(p.aimTargetId) : null;

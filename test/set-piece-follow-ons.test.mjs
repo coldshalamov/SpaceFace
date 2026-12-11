@@ -14,6 +14,7 @@ import {
   setPieceFollowOnOffer,
 } from '../src/data/sandboxSetPieceFollowOns.js';
 import { TETHYS_BLACK_MARKET_DISCOVERY, TETHYS_BLACK_MARKET_RUN } from '../src/data/frontierRumors.js';
+import { addCargo } from '../src/systems/cargo.js';
 import { missions } from '../src/systems/missions.js';
 
 const PIECE_IDS = AUTHORED_SET_PIECES.map((row) => row.id);
@@ -23,9 +24,10 @@ const ORIGINAL_THREE = Object.freeze({
   loud_heist: Object.freeze({ type: 'smuggling_run', title: 'Run the take to the den', reward_cr: 1400 }),
   station_door_jam: Object.freeze({ type: 'tow_recovery', title: 'Tow the dead frigate clear', reward_cr: 1200 }),
 });
-// The eight near-station pieces plus the six far-out jobs (Sker, Io Reach, the Mercenary Outpost,
-// the Expanse, Drift Market, Ash Cache) that 28d579f93dd added without a consequence of their own.
-const NEW_FOURTEEN = PIECE_IDS.filter((id) => !ORIGINAL_THREE[id]);
+// The eight near-station pieces, the six far-out jobs (Sker, Io Reach, the Mercenary Outpost,
+// the Expanse, Drift Market, Ash Cache) that 28d579f93dd added without a consequence of their
+// own, and the raider rack at Ceres Refinery.
+const NEWER_PIECES = PIECE_IDS.filter((id) => !ORIGINAL_THREE[id]);
 const FAR_OUT = Object.freeze([
   'ore_barge_tow', 'skiff_tether_rescue', 'deserter_throw', 'refinery_hopper', 'toll_gate_ram', 'liner_locker',
 ]);
@@ -110,9 +112,9 @@ function finishPiece(seed, pieceId) {
   return { h, definition, mission, next };
 }
 
-test('all seventeen authored set pieces mint a schema-valid follow-on offer', () => {
-  assert.equal(PIECE_IDS.length, 17, 'the catalog is the seventeen authored set pieces');
-  assert.equal(NEW_FOURTEEN.length, 14);
+test('all eighteen authored set pieces mint a schema-valid follow-on offer', () => {
+  assert.equal(PIECE_IDS.length, 18, 'the catalog is the eighteen authored set pieces');
+  assert.equal(NEWER_PIECES.length, 15);
   const titles = new Set();
   const minted = [];
   for (const definition of AUTHORED_SET_PIECES) {
@@ -142,7 +144,7 @@ test('all seventeen authored set pieces mint a schema-valid follow-on offer', ()
     assert.ok(!titles.has(offer.title), `${definition.id} title is its own: ${offer.title}`);
     titles.add(offer.title);
   }
-  assert.equal(minted.length, 17, '17 of 17 pieces answer (11 of 17 before the far-out jobs got theirs)');
+  assert.equal(minted.length, 18, '18 of 18 pieces answer (11 of 17 before the far-out jobs got theirs)');
 });
 
 test('the convoy, the heist and the door-jam still return their original offers', () => {
@@ -239,7 +241,7 @@ test('the new bodies are scoopable pods that hold what their contract wants', ()
   const mission = { id: 'm-body', destStationId: 'station_forge' };
   const podPieces = [
     'ace_duel', 'reef_clearance', 'ore_crusher', 'impound_break', 'wrecking_ball',
-    'ore_barge_tow', 'refinery_hopper', 'liner_locker',
+    'ore_barge_tow', 'refinery_hopper', 'liner_locker', 'rack_bowl',
   ];
   for (const pieceId of podPieces) {
     const definition = AUTHORED_SET_PIECES.find((row) => row.id === pieceId);
@@ -265,7 +267,7 @@ test('the new bodies are scoopable pods that hold what their contract wants', ()
 });
 
 test('each consequence is the kind of job its fiction says', () => {
-  const byPiece = Object.fromEntries(NEW_FOURTEEN.map((id) => {
+  const byPiece = Object.fromEntries(NEWER_PIECES.map((id) => {
     const definition = AUTHORED_SET_PIECES.find((row) => row.id === id);
     return [id, setPieceFollowOnOffer(id, parentMission(definition), 0)];
   }));
@@ -302,20 +304,24 @@ test('each consequence is the kind of job its fiction says', () => {
   assert.equal(byPiece.toll_gate_ram.type, 'tow_recovery', 'the broken gate is a hulk to clear');
   assert.ok(byPiece.toll_gate_ram.params.massU > 0);
   assert.equal(byPiece.liner_locker.type, 'salvage_retrieval', 'the next hold is open to wreckers');
+  // The broken rack leaves what it shook out of the haulers loose in the reef, at the station that posted it.
+  assert.equal(byPiece.rack_bowl.type, 'salvage_retrieval', 'the toll take is a scoop-and-carry');
+  assert.equal(byPiece.rack_bowl.stationId, 'station_ceres');
+  assert.equal(byPiece.rack_bowl.destSectorId, 'sector_ceres_belt');
   for (const id of FAR_OUT) {
     const definition = AUTHORED_SET_PIECES.find((row) => row.id === id);
     assert.equal(byPiece[id].stationId, definition.startStationId, `${id} follows at the station that posted it`);
     assert.equal(definition.startStationId, definition.destStationId, `${id} is worked at one far station`);
   }
-  // Fourteen different board lines, each naming a different deed.
-  assert.equal(new Set(NEW_FOURTEEN.map((id) => byPiece[id].summary)).size, 14);
-  assert.equal(new Set(NEW_FOURTEEN.map((id) => byPiece[id].brief)).size, 14);
-  assert.equal(new Set(NEW_FOURTEEN.map((id) => byPiece[id].title)).size, 14);
+  // Fifteen different board lines, each naming a different deed.
+  assert.equal(new Set(NEWER_PIECES.map((id) => byPiece[id].summary)).size, 15);
+  assert.equal(new Set(NEWER_PIECES.map((id) => byPiece[id].brief)).size, 15);
+  assert.equal(new Set(NEWER_PIECES.map((id) => byPiece[id].title)).size, 15);
 });
 
 test('every new follow-on runs end to end on seed 4242: its pressure spawns on arrival and the dock settles it', () => {
-  const salvageLike = ['ace_duel', 'reef_clearance', 'wrecking_ball', 'liner_locker'];
-  for (const pieceId of NEW_FOURTEEN) {
+  const salvageLike = ['ace_duel', 'reef_clearance', 'wrecking_ball', 'liner_locker', 'rack_bowl'];
+  for (const pieceId of NEWER_PIECES) {
     const { h, definition, next } = finishPiece(4242, pieceId);
     const lines = [...h.said.filter((line) => line.channel === 'news'), ...h.toasts
       .filter((line) => line.source === SET_PIECE_FOLLOW_ON_SOURCE)];
@@ -354,7 +360,10 @@ test('every new follow-on runs end to end on seed 4242: its pressure spawns on a
     if (['salvage_retrieval', 'cargo_delivery', 'smuggling_run'].includes(next.type)) {
       h.missionsSys._onDockedObjectives(next.destStationId);
       assert.equal(live.status, 'active', `${pieceId} does not settle with an empty hold`);
-      h.state.player.cargo.items[next.params.cmdtyId] = next.params.qty;
+      // Through the cargo writer, the way a scooped lot reaches the hold: delivery reads the
+      // hold's own ledger, and a row written straight into `items` is "not carrying" it.
+      assert.equal(addCargo(h.state, next.params.cmdtyId, next.params.qty), next.params.qty,
+        `${pieceId} the hold takes the cargo`);
       h.missionsSys._onDockedObjectives(next.destStationId);
       assert.equal(live.status, 'completed', `${pieceId} settles at ${next.destStationId}`);
       assert.equal(h.state.missions.active.some((row) => row && row.id === live.id), false);
@@ -365,7 +374,7 @@ test('every new follow-on runs end to end on seed 4242: its pressure spawns on a
 });
 
 test('a board refresh keeps every new follow-on until its epoch lifetime ends', () => {
-  for (const pieceId of NEW_FOURTEEN) {
+  for (const pieceId of NEWER_PIECES) {
     const { h, next } = finishPiece(4242, pieceId);
     const stationId = next.stationId;
     const epoch = h.missionsSys._epoch();

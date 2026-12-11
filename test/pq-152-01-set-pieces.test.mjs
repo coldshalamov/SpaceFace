@@ -1,4 +1,5 @@
-// PQ-152.01 — the authored set pieces on the route (eleven, plus six far-out pieces). Seed 15210.
+// PQ-152.01 — the authored set pieces on the route (eleven, six far-out pieces, and the staged
+// raider rack at Ceres Refinery). Seed 15210.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -26,6 +27,8 @@ const ROUTE_STATIONS = Object.freeze([
   'station_smuggler',
   'station_coalition',
   'station_tethys',
+  // The staged raider rack.
+  'station_ceres',
   // The far-out pieces: Io Reach, Charon Expanse, Sker Haven, Ashfall Reach and Pallas Drift.
   'station_reach',
   'station_io_merc',
@@ -373,13 +376,35 @@ const DRIVES = Object.freeze({
       });
     },
   },
+  // The rack settles from its own step, and a pin is down when its kill is reported, never when
+  // it is missing. test/rack-bowl.test.mjs holds the rack's own rows.
+  rack_bowl: {
+    bowl_the_rack(h, mission) {
+      for (const pin of targetsByRole(h, mission, 'rack_raider')) {
+        h.sim.bus.emit('tether:whipImpact', {
+          victimId: pin.id, targetId: h.player.id, rating: 'solid', relSpeed: 80,
+        });
+        pin.alive = false;
+        h.sim.bus.emit('entity:killed', { id: pin.id, killerId: h.player.id, type: 'ship' });
+      }
+      h.missionsSys.update(1 / 60, h.state);
+    },
+    cut_down_the_rack(h, mission) {
+      for (const pin of targetsByRole(h, mission, 'rack_raider')) {
+        pin.alive = false;
+        h.sim.bus.emit('entity:killed', { id: pin.id, killerId: h.player.id, type: 'ship' });
+      }
+      h.missionsSys.update(1 / 60, h.state);
+    },
+  },
 });
 
-test('PQ-152.01 catalog is seventeen physical headlines with two solutions', () => {
+test('PQ-152.01 catalog is eighteen physical headlines with two solutions', () => {
   const validation = validateAuthoredSetPieceCatalog();
   assert.equal(validation.ok, true, validation.errors.join('; '));
-  // Eleven near the core, plus six that give the outer sectors a physical job of their own.
-  assert.equal(AUTHORED_SET_PIECES.length, 17);
+  // Eleven near the core, six that give the outer sectors a physical job of their own, and the
+  // staged raider rack at Ceres Refinery.
+  assert.equal(AUTHORED_SET_PIECES.length, 18);
   // The seventh chain (choir_vigil, 9487e2390) landed without re-pinning this row.
   assert.equal(SET_PIECE_MISSIONS.length, 7, 'SP1 chains stay seven');
   for (const row of AUTHORED_SET_PIECES) {
@@ -401,7 +426,7 @@ test('PQ-152.01 catalog is seventeen physical headlines with two solutions', () 
   assert.equal(OFFER_MIX.contracts_hub.demolition, 0);
 });
 
-test('PQ-152.01 seed 15210 posts all seventeen authored set pieces on the route', () => {
+test('PQ-152.01 seed 15210 posts all eighteen authored set pieces on the route', () => {
   const found = scanBoards(SEED);
   const helios = boot(SEED);
   const heliosBoard = helios.missionsSys.ensureBoard('station_helios');

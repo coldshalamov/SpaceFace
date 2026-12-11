@@ -210,6 +210,16 @@ const AFTERMATH = Object.freeze({
     params: Object.freeze({ cmdtyId: 'cmdty_medical', qty: 3, fValue: 1, taskTime: 30 }),
     pod: Object.freeze({ scanLabel: 'LINER HOLD', radius: 6, mass: 24, hull: 36 }),
   }),
+  rack_bowl: Object.freeze({
+    type: 'salvage_retrieval',
+    title: "Strip the rack's toll take",
+    brief: 'The rack is down and the credits it shook out of the haulers are loose in the reef. Other crews saw it scatter. Get there first.',
+    summary: 'The broken rack scattered its toll take.',
+    reward_cr: 1050,
+    distance: 600,
+    params: Object.freeze({ cmdtyId: 'cmdty_stolen_goods', qty: 3, fValue: 1, taskTime: 30 }),
+    pod: Object.freeze({ scanLabel: 'TOLL TAKE', radius: 6, mass: 24, hull: 36 }),
+  }),
 });
 
 /** True for 47-A story work: it ends in its story, never in a sandbox follow-on. */

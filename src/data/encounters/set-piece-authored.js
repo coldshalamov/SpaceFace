@@ -363,6 +363,11 @@ export const AUTHORED_SET_PIECE_ENCOUNTERS = Object.freeze({
         // light hull on contact, but only along the contact normal: the ball itself has to reach
         // every pin, near head-on, so the pairs sit tight enough that a straight ball down the
         // middle meets all five. Shields are cold while they park. `held`: guns cold until touched.
+        // A released rock stays the pilot's for four seconds; past that its contacts are uncaused
+        // bumps (at most 15% of a hull). So a slow lob from the ball rack only bruises the back
+        // rows, and the strike is a rock carried to about a hundred units out and slung at the
+        // game's own solid speed (55) or better — measured in the native backend,
+        // test/rack-bowl.test.mjs.
         role: 'rack_raider', kind: 'ship', scanLabel: 'RACK RAIDER',
         count: 5, archetype: 'wasp_swarmer', hostile: true, held: true, shield: 0,
         stagingByIndex: Object.freeze([
