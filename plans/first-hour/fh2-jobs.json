@@ -16045,5 +16045,52 @@
     "dependsOn": [],
     "budgetMin": 25,
     "risk": 1
+  },
+  {
+    "id": "fh2-engine-sim-55c",
+    "title": "The dense batched AI sensor path reads the shared step grid",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.55c-dense-sensor-batch.md",
+    "lane": "sim",
+    "seat": "deepseek",
+    "files": [
+      "src/systems/aiPorts.js",
+      "test/ai-sensor-cloak-edge.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-55b"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 2,
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6d"
+  },
+  {
+    "area": "engine-render",
+    "side": "backend",
+    "lane": "render",
+    "seat": "sonnet",
+    "wave": 3,
+    "playerValue": 5,
+    "id": "fh2-wire-veil-compile",
+    "title": "Opening veil really compiles the producer-subject programs (the veil-compile tag landed only a brief)",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-wire-veil-compile.md",
+    "files": [
+      "src/render/pipelineReadiness.js",
+      "src/render/contentManifest.js",
+      "src/render/programCanon.js",
+      "test/render-program-trace.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-program-table-live-veil"
+    ],
+    "budgetMin": 60,
+    "risk": 3,
+    "perfStage": 4
   }
 ]
