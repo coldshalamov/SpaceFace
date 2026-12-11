@@ -186,12 +186,65 @@ const SLOT_LABEL = { weapon: 'Weapon', shield: 'Shield', engine: 'Drive', cargo:
 
 const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
 
+// fh2 first buy — one "Start here" tag on the cheapest affordable Line head (the Coupler the
+// first-purchase job priced for Helios), only while the pilot owns no Line head and no power
+// rank. Ownership is read where the Shipworks rows read it: fitted fittings on any owned hull
+// plus the hold (moduleInventory), beside the pilot's fitted primitive ranks. Buying the head
+// (or a rank-one power rig, or spending a pilot rank) is what puts a module in one of those
+// seats — so the tag disappears with that first purchase, no extra flag to clear.
+export function playerOwnsLineHeadOrPowerRank(player) {
+  const fittedRanks = player && player.pilot && player.pilot.fitted;
+  if (fittedRanks && typeof fittedRanks === 'object'
+    && Object.values(fittedRanks).some((rank) => Number(rank) > 0)) return true;
+  const ownedDefIds = new Set();
+  for (const ship of (player && player.ownedShips) || []) {
+    for (const id of (ship && ship.fittings) || []) if (id) ownedDefIds.add(id);
+  }
+  for (const item of (player && player.moduleInventory) || []) {
+    if (item && item.defId) ownedDefIds.add(item.defId);
+  }
+  for (const id of ownedDefIds) {
+    const d = FITTABLE_BY_ID.get(id);
+    if (!d) continue;
+    if ((d.mods && (d.mods.lineHeadId || d.mods.masslineHeadId))
+      || d.attackTraits || d.attackTraitRank) return true;
+  }
+  return false;
+}
+
+/**
+ * The single row that wears the tag: among the rows the chooser is actually showing
+ * (`candidates` carry each row's live describeOutfittingPurchase), the cheapest Line head
+ * (`mods.lineHeadId`) the pilot can buy right now. Null once any head or power rank is owned,
+ * or when no shown head is buyable at the wallet's size.
+ */
+export function firstBuyLineHeadDefId(player, candidates = []) {
+  if (!player || playerOwnsLineHeadOrPowerRank(player)) return null;
+  let best = null;
+  for (const candidate of candidates || []) {
+    const d = candidate && (candidate.d || candidate.def);
+    const purchase = candidate && candidate.purchase;
+    if (!d || !d.id || d.purchasable === false) continue;
+    if (!d.mods || !d.mods.lineHeadId) continue;
+    if (!purchase || purchase.disabled || (purchase.state !== 'fit' && purchase.state !== 'inventory')) continue;
+    const price = Math.max(0, Number(purchase.price) || 0);
+    if (!best || price < best.price || (price === best.price && d.id < best.id)) best = { id: d.id, price };
+  }
+  return best ? best.id : null;
+}
+
 // X-03 — the named module wears its chip. The onboarding voice stamps hints.fitOfferDefId when it
 // speaks "Your credits cover the yard's X"; the yard row for that id carries one chip in the
 // metrics line (the one sub-line a collapsed row shows; appended so the lead metric stays the hero) until the purchase clears the key.
-export function fitOfferChipHtml(d, hints, purchase, equipped, credits) {
-  if (!d || !hints || hints.fitOfferDefId !== d.id) return '';
-  if (equipped) return '';
+// `firstBuyDefId` (fh2 first buy, above) takes the same single chip slot: one row, one chip, and
+// the first-purchase guidance wins when the voice named that same row.
+export function fitOfferChipHtml(d, hints, purchase, equipped, credits, firstBuyDefId = null) {
+  if (!d || equipped) return '';
+  if (firstBuyDefId && d.id === firstBuyDefId && purchase
+    && (purchase.state === 'fit' || purchase.state === 'inventory')) {
+    return '<span class="sx-modrow__chip is-first-buy">Start here</span>';
+  }
+  if (!hints || hints.fitOfferDefId !== d.id) return '';
   const state = purchase && purchase.state;
   if (state === 'funding') {
     const shortfall = Math.max(0, (purchase.price | 0) - (Number(credits) || 0));
@@ -4415,6 +4468,14 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         .map((r) => ({ row: { ...r, mountBlock: true } })));
     const holdList = intentGroupedHtml(holdRows, (entry) => holdRowHtml(entry.row));
 
+    // fh2 first buy: price every shown row once, then pick the one row that wears "Start here"
+    // (the cheapest buyable Line head, only while no head or power rank is owned).
+    const purchaseByDefId = new Map(compat.map((d) => [d.id, describeOutfittingPurchase(
+      d, ctx.state.player || {}, slots, fittings, def,
+      { stationId: shopStationId, factions: ctx.state.factions, state: ctx.state },
+    )]));
+    const firstBuyDefId = firstBuyLineHeadDefId(ctx.state.player || {},
+      compat.map((d) => ({ d, purchase: purchaseByDefId.get(d.id) })));
     const list = intentGroupedHtml(compat, (d) => {
       const headConflict = findMasslineHeadConflict(fittings, slotIndex, d);
       const equipped = d.id === fittedId;
@@ -4429,7 +4490,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         : null;
       const fittedDef = fittedId ? FITTABLE_BY_ID.get(fittedId) : null;
       const chips = sheetDeltaChipsHtml(liveSheet, def, fittings, slotIndex, d);
-      const purchase = describeOutfittingPurchase(d, ctx.state.player || {}, slots, fittings, def, { stationId: shopStationId, factions: ctx.state.factions, state: ctx.state });
+      const purchase = purchaseByDefId.get(d.id);
       const selectedFittings = fittings.slice();
       selectedFittings[slotIndex] = d.id;
       const selectedBudgetBlocker = outfitBudgetBlocker(def, selectedFittings);
@@ -4473,7 +4534,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         `<li class="k-row sx-modrow${equipped ? ' is-eq' : ''}${purchase.disabled || headConflict ? ' is-locked' : ''}" ${headConflict ? '' : `data-preview-module="${escapeHtml(d.id)}" data-preview-slot="${slotIndex}"`} tabindex="0">` +
           `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${equippedIconHtml}<span class="sx-modrow__name">${entitySpanHtml('module:' + d.id, escapeHtml(facts ? facts.name : d.name))}</span></span>` +
             `<span class="k-row__sub sx-modrow__role">${metaFallback} · ${escapeHtml(facts ? facts.sentence : '')}${facts && facts.weaponFigures && facts.weaponFigures.summary ? ` · ${escapeHtml(facts.weaponFigures.summary)}` : ''}</span>` +
-            `<span class="k-row__sub sx-modrow__metrics">${chips}${fitOfferChipHtml(d, ctx.state.player && ctx.state.player.hints, purchase, equipped, ctx.state.player && ctx.state.player.credits)}</span>` +
+            `<span class="k-row__sub sx-modrow__metrics">${chips}${fitOfferChipHtml(d, ctx.state.player && ctx.state.player.hints, purchase, equipped, ctx.state.player && ctx.state.player.credits, firstBuyDefId)}</span>` +
             `<span class="k-row__sub sx-modrow__meta">${equippedInstText ? `<span class="sx-modrow__instance">This unit: ${escapeHtml(equippedInstText)}</span> ` : ''}${riskChips ? `<span class="sx-modrow__chips">${riskChips}</span>` : ''}</span>` +
             `<span class="k-row__sub k-38 sx-modrow__role">${escapeHtml(actionDetailFull)}</span>` +
             (advice ? `<span class="k-row__sub sx-modrow__role sx-modrow__advice">${escapeHtml(advice)}</span>` : '') + `</span>` +

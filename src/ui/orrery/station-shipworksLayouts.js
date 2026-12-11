@@ -38,6 +38,10 @@ ${W} .sx-sw-row:is(:hover, :focus-visible) .k-row__name { color:rgb(255 250 240)
 ${W} .sx-sw-row:active::before {
   background:var(--dp-hand, #f2b950) !important; box-shadow:0 0 8px rgb(242 185 80 / .55) !important;
 }
+/* fh2 first buy: the one row a new pilot can afford wears a quiet "Start here" tag in the
+   metrics line — 12px, hand-lit bone-amber, no animation (the shared sheet owns the chip's
+   shape; the dock host owns this emphasis) */
+${W} .sx-modrow__chip.is-first-buy { font-size:12px !important; line-height:1.15; letter-spacing:.1em; color:var(--dp-hand, #f2b950) !important; animation:none !important; }
 
 `;
 
