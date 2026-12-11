@@ -1691,6 +1691,21 @@ function entityContacts(state, self, range, confidenceScale, helpers = null, att
     // ghost; hazards, pickups and rounds can never cloak, so they never eat a ledger row.
     if (cloakLive && kind === ContactKind.SHIP) noteCloakTrackSeen(state, self, other, confidence, cloakNow);
   }
+  // The spatial footprint can no longer contain a ship that has moved away. Its
+  // established fix still fades even after the live hull leaves the broad phase.
+  const tracks = cloakLive && state.massline2?.cloakTracks?.get(self.id);
+  if (tracks) {
+    for (const [targetId, track] of tracks) {
+      if (track.lost) continue;
+      const other = getEntity(state, targetId);
+      if (!other || !other.alive || candidates.includes(other)
+        || !hasActiveCloakRuntime(state, other) || !cloakHidesEntityFrom(state, self, other)) continue;
+      const kind = contactKindFor(other);
+      if (!kind) continue;
+      const dispatched = emitCloakFadeContact(state, self, other, kind, cloakNow, attachmentIndex, freeze, out, records, cacheOwner);
+      if (dispatched && dressingBatch) dressingBatch.ready = false;
+    }
+  }
   // The Crucible pilot is the cohort's broadcast objective. Track that one ship beyond
   // ordinary sensor range so boosting creates a chase, not abandoned enemies. Cloaking
   // still breaks the lock; weapon range and the final firing authority stay unchanged.

@@ -567,7 +567,7 @@ test('non-ship contacts never seed fade-ledger rows', () => {
 });
 
 
-// Dense broad phases may share a conservative superset, including far cloaked hulls.
+// Dense batches use the real step grid, including when tracked hulls leave its footprint.
 function sharedSensorWorld(world) {
   const observer = { ...world.hunter, id: 4, pos: { x: 820, z: 20 }, data: { ai: {}, weapons: [], combat: {} } };
   world.state.entities.set(observer.id, observer); world.state.entityList.push(observer);
@@ -576,13 +576,6 @@ function sharedSensorWorld(world) {
     world.state.entities.set(id, hazard); world.state.entityList.push(hazard);
   }
   world.state.entityIndex.collidables = world.state.entityList;
-  world.state.spatialHash = {
-    queryRadius() { return [...world.state.entityList]; },
-    queryRadiusBatch(requests) {
-      const shared = [...world.state.entityList];
-      for (const request of requests) request.out = shared;
-    },
-  };
   return [world.hunter.id, observer.id];
 }
 
