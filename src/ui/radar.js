@@ -2542,6 +2542,7 @@ export function createRadar(ctx) {
         document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1'));
       const { namedPort, market, wreck, visibleHostiles, edgeBearing, target } = minimap.paint({
         player,
+        state,
         range,
         gunRange: gunRangeForEntity(player),
         lineReach: lineReachForEntity(state, player),

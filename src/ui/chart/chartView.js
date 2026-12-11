@@ -94,7 +94,7 @@ export class ChartView {
    * camera viewport {x,y,width,height} in CSS pixels (the chart screen's
    * clear-field-centred viewport). Returns draw stats.
    */
-  draw(g, { model, camera, viewport, layers = {}, factionNameOf = null, selectedId = null, isSectorCharted = null, terrainKey = '' } = {}) {
+  draw(g, { model, camera, viewport, layers = {}, factionNameOf = null, selectedId = null, isSectorCharted = null, terrainKey = '', liveMarks = true, rangeRings = true } = {}) {
     const stats = { tilesDrawn: 0, tilesBaked: 0, liveMarks: 0, bands: {} };
     this.stats = stats;
     if (!g || !model || !camera || !viewport || !(viewport.width > 0) || !(viewport.height > 0)) return stats;
@@ -136,7 +136,7 @@ export class ChartView {
     }
 
     // Live marks: only the local band carries moving things.
-    if (weights.local > 0.02) {
+    if (liveMarks && weights.local > 0.02) {
       stats.liveMarks += this._drawLiveMarks(g, model, weights.local, project, viewport, selectedId);
     }
 
@@ -148,7 +148,7 @@ export class ChartView {
 
     // Ticked range rings about the focus: live, because they turn with zoom.
     const focusPx = project(cam.focusGlobal.x, cam.focusGlobal.z);
-    drawTickedRings(g, {
+    if (rangeRings) drawTickedRings(g, {
       cx: focusPx.x, cy: focusPx.y, pxPerWU, spanWU: cam.spanWU,
       turn: cam.current.logSpan, alpha: 0.35 + 0.65 * weights.local,
     });

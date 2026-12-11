@@ -3,8 +3,10 @@ import { canvasFont } from '../canvasFonts.js';
 import { hudCanvasTextPx, RADAR_NAMES_MIN_BOX_PX } from '../hudSize.js';
 import { formatDistance } from '../units.js';
 import { ENEMY_KIND_WORD_BY_ID } from '../../data/enemies.js';
-import { drawTradeHubPlan, tradeHubPlan } from './harborPlan.js';
-import { createRockFieldPainter, isRockRecord } from './rockFieldRegion.js';
+import { isRockRecord } from './rockFieldRegion.js';
+import { ChartWorldModel } from '../chart/chartWorldModel.js';
+import { ChartView } from '../chart/chartView.js';
+import { createChartMinimap } from '../chart/chartMinimap.js';
 // The hologram's ink and its painters are shared with the chart's console (holoField.js): one system.
 import {
   COLOR_WALL_STROKE, COLOR_WALL_FILL, COLOR_ROCK_MONOLITH_STROKE, COLOR_ROCK_MONOLITH_FILL,
@@ -618,7 +620,11 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
   let height = 204;
   let projection = null;
   let pickedCourses = [];
-  const footprints = new WeakMap();
+  const chartModel = new ChartWorldModel();
+  const chartView = new ChartView();
+  const chartMinimap = createChartMinimap({ model: chartModel, view: chartView });
+  let chartRefreshAt = -Infinity;
+  let chartSector = null;
   const occupiedRects = [];
   // The cluster-count boxes drawn this frame: label placement treats them as obstacles so a name
   // never prints over a count (pooled objects, no per-frame allocation).
@@ -935,6 +941,8 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
     paintWellAndSweepSprites();
     staticKey = '';
     roomBaseKey = '';
+    chartSector = null;
+    chartRefreshAt = -Infinity;
     roomAnchorX = NaN;
     roomAnchorZ = NaN;
     roomScale = NaN;
@@ -1120,7 +1128,6 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
     g.restore();
   }
 
-  const rockFields = createRockFieldPainter(doc);
   const liveRockScratch = [];
   const hostileOrderScratch = [];
   const hostileCellScratch = new Map();
@@ -1231,7 +1238,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
   }
 
   function paintRoomLayer({
-    project, scale, rotation, rocks, roomWalls, staticHazards, infrastructure, harbor, plan,
+    project, scale, rotation, rocks, roomWalls,
   }) {
     const g = roomCtx;
     if (!g) return;
@@ -1240,80 +1247,13 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
     g.clearRect(0, 0, rw, rh);
     g.save();
 
-    // 1. Static sector hazards (nebula, radiation, furnace intake) — soft radial gradient disc + crisp thin edge
-    if (Array.isArray(staticHazards)) {
-      for (let i = 0; i < staticHazards.length; i += 1) {
-        const hz = staticHazards[i];
-        if (!hz || !hz.center || !(hz.radius > 0)) continue;
-        const at = project(hz.center.x, hz.center.z);
-        const rPx = Math.max(5, hz.radius * scale);
-        if (at.x + rPx < -10 || at.x - rPx > rw + 10 || at.y + rPx < -10 || at.y - rPx > rh + 10) continue;
-        const isThermal = hz.type === 'radiation' || hz.type === 'furnace';
-        drawSoftDisc(g, at.x, at.y, rPx, isThermal ? {
-          center: 'rgba(255, 114, 72, 0.24)',
-          mid: 'rgba(255, 96, 58, 0.11)',
-          edge: 'rgba(255, 122, 80, 0.18)',
-          stroke: 'rgba(255, 132, 88, 0.56)',
-          lineWidth: 1.0,
-        } : {
-          center: 'rgba(154, 192, 222, 0.18)',
-          mid: 'rgba(142, 178, 210, 0.08)',
-          edge: 'rgba(160, 198, 226, 0.14)',
-          stroke: 'rgba(164, 202, 228, 0.34)',
-          lineWidth: 1.0,
-        });
-      }
-    }
-
-    // 2. Rock fields: the region the rocks occupy, drawn as one soft stippled area with a quiet
-    // contour (the outer outline of the union of a disc around every rock). Individual rocks are
-    // drawn live each frame on top (they are ammunition and move); this cached layer is the field.
+    // Keep a nearby set of moving rocks for their live position and velocity tails.
     roomRockRefs.length = 0;
-    if (Array.isArray(rocks) && rocks.length > 0) {
-      rockFields.paint(g, rocks, project, scale, rw, rh, { dpr });
-      // The rocks near enough to be drawn live until the next rebuild (room bounds plus a margin),
-      // so the per-draw pass re-projects these few instead of walking every rock in the sector.
+    for (const rock of rocks) {
+      if (!isRockRecord(rock)) continue;
+      const at = project(rock.pos.x, rock.pos.z);
       const m = ROOM_SCROLL_PAD;
-      for (let i = 0; i < rocks.length; i += 1) {
-        const rock = rocks[i];
-        if (!isRockRecord(rock)) continue;
-        const at = project(rock.pos.x, rock.pos.z);
-        if (at.x < -m || at.y < -m || at.x > rw + m || at.y > rh + m) continue;
-        roomRockRefs.push(rock);
-      }
-    }
-
-    // 3. Trade hub architectural plan + station collision footprints (crisp lines)
-    if (plan) drawTradeHubPlan(g, plan, project(plan.center.x, plan.center.z), scale, rotation);
-    if (Array.isArray(infrastructure)) {
-      for (let i = 0; i < infrastructure.length; i += 1) {
-        const mark = infrastructure[i];
-        const entity = mark && mark.entity;
-        if (!entity || !entity.pos || mark.offRange) continue;
-        if (entity === harbor && plan) continue;
-        const at = project(entity.pos.x, entity.pos.z);
-        if (at.x < -50 || at.x > rw + 50 || at.y < -50 || at.y > rh + 50) continue;
-        let saved = footprints.get(entity);
-        if (!saved || saved.x !== entity.pos.x || saved.z !== entity.pos.z || saved.rot !== entity.rot) {
-          const manifest = resolveCollisionProxyManifest(entity);
-          saved = {
-            x: entity.pos.x,
-            z: entity.pos.z,
-            rot: entity.rot,
-            manifest,
-            primitives: manifest ? proxyWorldPrimitives(entity, manifest) : [],
-          };
-          footprints.set(entity, saved);
-        }
-        if (saved.primitives.length) {
-          const physicalSize = saved.primitives.reduce((max, p) => {
-            const px = p.x ?? p.bx;
-            const pz = p.z ?? p.bz;
-            return Math.max(max, Math.hypot(px - entity.pos.x, pz - entity.pos.z) + (p.r ?? Math.hypot(p.hx, p.hz)));
-          }, 0) * scale;
-          if (physicalSize >= 6) traceFootprint(g, saved.primitives, project, scale, rotation);
-        }
-      }
+      if (at.x >= -m && at.y >= -m && at.x <= rw + m && at.y <= rh + m) roomRockRefs.push(rock);
     }
 
     // 4. Solid arena walls / reflective bank plates / gates (crisp architectural lines)
@@ -1366,6 +1306,8 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
     contactsSeeded = false;
     staticKey = '';
     roomBaseKey = '';
+    chartSector = null;
+    chartRefreshAt = -Infinity;
     roomAnchorX = NaN;
     roomAnchorZ = NaN;
     roomScale = NaN;
@@ -1375,6 +1317,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
 
   function paint({
     player,
+    state = null,
     range,
     gunRange = 0,
     lineReach = 0,
@@ -1411,7 +1354,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
     syncTextScale();
     const cut = chamferSize(width);
 
-    // Docking approach zoom only in calm Adventure flight when approaching a targeted dock
+    // Resolve the selected station berth for the objective cue.
     const objectiveStationId = objective?.cueOwner?.stationId;
     const targetStation = !isSwarm && objectiveStationId
       ? infrastructure.find((mark) => mark.entity?.data?.stationId === objectiveStationId && !mark.gate)?.entity
@@ -1422,25 +1365,6 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
     const fix = targetDock || (blind && (owner?.targetEntityId != null || owner?.stable || owner?.presentationEntityId != null)
       ? owner.pos : objective?.waypointPos);
     const target = Number.isFinite(fix?.x) && Number.isFinite(fix?.z) ? fix : null;
-
-    let harbor = null;
-    let harborDistSq = Infinity;
-    if (!isSwarm) {
-      for (let i = 0; i < infrastructure.length; i += 1) {
-        const mark = infrastructure[i];
-        if (!mark || mark.gate || mark.offRange || mark.entity?.data?.roomOwner) continue;
-        if (mark.distanceSq < harborDistSq) {
-          harbor = mark.entity;
-          harborDistSq = mark.distanceSq;
-        }
-      }
-    }
-
-    const dockingDistance = targetDock ? distance2d(player.pos, targetDock) : Infinity;
-    const approachRange = Math.min(range * 0.30, 820);
-    const approach = !isSwarm && targetDock ? clamp((approachRange - dockingDistance) / 280, 0, 1) : 0;
-    const harborNear = harbor && Math.sqrt(harborDistSq) < Math.min(range * 0.24, 580);
-    const plan = harbor && (approach > 0 || harborNear) ? tradeHubPlan(harbor) : null;
 
     // North-up keeps bearing reading instantaneous in both Adventure and Swarm
     const rotation = 0;
@@ -1468,11 +1392,9 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
 
     // 2. Oversized world-anchored scrolling & softly-scalable Room Layer.
     // Rebuilt only on sector/geometry change, >10% zoom shift, or flying past the ±42px scroll pad.
-    // The rock FIELD (a soft region) follows rock motion lazily: a changed field version refreshes it
-    // at most every ROOM_FIELD_REFRESH_MS. Individual rocks are drawn live, so a thrown rock is never
-    // shown where it used to be.
+    // Refresh the nearby moving-rock references as the asteroid field changes.
     const wallSig = roomWalls.length ? `${roomWalls.length}:${Math.round(roomWalls[0]?.pos?.x || 0)}:${Math.round(roomWalls[0]?.pos?.z || 0)}` : '0';
-    const nextRoomBaseKey = `${width}|${height}|${dpr}|${sectorId}|${wallSig}|${staticHazards.length}|${plan ? 1 : 0}`;
+    const nextRoomBaseKey = `${width}|${height}|${dpr}|${sectorId}|${wallSig}|${staticHazards.length}`;
     const fieldStale = asteroidVersion !== roomFieldVersion && !(nowMs - roomFieldAtMs < ROOM_FIELD_REFRESH_MS && nowMs >= roomFieldAtMs);
     const zoomRatio = Number.isFinite(roomScale) && roomScale > 0 ? scale / roomScale : Infinity;
     const driftPx = Number.isFinite(roomAnchorX) ? Math.abs((originX - roomAnchorX) * scale) : Infinity;
@@ -1490,13 +1412,24 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
         x: roomCx - (x - roomAnchorX) * roomScale,
         y: roomCy - (z - roomAnchorZ) * roomScale,
       });
-      paintRoomLayer({ project: roomProject, scale: roomScale, rotation, rocks, roomWalls, staticHazards, infrastructure, harbor, plan });
+      paintRoomLayer({ project: roomProject, scale: roomScale, rotation, rocks, roomWalls });
       roomBaseKey = nextRoomBaseKey;
       roomRebuilds += 1;
     }
 
-    // Blit cached static layer, then clip to chamfer once for scrolling room + dynamic layers
+    // Refresh the chart's world projection periodically; live contacts remain on the tactical layer.
+    if (state && (sectorId !== chartSector || nowMs < chartRefreshAt || nowMs - chartRefreshAt >= ROOM_FIELD_REFRESH_MS)) {
+      chartModel.refresh(state);
+      chartSector = sectorId;
+      chartRefreshAt = nowMs;
+    }
     ctx.clearRect(0, 0, width, height);
+    ctx.save();
+    defineChamferPath(ctx, width, height, 1.5, cut);
+    ctx.clip();
+    chartMinimap.draw(ctx, { pose: player, sizePx: { width, height }, spanWU: Math.min(width, height) / scale });
+    ctx.restore();
+    // The cached range rings and labels sit above the chart ground.
     if (staticCtx) {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1726,14 +1659,6 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
       const at = project(entity.pos.x, entity.pos.z);
       const distW = Math.sqrt(mark.distanceSq || 0);
       if (pointInsideChamfer(at.x, at.y, width, height, 11, cut)) {
-        const fresh = sweepFreshness(at.x, at.y);
-        const entry = contactEntryMotion(entity.id, nowMs, reducedMotion);
-        drawRoleGlyph(ctx, role, 'infra', at.x, at.y, 0, {
-          color,
-          scale: entry.scaleMul,
-          alpha: (0.80 + 0.20 * fresh) * entry.alphaMul,
-          selected: entity.id === targetId,
-        });
         registerHoverable(entity, role, at.x, at.y, color, distW);
         if (!namedPort) namedPort = entity.data?.name || entity.name || (mark.gate ? 'Gate' : 'Station');
         if (entity.data?.services?.includes('trade')) market = true;
