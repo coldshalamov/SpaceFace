@@ -372,6 +372,7 @@ export const save = {
     this._restoring = false;           // guards autosave re-entrancy during load / boot enterSector
     this._pendingRunTransition = null; // latest load/new-game request queued by restore event re-entry
     this._pendingRunTransitionSuperseded = null;
+    this._newerWriteNotices = new Set();
     this._lastAutosaveAt = -Infinity;  // wall-clock ms of last successful autosave (first is eligible)
     this._lastAutosavePlaytime = 0;    // meta.playtimeS at last interval autosave
     this._lastUnloadHomePlaytimeS = null; // playtimeS anchor of the last unload-home push (null = unanchored)
@@ -2622,6 +2623,10 @@ export const save = {
       catch (err) { return { ok: false, reason: 'read_failed', bytes: json.length, stringifyMs, storageMs, indexMs }; }
     }
 
+    if (newerSaveCard(slot, previousRaw)) {
+      return { ok: false, reason: 'newer_version', bytes: json.length, stringifyMs, storageMs, indexMs };
+    }
+
     // Refuse to destroy the last known-good generation when storage cannot preserve it. A corrupt
     // primary is never rotated over an existing good recovery copy. The verify consults the
     // caller-supplied verdict and the proven-envelope cache before paying a whole-ledger sync
@@ -3088,6 +3093,10 @@ export const save = {
   // handler sees the settled result rather than a stale pending row.
   _emitSaveTimingError(timing, options) {
     this._noteWriteOutcome(timing && timing.slot, timing, options);
+    if (timing?.failure === 'newer_version') {
+      if (this._newerWriteNotices.has(timing.slot)) return;
+      this._newerWriteNotices.add(timing.slot);
+    }
     if (this.bus && typeof this.bus.emit === 'function') this.bus.emit('save:error', timing);
   },
 
@@ -5468,6 +5477,9 @@ export const save = {
     const started = workNowMs();
     try { tx.previousRaw = localStorage.getItem(LS_PREFIX + AUTOSAVE_SLOT); }
     catch (error) { return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'read_failed' }); }
+    if (newerSaveCard(AUTOSAVE_SLOT, tx.previousRaw)) {
+      return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'newer_version' });
+    }
     const readMs = workNowMs() - started;
     tx.readbackMs += readMs;
     this._pushAutosaveSlice(tx, 'storage_read_previous', readMs);
