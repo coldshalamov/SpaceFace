@@ -1,3 +1,4 @@
+import { applyCounterplayPhysical } from '../ai/counterplay/adapterPatch.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { isSlateCore, snapshotSlateCore, restoreSlateCore, retireSlateCore, parkSlateCore, materializeSlateAftermath, validSlateAftermath } from '../missions/slateCoreWorksite.js';
 import { isWeighingOperation, weighingEvidence, WEIGHING_OPENING } from '../missions/weighingWorksite.js';
@@ -2097,10 +2098,6 @@ export const missionStoryOps = {
     const towing = sample && tether?.active && tether.targetId === sample.id;
     const legacyCargo = Number(this.state.player?.cargo?.items?.[CONTRACT_47A_SAMPLE_ID]) > 0;
     if (!towing && !legacyCargo) return false;
-    if (this._blackLineEscortId != null) {
-      this.helpers?.removeEntity?.(this._blackLineEscortId);
-      this._blackLineEscortId = null;
-    }
     const status = getBeatStepStatus(this.state, 0);
     let mineDone = !!(status && (status.steps || []).some((s) => s.id === 'mine' && s.done));
     if (!mineDone) {
@@ -2117,6 +2114,25 @@ export const missionStoryOps = {
       mineDone = !!(backfill && backfill.ok);
     }
     if (!mineDone) return false;
+    const tug = m.params.blackLineTug;
+    if (towing && tug && tug.phase !== 'won' && tug.phase !== 'lost') {
+      const escort = this.state.entities?.get(this._blackLineEscortId);
+      const player = this.state.entities?.get(this.state.playerId);
+      const line = this.state.combat?.attachments?.byId?.[tug.lineId];
+      if (escort && line?.state === 'active') applyCounterplayPhysical({
+        ctx: { state: this.state, bus: this.bus, helpers: this.helpers, registry: this.registry },
+        entity: escort, decision: { verb: { kind: 'cut', attachmentId: tug.lineId } },
+      });
+      tug.phase = 'won';
+      tug.finishedAt = Number(this.state.simTime) || 0;
+      this.state.story.flags = this.state.story.flags || {};
+      this.state.story.flags.contract_47a_tug_outcome = 'won';
+      this.bus.emit('tug:won', { missionId: m.id, playerId: player?.id, escortId: escort?.id, targetId: sample.id });
+    }
+    if (this._blackLineEscortId != null) {
+      this.helpers?.removeEntity?.(this._blackLineEscortId);
+      this._blackLineEscortId = null;
+    }
     return this._resolveContract47aSkim(m, 'dock');
   },
 
