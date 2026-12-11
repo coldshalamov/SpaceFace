@@ -202,6 +202,7 @@ ${DOOR} > .of-door__verbs > .of-door__verb > .of-door__key { display:inline-flex
 /* what the door knows about you: Swarm's best round, the bank on a save. Its row is always there so the
    card never changes height when it fills in. */
 ${DOOR} > .of-door__status { display:block; min-height:16px; margin-top:12px; font:600 12px/16px ${READ}; letter-spacing:.02em; color:${GOLD}; }
+${LIST} > li.is-swarm > button.of-door > .of-door__status { font:600 14px/18px var(--dp-face-stencil, ${DISPLAY}); }
 ${DOOR} > .of-door__go {
   display:inline-flex; align-items:center; gap:8px; margin-top:10px; height:36px; padding:0 14px; border-radius:6px;
   font:600 14px/1 ${READ}; letter-spacing:0; text-transform:none;
@@ -329,6 +330,11 @@ ${T} > .dp-frame__foot .dp-menu__item--fine:focus-visible { outline:2px solid ${
 }
 /* the phone deck's row doors (mobileScreenLayouts) are a name and a verb: no strip, no status */
 ${T}.orr-title--phone .of-door__verbs, ${T}.orr-title--phone .of-door__status { display:none !important; }
+${T}.orr-title--phone > .dp-frame__body { z-index:2; }
+${T}.orr-title--phone .of-title-actions > ul.dp-lit > li.is-swarm > button.of-door { flex-wrap:wrap !important; }
+${T}.orr-title--phone .of-title-actions > ul.dp-lit > li.is-swarm > button.of-door > .of-door__status {
+  display:block !important; order:3; flex-basis:100%; margin:0 !important;
+}
 ${T}.orr-title--phone .of-door__go { opacity:1 !important; transform:none !important; }
 /* reduced motion is the game's setting (html.sf-reduce-motion), never the OS query alone */
 html.sf-reduce-motion ${DOOR}, html.sf-reduce-motion ${DOOR} > *, html.sf-reduce-motion ${ROW_BTN} { transition:none !important; }

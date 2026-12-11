@@ -7,13 +7,13 @@
 // PQ-160 / PQ-033: file/code share and Steam board land later. Local tape + hash is the authority until then.
 //
 //   fmt:            spaceface-crucible-meta
-//   schemaVersion:  1
+//   schemaVersion:  2
 //   storage key:    sf.save.crucible_meta
 //
 // Versioning:
 //   - A missing key (any save written before this packet) loads as an empty profile.
 //   - schemaVersion < 1 is treated as empty.
-//   - schemaVersion > 1 keeps known v1 fields and preserves unknown keys on rewrite
+//   - schemaVersion >= 2 keeps known fields and preserves unknown keys on rewrite
 //     so a newer bag does not strip itself when an older build of this module
 //     round-trips it.
 //   - The key is not a `spaceface-save` envelope. The existing slot scanner rejects
@@ -76,7 +76,7 @@ import {
 import { swarmThreatBountyMult, swarmThreatMutatorIds } from '../data/swarmThreats.js';
 
 export const CRUCIBLE_META_FMT = 'spaceface-crucible-meta';
-export const CRUCIBLE_META_SCHEMA_VERSION = 1;
+export const CRUCIBLE_META_SCHEMA_VERSION = 2;
 export const CRUCIBLE_META_STORAGE_KEY = STORAGE_KEYS.crucibleMetaKey;
 export const CRUCIBLE_RESUME_STORAGE_KEY = STORAGE_KEYS.crucibleResumeKey;
 export const CRUCIBLE_HISTORY_LIMIT = 40;
@@ -631,6 +631,8 @@ function emptyLifetime() {
     deepestWave: 0,
     bestScore: 0,
     bestKills: 0,
+    bestCombo: 0,
+    bestBuild: null,
     bestWinTimeS: null,
   };
 }
@@ -1009,12 +1011,20 @@ function migrateProfile(raw) {
   if (Number.isFinite(lifetimeIn.bestWinTimeS) && lifetimeIn.bestWinTimeS >= 0) {
     lifetime.bestWinTimeS = lifetimeIn.bestWinTimeS;
   }
+  if (typeof lifetimeIn.bestBuild === 'string' && lifetimeIn.bestBuild.trim()) {
+    lifetime.bestBuild = lifetimeIn.bestBuild.trim().slice(0, 80);
+  }
   const byKey = {};
   for (const key of Object.keys(byKeyIn)) {
     const row = asObject(byKeyIn[key]);
     if (row) byKey[key] = { ...row };
   }
   const history = Array.isArray(src.history) ? src.history.filter(asObject).map((row) => ({ ...row })) : [];
+  // V1 already kept the chain on each history row; recover what survives the bounded history.
+  for (const row of history) {
+    if (row.recordRules?.mode === 'practice') continue;
+    if (Number.isInteger(row.bestChain) && row.bestChain > lifetime.bestCombo) lifetime.bestCombo = row.bestChain;
+  }
   const profile = {
     schemaVersion: CRUCIBLE_META_SCHEMA_VERSION,
     unlocks,
@@ -1035,7 +1045,8 @@ function migrateProfile(raw) {
     lineMeta: migrateLineMeta(src.lineMeta),
     resume: normalizeSwarmResume(src.resume),
   };
-  if (version > CRUCIBLE_META_SCHEMA_VERSION) {
+  // V2 was previously a future version and may already contain fields this build does not own.
+  if (version >= 2) {
     for (const key of Object.keys(src)) {
       if (
         key === 'schemaVersion'
@@ -1508,7 +1519,13 @@ export function mergeCrucibleProfiles(primary, secondary) {
   const lifetime = emptyLifetime();
   const la = asObject(a.records && a.records.lifetime) ? a.records.lifetime : {};
   const lb = asObject(b.records && b.records.lifetime) ? b.records.lifetime : {};
-  for (const key of Object.keys(lifetime)) lifetime[key] = mergeInt(la[key], lb[key]);
+  for (const key of Object.keys(lifetime)) {
+    if (key !== 'bestBuild' && key !== 'bestWinTimeS') lifetime[key] = mergeInt(la[key], lb[key]);
+  }
+  const bestBuildOwner = la.bestScore > lb.bestScore ? la : lb.bestScore > la.bestScore ? lb : (la.bestBuild ? la : lb);
+  lifetime.bestBuild = bestBuildOwner.bestBuild || null;
+  const winTimes = [la.bestWinTimeS, lb.bestWinTimeS].filter(n => Number.isFinite(n) && n >= 0);
+  lifetime.bestWinTimeS = winTimes.length ? Math.min(...winTimes) : null;
   const byKeyA = asObject(a.records && a.records.byKey) ? a.records.byKey : {};
   const byKeyB = asObject(b.records && b.records.byKey) ? b.records.byKey : {};
   const byKey = {};
@@ -1842,6 +1859,8 @@ function applyLifetime(lifetime, compact) {
   const deepest = Number.isInteger(compact.deepestWave) ? compact.deepestWave : 0;
   const score = Number.isInteger(compact.score) ? compact.score : 0;
   const kills = Number.isInteger(compact.kills) ? compact.kills : 0;
+  if (Number.isInteger(compact.bestChain) && compact.bestChain > next.bestCombo) next.bestCombo = compact.bestChain;
+  if (compact.buildName && (score > next.bestScore || (score === next.bestScore && !next.bestBuild))) next.bestBuild = compact.buildName;
   if (deepest > next.deepestWave) next.deepestWave = deepest;
   if (score > next.bestScore) next.bestScore = score;
   if (kills > next.bestKills) next.bestKills = kills;
@@ -1977,6 +1996,7 @@ export function compactRunResult(result, run, newly) {
     kills: result && Number.isInteger(result.kills) ? result.kills : 0,
     score: result && Number.isInteger(result.score) ? result.score : 0,
     bestChain: Number.isInteger(result?.bestChain) && result.bestChain >= 0 ? result.bestChain : 0,
+    buildName: typeof result?.buildName === 'string' ? result.buildName.trim().slice(0, 80) || null : null,
     credits: result && Number.isInteger(result.credits) ? result.credits : 0,
     xp: result && Number.isInteger(result.xp) ? result.xp : 0,
     // INF-040: the estimate files with the row it describes. Score, credits, and every

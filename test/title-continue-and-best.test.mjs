@@ -7,7 +7,7 @@ import test from 'node:test';
 
 import { mainMenuScreen } from '../src/ui/screens/mainMenu.js';
 import {
-  emptyCrucibleProfile, resetCrucibleMetaForTests, saveCrucibleMeta, useCrucibleMetaStorage,
+  resetCrucibleMetaForTests, settleCrucibleRun, useCrucibleMetaStorage,
 } from '../src/systems/survivalRecords.js';
 import { installDom } from './helpers/mini-dom.mjs';
 
@@ -113,11 +113,9 @@ test('returning to the title rereads the settled Swarm best onto the door', asyn
 
   // The settled record, through the same writer a finished run settles with.
   const settleBest = (wave) => {
-    const profile = emptyCrucibleProfile();
-    profile.records.lifetime = {
-      runs: 1, victories: 0, defeats: 1, aborted: 0, deepestWave: wave, bestScore: 0, bestKills: 0, bestWinTimeS: null,
-    };
-    assert.equal(saveCrucibleMeta(profile, metaStorage), true);
+    settleCrucibleRun({ storage: metaStorage, run: { ruleset: 'swarm', seed: wave, telemetry: {} },
+      result: { outcome: 'defeat', ruleset: 'swarm', seed: wave, deepestWave: wave, score: wave,
+        bestChain: wave, buildName: 'Rope and cannon' } });
   };
 
   settleBest(3);
@@ -150,11 +148,11 @@ test('returning to the title rereads the settled Swarm best onto the door', asyn
     const el = swarm && swarm.querySelector('.of-door__status');
     return el ? el.textContent : null;
   };
-  assert.equal(status(), 'Best: round 3', 'the mount paint shows the settled best');
+  assert.equal(status(), 'Best round 3 · Best combo 3 · Best build Rope and cannon · Runs 1', 'the mount paint shows the settled record');
 
   // A later run settles a deeper best while the title is hidden; showing it again rereads.
   settleBest(7);
   mainMenuScreen.onShow(ctx);
   await flushBadge();
-  assert.equal(status(), 'Best: round 7', 'the cached title shows the new best right after Run Over');
+  assert.equal(status(), 'Best round 7 · Best combo 7 · Best build Rope and cannon · Runs 2', 'the cached title shows the new best right after Run Over');
 });

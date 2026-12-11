@@ -440,9 +440,13 @@ function refreshSwarmBestBadge(button) {
   if (!button || typeof button.querySelector !== 'function') return;
   import('../../systems/survivalRecords.js').then((m) => {
     const profile = m.loadCrucibleMeta();
-    const best = profile && profile.records && profile.records.lifetime ? profile.records.lifetime.deepestWave : 0;
+    const life = profile?.records?.lifetime;
     const status = button.querySelector('.of-door__status');
-    if (status) status.textContent = best > 0 ? `Best: round ${best}` : '';
+    const summary = life?.runs > 0
+      ? `Best round ${life.deepestWave || 0} · Best combo ${life.bestCombo || 0} · Best build ${life.bestBuild || '—'} · Runs ${life.runs}`
+      : '';
+    if (status) status.textContent = summary;
+    button.setAttribute('aria-label', `Swarm — choose ship and equipment${summary ? `. ${summary}` : ''}`);
   }).catch(() => {});
 }
 

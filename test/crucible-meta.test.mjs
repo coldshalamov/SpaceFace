@@ -575,7 +575,7 @@ test('migrateProfile of a v1 bag without daily still loads and saving round-trip
   const loaded = loadCrucibleMeta(storage);
   assert.ok(loaded.daily);
   assert.deepEqual(loaded.daily.byDate, {});
-  assert.equal(loaded.schemaVersion, 1);
+  assert.equal(loaded.schemaVersion, 2);
   saveCrucibleMeta(loaded, storage);
   const roundTrip = loadCrucibleMeta(storage);
   assert.ok(roundTrip.daily);
