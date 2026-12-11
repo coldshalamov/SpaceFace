@@ -95,6 +95,19 @@ export function verbAcceptsType(verb, type) {
   return !!(set && set.has(type));
 }
 
+/**
+ * fh2-u-plate-orbit fix (D2): a plate HELD IN ORBIT is a damageable body for the duration
+ * of the hold, keyed on the orbit flag the telekinesis system stamps at capture
+ * (`data.orbitHeld`, cleared on throw/release/death). Loose wreck/debris stays outside the
+ * damage verb exactly as before — the flag, not the type, admits the orbiting plate, so the
+ * frozen membership set above is untouched and no other wreck becomes shootable.
+ */
+export function isOrbitHeldPlateBody(body) {
+  if (!body || body.alive === false) return false;
+  if (body.type !== 'wreck' && body.type !== 'debris') return false;
+  return !!(body.data && body.data.orbitHeld === true);
+}
+
 // ---------------------------------------------------------------------------------------------
 // REASON CODES. Existing byte-pinned strings (produced by the untouched downstream gates) are
 // listed for reference; the descriptor's OWN denial codes (kebab-case) are used only by NEW

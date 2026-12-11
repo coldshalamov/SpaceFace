@@ -1560,6 +1560,16 @@ export const physics = {
     const searchStart = profile ? nowNs() : 0;
     let publicationNs = 0;
     const honorAuthored = false;
+    // fh2-u-plate-orbit fix (D1): the pilot whose orbiting plates block hostile fire. Read
+    // once per sweep from the state the sim owns; a stamp without this holder never blocks
+    // (a stale flag from a dead hold must not turn loose wreckage into a shield).
+    const orbitHolder = (() => {
+      try {
+        const holder = state && state.entities && typeof state.entities.get === 'function'
+          ? state.entities.get(state.playerId) : null;
+        return holder ? { id: state.playerId, team: holder.team } : null;
+      } catch (_) { return null; }
+    })();
     for (const proj of projectiles) {
       if (!proj.alive || proj.type !== 'projectile' || !proj.collides) continue;
       const start = previousPosInto(this._prevPosScratch, proj, dt);
@@ -1578,8 +1588,8 @@ export const physics = {
       extra.length = 0;
       this._admitProjectileSweepBodies(state, proj, start, end, extra);
       let bestTarget = this._bestProjectileTarget(
-        proj, start, end, candidates, null, honorAuthored, this._projectileHullPadding);
-      bestTarget = this._bestProjectileTarget(proj, start, end, extra, bestTarget, honorAuthored);
+        proj, start, end, candidates, null, honorAuthored, this._projectileHullPadding, orbitHolder);
+      bestTarget = this._bestProjectileTarget(proj, start, end, extra, bestTarget, honorAuthored, -1, orbitHolder);
       let broodOwner = null;
       let broodCandidate = null;
       if (shouldQuerySwarmBroodProjectile(proj, state)) {
@@ -1759,7 +1769,7 @@ export const physics = {
     syncStepSpatialQuery(state);
   },
 
-  _bestProjectileTarget(proj, start, end, list, bestTarget, honorAuthored, padReject = -1) {
+  _bestProjectileTarget(proj, start, end, list, bestTarget, honorAuthored, padReject = -1, orbitHolder = null) {
     if (!list || list.length === 0) return bestTarget;
     const hit = this._segmentHitScratch;
     const bestHit = this._bestSegmentHitScratch;
@@ -1770,7 +1780,19 @@ export const physics = {
       // A kinematic bomb proxy stands in for its owner's own ordnance: the owner's fire
       // passes through it (PQ-205.02) exactly as if it had hit the owner ship itself.
       if (tgt.type === 'bomb' && tgt.data && tgt.data.ownerId === proj.ownerId) continue;
-      if (!canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
+      // fh2-u-plate-orbit fix (D1): a plate HELD IN ORBIT (the telekinesis stamp) is a
+      // projectile-blocking body for HOSTILE rounds only — the smallest admission change in
+      // this sweep, keyed on the flag, so no other body's behaviour moves. Enemy rounds meet
+      // the plate through this ordinary hit path whatever the type masks say (a seam wreck's
+      // WRECK mask and a boss plate's debris type both sit outside a round's mask); the
+      // holder's own rounds and same-team fire pass through by team, exactly as a shooter's
+      // own ordnance passes its owner above.
+      const orbitGate = orbitHolder && tgt.data && tgt.data.orbitHeld === true
+        && tgt.data.orbitHeldBy === orbitHolder.id
+        && (tgt.type === 'wreck' || tgt.type === 'debris');
+      const orbitBlocks = orbitGate && proj.ownerId !== orbitHolder.id
+        && (proj.data?.attackSource?.team ?? proj.team) !== orbitHolder.team;
+      if (!orbitBlocks && !canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
       if (padReject >= 0 && !segmentCircleHitInto(hit, start, end, tgt.pos, (projectileRadius(proj) || 0) + (tgt.radius || 0) + padReject)) continue;
       // Optic recipes own circular receiver geometry at the reference radius; the visual
       // asset proxy and calibrated moving-body envelope cannot change their bank/fuse paths.

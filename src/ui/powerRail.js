@@ -99,7 +99,7 @@ export const FLIGHT_POWER_COPY = Object.freeze({
  */
 export const POWER_STRIP = Object.freeze([
   Object.freeze({ id: 'telekinesis', name: 'Telekinesis', action: 'telekinesis', fallback: 'RMB', icon: 'target',
-    line: 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.' }),
+    line: 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go. A boxed kill plate orbits your ship as a shield instead: throw the orbit with a left-drag throw, or by HOLDING right mouse with nothing boxed — a right-mouse tap only peeks, it never throws.' }),
   Object.freeze({ id: 'line', name: FLIGHT_POWER_COPY[6].name, action: 'tether', fallback: 'F', icon: 'line',
     line: 'Rope a ship or rock. Swing on heavy things, throw light ones.' }),
   Object.freeze({ id: 'pull', name: FLIGHT_POWER_COPY[1].name, action: 'pull', fallback: '1', icon: 'well', line: FLIGHT_POWER_COPY[1].caption }),
@@ -167,6 +167,27 @@ export function telekinesisFill(state) {
   const total = Math.max(0.001, Number(telekinesisRechargeFor(state, telekinesisLevelFor(state))) || 1);
   const remainingS = readyAt - now;
   return { fill: 1 - Math.max(0, Math.min(1, remainingS / total)), remainingS };
+}
+
+/**
+ * Orbiting plate hull fractions for the held-count readout (fh2-u-plate-orbit fix, D7):
+ * one 0..1 fraction per plate in the hold, read from the live plate bodies the telekinesis
+ * orbit names. Empty when nothing is held. Pure read — the HUD never owns the hold.
+ */
+export function telekinesisOrbitPlates(state) {
+  const tk = state && state.player && state.player.telekinesis;
+  const orbit = tk && Array.isArray(tk.orbit) ? tk.orbit : null;
+  if (!orbit || !orbit.length) return [];
+  const entities = state.entities;
+  const out = [];
+  for (const entry of orbit) {
+    const body = entry && entities && typeof entities.get === 'function' ? entities.get(entry.id) : null;
+    if (!body || body.alive === false) continue;
+    const max = Number(body.hullMax);
+    const frac = max > 0 ? Math.max(0, Math.min(1, (Number(body.hull) || 0) / max)) : 0;
+    out.push(frac);
+  }
+  return out;
 }
 
 /** Every seat in bar order: the lead first, then the rank. */

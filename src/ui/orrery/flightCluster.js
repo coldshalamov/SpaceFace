@@ -220,6 +220,12 @@ const CSS = `
   .orr-cluster__legend .orr-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 }
 .orr-cluster__count { position:absolute; left:50%; top:50%; transform:translate(17px, 11px); font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-variant-numeric:tabular-nums; font-weight:700; font-size:var(--sf-hud-fs-small, 14px); color:var(--dp-phos, #dfeeff); }
+/* fh2-u-plate-orbit D7: the orbit held-count beside the TK recharge pip — one 12 px neon
+   gear tick per orbiting plate, filled from the foot by that plate's hull fraction. Empty
+   (nothing held) the row does not exist on screen. */
+.orr-cluster__orbitpips { position:absolute; left:50%; top:50%; transform:translate(18px, 25px); display:flex; gap:3px; pointer-events:none; }
+.orr-cluster__orbitpips i { display:block; width:5px; height:12px; border:1px solid rgb(125 249 255 / .45);
+  background:linear-gradient(to top, #7df9ff var(--pip-fill, 100%), rgb(125 249 255 / .14) 0); }
 /* S12 — the two-slot Swarm perk loadout. Alternate identical animations to replay a pulse
    without measuring the HUD or waiting for another frame. */
 .orr-cluster__perks { position:absolute; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
@@ -689,9 +695,13 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     k.appendChild(tag);
     const count = el('span', 'orr-cluster__count');
     k.appendChild(count);
+    const orbitPips = el('span', 'orr-cluster__orbitpips');
+    orbitPips.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 6; i++) { const tick = el('i'); tick.style.display = 'none'; orbitPips.appendChild(tick); }
+    k.appendChild(orbitPips);
     keyLayer.appendChild(k);
     const spring = createSpring({ value: 0, preset: 'settle', onUpdate: (v) => setAttr(cd, 'stroke-dasharray', `${Math.max(0, Math.min(1, v)).toFixed(3)} 1`) });
-    return { el: k, armed, armedB, spring, count, label, tip, iconEl: ic, cdWipe, cdNum, shine, ringEl: activeRing, pressed: false, arsenalId: '', labelNode, shortLabelNode, keyNode, slot: slotRef, group: groupRef, power };
+    return { el: k, armed, armedB, spring, count, orbitPips, orbitSig: '', label, tip, iconEl: ic, cdWipe, cdNum, shine, ringEl: activeRing, pressed: false, arsenalId: '', labelNode, shortLabelNode, keyNode, slot: slotRef, group: groupRef, power };
   };
 
   const readyBeat = (sk) => {
@@ -987,6 +997,20 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       const countText = plowLoaded ? String(st.plowCount) : (Number.isFinite(st.count) ? `×${st.count}` : '');
       setText(sk.count, countText);
       setClass(sk.count, 'is-plow-count', plowLoaded);
+      // D7 orbit pips: repaint only when the held set or a hull fraction actually moves.
+      if (sk.orbitPips) {
+        const fr = Array.isArray(st.orbitPlates) ? st.orbitPlates : [];
+        const sig = fr.map((v) => Math.round(Math.max(0, Math.min(1, Number(v) || 0)) * 20)).join(',');
+        if (sig !== sk.orbitSig) {
+          sk.orbitSig = sig;
+          const kids = sk.orbitPips.children;
+          for (let i = 0; i < kids.length; i++) {
+            const f = fr[i];
+            kids[i].style.display = f == null ? 'none' : '';
+            if (f != null) kids[i].style.setProperty('--pip-fill', `${Math.round(Math.max(0, Math.min(1, Number(f) || 0)) * 100)}%`);
+          }
+        }
+      }
       // The verb's EFFECTIVE name ("Bomb" → "Detonate", "Plow" → "Launch").
       const label = typeof st.label === 'string' && st.label ? st.label : (node ? sk.group.name : slot.name);
       const shown = visor ? label.split(' · ')[0].replace(/\s+×\d+.*$|\s+(?:ON|OFF)$/i, '') : (st.iconOnly ? '' : label);
@@ -1052,7 +1076,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     for (const id in slotStates) {
       const st = slotStates[id];
       if (st && (st.state === 'cooldown' || st.active === true || st.firing === true || st.held === true
-        || st.running === true || st.detonate === true || st.live === true)) { live = true; break; }
+        || st.running === true || st.detonate === true || st.live === true
+        || (Array.isArray(st.orbitPlates) && st.orbitPlates.length > 0))) { live = true; break; }
     }
     liveness.live = live;
     leanOrdnance = d.ordnance;

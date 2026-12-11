@@ -75,6 +75,27 @@ export const TELEKINESIS_DENSITY_EXPONENT = 1;
 export const TELEKINESIS_ORBIT_MAX_PLATES = 6;
 /** Fixed orbit radius in world units from the ship's centre (clears hull + plate radius). */
 export const TELEKINESIS_ORBIT_RADIUS_WU = 64;
+/**
+ * Hull an orbiting seam plate carries while held (fh2-u-plate-orbit fix round, D2): a few
+ * ordinary hits — not one (the loose seam's hull 1), not forever (the boss plate's 240).
+ * Set at capture for any plate under it; boss plates keep their authored hull.
+ */
+export const TELEKINESIS_ORBIT_SEAM_PLATE_HULL = 40;
+/**
+ * Total held plate mass the orbit admits (D5): three times the heaviest plate the game
+ * makes — the boss armor plate ceiling (110, bossArmorPlates spawn clamp). One boss plate
+ * always fits; six of them never do. Capture past the cap refuses with a readable line.
+ */
+export const TELEKINESIS_ORBIT_MAX_MASS = 330;
+/**
+ * Deliberate orbit-throw hold (D4): an RMB release with no box throws the orbit only when
+ * the button was held at least this many SIM seconds (the sim crawls at 0.03x while aiming,
+ * so 0.06 sim s is roughly two wall seconds of deliberate hold — a peek tap never throws).
+ * A left-drag throw gesture in a later cast always throws; a tap only peeks/leaves.
+ */
+export const TELEKINESIS_ORBIT_THROW_HOLD_S = 0.06;
+/** Seconds a just-thrown plate ignores its own pilot's hull (D6 owner pass-through). */
+export const TELEKINESIS_ORBIT_OWNER_PASS_S = 0.4;
 /** Angular speed (rad/s) at or below the reference mass. */
 export const TELEKINESIS_ORBIT_BASE_ANGULAR_SPEED = 1.15;
 /** Reference mass the angular-speed falloff starts from (the physical-effects reference). */
@@ -317,6 +338,43 @@ export function telekinesisOrbitAngularSpeed(body) {
     TELEKINESIS_ORBIT_REFERENCE_MASS / mass,
   );
   return TELEKINESIS_ORBIT_BASE_ANGULAR_SPEED * fraction;
+}
+
+/** Mean mass of a held set (0 for none): the ring shares ONE angular speed from it (D10). */
+export function telekinesisOrbitMeanMass(bodies) {
+  let total = 0; let n = 0;
+  for (const body of bodies || []) {
+    const m = finite(body?.mass);
+    if (m > 0) { total += m; n++; }
+  }
+  return n > 0 ? total / n : 0;
+}
+
+/** The ring's one angular speed (rad/s), derived from the mean held mass (D10). */
+export function telekinesisOrbitRingAngularSpeed(bodies) {
+  return telekinesisOrbitAngularSpeed({ mass: telekinesisOrbitMeanMass(bodies) });
+}
+
+/**
+ * This plate's orbit radius (D10): the base radius, stretched a little for heavier-than-mean
+ * plates and pulled in a little for lighter ones, so mass still reads in the ring while all
+ * plates share the one angular speed. A lone plate (mass == mean) sits on the base radius.
+ */
+export function telekinesisOrbitRadiusFor(body, meanMass) {
+  const mean = Math.max(finite(meanMass), 0.001);
+  const ratio = Math.max(-0.6, Math.min(1.2, finite(body?.mass) / mean - 1));
+  return TELEKINESIS_ORBIT_RADIUS_WU * (1 + 0.12 * ratio);
+}
+
+/**
+ * Is this body a plate HELD IN ORBIT right now (D1/D2)? The orbit system stamps
+ * `data.orbitHeld` at capture and clears it on throw/release/death; only a stamped plate is
+ * a projectile-blocking, damageable shield body. Loose plates stay ordinary wreckage.
+ */
+export function telekinesisOrbitHeldPlate(body) {
+  if (!body || body.alive === false) return false;
+  if (body.type !== 'wreck' && body.type !== 'debris') return false;
+  return !!(body.data && body.data.orbitHeld === true);
 }
 
 /**

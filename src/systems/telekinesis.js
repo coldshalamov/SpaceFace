@@ -4,9 +4,11 @@
 // direction; releasing LMB throws everything the boxes catch along it, with one budget per cast
 // spread over the total box area (src/data/telekinesis.js is the rulebook; render and HUD call the
 // SAME pure functions, so what lights up is what gets thrown). Kill plates caught by a box
-// instead gather into an orbit hold (up to six, fixed radius, mass-scaled angular speed —
-// src/data/telekinesis.js) and ride the cast's throw gesture, or a right-mouse tap, out
-// toward the aim on a later cast: defence is the next attack.
+// instead gather into an orbit hold (up to six and a held-mass cap, one ring speed from the
+// mean mass — src/data/telekinesis.js) and ride a DELIBERATE throw out toward the aim on a
+// later cast: a left-drag throw gesture, or holding right mouse past the tap hold
+// (TELEKINESIS_ORBIT_THROW_HOLD_S) with nothing boxed. A right-mouse TAP only peeks and
+// leaves — it never throws the orbit and never spends the charge: defence is the next attack.
 //
 // This system is also the one owner of player-requested time on the core/timeEffects service. It
 // absorbed the retired bulletTime system: the same time source and `bulletTime:start/end` bus
@@ -30,13 +32,16 @@ import { momentDetector } from './momentDetector.js';
 import {
   TELEKINESIS_TIME_SOURCE, TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS,
   TELEKINESIS_AIM_WINDOW_S, TELEKINESIS_COLD_GRIP_S, TELEKINESIS_BURNING_STATUS_ID,
-  TELEKINESIS_ORBIT_MAX_PLATES, TELEKINESIS_ORBIT_THROW_BOXES,
+  TELEKINESIS_ORBIT_MAX_PLATES, TELEKINESIS_ORBIT_THROW_BOXES, TELEKINESIS_ORBIT_MAX_MASS,
+  TELEKINESIS_ORBIT_SEAM_PLATE_HULL, TELEKINESIS_ORBIT_THROW_HOLD_S, TELEKINESIS_ORBIT_OWNER_PASS_S,
   telekinesisHasColdGrip, telekinesisMaxBoxes, telekinesisLevelFor, telekinesisRechargeFor,
   telekinesisFlameBurnTicks, telekinesisReleasesFrozen,
   telekinesisOwned, telekinesisBox, telekinesisBoxQuery, telekinesisBoxCatches, telekinesisCatches,
   telekinesisEligible, telekinesisDirection, telekinesisImpulse, telekinesisRechargeS,
   telekinesisPlateBody, telekinesisOrbitAngularSpeed, telekinesisOrbitDesiredVelocity,
+  telekinesisOrbitRingAngularSpeed, telekinesisOrbitRadiusFor,
 } from '../data/telekinesis.js';
+import { tryClaimLivePieces } from './hullFracture.js';
 import { applyCryoLock } from '../combat/cryoLock.js';
 
 const LAST_CAST_IDS_MAX = 32;
@@ -108,6 +113,7 @@ export const telekinesis = {
     this.timeEffects = ctx.timeEffects || createTimeEffects(ctx.state);
     this._gameSpeedApplied = null;
     this._rightFrom = null;
+    this._rightPressedAt = null;
     this._moments = Object.create(momentDetector);
     this._moments.init(ctx);
     this._unsubs = [];
@@ -125,6 +131,20 @@ export const telekinesis = {
     }
     this._unsubs.push(this.bus.on('mode:changed', ({ mode } = {}) => {
       if (mode !== 'flight') this._hardReset(false);
+    }));
+    // A plate shot to pieces in orbit dies through the ordinary kill path (body removed
+    // before the next drive tick): mark its entry shattered here, with the kill receipt's
+    // pose, so the drive splice can burst it (D2) instead of silently dropping the id.
+    this._unsubs.push(this.bus.on('entity:killed', (p) => {
+      const tk = this.state && this.state.player && this.state.player.telekinesis;
+      if (!tk || !Array.isArray(tk.orbit) || !p || p.id == null) return;
+      const entry = tk.orbit.find((e) => e && e.id === p.id);
+      if (!entry) return;
+      entry.shattered = true;
+      if (p.pos && Number.isFinite(p.pos.x) && Number.isFinite(p.pos.z)) {
+        entry.lastX = p.pos.x; entry.lastZ = p.pos.z;
+      }
+      if (Number.isFinite(p.mass)) entry.lastMass = Number(p.mass);
     }));
   },
 
@@ -194,6 +214,7 @@ export const telekinesis = {
           this._enter(state, tk);
         }
         this._rightFrom = { x: edge.x, z: edge.z };
+        this._rightPressedAt = Number.isFinite(state.simTime) ? state.simTime : null;
       } else if (tk.phase === 'aim' && this._rightFrom) {
         const box = telekinesisBox(this._rightFrom, edge);
         this._rightFrom = null;
@@ -207,15 +228,20 @@ export const telekinesis = {
             this._igniteBoxed(state, box);
           }
         } else if (tk.boxes.length === 0) {
-          // A tap with no box and no drag leaves at once, the tap that opened aim included: hold and
-          // drag to cast, so aim is never left open at the crawl with nothing to do. With plates
-          // held from an earlier cast, the same tap is the release: every orbiting plate throws
-          // toward the tap point (or the ship's facing), spending the cast charge like any throw.
-          this._releaseOrbitTap(state, tk, edge);
+          // No box and no drag: only a DELIBERATE hold throws the orbit (D4). A peek tap —
+          // the press that opened aim, let go inside the tap hold — just leaves, keeps every
+          // plate circling and spends no charge, exactly as a tap with nothing held always
+          // did. Holding right mouse past TELEKINESIS_ORBIT_THROW_HOLD_S sim seconds is the
+          // deliberate release: every earlier-cast plate throws toward the release point.
+          const heldS = this._rightPressedAt != null && Number.isFinite(state.simTime)
+            ? state.simTime - this._rightPressedAt : 0;
+          if (heldS >= TELEKINESIS_ORBIT_THROW_HOLD_S) this._releaseOrbitTap(state, tk, edge);
+          else this._leave(state, tk, 'tap');
         }
       }
     } else if (edge.kind === 'cancel') {
       this._rightFrom = null;
+      this._rightPressedAt = null;
       tk.vectorFrom = null;
       if (tk.phase !== 'aim') return;
       // A cancel always ends the cast, boxes or none. The input system drops its right-button hold
@@ -363,6 +389,7 @@ export const telekinesis = {
     tk.vectorFrom = null;
     tk.aimUntil = 0;
     this._rightFrom = null;
+    this._rightPressedAt = null;
     this.timeEffects.clear(TELEKINESIS_TIME_SOURCE, { easeMs: TELEKINESIS_EASE_OUT_MS });
     if (wasAim && this.bus) {
       this.bus.emit('bulletTime:end', { energy: 1, reason, easeMs: TELEKINESIS_EASE_OUT_MS });
@@ -444,6 +471,33 @@ export const telekinesis = {
     return Array.isArray(tk?.orbit) && tk.orbit.some((entry) => entry && entry.id === id);
   },
 
+  // The orbit stamp (D1/D2): set at capture, cleared on throw, release, death, splice and
+  // every hard reset. Only a stamped plate blocks hostile fire and sheds hull.
+  _stampOrbitPlate(state, body) {
+    if (!body || !body.data) body.data = {};
+    body.data.orbitHeld = true;
+    body.data.orbitHeldBy = state.playerId;
+    if (Number(body.hullMax) < TELEKINESIS_ORBIT_SEAM_PLATE_HULL) {
+      body.hullMax = TELEKINESIS_ORBIT_SEAM_PLATE_HULL;
+      body.hull = Math.max(Number(body.hull) || 0, TELEKINESIS_ORBIT_SEAM_PLATE_HULL);
+    }
+  },
+
+  _clearOrbitStamp(state, body) {
+    if (!body || !body.data || body.data.orbitHeldBy !== state.playerId) return;
+    delete body.data.orbitHeld;
+    delete body.data.orbitHeldBy;
+  },
+
+  _orbitHeldMass(state, tk) {
+    let total = 0;
+    for (const entry of tk.orbit || []) {
+      const body = entry && state.entities && state.entities.get(entry.id);
+      if (body && body.alive !== false) total += Math.max(0, Number(body.mass) || 0);
+    }
+    return total;
+  },
+
   _captureOrbitPlates(state, tk, box) {
     if (!Array.isArray(tk.orbit)) tk.orbit = [];
     const player = state.entities && state.entities.get(state.playerId);
@@ -453,11 +507,25 @@ export const telekinesis = {
       collisionRadii: true,
       contains: (body) => telekinesisBoxCatches(box, body),
     });
+    let heldMass = this._orbitHeldMass(state, tk);
     for (let i = 0; i < _bodies.length; i++) {
       if (tk.orbit.length >= TELEKINESIS_ORBIT_MAX_PLATES) break;
       const body = _bodies[i];
       if (!telekinesisPlateBody(body, state.playerId)) continue;
       if (this._orbitHas(tk, body.id)) continue;
+      // The mass budget (D5): the count cap alone let six 110-mass boss plates orbit. Past
+      // the held-mass cap the plate stays loose and the refusal says why, in words.
+      const plateMass = Math.max(0, Number(body.mass) || 0);
+      if (heldMass + plateMass > TELEKINESIS_ORBIT_MAX_MASS) {
+        if (this.bus) this.bus.emit('telekinesis:refused', {
+          reason: 'orbit_mass_cap',
+          message: 'Orbit full — that plate is too heavy to gather',
+          heldMass, plateMass, cap: TELEKINESIS_ORBIT_MAX_MASS,
+        });
+        continue;
+      }
+      heldMass += plateMass;
+      this._stampOrbitPlate(state, body);
       let angle = Math.atan2(
         (Number(body.pos.z) || 0) - (Number(player.pos.z) || 0),
         (Number(body.pos.x) || 0) - (Number(player.pos.x) || 0),
@@ -471,9 +539,56 @@ export const telekinesis = {
         if (!clash) break;
         angle += 0.45;
       }
-      tk.orbit.push({ id: body.id, angle, cast: tk.castSeq | 0 });
+      tk.orbit.push({
+        id: body.id, angle, cast: tk.castSeq | 0,
+        lastX: Number(body.pos.x) || 0, lastZ: Number(body.pos.z) || 0,
+        lastVx: Number(body.vel && body.vel.x) || 0, lastVz: Number(body.vel && body.vel.z) || 0,
+        lastMass: plateMass, lastRadius: Number(body.radius) || 0,
+        lastHull: Number(body.hull) || 0,
+      });
     }
     _bodies.length = 0;
+  },
+
+  // A plate shot to pieces (D2): three small tear-off chips off its last slot, through the
+  // shared live-piece budget — the same bounded loose-debris population every other break
+  // sheds into. No budget, no burst (the plate is still gone; the hold still drops it).
+  _shatterBurst(state, entry, body) {
+    const helpers = this.helpers;
+    if (!helpers || typeof helpers.spawnEntity !== 'function') return;
+    if (!tryClaimLivePieces(state, 3)) return;
+    const px = body && body.pos ? Number(body.pos.x) || 0 : Number(entry.lastX) || 0;
+    const pz = body && body.pos ? Number(body.pos.z) || 0 : Number(entry.lastZ) || 0;
+    const vx = body && body.vel ? Number(body.vel.x) || 0 : Number(entry.lastVx) || 0;
+    const vz = body && body.vel ? Number(body.vel.z) || 0 : Number(entry.lastVz) || 0;
+    const plateMass = Math.max(0.4, body ? Number(body.mass) || 0 : Number(entry.lastMass) || 0);
+    const plateRadius = Math.max(2, body ? Number(body.radius) || 0 : Number(entry.lastRadius) || 0);
+    const chipRadius = Math.max(1.6, plateRadius * 0.35);
+    const chipMass = Math.max(0.4, plateMass * 0.12);
+    for (let i = 0; i < 3; i++) {
+      const a = (Number(entry.angle) || 0) + (i * Math.PI * 2) / 3;
+      const dx = Math.cos(a); const dz = Math.sin(a);
+      helpers.spawnEntity({
+        type: 'wreck',
+        pos: { x: px + dx * plateRadius, z: pz + dz * plateRadius },
+        vel: { x: vx + dx * 18, z: vz + dz * 18 },
+        angVel: (i % 2 ? -1 : 1) * 1.4,
+        radius: chipRadius,
+        mass: chipMass,
+        hull: 1, hullMax: 1,
+        ttl: 60,
+        collides: true,
+        physicsBody: {
+          schemaVersion: 1, shape: 'capsule', radius: chipRadius, mass: chipMass,
+          inertiaY: 0.5 * chipMass * chipRadius * chipRadius, dynamic: true, material: 'debris', revision: 0,
+        },
+        data: {
+          parentType: 'ship', kind: 'wreck', label: 'Plate Shards', scanLabel: 'Plate Shards',
+          name: 'Plate Shards', collisionTearOff: true, physicalBreakup: true,
+          loot: [], salvagePool: { cmdty_scrap_metal: 1 }, salvageTimeLeft: 6,
+        },
+      });
+    }
   },
 
   _driveOrbit(state, tk, dt) {
@@ -485,29 +600,65 @@ export const telekinesis = {
       kind: 'telekinesis', tag: 'telekinesis', actorId: state.playerId, tick: state.tick,
       provenance: { actorId: state.playerId, weaponId: null, tag: 'telekinesis', tick: state.tick },
     };
+    // Drop dead/gone plates first (clearing the stamp, bursting a shot-to-pieces plate),
+    // then drive the survivors as ONE ring (D10): a single angular speed from the mean
+    // mass, slots re-spaced toward even each tick, radius still reading mass.
+    const alive = [];
     for (let i = tk.orbit.length - 1; i >= 0; i--) {
       const entry = tk.orbit[i];
       const body = entry && state.entities && state.entities.get(entry.id);
-      // A plate that died, shattered or left the world drops out of the hold silently;
-      // its body (or its absence) is the ordinary loose-debris outcome, never an orphan id.
-      if (!body || body.alive === false || body.dead === true || body.removed === true || !body.pos
-        || (Number.isFinite(body.hull) && body.hull <= 0)) {
+      const hullDead = !!(body && Number.isFinite(body.hull) && body.hull <= 0);
+      if (!body || body.alive === false || body.dead === true || body.removed === true || !body.pos || hullDead) {
+        if (body) this._clearOrbitStamp(state, body);
+        if (entry.shattered === true || hullDead || (entry.lastHull | 0) <= 0 && entry.lastHull != null && Number(entry.lastHull) <= 0) {
+          this._shatterBurst(state, entry, body || null);
+        }
         tk.orbit.splice(i, 1);
         continue;
       }
-      const omega = telekinesisOrbitAngularSpeed(body);
+      alive.push({ entry, body });
+    }
+    if (alive.length === 0) return;
+    const bodies = alive.map(({ body }) => body);
+    const omega = telekinesisOrbitRingAngularSpeed(bodies);
+    const meanMass = bodies.reduce((sum, b) => sum + Math.max(0, Number(b.mass) || 0), 0) / bodies.length;
+    for (const { entry } of alive) {
       entry.angle = (Number.isFinite(entry.angle) ? entry.angle : 0) + omega * stepDt;
+    }
+    // Even spacing by rank: the lowest slot anchors, every other plate eases toward its
+    // even slot (2.5/s) — offsets survive, laps no longer cluster the ring.
+    if (alive.length > 1) {
+      const byAngle = [...alive].sort((a, b) => a.entry.angle - b.entry.angle);
+      const anchor = byAngle[0].entry.angle;
+      const step = (Math.PI * 2) / alive.length;
+      const gain = Math.min(1, 2.5 * stepDt);
+      for (let rank = 0; rank < byAngle.length; rank++) {
+        const entry = byAngle[rank].entry;
+        const target = anchor + rank * step;
+        let delta = target - entry.angle;
+        delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+        entry.angle += delta * gain;
+      }
+    }
+    for (const { entry, body } of alive) {
       telekinesisOrbitDesiredVelocity({
         playerPos: player.pos, playerVel: player.vel, platePos: body.pos,
         angle: entry.angle, omega,
+        radius: telekinesisOrbitRadiusFor(body, meanMass),
       }, _desiredVelocity);
       const mass = Math.max(0, Number(body.mass) || 0);
       if (mass <= 0) continue;
       _impulse.x = (_desiredVelocity.x - (Number(body.vel && body.vel.x) || 0)) * mass;
       _impulse.z = (_desiredVelocity.z - (Number(body.vel && body.vel.z) || 0)) * mass;
-      if (Math.hypot(_impulse.x, _impulse.z) <= 0) continue;
-      _orbitImpulseOptions.dt = stepDt;
-      deliverPhysicalImpulseDetailed(state, body, _impulse, evidence, _orbitImpulseOptions);
+      if (Math.hypot(_impulse.x, _impulse.z) > 0) {
+        _orbitImpulseOptions.dt = stepDt;
+        deliverPhysicalImpulseDetailed(state, body, _impulse, evidence, _orbitImpulseOptions);
+      }
+      entry.lastX = Number(body.pos.x) || 0; entry.lastZ = Number(body.pos.z) || 0;
+      entry.lastVx = Number(body.vel && body.vel.x) || 0; entry.lastVz = Number(body.vel && body.vel.z) || 0;
+      entry.lastMass = mass;
+      entry.lastRadius = Number(body.radius) || 0;
+      entry.lastHull = Number(body.hull) || 0;
     }
   },
 
@@ -525,9 +676,28 @@ export const telekinesis = {
       provenance: { actorId: state.playerId, weaponId: null, tag: 'telekinesis', tick: state.tick },
     };
     const ids = [];
+    const pilot = state.entities && state.entities.get(state.playerId);
     for (const entry of releasable) {
       const body = state.entities && state.entities.get(entry.id);
-      if (!body || !telekinesisPlateBody(body, state.playerId)) continue;
+      if (!body || !telekinesisPlateBody(body, state.playerId)) { if (body) this._clearOrbitStamp(state, body); continue; }
+      // D6: a plate behind the ship must not throw THROUGH the pilot's hull. Push its throw
+      // origin out along the throw direction until it clears the hull disc (ring position
+      // past the hull radius), and stamp the ordinary owner pass-through window: for the
+      // first TELEKINESIS_ORBIT_OWNER_PASS_S seconds the plate ignores its own pilot.
+      this._clearOrbitStamp(state, body);
+      if (pilot && pilot.pos && body.pos) {
+        const clearR = (Number(pilot.radius) || 10) + (Number(body.radius) || 0) + 2;
+        const rx = Number(body.pos.x) - Number(pilot.pos.x);
+        const rz = Number(body.pos.z) - Number(pilot.pos.z);
+        const along = rx * dir.x + rz * dir.z;
+        const perpSq = Math.max(0, rx * rx + rz * rz - along * along);
+        if (along < 0 && perpSq < clearR * clearR) {
+          const exit = -along + Math.sqrt(clearR * clearR - perpSq);
+          body.pos.x += dir.x * (exit + 1);
+          body.pos.z += dir.z * (exit + 1);
+        }
+      }
+      if (body.data) body.data.orbitThrownUntil = (Number(state.simTime) || 0) + TELEKINESIS_ORBIT_OWNER_PASS_S;
       telekinesisImpulse(tk.level, boxes, body, dir, _impulse);
       const delivery = deliverPhysicalImpulseDetailed(state, body, _impulse, evidence, _impulseOptions);
       if (!delivery.accepted) continue;
@@ -539,8 +709,9 @@ export const telekinesis = {
     return ids;
   },
 
-  // The right-mouse tap with no box: plain leave when nothing is held, orbit release toward
-  // the tap point (or the ship's facing) when plates from an earlier cast are held.
+  // The deliberate right-mouse HOLD release with no box (D4): orbit release toward the
+  // release point (or the ship's facing) when plates from an earlier cast are held; plain
+  // leave otherwise. A tap never reaches here — see the hold gate in _edge.
   _releaseOrbitTap(state, tk, edge) {
     const held = Array.isArray(tk.orbit)
       ? tk.orbit.some((entry) => entry && (entry.cast | 0) < (tk.castSeq | 0))
@@ -569,6 +740,7 @@ export const telekinesis = {
   // Drop aim without needing a live flight state (mode change, dock, death, restore).
   _hardReset(refill) {
     this._rightFrom = null;
+    this._rightPressedAt = null;
     const state = this.state;
     if (state) this._coldRelease(state);
     if (!state) return;
@@ -579,7 +751,15 @@ export const telekinesis = {
       if (Array.isArray(tk.boxes)) tk.boxes.length = 0;
       // Death, dock, mode change and restore release the plate hold: the plates stay in the
       // world as loose bodies with whatever velocity they last held, and no id outlives them.
-      if (Array.isArray(tk.orbit)) tk.orbit.length = 0;
+      // Their orbit stamps clear with the hold (D1/D2): a restored or docked plate is loose
+      // wreckage again, never a stale shield.
+      if (Array.isArray(tk.orbit)) {
+        for (const entry of tk.orbit) {
+          const body = entry && state.entities && state.entities.get(entry.id);
+          if (body) this._clearOrbitStamp(state, body);
+        }
+        tk.orbit.length = 0;
+      }
       tk.vectorFrom = null;
       tk.aimUntil = 0;
       if (refill) { tk.readyAt = 0; tk.lastCast = null; }

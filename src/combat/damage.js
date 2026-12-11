@@ -12,7 +12,7 @@ import {
   recordImpulseProvenance,
   signedHitSide,
 } from './impulseKernel.js';
-import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
+import { verbAcceptsType, isOrbitHeldPlateBody } from '../data/interactionDescriptorCatalog.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import {
   currentPlayerRewardIdentity,
@@ -371,7 +371,7 @@ export function createDamageRouter(context, statusService, options = {}) {
       return rejectedResult;
     }
     if (isEnvironmentalBody(target)) addEnvironmentHeat(state, target, packet.heat + (packet.channels.thermal || 0) + (packet.channels.plasma || 0), mergedEnvHeatOrigin(input && input.attackerId, origin));
-    if (!packet.flags.allowAnyTarget && target.data?.ecology?.speciesId !== 'shellback' && !verbAcceptsType('damage', target.type) && !isCeresWorkfleetHardware(target) && !isPhysicalMissionBody(target) && !isShieldPylonEndpoint(target) && !isSwarmFortifyStructure(target)) {
+    if (!packet.flags.allowAnyTarget && target.data?.ecology?.speciesId !== 'shellback' && !verbAcceptsType('damage', target.type) && !isCeresWorkfleetHardware(target) && !isPhysicalMissionBody(target) && !isShieldPylonEndpoint(target) && !isSwarmFortifyStructure(target) && !isOrbitHeldPlateBody(target)) {
       // Same forward order the .filter() + forEach gave — statuses are post-normalize
       // objects, so the match test needs no array of its own.
       const statuses = packet.statuses;
@@ -395,7 +395,7 @@ export function createDamageRouter(context, statusService, options = {}) {
     // PQ-015: damageable type-membership from the shared catalog (identical to the former
     // ship|station|drone|mine|massSeed literal). The allowAnyTarget bypass, dock/invuln/friendly-fire
     // layers below, and the 'target_not_damageable' reason string are ALL UNCHANGED.
-    if (!packet.flags.allowAnyTarget && target.data?.ecology?.speciesId !== 'shellback' && !verbAcceptsType('damage', target.type) && !isCeresWorkfleetHardware(target) && !isPhysicalMissionBody(target) && !isShieldPylonEndpoint(target) && !isSwarmFortifyStructure(target)) return rejected('target_not_damageable', input, packet);
+    if (!packet.flags.allowAnyTarget && target.data?.ecology?.speciesId !== 'shellback' && !verbAcceptsType('damage', target.type) && !isCeresWorkfleetHardware(target) && !isPhysicalMissionBody(target) && !isShieldPylonEndpoint(target) && !isSwarmFortifyStructure(target) && !isOrbitHeldPlateBody(target)) return rejected('target_not_damageable', input, packet);
     if (target.flags && target.flags.invuln && !packet.flags.ignoreInvulnerability) return rejected('target_invulnerable', input, packet);
     // Player malice is adjudicated by law (player_assault/player_piracy incidents) and NPC
     // retaliation (self-defense motive), not by the NPC IFF team gate: neutral team-0 stations,

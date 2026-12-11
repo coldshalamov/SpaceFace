@@ -84,7 +84,7 @@ import {
   KILL_BURST_VEL_INHERIT,
   SALVAGE_RIGHTS_KIND,
 } from '../data/killRewards.js';
-import { consumeLethalBlow, consumePendingSlam, consumePendingSlamIfFresh, overkillNoteForKill, peekPendingSlam, spawnFracturePieces } from './hullFracture.js';
+import { consumeLethalBlow, consumePendingSlam, consumePendingSlamIfFresh, hullClassForMass, overkillNoteForKill, peekPendingSlam, spawnFracturePieces, spawnKillPlates } from './hullFracture.js';
 import { victimVisualFor } from './aftermathWrecks.js';
 import {
   BEAM_BY_ID,
@@ -2102,6 +2102,25 @@ export const mining = {
     const wreck = this.helpers.spawnEntity(spec);
     if (wreck && aftermathPlan && aftermathOwner && typeof aftermathOwner.bindImmediateWreck === 'function') {
       aftermathOwner.bindImmediateWreck(aftermathPlan.markerId, wreck);
+    }
+    // fh2-u-plate-orbit fix (D3): an ordinary player kill also drops grabbable plate(s)
+    // beside the wreck — one for a small hull, two for a heavy — through hull fracture's
+    // own spawner. A slam/overkill split above already shed its seam plate, so this runs
+    // only on the anonymous-wreck path, and only for the pilot's own kills.
+    if (wreck && this.state && this.state.playerId != null && p.killerId === this.state.playerId) {
+      spawnKillPlates(this, {
+        victimId: p.id,
+        pos: { x: pos.x, z: pos.z },
+        vel: { x: vx, z: vz },
+        angVel,
+        mass,
+        radius: Number(victim?.radius) || 7,
+        tick: killTick,
+        markerId: aftermathPlan && aftermathPlan.markerId,
+      }, {
+        count: hullClassForMass(mass) === 'heavy' ? 2 : 1,
+        victimVisual: victimVisualFor(victim && victim.data),
+      });
     }
     return wreck;
   },

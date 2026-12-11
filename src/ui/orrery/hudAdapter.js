@@ -17,7 +17,7 @@
 //                       declared manifest, only the measurement the loaded rope earned
 import { HEAT_AMBER_BAND, weaponHeatSummary, weaponHeatSlots } from '../weaponHeat.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
-import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, powerKeyLabel, readRailModel, RAIL_SLOTS, railSlotTip, telekinesisFill, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
+import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, powerKeyLabel, readRailModel, RAIL_SLOTS, railSlotTip, telekinesisFill, telekinesisOrbitPlates, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
 import { gamepadGlyphForAction } from '../bindings.js';
 import { createArsenalPresentation, readArsenalBindings } from '../../data/arsenalPresentation.js';
 import { masslineInstrumentReadout } from '../hudAttention.js';
@@ -238,7 +238,12 @@ function readTelekinesisEntry(state, fallbackKey) {
   }
   if (phase === 'aim') { entry.active = true; entry.running = true; entry.held = true; }
   if (!telekinesisOwned(state)) entry.hidden = true;
-  const why = cooling ? `Recharging — ${entry.cooldownSec}s` : '';
+  // D7 held-count readout: one hull fraction per orbiting plate, painted beside the TK
+  // recharge pip by the cluster. Nothing held publishes nothing.
+  const orbitPlates = telekinesisOrbitPlates(state);
+  if (orbitPlates.length) entry.orbitPlates = orbitPlates;
+  const orbitWhy = orbitPlates.length ? `${orbitPlates.length} plate${orbitPlates.length === 1 ? '' : 's'} orbiting` : '';
+  const why = [cooling ? `Recharging — ${entry.cooldownSec}s` : '', orbitWhy].filter(Boolean).join(' · ');
   entry.tip = railSlotTip({ name: TK_SLOT.name, keys: key, description: TK_SLOT.description, why });
   entry.briefTip = [`${TK_SLOT.name} · ${key}`, cooling ? why : TK_SLOT.description].filter(Boolean).join('\n');
   return entry;

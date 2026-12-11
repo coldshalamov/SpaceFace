@@ -1,11 +1,12 @@
 // fh2-u-plate-orbit: kill plates orbit your ship as a shield you can throw.
 //
 // Every plate here comes from its real producer (hull-fracture seam pieces off destroyed
-// ships, a torn boss armor plate), every gather/release is driven by the real telekinesis
-// RMB edges, and the orbit impulse is applied the way the physics owner applies queued
-// impulses (impulse / mass, then integrate). The bullet beat emits the same
-// `projectile:hit` event the physics owner emits in game, with the target chosen by the
-// projectile's actual overlap along its flight, into the real combat hit consumer.
+// ships, a torn boss armor plate, ordinary gun-kill drops), every gather/release is driven
+// by the real telekinesis RMB edges, and the orbit impulse is applied the way the physics
+// owner applies queued impulses (impulse / mass, then integrate). The bullet beat emits the
+// same `projectile:hit` event the physics owner emits in game, with the target chosen by
+// the projectile's actual overlap along its flight, into the real combat hit consumer; the
+// D1 sweep test below runs the REAL physics projectile sweep end to end.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -18,6 +19,8 @@ import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { combat } from '../src/systems/combat.js';
+import { mining } from '../src/systems/mining.js';
+import { physics } from '../src/core/physics.js';
 import { weapons } from '../src/systems/weapons.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
@@ -55,6 +58,8 @@ function boot(seed = 17) {
   tk.init({ state, bus, helpers, registry, timeEffects: createTimeEffects(state) });
   const consequences = Object.create(collisionConsequences);
   consequences.init({ state, bus, helpers, registry });
+  const miningHost = Object.create(mining);
+  miningHost.init({ state, bus, helpers, registry });
   if (!state.spatialHash) state.spatialHash = new SpatialHash(32);
   state.input = { telekinesisEdges: [], aimWorld: { x: 0, z: 0 }, selectEdges: [] };
 
@@ -106,8 +111,9 @@ function boot(seed = 17) {
   const orbitOf = (id) => (tkState().orbit || []).find((entry) => entry.id === id);
 
   return {
-    state, bus, helpers, player, tk, combatHost, consequences, step, ticks, reseat, orbitOf, tkState,
+    state, bus, helpers, player, tk, combatHost, consequences, miningHost, step, ticks, reseat, orbitOf, tkState,
     cleanup() {
+      try { miningHost.destroy?.(); } catch (_) { /* already down */ }
       try { consequences.destroy(); } catch (_) { /* already down */ }
       try { tk.destroy?.(); } catch (_) { /* already down */ }
       try { weaponsHost.destroy?.(); } catch (_) { /* already down */ }
@@ -245,21 +251,28 @@ test('a torn boss plate blocks a real enemy shot, then throws with player credit
       damage: 12, damageType: 'kinetic', weaponId: 'wpn_pulse_laser_s',
       pos: { ...plate.pos },
     });
-    // The ordinary outcome today: the shot dies on the plate body and the player hull is
-    // untouched. The damage router's allowlist holds hull damage for ship/station/drone/
-    // mine/payload types, so a wreck/debris plate's own hull does not drop to gunfire —
-    // plates break to contacts, mining and their lifetimes, exactly like every other
-    // loose body. (Making plates shed hull to bullets would be a new damage rule in
-    // damage.js, outside this job's files; flagged in the receipt.)
+    // D1/D2 fix: the orbiting plate is a damageable blocking body — it sheds hull to the
+    // hit (boss plates keep their 240), the player behind it is untouched, and the plate
+    // stays in the hold while it has hull left.
     assert.equal(h.player.hull, playerHullBefore, 'the player hull is untouched behind the plate');
-    assert.equal(plate.hull, plateHullAtSpawn, 'gunfire does not shed plate hull under the current damage allowlist');
+    assert.ok(plate.hull < plateHullAtSpawn && plate.hull > 0,
+      `the plate sheds hull for the hit it took (got ${plate.hull} of ${plateHullAtSpawn})`);
+    assert.equal(plate.data.orbitHeld, true, 'the plate carries its orbit stamp while held');
     assert.ok(h.orbitOf(plate.id), 'the plate stays in the hold after blocking the shot');
   }
 
-  // Release: a right-mouse tap on the enemy throws every held plate at it, credited.
+  // Release (D4): a right-mouse TAP only peeks — the orbit stays and no charge is spent.
+  // The deliberate release is holding right mouse past the tap hold with nothing boxed.
+  const readyBeforeTap = h.tkState().readyAt;
   h.step(R(true, enemy.pos.x, enemy.pos.z));
   h.step(R(false, enemy.pos.x, enemy.pos.z));
-  assert.equal(h.tkState().orbit.length, 0, 'the release empties the orbit');
+  assert.equal(h.tkState().orbit.length, 1, 'a peek tap does not throw the orbit');
+  assert.equal(h.tkState().readyAt, readyBeforeTap, 'a peek tap spends no cast charge');
+  h.step(R(true, enemy.pos.x, enemy.pos.z));
+  h.ticks(6);
+  h.step(R(false, enemy.pos.x, enemy.pos.z));
+  assert.equal(h.tkState().orbit.length, 0, 'the deliberate hold release empties the orbit');
+  assert.equal(plate.data.orbitHeld, undefined, 'the throw clears the orbit stamp');
   const speed = Math.hypot(plate.vel.x, plate.vel.z);
   assert.ok(speed > 100, `the plate leaves at throw speed (${speed.toFixed(0)} wu/s)`);
   const provenance = readRecentImpulseProvenance(plate, h.state.tick);
@@ -340,4 +353,307 @@ test('the next cast throw gesture releases plates held from an earlier cast, not
   assert.equal(h.tkState().orbit.length, 0, 'the later throw releases the held plate');
   assert.ok(casts.some((p) => p.thrown >= 1), 'the release rides the ordinary telekinesis:cast event');
   assert.ok(Math.hypot(seam.vel.x, seam.vel.z) > 80, 'the plate leaves at throw speed');
+});
+
+// --- Fix round (CX-fh2-u-plate-orbit-F): D1-D8/D10 -----------------------------
+
+function captureOneSeam(h, x = 220, z = 0, mass = 32, radius = 14) {
+  const [seam] = destroyShipIntoSeamPiece(h, x, z, mass, radius)
+    .filter((p) => p.data.fracturePiece === 'seam');
+  h.reseat();
+  h.step(R(true, x - 40, z - 40));
+  h.step(R(false, x + 40, z + 40));
+  assert.equal(h.tkState().orbit.length, 1, 'the seam plate is held');
+  return seam;
+}
+
+test('D2: repeated hits shatter an orbiting seam plate, burst chips, then the next shot reaches the hull', (t) => {
+  resetPendingSlams();
+  const h = boot();
+  t.after(() => h.cleanup());
+  const seam = captureOneSeam(h);
+  assert.equal(seam.hullMax, 40, 'a held seam plate carries the authored 40 plate hull');
+  h.ticks(120);
+  const enemy = h.helpers.spawnEntity({
+    type: 'ship', team: 1, pos: { x: 500, z: 320 }, vel: { x: 0, z: 0 }, rot: 0,
+    radius: 12, mass: 16, hull: 60, hullMax: 60, collides: true, data: {},
+  });
+  const enemyId = enemy.id;
+  const chipsBefore = h.state.entityList.filter((e) => e.data?.label === 'Plate Shards').length;
+  let guard = 0;
+  while (seam.alive !== false && guard++ < 40) {
+    h.bus.emit('projectile:hit', {
+      projectileId: 990000 + guard, targetId: seam.id, ownerId: enemyId,
+      damage: 9, damageType: 'kinetic', weaponId: 'wpn_pulse_laser_s',
+      pos: { ...seam.pos },
+    });
+    h.step();
+  }
+  assert.equal(seam.alive, false, 'the plate shatters when its hull runs out');
+  assert.equal(h.tkState().orbit.length, 0, 'the shattered plate leaves the hold');
+  assert.ok(h.state.entityList.some((e) => e.data?.label === 'Plate Shards'),
+    'the shatter bursts small loose chips through the shared debris population');
+  assert.ok(h.state.entityList.filter((e) => e.data?.label === 'Plate Shards').length > chipsBefore);
+
+  const hullBefore = h.player.hull;
+  h.bus.emit('projectile:hit', {
+    projectileId: 990099, targetId: h.player.id, ownerId: enemyId,
+    damage: 9, damageType: 'kinetic', weaponId: 'wpn_pulse_laser_s',
+    pos: { ...h.player.pos },
+  });
+  assert.ok(h.player.hull < hullBefore, 'with the plate gone, the next shot reaches the pilot hull');
+});
+
+test('D2: an enemy beam drains an orbiting plate hull through the same hit route', (t) => {
+  resetPendingSlams();
+  const h = boot();
+  t.after(() => h.cleanup());
+  const seam = captureOneSeam(h);
+  h.ticks(120);
+  const hullBefore = seam.hull;
+  const result = h.combatHost.onHit({
+    targetId: seam.id, ownerId: 424242, damage: 30, damageType: 'energy',
+    weaponId: 'wpn_beam_s', pos: { ...seam.pos },
+  });
+  assert.ok(result.ok, 'beam damage is admitted against the held plate');
+  assert.ok(seam.hull < hullBefore, `the beam drains plate hull (${hullBefore} -> ${seam.hull})`);
+  assert.equal(h.player.hull, 500, 'the pilot behind the plate stays whole');
+});
+
+test('D4: a peek tap keeps the orbit and its charge; a held release throws it', (t) => {
+  resetPendingSlams();
+  const h = boot();
+  t.after(() => h.cleanup());
+  const seam = captureOneSeam(h);
+  h.ticks(60);
+  const readyAt = h.tkState().readyAt;
+  h.step(R(true, 10, 10));
+  h.step(R(false, 10, 10));
+  assert.equal(h.tkState().orbit.length, 1, 'the tap leaves the plate orbiting');
+  assert.equal(h.tkState().readyAt, readyAt, 'the tap spends no charge');
+  assert.equal(seam.data.orbitHeld, true, 'the tap keeps the orbit stamp');
+
+  h.step(R(true, 400, 0));
+  h.ticks(6);
+  h.step(R(false, 420, 0));
+  assert.equal(h.tkState().orbit.length, 0, 'the deliberate hold throws the orbit');
+  assert.ok(seam.vel.x > 50, 'the plate leaves along the release aim');
+});
+
+test('D5: the held-mass cap refuses a plate past the budget, in words', (t) => {
+  resetPendingSlams();
+  const h = boot();
+  t.after(() => h.cleanup());
+  const seams = [];
+  for (let i = 0; i < 4; i++) {
+    const [seam] = destroyShipIntoSeamPiece(h, 200 + i * 30, (i % 2 ? 18 : -18), 400, 30)
+      .filter((p) => p.data.fracturePiece === 'seam');
+    seams.push(seam);
+  }
+  h.reseat();
+  const refusals = [];
+  h.bus.on('telekinesis:refused', (p) => refusals.push(p));
+  h.step(R(true, 140, -60));
+  h.step(R(false, 340, 60));
+  assert.ok(h.tkState().orbit.length >= 2 && h.tkState().orbit.length < 4,
+    `mass cap holds fewer than all four heavy seams (held ${h.tkState().orbit.length})`);
+  assert.ok(refusals.some((p) => p.reason === 'orbit_mass_cap' && /too heavy/i.test(p.message || '')),
+    'the refusal carries a readable line');
+  const heldMass = h.tkState().orbit.reduce((sum, e) => sum + (h.state.entities.get(e.id)?.mass || 0), 0);
+  assert.ok(heldMass <= 330, `held mass ${heldMass} stays inside the 330 cap`);
+  assert.ok(seams.some((s) => s.data.orbitHeld !== true), 'the refused plate stays loose and unstamped');
+});
+
+test('D6: a plate thrown from behind the ship never hits its own pilot', (t) => {
+  resetPendingSlams();
+  const h = boot();
+  t.after(() => h.cleanup());
+  const seam = captureOneSeam(h);
+  h.ticks(30);
+  // Park the plate directly behind the pilot relative to a +x throw.
+  seam.pos.x = h.player.pos.x - 64;
+  seam.pos.z = h.player.pos.z;
+  const entry = h.orbitOf(seam.id);
+  entry.angle = Math.PI;
+  h.step(R(true, 400, 0));
+  h.ticks(6);
+  h.step(R(false, 420, 0));
+  assert.equal(h.tkState().orbit.length, 0, 'the orbit threw');
+  assert.ok(seam.pos.x > h.player.pos.x + (h.player.radius || 10),
+    `the throw origin clears the hull disc (plate x ${seam.pos.x.toFixed(1)})`);
+  assert.ok(Number(seam.data.orbitThrownUntil) > h.state.simTime, 'the owner-pass window is stamped');
+  const hullBefore = h.player.hull;
+  h.consequences._resolveContact(seam, h.player, {
+    pos: { x: h.player.pos.x, z: h.player.pos.z }, normal: { x: 1, z: 0 },
+    preSolveClosingSpeed: 300, tick: h.state.tick, kind: 'contact',
+    aId: seam.id, bId: h.player.id,
+  }, Math.round((h.state.tick + 1) * 16.666), h.state.tick, {
+    actorId: h.player.id, weaponId: null, tag: 'telekinesis', appliedTick: h.state.tick,
+  }, false);
+  assert.equal(h.player.hull, hullBefore, 'the fresh throw deals no damage to its own pilot');
+});
+
+test('D8: sector exit and save load mid-orbit release the hold and clear the stamps', (t) => {
+  resetPendingSlams();
+  const h = boot();
+  t.after(() => h.cleanup());
+  const seam = captureOneSeam(h);
+  assert.equal(seam.data.orbitHeld, true);
+  h.bus.emit('sector:exit', {});
+  assert.equal(h.tkState().orbit.length, 0, 'sector exit releases the orbit');
+  assert.equal(seam.data.orbitHeld, undefined, 'sector exit clears the plate stamp');
+  assert.notEqual(seam.alive, false, 'the plate stays in the world as a loose body');
+
+  // Re-gather, then a save load mid-orbit.
+  h.step(R(true, seam.pos.x - 40, seam.pos.z - 40));
+  h.step(R(false, seam.pos.x + 40, seam.pos.z + 40));
+  if (h.tkState().orbit.length === 1) {
+    assert.equal(seam.data.orbitHeld, true, 're-gathered plate is stamped');
+    h.bus.emit('save:loaded', {});
+    assert.equal(h.tkState().orbit.length, 0, 'save load releases the orbit');
+    assert.equal(seam.data.orbitHeld, undefined, 'save load clears the plate stamp');
+  }
+});
+
+test('D10: the ring shares one speed from the mean mass and never clusters', (t) => {
+  resetPendingSlams();
+  const h = boot();
+  t.after(() => h.cleanup());
+  const [light] = destroyShipIntoSeamPiece(h, 200, -30, 32, 14).filter((p) => p.data.fracturePiece === 'seam');
+  const [heavy] = destroyShipIntoSeamPiece(h, 200, 30, 400, 30).filter((p) => p.data.fracturePiece === 'seam');
+  h.reseat();
+  h.step(R(true, 140, -70));
+  h.step(R(false, 260, 70));
+  assert.equal(h.tkState().orbit.length, 2, 'both plates held');
+  h.ticks(600);
+  const el = h.orbitOf(light.id); const eh = h.orbitOf(heavy.id);
+  assert.ok(el && eh, 'both plates survive ten seconds of orbit');
+  let sep = Math.abs(eh.angle - el.angle) % (Math.PI * 2);
+  if (sep > Math.PI) sep = Math.PI * 2 - sep;
+  assert.ok(Math.abs(sep - Math.PI) < 0.75, `plates settle opposite, not clustered (sep ${sep.toFixed(2)})`);
+  const rLight = DIST(light.pos, h.player.pos);
+  const rHeavy = DIST(heavy.pos, h.player.pos);
+  assert.ok(rHeavy > rLight, `the heavier plate rides the larger radius (${rHeavy.toFixed(0)} > ${rLight.toFixed(0)})`);
+});
+
+function gunKill(h, victimPos, mass, hull) {
+  const victim = h.helpers.spawnEntity({
+    type: 'ship', team: 1, pos: { ...victimPos }, vel: { x: 0, z: 0 }, rot: 0,
+    radius: 12, mass, hull, hullMax: hull, collides: true, data: {},
+  });
+  h.reseat();
+  let shotNo = 0;
+  const shoot = (damage) => {
+    h.bus.emit('projectile:hit', {
+      projectileId: 880000 + (shotNo++) * 131 + victim.id, targetId: victim.id,
+      ownerId: h.player.id, damage, damageType: 'kinetic', weaponId: 'wpn_pulse_laser_s',
+      pos: { ...victim.pos },
+    });
+    h.step();
+  };
+  // Ordinary finishing blows (each under half the hull, cumulative depth never overkill):
+  // the kill must land on mining's anonymous-wreck path, not the fracture split.
+  for (let i = 0; i < 8 && victim.alive !== false; i++) shoot(hull * 0.4);
+  return victim;
+}
+
+test('D3: an ordinary gun kill drops a grabbable plate beside the wreck (two for a heavy)', (t) => {
+  resetPendingSlams();
+  const h = boot();
+  t.after(() => h.cleanup());
+  const small = gunKill(h, { x: 300, z: 0 }, 20, 30);
+  assert.equal(small.alive, false, 'the small victim died to the gun');
+  const smallPlates = h.state.entityList.filter((e) => e.alive !== false
+    && e.data?.fracturePiece === 'seam' && Math.hypot(e.pos.x - 300, e.pos.z) < 120);
+  assert.equal(smallPlates.length, 1, 'a small kill drops one plate');
+  assert.ok(telekinesisPlateBody(smallPlates[0], h.player.id), 'the dropped plate is grabbable');
+  assert.ok(h.state.entityList.some((e) => e.type === 'wreck' && e.data?.label === 'Salvage Wreck'
+    && Math.hypot(e.pos.x - 300, e.pos.z) < 60), 'the ordinary salvage wreck still drops');
+
+  const big = gunKill(h, { x: 600, z: 120 }, 140, 60);
+  assert.equal(big.alive, false, 'the heavy victim died to the gun');
+  const bigPlates = h.state.entityList.filter((e) => e.alive !== false
+    && e.data?.fracturePiece === 'seam' && Math.hypot(e.pos.x - 600, e.pos.z - 120) < 160);
+  assert.equal(bigPlates.length, 2, 'a heavy kill drops two plates');
+  for (const plate of bigPlates) assert.ok(telekinesisPlateBody(plate, h.player.id), 'heavy plates are grabbable');
+});
+
+// D1: the REAL physics projectile sweep. A hostile round on the line player<-plate stops
+// on the stamped orbiting plate (sheds its hull through the real combat consumer); with
+// the plate off the line the same round hits the pilot; the pilot's own round passes the
+// plate by team and hits the hostile behind.
+function sweepCase({ platePos, ownerId, team }) {
+  const state = createGameState(4242);
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  state.mode = 'flight';
+  state.world.currentSectorId = 'sector-test';
+  const bus = createBus();
+  const helpers = {};
+  core.init({ state, bus, helpers });
+  const combatHost = Object.create(combat);
+  combatHost.init({ state, bus, helpers, registry: { get: () => null } });
+  physics.init({ state, bus, helpers });
+  const plain = (spec) => ({
+    alive: true, collides: true, pos: { x: 0, z: 0 }, prevPos: { x: 0, z: 0 },
+    vel: { x: 0, z: 0 }, rot: 0, angVel: 0, ttl: Infinity, ownerId: null, team: 0,
+    hull: 1, hullMax: 1, data: {}, ...spec,
+  });
+  const player = plain({ id: 7001, type: 'ship', radius: 10, mass: 100, hull: 500, hullMax: 500, team: 0 });
+  player.isPlayer = true;
+  state.playerId = 7001;
+  const enemy = plain({ id: 7002, type: 'ship', pos: { x: -300, z: 0 }, prevPos: { x: -300, z: 0 }, radius: 12, mass: 16, hull: 60, hullMax: 60, team: 1 });
+  const plate = plain({
+    id: 7003, type: 'wreck', pos: { ...platePos }, prevPos: { ...platePos }, radius: 11, mass: 11,
+    hull: 40, hullMax: 40, team: 0,
+    physicsBody: { schemaVersion: 1, dynamic: true, mass: 11, radius: 11, shape: 'ball', material: 'debris' },
+    data: { fracturePiece: 'seam', physicalBreakup: true, orbitHeld: true, orbitHeldBy: 7001 },
+  });
+  const proj = plain({
+    id: 7004, type: 'projectile', pos: { x: 300, z: 0 }, prevPos: { x: 300, z: 0 },
+    vel: { x: -600, z: 0 }, radius: 2, mass: 0.1, hull: 1, hullMax: 1,
+    ownerId, team, collisionMask: 1 | 2 | 4,
+    data: { damage: 12, weaponId: 'wpn_pulse_laser_s', damageType: 'kinetic' },
+  });
+  if (state.entities && typeof state.entities.set === 'function') {
+    state.entities.set(player.id, player);
+    state.entities.set(enemy.id, enemy);
+    state.entities.set(plate.id, plate);
+  }
+  state.entityList.push(player, enemy, plate, proj);
+  state.entityIndex = {
+    __spacefaceEntityIndexV1: true, ready: true,
+    spatialStatics: [player, enemy, plate], spatialDynamics: [proj],
+    spatialStaticVersion: 91000 + Math.round(Math.abs(platePos.x + platePos.z)) + ownerId,
+    spatialDynamicsVersion: 3,
+    projectiles: [proj], collidables: [player, enemy, plate, proj],
+  };
+  if (state.spatialHash) state.spatialHash.rebuild(state.entityList);
+  const hits = [];
+  bus.on('projectile:hit', (p) => hits.push(p));
+  for (let i = 0; i < 120 && proj.alive; i++) {
+    proj.prevPos.x = proj.pos.x; proj.prevPos.z = proj.pos.z;
+    proj.pos.x += proj.vel.x * DT; proj.pos.z += proj.vel.z * DT;
+    physics.sweepProjectiles(DT, state);
+  }
+  const out = { hits: hits.map((hit) => hit.targetId), playerHull: player.hull, plateHull: plate.hull, projAlive: proj.alive, plate, player, enemy };
+  try { physics.destroy?.(); } catch (_) { /* already down */ }
+  try { core.destroy(); } catch (_) { /* already down */ }
+  bus.clear();
+  return out;
+}
+
+test('D1: the real projectile sweep stops a hostile round on the orbiting plate, and on the pilot without one', () => {
+  const blocked = sweepCase({ platePos: { x: 64, z: 0 }, ownerId: 7002, team: 1 });
+  assert.equal(blocked.hits[0], 7003, 'the hostile round meets the orbiting plate first');
+  assert.ok(blocked.plateHull < 40, `the plate sheds hull to the sweep hit (got ${blocked.plateHull})`);
+  assert.equal(blocked.playerHull, 500, 'the pilot hull is untouched behind the plate');
+  assert.equal(blocked.projAlive, false, 'the round dies on the plate');
+
+  const exposed = sweepCase({ platePos: { x: 64, z: 90 }, ownerId: 7002, team: 1 });
+  assert.equal(exposed.hits[0], 7001, 'with no plate on the line the same round hits the pilot');
+  assert.ok(exposed.playerHull < 500, 'the pilot hull takes the hit');
+
+  const own = sweepCase({ platePos: { x: 64, z: 0 }, ownerId: 7001, team: 0 });
+  assert.ok(!own.hits.includes(7003), "the pilot's own round passes through the plate by team");
+  assert.equal(own.hits[0], 7002, "the pilot's own round goes on to hit the hostile behind");
 });

@@ -667,6 +667,73 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   return { seam, pieces, hullClass: classId };
 }
 
+// --- Ordinary-kill plates (fh2-u-plate-orbit fix, D3) -------------------------
+// Every ship the PLAYER kills drops grabbable seam plate(s) beside the ordinary wreck
+// (one for a small hull, two for a heavy): the plate supply rides the same piece spec
+// and the same shared live-piece budget as a slam/overkill split — this file stays the
+// one spawner, mining only names the drop. Plates carry the tear-off lifetime (60 s
+// despawn), the existing wreck-chip TTL.
+
+export function spawnKillPlates(ctx, note, options = {}) {
+  const state = ctx && ctx.state;
+  const helpers = ctx && ctx.helpers;
+  if (!state || !helpers || typeof helpers.spawnEntity !== 'function' || !note) return null;
+  if (typeof state.rng !== 'function') return null;
+  const victim = state.entities?.get(note.victimId);
+  if (!victim || victim.type !== 'ship') return null;
+  const count = Math.max(1, Math.min(2, Math.trunc(finite(options.count, 1)) || 1));
+  if (!tryClaimLivePieces(state, count)) return null;
+
+  const classId = hullClassForMass(note.mass);
+  const seam = seamFor(classId, state.rng);
+  if (!seam) return null;
+  const dir = unitDir(seam.impulseDir);
+  const victimMass = Math.max(0.1, finite(note.mass, finite(victim.mass, 1)));
+  const victimRadius = Math.max(1, finite(note.radius, finite(victim.radius, 7)));
+  const totalMass = Math.max(0.2, victimMass * finite(seam.massFrac, 0.34));
+  const eachMass = Math.max(0.4, totalMass / count);
+  const eachRadius = Math.max(2, victimRadius * Math.cbrt(eachMass / Math.max(victimMass, eachMass)));
+  const capitalHot = victimMass >= CAPITAL_HOT_DEBRIS_LAW.victimMass;
+  const spawned = [];
+  for (let i = 0; i < count; i++) {
+    const turn = count > 1 ? (i * Math.PI * 2) / count : 0;
+    const cos = Math.cos(turn); const sin = Math.sin(turn);
+    const d = { x: dir.x * cos - dir.z * sin, z: dir.x * sin + dir.z * cos };
+    const offsetDist = victimRadius + eachRadius + BREAKUP_CLEARANCE;
+    const spec = pieceSpec({
+      note,
+      mass: eachMass,
+      radius: eachRadius,
+      offset: { x: d.x * offsetDist, z: d.z * offsetDist },
+      seam,
+      role: 'seam',
+      salvagePool: { cmdty_scrap_metal: 1 },
+      label: seam.label || 'Hull Plate',
+      markerId: options.markerId != null ? options.markerId : (note.markerId != null ? note.markerId : null),
+      victimVisual: options.victimVisual,
+      victimRadius,
+      killedAt: Number(state.simTime) || 0,
+      capitalHot,
+    });
+    spec.ttl = PHYSICAL_BREAKUP_LAW.tearOffLifetimeS;
+    const entity = helpers.spawnEntity(spec);
+    if (!entity) continue;
+    spawned.push(entity);
+    const mag = eachMass * FRACTURE_SPLIT_SPEED;
+    queuePhysicsImpulse(entity, { x: d.x * mag, y: 0, z: d.z * mag });
+  }
+  if (!spawned.length) return null;
+  if (helpers.spawnLedger) helpers.spawnLedger.charge(spawned.length * helpers.spawnLedger.chipUnits);
+  if (ctx.bus && typeof ctx.bus.emit === 'function') {
+    ctx.bus.emit('hull:plateDropped', {
+      victimId: note.victimId,
+      pieceIds: spawned.map((piece) => piece.id),
+      pieceCount: spawned.length,
+    });
+  }
+  return spawned;
+}
+
 // --- Frozen-body shatter -----------------------------------------------------
 // A cryo-locked hull whose contact impact passed hull minus the shatter margin bursts into
 // the plan's shard ring instead of splitting along a seam (fh2 tk-shatter). The caller

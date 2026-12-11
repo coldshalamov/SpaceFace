@@ -525,6 +525,11 @@ export const collisionConsequences = {
 
   _resolveTarget(target, other, payload, exchangedMomentum, tick, causalProvenance, suppressCraftDamage, strikerLoose = false, chainContact = null, targetStamp = null, strikerStamp = null, struckByLineHull = false) {
     const state = this.state;
+    // fh2-u-plate-orbit fix (D6): a just-thrown orbit plate inside its owner-pass window
+    // (TELEKINESIS_ORBIT_OWNER_PASS_S, stamped by telekinesis at release) never hurts its
+    // own pilot — the throw leaves from past the hull, and this is the belt to that brace.
+    if (target && target.id === state.playerId && other && other.data
+      && Number(other.data.orbitThrownUntil) >= Number(state.simTime || 0)) return;
     // OVH-01c1 — the pilot body-effects seam. Every read inside is a pilotHas/kick-stamp
     // query, so with no pilot record this returns { dealtMult: 1, kill: null } without
     // touching the contact (off = byte-identical). Runs before the wreck branch: a kicked

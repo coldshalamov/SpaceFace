@@ -2156,6 +2156,30 @@ async function mountFlightHud(opts = {}) {
     const left = { ready: 0, half: 0.5, cooling: 0.92 }[opts.tk] ?? 0;
     state.run = { ...(state.run || {}), ruleset: 'swarm' };
     state.player.telekinesis = left > 0 ? { phase: 'idle', readyAt: (Number(state.simTime) || 0) + left * 8 } : { phase: 'idle' };
+    // fh2-u-plate-orbit D7: three held plates staged around the ship (hull 40/40, 24/40,
+    // 14/40) so the TK socket's orbit pip row photographs filled at three heights.
+    const pilot = state.entities.get(state.playerId);
+    const pp = (pilot && pilot.pos) || { x: 0, z: 0 };
+    const staged = [
+      { id: 9101, hull: 40, angle: 0.6 },
+      { id: 9102, hull: 24, angle: 2.7 },
+      { id: 9103, hull: 14, angle: 4.8 },
+    ];
+    const orbit = [];
+    for (const s of staged) {
+      if (state.entities.has(s.id)) continue;
+      const e = {
+        id: s.id, type: 'wreck', alive: true, team: 0, radius: 11, mass: 18,
+        hull: s.hull, hullMax: 40, collides: true,
+        pos: { x: pp.x + Math.cos(s.angle) * 64, y: 0, z: pp.z + Math.sin(s.angle) * 64 },
+        vel: { x: 0, y: 0, z: 0 },
+        data: { fracturePiece: 'seam', orbitHeld: true, orbitHeldBy: state.playerId, label: 'Hull Plate' },
+      };
+      state.entities.set(e.id, e);
+      state.entityList.push(e);
+      orbit.push({ id: s.id, angle: s.angle, cast: 1 });
+    }
+    state.player.telekinesis.orbit = orbit;
   }
   state.player.targetId = 11;
   {
