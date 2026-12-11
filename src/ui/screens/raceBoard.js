@@ -26,6 +26,7 @@ import { renderRacingRecognition } from '../racingRecognition.js';
 import { racingSetPieceDefinitions } from '../../data/racingSetPieces.js';
 import { pluralWord } from '../numberFormat.js';
 import { SECTORS } from '../../data/sectors.js';
+import { LINE_TRIALS } from '../../data/lineTrials.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 
@@ -73,10 +74,30 @@ export const raceBoardScreen={
   mount(rootEl,ctx){
     injectDeckplate();injectRaceBoardLayouts();injectOrrery();rootEl.replaceChildren();rootEl.classList.add('k-screen','race-board');
     rootEl.setAttribute('aria-label','Racing circuits');this._root=rootEl;
+    const trialsTab=this._boardTab==='trials';
     const title=el('header','k-title');
     title.append(el('h1','k-display k-t-title','Circuits'),
-      el('p','k-sentence',`${RACING_CIRCUITS.length} circuits with the same ships and drives you fly in adventure.`));
+      el('p','k-sentence',trialsTab
+        ? 'Line Trials: timed courses flown fast on the Line. Medals save with your circuit records.'
+        : `${RACING_CIRCUITS.length} circuits with the same ships and drives you fly in adventure.`));
     rootEl.appendChild(title);
+    // Circuits and Line Trials are two views of one board: same ships, drives, ghosts and medal
+    // records. Switching view never launches anything and never spends a cup ticket.
+    const tabs=el('div','race-board-tools');
+    tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Board section');
+    for(const [tabId,label] of [['circuits','Circuits'],['trials','Line Trials']]){
+      const tab=el('button','k-word',label);tab.type='button';
+      tab.dataset.boardTab=tabId;
+      tab.setAttribute('aria-pressed',String((this._boardTab||'circuits')===tabId));
+      tab.addEventListener('click',()=>{
+        if(this._boardTab===tabId)return;
+        this._boardTab=tabId;
+        if(tabId==='trials'&&this._fit)this._fit.raceMode='time-trial';
+        cue('confirm');this.refresh(ctx);
+      });
+      tabs.appendChild(tab);
+    }
+    rootEl.appendChild(tabs);
     // Opened by flying the Circuits Gate (createRaceGateWatch below): the arrival rides the
     // screen def because pushScreen carries no payload. Consume it once; the shown arrival
     // survives this board's own refreshes and clears on unmount.
@@ -87,6 +108,7 @@ export const raceBoardScreen={
     const restored=restoreRacingCup(storageOf());
     const fit=this._fit||(this._fit={starter:DEFAULT_STARTER_ID,drive:'standard'});
     fit.raceMode ||= restored&&restored.status!=='complete'?'cup':'race'; fit.raceDifficulty ||= 'club';
+    if(trialsTab)fit.raceMode='time-trial';
     fit.raceGhostEnabled=ctx.state?.settings?.gameplay?.racingGhost!==false;
     const cup=currentRacingCup(),continuing=cup&&cup.status!=='complete';
     if(fit.raceMode==='cup'&&continuing){fit.starter=cup.starter;fit.raceDifficulty=cup.difficulty;}
@@ -98,7 +120,7 @@ export const raceBoardScreen={
       label.appendChild(select);tools.appendChild(label);
       return select;
     };
-    choose('Race format','raceMode',RACING_MODES);
+    choose('Race format','raceMode',RACING_MODES).disabled=trialsTab;
     choose('Opponent level','raceDifficulty',RACING_DIFFICULTIES).disabled=fit.raceMode==='time-trial'||(fit.raceMode==='cup'&&continuing);
     choose('Circuit ship','starter',NEW_GAME_STARTERS).disabled=fit.raceMode==='cup'&&continuing;
     choose('Circuit drive','drive',RACING_DRIVES);
@@ -129,7 +151,9 @@ export const raceBoardScreen={
     });
     const back=el('button','k-word','Back');back.type='button';back.addEventListener('click',()=>{cue('close');pop(ctx);});
     tools.append(view,back);rootEl.appendChild(tools);
-    rootEl.appendChild(el('p','k-sentence',RACING_MODES.find(row=>row.id===fit.raceMode).description+' Temporary flights lend your selected fit. Sprint accelerates harder; Endurance favors long straights. Solo runs in your campaign sector use your current ship.'));
+    rootEl.appendChild(el('p','k-sentence',trialsTab
+      ? 'Solo timed runs. Plant a Pin at each marked anchor, swing the turn on the Line, and release into the next leg. The medal pace is set for swung turns — brake through every turn and the gold is gone. Instant retry after every finish.'
+      : RACING_MODES.find(row=>row.id===fit.raceMode).description+' Temporary flights lend your selected fit. Sprint accelerates harder; Endurance favors long straights. Solo runs in your campaign sector use your current ship.'));
     let cupProgress = null;
     const nextHeat = continuing ? CUP_HEATS[cup.nextHeat] : null;
     if(fit.raceMode==='cup'){
@@ -219,7 +243,18 @@ export const raceBoardScreen={
     // only and keeps the existing next-heat eligibility rule. The six sector circuits are
     // Time-trial-only: Pack race and Cup can select the card to read it, never launch it.
     const entries=[];
-    for(const level of RACING_CIRCUITS){
+    if(trialsTab){
+      // One entry per Line Trial, flown through its level's practice contract as a solo
+      // time trial: the ordinary launch, timing, ghost and medal-record path, unchanged.
+      for(const trial of LINE_TRIALS){
+        const level=raceLevelById(trial.levelId),course=courseForLevel(trial.levelId);
+        const row=practiceContractForLevel(trial.levelId);
+        if(!level||!course||!row)continue;
+        const offer=racingOfferFor(row.id);
+        entries.push({contractId:row.id,level,course,contract:row,offer,
+          eligible:!!offer,timeTrialOnly:level.temporaryOnly===true,title:trial.name,trial});
+      }
+    }else for(const level of RACING_CIRCUITS){
       const course=courseForLevel(level.id);
       if(!course)continue;
       const contracts=[practiceContractForLevel(level.id),
@@ -257,7 +292,7 @@ export const raceBoardScreen={
       for(const [id,button] of selectControls)button.setAttribute('aria-pressed',String(!!entry&&id===entry.contractId));
       const heatIndex=entry?CUP_HEATS.findIndex(heat=>heat.levelId===entry.level.id):-1;
       startTitle.textContent=entry?entry.title:'No event selected';
-      const courseName = entry && !entry.contract.practice ? entry.course.courseName : '';
+      const courseName = entry && (entry.trial ? entry.course.courseName : (!entry.contract.practice ? entry.course.courseName : ''));
       const heatLabel = fit.raceMode === 'cup' && heatIndex >= 0
         ? `Heat ${heatIndex + 1} of ${CUP_HEATS.length}` : '';
       startMeta.textContent = [courseName, modeRow.name, heatLabel].filter(Boolean).join(' · ');
@@ -281,7 +316,11 @@ export const raceBoardScreen={
     this._selectControls=selectControls;
     const grid=el('div','race-board-grid');
     const select=contractId=>{this._selectedContractId=contractId;applySelection();};
-    for(const [index,level] of RACING_CIRCUITS.entries()){
+    const boardRows=trialsTab
+      ? LINE_TRIALS.map(trial=>({trial,level:raceLevelById(trial.levelId)}))
+      : RACING_CIRCUITS.map(level=>({level}));
+    for(const [index,{level,trial}] of boardRows.entries()){
+      if(!level)continue;
       const course=courseForLevel(level.id);
       if(!course)continue;
       // ONE card per circuit. The map, the description and the course facts belong to the place and
@@ -291,13 +330,14 @@ export const raceBoardScreen={
       if(levelEntries.length){
         const card=el('section','race-board-course dp-plate');
         card.dataset.levelId=level.id;
-        card.appendChild(el('p','k-sentence',`Circuit ${index+1}`));
-        card.appendChild(el('h2','k-t-sub',level.name));
-        const map=createRacingMap(course.gates,`${level.name} start and finish`);
+        card.appendChild(el('p','k-sentence',trial?`Line Trial ${index+1} · ${course.courseName}`:`Circuit ${index+1}`));
+        card.appendChild(el('h2','k-t-sub',trial?trial.name:level.name));
+        const map=createRacingMap(course.gates,`${trial?trial.name:level.name} start and finish`);
         if(map)card.appendChild(map.element);
-        card.append(el('p','k-sentence',level.blurb),
+        card.append(el('p','k-sentence',trial?trial.blurb:level.blurb),
           el('p','k-sentence',`${formatDistance(course.courseLengthWU)} per lap · ${course.gates.length-1} legs`));
-        const pieces=racingSetPieceDefinitions(course.courseId);
+        if(trial)card.appendChild(el('p','k-sentence',`Pin posts inside gates ${trial.anchors.map(anchor=>anchor.gateIndex+1).join(', ')}: plant a Pin just inside each marked turn, swing it on the Line, and let go toward the next gate. Swinging is the pace here — thrust alone brakes into every medal away.`));
+        const pieces=trial?null:racingSetPieceDefinitions(course.courseId);
         if(pieces)card.appendChild(el('p','k-sentence',`Rocks beside the course can be swung on with the Line. ${pieces.crossing?'Watch for the scheduled cargo crossing; the amber ring marks a refuge.':pieces.wave?'Read the debris warning, then take a gap or wait in the amber refuge.':pieces.shutter?'A customs shutter closes the main cut; the green service lane stays open.':'Follow the marked line through the technical turns.'}`));
         if(fit.raceMode==='time-trial'&&course.medalTimes){
           const times=course.medalTimes;
@@ -310,10 +350,11 @@ export const raceBoardScreen={
           const {contractId,contract:row,offer,eligible,timeTrialOnly,title}=entry;
           const eventRow=el('div','race-board-event');
           eventRow.dataset.contractId=contractId;
-          const pickList=words([{action:contractId,label:row.practice?'Practice':title}],{system:'light',
+          const entryLabel=entry.trial?entry.title:(row.practice?'Practice':title);
+          const pickList=words([{action:contractId,label:entryLabel}],{system:'light',
             ariaLabel:`Select event on ${level.name}`,onPick:()=>select(contractId)});
           const pickButton=pickList.querySelector&&pickList.querySelector('button');
-          if(pickButton){pickButton.setAttribute('aria-label',row.practice?`Select ${title}`:`Select ${title} on ${level.name}`);selectControls.set(contractId,pickButton);}
+          if(pickButton){pickButton.setAttribute('aria-label',entry.trial?`Select ${entryLabel}`:(row.practice?`Select ${title}`:`Select ${title} on ${level.name}`));selectControls.set(contractId,pickButton);}
           eventRow.appendChild(pickList);
           if (!row.practice) eventRow.appendChild(el('p','k-sentence',row.summary));
           const recordPrefix=offer&&raceRecordKey(offer.params);
@@ -337,7 +378,7 @@ export const raceBoardScreen={
       // Personal ghosts belong to the course, so their controls render once per course
       // rather than once per contract on that course.
       const tapes=ghosts.filter(t=>t.courseId===course.courseId);
-      if(tapes.length){
+      if(!trial&&tapes.length){
         const saved=el('section','race-board-course dp-plate');
         saved.append(el('p','k-sentence',`CIRCUIT 0${index+1} · ${course.courseName}`),el('h2','k-t-sub',`Personal ghosts · ${level.name}`));
         for(const tape of tapes){
@@ -419,6 +460,7 @@ export const raceBoardScreen={
   },
   unmount(){if(this._root)this._root.replaceChildren();this._root=null;
     this._entries=null;this._selectControls=null;this._selectedContractId=null;this._launching=false;
+    this._boardTab=null;
     this._gateArrival=null;this._arrivedGate=null;},
   dispose(){this.unmount();},
   update(){},
