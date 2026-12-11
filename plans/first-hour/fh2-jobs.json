@@ -6053,7 +6053,7 @@
   },
   {
     "id": "fh2-engine-sim-11",
-    "title": "A bolt is a row in a table, not a whole entity",
+    "title": "Plain bolts are rows in a table end to end: store, spawn, sweep, draw",
     "area": "engine-sim",
     "side": "backend",
     "kind": "rebuild",
@@ -6065,7 +6065,13 @@
       "src/core/projectileFlight.js",
       "src/core/physics.js",
       "src/core/crowdCore/loader.js",
-      "test/projectile-store.test.mjs"
+      "test/projectile-store.test.mjs",
+      "src/systems/weapons.js",
+      "src/systems/combat.js",
+      "test/projectile-sweep-store.test.mjs",
+      "src/data/swarmRanks.js",
+      "test/projectile-spawn-rows.test.mjs",
+      "src/runtime/projectileDrawFrames.js"
     ],
     "dependsOn": [
       "fh2-feel-swarm-curve-38",
@@ -6076,7 +6082,7 @@
       "fh2-engine-sim-39",
       "fh2-engine-render-sim-garbage"
     ],
-    "budgetMin": 90,
+    "budgetMin": 150,
     "wave": 2,
     "playerValue": 5,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
@@ -6086,7 +6092,7 @@
   },
   {
     "id": "fh2-engine-sim-12",
-    "title": "Bolt collision runs over the table",
+    "title": "Bolt collision runs over the table (merged into fh2-engine-sim-11: skip)",
     "area": "engine-sim",
     "side": "backend",
     "kind": "rebuild",
@@ -6101,8 +6107,7 @@
       "test/projectile-sweep-store.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-sim-11",
-      "fh2-feel-swarm-curve-13"
+      "fh2-engine-sim-11"
     ],
     "budgetMin": 90,
     "wave": 2,
@@ -6114,7 +6119,7 @@
   },
   {
     "id": "fh2-engine-sim-13",
-    "title": "Guns write bolt rows; no bolt takes an entity id",
+    "title": "Guns write bolt rows; no bolt takes an entity id (merged into fh2-engine-sim-11: skip)",
     "area": "engine-sim",
     "side": "backend",
     "kind": "rebuild",
@@ -6128,8 +6133,7 @@
       "test/projectile-spawn-rows.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-sim-12",
-      "fh2-feel-swarm-curve-13"
+      "fh2-engine-sim-11"
     ],
     "budgetMin": 80,
     "wave": 2,

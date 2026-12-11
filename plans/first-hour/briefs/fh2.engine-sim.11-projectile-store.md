@@ -49,3 +49,12 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 
 ## Lead call, run as ONE chain (12-11, Manager P2)
 Jobs 11, 12, 13, 14 run back to back as one chain by consecutive builders. Review and the wired-in gate apply at the END of 14 (plain bolts and lasers spawn as store rows, fly, sweep and are read from the store; the entity bolt path is deleted). Jobs 11 to 13 commit as they finish but are not judged alone: if the chain cannot finish, ALL of its commits are reverted. 14 no longer depends on 17 (AI doctrine): perception.js only needs to read bolts from the table. 14b and 14c follow if time allows.
+
+## Changed approach 2 (12-11 08:45, P2): jobs 11, 12 and 13 merge into ONE end-to-end job (this one)
+Terra refused the staged version (store without producer is unwired; a producer without sweep and draw readers makes shots invisible and harmless). So THIS job does all of 11, 12 and 13 together for PLAIN BOLTS AND LASERS in one commit, wired end to end, with budget 150:
+1. `projectileStore.js` (columns, free list, generations, flyStore over the lane core fly columns).
+2. Producer: `weapons.js` spawns plain bolts and lasers as store rows (no entity id). Everything else (missiles, torpedoes, mines, optic children, anything Massline-tetherable) stays an entity.
+3. Sweep: bolt collision in `physics.js`/`projectileFlight.js` runs over the store (hits name `slot:generation`), feeding the same damage/hit events the entity path fed.
+4. Readers needed for the ordinary route to look and play the same: `projectileDrawFrames.js` (or whatever the render packet reads) and the hit/damage consumers read store rows for these bolts.
+5. The entity path for plain bolts is deleted in the same commit (no second bolt system). Job 14 then moves the remaining readers (mines, stunt evidence, perception, killReplay, tacticalAI) and deletes leftovers; jobs 12 and 13 are closed by this job.
+The only way this lands is whole. If the builder cannot finish within budget it reverts its own hunks and writes down exactly which of the five parts is done.
