@@ -471,7 +471,8 @@ export function mapSearchTargetPriority(state, target) {
   const trackedIsLocal = !trackedSector || trackedSector === currentSectorId(state);
   if (trackedIsLocal && trackedMission && Array.isArray(trackedMission.targetEntityIds)
     && trackedMission.targetEntityIds.some((id) => String(id) === String(targetEntityId))) return 950;
-  const trackedPos = trackedIsLocal && trackedMission && trackedMission.params && trackedMission.params.samplePos;
+  const trackedPos = trackedIsLocal && trackedMission && trackedMission.params
+    && (contract47aSavedBodyPos(trackedMission) || trackedMission.params.samplePos);
   if (trackedPos && Number.isFinite(target.x) && Number.isFinite(target.z)
     && Math.hypot(target.x - trackedPos.x, target.z - trackedPos.z) <= 0.5) return 925;
   const goal = activeMapGoal(state);
@@ -649,6 +650,28 @@ export function resolveMissionDestination(state) {
 }
 
 /**
+ * The towable 47-A sample body: a tetherable wreck the mission owner spawns beside the marked
+ * field rock (its `contract47aSample`/`missionTag` stamp) and tracks in `params.sampleBodyPos`,
+ * refreshed every tick as the body is towed. Chart marks for the recovery leg point at THIS
+ * body; the rock (`params.samplePos`/`sampleSource`) is only the legacy fallback for saves
+ * minted before the body existed.
+ */
+function contract47aSampleBody(state, mission) {
+  if (!state || !mission) return null;
+  for (const entity of entityIterator(state)) {
+    if (entity && entity.alive !== false && entity.data?.contract47aSample === true
+      && entity.data.missionTag === mission.id
+      && Number.isFinite(entity.pos?.x) && Number.isFinite(entity.pos?.z)) return entity;
+  }
+  return null;
+}
+
+function contract47aSavedBodyPos(mission) {
+  const pos = mission?.params?.sampleBodyPos;
+  return pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) ? pos : null;
+}
+
+/**
  * Every live world position a mission wants the pilot at — not just the single tracked goal
  * (parity gap 8).
  *
@@ -694,8 +717,12 @@ export function missionMapGeometry(state, mission) {
   }
 
   const params = mission.params || {};
-  if (params.samplePos) {
-    push('sample', 'sample', params.samplePos.x, params.samplePos.z, 'Sample site', !!params.bearingFixed);
+  // 47-A recovery: the sample mark sits on the towable body (owner-refreshed saved fix, then
+  // the live body), not the field rock it was cut from. Other missions keep their sample fix.
+  const samplePoint = contract47aSavedBodyPos(mission) || contract47aSampleBody(state, mission)?.pos
+    || params.samplePos;
+  if (samplePoint) {
+    push('sample', 'sample', samplePoint.x, samplePoint.z, 'Sample site', !!params.bearingFixed);
   }
   const followup = params.poiSignalFollowup;
   if (followup && followup.targetPos) {
@@ -757,17 +784,25 @@ export function resolveMapOpenTarget(state, intent) {
         && mission.type === 'salvage_retrieval' && mission.params?.contractId === '47-A'
         && mission.params?.sampleRecovered === false;
       const fix = mission.params?.samplePos;
-      const source = recovery && resolveContract47aRecoveryTarget(state, mission);
+      // The selection point sits on the towable sample body: live body first, then the owner's
+      // saved body fix (refreshed every tick as the body is towed). The field-rock resolver
+      // stays only for saves minted before the body existed, where the rock still is the fix.
+      const body = recovery ? contract47aSampleBody(state, mission) : null;
+      const bodyPos = body?.pos || (recovery ? contract47aSavedBodyPos(mission) : null);
+      const source = recovery && !bodyPos ? resolveContract47aRecoveryTarget(state, mission) : null;
       if (recovery && !stationId && intent.selectionTarget === '47a-recovery-fix'
         && normalizeMapFocus(intent.focus) === MAP_FOCUS.LOCAL && mission.destSectorId === currentSectorId(state)
         && (!sectorId || sectorId === mission.destSectorId)
-        && (source || (fix && Number.isFinite(fix.x) && Number.isFinite(fix.z)
+        && (bodyPos || source || (fix && Number.isFinite(fix.x) && Number.isFinite(fix.z)
           && intent.pos?.x === fix.x && intent.pos?.z === fix.z))) {
         const target = waypointClickTarget({ kind: 'mission', missionId, sectorId: mission.destSectorId,
           label: '47-A sample', reason: 'Bring the 47-A sample to Helios Station',
-          ...(source ? { targetEntityId: source.id, stable: captureEntitySelection(source),
+          // A body-bound target carries the body's own stamp and no rock `recoverySource`:
+          // the course-commit gate re-proves rock identity only for rock-bound marks.
+          ...(body ? { targetEntityId: body.id, stable: captureEntitySelection(body) } : {}),
+          ...(!bodyPos && source ? { targetEntityId: source.id, stable: captureEntitySelection(source),
             recoverySource: { ...mission.params.sampleSource } } : {}),
-        }, source?.pos || fix, 0, 0, state);
+        }, bodyPos || source?.pos || fix, 0, 0, state);
         return target && { ...target, id: `mission-fix:${missionId}`, missionFix: true, sectorId: mission.destSectorId };
       }
       // A producer may deliberately omit stationId when its explicit local position is the
@@ -11949,7 +11984,7 @@ _drawLocal(g, state, w, h) {
     const selectedFix = fixMission ? resolveMapOpenTarget(state, {
       focus: MAP_FOCUS.LOCAL, selectionTarget: '47a-recovery-fix',
       missionId: this._selectedTarget.missionId, sectorId: this._selectedTarget.sectorId,
-      pos: fixMission.params?.samplePos,
+      pos: fixMission.params?.sampleBodyPos || fixMission.params?.samplePos,
     }) : null;
     const missionFix = selectedFix?.missionFix ? selectedFix : null;
     if (this._selectedTarget?.missionFix
