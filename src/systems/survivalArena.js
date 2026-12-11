@@ -93,7 +93,7 @@ import {
 import { SURVIVAL_ARENA_PHASES as CANONICAL_ARENA_PHASES } from '../data/survivalWaves.js';
 import { FOUNDRY_ARENA_ID, gateBearing } from '../data/swarmArenaLayout.js';
 import {
-  ARENA_ROOM_OWNER,
+  ARENA_ROOM_OWNER, FOUNDRY_BILLET,
   alongBearing, planArenaFurnitureFrame, planFoundryFurniture, planFoundryToys, point,
 } from '../data/foundryArenaPlan.js';
 import {
@@ -1148,6 +1148,7 @@ export const survivalArena = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('run:modifierRecorded', (p) => this._onCallinRecorded(p)));
     this._unsubs.push(this.bus.on('run:wavePlanned', (p) => this._onWavePlanned(p)));
+    this._unsubs.push(this.bus.on('physics:floorLanding', (p) => this._onBilletLanding(p)));
     this._unsubs.push(this.bus.on('physics:impact', (p) => this._onNativeRoomImpact(p)));
     this._unsubs.push(this.bus.on('physics:contactsCompleted', (p) => this._settleNativeRoomImpact(p)));
     this._unsubs.push(this.bus.on('run:waveCleared', () => this._teardown('wave_cleared')));
@@ -2285,6 +2286,29 @@ export const survivalArena = {
     return clock;
   },
 
+  _onBilletLanding(landing) {
+    const state = this.state;
+    if (state?.run?.arenaId !== FOUNDRY_ARENA_ID || !landing) return;
+    const billet = state.entities?.get(landing.entityId);
+    if (!billet || billet.alive === false || billet.type !== 'prop' || billet.data?.propRole !== 'billet') return;
+    const player = state.entities.get(state.playerId);
+    if (!player) return;
+    const kernel = getCombatKernel(this.ctx);
+    if (!kernel || typeof kernel.routeDamage !== 'function') return;
+    for (const entity of state.entities.values()) {
+      if (!entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone')
+        || !(entity.data?.runCohort === 'survival' || isHostileToPlayer(entity, player.team ?? 0, state)) || !entity.pos) continue;
+      const dx = entity.pos.x - landing.x, dz = entity.pos.z - landing.z;
+      if (dx * dx + dz * dz > FOUNDRY_BILLET.radius ** 2) continue;
+      const life = finiteOf(entity.hull, 0) + finiteOf(entity.armorHp, 0) + finiteOf(entity.shield, 0);
+      const packet = scalarHitToDamagePacket({ damage: life * 2 + 25, damageType: 'kinetic',
+        pos: { x: entity.pos.x, z: entity.pos.z }, approach: { x: 1, z: 0 },
+        source: { kind: 'foundry_machine', hullId: String(billet.id) } });
+      kernel.routeDamage({ attackerId: state.playerId, targetId: entity.id, packet,
+        origin: { kind: 'foundry_machine', id: String(billet.id) } });
+    }
+  },
+
   /**
    * The crusher's bite. `crush` is stepCrusher's verdict: surge phase, inside the anvil's
    * reach, closing at crumple speed. The damage is terrainCrumpleDamage — the SAME reading
@@ -2806,6 +2830,7 @@ export const survivalArena = {
         // Room furniture is never a berth: the interact key must not fly the pilot at a wall.
         dockable: false,
         ...(toy.entityType === 'asteroid' ? { masslineTetherable: true, majorDebris: true } : {}),
+        ...(toy.propRole === 'billet' ? { masslineTetherable: true } : {}),
         ...(toy.packagedPropFile ? { packagedPropFile: toy.packagedPropFile, packagedPropSlot: 'place', packagedPropRadius: radius } : {}),
         ...(plate ? { foundryPlate: { referenceRadius: plate.referenceRadius,
           halfWidth: plate.halfWidth, halfDepth: plate.halfDepth, halfHeight: plate.halfHeight } } : {}),

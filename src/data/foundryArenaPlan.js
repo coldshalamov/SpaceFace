@@ -6,6 +6,13 @@ import { FOUNDRY_CRUSHER_PRESS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_
 import { gateBearing } from './swarmArenaLayout.js';
 import { FOUNDRY_PRESS_TIMING, FOUNDRY_PRESS_TRAP } from './foundryMachineCycle.js';
 
+// The crane arms this loose Foundry load. Its footprint is also the landing verdict radius.
+export const FOUNDRY_BILLET = Object.freeze({
+  id: 'foundry_billet', kind: 'billet', propRole: 'billet', entityType: 'prop',
+  material: 'crate', packagedPropFile: 'places/place_cargo_pod_standard.glb',
+  solid: true, dynamic: true, mass: 55, radius: 70,
+});
+
 const TAU = Math.PI * 2;
 
 /** Mix (seed, wave) into a uint32 stream seed — same idiom as wavePlanStreamSeed/batchStreamSeed. */
