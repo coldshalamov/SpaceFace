@@ -558,11 +558,16 @@ export function createDamageRouter(context, statusService, options = {}) {
       hullDamage += applied;
     }
     hullDamage = Math.min(Math.max(0, target.hull || 0), hullDamage);
-    // The shell's first strike folds it instead of destroying it outright. Later strikes use
-    // ordinary damage, so even a heavy first hit leaves a brief throwable body, not a sponge.
+    // The shell's first strike folds it instead of destroying it outright: the curled ball
+    // is a throwable body, so it must survive the impact it was thrown to make. The floor is
+    // 30 percent — of max hull on a fresh grazer, of what it has left on a re-fold (a ball
+    // already at the old floor must still fold, not become immune). Later strikes while
+    // curled use ordinary damage (the latch resets when the ball uncurls in alienEcology).
     const shellback = target.data?.ecology;
     if (shellback?.speciesId === 'shellback' && !shellback.shellbackStruck && hullDamage > 0) {
-      const capped = Math.min(hullDamage, Math.max(0, target.hull - 1));
+      const hullNow = Math.max(0, target.hull || 0);
+      const hullMax = Math.max(hullNow, Number(target.hullMax) || hullNow);
+      const capped = Math.min(hullDamage, Math.max(0, hullNow - 0.3 * Math.min(hullNow, hullMax)));
       const scale = capped / hullDamage;
       for (const channel of model.channelOrder) hullByChannel[channel] *= scale;
       hullDamage = capped;

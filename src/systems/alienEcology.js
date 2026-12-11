@@ -48,7 +48,8 @@ import {
 } from '../data/alienFauna.js';
 import { resolveFaunaApproachDrive } from '../data/faunaMotionRead.js';
 import { Masks } from '../core/entity.js';
-import { syncDerivedPhysicsMass, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
+import { syncDerivedPhysicsMass, queuePhysicsImpulse, resolvePhysicsBodySpec, defaultMass } from '../core/physicsAuthority.js';
+import { holdImpulseProvenance } from '../combat/impulseKernel.js';
 import { faunaFamilyId, faunaFamily } from '../data/discoveryPresentation.js';
 import { tickDiscoverySound } from './discoverySound.js';
 import { noteHeatTrial } from '../data/heatProximityTrial.js';
@@ -95,6 +96,10 @@ import { mapWarmFreighterGrowth } from '../data/warmFreighterLayout.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 
 const TWO_PI = Math.PI * 2;
+/** fh2-u-shellbacks fix round: a struck shellback stays a curled ball for this many sim seconds. */
+const SHELLBACK_CURL_S = 6;
+/** The same curl expressed in fixed 60 Hz ticks — the provenance hold below spans the whole curl. */
+const SHELLBACK_CURL_TICKS = Math.round(SHELLBACK_CURL_S * 60);
 /** Sim seconds a scripted lure point (claim torches, bait-trap beacon) keeps steering fauna. */
 const SCRIPTED_LURE_S = 20;
 
@@ -735,7 +740,9 @@ export function materializeAlienEcology(world, sector, active, onlySites = null,
         // Physics species (ram, glassback) get a real body — collisions ARE the gameplay.
         // Capturable organisms get a sensor body so a massline can latch them.
         collides: !!species.physicsBody,
-        ...(species.shellback ? { collisionMask: Masks.PROJECTILE } : {}),
+        // Solid like the other physics fauna: a projectile-only mask refuses shellback↔ship on
+        // the legacy/custom pair gate. The full solid mask still admits gunfire (PROJECTILE bit).
+        ...(species.shellback ? { collisionMask: Masks.SHIP | Masks.ASTEROID | Masks.STATION | Masks.PROJECTILE } : {}),
         physicsBody: species.physicsBody
           ? { dynamic: true, material: 'fauna', ...(species.shellback ? { density: 0.01 } : {}) }
           : (species.capturable ? { dynamic: true, material: 'massline_sensor' } : false),
@@ -1144,9 +1151,13 @@ export function handleAlienEcologyEvent(world, type, payload) {
     const eco = target?.data?.ecology;
     if (target?.alive !== false && eco?.speciesId === 'shellback' && payload.applied > 0) {
       eco.shellbackStruck = true;
-      eco.shellbackUntil = (Number(state.simTime) || 0) + 6;
+      eco.shellbackUntil = (Number(state.simTime) || 0) + SHELLBACK_CURL_S;
       eco.driveState = 'shellback_curl';
       syncDerivedPhysicsMass(target, 135, 12150, target.radius);
+      // The gun that folded it shoved it too: hold the shooter's impulse record for the whole
+      // curl (the same flight hold the Line-throw path stamps in tumbleStates), so a pirate
+      // the ball reaches 5 s later — past the raw 180-tick provenance age — still credits them.
+      holdImpulseProvenance(target, (state.tick | 0) + SHELLBACK_CURL_TICKS, state.tick | 0);
     }
     return;
   }
@@ -2084,6 +2095,9 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
             const eco = e.data.ecology;
             if (eco.siteId !== site.siteId) continue;
             if (eco.aggregate) continue;
+            // A curled shellback is a rigid ball, not a responding animal: the beat must not
+            // stomp its curl state (tickFauna's shellback branch already refuses to steer it).
+            if (eco.shellbackUntil) continue;
             const species = eco.speciesId && faunaSpeciesById(eco.speciesId);
             if (species && species.dormant && eco.driveState === 'dormant') continue;
             eco.driveState = 'investigate';
@@ -2769,10 +2783,83 @@ function tickFauna(world, e, site, rec, coherent, shepherds, player, now, dt, se
   if (species.shellback) {
     if (eco.shellbackUntil && now >= eco.shellbackUntil) {
       eco.shellbackUntil = 0;
+      // A later heavy hit may fold it again (damage.js reads this latch for its hull floor).
+      eco.shellbackStruck = false;
       eco.driveState = 'drift';
-      syncDerivedPhysicsMass(e, 33.75, 3037.5, e.radius);
+      // Restore the exact spawn body: mass from the same density function the spawn spec feeds
+      // (defaultMass over the authored density), inertia by the same ½·m·r² rule the body
+      // normalizer derives at spawn — no pop on uncurl.
+      const spawnMass = defaultMass(e, e.radius);
+      syncDerivedPhysicsMass(e, spawnMass, 0.5 * spawnMass * e.radius * e.radius, e.radius);
+      // Resume grazing from wherever the ball came to rest.
+      if (Math.hypot(e.vel?.x || 0, e.vel?.z || 0) > 1) {
+        eco.shellbackHeading = Math.atan2(e.vel.z, e.vel.x);
+      }
+      // Nudge clear if the ball came to rest overlapped with a wall or body: uncurl changes
+      // mass only, so any overlap is the ball's to keep — and a sleeping body never wakes
+      // to resolve it. One shove away from the nearest overlapped collider, through the
+      // physics membrane like every other fauna push. (Once per curl, so the scan is rare.)
+      const list = state.entityList || [];
+      let awayX = 0; let awayZ = 0; let nearest = Infinity;
+      for (const other of list) {
+        if (!other || other === e || other.alive === false || !other.collides || other.type === 'projectile') continue;
+        const reach = (e.radius || 0) + (other.radius || 0);
+        if (!(reach > 0)) continue;
+        const dx = e.pos.x - other.pos.x; const dz = e.pos.z - other.pos.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < reach * reach && d2 < nearest) { nearest = d2; awayX = dx; awayZ = dz; }
+      }
+      if (nearest !== Infinity) {
+        const len = Math.hypot(awayX, awayZ);
+        const ang = len > 0.001 ? Math.atan2(awayZ, awayX) : (eco.phase || 0);
+        const specNow = resolvePhysicsBodySpec(e);
+        if (specNow && specNow.mass > 0) {
+          queuePhysicsImpulse(e, {
+            x: specNow.mass * Math.cos(ang) * 12, y: 0,
+            z: specNow.mass * Math.sin(ang) * 12,
+          });
+        }
+      }
     }
-    return; // the physics owner moves the grazer and its curled shell
+    // Curled, it is a rigid ball: the physics owner moves it and nothing steers it.
+    if (eco.shellbackUntil || eco.driveState === 'shellback_curl') return;
+    // Uncurled, it grazes: the same slow meander other fauna use (a roaming target point
+    // around the anchor, from simTime + phase), steered through the physics membrane with
+    // this body's own resolved mass — never by writing its position. Beyond the site's
+    // close band it steers back to the site centre instead of roaming on.
+    const anchor = eco.anchor && Number.isFinite(eco.anchor.x) && Number.isFinite(eco.anchor.z)
+      ? eco.anchor : { x: e.pos.x, z: e.pos.z };
+    const centre = site && site.center && world._toGlobal
+      ? world._toGlobal({ x: site.center.x, z: site.center.z }, sectorId)
+      : anchor;
+    const siteRadius = (site && site.arrivalBands && Number(site.arrivalBands.close)) || 420;
+    let targetX;
+    let targetZ;
+    if (Math.hypot(e.pos.x - centre.x, e.pos.z - centre.z) > siteRadius) {
+      targetX = centre.x;
+      targetZ = centre.z;
+    } else {
+      const w = now * 0.05 + (eco.phase || 0);
+      targetX = anchor.x + Math.cos(w) * 60;
+      targetZ = anchor.z + Math.sin(w * 0.9) * 60;
+    }
+    const desired = Math.atan2(targetZ - e.pos.z, targetX - e.pos.x);
+    // The heading lives on the ecology record, not e.rot: the physics owner rewrites e.rot
+    // from the body every sync, which would reset the turn to the spawn heading each tick.
+    if (!Number.isFinite(eco.shellbackHeading)) eco.shellbackHeading = e.rot || 0;
+    eco.shellbackHeading = angleLerp(eco.shellbackHeading, desired, Math.min(1, (species.turnRate || 0.4) * dt));
+    e.rot = eco.shellbackHeading;
+    const grazeSpeed = Math.min(9, Math.max(6, species.speed || 8));
+    const spec = resolvePhysicsBodySpec(e);
+    const mass = spec && spec.mass;
+    if (mass > 0 && Number.isFinite(mass)) {
+      const gain = Math.min(1, dt * 2);
+      queuePhysicsImpulse(e, {
+        x: mass * (Math.cos(eco.shellbackHeading) * grazeSpeed - (e.vel?.x || 0)) * gain, y: 0,
+        z: mass * (Math.sin(eco.shellbackHeading) * grazeSpeed - (e.vel?.z || 0)) * gain,
+      });
+    }
+    return; // the physics owner moves the grazer
   }
   eco.driveT = (eco.driveT || 0) + dt;
 
