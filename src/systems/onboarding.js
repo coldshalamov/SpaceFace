@@ -54,6 +54,8 @@ import { towClassMassFor } from './shipCapabilities.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { berthAnchorFor } from '../data/collisionProxyManifests.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
+import { isSelectableHostile, selectionMadeByPlayerEdge } from '../combat/targetSelect.js';
+import { telekinesisOwned } from '../data/telekinesis.js';
 import { forEachDressingRow } from '../world/dressingTable.js';
 import { findSwarmArrival } from './swarmSafety.js';
 import { MASS_ANCHOR_RATIO } from './tetherGameplay.js';
@@ -2522,6 +2524,7 @@ export const onboarding = {
   // per-frame: proximity check for the starter claim + panel fade-out + contextual hints + control bar.
   update(dt, state) {
     if (isRacingCorridorSession(state)) return;
+    this._teachFirstHostile(state, dt);
     // Modal UI hides the objective via CSS; mirror that in assistive state without focus side-effects.
     try { this._syncModalAccessibility(); } catch (_) { /* non-critical a11y mirror */ }
     try { this._speakCombatStickHint(state); } catch (_) { /* never let onboarding break the loop */ }
@@ -2573,6 +2576,37 @@ export const onboarding = {
         this._refreshBeatPanel();
       }
       } catch (_) { /* never let onboarding break the loop */ }
+  },
+
+  _teachFirstHostile(state, dt) {
+    if (state?.run?.kind !== 'adventure' || state.mode !== 'flight' || !state.player || !this.bus) return;
+    const hints = state.player.hints || (state.player.hints = {});
+    if (hints.firstHostileLock && hints.firstHostileBox) return;
+    this._hostileTeachAccum = (this._hostileTeachAccum || 0) + dt;
+    if (this._hostileTeachAccum < 0.2) return;
+    this._hostileTeachAccum = 0;
+    const player = state.entities?.get?.(state.playerId);
+    if (!player?.pos) return;
+    if (!hints.firstHostileLock) {
+      const rows = state.entities?.values?.() || state.entityList || [];
+      for (const enemy of rows) {
+        if (!isSelectableHostile(state, player, enemy)) continue;
+        if (Math.hypot(enemy.pos.x - player.pos.x, enemy.pos.z - player.pos.z) > 600) continue;
+        hints.firstHostileLock = true;
+        this.bus.emit('hud:firstUse', { verbId: 'firstHostileLock', text: 'Target the hostile.', entityId: enemy.id });
+        break;
+      }
+    }
+    const target = state.entities?.get?.(state.player.targetId);
+    if (hints.firstHostileLock && !hints.firstHostileLocked && state.player.targetKind === 'hostile'
+      && selectionMadeByPlayerEdge(state) && isSelectableHostile(state, player, target)) {
+      hints.firstHostileLocked = true;
+      this.bus.emit('hud:firstUse', { verbId: 'firstHostileLocked', text: 'Target locked.', entityId: target.id });
+    }
+    if (hints.firstHostileLocked && !hints.firstHostileBox && telekinesisOwned(state)) {
+      hints.firstHostileBox = true;
+      this.bus.emit('hud:firstUse', { verbId: 'firstHostileBox', text: 'Hold to box targets.', entityId: target?.id ?? null });
+    }
   },
 
   _onSwingRelease(p) {

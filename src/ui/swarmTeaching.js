@@ -48,7 +48,8 @@ import {
 } from '../data/swarmTeaching.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
-import { getPromptDevice } from './bindings.js';
+import { getPromptDevice, getGamepadGlyphSet } from './bindings.js';
+import { gamepadGlyphForName } from '../systems/gamepad.js';
 import { selectNext } from '../combat/targetSelect.js';
 import { verbChip, verbChipKey } from './controlPrompts.js';
 import { telekinesisOwned } from '../data/telekinesis.js';
@@ -719,6 +720,9 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       const taught = taughtCatchMechanic(p);
       if (taught) retireMechanics([taught]);
     }));
+    unsubs.push(bus.on('bulletTime:start', () => {
+      retireMechanics([SWARM_TEACH_MECHANIC.telekinesis, SWARM_TEACH_MECHANIC.power('telekinesis')]);
+    }));
     unsubs.push(bus.on('telekinesis:cast', (p) => {
       if (p && typeof p.thrown === 'number' && p.thrown <= 0) return;
       retireMechanics([SWARM_TEACH_MECHANIC.telekinesis, SWARM_TEACH_MECHANIC.power('telekinesis')]);
@@ -782,6 +786,26 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (!p || typeof p !== 'object') return;
       const verbId = clean(p.verbId);
       if (!verbId || !p.text) return;
+      if (verbId === 'firstHostileLocked') {
+        retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
+        return;
+      }
+      if (verbId === 'firstHostileLock' || verbId === 'firstHostileBox') {
+        const lock = verbId === 'firstHostileLock';
+        const device = getPromptDevice();
+        const key = verbChipKey(state, lock ? 'cycleTarget' : 'telekinesis');
+        const line = lock
+          ? (device === 'touch' ? 'Tap an enemy to lock it, and your guns lead it.'
+            : device === 'gamepad' ? `Hold ${gamepadGlyphForName('l1', getGamepadGlyphSet())} and flick the right stick toward an enemy to lock it.`
+              : `Press ${key || TARGET_KEY_HOSTILE} to lock the next enemy, and your guns lead it.`)
+          : (device === 'touch' ? 'Hold two fingers to slow time and box targets.'
+            : device === 'gamepad' ? `Hold ${key || 'LB + A'} to slow time and box targets.`
+              : `Hold ${key || 'right mouse'} to slow time and box targets.`);
+        if (!lock) retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
+        offer({ id: `firstuse:${verbId}`, mechanic: lock ? SWARM_TEACH_MECHANIC.lock : SWARM_TEACH_MECHANIC.telekinesis,
+          kicker: lock ? 'TARGET' : 'TELEKINESIS', line, sticky: true, repeat: true });
+        return;
+      }
       offer({ id: `firstuse:${verbId}`, kicker: 'FIRST USE', line: p.text });
     }));
     // A new run empties the glass; the session memory is what keeps Again quiet.
