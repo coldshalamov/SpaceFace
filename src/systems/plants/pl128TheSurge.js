@@ -19,6 +19,7 @@
 //   helpers.spawnEntity(makeShipEntitySpec(...)) passive team-2 (traffic.js pattern).
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities.
 
+import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
@@ -46,14 +47,6 @@ export const SURGE_TUNING = Object.freeze({
   tugSpacingWu: 22,
   memoryCap: 16,
 });
-
-export function dockRadiusOf(station) {
-  if (!station) return 72;
-  const d = station.data || {};
-  if (Number.isFinite(d.dockRadius) && d.dockRadius > 0) return d.dockRadius;
-  const size = station.size || d.size;
-  return size === 'L' ? 90 : size === 'S' ? 60 : 72; // bountyMarks.js:165 size rule
-}
 
 export function surgeLaneFor(station, shiftIndex, seed, t = SURGE_TUNING) {
   const a = (hash32(seed, 'pl128', shiftIndex) % 6283) / 1000;

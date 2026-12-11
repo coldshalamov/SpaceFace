@@ -19,6 +19,7 @@
 // - Bounded Maps with tuning.memoryCap; one jug per yard day (day-index cooldown).
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities.
 
+import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { setPhysicalObstacleCarrier } from '../../core/physicalObstacleQuery.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
@@ -47,14 +48,6 @@ export function hullFractionOf(entity) {
   if (!entity || !Number.isFinite(entity.hull) || entity.hull == null) return null;
   const max = Number.isFinite(entity.hullMax) && entity.hullMax > 0 ? entity.hullMax : Math.max(1, entity.hull);
   return Math.max(0, Math.min(1, entity.hull / max));
-}
-
-export function dockRadiusOf(station) {
-  if (!station) return 72;
-  const d = station.data || {};
-  if (Number.isFinite(d.dockRadius) && d.dockRadius > 0) return d.dockRadius;
-  const size = station.size || d.size;
-  return size === 'L' ? 90 : size === 'S' ? 60 : 72; // bountyMarks.js:165 size rule
 }
 
 export function jugPointFor(station, bearingIndex, t = THE_JUG_TUNING) {

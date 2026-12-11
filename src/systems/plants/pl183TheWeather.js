@@ -19,6 +19,7 @@
 // - Bounded Maps with tuning.memoryCap; cooldowns in sim time.
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities.
 
+import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 
@@ -39,14 +40,6 @@ export const WEATHER_TUNING = Object.freeze({
   sender: 'SKER VANE',
   memoryCap: 32,
 });
-
-export function dockRadiusOf(station) {
-  if (!station) return 72;
-  const d = station.data || {};
-  if (Number.isFinite(d.dockRadius) && d.dockRadius > 0) return d.dockRadius;
-  const size = station.size || d.size;
-  return size === 'L' ? 90 : size === 'S' ? 60 : 72; // bountyMarks.js:165 size rule
-}
 
 export function doorLineFor(station, t = WEATHER_TUNING) {
   const a = (hash32('pl183door', (station.data && station.data.stationId) || station.id) % 6283) / 1000;

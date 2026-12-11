@@ -19,6 +19,7 @@
 //   despawned on catch / destroy / sector exit.
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities.
 
+import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
@@ -41,14 +42,6 @@ export const SLINGSHOT_TUNING = Object.freeze({
   maxOwnedPods: 8,
   memoryCap: 16,
 });
-
-export function dockRadiusOf(station) {
-  if (!station) return 72;
-  const d = station.data || {};
-  if (Number.isFinite(d.dockRadius) && d.dockRadius > 0) return d.dockRadius;
-  const size = station.size || d.size;
-  return size === 'L' ? 90 : size === 'S' ? 60 : 72; // bountyMarks.js:165 size rule
-}
 
 export function streamFor(station, shiftIndex, seed, t = SLINGSHOT_TUNING) {
   const a = (hash32(seed, 'pl178', shiftIndex) % 6283) / 1000;

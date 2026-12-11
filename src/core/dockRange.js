@@ -11,6 +11,15 @@ import { INPUT_WINDOWS } from '../data/inputWindows.js';
 // reach forgives), not a second constant.
 export const DOCK_PROMPT_EXIT_HYSTERESIS = 1 + INPUT_WINDOWS.rangeMarginFrac;
 
+/** A station's authored dock radius, or the size rule when it declares none. */
+export function dockRadiusOf(station) {
+  if (!station) return 72;
+  const d = station.data || {};
+  if (Number.isFinite(d.dockRadius) && d.dockRadius > 0) return d.dockRadius;
+  const size = station.size || d.size;
+  return size === 'L' ? 90 : size === 'S' ? 60 : 72; // bountyMarks.js:165 size rule
+}
+
 export function resolveDockRange(state, out = {}, options = null) {
   const player = state.entities.get(state.playerId);
   let nextStationId = null;

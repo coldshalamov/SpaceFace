@@ -19,6 +19,7 @@
 //   helpers.spawnEntity(makeShipEntitySpec(...)) passive team-2 (traffic.js pattern).
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities.
 
+import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
@@ -42,14 +43,6 @@ export const EMPTY_SLOT_TUNING = Object.freeze({
   rowGapS: 0.8,                                 // the two board reads, apart
   memoryCap: 8,
 });
-
-export function dockRadiusOf(station) {
-  if (!station) return 72;
-  const d = station.data || {};
-  if (Number.isFinite(d.dockRadius) && d.dockRadius > 0) return d.dockRadius;
-  const size = station.size || d.size;
-  return size === 'L' ? 90 : size === 'S' ? 60 : 72; // bountyMarks.js:165 size rule
-}
 
 export function mouthPointFor(station, t = EMPTY_SLOT_TUNING) {
   const r = dockRadiusOf(station) * t.mouthRadiusMult;

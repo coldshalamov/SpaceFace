@@ -20,6 +20,7 @@
 //   helpers.spawnEntity(makeShipEntitySpec(...)) passive team-2 (traffic.js pattern).
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities.
 
+import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
@@ -36,14 +37,6 @@ export const FLAG_TRUCE_TUNING = Object.freeze({
   shadowS: 45,                                   // both sides' watchers shadow the ragger
   memoryCap: 12,
 });
-
-export function dockRadiusOf(station) {
-  if (!station) return 72;
-  const d = station.data || {};
-  if (Number.isFinite(d.dockRadius) && d.dockRadius > 0) return d.dockRadius;
-  const size = station.size || d.size;
-  return size === 'L' ? 90 : size === 'S' ? 60 : 72; // bountyMarks.js:165 size rule
-}
 
 export function repaintSideOf(shiftIndex) {
   return ((shiftIndex % 2) + 2) % 2; // 0 = Reach's flag, 1 = the Outpost's flag

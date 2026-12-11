@@ -13,7 +13,6 @@ import { test } from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import {
-  RUN_XP_SOURCES,
   createPilotProgress,
   createRunState,
   runLevelForXp,
@@ -825,8 +824,8 @@ test('the swarm door never offers the work branches; Adventure offers all nine',
 // ---------------------------------------------------------------------------
 // The XP curve against the LIVE payouts (OVH-01a #2; fh2-feel-swarm-curve-19 replaced the old
 // linear formula and its checkpoints — "level 6 at the end of round 3" under base 24/step 22 —
-// with the par-keyed table). RUN_XP_SOURCES above is the design's starting table, but the shipped
-// Swarm award sites pay more: survivalRewards awards killXpFor(victim.data.level), which is
+// with the par-keyed table). The shipped Swarm award sites pay more than the design's
+// starting table: survivalRewards awards killXpFor(victim.data.level), which is
 // 3 XP on every Swarm body because swarmLevel() is 1 at every wave, and swarmMode's swarmRewards
 // pays 64 + 14 × wave for the clear. The table is keyed to THAT income (swarmCourseCast's
 // swarmParXpThroughRound mirrors it), not the unwired table.
@@ -876,9 +875,6 @@ function liveXpAt(events, time) {
 }
 
 test('XP curve holds the fh2-feel-swarm-curve-19 checkpoints against the LIVE award sites', (t) => {
-  assert.deepEqual(RUN_XP_SOURCES, {
-    GUN_KILL: 1, ROOM_KILL: 2.5, CHAIN_LINK_STEP: 0.5, ROUND_CLEAR_PER_ROUND: 10, BOSS: 100,
-  }, 'the design starting table is unchanged (its award sites are another packet)');
   // fh2-feel-swarm-curve-19 replaces the linear pins (base 24, step 22 — level 2 at 24 XP,
   // level 14 at the end of round 10) with the par-keyed table: level 2 at 54, level 3 at 108.
   assert.equal(runXpForLevel(2), 54, 'new table: level 2 costs 54 XP (was 24 under base/step)');

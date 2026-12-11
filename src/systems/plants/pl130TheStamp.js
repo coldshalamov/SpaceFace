@@ -18,6 +18,8 @@
 // - Bounded Maps with tuning.memoryCap; cooldowns in sim time.
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities/dressing rows.
 
+import { entityIndexMarked } from '../../core/entityIndexRead.js';
+import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { insertDressingRow, dropDressingRow } from '../../world/dressingTable.js';
@@ -47,14 +49,6 @@ export const THE_STAMP_TUNING = Object.freeze({
 });
 
 export const STOLEN_GOODS_ID = 'cmdty_stolen_goods'; // commodityMoralTags.js: 'contraband'
-
-export function dockRadiusOf(station) {
-  if (!station) return 72;
-  const d = station.data || {};
-  if (Number.isFinite(d.dockRadius) && d.dockRadius > 0) return d.dockRadius;
-  const size = station.size || d.size;
-  return size === 'L' ? 90 : size === 'S' ? 60 : 72; // bountyMarks.js:165 size rule
-}
 
 export function hammerPointFor(station, t = THE_STAMP_TUNING) {
   const a = (hash32('pl130', (station.data && station.data.stationId) || station.id) % 6283) / 1000;
@@ -147,7 +141,7 @@ export function createPl130TheStamp() {
       // the no-index fallbacks.
       const id = THE_STAMP_TUNING.anchorStationId;
       const index = state.entityIndex;
-      if (index?.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.stations)) {
+      if (entityIndexMarked(index) && index.ready === true && Array.isArray(index.stations)) {
         const indexed = index.byStationId?.get?.(id);
         if (isAnchorStation(indexed, id)) return indexed;
         return this._anchorRows(index).find((entity) => isAnchorStation(entity, id)) || null;

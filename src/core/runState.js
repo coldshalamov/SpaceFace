@@ -113,18 +113,6 @@ const RUN_XP_BEYOND_GROWTH = 53;
 const RUN_XP_BEYOND_BASE_STEP = RUN_XP_TABLE[RUN_XP_TABLE.length - 1]
   - RUN_XP_TABLE[RUN_XP_TABLE.length - 2];
 
-// The XP sources 04_SWARM.md §3 names, as one figure each (starting values; tune by play). The
-// award sites (kills, chains, round clears, bosses) wire these in the node-effects packets; the
-// run wallet itself stays integer, so fractional sources (the room kill's 2.5) round at the
-// award call, never inside the curve. The nth chain link pays CHAIN_LINK_STEP × n ("+0.5 rising").
-export const RUN_XP_SOURCES = Object.freeze({
-  GUN_KILL: 1,
-  ROOM_KILL: 2.5,
-  CHAIN_LINK_STEP: 0.5,
-  ROUND_CLEAR_PER_ROUND: 10,
-  BOSS: 100,
-});
-
 /** Total XP required to have REACHED `level`. Level 1 costs nothing. */
 export function runXpForLevel(level) {
   const l = Number.isInteger(level) && level > 1 ? level : 1;
