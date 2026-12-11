@@ -67,6 +67,7 @@ function physicalCauseWord(receipt) {
 }
 
 function rewardCausePhrase(payload, victim, tick, observeOnly = false) {
+  if (payload?.presentation?.cause === 'body_collision') return PHYSICAL_CAUSE_WORDS.body_collision;
   const onBody = victim ? readRecentImpulseProvenance(victim, tick, undefined, observeOnly) : null;
   const onEvent = payload && payload.provenance && typeof payload.provenance === 'object'
     ? payload.provenance : null;

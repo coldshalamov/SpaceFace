@@ -78,7 +78,7 @@ import { clearanceFootprint, swarmPlacementIsClear, sweptDiscsOverlap } from './
 import { markFieldRockAtRest } from './spawnClearance.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { planSpaceDebris, spaceDebrisCap, spaceDebrisPocketAt } from '../data/swarmSpaceLevels.js';
-import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
+import { resolvePhysicsBodySpec, isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { articulatedColliderRadius } from '../core/articulatedColliderBounds.js';
 import { hullEnvelopeWu, proxyOuterRadiusWu, proxyScaleFor, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { OPTIC_LATTICE_SPACING } from '../combat/opticField.js';
@@ -108,7 +108,7 @@ import { SURVIVAL_COHORT_TAG } from './waveMaterialization.js';
 import { compileSwarmOptic } from '../data/swarmOpticArenas.js';
 import { CINDER_ARENA_ID, stepCinderMachinery } from './cinderSluiceArena.js';
 import { CRYO_ARENA_ID } from './cryoDriftArena.js';
-import { LAGRANGE_ARENA_ID } from './lagrangeCrucible.js';
+import { LAGRANGE_ARENA_ID, stepLagrangeSlingshot, markLagrangeSlingshot } from './lagrangeCrucible.js';
 import { STORM_ARENA_ID } from './stormLatticeArena.js';
 import { crusherPhase, shutterPhase } from '../data/arenaModuleLibrary.js';
 import {
@@ -965,6 +965,7 @@ export const swarmArena = {
     this.helpers = ctx.helpers || null;
     this.registry = ctx.registry || null;
     this._unsubs = [];
+    this._slingshotPasses = new WeakMap();
     this._ids = [];
     this._opticIds = [];
     this._opticAnchor = null;
@@ -1068,6 +1069,7 @@ export const swarmArena = {
   },
 
   _onRunBoundary(reason) {
+    this._slingshotPasses = new WeakMap();
     this._broodHeldUntil = null;
     this._beatHold = null;
     this._lessonHoldS = null;
@@ -1144,6 +1146,7 @@ export const swarmArena = {
       this._holdInViewReleases(state);
     }
     if (!run || run.phase !== 'active' || state.mode !== 'flight') return;
+    if (run.arenaId === LAGRANGE_ARENA_ID) this._lagrangeSlingshotTick(state);
     // B4 — the Hive breathes on the same fixed tick: walls grow, sacs pulse, acid drips.
     if (run.arenaId === HIVE_ARENA_ID) this._hiveTick(state, run);
     // The law's own machinery flips mid-wave off the same pure clocks — name each new state once.
@@ -1156,6 +1159,23 @@ export const swarmArena = {
       && Math.hypot(anchor.x - this._lastTerrainAnchor.x,
         anchor.z - this._lastTerrainAnchor.z) < 260) return;
     this._topUp(run, run.wave);
+  },
+
+  _lagrangeSlingshotTick(state) {
+    const level = activeSwarmSpaceLevel(state);
+    if (!level || !state.entities) return;
+    for (const body of state.entities.values()) {
+      if (!body || body.alive === false || !body.pos || !body.vel
+        || !['ship', 'drone', 'asteroid', 'wreck', 'debris', 'payload', 'prop'].includes(body.type)
+        || !isDynamicPhysicsBodyEntity(body)) continue;
+      const cap = body.id === state.playerId ? 900 : 1400;
+      const dv = stepLagrangeSlingshot(this._slingshotPasses, body, level.at, cap);
+      if (!dv) continue;
+      const mass = resolvePhysicsBodySpec(body).mass;
+      if (!queuePhysicsImpulse(body, { x: dv.x * mass, z: dv.z * mass }, { tick: state.tick })) continue;
+      markLagrangeSlingshot(body, state.simTime || 0);
+      this.bus?.emit('lagrange:slingshot', { entityId: body.id, pos: { x: body.pos.x, z: body.pos.z } });
+    }
   },
 
   /**

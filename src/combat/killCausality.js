@@ -13,6 +13,7 @@ export const KillCause = Object.freeze({
   EXPLOSIVE: 'explosive',
   TERRAIN_COLLISION: 'terrain_collision',
   SHIP_COLLISION: 'ship_collision',
+  BODY_COLLISION: 'body_collision',
 });
 
 // A hull contact the pilot's own body made. A throw is a different body carrying their cause.
@@ -46,6 +47,7 @@ const FAMILY_BY_KILL_CAUSE = Object.freeze({
   [KillCause.EXPLOSIVE]: 'explosive',
   [KillCause.TERRAIN_COLLISION]: 'terrain',
   [KillCause.SHIP_COLLISION]: 'collision',
+  [KillCause.BODY_COLLISION]: 'collision',
 });
 
 export function isCanonicalKillCause(value) {

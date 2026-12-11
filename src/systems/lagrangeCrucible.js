@@ -13,7 +13,7 @@ export const LAGRANGE_THROAT_RADIUS = 95;
 export const LAGRANGE_THROAT_STRENGTH = 780;
 export const LAGRANGE_SLINGSHOT_INNER_RADIUS = 350;
 export const LAGRANGE_SLINGSHOT_OUTER_RADIUS = 750;
-export const LAGRANGE_SLINGSHOT_MULTIPLIER = 2.5;
+export const LAGRANGE_SLINGSHOT_MULTIPLIER = 1.6;
 
 /** Wave-10 boss is a role over the existing dreadnought hull, not a new model. */
 export const LAGRANGE_BOSS_ROLE = Object.freeze({
@@ -148,8 +148,7 @@ export function lagrangeInnerThroatRead(pos, at = { x: 0, z: 0 }) {
 /**
  * PURE slingshot reading. A pass is tangential when its sideways speed exceeds its radial
  * speed; falling straight in or sitting still is not a slingshot. Either orbit direction
- * qualifies in the inclusive 350..750 WU band. The 2.5 multiplier is a reading for a consumer,
- * not an instantaneous velocity grant or a reward written by this room planner.
+ * qualifies in the inclusive 350..750 WU band. The multiplier identifies a qualifying tangential sample for the pass tracker.
  */
 export function lagrangeSlingshotRead({ pos, vel, at = { x: 0, z: 0 } } = {}) {
   const valid = Number.isFinite(pos?.x) && Number.isFinite(pos?.z)
@@ -172,6 +171,43 @@ export function lagrangeSlingshotRead({ pos, vel, at = { x: 0, z: 0 } } = {}) {
     multiplier: inBand && tangentSpeed > Math.abs(radialSpeed)
       ? LAGRANGE_SLINGSHOT_MULTIPLIER : 1,
   };
+}
+
+// Transient room credit follows the launched body, without adding a saved entity field.
+const SLINGSHOT_UNTIL = new WeakMap();
+export function isLagrangeSlingshot(body, now) {
+  return (SLINGSHOT_UNTIL.get(body) ?? -Infinity) > now;
+}
+export function markLagrangeSlingshot(body, now) {
+  SLINGSHOT_UNTIL.set(body, now + 3);
+}
+
+/** Track net angular travel during each visit; return the exit velocity change once. */
+export function stepLagrangeSlingshot(tracks, body, at, speedCap) {
+  const read = lagrangeSlingshotRead({ pos: body.pos, vel: body.vel, at });
+  const dx = body.pos.x - at.x - LAGRANGE_CORE.x;
+  const dz = body.pos.z - at.z - LAGRANGE_CORE.z;
+  const angle = Math.atan2(dz, dx);
+  let pass = tracks.get(body);
+  if (read.inBand) {
+    if (!pass) tracks.set(body, { angle, travel: 0 });
+    else {
+      const delta = Math.atan2(Math.sin(angle - pass.angle), Math.cos(angle - pass.angle));
+      if (read.multiplier > 1) pass.travel += delta;
+      pass.angle = angle;
+    }
+    return null;
+  }
+  if (!pass) return null;
+  tracks.delete(body);
+  if (Math.abs(pass.travel) < 40 * Math.PI / 180 || !(read.distance > 0)) return null;
+  const tx = -dz / read.distance, tz = dx / read.distance;
+  const tangent = body.vel.x * tx + body.vel.z * tz;
+  const radial = body.vel.x * dx / read.distance + body.vel.z * dz / read.distance;
+  const allowed = Math.sqrt(Math.max(0, speedCap * speedCap - radial * radial));
+  const next = Math.min(Math.abs(tangent) * LAGRANGE_SLINGSHOT_MULTIPLIER, allowed);
+  const gain = Math.max(0, next - Math.abs(tangent)) * Math.sign(tangent);
+  return gain ? { x: tx * gain, z: tz * gain } : null;
 }
 
 function reentryBurn(at) {

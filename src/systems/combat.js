@@ -229,7 +229,7 @@ export function buildKillPresentationReceipt(state, target, killerId, lethal = {
   const collision = collisionPresentationProvenance(lethal, packet);
   const surface = normalizeKillSurface(collision && collision.surface);
   const cause = collision
-    ? collisionCause(surface)
+    ? (collision.slingshot ? KillCause.BODY_COLLISION : collisionCause(surface))
     : weaponKillCause(lethal, packet);
   const position = freezeKillPoint(
     collision && collision.position || hit && hit.pos || target && target.pos,

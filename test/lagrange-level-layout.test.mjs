@@ -317,7 +317,7 @@ test('the inner throat is a 95 WU crusher at the room core, with strength 780', 
   assert.ok(install.toys.some((toy) => toy.kind === 'furnace'), 'the shelf has its reentry-burn hazard');
 });
 
-test('the 2.5x slingshot reading requires tangential motion in the inclusive 350..750 WU band', () => {
+test('the 1.6x slingshot reading requires tangential motion in the inclusive 350..750 WU band', () => {
   const at = { x: -270, z: 390 };
   const readAt = (distance, vel) => lagrangeSlingshotRead({
     at, pos: { x: at.x + LAGRANGE_CORE.x + distance, z: at.z + LAGRANGE_CORE.z }, vel,
@@ -325,10 +325,10 @@ test('the 2.5x slingshot reading requires tangential motion in the inclusive 350
   for (const distance of [350, 500, 750]) {
     const reading = readAt(distance, { x: 0, z: 100 });
     assert.equal(reading.inBand, true);
-    assert.equal(reading.multiplier, 2.5);
+    assert.equal(reading.multiplier, 1.6);
     near(reading.tangentSpeed, 100, 'tangent speed');
     near(reading.radialSpeed, 0, 'radial speed');
-    assert.equal(readAt(distance, { x: 0, z: -100 }).multiplier, 2.5, 'either orbit direction counts');
+    assert.equal(readAt(distance, { x: 0, z: -100 }).multiplier, 1.6, 'either orbit direction counts');
     assert.equal(readAt(distance, { x: 100, z: 0 }).multiplier, 1, 'radial motion is not a slingshot');
     assert.equal(readAt(distance, { x: 0, z: 0 }).multiplier, 1, 'rest is not a slingshot');
   }

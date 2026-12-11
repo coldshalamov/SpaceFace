@@ -1,3 +1,4 @@
+import { isLagrangeSlingshot } from './lagrangeCrucible.js';
 // PQ-009 / SF-09: contact momentum -> combat and control consequences.
 //
 // Physics owns contact solving and publishes bounded momentum receipts. This system translates
@@ -543,6 +544,9 @@ export const collisionConsequences = {
     _consequenceArgs.other = other;
     _consequenceArgs.exchangedMomentum = exchangedMomentum;
     _consequenceArgs.tick = tick;
+    if (isLagrangeSlingshot(other, Number(state.simTime) || 0)) {
+      provenance = { ...provenance, tag: 'slingshot', appliedTick: tick };
+    }
     _consequenceArgs.provenance = provenance;
     _consequenceArgs.craftDamageMultiplier = pilotDealtMult !== 1
       ? (ramPlate ? ramPlate.damageMultiplier : 1) * pilotDealtMult
@@ -838,7 +842,8 @@ export const collisionConsequences = {
     // routeDamage may synchronously cross the lethal threshold and invoke combat.kill. Snapshot the
     // live body/contact truth before that call so the sole death owner can publish an immutable
     // presentation receipt without querying a retired entity or inventing collision provenance.
-    const collisionPresentation = buildCollisionPresentationProvenance(target, other, receipt);
+    const collisionPresentation = { ...buildCollisionPresentationProvenance(target, other, receipt),
+      slingshot: isLagrangeSlingshot(other, Number(this.state.simTime) || 0) };
     let chainWitness = null;
     if (chainContact?.body === other && receipt.provenance.actorId === chainContact.playerId) {
       const matches = (candidate) => candidate && candidate.actorId === receipt.provenance.actorId
@@ -1568,6 +1573,7 @@ function isContactHazardBody(entity) {
 function isUncausedContact(state, target, other, provenance, ramPlate, pilotDealtMult = 1) {
   if (ramPlate || pilotDealtMult !== 1 || !state || target.id === state.playerId) return false;
   const swarm = isSwarmRun(state);
+  if (isLagrangeSlingshot(other, Number(state.simTime) || 0)) return false;
   const line = state.player && state.player.tether;
   const impacts = state.player && state.player.masslineImpacts;
   const lineIds = [line && line.active ? line.targetId : null, impacts && impacts.tracking ? impacts.massId : null];
