@@ -193,7 +193,9 @@ export function createStationParts() {
     },
 
     /** The tank's berth on its station: approach-side (toward the sector origin), swung 0.6 rad
-     *  off the dock lane, clear of the station's main collision sphere. Deterministic. */
+     *  off the dock lane, seated flush on the station flank at the dock ring radius — the drum
+     *  wall nestles to the hull and its cradle struts bridge the shoulder gap into the flank,
+     *  well clear of the station's main collision sphere. Deterministic. */
     _anchor(station, def) {
       const origin = sectorGlobalOrigin(this.state?.world?.currentSectorId);
       let dx = 1, dz = 0;
@@ -204,9 +206,11 @@ export function createStationParts() {
       }
       const a = Math.atan2(dz, dx) + 0.6;
       dx = Math.cos(a); dz = Math.sin(a);
-      // Outboard of the dock ring (dockRadius), not tucked into the collision sphere: the tank
-      // must read as its own mounted vessel on the approach side, clear of the ring silhouette.
-      const dist = (station.data?.dockRadius || station.radius || 72) + def.radius * 0.35;
+      // Flush on the flank at the dock ring radius (dockRadius): the upright drum's wall sits
+      // on the hull surface there and the bracket struts (drawn to the station, local -X) span
+      // the shoulder wedge into the flank — mounted on the station, not floating off it. The
+      // collider centre rides with the visual (same anchor feeds both specs).
+      const dist = (station.data?.dockRadius || station.radius || 72) + def.radius * 1.15;
       return {
         x: station.pos.x + dx * dist, z: station.pos.z + dz * dist, dx, dz, ang: a,
       };
@@ -241,11 +245,14 @@ export function createStationParts() {
     _wreckSpec(station, def, anchor) {
       const stationId = station.data.stationId;
       const stationName = station.data.name || stationId;
+      // The burnt drum keeps the tank's footprint (0.9x, slightly rotated in the cradle): the
+      // same object, clearly dead — not a shrunken husk.
+      const wreckRadius = Math.round(def.radius * 0.9);
       return {
-        type: 'payload', pos: { x: anchor.x, z: anchor.z }, vel: { x: 0, z: 0 }, rot: anchor.ang || 0,
-        radius: Math.round(def.radius * 0.62), mass: def.mass, hull: 1, hullMax: 1, collides: true,
+        type: 'payload', pos: { x: anchor.x, z: anchor.z }, vel: { x: 0, z: 0 }, rot: (anchor.ang || 0) + 0.4,
+        radius: wreckRadius, mass: def.mass, hull: 1, hullMax: 1, collides: true,
         team: 0, factionId: station.factionId || station.data.factionId || null,
-        physicsBody: { dynamic: false, ccd: false, mass: def.mass, radius: Math.round(def.radius * 0.62) },
+        physicsBody: { dynamic: false, ccd: false, mass: def.mass, radius: wreckRadius },
         flags: { persistent: true, invuln: true },
         data: {
           stationPartId: 'fuelTank', stationPartWreck: true, stationId, stationTypeId: def.stationTypeId,

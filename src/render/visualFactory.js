@@ -7964,154 +7964,278 @@ function buildSurvivorPod(e) {
   return g;
 }
 
-// Station fuel tank (fh2-u-station-parts): a banded pressure drum for the berth, procedural in
-// unit space (the group scales by body radius, like buildPayload). Intact: ochre drum, three rib
-// bands with a gear-tick amber glow, a hazard plate ring, filler cap and cradle saddles. Wreck:
-// the same drum split open and blackened with ember glints inside — never steam, never a gem.
+// Station fuel tank (fh2-u-station-parts, look pass CX-fh2-u-station-parts-look): an upright
+// steel drum seated on the station flank. Upright is the read: from the fixed top-down chase
+// camera a horizontal drum is a rectangle, but an upright drum shows its circular top cap, three
+// ribbed bands, a diagonal hazard stripe and the amber gear-tick dots on the middle band from
+// every heading. Local +X points away from the station (the renderer sets rotation.y =
+// -entity.rot and the tank's rot is the berth angle), so the cradle struts run local -X back
+// into the hull. Wreck: the same drum blackened and split down one side, lid peeled back, the
+// middle band broken with one piece hanging off a bent stub, ember glints inside the split —
+// never steam, never a gem.
 function buildStationFuelTank(e) {
   const wrecked = !!(e.data && e.data.stationPartWreck === true);
   const R = Math.max(1, (e && e.radius) || 3);
   const g = new THREE.Group();
-  const shellMat = getMaterial(wrecked ? 'stank:wreck:shell' : 'stank:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial(
+  const shellMat = getMaterial(wrecked ? 'stank2:wreck:shell' : 'stank2:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial(
     wrecked
-      ? { color: 0x17181d, roughness: 0.92, metalness: 0.25 }
-      : { color: 0xc08a34, emissive: 0x1c0e00, emissiveIntensity: 0.85, roughness: 0.5, metalness: 0.42 },
+      ? { color: 0x23242b, roughness: 0.94, metalness: 0.28, side: THREE.DoubleSide }
+      : { color: 0x8b95a1, roughness: 0.52, metalness: 0.62 },
   ), SHARED_MATERIAL_ROLE.HULL));
-  const darkMat = getMaterial(wrecked ? 'stank:wreck:dark' : 'stank:dark', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial(
+  const darkMat = getMaterial(wrecked ? 'stank2:wreck:dark' : 'stank2:dark', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial(
     wrecked
-      ? { color: 0x0c0d10, roughness: 0.95, metalness: 0.15 }
-      : { color: 0x2e333b, roughness: 0.6, metalness: 0.5 },
+      ? { color: 0x0c0d10, roughness: 0.95, metalness: 0.18 }
+      : { color: 0x2e333b, roughness: 0.6, metalness: 0.52 },
   ), SHARED_MATERIAL_ROLE.HULL));
-  const hazardYellow = getMaterial(wrecked ? 'stank:wreck:hazdim' : 'stank:hazyellow', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial(
+  const hazardYellow = getMaterial(wrecked ? 'stank2:wreck:hazdim' : 'stank2:hazyellow', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial(
     wrecked
-      ? { color: 0x3a3325, roughness: 0.9, metalness: 0.2 }
-      : { color: 0xd8b62a, emissive: 0x2a1e00, emissiveIntensity: 0.6, roughness: 0.55, metalness: 0.3 },
+      ? { color: 0x4a3d1e, roughness: 0.9, metalness: 0.2 }
+      : { color: 0xd8a52a, emissive: 0x2a1a00, emissiveIntensity: 0.7, roughness: 0.55, metalness: 0.3 },
   ), SHARED_MATERIAL_ROLE.HULL));
-  const hazardBlack = getMaterial('stank:hazblack', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+  const hazardBlack = getMaterial('stank2:hazblack', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: wrecked ? 0x101114 : 0x17181c, roughness: 0.8, metalness: 0.3,
   }), SHARED_MATERIAL_ROLE.HULL));
+  const emberEdgeMat = getMaterial('stank2:wreck:emedge', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color: 0x1c0e04, emissive: new THREE.Color(0xff5a1f), emissiveIntensity: 1.15, roughness: 0.9, metalness: 0.1,
+  }), SHARED_MATERIAL_ROLE.HULL));
+  const glyphMat = wrecked ? darkMat : getMaterial('stank2:glyph', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color: 0x3a2002, emissive: new THREE.Color(0xff9b1f), emissiveIntensity: 1.8, roughness: 0.4, metalness: 0.2,
+  }), SHARED_MATERIAL_ROLE.HULL));
 
-  const drumGeo = 'stank:drum';
-  const drum = new THREE.Mesh(
-    getGeometry(drumGeo, () => new THREE.CylinderGeometry(0.78, 0.78, 2.3, 20).rotateZ(Math.PI / 2)),
-    shellMat,
-  );
+  const GAP_HALF = 0.85; // the wreck split: an open wedge centred on local +Z
+  const drum = new THREE.Group();
   drum.name = 'StationFuelTankDrum';
-  if (wrecked) { drum.rotation.x = 0.5; drum.rotation.z = 0.1; drum.scale.set(1, 0.78, 1); drum.position.y = -0.12; }
+  if (wrecked) { drum.rotation.set(-0.05, 0, 0.1); drum.position.y = -0.08; }
   g.add(drum);
-  // End domes squash the cylinder caps into a vessel silhouette.
-  for (const sx of [-1, 1]) {
-    const dome = new THREE.Mesh(
-      getGeometry('stank:dome', () => new THREE.SphereGeometry(0.78, 16, 10)),
-      shellMat,
-    );
-    dome.scale.set(0.42, 1, 1);
-    dome.position.set(sx * 1.15, wrecked ? -0.1 : 0, 0);
-    if (wrecked) dome.rotation.x = sx * 0.35;
-    dome.name = 'StationFuelTankDome';
-    g.add(dome);
-  }
-  if (wrecked) {
-    // The split-open lid: a half-shell peeled back off the drum's crown.
+
+  const bodyGeo = wrecked
+    ? () => new THREE.CylinderGeometry(0.8, 0.8, 2.2, 28, 1, true, GAP_HALF, Math.PI * 2 - GAP_HALF * 2)
+    : () => new THREE.CylinderGeometry(0.8, 0.8, 2.2, 28);
+  const body = new THREE.Mesh(getGeometry(wrecked ? 'stank2:wreckbody' : 'stank2:body', bodyGeo), shellMat);
+  body.name = 'StationFuelTankBody';
+  body.position.y = 0.15;
+  drum.add(body);
+
+  const rimGeo = () => new THREE.TorusGeometry(0.8, 0.09, 10, 36).rotateX(Math.PI / 2);
+  if (!wrecked) {
+    const topRim = new THREE.Mesh(getGeometry('stank2:toprim', rimGeo), darkMat);
+    topRim.name = 'StationFuelTankTopRim';
+    topRim.position.y = 1.24;
+    drum.add(topRim);
+    const capDisc = new THREE.Mesh(
+      getGeometry('stank2:capdisc', () => new THREE.CylinderGeometry(0.36, 0.44, 0.18, 20)), darkMat);
+    capDisc.name = 'StationFuelTankCap';
+    capDisc.position.y = 1.32;
+    drum.add(capDisc);
+    const neck = new THREE.Mesh(
+      getGeometry('stank2:neck', () => new THREE.CylinderGeometry(0.12, 0.15, 0.26, 12)), darkMat);
+    neck.name = 'StationFuelTankNeck';
+    neck.position.set(0.34, 1.36, 0.18);
+    drum.add(neck);
     const lid = new THREE.Mesh(
-      getGeometry('stank:wrecklid', () => new THREE.CylinderGeometry(0.8, 0.8, 2.28, 20, 1, true, 0, Math.PI * 0.85).rotateZ(Math.PI / 2)),
-      darkMat,
-    );
-    lid.position.set(0.1, 0.42, 0.3);
-    lid.rotation.set(-0.9, 0.15, 0.2);
+      getGeometry('stank2:lid', () => new THREE.CylinderGeometry(0.17, 0.17, 0.08, 12)), hazardYellow);
+    lid.name = 'StationFuelTankLid';
+    lid.position.set(0.34, 1.52, 0.18);
+    drum.add(lid);
+  } else {
+    const floor = new THREE.Mesh(
+      getGeometry('stank2:wreckfloor', () => new THREE.CylinderGeometry(0.8, 0.8, 0.09, 28)), shellMat);
+    floor.name = 'StationFuelTankFloor';
+    floor.position.y = -0.92;
+    drum.add(floor);
+    // The peeled top: cap disc hinged back off the crown, tilted past vertical.
+    const lid = new THREE.Mesh(
+      getGeometry('stank2:wrecklid', () => new THREE.CylinderGeometry(0.8, 0.8, 0.08, 28)), shellMat);
     lid.name = 'StationFuelTankWreckLid';
-    g.add(lid);
+    lid.position.set(0.28, 1.52, 0.44);
+    lid.rotation.set(0.95, 0, 0.15);
+    drum.add(lid);
+    const hinge = new THREE.Mesh(
+      getGeometry('stank2:hinge', () => new THREE.BoxGeometry(0.32, 0.1, 0.26)), darkMat);
+    hinge.name = 'StationFuelTankHinge';
+    hinge.position.set(0.1, 1.24, 0.76);
+    hinge.rotation.x = 0.5;
+    drum.add(hinge);
   }
-  // Banded ring ribs. Intact bands carry the gear-tick amber pulse (cloned per tank, like the
-  // custody beacon); wreck bands are dead dark metal, one slipped crooked off its seat.
-  const bandBase = getMaterial(wrecked ? 'stank:wreck:band' : 'stank:band', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial(
-    wrecked
-      ? { color: 0x1b1c20, roughness: 0.9, metalness: 0.3 }
-      : { color: 0x39404a, emissive: new THREE.Color(0xff9b1f), emissiveIntensity: 2.0, roughness: 0.45, metalness: 0.6 },
-  ), SHARED_MATERIAL_ROLE.HULL));
-  const bandMat = wrecked ? bandBase : cloneMaterialPreservingShaderHooks(bandBase);
-  const bandGeo = () => getGeometry('stank:band', () => new THREE.TorusGeometry(0.83, 0.14, 8, 26).rotateY(Math.PI / 2));
-  [-0.75, 0, 0.75].forEach((x, i) => {
-    const band = new THREE.Mesh(bandGeo(), bandMat);
-    band.position.set(x, wrecked ? -0.08 : 0, 0);
-    if (wrecked && i === 1) { band.rotation.set(0.45, 0, 0.2); band.position.x += 0.12; }
+  const botRim = new THREE.Mesh(getGeometry('stank2:botrim', rimGeo), darkMat);
+  botRim.name = 'StationFuelTankBottomRim';
+  botRim.position.y = -0.94;
+  drum.add(botRim);
+
+  // Three raised ribbed bands. Intact: steel-dark; the middle band carries the gear-tick dots.
+  // Wreck: the middle band is broken into two tilted arcs and a third piece hangs off a stub.
+  const bandGeo = () => getGeometry('stank2:band', () => new THREE.TorusGeometry(0.85, 0.12, 10, 36).rotateX(Math.PI / 2));
+  const bandArcGeo = (arc) => () => new THREE.TorusGeometry(0.85, 0.12, 10, 36, arc).rotateX(Math.PI / 2);
+  for (const [i, y] of [[0, -0.55], [2, 0.85]]) {
+    const band = new THREE.Mesh(bandGeo(), darkMat);
     band.name = 'StationFuelTankBand';
-    g.add(band);
-  });
-  // Hazard plate ring between the aft bands: alternating plates read as the caution stripe
-  // from chase distance without a texture fetch.
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    const plate = new THREE.Mesh(
-      getGeometry('stank:hazplate', () => new THREE.BoxGeometry(0.36, 0.28, 0.08)),
-      i % 2 === 0 ? hazardYellow : hazardBlack,
-    );
-    plate.position.set(0.38, Math.cos(a) * 0.8, Math.sin(a) * 0.8);
-    plate.rotation.x = -a + Math.PI / 2;
-    plate.name = 'StationFuelTankHazardPlate';
-    g.add(plate);
+    band.position.y = y;
+    drum.add(band);
   }
   if (!wrecked) {
-    // Filler cap and neck on the crown, plus the cradle saddles that bolt the drum to the spar.
-    const cap = new THREE.Mesh(
-      getGeometry('stank:cap', () => new THREE.CylinderGeometry(0.17, 0.22, 0.24, 12)),
-      darkMat,
-    );
-    cap.position.set(-0.3, 0.92, 0);
-    cap.name = 'StationFuelTankCap';
-    g.add(cap);
-    const neck = new THREE.Mesh(
-      getGeometry('stank:neck', () => new THREE.CylinderGeometry(0.1, 0.13, 0.3, 10)),
-      shellMat,
-    );
-    neck.position.set(0.45, 0.88, 0.2);
-    neck.rotation.z = 0.5;
-    neck.name = 'StationFuelTankNeck';
-    g.add(neck);
+    const midBand = new THREE.Mesh(bandGeo(), darkMat);
+    midBand.name = 'StationFuelTankBand';
+    midBand.position.y = 0.15;
+    drum.add(midBand);
+  } else {
+    const arcA = new THREE.Mesh(getGeometry('stank2:wreckbandA', bandArcGeo(2.7)), darkMat);
+    arcA.name = 'StationFuelTankBand';
+    arcA.position.y = 0.2;
+    arcA.rotation.set(0.32, -Math.PI / 2 - GAP_HALF + 0.4, 0.08);
+    drum.add(arcA);
+    const arcB = new THREE.Mesh(getGeometry('stank2:wreckbandB', bandArcGeo(1.9)), darkMat);
+    arcB.name = 'StationFuelTankBand';
+    arcB.position.y = 0.02;
+    arcB.rotation.set(-0.28, -Math.PI / 2 - GAP_HALF + 3.4, -0.1);
+    drum.add(arcB);
+    const stub = new THREE.Mesh(
+      getGeometry('stank2:stub', () => new THREE.BoxGeometry(0.14, 0.72, 0.14)), darkMat);
+    stub.name = 'StationFuelTankBentStub';
+    stub.position.set(0.9, -0.18, 0.44);
+    stub.rotation.z = -0.55;
+    drum.add(stub);
+    const hanging = new THREE.Mesh(getGeometry('stank2:hangband', bandArcGeo(2.3)), darkMat);
+    hanging.name = 'StationFuelTankHangingBand';
+    hanging.position.set(1.06, -0.58, 0.52);
+    hanging.rotation.set(0.45, 0.6, 1.15);
+    drum.add(hanging);
   }
-  for (const sx of [-0.5, 0.5]) {
-    for (const sz of [-1, 1]) {
-      const saddle = new THREE.Mesh(
-        getGeometry('stank:saddle', () => new THREE.BoxGeometry(0.2, 0.55, 0.3)),
-        darkMat,
-      );
-      saddle.position.set(sx, -0.85, sz * 0.62);
-      saddle.rotation.x = sz * 0.5;
-      saddle.name = 'StationFuelTankSaddle';
-      g.add(saddle);
+
+  // Diagonal hazard stripe: amber/black plates stepping down one plate-height per revolution
+  // between the middle and top bands. Wreck plates are dim, some torn away, some askew.
+  for (let i = 0; i < 16; i++) {
+    if (wrecked && i % 4 === 1) continue;
+    const a = (i / 16) * Math.PI * 2;
+    const plate = new THREE.Mesh(
+      getGeometry('stank2:hazplate', () => new THREE.BoxGeometry(0.3, 0.3, 0.06)),
+      i % 2 === 0 ? hazardYellow : hazardBlack,
+    );
+    plate.position.set(Math.sin(a) * 0.84, 0.55 - (a / (Math.PI * 2)) * 0.36, Math.cos(a) * 0.84);
+    plate.rotation.y = a;
+    if (wrecked) plate.rotation.x = ((i * 37) % 10 - 5) * 0.05;
+    plate.name = 'StationFuelTankHazardPlate';
+    drum.add(plate);
+  }
+
+  if (!wrecked) {
+    // Gear-tick ring: emissive amber dots on the middle band, lit and pulsing slowly.
+    const dotBase = getMaterial('stank2:dot', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+      color: 0x3a2002, emissive: new THREE.Color(0xff9b1f), emissiveIntensity: 1.9, roughness: 0.35, metalness: 0.2,
+    }), SHARED_MATERIAL_ROLE.HULL));
+    const dotMat = cloneMaterialPreservingShaderHooks(dotBase);
+    const ph = (hashId(e.id) % 100) / 100 * Math.PI * 2;
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      const dot = new THREE.Mesh(
+        getGeometry('stank2:dot', () => new THREE.BoxGeometry(0.1, 0.1, 0.1)), dotMat);
+      dot.position.set(Math.sin(a) * 0.98, 0.15, Math.cos(a) * 0.98);
+      dot.rotation.y = a;
+      dot.name = 'StationFuelTankGearDot';
+      if (i === 0) {
+        dot.onBeforeRender = () => {
+          dotMat.emissiveIntensity = g.userData.pickupFlashReduced === true
+            ? 1.6 : 1.55 + 0.55 * Math.sin(nowSec() * 1.7 + ph);
+        };
+      }
+      drum.add(dot);
     }
-  }
-  if (wrecked) {
-    // Ember glints inside the split: small hot octahedra with an irregular pulse each.
-    const emberBase = getMaterial('stank:wreck:ember', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: 0x2a0d02, emissive: new THREE.Color(0xff5a1f), emissiveIntensity: 2.2, roughness: 0.7,
+  } else {
+    // Jagged teeth along both edges of the split, a couple still ember-hot.
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 3; k++) {
+        const a = s * GAP_HALF;
+        const tooth = new THREE.Mesh(
+          getGeometry('stank2:tooth', () => new THREE.BoxGeometry(0.16, 0.32, 0.1)),
+          k === 1 ? emberEdgeMat : darkMat,
+        );
+        tooth.position.set(Math.sin(a) * 0.79, -0.55 + k * 0.68 + ((k * 13 + (s > 0 ? 3 : 0)) % 7) * 0.03, Math.cos(a) * 0.79);
+        tooth.rotation.set(((k * 29) % 10 - 5) * 0.06, a, s * 0.18);
+        tooth.name = 'StationFuelTankSplitTooth';
+        drum.add(tooth);
+      }
+    }
+    // Ember glints inside the split: small hot points, slow irregular flicker, never smoke.
+    const emberBase = getMaterial('stank2:wreck:ember', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+      color: 0x2a0d02, emissive: new THREE.Color(0xff5a1f), emissiveIntensity: 2.0, roughness: 0.7,
     }), SHARED_MATERIAL_ROLE.HULL));
     const ph = (hashId(e.id) % 100) / 100 * Math.PI * 2;
-    [[-0.3, 0.25, 0.1], [0.15, 0.1, -0.2], [0.4, 0.3, 0.25], [-0.05, 0.42, -0.05]].forEach(([x, y, z], i) => {
+    [[-0.2, 0.3, 0.3], [0.25, -0.45, 0.2], [0.05, 0.78, 0.05]].forEach(([x, y, z], i) => {
       const ember = new THREE.Mesh(
-        getGeometry('stank:ember', () => new THREE.OctahedronGeometry(0.11, 0)),
+        getGeometry('stank2:ember', () => new THREE.OctahedronGeometry(0.14, 0)),
         cloneMaterialPreservingShaderHooks(emberBase),
       );
       ember.position.set(x, y, z);
-      ember.scale.set(1, 0.6, 1);
+      ember.scale.set(1, 0.65, 1);
       ember.name = 'StationFuelTankEmber';
       const mat = ember.material;
       ember.onBeforeRender = () => {
         mat.emissiveIntensity = g.userData.pickupFlashReduced === true
-          ? 1.4 : 1.1 + Math.max(0, Math.sin(nowSec() * (2.1 + i * 0.7) + ph + i * 1.7)) * 1.8;
+          ? 1.3 : 1.0 + Math.max(0, Math.sin(nowSec() * (1.3 + i * 0.5) + ph + i * 2.1)) * 1.5;
       };
-      g.add(ember);
+      drum.add(ember);
     });
-  } else {
-    const ph = (hashId(e.id) % 100) / 100 * Math.PI * 2;
-    const drumMesh = drum;
-    drumMesh.onBeforeRender = () => {
-      bandMat.emissiveIntensity = g.userData.pickupFlashReduced === true
-        ? 1.8 : 1.7 + 0.9 * (0.5 + 0.5 * Math.sin(nowSec() * 2.4 + ph)) * (0.5 + 0.5 * Math.sin(nowSec() * 9.3 + ph * 2));
-    };
   }
-  // The wreck body rides at 0.62 scale in the sim; draw it at the drum's true footprint.
-  g.scale.setScalar(wrecked ? R * 1.35 : R);
+
+  // Fuel-glyph plates: on the outward (+X) and starboard (+Z) faces so one reads from the
+  // chase camera whatever the berth angle. Burnt blank on the wreck.
+  for (const [px, pz, ry] of [[0.84, 0, Math.PI / 2], [0, 0.84, 0]]) {
+    const plateG = new THREE.Group();
+    const plate = new THREE.Mesh(
+      getGeometry('stank2:glyphplate', () => new THREE.BoxGeometry(0.54, 0.42, 0.07)), darkMat);
+    plate.name = 'StationFuelTankGlyphPlate';
+    plateG.add(plate);
+    const drop = new THREE.Mesh(
+      getGeometry('stank2:glyphdrop', () => new THREE.OctahedronGeometry(0.12, 0)), glyphMat);
+    drop.name = 'StationFuelTankGlyph';
+    drop.scale.set(1, 1.45, 0.45);
+    drop.position.set(0, 0.06, 0.07);
+    plateG.add(drop);
+    for (const [w, y] of [[0.32, -0.1], [0.22, -0.18]]) {
+      const slat = new THREE.Mesh(
+        getGeometry('stank2:glyphslat', () => new THREE.BoxGeometry(1, 0.05, 0.03)), glyphMat);
+      slat.scale.x = w;
+      slat.position.set(w === 0.32 ? 0 : -0.05, y, 0.07);
+      plateG.add(slat);
+    }
+    plateG.position.set(px, 0.15, pz);
+    plateG.rotation.y = ry;
+    drum.add(plateG);
+  }
+
+  // Cradle and bracket struts back to the hull (local -X). The back plate beds into the station
+  // flank; the two struts at the drum's shoulders are the visible clamp stubs.
+  const cradle = new THREE.Mesh(
+    getGeometry('stank2:cradle', () => new THREE.TorusGeometry(0.88, 0.1, 10, 36).rotateX(Math.PI / 2)), darkMat);
+  cradle.name = 'StationFuelTankCradle';
+  cradle.position.y = -1.04;
+  g.add(cradle);
+  for (const sz of [-1, 1]) {
+    const strut = new THREE.Mesh(
+      getGeometry('stank2:strut', () => new THREE.BoxGeometry(1.55, 0.2, 0.27)), darkMat);
+    strut.name = 'StationFuelTankStrut';
+    strut.position.set(-1.08, -0.6, sz * 0.62);
+    if (wrecked && sz > 0) strut.rotation.z = 0.3; // one stub sagged in the blow
+    g.add(strut);
+    if (!(wrecked && sz < 0)) {
+      const brace = new THREE.Mesh(
+        getGeometry('stank2:brace', () => new THREE.BoxGeometry(1.15, 0.13, 0.17)), darkMat);
+      brace.name = 'StationFuelTankBrace';
+      brace.position.set(-1.02, 0.02, sz * 0.62);
+      brace.rotation.z = Math.PI / 4;
+      g.add(brace);
+    }
+  }
+  const backplate = new THREE.Mesh(
+    getGeometry('stank2:backplate', () => new THREE.BoxGeometry(0.16, 1.35, 1.6)), darkMat);
+  backplate.name = 'StationFuelTankBackplate';
+  backplate.position.set(-1.82, -0.3, 0);
+  if (wrecked) { backplate.position.x = -1.7; backplate.rotation.y = 0.15; }
+  g.add(backplate);
+
+  // Unit-space drum (radius 0.8, height 2.2) at 1.45x the body radius: a 30 wu drum on the
+  // 13 wu collider, so it reads at chase zoom. The wreck body already rides at 0.9 scale in
+  // the sim, so the same factor keeps it the same object, slightly smaller.
+  g.scale.setScalar(R * 1.45);
   g.userData.kind = 'payload';
   g.userData.interactionKind = 'payload';
   g.userData.pickupKind = PICKUP_KIND.CARGO;

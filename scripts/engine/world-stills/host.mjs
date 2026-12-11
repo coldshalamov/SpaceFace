@@ -104,7 +104,10 @@ function seatStageCamera() {
   const playerLocal = vfx._toLocalXZ(pl.pos.x, pl.pos.z, {});
   if (!S._stageCamOffset) S._stageCamOffset = { x: r.camera.position.x - playerLocal.x, y: r.camera.position.y - (pl.pos.y || 0), z: r.camera.position.z - playerLocal.z };
   const o = S._stageCamOffset;
-  r.camera.position.set(focusLocal.x + o.x, (pl.pos.y || 0) + o.y, focusLocal.z + o.z);
+  // camPush (look-dev stages, e.g. station-fuel-tank): dolly the seated offset toward the focus
+  // so the subject fills the frame at better than play zoom. Absent = play zoom, as before.
+  const push = Number.isFinite(S.stageCamPush) && S.stageCamPush > 0 ? S.stageCamPush : 1;
+  r.camera.position.set(focusLocal.x + o.x * push, (pl.pos.y || 0) + o.y * push, focusLocal.z + o.z * push);
   r.camera.lookAt(focusLocal.x, pl.pos.y || 0, focusLocal.z);
   r.camera.updateMatrixWorld(true);
 }
@@ -383,6 +386,7 @@ export const api = {
     S.vfxOn = true;
     S.stageFocus = out.focus || null;
     S.stageFocusAbsolute = out.focusAbsolute === true;
+    S.stageCamPush = Number.isFinite(out.camPush) && out.camPush > 0 ? out.camPush : null;
     S._stageCamOffset = null;
     // A stage may ask for real sim steps before attach (rock-stream: the machinery must
     // register its sheet and spawn its rocks before settle()'s journal rebuild, or the

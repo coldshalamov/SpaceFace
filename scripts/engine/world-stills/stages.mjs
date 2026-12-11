@@ -508,21 +508,52 @@ function rockStreamReadAt(primeS, preCaptureSteps, holdFrames, { focusAheadAlong
 const rockStreamWarning = rockStreamReadAt(ROCK_STREAM_OFFSET_S + ROCK_STREAM_WARNING_S - 3, 120, 8, { focusAheadAlong: 150 }); // capture ~2 s before surge: leading edge approaching the lane, no rocks yet
 const rockStreamSurge = rockStreamReadAt(ROCK_STREAM_OFFSET_S + ROCK_STREAM_WARNING_S + 2, 60, 8, { focusAheadAlong: 50, fillerRocks: true }); // capture ~3 s into surge: staggered rocks flowing in along the sheet
 
-/** Station fuel tank (fh2-u-station-parts-F): a display tank seated ahead of the pilot so the
- *  banded drum (or its split, blackened wreck) can be judged at chase distance. Display-only
+/** Station fuel tank (fh2-u-station-parts-F, look pass CX-fh2-u-station-parts-look): a display
+ *  tank seated on the Helios flank facing the pilot — the same berth math as
+ *  stationParts._anchor (dockRadius + radius*1.15 along the station->pilot bearing) — so the
+ *  still frames the drum large with the station hull behind it, struts running into the flank.
+ *  The camera seats tight (focusAbsolute + camPush) between the tank and the hull. Display-only
  *  bodies through the entity feed, like wreck-pileup; hold frames step the live sim. */
 function stationFuelTank(wrecked) {
   return (ctx) => {
     const { state, spawn } = ctx;
     const pl = state.entities.get(state.playerId);
     if (!pl || !pl.pos || typeof spawn !== 'function') return { events: [], holdFrames: 12 };
-    const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
-    const cx = pl.pos.x + Math.cos(heading) * 110;
-    const cz = pl.pos.z + Math.sin(heading) * 110;
-    const radius = wrecked ? 8 : 13;
+    // The Helios flank the pilot is looking at (nearest station, Helios preferred on a tie).
+    let station = null, bestScore = Infinity;
+    for (const e of state.entityList || []) {
+      if (!e || e.alive === false || e.type !== 'station' || !e.pos) continue;
+      const d = Math.hypot(e.pos.x - pl.pos.x, e.pos.z - pl.pos.z);
+      const score = e.data?.stationId === 'station_helios' ? d * 0.5 : d;
+      if (score < bestScore) { bestScore = score; station = e; }
+    }
+    const radius = wrecked ? 12 : 13; // wreck rides at 0.9x the intact drum, as in _wreckSpec
+    let cx, cz, rot, focus;
+    if (station) {
+      // Berth on the flank facing the pilot (the near side from the NW chase camera): the
+      // v1 intact framing proved the drum visible on this bearing close in; the wider push
+      // and the focus pulled toward the hull bring the flank in behind it.
+      let dx = pl.pos.x - station.pos.x, dz = pl.pos.z - station.pos.z;
+      const len = Math.hypot(dx, dz);
+      if (len > 1) { dx /= len; dz /= len; } else { dx = -0.6; dz = -0.8; }
+      const ang = Math.atan2(dz, dx);
+      const dockRadius = station.data?.dockRadius || station.radius || 90;
+      const dist = dockRadius + 13 * 1.15;
+      cx = station.pos.x + dx * dist;
+      cz = station.pos.z + dz * dist;
+      rot = ang + (wrecked ? 0.4 : 0);
+      // Centre the frame between the drum and the flank behind it, tight (camPush < 1).
+      focus = { x: cx - dx * 22, z: cz - dz * 22 };
+    } else {
+      const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
+      cx = pl.pos.x + Math.cos(heading) * 110;
+      cz = pl.pos.z + Math.sin(heading) * 110;
+      rot = heading;
+      focus = { x: cx, z: cz };
+    }
     // Display-only body keyed on payloadType (the tank's authored kind): no stationPartId, so
     // the live parts system neither seats it at the berth anchor nor strikes it as a wreck.
-    const spawned = spawn({ type: 'payload', pos: { x: cx, z: cz }, vel: { x: 0, z: 0 }, rot: heading,
+    const spawned = spawn({ type: 'payload', pos: { x: cx, z: cz }, vel: { x: 0, z: 0 }, rot,
       radius, mass: 60, hull: wrecked ? 1 : 220, hullMax: wrecked ? 1 : 220, collides: true,
       physicsBody: { dynamic: false, ccd: false, mass: 60, radius },
       data: { ...(wrecked ? { stationPartWreck: true } : {}),
@@ -530,7 +561,8 @@ function stationFuelTank(wrecked) {
         masslineTetherable: false, name: wrecked ? 'Helios fuel tank wreck' : 'Helios fuel tank',
         scanLabel: wrecked ? 'Fuel Tank Wreck' : 'Fuel Tank' } });
     return { events: [], holdFrames: 12, spawned: spawned ? 1 : 0, wrecked,
-      focus: { x: cx, z: cz } };
+      focus, focusAbsolute: true, camPush: 0.75, station: station ? (station.data?.stationId || null) : null,
+      tankPos: [Math.round(cx), Math.round(cz)], stationPos: station ? [Math.round(station.pos.x), Math.round(station.pos.z)] : null };
   };
 }
 
