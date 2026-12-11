@@ -1091,8 +1091,6 @@ function tenWaveBlock(arenaId, gateA, gateB) {
 
 export const SURVIVAL_WAVES = freezeDeep([
   ...tenWaveBlock('helios_core', 'nw', 'se'),
-  ...tenWaveBlock('ceres_belt', 'ne', 'sw'),
-  ...tenWaveBlock('tethys_hub', 'diagonal_a', 'rear'),
   ...tenWaveBlock('lagrange_crucible', 'sw', 'ne'),
   ...tenWaveBlock('cinder_sluice', 'front', 'rear'),
   ...tenWaveBlock('cryo_drift', 'se', 'nw'),
@@ -1107,8 +1105,7 @@ export const SURVIVAL_ENDLESS_START_WAVE = 31;
 export const SURVIVAL_ENDLESS_WAVE_MAX = 999;
 
 /**
- * Five live arenas for the boss circuit. Ceres Belt and Tethys Hub stay in the
- * catalog as lab rooms; they are not on this gauntlet.
+ * Five live arenas for the boss circuit.
  */
 export const SURVIVAL_LIVE_CIRCUIT_ARENAS = freezeDeep([
   'helios_core',

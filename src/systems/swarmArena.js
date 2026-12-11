@@ -37,6 +37,7 @@
 // callbacks from swarmReinforceCount (which survivalWave already calls on the sim tick).
 
 import { ENVIRONMENT_FAMILIES, environmentSurfaceData, environmentMaterialOf } from '../data/environmentMaterials.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
 
 /**
  * The material families a room rolls. Each Swarm arena throws what belongs there
@@ -602,12 +603,6 @@ export function withShopAprons(layout, arenaId) {
 }
 
 export function debrisLayoutForArena(arenaId) {
-  if (arenaId === 'ceres_belt') {
-    return Object.freeze({ id: 'claim', inner: 170, outer: 360, target: 7, safeRadius: 140, separation: 70 });
-  }
-  if (arenaId === 'tethys_hub') {
-    return Object.freeze({ id: 'exchange', inner: 240, outer: 400, target: 3, safeRadius: 170, separation: 90 });
-  }
   if (arenaId === LAGRANGE_ARENA_ID) {
     return Object.freeze({
       id: 'wells',
@@ -1886,7 +1881,7 @@ export const swarmArena = {
     let openingPocketCount = 0;
     const surviving = [];
     const index = state.entityIndex;
-    const indexed = !!(index && index.__spacefaceEntityIndexV1 && index.ready === true);
+    const indexed = entityIndexReady(state);
     const solidLists = indexed
       ? [index.asteroids, index.stations, index.wrecks]
       : [state.entityList || []];

@@ -31,19 +31,6 @@ test('the Swarm door offers exactly three rooms', () => {
   }
 });
 
-test('no hidden switch reopens the deleted rooms', () => {
-  const had = globalThis.SF_SWARM_DOOR_ALL_ROOMS;
-  globalThis.SF_SWARM_DOOR_ALL_ROOMS = true;
-  try {
-    assert.deepEqual(crucibleDoorArenaIds(COMBAT_LAB_ARENAS),
-      ['helios_core', 'lagrange_crucible', 'cryo_drift'],
-      'three rooms replace the room row even with the old switch set');
-  } finally {
-    if (had === undefined) delete globalThis.SF_SWARM_DOOR_ALL_ROOMS;
-    else globalThis.SF_SWARM_DOOR_ALL_ROOMS = had;
-  }
-});
-
 // ------------------------------------------------------------------- item 2: purse ----
 
 import { createPilotCardsView } from '../src/ui/pilotCards.js';

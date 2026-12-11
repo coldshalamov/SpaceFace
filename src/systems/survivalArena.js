@@ -60,7 +60,8 @@
 // registers them on install and applies crusher/current force in update. Cinder machinery is a
 // cheap no-op unless that law is live.
 
-import { validateRunStateForTick } from '../core/runState.js';
+import { liveSurvivalRun } from '../core/runState.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
 import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { ensureCombatant } from '../combat/runtime.js';
@@ -92,7 +93,7 @@ import {
 import { SURVIVAL_ARENA_PHASES as CANONICAL_ARENA_PHASES } from '../data/survivalWaves.js';
 import { FOUNDRY_ARENA_ID, gateBearing } from '../data/swarmArenaLayout.js';
 import {
-  ARENA_ROOM_OWNER, FOUNDRY_GATE_NOCTURNE,
+  ARENA_ROOM_OWNER,
   alongBearing, planArenaFurnitureFrame, planFoundryFurniture, planFoundryToys, point,
 } from '../data/foundryArenaPlan.js';
 import {
@@ -307,43 +308,6 @@ function isLawArena(arenaId) {
     || arenaId === HIVE_ARENA_ID;
 }
 
-function planSideRoomToys(arenaId, at, lane) {
-  const toys = [];
-  const add = (id, kind, x, z, radius, extra = {}) => toys.push({
-    id, kind, pos: point(at, x, z), radius, solid: true, hazardType: 'debris', ...extra,
-  });
-  if (arenaId === 'ceres_belt') {
-    const rocks = [[-135, -15], [-100, -110], [-10, -155], [95, -115]];
-    for (let i = 0; i < rocks.length; i++) {
-      add(`claim_rock_${i + 1}`, 'rock', rocks[i][0], rocks[i][1], 34, {
-        entityType: 'asteroid', dynamic: true, mass: 400, material: 'stone',
-        packagedPropFile: i % 2 ? 'places/place_asteroid_seamed.glb' : 'places/place_asteroid_graffiti.glb',
-      });
-    }
-    add('claim_stack_a', 'rack', 145, 35, 40, { packagedPropFile: 'places/place_container_rack.glb' });
-    add('claim_stack_b', 'rack', 25, 155, 40, { packagedPropFile: 'places/place_container_rack.glb' });
-    add('claim_beacon', 'claim', -95, 105, 32, { packagedPropFile: 'places/place_claim_mark.glb' });
-  } else {
-    for (const x of [-150, 150]) {
-      add(`toll_gate_${x}`, 'toll', x, 0, 60, {
-        packagedPropFile: 'places/place_transponder_gate.glb',
-        collisionProxyManifest: {
-          schemaVersion: 1, id: 'tethys:toll-gate', referenceRadius: 'radius',
-          flags: { collides: true, renderable: false, targetable: false, radarVisible: false },
-          primitives: [-1, 1].map(side => ({ kind: 'obb', id: `pylon-${side}`, x: 0, z: side * 0.86,
-            angleDeg: 0, hx: 0.11, hz: 0.15 })),
-        },
-      });
-    }
-  }
-  const across = { x: -lane.z, z: lane.x };
-  for (const side of [-1, 1]) {
-    add(`arrival_gate_${side}`, 'gate', lane.x * 320 + across.x * 110 * side,
-      lane.z * 320 + across.z * 110 * side, 16, { nocturne: FOUNDRY_GATE_NOCTURNE });
-  }
-  return toys;
-}
-
 const FOUNDRY_APPROACH_KEY = 'foundry-plate-approach';
 const FOUNDRY_APPROACH_INTERVAL_TICKS = 4;
 const FOUNDRY_APPROACH_HORIZON_S = 1.5;
@@ -457,10 +421,6 @@ function planArenaInstallBody({
   };
   const phase = typeof arenaPhase === 'string' ? arenaPhase : 'idle';
   const empty = { phase, note: 'inert room', fields: [], mines: [], cover: false };
-  if ((arenaId === 'ceres_belt' || arenaId === 'tethys_hub') && SURVIVAL_ARENA_PHASES.includes(phase)) {
-    return { phase, at, note: arenaId === 'ceres_belt' ? 'worked claim' : 'exchange toll lane',
-      fields: [], mines: [], cover: false, toys: planSideRoomToys(arenaId, at, gateBearing(laneGate)) };
-  }
   if (!isLawArena(arenaId) && phase === 'idle') {
     // PQ-133.04 R3: Foundry idle is no longer empty — wave one installs the authored bank room
     // (three reflective plates plus gate posts marking the arrival lane). Every other non-law
@@ -961,17 +921,6 @@ function decorateBossRoom(install, bossRoom) {
   return install;
 }
 
-/** Copied verbatim from survivalWave.js:25-33 — the same "is this a live Survival run" question. */
-function liveSurvivalRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive') return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
-}
-
 // The roster's own heavy boundary (impulseKernel PQ-140.01): a press kills anything lighter outright.
 const HEAVY_HULL_MASS = 150;
 
@@ -1041,10 +990,10 @@ function sortArenaBodiesById(list) {
 function liveArenaBodies(state) {
   const list = _arenaBodiesScratch;
   list.length = 0;
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.shipLike)) {
-    for (let i = 0; i < index.shipLike.length; i++) {
-      const entity = index.shipLike[i];
+  const shipLike = entityIndexLane(state, 'shipLike');
+  if (shipLike) {
+    for (let i = 0; i < shipLike.length; i++) {
+      const entity = shipLike[i];
       if (!entity || entity.alive === false || !entity.pos) continue;
       list.push(entity);
     }
@@ -1559,8 +1508,7 @@ export const survivalArena = {
     const hall = spaceLevel ? null : ensureFoundryHall(state);
     // The hall persists, but each round owns the press's warmup/warning/surge clock.
     if (hall && this._hall) this._hall.machineStartedAt = null;
-    const roomAnchor = spaceLevel ? spaceLevel.at : hall ? hall.at
-      : this._sideRoomKey?.arenaId === run.arenaId ? this._sideRoomKey.at : playerAnchor(state);
+    const roomAnchor = spaceLevel ? spaceLevel.at : hall ? hall.at : playerAnchor(state);
 
     const laneGate = dominantGate(plan);
     const install = planArenaInstall({
@@ -1648,9 +1596,7 @@ export const survivalArena = {
     if (hall) this._materializeHall(hall);
     // The zero-g level's static hulls are built once per run and persist across waves.
     if (spaceLevel) this._materializeSpaceLevel(spaceLevel);
-    const sideRoom = run.arenaId === 'ceres_belt' || run.arenaId === 'tethys_hub';
-    if (!sideRoom || this._roomIds.length === 0) this._materializeRoom(this._toys, wave);
-    if (sideRoom) this._sideRoomKey = { arenaId: run.arenaId, token: run.retireToken, at: install.at };
+    this._materializeRoom(this._toys, wave);
     if (hall) this._adoptHallSolids();
     if (spaceLevel) this._adoptSpaceLevelSolids();
     if (contestedPlateId) {
@@ -1855,28 +1801,17 @@ export const survivalArena = {
     // (ownership releases so the next install re-adopts or tops up honestly).
     const retainAnchors = reason === 'wave_cleared'
       && liveSurvivalRun(this.state)?.ruleset === 'swarm';
-    const run = liveSurvivalRun(this.state);
-    const key = this._sideRoomKey;
-    const retainSideRoom = (reason === 'wave_cleared' || reason === 'rearm') && key && run
-      && key.arenaId === run.arenaId && key.token === run.retireToken;
-    const roomIds = retainSideRoom ? this._roomIds : null;
-    const roomSolids = retainSideRoom ? this._roomSolids : null;
     const released = {
       fields: this._releaseFields(),
       mines: this._releaseMines(),
       cover: this._releaseCover(retainAnchors),
-      solids: retainSideRoom ? 0 : this._releaseRoom(reason),
+      solids: this._releaseRoom(reason),
     };
     const had = released.fields > 0 || released.mines > 0 || released.cover || released.solids > 0;
     const phase = this._phase;
     const wave = this._wave;
     const arenaId = this._arenaId;
     this._reset();
-    if (retainSideRoom) {
-      this._sideRoomKey = key;
-      this._roomIds = roomIds;
-      this._roomSolids = roomSolids;
-    }
     if (had) {
       this._emit('survivalArena:released', {
         wave, arenaPhase: phase, reason, arenaId, ...released,
@@ -2129,7 +2064,7 @@ export const survivalArena = {
 
   _tickToys(dt, state) {
     const toys = this._toys;
-    if (!toys || toys.length === 0 || this._sideRoomKey) return;
+    if (!toys || toys.length === 0) return;
     // The opening lesson is a still room: the crushers and currents that shove bodies arrive
     // with the room's fields, when the lesson releases the pack — not before the first key.
     const roomStill = this._deferredFields != null;
@@ -2167,7 +2102,7 @@ export const survivalArena = {
         if (toy.pressId != null) emitFoundryPressCues(toy, pressPhase, this.bus);
         if (ram && pressPhase !== 'surge') continue;
         const swallows = radial && toy.swallow === true;
-        let candidates = ram ? ((index?.__spacefaceEntityIndexV1 && index.ready && index.physicsDynamics)
+        let candidates = ram ? (entityIndexLane(state, 'physicsDynamics')
           || state.entities.values()) : bodies;
         if (swallows) {
           // The throat pulls and eats loose rocks and wrecks by the same law as hulls.
@@ -2300,8 +2235,7 @@ export const survivalArena = {
     const minSpeedSq = trap.minSpeedWuS * trap.minSpeedWuS;
     const trapRun = liveSurvivalRun(state);
     const swarmRoom = !!(trapRun && isSwarmRuleset(trapRun.ruleset));
-    const index = state.entityIndex;
-    const candidates = (index?.__spacefaceEntityIndexV1 && index.ready && index.physicsDynamics)
+    const candidates = entityIndexLane(state, 'physicsDynamics')
       || state.entities.values();
     let tripped = false;
     let bedPlayerActorId = null;
@@ -3317,7 +3251,6 @@ export const survivalArena = {
     this._roomIds = [];
     this._roomSolids = new Map();
     this._pendingRoomImpact = null;
-    this._sideRoomKey = null;
     this._toys = [];
     this._installedFields = [];
     this._plateTheftRunToken = null;

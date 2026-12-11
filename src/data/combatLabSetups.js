@@ -273,18 +273,6 @@ export const COMBAT_LAB_ARENAS = freezeDeep([
     spawnPos: { x: -1900, z: -2200 },
   },
   {
-    id: 'ceres_belt',
-    label: 'Ceres Mining Belt',
-    sectorId: 'sector_ceres_belt',
-    spawnPos: { x: 500, z: -700 },
-  },
-  {
-    id: 'tethys_hub',
-    label: 'Tethys Exchange',
-    sectorId: 'sector_tethys_junction',
-    spawnPos: { x: 1280, z: 380 },
-  },
-  {
     id: 'lagrange_crucible',
     label: 'Lagrange Rift',
     sectorId: 'sector_helios_prime',
