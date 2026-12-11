@@ -203,7 +203,11 @@ export const MOBILE_SCREEN_CSS = `
      early, so the last row never rests half-cut. The header row (the pinned ‹ Back pill's 44px
      plus its 12px gap) is reserved: rows rest below it, never behind it. */
   ${S} { display:flex !important; flex-direction:column; gap:14px !important; overflow-y:auto !important;
-    scroll-snap-type:y proximity; scroll-padding-top:56px; padding-bottom:64px !important; }
+    scroll-snap-type:y proximity; scroll-padding-top:56px; padding:14px 14px 64px !important; }
+  /* the pinned Back pill overlaps this row in short landscape (below), so the title keeps its
+     own band and never runs under it; at 844x390 the tab row's selected outline printed
+     clipped by the glass top edge with no root padding to hold it in */
+  ${S} > .k-title { padding-right:104px !important; min-height:44px !important; }
   ${S} > :is(.k-title, .k-hang, #sf-settings-pane, .orr-set-preview, .k-foot) { flex:none; width:100% !important; min-width:0 !important; }
   ${S} .sf-tabbar { flex-direction:row !important; flex-wrap:wrap !important; width:100% !important; gap:0 8px !important;
     overflow:visible !important; background:none !important; padding:0 0 6px !important; }

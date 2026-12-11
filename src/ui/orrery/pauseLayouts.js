@@ -180,11 +180,11 @@ ${BOTH} > .sf-pause-foot .sf-pause-foot__keys {
   display:flex !important; flex-wrap:wrap !important; align-items:center !important;
   gap:4px 0 !important; margin:0 !important;
   background:linear-gradient(0deg, rgb(${BONE} / .22) 0 1px, transparent 1px) 0 100% / 100% 100% no-repeat !important;
-  padding:8px 0 10px !important; }
+  padding:12px 0 13px !important; }
 ${BOTH} > .sf-pause-foot .dp-kbd.sf-pause-key,
 ${BOTH} > .sf-pause-foot .sf-pause-key.dp-kbd {
   display:inline-block !important; box-sizing:border-box !important;
-  margin:0 8px 0 0 !important; padding:3px 7px 4px !important;
+  margin:0 14px 0 0 !important; padding:3px 7px 4px !important;
   font-family:var(--dp-face-num, "Spline Sans Mono", ui-monospace, Consolas, monospace) !important; font-stretch:100% !important;
   font-variation-settings:normal !important; font-weight:500 !important;
   font-size:12px !important; letter-spacing:.03em !important; line-height:1 !important; text-transform:none !important;
@@ -206,7 +206,7 @@ ${BOTH} > .sf-pause-foot [data-role="version"] {
   ${P} .dp-title__name { font-size:clamp(34px, 5vh, 56px) !important; margin-bottom:12px !important; }
   ${P} > .sf-pause-brief.orr-brief { top:clamp(72px, 10vh, 110px) !important; width:min(460px, 38vw) !important; }
   ${BOTH} > .sf-pause-foot .sf-pause-key-verb { margin-right:16px !important; }
-  ${BOTH} > .sf-pause-foot .sf-pause-foot__keys { padding:6px 0 8px !important; }
+  ${BOTH} > .sf-pause-foot .sf-pause-foot__keys { padding:12px 0 12px !important; }
 }
 
 /* short desktop (≤640 tall, or ≤720 tall at ≤1100 wide; e.g. 960×540): the dial's SHIP / REFERENCE

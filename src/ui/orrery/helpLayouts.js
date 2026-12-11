@@ -728,7 +728,7 @@ ${HF} .orr-help__tabs { display:flex !important; flex-direction:row !important; 
   border:0 !important; background:none !important; box-shadow:none !important; -webkit-mask-image:none !important; mask-image:none !important; animation:none !important; }
 ${HF} .orr-help__tabs > li { width:auto !important; flex:none !important; }
 ${HF} .orr-help__tabs > li::before { content:none !important; display:none !important; }
-${HF} .orr-help__tabs .sf-tab { width:auto !important; min-height:34px !important; padding:5px 12px !important; font-size:13px !important; font-weight:600 !important;
+${HF} .orr-help__tabs .sf-tab { width:auto !important; min-height:40px !important; padding:9px 14px !important; font-size:13px !important; font-weight:600 !important;
   border:1px solid rgb(255 255 255 / .12) !important; border-radius:6px !important;
   background:var(--dp-fin-key-face), #1a1a1d !important; box-shadow:var(--dp-fin-key) !important;
   color:#f2f0ea !important; justify-content:center !important;
@@ -746,7 +746,7 @@ ${HF} .orr-help__tabs .sf-tab:focus-visible { outline:2px solid #f2b950 !importa
 ${HF} :is(.orr-hrig__pool, .orr-hrig__spot, .orr-hrig__glows) { display:none !important; }
 ${HF} .orr-hrig__verb { color:rgb(242 240 234 / .86) !important; font-weight:600 !important; }
 ${HF} .orr-hrig__echo { color:rgb(242 240 234 / .64) !important; }
-${HF} .orr-hrig__devword { padding:4px 12px !important; font-size:13px !important; font-weight:600 !important;
+${HF} .orr-hrig__devword { padding:9px 12px !important; font-size:13px !important; font-weight:600 !important;
   border:1px solid rgb(255 255 255 / .1) !important; border-radius:6px !important;
   background:var(--dp-fin-key-face), #181a1f !important; box-shadow:var(--dp-fin-key) !important;
   color:rgb(242 240 234 / .8) !important;
@@ -759,7 +759,7 @@ ${HF} .orr-hrig__devword[aria-current="true"], ${HF} .orr-hrig__devword[aria-pre
   box-shadow:0 0 0 1px rgb(242 185 80 / .3), inset 0 1px 0 rgb(255 236 196 / .2), 0 4px 12px rgb(0 0 0 / .35) !important;
   color:#ffd98c !important; }
 ${HF} .orr-hreg__title { font-variation-settings:"wdth" 115, "wght" 800 !important; font-size:20px !important; }
-${HF} .orr-hreg__secword { padding:4px 10px !important; font-size:13px !important; font-weight:600 !important; color:rgb(242 240 234 / .74) !important;
+${HF} .orr-hreg__secword { padding:9px 10px !important; font-size:13px !important; font-weight:600 !important; color:rgb(242 240 234 / .74) !important;
   border:1px solid transparent !important; border-radius:6px !important;
   transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${HF} .orr-hreg__secword::after { content:none !important; display:none !important; }
@@ -791,7 +791,7 @@ ${HF} .orr-help-reading { background:var(--dp-fin-sheen), #141416 !important; bo
 ${HF} .orr-help-reading__lore { font-style:normal !important; }
 /* Close key: outdented tactile button with recessed mono ESC keycap */
 ${HF} .orr-help__close.sf-back.k-word {
-  align-items:center !important; padding:8px 14px 8px 12px !important; min-height:40px !important;
+  align-items:center !important; padding:10px 14px 10px 12px !important; min-height:44px !important;
   border:1px solid rgb(255 255 255 / .12) !important; border-radius:8px !important;
   background:var(--dp-fin-key-face), #1a1a1d !important; box-shadow:var(--dp-fin-key) !important;
   transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out,

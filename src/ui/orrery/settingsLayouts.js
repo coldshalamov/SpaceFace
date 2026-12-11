@@ -220,7 +220,7 @@ ${S} #sf-settings-pane .k-row .k-words--row:has(> li) { ${PLAIN} display:inline-
   box-shadow:var(--dp-fin-well) !important; overflow:visible !important; }
 ${S} #sf-settings-pane .k-row .k-words--row:has(> li) > li { list-style:none !important; margin:0 !important; }
 ${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word { all:unset !important; box-sizing:border-box !important; position:relative !important; display:inline-flex !important; align-items:center !important;
-  cursor:pointer !important; padding:6px 14px 6px !important; border-radius:4px !important; ${LABEL} font-size: 13px !important; letter-spacing:.05em !important; line-height:1 !important;
+  cursor:pointer !important; padding:12px 14px !important; border-radius:4px !important; ${LABEL} font-size: 13px !important; letter-spacing:.05em !important; line-height:1 !important;
   color:rgb(${BONE} / .62) !important;
   transition:color var(--dp-d-press, 80ms) ease-out, background-color var(--dp-d-press, 80ms) ease-out,
     transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
@@ -347,8 +347,8 @@ ${S} #sf-settings-pane .k-row .k-caps::after { content:""; flex:1 1 auto; max-wi
 ${S} #sf-settings-pane > p.k-sentence { ${PLAIN} font-family:var(--dp-face-read, "Instrument Sans") !important; font-size:13px !important; line-height:1.55 !important;
   color:rgb(${BONE} / .74) !important; max-width:58ch !important; margin:10px 0 14px 30px !important; padding:0 !important; text-transform:none !important; letter-spacing:0 !important; }
 ${S} #sf-settings-pane > .k-words { ${PLAIN} display:flex !important; flex-wrap:wrap; align-items:center; gap:8px 14px !important; margin:10px 0 14px 30px !important; padding:0 !important; }
-${S} #sf-settings-pane > .k-words > .k-word { all:unset !important; box-sizing:border-box !important; cursor:pointer !important; display:inline-flex !important; align-items:center !important; gap:6px !important;
-  padding:7px 14px !important; ${LABEL} font-size: 12px !important; letter-spacing:.08em !important; line-height:1 !important;
+${S} #sf-settings-pane > .k-words > .k-word { all:unset !important; box-sizing:border-box !important; cursor:pointer !important; display:inline-flex !important; align-items:center !important; gap:8px !important;
+  padding:12px 14px !important; ${LABEL} font-size: 12px !important; letter-spacing:.08em !important; line-height:1 !important;
   color:#f4f5f7 !important;
   background:var(--dp-fin-key-face), #1a1a1d !important;
   border:1px solid rgb(255 255 255 / .15) !important; border-radius:6px !important;
@@ -377,7 +377,7 @@ ${S} #sf-settings-pane { z-index:1; }
 /* ------------------------------------------------ the way back --------------------------------- */
 ${S} > .k-foot { align-items:center !important; }
 ${S} > .k-foot .sf-back { all:unset !important; box-sizing:border-box !important; cursor:pointer !important; display:inline-flex !important; align-items:center !important; gap:0 !important;
-  padding:8px 14px !important; ${LABEL} font-size:13px !important; letter-spacing:.08em !important; line-height:1 !important; color:#f4f5f7 !important;
+  padding:10px 14px !important; ${LABEL} font-size:13px !important; letter-spacing:.08em !important; line-height:1 !important; color:#f4f5f7 !important;
   background-color:#1a1a1d !important; border:1px solid rgb(255 255 255 / .14) !important; border-radius:6px !important;
   box-shadow:var(--dp-fin-key) !important;
   transition:color var(--dp-d-press, 80ms) ease-out, border-color var(--dp-d-press, 80ms) ease-out,
