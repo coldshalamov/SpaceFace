@@ -2198,7 +2198,10 @@ function tagsFor(entity, runtime, freeze = Object.freeze) {
 }
 
 function nearbyEntities(state, pos, range, helpers = null, scratch = null) {
-  return queryStepRadius(state, pos, range, scratch || []);
+  // The old hash supplied every cell intersecting the sensor square, including
+  // its corners. Cloaked contacts in that footprint can still leave a fading track.
+  const cell = state.spatialHash?.cell ?? 64;
+  return queryStepRadius(state, pos, Math.SQRT2 * (range + cell), scratch || []);
 }
 
 
