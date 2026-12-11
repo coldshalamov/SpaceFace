@@ -205,6 +205,34 @@ export function massPreviewWord(entity, playerMass, state = null) {
     ? `${targetDisplayName(entity, { state }).toUpperCase()} · ${read.word}` : read.word;
 }
 
+// fh2-feel-verbs-line-aim-mass-tag — the Rope prompt's ratio tag: target mass over the player
+// ship's mass, from the same streamed masses massPreviewRead reads (physics-body mass winning,
+// then the mirrored bodyMassT, then the authored mass). Tiers: below 0.5 LIGHT, 0.5–1.5 EVEN,
+// above 1.5–4 HEAVY, above 4 HUGE; the ratio prints to one decimal under 10, whole above. A tag
+// is information only — weight never refuses a rope (R12), so there is no refusal field here and
+// a HUGE body reads exactly as reachable as a LIGHT one. Null when either mass is unknown.
+export function massTag(entity, playerMass) {
+  if (!entity) return null;
+  const coupled = couplingBodyMass(entity);
+  const mirrored = Number(entity.bodyMassT);
+  const targetMass = Number.isFinite(coupled) ? coupled
+    : (Number.isFinite(mirrored) && mirrored > 0 ? mirrored : NaN);
+  const selfMass = (playerMass && typeof playerMass === 'object')
+    ? (() => { const c = couplingBodyMass(playerMass); const m = Number(playerMass.bodyMassT);
+        return Number.isFinite(c) ? c : (Number.isFinite(m) && m > 0 ? m : NaN); })()
+    : Number(playerMass);
+  if (!(targetMass > 0) || !(selfMass > 0) || !Number.isFinite(targetMass) || !Number.isFinite(selfMass)) return null;
+  const ratio = targetMass / selfMass;
+  const tier = ratio < 0.5 ? 'LIGHT' : ratio <= 1.5 ? 'EVEN' : ratio <= 4 ? 'HEAVY' : 'HUGE';
+  const shown = ratio < 10 ? ratio.toFixed(1) : String(Math.round(ratio));
+  return { ratio, tier, text: `x${shown} ${tier}` };
+}
+
+export function massTagText(entity, playerMass) {
+  const tag = massTag(entity, playerMass);
+  return tag ? tag.text : '';
+}
+
 /** Shape id on the acquisition mark: open diamond, broken ring, or crossed diamond. */
 export function bracketShapeId(read) {
   if (!read) return '';

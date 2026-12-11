@@ -283,7 +283,7 @@ test('rope readouts write nothing on steady frames through the live update (read
     // Phase 1: ready acquisition caption.
     settle();
     assert.equal(preview().style.display, 'block', 'ready acquisition caption shows');
-    assert.match(preview().textContent, /· ANCHOR$/, `caption text changed: ${JSON.stringify(preview().textContent)}`);
+    assert.match(preview().textContent, /· x26 HUGE$/, `caption carries the mass tag (5200/200 = x26 HUGE, fh2-feel-verbs-line-aim-mass-tag): ${JSON.stringify(preview().textContent)}`);
     steady120('ready acquisition');
 
     // Phase 2: passive invalid aim (caption hidden, no words) — the bracket-writes-then-clears trap.
@@ -333,7 +333,7 @@ test('rope readouts write nothing on steady frames through the live update (read
       },
     };
     settle();
-    assert.match(preview().textContent, /· ANCHOR$/, `post-release caption changed: ${JSON.stringify(preview().textContent)}`);
+    assert.match(preview().textContent, /· x26 HUGE$/, `post-release caption carries the mass tag: ${JSON.stringify(preview().textContent)}`);
     steady120('released');
   } finally {
     hud.destroy();

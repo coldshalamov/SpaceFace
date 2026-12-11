@@ -64,7 +64,7 @@ import { PERSISTENT_CARGO } from '../data/narrative.js';
 import { SHIPS } from '../data/ships.js';
 import { formatDistance, formatTravelReadout } from './units.js';
 import { BINDINGS, promptLabel } from './bindings.js';
-import { plottedRouteEngageTeach, episodeRingMarkers } from './map/mapRouteRibbon.js';
+import { plottedRouteEngageTeach, episodeRingMarkers } from './chart/chartObjective.js';
 import { resolveEpisodeGoal } from './map/mapNavContext.js';
 import { coreText } from './localizedCoreCopy.js';
 import { localizeText } from '../localization/sourceText.js';

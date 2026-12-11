@@ -50,6 +50,7 @@ import {
   massSeedPreviewRead,
   massPreviewRead,
   massPreviewWord,
+  massTagText,
   bracketShapeId,
   latchCouplingRead,
   isLineBreakReason,
@@ -1463,13 +1464,19 @@ export const masslineHud = {
     const seedPreview = target.type === 'massSeed' ? massSeedLatchPreview(target) : null;
     const seedText = masslineSeedPreviewText(seedPreview);
     // F4: a latchable body with mass answers the swing question on the same caption line.
+    // fh2-feel-verbs-line-aim-mass-tag: the prompt carries the ratio tag (x1.4 HEAVY) as its
+    // mass read on every glass — the relation word remains only as the no-mass fallback (a
+    // bolted body reads ANCHOR), and weight still never refuses (R12).
     const playerMass = lineBodyMassT(player);
     const massRead = massPreviewRead(target, playerMass);
     const relation = seedPreview ? '' : lineRelationWord(target, playerMass);
+    const tagText = seedPreview ? '' : massTagText(target, playerMass);
     const massText = !seedPreview && ready
-      ? (quietTelemetry
-        ? verbChip(state, 'tether', dartCaption || relation || 'ROPE')
-        : massPreviewWord(target, playerMass, state))
+      ? (dartCaption
+        ? verbChip(state, 'tether', dartCaption)
+        : quietTelemetry
+          ? verbChip(state, 'tether', tagText || relation || 'ROPE')
+          : (tagText ? `ROPE · ${tagText}` : massPreviewWord(target, playerMass, state)))
       : '';
     const text = seedText || massText || bracketReadText(read);
     // A refusal is spoken only after a press (the denial pill below). Merely aiming at something the Rope
