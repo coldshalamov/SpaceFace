@@ -33,3 +33,7 @@ This job is the rocks-and-debris half. `instanceAppearance.js` already carries t
 3. Test on an instanced rock through the live feed: flash decays, a frozen rock still gets its frost.
 Do not touch `hullHitFlash.js` or ship drawing here; ships are `fh2-engine-render-instance-appearance-channels-ships`. No second feed, no second appearance store.
 Check: `node --test test/instance-appearance.test.mjs test/instance-layer.test.mjs`; one world-stills frozen-rock still, opened.
+
+## Live-path correction (12-11)
+
+The renderer creates and synchronizes `createAsteroidInstancePool` / `syncAsteroidInstancePool` from `instanceLayer.js`. It does not import `feedFromPoseTable.js` or construct its generic `InstanceLayer`. Implement the rock appearance feed on the live pool submission and its existing per-entity records; do not wire a second pool merely to satisfy the earlier feed assumption. Preserve the live material and effect ownership, and cover the renderer-to-pool route in the test. Shader work needs the designated Sonnet builder.

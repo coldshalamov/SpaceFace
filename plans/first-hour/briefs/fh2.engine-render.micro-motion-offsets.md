@@ -29,3 +29,7 @@ The ship instance feed this brief assumed is gone. Rocks, pickups and debris dra
 This job is the rocks, pickups and ordnance half: `asteroidMotionPresentation.js`, `pickupMotionPresentation.js`, `ordnanceMotionPresentation.js`, `projectileMotionPresentation.js` stop writing Object3Ds and fill the plain `PoseOffsetRecord` (new `src/render/instanceLayer/poseOffsets.js`); the instance layer composes the record into the member matrix. Test: the record composes to the same matrix as the old Object3D chain to 1e-6, and a tumbling rock in the live layer shows it.
 `shipMicroMotion.js` and the player rig are NOT in this job; they are `fh2-engine-render-micro-motion-offsets-ships`. Do not build a second pose path.
 Check: `node --test test/pose-offsets.test.mjs test/instance-layer.test.mjs`.
+
+## Live-path correction (12-11)
+
+The renderer calls the four motion trackers on per-entity meshes, then synchronizes the rock pool from `instanceLayer.js`; it does not import `feedFromPoseTable.js` or construct the generic `InstanceLayer`. Credit chips also use `creditChipBatch.js`. Rework this job against those live submissions: preserve each family's actual ordinary-route draw and compose the same motion once in its owning submission, moving callers and removing superseded pose writes in the same change. Do not implement against the unused generic feed or introduce another draw path.
