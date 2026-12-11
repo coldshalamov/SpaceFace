@@ -15733,5 +15733,56 @@
     "wave": 3,
     "playerValue": 3,
     "risk": 3
+  },
+  {
+    "id": "fh2-feel-swarm-curve-29b",
+    "title": "The Round 30 Strong Mind line tells the truth",
+    "area": "feel-swarm-curve",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.feel-swarm-curve.29b-strong-mind-line-truth.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/data/swarmCrossover.js",
+      "src/data/pilotAdventure.js",
+      "test/swarm-milestone-blueprints.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-feel-swarm-curve-29"
+    ],
+    "budgetMin": 40,
+    "wave": 4,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-wire-bloom-js-delete",
+    "title": "bloom.js is split between post presentation and pipeline readiness and deleted",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "tidy",
+    "brief": "plans/first-hour/briefs/fh2.wire.bloom-js-delete.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/bloom.js",
+      "src/render/post/postPresentation.js",
+      "src/render/pipelineReadiness.js",
+      "src/render/post/spaceRenderGraph.js",
+      "src/render/renderer.js",
+      "src/render/precompile.js",
+      "src/render/compilePipelinesSafely.js",
+      "src/ui/asteroid/asteroidRenderer3d.js",
+      "src/ui/screens/settings.js"
+    ],
+    "dependsOn": [
+      "fh2-wire-post-graph-sole-finish"
+    ],
+    "budgetMin": 90,
+    "wave": 3,
+    "playerValue": 2,
+    "risk": 2,
+    "perfStage": 7
   }
 ]

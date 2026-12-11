@@ -1,0 +1,10 @@
+# fh2-wire-bloom-js-delete: bloom.js is split between its two real jobs and deleted
+
+- **Player gets:** Nothing directly; one post pipeline with no module named for a retired route (follow-up to fh2-wire-post-graph-sole-finish, which removed the BLOOM/NATIVE routes but kept bloom.js because the graph and readiness code still import from it).
+- **Design call:** bloom.js (2514 lines) now holds two unrelated things. (1) Post-presentation constants and GLSL (BLOOM_KNEE, DEFAULT_*, POST_*, CONTRAST_LUT_*, PACKED_HDR_*, SPACE_POST_PRESENTATION_GLSL, resolve*SectorPost, resolvePostPresentation, BLOOM_DOWNSAMPLE/UPSAMPLE_FRAG, bloomChainWeights, POST_UNSHARP_GLSL): move to src/render/post/postPresentation.js, which the graph imports. (2) Pipeline readiness (compileScenePipelinesForRenderTarget, beginScenePipelineReadinessBatch, createUnreadyDrawableGuard, recordMountedRootForUnreadyScan, warmScenePipelines..., compilePipelinesContextSafe, programWrapperDead, readProgramsCreatedOnGlass, rearm/disarm/rebind guards): move into the existing src/render/pipelineReadiness.js. Move importers (asteroidMotionPresentation, compilePipelinesSafely, forgeRegentCrown, lawArenaDressing, post/spaceRenderGraph, precompile, renderer, worldSitePresentation, ui/asteroid/asteroidRenderer3d, ui/screens/settings) and every test and script that imports bloom.js. Delete bloom.js and any createBloom remnant. Mechanical move: no behaviour change.
+- **Files:** src/render/bloom.js, src/render/post/postPresentation.js (new), src/render/pipelineReadiness.js, src/render/post/spaceRenderGraph.js, src/render/renderer.js, src/render/asteroidMotionPresentation.js, src/render/compilePipelinesSafely.js, src/render/forgeRegentCrown.js, src/render/lawArenaDressing.js, src/render/precompile.js, src/render/worldSitePresentation.js, src/ui/asteroid/asteroidRenderer3d.js, src/ui/screens/settings.js, test/bloom-*.test.mjs. **Lane:** render
+- **Budget:** 90 minutes. **Seat:** terra. **Depends on:** fh2-wire-post-graph-sole-finish
+
+## Risk tier and checks
+
+Tier 2. Focused tests via own-tree; `git grep -n "bloom.js" -- src scripts test` returns nothing; one Foundry still.
