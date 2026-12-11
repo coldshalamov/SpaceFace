@@ -20,6 +20,28 @@ export function isRockRecord(rock) {
 }
 
 /**
+ * A chart rock feature ({x, z, radius} from the chart world model) read as a rock
+ * record, so the chart's rock-fields layer validates its rocks with the same rule
+ * the room painter uses — a feature already carrying `pos` passes through as-is.
+ */
+export function rockFeatureRecord(feature) {
+  if (!feature) return null;
+  if (feature.pos) return feature;
+  return {
+    pos: { x: feature.x, z: feature.z },
+    type: 'asteroid',
+    fieldResident: true,
+    alive: feature.alive !== false,
+    radius: feature.radius,
+  };
+}
+
+/** True when a chart feature is a rock the rock-fields layer may draw. */
+export function isChartRockFeature(feature) {
+  return isRockRecord(rockFeatureRecord(feature));
+}
+
+/**
  * @param {Document} doc  — creates the stipple tile and the contour scratch canvas
  * @returns {{ paint(g, rocks, project, scale, width, height, opts?): number }}
  *   `paint` draws into `g` (CSS-pixel transform already applied) and returns the disc count drawn.

@@ -94,6 +94,26 @@ export function contactRoleWord(role) {
   return CONTACT_ROLE_GLYPHS[role]?.word || 'Contact';
 }
 
+/**
+ * Stance from hostility/friendship — the one rule every contact surface reads:
+ * hostile wins outright, then friendly, else neutral. `drawRoleGlyph` draws the
+ * three stances apart by fill as well as colour (hostile solid, friendly hollow
+ * with a pip, neutral thin outline), so ALLY and HOSTILE never rely on hue alone.
+ */
+export function contactStanceFor({ hostile = false, friendly = false } = {}) {
+  return hostile ? 'hostile' : friendly ? 'friendly' : 'neutral';
+}
+
+/**
+ * The glyph role a contact is DRAWN by: its job from `classifyContactRole`, except a
+ * hostile contact the data calls civilian traffic is still drawn as a fighting
+ * skirmisher — a ship hunting the player must not read as a freighter.
+ */
+export function classifyContactGlyph(entity, hostile = false) {
+  const role = classifyContactRole(entity);
+  return hostile && role === 'civilian' ? 'skirmish' : role;
+}
+
 const CIVILIAN_ROLES = new Set([
   'hauler', 'freighter', 'heavy_hauler', 'ore_carrier', 'miner', 'mining', 'mining_barge',
   'tug', 'tender', 'trader', 'civilian', 'courier', 'rescue', 'surveyor', 'patrol', 'escort', 'explorer',

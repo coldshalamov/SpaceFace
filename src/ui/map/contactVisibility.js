@@ -40,6 +40,44 @@ export function nebulaVeilBand(distanceSq, rangeSq) {
   return distanceSq <= hideSq ? VEIL_GHOST : VEIL_HIDDEN;
 }
 
+/**
+ * Visibility of one chart mark (a feature or a remembered track) under the live
+ * sensor state — the per-mark form of `chartContactRead` for the chart layers
+ * (src/ui/chart/chartLayers.js). Charted marks (stations, gates, terrain,
+ * rock fields, hazards) pass `charted: true` and always keep their identity:
+ * they are charted, not sensed. A sensed mark is hidden while the sensor bank
+ * is blind, hidden past the nebula veil's hide fraction, and a ghost (visible,
+ * no identity) inside the veil's ghost band. Sensor RANGE is deliberately not
+ * applied here: a remembered track past range is memory the chart shows faded,
+ * not a fresh return — live sensed marks gate on range through
+ * `chartContactRead(...).sees` at observation time, as the screen already does.
+ */
+export function chartContactVisibility(state, player, target, { charted = false } = {}) {
+  if (charted) return Object.freeze({ visible: true, ghost: false, identity: true, band: 'charted' });
+  if (radarBoardBlind(state, player)) {
+    return Object.freeze({ visible: false, ghost: false, identity: false, band: 'blind' });
+  }
+  const pos = target && (target.pos || target.position || target);
+  const who = player || (state && state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(state.playerId)
+    : null);
+  const from = who && who.pos;
+  if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z) || !from) {
+    return Object.freeze({ visible: true, ghost: false, identity: true, band: 'clear' });
+  }
+  if (!nebulaVeilActive(state)) {
+    return Object.freeze({ visible: true, ghost: false, identity: true, band: 'clear' });
+  }
+  const range = Number(state?.ui?.radarRange) || 4000;
+  const rangeSq = range * range;
+  const dx = pos.x - from.x;
+  const dz = pos.z - from.z;
+  const band = nebulaVeilBand(dx * dx + dz * dz, rangeSq);
+  if (band === VEIL_HIDDEN) return Object.freeze({ visible: false, ghost: false, identity: false, band: 'veil-hidden' });
+  if (band === VEIL_GHOST) return Object.freeze({ visible: true, ghost: true, identity: false, band: 'veil-ghost' });
+  return Object.freeze({ visible: true, ghost: false, identity: true, band: 'clear' });
+}
+
 /** Identity is available only for a fresh, unobscured sensor return. */
 export function chartContactRead(state, player) {
   const blind = radarBoardBlind(state, player);

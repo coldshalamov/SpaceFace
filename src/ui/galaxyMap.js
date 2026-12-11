@@ -19,7 +19,7 @@ import { createAtlasRelief } from './map/atlasRelief.js';
 import { createRockFieldPainter } from './map/rockFieldRegion.js';
 import { createHoloField } from './map/holoField.js';
 import { sectorTradeRead } from './map/chartTradeRead.js';
-import { CONTACT_JOB_PALETTE, TACTICAL_MAP_PALETTE, classifyContactRole, drawRoleGlyph, isBossContact } from './map/tacticalMapGrammar.js';
+import { CONTACT_JOB_PALETTE, TACTICAL_MAP_PALETTE, classifyContactGlyph, contactStanceFor, drawRoleGlyph, isBossContact } from './map/tacticalMapGrammar.js';
 import { injectChartLayouts } from './orrery/chartLayouts.js';
 import {
   CHART_INK, chartFont, setTracking, drawBand, drawBandRing, drawBead, drawHandBeam, drawLaneComet,
@@ -31,6 +31,7 @@ import { placeChartLabels, placeChartCallout } from './orrery/chartLabels.js';
 import { drawDominionLane, drawTokenAura, dominionRgb, dominionColours, CLASS_RGB } from './chart/chartStyle.js';
 import { ChartCamera } from './chart/chartCamera.js';
 import { ChartView } from './chart/chartView.js';
+import { assertChartLegendComplete, buildChartLegend, chartLegendHtml } from './chart/chartLegend.js';
 import { mountChartHub, enhanceInspectorSections } from './orrery/chartHub.js';
 import { dressLampKey } from './orrery/lampKey.js';
 // src/ui/galaxyMap.js — ONE zoomable navigation map (GDD pillar 2).
@@ -4835,7 +4836,14 @@ export const galaxyMapScreen = {
               <span class="gm-legend-ico" aria-hidden="true">${dpIcon(SERVICE_KIT_ICON[svc] || 'station', 18)}</span>
               <span>${SERVICE_WORDS[svc] || svc}</span>
             </div>`).join('');
-    const markLegendHtml = LEGEND_MARKS.map((mark) => `
+    // Chart marks are named from the layer table (src/ui/chart/chartLegend.js):
+    // every mark kind a registered layer can emit has a row here by construction.
+    // The screen's own older marks (mission points, beacons, caches) keep their
+    // rows below until the port jobs register them as layers.
+    assertChartLegendComplete();
+    const layerLegendHtml = chartLegendHtml(buildChartLegend());
+    // 'Derelict' is the layer table's 'Wreck' under its older word — one row, not two.
+    const markLegendHtml = layerLegendHtml + LEGEND_MARKS.filter((mark) => mark.name !== 'Derelict').map((mark) => `
             <div class="gm-legend-row k-row k-row--static fh-row">
               <span class="gm-legend-ico gm-legend-ico--mark" aria-hidden="true">${mark.svg}</span>
               <span>${mark.name}</span>
@@ -12394,10 +12402,9 @@ _drawLocal(g, state, w, h) {
         // MAPS-2: live ships use the minimap's grammar — a hostile is drawn by its job (shape and
         // hue), traffic by its role, a friend hollow with a pip — with a short velocity tail.
         const ent = resolveEntityById(state, c.id);
-        const classified = classifyContactRole(ent || { type: 'ship', data: {} });
-        const role = c.hostile && classified === 'civilian' ? 'skirmish' : classified;
+        const role = classifyContactGlyph(ent || { type: 'ship', data: {} }, c.hostile);
         const friendly = !c.hostile && !!(ent && player && ent.team != null && ent.team === player.team);
-        const stance = c.hostile ? 'hostile' : friendly ? 'friendly' : 'neutral';
+        const stance = contactStanceFor({ hostile: c.hostile, friendly });
         const color = c.hostile ? (CONTACT_JOB_PALETTE[role] || TACTICAL_MAP_PALETTE.hostile)
           : friendly ? TACTICAL_MAP_PALETTE.friendly : TACTICAL_MAP_PALETTE.neutral;
         let heading = Number.isFinite(c.rot) ? c.rot : 0;

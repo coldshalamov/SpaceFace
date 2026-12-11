@@ -1,0 +1,85 @@
+// Chart legend — generated from the registered chart layers (chartLayers.js).
+//
+// The Map key is built from the layer table, never hand-listed beside it: every
+// mark kind a layer can emit carries its legend row in the layer definition, so
+// a mark with no legend row cannot be registered, and a legend row naming a
+// mark no layer emits fails `chartLegendGaps`. `buildChartLegend` flattens the
+// table into screen rows ({markKind, layerId, band, label, meaning, svg}) and
+// `chartLegendHtml` renders them in the screen's legend-row shape, so the
+// chart screen's Map key is this table's output verbatim.
+
+import { CHART_LAYERS, resolveChartBand } from './chartLayers.js';
+import { chartBandRank } from './chartLod.js';
+
+/** Flat legend rows for the whole table, in layer order. */
+export function buildChartLegend(layers = CHART_LAYERS) {
+  const rows = [];
+  for (const layer of layers) {
+    for (const row of layer.legend) {
+      rows.push(Object.freeze({
+        markKind: row.markKind,
+        layerId: layer.id,
+        band: layer.minBand,
+        label: row.label,
+        meaning: row.meaning,
+        svg: row.svg,
+      }));
+    }
+  }
+  return Object.freeze(rows);
+}
+
+/** Legend rows for the layers visible at `band` (explicit band or a camera). */
+export function chartLegendRowsForBand(band, camera, layers = CHART_LAYERS) {
+  const resolved = resolveChartBand(band, camera);
+  const rank = chartBandRank(resolved);
+  return buildChartLegend(layers).filter((row) => chartBandRank(row.band) <= rank);
+}
+
+/**
+ * Mark kinds in a set of emitted marks that no legend row names. Empty is the
+ * contract — every mark the chart draws is named in the Map key.
+ */
+export function chartLegendGaps(marks, layers = CHART_LAYERS) {
+  const named = new Set(buildChartLegend(layers).map((row) => row.markKind));
+  const missing = new Set();
+  for (const mark of marks || []) {
+    if (mark && mark.markKind && !named.has(mark.markKind)) missing.add(mark.markKind);
+  }
+  return Object.freeze([...missing].sort());
+}
+
+/**
+ * Fail loudly when a layer table is internally inconsistent: a legend row with
+ * no markKind/label/svg, a duplicate markKind (two layers claiming one mark
+ * would name it twice), or a layer kind with no row. Called at import time by
+ * the screen's legend wiring through `buildChartLegend`; exported for tests.
+ */
+export function assertChartLegendComplete(layers = CHART_LAYERS) {
+  const seen = new Set();
+  for (const layer of layers) {
+    if (!layer || !layer.id || !Array.isArray(layer.legend) || !layer.legend.length) {
+      throw new Error(`chart layer ${layer && layer.id} has no legend rows`);
+    }
+    for (const row of layer.legend) {
+      if (!row.markKind || !row.label || !row.svg) {
+        throw new Error(`chart layer ${layer.id} has an unnamed legend row`);
+      }
+      if (seen.has(row.markKind)) throw new Error(`chart markKind ${row.markKind} is claimed by two layers`);
+      seen.add(row.markKind);
+    }
+  }
+  return true;
+}
+
+const escapeHtml = (value) => String(value ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Screen rows for the Map key, in galaxyMap's `.gm-legend-row` shape. */
+export function chartLegendHtml(rows) {
+  return (rows || []).map((row) => `
+            <div class="gm-legend-row k-row k-row--static fh-row" data-chart-mark="${escapeHtml(row.markKind)}" title="${escapeHtml(row.meaning)}">
+              <span class="gm-legend-ico gm-legend-ico--mark" aria-hidden="true">${row.svg}</span>
+              <span>${escapeHtml(row.label)}</span>
+            </div>`).join('');
+}

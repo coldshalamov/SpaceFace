@@ -20,6 +20,7 @@
 // node tests exercise.
 
 import { ChartCamera } from './chartCamera.js';
+import { collectChartMarks, chartLayerById } from './chartLayers.js';
 import { MAP_SCREEN_AXIS } from '../map/mapCamera.js';
 import {
   CHART_STYLE, CLASS_RGB, dominionColours, drawTickedRings, hash01, rockOutline, rgbaStr,
@@ -363,9 +364,11 @@ export class ChartView {
       }
     }
 
-    // Stations and gates as small baked marks under the screen's token art.
-    for (const f of features) {
-      if (f.kind !== 'station' && f.kind !== 'gate') continue;
+    // Stations and gates as small baked marks under the screen's token art,
+    // sourced from the stations layer (chartLayers.js) over this tile's slice.
+    const stationLayer = chartLayerById('stations');
+    const stationMarks = stationLayer ? stationLayer.marksFor(null, band, null, { features }) : [];
+    for (const f of stationMarks) {
       if (!charted(f)) continue;
       const p = project(f.x, f.z);
       const isGate = f.kind === 'gate';
@@ -415,23 +418,26 @@ export class ChartView {
 
   _drawLiveMarks(g, model, weight, project, viewport, selectedId) {
     let drawn = 0;
-    const features = model.featuresForBand('local');
+    // Live marks come from the layer table (chartLayers.js): traffic and
+    // wrecks-and-pickups at the local band, stance included. Remembered
+    // contacts stay the screen's local draw (it owns their fading memory marks).
+    const marks = collectChartMarks(model, 'local', null, { layerIds: ['traffic', 'wrecks-pickups'] });
     const x0 = viewport.x - 48; const x1 = viewport.x + viewport.width + 48;
     const y0 = viewport.y - 48; const y1 = viewport.y + viewport.height + 48;
     g.save();
     g.globalAlpha = Math.max(0, Math.min(1, weight));
-    for (const f of features) {
-      if (f.kind !== 'traffic' && f.kind !== 'wreck' && f.kind !== 'pickup') continue;
+    for (const f of marks) {
       const p = project(f.x, f.z);
       if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
-      const selected = selectedId != null && String(f.id) === String(selectedId);
+      const selected = selectedId != null && String(f.focusId) === String(selectedId);
       g.save();
       if (f.kind === 'traffic') {
         const speed = Math.hypot(Number(f.vx) || 0, Number(f.vz) || 0);
         const ang = speed > 1
           ? Math.atan2(MAP_SCREEN_AXIS * (Number(f.vz) || 0), MAP_SCREEN_AXIS * (Number(f.vx) || 0))
           : -Number(f.rot || 0);
-        const rgb = f.hostile ? CLASS_RGB.hostile : CLASS_RGB.friendly;
+        const rgb = f.stance === 'hostile' ? CLASS_RGB.hostile
+          : f.stance === 'friendly' ? CLASS_RGB.friendly : CLASS_RGB.neutral;
         g.translate(p.x, p.y);
         g.rotate(ang);
         g.fillStyle = `rgba(${rgb},0.9)`;
@@ -446,7 +452,7 @@ export class ChartView {
         }
       } else if (f.kind === 'wreck') {
         g.translate(p.x, p.y);
-        g.rotate(hash01(f.id) * Math.PI);
+        g.rotate(hash01(f.focusId) * Math.PI);
         g.fillStyle = `rgba(${CLASS_RGB.wreck},0.85)`;
         g.fillRect(-4, -4, 8, 8);
         if (selected) {
