@@ -175,6 +175,7 @@ test('High quality binds the same live slow-time colour mask as the bloom compos
   });
   const owner = Object.assign(Object.create(renderSystem), {
     renderer, scene, bloom, state: h.state, viewport: { width: 64, height: 64 },
+    _readSlowTimeMask: () => ({ boxesAndBodies: maskInputs, roots, selectionInk: null }),
     _syncPostOptions() {},
     _unreadyDrawableGuard: { hide() {}, restore() {} },
   });
@@ -200,8 +201,9 @@ test('High quality binds the same live slow-time colour mask as the bloom compos
   assert.equal(bloomRoute, POST_PROCESS_ROUTE.BLOOM);
   maskDraw = undefined;
   owner._renderPostRoute(bloomRoute, scene, camera);
-  assert.equal(maskDraw, graphTexture, 'the routes reuse one mask target');
-  assert.deepEqual(composite, { maskEnabled: true, texture: graphTexture, ready: 1 });
+  assert.ok(maskDraw?.isTexture, 'the bloom route has its own mask target');
+  assert.notEqual(maskDraw, graphTexture, 'the graph owns its mask target');
+  assert.deepEqual(composite, { maskEnabled: true, texture: maskDraw, ready: 1 });
 
   h.step({ kind: 'cancel', pressed: true, x: 0, z: 0 });
   maskInputs = h.present(TELEKINESIS_EASE_OUT_MS);

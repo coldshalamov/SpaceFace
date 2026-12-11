@@ -622,7 +622,7 @@ import {
   shadowCensusEpoch,
   isUnstagedCollectOverCover,
   withheldDepthCasterProvablyDead,
-} from './shadowDepthAdmission.js';
+} from './residencyManager.js';
 import { preloadRockSurfaceLibrary } from './rockSurfaceLibrary.js';
 import { preloadRockFamilyLibrary } from './rockFamilyLibrary.js';
 import { preloadRockTriplanarLibrary, scheduleRockTriplanarRetry } from './rockTriplanar.js';
@@ -10249,6 +10249,7 @@ export const render = {
             this._activeShadowCamera = null;
             this._nocturne?.director.invalidate();
             this._nocturne?.atmosphere?.rebuild();
+            this._renderGraph?.slowTimeMask?.rebuild();
             this._renderGraph?.refreshTargetFormat();
             // Refill context-derived background/planet render targets in place. Their visible mesh and
             // texture identities stay stable; no old-context object is disposed through the new GL.
@@ -10968,15 +10969,16 @@ export const render = {
     }
     try {
       const slowTimeMaskFrame = { boxesAndBodies: null, roots: null, selectionInk: null };
-      this.bloom = createBloom(renderer, drawSize.x, drawSize.y, {
-        readSlowTimeMask: (presentedScene = scene) => {
+      this._readSlowTimeMask = (presentedScene = scene) => {
           if (presentedScene !== scene) return null;
           const vfx = ctx.registry?.get('vfx');
           slowTimeMaskFrame.boxesAndBodies = vfx?._telekinesisVfx?.slowTimeMaskInputs();
           slowTimeMaskFrame.roots = this._meshes;
           slowTimeMaskFrame.selectionInk = vfx?._targetReticle?.sigil.mesh;
           return slowTimeMaskFrame;
-        },
+        };
+      this.bloom = createBloom(renderer, drawSize.x, drawSize.y, {
+        readSlowTimeMask: this._readSlowTimeMask,
         getPerf: () => state.perfRuntime,
         getGpuTimers: () => this._gpuFrameOrigin ? this._gpuTimers : null,
         getGpuOrigin: () => this._gpuFrameOrigin || null,
@@ -36463,7 +36465,7 @@ export const render = {
         sceneSamples: this._resolvePostSceneSamples(),
         ...this._worldGraphOptions(),
         drawCensus: this._drawCensus,
-        drawSlowTimeMask: this.bloom?.drawSlowTimeMask,
+        readSlowTimeMask: this._readSlowTimeMask,
       });
       this._renderGraph.setSize(drawSize.x, drawSize.y);
       // Expose for diagnostics + the energy-materials depth binding path.

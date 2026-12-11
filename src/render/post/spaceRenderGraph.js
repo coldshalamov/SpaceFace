@@ -35,7 +35,7 @@ import { recordPostRenderTargetAllocation } from '../postTelemetry.js';
 import { prepareExactShaderProgram } from '../shaderLinkReporter.js';
 import { createCompiledWorldDrawCommands } from '../compiledWorldDrawCommands.js';
 import { LOOK_POST_UNIFORMS } from '../look.js';
-import { SLOW_TIME_POST_UNIFORMS } from './compositeSlowTime.js';
+import { createSlowTimeMask, SLOW_TIME_MASK_THRESHOLD, SLOW_TIME_POST_UNIFORMS } from './compositeSlowTime.js';
 import {
   createAtmosphereCompositeUniforms,
   NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL,
@@ -285,7 +285,8 @@ export class SpaceRenderGraph {
   constructor(renderer, options = {}) {
     if (!renderer || !renderer.isWebGLRenderer) throw new TypeError('SpaceRenderGraph requires THREE.WebGLRenderer');
     this.renderer = renderer;
-    this.drawSlowTimeMask = options.drawSlowTimeMask;
+    this.readSlowTimeMask = options.readSlowTimeMask;
+    this.slowTimeMask = this.readSlowTimeMask ? createSlowTimeMask(renderer, 1, 1) : null;
     const post = resolveEffectiveSectorPost(options, null, POST_DEFAULTS);
     this.options = {
       enabled: options.enabled !== false,
@@ -415,6 +416,7 @@ export class SpaceRenderGraph {
     if (w === this.width && h === this.height) return;
     this.width = w;
     this.height = h;
+    this.slowTimeMask?.resize(w, h);
     this._allocate();
   }
 
@@ -532,7 +534,11 @@ export class SpaceRenderGraph {
         finally { if (timedBloom) gpu.end(); }
       }
       this._renderDistortion(camera, gpu, gpuOrigin);
-      const maskTexture = this.drawSlowTimeMask?.(scene, camera);
+      let maskTexture = null;
+      if (this.slowTimeMask && SLOW_TIME_POST_UNIFORMS.uSlowTime.value > SLOW_TIME_MASK_THRESHOLD) {
+        const inputs = this.readSlowTimeMask(scene);
+        if (inputs) maskTexture = this.slowTimeMask.draw(camera, inputs.boxesAndBodies, inputs.roots, inputs.selectionInk);
+      }
       // Photo grade runs on composed color before the optional CAS/FXAA presentation.
       const filtersOn = this._photoFiltersActive();
       const timedComposite = gpu?.begin('graphComposite', gpuOrigin);
@@ -876,11 +882,13 @@ export class SpaceRenderGraph {
       this.casTarget,
       ...(this.bloomTargets || []),
       ...(this.atmosphere ? this.atmosphere.contextLossResources() : []),
+      ...(this.slowTimeMask ? this.slowTimeMask.resources() : []),
     ].filter(Boolean);
   }
 
   dispose() {
     this.attachAtmosphere(null);
+    this.slowTimeMask?.dispose();
     this._disposeTargets();
     this.aoMaterial.dispose();
     this.blurMaterial.dispose();
