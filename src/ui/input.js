@@ -32,6 +32,7 @@ import { interactionProfileForEntity } from '../data/entityInteractionProfiles.j
 import { resolveDockDeny } from './dockDenyBanner.js';
 import { dedupError } from '../core/warnDedup.js';
 import { createDockIntent } from '../core/dockIntent.js';
+import { dockBiohazardCargo, BIOHAZARD_DECLARATION_FEE, BIOHAZARD_DECLARATION_HOLD_MS } from '../core/dockAccess.js';
 import { laneInputWrite } from '../core/simLaneCommands.js';
 import { activeAuthoredRace } from '../systems/racingSteer.js';
 import { isSwarmControls } from '../data/swarmControls.js';
@@ -315,6 +316,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   const gp = ctx.gamepad;
   let dockInRange = false;
   let dockStationId = null;
+  let biohazardHold = null;
   let flightHudFocus = null;
   let padDisconnectPending = false;
   const unsubscribers = [];
@@ -384,8 +386,18 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     }
   }
 
+  function cancelBiohazardDock() {
+    if (biohazardHold !== null) clearTimeout(biohazardHold);
+    biohazardHold = null;
+    getPromptDeck()?.resolveDecision('dockBiohazard');
+  }
+  for (const event of ['sector:exit', 'game:new', 'game:load', 'game:over', 'player:death']) {
+    unsubscribers.push(bus.on(event, cancelBiohazardDock));
+  }
+
   // physics emits dock:range while the player is near a station
   unsubscribers.push(bus.on('dock:range', ({ stationId, inRange }) => {
+    if (!inRange || (dockInRange && dockStationId !== stationId)) cancelBiohazardDock();
     dockInRange = !!inRange;
     dockStationId = inRange ? stationId : null;
     // The dock prompt is a fact the HUD reads. The rope and the dock are different pad buttons,
@@ -409,10 +421,33 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // a refusal. The same pure selector is the command gate; a banner can never be the authority.
     bus.emit('dock:attempt', attempt);
     if (resolveDockDeny(state, dockStationId)) return;
-    if (!state.ui) state.ui = {};
-    state.ui.activeStationTab = state.ui.activeStationTab || 'market';
-    bus.emit('dock:docked', attempt);
-    bus.emit('audio:cue', { id: 'ui_dock' });
+    const finishDock = (biohazardChoice) => {
+      if (!dockInRange || dockStationId !== attempt.stationId || state.mode !== 'flight'
+        || state.ui?.docked || isUiInteractionFenced(state)
+        || state.jump?.state === 'CHARGING' || state.jump?.state === 'JUMPING'
+        || resolveDockDeny(state, dockStationId)) return;
+      if (!state.ui) state.ui = {};
+      state.ui.activeStationTab = state.ui.activeStationTab || 'market';
+      const receipt = biohazardChoice
+        ? createDockIntent(state, { stationId: dockStationId, biohazardChoice }) : attempt;
+      bus.emit('dock:docked', receipt);
+      bus.emit('audio:cue', { id: 'ui_dock' });
+    };
+    if (!dockBiohazardCargo(state).size) { finishDock(null); return; }
+    const deck = getPromptDeck();
+    if (!deck || deck.hasDecision('dockBiohazard')) return;
+    deck.offerDecision({
+      id: 'dockBiohazard', kind: 'warn', sender: 'Dock control',
+      headline: 'Biohazard cargo aboard',
+      detail: `Declare it for ${BIOHAZARD_DECLARATION_FEE} cr and a short hold, or hide it and risk a customs scan.`,
+      choices: [{ id: 'declare', label: 'Declare cargo' }, { id: 'hide', label: 'Hide cargo' }],
+      onChoose: (choice) => {
+        if (choice !== 'declare' && choice !== 'hide') return;
+        if (choice === 'hide') { deck.resolveDecision('dockBiohazard'); finishDock(choice); return; }
+        deck.updateDecision('dockBiohazard', { headline: 'Processing declaration', detail: 'Hold near the berth.', choices: [] });
+        biohazardHold = setTimeout(() => { biohazardHold = null; deck.resolveDecision('dockBiohazard'); finishDock(choice); }, BIOHAZARD_DECLARATION_HOLD_MS);
+      },
+    });
   }
 
   function doFlightInteract() {
@@ -2012,6 +2047,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   return {
     doDock, undock, tick,
     dispose() {
+      cancelBiohazardDock();
       document.removeEventListener('keydown', onBlackoutKeyDown, true);
       document.removeEventListener('keydown', onFlightHudFocusKeyDown, true);
       document.removeEventListener('focusin', onFlightHudFocusIn);

@@ -51,6 +51,7 @@ import { effectiveDangerTierFor } from './sectorSim.js';
 import { isSwarmGlass } from '../ui/swarmGlass.js';
 import { RECIPES } from '../data/mining.js';
 import { drawSeeded, hash32 } from '../core/rng.js';
+import { dockBiohazardCargo, BIOHAZARD_DECLARATION_FEE } from '../core/dockAccess.js';
 import { missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
 import { addCargo, removeCargo, removeSalvageBayCargo, reservedCargoQuantity, sellableCargoQuantity, slotFitFor } from './cargo.js';
 import { boundCommittedIntents, ensureCommittedIntents } from './cargoCustody.js';
@@ -1785,7 +1786,7 @@ export const economy = {
         this._stationServiceBerth = p.stationId;
         this.ensureStationMarkets(p.stationId);
         this.snapshotIntel(p.stationId, { arrival: true });
-        this._runDockedCustomsPost(p.stationId);
+        this._runDockedCustomsPost(p.stationId, p.biohazardChoice);
         // FB-124: a cargo policy covers one trip. Docking under your own power ends it — a
         // defeat claim was already priced into the recovery plan before the rescue berth.
         this._expireTripServices();
@@ -5553,23 +5554,34 @@ export const economy = {
   // memory, and the customs surface all consume one authority. The 'dock' source tag marks
   // berth-sourced sweeps so flight-side consumers (the customs verb deck, a live patrolScan
   // script) don't answer a scan the station already handled.
-  _runDockedCustomsPost(stationId) {
+  _runDockedCustomsPost(stationId, biohazardChoice) {
     const state = this.state;
     // Runs that are not the campaign (survival, combat lab) keep their own fiction and wallet —
     // a lab arena parked in a shared sector must not collect customs plates or read a lab hold.
     if (state.run && state.run.kind !== 'adventure' && state.run.phase !== 'inactive') return;
     const info = stationInfo(state, stationId);
     const services = info && Array.isArray(info.services) ? info.services : [];
-    if (services.includes('scan')) {
+    const biohazards = dockBiohazardCargo(state);
+    const declared = biohazards.size > 0 && biohazardChoice === 'declare';
+    const hidden = biohazards.size > 0 && biohazardChoice === 'hide';
+    const bondedCargo = this._bondedDockCargo(stationId);
+    if (declared) {
+      const collected = Math.min(BIOHAZARD_DECLARATION_FEE, normalizeCredits(state.player && state.player.credits));
+      const filed = this._fileDebt(BIOHAZARD_DECLARATION_FEE - collected);
+      if (collected) this.chargeCredits(collected, 'service:biohazard_declaration');
+      for (const [id, qty] of biohazards) bondedCargo.set(id, Math.max(Number(bondedCargo.get(id)) || 0, Number(qty)));
+      this.bus.emit('toast', { text: `BIOHAZARD DECLARED — ${collected} cr posted${filed ? ` · ${filed} cr filed on the note` : ''}.`, kind: 'info', ttl: 3 });
+    }
+    if (services.includes('scan') || hidden) {
       const res = this.runScan({
         security: DOCK_SCAN_SECURITY,
         factionId: (info && info.factionId) || this.scanningFaction(state),
         stationId,
         source: 'dock',
-        bondedCargo: this._bondedDockCargo(stationId),
+        bondedCargo,
       });
       if (!res || res.found !== true) {
-        this.bus.emit('toast', { text: 'CUSTOMS SWEEP — manifest reads clean.', kind: 'info', ttl: 3 });
+        this.bus.emit('toast', { text: res && res.evaded ? 'CUSTOMS SWEEP — hidden cargo escaped the scan.' : 'CUSTOMS SWEEP — manifest reads clean.', kind: 'info', ttl: 3 });
       }
     }
     if (services.includes('toll')) {

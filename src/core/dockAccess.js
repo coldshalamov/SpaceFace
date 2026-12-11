@@ -1,3 +1,14 @@
+import { commodityIsBiohazard } from '../data/commodities.js';
+
+export const BIOHAZARD_DECLARATION_FEE = 100;
+export const BIOHAZARD_DECLARATION_HOLD_MS = 3000;
+
+/** Biohazard quantities in the player's actual hold, for the berth manifest. */
+export function dockBiohazardCargo(state) {
+  const items = state?.player?.cargo?.items || {};
+  return new Map(Object.entries(items).filter(([id, qty]) => commodityIsBiohazard(id) && Number(qty) > 0));
+}
+
 import { ashCacheAccessRecord } from '../story/campaign47a/ashCacheAccess.js';
 // The shared pure refusal selector used by UI docking commands, the denial banner and
 // harbor service readouts. This extraction keeps the shipped station/faction rules unchanged.
