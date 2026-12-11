@@ -15595,7 +15595,8 @@
     "budgetMin": 40,
     "wave": 3,
     "playerValue": 1,
-    "risk": 1
+    "risk": 1,
+    "claim": "CX-codex-manager-sim"
   },
   {
     "id": "fh2-engine-render-post-graph-sole",
