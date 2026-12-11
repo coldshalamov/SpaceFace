@@ -20,6 +20,7 @@ import {
   SURVIVAL_WAVE_INTRO_TICKS,
 } from '../systems/survivalRun.js';
 import { waveOpeningLine } from '../systems/survivalAnnounce.js';
+import { wavePresentationFor } from '../data/survivalWaves.js';
 import { buildCapitalBossRecord, capitalBossMeterFraction } from '../systems/capitalBossRecord.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { arcadeEffectsLevel, kilnHostsArena } from '../data/swarmJuice.js';
@@ -64,6 +65,8 @@ export const LEVEL_RIDE_S = 1.2;
 export const XP_FLASH_S = 0.6;
 /** HUD-2 Item 11: how long the composed cast banner sits on the round card, in sim seconds. */
 export const CAST_ANNOUNCE_S = 3.2;
+/** fh2-u-named-rounds: how long a wave's name + lane read ride the round banner, in sim seconds. */
+export const ROUND_BANNER_S = 2;
 /** Show the tactical counter hint only on a player's first few Swarm runs. */
 export const CAST_ANSWER_RUN_LIMIT = 3;
 
@@ -137,6 +140,21 @@ export function buildCastAnnouncementModel(payload, { showAnswer = true } = {}) 
     line,
     answer,
   };
+}
+
+/**
+ * fh2-u-named-rounds — the round banner's line: the wave's name and lane read leading, the
+ * plan's own opening line (the true bearings off the actual packages) still spoken after.
+ * A missing presentation falls back to the opening line alone, never to a bare name.
+ */
+export function roundBannerText(presentation, openingLine = null) {
+  const opening = typeof openingLine === 'string' && openingLine ? openingLine : null;
+  if (!presentation || typeof presentation !== 'object') return opening;
+  const name = typeof presentation.name === 'string' ? presentation.name.trim() : '';
+  const laneRead = typeof presentation.laneRead === 'string' ? presentation.laneRead.trim() : '';
+  if (!name || !laneRead) return opening;
+  const head = `${name} — ${laneRead}`;
+  return opening ? `${head} ${opening}` : head;
 }
 
 /** Phase word the player reads. Never a phase id — 'wave_intro' is not a thing anyone says. */
@@ -517,6 +535,7 @@ export const survivalHud = {
     this._cast = null;
     this._castUntil = -1;
     this._castSig = '';
+    this._roundBanner = null;
     this._profileCache = null;
     this._profileRunKey = '';
     this._waveProgress = null;
@@ -582,6 +601,7 @@ export const survivalHud = {
       this._cast = null;
       this._castUntil = -1;
       this._castSig = '';
+      this._roundBanner = null;
       this._xpFlashUntil = -1;
       this._xpFlashAt = -1;
       this._levelRideLevel = 0;
@@ -664,6 +684,7 @@ export const survivalHud = {
     this._cast = null;
     this._castUntil = -1;
     this._castSig = '';
+    this._roundBanner = null;
     this._xpFlashUntil = -1;
     this._xpFlashAt = -1;
     this._levelRideLevel = 0;
@@ -759,8 +780,15 @@ export const survivalHud = {
 
     // During the opening, the instruction follows the announced wave. Live Foundry
     // navigation belongs to the Swarm layer (v.guidanceText), never this card.
-    const instruction = (run.phase === 'wave_intro' && planForWave
+    const opening = (run.phase === 'wave_intro' && planForWave
       ? waveOpeningLine(run.wave, planForWave) : null);
+    // fh2-u-named-rounds: for two sim seconds from the plan, the banner leads with the wave's
+    // name and lane read; then it leaves the fight clear and only the opening line's own
+    // window (wave_intro) can still speak.
+    const bannerLive = this._roundBanner && this._roundBanner.wave === run.wave
+      && Number.isFinite(st.simTime) && st.simTime <= this._roundBanner.until
+      ? this._roundBanner : null;
+    const instruction = bannerLive ? roundBannerText(bannerLive, opening) : opening;
     this._setClass(dom.intro, 'sf-crun__intro');
     this._setHidden(dom.intro, !instruction);
     if (instruction) this._setText(dom.intro, instruction);
@@ -1325,6 +1353,24 @@ export const survivalHud = {
     const kind = plan && plan.objective && plan.objective.kind;
     this._objectiveKind = kind || null;
     this._objective = objectiveWord(kind);
+    // fh2-u-named-rounds — the recipe-planned rounds (Gauntlet/arc) open under their authored
+    // name and lane read for two seconds. Swarm rounds are generated, not recipe-planned, and
+    // already open under their course name + twist, so the recipe banner never speaks there:
+    // its lane pattern would misdescribe the generated composition.
+    this._roundBanner = null;
+    const run = this.state && this.state.run;
+    if (run && !isSwarmRuleset(run.ruleset) && Number.isInteger(this._planWave)) {
+      const presented = wavePresentationFor(run.arenaId, this._planWave);
+      if (presented) {
+        const simNow = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
+        this._roundBanner = {
+          wave: this._planWave,
+          name: presented.name,
+          laneRead: presented.laneRead,
+          until: simNow + ROUND_BANNER_S,
+        };
+      }
+    }
   },
 
   _onWaveProgress(payload) {
@@ -1397,6 +1443,7 @@ export const survivalHud = {
     this._earnUntil = -1;
     this._objective = null;
     this._objectiveKind = null;
+    this._roundBanner = null;
     this._plan = null;
     this._chain = 0;
     this._chainCause = null;

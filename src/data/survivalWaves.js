@@ -475,6 +475,9 @@ export function catalogQuestionIssues(recipes = SURVIVAL_WAVES) {
     if (!recipe.questionId || !recipe.question || !recipe.answerVerb) {
       issues.push({ path, message: 'missing question fields' });
     }
+    if (!recipe.name || !recipe.laneRead) {
+      issues.push({ path, message: 'missing round name or lane read' });
+    }
     // PQ-140 — the question must also be TRUE of the composition: the bodies it names ship,
     // the shoved pair is starter-movable, the well has a cluster, the throw has ammunition.
     for (const item of questionPropsIssues(recipe)) {
@@ -760,6 +763,30 @@ function validateWaveRecipeInner(recipe) {
     }
   }
 
+  // fh2-u-named-rounds — the round's presented identity, authored beside its question.
+  // Same touched law as the question fields: factory override recipes that name neither
+  // field stay valid, but a recipe naming one must name both, as one plain line each.
+  const presentationTouched = Object.prototype.hasOwnProperty.call(recipe, 'name')
+    || Object.prototype.hasOwnProperty.call(recipe, 'laneRead');
+  if (presentationTouched) {
+    if (
+      typeof recipe.name !== 'string'
+      || recipe.name.trim().length < 2
+      || recipe.name.length > 48
+      || recipe.name.includes('\n')
+    ) {
+      issues.push(issue('name', 'name must be one plain line a player can read on the round banner'));
+    }
+    if (
+      typeof recipe.laneRead !== 'string'
+      || recipe.laneRead.trim().length < 16
+      || recipe.laneRead.length > 120
+      || recipe.laneRead.includes('\n')
+    ) {
+      issues.push(issue('laneRead', 'laneRead must be one plain line saying where the threat comes from'));
+    }
+  }
+
   return { ok: issues.length === 0, issues };
 }
 
@@ -806,6 +833,43 @@ export const WAVE_10_FOUNDRY_QUESTION = freezeDeep({
 });
 
 /**
+ * fh2-u-named-rounds — each template wave's presented identity: the name the round banner
+ * carries, and one lane-read line saying where the threat comes from. The lane lines name
+ * the authored gate pattern (first gate, second gate, side gate), never a compass bearing:
+ * the planner re-seats packages on random gates, so the compass word belongs to the plan's
+ * own opening line, not to this authoring record.
+ */
+export const SURVIVAL_TEMPLATE_PRESENTATIONS = freezeDeep({
+  1: { name: 'First Contact', laneRead: 'Six from one gate. Nothing comes from behind you yet.' },
+  2: { name: 'Wide Circle', laneRead: 'Main pack from the first gate, lancers circling in from the second.' },
+  3: { name: 'The Tether', laneRead: 'A lone tether first, then waves of wasps from the other gate.' },
+  4: { name: 'Heavy Weather', laneRead: 'A heavy in front, a miner from a side gate, then the wasp pack behind it.' },
+  5: { name: 'Pick the Ace', laneRead: 'Chaff from the first gate, the ace arriving from the second.' },
+  6: { name: 'Snare Room', laneRead: 'The anchor first, pressure from the far gate, mass closing in behind it.' },
+  7: { name: 'Ghost Choir', laneRead: 'Ghosts from one gate, the choir trickling in from the other.' },
+  8: { name: 'Twin Flood', laneRead: 'Seven from the first gate, a second seven from the far gate.' },
+  9: { name: 'Four-Way Exam', laneRead: 'Four packs at once, each pouring in from its own gate.' },
+  10: { name: 'Iron Maw', laneRead: 'The fortress first, its escorts pouring in behind it.' },
+});
+
+/** fh2-u-named-rounds — the Foundry wave-ten row (PQ-133.04's Mirrorjaw, not the fortress). */
+export const WAVE_10_FOUNDRY_PRESENTATION = freezeDeep({
+  name: 'The Foreman',
+  laneRead: 'The Foreman first, its escorts pouring in behind it.',
+});
+
+/**
+ * The presented identity for any wave number: arc waves 11–30 and endless waves ride the
+ * template block, so the row is read off the template position. Null for junk.
+ */
+export function wavePresentationFor(arenaId, wave) {
+  if (!Number.isInteger(wave) || wave < 1) return null;
+  const template = ((wave - 1) % 10) + 1;
+  if (template === 10 && arenaId === 'helios_core') return WAVE_10_FOUNDRY_PRESENTATION;
+  return SURVIVAL_TEMPLATE_PRESENTATIONS[template] || null;
+}
+
+/**
  * The question a shipped recipe carries for this arena and template wave — the one authority for
  * the Foundry wave-ten override (PQ-133.04), shared by waveRecipe and by the combat net
  * (survivalAnnounce) so the bark names exactly the row the wave ships.
@@ -829,6 +893,7 @@ function waveRecipe({
   credits,
 }) {
   const asked = shippedQuestionFor(arenaId, wave);
+  const presented = wavePresentationFor(arenaId, wave);
   return {
     id: `${arenaId}_w${String(wave).padStart(2, '0')}_${shape}`,
     schemaVersion: SURVIVAL_WAVE_SCHEMA_VERSION,
@@ -847,6 +912,8 @@ function waveRecipe({
     questionId: asked ? asked.id : '',
     question: asked ? asked.question : '',
     answerVerb: asked ? asked.answerVerb : '',
+    name: presented ? presented.name : '',
+    laneRead: presented ? presented.laneRead : '',
   };
 }
 
