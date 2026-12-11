@@ -2,7 +2,7 @@
 //
 // Solves visual stiffness across combat, flight, and environmental interactions:
 //   1. Weapon Fire Mechanical Recoil: Hull kicks backward along local -X on firing, scaled by
-//      weapon weight class, with snappy critically damped spring recovery.
+//      gun family, with snappy critically damped spring recovery.
 //   2. Weapon Barrel Recoil Stroke: Individual weapon barrels visibly stroke backward on the ship
 //      mesh when their hardpoint discharges and spring return forward.
 //   3. Dynamic Turret Target Tracking: Articulated weapon heads smoothly traverse toward active
@@ -83,6 +83,7 @@ import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { clampSlideAgainstHulls, deathSlideOffset, DEATH_SLIDE_S } from './deathSlide.js';
 import { WEAPONS } from '../data/weapons.js';
+import { gunFamilyOf } from '../data/gunFamilies.js';
 import { GOD_RANK_TOTAL, swarmRankTotal } from '../data/swarmRanks.js';
 import {
   integrateBellHeat,
@@ -247,6 +248,21 @@ const RECOIL_DEFS = Object.freeze({
   heavy:     { kickX: 0.48, pitchRise: 0.055, heatCost: 0.28 },
   explosive: { kickX: 0.40, pitchRise: 0.045, heatCost: 0.22 },
   beam:      { kickX: 0.06, pitchRise: 0.008, heatCost: 0.18 },
+});
+
+// Every gun's barrel stroke and fin heat follow what the gun IS — its §3.1 family, the same
+// family the shop, hull nudge and hit reactions read — never substrings of its id. A Plasma
+// Cannon is a burn gun (beam stroke), an Autocannon is a Pew gun (light), and a Hose is light
+// because it streams, not because of how its id is spelled.
+const RECOIL_CLASS_BY_FAMILY = Object.freeze({
+  hose: 'light',
+  pew: 'light',
+  burn: 'beam',
+  flame: 'beam',
+  needle: 'medium',
+  thump: 'heavy',
+  boom: 'explosive',
+  trick: 'light',
 });
 
 // Weapon families read differently through the hull. Kinetic and concussive loads
@@ -565,20 +581,8 @@ function startSubTumbleReaction(rec, reaction, nx, nz, side) {
 }
 
 function resolveRecoilClass(weaponId) {
-  const id = String(weaponId || '').toLowerCase();
-  if (id.includes('torpedo') || id.includes('missile') || id.includes('bomb') || id.includes('rocket')) {
-    return RECOIL_DEFS.explosive;
-  }
-  if (id.includes('rail') || id.includes('heavy') || id.includes('cannon') || id.includes('mass') || id.includes('slug')) {
-    return RECOIL_DEFS.heavy;
-  }
-  if (id.includes('beam') || id.includes('laser') || id.includes('mining') || id.includes('cutter')) {
-    return RECOIL_DEFS.beam;
-  }
-  if (id.includes('autocannon') || id.includes('plasma') || id.includes('blaster')) {
-    return RECOIL_DEFS.medium;
-  }
-  return RECOIL_DEFS.light;
+  const cls = RECOIL_CLASS_BY_FAMILY[gunFamilyOf(weaponId)] || 'light';
+  return RECOIL_DEFS[cls];
 }
 
 // --- Contact kicks: Newton's third law for ship-initiated world interactions -----------------
@@ -982,7 +986,7 @@ export function createShipMicroMotionTracker() {
     // backward along local -X with a muzzle pitch tickle; every other family (hose included)
     // leaves the hull still. Presentation only — the sim already applied the gun's real recoil
     // to velocity, and this spring writes hull transforms, never forces. The barrel stroke and
-    // heat below keep their per-weapon class: the gun itself still works on every shot.
+    // heat below follow the gun's family too: the gun itself still works on every shot.
     const nudge = resolveGunHullNudge(payload.weaponId);
     if (nudge > 0) {
       rec.recoilVelX -= nudge * 14.0;

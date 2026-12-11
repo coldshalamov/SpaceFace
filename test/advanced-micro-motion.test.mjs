@@ -82,9 +82,9 @@ test('cooling fins thermal blackbody: glows on weapon fire and dumps on weapons:
   tracker.updateCraftMicroMotion(entity, mesh, 1.0, 0.016);
   assert.equal(wProp.userData.coolingFins[0].material.emissiveIntensity, 0, 'starts cold');
 
-  // Fire several heavy shots to heat up radiators
-  tracker.onFire({ ownerId: 20, weaponId: 'railgun_heavy', hardpointIdx: 0 });
-  tracker.onFire({ ownerId: 20, weaponId: 'railgun_heavy', hardpointIdx: 0 });
+  // Fire several heavy shots to heat up radiators (Thump family: heavy barrel stroke and heat).
+  tracker.onFire({ ownerId: 20, weaponId: 'wpn_concussion_cannon_m', hardpointIdx: 0 });
+  tracker.onFire({ ownerId: 20, weaponId: 'wpn_concussion_cannon_m', hardpointIdx: 0 });
 
   tracker.updateCraftMicroMotion(entity, mesh, 1.016, 0.016);
   assert.ok(wProp.userData.coolingFins[0].material.emissiveIntensity > 0.5, 'fins glow with thermal blackbody');
