@@ -19,8 +19,6 @@ import { simCoreFlag } from './simCoreFlags.js';
 import { Masks } from './entity.js';
 import {
   createSg02DynamicBodyOwner,
-  directContactCausalActorId,
-  preSolveRadialClosingSpeed,
   SG02_BODY_RECORDS_SCHEMA_VERSION,
 } from './sg02DynamicBodyOwner.js';
 import { hasActiveSpatialHash, queryStepColliders, syncStepSpatialQuery } from './spatialQuery.js';
@@ -40,7 +38,6 @@ import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
 import { activeFoundryHall } from '../systems/foundryHallRuntime.js';
 import {
   ensureActivityClassified,
-  entityNeedsPhysics,
   resetActivityRuntimeForRestore,
 } from '../world/activityRuntime.js';
 import {
@@ -112,12 +109,8 @@ const SG02_LIVE_SYNC_OPTIONS = Object.freeze({ requireDynamicMints: true });
 export const PHYSICS_LIVE_SYNC_OPTIONS = SG02_LIVE_SYNC_OPTIONS;
 // Exact (or sub-ulp) XZ overlap: hypot is 0 so dx/dist is {0,0} and pushApart is a no-op.
 // 1e-12 world units is far below gameplay contact scale; 47-A goldens never co-locate.
-const DEGENERATE_SEP2 = 1e-24;
-const DEGENERATE_SEP_CLAMP = 0.0001;
-const _contactNormalScratch = { x: 1, z: 0 };
 // Scratch pos arg for emitPhysicsImpact: it copies x/z into the emitted payload, so the
 // per-emit `{x,z}` literal is wasted work in a contact storm.
-const _contactPosScratch = { x: 0, z: 0 };
 // D35: the Rapier module import + WASM init behind `createSg02DynamicBodyOwner` has no internal
 // bound, so `prepareBackend` used to await `_sg02Init` with no deadline. Both startup gates
 // (new-game waitForPhysics, load finalizeLoadedGame) hold the session at mode:'loading' with
@@ -228,7 +221,6 @@ export const physics = {
     this.bus = ctx.bus;
     this.helpers = ctx.helpers || {};
     this._scratch = [];
-    this._statics = [];
     this._prevPosScratch = { x: 0, z: 0 };
     this._projectileSweepLimitScratch = { x: 0, z: 0, expired: false };
     this._broodSweepRequestScratch = { from: { x: 0, z: 0 }, to: { x: 0, z: 0 }, radius: 0 };
@@ -238,7 +230,6 @@ export const physics = {
     this._nearMissClosestScratch = { x: 0, z: 0, distance: 0 };
     this._nearMissEmitted = new WeakSet();
     this._pairMaterialScratch = createPairMaterialRecord();
-    this._impactOptionsScratch = { backend: 'custom', tick: 0, normal: { x: 0, z: 0 }, causalActorId: null, preSolveClosingSpeed: 0 };
     // Dedicated scratch for the SG-02 receipt emit path. emitPhysicsImpact copies every field into
     // a fresh payload synchronously, so a reused record is safe as long as every option field is
     // rewritten per receipt — including writing undefined over a prior receipt's measured fields.
@@ -259,13 +250,8 @@ export const physics = {
       appliedPlayerHeadingRad: undefined,
       appliedPlayerCourseRad: undefined,
     };
-    this._pairMarks = new Map(); // low id -> Map<high id, stamp>; avoids per-frame string pair keys
-    this._pairStamp = 1;
     this._dockStationId = null;
     this._gateEntityId = null;
-    this._rapier = null;
-    this._rapierInit = null;
-    this._rapierToken = 0;
     this._sg02 = null;
     this._sg02Init = null;
     this._sg02InitArmedAt = 0;
@@ -280,7 +266,6 @@ export const physics = {
     this._nativeRestoreContext = null;
     this._nativeRestoreLease = null;
     this._sg02CombatPhysics = createDeferredSg02CombatPhysicsPort(this);
-    this._spatialHashNeedsRebuild = false;
     if (ctx.helpers && !ctx.helpers.combatPhysics) ctx.helpers.combatPhysics = this._sg02CombatPhysics;
     if (this.bus && typeof this.bus.on === 'function') {
       // Re-init on a live bus must drop the stale handlers first — otherwise every
@@ -359,7 +344,7 @@ export const physics = {
 
   update(dt, state) {
     this._authoritativeStepReceipt = null;
-    if (this._nativeRestoreLease && usesSg02DynamicAuthority(state)) return;
+    if (this._nativeRestoreLease) return;
     // E2 sub-phase attribution. `ph` is the realm profiler; when it is off every phase
     // branch below is a single boolean read, so the production step is unchanged.
     const ph = getSimStepProfiler();
@@ -376,7 +361,7 @@ export const physics = {
     this._diag.pickupCollections = 0;
     this._diag.pickupPairChecks = 0;
     this._diag.pickupSpatialQueries = 0;
-    if (usesSg02DynamicAuthority(state)) {
+    {
       const tick = state.tick;
       const owner = this._sg02;
       const world = owner?.world;
@@ -414,29 +399,6 @@ export const physics = {
       }
       return;
     }
-    this._disableSg02DynamicAuthority();
-    this.integrate(dt, state);
-    if (shouldMaintainDynamicSpatialHash(state)) {
-      this._rebuildSpatialHash(state);
-      this._settleSpatialHashGate(state, state.spatialHash);
-      this._diag.spatialHashSyncs++;
-    } else {
-      this._noteSpatialHashGateSkip(state);
-    }
-    this._spatialHashNeedsRebuild = false;
-    this.sweepShipStatics(dt, state);
-    this.sweepProjectiles(dt, state);
-    this.collectPickups(state);
-    if (this._spatialHashNeedsRebuild) {
-      this._rebuildSpatialHash(state);
-      this._settleSpatialHashGate(state, state.spatialHash);
-    }
-    this.collide(dt, state);
-    this._syncOptionalBackend(dt, state);
-    this.updateDockRange(state);
-    this._countCollisionPairWork(state);
-    this._diag.tickMs = Math.max(0, perfNow() - t0);
-    this._publishRuntime(state);
   },
 
   /** Tier-1 causal mirror of the pair-evaluation work this tick's solve already measured. */
@@ -841,11 +803,6 @@ export const physics = {
     // The lane's crowd core (bullet flight columns, and the transform table the next reset adopts).
     await preloadLaneTransforms();
     const reset = options.reset === true;
-    if (!usesSg02DynamicAuthority(state)) {
-      if (reset) this._disableSg02DynamicAuthority();
-      return true;
-    }
-
     if (options.sg02Snapshot && typeof options.sg02Snapshot === 'object') {
       // An explicit payload wins over a deserialized stash — the deterministic reload lane
       // passes the envelope it just wrote so the post-reset owner adopts its own saved world
@@ -1073,7 +1030,6 @@ export const physics = {
   },
 
   _updateSg02DynamicAuthority(dt, state, nativeSyncOptions = null) {
-    this._disableRapierBackend();
     this._diag.backend = 'rapier-dynamic';
     // A missing authority retries every tick the sim runs — the only gate is whether an
     // attempt is already pending. The runtime's wall-clock failure window refuses inside
@@ -1090,8 +1046,7 @@ export const physics = {
         frameOriginSeq: worldFrameOriginSeq(state),
       })
         .then((owner) => {
-          const currentBackend = state.settings && state.settings.gameplay && state.settings.gameplay.physicsBackend;
-          if (token !== this._sg02Token || currentBackend !== 'rapier-dynamic') {
+          if (token !== this._sg02Token) {
             if (owner && typeof owner.dispose === 'function') owner.dispose();
             // A discarded init must release the slot: while _sg02 is null and _sg02Init
             // still holds this settled promise no update ever re-initializes the
@@ -1501,123 +1456,6 @@ export const physics = {
     flyProjectiles((state.entityIndex && state.entityIndex.projectiles) || state.entityList, ctx);
   },
 
-  integrate(dt, state) {
-    const b = fenceBoundsForState(state);
-    for (const e of physicsMovableEntities(state)) {
-      if (!e.alive) continue;
-      // Shelved bodies (S2/S3/S4, unpinned) are owned by catch-up/scheduled wakes, not this
-      // integrator — parity with the partition-0 freeze under native authority. Integrating
-      // them here AND ballistic-drifting them on wake re-entry double-counts the motion
-      // (check-living-universe-events §J: a dormant hauler was thrown ~14km past its mark).
-      // Entities with no activity stamp still answer true, so unclassified bodies integrate.
-      if (!entityNeedsPhysics(e)) continue;
-      // sector soft boundary: gentle inward acceleration past the soft radius
-      if (e.type === 'ship' && b) {
-        const dv = sectorFenceDeltaV(b, e, dt, _fenceScratch);
-        if (dv) { e.vel.x += dv.x; e.vel.z += dv.z; }
-      }
-      e.pos.x += e.vel.x * dt;
-      e.pos.z += e.vel.z * dt;
-      // NOTE: e.rot is NOT integrated here for ships/drones because flight controls their yaw.
-      // Non-craft entities (wrecks, debris, asteroids) integrate angVel so physics wrecks tumble.
-      if (e.type !== 'ship' && e.type !== 'drone' && Number.isFinite(e.angVel) && e.angVel !== 0) {
-        e.rot = (e.rot || 0) + e.angVel * dt;
-      }
-    }
-  },
-
-  collide(dt, state) {
-    const bus = this.bus;
-    const out = this._scratch;
-    const stamp = this._nextPairStamp();
-    // Legacy pair path only: preserve authored masks for unlisted custom solids.
-    const honorAuthored = !usesSg02DynamicAuthority(state);
-    const source = (state.entityIndex && state.entityIndex.collidables) || state.entityList;
-    for (const a of source) {
-      if (!a.alive || !a.collides) continue;
-      if (!shouldStartBroadphasePairSearch(a)) continue;
-      out.length = 0;
-      state.spatialHash.queryRadius(a.pos.x, a.pos.z, a.radius + 4, out);
-      for (const bEnt of out) {
-        if (!a.alive) break;
-        if (bEnt === a || !bEnt.alive || !bEnt.collides) continue;
-        if (!(a.collisionMask & maskOf(bEnt, honorAuthored)) && !(bEnt.collisionMask & maskOf(a, honorAuthored))) continue;
-        if (this._pairSeen(a.id, bEnt.id, stamp)) continue;
-        if (!a.alive || !bEnt.alive) continue;
-        let dx = bEnt.pos.x - a.pos.x, dz = bEnt.pos.z - a.pos.z;
-        const rsum = a.radius + bEnt.radius;
-        const d2 = dx * dx + dz * dz;
-        if (d2 > rsum * rsum) continue;
-        let dist = Math.sqrt(d2);
-        if (d2 <= DEGENERATE_SEP2) {
-          dist = dist || DEGENERATE_SEP_CLAMP;
-          const n = fallbackContactNormalInto(a, bEnt, _contactNormalScratch);
-          dx = n.x * dist;
-          dz = n.z * dist;
-        }
-        this.resolvePair(a, bEnt, dist, dx, dz, bus, state);
-      }
-    }
-  },
-
-  sweepShipStatics(dt, state) {
-    const out = this._scratch;
-    const useHash = hasActiveSpatialHash(state.spatialHash);
-    const honorAuthored = !usesSg02DynamicAuthority(state);
-    const statics = this._statics;
-    if (!useHash) {
-      statics.length = 0;
-      const source = (state.entityIndex && state.entityIndex.statics) || state.entityList;
-      for (const e of source) {
-        if (e.alive && e.collides && (e.type === 'asteroid' || e.type === 'station')) statics.push(e);
-      }
-      if (!statics.length) return;
-    }
-    const ships = (state.entityIndex && state.entityIndex.shipLike) || state.entityList;
-    for (const ship of ships) {
-      if (!ship.alive || !ship.collides || (ship.type !== 'ship' && ship.type !== 'drone')) continue;
-      const start = previousPosInto(this._prevPosScratch, ship, dt);
-      const end = ship.pos;
-      let candidates = statics;
-      if (useHash) {
-        const sweepRadius = Math.hypot(end.x - start.x, end.z - start.z) * 0.5 + (ship.radius || 0);
-        out.length = 0;
-        const mx = (start.x + end.x) * 0.5;
-        const mz = (start.z + end.z) * 0.5;
-        if (typeof state.spatialHash.queryRadiusCoherent === 'function') {
-          state.spatialHash.queryRadiusCoherent(ship.id, mx, mz, sweepRadius, out);
-        } else {
-          state.spatialHash.queryRadius(mx, mz, sweepRadius, out);
-        }
-        candidates = out;
-      }
-      let bestTarget = null;
-      const hit = this._segmentHitScratch;
-      const bestHit = this._bestSegmentHitScratch;
-      for (const target of candidates) {
-        if (!target.alive || !target.collides || (target.type !== 'asteroid' && target.type !== 'station')) continue;
-        if (target === ship || (!canCollide(ship, target, honorAuthored) && !canCollide(target, ship, honorAuthored))) continue;
-        if (!segmentCircleHitInto(hit, start, end, target.pos, (ship.radius || 0) + (target.radius || 0))) continue;
-        if (!bestTarget || hit.t < bestHit.t) {
-          bestTarget = target;
-          copySegmentHit(bestHit, hit);
-        }
-      }
-      if (!bestTarget) continue;
-      const nx = bestHit.nx, nz = bestHit.nz;
-      const skin = 0.01;
-      const nextX = bestHit.x + nx * skin;
-      const nextZ = bestHit.z + nz * skin;
-      if (useHash && spatialCellSpanChanged(state.spatialHash, ship, nextX, nextZ)) {
-        this._spatialHashNeedsRebuild = true;
-      }
-      ship.pos.x = nextX;
-      ship.pos.z = nextZ;
-      applySurfaceResponse(ship, nx, nz, materialFor(bestTarget));
-      this._diag.sweptShipContacts++;
-    }
-  },
-
   sweepProjectiles(dt, state, profile = null) {
     const setupStart = profile ? nowNs() : 0;
     const dispatchProfile = profile ? { now: nowNs, rows: new Map(), current: null, omittedCalls: 0,
@@ -1679,8 +1517,7 @@ export const physics = {
     if (sweepCandidate) this._syncProjectileBroadphase(state);
     const searchStart = profile ? nowNs() : 0;
     let publicationNs = 0;
-    // Native authority retains the shipped sweep masks; the legacy route honors authored ones.
-    const honorAuthored = !usesSg02DynamicAuthority(state);
+    const honorAuthored = false;
     for (const proj of projectiles) {
       if (!proj.alive || proj.type !== 'projectile' || !proj.collides) continue;
       const start = previousPosInto(this._prevPosScratch, proj, dt);
@@ -2152,58 +1989,6 @@ export const physics = {
     this._diag.nearMissReceipts++;
   },
 
-  resolvePair(a, b, dist, dx, dz, bus, state) {
-    const ta = a.type, tb = b.type;
-    // projectile hits
-    if (ta === 'projectile' || tb === 'projectile') {
-      const proj = ta === 'projectile' ? a : b;
-      const tgt = ta === 'projectile' ? b : a;
-      if (tgt.type === 'projectile') return;
-      if (proj.ownerId === tgt.id && !opticSplinterHitsOwner(proj)) return; // never hit owner (optic splinters exempt)
-      // PQ-133.04: physics issues the trusted surface-contact receipt at the real seam.
-      const hitPos = { x: proj.pos.x, z: proj.pos.z };
-      const receipt = surfaceContactFromBodies(proj, tgt, {
-        point: hitPos,
-        normal: projectileContactFrame(proj, tgt, hitPos).normal,
-        velocity: proj.vel,
-      }, state && Number.isInteger(state.tick) ? state.tick : 0);
-      bus.emit('projectile:hit', projectileHitPayload(proj, tgt, hitPos, receipt));
-      retireContinuingProjectile(proj);
-      return;
-    }
-    // pickups
-    if (ta === 'pickup' || tb === 'pickup') {
-      const pk = ta === 'pickup' ? a : b;
-      const col = ta === 'pickup' ? b : a;
-      if (col.type !== 'ship' && col.type !== 'drone') return;
-      this._applyPickupCollection(pk, col, bus, state);
-      return;
-    }
-    // station hull contact — soft, no physical push. Dock-range enter/exit is tracked once per
-    // frame in updateDockRange() so the UI receives both true and false transitions.
-    if (ta === 'station' || tb === 'station') {
-      // soft bounce off station hull
-      const material = pairMaterialInto(this._pairMaterialScratch, a, b);
-      const n = contactNormalInto(a, b, dist, dx, dz, _contactNormalScratch);
-      const nx = n.x, nz = n.z;
-      const impactOptions = directContactImpactOptions(this._impactOptionsScratch, state, a, b, nx, nz);
-      pushApart(a, b, dist, dx, dz, material.push);
-      const impulseMag = impulse(a, b, nx, nz, material);
-      _contactPosScratch.x = a.pos.x; _contactPosScratch.z = a.pos.z;
-      emitPhysicsImpact(bus, state, a, b, impulseMag, material, _contactPosScratch, impactOptions);
-      return;
-    }
-    // ship/ship and ship/asteroid: separate + restitution impulse
-    const material = pairMaterialInto(this._pairMaterialScratch, a, b);
-    const n = contactNormalInto(a, b, dist, dx, dz, _contactNormalScratch);
-    const nx = n.x, nz = n.z;
-    const impactOptions = directContactImpactOptions(this._impactOptionsScratch, state, a, b, nx, nz);
-    pushApart(a, b, dist, dx, dz, material.push);
-    const impulseMag = impulse(a, b, nx, nz, material);
-    _contactPosScratch.x = a.pos.x; _contactPosScratch.z = a.pos.z;
-    emitPhysicsImpact(bus, state, a, b, impulseMag, material, _contactPosScratch, impactOptions);
-  },
-
   updateDockRange(state) {
     // T6: pass the currently-held station/gate so a ship drifting a few percent past the entry
     // band keeps its prompt instead of strobing at the boundary (dockRange widens exit only).
@@ -2238,84 +2023,6 @@ export const physics = {
     }
   },
 
-  _syncOptionalBackend(dt, state) {
-    const backend = state.settings && state.settings.gameplay && state.settings.gameplay.physicsBackend;
-    this._diag.backend = backend === 'rapier' ? 'rapier' : 'custom';
-    if (backend !== 'rapier') {
-      this._disableRapierBackend();
-      return;
-    }
-    if (!this._rapierInit) {
-      // Same rule as the SG-02 mint: retry every tick an attempt is not pending. The
-      // loader's wall-clock failure window refuses inside loadRapierCompatRuntime itself,
-      // so host timing never picks which tick an attempt lands on.
-      const token = ++this._rapierToken;
-      this._rapierInit = import('./rapierCollisionWorld.js')
-        .then((m) => m.createRapierCollisionWorld())
-        .then((backendWorld) => {
-          const currentBackend = state.settings && state.settings.gameplay && state.settings.gameplay.physicsBackend;
-          if (token !== this._rapierToken || currentBackend !== 'rapier') {
-            if (backendWorld && typeof backendWorld.dispose === 'function') backendWorld.dispose();
-            return null;
-          }
-          this._rapier = backendWorld;
-          return backendWorld;
-        })
-        .catch((err) => {
-          if (token === this._rapierToken) {
-            console.warn('[physics] Rapier backend failed; falling back to custom collision', err);
-            this._rapier = null;
-            this._rapierInit = null;
-            this._diag.backend = 'custom';
-          }
-          return null;
-        });
-    }
-    if (!this._rapier) return;
-    this._rapier.syncFromEntities(state.entityList);
-    this._rapier.step(dt);
-    const rdiag = this._rapier.diagnostics();
-    this._diag.rapierReady = true;
-    this._diag.bodies = rdiag.bodies;
-    this._diag.colliders = rdiag.colliders;
-    this._diag.ccdBodies = rdiag.ccdBodies || 0;
-    this._diag.rapierContacts = rdiag.contacts || 0;
-    this._diag.rapierEvents = rdiag.collisionEvents || 0;
-  },
-
-  _disableRapierBackend() {
-    if (this._rapier || this._rapierInit) this._rapierToken++;
-    if (this._rapier && typeof this._rapier.dispose === 'function') this._rapier.dispose();
-    this._rapier = null;
-    this._rapierInit = null;
-    this._sg02DiagnosticsOwner = null;
-    this._diag.rapierReady = false;
-    this._diag.bodies = 0;
-    this._diag.colliders = 0;
-    this._diag.ccdBodies = 0;
-    this._diag.rapierContacts = 0;
-    this._diag.rapierEvents = 0;
-  },
-
-  _nextPairStamp() {
-    let stamp = this._pairStamp + 1;
-    if (stamp > 0x7fffffff) {
-      this._pairMarks.clear();
-      stamp = 1;
-    }
-    this._pairStamp = stamp;
-    return stamp;
-  },
-
-  _pairSeen(aId, bId, stamp) {
-    const lo = aId < bId ? aId : bId;
-    const hi = aId < bId ? bId : aId;
-    let row = this._pairMarks.get(lo);
-    if (!row) { row = new Map(); this._pairMarks.set(lo, row); }
-    if (row.get(hi) === stamp) return true;
-    row.set(hi, stamp);
-    return false;
-  },
 };
 
 function shouldQuerySwarmBroodProjectile(projectile, state) {
@@ -2331,10 +2038,7 @@ function shouldQuerySwarmBroodProjectile(projectile, state) {
     && fortify.deviceId === 'kinetic_turret' && fortify.operational === true && fortify.offline !== true;
 }
 
-function usesSg02DynamicAuthority(state) {
-  const gameplay = state && state.settings && state.settings.gameplay;
-  return gameplay && gameplay.physicsBackend === 'rapier-dynamic';
-}
+function usesSg02DynamicAuthority() { return true; }
 
 /**
  * Contact-receipt body resolution: solver bodies that are not entities (solid dressing rows)
@@ -2783,10 +2487,6 @@ function canCollide(a, b, honorAuthoredMask) {
   return !!(a.collisionMask & maskOf(b, honorAuthoredMask));
 }
 
-function shouldStartBroadphasePairSearch(e) {
-  return e.type !== 'station' && e.type !== 'asteroid' && e.type !== 'wreck' && e.type !== 'pickup';
-}
-
 /**
  * The approach unit vector and contact normal a projectile:hit payload publishes. Shared with
  * the surface-contact receipt seams (sweepProjectiles / resolvePair) so the physics-issued
@@ -2884,15 +2584,6 @@ function emitPickupCollected(bus, pk, col) {
   return payload;
 }
 
-// A body that never declared a mass (a spawner or test double that skipped it) reads as 1:
-// Math.max(0.1, undefined) is NaN, and that NaN rode pushApart/impulse into position and velocity.
-// An explicit Infinity still reads as immovable (1/Infinity = 0).
-function invMass(e) {
-  if (e.type === 'station' || e.type === 'asteroid') return 0;
-  const mass = e.mass == null ? NaN : Number(e.mass);
-  return 1 / Math.max(0.1, Number.isNaN(mass) ? 1 : mass);
-}
-
 function materialFor(e) {
   return COLLISION_MATERIALS[e.type] || DEFAULT_MATERIAL;
 }
@@ -2914,82 +2605,6 @@ function pairMaterialInto(out, a, b) {
   out.tangentDamping = Math.max(ma.tangentDamping, mb.tangentDamping);
   out.impactScale = Math.min(ma.impactScale, mb.impactScale);
   return out;
-}
-
-function applySurfaceResponse(e, nx, nz, material) {
-  const rel = e.vel.x * nx + e.vel.z * nz;
-  if (rel < 0) {
-    e.vel.x -= nx * rel * (1 + material.restitution);
-    e.vel.z -= nz * rel * (1 + material.restitution);
-  }
-  if (material.tangentDamping > 0) {
-    const vt = e.vel.x * -nz + e.vel.z * nx;
-    e.vel.x += nz * vt * material.tangentDamping;
-    e.vel.z -= nx * vt * material.tangentDamping;
-  }
-}
-
-function fallbackContactNormalInto(a, b, out) {
-  const aIsLo = a.id < b.id;
-  const lo = aIsLo ? a : b;
-  const hi = aIsLo ? b : a;
-  const rvx = ((hi.vel && hi.vel.x) || 0) - ((lo.vel && lo.vel.x) || 0);
-  const rvz = ((hi.vel && hi.vel.z) || 0) - ((lo.vel && lo.vel.z) || 0);
-  const rv2 = rvx * rvx + rvz * rvz;
-  let nx = 1, nz = 0;
-  if (rv2 > DEGENERATE_SEP2) {
-    const inv = 1 / Math.sqrt(rv2);
-    nx = rvx * inv;
-    nz = rvz * inv;
-  }
-  if (!aIsLo) {
-    nx = -nx;
-    nz = -nz;
-  }
-  out.x = nx;
-  out.z = nz;
-  return out;
-}
-
-function contactNormalInto(a, b, dist, dx, dz, out) {
-  const n2 = dx * dx + dz * dz;
-  if (n2 <= DEGENERATE_SEP2) return fallbackContactNormalInto(a, b, out);
-  out.x = dx / dist;
-  out.z = dz / dist;
-  return out;
-}
-
-function pushApart(a, b, dist, dx, dz, scale) {
-  const pen = (a.radius + b.radius) - dist;
-  if (pen <= 0) return;
-  const ima = invMass(a), imb = invMass(b);
-  const tot = ima + imb;
-  if (tot === 0) return;
-  const n = contactNormalInto(a, b, dist, dx, dz, _contactNormalScratch);
-  const nx = n.x, nz = n.z;
-  const push = pen * scale;
-  a.pos.x -= nx * push * (ima / tot); a.pos.z -= nz * push * (ima / tot);
-  b.pos.x += nx * push * (imb / tot); b.pos.z += nz * push * (imb / tot);
-}
-
-function impulse(a, b, nx, nz, material) {
-  const ima = invMass(a), imb = invMass(b);
-  const tot = ima + imb;
-  if (tot === 0) return 0;
-  const rvx = b.vel.x - a.vel.x, rvz = b.vel.z - a.vel.z;
-  const relN = rvx * nx + rvz * nz;
-  if (relN > 0) return 0;
-  const j = -(1 + material.restitution) * relN / tot;
-  a.vel.x -= j * nx * ima; a.vel.z -= j * nz * ima;
-  b.vel.x += j * nx * imb; b.vel.z += j * nz * imb;
-  if (material.tangentDamping > 0) {
-    const tx = -nz, tz = nx;
-    const relT = rvx * tx + rvz * tz;
-    const jt = -relT * material.tangentDamping / tot;
-    a.vel.x -= jt * tx * ima; a.vel.z -= jt * tz * ima;
-    b.vel.x += jt * tx * imb; b.vel.z += jt * tz * imb;
-  }
-  return Math.abs(j);
 }
 
 // emitPhysicsImpact is synchronous and non-reentrant — the trauma-call context literal it used
@@ -3173,32 +2788,6 @@ function emitProfiledProjectileHit(bus, payload, profile, receiptStart) {
 function setOptionalImpactChannel(payload, key, value) {
   if (Number.isFinite(value)) payload[key] = value;
   else delete payload[key];
-}
-
-function directContactImpactOptions(out, state, a, b, nx, nz) {
-  out.tick = Math.max(0, Math.trunc(state && state.tick || 0));
-  out.normal.x = nx;
-  out.normal.z = nz;
-  out.causalActorId = directContactCausalActorId(
-    a.id,
-    b.id,
-    a.vel && a.vel.x,
-    a.vel && a.vel.z,
-    b.vel && b.vel.x,
-    b.vel && b.vel.z,
-    nx,
-    nz,
-  );
-  // Always rewrite the scratch field so a prior pair cannot leak into this emit.
-  out.preSolveClosingSpeed = preSolveRadialClosingSpeed(
-    a.vel && a.vel.x,
-    a.vel && a.vel.z,
-    b.vel && b.vel.x,
-    b.vel && b.vel.z,
-    finiteOrZero(b.pos && b.pos.x) - finiteOrZero(a.pos && a.pos.x),
-    finiteOrZero(b.pos && b.pos.z) - finiteOrZero(a.pos && a.pos.z),
-  );
-  return out;
 }
 
 function finiteOrZero(value) {

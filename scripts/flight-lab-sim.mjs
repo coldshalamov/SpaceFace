@@ -5,9 +5,6 @@ import {
   resolveFlightProfile,
   stepPlayerFlight,
 } from '../src/core/flightDynamics.js';
-import { Masks } from '../src/core/entity.js';
-import { createGameState } from '../src/core/gameState.js';
-import { physics } from '../src/core/physics.js';
 
 const DT = 1 / 60;
 
@@ -187,37 +184,6 @@ function lowFpsSpike() {
   return { rot: s.rot, speed: Math.hypot(s.vel.x, s.vel.z) };
 }
 
-function collisionSweep() {
-  const state = { entityList: [] };
-  const runner = {
-    id: 1,
-    type: 'ship',
-    alive: true,
-    collides: true,
-    radius: 2,
-    pos: { x: 18, z: 0 },
-    prevPos: { x: -18, z: 0 },
-    vel: { x: 1080, z: 0 },
-    collisionMask: Masks.ASTEROID,
-  };
-  const asteroid = {
-    id: 2,
-    type: 'asteroid',
-    alive: true,
-    collides: true,
-    radius: 5,
-    pos: { x: 0, z: 0 },
-    collisionMask: Masks.SHIP,
-  };
-  state.entityList.push(runner, asteroid);
-  physics.init({ state, bus: { emit() {} } });
-  physics.sweepShipStatics(1 / 30, state);
-
-  assert(runner.pos.x < -7, 'collision sweep should stop boosted ships outside static obstacles');
-  assert(runner.vel.x < 0, 'collision sweep should reverse inbound velocity after asteroid contact');
-  return { contactX: runner.pos.x, velocityX: runner.vel.x, contacts: physics._diag.sweptShipContacts };
-}
-
 function perfBudget() {
   const ships = [];
   for (let i = 0; i < 240; i++) ships.push(ship({ id: i + 1, rot: i * 0.07, vel: { x: i % 17, z: i % 23 } }));
@@ -235,181 +201,6 @@ function perfBudget() {
   return { ships: ships.length, msPerTick };
 }
 
-function physicsFlightPerfBudget() {
-  const state = createGameState(99);
-  const ships = [];
-  const statics = [];
-  state.mode = 'flight';
-  state.entities.clear();
-  state.entityList.length = 0;
-  state.playerId = 1;
-
-  for (let i = 0; i < 40; i++) {
-    const e = ship({
-      id: i + 1,
-      alive: true,
-      collides: true,
-      radius: 10,
-      mass: 20,
-      pos: { x: -900 + (i % 10) * 120, z: -420 + Math.floor(i / 10) * 120 },
-      prevPos: { x: 0, z: 0 },
-      vel: { x: 15 + (i % 7), z: -10 + (i % 5) },
-      collisionMask: Masks.ASTEROID | Masks.STATION | Masks.SHIP,
-    });
-    e.prevPos.x = e.pos.x;
-    e.prevPos.z = e.pos.z;
-    ships.push(e);
-    state.entities.set(e.id, e);
-    state.entityList.push(e);
-  }
-
-  for (let i = 0; i < 72; i++) {
-    const e = {
-      id: 1000 + i,
-      type: i % 9 === 0 ? 'station' : 'asteroid',
-      alive: true,
-      collides: true,
-      radius: i % 9 === 0 ? 32 : 13,
-      mass: 100000,
-      pos: { x: -1000 + (i % 12) * 170, z: -540 + Math.floor(i / 12) * 180 },
-      prevPos: { x: 0, z: 0 },
-      vel: { x: 0, z: 0 },
-      collisionMask: Masks.SHIP | Masks.PROJECTILE | Masks.DRONE,
-      data: i % 9 === 0 ? { stationId: `perf_station_${i}`, dockRadius: 70 } : {},
-    };
-    e.prevPos.x = e.pos.x;
-    e.prevPos.z = e.pos.z;
-    statics.push(e);
-    state.entities.set(e.id, e);
-    state.entityList.push(e);
-  }
-
-  physics.init({ state, bus: { emit() {} } });
-  const input = { turnIntent: 0.55, moveZ: 1, moveX: 0.2 };
-  const profiles = ships.map((s) => resolveFlightProfile(s, state));
-  const t0 = performance.now();
-  for (let frame = 0; frame < 120; frame++) {
-    for (const e of state.entityList) {
-      e.prevPos.x = e.pos.x;
-      e.prevPos.z = e.pos.z;
-    }
-    for (let i = 0; i < ships.length; i++) stepPlayerFlight(ships[i], input, DT, profiles[i]);
-    physics.update(DT, state);
-  }
-  const msPerTick = (performance.now() - t0) / 120;
-  assert(msPerTick < 2, 'flight plus physics update budget should stay under 2ms/tick for the lab scenario');
-  return { ships: ships.length, statics: statics.length, msPerTick };
-}
-
-async function rapierBackend() {
-  const { createRapierCollisionWorld } = await import('../src/core/rapierCollisionWorld.js');
-  const warnings = [];
-  const originalWarn = console.warn;
-  let backend = null;
-  let secondBackend = null;
-  console.warn = (...args) => {
-    warnings.push(args.map(String).join(' '));
-  };
-  try {
-    [backend, secondBackend] = await Promise.all([
-      createRapierCollisionWorld(),
-      createRapierCollisionWorld(),
-    ]);
-    backend.syncFromEntities([
-      { id: 1, type: 'ship', alive: true, collides: true, radius: 8, pos: { x: 0, z: 0 }, flags: { boosting: true } },
-      { id: 2, type: 'asteroid', alive: true, collides: true, radius: 8, pos: { x: 10, z: 0 }, flags: {} },
-    ]);
-    backend.step(1 / 60);
-    const diag = backend.diagnostics();
-    assert.equal(diag.bodies, 2, 'Rapier backend should proxy live collidable entities');
-    assert.equal(diag.colliders, 2, 'Rapier backend should create a collider per proxy body');
-    assert.equal(diag.ccdBodies, 1, 'Rapier backend should enable CCD for boosted ship proxies');
-    assert(diag.contacts >= 1 || diag.collisionEvents >= 1, 'Rapier backend should observe overlapping proxy contacts');
-    backend.syncFromEntities([
-      { id: 1, type: 'ship', alive: true, collides: true, radius: 2, pos: { x: 0, z: 0 }, flags: { boosting: false } },
-      { id: 2, type: 'asteroid', alive: true, collides: true, radius: 2, pos: { x: 10, z: 0 }, flags: {} },
-    ]);
-    backend.step(1 / 60);
-    const resized = backend.diagnostics();
-    assert.equal(resized.contacts, 0, 'Rapier backend should update proxy radii when entity radii change');
-    assert.equal(resized.ccdBodies, 0, 'Rapier backend should disable boosted-ship CCD when the proxy stops boosting');
-    backend.syncFromEntities([
-      { id: 1, type: 'ship', alive: true, collides: true, radius: 2, pos: { x: 0, z: 0 }, flags: { boosting: true } },
-      { id: 2, type: 'asteroid', alive: true, collides: true, radius: 2, pos: { x: 10, z: 0 }, flags: {} },
-    ]);
-    backend.step(1 / 60);
-    const reboosted = backend.diagnostics();
-    assert.equal(reboosted.ccdBodies, 1, 'Rapier backend should re-enable CCD when a live proxy starts boosting');
-    secondBackend.syncFromEntities([
-      { id: 3, type: 'ship', alive: true, collides: true, radius: 4, pos: { x: 0, z: 0 }, flags: {} },
-    ]);
-    secondBackend.step(1 / 60);
-    const concurrent = secondBackend.diagnostics();
-    assert.equal(concurrent.bodies, 1, 'concurrent Rapier backend init should create independent worlds');
-    assert.deepEqual(warnings, [], 'Rapier backend should initialize without console warnings');
-    return { initial: diag, resized, reboosted, concurrent, warnings };
-  } finally {
-    console.warn = originalWarn;
-    if (backend) backend.dispose();
-    if (secondBackend) secondBackend.dispose();
-  }
-}
-
-async function rapierBackendLifecycle() {
-  const state = {
-    settings: { gameplay: { physicsBackend: 'rapier' } },
-    entityList: [
-      { id: 1, type: 'ship', alive: true, collides: true, radius: 8, pos: { x: 0, z: 0 }, flags: { boosting: true } },
-      { id: 2, type: 'asteroid', alive: true, collides: true, radius: 8, pos: { x: 10, z: 0 }, flags: {} },
-    ],
-  };
-
-  physics.init({ state, bus: { emit() {} } });
-  physics._syncOptionalBackend(1 / 60, state);
-  const staleInit = physics._rapierInit;
-  state.settings.gameplay.physicsBackend = 'custom';
-  physics._syncOptionalBackend(1 / 60, state);
-  await staleInit;
-  const staleDisabled = { ...physics._diag };
-  assert.equal(staleDisabled.backend, 'custom', 'pending Rapier init should not override a custom-backend switch');
-  assert.equal(staleDisabled.rapierReady, false, 'pending Rapier init should leave readiness false after disable');
-  assert.equal(physics._rapier, null, 'pending Rapier init should dispose stale worlds after disable');
-  assert.equal(physics._rapierInit, null, 'pending Rapier init should not keep a stale promise after disable');
-
-  state.settings.gameplay.physicsBackend = 'rapier';
-  physics._syncOptionalBackend(1 / 60, state);
-  await physics._rapierInit;
-  physics._syncOptionalBackend(1 / 60, state);
-  const ready = { ...physics._diag };
-  assert.equal(ready.backend, 'rapier', 'Rapier lifecycle should report rapier while enabled');
-  assert.equal(ready.rapierReady, true, 'Rapier lifecycle should become ready after initialization');
-  assert(ready.bodies > 0, 'Rapier lifecycle should proxy live entities while enabled');
-  assert.equal(ready.ccdBodies, 1, 'Rapier lifecycle diagnostics should report boosted CCD proxies');
-
-  const firstWorld = physics._rapier;
-  state.settings.gameplay.physicsBackend = 'custom';
-  physics._syncOptionalBackend(1 / 60, state);
-  const disabled = { ...physics._diag };
-  assert.equal(disabled.backend, 'custom', 'Rapier lifecycle should report custom after disable');
-  assert.equal(disabled.rapierReady, false, 'Rapier lifecycle should clear readiness after disable');
-  assert.equal(disabled.bodies, 0, 'Rapier lifecycle should clear body diagnostics after disable');
-  assert.equal(disabled.ccdBodies, 0, 'Rapier lifecycle should clear CCD body diagnostics after disable');
-  assert.equal(physics._rapier, null, 'Rapier lifecycle should dispose the optional world after disable');
-  assert.equal(physics._rapierInit, null, 'Rapier lifecycle should clear init promise after disable');
-
-  state.settings.gameplay.physicsBackend = 'rapier';
-  physics._syncOptionalBackend(1 / 60, state);
-  await physics._rapierInit;
-  physics._syncOptionalBackend(1 / 60, state);
-  const reenabled = { ...physics._diag };
-  assert.equal(reenabled.rapierReady, true, 'Rapier lifecycle should reinitialize after being disabled');
-  assert(physics._rapier && physics._rapier !== firstWorld, 'Rapier lifecycle should create a fresh world after re-enable');
-
-  state.settings.gameplay.physicsBackend = 'custom';
-  physics._syncOptionalBackend(1 / 60, state);
-  return { staleDisabled, ready, disabled, reenabled };
-}
-
 const report = {
   turnRelease: turnRelease(),
   diagonalAttractorSweep: diagonalAttractorSweep(),
@@ -420,11 +211,7 @@ const report = {
   boostCap: boostCap(),
   boostStop: boostStop(),
   lowFpsSpike: lowFpsSpike(),
-  collisionSweep: collisionSweep(),
-  rapierBackend: await rapierBackend(),
-  rapierBackendLifecycle: await rapierBackendLifecycle(),
   perfBudget: perfBudget(),
-  physicsFlightPerfBudget: physicsFlightPerfBudget(),
 };
 
 console.log(JSON.stringify({ ok: true, report }, null, 2));

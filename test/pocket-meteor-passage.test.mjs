@@ -162,22 +162,6 @@ test('the scheduler waits, fires once on its due tick, and re-arms the clock', (
   assert.equal(spawned.length, 1, 'still one rock while the pass lives');
 });
 
-test('the spawned rock integrates ballistically and spins on its own tumble', () => {
-  const { state, traffic, spawned } = bootMeteorHarness();
-  const rock = traffic._spawnPocketMeteor(state);
-  assert.ok(rock);
-  const x0 = rock.pos.x;
-  const z0 = rock.pos.z;
-  const r0 = rock.rot;
-  physics.integrate(1 / 60, state);
-  const moved = Math.hypot(rock.pos.x - x0, rock.pos.z - z0);
-  const speed = Math.hypot(rock.vel.x, rock.vel.z);
-  assert.ok(Math.abs(moved - speed / 60) < 1e-6,
-    `compat integrator moves it exactly vel*dt, moved ${moved}`);
-  assert.ok(rock.rot !== r0, 'angVel tumbles it');
-  assert.equal(spawned.length, 1);
-});
-
 test('the sky clock round-trips a save; a stale save re-rolls', () => {
   const { state, traffic } = bootMeteorHarness();
   traffic._stepPocketMeteorPass(1 / 60, state);

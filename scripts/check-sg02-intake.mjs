@@ -18,8 +18,6 @@ const DYNAMIC_RUNTIME_MARKERS = Object.freeze([
   ['src/core/physics.js', 'createRapierDynamicsWorld'],
   ['src/core/physics.js', 'rapier-dynamic'],
   ['src/core/physics.js', 'massline:attach'],
-  ['src/core/rapierCollisionWorld.js', 'createRapierDynamicsWorld'],
-  ['src/core/rapierCollisionWorld.js', 'PHYSICS_RUNTIME_SCHEMA_VERSION'],
   ['src/core/flightDynamics.js', 'writePhysicsControl'],
   ['src/core/flightDynamics.js', './physicsAuthority.js'],
 ]);
@@ -89,7 +87,6 @@ function activeDynamicMarkers() {
 }
 
 function assertNoKinematicAuthority() {
-  for (const rel of ['src/core/rapierCollisionWorld.js', 'src/core/physics.js']) {
     if (!exists(rel)) continue;
     const text = read(rel);
     assert(!text.includes('kinematicPositionBased'), `${rel} still creates kinematic Rapier bodies`);
