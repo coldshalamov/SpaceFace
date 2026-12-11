@@ -17,3 +17,7 @@
 - **Budget:** 90 minutes. **Seat:** lane
 - **Depends on:** fh2-feel-verbs-rope-tension-read, fh2-content-first-hour-adventure-five-beats, fh2-feel-verbs-rope-live-spring
 - **Wave:** 3
+
+## Changed approach
+
+The first terra run (12-11, 2 min) stopped with no change: the live 47-A source binding, navigation and cargo-at-dock settlement are in `src/systems/missions.js`, outside the packet's files, and the rope-tension dependency has no numeric gauge. Edit `src/systems/missions.js` and `src/systems/missionStoryOps.js` as needed (they are now in the file list). For the gauge, show the rope's existing tension fraction from the landed rope-tension read as a plain percentage; do not build a new mass system. Build the sample body, its dock delivery, the Skim-story reconcile and the old-save migration in one pass; re-record nothing (the lead re-records goldens).
