@@ -9415,6 +9415,12 @@ export function applyWarmFreighterDressingPose(mesh, row, frameMembrane) {
   return changed;
 }
 
+export function installRendererCompileDrain(state, pipelineAdmissions, rendererGenerationIsActive) {
+  const renderState = state.render;
+  return installAfterPresentCompileDrain(renderState, pipelineAdmissions,
+    () => rendererGenerationIsActive() && state.render === renderState);
+}
+
 export const render = {
   getFlightRootTemplateCacheDiagnostics() {
     return getFlightRootTemplateCacheDiagnostics();
@@ -12000,9 +12006,7 @@ export const render = {
       onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
       getLastPresentDtMs: () => state.render && state.render.lastPresentDtMs,
     });
-    const compileDrainRenderState = state.render;
-    installAfterPresentCompileDrain(compileDrainRenderState, pipelineAdmissions,
-      () => rendererGenerationIsActive() && state.render === compileDrainRenderState);
+    installRendererCompileDrain(state, pipelineAdmissions, rendererGenerationIsActive);
     const assertResidencyOwnerActive = (subject, admissionOptions) => {
       if (typeof admissionOptions.isActive === 'function' && admissionOptions.isActive(subject) !== true) {
         // Owner-inactive is the admission design's expected-supersede class: AbortError is how

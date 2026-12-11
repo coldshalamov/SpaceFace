@@ -289,7 +289,8 @@ test('packed-ORM family keys drop compile-source concatenation', () => {
   assert.match(packedOrmShader, /canonicalizeSurfaceProgramFamilyKey/);
   const renderer = fs.readFileSync(path.join(ROOT, 'src/render/renderer.js'), 'utf8');
   assert.doesNotMatch(renderer, /_opaqueBatchEnabled|opaqueMaterialBatch/);
-  assert.match(renderer, /drainAfterPresentCompile/);
+  assert.match(renderer, /installRendererCompileDrain\(state, pipelineAdmissions, rendererGenerationIsActive\);/,
+    'renderer startup installs the after-present compile drain');
   assert.doesNotMatch(renderer, /installProgramBinaryCache/, 'the dead shader binary cache stays deleted; Chromium owns program persistence');
   // cf9d2fe9b re-admitted the decode-runway promote under a !recook guard for approach
   // admissions — pin the guarded form so the recook path still cannot reach it.
@@ -362,7 +363,7 @@ test('hitch compile waits for the picture and sleeping islands skip extra WASM',
   // Simulation and picture precede the background pipeline admission.
   const frames = [];
   const order = [];
-  const tracker = createPipelineAdmissionTracker((subjects) => { order.push(...subjects); }, { deferAutoFlush: () => true });
+  const tracker = createPipelineAdmissionTracker((subjects) => { order.push(...subjects); }, { quietMs: 10_000, maxWaitMs: 10_000 });
   const pending = tracker.compile('compile');
   let now = 0;
   const state = {

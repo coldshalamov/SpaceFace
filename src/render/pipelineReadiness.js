@@ -1130,7 +1130,11 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
 
   function entryInactive(entry) {
     const guard = entry && entry.compileOptions && entry.compileOptions.isActive;
-    return typeof guard === 'function' && guard(entry.subject) !== true;
+    try {
+      return typeof guard === 'function' && guard(entry.subject) !== true;
+    } catch {
+      return true;
+    }
   }
 
   function batchCompileOptions(batch) {
@@ -1552,7 +1556,7 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
     waitForPending,
     flushOneAfterPresent() {
       // The empty lane reuses its already-observed tail without allocating on every present.
-      if (queued.length === 0) return laneSettled();
+      if (queued.length === 0 || deferAutoFlush()) return laneSettled();
       return observePipelineAdmission(flushQueuedThrough(Number.POSITIVE_INFINITY, 'after-present', 1, true));
     },
     get pendingCount() { return pending.size; },
