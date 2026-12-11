@@ -12,12 +12,11 @@ to follow. Everything else is your judgment.
 - **State:** 476 jobs landed, 231 open. Master is pushed. The 12-10 release is live on Vercel; master is not
   deployed.
 - **Order of work:**
-  1. Restores. `fh2-wire-r4-sweep-restore` (the working tree holds the right content) and the Adventure door
-     chooser (`fh2-fix-adventure-door-chooser`).
-  2. Re-record the 47-A golden.
-  3. PARTIAL follow-ups, and `catalog/built-but-off.md` rows still off: finish the row and turn it on, or delete
+  1. Re-record the 47-A golden once the current sim batch settles (check:sim is red at HEAD until then). The
+     sweep restore and the Adventure door chooser (Continue / New / Load) landed 12-11 and were played.
+  2. PARTIAL follow-ups, and `catalog/built-but-off.md` rows still off: finish the row and turn it on, or delete
      it.
-  4. The rest of the list, by `perfStage`, then `playerValue`.
+  3. The rest of the list, by `perfStage`, then `playerValue`.
 - **Owner calls that stand:**
   - The keyboard flies and the mouse aims. The pointer is never the default steering.
   - Native 1080 stays off until the T4 GPU bench shows 11 ms or less.
