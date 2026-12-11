@@ -1224,20 +1224,20 @@ export function createSimLaneRuntime({
   // own tick, written in the same window, so the rope, the beam and the bolt are drawn from the
   // same moment as the ships they join. The floor keeps a world that was closed (New Game,
   // Continue) from feeding its last slots into the next one.
-  const combatTableReader = renderTableForWorker ? createRenderTableReader(renderTableForWorker) : null;
-  const combatTableOut = {};
+  const renderTableReader = renderTableForWorker ? createRenderTableReader(renderTableForWorker) : null;
+  const renderTableOut = {};
   // On only when the worker really writes the table (ready says renderTable:true); else the packet feeds.
-  let combatTableFed = false;
-  let combatTableFloor = { epoch: 0, publish: -1 };
-  function combatTableFloorNow() {
-    const slot = combatTableReader?.latest(combatTableOut).slot;
+  let renderTableFed = false;
+  let renderTableFloor = { epoch: 0, publish: -1 };
+  function renderTableFloorNow() {
+    const slot = renderTableReader?.latest(renderTableOut).slot;
     return slot?.valid ? { epoch: slot.epoch, publish: slot.publish } : { epoch: 0, publish: -1 };
   }
-  function feedCombatTable() {
-    if (!combatTableFed || !combatTableReader || !combatFrameView) return;
-    const slot = combatTableReader.latest(combatTableOut).slot;
-    if (!slot?.valid || slot.epoch < combatTableFloor.epoch
-        || (slot.epoch === combatTableFloor.epoch && slot.publish <= combatTableFloor.publish)) return;
+  function feedRenderTable() {
+    if (!renderTableFed || !renderTableReader || !combatFrameView) return;
+    const slot = renderTableReader.latest(renderTableOut).slot;
+    if (!slot?.valid || slot.epoch < renderTableFloor.epoch
+        || (slot.epoch === renderTableFloor.epoch && slot.publish <= renderTableFloor.publish)) return;
     // Endpoints and bolts are matched to drawn bodies by the combat actors' world epoch.
     const worldEpoch = combatActorView.epoch;
     combatFrameView.projectiles.applyTable(slot, worldEpoch);
@@ -1257,7 +1257,7 @@ export function createSimLaneRuntime({
     combatFrameReceiver.retire(combatDrawRetiredEpoch);
     combatDrawObservation = null;
     combatFrameView.clear();
-    combatTableFloor = combatTableFloorNow();
+    renderTableFloor = renderTableFloorNow();
     dirtyActorPoseIds.clear();
     dirtyActorAngleIds.clear();
     newerLegacyPoseIds.clear();
@@ -1617,7 +1617,7 @@ export function createSimLaneRuntime({
       && (combatDraw.lifecycleGeneration === lifecycleGeneration
         || matchesContinuePicture(combatDraw, currentContinue()?.receipt))
       && combatFrameView.applyAccepted(combatDraw, combatDrawAdmissionGeneration);
-    if (poseFeed.active) feedCombatTable();
+    if (poseFeed.active) feedRenderTable();
     if (acceptedCombatDraw) {
       combatActorProjectionPending = true;
       if (retainedLegacyActorPoses.size) retireLegacyActorPoses();
@@ -1835,8 +1835,8 @@ export function createSimLaneRuntime({
         if (combatDrawEnabled) {
           combatDrawAdmissionGeneration = drawAdmissionGeneration();
           combatFrameView = createCommittedCombatFrameView();
-          combatTableFed = combatTableReader !== null && msg.leanTransport?.renderTable === true;
-          combatFrameView.setTableFed(combatTableFed);
+          renderTableFed = renderTableReader !== null && msg.leanTransport?.renderTable === true;
+          combatFrameView.setTableFed(renderTableFed);
           combatFrameReceiver = createCommittedCombatFrameReceiver(combatFrameView, drawAdmissionGeneration);
           combatDrawView = combatFrameView.projectiles;
           combatActorView = combatFrameView.actors;
