@@ -33,3 +33,11 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 ## Bench gate (2026-12-09)
 
 Blocked on fh2-perf-frame-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.
+
+## Changed approach
+
+Terra declined twice-in-spirit (12-11 run, 2.8 min, no code): programKeyTable builds synthetic role/kind specimens (27 keys) while the live opening gate captures real scene submissions (166-300 programs). Build the table from real producer-derived subjects: enumerate the keys by running the real renderer submit path headlessly on the cooked archetype bank (sector archetypeBank + weapon/vfx presenters), post-route compiled; only then let the table replace the warm paths. Step 1: a function in programCanon.js that derives keys from the real material producers; test asserts its set covers every key the opening capture records. Step 2: the veil feed uses it and the old warm lists go. Land step 1 alone if step 2 does not fit.
+
+## Changed approach (2, 12-11 00:58)
+
+Terra declined again (3.8 min, no code): the opening census hashes producer subjects while programKeyTable uses synthetic material signatures, so the two key spaces cannot be compared without a real headless submit-path run. Needs the lead's call: either (a) make programKeyTable's key function the same producer-subject hash the census records, then the membership test is a plain set check, or (b) drop programKeyTable and make the veil replay the census recording (the live set) as its compile list. Do (a) first; it is a key-function change in programCanon.js only, no GPU.
