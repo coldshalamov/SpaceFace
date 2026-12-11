@@ -19,3 +19,5 @@
 - **Wave:** 4
 
 2026-12-11: Shield break is sliced into fh2-look-world-particle-shield-break-pool; this parent retains debris, spall, smoke and remaining callers.
+
+2026-12-11: Shield break landed in fh2-look-world-particle-shield-break-pool. Remaining solid debris uses authored opaque fragment geometry; the existing GPU shard is an additive streak. Moving those without visual regression needs a lit instanced fragment family and shader work by a Sonnet builder; do not replace solids with additive streaks.
