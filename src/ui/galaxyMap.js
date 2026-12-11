@@ -108,6 +108,7 @@ import { getSwitchbackMapMarkers } from '../features/convoyRaid/mapMarkers.js';
 import { ceresArrivalChartTarget, ceresArrivalMapTarget } from '../story/ceresArrivalStory.js';
 import { orrinWitnessMapTarget } from '../data/orrinWitnessCase.js';
 import { sectorExplorationProgress } from '../world/explorationJournal.js';
+import { contaminationBandFor } from '../data/alienEcology.js';
 import { chartFilingBounty, normalizeChartFiling } from '../data/surveyCharts.js';
 import { mapFactionPresenceNodes } from '../data/factionPresence.js';
 import { sectorSignalFor, forecastTransitFor } from '../systems/sectorSim.js';
@@ -1853,6 +1854,9 @@ export function buildGalaxyModel(state) {
       // worldPressure bag — null where the sector is not yet charted.
       tide: charted ? (Number((wp && wp.tide && wp.tide[s.id]) || 0)) : null,
       tideBand: charted ? tideBand((wp && wp.tide && wp.tide[s.id]) || 0) : null,
+      // Surveyed contamination, read off the saved mapKnowledge note only — null
+      // where the sector was never surveyed, so an unsurveyed tile shows nothing.
+      contaminationBand: contaminationBandFor(state, s.id),
       searchText: [
         s.name || s.id,
         factionNameOf(s.factionId),
@@ -8473,6 +8477,8 @@ _stepAnimation(now) {
       if (owner) rows.push({ k: 'Holder', v: factionNameOf(owner), swatch: true });
       if (sec != null) rows.push({ k: 'Security', v: `${sec.toFixed(2)} · ${sec >= 0.7 ? 'policed' : sec >= 0.34 ? 'ordinary' : sec >= 0.1 ? 'thin' : 'lawless'}`, hot: sec < 0.1 });
       rows.push({ k: 'Danger', v: danger >= 0.66 ? 'High' : danger >= 0.33 ? 'Moderate' : 'Low', meter: danger, hot: danger >= 0.66 });
+      const contamBand = contaminationBandFor(state, id);
+      if (contamBand) rows.push({ k: 'Contamination', v: contamBand === 'heavy' ? 'Heavy' : contamBand === 'traces' ? 'Traces' : 'Clean', hot: contamBand === 'heavy', warm: contamBand === 'traces' });
       if (rec && Number.isFinite(rec.trafficPerMin)) rows.push({ k: 'Traffic', v: `${Math.round(rec.trafficPerMin)} / min` });
       if (conflict.wars > 0) rows.push({ k: 'Front', v: 'At war', hot: true });
       else if (conflict.tense > 0) rows.push({ k: 'Front', v: 'Tense', warm: true });
@@ -10475,6 +10481,17 @@ _draw() {
       const drawnR = drawSectorToken(g, n.id, x, y, tokenSize, {
         dpr, lift, stale, berths: sectorBerthCount(state, n.id), onReady: this._tokenReadyHandler(),
       });
+
+      // Surveyed contamination: a plain fill on the token itself (never a ring), only
+      // where the saved note exists — contaminationBand is null otherwise.
+      if (n.contaminationBand) {
+        g.save();
+        g.fillStyle = n.contaminationBand === 'heavy' ? 'rgba(255, 77, 61, 0.34)'
+          : n.contaminationBand === 'traces' ? 'rgba(242, 185, 80, 0.26)'
+          : 'rgba(155, 216, 160, 0.20)';
+        g.beginPath(); g.arc(x, y, drawnR, 0, Math.PI * 2); g.fill();
+        g.restore();
+      }
 
       // Faction: the holder's own cut crest inlaid in the token's ring (centred on the band, in its own
       // small well) at half past seven on every token — one seat, clear of the name (names take the

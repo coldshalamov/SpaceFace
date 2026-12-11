@@ -1357,6 +1357,38 @@ export function recordContaminationKnowledge(state, sectorId, summary) {
   return rec;
 }
 
+/**
+ * contaminationBandFor — the chart's plain read of a sector's saved survey note:
+ * null when the sector has no saved note (never surveyed, shows nothing), else
+ * "clean", "traces" or "heavy". Reads ONLY the saved mapKnowledge row — never the
+ * live contamination number — so the chart shows only what the player learned
+ * there. An explicit saved band/C-band or numeric snapshot wins (numeric bands
+ * reuse CONTAMINATION_BANDS: C0 clean, C1-C2 traces, C3+ heavy); otherwise the
+ * saved note text is the record: a domain-threshold, deep-trace or bloom note is
+ * heavy, a sterile/strainless read is clean, and any other recorded encounter
+ * (an active site, growth confirmed) is traces.
+ */
+export function contaminationBandFor(state, sectorId) {
+  const ae = (state && state.world && state.world.alienEcology) || (state && state.alienEcology) || null;
+  const rec = ae && ae.mapKnowledge && typeof ae.mapKnowledge === 'object' ? ae.mapKnowledge[sectorId] : null;
+  if (!rec || typeof rec !== 'object') return null;
+  const named = String(rec.band || rec.contaminationBand || '').trim().toLowerCase();
+  if (named === 'clean' || named === 'c0') return 'clean';
+  if (named === 'traces' || named === 'trace' || named === 'c1' || named === 'c2') return 'traces';
+  if (named === 'heavy' || named === 'c3' || named === 'c4' || named === 'c5') return 'heavy';
+  const raw = rec.contamination;
+  const numeric = typeof raw === 'number' ? raw : (typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN);
+  if (Number.isFinite(numeric)) {
+    const band = contaminationBand(numeric);
+    return band === 'C0' ? 'clean' : (band === 'C1' || band === 'C2') ? 'traces' : 'heavy';
+  }
+  const notes = Array.isArray(rec.notes) ? rec.notes.join('\n').toLowerCase() : '';
+  if (!notes.trim()) return null;
+  if (/domain-threshold|deep-trace|\bbloom\b/.test(notes)) return 'heavy';
+  if (/sterile zone|strainless|no contamination|reads clean/.test(notes)) return 'clean';
+  return 'traces';
+}
+
 // AE-075/077/078 — station quarantine + contaminated-salvage market + faction reactions.
 // One policy table drives all three: sector C band + station type + faction posture.
 export const CONTAMINATION_FACTION_POLICY = Object.freeze({
