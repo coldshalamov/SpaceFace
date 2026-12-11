@@ -315,7 +315,9 @@ test('the pause brief shows the Swarm round, never the Adventure contract', () =
   const lines = pauseStatusLines(state);
   assert.ok(!/Contract 47-A/.test(lines.objective), `objective: ${lines.objective}`);
   assert.ok(!/Contract 47-A/.test(lines.next || ''), `next: ${lines.next}`);
-  assert.ok(/ROUND 10/.test(lines.objective), `the brief names the round (${lines.objective})`);
+  // The brief names the round in sentence case ("Swarm · Round 10", 57604941026); what matters
+  // is that it names the round, not the Adventure contract.
+  assert.ok(/Round 10\b/.test(lines.objective), `the brief names the round (${lines.objective})`);
 });
 
 test('the same tracked mission still owns the Adventure pause brief', () => {
