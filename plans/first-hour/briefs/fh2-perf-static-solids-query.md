@@ -30,3 +30,5 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 - Edge cases off the ordinary route get a note, not a fix, unless they crash, lose input or corrupt a save.
 - One review fix round, then commit the part that is right or revert.
 - Delete the old path in the same job. Never a capture campaign, a tuning loop or an investigation job.
+
+- 12-11 sim manager: current budget.json records entityWalksPerTick = 0 for swarm6, swarm12 and adventure; the brief says stop when walks are gone. Direct station-index consumers still exist, so this counter alone does not establish their migration.
