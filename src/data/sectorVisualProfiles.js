@@ -716,6 +716,34 @@ export const PROFILE_BY_ID = new Map([
   ['sector_sedna_dark', SECTOR_VISUAL_PROFILES.sedna_dark],
 ]);
 
+// Niner Bastion (fh2-u-niner-bastion) — the standing Concord picket at Lane Customs.
+// The place is authored here with the Dione Lane rig; the finite pool itself is owned and
+// written by systems/factions.js (sole writer of the scn faction record). Local points are
+// sector-local (south.js anchors): the berth is the Lane Customs station, the relief gate
+// is the Tethys gate. One game hour on the world calendar is 600/24 = 25 sim-seconds
+// (coreSystem DAY_SECONDS), which is the reinforcement interval.
+export const NINER_BASTION = deepFreeze({
+  id: 'niner_bastion',
+  name: 'Niner Bastion',
+  placeLabel: 'Lane Customs checkpoint',
+  sectorId: 'sector_dione_lane',
+  factionId: 'faction_scn',
+  factionShort: 'Concord',
+  stationId: 'station_dione_customs',
+  berthLocal: { x: -580, z: -980 },
+  gateLocal: { x: -3024, z: 1814 },
+  gateToSectorId: 'sector_tethys_junction',
+  enemyTypeId: 'patrol_lawman',
+  level: 3,
+  maxStrength: 6,
+  reinforcementIntervalS: 25,
+});
+
+/** The bastion anchored in `sectorId`, or null when the sector has none. */
+export function ninerBastionForSector(sectorId) {
+  return sectorId === NINER_BASTION.sectorId ? NINER_BASTION : null;
+}
+
 export function resolveSectorVisualProfile(sector) {
   if (sector && sector.id && PROFILE_BY_ID.has(sector.id)) return PROFILE_BY_ID.get(sector.id);
   if (sector && sector.id === 'sector_helios_prime') return SECTOR_VISUAL_PROFILES.helios_core;

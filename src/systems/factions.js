@@ -16,6 +16,9 @@ import { SECTORS, stationGrowthLadderFor } from '../data/sectors.js';
 import { KillCause, compactKillCausality } from '../combat/killCausality.js';
 import { forEachLivingWorldActor } from '../world/livingWorldViews.js';
 import { activeTreatyBetween, treatyForFlag } from '../data/factionTreaties.js';
+import { NINER_BASTION } from '../data/sectorVisualProfiles.js';
+import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
 
 // ── Tiers (§0.9 / spec): 9 named bands across -1000..+1000, evaluated high→low. ──────────────
 const TIERS = [
@@ -263,6 +266,58 @@ function normalizeCauseLosses(raw) {
   return out;
 }
 
+// ── Niner Bastion pool (fh2-u-niner-bastion) ─────────────────────────────────────────────────
+// A FINITE standing picket, not a spawner: `maxStrength` named slots live on the owning
+// faction's record (so the pool serializes with factions and an old save backfills at full
+// strength). A killed picket's slot stays dead until the reinforcement timer revives it —
+// one slot per game hour — and the replacement body materializes at the sector gate, the
+// ordinary patrol spawn path (makeEnemySpawnSpec 'patrol_lawman'), never behind the player.
+function freshBastionPool() {
+  return {
+    id: NINER_BASTION.id,
+    strength: NINER_BASTION.maxStrength,
+    slots: Array.from({ length: NINER_BASTION.maxStrength }, (_, i) => ({
+      id: `niner_${i + 1}`, alive: true,
+    })),
+    nextReinforcementAt: null,
+  };
+}
+
+function validBastionPool(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.slots)
+    || raw.slots.length !== NINER_BASTION.maxStrength) return false;
+  let alive = 0;
+  for (const slot of raw.slots) {
+    if (!slot || typeof slot.id !== 'string' || typeof slot.alive !== 'boolean') return false;
+    if (slot.alive) alive += 1;
+  }
+  return raw.strength === alive
+    && (raw.nextReinforcementAt == null || Number.isFinite(Number(raw.nextReinforcementAt)));
+}
+
+/** Old saves carry no pool: they start at full strength, timer idle. A pool with missing
+ *  slot rows heals those rows alive; strength always re-derives from the slots. */
+function normalizeBastionPool(raw) {
+  if (validBastionPool(raw)) return raw;
+  const pool = freshBastionPool();
+  if (raw && typeof raw === 'object' && Array.isArray(raw.slots)) {
+    const byId = new Map();
+    for (const slot of raw.slots) {
+      if (slot && typeof slot.id === 'string') byId.set(slot.id, slot.alive === true);
+    }
+    for (const slot of pool.slots) {
+      if (byId.has(slot.id)) slot.alive = byId.get(slot.id);
+    }
+  }
+  pool.strength = pool.slots.filter((s) => s.alive).length;
+  const due = Number(raw && raw.nextReinforcementAt);
+  pool.nextReinforcementAt = pool.strength < NINER_BASTION.maxStrength && Number.isFinite(due)
+    ? Math.max(0, due) : null;
+  return pool;
+}
+
+function bastionBudgetKey(slotId) { return `niner_bastion:${slotId}`; }
+
 function defaultFactionRecord(id) {
   const meta = FACTION_BY_ID.get(id);
   const startRep = (NEW_GAME.factionRep && NEW_GAME.factionRep[id] != null)
@@ -284,6 +339,8 @@ function defaultFactionRecord(id) {
     // _recomputeFactionPower. Starts at a small neutral baseline so wars can grind without us.
     power: 10,
     powerNonce: 0,
+    // Only the bastion's owning faction carries the finite garrison pool.
+    ...(id === NINER_BASTION.factionId ? { bastion: freshBastionPool() } : {}),
   };
 }
 
@@ -301,6 +358,7 @@ function backfillFactionRecord(rec, id) {
   if (!Number.isFinite(rec.discoveredHostileBy)) rec.discoveredHostileBy = 0;
   if (!Number.isFinite(rec.power)) rec.power = defaults.power;
   if (!Number.isFinite(rec.powerNonce)) rec.powerNonce = 0;
+  if (id === NINER_BASTION.factionId) rec.bastion = normalizeBastionPool(rec.bastion);
   return rec;
 }
 
@@ -339,6 +397,9 @@ export const factions = {
     this._lawKillTruth = new Map();
     this._appliedDiscoveryReports = new Set();
     this._appliedKillStanding = new Set();
+    // Live bastion bodies by slot id (transient seam only — the pool on the faction record
+    // is the durable truth; this map just stops the tick re-minting a body that exists).
+    this._bastionLive = new Map();
 
     const state = this.state, bus = this.bus;
 
@@ -471,6 +532,12 @@ export const factions = {
       this._feedFrontForKill(p.factionId, p, causality);
     });
 
+    // Niner Bastion: a tagged picket's death is a permanent subtraction from the finite
+    // pool, whoever fired — the slot stays empty until the hourly relief comes through
+    // the gate. Registered apart from the rep listeners above so a killing the law never
+    // sees still wears the garrison down, and a sealed arena run never touches it.
+    bus.on('entity:killed', (p) => this._onBastionShipKilled(p));
+
     // Discovered crime → delayed standing answer. When an unseen kill comes back through wreck
     // provenance, the receipt keeps the discovered class even if a later relay claims eyes.
     // The price matches the scene, including a lawful-network victim, and the reason stays
@@ -568,6 +635,192 @@ export const factions = {
   // update hook exists for interface completeness and as a lazy-init backstop.
   update(dt, state) {
     if (!_state) _state = state;
+    this._tickBastion(state || _state);
+  },
+
+  // ── Niner Bastion ─────────────────────────────────────────────────────────────────────────
+
+  _ensureBastion(state) {
+    const rec = ensureFaction(state, NINER_BASTION.factionId);
+    rec.bastion = normalizeBastionPool(rec.bastion);
+    return rec.bastion;
+  },
+
+  _bastionInSector(state) {
+    return !!state && !!state.world && state.world.currentSectorId === NINER_BASTION.sectorId;
+  },
+
+  _onBastionShipKilled(p) {
+    if (!p || p.type !== 'ship') return;
+    const state = this.state || _state;
+    if (!state || isRunSealed(state)) return;
+    // The ordinary kill payload carries no marker; the victim body still in the index at
+    // dispatch time does (same lookup the front feed uses). A payload marker is accepted
+    // for emitters that stamp it, never required.
+    const victim = this._entityById(p.id);
+    const marker = (victim && victim.data && victim.data.bastion)
+      || (p.data && p.data.bastion) || null;
+    const slotId = marker && marker.bastionId === NINER_BASTION.id && typeof marker.slotId === 'string'
+      ? marker.slotId : null;
+    if (!slotId) return;
+    const pool = this._ensureBastion(state);
+    const slot = pool.slots.find((s) => s.id === slotId);
+    if (!slot || !slot.alive) return; // a duplicate receipt for one body counts once
+    slot.alive = false;
+    pool.strength = pool.slots.filter((s) => s.alive).length;
+    if (pool.nextReinforcementAt == null) {
+      pool.nextReinforcementAt = (Number(state.simTime) || 0) + NINER_BASTION.reinforcementIntervalS;
+    }
+    if (this._bastionLive) this._bastionLive.delete(slotId);
+    const budget = this.helpers && this.helpers.spawnBudget;
+    if (budget && typeof budget.releaseEntity === 'function') {
+      budget.releaseEntity(p.id, victim);
+    }
+    if (this.bus) {
+      this.bus.emit('bastion:strengthChanged', {
+        bastionId: NINER_BASTION.id,
+        sectorId: NINER_BASTION.sectorId,
+        factionId: NINER_BASTION.factionId,
+        slotId,
+        strength: pool.strength,
+        maxStrength: NINER_BASTION.maxStrength,
+        nextReinforcementAt: pool.nextReinforcementAt,
+        t: Number(state.simTime) || 0,
+      });
+      this.bus.emit('toast', {
+        text: `Niner Bastion picket down — ${pool.strength} of ${NINER_BASTION.maxStrength} ships left`,
+        kind: 'warn',
+        ttl: 5,
+      });
+    }
+  },
+
+  /** One relief cycle: when the hourly timer lapses, the oldest dead slot revives. If the
+   *  player is inside the sector the replacement body arrives through the Tethys gate (a
+   *  visible, interceptable approach); away from the sector only the pool advances and the
+   *  body materializes at its berth on the next visit. */
+  _tickBastionReinforcement(state, pool) {
+    if (pool.strength >= NINER_BASTION.maxStrength) {
+      pool.nextReinforcementAt = null;
+      return;
+    }
+    const now = Number(state.simTime) || 0;
+    if (pool.nextReinforcementAt == null) {
+      pool.nextReinforcementAt = now + NINER_BASTION.reinforcementIntervalS;
+      return;
+    }
+    if (now < pool.nextReinforcementAt) return;
+    const slot = pool.slots.find((s) => !s.alive);
+    if (!slot) { pool.nextReinforcementAt = null; return; }
+    slot.alive = true;
+    pool.strength = pool.slots.filter((s) => s.alive).length;
+    pool.nextReinforcementAt = pool.strength < NINER_BASTION.maxStrength
+      ? now + NINER_BASTION.reinforcementIntervalS : null;
+    if (this.bus) {
+      this.bus.emit('bastion:strengthChanged', {
+        bastionId: NINER_BASTION.id,
+        sectorId: NINER_BASTION.sectorId,
+        factionId: NINER_BASTION.factionId,
+        slotId: slot.id,
+        strength: pool.strength,
+        maxStrength: NINER_BASTION.maxStrength,
+        nextReinforcementAt: pool.nextReinforcementAt,
+        reinforced: true,
+        t: now,
+      });
+    }
+    if (this._bastionInSector(state)) {
+      this._spawnBastionShip(state, slot, 'gate');
+      if (this.bus) {
+        this.bus.emit('toast', {
+          text: `A relief picket is coming through the Tethys gate — Niner Bastion back to ${pool.strength} ships`,
+          kind: 'info',
+          ttl: 6,
+        });
+      }
+    }
+  },
+
+  _bastionBerthWorld(slotIndex, mode) {
+    const anchor = mode === 'gate' ? NINER_BASTION.gateLocal : NINER_BASTION.berthLocal;
+    const a = (slotIndex * 2.39996322972865332) % (Math.PI * 2);
+    const r = mode === 'gate' ? 60 + slotIndex * 30 : 120 + slotIndex * 45;
+    return sectorLocalToGlobalForSector(
+      { x: anchor.x + Math.cos(a) * r, z: anchor.z + Math.sin(a) * r },
+      NINER_BASTION.sectorId,
+    );
+  },
+
+  /** Mint one tagged picket through the ordinary patrol factory + spawnBudget, so its
+   *  kills, credit and reputation all ride the normal combat paths. Returns the entity. */
+  _spawnBastionShip(state, slot, mode) {
+    const helpers = this.helpers || {};
+    if (typeof helpers.spawnEntity !== 'function') return null;
+    const slotIndex = Math.max(0, this._ensureBastion(state).slots.findIndex((s) => s.id === slot.id));
+    const key = bastionBudgetKey(slot.id);
+    const budget = helpers.spawnBudget;
+    if (budget && typeof budget.request === 'function' && budget.request(1, key) <= 0) return null;
+    const berth = this._bastionBerthWorld(slotIndex, mode);
+    const spec = makeEnemySpawnSpec(NINER_BASTION.enemyTypeId, NINER_BASTION.level, berth, {
+      factionId: NINER_BASTION.factionId,
+      startedTick: Number.isInteger(state.tick) ? state.tick : 0,
+    });
+    spec.data = spec.data || {};
+    spec.data.bastion = { bastionId: NINER_BASTION.id, slotId: slot.id,mode };
+    spec.data.callsign = `NINER BASTION PICKET ${slotIndex + 1}`;
+    spec.data.scanLabel = `NINER BASTION PICKET ${slotIndex + 1} — Concord`;
+    spec.data.ai = spec.data.ai || {};
+    spec.data.ai.spawnContext = 'niner_bastion';
+    spec.data.ai.bastionId = NINER_BASTION.id;
+    spec.data.ai.bastionSlotId = slot.id;
+    // A gate arrival flies the lane toward the bastion anchor instead of materializing on it.
+    if (mode === 'gate' && spec.data.ai.activity) {
+      // Activity records arrive frozen from the factory; replace, don't mutate.
+      spec.data.ai.activity = { ...spec.data.ai.activity, anchor: this._bastionBerthWorld(slotIndex, 'berth') };
+    }
+    let entity = null;
+    try { entity = helpers.spawnEntity(spec); } catch (_) { entity = null; }
+    if (!entity) {
+      if (budget && typeof budget.release === 'function') budget.release(key);
+      return null;
+    }
+    if (budget && typeof budget.bindEntity === 'function') budget.bindEntity(entity.id, key);
+    if (!this._bastionLive) this._bastionLive = new Map();
+    this._bastionLive.set(slot.id, entity.id);
+    return entity;
+  },
+
+  /** Keep live bodies exactly matching the alive slots while the player is in the sector.
+   *  A body that vanished without a kill (sector unload, load) frees its slot's budget and
+   *  is re-minted at its berth — the pool's strength is untouched either way. */
+  _syncBastionGarrison(state, pool) {
+    if (!this._bastionLive) this._bastionLive = new Map();
+    const entities = state.entities;
+    for (const slot of pool.slots) {
+      const liveId = this._bastionLive.get(slot.id);
+      if (liveId != null) {
+        const live = entities && typeof entities.get === 'function' ? entities.get(liveId) : null;
+        if (live && live.alive && live.data && live.data.bastion && live.data.bastion.slotId === slot.id) {
+          continue;
+        }
+        // Stale seam: despawned, unloaded or recycled. Free this slot's grant before re-mint.
+        const budget = this.helpers && this.helpers.spawnBudget;
+        if (budget && typeof budget.release === 'function') budget.release(bastionBudgetKey(slot.id));
+        this._bastionLive.delete(slot.id);
+      }
+      if (!slot.alive) continue;
+      this._spawnBastionShip(state, slot, 'berth');
+    }
+  },
+
+  _tickBastion(state) {
+    if (!state || !state.factions) return;
+    // Adventure content only: a sealed Crucible run never mints pickets into the arena.
+    if (state.run?.kind === 'survival' && state.run.phase !== 'inactive') return;
+    if (isRunSealed(state)) return;
+    const pool = this._ensureBastion(state);
+    this._tickBastionReinforcement(state, pool);
+    if (this._bastionInSector(state)) this._syncBastionGarrison(state, pool);
   },
 
   // ── Reputation core ───────────────────────────────────────────────────────────────────────
@@ -1167,6 +1420,38 @@ export function missionAvailable(mission) {
     if (rank.step < mission.minRankStep) return false;
   }
   return rep >= (mission.minRep || 0);
+}
+
+/**
+ * The chart's read of the Niner Bastion pool: ships left of the authored strength, the
+ * sector it anchors, and when the next relief is due (sim-seconds). Pure read — the pool
+ * is normalized on the faction record, never rebuilt here. Null for any other sector,
+ * and for a state with no Concord record yet (an unstarted world reads "full" only
+ * through ensureFaction on its first write, so a missing record is reported honestly).
+ */
+export function ninerBastionReadout(state, sectorId) {
+  if (sectorId !== NINER_BASTION.sectorId) return null;
+  if (!state || !state.factions) return null;
+  const rec = state.factions[NINER_BASTION.factionId];
+  if (!rec || typeof rec !== 'object') return null;
+  const pool = normalizeBastionPool(rec.bastion);
+  const now = Number(state.simTime) || 0;
+  const dueInS = pool.nextReinforcementAt == null
+    ? null
+    : Math.max(0, Math.ceil(Number(pool.nextReinforcementAt) - now));
+  return Object.freeze({
+    bastionId: NINER_BASTION.id,
+    name: NINER_BASTION.name,
+    placeLabel: NINER_BASTION.placeLabel,
+    sectorId: NINER_BASTION.sectorId,
+    factionId: NINER_BASTION.factionId,
+    stationId: NINER_BASTION.stationId,
+    strength: pool.strength,
+    maxStrength: NINER_BASTION.maxStrength,
+    nextReinforcementAt: pool.nextReinforcementAt,
+    reinforcementInS: dueInS,
+    liveSlots: pool.slots.filter((s) => s.alive).map((s) => s.id),
+  });
 }
 
 /** Bribe cost to clear minor hostility to the -29 floor; Infinity if too hated to bribe (spec). */
