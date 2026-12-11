@@ -76,6 +76,8 @@ export function telekinesisLevel(state) {
   return telekinesisLevelFor(state);
 }
 
+import { bindFirstHourVerbs } from './survivalRecords.js';
+
 export const telekinesis = {
   id: 'telekinesis',
   name: 'telekinesis',
@@ -92,6 +94,7 @@ export const telekinesis = {
     this._moments = Object.create(momentDetector);
     this._moments.init(ctx);
     this._unsubs = [];
+    if (this.bus && typeof this.bus.on === 'function') this._unsubs.push(bindFirstHourVerbs(this.bus, this.state));
     if (!this.bus || typeof this.bus.on !== 'function') return;
     // A restore, new game, death, dock or leaving flight must never leave a slow-time request
     // behind (a mode-scoped system stops getting update() when the mode changes, so this is

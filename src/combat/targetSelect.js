@@ -303,7 +303,7 @@ export function selectionMadeByPlayerEdge(state) {
   return !!memo && memo.lockedByEdge === true && memo.id != null && memo.id === state?.player?.targetId;
 }
 
-function applyEdge(state, memo, player, edge) {
+function applyEdge(state, memo, player, edge, onHostileLock) {
   const inp = state.input;
   const kind = edge && edge.kind;
   if (kind === 'pick') {
@@ -340,6 +340,7 @@ function applyEdge(state, memo, player, edge) {
       if (stepped.id != null) pick = stepped;
     }
     writeSelection(state, memo, pick.id, pick.kind, pick.cycle);
+    if (kind === 'tab' && pick.id != null) onHostileLock?.();
     memo.lockedByEdge = true;
     if (inp) inp.targetAssistDisabled = false;
   } else if (kind === 'break' || kind === 'clear') {
@@ -363,7 +364,7 @@ function bodyGone(state, memo) {
 /**
  * Per-tick selection upkeep. Call once per sim step, in flight, after input has published its edges.
  */
-export function tickSelection(state) {
+export function tickSelection(state, onHostileLock) {
   if (!state || !state.player || !state.entities) return;
   const player = playerOf(state);
   if (!player || !player.pos) return;
@@ -373,7 +374,7 @@ export function tickSelection(state) {
 
   const edges = inp && inp.selectEdges;
   if (Array.isArray(edges) && edges.length) {
-    for (let i = 0; i < edges.length; i++) applyEdge(state, memo, player, edges[i]);
+    for (let i = 0; i < edges.length; i++) applyEdge(state, memo, player, edges[i], onHostileLock);
   }
 
   // An expired cycle is dropped so the next Tab starts fresh from the pointer.
