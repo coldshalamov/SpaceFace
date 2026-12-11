@@ -1,5 +1,3 @@
 {
-  "CULTURE_FACES_SHIPPED": "src/data/localPortraits.js",
-  "PHOTO_FILTERS_DEFAULT": "src/render/camera.js",
-  "DECAY_POSITIVE": "src/systems/factions.js"
+  "PHOTO_FILTERS_DEFAULT": "src/render/camera.js"
 }

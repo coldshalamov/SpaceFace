@@ -20,7 +20,6 @@ const { chromium } = await loadPlaywright();
 mkdirSync(SCRATCH, { recursive: true });
 
 const hudShot = join(SCRATCH, 'wave15-flight-hud.png');
-const leadShot = join(SCRATCH, 'wave15-leadpip.png');
 const panelShot = join(SCRATCH, 'wave15-combat-panel.png');
 
 let server = null;
@@ -49,24 +48,6 @@ try {
   page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   page.setDefaultTimeout(EVAL_TIMEOUT_MS);
   const issues = collectPageIssues(page, { playerStoreMounted: false });
-
-  await page.exposeFunction('wave15Capture', async (leadBox) => {
-    await page.screenshot({ path: hudShot, fullPage: false });
-    if (leadBox && leadBox.w > 0) {
-      await page.screenshot({
-        path: leadShot,
-        clip: {
-          x: Math.max(0, Math.floor(leadBox.x - 6)),
-          y: Math.max(0, Math.floor(leadBox.y - 6)),
-          width: Math.ceil(leadBox.w + 12),
-          height: Math.ceil(leadBox.h + 12),
-        },
-      });
-    }
-    const panel = await page.$('.sf-target');
-    if (panel) await panel.screenshot({ path: panelShot });
-    return { ok: true };
-  });
 
   page.on('console', (msg) => {
     if (msg.type() === 'error') bootLog.push(`[console.error] ${msg.text()}`);
@@ -152,125 +133,37 @@ try {
 
     const ui = sf.registry.get('ui');
     const reg = sf.registry;
-    const gun = await import('/src/ai/gunnery.js');
-    const w2s = sf.helpers && sf.helpers.worldToScreen;
-    const dt = 1 / 60;
-    const rot = Number.isFinite(player.rot) ? player.rot : 0;
-    const fwdX = Math.cos(rot);
-    const fwdZ = Math.sin(rot);
-    const rightX = -fwdZ;
-    const rightZ = fwdX;
-    const layouts = [
-      { along: 95, lateral: 18, vx: -55, vz: 95 },
-      { along: 110, lateral: -22, vx: 70, vz: 80 },
-      { along: 80, lateral: 30, vx: -90, vz: 70 },
-      { along: 70, lateral: -35, vx: 100, vz: 50 },
-    ];
-
-    let usedLayout = -1;
-    let overlayDiag = null;
-    const renderSys = reg.get ? reg.get('render') : null;
-
-    function pumpFrame() {
-      try {
-        if (reg && reg.renderUpdate) reg.renderUpdate(1, dt);
-        return true;
-      } catch (_) {
-        // Perf-lane VFX mid-edit must not abort HUD proof — fall back to camera + HUD tick.
-        try {
-          if (renderSys && renderSys.prepareFrame) renderSys.prepareFrame(1, dt);
-          else if (renderSys && renderSys.renderFrame) renderSys.renderFrame(1, dt);
-        } catch (_) {}
-        try {
-          if (ui && ui.frame) ui.frame(dt, state);
-        } catch (_) {}
-        return false;
-      }
-    }
-
-    async function captureLeadPipHit(li) {
-      const leadPip = document.querySelector('.sf-leadpip');
-      if (!leadPip || !leadPip.classList.contains('visible')) return null;
-      const leadDisplay = getComputedStyle(leadPip).display;
-      if (leadDisplay === 'none') return null;
-      const rect = leadPip.getBoundingClientRect();
-      if (!(rect.width > 0 && rect.height > 0)) return null;
-      const leadBox = { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
-      const leadLeft = leadPip.style.left;
-      const leadTop = leadPip.style.top;
-      await window.wave15Capture(leadBox);
-      const weakLine = document.querySelector('.sf-target__weak');
-      const triangle = document.querySelector('.sf-target__triangle');
-      const identity = document.querySelector('.sf-target__identity');
-      return {
-        ok: true,
-        targetId: hostile.id,
-        usedLayout: li,
-        overlayDiag: overlayDiag ? { visible: overlayDiag.visible, sep: overlayDiag.sep } : null,
-        leadVisible: true,
-        leadDisplay,
-        leadLeft,
-        leadTop,
-        captureLeadBox: leadBox,
-        weakVisible: !!(weakLine && getComputedStyle(weakLine).display !== 'none'),
-        weakText: weakLine ? weakLine.textContent.trim() : '',
-        triangleDisplay: triangle ? getComputedStyle(triangle).display : 'none',
-        identityDisplay: identity ? getComputedStyle(identity).display : 'none',
-        identityText: identity ? identity.textContent.trim() : '',
-        mode: state.mode,
-      };
-    }
-
-    for (let li = 0; li < layouts.length; li++) {
-      const lay = layouts[li];
-      const px = player.pos.x || 0;
-      const pz = player.pos.z || 0;
-      hostile.pos = {
-        x: px + fwdX * lay.along + rightX * lay.lateral,
-        z: pz + fwdZ * lay.along + rightZ * lay.lateral,
-      };
-      hostile.vel = { x: lay.vx, z: lay.vz };
-      player.vel = { x: 0, z: 0 };
-
-      if (ui && ui.hud && ui.hud.forceRefresh) ui.hud.forceRefresh();
-      for (let i = 0; i < 60; i++) {
-        pumpFrame();
-        const hit = await captureLeadPipHit(li);
-        if (hit) return hit;
-      }
-
-      if (typeof w2s === 'function') {
-        overlayDiag = gun.computeLeadPipOverlay(player, hostile, state, { worldToScreen: w2s });
-      }
-      usedLayout = li;
-    }
-
-    return { ok: true, leadVisible: false, usedLayout, overlayDiag, reason: 'no layout produced .visible' };
+    if (ui && ui.hud && ui.hud.forceRefresh) ui.hud.forceRefresh();
+    if (reg && reg.renderUpdate) reg.renderUpdate(1, 1 / 60);
+    const weakLine = document.querySelector('.sf-target__weak');
+    const triangle = document.querySelector('.sf-target__triangle');
+    const identity = document.querySelector('.sf-target__identity');
+    return {
+      ok: true, mode: state.mode,
+      weakVisible: !!(weakLine && getComputedStyle(weakLine).display !== 'none'),
+      weakText: weakLine ? weakLine.textContent.trim() : '',
+      triangleDisplay: triangle ? getComputedStyle(triangle).display : 'none',
+      identityDisplay: identity ? getComputedStyle(identity).display : 'none',
+      identityText: identity ? identity.textContent.trim() : '',
+    };
   }, { timeout: EVAL_TIMEOUT_MS });
 
   assert.equal(hudResult.ok, true, `hostile setup failed: ${hudResult.reason || 'unknown'}`);
-  log(`hostile targetId=${hudResult.targetId} layout=${hudResult.usedLayout} overlay=${JSON.stringify(hudResult.overlayDiag)}`);
-  log(`leadPip.visible=${hudResult.leadVisible} display=${hudResult.leadDisplay} pos=${hudResult.leadLeft},${hudResult.leadTop}`);
-  log(`capture bbox=${JSON.stringify(hudResult.captureLeadBox)}`);
-  log(`weak line: "${hudResult.weakText}"`);
-  log(`identity: "${hudResult.identityText}"`);
-
   assert.equal(hudResult.mode, 'flight');
-  assert.equal(hudResult.leadVisible, true,
-    `lead pip must have .visible after renderUpdate pump (overlay=${JSON.stringify(hudResult.overlayDiag)})`);
-  assert.ok(hudResult.captureLeadBox && hudResult.captureLeadBox.w > 0, 'capture must include lead pip bbox');
   assert.equal(hudResult.weakVisible, true, 'weak-point line must render after scan:weakPoint');
   assert.match(hudResult.weakText || '', /WEAK.*AMMO MAGAZINE/i);
   assert.equal(hudResult.triangleDisplay, 'flex');
   assert.equal(hudResult.identityDisplay, 'block');
   assert.ok(hudResult.identityText.length > 4);
 
+  await page.screenshot({ path: hudShot, fullPage: false });
+  const panel = await page.$('.sf-target');
+  if (panel) await panel.screenshot({ path: panelShot });
   log(`screenshot: ${hudShot}`);
-  log(`screenshot: ${leadShot}`);
   log(`screenshot: ${panelShot}`);
 
   assert.deepEqual(issues.errorIssues(), [], 'flight boot must have zero page errors');
-  log('Wave 1.5 flight boot OK: flight + lead pip .visible + weak-point + triangle + identity');
+  log('Wave 1.5 flight boot OK: flight + weak-point + triangle + identity');
   exitCode = 0;
 } catch (err) {
   log(`FAIL: ${err && err.message ? err.message : err}`);

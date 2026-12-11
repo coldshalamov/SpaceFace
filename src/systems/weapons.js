@@ -3277,8 +3277,7 @@ export const weapons = {
   },
 
   // Iterative lead/intercept (2 passes); falls back to aim-direct if the shot can't catch up.
-  // Delegates to the module-level `solveLeadAngle` so the exact same solver feeds the player HUD lead
-  // pip (via src/ai/gunnery.js) — one solver, never two (a second would drift from the sim and lie).
+  // Uses the shared simulation lead solver for consistent interception.
   _leadAngle(shooter, tgt, projSpeed) {
     return solveLeadAngle(shooter, tgt, projSpeed);
   },

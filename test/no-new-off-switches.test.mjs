@@ -66,13 +66,7 @@ export function newSwitches(found, baseline) {
 
 // The baseline as of 2026-12-08. Entries may be deleted from the fixture; none may be added.
 const FROZEN_BASELINE = [
-  'HAZARD_TOTEMS_DEFAULT_ON',
-  'CULTURE_FACES_SHIPPED',
   'PHOTO_FILTERS_DEFAULT',
-  'BODIES_LEAN_DEFAULT',
-  'EFFECTS_LEAN_DEFAULT',
-  'DECAY_POSITIVE',
-  'SWARM_PERKS_REACH_RUN',
   'telemetryDemand',
   'floorGravity',
 ];
