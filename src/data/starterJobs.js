@@ -10,24 +10,29 @@ export const STARTER_JOBS = Object.freeze([
     requiredModule: 'mod_drill_amp',
     // fh2-content-first-hour-hitch-iron-then-rope: ticket 1 is cut-then-rope. Step 2 is the rope
     // leg (objectiveOp `rope_deliver`, owned by missionObjectiveOps on the landed tow_recovery
-    // seam); the three mining steps keep their pays 420/640/840 and iron qty 2, renumbered 1/3/4
-    // behind it. The rope leg pays 520 — the Pelican first-tow rate for the same verb — so the
-    // landed chain still pays once per step. Old saves (bag 2 or 3 from the pre-rope chain) load
-    // unchanged and simply repeat one mining ticket; no save shape changes.
+    // seam); the three mining steps pay 420/640/1000 and iron qty 2, renumbered 1/3/4 behind it.
+    // fh2-content-first-hour-hull-first-chains lifts the third mining step (step 4) from 840 to
+    // 1000 so mining's completing ticket is no longer the lowest final-step pay. The rope leg pays
+    // 520 — the Pelican first-tow rate for the same verb — so the landed chain still pays once per
+    // step. Old saves (bag 2 or 3 from the pre-rope chain) load unchanged and simply repeat one
+    // mining ticket; no save shape changes.
     steps: Object.freeze([
       Object.freeze({ step: 1, type: 'mining_quota', title: 'Cut iron for the dock repairs', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 420 }),
       Object.freeze({ step: 2, type: 'tow_recovery', title: 'Rope the claim boulder into the hopper', objectiveOp: 'rope_deliver', claimBodyId: 'helios_boulder_mass', rewardCr: 520 }),
       Object.freeze({ step: 3, type: 'mining_quota', title: 'Cut replacement stock at the claim rim', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 640 }),
-      Object.freeze({ step: 4, type: 'mining_quota', title: 'Mine 2 iron at the outer seam', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 840 }),
+      Object.freeze({ step: 4, type: 'mining_quota', title: 'Mine 2 iron at the outer seam', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 1000 }),
     ]),
   }),
   Object.freeze({
     id: 'starter_pelican',
     shipId: 'ship_pelican',
     requiredModule: 'mod_winch_hd',
+    // fh2-content-first-hour-hull-first-chains: pays kept at 520/760/960. Step 2 carries the
+    // hazard-lane twist — the drifting claim-rim buoy is caught inside a hazard lane — as a
+    // step param beside the tow row.
     steps: Object.freeze([
       Object.freeze({ step: 1, type: 'tow_recovery', title: 'Recover the loose 44-C lane buoy', rewardCr: 520 }),
-      Object.freeze({ step: 2, type: 'tow_recovery', title: 'Catch the drifting claim-rim buoy', rewardCr: 760 }),
+      Object.freeze({ step: 2, type: 'tow_recovery', title: 'Catch the drifting claim-rim buoy', rewardCr: 760, hazardLane: true }),
       Object.freeze({ step: 3, type: 'tow_recovery', title: 'Recover the heavy buoy', rewardCr: 960 }),
     ]),
   }),
@@ -35,10 +40,13 @@ export const STARTER_JOBS = Object.freeze([
     id: 'starter_mule',
     shipId: 'ship_mule',
     requiredModule: 'mod_ram_plate',
+    // fh2-content-first-hour-hull-first-chains: raised from 500/740/940 to 560/800/1000 so the
+    // Mule's ram chain is no longer paid below the Pelican's tow chain at any step. Step 1 is
+    // the wall-of-drifters opener: it requires 3 rams (ramCount param on the step).
     steps: Object.freeze([
-      Object.freeze({ step: 1, type: 'bounty_hunt', title: 'Ram the gate dodger', runnerName: 'Orrin Tollhand', rewardCr: 500 }),
-      Object.freeze({ step: 2, type: 'bounty_hunt', title: 'Ram the lane skipper', runnerName: 'Dace Hollow', rewardCr: 740 }),
-      Object.freeze({ step: 3, type: 'bounty_hunt', title: 'Ram the claim-rim cutter', runnerName: 'Brask Ender', rewardCr: 940 }),
+      Object.freeze({ step: 1, type: 'bounty_hunt', title: 'Ram the gate dodger', runnerName: 'Orrin Tollhand', rewardCr: 560, ramCount: 3 }),
+      Object.freeze({ step: 2, type: 'bounty_hunt', title: 'Ram the lane skipper', runnerName: 'Dace Hollow', rewardCr: 800 }),
+      Object.freeze({ step: 3, type: 'bounty_hunt', title: 'Ram the claim-rim cutter', runnerName: 'Brask Ender', rewardCr: 1000 }),
     ]),
   }),
   Object.freeze({

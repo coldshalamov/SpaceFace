@@ -1,6 +1,7 @@
 // fh2-content-first-hour-hitch-iron-then-rope: Ticket 1 for the Hitch is cut-then-rope —
 // cut 2 iron (420), then rope the claim boulder into the claim hopper (520), then the two
-// remaining mining tickets at their unchanged pays (640/840). Driven through the live
+// remaining mining tickets at pays (640/1000; the third mining ticket was lifted 840 -> 1000
+// by fh2-content-first-hour-hull-first-chains so mining's completing step is not lowest). Driven through the live
 // starter-job producer: real Helios board offers, real accept, real mining/tether receipts
 // against the real missions system (the lg-starter-jobs harness shape, seed 4242).
 
@@ -93,14 +94,14 @@ function finishIronStep(h, mission) {
   assert.equal(stillActive(h, mission), false, 'the iron ticket settled with the fit aboard');
 }
 
-test('the chain is iron, rope, iron, iron — mining pays frozen at 420/640/840, iron qty 2', () => {
+test('the chain is iron, rope, iron, iron — mining pays 420/640/1000, iron qty 2', () => {
   const job = starterJobForShip('ship_kestrel');
   assert.ok(job && job.id === 'starter_hitch');
   assert.deepEqual(job.steps.map((s) => s.step), [1, 2, 3, 4]);
   assert.deepEqual(
     job.steps.filter((s) => s.type === 'mining_quota').map((s) => s.rewardCr),
-    [420, 640, 840],
-    'the three mining steps keep their pays',
+    [420, 640, 1000],
+    'the three mining steps pay 420/640/1000 (third lifted by hull-first-chains)',
   );
   for (const step of job.steps.filter((s) => s.type === 'mining_quota')) {
     assert.equal(step.cmdtyId, 'cmdty_ore_iron');
