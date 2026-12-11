@@ -18,7 +18,6 @@ import { resolvePayload } from './attackPayload.js';
 import { resolveRicochet } from './surfaceReflection.js';
 import { bossSurfaceAuthoringOf, resolveBossSurfaceContact } from './bossSurface.js';
 import { refreshFlightAfterBounce } from './projectileFlight.js';
-import { simCoreFlag } from '../core/simCoreFlags.js';
 
 const CONTINUE_ARMED = new WeakSet();
 const CONTINUE_NEXT = new WeakSet();
@@ -44,20 +43,6 @@ export function armAttackContinue(body) {
   CONTINUE_ARMED.add(body);
   // A per-body accessor puts the round in dictionary mode, so every later read of it
   // (physics, weapons, lifetime) is a hash probe. The swallow lives on the retire instead.
-  if (simCoreFlag('fastLiveEntities')) return body;
-  let alive = body.alive !== false;
-  Object.defineProperty(body, 'alive', {
-    configurable: true,
-    enumerable: true,
-    get() { return alive; },
-    set(value) {
-      if (value === false && CONTINUE_NEXT.has(body)) {
-        CONTINUE_NEXT.delete(body);
-        return;
-      }
-      alive = !!value;
-    },
-  });
   return body;
 }
 
@@ -72,10 +57,6 @@ export function requestAttackContinue(body) {
  */
 export function retireContinuingProjectile(body) {
   if (!body) return;
-  if (!simCoreFlag('fastLiveEntities')) {
-    body.alive = false;
-    return;
-  }
   if (CONTINUE_ARMED.has(body) && CONTINUE_NEXT.has(body)) {
     CONTINUE_NEXT.delete(body);
     return;

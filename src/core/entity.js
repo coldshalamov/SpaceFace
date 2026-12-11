@@ -5,7 +5,6 @@
 // Renderer attachments are kept in a WeakMap compatibility membrane, outside the authoritative
 // entity graph. Legacy render code may still address entity.mesh/entity.view while it migrates to
 // its own id -> view registry, but those references are never enumerable, cloneable, or serializable.
-import { simCoreFlag } from './simCoreFlags.js';
 
 export const EntityTypes = ['ship', 'asteroid', 'station', 'projectile', 'pickup', 'drone', 'payload', 'wreck', 'fx'];
 
@@ -267,9 +266,7 @@ export function makeEntity(spec = {}, transforms = null) {
   // The stable literal also carries the fields the fight writes later. Adding those one at a time
   // forks the shared map until V8 deprecates it, and the next read of a station migrates the body
   // to dictionary mode. They have to be born inside the literal, not assigned afterwards.
-  const fast = simCoreFlag('fastEntityShape');
-  const stable = simCoreFlag('fastLiveEntities');
-  const fields = stable ? stableEntityFields(spec) : baseEntityFields(spec);
+  const fields = stableEntityFields(spec);
   // Column transforms: pos/prevPos/vel are views onto one slot of state.transforms (TARGET.md section 1).
   // Callers without a state (unit harnesses) or a full table get plain vectors rather than a failed spawn.
   let colPrev = null;
@@ -280,9 +277,7 @@ export function makeEntity(spec = {}, transforms = null) {
     colPrev = transforms.vec('prevPos', slot);
     fields.pos = pos; fields.vel = vel; fields.prevPos = colPrev;
   }
-  const e = fast
-    ? Object.setPrototypeOf(fields, ENTITY_PROTO)
-    : Object.assign(Object.create(ENTITY_PROTO), fields);
+  const e = Object.setPrototypeOf(fields, ENTITY_PROTO);
   for (const k in spec) {
     if (k === 'pos' || k === 'vel' || k === 'rot') continue;
     if (k === 'flags' && spec.flags) { Object.assign(e.flags, spec.flags); continue; }
@@ -294,21 +289,10 @@ export function makeEntity(spec = {}, transforms = null) {
   e.prevRot = e.rot;
   e.prevBank = e.bank;
   e.prevPitch = e.pitch;
-  if (fast) {
-    // The accessor functions are part of the hidden class: fresh closures per entity forbid V8
-    // from sharing the transition and normalize the entity to dictionary mode on the second spawn.
-    Object.defineProperty(e, 'hp', HP_ACCESSOR);
-    Object.defineProperty(e, 'maxHp', MAX_HP_ACCESSOR);
-    if (stable) declareStableHiddenSlots(e);
-    return e;
-  }
-  Object.defineProperty(e, 'hp', {
-    get() { return this.hull; }, set(v) { this.hull = v; }, configurable: true, enumerable: false,
-  });
-  Object.defineProperty(e, 'maxHp', {
-    get() { return this.hullMax; }, set(v) { this.hullMax = v; }, configurable: true, enumerable: false,
-  });
-  if (stable) declareStableHiddenSlots(e);
+  // Shared accessors keep the entity's hidden class stable across spawns.
+  Object.defineProperty(e, 'hp', HP_ACCESSOR);
+  Object.defineProperty(e, 'maxHp', MAX_HP_ACCESSOR);
+  declareStableHiddenSlots(e);
   return e;
 }
 
@@ -325,32 +309,6 @@ const OCCUPANT_SLOT = Object.freeze({
   value: null, writable: true, configurable: true, enumerable: false,
 });
 
-function entityFieldHead(spec) {
-  return {
-    id: 0, type: 'fx', alive: true, factionId: null,
-    pos: v3(spec.pos), vel: v3(spec.vel), prevPos: new SimVector3(),
-    rot: spec.rot || 0, prevRot: spec.rot || 0, angVel: 0,
-    bank: 0, prevBank: 0, bankVel: 0,
-    pitch: 0, prevPitch: 0,
-    radius: 1, mass: defaultEntityMass(spec.type),
-    hull: defaultEntityHull(spec.type), hullMax: defaultEntityHull(spec.type), armorHp: 0, armorMax: 0, armorFlat: 0,
-    shield: 0, shieldMax: 0, shieldRegenRate: 0, shieldRegenDelay: 3, lastDamageT: -1e9,
-    cap: 0, capMax: 0, capRegen: 0,
-    thrust: 0, turnRate: 0, maxSpeed: 0, drag: 0,
-    ttl: Infinity, collides: true, collisionMask: 0,
-    team: 0, ownerId: null,
-    flags: { boosting: false, docked: false, invuln: false, noInterp: false },
-    data: null,
-  };
-}
-
-function baseEntityFields(spec) {
-  return entityFieldHead(spec);
-}
-
-// A second literal, not assignments onto the first. Post-hoc assigns are transitions, and enough
-// of those deprecate the map: the body still answers HasFastProperties until something reads it,
-// then V8 migrates it to dictionary mode. Undefined here reads the same as a missing key.
 function stableEntityFields(spec) {
   return {
     id: 0, type: 'fx', alive: true, factionId: null,
@@ -413,7 +371,7 @@ function heapNum(value) {
 
 /**
  * Copy a constructed entity onto one literal so it does not keep makeEntity's map.
- * No-op unless fastLiveEntities is on. Nested pos/vel/data/flags/physicsBody keep their identity.
+ * Nested pos/vel/data/flags/physicsBody keep their identity.
  */
 function nullFactionFields(entity) {
   return {
@@ -547,7 +505,7 @@ function stringFactionFields(entity) {
 }
 
 export function sealFastEntity(entity) {
-  if (!simCoreFlag('fastLiveEntities') || !entity || typeof entity !== 'object') return entity;
+  if (!entity || typeof entity !== 'object') return entity;
   const sealed = (entity.isPlayer === true
     ? playerFields
     : (typeof entity.factionId === 'string' ? stringFactionFields : nullFactionFields))(entity);

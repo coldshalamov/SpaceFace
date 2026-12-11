@@ -36,7 +36,6 @@ import {
 import { isDynamicPhysicsBodyEntity, physicsBodyMaterial } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from './physicsMaterials.js';
 import { foundryFurnitureProxy } from './foundryFurniture.js';
-import { simCoreFlag } from '../core/simCoreFlags.js';
 
 export const COLLISION_PROXY_SCHEMA_VERSION = 1;
 
@@ -595,8 +594,7 @@ export function resolveCollisionProxyManifest(entity) {
       }
       const nullBody = !(entity.physicsBody && typeof entity.physicsBody === 'object');
       const fastDynamicKind = classifyFastDynamicKind(entity, fp);
-      const fastStatic = simCoreFlag('collisionProxyRevisionFast')
-        && !nullBody && fp[PROXY_FP_BODY].dynamic !== true;
+      const fastStatic = !nullBody && fp[PROXY_FP_BODY].dynamic !== true;
       const nextSlot = {
         fp,
         manifest,

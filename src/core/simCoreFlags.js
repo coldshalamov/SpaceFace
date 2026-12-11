@@ -30,30 +30,12 @@ const DEFAULTS = Object.freeze({
   /** The quantized per-body SG-02 snapshot is built lazily at a checkpoint, not every tick. */
   lazySg02Snapshot: true,
   /**
-   * Entities are fast V8 objects (sim performance, 2026-11-23): makeEntity re-parents its default
-   * literal instead of copying 45 fields onto an empty shell, which had put every entity in
-   * dictionary mode (each property read a hash probe, in every system). DEFAULT ON. Same keys,
-   * order, values and prototype; off restores the legacy construction for matched A/B runs.
-   */
-  fastEntityShape: true,
-  /**
    * The force-field pass writes each body's impulse through one lean continuous-delivery call
    * (fields lane, 2026-11-23): same admission, player budget and queued command record as the
    * generic membrane, without its three evidence copies and result objects per body per step.
    * DEFAULT ON. Result-identical; off restores the generic delivery for matched A/B runs.
    */
   fieldLeanDelivery: true,
-  /**
-   * Live entities stay fast V8 objects through a fight (sim performance, 2026-11-23). Two things
-   * were putting the bodies the physics reads into dictionary mode, where every property read is a
-   * hash probe: bouncing and piercing rounds replaced `alive` with a per-body accessor, and the
-   * shared entity map was deprecated by the fan of fields added after construction (stations all
-   * migrated on the first read of a round). `alive` stays a data field — a pending continuation
-   * swallows one death write at the physics retire — and every entity is born with the fields the
-   * fight adds later, in one order, so those writes are stores. DEFAULT ON. Same values; off
-   * restores the accessor and the legacy field-at-a-time shape for a matched A/B run.
-   */
-  fastLiveEntities: true,
   /**
    * The Swarm classify stride also covers static set pieces (Foundry hall, 2026-11-30): a level
    * of fixed `_noMesh` station solids is always physics-resident (`entityNeedsPhysics` is true for
@@ -79,14 +61,6 @@ const DEFAULTS = Object.freeze({
    */
   setPieceClassifyRetain: true,
   /**
-   * Projectile-sweep hull padding is maintained incrementally (physics lane, 2026-11-30): the
-   * pad is a max over the collider roster, so membership churn (a spawn or death every few
-   * ticks in a busy round) only admits the new object; a proxy/body-revision bump on an
-   * existing hull still re-reads the whole roster through spatialStaticVersion. DEFAULT ON.
-   * Off restores the full roster read on every membership move for a matched A/B.
-   */
-  projectilePadIncremental: true,
-  /**
    * Combat trace events are recorded as canonical objects but not JSON-encoded and hashed on
    * append (SIM-WASTE-1, 2026-11-30). Gameplay reads the event ring; the cumulative digest is a
    * diagnostics/golden value. DEFAULT OFF: `readCombatTrace` derives a digest over the retained
@@ -95,14 +69,6 @@ const DEFAULTS = Object.freeze({
    * path. Turn it on for golden/diagnostic runs.
    */
   combatTraceDigest: false,
-  /**
-   * A fixed body's collision-proxy cache is validated by `body.revision` plus the handful of data
-   * fields authors rewrite in place (SIM-WASTE-1, 2026-11-30). The full 33-slot fingerprint still
-   * guards dynamic hulls and every epoch's first static resolve that changed; a placed station,
-   * gate or landmark no longer re-reads its whole data shell every step. DEFAULT ON. Off restores
-   * the full fingerprint for a matched A/B.
-   */
-  collisionProxyRevisionFast: true,
   /**
    * Fixed dormant bodies do not suspend the Swarm classify stride (SIM-WASTE-1, 2026-11-30): a
    * body with no dynamic physics body (a Foundry wall piece, a gate, a landmark) cannot change its
