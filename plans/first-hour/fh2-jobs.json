@@ -15964,53 +15964,6 @@
     "perfStage": 2
   },
   {
-    "id": "fh2-perf-classify-2a",
-    "title": "The activity owner is fed moved cells and due wake ticks",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2-perf-classify-2a.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/world/activityRuntime.js",
-      "src/systems/survivalWave.js",
-      "test/activity-classify-incremental.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-perf-classify"
-    ],
-    "budgetMin": 60,
-    "wave": 1,
-    "playerValue": 2,
-    "risk": 3,
-    "perfStage": 2
-  },
-  {
-    "id": "fh2-perf-classify-2b",
-    "title": "The activity owner walks only its work list, once per tick",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2-perf-classify-2b.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/world/activityRuntime.js",
-      "src/core/coreSystem.js",
-      "src/systems/tacticalAI.js",
-      "test/activity-classify-incremental.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-perf-classify-2a"
-    ],
-    "budgetMin": 60,
-    "wave": 1,
-    "playerValue": 2,
-    "risk": 3,
-    "perfStage": 2
-  },
-  {
     "id": "fh2-feel-environment-cryo-frost-overlay",
     "title": "Frost builds on the player hull in a Cryo freeze channel and melts in a warm lee",
     "area": "feel-environment",
@@ -16392,5 +16345,27 @@
     "wave": 4,
     "playerValue": 4,
     "risk": 3
+  },
+  {
+    "id": "fh2-wire-impact-dedupe-consequences",
+    "title": "A new contact always delivers its full crash consequence",
+    "area": "wire",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.wire.impact-dedupe-consequences.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/physics.js",
+      "src/core/collisionConsequences.js",
+      "src/systems/aftermathWrecks.js",
+      "test/physics-impact-once-per-contact.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 0,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 2
   }
 ]
