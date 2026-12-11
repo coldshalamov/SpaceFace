@@ -1,4 +1,4 @@
-// FB-085 — photo mode's filter flag does something: a final grade pass with three authored
+// FB-085 — photo mode's filter flag does something: a composite grade with three authored
 // looks (src/render/post/spaceRenderGraph.js PHOTO_FILTER_LOOKS, staged by camera.js's per-frame
 // syncPhotoFilterStage, selected by the photo-mode surface).
 //
@@ -41,7 +41,7 @@ function buildGraph() {
   return new SpaceRenderGraph(stubRenderer(), { enabled: true, ao: false, bloom: false });
 }
 
-// The grade fragment's math (PHOTO_GRADE_FRAG) over one pixel, exactly as authored:
+// The grade fragment's math (COMPOSITE_FRAG) over one pixel, exactly as authored:
 // gain · + lift, clamp at zero, pow(1/gamma), luma-weighted saturation pull.
 function gradePixel(look, r, g, b) {
   const c = [
@@ -98,45 +98,43 @@ test('an unknown look id resolves to the first authored look, and the cycle orde
 test('filters off — the default — adds zero passes, zero targets and names no look', () => {
   const graph = buildGraph();
   assert.equal(graph._photoFiltersActive(), false);
-  assert.equal(graph.gradeTarget, null, 'no intermediate exists while the stage is off');
+  assert.equal(graph.gradeTarget, undefined, 'no grade intermediate exists');
   const diag = graph.diagnostics();
   assert.equal(diag.passFamilies.photoGrade, 0, 'filters off adds zero passes');
   assert.equal(diag.photoFilterLook, null);
   graph.dispose();
 });
 
-test('the grade stage turns on with one pass and the authored uniforms, and off with none', () => {
+test('the composite grades with authored uniforms and no extra pass or target', () => {
   const graph = buildGraph();
   const baseTargets = graph.diagnostics().renderTargetCount;
   graph.setPhotoFilters({ enabled: true, look: 'warm' });
   assert.equal(graph._photoFiltersActive(), true);
-  assert.equal(graph.diagnostics().passFamilies.photoGrade, 1);
+  assert.equal(graph.diagnostics().passFamilies.photoGrade, 0);
   assert.equal(graph.diagnostics().photoFilterLook, 'warm');
   graph.render(new THREE.Scene(), new THREE.PerspectiveCamera(), { time: 0 });
-  // +2: the grade intermediate, plus the FXAA present target this single-sampled native
-  // graph creates on its first presented frame (baseTargets predates any render).
-  assert.equal(graph.diagnostics().renderTargetCount, baseTargets + 2,
-    'the photo-grade intermediate created for presentation appears in the target census');
+  // Only the FXAA present target is created on the first frame.
+  assert.equal(graph.diagnostics().renderTargetCount, baseTargets + 1);
   assert.equal(graph.contextLossResources().length, graph.diagnostics().renderTargetCount,
     'the target census must match resources invalidated on context loss');
   const warm = resolvePhotoFilterLook('warm');
-  assert.deepEqual([...graph.gradeMaterial.uniforms.uFilterLift.value.toArray()], warm.lift);
-  assert.equal(graph.gradeMaterial.uniforms.uFilterGamma.value, warm.gamma);
-  assert.deepEqual([...graph.gradeMaterial.uniforms.uFilterGain.value.toArray()], warm.gain);
-  assert.equal(graph.gradeMaterial.uniforms.uFilterSaturation.value, warm.saturation);
+  assert.deepEqual([...graph.compositeMaterial.uniforms.uFilterLift.value.toArray()], warm.lift);
+  assert.equal(graph.compositeMaterial.uniforms.uFilterGamma.value, warm.gamma);
+  assert.deepEqual([...graph.compositeMaterial.uniforms.uFilterGain.value.toArray()], warm.gain);
+  assert.equal(graph.compositeMaterial.uniforms.uFilterSaturation.value, warm.saturation);
 
   // Cycling the look re-authors the uniforms without a new pass.
   graph.setPhotoFilters({ enabled: true, look: 'mono' });
   assert.equal(graph.diagnostics().photoFilterLook, 'mono');
-  assert.equal(graph.gradeMaterial.uniforms.uFilterSaturation.value, 0);
+  assert.equal(graph.compositeMaterial.uniforms.uFilterSaturation.value, 0);
 
   // Off — the state after every photo session — takes the pass and any intermediate away.
   graph.setPhotoFilters({ enabled: false, look: null });
   assert.equal(graph._photoFiltersActive(), false);
   assert.equal(graph.diagnostics().passFamilies.photoGrade, 0);
-  assert.equal(graph.gradeTarget, null);
+  assert.equal(graph.gradeTarget, undefined);
   assert.equal(graph.diagnostics().renderTargetCount, baseTargets + 1,
-    'turning grading off removes its intermediate from the target census (the FXAA present target stays)');
+    'turning grading off keeps the FXAA present target');
   graph.dispose();
 });
 
@@ -177,15 +175,16 @@ test('the camera hands the photo-mode filter truth to the graph every frame it i
   assert.equal(calls.length, 2);
 });
 
-test('RC-39 the camera sync drives the real graph: off without a look, one pass with one', () => {
+test('RC-39 the camera sync drives the real graph grade without an extra pass', () => {
   const graph = buildGraph();
   // Filters off (default): the sync publishes an idempotent off — the stage never comes up.
   syncPhotoFilterStage({ render: { renderGraph: graph, photoMode: createPhotoModeState({}) } });
   assert.equal(graph.diagnostics().passFamilies.photoGrade, 0);
   assert.equal(graph.diagnostics().photoFilterLook, null);
-  // Filters on with an authored look: one pass, that look, through the camera seam.
+  // Filters on with an authored look: composite define and look through the camera seam.
   syncPhotoFilterStage({ render: { renderGraph: graph, photoMode: createPhotoModeState({}, { filters: true, filterLook: 'warm' }) } });
-  assert.equal(graph.diagnostics().passFamilies.photoGrade, 1);
+  assert.equal(graph.diagnostics().passFamilies.photoGrade, 0);
   assert.equal(graph.diagnostics().photoFilterLook, 'warm');
+  assert.equal(graph.compositeMaterial.defines.SF_PHOTO_GRADE, 1);
   graph.dispose();
 });

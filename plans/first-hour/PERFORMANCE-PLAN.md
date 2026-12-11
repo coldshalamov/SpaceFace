@@ -41,6 +41,8 @@ Goal: 60 fps, full world speed (at least 0.99x worst 10 s), no hitches, a sharp 
 
 ## 2. Budgets and today's numbers
 
+- **12-11 composite pass merge:** The requested Foundry 1080 GPU run returned `incomplete GPU capture (backpressure, 240/240 frames)`; composite and total p50 were not available. No performance conclusion can be drawn from this run.
+
 - **12-11 01:50 1080 flip check (R2):** Balanced foundry-r12-t300 at 1080 on the post graph, taken once with three builders running: total p50 15.6 ms (scene 8.95, bloom 0.90, composite 5.74), p95 27.5 ms. Above the 11 ms line, so the default stays 720; `fh2-perf-native-default-flip` stays open. The pass to cut is the composite (5.7 ms, the largest non-scene pass), then scene.
 
 | Budget | Today (source) | Target |

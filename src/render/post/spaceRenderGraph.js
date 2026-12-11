@@ -59,30 +59,6 @@ const FULLSCREEN_VERT = /* glsl */`
   }
 `;
 
-// FB-085 — photo mode's filter flag becomes a final grade pass: three authored looks over the
-// finished composite (lift/gamma/gain + a luma-weighted saturation pull). LUT-free by design
-// (no casual deps); the pass runs ONLY while photo mode's filters are on — off adds zero
-// passes, zero targets, zero cost (see setPhotoFilters / _photoFiltersActive).
-const PHOTO_GRADE_FRAG = /* glsl */`
-  precision highp float;
-  varying vec2 vUv;
-  uniform sampler2D tSource;
-  uniform vec3 uFilterLift;
-  uniform float uFilterGamma;
-  uniform vec3 uFilterGain;
-  uniform float uFilterSaturation;
-
-  void main() {
-    vec3 c = texture2D(tSource, vUv).rgb;
-    c = c * uFilterGain + uFilterLift;
-    c = max(c, vec3(0.0));
-    c = pow(c, vec3(1.0 / max(uFilterGamma, 0.01)));
-    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = mix(vec3(luma), c, uFilterSaturation);
-    gl_FragColor = vec4(c, 1.0);
-  }
-`;
-
 // The three authored looks. `id` order is the overlay's cycle order; camera.js's
 // PHOTO_FILTER_LOOK_DEFAULT names the first entry (keep the two in step).
 export const PHOTO_FILTER_LOOKS = Object.freeze([
@@ -241,9 +217,7 @@ const COMPOSITE_FRAG = /* glsl */`
   uniform sampler2D tBloom0;
   uniform sampler2D tDistortion;
   uniform float uDistortion;
-  uniform float uBloomStrength;
-  uniform float uBloomW0;
-  uniform float uBloomNorm;
+  uniform float uBloomWeight;
   uniform float uAoStrength;
   uniform float uExposure;
   uniform float uAces;
@@ -254,30 +228,49 @@ const COMPOSITE_FRAG = /* glsl */`
   uniform float uGrainFrame;
   uniform vec2 uPresentationScale; // presentation pixels per composite pixel (CAS input can be smaller)
 
+  #ifdef SF_PHOTO_GRADE
+  uniform vec3 uFilterLift;
+  uniform float uFilterGamma;
+  uniform vec3 uFilterGain;
+  uniform float uFilterSaturation;
+  #endif
   ${SPACE_POST_PRESENTATION_GLSL}
   ${POST_UNSHARP_GLSL}
+  #ifdef SF_ATMOSPHERE
   ${NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL}
+  #endif
   void main() {
     vec2 uv = vUv;
     if (uDistortion > 0.5) {
       vec3 distortion = texture2D(tDistortion, uv).rgb;
       uv = clamp(uv + distortion.xy * step(1e-5, distortion.z), vec2(0.0), vec2(1.0));
     }
+    #ifdef SF_SLOW_TIME_MASK
     slowTimeMaskUv = uv;
+    #endif
     vec3 scene = sampleSpaceIllustratedScene(tScene, uv);
     // The canonical chain has already tent-upsampled every level into tBloom0.
     vec3 bloom = vec3(0.0);
-    if (uBloomW0 != 0.0) bloom = texture2D(tBloom0, uv).rgb * uBloomW0;
+    if (uBloomWeight != 0.0) bloom = texture2D(tBloom0, uv).rgb * uBloomWeight;
     // AO modulates surfaces. Participating-media radiance is composed afterwards, in linear HDR,
     // so the surface-only approximation cannot darken light scattered in front of those surfaces.
     if (uAoStrength > 0.0) scene *= mix(1.0, texture2D(tAo, uv).r, uAoStrength);
+    #ifdef SF_ATMOSPHERE
     scene = composeNocturneAtmosphere(scene, uv, uv);
-    vec3 spill = bloom * uBloomStrength * uBloomNorm;
+    #endif
+    vec3 spill = bloom;
     vec3 color = composeSpacePostPresentation(
       scene, spill, vUv, gl_FragCoord.xy * uPresentationScale, uExposure, uAces,
       uGrade, uToe, uVignette, uGrain, uGrainFrame
     );
-    gl_FragColor = vec4(sharpenSpacePostColor(color, scene, tScene, uv, vec2(1.0)), 1.0);
+    color = sharpenSpacePostColor(color, scene, tScene, uv, vec2(1.0));
+    #ifdef SF_PHOTO_GRADE
+    color = max(color * uFilterGain + uFilterLift, vec3(0.0));
+    color = pow(color, vec3(1.0 / max(uFilterGamma, 0.01)));
+    float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    color = mix(vec3(luma), color, uFilterSaturation);
+    #endif
+    gl_FragColor = vec4(color, 1.0);
   }
 `;
 
@@ -358,15 +351,16 @@ export class SpaceRenderGraph {
     this.compositeMaterial = shaderMaterial(COMPOSITE_FRAG, {
       tScene:null, tAo:null, tBloom0:null,
       tDistortion: this.blackBloomTexture, uDistortion: 0,
-      uBloomStrength:this.options.bloomStrength, uBloomW0:0, uBloomNorm:BLOOM_PYRAMID_NORM, uAoStrength:this.options.aoStrength,
+      uBloomWeight:0, uAoStrength:this.options.aoStrength,
       uExposure:this.options.exposure, uAces:this.options.acesToneMapping === false ? 0 : 1,
       uGrade:this.options.grade, uToe:this.options.toe,
       uVignette:this.options.vignette, uGrain:this.options.grain, uGrainFrame:0,
       uPresentationScale:new THREE.Vector2(1, 1),
       uSceneTexel: new THREE.Vector2(1, 1), uSharpen: 0,
       tSlowTimeMask: null, uSlowTimeMaskReady: 0,
+      uFilterLift: new THREE.Vector3(), uFilterGamma: 1,
+      uFilterGain: new THREE.Vector3(1, 1, 1), uFilterSaturation: 1,
     });
-    this.compositeMaterial.defines.SF_SLOW_TIME_MASK = 1;
     // Present pass target: below display size the composite lands here and FidelityFX CAS
     // reconstructs it to the canvas; at native size on a single-sampled scene target the
     // same material runs FXAA instead (bloom.js uses the same pass and the same gate).
@@ -381,18 +375,7 @@ export class SpaceRenderGraph {
       uSlowTimeMaskBlur: SLOW_TIME_POST_UNIFORMS.uSlowTimeMaskBlur,
     });
     Object.assign(this.compositeMaterial.uniforms, createAtmosphereCompositeUniforms());
-    this.gradeMaterial = shaderMaterial(PHOTO_GRADE_FRAG, {
-      tSource: null,
-      uFilterLift: new THREE.Vector3(0, 0, 0),
-      uFilterGamma: 1,
-      uFilterGain: new THREE.Vector3(1, 1, 1),
-      uFilterSaturation: 1,
-    });
-    this.gradeMaterial.name = 'SpaceRenderGraph:photo-grade';
-    // FB-085: the photo filter stage starts off — no pass, no target, no cost. setPhotoFilters
-    // brings it up (and takes it down) when photo mode's filter flag moves.
     this._photoFilters = { enabled: false, look: null };
-    this.gradeTarget = null;
     this.distortionField = null;
     this.distortionProducers = null;
     this.distortionTarget = null;
@@ -444,7 +427,6 @@ export class SpaceRenderGraph {
     this.options.vignette = post.vignette;
     this.options.grain = post.grain;
     const u = this.compositeMaterial.uniforms;
-    u.uBloomStrength.value = this._effectiveBloomStrength();
     u.uAoStrength.value = this.options.ao ? finite(this.options.aoStrength, 0.72) : 0;
     u.uExposure.value = finite(this.options.exposure, 1);
     u.uAces.value = this.options.acesToneMapping === false ? 0 : 1;
@@ -539,8 +521,6 @@ export class SpaceRenderGraph {
         const inputs = this.readSlowTimeMask(scene);
         if (inputs) maskTexture = this.slowTimeMask.draw(camera, inputs.boxesAndBodies, inputs.roots, inputs.selectionInk);
       }
-      // Photo grade runs on composed color before the optional CAS/FXAA presentation.
-      const filtersOn = this._photoFiltersActive();
       const timedComposite = gpu?.begin('graphComposite', gpuOrigin);
       try {
         this.compositeMaterial.uniforms.uVignette.value = Math.min(1, this.options.vignette + finite(frame.combatVignette, 0));
@@ -551,10 +531,9 @@ export class SpaceRenderGraph {
         const presented = present ? this._ensureCasTarget() : finalTarget;
         this.compositeMaterial.uniforms.uPresentationScale.value.set(
           present ? this.width / presented.width : 1, present ? this.height / presented.height : 1);
-        if (this._renderComposite(filtersOn ? this._ensureGradeTarget() : presented, maskTexture) === false) {
+        if (this._renderComposite(presented, maskTexture) === false) {
           return false;
         }
-        if (filtersOn && this._renderPhotoGrade(presented) === false) return false;
         return !present || this._renderCas(finalTarget) !== false;
       } finally {
         if (timedComposite) gpu.end();
@@ -627,45 +606,30 @@ export class SpaceRenderGraph {
     this.distortionField = field || null;
   }
 
-  /**
-   * FB-085 — the photo-mode filter stage. `enabled` gates the one extra fullscreen pass (and the
-   * full-res intermediate it needs); `look` picks the authored grade. Off — the default and the
-   * state after every photo session — leaves the graph bit-identical to before this stage existed.
-   */
+  /** Photo filters grade the finished composite before presentation. */
   setPhotoFilters({ enabled = false, look = null } = {}) {
     const nextEnabled = enabled === true;
     const nextLook = resolvePhotoFilterLook(look);
-    const unchanged = this._photoFilters.enabled === nextEnabled
-      && this._photoFilters.look === nextLook.id;
     this._photoFilters.enabled = nextEnabled;
     this._photoFilters.look = nextLook.id;
-    if (unchanged && (nextEnabled === (this.gradeTarget != null))) return;
-    const u = this.gradeMaterial.uniforms;
-    u.uFilterLift.value.set(nextLook.lift[0], nextLook.lift[1], nextLook.lift[2]);
+    this._setCompositeDefine('SF_PHOTO_GRADE', nextEnabled);
+    const u = this.compositeMaterial.uniforms;
+    u.uFilterLift.value.set(...nextLook.lift);
     u.uFilterGamma.value = nextLook.gamma;
-    u.uFilterGain.value.set(nextLook.gain[0], nextLook.gain[1], nextLook.gain[2]);
+    u.uFilterGain.value.set(...nextLook.gain);
     u.uFilterSaturation.value = nextLook.saturation;
-    if (!nextEnabled && this.gradeTarget) {
-      this.gradeTarget.dispose();
-      this.gradeTarget = null;
-    }
   }
 
   _photoFiltersActive() {
     return this._photoFilters.enabled === true;
   }
 
-  /** The full-res intermediate the grade reads. Allocated only while the stage is on. */
-  _ensureGradeTarget() {
-    const w = this._casScales() ? this.sceneTarget.width : this.width;
-    const h = this._casScales() ? this.sceneTarget.height : this.height;
-    if (!this.gradeTarget
-      || this.gradeTarget.width !== w || this.gradeTarget.height !== h) {
-      if (this.gradeTarget) this.gradeTarget.dispose();
-      this.gradeTarget = hdrTarget(w, h);
-      this.gradeTarget.texture.name = 'SpaceRenderGraph:PhotoGrade';
-    }
-    return this.gradeTarget;
+  _setCompositeDefine(name, enabled) {
+    const defines = this.compositeMaterial.defines;
+    if (enabled === (defines[name] === 1)) return;
+    if (enabled) defines[name] = 1;
+    else delete defines[name];
+    this.compositeMaterial.needsUpdate = true;
   }
 
   // Stable preallocated collection (weapon haze + well DistortionField pool). The graph never
@@ -705,7 +669,7 @@ export class SpaceRenderGraph {
       fullFramePasses: 2,
       bloomPasses: this._bloomActive() ? (this.bloomTargets.length > 0 ? this.bloomTargets.length * 2 - 1 : 0) : 0,
       renderTargetCount: 1 + (this.options.ao ? 2 : 0) + this.bloomTargets.length + 1
-        + (this.gradeTarget ? 1 : 0) + (this.casTarget ? 1 : 0) + (atmosphere?.targets || 0),
+        + (this.casTarget ? 1 : 0) + (atmosphere?.targets || 0),
       atmosphere,
       presentationComposite: true,
       presentationParity: 'canonical-base-ao-off-bloom-neutral',
@@ -717,7 +681,7 @@ export class SpaceRenderGraph {
         bloom: this._bloomActive() ? (this.bloomTargets.length > 0 ? this.bloomTargets.length * 2 - 1 : 0) : 0,
         distortion: this._distortionLive ? 1 : 0,
         composite: 1,
-        photoGrade: this._photoFiltersActive() ? 1 : 0,
+        photoGrade: 0,
         fxaa: this._fxaaActive() ? 1 : 0,
       },
       photoFilterLook: this._photoFiltersActive() ? this._photoFilters.look : null,
@@ -737,7 +701,6 @@ export class SpaceRenderGraph {
     if (this.options.ao) materials.push(this.aoMaterial, this.blurMaterial);
     if (this._bloomActive()) materials.push(this.bloomDownsampleMaterial);
     if (this.bloomTargets.length > 1) materials.push(this.bloomUpsampleMaterial);
-    if (this._photoFiltersActive()) materials.push(this.gradeMaterial);
     if (this.atmosphere) materials.push(...this.atmosphere.openingProgramMaterials());
     return materials;
   }
@@ -763,7 +726,6 @@ export class SpaceRenderGraph {
       ...(this._bloomActive() ? this.bloomTargets : []),
       // Composite warms against this private destination, but never samples it during admission.
       this.distortionTarget,
-      ...(this._photoFiltersActive() ? [this._ensureGradeTarget()] : []),
       ...(this._casActive() || this._fxaaActive() ? [this._ensureCasTarget()] : []),
     ].filter(Boolean);
     const previousTarget = typeof renderer.getRenderTarget === 'function'
@@ -846,9 +808,7 @@ export class SpaceRenderGraph {
       if (typeof renderer.compile === 'function') {
         // casMaterial is on the opening plan's list whether or not CAS is active at this size, so its
         // program must exist before the first-draw gate probes it (an unlinked material refuses the frame).
-        const materials = this._photoFiltersActive()
-          ? [this.compositeMaterial, this.gradeMaterial, this.casMaterial]
-          : [this.compositeMaterial, this.casMaterial];
+        const materials = [this.compositeMaterial, this.casMaterial];
         for (const material of materials) {
           onPreparationStep?.('compile-display-program', material.name);
           this.quad.mesh.material = material;
@@ -877,7 +837,6 @@ export class SpaceRenderGraph {
       this.aoTarget,
       this.aoBlurTarget,
       this.distortionTarget,
-      this.gradeTarget,
       this.casTarget,
       ...(this.bloomTargets || []),
       ...(this.atmosphere ? this.atmosphere.contextLossResources() : []),
@@ -895,9 +854,6 @@ export class SpaceRenderGraph {
     this.bloomUpsampleMaterial.dispose();
     this.compositeMaterial.dispose();
     this.casMaterial.dispose();
-    if (this.gradeTarget) this.gradeTarget.dispose();
-    this.gradeTarget = null;
-    this.gradeMaterial.dispose();
     this.neutralAoTexture.dispose();
     this.blackBloomTexture.dispose();
     this.quad.dispose();
@@ -971,6 +927,7 @@ export class SpaceRenderGraph {
     const u = this.compositeMaterial.uniforms;
     u.tSlowTimeMask.value = maskTexture;
     u.uSlowTimeMaskReady.value = maskTexture ? 1 : 0;
+    this._setCompositeDefine('SF_SLOW_TIME_MASK', !!maskTexture);
     if (this.atmosphere) {
       this.atmosphere.bindComposite(u, this.sceneTarget.depthTexture, this._atmosphereCamera, this.blackBloomTexture);
     } else {
@@ -979,31 +936,23 @@ export class SpaceRenderGraph {
       u.tNocturneDepth.value = this.blackBloomTexture;
       u.tNocturneSceneDepth.value = this.blackBloomTexture;
     }
+    this._setCompositeDefine('SF_ATMOSPHERE', u.uNocturneAtmosphere.value > 0.5);
     u.tScene.value = this.sceneTarget.texture;
     u.tAo.value = this.options.ao ? this.aoTarget.texture : this.neutralAoTexture;
     const bloomActive = this._bloomActive();
     u.tBloom0.value = bloomActive ? this.bloomTargets[0].texture : this.blackBloomTexture;
-    u.uBloomW0.value = bloomActive ? bloomChainWeights((this.bloomTargets && this.bloomTargets.length) || 0).composite : 0;
+    u.uBloomWeight.value = bloomActive
+      ? bloomChainWeights(this.bloomTargets.length).composite * this._effectiveBloomStrength() * BLOOM_PYRAMID_NORM : 0;
     u.tDistortion.value = this._distortionLive && this.distortionTarget
       ? this.distortionTarget.texture
       : this.blackBloomTexture;
     u.uDistortion.value = this._distortionLive ? 1 : 0;
-    u.uBloomStrength.value = this._effectiveBloomStrength();
     if (this.options.grain > 0.001) {
       const timeS = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
       u.uGrainFrame.value = Math.floor(timeS * POST_GRAIN_FPS);
     }
     const ok = this.quad.render(this.renderer, this.compositeMaterial, outputTarget);
     if (ok && this.drawCensus) this.drawCensus.lap(this.renderer, 'composite');
-    return ok;
-  }
-
-  /** FB-085: the photo grade — one fullscreen pass over the composite, photo mode only. */
-  _renderPhotoGrade(outputTarget) {
-    const u = this.gradeMaterial.uniforms;
-    u.tSource.value = this.gradeTarget.texture;
-    const ok = this.quad.render(this.renderer, this.gradeMaterial, outputTarget);
-    if (ok && this.drawCensus) this.drawCensus.lap(this.renderer, 'photoGrade');
     return ok;
   }
 
