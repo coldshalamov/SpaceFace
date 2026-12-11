@@ -319,7 +319,10 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
     // stamp came from the shot that knocked it loose.
     const credit = onPlayerLine || (chain && chain.rootVerb !== 'weapon_hit') ? 'full'
       : chain ? 'shot' : 'none';
-    const thrown = chain?.rootActorId === state.playerId && chain.rootVerb === 'tether_throw';
+    const held = (state.player?.tether?.active === true && state.player.tether.targetId === body.id)
+      || (state.player?.masslineImpacts?.tracking === true && state.player.masslineImpacts.massId === body.id
+        && state.player.masslineImpacts.slung !== true);
+    const thrown = !held && chain?.rootActorId === state.playerId && chain.rootVerb === 'tether_throw';
     let hit = { hullDamage: 0 };
     if (credit !== 'none') {
       const creditScale = credit === 'full' ? 1 : 0.35;

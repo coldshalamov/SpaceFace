@@ -1067,7 +1067,8 @@ export const swarmJuiceHud = {
     // DOM-less lane (the sim worker, a headless Node runtime) must never read `document`.
     if (typeof document !== 'undefined'
         && document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1') {
-      const clause = String(p.line || '').split(/[.—–:]/)[0].trim();
+      const kiln = kilnMomentLine('boss', { wave: Number.isInteger(p.wave) ? p.wave : 0 });
+      const clause = kiln || String(p.line || '').split(/[.—–:]/)[0].trim();
       this._card = null;
       this._bossMove = clause.length > 34 ? `${clause.slice(0, 33).trim()}…` : clause;
       this._bossMoveUntil = now + CARD_TTL_S;
