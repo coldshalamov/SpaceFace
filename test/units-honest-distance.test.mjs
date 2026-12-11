@@ -18,7 +18,7 @@ import {
   metresToWorldUnits,
   worldUnitsToMetres,
 } from '../src/ui/units.js';
-import { formatDistanceWU } from '../src/ui/map/mapNavContext.js';
+import { formatDistanceWU } from '../src/ui/mapAuthority.js';
 import { formatMinimapDistance, formatRadarDistance } from '../src/ui/map/tacticalMapGrammar.js';
 
 /** Read a formatted distance back as metres. Fails loudly on a bare number or an internal unit. */

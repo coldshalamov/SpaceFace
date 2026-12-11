@@ -17,7 +17,7 @@ import {
 import {
   mapParityLegendModel,
   resolveMapObjectiveTarget,
-} from '../src/ui/map/mapParityBridge.js';
+} from '../src/ui/radar.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -114,7 +114,7 @@ test('the full chart teaches the exact vocabulary and brackets the actual live o
     assert.match(entry.svg, /<svg/);
   }
 
-  const bridge = read('../src/ui/map/mapParityBridge.js');
+  const bridge = read('../src/ui/radar.js');
   assert.match(bridge, /const rootStates = new WeakMap\(\)/);
   assert.doesNotMatch(bridge, /let installed = false/,
     'one process-global installed bit would strand a remounted chart');
@@ -122,7 +122,7 @@ test('the full chart teaches the exact vocabulary and brackets the actual live o
     'parity must reach the chart marker itself, not stop at a legend');
   assert.match(bridge, /screenModule\._clickTargets/,
     'the overlay must consume the chart authority instead of reimplementing projection');
-  assert.match(bridge, /import\('\.\.\/galaxyMap\.js'\)/);
+  assert.match(bridge, /import\('\.\/galaxyMap\.js'\)/);
   // The bracket follows the chart on the one UI frame clock (uiFrameClock.js), not a private rAF.
   assert.match(bridge, /requestUiFrame\(draw\)/);
   assert.match(bridge, /visibilityOwner\.style\.display === 'none'/,
@@ -218,7 +218,6 @@ test('changed map UI obeys the repository-wide 12px text floor', () => {
   for (const path of [
     '../src/ui/radar.js',
     '../src/ui/map/tacticalMapGrammar.js',
-    '../src/ui/map/mapParityBridge.js',
   ]) {
     const source = read(path);
     const sizes = [

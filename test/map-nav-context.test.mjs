@@ -15,7 +15,7 @@ import {
   resolveMapNavContext,
   resolveMapFramingActions,
   formatDistanceWU,
-} from '../src/ui/map/mapNavContext.js';
+} from '../src/ui/mapAuthority.js';
 import { MAP_PRESET_SPAN_WU, levelForSpan } from '../src/ui/chart/chartInput.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 

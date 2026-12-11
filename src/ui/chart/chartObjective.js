@@ -19,7 +19,7 @@
 // note, front marks are the border posts where a lane crosses between holders.
 
 import { counted, pluralWord } from '../numberFormat.js';
-import { formatDistanceWU } from '../map/mapNavContext.js';
+import { formatDistanceWU } from '../mapAuthority.js';
 import { ADVENTURE_EPISODES, validateEpisode } from '../../data/adventureEpisodes.js';
 import { ADVENTURE_ARENA_SITES } from '../../data/adventureArenaSites.js';
 import { contaminationBandFor } from '../../data/alienEcology.js';

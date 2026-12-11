@@ -1,6 +1,6 @@
 // scripts/check-map-never-lost.mjs — Wave 2 Slice A/B acceptance.
 //
-// This check exists because the two pure modules (mapCamera, mapNavContext) and their unit tests
+// This check exists because the two pure modules (chartInput's camera, mapAuthority's mapNavContext) and their unit tests
 // prove MATHS, not REACHABILITY. Under AGENTS.md's wired-features contract a passing unit test is
 // explicitly not completion — the behaviour has to be reachable on the default route. So this
 // mounts the real `galaxyMapScreen`, drives its real `_draw()` through a recording canvas, and

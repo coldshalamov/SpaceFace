@@ -1,7 +1,7 @@
 # Tactical Map, Second Generation — Reviewed Implementation
 
 **Status:** implemented on PR #98 and rebuilt from current `master`.  
-**Primary code:** `src/ui/radar.js`, `src/ui/map/tacticalMapGrammar.js`, `src/ui/map/mapParityBridge.js`, `src/ui/screenManager.js`.  
+**Primary code:** `src/ui/radar.js` (including the map-parity bridge section), `src/ui/map/tacticalMapGrammar.js`, `src/ui/screenManager.js`.  
 **Regression coverage:** `test/tactical-map-second-generation.test.mjs` plus the existing radar, HUD, map, accessibility, pause, and performance gates.
 
 ## 1. Review verdict
@@ -154,7 +154,7 @@ A waypoint without a presentable local position receives an amber unresolved bra
 
 The unified chart keeps its Surveyor's Table composition and continuous local/system/galaxy zoom.
 
-`mapParityBridge.js` now supplies two parity layers:
+The parity bridge in `radar.js` now supplies two parity layers:
 
 1. a five-symbol key in the chart inspector;
 2. the same four-corner bracket around the **actual live chart objective**.

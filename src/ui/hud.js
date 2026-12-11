@@ -65,7 +65,7 @@ import { SHIPS } from '../data/ships.js';
 import { formatDistance, formatTravelReadout } from './units.js';
 import { BINDINGS, promptLabel } from './bindings.js';
 import { plottedRouteEngageTeach, episodeRingMarkers } from './chart/chartObjective.js';
-import { resolveEpisodeGoal } from './map/mapNavContext.js';
+import { resolveEpisodeGoal } from './mapAuthority.js';
 import { coreText } from './localizedCoreCopy.js';
 import { localizeText } from '../localization/sourceText.js';
 import { journeyActForBeat, journeyActLabel, journeyActStoryClosed, journeyActTrackerLabel } from '../data/journeyActs.js';

@@ -138,8 +138,6 @@
     "src/ui/map/careersReadout.js": "c72584f6dda848983b35fee611b864a925ebe2da5b54a828856165e4200fefc7",
     "src/ui/map/mapCamera.js": "7aef8bd543c102b7374d3748498e0fccd66f9082872c701bec76dc5f20cbc9cb",
     "src/ui/map/mapControlMap.js": "b286d72d26f93bbf7fbd1829ff900d102c30b48e3788c5b3feb78c598be0a793",
-    "src/ui/map/mapNavContext.js": "31d7c79c76d286c641d2cfe1ce19d2f1e17e7f2871b9f15f940d4d1ccf1d4c0d",
-    "src/ui/map/mapParityBridge.js": "897d6abd1a27571a5606ed9f6db7cd9d1a754e0697193e7138c39b33d2b5e8cf",
     "src/ui/map/mapRouteRibbon.js": "73b72794ad5e7ce60f41ce3aa73f248fc84d533dd695d4c03864c5abbc7d3e47",
     "src/ui/map/mapWorkbenchCss.js": "d2c0a87cdc4ebe36f103b1fde6f715ec4f55124d84612327e0b02c63c9a8eed6",
     "src/ui/map/routePreview.js": "68cad7fb15153dec7b7c03ce7932a4bfbe1752706a0fec03d68cbef501c574c4",

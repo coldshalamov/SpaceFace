@@ -48,12 +48,6 @@ import { ENEMY_KIND_WORD_BY_ID } from '../../data/enemies.js';
 import { isRockRecord } from '../map/rockFieldRegion.js';
 import { ChartWorldModel } from './chartWorldModel.js';
 import { ChartView } from './chartView.js';
-// The hologram's ink and its painters are shared with the chart's console (holoField.js): one system.
-import {
-  COLOR_WALL_STROKE, COLOR_WALL_FILL, COLOR_ROCK_MONOLITH_STROKE, COLOR_ROCK_MONOLITH_FILL,
-  COLOR_ROCK_AMMO_STROKE, COLOR_ROCK_AMMO_FILL, isMonolithRock, traceFootprint, drawArenaPlate,
-  drawDeterministicRockPolygon,
-} from '../map/holoField.js';
 import {
   CONTACT_JOB_PALETTE,
   TACTICAL_MAP_PALETTE,
@@ -68,6 +62,91 @@ import {
 } from '../map/tacticalMapGrammar.js';
 
 const TAU = Math.PI * 2;
+export const COLOR_WALL_STROKE = 'rgba(196, 236, 248, 0.90)';
+export const COLOR_WALL_FILL = 'rgba(116, 178, 202, 0.28)';
+export const COLOR_ROCK_MONOLITH_STROKE = 'rgba(178, 222, 240, 0.68)';
+export const COLOR_ROCK_MONOLITH_FILL = 'rgba(98, 148, 174, 0.24)';
+export const COLOR_ROCK_AMMO_STROKE = 'rgba(172, 220, 238, 0.50)';
+export const COLOR_ROCK_AMMO_FILL = 'rgba(190, 226, 240, 0.78)';
+
+export function isMonolithRock(rock) {
+  return (Number(rock.radius) || 0) >= 24 || !!(rock.data && (rock.data.isMonolith || rock.data.hiveWall));
+}
+
+/** Trace a body's collision proxy (world primitives) as hologram walls. */
+export function traceFootprint(ctx, primitives, project, scale, rotation) {
+  ctx.strokeStyle = COLOR_WALL_STROKE;
+  ctx.fillStyle = COLOR_WALL_FILL;
+  for (const shape of primitives) {
+    ctx.beginPath();
+    if (shape.kind === 'capsule') {
+      const a = project(shape.ax, shape.az);
+      const b = project(shape.bx, shape.bz);
+      const width = Math.max(2, shape.r * 2 * scale);
+      ctx.lineCap = 'round';
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.lineWidth = width + 1.4;
+      ctx.stroke();
+      ctx.lineWidth = Math.max(1, width - 0.6);
+      ctx.strokeStyle = '#183346';
+      ctx.stroke();
+      ctx.strokeStyle = COLOR_WALL_STROKE;
+      continue;
+    }
+    if (shape.kind === 'circle') {
+      const p = project(shape.x, shape.z);
+      ctx.arc(p.x, p.y, Math.max(2, shape.r * scale), 0, TAU);
+    } else {
+      const p = project(shape.x, shape.z);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate((shape.rot || 0) + rotation);
+      ctx.rect(-shape.hx * scale, -shape.hz * scale, shape.hx * 2 * scale, shape.hz * 2 * scale);
+      ctx.restore();
+    }
+    ctx.lineWidth = 1.25;
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+/** A reflective arena plate (Foundry bank plates, shutters). */
+export function drawArenaPlate(ctx, entity, at, scale, rotation) {
+  const plate = entity.data?.foundryPlate;
+  const hw = Math.max(5, (plate?.halfWidth || entity.radius || 22) * scale);
+  const hd = Math.max(1.8, (plate?.halfDepth || 6) * scale);
+  ctx.save();
+  ctx.translate(at.x, at.y);
+  ctx.rotate((Number(entity.rot) || 0) + rotation);
+  ctx.fillStyle = COLOR_WALL_FILL;
+  ctx.strokeStyle = COLOR_WALL_STROKE;
+  ctx.lineWidth = 1.65;
+  ctx.fillRect(-hw, -hd, hw * 2, hd * 2);
+  ctx.strokeRect(-hw, -hd, hw * 2, hd * 2);
+  // Reflective face highlight
+  ctx.strokeStyle = 'rgba(220, 248, 255, 0.65)';
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  ctx.moveTo(-hw + 1, -hd);
+  ctx.lineTo(hw - 1, -hd);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** A rock's own outline: the same polygon for the same id, every frame, on both maps. */
+export function drawDeterministicRockPolygon(ctx, cx, cy, r, id, sides = 6) {
+  const seed = ((Number(id) || 17) * 2654435761) >>> 0;
+  for (let i = 0; i < sides; i += 1) {
+    const a = (TAU * i) / sides + ((seed & 63) / 63) * 0.6;
+    const jitter = 0.76 + (((seed >>> ((i * 5) % 24)) & 15) / 15) * 0.34;
+    const px = cx + Math.cos(a) * r * jitter;
+    const py = cy + Math.sin(a) * r * jitter;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
 // Contacts closer than this on the scope (px) merge into one glyph. Traffic, salvage and wrecks
 // merge wider than hostiles and only number a real stack (3+), in quiet ink, so a busy harbour is a
 // few marks; a hostile pack numbers from 2 in its own colour, because the count is the threat.

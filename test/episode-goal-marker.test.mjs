@@ -4,7 +4,7 @@
 // Every case drives the LIVE producer chain, never a hand-fed goal: the shipped episode table
 // rows -> `episodeRingMarkers({state})` (the board-card seam: accepted in `missions.active`,
 // uncleared in the `missions.episodes` cleared bag) -> `episodeObjectiveSource` (hud.js) ->
-// `resolveEpisodeGoal` (mapNavContext.js) -> the painted GOAL line / the chart ribbon record.
+// `resolveEpisodeGoal` (mapAuthority.js) -> the painted GOAL line / the chart ribbon record.
 // fh2-content-first-hour-episode-take: the episode reaches `missions.active` only through the
 // live accept path — a real missions system on a real bus, the real Helios board posting, the
 // `ui:acceptMission` intent — never a hand-built active row. Clears ride the runner's real
@@ -18,7 +18,7 @@ import { missions } from '../src/systems/missions.js';
 import { fragileCargo } from '../src/systems/fragileCargo.js';
 import { ADVENTURE_EPISODES } from '../src/data/adventureEpisodes.js';
 import { episodeRingMarkers } from '../src/ui/chart/chartObjective.js';
-import { resolveEpisodeGoal } from '../src/ui/map/mapNavContext.js';
+import { resolveEpisodeGoal } from '../src/ui/mapAuthority.js';
 import { episodeObjectiveSource, objectiveMarkerLine, objectiveTravelReadout } from '../src/ui/hud.js';
 import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
 import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
@@ -177,7 +177,7 @@ test('cross-sector legs: a plotted computeRoute first leg names the hop when no 
     const source = episodeObjectiveSource(state);
     assert.ok(source);
     assert.equal(source.kind, 'episode-gate');
-    assert.equal(source.gateSectorId, CERES_BELT, 'first leg of the plotted route, read through mapNavContext');
+    assert.equal(source.gateSectorId, CERES_BELT, 'first leg of the plotted route, read through mapAuthority');
     assert.equal(source.pos, null, 'no live gate entity: honestly unpointable, never a fabricated fix');
     assert.match(source.gateLabel, /Ceres Belt/);
     // A stale route whose first leg starts elsewhere is not this sector's first hop.
