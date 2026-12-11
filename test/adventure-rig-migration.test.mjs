@@ -105,11 +105,11 @@ test('the Adventure compile reads fitted ranks through the shared compiler (live
     'no Flame rig, no burning');
 
   // With the rigs fitted on the hull, the same gun compiles whole again — and trait caps keep
-  // one system: the rig's Bounce and the fitted Bounce do not stack.
+  // one system: the rig and fitted Bounce add under the same cap.
   const rigged = { id: 1, data: { fittings: ['mod_twin_mount', 'mod_bank_shot', 'mod_piercing_core', 'mod_incendiary_payload'] } };
   const merged = compileAttackSpec({ weapon: gun, modifiers: collectAttackModifiers(state, rigged, gun) });
   assert.equal(merged.spec.emitter.rootCount, 3, 'three bolts abreast, as the Twin Mount rig threw');
-  assert.equal(merged.spec.trajectory.bounces, 1, 'rig + fitted Bounce do not double the bounce');
+  assert.equal(merged.spec.trajectory.bounces, 2, 'rig + fitted Bounce each contribute one rank');
   assert.equal(merged.spec.propagation.pierce, 1);
   assert.ok(merged.spec.payload.some((p) => p.kind === 'status' && p.statusId === 'status_burning'),
     'Flame sets the target alight');

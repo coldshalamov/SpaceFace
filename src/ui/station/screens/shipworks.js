@@ -4233,7 +4233,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const cards = document.createElement('div');
       cards.className = 'sx-rig-fit__cards';
       for (const id of swarmRankCardIds()) {
-        const rank = Math.min(swarmRankCapFor(id), Math.max(adventureFittedRank(ctx.state.player?.pilot, id), traits.get(SWARM_RANK_TRAITS[id]) || 0));
+        const rank = Math.min(swarmRankCapFor(id), (adventureFittedRank(ctx.state.player?.pilot, id) + (traits.get(SWARM_RANK_TRAITS[id]) || 0)));
         if (!rank) continue;
         const card = createFittedPilotCard(document, ctx.state, id, rank);
         if (card) cards.appendChild(card);
