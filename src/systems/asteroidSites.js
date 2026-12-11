@@ -59,6 +59,7 @@ import { buildSiteSignature } from './siteSignatureModel.js';
 import {
   buildComponents, laneCapacity, laneThroughput, storeTotal, reconcileStores, podLossChance, podTravelS,
   previewStoreReconciliation, wouldOwnComponent, storePressure, stagedCourierLoad,
+  shuttleLossChance, shuttleTravelS, shuttleReturnLoad, shuttlePositionAt,
 } from './siteLogistics.js';
 import { SECTOR_BY_ID, dangerIndex } from '../data/sectors.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
@@ -469,6 +470,101 @@ function normalizeSiteMachines(site) {
 }
 
 /**
+ * Shuttle repair (fh2-u-shuttle-drones): the reusable hull's flight record rides the same
+ * custody rules as pods. A docked fleet with no record yet (old save, or a dock installed
+ * before this shape existed) gains a docked shuttle; a site with no dock and no record stays
+ * untouched (save byte-identity). A surviving outbound flight owns `_pod` custody exactly the
+ * pod lots do; an unrecoverable flight refunds its outbound cargo to the launch buffer, and one
+ * whose intent already settled resumes on the RETURN leg instead of ever selling twice.
+ * @returns {number} outbound custody units the surviving flight owns
+ */
+function normalizeShuttleState(site) {
+  const hasDock = Array.isArray(site.machines)
+    && site.machines.some((m) => m && m.defId === 'sm_shuttle_dock');
+  const raw = isPlainObject(site.shuttle) ? site.shuttle : null;
+  if (!raw) {
+    if (hasDock) {
+      site.shuttle = {
+        status: 'docked', hullsReady: 1, launches: 0, delivered: 0, lost: 0, lastLaunchT: -1e9, flight: null,
+      };
+    } else if (site.shuttle != null) {
+      delete site.shuttle;
+    }
+    return 0;
+  }
+  const counters = {
+    launches: Math.max(0, Math.trunc(finiteNumber(raw.launches, 0))),
+    delivered: Math.max(0, Math.trunc(finiteNumber(raw.delivered, 0))),
+    lost: Math.max(0, Math.trunc(finiteNumber(raw.lost, 0))),
+    lastLaunchT: Number.isFinite(Number(raw.lastLaunchT)) ? Number(raw.lastLaunchT) : -1e9,
+  };
+  let flight = null;
+  let custody = 0;
+  const f = isPlainObject(raw.flight) ? raw.flight : null;
+  if (f && hasDock) {
+    const outboundCargo = normalizeSiteStoreMap(f.outboundCargo, { integers: true });
+    const returnCargo = normalizeSiteStoreMap(f.returnCargo, { integers: true });
+    const launchT = Number(f.launchT);
+    const arriveStationT = Number(f.arriveStationT);
+    const arriveHomeT = Number(f.arriveHomeT);
+    const intentId = typeof f.intentId === 'string' && f.intentId ? f.intentId : null;
+    const receipts = isPlainObject(site.saleReceipts) ? site.saleReceipts : {};
+    const settled = intentId ? receipts[intentId] : null;
+    const refundAndDrop = () => {
+      // No settled receipt: the goods never sold, so they return to their previous owner.
+      if (!settled && f.phase !== 'returning') refundSitePodCargo(site, outboundCargo);
+    };
+    if (!intentId || !Number.isFinite(launchT) || !Number.isFinite(arriveStationT)
+      || !Number.isFinite(arriveHomeT) || arriveStationT <= launchT || arriveHomeT < arriveStationT
+      || (f.phase !== 'returning' && !Object.keys(outboundCargo).length)) {
+      refundAndDrop();
+    } else {
+      const phase = settled || f.outboundSealed === true || f.phase === 'returning' ? 'returning' : 'outbound';
+      flight = {
+        flightId: typeof f.flightId === 'string' && f.flightId ? f.flightId : `${site.id}:shuttle:${launchT}`,
+        phase,
+        launchT,
+        arriveStationT,
+        arriveHomeT,
+        dockMachineId: typeof f.dockMachineId === 'string' && f.dockMachineId ? f.dockMachineId : null,
+        outboundCargo,
+        returnCargo,
+        returnSpentCr: Math.max(0, Math.trunc(finiteNumber(f.returnSpentCr, 0))),
+        creditedCr: Math.max(0, Math.trunc(finiteNumber(f.creditedCr, 0))),
+        stationId: typeof f.stationId === 'string' && f.stationId ? f.stationId : null,
+        stationName: typeof f.stationName === 'string' && f.stationName
+          ? f.stationName
+          : (typeof f.stationId === 'string' && f.stationId ? f.stationId : 'the freight lane'),
+        seededLost: f.seededLost === true && phase === 'outbound',
+        shotDown: f.shotDown === true,
+        outboundSealed: phase === 'returning',
+        intentId,
+        worldRecordId: typeof f.worldRecordId === 'string' && f.worldRecordId
+          ? f.worldRecordId
+          : `site:${site.id}:shuttle:${launchT}`,
+        origin: isPlainObject(f.origin) && Number.isFinite(Number(f.origin.x)) && Number.isFinite(Number(f.origin.z))
+          ? { x: Number(f.origin.x), z: Number(f.origin.z) } : { x: 0, z: 0 },
+        stationPos: isPlainObject(f.stationPos) && Number.isFinite(Number(f.stationPos.x)) && Number.isFinite(Number(f.stationPos.z))
+          ? { x: Number(f.stationPos.x), z: Number(f.stationPos.z) } : null,
+        entityId: Number.isFinite(Number(f.entityId)) ? Number(f.entityId) : null,
+      };
+      if (phase === 'outbound') custody += storeTotal(outboundCargo);
+    }
+  } else if (f && !hasDock) {
+    // The dock is gone: the lot can never launch or land, so its goods go home to the buffer.
+    refundSitePodCargo(site, normalizeSiteStoreMap(f.outboundCargo, { integers: true }));
+  }
+  const hullsReady = flight ? 0 : (raw.status === 'needs-replacement' ? 0 : 1);
+  site.shuttle = {
+    status: flight ? flight.phase : (hullsReady > 0 ? 'docked' : 'needs-replacement'),
+    hullsReady,
+    ...counters,
+    flight,
+  };
+  return custody;
+}
+
+/**
  * Custody + fleet repair (SF-273). An in-flight courier pod IS the interrupted handoff:
  * goods already left the launch buffer and live in `shipment._pod` until one seal converts them
  * into exactly one receipt. Honest saves satisfy `_pod === Σ pod cargo` exactly; the seal path
@@ -621,9 +717,13 @@ function normalizeSiteCustody(site) {
     lastLaunchT: Number.isFinite(Number(fleet.lastLaunchT)) ? Number(fleet.lastLaunchT) : -1e9,
   };
 
+  // The shuttle flight rides the same custody account: a surviving outbound shuttle owns its
+  // loaded units in `_pod` until its one seal, exactly like a pod lot.
+  const shuttleCustody = normalizeShuttleState(site);
+
   // Custody objects are created ONLY when the lot needs a home — stamping empty shipment/
   // receipt objects onto sites that never launched would break save byte-identity (A10).
-  let podCustody = 0;
+  let podCustody = shuttleCustody;
   for (const pod of inFlight) podCustody += storeTotal(pod.cargo);
   if (isPlainObject(site.shipment) || podCustody > 0) {
     const shipment = ensureShipment(site);
@@ -925,6 +1025,18 @@ export const asteroidSites = {
     this.bus.on('entity:killed', (payload = {}) => {
       this._captureRadiatorDamage(this.state.entities.get(payload.id), true);
       this._onWorldSiteSectionKilled(payload);
+      // A shuttle body killed in flight is a lost hull, whoever fired: mark its flight now
+      // (the body may leave the entity map before the next site tick) and _resolveShuttle
+      // settles the loss — cargo, ledger, replacement — from that one flag.
+      const killedId = payload.id ?? payload.entityId;
+      const sitesState = this.state && this.state.sites;
+      if (killedId != null && sitesState && Array.isArray(sitesState.order)) {
+        for (const sid of sitesState.order) {
+          const s = sitesState.byId[sid];
+          const flight = s && s.shuttle && s.shuttle.flight;
+          if (flight && flight.entityId === killedId) flight.shotDown = true;
+        }
+      }
     });
     this.bus.on('entity:destroyed', (payload = {}) => {
       if (payload.entity?.hull <= 0) this._onWorldSiteSectionKilled(payload);
@@ -1662,6 +1774,14 @@ export const asteroidSites = {
     if (defId === 'sm_cargo_port' && (site.fleet.podsReady | 0) < 1) {
       site.fleet.podsReady = 1;
       this._ledger(site, 'info', 'Starter courier berthed — the port can launch without a fabricator.');
+    }
+    if (defId === 'sm_shuttle_dock') {
+      const shuttle = this._ensureShuttle(site);
+      if (shuttle && !shuttle.flight && (shuttle.hullsReady | 0) < 1) {
+        shuttle.hullsReady = 1;
+        shuttle.status = 'docked';
+      }
+      this._ledger(site, 'info', 'Shuttle berthed — stage a full load and the dock flies it home and back.');
     }
 
     this._stampStructures(site);
@@ -3144,6 +3264,7 @@ export const asteroidSites = {
       if (!this._checkLiveness(site)) continue;
       this._tickSite(site, step, state);
       this._resolvePods(site, state);
+      this._resolveShuttle(site, state);
     }
     stepBeltEmpireSector(this, state, step);
   },
@@ -3609,6 +3730,41 @@ export const asteroidSites = {
           status.state = staged > 0 ? 'running' : (storeTotal(site.exportBuffer) > 0 ? 'staged' : 'idle');
           stagedU += staged;
           if (!workbench) this._tryLaunch(site, state, status);
+        }
+      } else if (def.id === 'sm_shuttle_dock') {
+        if (!store) { status.state = 'no-network'; status.limit = 'lane'; }
+        else if (powerRatio <= 0) { status.state = 'no-power'; status.limit = 'power'; }
+        else {
+          // Same staging contract as the cargo port, sized for one shuttle load: the dock's
+          // lane feeds the shared launch buffer and the shuttle takes a full hold from it.
+          let staged = 0;
+          let bufferRoom = Math.max(0, SITE_BALANCE.shuttleCapacity * 2 - storeTotal(site.exportBuffer));
+          for (const goodId of Object.keys(store).sort()) {
+            if (site.exportOff[goodId]) continue;
+            const reserveFloor = Math.max(0, Number(site.reserves?.[goodId]) || 0);
+            const have = Math.max(0, (Number(store[goodId]) || 0) - reserveFloor);
+            if (have <= 1e-9) continue;
+            const grant = Math.max(0, Math.min(have, laneBudget[laneKey], bufferRoom));
+            if (grant <= 1e-9) continue;
+            store[goodId] = (Number(store[goodId]) || 0) - grant;
+            if (store[goodId] <= 1e-9) delete store[goodId];
+            site.exportBuffer[goodId] = (Number(site.exportBuffer[goodId]) || 0) + grant;
+            laneBudget[laneKey] = Math.max(0, laneBudget[laneKey] - grant);
+            bufferRoom -= grant;
+            staged += grant;
+          }
+          stagedU += staged;
+          const shuttle = this._ensureShuttle(site);
+          if (!workbench) this._tryLaunchShuttle(site, state, status, m.id);
+          if (shuttle && shuttle.flight) {
+            status.state = 'running';
+            status.limit = shuttle.flight.phase === 'returning' ? 'returning' : 'outbound';
+          } else if (shuttle && (shuttle.hullsReady | 0) < 1) {
+            status.state = 'needs-shuttle';
+            status.limit = 'credits';
+          } else {
+            status.state = staged > 0 ? 'running' : (storeTotal(site.exportBuffer) > 0 ? 'staged' : 'idle');
+          }
         }
       } else if (def.id === 'sm_charge_press') {
         // Discrete press batches — a charge_puck lands on the rock's ordnance rack
@@ -4181,6 +4337,480 @@ export const asteroidSites = {
       });
     }
     fleet.inFlight = remaining;
+  },
+
+  // ------------------------------------------------------------ shuttle (reusable tier)
+  //
+  // One reusable hull berths at each Shuttle Dock. It takes the same staged export load a pod
+  // would (only bigger), flies the same lane under the same seeded loss math, SELLS outbound
+  // through the one pod seal (one intent, one receipt, freight landed at the station), buys its
+  // return load at that station with half the credited proceeds, and flies home to the site
+  // lane. A seeded intercept or a body killed in flight loses hull + whatever it carries; the
+  // dock then buys a replacement hull with credits (economy:chargeCredits) as soon as the
+  // wallet covers it. The flight record is plain site state — it survives save/load mid-lane
+  // and the visual body is re-materialized from it whenever the player is present to see it.
+
+  _ensureShuttle(site) {
+    if (!site) return null;
+    if (!isPlainObject(site.shuttle)) {
+      const hasDock = Array.isArray(site.machines)
+        && site.machines.some((m) => m && m.defId === 'sm_shuttle_dock');
+      if (!hasDock) return null;
+      site.shuttle = {
+        status: 'docked', hullsReady: 1, launches: 0, delivered: 0, lost: 0, lastLaunchT: -1e9, flight: null,
+      };
+    }
+    const shuttle = site.shuttle;
+    shuttle.hullsReady = Math.max(0, Math.trunc(finiteNumber(shuttle.hullsReady, 0)));
+    shuttle.launches = Math.max(0, Math.trunc(finiteNumber(shuttle.launches, 0)));
+    shuttle.delivered = Math.max(0, Math.trunc(finiteNumber(shuttle.delivered, 0)));
+    shuttle.lost = Math.max(0, Math.trunc(finiteNumber(shuttle.lost, 0)));
+    if (!Number.isFinite(Number(shuttle.lastLaunchT))) shuttle.lastLaunchT = -1e9;
+    if (!isPlainObject(shuttle.flight)) shuttle.flight = null;
+    return shuttle;
+  },
+
+  _shuttleStation(site) {
+    const sector = SECTOR_BY_ID.get(site.sectorId);
+    const stations = sector && Array.isArray(sector.stations) ? sector.stations : [];
+    return stations.find((st) => st && st.id === site.podDestinationId) || stations[0] || null;
+  },
+
+  _shuttleStationPos(state, station, origin, seedKey) {
+    if (station && state.entities && typeof state.entities.forEach === 'function') {
+      let found = null;
+      state.entities.forEach((ent) => {
+        if (found || !ent || ent.alive === false) return;
+        if (ent.type === 'station' && ent.data && ent.data.stationId === station.id && ent.pos) found = ent;
+      });
+      if (found) return { x: found.pos.x, z: found.pos.z };
+    }
+    const ang = ((hash32(seedKey, 'shuttle-lane') % 628) / 100);
+    const dist = SITE_BALANCE.shuttleLaneDistanceWu || 900;
+    return { x: origin.x + Math.cos(ang) * dist, z: origin.z + Math.sin(ang) * dist };
+  },
+
+  _shuttleBuyPrice(stationId, goodId) {
+    const econ = this._registry && this._registry.get ? this._registry.get('economy') : null;
+    if (stationId && econ && typeof econ.priceOf === 'function') {
+      const p = econ.priceOf(stationId, goodId, 'buy');
+      if (Number.isFinite(p) && p > 0) return p;
+    }
+    return this._salePrice(stationId, goodId);
+  },
+
+  _shuttleEntity(site, flight) {
+    const state = this.state;
+    if (!state || !state.entities || typeof state.entities.forEach !== 'function' || !flight) return null;
+    let found = null;
+    state.entities.forEach((ent) => {
+      if (found || !ent || !ent.data) return;
+      if (ent.data.kind === 'site_shuttle' && ent.data.flightId === flight.flightId
+        && ent.data.siteId === site.id) found = ent;
+    });
+    return found;
+  },
+
+  _retireShuttleEntity(site, flight) {
+    const ent = this._shuttleEntity(site, flight);
+    if (!ent) return;
+    ent.alive = false;
+    if (ent.data) ent.data.despawnAt = this.state ? this.state.simTime : 0;
+  },
+
+  _tryLaunchShuttle(site, state, portStatus, dockMachineId) {
+    const shuttle = this._ensureShuttle(site);
+    if (!shuttle) return;
+    if (shuttle.flight || (shuttle.hullsReady | 0) < 1) {
+      if (!shuttle.flight) { portStatus.state = 'needs-shuttle'; portStatus.limit = 'credits'; }
+      return;
+    }
+    const { cargo, stagedUnits, units: loaded } = stagedCourierLoad(site.exportBuffer, SITE_BALANCE.shuttleCapacity);
+    if (stagedUnits + 1e-9 < SITE_BALANCE.shuttleCapacity) return;
+    if (state.simTime - shuttle.lastLaunchT < SITE_BALANCE.shuttleLaunchCooldownS) return;
+    if (loaded <= 0) return;
+    for (const [goodId, take] of Object.entries(cargo)) {
+      site.exportBuffer[goodId] = (Number(site.exportBuffer[goodId]) || 0) - take;
+      if (site.exportBuffer[goodId] <= 1e-9) delete site.exportBuffer[goodId];
+    }
+    shuttle.launches += 1;
+    shuttle.hullsReady = 0;
+    shuttle.lastLaunchT = state.simTime;
+    const seq = shuttle.launches;
+    const sector = SECTOR_BY_ID.get(site.sectorId);
+    const danger = sector ? dangerIndex(sector) : 0.2;
+    const station = this._shuttleStation(site);
+    const empMods = getEmpireModifiers(state?.sites?.empire);
+    const weather = getActiveWeather(state?.sites?.empire, state);
+    let defenseRiskCut = empMods.podLossReduction || 0;
+    let sensorSpeedMult = 1;
+    let shieldStormImmune = false;
+    for (const defEntry of site.defenses || []) {
+      const spec = SITE_BALANCE.fieldDefenseTypes?.[defEntry?.kind];
+      if (!spec) continue;
+      if (spec.podRiskReduction) defenseRiskCut += spec.podRiskReduction;
+      if (spec.turnaroundBonus) sensorSpeedMult *= Math.max(0.5, 1 - spec.turnaroundBonus);
+      if (spec.stormImmune) shieldStormImmune = true;
+    }
+    for (const drone of site.drones || []) {
+      const dSpec = BELT_DRONE_TYPES[drone?.kind];
+      if (!dSpec) continue;
+      if (dSpec.podRiskReduction) defenseRiskCut += dSpec.podRiskReduction;
+      if (dSpec.podSpeedBonus) sensorSpeedMult *= Math.max(0.5, 1 - dSpec.podSpeedBonus);
+    }
+    // Seeded at launch, revealed on the lane — the pod draw with a shuttle-namespaced key.
+    const roll = drawSeeded(state.sites.meta, 'rngSeed', hash32(state.meta && state.meta.seed || 1, site.id, 'shuttle', seq));
+    const weatherRisk = shieldStormImmune ? 0 : (Number(weather?.podRiskDelta) || 0);
+    const seededLost = roll < Math.max(0, shuttleLossChance(danger) + weatherRisk - defenseRiskCut);
+    const travel = shuttleTravelS(danger) * sensorSpeedMult;
+    const rock = state.entities && typeof state.entities.get === 'function' ? state.entities.get(site.asteroidId) : null;
+    const origin = rock && rock.pos && Number.isFinite(rock.pos.x) && Number.isFinite(rock.pos.z)
+      ? { x: rock.pos.x, z: rock.pos.z }
+      : (site.anchor && Number.isFinite(site.anchor.x) && Number.isFinite(site.anchor.z)
+        ? { x: site.anchor.x, z: site.anchor.z } : { x: 0, z: 0 });
+    const intentId = `site-shuttle:${site.id}:${seq}`;
+    ensureShipment(site);
+    addToShipment(site, '_pod', loaded, 9999);
+    const flight = {
+      flightId: `${site.id}:shuttle:${seq}`,
+      phase: 'outbound',
+      launchT: state.simTime,
+      arriveStationT: state.simTime + travel,
+      arriveHomeT: state.simTime + travel * 2,
+      dockMachineId: dockMachineId || null,
+      outboundCargo: cargo,
+      returnCargo: {},
+      returnSpentCr: 0,
+      creditedCr: 0,
+      stationId: station ? station.id : null,
+      stationName: station ? station.name : 'the freight lane',
+      seededLost,
+      shotDown: false,
+      outboundSealed: false,
+      intentId,
+      worldRecordId: `site:${site.id}:shuttle:${seq}`,
+      origin,
+      stationPos: this._shuttleStationPos(state, station, origin, `${site.id}:${seq}`),
+      entityId: null,
+    };
+    shuttle.flight = flight;
+    shuttle.status = 'outbound';
+    this._ledger(site, 'info', `Shuttle away — ${loaded}u for ${flight.stationName}, flying home again after.`);
+    this.bus.emit('site:shuttleLaunched', {
+      siteId: site.id,
+      asteroidId: site.asteroidId,
+      sectorId: site.sectorId,
+      cargoUnits: loaded,
+      cargo,
+      destinationStationId: flight.stationId,
+      arriveT: flight.arriveStationT,
+      arriveHomeT: flight.arriveHomeT,
+      intentId,
+      worldRecordId: flight.worldRecordId,
+      shuttle: true,
+    });
+    // The courier launch voice/labels already describe this lane; the shuttle flag rides along.
+    this.bus.emit('site:courierLaunched', {
+      siteId: site.id,
+      asteroidId: site.asteroidId,
+      sectorId: site.sectorId,
+      cargoUnits: loaded,
+      destinationStationId: flight.stationId,
+      arriveT: flight.arriveStationT,
+      intentId,
+      worldRecordId: flight.worldRecordId,
+      shuttle: true,
+    });
+    this._updateShuttleVisual(site, state);
+  },
+
+  /** Seal a lost outbound lot exactly once; on a failed seal the goods refund to the buffer. */
+  _sealShuttleLoss(site, flight) {
+    const podLike = {
+      launchT: flight.launchT,
+      arriveT: flight.arriveStationT,
+      cargo: flight.outboundCargo,
+      lost: true,
+      stationId: flight.stationId,
+      stationName: flight.stationName,
+      intentId: flight.intentId,
+      worldRecordId: flight.worldRecordId,
+    };
+    const sealed = this._sealPodOutcome(site, podLike);
+    if (!sealed || sealed.ok !== true || !isPlainObject(sealed.receipt)) {
+      const returned = refundSitePodCargo(site, flight.outboundCargo);
+      takeFromShipment(site, '_pod', storeTotal(flight.outboundCargo));
+      this._ledger(site, 'warn', `Shuttle handoff could not settle — ${returned}u returned to the launch buffer.`);
+      return false;
+    }
+    return true;
+  },
+
+  _loseShuttle(site, state, flight, how) {
+    const shuttle = this._ensureShuttle(site);
+    if (!shuttle || shuttle.flight !== flight) return;
+    const outbound = flight.phase !== 'returning' && !flight.outboundSealed;
+    if (outbound) this._sealShuttleLoss(site, flight);
+    this._retireShuttleEntity(site, flight);
+    shuttle.flight = null;
+    shuttle.hullsReady = 0;
+    shuttle.status = 'needs-replacement';
+    shuttle.lost += 1;
+    const lostCargo = outbound ? flight.outboundCargo : flight.returnCargo;
+    const lostU = storeTotal(lostCargo);
+    const where = how === 'shotDown'
+      ? `Shuttle shot down on the lane — ${lostU}u gone with the hull. The dock needs a replacement.`
+      : `Shuttle lost en route to ${flight.stationName} — ${lostU}u of cargo gone with the hull. The dock needs a replacement.`;
+    this._ledger(site, 'bad', where);
+    this.bus.emit('site:shuttleLost', {
+      siteId: site.id,
+      stationId: flight.stationId,
+      cargo: lostCargo,
+      shotDown: how === 'shotDown',
+      intentId: flight.intentId,
+      worldRecordId: flight.worldRecordId,
+    });
+    this.bus.emit('site:courierLost', {
+      siteId: site.id,
+      cargo: lostCargo,
+      stationId: flight.stationId,
+      intentId: flight.intentId,
+      worldRecordId: flight.worldRecordId,
+      shuttle: true,
+    });
+    this._tryReplaceShuttle(site, state);
+  },
+
+  /**
+   * Buy the replacement hull at the dock. The wallet is the economy's to write: we only emit
+   * the charge intent, and only once the readable balance covers the hull — a dock with no
+   * affordable replacement waits in `needs-replacement` instead of minting a free shuttle.
+   */
+  _tryReplaceShuttle(site, state) {
+    const shuttle = this._ensureShuttle(site);
+    if (!shuttle || shuttle.flight || (shuttle.hullsReady | 0) >= 1) return false;
+    const cost = Math.max(0, Math.trunc(Number(SITE_BALANCE.shuttleReplacementCostCr) || 0));
+    const credits = Number(state && state.player && state.player.credits);
+    if (!Number.isFinite(credits) || credits < cost) return false;
+    if (cost > 0) this.bus.emit('economy:chargeCredits', { amount: cost, reason: 'site:shuttleReplacement' });
+    shuttle.hullsReady = 1;
+    shuttle.status = 'docked';
+    this._ledger(site, 'good', `Replacement shuttle bought at the dock — ${cost} cr.`);
+    this.bus.emit('site:shuttleReplaced', { siteId: site.id, costCr: cost });
+    return true;
+  },
+
+  /** Public intent for the site drawer / tests: buy the dock's replacement hull if affordable. */
+  buyReplacementShuttle(siteId) {
+    const site = this.getSite(siteId);
+    if (!site) return { ok: false, reason: 'no-site' };
+    const shuttle = this._ensureShuttle(site);
+    if (!shuttle) return { ok: false, reason: 'no-dock' };
+    if (shuttle.flight || (shuttle.hullsReady | 0) >= 1) return { ok: false, reason: 'hull-present' };
+    if (!this._tryReplaceShuttle(site, this.state)) return { ok: false, reason: 'credits' };
+    return { ok: true, costCr: SITE_BALANCE.shuttleReplacementCostCr };
+  },
+
+  _resolveShuttle(site, state) {
+    const shuttle = site && isPlainObject(site.shuttle) ? site.shuttle : null;
+    if (!shuttle) return;
+    const flight = shuttle.flight;
+    if (!flight || !isPlainObject(flight)) {
+      this._tryReplaceShuttle(site, state);
+      return;
+    }
+    const now = state.simTime;
+    // Shot down in flight: the kill flag (entity:killed) or a body found dead under us.
+    if (flight.shotDown !== true) {
+      const ent = this._shuttleEntity(site, flight);
+      const hp = ent ? Number(ent.hp) : NaN;
+      if (ent && (ent.alive === false || (Number.isFinite(hp) && hp <= 0))) flight.shotDown = true;
+    }
+    if (flight.shotDown === true) {
+      this._loseShuttle(site, state, flight, 'shotDown');
+      return;
+    }
+    if (flight.phase === 'outbound' && now >= flight.arriveStationT) {
+      if (flight.seededLost) {
+        this._loseShuttle(site, state, flight, 'seeded');
+        return;
+      }
+      const podLike = {
+        launchT: flight.launchT,
+        arriveT: flight.arriveStationT,
+        cargo: flight.outboundCargo,
+        lost: false,
+        stationId: flight.stationId,
+        stationName: flight.stationName,
+        intentId: flight.intentId,
+        worldRecordId: flight.worldRecordId,
+      };
+      const sealed = this._sealPodOutcome(site, podLike);
+      if (!sealed || sealed.ok !== true || !isPlainObject(sealed.receipt)) {
+        const returned = refundSitePodCargo(site, flight.outboundCargo);
+        takeFromShipment(site, '_pod', storeTotal(flight.outboundCargo));
+        this._retireShuttleEntity(site, flight);
+        shuttle.flight = null;
+        shuttle.hullsReady = 1;
+        shuttle.status = 'docked';
+        this._ledger(site, 'warn', `Shuttle handoff could not settle — ${returned}u returned to the launch buffer.`);
+        return;
+      }
+      const credited = Number.isFinite(sealed.receipt.credited) ? sealed.receipt.credited : 0;
+      const units = Number.isFinite(sealed.receipt.quantity) ? sealed.receipt.quantity : storeTotal(flight.outboundCargo);
+      flight.creditedCr = credited;
+      flight.outboundSealed = true;
+      if (sealed.duplicate) {
+        flight.returnCargo = isPlainObject(flight.returnCargo) ? flight.returnCargo : {};
+      } else {
+        let budget = Math.floor(Math.max(0, credited) * (Number(SITE_BALANCE.shuttleReturnBudgetShare) || 0));
+        const goods = (SITE_BALANCE.shuttleReturnGoods || []).map((goodId) => ({
+          id: goodId,
+          price: this._shuttleBuyPrice(flight.stationId, goodId),
+        }));
+        // A paying sale always brings the cheapest basket unit home: a cheap ore load's half
+        // share cannot cover an import's price, and an empty return would break the lane's
+        // promise. The unit is still charged to the wallet below, so the ledger balances.
+        if (credited > 0 && goods.length) {
+          const cheapest = Math.min(...goods.map((g) => g.price));
+          if (budget < cheapest) budget = cheapest;
+        }
+        const load = shuttleReturnLoad({ budgetCr: budget, capacity: storeTotal(flight.outboundCargo), goods });
+        flight.returnCargo = load.cargo;
+        flight.returnSpentCr = load.spentCr;
+        if (load.spentCr > 0) {
+          this.bus.emit('economy:chargeCredits', { amount: load.spentCr, reason: 'site:shuttleReturn' });
+        }
+      }
+      flight.phase = 'returning';
+      shuttle.status = 'returning';
+      const returnU = storeTotal(flight.returnCargo);
+      this._ledger(site, 'good',
+        `Shuttle delivered ${units}u to ${flight.stationName} — ${credited} cr banked, ${returnU}u of return goods aboard.`);
+      this.bus.emit('site:shuttleDelivered', {
+        siteId: site.id,
+        stationId: flight.stationId,
+        units,
+        creditedCr: credited,
+        returnUnits: returnU,
+        returnSpentCr: flight.returnSpentCr || 0,
+        intentId: flight.intentId,
+        worldRecordId: flight.worldRecordId,
+      });
+      this.bus.emit('site:courierDelivered', {
+        siteId: site.id,
+        stationId: flight.stationId,
+        units,
+        grossCr: sealed.receipt.realisedTotal || 0,
+        creditedCr: credited,
+        operatingCost: sealed.receipt.operatingCost || 0,
+        loss: 0,
+        receipt: sealed.receipt,
+        shuttle: true,
+      });
+    }
+    if (shuttle.flight && flight.phase === 'returning' && now >= flight.arriveHomeT) {
+      const returnCargo = isPlainObject(flight.returnCargo) ? flight.returnCargo : {};
+      const returnU = storeTotal(returnCargo);
+      const rt = this._rt && this._rt.get(site.id);
+      const laneStore = rt && Array.isArray(rt.laneComps) && rt.laneComps[0] && rt.stores
+        ? rt.stores[rt.laneComps[0].key] : null;
+      if (laneStore) {
+        for (const [goodId, qty] of Object.entries(returnCargo)) {
+          laneStore[goodId] = (Number(laneStore[goodId]) || 0) + qty;
+        }
+      } else if (returnU > 0) {
+        refundSitePodCargo(site, returnCargo);
+      }
+      this._retireShuttleEntity(site, flight);
+      shuttle.flight = null;
+      shuttle.hullsReady = 1;
+      shuttle.status = 'docked';
+      shuttle.delivered += 1;
+      this._ledger(site, 'good', `Shuttle home — ${returnU}u of station goods landed on the lane.`);
+      this.bus.emit('site:shuttleReturned', {
+        siteId: site.id,
+        stationId: flight.stationId,
+        returnUnits: returnU,
+        creditedCr: flight.creditedCr || 0,
+        returnSpentCr: flight.returnSpentCr || 0,
+        intentId: flight.intentId,
+        worldRecordId: flight.worldRecordId,
+      });
+      return;
+    }
+    this._updateShuttleVisual(site, state);
+  },
+
+  /**
+   * The shuttle's visible body: a real drone entity (bigger hull than a pod, shuttle traffic
+   * silhouette) held on the straight lane between the rock and the station by
+   * shuttlePositionAt. Spawned whenever the player is present mid-flight — including the
+   * first tick after a save/load — and driven by sim time alone, so the economics above
+   * resolve identically whether or not anyone is watching.
+   */
+  _updateShuttleVisual(site, state) {
+    const shuttle = site && site.shuttle;
+    const flight = shuttle && shuttle.flight;
+    if (!flight) return;
+    if (!state.world || state.world.currentSectorId !== site.sectorId) return;
+    const spawnEntity = this.ctx && this.ctx.helpers && this.ctx.helpers.spawnEntity;
+    const rock = state.entities && typeof state.entities.get === 'function' ? state.entities.get(site.asteroidId) : null;
+    if (!rock || !rock.pos || typeof spawnEntity !== 'function') return;
+    const from = { x: rock.pos.x, z: rock.pos.z };
+    const station = this._shuttleStation(site);
+    const to = (station ? this._shuttleStationPos(state, station, from, flight.flightId) : null) || flight.stationPos || from;
+    const pos = shuttlePositionAt(flight, state.simTime, from, to);
+    const outbound = pos.phase !== 'returning';
+    const tx = outbound ? to.x : from.x;
+    const tz = outbound ? to.z : from.z;
+    const dx = tx - pos.x;
+    const dz = tz - pos.z;
+    const distLeft = Math.hypot(dx, dz) || 1;
+    const span = outbound
+      ? Math.max(1, flight.arriveStationT - flight.launchT)
+      : Math.max(1, flight.arriveHomeT - flight.arriveStationT);
+    const laneDist = Math.hypot(to.x - from.x, to.z - from.z) || 1;
+    const speed = laneDist / span;
+    const heading = Math.atan2(dz / distLeft, dx / distLeft);
+    let ent = this._shuttleEntity(site, flight);
+    if (!ent || ent.alive === false) {
+      ent = spawnEntity({
+        type: 'drone',
+        team: 0,
+        factionId: 'faction_player',
+        pos: { x: pos.x, z: pos.z },
+        rot: heading,
+        vel: { x: Math.cos(heading) * speed, z: Math.sin(heading) * speed },
+        radius: 5,
+        mass: 14,
+        collides: true,
+        hp: 40,
+        maxHp: 40,
+        drag: 0,
+        maxSpeed: Math.max(speed, 90),
+        data: {
+          kind: 'site_shuttle',
+          trafficRole: 'shuttle',
+          siteId: site.id,
+          sectorId: site.sectorId,
+          homeSectorId: site.sectorId,
+          flightId: flight.flightId,
+          intentId: flight.intentId,
+          worldRecordId: flight.worldRecordId,
+          despawnAt: flight.arriveHomeT + 5,
+        },
+      });
+      if (ent) flight.entityId = ent.id;
+      return;
+    }
+    if (!ent.pos) ent.pos = { x: pos.x, z: pos.z };
+    ent.pos.x = pos.x;
+    ent.pos.z = pos.z;
+    if (!ent.vel) ent.vel = { x: 0, z: 0 };
+    ent.vel.x = Math.cos(heading) * speed;
+    ent.vel.z = Math.sin(heading) * speed;
+    ent.rot = heading;
   },
 
   _sealPodOutcome(site, pod) {

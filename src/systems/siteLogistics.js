@@ -292,6 +292,83 @@ export function podTravelS(dangerIndex, balance = SITE_BALANCE) {
   return balance.podTravelSBase + danger * balance.podTravelSPerDanger;
 }
 
+// ---------------------------------------------------------------------------
+// Reusable shuttle (fh2-u-shuttle-drones)
+// ---------------------------------------------------------------------------
+
+/** Seeded loss chance for a shuttle launch — the SAME formula as pods, by design. */
+export function shuttleLossChance(dangerIndex, balance = SITE_BALANCE) {
+  return podLossChance(dangerIndex, balance);
+}
+
+/** One-way travel time for a shuttle (s): the pod lane time at the shuttle factor. */
+export function shuttleTravelS(dangerIndex, balance = SITE_BALANCE) {
+  const factor = Number.isFinite(balance.shuttleTravelFactor) ? balance.shuttleTravelFactor : 0.8;
+  return podTravelS(dangerIndex, balance) * Math.max(0.05, factor);
+}
+
+/**
+ * Buy the shuttle's return load at the destination station: spend up to `budgetCr` round-robin
+ * across `goods` ([{id, price}]) until the hold (`capacity` units) is full or nothing affordable
+ * remains. Deterministic in input order; never spends more than the budget, never mints units
+ * past capacity. `spentCr` is what the caller charges the wallet via economy:chargeCredits.
+ */
+export function shuttleReturnLoad({ budgetCr = 0, capacity = SITE_BALANCE.shuttleCapacity, goods = [] } = {}) {
+  const budget = Math.max(0, Math.floor(Number(budgetCr) || 0));
+  const cap = Math.max(0, Math.trunc(Number(capacity) || 0));
+  const priced = (Array.isArray(goods) ? goods : [])
+    .filter((g) => g && typeof g.id === 'string' && g.id && Number.isFinite(Number(g.price)) && Number(g.price) > 0)
+    .map((g) => ({ id: g.id, price: Math.max(1, Math.round(Number(g.price))) }));
+  const cargo = {};
+  let units = 0;
+  let spentCr = 0;
+  // Round-robin keeps a mixed basket (electronics + controllers + metals) instead of
+  // emptying the whole budget on the first affordable good.
+  let progressed = true;
+  while (units < cap && progressed) {
+    progressed = false;
+    for (const g of priced) {
+      if (units >= cap) break;
+      if (spentCr + g.price > budget) continue;
+      cargo[g.id] = (cargo[g.id] || 0) + 1;
+      units += 1;
+      spentCr += g.price;
+      progressed = true;
+    }
+  }
+  return { cargo, units, spentCr };
+}
+
+/**
+ * Where a shuttle flight is at `now` on the straight lane from `from` (the dock rock)
+ * to `to` (the station): outbound interpolates launchT→arriveStationT, returning
+ * interpolates arriveStationT→arriveHomeT in reverse. Pure and NaN-safe — a corrupt
+ * span pins the body to the nearer endpoint instead of poisoning the position.
+ * @returns {{ x:number, z:number, t:number, phase:string }}
+ */
+export function shuttlePositionAt(flight, now, from, to) {
+  const a = { x: Number(from?.x) || 0, z: Number(from?.z) || 0 };
+  const b = { x: Number(to?.x) || 0, z: Number(to?.z) || 0 };
+  const tNow = Number(now);
+  const launchT = Number(flight?.launchT);
+  const arriveStationT = Number(flight?.arriveStationT);
+  const arriveHomeT = Number(flight?.arriveHomeT);
+  if (!Number.isFinite(tNow) || !Number.isFinite(launchT) || !Number.isFinite(arriveStationT) || !Number.isFinite(arriveHomeT)) {
+    return { x: a.x, z: a.z, t: 0, phase: 'outbound' };
+  }
+  if (tNow < arriveStationT) {
+    const span = arriveStationT - launchT;
+    const t = span > 0 ? Math.max(0, Math.min(1, (tNow - launchT) / span)) : 0;
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, t, phase: 'outbound' };
+  }
+  if (tNow < arriveHomeT) {
+    const span = arriveHomeT - arriveStationT;
+    const t = span > 0 ? Math.max(0, Math.min(1, (tNow - arriveStationT) / span)) : 1;
+    return { x: b.x + (a.x - b.x) * t, z: b.z + (a.z - b.z) * t, t, phase: 'returning' };
+  }
+  return { x: a.x, z: a.z, t: 1, phase: 'arrivedHome' };
+}
+
 /**
  * Fleet report math (brief §6): how many pods/min the export stream needs, and the sentence-ready
  * comparison against what the fabricator is actually delivering.

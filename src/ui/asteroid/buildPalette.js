@@ -110,6 +110,15 @@ export const PALETTE_GLYPHS = {
     + '<rect x="16.7" y="13.4" width="1.8" height="5.4" rx="0.8"/>'
     + PLINTH,
   ),
+  // Shuttle berth: clamp arms either side of a berthed drone hull on its pad.
+  sm_shuttle_dock: svg(
+    '<path d="M10.2 3.4h3.6l1.6 4.2H8.6z"/>'
+    + '<path d="M8.6 7.6h6.8l1.1 3.2H7.5z"/>'
+    + '<rect x="5.2" y="5.4" width="2" height="6.4" rx="0.8"/>'
+    + '<rect x="16.8" y="5.4" width="2" height="6.4" rx="0.8"/>'
+    + '<path d="M7 12.4h10l1.4 4.4H5.6z"/>'
+    + PLINTH,
+  ),
   // Press frame: crosshead over twin uprights, ram with a shaped tip, one charge blank on the bed.
   sm_charge_press: svg(
     '<rect x="4.4" y="2.6" width="15.2" height="2.2" rx="0.9"/>'

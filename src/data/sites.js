@@ -161,6 +161,18 @@ export const SITE_MACHINES = [
     installS: 8,
   },
   {
+    id: 'sm_shuttle_dock',
+    name: 'Shuttle Dock',
+    short: 'Shuttle',
+    verb: 'route',
+    desc: 'Berths one reusable shuttle drone. It carries a full export load to the station, sells it, buys return goods with half the proceeds and flies the lane home — escort it, intercept it, or lose it and pay for a replacement hull at the dock.',
+    power: -6,
+    usesGeology: false,
+    storeBonus: 60,
+    cost: { cmdty_regocrete: 5, cmdty_control_unit: 1, cmdty_refined_metals: 2, cmdty_electronics: 1 },
+    installS: 9,
+  },
+  {
     id: 'sm_charge_press',
     name: 'Charge Press',
     short: 'Press',
@@ -433,6 +445,15 @@ export const SITE_BALANCE = {
   podSalvageMult: 0.92,      // destination pays slightly under spot for pod-freight
   defaultPodTarget: 4,
   maxPodTarget: 24,
+  // Reusable shuttle tier (fh2-u-shuttle-drones): one hull berths at a Shuttle Dock, flies a
+  // round trip on the same lane/loss math as pods, and returns bought goods to the site lane.
+  shuttleCapacity: 24,         // units of cargo per outbound launch (2 pod loads)
+  shuttleLaunchCooldownS: 20,
+  shuttleTravelFactor: 0.8,    // × podTravelS — a crewed drone flies the lane faster than a pod
+  shuttleReturnBudgetShare: 0.5, // share of credited sale proceeds spent on return goods
+  shuttleReturnGoods: ['cmdty_electronics', 'cmdty_control_unit', 'cmdty_refined_metals'],
+  shuttleReplacementCostCr: 1500, // a lost hull is replaced at the dock, charged to the wallet
+  shuttleLaneDistanceWu: 900,  // fallback lane length when no station body is live to aim at
   // Production cadence (s of simTime between site production steps).
   tickS: 1,
   autoDrillBiteS: 8,      // powered seconds per auto-bore bite
