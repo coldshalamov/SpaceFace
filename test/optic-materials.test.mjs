@@ -10,7 +10,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createVisualFactory } from '../src/render/visualFactory.js';
-import { createAsteroidMotionTracker } from '../src/render/asteroidMotionPresentation.js';
+import { createAsteroidMotionTracker } from './helpers/asteroidMotionHarness.mjs';
 import { preloadRockSurfaceLibrary } from '../src/render/rockSurfaceLibrary.js';
 import {
   OPTIC_DETAILS_USERDATA_KEY,

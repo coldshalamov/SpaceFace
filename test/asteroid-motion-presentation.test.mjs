@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAsteroidMotionTracker, resolveAsteroidSizeFactor } from '../src/render/asteroidMotionPresentation.js';
+import { resolveAsteroidSizeFactor } from '../src/render/asteroidMotionPresentation.js';
+import { createAsteroidMotionTracker } from './helpers/asteroidMotionHarness.mjs';
 
 function createMockAsteroidMesh() {
   const body = {

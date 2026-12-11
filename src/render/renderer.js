@@ -305,6 +305,7 @@ import {
   resolveAsteroidInstanceEntityId,
   translateAsteroidInstancePool,
   syncAsteroidInstancePool,
+  submitAsteroidPose,
   collectAsteroidInstancePoolLeafResources,
   warmAsteroidInstanceKeys,
   warmAsteroidInstanceVariants,
@@ -29871,11 +29872,11 @@ export const render = {
           } else if (typeName === 'projectile') {
             globalProjectileMotion.updateProjectileMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
           } else if (typeName === 'asteroid') {
-            // instancePool lets adopted InstancedMesh leaves dirty the pool when the tumble
-            // writes their transforms — otherwise a still camera keeps serving the stale matrix.
+            // Sample once; the pool composes the pose for both instanced and source-leaf draws.
             if (machineAwake) {
               _worldSiteA11y.instancePool = this._asteroidInstancePool;
-              globalAsteroidMotion.updateAsteroidMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
+              const pose = globalAsteroidMotion.updateAsteroidMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
+              if (pose) submitAsteroidPose(this._asteroidInstancePool, pose.body, pose);
             }
           } else if (typeName === 'pickup') {
             const playerEntity = framePlayer;

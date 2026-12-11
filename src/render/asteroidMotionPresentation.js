@@ -26,7 +26,8 @@
 import * as THREE from 'three';
 import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
 
-import { invalidateAsteroidInstancePool, registerAsteroidBaseLeaf, releaseAsteroidInstancesForEntity } from './instanceLayer/instanceLayer.js';
+import { registerAsteroidBaseLeaf, releaseAsteroidInstancesForEntity } from './instanceLayer/instanceLayer.js';
+import { createPoseOffsetRecord, releasePoseOffset } from './instanceLayer/poseOffsets.js';
 import { syncOpticCellSkin } from './opticCellPresentation.js';
 
 function hashId(id) {
@@ -272,7 +273,7 @@ function ensureVeinRig(rec, mesh, entity) {
   return rig;
 }
 
-function syncVeinRig(rec, mesh, body, entity, simTime) {
+function syncVeinRig(rec, mesh, pose, entity, simTime) {
   const rig = rec.veinRig;
   if (!rig) return;
   const open = rec.fracture;
@@ -282,9 +283,9 @@ function syncVeinRig(rec, mesh, body, entity, simTime) {
   }
   rig.visible = true;
   // The rig shadows the body's own tumble/jitter/swell so cracks stay welded to the skin.
-  if (body.rotation) rig.rotation.set(body.rotation.x, body.rotation.y, body.rotation.z);
-  if (body.position) rig.position.set(body.position.x, body.position.y || 0, body.position.z);
-  if (body.scale) rig.scale.copy(body.scale);
+  rig.rotation.set(pose.rx, pose.ry, pose.rz);
+  rig.position.set(pose.x, pose.y, pose.z);
+  if (pose.scaleValid) rig.scale.set(pose.sx, pose.sy, pose.sz);
   const pattern = resolveVeinFracturePattern(entity.id, open, veinScratchForRig);
   const veins = rig.children;
   for (let i = 0; i < veins.length; i++) {
@@ -359,6 +360,8 @@ export function createAsteroidMotionTracker() {
         pz: 0,
         radius: 16,
         scaleBodyRef: null,
+        poseBody: null,
+        pose: createPoseOffsetRecord(),
         baseScaleX: 1,
         baseScaleY: 1,
         baseScaleZ: 1,
@@ -547,6 +550,10 @@ export function createAsteroidMotionTracker() {
     }
     busSubscribers = [];
     resolveImpactEntity = null;
+    for (const rec of asteroidStates.values()) {
+      dropBoundaryIndex(rec);
+      dropPoseBody(rec);
+    }
     asteroidStates.clear();
     currentMinedTargetId = null;
   }
@@ -704,25 +711,24 @@ export function createAsteroidMotionTracker() {
     }
     const shoveScale = reducedMotion ? 0.3 : 1;
 
-    // Apply rotation and jitter to the main asteroid body mesh
-    // Asteroid mesh is child 0 or userData.asteroidInstanceBody
+    // The pool composes this pose onto the asteroid body at submission.
     const body = (mesh.userData && mesh.userData.asteroidInstanceBody)
       || (mesh.children && mesh.children[0])
       || mesh;
 
-    body.rotation.x = rec.rotX + wobbleOffsetX;
-    body.rotation.y = rec.rotY;
-    body.rotation.z = rec.rotZ + wobbleOffsetZ;
-
-    body.position.x = jitterX + rec.shoveX * shoveScale;
-    body.position.z = jitterZ + rec.shoveZ * shoveScale;
-
-    // A body adopted into the pooled InstancedMesh only republishes leaf.matrixWorld while the
-    // pool is dirty; with a still camera and clean records the submission fast-path skips the
-    // publish and the tumble freezes mid-frame. Any write to an adopted leaf dirties the pool.
-    if (body.userData && body.userData.asteroidInstanceAdopted === true) {
-      invalidateAsteroidInstancePool(options.instancePool);
+    if (rec.poseBody !== body) {
+      releasePoseOffset(rec.poseBody, rec.pose);
+      rec.poseBody = body;
     }
+    const pose = rec.pose;
+    pose.body = body;
+    pose.rx = rec.rotX + wobbleOffsetX;
+    pose.ry = rec.rotY;
+    pose.rz = rec.rotZ + wobbleOffsetZ;
+    pose.x = jitterX + rec.shoveX * shoveScale;
+    pose.y = body.position?.y || 0;
+    pose.z = jitterZ + rec.shoveZ * shoveScale;
+    pose.scaleValid = !!(body.scale && typeof body.scale.set === 'function');
 
     // 5. Crack-axis strain swell. Materials are shared/instanced, so the fracture reads through
     //    transforms only: a ≤2.5% ellipsoid swell along the deterministic vein axis plus a slow
@@ -747,13 +753,13 @@ export function createAsteroidMotionTracker() {
         const sa = Math.sin(pattern.axisAngle);
         const along = 1 + s;
         const across = 1 - s * 0.4;
-        body.scale.set(
-          rec.baseScaleX * (along * ca * ca + across * sa * sa) * scaleMul,
-          rec.baseScaleY * scaleMul,
-          rec.baseScaleZ * (along * sa * sa + across * ca * ca) * scaleMul,
-        );
+        pose.sx = rec.baseScaleX * (along * ca * ca + across * sa * sa) * scaleMul;
+        pose.sy = rec.baseScaleY * scaleMul;
+        pose.sz = rec.baseScaleZ * (along * sa * sa + across * ca * ca) * scaleMul;
       } else {
-        body.scale.set(rec.baseScaleX * scaleMul, rec.baseScaleY * scaleMul, rec.baseScaleZ * scaleMul);
+        pose.sx = rec.baseScaleX * scaleMul;
+        pose.sy = rec.baseScaleY * scaleMul;
+        pose.sz = rec.baseScaleZ * scaleMul;
       }
     }
 
@@ -764,19 +770,27 @@ export function createAsteroidMotionTracker() {
       // ore is gone — waiting until 40% left the beam with nothing to look at.
       if (rec.fracture > 0.18) {
         ensureVeinRig(rec, mesh, entity);
-        syncVeinRig(rec, mesh, body, entity, simTime);
+        syncVeinRig(rec, mesh, pose, entity, simTime);
       } else if (rec.veinRig && rec.veinRig.visible) {
         rec.veinRig.visible = false;
       }
     }
+    return pose;
   }
 
   // The asteroid survives its boundary: keep the tumble/motion state but release the
   // Object3D references (body + vein rig) so an evicted or disposed mesh tree can retire.
+  function dropPoseBody(rec) {
+    releasePoseOffset(rec.poseBody, rec.pose);
+    rec.poseBody = null;
+    rec.pose.body = null;
+  }
+
   function releaseEntityMesh(asteroidId) {
     const rec = asteroidStates.get(asteroidId);
     if (!rec) return;
     dropBoundaryIndex(rec);
+    dropPoseBody(rec);
     rec.veinRig = null;
     rec.scaleBodyRef = null;
   }
@@ -788,6 +802,7 @@ export function createAsteroidMotionTracker() {
     const rec = boundaryIndex.get(mesh);
     if (rec) {
       dropBoundaryIndex(rec);
+      dropPoseBody(rec);
       rec.veinRig = null;
       rec.scaleBodyRef = null;
     }
@@ -801,6 +816,7 @@ export function createAsteroidMotionTracker() {
       const rec = boundaryIndex.get(mesh);
       if (rec) {
         dropBoundaryIndex(rec);
+        dropPoseBody(rec);
         rec.veinRig = null;
         rec.scaleBodyRef = null;
       }
@@ -811,7 +827,9 @@ export function createAsteroidMotionTracker() {
     if (!activeEntityIds || typeof activeEntityIds.has !== 'function') return;
     for (const id of asteroidStates.keys()) {
       if (!activeEntityIds.has(id)) {
-        dropBoundaryIndex(asteroidStates.get(id));
+        const rec = asteroidStates.get(id);
+        dropBoundaryIndex(rec);
+        dropPoseBody(rec);
         asteroidStates.delete(id);
       }
     }

@@ -57,6 +57,7 @@ import {
 import { installPlowRimMaterial, getPlowRimRevision } from '../forceLanguage/plowRim.js';
 import { stampOpeningSubmissionPackage } from '../openingSubmissionPlan.js';
 import { dedupWarn } from '../../core/warnDedup.js';
+import { composePoseOffset } from './poseOffsets.js';
 import {
   assertDynamicBufferOwnerWritable,
   commitDynamicBufferOwner,
@@ -1053,6 +1054,12 @@ function releaseEntityDetailRecords(pool, entityId) {
 
 export function invalidateAsteroidInstancePool(pool) {
   if (pool && !pool.disposed) pool.dirty = true;
+}
+
+export function submitAsteroidPose(pool, body, pose) {
+  if (!composePoseOffset(body, pose)) return false;
+  if (body.userData?.asteroidInstanceAdopted === true) invalidateAsteroidInstancePool(pool);
+  return true;
 }
 
 // Admission can change between presents with no camera or record mutation.

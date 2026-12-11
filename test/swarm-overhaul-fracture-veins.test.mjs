@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { beginFractureVeinFrame, createAsteroidMotionTracker } from '../src/render/asteroidMotionPresentation.js';
+import { beginFractureVeinFrame } from '../src/render/asteroidMotionPresentation.js';
+import { createAsteroidMotionTracker } from './helpers/asteroidMotionHarness.mjs';
 
 function mount(rockRadius, oreLeft) {
   // The footprint pin counts every staggered vein. A survival frame left open

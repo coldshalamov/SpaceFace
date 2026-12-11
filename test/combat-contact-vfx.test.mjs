@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { CombatContactVfx, combatContactExtent, reflectedContactExtent } from '../src/render/vfx/combatContactVfx.js';
-import { createAsteroidMotionTracker } from '../src/render/asteroidMotionPresentation.js';
+import { createAsteroidMotionTracker } from './helpers/asteroidMotionHarness.mjs';
 import { createGameplayExplosion } from '../scripts/lib/vfxGameplayExplosion.mjs';
 import { createGameplayWorldEvents } from '../scripts/lib/vfxGameplayWorldEvents.mjs';
 

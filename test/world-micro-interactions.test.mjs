@@ -24,11 +24,11 @@ import {
 } from '../src/render/camera.js';
 import { COMPOSITION_ZOOM_MAX, tableChaseFraming } from '../src/render/tabletopPolicy.js';
 import {
-  createAsteroidMotionTracker,
   resolveFractureProgress,
   resolveVeinFracturePattern,
   resolveYieldSplitPattern,
 } from '../src/render/asteroidMotionPresentation.js';
+import { createAsteroidMotionTracker } from './helpers/asteroidMotionHarness.mjs';
 import {
   createPickupMotionTracker,
   isTractorMagnetized,

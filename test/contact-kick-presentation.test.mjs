@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createShipMicroMotionTracker, resolveContactKick } from '../src/render/shipMicroMotion.js';
-import { createAsteroidMotionTracker } from '../src/render/asteroidMotionPresentation.js';
+import { createAsteroidMotionTracker } from './helpers/asteroidMotionHarness.mjs';
 
 function createMockMesh() {
   return {
