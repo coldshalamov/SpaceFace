@@ -31,9 +31,8 @@ function stateWithBalls(ballPos, balls = []) {
       launchedId: 7,
       ballPos: { ...ballPos },
       ballMass: 300,
-      // A ball in flight publishes its velocity — the loop attenuates by speed
-      // (stalled = 0.2 whisper), so the fixture must carry it like the mirror does.
-      ballVx: 60, ballVz: 0,
+      // A returning body closes on the player at the origin.
+      ballVx: -60, ballVz: 0,
       balls,
     },
   };
@@ -71,13 +70,12 @@ test('a ball past hearing is not wanted; a ball in range keeps its exact voice',
   assert.equal(near[0].recipeId, 'sfx_field_loop_gyre_ball');
   assert.equal(near[0].trackId, 7);
   assert.ok(near[0].envelope > 0.5 && near[0].envelope <= 1);
-  // Secondaries cull independently: the far one drops, the near one keeps its own key.
+  // Several launches share one approach voice, anchored on the nearest threat.
   const mixed = collectFieldLoopSpecs(stateWithBalls(NEAR, [
-    { id: 8, x: FAR, z: 0, mass: 200 },
-    { id: 9, x: 120, z: 40, mass: 200 },
+    { id: 8, x: FAR, z: 0, vx: -100, mass: 200 },
+    { id: 9, x: 50, z: 40, vx: -80, mass: 200 },
   ]));
-  const keys = mixed.map((s) => s.key).sort();
-  assert.deepEqual(keys, ['fieldLoop_gyreBall', 'fieldLoop_gyreBall9']);
+  assert.deepEqual(mixed.map(s => s.trackId), [9]);
 });
 
 test('sync releases a rumble that drifts out of range, and re-arms it if it crosses back', () => {

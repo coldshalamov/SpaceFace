@@ -46,6 +46,10 @@ export function refusalCaption(reason) {
   if (klass === 'target') return 'No valid target.';
   return 'Action refused.';
 }
+export function captionRefusal(host, reason) {
+  host._emitPresentationCaption?.(refusalCaption(reason), { assertive: true, channel: 'refusal' });
+}
+
 const REFUSAL_ROW = Object.freeze({
   recipe: REFUSAL_VOICE,
   shape: REFUSAL_SHAPE,
@@ -749,16 +753,14 @@ export function playAuthoredVerbCue(host, id, payload) {
   const played = host.play(recipe, {
     gain: row.shape === REFUSAL_SHAPE ? 0.62 : 0.55,
     refusalSource: row.shape === REFUSAL_SHAPE ? id : undefined,
+    captionOwned: row.shape === REFUSAL_SHAPE,
     reason: payload && payload.reason,
     shape: row.shape || '',
     position: pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) ? pos : null,
   });
-  if (played && row.shape === REFUSAL_SHAPE && typeof host._emitPresentationCaption === 'function') {
-    host._emitPresentationCaption(refusalCaption(payload && payload.reason), {
-      assertive: true,
-      channel: 'refusal',
-    });
-  }
+  // Admission already suppressed held-key repeats. Caption the refusal even if
+  // the UI bus, the entire mix, or the audio context is silent.
+  if (row.shape === REFUSAL_SHAPE) captionRefusal(host, payload?.reason);
   return played;
 }
 

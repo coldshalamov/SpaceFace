@@ -4,6 +4,7 @@
 // shield, boost, vent, purchase, and Massline attach already speak on the default route.
 
 import { ACTION_DEFS } from '../data/combatDefs.js';
+import { captionRefusal, resolveRefusalRecipe } from './combatVerbCues.js';
 import { masslineAttachVoice, readAttachTowMass } from './masslineInstrument.js';
 
 export const MINIMAL_ACTION_AUDIO_MAX_DELAY_TICKS = 6;
@@ -254,8 +255,12 @@ export function requestMinimalActionAudio(host, id, payload, tick) {
     }
     attachVoice = masslineAttachVoice(towMass);
   }
-  host.play(spec.recipeId, {
+  const denial = spec.id === 'latchDenied' || spec.id === 'cutDenied';
+  const recipeId = denial ? resolveRefusalRecipe(payload?.reason) : spec.recipeId;
+  if (denial) captionRefusal(host, payload?.reason);
+  host.play(recipeId, {
     gain: attachVoice ? attachVoice.gain : spec.importance,
+    ...(denial ? { refusalSource: spec.id, captionOwned: true } : {}),
     critical: spec.importance >= 0.8,
     reducedMotionKept: true,
     position,
@@ -263,7 +268,7 @@ export function requestMinimalActionAudio(host, id, payload, tick) {
   });
   if (!host._minimalActionLog) host._minimalActionLog = [];
   host._minimalActionLog.push({
-    id: spec.id, recipeId: spec.recipeId, tick: nowTick,
+    id: spec.id, recipeId, tick: nowTick,
     ...(attachVoice ? { rate: attachVoice.rate, attachHeaviness: attachVoice.heaviness } : {}),
   });
   return { spec, tick: nowTick, played: true };

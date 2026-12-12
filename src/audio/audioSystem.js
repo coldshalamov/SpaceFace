@@ -45,7 +45,7 @@ import {
   impactMaterialForTarget,
   resolveImpactAudioCue,
 } from '../presentation/causalVfxGrammar.js';
-import { combatVerbRecipe, installCombatVerbCueDispatch } from './combatVerbCues.js';
+import { captionRefusal, combatVerbRecipe, installCombatVerbCueDispatch } from './combatVerbCues.js';
 import {
   DEFAULT_VOICE_POOLS,
   MAX_ONE_SHOT_VOICES,
@@ -1824,7 +1824,7 @@ export function resolveDryFireReadiness(player, state) {
   const combat = player.data && player.data.combat;
   const locked = !!(combat && combat.lockTarget != null && Number(combat.lockProgress) >= 1);
   let soonestReadyS = Infinity;
-  let anyBlocked = false;
+  let anyBlocked = false, needsLock = false;
   for (const w of mounts) {
     if (!w || typeof w !== 'object') continue;
     const energyCost = Number.isFinite(w.energyCost) ? w.energyCost : 0;
@@ -1839,11 +1839,11 @@ export function resolveDryFireReadiness(player, state) {
     const blocked = mountLocked || lockBlocked
       || (cap != null && cap < costNow)
       || heat >= heatMax;
-    if (blocked) { anyBlocked = true; continue; }
+    if (blocked) { anyBlocked = true; needsLock ||= lockBlocked; continue; }
     const readyIn = Math.max(0, Number.isFinite(w._cooldown) ? w._cooldown : 0);
     if (readyIn < soonestReadyS) soonestReadyS = readyIn;
   }
-  if (soonestReadyS === Infinity) return { clack: true, reason: anyBlocked ? 'blocked' : 'unarmed' };
+  if (soonestReadyS === Infinity) return { clack: true, reason: anyBlocked ? 'blocked' : 'unarmed', needsLock };
   return soonestReadyS > DRY_FIRE.readyWindowS
     ? { clack: true, reason: 'cycling' }
     : { clack: false, reason: 'armed' };
@@ -3171,7 +3171,10 @@ export const audio = {
     bus.on('pds:intercept', (p) => {
       const pos = p && p.pos;
       if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
-      this.play('sfx_cm_chaff', { position: { x: pos.x, z: pos.z }, gain: 0.45 });
+      const flak = p.weaponId && recipeForWeapon(p.weaponId) === 'sfx_wpn_flak';
+      this.play(flak ? 'sfx_wpn_flak' : 'sfx_cm_chaff', {
+        position: { x: pos.x, z: pos.z }, gain: 0.45, playerOwned: p.shipId === this.state.playerId,
+      });
     });
     bus.on('combat:damage', committedImpact((p) => {
       if (p && (p.isPlayer || p.targetId === this.state.playerId) && (p.damageType === 'emp' || p.emp)) {
@@ -3201,6 +3204,10 @@ export const audio = {
         (target && target.isPlayer)
       );
       const position = pos || (target ? { x: target.pos.x, z: target.pos.z } : null);
+      if (isPlayer) {
+        this._releaseMixVoice('_shieldRestoreVoice');
+        this.rt._shieldRestored = false;
+      }
       const signature = FIRST_HOUR_AUDIO_SIGNATURES.shieldBreak;
       this._applyPriorityCue({ id: 'shield.collapse', importance: signature.priority, playerRelevance: isPlayer ? 1 : 0.4 });
       // A shield collapse sounds like a shield collapse whoever owns it — the crystalline
@@ -3237,7 +3244,17 @@ export const audio = {
         (target && target.isPlayer)
       );
       const position = pos || (target ? { x: target.pos.x, z: target.pos.z } : null);
-      this.play('sfx_shield_restore', { position, gain: isPlayer ? 0.8 : 0.4, isPlayer });
+      if (isPlayer && this.rt._shieldRestored) return;
+      const voice = this.play('sfx_shield_restore', {
+        position, gain: isPlayer ? 0.8 : 0.4, isPlayer, primary: isPlayer, captionOwned: isPlayer,
+      });
+      if (isPlayer) {
+        this.rt._shieldRestored = true;
+        this.rt._shieldRestoreVoice = voice;
+        // Dip engines and guns. Recovery must never squelch a new danger cue.
+        if (voice) this.rt._priorityBus?.applyCue({ id: 'shield.restore', importance: 0.82, playerRelevance: 1 }, this._wallClockMs());
+        this._emitPresentationCaption('Shield restored.', { channel: 'cue' });
+      }
     });
     bus.on('entity:destroyed', (p) => this._onDestroyed(p), { presentation: true });
     // X4 boss read: a boss body's spawn/end is the music's own event, not a per-frame scan.
@@ -3666,6 +3683,7 @@ export const audio = {
     bus.on('tether:broken', (p) => {
       // A snapped / cut / lost line ends any reel bout by failure: the seat click stands down.
       this._clearReelSeatBout();
+      this._releaseLineVoices();
       const reason = String((p && p.reason) || '').toLowerCase();
       // A chosen cut stamps the release window so a later releaseRated does not snap.
       // Presentation's quiet set (sector changes, accepted handoff, flight exit) is the
@@ -3678,9 +3696,8 @@ export const audio = {
       this._onMasslineInstrument('break', p);
     });
     bus.on('tether:attached', (p) => {
+      if (this.rt._masslinePlayerCutTick === this.state.tick) return;
       this._onMasslineInstrument('attach', p);
-      const head = p && (p.headId || p.attachmentDefId || p.defId || p.masslineHeadId);
-      if (head && String(head).toLowerCase().includes('bridle')) this._onMasslineInstrument('bridle', p);
     });
     bus.on('tether:strain', (p) => {
       // The strain receipt is the live cadence that proves the line survived the reel;
@@ -3705,7 +3722,7 @@ export const audio = {
       // tether:latched with no same-tick attach still earns the verb voice.
       const spokeTick = this.rt && this.rt._masslineAttachSpokeTick;
       const nowTick = Number(this.state && this.state.tick);
-      if (Number.isFinite(nowTick) && spokeTick === nowTick) return;
+      if (Number.isFinite(nowTick) && (spokeTick === nowTick || this.rt._masslinePlayerCutTick === nowTick)) return;
       this.play(id, { gain: 0.65 });
     });
     bus.on('tether:broke', (p) => {
@@ -5126,6 +5143,8 @@ export const audio = {
         primary: opts.primary === true,
         critical: opts.critical === true,
         warning: opts.warning === true,
+        nearFlak: recipeId === 'sfx_wpn_flak' && opts.position != null && heardDist <= 180
+          && !opts.primary && !opts.playerOwned && !noDistanceCull,
         refusalSource: opts.refusalSource || null,
       });
       if (!verdict.admit) return null;
@@ -5773,7 +5792,7 @@ export const audio = {
       return;
     }
     this.play(signature.recipeId, {
-      position: p.origin,
+      position: cueOrigin,
       gain: signature.gain,
       rate: Number.isFinite(signature.rate) ? signature.rate * forgedRate : forgedRate,
       detune: signature.detune,
@@ -5985,12 +6004,24 @@ export const audio = {
     // window, ahead of the doctrine-signature gate (pack callers carry no doctrine signature row).
     if (p && p.kind === 'pack_call') {
       const nowS = Number(this.state.simTime) || 0;
-      const heard = this.rt._packCallHorned || (this.rt._packCallHorned = new Map());
-      const until = heard.get(p.entityId) || -1e9;
-      if (nowS >= until) {
-        heard.set(p.entityId, nowS + Math.max(1, (Number(p.durationTicks) || 48) / 60));
-        this.play('sfx_pack_call_horn', { position: Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : undefined, gain: 0.9 });
+      const caller = this.state.entities?.get(p.entityId);
+      const pos = Number.isFinite(p.x) && Number.isFinite(p.z) ? p : caller?.pos;
+      if (!pos || p.entityId == null) return;
+      const heard = this.rt._packCallHorned ||= new Map();
+      let nearby = false;
+      for (const [id, call] of heard) {
+        if (call.until <= nowS) { heard.delete(id); continue; }
+        if (id === p.entityId) return;
+        if (call.audible && Math.hypot(call.x - pos.x, call.z - pos.z) < 220) nearby = true;
       }
+      const until = Math.max(nowS + Math.max(1, (Number(p.durationTicks) || 48) / 60), Number(caller?.data?.packCallUntil) || 0);
+      const position = { x: pos.x, z: pos.z };
+      heard.set(p.entityId, { ...position, until, audible: !nearby });
+      if (!nearby) {
+        this.play('sfx_pack_call_horn', { position, gain: 0.9, warning: true, captionOwned: true });
+        this._emitPresentationCaption('Calling reinforcements.', { position, channel: 'cue' });
+      }
+      return;
     }
     // AUDIO-AUDIT-1: the incoming-mass tell (AL-HF-06) was visual only — an engine flare and an
     // edge chip. A body already on a collision course must be heard even when the chip is
@@ -6654,7 +6685,10 @@ export const audio = {
       || (this.state.ui && this.state.ui.docked)) return;
     const readiness = resolveDryFireReadiness(player, this.state);
     if (!readiness.clack) return;
-    this.play('sfx_wpn_dry_fire', { gain: DRY_FIRE.gain });
+    if (readiness.needsLock) captionRefusal(this, 'no_target');
+    this.play(readiness.needsLock ? 'sfx_refusal_target' : 'sfx_wpn_dry_fire', {
+      gain: DRY_FIRE.gain, captionOwned: readiness.needsLock,
+    });
     // A dry press on a spooling player railgun sags the charge flat instead of letting the
     // scheduled spool crest into a ready tick for a shot that never released.
     this._sagRailgunSpool({ ownerId: this.state.playerId, weaponId: rt._railgunSpoolWeaponId, phase: 'dry' });
@@ -8115,6 +8149,10 @@ export const audio = {
     // These cooldowns use the outgoing simulation clock and entity IDs. Neither survives
     // New Game or a save restore: the next run must be able to speak from tick zero.
     rt._combatFeedbackAdmit = null;
+    rt._packCallHorned?.clear();
+    rt._shieldRestored = false;
+    this._releaseMixVoice('_shieldRestoreVoice');
+    this._releaseLineVoices();
     rt._aftermathHush = null;
     // Wreck cooling clocks are keyed by the outgoing session's entity ids.
     rt._wreckCooling = null;
@@ -8840,6 +8878,38 @@ export const audio = {
     return started || null;
   },
 
+  _releaseMixVoice(key) {
+    const rt = this.rt;
+    const voice = rt[key];
+    rt[key] = null;
+    if (!voice || voice._stopped) return;
+    const slot = rt.voices.indexOf(voice);
+    if (slot >= 0) this._dropVoiceAt(slot);
+  },
+
+  _releaseLineVoices() {
+    this._releaseMixVoice('_strainVoice');
+    this._releaseMixVoice('_bridleVoice');
+    this.rt._loadedBridle = null;
+  },
+
+  _syncBridleChord() {
+    const remote = this.state.player?.remoteMassline;
+    const rt = this.rt;
+    // The twin head is a single constraint with two load-bearing endpoints.
+    // The latch alone proves neither tension nor a second share.
+    const loaded = remote?.active && remote.kind === 'twin_bridle' && remote.sourceShare > 0 && remote.targetShare > 0
+      && (remote.phase === 'loaded' || remote.phase === 'overload') && rt._masslinePlayerCutTick !== this.state.tick;
+    if (!loaded) {
+      if (rt._loadedBridle != null) this._releaseLineVoices();
+      return;
+    }
+    if (rt._loadedBridle === remote.attachmentId) return;
+    this._releaseLineVoices();
+    rt._loadedBridle = remote.attachmentId;
+    this._onMasslineInstrument('bridle', { pos: this.state.entities?.get(remote.targetId)?.pos });
+  },
+
   _onMasslineInstrument(event, payload) {
     // The release voice is the chosen let-go. A break or a lost target still emits the rated
     // receipt for the grade readout with deliberate:false — the break snap already owns that
@@ -8848,7 +8918,15 @@ export const audio = {
     // Attach starts a fresh bout; break and release (chosen or failed) end it without
     // the seat click — their own voices own those exits.
     if (event === 'attach' || event === 'break' || event === 'release') this._clearReelSeatBout();
+    if (event === 'release' && this.rt) this._releaseLineVoices();
     if (event === 'release' && !(payload && payload.deliberate === true)) return;
+    if (event === 'strain') {
+      this._syncBridleChord();
+      if (this.rt._loadedBridle != null) return;
+      const target = payload?.targetId ?? this.state.player?.tether?.targetId;
+      const pos = this.state.entities?.get(target)?.pos;
+      if (pos) payload = { ...payload, pos };
+    }
     const tether = this.state && this.state.player && this.state.player.tether;
     // fh2-mix-heavy-tow-attach: mass AT ATTACH only, resolved on this event tick (never per
     // frame). The tether:attached payload names the body but carries no mass, so read the
@@ -8954,7 +9032,9 @@ export const audio = {
       if (started && event === 'release' && payload && payload.classification === 'razor') {
         this.play('sfx_core_bell', { gain: 0.34, rate: 1.5, position: payload.pos });
       }
+      if (started && event === 'bridle' && this.rt) this.rt._bridleVoice = started;
       if (started && event === 'strain' && this.rt && Number.isFinite(strainNowS)) {
+        this.rt._strainVoice = started;
         this.rt._masslineStrainLastS = strainNowS;
       }
     }
@@ -11947,6 +12027,7 @@ export const audio = {
   _updateTetherHum() {
     const rt = this.rt, ctx = rt.ctx;
     if (!ctx || rt._paused) return;
+    this._syncBridleChord();
     if (!rt.tetherOsc) this._ensureTetherHum();
     if (!rt.tetherOsc) return;
 

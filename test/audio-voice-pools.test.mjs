@@ -435,3 +435,116 @@ test('a 500-cue burst: old refused 9 loops and dropped player shots; now both ar
 test('steal fades are the authored 10 ms', () => {
   assert.equal(STEAL_FADE_S, 0.01);
 });
+
+test('muted click and rejections still caption ammunition, target and default once per input gap', () => {
+  const { state, bus } = boot();
+  state.settings.audio.muted = true;
+  state.settings.audio.ui = 0;
+  const captions = [];
+  bus.on('presentation:caption', p => { if (p.channel === 'refusal') captions.push(p.text); });
+  bus.emit('bombs:denied', { ownerId: 1, reason: 'empty_rack' });
+  bus.emit('bombs:denied', { ownerId: 1, reason: 'empty_rack' });
+  bus.emit('tether:latchDenied', { reason: 'no-target' });
+  bus.emit('beam:denied', { reason: 'heat' });
+  bus.emit('tether:latched', { targetId: 2 });
+  assert.deepEqual(captions, ['No ammunition.', 'No valid target.', 'Action refused.']);
+});
+
+test('real shield restore briefly ducks only gun and engine loops once and next break cuts it', () => {
+  const { bus, ctx, rt } = boot();
+  const combatantId = 1;
+  const captions = [];
+  bus.on('presentation:caption', p => captions.push(p.text));
+  bus.emit('shieldDown', { combatantId });
+  ctx.currentTime = 1;
+  bus.emit('shieldRestored', { combatantId });
+  bus.emit('shieldRestored', { combatantId });
+  const restored = rt.voices.filter(v => v.recipeId === 'sfx_shield_restore');
+  assert.equal(restored.length, 1);
+  assert.equal(captions.filter(s => s === 'Shield restored.').length, 1);
+  const mix = rt._priorityBus.mixSnapshot(audio._wallClockMs());
+  assert.ok(mix.weaponLoop < 1 && mix.engineLoop < 1);
+  assert.equal(mix.criticalCue, 1);
+  bus.emit('shieldDown', { combatantId });
+  assert.equal(restored[0]._stopped, true);
+});
+
+test('one creak pans toward the load and the twin chord needs both loaded shares, with no relatch on cut', () => {
+  const { h, target } = loopHost();
+  const { state, rt, bus } = h;
+  Object.assign(state.player.tether, { active: true, targetId: target.id, phase: 'loaded', load: 0.8 });
+  bus.emit('tether:strain', { ratio: 0.8 });
+  const creak = rt._strainVoice;
+  assert.ok(creak?._panner.pan.value < 0);
+  state.player.remoteMassline = { active: true, kind: 'twin_bridle', attachmentId: 'b', targetId: target.id,
+    sourceShare: 1, targetShare: 0, phase: 'slack' };
+  bus.emit('tether:attached', { attachmentDefId: 'attachment_twin_bridle', targetId: target.id });
+  audio._updateTetherHum();
+  assert.ok(!rt._bridleVoice);
+  Object.assign(state.player.remoteMassline, { phase: 'loaded', sourceShare: 0.25, targetShare: 0.75 });
+  audio._updateTetherHum();
+  audio._updateTetherHum();
+  assert.equal(rt.voices.filter(v => v.recipeId === 'sfx_massline_bridle_chord').length, 1);
+  assert.equal(creak._stopped, true);
+  const chord = rt._bridleVoice;
+  ++state.tick;
+  bus.emit('tether:broken', { reason: 'tether_cut', targetId: target.id });
+  assert.equal(chord._stopped, true);
+  const before = rt.voices.length;
+  bus.emit('tether:attached', { targetId: target.id });
+  bus.emit('tether:latched', { targetId: target.id });
+  assert.equal(rt.voices.length, before);
+});
+
+test('one pack horn per calling flank, opposite sides keep the same cap and opposite camera pan', () => {
+  const { state, bus, rt } = boot('low');
+  const sound = (entityId, x) => bus.emit('ai:telegraph', { entityId, kind: 'pack_call', x, z: 0, durationTicks: 180 });
+  sound(2, 200);
+  sound(3, 225);
+  sound(4, -200);
+  state.simTime = 2;
+  sound(2, -200);
+  sound(3, -220);
+  const horns = rt.voices.filter(v => v.recipeId === 'sfx_pack_call_horn');
+  assert.equal(horns.length, 2);
+  assert.ok(horns[0]._panner.pan.value < 0);
+  assert.equal(horns[0]._panner.pan.value, -horns[1]._panner.pan.value);
+  assert.equal(audio._voicePools().oneShot, VOICE_POOLS.low.oneShot);
+});
+
+test('a close flak intercept can replace a distant thump, preserving the player and danger reserve', () => {
+  const { bus, rt } = boot('low');
+  for (let i = 0; i < VOICE_CAPS.fire; ++i) {
+    assert.ok(audio.play('sfx_wpn_autocannon', { gain: 0.7, position: { x: 220 + i, z: 0 } }));
+  }
+  const intercept = (shipId, x) => bus.emit('pds:intercept', { shipId, weaponId: 'wpn_flak_turret_s', pos: { x, z: 0 } });
+  const flak = () => rt.voices.filter(v => v.recipeId === 'sfx_wpn_flak');
+  intercept(1, 70);
+  intercept(2, 250);
+  assert.equal(flak().length, 0);
+  intercept(2, 70);
+  assert.equal(flak().length, 1);
+  assert.equal(countClassVoices(rt.voices, 'fire'), VOICE_CAPS.fire);
+  assert.ok(audio.play('sfx_ui_alert', { warning: true }));
+});
+
+test('two wells trade focus as the nearer changes, opposite kinds stay clear, and receding balls fall silent', () => {
+  const { state, rt } = boot();
+  const source = (id, x, kind) => ({ id, kind, center: { x, z: 0 }, strength: 1e6 });
+  const well = source('a', 30, 'well');
+  state.fields = { active: [well, source('b', 50, 'well'), source('c', -60, 'repulsor')] };
+  state.gyreSnare = { phase: 'off', launchedId: 7, ballPos: { x: 100, z: 0 }, ballVx: -80, ballMass: 450 };
+  audio._syncFieldAudio();
+  const { fieldLoop_a: a, fieldLoop_b: b, fieldLoop_c: c, fieldLoop_gyreBall: ball } = rt.loops;
+  assert.ok(a._fieldEnvelope > b._fieldEnvelope);
+  assert.equal(c._fieldEnvelope, a._fieldEnvelope);
+  const firstPitch = ball._fieldPitch;
+  well.center.x += 70;
+  state.gyreSnare.ballPos.x = 25;
+  audio._syncFieldAudio();
+  assert.ok(b._fieldEnvelope > a._fieldEnvelope);
+  assert.ok(ball._fieldPitch > firstPitch);
+  state.gyreSnare.ballVx = 80;
+  audio._syncFieldAudio();
+  assert.equal(rt.loops.fieldLoop_gyreBall, undefined);
+});

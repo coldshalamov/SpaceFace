@@ -68,10 +68,44 @@ export function collectFieldLoopSpecs(state, out = []) {
   const player = playerPos(state);
   const px = player ? player.x : 0;
   const pz = player ? player.z : 0;
+  const gyre = state && state.gyreSnare;
+  // One approach voice follows the nearest closing body. Primary and secondary
+  // mirrors come from the same launch watch, and may name the same body.
+  if (gyre && (gyre.launchedId != null || gyre.balls?.length)) {
+    const velocity = state.entities?.get(state.playerId)?.vel;
+    let winner = null, nearest2 = HEARING_FAR2;
+    for (let i = -1; i < (gyre.balls?.length || 0); ++i) {
+      const b = i < 0 ? gyre.ballPos : gyre.balls[i];
+      const id = i < 0 ? gyre.launchedId : b?.id;
+      if (!b || id == null || (i >= 0 && id === gyre.launchedId)) continue;
+      const dx = b.x - px, dz = b.z - pz;
+      const d2 = dx * dx + dz * dz;
+      if (!(d2 > 0 && d2 <= nearest2)) continue;
+      const vx = ((i < 0 ? gyre.ballVx : b.vx) || 0) - (velocity?.x || 0);
+      const vz = ((i < 0 ? gyre.ballVz : b.vz) || 0) - (velocity?.z || 0);
+      const distance = Math.sqrt(d2);
+      const closing = -(vx * dx + vz * dz) / distance;
+      if (!(closing > 0)) continue;
+      nearest2 = d2;
+      const mass = (i < 0 ? gyre.ballMass : b.mass) || 0;
+      const ttl = i < 0 ? gyre.ballTtlLeftS : b.ttlS;
+      const life = GYRE_SNARE.ballTtlWarnS > 0 && Number.isFinite(ttl)
+        ? clamp(ttl / GYRE_SNARE.ballTtlWarnS, 0, 1) : 1;
+      winner = {
+        key: FIELD_LOOP_PREFIX + 'gyreBall', fieldId: -2, kind: 'gyreBall',
+        recipeId: 'sfx_field_loop_gyre_ball', gain: 0.24, trackId: id,
+        envelope: Math.min(1, 0.5 + mass / 2400) * (0.55 + 0.45 * life) * Math.min(1, closing / 40),
+        pitch: 1 + 0.55 * Math.min(1, closing / (distance + 36)),
+        phase: 'active', position: { x: b.x, z: b.z },
+      };
+    }
+    if (winner) out.push(winner);
+  }
   // The early-out covers the field-record scan only — the Gyre Snare spec below must
   // still evaluate on an empty belt, or the beam hum is silent until another field
   // loop happens to be running.
   if (Array.isArray(active) && active.length) {
+  const first = out.length;
   const entities = state.entities;
   for (const rec of active) {
     if (!rec || rec.id == null) continue;
@@ -85,8 +119,21 @@ export function collectFieldLoopSpecs(state, out = []) {
     const pos = (source && source.alive !== false && source.pos) || rec.center || null;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) continue;
     const dx = pos.x - px, dz = pos.z - pz;
-    if (dx * dx + dz * dz > HEARING_FAR2) continue;
-    out.push({
+    const distance2 = dx * dx + dz * dz;
+    if (distance2 > HEARING_FAR2) continue;
+    // At most two anchors per kind: the nearest full, its nearest neighbour
+    // under it. A crowd of wells cannot spend every field slot before a shove.
+    let same = 0, far = -1, sameFar = -1;
+    for (let i = first; i < out.length; ++i) {
+      if (far < 0 || out[i].distance2 > out[far].distance2) far = i;
+      if (out[i].kind !== rec.kind) continue;
+      ++same;
+      if (sameFar < 0 || out[i].distance2 > out[sameFar].distance2) sameFar = i;
+    }
+    const replace = same >= 2 ? sameFar : out.length >= FIELD_LOOP_CAP ? far : -1;
+    if (replace >= 0 && distance2 >= out[replace].distance2) continue;
+    out[replace >= 0 ? replace : out.length] = {
+      distance2,
       key: fieldLoopKey(rec.id),
       fieldId: rec.id,
       kind: rec.kind,
@@ -96,14 +143,20 @@ export function collectFieldLoopSpecs(state, out = []) {
       envelope,
       phase: rec.phase || 'active',
       position: pos,
-    });
-    if (out.length >= FIELD_LOOP_CAP) break;
+    };
+  }
+  for (let i = first; i < out.length; ++i) {
+    for (let j = first; j < i; ++j) {
+      if (out[j].kind === out[i].kind) {
+        const far = out[i].distance2 < out[j].distance2 ? j : i;
+        out[far].envelope *= 0.3;
+      }
+    }
   }
   }
   // The Gyre Snare lash isn't a field record, but it owns the same sustained-voice
   // contract: a live beam gets one quiet glassy loop anchored on the maw, envelope
   // riding strain01 so the hum tightens as the clump nears the slip point.
-  const gyre = state && state.gyreSnare;
   if (gyre && gyre.phase && gyre.phase !== 'off' && out.length < FIELD_LOOP_CAP) {
     const strain = Number.isFinite(gyre.strain01) ? gyre.strain01 : 0;
     // Katamari escalation arc: the loop's envelope (which also drives its pitch — a
@@ -161,67 +214,6 @@ export function collectFieldLoopSpecs(state, out = []) {
         pitch: 1 - 0.13 * massFrac,
         phase: 'active',
         position: pos,
-      });
-    }
-  }
-  // A launched ball keeps its own voice after the beam closes: a low rumble tracked to
-  // the flying entity, so the arc reads at range for its whole TTL and dies with the
-  // body (the grave burst covers the death moment itself).
-  if (gyre && gyre.launchedId != null && gyre.ballPos && Number.isFinite(gyre.ballPos.x)
-      && Number.isFinite(gyre.ballPos.z) && out.length < FIELD_LOOP_CAP) {
-    // Past-hearing balls attenuate to silence on every mix term — never want a floored
-    // rumble (same law as the field-record scan above and the bomb precedent): reconcile
-    // releases the drifted-out voice, and re-arms it if the ball crosses back in range.
-    const dx = gyre.ballPos.x - px, dz = gyre.ballPos.z - pz;
-    if (dx * dx + dz * dz <= HEARING_FAR2) {
-      const mass = Number.isFinite(gyre.ballMass) ? gyre.ballMass : 0;
-      // The loop telegraphs the grave too — inside ballTtlWarnS the rumble sags
-      // toward silence like the ribbon fade and the ·Ns countdown it sits beside.
-      const pTtlWarn = GYRE_SNARE.ballTtlWarnS > 0 && Number.isFinite(gyre.ballTtlLeftS)
-        ? Math.min(1, gyre.ballTtlLeftS / GYRE_SNARE.ballTtlWarnS) : 1;
-      // It's a FLIGHT voice — a ricochet-stalled ball (the ribbon stall-hides
-      // under ~5 wu/s) sags to a whisper too instead of groaning parked for 9 s.
-      const pVl = Math.hypot(gyre.ballVx || 0, gyre.ballVz || 0);
-      const pSpeed = 0.2 + 0.8 * Math.min(1, Math.max(0, pVl / 40));
-      out.push({
-        key: FIELD_LOOP_PREFIX + 'gyreBall',
-        fieldId: -2,
-        kind: 'gyreBall',
-        recipeId: 'sfx_field_loop_gyre_ball',
-        gain: 0.24,
-        trackId: gyre.launchedId,
-        envelope: Math.min(1, 0.5 + mass / 2400) * (0.55 + 0.45 * pTtlWarn) * pSpeed,
-        phase: 'active',
-        position: gyre.ballPos,
-      });
-    }
-  }
-  // Secondary bowls get the same flight voice, keyed by entity id so each rumble
-  // dies with its own ball — a second launch was silent for its whole flight.
-  if (gyre && Array.isArray(gyre.balls)) {
-    for (let i = 0; i < gyre.balls.length && out.length < FIELD_LOOP_CAP; i++) {
-      const b = gyre.balls[i];
-      if (!b || b.id == null || b.id === gyre.launchedId || !Number.isFinite(b.x) || !Number.isFinite(b.z)) continue;
-      // Same hearing law as the primary ball above: a secondary past the table holds no voice.
-      const dx = b.x - px, dz = b.z - pz;
-      if (dx * dx + dz * dz > HEARING_FAR2) continue;
-      const mass = Number.isFinite(b.mass) ? b.mass : 0;
-      // Same grave sag as the primary, keyed on the secondary's own countdown.
-      const sTtlWarn = GYRE_SNARE.ballTtlWarnS > 0 && Number.isFinite(b.ttlS)
-        ? Math.min(1, b.ttlS / GYRE_SNARE.ballTtlWarnS) : 1;
-      // Same stall sag as the primary — a parked secondary whispers, not groans.
-      const sVl = Math.hypot(b.vx || 0, b.vz || 0);
-      const sSpeed = 0.2 + 0.8 * Math.min(1, Math.max(0, sVl / 40));
-      out.push({
-        key: FIELD_LOOP_PREFIX + 'gyreBall' + String(b.id),
-        fieldId: -2,
-        kind: 'gyreBall',
-        recipeId: 'sfx_field_loop_gyre_ball',
-        gain: 0.2,
-        trackId: b.id,
-        envelope: Math.min(1, 0.45 + mass / 2400) * (0.55 + 0.45 * sTtlWarn) * sSpeed,
-        phase: 'active',
-        position: { x: b.x, z: b.z },
       });
     }
   }

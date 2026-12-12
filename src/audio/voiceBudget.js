@@ -168,6 +168,16 @@ export function admitOneShot(voices, recipeId, recipe, opts = {}) {
   if (!cap) return { admit: true, stealIndex: -1, cap: 0, klass: null };
   const live = countClassVoices(voices, klass);
   if (live < cap) return { admit: true, stealIndex: -1, cap, klass };
+  if (opts.nearFlak && recipeId === 'sfx_wpn_flak') {
+    // Trade one distant thump for the close crack without touching the danger reserve.
+    let farthest = 180, victim = -1;
+    for (let i = 0; i < voices.length; ++i) {
+      const v = voices[i];
+      if (v?.recipeId !== 'sfx_wpn_autocannon' || v.primary || v.warning || v.critical || v.loop || v._stopped) continue;
+      if (v.dist > farthest) { farthest = v.dist; victim = i; }
+    }
+    if (victim >= 0) return { admit: true, stealIndex: victim, cap, klass };
+  }
   const protectedCue = !!(opts.primary || opts.critical || opts.warning || opts.refusalSource);
   if (!protectedCue) return { admit: false, stealIndex: -1, cap, klass };
   let stealIndex = oldestDisplaceableClassVoice(voices, klass);
