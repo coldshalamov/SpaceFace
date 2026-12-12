@@ -489,7 +489,9 @@ test('proportional receipts sum exactly to the applied delta-V, last takes the r
       { aId: 1, bId: 11, impulse: 1, appliedPlayerDeltaV: 0 },
       { aId: 1, bId: 12, impulse: 1, appliedPlayerDeltaV: 0 },
     ];
-    owner._distributeAppliedPlayerDeltaV(receipts);
+    const unrelated = { aId: 51, bId: 10, impulse: 90 };
+    owner._distributeAppliedPlayerDeltaV([unrelated, ...receipts, unrelated], rec);
+    assert.equal(unrelated.appliedPlayerDeltaV, undefined);
     const sum = receipts.reduce((n, r) => n + r.appliedPlayerDeltaV, 0);
     assert.equal(sum, 1, `${VISION}: allocated applied delta-V must sum exactly to the retained response`);
     assert.equal(

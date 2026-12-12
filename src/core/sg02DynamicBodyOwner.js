@@ -137,24 +137,17 @@ function isLooseRestingBody(type) {
 
 export function mayRapierIslandSleep(entity, spec) {
   if (!entity || !spec || spec.dynamic !== true) return false;
-  // Reject common non-sleeping bodies before the remaining identity and data reads.
-  if (spec.material === 'projectile') return false;
+  if (spec.material === 'projectile' || entity.type === 'projectile' || entity.isPlayer === true) return false;
   if (!isLooseRestingBody(entity.type)) {
-    const tier = entity.activity && entity.activity.simTier;
+    const tier = entity.activity?.simTier;
     if (tier !== SIM_TIER.S2_ABSTRACT && tier !== SIM_TIER.S3_DORMANT && tier !== SIM_TIER.S4_AGGREGATE) return false;
   }
-  if (entity.isPlayer === true) return false;
-  if (entity.type === 'projectile' || spec.material === 'projectile') return false;
   const data = entity.data;
   // A fresh fracture can be born on a no-interpolation frame. That is a temporary
   // wake condition, not a reason to mint a native body which can never sleep.
   if (entity.flags && entity.flags.noInterp && !data?.physicalBreakup) return false;
   if (data && (data.jobId || data.activityActorSlotId || data.ceresActivityCast)) return false;
-  const tier = entity.activity && entity.activity.simTier;
-  if (tier === SIM_TIER.S2_ABSTRACT
-    || tier === SIM_TIER.S3_DORMANT
-    || tier === SIM_TIER.S4_AGGREGATE) return true;
-  return isLooseRestingBody(entity.type);
+  return true;
 }
 
 /** Sleeping islands keep last pose; skip WASM translation/linvel writeback. */
@@ -2099,16 +2092,21 @@ export class Sg02DynamicBodyOwner {
         if (mayBeLatchBody(entity)) {
           stepLatchNative(this, rec, this.fixedDt, collisionPairsForm, coincidentSpineForCollider);
         }
-        setZero3(rec.appliedForce);
-        setZero3(rec.appliedTorque);
-        setZero3(rec.controlForce);
-        setZero3(rec.controlTorque);
+        // Only continuous controls and impulse accounting write these vectors.
+        // Native accumulators have a separate lifetime across sleeping steps.
+        if (rec._forceTotalsDirty) {
+          setZero3(rec.appliedForce);
+          setZero3(rec.appliedTorque);
+          setZero3(rec.controlForce);
+          setZero3(rec.controlTorque);
+          rec._forceTotalsDirty = false;
+        }
         rec._ownedControlReceipt = null;
         rec._ownedControlReceiptTick = -1;
         rec.maxSpeed = Infinity;
         rec._tumbling = false;
         const carry = rec.entity?.carry;
-        const activeCarry = carry && (this._simTick == null || this._simTick < carry.expiresTick);
+        const activeCarry = !!carry && (this._simTick == null || this._simTick < carry.expiresTick);
         const hook = activeCarry && carry.pierce > 0 ? this.RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS : 0;
         if (rec._carryHook !== hook) {
           for (const collider of rec.colliders) collider.setActiveHooks(hook);
@@ -2152,8 +2150,12 @@ export class Sg02DynamicBodyOwner {
         // Fresh legacy bodies retain their untouched base-material path.
         const bounce = activeCarry && carry.bounce > 0;
         const materialTumble = rec._tumbling || bounce;
+        // Crossing from ordinary tumble to fitted bounce (or back) changes
+        // restitution even when the pilot never recovered the helm.
+        const swap = materialTumble !== (rec._tumbleMaterial === true)
+          || (materialTumble && bounce !== (rec._carryBounceMaterial === true));
         rec._carryBounceMaterial = bounce;
-        if (materialTumble !== rec._tumbleMaterial && (tumbleFling || rec._tumbleMaterial === true || bounce)) {
+        if (swap && (tumbleFling || rec._tumbleMaterial === true || bounce)) {
           tumbleChanges.push(rec);
         }
       }
@@ -2294,12 +2296,16 @@ export class Sg02DynamicBodyOwner {
     this._stepContactReceipts = stepReceipts;
     const looseContactIds = this._looseContactIds || (this._looseContactIds = new Set());
     looseContactIds.clear();
+    const playerContacts = this._playerContacts ||= new Set();
+    playerContacts.clear();
     for (let i = 0; i < stepReceipts.length; i++) {
       const receipt = stepReceipts[i];
       const ra = this.records.get(receipt.aId);
       const rb = this.records.get(receipt.bId);
       if (ra) ra._hadContactTick = this.tick;
       if (rb) rb._hadContactTick = this.tick;
+      if (ra?.entity.isPlayer === true) playerContacts.add(ra);
+      if (rb?.entity.isPlayer === true) playerContacts.add(rb);
       if ((ra && ra._tumbling === true) || (rb && rb._tumbling === true)) {
         looseContactIds.add(receipt.aId);
         looseContactIds.add(receipt.bId);
@@ -2398,10 +2404,10 @@ export class Sg02DynamicBodyOwner {
     }
 
     if (stepReceipts.length > 0) {
-      this._distributeAppliedPlayerDeltaV(stepReceipts);
-      for (let i = 0; i < stepReceipts.length; i++) this._contactImpacts.push(stepReceipts[i]);
+      for (const rec of playerContacts) this._distributeAppliedPlayerDeltaV(stepReceipts, rec);
       for (let i = 0; i < stepReceipts.length; i++) {
         const receipt = stepReceipts[i];
+        this._contactImpacts.push(receipt);
         this._wakeSleepingBody(this.records.get(receipt.aId));
         this._wakeSleepingBody(this.records.get(receipt.bId));
       }
@@ -2577,7 +2583,7 @@ export class Sg02DynamicBodyOwner {
   }
 
   _refreshBodySleepPolicy(rec) {
-    const held = this._sleepHeld.has(rec);
+    const held = this._sleepHeld.size !== 0 && this._sleepHeld.has(rec);
     // Rapier is allowed to sleep a gently spinning free body long before it looks
     // stationary. Use the last native row (chip publication can be sliced), including
     // the speed at the rim. Keep native dwell, hold, contact and command wake rules.
@@ -3286,41 +3292,33 @@ export class Sg02DynamicBodyOwner {
     return actualPlayerDeltaV;
   }
 
-  _distributeAppliedPlayerDeltaV(receipts) {
-    for (const rec of this.records.values()) {
-      if (rec.entity && rec.entity.isPlayer === true) {
-        const playerId = rec.entity.id;
-        const playerReceipts = receipts.filter(
-          (r) => r.aId === playerId || r.bId === playerId
-        );
-        if (playerReceipts.length > 0) {
-          const actualApplied = rec._lastAppliedPlayerDeltaV || 0;
-          let totalImpulse = 0;
-          for (const r of playerReceipts) totalImpulse += finite(r.impulse, 0);
-          let assigned = 0;
-          for (let i = 0; i < playerReceipts.length; i++) {
-            const r = playerReceipts[i];
-            // Heading and course are PER-TICK ANGLES, not a quantity to divide. Splitting them the
-            // way delta-V is split, or stamping and then summing, would invent a disagreement out
-            // of any tick that produced more than one receipt. Every receipt of the tick carries
-            // the whole tick's angle and the reader sums per unique tick.
-            r.solverPlayerHeadingRad = finite(rec._lastSolverPlayerHeadingRad, 0);
-            r.solverPlayerYawRateKick = finite(rec._lastSolverPlayerYawRateKick, 0);
-            r.solverPlayerCourseRad = finite(rec._lastSolverPlayerCourseRad, 0);
-            r.appliedPlayerHeadingRad = finite(rec._lastAppliedPlayerHeadingRad, 0);
-            r.appliedPlayerCourseRad = finite(rec._lastAppliedPlayerCourseRad, 0);
-            if (i === playerReceipts.length - 1) {
-              r.appliedPlayerDeltaV = actualApplied - assigned;
-              continue;
-            }
-            const share = totalImpulse > 0
-              ? (finite(r.impulse, 0) / totalImpulse) * actualApplied
-              : actualApplied / playerReceipts.length;
-            r.appliedPlayerDeltaV = share;
-            assigned += share;
-          }
-        }
-      }
+  _distributeAppliedPlayerDeltaV(receipts, rec) {
+    // The contact traversal already identified the player. Only look at
+    // this solve's contacts, without copying rows or walking the body map.
+    const id = rec.entity.id;
+    const applied = rec._lastAppliedPlayerDeltaV || 0;
+    let total = 0, count = 0, last = -1;
+    for (let i = 0; i < receipts.length; i++) {
+      const r = receipts[i];
+      if (r.aId !== id && r.bId !== id) continue;
+      total += finite(r.impulse, 0);
+      count++;
+      last = i;
+    }
+    let assigned = 0;
+    for (let i = 0; i <= last; i++) {
+      const r = receipts[i];
+      if (r.aId !== id && r.bId !== id) continue;
+      // Angles describe the whole tick. Only the velocity change is shared.
+      r.solverPlayerHeadingRad = finite(rec._lastSolverPlayerHeadingRad, 0);
+      r.solverPlayerYawRateKick = finite(rec._lastSolverPlayerYawRateKick, 0);
+      r.solverPlayerCourseRad = finite(rec._lastSolverPlayerCourseRad, 0);
+      r.appliedPlayerHeadingRad = finite(rec._lastAppliedPlayerHeadingRad, 0);
+      r.appliedPlayerCourseRad = finite(rec._lastAppliedPlayerCourseRad, 0);
+      const share = i === last ? applied - assigned
+        : total > 0 ? (finite(r.impulse, 0) / total) * applied : applied / count;
+      r.appliedPlayerDeltaV = share;
+      assigned += share;
     }
   }
 
@@ -5054,7 +5052,7 @@ export class Sg02DynamicBodyOwner {
         rec.body.addTorque(torque, true);
         torque.y = -torque.y;
       }
-      rec._forcesDirty = true;
+      rec._forceTotalsDirty = rec._forcesDirty = true;
       add3Into(rec.appliedForce, force);
       add3Into(rec.appliedTorque, torque);
       add3Into(rec.controlForce, force);     // continuous-only tracker for the structural-give
@@ -5953,6 +5951,7 @@ async function loadRapierCompat() {
 // order their first step reached them, so the dynamic set spread over seven hidden classes and
 // every `rec.x` in the step's passes was a megamorphic lookup. One order gives one shape.
 function declareSteppedRecordFields(record) {
+  record._forceTotalsDirty = false;
   record._forcesDirty = undefined;
   record._hadCommand = undefined;
   record._tumbling = undefined;
@@ -6299,6 +6298,7 @@ function applyImpulseAtPoint(rec, impulse, point) {
 function accumulateForce(rec, impulse, dt) {
   if (!rec || !rec.spec || !rec.spec.dynamic || !(dt > 0)) return;
   const invDt = 1 / dt;
+  rec._forceTotalsDirty = true;
   rec.appliedForce.x += impulse.x * invDt;
   rec.appliedForce.y += impulse.y * invDt;
   rec.appliedForce.z += impulse.z * invDt;
