@@ -11,6 +11,7 @@ import { isUnassignedContract47a } from '../../missions/missionAttention.js';
 import { missionPreflight, missionConsequenceSummary } from '../missionPreflight.js';
 import { prettyId, prettyType } from './stationHubFormatters.js';
 import { missionBoardReadiness } from './stationHubModel.js';
+import { currentAct, offerAdvancesAct } from '../../story/campaign47a/storySpine.js';
 
 
 /** Count live active jobs (status null/active) from sim state. */
@@ -326,6 +327,31 @@ export function boardRecommendedOfferId(list = [], state = {}) {
   if (!ordinary.length) return { missionId: null, label: '' };
   const pick = recommendMissionBoardOffer(ordinary, state);
   if (!pick || pick.missionId == null) return { missionId: null, label: '', blocker: '' };
+  // fh2-u-journey-acts fix: when the scored best row is neutral but the current act has
+  // work posted, the board's one promotion (badge, lead plate, opening row) goes to the
+  // best ACT row instead — the best act-advancing row, scored by the same policy above.
+  // A journey-step pick is act work by definition and never moves.
+  const act = currentAct(state);
+  if (act && !offerAdvancesAct(pick.mission, act)) {
+    const actRows = ordinary.filter((offer) => offerAdvancesAct(offer, act));
+    if (actRows.length) {
+      const actPick = recommendMissionBoardOffer(actRows, state);
+      if (actPick && actPick.missionId != null) {
+        return {
+          missionId: String(actPick.missionId),
+          label: String(actPick.label || pick.label || ''),
+          blocker: String(actPick.blocker || ''),
+        };
+      }
+      // Scoring the act subset came back empty (no readable candidate): the earliest
+      // posted act row takes the promotion rather than a neutral row leading the board.
+      return {
+        missionId: String(missionOfferId(actRows[0])),
+        label: String(pick.label || ''),
+        blocker: '',
+      };
+    }
+  }
   return {
     missionId: String(pick.missionId),
     label: String(pick.label || ''),
@@ -383,6 +409,14 @@ export function boardOpeningOfferId(list = [], state = {}) {
     if (firstHour && firstHour.rank < authoredRank) { authored = offer; authoredRank = firstHour.rank; }
   }
   if (authored) return String(missionOfferId(authored));
+  // No lead, badge or authored row: open on the first act-advancing row (the same act
+  // preference the render sort applies), never a loud row, so a raw slot list and the
+  // rendered list open on the same job.
+  const act = currentAct(state);
+  if (act) {
+    const actQuiet = offers.find((offer) => offerAdvancesAct(offer, act) && !boardRowIsLoud(offer));
+    if (actQuiet) return String(missionOfferId(actQuiet));
+  }
   const quiet = offers.find((offer) => !boardRowIsLoud(offer));
   return String(missionOfferId(quiet || offers[0]));
 }

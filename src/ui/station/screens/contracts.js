@@ -22,7 +22,7 @@ import { MISSION_TYPES } from '../../../data/missions.js';
 import { SECTORS, SECTOR_NAME_BY_ID } from '../../../data/sectors.js';
 import { replayStandingLines } from '../../../story/endings/worldAfter.js';
 import { journeyActTrackerLabel } from '../../../data/journeyActs.js';
-import { currentAct } from '../../../story/campaign47a/storySpine.js';
+import { currentAct, offerAdvancesAct } from '../../../story/campaign47a/storySpine.js';
 import { standingOrderProgressLines } from '../../../systems/captainStandingOrders.js';
 import { contractTermById } from '../../../data/contractClauses.js';
 import { escapeHtml } from '../../comms.js';
@@ -165,15 +165,13 @@ export function boardPostedHereLabel(state) {
 }
 
 export function missionBoardDispatchLabel(state, stationId, offerCount = 0) {
-  // fh2-u-journey-acts: the board header names the current act once, ahead of the
-  // dispatch instrument. Derived live from the saved beat (storySpine.currentAct);
-  // no act exists once the book closes, so sandbox/closed boards keep the plain label.
-  const act = currentAct(state);
-  const prefix = act ? `${journeyActTrackerLabel(act)} / ` : '';
+  // fh2-u-journey-acts (fix round): the act is named ONLY by the Posted-here header
+  // (boardPostedHereLabel above); this dispatch instrument never carries the act
+  // prefix, so no layout can print the act twice.
   const ob = state && state.onboarding;
   const choiceIds = ob && Array.isArray(ob.choiceOfferIds) ? ob.choiceOfferIds : [];
   if (ob && ob.active && !ob.finished && ob.choiceStationId === stationId && choiceIds.length === 3) {
-    return `${prefix}FIRST FLIGHT / PICK ONE · HAUL / BOUNTY / SURVEY`;
+    return 'FIRST FLIGHT / PICK ONE · HAUL / BOUNTY / SURVEY';
   }
   const board = state && state.missions && state.missions.boards
     && state.missions.boards[stationId];
@@ -182,13 +180,13 @@ export function missionBoardDispatchLabel(state, stationId, offerCount = 0) {
   // The pilot's own starter job leads the first-hour board: it is work, not a delivery.
   if (ob && ob.active && !ob.finished && choiceIds.length === 0
     && slots.some((offer) => isPilotStarterLeadOffer(state, offer))) {
-    return `${prefix}FIRST FLIGHT / RECOMMENDED JOB`;
+    return 'FIRST FLIGHT / RECOMMENDED JOB';
   }
   if (ob && ob.active && !ob.finished && hasFirstTrade) {
-    return `${prefix}FIRST FLIGHT / RECOMMENDED DELIVERY`;
+    return 'FIRST FLIGHT / RECOMMENDED DELIVERY';
   }
   const station = STATION_DEF.get(stationId);
-  if (!station || !station.dispatchConflictKey) return `${prefix}LIVE DISPATCH / SELECT A MISSION`;
+  if (!station || !station.dispatchConflictKey) return 'LIVE DISPATCH / SELECT A MISSION';
   const conflict = state && state.conflicts && state.conflicts[station.dispatchConflictKey] || {};
   const phase = ['cold', 'tense', 'war'].includes(conflict.state) ? conflict.state.toUpperCase() : 'COLD';
   const tension = Math.max(0, Math.min(100, Math.round(Number(conflict.tension) || 0)));
@@ -196,7 +194,7 @@ export function missionBoardDispatchLabel(state, stationId, offerCount = 0) {
   // faction `short` labels (Drift/Meridian) used in prose elsewhere in Station OS.
   const sides = station.dispatchConflictKey.split(':')
     .map((id) => id.replace(/^faction_/, '').replace(/_/g, ' ').toUpperCase());
-  return `${prefix}${station.dispatchLabel || 'LIVE DISPATCH'} / ${Math.max(0, offerCount | 0)} LIVE / ${sides.join('–')} FRONT ${phase} · ${tension}/100`;
+  return `${station.dispatchLabel || 'LIVE DISPATCH'} / ${Math.max(0, offerCount | 0)} LIVE / ${sides.join('–')} FRONT ${phase} · ${tension}/100`;
 }
 
 
@@ -339,16 +337,26 @@ function recommendedBadge(pick, missionId) {
   return `${label} - ${blocker}`;
 }
 
-function sortBoardOffers(list, state, focusId) {
+export function sortBoardOffers(list, state, focusId) {
   // The recommended job stands at the top of the board, where a stranger looks first; authored
   // first-hour rows keep their own order (they own the badge when present).
+  // fh2-u-journey-acts fix: this render sort is the ONE place every board path converges
+  // (fresh generation, sync-block unshifts, retained/cached boards), so the current act's
+  // preference is applied here, live on every render: within the same standing (first-hour
+  // rank, then the recommended promotion, then focus), an act-advancing row sorts ahead of
+  // a neutral row. The promotion itself goes to the best act row when one exists — that
+  // policy lives in boardRecommendedOfferId (stationMissionModel, the one lead owner), so
+  // the badge, the lead plate and the opening selection move with the sort. Nothing is
+  // locked or dropped; authored first-hour ranks still own the head outright.
   const pick = boardRecommendedOfferId(list, state);
   const pickId = pick && pick.missionId && !pick.blocker ? String(pick.missionId) : null;
+  const act = currentAct(state);
   const decorated = list.map((offer, index) => ({
     offer,
     index,
     firstHour: firstHourBoardOfferPresentation(state, offer),
     picked: pickId != null && String(mid(offer)) === pickId,
+    advances: offerAdvancesAct(offer, act),
   }));
   decorated.sort((a, b) => {
     const aRank = a.firstHour ? a.firstHour.rank : (a.picked ? -2 : Number.POSITIVE_INFINITY);
@@ -359,6 +367,7 @@ function sortBoardOffers(list, state, focusId) {
       const bFocus = String(mid(b.offer)) === String(focusId) ? 0 : 1;
       if (aFocus !== bFocus) return aFocus - bFocus;
     }
+    if (a.advances !== b.advances) return a.advances ? -1 : 1;
     return a.index - b.index;
   });
   return decorated.map((row) => row.offer);

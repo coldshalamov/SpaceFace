@@ -10,7 +10,10 @@ import { createGameState } from '../src/core/gameState.js';
 import { missions as missionsProto, mulberryLocal, currentAct as currentActFromMissions } from '../src/systems/missions.js';
 import { ACT_ADVANCING_TYPES, currentAct, offerAdvancesAct } from '../src/story/campaign47a/storySpine.js';
 import { OFFER_MIX } from '../src/data/missions.js';
-import { boardPostedHereLabel, missionBoardDispatchLabel } from '../src/ui/station/screens/contracts.js';
+import {
+  boardPostedHereLabel, missionBoardDispatchLabel, sortBoardOffers,
+  boardRecommendedOfferId, boardLeadOfferId, boardOpeningOfferId,
+} from '../src/ui/station/screens/contracts.js';
 
 function dockedBoard(seed, beatIndex, stationId) {
   const state = createGameState(seed);
@@ -91,11 +94,14 @@ test('the board header names the current act once, and weighting stays in the on
   for (const [beat, head] of [[0, 'ACT I · FIRST SHIFT'], [2, 'ACT II · THE CINDER BOARD'], [5, 'ACT III · THREE DOORS']]) {
     const { state, slots } = dockedBoard(47, beat, 'station_tethys');
     const label = missionBoardDispatchLabel(state, 'station_tethys', slots.length);
-    assert.ok(label.startsWith(`${head} / `), `beat ${beat}: header is "${label}"`);
-    assert.equal(label.indexOf(head), label.lastIndexOf(head), 'the act is named exactly once');
-    // The visible caps line the render path paints (the dispatch sublabel is
-    // retired by the station layout, so the act must name itself here too).
+    // Fix round: the dispatch instrument carries NO act prefix — the Posted-here caps
+    // line is the only producer, so no layout can print the act twice. (The mounted-DOM
+    // proof of this header is the ui-bench still path: station-contracts-first-dock and
+    // station-contracts-routine, desktop and phone, opened as PNGs in the fix receipt.)
+    assert.ok(!label.includes(head), `beat ${beat}: dispatch label "${label}" must not carry the act`);
     assert.equal(boardPostedHereLabel(state), `Posted here · ${head}`);
+    const both = `${boardPostedHereLabel(state)} / ${label}`;
+    assert.equal(both.indexOf(head), both.lastIndexOf(head), 'the act is named exactly once across the header pair');
   }
   const closed = { story: { beatIndex: 7, flags: { endgame: true } } };
   assert.equal(missionBoardDispatchLabel(closed, 'station_helios', 4), 'LIVE DISPATCH / SELECT A MISSION',
@@ -126,4 +132,85 @@ test('the board header names the current act once, and weighting stays in the on
     `Act II weighting posts more bounty/tow work (${share(actII)} vs ${share(closedBook)} of 4000)`);
   assert.equal(actII.heist_intercept || 0, 0, 'authored-only types are never weighted into the pick');
   assert.equal(closedBook.heist_intercept || 0, 0);
+});
+
+// Fix round (CX-fh2-u-journey-acts-F): the board a player READS is the render sort in
+// contracts.js applied to the real ensureBoard slots — not the slot order inside
+// _generateOffers. These cases read that real rendered order.
+test('the rendered board at Helios and Tethys puts act work first, whichever path built the rows', () => {
+  const midOf = (o) => String(o.id != null ? o.id : o.missionId);
+  const cases = [
+    ['station_helios', 0], ['station_helios', 2], ['station_helios', 5],
+    ['station_tethys', 0], ['station_tethys', 5],
+  ];
+  for (const [stationId, beat] of cases) {
+    const { state, slots } = dockedBoard(47, beat, stationId);
+    const act = currentAct(state);
+    const live = slots.filter(Boolean);
+    // The defect scenario: a neutral authored row heads the stored slots.
+    assert.equal(offerAdvancesAct(live[0], act), false,
+      `${stationId} beat ${beat}: stored head ${live[0].type} is neutral (the unshifted/anchored row)`);
+    const rendered = sortBoardOffers(live, state, null);
+    assert.equal(rendered.length, live.length, `${stationId} beat ${beat}: nothing dropped by the render sort`);
+    assert.deepEqual(rendered.map(midOf).sort(), live.map(midOf).sort(),
+      `${stationId} beat ${beat}: the same jobs are posted, reordered only`);
+    assert.ok(offerAdvancesAct(rendered[0], act),
+      `${stationId} beat ${beat}: first rendered row is act work (got ${rendered[0].type})`);
+    const actIdx = rendered.map((o, i) => (offerAdvancesAct(o, act) ? i : -1)).filter((i) => i >= 0);
+    const neutralIdx = rendered.map((o, i) => (offerAdvancesAct(o, act) ? -1 : i)).filter((i) => i >= 0);
+    assert.ok(actIdx.length > 0, `${stationId} beat ${beat}: act work is posted`);
+    assert.ok(Math.max(...actIdx) < Math.min(...neutralIdx),
+      `${stationId} beat ${beat}: every act row renders ahead of every neutral row (last act ${Math.max(...actIdx)}, first neutral ${Math.min(...neutralIdx)})`);
+  }
+});
+
+test('a beat advance mid-epoch moves the header and the rendered order together on a cached board', () => {
+  const { state, slots } = dockedBoard(47, 0, 'station_tethys');
+  const before = sortBoardOffers(slots.filter(Boolean), state, null);
+  assert.ok(offerAdvancesAct(before[0], currentAct(state)), 'before: Act I work leads');
+  assert.match(boardPostedHereLabel(state), /ACT I/);
+  // Advance the saved beat with NO ensureBoard re-call: the cached slots are untouched.
+  state.story.beatIndex = 5;
+  const actIII = currentAct(state);
+  assert.equal(actIII.num, 'III');
+  const after = sortBoardOffers(slots.filter(Boolean), state, null);
+  assert.ok(offerAdvancesAct(after[0], actIII),
+    `after: Act III work leads the same cached board (got ${after[0].type})`);
+  assert.match(boardPostedHereLabel(state), /ACT III/, 'header names the new act at the same render');
+  assert.equal(after.length, before.length, 'the cached board keeps every row');
+});
+
+test("the board's one promotion goes to the best act row, not a neutral scored pick", () => {
+  // First-loop state (the one ordinary path where a scored pick exists beside act
+  // work): the neutral ferry outscores the act cargo on reward, but the badge, the
+  // lead plate and the opening row all belong to the act row.
+  const HELIOS = 'station_helios';
+  const neutral = {
+    id: 'neutral-pass', type: 'passenger_transport', status: 'offered', stationId: HELIOS,
+    title: 'Far Ferry', reward_cr: 9000, riskTier: 0, params: {},
+  };
+  const actRow = {
+    id: 'act-cargo', type: 'cargo_delivery', status: 'offered', stationId: HELIOS,
+    title: 'Short Haul', reward_cr: 300, riskTier: 0, params: {},
+  };
+  const slots = [neutral, actRow];
+  const state = {
+    story: { beatIndex: 0, flags: {} },
+    onboarding: { active: true, finished: false, choiceOfferIds: [], beatDoneAt: {} },
+    settings: { gameplay: { tutorialHints: false } },
+    player: {
+      ownedShips: [{ defId: 'ship_kestrel', fittings: ['mod_drill_amp', 'mod_mining_laser_s'] }],
+      activeShipIndex: 0, cargo: { items: {}, usedVolume: 0 },
+    },
+    ui: { docked: true, dockedStationId: HELIOS },
+    missions: { active: [], boards: { [HELIOS]: { slots } }, starterJobStep: {} },
+  };
+  assert.equal(offerAdvancesAct(actRow, currentAct(state)), true, 'cargo_delivery advances Act I');
+  assert.equal(offerAdvancesAct(neutral, currentAct(state)), false, 'passenger_transport is neutral in Act I');
+  assert.equal(boardRecommendedOfferId(slots, state).missionId, 'act-cargo',
+    'the recommended pick is the act row, not the higher-scored neutral ferry');
+  assert.equal(boardLeadOfferId(slots, state), 'act-cargo', 'the lead plate agrees');
+  assert.equal(boardOpeningOfferId(slots, state), 'act-cargo', 'the opening selection agrees');
+  const rendered = sortBoardOffers(slots, state, null);
+  assert.equal(String(rendered[0].id), 'act-cargo', 'the promoted act row renders first');
 });

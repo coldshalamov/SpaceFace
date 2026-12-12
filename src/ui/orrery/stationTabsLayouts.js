@@ -1196,8 +1196,8 @@ ${T} .sx-ct__rows .sx-ct-row:focus-visible::after { display:none !important; }
 ${T} .sx-ct__rows .sx-ct-row:focus-visible .sx-ct-row__title { color:rgb(255 255 255) !important; font-weight:700 !important; }
 /* the rail's ticks read at 1x: row ticks 8px at 55%, major ticks 16px at 60%, the rail at 30% */
 ${T} .sx-ct__rows .sx-ct-row::before { width:8px !important; height:2px !important; background:rgb(${BONE} / .55) !important; }
-/* the slash sublabel retires; POSTED HERE says it */
-${T} .sx-ct-dispatch__label { display:none !important; }
+/* fh2-u-journey-acts fix: the dispatch sublabel is visible again — it no longer carries
+   the act (the Posted-here header is the only act producer), so nothing prints twice. */
 /* one rail from RISK to READINESS, ticks on one pitch; sublines inline in ink-dim; one value column */
 ${T} .orr-ct-scales { margin-bottom:0 !important; }
 ${T} .sx-dossier__terms { margin-top:0 !important; padding-top:2px !important; display:grid !important; grid-template-columns:minmax(92px, max-content) minmax(0, 1fr); column-gap:14px; }

@@ -299,11 +299,12 @@ export const ACT_ADVANCING_TYPES = Object.freeze({
   IV: Object.freeze(['tow_recovery', 'demolition']),
 });
 
+const EMPTY_TYPES = Object.freeze([]);
+
 /** The act-advancing procedural types for an act row, or an empty frozen list. */
 export function actAdvancingTypes(act) {
   return (act && ACT_ADVANCING_TYPES[act.num]) || EMPTY_TYPES;
 }
-const EMPTY_TYPES = Object.freeze([]);
 
 /**
  * True when `offer` advances `act`: either an authored journey row tagged
