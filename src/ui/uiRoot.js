@@ -64,7 +64,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { targetIdentityGeneration } from '../ai/perception.js';
 import { concealedFromPlayer, selectionIsRecycled, selectionRetired } from '../combat/targetIdentity.js';
 import { flightCursorMode, installNativeFlightCursor } from './flightCursor.js';
-import { saveErrorText, saveSlotLabel, shouldToastSaveError } from './saveFeedback.js';
+import { saveErrorText, saveRetryNotice, saveSlotLabel, shouldToastSaveError } from './saveFeedback.js';
 import { installWindowTitle, readWindowTitleView } from './windowTitle.js';
 import { installStationExitGate } from './station/stationHubModel.js';
 
@@ -655,9 +655,13 @@ export function createBoardingPhaseFence(state, bus, onChange = () => {}) {
 }
 
 const saveFeedbackWired = new WeakSet();
-export function wireSaveFeedback(bus, { isTitleMenuActive, isLoadCoverVisible } = {}) {
+export function wireSaveFeedback(bus, { isTitleMenuActive, isLoadCoverVisible, receiptLane } = {}) {
   if (!bus || !bus.on || saveFeedbackWired.has(bus)) return;
   saveFeedbackWired.add(bus);
+  const retry = saveRetryNotice(bus, receiptLane);
+  for (const event of ['game:new', 'game:exitToMenu', 'save:loaded']) {
+    bus.on(event, () => retry(null));
+  }
   let pendingRecovery = null;
   const clearRecovery = () => { pendingRecovery = null; };
   for (const event of ['game:load', 'save:restoring', 'game:new', 'game:exitToMenu', 'game:startFailed']) {
@@ -671,6 +675,7 @@ export function wireSaveFeedback(bus, { isTitleMenuActive, isLoadCoverVisible } 
   // No 'Saving …' receipt: the write lands in milliseconds and 'Saved …' follows, so two toasts
   // for one press only crowded the lane.
   bus.on('save:completed', ({ slot } = {}) => {
+    retry(null, slot);
     bus.emit('toast', {
       text: (slot === 'auto' || slot === 'autosave') ? 'Autosaved' : 'Saved ' + saveSlotLabel(slot),
       kind: 'good',
@@ -706,6 +711,7 @@ export function wireSaveFeedback(bus, { isTitleMenuActive, isLoadCoverVisible } 
   bus.on('save:error', (payload = {}) => {
     const titleMenuActive = typeof isTitleMenuActive === 'function' && isTitleMenuActive() === true;
     if (!shouldToastSaveError(payload, titleMenuActive)) return;
+    if (!titleMenuActive && retry(payload)) return;
     // SFQ-B228: a load failure receipt that names its cause also states the way out — give
     // that sentence time to be read (it is the recovery surface), unlike short write noise.
     const loadFailureDetail = payload && payload.reason === 'load_failed'
@@ -887,6 +893,7 @@ export const ui = {
     replaceMarketNewsOwner(this, ctx); // REVAMP 2.1 — economy headlines/ticker (read-only)
     this.alerts = createAlerts(ctx);
     wireSaveFeedback(this.bus, {
+      receiptLane: document.getElementById('toasts'),
       isTitleMenuActive: () => this.screenManager?.top?.() === 'mainMenu',
       isLoadCoverVisible: () => {
         const overlay = document.getElementById('boot-overlay');

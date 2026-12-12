@@ -126,6 +126,7 @@ import {
   migrateDamageNumbersProfile,
   readProfileSettings,
 } from '../core/graphicsProfileBootstrap.js';
+import { POWER_VERBS, savedCodesForPower } from '../data/powerVerbBindings.js';
 import {
   encodeSavePayload,
   decodeSaveEnvelopeText,
@@ -2766,11 +2767,19 @@ export const save = {
       previousPrepared = this._cachedPreparedEnvelope(previousRaw) || this._prepareEnvelopeForWriter(previousRaw);
       this._rememberPreparedEnvelope(previousRaw, previousPrepared);
     }
-    let stampBeforeWrite, recoveryBeforeWrite, historyBeforeWrite;
+    let stampBeforeWrite, recoveryBeforeWrite, historyBeforeWrite, beforeRelay;
     try {
       stampBeforeWrite = localStorage.getItem(SAVE_STORE_GEN_KEY);
       recoveryBeforeWrite = localStorage.getItem(recoveryKey);
       historyBeforeWrite = slot === AUTOSAVE_SLOT ? localStorage.getItem(OLDER_AUTOSAVE_KEY) : null;
+      // The worker store is optimistic until the main realm acknowledges its
+      // transaction. Keep references to the last bytes (no re-encode or clone)
+      // in case the relay cannot return a read-back snapshot at all.
+      if (typeof localStorage.checkSaveCommit === 'function') {
+        beforeRelay = { [primaryKey]: previousRaw, [recoveryKey]: recoveryBeforeWrite,
+          [INDEX_KEY]: localStorage.getItem(INDEX_KEY) };
+        if (slot === AUTOSAVE_SLOT) beforeRelay[OLDER_AUTOSAVE_KEY] = historyBeforeWrite;
+      }
     } catch (err) { return { ok: false, reason: 'read_failed', bytes: json.length, stringifyMs, storageMs, indexMs }; }
     let oldestWritten = null;
     if (slot === AUTOSAVE_SLOT && previousPrepared?.ok) {
@@ -2976,6 +2985,7 @@ export const save = {
       generationBefore,
       indexCache,
       indexCard: index?.card,
+      beforeRelay,
       mirrorPatch,
     };
   },
@@ -3061,7 +3071,10 @@ export const save = {
     if (write && write.ok) {
       // The verified primary supersedes a prior IDB pointer. Retiring it earlier
       // would strand a good generation on quota or read-back failure.
-      this._retireSlotPointer(slot);
+      const pointerKey = SAVE_POINTER_PREFIX + slot;
+      const priorPointer = write.beforeRelay ? localStorage.getItem(pointerKey) : null;
+      const previousSlot = this.state.save.currentSlot;
+      if (!write.beforeRelay) this._retireSlotPointer(slot);
       this._patchSlotIndexAfterWrite(slot, envelope, write);
       this.state.save.currentSlot = slot;
       if (write.backupCreated) {
@@ -3088,7 +3101,9 @@ export const save = {
         && this._runEpoch === savedRunEpoch && this._restoreSequence === savedRestoreSequence
         && this._sharedStoreMirrorGeneration === savedMirrorGeneration;
       const checkLocalSave = async (patch) => {
-        const result = await checkLocal(patch);
+        let result;
+        try { result = await checkLocal(patch); }
+        catch { return { ok: false, reason: 'storage-relay-unavailable' }; }
         const actual = result?.snapshot;
         if (result?.ok !== false || !actual || !Object.hasOwn(patch, OLDER_AUTOSAVE_KEY)
           || !Object.hasOwn(actual, OLDER_AUTOSAVE_KEY) || actual[OLDER_AUTOSAVE_KEY] === patch[OLDER_AUTOSAVE_KEY]
@@ -3117,7 +3132,7 @@ export const save = {
           const expected = write.mirrorPatch?.[primary];
           const attemptedPatches = [write.mirrorPatch];
           const quotaSeen = local?.quota === true;
-          let lastSnapshot = local?.snapshot;
+          let lastSnapshot = local?.snapshot || write.beforeRelay;
           let lastExpected = expected;
           const canRetry = local?.quotaKeys?.includes(primary) === true && typeof expected === 'string'
             && local.snapshot && local.snapshot[primary] !== expected
@@ -3140,8 +3155,16 @@ export const save = {
           if (local?.ok !== true && quotaSeen) local = { ...local, quota: true };
           landed = local?.ok === true;
           if (!landed && this._laneSaveCommitSerial === localSerial && ownerCurrent()
-              && localStorage.getItem(primary) === lastExpected && lastSnapshot) {
+              && localStorage.getItem(primary) === lastExpected && lastSnapshot
+              && typeof localStorage.restoreSaveSnapshot === 'function') {
+            // A failed primary can still have published its *new* index card.
+            // A preview, Continue and a named Load must resolve the same generation.
+            if (write.beforeRelay && lastSnapshot[primary] === write.beforeRelay[primary]) {
+              lastSnapshot = { ...lastSnapshot, [INDEX_KEY]: write.beforeRelay[INDEX_KEY] };
+            }
             localStorage.restoreSaveSnapshot(lastSnapshot, null);
+            this.state.save.currentSlot = previousSlot;
+            this._slotIndexCache = null;
             bumpSaveStoreGeneration(null);
             this._restampBlobKeysAfterExternalRestore(lastSnapshot);
             localStorage.retireFailedSavePatches?.(attemptedPatches);
@@ -3154,6 +3177,10 @@ export const save = {
         // must not inherit its old completion, error, or saved timestamp.
         if (!current) return landed === true;
         if (landed) {
+          // Do not retire the only good IDB pointer on encode, or remove a newer
+          // host pointer published while this relay was in flight.
+          if (priorPointer != null && this._laneSaveCommitSerial === localSerial
+            && localStorage.getItem(pointerKey) === priorPointer) this._retireSlotPointer(slot);
           if (!pendingWrite || this.state.save?.pendingWrite === pendingWrite) {
             this.state.meta.lastSavedAt = envelope.savedAt;
             this._noteWriteOutcome(slot, timing);
@@ -9175,15 +9202,6 @@ export const save = {
       migrateDamageNumbersProfile(migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(clonePlain(d)))),
     )));
     let restored = sanitizeRestoredSettings(mergeProfileSettings(this.state.settings, saveSettings));
-    // FB-114: the pad override map is an atomic player choice for the same reason —
-    // a deep merge would union the save's chords over whatever the live profile bound,
-    // so a slot that never rebound pad buttons would keep the previous game's map.
-    if (saveSettings && saveSettings.controls && saveSettings.controls.gamepad
-      && Object.prototype.hasOwnProperty.call(saveSettings.controls.gamepad, 'bindings')) {
-      if (!restored.controls.gamepad || typeof restored.controls.gamepad !== 'object'
-        || Array.isArray(restored.controls.gamepad)) restored.controls.gamepad = {};
-      restored.controls.gamepad.bindings = clonePlain(saveSettings.controls.gamepad.bindings);
-    }
     const profile = migrateDefaultShadowsProfile(migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
       migrateDamageNumbersProfile(migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(this._readProfileSettings()))),
     )));
@@ -9196,6 +9214,16 @@ export const save = {
       if (profileHaptics !== 'off' && profileHaptics !== 'low' && profileHaptics !== 'full'
         && restored.accessibility) {
         restored.accessibility.haptics = 'full';
+      }
+    }
+    // The flight resolver and the settings editor must see the same migrated
+    // seats. In particular [] is an explicit unbind, not a request for an alias.
+    for (const map of [restored.controls.bindings, restored.controls.gamepad.bindings]) {
+      if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
+      for (const verb of POWER_VERBS) {
+        if (Object.hasOwn(map, verb)) continue;
+        const inherited = savedCodesForPower(map, verb);
+        if (inherited !== undefined) map[verb] = inherited;
       }
     }
     this.state.settings = restored;

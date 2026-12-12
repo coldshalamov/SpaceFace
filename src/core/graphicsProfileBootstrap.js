@@ -190,6 +190,11 @@ export function mergeProfileSettings(baseSettings, profileSettings) {
   if (isPlainObject(incomingControls) && Object.hasOwn(incomingControls, 'bindings')) {
     merged.controls.bindings = clonePlain(incomingControls.bindings);
   }
+  // A pad chord map is the same kind of whole-device choice. Unioning the old
+  // world and the profile can give an old action priority over the new chord.
+  if (isPlainObject(incomingControls?.gamepad) && Object.hasOwn(incomingControls.gamepad, 'bindings')) {
+    merged.controls.gamepad.bindings = clonePlain(incomingControls.gamepad.bindings);
+  }
 
   const incomingVideo = profileSettings?.video;
   if (isPlainObject(merged.video)) {

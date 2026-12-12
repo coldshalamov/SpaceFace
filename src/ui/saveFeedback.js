@@ -15,6 +15,39 @@ export function saveErrorText(payload = {}) {
   return saveErrorReasonText(payload) + skippedNewerNotice(payload.skippedNewer);
 }
 
+// A failed commit outlives the short receipt feed. Keep one keyboard/touch
+// retry in its lane until we receive an actual write confirmation or leave.
+export function saveRetryNotice(bus, root) {
+  let button = null, slot = null;
+  return (payload, savedSlot) => {
+    if (!payload) {
+      if (savedSlot != null && savedSlot !== slot) return false;
+      button?.remove();
+      button = slot = null;
+      return false;
+    }
+    const reason = String(payload.reason || '').split(':', 1)[0];
+    if (!root?.ownerDocument || payload.trigger == null || payload.localSaved === true
+      || !['quota', 'backup_quota', 'write_failed', 'backup_write_failed', 'no_storage',
+        'local_storage_write_failed', 'shared_store_write_failed', 'write_verify_failed',
+        'write_verify_parse'].includes(reason)) return false;
+    slot = payload.slot || 'quick';
+    if (!button) {
+      button = root.ownerDocument.createElement('button');
+      button.type = 'button';
+      button.className = 'sf-toast sf-toast--warn sf-toast--in';
+      button.style.pointerEvents = 'auto';
+      button.setAttribute('aria-live', 'assertive');
+      button.addEventListener('click', () => bus.emit('game:save', { slot }));
+      root.prepend(button);
+    }
+    const full = reason === 'quota' || reason === 'backup_quota';
+    button.textContent = (full ? 'Unsaved · Free storage' : 'Unsaved · Check storage')
+      + ' · Retry ' + saveSlotLabel(slot);
+    return true;
+  };
+}
+
 function saveErrorReasonText(payload = {}) {
   const slot = saveSlotLabel(payload.slot);
   // Write-path receipts pack the verify sub-reason after a colon
@@ -44,6 +77,7 @@ function saveErrorReasonText(payload = {}) {
     case 'stringify_failed':
       return 'Could not prepare ' + slot + ' for saving';
     case 'no_storage': return 'Browser storage is unavailable';
+    case 'local_storage_write_failed': return 'Could not confirm ' + slot + '. Retry after checking storage.';
     case 'quota':
     case 'backup_quota':
     case 'write_failed':
