@@ -548,3 +548,19 @@ test('two wells trade focus as the nearer changes, opposite kinds stay clear, an
   audio._syncFieldAudio();
   assert.equal(rt.loops.fieldLoop_gyreBall, undefined);
 });
+
+test('one phrase per Swarm hand, quiet lesson tick, plate, stamp, horn and ledger on the live bus', () => {
+  const { bus, rt } = boot();
+  const play = (event, payload, recipe) => {
+    const from = rt.voices.length;
+    bus.emit(event, payload);
+    assert.deepEqual(rt.voices.slice(from).map(v => v.recipeId), [recipe]);
+  };
+  play('run:pilotOffered', {cards: ['wide', 'long_reel']}, 'sfx_hand_deal');
+  play('run:pilotOffered', {cards: ['wide', 'legendary_domino']}, 'sfx_rare_card');
+  play('swarm:teachRetired', {verb: 'line'}, 'sfx_card_retire');
+  play('audio:cue', {id: 'swarm.slamThud'}, 'sfx_swarm_slam_thud');
+  play('audio:cue', {id: 'sfx_feat_stamp'}, 'sfx_feat_stamp');
+  play('audio:cue', {id: 'swarm.bossIntro', duck: true}, 'sfx_champion_arrive');
+  play('mission:accepted', {id: 'tow'}, 'sfx_mission_accept');
+});

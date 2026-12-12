@@ -308,6 +308,8 @@ test('the next lesson takes the seat only after the one on the glass retires', (
 
 test('a card retires when a TAUGHT hull is caught on the Line — never for a rock or a stray hull', () => {
   withLane(({ lane, bus }) => {
+    const retired = [];
+    bus.on('swarm:teachRetired', ({ verb }) => retired.push(verb));
     lane.offer(CODEX);
     assert.equal(lane.visibleId(), CODEX.id);
 
@@ -321,6 +323,7 @@ test('a card retires when a TAUGHT hull is caught on the Line — never for a ro
     // The player hooks a Wasp — the mechanic the card teaches, off the game's real event.
     bus.emit('tether:latched', { sourceId: 1, targetId: 9 });
     assert.equal(lane.visibleId(), null, 'the card retires the moment the Line takes a taught hull');
+    assert.deepEqual(retired, [CODEX.mechanic], 'one quiet tick for the visible lesson');
     assert.equal(lane.offer(CODEX), 'spent', 'and it is never offered again this session');
   });
 });

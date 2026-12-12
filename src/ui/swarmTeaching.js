@@ -598,12 +598,13 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
   }
 
   /** Release one card: its seat, its clock and its element. The lesson's memory is untouched. */
-  function retireCard(id) {
+  function retireCard(id, silent = false) {
     const rec = cards.get(clean(id));
     if (!rec) return false;
     cards.delete(rec.card.id);
     detachRecord(rec);
     if (rec.status === 'visible') {
+      if (!silent) bus?.emit?.('swarm:teachRetired', { verb: rec.card.mechanic });
       seatNext();
       // No successor took the seat: the glass is empty now (the fade is cosmetic).
       if (!visibleRecord()) clearTeachLaneRect();
@@ -663,7 +664,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
 
   /** A run boundary empties the glass but keeps the session memory — that is what makes Again quiet. */
   const clearGlass = () => {
-    for (const id of [...cards.keys()]) retireCard(id);
+    for (const id of [...cards.keys()]) retireCard(id, true);
   };
 
   // A re-mount (ui.init on a new game) puts every carried card back in the wait list with the read

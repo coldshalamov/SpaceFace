@@ -22,6 +22,7 @@ import { RECIPES, MUSIC_STEMS } from '../data/audioRecipes.js';
 import { castPortraitFor } from '../ui/speakerCard.js';
 import { COLLISION_CUE } from '../data/collisionCue.js';
 import { swarmForgeTraits } from '../data/swarmMods.js';
+import { swarmLegendaryByOfferId } from '../data/swarmDraft.js';
 import { swarmForgeRecord } from '../systems/playerModifiers.js';
 import { weaponOwnerForLife, weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
 import { canRepresentCombatBeam } from '../runtime/combatBeamFrames.js';
@@ -3407,6 +3408,12 @@ export const audio = {
       if (this.rt && Number.isFinite(p && p.chain)) this.rt._swarmChain = p.chain;
     });
     bus.on('swarm:chainBroken', () => { if (this.rt) this.rt._swarmChain = 0; });
+    bus.on('run:pilotOffered', ({ cards } = {}) => {
+      if (!Array.isArray(cards) || !cards.length) return;
+      this.play(cards.some(swarmLegendaryByOfferId) ? 'sfx_rare_card' : 'sfx_hand_deal',
+        { gain: 0.7, primary: true, critical: true, priorityClass: 'hero' });
+    });
+    bus.on('swarm:teachRetired', () => this.play('sfx_card_retire', { gain: 0.22 }));
     bus.on('run:started', () => { if (this.rt) this.rt._swarmChain = 0; });
     bus.on('run:ended', () => { if (this.rt) this.rt._swarmChain = 0; });
     // Salvage plate unlock: hydraulic release hiss + the freed panel's clunk. The spark shower is
@@ -9533,6 +9540,7 @@ export const audio = {
       startTime: onGrid ? this._stuntGridTime(nowS) : undefined,
       lockRate: onGrid,
       critical: isCritical,
+      priorityClass: id === 'swarm.bossIntro' ? 'hero' : undefined,
       // SHIFT-13: the gate-align spool voice's caption is the handler-named
       // "Drive winding up." on jump:chargeStart, never this recipe's generic line.
       captionOwned: opts.captionOwned === true || rid === 'sfx_travel_gate_align',

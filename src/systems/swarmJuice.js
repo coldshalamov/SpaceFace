@@ -181,13 +181,8 @@ const LINE_HAMMER_MIN_TANGENTIAL = 30;
 const LINE_REEL_MIN_WU = 15;
 const LINE_REEL_CLOSE_FRACTION = 0.55;
 
-/**
- * The non-hero stamp's quiet cue. The brief names `sfx_mastery_stamp`, but that recipe and its
- * asset were deleted in gate18 (be52d63) because no event fired it then — the feat event exists
- * now, the recipe does not come back in this job's files, so the stamp rides the existing quiet
- * confirm voice at low gain instead of staying silent or borrowing `sfx_round_clear`.
- */
-export const SWARM_MASTERY_STAMP_CUE = Object.freeze({ id: 'sfx_ui_confirm', gain: 0.35, rate: 1 });
+// The stamp sounds only when a larger hero moment does not own the beat.
+export const SWARM_MASTERY_STAMP_CUE = Object.freeze({ id: 'sfx_feat_stamp', gain: 0.35, rate: 1 });
 
 /**
  * Seconds between tally rows. The HUD reveals row i once i x this has passed since the clear
@@ -669,7 +664,7 @@ export const swarmJuice = {
     // roundSlam and bossIntro together.
     this._cueQueue = this._cueQueue.filter((c) => c.payload.id !== SWARM_MOMENT_CUES.tallyTick
       && c.payload.id !== SWARM_MOMENT_CUES.clearResolve);
-    this._slamCues(!!bossCard);
+    this._slamCues(!!bossCard, !!slam.zone);
   },
 
   _onWaveStarted() {
@@ -1177,17 +1172,17 @@ export const swarmJuice = {
    * version — the thud drops lower and louder, the stinger deeper, and only the boss stinger
    * ducks the music (plain rounds arrive back to back and must not pump the bed).
    */
-  _slamCues(heavy) {
+  _slamCues(heavy, zoneStart = false) {
     const now = simTimeOf(this.state);
     if (now - this._slamCueAt < SWARM_SLAM_CUE_WINDOW_S) return;
     this._slamCueAt = now;
     if (heavy) {
-      this._emit('audio:cue', { id: SWARM_MOMENT_CUES.slamThud, gain: 0.85, rate: 0.72 });
+      this._emit('audio:cue', { id: SWARM_MOMENT_CUES.slamThud, gain: zoneStart ? 1.02 : 0.85, rate: 0.72 });
       this._cueLater(SWARM_SLAM_STINGER_DELAY_S, {
-        id: SWARM_MOMENT_CUES.bossIntro, gain: 0.85, rate: 1, duck: true, importance: 0.9,
+        id: SWARM_MOMENT_CUES.bossIntro, gain: 0.85, rate: 0.5, duck: true, importance: 0.9,
       });
     } else {
-      this._emit('audio:cue', { id: SWARM_MOMENT_CUES.slamThud, gain: 0.5, rate: 1 });
+      this._emit('audio:cue', { id: SWARM_MOMENT_CUES.slamThud, gain: zoneStart ? 0.6 : 0.5, rate: 1 });
       this._cueLater(SWARM_SLAM_STINGER_DELAY_S, {
         id: SWARM_MOMENT_CUES.slamStinger, gain: 0.45, rate: 1,
       });

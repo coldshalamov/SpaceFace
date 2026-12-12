@@ -443,6 +443,19 @@ test('the tally stagger the ear follows is the one the HUD draws', () => {
   assert.equal(swarmClimbRate(99), 2, 'the ladder stops at the octave');
 });
 
+test('the first plate of a zone seats harder than the following round', () => {
+  const gain = (wave) => {
+    const h = boot();
+    h.state.run.phase = 'wave_intro';
+    h.bus.emit('run:wavePlanned', { wave, plan: {} });
+    const thuds = cuesOf(h, SWARM_MOMENT_CUES.slamThud);
+    swarmJuice.destroy();
+    assert.equal(thuds.length, 1);
+    return thuds[0].gain;
+  };
+  assert.equal(gain(1), gain(2) * 1.2);
+});
+
 test('seed 4242: a round start slams with a low impact then a stinger behind it', () => {
   const h = boot();
   h.state.run.phase = 'wave_intro';
@@ -598,7 +611,7 @@ test('end to end: the real audio system voices every moment with its own recipe,
   h.bus.emit('run:wavePlanned', { wave: 5, plan: {} });
   for (let i = 0; i < 12; i++) advance(h, DT);
   assert.deepEqual(heard(), ['sfx_swarm_slam_thud', 'sfx_champion_arrive'], 'boss round: impact then stinger');
-  assert.equal(plays[1].opts.rate, 1);
+  assert.equal(plays[1].opts.rate, 0.5, 'the champion horn calls one octave down');
   assert.equal(ducks.length, 1, 'the boss stinger ducks the music once');
 
   plays.length = 0;

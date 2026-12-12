@@ -919,15 +919,14 @@ export const RECIPES = [
     repeatCount: 2, repeatIntervalS: 0.07,
     gainMult: 0.8,
   },
-  // Mission accepted — a bright ascending triad (anticipation / commitment). Distinct from confirm
-  // so accepting a contract feels like a meaningful story beat, not a button click.
+  // Ticket accepted. Two ledger ticks, lower than a confirm and shorter than the hand.
   {
     id: 'sfx_mission_accept',
     category: 'ui',
     type: 'oscillator',
-    baseFreq: 523, freqSweep: [523, 659], sweepTimeS: 0.16,
-    gainEnvelope: { attack: 0.008, sustain: 0.0, release: 0.16 },
-    repeatCount: 2, repeatIntervalS: 0.09,
+    baseFreq: 392, freqSweep: [392, 523], sweepTimeS: 0.05,
+    gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.075 },
+    repeatCount: 2, repeatIntervalS: 0.10,
     gainMult: 0.7,
   },
   // Mission complete — the same synth voice, resolving downward (a fifth falling home).
@@ -1038,11 +1037,33 @@ export const RECIPES = [
   },
 
   // --- Swarm moments (swarmJuice cue table) -------------------------------------------------
-  // The round slam's impact: one low sine drop with a dull click on the front, no tail worth
-  // naming. The stinger swells in just behind it; played at rate 0.72 it is the boss-round
-  // weight. Pure synth, no sample.
+  // The hand climbs in three stops. A foil in the fan adds one bell over a low fifth.
+  { id: 'sfx_hand_deal', category: 'ui', type: 'layered', gainMult: 0.7,
+    layers: ['sfx_deal_a', 'sfx_deal_b', 'sfx_deal_c'] },
+  ...[330, 440, 660].map((baseFreq, i) => ({
+    id: ['sfx_deal_a', 'sfx_deal_b', 'sfx_deal_c'][i], category: 'ui',
+    type: 'oscillator', wave: 'triangle', baseFreq, delayS: i * 0.10,
+    gainEnvelope: { attack: 0.004, sustain: 0.015, release: 0.13 },
+  })),
+  { id: 'sfx_rare_card', category: 'ui', type: 'layered', gainMult: 0.75,
+    layers: ['sfx_deal_a', 'sfx_deal_b', 'sfx_deal_c', 'sfx_rare_card_bell', 'sfx_rare_card_sub'] },
+  { id: 'sfx_rare_card_bell', category: 'ui', type: 'oscillator', wave: 'sine',
+    baseFreq: 1320, delayS: 0.21, gainEnvelope: { attack: 0.004, sustain: 0.01, release: 0.37 } },
+  { id: 'sfx_rare_card_sub', category: 'ui', type: 'oscillator', wave: 'sine',
+    baseFreq: 82.5, delayS: 0.2, gainEnvelope: { attack: 0.008, sustain: 0.08, release: 0.23 } },
+  { id: 'sfx_card_retire', category: 'ui', type: 'layered', gainMult: 0.32,
+    layers: ['sfx_retire_click', 'sfx_retire_overtone'] },
+  ...[595, 1190].map((baseFreq, i) => ({
+    id: i ? 'sfx_retire_overtone' : 'sfx_retire_click', category: 'ui', type: 'oscillator',
+    wave: 'sine', baseFreq, gainEnvelope: { attack: 0.002, sustain: 0.008, release: 0.11 },
+  })),
+  { id: 'sfx_feat_stamp', category: 'ui', type: 'noise_burst', noiseColor: 'white',
+    filterType: 'bandpass', filterFreq: 950, filterQ: 1.7, transientClick: { gain: 0.28 },
+    gainEnvelope: { attack: 0.002, sustain: 0.016, release: 0.095 } },
+  { id: 'sfx_swarm_slam_thud', category: 'combat', type: 'layered',
+    layers: ['sfx_swarm_slam_sub', 'sfx_feat_stamp'] },
   {
-    id: 'sfx_swarm_slam_thud',
+    id: 'sfx_swarm_slam_sub',
     category: 'combat',
     type: 'oscillator',
     wave: 'sine',
