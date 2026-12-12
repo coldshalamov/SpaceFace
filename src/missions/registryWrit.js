@@ -36,16 +36,27 @@ export function registryWritCustody(state, mission, event, maxLength) {
   if (event?.actorId !== state.playerId || event.attachmentId == null
     || !Number.isFinite(event.after) || event.after < 0 || event.after > maxLength
     || !Number.isFinite(event.before) || event.before < event.after) return false;
-  const contact = registryWritContact(state, mission, event.targetId);
-  if (!contact || contact.distance > maxLength || mission.params?.investigationStage !== 'identified') return false;
-  const tether = state.player?.tether;
-  const a = state.combat?.attachments?.byId?.[String(event.attachmentId)];
-  const pg = occupantGenerationOf(contact.player), tg = occupantGenerationOf(contact.target);
-  return !!(tether?.active === true && tether.attachmentId === event.attachmentId && tether.targetId === event.targetId
-    && a?.id === event.attachmentId && a.state === 'active' && a.defId === 'tether_standard'
-    && a.ownerId === state.playerId && a.targetId === event.targetId && a.physicsHandle != null
-    && pg != null && tg != null && a.ownerGeneration === pg && a.targetGeneration === tg
+  if (mission.params?.investigationStage !== 'identified') return false;
+  const tow = registryWritTow(state, mission);
+  if (!tow || tow.contact.distance > maxLength || tow.contact.target.id !== event.targetId) return false;
+  const a = tow.attachment;
+  return a.id === event.attachmentId
     && Number.isInteger(state.tick) && a.lastReelTick === state.tick && a.reelRevision > 0
     && Number.isFinite(a.restLength) && a.restLength >= 0 && a.restLength <= maxLength
-    && a.restLength === event.after);
+    && a.restLength === event.after;
+}
+
+// An old reel establishes consent to the transfer, never continued possession. Recheck
+// the physical link after a cut or Continue, including the generations of both bodies.
+export function registryWritTow(state, mission) {
+  const tether = state.player?.tether;
+  if (tether?.active !== true || tether.attachmentId == null) return null;
+  const a = state.combat?.attachments?.byId?.[String(tether.attachmentId)];
+  if (a?.id !== tether.attachmentId || a.state !== 'active' || a.defId !== 'tether_standard'
+    || a.ownerId !== state.playerId || a.targetId !== tether.targetId || a.physicsHandle == null) return null;
+  const contact = registryWritContact(state, mission, a.targetId);
+  if (!contact) return null;
+  const pg = occupantGenerationOf(contact.player), tg = occupantGenerationOf(contact.target);
+  if (pg == null || tg == null || a.ownerGeneration !== pg || a.targetGeneration !== tg) return null;
+  return { contact, attachment: a };
 }

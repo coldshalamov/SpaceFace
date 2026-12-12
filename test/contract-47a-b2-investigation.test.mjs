@@ -100,7 +100,7 @@ test('47-A B2 posts the register writ — scan identifies Elroy, fire resolves f
   assert.equal(receipt.outcome, 'completed');
 });
 
-test('47-A B2 register writ — the custody reel resolves without a kill', () => {
+test('47-A B2 register writ — reel, follow the live berth waypoint and transfer without a kill', () => {
   const h = harness();
   const { mission, elroy } = departForElroy(h);
   elroy.pos = { x: 5, z: 0 };
@@ -122,9 +122,29 @@ test('47-A B2 register writ — the custody reel resolves without a kill', () =>
   h.state.combat.attachments = h.state.combat.attachments || {};
   h.state.combat.attachments.byId = { ...(h.state.combat.attachments.byId || {}), [attachment.id]: attachment };
   h.state.player.tether = { active: true, targetId: elroy.id, attachmentId: attachment.id };
+  const station = h.missions.helpers.spawnEntity({ type: 'station', data: { stationId: 'station_expanse' }, pos: { x: 1800, z: 0 } });
   h.bus.emit('tether:reel', {
     actorId: h.state.playerId, targetId: elroy.id, attachmentId: attachment.id, before: 51, after: 50,
   });
+  assert.equal(h.resolved.length, 0);
+  const waypoint = h.missions._missionWaypoint(mission);
+  assert.equal(waypoint.stationId, 'station_expanse');
+  assert.deepEqual(waypoint.pos, station.pos);
+  const saved = JSON.parse(JSON.stringify(h.missions.serialize()));
+  assert.equal(saved.active.find(m => m.id === mission.id).params.investigationStage, 'towing');
+  const resumed = harness();
+  resumed.missions.deserialize(saved);
+  resumed.state.world.currentSectorId = mission.destSectorId;
+  resumed.bus.emit('sector:enter', { sectorId: mission.destSectorId });
+  resumed.missions.update(1 / 60, resumed.state);
+  const recovery = resumed.state.missions.active.find(m => m.id === mission.id);
+  assert.equal(recovery.params.investigationStage, 'recover');
+  assert.equal(recovery.params.identifiedBy, 'scanner');
+  assert.equal(resumed.missions._missionWaypoint(recovery).targetEntityId, recovery.targetEntityIds[0]);
+  assert.equal(resumed.credits.length, 0, 'Continue without a physical tow never pays');
+  elroy.pos.x = waypoint.pos.x - 400;
+  player.pos.x = elroy.pos.x + 5;
+  h.missions.update(1 / 60, h.state);
   assert.equal(h.resolved.length, 1);
   assert.equal(h.resolved[0].outcome, 'custody');
   assert.equal(h.state.story.flags.elroy_outcome, 'custody');

@@ -77,14 +77,24 @@ export function registryContactReadout(m) {
     const objective = p.investigationOutcome === 'custody'
       ? 'Elroy taken into custody — writ resolved'
       : 'Elroy destroyed — writ resolved';
-    return { objective, where, next: `${objective}. No station delivery is required.` };
+    return { objective, where: p.investigationOutcome === 'custody' ? 'Expanse Refinery · Charon Expanse' : where,
+      next: `${objective}. No station delivery is required.` };
   }
   if (m.status !== 'active') return null;
+  if (p.investigationStage === 'towing' || p.investigationStage === 'recover') {
+    const recover = p.investigationStage === 'recover';
+    return {
+      objective: recover ? 'Line lost — reattach to Elroy' : 'Tow Elroy alive to Expanse Refinery',
+      where: recover ? 'Elroy · Charon Expanse' : 'Expanse Refinery · Charon Expanse',
+      next: recover ? 'Latch onto Elroy again. Your scan still counts. Bring both ships to Expanse Refinery.'
+        : 'Kill order withdrawn. Bring both ships within 700 m of the refinery. Keep the Line attached for transfer.',
+    };
+  }
   if (p.investigationStage === 'identified') {
     return {
       objective: 'Registry identified — choose custody or force',
       where,
-      next: 'Civilian maintenance vessel. For custody, tether the living vessel, close within 60 m and reel the Line to 60 m or less. A short spool alone is not custody. Or destroy the vessel to resolve by force.',
+      next: 'Civilian maintenance vessel. For custody, tether the living vessel, close within 60 m and reel the Line to 60 m or less. Tow Elroy to Expanse Refinery. Or destroy the vessel to resolve by force.',
     };
   }
   if (p.investigationStage != null) return null;

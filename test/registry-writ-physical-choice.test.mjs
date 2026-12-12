@@ -31,7 +31,9 @@ function fixture(tier=1, mode='nearest') {
  const spec=makeEnemySpawnSpec('wasp_swarmer',1,{x:50,z:0},{factionId:'faction_free',startedTick:0});
  const target={...spec,id:2,occupantGeneration:22,alive:true};target.data={...spec.data,storyTargetId:'npc_elroy',storyTargetRole:'register_mark'};
  const mission={id:'registry-test',status:'active',storyTag:'campaign47a:b2:elroy',type:'bounty_hunt',destSectorId:'sector_charon_expanse',targetEntityIds:[2],storyTarget:{id:'npc_elroy',role:'register_mark',name:'Elroy',label:'UNKNOWN VESSEL'},params:{},objectiveTarget:1};
- state.entities.set(1,player);state.entities.set(2,target);state.entityList=[player,target];state.missions.active=[mission];state.player.targetId=2;
+ const station={id:3,type:'station',alive:true,pos:{x:1800,z:0},data:{stationId:'station_expanse'}};
+ mission.destStationId=station.data.stationId;
+ state.entities.set(1,player);state.entities.set(2,target);state.entities.set(3,station);state.entityList=[player,target,station];state.missions.active=[mission];state.player.targetId=2;
  missionSpawningOps._stampMissionTargetIdentity.call({state},target,mission,0);
  state.rockCore={tier,rating:tier?25:0};state.player.lineProgression={classIndex:1};
  // The ordinary flight input contract (aim-01-latch-sweep): 'nearest' is the Ctrl command latch,
@@ -45,13 +47,15 @@ function fixture(tier=1, mode='nearest') {
  const owner=Object.assign({state,bus,_ensureCampaignSidecar(){},_refreshTrackedMissionNav(){},_sayStoryLine(text){events.push({say:text});},_completeMission(m){m.status='completed';events.push({complete:m.params.investigationOutcome});}},missionObjectiveOps);
  bus.on('tether:reel',p=>{events.push({reel:p});owner._onContract47aB2TetherReel(p);});bus.on('tether:latchDenied',p=>events.push({denial:p.reason}));bus.on('story:elroyResolved',p=>events.push({resolved:p}));
  function latch(){state.input.actions.tetherFire=true;host.update(1/60,state);state.input.actions.tetherFire=false;state.tick+=1;state.simTime+=1/60;const a=host._active&&kernel.attachments.get(host._active.attachmentId);if(a)state.player.tether={active:true,targetId:2,attachmentId:a.id};return a;}
- return {state,player,target,mission,bus,kernel,host,owner,events,latch};
+ owner._liveStation=missionsProto._liveStation;
+ function deliver(){player.pos.x=station.pos.x-350;target.pos.x=player.pos.x+50;owner._tickRegistryTow(mission,0);}
+ return {state,player,target,mission,bus,kernel,host,owner,events,latch,deliver};
 }
 
 test('ordinary Elroy retains radius12/mass16: current T0 and T1 admission, attachment-service custody',()=>{
  const low=fixture(0);assert.equal(low.target.radius,12);assert.equal(low.target.mass,16);assert(low.latch());assert.equal(low.state.rockCore.tier,0);
  const h=fixture(1);assert(h.owner._identifyContract47aB2({targetId:2}));const a=h.latch();assert(a);assert.equal(a.ownerGeneration,11);assert.equal(a.targetGeneration,22);
- assert(h.kernel.attachments.reel(a.id,-1).ok);assert.equal(h.mission.status,'completed');assert.equal(h.state.story.flags.elroy_outcome,'custody');assert.equal(h.events.filter(e=>e.complete).length,1);
+ assert(h.kernel.attachments.reel(a.id,-1).ok);assert.equal(h.mission.status,'active');h.deliver();assert.equal(h.mission.status,'completed');assert.equal(h.state.story.flags.elroy_outcome,'custody');assert.equal(h.events.filter(e=>e.complete).length,1);
  assert(h.kernel.attachments.reel(a.id,-1).ok);assert.equal(h.events.filter(e=>e.complete).length,1);assert.equal(h.target.alive,true);
 });
 
@@ -67,8 +71,8 @@ test('custody rejects stale, severed, reused, foreign, dead and remote physical 
  for(const mutate of cases){const h=fixture();h.owner._identifyContract47aB2({targetId:2});h.a=h.latch();h.a.restLength=50;h.a.lastReelTick=h.state.tick;h.a.reelRevision=1;h.p={actorId:1,targetId:2,attachmentId:h.a.id,before:51,after:50};mutate(h);assert.equal(h.owner._onContract47aB2TetherReel(h.p),false);assert.equal(h.mission.status,'active');assert.equal(h.state.story.flags.elroy_outcome,undefined);}
 });
 
-test('short spool while target remains distant is not custody; a later nearby reel can settle',()=>{
- const h=fixture();h.owner._identifyContract47aB2({targetId:2});const a=h.latch();h.target.pos.x=80;h.kernel.attachments.reel(a.id,-1);assert.equal(h.mission.status,'active');h.target.pos.x=50;h.kernel.attachments.reel(a.id,-1);assert.equal(h.mission.params.investigationOutcome,'custody');
+test('short spool while target remains distant cannot start a tow, a later nearby reel can',()=>{
+ const h=fixture();h.owner._identifyContract47aB2({targetId:2});const a=h.latch();h.target.pos.x=80;h.kernel.attachments.reel(a.id,-1);assert.equal(h.mission.params.investigationStage,'identified');h.target.pos.x=50;h.kernel.attachments.reel(a.id,-1);assert.equal(h.mission.params.investigationStage,'towing');h.deliver();assert.equal(h.mission.params.investigationOutcome,'custody');
 });
 
 test('force before scan retains wreck identification and force route',()=>{
@@ -104,6 +108,7 @@ for (const seeded of [true, false]) test(`real mission completion retires ${seed
  let captures=0;const upsert=world.upsertWorldRecord;world.upsertWorldRecord=function(e){assert.equal(e.alive,true);captures++;return upsert.call(this,e);};
  let kills=0;const payments=[];h.bus.on('entity:killed',()=>kills++);h.bus.on('economy:grantCredits',p=>payments.push(p));
  assert(h.owner._identifyContract47aB2({targetId:2}));const a=h.latch();assert(h.kernel.attachments.reel(a.id,-1).ok);
+ assert.equal(h.mission.status,'active');h.deliver();
  assert.equal(h.mission.status,'completed');assert.equal(h.mission.params.investigationOutcome,'custody');
  assert.equal(captures,seeded?0:1,'capture only the missing record through the world owner');
  const rec=h.state.world.records.byId[recordId];assert(rec);assert.equal(rec.outcome,'defeated');assert.equal(rec.extra.custodyOutcome,'registry_custody');

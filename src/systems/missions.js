@@ -1464,6 +1464,7 @@ export const missions = {
         this._resolveEscapedCinderTargets(m, state);
       }
       if (m.type === 'bounty_hunt' && m.storyTarget) {
+        if (m.storyTag === CONTRACT_47A_B2_TAG && this._tickRegistryTow(m, i)) continue;
         this._maybeMarkHail(m, state);
       }
       // WF-08: the contested salvage site is a live scene — the crew mills the hull, siphons
@@ -3096,7 +3097,13 @@ export const missions = {
           return true;
         }) || null
         : null;
-      const identified = m.params && m.params.investigationStage === 'identified';
+      if (m.params?.investigationStage === 'towing') {
+        const berth = this._liveStation('station_expanse');
+        return { ...base, label: 'Expanse Refinery · custody berth', stationId: 'station_expanse',
+          reason: missionNavReason(m, station, sector),
+          ...(berth?.pos ? { pos: { x: berth.pos.x, z: berth.pos.z } } : {}) };
+      }
+      const identified = !!m.params?.investigationStage;
       if (target) {
         return {
           ...base,

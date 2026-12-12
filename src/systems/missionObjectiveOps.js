@@ -1,5 +1,5 @@
 import { applyCounterplayPhysical } from '../ai/counterplay/adapterPatch.js';
-import { registryWritContact, registryWritCustody, registryWritForce } from '../missions/registryWrit.js';
+import { registryWritContact, registryWritCustody, registryWritForce, registryWritTow } from '../missions/registryWrit.js';
 import { isSlateCore, slateCoreAtReceiver, prepareSlateReceipt } from '../missions/slateCoreWorksite.js';
 import { isWeighingOperation, isWeighingCasualty } from '../missions/weighingWorksite.js';
 import { isMawWorksite, acceptMawImpact, loseMawBody, hasMawReceiving, mawAtReceiver, prepareMawReceipt } from '../missions/mawWorksite.js';
@@ -1508,7 +1508,7 @@ export const missionObjectiveOps = {
       && mission.storyTag === CONTRACT_47A_B2_TAG
       && mission.type === 'bounty_hunt'
     ));
-    if (!m || m.params && m.params.investigationStage === 'identified') return false;
+    if (!m || m.params?.investigationStage) return false;
     const selectedId = p && p.targetId != null ? p.targetId : this.state.player && this.state.player.targetId;
     const contact = registryWritContact(this.state, m, selectedId);
     if (!contact || contact.distance > CONTRACT_47A_B2_SCAN_RADIUS_WU) return false;
@@ -1524,7 +1524,7 @@ export const missionObjectiveOps = {
     }, this.state.simTime || 0);
     this._refreshTrackedMissionNav(m);
     this.bus.emit('mission:updated', { missionId: m.id, investigationStage: 'identified' });
-    this._sayStoryLine('Registry match: civilian maintenance vessel. For custody, keep the living vessel on your Line within 60 m and reel. Force remains a choice.', 10);
+    this._sayStoryLine('Civilian maintenance. Reel Elroy within 60 m for a live tow to Expanse Refinery. Or fire to close the writ.', 10);
     return true;
   },
 
@@ -1534,17 +1534,44 @@ export const missionObjectiveOps = {
       const m = this.state.missions.active[i];
       if (!m || m.status !== 'active' || m.storyTag !== CONTRACT_47A_B2_TAG || m.type !== 'bounty_hunt') continue;
       if (!registryWritCustody(this.state, m, p, CONTRACT_47A_B2_CUSTODY_REEL_WU)) continue;
-      this._resolveContract47aB2(m, i, 'custody', p.targetId);
+      this._setRegistryTowStage(m, 'towing');
+      this._tickRegistryTow(m, i);
       return true;
     }
     return false;
+  },
+
+  _setRegistryTowStage(m, stage) {
+    if (m.params.investigationStage === stage) return;
+    m.params.investigationStage = stage;
+    this._refreshTrackedMissionNav(m);
+    this.bus.emit('mission:updated', { missionId: m.id, investigationStage: stage });
+    this._sayStoryLine(stage === 'towing'
+      ? 'Kill order withdrawn. Tow Elroy alive into the Expanse Refinery berth. Keep the Line on.'
+      : 'Line lost. Reattach to Elroy to finish the tow. The berth is still open.', 8);
+  },
+
+  _tickRegistryTow(m, index) {
+    const stage = m.params?.investigationStage;
+    if (m.status !== 'active' || (stage !== 'towing' && stage !== 'recover')) return false;
+    // The stage travels in the existing investigation record. Only a live Line can
+    // deliver it. A cut, including a lost attachment on Continue, keeps the scan.
+    const tow = registryWritTow(this.state, m);
+    this._setRegistryTowStage(m, tow ? 'towing' : 'recover');
+    if (!tow) return false;
+    const berth = this._liveStation('station_expanse');
+    if (!berth?.pos) return false;
+    const { player, target } = tow.contact;
+    if (!(Math.hypot(target.pos.x - berth.pos.x, target.pos.z - berth.pos.z) <= PHYSICAL_BERTH_WU
+      && Math.hypot(player.pos.x - berth.pos.x, player.pos.z - berth.pos.z) <= PHYSICAL_BERTH_WU)) return false;
+    return this._resolveContract47aB2(m, index, 'custody', target.id);
   },
 
   _resolveContract47aB2(m, index, outcome, entityId) {
     if (!m || m.status !== 'active' || m.storyTag !== CONTRACT_47A_B2_TAG || m.type !== 'bounty_hunt') return false;
     m.params = m.params || {};
     if (m.params.investigationOutcome) return false;
-    if (m.params.investigationStage !== 'identified') {
+    if (!m.params.investigationStage) {
       m.params.investigationStage = 'identified';
       m.params.identifiedBy = 'wreck_registry';
       this._ensureCampaignSidecar();
@@ -1574,7 +1601,7 @@ export const missionObjectiveOps = {
       text: `IFF: ${register} — ${outcome === 'custody' ? 'TAKEN INTO CUSTODY' : 'BOUNTY COLLECTED'}. THEY WERE CARRYING MEDICINE.`,
     });
     this._sayStoryLine(outcome === 'custody'
-      ? 'Elroy secured. Registry discrepancy preserved.'
+      ? 'Expanse Refinery has Elroy alive. Registry discrepancy preserved.'
       : 'Elroy destroyed. Registry discrepancy recorded.', 6);
     m.objectiveProgress = m.objectiveTarget;
     this._completeMission(m, index);

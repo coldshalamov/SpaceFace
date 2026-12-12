@@ -424,8 +424,19 @@ function playBookBeat2(h, outcome = 'force') {
     const created = kernel.attachments.create({ defId: 'tether_standard', ownerId: state.playerId, targetId });
     assert.equal(created.ok, true, 'custody requires an actual attachment record');
     state.player.tether = { active: true, targetId, attachmentId: created.attachment.id };
+    const station = h.helpers.spawnEntity({ type: 'station', data: { stationId: elroy.destStationId },
+      pos: { x: player.pos.x + 1800, z: player.pos.z } });
+    const paid = [];
+    const stop = bus.on('economy:grantCredits', p => { if (p.reason === 'mission:' + elroy.id) paid.push(p); });
     assert.equal(kernel.attachments.reel(created.attachment.id, -1).ok, true);
-    assert.equal(elroy.params.investigationOutcome, 'custody', 'the existing mission owner settles the real reel');
+    assert.equal(elroy.status, 'active');
+    assert.equal(paid.length, 0);
+    player.pos.x = station.pos.x - 400;
+    target.pos.x = player.pos.x + 50;
+    h.missions.update(1 / 60, state);
+    assert.equal(elroy.params.investigationOutcome, 'custody', 'the living tow reaches the receiving berth');
+    assert.equal(paid.length, 1);
+    stop();
     kernel.attachments.cut(created.attachment.id, state.playerId);
     state.player.tether.active = false;
   } else {

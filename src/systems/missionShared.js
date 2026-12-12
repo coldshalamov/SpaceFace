@@ -1060,8 +1060,10 @@ export function missionNavReason(m, station, sector) {
       : `Deliver sealed alloys to ${stationName} and compare the manifest`;
   }
   if (m.storyTag === CONTRACT_47A_B2_TAG && m.type === 'bounty_hunt') {
+    if (p.investigationStage === 'towing') return 'Tow Elroy alive to Expanse Refinery · keep the Line attached';
+    if (p.investigationStage === 'recover') return 'Reattach the Line to Elroy · tow to Expanse Refinery';
     return p.investigationStage === 'identified'
-      ? 'Choose: fire to close the tag, or reel Elroy inside sixty'
+      ? 'Reel Elroy within 60 m for a live tow, or destroy the vessel'
       : 'Scan the marked vessel before acting';
   }
   if (m.type === 'recon_scan' && p.originSurveySample) {
