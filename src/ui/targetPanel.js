@@ -1051,6 +1051,8 @@ export function createTargetPanel(ctx) {
   const elBounty = el.querySelector('.sf-target__bounty');
   const elIntent = el.querySelector('.sf-target__intent');
   const elCondition = el.querySelector('.sf-target__condition');
+  const elConditionGlyph = elCondition.querySelector('[data-glyph]');
+  const elConditionTxt = elCondition.querySelector('[data-txt]');
   const elRange = el.querySelector('.sf-target__range');
   const elObject = el.querySelector('.sf-target__object');
   const elEngaged = el.querySelector('.sf-target__engaged');
@@ -1377,15 +1379,24 @@ export function createTargetPanel(ctx) {
           const word = `${chip.label} ${(Math.round(chip.secondsLeft * 10) / 10).toFixed(1)}s`;
           conditionText = conditionText ? `${conditionText} · ${word}` : word;
         }
-        const conditionKey = `${tid}:${conditionText}`;
+        // SHIFT-40: the broken-shield glyph rides condition.shieldDown only — the reader is
+        // false for unshielded hulls, so they never show a recharge promise. The words stay.
+        const shieldDownGlyph = !!(condition && condition.shieldDown);
+        const conditionKey = `${tid}:${conditionText}:${shieldDownGlyph ? 1 : 0}`;
         if (conditionKey !== lastConditionKey) {
           lastConditionKey = conditionKey;
-          setText(elCondition, conditionText);
+          setText(elConditionTxt, conditionText);
+          if (shieldDownGlyph) {
+            if (!elConditionGlyph.firstChild) elConditionGlyph.innerHTML = glyphSvg('shield_down', 11);
+          } else if (elConditionGlyph.firstChild) {
+            elConditionGlyph.innerHTML = '';
+          }
           const show = conditionText ? 'block' : 'none';
           if (elCondition.style.display !== show) elCondition.style.display = show;
         }
       } else if (lastConditionKey !== null) {
         lastConditionKey = null;
+        if (elConditionGlyph.firstChild) elConditionGlyph.innerHTML = '';
         if (elCondition.style.display !== 'none') elCondition.style.display = 'none';
       }
       const objectLine = objectInfoLine(t, state, p, dist);

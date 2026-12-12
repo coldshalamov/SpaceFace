@@ -95,6 +95,10 @@ const STROKES = {
 
   // ---- E. engagement marks --------------------------------------------------------------------
   guns_lock: [['M4 8.5V4.5h4M16 4.5h4v4M4 15.5v4h4M16 19.5h4v-4'], ['M13.5 12A1.5 1.5 0 1 0 10.5 12A1.5 1.5 0 1 0 13.5 12'], ['M12 6.5v2M12 15.5v2M6.5 12h2M15.5 12h2', 0.75]],
+  // Broken shield (SHIFT-40): the rep shield outline split by a vertical centre crack instead of
+  // rep's upward chevron, so a depleted bubble reads apart from reputation in greyscale at the
+  // 11 px target-panel size. Only ever drawn while a shielded hull's shield is down.
+  shield_down: [['M12 3.5 19.5 6.5v5.5c0 4.8-3.5 8.5-7.5 9.5-4-1-7.5-4.7-7.5-9.5V6.5Z'], ['M14 6l-3.5 5 3.5 2.5L11 18']],
   weakpoint: [['M20 12A8 8 0 1 0 4 12A8 8 0 1 0 20 12', 1, [4, 3]], ['M12 8.5l3.5 3.5-3.5 3.5L8.5 12Z']],
   component: [['M12 3.5 19.5 7.8v8.4L12 20.5l-7.5-4.3V7.8Z'], ['M14.8 12A2.8 2.8 0 1 0 9.2 12A2.8 2.8 0 1 0 14.8 12'], ['M12 3.5v5.7M12 14.8v5.7M4.5 12h5.7M13.8 12h5.7', 0.6]],
   closing:   [['M12 5v14', 0.5], ['M6 8.5 9.5 12 6 15.5M18 8.5 14.5 12 18 15.5']],

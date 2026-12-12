@@ -24,8 +24,9 @@ export function targetFrameHtml() {
     <div class="sf-target__intent mono" style="display:none;margin-top:3px;font-size:var(--dp-fs-data);line-height:1.3;color:var(--k-bone-62);"></div>
     <!-- PB-ORD-A: delivered-condition row (SF-035 denied-vs-recovering, SF-036 burn stacks,
          SF-037 can't-fire vs can't-steer). Facts come from src/ui/targetCondition.js over the
-         combat runtime; hidden on clean hulls. -->
-    <div class="sf-target__condition mono" style="display:none;margin-top:3px;font-size:var(--dp-fs-data);line-height:1.3;color:var(--k-signal);"></div>
+         combat runtime; hidden on clean hulls. The glyph span carries the broken-shield mark
+         only while a shielded hull's shield is down (SHIFT-40); the words beside it stay. -->
+    <div class="sf-target__condition mono" style="display:none;margin-top:3px;font-size:var(--dp-fs-data);line-height:1.3;color:var(--k-signal);"><span data-glyph aria-hidden="true"></span><span data-txt></span></div>
     <div class="sf-target__object mono" style="display:none;margin-top:3px;font-size:var(--dp-fs-data);line-height:1.3;color:var(--k-bone-62);"></div>
     <!-- The identity line folded into the meta bits (owner 2026-10-27: the readout was a wall of
          text; ship + role already live in the head beside the faction chip). -->
