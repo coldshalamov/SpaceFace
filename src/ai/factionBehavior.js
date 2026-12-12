@@ -61,9 +61,20 @@ export function normalizeFactionBehaviorProfile(value) {
   return normalized;
 }
 
+export function sameStringList(left, right) {
+  if (left === right) return true;
+  if (!left || !right || left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    if (left[i] !== right[i]) return false;
+  }
+  return true;
+}
+
 export function sameFactionBehaviorProfile(a, b) {
+  if (a === b) return true;
   const left = normalizeFactionBehaviorProfile(a);
   const right = normalizeFactionBehaviorProfile(b);
+  if (left === right) return true;
   return !!left && !!right
     && left.pursuitCommitment === right.pursuitCommitment
     && left.preferredRange === right.preferredRange
@@ -72,7 +83,7 @@ export function sameFactionBehaviorProfile(a, b) {
     && left.combatDoctrineId === right.combatDoctrineId
     && left.disableThenRun === right.disableThenRun
     && left.firstFire === right.firstFire
-    && left.firstFireAgainst.join('|') === right.firstFireAgainst.join('|')
+    && sameStringList(left.firstFireAgainst, right.firstFireAgainst)
     && left.firstFireCondition === right.firstFireCondition
     && left.stationDefenseAggression === right.stationDefenseAggression
     && left.disableChance === right.disableChance

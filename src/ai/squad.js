@@ -12,7 +12,7 @@ import {
   wrapAngle,
 } from './contracts.js';
 import { normalizeCombatDoctrineId } from './combatDoctrine.js';
-import { normalizeFactionBehaviorProfile } from './factionBehavior.js';
+import { normalizeFactionBehaviorProfile, sameFactionBehaviorProfile, sameStringList } from './factionBehavior.js';
 import { TWIST_CLAUSES, WING_COMPOSITION_GRAMMAR } from '../data/combatDefs.js';
 import { squadCallsign } from '../data/factionDoctrines.js';
 
@@ -42,13 +42,33 @@ export class SquadCommander {
     this.acceptedLeaderGeneration = new Map();
   }
 
-  registerSquad(definition) {
+  // Roster ports already normalize and order their rows. Compare the actual
+  // command inputs only on a membership change, including after Continue.
+  matchesRoster(definition) {
+    const prior = this.squads.get(definition.id);
+    if (!prior || prior.doctrine !== definition.doctrine || prior.faction !== definition.faction
+        || prior.formationSpacing !== definition.formationSpacing || prior.formationBound !== definition.formationBound
+        || prior.members.length !== definition.members.length) return false;
+    let behavior = definition.factionBehavior;
+    for (let i = 0; i < definition.members.length; i++) {
+      const member = definition.members[i], known = prior.members[i];
+      if (known.id !== member.id || known.preferredRole !== member.preferredRole
+          || known.combatDoctrineId !== member.combatDoctrineId
+          || !sameStringList(known.capabilities, member.capabilities)
+          || !sameFactionBehaviorProfile(known.factionBehavior, member.factionBehavior)) return false;
+      behavior ||= member.factionBehavior;
+    }
+    return prior.formation === (behavior ? behavior.liveFormation : definition.formation)
+      && sameFactionBehaviorProfile(prior.factionBehavior, behavior);
+  }
+
+  registerSquad(definition, inspect = true) {
     if (!definition || definition.id == null) throw new TypeError('squad id is required');
     if (!Array.isArray(definition.members) || definition.members.length === 0) throw new TypeError('squad requires members');
     const members = definition.members.map((member, index) => normalizeMember(member, index));
     const leaderOccupantGeneration = this._rememberedLeaderGeneration(definition.id, members[0].id);
     const factionBehavior = normalizeFactionBehaviorProfile(definition.factionBehavior)
-      || members.map((member) => member.factionBehavior).find(Boolean)
+      || members.find(member => member.factionBehavior)?.factionBehavior
       || null;
     const faction = definition.faction || 'unknown';
     const state = {
@@ -87,7 +107,7 @@ export class SquadCommander {
       leaderOccupantGeneration,
     };
     this.squads.set(definition.id, state);
-    return this.inspect(definition.id);
+    if (inspect) return this.inspect(definition.id);
   }
 
   unregisterSquad(squadId) {

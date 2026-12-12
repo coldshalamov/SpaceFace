@@ -169,7 +169,7 @@ test('production K1 spawn keeps Pitborn allied to the player while authorizing a
   assert.equal(fulfillment.team, 2);
   assert.equal(fulfillment.data.ai.passive, true);
   assert.equal(isHostileForAI(passive.state, fulfillment, passive.player), false);
-  const passiveRoster = passive.helpers.aiRoster.listSquads(passive.state.tick);
+  const passiveRoster = passive.helpers.aiRoster.liveListSquads(passive.state.tick);
   const fulfillmentSquad = passiveRoster.find((row) => row.faction === 'faction_fulfillment');
   assert.ok(fulfillmentSquad, 'passive fixed-route ships still enter the maneuver-only tactical path');
   assert.equal(fulfillmentSquad.members.length, 3, 'formation count remains three-ship content metadata');
@@ -181,16 +181,17 @@ test('production K1 spawn keeps Pitborn allied to the player while authorizing a
     .every((entity) => entity.data.factionPresence.formationCount === 3), true);
 
   const originalProfile = fulfillment.data.ai.factionPresenceDoctrine;
-  const originalSignature = fulfillmentSquad.__spacefaceRosterSignature;
+  assert.equal(passive.helpers.aiRoster.liveListSquads(passive.state.tick), passiveRoster,
+    'an unchanged formation retains its live roster');
   fulfillment.data.ai.factionPresenceDoctrine = Object.freeze({
     ...originalProfile,
     disableChance: originalProfile.disableChance < 0.5 ? 0.9 : 0.1,
     destroyTarget: !originalProfile.destroyTarget,
   });
-  const updatedSquad = passive.helpers.aiRoster.listSquads(passive.state.tick)
+  const updatedSquad = passive.helpers.aiRoster.liveListSquads(passive.state.tick)
     .find((row) => row.faction === 'faction_fulfillment');
-  assert.notEqual(updatedSquad.__spacefaceRosterSignature, originalSignature,
-    'every normalized behavior field must invalidate the tactical roster cache');
+  assert.notEqual(updatedSquad, fulfillmentSquad,
+    'an edited behavior profile invalidates the real roster even within one fixed tick');
   assert.equal(updatedSquad.members.find((entry) => entry.id === fulfillment.id)
     .factionBehavior.disableChance, fulfillment.data.ai.factionPresenceDoctrine.disableChance);
   assert.equal(updatedSquad.members.find((entry) => entry.id === fulfillment.id)

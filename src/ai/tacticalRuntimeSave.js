@@ -16,7 +16,7 @@ const COMPONENTS = Object.freeze({
   maneuver: ['byEntity'],
   combatDoctrine: ['byEntity'],
 });
-const STACK_FIELDS = ['memberCursor', 'lastTick', 'lastResult', 'lastDecisionByEntity', 'squadSignatures', 'entitySquad'];
+const STACK_FIELDS = ['memberCursor', 'lastTick', 'lastResult', 'lastDecisionByEntity', 'entitySquad'];
 const FRAME_FIELDS = ['frames', 'byEntity', 'lastTick'];
 const COHORT_FIELDS = ['cohorts', 'byEntity', 'lastTick'];
 const CADENCE_FIELDS = ['lastDecisionTick', 'lastOwnershipRefreshTick', 'lastManeuverRequests', 'bodyLaunches'];
@@ -56,12 +56,17 @@ function pruneSourceIdentities(runtime, invalid, bindings) {
   runtime.stack.lastResult.decisions = runtime.stack.lastResult.decisions.filter((row) => !stale.has(row.entityId));
   for (const key of ['lastDecisionByEntity', 'entitySquad']) for (const id of stale) runtime.stack[key].delete(id);
   for (const key of ['executor', 'maneuver', 'combatDoctrine']) for (const id of stale) runtime.components[key].byEntity.delete(id);
+  // Earlier v1/v2 saves carried a derived signature per valid squad. Its
+  // absence marked an invalidated order. Never compare its embedded old ids
+  // to the new physical bindings. Current saves keep only commander rows.
+  const legacy = runtime.stack.squadSignatures;
+  delete runtime.stack.squadSignatures;
   for (const [id, row] of runtime.components.commander.squads) {
-    const previousLeader = row.members[0]?.id;
-    if (row.members.some((member) => stale.has(member.id))) runtime.stack.squadSignatures.delete(id);
-    row.members = row.members.filter((member) => !invalid.has(member.id));
-    if (!row.members.length) { runtime.components.commander.squads.delete(id); continue; }
-    if (invalid.has(previousLeader)) row.leaderOccupantGeneration = null;
+    if ((legacy instanceof Map && !legacy.has(id)) || !row.members.length
+        || row.members.some(member => stale.has(member.id) || invalid.has(member.id))) {
+      runtime.components.commander.squads.delete(id);
+      continue;
+    }
     if (invalid.has(row.focusTargetId)) { row.focusTargetId = null; row.focusSinceTick = -Infinity; }
     for (const field of ['roles', 'lastAssignedTargets', 'breakUntil', 'breakReason', 'lastDirectives']) {
       for (const [actor, value] of row[field] || []) {
@@ -252,7 +257,7 @@ function restoreHeldOrders(stack, state) {
   // target must trigger a fresh order, even if the published result still mentions that id.
   for (const { squadId, tick } of squads || []) {
     const squad = stack.commander.squads.get(squadId);
-    if (!published(tick) || !squad || !stack.squadSignatures.has(squadId)
+    if (!published(tick) || !squad
       || !(squad.lastDirectives instanceof Map) || squad.lastDirectives.size !== squad.members.length) continue;
     stack.lastSquadResults.set(squadId, {
       squadId, tick, tactic: squad.currentTactic, callsign: squad.callsign,
@@ -329,7 +334,7 @@ export function restoreTacticalRuntime(stack, state, payload, restoreBindings = 
     const squads = stack.commander.squads;
     stack.commander.squads = new Map();
     for (const [id, row] of squads) {
-      stack.commander.registerSquad(row);
+      stack.commander.registerSquad(row, false);
       Object.assign(stack.commander.squads.get(id), row);
     }
     stack.memory.byEntity.clear();

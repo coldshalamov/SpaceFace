@@ -108,6 +108,27 @@ test('JSON cold Continue preserves the next production sensor cadence, decision 
   }
 });
 
+test('earlier v2 squad signatures remain readable without replacing held commander orders', t => {
+  const warm = host(), cold = host();
+  t.after(() => { warm.sim.dispose(); cold.sim.dispose(); });
+  advance(warm, 24);
+  const envelope = JSON.parse(JSON.stringify(warm.saver.serialize('earlier-v2')));
+  const { stack, components } = envelope.data.tacticalAI.data;
+  assert.equal(Object.hasOwn(stack, 'squadSignatures'), false);
+  const ids = components.commander.squads.$map.map(([id]) => id);
+  assert.ok(ids.length > 0);
+  // A former v2 save carried pre-remap ids inside these opaque keys.
+  stack.squadSignatures = { $map: ids.map(id => [id, `${id}|balanced|team_2|wedge|72|170|;2::::`]) };
+  envelope.checksum = fnv1a(JSON.stringify(envelope.data));
+  assert.equal(cold.saver.loadEnvelope(envelope, 'earlier-v2'), true);
+  const commander = cold.tactical.stack.commander;
+  const restored = commander.squads.get(ids[0]);
+  assert.ok(restored);
+  assert.ok(cold.tactical.stack.lastSquadResults.has(ids[0]));
+  advance(cold, 1);
+  assert.equal(commander.squads.get(ids[0]), restored, 'identical physical squad keeps its restored controller');
+});
+
 test('old/malformed slices reset safely and a recycled actor/target cannot inherit cached decisions', () => {
   const warm = host();
   advance(warm, 24);

@@ -22,7 +22,6 @@ import { TABLE_AI_AUTHORITY_WU } from '../render/tabletopPolicy.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 
 const NORMALIZED_ROSTER_FLAG = '__spacefaceNormalizedAIRoster';
-const ROSTER_SIGNATURE_FLAG = '__spacefaceRosterSignature';
 const DOCTRINE_REFRESH_TICKS = 3;
 
 // CW-AI item 7 — fodder packs at ~60 WU, light/medium fly loose at ~90, heavy keeps the authored
@@ -127,6 +126,8 @@ export class TacticalAIStack {
     // Hull-level urgent thinks: a hit (or an inbound projectile warning) asks the member's full
     // think to run on the next tick instead of waiting for its cohort slot. Consumed on use.
     this.requestedThinkIds = new Set();
+    this.urgentScratch = new Set();
+    this.mindDirectiveScratch = new Map();
     this.perceptionCache = new Map();
     this.lastDecisionByEntity = new Map();
     this.perceptionsByEntityScratch = new Map();
@@ -141,7 +142,6 @@ export class TacticalAIStack {
     this.actionContextScratch = { tick: 0, perception: null, directive: null };
     this.liveSquadScratch = new Set();
     this.liveEntityScratch = new Set();
-    this.squadSignatures = new Map();
     this.entitySquad = new Map();
     this.lastTick = -1;
     this.lastResult = null;
@@ -177,14 +177,14 @@ export class TacticalAIStack {
     const retained = roster === this.syncedRoster && this.entitySquad === this.syncedMembership;
     const orderedMembers = retained ? this.orderedMemberScratch : this._syncRoster(roster);
 
-    // Urgent think requests (hits, inbound warnings) are consumed once per tick into a snapshot
-    // so the perception refresh and the think-due evaluation below agree on who is urgent.
-    if (this._urgentTick !== tick) {
-      this._urgentTick = tick;
-      this._urgentSet = this.requestedThinkIds.size ? new Set(this.requestedThinkIds) : null;
+    // Consume interrupts as one batch. Requests arriving inside a sensor
+    // callback belong to the next turn, even if they name the same pilot.
+    const urgentThisTick = this.requestedThinkIds.size ? this.requestedThinkIds : null;
+    if (urgentThisTick) {
+      this.requestedThinkIds = this.urgentScratch;
+      this.urgentScratch = urgentThisTick;
       this.requestedThinkIds.clear();
     }
-    const urgentThisTick = this._urgentSet;
     const perceptionsByEntity = this.perceptionsByEntityScratch;
     if (!retained) perceptionsByEntity.clear();
     const activeMembers = this.memberBatchEnabled ? this._activeDecisionMembers(orderedMembers, tick) : null;
@@ -262,7 +262,8 @@ export class TacticalAIStack {
     const mindDue = this.enemyMind && this._ownerDue(tick, this.lastMindTick, 0);
     let mindPlans = this.lastMindPlans;
     if (mindDue) {
-      const directivesByEntity = new Map();
+      const directivesByEntity = this.freezeResults ? new Map() : this.mindDirectiveScratch;
+      directivesByEntity.clear();
       for (const squadDef of roster) {
         const result = this._squadResult(squadDef, tick, perceptionsByEntity, director, commanderDue);
         for (const member of squadDef.members) {
@@ -513,12 +514,9 @@ export class TacticalAIStack {
     const squadId = this.entitySquad.get(entityId);
     if (this.entitySquad.delete(entityId)) {
       this.syncedRoster = null;
-      // A same-id replacement can have an identical roster signature but no knowledge of
-      // the previous life’s target. Rebuild that squad unless _syncRoster already did so.
-      if (this.lastSquadResults.delete(squadId)) {
-        this.squadSignatures.delete(squadId);
-        this.commander.unregisterSquad(squadId);
-      }
+      // A new occupant cannot inherit this squad's target. During a roster
+      // rebuild an already replaced squad no longer has a held order.
+      if (this.lastSquadResults.delete(squadId)) this.commander.unregisterSquad(squadId);
     }
   }
 
@@ -562,14 +560,10 @@ export class TacticalAIStack {
       const from = this.refreshFromTick < tick ? Math.max(this.refreshFromTick, tick - spread + 1) : tick;
       for (let t = from; t <= tick; t++) {
         const phase = t % spread;
-        // The window's batch is spread evenly over its phases (member k on phase
-        // floor(k * spread / batchSize): one every second tick at 3 over 6), so the load stays
-        // flat instead of piling onto the window's first phases.
-        for (let k = 0; k < batchSize; k++) {
-          if (Math.floor((k * spread) / batchSize) === phase) {
-            selected.add(orderedMembers[(this.memberCursor + k) % count].id);
-          }
-        }
+        // Invert floor(k * spread / batchSize) to visit only this phase.
+        const first = Math.ceil(phase * batchSize / spread);
+        const end = Math.ceil((phase + 1) * batchSize / spread);
+        for (let k = first; k < end; k++) selected.add(orderedMembers[(this.memberCursor + k) % count].id);
         if (phase === spread - 1) {
           this.memberCursor = (this.memberCursor + batchSize) % count;
         }
@@ -602,8 +596,10 @@ export class TacticalAIStack {
   // its first update now — without touching the shared cadence mark.
   _squadResult(squadDef, tick, perceptionsByEntity, director, due) {
     let result = due ? null : this.lastSquadResults.get(squadDef.id) || null;
-    if (!result) result = this.commander.update(squadDef.id, tick, perceptionsByEntity, director);
-    this.lastSquadResults.set(squadDef.id, result);
+    if (!result) {
+      result = this.commander.update(squadDef.id, tick, perceptionsByEntity, director);
+      this.lastSquadResults.set(squadDef.id, result);
+    }
     return result;
   }
 
@@ -618,14 +614,10 @@ export class TacticalAIStack {
     const normalized = roster[NORMALIZED_ROSTER_FLAG] === true;
     for (const squad of roster) {
       liveSquads.add(squad.id);
-      const signature = rosterSignature(squad);
-      if (this.squadSignatures.get(squad.id) !== signature) {
-        if (this.squadSignatures.has(squad.id)) {
-          this.commander.unregisterSquad(squad.id);
-          this.lastSquadResults.delete(squad.id);
-        }
-        this.commander.registerSquad(squad);
-        this.squadSignatures.set(squad.id, signature);
+      if (!this.commander.matchesRoster(squad)) {
+        this.commander.unregisterSquad(squad.id);
+        this.lastSquadResults.delete(squad.id);
+        this.commander.registerSquad(squad, false);
       }
       for (const member of squad.members) {
         if (liveEntities.has(member.id)) throw new Error(`AI entity ${member.id} appears in more than one squad`);
@@ -634,13 +626,12 @@ export class TacticalAIStack {
         ordered.push(member);
       }
     }
-    for (const squadId of this.squadSignatures.keys()) {
+    for (const squadId of this.commander.squads.keys()) {
       if (liveSquads.has(squadId)) continue;
       this.commander.unregisterSquad(squadId);
-      this.squadSignatures.delete(squadId);
       this.lastSquadResults.delete(squadId);
     }
-    for (const entityId of [...this.entitySquad.keys()]) {
+    for (const entityId of this.entitySquad.keys()) {
       if (!liveEntities.has(entityId)) this.forgetEntity(entityId);
     }
     this.syncedRoster = normalized ? roster : null;
@@ -688,25 +679,6 @@ function normalizeRoster(value, freezeResults = true) {
     });
   });
   return sortRosterRows(squads);
-}
-
-function rosterSignature(squad) {
-  if (squad && typeof squad === 'object' && typeof squad[ROSTER_SIGNATURE_FLAG] === 'string') return squad[ROSTER_SIGNATURE_FLAG];
-  return JSON.stringify({
-    id: squad.id,
-    doctrine: squad.doctrine,
-    faction: squad.faction,
-    formation: squad.formation,
-    formationSpacing: squad.formationSpacing,
-    formationBound: squad.formationBound,
-    members: squad.members.map((member) => ({
-      id: stableId(member.id),
-      preferredRole: member.preferredRole,
-      capabilities: member.capabilities,
-      combatDoctrineId: member.combatDoctrineId,
-      factionBehavior: member.factionBehavior,
-    })),
-  });
 }
 
 function finitePositive(value, fallback) {

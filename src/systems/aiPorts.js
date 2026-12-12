@@ -22,7 +22,7 @@ import { activityAllowsOffense, authoritativeAssignmentTargetId, effectiveActivi
 import { towedLureContactFor } from '../ai/towedLure.js';
 import { CombatDoctrineId, normalizeCombatDoctrineId } from '../ai/combatDoctrine.js';
 import { mountFollowsAimAngle } from '../ai/fireDiscipline.js';
-import { normalizeFactionBehaviorProfile } from '../ai/factionBehavior.js';
+import { normalizeFactionBehaviorProfile, sameFactionBehaviorProfile, sameStringList } from '../ai/factionBehavior.js';
 import { copySensorContactFields, POOLED_SENSOR_CONTACT } from '../ai/perception.js';
 import { authorizeAIEngagement, isHostileForAI, isOffensiveActionDef } from '../ai/engagementAuthority.js';
 import { isDynamicPhysicsBodyEntity, measureThrusterAuthority, writePhysicsControl, writeOwnedPhysicsControl, cancelOwnedPhysicsControl, ensurePhysicsBodySpec } from '../core/physicsAuthority.js';
@@ -68,7 +68,6 @@ export const ENCOUNTER_COMMAND_RING_CAPACITY = 128;
 const ENCOUNTER_COMMAND_TYPES = new Set(['phase', 'request_reinforcement', 'order_retreat', 'narrative_beat']);
 const DIRECTOR_PHASES = new Set(Object.values(DirectorPhase));
 const NORMALIZED_ROSTER_FLAG = '__spacefaceNormalizedAIRoster';
-const ROSTER_SIGNATURE_FLAG = '__spacefaceRosterSignature';
 const EMPTY_ATTACHMENTS = Object.freeze([]);
 const EMPTY_CAPABILITIES = Object.freeze([]);
 // A fading contact used to be inserted in body order inside the whole wing's
@@ -621,7 +620,6 @@ export const aiPorts = {
           formationBound: positive(ai.formationBound, DEFAULT_FORMATION_BOUND),
           factionBehavior,
           members: [],
-          tick,
         };
         squads.set(squadId, squad);
       }
@@ -666,19 +664,8 @@ export const aiPorts = {
 
     const roster = [];
     for (const squad of squads.values()) {
-      const members = freeze(squad.members);
-      const entry = {
-        id: squad.id,
-        doctrine: squad.doctrine,
-        faction: squad.faction,
-        formation: squad.formation,
-        formationSpacing: squad.formationSpacing,
-        formationBound: squad.formationBound,
-        factionBehavior: squad.factionBehavior,
-        members,
-      };
-      Object.defineProperty(entry, ROSTER_SIGNATURE_FLAG, { value: rosterSignature(entry) });
-      roster.push(freeze(entry));
+      freeze(squad.members);
+      roster.push(freeze(squad));
     }
     roster.sort((a, b) => compareText(a.id, b.id));
     Object.defineProperty(roster, NORMALIZED_ROSTER_FLAG, { value: true });
@@ -2221,67 +2208,11 @@ function matchesRosterMember(snap, entity, ai, owner, tick, pass) {
   // Same frozen profile object as at build: its normalized form cannot have changed.
   // A replaced object, or a mutable one (which may have been edited in place), is compared
   // field by field against the normalized profile the retained roster was built with.
-  if (rawBehavior !== snap.behaviorRaw || !Object.isFrozen(rawBehavior)) {
-    if (!sameFactionBehavior(normalizeFactionBehaviorProfile(rawBehavior), snap.behavior)) return false;
+  if (rawBehavior !== snap.behaviorRaw || !Object.isFrozen(rawBehavior)
+      || (Array.isArray(rawBehavior?.firstFireAgainst) && !Object.isFrozen(rawBehavior.firstFireAgainst))) {
+    if (!sameFactionBehaviorProfile(rawBehavior, snap.behavior)) return false;
   }
   return true;
-}
-
-function sameStringList(left, right) {
-  if (left === right) return true;
-  if (!left || !right || left.length !== right.length) return false;
-  for (let i = 0; i < left.length; i++) {
-    if (left[i] !== right[i]) return false;
-  }
-  return true;
-}
-
-/** Fieldwise equality of two normalized faction-behavior profiles (either may be null). */
-function sameFactionBehavior(left, right) {
-  if (left === right) return true;
-  if (!left || !right) return false;
-  return left.pursuitCommitment === right.pursuitCommitment
-    && left.preferredRange === right.preferredRange
-    && left.liveFormation === right.liveFormation
-    && left.retreatHullFraction === right.retreatHullFraction
-    && left.combatDoctrineId === right.combatDoctrineId
-    && left.disableThenRun === right.disableThenRun
-    && left.firstFire === right.firstFire
-    && sameStringList(left.firstFireAgainst, right.firstFireAgainst)
-    && left.firstFireCondition === right.firstFireCondition
-    && left.stationDefenseAggression === right.stationDefenseAggression
-    && left.disableChance === right.disableChance
-    && left.destroyTarget === right.destroyTarget
-    && left.fixedRoute === right.fixedRoute;
-}
-
-function rosterSignature(squad) {
-  let text = `${squad.id}|${squad.doctrine}|${squad.faction}|${squad.formation}|${squad.formationSpacing}|${squad.formationBound}|${profileSignature(squad.factionBehavior)}`;
-  for (const member of squad.members) {
-    text += `;${stableId(member.id)}:${member.preferredRole || ''}:${member.combatDoctrineId || ''}:${profileSignature(member.factionBehavior)}:${(member.capabilities || []).join('+')}`;
-  }
-  return text;
-}
-
-function profileSignature(profile) {
-  const value = normalizeFactionBehaviorProfile(profile);
-  return value
-    ? [
-        value.pursuitCommitment,
-        value.preferredRange,
-        value.liveFormation,
-        value.retreatHullFraction,
-        value.combatDoctrineId,
-        Number(value.disableThenRun),
-        Number(value.firstFire),
-        JSON.stringify(value.firstFireAgainst),
-        value.firstFireCondition || '',
-        value.stationDefenseAggression,
-        value.disableChance,
-        Number(value.destroyTarget),
-        Number(value.fixedRoute),
-      ].join('/')
-    : '';
 }
 
 function writeOperationalBands(out, state, entity, tethered, disabled) {
