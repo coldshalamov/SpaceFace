@@ -12,7 +12,7 @@ export const SIM_DT = 1 / TICKS_PER_SECOND;
 // One fixed-step demand per display callback. Ordinals count completed steps,
 // independent of the world's saved tick. Suspend/resume starts at the last
 // completed step, so a hidden tab never creates combat debt.
-const SUBTICKS_PER_TICK = 200; // integer 1/12000 second units at 60 Hz
+const SUBTICKS_PER_TICK = 12000; // exact 60, 120 and 144 Hz intervals
 export class DisplayClock {
   constructor() { this.reset(0); }
 
@@ -35,9 +35,14 @@ export class DisplayClock {
     this.remainder = units - whole;
     // A deliberate warm step or an instant telekinesis edge can lead demand.
     const current = completed > this.targetTick ? completed * SUBTICKS_PER_TICK : this.subticks;
-    this.subticks = Math.min(current + whole, Math.round((completed + delay) * SUBTICKS_PER_TICK));
+    // A 60 Hz panel can deliver 30 callbacks per second. The worker may
+    // still be fast enough to run both steps. Bound demand by this actual
+    // interval, never by missed time accumulated over earlier frames.
+    const lead = Math.min(3 * SUBTICKS_PER_TICK, Math.max(whole, Math.round(delay * SUBTICKS_PER_TICK)));
+    this.subticks = Math.min(current + whole, completed * SUBTICKS_PER_TICK + lead);
     const now = this.subticks / SUBTICKS_PER_TICK;
-    this.presentedTick = Math.max(this.presentedTick, Math.min(completed, now - delay));
+    const limit = (Math.round(this.presentedTick * SUBTICKS_PER_TICK) + whole) / SUBTICKS_PER_TICK;
+    this.presentedTick = Math.max(this.presentedTick, Math.min(completed, now - delay, limit));
     this.targetTick = Math.max(this.targetTick, Math.ceil(now));
     return this.targetTick;
   }

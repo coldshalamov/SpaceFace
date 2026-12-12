@@ -76,3 +76,27 @@ test('frame-clock: a slow worker takes bounded demand through the shared header'
   }
   assert.equal(reader.completedSteps(), 200);
 });
+
+test('a fast worker keeps 60 ticks per second when the monitor drops frames', () => {
+  for (const frames of [20, 24, 30, 40, 60]) {
+    const clock = new DisplayClock();
+    let done = 0;
+    for (let f = 0; f < frames; f++) {
+      const last = clock.presentedTick;
+      const target = clock.advance(1 / frames, 1, done, 60);
+      assert.ok(target - done <= 3 && clock.presentedTick <= done);
+      assert.ok(clock.presentedTick >= last && clock.presentedTick - last <= 60 / frames + 1e-8);
+      done = target;
+    }
+    assert.equal(done, 60, frames + ' delivered frames');
+  }
+  const clock = new DisplayClock();
+  let done = 0;
+  for (let i = 0; i < 30; i++) done = clock.advance(1 / 30, 0.25, done, 60);
+  assert.equal(done, 15, 'slow motion keeps its actual time scale');
+  for (let i = 0; i < 30; i++) clock.advance(1 / 30, 1, done, 60);
+  assert.equal(clock.targetTick, 17, 'a stalled worker owes one interval only');
+  const then = clock.presentedTick;
+  clock.advance(1 / 60, 1, 17, 60);
+  assert.ok(clock.presentedTick - then <= 1, 'no catch-up jump');
+});

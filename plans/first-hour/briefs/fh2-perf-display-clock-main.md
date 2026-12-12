@@ -1,7 +1,7 @@
 # fh2-perf-display-clock-main: Main presents at gameNow minus D between the bracketing pair, driven by targetTick and publishedTick header words
 
 - **Player gets:** A 100 ms main-thread stall pauses the world with the picture instead of letting enemies hit you blind.
-- **Design call:** Header targetTick/publishedTick words in the render table (the worker stamps publishedTick; it still steps on its current accrual until the final piece). Main FrameClock per INVARIANTS I2: gameNow in 1/12000-tick integer sub-ticks, advance min(realDt, 50 ms) x timeScale, clamp to publishedTick + D with D = max(1, 60/refresh), present the pair (floor, ceil) at gameNow minus D, hold at the newest tick, never extrapolate. Main writes targetTick. One writer of presentationRunner.js and worldFrame.js. Do not wire timeScale to pace assist (owner call). This job is one piece of fh2-perf-display-clock, split on 2026-12-09 so that no job exceeds the 90-minute budget; the full design and the numbers it serves are in plans/first-hour/briefs/fh2-perf-display-clock.md. Do only this piece's steps; the other pieces are separate jobs.
+- **Design call:** Header targetTick/publishedTick words in the render table (the worker stamps publishedTick; it still steps on its current accrual until the final piece). Main FrameClock per INVARIANTS I2: gameNow in 1/12000-tick integer sub-ticks, advance min(realDt, 50 ms) x timeScale, allow one actual scaled frame of demand beyond the last completion, capped at three steps and at least the nominal interpolation delay D = clamp(60/refresh, 1, 3), present the pair (floor, ceil) at gameNow minus D, hold at the newest tick, never extrapolate. Main writes targetTick. One writer of presentationRunner.js and worldFrame.js. Do not wire timeScale to pace assist (owner call). This job is one piece of fh2-perf-display-clock, split on 2026-12-09 so that no job exceeds the 90-minute budget; the full design and the numbers it serves are in plans/first-hour/briefs/fh2-perf-display-clock.md. Do only this piece's steps; the other pieces are separate jobs.
 - **Build:**
 1. Header targetTick/publishedTick words.
 2. Main FrameClock per I2 in clock.js, presentationRunner.js, worldFrame.js.
@@ -20,7 +20,7 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 
 - Bench: `node --test test/frame-clock-traces.test.mjs`
 - Before number (source): None for pacing; the traces fail on the old loop, once before.
-- Target: Bracketing pair published in at least 99 percent of steady frames; gameNow never above publishedTick + D; no frame advances presented time by more than its interval after recovery.
+- Target: Bracketing pair published in at least 99 percent of steady frames; demand bounded by one delivered interval or D, whichever is greater, capped at three ticks; no frame advances presented time by more than its interval after recovery.
 - The job lands wired in and switched on, with the old path it replaces deleted in the same change. Run the bench once before and once after; if the number does not move past noise, revert with two lines on why.
 
 ## Stop rules

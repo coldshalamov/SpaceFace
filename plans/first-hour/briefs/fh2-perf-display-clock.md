@@ -1,14 +1,14 @@
-# fh2-perf-display-clock: The worker steps fixed 60 Hz ticks toward targetTick with Atomics.waitAsync; wall accrual and wake machinery are deleted
+# fh2-perf-display-clock: The displayed game requests fixed 60 Hz ticks through the shared table
 
 - **Player gets:** A 100 ms main-thread stall pauses the world with the picture instead of letting enemies hit you blind; no worker-timer beat against vsync; no dependence on Windows timer resolution on battery.
-- **Design call:** Build INVARIANTS I2, both halves. Main writes targetTick into the render-table header; the worker waits with Atomics.waitAsync (postMessage nudge where missing), steps fixed 60 Hz ticks while tick is below targetTick (at most 3 per wake), writes publishedTick, and records intent after draining the input ring. Main: gameNow in 1/12000-tick integer sub-ticks, advance min(realDt, 50 ms) x timeScale, clamp to publishedTick + D with D = max(1, 60/refresh), present the pair (floor, ceil) at gameNow minus D, hold at the newest tick, never extrapolate. Delete runLocalClockTick wall accrual (wholeSimBrowserWorker.js:1703-1725), the setTimeout and MessageChannel wake machinery (:1960-2020) and shed accounting. One writer of presentationRunner.js and worldFrame.js: this job runs after fence-delete. Pace assist (slow-motion floor) is an owner call; do not wire timeScale to it here. Replays are a port: judged plays the same.
+- **Design call:** Build INVARIANTS I2, both halves. Main writes targetTick into the render-table header; the worker waits with Atomics.waitAsync (postMessage nudge where missing), steps fixed 60 Hz ticks while tick is below targetTick (at most 3 per wake), writes publishedTick, and records intent after draining the input ring. Main: gameNow in 1/12000-tick integer sub-ticks, advance min(realDt, 50 ms) x timeScale, allow one actual scaled frame of demand beyond the last completion, capped at three steps and at least the nominal interpolation delay D = clamp(60/refresh, 1, 3), present the pair (floor, ceil) at gameNow minus D, hold at the newest tick, never extrapolate. Only headless hosts run a stand-alone timer. One writer of presentationRunner.js and worldFrame.js: this job runs after fence-delete. Pace assist (slow-motion floor) is an owner call; do not wire timeScale to it here. Replays are a port: judged plays the same.
 - **Split (2026-12-09):** this job is the final piece of a split of the original 120-minute job. Earlier piece: fh2-perf-display-clock-main (header words and the main FrameClock). The design call above is the whole design; do only the Build steps listed here.
 - **Build:**
 1. Worker wait loop (Atomics.waitAsync, postMessage nudge where missing) steps while tick is below targetTick, at most 3 per wake, writes publishedTick and records intent after draining the input ring.
-2. Delete runLocalClockTick wall accrual (wholeSimBrowserWorker.js:1703-1725), the setTimeout and MessageChannel wake machinery (:1960-2020) and shed accounting.
+2. Keep standalone timing only for a headless host without a presentation owner. Displayed sessions wait for demand.
 3. Add the sixth trace (slow worker 25 ms/tick for 5 s) as a worker_threads test.
 - **Files:** src/core/wholeSimBrowserWorker.js, src/core/simulationRunner.js, src/core/renderTable.js, test/frame-clock-traces.test.mjs. **Lane:** render
-- **Deletes:** Wall-time accrual, wake machinery and shed accounting in the worker.
+- **Deletes:** Free-running wakeups during displayed play.
 - **Budget:** 80 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-render-worker-single-publish, fh2-engine-render-fence-delete, fh2-engine-render-gpu-frame-split, fh2-perf-display-clock-main, fh2-perf-frame-bench
 - **Wave:** 3 (performance stage 4, see plans/first-hour/PERFORMANCE-PLAN.md)
@@ -21,7 +21,7 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 
 - Bench: `node --test test/frame-clock-traces.test.mjs (steady 60 Hz, 144 Hz, 30 Hz, one 200 ms stall, hidden-then-visible, slow worker 25 ms/tick for 5 s); played read-proof worldPace once per batch.`
 - Before number (source): None for pacing; the traces fail on the old loop where it free-runs.
-- Target: Bracketing pair published in at least 99 percent of steady frames; gameNow never above publishedTick + D; no frame advances presented time by more than its interval after recovery.
+- Target: Bracketing pair published in at least 99 percent of steady frames; demand bounded by one delivered interval or D, whichever is greater, capped at three ticks; no frame advances presented time by more than its interval after recovery.
 - The job lands wired in and switched on, with the old path deleted in the same change. Run the bench once before and once after; if the number does not move past noise, revert with two lines on why.
 
 ## Stop rules
