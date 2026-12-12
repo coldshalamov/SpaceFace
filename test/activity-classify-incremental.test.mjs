@@ -78,6 +78,28 @@ test('a mid-tick spawn gets its first AI update and physics lane the same tick i
   }
 });
 
+test('new projectiles reuse the settled boundary and a retired pilot leaves both owner lists', () => {
+  const { state, ctx, spawn } = setup();
+  const pilot = spawn('ship', 180, { data: { trafficRole: 'courier', ai: { passive: true } } });
+  const rock = spawn('asteroid', 510, { data: {} });
+  let reads = 0;
+  Object.defineProperty(rock.data, 'missionPinned', { get() { reads++; return false; } });
+  ensureActivityClassified(state);
+  state.tick++;
+  state.simTime += 1 / 60;
+  const rt = ensureActivityClassified(state);
+  assert.ok(rt.activeAiEntities.includes(pilot) && rt.activeTrafficEntities.includes(pilot));
+  const baseline = reads;
+  for (let i = 0; i < 3; i++) {
+    const shot = spawn('projectile', 40 + i);
+    assert.ok(ensureActivityClassified(state).physicsDynamics.includes(shot));
+  }
+  assert.equal(reads, baseline, 'a shot does not reopen an unrelated rock’s local mission fields');
+  ctx.helpers.removeEntity(pilot.id, { immediate: true, reason: 'departure' });
+  ensureActivityClassified(state);
+  assert.ok(!rt.activeAiEntities.includes(pilot) && !rt.activeTrafficEntities.includes(pilot));
+});
+
 test('retirement, a direct alive=false write and a type flip each move only their own bucket', () => {
   const { state, ctx, spawn } = setup();
   const runtime = ensureActivityClassified(state);

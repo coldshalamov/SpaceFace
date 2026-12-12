@@ -1160,6 +1160,12 @@ function readClassifyInputs(state, runtime, player, simTime) {
     runtime.runwayHalfX = submit.halfX;
     runtime.runwayHalfZ = submit.halfZ;
   }
+  // A settled body already passed the same local checks as a freshly
+  // classified one. Only a new frame of reference reopens the whole set.
+  inputs.changed ||= inputs.time !== simTime || inputs.x !== player?.pos?.x || inputs.z !== player?.pos?.z;
+  inputs.time = simTime;
+  inputs.x = player?.pos?.x;
+  inputs.z = player?.pos?.z;
   inputs.facts = runtime.pinFacts;
   rebuildPinFacts(state, player, inputs.facts, simTime);
   return inputs;
@@ -1345,14 +1351,13 @@ for (let i = 0; i < visit.length; i++) {
   }
   if (partition === 2) dynamics.push(entity);
   else if (partition === 1) statics.push(entity);
-    rec.published = true;
-    rec.simTier = stamp.simTier;
-    rec.presentationTier = stamp.presentationTier;
-    rec.partition = partition;
-    rec.s3Mobile = leanS3Mobile(entity, stamp.simTier);
-    rec.stamp = stamp;
-    rec.evalTick = state.tick | 0;
-    armSettle(pass, rec, entity, stamp, ctx.imminentCollision, scheduledWakeDue);
+  rec.published = true;
+  rec.simTier = stamp.simTier;
+  rec.presentationTier = stamp.presentationTier;
+  rec.partition = partition;
+  rec.s3Mobile = leanS3Mobile(entity, stamp.simTier);
+  rec.stamp = stamp;
+  armSettle(pass, rec, entity, stamp, ctx.imminentCollision, scheduledWakeDue);
   }
   runtime.pruneSweeps++;
   for (const id of runtime.activityRecordsById.keys()) {
@@ -1567,7 +1572,14 @@ function ownerPublish(runtime, rec, entity, stamp, partition) {
 }
 
 /** Forget a record: bucket out, maps out, and (unless the id already has a new occupant) its prune-sweep entries. */
+function removeActive(list, entity) {
+  const index = list.indexOf(entity);
+  if (index >= 0) list.splice(index, 1);
+}
+
 function ownerRetire(runtime, owner, rec, idReused) {
+  if (rec._aiTick === owner.lastTick) removeActive(runtime.activeAiEntities, rec.entity);
+  if (rec._trafficTick === owner.lastTick) removeActive(runtime.activeTrafficEntities, rec.entity);
   const occupant = owner.owners.get(rec.id);
   const reused = idReused === true || (occupant !== undefined && occupant !== rec);
   ownerUnpublish(runtime, rec);
@@ -1590,7 +1602,7 @@ function ownerEnsureRec(runtime, owner, entity) {
     bodyRef: entity.physicsBody, published: false, simTier: null, presentationTier: null,
     partition: 0, s3Mobile: false, settled: false, bands: 0, t: 0,
     untilT: Infinity, wakeAtT: Infinity, visual: 0, radius: 0, localBits: 0,
-    forcePartition: false, evalTick: -999999, _aiTick: -999999, _trafficTick: -999999,
+    forcePartition: false, _aiTick: -999999, _trafficTick: -999999,
   };
   owner.records.set(entity, rec);
   owner.owners.set(entity.id, rec);
@@ -1698,15 +1710,13 @@ function ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick) {
   if (ai && wake) {
     if (rec._aiTick !== tick) { runtime.activeAiEntities.push(entity); rec._aiTick = tick; }
   } else if (rec._aiTick === tick) {
-    const i = runtime.activeAiEntities.indexOf(entity);
-    if (i >= 0) runtime.activeAiEntities.splice(i, 1);
+    removeActive(runtime.activeAiEntities, entity);
     rec._aiTick = -1;
   }
   if (data.trafficRole && wake) {
     if (rec._trafficTick !== tick) { runtime.activeTrafficEntities.push(entity); rec._trafficTick = tick; }
   } else if (rec._trafficTick === tick) {
-    const i = runtime.activeTrafficEntities.indexOf(entity);
-    if (i >= 0) runtime.activeTrafficEntities.splice(i, 1);
+    removeActive(runtime.activeTrafficEntities, entity);
     rec._trafficTick = -1;
   }
 }
@@ -1714,7 +1724,6 @@ function ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick) {
 // Same-tick changes are published once per output list when the change
 // actually happens. Earlier changes stay visible to consumers later in the step.
 function ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWorld) {
-  const tick = state.tick | 0;
   const data = entity.data || EMPTY_FACT_BAG;
   const entityType = entity.type;
   const isCraft = entityType === 'ship' || entityType === 'drone';
@@ -1735,7 +1744,6 @@ function ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWo
   rec.data = entity.data || null;
   rec.bodyRef = entity.physicsBody;
   armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue);
-  rec.evalTick = tick;
   return scheduledWakeDue;
 }
 
@@ -1876,7 +1884,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
       || (!boundary && rec.bodyRef !== entity.physicsBody);
     const dirty = force || (dirtyEntities.size > 0 && dirtyEntities.has(entity))
       || (dirtyIds.size > 0 && dirtyIds.has(rec.id))
-      || ((boundary || inputs.changed || rec.evalTick !== tick)
+      || ((boundary || inputs.changed)
         && !bodySettled(runtime, pass, rec, entity, simTime, false));
     if (dirty) {
       if (force) rec.forcePartition = true;
