@@ -2236,14 +2236,15 @@ export class Sg02DynamicBodyOwner {
     }
     for (const receipt of stepReceipts) {
       const a = this.records.get(receipt.aId), b = this.records.get(receipt.bId);
-      if (!a || !b || !(receipt.preSolveClosingSpeed > 0)) continue;
+      // A contact patch may be sliding rapidly, with only solver noise across its
+      // normal. Spend a reflection on an actual bank, never on this grazing motion.
+      if (!a || !b || !(receipt.preSolveClosingSpeed > TUMBLE_RICOCHET_MIN_CLOSING)) continue;
       if (!(a.entity?.carry?.bounce > 0) && !(b.entity?.carry?.bounce > 0)) continue;
       const av = bodyLinvel(a.body), bv = bodyLinvel(b.body);
       const separating = (bv.x - av.x) * receipt.normal.x + (bv.z - av.z) * receipt.normal.z;
       if (!(separating > 0)) continue;
-      for (const rec of [a, b]) {
-        if (rec.entity?.carry?.bounce > 0) rec.entity.carry.bounce--;
-      }
+      if (a._carryBounceMaterial && a.entity.carry?.bounce > 0) a.entity.carry.bounce--;
+      if (b._carryBounceMaterial && b.entity.carry?.bounce > 0) b.entity.carry.bounce--;
     }
     for (const { rec, receipt } of this._pierceReceipts) {
       // Apply the speed cost before the next solve; never restore a solved trajectory.
@@ -3439,12 +3440,11 @@ export class Sg02DynamicBodyOwner {
         if (otherId == null) continue;
         const other = this.records.get(otherId);
         if (!other || other.spec.dynamic) continue; // hull-on-hull stays with the solver + raised bounds
-        const at = bodyTranslation(rec.body);
-        const from = bodyTranslation(other.body);
-        let nx = finite(receipt.normal && receipt.normal.x);
-        let nz = finite(receipt.normal && receipt.normal.z);
-        // Orient the contact normal from the fixed body toward this hull.
-        if (nx * (finite(at.x) - finite(from.x)) + nz * (finite(at.z) - finite(from.z)) < 0) { nx = -nx; nz = -nz; }
+        // The solver already oriented this face a -> b. A rail's centre can be a
+        // long way down the tangent, so use the signed face itself for rebound.
+        const side = receipt.aId === own ? -1 : 1;
+        const nx = side * finite(receipt.normal && receipt.normal.x);
+        const nz = side * finite(receipt.normal && receipt.normal.z);
         const closing = -(finite(e.vx) * nx + finite(e.vz) * nz);
         if (!(closing > TUMBLE_RICOCHET_MIN_CLOSING)) continue;
         const wanted = tumbleRestitutionFor(rec) * closing;
@@ -4629,13 +4629,12 @@ export class Sg02DynamicBodyOwner {
       // The row stays private until this drain ends. Reuse its receipt for compound
       // contacts, keeping the prior strongest normal independent of the latest normal.
       receipt.impulse = impulse;
-      receipt.normal = normal;
+      if (!keepClosingContact) receipt.normal = normal;
       receipt.causalActorId = causalActorId;
       if (!keepClosingContact) receipt.preSolveClosingSpeed = pairClosing;
       if (isPlayerReceipt) {
         // Compound pairs may report several force events in one step. Keep the normal beside
-        // the largest closing measurement for the player braking classifier; public receipt
-        // normal remains the current event's normal for impact/VFX consumers.
+        // the largest closing measurement for the player braking classifier as well.
         if (!keepClosingContact) receipt.preSolveClosingNormal = normal;
         receipt.appliedPlayerDeltaV = 0;
         // Filled by _distributeAppliedPlayerDeltaV. Present from birth so a reader can tell
@@ -4647,8 +4646,10 @@ export class Sg02DynamicBodyOwner {
         receipt.appliedPlayerCourseRad = 0;
       }
       if (row) {
-        row.ownedA = ownedA;
-        row.ownedB = ownedB;
+        if (!keepClosingContact) {
+          row.ownedA = ownedA;
+          row.ownedB = ownedB;
+        }
       } else {
         byB.set(b.entity.id, { receipt, ownedA, ownedB });
       }

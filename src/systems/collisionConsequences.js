@@ -25,7 +25,8 @@ import {
   IMPULSE_PROVENANCE_MAX_AGE_TICKS,
   isKickStampSpent,
   markKickStampSpent,
-  propagateAssistChain,
+  PROJECTILE_HULL_LAW,
+  transferCollisionAssist,
   measureHitLeverArm,
   publishHitstunImpulse,
   readKickStamp,
@@ -496,10 +497,17 @@ export const collisionConsequences = {
     // R13-1: the side the Line's hull struck is never suppressed; it reads the thrown rock's law.
     const aStruck = lineHullId != null && String(b.id) === String(lineHullId);
     const bStruck = lineHullId != null && String(a.id) === String(lineHullId);
+    // Read both roots before either direction can stamp one. The incoming body
+    // alone may pass the flight on, even when its id sorts after the victim.
+    const transfers = projectiles && payload.preSolveClosingSpeed >= PROJECTILE_HULL_LAW.minClosingSpeed;
+    const rootA = transfers && payload.causalActorId !== b.id
+      ? readPlayerAssistChain(a, this.state, { observeOnly: true }) : null;
+    const rootB = transfers && payload.causalActorId !== a.id
+      ? readPlayerAssistChain(b, this.state, { observeOnly: true }) : null;
     this._resolveTarget(a, b, payload, exchangedMomentum, tick, causalProvenance,
-      aStruck ? false : suppressCraftDamage, looseB, chainB, stampA, stampB, aStruck);
+      aStruck ? false : suppressCraftDamage, looseB, chainB, stampA, stampB, aStruck, rootB);
     this._resolveTarget(b, a, payload, exchangedMomentum, tick, causalProvenance,
-      bStruck ? false : suppressCraftDamage, looseA, chainA, stampB, stampA, bStruck);
+      bStruck ? false : suppressCraftDamage, looseA, chainA, stampB, stampA, bStruck, rootA);
   },
 
   _resolveOrchardPodShock(target, other, pending) {
@@ -537,7 +545,7 @@ export const collisionConsequences = {
     return { witness, provenance, history, body, playerId: this.state.playerId };
   },
 
-  _resolveTarget(target, other, payload, exchangedMomentum, tick, causalProvenance, suppressCraftDamage, strikerLoose = false, chainContact = null, targetStamp = null, strikerStamp = null, struckByLineHull = false) {
+  _resolveTarget(target, other, payload, exchangedMomentum, tick, causalProvenance, suppressCraftDamage, strikerLoose = false, chainContact = null, targetStamp = null, strikerStamp = null, struckByLineHull = false, incomingRoot = null) {
     const state = this.state;
     // fh2-u-plate-orbit fix (D6): a just-thrown orbit plate inside its owner-pass window
     // (TELEKINESIS_ORBIT_OWNER_PASS_S, stamped by telekinesis at release) never hurts its
@@ -641,6 +649,15 @@ export const collisionConsequences = {
     _consequenceArgs.tick = tick;
     if (isLagrangeSlingshot(other, Number(state.simTime) || 0)) {
       provenance = { ...provenance, tag: 'slingshot', appliedTick: tick };
+    } else if (incomingRoot && other.id !== state.playerId
+      && (payload.contactAdmitted !== true || payload.causalActorId === other.id)
+      && (!provenance || provenance.tag === 'direct_contact' || provenance.tag === 'environment'
+        || provenance.tag === 'ram_plate' || provenance.tag === 'tow_flail')) {
+      // A ram is direct only at the pilot's own hull. Its next contact belongs
+      // to the launched body, including the blow that ends the chain.
+      provenance = { actorId: incomingRoot.rootActorId, weaponId: null,
+        tag: incomingRoot.rootVerb === 'tether_throw' ? 'massline_throw' : 'chain_impact',
+        appliedTick: incomingRoot.startedTick, holdUntilTick: incomingRoot.transferUntilTick };
     }
     _consequenceArgs.provenance = provenance;
     _consequenceArgs.craftDamageMultiplier = pilotDealtMult !== 1
@@ -656,29 +673,6 @@ export const collisionConsequences = {
     _consequenceArgs.uncaused = isUncausedContact(state, target, other, provenance, ramPlate, pilotDealtMult);
     // Swarm: an uncaused bump is free (0 hull). Adventure keeps the kernel's 15 percent clamp.
     _consequenceArgs.uncausedIsFree = isSwarmRun(state);
-    // SWARM-TRUTH-1: stamp boost_ram hop 0 on deliberate player rams and propagate player-rooted
-    // assist chains across caused collisions and energise-by-contact while hops <= 3.
-    let propagatedChain = null;
-    if (!_consequenceArgs.uncaused) {
-      const now = Number(state.simTime) || 0;
-      const deliberatePlayerRam = other.id === state.playerId
-        && !isPassivePlayerBump(state, target, other, provenance, ramPlate);
-      if (deliberatePlayerRam) {
-        propagatedChain = stampAssistChain(target, {
-          rootActorId: state.playerId,
-          rootVerb: ramPlate ? 'boost_ram' : 'boost_ram',
-          startedAt: now,
-          startedTick: tick,
-          hops: 0,
-        });
-      } else {
-        const otherChain = readPlayerAssistChain(other, state, { observeOnly: true });
-        if (otherChain) {
-          propagatedChain = propagateAssistChain(otherChain, target);
-        }
-      }
-      energiseByContact(state, target, other, deliberatePlayerRam, propagatedChain);
-    }
     if (strikerLoose) {
       _strikeArgs.strikerMass = positiveMass(other);
       _strikeArgs.closingSpeed = payload.preSolveClosingSpeed;
@@ -688,27 +682,7 @@ export const collisionConsequences = {
     }
     const receipt = resolveCollisionConsequence(_consequenceArgs);
     if (!receipt) return;
-    // The struck hull is now loose because of whoever knocked the striker loose: that credit chains.
-    // The struck hull gets its OWN fresh record (this contact is a new cause on it) so the flight hold
-    // in tumbleStates can carry the credit through ITS flight too; without it the second hull in a
-    // chain dies on a rock credited to nobody.
     let hitProvenance = receipt.provenance;
-    if (strikerLoose && receipt.projectileKnock === true) {
-      const actorId = receipt.provenance.actorId;
-      const tag = receipt.provenance.tag;
-      if (actorId != null && actorId !== target.id && actorId !== other.id
-        && tag && tag !== 'environment' && tag !== 'direct_contact') {
-        recordImpulseProvenance(target, {
-          actorId,
-          weaponId: receipt.provenance.weaponId,
-          tag,
-          appliedTick: tick,
-          magnitude: receipt.exchangedMomentum,
-          ...(propagatedChain ? { assistChain: propagatedChain } : {}),
-        });
-        hitProvenance = Object.freeze({ ...receipt.provenance, appliedTick: tick });
-      }
-    }
 
     // SFQ-B183 — the signed throw read. physics:impact normals are published oriented aId→bId on
     // both physics backends (contactNormalInto on custom; the capture-time re-orientation on
@@ -723,6 +697,44 @@ export const collisionConsequences = {
     const signedThrow = throwSign !== 0 && (throwNormalX !== 0 || throwNormalZ !== 0)
       ? Object.freeze({ x: throwNormalX * throwSign, z: throwNormalZ * throwSign })
       : null;
+
+    // A large force in a packed manifold can coexist with a stationary hull. Only
+    // an outward, solved launch can carry credit beyond this particular contact.
+    if (!receipt.uncaused && signedThrow && payload.preSolveClosingSpeed >= PROJECTILE_HULL_LAW.minClosingSpeed
+      && (payload.contactAdmitted !== true || payload.causalActorId === other.id)) {
+      const mass = positiveMass(target);
+      const exchange = exchangedMomentum / mass;
+      const solvedDv = payload.contactAdmitted === true
+        ? Math.min(exchange, finite(target.vel?.x) * signedThrow.x + finite(target.vel?.z) * signedThrow.z)
+        : exchange;
+      if (solvedDv >= COLLISION_CONSEQUENCE_LIMITS.damageDeltaV) {
+        const deliberateRam = other.id === state.playerId
+          && !isPassivePlayerBump(state, target, other, provenance, ramPlate);
+        const carried = deliberateRam
+          ? stampAssistChain(target, { rootActorId: state.playerId, rootVerb: 'boost_ram',
+            startedAt: Number(state.simTime) || 0, startedTick: tick, hops: 0 })
+          : transferCollisionAssist(incomingRoot, target, positiveMass(other), mass,
+            payload.preSolveClosingSpeed, solvedDv, strikerLoose, tick);
+        if (carried && (deliberateRam || carried.hops === incomingRoot.hops + 1)) {
+          energiseByContact(state, target, other, deliberateRam, carried);
+          if (!deliberateRam) {
+            // The contact tick is local to the hitstun controller. The original
+            // deadline and diminishing energy ride the same private record.
+            const attributed = hitProvenance.actorId === carried.rootActorId
+              && hitProvenance.tag !== 'environment' && hitProvenance.tag !== 'direct_contact';
+            hitProvenance = recordImpulseProvenance(target, {
+              actorId: carried.rootActorId,
+              weaponId: attributed ? hitProvenance.weaponId : null,
+              tag: attributed ? hitProvenance.tag : 'chain_impact',
+              appliedTick: tick, magnitude: Math.sqrt(2 * mass * carried.transferEnergy),
+              assistChain: carried,
+            });
+          }
+        } else if (!incomingRoot && !isSwarmRun(state) && Number(other.data?.energisedUntil) > state.simTime) {
+          energiseByContact(state, target, other);
+        }
+      }
+    }
 
     // R11: an uncaused bump cannot tumble — never publish collision hitstun into tumbleStates,
     // otherwise the next gentle brush sees isLooseHull=true and insta-kills both hulls.
@@ -1499,6 +1511,7 @@ function retargetHeldProvenance(entity, latest, chosen, tick) {
     tag: chosen.tag,
     appliedTick: chosen.appliedTick,
     magnitude: chosen.magnitude,
+    assistChain: chosen.assistChain,
   });
   if (!restored) return chosen;
   return holdImpulseProvenance(entity, until, now, restored.appliedTick) || restored;
@@ -1566,6 +1579,8 @@ function snapshotContactPayload(payload, tick) {
     // resolve signs the victim's throw against exactly these ids (SFQ-B183).
     aId: payload && payload.aId != null ? payload.aId : null,
     bId: payload && payload.bId != null ? payload.bId : null,
+    contactAdmitted: payload?.contactAdmitted === true,
+    causalActorId: payload?.causalActorId ?? null,
     pos: Object.freeze({
       x: finite(payload && payload.pos && payload.pos.x),
       z: finite(payload && payload.pos && payload.pos.z),
@@ -1768,11 +1783,15 @@ function energiseByContact(state, target, other, playerDeliberateRam = false, pr
   if (!target || !target.data || target.id === state.playerId) return;
   const now = Number(state.simTime) || 0;
   const td = target.data;
+  const until = Math.min(now + ENERGISED_S,
+    propagatedChain ? propagatedChain.startedAt + ENERGISED_S : Infinity,
+    Number(other?.data?.energisedUntil) > now ? other.data.energisedUntil : Infinity);
+  if (!(until > now)) return;
   if (isSwarmRun(state)) {
     // SWARM-TRUTH-1: in Swarm, energise-by-contact only propagates a player-rooted chain within
     // hops <= 3 (or stamps hop 0 on a deliberate player boost/ram-plate strike).
     if (playerDeliberateRam) {
-      td.energisedUntil = now + ENERGISED_S;
+      td.energisedUntil = until;
       td.energisedHop = 0;
       td.energisedBy = state.playerId;
       return;
@@ -1780,7 +1799,7 @@ function energiseByContact(state, target, other, playerDeliberateRam = false, pr
     if (!propagatedChain || propagatedChain.hops > ENERGISED_MAX_HOPS) return;
     if (Number(td.energisedUntil) > now && td.energisedBy === state.playerId
       && (Number(td.energisedHop) || 0) <= propagatedChain.hops) return;
-    td.energisedUntil = now + ENERGISED_S;
+    td.energisedUntil = until;
     td.energisedHop = propagatedChain.hops;
     td.energisedBy = state.playerId;
     return;
@@ -1789,7 +1808,7 @@ function energiseByContact(state, target, other, playerDeliberateRam = false, pr
   const otherHop = od && Number(od.energisedUntil) > now ? (Number(od.energisedHop) || 0) : 0;
   if (otherHop >= ADVENTURE_ENERGISED_MAX_HOPS) return; // the chain stops after two hand-offs
   if (Number(td.energisedUntil) > now && (Number(td.energisedHop) || 0) === 0) return; // keep a direct stamp
-  td.energisedUntil = now + ENERGISED_S;
+  td.energisedUntil = until;
   td.energisedHop = otherHop + 1;
   if (od && od.energisedBy != null) td.energisedBy = od.energisedBy;
 }

@@ -162,6 +162,13 @@ export function classifyImpactResponsibility(facts = {}) {
       line: 'Your hull hit them. This collision is yours.',
     });
   }
+  if (tag === 'chain_impact') {
+    return Object.freeze({
+      class: 'indirect',
+      responsible: true,
+      line: 'You knocked that hull into them. This collision is yours.',
+    });
+  }
   if (INDIRECT_IMPACT_TAGS.has(tag)) {
     return Object.freeze({
       class: 'indirect',

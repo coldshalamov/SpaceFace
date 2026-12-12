@@ -30,6 +30,7 @@ const PASSIVE_PROVENANCE_TAGS = Object.freeze(new Set([
   'detonator_dart',
   'material_impact',
   'npc_body_launch',
+  'chain_impact',
 ]));
 
 const TETHER_VERB_RE = /^(line_throw|tether_release|massline|rope_throw|thrown|plow_launch|sling|whip|bridle|twin_bridle|monofilament|snarl)/;
@@ -75,12 +76,16 @@ export function stampAssistChain(entity, input = {}) {
     startedTick: startedTick != null ? startedTick : Math.round(startedAt * 60),
     hasSimTime: startedAt != null,
     hops,
+    ...(Number.isFinite(input.transferUntilTick) ? {
+      transferUntilTick: input.transferUntilTick,
+      transferEnergy: nonNegative(input.transferEnergy),
+    } : {}),
   });
   ASSIST_CHAINS.set(entity, record);
   return record;
 }
 
-export function propagateAssistChain(sourceChain, target) {
+export function propagateAssistChain(sourceChain, target, transfer = sourceChain) {
   if (!sourceChain || !target || typeof target !== 'object') return null;
   const nextHops = nonNegativeInteger(sourceChain.hops) + 1;
   if (nextHops > ASSIST_CHAIN_MAX_HOPS) return null;
@@ -90,6 +95,8 @@ export function propagateAssistChain(sourceChain, target) {
     startedAt: sourceChain.hasSimTime === false ? null : sourceChain.startedAt,
     startedTick: sourceChain.startedTick,
     hops: nextHops,
+    transferUntilTick: transfer.transferUntilTick,
+    transferEnergy: transfer.transferEnergy,
   });
 }
 
@@ -97,12 +104,14 @@ export function readAssistChain(entity, state, opts = {}) {
   if (!entity || typeof entity !== 'object') return null;
   const rec = ASSIST_CHAINS.get(entity) || null;
   if (!rec) return null;
-  if (rec.hops > ASSIST_CHAIN_MAX_HOPS) {
+  if (rec.hops > ASSIST_CHAIN_MAX_HOPS || (rec.transferUntilTick != null && state?.tick > rec.transferUntilTick)) {
     if (!opts.observeOnly) ASSIST_CHAINS.delete(entity);
     return null;
   }
   const tumbling = opts.tumbling === true || (state ? isTumbling(state, entity) : false);
-  const maxAgeS = ASSIST_CHAIN_WINDOW_S + (tumbling ? ASSIST_CHAIN_TUMBLE_BONUS_S : 0);
+  const maxAgeS = rec.transferUntilTick != null
+    ? (rec.transferUntilTick - rec.startedTick) / 60
+    : ASSIST_CHAIN_WINDOW_S + (tumbling ? ASSIST_CHAIN_TUMBLE_BONUS_S : 0);
   let ageS = 0;
   if (rec.hasSimTime && Number.isFinite(state && state.simTime)) {
     ageS = state.simTime - rec.startedAt;
@@ -135,11 +144,12 @@ export function readPlayerAssistChain(entity, state, opts = {}) {
   const playerId = state.playerId;
   const live = readAssistChain(entity, state, opts);
   if (live && isPlayerOwnedActor(state, live.rootActorId)) return live;
-  // A body currently latched on or actively tracked by the player's tether is hop-0 player work.
+  // Only physical custody can renew the root. The sling observer can track a
+  // release longer than its actual throw credit lasts.
   const tether = state.player && state.player.tether;
   const impacts = state.player && state.player.masslineImpacts;
   if ((tether && tether.active && tether.targetId === entity.id)
-    || (impacts && impacts.tracking && impacts.massId === entity.id)) {
+    || (impacts && impacts.tracking && !impacts.slung && impacts.massId === entity.id)) {
     return tetherAssistChainFor(state, playerId);
   }
   return null;
@@ -203,6 +213,7 @@ export function isPlayerCreditedKill(state, payload, victim) {
   if (victim && readPlayerAssistChain(victim, state, { observeOnly: true })) return true;
   const payloadChain = payload && payload.assistChain;
   if (payloadChain && isPlayerOwnedActor(state, payloadChain.rootActorId)
+    && (payloadChain.transferUntilTick == null || state.tick <= payloadChain.transferUntilTick)
     && nonNegativeInteger(payloadChain.hops) <= ASSIST_CHAIN_MAX_HOPS) {
     return true;
   }
@@ -492,6 +503,23 @@ export const PROJECTILE_HULL_LAW = Object.freeze({
   minClosingSpeed: 20,
 });
 
+// A hand-off spends only the incoming normal energy. The equal-mass limit for
+// restitution 0.6 is 64% per transfer; unlike a velocity multiplier, this also
+// accounts for transferring between very different hulls. Cap by what the solver
+// actually delivered. This controls credit only and never applies a second shove.
+export function transferCollisionAssist(root, target, strikerMass, mass, closing, solvedDv, loose, tick) {
+  if (!root || root.hops >= ASSIST_CHAIN_MAX_HOPS || !(closing >= PROJECTILE_HULL_LAW.minClosingSpeed)
+    || !(solvedDv >= COLLISION_CONSEQUENCE_LIMITS.damageDeltaV)) return null;
+  const transferUntilTick = root.transferUntilTick ?? root.startedTick
+    + 60 * (ASSIST_CHAIN_WINDOW_S + (loose ? ASSIST_CHAIN_TUMBLE_BONUS_S : 0));
+  if (tick > transferUntilTick) return null;
+  const incoming = Math.min(root.transferEnergy ?? Infinity, 0.5 * strikerMass * closing * closing);
+  const ratio = (1 + PROJECTILE_HULL_LAW.restitution) / (strikerMass + mass);
+  const transferEnergy = Math.min(incoming * strikerMass * mass * ratio * ratio, 0.5 * mass * solvedDv * solvedDv);
+  if (transferEnergy < 0.5 * mass * COLLISION_CONSEQUENCE_LIMITS.damageDeltaV ** 2) return null;
+  return propagateAssistChain(root, target, { transferUntilTick, transferEnergy });
+}
+
 export const COLLISION_CONSEQUENCE_LIMITS = Object.freeze({
   minMomentum: 1,
   staggerDeltaV: 3,
@@ -692,7 +720,7 @@ export function recordImpulseProvenance(entity, input = {}) {
   // plink that does not stun must not drop the credit for a hull the same player already sent flying.
   // A different actor replaces the record outright (the latest cause wins) and inherits nothing.
   const previous = RECENT_IMPULSES.get(entity) || null;
-  const inheritedHold = previous && previous.holdUntilTick != null
+  const inheritedHold = previous && input.assistChain?.transferUntilTick == null && previous.holdUntilTick != null
     && previous.actorId === actorId && appliedTick <= previous.holdUntilTick
     ? previous.holdUntilTick : null;
   const record = Object.freeze({
@@ -701,6 +729,7 @@ export function recordImpulseProvenance(entity, input = {}) {
     tag,
     appliedTick,
     magnitude: nonNegative(input.magnitude),
+    ...(input.assistChain?.transferUntilTick != null ? { assistChain: input.assistChain } : {}),
     ...(input.sourceOwnerId != null ? { sourceOwnerId: input.sourceOwnerId } : {}),
     ...(inheritedHold != null ? { holdUntilTick: inheritedHold } : {}),
     // OVH-01c1 kick stamp — "a body you kicked" carries { by, at, impulse } on the SAME
@@ -728,7 +757,7 @@ export function recordImpulseProvenance(entity, input = {}) {
   // an explicit assistChain passed by chain producers (collisions, cook-offs, blasts).
   // Passive bumps ('direct_contact', 'environment') never open a root chain.
   if (input.assistChain) {
-    stampAssistChain(entity, input.assistChain);
+    if (ASSIST_CHAINS.get(entity) !== input.assistChain) stampAssistChain(entity, input.assistChain);
   } else if (actorId != null) {
     const rootVerb = classifyDeliberateVerb(tag, input.weaponId);
     if (rootVerb) {
@@ -756,7 +785,7 @@ export function readRecentImpulseProvenance(entity, tick, maxAgeTicks = IMPULSE_
   // A held record (holdImpulseProvenance) outlives maxAge until its hold tick: a hull the player
   // knocked loose is still the player's kill on the far side of a 4 s flight.
   const held = record.holdUntilTick != null && now <= record.holdUntilTick;
-  if (age < 0 || (age > maxAge && !held)) {
+  if (age < 0 || now > record.assistChain?.transferUntilTick || (age > maxAge && !held)) {
     // A deferred contact can ask about an earlier tick. Its query cannot retire a newer cause.
     if (!observeOnly) clearImpulseProvenance(entity);
     return null;
@@ -780,12 +809,13 @@ export function holdImpulseProvenance(entity, untilTick, nowTick, causeAppliedTi
   const record = RECENT_IMPULSES.get(entity) || null;
   if (!record) return null;
   const now = nonNegativeInteger(nowTick);
-  const until = nonNegativeInteger(untilTick);
+  const until = Math.min(nonNegativeInteger(untilTick), record.assistChain?.transferUntilTick ?? Infinity);
   const age = now - record.appliedTick;
   const alreadyHeld = record.holdUntilTick != null && now <= record.holdUntilTick;
   // Never revive a dead record: drones are not in the per-tick RCS scan, so their stale records
   // are only ever cleared by a read, and extending one would credit a hit from many seconds ago.
-  if (!alreadyHeld && (age < 0 || age > IMPULSE_PROVENANCE_MAX_AGE_TICKS)) {
+  if (now > record.assistChain?.transferUntilTick
+    || (!alreadyHeld && (age < 0 || age > IMPULSE_PROVENANCE_MAX_AGE_TICKS))) {
     clearImpulseProvenance(entity);
     return null;
   }
@@ -857,7 +887,7 @@ export function readRecentImpulseProvenanceHistory(entity, tick, maxAgeTicks = I
   for (let i = 0; i < history.length; i++) {
     const record = history[i];
     const age = now - record.appliedTick;
-    if (age >= 0 && age <= maxAge) {
+    if (age >= 0 && age <= maxAge && !(now > record.assistChain?.transferUntilTick)) {
       if (recent) recent.push(record);
     } else if (recent === null) {
       // The eligible prefix already lives in history. Copy only when a record must be omitted.

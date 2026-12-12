@@ -121,7 +121,7 @@ test('contact receipts read native body centers only for missing manifold coordi
   }
 });
 
-test('a merged pair retains closing causality and reads only the last accepted manifold', async () => {
+test('a merged pair reads one manifold and keeps the point and normal of the strongest closing face', async () => {
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
   const queue = owner._eventQueue;
   const contactPair = owner.world.contactPair;
@@ -151,13 +151,12 @@ test('a merged pair retains closing causality and reads only the last accepted m
         solverContactPoint: () => ({ x: first === b ? 170 : 150, z: 3 }) });
     };
     const [receipt] = owner._captureContactImpacts();
-    assert.deepEqual(queries, [[b.handle, a.handle]]);
+    assert.deepEqual(queries, [[a.handle, b.handle]]);
     assert.equal(receipt.aId, 1);
     assert.equal(receipt.bId, 2);
     assert.equal(receipt.impulse, 6);
-    assert.deepEqual(receipt.pos, { x: 170, z: 3 });
-    assert.equal(Math.abs(receipt.normal.x), 0);
-    assert.equal(receipt.normal.z, 1);
+    assert.deepEqual(receipt.pos, { x: 150, z: 3 });
+    assert.deepEqual(receipt.normal, { x: 1, z: 0 });
     assert.deepEqual(receipt.preSolveClosingNormal, { x: 1, z: 0 });
     assert.equal(receipt.preSolveClosingSpeed, 120);
     assert.equal(receipt.causalActorId, other.id);

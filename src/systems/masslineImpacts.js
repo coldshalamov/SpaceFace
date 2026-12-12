@@ -14,12 +14,10 @@
 //     masslineThreats' 'collision-course' domain, not ours.
 //   • the mass is doing the hitting: its WORLD speed >= 25 wu/s (the SNAP_CATCH_MIN_SPEED
 //     "genuinely moving" bar). A parked tow rammed by a passing ship is not a whip.
-//   • the contact is energetic: relative speed mass-vs-victim >= the same 25 wu/s bar.
-//   • contact = body overlap (combined radii + a small pad, tolerant of physics keeping solids
-//     separated at rest) OR the swept relative path crossing the combined radius within this tick
-//     (so a fast crossing can't tunnel between overlap samples).
-//   • emitted at most once per victim per run (a run = one latch and its trailing sling window);
-//     a new latch re-arms all victims.
+//   • Only speed into the face crushes. The motion along the rail is still in the approach
+//     vector and in the live solver, ready to carry this mass into its next contact.
+//   • SG-02 already merges the manifold and admits fresh impacts. The swept disc fallback
+//     is for worlds without a native solver.
 // Impact records PERSIST after the run ends (impacts log + latest) — like telemetry.snapCatch,
 // they are completed-trick facts that scenario predicates (rung 20 debris-sling proof) and the
 // whip feedback/damage consumer (rung 14) read after the fact; each record carries tick/time so
@@ -78,6 +76,47 @@ export const masslineImpacts = {
     this._impactScratch = [];
     this._sweepScratch = [];
     this._sweepQueryCenter = { x: 0, z: 0 };
+    this._solved = [];
+    this._offImpact = this.bus?.on?.('physics:impact', hit => this._captureWhip(hit));
+  },
+
+  destroy() {
+    this._offImpact?.();
+    this._offImpact = null;
+    this._solved.length = 0;
+  },
+
+  // Physics emits a pooled payload before the tether mirror settles. Keep just
+  // this player's solved hits until update, including pre-solve approach. The
+  // mass may have stopped or reversed by the time we publish the trick.
+  _captureWhip(hit) {
+    if (!hit?.contactAdmitted || !(hit.preSolveClosingSpeed >= WHIP_IMPACT_MIN_SPEED)) return;
+    const tether = this.state.player?.tether;
+    const id = tether?.active ? tether.targetId : this._latch?.massId;
+    const massId = hit.aId === id || hit.bId === id ? id : this._sling?.massId;
+    if (massId == null || (hit.aId !== massId && hit.bId !== massId)) return;
+    const first = hit.aId === massId;
+    const victimId = first ? hit.bId : hit.aId;
+    if (victimId === this.state.playerId || hit.causalActorId === victimId) return;
+    const bodies = this.registry?.get?.('physics')?._sg02?.records;
+    const m = bodies?.get(massId), v = bodies?.get(victimId);
+    if (!m || !v || !COLLIDABLE_TYPES.has(v.entity.type)) return;
+    const mx = finite(m.expected?.vx, 0), mz = finite(m.expected?.vz, 0);
+    const speed = Math.hypot(mx, mz);
+    if (speed < WHIP_IMPACT_MIN_SPEED) return;
+    const vx = mx - finite(v.expected?.vx, 0), vz = mz - finite(v.expected?.vz, 0);
+    const len = Math.hypot(vx, vz);
+    const sign = first ? -1 : 1;
+    this._solved.push({
+      tick: hit.tick, mass: m.entity, victim: v.entity, speed, closing: hit.preSolveClosingSpeed,
+      massGeneration: first ? hit.aGeneration : hit.bGeneration,
+      victimGeneration: first ? hit.bGeneration : hit.aGeneration,
+      geometry: {
+        pos: { x: hit.pos.x, z: hit.pos.z }, axisSigned: true,
+        normal: { x: sign * hit.normal.x, z: sign * hit.normal.z },
+        vel: { x: vx, z: vz }, approach: len > 1e-6 ? { x: vx / len, z: vz / len } : null,
+      },
+    });
   },
 
   update(dt, state) {
@@ -85,6 +124,7 @@ export const masslineImpacts = {
     const runtime = ensureImpactsSubtree(playerState);
 
     if (state.mode !== 'flight') {
+      this._solved.length = 0;
       // Out of flight (menu/docked): drop live trackers. Completed records persist (see header).
       this._latch = null;
       this._sling = null;
@@ -118,7 +158,7 @@ export const masslineImpacts = {
         };
         this._sling = null;
       } else {
-        this._latch = { massId: latchedId, massGeneration, warned: new Set(), sweepWarned: new Set() };
+        this._latch = { massId: latchedId, massGeneration, warned: new WeakMap(), sweepWarned: new Set() };
       }
     }
 
@@ -136,21 +176,33 @@ export const masslineImpacts = {
       if (swallowed && swallowed === sling) this._sling = null;
     }
 
-    // Detection passes — the latched mass and a still-flying earlier sling are independent whips.
+    // Native contacts replace the neighbour query. A relatch can coexist with an earlier sling.
+    const native = (this._latch || this._sling) && this.registry?.get?.('physics')?._sg02;
     if (this._latch) {
       const mass = latchedMass;
       if (mass && mass.alive && mass.pos && mass.vel) {
         this._scanForSweep(runtime, state, dt, now, tether, mass, this._latch.sweepWarned);
-        this._scanForImpacts(runtime, state, dt, now, mass, this._latch.warned, false);
+        if (!native) this._scanForImpacts(runtime, state, dt, now, mass, this._latch.warned, false);
       }
     }
-    if (this._sling) {
+    if (!native && this._sling) {
       const mass = getEntity(state, this._sling.massId);
       if (mass && mass.pos && mass.vel) {
         this._scanForImpacts(runtime, state, dt, now, mass, this._sling.warned, true);
       }
     }
 
+    for (const hit of this._solved) {
+      const { mass, victim } = hit;
+      if (hit.tick !== state.tick || !mass.alive || !victim.alive
+        || mass.occupantGeneration !== hit.massGeneration || victim.occupantGeneration !== hit.victimGeneration
+        || getEntity(state, mass.id) !== mass || getEntity(state, victim.id) !== victim) continue;
+      const slung = this._sling?.massId === mass.id;
+      if (slung || this._latch?.massId === mass.id) {
+        this._emitImpact(runtime, state, now, mass, victim, hit.closing, hit.speed, slung, hit.geometry);
+      }
+    }
+    this._solved.length = 0;
     mirrorTrackers(runtime, this._latch, this._sling);
   },
 
@@ -161,7 +213,7 @@ export const masslineImpacts = {
     const mass = getEntity(state, endedLatch.massId);
     if (!mass || !mass.alive || !mass.pos || !mass.vel || mass.occupantGeneration !== endedLatch.massGeneration) return;
     const speed = Math.hypot(finite(mass.vel.x, 0), finite(mass.vel.z, 0));
-    if (speed < WHIP_IMPACT_MIN_SPEED) return;
+    if (speed < WHIP_IMPACT_MIN_SPEED && !this._solved.some(h => h.mass === mass && h.tick === state.tick)) return;
     // The throw is the player's verb: stamp the released mass hop 0 on the one assist chain, so
     // what it hits keeps paying and staying caused (Swarm's causality gate reads this) even when a
     // second throw takes the single sling slot below while this one is still flying.
@@ -277,24 +329,27 @@ export const masslineImpacts = {
       // Reeling the mass home always ends in player contact — that is the reel, not a whip; and
       // whipping yourself is threats' collision-course read. The player is never a victim here.
       if (e.id === state.playerId) continue;
-      if (warned.has(e.id)) continue;
       if (!COLLIDABLE_TYPES.has(e.type) || !Number.isFinite(e.radius)) continue;
 
       const rvx = finite(mass.vel.x, 0) - finite(e.vel && e.vel.x, 0);
       const rvz = finite(mass.vel.z, 0) - finite(e.vel && e.vel.z, 0);
-      const relSpeed = Math.hypot(rvx, rvz);
-      if (relSpeed < WHIP_IMPACT_MIN_SPEED) continue;
-      if (!inContact(mass, e, rvx, rvz, dt)) continue;
-
-      warned.add(e.id);
-      this._emitImpact(runtime, state, now, mass, e, relSpeed, massSpeed, slung);
+      const closing = contactClosing(mass, e, rvx, rvz, dt);
+      if (closing < 0) continue;
+      const previous = warned.get(e);
+      if (previous != null && previous >= state.tick - 1) {
+        warned.set(e, state.tick);
+        continue;
+      }
+      if (closing < WHIP_IMPACT_MIN_SPEED) continue;
+      warned.set(e, state.tick);
+      this._emitImpact(runtime, state, now, mass, e, closing, massSpeed, slung);
     }
   },
 
   // The single documented emit. The record is mirrored at runtime.latest + runtime.impacts (this
   // system's own subtree) and the emitted payload IS the mirrored record (single source of truth,
   // same discipline as telemetry.snapCatch / masslineThreats.latest).
-  _emitImpact(runtime, state, now, mass, victim, relSpeed, massSpeed, slung) {
+  _emitImpact(runtime, state, now, mass, victim, relSpeed, massSpeed, slung, geometry = null) {
     const tick = Number.isFinite(state.tick) ? state.tick : null;
     const massKg = Math.max(0, finite(mass.mass, 0));
     // OVH-01c2 rigger_crane — a body still ON your line hits as if it were twice as heavy. This
@@ -337,7 +392,7 @@ export const masslineImpacts = {
       // the energy came from (signed — the mass is genuinely there), and the incoming relative
       // velocity with its unit approach. Port, starboard, head-on, and glancing contacts all
       // differ here; consumers must not re-derive them.
-      ...whipContactGeometry(mass, victim),
+      ...(geometry || whipContactGeometry(mass, victim)),
       targetGeneration: mass.occupantGeneration,
       victimGeneration: victim.occupantGeneration,
     };
@@ -407,21 +462,21 @@ export function whipContactRadius(e) {
   return Math.max(0, (raidRock || isIntactMawWorksiteBody(e)) && Number.isFinite(e.physicsBody?.radius)
     ? e.physicsBody.radius : finite(e.radius, 0));
 }
-function inContact(mass, e, rvx, rvz, dt) {
+function contactClosing(mass, e, rvx, rvz, dt) {
   const rx = finite(e.pos.x, 0) - finite(mass.pos.x, 0);
   const rz = finite(e.pos.z, 0) - finite(mass.pos.z, 0);
   const R = whipContactRadius(e) + whipContactRadius(mass);
   const rr = rx * rx + rz * rz;
   const Rpad = R + WHIP_CONTACT_PAD;
-  if (rr <= Rpad * Rpad) return true;
-  const ww = rvx * rvx + rvz * rvz;
-  if (ww < 1e-9) return false;
   const rw = rx * rvx + rz * rvz;
-  if (rw <= 0) return false;                   // moving apart — no crossing this tick
+  if (rr <= Rpad * Rpad) return rr > 1e-9 ? Math.max(0, rw / Math.sqrt(rr)) : Math.hypot(rvx, rvz);
+  const ww = rvx * rvx + rvz * rvz;
+  if (ww < 1e-9 || rw <= 0 || !(R > 0)) return -1;
   const disc = rw * rw - ww * (rr - R * R);
-  if (disc <= 0) return false;                 // closest approach misses the body
-  const t = (rw - Math.sqrt(disc)) / ww;       // first-contact time along the relative path
-  return t >= 0 && t <= (Number.isFinite(dt) ? dt : 0);
+  if (disc <= 0) return -1;
+  const inward = Math.sqrt(disc);
+  const t = (rw - inward) / ww;
+  return t >= 0 && t <= (Number.isFinite(dt) ? dt : 0) ? inward / R : -1;
 }
 
 function getEntity(state, id) {
