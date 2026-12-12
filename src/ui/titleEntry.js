@@ -147,6 +147,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
 
   // The one frame clock the title's springs, text effects and dwell runner ride, until the game
   // loop's uiRoot.frame takes the pump over (stopTitleClock runs just before startLoop).
+  const content = createTitleContentLeg({ win, doc });
   let clockFrame = 0;
   let clockOn = true;
   // The controller on the title: polled in this same frame until the game's own pad input takes over.
@@ -161,6 +162,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
   clockFrame = win.requestAnimationFrame(pump);
   const stopTitleClock = () => {
     clockOn = false;
+    content.stop();
     padPoller.stop();
     if (clockFrame) { win.cancelAnimationFrame?.(clockFrame); clockFrame = 0; }
   };
@@ -174,11 +176,12 @@ export async function mountTitle({ document: doc = document, window: win = windo
   // behind the veil (the loading presenter raises it on game:load / game:new and on mainMenu's
   // opening-screen progress), and keep the press for the game to answer.
   const early = createEarlyPressCapture({
-    bus, runner, waves, onPress: () => bootMark('title-early-press'),
+    bus, runner, waves, onPress() { content.stop(); bootMark('title-early-press'); },
   });
 
   // Hover and focus aim the dwell at a door (a no-op while the graph is the only lane).
   bus.on('ui:titleDoorIntent', ({ door, source } = {}) => {
+    if (source === 'setup') content.promote(door);
     try { runner.focusDoor(door, { source: source === 'hover' ? 'hover' : 'focus' }); } catch { /* optional */ }
   });
 
@@ -207,24 +210,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
   // owns only the stage line under it, mirroring the live boot ledger after Launch.
   wireTitlePlateStageLabel(doc);
   bootMark('title-mounted');
-  // The bytes of the whole game stream in at full speed from here; only evaluation is paced by frames.
-  // The release page already holds the chunk URLs. Only raw source needs the file list.
-  const loadSourceModules = typeof __SPACEFACE_PRODUCTION__ !== 'undefined' && __SPACEFACE_PRODUCTION__
-    ? undefined : () => import('./gameGraphModules.js');
-  fetchGameGraphAhead({ document: doc, base: import.meta.url, loadSourceModules });
-  // DECODER-PREWARM: the shared Basis transcoder and every pool worker start behind the boot veil,
-  // before the first presented title frame. Left lazy, the first decoded texture paid up to 286 ms
-  // of worker start-up on the presented thread. One boot function, awaited once; a host without a
-  // usable WebGL probe keeps its lazy first-decode path.
-  try {
-    const { prewarmAuthoredAssetDecoders } = await import('../render/assetLoader.js');
-    await prewarmAuthoredAssetDecoders();
-  } catch (error) { console.warn('[title] authored decoder pre-warm unavailable', error); }
-  await new Promise((resolve) => win.requestAnimationFrame(() => resolve()));
-  loadingPresenter.hide();
-  bootMarkOnce('title-visible');
-  bootMarkOnce('title-interactive');
-  runner.start();
+  await presentTitle({ win, doc, loadingPresenter, runner, early, content });
 
   const gameReady = (async () => {
     if (workerRestart?.pending || (SF_DEV && DEV_ROUTE_RE.test(win.location?.search || ''))) early.press('recovery-or-dev-route');
@@ -244,4 +230,82 @@ export async function mountTitle({ document: doc = document, window: win = windo
   });
 
   return { handoff, gameReady };
+}
+
+// Both doors have one default player hull. Pull only those GLBs through the same relative URLs and
+// HTTP cache as fetchVerifiedRenderBytes. Never pull the arena, textures, metadata or a save here.
+export function createTitleContentLeg({ win, doc }) {
+  let selected = null;
+  let current = null;
+  let stopped = false;
+  let pending = null;
+  async function fetchHulls() {
+    const connection = win.navigator?.connection;
+    if (stopped || doc.hidden || !/^https?:$/.test(win.location?.protocol)
+        || !win.fetch || connection?.saveData || /2g/.test(connection?.effectiveType)) return;
+    let forecast = 'swarm';
+    try { if (win.localStorage.getItem('sf.lastDoor') === 'adventure') forecast = 'adventure'; } catch { /* private window */ }
+    const { lookupAsset } = await import('../render/assetIndex.js');
+    const first = selected || forecast;
+    let budget = 1024 * 1024;
+    for (const door of [first, first === 'swarm' ? 'adventure' : 'swarm']) {
+      if (stopped || doc.hidden || (selected && selected !== door)) return;
+      const row = lookupAsset(door === 'swarm' ? 'hornet-production-v1' : 'kestrel');
+      if (!row?.releaseGlb || !(row.bytes > 0 && row.bytes <= budget)) continue;
+      budget -= row.bytes;
+      const controller = new AbortController();
+      current = { door, controller };
+      try {
+        const response = await win.fetch(row.releaseGlb, {
+          cache: 'force-cache', priority: selected ? 'auto' : 'low', signal: controller.signal,
+        });
+        if (!response.ok || /no-store/i.test(response.headers.get('cache-control'))) {
+          controller.abort();
+          return;
+        }
+        await response.arrayBuffer();
+        bootMark('boot:content-fetched', door);
+      } catch {
+        if (!controller.signal.aborted) return;
+      } finally {
+        current = null;
+      }
+    }
+  }
+  return {
+    start() { return pending ??= fetchHulls().catch(() => {}); },
+    promote(door) {
+      if (door !== 'swarm' && door !== 'adventure') return;
+      try { win.localStorage.setItem('sf.lastDoor', door); } catch { /* private window */ }
+      selected = door;
+      if (current && current.door !== door) current.controller.abort();
+    },
+    stop() { stopped = true; current?.controller.abort(); },
+  };
+}
+
+// The first RAF lowers the veil. Keep both the graph hints and the shared transcoder off that
+// paint. A press before either frame already owns the veil and is draining the same graph.
+export async function presentTitle({
+  win, doc, loadingPresenter, runner, early, content,
+  warmDecoders = () => import('../render/assetLoader.js').then((loader) => {
+    if (!early.pressed()) return loader.prewarmAuthoredAssetDecoders();
+  }),
+}) {
+  await new Promise((resolve) => win.requestAnimationFrame(resolve));
+  function stream() {
+    const loadSourceModules = typeof __SPACEFACE_PRODUCTION__ !== 'undefined' && __SPACEFACE_PRODUCTION__
+      ? undefined : () => import('./gameGraphModules.js');
+    // Even an immediate press needs concurrent byte fetches. Its wave evaluation is sequential.
+    fetchGameGraphAhead({ document: doc, base: import.meta.url, loadSourceModules });
+    if (early.pressed()) return;
+    content.start();
+    warmDecoders().catch((error) => console.warn('[title] authored decoder pre-warm unavailable', error));
+  }
+  if (early.pressed()) return stream();
+  loadingPresenter.hide();
+  bootMarkOnce('title-visible');
+  bootMarkOnce('title-interactive');
+  runner.start();
+  win.requestAnimationFrame(stream);
 }

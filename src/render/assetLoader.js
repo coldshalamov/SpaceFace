@@ -43,9 +43,7 @@ function titleFramePresented() {
 }
 
 /**
- * Dev-only: name decoder work that landed on a presented frame. The pool is pre-warmed behind the
- * boot veil (prewarmAuthoredAssetDecoders), so any spawn or resize seen after the title frame is a
- * regression the frame-time reports would otherwise only show as an unexplained hitch.
+ * Dev-only: flag expensive worker startup during title dwell or later on a presented frame.
  */
 function notePresentedFrameDecoderWork(label, startedAt) {
   if (!SF_DEV || !titleFramePresented()) return;
@@ -400,7 +398,6 @@ export function createSharedKtx2LoaderOwner(options = {}) {
     ? options.createLoader
     : createDefaultKtx2Loader;
   let shared = null;
-  let prewarmPromise = null;
 
   function ensureEntry() {
     if (!shared) {
@@ -442,9 +439,9 @@ export function createSharedKtx2LoaderOwner(options = {}) {
    * pool is sized once by configureCspSafeKtx2Loader; this only fills the slots it declared.
    */
   async function prewarm() {
-    if (!prewarmPromise) {
-      prewarmPromise = (async () => {
-        const entry = ensureEntry();
+    const entry = ensureEntry();
+    if (!entry.prewarmed) {
+      entry.prewarmed = (async () => {
         const loader = await entry.ready;
         if (!loader) return 0;
         if (!loader.workerConfig && typeof loader.detectSupport === 'function') {
@@ -455,15 +452,19 @@ export function createSharedKtx2LoaderOwner(options = {}) {
         // The CSP-safe init fetches the wasm and installs the worker creator; workers cannot be
         // created before it has resolved.
         if (typeof loader.init === 'function') await loader.init();
+        if (shared !== entry) return 0;
         const pool = loader.workerPool;
         if (!pool || typeof pool.prewarmWorkers !== 'function') return 0;
         return pool.prewarmWorkers();
       })().catch((error) => {
-        prewarmPromise = null;
+        // A speculative failed factory has no acquire/release pair to retire its rejected
+        // promise. Let the real decode retry, without invalidating a newer generation.
+        if (!entry.loader && shared === entry) shared = null;
+        entry.prewarmed = null;
         throw error;
       });
     }
-    return prewarmPromise;
+    return entry.prewarmed;
   }
 
   function release(loader) {
@@ -479,7 +480,6 @@ export function createSharedKtx2LoaderOwner(options = {}) {
     entry.refs -= 1;
     if (entry.refs > 0) return;
     if (shared === entry) shared = null;
-    if (prewarmPromise) prewarmPromise = null;
     // Prefer synchronous dispose once the loader exists so runtime retirement matches the
     // prior disposableDecoders timing. If create is still in flight, dispose after settle.
     if (entry.loader && typeof entry.loader.dispose === 'function') {
@@ -546,8 +546,7 @@ export function configureCspSafeKtx2Loader(ktx2, options = {}) {
   const decodeBudget = options.decodeBudget || sharedDecodeTaskBudget();
   const pendingPoolTasks = new Set();
   const pool = ktx2.workerPool;
-  // Capacity is a boot decision: set once here, filled by prewarmAuthoredAssetDecoders before the
-  // title presents. A later resize would re-shape the pool inside a presented frame.
+  // Set capacity once. Background prewarm and the first real decode share this pool.
   if (typeof pool.setWorkerLimit === 'function' && pool.spacefaceWorkerLimitSet !== true) {
     const cores = (typeof navigator !== 'undefined' && Number.isFinite(navigator.hardwareConcurrency))
       ? navigator.hardwareConcurrency
@@ -703,10 +702,8 @@ export function trimIdleKtx2Workers() {
 }
 
 /**
- * Boot pre-warm: the shared Basis transcoder is fetched and every pool worker spawned behind the
- * loading veil, before the first presented title frame. Called once by the title boot's awaited
- * path (src/ui/titleEntry.js). Soft failure: a host without WebGL keeps the lazy first-decode
- * path, which still works.
+ * Warm the shared Basis workers during title dwell without blocking the first frame. The
+ * loader also supports lazy first decode on immediate play or a host without a WebGL probe.
  */
 export async function prewarmAuthoredAssetDecoders() {
   try {

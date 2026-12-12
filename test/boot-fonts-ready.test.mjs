@@ -4,62 +4,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { bootEntryHarness } from './helpers/bootEntryHarness.mjs';
 
 const ROOT = new URL('../', import.meta.url);
-const BOOT_ENTRY = readFileSync(new URL('src/ui/bootEntry.js', ROOT), 'utf8');
 const INDEX_HTML = readFileSync(new URL('index.html', ROOT), 'utf8');
 const FONTS_CSS = readFileSync(new URL('styles/fonts.css', ROOT), 'utf8');
 
-const TITLE_CHUNK = './titleEntry.js';
-const INTRO_REMIX = './introSignalRemixBoot.js';
 const tick = () => new Promise((resolve) => setImmediate(resolve));
-
-function compileBootEntry() {
-  const names = [];
-  let body = BOOT_ENTRY.replace(/^import\s*\{([^}]*)\}\s*from\s*'[^']+';[ \t]*\r?\n/gm, (_, list) => {
-    for (const name of list.split(',')) if (name.trim()) names.push(name.trim());
-    return '';
-  });
-  assert.doesNotMatch(body, /^import\s/m, 'every static import of bootEntry is stubbed by this harness');
-  assert.match(body, /\nvoid start\(\);\s*$/, 'bootEntry still ends by starting itself');
-  body = body.replace(/\bimport\(/g, '__import(').replace(/\nvoid start\(\);\s*$/, '\nreturn { start, awaitBootFonts };\n');
-  // eslint-disable-next-line no-new-func
-  const factory = new Function('__stubs', '__import', 'window', 'document',
-    `const { ${names.join(', ')} } = __stubs;\n${body}`);
-  return { factory, names };
-}
-
-function bootEntryHarness({ fonts } = {}) {
-  const events = [];
-  const imports = [];
-  const stubs = {
-    bootMark: (name) => events.push(`mark:${name}`),
-    getSharedLoadingDriver: () => ({
-      report() {}, start() { events.push('ring-start'); }, stop() {}, ready: Promise.resolve(),
-    }),
-    yieldForBootPaint: async () => { events.push('yield'); },
-    getBootVisualizer: () => ({ start() {}, stop() {}, playbackReady: Promise.resolve({ status: 'playing' }) }),
-    annotateStartupFailure() {},
-    clearStartupRetry: () => events.push('game-graph-loaded'),
-    findBrokenModules: async () => [],
-    presentStartupFailure: () => { events.push('startup-failure'); return 'failed'; },
-    startupProbeHrefs: () => [],
-    summarizeStartupError: () => '',
-  };
-  const { factory, names } = compileBootEntry();
-  for (const name of names) assert.ok(name in stubs, `harness stubs bootEntry's import of ${name}`);
-  const importModule = (specifier) => {
-    imports.push(specifier);
-    events.push(`import:${specifier}`);
-    if (specifier === TITLE_CHUNK) return Promise.resolve({ mountTitle: async () => { events.push('title-mounted'); return { gameReady: Promise.resolve(true) }; } });
-    if (specifier === INTRO_REMIX) return Promise.resolve({ installIntroSignalRemix() {} });
-    return Promise.resolve({});
-  };
-  const window = { sessionStorage: null, location: { reload() { events.push('reload'); } } };
-  const document = { getElementById: () => null, querySelector: () => null, body: null, fonts };
-  const { start, awaitBootFonts } = factory(stubs, importModule, window, document);
-  return { start, awaitBootFonts, events, imports, document };
-}
 
 function declaredFamilies(css) {
   return [...new Set([...css.matchAll(/font-family\s*:\s*["']?([^;"']+?)["']?\s*;/g)].map((m) => m[1].trim()))];

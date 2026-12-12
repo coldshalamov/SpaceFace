@@ -42,6 +42,22 @@ test('the boot pre-warm creates every declared pool worker once, before the firs
   owner.release(acquired);
 });
 
+test('a failed speculative factory leaves a clean retry for the real decode', async () => {
+  const loader = { workerConfig: {}, init() {}, workerPool: { prewarmWorkers: () => 2 } };
+  let attempts = 0;
+  const owner = createSharedKtx2LoaderOwner({ createLoader: async () => {
+    if (++attempts === 1) throw new Error('temporary loader failure');
+    return loader;
+  } });
+  await assert.rejects(owner.prewarm(), /temporary loader failure/);
+  assert.equal(owner.peek(), null);
+  const [real, workers] = await Promise.all([owner.acquire(null), owner.prewarm()]);
+  assert.equal(real, loader);
+  assert.equal(workers, 2);
+  assert.equal(attempts, 2, 'the overlapping warm and live request share a single retry');
+  owner.release(real);
+});
+
 test('park trimming retires only idle Basis workers and recreates their slots on demand', async () => {
   const pool = new WorkerPool(2);
   pool.setWorkerLimit(2);
