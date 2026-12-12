@@ -555,7 +555,46 @@ function stationFuelTank(wrecked) {
   };
 }
 
+/** Tethys Switchyard (fh2-u-switchyard-F): frame the real yard bodies the place boot
+ *  minted — freight containers on the main rail loop with the crew mule. Focuses the
+ *  centroid of the live switchyard cars; spawns nothing. If the yard minted no cars
+ *  (off-sector replay), falls back to the player neighbourhood so the still still
+ *  proves the sector rendered. */
+function switchyardYard(ctx) {
+  const { state, spawn } = ctx;
+  const pl = state.entities.get(state.playerId);
+  if (!pl || !pl.pos || typeof spawn !== 'function') return { events: [], holdFrames: 12 };
+  const cars = [];
+  for (const e of state.entityList || []) {
+    if (!e || e.alive === false || !e.pos || !e.data) continue;
+    if (e.data.switchyardCarId) cars.push(e);
+  }
+  if (cars.length) {
+    const car = cars.find((c) => c.data.switchyardCarId === 'main_car_0') || cars[0];
+    return { events: [], holdFrames: 12, focus: { x: car.pos.x, z: car.pos.z }, focusAbsolute: true,
+      camPush: 0.38, cars: cars.length, live: true };
+  }
+  // Replay stills (adv-sector-traffic) run in Helios, far from the yard: seat a
+  // display container on its rail strip ahead of the pilot, the fuel-tank
+  // pattern — display-only bodies through the entity feed, keyed on the
+  // authored payloadTypes so the live yard system never adopts them.
+  const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
+  const cx = pl.pos.x + Math.cos(heading) * 120;
+  const cz = pl.pos.z + Math.sin(heading) * 120;
+  const rail = spawn({ type: 'payload', pos: { x: cx, z: cz }, vel: { x: 0, z: 0 }, rot: heading,
+    radius: 13, mass: 900, hull: 9999, hullMax: 9999, collides: false,
+    physicsBody: { dynamic: false, mass: 900, radius: 13 },
+    data: { payloadType: 'switchyard_rail', railLength: 560, name: 'Switchyard rail (still)' } });
+  const carE = spawn({ type: 'payload', pos: { x: cx, z: cz }, vel: { x: 0, z: 0 }, rot: heading,
+    radius: 13, mass: 900, hull: 140, hullMax: 140, collides: true,
+    physicsBody: { dynamic: false, mass: 900, radius: 13 },
+    data: { payloadType: 'switchyard_freight', commodityId: 'cmdty_food', amount: 6, name: 'Switchyard freight (still)' } });
+  return { events: [], holdFrames: 12, focus: { x: cx, z: cz }, focusAbsolute: true, camPush: 0.16,
+    cars: 1, live: false, spawnedRail: rail ? 1 : 0, spawnedCar: carE ? 1 : 0 };
+}
+
 export const STAGES = Object.freeze({
+  'tethys-switchyard': switchyardYard,
   'station-fuel-tank': stationFuelTank(false),
   'station-fuel-tank-wreck': stationFuelTank(true),
   'kelp-focus': kelpFocus,

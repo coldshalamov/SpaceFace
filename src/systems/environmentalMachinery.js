@@ -4,6 +4,9 @@ import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
 import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardHistoryFitsTick, orchardPhase, orchardLotId } from '../data/anvilOrchard.js';
 import { ORCHARD_GEOMETRY as ORCHARD_G, orchardPodBodySpec } from '../data/anvilOrchardBody.js';
 import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
+// The Tethys Switchyard (fh2-u-switchyard) is an environmental-machinery row:
+// it runs inside this one registered system (manifest environmentalMachinery),
+// not a separate native system — there is no tethysSwitchyard registry entry.
 // PQ-027 / SF-22 — Cinder Sluice runtime adapter, three Ceres kill machines, the
 // Pallas Drift debris reef, Veil/Vesta weather, and the Ceres hangar aperture jam.
 // World Site receipts are the durable Cinder Sluice state. The rest is authored furniture
@@ -85,7 +88,9 @@ import {
   normalizeSwitchyardRecord,
   switchyardLoopPoint,
   switchyardAheadDistance,
+  SWITCHYARD_TUGS,
 } from '../data/environmentalMachinery.js';
+import { barkDirector } from './barkDirector.js';
 import { makeShipEntitySpec } from './ships.js';
 import { spawnJettisonedCargoPod } from './lootShards.js';
 import { getDressingRow } from '../world/dressingTable.js';
@@ -276,6 +281,8 @@ export const environmentalMachinery = {
     // yard lives in the sector discovery ledger, these maps are this visit's census.
     this._switchyardCars = new Map();
     this._switchyardCrew = new Map();
+    this._switchyardTugs = new Map();
+    this._switchyardRails = new Map();
     this._switchyardTrussEnsured = new Set();
     this._switchyardPointOut = { x: 0, z: 0, dirX: 1, dirZ: 0, rot: 0 };
     this._winnowPhaseOut = {};
@@ -468,8 +475,7 @@ export const environmentalMachinery = {
   },
 
   update(_dt, state) {
-    // One native mechanism, prepared here before physics; the yard owns its job only.
-    this.registry?.get?.('tethysSwitchyard')?.bindNative?.();
+    // (No native bind: the yard is this environmental-machinery row, see header.)
     // Tethys Switchyard (fh2-u-switchyard): the yard runs on the saved clock in
     // Tethys whether the field families below are live, and retires its bodies
     // the tick the pilot is anywhere else. Sector-gated, so other sectors pay
@@ -2244,6 +2250,7 @@ export const environmentalMachinery = {
           if (row.reRailAtS != null && simTime >= row.reRailAtS) {
             row.state = 'railed'; row.pos = null; row.vel = null;
             row.derailedAtS = null; row.reRailAtS = null; row.spilled = false;
+            row.hull = yard.carHull; // re-railed off-sector: whole again
           } else if (row.pos && row.vel) {
             const decay = Math.exp(-elapsed / yard.driftTauS);
             const travel = yard.driftTauS * (1 - decay);
@@ -2253,6 +2260,7 @@ export const environmentalMachinery = {
         } else if (row.state === 'rerailling') {
           if (row.towAtS != null && simTime >= row.towAtS + yard.reRailTowS) {
             row.state = 'railed'; row.towFrom = null; row.towAtS = null; row.spilled = false;
+            row.hull = yard.carHull;
           }
         }
       }
@@ -2304,7 +2312,8 @@ export const environmentalMachinery = {
     if (Array.isArray(list)) {
       for (const entity of list) {
         if (!entity || entity.alive === false) continue;
-        if (entity.data && (entity.data.switchyardCarId === key || entity.data.switchyardCrewId === key)) {
+        if (entity.data && (entity.data.switchyardCarId === key || entity.data.switchyardCrewId === key
+          || entity.data.switchyardTugId === key)) {
           tracked.set(key, entity);
           return entity;
         }
@@ -2320,6 +2329,9 @@ export const environmentalMachinery = {
     if (typeof spawn !== 'function') return null;
     const row = record.cars[spec.id];
     const yard = TETHYS_SWITCHYARD;
+    // A (re)spawned car is whole again: a killed or retired body never carries
+    // its damaged hull into the next visit (fh2-u-switchyard-F item 4).
+    row.hull = yard.carHull;
     const pose = this._switchyardSpawnPose(row, simTime, this._switchyardPointOut);
     const entity = spawn({
       type: 'payload',
@@ -2449,10 +2461,45 @@ export const environmentalMachinery = {
     }
     if (best) { best.mode = 'respond'; best.targetCarId = row.id; }
     if (this.bus && typeof this.bus.emit === 'function') {
+      const hailText = `Switchyard crew — freight car ${row.id} is off the rail on the ${loop.id} loop. Crew responding; loop held.`;
       this.bus.emit('toast', {
-        text: `Switchyard crew — freight car ${row.id} is off the rail on the ${loop.id} loop. Crew responding; loop held.`,
+        text: hailText,
         kind: 'info', ttl: 7,
       });
+      // Speak the hail through the real bark director admission (traffic-radio
+      // pattern: _admitBark with this run's state — mode tag, ten-minute line
+      // memory, speaker gap, telegraph lull). The toast above always lands; a
+      // refused bark simply stays text.
+      const voice = this._weatherHelpers && this._weatherHelpers.voice;
+      const crewEnt = best ? this._switchyardCrew.get(best.id) : null;
+      if (voice && typeof voice.say === 'function') {
+        const speakerId = crewEnt ? crewEnt.id : null;
+        const request = {
+          channel: 'bark',
+          id: `switchyardHail:${row.id}:${Math.round(simTime)}`,
+          text: hailText,
+          kind: 'barkDirector',
+          situation: 'switchyard-hail',
+          ttl: 7,
+          factionId: yard.crewFactionId,
+          register: 'worker',
+          speakerId,
+          speakerKey: speakerId != null ? `entity:${speakerId}` : `switchyard-crew:${loop.id}`,
+          event: `switchyard-derail:${row.id}`,
+          importance: 0.5,
+          valid: () => {
+            const cur = speakerId != null && state.entities && typeof state.entities.get === 'function'
+              ? state.entities.get(speakerId) : null;
+            return speakerId == null || (!!cur && cur.alive !== false);
+          },
+        };
+        try {
+          const admit = barkDirector && typeof barkDirector._admitBark === 'function'
+            ? (req) => barkDirector._admitBark(req, voice, state)
+            : (req) => voice.say(req);
+          admit(request);
+        } catch (_) { /* flavour voice never breaks the derail */ }
+      }
       this.bus.emit('tethysSwitchyard:derailed', {
         carId: row.id, loopId: row.loopId, cause, atS: simTime,
         pos: { x: entity.pos.x, z: entity.pos.z },
@@ -2472,6 +2519,14 @@ export const environmentalMachinery = {
       ? state.entities.get(targetId) : null;
     const carId = entity && entity.data && entity.data.switchyardCarId;
     if (!carId || !SWITCHYARD_CAR_BY_ID[carId]) return;
+    // Only a real attack derails: the packet must name an attacker that is a
+    // ship (any team) or the player. A rock, mine, weather or other inert
+    // impactor (attackerId null or a non-ship body) never tears a car off.
+    const attackerId = payload && payload.attackerId;
+    const attacker = attackerId != null && state.entities && typeof state.entities.get === 'function'
+      ? state.entities.get(attackerId) : null;
+    const playerWeapon = attackerId != null && attackerId === state.playerId;
+    if (!playerWeapon && (!attacker || attacker.type !== 'ship')) return;
     const record = this._switchyardRecord(state);
     const row = record && record.cars[carId];
     if (row) this._derailSwitchyardCar(state, record, row, 'shot', null);
@@ -2507,11 +2562,158 @@ export const environmentalMachinery = {
     }
   },
 
+  _ensureSwitchyardTug(spec) {
+    const existing = this._switchyardFindBody(spec.id, this._switchyardTugs);
+    if (existing) return existing;
+    const spawn = this._weatherHelpers && this._weatherHelpers.spawnEntity;
+    if (typeof spawn !== 'function') return null;
+    const yard = TETHYS_SWITCHYARD;
+    const start = spec.dir > 0 ? spec.laneWest : spec.laneEast;
+    let entity = null;
+    try {
+      const shipSpec = makeShipEntitySpec(yard.tugShipId || yard.crewShipId, {
+        team: 2,
+        factionId: yard.crewFactionId,
+        pos: { x: start.x, z: start.z },
+        rot: spec.dir > 0 ? 0 : Math.PI,
+        ai: { passive: true, archetype: 'civilian', roe: 'hold_fire' },
+      });
+      entity = spawn(shipSpec);
+    } catch (_) { entity = null; }
+    if (!entity) return null;
+    entity.data = entity.data || {};
+    entity.data.switchyardTugId = spec.id;
+    entity.data.switchyardTugDir = spec.dir;
+    entity.data.switchyardHold = false;
+    entity.data.role = 'worker';
+    entity.data.jobId = `switchyard-tug:${spec.id}`;
+    entity.data.lawWitness = true;
+    entity.data.intent = entity.data.intent || { moveX: 0, moveZ: 0, boost: false, fire: false, fireGroup: null, aimAngle: entity.rot || 0 };
+    if (entity.data.ai) entity.data.ai.passive = true;
+    else entity.data.ai = { passive: true, archetype: 'civilian', roe: 'hold_fire' };
+    entity.homeSectorId = TETHYS_SWITCHYARD_SECTOR_ID;
+    this._switchyardTugs.set(spec.id, entity);
+    return entity;
+  },
+
+  // Real ships queue: the yard tugs shuttle the main-loop centreline and hold
+  // short of the stop line while a main-loop car is off its rail; ordinary
+  // traffic approaching the same stop lines takes the existing zero-intent
+  // hold (ceresCausalDisabled, read by npcJobsRuntime._drive). Both resume
+  // the tick the rail is clear. A ship already inside the loop rectangle
+  // when the blockage lands is let out the far side, never held on the rails.
+  _updateSwitchyardTugs(state, record) {
+    const mainBlocked = SWITCHYARD_CARS.some((spec) => spec.loopId === 'main'
+      && record.cars[spec.id] && record.cars[spec.id].state !== 'railed');
+    for (const spec of SWITCHYARD_TUGS) {
+      const entity = this._ensureSwitchyardTug(spec);
+      if (!entity || entity.alive === false || !entity.data || !entity.pos) continue;
+      let dir = Number(entity.data.switchyardTugDir);
+      if (dir !== 1 && dir !== -1) dir = spec.dir;
+      let tx = dir > 0 ? spec.laneEast.x : spec.laneWest.x;
+      let tz = spec.laneZ;
+      let holding = false;
+      if (mainBlocked && dir > 0 && entity.pos.x < spec.loopWestX) {
+        tx = spec.stopWest.x;
+        holding = Math.abs(entity.pos.x - tx) < 42 && Math.abs(entity.pos.z - tz) < 60;
+      } else if (mainBlocked && dir < 0 && entity.pos.x > spec.loopEastX) {
+        tx = spec.stopEast.x;
+        holding = Math.abs(entity.pos.x - tx) < 42 && Math.abs(entity.pos.z - tz) < 60;
+      }
+      const dx = tx - entity.pos.x;
+      const dz = tz - entity.pos.z;
+      const dist = Math.hypot(dx, dz);
+      if (!holding && dist < 40) {
+        dir = -dir;
+        entity.data.switchyardTugDir = dir;
+      }
+      entity.data.switchyardHold = holding;
+      const intent = entity.data.intent || (entity.data.intent = {
+        moveX: 0, moveZ: 0, boost: false, fire: false, fireGroup: null, aimAngle: entity.rot || 0,
+      });
+      if (dist > 12) intent.aimAngle = Math.atan2(dz, dx);
+      intent.moveZ = holding || dist <= 24 ? 0 : Math.min(0.65, dist / 180);
+      intent.moveX = 0;
+      intent.boost = false;
+      intent.fire = false;
+      intent.brake = holding || dist <= 24;
+    }
+    // Ordinary ships whose course crosses a stop line take the same hold.
+    let held = 0;
+    const geo = SWITCHYARD_TUGS[0];
+    const list = state && state.entityList;
+    if (geo && Array.isArray(list)) {
+      for (const entity of list) {
+        if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.pos || !entity.data) continue;
+        if (entity.id === state.playerId) continue;
+        const d = entity.data;
+        if (d.switchyardCrewId || d.switchyardTugId || d.switchyardCarId) continue;
+        const velX = Number(entity.vel && entity.vel.x) || 0;
+        const inBand = Math.abs(entity.pos.z - geo.laneZ) <= geo.halfZ + 40;
+        const approachingWest = inBand && velX > 2 && entity.pos.x >= geo.stopWest.x - 340 && entity.pos.x < geo.loopWestX;
+        const approachingEast = inBand && velX < -2 && entity.pos.x <= geo.stopEast.x + 340 && entity.pos.x > geo.loopEastX;
+        if (mainBlocked && (approachingWest || approachingEast)) {
+          d.ceresCausalDisabled = true;
+          d.switchyardHold = true;
+          held += 1;
+        } else if (d.switchyardHold === true) {
+          delete d.ceresCausalDisabled;
+          delete d.switchyardHold;
+        }
+      }
+    }
+    this._switchyardHeldCount = held;
+    return mainBlocked;
+  },
+
+  _ensureSwitchyardRails(state) {
+    const spawn = this._weatherHelpers && this._weatherHelpers.spawnEntity;
+    if (typeof spawn !== 'function') return;
+    let total = 0;
+    for (const loop of TETHYS_SWITCHYARD.loops) total += loop.segments.length;
+    if (this._switchyardRails.size >= total) return;
+    for (const loop of TETHYS_SWITCHYARD.loops) {
+      loop.segments.forEach((seg, i) => {
+        const key = `${loop.id}_seg_${i}`;
+        if (this._switchyardRails.has(key)) return;
+        const midX = (seg.from.x + seg.to.x) / 2;
+        const midZ = (seg.from.z + seg.to.z) / 2;
+        const entity = spawn({
+          type: 'payload',
+          pos: { x: midX, z: midZ },
+          vel: { x: 0, z: 0 },
+          rot: Math.atan2(seg.dirZ, seg.dirX),
+          radius: 13,
+          mass: 900,
+          hull: 9999,
+          hullMax: 9999,
+          collides: false,
+          homeSectorId: TETHYS_SWITCHYARD_SECTOR_ID,
+          physicsBody: {
+            schemaVersion: 1, dynamic: false, mass: 900,
+            radius: 13, inertiaY: 338,
+            material: 'pod', shape: 'ball', revision: 0,
+          },
+          data: {
+            switchyardRailId: key,
+            payloadType: 'switchyard_rail',
+            railLength: seg.length,
+            sectorId: TETHYS_SWITCHYARD_SECTOR_ID,
+          },
+        });
+        if (entity) this._switchyardRails.set(key, entity);
+      });
+    }
+  },
+
   _retireSwitchyardBodies() {
     const cars = this._switchyardCars;
     const crew = this._switchyardCrew;
+    const tugs = this._switchyardTugs;
+    const rails = this._switchyardRails;
     const truss = this._switchyardTrussEnsured;
     if ((!cars || cars.size === 0) && (!crew || crew.size === 0)
+      && (!tugs || tugs.size === 0) && (!rails || rails.size === 0)
       && (!truss || truss.size === 0)) return;
     const remove = this._weatherHelpers && this._weatherHelpers.removeEntity;
     const retire = (tracked) => {
@@ -2525,6 +2727,8 @@ export const environmentalMachinery = {
     };
     retire(cars);
     retire(crew);
+    retire(tugs);
+    retire(rails);
     if (truss) truss.clear();
   },
 
@@ -2540,6 +2744,7 @@ export const environmentalMachinery = {
     const dtS = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
     for (const spec of SWITCHYARD_CARS) this._ensureSwitchyardCar(state, record, spec, simTime);
     for (const spec of SWITCHYARD_CREW) this._ensureSwitchyardCrew(state, record, spec);
+    this._ensureSwitchyardRails(state);
 
     // Railed movement with loop spacing: each car advances toward the car ahead
     // but never inside the gap, so a blocked loop visibly queues.
@@ -2549,15 +2754,11 @@ export const environmentalMachinery = {
         const entity = this._switchyardCars.get(row.id);
         if (!entity || entity.alive === false) continue;
         if (row.state === 'railed') {
-          // Hull poll: damage that never crossed combat:damage (beam, ram wear)
-          // still tears the car off its loop.
+          // Hull poll tracks the ledger only. It never derails on its own:
+          // inert hull loss (rock, mine, weather) is not an attack — derails
+          // come from the attacker-gated combat:damage door or the ram door.
           const hullNow = Number(entity.hull);
-          if (Number.isFinite(hullNow) && hullNow < row.hull - 0.5) {
-            row.hull = Math.max(1, hullNow);
-            this._derailSwitchyardCar(state, record, row, 'shot', null);
-          } else if (Number.isFinite(hullNow)) {
-            row.hull = hullNow;
-          }
+          if (Number.isFinite(hullNow)) row.hull = Math.max(1, Math.min(yard.carHull, hullNow));
           if (row.state !== 'railed') continue;
           let ahead = Infinity;
           for (const other of rows) {
@@ -2622,6 +2823,9 @@ export const environmentalMachinery = {
             row.pos = null;
             row.vel = null;
             row.spilled = false;
+            row.hull = yard.carHull; // a re-railed car is whole again
+            entity.hull = yard.carHull;
+            entity.hullMax = yard.carHull;
             if (entity.data) delete entity.data.switchyardDerailed;
             for (const crewSpec of SWITCHYARD_CREW) {
               const crewRow = record.crew[crewSpec.id];
@@ -2678,6 +2882,7 @@ export const environmentalMachinery = {
       intent.brake = dist <= 24;
       intent.switchyardFaultId = crewRow.mode === 'respond' ? crewRow.targetCarId : null;
     }
+    this._updateSwitchyardTugs(state, record);
     record.updatedAtS = simTime;
   },
 
@@ -2707,10 +2912,20 @@ export const environmentalMachinery = {
       });
     });
     void simTime;
+    const tugs = SWITCHYARD_TUGS.map((spec) => {
+      const entity = this._switchyardTugs && this._switchyardTugs.get(spec.id);
+      return Object.freeze({
+        id: spec.id,
+        live: !!(entity && entity.alive !== false),
+        holding: !!(entity && entity.data && entity.data.switchyardHold === true),
+      });
+    });
     return Object.freeze({
       id: TETHYS_SWITCHYARD_ID,
       sectorId: TETHYS_SWITCHYARD_SECTOR_ID,
       cars: Object.freeze(cars),
+      tugs: Object.freeze(tugs),
+      heldTraffic: Number(this._switchyardHeldCount) || 0,
       crewResponding: SWITCHYARD_CREW.filter((spec) => record.crew[spec.id].mode === 'respond').length,
     });
   },

@@ -107,6 +107,13 @@ export const STILLS = [
   { id: 'vesta-rock-stream-warning', place: 'sector_vesta_forge', tick: 600, stage: 'rock-stream-warning', look: { pilotAt: { x: -400, z: 16074 } }, covers: 'Vesta rock stream warning: the sweeping sheet leading edge approaching the Forge haul lane before any rock flies (stage primes the saved clock; pilot posed on the band centre line like the apron stills)' },
   { id: 'vesta-rock-stream', place: 'sector_vesta_forge', tick: 600, stage: 'rock-stream', look: { pilotAt: { x: -170, z: 16361 } }, covers: 'Vesta rock stream ~3 s into surge: twelve hazard rocks flowing in staggered along the full-strength sheet across the lane' },
   { id: 'cryo-start', arenaStart: 'cryo_drift', tick: 100, covers: 'Cryo Graveyard start: pilot at the start pocket, ice planet limb sliver at frame edge' },
+  { id: 'tethys-switchyard', replay: 'adv-sector-traffic', tick: 500, stage: 'tethys-switchyard', covers: 'Tethys Switchyard freight: ribbed container with corner posts and amber gear-tick roof strip seated on its lit rail lines' },
+  // Sector wreck landmarks (fh2-u-sector-landmarks): the four named wreck POIs that draw
+  // their own procedural hero body instead of the shared dead hulk, camera on the landmark.
+  { id: 'landmark-driller-ceres', place: 'sector_ceres_belt', tick: 60, look: { follow: 'scene:SF_SectorLandmark_driller', pilotAt: { x: -13388, z: 6892 } }, covers: 'Abandoned Driller landmark (Ceres): bore rig — aft housing, ringed drill mast, tapered bore cone — instead of the shared dead hulk' },
+  { id: 'landmark-freighter-vesta', place: 'sector_vesta_forge', tick: 60, look: { follow: 'scene:SF_SectorLandmark_freighter', pilotAt: { x: 600, z: 15024 } }, covers: 'Derelict Freighter landmark (Vesta Forge): freighter snapped at the cargo spine, exposed ribs and engine bell' },
+  { id: 'landmark-cut-runner-nyx', place: 'sector_nyx_march', tick: 60, look: { follow: 'scene:SF_SectorLandmark_cut_runner', pilotAt: { x: -36004, z: 17024 } }, covers: 'Cut-Runner Wreck landmark (Nyx March): runner sheared in two, lit cut rims, halves drifted apart' },
+  { id: 'landmark-ice-hull-nereid', place: 'sector_nereid_shoal', tick: 60, look: { follow: 'scene:SF_SectorLandmark_ice_hull', pilotAt: { x: 37884, z: 12888 } }, covers: 'Ice-Hull Wreck landmark (Nereid Shoal): dark hull locked inside tilted pale ice plates' },
 ];
 
 /** The frame bench's fixed stills (fh2-perf-frame-bench): the crowded Foundry fight early and

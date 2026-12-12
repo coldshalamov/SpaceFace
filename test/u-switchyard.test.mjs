@@ -4,8 +4,10 @@
 // saved clock advances through host.step, bodies move under the real physics
 // owner, the derail is caused by real damage routed through the combat kernel,
 // the robbery is judged by the real lawSecurity payload-theft door from the
-// real pickup:collected seam physics emits, and save/load + sector leave/return
-// are exercised against the durable discovery ledger (bodies remint from it).
+// real pickup:collected seam physics emits on a real scoop, the crew hail
+// crosses the real barkDirector admission, save/load round-trips through the
+// real world serializer/deserializer, and sector entry/leave/return go
+// through the real world system on the manifest-derived system list.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -13,7 +15,11 @@ import { environmentalMachinery } from '../src/systems/environmentalMachinery.js
 import { fields } from '../src/systems/fields.js';
 import { combat } from '../src/systems/combat.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
+import { barkDirector } from '../src/systems/barkDirector.js';
+import { voiceArbiter } from '../src/ui/voiceArbiter.js';
+import { world } from '../src/systems/world.js';
+import { mining } from '../src/systems/mining.js';
+import { PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 import {
   TETHYS_SWITCHYARD,
   TETHYS_SWITCHYARD_SECTOR_ID,
@@ -29,13 +35,29 @@ import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
 
 const LONG = { timeout: 300_000 };
 const SECTOR = TETHYS_SWITCHYARD_SECTOR_ID;
-const SYSTEMS = [
-  'actions', 'flightV3', environmentalMachinery, fields, 'physics',
-  'collisionConsequences', combat, lawSecurity,
-];
-const STATION_LOCAL = { x: 1050, z: 380 }; // station_tethys anchor (sectorAnchors.js)
-const stationGlobal = sectorLocalToGlobalForSector(STATION_LOCAL, SECTOR);
+// The real manifest list (fh2-u-switchyard-F item 7): the systems this harness
+// boots are picked out of PRODUCTION_UPDATE_ORDER in manifest order, so a
+// manifest reorder or a missing registration fails here instead of passing on
+// a hand-curated list that cannot prove the production route.
+const SYSTEM_ENTRIES = {
+  actions: 'actions',
+  flightSlot: 'flightV3', // manifest update id for the flightV3 system object
+  environmentalMachinery,
+  fields,
+  physics: 'physics',
+  collisionConsequences: 'collisionConsequences',
+  combat,
+  lawSecurity,
+  barkDirector,
+  voiceArbiter,
+  world,
+  mining, // the real payload scoop owner: overlap -> _collectPayload -> pickup:collected
+};
+const SYSTEMS = PRODUCTION_UPDATE_ORDER
+  .filter((id) => Object.prototype.hasOwnProperty.call(SYSTEM_ENTRIES, id))
+  .map((id) => SYSTEM_ENTRIES[id]);
 const playerGlobal = sectorLocalToGlobalForSector({ x: -500, z: -500 }, SECTOR);
+const tugsOf = (state) => state.entityList.filter((e) => e.data && e.data.switchyardTugId && e.alive !== false);
 
 const carsOf = (state) => state.entityList.filter((e) => e.data && e.data.switchyardCarId && e.alive !== false);
 const crewOf = (state) => state.entityList.filter((e) => e.data && e.data.switchyardCrewId && e.alive !== false);
@@ -43,48 +65,56 @@ const carById = (state, id) => carsOf(state).find((e) => e.data.switchyardCarId 
 const ledgerOf = (state) => state.world.discovery[SECTOR].switchyard;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-function primeClock(state, simTime) {
-  state.world.currentSectorId = SECTOR;
-  state.simTime = simTime;
-  state.tick = Math.round(simTime * 60);
+// A real saver on a host, wired the way saveSystem wires itself: its
+// _callSerialize/_callDeserialize resolve systems through the registry.
+function saverFor(host) {
+  const saver = Object.create(save);
+  saver.state = host.state;
+  saver.registry = { get: (name) => host.runtime.getSystem(name) };
+  return saver;
 }
 
-function addYardStation(host) {
-  // The real sector entry spawns station_tethys through the world owner; the
-  // curated harness has no world system, so the test places the same station
-  // body the lawful-ring read (protectedStationAt) and witness census use.
-  return host.runtime.spawn({
-    type: 'station',
-    pos: { x: stationGlobal.x, z: stationGlobal.z },
-    radius: 90,
-    factionId: 'faction_mts',
-    data: { stationId: 'station_tethys', dockRadius: 110, factionId: 'faction_mts' },
-  });
-}
-
-async function bootYard(seed, simTime) {
+async function bootYard(seed, { simTime = null, savedWorld = null } = {}) {
   const host = await bootRealPath({
     seed,
     systems: SYSTEMS,
     hulls: [{ hullId: 'ship_kestrel', pos: playerGlobal, rot: 0, isPlayer: true, factionId: 'faction_free' }],
   });
-  addYardStation(host);
-  primeClock(host.state, simTime);
+  const state = host.state;
+  if (simTime != null) {
+    state.simTime = simTime;
+    state.tick = Math.round(simTime * 60);
+  }
+  if (savedWorld) {
+    // Real load chain: saveSystem's world deserialize restores the discovery
+    // ledger wholesale, then the real sector entry rematerializes the yard.
+    saverFor(host)._callDeserialize('world', JSON.parse(JSON.stringify(savedWorld)));
+  }
+  // Real sector entry through the world owner: station_tethys and the yard
+  // mint from the sector catalog, no hand-set sector or hand-spawned station.
+  host.runtime.getSystem('world').enterSector(SECTOR);
+  assert.equal(state.world.currentSectorId, SECTOR, 'real sector entry lands in Tethys Junction');
+  assert.ok(state.entityList.some((e) => e.type === 'station' && e.data && e.data.stationId === 'station_tethys'),
+    'real sector entry spawned station_tethys');
+  // Stage the pilot at the test's start pose (staging only; the entry was real).
+  host.player.pos = { ...playerGlobal };
+  host.player.vel = { x: 0, z: 0 };
   return host;
 }
 
 test('the yard runs: freight bodies circulate on both loops with a crew on station', LONG, async () => {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   let host;
   try {
-    host = await bootYard(7101, 120);
+    // No FIELD_FLAGS forcing: the production profile applied by the real
+    // runtime boot owns that flag, and the yard must run under it as-is.
+    host = await bootYard(7101, { simTime: 120 });
     const state = host.state;
-    const events = { derailed: [], rerailed: [], toast: [], law: [] };
+    const events = { derailed: [], rerailed: [], toast: [], law: [], voiceSurface: [] };
     host.bus.on('tethysSwitchyard:derailed', (p) => events.derailed.push(p));
     host.bus.on('tethysSwitchyard:rerailed', (p) => events.rerailed.push(p));
     host.bus.on('toast', (p) => events.toast.push(p));
     host.bus.on('law:reportIncidentReceipt', (p) => events.law.push(p));
+    host.bus.on('voice:surface', (p) => events.voiceSurface.push(p));
 
     host.step(120); // 2 s: the yard materializes on sector entry
     const cars0 = carsOf(state);
@@ -92,6 +122,16 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
     assert.equal(crewOf(state).length, 2, 'two crew ships on station');
     assert.ok(cars0.every((e) => e.type === 'payload' && e.data.payloadType === 'switchyard_freight'),
       'freight bodies are real payload-type physics bodies');
+    assert.equal(tugsOf(state).length, 2, 'two real freight tugs shuttle the yard lane');
+    assert.equal(state.entityList.filter((e) => e.data && e.data.payloadType === 'switchyard_rail').length, 8,
+      'lit rail strips minted along both loops');
+    // Manifest order proof: the yard system is registered ahead of fields/physics.
+    const order = PRODUCTION_UPDATE_ORDER;
+    assert.ok(order.indexOf('environmentalMachinery') > -1
+      && order.indexOf('environmentalMachinery') < order.indexOf('fields')
+      && order.indexOf('fields') < order.indexOf('physics')
+      && order.includes('world') && order.includes('barkDirector') && order.includes('voiceArbiter'),
+      'manifest carries the yard route in production order');
     const pose0 = new Map(cars0.map((e) => [e.data.switchyardCarId, { x: e.pos.x, z: e.pos.z }]));
 
     host.step(600); // 10 s of circulation
@@ -112,6 +152,42 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
     const diag = host.runtime.getSystem('environmentalMachinery').diagnostics(state);
     assert.ok(diag.switchyard, 'diagnostics publish the yard');
     assert.equal(diag.switchyard.cars.filter((c) => c.live).length, SWITCHYARD_CARS.length);
+
+    // Inert impactors never derail (item 3): a rock attacker routed through
+    // the real combat kernel hurts the spur car but names no ship attacker.
+    const combatSys0 = host.runtime.getSystem('combat');
+    const kernel0 = combatSys0 && (combatSys0.kernel || (typeof combatSys0.ensureKernel === 'function' ? combatSys0.ensureKernel() : null));
+    assert.ok(kernel0 && typeof kernel0.routeDamage === 'function', 'live combat kernel available for inert check');
+    const spurTarget = carById(state, 'spur_car_0');
+    const rock = host.runtime.spawn({
+      type: 'payload', pos: { x: spurTarget.pos.x + 40, z: spurTarget.pos.z },
+      radius: 8, hull: 80, hullMax: 80, data: { payloadType: 'rock' },
+    });
+    assert.ok(rock, 'rock body spawned for inert-impact check');
+    const rockShot = scalarHitToDamagePacket({
+      damage: 9, damageType: 'kinetic', pos: { x: spurTarget.pos.x, z: spurTarget.pos.z },
+      source: { kind: 'collision' },
+    });
+    rockShot.flags = { allowAnyTarget: true, ignoreFriendlyFire: true };
+    const rockRouted = kernel0.routeDamage({
+      attackerId: rock.id, targetId: spurTarget.id, packet: rockShot,
+      origin: { kind: 'collision' },
+    });
+    assert.ok(rockRouted && rockRouted.ok !== false, `rock hit routed: ${JSON.stringify(rockRouted && rockRouted.reason)}`);
+    host.step(60);
+    assert.equal(ledgerOf(state).cars.spur_car_0.state, 'railed', 'rock impact did NOT derail the spur car');
+    assert.equal(events.derailed.length, 0, 'no derail receipt from an inert impactor');
+    // Bare hull loss (the old poll path) also never derails.
+    spurTarget.hull = Math.max(2, (Number(spurTarget.hull) || 100) - 25);
+    host.step(60);
+    assert.equal(ledgerOf(state).cars.spur_car_0.state, 'railed', 'inert hull loss did NOT derail (poll tracks only)');
+
+    // Stage tug_a on the west approach, 220 WU short of its stop line, headed in.
+    const tugA0 = tugsOf(state).find((e) => e.data.switchyardTugId === 'tug_a');
+    assert.ok(tugA0, 'tug_a live');
+    tugA0.pos = { x: 12558 - 220, z: 8792 };
+    tugA0.vel = { x: 40, z: 0 };
+    tugA0.data.switchyardTugDir = 1;
 
     // Shoot main_car_0 through the real combat kernel — the live producer whose
     // combat:damage receipt our derail door listens to.
@@ -140,6 +216,19 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
     assert.equal(row0.state, 'derailed', 'ledger records the derail');
     assert.ok(events.toast.some((p) => p.text.includes('Switchyard crew') && p.text.includes('main_car_0')),
       'the crew hails the player about the fault');
+    // The hail is also spoken: it crossed the real bark director admission onto
+    // the voice arbiter (surfaced voice or a queued/active arbiter line).
+    host.step(30);
+    const arbiter = host.runtime.getSystem('voiceArbiter');
+    const queued = arbiter && arbiter.queue
+      ? [arbiter.queue.active, ...(arbiter.queue.pending || [])].filter(Boolean).map((q) => String(q.id || ''))
+      : [];
+    const barkRuntime = state.barkDirector || {};
+    const barkTextLogged = JSON.stringify(barkRuntime).includes('main_car_0');
+    assert.ok(events.voiceSurface.some((p) => String(p.id || '').startsWith('switchyardHail:main_car_0'))
+      || queued.some((id) => id.startsWith('switchyardHail:main_car_0'))
+      || barkTextLogged,
+      `crew hail admitted through barkDirector (surface=${events.voiceSurface.length} queued=${queued.join(',')} logged=${barkTextLogged})`);
 
     // Cargo spilled as an ordinary owned jettison pod (the robbery body).
     const pod = state.entityList.find((e) => e.alive !== false && e.type === 'payload'
@@ -147,25 +236,26 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
     assert.ok(pod, `derail spilled an owned cargo pod beside the car (pod=${JSON.stringify(pod && pod.data)})`);
     assert.ok(dist(pod.pos, target.pos) < 120, 'the pod lies beside the derailed car');
 
-    // Crew flies to the fault.
-    host.step(600); // 10 s
+    // Crew flies to the fault (bounded wait: arrival time is flight-model
+    // dependent, the assertion is that it gets there and holds station).
+    host.step(60 * 45, {
+      after: () => {
+        const c = crewOf(state).find((e) => e.data.intent && e.data.intent.switchyardFaultId === 'main_car_0');
+        return c && dist(c.pos, target.pos) < 200 ? false : undefined;
+      },
+    });
     const faultCrew = crewOf(state).find((e) => e.data.intent && e.data.intent.switchyardFaultId === 'main_car_0');
     assert.ok(faultCrew, 'a crew ship took the fault intent');
     assert.ok(dist(faultCrew.pos, target.pos) < 200,
       `crew reached the fault (dist ${dist(faultCrew.pos, target.pos).toFixed(1)})`);
 
-    // Robbery through the existing crime door: scooping the owned pod is a
-    // witnessed payload theft, judged by lawSecurity — no new rule.
+    // Robbery through the existing crime door: a REAL scoop — the player flies
+    // onto the pod and the physics owner emits pickup:collected itself; the
+    // witnessed theft is judged by lawSecurity. No hand-emitted receipt.
     const lawBefore = events.law.length;
-    host.bus.emit('pickup:collected', {
-      pickupId: pod.id,
-      collectorId: host.player.id,
-      kind: pod.data.kind,
-      amount: pod.data.amount,
-      commodityId: pod.data.commodityId,
-      pos: { x: pod.pos.x, z: pod.pos.z },
-    });
-    host.step(5);
+    host.player.pos = { x: pod.pos.x, z: pod.pos.z };
+    host.player.vel = { x: 0, z: 0 };
+    host.step(30);
     const receipt = events.law.slice(lawBefore).find((p) => p.kind === 'payload_theft');
     assert.ok(receipt, `law judged the scoop: ${JSON.stringify(events.law.slice(lawBefore))}`);
     assert.equal(receipt.accepted, true, 'witnessed theft accepted as a crime');
@@ -173,25 +263,53 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
     assert.equal(receipt.stationId, 'station_tethys');
 
     // The queue: the car behind the derailed slot stops at the gap while the
-    // spur loop keeps circulating.
-    host.step(480); // ~8 more seconds: follower closes to the gap and queues
+    // spur loop keeps circulating. Bounded wait until the follower closes.
     const qCar = carById(state, 'main_car_2');
     const qSpur = carById(state, 'spur_car_0');
-    const qPose = { car: { x: qCar.pos.x, z: qCar.pos.z }, spur: { x: qSpur.pos.x, z: qSpur.pos.z } };
+    let qPose = null;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      host.step(300); // 5 s chunks until the follower stops advancing
+      const before = { x: qCar.pos.x, z: qCar.pos.z };
+      host.step(120);
+      if (dist(qCar.pos, before) < 3) break;
+      if (attempt === 11) qPose = before;
+    }
+    qPose = { car: { x: qCar.pos.x, z: qCar.pos.z }, spur: { x: qSpur.pos.x, z: qSpur.pos.z } };
     host.step(180); // 3 s window
     assert.ok(dist(qCar.pos, qPose.car) < 3,
       `queued car holds behind the blockage (moved ${dist(qCar.pos, qPose.car).toFixed(2)} WU)`);
     assert.ok(dist(qSpur.pos, qPose.spur) > 30,
       `the other loop keeps working (spur moved ${dist(qSpur.pos, qPose.spur).toFixed(1)} WU)`);
 
+    // Real ships queue (item 2): tug_a holds short of the west stop line while
+    // the main loop is blocked, and stays held while the blockage lasts.
+    const tugHolding = () => tugsOf(state).find((e) => e.data.switchyardHold === true);
+    let heldTug = tugHolding();
+    if (!heldTug) {
+      host.step(60 * 120, {
+        after: () => (tugHolding() ? false : undefined),
+      });
+      heldTug = tugHolding();
+    }
+    assert.ok(heldTug, `a real freight tug holds short of the blocked rail (tugs=${JSON.stringify(tugsOf(state).map((e) => [e.data.switchyardTugId, Math.round(e.pos.x), Math.round(e.pos.z), e.data.switchyardHold]))})`);
+    const holdPose = { x: heldTug.pos.x, z: heldTug.pos.z };
+    host.step(180);
+    assert.ok(dist(heldTug.pos, holdPose) < 14,
+      `held tug stays at the stop line (moved ${dist(heldTug.pos, holdPose).toFixed(1)} WU in 3 s)`);
+    assert.equal(heldTug.data.switchyardHold, true, 'held tug still flagged held');
+
     // Save gate: the live bodies are visit residents, never serialized whole;
     // the ledger in the discovery bucket is what a load restores from.
-    const saver = Object.create(save);
-    saver.state = state;
+    const saver = saverFor(host);
     const slice = saver._serializeEntities();
     const persisted = JSON.stringify((slice && slice.persistent) || []);
     assert.ok(!persisted.includes('switchyardCarId'), 'freight bodies are not persisted as entities');
-    const savedLedger = JSON.parse(JSON.stringify(ledgerOf(state)));
+    // Real save round trip: saveSystem's own world serializer clones the
+    // discovery ledger (with the yard row) into the envelope slice.
+    const savedWorld = saver._callSerialize('world');
+    assert.ok(savedWorld && savedWorld.discovery && savedWorld.discovery[SECTOR],
+      'real world save slice carries the discovery bucket');
+    const savedLedger = savedWorld.discovery[SECTOR].switchyard;
     const savedAt = state.simTime;
     assert.equal(savedLedger.cars.main_car_0.state, 'derailed', 'save caught the yard mid-derail');
 
@@ -202,31 +320,42 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
     assert.equal(events.rerailed.length, 1, 'the crew re-railed the car');
     assert.equal(ledgerOf(state).cars.main_car_0.state, 'railed');
     assert.ok(events.toast.some((p) => p.text.includes('back on the main loop')), 're-rail toast speaks');
+    // Item 4: a re-railed car is whole again — full hull in ledger and body,
+    // even though the shot that derailed it took hull off both. (A tick or
+    // two of grace: a body reminting on a later tick still reads whole.)
+    host.step(60);
+    assert.equal(ledgerOf(state).cars.main_car_0.hull, TETHYS_SWITCHYARD.carHull, 'ledger hull restored on re-rail');
+    const rerailedBody = carById(state, 'main_car_0');
+    assert.ok(rerailedBody, 're-railed car body live');
+    assert.equal(rerailedBody.hull, TETHYS_SWITCHYARD.carHull, 'body hull restored on re-rail');
+    // Item 2 resume: the held tug pulls away from the stop line once clear.
+    const resumePose = { x: heldTug.pos.x, z: heldTug.pos.z };
+    host.step(600);
+    assert.ok(dist(heldTug.pos, resumePose) > 30,
+      `held tug resumed after re-rail (moved ${dist(heldTug.pos, resumePose).toFixed(1)} WU in 10 s)`);
+    assert.notEqual(heldTug.data.switchyardHold, true, 'resumed tug no longer held');
 
-    // Sector leave retires every yard body; return remints from the ledger.
-    state.world.currentSectorId = 'sector_veil_nebula';
-    host.step(30);
+    // Sector leave through the real world entry retires every yard body;
+    // return remints from the ledger.
+    host.runtime.getSystem('world').enterSector('sector_helios_prime');
+    host.step(60);
     assert.equal(carsOf(state).length, 0, 'sector exit leaves no freight bodies');
     assert.equal(crewOf(state).length, 0, 'sector exit leaves no crew bodies');
-    const sBeforeReturn = ledgerOf(state).cars.main_car_1.s;
+    assert.equal(tugsOf(state).length, 0, 'sector exit leaves no tug bodies');
     const updatedBeforeReturn = ledgerOf(state).updatedAtS;
-    state.world.currentSectorId = SECTOR;
+    host.runtime.getSystem('world').enterSector(SECTOR);
     host.step(120);
     assert.equal(carsOf(state).length, SWITCHYARD_CARS.length, 'return remints exactly the yard, no duplicates');
     assert.equal(new Set(carsOf(state).map((e) => e.data.switchyardCarId)).size, SWITCHYARD_CARS.length);
     assert.ok(state.simTime > updatedBeforeReturn, 'the clock kept moving while away');
-    void sBeforeReturn;
     host.dispose();
     host = null;
 
-    // Load at the saved hour from the ledger alone: mid-derail restores exactly,
-    // then re-rails on the same schedule.
-    host = await bootYard(7101, savedAt);
+    // Load at the saved hour through the real world deserialize + sector
+    // entry (bootYard does both): mid-derail restores exactly, then re-rails
+    // on the same schedule.
+    host = await bootYard(7101, { simTime: savedAt, savedWorld });
     const state2 = host.state;
-    const bucket = state2.world.discovery[SECTOR] || (state2.world.discovery[SECTOR] = {
-      discovered: false, visitedCount: 0, pois: {}, fieldsDepleted: {},
-    });
-    bucket.switchyard = savedLedger;
     const events2 = { rerailed: [] };
     host.bus.on('tethysSwitchyard:rerailed', (p) => events2.rerailed.push(p));
     host.step(120);
@@ -238,25 +367,47 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
     assert.equal(ledgerOf(state2).cars.main_car_0.state, 'derailed', 'mid-derail state survives save/load');
     assert.ok(dist(restored0.pos, savedLedger.cars.main_car_0.pos) < 90,
       `restored beside its drift pose (dist ${dist(restored0.pos, savedLedger.cars.main_car_0.pos).toFixed(1)})`);
+    // Item 4 respawn: the reminted derailed body is whole, not the saved
+    // shot-damaged hull.
+    assert.equal(restored0.hull, TETHYS_SWITCHYARD.carHull, 'respawned car body at full hull');
+    assert.equal(ledgerOf(state2).cars.main_car_0.hull, TETHYS_SWITCHYARD.carHull, 'respawned ledger hull whole');
     host.step(60 * 160, {
       after: () => (ledgerOf(state2).cars.main_car_0.state === 'railed' ? false : undefined),
     });
     assert.equal(ledgerOf(state2).cars.main_car_0.state, 'railed', 'restored car re-rails on schedule');
     assert.equal(events2.rerailed.length, 1);
 
+    // Kill-respawn hull (item 4): a spur car killed outright remints whole.
+    const killTarget = carById(state2, 'spur_car_1');
+    assert.ok(killTarget, 'spur_car_1 live for kill check');
+    killTarget.hull = 1;
+    const killKernel = host.runtime.getSystem('combat');
+    const kk = killKernel && (killKernel.kernel || (typeof killKernel.ensureKernel === 'function' ? killKernel.ensureKernel() : null));
+    const killShot = scalarHitToDamagePacket({
+      damage: 999, damageType: 'kinetic', pos: { x: killTarget.pos.x, z: killTarget.pos.z },
+      source: { kind: 'weapon_hit' },
+    });
+    killShot.flags = { allowAnyTarget: true, ignoreFriendlyFire: true };
+    kk.routeDamage({ attackerId: host.player.id, targetId: killTarget.id, packet: killShot, origin: { kind: 'weapon', weaponId: null } });
+    host.step(120);
+    const remintedSpur = carById(state2, 'spur_car_1');
+    assert.ok(remintedSpur, 'killed spur car reminted as a body');
+    assert.equal(remintedSpur.hull, TETHYS_SWITCHYARD.carHull, 'kill-respawned car at full hull');
+
     // Ramming head-on tears the car off its loop too (the physics-impact door).
     const ramEvents = [];
     host.bus.on('tethysSwitchyard:derailed', (p) => ramEvents.push(p));
-    const ramTarget = carById(state2, 'main_car_0');
     const mainLoop = TETHYS_SWITCHYARD.loops.find((l) => l.id === 'main');
-    const ramPt = switchyardLoopPoint(mainLoop, ledgerOf(state2).cars.main_car_0.s, {});
     const player2 = host.player;
-    player2.pos = { x: ramPt.x + ramPt.dirX * 140, z: ramPt.z + ramPt.dirZ * 140 };
-    player2.vel = { x: -ramPt.dirX * 90, z: -ramPt.dirZ * 90 };
-    player2.rot = Math.atan2(-ramPt.dirZ, -ramPt.dirX);
-    host.step(60 * 12, {
-      after: () => (ledgerOf(state2).cars.main_car_0.state === 'derailed' ? false : undefined),
-    });
+    // Re-aim each chunk: the flight owner brakes a coasting hull, so staging
+    // is renewed until the head-on contact lands (the contact itself is real).
+    for (let attempt = 0; attempt < 24 && ledgerOf(state2).cars.main_car_0.state !== 'derailed'; attempt++) {
+      const ramPt = switchyardLoopPoint(mainLoop, ledgerOf(state2).cars.main_car_0.s, {});
+      player2.pos = { x: ramPt.x + ramPt.dirX * 130, z: ramPt.z + ramPt.dirZ * 130 };
+      player2.vel = { x: -ramPt.dirX * 110, z: -ramPt.dirZ * 110 };
+      player2.rot = Math.atan2(-ramPt.dirZ, -ramPt.dirX);
+      host.step(45);
+    }
     assert.equal(ledgerOf(state2).cars.main_car_0.state, 'derailed', 'head-on ram derailed the car');
     assert.ok(ramEvents.some((p) => p.carId === 'main_car_0' && p.cause === 'ram'),
       `ram derail receipt: ${JSON.stringify(ramEvents)}`);
@@ -264,7 +415,6 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
     host = null;
   } finally {
     host?.dispose();
-    FIELD_FLAGS.enabled = previous;
   }
 });
 

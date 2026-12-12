@@ -5946,7 +5946,97 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
   return root;
 }
 
+// Excavation robot (site Robot Factory body): a squat four-legged digger with an amber
+// gear ring — deliberately not the player's packaged mining drone. No GLB exists for it,
+// so the procedural body owns the silhouette (partsLibrary census returns null for its
+// kind rather than substituting the mining-drone package). While data.digging, a short
+// telescoping arm extends to the rock with a lit amber tip and ore chips flicking off —
+// neon clockwork ticks, never steam.
+function buildExcavationRobotVisual(e) {
+  const R = e.radius || 4;
+  const pal = resolvePalette(e);
+  const g = new THREE.Group();
+  const hull = hullMaterial(pal);
+  const amber = emissiveMaterial(0xffa64d, 2.2);
+  const body = new THREE.Mesh(getGeometry('robotdig:body', () => new THREE.BoxGeometry(1.35, 0.55, 0.95)), hull);
+  body.castShadow = true;
+  g.add(body);
+  const cab = new THREE.Mesh(getGeometry('robotdig:cab', () => new THREE.BoxGeometry(0.6, 0.32, 0.6)), hull);
+  cab.position.set(-0.15, 0.42, 0);
+  cab.castShadow = true;
+  g.add(cab);
+  // Four track feet on struts — a walker, not a flyer silhouette.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const foot = new THREE.Mesh(getGeometry('robotdig:foot', () => new THREE.BoxGeometry(0.55, 0.2, 0.34)), hull);
+    foot.position.set(sx * 0.55, -0.42, sz * 0.52);
+    foot.castShadow = true;
+    g.add(foot);
+    const strut = new THREE.Mesh(getGeometry('robotdig:strut', () => new THREE.CylinderGeometry(0.07, 0.07, 0.55, 6)), hull);
+    strut.position.set(sx * 0.5, -0.2, sz * 0.45);
+    strut.rotation.x = sz * 0.5;
+    g.add(strut);
+  }
+  // Amber gear ring on the back, turning while it digs.
+  const ringGroup = new THREE.Group();
+  ringGroup.position.set(0.25, 0.36, 0);
+  const ring = new THREE.Mesh(getGeometry('robotdig:ring', () => new THREE.TorusGeometry(0.34, 0.07, 8, 20).rotateX(Math.PI / 2)), amber);
+  ringGroup.add(ring);
+  for (let i = 0; i < 8; i++) {
+    const tooth = new THREE.Mesh(getGeometry('robotdig:tooth', () => new THREE.BoxGeometry(0.1, 0.09, 0.14)), amber);
+    const a = (i / 8) * Math.PI * 2;
+    tooth.position.set(Math.cos(a) * 0.42, 0, Math.sin(a) * 0.42);
+    tooth.rotation.y = -a;
+    ringGroup.add(tooth);
+  }
+  g.add(ringGroup);
+  // Telescoping dig arm at the front (+X local). Hidden until data.digging.
+  const arm = new THREE.Group();
+  arm.position.set(0.68, -0.05, 0);
+  const segment = new THREE.Mesh(
+    getGeometry('robotdig:arm', () => new THREE.CylinderGeometry(0.07, 0.09, 1, 8).rotateZ(-Math.PI / 2).translate(0.5, 0, 0)), hull);
+  segment.castShadow = true;
+  arm.add(segment);
+  const tip = new THREE.Mesh(getGeometry('robotdig:tip', () => new THREE.SphereGeometry(0.13, 8, 6)), amber);
+  arm.add(tip);
+  const chipCount = 6;
+  const chipPos = new Float32Array(chipCount * 3);
+  const chipGeo = new THREE.BufferGeometry();
+  chipGeo.setAttribute('position', new THREE.BufferAttribute(chipPos, 3));
+  const chips = new THREE.Points(chipGeo, new THREE.PointsMaterial({
+    color: 0xffc07a, size: 0.14, sizeAttenuation: true, transparent: true, opacity: 0.95, depthWrite: false,
+  }));
+  chips.frustumCulled = false;
+  arm.add(chips);
+  arm.visible = false;
+  g.add(arm);
+  g.scale.setScalar(R * 1.05);
+  g.userData.kind = 'excavation_robot';
+  g.userData.updateRuntimeState = (entity, now) => {
+    const digging = !!(entity && entity.data && entity.data.digging);
+    const t = Number(now) || 0;
+    ringGroup.rotation.y = t * (digging ? 2.4 : 0.35);
+    arm.visible = digging;
+    if (!digging) return;
+    const len = 1.5 + 0.45 * Math.sin(t * 7);
+    segment.scale.set(Math.max(0.2, len), 1, 1);
+    tip.position.set(len, 0, 0);
+    const pos = chipGeo.getAttribute('position');
+    for (let i = 0; i < chipCount; i++) {
+      const cyc = (t * 1.8 + i / chipCount) % 1;
+      const spread = 0.25 + cyc * 0.8;
+      pos.setXYZ(i,
+        len + cyc * 0.9,
+        Math.sin(i * 2.4 + t * 9) * spread * 0.5,
+        Math.cos(i * 1.7 + t * 7) * spread * 0.5);
+    }
+    pos.needsUpdate = true;
+  };
+  g.userData.updateRuntimeState(e, 0);
+  return g;
+}
+
 function buildDrone(e) {
+  if (e.data && e.data.kind === 'excavation_robot') return buildExcavationRobotVisual(e);
   const R = e.radius || 4;
   const pal = resolvePalette(e);
   const g = new THREE.Group();

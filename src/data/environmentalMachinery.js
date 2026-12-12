@@ -2045,8 +2045,36 @@ export const TETHYS_SWITCHYARD = Object.freeze({
   driftTauS: 3, // a derailed car brakes to rest over this time constant
   crewShipId: 'ship_mule',
   crewFactionId: 'faction_free',
+  // fh2-u-switchyard-F: the yard's own freight tugs are the real ships that queue.
+  // No ambient traffic lane crosses the main loop's west/east rails at the yard
+  // centreline, so two yard tugs shuttle the centreline lane between the loop
+  // ends and hold short of the stop lines while a main-loop car is off its rail.
+  tugShipId: 'ship_mule',
+  tugStopGap: 70, // WU before the loop rectangle where a tug holds short
   loops: TETHYS_SWITCHYARD_LOOPS,
 });
+
+const SWITCHYARD_MAIN_LOOP = TETHYS_SWITCHYARD_LOOP_BY_ID.main;
+export const SWITCHYARD_TUGS = Object.freeze([
+  Object.freeze({ id: 'tug_a', dir: 1 }),
+  Object.freeze({ id: 'tug_b', dir: -1 }),
+].map((row) => {
+  const gc = SWITCHYARD_MAIN_LOOP.globalCenter;
+  return Object.freeze({
+    ...row,
+    laneWest: Object.freeze({ x: gc.x - (SWITCHYARD_MAIN_LOOP.halfX + 320), z: gc.z }),
+    laneEast: Object.freeze({ x: gc.x + (SWITCHYARD_MAIN_LOOP.halfX + 320), z: gc.z }),
+    stopWest: Object.freeze({ x: gc.x - SWITCHYARD_MAIN_LOOP.halfX - TETHYS_SWITCHYARD.tugStopGap, z: gc.z }),
+    stopEast: Object.freeze({ x: gc.x + SWITCHYARD_MAIN_LOOP.halfX + TETHYS_SWITCHYARD.tugStopGap, z: gc.z }),
+    loopWestX: gc.x - SWITCHYARD_MAIN_LOOP.halfX,
+    loopEastX: gc.x + SWITCHYARD_MAIN_LOOP.halfX,
+    laneZ: gc.z,
+    halfZ: SWITCHYARD_MAIN_LOOP.halfZ,
+  });
+}));
+export const SWITCHYARD_TUG_BY_ID = Object.freeze(Object.fromEntries(
+  SWITCHYARD_TUGS.map((tug) => [tug.id, tug]),
+));
 
 export const SWITCHYARD_CARS = Object.freeze(TETHYS_SWITCHYARD_LOOPS.flatMap((loop) => (
   Array.from({ length: loop.carCount }, (_, i) => Object.freeze({
