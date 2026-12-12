@@ -26,7 +26,7 @@
 import * as THREE from 'three';
 
 import { hash32, mulberry32 } from '../core/rng.js';
-import { resolveBerthWorld, resolveCollisionProxyManifest, resolveCorridorAxisWorld } from '../data/collisionProxyManifests.js';
+import { proxyScaleFor, resolveBerthWorld, resolveCollisionProxyManifest, resolveCorridorAxisWorld } from '../data/collisionProxyManifests.js';
 import { stationOwnerClass } from '../data/stationOwnerClass.js';
 import { acceptClearanceMesh } from './clearanceQuery.js';
 import { FLOOR_MARK_KIND, FLOOR_MARK_SCORCH_FILL, FLOOR_MARK_SHAPES_PER_KIND } from './floorMarks.js';
@@ -206,6 +206,27 @@ function fixtureNodeScore(name) {
 
 function finite(v, fallback = 0) {
   return Number.isFinite(v) ? v : fallback;
+}
+
+/**
+ * SHIFT-24: the docking lip for one station, from the same manifest owners the corridor
+ * uses — berth point plus one mouthRadius along the corridor axis (mouthRadius scaled
+ * exactly as the frozen docking row scales it). Null when the station carries no docking
+ * manifest truth, so fixture-centred pools keep their old seat.
+ */
+function berthLipPoint(entity) {
+  if (!entity || !entity.pos || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) return null;
+  const manifest = resolveCollisionProxyManifest(entity);
+  const mouth = manifest && manifest.docking && manifest.docking.corridor
+    ? manifest.docking.corridor.mouthRadius : NaN;
+  if (!manifest || !manifest.docking || !Number.isFinite(mouth) || !(mouth > 0)) return null;
+  const berth = resolveBerthWorld(entity, manifest);
+  const axis = resolveCorridorAxisWorld(entity, manifest);
+  const mouthWu = mouth * proxyScaleFor(entity, manifest);
+  if (!berth || !axis || !Number.isFinite(mouthWu)) return null;
+  const x = berth.x + axis.x * mouthWu;
+  const z = berth.z + axis.z * mouthWu;
+  return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
 }
 
 /**
@@ -412,6 +433,7 @@ export class StationBerthLightLayer {
           this.slots.set(entity, slot);
         }
         slot.stationId = stationId;
+        slot.entity = entity;
         // A committed station publishes a new parts array when the exterior is
         // grafted. Rebind immediately on replacement, even on a paused clock.
         // Stable authored hulls have no reason to rewalk their GLB every second.
@@ -483,6 +505,10 @@ export class StationBerthLightLayer {
   readFixtures(out = []) {
     out.length = 0;
     for (const slot of this.slots.values()) {
+      // SHIFT-24: one lip per station per read; modelled fixtures seat their deck pool
+      // centre on it so the splat's bright centre grazes the docking lip. Work-mast
+      // pools keep their plate-fitted seat (poolRadius was measured inside that plate).
+      const lip = berthLipPoint(slot.entity);
       for (const fixture of (slot.byBerth.size ? slot.byBerth.values() : slot.masts)) {
         const node = fixture.node;
         if (!node?.getWorldPosition) continue;
@@ -494,8 +520,8 @@ export class StationBerthLightLayer {
           berth: fixture.berth,
           ownerClass: slot.ownerClass,
           deckY: slot.apron ? slot.apron.y + 0.16 : undefined,
-          poolX: fixture.mount ? this._world.x - fixture.mount.x * 0.7 : undefined,
-          poolZ: fixture.mount ? this._world.z - fixture.mount.z * 0.7 : undefined,
+          poolX: fixture.mount ? this._world.x - fixture.mount.x * 0.7 : (lip ? lip.x : undefined),
+          poolZ: fixture.mount ? this._world.z - fixture.mount.z * 0.7 : (lip ? lip.z : undefined),
           poolRadius: fixture.mount?.poolRadius,
           x: this._world.x,
           y: this._world.y,

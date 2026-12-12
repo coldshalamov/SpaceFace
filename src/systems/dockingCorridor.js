@@ -369,7 +369,8 @@ export const dockingCorridor = {
         if (!projected) {
           projected = { entityId: row.entityId, generation: row.generation, stationId: row.stationId, proxyId: row.proxyId,
             pos: row.pos, rot: row.rot, corridorBearingDeg: row.corridorBearingDeg,
-            berth: row.berth, corridor: { captureOuterRadius: row.corridor.captureOuterRadius,
+            berth: row.berth, corridor: { mouthRadius: row.corridor.mouthRadius,
+              captureOuterRadius: row.corridor.captureOuterRadius,
               captureHalfWidth: row.corridor.captureHalfWidth } };
           projections.set(row, projected);
         }
@@ -390,6 +391,9 @@ export const dockingCorridor = {
       // POLISH-2: the cradle's approach preview fades in with the berth in range, so the mirrored
       // readout carries the distance the sim already classified (it was sim-only before).
       publicReadout.distToBerth = readout.distToBerth;
+      // SHIFT-23: distance from the station centre the sim classified, so the approach
+      // beacons can break their guide pattern at the actual berth mouth (mouthRadius).
+      publicReadout.distCenter = readout.distCenter;
       // The cradle's own-motion read consumes the same gates truth the sim classified with:
       // lane membership + speed + heading, normalized against the capture gate (speed01).
       publicReadout.speed = readout.speed;

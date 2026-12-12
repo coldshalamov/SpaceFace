@@ -126,7 +126,14 @@ export function resolveDockApproachPlan(row, readout, now, reduced = false, out 
       pulseEnvelope(u01, [[0.02, 0.18], [0.38, 0.54]]));
     return out;
   }
-  if (corridorPhase === 'approach' || corridorPhase === 'corridor') {
+  // SHIFT-23: inside the actual berth mouth (distCenter measured from the station centre
+  // against the row's mouthRadius) the inbound guide pattern breaks — the pair falls back
+  // to the calm running breath below, so entry reads as crossing the mouth, no arrows.
+  const atMouth = mine
+    && Number.isFinite(readout && readout.distCenter)
+    && Number.isFinite(row.corridor.mouthRadius) && row.corridor.mouthRadius > 0
+    && readout.distCenter <= row.corridor.mouthRadius;
+  if ((corridorPhase === 'approach' || corridorPhase === 'corridor') && !atMouth) {
     // Your corridor is working this dock: a brighter, faster breath on the pair.
     const breathe = 0.5 + 0.5 * Math.sin((((t / (DOCK_APPROACH_WALK_PERIOD_S * mul)) + phase) % 1) * Math.PI * 2);
     out.mode = 'guide';
