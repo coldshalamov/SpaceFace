@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../vendor/three.module.js';
 import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
+import { freezeStaticChildMatrices } from '../src/render/staticChildMatrices.js';
 import {
   admitCompiledProjectionGroup, admitCompiledRigidLayout, createCompiledWorldDrawCommands,
   invalidateCompiledProjectionGroup, invalidateCompiledRigidLayout,
@@ -179,6 +180,46 @@ test('dead shared wrapper converges on one offscreen program', () => {
     parked.material.dispose(); parkedAlias.material.dispose();
     geometry.dispose();
   }
+});
+
+test('ordinary projection retains fifty rows across append and repairs a swapped resource in place', async () => {
+  const { canvas, context } = createContext();
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 30);
+  const group = new THREE.Group();
+  scene.add(group);
+  const geo = new THREE.PlaneGeometry();
+  const mat = new THREE.MeshBasicMaterial();
+  const add = () => {
+    const child = new THREE.Mesh(geo, mat);
+    child.position.z = -5;
+    child.updateMatrix();
+    child.matrixAutoUpdate = false;
+    group.add(child);
+    return child;
+  };
+  for (let i = 0; i < 50; i++) add();
+  freezeStaticChildMatrices(group);
+  const { projectionGroupKey: key } = createCompiledWorldDrawCommands();
+  const original = group[key].slice();
+  const extra = add();
+  await Promise.resolve();
+  assert.equal(group[key].length, 51);
+  assert.ok(original.every((row, i) => row === group[key][i]));
+  assert.equal(group[key][50].object, extra);
+  const changed = group.children[15];
+  changed.material = mat.clone();
+  changed.geometry = geo.clone();
+  renderer.render(scene, camera);
+  assert.equal(group[key][15].material, changed.material);
+  assert.equal(group[key][15].geometry, changed.geometry);
+  assert.ok(original.every((row, i) => i === 15 || row === group[key][i]));
+  group.remove(group.children[1]);
+  await Promise.resolve();
+  assert.equal(group[key][1], original[2]);
+  assert.equal(group[key][14].object, changed);
+  assert.equal(group[key][49].object, extra);
 });
 
 test('retained group projection preserves draw sequence with live visibility, layers and stale rows', async () => {

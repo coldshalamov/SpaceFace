@@ -17963,6 +17963,7 @@ class WebGLRenderer {
 		// Buffer rendering
 
 		let _sfCompiledDrawScope = null;
+		const _sfProjectionGroupKey = Symbol.for( 'spaceface.compiledProjectionGroup' );
 
 		// The public draw wrappers still receive every draw, including callbacks,
 		// upload admission, diagnostics, and exact program selection. The compiled
@@ -19370,20 +19371,21 @@ class WebGLRenderer {
 			}
 
 			const children = object.children;
-			const rows = projectionCommands !== null && object.isGroup === true
-				? object[ projectionCommands.projectionGroupKey ] : undefined;
+			const rows = exactTargetDrawables === null && object.isGroup === true
+				? object[ _sfProjectionGroupKey ] : undefined;
 			if ( rows ) {
-				projectionCommands.metrics.projectionGroups ++;
+				if ( projectionCommands ) projectionCommands.metrics.projectionGroups ++;
 				for ( let i = 0, l = children.length; i < l; i ++ ) {
 					const child = children[ i ];
 					const row = rows[ i ];
 					if ( row?.object === child && child.parent === object && child.children.length === 0 &&
 						child.geometry === row.geometry && child.material === row.material ) {
-						projectionCommands.metrics.projectionMeshes ++;
+						if ( projectionCommands ) projectionCommands.metrics.projectionMeshes ++;
 						if ( child.visible !== false && child.layers.test( camera.layers ) ) {
 							projectMesh( child, groupOrder, sortObjects, row.material );
 						}
 					} else {
+						if ( row?.object === child && child.parent === object ) rows.rebind( object, i, child );
 						projectObject( child, camera, groupOrder, sortObjects, null, false, projectionCommands );
 					}
 				}

@@ -45,6 +45,31 @@ test('a cadence-skipped refresh leaves both scopes idle', () => {
   assert.equal(renderer.shadowMap.needsUpdate, false);
 });
 
+test('shadow requests coalesce until consumed and re-arm a replaced map', () => {
+  function scope() {
+    let pending = false;
+    return {
+      writes: 0,
+      get needsUpdate() { return pending; },
+      set needsUpdate(value) { pending = value; this.writes++; },
+    };
+  }
+  const renderer = { shadowMap: scope() };
+  const light = { shadow: scope() };
+  for (let i = 0; i < 10; i++) assert.equal(scheduleRealtimeShadowRefresh(renderer, light, true), true);
+  assert.equal(renderer.shadowMap.writes, 1);
+  assert.equal(light.shadow.writes, 1);
+  renderer.shadowMap = scope();
+  scheduleRealtimeShadowRefresh(renderer, light, true);
+  assert.equal(renderer.shadowMap.writes, 1);
+  assert.equal(light.shadow.writes, 1);
+  scheduleRealtimeShadowRefresh(renderer, light, false);
+  scheduleRealtimeShadowRefresh(renderer, light, false);
+  scheduleRealtimeShadowRefresh(renderer, light, true);
+  assert.equal(renderer.shadowMap.writes, 3);
+  assert.equal(light.shadow.writes, 3);
+});
+
 test('a missing shadow scope returns false without writing', () => {
   assert.equal(scheduleRealtimeShadowRefresh(null, null, true), false);
   const renderer = { shadowMap: { needsUpdate: false } };

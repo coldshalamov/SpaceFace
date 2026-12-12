@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { admitCompiledProjectionGroup } from './compiledWorldDrawCommands.js';
 
 const nativeMatrixWorldUpdate = THREE.Object3D.prototype.updateMatrixWorld;
 let presentedMatrixPass = false;
@@ -98,6 +99,7 @@ function markStaticMatrixSubtrees(node) {
   for (let i = 0; i < children.length; i++) {
     if (!markStaticMatrixSubtrees(children[i])) frozen = false;
   }
+  if (node.isGroup && children.length >= 4) admitCompiledProjectionGroup(node);
   if (node.userData) {
     if (frozen) node.userData.sfMatrixFrozen = true;
     else if (node.userData.sfMatrixFrozen) node.userData.sfMatrixFrozen = false;
@@ -163,6 +165,7 @@ export function* freezeStaticChildMatricesSteps(root) {
     const node = order[i];
     let frozenSubtree = node.matrixAutoUpdate === false;
     const children = node.children || [];
+    if (node.isGroup && children.length >= 4) admitCompiledProjectionGroup(node);
     for (let j = 0; j < children.length; j++) {
       const ud = children[j].userData;
       if (!(ud && ud.sfMatrixFrozen === true)) { frozenSubtree = false; break; }

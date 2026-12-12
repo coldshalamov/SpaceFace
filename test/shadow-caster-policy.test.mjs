@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import * as THREE from 'three';
+import { render } from '../src/render/renderer.js';
 import {
   invalidateShadowCasterPolicy,
   noteRealtimeShadowCasterPose,
@@ -29,6 +30,45 @@ function opaqueMesh() {
     new THREE.MeshStandardMaterial({ color: 0x8899aa }),
   );
 }
+
+test('the presented station leaves coverage collection once its distant cast band settles', () => {
+  const root = new THREE.Group();
+  const leaf = opaqueMesh();
+  root.add(leaf);
+  root.position.x = 1000;
+  const entity = { id: 17, type: 'station' };
+  const owner = Object.assign(Object.create(render), {
+    state: { playerId: 1 }, _framePlayerLocalValid: true, _framePlayerLocalX: 0,
+    _framePlayerLocalZ: 0, _frameShadowCastRadius: 280, _viewSyncSeq: 0,
+    _shadowSettingOn: true, renderer: null, scene: new THREE.Scene(),
+  });
+  const present = () => {
+    owner._viewSyncSeq++;
+    return owner._syncShadowCasterPolicyChecked(root, 'lod0', entity, { framePass: true });
+  };
+  syncShadowCasterPolicy(root, 'lod0', owner._shadowPolicyOptions(entity, root));
+  assert.equal(leaf.castShadow, false);
+  const children = root.children;
+  let walks = 0;
+  Object.defineProperty(root, 'children', { get() { walks++; return children; } });
+  for (let i = 0; i < 10; i++) assert.equal(present(), false);
+  assert.equal(walks, 0);
+  assert.equal(owner._coverageCollectParked?.size ?? 0, 0);
+  owner._framePlayerLocalX = 997;
+  owner._pendingDepthStageRoots = new Set([root]);
+  owner._withheldDepthCasters = new Map([[root, new Set([leaf])]]);
+  assert.equal(present(), false);
+  assert.equal(owner._depthCollectPassSeq, owner._viewSyncSeq, 'queued work must still reach the depth lane');
+  assert.equal(leaf.castShadow, false, 'the pending depth variant cannot enter the live draw');
+  owner._pendingDepthStageRoots.delete(root);
+  owner._withheldDepthCasters.delete(root);
+  assert.equal(present().changed, true);
+  assert.equal(leaf.castShadow, true);
+  leaf.material.transparent = true;
+  invalidateShadowCasterPolicy(root);
+  assert.equal(present().changed, true);
+  assert.equal(leaf.castShadow, false);
+});
 
 test('shadow policy skips unchanged LOD scene-graph traversals without changing visual rules', () => {
   const root = new THREE.Group();

@@ -33631,6 +33631,12 @@ export const render = {
         && this.renderer && this.scene && this._keyLight
         && (parkedRecheck || parkedReleaseOnDrift || parkedRelease || cleanRootCensusDrift
           || (band !== 1 ? !queued : (dirtySeq > stampedSeq && dirtySeq > 0))));
+    // A completed band-zero walk already switched every caster off. Recollecting
+    // its potential casters each frame was a second subtree walk even when
+    // policy, LOD and cast band all matched. Pose dirtiness stays independent.
+    if (!scopedSync && !collectGate && !queued && !parked && !extra?.preCountRoot
+        && !this._policyStepsParked?.has(root) && !this._coverageCollectParked?.has(root)
+        && !shadowCasterPolicyNeedsSync(root, lodLevel, opts)) return false;
     // Bound the collects one pass pays: a mass ortho-entry or packaged burst can
     // re-dirty tens of roots in one presented frame and each collect is a subtree
     // walk. Past the cap the root over-covers below instead of paying the walk.

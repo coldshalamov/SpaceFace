@@ -1,7 +1,9 @@
 // Asset admission finalizes the attribute map before publishing a rigid layout.
 // Vertex/index data and draw ranges remain mutable; layout changes replace the map.
 const rigidLayouts = new WeakMap();
-const projectionGroupKey = Symbol('compiled projection group');
+// The normal Three traversal reads this only on Groups. Symbols keep clones
+// and serialised scenes free of the runtime ownership records.
+const projectionGroupKey = Symbol.for('spaceface.compiledProjectionGroup');
 const projectionOwners = new WeakMap();
 
 export function invalidateCompiledProjectionGroup(group) {
@@ -11,56 +13,86 @@ export function invalidateCompiledProjectionGroup(group) {
   group.removeEventListener('childremoved', scheduleProjectionRefresh);
 }
 
-function scheduleProjectionRefresh({ target: group }) {
-  delete group[projectionGroupKey];
+function scheduleProjectionRefresh({ target: group, type, child }) {
   const owner = projectionOwners.get(group);
-  if (owner.pending) return;
-  owner.pending = true;
-  // GPU admission may move a whole group of children out and back synchronously.
+  if (!owner) return;
+  // Three appends children and shifts the suffix on removal. Batch temporary
+  // GPU staging moves without ever presenting stale child order.
+  const start = type === 'childadded' ? group.children.length - 1 : owner.members.get(child)?.index ?? 0;
+  const pending = owner.first !== Infinity;
+  owner.first = Math.min(owner.first, start);
+  if (pending) return;
+  delete group[projectionGroupKey];
   queueMicrotask(() => {
-    if (projectionOwners.get(group) !== owner) return;
-    owner.pending = false;
-    refreshCompiledProjectionGroup(group);
+    if (projectionOwners.get(group) === owner) refreshCompiledProjectionGroup(group, owner);
   });
 }
 
 export function admitCompiledProjectionGroup(group) {
   if (group.isGroup !== true) return;
-  if (!projectionOwners.has(group)) {
-    projectionOwners.set(group, { pending: false });
+  let owner = projectionOwners.get(group);
+  if (owner?.first === Infinity) return;
+  if (!owner) {
+    const rows = [];
+    rows.rebind = rebindProjectionRow;
+    owner = { rows, first: 0, members: new WeakMap() };
+    projectionOwners.set(group, owner);
+    refreshCompiledProjectionGroup(group, owner);
+    if (!rows.some(Boolean)) {
+      delete group[projectionGroupKey];
+      projectionOwners.delete(group);
+      return;
+    }
     group.addEventListener('childadded', scheduleProjectionRefresh);
     group.addEventListener('childremoved', scheduleProjectionRefresh);
-  }
-  refreshCompiledProjectionGroup(group);
+  } else refreshCompiledProjectionGroup(group, owner);
 }
 
-function refreshCompiledProjectionGroup(group) {
-  // Preserve child indices so the renderer can fall back for any changed branch.
-  const rows = group.children.map(object => {
-    if (object.isMesh !== true || object.isLOD || object.isLight ||
-        object.isSkinnedMesh || object.isBatchedMesh ||
-        (object.type !== 'Mesh' && object.type !== 'InstancedMesh') ||
-        object.matrixAutoUpdate !== false || object.children.length !== 0) return null;
+function projectionRow(object, index) {
+  if (object.isMesh !== true || object.isLOD || object.isLight ||
+      object.isSkinnedMesh || object.isBatchedMesh ||
+      (object.type !== 'Mesh' && object.type !== 'InstancedMesh') ||
+      object.matrixAutoUpdate !== false || object.children.length !== 0) return null;
 
-    const { geometry, material } = object;
-    if (geometry?.isBufferGeometry !== true || material?.isMaterial !== true ||
-        Array.isArray(material) || object.morphTargetInfluences || object.morphTexture ||
-        Object.values(geometry.morphAttributes).some(attributes => attributes.length > 0)) return null;
+  const { geometry, material } = object;
+  if (geometry?.isBufferGeometry !== true || material?.isMaterial !== true ||
+      Array.isArray(material) || object.morphTargetInfluences || object.morphTexture) return null;
+  for (const name in geometry.morphAttributes) if (geometry.morphAttributes[name]?.length) return null;
 
-    if (object.isInstancedMesh === true) {
-      const sphere = object.boundingSphere;
-      if (sphere == null || !Number.isFinite(sphere.radius) ||
-          (object.count > 0 && sphere.radius < 0) ||
-          !Number.isFinite(sphere.center.x) || !Number.isFinite(sphere.center.y) ||
-          !Number.isFinite(sphere.center.z)) return null;
-    }
-
-    return { object, geometry, material };
-  });
-  if (!rows.some(Boolean)) {
-    delete group[projectionGroupKey];
-    return;
+  if (object.isInstancedMesh === true) {
+    const sphere = object.boundingSphere;
+    if (sphere == null || !Number.isFinite(sphere.radius) ||
+        (object.count > 0 && sphere.radius < 0) ||
+        !Number.isFinite(sphere.center.x) || !Number.isFinite(sphere.center.y) ||
+        !Number.isFinite(sphere.center.z)) return null;
   }
+  return { object, geometry, material, index };
+}
+
+// The projector already compares the live resources. A mesh swap emits no
+// child event, so repair just that row where the mismatch was observed.
+function rebindProjectionRow(group, index, child) {
+  const owner = projectionOwners.get(group);
+  if (!owner) return;
+  const row = projectionRow(child, index);
+  owner.rows[index] = row;
+  if (row) owner.members.set(child, row);
+  else owner.members.delete(child);
+}
+
+function refreshCompiledProjectionGroup(group, owner) {
+  const { rows, members } = owner;
+  const children = group.children;
+  for (let i = owner.first; i < children.length; i++) {
+    const child = children[i];
+    const row = members.get(child);
+    if (row && row.geometry === child.geometry && row.material === child.material && !child.children.length) {
+      row.index = i;
+      rows[i] = row;
+    } else rebindProjectionRow(group, i, child);
+  }
+  rows.length = children.length;
+  owner.first = Infinity;
   group[projectionGroupKey] = rows;
 }
 
