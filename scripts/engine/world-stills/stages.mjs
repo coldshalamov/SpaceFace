@@ -563,7 +563,7 @@ function stationFuelTank(wrecked) {
  *  the still row poses the pilot AT the landmark (residency admits its meshes),
  *  and the stage returns a `camFit` box around the live POI entity — the host
  *  then seats the camera on its steep diagonal and fits the box to the lens. */
-function sectorLandmark(ctx, poiId) {
+function sectorLandmark(ctx, poiId, camDir = null) {
   const { state } = ctx;
   const pl = state.entities.get(state.playerId);
   if (!pl || !pl.pos) return { events: [], holdFrames: 12 };
@@ -578,7 +578,7 @@ function sectorLandmark(ctx, poiId) {
   const radius = Math.max(10, Number(target?.radius) || 42);
   const half = radius * 2;
   const camFit = { x0: focus.x - half, z0: focus.z - half, x1: focus.x + half, z1: focus.z + half };
-  return { events: [], holdFrames: 12, focus, focusAbsolute: true, camFit,
+  return { events: [], holdFrames: 12, focus, focusAbsolute: true, camFit, camDir,
     landmarkPoiId: poiId, landmarkFound: !!target,
     landmarkPos: [Math.round(focus.x), Math.round(focus.z)], landmarkRadius: radius };
 }
@@ -683,9 +683,9 @@ function switchyardYard(ctx, derailed = false) {
 
 export const STAGES = Object.freeze({
   'sector-landmark-driller': (c) => sectorLandmark(c, 'poi_driller'),
-  'sector-landmark-freighter': (c) => sectorLandmark(c, 'poi_freighter'),
-  'sector-landmark-cut-runner': (c) => sectorLandmark(c, 'poi_nyx_wreck'),
-  'sector-landmark-ice-hull': (c) => sectorLandmark(c, 'poi_nereid_wreck'),
+  'sector-landmark-freighter': (c) => sectorLandmark(c, 'poi_freighter', [0.75, 0.95, -0.6]),
+  'sector-landmark-cut-runner': (c) => sectorLandmark(c, 'poi_nyx_wreck', [0.8, 0.9, -0.55]),
+  'sector-landmark-ice-hull': (c) => sectorLandmark(c, 'poi_nereid_wreck', [-0.45, 0.5, 0.9]),
   'tethys-switchyard': (c) => switchyardYard(c, false),
   'tethys-switchyard-derailed': (c) => switchyardYard(c, true),
   'station-fuel-tank': stationFuelTank(false),

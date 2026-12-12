@@ -101,7 +101,7 @@ import { noteSharedTextureConsumer, releaseSharedTextureConsumer } from './poole
 import { authoredBoundaryPreparationSignature } from './runtime/residencyAdmissionQueries.js';
 import { WEAPONS } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
-import { EVERYDAY_SPACE_KIT_MODEL_BY_ID, EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID } from '../data/everydaySpaceKitDressing.js';
+import { EVERYDAY_SPACE_KIT_MODEL_BY_ID, EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID, HABITATION_KIT_MODEL_BY_ID } from '../data/everydaySpaceKitDressing.js';
 import { WRECK_AFTERMATH_MODEL_BY_ID, WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../data/wreckAftermathDressing.js';
 import { buildAlienGrowthProp } from './faunaVisuals.js'; // Alien Ecology â€” procedural infestation kit
 import { buildMachineProp } from './machineVisuals.js'; // Verge-Layer machine structures (doc 07)
@@ -3408,6 +3408,7 @@ export function buildAuthoredPlaceProp(entity, options = {}) {
     // builder owns their geometry, so return it directly instead of an empty admit.
     const pid = String(data.placeId || '');
     if (pid.startsWith('alien_growth_') || pid.startsWith('machine_')
+      || pid.startsWith('place_hab_')
       || resolveSectorWreckLandmark(entity)) {
       return buildFallbackPlaceProp(entity);
     }
@@ -6379,10 +6380,10 @@ function getSectorLandmarkMaterials() {
       hull: std(0x3d4652, 0.5, 0.72),
       dark: std(0x22282f, 0.68, 0.55),
       worn: std(0x565e66, 0.62, 0.6),
-      ice: std(0xcfe9f7, 0.28, 0.08, 0x2a6a86, 1.15),
+      ice: std(0xdff4ff, 0.2, 0.05, 0x2f7f9f, 1.35),
       glowCyan: std(0x0b1518, 0.4, 0.2, 0x53e9ff, 2.4),
       glowAmber: std(0x180f08, 0.4, 0.2, 0xffa64d, 2.2),
-      glowPale: std(0x10161a, 0.4, 0.2, 0xcfeeff, 2.6),
+      glowPale: std(0x10161a, 0.4, 0.2, 0xcfeeff, 1.35),
     };
   }
   return sectorLandmarkMaterials;
@@ -6490,15 +6491,17 @@ function buildSectorWreckLandmarkProp(landmark, radius) {
     }
     const bridge = sectorLandmarkMesh('freighter_bridge', box('freighter_bridge', 0.3, 0.3, 0.34), mats.dark, root);
     bridge.position.set(0.72 * r, 0.36 * r, 0);
-    sectorLandmarkTickRow(root, 'freighter_ticks', mats.glowCyan, r, -0.82, 0.85, 0.26, 0.32, 9, 0.07);
-    sectorLandmarkTickRow(root, 'freighter_ticks_b', mats.glowCyan, r, -0.82, 0.85, -0.26, 0.32, 9, 0.07);
+    sectorLandmarkTickRow(root, 'freighter_ticks', mats.glowCyan, r, -0.82, 0.85, 0.24, 0.39, 9, 0.07);
+    sectorLandmarkTickRow(root, 'freighter_ticks_b', mats.glowCyan, r, -0.82, 0.85, -0.24, 0.39, 9, 0.07);
     sectorLandmarkTickRow(root, 'freighter_rib_ticks', mats.glowAmber, r, -0.14, 0.14, 0, 0.44, 3, 0.11);
   } else if (landmark.shape === 'cut_runner') {
     // C. a runner sheared in two: nose half and engine half drifted apart, cut rims lit.
     const fwdGroup = new THREE.Group();
     fwdGroup.name = 'cut_runner_fwd';
-    fwdGroup.position.set(0.6 * r, 0.1 * r, 0.32 * r);
-    fwdGroup.rotation.y = 0.5;
+    // Look pass: halves drift further apart across the break and yaw away from
+    // each other, so the shear reads as a V from above instead of one hull.
+    fwdGroup.position.set(0.62 * r, 0.14 * r, 0.52 * r);
+    fwdGroup.rotation.y = 0.95;
     root.add(fwdGroup);
     const fwdHull = sectorLandmarkMesh('cut_runner_fwd_hull', box('cut_fwd', 0.78, 0.32, 0.46), mats.hull, fwdGroup);
     fwdHull.position.set(0, 0, 0);
@@ -6511,8 +6514,8 @@ function buildSectorWreckLandmarkProp(landmark, radius) {
     nose.position.set(0.62 * r, 0, 0);
     const aftGroup = new THREE.Group();
     aftGroup.name = 'cut_runner_aft';
-    aftGroup.position.set(-0.64 * r, 0.1 * r, -0.3 * r);
-    aftGroup.rotation.y = -0.34;
+    aftGroup.position.set(-0.62 * r, 0.04 * r, -0.48 * r);
+    aftGroup.rotation.y = -0.75;
     root.add(aftGroup);
     const aftHull = sectorLandmarkMesh('cut_runner_aft_hull', box('cut_aft', 0.85, 0.34, 0.5), mats.hull, aftGroup);
     for (const side of [-1, 1]) {
@@ -6532,7 +6535,7 @@ function buildSectorWreckLandmarkProp(landmark, radius) {
     sectorLandmarkTickRow(root, 'cut_runner_ticks', mats.glowCyan, r, -0.85, 0.8, 0.24, 0.28, 7, 0.06);
     for (let i = 0; i < 4; i += 1) {
       const shard = sectorLandmarkMesh(`cut_runner_shard_${i}`, box('cut_shard', 0.16, 0.08, 0.12), mats.worn, root);
-      shard.position.set((i - 1.5) * 0.16 * r, 0.03 * r, (i % 2 ? 0.14 : -0.12) * r);
+      shard.position.set((i - 1.5) * 0.22 * r, 0.03 * r, (i % 2 ? 0.2 : -0.18) * r);
       shard.rotation.y = i * 0.8;
     }
   } else if (landmark.shape === 'ice_hull') {
@@ -6546,10 +6549,23 @@ function buildSectorWreckLandmarkProp(landmark, radius) {
       [-0.25, 0.26, -0.3], [0.15, 0.24, 0.3], [-0.6, 0.2, -0.12],
     ];
     plates.forEach(([x, z, yaw], i) => {
-      const plate = sectorLandmarkMesh(`ice_hull_plate_${i}`, box('ice_plate', 0.72, 0.24, 0.64), mats.ice, root);
-      plate.position.set(x * r, (0.3 + (i % 3) * 0.04) * r, z * r);
+      const plate = sectorLandmarkMesh(`ice_hull_plate_${i}`, box('ice_plate', 0.84, 0.28, 0.74), mats.ice, root);
+      plate.position.set(x * r, (0.32 + (i % 3) * 0.04) * r, z * r);
       plate.rotation.set((i % 2 ? -1 : 1) * 0.12, yaw, (i % 3 - 1) * 0.14);
       plate.scale.setScalar(r);
+      // Bold cyan crack ticks laid across each plate top (look pass): the old
+      // side tick rows sat inside the plates and never showed from above.
+      for (let c = 0; c < 2; c += 1) {
+        const crack = sectorLandmarkMesh(`ice_hull_crack_${i}_${c}`,
+          box(c ? 'ice_crack_b' : 'ice_crack_a', c ? 0.34 : 0.52, 0.035, 0.08), mats.glowCyan, root);
+        const along = (c ? 0.14 : -0.1) * r;
+        crack.position.set(
+          x * r + Math.cos(yaw) * along - Math.sin(yaw) * (c ? -0.08 : 0.06) * r,
+          (0.48 + (i % 3) * 0.04) * r,
+          z * r + Math.sin(yaw) * along + Math.cos(yaw) * (c ? -0.08 : 0.06) * r,
+        );
+        crack.rotation.y = yaw + (c ? 0.5 : -0.35);
+      }
     });
     const prow = sectorLandmarkMesh('ice_hull_prow', sectorLandmarkGeo('lm_ice_prow', () => {
       const g = new THREE.ConeGeometry(0.3, 0.7, 4);
@@ -6558,8 +6574,8 @@ function buildSectorWreckLandmarkProp(landmark, radius) {
     }), mats.ice, root);
     prow.scale.set(r, r * 0.55, r);
     prow.position.set(0.85 * r, 0.16 * r, 0);
-    sectorLandmarkTickRow(root, 'ice_hull_ticks', mats.glowCyan, r, -0.6, 0.6, 0.37, 0.3, 7, 0.06);
-    sectorLandmarkTickRow(root, 'ice_hull_ticks_b', mats.glowCyan, r, -0.6, 0.6, -0.37, 0.3, 7, 0.06);
+    sectorLandmarkTickRow(root, 'ice_hull_ticks', mats.glowCyan, r, -0.62, 0.62, 0.4, 0.55, 8, 0.11);
+    sectorLandmarkTickRow(root, 'ice_hull_ticks_b', mats.glowCyan, r, -0.62, 0.62, -0.4, 0.55, 8, 0.11);
   }
   root.traverse((object) => {
     if (!object.isMesh) return;
@@ -6573,6 +6589,204 @@ function buildSectorWreckLandmarkProp(landmark, radius) {
   });
   root.userData.sectorLandmark = landmark.shape;
   root.userData.placeId = landmark.placeId;
+  return root;
+}
+
+// ── Habitation kit (fh2-u-habitation-kit) ────────────────────────────────────
+// Twelve reusable lived-in/garrison place parts: gunmetal and brass plate,
+// amber gear-tick lit edges, lit windows. Procedural-only like the landmark
+// bodies above — built in unit fractions of the dressing row's radius so the
+// drawn span matches the row's collider radius. No steam, no fantasy.
+
+let habitationMaterials = null;
+function getHabitationMaterials() {
+  if (!habitationMaterials) {
+    habitationMaterials = {
+      ...getSectorLandmarkMaterials(),
+      brass: new THREE.MeshStandardMaterial({ color: 0x9a7434, roughness: 0.42, metalness: 0.85 }),
+      cloth: new THREE.MeshStandardMaterial({ color: 0x6b5a43, roughness: 0.9, metalness: 0.05 }),
+      paper: new THREE.MeshStandardMaterial({
+        color: 0xb8ab8d, roughness: 0.85, metalness: 0.02,
+        emissive: 0x33270f, emissiveIntensity: 0.35,
+      }),
+    };
+  }
+  return habitationMaterials;
+}
+
+function buildHabitationPartProp(placeId, radius) {
+  const mats = getHabitationMaterials();
+  const r = Math.max(3, Number(radius) || 10);
+  const stem = String(placeId || '').replace(/^place_hab_/, '');
+  const root = new THREE.Group();
+  root.name = `SF_Habitation_${stem}`;
+  root.userData.placeId = placeId;
+  root.userData.colliderId = HABITATION_KIT_MODEL_BY_ID[placeId]?.colliderId
+    || `habitation:${stem}`;
+  const box = (name, w, h, d) => sectorLandmarkGeo(`hab_${name}`, () => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    g.userData = { ...(g.userData || {}), lmDims: [w, h, d] };
+    return g;
+  });
+  const cyl = (name, rt, rb, h, seg = 10) => sectorLandmarkGeo(`hab_${name}`, () => new THREE.CylinderGeometry(rt, rb, h, seg));
+  const add = (name, geo, mat, x, y, z, rotY = 0) => {
+    const mesh = sectorLandmarkMesh(`hab_${stem}_${name}`, geo, mat, root);
+    mesh.position.set(x * r, y * r, z * r);
+    if (rotY) mesh.rotation.y = rotY;
+    return mesh;
+  };
+  const scaled = (mesh) => { mesh.scale.setScalar(r); return mesh; };
+
+  if (stem === 'bunk_row') {
+    add('back', box('bunk_back', 1.5, 0.55, 0.14), mats.hull, 0, 0.32, -0.28);
+    for (const side of [-1, 1]) add(`post_${side}`, box('bunk_post', 0.08, 0.6, 0.3), mats.dark, side * 0.72, 0.3, -0.1);
+    for (let i = 0; i < 3; i += 1) {
+      for (let level = 0; level < 2; level += 1) {
+        add(`slab_${i}_${level}`, box('bunk_slab', 0.44, 0.07, 0.55), mats.worn, -0.5 + i * 0.5, 0.12 + level * 0.3, 0.05);
+        add(`mattress_${i}_${level}`, box('bunk_mattress', 0.4, 0.05, 0.5), mats.cloth, -0.5 + i * 0.5, 0.18 + level * 0.3, 0.05);
+      }
+      add(`window_${i}`, box('bunk_window', 0.3, 0.18, 0.03), mats.glowAmber, -0.5 + i * 0.5, 0.48, -0.2);
+    }
+    sectorLandmarkTickRow(root, 'hab_bunk_ticks', mats.glowAmber, r, -0.7, 0.7, -0.2, 0.62, 7, 0.07);
+  } else if (stem === 'window_strip') {
+    add('wall', box('win_wall', 1.8, 0.45, 0.16), mats.hull, 0, 0.3, 0);
+    add('plinth', box('win_plinth', 1.9, 0.1, 0.3), mats.dark, 0, 0.05, 0);
+    for (const side of [-1, 1]) add(`post_${side}`, box('win_post', 0.07, 0.52, 0.2), mats.brass, side * 0.93, 0.3, 0);
+    for (let i = 0; i < 6; i += 1) {
+      add(`window_${i}`, box('win_lit', 0.2, 0.22, 0.03), i === 4 ? mats.dark : mats.glowAmber, -0.75 + i * 0.3, 0.32, 0.095);
+    }
+    sectorLandmarkTickRow(root, 'hab_win_ticks', mats.glowCyan, r, -0.85, 0.85, 0.1, 0.56, 9, 0.06);
+  } else if (stem === 'gantry') {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      add(`leg_${sx}_${sz}`, box('gantry_leg', 0.09, 0.95, 0.09), mats.dark, sx * 0.7, 0.475, sz * 0.18);
+    }
+    for (const sz of [-1, 1]) add(`beam_${sz}`, box('gantry_beam', 1.55, 0.1, 0.1), mats.worn, 0, 0.98, sz * 0.18);
+    for (const sx of [-1, 1]) add(`cross_${sx}`, box('gantry_cross', 0.1, 0.1, 0.46), mats.worn, sx * 0.7, 0.98, 0);
+    add('hoist', box('gantry_hoist', 0.22, 0.18, 0.22), mats.brass, 0, 0.82, 0);
+    scaled(add('cable', cyl('gantry_cable', 0.02, 0.02, 0.3, 6), mats.dark, 0, 0.6, 0));
+    add('hook', box('gantry_hook', 0.08, 0.12, 0.08), mats.brass, 0, 0.42, 0);
+    const brace = add('brace', box('gantry_brace', 1.04, 0.06, 0.06), mats.worn, -0.7, 0.45, 0.18);
+    brace.rotation.z = 0.85;
+    sectorLandmarkTickRow(root, 'hab_gantry_ticks', mats.glowAmber, r, -0.7, 0.7, 0.18, 1.06, 7, 0.07);
+  } else if (stem === 'guard_post') {
+    add('skirt', box('guard_skirt', 0.6, 0.12, 0.6), mats.hull, 0, 0.06, 0);
+    add('body', box('guard_body', 0.52, 0.72, 0.52), mats.dark, 0, 0.42, 0);
+    add('roof', box('guard_roof', 0.68, 0.09, 0.68), mats.worn, 0, 0.83, 0);
+    add('slit', box('guard_slit', 0.34, 0.1, 0.03), mats.glowCyan, 0, 0.62, 0.275);
+    add('door', box('guard_door', 0.26, 0.44, 0.03), mats.hull, -0.08, 0.3, 0.275);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      add(`corner_${sx}_${sz}`, box('guard_corner', 0.06, 0.82, 0.06), mats.brass, sx * 0.26, 0.44, sz * 0.26);
+    }
+    sectorLandmarkTickRow(root, 'hab_guard_ticks', mats.glowAmber, r, -0.3, 0.3, 0.34, 0.9, 5, 0.06);
+  } else if (stem === 'drying_line') {
+    for (const side of [-1, 1]) {
+      scaled(add(`pole_${side}`, cyl('dry_pole', 0.035, 0.05, 0.85, 8), mats.dark, side * 0.8, 0.425, 0));
+      add(`foot_${side}`, box('dry_foot', 0.2, 0.05, 0.2), mats.dark, side * 0.8, 0.025, 0);
+      add(`cap_${side}`, box('dry_cap', 0.09, 0.07, 0.09), mats.brass, side * 0.8, 0.88, 0);
+    }
+    const sag = [[-0.55, 0.8, 0.18], [0, 0.74, 0], [0.55, 0.8, -0.18]];
+    sag.forEach(([x, y, rz], i) => {
+      const seg = add(`line_${i}`, box('dry_line', 0.55, 0.02, 0.02), mats.worn, x, y, 0);
+      seg.rotation.z = rz;
+    });
+    [-0.6, -0.2, 0.2, 0.6].forEach((x, i) => {
+      const cloth = add(`cloth_${i}`, box('dry_cloth', 0.26, 0.4, 0.02), i % 2 ? mats.worn : mats.cloth, x, 0.55, 0, (i - 1.5) * 0.12);
+      cloth.rotation.z = (i % 2 ? 1 : -1) * 0.06;
+    });
+    sectorLandmarkTickRow(root, 'hab_dry_ticks', mats.glowCyan, r, -0.7, 0.7, 0, 0.9, 5, 0.05);
+  } else if (stem === 'cargo_cage') {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      add(`post_${sx}_${sz}`, box('cage_post', 0.07, 0.85, 0.07), mats.brass, sx * 0.55, 0.425, sz * 0.4);
+    }
+    for (const y of [0.08, 0.45, 0.85]) {
+      for (const sz of [-1, 1]) add(`railx_${sz}_${y}`, box('cage_railx', 1.2, 0.06, 0.06), mats.worn, 0, y, sz * 0.4);
+      for (const sx of [-1, 1]) add(`railz_${sx}_${y}`, box('cage_railz', 0.06, 0.06, 0.86), mats.worn, sx * 0.55, y, 0);
+    }
+    add('crate_a', box('cage_crate_a', 0.45, 0.4, 0.5), mats.hull, -0.25, 0.28, 0);
+    add('crate_b', box('cage_crate_b', 0.4, 0.35, 0.45), mats.worn, 0.3, 0.25, 0.05, 0.3);
+    add('crate_c', box('cage_crate_c', 0.35, 0.3, 0.35), mats.dark, -0.1, 0.65, -0.05, -0.2);
+    sectorLandmarkTickRow(root, 'hab_cage_ticks', mats.glowAmber, r, -0.55, 0.55, 0.4, 0.92, 6, 0.06);
+  } else if (stem === 'lamp_mast') {
+    scaled(add('base', cyl('lamp_base', 0.16, 0.22, 0.12, 10), mats.dark, 0, 0.06, 0));
+    scaled(add('pole', cyl('lamp_pole', 0.035, 0.06, 1.15, 8), mats.worn, 0, 0.66, 0));
+    scaled(add('collar', cyl('lamp_collar', 0.09, 0.09, 0.07, 10), mats.brass, 0, 0.95, 0));
+    scaled(add('band', cyl('lamp_band', 0.075, 0.075, 0.04, 10), mats.glowCyan, 0, 0.55, 0));
+    add('arm', box('lamp_arm', 0.5, 0.05, 0.05), mats.dark, 0.18, 1.2, 0);
+    add('head', box('lamp_head', 0.16, 0.1, 0.12), mats.brass, 0.4, 1.13, 0);
+    add('bulb', box('lamp_bulb', 0.12, 0.05, 0.09), mats.glowAmber, 0.4, 1.06, 0);
+    add('finial', box('lamp_finial', 0.07, 0.07, 0.07), mats.brass, 0, 1.27, 0);
+  } else if (stem === 'hatch_door') {
+    for (const side of [-1, 1]) add(`jamb_${side}`, box('hatch_jamb', 0.08, 0.85, 0.14), mats.brass, side * 0.32, 0.425, 0);
+    add('lintel', box('hatch_lintel', 0.72, 0.08, 0.14), mats.brass, 0, 0.89, 0);
+    add('threshold', box('hatch_threshold', 0.72, 0.06, 0.2), mats.dark, 0, 0.03, 0);
+    add('door', box('hatch_door', 0.56, 0.8, 0.07), mats.worn, 0, 0.44, 0.02);
+    const wheel = scaled(add('wheel', sectorLandmarkGeo('hab_wheel', () => new THREE.TorusGeometry(0.16, 0.03, 8, 20)), mats.brass, 0, 0.44, 0.1));
+    wheel.rotation.set(0, 0, 0);
+    const hub = scaled(add('hub', cyl('hatch_hub', 0.045, 0.045, 0.12, 8), mats.dark, 0, 0.44, 0.09));
+    hub.rotation.x = Math.PI / 2;
+    for (const y of [0.25, 0.65]) add(`hinge_${y}`, box('hatch_hinge', 0.1, 0.1, 0.05), mats.dark, -0.3, y, 0.07);
+    sectorLandmarkTickRow(root, 'hab_hatch_ticks', mats.glowAmber, r, -0.3, 0.3, 0.08, 0.1, 5, 0.06);
+  } else if (stem === 'hammock_net') {
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        scaled(add(`leg_${sx}_${sz}`, cyl('ham_leg', 0.03, 0.045, 0.7, 8), mats.dark, sx * 0.75, 0.35, sz * 0.2));
+      }
+      add(`bar_${sx}`, box('ham_bar', 0.05, 0.05, 0.5), mats.brass, sx * 0.75, 0.68, 0);
+    }
+    for (let i = 0; i < 6; i += 1) {
+      const x = -0.625 + i * 0.25;
+      const d = Math.abs(x) / 0.625;
+      add(`net_${i}`, box('ham_net', 0.28, 0.03, 0.42), mats.cloth, x, 0.44 + 0.19 * d * d, 0);
+    }
+    for (const side of [-1, 1]) add(`tie_${side}`, box('ham_tie', 0.08, 0.05, 0.08), mats.glowPale, side * 0.75, 0.72, 0);
+  } else if (stem === 'stair_gantry') {
+    for (let i = 0; i < 6; i += 1) {
+      add(`step_${i}`, box('stair_step', 0.28, 0.05, 0.4), mats.worn, -0.75 + i * 0.24, 0.12 + i * 0.14, 0);
+    }
+    for (const sz of [-1, 1]) {
+      const stringer = add(`stringer_${sz}`, box('stair_stringer', 1.7, 0.07, 0.05), mats.dark, -0.15, 0.42, sz * 0.22);
+      stringer.rotation.z = Math.atan2(0.14, 0.24);
+    }
+    add('platform', box('stair_platform', 0.5, 0.06, 0.5), mats.hull, 0.68, 0.86, 0);
+    for (const sz of [-1, 1]) add(`plet_${sz}`, box('stair_plet', 0.07, 0.86, 0.07), mats.dark, 0.88, 0.43, sz * 0.2);
+    [1, 3, 5].forEach((i) => {
+      add(`rail_${i}`, box('stair_rail', 0.04, 0.3, 0.04), mats.brass, -0.75 + i * 0.24, 0.3 + i * 0.14, 0.2);
+    });
+    sectorLandmarkTickRow(root, 'hab_stair_ticks', mats.glowAmber, r, 0.48, 0.88, 0.25, 0.92, 4, 0.06);
+  } else if (stem === 'notice_board') {
+    for (const side of [-1, 1]) add(`leg_${side}`, box('notice_leg', 0.07, 0.35, 0.07), mats.dark, side * 0.38, 0.17, 0);
+    add('board', box('notice_board', 0.95, 0.55, 0.07), mats.hull, 0, 0.55, 0);
+    add('topbar', box('notice_topbar', 1.0, 0.06, 0.09), mats.brass, 0, 0.85, 0);
+    let n = 0;
+    for (const y of [0.45, 0.68]) for (const x of [-0.3, 0, 0.3]) {
+      const slip = add(`slip_${n}`, box('notice_slip', 0.16, 0.2, 0.015), n % 2 ? mats.paper : mats.worn, x, y, 0.045);
+      slip.rotation.z = (n % 3 - 1) * 0.08;
+      n += 1;
+    }
+    sectorLandmarkTickRow(root, 'hab_notice_ticks', mats.glowCyan, r, -0.4, 0.4, 0.05, 0.92, 5, 0.05);
+  } else if (stem === 'heater_grille') {
+    add('plinth', box('heater_plinth', 0.9, 0.1, 0.52), mats.hull, 0, 0.05, 0);
+    add('body', box('heater_body', 0.8, 0.62, 0.42), mats.dark, 0, 0.41, 0);
+    add('face', box('heater_face', 0.66, 0.46, 0.04), mats.worn, 0, 0.43, 0.23);
+    for (let i = 0; i < 5; i += 1) {
+      add(`slit_${i}`, box('heater_slit', 0.07, 0.34, 0.02), mats.glowAmber, -0.24 + i * 0.12, 0.43, 0.26);
+    }
+    scaled(add('stack', cyl('heater_stack', 0.09, 0.11, 0.3, 10), mats.brass, 0.22, 0.87, -0.08));
+    scaled(add('stackcap', cyl('heater_cap', 0.13, 0.13, 0.05, 10), mats.dark, 0.22, 1.04, -0.08));
+    scaled(add('pipe', cyl('heater_pipe', 0.045, 0.045, 0.55, 8), mats.worn, -0.48, 0.4, 0.1));
+    sectorLandmarkTickRow(root, 'hab_heater_ticks', mats.glowAmber, r, -0.3, 0.3, 0.24, 0.72, 6, 0.06);
+  } else {
+    add('panel', box('hab_panel', 1.0, 0.5, 0.3), mats.hull, 0, 0.28, 0);
+    sectorLandmarkTickRow(root, 'hab_panel_ticks', mats.glowAmber, r, -0.45, 0.45, 0.16, 0.56, 5, 0.06);
+  }
+  root.traverse((object) => {
+    if (!object.isMesh) return;
+    if (object.geometry.userData?.lmDims && object.scale.x === 1 && object.scale.y === 1 && object.scale.z === 1) {
+      object.scale.setScalar(r);
+    }
+    object.castShadow = true;
+    object.receiveShadow = true;
+  });
   return root;
 }
 
@@ -6606,6 +6820,16 @@ export function buildFallbackPlaceProp(entity, placeFile = '') {
       data.scale ? data.scale * 10 : (entity && entity.radius) || sectorLandmark.radius,
     ));
     group.userData.sectorLandmark = sectorLandmark.shape;
+  }
+  // fh2-u-habitation-kit: the twelve procedural habitation/garrison parts.
+  if (placeId.startsWith('place_hab_')) {
+    const habitation = buildHabitationPartProp(
+      placeId,
+      data.scale ? data.scale * 10 : (entity && entity.radius) || 10,
+    );
+    group.add(habitation);
+    group.userData.habitationKit = placeId;
+    group.userData.colliderId = habitation.userData.colliderId;
   }
   return group;
 }
@@ -6706,6 +6930,9 @@ function placeFileForEntity(entity) {
   // fh2-u-sector-landmarks: the four assigned wreck POIs draw their own procedural
   // landmark (buildFallbackPlaceProp), never the shared dead hulk GLB.
   if (resolveSectorWreckLandmark(entity)) return null;
+  // fh2-u-habitation-kit: the twelve place_hab_* parts are procedural-only;
+  // buildFallbackPlaceProp owns their geometry, so no GLB ever resolves.
+  if (String(data.placeId || '').startsWith('place_hab_')) return null;
   if (entity && entity.type === 'asteroid' && !hasExplicitAuthoredGeologyPresentation(entity)) return null;
   const claimSpecializationFile = CLAIM_SPECIALIZATION_PLACE_FILE_BY_ID[String(data.claimSpecId || '')];
   if (claimSpecializationFile) return claimSpecializationFile;

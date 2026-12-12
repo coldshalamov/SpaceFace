@@ -113,12 +113,20 @@ export const STILLS = [
   // bodies sit beyond residency range and the frame is empty stars.
   { id: 'tethys-switchyard', place: 'sector_tethys_junction', tick: 600, stage: 'tethys-switchyard', look: { pilotAt: { x: 12908, z: 8942 } }, covers: 'Tethys Switchyard whole yard: main rail loop as a lit rectangle with three ribbed freight containers (amber gear-tick roof strips) spaced along it, the smaller spur loop beside it with its two cars, crew tugs on the centreline, stars around' },
   { id: 'tethys-switchyard-derailed', place: 'sector_tethys_junction', tick: 600, stage: 'tethys-switchyard-derailed', look: { pilotAt: { x: 12908, z: 8942 } }, covers: 'Tethys Switchyard derail: one freight car tilted off the main loop rail with spilled cargo crates drifting beside it' },
-  // Sector wreck landmarks (fh2-u-sector-landmarks): the four named wreck POIs that draw
-  // their own procedural hero body instead of the shared dead hulk, camera on the landmark.
-  { id: 'landmark-driller-ceres', place: 'sector_ceres_belt', tick: 60, look: { follow: 'scene:SF_SectorLandmark_driller', pilotAt: { x: -13388, z: 6892 } }, covers: 'Abandoned Driller landmark (Ceres): bore rig — aft housing, ringed drill mast, tapered bore cone — instead of the shared dead hulk' },
-  { id: 'landmark-freighter-vesta', place: 'sector_vesta_forge', tick: 60, look: { follow: 'scene:SF_SectorLandmark_freighter', pilotAt: { x: 600, z: 15024 } }, covers: 'Derelict Freighter landmark (Vesta Forge): freighter snapped at the cargo spine, exposed ribs and engine bell' },
-  { id: 'landmark-cut-runner-nyx', place: 'sector_nyx_march', tick: 60, look: { follow: 'scene:SF_SectorLandmark_cut_runner', pilotAt: { x: -36004, z: 17024 } }, covers: 'Cut-Runner Wreck landmark (Nyx March): runner sheared in two, lit cut rims, halves drifted apart' },
-  { id: 'landmark-ice-hull-nereid', place: 'sector_nereid_shoal', tick: 60, look: { follow: 'scene:SF_SectorLandmark_ice_hull', pilotAt: { x: 37884, z: 12888 } }, covers: 'Ice-Hull Wreck landmark (Nereid Shoal): dark hull locked inside tilted pale ice plates' },
+  // fh2-u-habitation-kit: lived-in clusters — the switchyard crew shack between
+  // the loops (same yard stage) and the Den wreck settlement in Pallas.
+  { id: 'habitation-switchyard', place: 'sector_tethys_junction', tick: 600, look: { follow: 'scene:SF_Habitation_bunk_row', pilotAt: { x: 12908, z: 8947 } }, covers: 'Switchyard crew shack habitation cluster between the rail loops at play zoom: bunk row, lit window strip, hatch door, heater grille, lamp mast, notice board, drying line and cargo cage (fh2-u-habitation-kit)' },
+  { id: 'habitation-den', place: 'sector_pallas_drift', tick: 600, look: { follow: 'scene:SF_Habitation_bunk_row', pilotAt: { poiId: 'poi_den_arch_a' } }, covers: 'Pallas Den inhabited wreck habitation cluster at the Archipelago Hulk: bunk row, drying line, hammock net, hatch door, cargo cage and heater grille (fh2-u-habitation-kit)' },
+  // Sector wreck landmarks (fh2-u-sector-landmarks, look pass): the four named wreck POIs
+  // draw their own procedural hero body instead of the shared dead hulk. The switchyard
+  // pattern frames each one: pilot posed AT the landmark (its world place, so residency
+  // admits the meshes), stage returns a camFit box from the live POI entity, host seats
+  // a steep diagonal over the whole body. The old `follow: scene:` rows held only the
+  // pilot ship — the landmark was cropped out of its own still.
+  { id: 'landmark-driller-ceres', place: 'sector_ceres_belt', tick: 60, stage: 'sector-landmark-driller', look: { pilotAt: { poiId: 'poi_driller' } }, covers: 'Abandoned Driller landmark (Ceres), large and centred from above: bore rig — aft housing, ringed drill mast, tapered bore cone — instead of the shared dead hulk' },
+  { id: 'landmark-freighter-vesta', place: 'sector_vesta_forge', tick: 60, stage: 'sector-landmark-freighter', look: { pilotAt: { poiId: 'poi_freighter' } }, covers: 'Derelict Freighter landmark (Vesta Forge), large and centred from above: long hull snapped at the cargo spine, exposed ribs, engine bell' },
+  { id: 'landmark-cut-runner-nyx', place: 'sector_nyx_march', tick: 60, stage: 'sector-landmark-cut-runner', look: { pilotAt: { poiId: 'poi_nyx_wreck' } }, covers: 'Cut-Runner Wreck landmark (Nyx March), large and centred from above: runner sheared in two, halves apart and yawed into a V, lit cut rims facing across the gap' },
+  { id: 'landmark-ice-hull-nereid', place: 'sector_nereid_shoal', tick: 60, stage: 'sector-landmark-ice-hull', look: { pilotAt: { poiId: 'poi_nereid_wreck' } }, covers: 'Ice-Hull Wreck landmark (Nereid Shoal), large and centred from above: dark hull locked inside bright tilted pale ice plates with bold cyan crack ticks on top' },
 ];
 
 /** The frame bench's fixed stills (fh2-perf-frame-bench): the crowded Foundry fight early and

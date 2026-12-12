@@ -113,7 +113,13 @@ function seatStageCamera() {
     // flight pitch collapses it into a foreshortened scatter, so seat the camera on
     // a fixed steep diagonal in local space — above, off one corner — and let the
     // corner-fit distance below pull it back until the stage box fills the lens.
-    const dir = new THREE.Vector3(-0.35, 0.95, 0.85).normalize();
+    // A stage may name its own steep diagonal (sector landmarks: the default
+    // diagonal looks through a neighbour's rocks/truss/deck for some subjects).
+    const dir = (Array.isArray(S.stageCamDir) && S.stageCamDir.length === 3
+      && S.stageCamDir.every((n) => Number.isFinite(n))
+      && Math.hypot(S.stageCamDir[0], S.stageCamDir[1], S.stageCamDir[2]) > 0.01)
+      ? new THREE.Vector3(S.stageCamDir[0], S.stageCamDir[1], S.stageCamDir[2]).normalize()
+      : new THREE.Vector3(-0.35, 0.95, 0.85).normalize();
     const playDist = Math.hypot(o.x, o.y, o.z) || 200;
     r.camera.position.set(focusLocal.x + dir.x * playDist, dir.y * playDist, focusLocal.z + dir.z * playDist);
     r.camera.lookAt(focusLocal.x, 0, focusLocal.z);
@@ -425,6 +431,7 @@ export const api = {
     S.stageFocusAbsolute = out.focusAbsolute === true;
     S.stageCamPush = Number.isFinite(out.camPush) && out.camPush > 0 ? out.camPush : null;
     S.stageCamFit = out.camFit || null;
+    S.stageCamDir = Array.isArray(out.camDir) ? out.camDir : null;
     S._stageCamOffset = null;
     // A stage may ask for real sim steps before attach (rock-stream: the machinery must
     // register its sheet and spawn its rocks before settle()'s journal rebuild, or the
@@ -487,8 +494,19 @@ export const api = {
       // camera). Same seam as the apron pose above: attach-time only, never sim logic.
       const pilot = rt.state.entities.get(rt.state.playerId);
       if (!pilot) throw new Error('Missing still pose pilot');
-      pilot.pos.x = pilotAt.x;
-      pilot.pos.z = pilotAt.z;
+      if (pilotAt.poiId) {
+        // Pose at a live POI entity's own place (sector-landmark stills): the row
+        // names the landmark by poiId and the host resolves its world pos here, so
+        // pilotAt == the stage focus by construction — the condition the seated
+        // camera needs. Optional dx/dz offset the pilot within the subject's bounds.
+        const target = rt.state.entityList.find((e) => e.alive !== false && e.pos && e.data?.poiId === pilotAt.poiId);
+        if (!target) throw new Error(`Missing still pose target poi ${pilotAt.poiId}`);
+        pilot.pos.x = target.pos.x + (Number(pilotAt.dx) || 0);
+        pilot.pos.z = target.pos.z + (Number(pilotAt.dz) || 0);
+      } else {
+        pilot.pos.x = pilotAt.x;
+        pilot.pos.z = pilotAt.z;
+      }
       if (pilot.prevPos) Object.assign(pilot.prevPos, pilot.pos);
     }
     const arrivalListeners = new Map();
