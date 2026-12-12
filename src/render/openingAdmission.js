@@ -4,6 +4,8 @@
 // at the handoff watermark. Later traffic or combat roots use the ordinary per-root gate and cannot
 // grow the blocking set. Timeouts and "wait for whatever is pending" are not a substitute.
 
+import { playerFlightPackageBlocker } from './flightReadySet.js';
+
 export function normalizeAdmissionIdentity(value) {
   if (value == null) return '';
   return String(value);
@@ -158,8 +160,18 @@ export async function prepareOpeningActors(actors, {
       // The decoder slot is free. Refill it while the renderer owns this actor,
       // without parallelizing final GL touches or increasing mobile residency.
       if (window > 1) fill(index + window + 1);
+      const playerPackage = root.userData.playerFlightPackage;
+      const checkFit = () => {
+        if (!playerPackage && !root.userData.playerFlightPackage) return;
+        const failedKey = playerFlightPackageBlocker(resolve(id, exact), root);
+        if (failedKey || root.userData.playerFlightPackage !== playerPackage) {
+          throw new Error(`opening actor ${id} lost ${failedKey || 'player-package-generation'}`);
+        }
+      };
+      checkFit();
       await admit(root, { openingRequired: true, strict: true, urgent: true, isActive });
       assertActive();
+      checkFit();
       if (!isActive() || (exact && root.userData.authoredAssetState === 'authored-prepared'
         && publish(root) !== true)) {
         throw new Error(`opening actor ${id} lost its authored boundary before publication`);

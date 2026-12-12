@@ -100,6 +100,19 @@ function copyFields(source, fields) {
   return copy;
 }
 
+// Used at the start and commit of a render admission, including non-Adventure
+// fits. Keep it on the same projection as the worker picture recipe. A turret
+// slewing, firing or cooling down must not invalidate a prepared package.
+export function playerFlightFitKey(entity) {
+  const data = entity?.data || {};
+  return JSON.stringify([
+    data.defId, entity?.factionId, entity?.team, entity?.radius, data.factionId, data.team,
+    data.kestrelPersonalMarkAtSpawn, data.appearance && copyFields(data.appearance, appearanceFields),
+    data.fittings, Array.isArray(data.weapons)
+      ? data.weapons.map(weapon => weapon && copyFields(weapon, weaponFields)) : [],
+  ]);
+}
+
 function freezeRecipe(recipe) {
   const { data } = recipe;
   if (data.appearance) Object.freeze(data.appearance);

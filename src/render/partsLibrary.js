@@ -188,11 +188,13 @@ import {
   MATERIAL_ABI_VERSION,
   createFlightRenderPackageCache,
 } from './flightRenderPackage.js';
+import { playerFlightFitKey } from '../runtime/adventurePlayerPictureRecipe.js';
 import { cookFlightProduct, cookFlightProductSteps } from './flightProductCooker.js';
 import {
   FLIGHT_READY_ROLE,
   PLACE_PACKAGE_LAYER,
   createFlightReadySet,
+  playerFlightPackageBlocker,
   isFlightReadyStatus,
   isPlaceLayerBlockingFlightReady,
   selectPlacePackageLayer,
@@ -1489,7 +1491,7 @@ function authoredPreloadPlanKey(entity, options) {
   ].join('|');
   if (weapons) {
     for (const weapon of weapons) {
-      key += `|${weapon ? `${weapon.defId || ''}:${weapon.facing || ''}:${weapon.size || ''}` : ''}`;
+      key += `|${weapon ? `${weapon.defId || ''}:${weapon.facing || ''}:${weapon.size || ''}:${weapon.slotIndex ?? ''}` : ''}`;
     }
   }
   return key;
@@ -1638,6 +1640,7 @@ function weaponMountIdentity(weapons) {
   return Array.isArray(weapons)
     ? weapons.map((weapon) => ({
         defId: weapon?.defId || null,
+        slotIndex: weapon?.slotIndex ?? null,
         facing: weapon?.facing || null,
         size: weapon?.size || null,
       }))
@@ -1692,6 +1695,7 @@ export function authoredCompositionFingerprintForEntity(entity, options = {}) {
       payloadStableId: data.payloadStableId || null,
       appearancePresent: !!data.appearance && typeof data.appearance === 'object',
       appearance: shipAppearanceSignature(data.appearance, data.defId || null),
+      personalMark: data.kestrelPersonalMarkAtSpawn === true,
       fittings,
       weapons,
     },
@@ -10716,7 +10720,16 @@ export function authoredCriticalVisualReadiness(state, {
     blockingPipeline.push({ kind: 'role', role, status, pipeline: authoredPipelineStaged(status) });
   };
   requireRole(FLIGHT_READY_ROLE.PLAYER_GAMEPLAY, playerStatus, player);
-  requireRole(FLIGHT_READY_ROLE.PLAYER_FLIGHT_PACKAGE, playerStatus, player);
+  const playerRoot = player && rootForEntity(player);
+  const playerPackage = playerRoot?.userData?.playerFlightPackage;
+  const failedKey = playerFlightPackageBlocker(player, playerRoot);
+  const packageStatus = failedKey ? 'refit-pending' : playerStatus;
+  readySet.requireRole(FLIGHT_READY_ROLE.PLAYER_FLIGHT_PACKAGE, packageStatus, {
+    id: player?.id, type: player?.type, required: playerPackage?.metadata.required,
+    sockets: playerPackage?.sockets, failedKey: failedKey || playerRoot?.userData?.authoredFailureReason,
+  });
+  blockingPipeline.push({ kind: 'role', role: FLIGHT_READY_ROLE.PLAYER_FLIGHT_PACKAGE,
+    status: packageStatus, pipeline: authoredPipelineStaged(packageStatus) });
 
   let startingHubLayer = null;
   if (needsStartingHub) {
@@ -12488,6 +12501,14 @@ async function commitAuthoredBoundary(
     }
   }
 
+  const playerPackage = authored.root.userData.playerFlightPackage;
+  if (playerPackage) {
+    const failedKey = playerFlightPackageBlocker(boundaryLiveEntity(boundary, entity), authored.root);
+    if (failedKey) {
+      await disposePreparedShip(authored);
+      throw new Error(`Player package superseded: ${failedKey}`);
+    }
+  }
   // Publish exactly one identity after the authored payload and bindings exist. The hidden substrate
   // is never a live readability layer and cannot turn a box or blue-clay body into a different ship.
   publishedShipSceneByBoundary.delete(boundary);
@@ -12542,9 +12563,20 @@ async function commitAuthoredBoundary(
   boundary.userData.authoredRenderContract = authored.root.userData.renderContract;
   boundary.userData.assetId = authored.root.userData.assetId;
   boundary.userData.renderContract = authored.root.userData.renderContract;
+  if (playerPackage) {
+    boundary.userData.playerFlightPackage = playerPackage;
+    boundary.userData.loadoutFingerprint = playerPackage.fingerprint;
+  }
   boundary.userData.__socketCache = new Map(); // invalidate renderer socket lookups across the swap
 
   const publish = () => {
+    if (playerPackage) {
+      const failedKey = playerFlightPackageBlocker(boundaryLiveEntity(boundary, entity), boundary);
+      if (failedKey || boundary.userData.playerFlightPackage !== playerPackage) {
+        boundary.userData.authoredFailureReason = failedKey || 'player-package-superseded';
+        return false;
+      }
+    }
     // The pre-commit prepare touched this root while it was detached; publish-time state can
     // still resolve a program key that touch never produced (final LOD from primeAuthoredState,
     // owner bindings, parts minted inside commit). Pay any residual link here â€” in the
@@ -13180,6 +13212,44 @@ function assertLibraryPlanUsable(library, plan, scope = 'canonical') {
   return library;
 }
 
+// The preload plan already knows which mounts are baked into a Forge body.
+// Resolve only those files it actually asks for, never the rest of the kit.
+function playerFlightClosure(entity, plan, library, wholeHull) {
+  const mountedChildren = [];
+  const sockets = [];
+  const required = [];
+  const fitKey = playerFlightFitKey(entity);
+  // Whole bodies can model a job themselves (e.g. Kestrel's mining head).
+  // A part deliberately skipped by the assembler must never block reveal.
+  const baked = wholeHull && (plan.pod || plan.greeble) && authoredHullJobs(wholeHull);
+  const modules = baked?.size ? visibleFittingsForEntity(entity).modules : null;
+  let missing = null;
+  for (const [slot, files] of Object.entries(plan)) {
+    for (const file of files) {
+      if (modules && (slot === 'pod' || slot === 'greeble')
+        && !modules.some(mod => mod.file === file && mod.sockets.some(socket => !baked.has(socket.name)))) continue;
+      const record = recordForFile(library.get(slot), file);
+      const pkg = record?.renderPackage;
+      if (!record || pkg?.evicted || pkg?.released) missing ??= file;
+      required.push(file);
+      mountedChildren.push({ slot, file, hash: pkg?.contentHash || record?.contentHash || record?.assetId,
+        generation: pkg?.generation ?? record?.generation });
+      for (const marker of record?.markers || EMPTY_ARRAY) {
+        if (!marker.tags?.socket) continue;
+        sockets.push({ name: marker.name, role: marker.tags.socketRole, source: file });
+      }
+      // The motion bank owns the parent chain that carries moving muzzles.
+      // Bindings identify nodes, never their animated transforms.
+      for (const binding of record?.motionBank?.bank?.bindings || EMPTY_ARRAY) {
+        sockets.push({ name: binding.id, node: binding.node, parent: binding.parent,
+          moving: true, source: file });
+      }
+    }
+  }
+  return { mountedChildren, sockets, required, fitKey, missing,
+    livery: shipAppearanceSignature(entity.data?.appearance, entity.data?.defId) };
+}
+
 export function resolveComposedShipRecipe(entity, library, options = {}) {
   const releaseMode = isReleaseAssetMode(options);
   const partRoot = releaseMode ? PART_RELEASE_ROOT : PART_ROOT;
@@ -13220,12 +13290,18 @@ export function resolveComposedShipRecipe(entity, library, options = {}) {
 
   const palette = paletteFor(entity);
   const visualSeed = flightVisualSeed(entity, palette);
+  const closure = entity.isPlayer ? playerFlightClosure(entity, entityPlan, library,
+    wholeShip && selected.get('hull')) : null;
   const loadoutFingerprint = computeLoadoutFingerprint({
     hull: entityPlan.hull && entityPlan.hull[0],
     cockpit: entityPlan.cockpit && entityPlan.cockpit[0],
     engines: entityPlan.engine && entityPlan.engine[0],
     fins: entityPlan.fin && entityPlan.fin[0],
     paint: palette && palette.id,
+    weapons: closure?.fitKey,
+    mountedChildren: closure?.mountedChildren,
+    sockets: closure?.sockets,
+    livery: closure?.livery,
     materialAbiVersion: MATERIAL_ABI_VERSION,
     sourceVersions: entity.data && entity.data.defId,
   });
@@ -13240,7 +13316,7 @@ export function resolveComposedShipRecipe(entity, library, options = {}) {
     loadoutFingerprint,
   });
   return { partRoot, assemblySeed, entityPlan, selected, wholeShip, palette, visualSeed,
-    loadoutFingerprint, templateKey };
+    loadoutFingerprint, templateKey, closure };
 }
 
 const foundryPreparationEntities = new WeakSet();
@@ -14134,20 +14210,23 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   const recipe = resolveComposedShipRecipe(entity, library, options);
   if (!recipe) return null;
   const { partRoot, assemblySeed, entityPlan, selected, wholeShip, palette, visualSeed,
-    loadoutFingerprint, templateKey } = recipe;
+    loadoutFingerprint, templateKey, closure } = recipe;
   const releaseMode = isReleaseAssetMode(options);
-  if (!flightRenderPackages.has(loadoutFingerprint)) {
-    flightRenderPackages.publish(loadoutFingerprint, {
+  if (closure?.missing) throw new Error(`Player package missing ${closure.missing}`);
+  const flightPackage = flightRenderPackages.lookup(loadoutFingerprint)
+    || flightRenderPackages.publish(loadoutFingerprint, {
       lanes: { opaque: 1 },
       materialRoles: { hull: 'opaque_hull' },
+      sockets: closure?.sockets,
+      metadata: closure && { required: closure.required, fitKey: closure.fitKey },
     });
-  }
   const template = flightRootTemplates.get(templateKey);
   if (template) {
     const cached = yield* instantiateFlightRootTemplateSteps(
       template, entity, templateKey, loadoutFingerprint, assemblySeed, library, scene, ownerBoundary, palette,
     );
     if (cached) {
+      if (closure) cached.root.userData.playerFlightPackage = flightPackage;
       poolSwarmRetroHardware(cached, entity, scene, ownerBoundary);
       return cached;
     }
@@ -14161,6 +14240,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   root.userData.kind = 'ship';
   root.userData.assetId = `GLTFKIT_${entity.data && entity.data.defId || 'SHIP'}_${assemblySeed.toString(16)}`;
   root.userData.loadoutFingerprint = loadoutFingerprint;
+  if (closure) root.userData.playerFlightPackage = flightPackage;
 
   const hull = new THREE.Group();
   hull.name = `${root.name}_Hull`;
@@ -14428,6 +14508,18 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
     }
   }
 
+  if (closure) {
+    // These are the live assembler's receipts, not just files in the loader.
+    // A cached instance may only descend from a completely bound template.
+    for (const file of closure.required) {
+      if (!usedParts.some(url => url.endsWith(file))) throw new Error(`Player mount missing ${file}`);
+    }
+    for (const socket of closure.sockets) {
+      if (!socket.moving && !bindings.socketNames.has(socket.name)) {
+        throw new Error(`Player socket missing ${socket.source}#${socket.name}`);
+      }
+    }
+  }
   yield;
   yield* staticBatches.flushSteps();
   reconcileMaplessHullMaterialAliases(palette);

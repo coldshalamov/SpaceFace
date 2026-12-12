@@ -16,6 +16,9 @@ const FINGERPRINT_FIELDS = Object.freeze([
   'weapons',
   'pods',
   'paint',
+  'mountedChildren',
+  'livery',
+  'sockets',
   'damageSchema',
   'lodSchema',
   'materialAbiVersion',
@@ -69,6 +72,12 @@ function immutableMetadata(value) {
 
 export function computeLoadoutFingerprint(loadout = {}) {
   const parts = FINGERPRINT_FIELDS.map((field) => {
+    if (field === 'sockets' && Array.isArray(loadout.sockets)) {
+      // Bind the attachment to the source rig. Pose is sampled by the motion
+      // driver and cannot become part of a reusable product's identity.
+      return `sockets=${token(loadout.sockets.map(({ name, node, moving, source, role, parent }) =>
+        [name, node, moving, source, role, parent]))}`;
+    }
     const value = field === 'materialAbiVersion'
       ? (loadout.materialAbiVersion == null ? MATERIAL_ABI_VERSION : loadout.materialAbiVersion)
       : loadout[field];

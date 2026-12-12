@@ -26,6 +26,7 @@ function ownedMaterialClone(material) {
 // No graph retains the warm exemplar, its native entity, controllers or render-package instance.
 export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LIMITS } = {}) {
   const entries = new Map(); let bytes = 0; let generation = 0; let closed = false;
+  let reserved = 0, reserveHits = 0;
   // Geometry ownership: one geometry object is counted once however many templates borrow it, and
   // is only un-counted when its last borrower retires. Templates never dispose shared geometry;
   // the residency lease on the asset key owns its lifetime (see the generation pin below).
@@ -55,6 +56,10 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
       if (row.refs <= 0) { geometryOwners.delete(geometry); bytes -= row.bytes; }
     }
     entry.offStale?.();
+    for (const copy of entry.reserve) {
+      for (const material of copy.materials) material.dispose();
+      reserved--;
+    }
     for (const material of entry.materials) material.dispose();
     residency?.releaseOwner(entry.owner, reason);
     return true;
@@ -89,11 +94,14 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
     return true;
   };
   const capture = (key, root, { record, fitRadius, motionBank = null, gpuAdmitted = false,
-    admissionGeneration } = {}) => {
+    admissionGeneration, prepareBreak = null } = {}) => {
     if (closed || admissionGeneration !== generation || !gpuAdmitted || !residency || !root
       || !(fitRadius > 0) || !record?.residency?.key || record.renderPackage?.released || record.renderPackage?.evicted) return false;
     const existing = entries.get(key);
-    if (existing && pinLive(existing)) return true;
+    if (existing && pinLive(existing)) {
+      if (prepareBreak) fillReserve(existing, prepareBreak);
+      return true;
+    }
     if (existing) retire(key, 'ready-body-stale-generation');
     const nodes = [], materials = new Map(), geometries = new Set();
     const geometryBytesByGeometry = new Map();
@@ -182,26 +190,18 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
       }
     }
     const entry = { nodes, materials: [...materials.values()], bytes: geometryBytes, owner,
-      geometries: [...geometries],
+      geometries: [...geometries], reserve: [],
       generation: pinOf(record.residency.key)?.generation ?? generation,
       assetKey: record.residency.key, record, fitRadius, motionBank, offStale: null };
     entries.set(key, entry);
     entry.offStale = record.renderPackage?.onStale?.(() => {
       if (entries.get(key) === entry) retire(key, 'ready-body-source-stale');
     });
+    if (prepareBreak) fillReserve(entry, prepareBreak);
     return true;
   };
-  const acquire = (key, { fitRadius, patchMaterial } = {}) => {
-    const entry = entries.get(key);
-    if (closed || !entry || !(fitRadius > 0) || entry.record.renderPackage?.released || entry.record.renderPackage?.evicted) return null;
-    if (!pinLive(entry)) { retire(key, 'ready-body-stale-generation'); return null; }
-    const owner = {};
-    if (!residency.retain(entry.assetKey, owner, { role: 'ready-packaged-instance' })) return null;
-    const materials = new Map(); let released = false;
-    const release = () => {
-      if (released) return false; released = true;
-      residency.releaseOwner(owner, 'ready-packaged-instance-released'); return true;
-    };
+  function instantiate(entry, prepare = null) {
+    const materials = new Map();
     try {
       const objects = entry.nodes.map((node) => {
         const mats = node.materials.map(material => {
@@ -209,7 +209,7 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
           if (!clone) {
             clone = ownedMaterialClone(material);
             READY_CLONE_SOURCE.set(clone, material);
-            patchMaterial?.(clone); materials.set(material, clone);
+            materials.set(material, clone);
           }
           return clone;
         });
@@ -225,12 +225,52 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
         return object;
       });
       for (let i = 1; i < objects.length; i++) objects[entry.nodes[i].parent].add(objects[i]);
-      const root = objects[0], factor = fitRadius / entry.fitRadius;
+      const root = objects[0];
+      return { root, materials: [...materials.values()],
+        prepared: prepare?.(root, entry.motionBank, objects) || null };
+    } catch (error) {
+      for (const material of materials.values()) material.dispose();
+      throw error;
+    }
+  }
+  // The template's lease covers idle copies. A checked-out copy gets a
+  // separate lease and private materials: its owner can retire the original
+  // template mid-explosion. Refill only at an admission boundary.
+  function fillReserve(entry, prepare) {
+    while (entry.reserve.length < 2) {
+      entry.reserve.push(instantiate(entry, prepare));
+      reserved++;
+    }
+  }
+  const acquire = (key, { fitRadius, patchMaterial, prepareBreak = null, fallbackKey = null,
+    warming = false } = {}) => {
+    if (fallbackKey && !entries.has(key)) key = fallbackKey;
+    const entry = entries.get(key);
+    if (closed || !entry || !(fitRadius > 0) || entry.record.renderPackage?.released || entry.record.renderPackage?.evicted) return null;
+    if (!pinLive(entry)) { retire(key, 'ready-body-stale-generation'); return null; }
+    const owner = {};
+    if (!residency.retain(entry.assetKey, owner, { role: 'ready-packaged-instance' })) return null;
+    let released = false;
+    const release = () => {
+      if (released) return false; released = true;
+      residency.releaseOwner(owner, 'ready-packaged-instance-released'); return true;
+    };
+    let copy;
+    try {
+      // Repeated admission subjects may alias one template. They should top
+      // up the next fight's reserve, not spend it on an invisible duplicate.
+      if (warming && prepareBreak) fillReserve(entry, prepareBreak);
+      else copy = entry.reserve.pop();
+      if (copy) { reserved--; reserveHits++; }
+      else copy = instantiate(entry, prepareBreak);
+      if (patchMaterial) for (const material of copy.materials) patchMaterial(material);
+      const { root } = copy, factor = fitRadius / entry.fitRadius;
       root.position.multiplyScalar(factor); root.scale.multiplyScalar(factor); root.updateMatrix();
       entries.delete(key); entries.set(key, entry); // bounded LRU, no wall-clock or per-frame maintenance
-      return { root, record: entry.record, motionBank: entry.motionBank, materials: [...materials.values()], release };
+      return { ...copy, record: entry.record, motionBank: entry.motionBank, release };
     } catch (error) {
-      for (const material of materials.values()) material.dispose(); release(); throw error;
+      if (copy) for (const material of copy.materials) material.dispose();
+      release(); throw error;
     }
   };
   const actorKey = (kind, key) => `${kind}|${key}`;
@@ -259,6 +299,7 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
       actors.clear();
       for (const key of [...entries.keys()]) retire(key, reason);
     }, diagnostics: () => ({ templates: entries.size, geometryBytes: bytes,
+      reservedBreaks: reserved, reserveHits,
       geometries: geometryOwners.size,
       pinnedTemplates: [...entries.values()].filter(pinPinned).length,
       lastCapacityFailure,

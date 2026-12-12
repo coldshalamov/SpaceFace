@@ -17,10 +17,12 @@
 // prepareSectorCast below is the launch warm's pinned closed-cast preload (the opening owns it).
 
 import { levelStackFor, needSetFor } from './contentManifest.js';
+import { fractureFragmentFilesForDef } from './bodyAdmissionFamilies.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
 import { DEADLINE_CLASS, RESOURCE_STATE, createFrameWallet, createResidencyPlanTable } from './residencyManager.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
 import {
+  canonicalWholeHulkDefId,
   WHOLE_SHIP_FILE_BY_DEF_ID,
   WHOLE_SHIP_FILE_BY_HOSTILE_ID,
   WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE,
@@ -52,7 +54,7 @@ export function resolveSectorCastItemLoadSpec(item) {
   }
   if (/\.glb$/i.test(clean)) {
     const url = clean.startsWith('assets/') ? clean : `${RELEASE_PARTS_PREFIX}${clean}`;
-    const slot = item?.slot || (item?.kind === 'ship' || item?.kind === 'enemy' || item?.kind === 'player') ? 'hull' : 'place';
+    const slot = item?.slot || ((item?.kind === 'ship' || item?.kind === 'enemy' || item?.kind === 'player') ? 'hull' : 'place');
     return Object.freeze({ url, slot });
   }
   return null;
@@ -99,6 +101,11 @@ function addCastItem(byKey, ref, kind, sourceTag, slot = null) {
   byKey.set(key, { key, ref: resolved, kind, priority, sources: new Set(sourceTag ? [sourceTag] : []), ...(slot ? { slot } : null) });
 }
 
+function addFractureFiles(byKey, defId) {
+  const files = fractureFragmentFilesForDef(defId);
+  if (files) for (const file of files) addCastItem(byKey, file, 'wreck', 'hull-fracture', 'place');
+}
+
 function inspectObjectIntoCast(byKey, obj, defaultKind, sourceTag) {
   if (!obj || typeof obj !== 'object') return;
   const data = obj.data || {};
@@ -121,6 +128,7 @@ function inspectObjectIntoCast(byKey, obj, defaultKind, sourceTag) {
   if (data.rockPlaceId) addCastItem(byKey, data.rockPlaceId, 'rock', sourceTag);
   if (obj.placeId) addCastItem(byKey, obj.placeId, kind, sourceTag);
   if (data.defId) addCastItem(byKey, WHOLE_SHIP_FILE_BY_DEF_ID?.[data.defId] || data.defId, kind, sourceTag);
+  if (obj.type === 'ship') addFractureFiles(byKey, data.defId);
   if (data.hostileId && WHOLE_SHIP_FILE_BY_HOSTILE_ID?.[data.hostileId]) {
     addCastItem(byKey, WHOLE_SHIP_FILE_BY_HOSTILE_ID[data.hostileId], 'enemy', sourceTag);
   }
@@ -142,6 +150,16 @@ function castKindOfRow(row) {
   }
 }
 
+function addCastRow(byKey, row) {
+  const kind = castKindOfRow(row);
+  for (const file of row.files) {
+    addCastItem(byKey, file, kind, row.family, row.slot);
+    if (kind === 'ship' || kind === 'enemy' || kind === 'player') {
+      addFractureFiles(byKey, row.shipId || canonicalWholeHulkDefId(file));
+    }
+  }
+}
+
 /**
  * The cast items one level stack names, minus its mode tier (the mode tier is resident from
  * launch). Pure: the manifest rows only, never the live world, so a load's file set is fixed the
@@ -153,9 +171,7 @@ export function stackCastItems(stack, { includeMode = false } = {}) {
     // An Adventure launch keeps its mode tier resident; a Swarm run has nothing resident, so its
     // load is the whole stack, mode tier (every hull the run can field) included.
     if (level.tier === 'mode' && !includeMode) continue;
-    for (const row of level.rows) {
-      for (const file of row.files) addCastItem(byKey, file, castKindOfRow(row), row.family, row.slot);
-    }
+    for (const row of level.rows) addCastRow(byKey, row);
   }
   return [...byKey.values()]
     .sort((a, b) => a.priority - b.priority || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
@@ -178,9 +194,7 @@ export function collectSectorCastSpecs(state, sectorId = null, options = {}) {
       ? levelStackFor({ mode: 'swarm', arenaId: options.arenaId || state?.run?.arenaId || null })
       : levelStackFor({ mode: 'adventure', sectorId: sid || null });
     for (const level of stack) {
-      for (const row of level.rows) {
-        for (const file of row.files) addCastItem(byKey, file, castKindOfRow(row), row.family, row.slot);
-      }
+      for (const row of level.rows) addCastRow(byKey, row);
     }
   }
 

@@ -2,6 +2,20 @@
 // detail streams afterward. Collision/docking shells stay pinned while a
 // station is interactable.
 
+import { playerFlightFitKey } from '../runtime/adventurePlayerPictureRecipe.js';
+
+// A single admitted package owns the geometry, rigs and livery. Read the
+// receipt from the root, not the LRU, which may have evicted its lookup row.
+export function playerFlightPackageBlocker(entity, root) {
+  const pkg = root?.userData?.playerFlightPackage;
+  if (!pkg) return null; // non-package routes have their own readiness owner
+  if (pkg.fingerprint !== root.userData.loadoutFingerprint) return 'player-package-generation';
+  if (pkg.metadata.fitKey !== playerFlightFitKey(entity)) {
+    return `player-refit:${entity?.data?.weapons?.map(w => w?.defId).join(',') || entity?.data?.defId}`;
+  }
+  return null;
+}
+
 export const PLACE_PACKAGE_LAYER = Object.freeze({
   GAMEPLAY_SHELL: 'GameplayShell',
   EXTERIOR_MID: 'ExteriorMid',

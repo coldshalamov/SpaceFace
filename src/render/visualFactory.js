@@ -112,6 +112,8 @@ import { attachLodState } from './lod.js';
 import { loadAuthoredPart } from './assetLoader.js';
 import { attachAuthoredMotionDriver, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
 import { createReadyPackagedBodyCache, readyBodyMaterialSource } from './readyPackagedBodies.js';
+import { WRECK_FRAGMENT_FILES } from './bodyAdmissionFamilies.js';
+export { fractureFragmentFilesForDef } from './bodyAdmissionFamilies.js';
 import { getAssetResidency } from './residencyManager.js';
 import { primeDrawnCullStamps } from './visualCullRadius.js';
 import {
@@ -4453,34 +4455,13 @@ const WRECK_PART_FILES = Object.freeze({
   place_aftermath_wreck_corvette_turret: 'places/place_aftermath_wreck_corvette_turret.glb',
 });
 
+// Only hidden admission subjects may fill the reserve. A late, live kill must
+// never pay to duplicate its graph for a future collision.
+const breakAdmissionSpecs = new WeakSet();
+
 function packagedPartUrl(relativeFile) {
   return `${RELEASE_PART_ROOT}${String(relativeFile || '').replace(/^[\\/]+/, '')}`;
 }
-
-// ANI-08: overkill-fractured hulls resolve authored fragment GLBs keyed by the victim's def —
-// a forward-canopy shear tears the authored nose shell off, the remainder is the aft mass —
-// instead of the whole-ship hulk or a generic aftermath piece. Entries are gated per seam id:
-// a 'Port Stabilizer Break' offcut is a lateral spar piece, and drawing a bow silhouette for
-// it reads as the wrong hull section; ungated seams fall back to generic resolution. Each
-// entry also carries its authored share of the victim's envelope so pieces fit by length,
-// not the mass-derived collision radius. Fragment files carry a sealed motion bank, so the
-// same resolution also opts the entity into the node-graph attach path.
-const WRECK_FRAGMENT_FILES = Object.freeze({
-  ship_wasp: Object.freeze({
-    seam: Object.freeze({
-      light_forward_canopy: Object.freeze({
-        file: 'places/place_wasp_frag_bow.glb',
-        lengthShare: 0.453,
-      }),
-    }),
-    remainder: Object.freeze({
-      '*': Object.freeze({
-        file: 'places/place_wasp_frag_aft.glb',
-        lengthShare: 0.747,
-      }),
-    }),
-  }),
-});
 
 function fractureFragmentSpecForEntity(e) {
   const data = e && e.data || {};
@@ -4499,20 +4480,6 @@ function fractureFragmentSpecForEntity(e) {
 export function fractureFragmentFileForEntity(e) {
   const spec = fractureFragmentSpecForEntity(e);
   return (spec && spec.file) || null;
-}
-
-/** Every authored fragment file a hull of this def can tear into — the warm lane's list. */
-export function fractureFragmentFilesForDef(defId) {
-  const table = defId && WRECK_FRAGMENT_FILES[defId];
-  if (!table) return null;
-  const files = [];
-  for (const entry of Object.values(table.seam || {})) {
-    if (entry && entry.file) files.push(entry.file);
-  }
-  for (const entry of Object.values(table.remainder || {})) {
-    if (entry && entry.file) files.push(entry.file);
-  }
-  return files.length ? files : null;
 }
 
 // The fragment GLBs are authored in intact-hull coordinates: fit each piece to its authored
@@ -4606,6 +4573,7 @@ export function wreckVisualExemplarSpecs(idPrefix = 'survival-roster-prewarm:wre
     alive: true,
     data: { wreckClass: 'battlefield', parentType: 'reactor' },
   });
+  for (const spec of specs) breakAdmissionSpecs.add(spec);
   return specs;
 }
 
@@ -4647,21 +4615,34 @@ export function hulkExemplarSpecsForShips(shipSpecs, idPrefix = 'crucible-warm:h
     // instantiates the same blueprint half a dozen times. The static character has its own
     // shared geometry/palette key and must not alias its stat-only Bastion backing file.
     const file = ironKrakenWreckProfileFor(spec) ? 'character:iron-kraken-static-wreck' : hulkPackagedFileForEntity(spec);
-    if (!file || coveredFiles.has(file)) continue;
-    coveredFiles.add(file);
-    specs.push(spec);
+    if (file && !coveredFiles.has(file)) {
+      coveredFiles.add(file);
+      specs.push(spec);
+    }
+    // Two enemies sharing a hull can have different fracture tables. Dedup
+    // each child by its own authored file, independently of the intact hull.
+    if (data.lootTableId === 'dreadnought_boss' || data.capitalBodyId) {
+      for (const [partId, partFile] of Object.entries(WRECK_PART_FILES)) {
+        // The ordinary wreck roster already covers the other capital pieces.
+        if (WRECK_PACKAGED_FILES.includes(partFile) || coveredFiles.has(partFile)) continue;
+        coveredFiles.add(partFile);
+        specs.push({ ...spec, id: `${spec.id}:${partId}`, data: {
+          wreckClass: 'battlefield', parentType: 'ship', fractureVisual: { partId },
+        } });
+      }
+    }
     // An overkill rupture decodes the authored fragment packages (plus their motion banks)
     // inside the same kill frame — warm each seam-mapped fragment file alongside the hulk.
     const fragTable = data.defId && WRECK_FRAGMENT_FILES[data.defId];
     if (fragTable) {
       const probes = [
         ...Object.keys(fragTable.seam || {}).map((seamId) => ({ piece: 'seam', seamId })),
-        { piece: 'remainder', seamId: '*' },
+        ...Object.keys(fragTable.remainder || {}).map((seamId) => ({ piece: 'remainder', seamId })),
       ];
       for (const { piece, seamId } of probes) {
         const fragSpec = {
           ...spec,
-          id: `${spec.id}:${piece}`,
+          id: `${spec.id}:${piece}:${seamId}`,
           data: {
             ...spec.data,
             fracturePiece: piece,
@@ -4676,6 +4657,7 @@ export function hulkExemplarSpecsForShips(shipSpecs, idPrefix = 'crucible-warm:h
       }
     }
   }
+  for (const spec of specs) breakAdmissionSpecs.add(spec);
   return specs;
 }
 
@@ -5372,6 +5354,7 @@ export function* deadenPackagedHulkSteps(group, options = {}) {
             ? mats.map((m) => { const c = cloneMaterialPreservingShaderHooks(m); c.opacity = (m.opacity ?? 1) * 0.35; c.needsUpdate = true; return c; })
             : (() => { const c = cloneMaterialPreservingShaderHooks(node.material); c.opacity = (node.material.opacity ?? 1) * 0.35; c.needsUpdate = true; return c; })();
         } else {
+          if (node.visible) node.userData.hulkResidualLight = true;
           node.visible = false;
         }
       } else {
@@ -5492,13 +5475,41 @@ export function weatherWreckPaintMaterial(material) {
   return true;
 }
 
+function prepareBreak(root, motionBank, objects) {
+  const wrapper = new THREE.Group();
+  wrapper.add(root);
+  return { wrapper, controller: bindInstanceMotion(root, motionBank),
+    lights: objects.filter(object => object.userData.hulkResidualLight === true) };
+}
+
+export function captureReadyWreck(cache, relativeFile, entity, packaged, record, admissionGeneration) {
+  if (!cache) return false;
+  return cache.capture(packagedBodyTemplateKey(relativeFile, entity), packaged, {
+    record, fitRadius: fractureFragmentFitRadius(entity) || entity.radius,
+    motionBank: record.motionBank, gpuAdmitted: true, admissionGeneration,
+    prepareBreak: breakAdmissionSpecs.has(entity) ? prepareBreak : null,
+  });
+}
+
 function readyPackagedWreck(cache, relativeFile, entity) {
   if (!cache) return null;
-  const ready = cache.acquire(packagedBodyTemplateKey(relativeFile, entity), {
+  const key = packagedBodyTemplateKey(relativeFile, entity);
+  const residual = key.endsWith('|dead|residual');
+  const ready = cache.acquire(key, {
+    // A heavy's remnant often uses the intact hulk's exact file. The only
+    // difference is residual lighting. Reuse the admitted geometry and rig.
+    fallbackKey: residual ? `${relativeFile}|dead|quiet` : null,
+    prepareBreak,
+    warming: breakAdmissionSpecs.has(entity),
     fitRadius: fractureFragmentFitRadius(entity) || entity.radius,
     patchMaterial: material => {
       if (material.envMap) material.envMap = SHIP_ENV_MAP;
-      if (material.userData?.hulkEmberGain != null) material.emissiveIntensity = 0;
+      if (material.userData?.hulkEmberGain != null) {
+        material.emissiveIntensity = 0;
+        if (residual && /emissive|glow|light|strobe|beacon|strip|nav/i.test(material.name)) {
+          material.userData.hulkEmberGain = Math.max(0.2, material.userData.hulkEmberGain);
+        }
+      }
       // Wreck paint is old paint. The ore-barge cream is authored at fresh-yard value; on a large
       // torn face under the sector key it clips to a flat near-white slab and the panel albedo's
       // seams disappear. Weather it down once per template so the cream reads as paint with its
@@ -5507,14 +5518,24 @@ function readyPackagedWreck(cache, relativeFile, entity) {
     },
   });
   if (!ready) return null;
-  const root = new THREE.Group(); const packaged = ready.root;
+  const { wrapper: root, controller, lights } = ready.prepared;
+  const packaged = ready.root;
   const identity = interactionProfileForEntity(entity);
   root.userData.kind = 'wreck';
   root.userData.interactionKind = identity.kind;
   root.userData.visualLanguage = identity.hazardous ? 'mechanical-reactor-hazard' : 'mechanical-wreckage';
-  root.add(packaged);
   try {
-    const controller = bindInstanceMotion(packaged, ready.motionBank);
+    if (residual && lights.length) {
+      const dimmed = new Set();
+      for (const light of lights) {
+        light.visible = true;
+        for (const material of Array.isArray(light.material) ? light.material : [light.material]) {
+          if (dimmed.has(material)) continue;
+          dimmed.add(material);
+          material.opacity *= 0.35;
+        }
+      }
+    }
     if (controller) {
       attachAuthoredMotionDriver(root, entity, [controller]);
       if (entity.data?.fracturePiece && !ruptureClipAlreadyFired(entity, root)) {
@@ -5917,10 +5938,7 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
       root.userData.authoredVisualRoot = record.assetId || url;
       // The roster's normal admission paid every geometry/program/motion preparation cost.
       // Future wrecks can draw that complete identity immediately rather than substitute rubble.
-      readyBodies?.capture(packagedBodyTemplateKey(relativeFile, entity), packaged, {
-        record, fitRadius: fractureFragmentFitRadius(entity) || entity.radius,
-        motionBank: record.motionBank, gpuAdmitted: true, admissionGeneration: readyGeneration,
-      });
+      captureReadyWreck(readyBodies, relativeFile, entity, packaged, record, readyGeneration);
       notePacedFrameSpend(legNow() - legStarted);
       return true;
     }).catch((error) => {
