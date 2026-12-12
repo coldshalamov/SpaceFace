@@ -41,7 +41,8 @@ import {
   slotUnitsFit,
   unitsPerSlotForDef,
 } from '../data/cargoSlots.js';
-import { isPersistentCargo, isUnsellableCargo, reservedCargoQuantity, sellableCargoQuantity } from './cargoReservations.js';
+import { isPersistentCargo, isUnsellableCargo, reservedCargoQuantity, sellableCargoQuantity,
+  markDroppedFreight, recoverDroppedFreight, restoreDroppedFreight } from './cargoReservations.js';
 export {
   isPersistentCargo, isUnsellableCargo, releasableContractUnits,
   reservedCargoQty, reservedCargoQuantity, sellableCargoQty, sellableCargoQuantity,
@@ -1024,12 +1025,14 @@ export const cargo = {
     // the missing persistent items on load so the manifest matches the narrative again.
     subscribe(binding, 'save:loaded', () => {
       clearRunScopedSpillLatch();
+      const floating = restoreDroppedFreight(state);
+      if (floating.size) this.bus.emit('cargo:freightLocationChanged');
       // The loader already recompute()s restored cargo before deriving ship stats, and every
       // hold touch re-packs lazily — only the persistent-story backfill needs this event.
       const locked = state.story && state.story.persistentCargo;
       if (!Array.isArray(locked)) return;
       for (const id of locked) {
-        if (typeof id !== 'string' || !PERSISTENT_FOOTPRINT.has(id)) continue;
+        if (typeof id !== 'string' || !PERSISTENT_FOOTPRINT.has(id) || floating.has(id)) continue;
         if (!(state.player && state.player.cargo && state.player.cargo.items
           && state.player.cargo.items[id] > 0)) addCargo(state, id, 1);
       }
@@ -1128,6 +1131,9 @@ export const cargo = {
         const accepted = combatLoot ? addSalvage(state, commodityId, qty) : addCargo(state, commodityId, qty, source);
         payload.acceptedAmount = accepted;
         payload.rejectedAmount = Math.max(0, qty - accepted);
+        if (!combatLoot && recoverDroppedFreight(state, pickup, commodityId, accepted)) {
+          this.bus.emit('cargo:freightLocationChanged');
+        }
         // Downstream outcome owners receive the finalized accepted provenance even when the core
         // collision seam supplied only pickupId. The payload is the synchronous commit receipt.
         if (source && source.provenanceId) {
@@ -1997,6 +2003,7 @@ export const cargo = {
           ownerId: player.id,
         }, this.helpers);
         if (pod && pod.alive !== false) {
+          markDroppedFreight(state, pod, Math.max(0, amount - Math.max(0, free - dumped)));
           dumped += amount;
           if (richSource) acceptedRich.set(richSource.lotId, (acceptedRich.get(richSource.lotId) || 0) + amount);
         }

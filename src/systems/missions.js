@@ -362,6 +362,7 @@ import { getDressingRow } from '../world/dressingTable.js';
 // Cargo single-writer helper (same pattern economy.js uses) — delivery missions consume the
 // required cargo through this so usedVolume/usedMass caches stay correct (§0.6).
 import { addCargo, releasableContractUnits, removeCargo, sellableCargoQuantity, slotFitFor } from './cargo.js';
+import { droppedContractPod } from './cargoReservations.js';
 
 // OPENING-1b: how close an authored starter boulder must be to claim the first 47-A pick.
 const OPENING_BOULDER_PICK_WU = 600;
@@ -961,6 +962,9 @@ export const missions = {
       }
     };
     this._unsubs.push(bus.on('faction:repChanged', this._onCompletionRepApplied));
+    const refreshFreight = () => this._refreshTrackedMissionNav();
+    this._unsubs.push(bus.on('cargo:sealedFreightJettisoned', refreshFreight));
+    this._unsubs.push(bus.on('cargo:freightLocationChanged', refreshFreight));
     this._unsubs.push(bus.on('save:loaded', () => {
       // First-hour rows are additive; a save restored through any path gets its defaults
       // here, after the mission bag has been replaced by the loaded one.
@@ -2973,6 +2977,13 @@ export const missions = {
       sectorId: m.destSectorId || null,
       sectorName: sector && sector.name || null,
     };
+    const dropped = droppedContractPod(this.state, m);
+    if (dropped) {
+      const sectorId = sectorMembershipAtGlobal(dropped.pos) || this.state.world.currentSectorId;
+      return { ...base, label: 'Sealed freight', reason: 'Recover the marked pod before delivery.',
+        stationId: null, sectorId, sectorName: SECTOR_BY_ID.get(sectorId)?.name || null,
+        targetEntityId: dropped.id, pos: { x: dropped.pos.x, z: dropped.pos.z } };
+    }
     if (m.storyTag === YARD_WRIT.storyTag) {
       const reason = yardWritObjective(m);
       if (m.params?.yardCustody === 'secured') {
@@ -4666,6 +4677,14 @@ export const missions = {
       if (m.params?.wakeHandoff) continue;
       const t = m.type;
       if (m.params && String(m.params.setPieceObjective || '').startsWith('long_read_')) continue;
+      if ((stationId === m.destStationId || stationId === m.stationId) && droppedContractPod(this.state, m)) {
+        if (Number.isFinite(m.deadline_s) && now >= m.deadline_s) this._expireMission(m, i);
+        else {
+          this._refreshTrackedMissionNav(m);
+          this.bus.emit('toast', { text: 'Seal still adrift. Track the job to recover its pod.', kind: 'warn', ttl: 4 });
+        }
+        continue;
+      }
       if (isB1CargoDelivery(m) && m.params?.cargoRecoveryNeeded && stationId === m.stationId) {
         const { cmdtyId } = m.params;
         if (m.preloadedCargo) this._accountSeal(m);

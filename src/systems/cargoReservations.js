@@ -1,4 +1,5 @@
-// Read-only cargo reservations shared by the inventory owner and detached mirrors.
+// Cargo reservations shared by the inventory owner and detached mirrors.
+import { entityIndexLane } from '../core/entityIndexRead.js';
 
 export function isPersistentCargo(state, commodityId) {
   const locked = state && state.story && state.story.persistentCargo;
@@ -27,7 +28,7 @@ function heldCargoQuantity(state, commodityId) {
  * record reserves the full obligation — old saves must not invent delivered progress.
  * No quantity at all is ambiguous: the whole held stack stays sealed.
  */
-function preloadedClaim(mission) {
+function preloadedClaim(mission, state) {
   if (!mission || mission.preloadedCargo !== true || !mission.params) return null;
   const commodityId = mission.params.cmdtyId;
   if (typeof commodityId !== 'string' || !commodityId) return null;
@@ -35,13 +36,13 @@ function preloadedClaim(mission) {
   if (params.sealAccounted === true && Number.isFinite(Number(params.sealedRemaining))) {
     return {
       commodityId,
-      remaining: Math.max(0, Math.floor(Number(params.sealedRemaining))),
+      remaining: Math.max(0, Math.floor(Number(params.sealedRemaining)) - outboardUnits(state, mission)),
       explicit: true,
     };
   }
   const qty = Number(params.qty);
   if (Number.isFinite(qty) && qty > 0) {
-    return { commodityId, remaining: Math.floor(qty), explicit: true };
+    return { commodityId, remaining: Math.max(0, Math.floor(qty) - outboardUnits(state, mission)), explicit: true };
   }
   return { commodityId, remaining: null, explicit: false };
 }
@@ -52,11 +53,116 @@ function activePreloadedClaims(state, commodityId) {
   const claims = [];
   for (const mission of active) {
     if (!mission || mission.status !== 'active') continue;
-    const claim = preloadedClaim(mission);
+    const claim = preloadedClaim(mission, state);
     if (!claim || claim.commodityId !== commodityId) continue;
     claims.push({ mission, claim });
   }
   return claims;
+}
+
+// The persistent body owns its seals. This live index only shortens the route from a
+// contract to its bodies. Entity ids can change at load, and recycled ids prove nothing.
+const outboard = new WeakMap();
+function playerPod(state, pod) {
+  const data = pod?.data, stamp = data?.playerJettisonOrigin;
+  return pod?.type === 'payload' && pod.alive !== false && state.entities?.get(pod.id) === pod
+    && data?.jettisonedCargo === true && data.kind === 'cargo' && data.amount > 0
+    && stamp?.version === 1 && Number.isSafeInteger(stamp.ownerId) && stamp.ownerId > 0
+    && stamp.ownerId === data.ownerId && (pod.ownerId == null || pod.ownerId === stamp.ownerId)
+    && (data.cargoIdentity?.ownerId == null || data.cargoIdentity.ownerId === String(stamp.ownerId))
+    && (!data.cargoIdentity?.commodityId || data.cargoIdentity.commodityId === data.commodityId);
+}
+
+function outboardUnits(state, mission, first = false) {
+  const pods = outboard.get(mission);
+  if (!pods) return first ? null : 0;
+  let units = 0;
+  for (const pod of pods) {
+    if (!playerPod(state, pod) || !Array.isArray(pod.data.contractSeals)
+      || pod.data.commodityId !== mission.params.cmdtyId) continue;
+    for (const seal of pod.data.contractSeals) {
+      if (seal.missionId !== mission.id || !seal.qty) continue;
+      if (first) return pod;
+      units += seal.qty;
+    }
+  }
+  return first ? null : units;
+}
+export function droppedContractPod(state, mission) {
+  return outboardUnits(state, mission, true);
+}
+
+function bindSeals(state, pod, lots) {
+  const data = pod.data;
+  const claims = activePreloadedClaims(state, data.commodityId);
+  let room = Math.floor(data.amount);
+  data.contractSeals = [];
+  for (const lot of lots) {
+    const owner = claims.find(row => row.mission.id === lot?.missionId);
+    if (!owner?.claim.explicit || !Number.isSafeInteger(lot.qty) || lot.qty <= 0) continue;
+    const qty = Math.min(room, lot.qty, owner.claim.remaining);
+    if (qty <= 0) continue;
+    const { mission, claim } = owner;
+    data.contractSeals.push({ missionId: mission.id, qty });
+    if (!outboard.has(mission)) outboard.set(mission, new Set());
+    outboard.get(mission).add(pod);
+    claim.remaining -= qty;
+    room -= qty;
+  }
+}
+
+// The hold fills from the front, so excess stock goes first, then the newest seal.
+export function markDroppedFreight(state, pod, sealedUnits) {
+  if (!playerPod(state, pod)) return;
+  const lots = [];
+  if (sealedUnits > 0) {
+    for (const { mission, claim } of activePreloadedClaims(state, pod.data.commodityId).reverse()) {
+      if (mission.id == null || !claim.explicit) continue;
+      const qty = Math.min(sealedUnits, claim.remaining);
+      if (qty > 0) lots.push({ missionId: mission.id, qty });
+      sealedUnits -= qty;
+      if (!sealedUnits) break;
+    }
+  }
+  bindSeals(state, pod, lots);
+}
+
+export function recoverDroppedFreight(state, pod, commodityId, accepted) {
+  if (!(accepted > 0) || !pod?.data?.contractSeals?.length
+    || pod.data.commodityId !== commodityId || !playerPod(state, pod)) return false;
+  for (const seal of pod.data.contractSeals) {
+    const take = Math.min(accepted, seal.qty);
+    seal.qty -= take;
+    accepted -= take;
+  }
+  pod.data.contractSeals = pod.data.contractSeals.filter(s => s.qty);
+  return true;
+}
+
+export function restoreDroppedFreight(state) {
+  const floating = new Set(), legacy = [];
+  for (const mission of state.missions?.active || []) outboard.delete(mission);
+  const inspect = pod => {
+    if (!playerPod(state, pod)) return;
+    const { contractSeals, commodityId } = pod.data;
+    floating.add(commodityId);
+    if (contractSeals === undefined) legacy.push(pod);
+    else bindSeals(state, pod, Array.isArray(contractSeals) ? contractSeals : []);
+  };
+  const payloads = entityIndexLane(state, 'payloads');
+  if (payloads) {
+    for (const pod of payloads) inspect(pod);
+  } else if (state.sessionEntityIdRemap) {
+    for (const id of state.sessionEntityIdRemap.values()) inspect(state.entities.get(id));
+  }
+  // Old saves lack lot ids. Allocate only a proven shortage, after honoring all tagged
+  // pods. Persist even empty assignments so later trades cannot reclassify loose cargo.
+  for (const pod of legacy) {
+    const id = pod.data.commodityId;
+    const shortage = reservedCargoQuantity(state, id) - heldCargoQuantity(state, id);
+    markDroppedFreight(state, pod, Math.min(shortage, pod.data.amount));
+  }
+  return floating;
 }
 
 /** Units of `commodityId` ordinary sale and jettison must leave aboard. */
@@ -109,7 +215,7 @@ export function isUnsellableCargo(state, commodityId) {
  * ambiguous sibling still seals the whole stack.
  */
 export function releasableContractUnits(state, mission) {
-  const claim = preloadedClaim(mission);
+  const claim = preloadedClaim(mission, state);
   if (!claim) return 0;
   const held = heldCargoQuantity(state, claim.commodityId);
   let explicitOthers = 0;
@@ -118,7 +224,7 @@ export function releasableContractUnits(state, mission) {
   if (Array.isArray(active)) {
     for (const other of active) {
       if (!other || other === mission || other.id === mission.id || other.status !== 'active') continue;
-      const sibling = preloadedClaim(other);
+      const sibling = preloadedClaim(other, state);
       if (!sibling || sibling.commodityId !== claim.commodityId) continue;
       if (!sibling.explicit) ambiguousSibling = true;
       else explicitOthers += sibling.remaining;
