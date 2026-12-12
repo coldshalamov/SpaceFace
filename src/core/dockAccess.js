@@ -12,7 +12,7 @@ export function dockBiohazardCargo(state) {
 import { ashCacheAccessRecord } from '../story/campaign47a/ashCacheAccess.js';
 // The shared pure refusal selector used by UI docking commands, the denial banner and
 // harbor service readouts. This extraction keeps the shipped station/faction rules unchanged.
-import { dockDenyReason } from '../data/dockDeny.js';
+import { dockDenyReason, stationMinRepFor } from '../data/dockDeny.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { stationGrudgeRefusal } from '../economy/stationConditions.js';
 
@@ -69,13 +69,18 @@ export function resolveDockDeny(state, stationRef) {
 
   // THE WORLD REMEMBERS: three slams in a day and the berth refuses the ring until the note is paid.
   const grudgeText = stationId ? stationGrudgeRefusal(state, stationId) : null;
-  const deny = grudgeText ? { reason: 'grudge', text: grudgeText } : dockDenyReason(ashCacheAccessRecord(state, station, stationId), factionMeta);
+  const access = ashCacheAccessRecord(state, station, stationId);
+  const deny = grudgeText ? { reason: 'grudge', text: grudgeText } : dockDenyReason(access, factionMeta);
   if (!deny) return null;
   return {
     stationId: stationId || null,
     label: stationLabel(station, stationId),
     reason: deny.reason,
     text: deny.text,
+    // A hostile flag or explicit ban cannot be solved with reputation.
+    ...(deny.reason === 'hostile_rep' && !access.hostile && !access.dockDeny
+        && Number.isFinite(stationMinRepFor(access))
+      ? { minRep: stationMinRepFor(access) } : {}),
     factionId,
   };
 }

@@ -47,7 +47,7 @@ import { escapeHtml } from '../comms.js';
 import { isStorySpineContract, STORY_SPINE_KEEP_TEXT } from '../../data/storySpine.js';
 import { unsatisfiedRequiredConditions } from '../../data/contractClauses.js';
 import { failReasonWord } from '../../data/missionFailReasons.js';
-import { missionNextActionRow } from '../sim/missionNextAction.js';
+import { missionNextActionRow, emptyLogNextStep } from '../sim/missionNextAction.js';
 import { BINDINGS } from '../bindings.js';
 import { entitySpanHtml } from '../entityResolver.js';
 import {
@@ -417,7 +417,8 @@ export function commissionEntries(state) {
   return entries;
 }
 
-const EMPTY_TEXT = 'No active missions. Dock at a station, open Missions or the Bar, accept a contract, then undock and follow the tracked nav marker.';
+// The empty stage's return-to-chart line, shown when no live job projects a next step.
+const EMPTY_TEXT = 'Open the chart and plot a route to a station with a job board.';
 
 /**
  * Legacy labels arrive as tracked caps ("TRACK NAV", "START PATH"). The kit never uses all-caps as
@@ -502,8 +503,8 @@ function nextStepText(m, state) {
   const paperwork = contract47aPaperwork(m);
   if (paperwork) {
     return paperwork.sampleRecovered
-      ? `Next: carry the 47-A sample to ${dest} and hand it in.`
-      : `Next: fetch the 47-A sample from the marked wreck, then carry it to ${dest}.`;
+      ? `Next: tow the 47-A sample to ${dest}. Dock with the line attached.`
+      : `Next: latch the marked 47-A sample and tow it to ${dest}.`;
   }
   // SF-246: the shared sim row knows the phase the static type-switch cannot see — a held
   // contract term, a wiped-out hunt, a hold short of the manifest, a berth a sector away.
@@ -616,13 +617,23 @@ function missionWaypoint(state, mission) {
 }
 
 export function missionMapAction(state, mission, isTracked) {
-  if (!state || !mission || !isTracked) return null;
+  return isTracked ? chartActionForNextStep(state, mission) : null;
+}
+
+// Pinned and unpinned cards share the same destination owner. A recovery
+// mission must never route to the eventual delivery berth before pickup.
+export function chartActionForNextStep(state, mission) {
+  if (!state || !mission) return null;
   const wp = missionWaypoint(state, mission);
   const currentSectorId = state.world && state.world.currentSectorId || null;
   const targetSectorId = (wp && wp.sectorId) || mission.destSectorId || null;
   const sameSector = targetSectorId && currentSectorId && targetSectorId === currentSectorId;
   const recovery = !!contract47aReadout(mission) && mission.params?.sampleRecovered === false;
-  const source = recovery && sameSector && resolveContract47aRecoveryTarget(state, mission);
+  // The marked wreck spawns beside the original rock and can drift. Match
+  // the chart's current body fix before trying the original asteroid slot.
+  const body = mission.params?.sampleBodyPos;
+  const source = recovery && sameSector && (Number.isFinite(body?.x) && Number.isFinite(body?.z)
+    ? { pos: body } : resolveContract47aRecoveryTarget(state, mission));
   if (source) {
     return mapHandoffAction({ focus: MAP_FOCUS.LOCAL, missionId: mission.id, sectorId: targetSectorId,
       pos: source.pos, source: 'missionLog', selectionTarget: '47a-recovery-fix',
@@ -2635,7 +2646,7 @@ export const missionLogScreen = {
 
     // Delegated click handler for the focused mission's words on the stage.
     stage.addEventListener('click', async (ev) => {
-      const btn = ev.target.closest('[data-mid]');
+      const btn = ev.target.closest('[data-act]');
       if (!btn) return;
       const missionId = btn.getAttribute('data-mid');
       const act = btn.getAttribute('data-act');
@@ -3229,7 +3240,12 @@ export const missionLogScreen = {
         stage.appendChild(empty);
         return;
       }
-      empty.appendChild(el('p', 'sf-mlog-kicker', 'No contract'));
+      // No focused contract: the blank stage names the next step instead. emptyLogNextStep
+      // projects the next live job (tracked, else first — an untracked installed 47-A counts)
+      // through the shared next-action row; its sentence is nextStepText, the same owner the
+      // focused card reads. When nothing projects, the return-to-chart line stands.
+      const nextStep = emptyLogNextStep(state);
+      empty.appendChild(el('p', 'sf-mlog-kicker', nextStep ? 'Next step' : 'No contract'));
       const side = el('div', 'sf-mlog-side');
       const dial = el('div', 'orr-mdial is-empty');
       dial.setAttribute('aria-hidden', 'true');
@@ -3237,7 +3253,26 @@ export const missionLogScreen = {
         + '<div class="orr-mdial__read"><span class="orr-mdial__pct">—</span><span class="orr-mdial__w">Standing by</span></div>';
       side.appendChild(dial);
       empty.appendChild(side);
-      empty.appendChild(el('p', 'k-empty sf-mlog-empty', EMPTY_TEXT));
+      const sentence = nextStep
+        ? stripNextPrefix(nextStepText(nextStep.mission, state))
+        : EMPTY_TEXT;
+      empty.appendChild(el('p', 'k-sentence k-sentence--emph sf-mlog-empty sf-mlog-empty-next', sentence));
+      const chartAction = nextStep
+        ? chartActionForNextStep(state, nextStep.mission)
+        : mapHandoffAction({ focus: MAP_FOCUS.GALAXY, title: 'Open the chart',
+            body: 'Plot a route to a station board and review the work posted there.',
+            source: 'missionLog-empty' });
+      if (chartAction) {
+        const btns = el('div', 'sf-mlog-btns');
+        btns.innerHTML =
+          '<ul class="k-words k-words--row" aria-label="Mission actions">' +
+            '<li><button class="k-word k-word--emph sf-mlog-btn-map" type="button" data-act="openMap"'
+            + mapActionButtonAttrs(chartAction, nextStep ? nextStep.mission.id : '')
+            + ' aria-label="' + escapeHtml(chartAction.title) + '">' + (nextStep ? 'Open on the chart' : 'Open the chart') + '</button>' +
+            '<div class="k-word-sub">' + escapeHtml(wordText(chartAction.label)) + '</div></li>' +
+          '</ul>';
+        empty.appendChild(btns);
+      }
       const route = el('div', 'ml-route-host');
       route.innerHTML = emptyRouteBandHtml(state);
       empty.appendChild(route);
@@ -3301,7 +3336,9 @@ export const missionLogScreen = {
     // Words: Track/Tracked (aria-pressed), the chart handoff, Abandon (confirm kept). Track is the
     // screen's one primary while the focused mission is not yet tracked.
     const openingMap = openingRecoveryMapAction(state, m);
-    const mapAction = openingMap || missionMapAction(state, m, isTracked);
+    // An untracked contract keeps its chart verb: missionMapAction gates on tracking (its
+    // waypoint route), so the fallback opens the route from the contract's own destination.
+    const mapAction = openingMap || chartActionForNextStep(state, m);
     const btns = el('div', 'sf-mlog-btns');
     btns.innerHTML =
       '<ul class="k-words k-words--row" aria-label="Mission actions">' +

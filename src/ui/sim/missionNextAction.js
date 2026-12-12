@@ -25,6 +25,7 @@ import {
 } from '../../systems/missions.js';
 import { authoredTenderHaul } from '../../missions/tenderHaul.js';
 import { isReportInRestitution } from '../../missions/restitutionReadout.js';
+import { activeJobs, nextJob } from '../trackedJob.js';
 
 const CARRY_TYPES = new Set(['cargo_delivery', 'salvage_retrieval']);
 // Types whose record names a destination the pilot travels to and closes out at.
@@ -38,23 +39,17 @@ function cleanInt(value) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+/**
+ * Live jobs through the one reader (trackedJob.js): status 'active' or unset — an installed
+ * 47-A counts as the player's job here exactly as it does on the pause brief and Jobs door.
+ */
 export function activeMissions(state) {
-  const active = state && state.missions && Array.isArray(state.missions.active)
-    ? state.missions.active
-    : [];
-  return active.filter((m) => m && m.status === 'active');
+  return activeJobs(state);
 }
 
-/** The tracked mission when it is still active, else the first active one, else null. */
+/** The tracked mission when it is still live, else the first live one, else null. */
 export function trackedMission(state) {
-  const active = activeMissions(state);
-  if (!active.length) return null;
-  const trackedId = state && state.ui && state.ui.trackedMissionId;
-  if (trackedId != null) {
-    const tracked = active.find((m) => m.id === trackedId);
-    if (tracked) return tracked;
-  }
-  return active[0];
+  return nextJob(state);
 }
 
 function readEntity(state, id) {
@@ -195,7 +190,9 @@ function progressRow(mission) {
  * failure), and `clock` carries the deadline risk on every row.
  */
 export function missionNextActionRow(state, mission) {
-  if (!mission || mission.status !== 'active') return null;
+  // Same live rule as trackedJob's reader: 'active' or unset. A settled record (failed,
+  // completed, abandoned) derives nothing — there is no next action to point at.
+  if (!mission || !(mission.status == null || mission.status === 'active')) return null;
   const type = typeof mission.type === 'string' ? mission.type : null;
   const row = {
     missionId: mission.id != null ? String(mission.id) : null,
@@ -373,4 +370,17 @@ export function missionNextActionRow(state, mission) {
 export function nextMissionAction(state) {
   const mission = trackedMission(state);
   return mission ? missionNextActionRow(state, mission) : null;
+}
+
+/**
+ * emptyLogNextStep(state) -> { mission, row } | null
+ * The projection behind the mission log's empty state: the next job (tracked, else first
+ * live) and its derivation row. Null when no live job projects a next step — the log then
+ * shows its return-to-chart line instead. Data only; wording stays with missionLog.
+ */
+export function emptyLogNextStep(state) {
+  const mission = nextJob(state);
+  if (!mission) return null;
+  const row = missionNextActionRow(state, mission);
+  return row ? { mission, row } : null;
 }

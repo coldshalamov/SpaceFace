@@ -27,6 +27,8 @@ import { resolveDockDeny } from '../core/dockAccess.js';
 export { resolveDockDeny } from '../core/dockAccess.js';
 import { mountDataState, settleDataState } from './uiPrimitives.js';
 import { MAP_FOCUS, openGalaxyMap } from './mapAuthority.js';
+import { FACTION_BY_ID } from '../data/factions.js';
+import { stationGrudgeOwedCr } from '../economy/stationConditions.js';
 
 const DEBOUNCE_S = 2;        // same station inside this simTime window = one attempt
 const BANNER_TTL_MS = 8000; // long enough to read the fault and take the verb, short enough to leave flight alone
@@ -38,6 +40,35 @@ const DENY_CODES = Object.freeze({
   quarantine: 'QUARANTINE_SEAL',
   hostile_rep: 'DOCKING_CLEARANCE_REVOKED',
 });
+
+// Only show terms the berth actually enforces.
+export function dockDenyRemedyLine(state, deny) {
+  if (!deny) return null;
+  const field = typeof deny.remedy === 'string' ? deny.remedy.replace(/\s+/g, ' ').trim() : '';
+  if (field) return field;
+  switch (deny.reason) {
+    case 'grudge': {
+      const owed = stationGrudgeOwedCr(state, deny.stationId);
+      return owed > 0 ? `Settle the remaining ${owed} cr on your slam note.` : null;
+    }
+    case 'hostile_rep': {
+      const floor = deny.minRep;
+      if (!Number.isFinite(floor)) return null;
+      const meta = deny.factionId && FACTION_BY_ID.get(deny.factionId);
+      const name = (meta && meta.name) || deny.factionId || 'their';
+      const rep = deny.factionId && state && state.factions && state.factions[deny.factionId]
+        ? state.factions[deny.factionId].rep : undefined;
+      const at = Number.isFinite(rep) ? ` (you are at ${rep})` : '';
+      return `Raise ${name} standing to ${floor}${at}.`;
+    }
+    case 'military_only': return 'Military clearance required.';
+    case 'private': return 'Private berth. Choose a public station.';
+    case 'quarantine': return 'Wait for the quarantine seal to lift.';
+    case 'under_construction': return 'Wait for commissioning to finish.';
+    case 'abandoned': return 'No dock crew. Plot another berth.';
+    default: return null;
+  }
+}
 
 // ── registry SYSTEMS-only entry (no update; event-driven) ──────────────────────────────────────
 
@@ -74,10 +105,13 @@ export const dockDenyBanner = {
     this._last = { stationId: deny.stationId, t: now };
 
     // Scan-result line: silent card text on additive UI state + the additive bus seam.
+    // The remedy rides both so the banner and any listener read the same guidance; the voice
+    // line below stays the bare refusal (one voice per attempt, never doubled).
+    const remedy = dockDenyRemedyLine(state, deny);
     if (!state.ui || typeof state.ui !== 'object') state.ui = {};
-    state.ui.dockDeny = { stationId: deny.stationId, label: deny.label, reason: deny.reason, text: deny.text, t: now };
+    state.ui.dockDeny = { stationId: deny.stationId, label: deny.label, reason: deny.reason, text: deny.text, remedy, t: now };
     if (this._bus && this._bus.emit) {
-      this._bus.emit('dock:denied', { stationId: deny.stationId, reason: deny.reason, text: deny.text });
+      this._bus.emit('dock:denied', { stationId: deny.stationId, reason: deny.reason, text: deny.text, remedy });
     }
 
     // ONE comm-denial voice line per attempt — through the arbiter, never a raw toast.
@@ -86,14 +120,14 @@ export const dockDenyBanner = {
       helpers.voice.say({ channel: 'comms', text: deny.text, kind: 'dockDeny', factionId: deny.factionId });
     }
 
-    this._render(deny);
+    this._render(deny, remedy);
   },
 
   // ── DOM scan line (cosmetic; fully guarded; never blocks flight) ─────────────────────────────
   // G16-02: the banner goes through the Stage's banner slot — the shared .dp-glass frame and
   // the alerts lane replace this module's own mount point and z-index. A host with no live
   // Stage keeps the legacy #hud seat (styles/ui.css scopes its placement to `#hud >`).
-  _render(deny) {
+  _render(deny, remedy = null) {
     if (typeof document === 'undefined') return;
     this._hide();
 
@@ -104,6 +138,9 @@ export const dockDenyBanner = {
       code: DENY_CODES[deny.reason] || 'CLEARANCE_DENIED',
       headline: 'You cannot dock at ' + deny.label + '.',
       fills: deny.text,
+      // The shared frame's detail slot carries the remedy as its own line under the refusal;
+      // omitted entirely when no condition can be named from live state.
+      detail: remedy || undefined,
       compact: true,
       verb: {
         label: 'Plot another berth',

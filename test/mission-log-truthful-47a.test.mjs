@@ -47,7 +47,7 @@ function fixture() {
   return { state, bus, owner };
 }
 
-function fixtureWithSampleRock() {
+function fixtureWithSampleRock(withBody = false) {
   const state = createGameState(4242);
   // Isolate mission-owner navigation from the staged opening tutorial's temporary pin.
   state.settings.gameplay.tutorialHints = false;
@@ -61,7 +61,15 @@ function fixtureWithSampleRock() {
   state.entityList.push(rock);
   const bus = createBus();
   const owner = Object.create(missions);
-  owner.init({ state, bus, helpers: {}, registry: { get: () => null } });
+  const helpers = withBody ? {
+    spawnEntity(spec) {
+      const body = { ...spec, id: 1000 + state.entityList.length, alive: true };
+      state.entities.set(body.id, body);
+      state.entityList.push(body);
+      return body;
+    },
+  } : {};
+  owner.init({ state, bus, helpers, registry: { get: () => null } });
   owner._installContract47aColdStart();
   return { state, bus, owner, rock, mission: mission47a(state) };
 }
@@ -151,8 +159,8 @@ test('the command brief and next step describe the sample job, not freight boile
   const brief = missionCommandBrief(m, state);
   assert.match(brief.what, /Helios Station/);
   assert.match(brief.where, /Helios Station/);
-  assert.match(brief.how, /fetch the 47-A sample/i);
-  assert.match(brief.how, /marked wreck/i);
+  assert.match(brief.how, /latch the marked/i);
+  assert.match(brief.how, /47-A sample/i);
   assert.doesNotMatch(brief.how, /hand over the cargo/i, '47-A is a recovery, not a freight handoff');
   assert.match(brief.why, /sealed sample/);
   assert.match(brief.why, /REF 44-C/);
@@ -185,7 +193,7 @@ test('recommended actions put the tracked contract first with truthful brief fie
 });
 
 test('B0 brief follows the actual sample site, then the real recovery owner handoff', () => {
-  const { state, owner, rock, mission } = fixtureWithSampleRock();
+  const { state, bus, owner, mission } = fixtureWithSampleRock(true);
   assert.ok(mission, 'the actual cold-start installer supplies B0');
   assert.equal(mission.storyTag, TAG);
   assert.equal(mission.type, 'salvage_retrieval');
@@ -193,13 +201,13 @@ test('B0 brief follows the actual sample site, then the real recovery owner hand
   assert.equal(mission.params.sampleRecovered, false);
   const source = owner._resolveContract47aSampleSource(mission);
   assert.ok(source, 'the owner resolves the installed recovery source');
-  assert.equal(source.id, rock.id, 'the authored source is the actual marked rock');
+  assert.equal(source.data.contract47aSample, true, 'the owner spawns a towable sample at the rock');
 
   const before = missionCommandBrief(mission, state);
   assert.match(before.what, /Bring the 47-A sample/i);
   assert.match(before.where, /^(47-A sample|The marked rock)/);
   assert.match(before.where, /Helios Prime/);
-  assert.match(before.how, /fetch the 47-A sample from the marked wreck/i);
+  assert.match(before.how, /latch the marked 47-A sample/i);
   assert.equal(state.nav.waypoint.missionId, mission.id);
   assert.deepEqual(state.nav.waypoint.pos, source.pos, 'owner waypoint is the real marked source fix');
   const beforeMap = missionMapAction(state, mission, true);
@@ -228,19 +236,21 @@ test('B0 brief follows the actual sample site, then the real recovery owner hand
   const explicitBerth = resolveMapOpenTarget(state, { ...normalizedBeforeMap, stationId: mission.destStationId });
   assert.equal(explicitBerth.kind, 'station', 'an explicit station request remains authoritative');
 
-  // Use the real mining-yield mission owner at the marked rock; do not stamp recovery by hand.
+  // Ordinary ore cannot fulfil a physical tow. Exercise both live mission listeners.
   const creditsBefore = state.player.credits;
   const beatBefore = state.story.beatIndex;
   const completedStepsBefore = [ ...(state.story.campaign47a?.stepProgress?.['0']?.completed || []) ];
-  owner._onMiningYield({
+  bus.emit('mining:yield', {
     commodityId: 'cmdty_ore_iron',
     qty: 1,
     minerId: state.playerId,
     pos: { x: source.pos.x, z: source.pos.z },
   });
 
+  assert.equal(mission.params.sampleRecovered, false);
+  bus.emit('tether:latched', { sourceId: state.playerId, targetId: source.id });
   assert.equal(mission.params.sampleRecovered, true);
-  assert.equal(state.player.cargo.items[mission.params.cmdtyId], 1);
+  assert.equal(state.player.cargo.items[mission.params.cmdtyId] || 0, 0);
   assert.equal(mission.status, 'active', 'sample recovery is not mission delivery');
   assert.equal(state.player.credits, creditsBefore, 'sample recovery issues no additional credit');
   assert.equal(state.story.beatIndex, beatBefore, 'sample recovery alone does not advance the campaign beat');
@@ -252,7 +262,7 @@ test('B0 brief follows the actual sample site, then the real recovery owner hand
   const after = missionCommandBrief(mission, state);
   assert.match(after.what, /Bring the 47-A sample/i);
   assert.equal(after.where, 'Helios Station (Helios Prime)');
-  assert.match(after.how, /carry the 47-A sample to Helios Station/i);
+  assert.match(after.how, /tow the 47-A sample to Helios Station/i);
   const afterMap = missionMapAction(state, mission, true);
   assert.equal(afterMap.stationId, mission.destStationId, 'recovery restores the explicit Helios selection');
   assert.ok(afterMap.selectionTarget == null, 'post-recovery destination is not a positional objective');

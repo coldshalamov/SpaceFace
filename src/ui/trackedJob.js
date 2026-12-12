@@ -19,3 +19,14 @@ export function trackedJob(state) {
   if (!id) return null;
   return activeJobs(state).find((m) => missionKey(m) === id) || null;
 }
+
+/**
+ * The one job a surface may point at when nothing is pinned: the tracked job, else the first
+ * live job, else null. The mission log's empty state and the next-action derivation both read
+ * this, so an untracked installed job (47-A on a fresh save) still names the next step.
+ */
+export function nextJob(state) {
+  const jobs = activeJobs(state);
+  const pinned = state?.ui?.trackedMissionId;
+  return (pinned != null && jobs.find(m => missionKey(m) === pinned)) || jobs[0] || null;
+}
