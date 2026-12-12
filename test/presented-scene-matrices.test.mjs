@@ -1,7 +1,43 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { createInstanceLayer } from '../src/render/instanceLayer/instanceLayer.js';
 import { updatePresentedSceneMatrices } from '../src/render/presentedSceneMatrices.js';
+
+test('a live instance layer updates through its buffers until a moving attachment is added', () => {
+  const world = scene();
+  const layer = createInstanceLayer();
+  const geo = new THREE.BoxGeometry(), material = new THREE.MeshBasicMaterial();
+  layer.registerArchetype('hauler', [{ geometry: geo, material }], { budget: 4 });
+  world.add(layer.root);
+  updatePresentedSceneMatrices(world);
+  layer.freeze();
+  const [mesh] = layer.meshes();
+  const native = mesh.updateMatrixWorld.bind(mesh);
+  let visits = 0;
+  mesh.updateMatrixWorld = (force) => { visits++; native(force); };
+  for (let n = 1; n <= 60; n++) {
+    layer.setMember(1, 'hauler', new THREE.Matrix4().makeTranslation(n, 0, 0));
+    layer.commit();
+    updatePresentedSceneMatrices(world);
+  }
+  assert.equal(visits, 0);
+  const pose = new THREE.Matrix4();
+  mesh.getMatrixAt(0, pose);
+  assert.equal(pose.elements[12], 60);
+
+  const socket = new THREE.Object3D();
+  mesh.add(socket);
+  socket.position.x = 14;
+  updatePresentedSceneMatrices(world);
+  assert.equal(socket.matrixWorld.elements[12], 14);
+  world.remove(layer.root);
+  updatePresentedSceneMatrices(world);
+  assert.equal(visits, 1);
+  layer.dispose();
+  geo.dispose();
+  material.dispose();
+});
 
 function scene() {
   const root = new THREE.Scene();

@@ -14,10 +14,49 @@ function watchTargetPath(node) {
   node.addEventListener('removed', invalidateLightRoots);
 }
 
-// The renderer owns an identity, non-composing scene root. An invisible branch
-// has no color or shadow submission, including staging/prewarm roots that never
-// entered entity culling. Explicit world queries own their normal Three refresh.
-// Keep hidden roots dirty so re-entry refreshes even a mount-frozen subtree.
+// Register the roots at mount time. World-space instance buffers supply their
+// own transforms, so moving a thousand instances never moves their carrier.
+// A graft (for example an animated attachment) puts a carrier back on the list.
+const rosters = new WeakMap();
+function onGraft({ target, child }) {
+  if (target.userData.worldInstanceLayer && child?.userData.instanceLayerKey != null
+      && child.matrixAutoUpdate === false && child.children.length === 0) {
+    child.updateMatrixWorld(true);
+    child.addEventListener('childadded', onGraft);
+    return;
+  }
+  const root = target.parent?.userData?.worldInstanceLayer ? target.parent : target;
+  const roster = rosters.get(root.parent);
+  if (!roster?.fixed.delete(root)) return;
+  root.removeEventListener('childadded', onGraft);
+  roster.moving.add(root);
+}
+function mount(roster, root) {
+  if (root.isLight) roster.lights.add(root);
+  const data = root.userData;
+  const carrier = root.matrixAutoUpdate === false && (
+    (root.isInstancedMesh && !root.children.length && (data.spacefaceInstancePool || data.asteroidInstancePool))
+    || (data.worldInstanceLayer && root.children.every(c => c.userData.instanceLayerKey != null
+      && c.matrixAutoUpdate === false && c.children.length === 0)));
+  if (!carrier) { roster.moving.add(root); return; }
+  roster.fixed.add(root);
+  root.updateMatrixWorld(true);
+  root.addEventListener('childadded', onGraft);
+  for (const child of root.children) child.addEventListener('childadded', onGraft);
+}
+function createRoster(scene) {
+  const roster = { moving: new Set(), lights: new Set(), fixed: new Set() };
+  rosters.set(scene, roster);
+  for (const root of scene.children) mount(roster, root);
+  scene.addEventListener('childadded', ({ child }) => mount(roster, child));
+  scene.addEventListener('childremoved', ({ child }) => {
+    roster.lights.delete(child);
+    roster.moving.delete(child);
+    if (roster.fixed.delete(child)) child.removeEventListener('childadded', onGraft);
+  });
+  return roster;
+}
+
 export function updatePresentedSceneMatrices(scene) {
   if (!scene || typeof scene.updateMatrixWorld !== 'function') return;
   if (scene.isScene !== true || scene.parent !== null
@@ -30,15 +69,11 @@ export function updatePresentedSceneMatrices(scene) {
   // a dirty root propagates force without recomputing that externally held matrix.
   const force = scene.matrixWorldNeedsUpdate === true;
   scene.matrixWorldNeedsUpdate = false;
-  const children = scene.children;
-  for (let i = 0; i < children.length; i++) {
-    const child = children[i];
-    // Auxiliary camera/light/bone transforms may have consumers outside their
-    // own visible subtree. Ordinary hidden branches are presentation-only here.
+  const roster = rosters.get(scene) || createRoster(scene);
+  if (force) for (const root of roster.fixed) root.updateMatrixWorld(true);
+  for (const child of roster.moving) {
     if (child.visible === false && !child.isCamera && !child.isLight && !child.isBone) {
-      const staticInstanceChunk = child.userData?.spacefaceInstancePool === true
-        && child.matrixAutoUpdate === false && child.children.length === 0;
-      if (!staticInstanceChunk) child.matrixWorldNeedsUpdate = true;
+      child.matrixWorldNeedsUpdate = true;
       continue;
     }
     // Let the installed Three implementation own its static-subtree rules:
@@ -53,9 +88,8 @@ export function updatePresentedSceneMatrices(scene) {
   // The ancestor walk that finds the scene-child root is memoized per light:
   // validated by target/scene identity, the cached root's parent, the target's
   // immediate parent and the ancestry generation, all O(1).
-  for (let i = 0; i < children.length; i++) {
-    const light = children[i];
-    if (!light.isLight || light.visible === false || !light.target) continue;
+  for (const light of roster.lights) {
+    if (light.visible === false || !light.target) continue;
     const target = light.target;
     let memo = lightTargetRoots.get(light);
     let root;

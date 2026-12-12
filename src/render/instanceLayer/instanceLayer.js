@@ -137,6 +137,9 @@ export class InstanceLayer {
     this.options = options;
     this.root = new THREE.Group();
     this.root.name = 'InstanceLayer';
+    // Per-instance transforms are world-space. The mount never drives them.
+    this.root.matrixAutoUpdate = false;
+    this.root.userData.worldInstanceLayer = true;
     this.archetypes = new Map();
     this.keys = new Map();
     this.keyList = [];
@@ -1859,6 +1862,7 @@ function ensureCapacity(pool, bucket, required, rebuild = false) {
   installPlowRimMaterial(bucket.material);
   mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count * 3).fill(1), 3);
   mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  mesh.matrixAutoUpdate = false;
   mesh.userData.asteroidInstancePool = true;
   if (bucket.castShadow !== false) mesh.userData.sfPoolCastAuthored = true;
   if (isVariantBucket) mesh.userData.asteroidInstanceVariant = bucket.variant;
