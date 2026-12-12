@@ -38,8 +38,9 @@ import {
 import { packArchetypeFor, PACK_FIRE_PHASE_BY_DOCTRINE, PACK_TELL_FLOOR_TICKS } from '../../data/aiBehaviours.js';
 import { applyAIFiringIntent, clearAIFiringIntent } from '../../systems/aiFireIntent.js';
 import { playerFixFor, AWARENESS_SEARCH_S } from '../playerAwareness.js';
+import { cloakRuntimeFor } from '../../systems/cloak.js';
 import { authorizeAIEngagement } from '../engagementAuthority.js';
-import { effectiveActivityForAI, normalizeRoe, RulesOfEngagement } from '../doctrine.js';
+import { authoritativeAssignmentTargetId, effectiveActivityForAI, normalizeRoe, RulesOfEngagement } from '../doctrine.js';
 import { shovePanicLive } from '../shovePanic.js';
 import { isTumbling } from '../../combat/tumbleStatus.js';
 import { isCounterplayOwned } from '../counterplay/live.js';
@@ -93,24 +94,32 @@ function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 /** Is this live hull one the core brain should own? Pure; the caller supplies the state. */
 export function isCorePackCandidate(entity, state) {
+  return !!packRole(entity, state);
+}
+
+function packRole(entity, state) {
   if (!entity || entity.alive === false || entity.type !== 'ship' || entity.id === state.playerId) return false;
   const data = entity.data;
   if (!data || data.runCohort !== 'survival') return false;
   const ai = data.ai;
   if (!ai) return false;
-  if (!packArchetypeFor(data.lootTableId || data.enemyTypeId)) return false;
+  // A named fortification or escort assignment owns the goal. The tactical
+  // planner already sees objective contacts and verifies the assigned target.
+  const target = authoritativeAssignmentTargetId(ai.activity);
+  if (target != null && target !== state.playerId) return false;
   // The Choir's singer runs the warden guard link through the tactical stack; the core brain
   // must not also drive it, or the shared pass would overwrite the singer's held screen.
   if (data.swarmChoirSinger === true) return false;
   if (data.boss != null || data.runRole === 'elite' || data.nemesis || data.missionTag) return false;
   if (isCounterplayOwned(entity, state)) return false;
-  return true;
+  return packArchetypeFor(data.lootTableId || data.enemyTypeId);
 }
 
 function newRecord(entity, arch, tick, seed) {
   const id = entity.id;
   return {
     entity,
+    generation: entity.occupantGeneration,
     arch,
     id,
     hash: hashUnit(seed, id, 'pack'),
@@ -132,6 +141,7 @@ function newRecord(entity, arch, tick, seed) {
     reqKind: ManeuverKind.INTERCEPT,
     // hazard cache: x, z, r per slot
     hz: new Float32Array(HAZARD_SLOTS * 3), hzCount: 0, hzTick: -1000,
+    hzBodies: new Array(HAZARD_SLOTS),
     // dodge
     dodgeUntil: 0, dodgeArmTick: -1, dodgeCooldownUntil: 0, dodgeX: 0, dodgeZ: 0,
     fireCheckedTick: -1,
@@ -150,6 +160,8 @@ export class AICoreBrain {
     this.seed = (Number(seed) >>> 0) || 1;
     this.records = new Map();
     this.units = [];
+    this.stackShips = [];
+    this.hazardSlot = 0;
     this.cap = 0;
     this._grow(64);
     this.shipGrid = createCsrGrid({ cellSize: GRID_CELL, capacity: 64 });
@@ -174,13 +186,14 @@ export class AICoreBrain {
     this.vx = keep(this.vx, Float32Array); this.vz = keep(this.vz, Float32Array);
     this.rad = keep(this.rad, Float32Array);
     this.neighborScratch = keep(this.neighborScratch, Int32Array);
-    this.flightOf = keep(this.flightOf, Int32Array);
     this.cap = cap;
   }
 
   reset() {
     this.records.clear();
     this.units.length = 0;
+    this.stackShips.length = 0;
+    this.hazardSlot = 0;
     this.flightKeys.clear();
   }
 
@@ -206,45 +219,43 @@ export class AICoreBrain {
     const playerLive = !!(player && player.alive !== false && player.pos);
     const units = this.units;
     units.length = 0;
-    // ---- membership (stable id order) -------------------------------------------------------
+    // Keep all ships in the grid. Only non-pack actors need the squad and
+    // cohort passes, so collect that view while assigning the grid index.
+    const peers = this.stackShips;
+    peers.length = 0;
+    let sorted = true, anyDodger = false;
     for (let i = 0; i < ships.length; i++) {
       const e = ships[i];
-      if (!isCorePackCandidate(e, state)) continue;
+      const arch = packRole(e, state);
+      if (!arch) { peers.push(e); continue; }
       let rec = this.records.get(e.id);
-      const arch = packArchetypeFor(e.data.lootTableId || e.data.enemyTypeId);
-      if (!rec || rec.entity !== e) {
+      if (!rec || rec.entity !== e || rec.generation !== e.occupantGeneration || rec.arch !== arch) {
         rec = newRecord(e, arch, tick, this.seed);
+        rec.nextHazard = tick + 1 + this.hazardSlot;
+        this.hazardSlot = (this.hazardSlot + 1) % HAZARD_REFRESH_TICKS;
         this.records.set(e.id, rec);
         this._adopt(e, arch);
       }
       rec.seen = tick;
+      rec.slotIndex = i;
+      if (units.length && units[units.length - 1].id > rec.id) sorted = false;
+      if (arch.dodgeTier !== 'fodder' && arch.dodgeTier !== 'heavy' && arch.danger.body > 0) anyDodger = true;
       units.push(rec);
     }
     if (this.records.size !== units.length) {
       for (const [id, rec] of this.records) if (rec.seen !== tick) this._release(id, rec);
     }
-    if (!units.length) { this.lastStats.units = 0; return 0; }
-    units.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    if (!units.length) {
+      this.lastStats.units = this.lastStats.thinks = this.lastStats.hazardQueries = 0;
+      return 0;
+    }
     this.ctx = ctx;
     this.ships = ships;
-
-    // ---- shared snapshot: every ship into one grid --------------------------------------------
-    const n = ships.length;
-    if (n > this.cap) this._grow(n);
-    let anyDodger = false;
-    for (let i = 0; i < n; i++) {
-      const e = ships[i];
-      const ok = e && e.alive !== false && e.pos;
-      this.px[i] = ok ? e.pos.x : 1e9; this.pz[i] = ok ? e.pos.z : 1e9;
-      this.vx[i] = ok && e.vel ? e.vel.x : 0; this.vz[i] = ok && e.vel ? e.vel.z : 0;
-      this.rad[i] = ok ? finite(e.radius, 12) : 0;
-    }
-    this.shipGrid.build(this.px, this.pz, n);
-    // flights: one centroid / flow row per wing id
-    this._buildFlights(ships, n);
-    for (const rec of units) if (rec.arch.dodgeTier !== 'fodder') { anyDodger = true; break; }
+    this._snapshot(ships, units);
+    if (!sorted) units.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     this._collectBodies(state, anyDodger);
 
+    this.trackObservers = !!state.aiAwareness || cloakRuntimeFor(state, player)?.active === true;
     const px = playerLive ? player.pos.x : 0;
     const pz = playerLive ? player.pos.z : 0;
     const pvx = playerLive && player.vel ? player.vel.x : 0;
@@ -258,8 +269,10 @@ export class AICoreBrain {
       const d2 = dx * dx + dz * dz;
       const period = !playerLive ? 6 : d2 < NEAR_WU * NEAR_WU ? 1 : d2 < MID_WU * MID_WU ? 2 : 6;
       const decide = period === 1 || ((tick + Math.floor(rec.hash * period)) % period) === 0 || rec.req == null;
-      // Adoption ticks differ, so the 6-tick refresh is naturally staggered across the pack.
-      if (decide && (rec.hzTick < 0 || tick - rec.hzTick >= HAZARD_REFRESH_TICKS)) {
+      // A wave often enters on one tick. Sense immediately, then spread its
+      // solid shortlist refresh across stable admission slots. Steering never waits.
+      if (decide && (rec.hzTick < 0 || tick >= rec.nextHazard)) {
+        if (rec.hzTick >= 0) rec.nextHazard = tick + HAZARD_REFRESH_TICKS;
         this._refreshHazards(state, rec, tick);
         hazardQueries++;
       }
@@ -289,44 +302,52 @@ export class AICoreBrain {
   _release(id, rec) {
     this.records.delete(id);
     const ai = rec.entity && rec.entity.data && rec.entity.data.ai;
-    if (ai && rec.entity.alive !== false) delete ai.coreOwned;
+    if (ai && rec.entity.alive !== false) {
+      delete ai.coreOwned;
+      this._holdFire(rec.entity);
+    }
   }
 
-  _buildFlights(ships, n) {
+  _snapshot(ships, units) {
+    const n = ships.length;
+    if (n > this.cap) this._grow(n);
     const keys = this.flightKeys;
     keys.clear();
-    let count = 0;
-    const sum = this.flightSum;
+    let count = 0, row = 0;
+    // Accumulate flight sums alongside the grid before sorting decisions by id.
     for (let i = 0; i < n; i++) {
       const e = ships[i];
-      const wing = e && e.alive !== false && e.data && e.data.ai && e.data.ai.coreOwned === true
-        ? (e.data.ai.wingId || e.data.ai.squadId || null) : null;
-      if (wing == null) { this.flightOf[i] = -1; continue; }
+      const ok = e && e.alive !== false && e.pos;
+      this.px[i] = ok ? e.pos.x : 1e9; this.pz[i] = ok ? e.pos.z : 1e9;
+      this.vx[i] = ok && e.vel ? e.vel.x : 0; this.vz[i] = ok && e.vel ? e.vel.z : 0;
+      this.rad[i] = ok ? finite(e.radius, 12) : 0;
+      if (row === units.length || units[row].slotIndex !== i) continue;
+      const rec = units[row++];
+      const ai = e.data.ai;
+      const wing = ai.wingId || ai.squadId || null;
+      if (wing == null) { rec.flight = -1; continue; }
       let f = keys.get(wing);
       if (f === undefined) {
         f = count++;
         keys.set(wing, f);
-        if (f * 5 + 5 > sum.length) {
-          const next = new Float64Array(sum.length * 2); next.set(sum); this.flightSum = next;
+        if (f * 5 + 5 > this.flightSum.length) {
+          const next = new Float64Array(this.flightSum.length * 2);
+          next.set(this.flightSum);
+          this.flightSum = next;
         }
-        const s = this.flightSum; s[f * 5] = 0; s[f * 5 + 1] = 0; s[f * 5 + 2] = 0; s[f * 5 + 3] = 0; s[f * 5 + 4] = 0;
+        this.flightSum.fill(0, f * 5, f * 5 + 5);
       }
-      this.flightOf[i] = f;
+      rec.flight = f;
       const s = this.flightSum;
       s[f * 5] += this.px[i]; s[f * 5 + 1] += this.pz[i];
       s[f * 5 + 2] += this.vx[i]; s[f * 5 + 3] += this.vz[i]; s[f * 5 + 4] += 1;
     }
+    this.shipGrid.build(this.px, this.pz, n);
     this.flightCount = count;
     const s = this.flightSum;
     for (let f = 0; f < count; f++) {
       const k = s[f * 5 + 4] || 1;
       s[f * 5] /= k; s[f * 5 + 1] /= k; s[f * 5 + 2] /= k; s[f * 5 + 3] /= k;
-    }
-    // Index each record's flight for O(1) reads in _think.
-    for (let i = 0; i < n; i++) {
-      const e = ships[i];
-      const rec = e && this.records.get(e.id);
-      if (rec && rec.entity === e) { rec.flight = this.flightOf[i]; rec.slotIndex = i; }
     }
   }
 
@@ -361,6 +382,7 @@ export class AICoreBrain {
     hash.queryRadius(e.pos.x, e.pos.z, HAZARD_QUERY_WU, scratch);
     // keep the nearest HAZARD_SLOTS solid non-ship bodies
     const hz = rec.hz;
+    const bodies = rec.hzBodies ||= new Array(HAZARD_SLOTS);
     const gaps = gapScratch.gaps;
     let count = 0;
     let dirty = -2; // All slots on the first overflow. -1 means every gap is current.
@@ -376,7 +398,7 @@ export class AICoreBrain {
         || t === 'fx') continue;
       // A fixed level piece (a wall, a press, a rack row) is a box: steer off its nearest surface
       // point, not a disc round its corners (the disc sealed the lanes through a machine bay).
-      const box = b.data && b.data.foundryHallBox;
+      const box = b.data && (b.data.foundryHallBox || b.data.levelSolidBox);
       let cx = b.pos.x; let cz = b.pos.z;
       let r;
       if (box) {
@@ -390,6 +412,7 @@ export class AICoreBrain {
       const dx = cx - e.pos.x; const dz = cz - e.pos.z;
       const gap = Math.sqrt(dx * dx + dz * dz) - r;
       if (count < HAZARD_SLOTS) {
+        bodies[count] = b;
         hz[count * 3] = cx; hz[count * 3 + 1] = cz; hz[count * 3 + 2] = r;
         count++;
       } else {
@@ -417,11 +440,13 @@ export class AICoreBrain {
           dirty = -1;
         }
         if (worstGap > gap) {
+          bodies[worst] = b;
           hz[worst * 3] = cx; hz[worst * 3 + 1] = cz; hz[worst * 3 + 2] = r;
           dirty = worst;
         }
       }
     }
+    bodies.length = count;
     rec.hzCount = count;
     scratch.length = 0;
   }
@@ -456,14 +481,16 @@ export class AICoreBrain {
 
     // What this hull knows: the live player, or — while the player is cloaked beyond this
     // hull's sight — the last known position (src/ai/playerAwareness.js, the one shared rule).
-    const fix = playerFixFor(state, e, this._fix || (this._fix = {}));
-    const searching = !fix.seen;
-    px = fix.x; pz = fix.z; pvx = fix.vx; pvz = fix.vz;
+    // Only a cloak can give two observers different fixes. Otherwise the
+    // shared position and drift are already authoritative.
+    const fix = this.trackObservers ? playerFixFor(state, e, this._fix || (this._fix = {})) : null;
+    const searching = !!fix && !fix.seen;
+    if (fix) { px = fix.x; pz = fix.z; pvx = fix.vx; pvz = fix.vz; }
     if (searching !== (rec.searching === true)) {
       rec.searching = searching;
       if (ctx.bus && typeof ctx.bus.emit === 'function') {
         ctx.bus.emit(searching ? 'ai:targetLost' : 'ai:targetReacquired', {
-          entityId: rec.id, targetId: player.id, x: fix.x, z: fix.z, tick });
+          entityId: rec.id, targetId: player.id, x: px, z: pz, tick });
       }
     }
     if (searching && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
@@ -694,6 +721,18 @@ export class AICoreBrain {
     const sweepSpeed = Math.max(speed, Math.sqrt(evx * evx + evz * evz));
     let ttc = Infinity;
     for (let k = 0; k < rec.hzCount; k++) {
+      // Keep the bounded shortlist, not a stale solid. The gate may have
+      // opened, a press may have moved or a rock may have bounced this step.
+      if (rec.hzTick !== tick) {
+        const body = rec.hzBodies[k];
+        if (!body || body.alive === false || !body.pos || body.collides === false) {
+          rec.hzBodies[k] = null;
+          continue;
+        }
+        const box = body.data && (body.data.foundryHallBox || body.data.levelSolidBox);
+        rec.hz[k * 3] = box ? clamp(ex, body.pos.x - box.hx, body.pos.x + box.hx) : body.pos.x;
+        rec.hz[k * 3 + 1] = box ? clamp(ez, body.pos.z - box.hz, body.pos.z + box.hz) : body.pos.z;
+      }
       const hx = rec.hz[k * 3]; const hzz = rec.hz[k * 3 + 1]; const hr = rec.hz[k * 3 + 2] + radius + HAZARD_CLEARANCE;
       writeSweptCircleDanger(danger, ex, ez, hx, hzz, hr, sweepSpeed, 1.2, dh);
       const t = rayCircleTime(ex, ez, evx, evz, hx, hzz, hr);
@@ -780,6 +819,7 @@ export class AICoreBrain {
     let brakeForSurface = false;
     const governorTop = huntingApproach ? cruise * HUNT_SPEED_MULT : cruise;
     for (let k = 0; k < rec.hzCount; k++) {
+      if (!rec.hzBodies[k]) continue;
       let nx = rec.hz[k * 3] - ex; let nz = rec.hz[k * 3 + 1] - ez;
       const nd = Math.sqrt(nx * nx + nz * nz) || 1;
       nx /= nd; nz /= nd;
@@ -843,13 +883,14 @@ export class AICoreBrain {
     let written = 0;
     const player = state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null;
     const playerLive = !!(player && player.alive !== false && player.pos);
+    this.trackObservers = !!state.aiAwareness || cloakRuntimeFor(state, player)?.active === true;
     const ships = this.ships || [];
     const ctx = this.ctx || {};
     for (const rec of this.units) {
       const e = rec && rec.entity;
       if (!e || e.alive === false) continue;
       const live = state.entities && typeof state.entities.get === 'function' ? state.entities.get(e.id) : e;
-      if (live !== e) continue;
+      if (live !== e || e.occupantGeneration !== rec.generation) continue;
       if (flightBlocked && flightBlocked(e)) continue;
       if (rec.lastSteerTick !== state.tick) {
         this._think(state, ctx, rec, state.tick, playerLive ? player : null,
@@ -972,6 +1013,7 @@ export class AICoreBrain {
       writeInterest(interest, rec.dodgeX, rec.dodgeZ, 2.2, 0);
       return;
     }
+    let threatened = false;
     for (const b of this.bodies) {
       const ox = b.pos.x - ex; const oz = b.pos.z - ez;
       const rvx = b.vel.x; const rvz = b.vel.z;
@@ -986,6 +1028,7 @@ export class AICoreBrain {
       const rl = Math.sqrt(rv2);
       writeDanger(danger, -rvx / rl, -rvz / rl, 0.5, 0.5);
       if (tick < rec.dodgeCooldownUntil) continue;
+      threatened = true;
       if (rec.dodgeArmTick < 0) { rec.dodgeArmTick = tick; continue; }
       if (tick - rec.dodgeArmTick < (DODGE_WINDUP_TICKS[arch.dodgeTier] || 18)) continue;
       // Sidestep perpendicular to the body's path, away from its line.
@@ -998,7 +1041,7 @@ export class AICoreBrain {
       writeInterest(interest, sx, sz, 2.2, 0);
       return;
     }
-    rec.dodgeArmTick = -1;
+    if (!threatened) rec.dodgeArmTick = -1;
   }
 
   _motor(rec, tick, e, rot, evx, evz, vdx, vdz, face, fast, cruise, boost = false) {

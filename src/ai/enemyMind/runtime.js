@@ -78,7 +78,18 @@ export class EnemyMindRuntime {
     }
     memory.pending = memory.pending.filter((signal) => live.has(signal.key));
     deliverRadio(memory, simTime, tuning);
+    // Preserve the radio's original bounded prefix and delivery order. A pilot
+    // can only hear its own flight, so partition that prefix once per update.
+    const bySquad = new Map();
+    const end = Math.min(memory.signals.length, tuning.maxRadioReads);
+    for (let i = 0; i < end; i++) {
+      const signal = memory.signals[i];
+      let group = bySquad.get(signal.squadKey);
+      if (!group) bySquad.set(signal.squadKey, group = []);
+      group.push(signal);
+    }
     const active = [];
+    const activeKeys = new Set();
     const observations = new Map();
     const heard = new Map();
     for (const entry of entries) {
@@ -101,16 +112,17 @@ export class EnemyMindRuntime {
         memory.pilots[entry.key] = record;
       }
       active.push(record);
-      const obs = observePilot(record, entry.member, perception, directive, simTime, tick, tuning, stats);
+      activeKeys.add(record.key);
+      const obs = observePilot(record, entry.member, perception, directive, simTime, tick, tuning, stats, authority);
       observations.set(record.key, obs);
-      const peers = hearPeers(record, obs, memory.signals, simTime, tuning, stats);
+      const signals = bySquad.get(record.squadKey);
+      const peers = signals ? hearPeers(record, obs, signals, simTime, tuning, stats) : [];
       heard.set(record.key, peers);
       updateMorale(record, obs, peers, dt, record.tuning || tuning);
       record.output = null;
     }
     stats.pilots = active.length;
     // Bound dormant personality retention as well as active cognition. Active records win.
-    const activeKeys = new Set(active.map((record) => record.key));
     let retained = active.length;
     for (const key of Object.keys(memory.pilots).sort(compare)) {
       if (activeKeys.has(key)) continue;

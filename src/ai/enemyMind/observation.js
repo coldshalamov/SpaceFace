@@ -30,12 +30,15 @@ export function authorityFor(member, perception, directive) {
  * (unseen means no fire); a long-lived tail contact cannot starve behind projectile clutter.
  * Copies coordinates: live PerceptionMemory frames are mutable scratch objects.
  */
-export function observePilot(record, member, perception, directive, now, tick, tuning, stats) {
+export function observePilot(record, member, perception, directive, now, tick, tuning, stats,
+  authority = authorityFor(member, perception, directive)) {
   const self = perception.self;
-  const newFrame = perception.tick === tick && record.frameTick !== perception.tick;
-  if (newFrame) {
+  // A staggered sensor can report between mind updates. Date the first read
+  // to the actual sensor step so cached input cannot renew a firing lease.
+  if (Number.isInteger(perception.tick) && perception.tick <= tick
+    && (record.frameTick == null || perception.tick > record.frameTick)) {
     record.frameTick = perception.tick;
-    record.frameAt = now;
+    record.frameAt = now - (tick - perception.tick) / 60;
   }
   const frameFresh = record.frameAt != null && now - record.frameAt <= tuning.maxSensorAge;
   const hull = unitValue(self.hullFraction, 1);
@@ -93,7 +96,6 @@ export function observePilot(record, member, perception, directive, now, tick, t
   if (target) record.lastTarget = target;
   else if (record.lastTarget && (record.lastTarget.id !== targetId || now - record.lastTarget.observedAt > tuning.maxMemoryAge)) record.lastTarget = null;
   const known = target || record.lastTarget;
-  const authority = authorityFor(member, perception, directive);
   // A retreat order can carry an authored destination (custody escape point, scripted despawn
   // lane). The mind owns break/rally phasing, never the destination — the waypoint below is the
   // order's anchor, not an improvised fallback that could park inside the leash it must clear.

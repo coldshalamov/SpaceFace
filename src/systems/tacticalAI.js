@@ -461,6 +461,8 @@ export function createTacticalAISystem({
     // A zero-g level's authored hull writes the same axis-aligned footprint contract under
     // `levelSolidBox`; the steering path does not care which room produced it.
     const box = entity && entity.data && (entity.data.foundryHallBox || entity.data.levelSolidBox);
+    // False invalidates a stale contact. Null means the shape is a normal disc.
+    if (live?.entities && id != null && (!entity || entity.alive === false || entity.collides === false)) return false;
     if (!box || !entity.pos) return null;
     levelBoxScratch.x = entity.pos.x;
     levelBoxScratch.z = entity.pos.z;
@@ -915,17 +917,21 @@ export function createTacticalAISystem({
         pack.releaseAll();
       }
       if (phOn) { ph.record('tacticalAI.pack', nowNs() - phT); phT = nowNs(); }
-      markCheapCohortMembers(state, shipLikeList);
-      stampManeuverIdentities(state, shipLikeList);
+      // The pack owner has already partitioned the cast. Its actors never take
+      // squad sockets, token gates or passive cohort orders. Keep the full cast
+      // for world visibility and effects (panic, vent pressure, capital gates).
+      const stackShips = productionPortDefaults ? pack.stackShips : shipLikeList;
+      markCheapCohortMembers(state, stackShips);
+      stampManeuverIdentities(state, stackShips);
       restoreShovePanics(state, shipLikeList);
       stepVentPressRestores(state, shipLikeList);
       const liveStack = ensureStack(state);
       bindHullResolver(liveStack);
       const tick = Number.isInteger(state && state.tick) ? state.tick : liveStack.lastTick + 1;
       const dt = Number.isFinite(_dt) && _dt > 0 ? _dt : 1 / 60;
-      assignAutoSquadRecipes(state, shipLikeList, liveStack.seed);
-      stepSquadFrames(liveStack, state, tick, dt, shipLikeList);
-      stepFodderCohorts(liveStack, state, tick, dt, shipLikeList);
+      assignAutoSquadRecipes(state, stackShips, liveStack.seed);
+      stepSquadFrames(liveStack, state, tick, dt, stackShips);
+      stepFodderCohorts(liveStack, state, tick, dt, stackShips);
       if (phOn) { ph.record('tacticalAI.squads', nowNs() - phT); phT = nowNs(); }
       // The stack runs every fixed tick and each hull's full think lands on its own stagger
       // slot, so the ~10 ms all-hulls think spreads across the interval. A one-tick interval
@@ -1112,9 +1118,9 @@ export function createTacticalAISystem({
         }
         if (entity && fieldsSys && !capitalBossOrder(state, entity.id)?.suppressStockFire && nemesisFireAllowed(entity, state)) applyNpcFieldDeploy(entity, state, fieldsSys);
       }
-      driveChoreographyMembers(liveStack, state, tick, result.decisions || [], shipLikeList, dueMembers);
-      driveCohortMembers(liveStack, state, tick, shipLikeList);
-      applySquadTokenFireGate(liveStack, state, shipLikeList);
+      driveChoreographyMembers(liveStack, state, tick, result.decisions || [], stackShips, dueMembers);
+      driveCohortMembers(liveStack, state, tick, stackShips);
+      applySquadTokenFireGate(liveStack, state, stackShips);
       // Runs after the mind veto and the Nemesis denial gate: those vetoes still close fire, and a
       // score-owned capital/wing must not double-fire its authored attacks through stock intent.
       applyCapitalBossFireGate(state, shipLikeList, clearAIFiringIntent);

@@ -104,6 +104,9 @@ export class TacticalAIStack {
     // - the enemy mind caps its utility thinks at maxThinksPerUpdate per call and checks reflexes
     //   once per call.
     this.pacedPeriodTicks = Math.min(this.thinkPeriodTicks, DOCTRINE_REFRESH_TICKS);
+    // At 60 Hz the three call-paced systems still update twice in a six-tick
+    // decision window. Stagger the expensive work after the initial command.
+    this.phaseOwners = this.thinkPeriodTicks >= 6;
     // The director paces in calls (phaseTick++, cooldowns--), so it stays on the think interval
     // even when the stack is called every tick; between its updates the last result stands.
     this.lastDirectorTick = -Infinity;
@@ -130,7 +133,6 @@ export class TacticalAIStack {
     this.orderedMemberScratch = [];
     this.refreshMemberIdsScratch = [];
     this.liveSensorBatchOptions = { ephemeral: true };
-    this.sensorRefreshScratch = [];
     this.seenMemberScratch = new Set();
     this.activeMemberScratch = new Set();
     this.resultSquadsScratch = [];
@@ -188,23 +190,22 @@ export class TacticalAIStack {
       profiler.record('tacticalAI.stack.roster', nowNs() - phaseStart);
       phaseStart = nowNs();
     }
-    let liveFrames = null;
-    let batchRefresh = null;
-    if (!this.freezeResults && typeof this.ports.sensors.liveFramesFor === 'function') {
-      const refreshIds = this.refreshMemberIdsScratch;
-      refreshIds.length = 0;
-      batchRefresh = this.sensorRefreshScratch;
-      batchRefresh.length = orderedMembers.length;
-      for (let index = 0; index < orderedMembers.length; index++) {
-        const member = orderedMembers[index];
-        const refresh = !this.memberBatchEnabled || !this.perceptionCache.get(member.id)
-          || (urgentThisTick && urgentThisTick.has(member.id))
-          || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick, this.refreshPeriodTicks);
-        batchRefresh[index] = refresh;
-        if (refresh) refreshIds.push(member.id);
+    // Classify once. Both the sensor and the action selector must see a hit
+    // interrupt, including when a non-batched sensor supplies the observation.
+    const refreshIds = this.refreshMemberIdsScratch;
+    refreshIds.length = 0;
+    const dueMembers = this.lastDueMembers;
+    dueMembers.clear();
+    for (const member of orderedMembers) {
+      if (!this.memberBatchEnabled || !this.perceptionCache.has(member.id)
+        || urgentThisTick?.has(member.id)
+        || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick, this.refreshPeriodTicks)) {
+        refreshIds.push(member.id);
+        dueMembers.add(member.id);
       }
-      liveFrames = this.ports.sensors.liveFramesFor(refreshIds, tick, this.liveSensorBatchOptions);
     }
+    const liveFrames = !this.freezeResults && typeof this.ports.sensors.liveFramesFor === 'function'
+      ? this.ports.sensors.liveFramesFor(refreshIds, tick, this.liveSensorBatchOptions) : null;
     if (profiling) {
       profiler.record('tacticalAI.stack.sensorBatch', nowNs() - phaseStart);
       phaseStart = nowNs();
@@ -212,10 +213,7 @@ export class TacticalAIStack {
     for (let index = 0; index < orderedMembers.length; index++) {
       const member = orderedMembers[index];
       let perception = this.memberBatchEnabled ? this.perceptionCache.get(member.id) : null;
-      // The synchronous batch already selected this exact roster's fresh observations.
-      const refresh = batchRefresh ? batchRefresh[index] : !this.memberBatchEnabled || !perception
-        || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick, this.refreshPeriodTicks);
-      if (refresh) {
+      if (dueMembers.has(member.id)) {
         const frame = liveFrames && liveFrames.has(member.id)
           ? liveFrames.get(member.id)
           : !this.freezeResults && typeof this.ports.sensors.liveFrameFor === 'function'
@@ -236,7 +234,7 @@ export class TacticalAIStack {
     // every tick: both pace in calls, not ticks. With the legacy call cadence (one update per
     // interval) the gate is always open, so this is the same schedule in both modes. Under lean
     // the director keeps the legacy 3-tick period (pacedPeriodTicks) so its tempo holds.
-    if (this.lastDirectorResult == null || tick - this.lastDirectorTick >= this.pacedPeriodTicks) {
+    if (this.lastDirectorResult == null || this._ownerDue(tick, this.lastDirectorTick, 1)) {
       this.lastTelemetry = aggregatePerceivedTelemetry(perceptionsByEntity.values(), freeze);
       this.lastDirectorResult = this.director.update(tick, this.lastTelemetry, authoredEncounter || {});
       this.lastDirectorTick = tick;
@@ -247,18 +245,17 @@ export class TacticalAIStack {
     const decisions = this.freezeResults ? [] : this.resultDecisionsScratch;
     squads.length = 0;
     decisions.length = 0;
-    this.lastDueMembers.clear();
 
     // The commander paces in calls like the director and mind, so it advances on the think
     // interval only; on the ticks between, each squad's last record stands — the same
     // directives the legacy inter-think cadence replayed.
-    const commanderDue = tick - this.lastCommanderTick >= this.pacedPeriodTicks;
+    const commanderDue = this._ownerDue(tick, this.lastCommanderTick, 2);
     if (commanderDue) this.lastCommanderTick = tick;
     // Freeze the command/perception boundary before any pilot acts. Enemy Mind exchanges only
     // delayed self-reports; it never receives the director, action port or authoritative world.
     let preparedSquads = null;
     let mindPlans = this.lastMindPlans;
-    if (this.enemyMind && tick - this.lastMindTick >= this.pacedPeriodTicks) {
+    if (this.enemyMind && this._ownerDue(tick, this.lastMindTick, 0)) {
       preparedSquads = new Map();
       const directivesByEntity = new Map();
       for (const squadDef of roster) {
@@ -291,10 +288,7 @@ export class TacticalAIStack {
       }));
       for (const member of squadDef.members) {
         let priorDecision = this.lastDecisionByEntity.get(member.id);
-        let due = this.memberBatchEnabled
-          ? ((urgentThisTick && urgentThisTick.has(member.id))
-            || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick, this.refreshPeriodTicks))
-          : true;
+        const due = dueMembers.has(member.id);
         // Phased schedule: an off-slot member keeps its last decision — selection, doctrine and
         // squad orders wait for the member's own slot. Steering does not wait: an ordinary hull's
         // cached maneuver carries its plan's steering goal and the maneuver port's steering motor
@@ -521,6 +515,17 @@ export class TacticalAIStack {
       return pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) ? pos : null;
     }
     return null;
+  }
+
+  _ownerDue(tick, last, phase) {
+    const period = this.pacedPeriodTicks;
+    if (!this.phaseOwners || phase === 0) return tick - last >= period;
+    // Keep Enemy Mind on its original clock (the only owner that samples the
+    // run's RNG). Offset the others from that clock even if the run starts at 1.
+    if (last === -Infinity) return true;
+    const anchor = this.lastMindTick === -Infinity ? 0 : this.lastMindTick;
+    const slot = anchor + phase;
+    return Math.floor((tick - slot) / period) > Math.floor((last - slot) / period);
   }
 
   _activeDecisionMembers(orderedMembers, tick) {
@@ -836,7 +841,6 @@ const FAR_DOCTRINE_WU = 1200;
 const FAR_DOCTRINE_WU_SQ = FAR_DOCTRINE_WU * FAR_DOCTRINE_WU;
 
 function doctrineRefreshDue(member, tick, farOrigin = null, fromTick = tick, period = DOCTRINE_REFRESH_TICKS) {
-  if (!member || normalizeCombatDoctrineId(member.combatDoctrineId) == null) return false;
   const id = member.id;
   let bucket = 0;
   if (typeof id === 'number' && Number.isFinite(id)) {

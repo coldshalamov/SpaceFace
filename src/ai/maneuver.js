@@ -1865,6 +1865,9 @@ function applyObstacleAvoidance(desired, self, contacts, intent, config) {
     let cx = contact.pos.x, cz = contact.pos.z, boxRadius = -1;
     if (levelBox) {
       const box = levelBox(contact.id);
+      // A cleared repair or destroyed piece can outlive its collider in
+      // perception memory. Do not substitute the old bounding disc for it.
+      if (box === false) continue;
       if (box) {
         cx = Math.max(box.x - box.hx, Math.min(box.x + box.hx, probeX));
         cz = Math.max(box.z - box.hz, Math.min(box.z + box.hz, probeZ));

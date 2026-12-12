@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/doctrine.js';
 import { TacticalAIStack } from '../src/ai/stack.js';
+import { createEnemyMindPort } from '../src/ai/enemyMind/port.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 
 // The production stack used to run once every third tick, so all ~16 hostile hulls paid their whole
@@ -293,6 +294,42 @@ function combatAI() {
 
 test('batched perception refresh retains the same schedule and fallback observations', () => {
   assert.deepEqual(run({ batch: true }), run());
+});
+
+test('production owners spread out and a pilot reads the real off-slot sighting only once', () => {
+  const player = ship(100, 0, 0), hull = ship(31, 1, 215, combatAI());
+  const state = { simTime: 0, rng: () => 0.4 };
+  const scans = [], requests = [];
+  const member = { id: hull.id, team: hull.team, capabilities: ['drive', 'sensor', 'weapon', 'ranged'],
+    pos: hull.pos, alive: true, combatDoctrineId: 'interceptor_flyby', playerId: player.id, playerTeam: 0 };
+  const stack = new TacticalAIStack({
+    seed: 47,
+    config: { runtime: { decisionIntervalTicks: 6, memberBatchSize: 3, memberBatchSpreadTicks: 3 },
+      trace: { enabled: false }, freezeResults: false },
+    ports: {
+      roster: { listSquads: () => [{ id: 'shift', doctrine: 'patrol', members: [member] }] },
+      sensors: { frameFor(_id, tick) { scans.push(tick); return frame(hull, player, tick, true); } },
+      actions: idleActionPort(),
+      enemyMind: createEnemyMindPort({ stateProvider: () => state }),
+      maneuver: { request(intent) { requests.push(intent.tick); return true; } },
+    },
+  });
+  for (let t = 0; t <= 12; ++t) {
+    state.simTime = t / 60;
+    if (t === 10) stack.requestThink(hull.id);
+    stack.update(t);
+    if (t) {
+      const owners = [stack.lastMindTick, stack.lastDirectorTick, stack.lastCommanderTick];
+      assert.equal(owners.filter(last => last === t).length, 1);
+    }
+    if (t === 9) {
+      const [pilot] = Object.values(state.enemyMind.pilots);
+      assert.equal(pilot.frameTick, 7);
+      assert.ok(Math.abs(pilot.frameAt - 7 / 60) < 1e-9, 'the cached observation keeps its original lease');
+    }
+  }
+  assert.deepEqual(scans, [0, 1, 7, 10], 'a hit also forces a fresh scan between scheduled slots');
+  assert.equal(requests.length, 13);
 });
 
 test('phased think gates commander.update to thinkPeriodTicks while off-slot authored steering keeps re-planning', () => {
