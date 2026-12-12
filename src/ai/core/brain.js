@@ -42,7 +42,7 @@ import { packArchetypeFor, PACK_FIRE_PHASE_BY_DOCTRINE, PACK_TELL_FLOOR_TICKS } 
 import { applyAIFiringIntent, clearAIFiringIntent } from '../../systems/aiFireIntent.js';
 import { playerFixFor, AWARENESS_SEARCH_S } from '../playerAwareness.js';
 import { cloakRuntimeFor } from '../../systems/cloak.js';
-import { authorizeAIEngagement } from '../engagementAuthority.js';
+import { authorizeAIEngagement, ordinarySwarmFighter, pilotGrip, playerGripsFighter } from '../engagementAuthority.js';
 import { authoritativeAssignmentTargetId, effectiveActivityForAI, normalizeRoe, RulesOfEngagement } from '../doctrine.js';
 import { shovePanicLive } from '../shovePanic.js';
 import { isTumbling } from '../../combat/tumbleStatus.js';
@@ -97,31 +97,108 @@ function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 /** Is this live hull one the core brain should own? Pure; the caller supplies the state. */
 export function isCorePackCandidate(entity, state) {
-  return !!packRole(entity, state);
+  const d = entity?.data;
+  return packAvailable(state, entity) && !playerGripsFighter(state, entity) && !isCounterplayOwned(entity, state)
+    && !!eligibleRole(d.lootTableId || d.enemyTypeId, d.ai);
 }
 
-function packRole(entity, state) {
-  if (!entity || entity.alive === false || entity.type !== 'ship' || entity.id === state.playerId) return false;
-  const data = entity.data;
-  if (!data || data.runCohort !== 'survival') return false;
-  const ai = data.ai;
-  if (!ai) return false;
-  // A named fortification or escort assignment owns the goal. The tactical
-  // planner already sees objective contacts and verifies the assigned target.
-  const target = authoritativeAssignmentTargetId(ai.activity);
-  if (target != null && target !== state.playerId) return false;
-  // The Choir's singer runs the warden guard link through the tactical stack; the core brain
-  // must not also drive it, or the shared pass would overwrite the singer's held screen.
-  if (data.swarmChoirSinger === true) return false;
-  if (data.boss != null || data.runRole === 'elite' || data.nemesis || data.missionTag) return false;
-  if (isCounterplayOwned(entity, state)) return false;
-  const kind = data.lootTableId || data.enemyTypeId;
-  if (enemyJobFor(kind)?.brain !== 'pack') return false;
+function packAvailable(state, e) {
+  if (!ordinarySwarmFighter(state, e) || !e.data.ai || e.data.swarmChoirSinger === true) return false;
+  // The tactical planner sees the named siege or escort target.
+  const target = authoritativeAssignmentTargetId(e.data.ai.activity);
+  return target == null || target === state.playerId;
+}
+
+function eligibleRole(kind, ai) {
+  if (enemyJobFor(kind)?.brain !== 'pack') return null;
   const role = packArchetypeFor(kind);
   // Scripted wings and an alternate doctrine keep their assigned planner.
   if (role?.useDoctrine && ((ai.combatDoctrineId && ai.combatDoctrineId !== role.doctrineId)
-    || (ai.squadRecipe && !ai.autoSquadRecipe))) return false;
+    || (ai.squadRecipe && !ai.autoSquadRecipe))) return null;
   return role;
+}
+
+// One ordered partition for the live ship index. Retain eligibility, never a
+// maneuver: a different pilot, assignment or controller needs fresh orders.
+export class FighterCast {
+  constructor() {
+    this.stackShips = [];
+    this.pack = [];
+    this.counterplay = [];
+    this.visible = [];
+    this.excluded = new Set();
+    this.reset();
+  }
+
+  reset() {
+    this.rows = new WeakMap();
+    this.excluded.clear();
+    this.stackShips.length = this.pack.length = this.counterplay.length = this.visible.length = 0;
+    this.gripped = null;
+    this.tick = -1;
+  }
+
+  partition(state, ships, allowPack, allowDoctrine, transfer) {
+    this.tick = state.tick;
+    this.gripped = null;
+    this.excluded.clear();
+    this.stackShips.length = this.pack.length = this.counterplay.length = this.visible.length = 0;
+    let active = ships;
+    const grip = pilotGrip(state);
+    for (let i = 0; i < ships.length; i++) {
+      const e = ships[i];
+      const d = e?.data;
+      const ai = d?.ai;
+      const held = grip?.targetId === e?.id && playerGripsFighter(state, e, grip);
+      const controlled = !held && (d?.counterplayControllerId != null || ai?.counterplayDoctrineId != null)
+        && isCounterplayOwned(e, state);
+      let row = e && this.rows.get(e);
+      if (row || controlled || held || (allowPack && d?.runCohort === 'survival' && ai)) {
+        const kind = d?.lootTableId || d?.enemyTypeId;
+        const scripted = !!(ai?.squadRecipe && !ai.autoSquadRecipe);
+        const owner = controlled ? 'counterplay' : held ? 'grip'
+          : allowPack && packAvailable(state, e) ? 'pack' : 'stack';
+        if (!row || row.id !== e.id || row.generation !== e.occupantGeneration || row.ai !== ai
+          || row.kind !== kind || row.owner !== owner || row.scripted !== scripted
+          || row.doctrine !== ai?.combatDoctrineId || row.allowDoctrine !== allowDoctrine) {
+          const arch = owner === 'pack' ? eligibleRole(kind, ai) : null;
+          const role = arch?.useDoctrine && !allowDoctrine ? null : arch;
+          if (row && (row.owner !== owner || row.arch !== role || row.ai !== ai
+            || row.generation !== e.occupantGeneration)) transfer?.(e);
+          row = { entity: e, id: e.id, generation: e.occupantGeneration, ai, kind, owner, scripted,
+            doctrine: ai?.combatDoctrineId, allowDoctrine, arch: role, slotIndex: -1 };
+          this.rows.set(e, row);
+          if (held) holdFire(e);
+        }
+      }
+      if (controlled) {
+        this.excluded.add(e);
+        if (!this.counterplay.length) {
+          active = this.visible;
+          for (let j = 0; j < i; j++) active.push(ships[j]);
+        }
+        this.counterplay.push(e);
+        continue;
+      }
+      if (active !== ships) active.push(e);
+      if (held) {
+        this.excluded.add(e);
+        this.gripped = e;
+      } else if (row?.arch) {
+        row.slotIndex = active === ships ? i : active.length - 1;
+        this.pack.push(row);
+      } else this.stackShips.push(e);
+    }
+    return active;
+  }
+}
+
+function holdFire(e) {
+  const data = e.data;
+  let intent = data && data.intent;
+  if (!intent || (!intent.fire && intent.fireGroup == null)) return;
+  if (Object.isFrozen(intent)) intent = data.intent = { ...intent };
+  clearAIFiringIntent(intent, 'pack_cycle');
 }
 
 function newRecord(entity, arch, tick, seed) {
@@ -205,14 +282,20 @@ export class AICoreBrain {
     this.records.clear();
     this.units.length = 0;
     this.stackShips.length = 0;
+    this.localCast?.reset();
     this.doctrineRows.length = this.sensorIds.length = this.thinkSlot = 0;
     this.hazardSlot = 0;
     this.flightKeys.clear();
   }
 
   /** Hand every hull back to the tactical stack (bench A/B switch). */
-  releaseAll() {
-    for (const [id, rec] of this.records) this._release(id, rec);
+  release(entity, state) {
+    const rec = this.records.get(entity.id);
+    if (rec) this._release(entity.id, rec, state);
+  }
+
+  releaseAll(state) {
+    for (const [id, rec] of this.records) this._release(id, rec, state);
     this.units.length = 0;
   }
 
@@ -227,25 +310,22 @@ export class AICoreBrain {
    * One pass for the whole pack. `ships` is the tick's shipLike view; `ctx` carries the bus and
    * the maneuver port. Returns the number of units driven.
    */
-  step(state, ctx, ships, tick) {
+  step(state, ctx, ships, tick, cast = null) {
+    if (!cast) {
+      cast = this.localCast || (this.localCast = new FighterCast());
+      ships = cast.partition(state, ships, true, !!(ctx.sensors?.liveFramesFor && ctx.doctrines && ctx.publishDoctrine));
+    }
     const player = state.entities && state.entities.get(state.playerId);
     const playerLive = !!(player && player.alive !== false && player.pos);
     const units = this.units;
     units.length = 0;
-    // Keep all ships in the grid. Only non-pack actors need the squad and
-    // cohort passes, so collect that view while assigning the grid index.
-    const peers = this.stackShips;
+    // The grid keeps all physical neighbours, even a hull on the pilot's Line.
+    this.stackShips = cast.stackShips;
     const doctrineRows = this.doctrineRows;
     doctrineRows.length = 0;
-    peers.length = 0;
     let sorted = true, anyDodger = false;
-    for (let i = 0; i < ships.length; i++) {
-      const e = ships[i];
-      const arch = packRole(e, state);
-      if (!arch || (arch.useDoctrine && (!ctx.sensors?.liveFramesFor || !ctx.doctrines || !ctx.publishDoctrine))) {
-        peers.push(e);
-        continue;
-      }
+    for (const row of cast.pack) {
+      const e = row.entity, arch = row.arch;
       let rec = this.records.get(e.id);
       if (!rec || rec.entity !== e || rec.generation !== e.occupantGeneration || rec.arch !== arch) {
         if (rec?.arch.useDoctrine) {
@@ -262,9 +342,10 @@ export class AICoreBrain {
         this.hazardSlot = (this.hazardSlot + 1) % HAZARD_REFRESH_TICKS;
         this.records.set(e.id, rec);
         this._adopt(e, arch);
+        row.doctrine = e.data.ai.combatDoctrineId;
       }
       rec.seen = tick;
-      rec.slotIndex = i;
+      rec.slotIndex = row.slotIndex;
       if (arch.useDoctrine) doctrineRows.push(rec);
       if (units.length && units[units.length - 1].id > rec.id) sorted = false;
       if (arch.dodgeTier !== 'fodder' && arch.dodgeTier !== 'heavy' && arch.danger.body > 0) anyDodger = true;
@@ -339,7 +420,7 @@ export class AICoreBrain {
       else this.ctx?.doctrines?.forget(id);
     }
     const ai = rec.entity && rec.entity.data && rec.entity.data.ai;
-    if (ai && rec.entity.alive !== false) {
+    if (ai && rec.entity.alive !== false && rec.entity.occupantGeneration === rec.generation) {
       delete ai.coreOwned;
       this._holdFire(rec.entity);
     }
@@ -1053,13 +1134,7 @@ export class AICoreBrain {
     });
   }
 
-  _holdFire(e) {
-    const data = e.data;
-    let intent = data && data.intent;
-    if (!intent || (!intent.fire && intent.fireGroup == null)) return;
-    if (Object.isFrozen(intent)) intent = data.intent = { ...intent };
-    clearAIFiringIntent(intent, 'pack_cycle');
-  }
+  _holdFire(e) { holdFire(e); }
 
   /** A slot on a ring around the predicted player: the unit's own bearing, spread by flight. */
   _ringSlot(rec, cx, cz, ex, ez, ring, flight) {

@@ -222,11 +222,19 @@ export const aiPorts = {
     for (const entry of this._pendingManeuvers.values()) pending.push(entry);
     pending.sort((a, b) => compareIds(a.request.entityId, b.request.entityId));
     this._pendingManeuvers.clear();
+    const cast = this.helpers?.aiFighterCast;
     for (const entry of pending) {
       const entity = getEntity(state, entry.request.entityId);
       if (!isLiveCraft(entity)) {
         this._diag.droppedManeuvers++;
         this._diag.lastDropReason = 'entity_unavailable';
+        continue;
+      }
+      // An outgoing squad request must not overwrite the pack's new helm
+      // or brake the pilot's gripped hull. Leave its physical impulses intact.
+      if (entity.id !== state.playerId && cast?.tick === state.tick
+        && (cast.gripped === entity || (coreReady && entity.data?.ai?.coreOwned === true))) {
+        this._rejectManeuver('helm_transferred');
         continue;
       }
       if (this.helpers.npcJobs?.crewResponseOwnsFlight?.(entity)) {
@@ -648,6 +656,8 @@ export const aiPorts = {
     const playerId = player ? player.id : state && state.playerId;
     const playerTeam = player && player.team;
     const authorityOrigin = player && player.pos || null;
+    const cast = this.helpers?.aiFighterCast;
+    const excluded = cast?.tick === state.tick && cast.excluded.size ? cast.excluded : null;
     candidates.length = 0;
     for (const entity of source) {
       if (!isLiveCraft(entity) || entity.id === state.playerId) continue;
@@ -656,7 +666,7 @@ export const aiPorts = {
       // It needs collision-aware movement, not a faction combat doctrine or fire authority.
       if (!ai || (ai.passive && ai.allowPassiveManeuver !== true)) continue;
       // Core-row hulls think in one shared pass (src/ai/core/brain.js), not in the stack.
-      if (ai.coreOwned === true) continue;
+      if (ai.coreOwned === true || excluded?.has(entity)) continue;
       // The activity owner view already excludes far S2/S3/S4 actors until their wake. Keep all
       // S0/S1 members in the roster so a near cadence skip does not make a squad disappear; the
       // tactical stack applies the deterministic near cadence (`entityNeedsAiThink`) at its

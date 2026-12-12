@@ -121,6 +121,7 @@ export function authorizeAIEngagement({
   if (self.id == null || target.id == null || self.id === target.id) return denied('invalid_target');
   const ai = self.data && self.data.ai;
   if (!ai || ai.passive) return denied('passive');
+  if (self.data.runCohort === 'survival' && playerGripsFighter(state, self)) return denied('pilot_grip');
   if ((ai.predationTargetId != null || ai.predationStatus === 'active')
     && !isAuthorizedPredationRelation(state, self, target)
     && !isAuthorizedAmbientPredationRelation(state, self, target)) {
@@ -915,6 +916,40 @@ function nonEmpty(value) {
 
 function allowed() {
   return { ok: true, reason: 'authorized' };
+}
+
+// The player tether mirror is first sampled on the tick after creation.
+// Resolve the actual attachment in the meantime, including a same-tick cut.
+const pendingGrip = new WeakMap();
+
+export function notePilotAttachment(state, event) {
+  if (event?.actorId !== state.playerId || event.attachmentDefId !== 'tether_standard') return;
+  const link = state.combat?.attachments?.byId?.[event.attachmentId];
+  if (link) pendingGrip.set(state, link);
+}
+
+export function pilotGrip(state) {
+  const tether = state.player?.tether;
+  const byId = state.combat?.attachments?.byId;
+  const pending = pendingGrip.get(state);
+  if (pending) {
+    if (pending.state === 'active' && byId?.[pending.id] === pending && pending.ownerId === state.playerId) return pending;
+    pendingGrip.delete(state);
+  }
+  const link = tether?.active && byId?.[tether.attachmentId];
+  return link?.state === 'active' && link.ownerId === state.playerId ? link : null;
+}
+
+// Special encounters keep their own restraint and steering rules.
+export function ordinarySwarmFighter(state, entity) {
+  const d = entity?.data;
+  return d?.runCohort === 'survival' && entity.type === 'ship' && entity.alive !== false
+    && entity.id !== state.playerId && d.boss == null && d.runRole !== 'elite' && !d.nemesis && !d.missionTag;
+}
+
+export function playerGripsFighter(state, entity, link = pilotGrip(state)) {
+  return !!link && link.targetId === entity?.id && ordinarySwarmFighter(state, entity)
+    && (link.targetGeneration == null || link.targetGeneration === entity.occupantGeneration);
 }
 
 function denied(reason) {

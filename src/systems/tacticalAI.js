@@ -40,6 +40,7 @@ import {
   refreshFirstSessionAttackerOwnership,
   resetFirstSessionAttackerOwnership,
   authorizeAIEngagement,
+  notePilotAttachment,
   isDoctrineFirePhase,
   isHostileForAI,
 } from '../ai/engagementAuthority.js';
@@ -81,7 +82,7 @@ import { isTumbling } from '../combat/tumbleStatus.js';
 import { INCOMING_MASS_CUE_KIND, INCOMING_MASS_CUE_TICKS } from '../render/incomingMassCue.js';
 import { MOVING_BODY_MIN_SPEED, planarBodyRadius, rankIncomingBodyThreat } from '../ai/reflexes.js';
 import { driveCounterplay, isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/live.js';
-import { AICoreBrain } from '../ai/core/brain.js';
+import { AICoreBrain, FighterCast } from '../ai/core/brain.js';
 import { bindPlayerAwareness, updatePlayerAwareness } from '../ai/playerAwareness.js';
 import { updateAdventureSenses, bindAdventureSensesHostility, adventureSenseSteeringOverride } from '../ai/adventureSenses.js';
 bindAdventureSensesHostility(isHostileForAI);
@@ -128,7 +129,7 @@ export function emitIncomingMassCue(state, bus) {
 }
 
 /** Same execution seam on decision and cached-decision ticks; no direct physics writes. */
-export function stepHostileBodyLaunches(state, bus, runtime, doctrineRuntime) {
+export function stepHostileBodyLaunches(state, bus, runtime, doctrineRuntime, cast = null) {
   const player = state.entities?.get(state.playerId);
   if (state.mode !== 'flight' || !player || player.alive === false || !bus?.emit) {
     runtime.clear();
@@ -143,7 +144,8 @@ export function stepHostileBodyLaunches(state, bus, runtime, doctrineRuntime) {
   // the same predicate, so both paths admit exactly the same hulls.
   for (const enemy of indexedShipLikeOrEntitiesScan(state)) {
     if (!enemy || enemy.alive === false || enemy.id === player.id || !isBodyLauncherEnemy(enemy)
-      || !isHostileForAI(state, enemy, player) || isCounterplayOwned(enemy, state)) continue;
+      || !isHostileForAI(state, enemy, player)
+      || (cast ? cast.excluded.has(enemy) : isCounterplayOwned(enemy, state))) continue;
     let rt = runtime.get(enemy.id);
     if (!rt) {
       rt = { phase: 'idle', nextEligibleTick: 0, actor: enemy };
@@ -503,9 +505,13 @@ export function createTacticalAISystem({
   const decisionIntervalTicks = runtimeDecisionInterval(runtimeConfig);
   let quietLatch = null;
   let counterplayBindingVersion = -1;
-  // Reused filtered-lane buffer for update()'s counterplay strip — never exposed while
-  // hasCounterplay is false (shipLikeList stays the live index lane, same as before).
-  const shipLikeScratch = [];
+  const cast = new FighterCast();
+  function transferFighter(entity) {
+    if (pack) pack.release(entity, ctxRef.state);
+    invalidateEntity(entity.id);
+    bodyLaunchRt.delete(entity.id);
+    lastDecisionEntityRefs.delete(entity.id);
+  }
   // The AI core (src/ai/core/brain.js): one shared pass for every ordinary Swarm ship.
   // Production only — injected-port fixtures keep their historical stack-only behavior.
   let pack = null;
@@ -612,7 +618,8 @@ export function createTacticalAISystem({
     const baseManeuver = maneuver || helpers.aiManeuver;
     const ports = {
       sensors: sensors || helpers.aiSensors,
-      roster: counterplayFreeRoster(roster || helpers.aiRoster, () => ctxRef.state),
+      roster: productionPortDefaults ? helpers.aiRoster
+        : counterplayFreeRoster(roster || helpers.aiRoster, () => ctxRef.state),
       maneuver: heavyAwareManeuverPort(baseManeuver, () => ctxRef && ctxRef.state),
       encounter: encounter || helpers.aiEncounter || null,
       actions: guardCapitalBossActionPort(actionPortFactory(ctxRef), () => ctxRef.state),
@@ -716,7 +723,7 @@ export function createTacticalAISystem({
     lastDecisionEntityRefs.clear();
     quietLatch = null;
     counterplayBindingVersion = -1;
-    shipLikeScratch.length = 0;
+    cast.reset();
     if (pack) pack.reset();
     resetFirstSessionAttackerOwnership(ctxRef && ctxRef.state);
   }
@@ -859,6 +866,7 @@ export function createTacticalAISystem({
       resetRuntime();
       ctxRef = ctx;
       const helpers = ctx.helpers || (ctx.helpers = {});
+      if (productionPortDefaults) helpers.aiFighterCast = cast;
       helpers.inspectAI = (request = {}) => handleInspection({ method: 'ai.inspect', params: request });
       helpers.traceAI = (request = {}) => handleInspection({ method: 'ai.trace', params: request });
       helpers.inspectAIContract = () => handleInspection({ method: 'ai.contract' });
@@ -873,6 +881,7 @@ export function createTacticalAISystem({
           resetRuntime();
           clearCounterplayAdventure(ctxRef);
         });
+        listenLifecycle(ctx.bus, 'tether:attached', receipt => notePilotAttachment(ctx.state, receipt));
         listenLifecycle(ctx.bus, 'entity:spawned', invalidateLifecycleEntity);
         listenLifecycle(ctx.bus, 'entity:destroyed', invalidateDestroyedLifecycleEntity);
         listenLifecycle(ctx.bus, 'combat:tumbled', handleShoveTumble);
@@ -952,32 +961,10 @@ export function createTacticalAISystem({
       // is fetched once here and threaded through instead of re-scanning (and re-classifying each
       // entity) four to six times per fixed step.
       const allShipLike = indexedShipLikeScan(state);
-      // One classified pass replaces `.some` + `.filter`: counterplay ownership is stamped
-      // entirely on entity.data (counterplayDoctrineId on the actor, counterplayControllerId
-      // on cast mates), so an unstamped entity can never be owned and the map-lookup predicate
-      // only runs on stamped candidates. The first owned hull flips the pass into fill mode —
-      // a no-counterplay tick (the common case) does zero pushes, allocates nothing, and keeps
-      // the live index lane exactly as before; a counterplay tick fills the scratch with the
-      // same order `.filter` produced.
-      let hasCounterplay = false;
-      let shipLikeList = allShipLike;
-      for (let i = 0; i < allShipLike.length; i++) {
-        const entity = allShipLike[i];
-        const data = entity && entity.data;
-        if (!data || (data.counterplayControllerId == null
-          && (!data.ai || data.ai.counterplayDoctrineId == null))
-          || !isCounterplayOwned(entity, state)) {
-          if (hasCounterplay) shipLikeScratch.push(entity);
-          continue;
-        }
-        if (!hasCounterplay) {
-          hasCounterplay = true;
-          shipLikeScratch.length = 0;
-          for (let j = 0; j < i; j++) shipLikeScratch.push(allShipLike[j]);
-          shipLikeList = shipLikeScratch;
-        }
-      }
-      if (hasCounterplay) driveCounterplay({ ctx: ctxRef, entities: allShipLike,
+      const shipLikeList = cast.partition(state, allShipLike, productionPortDefaults,
+        !!ctxRef.helpers.aiSensors?.liveFramesFor, transferFighter);
+      const hasCounterplay = cast.counterplay.length > 0;
+      if (hasCounterplay) driveCounterplay({ ctx: ctxRef, entities: cast.counterplay,
         sensorPort: sensors || ctxRef.helpers.aiSensors,
         maneuverPort: heavyAwareManeuverPort(maneuver || ctxRef.helpers.aiManeuver, () => state) });
       // Egress exit bound runs ahead of the quiet latch: a latched-quiet world still owes its
@@ -985,6 +972,7 @@ export function createTacticalAISystem({
       stepEgressExits(state, shipLikeList, ctxRef && ctxRef.bus);
       if (productionPortDefaults) {
         if (!anyNonPlayerNeedsAiThink(state, shipLikeList)) {
+          pack?.releaseAll(state);
           bodyLaunchRt.clear();
           quietLatch = {
             armed: true,
@@ -1008,7 +996,7 @@ export function createTacticalAISystem({
         packCtx.bus = ctxRef && ctxRef.bus;
         packCtx.sensors = ctxRef.helpers.aiSensors;
         packCtx.doctrines = ensureStack(state).combatDoctrine;
-        pack.step(state, packCtx, shipLikeList, Number.isInteger(state && state.tick) ? state.tick : 0);
+        pack.step(state, packCtx, shipLikeList, Number.isInteger(state && state.tick) ? state.tick : 0, cast);
       } else if (pack) {
         pack.releaseAll();
       }
@@ -1016,7 +1004,7 @@ export function createTacticalAISystem({
       // The pack owner has already partitioned the cast. Its actors never take
       // squad sockets, token gates or passive cohort orders. Keep the full cast
       // for world visibility and effects (panic, vent pressure, capital gates).
-      const stackShips = productionPortDefaults ? pack.stackShips : shipLikeList;
+      const stackShips = cast.stackShips;
       markCheapCohortMembers(state, stackShips);
       stampManeuverIdentities(state, stackShips);
       restoreShovePanics(state, shipLikeList);
@@ -1075,7 +1063,7 @@ export function createTacticalAISystem({
           // entity — a dead target's volley still revokes at 60 Hz — and nothing else runs,
           // because everything below is a think-tick effect for this member.
           if (entity && entityNeedsAiThink(entity, state) === false) continue;
-          if (isCounterplayOwned(entity, state)) continue;
+          if (cast.excluded.has(entity)) continue;
           const intentDecision = palletJackDecision(decision, state);
           if (intentDecision !== decision && intentDecision.maneuver) {
             liveStack.ports.maneuver.request(intentDecision.maneuver);
@@ -1133,7 +1121,7 @@ export function createTacticalAISystem({
       // Runs after the mind veto and the Nemesis denial gate: those vetoes still close fire, and a
       // score-owned capital/wing must not double-fire its authored attacks through stock intent.
       applyCapitalBossFireGate(state, shipLikeList, clearAIFiringIntent);
-      stepHostileBodyLaunches(state, ctxRef.bus, bodyLaunchRt, liveStack.combatDoctrine);
+      stepHostileBodyLaunches(state, ctxRef.bus, bodyLaunchRt, liveStack.combatDoctrine, cast);
       if (phOn) ph.record('tacticalAI.apply', nowNs() - phT);
     },
 
