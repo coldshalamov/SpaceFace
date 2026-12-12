@@ -22,6 +22,8 @@ import {
 } from '../core/runState.js';
 import {
   PILOT_REROLL_SCRAP,
+  PILOT_BUILD_PARTNERS,
+  PILOT_EVOLUTION_BRANCH_POINTS,
   deepestPilotBranch,
   eligiblePilotCards,
   getPilotCard,
@@ -30,6 +32,7 @@ import {
   pilotDoorForRun,
   pilotPicksRemaining,
   pilotSynergyBranches,
+  pilotTotalPoints,
   pilotWildCardWeight,
   untouchedPilotBranches,
   getPilotBranch,
@@ -1231,7 +1234,22 @@ export const runSession = {
         const rank = pilotRankIn(pilot, id);
         if (rank > anchorRank) { anchor = id; anchorRank = rank; }
       }
-      if (anchor && pickedIds.length < 2) {
+      // Offer a newly completed pair once. Crossing the fourth point is
+      // recoverable from the pick history even after a save between breaks.
+      // A reroll or a later pick returns the evolution to normal wild odds.
+      const lastBranch = choices?.length ? branchOf(choices.at(-1)) : null;
+      const finishes = lastBranch && pilot.points[lastBranch] === PILOT_EVOLUTION_BRANCH_POINTS
+        ? eligible.filter(card => card.kind === 'evolution' && card.requires.includes(lastBranch)) : [];
+      if (finishes.length) {
+        if (!pickedIds.length) {
+          const deep = deepestPilotBranch(pilot, door);
+          const held = regularEligible.filter(card => card.branch === deep);
+          drawFrom(held.length ? held : regularEligible.filter(card => card.branch));
+        }
+        const investment = card => card.requires.reduce((total, id) => total + pilot.points[id], 0);
+        const best = Math.max(...finishes.map(investment));
+        drawFrom(finishes.filter(card => investment(card) === best));
+      } else if (anchor && pickedIds.length < 2) {
         const replyIds = DEAL_REPLY_PARTNER_IDS[replyTo];
         const reply = replyIds && regularEligible.filter(card => replyIds.includes(card.id) && !pickedIds.includes(card.id));
         const partnerIds = reply?.length ? null : partnersOf(anchor).map(row => row.id);
@@ -1309,6 +1327,19 @@ export const runSession = {
       : null;
     const wildOfferId = legendaryOfferId || tumblerOfferId;
     const pilotCardsWanted = wildOfferId ? 2 : 3;
+    // Two unrelated investments can strand a run. On alternate earned
+    // hands make the third slot a way out, preferring a shared partner
+    // (Ghost + Gunner can both use Conjurer). Never displace a trophy.
+    if (earned && swarm && !wildOfferId && pickedIds.length === 2 && pilotTotalPoints(pilot) % 2 === 0) {
+      const held = Object.keys(pilot.points).filter(id => pilot.points[id] > 0 && PILOT_BUILD_PARTNERS[id]?.length);
+      if (held.length === 2 && !PILOT_BUILD_PARTNERS[held[0]].includes(held[1])) {
+        const [a, b] = held.map(id => PILOT_BUILD_PARTNERS[id]);
+        const bridges = regularEligible.filter(card => !pickedIds.includes(card.id)
+          && (a.includes(card.branch) || b.includes(card.branch)));
+        const both = bridges.filter(card => a.includes(card.branch) && b.includes(card.branch));
+        drawFrom(both.length ? both : bridges);
+      }
+    }
     while (pickedIds.length < pilotCardsWanted) {
       const rest = eligible.filter((card) => !pickedIds.includes(card.id));
       if (rest.length === 0) break;
