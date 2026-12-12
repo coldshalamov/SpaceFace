@@ -24,6 +24,7 @@ import { consumePageConditionValue, installCspSafePlaywrightPolling, withPlaywri
 import { isolatedEvidencePlayerWebRootEnv } from './lib/playerWebRoot.mjs';
 import { pressNewGame, pressTitleAction } from './lib/titleRoute.mjs';
 import { inspectPlayRouteFrames } from './lib/playRouteFrame.mjs';
+import { fitFreeStartingGun } from './player-truth/routes.mjs';
 import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from './lib/playerBuildResolutionEvidence.mjs';
 import { observePlayerFlightCadence } from './lib/playerFlightCadence.mjs';
 import { measureInputLatency } from './measure-input-latency.mjs';
@@ -427,8 +428,19 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
   const domReadyMark = openingEvidence ? `spaceface:player-build:${door}:dom-ready` : null;
   let flightVeilWaitMs = null;
   try {
-    const observation = await page.waitForFunction(waitForPlayerBuildFlightDom, domReadyMark, { timeout: T(180000) })
-      .then(consumePageConditionValue);
+    const deadline = waitingSince + T(180000);
+    const waitForDoor = (mark) => page.waitForFunction(waitForPlayerBuildFlightDom, mark,
+      { timeout: Math.max(1, deadline - performance.now()) }).then(consumePageConditionValue);
+    let observation = await waitForDoor(door === 'SWARM' ? { allowArmory: true, mark: domReadyMark } : domReadyMark);
+    if (observation?.openingArmory) {
+      const draft = page.locator('#screens [data-screen="crucibleDraft"][aria-modal="true"]');
+      const launch = draft.getByRole('button', { name: /^Launch round 1\b/ });
+      await launch.waitFor({ state: 'visible', timeout: T(15000) });
+      const fit = await fitFreeStartingGun(page);
+      trace('Starting equipment: ' + (fit?.defId || 'existing loadout'));
+      await launch.click({ timeout: T(15000) });
+      observation = await waitForDoor(domReadyMark);
+    }
     if (observation?.startupFailure) {
       const { code, stage, message } = observation.startupFailure;
       throw new Error(`Loading interrupted (${[stage, code].filter(Boolean).join(' / ') || 'startup'}): ${message || 'no technical detail'}`);
