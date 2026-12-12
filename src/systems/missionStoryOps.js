@@ -1,4 +1,6 @@
 import { applyCounterplayPhysical } from '../ai/counterplay/adapterPatch.js';
+import { releaseGlassRaider } from '../missions/starterWorkday.js';
+import { releaseBlindPass } from '../missions/starterWaspRoute.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { isSlateCore, snapshotSlateCore, restoreSlateCore, retireSlateCore, parkSlateCore, materializeSlateAftermath, validSlateAftermath } from '../missions/slateCoreWorksite.js';
 import { isWeighingOperation, weighingEvidence, WEIGHING_OPENING } from '../missions/weighingWorksite.js';
@@ -1093,6 +1095,8 @@ export const missionStoryOps = {
 
   /** Mark mission target entities dead when the mission settles (avoid orphans). */
   _cleanupTargets(m) {
+    if (m.params?.starterEncounter === 'blind_pass') releaseBlindPass(this, m);
+    if (m.params?.starterEncounter === 'glass_freight') releaseGlassRaider(m, this.state);
     if (retireSlateCore(this, m) || retireMawWorksite(this, m)) return;
     if (retainCinderRetry(this, m)) return;
     if (m?.storyTag === 'campaign47a:b1:infested' && m.params?.furnaceWorksiteVersion === 1) {

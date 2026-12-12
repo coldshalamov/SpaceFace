@@ -51,6 +51,7 @@ function makeHarness({ ambushSize = 2, convoySize = 3 } = {}) {
     __spacefaceEntityIndexV1: true,
     ready: true,
     byStationId: new Map([[DEST_STATION, station]]),
+    byRoomSolidId: new Map(),
     stations: [station],
     shipLike: [player],
     wrecks: [],

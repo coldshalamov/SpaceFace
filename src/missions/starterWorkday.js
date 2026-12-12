@@ -2,6 +2,86 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { activeOwnedShip, shipCarriesModule } from '../data/starterJobs.js';
 import { HITCH_HOPPER_LOCAL, HITCH_HOPPER_RADIUS_WU } from '../data/claimableBodies.js';
 import { forEachFieldRock } from '../world/livingWorldViews.js';
+import { ActivityKind, normalizeActivity, RulesOfEngagement } from '../ai/doctrine.js';
+
+// The escort shares the real merchant steering, damage and berth check. Only the
+// rendezvous and the raider's crossing order belong to this particular ticket.
+export function isGlassFreight(m) {
+  return m?.type === 'escort' && m.source === 'starterJob' && m.params?.starterJobId === 'starter_mule'
+    && m.params.starterStep === 2 && m.params.starterEncounter === 'glass_freight';
+}
+
+export function glassFreightLead(m, state) {
+  const lead = state.entities.get(m._escorteeId);
+  return lead?.alive && lead.data?.escortee === 'lead' && lead.data.missionTag === m.id
+    && (m._escorteeGeneration == null || m._escorteeGeneration === occupantGenerationOf(lead)) ? lead : null;
+}
+
+export function glassFreightPay(lead, m) {
+  const intact = lead?.hullMax > 0 ? Math.max(0, Math.min(1, lead.hull / lead.hullMax)) : 0;
+  const loaded = m.params.glassLoaded;
+  const delivered = lead?.data?.cargoManifest?.totalQty ?? loaded;
+  const share = loaded > 0 ? Math.max(0, Math.min(1, delivered / loaded)) : 1;
+  return Math.round(m.reward_cr * intact * share);
+}
+
+// Transient bindings never store recycled numeric actor ids in a save.
+const glassRaids = new WeakMap();
+
+export function stageGlassRaider(m, raider) {
+  const ai = raider.data.ai;
+  glassRaids.set(m, { raider, generation: occupantGenerationOf(raider), activity: ai.activity, roe: ai.roe });
+  ai.passive = true;
+  ai.allowPassiveManeuver = false;
+  raider.data.scanLabel = 'Glass cutter — port intercept';
+  if (m.params.glassUnderway) launchGlassRaider(raider, m._escorteeId);
+}
+
+function launchGlassRaider(raider, targetId) {
+  const ai = raider.data.ai;
+  ai.passive = false;
+  delete ai.allowPassiveManeuver;
+  ai.roe = RulesOfEngagement.WEAPONS_FREE;
+  ai.activity = normalizeActivity({ kind: ActivityKind.ATTACK_RUN, reason: 'ambush_snare:glass_freight', targetId });
+}
+
+function boundRaider(m, state) {
+  const row = glassRaids.get(m);
+  const ship = row?.raider;
+  return ship?.alive && state.entities.get(ship.id) === ship && occupantGenerationOf(ship) === row.generation
+    && ship.data?.escortAmbushOf === String(m.id) ? row : null;
+}
+
+export function releaseGlassRaider(m, state) {
+  const row = boundRaider(m, state);
+  glassRaids.delete(m);
+  if (!row) return;
+  const ai = row.raider.data.ai;
+  ai.passive = false;
+  delete ai.allowPassiveManeuver;
+  if (ai.activity?.reason === 'ambush_snare:glass_freight') {
+    ai.activity = row.activity;
+    ai.roe = row.roe;
+  }
+}
+
+export function holdGlassFreight(owner, m, lead, state) {
+  if (m.params.glassUnderway) return false;
+  const player = state.entities.get(state.playerId);
+  const raider = boundRaider(m, state)?.raider;
+  // Let the Mule make the rendezvous before anyone starts shooting. A preemptive
+  // attack or a missing cutter still lets the shipment depart.
+  if (raider && raider.hull === raider.hullMax && raider.shield === raider.shieldMax
+    && player?.pos && Math.hypot(player.pos.x - lead.pos.x, player.pos.z - lead.pos.z) > 480) return true;
+  m.params.glassUnderway = true;
+  if (raider) {
+    launchGlassRaider(raider, lead.id);
+    owner.bus.emit('comms:popup', { sender: lead.data.name, category: 'personal', ttl: 6,
+      text: 'Cutter to port! One hull off my flank, Mule. Keep my glass in one piece and you get the whole 800.' });
+  }
+  owner._refreshTrackedMissionNav(m);
+  return false;
+}
 
 // Authored places, not another mission owner. Existing mission targets own custody,
 // destruction, delivery, payment and durable reattachment.

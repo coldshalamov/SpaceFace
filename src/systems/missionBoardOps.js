@@ -1563,6 +1563,14 @@ export const missionBoardOps = {
         role: prior.role || 'board_writ',
       };
     }
+    if (next.step.encounter) {
+      offer.params.starterEncounter = next.step.encounter;
+      offer.brief = offer.summary = next.step.brief;
+      if (next.step.encounter === 'glass_freight') {
+        offer.params.convoySize = 1;
+        offer.params.ambushSize = 1;
+      }
+    }
     if (next.step.cmdtyId) {
       offer.params.cmdtyId = next.step.cmdtyId;
       offer.params.qty = next.step.qty;

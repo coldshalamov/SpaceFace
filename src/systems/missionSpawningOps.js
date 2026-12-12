@@ -1,10 +1,12 @@
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { buildCargoManifest } from '../economy/freightCausality.js';
+import { isBlindPass, stageBlindPass, steerBlindPass } from '../missions/starterWaspRoute.js';
 import { syncSlateCore } from '../missions/slateCoreWorksite.js';
 import { isWeighingOperation, isWeighingTarget, weighingSpawnPosition, stampWeighingTarget, observeWeighingScene, WEIGHING_WORKSITE } from '../missions/weighingWorksite.js';
 import { syncMawWorksite } from '../missions/mawWorksite.js';
 import { registerMassScaleTow } from './cargoCustody.js';
-import { authoredStarterSite, registerStarterBuoyTow } from '../missions/starterWorkday.js';
+import { authoredStarterSite, registerStarterBuoyTow, isGlassFreight, stageGlassRaider, holdGlassFreight, glassFreightPay } from '../missions/starterWorkday.js';
 import { authoredCinderRoute, cinderTargetOwner, cinderAvailableSlots, cinderWaspPosition, stampCinderWasp, observeCinderEscape } from '../missions/cinderRoute.js';
 import { fleeOrderActive, EGRESS_DISTANCE_WU, EGRESS_FADE_S } from '../ai/egressExit.js';
 import { resolveClearSpawnPos } from './spawnClearance.js';
@@ -907,6 +909,7 @@ export const missionSpawningOps = {
     if (!m || m.status !== 'active' || (m.type !== 'bounty_hunt' && m.type !== 'patrol_clear')) return 0;
     const player = state && state.entities && state.entities.get(state.playerId);
     if (!player || player.alive === false || protectedStationAt(state, player)) return 0;
+    if (m.params?.starterEncounter === 'blind_pass') steerBlindPass(this, m, player);
     let armed = 0;
     for (const id of m.targetEntityIds || []) {
       const ent = state.entities.get(id);
@@ -1102,6 +1105,7 @@ export const missionSpawningOps = {
       const cinderSlots = cinderAvailableSlots(m, knownSlots);
       const n = cinder ? cinderSlots.length : Math.max(0, want - adopted);
       if (n <= 0) {
+        if (isBlindPass(m)) stageBlindPass(this, m, this.state.entities.get(m.targetEntityIds[0]), player);
         if (this._missionBudgetDeferrals) this._missionBudgetDeferrals.delete(String(m.id));
         return;
       }
@@ -1142,7 +1146,9 @@ export const missionSpawningOps = {
         // pointed at) so the nest is a PLACE; fall back to the player ring if the anchor fails to
         // resolve — an unresolvable anchor must never silently void the spawn.
         let pos = weighing ? weighingSpawnPosition(m, durableSlot) : cinder ? cinderWaspPosition(durableSlot) : null;
-        if (storyTarget) pos = missionStoryTargetSpawnPos(m, storyTarget, rng);
+        // A blind pass needs a clean approach outside the port's no-fire ring.
+        // A procedural mark can otherwise inherit an anchor inside that ring.
+        if (storyTarget && !isBlindPass(m)) pos = missionStoryTargetSpawnPos(m, storyTarget, rng);
         if (!pos && ghostPack && m.storyTarget) pos = missionStoryTargetSpawnPos(m, m.storyTarget, rng);
         if (!pos) pos = missionHostileSpawnPos(this.state, { x: px, z: pz }, rng);
         if (!pos) continue;
@@ -1200,6 +1206,7 @@ export const missionSpawningOps = {
           stampCinderWasp(m, ent, durableSlot);
           stampWeighingTarget(this.state, m, ent, durableSlot);
           m.targetEntityIds.push(ent.id);
+          if (isBlindPass(m)) stageBlindPass(this, m, ent, player);
           spawned++;
           if (storyTarget && storyTarget.namedCaptainId) {
             this.bus.emit('encounter:namedCaptainBound', {
@@ -1235,6 +1242,8 @@ export const missionSpawningOps = {
       const requester = `mission:${m.id}`;
       // The convoy: a named lead hauler plus wing haulers (070-convoy shape — mules in a column).
       // Old rows accepted before convoy params existed keep their single-hull behavior.
+      const glass = isGlassFreight(m);
+      const pickup = glass ? this._liveStation(m.destStationId)?.pos || player?.pos : null;
       const convoySize = Math.max(1, Math.min(3, (m.params && m.params.convoySize) || 1));
       const convoyGrant = budget && typeof budget.request === 'function'
         ? budget.request(convoySize, requester)
@@ -1258,6 +1267,7 @@ export const missionSpawningOps = {
           z: pz + Math.sin(ang + off.a) * (r + off.dr),
         };
         if (m.params?.cleanCylinder) pos = this._cleanCylinderGlobal(m.params.cleanCylinder.pose || CLEAN_CYLINDER.entry);
+        if (pickup) pos = { x: pickup.x, z: pickup.z + 2200 };
         // Real haulers: friendly (team 0) ships that TRAVEL toward the destination. The lead must
         // survive (mission fails if it dies — _onEntityDestroyed) and arrive (gates completion).
         const spec = makeEnemySpawnSpec('mule_trader', level, pos, { startedTick: deferredEnterTick(this.state) });
@@ -1267,6 +1277,13 @@ export const missionSpawningOps = {
         spec.data.escortee = isLead ? 'lead' : true;
         spec.data.name = isLead ? pilot.name : null;
         spec.data.scanLabel = isLead ? `${pilot.crew} — convoy lead` : `${pilot.crew} — hauler`;
+        if (glass) {
+          spec.rot = -Math.PI / 2;
+          spec.data.scanLabel = 'Glass freight — paid by hull remaining';
+          spec.data.cargoManifest = buildCargoManifest({ seed: this.state.meta.seed, freighterKey: m.id,
+            role: 'hauler', marketKeys: ['cmdty_crystal_silica'], capacity: 12 });
+          m.params.glassLoaded = spec.data.cargoManifest.totalQty;
+        }
         if (m.params?.cleanCylinder) {
           spec.homeSectorId = m.destSectorId;
           spec.data.cleanCylinderOf = String(m.id);
@@ -1281,6 +1298,7 @@ export const missionSpawningOps = {
         // update() so it runs the lane instead of dogfighting. Seed a neutral intent.
         delete spec.data.ai;
         spec.data.intent = { moveX: 0, moveZ: 0, boost: false, fire: false, fireGroup: null, aimAngle: 0 };
+        if (glass) spec.data.intent.aimAngle = spec.rot;
         let ent;
         try {
           resolveClearSpawnPos(this.state, spec);
@@ -1294,6 +1312,7 @@ export const missionSpawningOps = {
           this._stampMissionTargetIdentity(ent, m, i);
           if (isLead) {
             m._escorteeId = ent.id;
+            if (glass) m._escorteeGeneration = occupantGenerationOf(ent);
             m._escorteeArrived = false;
           }
           m.targetEntityIds.push(ent.id);
@@ -1334,7 +1353,12 @@ export const missionSpawningOps = {
             for (let i = 0; i < ambushGrant; i++) {
               const side = i % 2 === 0 ? 1 : -1;
               const spread = 26 + 20 * rng() + 14 * Math.floor(i / 2);
-              const pos = {
+              // The cutter crosses the inbound lane from port. Its line to the
+              // hauler leaves a Mule-length pocket off the glass truck's flank.
+              const pos = glass ? {
+                x: lead.pos.x + ux * 180 + uz * 520,
+                z: lead.pos.z + uz * 180 - ux * 520,
+              } : {
                 x: lead.pos.x + dx * t - uz * spread * side,
                 z: lead.pos.z + dz * t + ux * spread * side,
               };
@@ -1353,6 +1377,7 @@ export const missionSpawningOps = {
               }
               if (ent) {
                 if (budget && typeof budget.bindEntity === 'function') budget.bindEntity(ent.id, requester);
+                if (glass) stageGlassRaider(m, ent);
                 sprung++;
               }
             }
@@ -1363,7 +1388,8 @@ export const missionSpawningOps = {
               m._ambushSprung = true;
               this.bus.emit('comms:popup', {
                 sender: pilot.name,
-                text: `${pilot.crew} to escort: raiders on the final leg — stay with the haulers.`,
+                text: glass ? 'Glass truck at the approach. Come alongside to start the run. Every crack comes out of your pay.'
+                  : `${pilot.crew} to escort: raiders on the final leg — stay with the haulers.`,
                 category: 'personal',
                 ttl: 7,
               });
@@ -1777,15 +1803,19 @@ export const missionSpawningOps = {
 
     if (lead && lead.alive) {
       const arriveR = (dest.type === 'station' ? (dest.data && dest.data.dockRadius) || 80 : 140) + 40;
+      const glass = isGlassFreight(m);
+      if (glass && holdGlassFreight(this, m, lead, state)) return;
       const arrived = headTo(lead, dest, arriveR);
       if (arrived && inDestSector && dest.type === 'station') {
         m._escorteeArrived = true; // gates player-dock completion
         if (!m._convoyArrivedSaid) {
           m._convoyArrivedSaid = true;
           const pilot = promotedPilotIdentity(0, m.id);
+          if (glass) this._refreshTrackedMissionNav(m);
           this.bus.emit('comms:popup', {
             sender: pilot.name,
-            text: `${pilot.crew} docked. Good flying — the desk pays on arrivals.`,
+            text: glass ? `Glass is in. Dock at Helios for ${glassFreightPay(lead, m)} cr at current hull.`
+              : `${pilot.crew} docked. Good flying — the desk pays on arrivals.`,
             category: 'personal',
             ttl: 6,
           });

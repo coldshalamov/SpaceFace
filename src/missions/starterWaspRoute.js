@@ -1,6 +1,97 @@
 import { STARTER_JOBS, starterRamSentence } from '../data/starterJobs.js';
+import { occupantGenerationOf } from '../core/entity.js';
+import { makeEnemySpawnSpec } from '../systems/enemySpawnSpec.js';
+import { resolveClearSpawnPos } from '../systems/spawnClearance.js';
 
-// A route readout for all three existing starter writs, not a new site or target owner.
+export function isBlindPass(m) {
+  return m?.source === 'starterJob' && m.type === 'bounty_hunt' && m.params?.starterJobId === 'starter_wasp'
+    && m.params.starterStep === 2 && m.params.starterEncounter === 'blind_pass';
+}
+
+// A real, law-protected merchant masks the runner. The merchant is never a bounty
+// slot, and the runner keeps its regular collision body, vitals and kill receipt.
+const passes = new WeakMap();
+export function stageBlindPass(owner, m, mark, player) {
+  if (m.params.blindPassFlown || passes.has(m) || !mark?.data?.ai || !player?.pos) return;
+  const dx = player.pos.x - mark.pos.x, dz = player.pos.z - mark.pos.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < 150) return;
+  const angle = Math.atan2(dz, dx);
+  const spec = makeEnemySpawnSpec('mule_trader', 1, {
+    x: mark.pos.x + 84 * dx / distance, z: mark.pos.z + 84 * dz / distance,
+  }, { startedTick: owner.state.tick });
+  spec.team = 2;
+  spec.rot = angle;
+  spec.data.trafficRole = 'hauler';
+  spec.data.name = 'Wide Berth';
+  spec.data.scanLabel = 'Wide Berth — civilian freight';
+  spec.data.ai.passive = true;
+  spec.data.ai.allowPassiveManeuver = false;
+  spec.data.intent = { moveX: 0, moveZ: 0, aimAngle: angle, fire: false, boost: false };
+  const requester = `mission:${m.id}`;
+  const budget = owner.helpers.spawnBudget;
+  if (budget?.request && !budget.request(1, requester)) return;
+  let merchant;
+  try {
+    resolveClearSpawnPos(owner.state, spec);
+    merchant = owner.helpers.spawnEntity(spec);
+  } finally {
+    if (!merchant) budget?.releaseSome?.(requester, 1);
+  }
+  if (!merchant) return;
+  budget?.bindEntity?.(merchant.id, requester);
+  mark.data.ai.passive = true;
+  mark.data.ai.allowPassiveManeuver = false;
+  passes.set(m, { mark, merchant, angle, markGen: occupantGenerationOf(mark),
+    merchantGen: occupantGenerationOf(merchant), turnAt: null });
+}
+
+function stillBound(state, ship, generation) {
+  return ship.alive && state.entities.get(ship.id) === ship && occupantGenerationOf(ship) === generation;
+}
+
+export function releaseBlindPass(owner, m) {
+  const pass = passes.get(m);
+  if (!pass) return;
+  passes.delete(m);
+  const { mark, merchant, markGen, merchantGen } = pass;
+  if (stillBound(owner.state, merchant, merchantGen)) {
+    merchant.data.ai.passive = false;
+    delete merchant.data.ai.allowPassiveManeuver;
+    owner.helpers.spawnBudget?.releaseEntity?.(merchant.id);
+  }
+  if (stillBound(owner.state, mark, markGen)) {
+    mark.data.ai.passive = false;
+    delete mark.data.ai.allowPassiveManeuver;
+  }
+}
+
+export function steerBlindPass(owner, m, player) {
+  const pass = passes.get(m);
+  if (!pass) return;
+  const { state } = owner;
+  const { mark, merchant, markGen, merchantGen, angle } = pass;
+  if (stillBound(state, mark, markGen) && stillBound(state, merchant, merchantGen)
+    && merchant.hull === merchant.hullMax && mark.hull === mark.hullMax) {
+    const range = Math.hypot(player.pos.x - merchant.pos.x, player.pos.z - merchant.pos.z);
+    if (pass.turnAt == null) {
+      if (range > 850) return;
+      pass.turnAt = state.simTime;
+      owner.bus.emit('comms:popup', { sender: merchant.data.name, category: 'personal', ttl: 5,
+        text: 'Wide turn! Wire’s tucked under my stern. Come around or wait for a clean shot.' });
+    }
+    // Flight owns the heavy's actual turn, thrust and collision response. A pilot
+    // cutting around the stern flushes the mark before the long lane opens.
+    const intent = merchant.data.intent;
+    intent.aimAngle = angle + Math.PI / 2;
+    intent.moveZ = Math.cos(intent.aimAngle - merchant.rot) > 0.65 ? 0.65 : 0;
+    if (range > 185 && state.simTime - pass.turnAt < 3.25) return;
+  }
+  m.params.blindPassFlown = true;
+  releaseBlindPass(owner, m);
+}
+
+// Route readout for the starter writs.
 // Keep the original exported name for the mission waypoint reader and older consumers.
 // The ordinary bounty spawner, durable slots and kill receipt still own the job.
 export function firstWaspRouteFocus(m, state) {

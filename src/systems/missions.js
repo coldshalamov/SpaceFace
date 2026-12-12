@@ -1,7 +1,7 @@
 import { mawWorksiteFocus } from '../missions/mawWorksite.js';
 import { slateCoreWorksiteFocus } from '../missions/slateCoreWorksite.js';
 import { ASTEROIDS } from '../data/mining.js';
-import { starterMiningRouteFocus, starterBuoyRouteFocus } from '../missions/starterWorkday.js';
+import { starterMiningRouteFocus, starterBuoyRouteFocus, glassFreightLead, glassFreightPay, isGlassFreight } from '../missions/starterWorkday.js';
 import { firstWaspRouteFocus } from '../missions/starterWaspRoute.js';
 import { firstBuoyReceiptFields } from '../missions/starterBuoyAftermath.js';
 import { compostRouteFocus } from '../missions/compostRoute.js';
@@ -249,6 +249,7 @@ import { SECTORS, dangerTier } from '../data/sectors.js';
 import {
   activeOwnedShip,
   nextStarterStep,
+  starterJobForShip,
   shipCarriesModule,
   starterRamHail,
   starterRamKill,
@@ -2361,6 +2362,9 @@ export const missions = {
       return { ok: false, reason: 'This speed contract has already been completed.' };
     }
     const requiredModule = offer && offer.params && offer.params.requiredModule;
+    if (offer?.params?.starterEncounter && starterJobForShip(activeOwnedShip(this.state)?.defId)?.id !== offer.params.starterJobId) {
+      return { ok: false, reason: 'Switch back to the starter hull named on this ticket.' };
+    }
     if (requiredModule && !shipCarriesModule(activeOwnedShip(this.state), requiredModule)) {
       return { ok: false, reason: 'This job needs the fit you woke up in' };
     }
@@ -3314,6 +3318,12 @@ export const missions = {
     }
 
     if (m.type === 'escort') {
+      if (isGlassFreight(m) && !m._escorteeArrived) {
+        const lead = glassFreightLead(m, this.state);
+        if (lead) return { ...base, stationId: null, targetEntityId: lead.id, pos: { x: lead.pos.x, z: lead.pos.z },
+          label: 'Glass freight', reason: m.params.glassUnderway
+            ? 'Screen the port side. Bring the glass to Helios.' : 'Fly alongside the glass hauler to start the run.' };
+      }
       if (m.params?.cleanCylinder) {
         const charge = this.state.entities.get(m._escorteeId);
         if (charge?.alive) return { ...base, targetEntityId: charge.id,
@@ -4875,6 +4885,14 @@ export const missions = {
     if (!m || m.type !== 'escort' || (m.params && m.params.convoySettled)) return;
     m.params = m.params || {};
     m.params.convoySettled = true;
+    if (isGlassFreight(m)) {
+      const quoted = m.reward_cr;
+      m.reward_cr = glassFreightPay(glassFreightLead(m, this.state), m);
+      m.params.completionMethod = m.reward_cr < quoted ? 'glass_damaged' : 'glass_intact';
+      this.bus.emit('toast', { text: `Glass delivery · ${m.reward_cr} / ${quoted} cr · paid by load and hull`,
+        kind: m.reward_cr < quoted ? 'warn' : 'info', ttl: 5 });
+      return;
+    }
     if (m.params.cleanCylinder) {
       const c = m.params.cleanCylinder;
       c.outcome = c.phase === 'retreat' ? 'retreated'
@@ -4914,6 +4932,7 @@ export const missions = {
     }
     const e = this.state.entities.get(m._escorteeId);
     if (!e || !e.alive) return false;       // dead → _onEntityDestroyed will fail it anyway
+    if (isGlassFreight(m) && !glassFreightLead(m, this.state)) return false;
     if (isSpineBreakOperation(m)) {
       const worksite = ensureSpineBreakWorksite(m);
       const identity = spineBreakTugIdentity(m, worksite?.attempt);
@@ -5109,12 +5128,16 @@ export const missions = {
         if (p.wakeHandoff) return 'The crate came aboard in the hauler\'s wake. Drift Market paid for the pass.';
         return 'The cargo disappeared into ' + dest + '\'s books without becoming a customs story.';
       case 'bounty_hunt':
+        if (p.starterEncounter === 'blind_pass') return 'Joss Wire is off the board. Traffic wants to know who taught you to park like that.';
         if (p.requiredModule === 'mod_ram_plate') {
           const who = p.markName || 'the runner';
           return `The plate closed ${who}. The board logged a ram, not a shot.`;
         }
         return 'Tag closed near ' + dest + '. The board will update before the rumor does.';
       case 'escort':
+        if (p.starterEncounter === 'glass_freight') return p.completionMethod === 'glass_damaged'
+          ? 'Glass freight docked. The buyer deducted the damaged share of the load.'
+          : 'Unbroken glass, full fee. The driver left you a tip. “Never buy a used Mule.”';
         // _settleEscortConvoyPay stamps convoy_short when hulls were lost on the way in.
         if (p.completionMethod === 'convoy_short') {
           return 'Convoy arrived at ' + dest + ' short of hulls. The client paid for the ones that made it.';
