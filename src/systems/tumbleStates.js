@@ -38,6 +38,7 @@ import {
   resolveHitstunLaw,
   signedHitSide,
   tumbleYawKick,
+  boundedYawKick,
 } from '../combat/impulseKernel.js';
 import { entityIndexVersion, entityIndexLaneVersion, indexedShipLikeOrEntitiesScan, indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
@@ -624,13 +625,15 @@ export const tumbleStates = {
     const ownsYaw = input.provenance?.tag === 'inertial_shunt'
       || (input.source === 'gun' && contactArm != null);
     const currentSpin = finite(victim.angVel, 0)
-      + (contactArm != null ? pendingYawImpulse(victim) / inertia : 0);
+      + pendingYawImpulse(victim) / inertia;
     // Burst damage affects the stun clock. Only the current contact adds momentum.
     const yawKick = ownsYaw ? 0 : contactArm == null
-      ? resolvedHitSide * law.entrySpin - currentSpin
+      ? (existing || recovering
+        ? boundedYawKick(resolvedHitSide * law.entrySpin, currentSpin)
+        : resolvedHitSide * law.entrySpin - currentSpin)
       : tumbleYawKick(contactArm, victim.radius, massOf(victim) * input.lastHitDeltaV,
         inertia, currentSpin, law.entrySpin);
-    const spin = contactArm == null && !ownsYaw ? law.entrySpin : Math.abs(currentSpin + yawKick);
+    const spin = Math.abs(currentSpin + yawKick);
     const flipSpin = Number.isFinite(law.flipSpin) ? law.flipSpin : law.entrySpin;
     const axes = resolveImpulseFlipVelocities({
       dirX: dirLen > 1e-6 ? finite(input.dirX, 0) / dirLen : finite(velX + impulseX, 0),
@@ -932,7 +935,7 @@ export const tumbleStates = {
     const desiredHeading = resolveRecoveryHeading(entity, state, startRot);
     if (entity.data) {
       entity.data.recoveringUntil = recoverUntil;
-      entity.data.lastTumbleStartedAt = now - durationS;
+      entity.data.lastTumbleStartedAt = finite(tumbleData?.startedAt, now - durationS);
       entity.data.tumbleRecover = {
         startedAt: now,
         until: recoverUntil,

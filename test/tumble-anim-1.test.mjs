@@ -27,7 +27,7 @@ import {
 } from '../src/combat/impulseKernel.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { createBus } from '../src/core/eventBus.js';
-import { consumePhysicsCommand, pendingYawImpulse } from '../src/core/physicsAuthority.js';
+import { consumePhysicsCommand, ensurePhysicsBodySpec, pendingYawImpulse } from '../src/core/physicsAuthority.js';
 import { isRecovering, readTumbleStatus } from '../src/combat/tumbleStatus.js';
 import {
   overshootSettleCurve,
@@ -144,7 +144,7 @@ function createSimHarness(ships) {
         for (const e of ships) {
           if (!e.alive) continue;
           const cmd = consumePhysicsCommand(e);
-          const inertia = Math.max(1, e.mass * e.radius * 0.25);
+          const inertia = ensurePhysicsBodySpec(e).inertiaY;
           if (cmd && Array.isArray(cmd.torqueImpulses)) {
             for (const imp of cmd.torqueImpulses) e.angVel += (imp.y || 0) / inertia;
           }
@@ -584,5 +584,41 @@ test('Worker-lane parity: sim owns entity.pitch/bank and hot state.combat.tumble
     } finally {
       h.destroy();
     }
+  });
+});
+
+test('a counterhit during stabilization spends residual spin first and cannot reset the chain window', () => {
+  withTumbleFlags(() => {
+    const victim = makeShip(2);
+    const h = createSimHarness([victim, makeShip(3)]);
+    const hits = [];
+    h.bus.on('combat:tumbled', hit => hits.push(hit));
+    const shove = (attackerId, hitSide, deltaV) => publishHitstunImpulse(h.bus, {
+      source: 'weapon', victimId: 2, attackerId, attackerMass: 33,
+      victimMass: victim.mass, deltaV, dirX: 1, dirZ: 0, hitSide,
+    });
+    try {
+      const start = h.state.simTime;
+      shove(1, 1, 45);
+      for (let i = 0; i < 300 && !isRecovering(h.state, victim); i++) h.step();
+      assert.ok(isRecovering(h.state, victim));
+      const before = victim.angVel;
+      assert.ok(before > 0);
+      shove(3, -1, 100);
+      assert.deepEqual(hits.map(hit => hit.attackerId), [1, 3]);
+      assert.equal(isRecovering(h.state, victim), false);
+      const inertia = ensurePhysicsBodySpec(victim).inertiaY;
+      const delta = pendingYawImpulse(victim) / inertia;
+      assert.ok(delta >= -6 && before + delta < 0, `opposing shove reverses yaw without a free brake (${before} + ${delta})`);
+      assert.ok(Math.abs(hits[1].spin - Math.abs(before + delta)) < 1e-6);
+      assert.equal(hits[1].startedAt, start);
+      while (h.state.simTime < start + 5) {
+        h.step(5);
+        shove(3, -1, 100);
+        assert.ok(hits.at(-1).until <= start + 5);
+      }
+      h.step(120);
+      assert.ok(!readTumbleStatus(h.state, victim) && !isRecovering(h.state, victim));
+    } finally { h.destroy(); }
   });
 });

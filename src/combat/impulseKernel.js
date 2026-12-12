@@ -424,7 +424,11 @@ export function measureHitLeverArm(target, impulse, hit) {
 export function tumbleYawKick(arm, radius, momentum, inertia, currentSpin, entrySpin) {
   // measureHitLeverArm returns physical +Y. Game yaw is minus Rapier Y.
   const delta = -arm * Math.max(2, positive(radius, 12)) * momentum / inertia;
-  const kick = clamp(delta, -entrySpin, entrySpin);
+  return boundedYawKick(clamp(delta, -entrySpin, entrySpin), currentSpin);
+}
+
+// Limit only the new contact. A hull already above the limit keeps its momentum.
+export function boundedYawKick(kick, currentSpin) {
   if (kick > 0) return Math.min(kick, Math.max(0, HITSTUN_LAW.spinMax - currentSpin));
   return Math.max(kick, Math.min(0, -HITSTUN_LAW.spinMax - currentSpin));
 }
