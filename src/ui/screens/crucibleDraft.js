@@ -62,7 +62,8 @@ import {
   CIRCUIT_STAGE_COUNT,
 } from '../../systems/survivalCircuit.js';
 import { survivalRun } from '../../systems/survivalRun.js';
-import { el, settle, cue, attachHoldVerb, card as kitCard, pill as kitPill } from '../kit/index.js';
+import { el, settle, cue, attachHoldVerb, bindHoldActivation, card as kitCard, pill as kitPill } from '../kit/index.js';
+export { bindHoldActivation } from '../kit/holdVerb.js';
 import { crucibleFittingDescription } from '../crucibleCombatReadout.js';
 import { decorateEntityNode, entityLabel } from '../entityResolver.js';
 import { createStationRow } from '../orrery/stopDial.js';
@@ -1288,147 +1289,6 @@ export function armoryMoreDisclosure(parts) {
 
 /** One monotonic clock for a hold gesture: the same reading backs the caller's held seconds and
  *  the shared hold verb's own timer, so a release can never disagree with the ring. */
-function holdClockNow() {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now()
-    : Date.now();
-}
-
-/**
- * D30 hold grammar for a word that ends a run. `attachHoldVerb` owns the timer and the filling
- * ring; this binder owns the gesture around it:
- *  - pointer and Enter/Space presses feed the hold; only a completed hold reaches its onFire;
- *  - the click a real press produces on release is swallowed, so one press cannot fire twice;
- *  - a click with no press behind it — pad A on the focused word, assistive tech, a script — is a
- *    zero-length hold: the ring shows the gesture and lets go, and nothing commits.
- * Exported for the focused test; the refit's Extract word binds through bindRefitExtractWord
- * below, and its done word through the screen's _bindDoneWord.
- */
-export function bindHoldActivation(node, { hold, now = holdClockNow, enabled } = {}) {
-  if (!node || typeof node.addEventListener !== 'function') return { dispose() {} };
-  // An optional live predicate (default: always on). While it returns false the binder is fully
-  // inert — no feed, no click swallow, no key prevention — so a word that is only sometimes a
-  // hold (the refit's done word: Launch mid-run, Take the win on the last wave) answers a tap
-  // exactly as an unbound button would until the run makes it a hold.
-  const isEnabled = () => {
-    if (typeof enabled !== 'function') return true;
-    try { return !!enabled(); } catch { return false; }
-  };
-  // A native click lands right after the release that produced it. Anything within this window is
-  // that press's own activation, never a fresh one.
-  const AFTER_PRESS_CLICK_MS = 700;
-  let pressedAt = -1;
-  let releasedAt = -1;
-
-  const begin = () => {
-    if (pressedAt >= 0) return;
-    pressedAt = now();
-    releasedAt = -1;
-    if (hold) hold.feed(true);
-  };
-  const end = (cancelled = false) => {
-    if (pressedAt < 0) return;
-    const heldForSec = Math.max(0, (now() - pressedAt) / 1000);
-    pressedAt = -1;
-    releasedAt = now();
-    if (!hold) return;
-    // The verb's own rAF clock may already have fired at the threshold; its one-shot latch makes
-    // this release feed a no-op, so a completed hold can never fire twice.
-    if (!cancelled) hold.feed(true, heldForSec);
-    hold.feed(false);
-  };
-  // A gesture that began while enabled but ends while disabled must not complete: drop the local
-  // press stamp and disarm the ring (feed(false) only — never a completion), then go inert.
-  const abandon = () => {
-    const wasPressed = pressedAt >= 0;
-    pressedAt = -1;
-    releasedAt = -1;
-    if (wasPressed && hold) hold.feed(false);
-  };
-  const onPointerDown = (event) => {
-    if (!isEnabled()) return;
-    if (event && event.button != null && event.button !== 0) return;
-    begin();
-  };
-  const onPointerUp = (event) => {
-    if (!isEnabled()) { abandon(); return; }
-    if (event && event.button != null && event.button !== 0) return;
-    end(false);
-  };
-  const onPointerCancel = () => {
-    if (!isEnabled()) { abandon(); return; }
-    end(true);
-  };
-  const onKeyDown = (event) => {
-    const key = event && event.key;
-    if (key !== 'Enter' && key !== ' ' && key !== 'Spacebar') return;
-    if (!isEnabled()) return;
-    // The word is its own hold: stop the native click Enter/Space would fire, so the gesture cannot
-    // also read as a tap. The screen's root Enter/Space handlers ignore a prevented key.
-    if (typeof event.preventDefault === 'function') event.preventDefault();
-    if (typeof event.stopPropagation === 'function') event.stopPropagation();
-    if (event.repeat) return;
-    begin();
-  };
-  const onKeyUp = (event) => {
-    const key = event && event.key;
-    if (key !== 'Enter' && key !== ' ' && key !== 'Spacebar') return;
-    if (!isEnabled()) { abandon(); return; }
-    if (typeof event.preventDefault === 'function') event.preventDefault();
-    end(false);
-  };
-  const onClick = (event) => {
-    if (!isEnabled()) return;
-    // The press is still down, or just ended: this click is that press's own activation, already
-    // fed. Swallow it rather than counting the same gesture twice.
-    if (pressedAt >= 0 || (releasedAt >= 0 && now() - releasedAt < AFTER_PRESS_CLICK_MS)) {
-      releasedAt = -1;
-      if (event && typeof event.preventDefault === 'function') event.preventDefault();
-      return;
-    }
-    // No press behind it: pad A on the focused word, assistive tech, a script. Run a zero-length
-    // hold so the ring shows the gesture and lets go, and the run is untouched.
-    if (hold) { hold.feed(true); hold.feed(false); }
-  };
-  const onBlur = () => {
-    if (!isEnabled()) { abandon(); return; }
-    end(true);
-  };
-
-  node.addEventListener('pointerdown', onPointerDown);
-  node.addEventListener('pointerup', onPointerUp);
-  node.addEventListener('pointercancel', onPointerCancel);
-  node.addEventListener('keydown', onKeyDown);
-  node.addEventListener('keyup', onKeyUp);
-  node.addEventListener('click', onClick);
-  node.addEventListener('blur', onBlur);
-  // A press dragged off the word still ends when the pointer is released anywhere; without this the
-  // rAF timer would keep filling and could commit from a gesture the player walked away from.
-  const view = node.ownerDocument && node.ownerDocument.defaultView;
-  if (view && typeof view.addEventListener === 'function') {
-    view.addEventListener('pointerup', onPointerUp);
-    view.addEventListener('pointercancel', onPointerCancel);
-    view.addEventListener('blur', onBlur);
-  }
-  return {
-    dispose() {
-      if (typeof node.removeEventListener !== 'function') return;
-      node.removeEventListener('pointerdown', onPointerDown);
-      node.removeEventListener('pointerup', onPointerUp);
-      node.removeEventListener('pointercancel', onPointerCancel);
-      node.removeEventListener('keydown', onKeyDown);
-      node.removeEventListener('keyup', onKeyUp);
-      node.removeEventListener('click', onClick);
-      node.removeEventListener('blur', onBlur);
-      if (view && typeof view.removeEventListener === 'function') {
-        view.removeEventListener('pointerup', onPointerUp);
-        view.removeEventListener('pointercancel', onPointerCancel);
-        view.removeEventListener('blur', onBlur);
-      }
-    },
-  };
-}
-
 /**
  * The refit footer's Extract word: the shared hold verb plus the gesture binder above, with the
  * commit routed straight to the extraction owner. Exported for the focused test, which drives this
