@@ -196,6 +196,12 @@ const UI_BLIP_IDS = new Set([
   'sfx_ui_open', 'sfx_ui_back', 'sfx_ui_tab', 'sfx_ui_confirm', 'sfx_ui_error', 'sfx_ui_hover',
 ]);
 
+// SHIFT-13: the jump spool's one short caption. Both spool voices carry it — the live
+// gate-align voice (presentation.travel.gate_align -> sfx_travel_gate_align) and the
+// ui_charge_start-mapped dive charge (sfx_jump_charge) — so whichever voice plays, the
+// words are the spool's, never a countdown.
+export const JUMP_SPOOL_CAPTION_TEXT = 'Drive winding up.';
+
 const EXPLICIT_RECIPE_CAPTIONS = Object.freeze({
   ambient_fauna_drifter: Object.freeze({ text: 'A drifter sings.', urgency: 'normal', event: 'ecology.drifter' }),
   ambient_fauna_grazer: Object.freeze({ text: 'A grazer calls.', urgency: 'normal', event: 'ecology.grazer' }),
@@ -286,7 +292,9 @@ const EXPLICIT_RECIPE_CAPTIONS = Object.freeze({
   sfx_field_deploy_cone: Object.freeze({ text: 'Wedge deploys.', urgency: 'normal', event: 'field.cone' }),
   sfx_encounter_escalation: Object.freeze({ text: 'Incoming telegraph.', urgency: 'high', event: 'encounter.telegraph' }),
   sfx_cash_register: Object.freeze({ text: 'Credits received.', urgency: 'normal', event: 'money.register' }),
-  sfx_mission_accept: Object.freeze({ text: 'The job is yours.', urgency: 'normal', event: 'mission.accept' }),
+  sfx_mission_accept: Object.freeze({ text: 'Mission accepted.', urgency: 'normal', event: 'mission.accept' }),
+  sfx_jump_charge: Object.freeze({ text: JUMP_SPOOL_CAPTION_TEXT, urgency: 'normal', event: 'jump.spool' }),
+  sfx_travel_gate_align: Object.freeze({ text: JUMP_SPOOL_CAPTION_TEXT, urgency: 'normal', event: 'jump.spool' }),
   sfx_mission_complete: Object.freeze({ text: 'Mission complete.', urgency: 'normal', event: 'mission.complete' }),
   'sfx.cruiseEngaged': Object.freeze({ text: 'Cruise engaged.', urgency: 'normal', event: 'cruise' }),
   sfx_field_loop_well: Object.freeze({ text: 'Gravity well holding.', urgency: 'normal', event: 'field.well' }),

@@ -153,11 +153,11 @@ test('field lifecycle captions name deploy, warning, and collapse once each', ()
       'Pin broke.',
     ]);
     assert.equal(captions[1].assertive, true);
-    assert.equal(missionMomentCaption('mission:accepted'), 'The job is yours.', 'Adventure words demo pass');
+    assert.equal(missionMomentCaption('mission:accepted'), 'Mission accepted.', 'Adventure words demo pass');
     bus.emit('mission:accepted', {});
     bus.emit('mission:completed', {});
     bus.flush();
-    assert.deepEqual(captions.slice(3).map((c) => c.text), ['The job is yours.', 'Mission complete.'], 'Adventure words demo pass');
+    assert.deepEqual(captions.slice(3).map((c) => c.text), ['Mission accepted.', 'Mission complete.'], 'Adventure words demo pass');
   } finally {
     ear.destroy();
   }

@@ -143,7 +143,7 @@ export function getReplayAudioSource() {
   return { context: rt.ctx, node: rt.masterGain, tick: audio.state?.tick || 0, simTime: audio.state?.simTime || 0 };
 }
 import { leftoverMechanicLines } from '../story/mechanicVoice.js';
-import { resolveAccessibilityCue, fieldDeployCaption } from '../ui/captions.js';
+import { resolveAccessibilityCue, fieldDeployCaption, JUMP_SPOOL_CAPTION_TEXT } from '../ui/captions.js';
 import { clockFromPanPosition } from '../ui/captions.js';
 import { emitAdmittedRecipeCaption, localizedCaptionText } from './recipeCaptions.js';
 import { fuelReserveWarning, FUEL_LOW_FRACTION } from '../ui/fuelReserveWarning.js';
@@ -1244,7 +1244,9 @@ export const OPENING_PAYOFF_HOLD_MS = 25000;
 const OPENING_PAYOFF_HOLD_CAP = 4;
 
 export function missionMomentCaption(event) {
-  if (event === 'mission:accepted') return 'The job is yours.';
+  if (event === 'mission:accepted') return 'Mission accepted.';
+  if (event === 'mission:completed') return 'Mission complete.';
+  if (event === 'mission:failed') return 'Mission failed.';
   if (event === 'mission:expired') return 'Mission expired.';
   return null;
 }
@@ -3419,15 +3421,30 @@ export const audio = {
     bus.on('planet:harvestDenied', (p) => this._onPlanetVerb('planet:harvestDenied', p));
     bus.on('planet:plungeStage', (p) => this._onPlanetVerb('planet:plungeStage', p));
     bus.on('planet:recoveryBurn', (p) => this._onPlanetVerb('planet:recoveryBurn', p));
-    // Acceptance and expiry keep their short cues. Comms owns the complete and fail stingers
-    // so each plays with its outcome line.
+    // SEED-SE-02: the four contract outcomes caption themselves on the live bus events.
+    // Each handler plays its stinger captionOwned and speaks one handler-named caption, so
+    // the named line wins over any generic recipe caption. The comms outcome line still
+    // carries its text and stinger; _onCue drops a comms stinger that lands inside the
+    // window right after this handler's own voice (see _missionVoiceStamps there).
     bus.on('mission:accepted', () => {
       this.play('sfx_mission_accept', { gain: 0.7, captionOwned: true });
       this._emitNamedCaption(missionMomentCaption('mission:accepted'));
     });
+    bus.on('mission:completed', () => {
+      this._duckMusic(undefined, { source: 'mission' });
+      const voice = this.play('sfx_mission_complete', { gain: 0.8, captionOwned: true });
+      if (voice) this._stampMissionVoice('sfx_mission_complete');
+      this._emitNamedCaption(missionMomentCaption('mission:completed'));
+    });
+    bus.on('mission:failed', () => {
+      const voice = this._onCue({ id: 'deny', captionOwned: true });
+      if (voice) this._stampMissionVoice(voice.recipeId || 'deny');
+      this._emitNamedCaption(missionMomentCaption('mission:failed'), { assertive: true, channel: 'refusal' });
+    });
     bus.on('mission:expired', () => {
-      this._onCue({ id: 'deny', captionOwned: true });
-      this._emitNamedCaption(missionMomentCaption('mission:expired'));
+      const voice = this._onCue({ id: 'deny', captionOwned: true });
+      if (voice) this._stampMissionVoice(voice.recipeId || 'deny');
+      this._emitNamedCaption(missionMomentCaption('mission:expired'), { assertive: true, channel: 'refusal' });
     });
     // INST-27: a bastion's raid warning uses the wanted-alert voice quietly.
     // One play per event. It does not duck the bed — urgency without a menu beep.
@@ -3463,6 +3480,11 @@ export const audio = {
     // the raw jump:arrive row stays SILENT.
     bus.on('jump:start', () => { if (this.rt) this.rt._jumpArrivalWhoosh = true; });
     bus.on('jump:chargeAbort', () => { if (this.rt) this.rt._jumpArrivalWhoosh = false; });
+    // SHIFT-13: jump:chargeStart is the live spool-start event (world.js emits it once per
+    // actual spool). One caption per spool, at the start only — charge ticks never caption.
+    bus.on('jump:chargeStart', () => {
+      this._emitNamedCaption(JUMP_SPOOL_CAPTION_TEXT);
+    });
     // Mining rewards and seam reads are normalized by presentation. The beam loop remains here,
     // but raw one-shot subscriptions would double the semantic reward floor.
     bus.on('weapons:vent', (p) => {
@@ -7058,6 +7080,27 @@ export const audio = {
     this._emitPresentationCaption(text, { channel: 'cue', ...opts });
   },
 
+  _voiceNowS() {
+    return this.rt && this.rt.ctx
+      ? this.rt.ctx.currentTime
+      : Math.max(0, Number(this.state && this.state.simTime) || 0);
+  },
+
+  // SEED-SE-02: remember the mission stinger this handler just played so the comms
+  // outcome line's identical stinger (arriving via audio:cue/_onCue) does not double it.
+  _stampMissionVoice(recipeId) {
+    if (!this.rt || !recipeId) return;
+    const stamps = this.rt._missionVoiceStamps || (this.rt._missionVoiceStamps = {});
+    stamps[recipeId] = this._voiceNowS();
+  },
+
+  _missionVoiceRecentlyPlayed(recipeId, nowS) {
+    const stamps = this.rt && this.rt._missionVoiceStamps;
+    if (!stamps || !recipeId) return false;
+    const at = stamps[recipeId];
+    return Number.isFinite(at) && nowS >= at && nowS - at < 3;
+  },
+
   // DEMO-ADV-2 (item 2): the opening's throw lesson is one voice. A deed earned BY that throw (the
   // lesson rock is a hull thrown with the Line — "Light Ships Are Ammunition") used to speak its
   // caption and fanfare over the sentence asking for the throw. The payoff is held and played once
@@ -9316,6 +9359,9 @@ export const audio = {
     let rid = resolveAudioCueRecipeId(id);
     if (!rid) return;
     const opts = (cue && typeof cue === 'object') ? cue : {};
+    // SEED-SE-02: a comms outcome-line stinger landing just after the mission handler's
+    // own identical voice is the same ding twice — drop the repeat voice (and its duck).
+    if (this._missionVoiceRecentlyPlayed(rid, this._voiceNowS())) return null;
     // While the mine owns the ear its own synthesized voice replaces the flight-mix recipe for
     // these receipts. The semantic cue still travels the bus (captions, `.07` board expressions);
     // only the second, wrong-room playback is dropped.
@@ -9408,7 +9454,9 @@ export const audio = {
       startTime: onGrid ? this._stuntGridTime(nowS) : undefined,
       lockRate: onGrid,
       critical: isCritical,
-      captionOwned: opts.captionOwned === true,
+      // SHIFT-13: the gate-align spool voice's caption is the handler-named
+      // "Drive winding up." on jump:chargeStart, never this recipe's generic line.
+      captionOwned: opts.captionOwned === true || rid === 'sfx_travel_gate_align',
       noDistanceCull: rid === 'sfx.playerDamage',
     });
     if (rid === 'sfx_travel_arrival') this._playJumpArrivalLayer(opts, isCritical);

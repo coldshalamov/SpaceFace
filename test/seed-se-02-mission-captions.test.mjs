@@ -33,16 +33,18 @@ function ear() {
   return { host, bus, captions, state };
 }
 
-test('missionMomentCaption leaves completion and failure to comms', () => {
-  assert.equal(missionMomentCaption('mission:accepted'), 'The job is yours.');
-  assert.equal(missionMomentCaption('mission:completed'), null);
-  assert.equal(missionMomentCaption('mission:failed'), null);
+// SEED-SE-02 (2026-12-12): the audio owner's moment captions name all four outcomes;
+// completion and failure are no longer left silent to comms.
+test('missionMomentCaption names every contract outcome', () => {
+  assert.equal(missionMomentCaption('mission:accepted'), 'Mission accepted.');
+  assert.equal(missionMomentCaption('mission:completed'), 'Mission complete.');
+  assert.equal(missionMomentCaption('mission:failed'), 'Mission failed.');
   assert.equal(missionMomentCaption('mission:expired'), 'Mission expired.');
 });
 
 test('accept and expiry emit one caption and voice on the live bus', () => {
   const cases = [
-    ['mission:accepted', 'The job is yours.'],
+    ['mission:accepted', 'Mission accepted.'],
     ['mission:expired', 'Mission expired.'],
   ];
   for (const [event, expected] of cases) {
