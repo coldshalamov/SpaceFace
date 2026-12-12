@@ -22,7 +22,7 @@ import { laneSetMode } from '../../core/simLaneSharedCommands.js';
 import { SF_DEV, devSurfacesOpen } from '../../core/devMode.js';
 import { CREDITS } from '../../data/credits.js';
 import { leftoverVersionLabel, leftoverVersionDisplay, paintLeftoverVersion } from './mainMenu.js';
-import { el, words, settle, cue, bindFocusLadder } from '../kit/index.js';
+import { el, words, settle, cue, bindFocusLadder, stack, row } from '../kit/index.js';
 import { createJournalStrip } from '../kit/journalStrip.js';
 import { objectiveLines, pauseMapAction } from '../kit/objectiveLines.js';
 import { createArcRail } from '../orrery/arcRail.js';
@@ -411,9 +411,9 @@ function pauseNarrowQuery() {
 function pauseWantsColumn() {
   if (isPhoneLayout()) return true;
   const mql = pauseNarrowQuery();
-  if (mql && typeof mql.matches === 'boolean') return mql.matches;
-  const w = globalThis.window && globalThis.window.innerWidth;
-  return typeof w === 'number' && w > 0 && w <= 760;
+  // The breakpoint lives in PAUSE_COLUMN_QUERY (the layout sheet), not in a second JS width:
+  // without matchMedia there is no second answer to fall back to, so the dial stands.
+  return !!(mql && mql.matches === true);
 }
 function pauseVerbButton(rootEl, action) {
   if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return null;
@@ -457,7 +457,13 @@ export const pauseScreen = {
     // verb lives in this single list: an earlier build split four "core" choices from a disclosure
     // labelled Operations, which hid Main Menu and Quit behind a second identically-labelled
     // Operations row. Arrows keep the kit's roving walk; Tab visits every verb (the kit's focus ladder).
-    const stage = el('nav', 'dp-frame__col--tight');
+    // Kit layout (fh2-d-layout-kit-move-pause-settings): the verb column is a Stack, so in the
+    // phone composition it wraps/shrinks inside its column instead of spilling; on the dial the
+    // arc rail's host sheet (display:block) takes the same box over, list a direct child as the
+    // rail requires. role=navigation keeps the landmark the nav element carried.
+    const stage = stack([], { gap: 'sm' });
+    stage.classList.add('dp-frame__col--tight');
+    stage.setAttribute('role', 'navigation');
     stage.setAttribute('aria-label', coreText('paused'));
     const items = [];
     const handlers = new Map();
@@ -671,7 +677,10 @@ export const pauseScreen = {
     // is up as machined caps, then the build mark — the two .k-fine lines the pause grid's foot
     // area is sized for.
     const foot = el('footer', 'sf-pause-foot dp-frame__foot');
-    const keysLine = el('p', 'dp-bar sf-pause-foot__keys');
+    // The key strip is a kit Row: at phone widths the hints take lines instead of running off
+    // the foot's edge (the p it replaces could only spill).
+    const keysLine = row([], { gap: 'sm' });
+    keysLine.classList.add('dp-bar', 'sf-pause-foot__keys');
     const keyHint = (cap, verb) => {
       keysLine.appendChild(el('span', 'dp-kbd sf-pause-key', cap));
       keysLine.appendChild(el('span', 'dp-etch sf-pause-key-verb', verb));
