@@ -88,6 +88,9 @@ export class SquadFrameDirector {
     this.cohorts = null;
     this.lastTick = -1;
     this.scratchMembers = [];
+    this.activeSquads = new Set();
+    this.seenMembers = new Set();
+    this.claimedSockets = new Set();
   }
 
   attachCohorts(director) {
@@ -137,13 +140,14 @@ export class SquadFrameDirector {
 
   stepAll(tick, dt, squads, targetLookup, pinnedOf = null) {
     this.lastTick = tick | 0;
-    const live = new Set();
+    const live = this.activeSquads;
+    live.clear();
     for (const squad of squads) {
       if (!squad || squad.id == null) continue;
       live.add(squad.id);
       this._stepSquad(tick | 0, dt, squad, targetLookup, pinnedOf);
     }
-    for (const squadId of [...this.frames.keys()]) {
+    for (const squadId of this.frames.keys()) {
       if (live.has(squadId)) continue;
       this._retire(squadId);
     }
@@ -152,7 +156,10 @@ export class SquadFrameDirector {
   _retire(squadId) {
     const frame = this.frames.get(squadId);
     if (!frame) return;
-    for (const id of frame.members.keys()) this.byEntity.delete(id);
+    // A survivor can join a new flight before its previous one retires.
+    for (const id of frame.members.keys()) {
+      if (this.byEntity.get(id)?.squadId === squadId) this.byEntity.delete(id);
+    }
     this.frames.delete(squadId);
   }
 
@@ -166,7 +173,7 @@ export class SquadFrameDirector {
       frame = seedFrame(squad.id, recipeId, recipe, members, tick, this.seed);
       this.frames.set(squad.id, frame);
     }
-    syncMembers(frame, members, recipe, tick, pinnedOf);
+    syncMembers(this, frame, members, recipe, tick, pinnedOf);
     const target = resolveTarget(squad, members, targetLookup, frame);
     stepFrame(frame, recipe, target, tick, dt);
     publishPlans(this, frame, recipe, tick);
@@ -225,17 +232,30 @@ function seedFrame(id, recipeId, recipe, members, tick, seed) {
   };
 }
 
-function syncMembers(frame, members, recipe, tick, pinnedOf = null) {
-  const seen = new Set();
-  const ordered = members.slice().sort((a, b) => compareId(a && a.id, b && b.id));
-  const claimed = new Set();
+function byMemberId(a, b) {
+  return compareId(a && a.id, b && b.id);
+}
+
+function syncMembers(director, frame, members, recipe, tick, pinnedOf) {
+  const seen = director.seenMembers;
+  const claimed = director.claimedSockets;
+  seen.clear();
+  claimed.clear();
+  const ordered = director.scratchMembers;
+  let sorted = true;
+  for (const member of members) {
+    if (sorted && ordered.length && byMemberId(ordered[ordered.length - 1], member) > 0) sorted = false;
+    ordered.push(member);
+  }
+  if (!sorted) ordered.sort(byMemberId);
   for (let i = 0; i < ordered.length; i++) {
     const entity = ordered[i];
     if (!entity || entity.id == null) continue;
     seen.add(entity.id);
     let rec = frame.members.get(entity.id);
-    if (!rec) {
-      const socket = pickSocket(entity, i, claimed, frame.sockets);
+    if (!rec || (!rec.alive && liveHull(entity))) {
+      const socket = rec && frame.sockets[rec.socket] === entity.id
+        ? rec.socket : pickSocket(entity, i, claimed, frame.sockets);
       claimed.add(socket);
       rec = makeMember(entity.id, socket, recipe);
       frame.members.set(entity.id, rec);
@@ -243,6 +263,7 @@ function syncMembers(frame, members, recipe, tick, pinnedOf = null) {
     }
     copyLive(rec, entity, pinnedOf);
   }
+  ordered.length = 0;
   for (const [id, rec] of frame.members) {
     if (seen.has(id)) continue;
     rec.alive = false;
@@ -263,9 +284,14 @@ function syncMembers(frame, members, recipe, tick, pinnedOf = null) {
   // A socket that was never filled (a three-ship wing's empty rear) is the authored wing
   // size, not a casualty; a socket vacated by death and left unfilled folds the pose
   // (writeSlots) until a fresh hull claims it.
-  const casualtySockets = new Set();
+  const casualtySockets = claimed;
+  casualtySockets.clear();
+  frame.hasPinnedMember = false;
   for (const rec of frame.members.values()) {
-    if (rec.alive) continue;
+    if (rec.alive) {
+      if (rec.pinned) frame.hasPinnedMember = true;
+      continue;
+    }
     const occupant = rec.socket != null ? frame.sockets[rec.socket] : null;
     if (occupant == null && rec.socket != null) casualtySockets.add(rec.socket);
   }
@@ -296,7 +322,6 @@ function syncMembers(frame, members, recipe, tick, pinnedOf = null) {
   } else {
     frame.leaderPinnedTick = null;
   }
-  frame.hasPinnedMember = [...frame.members.values()].some((rec) => rec.alive && rec.pinned);
 }
 
 function pickSocket(entity, index, claimed, sockets) {
@@ -358,13 +383,14 @@ function makeMember(id, socket, recipe) {
   };
 }
 
+function liveHull(entity) {
+  return entity.alive !== false && !entity.flags?.disabled && !(entity.hull != null && entity.hull <= 0);
+}
+
 function copyLive(rec, entity, pinnedOf = null) {
   const pos = entity.pos || { x: 0, z: 0 };
   const vel = entity.vel || { x: 0, z: 0 };
-  rec.alive = entity.alive !== false && !(entity.flags && entity.flags.disabled) && rec.hullFraction > 0;
-  if (entity.alive === false || (entity.flags && entity.flags.disabled) || (entity.hull != null && entity.hull <= 0)) {
-    rec.alive = false;
-  }
+  rec.alive = liveHull(entity);
   rec.pinned = rec.alive && !!pinnedOf && pinnedOf(entity) === true;
   rec.pos.x = finite(pos.x);
   rec.pos.z = finite(pos.z);
@@ -1102,6 +1128,12 @@ function tagFireAndCommitment(frame, recipe, target) {
 function publishPlans(director, frame, recipe, tick) {
   const bound = Math.max(90, currentSpacing(frame) * 2.4);
   for (const rec of frame.members.values()) {
+    const previous = director.byEntity.get(rec.id);
+    // Vacant sockets still shape the wing, but they must not issue steering or fire orders.
+    if (!rec.alive) {
+      if (previous?.squadId === frame.id) director.byEntity.delete(rec.id);
+      continue;
+    }
     if (!rec.plan) {
       rec.plan = {
         squadId: frame.id,
@@ -1156,7 +1188,7 @@ function publishPlans(director, frame, recipe, tick) {
     plan.rejoinTick = rec.rejoinTick;
     plan.live = rec.live;
     plan.reason = `squad_frame:${frame.recipeId}:${frame.phase}`;
-    director.byEntity.set(rec.id, { squadId: frame.id, plan });
+    if (previous?.plan !== plan) director.byEntity.set(rec.id, { squadId: frame.id, plan });
   }
 }
 

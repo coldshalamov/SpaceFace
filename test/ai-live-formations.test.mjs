@@ -31,6 +31,19 @@ test('mixed flights steer in ship order without cloning their formations and ret
     squadFrames.inspect = fodderCohorts.inspect = () => assert.fail('steering should not build inspection copies');
     sim.runTicks(1);
     assert.deepEqual(sent.slice(-2), [fore.id, aft.id], 'cohort motor requests retain their encounter order');
+    left.data.ai.squadFrameId = 'relief';
+    sim.runTicks(1);
+    assert.equal(squadFrames.planFor(left.id)?.squadId, 'relief', 'the old wing cannot reclaim its missing pilot');
+    right.data.ai.squadFrameId = 'relief';
+    sim.runTicks(1);
+    assert.equal(squadFrames.activeSquadCount(), 1);
+    assert.equal(squadFrames.planFor(right.id)?.squadId, 'relief', 'retiring the old wing preserves the transfer');
+    right.flags.disabled = true;
+    sim.runTicks(1);
+    assert.equal(squadFrames.planFor(right.id), null, 'a disabled ship leaves a hole and loses its orders');
+    right.flags.disabled = false;
+    sim.runTicks(1);
+    assert.equal(squadFrames.planFor(right.id)?.squadId, 'relief', 'the repaired hull can fly again');
     for (const ship of [left, right]) {
       const plan = squadFrames.planFor(ship.id);
       assert.equal(ship.data.ai.squadFrame.phase, plan.phase);

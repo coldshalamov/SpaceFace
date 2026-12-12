@@ -3,6 +3,9 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 
 import { COHORT_RECIPE_RIVER } from '../src/ai/fodderCohort.js';
+import { setEntityType } from '../src/core/entityQuery.js';
+import { createSimulation } from '../src/core/sim.js';
+import { friendlyFireLaneEntities } from '../src/systems/aiFireIntent.js';
 import { gatherCohorts, markCheapCohortMembers } from '../src/systems/tacticalAI.js';
 import { indexedShipLikeScan, indexedShipLikeOrEntitiesScan, indexedTypeScan, entityIndexVersion } from '../src/world/livingWorldViews.js';
 
@@ -79,6 +82,21 @@ test('tactical AI cheap-cohort stamp walks shipLike, not the fat rock list', () 
   assert.equal(fatReads, before, 'tactical AI must not reread entityList when shipLike is ready');
 });
 
+test('a friendly lane follows live ships and immediately releases a wreck', () => {
+  const sim = createSimulation({ seed: 47, systems: [] });
+  try {
+    const first = sim.spawn(ship(1));
+    sim.spawn(rock(2));
+    const second = sim.spawn(ship(3));
+    const rows = friendlyFireLaneEntities(sim.state);
+    assert.equal(rows, sim.state.entityIndex.shipLike);
+    assert.deepEqual(rows.map(row => row.id), [first.id, second.id]);
+    setEntityType(sim.state, second, 'wreck');
+    assert.deepEqual(friendlyFireLaneEntities(sim.state).map(row => row.id), [first.id]);
+    assert.equal(sim.state.entities.get(second.id), second, 'the wreck is still physically present');
+  } finally { sim.dispose(); }
+});
+
 test('60 Hz ship scanners use the compact shipLike scan, not the fat master list', async () => {
   const files = [
     'src/systems/tacticalAI.js',
@@ -87,7 +105,6 @@ test('60 Hz ship scanners use the compact shipLike scan, not the fat master list
     'src/systems/pirateDisengage.js',
     'src/systems/aiEncounter.js',
     'src/systems/encounterDirector.js',
-    'src/systems/aiFireIntent.js',
     'src/ai/pdScreen.js',
     'src/systems/bountyHunt.js',
     'src/systems/factionPresence.js',
