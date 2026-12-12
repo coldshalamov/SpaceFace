@@ -1598,6 +1598,12 @@ export const SECTOR_NAME_BY_ID = frozenIndex(SECTORS, (s) => s.id, (s) => s.name
 // once at load in row order; a reader's own fallback stays at its read.
 export const SECTOR_BY_ID = frozenIndex(SECTORS, (s) => s.id, (s) => s);
 
+// The immutable sector-id list in localeCompare order, built once at load. Field advances
+// reuse this frozen list instead of re-mapping and re-sorting the same keys every step.
+export const SORTED_SECTOR_IDS = Object.freeze(
+  SECTORS.map((s) => s.id).sort((a, b) => a.localeCompare(b)),
+);
+
 // Locking a berth discloses public services only; the black-market desk stays hidden.
 export function stationContactServices(stationId) {
   const station = STATION_BY_ID.get(stationId);

@@ -10,7 +10,7 @@
 //   • embodiment recipes -> sectorsim:embodiment intents for world C2 rematerialize (no live entities)
 //
 // No agent population is simulated. Complexity is O((V + E) * factions) per coarse field step.
-import { SECTORS, SECTOR_BY_ID, dangerIndex, dangerTier } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID, SORTED_SECTOR_IDS, dangerIndex, dangerTier } from '../data/sectors.js';
 import { replayWorldConsequences } from '../story/endings/worldAfter.js';
 import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { hash32, mulberry32 } from '../core/rng.js';
@@ -983,12 +983,13 @@ export const sectorSim = {
     const ss = this._ensureState();
     const field = this._ensureField();
     const seed = (this.state.meta && this.state.meta.seed) || 1;
-    const allSectorIds = SECTORS.map((s) => s.id).sort((a, b) => a.localeCompare(b));
     // null/empty sectorIds ⇒ full field; explicit list may be full or a continuous-enter subset.
+    // The full-field path reuses the frozen load-time list — no per-advance map/sort/copy.
+    // Explicit caller lists keep their sorted-copy semantics (caller array never mutated).
     const sectorIds = Array.isArray(opts.sectorIds) && opts.sectorIds.length
       ? opts.sectorIds.slice().sort((a, b) => a.localeCompare(b))
-      : allSectorIds.slice();
-    const fullField = isFullFieldSectorList(sectorIds, allSectorIds);
+      : SORTED_SECTOR_IDS;
+    const fullField = isFullFieldSectorList(sectorIds, SORTED_SECTOR_IDS);
 
     const projected = projectFieldEmbodiment({
       field,
