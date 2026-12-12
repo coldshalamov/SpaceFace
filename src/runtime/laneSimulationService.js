@@ -2295,6 +2295,17 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
             if (!prepared.ok) throw new Error(prepared.reason || 'crucible-setup-incomplete');
             result.crucible = prepared;
           }
+          // The launch RPC and the roster cross the same ordered POST fence.
+          // Name the actual pilot after any arena or sandbox replacement.
+          if (Number.isSafeInteger(args?.launchGeneration)) {
+            const player = state.entities.get(state.playerId);
+            result.publication = {
+              launchGeneration: args.launchGeneration,
+              playerId: player?.id,
+              playerGeneration: player?.occupantGeneration,
+              sectorId: state.world?.currentSectorId,
+            };
+          }
           host.pendingGameStarted = {
             newGamePlus: (args && args.newGamePlus) || null,
             ...(sandboxSetupApplied ? { sandboxSetupApplied: true } : {}),

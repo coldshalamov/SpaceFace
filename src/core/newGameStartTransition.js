@@ -13,6 +13,21 @@ export class GameStartReadinessError extends Error {
   }
 }
 
+// Called only after the correlated newGameBoot RPC. Lean applies structural
+// births and domain changes before acknowledging that turn. A missing pilot at
+// this boundary is a broken publication, never a reason to poll a paused world.
+export function requireLaunchPublication(state, token, result) {
+  const stamp = result?.publication;
+  const player = state.entities.get(state.playerId);
+  if (result?.ok !== true || result.aborted || !stamp || stamp.launchGeneration !== token.generation
+      || !player?.alive || player.id !== stamp.playerId
+      || !Number.isSafeInteger(stamp.playerGeneration) || player.occupantGeneration !== stamp.playerGeneration
+      || !stamp.sectorId || state.world?.currentSectorId !== stamp.sectorId) {
+    throw new GameStartReadinessError('LAUNCH_PILOT_MISSING', 'preparing-run',
+      'The simulation did not publish the requested pilot in the opening sector.');
+  }
+}
+
 export async function runNewGameStartTransition(options = {}) {
   const {
     guard,
@@ -181,7 +196,9 @@ export function describeGameStartFailure(error) {
   const stage = typeof error?.stage === 'string' ? error.stage : 'startup';
   const retryable = error?.retryable !== false;
   let text = 'The game could not start. Retry Launch; saved games are unchanged.';
-  if (code === 'AUTHORED_LIBRARY_UNAVAILABLE') {
+  if (code === 'LAUNCH_PILOT_MISSING') {
+    text = 'Your ship did not reach the launch bay. Retry Launch or go back. Your saves are unchanged.';
+  } else if (code === 'AUTHORED_LIBRARY_UNAVAILABLE') {
     text = 'The authored starter ship could not be loaded. Retry Launch; saved games are unchanged.';
   } else if (code === 'AUTHORED_VISUALS_UNAVAILABLE') {
     text = 'The starter ship did not finish preparing. Retry Launch; saved games are unchanged.';

@@ -53,6 +53,7 @@ import {
 import {
   GameStartReadinessError,
   describeGameStartFailure,
+  requireLaunchPublication,
   runNewGameStartTransition,
 } from './core/newGameStartTransition.js';
 import {
@@ -1346,6 +1347,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
         // window as one correlated rpc; its ack resolves after the physics-prep promise the
         // boot kicked settles, so waitForPhysics below still gates on the same work.
         physicsPrep = laneRpc('newGameBoot', {
+          launchGeneration: transitionToken.generation,
           opts: opts || {},
           newGamePlus: newGamePlus || null,
         });
@@ -1353,7 +1355,8 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
         // The per-run boot is its own named stage: init finished under the
         // title, so this rpc is all Launch still waits on besides the render legs.
         writeBootMark('sf:boot:new-game-boot');
-        if (!bootResult || bootResult.aborted || !isCurrent()) return;
+        if (!isCurrent()) return;
+        requireLaunchPublication(state, transitionToken, bootResult);
         // state.ui is main-owned — the boot's reset ran against the worker's
         // copy, so replay the same ui write here or the menu screens pinned on
         // screenStack would hold shouldFreezeFlightSubmit open forever.
