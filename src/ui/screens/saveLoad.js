@@ -1853,7 +1853,8 @@ export const saveLoadScreen = {
   },
 
   async _restoreBackup(ctx, id) {
-    if (refs) refs._loadFailure = null;
+    if (!refs) return;
+    refs._loadFailure = null;
     refs.selected = id;
     refs.markLoadRequested();
     if (this.hull) this.hull.deactivate();
