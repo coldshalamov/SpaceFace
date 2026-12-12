@@ -354,7 +354,7 @@ export function kitPaletteClassOfSector(sectorId) {
  *  the manifest must warm, never a random-picker identity. */
 export const ROCK_INTERIOR_ROCK_MODEL = Object.freeze({
   id: 'place_asteroid_rock_a',
-  radius: 360,
+  radius: 330,
   file: 'places/place_asteroid_rock_a.glb',
 });
 
@@ -501,10 +501,10 @@ const HABITATION_WRECK_CLUSTERS = Object.freeze({
 // the visit's core clearance plus the rocks' measured silhouettes).
 export const ROCK_INTERIOR_ROCK_SPECS = Object.freeze({
   sector_ceres_belt: Object.freeze([
-    Object.freeze({ placeId: 'place_asteroid_rock_a', dx: -240, dz: -360, rot: 0.5, radius: 360, name: 'Worked Rock Face' }),
+    Object.freeze({ placeId: 'place_asteroid_rock_a', dx: -170, dz: -400, rot: 0.5, radius: 360, name: 'Worked Rock Face' }),
   ]),
   sector_charon_expanse: Object.freeze([
-    Object.freeze({ placeId: 'place_asteroid_rock_a', dx: 370, dz: -480, rot: 0.9, radius: 360, name: 'Nest Berth Rock Wall' }),
+    Object.freeze({ placeId: 'place_asteroid_rock_a', dx: 360, dz: -420, rot: 0.9, radius: 330, name: 'Nest Berth Rock Wall' }),
     Object.freeze({ placeId: 'place_asteroid_rock_a', dx: -210, dz: 650, rot: 2.1, radius: 300, name: 'Nest Berth South Rock' }),
   ]),
 });
