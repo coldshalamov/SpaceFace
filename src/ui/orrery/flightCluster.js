@@ -1114,18 +1114,18 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     const heatF = Math.max(0, Math.min(1, Number(d.heat) || 0));
     const heatLocked = d.heatLocked === true || d.heatOverheated === true;
     const heatToneKey = heatLocked || heatF >= 0.99 ? 'threat' : (heatF >= HEAT_HOT_FRAC ? 'hand' : 'hi');
-    // The row names the gun that is hot or locked instead of a bare "Heat". A locked gun always
-    // names itself; a merely warm one only past the band the gauge turns amber at.
-    const heatGun = !heatLocked && heatF < HEAT_HOT_FRAC
+    // The cooldown belongs to the longest lock in the whole battery.
+    // Keep per-mount detail on the strip, and name a warm gun only while it can fire.
+    const heatGun = heatLocked || heatF < HEAT_HOT_FRAC
       ? ''
       : (typeof d.heatWeaponName === 'string' ? d.heatWeaponName.trim() : '');
     heat.set(q1000(heatF));
     heat.setTone(heatToneKey);
-    setText(heatLabel, heatGun || 'Heat');
-    setClass(heatLabel, 'is-naming-gun', !!heatGun);
+    setText(heatLabel, heatLocked ? 'Overheated' : heatGun || 'Heat');
+    setClass(heatLabel, 'is-naming-gun', heatLocked || !!heatGun);
     const heatPct = Math.round(heatF * 100);
     const heatLockSuffix = heatLocked && Number(d.heatLockRemainingS) > 0
-      ? ` (${Number(d.heatLockRemainingS).toFixed(1)}s)` : '';
+      ? ` (${Math.max(0.1, Number(d.heatLockRemainingS)).toFixed(1)}s)` : '';
     const heatAutoSuffix = d.autoFire === true ? ' AUTO' : '';
     if (heatRoll) heatRoll.set(heatPct, heatLockSuffix + heatAutoSuffix);
     else setText(heatVal, `${heatPct}%${heatLockSuffix}${heatAutoSuffix}`);

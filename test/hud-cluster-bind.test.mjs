@@ -308,6 +308,20 @@ test('flight cluster + speed dial write nothing on steady nudged frames, and a r
     assert.match(keys[1].querySelector('path').getAttribute('stroke-dasharray') || '', /^0\.25\d* 1$/,
       'cooldown wipe followed the change');
     steady120('cluster+dial after change', changedFrame);
+
+    const lock = seconds => cluster.update(clusterModel(false, {
+      heat: 0.95, heatLocked: true, heatLockRemainingS: seconds, heatWeaponName: 'Cinder',
+    }), null, 1 / 60, false, false);
+    lock(0.82);
+    const label = findByClass(root, 'orr-label').find(el => el.textContent === 'Overheated');
+    assert.ok(label, 'a mixed battery shows its aggregate firing lock');
+    const read = findByClass(root, 'orr-value')[1];
+    assert.equal(read.textContent, '95% (0.8s)');
+    lock(0.01);
+    assert.equal(read.textContent, '95% (0.1s)', 'a live lock never reads zero seconds');
+    frame(0);
+    assert.equal(label.textContent, 'Heat');
+    assert.equal(read.textContent, '25%');
   } finally {
     cluster?.dispose();
     restore();

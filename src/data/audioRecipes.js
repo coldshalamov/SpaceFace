@@ -3963,6 +3963,18 @@ export const RECIPES = [
     filterType: 'bandpass', filterFreq: 950, filterQ: 1.3,
     lfoRate: 11, lfoDepth: 0.018,
   },
+  // Railgun spool sag: the charge falls flat when a spooling heavy mount vents or the trigger
+  // is pressed dry — dying pitch, no release body, so a fizzled charge never reads as a shot.
+  {
+    id: 'sfx_wpn_railgun_sag',
+    category: 'weapon',
+    type: 'oscillator',
+    wave: 'sawtooth',
+    baseFreq: 900, freqSweep: [900, 130], sweepTimeS: 0.38,
+    gainEnvelope: { attack: 0.008, sustain: 0.0, release: 0.18 },
+    filterType: 'bandpass', filterFreq: 700, filterQ: 1.2,
+    pitchRange: [0.96, 1.04],
+  },
   {
     // A tiny metallic "capacitors topped off" tick the moment the heavy mount is ready again.
     id: 'sfx_wpn_capacitor_ready',

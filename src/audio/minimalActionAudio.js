@@ -189,6 +189,25 @@ function loadedLineWhen(payload, host) {
   return Number.isFinite(payloadLoad) && payloadLoad >= 0.55;
 }
 
+// Railgun spool-ear (fh2-mix-railgun-spool-ear): while a heavy mount's capacitor recharges —
+// the only charge period the sim has, since combat:fire is its receipt — the railgun recipe
+// itself sounds at a reduced rate under the capacitor pitch climb. The full-rate recipe
+// releases on the mount's next combat:fire; a vent (phase 'start') or a dry press sags flat
+// instead. Pure plan only: audioSystem owns the voices and releases them on exit.
+export const RAILGUN_SPOOL = Object.freeze({
+  recipeId: 'sfx_wpn_railgun',
+  spoolRate: 0.45,
+  spoolGain: 0.16,
+  sagRecipeId: 'sfx_wpn_railgun_sag',
+  sagGain: 0.3,
+});
+
+export function railgunSpoolSags(payload, spoolOwnerId, spoolWeaponId) {
+  if (!payload || spoolOwnerId == null || payload.ownerId !== spoolOwnerId) return false;
+  if (spoolWeaponId != null && payload.weaponId !== spoolWeaponId) return false;
+  return payload.phase === 'start' || payload.phase === 'dry';
+}
+
 export function minimalActionAudioSpec(id) {
   return BY_ID.get(id) || null;
 }

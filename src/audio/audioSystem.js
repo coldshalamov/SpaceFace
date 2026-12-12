@@ -59,7 +59,7 @@ import {
 } from './voiceBudget.js';
 import { installWorldFeelSeams } from './worldFeelSeams.js';
 import { AFTERMATH_HUSH, admitAftermathHush, cloakBurnCue, distressCallForRun, mineArmedCue, mineDetonationCue, miningNoiseDangerCue, playAdmittedEarCue, wardedShotCue, wreckMemorialLine } from './combatFeedbackEar.js';
-import { bindMinimalActionAudio } from './minimalActionAudio.js';
+import { bindMinimalActionAudio, RAILGUN_SPOOL, railgunSpoolSags } from './minimalActionAudio.js';
 import {
   bindBombAudio,
   isBombFieldLoopCue,
@@ -3119,6 +3119,9 @@ export const audio = {
     rt._breachFilters = [];        // per-bus low-pass nodes, built with the graph
     rt._breachBed = null;          // {noise, noiseGain, sub, subGain} conduction bed
     rt._chargeWhineUntilS = 0;     // ctx.currentTime: one heavy spool at a time
+    rt._railgunSpoolVoices = null; // live spool voices (whine + ready + reduced-rate railgun)
+    rt._railgunSpoolOwnerId = null;
+    rt._railgunSpoolWeaponId = null;
     rt._fireHeldPrev = false;      // input.fire edge detect for the dead-trigger clack
     if (rt.bandBed && typeof rt.bandBed.destroy === 'function') rt.bandBed.destroy();
     rt.bandBed = null;
@@ -3462,6 +3465,8 @@ export const audio = {
     // but raw one-shot subscriptions would double the semantic reward floor.
     bus.on('weapons:vent', (p) => {
       if (p && p.ownerId === this.state.playerId && p.phase === 'end') this._onVentBonus(p);
+      // A spooling railgun that vents never releases: sag its charge flat (see _sagRailgunSpool).
+      if (p && p.phase === 'start') this._sagRailgunSpool(p);
     });
     bus.on('charge:detonated', (p) => {
       const hits = p && Array.isArray(p.hits) ? p.hits.length : 0;
@@ -5699,6 +5704,10 @@ export const audio = {
     if (!p) return;
     if (p.phase === 'update' && p.ownerId === this.state.playerId
         && this.state.render?.combatBeams?.active && canRepresentCombatBeam(p)) return;
+    // The mount fired again: release its pending spool voices (the full-rate recipe below is
+    // the release body) before _maybeChargeWhine schedules the next spool.
+    if (p.ownerId != null && this.rt._railgunSpoolOwnerId === p.ownerId
+        && this.rt._railgunSpoolWeaponId === p.weaponId) this._releaseRailgunSpool();
     const signature = resolveWeaponAudioSignature(p, this.state);
     const owner = p.ownerId != null ? weaponReceiptOwner(this.state, p) : null;
     // Sustained hitscan emitters drone as a loop keyed by owner (stopped on combat:beamStop)
@@ -6433,16 +6442,64 @@ export const audio = {
     rt._chargeWhineUntilS = plan.readyAtS;
     const isPlayer = owner && owner.id === this.state.playerId;
     const positional = isPlayer ? null : { position: p.origin || (owner && owner.pos) || null, entity: owner };
-    this.play('sfx_wpn_capacitor_charge', {
+    const whineVoice = this.play('sfx_wpn_capacitor_charge', {
       gain: CHARGE_WHINE.whineGain,
       startTime: plan.whineAtS,
       ...(positional || {}),
     });
-    this.play('sfx_wpn_capacitor_ready', {
+    const readyVoice = this.play('sfx_wpn_capacitor_ready', {
       gain: CHARGE_WHINE.readyGain,
       startTime: plan.readyAtS + 0.01,
       ...(positional || {}),
     });
+    if (!String(p.weaponId).includes('rail')) return;
+    // Spool body: the railgun recipe itself at a reduced rate under the pitch climb, so the
+    // spool warns in the gun's own voice before the shot. captionOwned keeps the fire
+    // caption on the full-rate release, not on the charge. Voices are tracked so the next
+    // combat:fire (or a vent/dry sag) releases them instead of letting them crest stale.
+    const spoolVoice = this.play(RAILGUN_SPOOL.recipeId, {
+      gain: RAILGUN_SPOOL.spoolGain,
+      rate: RAILGUN_SPOOL.spoolRate,
+      startTime: plan.whineAtS,
+      captionOwned: true,
+      ...(positional || {}),
+    });
+    rt._railgunSpoolVoices = [whineVoice, readyVoice, spoolVoice].filter(Boolean);
+    rt._railgunSpoolOwnerId = p.ownerId != null ? p.ownerId : null;
+    rt._railgunSpoolWeaponId = p.weaponId || null;
+  },
+
+  /** Release the pending railgun spool voices: pending ones stop before they are heard,
+   *  sounding ones fade through the dying list. Safe on stale or stub voices. */
+  _releaseRailgunSpool() {
+    const rt = this.rt;
+    if (!rt || !rt._railgunSpoolVoices) return;
+    const voices = rt._railgunSpoolVoices;
+    rt._railgunSpoolVoices = null;
+    rt._railgunSpoolOwnerId = null;
+    rt._railgunSpoolWeaponId = null;
+    for (const v of voices) {
+      if (!v || v._stopped) continue;
+      v._stopped = true;
+      try {
+        const pending = rt._pendingVoices;
+        const pi = Array.isArray(pending) ? pending.indexOf(v) : -1;
+        if (pi >= 0) { pending.splice(pi, 1); this._stopVoiceNow(v); continue; }
+        const vi = Array.isArray(rt.voices) ? rt.voices.indexOf(v) : -1;
+        if (vi >= 0) this._dropVoiceAt(vi);
+        else this._stopVoiceNow(v);
+      } catch (_) {}
+    }
+  },
+
+  /** Cancelled charge: release the spool and sag flat — never the full-rate release body. */
+  _sagRailgunSpool(payload) {
+    const rt = this.rt;
+    if (!rt || rt.ctx?.currentTime >= rt._chargeWhineUntilS || !railgunSpoolSags(payload, rt._railgunSpoolOwnerId, rt._railgunSpoolWeaponId)) return false;
+    this._releaseRailgunSpool();
+    rt._chargeWhineUntilS = 0;
+    this.play(RAILGUN_SPOOL.sagRecipeId, { gain: RAILGUN_SPOOL.sagGain });
+    return true;
   },
 
   /**
@@ -6566,7 +6623,11 @@ export const audio = {
     if ((player.flags && player.flags.docked) || rt._docked
       || (this.state.ui && this.state.ui.docked)) return;
     const readiness = resolveDryFireReadiness(player, this.state);
-    if (readiness.clack) this.play('sfx_wpn_dry_fire', { gain: DRY_FIRE.gain });
+    if (!readiness.clack) return;
+    this.play('sfx_wpn_dry_fire', { gain: DRY_FIRE.gain });
+    // A dry press on a spooling player railgun sags the charge flat instead of letting the
+    // scheduled spool crest into a ready tick for a shot that never released.
+    this._sagRailgunSpool({ ownerId: this.state.playerId, weaponId: rt._railgunSpoolWeaponId, phase: 'dry' });
   },
 
   // Hull-burst overhaul slice A (combat.arcadeLoot): combat ore a full hold refuses pays credits
@@ -7990,6 +8051,8 @@ export const audio = {
   _sessionBoundaryReset({ forceUndock = false } = {}) {
     const rt = this.rt;
     if (!rt) return;
+    this._releaseRailgunSpool();
+    rt._chargeWhineUntilS = 0;
     // These cooldowns use the outgoing simulation clock and entity IDs. Neither survives
     // New Game or a save restore: the next run must be able to speak from tick zero.
     rt._combatFeedbackAdmit = null;
@@ -10990,6 +11053,12 @@ export const audio = {
   _gcVoices(now) {
     const rt = this.rt;
     if (!rt) return;
+    if (rt._railgunSpoolVoices && now >= rt._chargeWhineUntilS) {
+      // Ready was reached. Ordinary voice GC owns the tail from here.
+      rt._railgunSpoolVoices = null;
+      rt._railgunSpoolOwnerId = null;
+      rt._railgunSpoolWeaponId = null;
+    }
     // Stolen voices finish their 10 ms fade here; the node graph is disposed at stopAt.
     const dying = rt._dyingVoices;
     if (Array.isArray(dying)) {
