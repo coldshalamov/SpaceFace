@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
+import { DisplayClock } from '../src/core/clock.js';
 import { createWorkerRestartSession, trackWorkerRecoverySlot } from '../src/core/gameStartRecovery.js';
 import { createPresentationRunner } from '../src/core/presentationRunner.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
@@ -111,12 +112,13 @@ test('the live lane heartbeat gives recovery two restart attempts at the active 
     }));
 
     const posts = [];
-    let receive;
+    let receive, crash;
     const lane = createSimLaneRuntime({
       state, bus, registry: {}, flags: { lane: 'worker', warnings: [], sab: false },
       channelFactory: () => ({
         post: (message) => posts.push(message),
         onMessage: (callback) => { receive = callback; },
+        onError: (callback) => { crash = callback; },
         terminate() {},
       }),
     });
@@ -125,22 +127,39 @@ test('the live lane heartbeat gives recovery two restart attempts at the active 
     const lean = createLeanWorkerHarness({ init, host: null });
     receive({ kind: 'ready', seq: init.seq, leanTransport: lean.ready });
     await lane.readyPromise;
-    lane.runner.heartbeat(0);
-    const beat = posts.at(-1);
-    assert.equal(beat.kind, 'laneHeartbeat');
-    assert.ok(Number.isSafeInteger(beat.motionSampleId));
-    receive({ kind: 'laneHeartbeatSample', motionSampleId: beat.motionSampleId });
-    lane.runner.heartbeat(500);
-    assert.notEqual(posts.at(-1).motionSampleId, beat.motionSampleId);
-    // A long gap in presentation by itself does not mean the worker has died.
-    lane.runner.heartbeat(10_000);
-    for (let now = 10_100; now < 12_900; now += 100) lane.runner.heartbeat(now);
-    assert.equal(lane.runner.isClosed(), false);
-
     globalThis.document = document;
     globalThis.window = view;
-    lane.runner.heartbeat(12_900);
+    const clock = new DisplayClock();
+    state.mode = 'flight';
+    state.timeScale = 1;
+    lane.runner.setClockActive(true, 'flight', clock);
+    if (attempts === 1) {
+      crash(new Error('test worker exited'));
+      crash(new Error('duplicate error'));
+    } else {
+      for (let now = 0; now < 2000; now += 100) lane.runner.heartbeat(now);
+      assert.ok(clock.targetTick > 0);
+      state.timeScale = 0;
+      for (let now = 2000; now < 6000; now += 100) lane.runner.heartbeat(now);
+      state.timeScale = 1;
+      document.hidden = true;
+      for (let now = 6000; now < 10000; now += 100) lane.runner.heartbeat(now);
+      document.hidden = false;
+      lane.runner.heartbeat(10_000);
+      // A long gap in presentation or a live message port cannot substitute for tick progress.
+      for (let now = 20_000; now < 22_900; now += 100) {
+        lane.runner.heartbeat(now);
+        receive({ kind: 'laneHeartbeatSample', steps: 0, active: true });
+      }
+      assert.equal(lane.runner.isClosed(), false);
+      lane.runner.heartbeat(22_900);
+    }
     assert.equal(lane.runner.isClosed(), true);
+    await Promise.resolve();
+    const record = JSON.parse(storage.get('spaceface.worker-last-stop'));
+    assert.equal(record.reason, attempts === 1 ? 'worker-error' : 'heartbeat');
+    assert.equal(record.tick, state.tick);
+    assert.equal(record.seed, 47 + attempts);
     if (attempts < 2) {
       assert.equal(reconnecting().textContent, 'Reconnecting the ship');
       assert.equal(timers.length, 1);

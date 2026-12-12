@@ -57,6 +57,7 @@ import {
 import { createInputCommandSnapshotQueue } from './inputCommandSnapshot.js';
 import { readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration, easedPacingScale } from './timeEffects.js';
 import { createSimLaneJournal } from './simLaneJournal.js';
+import { recordWorkerStop } from './blackBox.js';
 import { createGameplayFactReader } from './simGameplayFactChannel.js';
 import {
   createPoseTableReader,
@@ -130,8 +131,7 @@ export function applyKineticTurretShotPresentation(entities, shot) {
 // a chance to dispatch a queued reply after a cold-start GL/DOM task.
 const LANE_STALL_MS = 5000;
 const LANE_WATCHDOG_SAMPLE_MS = 100;
-const LANE_HEARTBEAT_SAMPLE_MS = 500;
-const LANE_HEARTBEAT_MISS_MS = 3000;
+const LANE_PROGRESS_TIMEOUT_MS = 3000;
 // close() waits this long for the worker's 'bye' reply — the last carrier of
 // drainStorageOps() durable writes — before terminating the channel anyway.
 // terminate() on a real Worker discards its queued outbound messages, so the
@@ -559,7 +559,6 @@ export function createSimLaneRuntime({
   // directive-driven on purpose: the node/manual fixtures must retain their
   // explicit tick order and never acquire a second wall clock.
   const workerClockMode = 'worker-local';
-  const heartbeatStampClock = null;
   for (const w of resolved.warnings) console.warn(`[simLane] ${w}`);
   console.info('[simLane] worker lane active — the sim realm runs the whole authoritative step');
 
@@ -1745,6 +1744,9 @@ export function createSimLaneRuntime({
     // No admission gate may wait on a dead lane: the veil turns this into gate rejections
     // and shows the load-error screen with the reason instead of hanging (design call 21:55).
     try { bus?.emit?.('sim:laneFailed', { error: laneError, site: laneErrorSite }); } catch (_) { /* the lane dies either way */ }
+    // Recovery queues the durable checkpoint first. Diagnostics must never
+    // take the last bytes of session storage before that checkpoint.
+    if (ready) queueMicrotask(() => recordWorkerStop(state, site));
   }
   function assertLaneOpen() {
     if (laneClosed) {
@@ -1756,7 +1758,7 @@ export function createSimLaneRuntime({
   channel.onMessage((msg) => { onChannelMessage(msg); });
   if (typeof channel.onError === 'function') {
     channel.onError((error) => {
-      failLane(`sim worker error: ${(error && error.message) || error || 'unknown'}`);
+      failLane(`sim worker error: ${(error && error.message) || error || 'unknown'}`, 'worker-error');
     });
   }
 
@@ -1825,11 +1827,7 @@ export function createSimLaneRuntime({
       return;
     }
     if (msg.kind === 'laneHeartbeatSample') {
-      if (livenessHeartbeat && msg.motionSampleId === livenessHeartbeat.id) {
-        livenessHeartbeat = null;
-        return;
-      }
-      if (openFreeze?.motionSampleId === msg.motionSampleId) {
+      if (openFreeze && openFreeze.motionSampleId === msg.motionSampleId) {
         const { kind, ...sample } = msg;
         openFreeze.workerLive = { ...sample, receivedAtMs: nowMs() };
         // The direct heartbeat sample is deliberately outside the delayed pose/reply stream. A
@@ -2117,6 +2115,8 @@ export function createSimLaneRuntime({
     displayClock?.reset(completedSteps());
     poseFeed.displayTimeS = NaN;
     lastHeartbeatFrameAt = null;
+    stalledAtStep = -1;
+    stalledMs = 0;
     postLaneDirective({
       kind: 'clockControl',
       targetTick: displayClock?.targetTick,
@@ -2949,9 +2949,8 @@ export function createSimLaneRuntime({
   let openReplyLag = null;
   if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof window !== 'undefined') window.__SF_FREEZE_LOG__ = freezeEpisodes;
   let motionSampleId = 0;
-  let livenessSampleId = 0;
-  let livenessHeartbeat = null;
-  let nextLivenessSampleAt = -Infinity;
+  let stalledAtStep = -1;
+  let stalledMs = 0;
   let lastHeartbeatFrameAt = null;
   // -1 is "no reply applied yet": 0 is a valid early timestamp (page boot, or a
   // mocked clock) and must not read as "never applied".
@@ -3708,40 +3707,32 @@ export function createSimLaneRuntime({
     /** presentationRunner: one call per animation-frame callback, presented or not. */
     noteAnimationFrame() { animationFrameAtMs = nowMs(); },
     heartbeat(frameAt = nowMs()) {
-      if (workerClockMode !== 'worker-local' || laneClosed || !ready) return;
+      if (laneClosed || !ready) return;
       const frameGap = lastHeartbeatFrameAt === null ? 0 : frameAt - lastHeartbeatFrameAt;
       lastHeartbeatFrameAt = frameAt;
-      if (livenessHeartbeat) {
-        // A sleeping tab or a stalled main thread could not receive the echo. Only
-        // charge the worker for time in which presentation has been servicing replies.
-        livenessHeartbeat.waitMs += Math.max(0, Math.min(frameGap, LANE_WATCHDOG_SAMPLE_MS));
-        if (livenessHeartbeat.waitMs >= LANE_HEARTBEAT_MISS_MS) {
-          failLane(`sim worker heartbeat missed for ${LANE_HEARTBEAT_MISS_MS}ms`, 'heartbeat');
-          return;
-        }
-      }
       const episode = openFreeze;
       const sampleId = episode && !episode.sampleRequested ? episode.motionSampleId : null;
-      // The worker already echoes these out of band. Negative ids are liveness
-      // samples and positive ids still belong to the freeze recorder.
-      const sampleLiveness = sampleId === null && !livenessHeartbeat && frameAt >= nextLivenessSampleAt;
-      if (sampleLiveness) {
-        livenessHeartbeat = { id: --livenessSampleId, waitMs: 0 };
-        nextLivenessSampleAt = frameAt + LANE_HEARTBEAT_SAMPLE_MS;
-      }
-      const beat = {
-        kind: 'laneHeartbeat',
-        sentAtMs: heartbeatStampClock
-          ? heartbeatStampClock.timeOriginMs + heartbeatStampClock.nowMs()
-          : wallNowMs(),
-        clockKind: heartbeatStampClock ? 'performance' : heartbeatClockKind(),
-      };
+      const beat = { kind: 'laneHeartbeat', sentAtMs: wallNowMs(), clockKind: heartbeatClockKind() };
       if (workerClockRequested && displayClock) {
         // Publish demand after this frame's control flush. The worker must not
         // spend it until the matching input sequence is on its directive chain.
         const hz = Math.min(Number(state.render?.displayHz) || 60, Number(state.render?.frameCap) || Infinity);
         const scale = state.timeScale > 0 ? easedPacingScale(state) : 0;
-        const target = displayClock.advance(frameGap / 1000, scale, completedSteps(), hz);
+        const completed = completedSteps();
+        const target = displayClock.advance(frameGap / 1000, scale, completed, hz);
+        // An echo from the worker's event loop need not mean its simulation
+        // chain is advancing. Charge only a visible flight's outstanding step,
+        // and never the whole duration of a sleeping tab or long GPU callback.
+        const waiting = target > completed && scale > 0 && state.mode === 'flight'
+          && !state.ui?.docked && !state.ui?.screenStack?.length
+          && !state.render?.contextRecovery?.simPaused && !globalThis.document?.hidden;
+        stalledMs = waiting && stalledAtStep === completed
+          ? stalledMs + Math.max(0, Math.min(frameGap, LANE_WATCHDOG_SAMPLE_MS)) : 0;
+        stalledAtStep = waiting ? completed : -1;
+        if (stalledMs >= LANE_PROGRESS_TIMEOUT_MS) {
+          failLane(`sim worker stopped at step ${completed} for ${LANE_PROGRESS_TIMEOUT_MS}ms`, 'heartbeat');
+          return;
+        }
         poseFeed.displayTimeS = poseFeed.active && state.mode === 'flight' && scale > 0
           ? displayClock.timeOf(poseFeed.snapshot) : NaN;
         if (rosterFromTable) renderTableReader.requestSteps(target, workerClockCommandSequence, workerClockGeneration);
@@ -3752,12 +3743,11 @@ export function createSimLaneRuntime({
         }
       }
       if (sampleId != null) beat.motionSampleId = sampleId;
-      else if (sampleLiveness) beat.motionSampleId = livenessHeartbeat.id;
       try {
         channel.post(beat);
         if (sampleId != null) episode.sampleRequested = true;
       } catch (error) {
-        if (sampleLiveness) failLane(`sim worker heartbeat could not be sent: ${error?.message || error}`, 'heartbeat');
+        failLane(`sim worker heartbeat could not be sent: ${error?.message || error}`, 'heartbeat');
       }
     },
     stepOnce() {
