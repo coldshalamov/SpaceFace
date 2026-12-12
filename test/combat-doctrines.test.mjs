@@ -869,7 +869,7 @@ for (const ship of ambush.ships) {
   assert.equal(doctrineDecision.combatDoctrine.fireWindow, false);
   assert.equal(state.entities.get(2).data.intent.fire, false);
   assert(maneuvers.length >= actorIds.length * 2, 'N>=4 fixture exercises active and non-active maneuver decisions');
-  for (let tick = 4; tick <= 42; tick++) {
+  for (let tick = 4; tick <= DOCTRINE_TELEGRAPH_TICKS + 5; tick++) {
     state.tick = tick;
     tactical.update(1 / 60, state);
   }
@@ -922,7 +922,8 @@ for (const ship of ambush.ships) {
     objectiveReason: 'combat_doctrine:interceptor_flyby:strike',
   });
   assert(handle, 'real SG-03 port queues the non-cancel-window burst action');
-  kernel.actions.advance();
+  // The live kernel admits the combat roster before advancing queued AI actions.
+  kernel.prePhysics(1 / 60);
   assert.equal(state.combat.actions.activeByActor[String(actor.id)]?.actionId, 'action_burst');
   const interrupted = port.interrupt(actor.id, handle, {
     tick: 60, reason: 'doctrine_target_invalid', source: 'ai', nextActionId: null, nextTargetId: null,

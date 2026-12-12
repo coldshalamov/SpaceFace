@@ -1,5 +1,17 @@
 import { hashUnit } from '../contracts.js';
+import { AI_PHASE_TABLE, CombatDoctrineId } from '../../data/aiPhaseTable.js';
 import { INTERCEPTOR_SCISSORS_RECIPE, PINCER_SWEEP_RECIPE } from '../../data/squadChoreography.js';
+
+// Re-use the authored row for both the pack motor and squad planner. An
+// assigned pursuit can break a reform without steering back to an absent wing.
+export function phaseGeometry(record, assignedTargetBreak) {
+  const D = CombatDoctrineId;
+  const id = record.doctrineId === D.INTERCEPTOR_FLYBY && record.flightProfile === D.BRAWLER_COMMIT
+    ? D.BRAWLER_COMMIT : record.doctrineId;
+  const moves = AI_PHASE_TABLE[id] || AI_PHASE_TABLE[D.RANGED_DISENGAGER];
+  if (assignedTargetBreak && record.phase === 'reform' && moves.assignedReform) return moves.assignedReform;
+  return moves[record.phase] || moves.fallback;
+}
 
 // The squad planner and the pack motor must agree on which wing was sent
 // in. The same authored close-attack slots budget committed crossing lanes.

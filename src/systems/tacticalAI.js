@@ -20,7 +20,7 @@ import { foundryCapitalSeat, foundryGateHold, foundryPressApproachPoint } from '
 import { shapeLevelTransitRequest } from '../ai/levelTransit.js';
 import { kilnbackDecision } from '../ai/kilnback.js';
 import { palletJackDecision } from '../ai/palletJack.js';
-import { corsairWingCue, corsairWingDecision } from '../ai/corsairWing.js';
+import { corsairWingDecision } from '../ai/corsairWing.js';
 import { crossingRecipe } from '../ai/core/geometry.js';
 import {
   ManeuverKind,
@@ -52,18 +52,16 @@ import {
 import { activityClassificationCurrent, ensureActivityClassified, entityNeedsAiThink } from '../world/activityRuntime.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 import { indexedShipLikeScan, indexedShipLikeOrEntitiesScan, entityIndexVersion } from '../world/livingWorldViews.js';
-import { applySpecialistCounterplay } from '../ai/specialistCounterplay.js';
-import { specialistPlanForEntity, BODY_LAUNCH, bodyLaunchStep, bodyLauncherWeaponId,
+import { createCombatEffects, applySpecialistTools } from '../ai/core/effects.js';
+import { BODY_LAUNCH, bodyLaunchStep, bodyLauncherWeaponId,
   isBodyLauncherEnemy } from '../ai/specialistPlans.js';
-import { applyMineLayerVerb } from '../ai/mineLayerVerb.js';
-import { applyNpcBombMirror } from '../ai/npcBombMirror.js';
 import {
   noteShoveTumble,
   shovePanicBreakActivity,
   shovePanicLive,
 } from '../ai/shovePanic.js';
 import { noteVentPress, stepVentPressRestores } from '../ai/ventPress.js';
-import { isSwarmSpecialistRun, swarmSpecialistKind } from '../data/swarmSpecialists.js';
+import { swarmSpecialistKind } from '../data/swarmSpecialists.js';
 import {
   ENEMY_DOCTRINE_OVERRIDES,
   MISSION_TAG_BOSS_DOCTRINE,
@@ -71,9 +69,7 @@ import {
 import { ENEMY_TYPES, isEliteCombatant } from '../data/enemies.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { CombatDoctrineId, CombatDoctrineRuntime, normalizeCombatDoctrineId } from '../ai/combatDoctrine.js';
-import { applyNpcFieldDeploy } from '../ai/npcFieldDeploy.js';
 import { stepEgressExits } from '../ai/egressExit.js';
-import { getCombatKernel } from '../combat/kernel.js';
 import { setThrusterHealth, isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { isTumbling } from '../combat/tumbleStatus.js';
@@ -350,27 +346,6 @@ function publishTacticalAiQuiet(state, latched) {
   rt.quietLatched = !!latched;
 }
 
-// CW-AI item 9 — the doctrine already computes one `pressure_break` outcome when a hurt or
-// heat-soaked hull decides to disengage. Announce that decision through the existing ai:flee
-// surface (VFX vent, bark, presentation withdraw); one event per break, never one per tick.
-function announcePressureBreak(ctxRef, entity, doctrine, announced, tick) {
-  if (!entity || !doctrine || doctrine.outcome !== 'pressure_break') return false;
-  const key = `${doctrine.doctrineId}:${doctrine.cycle}:${doctrine.phaseStartedTick}`;
-  if (announced.get(entity) === key) return false;
-  announced.set(entity, key);
-  const bus = ctxRef && ctxRef.bus;
-  if (!bus || typeof bus.emit !== 'function') return false;
-  bus.emit('ai:flee', {
-    entityId: entity.id,
-    reason: 'pressure_break',
-    doctrineId: doctrine.doctrineId,
-    phase: doctrine.phase,
-    targetId: doctrine.targetId == null ? null : doctrine.targetId,
-    tick,
-  });
-  return true;
-}
-
 export function createTacticalAISystem({
   seed = null,
   config = {},
@@ -455,15 +430,10 @@ export function createTacticalAISystem({
   let lastDecisionTick = -Infinity;
   let lastOwnershipRefreshTick = -Infinity;
   const lastDecisionEntityRefs = new Map();
-  // Presentation-only: a sent lane cue needs one cancellation if its doctrine disappears
-  // without a phaseChanged receipt (notably when the target leaves sensor coverage).
-  let committedLaneCues = new WeakMap();
-  // CW-AI item 9 — a pressure break is one decision, announced once. Keyed by entity (WeakMap)
-  // with the doctrine cycle/phase so a cached decision cannot re-emit on a skipped think tick.
-  const pressureBreakAnnounced = new WeakMap();
-  // Committed-corridor telegraphs suppressed by a live fire hold. entity -> the frozen
-  // doctrine.telegraph object whose emit is still owed; identity expires with the phase.
-  let heldLaneTelegraphs = new WeakMap();
+  const effects = createCombatEffects({
+    committedLaneFireHeld, applyChoreographyFireWindow, applyEngagementPosture, applyTurretEdgeEffects,
+    applyMindAwareFiringIntent, applyNemesisFireGate, applyShovePanicFireGate, applyEliteChargeTell,
+  });
   const bodyLaunchRt = new Map();
   // Vent press call cooldown (src/ai/ventPress.js): transient, reset with the runtime, never saved.
   const ventPressRt = { lastCallAt: -Infinity };
@@ -497,96 +467,7 @@ export function createTacticalAISystem({
   // One cue ledger and one fire gate for row and squad decisions. Losing
   // sight, cover or a generation cancels the same painted lane in either case.
   function publishDoctrine(decision, entity, state, tick, liveStack = stack) {
-    const doctrine = corsairWingCue(decision && decision.combatDoctrine, entity, tick);
-    announcePressureBreak(ctxRef, entity, doctrine, pressureBreakAnnounced, tick);
-    const priorLane = entity && committedLaneCues.get(entity);
-    const aim = doctrine?.aimCommit;
-    const paintsLane = doctrine?.doctrineId === 'interceptor_flyby' || doctrine?.doctrineId === 'brawler_commit'
-      || doctrine?.doctrineId === 'ranged_disengager';
-    const targetGeneration = state.entities?.get?.(doctrine?.targetId)?.occupantGeneration;
-    const sameLane = priorLane && aim && priorLane.sourceGeneration === entity.occupantGeneration
-      && priorLane.doctrineId === doctrine.doctrineId && priorLane.targetId === doctrine.targetId
-      && priorLane.targetGeneration === targetGeneration
-      && priorLane.untilTick === aim.untilTick && priorLane.bearing === aim.bearing;
-    if (priorLane && !sameLane) {
-      // Only this lane's own changed phase carries its generation below. A forgotten
-      // or replaced doctrine needs one cancellation through the existing receipt.
-      const phaseWillCancel = doctrine?.phaseChanged && doctrine.doctrineId === priorLane.doctrineId
-        && entity.occupantGeneration === priorLane.sourceGeneration;
-      if (!phaseWillCancel && ctxRef.bus && typeof ctxRef.bus.emit === 'function') {
-        ctxRef.bus.emit('ai:doctrinePhase', { entityId: decision.entityId, targetId: null,
-          doctrineId: priorLane.doctrineId, phase: 'cancelled', aimCommit: null,
-          sourceGeneration: priorLane.sourceGeneration, targetGeneration: priorLane.targetGeneration, tick });
-      }
-      committedLaneCues.delete(entity);
-    }
-    // Authored capital scores own their presentation; stock boss telegraphs would double-report.
-    // A committed-corridor telegraph is the painted promise of a firing lane, so it may
-    // only announce while the same admissions that gate this tick's volley would let a
-    // shot through. A hull whose gun is held (swarm/arrival hold, squad token, mind veto,
-    // nemesis or panic denial, suppressed stock fire) paints nothing rather than lying
-    // about a volley it cannot release; if the hold lifts while that cue is still live,
-    // the deferred emit below lands inside the same announce window instead of stranding
-    // the warning. A cached pilot can still hold a previous order on its expiry tick.
-    const cue = doctrine?.telegraph;
-    const remaining = cue ? cue.startedTick + cue.durationTicks - tick : 0;
-    const pendingCue = entity && remaining > 0 && heldLaneTelegraphs.get(entity) === cue ? cue : null;
-    if (entity && !pendingCue && heldLaneTelegraphs.has(entity)) heldLaneTelegraphs.delete(entity);
-    const committedCue = !!(doctrine && doctrine.telegraph && doctrine.aimCommit && doctrine.attackLine);
-    const laneHeld = committedCue && (doctrine.telegraphStarted || pendingCue)
-      ? committedLaneFireHeld(entity, decision, state, liveStack)
-      : null;
-    if (laneHeld != null && entity) heldLaneTelegraphs.set(entity, doctrine.telegraph);
-    else if (entity && pendingCue) heldLaneTelegraphs.delete(entity);
-    if (!capitalScoreControls(state, decision.entityId) && doctrine
-        && (doctrine.telegraphStarted || pendingCue) && laneHeld == null
-        && ctxRef.bus && typeof ctxRef.bus.emit === 'function') {
-      ctxRef.bus.emit('ai:telegraph', {
-        entityId: decision.entityId,
-        targetId: doctrine.targetId,
-        doctrineId: doctrine.doctrineId,
-        phase: doctrine.phase,
-        kind: doctrine.telegraph.kind,
-        durationTicks: pendingCue ? remaining : doctrine.telegraph.durationTicks,
-        attackLine: doctrine.attackLine || null,
-        ...(paintsLane
-          && doctrine.aimCommit ? { aimCommit: doctrine.aimCommit, sourceGeneration: entity?.occupantGeneration, targetGeneration } : {}),
-        // FB-020: stage/edge so the listener can tell a mount-loss beat from a generic cue.
-        bossStage: doctrine.bossStage || 0,
-        turretEdge: doctrine.turretEdge || 0,
-        tick,
-      });
-      if (paintsLane && entity && aim && Number.isSafeInteger(entity.occupantGeneration)) {
-        committedLaneCues.set(entity, { sourceGeneration: entity.occupantGeneration,
-          doctrineId: doctrine.doctrineId, targetId: doctrine.targetId, targetGeneration,
-          untilTick: aim.untilTick, bearing: aim.bearing });
-      }
-    }
-    if (!capitalScoreControls(state, decision.entityId) && doctrine && doctrine.phaseChanged && ctxRef.bus && typeof ctxRef.bus.emit === 'function') {
-      ctxRef.bus.emit('ai:doctrinePhase', {
-        entityId: decision.entityId,
-        targetId: doctrine.targetId,
-        doctrineId: doctrine.doctrineId,
-        flightProfile: doctrine.flightProfile,
-        phase: doctrine.phase,
-        fireWindow: doctrine.fireWindow,
-        maneuverKind: doctrine.maneuverKind,
-        attackLine: doctrine.attackLine || null,
-        ...(paintsLane
-          ? { aimCommit: doctrine.aimCommit || null, sourceGeneration: entity?.occupantGeneration, targetGeneration } : {}),
-        bossStage: doctrine.bossStage || 0,
-        turretEdge: doctrine.turretEdge || 0,
-        tick,
-      });
-    }
-    applyChoreographyFireWindow(liveStack, decision);
-    applyEngagementPosture(entity, decision.combatDoctrine || null, state);
-    applyTurretEdgeEffects(entity, doctrine, state);
-    applyMindAwareFiringIntent(decision, state);
-    applyNemesisFireGate(entity, state);
-    applyShovePanicFireGate(entity, state);
-    applyEliteChargeTell(entity, decision, state, tick, ctxRef && ctxRef.bus);
-    return doctrine;
+    return effects.publish(decision, entity, state, tick, liveStack, ctxRef);
   }
 
   // The pack and scripted squads share one store for the life of this run. Admitting a pack
@@ -690,8 +571,7 @@ export function createTacticalAISystem({
   function resetRuntime() {
     bodyLaunchRt.clear();
     ventPressRt.lastCallAt = -Infinity;
-    committedLaneCues = new WeakMap();
-    heldLaneTelegraphs = new WeakMap();
+    effects.reset();
     stack = null;
     inspection = null;
     lastDecisionTick = -Infinity;
@@ -725,7 +605,7 @@ export function createTacticalAISystem({
       if (cue && order.targetId === pilot.targetId && Number.isFinite(order.aimCommitBearing)
         && order.aimCommitUntilTick > state.tick && cue.startedTick <= state.tick
         && cue.startedTick + cue.durationTicks > state.tick) {
-        heldLaneTelegraphs.set(state.entities.get(id), cue);
+        effects.restoreCue(state.entities.get(id), cue);
       }
     }
     for (const decision of liveStack.lastResult?.decisions || []) {
@@ -750,7 +630,7 @@ export function createTacticalAISystem({
           && record.aimCommitUntilTick > state.tick
           && Number.isInteger(cue?.startedTick) && cue.startedTick <= state.tick
           && Number.isFinite(cue.durationTicks) && state.tick < cue.startedTick + cue.durationTicks) {
-        heldLaneTelegraphs.set(entity, cue);
+        effects.restoreCue(entity, cue);
       }
     }
     for (const [id, row] of saved.bodyLaunches) {
@@ -1059,52 +939,11 @@ export function createTacticalAISystem({
           if (intentDecision !== decision && intentDecision.maneuver) {
             liveStack.ports.maneuver.request(intentDecision.maneuver);
           }
-          applyMindAwareFiringIntent(intentDecision, state);
-          applyNemesisFireGate(entity, state);
-          applyShovePanicFireGate(entity, state);
-          applyEliteChargeTell(entity, intentDecision, state, tick, ctxRef && ctxRef.bus);
+          effects.fire(intentDecision, entity, state, tick, ctxRef?.bus);
           continue;
         }
         const doctrine = publishDoctrine(decision, entity, state, tick, liveStack);
-        const enemyId = entity && entity.data && (entity.data.lootTableId || entity.data.enemyTypeId);
-        const fieldsSys = ctxRef && ctxRef.registry && typeof ctxRef.registry.get === 'function'
-          ? ctxRef.registry.get('fields')
-          : null;
-        if (entity && !capitalBossOrder(state, entity.id)?.suppressStockFire && nemesisFireAllowed(entity, state) && specialistPlanForEntity(entity, enemyId) && ctxRef) {
-          const kernel = getCombatKernel(ctxRef);
-          applySpecialistCounterplay({
-            state,
-            specialist: entity,
-            enemyId,
-            doctrinePhase: doctrine && doctrine.phase,
-            doctrine,
-            tick,
-            attachments: kernel && kernel.attachments,
-            fields: fieldsSys,
-          });
-        }
-        // The mine-layer's area-denial verb: the doctrine telegraphed `wake_mines` and is flying
-        // its drop line; this port releases real mines behind the hull through the mines system.
-        // PQ-205.02: the same telegraphed pass also calls bombs.drop / commandDetonate so the
-        // pirate in front of the player lays a shootable drift bomb.
-        if (entity && !capitalBossOrder(state, entity.id)?.suppressStockFire && nemesisFireAllowed(entity, state) && doctrine && doctrine.doctrineId === CombatDoctrineId.MINE_LAYER_WAKE) {
-          applyMineLayerVerb({
-            state,
-            entity,
-            doctrinePhase: doctrine.phase,
-            doctrineStartedTick: doctrine.phaseStartedTick,
-            tick,
-            placeMine: ctxRef.helpers && ctxRef.helpers.placeMine,
-          });
-          const bombsSys = ctxRef.registry && typeof ctxRef.registry.get === 'function'
-            ? ctxRef.registry.get('bombs')
-            : null;
-          if (!(isSwarmSpecialistRun(state) && entity.data?.runCohort === 'survival'
-            && swarmSpecialistKind(enemyId) === 'jackal')) {
-            applyNpcBombMirror({ state, entity, doctrinePhase: doctrine.phase, bombs: bombsSys });
-          }
-        }
-        if (entity && fieldsSys && !capitalBossOrder(state, entity.id)?.suppressStockFire && nemesisFireAllowed(entity, state)) applyNpcFieldDeploy(entity, state, fieldsSys);
+        applySpecialistTools(entity, state, doctrine, tick, ctxRef);
       }
       driveChoreographyMembers(liveStack, state, tick, result.decisions, flights.squads.members, dueMembers);
       driveCohortMembers(liveStack, state, tick, flights.cohorts.members);

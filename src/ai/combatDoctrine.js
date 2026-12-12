@@ -19,24 +19,10 @@ import { capitalOpeningAnnouncement, resolveCapitalOpening } from '../combat/sub
 import { SCISSORWAKE } from '../data/scissorwake.js';
 import { validMothlightGunCadence } from '../data/mothlight.js';
 
-export const CombatDoctrineId = Object.freeze({
-  INTERCEPTOR_FLYBY: 'interceptor_flyby',
-  BRAWLER_COMMIT: 'brawler_commit',
-  TETHER_CONTROL_RAIDER: 'tether_control_raider',
-  SCISSORWAKE: 'scissorwake',
-  FIELD_ANCHOR_CONTROLLER: 'field_anchor_controller',
-  RANGED_DISENGAGER: 'ranged_disengager',
-  RANGED_STALKER: 'ranged_stalker',
-  CAPITAL_BROADSIDE: 'capital_broadside',
-  CAPITAL_BROADSIDE_TOLLMAN: 'capital_broadside_tollman',
-  CAPITAL_BROADSIDE_ALA: 'capital_broadside_ala',
-  ESCORT_SCREEN: 'escort_screen',
-  SWARM_PACK: 'swarm_pack',
-  PACK_PURSUIT: 'pack_pursuit',
-  MINE_LAYER_WAKE: 'mine_layer_wake',
-  SHIELD_BREAKER: 'shield_breaker',
-  DETONATOR_RUN: 'detonator_run',
-});
+import { CombatDoctrineId, STALKER_REJOIN_RANGE_WU } from '../data/aiPhaseTable.js';
+import { phaseGeometry } from './core/geometry.js';
+
+export { CombatDoctrineId };
 
 // CW-TELLS (INV-21 item 3): every attack telegraphs at least 0.6 s (design/overhaul/03_COMBAT.md
 // §9, doc 19) — 36 fixed ticks, not the old 0.5 s adventure beat. The Swarm floor below is the
@@ -188,7 +174,6 @@ const RANGED_FIRE_MAX_TICKS = 160;
 // corridor from beyond the player's practical lock band, and every shot is followed by a
 // relocation leg to a new flank before the next charge cue.
 const STALKER_MIN_FIRE_RANGE_WU = 520;
-const STALKER_REJOIN_RANGE_WU = 580;
 const STALKER_RELOCATE_MAX_TICKS = 75;
 // Swarm pack: the light-hull identity. Short synchronized passes instead of the raider flyby's
 // measured cycle — the fight reads as a swarm, not as three lone interceptors taking turns.
@@ -1632,232 +1617,23 @@ function projectOrder(record, target, directive, factionBehavior, self, order) {
   const cutterCommitted = doctrineId === CombatDoctrineId.SCISSORWAKE
     && (phase === 'spool_cue' || phase === 'attach_window') && record.cutterCorridor;
   const faceAngle = cutterCommitted ? record.cutterCorridor.heading : aimCommitted ? record.aimCommitBearing : null;
-  let maneuverKind = ManeuverKind.INTERCEPT;
-  let preferredRange = 180;
-  let allowedActionId = null;
-  let formationLocked = false;
-  let maneuverTargetId = target ? target.id : record.targetId;
-  let lateralSign = record.side;
-  let faceTarget = false;
-  if (doctrineId === CombatDoctrineId.INTERCEPTOR_FLYBY || doctrineId === CombatDoctrineId.BRAWLER_COMMIT) {
-    const brawler = doctrineId === CombatDoctrineId.BRAWLER_COMMIT || record.flightProfile === 'brawler_commit';
-    formationLocked = phase === 'ingress' || phase === 'reform';
-    lateralSign = phase === 'ingress' || phase === 'reform' ? 0 : record.side;
-    if (phase === 'extend' || phase === 'breakaway') {
-      maneuverKind = ManeuverKind.INTERCEPT;
-      maneuverTargetId = null;
-    } else if (phase === 'reform') {
-      // A CONTROL dispatch has no squad slot to rejoin: its reform beat is a re-commit on the
-      // named offender. Formation-steering it home between passes is the measured stand-off —
-      // pursuers sat 645-724 WU out cycling reform while the offender sat untouched.
-      if (assignedTargetBreak) {
-        maneuverKind = ManeuverKind.INTERCEPT;
-      } else {
-        maneuverKind = ManeuverKind.FORMATION;
-        maneuverTargetId = null;
-      }
-    } else maneuverKind = ManeuverKind.INTERCEPT;
-    // C1 engagement scale: egress holds inside the camera envelope, not off-screen.
-    preferredRange = phase === 'extend' || phase === 'breakaway' ? 240
-      : (brawler && phase === 'commit' ? 140 : (brawler ? 190 : 150));
-    if (phase === 'strike' || phase === 'commit') allowedActionId = 'action_burst';
-  } else if (doctrineId === CombatDoctrineId.SCISSORWAKE) {
-    formationLocked = false;
-    lateralSign = 0;
-    if (phase === 'spool_cue') { maneuverKind = ManeuverKind.HOLD; maneuverTargetId = null; }
-    else if (phase === 'escape') { maneuverKind = ManeuverKind.RETREAT; maneuverTargetId = null; }
-    else if (phase === 'reform') { maneuverKind = ManeuverKind.FORMATION; maneuverTargetId = null; }
-    else { maneuverKind = ManeuverKind.INTERCEPT; if (phase === 'attach_window') maneuverTargetId = null; }
-    preferredRange = phase === 'flank' ? 60 : phase === 'attach_window' ? 0 : 160;
-  } else if (doctrineId === CombatDoctrineId.TETHER_CONTROL_RAIDER) {
-    formationLocked = phase === 'reform';
-    if (phase === 'escape') {
-      maneuverKind = ManeuverKind.RETREAT;
-      maneuverTargetId = null;
-    } else if (phase === 'reform') {
-      maneuverKind = ManeuverKind.FORMATION;
-      maneuverTargetId = null;
-    } else maneuverKind = phase === 'flank' ? ManeuverKind.INTERCEPT : ManeuverKind.APPROACH_SOCKET;
-    preferredRange = phase === 'flank' ? 190 : 90;
-    if (phase === 'attach_window') allowedActionId = 'action_attach';
-    if (phase === 'control') allowedActionId = 'action_reel';
-  } else if (doctrineId === CombatDoctrineId.FIELD_ANCHOR_CONTROLLER) {
-    formationLocked = phase === 'approach' || phase === 'field_spool' || phase === 'anchor_hold' || phase === 'reform';
-    lateralSign = 0;
-    faceTarget = true;
-    if (phase === 'recover' || phase === 'retreat') {
-      maneuverKind = ManeuverKind.RETREAT;
-      maneuverTargetId = null;
-      preferredRange = 320;
-    } else if (phase === 'reform') {
-      maneuverKind = ManeuverKind.FORMATION;
-      maneuverTargetId = null;
-      preferredRange = 320;
-    } else if (phase === 'anchor_hold' || phase === 'field_spool') {
-      maneuverKind = ManeuverKind.HOLD;
-      preferredRange = 220;   // C1 engagement scale: controller hold stays inside the frame
-    } else {
-      maneuverKind = ManeuverKind.INTERCEPT;
-      preferredRange = 340;
-    }
-    if (phase === 'anchor_hold') allowedActionId = 'action_burst';
-  } else if (doctrineId === CombatDoctrineId.PACK_PURSUIT) {
-    formationLocked = false;
-    lateralSign = record.side;
-    if (phase === 'retreat') {
-      // SF-056: the wounded fallback flies record.flightPoint (ally hull or hazard shadow) as a
-      // real retreat leg — guns off, nose off the target.
-      maneuverKind = ManeuverKind.RETREAT;
-      maneuverTargetId = null;
-      faceTarget = false;
-    } else {
-      faceTarget = true;
-      maneuverKind = phase === 'press' ? ManeuverKind.ORBIT : ManeuverKind.INTERCEPT;
-    }
-    // S10 last-three commit: a marked hull presses the innermost ring — the edge
-    // pointers and the pursuit are the promise that nothing waits off-frame.
-    preferredRange = self && (self.swarmLastStand === true || (self.ai && self.ai.swarmLastStand === true))
+  const move = phaseGeometry(record, assignedTargetBreak);
+  const maneuverKind = move.kind;
+  const allowedActionId = move.action;
+  const formationLocked = move.lock && !assignedTargetBreak;
+  const maneuverTargetId = move.free ? null : (target ? target.id : record.targetId);
+  const lateralSign = move.straight ? 0 : record.side;
+  // Standoff pilots follow the announced bearing through the shot. A flyby
+  // or swarm pilot can still turn across its target on a committed pass.
+  const faceTarget = move.face && !(aimCommitted
+    && (doctrineId === CombatDoctrineId.RANGED_DISENGAGER || doctrineId === CombatDoctrineId.RANGED_STALKER));
+  let preferredRange = move.range;
+  if (doctrineId === CombatDoctrineId.PACK_PURSUIT) {
+    preferredRange = self && (self.swarmLastStand === true || self.ai?.swarmLastStand === true)
       ? PACK_ORBIT_RANGE_WU * (1 + PACK_ORBIT_RING_OFFSETS[0])
       : packOrbitRangeFor(record);
-    if (phase === 'press') allowedActionId = 'action_burst';
-  } else if (doctrineId === CombatDoctrineId.SWARM_PACK) {
-    formationLocked = phase === 'ingress' || phase === 'reform';
-    lateralSign = phase === 'ingress' || phase === 'reform' ? 0 : record.side;
-    faceTarget = phase === 'engine_flare' || phase === 'strike';
-    if (phase === 'extend') {
-      maneuverKind = ManeuverKind.INTERCEPT;
-      maneuverTargetId = null;
-    } else if (phase === 'reform') {
-      maneuverKind = ManeuverKind.FORMATION;
-      maneuverTargetId = null;
-    } else if (phase === 'strike') {
-      // The pass itself is a committed close orbit, not a straight intercept: the nose stays on
-      // the target while the hull crosses, so the burst lands inside the tight pack band.
-      maneuverKind = ManeuverKind.ORBIT;
-      faceTarget = true;
-      allowedActionId = 'action_burst';
-    } else maneuverKind = ManeuverKind.INTERCEPT;
-    preferredRange = phase === 'extend' ? 240 : 120;   // swarm lives inside the composed frame
-  } else if (doctrineId === CombatDoctrineId.MINE_LAYER_WAKE) {
-    formationLocked = phase === 'reform';
-    if (phase === 'disengage') {
-      maneuverKind = ManeuverKind.RETREAT;
-      maneuverTargetId = null;
-      preferredRange = 320;
-    } else if (phase === 'reform') {
-      maneuverKind = ManeuverKind.FORMATION;
-      maneuverTargetId = null;
-      preferredRange = 320;
-    } else if (phase === 'wake_cue') {
-      maneuverKind = ManeuverKind.HOLD;
-      faceTarget = true;
-      preferredRange = 300;
-    } else if (phase === 'mine_drop') {
-      // The drop line: keep the nose off the target so the hull flies its wake PAST the player.
-      // NPC bombs release through bombs.drop (npcBombMirror + action_drop_bomb); commandDetonate
-      // commits the fuze after arming. INF-030 / PQ-205.02.
-      maneuverKind = ManeuverKind.INTERCEPT;
-      faceTarget = false;
-      preferredRange = 340;
-      allowedActionId = 'action_drop_bomb';
-    } else {
-      maneuverKind = ManeuverKind.INTERCEPT;
-      preferredRange = 300;
-    }
-  } else if (doctrineId === CombatDoctrineId.SHIELD_BREAKER) {
-    formationLocked = phase === 'reform';
-    if (phase === 'close') {
-      maneuverKind = ManeuverKind.INTERCEPT;
-      preferredRange = 220;
-    } else if (phase === 'lance_cue') {
-      maneuverKind = ManeuverKind.INTERCEPT;
-      faceTarget = true;
-      preferredRange = 200;
-    } else if (phase === 'lance') {
-      maneuverKind = ManeuverKind.ORBIT;
-      faceTarget = true;
-      preferredRange = 180;
-      allowedActionId = 'action_burst';
-    } else if (phase === 'peel') {
-      maneuverKind = ManeuverKind.INTERCEPT;
-      maneuverTargetId = null;
-      preferredRange = 300;
-    } else {
-      maneuverKind = ManeuverKind.FORMATION;
-      maneuverTargetId = null;
-      preferredRange = 300;
-    }
-  } else if (doctrineId === CombatDoctrineId.CAPITAL_BROADSIDE
-    || doctrineId === CombatDoctrineId.CAPITAL_BROADSIDE_TOLLMAN
-    || doctrineId === CombatDoctrineId.CAPITAL_BROADSIDE_ALA) {
-    maneuverKind = ManeuverKind.ORBIT;
-    // B3b: the broadside ring fits inside the composed frame, tightened act by act — the boss
-    // stage table owns the number, the composed-frame floor owns the minimum.
-    const bossStage = capitalStageFor(record, self);
-    preferredRange = Math.max(180, bossStage.preferredRange);
-    lateralSign = record.side;
-    faceTarget = true;
-    formationLocked = true;
-    if (phase === 'broadside_fire') allowedActionId = 'action_burst';
-  } else if (doctrineId === CombatDoctrineId.ESCORT_SCREEN) {
-    // The screen point in record.flightPoint owns positioning; the nose stays on the threat so
-    // the hold's guns bear without re-aiming. The dart is a short committed lunge.
-    faceTarget = true;
-    formationLocked = phase !== 'shield_dart';
-    if (phase === 'shield_dart') {
-      maneuverKind = ManeuverKind.ORBIT;
-      preferredRange = 150;
-      lateralSign = record.side;
-    } else if (phase === 'regroup') {
-      maneuverKind = ManeuverKind.FORMATION;
-      maneuverTargetId = null;
-      preferredRange = 320;
-    } else {
-      maneuverKind = phase === 'screen_approach' ? ManeuverKind.INTERCEPT : ManeuverKind.HOLD;
-      preferredRange = 120;
-    }
-    if (phase === 'screen_hold' || phase === 'shield_dart') allowedActionId = 'action_burst';
-  } else if (doctrineId === CombatDoctrineId.DETONATOR_RUN) {
-    // The run is a body problem, not a gun problem: the nose stays on the target through the lit
-    // fuse and the committed phase just closes distance. allowedActionId never gets set —
-    // detonation is a physics fact owned by impulseCharges, not a fire intent.
-    // lateralSign stays 0 in every phase: a nonzero sign steers the intercept into the
-    // flyby crossing lane (min 55 WU abeam), a corridor whose whole purpose is NOT touching —
-    // a kamikaze can never enter its own 56 WU fuse ring from inside it. The egress lateral
-    // flavor still comes from record.side where the egress point is minted.
-    formationLocked = phase === 'ingress' || phase === 'reform';
-    lateralSign = 0;
-    faceTarget = phase === 'fuse_cue' || phase === 'commit';
-    if (phase === 'breakaway') {
-      maneuverKind = ManeuverKind.INTERCEPT;
-      maneuverTargetId = null;
-    } else if (phase === 'reform') {
-      // No squad slot to rejoin when the dispatch owns the target (survival cohorts, ambushes):
-      // reform is a re-commit on the named hull, same rule the interceptor learned.
-      if (assignedTargetBreak) {
-        maneuverKind = ManeuverKind.INTERCEPT;
-      } else {
-        maneuverKind = ManeuverKind.FORMATION;
-        maneuverTargetId = null;
-      }
-    } else {
-      maneuverKind = ManeuverKind.INTERCEPT;
-    }
-    preferredRange = phase === 'commit' ? 24
-      : phase === 'fuse_cue' ? 80
-        : phase === 'breakaway' ? 240
-          : phase === 'reform' ? 300
-            : 170;
-  } else {
-    maneuverKind = phase === 'retreat' ? ManeuverKind.RETREAT
-      : (phase === 'outer_standoff' || phase === 'reset' || phase === 'relocate' ? ManeuverKind.ORBIT : ManeuverKind.HOLD);
-    preferredRange = phase === 'relocate' ? STALKER_REJOIN_RANGE_WU : 240;   // B3b: default standoff orbits inside the composed frame
-    // The standoff orbit is translational: fixed-gun ships keep their nose on the target while
-    // sliding around the engagement ring, so even high-inertia hulls are aligned before the cue.
-    // Once the corridor commits the nose rides that bearing instead — a dodge during the wind-up
-    // must leave the line stale, not pull it back onto the contact.
-    faceTarget = phase !== 'retreat' && phase !== 'relocate' && !aimCommitted;
-    if (phase === 'fire_window') allowedActionId = 'action_burst';
+  } else if (preferredRange === null) {
+    preferredRange = Math.max(180, capitalStageFor(record, self).preferredRange);
   }
   // Every phase egressPhaseFor can return: a doctrine parked on a disabled-target or pressure-break
   // egress must keep its egress range instead of falling back to the faction standoff band.
@@ -1872,7 +1648,6 @@ function projectOrder(record, target, directive, factionBehavior, self, order) {
   if (!isEgress && self && self.activity && self.activity.reason === VENT_PRESS_REASON) {
     preferredRange = ventPressRange(preferredRange);
   }
-  if (assignedTargetBreak) formationLocked = false;
   const out = order ?? {};
   out.doctrineId = doctrineId;
   out.cutterAttachmentId = doctrineId === CombatDoctrineId.SCISSORWAKE ? record.cutterAttachmentId || null : null;

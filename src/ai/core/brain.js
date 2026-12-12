@@ -42,7 +42,8 @@ import {
   CONTEXT_SLOTS, clearMap, writeInterest, addInterest, writeDanger, writeSweptCircleDanger,
   chooseDirection,
 } from './steer.js';
-import { packArchetypeFor, PACK_FIRE_PHASE_BY_DOCTRINE, PACK_TELL_FLOOR_TICKS } from '../../data/aiBehaviours.js';
+import { announcePackWindup, announcePackPhase, announceSearch, announceWoundedFallback, packTellTicks } from './effects.js';
+import { packArchetypeFor, PACK_FIRE_PHASE_BY_DOCTRINE } from '../../data/aiBehaviours.js';
 import { applyAIFiringIntent, clearAIFiringIntent } from '../../systems/aiFireIntent.js';
 import { playerFixFor, AWARENESS_SEARCH_S } from '../playerAwareness.js';
 import { cloakRuntimeFor } from '../../systems/cloak.js';
@@ -710,10 +711,7 @@ export class AICoreBrain {
     if (fix) { px = fix.x; pz = fix.z; pvx = fix.vx; pvz = fix.vz; }
     if (searching !== (rec.searching === true)) {
       rec.searching = searching;
-      if (ctx.bus && typeof ctx.bus.emit === 'function') {
-        ctx.bus.emit(searching ? 'ai:targetLost' : 'ai:targetReacquired', {
-          entityId: rec.id, targetId: player.id, x: px, z: pz, tick });
-      }
+      announceSearch(ctx.bus, rec, player, px, pz, tick);
     }
     if (!arch.useDoctrine && searching && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
@@ -763,8 +761,7 @@ export class AICoreBrain {
       rec.phase = PACK_PHASE.RECOVER;
       rec.phaseTick = tick;
       rec.cooldownUntil = Math.max(rec.cooldownUntil, rec.woundedFallbackUntil);
-      ctx.bus?.emit('ai:doctrinePhase', { entityId: rec.id, doctrineId: arch.doctrineId || 'pack',
-        phase: 'wounded_fallback', tick });
+      announceWoundedFallback(ctx.bus, rec, tick);
     }
     const fleeing = orderedExit || tick < rec.woundedFallbackUntil;
     const huntRangeWU = Math.max(80, finite(arch.ringWU, 210));
@@ -833,7 +830,7 @@ export class AICoreBrain {
         break;
       }
       case PACK_PHASE.WINDUP: {
-        const tell = Math.max(arch.windupTicks, arch.attack === 'gun_pass' ? 1 : PACK_TELL_FLOOR_TICKS);
+        const tell = packTellTicks(arch);
         if (age >= tell) {
           // Commit the run on the intercept line computed NOW: a sidestep during the run is the
           // player's counter, so the bearing does not chase.
@@ -1252,22 +1249,7 @@ export class AICoreBrain {
 
   _beginWindup(ctx, rec, tick, player) {
     this._setPhase(ctx, rec, PACK_PHASE.WINDUP, tick, player);
-    const arch = rec.arch;
-    const bus = ctx.bus;
-    if (!bus || typeof bus.emit !== 'function') return;
-    const tell = arch.attack === 'gun_pass' ? arch.windupTicks : Math.max(arch.windupTicks, PACK_TELL_FLOOR_TICKS);
-    bus.emit('ai:telegraph', {
-      entityId: rec.id,
-      targetId: player.id,
-      doctrineId: rec.entity.data.ai.combatDoctrineId || arch.doctrineId,
-      phase: arch.windupPhase,
-      kind: arch.windupKind,
-      durationTicks: arch.attack === 'ram_fuse' ? tell + arch.strikeMaxTicks : tell,
-      attackLine: null,
-      bossStage: 0,
-      turretEdge: 0,
-      tick,
-    });
+    announcePackWindup(ctx.bus, rec, tick, player);
   }
 
   _setPhase(ctx, rec, phase, tick, player) {
@@ -1275,26 +1257,12 @@ export class AICoreBrain {
     rec.phase = phase;
     rec.phaseTick = tick;
     if (phase === PACK_PHASE.WINDUP) rec.cycle += 1;
-    const bus = ctx.bus;
-    if (!bus || typeof bus.emit !== 'function') return;
     const arch = rec.arch;
     const doctrineId = rec.entity.data.ai.combatDoctrineId || arch.doctrineId;
     const name = phase === PACK_PHASE.WINDUP ? arch.windupPhase
       : phase === PACK_PHASE.STRIKE ? (PACK_FIRE_PHASE_BY_DOCTRINE[doctrineId] || arch.strikePhase)
         : phase === PACK_PHASE.RECOVER ? RECOVER_PHASE_NAME : APPROACH_PHASE_NAME;
-    bus.emit('ai:doctrinePhase', {
-      entityId: rec.id,
-      targetId: player ? player.id : null,
-      doctrineId,
-      flightProfile: null,
-      phase: name,
-      fireWindow: phase === PACK_PHASE.STRIKE && arch.attack !== 'ram_fuse',
-      maneuverKind: phase === PACK_PHASE.STRIKE ? ManeuverKind.INTERCEPT : ManeuverKind.ORBIT,
-      attackLine: null,
-      bossStage: 0,
-      turretEdge: 0,
-      tick,
-    });
+    announcePackPhase(ctx.bus, rec, tick, player, doctrineId, name, phase === PACK_PHASE.STRIKE);
   }
 
   _holdFire(e) { holdFire(e); }
