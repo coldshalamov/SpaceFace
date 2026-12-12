@@ -297,6 +297,7 @@ export function collectBombBlinkTargets(state, out = []) {
     out.push({
       id: bomb.id,
       pos: pos || null,
+      familyRate: d.ownerId != null && d.ownerId !== state.playerId ? BOMB_FAMILY_RATE[d.bombId] || 1 : 1,
       remainingS,
       windowS,
     });
@@ -474,9 +475,13 @@ export function stopBombFieldLoop(host, bombId) {
   return stopLoop(host, bombFieldLoopKey(bombId));
 }
 
-export function stopAllBombAudioLoops(host) {
+export function stopAllBombAudioLoops(host, pause = false) {
   const rt = host && host.rt;
   if (!rt) return 0;
+  if (!pause) {
+    rt._dartFuses?.clear();
+    rt._bombPhaseAdmit = null;
+  }
   if (rt._bombBlinkNext && typeof rt._bombBlinkNext.clear === 'function') {
     rt._bombBlinkNext.clear();
   }
@@ -522,6 +527,22 @@ const _activeBlinkIds = new Set();
 export function syncBombBlinkTicks(host) {
   if (!host || !host.state || !host.rt || host.rt._paused || typeof host.play !== 'function') return 0;
   const targets = collectBombBlinkTargets(host.state, _blinkTargets);
+  const fuses = host.rt._dartFuses;
+  if (fuses?.size) {
+    const state = host.state, tick = state.tick;
+    for (const [id, fuse] of fuses) {
+      const body = state.entities.get(id);
+      if (!body?.alive || body.occupantGeneration !== fuse.life || tick > fuse.until) {
+        fuses.delete(id);
+        continue;
+      }
+      // The same short mechanism follows the body. Held Darts click slowly, then
+      // ratchet up during the actual grace interval and settle into an armed beat.
+      const remaining = fuse.line && fuse.arm == null ? 1 : Math.max(0, (fuse.arm - tick) / fuse.span);
+      targets.push({ id, pos: body.pos, remainingS: remaining, windowS: 1,
+        familyRate: 1.16, armed: fuse.line && fuse.arm != null && tick >= fuse.arm });
+    }
+  }
   const existingBook = host.rt._bombBlinkNext instanceof Map ? host.rt._bombBlinkNext : null;
   if (targets.length === 0) {
     if (existingBook && existingBook.size > 0) existingBook.clear();
@@ -542,11 +563,11 @@ export function syncBombBlinkTicks(host) {
     if (nextTickAt == null || now >= nextTickAt || nextTickAt - now > BOMB_BLINK_CADENCE.MAX_INTERVAL_S * 2) {
       host.play(BOMB_BLINK_CADENCE.TICK_RECIPE_ID, {
         gain: step.gain,
-        rate: step.rate,
+        rate: step.rate * (target.familyRate || 1),
         position: target.pos,
         lockRate: true,
       });
-      book.set(target.id, now + step.intervalS);
+      book.set(target.id, now + (target.armed ? 0.24 : step.intervalS));
       fired++;
     }
   }
@@ -604,20 +625,57 @@ function playBombPhase(host, phase, payload) {
 
 export function bindBombAudio(host, bus) {
   if (!host || !bus || typeof bus.on !== 'function') return;
-  bus.on('bombs:dropped', (payload) => playBombPhase(host, 'release', payload));
+  function light(p, line) {
+    const rt = host.rt;
+    if (!rt || p?.entityId == null) return;
+    const body = host.state?.entities?.get(p.entityId);
+    const life = p.sourceGeneration ?? body?.occupantGeneration;
+    if (life == null || (body && life !== body.occupantGeneration)) return;
+    const fuses = rt._dartFuses ||= new Map();
+    const prior = fuses.get(p.entityId);
+    const start = p.tick ?? host.state.tick;
+    if (prior?.life === life && (prior.start > start || (prior.line && !line))) return;
+    const arm = line ? p.armAtTick : start + p.durationTicks;
+    fuses.set(p.entityId, { life, line, start, arm, span: Math.max(1, arm - start), until: line ? Infinity : arm });
+    rt._bombBlinkNext?.delete(p.entityId);
+  }
+  function extinguish(p, spent) {
+    const fuses = host.rt?._dartFuses;
+    const fuse = fuses?.get(p?.entityId);
+    if (!fuse || (!spent && fuse.line) || p.tick < fuse.start) return;
+    const life = p.occupantGeneration ?? p.sourceGeneration ?? host.state?.entities?.get(p.entityId)?.occupantGeneration;
+    if (life === fuse.life) fuses.delete(p.entityId);
+  }
+  bus.on('ai:telegraph', p => {
+    if (p?.kind === 'detonator_fuse' && p.durationTicks > 0) light(p, false);
+  }, { committedPresentation: true });
+  bus.on('ai:doctrinePhase', p => {
+    if (p?.doctrineId === 'detonator_run' && p.phase === 'breakaway') extinguish(p, false);
+  }, { committedPresentation: true });
+  bus.on('detonator:lineFuse', p => light(p, true));
+  bus.on('detonator:detonated', p => extinguish(p, true));
+  bus.on('bombs:dropped', p => {
+    if (p?.ownerId == null || p.ownerId === host.state?.playerId) playBombPhase(host, 'release', p);
+    else host.play?.('sfx_massline_bomb_drop', { position: p.pos, gain: 0.32, rate: BOMB_FAMILY_RATE[p.payloadId] || 1 });
+  });
   bus.on('bombs:primed', (payload) => playBombPhase(host, 'arm', payload));
   bus.on('bombs:armed', (payload) => playBombPhase(host, 'arm', payload));
-  bus.on('bombs:destroyed', (payload) => {
-    if (payload && payload.bombId != null) {
-      if (host.rt && host.rt._bombBlinkNext instanceof Map) host.rt._bombBlinkNext.delete(payload.bombId);
-      stopBombFieldLoop(host, payload.bombId);
+  function endCountdown(id) {
+    if (id == null) return;
+    host.rt?._bombBlinkNext?.delete(id);
+    const book = host.rt?._bombPhaseAdmit;
+    if (book) {
+      delete book['release:' + id];
+      delete book['arm:' + id];
     }
+  }
+  bus.on('bombs:destroyed', payload => {
+    endCountdown(payload?.bombId);
+    if (payload?.bombId != null) stopBombFieldLoop(host, payload.bombId);
   });
   bus.on('bombs:detonated', (payload) => {
     if (!payload) return;
-    if (payload.bombId != null && host.rt && host.rt._bombBlinkNext instanceof Map) {
-      host.rt._bombBlinkNext.delete(payload.bombId);
-    }
+    endCountdown(payload.bombId);
     if (payload.trigger === 'collapse') {
       stopBombFieldLoop(host, payload.bombId);
       return;
@@ -635,7 +693,7 @@ export function bindBombAudio(host, bus) {
   bus.on('save:loaded', () => stopAllBombAudioLoops(host));
   // Pause must be quiet: kill field/status loops now; on resume the paused-state
   // sim still wants them and the next syncBombAudioLoops pass restarts them.
-  bus.on('sim:pause', () => stopAllBombAudioLoops(host));
+  bus.on('sim:pause', () => stopAllBombAudioLoops(host, true));
   bus.on('combat:statusApplied', (p) => {
     if (p) captionPlayerStatus(host, p.targetId, p.statusId, p.expiresTick);
   });

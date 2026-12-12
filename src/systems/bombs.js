@@ -1253,7 +1253,6 @@ export const bombs = {
     }
     syncBombTargetInteraction(bomb);
     this.bus.emit('bombs:dropped', { bombId: bomb.id, payloadId, ownerId: owner.id, pos, vel: { x: vx, z: vz }, radius: def.radius * radiusScale });
-    this.bus.emit('audio:cue', { id: 'massline.bombDrop', position: pos, gain: 0.5 });
     return bomb;
   },
 
@@ -1776,7 +1775,6 @@ export const bombs = {
     this.bus?.emit('bombs:destroyed', {
       bombId, payloadId, ownerId, shotBy, pos, reason, trigger: reason,
     });
-    this.bus?.emit('audio:cue', { id: 'massline.bombDrop', position: pos, gain: 0.35, bombId, payloadId });
     return true;
   },
 
