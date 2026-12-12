@@ -32,15 +32,9 @@ const FIRE_WINDOW_ADMISSION = new WeakMap();
 const RUN_CORRIDOR_TARGETS = new WeakMap();
 const PD_CONTACT_ID_SCRATCH = [];
 const PD_TABLE_RADIUS_PAD_WU = 80;
-// Perf memo for recentlyDamagedBy: the backward walk over the combat trace costs O(events in the
-// 180-tick window) per armed actor per tick, and the window holds thousands of entries during a
-// busy swarm wave. The memo is INCREMENTAL: a cached `false` stands while trace.nextSeq is
-// unchanged (no append since it was computed — front-splice cannot fake that), and a cached
-// `true` stands while its proving event is inside the window and still retained (seq above
-// trace.dropped). Otherwise only the appended tail (seq above the answer's watermark) is
-// rescanned. Answers are therefore always identical to a full fresh walk.
-const RECENT_DAMAGE_MEMOS = new WeakMap();
-const RECENT_DAMAGE_MEMO_CAP = 512;
+// One cursor on the finite combat trace. Each new damage receipt is read once
+// for all pilots, including a hit appended between two decisions on one tick.
+const RECENT_DAMAGE_BY_TRACE = new WeakMap();
 
 export function applyAIFiringIntent(decision, state) {
   if (!decision || !state || !state.entities || typeof state.entities.get !== 'function') return;
@@ -187,7 +181,7 @@ export function applyAIFiringIntent(decision, state) {
     return;
   }
 
-  let aimAngle = leadAngleFor(e, target, data.weapons);
+  let aimAngle;
   combat.targetId = targetId;
   combat.pdScreen = pdActor;
   if (wing || aimCommit) {
@@ -209,8 +203,10 @@ export function applyAIFiringIntent(decision, state) {
     }
   } else {
     combat.aimCommit = null;
+    aimAngle = leadAngleFor(e, target, data.weapons);
   }
-  const lane = assessFriendlyFireLane({
+  // Intercepts do not consume an allied lane verdict.
+  const lane = target.type === 'projectile' ? null : assessFriendlyFireLane({
     shooter: e,
     target,
     aimAngle,
@@ -220,7 +216,7 @@ export function applyAIFiringIntent(decision, state) {
     // refuses.
     seed: (state.meta && Number(state.meta.seed)) || 1,
   });
-  if (!lane.clear && target.type !== 'projectile') {
+  if (lane && !lane.clear) {
     clearFire(intent, lane.reason, lane.blockerId);
     intent.aimAngle = aimAngle;
     combat.opticBankId = null;
@@ -234,7 +230,7 @@ export function applyAIFiringIntent(decision, state) {
     shooter: e,
     target,
     aimAngle,
-    entities: opticLaneBodiesWithShelved(state),
+    state, readBodies: opticLaneBodiesWithShelved,
     weapons: data.weapons,
   });
   if (!splinterLane.clear && target.type !== 'projectile') {
@@ -630,68 +626,35 @@ function mutableIntent(data) {
 }
 
 function recentlyDamagedBy(state, entityId, targetId) {
-  const tick = Number.isInteger(state && state.tick) ? state.tick : 0;
-  const trace = state.combat && state.combat.trace;
-  const events = trace && Array.isArray(trace.events) ? trace.events : [];
-  // nextSeq only moves on appendCombatTrace, so it is an exact "any append since" watermark even
-  // when capacity splice keeps events.length pinned; dropped counts front-evicted events, so a
-  // retained proof is exactly `proofSeq > dropped`. An events.length sentinel can do neither —
-  // at capacity it stays constant while content shifts and cannot see eviction at all.
-  const nextSeq = trace && Number.isInteger(trace.nextSeq) ? trace.nextSeq : null;
-  const dropped = trace && Number.isInteger(trace.dropped) ? trace.dropped : 0;
-  let memo = RECENT_DAMAGE_MEMOS.get(state);
-  if (!memo || memo.events !== events) {
-    memo = { events, byPair: new Map() };
-    RECENT_DAMAGE_MEMOS.set(state, memo);
+  const trace = state.combat?.trace;
+  const events = trace?.events;
+  if (!events?.length) return false;
+  const tick = Number.isInteger(state.tick) ? state.tick : 0;
+  const next = trace.nextSeq;
+  // Minimal or restored traces may not yet have an append watermark. Never
+  // reuse a verdict for these, even if the number of events has not changed.
+  const ordered = Number.isInteger(next) && events[events.length - 1]?.seq === next - 1;
+  let index = ordered && RECENT_DAMAGE_BY_TRACE.get(events);
+  if (!index || next < index.next || next >= index.rotateAt) {
+    // Rebuild at most once per ring of appends. Limits retained keys (including
+    // retired pilots) to two rings without a cleanup walk on every shot.
+    index = { next: 0, rotateAt: next + (trace.capacity || events.length), hits: new Map() };
+    if (ordered) RECENT_DAMAGE_BY_TRACE.set(events, index);
   }
-  let perTarget = memo.byPair.get(entityId);
-  if (!perTarget) {
-    perTarget = new Map();
-    if (memo.byPair.size < RECENT_DAMAGE_MEMO_CAP) memo.byPair.set(entityId, perTarget);
-  }
-  const entry = perTarget.get(targetId);
-  if (entry) {
-    if (entry.answer) {
-      // A `true` holds until the proving event ages out of the window — and only while the
-      // proof is still retained; a fresh walk cannot find an evicted event.
-      if (tick <= entry.untilTick && entry.proofSeq > dropped) return true;
-    } else if (entry.seq === nextSeq) {
-      return false;
+  if (!ordered || next !== index.next) {
+    const first = ordered ? Math.max(0, events.length - (next - index.next)) : 0;
+    for (let i = first; i < events.length; i++) {
+      const event = events[i];
+      if (event?.kind !== 'damage.routed') continue;
+      let attackers = index.hits.get(event.targetId);
+      if (!attackers) index.hits.set(event.targetId, attackers = new Map());
+      attackers.set(event.attackerId, event);
     }
+    index.next = next;
   }
-  // Scan the appended delta: events with seq >= entry.seq are exactly the post-answer tail.
-  // Everything below is covered by the stored answer — a `false` found no in-window proof there
-  // (events only age further out), and the newest in-window match is always the recorded proof,
-  // so no older match below can outlive it.
-  const coveredSeq = entry && Number.isInteger(entry.seq) ? entry.seq : -Infinity;
-  let result = false;
-  let resultUntilTick = -1;
-  let resultProofSeq = -1;
-  for (let index = events.length - 1; index >= 0; index--) {
-    const event = events[index];
-    if (!event) continue;
-    if (Number.isInteger(event.seq) && event.seq < coveredSeq) break;
-    const eventTick = Number.isInteger(event.tick) ? event.tick : tick;
-    if (tick - eventTick > RECENT_DEFENSIVE_DAMAGE_TICKS) break;
-    if (event.kind !== 'damage.routed') continue;
-    if (event.targetId === entityId && (targetId == null || event.attackerId === targetId)) {
-      result = true;
-      resultUntilTick = eventTick + RECENT_DEFENSIVE_DAMAGE_TICKS;
-      resultProofSeq = Number.isInteger(event.seq) ? event.seq : -1;
-      break;
-    }
-  }
-  if (!result && entry && entry.answer && tick <= entry.untilTick && entry.proofSeq > dropped) {
-    // The stored proof is still retained and inside the window and the tail held no newer
-    // proof — the old `true` stands.
-    result = true;
-    resultUntilTick = entry.untilTick;
-    resultProofSeq = entry.proofSeq;
-  }
-  perTarget.set(targetId, result
-    ? { answer: true, seq: nextSeq, untilTick: resultUntilTick, proofSeq: resultProofSeq }
-    : { answer: false, seq: nextSeq, untilTick: -1, proofSeq: -1 });
-  return result;
+  const hit = index.hits.get(entityId)?.get(targetId);
+  if (!hit || (ordered && hit.seq <= (trace.dropped || 0))) return false;
+  return !Number.isInteger(hit.tick) || tick - hit.tick <= RECENT_DEFENSIVE_DAMAGE_TICKS;
 }
 
 function leadAngleFor(shooter, tgt, weapons) {

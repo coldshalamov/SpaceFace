@@ -163,3 +163,31 @@ test('a full trace still forgets an evicted hit: cached true cannot outlive its 
   assert.equal(shooter.data.intent.fire, false,
     'with the proving receipt evicted the defensive authorization is gone');
 });
+
+test('defensive pilots share one trace read but only the hit pilot retaliates, for the live response window', () => {
+  const { state, shooter, target, decision } = scenario();
+  const mate = ship(11, 1, 0, 130, defensiveAI(), [{ damageType: 'kinetic', projSpeed: 300 }]);
+  state.entities.set(mate.id, mate);
+  state.entityList.push(mate);
+  fillTrace(state);
+  const trace = state.combat.trace;
+  appendCombatTrace(state.combat, state.tick, 'damage.routed', { targetId: mate.id, attackerId: target.id });
+  let firstReads = 0;
+  trace.events = new Proxy(trace.events, { get(events, key) {
+    if (key === '0') firstReads++;
+    return events[key];
+  } });
+  state.world.asteroidField = { get rocks() { assert.fail('a kinetic shot read the prism field'); } };
+  applyAIFiringIntent(decision, state);
+  assert.equal(shooter.data.intent.fire, false);
+  const retaliate = firingDecision(mate.id, target.id);
+  applyAIFiringIntent(retaliate, state);
+  assert.equal(mate.data.intent.fire, true);
+  assert.equal(firstReads, 1, 'the next pilot reused the same receipts');
+  state.tick += 180;
+  applyAIFiringIntent(retaliate, state);
+  assert.equal(mate.data.intent.fire, true);
+  state.tick++;
+  applyAIFiringIntent(retaliate, state);
+  assert.equal(mate.data.intent.fire, false, 'expiry is independent of appending events');
+});

@@ -29,33 +29,33 @@ export function assessFriendlyFireLane({ shooter, target, aimAngle, entities, co
   if (!(targetRange > 1e-6)) return CLEAR;
   const dirX = Math.cos(aimAngle);
   const dirZ = Math.sin(aimAngle);
+  const muzzleClear = Math.max(1, Number(shooter.radius) || 0);
+  const laneEnd = targetRange + Math.max(0, Number(target.radius) || 0);
+  const margin = Math.max(0, corridor);
   const source = Array.isArray(entities)
     ? entities
     : (entities && typeof entities.values === 'function' ? entities.values() : []);
   let blocker = null;
   let bestAlong = Infinity;
-  // AL-FIGHT-1: a reckless shooter only yields the lane to its OWN wingmates. Resolved once,
-  // lazily, and only when an ally has already passed the team check.
+  // A reckless shooter only yields to its own wingmates. Resolve temperament
+  // only if a hull actually crosses the firing lane.
   let reckless = null;
   for (const ally of source) {
     if (!ally || ally.alive === false || ally.id === shooter.id || ally.id === target.id) continue;
     if (ally.type !== 'ship' && ally.type !== 'drone') continue;
     if (ally.team == null || ally.team !== shooter.team) continue;
-    if (reckless === null) reckless = crossfireDisciplineFor(shooter, seed) === 'reckless';
-    if (reckless) {
-      const shooterSquad = shooter.data && shooter.data.ai && shooter.data.ai.squadId;
-      const allySquad = ally.data && ally.data.ai && ally.data.ai.squadId;
-      if (shooterSquad == null || allySquad !== shooterSquad) continue;
-    }
     const ax = ally.pos.x - shooter.pos.x;
     const az = ally.pos.z - shooter.pos.z;
     const along = ax * dirX + az * dirZ;
-    const muzzleClear = Math.max(1, Number(shooter.radius) || 0);
-    const laneEnd = targetRange + Math.max(0, Number(target.radius) || 0);
-    if (along <= muzzleClear || along >= laneEnd) continue;
+    if (along <= muzzleClear || along >= laneEnd || along > bestAlong) continue;
     const lateralSq = Math.max(0, ax * ax + az * az - along * along);
-    const clearance = Math.max(0, Number(ally.radius) || 0) + Math.max(0, corridor);
+    const clearance = Math.max(0, Number(ally.radius) || 0) + margin;
     if (lateralSq > clearance * clearance) continue;
+    if (reckless === null) reckless = crossfireDisciplineFor(shooter, seed) === 'reckless';
+    if (reckless) {
+      const shooterSquad = shooter.data?.ai?.squadId;
+      if (shooterSquad == null || ally.data?.ai?.squadId !== shooterSquad) continue;
+    }
     if (along < bestAlong || (along === bestAlong && stableId(ally.id) < stableId(blocker && blocker.id))) {
       blocker = ally;
       bestAlong = along;
@@ -234,7 +234,6 @@ function cascadeThreatensOwnSide(entity, shooter) {
 // Rank both in one walk without changing either rule or its equal-distance tie order.
 function scanOpticLane(shooter, target, aimAngle, entities, weapons, checkReturn, checkBank) {
   if (!shooter?.pos || !target?.pos || !Number.isFinite(aimAngle)) return null;
-  if (!firesPrismableSalvo(weapons)) return null;
   const origin = shooter.pos;
   const targetRange = Math.hypot(target.pos.x - origin.x, target.pos.z - origin.z);
   if (!(targetRange > 1e-6)) return null;
@@ -293,7 +292,9 @@ function scanOpticLane(shooter, target, aimAngle, entities, weapons, checkReturn
 }
 
 /** Production firing adapter uses both rules on the same roster and firing corridor. */
-export function assessOpticAttack({ shooter, target, aimAngle, entities, weapons } = {}) {
+export function assessOpticAttack({ shooter, target, aimAngle, entities, weapons, state, readBodies } = {}) {
+  if (!firesPrismableSalvo(weapons)) return CLEAR_OPTIC_ATTACK;
+  if (readBodies) entities = readBodies(state);
   const result = scanOpticLane(shooter, target, aimAngle, entities, weapons, true, true);
   if (!result) return CLEAR_OPTIC_ATTACK;
   const lane = opticReturnOnFirstContact(shooter, entities, result.firstOptic);
@@ -304,6 +305,7 @@ export function assessOpticAttack({ shooter, target, aimAngle, entities, weapons
 
 /** Check whether the center-ordered first hit returns splinters to the shooter or its allies. */
 export function assessOpticSplinterReturn({ shooter, target, aimAngle, entities, weapons } = {}) {
+  if (!firesPrismableSalvo(weapons)) return CLEAR;
   const result = scanOpticLane(shooter, target, aimAngle, entities, weapons, true, false);
   return opticReturnOnFirstContact(shooter, entities, result?.firstOptic);
 }
@@ -405,6 +407,7 @@ function opticLaneCorpus(entities) {
  * order, which is deterministic for a fixed spawn pass.
  */
 export function planOpticBankShot({ shooter, target, aimAngle, entities, weapons } = {}) {
+  if (!firesPrismableSalvo(weapons)) return null;
   const result = scanOpticLane(shooter, target, aimAngle, entities, weapons, false, true);
   return opticBankOnBlockedLane(shooter, target, entities, weapons, result?.firstEntrySolid);
 }
