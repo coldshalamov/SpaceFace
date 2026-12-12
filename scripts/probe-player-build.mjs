@@ -666,18 +666,25 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
     record(`${door}_THRUST`, Number.isFinite(before.speed) && Number.isFinite(after.speed) && after.speed > before.speed,
       `visible Speed gauge ${before.speed} → ${after.speed}`);
   }
-  // A scored kill can open the real level-up hand during the flight sample.
-  // Esc belongs to the hand until the pilot has taken the offered card.
-  const pause = page.locator('[data-screen="pause"]').first();
+  // A kill can deal a hand between the screenshot and Escape. Wait on both
+  // visible outcomes so the probe still exercises an actual pause after taking it.
+  const pause = page.locator('[data-screen="pause"]:visible').first();
   const offer = page.locator('button.pc__card[data-index="0"]:visible').first();
-  for (let pick = 0; door.startsWith('SWARM') && pick < 8 && await offer.isVisible(); pick++) {
-    if (pick === 0 && routeOnly && door === 'SWARM') await captureScreen('03b-swarm-hand.png');
-    const card = await offer.elementHandle({ timeout: T(3000) });
-    await offer.click({ timeout: T(3000) });
-    await card.waitForElementState('hidden', { timeout: T(5000) });
+  const swarm = door.startsWith('SWARM');
+  const deadline = performance.now() + T(15000);
+  const timeout = () => Math.max(1, deadline - performance.now());
+  for (let pick = 0; pick <= 8; pick++) {
+    if (!swarm || !await offer.isVisible()) {
+      await page.keyboard.press('Escape');
+      await (swarm ? pause.or(offer).first() : pause).waitFor({ timeout: timeout() });
+      if (await pause.isVisible()) break;
+    }
+    if (pick === 8) throw new Error('Swarm hand still open after eight picks');
+    if (!pick && routeOnly && door === 'SWARM') await captureScreen('03b-swarm-hand.png');
+    const card = await offer.elementHandle({ timeout: timeout() });
+    await card.click({ timeout: timeout() });
+    await card.waitForElementState('hidden', { timeout: timeout() });
   }
-  await page.keyboard.press('Escape');
-  await pause.waitFor({ state: 'visible', timeout: T(15000) });
   record(`${door}_CONTROL`, true, 'Esc pause opened in flight');
 }
 
