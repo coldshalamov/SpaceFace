@@ -25409,7 +25409,7 @@ export const render = {
       && !needsPacketCargoMesh(entity, mounted);
     if (this._meshBuildQueuedIds.has(entity.id)) return true;
     // Speculative decode is file-deduped. Binding waits for a committed pose
-    // and generation in _bindPublishedPresentationMeshesSteps.
+    // and generation in _bindPublishedPresentationMeshes.
     const queued = enqueueSpawnedEntityMesh(this, entity, this.state);
     kickSpawnedEntityDecode(this, entity);
     return queued;
@@ -26163,120 +26163,45 @@ export const render = {
     }
   },
 
-  // Chunked twin — a journal rebuild pays one O(live _meshes) rebind inside the
-  // presented leg. Rows re-attach identity-only (_bindPresentationMesh is the
-  // same call the sync path makes); yields every 256 rows so the presented
-  // driver can park the walk under its 4 ms ledger and resume next present.
-  *_rebindPresentationMeshesSteps() {
-    if (!this._presentationWorld || !this._meshes) return 0;
-    this._presentationQueries?.reset?.();
-    let visited = 0;
-    let bound = 0;
-    // On-screen rows first: a clear-rebuild unbinds every row, and a suspended
-    // walk parks the tail — an unvisited mesh keeps its last visibility bit, so
-    // a visible row parks drawing a frozen pose while an invisible one parks
-    // harmlessly. Rebind the visible pass inside the first slices. Pass two
-    // covers every row pass one did not VISIT (not every row still invisible —
-    // a row flipping invisible→visible mid-walk would otherwise be skipped by
-    // both passes and stay unbound).
-    const visitedMeshes = new Set();
-    // Each fresh bind pays stampCanonicalSurfaceProgramKeys +
-    // entityVisualCullRadius subtree walks — a 256-row stride of first-time
-    // binds is hundreds of subtree visits inside one step. Yield a fat
-    // stride early on wall clock; visit order unchanged.
-    const rebindNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now() : Date.now());
-    let rebindStrideAt = rebindNow();
-    for (const visiblePass of [true, false]) {
-      for (const [id, mesh] of this._meshes) {
-        if (visiblePass === true) {
-          if (!(mesh && mesh.visible === true)) continue;
-          visitedMeshes.add(mesh);
-        } else if (visitedMeshes.has(mesh)) continue;
-        if ((++visited % 256) === 0 || rebindNow() - rebindStrideAt >= 2) {
-          yield;
-          rebindStrideAt = rebindNow();
-        }
-        const entity = resolveWorldPresentationEntity(this.state, id);
-        // Same eligibility predicates the push loop applies — a parked walk
-        // must never bind a row the feed's skip verdict rejected (a doomed
-        // _noMesh/projectile-skipped row whose mesh survived would be silently
-        // re-admitted, and bindMesh clears the doom).
-        if (entity && entity.alive !== false && entity._noMesh !== true
-          && !(entity.type === 'projectile' && projectileSkipsVisualFactoryMesh(entity))) {
-          // Same row-status conjunction the spawned leg applies — the entity-side
-          // checks alone would re-bind a doomed/not-live row whose mesh survived
-          // (bindMesh clears the doom bit → a ghost pop-in until the resident
-          // sweep re-dooms it). Rows with no presentation slot keep binding.
-          const world = this._presentationWorld;
-          const handle = world && typeof world.handleForEntityId === 'function'
-            ? world.handleForEntityId(id, this._presentationHandleScratch) : null;
-          if (handle && handle.slot != null
-            && (world.alive[handle.slot] !== 1
-              || (world.doomed && world.doomed[handle.slot] === 1))) continue;
-          if (retainsPacketActorBinding(this, world, handle?.slot, entity, mesh)) continue;
-          this._bindPresentationMesh(entity, mesh);
-          bound += 1;
-        }
-      }
-    }
-    return bound;
-  },
-
-  _bindPublishedPresentationMeshes(publication) {
-    const it = this._bindPublishedPresentationMeshesSteps(
-      publication && publication.spawnedSlots
-        ? publication.spawnedSlots.slice(0, publication.spawnedCount)
-        : null);
-    for (;;) { const step = it.next(); if (step.done) return step.value; }
-  },
-
-  // Chunked twin — a spawn burst's spawned-range bind pays O(spawnedCount) inside
-  // the presented tail; yields every 256 rows so the parked drain paces it like
-  // the rebind walk. Takes a SNAPSHOT of the spawned range (slice at the call
-  // site): the publisher's result object is shared and every next consume()
-  // resets spawnedSlots — a parked leg resuming across presents would read a
-  // zeroed range and bind nothing (mass-unbind on journalFullRebuild).
-  *_bindPublishedPresentationMeshesSteps(spawnedSlots) {
-    if (!spawnedSlots || spawnedSlots.length <= 0) return;
+  // The world owns one durable set of slots that changed occupants. A retired
+  // slot removes itself, a successful stock/actor bind satisfies it immediately,
+  // and a subsequent publication can append without restarting an older batch.
+  _bindPublishedPresentationMeshes() {
     const world = this._presentationWorld;
+    const pending = world?.pendingMeshBindings;
+    if (!pending?.size) return false;
+    const start = performance.now();
     let visited = 0;
-    // Same stride-cost bound as the rebind leg — a spawn burst of fresh binds
-    // pays per-row subtree walks, so a fat stride yields early on wall clock.
-    const spawnedNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now() : Date.now());
-    let spawnedStrideAt = spawnedNow();
-    for (let index = 0; index < spawnedSlots.length; index++) {
-      if ((++visited % 256) === 0 || spawnedNow() - spawnedStrideAt >= 2) {
-        yield;
-        spawnedStrideAt = spawnedNow();
-      }
-      const slot = spawnedSlots[index];
-      // Same eligibility conjunction the rebind leg applies — a resumed leg must
-      // never bind a row the feed's skip verdict rejected (bindMesh clears the
-      // doom bit, so a doomed slot would pop visible until the resident sweep
-      // re-dooms it frames later).
-      if (world.alive[slot] !== 1 || world.doomed?.[slot] === 1) continue;
-      const entityId = world.entityIds[slot];
-      const entity = resolveWorldPresentationEntity(this.state, entityId);
-      const mesh = this._meshes.get(entityId);
-      if (!mesh && entity?.type === 'ship' && entity.alive !== false && !entity._noMesh
-          && this.state.mode === 'flight' && entity.occupantGeneration != null
-          && entity.occupantGeneration === world.occupantGenerations?.[slot]) {
-        if (!this._tryMountPreparedFlightStock(entity)) this._admitSpawnedBody(entity);
-        continue;
-      }
-      if (entity && entity.alive !== false && entity._noMesh !== true
-        && !(entity.type === 'projectile' && projectileSkipsVisualFactoryMesh(entity))
-        && mesh && !retainsPacketActorBinding(this, world, slot, entity, mesh)) {
-        this._bindPresentationMesh(entity, mesh);
+    for (const slot of pending) {
+      // Give long remaps back to the existing loading/present driver. Normal
+      // bursts run directly, without a generator, roster scan or slot copy.
+      if (visited && (visited & 15) === 0 && performance.now() - start >= 2) break;
+      visited++;
+      pending.delete(slot);
+      if (world.alive[slot] !== 1 || world.doomed[slot] === 1) continue;
+      const id = world.entityIds[slot];
+      const entity = resolveWorldPresentationEntity(this.state, id);
+      if (!entity || entity.alive === false || entity._noMesh === true
+          || (entity.type === 'projectile' && projectileSkipsVisualFactoryMesh(entity))) continue;
+      const generation = world.occupantGenerations[slot];
+      if (generation && entity.occupantGeneration != null && entity.occupantGeneration !== generation) continue;
+      const mesh = this._meshes.get(id);
+      try {
+        if (mesh) {
+          if (!retainsPacketActorBinding(this, world, slot, entity, mesh)) this._bindPresentationMesh(entity, mesh);
+        } else if (entity.type === 'ship' && this.state.mode === 'flight'
+            && entity.occupantGeneration != null && entity.occupantGeneration === generation) {
+          if (!this._tryMountPreparedFlightStock(entity)) this._admitSpawnedBody(entity);
+        }
+      } catch (error) {
+        // Isolate a bad body. The residency owner can restore it without
+        // retrying every healthy binding or stranding the rest of the burst.
+        this._meshReconcileDirty = true;
+        noteLaneFault(this.state, 'presentationRebind');
+        laneWarn(this.state, 'presentationRebind', '[render] presentation bind failed', id, error);
       }
     }
-  },
-
-  *_chainPresentationBindIters(first, second) {
-    yield* first;
-    return yield* second;
+    return pending.size !== 0;
   },
 
   clearAllMeshes(keepPlayer) {
@@ -30800,33 +30725,8 @@ export const render = {
     const publication = this._presentationPublisher && typeof this._presentationPublisher.consume === 'function'
       ? this._presentationPublisher.consume()
       : null;
-    // Bind obligations are durable latches, not one-shot consume flags: a leg
-    // torn mid-walk would otherwise never re-mint (the next consume reports
-    // nothing), leaving world.meshRefs null and doomed bits set on the first
-    // presented frame. Latches clear only on leg completion.
-    // Mirror the drive-site predicate: a remap-only consume mints no
-    // spawnedSlots, so without `remapped` here the whole-set rebind never
-    // armed for publishes arriving through this site.
-    if (publication && (publication.remapped === true
-        || (publication.rebuilt === true && publication.appliedDelta !== 0))) {
-      this._openingRebindOwed = true;
-    }
-    if (publication && publication.spawnedSlots && publication.spawnedCount > 0) {
-      const announced = publication.spawnedSlots.slice(0, publication.spawnedCount);
-      this._openingSpawnedBindPending = this._openingSpawnedBindPending
-        ? [...new Set(this._openingSpawnedBindPending.concat(announced))] : announced;
-    }
-    if (this._openingRebindOwed === true) {
-      yield* this._rebindPresentationMeshesSteps();
-      this._openingRebindOwed = false;
-      // A whole-set rebind covers every announced spawned row.
-      this._openingSpawnedBindPending = null;
-    } else if (this._openingSpawnedBindPending && this._openingSpawnedBindPending.length) {
-      const pendingList = this._openingSpawnedBindPending;
-      yield* this._bindPublishedPresentationMeshesSteps(pendingList);
-      // Identity check: rows announced after this leg minted are still owed.
-      if (this._openingSpawnedBindPending === pendingList) this._openingSpawnedBindPending = null;
-    }
+    if (publication?.remapped) this._presentationQueries?.reset?.();
+    while (this._presentationWorld?.pendingMeshBindings?.size && this._bindPublishedPresentationMeshes()) yield;
 
     if (this._snapshotFence && this._presentationWorld) {
       const packed = this._snapshotFence.publish(this._presentationWorld,
@@ -31632,159 +31532,8 @@ export const render = {
         this._bindPresentationMesh(player, mounted);
       }
     }
-    // A rebind drive that faulted parks on the service epoch like the residency
-    // lanes — the heavy O(_meshes) re-mint suppresses until the next
-    // enter/context-restore instead of rethrowing out of prepareFrame every
-    // frame under publication churn. The cheap spawned-slot leg is NOT parked:
-    // it is independent, per-row idempotent, and is the only bind path for rows
-    // announced while their sweep bind hasn't run.
-    // The park carries the standard bounded in-epoch retry (<=3 drives, >=1 s
-    // between mints) — a transient throw inside the longest leg used to drop
-    // the whole tail until the next enter.
-    const rebindFaulted = this._rebindFaultEpoch === serviceFaultEpoch(this.state)
-      && ((this._rebindFaultRetries | 0) >= 3 || Date.now() < (this._rebindRetryAt || 0));
-    if (publication.remapped === true
-      || (publication.rebuilt && publication.appliedDelta !== 0)) {
-      this._openingRebindOwed = true;
-    }
-    if (publication && publication.spawnedSlots && publication.spawnedCount > 0) {
-      const announced = publication.spawnedSlots.slice(0, publication.spawnedCount);
-      // Dedupe: a parked leg can see the same slots re-announced across
-      // consumes — appending duplicates re-walks them per pass.
-      this._openingSpawnedBindPending = this._openingSpawnedBindPending
-        ? [...new Set(this._openingSpawnedBindPending.concat(announced))] : announced;
-    }
-    // Mint on the durable latch — the consume flags that armed it are gone by
-    // the next pass, and a rebuilt+0-delta feed (which never armed it) keeps
-    // skipping the re-mint like before. The mint itself fires only on an arm
-    // edge or an empty slot: re-firing every pass while owed killed the parked
-    // walk mid-resume and re-minted the same ~4 ms prefix each frame — a fat
-    // _meshes census could never complete (restart-livelock) and announced
-    // spawned rows starved behind it. A resuming walk iterates the live Map,
-    // so late rows still bind without a fresh mint.
-    const rebindArmEdge = publication.remapped === true
-      || (publication.rebuilt === true && publication.appliedDelta !== 0);
-    if (rebindFaulted && this._openingRebindOwed === true
-        && this._rebindSyncTwinEpoch !== serviceFaultEpoch(this.state)
-        && forcedFrameSpend() < FORCED_FRAME_BUDGET_MS) {
-      // Once-per-epoch sync twin — same trade the sibling faulted lanes
-      // already take: a parked stepped drive leaves every fallback-published
-      // row unbound for the whole epoch (a fallback consume mints no
-      // spawnedSlots, so the spawned leg covers nothing). One bounded atomic
-      // whole-_meshes walk heals the binds inside the epoch. Forced-wallet
-      // member: consult defers the fire, a fired twin debits its spend.
-      this._rebindSyncTwinEpoch = serviceFaultEpoch(this.state);
-      const twinNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-        ? performance.now() : Date.now());
-      const twinStart = twinNow();
-      runCookSyncTwin('presentation rebind', () => {
-        const it = this._rebindPresentationMeshesSteps();
-        for (;;) { if (it.next().done) break; }
-        this._openingRebindOwed = false;
-        this._openingSpawnedBindPending = null;
-      });
-      const twinElapsed = twinNow() - twinStart;
-      if (twinElapsed > 0) noteForcedFrameSpend(twinElapsed);
-    }
-    if (!rebindFaulted && this._openingRebindOwed === true
-        && (rebindArmEdge || !this._presentationRebindIter)) {
-      // A REMAP (world.clear() or rebuildFromEntities) drops every mesh
-      // binding by construction — the whole-_meshes rebind must mint — and a
-      // fallback diff-apply with real alloc/retire churn needs it too (those
-      // rows never feed spawnedSlots). The old `rebuilt && appliedDelta !== 0`
-      // gate alone missed the remap: appliedDelta is never reset by the
-      // publisher's resetResult, so a journalFullRebuild landing after a quiet/
-      // in-flight fallback read a stale 0 and the whole post-clear respawn
-      // bound through ONE spawned leg that parked and died on the next consume.
-      // A zero-delta rebuilt feed still skips the re-mint: the parked walk's
-      // tail stays valid and re-minting every ticking present would starve it.
-      const priorRebind = this._presentationRebindIter;
-      if (priorRebind && typeof priorRebind.return === 'function') {
-        try { priorRebind.return(); } catch (_) { /* fresh walk supersedes */ }
-      }
-      const owner = this;
-      // The latch clears only when the rebind leg completes — a torn walk
-      // keeps the obligation minted so the next consume-free pass re-runs it.
-      this._presentationRebindIter = (function* () {
-        yield* owner._rebindPresentationMeshesSteps();
-        owner._openingRebindOwed = false;
-        owner._openingSpawnedBindPending = null;
-      })();
-    } else if (this._openingSpawnedBindPending && this._openingSpawnedBindPending.length
-        && !this._openingSpawnedBindActive) {
-      // A parked walk still owns unbound tail rows the new publication does not
-      // cover — chain it behind the spawned range instead of dropping them.
-      // Spawned rows bind FIRST: during a suspended rebuild the parked tail
-      // can stretch across presents, and fresh spawns near the player would
-      // pop in late waiting behind it. Per-row lazy checks make the tail
-      // order non-load-bearing and re-binding is idempotent.
-      // The active gate stops chain growth: while a spawned leg is already
-      // chained or mid-walk, re-minting each pass would prepend another link
-      // whose copy re-walks the same list — O(k·list) dead steps.
-      const owner = this;
-      const pendingList = this._openingSpawnedBindPending;
-      this._openingSpawnedBindActive = true;
-      const spawnedIter = (function* () {
-        try {
-          yield* owner._bindPublishedPresentationMeshesSteps(pendingList);
-          if (owner._openingSpawnedBindPending === pendingList) {
-            owner._openingSpawnedBindPending = null;
-          }
-        } finally {
-          owner._openingSpawnedBindActive = false;
-        }
-      })();
-      this._presentationRebindIter = this._presentationRebindIter
-        ? this._chainPresentationBindIters(spawnedIter, this._presentationRebindIter)
-        : spawnedIter;
-    }
-    if (this._presentationRebindIter) {
-      // Bounded drain: the sweep usually completes in one leg; a rebuild over a
-      // fat _meshes census parks mid-walk and resumes next present instead of
-      // stacking the whole O(N) rebind on the documented update tail.
-      const rebindStart = typeof performance !== 'undefined' && typeof performance.now === 'function'
-        ? performance.now()
-        : Date.now();
-      // The paced wallet is shared by the fence pack and the frame-task drain.
-      // Debit happens after the slice, so consult it up front as a cap on THIS
-      // slice too; otherwise three nominally small drains can still sum a frame.
-      const rebindBudgetMs = Math.min(4,
-        Math.max(0, PACED_FRAME_BUDGET_MS - pacedFrameSpend()));
-      for (;;) {
-        const iter = this._presentationRebindIter;
-        let step;
-        try {
-          step = iter.next();
-        } catch (err) {
-          closeCookStepsIter(iter);
-          if (this._presentationRebindIter === iter) this._presentationRebindIter = null;
-          const rebindEpoch = serviceFaultEpoch(this.state);
-          if (this._rebindFaultEpoch !== rebindEpoch) this._rebindFaultRetries = 0;
-          this._rebindFaultEpoch = rebindEpoch;
-          this._rebindFaultRetries = (this._rebindFaultRetries | 0) + 1;
-          this._rebindRetryAt = Date.now() + 1000;
-          noteLaneFault(this.state, 'presentationRebind',
-            (this._rebindFaultRetries | 0) >= 3);
-          laneWarn(this.state, 'presentationRebind', '[render] presentation rebind drive failed; retrying under cooldown', err);
-          break;
-        }
-        if (step.done) {
-          if (this._presentationRebindIter === iter) this._presentationRebindIter = null;
-          break;
-        }
-        const rebindNow = typeof performance !== 'undefined' && typeof performance.now === 'function'
-          ? performance.now()
-          : Date.now();
-        // The shared ledger consult sits post-step: every presented pass still
-        // advances >=1 leg step, so an armed latch can never wedge on a wallet
-        // an earlier debiter spent (restart-livelock class, zero-step floor).
-        if (rebindNow - rebindStart >= rebindBudgetMs
-            || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
-      }
-      notePacedFrameSpend(
-        (typeof performance !== 'undefined' && typeof performance.now === 'function'
-          ? performance.now() : Date.now()) - rebindStart);
-    }
+    if (publication.remapped) this._presentationQueries?.reset?.();
+    if (this._presentationWorld?.pendingMeshBindings?.size) this._bindPublishedPresentationMeshes();
     // The worker publishes the complete pose table. Installing that commit
     // and the matching structural bindings is independent of roster size.
     if (this._snapshotFence && this._presentationWorld) {

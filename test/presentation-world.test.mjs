@@ -218,7 +218,7 @@ test('PresentationPublisher applies journal ranges idempotently and rebuilds gen
   assert.equal(published.applied, 2);
   assert.equal(published.spawnedCount, 2);
   assert.deepEqual(
-    published.spawnedSlots.slice(0, published.spawnedCount).map((slot) => world.entityIds[slot]),
+    Array.from(world.pendingMeshBindings, slot => world.entityIds[slot]),
     [1, 2],
   );
   assert.equal(world.activeCount, 2);

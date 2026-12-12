@@ -16,7 +16,17 @@ function aliveEntities(state) {
 }
 
 function entityForId(state, entityId) {
-  return resolveWorldPresentationEntity(state, entityId);
+  const entity = resolveWorldPresentationEntity(state, entityId);
+  // A journal transform or recovery can arrive after its packet has already
+  // mounted. Keep that exact facade for the same live occupant. Switching back
+  // to the structural copy here would invalidate its bind on every record.
+  const actors = state.render?.combatActors;
+  if (actors?.active && entity?.occupantGeneration != null) {
+    const actor = actors.entities?.get(entityId);
+    if (actor && actor.occupantGeneration === entity.occupantGeneration
+        && actors.owns(entityId, actor.occupantGeneration)) return actor;
+  }
+  return entity;
 }
 
 /**
@@ -30,7 +40,6 @@ export function createPresentationPublisher(world, state, options = {}) {
 
   const defaultJournal = options.journal || null;
   const scratch = createPresentationJournalRecord();
-  const spawnedSlots = [];
   const result = {
     applied: 0,
     start: 0,
@@ -46,7 +55,6 @@ export function createPresentationPublisher(world, state, options = {}) {
     refreshed: false,
     valid: true,
     error: null,
-    spawnedSlots,
     spawnedCount: 0,
   };
   const diagnostics = {
@@ -102,7 +110,6 @@ export function createPresentationPublisher(world, state, options = {}) {
     result.refreshed = false;
     result.valid = true;
     result.error = null;
-    spawnedSlots.length = 0;
     result.spawnedCount = 0;
     return result;
   }
@@ -219,7 +226,6 @@ export function createPresentationPublisher(world, state, options = {}) {
             result.fallback = true;
             result.valid = false;
             result.error = reason;
-            spawnedSlots.length = 0;
             result.spawnedCount = 0;
             initialized = true;
             return result;
@@ -308,7 +314,6 @@ export function createPresentationPublisher(world, state, options = {}) {
     result.fallback = true;
     result.valid = false;
     result.error = reason;
-    spawnedSlots.length = 0;
     result.spawnedCount = 0;
     initialized = true;
     return result;
@@ -325,10 +330,13 @@ export function createPresentationPublisher(world, state, options = {}) {
     switch (record.kind) {
       case PRESENTATION_JOURNAL_KINDS.SPAWN: {
         const firstInRebuild = rebuiltIds && !rebuiltIds.has(record.entityId);
-        const handle = firstInRebuild
-          ? world.rebuildRecord(record, entity) : world.allocateRecord(record, entity);
-        if (firstInRebuild) rebuiltIds.add(record.entityId);
-        spawnedSlots.push(handle.slot);
+        if (firstInRebuild) {
+          world.rebuildRecord(record, entity);
+          rebuiltIds.add(record.entityId);
+        } else {
+          world.allocateRecord(record, entity);
+        }
+        result.spawnedCount++;
         diagnostics.spawnRecords++;
         break;
       }
@@ -474,7 +482,6 @@ export function createPresentationPublisher(world, state, options = {}) {
       } else {
         lastAppliedSequence = pendingVisit.lastSeq;
         diagnostics.lastAppliedSequence = lastAppliedSequence;
-        result.spawnedCount = spawnedSlots.length;
         initialized = true;
         return result;
       }
@@ -529,7 +536,6 @@ export function createPresentationPublisher(world, state, options = {}) {
         } else {
           lastAppliedSequence = pendingVisit.lastSeq;
           diagnostics.lastAppliedSequence = lastAppliedSequence;
-          result.spawnedCount = spawnedSlots.length;
           initialized = true;
           return result;
         }
@@ -546,7 +552,6 @@ export function createPresentationPublisher(world, state, options = {}) {
         result.retainedPlayerPose = !!current && current.slot === retainedPlayer.slot
           && current.generation === retainedPlayer.generation;
       }
-      result.spawnedCount = spawnedSlots.length;
       initialized = true;
       return result;
     } catch (error) {

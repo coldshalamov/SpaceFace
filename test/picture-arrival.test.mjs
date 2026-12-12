@@ -6,6 +6,7 @@ import { adventureRaidReserveRows } from '../src/runtime/adventureTrafficRecipes
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
 import { flightStockKey } from '../src/render/partsLibrary.js';
 import { render } from '../src/render/renderer.js';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { StationBerthLightLayer } from '../src/render/stationBerthLights.js';
 import { attachStationHlod } from '../src/render/hlod.js';
 import { createSectorArchetypeBank } from '../src/render/sectorArchetypeBank.js';
@@ -36,11 +37,24 @@ test('the publication leg mounts a fresh heavy among bolts before the next poll 
   const calls = [];
   const owner = {
     state: { mode: 'flight', render: {}, entities: actors }, _meshes: new Map(),
-    _presentationWorld: { alive: [1, 1, 1], entityIds: [1, 2, 2], occupantGenerations: [1, 7, 8] },
-    _bindPublishedPresentationMeshesSteps: render._bindPublishedPresentationMeshesSteps,
+    _presentationWorld: createPresentationWorld(),
     _tryMountPreparedFlightStock(actor) { calls.push(actor); return true; },
   };
-  render._bindPublishedPresentationMeshes.call(owner, { spawnedSlots: [0, 1, 2], spawnedCount: 3 });
+  const world = owner._presentationWorld;
+  world.allocateEntity(bolt);
+  const stale = world.allocateEntity({ ...heavy, occupantGeneration: 7 });
+  render._bindPublishedPresentationMeshes.call(owner);
+  assert.deepEqual(calls, []);
+  world.retire(heavy.id);
+  const retired = world.allocateEntity({ ...heavy, id: 4 });
+  world.retire(4);
+  const fresh = world.allocateEntity(heavy);
+  assert.equal(stale.slot, fresh.slot);
+  assert.equal(retired.slot, fresh.slot);
+  assert.equal(world.pendingMeshBindings.size, 1);
+  render._bindPublishedPresentationMeshes.call(owner);
+  assert.equal(world.pendingMeshBindings.size, 0);
+  render._bindPublishedPresentationMeshes.call(owner);
   assert.deepEqual(calls, [heavy]);
 });
 

@@ -116,10 +116,21 @@ test('packet-first hull keeps its exact binding through delayed SPAWN and remap 
   assert.equal(bindCount, beforeRemapBind + 1, 'the packet must bind the remapped slot once');
 
   mesh.userData._appliedLodLevel = 'lod1';
-  owner._bindPublishedPresentationMeshes(publication);
-  for (const _ of owner._rebindPresentationMeshesSteps()) { /* drain */ }
-  assert.equal(bindCount, beforeRemapBind + 1, 'the compatibility binders retain the current packet root');
-  assert.deepEqual(world.handleForEntityId(id), remappedSlot);
+  assert.equal(world.pendingMeshBindings.size, 0, 'the packet has already bound the remap');
+  let generation = 1;
+  const replayPlayer = () => {
+    journal.rebuildFrom([structural], ++generation + 1);
+    const next = publisher.consume({
+      ...frame, journalStart: journal.getLastRebuildStart(), journalEnd: journal.getLastRebuildEnd(),
+      journalRebuildGeneration: generation,
+    }, { atomic: true, retainPlayerPose: true });
+    assert.equal(next.spawnedCount, 1);
+    owner._bindPublishedPresentationMeshes();
+    assert.equal(world.pendingMeshBindings.size, 0);
+  };
+  replayPlayer();
+  assert.equal(bindCount, beforeRemapBind + 1, 'the publisher retains the current packet root');
+  assert.equal(world.handleForEntityId(id).generation, remappedSlot.generation);
   assert.equal(world.meshRefs[remappedSlot.slot], mesh);
   assert.equal(world.boundEntityRefs[remappedSlot.slot], packetActor);
   assert.equal(packetActor.view.root, mesh);
@@ -128,12 +139,12 @@ test('packet-first hull keeps its exact binding through delayed SPAWN and remap 
   const replacementHull = new Group();
   mesh.add(replacementHull);
   mesh.userData.hull = replacementHull;
-  owner._bindPublishedPresentationMeshes(publication);
+  replayPlayer();
   assert.equal(bindCount, beforeRemapBind + 2, 'an authored-root identity change needs a fresh bind');
   assert.equal(mesh.userData._appliedLodLevel, undefined);
 
   owner._meshReleasePending = new Set([mesh]);
-  owner._bindPublishedPresentationMeshes(publication);
+  replayPlayer();
   assert.equal(bindCount, beforeRemapBind + 3, 'an outstanding release needs a fresh bind');
   assert.equal(owner._meshReleasePending.has(mesh), false);
 
@@ -148,7 +159,7 @@ test('packet-first hull keeps its exact binding through delayed SPAWN and remap 
   assert.equal(packetActor.view, null);
   assert.equal(mesh.userData.combatActorEpoch, undefined);
   const beforeStructuralBind = bindCount;
-  for (const _ of owner._rebindPresentationMeshesSteps()) { /* drain */ }
+  replayPlayer();
   assert.equal(bindCount, beforeStructuralBind + 1, 'compatibility still binds a structural owner');
 });
 

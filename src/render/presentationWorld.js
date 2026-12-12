@@ -239,6 +239,9 @@ export function createPresentationWorld(options = {}) {
     entityRefs: [],
     boundEntityRefs: [],
     meshRefs: [],
+    // A slot is owed exactly one check when its owner changes. It leaves on
+    // bind, retirement or consumption, even across a suspended publication.
+    pendingMeshBindings: new Set(),
     // Retained exactVisible memo entries, one per slot (verdict fields are
     // written by presentationQueries). Allocated with capacity below and
     // cleared in place on retire/alloc, so sweeps never mint entry objects.
@@ -583,6 +586,9 @@ export function createPresentationWorld(options = {}) {
   function refreshMetadata(slot, entity, visualRadius = null) {
     if (!entity || typeof entity !== 'object') return false;
     let changed = false;
+    if (world.entityRefs[slot] !== entity && world.meshRefs[slot] && world.boundEntityRefs[slot] !== entity) {
+      world.pendingMeshBindings.add(slot);
+    }
     world.entityRefs[slot] = entity;
     const nextType = typeCode(entity.type);
     if (world.typeCodes[slot] !== nextType) {
@@ -736,6 +742,7 @@ export function createPresentationWorld(options = {}) {
     insertIntoGrid(slot);
     byId.set(entityId, slot);
     world.allocatedAt[slot] = ++diagnostics.allocations;
+    world.pendingMeshBindings.add(slot);
     diagnostics.free = freeCount;
     if (typeNames[world.typeCodes[slot]] === 'asteroid') asteroidDirty = true;
     return handleForSlot(slot);
@@ -792,6 +799,7 @@ export function createPresentationWorld(options = {}) {
     removeActive(slot);
     if (maxRadius > 0 && retiredRadius === maxRadius) maxRadiusDirty = true;
     if (world.meshRefs[slot]) boundCount = Math.max(0, boundCount - 1);
+    world.pendingMeshBindings.delete(slot);
     world.alive[slot] = 0;
     clearVisCacheEntry(slot);
     world.visible[slot] = 0;
@@ -956,6 +964,7 @@ export function createPresentationWorld(options = {}) {
       world.revisions[slot] = 0;
       world.visualRevisions[slot] = 0;
       applyVisual(record, entity);
+      world.pendingMeshBindings.add(slot);
       return handleForSlot(slot);
     }
     // If this ID was present, reallocate its own slot so the next generation
@@ -994,6 +1003,7 @@ export function createPresentationWorld(options = {}) {
       markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
     }
     refreshMetadata(slot, entity, visualRadius);
+    world.pendingMeshBindings.delete(slot);
     return true;
   }
 
@@ -1240,6 +1250,7 @@ export function createPresentationWorld(options = {}) {
       // is never re-examined by the TRANSFORM-only retain paths.
       if (world.doomed[slot] === 1) {
         world.doomed[slot] = 0;
+        if (!world.meshRefs[slot]) world.pendingMeshBindings.add(slot);
         if (world.visible[slot] === 0) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
       }
       retainedHits += 1;
@@ -1464,6 +1475,7 @@ export function createPresentationWorld(options = {}) {
       lastSeenSeq[slot] = seq;
       if (world.doomed[slot] === 1) {
         world.doomed[slot] = 0;
+        if (!world.meshRefs[slot]) world.pendingMeshBindings.add(slot);
         if (world.visible[slot] === 0) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
       }
       retainedHits += 1;
