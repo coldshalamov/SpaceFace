@@ -571,6 +571,7 @@ ${W} .orr-sw-jig { inset:0 !important; }
 /* the core's word stands inside the dial's foot */
 ${W} .sx-sw-circuit__core .k-hero__w { top:98px; font-size: 12px !important; letter-spacing:.12em !important; }
 /* the chooser: a scale with minor ticks; a bone tick (not a second Hand) on the row in hand */
+${W} .sx-chooser__list > .sx-chooser__intent { padding-left:26px !important; margin:4px 0; color:rgb(${BONE} / .9) !important; }
 ${W} .sx-chooser__list { background:linear-gradient(90deg, transparent 7px, rgb(${BONE} / .24) 7px, rgb(${BONE} / .24) 8px, transparent 8px) 0 0 / 100% 100% no-repeat,
     repeating-linear-gradient(180deg, rgb(${BONE} / .2) 0 1px, transparent 1px 8px) 4px 0 / 4px 100% no-repeat !important; }
 ${W} .sx-modrow:is(:focus-within, :hover)::before { left:2px !important; top:16px !important; width:11px !important; height:2px !important; margin-top:0 !important; clip-path:none !important;
@@ -585,7 +586,7 @@ ${W} .sx-modrow .sx-modrow__buy.orr-lampkey:not(:disabled):is(:hover, :focus-vis
 ${W} .sx-modrow .sx-modrow__buy.orr-lampkey:disabled::before, ${W} .sx-sw-verb.orr-lampkey:disabled::before { background:rgb(${BONE} / .3) !important; }
 ${W} .sx-modrow .sx-modrow__buy.orr-lampkey::after, ${W} .sx-sw-verb.orr-lampkey::after { display:block !important; }
 ${W} .sx-modrow .sx-modrow__buy.orr-lampkey > .orr-lampkey__word, ${W} .sx-sw-verb.orr-lampkey > .orr-lampkey__word { position:relative; z-index:1; }
-${W} .sx-modrow .sx-modrow__buy.orr-lampkey small { color:#3a2c0a !important; margin-left:10px; }
+${W} .sx-modrow .sx-modrow__buy.orr-lampkey small.k-38 { color:#3a2c0a !important; opacity:1 !important; margin-left:6px; letter-spacing:0 !important; }
 ${W} .sx-modrow .sx-modrow__buy.orr-lampkey:is(:hover, :focus-visible) { color:#1c1406 !important; text-shadow:none !important; }
 ${W} .sx-sw-verb.orr-lampkey { display:inline-flex !important; padding:0 22px 0 18px !important; min-height:38px !important; font-size:12.5px !important; letter-spacing:.16em !important;
   color:#1c1406 !important; background:none !important; text-shadow:none !important; }
@@ -1924,7 +1925,7 @@ ${W} :is(.sx-sw-verb.orr-lampkey, .sx-modrow .sx-modrow__buy.orr-lampkey, .sx-bu
   letter-spacing:.1em !important;
   font-weight:700 !important;
 }
-${W} :is(.sx-sw-verb.orr-lampkey, .sx-modrow .sx-modrow__buy.orr-lampkey, .sx-buybar .orr-lampkey) small {
+${W} :is(.sx-sw-verb.orr-lampkey, .sx-buybar .orr-lampkey) small {
   color:#f3d178 !important;
 }
 ${W} :is(.sx-sw-verb.orr-lampkey, .sx-modrow .sx-modrow__buy.orr-lampkey, .sx-buybar .orr-lampkey)::before {
