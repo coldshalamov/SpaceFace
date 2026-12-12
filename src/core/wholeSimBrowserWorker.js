@@ -41,7 +41,7 @@ import { createPoseTableWriter } from './simPoseTable.js';
 import {
   createGameplayFactWriter, killFactClaimId, LEAN_DURABLE_KIND,
 } from './simGameplayFactChannel.js';
-import { createRenderTableWriter } from './renderTable.js';
+import { createRenderTable, createRenderTableWriter } from './renderTable.js';
 import { archetypeIndexOf } from '../data/archetypeKeys.js';
 import { SimEventRingProducer } from './simEventRing.js';
 import { buildLeanDurable, writeLeanTurnRecords } from './leanTurnPublish.js';
@@ -51,7 +51,7 @@ import {
   createSharedCombatDrawPacket,
 } from '../runtime/combatDrawPacket.js';
 import {
-  postCombatPictureTransfer, rejectCombatPictureSource, stageCombatPictureSource,
+  rejectCombatPictureSource, stageCombatPictureSource,
 } from '../runtime/combatPicturePublisher.js';
 import { createProjectileDrawWriter } from '../runtime/projectileDrawFrames.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
@@ -88,26 +88,12 @@ let poseTransferSequence = 0;
 let poseTransferInFlight = 0;
 let poseTransferRetry = null;
 let poseTransferPostFailures = 0;
-function writeTransferPoses(state, journal) {
-  if (!poseWriter || localClock.stopped) return;
-  poseWriter.write(state, journal, {
-    lifecycleGeneration: localClock.lifecycleGeneration,
-    appliedCommandSequence: localClock.appliedCommandSequence,
-    steps: localClock.stepCount,
-    replySequence: localClock.replySequence,
-    // 1 + durable rows when a reply is being retained (not yet published), 0 otherwise.
-    retained: localClock.latestReply ? 1 + (localClock.durableCount | 0) : 0,
-    omitPose: combatOmitPoseFor(state),
-  });
-}
-// Bodies the committed combat packet already carries this tick (it keeps drawing them).
-function combatOmitPoseFor(state) {
-  return combatPoseState === state && combatPoseTick === state.tick
-    && combatDrawAdmission === requestedDrawAdmission ? appendCombatActorRows?.coversPose : null;
-}
+let recycledRoster = null;
+let transferRoster = false;
 function postPoseTableTransfer() {
   if (!poseWriter || poseWriter.shared || localClock.stopped || poseTransferInFlight) return;
-  const buffer = poseWriter.takeTransfer() ?? poseTransferRetry;
+  const buffer = poseWriter.takeTransfer(recycledRoster) ?? poseTransferRetry;
+  recycledRoster = null;
   if (!buffer) return;
   const sequence = ++poseTransferSequence;
   try {
@@ -124,6 +110,7 @@ function postPoseTableTransfer() {
 function releasePoseTableTransfer(msg) {
   if (msg.kind !== 'poseTableAck' || msg.sequence !== poseTransferInFlight) return;
   poseTransferInFlight = 0;
+  if (transferRoster && msg.buffer instanceof ArrayBuffer) recycledRoster = msg.buffer;
   postPoseTableTransfer();
 }
 
@@ -178,27 +165,30 @@ function renderTableArchetypeOf(state, e) {
   return archetypeIndexOf(e);
 }
 
-function publishRenderRoster(state, journal, restore = null) {
+function publishRenderRoster(state, journal, restore = null, combat = null) {
+  if (localClock.stopped || !state || !journal || typeof journal.getActiveGeneration !== 'function') return;
   if (!renderTableWriter) {
-    try { writeTransferPoses(state, journal); } catch { lean.tableWriteFailures++; }
+    // An offline non-combat client can request the old pose-only port.
+    poseWriter?.write(state, journal, {
+      lifecycleGeneration: localClock.lifecycleGeneration,
+      appliedCommandSequence: localClock.appliedCommandSequence,
+      steps: localClock.stepCount, replySequence: localClock.replySequence,
+      retained: localClock.latestReply ? 1 + (localClock.durableCount | 0) : 0,
+    });
     return;
   }
-  if (localClock.stopped || !state || !journal
-    || typeof journal.getActiveGeneration !== 'function') return;
   if (renderTableLifecycle !== localClock.lifecycleGeneration) {
     renderTableWriter.reset();
     renderTableLifecycle = localClock.lifecycleGeneration;
   }
-  try {
-    renderTableWriter.writeTick(state, state.tick, state.simTime, localWallNowMs(), journal, localClock, restore);
-  } catch {
-    lean.tableWriteFailures++;
-  }
+  renderTableWriter.writeTick(state, state.tick, state.simTime, localWallNowMs(), journal, localClock, restore, combat);
 }
 
 function onSimStep(state, journal) {
   localClock.stepCount++;
-  publishRenderRoster(state, journal);
+  // A flight commit has already sealed this exact step, including its reliable
+  // outcome watermark. Non-flight steps still publish their own roster.
+  if (lastFlightPublication !== localClock.stepCount) publishRenderRoster(state, journal);
   if (lean.enabled) lean.boundaries.push(host.pendingEvents.length, state.tick);
 }
 
@@ -240,9 +230,13 @@ function configureLeanTransport(msg, result = null) {
   lean.lastCommandSequence = -1;
   lean.lastTimeEffectsKey = null;
   lean.pendingInputPublishCount = 0;
-  if (localClock.enabled && msg.renderTable) {
+  lastFlightPublication = -1;
+  transferRoster = localClock.enabled && !msg.renderTable && !!combatDrawTransport;
+  if (localClock.enabled && (msg.renderTable || transferRoster)) {
     try {
-      renderTableWriter = createRenderTableWriter(msg.renderTable, {
+      const table = msg.renderTable ?? createRenderTable({ transfer: true });
+      renderTableWriter = createRenderTableWriter(table, {
+        actors: appendCombatActorRows, acquisition: fillCombatLineAcquisition,
         archetypeOf: renderTableArchetypeOf,
         // Beams, the tether line and projectiles are written from the same state, in the same
         // seqlock window, as the poses they connect (the committed frame's own fillers).
@@ -250,6 +244,7 @@ function configureLeanTransport(msg, result = null) {
       });
     } catch (error) {
       lean.tableError = error?.message || String(error);
+      if (combatDrawTransport) throw error;
     }
   }
   const ring = msg.eventRing;
@@ -271,7 +266,7 @@ function configureLeanTransport(msg, result = null) {
   }
   return {
     enabled: lean.enabled, ringMode: lean.ringMode, renderTable: renderTableWriter !== null,
-    renderRoster: renderTableWriter !== null,
+    renderRoster: renderTableWriter !== null, transferRoster,
     initError: lean.initError, tableError: lean.tableError,
   };
 }
@@ -378,7 +373,8 @@ function durableLifecycle(reply) {
 const combatPacketOptions = { attachmentCapacity: 1, cueCapacity: 0, beamCapacity: ACTIVE_COMBAT_BEAM_CAPACITY };
 let combatDrawTransport = null;
 let combatDrawWriter = null;
-let combatDrawDescriptor = null;
+let lastFlightPublication = -1;
+let combatSequence = 0;
 let combatDrawLifecycle = -1;
 let stagedCombatPicture = null;
 let combatDrawEpoch = 0;
@@ -415,7 +411,6 @@ function scheduleWireRetry() {
     wireRetry = null;
     if (localClock.stopped) return;
     wireRetryDelay = Math.min(wireRetryDelay * 2, 250);
-    postCombatDrawTransfer();
     if (poseTransferRetry) postPoseTableTransfer();
     if (retryOutcomePost) postRequiredCombatOutcomes();
     if (retryInputReceiptPost) postFlightActionReceipts();
@@ -436,17 +431,10 @@ function acceptDrawAdmission(message) {
   }
 }
 
-function postCombatDrawTransfer() {
-  postCombatPictureTransfer(posePort || self, combatDrawWriter, combatDrawAdmission, localWallNowMs, scheduleWireRetry);
-}
-
-function releaseCombatDrawTransfer(msg) {
-  if (combatDrawWriter?.returnCredit(msg)) postCombatDrawTransfer();
-}
-
 function retireStagedCombatPicture(reason) {
   stagedCombatPicture?.retire(reason);
   stagedCombatPicture = null;
+  combatDrawWriter = null;
 }
 
 function captureFoundryWave(state, payload) {
@@ -554,22 +542,27 @@ function sameAdventurePicture(previous, next) {
 
 function attachCombatPictureSource({ port, token, admissionGeneration, lifecycleGeneration }) {
   if (!(port instanceof MessagePort) || port === posePort) return;
+  const descriptor = combatDrawTransport === 'shared'
+    ? createSharedCombatDrawPacket(undefined, combatPacketOptions) : null;
   const identity = {
     token, admissionGeneration, lifecycleGeneration, epoch: combatDrawEpoch,
-    transport: combatDrawDescriptor ? 'shared' : 'transfer',
+    transport: descriptor ? 'shared' : 'transfer',
   };
   if (!localClock.enabled || localClock.stopped || !combatDrawTransport) {
     rejectCombatPictureSource(port, identity, 'unsupported');
-  } else if (!combatDrawWriter || admissionGeneration !== requestedDrawAdmission
+  } else if (!combatPoseState || admissionGeneration !== requestedDrawAdmission
     || admissionGeneration !== combatDrawAdmission || lifecycleGeneration !== localClock.lifecycleGeneration
     || lifecycleGeneration !== combatDrawLifecycle) {
     rejectCombatPictureSource(port, identity, 'source-mismatch');
   } else if (stagedCombatPicture?.active) {
     rejectCombatPictureSource(port, identity, 'already-attached');
   } else {
+    // This optional independent picture port has its own codec. Normal play
+    // allocates neither a packet nor a spare bank.
+    combatDrawWriter = createCombatDrawPacketWriter(descriptor, combatPacketOptions);
     const wavePlan = foundryWaveFor(combatPoseState, combatPoseTick);
     stagedCombatPicture = stageCombatPictureSource(
-      port, identity, combatDrawDescriptor, localWallNowMs, wavePlan, null,
+      port, identity, descriptor, localWallNowMs, wavePlan, null,
       foundryStreamHintFor(combatPoseState, wavePlan, combatPoseTick),
     );
   }
@@ -583,36 +576,12 @@ function ensureCombatDrawWorld(state, stagedAdmission = null) {
   const changedWorld = changedPlayer || sector !== combatDrawSector
     || state.entities !== combatDrawEntities || enterSerial !== combatDrawEnterSerial;
   if (changedWorld && state.camera?.fieldRunwayFrame) state.camera.fieldRunwayFrame = null;
-  if (stagedAdmission !== null || !combatDrawWriter || changedWorld) {
+  if (stagedAdmission !== null || !combatDrawEpoch || changedWorld || combatDrawAdmission !== requestedDrawAdmission) {
     retireStagedCombatPicture('epoch-changed');
     combatDrawLifecycle = -1;
-    combatDrawDescriptor = null;
+    combatSequence = 0;
     const epoch = combatDrawEpoch + 1;
     const admissionGeneration = stagedAdmission ?? requestedDrawAdmission;
-    let writer;
-    if (combatDrawTransport === 'shared') {
-      try {
-        // A spare main already holds lets the epoch announcement ride the reply ring: a new
-        // world's combat picture binds on the next presented frame, not when a starved
-        // message task finally runs. Without one, the descriptor itself must be a message.
-        const spare = takeCombatDrawSpare();
-        const descriptor = spare?.descriptor ?? createSharedCombatDrawPacket(undefined, combatPacketOptions);
-        if (descriptor) {
-          writer = createCombatDrawPacketWriter(descriptor, combatPacketOptions);
-          let announced = false;
-          if (spare) {
-            try { announced = postLaneRecord({ kind: 'combatDrawShared', epoch, admissionGeneration, spareId: spare.id }); }
-            catch { announced = false; }
-          }
-          if (!announced) self.postMessage({ kind: 'combatDrawShared', epoch, admissionGeneration, descriptor });
-          combatDrawDescriptor = descriptor;
-        }
-      } catch {
-        writer = null;
-      }
-      offerCombatDrawSpare();
-    }
-    combatDrawWriter = writer ?? createCombatDrawPacketWriter(null, combatPacketOptions);
     combatDrawEpoch = epoch;
     combatDrawAdmission = admissionGeneration;
     combatDrawSector = sector;
@@ -629,30 +598,6 @@ function ensureCombatDrawWorld(state, stagedAdmission = null) {
   if (player) combatDrawPlayer = player;
 }
 
-// Spare shared combat packets, minted here and handed to main ahead of need (setup traffic;
-// main acknowledges each). Only an acknowledged spare can be named from the reply ring.
-const combatDrawSpares = [];
-let combatDrawSpareId = 0;
-function offerCombatDrawSpare() {
-  if (!sabEnv || combatDrawTransport !== 'shared' || localClock.stopped || combatDrawSpares.length) return;
-  let descriptor = null;
-  try { descriptor = createSharedCombatDrawPacket(undefined, combatPacketOptions); } catch { descriptor = null; }
-  if (!descriptor) return;
-  const spare = { id: ++combatDrawSpareId, descriptor, acknowledged: false };
-  try {
-    self.postMessage({ kind: 'combatDrawSpare', id: spare.id, descriptor });
-    combatDrawSpares.push(spare);
-  } catch { /* the epoch falls back to announcing its descriptor by message */ }
-}
-function acknowledgeCombatDrawSpare(msg) {
-  const spare = combatDrawSpares.find(candidate => candidate.id === msg.id);
-  if (spare) spare.acknowledged = true;
-}
-function takeCombatDrawSpare() {
-  if (!sabEnv) return null;
-  const index = combatDrawSpares.findIndex(candidate => candidate.acknowledged);
-  return index < 0 ? null : combatDrawSpares.splice(index, 1)[0];
-}
 
 function captureRequiredCombatOutcome(state, event, receipt) {
   const p = event.p;
@@ -741,22 +686,38 @@ function postFlightActionReceipts() {
   }
 }
 
-function publishCombatDraw(state, commits, stagedAdmission = null) {
-  combatPoseState = null;
+function publishCombatDraw(state, commits, stagedAdmission = null, journal = host.journal, restore = null) {
   ensureCombatDrawWorld(state, stagedAdmission);
   const coverage = { epoch: combatDrawEpoch, coverageTick: state.tick, gameplayCommit: commits.gameplay };
-  const needsStagedScene = stagedCombatPicture?.active === true;
-  const wavePlan = needsStagedScene ? foundryWaveFor(state, coverage.coverageTick) : null;
-  const foundryStreamHint = needsStagedScene
-    ? foundryStreamHintFor(state, wavePlan, coverage.coverageTick) : null;
-  const adventureScene = needsStagedScene && !wavePlan ? adventureSceneFor(state, coverage.coverageTick) : null;
-  // Send the plan before publishing its first bank or transferring the first packet.
-  // Shared readers also match the plan to the installed room wave.
-  if (stagedCombatPicture?.active) {
-    stagedCombatPicture.publishWavePlan(wavePlan);
-    stagedCombatPicture.publishFoundryStreamHint(foundryStreamHint);
-  }
-  const sequence = writeCommittedCombatFrame(combatDrawWriter, state, coverage, {
+  const sequence = combatSequence + 1;
+  const stepCount = localClock.stepCount + (restore ? 0 : 1);
+  const combat = {
+    epoch: combatDrawEpoch, sequence, admissionGeneration: combatDrawAdmission,
+    gameplayCommit: commits.gameplay, physicsCommit: commits.physics,
+    resolvedInputSequence: commits.resolvedInputSequence, stepCount,
+    timeOrigin: globalThis.performance?.timeOrigin ?? 0, monotonicMs: localNowMs(),
+    outcomeSequence: requiredOutcomes.sequenceForCoverage(coverage),
+  };
+  publishRenderRoster(state, journal, restore, combat);
+  if (!combat.published) { lean.tableWriteFailures++; return 0; }
+  combatSequence = sequence;
+  lastFlightPublication = stepCount;
+  combatDrawLifecycle = localClock.lifecycleGeneration;
+  combatPoseState = state;
+  combatPoseTick = state.tick;
+  const sealed = requiredOutcomes.seal(coverage);
+  if (sealed > 0 || retryOutcomePost) postRequiredCombatOutcomes();
+  if (stagedCombatPicture?.active) publishAttachedPicture(state, commits, coverage);
+  return sequence;
+}
+
+function publishAttachedPicture(state, commits, coverage) {
+  const wavePlan = foundryWaveFor(state, coverage.coverageTick);
+  const foundryStreamHint = foundryStreamHintFor(state, wavePlan, coverage.coverageTick);
+  const adventureScene = !wavePlan ? adventureSceneFor(state, coverage.coverageTick) : null;
+  stagedCombatPicture.publishWavePlan(wavePlan);
+  stagedCombatPicture.publishFoundryStreamHint(foundryStreamHint);
+  if (writeCommittedCombatFrame(combatDrawWriter, state, coverage, {
     admissionGeneration: combatDrawAdmission,
     lifecycleGeneration: localClock.lifecycleGeneration,
     physicsCommit: commits.physics,
@@ -765,23 +726,13 @@ function publishCombatDraw(state, commits, stagedAdmission = null) {
     resolvedInputSequence: commits.resolvedInputSequence,
     adventureSceneRevision: adventureScene?.revision ?? 0,
     outcomes: requiredOutcomes,
-    // The ordinary shared reader gets these groups with the roster. A separately
-    // attached picture consumer and a non-isolated host need a complete packet.
-    fillProjectileRows: renderTableWriter && !needsStagedScene ? null : fillProjectileRows,
+    fillProjectileRows,
     appendCombatActorRows,
     fillAcquisition: fillCombatLineAcquisition,
-  });
-  if (sequence) {
-    combatDrawLifecycle = localClock.lifecycleGeneration;
-    combatPoseState = state;
-    combatPoseTick = state.tick;
-    const sealed = requiredOutcomes.seal(coverage);
-    stagedCombatPicture?.publishAdventureScene(adventureScene);
-    stagedCombatPicture?.publish(combatDrawWriter);
-    postCombatDrawTransfer();
-    if (sealed > 0 || retryOutcomePost) postRequiredCombatOutcomes();
+  })) {
+    stagedCombatPicture.publishAdventureScene(adventureScene);
+    stagedCombatPicture.publish(combatDrawWriter);
   }
-  return sequence;
 }
 
 function postContinuePicture() {
@@ -800,13 +751,14 @@ function postContinuePicture() {
 function publishRestorePicture(state, identity, journal) {
   if (identity.admission !== requestedDrawAdmission) return null;
   resetLocalClockTiming();
+  const receipt = { kind: 'continuePictureStaged', ...identity };
   const packetSequence = publishCombatDraw(state, {
     gameplay: 0, physics: 0, resolvedInputSequence: flightStepDiagnostics()?.resolvedInputSequence ?? 0,
-  }, identity.admission);
+  }, identity.admission, journal, receipt);
   if (!packetSequence) throw new Error('Continue picture publication rejected');
   continueAdmissionDisposition = null;
-  const receipt = { kind: 'continuePictureStaged', ...identity, epoch: combatDrawEpoch, packetSequence };
-  publishRenderRoster(state, journal, receipt);
+  receipt.epoch = combatDrawEpoch;
+  receipt.packetSequence = packetSequence;
   if (renderTableWriter && !Number.isSafeInteger(receipt.tablePublish)) {
     throw new Error('Continue roster publication rejected');
   }
@@ -1800,7 +1752,7 @@ function postLocalClockWake(wake) {
 // command watermark on the serialized directive chain before spending a tick.
 function scheduleFrameDemand() {
   if (localClock.tickQueued || waitingForFrame || frameDemand.blocked) return;
-  const wake = renderTableWriter?.readDemand(frameDemand);
+  const wake = transferRoster ? null : renderTableWriter?.readDemand(frameDemand);
   if (frameDemand.generation !== localClock.generation || frameDemand.targetTick <= localClock.stepCount) {
     const parked = renderTableWriter?.waitForDemand(wake);
     if (parked) {
@@ -2091,15 +2043,14 @@ async function dispatchDirective(msg) {
       localClock.extendedFlightTiming = msg.extendedFlightTiming === true;
       localClock.lifecycleGeneration = Number.isSafeInteger(msg.generation) ? msg.generation : 0;
       const leanTransport = configureLeanTransport(msg, result);
-      poseWriter = localClock.enabled && !renderTableWriter ? createPoseTableWriter(msg.poseTable || null) : null;
+      poseWriter = transferRoster ? renderTableWriter
+        : localClock.enabled && !renderTableWriter ? createPoseTableWriter(msg.poseTable || null) : null;
+      recycledRoster = poseTransferRetry = null;
       poseTransferInFlight = 0;
       if (msg.posePort && (combatDrawTransport || (poseWriter && !poseWriter.shared))) {
         posePort = msg.posePort;
         posePort.onmessage = (event) => {
-          if (event?.data?.kind === 'combatDrawCredit') {
-            releaseCombatDrawTransfer(event.data);
-          }
-          else if (event?.data?.kind === 'requiredOutcomeAck') releaseRequiredCombatOutcomes(event.data);
+          if (event?.data?.kind === 'requiredOutcomeAck') releaseRequiredCombatOutcomes(event.data);
           else if (event?.data) releasePoseTableTransfer(event.data);
         };
       }
@@ -2111,7 +2062,7 @@ async function dispatchDirective(msg) {
       localClock.anchorMs = localNowMs();
       localClock.deadlineMs = 0;
       // Only advertise a roster once its render table has bound successfully.
-      if (msg.renderTable || msg.eventRing) result.leanTransport = leanTransport;
+      if (msg.renderTable || msg.eventRing || transferRoster) result.leanTransport = leanTransport;
       self.postMessage({ kind: 'ready', seq: msg.seq, ...result });
       // Arm the envelope rings only after 'ready' posts — the channel contract
       // flips post-arm and stray pre-arm messages must drain first.
@@ -2187,16 +2138,8 @@ self.onmessage = (event) => {
     releasePoseTableTransfer(msg);
     return;
   }
-  if (msg.kind === 'combatDrawCredit') {
-    releaseCombatDrawTransfer(msg);
-    return;
-  }
   if (msg.kind === 'requiredOutcomeAck') {
     releaseRequiredCombatOutcomes(msg);
-    return;
-  }
-  if (msg.kind === 'combatDrawSpareAck') {
-    acknowledgeCombatDrawSpare(msg);
     return;
   }
   if (msg.kind === 'laneFlightTiming') {

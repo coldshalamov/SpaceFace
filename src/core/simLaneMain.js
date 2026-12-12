@@ -854,7 +854,6 @@ export function createSimLaneRuntime({
   // command cannot close or invalidate its replacement.
   let workerClockCommandFlight = null;
   let workerClockLatestCommandFlight = null;
-  const combatDrawSpares = new Map();     // spare shared combat packets the worker handed over
   let laneClosed = false;
   let laneClosedComplete = false;
   let laneError = null;
@@ -1004,19 +1003,25 @@ export function createSimLaneRuntime({
 
   function receivePoseTransfer(msg) {
     if (laneClosed) return;
-    poseReader.acceptTransfer(msg.buffer);
+    const roster = transferRoster ? renderTableReader : poseReader;
+    roster.acceptTransfer(msg.buffer);
     poseTransferArrivals++;
     // Credit applies only to this replaceable table. The worker keeps stepping
     // and retains just the newest pending table while delivery is delayed.
     if (Number.isSafeInteger(msg.sequence)) {
       const ack = { kind: 'poseTableAck', sequence: msg.sequence };
-      if (poseChannel) poseChannel.port1.postMessage(ack);
-      else channel.post(ack);
+      const transfer = [];
+      if (transferRoster && msg.buffer instanceof ArrayBuffer) {
+        ack.buffer = msg.buffer;
+        transfer.push(msg.buffer);
+      }
+      if (poseChannel) poseChannel.port1.postMessage(ack, transfer);
+      else channel.post(ack, transfer);
     }
   }
 
   function receiveCombatDrawTransfer(msg) {
-    if (laneClosed || !combatDrawEnabled) return;
+    if (laneClosed || !combatFrameReceiver) return;
     syncCombatDrawAdmission();
     const credit = combatFrameReceiver.acceptTransfer(msg);
     if (!credit) return;
@@ -1160,7 +1165,8 @@ export function createSimLaneRuntime({
   // own tick, written in the same window, so the rope, the beam and the bolt are drawn from the
   // same moment as the ships they join. The floor keeps a world that was closed (New Game,
   // Continue) from feeding its last slots into the next one.
-  const renderTableReader = renderTableDescriptor ? createRenderTableReader(renderTableDescriptor) : null;
+  let renderTableReader = renderTableDescriptor ? createRenderTableReader(renderTableDescriptor) : null;
+  let transferRoster = false;
   const renderTableOut = {};
   let rosterFromTable = false;
   // On only when the worker really writes the table (ready says renderTable:true); else the packet feeds.
@@ -1192,16 +1198,12 @@ export function createSimLaneRuntime({
     combatDrawAdmissionGeneration = drawAdmissionGeneration();
     combatDrawRetiredEpoch = Math.max(combatDrawRetiredEpoch, combatDrawObservation?.epoch ?? 0);
     if (combatDrawRetiredEpoch > 0) requiredOutcomes.reset(combatDrawRetiredEpoch + 1);
-    combatFrameReceiver.retire(combatDrawRetiredEpoch);
+    combatFrameReceiver?.retire(combatDrawRetiredEpoch);
     combatDrawObservation = null;
     combatFrameView.clear();
     renderTableFloor = renderTableFloorNow();
     dirtyActorPoseIds.clear();
     dirtyActorAngleIds.clear();
-    newerLegacyPoseIds.clear();
-    retainedLegacyActorPoses.clear();
-    legacyFacadePoses = new WeakMap();
-    newestUncoveredLegacyTick = -1;
     state.masslineAcquisition = null;
   }
   // Coast state for the table feed. The pack stream glides through worker silence via the
@@ -1221,13 +1223,6 @@ export function createSimLaneRuntime({
   }
   const dirtyActorPoseIds = new Set();
   const dirtyActorAngleIds = new Set();
-  const newerLegacyPoseIds = new Set();
-  // The table can omit a life as soon as its worker packet is published, before
-  // transfer credit delivers that picture here. Keep the last usable exact
-  // compatibility pose until the accepted draw covers it.
-  const retainedLegacyActorPoses = new Map();
-  let legacyFacadePoses = new WeakMap();
-  let newestUncoveredLegacyTick = -1;
 
   function actorPoseForId(id) {
     return combatActorView.byId.get(id) ?? combatActorView.handbackPoses.get(id);
@@ -1271,9 +1266,6 @@ export function createSimLaneRuntime({
 
   function destroyLaneEntities(ids) {
     applyDestroyIds(readModel, ids, state);
-    if (retainedLegacyActorPoses.size) {
-      for (const id of ids) retainedLegacyActorPoses.delete(id);
-    }
   }
 
   function applyLaneEntityVitals(vitals, currentState, worldGeneration) {
@@ -1282,65 +1274,13 @@ export function createSimLaneRuntime({
   }
 
   function noteFacadePoseChanged(row) {
-    if (row.alive === false) legacyFacadePoses.delete(row);
-    const retained = retainedLegacyActorPoses.size ? retainedLegacyActorPoses.get(row.id) : null;
-    if (retained && (row.alive === false || row.occupantGeneration !== retained.occupantGeneration)) {
-      retainedLegacyActorPoses.delete(row.id);
-    }
-    if (actorPoseForFacade(row)) dirtyActorPoseIds.add(row.id);
+    if (rosterFromTable) {
+      if (row.alive !== false) poseFacadePending = true;
+    } else if (actorPoseForFacade(row)) dirtyActorPoseIds.add(row.id);
   }
 
   function noteFacadeAnglesChanged(row) {
     if (currentDrawAdmission() && actorPoseForFacade(row)) dirtyActorAngleIds.add(row.id);
-  }
-
-  function retireLegacyActorPoses() {
-    for (const [id, pose] of retainedLegacyActorPoses) {
-      const actor = actorPoseForId(id);
-      if (!actor || actor.occupantGeneration !== pose.occupantGeneration || actor.birthTick !== pose.birthTick
-        || actor.worldEpoch !== pose.epoch || combatActorView.coverageTick >= pose.tick) {
-        retainedLegacyActorPoses.delete(id);
-      }
-    }
-  }
-
-  function rememberLegacyFacadePose(row, actor, tick, vx, vz) {
-    let pose = legacyFacadePoses.get(row);
-    if (!pose) {
-      pose = { latestPos: {}, vel: {} };
-      legacyFacadePoses.set(row, pose);
-    }
-    pose.occupantGeneration = row.occupantGeneration;
-    pose.birthTick = actor?.birthTick ?? null;
-    pose.epoch = combatActorView.epoch;
-    pose.tick = tick;
-    pose.latestPos.x = row.pos.x;
-    pose.latestPos.y = row.pos.y;
-    pose.latestPos.z = row.pos.z;
-    pose.latestRot = row.rot;
-    pose.latestBank = row.bank;
-    pose.latestPitch = row.pitch;
-    pose.vel.x = vx;
-    pose.vel.z = vz;
-    pose.angVel = row.angVel;
-    if (actor) {
-      retainedLegacyActorPoses.set(actor.id, pose);
-      newerLegacyPoseIds.add(actor.id);
-    } else if (tick > newestUncoveredLegacyTick) {
-      newestUncoveredLegacyTick = tick;
-    }
-  }
-
-  function adoptLegacyFacadePose(row, actor) {
-    const pose = legacyFacadePoses.get(row);
-    if (!pose || pose.occupantGeneration !== actor.occupantGeneration
-      || (pose.epoch !== 0 && pose.epoch !== actor.worldEpoch)
-      || (pose.birthTick !== null && pose.birthTick !== actor.birthTick)
-      || pose.tick < actor.birthTick || pose.tick <= combatActorView.coverageTick) return null;
-    pose.epoch = actor.worldEpoch;
-    pose.birthTick = actor.birthTick;
-    retainedLegacyActorPoses.set(actor.id, pose);
-    return pose;
   }
 
   function applyPoseFeedToFacade(snap) {
@@ -1354,24 +1294,13 @@ export function createSimLaneRuntime({
       if (occupant > 0 && Number.isSafeInteger(row.occupantGeneration) && row.occupantGeneration !== occupant) continue;
       const life = rosterFromTable && leanActive && lean.lifeOf(row.id);
       if (life && life.gen !== rows[o + RENDER_ROW.GENERATION]) continue;
-      const actor = actorPoseForFacade(row);
-      if (actor) {
-        const retained = retainedLegacyActorPoses.get(row.id);
-        if (occupant !== actor.occupantGeneration || combatActorView.coverageTick >= snap.tick
-          || (retained && retained.tick > snap.tick)) continue;
-      }
-      // One pass over the presented lives. The compact transfer has the same pose
-      // prefix but no hull fractions or throttle after it.
+      if (!rosterFromTable && actorPoseForFacade(row) && combatActorView.coverageTick >= snap.tick) continue;
       applyFacadeHotFields(row, rows[o + 3], rows[o + 4], rows[o + 5], rows[o + 6],
         rows[o + 7], rows[o + 8], rows[o + 9], rows[o + 10], rows[o + 11],
         rosterFromTable ? rows[o + RENDER_ROW.HULL] : undefined,
         rosterFromTable ? rows[o + RENDER_ROW.SHIELD] : undefined,
         rosterFromTable ? rows[o + RENDER_ROW.THROTTLE] : undefined);
-      // A first combat packet can be in flight before this exact legacy row
-      // arrives. Record it even before the packet establishes actor ownership.
-      if (combatDrawEnabled && occupant > 0 && row.occupantGeneration === occupant) {
-        rememberLegacyFacadePose(row, actor, snap.tick, rows[o + 9], rows[o + 10]);
-      }
+      if (rosterFromTable && row.vel && rows[o + RENDER_ROW.VY] !== undefined) row.vel.y = rows[o + RENDER_ROW.VY];
       touched++;
     }
     const player = snap.playerId > 0 ? entities.get(snap.playerId) : null;
@@ -1395,44 +1324,31 @@ export function createSimLaneRuntime({
     row.angVel = pose.angVel;
   }
 
-  function publishCombatActorFacadePoses(accepted, skipFreshLegacy) {
-    if (!accepted && !dirtyActorPoseIds.size && !dirtyActorAngleIds.size) return 0;
+  function publishCombatActorFacadePoses(accepted) {
+    // RTB2 already applied every actor in the same pass as nearby debris.
+    // Restore decorative angles only on held frames. Standalone picture
+    // sources can still provide poses independently of a roster.
     let touched = 0;
-    if (accepted) {
-      const holdingLegacy = retainedLegacyActorPoses.size > 0;
-      const mayAdoptLegacy = newestUncoveredLegacyTick > combatActorView.coverageTick;
+    if (!rosterFromTable && accepted) {
       for (const actor of combatActorView.poseEntities) {
-        if (skipFreshLegacy && newerLegacyPoseIds.has(actor.id)) continue;
-        const legacy = holdingLegacy ? retainedLegacyActorPoses.get(actor.id) : null;
-        if (legacy && !dirtyActorPoseIds.has(actor.id) && !dirtyActorAngleIds.has(actor.id)) continue;
         const row = readModel.entities.get(actor.id);
         if (!row?.pos || row.alive === false || row.occupantGeneration !== actor.occupantGeneration) continue;
-        if (!legacy || dirtyActorPoseIds.has(actor.id)) {
-          const prior = !legacy && mayAdoptLegacy ? adoptLegacyFacadePose(row, actor) : null;
-          writeCombatActorFacadePose(row, legacy ?? prior ?? actor);
-        } else {
-          restoreActorFacadeAngles(row, legacy);
-        }
+        writeCombatActorFacadePose(row, actor);
         touched++;
       }
     } else {
       for (const id of dirtyActorPoseIds) {
-        if (skipFreshLegacy && newerLegacyPoseIds.has(id)) continue;
         const row = readModel.entities.get(id);
         const actor = actorPoseForFacade(row);
         if (!actor) continue;
-        writeCombatActorFacadePose(row, retainedLegacyActorPoses.get(id) ?? actor);
+        writeCombatActorFacadePose(row, actor);
         touched++;
       }
-      // The ship pitch presenter may decorate the shared façade after this
-      // boundary. Restore only the angles it changed for the next callback.
       for (const id of dirtyActorAngleIds) {
-        if (dirtyActorPoseIds.has(id) || (skipFreshLegacy && newerLegacyPoseIds.has(id))) continue;
+        if (dirtyActorPoseIds.has(id)) continue;
         const row = readModel.entities.get(id);
         const actor = actorPoseForFacade(row);
-        if (!actor) continue;
-        restoreActorFacadeAngles(row, retainedLegacyActorPoses.get(id) ?? actor);
-        touched++;
+        if (actor) restoreActorFacadeAngles(row, actor);
       }
     }
     dirtyActorPoseIds.clear();
@@ -1505,19 +1421,16 @@ export function createSimLaneRuntime({
     // Older workers can supply the render groups separately from their pose stream.
     if (leanActive && !rosterFromTable) poseFacadeRows += lean.copyTableToFacade(leanFacadeRowOwnedElsewhere);
     if (poseFeed.active) {
-      // The same table laid over an untouched façade is a no-op: skip it (and keep the
-      // fresh-legacy set the last real pass built, which the actor pass below still reads).
       if (poseFacadePending || combatActorProjectionPending) {
         poseFacadePending = false;
-        newerLegacyPoseIds.clear();
+        if (rosterFromTable) dirtyActorAngleIds.clear();
         applyPoseFeedToFacade(poseFeed.snapshot);
       }
       if (!combatDrawEnabled) flyProjectilesTo(poseFeed.snapshot.simTime);
     } else {
-      newerLegacyPoseIds.clear();
       poseFacadePending = true;
     }
-    poseFacadeRows += publishCombatActorFacadePoses(combatActorProjectionPending, true);
+    poseFacadeRows += publishCombatActorFacadePoses(combatActorProjectionPending);
     combatActorProjectionPending = false;
   }
 
@@ -1546,17 +1459,18 @@ export function createSimLaneRuntime({
     const wasActive = poseFeed.active;
     poseFeed.active = snapshot.valid === true && (snapshot.lifecycleGeneration === lifecycleGeneration || !!held);
     if (advanced || poseFeed.active !== wasActive) poseFacadePending = true;
-    const combatDraw = combatFrameReceiver?.read();
+    const combatDraw = rosterFromTable
+      ? combatFrameView && poseFeed.active && (advanced || !wasActive || held) && snapshot.combat
+      : combatFrameReceiver?.read();
     // A packet can outlive its lifecycle between transport receipt and projection. Continue's
     // sealed restore sample is held by the worker until this window paints it and sends readiness.
     const acceptedCombatDraw = combatDraw && combatDraw.epoch > combatDrawRetiredEpoch
       && (combatDraw.lifecycleGeneration === lifecycleGeneration
         || matchesContinuePicture(combatDraw, currentContinue()?.receipt))
       && combatFrameView.applyAccepted(combatDraw, combatDrawAdmissionGeneration);
-    if (poseFeed.active) feedRenderTable(held);
+    if (poseFeed.active && (!rosterFromTable || acceptedCombatDraw || (advanced && !snapshot.combat))) feedRenderTable(held);
     if (acceptedCombatDraw) {
       combatActorProjectionPending = true;
-      if (retainedLegacyActorPoses.size) retireLegacyActorPoses();
       state.masslineAcquisition = combatFrameView.acquisition;
       combatDrawObservation = combatFrameView.observation;
       if (!rosterFromTable) matchContinuePicture();
@@ -1682,25 +1596,9 @@ export function createSimLaneRuntime({
       receivePoseTransfer(msg);
       return;
     }
-    if (msg.kind === 'combatDrawSpare') {
-      // Setup traffic: a spare shared packet held here so a later epoch can be announced by id
-      // through the reply ring the frame drains.
-      if (Number.isSafeInteger(msg.id) && msg.descriptor) {
-        combatDrawSpares.set(msg.id, msg.descriptor);
-        try { channel.post({ kind: 'combatDrawSpareAck', id: msg.id }); } catch (_) { /* worker gone */ }
-      }
-      return;
-    }
     if (msg.kind === 'combatDrawShared') {
-      let envelope = msg;
-      if (Number.isSafeInteger(msg.spareId)) {
-        const descriptor = combatDrawSpares.get(msg.spareId);
-        combatDrawSpares.delete(msg.spareId);
-        if (!descriptor) return;
-        envelope = { ...msg, descriptor };
-      }
       syncCombatDrawAdmission();
-      combatFrameReceiver?.bindShared(envelope);
+      combatFrameReceiver?.bindShared(msg);
       return;
     }
     if (msg.kind === 'combatDrawPacket') {
@@ -1757,6 +1655,8 @@ export function createSimLaneRuntime({
       if (msg.kind === 'ready') {
         // The worker's boot rehearsal receipt (how long, how many steps), for the lane probes.
         if (msg.bootRehearsal && typeof window !== 'undefined') window.__SF_BOOT_REHEARSAL__ = msg.bootRehearsal;
+        transferRoster = msg.leanTransport?.transferRoster === true;
+        if (transferRoster) renderTableReader = createRenderTableReader(null, { transfer: true });
         rosterFromTable = renderTableReader !== null && msg.leanTransport?.renderRoster === true;
         combatDrawEnabled = msg.combatDrawPackets === COMBAT_DRAW_PACKET_SCHEMA;
         if (combatDrawEnabled) {
@@ -1764,7 +1664,7 @@ export function createSimLaneRuntime({
           combatFrameView = createCommittedCombatFrameView();
           renderTableFed = renderTableReader !== null && msg.leanTransport?.renderTable === true;
           combatFrameView.setTableFed(renderTableFed);
-          combatFrameReceiver = createCommittedCombatFrameReceiver(combatFrameView, drawAdmissionGeneration);
+          if (!rosterFromTable) combatFrameReceiver = createCommittedCombatFrameReceiver(combatFrameView, drawAdmissionGeneration);
           combatDrawView = combatFrameView.projectiles;
           combatActorView = combatFrameView.actors;
           combatBeamView = combatFrameView.beams;
@@ -3594,8 +3494,8 @@ export function createSimLaneRuntime({
         }
         poseFeed.displayTimeS = poseFeed.active && state.mode === 'flight' && scale > 0
           ? displayClock.timeOf(poseFeed.snapshot) : NaN;
-        if (rosterFromTable) renderTableReader.requestSteps(target, workerClockCommandSequence, workerClockGeneration);
-        if (!rosterFromTable || typeof Atomics.waitAsync !== 'function') {
+        if (rosterFromTable && !transferRoster) renderTableReader.requestSteps(target, workerClockCommandSequence, workerClockGeneration);
+        if (!rosterFromTable || transferRoster || typeof Atomics.waitAsync !== 'function') {
           beat.targetTick = target;
           beat.generation = workerClockGeneration;
           beat.commandSequence = workerClockCommandSequence;
@@ -3751,10 +3651,8 @@ export function createSimLaneRuntime({
       if (nextGeneration !== lifecycleGeneration) {
         poseFacadePending = true;
         closeCombatPictureSource();
-        newerLegacyPoseIds.clear();
-        retainedLegacyActorPoses.clear();
-        legacyFacadePoses = new WeakMap();
-        newestUncoveredLegacyTick = -1;
+        dirtyActorPoseIds.clear();
+        dirtyActorAngleIds.clear();
         if (discardFlightInput) {
           envelopeRing.discardFlightInput();
           blurReleasePending = false;
@@ -3818,7 +3716,9 @@ export function createSimLaneRuntime({
       return sample;
     },
     getDiagnostics() {
-      const combatWireStats = combatFrameReceiver?.getStats();
+      const combatWireStats = rosterFromTable && combatDrawObservation
+        ? { mode: transferRoster ? 'transfer' : 'shared', sequence: combatDrawObservation.sequence }
+        : combatFrameReceiver?.getStats();
       const posePlayer = (() => {
         const snap = poseFeed.snapshot;
         if (!snap || !snap.rows || !Number.isSafeInteger(snap.playerId)) return null;
@@ -3892,7 +3792,7 @@ export function createSimLaneRuntime({
             : null,
         } : null,
         poseTable: {
-          mode: rosterFromTable ? 'shared' : 'transfer',
+          mode: rosterFromTable && !transferRoster ? 'shared' : 'transfer',
           active: poseFeed.active,
           frames: poseFeedFrames,
           rows: poseFeed.snapshot ? poseFeed.snapshot.count : 0,

@@ -172,7 +172,18 @@ export function createCommittedCombatFrameView() {
   }
 
   function applyAccepted(frame, admissionGeneration) {
-    if (!frame || frame.contentVersion !== CONTENT_VERSION || frame.admissionGeneration !== admissionGeneration) return false;
+    if (!frame || frame.admissionGeneration !== admissionGeneration) return false;
+    if (frame.layout) {
+      // RTB2 owns the row, key and bytes under one validated slot. A recipe
+      // key is immutable for a given epoch, including a held Continue frame.
+      const prior = acceptedPlayerRecipe;
+      if (prior && prior.epoch === frame.epoch && prior.admission === admissionGeneration
+          && prior.lifecycle === frame.lifecycleGeneration && prior.playerId === frame.playerId
+          && prior.recipe.key === frame.playerRecipeKey) {
+        frame.playerRecipe = prior.recipe;
+        frame.playerRecipeBytes = prior.bytes;
+      } else if (!validatePlayerRecipe(frame)) return false;
+    } else if (frame.contentVersion !== CONTENT_VERSION) return false;
     const proof = readerProofs.get(frame);
     const verified = proof && proof.rows === frame.rows && proof.rowCount === frame.rowCount
       && proof.epoch === frame.epoch && proof.sequence === frame.sequence;

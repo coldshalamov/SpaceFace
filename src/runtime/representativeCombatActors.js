@@ -432,58 +432,79 @@ export function createRepresentativeCombatActorWriter() {
     lives.set(entity, { generation, birthTick: state.tick, key: 0, revision: 0, handedBack: false, coveredVisualRevision: 0 });
   }
 
-  function append(state, { rows, capacity }, rowStart = 0) {
+  function begin() {
     staged.length = 0;
     stagedPlayerRecipe = null;
     fillGeneration++;
+  }
+
+  // The live roster already owns the pose, generation and health. Only the
+  // standalone picture adapter has to supply those columns itself.
+  function writeActor(state, entity, rows, at, R) {
+    if (!representativeType(entity.type) || entity.alive === false) return false;
+    const generation = entity.occupantGeneration;
+    let life = lives.get(entity);
+    if (life?.generation !== generation) life = undefined;
+    if (entity.type === 'fx' && !life && entity.data?.persistenceOwner !== 'spectrum') return false;
+    const adventurePlayer = state.run?.kind === 'adventure' && entity.id === state.playerId && entity.isPlayer === true;
+    let recipe;
+    if (adventurePlayer && playerVisual?.entity === entity && playerVisual.generation === generation
+        && matchesAdventurePlayerRecipe(entity, playerVisual.recipe)) {
+      stagedPlayerRecipe = playerVisual;
+      recipe = playerVisual.recipe;
+    } else {
+      recipe = representativeCombatRecipeForEntity(entity);
+      if (adventurePlayer && !recipe) {
+        stagedPlayerRecipe = playerRecipeFor(entity, generation);
+        recipe = stagedPlayerRecipe?.recipe;
+      } else if (adventurePlayer) playerVisual = null;
+    }
+    if (!recipe && !life?.key) return false;
+    if (!life) {
+      recordBirth(state, entity);
+      life = lives.get(entity);
+    }
+    const key = recipe?.key ?? life.key;
+    const handedBack = !recipe;
+    const dynamicPlayer = isAdventurePlayerRecipeKey(key);
+    const sourceVisualRevision = dynamicPlayer ? readPlayerVisualRevision(entity) : 0;
+    const handbackVisualRevision = handedBack && dynamicPlayer
+      ? Math.max(sourceVisualRevision, life.coveredVisualRevision + 1) : null;
+    if (!handedBack) life.stagedCoverage = fillGeneration;
+    const changed = Boolean(life.key) && (life.key !== key || life.handedBack !== handedBack);
+    const revision = life.revision + Number(changed);
+    const coveredVisualRevision = handedBack ? life.coveredVisualRevision : sourceVisualRevision;
+    if (!life.key || changed || coveredVisualRevision !== life.coveredVisualRevision) {
+      staged.push({ life, key, handedBack, revision, coveredVisualRevision });
+    }
+    rows[at + R.BIRTH_TICK] = life.birthTick;
+    rows[at + R.VISUAL_KEY] = key;
+    rows[at + R.APPEARANCE_REVISION] = revision;
+    rows[at + R.FLAGS] = handedBack ? HAND_BACK : encodeFlags(entity);
+    rows[at + R.RADIUS] = entity.radius;
+    rows[at + R.TEAM] = entity.team ?? 0;
+    rows[at + R.OWNER_ID] = Number.isSafeInteger(entity.ownerId) && entity.ownerId > 0 ? entity.ownerId : 0;
+    // A dynamic player handback draws no owner. The structural source
+    // proves its exact replacement with its own visual revision.
+    if (handbackVisualRevision !== null) rows[at + R.OWNER_ID] = handbackVisualRevision;
+    if (recipe?.data.roomKind === 'plate') rows[at + R.OWNER_ID] = plateRoomWave(entity.data) + 1;
+    return true;
+  }
+
+  function append(state, { rows, capacity }, rowStart = 0) {
+    begin();
     if (!Number.isSafeInteger(rowStart) || rowStart < 0 || rowStart > capacity) return 1;
     let count = 0;
     for (const entities of rowsFor(state)) {
       for (const entity of entities ?? []) {
         if (!representativeType(entity?.type)) continue;
         if (entity.alive === false || state.entities?.get(entity.id) !== entity) continue;
-        const generation = entity.occupantGeneration;
-        let life = lives.get(entity);
-        if (life?.generation !== generation) life = undefined;
-        if (entity.type === 'fx' && !life && entity.data?.persistenceOwner !== 'spectrum') continue;
-        const adventurePlayer = state.run?.kind === 'adventure' && entity.id === state.playerId && entity.isPlayer === true;
-        let recipe;
-        if (adventurePlayer && playerVisual?.entity === entity && playerVisual.generation === generation
-            && matchesAdventurePlayerRecipe(entity, playerVisual.recipe)) {
-          stagedPlayerRecipe = playerVisual;
-          recipe = playerVisual.recipe;
-        } else {
-          recipe = representativeCombatRecipeForEntity(entity);
-          if (adventurePlayer && !recipe) {
-            stagedPlayerRecipe = playerRecipeFor(entity, generation);
-            recipe = stagedPlayerRecipe?.recipe;
-          } else if (adventurePlayer) playerVisual = null;
-        }
-        if (!recipe && !life?.key) continue;
+        const at = (rowStart + count) * ROW.STRIDE;
+        if (!writeActor(state, entity, rows, at, ROW)) continue;
         if (rowStart + count === capacity) return count + 1;
-        if (!life) {
-          recordBirth(state, entity);
-          life = lives.get(entity);
-        }
-        const key = recipe?.key ?? life.key;
-        const handedBack = !recipe;
-        const dynamicPlayer = isAdventurePlayerRecipeKey(key);
-        const sourceVisualRevision = dynamicPlayer ? readPlayerVisualRevision(entity) : 0;
-        const handbackVisualRevision = handedBack && dynamicPlayer
-          ? Math.max(sourceVisualRevision, life.coveredVisualRevision + 1) : null;
-        if (!handedBack) life.stagedCoverage = fillGeneration;
-        const changed = Boolean(life.key) && (life.key !== key || life.handedBack !== handedBack);
-        const revision = life.revision + Number(changed);
-        const coveredVisualRevision = handedBack ? life.coveredVisualRevision : sourceVisualRevision;
-        if (!life.key || changed || coveredVisualRevision !== life.coveredVisualRevision) {
-          staged.push({ life, key, handedBack, revision, coveredVisualRevision });
-        }
-        const at = (rowStart + count++) * ROW.STRIDE;
+        count++;
         rows[at + ROW.ID] = entity.id;
-        rows[at + ROW.BIRTH_GENERATION] = generation;
-        rows[at + ROW.BIRTH_TICK] = life.birthTick;
-        rows[at + ROW.VISUAL_KEY] = key;
-        rows[at + ROW.APPEARANCE_REVISION] = revision;
+        rows[at + ROW.BIRTH_GENERATION] = entity.occupantGeneration;
         rows[at + ROW.X] = entity.pos.x;
         rows[at + ROW.Y] = finite(entity.pos.y);
         rows[at + ROW.Z] = entity.pos.z;
@@ -494,16 +515,8 @@ export function createRepresentativeCombatActorWriter() {
         rows[at + ROW.VY] = finite(entity.vel.y);
         rows[at + ROW.VZ] = entity.vel.z;
         rows[at + ROW.ANGULAR_VELOCITY] = finite(entity.angVel);
-        rows[at + ROW.FLAGS] = handedBack ? HAND_BACK : encodeFlags(entity);
         rows[at + ROW.ATTACHMENT_START] = 0;
         rows[at + ROW.ATTACHMENT_COUNT] = 0;
-        rows[at + ROW.RADIUS] = entity.radius;
-        rows[at + ROW.TEAM] = entity.team ?? 0;
-        rows[at + ROW.OWNER_ID] = Number.isSafeInteger(entity.ownerId) && entity.ownerId > 0 ? entity.ownerId : 0;
-        // A dynamic player handback draws no owner. The structural source
-        // proves its exact replacement with its own visual revision.
-        if (handbackVisualRevision !== null) rows[at + ROW.OWNER_ID] = handbackVisualRevision;
-        if (recipe?.data.roomKind === 'plate') rows[at + PLATE_ROOM_WAVE] = plateRoomWave(entity.data) + 1;
         rows[at + ROW.HULL] = finite(entity.hull);
         rows[at + ROW.HULL_MAX] = finite(entity.hullMax);
         rows[at + ROW.SHIELD] = finite(entity.shield);
@@ -513,6 +526,8 @@ export function createRepresentativeCombatActorWriter() {
     return count;
   }
 
+  append.begin = begin;
+  append.writeActor = writeActor;
   append.recordBirth = recordBirth;
   append.playerRecipe = () => stagedPlayerRecipe;
   // A partial or invalid fill cannot establish packet ownership or hand it back.
@@ -610,13 +625,13 @@ function presentPoseAt(e, timeS) {
   e.pitch = samples[from + 6] + angleDelta(samples[from + 6], samples[to + 6]) * k;
 }
 
-function updateGeometry(e, rows, at, interpolate, time = NaN) {
-  const x = rows[at + ROW.X];
-  const y = rows[at + ROW.Y];
-  const z = rows[at + ROW.Z];
-  const rot = rows[at + ROW.ROT];
-  const bank = rows[at + ROW.BANK];
-  const pitch = rows[at + ROW.PITCH];
+function updateGeometry(e, rows, at, interpolate, time, R) {
+  const x = rows[at + R.X];
+  const y = rows[at + R.Y];
+  const z = rows[at + R.Z];
+  const rot = rows[at + R.ROT];
+  const bank = rows[at + R.BANK];
+  const pitch = rows[at + R.PITCH];
   e.prevPos.x = interpolate ? e.latestPos.x : x;
   e.prevPos.y = interpolate ? e.latestPos.y : y;
   e.prevPos.z = interpolate ? e.latestPos.z : z;
@@ -629,17 +644,17 @@ function updateGeometry(e, rows, at, interpolate, time = NaN) {
   e.rot = e.latestRot = rot;
   e.bank = e.latestBank = bank;
   e.pitch = e.latestPitch = pitch;
-  e.vel.x = rows[at + ROW.VX];
-  e.vel.y = rows[at + ROW.VY];
-  e.vel.z = rows[at + ROW.VZ];
-  e.angVel = rows[at + ROW.ANGULAR_VELOCITY];
+  e.vel.x = rows[at + R.VX];
+  e.vel.y = rows[at + R.VY];
+  e.vel.z = rows[at + R.VZ];
+  e.angVel = rows[at + R.ANGULAR_VELOCITY];
   recordPose(e, time, interpolate);
 }
 
-function updateAppearance(e, recipe, rows, at) {
+function updateAppearance(e, recipe, rows, at, R) {
   const changedRecipe = e.visualRecipe !== recipe;
   if (changedRecipe) e.data = { ...recipe.data };
-  const flags = rows[at + ROW.FLAGS];
+  const flags = rows[at + R.FLAGS];
   e.flags.noInterp = Boolean(flags & NO_INTERP);
   e.flags.boosting = Boolean(flags & BOOSTING);
   e.flags.docked = Boolean(flags & DOCKED);
@@ -651,13 +666,13 @@ function updateAppearance(e, recipe, rows, at) {
   e.factionId = recipe.factionId;
   e.homeSectorId = recipe.data.homeSectorId;
   e.visualRecipe = recipe;
-  e.radius = rows[at + ROW.RADIUS];
-  e.team = rows[at + ROW.TEAM];
-  e.ownerId = rows[at + ROW.OWNER_ID] || null;
-  e.hull = rows[at + ROW.HULL];
-  e.hullMax = rows[at + ROW.HULL_MAX];
-  e.shield = rows[at + ROW.SHIELD];
-  e.shieldMax = rows[at + ROW.SHIELD_MAX];
+  e.radius = rows[at + R.RADIUS];
+  e.team = rows[at + R.TEAM];
+  e.ownerId = rows[at + R.OWNER_ID] || null;
+  e.hull = rows[at + R.HULL];
+  e.hullMax = rows[at + R.HULL_MAX];
+  e.shield = rows[at + R.SHIELD];
+  e.shieldMax = rows[at + R.SHIELD_MAX];
   if (recipe.type === 'asteroid') {
     e.data.size = e.radius;
     if (recipe.data.authoredGeologySkin === true) e.data.placeTargetRadius = e.radius;
@@ -679,7 +694,7 @@ function updateAppearance(e, recipe, rows, at) {
     e.collides = true;
     if (recipe.data.roomKind === 'plate') {
       e.ownerId = null;
-      const wave = rows[at + PLATE_ROOM_WAVE] - 1;
+      const wave = rows[at + R.OWNER_ID] - 1;
       if (e.data.roomWave !== wave) {
         e.data.roomWave = wave;
         e.data.roomSolidId = `${PLATE_SOLID_PREFIX}${wave}-${recipe.data.roomToyId}`;
@@ -768,22 +783,22 @@ export function createRepresentativeCombatActorView() {
   function applyAccepted(frame, actorStart = 0) {
     if (frame.epoch < epoch || (frame.epoch === epoch
       && (frame.sequence <= sequence || frame.coverageTick < coverageTick))) return false;
-    const { rows } = frame;
+    const { rows, layout: R = ROW } = frame;
     if (epoch !== frame.epoch) clear();
-    const previousActors = [...byId.values()];
     poseEntities.length = 0;
     const adjacent = sequence > 0 && coverageTick + 1 === frame.coverageTick;
     for (let i = actorStart; i < frame.rowCount; i++) {
-      const at = i * ROW.STRIDE;
-      const key = rows[at + ROW.VISUAL_KEY];
-      const handedBack = (rows[at + ROW.FLAGS] & HAND_BACK) !== 0;
+      const at = i * R.STRIDE;
+      const key = rows[at + R.VISUAL_KEY];
+      if (!key) continue;
+      const handedBack = (rows[at + R.FLAGS] & HAND_BACK) !== 0;
       const dynamic = isAdventurePlayerRecipeKey(key);
       const recipe = dynamic ? frame.playerRecipe : representativeCombatActorRecipe(key);
       if (!recipe && !(dynamic && handedBack)) continue;
-      const id = rows[at + ROW.ID];
-      const generation = rows[at + ROW.BIRTH_GENERATION];
-      const birthTick = rows[at + ROW.BIRTH_TICK];
-      const revision = rows[at + ROW.APPEARANCE_REVISION];
+      const id = rows[at + R.ID];
+      const generation = rows[at + R.BIRTH_GENERATION];
+      const birthTick = rows[at + R.BIRTH_TICK];
+      const revision = rows[at + R.APPEARANCE_REVISION];
       if (handedBack) {
         const old = byId.get(id) ?? handbacks.get(id);
         const sameLife = old?.occupantGeneration === generation && old.birthTick === birthTick;
@@ -795,9 +810,9 @@ export function createRepresentativeCombatActorView() {
         actor.birthTick = birthTick;
         actor.worldEpoch = frame.epoch;
         actor.canInterpolate = false;
-        updateGeometry(actor, rows, at, false, frame.simTime);
+        updateGeometry(actor, rows, at, false, frame.simTime, R);
         if (dynamic) {
-          actor.handbackVisualRevision = rows[at + ROW.OWNER_ID];
+          actor.handbackVisualRevision = rows[at + R.OWNER_ID];
           actor.ownerId = null;
         }
         nextHandbacks.set(id, actor);
@@ -808,28 +823,27 @@ export function createRepresentativeCombatActorView() {
       const sameLife = old?.occupantGeneration === generation && old.birthTick === birthTick;
       const actor = sameLife ? old : createEntity();
       const interpolate = adjacent && sameLife && old.appearanceRevision === revision
-        && old.visualRecipe === recipe && !(rows[at + ROW.FLAGS] & NO_INTERP);
+        && old.visualRecipe === recipe && !(rows[at + R.FLAGS] & NO_INTERP);
       actor.id = id;
       actor.occupantGeneration = generation;
       actor.birthTick = birthTick;
       actor.worldEpoch = frame.epoch;
       actor.appearanceRevision = revision;
       actor.canInterpolate = interpolate;
-      updateGeometry(actor, rows, at, interpolate, frame.simTime);
-      updateAppearance(actor, recipe, rows, at);
+      updateGeometry(actor, rows, at, interpolate, frame.simTime, R);
+      updateAppearance(actor, recipe, rows, at, R);
       incoming.set(id, actor);
       poseEntities.push(actor);
+    }
+    for (const old of byId.values()) {
+      const next = incoming.get(old.id) ?? nextHandbacks.get(old.id);
+      if (next !== old) removals.set(old.id, { generation: old.occupantGeneration, tick: frame.coverageTick });
     }
     entities.length = 0;
     byId.clear();
     for (const [id, actor] of incoming) {
       byId.set(id, actor);
       entities.push(actor);
-    }
-    for (const old of previousActors) {
-      if (!incoming.has(old.id) && !nextHandbacks.has(old.id)) {
-        removals.set(old.id, { generation: old.occupantGeneration, tick: frame.coverageTick });
-      }
     }
     while (removals.size > 512) removals.delete(removals.keys().next().value);
     incoming.clear();

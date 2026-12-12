@@ -1,60 +1,65 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerHooks } from 'node:module';
-import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
-import {
-  applyPosePlayerScalars, createPoseTableReader, createPoseTableWriter, createSharedPoseTable, POSE_ROW_STRIDE,
-} from '../src/core/simPoseTable.js';
-import { createRepresentativeCombatActorWriter } from '../src/runtime/representativeCombatActors.js';
-import { COMBAT_DRAW_ROW } from '../src/runtime/combatDrawPacket.js';
+import { createRenderTableReader } from '../src/core/renderTable.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { makeSwarmStockVisualSpec } from '../src/runtime/representativeCombatActors.js';
 import { makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { defaultShipAppearance } from '../src/core/shipAppearance.js';
-import { createPresentationWorld } from '../src/render/presentationWorld.js';
 
-test('a malformed or reordered transfer keeps the newest valid roster and its omission receipt', () => {
-  const writer = createPoseTableWriter(null, { capacity: 64 });
-  const reader = createPoseTableReader();
-  const legacy = { id: 3, occupantGeneration: 31, pos: { x: 20, z: 0 } };
-  const packetActor = { id: 4, occupantGeneration: 32, pos: { x: 12, z: 0 } };
-  const state = { tick: 10, simTime: 10 / 60, entityList: [legacy, packetActor] };
-  const journal = { getActiveGeneration: () => 1, getWriteSequence: () => 50 };
-  const publish = () => {
-    writer.write(state, journal, { lifecycleGeneration: 2, omitPose: e => e === packetActor });
-    state.tick++;
-    state.simTime = state.tick / 60;
-    return writer.takeTransfer();
-  };
-  const first = publish();
-  reader.acceptTransfer(first);
-  assert.equal(reader.read().snapshot.tick, 10);
+// Load the real worker publishers without starting a clock or a physics world.
+async function workerFixture(t, shared) {
+  const previous = globalThis.self;
+  globalThis.self = { postMessage() {} };
+  t.after(() => { if (previous === undefined) delete globalThis.self; else globalThis.self = previous; });
+  const url = new URL('../src/core/wholeSimBrowserWorker.js?rtb2-' + shared, import.meta.url);
+  const hook = registerHooks({ load(moduleUrl, context, next) {
+    const loaded = next(moduleUrl, context);
+    if (moduleUrl !== url.href) return loaded;
+    return { ...loaded, source: Buffer.from(loaded.source).toString() + `
+export function connect(table, send) {
+  localClock.enabled = true;
+  localClock.stopped = false;
+  localClock.lifecycleGeneration = 0;
+  combatDrawTransport = table ? 'shared' : 'transfer';
+  appendCombatActorRows = createRepresentativeCombatActorWriter();
+  const transport = configureLeanTransport({ renderTable: table, eventRing: { spillOnly: true } });
+  posePort = { postMessage: send };
+  if (transferRoster) poseWriter = renderTableWriter;
+  return { leanTransport: transport, combatDrawPackets: COMBAT_DRAW_PACKET_SCHEMA };
+}
+export function publish(state, journal, restore) {
+  const sequence = publishCombatDraw(state, {
+    gameplay: restore ? 0 : state.tick, physics: restore ? 0 : state.tick, resolvedInputSequence: state.tick,
+  }, null, journal, restore);
+  if (!restore) onSimStep(state, journal);
+  postPoseTableTransfer();
+  return { sequence, ...renderTableWriter.getStats() };
+}
+export const credit = releasePoseTableTransfer;
+` };
+  } });
+  try { return await import(url.href); } finally { hook.deregister(); }
+}
 
-  reader.acceptTransfer(publish());
-  const damaged = publish();
-  // A compact transfer lost half of its exact-life omission record.
-  reader.acceptTransfer(damaged.slice(0, damaged.byteLength - Float64Array.BYTES_PER_ELEMENT));
-  const current = reader.read().snapshot;
-  assert.equal(current.tick, 11);
-  assert.equal(current.overflow, false);
-  assert.equal(current.omittedCount, 1);
-  assert.deepEqual([...current.rows.subarray(POSE_ROW_STRIDE, POSE_ROW_STRIDE + 2)], [4, 32]);
-
-  reader.acceptTransfer(first);
-  assert.deepEqual(reader.read(), { snapshot: current, advanced: false });
-  reader.acceptTransfer(damaged);
-  assert.equal(reader.read().snapshot.tick, 12, 'a valid newer transfer recovers immediately');
-});
-
-function fixture(shared) {
-  const descriptor = shared ? createSharedPoseTable(64) : null;
-  const writer = createPoseTableWriter(descriptor, { capacity: 64 });
-  const reader = createPoseTableReader();
-  if (descriptor) assert.equal(reader.bindShared(descriptor), true);
-  const publish = (state, journal, omitPose) => {
-    writer.write(state, journal, { lifecycleGeneration: 2, omitPose });
-    if (!shared) reader.acceptTransfer(writer.takeTransfer());
-    return reader.read().snapshot;
-  };
+for (const shared of [true, false]) test(`one ${shared ? 'shared' : 'transferred'} worker publication replaces actor, pose and rope on id reuse`, async t => {
+  const worker = await workerFixture(t, shared);
+  const posts = [];
+  let receive;
+  const view = { entities: new Map(), entityList: [], settings: { controls: { mouse: {} } }, mode: 'flight',
+    render: {}, meta: { seed: 1 }, input: {}, ui: { screenStack: [] },
+    tick: 0, simTime: 0, accumulator: 0, timeScale: 1, world: {} };
+  const lane = createSimLaneRuntime({ state: view, registry: {}, bus: createBus(), clockMode: 'worker-local',
+    flags: { lane: 'worker', warnings: [], sab: false, sabEnvelope: false },
+    channelFactory: () => ({ post: m => posts.push(m), onMessage(h) { receive = h; }, terminate() {} }),
+  });
+  t.after(() => lane.close());
+  const table = shared ? posts[0].renderTable : null;
+  const transfers = [];
+  const ready = worker.connect(table, msg => { transfers.push(msg); receive(msg); });
+  receive({ kind: 'ready', seq: posts[0].seq, ...ready });
   const player = {
     ...makeShipEntitySpec('ship_kestrel', {
       isPlayer: true, factionId: 'faction_free',
@@ -63,136 +68,60 @@ function fixture(shared) {
     }),
     id: 1, occupantGeneration: 41, alive: true, vel: { x: 3, z: 0 },
   };
-  const legacy = { id: 2, type: 'wreck', occupantGeneration: 42, alive: true, pos: { x: 17, z: 0 } };
-  const state = { playerId: 1, tick: 3, entityList: [player, legacy], entities: new Map([[1, player], [2, legacy]]) };
-  const journal = {
-    getActiveGeneration: () => 1,
-    activePoseEntities: () => state.entityList,
-    getWriteSequence: () => 50,
+  const target = { ...makeSwarmStockVisualSpec('wasp_swarmer'), id: 2, occupantGeneration: 42,
+    alive: true, pos: { x: 17, z: -2 }, vel: { x: -4, z: 1 } };
+  const link = { id: 'att_000123', state: 'active', ownerId: 1, ownerGeneration: 41, targetId: 2, targetGeneration: 42,
+    sourceAnchorLocal: { x: 0, z: 0 }, targetAnchorLocal: { x: 0, z: 0 } };
+  const state = { playerId: 1, tick: 3, simTime: 3 / 60, entities: new Map([[1, player], [2, target]]),
+    player: { tether: { active: true, targetId: 2, attachmentId: link.id } },
+    combat: { attachments: { byId: { [link.id]: link } } } };
+  let lookups = 0;
+  const journal = { activePoseEntities: () => state.entities.values(), getActiveGeneration() { lookups++; return 1; } };
+  const publish = () => {
+    const stats = worker.publish(state, journal);
+    if (!shared) worker.credit({ kind: 'poseTableAck', sequence: transfers.at(-1).sequence });
+    lane.runner.prepareWithoutAdvance();
+    assert.equal(stats.sequence, stats.writes);
+    assert.equal(lookups, 2 * stats.writes, 'the render roster is walked once per commit');
+    return stats;
   };
-  const append = createRepresentativeCombatActorWriter();
-  const columns = { rows: new Float64Array(COMBAT_DRAW_ROW.STRIDE), capacity: 1 };
-  return { state, player, legacy, append, columns, readPose: () => publish(state, journal, append.coversPose) };
-}
+  assert.equal(publish().writes, 1);
+  const first = view.render.combatActors.entities.get(2);
+  assert.equal(first.occupantGeneration, 42);
+  assert.equal(first.latestPos.x, 17);
+  assert.equal(view.render.combatLine.tether.targetGeneration, 42);
+  assert.equal(view.render.combatActors.entities.get(1).isPlayer, true);
 
-for (const shared of [true, false]) {
-  test(`legacy pose rows retire only after exact actor publication (${shared ? 'shared' : 'transfer'})`, () => {
-    const { state, player, legacy, columns, append, readPose } = fixture(shared);
-    assert.equal(append(state, columns), 1);
-    assert.equal(readPose().count, 2, 'a staged actor still needs compatibility pose');
-    append.confirmPublication();
+  const replacement = { ...target, occupantGeneration: 43, pos: { x: -200, z: 0 }, hull: 3,
+    data: { ...target.data, boss: { kind: 'commander' } } };
+  state.entities.set(2, replacement);
+  state.tick++;
+  state.simTime = state.tick / 60;
+  assert.equal(publish().writes, 2);
+  const next = view.render.combatActors.entities.get(2);
+  assert.notEqual(next, first);
+  assert.equal(next.occupantGeneration, 43);
+  assert.equal(next.prevPos.x, -200);
+  assert.equal(next.hull, 3);
+  assert.equal(next.data.boss.kind, 'commander');
+  assert.equal(view.render.combatLine.tether, null);
+  assert.equal(view.render.combatActors.removedAt(2, 42).generation, 42);
 
-    const sample = readPose();
-    assert.equal(sample.count, 1);
-    assert.equal(sample.omittedCount, 1);
-    assert.equal(sample.lifecycleGeneration, 2);
-    assert.equal(sample.player.hull, player.hull);
-    assert.equal(sample.playerOccupantGeneration, 41);
-    const matchedFacade = { ...player, hull: 1 };
-    const reusedFacade = { ...player, occupantGeneration: 44, hull: 2 };
-    assert.equal(applyPosePlayerScalars(sample, matchedFacade), true);
-    assert.equal(matchedFacade.hull, player.hull);
-    assert.equal(applyPosePlayerScalars(sample, reusedFacade), false);
-    assert.equal(reusedFacade.hull, 2);
-    assert.deepEqual([...sample.rows.subarray(0, 4)], [legacy.id, 1, legacy.occupantGeneration, 17]);
-    assert.deepEqual([...sample.rows.subarray(POSE_ROW_STRIDE, POSE_ROW_STRIDE + 2)], [player.id, player.occupantGeneration]);
-
-    const world = createPresentationWorld();
-    world.allocateRecord({ entityId: 1, generation: 1, sequence: 1, spawnSequence: 1, occupantGeneration: 41, x: 10 }, player);
-    world.allocateRecord({ entityId: 3, generation: 1, sequence: 2, spawnSequence: 2, occupantGeneration: 43, x: 0 }, { id: 3, occupantGeneration: 43 });
-    const representedSlot = world.getSlotForEntityId(1);
-    const goneSlot = world.getSlotForEntityId(3);
-    world.applySharedPoseTable(sample);
-    assert.equal(world.x[representedSlot], 10, 'the exclusion has no transform to overwrite');
-    assert.equal(world.doomed[representedSlot], 0, 'late combat packets do not doom this lifetime');
-    assert.equal(world.doomed[goneSlot], 1, 'legacy absence still retires fully covered lives');
-
-    player.data.appearance = { ...player.data.appearance, hullColor: '#aa1177' };
-    state.tick++;
-    assert.equal(append(state, columns), 1, 'the live handback carries a marker');
-    append.confirmPublication();
-    const handback = readPose();
-    assert.equal(handback.omittedCount, 0);
-    assert.equal(handback.count, 2);
-
-    const packetWorld = createPresentationWorld();
-    const handle = packetWorld.allocateEntity({ ...player, occupantGeneration: 44, pos: { x: 55, y: 0, z: 0 } });
-    assert.equal(packetWorld.sourceGenerations[handle.slot], 0);
-    packetWorld.applySharedPoseTable(handback);
-    assert.equal(packetWorld.x[handle.slot], 55);
-    assert.equal(packetWorld.doomed[handle.slot], 0, 'a late full legacy row cannot hide a newer packet life');
-
-    player.alive = false;
-    state.tick++;
-    append(state, columns);
-    append.confirmPublication();
-    assert.equal(readPose().count, 2, 'journaled death-tail poses still publish');
-
-    const replacement = { ...player, alive: true, occupantGeneration: 44 };
-    state.entities.set(1, replacement);
-    state.entityList[0] = replacement;
-    assert.equal(readPose().omittedCount, 0, 'an old classification cannot cover a different occupant');
-  });
-}
-
-// Exercise the worker's own publication filter after the combat actor is confirmed.
-test('worker render table retains a combat-owned body and its vitals', async () => {
-  const previousSelf = globalThis.self;
-  globalThis.self = { postMessage() {} };
-  const url = new URL('../src/core/wholeSimBrowserWorker.js?rtb2-coverage', import.meta.url);
-  const hook = registerHooks({ load(moduleUrl, context, next) {
-    const loaded = next(moduleUrl, context);
-    if (moduleUrl !== url.href) return loaded;
-    return { ...loaded, source: Buffer.from(loaded.source).toString() + `\nexport function testPublishTable(table, state, journal, actor) {
-  localClock.enabled = true;
-  const receipt = configureLeanTransport({ renderTable: table });
-  appendCombatActorRows = actor; combatPoseState = state; combatPoseTick = state.tick;
-  combatDrawAdmission = requestedDrawAdmission; localClock.stopped = false;
-  let duplicateWrites = 0;
-  poseWriter = { write() { duplicateWrites++; } };
-  onSimStep(state, journal);
-  return { shared: receipt.renderRoster, duplicateWrites };
-}\n` };
-  } });
-  try {
-    const worker = await import(url.href);
-    const { state, player, append, columns } = fixture(true);
-    append(state, columns); append.confirmPublication();
-    assert.equal(append.coversPose(player), true);
-    const table = createRenderTable({ capacity: 64, shared: false });
-    let lookups = 0;
-    const journal = {
-      activePoseEntities: () => state.entityList.values(),
-      getActiveGeneration: id => { lookups++; return id; },
-    };
-    assert.deepEqual(worker.testPublishTable(table, state, journal, append),
-      { shared: true, duplicateWrites: 0 });
-    const reader = createRenderTableReader(table);
-    const slot = reader.latest().slot;
-    assert.equal(slot.rowCount, 2);
-    assert.ok(reader.rowOf(slot, player.id, 1) >= 0);
-    assert.equal(reader.readVitals(slot, player.id, 1).hull, player.hull / player.hullMax);
-    assert.equal(reader.readVitals(slot, player.id, 1).shield, player.shield / player.shieldMax);
-    assert.ok(reader.rowOf(slot, 2, 2) >= 0, 'the other pose-roster body keeps its own generation');
-    assert.equal(lookups, 2, 'one roster lookup per journal life');
-    const stale = state.entityList[1];
-    state.entities.set(stale.id, { ...stale, occupantGeneration: 99 });
-    state.tick++;
-    worker.testPublishTable(table, state, journal, append);
-    assert.equal(reader.latest().slot.rowCount, 1, 'an old occupant cannot reappear from the shared roster');
-    state.entities.set(stale.id, stale);
-    for (let id = 3; id <= 65; id++) {
-      const e = { ...stale, id };
-      state.entities.set(id, e);
-      state.entityList.push(e);
-    }
-    const larger = createRenderTable({ capacity: 128, shared: false });
-    state.tick++;
-    worker.testPublishTable(larger, state, journal, append);
-    assert.equal(createRenderTableReader(larger).latest().slot.rowCount, 65,
-      'the shared roster uses the full render capacity');
-  } finally {
-    hook.deregister();
-    if (previousSelf === undefined) delete globalThis.self; else globalThis.self = previousSelf;
+  const receipt = { tick: state.tick, playerId: 1, playerGeneration: 41 };
+  journal.needsRebuild = () => true;
+  journal.activePoseEntities = () => [target];
+  const held = worker.publish(state, journal, receipt);
+  assert.equal(held.writes, 3);
+  const reader = createRenderTableReader(table, { transfer: !shared });
+  if (!shared) {
+    assert.equal(transfers.length, 3);
+    assert.equal(reader.acceptTransfer(transfers[2].buffer), true);
+    assert.equal(reader.acceptTransfer(transfers[1].buffer), false);
+    assert.equal(reader.acceptTransfer(transfers[2].buffer.slice(0, 16)), false);
   }
+  const snap = reader.read().snapshot;
+  assert.ok(reader.matchesRestore(snap, receipt));
+  assert.equal(snap.combat.gameplayCommit, 0);
+  assert.equal(snap.combat.sequence, held.sequence);
+  assert.equal(snap.combat.rows, snap.rows, 'no parallel actor transform table');
 });
