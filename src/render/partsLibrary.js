@@ -5665,17 +5665,51 @@ function stationDepthPrepassScope(source, root) {
 // in their authored frame: baking world matrices here changes GPU rounding and
 // can make the actual color draw fail the depth test against its own surface.
 function mergeStationDepthLanes(lanes) {
-  const views = lanes.map(geometry => {
-    const view = new THREE.BufferGeometry();
-    view.setAttribute('position', geometry.getAttribute('position'));
-    view.setIndex(geometry.index);
-    return view;
-  });
-  const merged = mergeCompatibleGeometries(views);
-  if (!merged) return lanes;
+  // Geometry keys are stamped from URL, verified package hash and primitive name. The order
+  // and precise subset matter: a different placement scale can admit smaller surfaces.
+  const keys = lanes.map(geometry => geometry.userData?.spacefaceBatchKey);
+  const key = keys.every(Boolean) ? 'station-depth\n' + keys.join('\n') : '';
+  const cached = key && takeCachedStaticBatchGeometry(key);
+  if (cached) return [cached];
+  // A cache miss after a CPU detach can still draw the original resident GPU buffers.
+  if (lanes.some(geometry => !geometry.index.array?.length || !geometry.attributes.position.array?.length)) return lanes;
+  // Release GLBs store quantized XYZ in padded Int16 ranges. Copy raw components directly:
+  // Three's generic merge expands the index list into JS numbers and dequantizes every
+  // interleaved component before requantizing it. The color pass still uses the original ranges.
+  let vertices = 0, indices = 0;
+  for (const geometry of lanes) {
+    const position = geometry.attributes.position;
+    if (position.itemSize !== 3 || !(position.array instanceof Int16Array) || !position.normalized
+        || geometry.index.itemSize !== 1 || geometry.index.normalized) return lanes;
+    vertices += position.count;
+    indices += geometry.index.count;
+  }
+  const xyz = new Int16Array(vertices * 3);
+  const triangles = vertices < 65536 ? new Uint16Array(indices) : new Uint32Array(indices);
+  let vertex = 0, index = 0;
+  for (const geometry of lanes) {
+    const position = geometry.attributes.position;
+    const source = position.array;
+    if (position.isInterleavedBufferAttribute) {
+      const stride = position.data.stride;
+      for (let i = 0, src = position.offset, dst = vertex * 3; i < position.count; i++, src += stride) {
+        xyz[dst++] = source[src];
+        xyz[dst++] = source[src + 1];
+        xyz[dst++] = source[src + 2];
+      }
+    } else {
+      xyz.set(source, vertex * 3);
+    }
+    const src = geometry.index.array;
+    for (let i = 0; i < geometry.index.count; i++) triangles[index++] = src[i] + vertex;
+    vertex += position.count;
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(xyz, 3, true));
+  merged.setIndex(new THREE.BufferAttribute(triangles, 1));
   merged.boundingSphere = lanes[0].boundingSphere.clone();
   for (let i = 1; i < lanes.length; i++) merged.boundingSphere.union(lanes[i].boundingSphere);
-  return [merged];
+  return [rememberStaticBatchGeometry(key, merged)];
 }
 
 function* installStationOpaqueDepthPrepass(root, entity, bindings) {
@@ -5791,7 +5825,7 @@ function* installStationOpaqueDepthPrepass(root, entity, bindings) {
     if (root.userData.spacefaceFlightStaticV3 && source.userData.spacefaceRenderPackageDirect
         && !tags?.damageRole && !stationDepthPrepassDynamicNode(source)
         && depthGeometries.length === 1 && depthGeometries[0] === geometry
-        && geometry.index?.array?.length && geometry.attributes.position.array?.length
+        && geometry.index?.count && geometry.attributes.position.count
         && geometry.drawRange.start === 0 && geometry.drawRange.count >= geometry.index.count) {
       const key = [scope.id, tags?.lod, source.layers.mask, source.visible, source.frustumCulled,
         source.userData.spacefacePartUrl, local.elements.join(',')].join('|');
@@ -5807,10 +5841,10 @@ function* installStationOpaqueDepthPrepass(root, entity, bindings) {
   }
   for (const { source, scope, local, tags, depthGeometries, staticLanes: shared } of batches) {
     const draws = shared && depthGeometries.length > 1 ? mergeStationDepthLanes(depthGeometries) : depthGeometries;
-    if (draws !== depthGeometries) yield;
     for (const depthGeometry of draws) {
       const prepass = new THREE.Mesh(depthGeometry, depthMaterial);
       prepass.name = `${source.name || 'StationMesh'}_OpaqueDepthPrepass`;
+      if (shared) retainStaticBatchGeometryForObject(prepass);
       prepass.matrixAutoUpdate = false;
       prepass.matrix.copy(local);
       prepass.layers.mask = source.layers.mask;
@@ -5833,6 +5867,7 @@ function* installStationOpaqueDepthPrepass(root, entity, bindings) {
       registerBinding(prepass, tags, bindings);
       prepasses.push(prepass);
     }
+    if (draws !== depthGeometries) yield;
   }
   if (!prepasses.length) return;
   root.userData.stationOpaqueDepthPrepass = {
@@ -17884,11 +17919,14 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
   };
   parent.add(partRoot);
 
-  const tagsByName = new Map([
+  // A flight-static primitive already carries the immutable table's tags. Only a reconstructed
+  // hierarchy needs the name lookup and node factory.
+  const directFlight = record.flightStaticV3 === true && !placement.mirrorFinZ;
+  const tagsByName = directFlight ? null : new Map([
     ...(record.primitives || []).map((primitive) => [primitive.name, primitive.tags]),
     ...(record.markers || []).map((marker) => [marker.name, marker.tags]),
   ]);
-  const createNode = record.assetId !== CERES_BREAKER_ASSET
+  const createNode = !directFlight && record.assetId !== CERES_BREAKER_ASSET
     && canBatchRenderPackageOwner(owner?.userData?.kind) && scene?.isScene
     ? createRenderPackageShipNodeFactory({
         scene,
@@ -17904,7 +17942,7 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
   const mergePackageMeshes = staticBatches
     && record.flightStaticV3 !== true
     && (owner?.userData?.kind === 'place' || owner?.userData?.kind === 'station');
-  const createPackageInstance = record.flightStaticV3 === true && !placement.mirrorFinZ
+  const createPackageInstance = directFlight
     ? record.renderPackage.createFlightInstance?.bind(record.renderPackage)
     : record.renderPackage.createInstance.bind(record.renderPackage);
   if (typeof createPackageInstance !== 'function') {
@@ -17941,7 +17979,7 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
       + 'the loader must publish planNodes for package instantiation.',
     );
   }
-  const ceresNodeTags = normalizeCeresWorkfleetPackageNodes(record.assetId, planNodes, tagsByName);
+  const ceresNodeTags = tagsByName && normalizeCeresWorkfleetPackageNodes(record.assetId, planNodes, tagsByName);
   const socketFit = airframeFit(record, placement);
   for (let i = 1; i < planNodes.length; i++) {
     if (i % 128 === 0) yield;
@@ -17950,7 +17988,7 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
       object.visible = false;
       continue;
     }
-    const tags = ceresNodeTags?.get(object) || tagsByName.get(object.name) || object.userData?.spacefaceTags || {};
+    const tags = ceresNodeTags?.get(object) || tagsByName?.get(object.name) || object.userData?.spacefaceTags || {};
     object.userData = {
       ...(object.userData || {}),
       spacefacePartUrl: record.url,

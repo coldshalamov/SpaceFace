@@ -675,6 +675,7 @@ function buildInstancePlan(template, metadata, counters = null) {
   const resources = new Set();
   const indexByRecordId = new Map();
   const seenTextures = new Set();
+  const berthLenses = metadata.assetId === 'sf.render.helios-trade-hub' ? [] : null;
 
   const visit = (object, parentIndex) => {
     assertRigidPlanNode(object, metadata);
@@ -694,6 +695,14 @@ function buildInstancePlan(template, metadata, counters = null) {
     for (const material of materials) {
       markImmutableResource(material, resources);
       collectTextures(material, resources, seenTextures);
+    }
+
+    // Older hubs kept individual lamp meshes. Capture their centers in the one decode walk,
+    // before any geometry CPU arrays can detach. Current merged hubs have empty carriers.
+    if (berthLenses && object.isMesh && /^LOD0_Light_Berth_\d+_.*_floodlamp$/.test(object.name)) {
+      if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+      const center = object.geometry.boundingBox.getCenter(new THREE.Vector3());
+      berthLenses.push({ name: object.name, center: template.worldToLocal(object.localToWorld(center)) });
     }
 
     const recordIds = readSemanticRecordIds(object, records, indexByRecordId, planIndex);
@@ -735,6 +744,7 @@ function buildInstancePlan(template, metadata, counters = null) {
     nodePlanIndices,
     anchorPlanIndices,
     dynamicGroupPlanIndices,
+    berthLenses,
     nodeCount: entries.length,
   });
 }
@@ -1125,24 +1135,30 @@ class LoadedRenderPackage {
       };
 
       const planNodes = [root];
-      if (this.assetId === 'sf.render.helios-trade-hub') {
-        const template = this.#plan.entries[0].source;
-        for (const { source } of this.#plan.entries) {
-          if (!source.isMesh || !/^LOD0_Light_Berth_\d+_.*_floodlamp$/.test(source.name)) continue;
-          // The flight-static batch merges these meshes. Keep the lens centers for the berth-light census.
-          if (!source.geometry.boundingBox) source.geometry.computeBoundingBox();
+      if (this.#plan.berthLenses) {
+        for (const { name, center } of this.#plan.berthLenses) {
           const lens = new THREE.Object3D();
-          lens.name = source.name;
-          source.geometry.boundingBox.getCenter(lens.position);
-          template.worldToLocal(source.localToWorld(lens.position));
+          lens.name = name;
+          lens.position.copy(center);
           root.add(lens);
           planNodes.push(lens);
         }
       }
+      let previous = null;
       for (const primitive of prepared.primitives) {
         const object = new THREE.Mesh(primitive.geometry, primitive.material);
         object.name = primitive.name || `FlightPrimitive_${planNodes.length}`;
-        primitive.matrix.decompose(object.position, object.quaternion, object.scale);
+        // Material splits of one quantized mesh share its baked transform. Keep the exact
+        // matrix for consumers and decompose it once per contiguous transform range.
+        object.matrix.copy(primitive.matrix);
+        if (previous && previous.matrix.equals(object.matrix)) {
+          object.position.copy(previous.position);
+          object.quaternion.copy(previous.quaternion);
+          object.scale.copy(previous.scale);
+        } else {
+          object.matrix.decompose(object.position, object.quaternion, object.scale);
+        }
+        previous = object;
         object.userData = {
           spacefacePartUrl: prepared.url,
           spacefaceTags: primitive.tags || {},
