@@ -413,6 +413,17 @@ export function measureHitLeverArm(target, impulse, hit) {
   return clamp((rz * (ix / mag) - rx * (iz / mag)) / radius, -1, 1);
 }
 
+// For a measured contact, angular impulse = signed perpendicular distance ×
+// delivered linear momentum. The stun envelope limits the kick. A centre hit
+// leaves existing yaw alone and opposing hits can arrest or reverse a spin.
+export function tumbleYawKick(arm, radius, momentum, inertia, currentSpin, entrySpin) {
+  // measureHitLeverArm returns physical +Y. Game yaw is minus Rapier Y.
+  const delta = -arm * Math.max(2, positive(radius, 12)) * momentum / inertia;
+  const kick = clamp(delta, -entrySpin, entrySpin);
+  if (kick > 0) return Math.min(kick, Math.max(0, HITSTUN_LAW.spinMax - currentSpin));
+  return Math.max(kick, Math.min(0, -HITSTUN_LAW.spinMax - currentSpin));
+}
+
 export function signedHitSide(target, impulse, hit, fallbackId) {
   const ix = finite(impulse && (impulse.x != null ? impulse.x : impulse.dirX));
   const iz = finite(impulse && (impulse.z != null ? impulse.z : impulse.dirZ));

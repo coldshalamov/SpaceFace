@@ -9,6 +9,7 @@ import { WEAPONS } from '../data/weapons.js';
 import {
   ensurePhysicsBodySpec,
   measureThrusterAuthority,
+  pendingYawImpulse,
   queuePhysicsImpulse,
   queuePhysicsTorqueImpulse,
   writePhysicsControl,
@@ -36,6 +37,7 @@ import {
   recordImpulseProvenance,
   resolveHitstunLaw,
   signedHitSide,
+  tumbleYawKick,
 } from '../combat/impulseKernel.js';
 import { entityIndexVersion, entityIndexLaneVersion, indexedShipLikeOrEntitiesScan, indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
@@ -561,6 +563,7 @@ export const tumbleStates = {
     // its close, same-weapon pushes as one control-loss dose only while the hull is not already
     // tumbling or stabilizing; chained hits still use the chain law below.
     input.lastHitDeltaV = finite(input.deltaV, 0);
+    const contactArm = input.leverArm;
     if (!existing && !recovering && isShoveClassHitstunSource(input.source)) {
       this._accumulateShoveBurst(victim, input, now);
     }
@@ -610,6 +613,21 @@ export const tumbleStates = {
       ? existing.data.startRot
       : finite(victim.rot, 0);
     const kin = resolveTumbleKinematicsConfig(victim, state);
+    const body = ensurePhysicsBodySpec(victim);
+    const inertia = Math.max(0.1, Number.isFinite(body?.inertiaY)
+      ? body.inertiaY : finite(resolveFlightProfile(victim, state).inertia, 1));
+    // The gun port applies its point impulse directly to the body. Shunts
+    // enqueue their own torque. Neither should receive a second kick here.
+    const ownsYaw = input.provenance?.tag === 'inertial_shunt'
+      || (input.source === 'gun' && contactArm != null);
+    const currentSpin = finite(victim.angVel, 0)
+      + (contactArm != null ? pendingYawImpulse(victim) / inertia : 0);
+    // Burst damage affects the stun clock. Only the current contact adds momentum.
+    const yawKick = ownsYaw ? 0 : contactArm == null
+      ? resolvedHitSide * law.entrySpin - currentSpin
+      : tumbleYawKick(contactArm, victim.radius, massOf(victim) * input.lastHitDeltaV,
+        inertia, currentSpin, law.entrySpin);
+    const spin = contactArm == null && !ownsYaw ? law.entrySpin : Math.abs(currentSpin + yawKick);
     const flipSpin = Number.isFinite(law.flipSpin) ? law.flipSpin : law.entrySpin;
     const axes = resolveImpulseFlipVelocities({
       dirX: dirLen > 1e-6 ? finite(input.dirX, 0) / dirLen : finite(velX + impulseX, 0),
@@ -641,7 +659,7 @@ export const tumbleStates = {
       until,
       cause: input.cause,
       source: input.source,
-      spin: law.entrySpin,
+      spin,
       flipSpin,
       leverArm: measuredLeverArm,
       u: law.u,
@@ -706,12 +724,7 @@ export const tumbleStates = {
       holdImpulseProvenance(victim, (state.tick | 0) + holdTicks, state.tick | 0, cause);
     }
 
-    const profile = resolveFlightProfile(victim, state);
-    const body = ensurePhysicsBodySpec(victim);
-    const inertia = Math.max(0.1, finite(body && body.inertiaY, finite(profile.inertia, 1)));
-    const currentSpin = finite(victim.angVel, 0);
-    const sign = resolvedHitSide;
-    queuePhysicsTorqueImpulse(victim, { x: 0, y: inertia * (sign * law.entrySpin - currentSpin), z: 0 },
+    if (yawKick !== 0) queuePhysicsTorqueImpulse(victim, { x: 0, y: inertia * yawKick, z: 0 },
       input.source === 'collision' || input.source === 'rope_whip'
         ? { kind: 'contact_tumble_entry' } : null);
     writePhysicsControl(victim, tumbleControl(victim, 1 / 60, input.kind));
@@ -740,7 +753,7 @@ export const tumbleStates = {
         k: law.k,
         mF: law.mF,
         u: law.u,
-        spin: law.entrySpin,
+        spin,
         flipSpin,
         inDurationS,
         shoveBeatS: law.shoveBeatS,

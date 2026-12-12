@@ -20,12 +20,14 @@ import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import {
   HITSTUN_IMPULSE_EVENT,
   measureHitLeverArm,
+  publishHitstunImpulse,
+  tumbleYawKick,
   recordImpulseProvenance,
   resolveHitstunLaw,
 } from '../src/combat/impulseKernel.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { createBus } from '../src/core/eventBus.js';
-import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { consumePhysicsCommand, pendingYawImpulse } from '../src/core/physicsAuthority.js';
 import { isRecovering, readTumbleStatus } from '../src/combat/tumbleStatus.js';
 import {
   overshootSettleCurve,
@@ -198,6 +200,46 @@ test('Phase 1 (In): lever arm separates glancing spin from centred shove', () =>
     `glancing hit spins hard (${glancingLaw.entrySpin}) while centred hit shoves (${centredLaw.entrySpin})`);
   assert.ok(glancingLaw.flipSpin > centredLaw.flipSpin * 1.5,
     `glancing hit also flips brisker (${glancingLaw.flipSpin} vs ${centredLaw.flipSpin})`);
+});
+
+test('the same strike rotates a higher inertia hull less, up to the hitstun and total spin limits', () => {
+  assert.equal(tumbleYawKick(0.5, 10, 30, 150, 0, 4), -1);
+  assert.equal(tumbleYawKick(0.5, 10, 30, 300, 0, 4), -0.5);
+  assert.equal(tumbleYawKick(-1, 10, 300, 150, 0, 4), 4);
+  assert.equal(tumbleYawKick(-1, 10, 300, 150, 5.75, 4), 0.25);
+});
+
+test('port, centre and starboard hits compose through the real torque queue before physics consumes it', () => {
+  withTumbleFlags(() => {
+    const victim = makeShip(2);
+    const h = createSimHarness([victim]);
+    const kick = (z, deltaV = 75) => {
+      const leverArm = measureHitLeverArm(victim, { x: 1, z: 0 }, { pos: { x: 0, z } });
+      publishHitstunImpulse(h.bus, { source: 'weapon', victimId: 2, attackerId: 1,
+        attackerMass: 33, victimMass: victim.mass, deltaV, dirX: 1, dirZ: 0, leverArm });
+    };
+    try {
+      kick(12, 0.01);
+      assert.equal(pendingYawImpulse(victim), 0, 'a graze leaves the pilot in control');
+      kick(12);
+      const first = pendingYawImpulse(victim);
+      assert.ok(first < 0, 'positive z times positive x gives negative game yaw');
+      kick(0);
+      assert.equal(pendingYawImpulse(victim), first, 'a centre hit adds no artificial braking torque');
+      kick(-12);
+      assert.ok(Math.abs(pendingYawImpulse(victim)) < 1e-6, 'equal opposite wing strikes cancel');
+      consumePhysicsCommand(victim);
+      kick(-12);
+      assert.ok(pendingYawImpulse(victim) > 0);
+      consumePhysicsCommand(victim);
+      assert.equal(pendingYawImpulse(victim), 0, 'no double-count next tick');
+      for (const hit of [{ source: 'gun' }, { source: 'weapon', provenance: { tag: 'inertial_shunt' } }]) {
+        publishHitstunImpulse(h.bus, { ...hit, victimId: 2, attackerId: 1,
+          attackerMass: 33, victimMass: victim.mass, deltaV: 75, dirX: 1, dirZ: 0, leverArm: 1 });
+        assert.equal(pendingYawImpulse(victim), 0, 'point and shunt torque have an existing owner');
+      }
+    } finally { h.destroy(); }
+  });
 });
 
 test('Phase 1 (In): spin-up ramps over ~110-200 ms scaling by class, and entry triggers HIT-FEEL-1 flash + sparks + thruster puff', () => {

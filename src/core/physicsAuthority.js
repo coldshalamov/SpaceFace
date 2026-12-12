@@ -282,6 +282,16 @@ export function queuePhysicsTorqueImpulse(entity, impulse, evidence = null) {
   return true;
 }
 
+// Multiple contacts can reach the same hull before the physics step. Read their
+// queued moment without consuming the command, including impulses from a shunt.
+export function pendingYawImpulse(entity) {
+  const command = COMMANDS.get(entity);
+  if (!command || CONSUMED_COMMANDS.has(command)) return 0;
+  let total = 0;
+  for (const impulse of command.torqueImpulses) total += impulse.y;
+  return total;
+}
+
 /**
  * Queue a projectile bounce continuation (PQ-133.04): the outgoing velocity, yaw, and a
  * de-penetration offset bounded to one body-radius pad along the outgoing unit velocity
