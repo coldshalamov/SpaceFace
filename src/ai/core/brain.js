@@ -45,7 +45,9 @@ import { packArchetypeFor, PACK_FIRE_PHASE_BY_DOCTRINE, PACK_TELL_FLOOR_TICKS } 
 import { applyAIFiringIntent, clearAIFiringIntent } from '../../systems/aiFireIntent.js';
 import { playerFixFor, AWARENESS_SEARCH_S } from '../playerAwareness.js';
 import { cloakRuntimeFor } from '../../systems/cloak.js';
-import { authorizeAIEngagement, ordinarySwarmFighter, pilotGrip, playerGripsFighter } from '../engagementAuthority.js';
+import { authorizeAIEngagement, isHostileForAI, ordinarySwarmFighter, pilotGrip, playerGripsFighter } from '../engagementAuthority.js';
+import { adventurePilotEngaged } from '../adventureSenses.js';
+import { SIM_TIER } from '../../world/activityClassification.js';
 import { authoritativeAssignmentTargetId, effectiveActivityForAI, normalizeRoe, RulesOfEngagement } from '../doctrine.js';
 import { shovePanicLive } from '../shovePanic.js';
 import { isTumbling } from '../../combat/tumbleStatus.js';
@@ -101,8 +103,38 @@ function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 /** Is this live hull one the core brain should own? Pure; the caller supplies the state. */
 export function isCorePackCandidate(entity, state) {
   const d = entity?.data;
-  return packAvailable(state, entity) && !playerGripsFighter(state, entity) && !isCounterplayOwned(entity, state)
-    && !!eligibleRole(d.lootTableId || d.enemyTypeId, d.ai);
+  const kind = d?.lootTableId || d?.enemyTypeId;
+  if (!d?.ai || !eligibleRole(kind, d.ai) || isCounterplayOwned(entity, state)) return false;
+  if (d.runCohort === 'survival') return packAvailable(state, entity) && !playerGripsFighter(state, entity);
+  const link = pilotGrip(state);
+  return state.run?.kind === 'adventure' && packArchetypeFor(kind)?.adventure === true
+    && sectorLaneAvailable(state, entity, d, d.ai, state.entities.get(state.playerId))
+    && !(link?.targetId === entity.id && (link.targetGeneration == null || link.targetGeneration === entity.occupantGeneration));
+}
+
+// Only move a live, committed player pursuit onto the crossing motor. The
+// encounter controller still owns a hail, a cargo interception, a return to
+// post or an authored formation. Re-evaluate the order before every handoff.
+function sectorLaneAvailable(state, e, d, ai, player) {
+  if (!player?.alive || e.type !== 'ship' || e.alive === false || e === player || !e.pos
+    || d.boss || d.nemesis || d.missionTag || d.storyTag || d.bountyTarget || d.aceId || d.aceMemory?.aceId
+    || d.counterVerb || d.predationRole || d.ambientRaidId || d.onboardingRaidWing || ai.aceId) return false;
+  if (ai.passive || ai.lawful || ai.cohortRecipe || ai.fodderRecipe || ai.choreographyRecipe
+    || (ai.squadRecipe && !ai.autoSquadRecipe) || ai.combatDoctrineId !== 'interceptor_flyby') return false;
+  if (ai.pirateDisengaged || ai.motiveSatisfied || ai.securityTargetId != null
+    || (ai.retaliationTargetId != null && ai.retaliationTargetId !== player.id)) return false;
+  const tier = e.activity?.simTier;
+  if (tier && !e.activity.pinnedExact && tier !== SIM_TIER.S0_EXACT && tier !== SIM_TIER.S1_NEAR) return false;
+  const order = ai.activity;
+  if (order?.kind !== 'attack_run' || (order.targetId != null && order.targetId !== player.id)
+    || normalizeRoe(ai.roe) !== RulesOfEngagement.WEAPONS_FREE) return false;
+  if (order.anchor && order.leashRadius > 0) {
+    const dx = e.pos.x - order.anchor.x, dz = e.pos.z - order.anchor.z;
+    if (dx * dx + dz * dz > order.leashRadius * order.leashRadius) return false;
+  }
+  const ambush = order.targetId === player.id && typeof order.reason === 'string'
+    && order.reason.startsWith('ambush_snare:conflict');
+  return (ambush || adventurePilotEngaged(state, e)) && isHostileForAI(state, e, player);
 }
 
 function packAvailable(state, e) {
@@ -111,6 +143,10 @@ function packAvailable(state, e) {
   // The tactical planner sees the named siege or escort target.
   const target = authoritativeAssignmentTargetId(e.data.ai.activity);
   return target == null || target === state.playerId;
+}
+
+export function autoSquadKeyFor(ai) {
+  return ai.squadId || ai.wingId || ai.encounterId || null;
 }
 
 function eligibleRole(kind, ai) {
@@ -128,6 +164,7 @@ export class FighterCast {
   constructor() {
     this.stackShips = [];
     this.pack = [];
+    this.formationShips = [];
     this.counterplay = [];
     this.visible = [];
     this.excluded = new Set();
@@ -137,6 +174,8 @@ export class FighterCast {
   reset() {
     this.rows = new WeakMap();
     this.excluded.clear();
+    this.formationShips.length = 0;
+    this.hasCohorts = false;
     this.stackShips.length = this.pack.length = this.counterplay.length = this.visible.length = 0;
     this.gripped = null;
     this.tick = -1;
@@ -146,22 +185,30 @@ export class FighterCast {
     this.tick = state.tick;
     this.gripped = null;
     this.excluded.clear();
+    this.formationShips.length = 0;
+    this.hasCohorts = false;
     this.stackShips.length = this.pack.length = this.counterplay.length = this.visible.length = 0;
     let active = ships;
     const grip = pilotGrip(state);
+    const pilot = allowPack && allowDoctrine && state.run?.kind === 'adventure'
+      ? state.entities.get(state.playerId) : null;
     for (let i = 0; i < ships.length; i++) {
       const e = ships[i];
       const d = e?.data;
       const ai = d?.ai;
-      const held = grip?.targetId === e?.id && playerGripsFighter(state, e, grip);
+      const kind = d?.lootTableId || d?.enemyTypeId;
+      const sector = pilot && ai && packArchetypeFor(kind)?.adventure === true
+        && sectorLaneAvailable(state, e, d, ai, pilot);
+      const held = grip?.targetId === e?.id && (sector
+        ? grip.targetGeneration == null || grip.targetGeneration === e.occupantGeneration
+        : playerGripsFighter(state, e, grip));
       const controlled = !held && (d?.counterplayControllerId != null || ai?.counterplayDoctrineId != null)
         && isCounterplayOwned(e, state);
       let row = e && this.rows.get(e);
-      if (row || controlled || held || (allowPack && d?.runCohort === 'survival' && ai)) {
-        const kind = d?.lootTableId || d?.enemyTypeId;
+      if (row || controlled || held || sector || (allowPack && d?.runCohort === 'survival' && ai)) {
         const scripted = !!(ai?.squadRecipe && !ai.autoSquadRecipe);
         const owner = controlled ? 'counterplay' : held ? 'grip'
-          : allowPack && packAvailable(state, e) ? 'pack' : 'stack';
+          : sector || (allowPack && packAvailable(state, e)) ? 'pack' : 'stack';
         if (!row || row.id !== e.id || row.generation !== e.occupantGeneration || row.ai !== ai
           || row.kind !== kind || row.owner !== owner || row.scripted !== scripted
           || row.doctrine !== ai?.combatDoctrineId || row.allowDoctrine !== allowDoctrine) {
@@ -192,7 +239,17 @@ export class FighterCast {
       } else if (row?.arch) {
         row.slotIndex = active === ships ? i : active.length - 1;
         this.pack.push(row);
-      } else this.stackShips.push(e);
+      } else {
+        this.stackShips.push(e);
+        // Retain encounter order including a wing that just lost its leader.
+        // Lone actors with no flight stamps never need a formation lookup.
+        if (!ai) continue;
+        const cohort = ai.cohortRecipe || ai.fodderRecipe;
+        if (cohort) this.hasCohorts = true;
+        if (cohort || ai.autoSquadRecipe || ai.squadRecipe || ai.choreographyRecipe || autoSquadKeyFor(ai) != null) {
+          this.formationShips.push(e);
+        }
+      }
     }
     return active;
   }
@@ -455,7 +512,7 @@ export class AICoreBrain {
       const rec = units[row++];
       const ai = e.data.ai;
       const raider = rec.arch.attack === 'flyby';
-      const wing = raider ? ai.squadId || ai.wingId || ai.encounterId || null : ai.wingId || ai.squadId || null;
+      const wing = raider ? autoSquadKeyFor(ai) : ai.wingId || ai.squadId || null;
       if (raider && rec.wing !== wing) rec.recipe = wing == null ? null : crossingRecipe(this.seed, wing);
       if (rec.mind && rec.wing !== wing) {
         rec.mind.order = rec.mind.plan = null;

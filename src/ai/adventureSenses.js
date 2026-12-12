@@ -30,16 +30,18 @@ const recordsByState = new WeakMap();
 function recordsFor(state) {
   // SpaceFace reuses the SAME state object across sector jumps: the records bag is keyed by
   // sector, so a jump clears every stale sense record automatically.
-  const sectorId = state && state.world ? state.world.currentSectorId : null;
+  const sectorId = state?.world?.currentSectorId ?? null;
   let bag = recordsByState.get(state);
-  if (!bag) {
-    bag = { sectorId, recs: new Map() };
+  if (!bag || bag.sectorId !== sectorId) {
+    bag = { sectorId, recs: new WeakMap() };
     recordsByState.set(state, bag);
-  } else if (bag.sectorId !== sectorId) {
-    bag.recs.clear();
-    bag.sectorId = sectorId;
   }
   return bag.recs;
+}
+
+function currentRecord(recs, entity) {
+  const rec = recs.get(entity);
+  return rec && rec.id === entity.id && rec.generation === entity.occupantGeneration ? rec : null;
 }
 
 /** Drop every sense record for a state — sector transitions and tests. */
@@ -83,7 +85,7 @@ function heardEngagedWingman(state, entity, recs, x, z) {
     if (!other || other === entity || other.id == null) continue;
     if (team != null && other.team !== team) continue;
     if (other.type !== 'ship' && other.type !== 'drone') continue;
-    if (!other.pos || recs.get(String(other.id))?.sense !== SENSE_STATE.ENGAGED) continue;
+    if (!other.pos || other.alive === false || currentRecord(recs, other)?.sense !== SENSE_STATE.ENGAGED) continue;
     if (Math.hypot(other.pos.x - x, other.pos.z - z) > EARSHOT_CALL_WU) continue;
     return true;
   }
@@ -97,12 +99,15 @@ function heardEngagedWingman(state, entity, recs, x, z) {
 export function evaluateAdventureSense(state, entity, target, opts = {}) {
   const nowS = Number.isFinite(opts.nowS) ? opts.nowS
     : (Number.isFinite(state && state.simTime) ? state.simTime : 0);
-  const recs = recordsFor(state);
-  const key = String(entity.id);
-  let rec = recs.get(key);
+  return advanceSense(state, entity, target, recordsFor(state), nowS, opts.recentlyDamaged, opts);
+}
+
+function advanceSense(state, entity, target, recs, nowS, damaged, opts) {
+  let rec = currentRecord(recs, entity);
   if (!rec) {
     const home = entity.data && entity.data.ai && entity.data.ai.homePos;
     rec = {
+      id: entity.id, generation: entity.occupantGeneration,
       sense: SENSE_STATE.UNAWARE,
       postX: home && Number.isFinite(home.x) ? home.x : (entity.pos ? entity.pos.x : 0),
       postZ: home && Number.isFinite(home.z) ? home.z : (entity.pos ? entity.pos.z : 0),
@@ -112,7 +117,7 @@ export function evaluateAdventureSense(state, entity, target, opts = {}) {
       lastTransitionS: -Infinity,
       lastTransitionFrom: null,
     };
-    recs.set(key, rec);
+    recs.set(entity, rec);
   }
 
   const prevSense = rec.sense;
@@ -125,11 +130,11 @@ export function evaluateAdventureSense(state, entity, target, opts = {}) {
   const distFromPost = Math.hypot(ex - rec.postX, ez - rec.postZ);
 
   let perception = Math.max(150, Number(entity.data && entity.data.ai && entity.data.ai.perceptionRange || entity.sensorRange) || DEFAULT_ADVENTURE_PERCEPTION_WU);
-  const stealth = Number.isFinite(opts.stealthFactor) ? opts.stealthFactor : cloakFactor(state, entity, target);
+  const stealth = Number.isFinite(opts?.stealthFactor) ? opts.stealthFactor : cloakFactor(state, entity, target);
   if (stealth < 1) perception *= Math.max(0.5, stealth);
 
   // A wingman's call matters only when sight, damage, or an existing alert has not made contact.
-  if (opts.recentlyDamaged || opts.allyAlerted === true || dist <= perception
+  if (damaged || opts?.allyAlerted === true || dist <= perception
     || heardEngagedWingman(state, entity, recs, ex, ez)) {
     rec.sense = SENSE_STATE.ENGAGED;
     rec.lastSeenS = nowS;
@@ -171,6 +176,7 @@ export function evaluateAdventureSense(state, entity, target, opts = {}) {
     rec.lastTransitionFrom = prevSense;
   }
 
+  if (!opts) return rec;
   return Object.freeze({
     state: rec.sense,
     dist,
@@ -188,11 +194,20 @@ export function evaluateAdventureSense(state, entity, target, opts = {}) {
  * Pure read of one entity's live sense record — null when the entity has no record or senses
  * do not apply. Never advances the machine; use evaluateAdventureSense / updateAdventureSenses.
  */
-export function adventureSenseFor(state, entity) {
+function activeSense(state, entity) {
   if (!state || !entity || entity.id == null) return null;
   if (!isAdventureSensesActive(state, entity)) return null;
   const bag = recordsByState.get(state);
-  const rec = bag && bag.recs ? bag.recs.get(String(entity.id)) : null;
+  if (!bag || bag.sectorId !== (state.world?.currentSectorId ?? null)) return null;
+  return currentRecord(bag.recs, entity);
+}
+
+export function adventurePilotEngaged(state, entity) {
+  return activeSense(state, entity)?.sense === SENSE_STATE.ENGAGED;
+}
+
+export function adventureSenseFor(state, entity) {
+  const rec = activeSense(state, entity);
   if (!rec) return null;
   return Object.freeze({
     state: rec.sense,
@@ -221,6 +236,7 @@ export function updateAdventureSenses(state, bus = null) {
   const nowS = Number.isFinite(state.simTime) ? state.simTime : 0;
   let advanced = 0;
   const list = state.entityList || [];
+  const recs = recordsFor(state);
   for (const entity of list) {
     if (!entity || entity.alive === false || !entity.pos) continue;
     if (!isAdventureSensesActive(state, entity)) continue;
@@ -228,13 +244,11 @@ export function updateAdventureSenses(state, bus = null) {
     if (hostileForAI) {
       if (!hostileForAI(state, entity, player)) continue;
     } else if (entity.team != null && player.team != null && entity.team === player.team) continue;
-    const recs = recordsFor(state);
-    const rec = recs.get(String(entity.id));
+    const rec = currentRecord(recs, entity);
     const prev = rec ? rec.sense : SENSE_STATE.UNAWARE;
     const damaged = Number.isFinite(entity.data && entity.data.ai && entity.data.ai.lastDamagedS)
       ? (nowS - entity.data.ai.lastDamagedS) < 4 : false;
-    evaluateAdventureSense(state, entity, player, { nowS, recentlyDamaged: damaged });
-    const after = recs.get(String(entity.id));
+    const after = advanceSense(state, entity, player, recs, nowS, damaged);
     if (after && after.sense !== prev) {
       advanced += 1;
       if (bus && typeof bus.emit === 'function') {
@@ -301,8 +315,8 @@ export function adventureSenseSteeringOverride(state, entity, target) {
   // even a never-sensed hull — the pack believes the order is its own. Engaged ships keep their
   // combat steering: the spoof re-points a travelling pack, it does not talk a fighting one down.
   const spoof = spoofedOrderFor(state, entity);
-  const sense = adventureSenseFor(state, entity);
-  if (spoof && (!sense || sense.state !== SENSE_STATE.ENGAGED)) {
+  const sense = activeSense(state, entity);
+  if (spoof && (!sense || sense.sense !== SENSE_STATE.ENGAGED)) {
     return Object.freeze({
       mode: 'spoofed_order',
       goalX: spoof.x,
@@ -314,7 +328,7 @@ export function adventureSenseSteeringOverride(state, entity, target) {
     });
   }
   if (!sense) return null;
-  if (sense.state === SENSE_STATE.SUSPICIOUS && target && target.pos) {
+  if (sense.sense === SENSE_STATE.SUSPICIOUS && target && target.pos) {
     return Object.freeze({
       mode: 'investigate',
       goalX: target.pos.x,
@@ -323,7 +337,7 @@ export function adventureSenseSteeringOverride(state, entity, target) {
       holdFire: true,
     });
   }
-  if (sense.state === SENSE_STATE.RETURNING) {
+  if (sense.sense === SENSE_STATE.RETURNING) {
     return Object.freeze({
       mode: 'return_to_post',
       goalX: sense.postX,

@@ -80,7 +80,7 @@ import { isTumbling } from '../combat/tumbleStatus.js';
 import { INCOMING_MASS_CUE_KIND, INCOMING_MASS_CUE_TICKS } from '../render/incomingMassCue.js';
 import { MOVING_BODY_MIN_SPEED, planarBodyRadius, rankIncomingBodyThreat } from '../ai/reflexes.js';
 import { driveCounterplay, isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/live.js';
-import { AICoreBrain, FighterCast } from '../ai/core/brain.js';
+import { AICoreBrain, FighterCast, autoSquadKeyFor } from '../ai/core/brain.js';
 import { bindPlayerAwareness, updatePlayerAwareness } from '../ai/playerAwareness.js';
 import { updateAdventureSenses, bindAdventureSensesHostility } from '../ai/adventureSenses.js';
 bindAdventureSensesHostility(isHostileForAI);
@@ -984,7 +984,7 @@ export function createTacticalAISystem({
       // squad sockets, token gates or passive cohort orders. Keep the full cast
       // for world visibility and effects (panic, vent pressure, capital gates).
       const stackShips = cast.stackShips;
-      markCheapCohortMembers(state, stackShips);
+      if (cast.hasCohorts) markCheapCohortMembers(state, cast.formationShips);
       stampManeuverIdentities(state, stackShips);
       restoreShovePanics(state, shipLikeList);
       stepVentPressRestores(state, shipLikeList);
@@ -992,7 +992,7 @@ export function createTacticalAISystem({
       bindHullResolver(liveStack);
       const tick = Number.isInteger(state && state.tick) ? state.tick : liveStack.lastTick + 1;
       const dt = Number.isFinite(_dt) && _dt > 0 ? _dt : 1 / 60;
-      assignAutoSquadRecipes(state, stackShips, liveStack.seed, flights);
+      assignAutoSquadRecipes(state, cast.formationShips, liveStack.seed, flights);
       stepSquadFrames(liveStack, state, tick, dt, flights.squads.groups);
       stepFodderCohorts(liveStack, state, tick, dt, flights.cohorts.groups);
       if (phOn) { ph.record('tacticalAI.squads', nowNs() - phT); phT = nowNs(); }
@@ -1549,10 +1549,6 @@ const AUTO_SQUAD_FAST_DOCTRINES = new Set([
   CombatDoctrineId.SWARM_PACK,
   CombatDoctrineId.PACK_PURSUIT,
 ]);
-
-function autoSquadKeyFor(ai) {
-  return ai.squadId || ai.wingId || ai.encounterId || null;
-}
 
 function autoSquadEligible(entity, state) {
   if (!entity || entity.alive === false || entity.id === (state && state.playerId)) return false;

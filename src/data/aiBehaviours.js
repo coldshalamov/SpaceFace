@@ -1,4 +1,4 @@
-// Pack-brain archetypes: the per-kind numbers that give each Swarm ship its fighting character
+// Pack-brain archetypes: the per-kind numbers that give each ship its fighting character
 // under the context-steering brain (src/ai/core/brain.js). One row per enemy id. A kind with
 // no row stays on the tactical stack.
 //
@@ -34,14 +34,14 @@ export const PACK_ARCHETYPES = Object.freeze({
   // The two interceptors share a corridor and wing budget. Reavers press
   // together behind cover. Lighter Corsairs fan wider and evade sooner.
   reaver_pirate: row({
-    doctrineId: 'interceptor_flyby', useDoctrine: true,
+    doctrineId: 'interceptor_flyby', useDoctrine: true, adventure: true,
     attack: 'flyby', speed: 112, strikeSpeedMult: 1, ringWU: 150,
     separationWU: 74, dodgeTier: 'medium', flankCover: true,
     interest: { goal: 1.1, flow: 0.5, cohesion: 0.35, side: 0.14 },
     danger: { hazard: 1, body: 0.75 },
   }),
   corsair_raider: row({
-    doctrineId: 'interceptor_flyby', useDoctrine: true,
+    doctrineId: 'interceptor_flyby', useDoctrine: true, adventure: true,
     attack: 'flyby', speed: 147, strikeSpeedMult: 1, ringWU: 150,
     separationWU: 98, dodgeTier: 'light', flankCover: true,
     interest: { goal: 1.2, flow: 0.25, cohesion: 0.15, side: 0.28 },
