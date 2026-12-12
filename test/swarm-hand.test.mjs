@@ -1,6 +1,6 @@
 // fh2-feel-swarm-curve-04 — the level-up hand: rank-up, partner, wild.
-// The hand is dealt only at the round break (entering `draft`), at most two hands a break,
-// surplus banked picks carry to the next break, and the partner slot composes with the ranked
+// Banked picks are dealt at the round break (entering `draft`), one after each committed choice.
+// The partner slot composes with the ranked
 // card held most (partnersOf). Driven through the live route: begin/award intents on the bus,
 // the `run:transitioned` break the owner deals on, and `run:pilotCardRequested` picks.
 import assert from 'node:assert/strict';
@@ -138,7 +138,7 @@ test('at the rank cap the rank-up slot falls through and the capped card is neve
   assertDealtEligible(harness);
 });
 
-test('banked picks deal two hands a break, surplus carries, and the same seed deals the same hands', () => {
+test('banked picks resolve in the same break and the same seed deals the same hands', () => {
   const play = (seed) => {
     const harness = boot(seed);
     beginSwarm(harness, seed);
@@ -151,21 +151,15 @@ test('banked picks deal two hands a break, surplus carries, and the same seed de
     assert.equal(harness.state.run.pilot.offer, null, 'banked mid-fight, dealt at the break');
     assert.equal(harness.dealt.length, 0);
 
-    // Break one: two hands — the first on entry, the second right after the first pick.
+    // First on entry, then one new hand per committed choice.
     roundBreak(harness);
     assert.equal(harness.dealt.length, 1);
     assert.equal(harness.state.run.pilot.offer.cards[0], SWARM_RANK_SHOT_ID, 'the first hand heads with +1 Shot');
     take(harness);
     assert.equal(harness.dealt.length, 2, 'the second banked pick deals after the first pick');
     take(harness);
-    assert.equal(harness.state.run.pilot.banked, 2, 'the surplus carries: none lost');
-    assert.equal(harness.state.run.pilot.offer, null, 'no third hand at this break');
-    assert.equal(harness.dealt.length, 2);
-
-    // The next round runs, then its break deals the carried picks the same way.
-    harness.bus.emit('run:transitioned', { previousPhase: 'draft', phase: 'active' });
-    roundBreak(harness);
-    assert.equal(harness.dealt.length, 3, 'the carried pick is dealt at the next break');
+    assert.equal(harness.state.run.pilot.banked, 2);
+    assert.equal(harness.dealt.length, 3, 'the third pick is ready at the same break');
     take(harness);
     assert.equal(harness.dealt.length, 4, 'and its pair with it');
     take(harness);

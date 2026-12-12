@@ -534,6 +534,23 @@ export function eligiblePilotCards(pilot, door) {
   return out;
 }
 
+/** The hand and the Scrap quote use the same pool, including caps paid for by live hardware. */
+export function runPilotCardPool(state, run = state?.run) {
+  const player = state?.player;
+  const hulls = player?.ownedShips;
+  const fittings = (hulls?.[player?.activeShipIndex] || hulls?.[0])?.fittings;
+  const twin = fittings?.some(item => (item?.defId ?? item) === 'mod_twin_mount') ? 1 : 0;
+  const swarm = run.ruleset === 'swarm';
+  return eligiblePilotCards(run.pilot, pilotDoorForRun(run)).filter(card =>
+    (swarm ? !card.swarmHidden : !card.swarmOnly)
+    && (card.id !== SWARM_RANK_SHOT_ID || pilotRankIn(run.pilot, card.id) + twin < SWARM_RANK_SHOT_MAX));
+}
+
+export function pilotRedrawPool(state, run = state?.run) {
+  const shown = run.pilot.offer?.cards || [];
+  return runPilotCardPool(state, run).filter(card => !shown.includes(card.id));
+}
+
 /**
  * How strongly a card rides the player's existing branch investment — the pure read of what the
  * pilot has poured points into. CX-144 rule 3 deliberately does NOT use it for the wild slot,

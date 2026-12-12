@@ -2,8 +2,7 @@
 // Par is the live gun-only income (killXpFor(1) = 3 per budgeted body + the 64 + 14×round
 // clear purse); the table must land a run at level 3 after round 1, a level at nearly every
 // break through round 10 (level 13 = god mode at 12 ranks), 17 by round 15, 20 by round 20
-// and 25 by round 30 — with no level skipped and at most two hands dealt per break, surplus
-// banked picks carrying to the next break untouched.
+// and 25 by round 30 — with no level skipped and one hand per banked pick.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -121,7 +120,7 @@ test('level-ups driven through runSession bank one pick per level, none skipped'
   assert.equal(harness.state.run.pilot.banked, 6);
 });
 
-test('banked picks deal at most two hands per break and carry, never dropped', () => withAllCardsLive(() => {
+test('banked picks are dealt one at a time during the same break', () => withAllCardsLive(() => {
   const harness = boot(32);
   beginSwarm(harness, 32);
 
@@ -130,32 +129,18 @@ test('banked picks deal at most two hands per break and carry, never dropped', (
   assert.equal(harness.state.run.pilot.banked, 5);
   assert.equal(harness.state.run.pilot.offer, null, 'the pick waits for the breath');
 
-  // Break 1: two hands dealt (draft entry + after the first choice), then the cap holds.
   transition(harness, 'active', 'draft');
   assert.equal(offeredCount(harness), 1, 'first hand of the break');
   assert.equal(harness.state.run.pilot.offer.cards.length, 3);
   assert.equal(choosePilotCard(harness.state, 0), true);
   assert.equal(offeredCount(harness), 2, 'second hand of the break, dealt after the first choice');
   assert.equal(choosePilotCard(harness.state, 0), true);
-  assert.equal(offeredCount(harness), 2, 'no third hand this break');
-  assert.equal(harness.state.run.pilot.offer, null);
-  assert.equal(harness.state.run.pilot.banked, 3, 'surplus picks carry to the next break');
-
-  // Break 2: the carried picks deal two more hands, and the third still carries.
-  transition(harness, 'draft', 'wave_intro');
-  transition(harness, 'wave_intro', 'active');
-  transition(harness, 'active', 'draft');
-  assert.equal(offeredCount(harness), 3, 'first hand of the next break deals a carried pick');
+  assert.equal(offeredCount(harness), 3);
+  assert.equal(harness.state.run.pilot.banked, 3);
   assert.equal(choosePilotCard(harness.state, 0), true);
-  assert.equal(offeredCount(harness), 4, 'second hand of the next break');
+  assert.equal(offeredCount(harness), 4);
   assert.equal(choosePilotCard(harness.state, 0), true);
-  assert.equal(harness.state.run.pilot.offer, null, 'the cap holds again');
-  assert.equal(harness.state.run.pilot.banked, 1, 'one pick still carried, none dropped');
-
-  // Break 3: the last carried pick deals and spends — five picks, five cards taken.
-  transition(harness, 'draft', 'wave_intro');
-  transition(harness, 'wave_intro', 'active');
-  transition(harness, 'active', 'draft');
+  assert.equal(harness.state.run.pilot.banked, 1);
   assert.equal(offeredCount(harness), 5);
   assert.equal(choosePilotCard(harness.state, 0), true);
   assert.equal(harness.state.run.pilot.banked, 0);

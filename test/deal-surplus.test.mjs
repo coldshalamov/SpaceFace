@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createPilotCardsView } from '../src/ui/pilotCards.js';
+import { fakeDom } from './helpers/fake-dom.mjs';
+import { firstBreak } from './helpers/swarm-hand.mjs';
+
+test('one payout keeps the same pause, updates the next hand and requires a fresh press for every pick', t => {
+  const { state, bus } = firstBreak(t, { level: 4 });
+  const doc = fakeDom();
+  const make = doc.createElement;
+  doc.createElement = tag => {
+    const node = make(tag);
+    node.ownerDocument = doc;
+    node.append = (...children) => children.filter(child => typeof child !== 'string').forEach(child => node.appendChild(child));
+    node.removeChild = child => { node.children.splice(node.children.indexOf(child), 1); child.parentNode = null; };
+    node.replaceChildren = () => { node.children.length = 0; };
+    return node;
+  };
+  let time = 0;
+  const view = createPilotCardsView({ state, bus, host: doc.createElement('div'), doc, now: () => time });
+  t.after(() => view.destroy());
+  assert.match(view.elements.sub.textContent, /3 picks/);
+  view.key({ key: '1' });
+  time += 400;
+  view.tick(time);
+  assert.equal(state.run.pilot.nodes.length, 1);
+  assert.equal(view.hand.ids[0], state.run.pilot.nodes[0], 'the next hand can rank up the first committed attack');
+  assert.match(view.elements.sub.textContent, /2 picks/);
+  view.key({ key: '1', repeat: true });
+  view.key({ key: 'Enter', repeat: true });
+  assert.equal(state.run.pilot.banked, 2);
+  view.key({ key: '2' });
+  time += 400;
+  view.tick(time);
+  assert.match(view.elements.sub.textContent, /1 pick/);
+  view.key({ key: '1' });
+  time += 400;
+  view.tick(time);
+  assert.equal(state.run.pilot.nodes.length, 3);
+  assert.equal(state.run.pilot.banked, 0);
+  assert.equal(state.run.pilot.offer, null);
+  assert.equal(view.closed, true);
+});

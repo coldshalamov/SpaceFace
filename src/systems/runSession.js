@@ -25,7 +25,8 @@ import {
   PILOT_BUILD_PARTNERS,
   PILOT_EVOLUTION_BRANCH_POINTS,
   deepestPilotBranch,
-  eligiblePilotCards,
+  runPilotCardPool,
+  pilotRedrawPool,
   getPilotCard,
   isPilotCardEligible,
   pilotBuildBranchIds,
@@ -55,19 +56,19 @@ import { SWARM_BOSS_FIRST } from '../data/swarmMode.js';
 import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf,
-  SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
+  SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
   SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID,
   SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID, swarmComboById, swarmComboNeedsMet } from '../data/swarmRanks.js';
 import {
   SWARM_LEGENDARY_RECORD_KIND,
+  SWARM_ROOM_LEGENDARIES,
   SWARM_TUMBLER_OFFER,
   drawSwarmLegendaryForHand,
   ownedSwarmLegendaryIds,
   swarmLegendaryByOfferId,
 } from '../data/swarmDraft.js';
 
-/** At most this many hands are dealt per round break; surplus level-ups carry to the next break. */
-const PILOT_HANDS_PER_BREAK = 2;
+const GAUNTLET_HANDS_PER_BREAK = 2;
 
 // fh2-deal-reply — the trajectory pairs the second earned hand's partner slot answers: parallel
 // fire (+1 Shot) takes a bank (Bounce) or penetration (Pierce); a force pick (Knockback or
@@ -265,15 +266,13 @@ export const runSession = {
     // pick; surplus banked picks wait for the next break and none are lost.
     this._unsubs.push(this.bus.on('run:transitioned', (payload) => {
       if (payload && payload.phase === 'draft') {
-        // A hand carried into this break (sent away with Later last round) is this break's
-        // first hand: it counts toward the two, so the break never deals a third. It also
-        // gets this break's special wild card (the Tumbler or the boss trophy) when owed.
+        // Later keeps the same hand. Only the first hand gets the special wild slot.
         const carried = this._pilotRun(this.state);
         this._handsThisBreak = carried && carried.pilot.offer ? 1 : 0;
-        // The opening draft replaces skipped rounds. Give the pilot exactly the
-        // bank they arrived with. Later breaks always return to the two-hand cap.
+        // Deal one at a time from the bank the pilot brought to this break.
         this._openingDraft = this._openingDraft && payload.previousPhase === 'loadout' && !!carried;
-        this._handLimit = this._openingDraft ? carried.pilot.banked : PILOT_HANDS_PER_BREAK;
+        this._handLimit = carried && (this._openingDraft || isSwarmRuleset(carried.ruleset))
+          ? carried.pilot.banked : GAUNTLET_HANDS_PER_BREAK;
         this._refreshCarriedHandWildSlot(carried);
         this._dealPilotHand();
       } else if (payload && payload.phase !== 'loadout') {
@@ -443,7 +442,7 @@ export const runSession = {
     // A new run has had no round break yet: the two-hands-per-break count starts at zero, never
     // carrying a previous run's count into this run's opening draft.
     this._handsThisBreak = 0;
-    this._handLimit = PILOT_HANDS_PER_BREAK;
+    this._handLimit = GAUNTLET_HANDS_PER_BREAK;
     // Scope this to the fresh launch. A saved catchUpHands receipt is historical.
     this._openingDraft = !resume && next.kind === 'survival' && isSwarmRuleset(ruleset);
     this._bossLegendaryPending = false;
@@ -975,7 +974,7 @@ export const runSession = {
     // hand with no legendary in it (the carried hand taken before the boss break could
     // inject into it) leaves the trophy armed for the break's deal.
     if (committed && cards.some((id) => swarmLegendaryByOfferId(id))) this._bossLegendaryPending = false;
-    // A second banked pick gets a fresh hand the moment this choice commits, up to two hands a break.
+    // Only a committed choice can shape the next hand.
     if (committed && next.pilot.banked > 0 && (this._handsThisBreak || 0) < this._handLimit) this._dealPilotHand();
     return committed;
   },
@@ -989,8 +988,9 @@ export const runSession = {
       this._emit('run:pilotRerollRejected', { reason: 'no_offer' });
       return false;
     }
-    // Nothing eligible anywhere means the redraw cannot produce a card; refuse without charging.
-    if (eligiblePilotCards(run.pilot, pilotDoorForRun(run)).length === 0) {
+    // A reordered copy of this hand is never worth Scrap. Check without advancing rng.
+    const fresh = pilotRedrawPool(state, run);
+    if (!fresh.length) {
       this._emit('run:pilotRerollRejected', { reason: 'nothing_eligible' });
       return false;
     }
@@ -1007,7 +1007,7 @@ export const runSession = {
     // spend() published a fresh run object; redraw against the live one.
     const live = this._pilotRun(this.state);
     if (!live) return false;
-    const cards = this._drawPilotCards(this.state, live);
+    const cards = this._drawPilotCards(this.state, live, false, fresh);
     if (cards === null) return false;
     const next = forkRun(live, 'pilot');
     if (!next) return false;
@@ -1185,21 +1185,12 @@ export const runSession = {
    * or not at all). The wild slot can carry the Tumbler at the round-four break, a forced
    * legendary at the round-five boss break, or a rare legendary from round six.
    */
-  _drawPilotCards(state, run, earned = false) {
+  _drawPilotCards(state, run, earned = false, redraw = null) {
     const rng = state && typeof state.rng === 'function' ? state.rng : null;
     if (!rng) return null;
     const pilot = run.pilot;
     const door = pilotDoorForRun(run);
-    // Ranked (swarmOnly) cards are Swarm's power curve; Gauntlet and other non-swarm rulesets never deal them.
-    // A fitted Twin Mount is one +1 Shot rank already (same trait stack), so a rank that would
-    // only add a fourth bolt is never dealt.
-    const twinFitted = livePilotFittings(state).includes('mod_twin_mount') ? 1 : 0;
-    const eligible = eligiblePilotCards(pilot, door)
-      .filter((card) => !card.swarmOnly || isSwarmRuleset(run.ruleset))
-      // The ranked Bounce and Pierce replace Ricochet and Gold Thread under Swarm; other rulesets keep them.
-      .filter((card) => !card.swarmHidden || !isSwarmRuleset(run.ruleset))
-      .filter((card) => card.id !== SWARM_RANK_SHOT_ID
-        || pilotRankIn(pilot, card.id) + twinFitted < SWARM_RANK_SHOT_MAX);
+    const eligible = redraw || runPilotCardPool(state, run);
     if (eligible.length === 0) return [];
     const regularEligible = eligible.filter((card) => !card.wildOnly);
     const pickedIds = [];
@@ -1343,8 +1334,14 @@ export const runSession = {
       && isSwarmRuleset(run.ruleset)
       && (carriedBossLegendary
         || (Number.isInteger(run.wave) && run.wave === SWARM_BOSS_FIRST));
-    const legendaryOfferId = this._openingDraft ? null
+    let legendaryOfferId = this._openingDraft ? null
       : drawSwarmLegendaryForHand(run, rng, bossReward ? { forced: true } : undefined);
+    if (redraw && legendaryOfferId && pilot.offer.cards.includes(legendaryOfferId)) {
+      const held = ownedSwarmLegendaryIds(run);
+      const other = SWARM_ROOM_LEGENDARIES.filter(row => !held.includes(row.id) && row.offerId !== legendaryOfferId);
+      legendaryOfferId = other.length ? other[Math.floor(rng() * other.length)].offerId
+        : bossReward ? legendaryOfferId : null;
+    }
     const tumblerOfferId = !this._handsThisBreak || pilot.offer?.cards.includes(SWARM_TUMBLER_OFFER.id)
       ? this._roundFourTumblerOfferId(run)
       : null;
@@ -1374,6 +1371,13 @@ export const runSession = {
         if (roll < 0) { choice = card; break; }
       }
       pickedIds.push(choice.id);
+    }
+    if (redraw && pickedIds.length < pilotCardsWanted) {
+      const legal = runPilotCardPool(state, run);
+      for (const id of pilot.offer.cards) {
+        if (pickedIds.length >= pilotCardsWanted) break;
+        if (legal.some(card => card.id === id) && !pickedIds.includes(id)) pickedIds.push(id);
+      }
     }
     if (wildOfferId && pickedIds.length < 3) pickedIds.push(wildOfferId);
     return pickedIds;

@@ -16,7 +16,7 @@
 //                            end. Picks are only ever dealt at the break (fh2-feel-swarm-curve-05
 //                            deleted the old over-the-fight "Pick at once" overlay and its setting).
 
-import { pilotBendGroupFor, getPilotCard, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord } from '../data/pilotTree.js';
+import { pilotBendGroupFor, getPilotCard, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord, pilotRedrawPool } from '../data/pilotTree.js';
 import { isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
 import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
@@ -202,13 +202,15 @@ export function pilotCardFace(state, id) {
  * The hand the owner has dealt, ready to print — or null. A hand needs a banked pick and at least
  * one card the tree knows; a hand with nothing to choose is no breath at all.
  */
-export function readPilotHand(state) {
+export function readPilotHand(state, previous = null) {
   const run = state && state.run;
   const pilot = run && run.pilot;
   const offer = pilot && pilot.offer;
   if (!offer || !Array.isArray(offer.cards) || !(pilot.banked > 0)) return null;
   const faces = offer.cards.map((id) => pilotCardFace(state, id)).filter(Boolean);
   if (!faces.length) return null;
+  const signature = `${faces.map(face => face.id).join('|')}#${offer.rerolls || 0}#${pilot.banked}`;
+  const exhausted = previous?.signature === signature ? previous.exhausted : pilotRedrawPool(state).length === 0;
   const credits = Number.isFinite(run.credits) ? Math.max(0, Math.floor(run.credits)) : 0;
   return {
     faces,
@@ -218,8 +220,9 @@ export function readPilotHand(state) {
     level: Number.isInteger(run.level) ? run.level : null,
     credits,
     price: PILOT_REROLL_SCRAP,
-    canReroll: credits >= PILOT_REROLL_SCRAP,
-    signature: `${faces.map((face) => face.id).join('|')}#${Number.isInteger(offer.rerolls) ? offer.rerolls : 0}`,
+    exhausted,
+    canReroll: !exhausted && credits >= PILOT_REROLL_SCRAP,
+    signature,
   };
 }
 
@@ -648,7 +651,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       }
       if (elapsed < PICK_CONFIRM_MS) return true;
     }
-    const next = readPilotHand(state);
+    const next = readPilotHand(state, current);
     if (!next) {
       close('done');
       return false;
@@ -684,10 +687,10 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     kicker.textContent = next.level != null ? `Level ${next.level}` : 'Level up';
     title.textContent = 'Pick one';
     sub.textContent = next.banked > 1 ? `${next.banked} picks waiting` : '1 pick waiting';
-    rerollPrice.textContent = scrapWord(next.price);
+    rerollPrice.textContent = next.exhausted ? 'No new cards' : scrapWord(next.price);
     rerollPrice.className = 'pc__price';
     reroll.setAttribute('aria-disabled', next.canReroll ? 'false' : 'true');
-    reroll.title = next.canReroll ? '' : `Re-roll needs ${scrapWord(next.price)}`;
+    reroll.title = next.exhausted ? 'No new cards available' : next.canReroll ? '' : `Re-roll needs ${scrapWord(next.price)}`;
     // SWARM-FIRST-RUN-1 — a reward screen never leads with a shortfall: the purse reads the
     // same whether the re-roll is affordable or not. The price lives on the re-roll word
     // itself; if the player presses it short, the status line says so then.
@@ -722,7 +725,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   function doReroll() {
     if (closed || !current || pending) return false;
     if (!current.canReroll) {
-      status.textContent = `Re-roll needs ${scrapWord(current.price)} — you have ${scrapWord(current.credits)}.`;
+      status.textContent = current.exhausted ? 'No new cards available.'
+        : `Re-roll needs ${scrapWord(current.price)} — you have ${scrapWord(current.credits)}.`;
       cue('deny');
       return false;
     }
@@ -770,6 +774,11 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   function key(ev) {
     if (closed || !ev || ev.altKey || ev.ctrlKey || ev.metaKey) return false;
     const k = ev.key;
+    // Never let key repeat choose from the next hand after the confirmation finishes.
+    if (ev.repeat && ['1', '2', '3', 'r', 'R', 'Enter', ' '].includes(k)) {
+      ev.preventDefault?.();
+      return true;
+    }
     const index = '123'.indexOf(k);
     if (k && k.length === 1 && index >= 0) {
       if (index < (current ? current.faces.length : 0)) { choose(index); return true; }

@@ -71,7 +71,7 @@ function play(seed) {
     let guard = 0;
     while (harness.state.run.pilot.offer) {
       guard += 1;
-      assert.ok(guard <= 2, `round ${round}: at most two hands per break`);
+      assert.ok(guard <= bankedAfterAward, `round ${round}: no unearned hands`);
       const cards = harness.state.run.pilot.offer.cards;
       const index = cards.findIndex((id) => !legendaryOfferIds.has(id));
       assert.ok(index >= 0, `round ${round}: a pilot card is there to take`);
@@ -114,7 +114,8 @@ test('a 30-round scripted run deals identical hands, banked picks and primitives
   const flat = first.handsByRound.flat();
   assert.ok(flat.length >= 20, `the run dealt ${flat.length} hands over 30 rounds`);
   for (const [round, hands] of first.handsByRound.entries()) {
-    assert.ok(hands.length <= 2, `round ${round + 1}: at most two hands dealt`);
+    const { bankedAfterAward, after } = first.bankedTrajectory[round];
+    assert.equal(hands.length, bankedAfterAward - after, `round ${round + 1}: one hand per spent point`);
     for (const cards of hands) {
       assert.equal(new Set(cards).size, cards.length, `round ${round + 1}: no duplicate card in a hand`);
       assert.ok(cards.length >= 1 && cards.length <= 3, `round ${round + 1}: a hand of three (or fewer when the pool runs short)`);
