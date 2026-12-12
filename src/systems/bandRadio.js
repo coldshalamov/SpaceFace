@@ -34,6 +34,8 @@ import {
 } from '../data/numbersShadow.js';
 import { hullInSolidRadarShadow } from '../world/solidDressing.js';
 import { radioObserverMercyPlant } from './plants/radioObserverMercy.js';
+import { resolveTownRadioTown, TOWN_RADIO_EVENT_KINDS } from '../data/townRadioVoice.js';
+import { barkDirector } from './barkDirector.js';
 
 export const BAND_STATE_VERSION = 1;
 export const BAND_PRIORITY = 5;
@@ -41,6 +43,10 @@ export const BAND_LINE_TTL_S = 4;
 export const BAND_LINE_INTERVAL_S = 12;
 export const BAND_MIN_SIGNAL = 0.08;
 export const NUMBERS_DROP_DENOMINATOR = 29;
+// fh2-d-radio-town-lines: generic band rotation near a town station speaks in that
+// town's voice (see src/data/townRadioVoice.js). The range is centre-to-centre
+// against the live station entity; deed/faction-channel lines still win ahead of it.
+export const TOWN_RADIO_RANGE_WU = 1500;
 // fh2-u-ghost-eavesdrop: running cold beside a pack overhears its destination order after a
 // short dwell; one canned spoof per pack then reroutes it to a chosen sector hazard.
 export const GHOST_SCAN_INTERVAL_S = 0.25;
@@ -865,6 +871,10 @@ export const bandRadio = {
     const openEventKeys = own.eventKeys ? { ...own.eventKeys } : {};
     for (const key of heardKeys) delete openEventKeys[key];
     const source = bleed || tuned;
+    // fh2-d-radio-town-lines: near a town station the generic rotation is that
+    // town's bank (event kinds rotate with the band sequence so successive picks
+    // cycle hauler/courier/miner/patrol); deed lines still win inside the picker.
+    const townCtx = bleed ? null : this._townRadioContext(own.sequence);
     const line = bleed
       ? selectLandmarkLine(bleed, this._programSeed(), own.sequence, context.sectorId,
         own.lastLineIdByChannel[effectiveKey])
@@ -872,8 +882,11 @@ export const bandRadio = {
         eventKeys: openEventKeys,
         reachRep: context.reachRep,
         lastLineId: own.lastLineIdByChannel[effectiveKey],
+        townId: townCtx ? townCtx.town.townId : null,
+        townKind: townCtx ? townCtx.townKind : null,
+        recentLineIds: own.heardLineIds,
       }, this._programSeed(), own.sequence, context.sectorId);
-    if (!line || !this._say(line, source.id || own.effectiveChannelId)) return;
+    if (!line || !(line.townId ? this._sayTownLine(line, townCtx) : this._say(line, source.id || own.effectiveChannelId))) return;
     own.lastLineIdByChannel[effectiveKey] = line.id;
     this._noteHeard(own, line);
     own.sequence += 1;
@@ -1109,6 +1122,87 @@ export const bandRadio = {
 
   _cadenceForSignal(strength) {
     return BAND_LINE_INTERVAL_S + Math.round((1 - clamp01(strength)) * 10);
+  },
+
+  // fh2-d-radio-town-lines: the town whose station the player is actually near,
+  // read from the live station entities (never a hand-set sector guess), plus the
+  // event kind this sequence serves. No live station in range (or no live player
+  // position) means no town voice this pick — generic rotation stands.
+  _townRadioContext(sequence) {
+    const state = this.state;
+    const entities = state && state.entities;
+    if (!entities || typeof entities.get !== 'function' || typeof entities.values !== 'function') return null;
+    const player = state.playerId != null ? entities.get(state.playerId) : null;
+    if (!player || !finitePoint(player.pos)) return null;
+    const stations = [];
+    for (const entity of entities.values()) {
+      if (!entity || entity.alive === false) continue;
+      const isStation = entity.type === 'station'
+        || (entity.data && typeof entity.data.stationId === 'string');
+      if (isStation) stations.push(entity);
+    }
+    if (!stations.length) return null;
+    const resolved = resolveTownRadioTown({
+      sectorId: state.world && state.world.currentSectorId,
+      pos: player.pos,
+      stations,
+      rangeWu: TOWN_RADIO_RANGE_WU,
+    });
+    if (!resolved) return null;
+    const townKind = TOWN_RADIO_EVENT_KINDS[Math.abs(sequence | 0) % TOWN_RADIO_EVENT_KINDS.length];
+    return { ...resolved, townKind };
+  },
+
+  // Town lines ride the real bark director admission gate (mode tag, ten-minute
+  // line memory, speaker gap, telegraph lull) onto the voice arbiter's bark
+  // channel, exactly as traffic radio does (src/systems/traffic.js) — never raw.
+  // The barkDirector:voice receipt names the town so plays/tests can attribute it.
+  _sayTownLine(line, townCtx) {
+    const voice = this.helpers && this.helpers.voice;
+    if (!line || !line.text || !voice || typeof voice.say !== 'function') return false;
+    const own = this._ensureState();
+    const town = townCtx && townCtx.town;
+    const kind = line.eventKind || (townCtx && townCtx.townKind) || 'hauler';
+    const situation = `${kind}-hail`;
+    const factionId = (town && town.factionId) || null;
+    const voiceId = `townRadio:${line.townId}:${kind}:${own.sequence}`;
+    const stationEntityId = townCtx && townCtx.entityId != null ? townCtx.entityId : null;
+    const admit = barkDirector && typeof barkDirector._admitBark === 'function'
+      ? (req) => barkDirector._admitBark(req, voice, this.state)
+      : (req) => voice.say(req);
+    const accepted = admit({
+      channel: 'bark',
+      text: line.text,
+      kind: 'barkDirector',
+      ttl: 4,
+      id: voiceId,
+      factionId,
+      register: kind,
+      situation,
+      speakerId: `town:${line.townId}:${kind}`,
+      importance: 0.35,
+      valid: () => {
+        if (stationEntityId == null) return true;
+        const cur = this.state && this.state.entities && typeof this.state.entities.get === 'function'
+          ? this.state.entities.get(stationEntityId) : null;
+        return !!cur && cur.alive !== false;
+      },
+    });
+    if (!accepted) return false;
+    if (this.bus && typeof this.bus.emit === 'function') {
+      this.bus.emit('barkDirector:voice', {
+        entityId: stationEntityId != null ? stationEntityId : `town:${line.townId}:${kind}`,
+        situation,
+        reason: 'town-radio',
+        text: line.text,
+        factionId,
+        register: kind,
+        voiceId,
+        townId: line.townId,
+        t: Number(this.state && this.state.simTime) || 0,
+      });
+    }
+    return true;
   },
 
   // The line-id list stays at 256 entries and evicts; the deed key receipt is what the

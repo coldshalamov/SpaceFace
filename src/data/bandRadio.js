@@ -5,6 +5,7 @@
 
 import { hash32 } from '../core/rng.js';
 import { FLAVOR_PACKS } from './flavor/index.generated.js';
+import { pickTownRadioLine } from './townRadioVoice.js';
 
 export function staticSwarmBuildLine(name) {
   return { id: 'swarm-build', text: `Heard on the Pit loop: ${name}.` };
@@ -120,6 +121,34 @@ export function selectBandLine(channelOrId, context, programSeed, sequence, sect
   const channel = typeof channelOrId === 'string' ? BAND_CHANNEL_BY_ID[channelOrId] : channelOrId;
   const eligible = eligibleBandLines(channel, context);
   if (!channel || eligible.length === 0) return null;
+  // fh2-d-radio-town-lines: the town is the second key behind faction voice. When a
+  // caller supplies a town (context.townId + context.townKind, resolved by the system
+  // from the nearest town station), a deed line the channel already carries for an
+  // active eventKey still wins; only generic rotation falls to that town's bank.
+  // Callers without town context keep the original pick byte-for-byte.
+  const townId = context && context.townId;
+  const townKind = context && (context.townKind || context.townEventKind);
+  if (townId && townKind) {
+    const eventKeys = (context && context.eventKeys) || {};
+    const deedLines = eligible.filter((line) => line.eventKey && eventKeys[line.eventKey]);
+    if (deedLines.length) {
+      let deedIndex = hash32(programSeed || 1, 'band-line', channel.id, sequence | 0, sectorId || '') % deedLines.length;
+      if (deedLines.length > 1 && context.lastLineId === deedLines[deedIndex].id) {
+        deedIndex = (deedIndex + 1) % deedLines.length;
+      }
+      return deedLines[deedIndex];
+    }
+    const townLine = pickTownRadioLine({
+      townId,
+      kind: townKind,
+      seed: programSeed || 1,
+      sequence: sequence | 0,
+      recentLineIds: context.recentLineIds || null,
+      recentTexts: context.recentTexts || null,
+      lastLineId: context.lastLineId || null,
+    });
+    if (townLine) return townLine;
+  }
   let index = hash32(programSeed || 1, 'band-line', channel.id, sequence | 0, sectorId || '') % eligible.length;
   if (eligible.length > 1 && context && context.lastLineId === eligible[index].id) {
     index = (index + 1) % eligible.length;
