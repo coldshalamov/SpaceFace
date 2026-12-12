@@ -1413,6 +1413,16 @@ export const input = {
         break;
       }
       case 'touchThrow': {
+        if (d.box) {
+          // Reserve both edges together. A half-enqueued box would leave time slowed.
+          const { x0, z0, x1, z1 } = d.box;
+          if (![x0, z0, x1, z1].every(Number.isFinite) || !telekinesisOwned(this.state)) break;
+          const pending = this._tkPending || (this._tkPending = []);
+          if (pending.length + 2 > TELEKINESIS_EDGE_CAP) break;
+          pending.push({ kind: 'right', pressed: true, x: x0, z: z0 },
+            { kind: 'right', pressed: false, x: x1, z: z1 });
+          break;
+        }
         if (d.select === true && Number.isFinite(d.x) && Number.isFinite(d.z)) {
           const pending = this._selPending || (this._selPending = []);
           if (pending.length < SELECT_EDGE_CAP) pending.push({ kind: 'pick', x: d.x, z: d.z });
@@ -1422,6 +1432,7 @@ export const input = {
         const length = Math.hypot(d.x, d.z);
         if (length > 0.001 && length < 2) {
           this._touchThrow = { targetId: d.targetId, attachmentId: d.attachmentId,
+            strength: Number.isFinite(d.strength) ? Math.max(.35, Math.min(1, d.strength)) : undefined,
             tetherAttachment: d.tetherAttachment,
             sector: this.state.world?.currentSectorId, x: d.x / length, z: d.z / length };
         }

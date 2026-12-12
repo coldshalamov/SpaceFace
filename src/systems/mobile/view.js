@@ -1,4 +1,7 @@
-import { clamp, canFly, stickRadius } from './model.js';
+import { clamp, canFly, stickRadius, screenDirection } from './model.js';
+import { captureDisplayedLineIdentity } from '../../core/inputCapture.js';
+import { telekinesisBox, telekinesisOwned } from '../../data/telekinesis.js';
+import { isThrowArmPayload } from '../masslineThrow.js';
 import { isPhoneLayout } from '../../ui/phoneLayout.js';
 import { seatNote } from './noteSeat.js';
 import { CAMERA_ZOOM_MAX, DEFAULT_ZOOM, resolvePhoneDefaultZoom, resolvePinchZoomTarget } from '../../render/tabletopPolicy.js';
@@ -18,6 +21,93 @@ const NO_FLY_SELECTOR = '.screen,[aria-modal="true"],.sf-radar-wrap,#sf-sector-l
 /** The left thumb's share of the screen. Everything from this line right is the gun's. */
 const LEFT_ZONE = 0.4;
 export const inStickZone = (x, width, lefty) => lefty ? x > width * (1 - LEFT_ZONE) : x < width * LEFT_ZONE;
+// Claim special gestures before the deck assigns a world touch to the gun or stick.
+// Project both corners on release so a moving camera cannot stretch the box.
+export function bindWorldGestures({ state, helpers }, win, doc, device, send) {
+  if (!win?.addEventListener) return () => {};
+  const contacts = new Map();
+  const ready = () => device()?.active && canFly(state, doc)
+    && doc?.documentElement?.dataset?.sfMobilePortraitGate !== '1'
+    && !doc?.querySelector?.('.sf-mobile-guide[open]');
+  const project = p => {
+    const at = helpers?.raycastToPlane?.({ x: p.x / win.innerWidth * 2 - 1, y: 1 - p.y / win.innerHeight * 2 });
+    return Number.isFinite(at?.x) && Number.isFinite(at?.z) ? { x: at.x, z: at.z } : null;
+  };
+  const down = e => {
+    if (e.pointerType !== 'touch' || !ready()
+      || e.target?.closest?.(UI_SELECTOR + ',' + NO_FLY_SELECTOR + ',[data-role],.mf-edge')) return;
+    const pane = e.target?.closest?.('.sf-leftcontext,[id="alerts"]');
+    if (pane && pane.clientHeight > 0 && pane.scrollHeight > pane.clientHeight + 1) return;
+    const model = device().mobile?.model;
+    for (const [id, other] of contacts) if (other.serial !== model?.cancelSerial) contacts.delete(id);
+    const x = e.clientX, y = e.clientY;
+    const p = { id: e.pointerId, x, y, ox: x, oy: y, time: e.timeStamp, serial: model?.cancelSerial };
+    const stick = inStickZone(x, win.innerWidth, doc?.documentElement?.dataset?.sfMobileLefty === '1');
+    if (contacts.size) {
+      const first = contacts.values().next().value;
+      first.moved = true;
+      if (!model || stick || first.line || model.box || !telekinesisOwned(state)) return;
+      const fire = model.pointers.get(first.id);
+      if (fire) fire.suppressed = true; // Never fire on release of either corner.
+      model.box = { a: first, b: p };
+      e.stopImmediatePropagation?.();
+    } else if (isThrowArmPayload(state)) {
+      const line = captureDisplayedLineIdentity(state);
+      const body = line && state.entities.get(line.targetId);
+      const at = body?.pos && helpers?.worldToScreen?.(body.pos);
+      if (at && Math.hypot(at.x - x, at.y - y) <= 28) {
+        p.line = line;
+        e.stopImmediatePropagation?.();
+      }
+    }
+    if (!stick || p.line) contacts.set(p.id, p);
+  };
+  const move = e => {
+    const p = contacts.get(e.pointerId);
+    if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+    if (Math.hypot(p.x - p.ox, p.y - p.oy) > 14) p.moved = true;
+  };
+  const end = e => {
+    const p = contacts.get(e.pointerId);
+    if (!p) return;
+    move(e);
+    contacts.delete(p.id);
+    const model = device().mobile?.model;
+    const elapsed = e.timeStamp - p.time;
+    const valid = e.type === 'pointerup' && ready() && model?.cancelSerial === p.serial && elapsed >= 0;
+    if (model?.box && (model.box.a === p || model.box.b === p)) {
+      const { a, b } = model.box;
+      contacts.delete(a.id); contacts.delete(b.id);
+      model.box = null;
+      if (!valid || !telekinesisOwned(state)) return;
+      const box = telekinesisBox(project(a), project(b));
+      if (box) send({ type: 'touchThrow', box });
+      return;
+    }
+    if (!valid) return;
+    if (p.line && p.moved) {
+      const dx = p.x - p.ox, dy = p.y - p.oy;
+      const distance = Math.hypot(dx, dy);
+      if (distance < 24 || elapsed > 360 || distance / Math.max(1, elapsed) < .25) return;
+      const body = state.entities.get(p.line.targetId);
+      const direction = screenDirection(dx / distance, dy / distance, helpers, body, win.innerWidth, win.innerHeight);
+      if (direction) send({ type: 'touchThrow', targetId: p.line.targetId, attachmentId: p.line.attachmentId,
+        tetherAttachment: p.line, ...direction, strength: clamp(distance / Math.max(1, elapsed) / 1.2, .35, 1) });
+      return;
+    }
+    if (p.moved || elapsed > 220) return;
+    const point = project(p);
+    if (point) send({ type: 'touchThrow', select: true, ...point });
+  };
+  const listeners = [['pointerdown', down], ['pointermove', move], ['pointerup', end], ['pointercancel', end]];
+  for (const [type, handler] of listeners) win.addEventListener(type, handler, true);
+  return () => {
+    for (const [type, handler] of listeners) win.removeEventListener?.(type, handler, true);
+    contacts.clear();
+  };
+}
+
 const STATUS_MS = 100;
 /** The five powers on the arc, in the lead's order: Pull, Shove, Pin, Bomb, Plow (the rig verb). */
 export const ARC_POWER_IDS = Object.freeze(['pull', 'shove', 'pin', 'bomb', 'rig']);
@@ -38,6 +128,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   const root = doc.createElement('div'); root.id = 'sf-touch-overlay';
   const cssVisibilityReady = deferCssVisibility(root, cssReady);
   root.innerHTML = `<div class="mf-flight" hidden>
+    <div aria-hidden="true" class="mf-box" hidden style="position:fixed;pointer-events:none;border:2px solid rgb(var(--mf-ice));background:rgb(var(--mf-ice) / .12)"></div>
     <div class="mf-top">
       <div class="mf-status" role="group" aria-label="Ship status">
         <div class="mf-speed"><b data-read="speed">0</b><i>speed</i></div>
@@ -76,6 +167,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   </div>`;
   doc.body.append(root);
   const q = s => root.querySelector(s);
+  const box = q('.mf-box');
   const flight = q('.mf-flight'), edge = q('.mf-edge'), toast = q('.mf-toast'), caption = q('.mf-caption'), guideButton = q('.mf-guide-open');
   const gunKey = q('.mf-gun'), tetherKey = q('.mf-tether'), dockKey = q('.mf-dock'), pauseKey = q('.mf-pause');
   const arc = q('.mf-arc'), boostKey = q('.mf-boost');
@@ -93,8 +185,8 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     <ul class="mg-list">
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 12l5-5"/></svg><div><b>Fly</b>The left side of the screen is your stick. Touch empty space and drag: it appears where you land. A light push is gentle thrust, the ring is full thrust, and holding still brakes.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h13l3 3-3 3h-5l-2 6H7l1-7H5z"/></svg><div><b>Gun</b>The right side aims and fires. Touch anywhere right of the middle and drag to aim; the gun fires while your thumb is down, and a beam shows where the shots go.</div></li>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l7-7 M8 8a5 5 0 1 1 8 8 M16 4l4 4"/></svg><div><b>Rope</b>The big Rope key sits above your gun thumb. Tap to latch or throw. Hold and slide up to reel in, down to pay out, while your other thumb keeps flying.</div></li>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3a14 14 0 0 0 0 18 M16 8a6 6 0 0 0 0 8"/></svg><div><b>Powers</b>Pull, Shove, Pin, Bomb and Plow sit in an arc above the Rope. Tap one to use it. More opens every other power: gear, flight and navigation.</div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l7-7 M8 8a5 5 0 1 1 8 8 M16 4l4 4"/></svg><div><b>Rope</b>The big Rope key sits above your gun thumb. Tap to latch or throw. Slide up to reel in, down to pay out. Flick the roped body itself to launch it. Flick faster for more force.</div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3a14 14 0 0 0 0 18 M16 8a6 6 0 0 0 0 8"/></svg><div><b>Powers</b>Pull, Shove, Pin, Bomb and Plow sit in an arc above the Rope. Tap one to use it. With Telekinesis, drag two fingers apart on the gun side to box a group. Lift, then drag Fire to throw.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l7 4-7 4 M10 8l7 4-7 4 M17 8l5 4-5 4"/></svg><div><b>Boost</b>Tap Boost above the left stick to burn, and tap it again to stop. A fast straight flick of the stick also gives a boost tap.</div></li>
     </ul>
     <p class="mg-note">Equipment, cooldowns and the ship's turning limits still apply. Maps, pause and missions are in the More panel; docking has its own key when a station is in range.</p>
@@ -567,6 +659,14 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     doc.documentElement.dataset.sfMobilePortraitGate = (portrait && canFly(state, doc)) ? '1' : '0';
     if (!visible) return;
     seedPhoneDefault();
+    if (model.box) {
+      const { a, b } = model.box;
+      box.hidden = false;
+      box.style.left = Math.min(a.x, b.x) + 'px';
+      box.style.top = Math.min(a.y, b.y) + 'px';
+      box.style.width = Math.abs(a.x - b.x) + 'px';
+      box.style.height = Math.abs(a.y - b.y) + 'px';
+    } else if (!box.hidden) box.hidden = true;
     const p = model.pinch ? null : model.stick;
     if (p) {
       stickUI.show(p, { brake: !!f?.flight?.brake, heading: f?.heading ?? null, labelSide: stickUI.root.dataset.side || 'below' });

@@ -262,12 +262,18 @@ function hasStoredVideoProfile(storage) {
 }
 
 /** Finish loading the first-run picture as soon as the production GL context is available. */
-export function applyFirstRunGraphicsPreset(state, gpuInfo, storage = globalThis.localStorage, nav = globalThis.navigator) {
+export function applyFirstRunGraphicsPreset(state, gpuInfo, storage = globalThis.localStorage, nav = globalThis.navigator, win = globalThis.window) {
   const video = state?.settings?.video;
   if (!video || video.firstRunPresetChosen === true || hasStoredVideoProfile(storage)) return false;
   if (video.qualityPreset && video.qualityPreset !== DEFAULT_QUALITY_PRESET) return false;
-  // WebGL exposes the adapter name. Use the browser's system memory hint when it is available.
-  const preset = chooseFirstRunPreset(gpuInfo, nav?.hardwareConcurrency, nav?.deviceMemory);
+  // A touch laptop still uses its GPU tier. On phones a dense display is also a
+  // fill-rate cost, and WebKit may withhold the memory hint entirely.
+  const phone = win?.matchMedia?.('(pointer: coarse)')?.matches
+    && (nav?.maxTouchPoints > 0 || 'ontouchstart' in win)
+    && Math.min(win.innerWidth, win.innerHeight) <= 600;
+  const preset = phone
+    ? (gpuInfo?.software || !(nav?.deviceMemory >= 6) || win.devicePixelRatio > 2.5 ? 'low' : 'medium')
+    : chooseFirstRunPreset(gpuInfo, nav?.hardwareConcurrency, nav?.deviceMemory);
   applyQualityPreset(state.settings, preset);
   video.firstRunPresetChosen = true;
   return true;

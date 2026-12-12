@@ -424,6 +424,12 @@ export const masslineThrow = {
         clearance: solution.clearance, relativeSpeed: solution.relativeSpeed });
     }
     this._windowWasOpen = onNow;
+    // Flicking the held body is a powered launch. The stick's directional
+    // release keeps the velocity earned from the swing.
+    if (flickPressed && Number.isFinite(flick.strength)) {
+      this._executeThrow(state, player, payload, aim, solution, 'launch', flick.strength);
+      return;
+    }
     if (pressed && actions?.throwLaunch === true && !flickPressed) {
       this._executeThrow(state, player, payload, aim, solution, 'launch');
       return;
@@ -823,7 +829,7 @@ export const masslineThrow = {
   // reconcile pass emits the canonical tether:released/releaseRated next tick), then announce the
   // throw. masslineImpacts arms its sling tracker off the latch transition automatically, so the
   // shipped whip-impact/whip-damage chain composes with zero extra wiring.
-  _executeThrow(state, player, payload, aim, solution, mode) {
+  _executeThrow(state, player, payload, aim, solution, mode, strength = 1) {
     if (this._releaseAttemptTick === state.tick) return false;
     const attachments = combatAttachments(this);
     const attachmentId = state.player.tether.attachmentId;
@@ -873,7 +879,8 @@ export const masslineThrow = {
       const whipF = pilotHas(state, 'rigger_whip_snap')
         && Math.hypot(vx, vz) >= THROW_MIN_PAYLOAD_SPEED * 2 ? 0.5 : 0;
       const hurricaneF = pilotHas(state, 'rigger_hurricane') ? 1 : 0;
-      const launchSpeed = LINE_LAUNCH_DV * (1 + whipF + hurricaneF);
+      const launchDv = LINE_LAUNCH_DV * strength;
+      const launchSpeed = launchDv * (1 + whipF + hurricaneF);
       // With no aim at all (no lock, no pointer fix) the launch goes along the ship's nose.
       const bearing = aim && aim.target && aim.target.pos
         ? solveLeadAngle({ pos: payload.pos, vel: ZERO_VELOCITY },
@@ -882,9 +889,9 @@ export const masslineThrow = {
       const mass = Math.max(0.1, finite(payload.physicsBody && payload.physicsBody.mass, finite(payload.mass, 1)));
       queuePhysicsImpulse(payload, { x: mass * (Math.cos(bearing) * launchSpeed - vx), y: 0,
         z: mass * (Math.sin(bearing) * launchSpeed - vz) });
-      impulses.push({ source: 'line_launch', impulse: null, dvWu: LINE_LAUNCH_DV, angle: bearing });
-      if (whipF > 0) impulses.push({ source: 'pilot_whip_snap', impulse: null, dvWu: LINE_LAUNCH_DV * whipF });
-      if (hurricaneF > 0) impulses.push({ source: 'pilot_hurricane', impulse: null, dvWu: LINE_LAUNCH_DV * hurricaneF });
+      impulses.push({ source: 'line_launch', impulse: null, dvWu: launchDv, angle: bearing });
+      if (whipF > 0) impulses.push({ source: 'pilot_whip_snap', impulse: null, dvWu: launchDv * whipF });
+      if (hurricaneF > 0) impulses.push({ source: 'pilot_hurricane', impulse: null, dvWu: launchDv * hurricaneF });
     }
     const sweetSpotDv = mode === 'snap' && pilotHas(state, 'rigger_sweet_spot')
       ? queueSpeedFractionImpulse(payload, 0.25)

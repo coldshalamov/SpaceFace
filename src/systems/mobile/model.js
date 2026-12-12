@@ -123,6 +123,7 @@ export class MobileGestures {
     return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : null;
   }
   reset() {
+    this.box = null;
     this.fireRelease = null;
     this.pointers.clear(); this.stick = null; this.wheel = null; this.pulses.length = 0;
     this.sampled = {}; this.toggle = {}; this.flickS = 0; this.flick = null; this.boostLatch = false;
