@@ -70,7 +70,10 @@ const NORMALIZED_ROSTER_FLAG = '__spacefaceNormalizedAIRoster';
 const ROSTER_SIGNATURE_FLAG = '__spacefaceRosterSignature';
 const EMPTY_ATTACHMENTS = Object.freeze([]);
 const EMPTY_CAPABILITIES = Object.freeze([]);
-const AI_SPATIAL_MIN_COLLIDABLES = 96;
+// A fading contact used to be inserted in body order inside the whole wing's
+// footprint on crowded maps, but inside the individual footprint on small maps.
+// Keep that ordering at the cloak seam without changing how live ships query.
+const WING_FADE_MIN_COLLIDABLES = 96;
 // INF-029: reported-track grade for a dispatched offender with a dispatch snapshot. Credible
 // (above the doctrine 0.55 engagement floor) but never certain: the sighting is old.
 const REPORTED_TRACK_CONFIDENCE = 0.6;
@@ -419,7 +422,7 @@ export const aiPorts = {
     const runtime = prepared ? null : combatRuntimeFor(state, entity.id);
     const sensorFraction = prepared ? row.sensorFraction : subsystemFraction(runtime, 'subsystem_sensor');
     const range = prepared ? row.request.r : sensorRangeFor(entity, runtime, sensorFraction);
-    const hazardRange = hazardObservationRange(entity, range);
+    const hazardRange = prepared ? row.request.horizon : hazardObservationRange(entity, range);
     // Range and confidence come from the same observer damage sample for this frame.
     const confidenceScale = 0.55 + sensorFraction * 0.45;
     const attachmentIndex = this._attachmentIndex();
@@ -433,7 +436,7 @@ export const aiPorts = {
       this._sensorCandidateScratch,
       row?.contacts,
       this,
-      row?.requestActive ? row.request.out : null,
+      prepared ? row.request.out : null,
       row?.contactRecords,
       row?.dressingBatch,
       hazardRange,
@@ -481,10 +484,18 @@ export const aiPorts = {
     const { frames, requests, entries, dressing } = rows;
     const state = this.state;
     const index = state.entityIndex;
-    const batch = ids.length > 1 && entityIndexMarked(index)
-      && index.collidables?.length >= AI_SPATIAL_MIN_COLLIDABLES;
     try {
-      if (batch) {
+      if (ids.length > 1) {
+        const hasTracks = state.massline2?.cloakTracks?.size && massline2Flag('cloak', state.runtime?.features);
+        if (hasTracks) {
+          // The observer ledger normally contains every seen ship. Only an
+          // engaged cloak can need the padded footprint or a ghost sweep.
+          for (const ship of indexedShipLikeOrEntitiesScan(state)) {
+            if (ship.alive && ship.pos && hasActiveCloakRuntime(state, ship)) dressing.activeCloaks.push(ship);
+          }
+        }
+        dressing.localFades = dressing.activeCloaks.length > 0 && !(entityIndexMarked(index)
+          && index.collidables?.length >= WING_FADE_MIN_COLLIDABLES);
         for (let i = 0; i < ids.length; i++) {
           const entity = getEntity(state, ids[i]);
           if (!entity?.alive) continue;
@@ -496,21 +507,19 @@ export const aiPorts = {
           request.x = entity.pos.x;
           request.z = entity.pos.z;
           request.r = sensorRangeFor(entity, runtime, entry.sensorFraction);
+          request.horizon = hazardObservationRange(entity, request.r);
           entry.requestActive = true;
           requests.push(request);
         }
         if (requests.length) {
-          if (querySensorBatch(state, requests)) this._diag.sensorSplits = (this._diag.sensorSplits | 0) + 1;
+          if (querySensorBatch(state, requests, dressing)) this._diag.sensorSplits = (this._diag.sensorSplits | 0) + 1;
           this._diag.sensorBatches++;
           dressing.first = requests[0].out;
         }
       }
       for (let i = 0; i < ids.length; i++) {
         const entry = entries[i];
-        if (requests.length > 1) {
-          if (entry.requestActive) entry.dressingBatch = dressing;
-          else invalidateSensorBatch(dressing);
-        }
+        if (entry.requestActive) entry.dressingBatch = dressing;
         frames.set(ids[i], this._sensorFrameFor(ids[i], tick, entry));
         this._diag.sensorFrames++;
       }
@@ -1403,8 +1412,8 @@ function hasActiveCloakRuntime(state, other) {
 function invalidateSensorBatch(batch) {
   batch.dirty = true;
   batch.ready = false;
-  batch.left.length = 0;
-  batch.right.length = 0;
+  batch.left.clear();
+  batch.right.clear();
 }
 
 function entityContacts(state, self, range, confidenceScale, attachmentIndex, freeze, candidateScratch, outScratch, cacheOwner, candidateOverride, contactRecords, dressingBatch, hazardRange) {
@@ -1428,32 +1437,33 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   // A wing shares contact classification. Range, cloak, allegiance and memory
   // remain observer-specific. A synchronous fade listener can change a body's
   // role, so invalidate both groups before processing any more contacts.
-  const shared = dressingBatch ? (candidates === dressingBatch.first ? dressingBatch.left : dressingBatch.right) : null;
+  let wing = candidateOverride && dressingBatch && !dressingBatch.dirty
+    ? (candidates === dressingBatch.first ? dressingBatch.left : dressingBatch.right) : null;
+  // Smaller sectors originally delivered ghosts outside each observer's
+  // padded footprint at the tail, in track order. Keep their old slots.
+  const fadeRadius = wing && dressingBatch.localFades ? paddedSensorRadius(state, range) : Infinity;
+  const fadeSq = fadeRadius * fadeRadius;
   const rows = cacheOwner._contactRows;
-  for (let ci = 0; ci < candidates.length; ci++) {
+  for (let i = 0; i < (wing ? wing.indices.length : candidates.length); i++) {
+    const ci = wing ? wing.indices[i] : i;
     const other = candidates[ci];
     if (!other || other === self || !other.alive) continue;
-    // A candidate starts as a kind only. Promote it to the complete projection
-    // on the first in-range sighting, so the next observer needs no map lookup.
-    const slot = shared ? shared[ci] : undefined;
-    let base = slot && typeof slot === 'object' ? slot : null;
-    let kind = base ? base.kind : slot;
-    if (kind === undefined) {
-      kind = contactKindFor(other);
-      if (shared) shared[ci] = kind;
-    }
+    const kind = wing ? wing.kind[ci] : contactKindFor(other);
     if (!kind) continue;
-    const op = other.pos;
-    const dx = selfX - (op ? finite(op.x) : 0);
-    const dz = selfZ - (op ? finite(op.z) : 0);
+    const dx = selfX - (wing ? wing.x[ci] : finite(other.pos?.x));
+    const dz = selfZ - (wing ? wing.z[ci] : finite(other.pos?.z));
     const distanceSq = dx * dx + dz * dz;
     const outOfRange = distanceSq > rangeSq;
     // Shared spatial supersets include distant bodies. Only an active cloak can
     // still emit an established ghost outside sensor range; preserve that path.
-    if (cloakLive && hasActiveCloakRuntime(state, other)
+    if (cloakLive && (wing ? wing.cloaked[ci] : hasActiveCloakRuntime(state, other)) && distanceSq <= fadeSq
       && cloakHidesEntityFrom(state, self, other)) {
       const dispatched = emitCloakFadeContact(state, self, other, kind, cloakNow, attachmentIndex, freeze, out, records, cacheOwner);
-      if (dispatched && dressingBatch) invalidateSensorBatch(dressingBatch);
+      if (dispatched && dressingBatch) {
+        invalidateSensorBatch(dressingBatch);
+        wing = null;
+        i = ci;
+      }
       continue;
     }
     if (outOfRange) continue;
@@ -1462,19 +1472,20 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     // Keeping the near ring means cover and grab-scale bodies still read, while the far 82 %
     // of contacts (walls, rocks, pods, wrecks) no longer build a contact record per hull.
     if (kind === ContactKind.HAZARD) {
-      const hazardRadius = hazardRange + positive(other.radius, 0);
+      const hazardRadius = hazardRange + (wing ? wing.radius[ci] : positive(other.radius, 0));
       if (distanceSq > hazardRadius * hazardRadius) {
         if (cacheOwner && cacheOwner._diag) cacheOwner._diag.hazardContactsSkipped++;
         continue;
       }
     }
     const hostile = isHostileForAI(state, self, other);
+    let base = wing && wing.base[ci];
     if (!base) {
       const row = rows.get(other);
       if (row && row.tick === state.tick && row.generation === other.occupantGeneration
           && row.base.id === other.id && row.base.kind === kind) base = row.base;
       else base = cacheOwner._contactBaseFor(other, attachmentIndex, kind, row || null);
-      if (shared) shared[ci] = base;
+      if (wing) wing.base[ci] = base;
     }
     const confidence = confidenceFor(Math.sqrt(distanceSq), range, confidenceScale);
     const threat = hostile ? threatFor(state, self, other, true) : 0;
@@ -1497,12 +1508,17 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   // The spatial footprint can no longer contain a ship that has moved away. Its
   // established fix still fades even after the live hull leaves the broad phase.
   const tracks = cloakLive && state.massline2?.cloakTracks?.get(self.id);
-  if (tracks) {
+  if (tracks && (!dressingBatch || dressingBatch.dirty || dressingBatch.activeCloaks.length)) {
     for (const [targetId, track] of tracks) {
       if (track.lost) continue;
       const other = getEntity(state, targetId);
-      if (!other || !other.alive || !hasActiveCloakRuntime(state, other)
-        || candidates.includes(other) || !cloakHidesEntityFrom(state, self, other)) continue;
+      if (!other?.alive || !hasActiveCloakRuntime(state, other)) continue;
+      if (candidates.includes(other)) {
+        if (fadeSq === Infinity) continue;
+        const dx = selfX - finite(other.pos?.x), dz = selfZ - finite(other.pos?.z);
+        if (dx * dx + dz * dz <= fadeSq) continue;
+      }
+      if (!cloakHidesEntityFrom(state, self, other)) continue;
       const kind = contactKindFor(other);
       if (!kind) continue;
       const dispatched = emitCloakFadeContact(state, self, other, kind, cloakNow, attachmentIndex, freeze, out, records, cacheOwner);
@@ -2022,12 +2038,16 @@ function tagsFor(entity, runtime, freeze = Object.freeze) {
   return freeze(tags.sort());
 }
 
+function paddedSensorRadius(state, range) {
+  return Math.SQRT2 * (range + (state.spatialHash?.cell ?? 64));
+}
+
 function nearbyEntities(state, self, range, scratch) {
   // The center query already tests the exact range. Only established tracks
   // can emit a ghost from the old cell corners before another visible contact.
   const tracks = state.massline2?.cloakTracks?.get(self.id);
   const radius = tracks?.size && massline2Flag('cloak', state.runtime?.features)
-    ? Math.SQRT2 * (range + (state.spatialHash?.cell ?? 64)) : range;
+    ? paddedSensorRadius(state, range) : range;
   return queryStepRadius(state, self.pos, radius, scratch || []);
 }
 
@@ -2051,21 +2071,51 @@ function sensorBounds(rows, start, end, cell) {
 
 // A circumscribed circle around the padded cell squares covers over four
 // times the live area of a compact wing. Enclose just its sensor discs.
-function sensorReach(center, requests, start, end) {
+function gatherWing(state, batch, wing, union, center, requests, start, end) {
   let reach = 0;
   for (let i = start; i < end; i++) {
     const r = requests[i];
-    reach = Math.max(reach, Math.hypot(r.x - center.x, r.z - center.z) + r.r);
+    const distance = Math.hypot(r.x - center.x, r.z - center.z);
+    reach = Math.max(reach, distance + r.r);
+    wing.reach = Math.max(wing.reach, distance + r.horizon);
   }
-  return reach + 1e-6;
+  const bodies = queryStepRadius(state, center, reach + 1e-6, requests[start].out);
+  // Preserve the original body order for an established fix even when a
+  // cloaked hull has since left this wing's live sensor discs.
+  for (const ship of batch.activeCloaks) {
+    const dx = ship.pos.x - union.x, dz = ship.pos.z - union.z;
+    reconcileCloakCandidate(bodies, ship, dx * dx + dz * dz <= union.radius * union.radius);
+  }
+  for (let i = start; i < end; i++) requests[i].out = bodies;
+  const cloak = massline2Flag('cloak', state.runtime?.features);
+  // Classify and read each body once, in the same order as the query. Skip
+  // rocks outside every pilot's steering horizon before the observer loop.
+  for (let i = 0; i < bodies.length; i++) {
+    const body = bodies[i];
+    const kind = body.alive && contactKindFor(body);
+    if (!kind) continue;
+    const x = finite(body.pos?.x), z = finite(body.pos?.z);
+    const cloaked = cloak && hasActiveCloakRuntime(state, body);
+    if (kind === ContactKind.HAZARD) {
+      const radius = positive(body.radius, 0);
+      const dx = x - center.x, dz = z - center.z;
+      const limit = wing.reach + radius + 1e-6;
+      if (!cloaked && dx * dx + dz * dz > limit * limit) continue;
+      wing.radius[i] = radius;
+    }
+    wing.indices.push(i);
+    wing.x[i] = x;
+    wing.z[i] = z;
+    wing.cloaked[i] = cloaked;
+    wing.kind[i] = kind;
+  }
 }
 
-function querySensorBatch(state, requests) {
+function querySensorBatch(state, requests, batch) {
   const count = requests.length;
   const cell = state.spatialHash?.cell ?? 64;
   const union = sensorBounds(requests, 0, count, cell);
   const area = union.radius * union.radius;
-  const tracks = state.massline2?.cloakTracks?.size && massline2Flag('cloak', state.runtime?.features);
   // Compact packs take the common path without a sort or a second spatial query.
   if (count > 1 && area > 3 * union.largest * union.largest) {
     let bestGap = 0, cut = 0, bestAxis = 0;
@@ -2086,29 +2136,13 @@ function querySensorBatch(state, requests) {
       const a = sensorBounds(requests, 0, cut, cell);
       const b = sensorBounds(requests, cut, count, cell);
       if (a.radius * a.radius + b.radius * b.radius < area) {
-        const left = queryStepRadius(state, a, sensorReach(a, requests, 0, cut), requests[0].out);
-        const right = queryStepRadius(state, b, sensorReach(b, requests, cut, count), requests[cut].out);
-        // A cloaked ship inside the old union can contribute a fading fix to either
-        // wing even outside its current radius. Visit the ship index just once.
-        // Contacts and memory still belong to each observer, including the fallback
-        // for a track outside the original union.
-        if (tracks) {
-          for (const ship of indexedShipLikeOrEntitiesScan(state)) {
-            if (!ship.alive || !ship.pos || !hasActiveCloakRuntime(state, ship)) continue;
-            const dx = ship.pos.x - union.x, dz = ship.pos.z - union.z;
-            const inside = dx * dx + dz * dz <= area;
-            reconcileCloakCandidate(left, ship, inside);
-            reconcileCloakCandidate(right, ship, inside);
-          }
-        }
-        for (let i = 0; i < count; i++) requests[i].out = i < cut ? left : right;
+        gatherWing(state, batch, batch.left, union, a, requests, 0, cut);
+        gatherWing(state, batch, batch.right, union, b, requests, cut, count);
         return true;
       }
     }
   }
-  const reach = tracks ? union.radius : sensorReach(union, requests, 0, count);
-  const shared = queryStepRadius(state, union, reach, requests[0].out);
-  for (const request of requests) request.out = shared;
+  gatherWing(state, batch, batch.left, union, union, requests, 0, count);
   return false;
 }
 

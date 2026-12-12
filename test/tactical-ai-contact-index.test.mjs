@@ -6,6 +6,7 @@ import { ManeuverPlanner } from '../src/ai/maneuver.js';
 import { PerceptionMemory } from '../src/ai/perception.js';
 import { createSimulation } from '../src/core/sim.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
+import { engageEntityCloak } from '../src/systems/cloak.js';
 
 test('a replacement hull gets its own live sensor pose and tags when an ID recycles within a tick', t => {
   const sim = createSimulation({ seed: 47, systems: [aiPorts], updateOrder: [] });
@@ -62,6 +63,40 @@ test('a dense wing shares a hull fix while each observer keeps its own sight and
   assert.deepEqual([a.pos.x, a.vel.x, a.cargoBand, a.operationalMassBand, a.targetId],
     [200, -20, 'empty', 'medium', listeners[1]]);
   assert.ok(a.tags.includes('armed'));
+});
+
+test('a small patrol shares the gather and keeps its own braking distance and ghost order', t => {
+  const sim = createSimulation({ seed: 47, systems: [aiPorts] });
+  t.after(() => sim.dispose());
+  const { state, helpers: { aiSensors } } = sim;
+  state.runtime = { ...state.runtime, features: { massline2: { enabled: true, cloak: true } } };
+  const wing = [0, 200, 1100].map(x => sim.spawn({ type: 'ship', team: 2, radius: 12,
+    pos: { x, z: 0 }, vel: { x: x === 200 ? 240 : 0, z: 0 }, data: { ai: { sensorRange: 800 } } }));
+  const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 350, z: 0 }, radius: 10 });
+  const rock = sim.spawn({ type: 'asteroid', pos: { x: 710, z: 0 }, radius: 20 });
+  const buoy = sim.spawn({ type: 'pickup', pos: { x: 440, z: 0 }, radius: 5 });
+  const ids = wing.map(ship => ship.id);
+  const read = () => aiSensors.liveFramesFor(ids, state.tick, { ephemeral: true });
+  const first = read();
+  assert.equal(sim.helpers.inspectAIPorts().sensorBatches, 1, 'a sparse sector shares one query');
+  assert.ok(!first.get(ids[0]).contacts.some(c => c.id === rock.id));
+  assert.ok(first.get(ids[1]).contacts.some(c => c.id === rock.id), 'the approaching hull brakes earlier');
+  assert.ok(first.get(ids[2]).contacts.some(c => c.id === rock.id), 'radius counts at the range edge');
+  target.pos.x = 1300;
+  engageEntityCloak(target, 40, 0.1);
+  state.tick++;
+  state.simTime = 0.3;
+  const next = read();
+  const contacts = id => next.get(id).contacts;
+  assert.equal(contacts(ids[0]).at(-1).id, target.id, 'the far ghost follows the live buoy');
+  assert.ok(contacts(ids[1]).findIndex(c => c.id === target.id)
+    < contacts(ids[1]).findIndex(c => c.id === buoy.id), 'the nearer ghost retains body order');
+  for (const id of ids) {
+    const ghost = contacts(id).find(c => c.id === target.id);
+    assert.equal(ghost.visible, false);
+    assert.equal(ghost.pos.x, 350);
+    assert.deepEqual(contacts(id), aiSensors.liveFrameFor(id, state.tick).contacts);
+  }
 });
 
 test('live batches reuse contact bases without changing accepted contact order', t => {

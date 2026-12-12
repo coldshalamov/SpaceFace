@@ -15,9 +15,29 @@ export function sensorRow() {
   return {
     candidates, contacts: [], contactRecords: [], tetherContacts: [],
     frame: { revision: 0 }, dressingBatch: null,
-    request: { id: null, x: 0, z: 0, r: 0, out: candidates },
+    request: { id: null, x: 0, z: 0, r: 0, horizon: 0, out: candidates },
     requestActive: false, sensorFraction: 1,
   };
+}
+
+// Parallel to the wing's sorted spatial gather. Only numeric scratch survives
+// release. A synchronous cloak listener invalidates projections for both wings.
+class SensorWing {
+  constructor() {
+    this.x = [];
+    this.z = [];
+    this.radius = [];
+    this.cloaked = [];
+    this.kind = [];
+    this.base = [];
+    this.indices = [];
+    this.reach = 0;
+  }
+
+  clear() {
+    this.indices.length = this.kind.length = this.base.length = 0;
+    this.reach = 0;
+  }
 }
 
 export class SensorRows {
@@ -26,7 +46,8 @@ export class SensorRows {
     this.requests = [];
     this.entries = [];
     this.count = 0;
-    this.dressing = { rows: [], radii: [], ready: false, first: null, left: [], right: [], dirty: false };
+    this.dressing = { rows: [], radii: [], ready: false, first: null,
+      left: new SensorWing(), right: new SensorWing(), activeCloaks: [], localFades: false, dirty: false };
   }
 
   begin(count) {
@@ -47,19 +68,21 @@ export class SensorRows {
     // a scripted contact handler throws. Query outputs can be shared by rows.
     for (let i = 0; i < this.count; i++) {
       const entry = this.entries[i];
+      entry.dressingBatch = null;
       if (!entry.requestActive) continue;
       const shared = entry.request.out;
       if (shared.length && !Object.isFrozen(shared)) shared.length = 0;
       entry.request.out = entry.candidates;
       entry.candidates.length = 0;
       entry.requestActive = false;
-      entry.dressingBatch = null;
     }
     this.requests.length = 0;
     const batch = this.dressing;
     batch.ready = false;
     batch.first = null;
-    batch.rows.length = batch.radii.length = batch.left.length = batch.right.length = 0;
+    batch.rows.length = batch.radii.length = batch.activeCloaks.length = 0;
+    batch.left.clear();
+    batch.right.clear();
   }
 }
 
