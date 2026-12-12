@@ -18,6 +18,7 @@
 //        (Balanced at 1920x1080; WS_RESOLUTION=720 or 1080 restricts the default two rows per still)
 //        (per-pass and same-frame total GPU p50/p95 in .devshots/world-stills/gpu-bench.json)
 //   node scripts/engine/world-stills.mjs scan   <replay> --step=100   (facts per tick, no render; mawJaw = open|closed|null)
+//   node scripts/engine/world-stills.mjs show foundry-r12-t300 --follow=toy:foundry_start_ingots_5
 //   node scripts/engine/world-stills.mjs show <id> --follow=boss   (frame the live capital boss's mouth, not the player)
 //   node scripts/engine/world-stills.mjs show <id> --follow=boss --maw=open   (look-dev: hold the Iron Maw's jaw open)
 //
@@ -508,7 +509,7 @@ async function main() {
     return;
   }
   const t0 = Date.now();
-  const lookFlags = { ...(process.env.WS_DECAL ? { decal: process.env.WS_DECAL } : {}), ...(process.env.WS_GRAPH ? { graph: true } : {}), ...(process.env.WS_RESOLUTION ? { resolution: process.env.WS_RESOLUTION } : {}), ...(argv.follow === 'boss' ? { follow: 'boss' } : {}), ...(argv.maw === 'open' && command === 'show' ? { maw: 'open' } : {}) };
+  const lookFlags = { ...(process.env.WS_DECAL ? { decal: process.env.WS_DECAL } : {}), ...(process.env.WS_GRAPH ? { graph: true } : {}), ...(process.env.WS_RESOLUTION ? { resolution: process.env.WS_RESOLUTION } : {}), ...(argv.follow === 'boss' || (command === 'show' && /^(toy:.+|station|scene:.+)$/.test(argv.follow)) ? { follow: argv.follow } : {}), ...(argv.maw === 'open' && command === 'show' ? { maw: 'open' } : {}) };
   const results = await runAll(wanted, lookFlags);
   if (command === 'show') {
     for (const r of results) {

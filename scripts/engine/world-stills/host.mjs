@@ -173,13 +173,15 @@ function followShift() {
   if (!follow) return;
   const st = S.rt.state, r = st.render, pl = st.entities.get(st.playerId);
   if (!r || !r.camera || !pl) return;
-  if (follow === 'station') {
+  const toy = typeof follow === 'string' && follow.startsWith('toy:') ? follow.slice(4) : null;
+  if (follow === 'station' || toy) {
     let best = null, bestD = Infinity;
     for (const e of st.entityList) {
-      if (e.alive === false || e.type !== 'station') continue;
+      if (e.alive === false || (toy ? e.data?.roomToyId !== toy : e.type !== 'station')) continue;
       const d = Math.hypot(e.pos.x - pl.pos.x, e.pos.z - pl.pos.z);
       if (d < bestD) { bestD = d; best = e; }
     }
+    if (!best && toy) throw new Error('No live room piece named ' + toy);
     if (!best) return;
     r.camera.position.x += best.pos.x - pl.pos.x;
     r.camera.position.z += best.pos.z - pl.pos.z;
