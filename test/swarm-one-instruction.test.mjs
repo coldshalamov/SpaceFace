@@ -283,7 +283,9 @@ test('the live verb leaves with its card, and unrelated lines are never dropped'
   });
 });
 
-test('TOO FAR: an asked denial keeps its words for the full pill; a passive one shows no box', async () => {
+test('TOO FAR: an asked denial keeps its words for the full pill; a passive one shows no box', async t => {
+  const env = installDom();
+  t.after(() => env.restore());
   const { createBus } = await import('../src/core/eventBus.js');
   const { masslineHud } = await import('../src/ui/masslineHud.js');
   const bus = createBus();

@@ -1401,6 +1401,14 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
     submit();
     assert.equal(words.textContent, 'Y · x2.5 HEAVY', 'the mass tag (500/200) replaces the old TUG relation word on the pill');
     assert.equal(words.attributes['data-target-id'], '21');
+    document.body.dataset = { hudSkin: 'orrery' };
+    words.querySelector = tag => words.children.find(child => child.tagName === tag);
+    words.replaceChildren = (...children) => { words.children = children; };
+    submit();
+    assert.equal(words.style.display, 'inline-flex', 'the visor keeps space between the binding and the weight');
+    assert.equal(words.querySelector('kbd').textContent, 'Y');
+    assert.equal(findByClass(words, 'ml2-visor-verb').textContent, '×2.5 HEAVY');
+    assert.equal(mark.attributes['aria-label'], 'Y · x2.5 HEAVY');
     state.masslineAcquisition.selected = { targetId: dart.id, occupantGeneration: dart.occupantGeneration,
       status: 'blocked', reason: 'blocked' };
     submit();

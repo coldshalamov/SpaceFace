@@ -325,7 +325,7 @@ function bracketWordSize(element, text, viewport, lifted) {
       setText(separator, ' · ');
       const verb = document.createElement('span');
       verb.className = 'ml2-visor-verb';
-      setText(verb, text.slice(bindingEnd + 3));
+      setText(verb, text.slice(bindingEnd + 3).replace(/^x(?=\d)/, '×'));
       element.replaceChildren(kbd, separator, verb);
       // Prime the shared text cache with the structured words: the caller's setText with the
       // same words must skip instead of flattening the kbd structure back to plain text.
@@ -333,7 +333,6 @@ function bracketWordSize(element, text, viewport, lifted) {
     }
     // No plain-text write here: every caller paints the final caption through setText right
     // after placeHudBracketWords, so this helper owns only the visor structure above.
-    setStyle(element, 'display', 'block');
     setStyle(element, 'boxSizing', 'border-box');
     setStyle(element, 'maxWidth', `${limit}px`);
     setStyle(element, 'whiteSpace', 'normal');
@@ -1544,7 +1543,8 @@ export const masslineHud = {
 
     // 08 §4: the words sit on the body under the cursor, never over empty space. A target past the
     // screen edge keeps only its rim pin (the direction); its words return when it is in view.
-    setStyle(dom.previewEl, 'display', paint && !placed.hidden && !offscreen ? 'block' : 'none');
+    setStyle(dom.previewEl, 'display', paint && !placed.hidden && !offscreen
+      ? (visorLatch ? 'inline-flex' : 'block') : 'none');
     setClass(dom.previewEl, 'ml2-preview-snare', false);
     setClass(dom.previewSvg, 'ml2-snare-preview', false);
     setClass(dom.previewSvg, 'ml2-bridle-preview', false);
