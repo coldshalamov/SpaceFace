@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { installRealmFs, stageLaneStorage } from '../scripts/lib/simRealm.mjs';
+import { installRealmFs, stageLaneStorage } from '../src/sim/runtime/simRealm.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createLaneSystemFacade } from '../src/runtime/laneSystemFacades.js';
 import { createGameState } from '../src/core/gameState.js';

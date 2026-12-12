@@ -1,4 +1,4 @@
-import { canonicalSignature, writeDomainSignature } from './simReadModel.mjs';
+import { canonicalSignature, writeDomainSignature } from '../../src/sim/runtime/simReadModel.js';
 
 // Experimental exact comparator for offline/tool benchmarks. The production
 // differ intentionally keeps canonicalSignature until a native route proves a

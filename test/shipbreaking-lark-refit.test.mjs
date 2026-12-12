@@ -37,7 +37,7 @@ import { serializeShipbreakingYard, shipbreakingYardSavePlanEntry, serializeShip
   restoreShipbreakingYardSteps, afterContinueShipbreakingYard } from '../src/features/shipbreakingYard/save.js';
 import { projectShipbreakingYardView, SHIPBREAKING_YARD_EVENT_BRIDGE_ADAPTERS } from '../src/features/shipbreakingYard/bridge.js';
 import { createShipbreakingYardBrowser, presentShipbreakingYardFrame, releaseShipbreakingYardPresentation } from '../src/features/shipbreakingYard/browser.js';
-import { EVENT_BRIDGE_ADAPTERS, projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { EVENT_BRIDGE_ADAPTERS, projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { sectorLocalToGlobalForSector, globalToSectorLocalForSector } from '../src/data/sectorCoordinates.js';
 import { hullEnvelopeWu, proxyOuterRadiusWu } from '../src/data/collisionProxyManifests.js';
 import { asteroidColliderRadius } from '../src/data/asteroidColliders.js';

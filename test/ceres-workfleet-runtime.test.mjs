@@ -403,7 +403,7 @@ import { consumePhysicsCommand, writePhysicsControl } from '../src/core/physicsA
 import { readCeresWorkfleetActuation } from '../src/core/ceresWorkfleetActuation.js';
 import { readCeresWorkfleetPublicActuation, bindCeresWorkfleetPublicActuation } from '../src/core/ceresWorkfleetActuation.js';
 import { createCeresWorkfleetPropulsionDriver } from '../src/render/ceresWorkfleetVisuals.js';
-import { applySpawnInfos } from '../scripts/lib/simReadModel.mjs';
+import { applySpawnInfos } from '../src/sim/runtime/simReadModel.js';
 import * as THREE from 'three';
 
 test('native consumed head force and accepted site work reach only the current mirror visual',async()=>{

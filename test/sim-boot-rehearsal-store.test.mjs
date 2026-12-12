@@ -56,7 +56,7 @@ test('the boot rehearsal fights without touching the player store, then the stor
   const net = stubStoreNetwork();
   try {
     const { createSimHost } = await import('../scripts/lib/simWorkerHost.mjs');
-    const { rehearseSimWorkload } = await import('../scripts/lib/simRehearsal.mjs');
+    const { rehearseSimWorkload } = await import('../src/sim/runtime/simRehearsal.js');
     const { sharedPlayerStoreAvailable } = await import('../src/save/sharedPlayerStore.js');
     const real = createSimHost(); // the worker builds its host at module load, before the rehearsal
     try {

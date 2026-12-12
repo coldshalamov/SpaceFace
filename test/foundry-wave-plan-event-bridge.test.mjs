@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { FOUNDRY_ARENA_ID as arenaId } from '../src/data/survivalArenas.js';
 import { planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';

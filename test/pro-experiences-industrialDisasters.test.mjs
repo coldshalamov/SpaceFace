@@ -846,7 +846,7 @@ test('real Three adapter retains native identities, rebases, and retires every v
 test('worker wire transports exact native identities and poses without a second simulation', async () => {
   const { createBus } = await import('../src/core/eventBus.js');
   const { installSimCommandSink } = await import('../src/core/simLaneCommands.js');
-  const { projectBridgeEvent } = await import('../scripts/lib/simEventBridge.mjs');
+  const { projectBridgeEvent } = await import('../src/sim/runtime/simEventBridge.js');
   const { SITE, SCENARIOS } = await import('../src/features/industrialDisasters/scenarios.js');
   const { encodeIndustrialDisasterStatus, decodeIndustrialDisasterStatus, publishIndustrialDisasterPoses,
     installIndustrialDisasterWorkerView, sendIndustrialDisasterRequest } = await import('../src/features/industrialDisasters/workerAdapter.js');

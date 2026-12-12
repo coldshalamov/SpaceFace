@@ -9,7 +9,7 @@ import {
   DOMAIN_WARM_TICKS,
   applyDomainPathUpdate,
   configureDomainMirroring,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createPilotProgress, createRunState } from '../src/core/runState.js';
 import { readPilotHand } from '../src/ui/pilotCards.js';

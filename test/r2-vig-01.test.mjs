@@ -8,7 +8,7 @@ import { zonesForSector } from '../src/data/sectorZones.js';
 import { encounterDirector, planEncounters } from '../src/systems/encounterDirector.js';
 import { ships } from '../src/systems/ships.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createReadModel, applySpawnInfos, applyEntityVitals } from '../scripts/lib/simReadModel.mjs';
+import { createReadModel, applySpawnInfos, applyEntityVitals } from '../src/sim/runtime/simReadModel.js';
 import { targetDisplayName } from '../src/ui/targetPanel.js';
 
 const SECTOR = 'sector_vesta_forge';

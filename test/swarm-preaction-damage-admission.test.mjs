@@ -9,7 +9,7 @@ import { input } from '../src/systems/input.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { buildCrucibleRetryRequest, crucibleSetupFor, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
 

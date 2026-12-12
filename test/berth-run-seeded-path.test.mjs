@@ -21,7 +21,7 @@ process.env.SPACEFACE_PLAYER_STORE_DIR = '';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const { createSimHost } = await import('../scripts/lib/simWorkerHost.mjs');
-const { createSimCommandRing, pushLaneCommand } = await import('../scripts/lib/simCommandChannel.mjs');
+const { createSimCommandRing, pushLaneCommand } = await import('../src/sim/runtime/simCommandChannel.js');
 const { resolveAutopilotTarget } = await import('../src/core/flight/flightPresentationReads.js');
 const { resolveDockRange } = await import('../src/core/dockRange.js');
 const { resolveCollisionProxyManifest, resolveDockAnchor } = await import('../src/data/collisionProxyManifests.js');

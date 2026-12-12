@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
-import { applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
+import { applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 import { crucibleSetupFor, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
 
 test('default production worker retires only the selected run and ships result before wakeup',async()=>{

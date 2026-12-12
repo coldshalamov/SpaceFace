@@ -27,7 +27,7 @@ import {
   bindSabJournalArena,
   sabFreePackSlot,
 } from '../runtime/laneSimulationService.js';
-import { nowNs } from '../../scripts/lib/simRealm.mjs';
+import { nowNs } from '../sim/runtime/simRealm.js';
 import {
   FixedStepClock, PacingRamp, INSTANT_EDGE_PACING_BELOW, isInstantTelekinesisEdge, nextFixedStepDeadline, nowMs as clockNowMs,
   SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS,
@@ -35,7 +35,7 @@ import {
 import { expireTimeEffectHolds, nextTimeEffectDeadline, readTimeEaseMs } from './timeEffects.js';
 import { createTimingHistogram, observeTiming, timingPercentile } from './timingHistogram.js';
 import { loadModelTruthCensus, installModelTruthCensusBytes } from '../data/modelTruth.js';
-import { rehearseSimWorkload } from '../../scripts/lib/simRehearsal.mjs';
+import { rehearseSimWorkload } from '../sim/runtime/simRehearsal.js';
 import { resetCrucibleMetaForTests as resetCrucibleRuntime } from '../systems/survivalRecords.js';
 import { createPoseTableWriter } from './simPoseTable.js';
 import {
@@ -78,7 +78,7 @@ import {
   SAB_ENV_KIND,
   SAB_REPLY_FREE_INDEX,
   SAB_REPLY_SEQ_INDEX,
-} from '../../scripts/lib/simSabEnvelope.mjs';
+} from '../sim/runtime/simSabEnvelope.js';
 
 // Shared pose table writer (simPoseTable.js). Bound on a worker-local init; every fixed step
 // publishes the poses latest-wins so the picture never waits on the reply journal or its ACKs.

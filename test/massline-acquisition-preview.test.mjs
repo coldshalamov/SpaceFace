@@ -11,7 +11,7 @@ import { resolveMasslineBracketRead } from '../src/ui/line/model.js';
 import { gamepadGlyphForAction, getPromptDevice, setPromptDevice } from '../src/ui/bindings.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { publishMassSeedLatchPreview } from '../src/systems/massSeed.js';
-import { createDomainDiffer, applyDomainPathUpdate, createReadModel, applySpawnInfos } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate, createReadModel, applySpawnInfos } from '../src/sim/runtime/simReadModel.js';
 
 const player = () => ({
   id: 1,

@@ -6,7 +6,7 @@ import { fnv1a } from '../src/save/checksum.js';
 import { saveErrorText, shouldToastSaveError } from '../src/ui/saveFeedback.js';
 import { wireSaveFeedback } from '../src/ui/uiRoot.js';
 import { createBus } from '../src/core/eventBus.js';
-import { installLaneStorage, stageLaneStorage, settleLaneStorageCheck } from '../scripts/lib/simRealm.mjs';
+import { installLaneStorage, stageLaneStorage, settleLaneStorageCheck } from '../src/sim/runtime/simRealm.js';
 
 const old = JSON.parse(readFileSync(new URL('./fixtures/fb-save-v01.json', import.meta.url)));
 function envelope(slot, size = 0) {

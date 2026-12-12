@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing } from '../scripts/lib/simCommandChannel.mjs';
-import { applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createSimCommandRing } from '../src/sim/runtime/simCommandChannel.js';
+import { applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 
 test('paused Fortify purchase publishes the actual run purse with its matching receipt', async () => {
   const lane = createSimHost();

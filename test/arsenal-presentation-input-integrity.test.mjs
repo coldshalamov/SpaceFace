@@ -14,7 +14,7 @@ import { heldPower } from '../src/systems/powerVerbs.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
 import { enhanceMobileTouch } from '../src/systems/mobile/bridge.js';
 import { ALL_POWERS } from '../src/systems/mobile/catalog.js';
-import { drainSimCommandEnvelopes } from '../scripts/lib/simCommandChannel.mjs';
+import { drainSimCommandEnvelopes } from '../src/sim/runtime/simCommandChannel.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 
 const POWER_FLAGS = ['deployWell', 'deployRepulsor', 'chargeDetonate', 'deployMassSeed', 'dropBomb', 'chargeThrow',

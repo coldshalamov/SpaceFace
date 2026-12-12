@@ -12,10 +12,10 @@
 // nothing explains the rejection (adapter-fallback is always unintentional:
 // the adapter exists and still failed).
 
-import { CRYO_LEVEL_ID } from '../../src/data/cryoLevel.js';
-import { FOUNDRY_ARENA_ID } from '../../src/data/swarmArenaLayout.js';
-import { SHIPBREAKING_YARD_EVENT_BRIDGE_ADAPTERS } from '../../src/features/shipbreakingYard/bridge.js';
-import { SWARM_FORTIFY_EVENT_BRIDGE_ADAPTERS } from '../../src/data/swarmFortifyView.js';
+import { CRYO_LEVEL_ID } from '../../data/cryoLevel.js';
+import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
+import { SHIPBREAKING_YARD_EVENT_BRIDGE_ADAPTERS } from '../../features/shipbreakingYard/bridge.js';
+import { SWARM_FORTIFY_EVENT_BRIDGE_ADAPTERS } from '../../data/swarmFortifyView.js';
 
 export const EVENT_BRIDGE_DEPTH = 4;
 

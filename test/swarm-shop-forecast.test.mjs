@@ -9,8 +9,8 @@ import {
   configureDomainMirroring,
   createDomainDiffer,
   createDomainMirroringProfile,
-} from '../scripts/lib/simReadModel.mjs';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+} from '../src/sim/runtime/simReadModel.js';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { createLaneSystemFacade } from '../src/runtime/laneSystemFacades.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import {

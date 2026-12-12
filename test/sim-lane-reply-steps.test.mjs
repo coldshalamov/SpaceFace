@@ -30,7 +30,7 @@ import {
 } from '../src/render/focusPausePlate.js';
 import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
-import { bindSabEnvelopeChannel, SAB_ENV_KIND, SAB_ENV_STATUS, sabEnvelopePostReply } from '../scripts/lib/simSabEnvelope.mjs';
+import { bindSabEnvelopeChannel, SAB_ENV_KIND, SAB_ENV_STATUS, sabEnvelopePostReply } from '../src/sim/runtime/simSabEnvelope.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

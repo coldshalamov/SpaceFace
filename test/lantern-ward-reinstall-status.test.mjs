@@ -5,7 +5,7 @@ import { LANTERN_WARD_RECORD_IDS as IDS, LANTERN_WARD_LAMP_SERIAL as SERIAL } fr
 import { restoreLanternWard, serializeLanternWard, lanternWardStatus } from '../src/systems/lanternWardWork.js';
 import { lanternWardDialogueFacts } from '../src/data/lanternWardHail.js';
 import { lanternWardWorkGuidance } from '../src/data/lanternWardGuidance.js';
-import { projectLanternWard } from '../scripts/lib/npcJobsMirror.mjs';
+import { projectLanternWard } from '../src/sim/runtime/npcJobsMirror.js';
 
 test('Continue keeps a historically paid but disconnected lamp uninstalled before the first work tick', () => {
   const state = createGameState(7411), owner = { state };

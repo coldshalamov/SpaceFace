@@ -358,7 +358,7 @@ test('a sampled CR-FEED pick does not latch a different worker life', async (t) 
   canvas.height = 800;
   mainState.render.canvas = canvas;
   const interaction = createWorldObjectInteraction({ state: mainState, bus: createBus() }, { isOpen: () => false });
-  // NOTE: this fixture replaces the real command channel (scripts/lib/simCommandChannel.mjs) with a
+  // NOTE: this fixture replaces the real command channel (src/sim/runtime/simCommandChannel.js) with a
   // minimal init/tick/shutdown stub, so `inputFold` writes — including a pointer pick — never reach
   // the worker. The worker-side latch behaviour below is still exercised through the real host; the
   // pointer pick itself is asserted on the main-thread state that authors it.

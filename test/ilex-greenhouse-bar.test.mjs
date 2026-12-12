@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ILEX_ARK as C, ILEX_VAULT_IDS, freshIlexArk, normalizeIlexArk } from '../src/data/ilexArk.js';
 import { projectIlexGreenhouse, ilexGreenhouseReply } from '../src/data/ilexGreenhouse.js';
 import { generateContacts, getChoices, buildReply } from '../src/ui/station/barContacts.js';
-import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring, createDomainMirroringProfile } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring, createDomainMirroringProfile } from '../src/sim/runtime/simReadModel.js';
 import { createSimulation } from '../src/core/sim.js';
 import { economy } from '../src/systems/economy.js';
 

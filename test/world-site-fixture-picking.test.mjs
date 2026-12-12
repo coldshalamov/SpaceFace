@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { installWorldSitePresentation } from '../src/render/worldSitePresentation.js';
 import { createWorldObjectPicker } from '../src/render/worldObjectPicking.js';
 import { entityIsJournaled, collectJournalPresentationEntities } from '../src/world/presentationSources.js';
-import { createReadModel, applySpawnInfos, applyDestroyIds } from '../scripts/lib/simReadModel.mjs';
+import { createReadModel, applySpawnInfos, applyDestroyIds } from '../src/sim/runtime/simReadModel.js';
 
 const siteId = 'world_site_ceres_second_measure', componentId = 'long_plate_clamp';
 function component(id = 2, generation = 1) {

@@ -7,7 +7,7 @@ import { queryStepRadius } from '../src/core/spatialQuery.js';
 import { sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
 import { fieldBodyProfile } from '../src/core/fields/fieldReadModel.js';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
-import { loadScenarioContract } from '../scripts/lib/simScenarioDriver.mjs';
+import { loadScenarioContract } from '../src/sim/runtime/simScenarioDriver.js';
 
 test('the step grid returns the old radius membership in body id order', () => {
   const sim = createSimulation({ systems: [] });

@@ -9,7 +9,7 @@ import {towlineTable} from '../src/systems/towlineTable.js';
 import {setPromptDeck} from '../src/ui/promptDeck.js';
 import {SYSTEM_CAPABILITIES} from '../src/runtime/authoritativeSystemManifest.js';
 import {MAIN_TO_SIM_BUS_EVENTS} from '../src/core/mainToSimEventSurface.js';
-import {projectBridgeEvent} from '../scripts/lib/simEventBridge.mjs';
+import {projectBridgeEvent} from '../src/sim/runtime/simEventBridge.js';
 import {freshLastShiftRecord,lastShiftReport} from '../src/data/lastShift.js';
 const row={revision:1,clueIds:['fairlead'],text:lastShiftReport(['fairlead']),canArchive:true,canReturnRecorder:false};
 function fixture(){const bus=createBus(),prompt={...lastShiftPrompt},events=[];let spec;setPromptDeck({offerDecision(s){spec=s;return true;},resolveDecision(){return true;}});prompt.init({bus});for(const type of ['lastShift:archive','lastShift:returnRecorder'])bus.on(type,p=>events.push({type,p}));prompt.offer(row);return {bus,prompt,events,get spec(){return spec;},close(){prompt.destroy();setPromptDeck(null);}};}

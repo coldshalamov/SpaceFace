@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createBus } from '../src/core/eventBus.js';
 import { audio } from '../src/audio/audioSystem.js';
 import { mines } from '../src/systems/mines.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 
 import {
   MINE_ARMED_ADMIT_TICKS,

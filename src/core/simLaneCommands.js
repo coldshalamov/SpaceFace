@@ -8,7 +8,7 @@
 //     mirror brings it back. sink(descriptor) is installed by the host transport, which owns
 //     correlation (rpc promises, spawn acks).
 //
-// The command ring (scripts/lib/simCommandChannel.mjs) imports the shared appliers + the
+// The command ring (src/sim/runtime/simCommandChannel.js) imports the shared appliers + the
 // settings allowlist from here — one source of truth for "which writes are legal".
 
 import { bindSelection } from '../combat/targetIdentity.js';
@@ -231,6 +231,27 @@ export function lanePromote(p) {
 // transport resolves it from the tick reply's rpcAcks). Without a sink a locally
 // registered handler runs (SIM_LANE=main keeps its own sim).
 // ---------------------------------------------------------------------------
+// Diagnostics share the RPC contract on both transports. Normal play never
+// loads the collector. A deferred import cannot attach to an already closed host.
+export function createLaneImpulseObserver(access) {
+  let observer, closed = false;
+  return {
+    async rpc(args) {
+      if (!observer) {
+        const { createPlayerTruthImpulseObserver } = await import('../testing/playerTruth/impulseObserver.js');
+        if (closed) throw new Error('Simulation host closed');
+        observer ||= createPlayerTruthImpulseObserver(access);
+      }
+      return observer.rpc(args);
+    },
+    dispose() {
+      closed = true;
+      observer?.dispose();
+      observer = null;
+    },
+  };
+}
+
 const _rpcHandlers = new Map();
 export function registerLaneRpcHandler(op, fn) {
   _rpcHandlers.set(op, fn);

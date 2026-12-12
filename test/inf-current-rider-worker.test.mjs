@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Worker } from 'node:worker_threads';
 import * as THREE from 'three';
-import { createReadModel, applySpawnInfos, applyEntityVitals } from '../scripts/lib/simReadModel.mjs';
+import { createReadModel, applySpawnInfos, applyEntityVitals } from '../src/sim/runtime/simReadModel.js';
 import { createLawArenaDressing } from '../src/render/lawArenaDressing.js';
 
 // Run the production worker host across a real thread; no game boot or graphics context.

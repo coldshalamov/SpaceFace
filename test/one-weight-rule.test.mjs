@@ -45,7 +45,7 @@ test('the tutorial raider is exempt like the lesson rock — the tag and the sna
     'a raider-shaped body without the raid tag still reads TOO HEAVY');
 });
 
-import { DOMAIN_EXPAND, DOMAIN_MIRROR_KEYS } from '../scripts/lib/simReadModel.mjs';
+import { DOMAIN_EXPAND, DOMAIN_MIRROR_KEYS } from '../src/sim/runtime/simReadModel.js';
 test('the release-window state reaches the main thread on the hot cadence (worker lane throw cue)', () => {
   assert.ok(DOMAIN_MIRROR_KEYS.includes('massline2'), 'massline2 is mirrored');
   assert.ok(DOMAIN_EXPAND.massline2 >= 2, 'massline2.throw splits into its own small leaf, signed every pass');

@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { rehearseSimWorkload } from '../scripts/lib/simRehearsal.mjs';
+import { rehearseSimWorkload } from '../src/sim/runtime/simRehearsal.js';
 
 const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url)));
 

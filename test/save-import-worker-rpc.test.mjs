@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { installRealmFs } from '../scripts/lib/simRealm.mjs';
+import { installRealmFs } from '../src/sim/runtime/simRealm.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 
 test('a compressed production save import settles before its worker reply is cloned', async () => {

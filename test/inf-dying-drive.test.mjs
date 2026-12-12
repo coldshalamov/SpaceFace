@@ -20,7 +20,7 @@ import { PlasmaStreamSystem } from '../src/render/thruster/systems/plasmaStream.
 import { KESTREL_MAIN_PLUME_RECIPE } from '../src/render/thruster/recipes/kestrelRecipes.js';
 import * as THREE from 'three';
 import { entityVitalsOf } from '../scripts/lib/simWorkerHost.mjs';
-import { createReadModel, applySpawnInfos, applyEntityVitals } from '../scripts/lib/simReadModel.mjs';
+import { createReadModel, applySpawnInfos, applyEntityVitals } from '../src/sim/runtime/simReadModel.js';
 import { vfx } from '../src/render/vfx.js';
 
 test('an intact or unknown hull reads intact — the drive keeps its maneuver heat', () => {

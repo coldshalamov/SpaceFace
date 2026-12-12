@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { entityVitalsOf } from '../scripts/lib/simWorkerHost.mjs';
-import { createReadModel, applySpawnInfos, applyEntityVitals } from '../scripts/lib/simReadModel.mjs';
+import { createReadModel, applySpawnInfos, applyEntityVitals } from '../src/sim/runtime/simReadModel.js';
 
 test('worker resource vitals reach the canonical HUD entity on spawn and later drains', () => {
   const live = { hull:100, hullMax:100, cap:80, capMax:80, boost:{energy:12,max:12} };

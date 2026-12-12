@@ -4,7 +4,7 @@ import vm from 'node:vm';
 
 import {
   canonicalSignature,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 import { canonicalSignatureAgainst } from '../scripts/lib/domainSignatureStream.mjs';
 
 const SIG_OPAQUE = '@@opaque';

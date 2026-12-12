@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';

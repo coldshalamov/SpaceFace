@@ -96,8 +96,8 @@ async function loadHarness() {
   const pilot = await import('../../src/testing/bots/pilotBot.js');
   const snap = await import('../../src/core/simSnapshot.js');
   const evt = await import('../../src/core/eventTrace.js');
-  const drv = await import('../lib/simScenarioDriver.mjs');
-  const lib = await import('../lib/simRealm.mjs');
+  const drv = await import('../../src/sim/runtime/simScenarioDriver.js');
+  const lib = await import('../../src/sim/runtime/simRealm.js');
   const { readFileSync: rf } = await import('node:fs');
   lib.installRealmFs({ readFileSync: rf, resolve });
   return { harness, pilot, snap, evt, drv };

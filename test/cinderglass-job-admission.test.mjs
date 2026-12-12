@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createReadModel, applySpawnInfos } from '../scripts/lib/simReadModel.mjs';
+import { createReadModel, applySpawnInfos } from '../src/sim/runtime/simReadModel.js';
 import { createBus } from '../src/core/eventBus.js';
 import { initCampaignSidecar } from '../src/story/campaign47a/campaignTransitions.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';

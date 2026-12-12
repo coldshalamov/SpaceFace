@@ -16,7 +16,7 @@ import { createRunState, runXpForLevel } from '../src/core/runState.js';
 import { MAIN_TO_SIM_BUS_EVENTS } from '../src/core/mainToSimEventSurface.js';
 // The worker lane's read model — the canonical mirror src/core/simLaneMain.js applies on the
 // main side. Proven at the differ level, like test/domain-differ-node-lifecycle.test.mjs.
-import * as simReadModel from '../scripts/lib/simReadModel.mjs';
+import * as simReadModel from '../src/sim/runtime/simReadModel.js';
 import { PILOT_LIVE_NODE_IDS, withPilotLiveNodesForTest } from '../src/data/pilotLive.js';
 import { PILOT_EVOLUTIONS, PILOT_NODES, eligiblePilotCards, getPilotCard, pilotPoints } from '../src/data/pilotTree.js';
 import { runSession } from '../src/systems/runSession.js';
@@ -242,7 +242,7 @@ test('the forward set contains both pilot intents', () => {
 });
 
 test('state.run.pilot reaches the main side through the worker-lane domain mirror', () => {
-  // `run` is a mirrored domain root (scripts/lib/simReadModel.mjs DOMAIN_MIRROR_KEYS); the differ
+  // `run` is a mirrored domain root (src/sim/runtime/simReadModel.js DOMAIN_MIRROR_KEYS); the differ
   // expands run.pilot and signs its leaves like any other run container — the same route the
   // draft's run offers already ride, so the breath's hand (offer, banked, nodes, points) crosses
   // with no mirror change. Proven here at the differ level, the harness

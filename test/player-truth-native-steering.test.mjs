@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { fightBeat, readTarget } from '../scripts/player-truth/driver.mjs';
 import { publishRadarHostileCourse } from '../src/ui/radar.js';
 import { applyWorldObjectSelection } from '../src/ui/worldObjectInteraction.js';

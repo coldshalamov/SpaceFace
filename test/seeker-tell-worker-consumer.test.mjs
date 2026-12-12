@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { createSimHost, collectEntityVitals } from '../scripts/lib/simWorkerHost.mjs';
 import { createReadModel, applySpawnInfos, applyEntityVitals, applyDestroyIds, applyFacadePose }
-  from '../scripts/lib/simReadModel.mjs';
+  from '../src/sim/runtime/simReadModel.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { WEAPONS } from '../src/data/weapons.js';

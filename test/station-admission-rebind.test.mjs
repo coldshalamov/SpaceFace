@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
-import { createReadModel, applySpawnInfos } from '../scripts/lib/simReadModel.mjs';
+import { createReadModel, applySpawnInfos } from '../src/sim/runtime/simReadModel.js';
 import { PRESENTATION_ADMISSION, presentationAllowsPlayerFacingAction } from '../src/core/presentationAdmission.js';
 import { presentationStatusWord } from '../src/data/entityInteractionProfiles.js';
 import { bindAuthoredPartsRuntime, buildAuthoredStationArchetype, commitAuthoredPlaceBoundary } from '../src/render/partsLibrary.js';

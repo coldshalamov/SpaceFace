@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { applyDomainPathUpdate, createDomainDiffer } from '../scripts/lib/simReadModel.mjs';
+import { applyDomainPathUpdate, createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';

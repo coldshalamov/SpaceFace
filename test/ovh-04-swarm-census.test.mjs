@@ -8,7 +8,7 @@ import { HAZARD_TOTEM_OWNER } from '../src/systems/hazardTotems.js';
 import { ARENA_ROOM_OWNER } from '../src/systems/survivalArena.js';
 import { crucibleSetupFor, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
 import { threatCensus } from '../src/ui/survivalHud.js';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 
 const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url)));

@@ -13,7 +13,7 @@ import { resolveSimLaneFlags, createSimLaneRuntime } from './core/simLaneMain.js
 import {
   collectSimInitStorageKeys, startSimWorker,
 } from './runtime/simWorkerChannel.js';
-import { createDomainMirroringProfile } from '../scripts/lib/simReadModel.mjs';
+import { createDomainMirroringProfile } from './sim/runtime/simReadModel.js';
 import { RACING_RECORD_STORAGE_KEY } from './systems/racingSteer.js';
 import { RACING_GHOST_STORAGE_KEY } from './systems/racingGhosts.js';
 import { startLoop } from './core/loop.js';

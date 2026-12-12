@@ -3,7 +3,7 @@ import test from 'node:test';
 import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
 import { wireSaveFeedback } from '../src/ui/uiRoot.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
-import { installLaneStorage, settleLaneStorageCheck, stageLaneStorage } from '../scripts/lib/simRealm.mjs';
+import { installLaneStorage, settleLaneStorageCheck, stageLaneStorage } from '../src/sim/runtime/simRealm.js';
 
 test('rejected final commit keeps one actionable warning until a real manual retry lands', async t => {
   const { state, sim, save } = checkpointFlight(t);

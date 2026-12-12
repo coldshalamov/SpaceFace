@@ -16,7 +16,7 @@ import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { LEAN_DURABLE_KIND } from '../src/core/simGameplayFactChannel.js';
 import { createLeanTransport, LEAN_FRAME_BUDGET_MS } from '../src/core/leanTransport.js';
 import { SimEventRingConsumer } from '../src/core/simEventRing.js';
-import { applyFacadeHotFields } from '../scripts/lib/simReadModel.mjs';
+import { applyFacadeHotFields } from '../src/sim/runtime/simReadModel.js';
 
 const SCENARIO = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
 const WORKER = new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url);

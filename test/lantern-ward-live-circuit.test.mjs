@@ -8,7 +8,7 @@ import { restoreLanternWard, serializeLanternWard, stepLanternWard, lanternWardS
 import { lanternWardWorkGuidance } from '../src/data/lanternWardGuidance.js';
 import { lanternWardDialogueFacts } from '../src/data/lanternWardHail.js';
 import { selectLanternWardDialogue } from '../src/missions/lanternWardStory.js';
-import { projectLanternWard } from '../scripts/lib/npcJobsMirror.mjs';
+import { projectLanternWard } from '../src/sim/runtime/npcJobsMirror.js';
 
 // Restored historical service is fixture input, not a newly performed service. This
 // checks that missing live hardware cannot borrow that history as current success.

@@ -10,7 +10,7 @@ import {
   applyDomainPathUpdate,
   configureDomainMirroring,
   createDomainDiffer,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 
 function makeTransport(state) {
   configureDomainMirroring({});

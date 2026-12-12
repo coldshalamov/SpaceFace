@@ -10,7 +10,7 @@ import { economy } from '../src/systems/economy.js';
 import { missions } from '../src/systems/missions.js';
 import { economyContracts } from '../src/systems/economyContracts.js';
 import { masslineTelemetry } from '../src/systems/masslineTelemetry.js';
-import { configureDomainMirroring, createDomainMirroringProfile, createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { configureDomainMirroring, createDomainMirroringProfile, createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 import { factionPresenceServiceRows, yardJobReadout, serviceQuote } from '../src/ui/station/serviceQuotes.js';
 import { departureReadinessChips } from '../src/ui/station/stationDepartureModel.js';
 import { kesslerWeightSlipChoice, kesslerWeightSlipReply } from '../src/ui/station/massSlipConversation.js';

@@ -314,7 +314,7 @@ test('production host accepts scalar hail choice and ignores a forged frontend q
  // world-entry route. All hail/choice traffic crosses the production command channel.
  const {readFileSync}=await import('node:fs');
  const base=new URL('../',import.meta.url).href;
-const [{createSimHost},{ANVIL_ORCHARD,createOrchardRecord},{ORCHARD_GEOMETRY:G,orchardFrameBodySpec},{createOrchardMotorState},{makeShipEntitySpec},{applyFrameOrigin,snapFrameOrigin},{SIM_COMMAND_TYPES}]=await Promise.all(['scripts/lib/simWorkerHost.mjs','src/data/anvilOrchard.js','src/data/anvilOrchardBody.js','src/core/anvilOrchardNative.js','src/systems/ships.js','src/core/coordinates.js','scripts/lib/simCommandChannel.mjs'].map(p=>import(base+p)));
+const [{createSimHost},{ANVIL_ORCHARD,createOrchardRecord},{ORCHARD_GEOMETRY:G,orchardFrameBodySpec},{createOrchardMotorState},{makeShipEntitySpec},{applyFrameOrigin,snapFrameOrigin},{SIM_COMMAND_TYPES}]=await Promise.all(['scripts/lib/simWorkerHost.mjs','src/data/anvilOrchard.js','src/data/anvilOrchardBody.js','src/core/anvilOrchardNative.js','src/systems/ships.js','src/core/coordinates.js','src/sim/runtime/simCommandChannel.js'].map(p=>import(base+p)));
 const lane=createSimHost();try{
 const init=await lane.init({profile:'production',bridgeAll:true,seed:424214,scenarioContract:JSON.parse(readFileSync(new URL('src/data/scenarios/47a.scenario.json',base)))});const {state,sim,registry}=lane.host;
 state.mode='flight';state.ui.screenStack=[];state.ui.docked=false;state.world.currentSectorId=ANVIL_ORCHARD.sectorId;state.sites.anvilOrchard=createOrchardRecord(0);

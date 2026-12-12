@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { installRealmFs } from '../scripts/lib/simRealm.mjs';
+import { installRealmFs } from '../src/sim/runtime/simRealm.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';

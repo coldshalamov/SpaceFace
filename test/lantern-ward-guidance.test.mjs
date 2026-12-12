@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../src/sim/runtime/simReadModel.js';
 import { lanternWardDialogueFacts, lanternWardHailOffer, lanternWardHailResponse, LANTERN_WARD_REPAIR_ACTION } from '../src/data/lanternWardHail.js';
 import { selectLanternWardDialogue } from '../src/missions/lanternWardStory.js';
 import { LANTERN_WARD_ID, LANTERN_WARD_SECTOR } from '../src/data/lanternWardLayout.js';

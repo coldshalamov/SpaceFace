@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { pallasSeamNativeFixture } from './fixtures/pallas-seam-native.mjs';
 import { PALLAS_SEAM as C } from '../src/data/pallasSeamWork.js';
 import { createTargetPanel } from '../src/ui/targetPanel.js';
-import { createDomainDiffer, createReadModel, applyDomainPathUpdate, applySpawnInfos, applyEntityVitals, canonicalClone, DOMAIN_MIRROR_KEYS } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, createReadModel, applyDomainPathUpdate, applySpawnInfos, applyEntityVitals, canonicalClone, DOMAIN_MIRROR_KEYS } from '../src/sim/runtime/simReadModel.js';
 import { collectEntityVitals, entityVitalsOf } from '../scripts/lib/simWorkerHost.mjs';
-import { projectNpcJobsById } from '../scripts/lib/npcJobsMirror.mjs';
+import { projectNpcJobsById } from '../src/sim/runtime/npcJobsMirror.js';
 
 class NodeStub {
  constructor(){this.style={};this.dataset={};this.children=new Map();this.textContent='';this.classList={toggle(){}};}

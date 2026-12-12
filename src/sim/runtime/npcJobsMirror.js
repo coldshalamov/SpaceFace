@@ -6,8 +6,8 @@
 // Keep this projector deliberately explicit.  A generic key-drop rule would make it too easy for
 // a new reader to start depending on an authoritative field without updating the wire contract.
 
-import { LANTERN_WARD_ID } from '../../src/data/lanternWardLayout.js';
-import { isLanternWardHardwareEntity, LANTERN_WARD_RECORD_IDS } from '../../src/data/lanternWardHardware.js';
+import { LANTERN_WARD_ID } from '../../data/lanternWardLayout.js';
+import { isLanternWardHardwareEntity, LANTERN_WARD_RECORD_IDS } from '../../data/lanternWardHardware.js';
 
 // These scalars describe the work already performed in the simulation. They never carry a
 // clamp receipt, native body, cargo quantity, or job writer across the presentation boundary.

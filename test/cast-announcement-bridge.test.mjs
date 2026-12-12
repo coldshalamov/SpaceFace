@@ -15,7 +15,7 @@ import { buildCastAnnouncementModel } from '../src/ui/survivalHud.js';
 import {
   projectBridgeEvent,
   flattenEventPayload,
-} from '../scripts/lib/simEventBridge.mjs';
+} from '../src/sim/runtime/simEventBridge.js';
 
 // Exactly the emit at src/systems/survivalWave.js:455 — same fields, same nesting.
 function castAnnouncedPayload(wave) {

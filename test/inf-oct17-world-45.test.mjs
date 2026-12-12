@@ -7,7 +7,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { zoneAt } from '../src/data/sectorZones.js';
 import { barkDirector } from '../src/systems/barkDirector.js';
 import { HELIOS_MEMORIAL_TOURIST, traffic as trafficBase } from '../src/systems/traffic.js';
-import { createReadModel, applySpawnInfos, applyEntityVitals } from '../scripts/lib/simReadModel.mjs';
+import { createReadModel, applySpawnInfos, applyEntityVitals } from '../src/sim/runtime/simReadModel.js';
 import { entityVitalsOf } from '../scripts/lib/simWorkerHost.mjs';
 
 const SEED = 4242;

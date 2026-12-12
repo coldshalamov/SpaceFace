@@ -114,7 +114,7 @@ test('ordinary Ceres chart exposes one selectable apron before admission, referr
 });
 
 test('existing worker domain carries the rescue record for station aftercare, then clears it on a new game',async()=>{
- const {createDomainDiffer,applyDomainPathUpdate}=await import('../scripts/lib/simReadModel.mjs');
+ const {createDomainDiffer,applyDomainPathUpdate}=await import('../src/sim/runtime/simReadModel.js');
  const state={npcJobs:{byId:{},ceresNinthMouth:{version:1,storyId:CUT.id,objects:{barge:{lost:false}},rescue:null}}};
  const differ=createDomainDiffer(),domains=new Map();
  for(const u of differ.diff(state,1).updates)applyDomainPathUpdate(domains,u);

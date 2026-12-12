@@ -33,7 +33,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createRunState } from '../src/core/runState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
-import { createDomainDiffer } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
 import { beginBootWork } from '../src/core/bootWork.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { createSwarmFloorDirector } from '../src/systems/swarmFloor.js';

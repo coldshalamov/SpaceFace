@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { launchSwarmDoor } from '../src/ui/crucibleLaunch.js';
 import { readPilotHand } from '../src/ui/pilotCards.js';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 
 test('the default Swarm run deals and equips the Tumbler at the round-four break', async () => {

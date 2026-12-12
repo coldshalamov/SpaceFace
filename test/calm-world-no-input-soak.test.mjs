@@ -14,7 +14,7 @@ const DT = 1 / 60;
 async function idleSoak({ swarm }) {
   process.env.SPACEFACE_PLAYER_STORE_DIR = '';
   const harness = await import('../src/testing/bots/harness.js');
-  const lib = await import('../scripts/lib/simRealm.mjs');
+  const lib = await import('../src/sim/runtime/simRealm.js');
   lib.installRealmFs({ readFileSync, resolve });
   const config = swarm ? harness.swarmLaunchConfig({ seed: 73311, wave: 1 }) : null;
   const rt = await harness.bootHeadlessGame({ seed: 73311, swarm, config });

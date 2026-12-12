@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createGameState } from '../src/core/gameState.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
-import { applyDomainPathUpdate, createDomainMirroringProfile } from '../scripts/lib/simReadModel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
+import { applyDomainPathUpdate, createDomainMirroringProfile } from '../src/sim/runtime/simReadModel.js';
 import { consumeStationTradeReceipt, tradeClearedReceipt, TRADE_EXPECTATION_KEY } from '../src/ui/station/tradeReceipt.js';
 import { addCargo } from '../src/systems/cargo.js';
 

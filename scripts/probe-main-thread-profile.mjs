@@ -113,7 +113,7 @@ const baselineSourceOverlay = baselineSourceManifestPath
 const profileSourcePaths = [
   'index.html',
   ...await listSrcJsSourcePaths(ROOT),
-  'scripts/lib/simWorkerHost.mjs', 'scripts/lib/simReadModel.mjs',
+  'scripts/lib/simWorkerHost.mjs', 'src/sim/runtime/simReadModel.js',
 ];
 async function digestServedSourcePaths() {
   if (!baselineSourceOverlay) {

@@ -22,7 +22,7 @@ import { ilexArkPrompt } from '../src/ui/ilexArkPrompt.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
 import * as THREE from 'three';
 import { collectEntityVitals } from '../src/runtime/laneSimulationService.js';
-import { applyEntityVitals, createReadModel } from '../scripts/lib/simReadModel.mjs';
+import { applyEntityVitals, createReadModel } from '../src/sim/runtime/simReadModel.js';
 import { createIlexArkVisualDriver, ILEX_VAULT_NODES } from '../src/render/ilexArkVisuals.js';
 
 let previous;test.before(()=>{previous=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);});test.after(()=>restoreFeatureMaps(previous));

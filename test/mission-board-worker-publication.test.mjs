@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
-import { createSimCommandRing } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing } from '../src/sim/runtime/simCommandChannel.js';
 import {
   applyDomainPathUpdate, configureDomainMirroring, createDomainDiffer,
   DOMAIN_COLD_BYTES, DOMAIN_COLD_TICKS,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 import { createSimTestHost } from '../src/testing/simTestHost.js';
 
 test('the handoff seed requires the actual posting verdict and never fabricates a facade row', async () => {

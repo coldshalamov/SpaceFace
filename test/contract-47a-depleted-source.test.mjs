@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 import { createGameState } from '../src/core/gameState.js';
 import { missions } from '../src/systems/missions.js';
 

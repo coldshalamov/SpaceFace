@@ -263,7 +263,7 @@ test('the worker rehearses on prepare before init, and init skips the second reh
         return { ...loaded, source: source.replace(anchor,
           'try { resetCrucibleRuntime(); } catch (_) { /* nothing to reset */ }\n  globalThis.__sfRehearsalDone++;\n  return rehearsalReceipt;') };
       }
-      if (moduleUrl.endsWith('simRehearsal.mjs')) {
+      if (moduleUrl.endsWith('simRehearsal.js')) {
         const source = Buffer.from(loaded.source).toString();
         const anchor = 'export async function rehearseSimWorkload(createSimHost, { scenarioContract = null, steps = 360, budgetMs = 6000 } = {}) {';
         assert.ok(source.includes(anchor), 'the rehearsal entry exists');

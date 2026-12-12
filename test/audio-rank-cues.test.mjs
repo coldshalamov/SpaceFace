@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { audio, AUDIO_RECIPE_BY_ID } from '../src/audio/audioSystem.js';
 import { combatVerbRecipe, verbCueCoverage } from '../src/audio/combatVerbCues.js';
 import { playRecipe } from '../src/audio/synth.js';

@@ -45,7 +45,7 @@ import {
   SAB_REPLY_FREE_INDEX,
   SAB_REPLY_SEQ_INDEX,
   SAB_STRUCTURED_CODEC,
-} from '../scripts/lib/simSabEnvelope.mjs';
+} from '../src/sim/runtime/simSabEnvelope.js';
 
 // Execute the production browser adapter and main transport with a deterministic scheduler.
 // Only the authoritative host is replaced: these checks isolate transport pressure from physics

@@ -2,7 +2,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { BEATS } from '../src/systems/onboarding.js';
 import { contactHailAvailability, createContactHailOffer, createContactHailResponse } from '../src/data/contactHail.js';
 import { hailFallbackAvailability } from '../src/ui/hailTarget.js';

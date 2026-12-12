@@ -136,7 +136,7 @@ test('unowned, remote, restored-in-progress and unmeasured tows cannot produce t
 // document fixture, not browser geometry, pixels or a rendered-play assertion.
 import { createComms } from '../src/ui/comms.js';
 import { createToasts } from '../src/ui/toasts.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 function makeNode(tagName = 'div') {
   const node = {
     tagName: String(tagName).toUpperCase(),

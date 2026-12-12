@@ -110,7 +110,7 @@ test('real voice floor delays courtesy behind danger and drops it after clearanc
 test('actual worker vitals stop both cutting render paths but keep the work lamp, including reduced motion', async () => {
   const { createNpcJobSignatureMethods } = await import('../src/render/vfx/npcJobSignatureMethods.js');
   const { resolveNpcJobSignature, createNpcJobSignatureFrameScratch, writeNpcJobSignatureFrame } = await import('../src/render/npcJobSignatureVfx.js');
-  const { createReadModel, applySpawnInfos, applyEntityVitals, canonicalClone } = await import('../scripts/lib/simReadModel.mjs');
+  const { createReadModel, applySpawnInfos, applyEntityVitals, canonicalClone } = await import('../src/sim/runtime/simReadModel.js');
   const { collectEntityVitals, entityVitalsOf } = await import('../scripts/lib/simWorkerHost.mjs');
   for (const reduced of [false, true]) {
     const f = fixture(); try {
@@ -156,7 +156,7 @@ test('actual worker vitals stop both cutting render paths but keep the work lamp
 });
 
 test('Helios cutting-only vitals fold independently, reject stale lives/jobs and explicitly clear unknown state', async () => {
-  const { createReadModel, applySpawnInfos, applyEntityVitals } = await import('../scripts/lib/simReadModel.mjs');
+  const { createReadModel, applySpawnInfos, applyEntityVitals } = await import('../src/sim/runtime/simReadModel.js');
   const { collectEntityVitals, entityVitalsOf } = await import('../scripts/lib/simWorkerHost.mjs');
   const f = fixture(); try {
     f.tick(); const model = createReadModel(), e = f.worker;
@@ -255,7 +255,7 @@ test('native Hitch flies across the actual cutting segment, pauses the original 
 
 
 test('a previously spawned traffic hull receives its late Helios job only through matching life and record', async () => {
-  const { createReadModel, applySpawnInfos, applyEntityVitals, canonicalClone } = await import('../scripts/lib/simReadModel.mjs');
+  const { createReadModel, applySpawnInfos, applyEntityVitals, canonicalClone } = await import('../src/sim/runtime/simReadModel.js');
   const { collectEntityVitals, entityVitalsOf } = await import('../scripts/lib/simWorkerHost.mjs');
   const e = {id:700, type:'ship', team:2, alive:true, occupantGeneration:1,
     data:{worldRecordId:'late-cutter'}};

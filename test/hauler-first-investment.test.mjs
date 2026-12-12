@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { applyDomainPathUpdate, createDomainMirroringProfile } from '../scripts/lib/simReadModel.mjs';
+import { applyDomainPathUpdate, createDomainMirroringProfile } from '../src/sim/runtime/simReadModel.js';
 import { createGameState } from '../src/core/gameState.js';
 import { runBootstrapScene } from '../src/core/newGameBoot.js';
 import { getCareerOfferViewReadOnly } from '../src/careers/origins/careerOrigins.js';

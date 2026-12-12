@@ -4,7 +4,7 @@ import {createSimulation} from '../src/core/sim.js';
 import {combat} from '../src/systems/combat.js';import {spawnBudget} from '../src/systems/spawnBudget.js';import {encounterDirector} from '../src/systems/encounterDirector.js';import {aiPorts} from '../src/systems/aiPorts.js';import {physics} from '../src/core/physics.js';
 import {runtime} from '../src/data/encounters/358-the-press-camp.js';
 import {createPresentationJournal} from '../src/core/presentationJournal.js';
-import {createSimHost} from '../scripts/lib/simWorkerHost.mjs';import {createReadModel,applySpawnInfos} from '../scripts/lib/simReadModel.mjs';
+import {createSimHost} from '../scripts/lib/simWorkerHost.mjs';import {createReadModel,applySpawnInfos} from '../src/sim/runtime/simReadModel.js';
 import {createVisualFactory} from '../src/render/visualFactory.js';import {installVisualOverrides} from '../src/render/visualOverrides.js';import {resolvePlaceFileForEntity} from '../src/render/partsLibrary.js';import {modelTruthPlaceDrawScale} from '../src/data/modelTruth.js';
 function setup(stripBinding = false) {
   const sim = createSimulation({

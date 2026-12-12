@@ -16,7 +16,7 @@ import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 import { SHIPS } from '../src/data/ships.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { createSimHost } from './lib/simWorkerHost.mjs';
-import { createSimCommandRing, pushLaneCommand } from './lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { createBus } from '../src/core/eventBus.js';
 import { buildSlotList, fittingsFromDefaultModules, getDerivedStats } from '../src/systems/ships.js';
 import {

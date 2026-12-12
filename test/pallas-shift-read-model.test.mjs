@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { pallasSeamNativeFixture } from './fixtures/pallas-seam-native.mjs';
 import { PALLAS_SHIFT as C, pallasShiftActor, pallasShiftStatus } from '../src/data/pallasWorkShift.js';
 import { livingWorkStatusText, createContactHailResponse } from '../src/data/contactHail.js';
-import { createDomainDiffer, applyDomainPathUpdate, createReadModel, applySpawnInfos, canonicalClone, DOMAIN_MIRROR_KEYS } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate, createReadModel, applySpawnInfos, canonicalClone, DOMAIN_MIRROR_KEYS } from '../src/sim/runtime/simReadModel.js';
 
 // Actual production domain serializer and receiver, including the job allowlist. Entity SPAWN
 // input uses entityInfoBlock's documented v2 canonical data/vitals shape; no native authority

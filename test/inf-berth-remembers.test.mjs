@@ -5,7 +5,7 @@ import { economy } from '../src/systems/economy.js';
 import { world } from '../src/systems/world.js';
 import { save } from '../src/save/saveSystem.js';
 import { berthVisitLine, quietBerthLine } from '../src/ui/dockArrival.js';
-import { createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 
 function boot(t) {
   const sim = createSimulation({ seed: 42, systems: [economy, world, save] });

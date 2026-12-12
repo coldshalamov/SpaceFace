@@ -48,15 +48,15 @@
 //
 // Pure module: no argv reads, no self-execute, no process-global mutation.
 
-import { applyInput, applyTapeCommands } from './simScenarioDriver.mjs';
-import { applyRemoteTimeEffectsSnapshot } from '../../src/core/timeEffects.js';
+import { applyInput, applyTapeCommands } from './simScenarioDriver.js';
+import { applyRemoteTimeEffectsSnapshot } from '../../core/timeEffects.js';
 import {
   applyLaneCameraFrame,
   applyLaneInputWrites,
   applyLaneMode,
   applyLaneNav,
   applyLaneSetting,
-} from '../../src/core/simLaneCommands.js';
+} from '../../core/simLaneCommands.js';
 
 export const SIM_COMMAND_TYPES = Object.freeze({
   INPUT: 'input',

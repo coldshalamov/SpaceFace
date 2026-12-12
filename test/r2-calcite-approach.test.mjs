@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createReadModel, applySpawnInfos, applyAuxUpserts, applyAuxRemovals } from '../scripts/lib/simReadModel.mjs';
+import { createReadModel, applySpawnInfos, applyAuxUpserts, applyAuxRemovals } from '../src/sim/runtime/simReadModel.js';
 import { ALIEN_SITES } from '../src/data/alienEcology.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 import { addEnvironmentHeat, queueEnvironmentImpact } from '../src/systems/environmentMaterials.js';

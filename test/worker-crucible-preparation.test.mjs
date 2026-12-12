@@ -18,7 +18,7 @@ import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { ARENA_ROOM_OWNER } from '../src/systems/survivalArena.js';
 import { SWARM_BREATH_TICKS } from '../src/data/swarmMode.js';
 import { SURVIVAL_WAVE_INTRO_TICKS } from '../src/systems/survivalRun.js';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { mountScreen } from './helpers/fake-dom.mjs';
 
 function bootCommands(id, opts, ring = createSimCommandRing()) {

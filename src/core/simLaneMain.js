@@ -48,11 +48,11 @@ import {
   configureDomainMirroring,
   createDomainMirroringProfile,
   DOMAIN_MIRROR_KEYS,
-} from '../../scripts/lib/simReadModel.mjs';
+} from '../sim/runtime/simReadModel.js';
 import {
   createSimCommandRing,
   pushLaneCommand,
-} from '../../scripts/lib/simCommandChannel.mjs';
+} from '../sim/runtime/simCommandChannel.js';
 import { createInputCommandSnapshotQueue } from './inputCommandSnapshot.js';
 import { readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration } from './timeEffects.js';
 import { createSimLaneJournal } from './simLaneJournal.js';
@@ -66,7 +66,7 @@ import {
 import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible,
   worldHoldPlateWillClearOnSubmit } from '../render/focusPausePlate.js';
 const WORLD_HOLD_PLATE_MS = 200;
-import { flattenEventPayload, resolveEventEntityRef } from '../../scripts/lib/simEventBridge.mjs';
+import { flattenEventPayload, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSimEventSurface.js';
 import {
   buildSimInitParts, buildSimInitPayload, collectSimInitStorageKeys, createBrowserChannel,

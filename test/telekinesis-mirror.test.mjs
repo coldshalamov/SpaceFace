@@ -3,7 +3,7 @@
 // when the sim ticks about twice a wall second. (The overlay lives in src/render/telekinesisVfx.js.)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 
 test('the worker mirror carries the cast phase, boxes, drag and last cast to the main thread', () => {
   const state = { player: { credits: 5, telekinesis: { phase: 'idle', boxes: [], level: 1, readyAt: 0, aimUntil: 0, vectorFrom: null, lastCast: null } } };

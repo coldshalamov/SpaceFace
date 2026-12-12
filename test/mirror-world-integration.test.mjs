@@ -4,7 +4,7 @@ import test from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { applyDomainPathUpdate, applySpawnInfos, createDomainMirroringProfile } from '../scripts/lib/simReadModel.mjs';
+import { applyDomainPathUpdate, applySpawnInfos, createDomainMirroringProfile } from '../src/sim/runtime/simReadModel.js';
 import { PLANET_SITE } from '../src/data/planets.js';
 import { planetHud } from '../src/ui/planetHud.js';
 import { resolveRigTarget } from '../src/systems/powerVerbs.js';

@@ -30,7 +30,7 @@ const OUT = resolve(ROOT, String(argv.out || '.devshots/runtime-engine-compariso
 const MAX_SECONDS = Number(argv['max-seconds'] || 0);
 
 const { createSimHost } = await import('../lib/simWorkerHost.mjs');
-const { createSimCommandRing, pushLaneCommand } = await import('../lib/simCommandChannel.mjs');
+const { createSimCommandRing, pushLaneCommand } = await import('../../src/sim/runtime/simCommandChannel.js');
 const { createBus } = await import('../../src/core/eventBus.js');
 const { SWARM_RULESET } = await import('../../src/data/swarmMode.js');
 const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } = await import('../../src/ui/crucibleLaunch.js');

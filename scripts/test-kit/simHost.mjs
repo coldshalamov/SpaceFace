@@ -1,9 +1,9 @@
 // Shared production simulation host for regression tools. The host owns boot, explicit-step
 // directives, save reload, hashing and teardown; callers drive input through the live input system.
 import { createSimHost } from '../lib/simWorkerHost.mjs';
-import { createSimCommandRing, pushLaneCommand } from '../lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../../src/sim/runtime/simCommandChannel.js';
 import { snapshotSimState } from '../../src/core/simSnapshot.js';
-import { installRealmFs } from '../lib/simRealm.mjs';
+import { installRealmFs } from '../../src/sim/runtime/simRealm.js';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,7 +68,7 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
     envelope = envelope || saveSys.serialize(source);
     const ok = saveSys.loadEnvelope(envelope, source);
     if (ok) {
-      const { preparePhysicsBackend } = await import('../lib/simScenarioDriver.mjs');
+      const { preparePhysicsBackend } = await import('../../src/sim/runtime/simScenarioDriver.js');
       await preparePhysicsBackend(h.registry, h.state, 'rapier-dynamic', {
         reset: true,
         sg02Snapshot: envelope.data && envelope.data.physics,
@@ -82,7 +82,7 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
   };
 
   h.hash = async () => {
-    const { hashSnapshot } = await import('../lib/simScenarioDriver.mjs');
+    const { hashSnapshot } = await import('../../src/sim/runtime/simScenarioDriver.js');
     return hashSnapshot(snapshotSimState(h.state));
   };
 
@@ -149,7 +149,7 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
     };
     return {
       async apply(tick) {
-        const { applyTapeCommands } = await import('../lib/simScenarioDriver.mjs');
+        const { applyTapeCommands } = await import('../../src/sim/runtime/simScenarioDriver.js');
         while (index < ordered.length && ordered[index].tick <= tick) {
           current = ordered[index].input || {};
           const commands = ordered[index].commands || [];
@@ -173,7 +173,7 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
   };
 
   h.fixture47a = async () => {
-    const { placeEntity } = await import('../lib/simScenarioDriver.mjs');
+    const { placeEntity } = await import('../../src/sim/runtime/simScenarioDriver.js');
     const world = h.registry.get('world');
     let playerMoved = false;
     if (world && typeof world.relocatePlayerInSector === 'function') {

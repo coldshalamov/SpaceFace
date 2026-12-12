@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   applyDomainPathUpdate, canonicalSignature, configureDomainMirroring,
   createDomainDiffer, createDomainProbeChecker, DOMAIN_COLD_TICKS,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 
 test('production signature comparison preserves complete probe wire values through mutation and reset', () => {
   configureDomainMirroring({});

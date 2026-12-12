@@ -5,7 +5,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { drill, drillReadView, avatarDrawPos, DRILL_CONST } from '../src/systems/drill.js';
 import { createPublishedDrillBoardGate } from '../src/ui/asteroid/asteroidScreen.js';
 import { readWorksDrillSession, classifyWorksBuildSeats } from '../src/ui/asteroid/asteroidRenderer3d.js';
-import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../src/sim/runtime/simReadModel.js';
 
 function fixture() {
   const state = createGameState(47), bus = createBus();

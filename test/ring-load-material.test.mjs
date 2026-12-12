@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { Worker } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { installRealmFs } from '../scripts/lib/simRealm.mjs';
+import { installRealmFs } from '../src/sim/runtime/simRealm.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { commitDockedUiState } from '../src/ui/dockStateCommit.js';
 import { actionForWreck } from '../src/data/salvageActions.js';
@@ -18,7 +18,7 @@ const liveOre = (state, recordId) => [...state.entities.values()].filter(e => e.
 
 async function coldContinue(envelope, recordId) {
   const hostUrl = new URL('../scripts/lib/simWorkerHost.mjs', import.meta.url).href;
-  const realmUrl = new URL('../scripts/lib/simRealm.mjs', import.meta.url).href;
+  const realmUrl = new URL('../src/sim/runtime/simRealm.js', import.meta.url).href;
   return new Promise((done, reject) => {
     const worker = new Worker(new URL(`data:text/javascript,${encodeURIComponent(`
       import { parentPort, workerData } from 'node:worker_threads';

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   applyDomainPathUpdate, configureDomainMirroring, createDomainDiffer,
   createDomainProbeChecker, DOMAIN_COLD_BYTES, DOMAIN_COLD_TICKS,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 
 test('default cold mirrors spread recurring work without delaying initial or urgent values', () => {
   configureDomainMirroring({});

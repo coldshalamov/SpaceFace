@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
-import { createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 import { normalizeLineProgression } from '../src/data/lineProgression.js';
 import { readLineVisualProfile } from '../src/render/lineVisualProfile.js';
 import { lineStrainWords } from '../src/ui/lineStrainReadout.js';

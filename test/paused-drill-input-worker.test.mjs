@@ -6,8 +6,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { createRegistry } from '../src/core/registry.js';
 import { installSimCommandSink, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
-import { applyDomainPathUpdate, DOMAIN_MIRROR_KEYS } from '../scripts/lib/simReadModel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
+import { applyDomainPathUpdate, DOMAIN_MIRROR_KEYS } from '../src/sim/runtime/simReadModel.js';
 import { createDrillInputController } from '../src/ui/screens/drill.js';
 
 function applyHostReplyToMainReadModel(main, reply) {

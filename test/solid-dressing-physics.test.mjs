@@ -6,7 +6,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { Masks } from '../src/core/entity.js';
 import { physics, snapshotNativePhysicsImpact } from '../src/core/physics.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { measuredSkinAllowedFor } from '../src/data/collisionProxyManifests.js';
 import { modelTruthRow } from '../src/data/modelTruth.js';

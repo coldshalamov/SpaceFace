@@ -106,5 +106,5 @@ test('each rock type is its own stone on the board, and the board is told which 
   assert.deepEqual([...worksHostStone(LEGACY_GEOLOGY_FAMILY)], [1, 1, 1], 'a rock bored before the rule keeps its look');
   // The session says which rock this is, and the display side is sent that field.
   assert.match(readFileSync(new URL('../src/systems/drill.js', import.meta.url), 'utf8'), /fieldId: rock\.fieldId,[^]*?\n\s+boreFamily,/);
-  assert.match(readFileSync(new URL('../scripts/lib/simReadModel.mjs', import.meta.url), 'utf8'), /'fieldId','boreFamily'/);
+  assert.match(readFileSync(new URL('../src/sim/runtime/simReadModel.js', import.meta.url), 'utf8'), /'fieldId','boreFamily'/);
 });

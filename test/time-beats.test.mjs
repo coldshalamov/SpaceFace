@@ -13,7 +13,7 @@ import {
   combatCueRidesLeadClock, createRequiredCombatOutcomeConsumer, createRequiredCombatOutcomeProducer,
   isRequiredCombatOutcome,
 } from '../src/runtime/requiredCombatOutcomes.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 
 function rig(t, video = {}) {
   const state = { settings: { video } };

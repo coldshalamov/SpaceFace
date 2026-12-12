@@ -8,7 +8,7 @@ import {
   createDomainDiffer,
   createDomainMirroringProfile,
   DOMAIN_COLD_TICKS,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 
 const TRACE_PATH = 'combat.trace';
 const FULL_TRACE_DIAGNOSTIC_PROFILE = Object.freeze({ combatTraceProjection: false });

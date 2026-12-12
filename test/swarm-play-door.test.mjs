@@ -12,7 +12,7 @@ import {
   SWARM_OPENING_GUN_LINES,
 } from '../src/ui/crucibleLaunch.js';
 import { swarmArcadeSeedFor } from '../src/data/swarmLadder.js';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 
 function memoryStorage() {
   const map = new Map();

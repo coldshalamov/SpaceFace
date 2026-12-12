@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { DOMAIN_COLD_BYTES, DOMAIN_COLD_TICKS } from '../scripts/lib/simReadModel.mjs';
+import { DOMAIN_COLD_BYTES, DOMAIN_COLD_TICKS } from '../src/sim/runtime/simReadModel.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';

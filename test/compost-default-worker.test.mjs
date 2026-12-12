@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
-import { DOMAIN_COLD_TICKS, DOMAIN_ENUM_TICKS } from '../scripts/lib/simReadModel.mjs';
+import { DOMAIN_COLD_TICKS, DOMAIN_ENUM_TICKS } from '../src/sim/runtime/simReadModel.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';

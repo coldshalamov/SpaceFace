@@ -31,7 +31,7 @@ import { EVENT_KIND } from './simEventRing.js';
 import { RENDER_ROW, RENDER_ROW_STRIDE } from './renderTable.js';
 import { LEAN_RECORD, restoreLeanPayload } from './simGameplayFactChannel.js';
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
-import { applyFacadeHotFields } from '../../scripts/lib/simReadModel.mjs';
+import { applyFacadeHotFields } from '../sim/runtime/simReadModel.js';
 
 /** Wall budget per presented frame for the ring drain (ms) while the ring keeps up. */
 export const LEAN_FRAME_BUDGET_MS = 0.3;

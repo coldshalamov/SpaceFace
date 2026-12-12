@@ -11,8 +11,8 @@ import { hash32, mulberry32 } from '../src/core/rng.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { laneRpc } from '../src/core/simLaneCommands.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { installRealmFs } from '../scripts/lib/simRealm.mjs';
-import { createReadModel, applySpawnInfos } from '../scripts/lib/simReadModel.mjs';
+import { installRealmFs } from '../src/sim/runtime/simRealm.js';
+import { createReadModel, applySpawnInfos } from '../src/sim/runtime/simReadModel.js';
 import { world as worldPrototype } from '../src/systems/world.js';
 import { insertDressingRow, dropDressingRow } from '../src/world/dressingTable.js';
 import { VX_FREE_DRIVE_POI, VX_FREE_DRIVE_SECTOR_ID as SID,

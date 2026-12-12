@@ -47,9 +47,9 @@ test('old control cannot settle replacement offer; mounted adapter is subscripti
  r.desk.setActive(false);r.button('work').click();assert.equal(r.count('law:fineChoice'),0);
 });
 
-import { createReadModel, configureDomainMirroring, createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createReadModel, configureDomainMirroring, createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 import { MAIN_TO_SIM_BUS_EVENTS } from '../src/core/mainToSimEventSurface.js';
-import { createSimCommandRing, pushLaneCommand, applySimCommandEnvelope } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand, applySimCommandEnvelope } from '../src/sim/runtime/simCommandChannel.js';
 import { installSimCommandSink, uninstallSimCommandSink, laneBusEmit } from '../src/core/simLaneCommands.js';
 test('default worker projection and production command ring carry mounted work intent and progress',()=>{
  const r=fixture(0);configureDomainMirroring({});const differ=createDomainDiffer();const model=createReadModel();
@@ -76,7 +76,7 @@ test('default worker projection and production command ring carry mounted work i
  }finally{uninstallSimCommandSink();}
 });
 
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 test('real response projector releases rejected Pay and stale Work without unrelated-credit duplicate release',()=>{
  const r=fixture(1000);const document=fakeDom(),host=document.createElement('div');host.ownerDocument=document;
  const handlers=new Map(), queued=[];

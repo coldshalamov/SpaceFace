@@ -9,7 +9,7 @@ import { ROCK_LADDER_RADII, rockTierForRadius } from '../src/data/rockSubstances
 import { hash32, mulberry32 } from '../src/core/rng.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import scenario from '../src/data/scenarios/47a.scenario.json' with { type: 'json' };
 
 const SECTOR = SECTORS.find(row => row.id === 'sector_helios_prime');

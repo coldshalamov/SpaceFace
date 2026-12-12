@@ -22,7 +22,7 @@ import { salvage } from '../src/systems/salvage.js';
 import { missions } from '../src/systems/missions.js';
 import { world } from '../src/systems/world.js';
 import { save } from '../src/save/saveSystem.js';
-import { createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 
 const SECTOR = 'sector_helios_prime';
 const SYSTEMS = [spawnBudget, cargo, economy, factions, heat, encounterDirector, salvage, missions, world, save];

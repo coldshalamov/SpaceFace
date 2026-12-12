@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chainKills, matchChainKill, CHAIN_KILL_WINDOW_S } from '../src/combat/chainKills.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { fromAdventureTape } from '../src/presentation/momentMachine/ingest.js';
 import { discoveryCommsPayload } from '../src/ui/comms.js';
 import { currentChainWreckWitness } from '../src/combat/killCausality.js';

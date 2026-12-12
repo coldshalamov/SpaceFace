@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createNodeProductionSystemLookup } from '../src/runtime/nodeSystemFactoryTable.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, validateSystemClockDeclarations } from '../src/runtime/authoritativeSystemManifest.js';
 import { MAIN_TO_SIM_BUS_EVENTS } from '../src/core/mainToSimEventSurface.js';
-import { DOMAIN_MIRROR_KEYS } from '../scripts/lib/simReadModel.mjs';
+import { DOMAIN_MIRROR_KEYS } from '../src/sim/runtime/simReadModel.js';
 import { FRESH_RUN_SYSTEMS } from '../src/core/runReset.js';
 import { economy } from '../src/systems/economy.js';
 import { cargo } from '../src/systems/cargo.js';

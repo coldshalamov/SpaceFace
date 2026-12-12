@@ -14,7 +14,7 @@ import { SHIPS } from '../src/data/ships.js';
 import { buildSlotList, fits, buildWeaponList } from '../src/systems/ships.js';
 import { offerDraft } from '../src/data/survivalDraft.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import * as THREE from 'three';
 import { PersistentCombatBeamPool, BEAM_COOLING_S } from '../src/render/combat/persistentBeams.js';
 import { vfx } from '../src/render/vfx.js';

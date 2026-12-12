@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../src/sim/runtime/simReadModel.js';
 import { projectCargoCustody } from '../src/ui/sim/custodyProjection.js';
 import { worldSiteMapMarkers } from '../src/ui/worldSiteMapLayer.js';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';

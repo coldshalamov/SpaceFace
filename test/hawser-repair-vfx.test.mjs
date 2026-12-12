@@ -5,7 +5,7 @@ import { ActionVfx, ACTION_VFX_EVENTS } from '../src/render/actionVfx.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 
 const EVENT = 'salvageWatch:repairWork';
 function fixture() {

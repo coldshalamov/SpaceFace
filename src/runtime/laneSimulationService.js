@@ -68,7 +68,7 @@ import {
   digestIds,
   DOMAIN_MIRROR_KEYS,
   resolveDomainValue,
-} from '../../scripts/lib/simReadModel.mjs';
+} from '../sim/runtime/simReadModel.js';
 import {
   finite,
   hashSnapshot,
@@ -76,15 +76,15 @@ import {
   preparePhysicsBackend,
   reloadThroughSave,
   update47aScenarioActorIntents,
-} from '../../scripts/lib/simScenarioDriver.mjs';
-import { drainSimCommandEnvelopes } from '../../scripts/lib/simCommandChannel.mjs';
-import { reconcileLaneComponentSelection } from '../core/simLaneCommands.js';
+} from '../sim/runtime/simScenarioDriver.js';
+import { drainSimCommandEnvelopes } from '../sim/runtime/simCommandChannel.js';
+import { reconcileLaneComponentSelection, createLaneImpulseObserver } from '../core/simLaneCommands.js';
 import {
   COMMITTED_IMPACT_CUE_EVENTS,
   snapshotCombatImpactCue,
   snapshotDoctrineTell,
 } from './requiredCombatOutcomes.js';
-import { projectBridgeEvent, resolveEventEntityRef } from '../../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
 import { createAuthoritativeRuntime } from './createAuthoritativeRuntime.js';
 import { createLiveFlightStep } from './liveFlightStep.js';
 import { createReferenceInputTape } from './referenceInputTape.js';
@@ -96,18 +96,17 @@ import {
   createTimeEffects, readTimeEffectsRequests, readLocalTimeEffectsSnapshot,
   applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration,
 } from '../core/timeEffects.js';
-import { canonicalClone, deepAssignInPlace } from '../../scripts/lib/simReadModel.mjs';
-import { LANTERN_WARD_VITAL_KEYS, lanternWardPresentationLife, lanternWardVitalValue } from '../../scripts/lib/npcJobsMirror.mjs';
-import { NINTH_MOUTH_LIGHT_VITAL_KEYS, ninthMouthLightLife, ninthMouthLightVitalValue } from '../../scripts/lib/ceresNinthMouthMirror.mjs';
+import { canonicalClone, deepAssignInPlace } from '../sim/runtime/simReadModel.js';
+import { LANTERN_WARD_VITAL_KEYS, lanternWardPresentationLife, lanternWardVitalValue } from '../sim/runtime/npcJobsMirror.js';
+import { NINTH_MOUTH_LIGHT_VITAL_KEYS, ninthMouthLightLife, ninthMouthLightVitalValue } from '../sim/runtime/ceresNinthMouthMirror.js';
 import { setLaneViewport, setLaneModalActive } from '../core/inputCapture.js';
-import { nowNs, realmMemoryUsage, installLaneStorage, stageLaneStorage, settleLaneStorageCheck } from '../../scripts/lib/simRealm.mjs';
-import { sabArenaTotalBytes } from '../../scripts/lib/simSabEnvelope.mjs';
+import { nowNs, realmMemoryUsage, installLaneStorage, stageLaneStorage, settleLaneStorageCheck } from '../sim/runtime/simRealm.js';
+import { sabArenaTotalBytes } from '../sim/runtime/simSabEnvelope.js';
 import { insertAsteroidFieldRock, isPromotedFieldRock, nativeFieldRockLife, promoteAsteroidFieldRock } from '../world/asteroidField.js';
 import { insertFarActor, promoteFarActor } from '../world/farActorTable.js';
 import { dropDressingRow, insertDressingRow } from '../world/dressingTable.js';
 import { armRacingGrid } from '../world/racingGridArrival.js';
 import { armAuxJournal, markAuxRowDirty } from '../world/auxRowJournal.js';
-import { createPlayerTruthImpulseObserver } from '../testing/playerTruth/impulseObserver.js';
 
 // ---------------------------------------------------------------------------
 // Journal transport pack — the "byte-range" that crosses worker→main.
@@ -205,7 +204,7 @@ const SAB_HEADER_BYTES = 64;
 // Per slot: scalars f64x18/record, kinds u8/record, typeIndex u16/record.
 const SAB_SLOT_BYTES_PER_RECORD = 18 * 8 + 1 + 2;
 // Layout v2: [header][journal slots][cmd envelope ring][reply envelope ring]
-// — see scripts/lib/simSabEnvelope.mjs for the tail region.
+// — see src/sim/runtime/simSabEnvelope.js for the tail region.
 const SAB_LAYOUT_VERSION = 2;
 
 // SAB needs crossOriginIsolated in browsers (COOP/COEP — the dev server does
@@ -1593,7 +1592,10 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     // replayed into a restore window was the stage-9 double-seed crash class.
     pendingGameStarted: null,
     gameStartedEmits: 0,
-    playerTruthImpulseObserver: null,
+    playerTruthImpulseObserver: createLaneImpulseObserver({
+      getState: () => host.state, getBus: () => host.bus,
+      getFields: () => host.registry?.get?.('fields') || null,
+    }),
     missionBoardMirrorUnsubscribe: null,
     runShopMirrorUnsubscribe: null,
   };
@@ -2131,18 +2133,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     host.rpcHandlers = buildRpcHandlers(state, simLike, registry);
   }
 
-  // Player-truth D202 diagnostic: this observer only records the already-delivered physics
-  // result. It never writes an entity or field and is armed through a read-only RPC before the
-  // public flight route starts. The bounded collector is deliberately host-local so the same
-  // implementation works in a worker and in SIM_LANE=main.
-  function playerTruthImpulseObserverRpc(args = {}) {
-    host.playerTruthImpulseObserver ||= createPlayerTruthImpulseObserver({
-      getState: () => host.state, getBus: () => host.bus,
-      getFields: () => host.registry?.get?.('fields') || null,
-    });
-    return host.playerTruthImpulseObserver.rpc(args);
-  }
-
   function buildRpcHandlers(state, simLike, registry) {
     const sim = simLike;
     return new Map([
@@ -2601,7 +2591,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
           .sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 12)
           .map(([path, stats]) => ({ path, ships: stats.ships, bytes: stats.bytes })),
       })],
-      ['playerTruthImpulseObserver', playerTruthImpulseObserverRpc],
+      ['playerTruthImpulseObserver', host.playerTruthImpulseObserver.rpc],
       ['probeState', (args) => {
         const id = (args && Number.isSafeInteger(args.entityId)) ? args.entityId : state.playerId;
         const e = state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
@@ -3654,8 +3644,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     host.runShopMirrorUnsubscribe = null;
     host.draftReadUnsubscribe?.();
     host.draftReadUnsubscribe = null;
-    host.playerTruthImpulseObserver?.dispose?.();
-    host.playerTruthImpulseObserver = null;
+    host.playerTruthImpulseObserver.dispose();
     // PRO-06 second route: on the worker lane `window`/`pagehide` is unreachable, so this
     // shutdown IS the unload edge. The synchronous exit save stages its write into
     // pendingStorageOps, which the 'bye' reply's drainStorageOps() carries to durable storage.

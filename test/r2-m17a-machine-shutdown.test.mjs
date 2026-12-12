@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { createGameState } from '../src/core/gameState.js';
 import { STARTER_FIELD_MACHINE as MACHINE } from '../src/data/environmentalMachinery.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';

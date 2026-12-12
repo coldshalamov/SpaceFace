@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 import { buildDockApproachLayout } from '../src/render/dockApproachBeacons.js';
 import { vfx } from '../src/render/vfx.js';
 import { dockingCorridor } from '../src/systems/dockingCorridor.js';

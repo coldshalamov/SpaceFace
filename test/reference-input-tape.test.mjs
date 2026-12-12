@@ -4,7 +4,7 @@ import { createAuthoritativeStepper } from '../src/core/authoritativeSimStep.js'
 import { createRunState } from '../src/core/runState.js';
 import { createReferenceInputTape } from '../src/runtime/referenceInputTape.js';
 import { runSession } from '../src/systems/runSession.js';
-import { applySimCommandEnvelope } from '../scripts/lib/simCommandChannel.mjs';
+import { applySimCommandEnvelope } from '../src/sim/runtime/simCommandChannel.js';
 
 const down = { type: 'keydown', code: 'KeyW', pressed: true };
 const up = { type: 'keyup', code: 'KeyW', pressed: false };

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { collectEntityVitals, entityVitalsOf } from '../scripts/lib/simWorkerHost.mjs';
 import { createReadModel, applySpawnInfos, applyEntityVitals, createDomainDiffer,
-  applyDomainPathUpdate, DOMAIN_MIRROR_KEYS, DOMAIN_CADENCE } from '../scripts/lib/simReadModel.mjs';
+  applyDomainPathUpdate, DOMAIN_MIRROR_KEYS, DOMAIN_CADENCE } from '../src/sim/runtime/simReadModel.js';
 function lamp(life = 4, lit = false) {
   return {id: 71, type: 'payload', alive: true, hull: 40, occupantGeneration: life,
     data: {ninthMouthRole: 'lamp:0', ninthMouthIdentity: 'lw_ceres_ninth_mouth:lamp:0',

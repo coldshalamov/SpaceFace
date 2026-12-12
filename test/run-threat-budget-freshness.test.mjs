@@ -5,7 +5,7 @@ import {
   configureDomainMirroring,
   createDomainDiffer,
   DOMAIN_CADENCE,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 
 test('an active wave budget change reaches the domain facade on the next pass', () => {
   configureDomainMirroring({});

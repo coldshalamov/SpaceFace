@@ -7,7 +7,7 @@ import { isThrowArmPayload } from '../src/systems/masslineThrow.js';
 import { encodeSavePayloadFinal, restorePrepareSaveJsonAsync } from '../src/save/saveWorker.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { COMMODITIES } from '../src/data/commodities.js';
-import { createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 
 // These are real SaveSystem captures, not current envelopes with a lowered version.
 // v15: 2e2f2d661afee3a1487557e680cb484ed26bc782 (native schema 3)

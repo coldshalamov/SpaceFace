@@ -80,7 +80,7 @@ if (REPLAY === undefined) {
   }
 }
 const { createSimHost } = await import('../lib/simWorkerHost.mjs');
-const { createSimCommandRing, pushLaneCommand } = await import('../lib/simCommandChannel.mjs');
+const { createSimCommandRing, pushLaneCommand } = await import('../../src/sim/runtime/simCommandChannel.js');
 const { createBus } = await import('../../src/core/eventBus.js');
 const { createGameState } = await import('../../src/core/gameState.js');
 const { applyQualityPreset } = await import('../../src/core/videoSettingsDefaults.js');

@@ -6,7 +6,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createScheduledVitalProjection } from '../src/runtime/laneSimulationService.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { PRESENTATION_TIER } from '../src/world/activityClassification.js';
-import { applyEntityVitals, applySpawnInfos, createReadModel } from '../scripts/lib/simReadModel.mjs';
+import { applyEntityVitals, applySpawnInfos, createReadModel } from '../src/sim/runtime/simReadModel.js';
 
 function audioParam() {
   return {

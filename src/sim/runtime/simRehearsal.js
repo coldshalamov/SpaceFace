@@ -10,11 +10,11 @@
 // (the loopback drawer both shells read) is held shut for the whole rehearsal, including its save
 // system's async boot sync: a mirror PUT is a network write the caller cannot clear, and it was
 // how the rehearsal's checkpoint opening reached a brand-new player's door as "Resume round 3".
-import { createSimCommandRing, pushLaneCommand } from './simCommandChannel.mjs';
-import { holdSharedPlayerStore } from '../../src/save/sharedPlayerStore.js';
-import { createBus } from '../../src/core/eventBus.js';
-import { SWARM_RULESET } from '../../src/data/swarmMode.js';
-import { crucibleSetupFor, requestCrucibleRun } from '../../src/ui/crucibleLaunch.js';
+import { createSimCommandRing, pushLaneCommand } from './simCommandChannel.js';
+import { holdSharedPlayerStore } from '../../save/sharedPlayerStore.js';
+import { createBus } from '../../core/eventBus.js';
+import { SWARM_RULESET } from '../../data/swarmMode.js';
+import { crucibleSetupFor, requestCrucibleRun } from '../../ui/crucibleLaunch.js';
 
 const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 const macrotask = () => new Promise((resolve) => { setTimeout(resolve, 0); });

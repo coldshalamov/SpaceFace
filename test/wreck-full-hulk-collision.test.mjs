@@ -16,7 +16,7 @@ import { encodeSavePayloadFinal, restorePrepareSaveJsonAsync } from '../src/save
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { WARM_FREIGHTER_HOST, warmFreighterCollisionModel } from '../src/data/warmFreighter.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { applySpawnInfos, createReadModel } from '../scripts/lib/simReadModel.mjs';
+import { applySpawnInfos, createReadModel } from '../src/sim/runtime/simReadModel.js';
 
 const sector = 'sector_helios_prime';
 const counts = { atlas: 1, bastion: 8, colossus: 8, drifter: 9, hawser: 10, hornet: 10,

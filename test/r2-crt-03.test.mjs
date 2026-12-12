@@ -16,7 +16,7 @@ import { lawSecurity as lawPrototype } from '../src/systems/lawSecurity.js';
 import { lossLedger as lossPrototype } from '../src/systems/lossLedger.js';
 import { buildSlotList, getDerivedStats, ships as shipsPrototype } from '../src/systems/ships.js';
 import { SHIPS } from '../src/data/ships.js';
-import { createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 import { createShipStage } from '../src/ui/station/screens/shipworks.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
 

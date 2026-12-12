@@ -6,7 +6,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { bindFirstHourVerbs, loadCrucibleMeta } from '../src/systems/survivalRecords.js';
 import { collectSimInitStorageKeys } from '../src/runtime/simWorkerChannel.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { BEATS } from '../src/systems/onboarding.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
 import { mountSwarmTeaching, resetSwarmTeachingSession } from '../src/ui/swarmTeaching.js';

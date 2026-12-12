@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 
 test('a worker pause between fixed ticks discards old taps and samples fresh input on resume', async () => {

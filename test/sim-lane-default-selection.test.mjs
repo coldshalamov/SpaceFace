@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
-import { bindSabEnvelopeChannel } from '../scripts/lib/simSabEnvelope.mjs';
+import { bindSabEnvelopeChannel } from '../src/sim/runtime/simSabEnvelope.js';
 import { createSimTestHost } from '../src/testing/simTestHost.js';
 
 test('ordinary game startup uses the worker simulation authority', () => {

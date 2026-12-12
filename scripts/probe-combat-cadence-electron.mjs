@@ -172,7 +172,7 @@ async function digestServedRuntimeSource(baseline) {
     'index.html',
     ...await listSrcJsSourcePaths(ROOT),
     'scripts/lib/simWorkerHost.mjs',
-    'scripts/lib/simReadModel.mjs',
+    'src/sim/runtime/simReadModel.js',
   ];
   if (!baseline) {
     return {

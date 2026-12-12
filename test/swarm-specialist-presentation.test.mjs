@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { applySpawnInfos, applyEntityVitals, createReadModel } from '../scripts/lib/simReadModel.mjs';
+import { applySpawnInfos, applyEntityVitals, createReadModel } from '../src/sim/runtime/simReadModel.js';
 import { attachSwarmSpecialistVisual } from '../src/render/swarmSpecialistVisuals.js';
 import { wrapShipWithAuthoredParts, disposeDetachedObject } from '../src/render/partsLibrary.js';
 import { swarmSpecialistPresentationFrame, foldSwarmSpecialistPresentation } from '../src/data/swarmSpecialistPresentation.js';

@@ -48,8 +48,8 @@ import { buildShareBand, resultHero } from '../src/ui/screens/crucible.js';
 import { circuitPanelLines, crucibleDraftScreen } from '../src/ui/screens/crucibleDraft.js';
 import { OBJECTIVE_WORDS, objectiveWord, waveCountdownClock } from '../src/ui/survivalHud.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
-import { applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
+import { applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 
 const DT = 1 / 60;
 const SEED = 4242;

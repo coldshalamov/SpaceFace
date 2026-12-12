@@ -5,7 +5,7 @@ import {
   configureDomainMirroring,
   createDomainDiffer,
   DOMAIN_CADENCE,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 
 test('resolved threat reaches the facade with the same reply as cleanup phase', () => {
   configureDomainMirroring({});

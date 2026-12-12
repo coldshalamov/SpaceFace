@@ -20,7 +20,7 @@ import {
   applySpawnInfos,
   applyDestroyIds,
   applyDomainPathUpdate,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { PRESENTATION_ADMISSION } from '../src/core/presentationAdmission.js';
 

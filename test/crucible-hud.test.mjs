@@ -16,7 +16,7 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { survivalRun, SURVIVAL_ARENA_INTRO_TICKS, SURVIVAL_WAVE_INTRO_TICKS } from '../src/systems/survivalRun.js';
 import { waveOpeningLine } from '../src/systems/survivalAnnounce.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { collectWaveHullDecodeKeys } from '../src/world/presentationSources.js';
 import { crucibleArenaIdForName } from '../src/ui/crucibleLaunch.js';
 import {

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createReadModel, applyEntityVitals, createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { createReadModel, applyEntityVitals, createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createCapitalBossOverlay } from '../src/presentation/capitalBossPresentation.js';
 import { collectEntityVitals } from '../scripts/lib/simWorkerHost.mjs';

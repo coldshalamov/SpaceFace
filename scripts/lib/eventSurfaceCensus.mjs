@@ -730,7 +730,7 @@ function emitMarkdown(path) {
   L.push('');
   L.push('## Worker-emitted, main-subscribed (bridge adapters)');
   L.push('');
-  L.push('Worker\u2192main projection types shipped by `scripts/lib/simEventBridge.mjs`');
+  L.push('Worker\u2192main projection types shipped by `src/sim/runtime/simEventBridge.js`');
   L.push('adapters:');
   L.push('');
   for (const r of rows) {

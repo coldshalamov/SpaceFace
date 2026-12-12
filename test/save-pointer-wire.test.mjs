@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { applyLaneSaveStorageOps } from '../src/core/simLaneMain.js';
-import { installLaneStorage, settleLaneStorageCheck } from '../scripts/lib/simRealm.mjs';
+import { installLaneStorage, settleLaneStorageCheck } from '../src/sim/runtime/simRealm.js';
 
 // The real worker storage shim produces the check operation the main relay receives.
 test('the save relay settles checks against a committed pointer or legacy body', async (t) => {

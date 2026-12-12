@@ -10,7 +10,7 @@ import {
   applyDomainPathUpdate,
   configureDomainMirroring,
   createDomainDiffer,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createGameState } from '../src/core/gameState.js';
 import { createPilotProgress, createRunState } from '../src/core/runState.js';

@@ -5,7 +5,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import {
   createReadModel, applySpawnInfos, applyEntityVitals, applyDomainPathUpdate,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 import { ANVIL_ORCHARD, normalizeOrchardRecord } from '../src/data/anvilOrchard.js';
 import { isOrchardFrame, isOrchardPod } from '../src/data/anvilOrchardIdentity.js';
 import { stableEntityKey } from '../src/data/interactionDescriptorCatalog.js';

@@ -8,7 +8,7 @@ import { drill } from '../src/systems/drill.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { input } from '../src/systems/input.js';
 import { createPublishedDrillBoardGate } from '../src/ui/asteroid/asteroidScreen.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 
 function fixture(generation = 8) {
   const state = createGameState(47), bus = createBus();

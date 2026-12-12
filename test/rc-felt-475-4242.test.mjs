@@ -59,7 +59,7 @@ const {
   createSimCommandRing,
   pushLaneCommand,
   applySimCommandEnvelope,
-} = await import('../scripts/lib/simCommandChannel.mjs');
+} = await import('../src/sim/runtime/simCommandChannel.js');
 const { resetRunState } = await import('../src/core/newGameBoot.js');
 
 function padState(overrides = {}) {

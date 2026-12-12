@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 // Stage-8 moved scenario reads behind the realm-fs seam (browser realms never
 // touch disk); the node CLI is a disk host and installs it like the worker
 // adapters do.
-import { installRealmFs } from './lib/simRealm.mjs';
+import { installRealmFs } from '../src/sim/runtime/simRealm.js';
 installRealmFs({ readFileSync, resolve });
 
 import { canonicalStringify, snapshotSimState } from '../src/core/simSnapshot.js';
@@ -28,7 +28,7 @@ import {
   placeEntity,
   resolveScenarioEntity,
   update47aScenarioActorIntents,
-} from './lib/simScenarioDriver.mjs';
+} from '../src/sim/runtime/simScenarioDriver.js';
 import { configure47aTacticalAI } from '../src/data/scenarios/47aLiveScene.js';
 import { comparePersistentSnapshots, persistentSnapshot } from './lib/persistentSet.mjs';
 

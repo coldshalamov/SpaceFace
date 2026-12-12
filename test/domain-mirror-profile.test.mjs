@@ -10,7 +10,7 @@ import {
   createDomainMirroringProfile,
   configureDomainMirroring,
   createDomainDiffer, DOMAIN_COLD_TICKS,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 
 test('named domain profiles preserve station shape and commodity history', () => {
   configureDomainMirroring({});

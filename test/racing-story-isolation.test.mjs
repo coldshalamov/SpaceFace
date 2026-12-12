@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { practiceContractForLevel, racingOfferFor, racingSeedFor, startLineFor } from '../src/data/raceLevels.js';
 import { CONTRACT_47A_B0_TAG } from '../src/systems/missionShared.js';
 import { isRacingCorridorSession } from '../src/world/racingCorridor.js';

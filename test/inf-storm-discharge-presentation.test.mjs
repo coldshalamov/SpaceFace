@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createLawArenaDressing } from '../src/render/lawArenaDressing.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 
 const warning = { wave: 5, roomGeneration: 3, serial: 7, atSim: 20, expiresAtSim: 24, warningS: 1.25,
   segments: [{ ax: 0, az: 0, bx: 80, bz: 0 }, { ax: 80, az: 0, bx: 80, bz: 75 }],

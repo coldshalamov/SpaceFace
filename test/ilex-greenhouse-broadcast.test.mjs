@@ -7,7 +7,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { economy } from '../src/systems/economy.js';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
-import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring, createDomainMirroringProfile } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring, createDomainMirroringProfile } from '../src/sim/runtime/simReadModel.js';
 
 function settled(ids) {
   const row = freshIlexArk();
@@ -145,7 +145,7 @@ test('elapsed time and arbitrary market inventory never invent a crop; legacy sa
 
 test('existing browser cadence and real voice arbiter deliver a caption receipt, retract it on restore, and recover a failed load', async () => {
   const { voiceArbiter } = await import('../src/ui/voiceArbiter.js');
-  const { projectBridgeEvent } = await import('../scripts/lib/simEventBridge.mjs');
+  const { projectBridgeEvent } = await import('../src/sim/runtime/simEventBridge.js');
   const oldWindow = globalThis.window;
   const timers = new Map(); let nextTimer = 0;
   globalThis.window = { setInterval(fn) { timers.set(++nextTimer, fn); return nextTimer; }, clearInterval(id) { timers.delete(id); } };

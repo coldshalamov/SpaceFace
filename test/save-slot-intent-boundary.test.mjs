@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { saveSlotIntent } from '../src/ui/screens/saveLoad.js';
 import { SLOT_THUMB_MAX_BYTES } from '../src/save/slotStill.js';
-import { flattenEventPayload } from '../scripts/lib/simEventBridge.mjs';
+import { flattenEventPayload } from '../src/sim/runtime/simEventBridge.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { makeEntity } from '../src/core/entity.js';

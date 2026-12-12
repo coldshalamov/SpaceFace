@@ -11,14 +11,14 @@
 // directives and the worker parks on Atomics.wait instead of the message port.
 // tickDone replies write through the reply ring (pack columns ride a SAB
 // descriptor or the cell's binary tail); rare kinds (ready/done/bye/error)
-// keep postMessage. See scripts/lib/simSabEnvelope.mjs for the channel rules.
+// keep postMessage. See src/sim/runtime/simSabEnvelope.js for the channel rules.
 
 import { parentPort, workerData } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { createSimHost, bindSabJournalArena } from './simWorkerHost.mjs';
-import { installRealmFs } from './simRealm.mjs';
+import { installRealmFs } from '../../src/sim/runtime/simRealm.js';
 import {
   bindSabEnvelopeChannel,
   encodeReplyForSab,
@@ -27,7 +27,7 @@ import {
   sabEnvelopeWaitCommand,
   SAB_CMD_SEQ_INDEX,
   SAB_ENV_KIND,
-} from './simSabEnvelope.mjs';
+} from '../../src/sim/runtime/simSabEnvelope.js';
 import { SAB_V8_CODEC } from './simSabV8Codec.mjs';
 
 installRealmFs({ readFileSync, resolve });

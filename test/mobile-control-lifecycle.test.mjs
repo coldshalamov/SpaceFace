@@ -7,7 +7,7 @@ import { MobileGestures } from '../src/systems/mobile/model.js';
 import { mountMobileView } from '../src/systems/mobile/view.js';
 import { POWER_PAGES } from '../src/systems/mobile/catalog.js';
 import { enhanceMobileTouch } from '../src/systems/mobile/bridge.js';
-import { createReadModel, applySpawnInfos, applyEntityVitals } from '../scripts/lib/simReadModel.mjs';
+import { createReadModel, applySpawnInfos, applyEntityVitals } from '../src/sim/runtime/simReadModel.js';
 
 const camel = k => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 const VOID = new Set(['input', 'br', 'img', 'meta', 'link', 'hr']);

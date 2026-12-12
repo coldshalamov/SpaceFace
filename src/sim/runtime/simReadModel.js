@@ -1,10 +1,10 @@
-import { NINTH_MOUTH_LIGHT_VITAL_KEYS, foldNinthMouthLightVitals } from './ceresNinthMouthMirror.mjs';
-import { projectIlexGreenhouse } from '../../src/data/ilexGreenhouse.js';
-import { foldSwarmSpecialistPresentation } from '../../src/data/swarmSpecialistPresentation.js';
-import { IRON_MAW } from '../../src/data/encounters/capital-boss/iron-maw.js';
-import { bindCeresCradlePublicLayout } from '../../src/core/ceresWorkfleetLayoutAdmission.js';
-import { bindCeresWorkfleetPublicActuation } from '../../src/core/ceresWorkfleetActuation.js';
-import { LAST_SHIFT, lastShiftFactIds, lastShiftLocalReport } from '../../src/data/lastShift.js';
+import { NINTH_MOUTH_LIGHT_VITAL_KEYS, foldNinthMouthLightVitals } from './ceresNinthMouthMirror.js';
+import { projectIlexGreenhouse } from '../../data/ilexGreenhouse.js';
+import { foldSwarmSpecialistPresentation } from '../../data/swarmSpecialistPresentation.js';
+import { IRON_MAW } from '../../data/encounters/capital-boss/iron-maw.js';
+import { bindCeresCradlePublicLayout } from '../../core/ceresWorkfleetLayoutAdmission.js';
+import { bindCeresWorkfleetPublicActuation } from '../../core/ceresWorkfleetActuation.js';
+import { LAST_SHIFT, lastShiftFactIds, lastShiftLocalReport } from '../../data/lastShift.js';
 // S1 Phase-B stage 3 — main-side read model v1.
 //
 // Reconstructs what the present lane reads from live sim state, fed entirely by
@@ -33,22 +33,22 @@ import { LAST_SHIFT, lastShiftFactIds, lastShiftLocalReport } from '../../src/da
 //     them; dressing rows ride the same aux channel but keep pushAlive's
 //     _noMesh filter and dedupe against journaled ids.
 
-import { resolveOrchardForecast } from '../../src/world/anvilOrchardForecast.js';
-import { ANVIL_ORCHARD } from '../../src/data/anvilOrchard.js';
-import { isOrchardPod } from '../../src/data/anvilOrchardIdentity.js';
-import { orchardPodBodySpec } from '../../src/data/anvilOrchardBody.js';
-import { sha256Hex } from '../../src/runtime/runtimeFingerprint.js';
-import { nowNs } from './simRealm.mjs';
+import { resolveOrchardForecast } from '../../world/anvilOrchardForecast.js';
+import { ANVIL_ORCHARD } from '../../data/anvilOrchard.js';
+import { isOrchardPod } from '../../data/anvilOrchardIdentity.js';
+import { orchardPodBodySpec } from '../../data/anvilOrchardBody.js';
+import { sha256Hex } from '../../runtime/runtimeFingerprint.js';
+import { nowNs } from './simRealm.js';
 import { projectNpcJobsById, projectLanternWard, LANTERN_WARD_VITAL_KEYS,
-  lanternWardPresentationLife, lanternWardVitalValue } from './npcJobsMirror.mjs';
-import { latestPlayerImpactFromTrace } from '../../src/combat/presentationImpact.js';
-import { initializePresentationAdmission } from '../../src/core/presentationAdmission.js';
-import { ASTEROID_FIELD_CELL } from '../../src/world/asteroidField.js';
+  lanternWardPresentationLife, lanternWardVitalValue } from './npcJobsMirror.js';
+import { latestPlayerImpactFromTrace } from '../../combat/presentationImpact.js';
+import { initializePresentationAdmission } from '../../core/presentationAdmission.js';
+import { ASTEROID_FIELD_CELL } from '../../world/asteroidField.js';
 import {
   timeToEnterRadiusSeconds,
   TABLE_COLLECT_HORIZON_SECONDS,
   TABLE_DECODE_RUNWAY_SECONDS,
-} from '../../src/render/tabletopPolicy.js';
+} from '../../render/tabletopPolicy.js';
 
 // Same numeric cell encoding as the live grids (bijective for |cell| < 1,048,576).
 const CELL_KEY_OFFSET = 1048576;

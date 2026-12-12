@@ -65,9 +65,9 @@ test('the chair serves exactly once only after the economy accepts, across resto
 
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { MAIN_TO_SIM_BUS_EVENTS } from '../src/core/mainToSimEventSurface.js';
-import { applyDomainPathUpdate, createDomainMirroringProfile, DOMAIN_COLD_TICKS } from '../scripts/lib/simReadModel.mjs';
+import { applyDomainPathUpdate, createDomainMirroringProfile, DOMAIN_COLD_TICKS } from '../src/sim/runtime/simReadModel.js';
 test('production sim host settles the serialized bar action through the actual economy and save owners', async () => {
   assert.ok(MAIN_TO_SIM_BUS_EVENTS.has('ui:talkContact'));
   const host = createSimHost();

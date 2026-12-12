@@ -8,7 +8,7 @@
 //
 // Pure module: no argv reads, no self-execute, no side effects at import.
 
-import { bumpSaveStoreGeneration } from '../../src/save/saveStoreGeneration.js';
+import { bumpSaveStoreGeneration } from '../../save/saveStoreGeneration.js';
 
 // Node's monotonic clock in bigint nanoseconds; browsers (main or worker) fall back
 // to performance.now() scaled — same units, same call sites, never a Date source.

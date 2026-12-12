@@ -8,7 +8,7 @@ import { laneCommandSink, uninstallSimCommandSink, installSimCommandSink } from 
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimHost, collectEntityVitals } from '../scripts/lib/simWorkerHost.mjs';
-import { applyEntityVitals, createReadModel } from '../scripts/lib/simReadModel.mjs';
+import { applyEntityVitals, createReadModel } from '../src/sim/runtime/simReadModel.js';
 import { tickBolus } from '../src/systems/theBolus.js';
 import { buildFaunaMesh } from '../src/render/faunaVisuals.js';
 import { buildMachineMesh } from '../src/render/machineVisuals.js';

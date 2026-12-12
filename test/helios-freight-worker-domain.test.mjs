@@ -10,7 +10,7 @@ import { kesslerFreightChoice, kesslerFreightReply } from '../src/ui/station/hel
 import {
   applyDomainPathUpdate, configureDomainMirroring, createDomainDiffer,
   createDomainMirroringProfile, createDomainProbeChecker, DOMAIN_COLD_TICKS,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 
 const STATION = 'station_helios';
 const SECTOR = 'sector_helios_prime';

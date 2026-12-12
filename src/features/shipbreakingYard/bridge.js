@@ -42,7 +42,7 @@ export function projectShipbreakingYardView(raw) {
   };
 }
 
-/** Spread into scripts/lib/simEventBridge.mjs EVENT_BRIDGE_ADAPTERS. */
+/** Spread into src/sim/runtime/simEventBridge.js EVENT_BRIDGE_ADAPTERS. */
 export const SHIPBREAKING_YARD_EVENT_BRIDGE_ADAPTERS = Object.freeze({
   'shipbreakingYard:view': projectShipbreakingYardView,
 });

@@ -6,7 +6,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { runSession } from '../src/systems/runSession.js';
 import { combat } from '../src/systems/combat.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { createScreenManager } from '../src/ui/screenManager.js';
 import { deathLineFor } from '../src/ui/survivalHud.js';

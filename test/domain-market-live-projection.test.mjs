@@ -13,7 +13,7 @@ import {
   createDomainProbeChecker,
   DOMAIN_COLD_BYTES,
   DOMAIN_COLD_TICKS,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 
 const STATION = 'station_helios';
 

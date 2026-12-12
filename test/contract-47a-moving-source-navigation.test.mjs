@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { missionMapAction, mapActionButtonAttrs, mapOpenIntentFromButton } from '../src/ui/screens/missionLog.js';
 import { normalizeMapOpenIntent } from '../src/ui/mapAuthority.js';
 import { resolveMapOpenTarget, resolveGalaxyMapPrimaryAction, commitCoursePayload } from '../src/ui/galaxyMap.js';
@@ -13,7 +13,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createSimLaneJournal } from '../src/core/simLaneJournal.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createBus } from '../src/core/eventBus.js';
-import { createReadModel, applySpawnInfos, applyEntityVitals, applyFacadePose, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createReadModel, applySpawnInfos, applyEntityVitals, applyFacadePose, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 
 function buttonIntent(action, missionId) {
   const attrs = mapActionButtonAttrs(action, missionId);

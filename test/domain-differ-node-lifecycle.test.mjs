@@ -6,7 +6,7 @@ import {
   configureDomainMirroring,
   createDomainDiffer,
   createDomainProbeChecker,
-} from '../scripts/lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 
 const DOMAIN_ENUM_TICKS = 10;
 

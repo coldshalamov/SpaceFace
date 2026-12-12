@@ -7,7 +7,7 @@ import {
   createPresentationJournalRecord,
 } from '../src/core/presentationJournal.js';
 import { createSimHost, createSabJournalArena } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 
 function recordAt(journal, sequence) {
   const record = createPresentationJournalRecord();

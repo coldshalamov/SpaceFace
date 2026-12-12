@@ -6,7 +6,7 @@ import { getCombatKernel } from '../src/combat/kernel.js';
 import { lastShift } from '../src/systems/lastShift.js';
 import { LAST_SHIFT as C, LAST_SHIFT_POS } from '../src/data/lastShift.js';
 import { generateContacts, getChoices, buildReply } from '../src/ui/station/barContacts.js';
-import { createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 
 function fixture(t) {
   const sim = createSimulation({ seed: 18, systems: [lastShift], helpers: { combatPhysics: {

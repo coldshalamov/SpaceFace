@@ -10,7 +10,7 @@ import { createRunState } from '../src/core/runState.js';
 import { createAlerts } from '../src/ui/alerts.js';
 import { createStage } from '../src/ui/stage.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { installDom } from './helpers/mini-dom.mjs';
 import { makeEntity } from '../src/core/entity.js';
 import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';

@@ -15,7 +15,7 @@ import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/s
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { normalizeActivity, ActivityKind, RulesOfEngagement } from '../src/ai/doctrine.js';
 import { fnv1a } from '../src/save/checksum.js';
-import { preparePhysicsBackend } from '../scripts/lib/simScenarioDriver.mjs';
+import { preparePhysicsBackend } from '../src/sim/runtime/simScenarioDriver.js';
 
 function host({ prefix = false } = {}) {
   const tactical = createTacticalAISystem();

@@ -50,15 +50,15 @@ import {
   sabEnvelopeDrain,
   sabEnvelopePost,
   SAB_ENV_KIND,
-} from './lib/simSabEnvelope.mjs';
+} from '../src/sim/runtime/simSabEnvelope.js';
 import { SAB_V8_CODEC } from './lib/simSabV8Codec.mjs';
 
 import { createPresentationJournalRecord, PRESENTATION_JOURNAL_KINDS } from '../src/core/presentationJournal.js';
 import { createInputCommandHistory } from '../src/core/inputCommandSnapshot.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
-import { createSimCommandRing, pushLaneCommand } from './lib/simCommandChannel.mjs';
-import { installRealmFs } from './lib/simRealm.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
+import { installRealmFs } from '../src/sim/runtime/simRealm.js';
 
 installRealmFs({ readFileSync, resolve });
 import {
@@ -89,7 +89,7 @@ import {
   DOMAIN_MIRROR_KEYS,
   readModelCollectIds,
   sameDomainContainerKind,
-} from './lib/simReadModel.mjs';
+} from '../src/sim/runtime/simReadModel.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const WORKER_PATH = resolve(ROOT, 'scripts/lib/wholeSimWorker.mjs');

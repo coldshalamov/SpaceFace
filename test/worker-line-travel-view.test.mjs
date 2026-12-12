@@ -7,7 +7,7 @@ import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { cloak } from '../src/systems/cloak.js';
 import { travelLanes } from '../src/systems/travelLanes.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
-import { createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 
 const DT = 1 / 60;
 const body = (id, x, z, mass = 16) => ({ id, type: 'ship', alive: true, team: 0,

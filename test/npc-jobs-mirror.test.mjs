@@ -10,8 +10,8 @@ import {
   configureDomainMirroring,
   createDomainDiffer,
   createDomainProbeChecker,
-} from '../scripts/lib/simReadModel.mjs';
-import { projectNpcJobsById } from '../scripts/lib/npcJobsMirror.mjs';
+} from '../src/sim/runtime/simReadModel.js';
+import { projectNpcJobsById } from '../src/sim/runtime/npcJobsMirror.js';
 
 const SECTOR = 'sector_ceres_belt';
 

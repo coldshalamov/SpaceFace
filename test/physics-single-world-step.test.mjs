@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { installRealmFs } from '../scripts/lib/simRealm.mjs';
+import { installRealmFs } from '../src/sim/runtime/simRealm.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 
 test('the production simulation host calls Rapier world.step once per fixed tick', async () => {

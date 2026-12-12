@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing } from '../src/sim/runtime/simCommandChannel.js';
 import { racingOfferFor, startLineFor } from '../src/data/raceLevels.js';
 import { completeRacingLaunch, stageRacingLaunch } from '../src/ui/racingLaunch.js';
 

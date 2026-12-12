@@ -4,7 +4,7 @@ import { setup } from './fixtures/anvil-orchard-custody-source.mjs';
 import { planetRuntime } from '../src/systems/planetRuntime.js';
 import { PLANET_SITE } from '../src/data/planets.js';
 import { objectInfoLine } from '../src/ui/targetPanel.js';
-import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../src/sim/runtime/simReadModel.js';
 import { resolveSimLaneFlags } from '../src/core/simLaneMain.js';
 import { orchardPodBodySpec } from '../src/data/anvilOrchardBody.js';
 
@@ -102,7 +102,7 @@ test('target readout never substitutes persisted heat for absent or stale live e
 
 test('production whole-sim host reply reaches frontend target facts through spawn and domain transport', async () => {
   const { createSimHost } = await import('../scripts/lib/simWorkerHost.mjs');
-  const { createReadModel, applySpawnInfos, applyEntityVitals } = await import('../scripts/lib/simReadModel.mjs');
+  const { createReadModel, applySpawnInfos, applyEntityVitals } = await import('../src/sim/runtime/simReadModel.js');
   const { ANVIL_ORCHARD, createOrchardRecord } = await import('../src/data/anvilOrchard.js');
   const { ORCHARD_GEOMETRY: G, orchardFrameBodySpec } = await import('../src/data/anvilOrchardBody.js');
   const { createOrchardMotorState } = await import('../src/core/anvilOrchardNative.js');

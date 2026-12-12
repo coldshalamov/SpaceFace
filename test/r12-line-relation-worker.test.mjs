@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { collectEntityVitals, entityVitalsOf } from '../scripts/lib/simWorkerHost.mjs';
-import { applyEntityVitals } from '../scripts/lib/simReadModel.mjs';
+import { applyEntityVitals } from '../src/sim/runtime/simReadModel.js';
 import { lineRelationWord, lineBodyFixed, lineBodyMassT } from '../src/ui/lineRelation.js';
 
 function body(id, physicsBody, mass = 10) {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createSimHost} from '../scripts/lib/simWorkerHost.mjs';
-import {createSimCommandRing,pushLaneCommand} from '../scripts/lib/simCommandChannel.mjs';
+import {createSimCommandRing,pushLaneCommand} from '../src/sim/runtime/simCommandChannel.js';
 import {spawnJettisonedCargoPod} from '../src/systems/lootShards.js';
 import {MAIN_TO_SIM_BUS_EVENTS} from '../src/core/mainToSimEventSurface.js';
 test('production host routes serialized quote/confirm through actual command drain and reply capture',async()=>{

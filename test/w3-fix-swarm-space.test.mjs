@@ -20,7 +20,7 @@ import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { applyPreparedCrucibleSetup, applySandboxSetup } from '../src/ui/sandbox/sandboxSetup.js';
 import { crucibleLaunchConfig, crucibleSetupFor } from '../src/ui/crucibleLaunch.js';
 import { requestSandboxGame } from '../src/ui/sandbox/sandboxSetup.js';
-import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createPl195FixedX } from '../src/systems/plants/pl195FixedX.js';
 import { createPl264LaneLight } from '../src/systems/plants/pl264LaneLight.js';

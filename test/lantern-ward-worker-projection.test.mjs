@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { collectEntityVitals, entityVitalsOf } from '../scripts/lib/simWorkerHost.mjs';
 import { createReadModel, applySpawnInfos, applyEntityVitals, applyDestroyIds,
-  createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../scripts/lib/simReadModel.mjs';
+  createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../src/sim/runtime/simReadModel.js';
 import { bindSabEnvelopeChannel, sabArenaTotalBytes, sabEnvelopePost, sabEnvelopeDrain,
-  SAB_ENV_KIND } from '../scripts/lib/simSabEnvelope.mjs';
+  SAB_ENV_KIND } from '../src/sim/runtime/simSabEnvelope.js';
 import { SAB_V8_CODEC } from '../scripts/lib/simSabV8Codec.mjs';
 import { lanternWardHardwareSpec, LANTERN_WARD_RECORD_IDS as IDS } from '../src/data/lanternWardHardware.js';
 import { LANTERN_WARD_ID, LANTERN_WARD_SECTOR } from '../src/data/lanternWardLayout.js';

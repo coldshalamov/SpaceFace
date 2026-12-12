@@ -235,7 +235,7 @@ test('player cut holds only the commissioned worker and resumes same finite job'
 test('shared-cut receipt reaches actual worker bridge and both renderer paths, including reduced motion', async () => {
   const { createNpcJobSignatureMethods } = await import('../src/render/vfx/npcJobSignatureMethods.js');
   const { resolveNpcJobSignature, createNpcJobSignatureFrameScratch, writeNpcJobSignatureFrame } = await import('../src/render/npcJobSignatureVfx.js');
-  const { createReadModel, applySpawnInfos, applyEntityVitals, canonicalClone } = await import('../scripts/lib/simReadModel.mjs');
+  const { createReadModel, applySpawnInfos, applyEntityVitals, canonicalClone } = await import('../src/sim/runtime/simReadModel.js');
   const { collectEntityVitals, entityVitalsOf } = await import('../scripts/lib/simWorkerHost.mjs');
   for (const reduced of [false, true]) {
     const f = fixture(); try {

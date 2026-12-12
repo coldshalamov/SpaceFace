@@ -9,7 +9,7 @@ import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { admitReceipt } from '../src/ui/hudAttention.js';
 import { createToasts, createCharonApproachToastGate } from '../src/ui/toasts.js';
 import { presentReceipt } from '../src/core/receiptPresenter.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 const center = sectorLocalToGlobalForSector(activityPocketById(C.pocketId).activityAnchor.localPos, C.sectorId);
 const fields = ['loose','aboard','delivered','consumed','player','other','lost'];

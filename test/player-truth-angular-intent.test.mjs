@@ -7,7 +7,7 @@ import { consumePhysicsCommand, writePhysicsControl } from '../src/core/physicsA
 import { flightV3 } from '../src/systems/flightV3.js';
 import { installPlayerTruthReader } from '../src/testing/playerTruth/reader.js';
 import { checkTumble, THRESHOLDS } from '../scripts/player-truth/checks.mjs';
-import { applyDomainPathUpdate, configureDomainMirroring, createDomainDiffer } from '../scripts/lib/simReadModel.mjs';
+import { applyDomainPathUpdate, configureDomainMirroring, createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
 
 const DT = 1 / 60;
 function harness() {

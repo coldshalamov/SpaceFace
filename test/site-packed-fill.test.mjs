@@ -332,7 +332,7 @@ test('the worker boundary carries it: the command is allowed and the placed mark
   const { readFileSync } = await import('node:fs');
   const host = readFileSync(new URL('../src/runtime/laneSimulationService.js', import.meta.url), 'utf8');
   assert.match(host, /packFill: 1/, 'the site command list allows packFill with one argument');
-  const read = readFileSync(new URL('../scripts/lib/simReadModel.mjs', import.meta.url), 'utf8');
+  const read = readFileSync(new URL('../src/sim/runtime/simReadModel.js', import.meta.url), 'utf8');
   assert.match(read, /'rubble','fill'/, 'the tile fields sent to the screen include the placed mark');
   const facade = readFileSync(new URL('../src/runtime/laneSystemFacades.js', import.meta.url), 'utf8');
   assert.match(facade, /packFill: \(request\) => call\('packFill', \[request\]\)/);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bootRealPath, writeRealPathInput } from '../scripts/lib/bench/realPath.mjs';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { save } from '../src/save/saveSystem.js';
 import { applyLaneMode } from '../src/core/simLaneCommands.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';

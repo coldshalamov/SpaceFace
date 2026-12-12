@@ -222,8 +222,8 @@ for (const braced of [false, true]) test(`native ${braced ? 'paid brace' : 'prem
 test('production worker publishes all return steps and remembered emphasis through a cold contact bag', { timeout: 60000 }, async () => {
   const { readFileSync } = await import('node:fs');
   const { createSimHost } = await import('../scripts/lib/simWorkerHost.mjs');
-  const { createSimCommandRing, pushLaneCommand } = await import('../scripts/lib/simCommandChannel.mjs');
-  const { applyDomainPathUpdate } = await import('../scripts/lib/simReadModel.mjs');
+  const { createSimCommandRing, pushLaneCommand } = await import('../src/sim/runtime/simCommandChannel.js');
+  const { applyDomainPathUpdate } = await import('../src/sim/runtime/simReadModel.js');
   const { createBus } = await import('../src/core/eventBus.js');
   const f = fixture(); scene(f.s, 'working');
   for (let i = 0; i < 30; i++) f.s.player.stationContacts[`contact_ceres_return_${i}`] = {

@@ -11,7 +11,7 @@ import { createCinderglassJobState } from '../src/features/cinderglassJob/operat
 import { CINDERGLASS_JOB_SECTOR_ID } from '../src/features/cinderglassJob/definition.js';
 import { mountCinderglassJobContracts } from '../src/features/cinderglassJob/integration.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 import { missions } from '../src/systems/missions.js';
 import { initCampaignSidecar } from '../src/story/campaign47a/campaignTransitions.js';
 import { readFileSync } from 'node:fs';

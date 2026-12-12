@@ -165,7 +165,7 @@ test('a modern itinerary with missing cargo recovers only the missing manifest',
 
 test('production worker spawn transport delivers the recovered itinerary and cargo to the main thread', async () => {
   const { createSimHost } = await import('../scripts/lib/simWorkerHost.mjs');
-  const { createReadModel, applySpawnInfos } = await import('../scripts/lib/simReadModel.mjs');
+  const { createReadModel, applySpawnInfos } = await import('../src/sim/runtime/simReadModel.js');
   const lane = createSimHost();
   try {
     const init = await lane.init({ profile: 'production', seed: fixture.seed,

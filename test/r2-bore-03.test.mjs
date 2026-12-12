@@ -17,7 +17,7 @@ import { physics } from '../src/core/physics.js';
 import { weapons } from '../src/systems/weapons.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { scanner, setScannerSiteProjectionSource } from '../src/systems/scanner.js';
-import { createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 import { asteroidSites, makeSiteRecord, findAsteroidSiteFromState, projectAsteroidSiteFromState } from '../src/systems/asteroidSites.js';
 // The composition root (src/core/registry.js) registers the site projection with the scanner at game start; the test does the same.
 setScannerSiteProjectionSource({ find: findAsteroidSiteFromState, project: projectAsteroidSiteFromState });

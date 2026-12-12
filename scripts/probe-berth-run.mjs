@@ -29,7 +29,7 @@ const CASES = String(argv.cases || '250:320:0:0,250:320:-90:40,200:650:120:60,10
 const STRIP = argv.strip === true;
 
 const { createSimHost } = await import('./lib/simWorkerHost.mjs');
-const { createSimCommandRing, pushLaneCommand } = await import('./lib/simCommandChannel.mjs');
+const { createSimCommandRing, pushLaneCommand } = await import('../src/sim/runtime/simCommandChannel.js');
 const { resolveAutopilotTarget } = await import('../src/core/flight/flightPresentationReads.js');
 const { resolveDockRange } = await import('../src/core/dockRange.js');
 // The dock prompt's sim truth. `state.ui.dockInRange` is written by the DOM UI input layer, which

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createReadModel, applySpawnInfos, applyEntityVitals } from '../scripts/lib/simReadModel.mjs';
+import { createReadModel, applySpawnInfos, applyEntityVitals } from '../src/sim/runtime/simReadModel.js';
 import { syncMawWorksite } from '../src/missions/mawWorksite.js';
 import { buildMawWorksiteVisual } from '../src/render/visualFactory.js';
 import { queueEnvironmentImpact } from '../src/systems/environmentMaterials.js';

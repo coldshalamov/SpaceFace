@@ -7,7 +7,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { economy } from '../src/systems/economy.js';
 import { pirateDisguise } from '../src/systems/pirateDisguise.js';
 import { spawnJettisonedCargoPod } from '../src/systems/lootShards.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 // Repository headless DOM helper, extended locally for child removal. No browser/layout claims.
 function documentFixture(){const d=fakeDom(),create=d.createElement;d.createElement=tag=>{const n=create(tag);n.removeChild=child=>{const i=n.children.indexOf(child);if(i>=0)n.children.splice(i,1);child.parentNode=null;return child;};n.hasAttribute=key=>n.getAttribute(key)!==null;return n;};return d;}
 function buttons(el){return findButtons(el);}

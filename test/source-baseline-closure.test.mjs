@@ -98,7 +98,7 @@ test('all-runtime working-tree baselines pin Three and imported, fetched, and ne
   });
   const output = runCreator(name, ['--working-tree', '--all-runtime']);
   const manifest = JSON.parse(gunzipSync(await readFile(output)).toString('utf8'));
-  const currentCommandChannel = await readFile(path.join(ROOT, 'scripts/lib/simCommandChannel.mjs'));
+  const currentCommandChannel = await readFile(path.join(ROOT, 'src/sim/runtime/simCommandChannel.js'));
   const currentCss = await readFile(path.join(ROOT, 'styles/ui.css'));
   const importedJson = 'src/data/anvilOrchardGeometry.json';
   const fetchedJson = 'src/data/scenarios/rescue-opening.scenario.json';
@@ -109,7 +109,7 @@ test('all-runtime working-tree baselines pin Three and imported, fetched, and ne
   assert.equal(manifest.sourceOverlayDigest, sourceOverlayDigest(manifest.files));
   assert.deepEqual(manifest.omittedPaths, []);
   assertExactEntry(manifest, 'vendor/three.module.js', await readFile(path.join(ROOT, 'vendor/three.module.js')));
-  assertExactEntry(manifest, 'scripts/lib/simCommandChannel.mjs', currentCommandChannel);
+  assertExactEntry(manifest, 'src/sim/runtime/simCommandChannel.js', currentCommandChannel);
   assertExactEntry(manifest, 'styles/ui.css', currentCss);
   assertExactEntry(manifest, importedJson, await readFile(path.join(ROOT, importedJson)));
   assertExactEntry(manifest, fetchedJson, await readFile(path.join(ROOT, fetchedJson)));

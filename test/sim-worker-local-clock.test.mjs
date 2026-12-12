@@ -20,10 +20,10 @@ import {
 } from '../src/core/simLaneCommands.js';
 import { crucibleSetupFor } from '../src/ui/crucibleLaunch.js';
 import { createSabJournalArena, SAB_JOURNAL_MAGIC } from '../scripts/lib/simWorkerHost.mjs';
-import { createDomainDiffer } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
 import { bindSabEnvelopeChannel, decodeReplyFromSab, encodeReplyForSab, sabEnvelopeDrain, sabEnvelopePost,
   sabEnvelopePostReply, SAB_ENV_KIND, SAB_ENV_SEQ, SAB_ENV_STATUS, SAB_REPLY_SEQ_INDEX,
-  SAB_REPLY_FREE_INDEX, SAB_ENV_JSON_LEN, SAB_ENV_BIN_LEN } from '../scripts/lib/simSabEnvelope.mjs';
+  SAB_REPLY_FREE_INDEX, SAB_ENV_JSON_LEN, SAB_ENV_BIN_LEN } from '../src/sim/runtime/simSabEnvelope.js';
 import { SAB_V8_CODEC } from '../scripts/lib/simSabV8Codec.mjs';
 import { getPromptDevice, setPromptDevice, getGamepadCaptureHandler, setGamepadCaptureHandler } from '../src/ui/bindings.js';
 import { queryAsteroidField } from '../src/world/asteroidField.js';

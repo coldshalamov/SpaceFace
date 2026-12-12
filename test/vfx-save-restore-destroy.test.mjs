@@ -10,7 +10,7 @@
 // drives the rupture update the render loop drives, so this fails again if explosions stop.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 
 const { vfx } = await import('../src/render/vfx.js');

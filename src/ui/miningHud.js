@@ -19,7 +19,7 @@
 //   4. NOISE BAR — a thin straight bar under the dial, present only while beaming. It shows the
 //      sim's own meter (state.player.miningNoise: +8/s beaming, −3/s idle, danger past 70),
 //      read straight from the state this sheet is handed each frame: the whole `player` root is
-//      a domain-mirrored key (scripts/lib/simReadModel.mjs, expand depth 1), so the miningNoise
+//      a domain-mirrored key (src/sim/runtime/simReadModel.js, expand depth 1), so the miningNoise
 //      leaf already reaches the main thread every tick it changes — there is no private copy to
 //      drift, and a save-load/sector/death residual shows as soon as the beam returns. The tick
 //      on the bar is the danger line: fill past it and loud mining starts drawing hunters.

@@ -11,11 +11,11 @@
 //
 // Pure module: no argv reads, no self-execute, no side effects at import.
 
-import { canonicalStringify } from '../../src/core/simSnapshot.js';
-import { sha256Hex } from '../../src/runtime/runtimeFingerprint.js';
-import { validateScenarioDocument, formatScenarioIssue } from '../../src/contracts/scenarioSchemas.js';
-import { realmReadFileSync, realmResolvePath } from './simRealm.mjs';
-import { authorizeLiveColdStartActor } from '../../src/systems/scenarioRuntime.js';
+import { canonicalStringify } from '../../core/simSnapshot.js';
+import { sha256Hex } from '../../runtime/runtimeFingerprint.js';
+import { validateScenarioDocument, formatScenarioIssue } from '../../contracts/scenarioSchemas.js';
+import { realmReadFileSync, realmResolvePath } from './simRealm.js';
+import { authorizeLiveColdStartActor } from '../../systems/scenarioRuntime.js';
 
 // Realm-neutral assert — the harness's contract checks are throw-on-violation,
 // and this module must import cleanly inside a browser Worker realm (stage 8),

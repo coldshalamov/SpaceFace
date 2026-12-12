@@ -15,7 +15,7 @@
 // the same thing on both sides of the lane.
 
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
-import { sabArenaTotalBytes } from '../../scripts/lib/simSabEnvelope.mjs';
+import { sabArenaTotalBytes } from '../sim/runtime/simSabEnvelope.js';
 
 // Layout constants mirror scripts/lib/simWorkerHost.mjs (SAB_JOURNAL_MAGIC /
 // SAB_SLOT_BUSY_BASE / per-slot column layout). Kept local so the main-side
@@ -35,7 +35,7 @@ const KIND_BY_CODE = Object.freeze({
 // realm mints the arena and ships its descriptor on the init directive; the
 // worker binds it for journal packs. Same magic/layout/slot accounting.
 // Layout v2: [header][journal slots][cmd envelope ring][reply envelope ring]
-// — the envelope tail lives in scripts/lib/simSabEnvelope.mjs.
+// — the envelope tail lives in src/sim/runtime/simSabEnvelope.js.
 const SAB_LAYOUT_VERSION = 2;
 const SAB_HEADER_BYTES = 64;
 const SAB_SLOT_BYTES_PER_RECORD = 18 * 8 + 1 + 2;

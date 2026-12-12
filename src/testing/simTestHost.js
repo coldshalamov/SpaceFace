@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSimHost } from '../runtime/laneSimulationService.js';
-import { installRealmFs, realmFsAvailable } from '../../scripts/lib/simRealm.mjs';
+import { installRealmFs, realmFsAvailable } from '../sim/runtime/simRealm.js';
 
 // Node adapter duty (same seam scripts/test-kit/simHost.mjs installs): the
 // production init reads the 47-A scenario contract off disk through the
@@ -18,7 +18,7 @@ if (!realmFsAvailable()) {
   installRealmFs({ readFileSync, resolve, root: resolve(dirname(fileURLToPath(import.meta.url)), '..', '..') });
 }
 
-// Lane descriptor -> wire envelope, mirroring scripts/lib/simCommandChannel.mjs
+// Lane descriptor -> wire envelope, mirroring src/sim/runtime/simCommandChannel.js
 // pushLaneCommand for the kinds tests stage. Unknown kinds are dropped (null),
 // exactly as the ring mapper drops them.
 function envelopeFor(seq, command, foldBuffer) {

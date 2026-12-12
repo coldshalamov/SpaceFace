@@ -2,9 +2,8 @@
 // scheduling so a later transport change does not need to rediscover tick, backlog, or ordering rules.
 import { FixedStepClock } from './clock.js';
 import { createInputCommandSnapshotQueue } from './inputCommandSnapshot.js';
-import { registerLaneRpcHandler } from './simLaneCommands.js';
+import { registerLaneRpcHandler, createLaneImpulseObserver } from './simLaneCommands.js';
 import { shouldSkipFullTickSystems } from './presentationFreeze.js';
-import { createPlayerTruthImpulseObserver } from '../testing/playerTruth/impulseObserver.js';
 import { createLocalCombatPublication } from '../runtime/localCombatPublication.js';
 
 export const LOOP_FIXED_DT = 1 / 60;
@@ -628,7 +627,7 @@ export function createSimulationRunner(state, registry, deps = {}) {
     return true;
   }
 
-  const impulseObserver = createPlayerTruthImpulseObserver({ getState: () => state, getBus: () => deps.bus,
+  const impulseObserver = createLaneImpulseObserver({ getState: () => state, getBus: () => deps.bus,
     getFields: () => registry.get?.('fields') || null });
   const unregisterImpulseObserver = registerLaneRpcHandler('playerTruthImpulseObserver', impulseObserver.rpc);
   return {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { ENCOUNTERS } from '../src/data/encounters/index.generated.js';
 import { KILL_MACHINE_BY_ID } from '../src/data/environmentalMachinery.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
@@ -17,7 +17,7 @@ import { factions } from '../src/systems/factions.js';
 import { cargo } from '../src/systems/cargo.js';
 import { world } from '../src/systems/world.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
-import { createDomainDiffer, createReadModel, applyDomainPathUpdate, readModelDomain } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, createReadModel, applyDomainPathUpdate, readModelDomain } from '../src/sim/runtime/simReadModel.js';
 
 const SHAPE = 'the_working_battlefield';
 const MACHINE = KILL_MACHINE_BY_ID.excavator_jaws;

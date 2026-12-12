@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { runSession } from '../src/systems/runSession.js';
 import { swarmFortify } from '../src/systems/swarmFortify.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 
 test('the construction view and purchase verdict cross the real worker event projection', () => {
   const sim = createSimulation({ seed: 41, systems: [runSession, swarmFortify] });

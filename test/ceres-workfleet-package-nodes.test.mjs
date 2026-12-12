@@ -14,7 +14,7 @@ import { bindCeresCradleLayout, admitCeresCradleLayout, readCeresCradleLayout, c
 import { createSimulation } from '../src/core/sim.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { markPhysicsBodyNativeFailure, clearPhysicsBodyNativeFailure } from '../src/core/physicsAuthority.js';
-import { applySpawnInfos } from '../scripts/lib/simReadModel.mjs';
+import { applySpawnInfos } from '../src/sim/runtime/simReadModel.js';
 import { captureEntityRecord, spawnSpecFromRecord } from '../src/world/worldRecords.js';
 
 const keys = { breaker:'ceres-breaker', cradle:'ceres-section-cradle', cutterHead:'ceres-breaker-cutter-head' };

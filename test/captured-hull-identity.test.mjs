@@ -11,7 +11,7 @@ import { resolvePalette } from '../src/render/visualFactory.js';
 import { cargo } from '../src/systems/cargo.js';
 import { makeShipEntitySpec, ships } from '../src/systems/ships.js';
 import { entityVitalsOf } from '../scripts/lib/simWorkerHost.mjs';
-import { applyEntityVitals, applySpawnInfos, createReadModel } from '../scripts/lib/simReadModel.mjs';
+import { applyEntityVitals, applySpawnInfos, createReadModel } from '../src/sim/runtime/simReadModel.js';
 
 function runtime(appearance, legacyStarter = false) {
   const state = createGameState(4242);

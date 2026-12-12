@@ -10,8 +10,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimCommandRing } from '../scripts/lib/simCommandChannel.mjs';
-import { createDomainMirroringProfile } from '../scripts/lib/simReadModel.mjs';
+import { createSimCommandRing } from '../src/sim/runtime/simCommandChannel.js';
+import { createDomainMirroringProfile } from '../src/sim/runtime/simReadModel.js';
 import { createSimulation } from '../src/core/sim.js';
 import { world } from '../src/systems/world.js';
 import { claims } from '../src/systems/claims.js';
