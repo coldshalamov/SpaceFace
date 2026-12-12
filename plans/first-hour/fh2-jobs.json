@@ -12207,7 +12207,7 @@
   },
   {
     "id": "fh2-engine-sim-54",
-    "title": "Loot magnets and pickup collection ask the grid, so a god-build kill shower costs a lookup, not a scan",
+    "title": "Keep distant scrap out of the magnet pass without losing long-range loot or custody",
     "area": "engine-sim",
     "side": "backend",
     "kind": "rebuild",
@@ -12215,12 +12215,9 @@
     "lane": "sim",
     "seat": "lane",
     "files": [
-      "engine/crowd-core/src/lib.rs",
-      "src/core/crowdCore/crowd_core.wasm",
-      "src/core/physics.js",
-      "test/pickup-scan-grid.test.mjs",
-      "engine/crowd-core/src/tests.rs",
-      "src/core/crowdCore/loader.js"
+      "src/systems/mining.js",
+      "src/core/pickupAcceptance.js",
+      "test/pickup-magnet-homing.test.mjs"
     ],
     "dependsOn": [
       "fh2-engine-sim-a1-land-pr1365-grid"
@@ -12232,9 +12229,9 @@
     "perfStage": 6,
     "perfSlot": "6d",
     "bench": {
-      "cmd": "node scripts/fleet/game-lock.mjs run -- node scripts/bench-sim-fight.mjs --scene=swarm12 --profile --tail",
-      "row": "Pickup sweep cost",
-      "target": "Halve pickup sweep time with equal collection and rewards"
+      "cmd": "node --test test/pickup-magnet-homing.test.mjs test/pickup-partial-acceptance.test.mjs test/combat-loot-settlement.test.mjs",
+      "row": "Indexed candidates admitted to the full pickup pass",
+      "target": "Distant ordinary scrap never enters the full pass. Identical receipts, ordering, and release ticks."
     }
   },
   {
