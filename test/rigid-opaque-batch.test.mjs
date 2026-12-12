@@ -1189,9 +1189,11 @@ test('admission retires a disposed retained batch before warming its authored so
       },
     };
 
-    // This is Three r184's native BatchedMesh hook, not a stubbed null-image check.
-    assert.throws(() => touchSubjectOnExactTarget(renderer, null, scene, new THREE.PerspectiveCamera(), scene),
-      /reading 'image'/);
+    // A captured scene can outlive its batch before the controller syncs.
+    // Three's real hook above would throw if the released textures were used.
+    const stale = touchSubjectOnExactTarget(renderer, null, scene, new THREE.PerspectiveCamera(), scene);
+    assert.equal(stale.drawnLeafIds.includes(retired.uuid), false);
+    draws.length = 0;
     const renderState = {};
     assert.equal(retireDisposedRigidOpaqueBatchBeforeSceneDraw(controller, renderState), true);
     const receipt = touchSubjectOnExactTarget(renderer, null, scene, new THREE.PerspectiveCamera(), scene);

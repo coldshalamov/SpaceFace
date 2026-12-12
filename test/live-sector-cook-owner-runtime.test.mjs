@@ -1,3 +1,7 @@
+import { prepareOpeningActors } from '../src/render/openingAdmission.js';
+import { authoredUpgradeConcurrencyLimit } from '../src/render/authoredUpgradePolicy.js';
+import { resolveDecodeTaskBudgetLimit } from '../src/render/decodeTasks.js';
+import { authoredReadmissionStatus, publishPreparedAuthoredBoundary } from '../src/render/partsLibrary.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -916,6 +920,9 @@ function fixture(providers = [], overrides = {}) {
     heliosArrivalFraming, POST_PROCESS_ROUTE: { GRAPH: 'renderGraph' },
     adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY, representativeCombatActorRecipe,
     representativeCombatRecipeForEntity, observePipelineAdmission, createFoundrySet, isFoundrySetEntry,
+    prepareOpeningActors, authoredUpgradeConcurrencyLimit, resolveDecodeTaskBudgetLimit,
+    authoredReadmissionStatus, publishPreparedAuthoredBoundary,
+    admitSubjectPipelines: async () => { throw new Error('unexpected opening actor'); },
     isMobileRenderContext: () => false,
     rendererGenerationIsActive: () => owner._rendererGeneration === 2 && !owner._rendererResourcesDisposed, scene: { environment: {} },
     renderer: { getContext: () => ({ flush: noop, isContextLost: () => false }) },
@@ -1588,6 +1595,42 @@ test('finite preflight preserves the on-table spindle exception without a future
   const result = await evaluate(preflightCode, f.owner, f.values)();
   assert.equal(result.exactFirstPicture, true);
   assert.ok(f.marks.indexOf('admit-spindle') < f.marks.indexOf('watch-opening-admissions'));
+});
+
+test('Adventure claims the exact actor before its authored link and tracks the publish tail without adopting reused ids', async () => {
+  const f = spindlePreflightFixture();
+  const { state, owner, spindle, values } = f;
+  const cohort = createOpeningLoadingAdmission({ entities: [], isActive: () => state.mode === 'loading' });
+  getLoadSession(owner).opening.loadingAdmission = cohort;
+  const required = evaluate(source.slice(requiredOpeningNode.start, requiredOpeningNode.end), owner,
+    { state, isKeepGpuOpeningFoundryTap });
+  const begin = source.indexOf('state.render.trackOpeningLoadingWork = ');
+  const end = source.indexOf('state.render.beginOpeningLoadingAdmission =', begin);
+  new Function('state', 'getLoadSession', 'isInitialAuthoredCompositionEntity', source.slice(begin, end))
+    .call(owner, state, getLoadSession, isInitialAuthoredCompositionEntity);
+  values.resolveWorldPresentationEntity = (_, id) => state.entities.get(id);
+  const tail = deferred();
+  const upgrade = values.requestAuthoredUpgrade;
+  values.requestAuthoredUpgrade = async root => {
+    assert.equal(required(spindle), true, 'link can finish while ambient work waits for the first draw');
+    state.render.trackOpeningLoadingWork(spindle, tail.promise);
+    return upgrade(root);
+  };
+  await evaluate(preflightCode, owner, values)();
+  let finished = false;
+  const drained = cohort.drain().then(() => { finished = true; });
+  await nextTurn();
+  assert.equal(finished, false);
+  tail.resolve();
+  await drained;
+  const next = { ...spindle, occupantGeneration: 8 };
+  state.entities.set(next.id, next);
+  assert.equal(required(spindle), false);
+  assert.equal(required(next), false);
+  state.entities.set(spindle.id, spindle);
+  spindle.occupantGeneration = 9;
+  assert.equal(required(spindle), false, 'a pooled object does not inherit the previous life');
+  assert.deepEqual(cohort.entities(), [], 'structural mesh planning is still finite');
 });
 
 test('finite preflight refuses an unavailable explicit first-flight actor', async () => {

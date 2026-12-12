@@ -17,6 +17,7 @@ import {
   planRigidOpaqueBatchSpecimenGroups,
   settleRigidOpaqueBatchSpecimenTwins,
 } from '../src/render/rigidOpaqueBatch.js';
+import { uniqueAdmissionUnits } from '../src/render/residencyManager.js';
 import { preloadRockSurfaceLibrary } from '../src/render/rockSurfaceLibrary.js';
 import { swarmRosterShipExemplarSpecs } from '../src/render/partsLibrary.js';
 import { swarmEligibleEnemyIds } from '../src/data/swarmMode.js';
@@ -276,12 +277,13 @@ test('the batch specimen warm mints one keyed batch specimen per group then deta
   scene.add(record.root);
   scene.updateMatrixWorld(true);
   const compiled = [];
+  const specimens = [];
   const owner = Object.assign(Object.create(renderSystem), {
     scene,
     state: {
       mode: 'loading',
       render: {
-        compileObjectPipelines: (root) => { compiled.push(root); return { skipped: true }; },
+        compileObjectPipelines: (root) => { compiled.push(root); specimens.push(...root.children.filter(child => child.isBatchedMesh)); return { skipped: true }; },
       },
     },
     _meshes: new Map(), renderer: {},
@@ -294,7 +296,7 @@ test('the batch specimen warm mints one keyed batch specimen per group then deta
     const warm = compiled.find((root) => root && root.name === 'SF_RigidOpaqueBatchSpecimenWarm');
     assert.ok(warm, 'the specimen warm root is compiled once here');
     assert.equal(warm.parent, null, 'the specimen pin leaves the scene afterwards');
-    const specimens = warm.children.filter((child) => child.isBatchedMesh === true);
+    assert.equal(warm.children.length, 0, 'a queued draw cannot rediscover disposed specimens');
     // The four plain leaves plus the motion-group leaf share one material and one
     // geometry: one (material, geometry, lane) group → one batch program specimen.
     assert.equal(specimens.length, 1);
@@ -443,6 +445,10 @@ test('per-admission batch twins ride the admission root then detach and dispose'
     // Four plain leaves plus the motion-group leaf share one material and one geometry:
     // one (material, geometry, lane) group → one twin.
     assert.equal(twins.length, 1);
+    const units = uniqueAdmissionUnits([twins[0], record.batched[0]], { liveSceneOnly: true });
+    assert.deepEqual(units.programSubjects, [record.batched[0]]);
+    assert.deepEqual(units.geometrySubjects, [record.batched[0]]);
+    assert.deepEqual(uniqueAdmissionUnits(twins).programSubjects, twins, 'explicit specimen warm still owns its program');
     assert.equal(twins[0].name, 'SF_RigidOpaqueBatchSpecimen_nocast|noreceive');
     assert.notEqual(twins[0].material, record.batched[0].material,
       'the twin carries the cloned batch material, not the authored source');

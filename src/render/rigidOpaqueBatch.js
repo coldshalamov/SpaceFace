@@ -2080,7 +2080,13 @@ export function settleRigidOpaqueBatchSpecimenTwins(root, holder) {
     if (holder.parent === root) root.remove(holder);
     else if (holder.parent) holder.parent.remove(holder);
   } catch (_) { /* a stale parent edge does not keep the pin alive */ }
-  for (const twin of holder.children) {
+  // A queued grouped touch may retain the holder or a direct leaf across
+  // the compile. Retire both paths before Three releases the data textures.
+  const twins = holder.children.slice();
+  holder.clear();
+  for (const twin of twins) {
+    retiredRigidOpaqueMeshes.add(twin);
+    twin.visible = false;
     try { twin.dispose?.(); } catch (_) { /* best effort */ }
     const material = twin.material;
     if (material && !retainRigidOpaqueBatchSpecimenMaterial(material)

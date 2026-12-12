@@ -92,3 +92,73 @@ export function openingSliceWithinBudget(durationMs, limits = {}) {
     hardMs: hard,
   };
 }
+
+// A finite lookahead hides independent model I/O behind the preceding actor.
+// Keep the strict GPU pass and boundary publication single-file, in roster order.
+// The ordinary decoder and residency queues still own the resource limits.
+export async function prepareOpeningActors(actors, {
+  width, scene, meshes, requiresExactLife, resolve, active, request, retryable,
+  yieldToBrowser, admit, publish,
+}) {
+  const window = Math.max(1, width | 0);
+  const pending = [];
+  let cancelled = false;
+  function assertActive() {
+    if (cancelled || !active()) throw new Error('opening first-flight actor admission superseded');
+  }
+
+  async function prepare(entity) {
+    assertActive();
+    const { id, occupantGeneration: generation } = entity;
+    const exact = requiresExactLife(entity);
+    const current = () => {
+      const live = resolve(id, exact);
+      return entity.alive !== false && live != null && live.alive !== false
+        && (exact ? live.occupantGeneration === generation : live === entity);
+    };
+    if (!current()) return null;
+    const root = meshes.get(id);
+    const isActive = () => !cancelled && active() && current() && meshes.get(id) === root
+      && (!exact || (root?.parent === scene && root.userData.presentationEntityId === id
+        && root.userData.presentationOccupantGeneration === generation));
+    const options = { admissionVisible: true, isResidencyOwnerActive: isActive };
+    let result = await request(root, options);
+    if (exact && isActive() && retryable(root.userData.authoredAssetState)) {
+      await yieldToBrowser();
+      assertActive();
+      if (isActive()) result = await request(root, options);
+    }
+    return { id, entity, exact, current, root, result, isActive };
+  }
+
+  try {
+    let started = 0;
+    for (let index = 0; index < actors.length; index++) {
+      assertActive();
+      while (started < actors.length && started < index + window) {
+        // Observe a later failure immediately, even while the head is awaiting GL.
+        pending[started % window] = prepare(actors[started++]).then(
+          row => ({ row }), error => ({ error }));
+      }
+      const slot = await pending[index % window];
+      if ('error' in slot) throw slot.error;
+      assertActive();
+      if (!slot.row || !slot.row.current()) continue;
+      const { id, entity, exact, root, result, isActive } = slot.row;
+      if (!isActive() || !['authored', 'authored-prepared', 'authored-with-cleanup-error']
+        .includes(root?.userData?.authoredAssetState)) {
+        throw new Error(`opening first-flight authored actor ${id} (${entity.type}) is unavailable`
+          + ` [${root?.userData?.authoredAssetState || 'no-root'}, ${result?.status || 'no-verdict'}]`);
+      }
+      await admit(root, { openingRequired: true, strict: true, urgent: true, isActive });
+      assertActive();
+      if (!isActive() || (exact && root.userData.authoredAssetState === 'authored-prepared'
+        && publish(root) !== true)) {
+        throw new Error(`opening actor ${id} lost its authored boundary before publication`);
+      }
+    }
+  } catch (error) {
+    cancelled = true;
+    throw error;
+  }
+}

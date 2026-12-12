@@ -183,3 +183,30 @@ test('D102: a fully geometryless subject skips the native draw instead of throwi
   assert.equal(result.skippedSubjects, 1);
   assert.equal(dead.visible, true, 'hidden subject visibility restored');
 });
+
+test('a grouped opening touch never submits a disposed batch or drops its live sibling', () => {
+  const scene = new THREE.Scene();
+  const root = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  const batch = new THREE.BatchedMesh(1, 24, 36, new THREE.MeshBasicMaterial());
+  batch.addInstance(batch.addGeometry(hull.geometry));
+  root.add(batch, hull);
+  scene.add(root);
+  batch.dispose();
+  const drawn = [];
+  const renderer = {
+    getRenderTarget: () => null,
+    setRenderTarget() {},
+    render(world, camera) {
+      world.traverseVisible(leaf => {
+        if (!leaf.isMesh) return;
+        if (leaf.isBatchedMesh) leaf.onBeforeRender(this, world, camera, leaf.geometry, leaf.material, null);
+        drawn.push(leaf);
+      });
+    },
+  };
+  const result = touchSubjectOnExactTarget(renderer, null, root, new THREE.PerspectiveCamera(), scene);
+  assert.deepEqual(drawn, [hull]);
+  assert.equal(result.drawnLeafIds.includes(batch.uuid), false);
+  assert.equal(batch.visible, true, 'the draw guard cannot permanently change scene visibility');
+});

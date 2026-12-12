@@ -410,6 +410,7 @@ import { presentedLodWidthPx, resolvePresentedLodLevel, projectedShipDiameterPx,
 import { resolveWebGlContextAttributes, resolveWebGlRendererFlags } from './presentPath.js';
 import {
   createOpeningAdmissionCohort,
+  prepareOpeningActors,
   openingSubjectIdentity,
   shouldAdmitOpeningSubject,
 } from './openingAdmission.js';
@@ -552,11 +553,12 @@ import {
   shouldSubmitEntityMesh,
 } from './entityMeshVisibility.js';
 import {
+  authoredUpgradeConcurrencyLimit,
   isInsideSectorArrivalBand,
   planarRangeWU,
   survivalDefersArenaDressingJob,
 } from './authoredUpgradePolicy.js';
-import { createRetainedRigidOpaqueBatchController, mintRigidOpaqueBatchSpecimen, planRigidOpaqueBatchSpecimenGroups, isRigidOpaqueBatchProgramWarmed, noteRigidOpaqueBatchProgramWarmed, clearRigidOpaqueBatchWarmedKeys, retainRigidOpaqueBatchSpecimenMaterial, retireDisposedRigidOpaqueBatchBeforeSceneDraw, isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
+import { createRetainedRigidOpaqueBatchController, mintRigidOpaqueBatchSpecimen, planRigidOpaqueBatchSpecimenGroups, isRigidOpaqueBatchProgramWarmed, noteRigidOpaqueBatchProgramWarmed, clearRigidOpaqueBatchWarmedKeys, settleRigidOpaqueBatchSpecimenTwins, retireDisposedRigidOpaqueBatchBeforeSceneDraw, isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import {
   scheduleRealtimeShadowRefresh,
   shouldRefreshRealtimeShadowMap,
@@ -12176,6 +12178,7 @@ export const render = {
         ? getLoadSession(this).opening.loadingAdmission.track(promise, {
           isStillRequired: () => {
             if (!entity || entity.alive === false) return false;
+            if (getLoadSession(this).opening.loadingAdmission?.ownsFirstFlightActor(entity)) return true;
             const entities = state.entities;
             if (typeof entities?.get === 'function') return entities.get(entity.id) === entity
               && isInitialAuthoredCompositionEntity(entity, state);
@@ -14125,6 +14128,8 @@ export const render = {
         const mobileFirstPicture = isMobileRenderContext();
         const exactStarted = performance.now();
         let exactActive = true;
+        const endOpeningDrain = pipelineAdmissions.beginOpeningDrain?.(
+          () => exactActive && state.mode === 'loading' && !recookStale());
         releaseOpeningGraphPublication(this);
         state.render.liveSectorGpuAdmission = true;
         resumeAuthoredUpgradeQueueAfterOpening(scene);
@@ -14185,6 +14190,11 @@ export const render = {
               || typeof warmPlayerPlasma === 'function') {
             assertExactActive();
             if (firstFlightActors.length > 0) {
+              // Exact actors can be presentation objects absent from the structural
+              // snapshot. Claim their actual lives before construction queues a GL
+              // link on the ambient lane, which needs flight to have started.
+              getLoadSession(this).opening.loadingAdmission?.bindFirstFlightActors(
+                firstFlightActors, id => resolveWorldPresentationEntity(state, id));
               // The authored runway uses this same finite cook membership while loading.
               const firstFlightIds = getLoadSession(state).roster.liveSectorFirstFlightIds || new Set();
               for (const id of actorIds) firstFlightIds.add(id);
@@ -14202,46 +14212,16 @@ export const render = {
             }
             let playerPlasmaWarm = null;
             try {
-              for (const entity of firstFlightActors) {
-                assertExactActive();
-                const exactLife = requiresExactLife(entity);
-                const lifeIsCurrent = () => entity.alive !== false && (exactLife
-                  ? resolveWorldPresentationEntity(state, entity.id)?.occupantGeneration === entity.occupantGeneration
-                  : state.entities.get(entity.id) === entity);
-                if (!lifeIsCurrent()) continue;
-                const root = this._meshes.get(entity.id);
-                const isActive = () => exactActive && !recookStale() && lifeIsCurrent()
-                  && this._meshes.get(entity.id) === root
-                  && (!exactLife || (root?.parent === scene && root.userData.presentationEntityId === entity.id
-                    && root.userData.presentationOccupantGeneration === entity.occupantGeneration));
-                const request = () => requestAuthoredUpgrade(root, renderer, scene, {
-                  admissionVisible: true,
-                  ...(exactLife ? { isResidencyOwnerActive: isActive } : {}),
-                });
-                let requestResult = await request();
-                if (exactLife && isActive() && authoredReadmissionStatus(root.userData.authoredAssetState)) {
-                  await yieldToBrowser();
-                  assertExactActive();
-                  if (isActive()) requestResult = await request();
-                }
-                assertExactActive();
-                if (!lifeIsCurrent()) continue;
-                if (!isActive()
-                    || !['authored', 'authored-prepared', 'authored-with-cleanup-error'].includes(root?.userData?.authoredAssetState)) {
-                  throw new Error(`opening first-flight authored actor ${entity.id} (${entity.type}) is unavailable`
-                    + ` [${root?.userData?.authoredAssetState || 'no-root'}, ${requestResult?.status || 'no-verdict'}]`);
-                }
-                await admitSubjectPipelines(root, {
-                  openingRequired: true, strict: true, urgent: true,
-                  isActive,
-                });
-                assertExactActive();
-                if (exactLife && (!isActive()
-                    || (root.userData.authoredAssetState === 'authored-prepared'
-                      && publishPreparedAuthoredBoundary(root) !== true))) {
-                  throw new Error(`opening actor ${entity.id} lost its authored boundary before publication`);
-                }
-              }
+              await prepareOpeningActors(firstFlightActors, {
+                width: mobileFirstPicture ? 1 : Math.min(authoredUpgradeConcurrencyLimit({ opening: true }),
+                  resolveDecodeTaskBudgetLimit(globalThis.navigator?.hardwareConcurrency)),
+                scene, meshes: this._meshes, requiresExactLife,
+                resolve: (id, exact) => exact ? resolveWorldPresentationEntity(state, id) : state.entities.get(id),
+                active: () => exactActive && !recookStale(),
+                request: (root, options) => requestAuthoredUpgrade(root, renderer, scene, options),
+                retryable: authoredReadmissionStatus, yieldToBrowser,
+                admit: admitSubjectPipelines, publish: publishPreparedAuthoredBoundary,
+              });
               for (const root of immediatePoolRoots) {
                 assertExactActive();
                 await admitSubjectPipelines(root, {
@@ -14279,6 +14259,7 @@ export const render = {
             isActive: () => exactActive && !recookStale(),
           });
           if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
+          endOpeningDrain?.();
           // Register the promise observers while loading owns the canvas. Registering already
           // awaited handles on the first flight draw temporarily counts them as pending until
           // their microtasks run, refusing that picture for a whole frame on slow WebKit.
@@ -14542,7 +14523,10 @@ export const render = {
                   // Sections first: the wreck offender resolves through
                   // isCeresShipbreakSection, whose placeId is never the site root —
                   // order the three structural sections ahead of it.
-                  const shipbreakPlaceIds = Object.keys(CERES_SHIPBREAK_FILES)
+                  // Synthetic rows cover the Ceres loading seam only. Other
+                  // sectors still prepare any real rows selected by the census.
+                  const enteringCeres = state.world?.currentSectorId === CERES_WORKFLEET_CONTRACT.sectorId;
+                  const shipbreakPlaceIds = Object.keys(enteringCeres ? CERES_SHIPBREAK_FILES : {})
                     .sort((a, b) => (a === 'place_ceres_second_measure' ? 1 : 0)
                       - (b === 'place_ceres_second_measure' ? 1 : 0));
                   for (const placeId of shipbreakPlaceIds) {
@@ -14552,7 +14536,7 @@ export const render = {
                       ceres: true,
                     }]);
                   }
-                  for (const role of ['cradle', 'cutterHead']) {
+                  for (const role of enteringCeres ? ['cradle', 'cutterHead'] : []) {
                     const asset = CERES_WORKFLEET_CONTRACT && CERES_WORKFLEET_CONTRACT.assets
                       && CERES_WORKFLEET_CONTRACT.assets[role];
                     if (!asset || !asset.file) continue;
@@ -14776,6 +14760,7 @@ export const render = {
           throw error;
         } finally {
           exactActive = false;
+          endOpeningDrain?.();
           if (!recookStale()) {
             state.render.liveSectorGpuAdmission = false;
             holdAuthoredUpgradeQueueForFirstFlight(scene, { loading: state.mode === 'loading' });
@@ -18835,6 +18820,7 @@ export const render = {
             start: i, end: i + 1024,
             seenMaterials,
             seenGeometries,
+            liveSceneOnly: true,
             skipReadyMaterial: skipReady,
           });
           if (part.programSubjects.length > 0) programSubjects.push(...part.programSubjects);
@@ -30924,14 +30910,7 @@ export const render = {
       try {
         if (warmRoot.parent === liveScene) liveScene.remove(warmRoot);
         this._noteShadowMeshRemoved?.(warmRoot);
-        for (const mesh of specimens) {
-          try { mesh.dispose?.(); } catch (_) { /* best effort */ }
-          const material = mesh.material;
-          if (material && !retainRigidOpaqueBatchSpecimenMaterial(material)
-              && typeof material.dispose === 'function') {
-            try { material.dispose(); } catch (_) { /* best effort */ }
-          }
-        }
+        settleRigidOpaqueBatchSpecimenTwins(liveScene, warmRoot);
       } catch (_) { /* best effort */ }
     }
   },

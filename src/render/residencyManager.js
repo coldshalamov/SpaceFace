@@ -3357,7 +3357,7 @@ function admissionKeyLight(renderer, source, THREE) {
 // its backing textures. Its next bounds/shadow query calls getMatrixAt() and
 // dereferences the disposed texture's image. Retire only that unusable batch;
 // ordinary detached/hidden casters remain eligible for staging.
-function usableShadowSubject(object) {
+function usableBatchSubject(object) {
   if (!object || object.isBatchedMesh !== true) return !!object;
   return !!(object.geometry && object._matricesTexture?.image?.data
     && object._indirectTexture?.image?.data);
@@ -4463,7 +4463,7 @@ export function createShadowDepthStagingSession(options = {}) {
       // The casting list can outlive a prior yield. BatchedMesh.dispose() nulls
       // the data textures while its Object3D can remain referenced by that
       // snapshot, so revalidate immediately before reparenting/rendering.
-      casting = casting.filter(usableShadowSubject);
+      casting = casting.filter(usableBatchSubject);
       if (casting.length === 0) return { skipped: false, subjects: 0, drawn: [] };
       // Without forceEnable the render runs under the live shadowMap.enabled —
       // disabled draws nothing, so zero marks land: the drive must not turn an
@@ -9062,6 +9062,10 @@ export function uniqueAdmissionUnits(subjects, options = {}) {
   for (let listIndex = listStart; listIndex < listEnd; listIndex++) {
     const object = list[listIndex];
     if (!object) continue;
+    // A temporary batching twin owns its own compile and is disposed when
+    // that promise settles. A later scene census must never borrow its
+    // material or geometry as the representative for a persistent body.
+    if (options.liveSceneOnly && object.userData?.spacefaceRigidOpaqueBatchSpecimen === true) continue;
     const variantBit = admissionDrawVariantBit(object);
     let addedProgram = false;
     for (const material of materialList(object)) {
@@ -9535,7 +9539,11 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
               // projectObject uploads attributes before the draw guard. Skip a released
               // mirror only if this renderer would have to upload it again. The cohort
               // leaves ledger-proved GPU copies detached, so use those for the exact draw.
-              const hide = orientationHoldHidesDrawable(renderer, node)
+              // A captured parent can outlive its batch. Three dereferences the
+              // indirect texture in onBeforeRender, before renderBufferDirect can
+              // guard it. Never issue that draw or give a dead leaf a receipt.
+              const hide = !usableBatchSubject(node)
+                || orientationHoldHidesDrawable(renderer, node)
                 || detachedGeometryUploadPending(node.geometry, renderer)
                 || presentedCompressedUploadUnsafe(renderer, node.material);
               if (!hide) return;

@@ -96,6 +96,13 @@ async function waitUntilSettled(promise) {
 /** A launch snapshots entity references, never reusable ids or the world's growing work queue. */
 export function createOpeningLoadingAdmission({ entities = [], isRequired = () => false, isActive = () => true } = {}) {
   const required = new Set([...entities].filter(isRequired));
+  // The structural roster stays immutable. Exact first-flight representatives
+  // can be minted later, and even a pooled object can change occupants.
+  let actors = null;
+  let currentActor = null;
+  const ownsFirstFlightActor = (entity) => !!(actors && entity && entity.alive !== false
+    && isActive() && actors.has(entity) && actors.get(entity) === entity.occupantGeneration
+    && currentActor(entity.id) === entity);
   const work = new Set();
   let failure = null;
   const assertActive = () => {
@@ -105,7 +112,13 @@ export function createOpeningLoadingAdmission({ entities = [], isRequired = () =
     throw error;
   };
   return {
-    owns(entity) { return isActive() && required.has(entity); },
+    bindFirstFlightActors(roster, resolve) {
+      assertActive();
+      actors = new Map(roster.map(entity => [entity, entity.occupantGeneration]));
+      currentActor = resolve;
+    },
+    ownsFirstFlightActor,
+    owns(entity) { return (isActive() && required.has(entity)) || ownsFirstFlightActor(entity); },
     entities() { return [...required]; },
     track(promise, owner = null) {
       assertActive();
@@ -1073,7 +1086,28 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
     maxTimer = null;
   }
 
+  // Waiting for the first picture can join a link queued *before* the
+  // roster was known, or one enqueued by a decode during the wait. Neither
+  // can depend on the first playable present. Use the existing paced turn
+  // scheduler and the same serialized GL lane. No polling when idle.
+  let openingDrain = null;
+  let openingScheduled = false;
+  function scheduleOpeningBatch() {
+    if (openingScheduled || !queued.length || !openingDrain?.()) return;
+    openingScheduled = true;
+    scheduleResume(() => {
+      if (!openingDrain?.() || !queued.length) {
+        openingScheduled = false;
+        if (queued.length) scheduleFlush();
+        return;
+      }
+      const done = () => { openingScheduled = false; scheduleOpeningBatch(); };
+      flushQueuedThrough(nextAdmissionId, 'captured', 3, false).then(done, done);
+    });
+  }
+
   function scheduleFlush() {
+    if (openingDrain?.()) return scheduleOpeningBatch();
     if (deferAutoFlush()) return;
     if (boundedResume) {
       scheduleResumedBatch();
@@ -1501,6 +1535,17 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
       queued.push(entry);
       scheduleFlush();
       return entry.completion;
+    },
+    beginOpeningDrain(isActive) {
+      const current = () => isActive();
+      openingDrain = current;
+      clearTimers();
+      scheduleOpeningBatch();
+      return () => {
+        if (openingDrain !== current) return;
+        openingDrain = null;
+        if (queued.length) scheduleFlush();
+      };
     },
     isDedicatedUrgentRun(subject, completion) {
       return completion != null && urgentRuns.get(subject)?.completion === completion;

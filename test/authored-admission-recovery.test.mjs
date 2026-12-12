@@ -390,11 +390,12 @@ test('the retry re-arm keeps its own count so the per-episode cap still bounds c
   assert.equal(boundary.userData.authoredReadmissionReason, 'transient-admission-retry');
 });
 
-test('a pending authored boundary with a resolving marker still submits', () => {
-  assert.equal(shouldSubmitEntityMesh({ authoredPending: true }), false,
-    'a pending root with no placeholder stays out of bloomScene');
-  assert.equal(shouldSubmitEntityMesh({ authoredPending: true, resolvingMarker: true }), true,
-    'the shared-material marker carries no compile brick, so a pending contact stays visible');
+test('authored work keeps a visible contact drawn until its replacement is ready', () => {
+  assert.equal(shouldSubmitEntityMesh({ onLiveGlass: true, authoredPending: true }), true,
+    'a pending upgrade cannot hide a visible hull');
+  assert.equal(shouldSubmitEntityMesh({ onLiveGlass: false, authoredPending: true, resolvingMarker: true }), false,
+    'the marker cannot override the actual camera');
+  assert.equal(shouldSubmitEntityMesh({ onLiveGlass: true, authoredPending: true, resolvingMarker: true }), true);
   assert.equal(shouldSubmitEntityMesh({ authoredPending: true, resolvingMarker: true, isPlayer: true }), true);
 });
 

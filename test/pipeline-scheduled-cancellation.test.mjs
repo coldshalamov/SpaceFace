@@ -33,6 +33,7 @@ test('scheduled pipeline cancellations remain consumer rejections without global
           assert.equal(scheduled.length, 1);
           scheduled.shift()();
         },
+        liftHold() { held = false; },
         releaseImmediately() {
           held = false;
           return tracker.resumeAutoFlush();
@@ -104,6 +105,7 @@ test('scheduled pipeline cancellations remain consumer rejections without global
     const afterPresentError = new Error('after-present compile failed');
     const afterPresent = resumedTracker(() => { throw afterPresentError; });
     const afterPresentConsumer = afterPresent.tracker.compile('after-present');
+    afterPresent.liftHold();
     const flushed = afterPresent.tracker.flushOneAfterPresent();
     await turns();
     assert.strictEqual(await rejected(afterPresentConsumer), afterPresentError);
@@ -162,7 +164,7 @@ test('live mesh post-present bridge observes its adopted promise while preservin
         }),
       };
       const owner = {
-        state, scene: new THREE.Scene(), _initialMeshReconcileComplete: true,
+        state, scene: new THREE.Scene(), _initialMeshReconcileComplete: true, _bodyFamilyEpoch: render._bodyFamilyEpoch,
         _meshBuildLateSkips: 0, _meshBuildQueue: [id], _meshBuildQueueHead: 0,
         _meshBuildQueuedIds: new Set([id]), _meshes: new Map(), _meshesVersion: 0,
         vf: { build: () => new THREE.Group() }, _bindPresentationMesh() {},
@@ -303,4 +305,38 @@ test('a retired urgent compile cannot take a new owner or clear its replacement'
   assert.equal(await live, 'compiled-ok');
   assert.deepEqual(calls, [subject, subject]);
   assert.equal(tracker.pendingCount, 0);
+});
+
+test('the first picture drains prior links and decode children in bounded turns, then restores the flight hold', async () => {
+  const { createPipelineAdmissionTracker } = await import('../src/render/pipelineReadiness.js');
+  const turns = [], batches = [];
+  const tracker = createPipelineAdmissionTracker(roots => batches.push(roots), {
+    deferAutoFlush: () => true, scheduleResume: fn => turns.push(fn),
+  });
+  const nextTurn = async () => {
+    assert.equal(turns.length, 1);
+    turns.shift()();
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  const work = [1, 2, 3, 4].map(id => tracker.compile(id));
+  const child = work[0].then(() => tracker.compile('decoded'));
+  assert.equal(turns.length, 0);
+  const end = tracker.beginOpeningDrain(() => true);
+  await nextTurn();
+  assert.deepEqual(batches, [[1, 2, 3]]);
+  await nextTurn();
+  await Promise.all([...work, child]);
+  assert.deepEqual(batches[1], [4, 'decoded']);
+  assert.equal(turns.length, 0, 'idle means no polling');
+  const late = tracker.compile('next');
+  end();
+  await nextTurn();
+  assert.equal(tracker.queuedCount, 1, 'a retired loading callback cannot issue work in flight');
+  const stale = tracker.beginOpeningDrain(() => true);
+  const current = tracker.beginOpeningDrain(() => true);
+  stale();
+  await nextTurn();
+  await late;
+  current();
+  assert.deepEqual(batches[2], ['next']);
 });
