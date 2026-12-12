@@ -71,7 +71,7 @@ test('the row names the Forge site, the 900 WU ring, Kiln’s line and 1,400 cr'
   assert.equal(row.ring.radiusWu, 900);
   assert.equal(row.rewardCr, 1400, 'above the Hitch chain’s 840 top step: a fight outranks a haul');
   assert.equal(row.kilnLine, 'Raiders in my scrap. Keep the plate, ruin the rest.');
-  assert.equal(row.rewardItemId, null, 'no item claimed: god-build-bridge owns the grant and its ids are unlanded');
+  assert.equal(row.rewardItemId, 'mod_twin_mount');
   assert.deepEqual([...row.requires], []);
   const site = ADVENTURE_ARENA_SITES.find((entry) => entry.siteId === row.siteId);
   assert.ok(site, 'the site exists in adventureArenaSites.js');
@@ -116,10 +116,10 @@ test('the board card reads the shipped row with no rows argument: place, cast, a
   assert.equal(presentation.castLine, describeCast(cast), 'cast words come from the encounter grammar');
   assert.match(presentation.castLine, /rushing pack/);
   assert.match(presentation.castLine, /strafing passes/);
-  assert.match(presentation.castLine, /heavy that is terrain/, 'the Yard Foreman is on the card');
+  assert.match(presentation.castLine, /plated heavy/, 'the Yard Foreman is on the card');
   assert.equal(presentation.answerLine, castAnswer(plan));
   assert.equal(presentation.rewardCr, 1400);
-  assert.equal(presentation.rewardItemName, null, 'no item reward is claimed on the card today');
+  assert.match(presentation.rewardItemName, /Twin Mount/i);
   assert.equal(presentation.clearedAt, null);
   assert.equal(presentation.accepted, false);
   const html = episodeDossierHtml(offer, state);

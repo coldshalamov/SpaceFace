@@ -45,6 +45,7 @@ import { deepReachBriefing } from '../story/campaign47a/deepReachBriefing.js';
 import { activeOwnedShip, firstBoardActive, FIRST_BOARD_TICKETS, nextStarterStep, starterEpisodeOfferIdsReady, starterJobStepsDone } from '../data/starterJobs.js';
 import { capFirstHourFactionIds } from '../data/factionPresence.js';
 import { ADVENTURE_EPISODES, validateEpisode } from '../data/adventureEpisodes.js';
+import { episodeRewardQuote } from './adventureEpisodes.js';
 import { raceCourseForSector } from '../data/raceCourses.js';
 import { attachTwistClauses, isMissionConditionRow, missionConditionById, serializableMissionCondition } from '../data/missionConditions.js';
 import { syncCaptainStandingOrders, captainStandingOfferPreflight } from './captainStandingOrders.js';
@@ -1734,7 +1735,12 @@ export const missionBoardOps = {
       if (!row || validateEpisode(row).length) continue;
       const named = (offer) => offer && (offer.id === row.id
         || (offer.params && offer.params.episodeId === row.id));
-      if (offers.some(named)) continue;
+      const { rewardCr } = episodeRewardQuote(this.state, row);
+      const postedOffer = offers.find(named);
+      if (postedOffer) {
+        if (postedOffer.reward_cr !== rewardCr) { postedOffer.reward_cr = rewardCr; posted = true; }
+        continue;
+      }
       const active = (this.state.missions && this.state.missions.active) || [];
       if (active.some((job) => job && named(job))) continue;
       // Just behind the pinned starter step, in episode order: authored rows displace the
@@ -1744,7 +1750,7 @@ export const missionBoardOps = {
         kind: 'episode',
         type: 'episode',
         title: row.name,
-        reward_cr: row.rewardCr,
+        reward_cr: rewardCr,
         collateral_cr: 0,
         riskTier: 0,
         source: 'starterEpisode',

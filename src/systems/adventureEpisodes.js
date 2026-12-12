@@ -25,6 +25,7 @@
 import { ADVENTURE_EPISODES, episodeForSite } from '../data/adventureEpisodes.js';
 import { ADVENTURE_ARENA_SITES } from '../data/adventureArenaSites.js';
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
+import { adventureRigQuote } from '../combat/adventureAttackReaders.js';
 import { composeEncounter } from './encounterComposer.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -219,14 +220,35 @@ function spawnCast(state, bus, helpers, row, site) {
   return { entityIds, generations, spawnedAt: Number(state.simTime) || 0, sectorId: row.sectorId };
 }
 
+// Read the same active hull and capped stack as Shipworks. One extra copy is the
+// proposed improvement. A cleared fight reads its payment, never a later loadout.
+export function episodeRewardQuote(state, row) {
+  if (state?.missions?.episodes?.[row.id]?.clearedAt != null) {
+    const paid = state.missions.receipts?.find(r => r?.missionId === row.id && r.outcome === 'completed');
+    return { rewardCr: paid?.rewardCr ?? null, salvageCr: Math.max(0, (paid?.rewardCr || 0) - row.rewardCr) };
+  }
+  const player = state?.player;
+  const ship = player?.ownedShips?.[player.activeShipIndex || 0];
+  const fit = ship?.fittings || [];
+  const change = row.salvageCr && adventureRigQuote(player?.pilot, fit, fit.length,
+    { slotType: 'utility', id: row.rewardItemId });
+  const salvageCr = change && change.after === change.before ? row.salvageCr : 0;
+  return { rewardCr: row.rewardCr + salvageCr, salvageCr };
+}
+
 function clearEpisode(state, bus, row) {
   const clearedAt = Number(state.simTime) || 0;
   const bag = applyFirstHourDefaults('mission_save', state.missions);
-  bag.episodes = { ...(bag.episodes || {}), [row.id]: { clearedAt } };
+  const { rewardCr, salvageCr } = episodeRewardQuote(state, row);
+  // Consume the rank before either synchronous listener can award it or save
+  // a deferred claim. A full hold never delays a cash substitute.
+  const receipt = salvageCr ? { clearedAt, rankRewarded: true } : { clearedAt };
+  bag.episodes = { ...(bag.episodes || {}), [row.id]: receipt };
   state.missions = bag;
   if (bus && typeof bus.emit === 'function') {
     bus.emit('episode:cleared', {
-      id: row.id, clearedAt, name: row.name, rewardCr: row.rewardCr, kilnLine: row.kilnLine,
+      id: row.id, clearedAt, name: row.name, rewardCr, kilnLine: row.kilnLine,
+      ...(salvageCr ? { salvaged: true } : {}),
     });
   }
 }

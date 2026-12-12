@@ -5494,7 +5494,10 @@ export const missions = {
     // Reserve before the synchronous economy callback. A subscriber can save or
     // resend the event before the completion receipt has reached the visible log.
     record.purseClaimed = true;
-    const { rewardCr, name } = row;
+    const { name } = row;
+    // The ring chooses once, before rank listeners. Only the authored amount can pay.
+    const salvage = payload.salvaged === true && record.rankRewarded === true ? row.salvageCr || 0 : 0;
+    const rewardCr = row.rewardCr + salvage;
     if (rewardCr > 0) {
       this.bus.emit('economy:grantCredits', { amount: rewardCr, reason: `episode:${episodeId}` });
     }
@@ -5506,7 +5509,8 @@ export const missions = {
     );
     const payout = rewardCr > 0 ? ` ${formatCredits(rewardCr, this.state, { sign: true })}` : '';
     this.bus.emit('toast', {
-      text: `Episode clear: ${name}${payout}`, kind: 'success', silent: true,
+      text: `Episode clear: ${name}${payout}` + (salvage ? ` · includes ${salvage} cr salvage` : ''),
+      kind: 'success', silent: true,
       commsOutcome: 'complete', speaker: 'Mission Control', kilnLine: payload.kilnLine,
     });
     // A taken episode's job ends with its fight (fh2-content-first-hour-episode-take): the

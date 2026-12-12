@@ -78,7 +78,7 @@ test('the row names the Cinder site in Ceres, the 900 WU ring, Kiln’s line and
   assert.equal(row.ring.radiusWu, 900);
   assert.equal(row.rewardCr, 2200, 'above the yard raid’s 1,400: the second fight outranks the first');
   assert.equal(row.kilnLine, 'The river keeps the change. Make it keep them.');
-  assert.equal(row.rewardItemId, null, 'no item claimed: god-build-bridge owns the grant and its ids are unlanded');
+  assert.equal(row.rewardItemId, 'mod_bank_shot');
   assert.deepEqual([...row.requires], ['episode_yard_raid'], 'gated on episode one being cleared');
   const site = ADVENTURE_ARENA_SITES.find((entry) => entry.siteId === row.siteId);
   assert.ok(site, 'the site exists in adventureArenaSites.js');
@@ -128,7 +128,7 @@ test('the board card reads the shipped row with no rows argument: place, cast, a
   assert.match(presentation.castLine, /ship that grabs you/, 'the Sluice Warden is on the card');
   assert.equal(presentation.answerLine, castAnswer(plan));
   assert.equal(presentation.rewardCr, 2200);
-  assert.equal(presentation.rewardItemName, null, 'no item reward is claimed on the card today');
+  assert.match(presentation.rewardItemName, /Bank Shot/i);
   assert.equal(presentation.clearedAt, null);
   assert.equal(presentation.accepted, false);
   const html = episodeDossierHtml(offer, state);

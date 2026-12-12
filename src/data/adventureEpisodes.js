@@ -54,6 +54,7 @@ export const ADVENTURE_EPISODES = deepFreeze([
     kilnLine: 'Raiders in my scrap. Keep the plate, ruin the rest.',
     rewardItemId: 'mod_twin_mount',
     rewardCr: 1400,
+    salvageCr: 600,
     requires: [],
   },
   // Episode two (fh2-content-first-hour-sluice-run-episode): a convoy of raiders working upstream
@@ -85,6 +86,7 @@ export const ADVENTURE_EPISODES = deepFreeze([
     kilnLine: 'The river keeps the change. Make it keep them.',
     rewardItemId: 'mod_bank_shot',
     rewardCr: 2200,
+    salvageCr: 750,
     requires: ['episode_yard_raid'],
   },
 ]);
@@ -167,6 +169,9 @@ export function validateEpisode(row) {
   if (typeof row.kilnLine !== 'string') fail('kilnLine', 'a string is required');
   if (!(row.rewardItemId === null || isNonEmptyString(row.rewardItemId))) {
     fail('rewardItemId', 'a non-empty string, or null for no item reward, is required');
+  }
+  if (row.salvageCr != null && !(Number.isInteger(row.salvageCr) && row.salvageCr > 0 && row.rewardItemId)) {
+    fail('salvageCr', 'a positive amount in place of an item is required');
   }
   if (!(Number.isInteger(row.rewardCr) && row.rewardCr >= 0)) {
     fail('rewardCr', 'a non-negative integer is required');

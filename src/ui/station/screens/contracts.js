@@ -30,6 +30,7 @@ import { contractTermById } from '../../../data/contractClauses.js';
 import { escapeHtml } from '../../comms.js';
 import { entityLabel, entitySpanHtml } from '../../entityResolver.js';
 import { ADVENTURE_EPISODES, validateEpisode } from '../../../data/adventureEpisodes.js';
+import { episodeRewardQuote } from '../../../systems/adventureEpisodes.js';
 import { ADVENTURE_ARENA_SITES } from '../../../data/adventureArenaSites.js';
 import { composeEncounter, describeCast, castAnswer } from '../../../systems/encounterComposer.js';
 import { enemyJobFor } from '../../../data/enemyJobs.js';
@@ -461,6 +462,7 @@ export function episodeBoardPresentation(offer, { rows = ADVENTURE_EPISODES, sta
     || String(job.missionId != null ? job.missionId : '') === row.id
     || String(job.sourceOfferId || '') === row.id
   ));
+  const { rewardCr, salvageCr } = episodeRewardQuote(state, row);
   return Object.freeze({
     id: row.id,
     name: row.name,
@@ -470,8 +472,8 @@ export function episodeBoardPresentation(offer, { rows = ADVENTURE_EPISODES, sta
     sectorId: row.sectorId,
     castLine: describeCast(cast),
     answerLine: castAnswer(plan),
-    rewardCr: row.rewardCr,
-    rewardItemName: episodeRewardItemName(row),
+    rewardCr, salvageCr,
+    rewardItemName: salvageCr || rewardCr == null ? null : episodeRewardItemName(row),
     clearedAt,
     accepted,
   });
@@ -508,12 +510,14 @@ export function episodeDossierHtml(offer, state, options = {}) {
       `<p class="k-caps">Episode</p>` +
       `<h2 class="k-display k-t-title sx-dossier__title">${title}</h2>` +
       `<p class="k-sentence k-sentence--emph sx-episode__place">${escapeHtml(place)}</p>` +
-      `<div class="k-hero k-hero--hero sx-dossier__reward"><span class="k-hero__n">${num(presentation.rewardCr).toLocaleString('en-US')}</span><span class="k-hero__w">cr on completion</span></div>` +
+      (presentation.rewardCr == null ? '' :
+        `<div class="k-hero k-hero--hero sx-dossier__reward"><span class="k-hero__n">${num(presentation.rewardCr).toLocaleString('en-US')}</span><span class="k-hero__w">${cleared ? 'cr paid' : 'cr on completion'}</span></div>`) +
       `<ul class="k-rows sx-dossier__terms">` +
         termRow('Place', escapeHtml(place)) +
         (presentation.castLine ? termRow('Who is there', escapeHtml(presentation.castLine)) : '') +
         (presentation.answerLine ? termRow('What answers them', escapeHtml(presentation.answerLine)) : '') +
         (presentation.rewardItemName ? termRow('Item', escapeHtml(presentation.rewardItemName)) : '') +
+        (presentation.salvageCr ? termRow('Rank capped', 'Includes ' + cr(presentation.salvageCr) + ' salvage instead of the part') : '') +
         (cleared
           ? termRow('Status', `<span style="text-decoration:line-through">Cleared</span>`, escapeHtml(episodeClearedLabel(presentation.clearedAt)))
           : accepted
@@ -1190,7 +1194,7 @@ export function createContractsScreen(ctx) {
         const rowAria = filing
           ? `${m.title || `Choice ${filing.choiceId}`}, final disposition from ${filing.issuerName}, separate irreversible confirmation required`
           : episode
-            ? `${badgePrefix}${episode.name}, episode at ${episode.placeName}${episode.castLine ? `, ${episode.castLine}` : ''}${episode.answerLine ? `. ${episode.answerLine}` : ''}, ${cr(episode.rewardCr)}${episode.rewardItemName ? ` and ${episode.rewardItemName}` : ''}${episode.clearedAt != null ? `, ${episodeClearedLabel(episode.clearedAt)}` : ''}`
+            ? `${badgePrefix}${episode.name}, episode at ${episode.placeName}${episode.castLine ? `, ${episode.castLine}` : ''}${episode.answerLine ? `. ${episode.answerLine}` : ''}, ${episode.rewardCr == null ? 'Cleared' : cr(episode.rewardCr)}${episode.salvageCr ? ', including ' + cr(episode.salvageCr) + ' salvage' : ''}${episode.rewardItemName ? ` and ${episode.rewardItemName}` : ''}${episode.clearedAt != null ? `, ${episodeClearedLabel(episode.clearedAt)}` : ''}`
             : `${badgePrefix}${m.title || typeLabel(m.type, m)}, ${reward(m).toLocaleString('en-US')} cr, ${RISK_LABEL[Math.min(r, 5)]} job${missionOffersFollowUp(m) ? ', follow-up available on success' : ''}`;
         // FEATURED (and the other one-word marks) ride the type line in the row's own small
         // caps: "BOUNTY HUNT · FEATURED", not a heading above the list.
@@ -1212,7 +1216,7 @@ export function createContractsScreen(ctx) {
             (episode && episode.castLine
               ? `<span class="k-row__sub sx-ct-row__episode-sub">${escapeHtml(`${episode.castLine} · ${episode.placeName}`)}</span>`
               : '') +
-            `<span class="k-row__num sx-ct-row__rew">${filing ? 'Review' : cr(episode ? episode.rewardCr : reward(m))}</span>` +
+            `<span class="k-row__num sx-ct-row__rew">${filing ? 'Review' : episode && episode.rewardCr == null ? 'Cleared' : cr(episode ? episode.rewardCr : reward(m))}</span>` +
           `</button>` +
           // A dispatch option that only names its own job is that job's Accept again: a second
           // row ("DISPATCH THIS JOB · risk 2 · Forge Foundry · 9 min") read as a stray line on
