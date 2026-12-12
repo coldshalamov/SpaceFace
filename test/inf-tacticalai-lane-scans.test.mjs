@@ -101,7 +101,7 @@ test('the cue reads the same threat through the body lane and through the univer
   const run = (h) => ticks(h, 3, (h) => emitIncomingMassCue(h.state, h.bus));
   run(lane);
   run(map);
-  assert.equal(lane.events.length, 3, 'the lane-ready state still warns');
+  assert.equal(lane.events.length, 1, 'one live body warning covers the three steps');
   assert.deepEqual(lane.events, map.events,
     'identical populations, identical telegraph streams — the lane carries the threat');
   assert(lane.events.every((e) => e.entityId === 'thrown' && e.phase === 'incoming_mass'));
@@ -141,7 +141,7 @@ test('a scripted presentation mover (physicsBody:false) is not a thrown body on 
   assert.ok(lane.events.every((e) => e.entityId !== 'scripted'),
     'the schema opt-out keeps scripted movers off the physics-owned lane — and off the warning');
   // A real thrown body on the same state still warns.
-  assert.ok(lane.events.length >= 2, 'the lane walk still sees the physics-owned threat');
+  assert.deepEqual(lane.events.map(e => e.entityId), ['thrown']);
 });
 
 test('the launcher walk arms through the shipLike lane exactly as through the map', () => {

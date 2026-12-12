@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { incomingBodyThreatFor } from '../src/ai/reflexes.js';
-import { selectIncomingMassCue } from '../src/render/incomingMassCue.js';
 import { BODY_LAUNCH, bodyLaunchStep, isBodyLauncherEnemy, selectBodyLaunchCandidate } from '../src/ai/specialistPlans.js';
 import { createTacticalAISystem, emitIncomingMassCue, stepHostileBodyLaunches } from '../src/systems/tacticalAI.js';
 import { recordImpulseProvenance, readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
@@ -84,21 +83,35 @@ test('incoming mass: closing/ETA/miss boundaries, classification, and stable sin
   for (const list of [[{ ...c, id: 'b' }, c], [c, { ...c, id: 'b' }]]) {
     assert.equal(incomingBodyThreatFor(self, list).bodyId, 'a');
   }
-  assert.deepEqual(selectIncomingMassCue(self, [c]), { bodyId: 'a', eta: 1, direction: { x: 1, z: 0 } });
+  assert.equal(incomingBodyThreatFor(self, [c]).eta, 1);
 });
 
-test('per-tick cue refresh selects exactly one body; 3,600 calm ticks emit zero', () => {
+test('an active warning follows the nearest mass and refreshes before expiry; 3,600 calm ticks emit zero', () => {
   const h = fixture();
   h.body.pos.x = 140; h.body.vel.x = 160;
   const second = { ...h.body, id: 'later', pos: { x: 130, z: 0 } };
   h.state.entities.set(second.id, second);
-  for (let tick = 0; tick < 3; tick++) {
+  for (let tick = 0; tick < 41; tick++) {
     h.state.tick = tick;
     emitIncomingMassCue(h.state, h.bus);
   }
-  assert.equal(h.events.length, 3);
+  assert.deepEqual(h.events.map(e => e.tick), [0, 18, 36]);
   assert(h.events.every(e => e.entityId === h.body.id && e.phase === 'incoming_mass'
     && e.durationTicks === 24 && !('doctrineId' in e)));
+  function warn(tick) { h.state.tick = tick; emitIncomingMassCue(h.state, h.bus); }
+  second.pos.x = 160;
+  warn(41);
+  assert.equal(h.events.at(-1).entityId, second.id);
+  second.occupantGeneration = 2;
+  warn(42);
+  second.vel = { x: 0, z: 0 }; h.body.vel.x = 0;
+  warn(43);
+  second.vel.x = 160;
+  warn(44);
+  warn(1);
+  h.state.mode = 'menu'; warn(2);
+  h.state.mode = 'flight'; warn(3);
+  assert.deepEqual(h.events.slice(3).map(e => e.tick), [41, 42, 44, 1, 3]);
   h.events.length = 0;
   h.body.vel.x = 0; second.vel = { x: 0, z: 0 };
   for (let tick = 0; tick < 3600; tick++) { h.state.tick = tick; emitIncomingMassCue(h.state, h.bus); }
@@ -166,8 +179,7 @@ test('registered tactical owner warns even with no thinking NPCs', () => {
   const body = sim.spawn({ ...fixture().body, id: undefined, pos: { x: 160, z: 0 }, vel: { x: -160, z: 0 } });
   const events = []; sim.bus.on('ai:telegraph', e => events.push(e));
   sim.step(); sim.step();
-  assert.equal(events.length, 2);
-  assert(events.every(e => e.entityId === body.id));
+  assert.deepEqual(events.map(e => e.entityId), [body.id]);
 });
 
 test('registered tactical stack launches during real doctrine cycles and abandons save-load windups', () => {

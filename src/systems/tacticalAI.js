@@ -73,7 +73,6 @@ import { stepEgressExits } from '../ai/egressExit.js';
 import { setThrusterHealth, isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { isTumbling } from '../combat/tumbleStatus.js';
-import { INCOMING_MASS_CUE_KIND, INCOMING_MASS_CUE_TICKS } from '../render/incomingMassCue.js';
 import { MOVING_BODY_MIN_SPEED, planarBodyRadius, rankIncomingBodyThreat } from '../ai/reflexes.js';
 import { driveCounterplay, isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/live.js';
 import { AICoreBrain, FighterCast, autoSquadKeyFor } from '../ai/core/brain.js';
@@ -86,19 +85,18 @@ import { placeCounterplayAdventure, clearCounterplayAdventure } from '../ai/coun
 globalThis.__SF_TACTICAL_AI_EVALUATED__ = true;
 
 const OWNERSHIP_REFRESH_TICKS = 3;
+const INCOMING_MASS_CUE_TICKS = 24;
+const massWarnings = new WeakMap();
 const INCOMING_MASS_MIN_SPEED_SQ = MOVING_BODY_MIN_SPEED * MOVING_BODY_MIN_SPEED;
 
 /** Runs even while the NPC think stack is quiet: a thrown body can still reach the player. */
 export function emitIncomingMassCue(state, bus) {
   const player = state.entities?.get(state.playerId);
-  if (state.mode !== 'flight' || !player?.pos || player.alive === false || !bus?.emit) return;
-  // F1(a) — the per-tick candidate walk rides the entity index's physics-owned body lane
-  // instead of the whole universe: physicsBodies holds exactly the entities whose pose the
-  // physics owns (shouldSyncPhysicsBodyEntity), and the per-body predicate below keeps the
-  // speed/type/dynamic law identical on both paths. The one class a body lane cannot carry
-  // is the schema's own opt-out (physicsBody === false / unauthored fx) — scripted
-  // presentation movers whose pose the physics never owned, so they were never a thrown
-  // body the warning owed the pilot. Unready index falls back to the same universe walk.
+  if (state.mode !== 'flight' || !player?.pos || player.alive === false || !bus?.emit) {
+    massWarnings.delete(state);
+    return;
+  }
+  // Only physics bodies can be thrown. Keep the map fallback for an unready index.
   const index = state.entityIndex;
   const rows = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
     && Array.isArray(index.physicsBodies) ? index.physicsBodies : null;
@@ -115,11 +113,26 @@ export function emitIncomingMassCue(state, bus) {
     if (ship && !tumbling && state.combat?.entities?.[String(body.id)]?.capabilities?.drive !== false) continue;
     threat = rankIncomingBodyThreat(player, body, playerR, threat);
   }
-  // No targetId: ActionVfx anchors the cue on the resolved id — the thrown body, not the
-  // pilot it threatens (the HUD tell treats a targetless telegraph as aimed at the player).
-  if (threat) bus.emit('ai:telegraph', { entityId: threat.bodyId,
-    kind: INCOMING_MASS_CUE_KIND, phase: 'incoming_mass', durationTicks: INCOMING_MASS_CUE_TICKS,
-    tick: state.tick });
+  if (!threat) {
+    massWarnings.delete(state);
+    return;
+  }
+  // Re-evaluate every step, but refresh a continuous warning with six ticks
+  // of overlap. HUD and effects follow the live body, even between events.
+  const body = state.entities.get(threat.bodyId);
+  const active = massWarnings.get(state);
+  const tick = state.tick;
+  if (active && active.body === body && active.generation === body?.occupantGeneration
+      && active.player === player && active.last <= tick && tick <= active.last + 1
+      && tick < active.refresh) {
+    active.last = tick;
+    return;
+  }
+  massWarnings.set(state, { player, body, generation: body?.occupantGeneration,
+    last: tick, refresh: tick + INCOMING_MASS_CUE_TICKS - 6 });
+  // Targetless anchors the effect to the mass while warning the pilot.
+  bus.emit('ai:telegraph', { entityId: threat.bodyId, kind: 'engine_flare',
+    phase: 'incoming_mass', durationTicks: INCOMING_MASS_CUE_TICKS, tick });
 }
 
 /** Same execution seam on decision and cached-decision ticks; no direct physics writes. */
@@ -569,6 +582,7 @@ export function createTacticalAISystem({
   }
 
   function resetRuntime() {
+    if (ctxRef?.state) massWarnings.delete(ctxRef.state);
     bodyLaunchRt.clear();
     ventPressRt.lastCallAt = -Infinity;
     effects.reset();
