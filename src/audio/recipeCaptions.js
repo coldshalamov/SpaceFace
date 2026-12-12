@@ -63,7 +63,10 @@ export function localizedCaptionText(text, clock) {
 export function emitAdmittedRecipeCaption(owner, recipeId, recipe, opts, busName) {
   const keyCap = KEY_SOUND_CAPTIONS[recipeId] || null;
   const keyOn = !!keyCap && keyCaptionOn(owner.state?.settings, keyCap.key);
-  if (opts?.captionOwned || busName === 'comms' || isUiBlipRecipe(recipeId) || RECEIPT_CAPTIONED.has(recipeId)) return null;
+  if (opts?.captionOwned || isUiBlipRecipe(recipeId) || RECEIPT_CAPTIONED.has(recipeId)) return null;
+  // The comms bus captions through bark lines, except a key-sound recipe: the hail's radio-keys
+  // click is caption-owned only when it punctuates a bark (blocked above), never on its own.
+  if (busName === 'comms' && !keyCap) return null;
   if (keyCap && !keyOn) return null;
   if (!keyCap && owner.state?.settings?.accessibility?.captions === false) return null;
   const player = owner.state?.entities?.get?.(owner.state.playerId);

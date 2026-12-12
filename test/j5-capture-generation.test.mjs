@@ -72,8 +72,10 @@ test('J5: a stale conflict timer never mutates the capture that replaced it', as
     settingsScreen._capture(ctx, btnA, 'forward', live, base);
     assert.equal(btnA.textContent, 'Press a key…');
 
-    // A conflicting key: denial label shows, and the 900 ms close timer arms.
-    listeners.keydown[0](keyEvent('KeyW'));
+    // A reserved interface key (fh2-gap-accessibility-pack swap rule): still refused, the
+    // denial label shows, and the 900 ms close timer arms. Flight-verb conflicts swap instead
+    // (covered in gap-accessibility-pack.test.mjs), so the stale-timer scenario uses the refusal.
+    listeners.keydown[0](keyEvent('KeyM'));
     assert.match(btnA.textContent, /in use/i);
 
     // The player bails out (click-away) and immediately rebinds a different verb.
@@ -146,25 +148,26 @@ test('J5: the pad capture carries the same ownership guard', async () => {
     const handlerA = getGamepadCaptureHandler();
     assert.equal(typeof handlerA, 'function');
 
-    // Conflicting pad button: denial label, 900 ms close timer arms.
+    // fh2-gap-accessibility-pack swap rule: a conflicting pad button swaps places and closes
+    // the listen at once (fire takes scanPulse's previous button — none here, an explicit
+    // unbind — and scanPulse takes Standard0). No denial timer arms on this path any more.
     handlerA('Standard0');
-    assert.match(btnA.textContent, /in use|Fire/i);
+    assert.deepEqual(committed, [['fire', []], ['scanPulse', 'Standard0']],
+      'the pad conflict swaps instead of refusing');
+    assert.equal(settingsScreen._capturing, false);
+    assert.equal(settingsScreen._activeCapture, null);
 
-    // Bail out, start a newer pad capture inside the stale window.
-    listeners.mousedown[0](mouseEvent(null));
+    // A newer pad capture still owns the slot cleanly afterwards.
     const btnB = fakeBtn();
     settingsScreen._capturePad(ctx, btnB, 'boost', liveMap);
     const handlerB = getGamepadCaptureHandler();
     assert.notEqual(handlerB, handlerA);
-
-    // Stale timer fires: capture B's listen stays live, its button keeps the prompt.
-    await sleep(950);
     assert.equal(settingsScreen._capturing, true);
     assert.equal(btnB.textContent, 'Press a pad button…');
 
-    // B still resolves: a free pad button commits and closes the listen.
+    // B resolves: a free pad button commits and closes the listen.
     handlerB('Standard3');
-    assert.deepEqual(committed, [['boost', 'Standard3']]);
+    assert.deepEqual(committed, [['fire', []], ['scanPulse', 'Standard0'], ['boost', 'Standard3']]);
     assert.equal(settingsScreen._capturing, false);
     assert.equal(settingsScreen._activeCapture, null);
     assert.equal(getGamepadCaptureHandler(), null, 'the pad capture handler is released');
@@ -176,13 +179,17 @@ test('J5: the pad capture carries the same ownership guard', async () => {
   }
 });
 
-test('J4: a per-action reset refuses while its default code is deliberately owned elsewhere', async () => {
+test('J4 (swap rule): a per-action reset swaps while its default code is deliberately owned elsewhere', async () => {
+  // fh2-gap-accessibility-pack rewrote the old refusal pin: conflicts swap places. The reachable
+  // live state after a swap is forward holding scanPulse's old primary while scanPulse holds
+  // forward's default; resetting forward then hands scanPulse its code back and restores forward.
   const listeners = fakeWindow();
   const ctx = fakeCtx();
   const base = INPUT_DEFAULTS.BINDINGS;
   const live = {};
   for (const action of REBINDABLE) live[action] = (base[action] || []).slice();
   const forwardDefault = base.forward[0]; // e.g. KeyW — the code the player gave to another verb
+  live.forward = ['KeyQ'];
   live.scanPulse = [forwardDefault];
   const committed = [];
   const realCommit = settingsScreen._commitBind;
@@ -193,16 +200,12 @@ test('J4: a per-action reset refuses while its default code is deliberately owne
     const btn = fakeBtn();
     settingsScreen._capture(ctx, btn, 'forward', live, base);
     listeners.keydown[0](keyEvent('Backspace'));
-    // Refusal names the owning action; nothing is committed; the capture stays open.
-    assert.match(btn.textContent, /in use/i);
-    assert.deepEqual(committed, [], 'a refused reset commits nothing');
-    assert.equal(settingsScreen._capturing, true);
-    // The 900 ms denial label restores the prompt, then Escape closes the listen.
-    await sleep(950);
+    assert.deepEqual(committed, [['scanPulse', 'KeyQ'], ['forward', null]],
+      'the reset swaps: the deliberate owner takes forward\u2019s current primary, forward restores');
     assert.equal(settingsScreen._capturing, false);
-    assert.deepEqual(live.scanPulse, [forwardDefault], 'the deliberate owner keeps the code');
 
-    // Release the deliberate override; the same reset now succeeds.
+    // Once unowned, the same reset is a plain restore.
+    committed.length = 0;
     live.scanPulse = [];
     settingsScreen._capture(ctx, fakeBtn(), 'forward', live, base);
     listeners.keydown[0](keyEvent('Backspace'));
