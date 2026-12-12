@@ -307,6 +307,40 @@ export function pauseStatusLines(state) {
   return { hit: pauseLastImpactLine(state), ...objectiveLines(state), save: saveLine(state) };
 }
 
+// fh2-wayfinding-pause-resume-destination-word: the resume verb names where popping this sheet
+// lands. `ui.docked` alone decides it — uiRoot commits it on dock (commitDockedUiState) and
+// clears it on the committed undock, and screenManager reads the same field alone to stay
+// paused over the station under this sheet — so this screen reads it and never writes a copy.
+// A load in flight, or the fulfillment transit uiRoot's boarding fence flags on
+// ui.fulfillmentBlackoutActive, is already in progress: the verb names that pending action
+// and refuses instead of promising a return that is not yet available.
+export function pauseResumeDestination(state, uiOwner) {
+  if (state && state.mode === 'loading') return { id: 'loading', label: 'Loading…', disabled: true };
+  const ui = state && state.ui;
+  if (uiOwner?._departingBerth != null || ui?.fulfillmentBlackoutActive === true) return { id: 'departing', label: 'Departing…', disabled: true };
+  if (ui && ui.docked === true) return { id: 'station', label: 'Return to station', disabled: false };
+  return { id: 'flight', label: 'Resume flight', disabled: false };
+}
+
+/** Repaint the resume verb (and the foot's Esc caption) for the destination the live docked
+ *  state names now. The sheet stays mounted across opens, so mount alone would keep naming
+ *  the flight the player left an hour ago; onShow/refresh repaint it in place — no remount,
+ *  no polling, no second copy of the docked fact. */
+function paintPauseResumeVerb(ctx) {
+  const dest = pauseResumeDestination(ctx?.state, ctx?.registry?.get?.('ui'));
+  const btn = els && els.bResume;
+  if (btn) {
+    if (btn.textContent !== dest.label) btn.textContent = dest.label;
+    if (dest.disabled) {
+      if (btn.getAttribute('aria-disabled') !== 'true') btn.setAttribute('aria-disabled', 'true');
+    } else if (btn.getAttribute('aria-disabled') === 'true' && typeof btn.removeAttribute === 'function') {
+      btn.removeAttribute('aria-disabled');
+    }
+  }
+  if (els && els.escResumeVerb && els.escResumeVerb.textContent !== dest.label) els.escResumeVerb.textContent = dest.label;
+  return dest;
+}
+
 // The exit gate carries facts, not coaching: one consequence sentence, the save fact, and the
 // loss line separate (`confirm`'s note). Objective and next-step guidance stay on the flight
 // brief behind the dialog — reading them here taught the player nothing they couldn't already see.
@@ -990,9 +1024,9 @@ export const pauseScreen = {
     const handlers = new Map();
     // Deckplate (FRONTEND_PROGRAM Wave 2): verbs are grouped under etched legends and carry a kit
     // glyph; the order and every label are unchanged, so Tab and the arrows still reach them all.
-    const mk = (label, fn, { primary = false, danger = false, dev = false, current = false, group = null, icon = null, keycap = false, hint = null, keys = null, bank = false } = {}) => {
+    const mk = (label, fn, { primary = false, danger = false, dev = false, current = false, group = null, icon = null, keycap = false, hint = null, keys = null, bank = false, disabled = false } = {}) => {
       const action = 'pause-' + items.length;
-      items.push({ label, action, primary, danger, current, group, icon, keycap, hint, keys, bank });
+      items.push({ label, action, primary, danger, current, group, icon, keycap, hint, keys, bank, disabled });
       handlers.set(action, fn);
       return action;
     };
@@ -1002,7 +1036,8 @@ export const pauseScreen = {
     // OVH-04b: inside a run the sheet is the Bench's menu (design/overhaul/04 §6.1): no save, no
     // Adventure screens. Same predicate End run already reads.
     const inRun = pauseSurvivalRunActive(ctx && ctx.state);
-    const resumeAction = mk(coreText('resume'), () => this._resume(ctx), { primary: true, current: true, icon: 'chevron-right', hint: 'Esc', keys: 'Escape' });
+    const resumeDest = pauseResumeDestination(ctx?.state, ctx?.registry?.get?.('ui'));
+    const resumeAction = mk(resumeDest.label, () => this._resume(ctx), { primary: true, current: true, icon: 'chevron-right', hint: 'Esc', keys: 'Escape', disabled: resumeDest.disabled });
     mk(coreText('settings'), () => nav(ctx, 'pushScreen', 'settings'), { group: inRun ? 'Run' : 'Game', bank: true, icon: 'settings' });
     if (!inRun) mk(coreText('save'), () => nav(ctx, 'pushScreen', 'saveLoad'), { group: 'Game', bank: true, icon: 'install', hint: 'F5', keys: 'F5' });
     // Load discards unsaved current progress after a slot is chosen — confirm with the live run context first.
@@ -1208,9 +1243,11 @@ export const pauseScreen = {
     keysLine.classList.add('dp-bar', 'sf-pause-foot__keys');
     const keyHint = (cap, verb) => {
       keysLine.appendChild(el('span', 'dp-kbd sf-pause-key', cap));
-      keysLine.appendChild(el('span', 'dp-etch sf-pause-key-verb', verb));
+      const verbSpan = el('span', 'dp-etch sf-pause-key-verb', verb);
+      keysLine.appendChild(verbSpan);
+      return verbSpan;
     };
-    keyHint('Esc', 'Resume');
+    const escResumeVerb = keyHint('Esc', resumeDest.label);
     keyHint('P', 'Photo');
     if (!inRun) {
       keyHint('F5', 'Quick Save');
@@ -1245,7 +1282,7 @@ export const pauseScreen = {
     if (pauseTabLadder) pauseTabLadder.dispose();
     pauseTabLadder = bindFocusLadder(rootEl, { stops: pauseTabStops, enabled: () => !photo });
     const bResume = list.querySelector(`[data-action="${resumeAction}"]`);
-    els = { bResume, title, stage, briefObjective, briefNext, briefSave, briefHeld: null, versionText, seedText };
+    els = { bResume, title, stage, briefObjective, briefNext, briefSave, briefHeld: null, versionText, seedText, escResumeVerb };
     briefStrip = null;
     briefHeldStrip = null;
     briefLast.save = undefined;
@@ -1256,11 +1293,21 @@ export const pauseScreen = {
   },
 
   _resume(ctx) {
+    // A load or departure already in flight owns the return: the verb names it and refuses,
+    // whichever route (click, Enter, bus) asked.
+    if (pauseResumeDestination(ctx?.state, ctx?.registry?.get?.('ui')).disabled) return;
     // A resume out of photo mode (bus-driven pop) must not strand the held frame: photo goes
     // off first, then the run resumes.
     if (photo) exitPhoto(photo.rootEl || pauseRootEl, ctx);
     if (ctx.state.mode === 'paused') laneSetMode(ctx.state, ctx.bus, 'flight');
     nav(ctx, 'popScreen');
+  },
+
+  onEscape(_ev, ctx) {
+    // Esc pops this sheet through uiInput (screenManager.popScreen), bypassing the verb
+    // itself: while a load or departure is pending the sheet stays up until it lands.
+    // Returning false keeps the ordinary pop back to flight — or to the station under us.
+    return pauseResumeDestination(ctx?.state, ctx?.registry?.get?.('ui')).disabled === true;
   },
 
   _toMenu(ctx) {
@@ -1303,13 +1350,18 @@ export const pauseScreen = {
     }
     renderFlightBrief(ctx);
     syncPauseRunSeed(ctx);
+    const resumeDest = paintPauseResumeVerb(ctx);
     if (els) {
       if (els.title) settle(els.title, { from: 'left', state: 'pause-title' });
       if (els.stage) settle(els.stage, { from: 'left', delay: 60, state: 'pause-words' });
       // Focus once, after the sheet's first frame: focus() on a just-shown screen makes the browser
       // style and lay it out inside the Esc key press. preventScroll: the sheet is fixed full-screen.
-      // A pause closed before that frame is not focused.
-      const resume = els.bResume;
+      // A pause closed before that frame is not focused. The resume verb keeps that default
+      // focus — unless a load/departure has it disabled, when the first live verb takes it so
+      // arrows and pad still walk the column.
+      const resume = resumeDest.disabled
+        ? (pauseVerbButtons(pauseRootEl).find((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true') || els.bResume)
+        : els.bResume;
       if (resume && typeof requestAnimationFrame === 'function') {
         const token = ++pauseFocusToken;
         requestUiFrame(() => {
@@ -1359,5 +1411,5 @@ export const pauseScreen = {
     }
     cue('close');
   },
-  refresh(ctx) { renderFlightBrief(ctx); syncPauseRunSeed(ctx); },
+  refresh(ctx) { renderFlightBrief(ctx); syncPauseRunSeed(ctx); paintPauseResumeVerb(ctx); },
 };

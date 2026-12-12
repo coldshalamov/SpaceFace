@@ -321,6 +321,7 @@ export function isDockedStationState(state) {
 
 export function invalidateDockedStationPresentation(owner) {
   if (!owner) return 0;
+  owner._departingBerth = null;
   const pending = owner._pendingDockedStationPresentation;
   if (pending && pending.timerId != null) clearTimeout(pending.timerId);
   pending?.finish?.();
@@ -1555,7 +1556,9 @@ export const ui = {
         return;
       }
 
-      invalidateDockedStationPresentation(this);
+      const departure = invalidateDockedStationPresentation(this);
+      this._departingBerth = departure;
+      if (this.screenManager.top() === 'pause') this.screenManager.refreshTop?.();
 
       // Phase 1: a short dip, not a hold. Undocking is not a scene load: the berth screen is
       // already mounted, so the player should be flying before the dip can read as dusk.
@@ -1567,10 +1570,20 @@ export const ui = {
       if (camCtrl && typeof camCtrl.pushZoom === 'function') camCtrl.pushZoom(0.18, 0.7);
 
       setTimeout(() => {
+        // A second dock or a restore must never be released by an old timer.
+        if (this._departingBerth !== departure) {
+          dockFadeLeases.release('dock');
+          return;
+        }
+        this._departingBerth = null;
         // Phase 2: at the dip's foot, do the screen swap
         laneInputWrite(this.state, 'ui.docked', false);
         laneInputWrite(this.state, 'ui.dockedStationId', null);
         if (this.screenManager.top() === 'station') this.screenManager.popScreen();
+        else if (this.screenManager.top() === 'pause') {
+          this.screenManager.releaseScreen?.('station');
+          this.screenManager.refreshTop?.();
+        }
         this.screenManager.syncVisibility();
 
         // Phase 3: release at once — the CSS 0.4 s fade is the reveal, and the player is already

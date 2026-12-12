@@ -206,6 +206,7 @@ function makeSession({ swarm = false } = {}) {
   const lifecycles = [];
   const controller = startLoop(state, {
     get(name) { return name === 'input' ? host : null; },
+    renderUpdate() {},
   }, {
     simulationRunner: {
       clockOwner: 'worker-local',
@@ -286,7 +287,7 @@ test('FIRST-UX-1 a window blur pauses Adventure and releases every held control'
     assert.notEqual(s.state.input.moveZ, 0, 'setup: held W thrusts');
     assert.equal(s.state.input.boost, true, 'setup: held Shift boosts');
     assert.equal(s.state.input.fire, true, 'setup: held LMB fires');
-    assert.notEqual(s.state.input.moveX, 0, 'setup: held D strafes in the default scheme');
+    assert.notEqual(s.state.input.turnIntent, 0, 'setup: held D yaws under thrust in the default scheme');
 
     s.blur();
     assert.equal(s.state.timeScale, 0, 'losing focus pauses the world by default');
