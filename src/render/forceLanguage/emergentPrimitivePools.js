@@ -459,6 +459,21 @@ export function createEmergentPrimitivePools() {
   const burst={kind:'current',x:0,z:0,y:0.5,dx:1,dz:0,radius:1,seed:0,count:6,life:0.22,strength:1};
   let originX=0,originZ=0,originSet=false;
   const local={x:0,z:0},counts={arcs:0,rings:0,gels:0,prisms:0},admitted=new Uint16Array(4);
+  // Keep separate chains for the previous and current frame. Hashes select a
+  // small bucket only. Exact numeric equality decides identity, even after
+  // reprojection. No per-effect pose strings or arrays in the frame loop.
+  const poseBucket=(x,z,x2,z2,scale,yaw)=>(
+    Math.imul(x*16,31)^Math.imul(z*16,71)^Math.imul(x2*16,127)^Math.imul(z2*16,193)
+      ^Math.imul(scale*16,53)^(yaw*128))&255;
+  const lookup=CAPS.map(capacity=>({
+    old:new Int16Array(256),seen:new Int16Array(256),
+    nextOld:new Int16Array(capacity),nextSeen:new Int16Array(capacity),
+    sources:new Map(),nextSource:new Int16Array(capacity),
+    free:new Uint16Array(capacity),freeCount:0,unseen:0,
+  }));
+  function samePose(slot,x,z,x2,z2,extent,yaw) {
+    return slot.x===x&&slot.z===z&&slot.x2===x2&&slot.z2===z2&&slot.scale===extent&&slot.yaw===yaw;
+  }
   const matrix=new THREE.Matrix4(),quaternion=new THREE.Quaternion(),position=new THREE.Vector3(),scaleVec=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
   const envelope={length:1,width:1,opacity:1,build:1,release:0,scale:1,crossScale:1,stage:''};
   let clock=0,disposed=false;
@@ -508,7 +523,23 @@ export function createEmergentPrimitivePools() {
       let renderRoot=group;while(renderRoot.parent)renderRoot=renderRoot.parent;
       particles.update(renderRoot.isScene?dt:0,particleFlags);
       let emitted=false;
-      for(let family=0;family<4;family++) {admitted[family]=0;for(const slot of slots[family])slot.seen=false;}
+      for(let family=0;family<4;family++) {
+        admitted[family]=0;
+        const index=lookup[family],rows=slots[family];
+        index.old.fill(-1);index.seen.fill(-1);index.sources.clear();
+        index.freeCount=index.unseen=0;
+        // Prepend in reverse so the earliest matching retained slot wins.
+        for(let i=rows.length-1;i>=0;i--) {
+          const slot=rows[i];slot.seen=false;
+          if(slot.key===null){index.free[index.freeCount++]=i;continue;}
+          const bucket=poseBucket(slot.x,slot.z,slot.x2,slot.z2,slot.scale,slot.yaw);
+          index.nextOld[i]=index.old[bucket];index.old[bucket]=i;
+          if(slot.key!==true) {
+            index.nextSource[i]=index.sources.get(slot.key)??-1;
+            index.sources.set(slot.key,i);
+          }
+        }
+      }
       const world=state?.emergent,items=world?.presentation;
       const count=Math.min(items?.length||0,Math.max(0,world?.presentationCount|0));
       for(let i=0;i<count;i++) {
@@ -520,21 +551,32 @@ export function createEmergentPrimitivePools() {
         if(family===0&&Math.hypot(x2-x,z2-z)<=0.05)continue;
         // The thermal producer publishes a new overlapping flash every tick. One connection
         // carries that energy; do not stack a dozen opaque copies of the same silhouette.
+        const book=lookup[family],rows=slots[family],bucket=poseBucket(x,z,x2,z2,extent,yaw);
         let duplicate=false;
-        for(const candidate of slots[family])if(candidate.seen&&candidate.x===x&&candidate.z===z&&candidate.x2===x2&&candidate.z2===z2&&candidate.scale===extent&&candidate.yaw===yaw){duplicate=true;break;}
+        for(let j=book.seen[bucket];j>=0;j=book.nextSeen[j]) {
+          if(samePose(rows[j],x,z,x2,z2,extent,yaw)){duplicate=true;break;}
+        }
         if(duplicate)continue;
         const source=sourceOf(world,item,family);
-        let slot=null;
-        for(const candidate of slots[family]) {
-          if(candidate.key===null||candidate.seen)continue;
-          if((source&&candidate.key===source)||(candidate.x===x&&candidate.z===z&&candidate.x2===x2&&candidate.z2===z2&&candidate.scale===extent&&candidate.yaw===yaw)) {slot=candidate;break;}
+        let slotIndex=-1;
+        for(let j=book.old[bucket];j>=0;j=book.nextOld[j]) {
+          if(!rows[j].seen&&samePose(rows[j],x,z,x2,z2,extent,yaw)){slotIndex=j;break;}
         }
-        if(!slot)for(const candidate of slots[family])if(candidate.key===null){slot=candidate;break;}
-        if(!slot)for(const candidate of slots[family])if(!candidate.seen){slot=candidate;break;}
-        if(!slot)continue;
-        const samePose=slot.x===x&&slot.z===z&&slot.x2===x2&&slot.z2===z2&&slot.scale===extent&&slot.yaw===yaw;
-        const fresh=slot.key===null||(!samePose&&(!source||slot.key!==source));
+        if(source) {
+          let j=book.sources.get(source)??-1;
+          while(j>=0&&rows[j].seen)j=book.nextSource[j];
+          if(j>=0&&(slotIndex<0||j<slotIndex))slotIndex=j;
+        }
+        const fresh=slotIndex<0;
+        if(fresh&&book.freeCount)slotIndex=book.free[--book.freeCount];
+        if(slotIndex<0) {
+          while(book.unseen<rows.length&&rows[book.unseen].seen)book.unseen++;
+          if(book.unseen>=rows.length)continue;
+          slotIndex=book.unseen++;
+        }
+        const slot=rows[slotIndex];
         if(fresh){slot.born=clock;slot.seed=seedFor(item,clock);}
+        book.nextSeen[slotIndex]=book.seen[bucket];book.seen[bucket]=slotIndex;
         slot.key=source||true;slot.x=x;slot.z=z;slot.x2=x2;slot.z2=z2;slot.scale=extent;slot.yaw=yaw;slot.seen=true;
         const index=admitted[family]++,inst=meshes[family];
         const bornAttribute=inst.geometry.attributes.iBorn;

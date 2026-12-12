@@ -130,8 +130,12 @@ export function createPresentationQueries(world) {
   // retaining entityRefs here pins retired entity meshes after their world slots
   // are released. A slot queried twice in one window (dirty re-check plus the
   // candidate walk, or back-to-back queries on a quiet tick) pays one entry
-  // compare instead of the bounds arithmetic.
-  const visCache = [];
+  // compare instead of the bounds arithmetic. Entries live on the world
+  // (world.visCache), allocated once per slot at capacity growth and cleared
+  // on slot reuse; a miss overwrites every field in place, so a fast sweep
+  // allocates no new entry objects. The slot generation is part of the key:
+  // a generation change (slot reuse, even for the same entity id) can never
+  // return the previous occupant's verdict.
 
   function exactVisible(slot, bounds, origin, playerId, contactIds) {
     const doomedNow = world.doomed ? world.doomed[slot] : 0;
@@ -153,10 +157,14 @@ export function createPresentationQueries(world) {
     // The renderer computes the band (distance, closing speed and visual radius) and
     // passes the exact ids, so this file owns only membership, not the band's shape.
     const contactNow = contactIds && contactIds.has(entityIdNow) ? 1 : 0;
-    const entry = visCache[slot];
+    const generationNow = world.slotGenerations[slot];
+    const heldNow = world.visible && world.visible[slot] === 1 ? 1 : 0;
+    const visCache = world.visCache;
+    const entry = visCache ? visCache[slot] : undefined;
     if (entry
         && entry.doomed === doomedNow && entry.alive === aliveNow
         && entry.bound === boundNow && entry.entityId === entityIdNow
+        && entry.generation === generationNow
         && entry.flags === flagsNow
         && entry.posBad === posBadNow
         && entry.contact === contactNow
@@ -165,21 +173,23 @@ export function createPresentationQueries(world) {
         && entry.halfX === bounds.halfX && entry.halfZ === bounds.halfZ
         && entry.originX === origin.x && entry.originZ === origin.z
         && entry.playerId === playerId
-        && entry.held === (world.visible && world.visible[slot] === 1 ? 1 : 0)) {
+        && entry.held === heldNow) {
       return entry.result;
     }
     const result = exactVisibleCompute(slot, bounds, origin, playerId,
       doomedNow, aliveNow, boundNow, entityIdNow, flagsNow,
       posBadNow, xNow, zNow, radiusNow, contactNow);
-    visCache[slot] = {
-      doomed: doomedNow, alive: aliveNow, bound: boundNow, entityId: entityIdNow,
-      flags: flagsNow, posBad: posBadNow, contact: contactNow,
-      x: xNow, z: zNow, radius: radiusNow,
-      boundsX: bounds.x, boundsZ: bounds.z, halfX: bounds.halfX, halfZ: bounds.halfZ,
-      originX: origin.x, originZ: origin.z, playerId,
-      held: world.visible && world.visible[slot] === 1 ? 1 : 0,
-      result,
-    };
+    if (entry) {
+      entry.doomed = doomedNow; entry.alive = aliveNow; entry.bound = boundNow;
+      entry.entityId = entityIdNow; entry.generation = generationNow;
+      entry.flags = flagsNow; entry.posBad = posBadNow; entry.contact = contactNow;
+      entry.x = xNow; entry.z = zNow; entry.radius = radiusNow;
+      entry.boundsX = bounds.x; entry.boundsZ = bounds.z;
+      entry.halfX = bounds.halfX; entry.halfZ = bounds.halfZ;
+      entry.originX = origin.x; entry.originZ = origin.z; entry.playerId = playerId;
+      entry.held = heldNow;
+      entry.result = result;
+    }
     return result;
   }
 

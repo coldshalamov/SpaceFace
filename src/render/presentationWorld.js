@@ -41,6 +41,16 @@ function clampCellIndex(value) {
   return value;
 }
 const EMPTY_OBJECT = Object.freeze({});
+// Cleared shape of a retained visibility-cache entry: NaN never === a live key
+// field, so a cleared entry can never satisfy exactVisible's hit test.
+const VIS_CACHE_CLEARED = Object.freeze({
+  doomed: NaN, alive: NaN, bound: NaN, entityId: NaN, generation: NaN,
+  flags: NaN, posBad: NaN, contact: NaN,
+  x: NaN, z: NaN, radius: NaN,
+  boundsX: NaN, boundsZ: NaN, halfX: NaN, halfZ: NaN,
+  originX: NaN, originZ: NaN, playerId: NaN, held: NaN,
+  result: false,
+});
 
 // Quiet syncEntityViews → refreshVisibleEntity: when the entity ref and all pose /
 // metadata scalars already match the slot, skip re-assigns and dirty bookkeeping.
@@ -235,6 +245,10 @@ export function createPresentationWorld(options = {}) {
     entityRefs: [],
     boundEntityRefs: [],
     meshRefs: [],
+    // Retained exactVisible memo entries, one per slot (verdict fields are
+    // written by presentationQueries). Allocated with capacity below and
+    // cleared in place on retire/alloc, so sweeps never mint entry objects.
+    visCache: [],
     diagnostics,
     cellSize,
     get activeCount() { return activeCount; },
@@ -301,9 +315,19 @@ export function createPresentationWorld(options = {}) {
     world.entityRefs = growRefs(world.entityRefs, capacity);
     world.boundEntityRefs = growRefs(world.boundEntityRefs, capacity);
     world.meshRefs = growRefs(world.meshRefs, capacity);
+    const previousVisCacheLength = world.visCache.length;
+    world.visCache = growRefs(world.visCache, capacity);
+    for (let index = previousVisCacheLength; index < capacity; index++) {
+      if (!world.visCache[index]) world.visCache[index] = { ...VIS_CACHE_CLEARED };
+    }
     world.capacity = capacity;
     diagnostics.capacity = capacity;
     diagnostics.growths++;
+  }
+
+  function clearVisCacheEntry(slot) {
+    const entry = world.visCache[slot];
+    if (entry) Object.assign(entry, VIS_CACHE_CLEARED);
   }
 
   function typeCode(name) {
@@ -670,6 +694,8 @@ export function createPresentationWorld(options = {}) {
 
     const slot = freeCount > 0 ? world.freeSlots[--freeCount] : nextSlot++;
     ensureCapacity(slot + 1);
+    // Slot (re)use: the retained entry starts cleared for the new occupant.
+    clearVisCacheEntry(slot);
     world.alive[slot] = 1;
     world.visible[slot] = 0;
     world.slotGenerations[slot] = nextGeneration(world.slotGenerations[slot]);
@@ -771,6 +797,7 @@ export function createPresentationWorld(options = {}) {
     if (maxRadius > 0 && retiredRadius === maxRadius) maxRadiusDirty = true;
     if (world.meshRefs[slot]) boundCount = Math.max(0, boundCount - 1);
     world.alive[slot] = 0;
+    clearVisCacheEntry(slot);
     world.visible[slot] = 0;
     world.doomed[slot] = 0;
     world.packDirty[slot] = 0;
