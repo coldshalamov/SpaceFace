@@ -191,6 +191,30 @@ export function pitchSpreadCents(random = Math.random) {
   return (draw * 2 - 1) * PITCH_SPREAD_CENTS;
 }
 
+/**
+ * Sustained beam loops rank above ambient and field loops in the loop pool, so a held cut is
+ * not stolen by louder background machinery in a busy fight. The boost only applies to an
+ * AUDIBLE beam: a score of 0 (past hearing, residency-muted, or scaled to silence by the
+ * field/status envelopes) earns nothing and yields first, exactly as before. Burst weapons
+ * never inherit it — only a voice stamped from a recipe declaring `loopPriority: 'beam'`
+ * (see src/data/audioRecipes.js) and still looping counts.
+ */
+export const BEAM_LOOP_RANK_BOOST = 2;
+
+/** Does this live voice carry sustained-beam loop priority? One-shots never do. */
+export function isBeamLoopVoice(voice) {
+  if (!voice || voice.loop === false) return false;
+  if (voice._beamLoopPriority === true) return true;
+  return voice.recipe != null && voice.recipe.loopPriority === 'beam';
+}
+
+/** Steal-pool rank for a loop's live audibility; inaudible loops stay at 0 whatever they are. */
+export function loopRankScore(audibility, beamLoop = false) {
+  const score = Number.isFinite(audibility) ? Math.max(0, audibility) : 0;
+  if (score <= 0 || !beamLoop) return score;
+  return score + BEAM_LOOP_RANK_BOOST;
+}
+
 /** Should this play take the repeated-SFX spread? */
 export function takesPitchSpread(recipeId, recipe, opts = {}, isLoop = false) {
   if (isLoop || opts.lockRate === true || opts.detune != null) return false;

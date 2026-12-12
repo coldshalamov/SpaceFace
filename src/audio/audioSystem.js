@@ -52,6 +52,8 @@ import {
   ONE_SHOT_RESERVE_VOICES,
   STEAL_FADE_S,
   admitOneShot,
+  isBeamLoopVoice,
+  loopRankScore,
   pitchSpreadCents,
   takesPitchSpread,
   voiceClassFor,
@@ -7826,7 +7828,11 @@ export const audio = {
       if (voice && !voice._stopped) liveLoops.push(voice);
     }
     const loopCap = Math.max(1, Number(this._voicePools().loop) || DEFAULT_VOICE_POOLS.loop);
-    const audibility = Math.min(1, baseGain * att);
+    // Ranked for the steal search only; the voice's own _audibility below stays the raw score
+    // the 20 Hz pass and the mute/cull paths read. An audible sustained beam outranks ambient
+    // and field loops; a beam at the silent floor earns no boost and is refused/yields as before.
+    const rawAudibility = Math.min(1, baseGain * att);
+    const audibility = loopRankScore(rawAudibility, recipe.loopPriority === 'beam');
     while (liveLoops.length >= loopCap) {
       const victim = this._leastAudibleLoop(liveLoops, audibility, startDist);
       if (!victim) return null;
@@ -7861,7 +7867,8 @@ export const audio = {
     v._panner = panner;
     v._baseGain = miningBeam ? 1 : baseGain;
     v._audibilityBase = baseGain;
-    v._audibility = audibility;
+    v._audibility = rawAudibility;
+    v._beamLoopPriority = recipe.loopPriority === 'beam';
     if (miningBeam) v.gain.gain.value = att;
     v.busName = busName;
     v.recipeId = recipeId;
@@ -7939,8 +7946,11 @@ export const audio = {
           ? v._audibility
           : Math.max(0, base * envelope * statusScale * residency);
       }
-      if (score < lowest - 1e-6 || (Math.abs(score - lowest) <= 1e-6 && dist > worstDist)) {
-        lowest = score;
+      // Rank, don't rewrite: v._audibility keeps the raw score (mute/status scaling already
+      // folded in, so a silenced beam scores 0 and yields); only the steal order is boosted.
+      const rank = loopRankScore(score, isBeamLoopVoice(v));
+      if (rank < lowest - 1e-6 || (Math.abs(rank - lowest) <= 1e-6 && dist > worstDist)) {
+        lowest = rank;
         worstDist = dist;
         victim = v;
       }

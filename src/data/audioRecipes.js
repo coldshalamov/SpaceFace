@@ -185,6 +185,7 @@ export const RECIPES = [
   {
     id: 'sfx_wpn_beam_laser',
     category: 'weapon',
+    loopPriority: 'beam',
     type: 'continuous_oscillator',
     baseFreq: 440, freqMod: 0.02,
     gainEnvelope: { attack: 0.08, sustain: 1.0, release: 0.1 },
@@ -199,6 +200,7 @@ export const RECIPES = [
   {
     id: 'sfx_wpn_heavy_beam',
     category: 'weapon',
+    loopPriority: 'beam',
     type: 'continuous_oscillator',
     baseFreq: 160, freqMod: 0.035,
     gainEnvelope: { attack: 0.13, sustain: 1.0, release: 0.16 },
@@ -568,6 +570,7 @@ export const RECIPES = [
   {
     id: 'sfx_mining_beam',
     category: 'mining',
+    loopPriority: 'beam',
     type: 'continuous_noise',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.15, sustain: 1.0, release: 0.2 },
