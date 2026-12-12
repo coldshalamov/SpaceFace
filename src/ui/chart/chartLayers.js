@@ -1091,7 +1091,11 @@ export const CHART_LAYERS = Object.freeze([
     kinds: ['sector', 'lane'],
     legend: [
       { markKind: 'sector', label: 'Sector', meaning: 'A named region of space; its holder’s hue pools inside the rim.', svg: svgMark('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/>') },
-      { markKind: 'lane', label: 'Lane', meaning: 'A travelled route between neighbouring sectors.', svg: svgMark('<path d="M4 19 L10 12 L15 15 L20 5"/><circle cx="4" cy="19" r="1.8"/><circle cx="20" cy="5" r="1.8"/>') },
+      { markKind: 'lane', label: 'Lane', meaning: 'A travelled route between neighbouring sectors, drawn as a solid line.', svg: svgMark('<path d="M4 19 L10 12 L15 15 L20 5"/><circle cx="4" cy="19" r="1.8"/><circle cx="20" cy="5" r="1.8"/>') },
+      // The dashed amber line the Map screen draws from the ship to a tracked objective (galaxyMap's
+      // objective route, from chartObjective's one route source). The screen draws it and no layer
+      // emits a mark for it, so this row only keys the style: the same path as Lane, dashed.
+      { markKind: 'course', label: 'Course to objective', meaning: 'A dashed line from your ship through the sectors the autopilot would fly to your tracked objective. Solid lines are lanes you already know.', svg: svgMark('<path d="M4 19 L10 12 L15 15 L20 5" stroke-dasharray="3.4 2.6"/><circle cx="4" cy="19" r="1.8"/><circle cx="20" cy="5" r="1.8"/>') },
     ],
     marks(model, band, _camera, opts) {
       return featureMarks(this, (f) => (f.kind === 'sector' || f.kind === 'lane' ? f.kind : null), model, band, opts, (f) => ({

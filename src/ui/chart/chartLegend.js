@@ -7,6 +7,11 @@
 // table into screen rows ({markKind, layerId, band, label, meaning, svg}) and
 // `chartLegendHtml` renders them in the screen's legend-row shape, so the
 // chart screen's Map key is this table's output verbatim.
+//
+// Route styles: a known lane is a solid line (`lane`) and the way to a tracked objective is a
+// dashed one (`course`). The screen draws the dashed line itself from chartObjective's single
+// route source, so `course` is a key for that style and no layer emits a mark of that kind;
+// `chartLegendGaps` only checks the other direction (an emitted mark with no row).
 
 import { CHART_LAYERS, resolveChartBand } from './chartLayers.js';
 import { chartBandRank } from './chartLod.js';
