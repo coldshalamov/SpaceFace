@@ -530,7 +530,6 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     card.dataset.branch = face.kind === 'evolution' ? 'evolution' : face.branches[0].id;
     card.style.setProperty('--pc', face.color);
     if (face.color2) card.style.setProperty('--pc2', face.color2);
-    card.style.setProperty('--pc-i', String(index));
     const keys = cardKeys[index] = { take: make(doc, 'span', 'pc__key') };
 
     const top = make(doc, 'span', 'pc__top');
@@ -595,7 +594,24 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     foot.append(keys.take, takeEl, arrow);
 
     card.append(top, art, body, foot);
-    card.addEventListener('click', () => choose(index));
+    // Touch browsers can deliver a click to the original card even after
+    // dragging outside it (implicit capture). A keyboard/pad click has detail 0.
+    let touchStart = null, dragged = false;
+    card.addEventListener('pointerdown', ev => {
+      dragged = false;
+      touchStart = ev.pointerType === 'touch' ? { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY } : null;
+    });
+    const checkDrag = ev => {
+      if (touchStart && touchStart.pointerId === ev.pointerId &&
+        Math.hypot(ev.clientX - touchStart.x, ev.clientY - touchStart.y) > 14) dragged = true;
+    };
+    card.addEventListener('pointermove', checkDrag);
+    card.addEventListener('pointerup', ev => { checkDrag(ev); touchStart = null; });
+    card.addEventListener('pointercancel', () => { dragged = true; touchStart = null; });
+    card.addEventListener('click', ev => {
+      if (cards[index] !== card || (dragged && ev?.detail !== 0)) return;
+      choose(index);
+    });
     cardTakes[index] = takeEl;
     return card;
   }
@@ -618,7 +634,10 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
         delete pip.dataset.next;
         pip.dataset.held = '1';
       }
-      if (elapsed < PICK_CONFIRM_MS) return true;
+      // Only the last pick needs a closing beat. Let a banked hand through
+      // the instant the owner deals it, never from a speculative local redraw.
+      const nextReady = state.run.pilot.banked > 0 && state.run.pilot.offer?.cards?.length;
+      if (!nextReady && elapsed < PICK_CONFIRM_MS) return true;
     }
     const next = readPilotHand(state, current);
     if (!next) {
@@ -627,14 +646,12 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     }
     const fresh = !current || accepted || next.signature !== current.signature;
     if (fresh) {
-      // Rebuilding the hand removes the card that held focus, which drops focus to the page: after
-      // taking the first of two banked picks, the pad's accept and Enter had nothing to press. A
-      // focus that was on a card moves to the new hand's first card, and so does a focus already
-      // lost to the page on the modal screen; a focus on Re-roll or Later stays where the player
-      // put it.
-      const active = doc && doc.activeElement;
-      const focusInHand = !current || cards.includes(active)
-        || (!active || active === doc.body);
+      // Carry the chosen column across the deal. Leave a pilot who deliberately
+      // moved to Re-roll or Later on that control.
+      const active = doc?.activeElement;
+      const column = cards.indexOf(active);
+      const focusInHand = !current || column >= 0 || !active || active === doc.body;
+      const pick = pending?.index ?? Math.max(0, column);
       generation += 1;
       hand.replaceChildren();
       cardTakes = [];
@@ -647,9 +664,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       pending = null;
       status.textContent = '';
       if (focusInHand) {
-        // The first card takes the keyboard so Enter/Space and the pad's accept have a target.
-        const first = cards[0];
-        if (first && typeof first.focus === 'function') { try { first.focus({ preventScroll: true }); } catch { /* no focus in this host */ } }
+        const target = cards[Math.min(pick, cards.length - 1)];
+        target?.focus?.({ preventScroll: true });
       }
     }
     // Changing hands must not redeal the cards or discard the pad's current focus.
@@ -779,6 +795,15 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   /** Only an unanswered intent expires. Reading a hand never spends or skips it. */
   function tick(nowMs = now()) {
     if (closed) return false;
+    // An idle, open hand has no work. The modal may stay up indefinitely,
+    // so don't recreate card faces, held-rank pips or accessible text every frame.
+    const run = state.run;
+    const pilot = run?.pilot;
+    const offer = pilot?.offer;
+    if (!pending && current && current.banked === pilot?.banked && current.level === run.level
+      && current.credits === run.credits && current.rerolls === (offer?.rerolls || 0)
+      && offer?.cards?.length === current.ids.length && current.ids.every((id, i) => offer.cards[i] === id)
+      && getPromptDevice() === lastDevice && getGamepadPromptRevision() === lastPadRevision) return true;
     if (!render(nowMs)) return false;
     if (pending && nowMs - pending.at > PENDING_GIVE_UP_MS) {
       status.textContent = pending.kind === 'card'

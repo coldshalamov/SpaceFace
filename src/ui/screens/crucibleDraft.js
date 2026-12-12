@@ -1643,6 +1643,7 @@ export const crucibleDraftScreen = {
     if (this._search && ev.target === this._search) return false;
     const index = '123'.indexOf(ev.key);
     if (index < 0) return false;
+    if (ev.repeat) { ev.preventDefault?.(); return true; }
     return this._pickDigitCard(index);
   },
 

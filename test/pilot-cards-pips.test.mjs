@@ -93,6 +93,10 @@ test('rank pips read the cap from the card, and the composes line names the held
   // on the face hard-codes 3, so a cap-5 ladder (job 26) changes no screen code.
   for (const id of swarmRankCardIds()) {
     const face = pilotCardFace(runState({ nodes: times(id, 1) }), id);
+    if (getPilotCard(id).maxRank === 1) {
+      assert.equal(face.rank, null, id + ': once-per-run cards have no ladder');
+      continue;
+    }
     assert.equal(face.rank.max, getPilotCard(id).maxRank, `${id}: pips read the card's own cap`);
     assert.equal(face.rank.held, 1, `${id}: one held copy fills one pip`);
   }

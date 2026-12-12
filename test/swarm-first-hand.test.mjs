@@ -207,7 +207,6 @@ test('the clear precedes Kiln and the hands, and round two waits through the pic
 
   const shot = findButtons(screens).find((button) => button.dataset.nodeId === SWARM_RANK_SHOT_ID);
   assert.ok(shot, '+1 Shot appears as a playable card');
-  const nextPip = findAll(shot, (node) => node.dataset.next === '1')[0];
   const otherCards = findButtons(screens).filter((button) => button.dataset.nodeId && button !== shot);
   const pickAt = performance.now();
   shot.click();
@@ -219,11 +218,10 @@ test('the clear precedes Kiln and the hands, and round two waits through the pic
   tick(2 * SWARM_BREATH_TICKS);
   assert.deepEqual(planned, [1], 'the second hand also holds the break');
 
-  pumpUiFrame(pickAt + 200);
-  assert.equal(nextPip.dataset.held, '1', 'the accepted rank fills before the next hand');
-  assert.ok(findButtons(screens).includes(shot), 'the accepted card holds through the confirmation');
-  pumpUiFrame(pickAt + 310);
-  assert.ok(!findButtons(screens).includes(shot), 'the next hand replaces the old cards after the hold');
+  pumpUiFrame(pickAt + 16);
+  const second = findButtons(screens).find(button => button.dataset.nodeId === SWARM_RANK_SHOT_ID);
+  assert.ok(second && second !== shot, 'the next rank can be taken on the first frame after the deal');
+  assert.ok(findAll(second, node => node.dataset.held === '1').length, 'the newly dealt card shows its earned rank');
   const lastPickAt = performance.now();
   assert.equal(pilotCardsScreen.onKey({ key: '1' }), true);
   assert.equal(state.run.pilot.offer, null);
