@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
-import { seatOpeningPilot } from '../src/core/newGameBoot.js';
 import { heliosArrivalFraming, HELIOS_SECTOR_ID, HELIOS_STATION_ID } from '../src/runtime/adventureArrival.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { createChaseCamera } from '../src/render/camera.js';
@@ -29,8 +28,7 @@ function opening(t) {
     camera.snapToPlayer();
     if (heliosArrivalFraming(state, payload, camera)) requests.push(payload.enterEpoch);
   });
-  worldOwner.enterSector(HELIOS_SECTOR_ID);
-  seatOpeningPilot(state, worldOwner, player);
+  worldOwner.enterSector(HELIOS_SECTOR_ID, { opening: true });
   return { state, camera, worldOwner, inputHost, requests };
 }
 

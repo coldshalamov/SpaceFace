@@ -1479,7 +1479,7 @@ export const world = {
     const rec = state.world.residentSectors && state.world.residentSectors[sectorId];
     const epoch = rec && Number.isFinite(rec.epoch) ? rec.epoch : 0;
     const entryRng = this.helpers.mulberry32(this.helpers.hash32(state.meta.seed, sectorId, epoch, 'entry'));
-    const entryPoint = this._entryPointFor(sector, fromSectorId, entryRng);
+    const entryPoint = this._entryPointFor(sector, fromSectorId, entryRng, opts.opening === true);
     state.world.entryPoint = entryPoint;
 
     // Membership + residency plan (materialize FULL current + REDUCED neighbors, evict over cap).
@@ -5769,7 +5769,14 @@ export const world = {
 
   // --- entry point + player placement -------------------------------------------------------
   // Returns galactic-global entry coordinates for the target sector (heading is sector-local-facing).
-  _entryPointFor(sector, fromSectorId, rng) {
+  _entryPointFor(sector, fromSectorId, rng, opening = false) {
+    // Reserve the berth before the sector's couriers draw their spawn points. A
+    // post-entry teleport can put the pilot inside a hull that just spawned.
+    const seat = opening && sector.openingSeat;
+    if (seat && Number.isFinite(seat.x) && Number.isFinite(seat.z)) {
+      const origin = this._sectorOrigin(sector.id);
+      return { x: origin.x + seat.x, z: origin.z + seat.z, heading: Number.isFinite(seat.heading) ? seat.heading : 0 };
+    }
     const wr = sector.worldRadius || DEFAULT_WORLD_RADIUS;
     if (fromSectorId && (sector.neighbors || []).includes(fromSectorId)) {
       // arrive near the gate back to where we came from, facing inward

@@ -53,8 +53,10 @@ export async function runBootstrapScene(state, helpers, bus, registry, options =
   // Campaign bootstrap would materialize Helios and its neighbors before that handoff.
   const world = options.swarmBoot ? null : registry.get('world');
   if (world && typeof world.enterSector === 'function') {
-    world.enterSector(NEW_GAME.startingSectorId || NEW_GAME.startSectorId || 'sector_helios_prime');
-    if (!state.physicsVenueSession && !racingSession) seatOpeningPilot(state, world, player);
+    // Traffic and the first camera shot both read the player during sector:enter.
+    world.enterSector(NEW_GAME.startingSectorId || NEW_GAME.startSectorId || 'sector_helios_prime', {
+      opening: !state.physicsVenueSession && !racingSession,
+    });
   } else if (!options.swarmBoot) {
     // fallback: a single station + asteroid ring so the build is still playable
     helpers.spawnEntity({ type: 'station', factionId: 'faction_scn', pos: { x: 280, z: -140 }, radius: 42, mass: 1e6, hull: 1e6, hullMax: 1e6, data: { stationId: 'station_helios', dockRadius: 72, services: ['market', 'shipyard', 'missions'] } });
@@ -71,24 +73,6 @@ export async function runBootstrapScene(state, helpers, bus, registry, options =
     // physics the player can see, or a moment the player started; the opening is calm and the
     // first move is the player's own (the dock, or anything they choose to fly to).
   }
-}
-
-// FIRST HOUR: a new Adventure game opens inside the working harbour picture. The pilot is seated at
-// rest on the start sector's authored opening seat, close enough that lit Helios and its berth lane
-// stand behind the loose rock in ordinary chase framing — no wide trailer shot, no camera handoff.
-export function seatOpeningPilot(state, world, player) {
-  if (!state || !world || !player || !player.pos) return false;
-  const sectorId = state.world && state.world.currentSectorId;
-  const sector = sectorId && state.world.sectors && state.world.sectors[sectorId];
-  const seat = sector && sector.openingSeat;
-  if (!seat || !Number.isFinite(seat.x) || !Number.isFinite(seat.z)) return false;
-  const origin = typeof world._sectorOrigin === 'function' ? world._sectorOrigin(sectorId) : { x: 0, z: 0 };
-  const entry = { x: origin.x + seat.x, z: origin.z + seat.z, heading: Number.isFinite(seat.heading) ? seat.heading : 0 };
-  if (typeof world.relocatePlayerInSector === 'function') world.relocatePlayerInSector(entry, { reason: 'opening_seat' });
-  else { player.pos.x = entry.x; player.pos.z = entry.z; }
-  if (player.vel) { player.vel.x = 0; player.vel.z = 0; }
-  player.angVel = 0;
-  return true;
 }
 
 // The 47-A contract is bound to the authored rim boulder (its marked rock): wake that shelf row so
