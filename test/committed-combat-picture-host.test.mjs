@@ -32,7 +32,7 @@ test('committed readers retain the first actor and projectile across both transp
     const receiver = createCommittedCombatFrameReceiver(view, () => coverage.admissionGeneration);
     if (descriptor) assert.ok(receiver.bindShared({ ...coverage, descriptor: structuredClone(descriptor) }));
 
-    function publish(actorKey) {
+    function publish(actorKey, tableFed = false) {
       const writeRow = (rows, offset, id, key) => {
         rows.fill(0, offset, offset + ROW.STRIDE);
         rows[offset + ROW.ID] = id;
@@ -47,7 +47,7 @@ test('committed readers retain the first actor and projectile across both transp
       appendCombatActorRows.confirmPublication = () => {};
       assert.ok(writeCommittedCombatFrame(writer, state, coverage, {
         ...coverage, outcomes: { sequenceForCoverage: () => 5 },
-        fillProjectileRows(_state, { rows }) {
+        fillProjectileRows: tableFed ? null : (_state, { rows }) => {
           writeRow(rows, 0, 24, weaponDrawKey('wpn_pulse_laser_s'));
           return { rowCount: 1 };
         },
@@ -83,6 +83,14 @@ test('committed readers retain the first actor and projectile across both transp
     coverage.monotonicMs++;
     assert.equal(publish(999_999), first, 'an unknown key does not replace an accepted frame');
     assert.equal(receiver.getStats().invalid, 1);
+    if (shared) {
+      view.setTableFed(true);
+      const actorOnly = publish(1_000_000_000, true);
+      assert.equal(actorOnly.rowCount, 1);
+      assert.equal(actorOnly.rows[ROW.ID], 7);
+      assert.ok(view.applyAccepted(actorOnly, coverage.admissionGeneration));
+      assert.deepEqual(view.projectiles.entities.map(bolt => bolt.id), [24], 'the table remains the sole bolt owner');
+    }
   }
 });
 

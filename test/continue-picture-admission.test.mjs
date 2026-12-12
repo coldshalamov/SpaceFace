@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createContinueAdmissionGate } from '../src/runtime/laneSimulationService.js';
+import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
 import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketReader, createCombatDrawPacketWriter } from '../src/runtime/combatDrawPacket.js';
 import { createRequiredCombatOutcomeConsumer } from '../src/runtime/requiredCombatOutcomes.js';
 
@@ -47,6 +48,39 @@ test('Continue waits for an exact staged-picture acknowledgement from current fl
   assert.equal(gate.open(picture, state, 5), false);
   assert.equal(gate.disposition(picture, state, 5), 'no-pending-admission');
   assert.equal(gate.begin(5, 'latest'), false);
+});
+
+test('a held shared restore names the exact roster even before the new journal rebuild', () => {
+  const gate = createContinueAdmissionGate();
+  const state = restoredState();
+  const player = state.entities.get(state.playerId);
+  player.pos = { x: 143, y: 0, z: -120 };
+  state.entities.delete(state.playerId);
+  state.entities.set(2, { id: 2, occupantGeneration: 4, pos: { x: 8, y: 0, z: 2 } });
+  state.entities.set(state.playerId, player);
+  const table = createRenderTable({ capacity: 1 });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const journal = { activePoseEntities: () => [], getActiveGeneration: () => 0, getWriteSequence: () => 211 };
+  assert.ok(gate.begin(11, 'latest'));
+  gate.started('1', 2);
+  let receipt;
+  gate.commit(state, committed, 2, (current, identity) => {
+    receipt = staged(current, identity);
+    writer.writeTick(current, current.tick, 2, 50, journal, null, receipt);
+    return receipt;
+  });
+  const slot = reader.read(51).snapshot;
+  assert.equal(slot.journalEnd, 0);
+  assert.equal(slot.overflow, true);
+  assert.ok(reader.matchesRestore(slot, receipt));
+  assert.equal(reader.matchesRestore(slot, { ...receipt, playerGeneration: 8 }), false);
+  state.mode = 'flight';
+  assert.equal(gate.open({ ...receipt, tablePublish: 0 }, state, 11), false);
+  const next = { ...receipt };
+  writer.writeTick(state, state.tick, 2, 51, journal, null, next);
+  assert.equal(reader.matchesRestore(reader.read(52).snapshot, receipt), false, 'a same-tick republish is a different picture');
+  assert.equal(gate.open(receipt, state, 11), true);
 });
 
 test('Continue does not reuse an uncommitted or aborted saved picture', () => {

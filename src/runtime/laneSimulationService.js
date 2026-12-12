@@ -1423,7 +1423,7 @@ const BRIDGE_EVENTS = [
 export function createContinueAdmissionGate() {
   let latest = 0;
   let pending = null;
-  const fields = ['admission', 'epoch', 'packetSequence', 'tick', 'playerId', 'playerGeneration', 'sectorId', 'enterSerial'];
+  const fields = ['admission', 'epoch', 'packetSequence', 'tableEpoch', 'tablePublish', 'tick', 'playerId', 'playerGeneration', 'sectorId', 'enterSerial'];
   const matchesSlot = (slot) => pending && (pending.slot === 'latest' || String(pending.slot) === String(slot));
   function matchesWorld(state, receipt) {
     return state.tick === receipt.tick && state.playerId === receipt.playerId
@@ -1442,11 +1442,11 @@ export function createContinueAdmissionGate() {
     return 'accepted';
   }
   return {
-    begin(admission, slot, captureWorkerRestore = false) {
+    begin(admission, slot) {
       if (!Number.isSafeInteger(admission) || admission <= latest) return false;
       if (pending && !pending.picture && !pending.failed) return false;
       latest = admission;
-      pending = { admission, slot, restoreSequence: null, picture: null, captureWorkerRestore };
+      pending = { admission, slot, restoreSequence: null, picture: null };
       return true;
     },
     started(slot, restoreSequence) {
@@ -1464,7 +1464,7 @@ export function createContinueAdmissionGate() {
         enterSerial: state.world?.enterSerial };
       pending.world = state.world;
       pending.player = player;
-      pending.picture = publish(state, identity, pending.captureWorkerRestore);
+      pending.picture = publish(state, identity);
     },
     receiptAdmission(type, payload, restoreSequence) {
       if (!matchesSlot(payload?.slot)) return null;
@@ -1800,8 +1800,8 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       const restoreSequence = host.registry.get('save')?._restoreSequence;
       if (type === 'save:restoring') continueGate.started(payload?.slot, restoreSequence);
       if (type === 'save:restoreCommitted') {
-        continueGate.commit(host.state, payload, restoreSequence, (state, identity, captureWorkerRestore) =>
-          onRestorePicture(state, identity, host.journal, captureWorkerRestore));
+        continueGate.commit(host.state, payload, restoreSequence, (state, identity) =>
+          onRestorePicture(state, identity, host.journal));
       }
       const continueAdmission = continueGate.receiptAdmission(type, payload, restoreSequence);
       if (continueAdmission !== null) receipt = { ...payload, continueAdmission };
@@ -3253,7 +3253,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
           // game:started must not fire into a restored world.
           host.pendingGameStarted = null;
           if (host.liveStep && onRestorePicture && payload?.continueAdmission != null) {
-            if (!continueGate.begin(payload.continueAdmission, payload.slot || 'latest', payload.captureWorkerRestore === true)) {
+            if (!continueGate.begin(payload.continueAdmission, payload.slot || 'latest')) {
               host.bus.emit('save:error', { slot: payload.slot, reason: 'restore_busy',
                 continueAdmission: payload.continueAdmission });
               return;

@@ -179,7 +179,7 @@ function renderTableArchetypeOf(state, e) {
   return archetypeIndexOf(e);
 }
 
-function publishRenderRoster(state, journal) {
+function publishRenderRoster(state, journal, restore = null) {
   if (!renderTableWriter) {
     try { writeTransferPoses(state, journal); } catch { lean.tableWriteFailures++; }
     return;
@@ -191,7 +191,7 @@ function publishRenderRoster(state, journal) {
     renderTableLifecycle = localClock.lifecycleGeneration;
   }
   try {
-    renderTableWriter.writeTick(state, state.tick, state.simTime, localWallNowMs(), journal, localClock);
+    renderTableWriter.writeTick(state, state.tick, state.simTime, localWallNowMs(), journal, localClock, restore);
   } catch {
     lean.tableWriteFailures++;
   }
@@ -381,7 +381,6 @@ let combatDrawWriter = null;
 let combatDrawDescriptor = null;
 let combatDrawLifecycle = -1;
 let stagedCombatPicture = null;
-let pendingCombatPictureOpening = null;
 let combatDrawEpoch = 0;
 let combatDrawAdmission = 0;
 let requestedDrawAdmission = 0;
@@ -393,7 +392,6 @@ let combatDrawEntities = null;
 let combatDrawEnterSerial = null;
 let combatPoseState = null;
 let combatPoseTick = -1;
-const lastFlightPictureCommit = { state: null, tick: -1, commits: {} };
 let foundryWave = null;
 let adventurePictureScene = null;
 const collectAdventurePlacePicture = createAdventurePlacePictureCollector();
@@ -408,7 +406,6 @@ let retryOutcomePost = false;
 let retryInputReceiptPost = false;
 let pendingContinuePicture = null;
 let continueAdmissionDisposition = null;
-let heldContinueSource = null;
 let wireRetry = null;
 let wireRetryDelay = 25;
 
@@ -448,19 +445,8 @@ function releaseCombatDrawTransfer(msg) {
 }
 
 function retireStagedCombatPicture(reason) {
-  heldContinueSource = null;
   stagedCombatPicture?.retire(reason);
   stagedCombatPicture = null;
-}
-
-function finishCombatPictureOpening(opening, sample, reason) {
-  if (pendingCombatPictureOpening !== opening) return;
-  pendingCombatPictureOpening = null;
-  if (opening.restore && heldContinueSource?.admission === opening.admissionGeneration
-    && heldContinueSource.epoch === opening.restore.epoch) heldContinueSource = null;
-  const { port, priming, arrival, restore, handback, ...identity } = opening;
-  if (!sample) rejectCombatPictureSource(port, identity, reason);
-  self.postMessage({ kind: 'combatPictureOpening', ...identity, sample, ...(sample ? {} : { reason }) });
 }
 
 function captureFoundryWave(state, payload) {
@@ -514,9 +500,9 @@ function foundryStreamHintFor(state, wavePlan, coverageTick) {
   return foundryWave.streamHint;
 }
 
-function adventureSceneFor(state, coverageTick, restored = false) {
+function adventureSceneFor(state, coverageTick) {
   const world = state?.world;
-  if (!state || (!restored && state.mode !== 'flight') || state.run?.kind !== 'adventure' || !world?.activeSector) return null;
+  if (!state || state.mode !== 'flight' || state.run?.kind !== 'adventure' || !world?.activeSector) return null;
   const { currentSectorId: sectorId, enterSerial, frameOrigin, frameOriginSeq } = world;
   const player = state.entities.get(state.playerId);
   if (!player || player.alive === false || !Number.isSafeInteger(player.occupantGeneration)
@@ -540,8 +526,6 @@ function adventureSceneFor(state, coverageTick, restored = false) {
   const focusId = state.player?.targetId ?? player.targetId;
   const targetId = Number.isSafeInteger(focusId) && focusId > 0 ? focusId : null;
   const playerMaxSpeed = Number.isFinite(player.maxSpeed) && player.maxSpeed > 0 ? player.maxSpeed : null;
-  const pendingSpectrumRecipeKeys = restored || pendingCombatPictureOpening?.priming
-    ? host.registry?.get('spectrum')?.readPendingPictureRecipeKeys?.(state, { restored }) : null;
   const previous = adventurePictureScene;
   if (previous?.epoch === combatDrawEpoch && previous.frameOriginSeq === frameOriginSeq
       && previous.sectorId === sectorId && previous.enterSerial === enterSerial && previous.seed === state.meta.seed
@@ -551,9 +535,6 @@ function adventureSceneFor(state, coverageTick, restored = false) {
       && sameAdventurePicture(previous.placePicture, placePicture)
       && sameAdventurePicture(previous.fieldPicture, fieldPicture)
       && sameAdventurePicture(previous.farPicture, farPicture)
-      && (previous.pendingSpectrumRecipeKeys?.length ?? 0) === (pendingSpectrumRecipeKeys?.length ?? 0)
-      && (!pendingSpectrumRecipeKeys?.length
-        || pendingSpectrumRecipeKeys.every((key, index) => key === previous.pendingSpectrumRecipeKeys[index]))
       && previous.requiredPlaces.length === requiredPlaces.length
       && requiredPlaces.every(({ id, occupantGeneration }, index) => id === previous.requiredPlaces[index].id
         && occupantGeneration === previous.requiredPlaces[index].occupantGeneration)) return previous;
@@ -563,7 +544,6 @@ function adventureSceneFor(state, coverageTick, restored = false) {
     frameOrigin: { x: frameOrigin.x, z: frameOrigin.z }, frameOriginSeq,
     playerId: player.id, playerGeneration: player.occupantGeneration, targetId, playerMaxSpeed,
     requiredPlaces, placePicture, fieldPicture, farPicture,
-    ...(pendingSpectrumRecipeKeys?.length ? { pendingSpectrumRecipeKeys } : null),
   };
   return adventurePictureScene;
 }
@@ -572,29 +552,7 @@ function sameAdventurePicture(previous, next) {
   return previous === next || (next.status === 'unavailable' && previous?.status === next.status && previous.reason === next.reason);
 }
 
-function hasCoveredFoundryBanks(state, wave) {
-  const prefix = `survival-room-w${wave}-`;
-  let count = 0;
-  for (const plate of state.entityIndex.stations) {
-    if (plate.data?.roomKind === 'plate' && plate.data.roomSolidId?.startsWith(prefix)
-      && appendCombatActorRows.coversPose(plate)) count++;
-  }
-  return count === 15;
-}
-
-function validHandbackDescriptor(handback) {
-  return typeof handback?.sectorId === 'string' && handback.sectorId.length > 0
-    && Number.isSafeInteger(handback.enterSerial) && handback.enterSerial >= 0
-    && Number.isSafeInteger(handback.minimumTick) && handback.minimumTick >= 0
-    && [handback.playerId, handback.playerGeneration, handback.epoch].every(value => Number.isSafeInteger(value) && value > 0)
-    && (handback.kind === 'adventure'
-      ? handback.arenaId === undefined && handback.runToken === undefined && handback.wave === undefined
-      : handback.kind === 'foundry' && typeof handback.arenaId === 'string' && handback.arenaId.length > 0
-        && Number.isSafeInteger(handback.runToken) && handback.runToken >= 0
-        && Number.isSafeInteger(handback.wave) && handback.wave > 0);
-}
-
-function attachCombatPictureSource({ port, token, admissionGeneration, lifecycleGeneration, opening, arrival, restore, handback }) {
+function attachCombatPictureSource({ port, token, admissionGeneration, lifecycleGeneration }) {
   if (!(port instanceof MessagePort) || port === posePort) return;
   const identity = {
     token, admissionGeneration, lifecycleGeneration, epoch: combatDrawEpoch,
@@ -602,31 +560,11 @@ function attachCombatPictureSource({ port, token, admissionGeneration, lifecycle
   };
   if (!localClock.enabled || localClock.stopped || !combatDrawTransport) {
     rejectCombatPictureSource(port, identity, 'unsupported');
-    if (opening === true) {
-      self.postMessage({ kind: 'combatPictureOpening', token, admissionGeneration, lifecycleGeneration,
-        sample: null, reason: 'unsupported' });
-    }
-  } else if (opening === true) {
-    const scopes = [arrival, restore, handback].filter(scope => scope !== undefined).length;
-    const invalidArrival = arrival !== undefined && (typeof arrival?.sectorId !== 'string' || !arrival.sectorId
-      || !Number.isSafeInteger(arrival.enterSerial) || arrival.enterSerial < 0
-      || !Number.isSafeInteger(arrival.minimumTick) || arrival.minimumTick < 0);
-    if (scopes > 1 || invalidArrival || (restore !== undefined && (!restore || typeof restore !== 'object'))
-      || (handback !== undefined && !validHandbackDescriptor(handback))
-      || pendingCombatPictureOpening || stagedCombatPicture?.active || admissionGeneration < requestedDrawAdmission
-      || lifecycleGeneration < localClock.lifecycleGeneration) {
-      rejectCombatPictureSource(port, identity, 'source-mismatch');
-      self.postMessage({ kind: 'combatPictureOpening', token, admissionGeneration, lifecycleGeneration,
-        sample: null, reason: 'source-mismatch' });
-    } else {
-      pendingCombatPictureOpening = { port, token, admissionGeneration, lifecycleGeneration, opening: true, arrival, restore, handback };
-    }
-  } else if (arrival !== undefined || restore !== undefined || handback !== undefined
-    || !combatDrawWriter || admissionGeneration !== requestedDrawAdmission
+  } else if (!combatDrawWriter || admissionGeneration !== requestedDrawAdmission
     || admissionGeneration !== combatDrawAdmission || lifecycleGeneration !== localClock.lifecycleGeneration
     || lifecycleGeneration !== combatDrawLifecycle) {
     rejectCombatPictureSource(port, identity, 'source-mismatch');
-  } else if (pendingCombatPictureOpening || stagedCombatPicture?.active) {
+  } else if (stagedCombatPicture?.active) {
     rejectCombatPictureSource(port, identity, 'already-attached');
   } else {
     const wavePlan = foundryWaveFor(combatPoseState, combatPoseTick);
@@ -645,8 +583,7 @@ function ensureCombatDrawWorld(state, stagedAdmission = null) {
   const changedWorld = changedPlayer || sector !== combatDrawSector
     || state.entities !== combatDrawEntities || enterSerial !== combatDrawEnterSerial;
   if (changedWorld && state.camera?.fieldRunwayFrame) state.camera.fieldRunwayFrame = null;
-  if (stagedAdmission !== null || !combatDrawWriter || changedWorld
-    || (pendingCombatPictureOpening && combatDrawAdmission !== requestedDrawAdmission)) {
+  if (stagedAdmission !== null || !combatDrawWriter || changedWorld) {
     retireStagedCombatPicture('epoch-changed');
     combatDrawLifecycle = -1;
     combatDrawDescriptor = null;
@@ -804,24 +741,15 @@ function postFlightActionReceipts() {
   }
 }
 
-function publishCombatDraw(state, commits, stagedAdmission = null, captureWorkerRestore = false) {
+function publishCombatDraw(state, commits, stagedAdmission = null) {
   combatPoseState = null;
   ensureCombatDrawWorld(state, stagedAdmission);
   const coverage = { epoch: combatDrawEpoch, coverageTick: state.tick, gameplayCommit: commits.gameplay };
-  const opening = pendingCombatPictureOpening;
-  const needsStagedScene = stagedCombatPicture?.active === true || opening?.priming === true;
+  const needsStagedScene = stagedCombatPicture?.active === true;
   const wavePlan = needsStagedScene ? foundryWaveFor(state, coverage.coverageTick) : null;
   const foundryStreamHint = needsStagedScene
     ? foundryStreamHintFor(state, wavePlan, coverage.coverageTick) : null;
-  let restoredScene = null;
-  const captureRestore = captureWorkerRestore && stagedAdmission !== null && state.run?.kind === 'adventure';
-  if (captureRestore) {
-    try {
-      restoredScene = adventureSceneFor(state, coverage.coverageTick, true);
-    } catch (_) { /* Native Continue still owns the original restored picture. */ }
-  }
-  const adventureScene = restoredScene ?? (needsStagedScene && !wavePlan
-    ? adventureSceneFor(state, coverage.coverageTick) : null);
+  const adventureScene = needsStagedScene && !wavePlan ? adventureSceneFor(state, coverage.coverageTick) : null;
   // Send the plan before publishing its first bank or transferring the first packet.
   // Shared readers also match the plan to the installed room wave.
   if (stagedCombatPicture?.active) {
@@ -837,7 +765,9 @@ function publishCombatDraw(state, commits, stagedAdmission = null, captureWorker
     resolvedInputSequence: commits.resolvedInputSequence,
     adventureSceneRevision: adventureScene?.revision ?? 0,
     outcomes: requiredOutcomes,
-    fillProjectileRows,
+    // The ordinary shared reader gets these groups with the roster. A separately
+    // attached picture consumer and a non-isolated host need a complete packet.
+    fillProjectileRows: renderTableWriter && !needsStagedScene ? null : fillProjectileRows,
     appendCombatActorRows,
     fillAcquisition: fillCombatLineAcquisition,
   });
@@ -846,63 +776,12 @@ function publishCombatDraw(state, commits, stagedAdmission = null, captureWorker
     combatPoseState = state;
     combatPoseTick = state.tick;
     const sealed = requiredOutcomes.seal(coverage);
-    if (captureRestore) {
-      heldContinueSource = captureHeldContinueSource(state, stagedAdmission, sequence, restoredScene);
-    }
-    const openingScene = wavePlan ?? adventureScene;
-    if (opening?.priming && openingScene && combatDrawAdmission === opening.admissionGeneration
-      && combatDrawLifecycle === opening.lifecycleGeneration
-      && appendCombatActorRows.coversPose(state.entities.get(openingScene.playerId))) {
-      const uncovered = adventureScene?.requiredPlaces.find(({ id }) => !appendCombatActorRows.coversPose(state.entities.get(id)));
-      const anchorsCovered = wavePlan ? hasCoveredFoundryBanks(state, wavePlan.wave) : !uncovered;
-      if (anchorsCovered) {
-        const { port, priming, arrival, restore, handback, ...source } = opening;
-        const identity = { ...source, epoch: combatDrawEpoch, transport: combatDrawDescriptor ? 'shared' : 'transfer' };
-        const candidate = stageCombatPictureSource(
-          port, identity, combatDrawDescriptor, localWallNowMs, wavePlan, adventureScene, foundryStreamHint,
-        );
-        if (candidate.active && (combatDrawDescriptor || candidate.publish(combatDrawWriter))) {
-          stagedCombatPicture = candidate;
-          finishCombatPictureOpening(opening, { ...coverage, sequence, playerId: openingScene.playerId,
-            ...(handback ? { physicsCommit: commits.physics } : null),
-            ...(arrival || handback ? { sectorId: openingScene.sectorId,
-              enterSerial: openingScene.enterSerial ?? state.world.enterSerial,
-              playerGeneration: openingScene.playerGeneration } : null),
-            ...(handback && wavePlan ? { arenaId: wavePlan.arenaId, runToken: wavePlan.runToken, wave: wavePlan.wave } : null) }, null);
-        } else {
-          finishCombatPictureOpening(opening, null, 'sample-post-failed');
-        }
-      } else if (uncovered && (opening.arrival || opening.handback)) {
-        const entity = state.entities.get(uncovered.id);
-        finishCombatPictureOpening(opening, null,
-          `${opening.handback ? 'handback' : 'arrival'}-required-life-uncovered:${entity?.data?.stationId ?? uncovered.id}`);
-      } else if (opening.handback) {
-        finishCombatPictureOpening(opening, null, 'handback-foundry-banks-uncovered');
-      }
-    }
     stagedCombatPicture?.publishAdventureScene(adventureScene);
     stagedCombatPicture?.publish(combatDrawWriter);
     postCombatDrawTransfer();
     if (sealed > 0 || retryOutcomePost) postRequiredCombatOutcomes();
   }
   return sequence;
-}
-
-function captureHeldContinueSource(state, admission, sequence, scene) {
-  const sample = { admission, epoch: combatDrawEpoch, sequence };
-  if (!scene) return { ...sample, failure: 'restore-scene-unavailable' };
-  if (!appendCombatActorRows.coversPose(state.entities.get(scene.playerId))) {
-    return { ...sample, failure: 'restore-player-uncovered' };
-  }
-  const missingPlace = scene.requiredPlaces.find(({ id }) => !appendCombatActorRows.coversPose(state.entities.get(id)));
-  if (missingPlace) return { ...sample, failure: `restore-required-life-uncovered:${missingPlace.id}` };
-  // The ordinary transfer post takes the pending buffer. Retain one copy of
-  // this exact restore sample for a second reader that may attach later.
-  try {
-    const transfer = combatDrawDescriptor ? null : combatDrawWriter.copyPendingTransfer();
-    if (combatDrawDescriptor || transfer) return { ...sample, descriptor: combatDrawDescriptor, transfer, scene };
-  } catch (_) { /* The original native receipt still owns Continue admission. */ }
-  return { ...sample, failure: 'restore-transfer-unavailable' };
 }
 
 function postContinuePicture() {
@@ -918,18 +797,20 @@ function postContinuePicture() {
   }
 }
 
-function publishRestorePicture(state, identity, journal, captureWorkerRestore) {
+function publishRestorePicture(state, identity, journal) {
   if (identity.admission !== requestedDrawAdmission) return null;
   resetLocalClockTiming();
   const packetSequence = publishCombatDraw(state, {
     gameplay: 0, physics: 0, resolvedInputSequence: flightStepDiagnostics()?.resolvedInputSequence ?? 0,
-  }, identity.admission, captureWorkerRestore);
+  }, identity.admission);
   if (!packetSequence) throw new Error('Continue picture publication rejected');
   continueAdmissionDisposition = null;
-  // The held pose and line have a single publication, even with the clock stopped.
-  publishRenderRoster(state, journal);
-  postPoseTableTransfer();
   const receipt = { kind: 'continuePictureStaged', ...identity, epoch: combatDrawEpoch, packetSequence };
+  publishRenderRoster(state, journal, receipt);
+  if (renderTableWriter && !Number.isSafeInteger(receipt.tablePublish)) {
+    throw new Error('Continue roster publication rejected');
+  }
+  postPoseTableTransfer();
   const ilexArkMotionFrame = host.registry.get('ilexArk')?.readRestoredCarrierVaultMotionFrame();
   // The held picture can reach the renderer before the compatibility vitals reply.
   if (ilexArkMotionFrame) receipt.ilexArkMotionFrame = ilexArkMotionFrame;
@@ -945,7 +826,6 @@ function applyContinueAdmissionReady(receipt, source, allowOpen) {
       && continueAdmissionDisposition.admission === receipt.admission) return;
   const decision = resolveContinueAdmission(receipt, requestedDrawAdmission, allowOpen);
   if (decision.status === 'accepted') {
-    heldContinueSource = null;
     localClock.active = true;
     fixedClock.accumulator = 0;
     resetLocalClockTiming();
@@ -960,34 +840,11 @@ function applyContinueAdmissionReady(receipt, source, allowOpen) {
 const { host, tick, init, finalize, shutdown, drainStorageOps, hasPendingDurable, reclaimLaneStorage,
   applyPresentationTimeEffects, effectiveTimeScale, flightStepDiagnostics, releaseFlightControls,
   peekFlightActionReceipts, acknowledgeFlightActions,
-  continueAdmissionHeld, inspectContinueAdmission, resolveContinueAdmission,
+  continueAdmissionHeld, resolveContinueAdmission,
   openSimulationTurn, advanceSimulationTurn, projectSimulationTurn } = createSimHost({
   onAsyncSaveReady: requestAsyncSaveReply,
   onStep: onSimStep,
-  onFlightCommit(state, commits) {
-    const committed = lastFlightPictureCommit;
-    committed.state = state;
-    committed.tick = state.tick;
-    committed.world = state.world;
-    committed.entities = state.entities;
-    committed.sectorId = state.world?.currentSectorId;
-    committed.enterSerial = state.world?.enterSerial;
-    committed.player = state.entities.get(state.playerId);
-    committed.admission = requestedDrawAdmission;
-    committed.lifecycle = localClock.lifecycleGeneration;
-    committed.commits.gameplay = commits.gameplay;
-    committed.commits.physics = commits.physics;
-    committed.commits.resolvedInputSequence = commits.resolvedInputSequence;
-    const sequence = publishCombatDraw(state, commits);
-    if (sequence) {
-      committed.writer = combatDrawWriter;
-      committed.epoch = combatDrawEpoch;
-      committed.wavePlan = foundryWave?.descriptor ?? null;
-      committed.activeSector = state.world?.activeSector;
-      committed.frameOriginSeq = state.world?.frameOriginSeq;
-    }
-    return sequence;
-  },
+  onFlightCommit: (state, commits) => publishCombatDraw(state, commits),
   onRestorePicture: publishRestorePicture,
   onFlightSpawn: (state, entity) => appendCombatActorRows?.recordBirth(state, entity),
   onFlightOutcome: captureRequiredCombatOutcome,
@@ -2137,132 +1994,6 @@ async function handleLocalClockCommand(msg) {
   scheduleLocalClock();
 }
 
-function primeCombatPictureHandback(opening, state) {
-  const { handback, admissionGeneration, lifecycleGeneration } = opening;
-  if (!localClock.enabled || localClock.stopped || localClock.active !== false || continueAdmissionHeld()
-      || state?.mode !== 'flight' || !state.render) {
-    return finishCombatPictureOpening(opening, null, 'handback-not-held');
-  }
-  const { sectorId, enterSerial, minimumTick, playerId, playerGeneration, epoch } = handback;
-  const committed = lastFlightPictureCommit;
-  const player = state.entities.get(playerId);
-  if (!combatDrawWriter || committed.writer !== combatDrawWriter || epoch !== combatDrawEpoch || committed.epoch !== epoch
-      || admissionGeneration !== requestedDrawAdmission || admissionGeneration !== combatDrawAdmission
-      || lifecycleGeneration !== localClock.lifecycleGeneration || lifecycleGeneration !== combatDrawLifecycle
-      || committed.admission !== admissionGeneration || committed.lifecycle !== lifecycleGeneration
-      || committed.state !== state || committed.world !== state.world || committed.entities !== state.entities
-      || committed.tick !== state.tick || state.tick < minimumTick || combatPoseState !== state || combatPoseTick !== state.tick
-      || state.playerId !== playerId || !player || player.alive === false || player.occupantGeneration !== playerGeneration
-      || player !== committed.player || player !== combatDrawPlayer || state.entities !== combatDrawEntities
-      || state.world?.currentSectorId !== sectorId || state.world?.enterSerial !== enterSerial
-      || committed.sectorId !== sectorId || committed.enterSerial !== enterSerial
-      || combatDrawSector !== sectorId || combatDrawEnterSerial !== enterSerial) {
-    return finishCombatPictureOpening(opening, null, 'handback-commit-unavailable');
-  }
-  if (handback.kind === 'foundry') {
-    const plan = foundryWaveFor(state, state.tick);
-    if (!plan || plan !== committed.wavePlan || plan.arenaId !== handback.arenaId
-        || plan.runToken !== handback.runToken || plan.wave !== handback.wave) {
-      return finishCombatPictureOpening(opening, null, 'handback-foundry-plan-unavailable');
-    }
-  } else if (state.run?.kind !== 'adventure' || !state.world.activeSector
-      || state.world.activeSector !== committed.activeSector || state.world.frameOriginSeq !== committed.frameOriginSeq) {
-    return finishCombatPictureOpening(opening, null, 'handback-adventure-scene-unavailable');
-  }
-  opening.priming = true;
-  try {
-    // The sole existing writer encodes the held commit once. Its opening path
-    // copies that frame to the staged source before the ordinary send takes it.
-    publishCombatDraw(state, committed.commits);
-  } catch (_) { /* The ordinary clock remains held while the caller chooses its recovery route. */ }
-  finishCombatPictureOpening(opening, null, 'handback-sample-unavailable');
-}
-
-async function primeCombatPictureOpening(token) {
-  const opening = pendingCombatPictureOpening;
-  if (!opening || opening.token !== token || opening.priming) return;
-  const state = host.state;
-  if (opening.handback) return primeCombatPictureHandback(opening, state);
-  if (opening.restore) {
-    const saved = heldContinueSource;
-    const { restore, admissionGeneration, lifecycleGeneration, port } = opening;
-    const disposition = inspectContinueAdmission(restore, admissionGeneration);
-    if (!localClock.enabled || localClock.stopped || !continueAdmissionHeld()
-      || admissionGeneration !== requestedDrawAdmission || lifecycleGeneration !== localClock.lifecycleGeneration
-      || combatDrawAdmission !== admissionGeneration || combatDrawLifecycle !== lifecycleGeneration
-      || saved?.admission !== admissionGeneration || saved.epoch !== combatDrawEpoch
-      || saved.sequence !== restore.packetSequence || state?.run?.kind !== 'adventure'
-      || disposition !== 'accepted') {
-      finishCombatPictureOpening(opening, null, disposition === 'accepted'
-        ? 'restore-sample-unavailable' : `restore-${disposition}`);
-      return;
-    }
-    if (saved.failure) {
-      finishCombatPictureOpening(opening, null, saved.failure);
-      return;
-    }
-    opening.priming = true;
-    const identity = { token, admissionGeneration, lifecycleGeneration, opening: true,
-      epoch: saved.epoch, transport: saved.descriptor ? 'shared' : 'transfer' };
-    const candidate = stageCombatPictureSource(port, identity, saved.descriptor, localWallNowMs, null, saved.scene);
-    if (candidate.active && (saved.descriptor || candidate.publish({ copyPendingTransfer: () => saved.transfer }))) {
-      stagedCombatPicture = candidate;
-      const { tick, playerId, playerGeneration, sectorId, enterSerial } = restore;
-      finishCombatPictureOpening(opening, { epoch: saved.epoch, sequence: saved.sequence,
-        coverageTick: tick, gameplayCommit: 0, physicsCommit: 0, playerId, playerGeneration, sectorId, enterSerial }, null);
-    } else {
-      finishCombatPictureOpening(opening, null, 'sample-post-failed');
-    }
-    return;
-  }
-  const foundry = state?.run?.ruleset === SWARM_RULESET && typeof state.run.arenaId === 'string' && state.run.arenaId.length > 0;
-  if (!localClock.enabled || localClock.stopped || localClock.scale !== 0 || continueAdmissionHeld()
-    || opening.admissionGeneration !== requestedDrawAdmission || opening.lifecycleGeneration !== localClock.lifecycleGeneration
-    || state?.mode !== 'flight' || (!foundry && state.run?.kind !== 'adventure')
-    || !state.render) {
-    finishCombatPictureOpening(opening, null, 'opening-not-held');
-    return;
-  }
-  if (opening.arrival) {
-    const { sectorId, enterSerial, minimumTick } = opening.arrival;
-    const committed = lastFlightPictureCommit;
-    if (state.run?.kind !== 'adventure' || state.world?.currentSectorId !== sectorId
-      || state.world?.enterSerial !== enterSerial || state.tick < minimumTick
-      || effectiveTimeScale() !== 0 || committed.state !== state || committed.tick !== state.tick
-      || committed.world !== state.world || committed.entities !== state.entities
-      || committed.sectorId !== sectorId || committed.enterSerial !== enterSerial
-      || committed.player !== state.entities.get(state.playerId)
-      || committed.admission !== opening.admissionGeneration || committed.lifecycle !== opening.lifecycleGeneration) {
-      finishCombatPictureOpening(opening, null, 'arrival-commit-unavailable');
-      return;
-    }
-    opening.priming = true;
-    try {
-      // Re-publish the held destination from its completed gameplay and physics
-      // commit. Arrival already ran its gameplay step and must not run another.
-      publishCombatDraw(state, committed.commits);
-    } finally {
-      finishCombatPictureOpening(opening, null, 'arrival-sample-unavailable');
-    }
-    return;
-  }
-  opening.priming = true;
-  const render = state.render;
-  const wasRecovering = render.workerPictureRecovering;
-  render.workerPictureRecovering = true;
-  releaseFlightControls('opening-picture-prime');
-  try {
-    // Run only the normal fixed-step authority, without starting its wall clock.
-    // An armed Foundry room plans its opening on the next gameplay step.
-    for (let step = 0; step < LOCAL_MAX_STEPS && pendingCombatPictureOpening === opening; step++) {
-      await runLocalClockTick(true, 1);
-    }
-  } finally {
-    render.workerPictureRecovering = wasRecovering;
-    finishCombatPictureOpening(opening, null, 'opening-sample-unavailable');
-  }
-}
-
 // Boot rehearsal: before the real game exists, a throwaway Swarm fight runs a few seconds in
 // its own host so the combat paths are compiled and optimised before the player's first
 // fight instead of inside it. Once per worker — a `prepare` at spawn runs it (the payload
@@ -2341,8 +2072,6 @@ async function dispatchDirective(msg) {
       await handleLocalClockControl(msg);
     } else if (msg.kind === 'clockCommand') {
       await handleLocalClockCommand(msg);
-    } else if (msg.kind === 'primeCombatPictureOpening') {
-      await primeCombatPictureOpening(msg.token);
     } else if (msg.kind === 'tick') {
       const reply = await tick(msg);
       reply.kind = 'tickDone';
@@ -2352,7 +2081,6 @@ async function dispatchDirective(msg) {
       const result = await finalize();
       self.postMessage({ kind: 'done', seq: msg.seq, ...result });
     } else if (msg.kind === 'shutdown') {
-      if (pendingCombatPictureOpening) finishCombatPictureOpening(pendingCombatPictureOpening, null, 'shutdown');
       retireStagedCombatPicture('shutdown');
       localClock.stopped = true;
       localClock.active = false;
@@ -2405,9 +2133,6 @@ self.onmessage = (event) => {
   }
   if (msg.kind === 'detachCombatPicture') {
     if (stagedCombatPicture?.active && msg.token === stagedCombatPicture.token) retireStagedCombatPicture('detached');
-    if (pendingCombatPictureOpening?.token === msg.token) {
-      finishCombatPictureOpening(pendingCombatPictureOpening, null, 'detached');
-    }
     return;
   }
   if (msg.kind === 'poseTableAck') {

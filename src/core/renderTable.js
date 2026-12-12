@@ -402,7 +402,14 @@ export function createRenderTableWriter(descriptor, options = {}) {
     rows[o + RENDER_ROW.ARCHETYPE] = archetype;
   }
 
-  function writeTick(state, tick, simTime, wallMs, journal = null, clock = null) {
+  // Never crowd the pilot out of the one sealed slot in a densely populated save.
+  function* restoredLives(state) {
+    const player = state.entities.get(state.playerId);
+    if (player) yield player;
+    for (const e of state.entities.values()) if (e !== player) yield e;
+  }
+
+  function writeTick(state, tick, simTime, wallMs, journal = null, clock = null, restore = null) {
     if (!state) return 0;
     const tickN = finiteOr(tick, finiteOr(state.tick));
     if (epochPending || (lastTick !== null && tickN < lastTick)) { bumpEpoch(); epochPending = false; }
@@ -417,9 +424,13 @@ export function createRenderTableWriter(descriptor, options = {}) {
     let dropped = 0;
     let changed = false;
     try {
-      const roster = journal?.activePoseEntities?.();
+      // A sealed restore is published inside save:restoreCommitted. The old
+      // journal can still be awaiting its rebuild, so take the restored lives
+      // directly, and never infer deaths from that pre-rebuild picture.
+      const roster = restore ? null : journal?.activePoseEntities?.();
       const live = roster && typeof state.entities?.get === 'function' ? state.entities : null;
-      const list = roster || (state.entities instanceof Map ? state.entities.values() : (state.entityList || []));
+      const list = restore ? restoredLives(state)
+        : roster || (state.entities instanceof Map ? state.entities.values() : (state.entityList || []));
       if (prevIds.length < capacity && prevCount < 0) {
         prevIds = new Float64Array(capacity);
         prevGens = new Float64Array(capacity);
@@ -433,7 +444,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
           ? (roster || !journal.getActiveGenerationFor ? journal.getActiveGeneration(e.id) : journal.getActiveGenerationFor(e))
           : (generationOf ? generationOf(e) : e.occupantGeneration);
         const generation = Number.isSafeInteger(g) && g > 0 ? g : 0;
-        if (journal && !generation) continue;
+        if (journal && !generation && !(restore && e.pos && e.occupantGeneration > 0)) continue;
         if (count >= capacity) { dropped++; continue; }
         const a = archetypeOf ? archetypeOf(state, e) : 0;
         const archetype = Number.isSafeInteger(a) && a > 0 ? a : 0;
@@ -457,7 +468,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
       slots[base + S_ROW_COUNT] = count;
       slots[base + S_EPOCH] = epoch;
       slots[base + S_MEMBERSHIP] = membership;
-      slots[base + S_JOURNAL_END] = journal?.needsRebuild?.() || journal?.getRebuildInProgress?.()
+      slots[base + S_JOURNAL_END] = restore || journal?.needsRebuild?.() || journal?.getRebuildInProgress?.()
         ? 0 : (journal?.getWriteSequence?.() ?? 0);
       slots[base + S_LIFECYCLE] = clock?.lifecycleGeneration ?? 0;
       slots[base + S_COMMAND] = clock?.appliedCommandSequence ?? 0;
@@ -488,6 +499,10 @@ export function createRenderTableWriter(descriptor, options = {}) {
       lastTick = tickN;
       stats.rows = count;
       stats.membership = membership;
+      if (restore) {
+        restore.tableEpoch = epoch;
+        restore.tablePublish = publish;
+      }
     } catch (err) {
       // A half-written slot is never published as valid: its stamp marks it unusable, and the
       // roster memory is dropped so the next tick starts a fresh membership.
@@ -904,6 +919,13 @@ export function createRenderTableReader(descriptor, options = {}) {
 
   return {
     latest,
+    matchesRestore(slot, receipt) {
+      if (!slot?.valid || !receipt || slot.epoch !== receipt.tableEpoch || slot.publish !== receipt.tablePublish
+          || slot.tick !== receipt.tick || slot.playerId !== receipt.playerId
+          || slot.playerOccupantGeneration !== receipt.playerGeneration) return false;
+      const index = rowOf(slot, receipt.playerId, 0);
+      return index >= 0 && slot.rows[index * RENDER_ROW_STRIDE + RENDER_ROW.OCCUPANT] === receipt.playerGeneration;
+    },
     read(now) {
       const slot = latest(pose).slot;
       pose.snapshot = slot || empty;

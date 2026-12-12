@@ -638,7 +638,13 @@ export function createSimLaneRuntime({
   function matchContinuePicture() {
     const restore = currentContinue();
     const staged = restore?.receipt;
-    if (matchesContinuePicture(combatDrawObservation, staged)) restore.picture = staged;
+    if (!staged || restore.started) return null;
+    const matched = rosterFromTable
+      ? renderTableReader.matchesRestore(poseFeed.snapshot, staged)
+      : matchesContinuePicture(combatDrawObservation, staged);
+    if (!matched) return null;
+    restore.picture = staged;
+    return staged;
   }
   function receiveContinuePicture(msg) {
     const restore = currentContinue();
@@ -973,7 +979,6 @@ export function createSimLaneRuntime({
   function closeCombatPictureSource(source = stagedCombatPicture) {
     if (!source || stagedCombatPicture !== source) return;
     stagedCombatPicture = null;
-    source.finishOpening?.(null);
     source.port.close();
     try { channel.post({ kind: 'detachCombatPicture', token: source.token }); }
     catch (_) { /* The authority may already have terminated. */ }
@@ -1258,13 +1263,14 @@ export function createSimLaneRuntime({
     const slot = renderTableReader?.latest(renderTableOut).slot;
     return slot?.valid ? { epoch: slot.epoch, publish: slot.publish } : { epoch: 0, publish: -1 };
   }
-  function feedRenderTable() {
+  function feedRenderTable(held) {
     if (!renderTableFed || !renderTableReader || !combatFrameView) return;
     const slot = rosterFromTable ? poseFeed.snapshot : renderTableReader.latest(renderTableOut).slot;
-    if (!slot?.valid || slot.epoch < renderTableFloor.epoch
-        || (slot.epoch === renderTableFloor.epoch && slot.publish <= renderTableFloor.publish)) return;
-    // Endpoints and bolts are matched to drawn bodies by the combat actors' world epoch.
-    const worldEpoch = combatActorView.epoch;
+    // Continue can have published its only slot before the window changed
+    // admission. Only the exact sealed publication can pass that floor.
+    if (!slot?.valid || (!held && (slot.epoch < renderTableFloor.epoch
+        || (slot.epoch === renderTableFloor.epoch && slot.publish <= renderTableFloor.publish)))) return;
+    const worldEpoch = held?.epoch ?? combatActorView.epoch;
     combatFrameView.projectiles.applyTable(slot, worldEpoch);
     combatFrameView.beams.applyTable(slot);
     combatFrameView.line.applyTable(slot, worldEpoch);
@@ -1629,10 +1635,11 @@ export function createSimLaneRuntime({
     poseFeed.snapshot = snapshot;
     poseFeed.frame++;
     poseFeed.advanced = advanced;
-    const wasActive = poseFeed.active;
-    poseFeed.active = snapshot.valid === true && snapshot.lifecycleGeneration === lifecycleGeneration;
-    if (advanced || poseFeed.active !== wasActive) poseFacadePending = true;
     syncCombatDrawAdmission();
+    const held = rosterFromTable && currentContinue()?.receipt ? matchContinuePicture() : null;
+    const wasActive = poseFeed.active;
+    poseFeed.active = snapshot.valid === true && (snapshot.lifecycleGeneration === lifecycleGeneration || !!held);
+    if (advanced || poseFeed.active !== wasActive) poseFacadePending = true;
     const combatDraw = combatFrameReceiver?.read();
     // A packet can outlive its lifecycle between transport receipt and projection. Continue's
     // sealed restore sample is held by the worker until this window paints it and sends readiness.
@@ -1640,19 +1647,19 @@ export function createSimLaneRuntime({
       && (combatDraw.lifecycleGeneration === lifecycleGeneration
         || matchesContinuePicture(combatDraw, currentContinue()?.receipt))
       && combatFrameView.applyAccepted(combatDraw, combatDrawAdmissionGeneration);
-    if (poseFeed.active) feedRenderTable();
+    if (poseFeed.active) feedRenderTable(held);
     if (acceptedCombatDraw) {
       combatActorProjectionPending = true;
       if (retainedLegacyActorPoses.size) retireLegacyActorPoses();
       state.masslineAcquisition = combatFrameView.acquisition;
       combatDrawObservation = combatFrameView.observation;
-      matchContinuePicture();
+      if (!rosterFromTable) matchContinuePicture();
       const restore = currentContinue();
       if (restore?.picture?.epoch === combatDraw.epoch && combatDraw.gameplayCommit > 0) restore.started = true;
     }
     // Audit B1: a generation mismatch (main bumped its lifecycle, the worker has not stepped with
     // it yet) puts this frame back on the journal path. Count it so it can never hide.
-    if (snapshot.valid === true && snapshot.lifecycleGeneration !== lifecycleGeneration) {
+    if (snapshot.valid === true && !poseFeed.active) {
       poseGenerationMismatchFrames++;
       if (state && state.mode === 'flight' && Number(state.timeScale) > 0) poseGenerationMismatchLiveFrames++;
     }
@@ -1667,8 +1674,8 @@ export function createSimLaneRuntime({
     }
     const screenOpen = !!state.ui?.screenStack?.length;
     const recovery = state.render?.contextRecovery;
-    const stagedRestore = currentContinue()?.picture?.epoch === combatDrawObservation?.epoch
-      && combatDrawObservation?.gameplayCommit === 0;
+    const stagedRestore = held || (currentContinue()?.picture?.epoch === combatDrawObservation?.epoch
+      && combatDrawObservation?.gameplayCommit === 0);
     const wantsPicture = workerClockRequested === true && state.mode === 'flight' && Number(state.timeScale) > 0
       && !screenOpen && state.ui?.docked !== true && !stagedRestore
       && recovery?.simPaused !== true && recovery?.pending !== true;
@@ -1764,15 +1771,6 @@ export function createSimLaneRuntime({
     }
     if (msg.kind === 'poseTable') {
       receivePoseTransfer(msg);
-      return;
-    }
-    if (msg.kind === 'combatPictureOpening') {
-      const source = stagedCombatPicture;
-      if (source?.token === msg.token && source.admissionGeneration === msg.admissionGeneration
-        && source.lifecycleGeneration === msg.lifecycleGeneration) {
-        if (!msg.sample && typeof msg.reason === 'string') source.openingFailure = msg.reason;
-        source.finishOpening?.(msg.sample ?? null);
-      }
       return;
     }
     if (msg.kind === 'combatDrawSpare') {

@@ -48,15 +48,18 @@ export function writeCommittedCombatFrame(writer, state, coverage, {
     outcomeSequence: outcomes.sequenceForCoverage(coverage),
     playerId: state.playerId ?? 0,
   }, columns => {
-    let { rowCount } = fillProjectileRows(state, columns);
+    // A null filler means the render table publishes all three groups under
+    // its seqlock. Keep actor recipes and acquisition on the actor stream.
+    const tableFed = fillProjectileRows === null;
+    let rowCount = tableFed ? 0 : fillProjectileRows(state, columns).rowCount;
     if (rowCount > columns.capacity) return { rowCount };
     rowCount += appendCombatActorRows(state, columns, rowCount);
     if (rowCount > columns.capacity) return { rowCount };
     const playerRecipe = appendCombatActorRows.playerRecipe?.();
     return {
       rowCount,
-      attachmentCount: fillCommittedLine(state, columns, rowCount),
-      beamCount: fillCombatBeamRows(state, columns),
+      attachmentCount: tableFed ? 0 : fillCommittedLine(state, columns, rowCount),
+      beamCount: tableFed ? 0 : fillCombatBeamRows(state, columns),
       playerRecipeKey: playerRecipe?.playerRecipeKey,
       playerRecipeBytes: playerRecipe?.playerRecipeBytes,
       ...fillAcquisition(state, columns),
