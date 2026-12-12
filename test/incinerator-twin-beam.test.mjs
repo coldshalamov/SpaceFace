@@ -186,7 +186,9 @@ test('two thermal work faces ignite independently without per-tick flashing; shi
   system._muzzleProfile=()=>resolveMuzzleProfile(ID,null);
   system._spawnMuzzleBeam=()=>{};
   system._spawnSprite=(...args)=>sprites.push(args);
-  system._spawnProjectileTrailStreak=(...args)=>streaks.push(args);
+  system._leanEffects={spawnEmber:(...args)=>streaks.push(args)};
+  system._tableVfxCulled=()=>false;
+  system._toLocalXZ=(x,z)=>({x,z});
   system._eventLight=(...args)=>lights.push(args);
   const receipt=(side,contact)=>({beamKey:'1:incinerator:'+side,ownerId:1,weaponId:ID,
     continuous:true,from:{x:0,z:side*6},to:{x:30+side*10,z:side*6},dir:0,thermalContact:contact});

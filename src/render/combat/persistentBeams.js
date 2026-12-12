@@ -314,6 +314,9 @@ export class PersistentCombatBeamPool {
       toZ: 0,
       y: 0.35,
       widthMul: 1,
+      quadValid: false,
+      quadAx: 0, quadAz: 0, quadBx: 0, quadBz: 0, quadY: 0, quadWidth: 0,
+      quadStopping: false, quadThermal: false, quadReduced: false,
       bornAt: -Infinity,
       lastSeen: -Infinity,
       stopping: false,
@@ -443,7 +446,8 @@ export class PersistentCombatBeamPool {
     const birth = beamBirthGlow(entry.lastSeen - entry.bornAt);
     // Shader arrival supplies the directional load, but the source lip needs enough authored
     // material on frame zero to avoid the black first-frame failure in a normal-speed capture.
-    const birthIntensity = 0.24 + 0.76 * birth;
+    const birthIntensity = (0.24 + 0.76 * birth)
+      * (entry.thermalClass && entry.quadValid && entry.quadReduced ? 0.42 : 1);
     this._color.set(colorValue(profile && profile.coreColor, 0xffffff));
     const radiance = Math.max(1, finite(profile && profile.beamRadiance, 1));
     entry.radiance = radiance;
@@ -547,6 +551,7 @@ export class PersistentCombatBeamPool {
     this._beamShaderShared.time.value = now;
     this._beamShaderShared.pulse.value = reducedFlash ? 0.3 : 1;
     let matricesChanged = false;
+    let colorsChanged = false;
     for (let entryIndex = 0; entryIndex < this._entries.length; entryIndex++) {
       const entry = this._entries[entryIndex];
       if (!entry.active) continue;
@@ -557,7 +562,6 @@ export class PersistentCombatBeamPool {
       }
       if (entry.stopping && now - entry.stopAt >= BEAM_COOLING_S) {
         this._release(entry);
-        matricesChanged = true;
         continue;
       }
       // Thermal sockets carry per-ray local seats; the live resolver must never fall back
@@ -584,9 +588,6 @@ export class PersistentCombatBeamPool {
       localize(finite(thermalPose?.toX, entry.toX), finite(thermalPose?.toZ, entry.toZ), this._localB);
       const bx = this._localB.x;
       const bz = this._localB.z;
-      const dx = bx - ax;
-      const dz = bz - az;
-      const length = Math.max(0.01, Math.hypot(dx, dz));
       // Preserve a stable core through the normal route's video downscale as well as fixed stills.
       // The beam remains a restrained two-layer line, but the prior 0.48 width visually vanished
       // in consecutive 720p evidence frames despite the pool staying live.
@@ -604,16 +605,31 @@ export class PersistentCombatBeamPool {
       if (entry.thermalClass) {
         // HDR color is reduced on the actual retained geometry, not just on the spark sprites.
         const intensity = (0.24 + 0.76 * birth) * (reducedFlash ? 0.42 : 1);
-        this._writeSlotColor(this._coreBatch, entry.slot, entry.coreR * intensity, entry.coreG * intensity, entry.coreB * intensity);
-        this._writeSlotColor(this._haloBatch, entry.slot, entry.haloR * intensity, entry.haloG * intensity, entry.haloB * intensity);
+        if (this._writeSlotColor(this._coreBatch, entry.slot, entry.coreR * intensity, entry.coreG * intensity, entry.coreB * intensity)) colorsChanged = true;
+        if (this._writeSlotColor(this._haloBatch, entry.slot, entry.haloR * intensity, entry.haloG * intensity, entry.haloB * intensity)) colorsChanged = true;
       }
+      // Compare final render-space inputs so a moving muzzle, a changed zoom
+      // floor or an origin shift still redraws even on a repeated sim receipt.
+      // Time-dependent light runs in the shader independently of the quad.
+      const thermal = !!entry.thermalClass;
+      if (entry.quadValid && entry.quadAx === ax && entry.quadAz === az
+          && entry.quadBx === bx && entry.quadBz === bz && entry.quadY === entry.y
+          && entry.quadWidth === width && entry.quadStopping === entry.stopping
+          && entry.quadThermal === thermal && entry.quadReduced === reducedFlash) continue;
+      entry.quadValid = true;
+      entry.quadAx = ax; entry.quadAz = az;
+      entry.quadBx = bx; entry.quadBz = bz;
+      entry.quadY = entry.y; entry.quadWidth = width;
+      entry.quadStopping = entry.stopping;
+      entry.quadThermal = thermal; entry.quadReduced = reducedFlash;
+      const length = Math.max(0.01, Math.hypot(bx - ax, bz - az));
       this._writeSlotQuad(this._coreBatch, entry.slot, ax, az, bx, bz, entry.y, width, length);
       this._writeSlotQuad(this._haloBatch, entry.slot, ax, az, bx, bz, entry.y - 0.01, width * (entry.thermalClass ? 4.0 : 3.4), length);
       matricesChanged = true;
     }
-    if (matricesChanged) {
-      if (!this._commitBatch(this._coreBatch)) this._coreBatch.position.needsUpdate = true;
-      if (!this._commitBatch(this._haloBatch)) this._haloBatch.position.needsUpdate = true;
+    if (matricesChanged || colorsChanged) {
+      if (!this._commitBatch(this._coreBatch) && matricesChanged) this._coreBatch.position.needsUpdate = true;
+      if (!this._commitBatch(this._haloBatch) && matricesChanged) this._haloBatch.position.needsUpdate = true;
     }
     this.group.visible = this.activeCount > 0;
     return this.activeCount;
@@ -665,6 +681,7 @@ export class PersistentCombatBeamPool {
     if (!entry || !entry.active) return;
     this._byKey.delete(entry.key);
     entry.active = false;
+    entry.quadValid = false;
     entry.key = null;
     entry.ownerId = null;
     entry.ownerGeneration = null;
@@ -706,8 +723,10 @@ export class PersistentCombatBeamPool {
   }
 
   _writeSlotColor(batch, slot, r, g, b) {
-    const tracked = this._markSlot(batch, 1, slot);
     const start = slot * 12;
+    if (batch.colors[start] === Math.fround(r) && batch.colors[start + 1] === Math.fround(g)
+        && batch.colors[start + 2] === Math.fround(b)) return false;
+    const tracked = this._markSlot(batch, 1, slot);
     for (let vertex = 0; vertex < 4; vertex++) {
       const offset = start + vertex * 3;
       batch.colors[offset] = r;
@@ -715,18 +734,21 @@ export class PersistentCombatBeamPool {
       batch.colors[offset + 2] = b;
     }
     if (!tracked) batch.color.needsUpdate = true;
+    return true;
   }
 
   _writeSlotLifecycle(batch, slot, bornAt, stopAt) {
     const start = slot * 4;
     const born = finite(bornAt, 0);
     const stopped = Number.isFinite(stopAt) ? stopAt : -1;
-    for (let vertex = 0; vertex < 4; vertex++) {
-      batch.born[start + vertex] = born;
-      batch.stopTimes[start + vertex] = stopped;
+    if (batch.born[start] !== Math.fround(born)) {
+      batch.born.fill(born, start, start + 4);
+      batch.bornAttribute.needsUpdate = true;
     }
-    batch.bornAttribute.needsUpdate = true;
-    batch.stopAttribute.needsUpdate = true;
+    if (batch.stopTimes[start] !== Math.fround(stopped)) {
+      batch.stopTimes.fill(stopped, start, start + 4);
+      batch.stopAttribute.needsUpdate = true;
+    }
   }
 
   _writeSlotQuad(batch, slot, ax, az, bx, bz, y, width, length) {
