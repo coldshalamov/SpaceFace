@@ -420,7 +420,11 @@ function runChildProcess(id, variant) {
     child.on('exit', (code) => {
       let result = null;
       if (code === 0 && existsSync(out)) result = readJson(out);
-      resolveRun({ id, variant, result, ms: Date.now() - t0, error: code === 0 ? null : (err.trim().split('\n').slice(-6).join(' | ') || `exit ${code}`) });
+      // Keep the exception and its throwing frame. A stack tail only names the runner.
+      const lines = err.trim().split(/\r?\n/);
+      const cause = lines.findLastIndex(line => /^\w*Error(?: \[.+?\])?:/.test(line));
+      const error = cause < 0 ? lines.slice(-6) : lines.slice(cause, cause + 4);
+      resolveRun({ id, variant, result, ms: Date.now() - t0, error: code === 0 ? null : (error.join(' | ') || `exit ${code}`) });
     });
   });
 }
