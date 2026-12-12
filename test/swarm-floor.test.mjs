@@ -179,24 +179,24 @@ function boot({ seed = 7, ruleset = SWARM_RULESET, arenaId = FOUNDRY_ARENA_ID, c
 test('the wall guns light in order: none on round 1, the south gun on 2, both from 3', () => {
   const w1 = boot({ wave: 1 });
   try {
-    assert.equal(w1.events.armed[0].pads.length, 4, 'round 1 arms the Crate, Forge and Taps — no guns');
+    assert.equal(w1.events.armed[0].pads.length, 5, 'round 1 arms the Crate, Forge, Rack and Taps — no guns');
     assert.equal(w1.padById('foundry-gun-south'), null);
     assert.equal(w1.padById('foundry-gun-ne'), null);
   } finally { w1.destroy(); }
   const w2 = boot({ wave: 2 });
   try {
-    assert.equal(w2.events.armed[0].pads.length, 5, 'round 2 lights the first wall gun');
+    assert.equal(w2.events.armed[0].pads.length, 6, 'round 2 lights the first wall gun');
     assert.ok(w2.padById('foundry-gun-south'), 'the south gun is the first one lit');
     assert.equal(w2.padById('foundry-gun-ne'), null);
   } finally { w2.destroy(); }
 });
 
-test('a helios_core install arms six lit pads at the authored Foundry spots', () => {
+test('a helios_core install arms seven lit pads at the authored Foundry spots', () => {
   const h = boot();
   try {
     assert.equal(h.events.armed.length, 1, 'one arm receipt');
     assert.equal(h.events.armed[0].arenaId, FOUNDRY_ARENA_ID);
-    assert.equal(h.events.armed[0].pads.length, 6);
+    assert.equal(h.events.armed[0].pads.length, 7);
     const plan = swarmFloorPlanFor(FOUNDRY_ARENA_ID);
     const south = h.padById('foundry-gun-south');
     const ne = h.padById('foundry-gun-ne');
@@ -204,8 +204,9 @@ test('a helios_core install arms six lit pads at the authored Foundry spots', ()
     const forge = h.padById('foundry-forge');
     const tapW = h.padById('foundry-tap-west');
     const tapE = h.padById('foundry-tap-east');
-    assert.ok(south && ne && crate && forge && tapW && tapE, 'all six pads spawned');
-    for (const pad of [south, ne, crate, forge, tapW, tapE]) {
+    const repair = h.padById(plan.repair.id);
+    assert.ok(south && ne && crate && forge && tapW && tapE && repair, 'all seven pads spawned');
+    for (const pad of [south, ne, crate, forge, tapW, tapE, repair]) {
       assert.equal(pad.alive, true);
       assert.equal(pad.type, 'pickup', 'the radar pickup→beacon contract carries the floor mark');
       assert.equal(pad.data.playerCollectOnly, true, 'a hostile crossing never asks for a receipt');
@@ -733,7 +734,7 @@ test('teardown retires every pad and re-arm installs a fresh set', () => {
   const h = boot({ credits: 5000 });
   try {
     const first = h.pads().map((e) => e.id);
-    assert.equal(first.length, 6);
+    assert.equal(first.length, 7);
     h.destroy();
     for (const e of h.state.entityList) {
       if (e.data && e.data.swarmFloorPad) assert.equal(e.alive, false, 'pads retire with the room');
@@ -744,7 +745,7 @@ test('teardown retires every pad and re-arm installs a fresh set', () => {
     const h2 = boot({ credits: 0 });
     try {
       const second = h2.pads().map((e) => e.id);
-      assert.equal(second.length, 6);
+      assert.equal(second.length, 7);
       assert.ok(second.every((id) => !first.includes(id) || true), 'fresh install');
       assert.equal(h2.events.armed.length, 1);
     } finally { h2.destroy(); }
@@ -756,13 +757,13 @@ test('every planned arena arms its own floor; non-swarm rulesets still buy nothi
   // old rule pinned here ("the floor only lives in the Foundry") was the defect, not the law.
   const storm = boot({ arenaId: 'storm_lattice', credits: 5000 });
   try {
-    assert.equal(storm.pads().length, 6, 'storm_lattice arms its own four shop kinds');
+    assert.equal(storm.pads().length, 7, 'storm_lattice arms its own five shop kinds');
     assert.equal(storm.events.armed.length, 1);
     assert.equal(storm.events.armed[0].arenaId, 'storm_lattice');
   } finally { storm.destroy(); }
   const scored = boot({ ruleset: 'scored', credits: 5000 });
   try {
-    assert.equal(scored.pads().length, 6, 'the furniture still installs under a scored run');
+    assert.equal(scored.pads().length, 7, 'the furniture still installs under a scored run');
     const south = scored.padById('foundry-gun-south');
     scored.collect(south);
     assert.equal(scored.state.run.credits, 5000, 'a non-swarm run buys nothing');

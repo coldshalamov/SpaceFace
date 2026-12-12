@@ -72,6 +72,16 @@ export function nearestSwarmFloorPad(state) {
 
 export const SWARM_FLOOR_WALL_GUN_PRICE = 500;
 export const SWARM_FLOOR_CRATE_PRICE = 650;
+/** fh2-floor-lifeline — the REPAIR RACK: one paid hull top-up (the swarmSupply cell's
+ *  amount, bought instead of scavenged), public price, finite stock per round. */
+export const SWARM_FLOOR_REPAIR_PRICE = 200;
+export const SWARM_FLOOR_REPAIR_PER_ROUND = 2;
+export const SWARM_FLOOR_REPAIR_RADIUS = 14;
+
+/** The rack's public label: price and the units left this round, or EMPTY at zero. */
+export function swarmRepairRackLabel(price, stockLeft) {
+  return stockLeft > 0 ? `REPAIR RACK · ${price} · ${stockLeft} LEFT` : 'REPAIR RACK · EMPTY';
+}
 /** The Crate relocates after every Nth paid pull. */
 export const SWARM_FLOOR_CRATE_PULLS_PER_MOVE = 3;
 
@@ -137,6 +147,9 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
       Object.freeze({ id: 'foundry-tap-west', dx: -560, dz: 380 }),
       Object.freeze({ id: 'foundry-tap-east', dx: 560, dz: 380 }),
     ]),
+    // fh2-floor-lifeline — the repair rack on the exposed southwest outside line, inside the
+    // fight ring; loose cover outside its apron is the shielded second approach.
+    repair: Object.freeze({ id: 'foundry-repair-rack', dx: -320, dz: 480 }),
   }),
   // OVH-02 — the mid-round floor shops are the Pit's economy, not a Foundry privilege: every
   // playable arena carries the same four shop kinds on its own wall line, in its own voice.
@@ -156,6 +169,7 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
       Object.freeze({ id: 'ceres-tap-south', dx: -110, dz: 290 }),
       Object.freeze({ id: 'ceres-tap-east', dx: 300, dz: 90 }),
     ]),
+    repair: Object.freeze({ id: 'ceres-repair-rack', dx: 260, dz: -160 }),
   }),
   tethys_hub: Object.freeze({
     wallGuns: Object.freeze([
@@ -172,6 +186,7 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
       Object.freeze({ id: 'tethys-tap-west', dx: -300, dz: 60 }),
       Object.freeze({ id: 'tethys-tap-ring', dx: 200, dz: -230 }),
     ]),
+    repair: Object.freeze({ id: 'tethys-repair-rack', dx: 120, dz: 300 }),
   }),
   // The zero-g levels own their shop layout in src/data/{lagrange,cryo}Level.js.
   lagrange_crucible: LAGRANGE_FLOOR_PLAN,
@@ -190,6 +205,7 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
       Object.freeze({ id: 'cinder-tap-west', dx: -295, dz: -90 }),
       Object.freeze({ id: 'cinder-tap-east', dx: 290, dz: 130 }),
     ]),
+    repair: Object.freeze({ id: 'cinder-repair-rack', dx: -40, dz: 290 }),
   }),
   cryo_drift: CRYO_FLOOR_PLAN,
   storm_lattice: Object.freeze({
@@ -207,6 +223,7 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
       Object.freeze({ id: 'storm-tap-west', dx: -305, dz: 30 }),
       Object.freeze({ id: 'storm-tap-east', dx: 305, dz: 30 }),
     ]),
+    repair: Object.freeze({ id: 'storm-repair-rack', dx: 240, dz: -190 }),
   }),
   asteroid_mill: Object.freeze({
     wallGuns: Object.freeze([
@@ -223,6 +240,7 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
       Object.freeze({ id: 'mill-tap-west', dx: -290, dz: -130 }),
       Object.freeze({ id: 'mill-tap-east', dx: 290, dz: 150 }),
     ]),
+    repair: Object.freeze({ id: 'mill-repair-rack', dx: 90, dz: 280 }),
   }),
   the_hive: Object.freeze({
     wallGuns: Object.freeze([
@@ -239,6 +257,7 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
       Object.freeze({ id: 'hive-tap-west', dx: -300, dz: -60 }),
       Object.freeze({ id: 'hive-tap-east', dx: 300, dz: 100 }),
     ]),
+    repair: Object.freeze({ id: 'hive-repair-rack', dx: -160, dz: -240 }),
   }),
 });
 
@@ -264,6 +283,8 @@ export function swarmFloorKeepClear(arenaId) {
     ...plan.crateSpots.map((c) => spot(c, SWARM_FLOOR_CRATE_RADIUS)),
     ...(plan.forge ? [spot(plan.forge, SWARM_FLOOR_FORGE_RADIUS)] : []),
     ...(plan.taps || []).map((t) => spot(t, SWARM_FLOOR_PAD_RADIUS)),
+    // The rack's apron keeps its arrival lane open; cover outside the apron stays.
+    ...(plan.repair ? [spot(plan.repair, SWARM_FLOOR_REPAIR_RADIUS)] : []),
   ];
 }
 
@@ -285,6 +306,7 @@ const PAD_NOCTURNE = Object.freeze({
   crate: Object.freeze({ profile: 'dock', lights: Object.freeze([Object.freeze({ id: 'shop', profile: 'shop_amber', offset: Object.freeze([0, 20, 0]), intensity: 16000, range: 160, priority: 3, importance: 1.5 })]), medium: false }),
   forge: Object.freeze({ profile: 'industrial', lights: Object.freeze([Object.freeze({ id: 'shop', profile: 'forge_hot', offset: Object.freeze([0, 24, 0]), intensity: 40000, range: 250, priority: 3, importance: 1.8 })]), medium: FORGE_HAZE }),
   tap: Object.freeze({ profile: 'dock', lights: Object.freeze([Object.freeze({ id: 'shop', profile: 'work_cyan', offset: Object.freeze([0, 20, 0]), intensity: 12000, range: 150 })]), medium: false }),
+  repair: Object.freeze({ profile: 'dock', lights: Object.freeze([Object.freeze({ id: 'shop', profile: 'shop_amber', offset: Object.freeze([0, 20, 0]), intensity: 16000, range: 160, priority: 3, importance: 1.5 })]), medium: false }),
 });
 
 export function swarmPadNocturne(kind) {
@@ -304,6 +326,7 @@ const PAD_BODY = Object.freeze({
   crate: Object.freeze({ file: 'pods/pod_cargo_container.glb', slot: 'pod', radius: 12 }),
   forge: Object.freeze({ file: 'places/place_drill_platform.glb', slot: 'place', radius: 15 }),
   tap: Object.freeze({ file: 'places/place_slurry_tank.glb', slot: 'place', radius: 11 }),
+  repair: Object.freeze({ file: 'pods/pod_cargo_container.glb', slot: 'pod', radius: 12 }),
 });
 
 export function swarmPadBody(kind) {

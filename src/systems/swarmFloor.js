@@ -5,6 +5,8 @@
 // every third pull to one of three authored spots, never the same spot twice in a row —
 // and the A01-05 hardware: THE FORGE behind the furnace on the north wall (5000, once per
 // gun per run) and two TAPS mid-floor selling run-long modifiers at stepping prices.
+// fh2-floor-lifeline adds THE REPAIR RACK on the exposed outside line: a finite per-round
+// stock of paid hull top-ups (never a free/pity heal), sold through the same till.
 //
 // HOW A PAD WORKS
 // ---------------
@@ -42,6 +44,7 @@ import { runLifetime } from './runSession.js';
 import { makeFloorKineticTurretSpec } from './swarmFortify.js';
 import { createSwarmFortifyEffects } from './swarmFortifyEffects.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
+import { applySwarmRepair } from './swarmSupply.js';
 import { swarmPlacementIsClear } from './swarmSafety.js';
 import { buildSlotList, fits } from './ships.js';
 import { SHIPS } from '../data/ships.js';
@@ -65,6 +68,10 @@ import {
   SWARM_FLOOR_REFUSAL_FLASH_S,
   SWARM_FLOOR_CRATE_MOVE_S,
   SWARM_FLOOR_CRATE_LABEL,
+  SWARM_FLOOR_REPAIR_PRICE,
+  SWARM_FLOOR_REPAIR_PER_ROUND,
+  SWARM_FLOOR_REPAIR_RADIUS,
+  swarmRepairRackLabel,
   swarmFloorPlanFor,
   swarmPadNocturne,
   swarmPadBody,
@@ -136,6 +143,7 @@ export function createSwarmFloorDirector(ctx) {
   let pending = null;           // the purchase a spend receipt is expected to resolve
   let wallGun = null;           // one paid Foundry installation and its exact run lifetime
   let crate = { spotIndex: 0, pulls: 0 };   // run-scoped Crate memory
+  let repairRack = { wave: null, left: SWARM_FLOOR_REPAIR_PER_ROUND }; // per-round rack stock
   let tapRng = null;            // the round's own seeded pour stream (never shares state.rng)
   // C01-05 — Everything Must Go's multiplier. The floor stays the single writer of
   // its own prices: the twist asks, this director re-prices every pad it owns.
@@ -286,6 +294,23 @@ export function createSwarmFloorDirector(ctx) {
     helpers.markEntityVisualChanged?.(pad.entity);
   }
 
+  /** The rack refills only when the round changes — a re-arm of the same round keeps it empty. */
+  function syncRepairWave(wave) {
+    if (repairRack.wave === wave) return;
+    repairRack = { wave, left: SWARM_FLOOR_REPAIR_PER_ROUND };
+  }
+
+  /** Rewrite the rack pad's public price/stock line from the rack's own ledger. */
+  function refreshRepairRec(pad) {
+    const rec = pad && pad.rec;
+    if (!rec) return;
+    rec.price = priceOf(SWARM_FLOOR_REPAIR_PRICE);
+    rec.stock = repairRack.left;
+    rec.label = swarmRepairRackLabel(rec.price, repairRack.left);
+    rec.fitPreview = repairRack.left > 0 ? `Restores hull · ${repairRack.left} left this round` : 'Empty this round';
+    helpers.markEntityVisualChanged?.(pad.entity);
+  }
+
   /**
    * C01-05 — the sale request. `swarm:floorSaleRequested` is the only door the twist
    * uses; the floor re-writes every live pad's own price and label so the tags the
@@ -314,6 +339,10 @@ export function createSwarmFloorDirector(ctx) {
         const mod = rec.modId ? swarmTapModById(rec.modId) : null;
         rec.price = rec.modId ? tapPriceNow() : null;
         rec.label = rec.modId ? swarmTapLabel(mod, rec.price) : swarmTapLabel(null);
+      } else if (rec.kind === 'repair') {
+        rec.price = priceOf(pad.basePrice ?? SWARM_FLOOR_REPAIR_PRICE);
+        rec.stock = repairRack.left;
+        rec.label = swarmRepairRackLabel(rec.price, repairRack.left);
       }
       if (priorPrice !== rec.price) helpers.markEntityVisualChanged?.(pad.entity);
     }
@@ -501,6 +530,27 @@ export function createSwarmFloorDirector(ctx) {
         radius: SWARM_FLOOR_PAD_RADIUS,
       });
     }
+    // fh2-floor-lifeline — the repair rack: stock is per round, so a same-round re-arm
+    // respawns the pad but never refills it; the next round's arm does.
+    if (plan.repair) {
+      syncRepairWave(wave);
+      const price = priceOf(SWARM_FLOOR_REPAIR_PRICE);
+      _spawnPad({
+        rec: {
+          padId: plan.repair.id,
+          kind: 'repair',
+          defId: null,
+          price,
+          stock: repairRack.left,
+          label: swarmRepairRackLabel(price, repairRack.left),
+          fitPreview: repairRack.left > 0
+            ? `Restores hull · ${repairRack.left} left this round` : 'Empty this round',
+        },
+        spot: { x: anchor.x + plan.repair.dx, z: anchor.z + plan.repair.dz },
+        radius: SWARM_FLOOR_REPAIR_RADIUS,
+        basePrice: SWARM_FLOOR_REPAIR_PRICE,
+      });
+    }
     emit('swarm:floorArmed', {
       arenaId, wave,
       pads: pads.map((pad) => ({ padId: pad.rec.padId, kind: pad.rec.kind,
@@ -557,6 +607,7 @@ export function createSwarmFloorDirector(ctx) {
     const rec = pad.rec;
     if (rec.kind === 'forge') { _attemptForge(pad, run); return; }
     if (rec.kind === 'tap') { _attemptTap(pad, run); return; }
+    if (rec.kind === 'repair') { _attemptRepair(pad, run); return; }
     const price = rec.price;
     if (run.credits < price) {
       _refuse(pad, run, 'insufficient_funds', price - run.credits);
@@ -777,6 +828,57 @@ export function createSwarmFloorDirector(ctx) {
     refreshAllTapRecs();
   }
 
+  /**
+   * THE REPAIR RACK — a bought top-up, never a pity heal: the heal happens only on a
+   * paid, consented crossing, the stock is finite per round, and a full hull is
+   * refused before the purse is touched so crossing at full hull costs nothing.
+   */
+  function _attemptRepair(pad, run) {
+    const rec = pad.rec;
+    if (repairRack.left <= 0) {
+      refreshRepairRec(pad);
+      _refuseText(pad, run, 'sold_out', 'REPAIR RACK EMPTY — back next round');
+      return;
+    }
+    const price = priceOf(SWARM_FLOOR_REPAIR_PRICE);
+    if (price !== rec.price) { refreshRepairRec(pad); return; }
+    const player = state.entities && typeof state.entities.get === 'function'
+      ? state.entities.get(state.playerId) : null;
+    const max = player && Number.isFinite(player.hullMax) && player.hullMax > 0 ? player.hullMax : 0;
+    const hull = player && Number.isFinite(player.hull) ? player.hull : max;
+    if (!player || player.alive === false || max <= 0 || hull >= max) {
+      _refuseText(pad, run, 'hull_full', 'Hull already full — no charge');
+      return;
+    }
+    if (run.credits < price) {
+      _refuse(pad, run, 'insufficient_funds', price - run.credits);
+      return;
+    }
+    pending = { padId: rec.padId, kind: 'repair', price };
+    emit('run:spendRequested', { credits: price, reason: SPEND_REASON });
+    pending = null;
+  }
+
+  function _commitRepair(job, pad) {
+    const player = state.entities && typeof state.entities.get === 'function'
+      ? state.entities.get(state.playerId) : null;
+    const restored = repairRack.left > 0 ? applySwarmRepair(player) : 0;
+    if (restored <= 0) {
+      emit('run:awardRequested', { credits: job.price, reason: REFUND_REASON });
+      if (pad) _refuseText(pad, liveSwarmRun(state), 'hull_full', 'Hull already full — Scrap refunded.');
+      return;
+    }
+    repairRack.left -= 1;
+    if (pad) refreshRepairRec(pad);
+    const at = pad ? { x: pad.spot.x, z: pad.spot.z } : null;
+    emit('audio:cue', { id: BUY_CUE, gain: 0.8, position: at });
+    emit('toast', { text: `Repair rack — +${Math.round(restored)} hull`, kind: 'good', ttl: 3 });
+    emit('swarm:floorPadBought', {
+      padId: job.padId, kind: 'repair', price: job.price,
+      restored: Math.round(restored), stockLeft: repairRack.left, pos: at,
+    });
+  }
+
   function _onSpent(payload) {
     if (!pending || !payload || payload.reason !== SPEND_REASON || payload.credits !== pending.price) return;
     const job = pending;
@@ -792,6 +894,10 @@ export function createSwarmFloorDirector(ctx) {
     }
     if (job.kind === 'tap') {
       _commitTap(job, pad);
+      return;
+    }
+    if (job.kind === 'repair') {
+      _commitRepair(job, pad);
       return;
     }
     const sys = ships();
@@ -990,6 +1096,7 @@ export function createSwarmFloorDirector(ctx) {
     if (reason !== 'rearm') priceFactor = 1;
     if (reason === 'run_ended' || reason === 'destroy' || reason === 'new_game') {
       crate = { spotIndex: 0, pulls: 0 };
+      repairRack = { wave: null, left: SWARM_FLOOR_REPAIR_PER_ROUND };
     }
   }
 
@@ -1027,6 +1134,7 @@ export function createSwarmFloorDirector(ctx) {
           moving: !!pad.moving,
         })),
         crate: { ...crate },
+        repairRack: { ...repairRack },
       };
     },
     // Test seams.

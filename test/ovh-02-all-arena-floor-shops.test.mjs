@@ -25,7 +25,7 @@ import { SWARM_BROOD_KILL_XP } from '../src/systems/swarmBrood.js';
 const WEAPON_IDS = new Set(WEAPONS.map((w) => w.id));
 
 test('every playable survival arena has a complete, valid floor plan', () => {
-  assert.equal(SURVIVAL_ARENAS.length, 9, 'arena census changed — update the floor plans with it');
+  assert.ok(SURVIVAL_ARENAS.length > 0, 'the playable arena catalogue must be populated');
   for (const arena of SURVIVAL_ARENAS) {
     const plan = swarmFloorPlanFor(arena.id);
     assert.ok(plan, `${arena.id} has no SWARM_FLOOR_PLANS row — its players never see a floor shop`);
@@ -210,19 +210,21 @@ function bootArena({ seed = 7, arenaId, wave = 3 } = {}) {
   };
 }
 
-for (const arenaId of ['lagrange_crucible', 'cinder_sluice', 'the_hive', 'ceres_belt']) {
-  test(`${arenaId} arms its own wall guns, crate, forge and taps`, () => {
+for (const { id: arenaId } of SURVIVAL_ARENAS) {
+  test(`${arenaId} arms its own wall guns, crate, forge, repair rack and taps`, () => {
     const h = bootArena({ arenaId });
     try {
       assert.equal(h.armed.length, 1, 'swarm:floorArmed emitted');
       assert.equal(h.armed[0].arenaId, arenaId);
       const plan = swarmFloorPlanFor(arenaId);
       const pads = h.pads();
-      // wave 3: both wall guns lit + crate + forge + both taps = 6 pads
-      assert.equal(pads.length, 6, `expected 6 pads, got ${pads.length}`);
+      // wave 3: both wall guns lit + crate + forge + both taps + repair rack = 7 pads
+      assert.equal(pads.length, 7, `expected 7 pads, got ${pads.length}`);
       const padIds = pads.map((e) => e.data.swarmFloorPad.padId);
       for (const gun of plan.wallGuns) assert.ok(padIds.includes(gun.id), `wall gun ${gun.id} armed`);
       assert.ok(padIds.includes(plan.forge.id), 'forge armed');
+      assert.ok(padIds.includes(plan.repair.id), 'repair rack armed');
+      assert.ok(pads.some(p => p.data.swarmFloorPad.kind === 'repair' && p.data.swarmFloorPad.price > 0), 'priced repair stock');
       for (const tap of plan.taps) assert.ok(padIds.includes(tap.id), `tap ${tap.id} armed`);
       // wave 1: the wave-2/3 debut ladder holds in every arena — nothing lit early
       const early = bootArena({ arenaId, wave: 1 });

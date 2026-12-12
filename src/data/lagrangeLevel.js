@@ -25,6 +25,7 @@ export const LAGRANGE_PLANET = Object.freeze({
 
 /** The arena's mid-round shops, offsets from the room anchor (A01-04 shape). */
 export const LAGRANGE_FLOOR_PLAN = Object.freeze({
+  repair: Object.freeze({ id: 'crucible-repair-rack', dx: -280, dz: 240 }),
   wallGuns: Object.freeze([
     Object.freeze({ id: 'crucible-gun-south', defId: 'wpn_pulse_laser_m', dx: 80, dz: 520, wave: 2 }),
     Object.freeze({ id: 'crucible-gun-north', defId: 'wpn_railgun_m', dx: 110, dz: -540, wave: 3 }),

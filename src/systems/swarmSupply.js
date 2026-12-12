@@ -79,6 +79,24 @@ export function swarmRepairAmount(hullMax) {
   return Math.max(1, Math.round(max * SWARM_REPAIR_FRACTION));
 }
 
+/**
+ * The one repair heal: top a pilot up by one cell's worth, clamped to hullMax.
+ * Returns the hull actually restored (0 when already full, dead, or hull-less) —
+ * callers that charged for the repair refund on a zero. Used by the scavenged
+ * cell below and by the floor's paid REPAIR RACK (fh2-floor-lifeline), so a
+ * bought repair is never worth a different amount from a found one.
+ */
+export function applySwarmRepair(player) {
+  if (!player || player.alive === false) return 0;
+  const max = Number.isFinite(player.hullMax) && player.hullMax > 0 ? player.hullMax : 0;
+  if (max <= 0) return 0;
+  const before = Number.isFinite(player.hull) ? player.hull : max;
+  const healed = Math.min(max, before + swarmRepairAmount(max));
+  if (healed <= before) return 0;
+  player.hull = healed;
+  return healed - before;
+}
+
 export const swarmSupply = {
   name: 'swarmSupply',
   id: 'swarmSupply',
@@ -293,13 +311,11 @@ export const swarmSupply = {
     if (!player || player.alive === false) return;
     const max = Number.isFinite(player.hullMax) && player.hullMax > 0 ? player.hullMax : 0;
     if (max <= 0) return;
-    const before = Number.isFinite(player.hull) ? player.hull : max;
-    const healed = Math.min(max, before + swarmRepairAmount(max));
-    if (healed <= before) return;
-    // Hull is written directly here for the same reason economy.js:1602 and
-    // uniqueLootAbilities.js:343 do: the combat kernel is the single authority on DAMAGE, and
-    // there is no healing kernel to route through. The clamp to hullMax is the whole contract.
-    player.hull = healed;
+    // Hull is written only through applySwarmRepair for the same reason economy.js:1602 and
+    // uniqueLootAbilities.js:343 write it directly: the combat kernel is the single authority
+    // on DAMAGE, and there is no healing kernel to route through. The clamp is the contract.
+    const restored = applySwarmRepair(player);
+    if (restored <= 0) return;
     const dropIndex = this.state.entities?.get(id)?.data?.swarmDropIndex;
     this._live.delete(id);
     if (dropIndex != null) this._spent.add(dropIndex);
@@ -308,14 +324,14 @@ export const swarmSupply = {
     this._emit('swarm:supplyCollected', {
       id,
       wave: run.wave,
-      restored: Math.round(healed - before),
+      restored: Math.round(restored),
       hull: player.hull,
       hullMax: max,
     });
     this._emit('toast', {
       // A repair is the hull that came back, not a percentage that can already read 100
       // (DEMO-SWARM-UX-2: 'Repair cell — hull 100%' read as a no-op).
-      text: `Repair cell — +${Math.max(1, Math.round(healed - before))} hull`,
+      text: `Repair cell — +${Math.max(1, Math.round(restored))} hull`,
       kind: 'good',
       channel: 'combat',
       ttl: 2.2,

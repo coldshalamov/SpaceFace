@@ -41,6 +41,7 @@ export const CRYO_PROP_DOCKS = Object.freeze({
 });
 
 export const CRYO_FLOOR_PLAN = Object.freeze({
+  repair: Object.freeze({ id: 'cryo-repair-rack', dx: 0, dz: -320 }),
   wallGuns: Object.freeze([
     Object.freeze({ id: 'cryo-gun-shard', defId: 'wpn_inertial_shunt_s', dx: -700, dz: 260, wave: 2 }),
     Object.freeze({ id: 'cryo-gun-beam', defId: 'wpn_beam_laser_m', dx: 760, dz: 360, wave: 3 }),

@@ -30,6 +30,7 @@ const pads = [
   })),
   ...plan.crateSpots.map((c) => ({ x: c.dx, z: c.dz, r: 14 })),
   { x: plan.forge.dx, z: plan.forge.dz, r: 16 },
+  { x: plan.repair.dx, z: plan.repair.dz, r: 14 },
   ...plan.taps.map((t) => ({ x: t.dx, z: t.dz, r: 12 })),
 ];
 const baseLayout = swarmArenaDebrisLayout(swarmArenaTierForRun({ wave: 1, ratingT: 0 }));
