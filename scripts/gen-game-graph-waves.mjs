@@ -109,7 +109,12 @@ export function titleClosure(map = importmap()) {
 
 export function computeWaves() {
   const map = importmap();
-  const sizeOf = (p) => { try { return statSync(join(ROOT, p)).size; } catch { return 0; } };
+  // Each candidate can appear in many overlapping prefixes. Stat each file once.
+  const sizes = new Map();
+  const sizeOf = (p) => {
+    if (!sizes.has(p)) sizes.set(p, statSync(join(ROOT, p), { throwIfNoEntry: false })?.size ?? 0);
+    return sizes.get(p);
+  };
   const bytesOf = (list) => list.reduce((n, p) => n + sizeOf(p), 0);
   const threeEntry = resolveBare('three', map);
   const seen = titleClosure(map);
@@ -135,8 +140,7 @@ export function computeWaves() {
       if (prefix > WAVE_TARGET_BYTES && best) break;
       if (!path.startsWith('src/')) continue;
       const added = increment(path, map, seen);
-      const slice = order.slice(i, j + 1);
-      if (added.length !== slice.length || added.some((m, k) => m !== slice[k])) continue;
+      if (added.length !== j - i + 1 || added.some((m, k) => m !== order[i + k])) continue;
       best = { path, added };
     }
     if (!best) throw new Error('no entry reproduces the evaluation order at ' + order[i]);
