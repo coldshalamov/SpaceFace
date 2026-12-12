@@ -14,6 +14,8 @@ Apply existing roughness breakup installation in authoredMaterialProfiles using 
 
 ## Done in play
 
+Use the [surface workflow](../../../docs/visual-assets/README.md) to test the same kit under two owners. A courier scrubs the steel where her boot catches the hatch. A repossessed barge carries a scraped-off registry under the new one. Bake wear at existing UV islands. Keep emblems and crew paint selectable without duplicating the whole base map. Preserve gripped edges and silhouettes at fight zoom, release the old sheets when replaced, and compare loaded bytes, sampler count and mip bleed before accepting a composite.
+
 In Adventure hangar light, inspect fighter trader and wreck hulls together and confirm each authored family breaks highlights differently while remaining recognisable.
 
 Feed the ordinary presenter from its real producer in own-tree. Inspect the affected frame in the batch. Moving effects need the short motion check, with reduced motion respected.

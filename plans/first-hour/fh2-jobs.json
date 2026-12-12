@@ -18896,6 +18896,9 @@
       "src/render/crucibleWarmPackageResidency.js",
       "src/render/representativeCombatActors.js",
       "src/render/flightReadySet.js",
+      "src/render/contentManifest.js",
+      "src/render/renderer.js",
+      "src/render/sectorArchetypeBank.js",
       "test/resident-course.test.mjs"
     ],
     "dependsOn": [],
@@ -25544,6 +25547,28 @@
       "src/ui/orrery/cruciblePreparation.js",
       "src/ui/orrery/cruciblePreparationLayouts.js",
       "test/firstread-card.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 2,
+    "riskOverride": 2
+  },
+  {
+    "id": "fh2-firstread-sightline",
+    "title": "Give the throw a clear sightline under The Pack",
+    "area": "firstread",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-firstread-sightline.md",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "src/ui/swarmJuiceHud.js",
+      "src/ui/hudAvoidRects.js",
+      "src/ui/survivalHud.js",
+      "test/firstread-sightline.test.mjs"
     ],
     "dependsOn": [],
     "budgetMin": 60,

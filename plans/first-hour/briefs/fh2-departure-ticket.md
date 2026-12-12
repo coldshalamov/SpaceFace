@@ -14,6 +14,8 @@ Give the live sector result an immutable list of admitted geometry, texture, pro
 
 ## Done in play
 
+In the 72.16 s Swarm start, post-opening preparation considered 9,317 candidates and 2,989 colour subjects. 2,619 compile submissions were already avoided. Trace the remaining work from collectLateAdmissionCensus into admitPostColor. Remove repeated discovery and touches only when geometry revision, instance buffer, pass, environment, skinning, render target and context generation still match. A program hit cannot vouch for another mesh's buffers. Test one unchanged cohort, one changed material on the same mesh and one recycled instance slot.
+
 A late material swap with the same mesh count reissues its affected program and texture. A quiet second readiness consumer visits no settled leaves. A restored context recreates every required upload.
 
 Feed the ordinary presenter from its real producer in own-tree. Inspect the affected frame in the batch. Moving effects need the short motion check, with reduced motion respected. Include check:sim, affected replays and an old fixture for any save change.

@@ -23,6 +23,12 @@ On 12 December, a scoped 420-step swarm12 profile at 867823eb10b after 120 warm 
 3. An eight-death step took 155 ms. Do same-tick accounting once per life. Batch the removal and picture work, retaining event order and spatially separate impacts. A 63 ms arrival needs distinct work on preparation. Neither burst is explained by the average AI cost.
 4. Drop the proposed same-cell relink and unchanged refresh jobs. presentationWorld already rejects both. Never skip lifetime processing just because a particular producer did not set a dirty flag. The current world still has direct death writers.
 
+### Subsequent Swarm work
+
+After grouping colour links for up to eight adjacent leaves per issue, one Launch took 72.16 s including 64.38 s under render-pipelines. Cast decode occupied 8.34 s. Initial colour issue took 9.69 s. The buffer stage took 8.39 s, field stock 6.50 s, rockPools 10.66 s including 8.43 s of issue, and the post pass 8.98 s. Stages overlap. The simultaneous 9.91 s census label says skipped. The size correction and steel pass later saw 79.81 s and 69.05 s respectively. These are individual source runs. Do not credit a texture, a smaller cast or a shader batch with the spread.
+
+The material correction makes the first throw visible and saves 26,278 transferred asset bytes before HTTP compression. It has the same number of texels. Stop spending opening work on unchanged resources in [the late pass](briefs/fh2-departure-ticket.md) and stop deriving [the same cast](briefs/fh2-resident-course.md) separately. Keep the whole playable run ready before flight. Record title, chooser, Launch to first control and sustained world rate separately. The observed launch times still leave room for a second problem on the owner's normal build or save.
+
 ## 1. Target architecture (the lead's calls, as corrected by review)
 
 1. **Sim data is columns, per family.** Entities are still JS objects in `state.entities` (only pos, prevPos, vel are
