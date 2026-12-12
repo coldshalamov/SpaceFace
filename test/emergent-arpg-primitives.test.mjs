@@ -259,6 +259,25 @@ test('lab: all 11 primitives, three synergies, both seeds, no drift and no pool 
   }
 });
 
+test('the Bomb command leaves an enemy sticky attached to its own target', async () => {
+  const owner = await createSg02DynamicBodyOwner({ fixedDt: DT, publishTelemetry: false });
+  try {
+    const state = world(4242);
+    for (const z of [0, 80]) {
+      const shooter = spawn(state, { type: 'ship', pos: { x: -30, z }, radius: 3, mass: 400, rot: 0 });
+      spawn(state, { type: 'wreck', pos: { x: 20, z: z + 4 }, radius: 5, mass: 40 });
+      if (!z) state.playerId = shooter.id;
+      launchEmergent(state, shooter, emergentWeaponByKind('sticky'), 0);
+    }
+    await step(state, owner, 20);
+    assert.equal(state.emergent.stickies.length, 2);
+    state.input.actions.chargeDetonate = true;
+    await step(state, owner, 1);
+    assert.equal(state.emergent.stickies.length, 1);
+    assert.notEqual(state.emergent.stickies[0].ownerId, state.playerId);
+  } finally { owner.dispose(); }
+});
+
 async function scenario(seed) {
   const owner = await createSg02DynamicBodyOwner({ fixedDt: DT, publishTelemetry: false });
   try {

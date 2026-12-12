@@ -58,7 +58,7 @@ import {
   pilotPowerReachScale,
 } from './powerVerbs.js';
 import {
-  activePlayerFittings, BOMB_PROPULSION_DIALS, bombPropulsionAvailable, chargeThrowPlan,
+  activePlayerFittings, bombCommand, BOMB_PROPULSION_DIALS, bombPropulsionAvailable, chargeThrowPlan,
   repulsionTrapFitted, resolveImpulseChargeCapacity,
 } from '../data/impulseChargeReadModel.js';
 
@@ -298,6 +298,7 @@ export const impulseCharges = {
     if (state.mode !== 'flight') return;
     // The chain is not the player's verb — it is what the room does to itself once the player has
     // acted — so it ticks before (and independently of) the throw/detonate verbs below.
+    const command = bombCommand(state);
     this._tickChain(state);
 
     const player = state.entities.get(state.playerId);
@@ -309,7 +310,7 @@ export const impulseCharges = {
     this._tickCharges(dt, state);
     this._handleThrow(player, rt, state);
     this._drainPilotEcho(state, player, rt);
-    this._handleDetonate(player, state);
+    if (command) this._handleDetonate(player, state, command.charges);
   },
 
   // ── PQ-137.09: primed state (single writer) ────────────────────────────────────────────────
@@ -1676,16 +1677,16 @@ export const impulseCharges = {
     }
   },
 
-  _handleDetonate(player, state) {
+  _handleDetonate(player, state, charges = bombCommand(state)?.charges) {
     const actions = state.input && state.input.actions;
     if (!actions?.chargeDetonate) return;
     actions.chargeDetonate = false;
 
     let detonated = 0;
-    for (const charge of liveChargeList(state)) {
+    for (const charge of charges) {
       if (!charge.alive || charge.type !== 'charge') continue;
       const d = charge.data;
-      if (!d || !d.armed || (d.ownerId != null && d.ownerId !== player.id)) continue;
+      if (!d?.armed || d.ownerId !== player.id || state.entities.get(charge.id) !== charge) continue;
       this._detonateOne(charge, d, player.id, state);
       detonated += 1;
     }

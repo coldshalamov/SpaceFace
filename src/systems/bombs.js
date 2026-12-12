@@ -30,6 +30,7 @@ import {
 import { combatFlag } from '../data/featureFlags.js';
 import { queuePhysicsImpulse, isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { Masks } from '../core/entity.js';
+import { bombCommand } from '../data/impulseChargeReadModel.js';
 import { FIELD_COUPLING } from '../data/fields.js';
 import {
   integrateBombDrift, sweptBombContact, compareBombEntityIds, bombSurfaceFalloff,
@@ -736,17 +737,17 @@ export const bombs = {
     if (state.mode !== 'flight' || !(dt > 0) || !Number.isFinite(dt)) return;
     // OVH-01c2 conjurer_echo — drain the pending second drop BEFORE the empty quiet latch: a
     // fast first fuze must not starve the echo of its tick.
+    const command = bombCommand(state);
     this._drainPilotEcho(state);
     const actions = state.input && state.input.actions;
     const dropEdge = !!(actions && actions.dropBomb);
-    const detonateEdge = !!(actions && actions.chargeDetonate);
     const cycleEdge = !!(actions && actions.cycleBomb);
     // Quiet settled flight: empty typed bombs bucket still paid ensureRuntime normalize +
     // collect+sort+empty tick every frame. Latch when the ready bombs lane is empty and no
     // bay edges fire; wake on drop/cycle/detonate, entity-index membership, or a 0.5 s rescan.
     // Without a versioned bombs bucket the latch refuses so the entityList fallback stays live.
     // ensureRuntime (rack normalize) stays AFTER the latch so quiet ticks skip it too.
-    if (BOMBS_EMPTY_QUIET_LATCH !== false && !dropEdge && !detonateEdge && !cycleEdge) {
+    if (BOMBS_EMPTY_QUIET_LATCH !== false && !dropEdge && !command && !cycleEdge) {
       const membership = bombsMembershipVersion(state);
       if (membership != null && readyBombsBucket(state)) {
         const tick = state.tick | 0;
@@ -777,14 +778,8 @@ export const bombs = {
       if (!blocked(state, player)) this.cycleSelection(state);
     }
     this._collect(state);
-    // SHOVE (2 / R) is the shared ordnance command: it detonates here, then the charge net
-    // detonates in impulseCharges from the same press. Read it BEFORE impulseCharges consumes it;
-    // never clear another owner's edge. Both consumers are pinned by a manifest-order test. The old
-    // "Nothing armed to detonate" answer is gone: the same press always drops a repulsor (or says
-    // it is recharging), so the key is never silent.
-    if (detonateEdge && !blocked(state, player)) {
-      this.commandDetonate(player.id, state);
-    }
+    // The last consumer, impulseCharges, clears this Bomb edge.
+    if (command && player) this.commandDetonate(player.id, state, command.bombs);
     this._tickBombs(dt, state);
     this._tickSweeps(dt, state);
     if (dropEdge) {
@@ -1256,14 +1251,15 @@ export const bombs = {
     return bomb;
   },
 
-  commandDetonate(ownerId, state = this.state) {
+  commandDetonate(ownerId, state = this.state, selection = null) {
     if (!state || blocked(state, state.entities.get(ownerId))) return 0;
     let count = 0;
-    for (const e of liveBombList(state)) {
-      if (e?.alive && e.type === BOMB_TYPE && e.data?.ownerId === ownerId && e.data.phase === 'drift'
-        && !e.data.retired && simNow(state) >= e.data.armedAt) {
-        this._prime(e, 'command', simNow(state)); count++;
-      }
+    const now = simNow(state);
+    // NPC commands bypass the pilot's selection but obey the same non-recursive drain.
+    const rows = selection ?? Array.from(liveBombList(state)).filter(e => e?.type === BOMB_TYPE).sort(compareBombEntityIds);
+    for (const e of rows) {
+      if (e.alive && e.data?.ownerId === ownerId && now >= e.data.armedAt
+        && this._prime(e, 'command', now)) count++;
     }
     if (count) this.bus.emit('bombs:commanded', { ownerId, count, tick: state.tick });
     return count;

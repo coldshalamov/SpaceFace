@@ -6,14 +6,14 @@ Make the five base powers useful alone and surprising in combination. Work throu
 
 ## Build
 
-Route one Shove intent to each owned armed bomb and sticky charge present at the start of the step. Drain in stable order. A child deployed by that blast cannot fire recursively.
+The second Bomb press (R17) selects each owned armed drift bomb, sticky plate and planted charge present when the command arrives. Shove keeps its repulsor. Drain in stable order. A child deployed by that blast cannot fire recursively.
 
-**Files:** `src/systems/powerVerbs.js`, `src/systems/bombs.js`, `src/systems/impulseCharges.js`, `test/bends-fuse.test.mjs` **Lane:** sim
+**Files:** `src/data/impulseChargeReadModel.js`, `src/systems/emergentPrimitives.js`, `src/systems/powerVerbs.js`, `src/systems/bombs.js`, `src/systems/impulseCharges.js`, `test/bends-fuse.test.mjs` **Lane:** sim
 
 **Depends on:** None
 
 ## Done in play
 
-Drop a drifter, stick a heavy and pulse once. The enemy mine stays hostile and each owned device resolves once.
+Drop a drifter, stick a heavy and press Bomb again. The enemy mine stays hostile and each owned device resolves once.
 
 Exercise the producer through the named test in own-tree. Run check:sim and affected behaviour locks. Use state.rng and fixed ticks. For persisted changes migrate an old save in the same job.

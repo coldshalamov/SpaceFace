@@ -1,6 +1,7 @@
 // Read-only impulse-charge rules shared by the simulation owner and presentation.
 // Keep planning and fitting projections here so preview consumers do not load the tick system.
 import { entityIndexLane } from '../core/entityIndexRead.js';
+import { compareBombEntityIds } from '../combat/bombDynamics.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { IMPULSE_CHARGES } from './impulseCharges.js';
 import { MODULES } from './modules.js';
@@ -20,23 +21,48 @@ export function arsenalTimeS(state) {
  * (bombs `commandDetonate`: phase 'drift', not retired, past its arming time) and planted
  * sticky-detonator charges (emergentPrimitives `detonateStickies`).
  */
-export function armedOrdnanceCounts(state, nowS = arsenalTimeS(state)) {
+export function armedOrdnanceCounts(state, nowS = arsenalTimeS(state), command = null) {
   const owner = state && state.playerId;
   let charges = 0;
   for (const e of indexedTypeScan(state, 'charges')) {
-    if (e && e.alive && e.type === 'charge' && e.data && e.data.ownerId === owner && e.data.armed) charges += 1;
+    if (e && e.alive && e.type === 'charge' && e.data && e.data.ownerId === owner && e.data.armed) {
+      charges++;
+      command?.charges.push(e);
+    }
   }
   let bombs = 0;
   const source = entityIndexLane(state, 'bombs')
     || ((state && state.entityList) || []);
   for (const e of source) {
     if (!e || !e.alive || e.type !== 'bomb' || !e.data) continue;
-    if (e.data.ownerId === owner && e.data.phase === 'drift' && !e.data.retired && nowS >= e.data.armedAt) bombs += 1;
+    if (e.data.ownerId === owner && e.data.phase === 'drift' && !e.data.retired && nowS >= e.data.armedAt) {
+      bombs++;
+      command?.bombs.push(e);
+    }
   }
   let plants = 0;
   const stickies = state && state.emergent && state.emergent.stickies;
-  if (Array.isArray(stickies)) for (const s of stickies) if (s && s.armed && s.ownerId === owner) plants += 1;
+  if (Array.isArray(stickies)) for (const s of stickies) if (s && s.armed && s.ownerId === owner) {
+    plants++;
+    command?.plants.add(s);
+  }
   return { charges, bombs, plants, total: charges + bombs + plants };
+}
+
+// Only a Bomb edge snapshots membership. All three owners read this same step's
+// selection before dispatching effects so listeners cannot grow it during a blast.
+const commands = new WeakMap();
+export function bombCommand(state) {
+  const actions = state.input?.actions;
+  if (!actions?.chargeDetonate) return null;
+  const last = commands.get(state);
+  if (last?.actions === actions && last.tick === state.tick) return last;
+  const command = { actions, tick: state.tick, bombs: [], charges: [], plants: new Set() };
+  armedOrdnanceCounts(state, arsenalTimeS(state), command);
+  command.bombs.sort(compareBombEntityIds);
+  command.charges.sort(compareBombEntityIds);
+  commands.set(state, command);
+  return command;
 }
 
 const CHARGE_BY_ID = new Map(Object.entries(IMPULSE_CHARGES));

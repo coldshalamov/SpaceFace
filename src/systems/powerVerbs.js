@@ -5,9 +5,9 @@
 // (design/expansion/05_ASSET_ROSTER.md §7.2):
 //
 //   PULL   (1) drop a gravity well at the aim point. It grips the locked target 3x as hard.
-//   SHOVE  (2) the repulsor pulse at the ship, plus every armed charge and drift bomb goes off.
+//   SHOVE  (2) pulse the repulsor without spending any armed devices.
 //   PIN    (3) fire the anchor Mass Seed. It locks where it lands, ready for the Line.
-//   BOMB   (4) throw the sticky impulse charge, or the drift bomb the ordnance cycle chose.
+//   BOMB   (4) throw the selected payload. Press again to fire the armed field (R17).
 //   RIG    (5) toggle the Plow (the clearing cone) — always; R17 removed the planet-band scoop flip.
 //
 // The old names did not go away. They are still the INTERNAL action flags every owner consumes

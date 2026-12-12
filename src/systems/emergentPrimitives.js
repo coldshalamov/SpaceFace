@@ -1,6 +1,7 @@
 // Emergent ARPG combat primitives. Fixed-step forces cross the Rapier membrane.
 // Idle when nothing is armed, so an untouched flight pays one null check.
 
+import { bombCommand } from '../data/impulseChargeReadModel.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import {
   dipoleImpulse,
@@ -738,11 +739,12 @@ function deliverShock(state, entity, jx, jz, torque, generation, sys, provenance
   return j;
 }
 
-function detonateStickies(state, sys) {
+function detonateStickies(state, sys, selected) {
   const world = state.emergent;
   const armed = world.stickies;
   for (let i = armed.length - 1; i >= 0; i--) {
     const charge = armed[i];
+    if (!selected.has(charge) || !charge.armed || charge.ownerId !== state.playerId) continue;
     const host = ent(state, charge.hostId);
     armed.splice(i, 1);
     const x = host && host.pos ? host.pos.x + charge.ox : 0;
@@ -1210,8 +1212,10 @@ export function tickEmergent(state, dt, sys) {
   world.bus = sys && sys.bus;
   const step = dt > DT_MIN ? dt : DT_MIN;
   syncProcWorldTick(world.procWorld, state.tick | 0);
-  const detonate = !!(state.input && state.input.actions && state.input.actions.chargeDetonate);
-  if (detonate && world.stickies.length) detonateStickies(state, sys);
+  if (world.stickies.length) {
+    const command = bombCommand(state);
+    if (command?.plants.size) detonateStickies(state, sys, command.plants);
+  }
   tickProjectiles(state, step, sys);
   tickSprings(state, step, sys);
   tickDipoles(state, step, sys);
