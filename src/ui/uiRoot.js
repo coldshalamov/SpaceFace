@@ -735,8 +735,12 @@ export function recordSwarmBuild(state, bus, payload) {
     const rank = swarmRunRank(run, id);
     if (rank > 0) ranks[id] = Math.min(swarmRankCapFor(id), rank);
   }
-  settings.bestSwarmBuild = !previous.name || score > previous.score
-    ? { name, score, ranks, pending: true } : { ...previous, pending: true };
+  // A better run takes the record; a worse one never does. So does a run that only ties the best
+  // score where that record carries no ranks of its own (one saved before ranks rode it): the rig
+  // screen can price the new one, and could price nothing of the old.
+  const takesRecord = !previous.name || score > previous.score
+    || (score === previous.score && !Object.keys(previous.ranks || {}).length && Object.keys(ranks).length > 0);
+  settings.bestSwarmBuild = takesRecord ? { name, score, ranks, pending: true } : { ...previous, pending: true };
   laneWriteSetting(state, 'settings.bestSwarmBuild', settings.bestSwarmBuild);
   bus.emit('settings:changed', { section: null, key: 'bestSwarmBuild' });
   return true;

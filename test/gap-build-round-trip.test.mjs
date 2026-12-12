@@ -42,6 +42,7 @@ import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_MIND_ID, swarmRankCardIds } from '../src/data/swarmRanks.js';
 import { applyFirstHourDefaults } from '../src/data/firstHourProfileKeys.js';
 import { readProfileSettings, bootstrapProfileSettingsBeforeRegistry } from '../src/core/graphicsProfileBootstrap.js';
+import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 import { swarmPlaySetup, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
 import { installSandboxGameStartedHook } from '../src/ui/sandbox/sandboxSetup.js';
 import { createShipStage, fittedRanksModel, bestSwarmRunBlock } from '../src/ui/station/screens/shipworks.js';
@@ -72,6 +73,8 @@ function shipworksDom() {
   const doc = fakeDom();
   const make = doc.createElement;
   const regions = new Map();
+  // Every focus the stage puts on a chooser row, in order (the rows are rebuilt from markup).
+  const focusLog = [];
   doc.createElement = (tag) => {
     const node = make(tag);
     node.ownerDocument = doc;
@@ -104,9 +107,21 @@ function shipworksDom() {
         if (!node.gaugeNodes.has(selector)) node.gaugeNodes.set(selector, doc.createElement('span'));
         return node.gaugeNodes.get(selector);
       }
+      // A chooser row by the module it previews — one named, or the list's first — rebuilt from
+      // the markup. A focus put on it is logged, so a test can see which row the chooser landed on.
+      const previewed = selector.match(/^\[data-preview-module(?:="([^"]*)")?\]$/);
+      if (previewed) {
+        const tag = [...node.innerHTML.matchAll(/<li\b[^>]*>/g)]
+          .find(([html]) => html.includes(`data-preview-module="${previewed[1] || ''}${previewed[1] ? '"' : ''}`));
+        if (!tag) return null;
+        const row = doc.createElement('li');
+        for (const [, key, value] of tag[0].matchAll(/([\w-]+)="([^"]*)"/g)) row.setAttribute(key, value);
+        row.focus = (opts) => focusLog.push({ row, opts });
+        return row;
+      }
       // The chooser and the fit panel write their rows as HTML; a control query rebuilds the one
       // button the markup holds, with the attributes its click handler reads.
-      const attr = selector.match(/^\[(data-(?:buyship|buyfit|rig-buy|fit-inv))(?:="([^"]*)")?\]$/);
+      const attr = selector.match(/^\[(data-(?:buyship|buyfit|fit-inv))(?:="([^"]*)")?\]$/);
       if (!attr) return null;
       const button = [...node.innerHTML.matchAll(/<button\b[^>]*>/g)]
         .find(([html]) => html.includes(`${attr[1]}="${attr[2] || ''}`));
@@ -130,7 +145,7 @@ function shipworksDom() {
   doc.body = doc.createElement('body');
   const circuit = doc.createElement('div');
   circuit.className = 'sx-sw-circuit';
-  return { doc, regions, circuit };
+  return { doc, regions, circuit, focusLog };
 }
 
 const hasClass = (node, name) => node.className.split(/\s+/).includes(name);
@@ -321,11 +336,19 @@ test('one shared profile: a Swarm build reaches the Adventure rig screen priced,
     assert.match(shown, /1,200 cr/, 'the price is on the screen');
 
     // The real purchase: the listed row opens the counter, the counter's Buy & Fit buys it.
-    const row = findAll(panel(), (node) => node.getAttribute?.('data-rig-buy') === RIG)[0];
+    const row = findAll(panel(), (node) => node.tagName === 'button'
+      && (node.getAttribute('aria-label') || '').startsWith('Buy one more'))[0];
     assert.ok(row && !row.disabled, 'the priced row is a live control');
     row.click();
     const chooser = dom.regions.get('.sx-sw__chooser');
     assert.ok(chooser, 'the priced row opens the module chooser');
+    // On its next UI frame the chooser takes focus, as it does on the screen: onto the rig the key
+    // named, where the hull's own slots land on the list's first row.
+    pumpUiFrame();
+    assert.notEqual(chooser.querySelector('[data-preview-module]')?.getAttribute('data-preview-module'), RIG,
+      'the premise: the rig is not the first row of the list');
+    assert.deepEqual(dom.focusLog.map(({ row: focused }) => focused.getAttribute('data-preview-module')), [RIG],
+      'the chooser lands on the rig the key named');
     const buy = chooser.querySelector(`[data-buyfit="${RIG}"]`);
     assert.ok(buy, 'the counter lists the build\'s rig');
     assert.match(buy.getAttribute('data-fit-slot') || '', /^\d+$/, 'the chooser opened on a slot, so the buy fits');
@@ -342,6 +365,14 @@ test('one shared profile: a Swarm build reaches the Adventure rig screen priced,
     assert.equal(model().held.find((card) => card.id === SWARM_RANK_SHOT_ID)?.rank, 1, 'the fit panel shows the rank card');
     assert.ok(findAll(panel(), (node) => hasClass(node, 'sx-rig-card')).length === 1, 'one rank card on the screen');
     assert.match(text(panel()), /Best Swarm run/, 'the best run stays listed');
+    // The berth hull's one utility slot now carries Twin Mount I. A second copy has nowhere to
+    // go — the chooser on that slot shows the rig "Equipped" and nothing to press — so the card
+    // stays, says why, and carries no key.
+    const utilitySlots = buildSlotList(SHIPS.find((ship) => ship.id === berthHull.defId)).filter((slot) => slot.type === 'utility');
+    assert.equal(utilitySlots.length, 1, 'the premise: the berth hull has one utility slot');
+    assert.deepEqual([model().best.rows[0].rank, model().best.rows[0].held, model().best.rows[0].buy, model().best.rows[0].note],
+      [2, 1, null, 'no free utility slot'], 'a rig every utility slot already carries is not a key');
+    assert.doesNotMatch(text(panel()), /Twin Mount I/, 'no key offers a copy that cannot be fitted');
   });
 
   // ── The next Swarm run, through the same door: it starts equal. ────────────────────────────
@@ -367,11 +398,14 @@ test('one shared profile: a Swarm build reaches the Adventure rig screen priced,
 test('the panel quotes the counter: its price is what the counter charges, its refusal is the counter\'s own, and a card Adventure cannot sell says so', () => {
   const BANK_SHOT = 'mod_bank_shot';
   const PIERCING_CORE = 'mod_piercing_core';
+  // The rank-two +1 Shot rig: no station stocks it, so research is its only door.
+  const TWIN_MOUNT = 'mod_twin_mount';
   const bounce = [SWARM_RANK_BOUNCE_ID, SWARM_RANK_BOUNCE_ID];
 
   /** A pilot docked at Helios whose best Swarm run flew `nodes`, and the real counter they face.
-   *  `freeUtility` un-fits the stock hull's one utility module, through the ships writer. */
-  function pilot({ nodes = bounce, ticket = false, researched = [], credits = NEW_GAME.credits || 5000, freeUtility = false } = {}) {
+   *  `freeUtility` un-fits the stock hull's one utility module, through the ships writer;
+   *  `fitUtility` is a rig that counter has already sold straight into that slot. */
+  function pilot({ nodes = bounce, ticket = false, researched = [], credits = NEW_GAME.credits || 5000, freeUtility = false, fitUtility = null } = {}) {
     const state = createGameState(SEED);
     const raw = createBus();
     const emitted = [];
@@ -389,9 +423,15 @@ test('the panel quotes the counter: its price is what the counter charges, its r
     state.ui.docked = true;
     state.ui.dockedStationId = 'station_helios';
     const hull = state.player.ownedShips[state.player.activeShipIndex];
+    const slotsOfHull = () => buildSlotList(SHIPS.find((ship) => ship.id === hull.defId));
+    const utilitySlot = slotsOfHull().findIndex((slot) => slot.type === 'utility');
     if (freeUtility) {
-      const slotIndex = buildSlotList(SHIPS.find((ship) => ship.id === hull.defId)).findIndex((slot) => slot.type === 'utility');
-      assert.equal(ships.unfitModule({ shipIndex: state.player.activeShipIndex, slotIndex }), true, 'the utility slot is emptied');
+      assert.equal(ships.unfitModule({ shipIndex: state.player.activeShipIndex, slotIndex: utilitySlot }), true, 'the utility slot is emptied');
+    }
+    if (fitUtility) {
+      bus.emit('ui:buyModule', { defId: fitUtility, fitSlotIndex: utilitySlot });
+      assert.equal(emitted.filter((entry) => entry.event === 'module:purchased').length, 1, 'the counter sold the rig into the utility slot');
+      assert.equal(hull.fittings[utilitySlot], fitUtility, 'the rig is on the hull');
     }
     if (ticket) state.missions.starterJobStep = { starter_hitch: 1 };
     state.run = { kind: 'survival', pilot: { nodes } };
@@ -433,15 +473,19 @@ test('the panel quotes the counter: its price is what the counter charges, its r
   const slotsOf = (who) => buildSlotList(SHIPS.find((ship) => ship.id === who.hull.defId));
   assert.equal(slotsOf(afterTicket)[priced.buy.slotIndex]?.type, 'utility',
     'the control opens the counter on the utility slot the rig would take');
-  assert.equal(priced.buy.text, 'Buy Bounce · 1,500 cr');
+  // The key names the rig the counter's row wears, never the card: the chooser lists "Bank
+  // Shot" and has no row called Bounce.
+  assert.equal(priced.buy.text, 'Buy Bank Shot · 1,500 cr');
   const purseBefore = afterTicket.state.player.credits;
   assert.equal(afterTicket.counter(BANK_SHOT).payload.price, priced.price, 'the counter charges exactly the quoted price');
   assert.equal(afterTicket.state.player.credits, purseBefore - priced.price, 'and it leaves the purse');
 
-  // The stock hull's one utility slot taken: the counter would sell the rig to the hold, so the
-  // control still stands (it opens that slot, where the counter offers a replace), naming none.
+  // The stock hull's one utility slot taken: the counter would sell the rig there as a replace,
+  // so the control still stands and names that slot, the one the counter offers the replace on.
   const occupied = pilot({ ticket: true });
-  assert.deepEqual([occupied.row(SWARM_RANK_BOUNCE_ID).price, occupied.row(SWARM_RANK_BOUNCE_ID).buy.slotIndex], [1500, null]);
+  assert.equal(occupied.row(SWARM_RANK_BOUNCE_ID).price, 1500);
+  assert.equal(slotsOf(occupied)[occupied.row(SWARM_RANK_BOUNCE_ID).buy.slotIndex]?.type, 'utility',
+    'with no empty slot the key opens the utility slot the counter offers a replace on');
 
   // Short of credits: the counter's own words for it, and nothing to press.
   const short = pilot({ ticket: true, credits: 500 });
@@ -460,8 +504,8 @@ test('the panel quotes the counter: its price is what the counter charges, its r
   // A copy already in the hold: the row offers that copy, never a second purchase.
   const owned = pilot({ nodes: [SWARM_RANK_BOUNCE_ID], ticket: true });
   assert.equal(owned.counter(BANK_SHOT).event, 'module:purchased', 'bought to the hold: no slot named');
-  assert.equal(owned.row(SWARM_RANK_BOUNCE_ID).buy.text, 'Fit Bounce from your hold');
-  assert.match(owned.row(SWARM_RANK_BOUNCE_ID).buy.label, /from your hold/);
+  assert.equal(owned.row(SWARM_RANK_BOUNCE_ID).buy.text, 'Fit Bank Shot from your hold');
+  assert.match(owned.row(SWARM_RANK_BOUNCE_ID).buy.label, /Bank Shot from your hold/);
 
   // That copy on a purse too short for a second: the copy is the pilot's already. The counter's
   // own row would ask for the price again; the card offers the fit and names neither a price
@@ -470,7 +514,7 @@ test('the panel quotes the counter: its price is what the counter charges, its r
   assert.equal(ownedAndShort.counter(BANK_SHOT).event, 'module:purchased', 'bought to the hold first');
   ownedAndShort.state.player.credits = 500;
   const spare = ownedAndShort.row(SWARM_RANK_BOUNCE_ID);
-  assert.deepEqual([spare.price, spare.note, spare.buy && spare.buy.text], [null, null, 'Fit Bounce from your hold'],
+  assert.deepEqual([spare.price, spare.note, spare.buy && spare.buy.text], [null, null, 'Fit Bank Shot from your hold'],
     'a held rig is something to fit, never a price to find');
 
   // A long build. The cards that list ahead of the gun cards are flown and bought nowhere, and
@@ -486,11 +530,50 @@ test('the panel quotes the counter: its price is what the counter charges, its r
     assert.equal(wide.row(id).buy?.defId, defId, 'the counter sells that card here');
   }
 
-  const elsewhere = pilot({ ticket: true });
-  elsewhere.state.ui.dockedStationId = 'station_ceres';
-  const notStocked = elsewhere.row(SWARM_RANK_BOUNCE_ID);
-  assert.deepEqual([notStocked.defId, notStocked.price, notStocked.note], [BANK_SHOT, null, 'needs research'],
-    'Ceres has no Bank Shot shelf: the counter there keeps it behind research, and the panel says so');
+  // A berth with no outfitting bay — every station but Helios. The counter's keys are all dark
+  // there, whatever the research and the purse, so no card is a key: the row carries the
+  // counter's own reason instead. (The same pilot could buy Bank Shot outright back at Helios.)
+  const darkBay = pilot({ ticket: true, researched: ['tech_ricochet_ballistics'], credits: 20000 });
+  assert.equal(darkBay.row(SWARM_RANK_BOUNCE_ID).buy?.defId, BANK_SHOT, 'the premise: at Helios the key stands');
+  darkBay.state.ui.dockedStationId = 'station_ceres';
+  const dark = darkBay.row(SWARM_RANK_BOUNCE_ID);
+  assert.deepEqual([dark.price, dark.note, dark.buy], [null, 'no outfitting bay at this station', null],
+    'a berth with no bay offers no key, and says so in the counter\'s words');
+
+  // The berth hull's one utility slot already carries Twin Mount I (the counter sold it there).
+  // One more copy has nowhere to go, so the card does not offer it.
+  const stacked = pilot({ nodes: [SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_ID], fitUtility: RIG });
+  assert.deepEqual([stacked.row(SWARM_RANK_SHOT_ID).note, stacked.row(SWARM_RANK_SHOT_ID).buy],
+    ['no free utility slot', null], 'a rig every utility slot already carries is not a key');
+
+  // With the research that opens the rank-two rig, that rig is the way to one more rank here: it
+  // replaces the rank-one rig. The key names that slot, where the counter offers the replace.
+  const researchedStack = pilot({ nodes: [SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_ID], researched: ['tech_attack_topology'], credits: 20000, fitUtility: RIG });
+  const nextRank = researchedStack.row(SWARM_RANK_SHOT_ID);
+  assert.deepEqual([nextRank.held, nextRank.defId, nextRank.price], [1, TWIN_MOUNT, 12000],
+    'the next rank up is the rank-two rig, at its price');
+  assert.equal(researchedStack.hull.fittings[nextRank.buy.slotIndex], RIG,
+    'the key opens the slot that carries the rank-one rig, the one the counter would replace');
+  // (The counter's own charge, on a twin of that pilot: a sale leaves a copy in the hold, and
+  // the block below reads this one before any.)
+  assert.equal(pilot({ researched: ['tech_attack_topology'], credits: 20000 }).counter(TWIN_MOUNT).payload.price, 12000,
+    'the counter charges what the key quotes');
+
+  // The slot carrying the rank-two rig instead: a rank-one rig in its place would lower the rank,
+  // so it is never offered as one more — not for sale, and not from the hold.
+  const taller = pilot({ nodes: [SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_ID], researched: ['tech_attack_topology'], credits: 20000, fitUtility: TWIN_MOUNT });
+  assert.equal(taller.row(SWARM_RANK_SHOT_ID).held, 2, 'the premise: the rank-two rig is on the hull');
+  assert.equal(taller.counter(RIG).event, 'module:purchased', 'a rank-one copy bought to the hold');
+  assert.deepEqual([taller.row(SWARM_RANK_SHOT_ID).buy, taller.row(SWARM_RANK_SHOT_ID).note],
+    [null, 'no free utility slot'], 'never a key that would lower the rank');
+
+  // The hold carrying the rank-two rig (bought to the hold): that copy is the way to one more
+  // rank, before any purchase, and the card names it — never the cheaper rig that is for sale.
+  const heldTall = pilot({ nodes: [SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_ID], researched: ['tech_attack_topology'], credits: 20000 });
+  assert.equal(heldTall.counter(TWIN_MOUNT).event, 'module:purchased', 'the rank-two rig bought to the hold');
+  const fromHold = heldTall.row(SWARM_RANK_SHOT_ID);
+  assert.deepEqual([fromHold.price, fromHold.note, fromHold.buy && fromHold.buy.text],
+    [null, null, 'Fit Twin Mount from your hold'], 'a rig already held is the way to one more rank, whatever else is for sale');
 
   // The block's words, read off the nodes a browser would lay out.
   const previousDocument = globalThis.document;
@@ -519,33 +602,45 @@ test('the panel quotes the counter: its price is what the counter charges, its r
     // only" printed above its own buy key, which is a lie.
     const forSale = pilot({ ticket: true, freeUtility: true });
     const forSaleBlock = blockFor(forSale, () => {});
-    assert.match(words(forSaleBlock), /Bounce rank 2 flown · none held Buy Bounce/, 'status, then its key');
+    assert.match(words(forSaleBlock), /Bounce rank 2 flown · none held Buy Bank Shot/, 'status, then its key, naming the rig');
     assert.equal(forSale.row(SWARM_RANK_BOUNCE_ID).note, null, 'a card with a key carries no reason');
     const controls = ofTag(forSaleBlock, 'button');
     assert.equal(controls.length, 1, 'an affordable card is one control');
-    assert.equal(controls[0].textContent, 'Buy Bounce · 1,500 cr');
-    assert.equal(controls[0].getAttribute('data-rig-buy'), BANK_SHOT, 'the control names the rig at the counter');
-    assert.equal(controls[0].getAttribute('aria-label'), 'Buy one more Bounce rank for 1,500 cr',
-      'the control says in words what the price alone cannot');
+    assert.equal(controls[0].textContent, 'Buy Bank Shot · 1,500 cr');
+    assert.equal(controls[0].getAttribute('aria-label'), 'Buy one more Bounce rank: Bank Shot for 1,500 cr',
+      'the control says the card, the rig and the price in words');
     // The counter has since sold that pilot the rig (above, to the hold): the row now offers the
     // copy they own, never a second purchase.
     const heldCopy = ofTag(blockFor(afterTicket, () => {}), 'button');
     assert.equal(heldCopy.length, 1);
-    assert.equal(heldCopy[0].textContent, 'Fit Bounce from your hold');
-    assert.equal(heldCopy[0].getAttribute('aria-label'), 'Fit Bounce from your hold');
-    // The key opens the counter on the slot its rig would take.
+    assert.equal(heldCopy[0].textContent, 'Fit Bank Shot from your hold');
+    assert.equal(heldCopy[0].getAttribute('aria-label'), 'Fit Bank Shot from your hold for one more Bounce rank');
+    // The key opens the counter on the slot its rig would take, and hands it that rig to lead
+    // with: the player lands on its row, not the first of the list.
     const opened = [];
-    ofTag(blockFor(afterTicket, (slotIndex) => opened.push(slotIndex)), 'button')[0].click();
-    assert.deepEqual(opened, [priced.buy.slotIndex], 'one press, on that slot');
+    ofTag(blockFor(afterTicket, (slotIndex, defId) => opened.push([slotIndex, defId])), 'button')[0].click();
+    assert.deepEqual(opened, [[priced.buy.slotIndex, BANK_SHOT]], 'one press: that slot, that rig');
     // A held copy on a short purse is still something to fit: one control, and no shortfall in words.
     const spareBlock = blockFor(ownedAndShort, () => {});
-    assert.deepEqual(ofTag(spareBlock, 'button').map((n) => n.textContent), ['Fit Bounce from your hold']);
+    assert.deepEqual(ofTag(spareBlock, 'button').map((n) => n.textContent), ['Fit Bank Shot from your hold']);
     assert.doesNotMatch(words(spareBlock), /need|cr\b/i, 'no price and no shortfall on a card the pilot owns');
+
+    // A berth with no outfitting bay, and a hull whose every utility slot carries the rig: each
+    // says why in its row, and offers nothing to press.
+    const darkBlock = blockFor(darkBay, () => {});
+    assert.match(words(darkBlock), /Bounce rank 2 flown · none held · no outfitting bay at this station/,
+      'the counter\'s own reason, read on after the status');
+    assert.equal(ofTag(darkBlock, 'button').length, 0, 'nothing to press at a berth with no bay');
+    assert.match(words(blockFor(stacked, () => {})), /\+1 Shot rank 2 flown · 1 held · no free utility slot/);
+    assert.equal(ofTag(blockFor(stacked, () => {}), 'button').length, 0, 'nothing to press for a copy that cannot be fitted');
+    // With the rank-two rig researched, the same card carries its key.
+    assert.match(words(blockFor(researchedStack, () => {})), /\+1 Shot rank 2 flown · 1 held Buy Twin Mount · 12,000 cr/);
 
     // The long build: every card the counter sells keeps its key — the third gun card would be
     // the fifth row in card order — and the three of them lead the list. The rest is counted.
     const wideBlock = blockFor(wide, () => {});
-    assert.deepEqual(ofTag(wideBlock, 'button').map((n) => n.getAttribute('data-rig-buy')), [RIG, BANK_SHOT, PIERCING_CORE],
+    assert.deepEqual(ofTag(wideBlock, 'button').map((n) => n.textContent),
+      ['Buy Twin Mount I · 1,200 cr', 'Buy Bank Shot · 1,500 cr', 'Buy Piercing Core · 14,000 cr'],
       'every card the counter sells has its key');
     const listed = ofTag(wideBlock, 'li');
     const status = (li) => ofTag(li, 'span').at(-1).textContent;
@@ -555,12 +650,23 @@ test('the panel quotes the counter: its price is what the counter charges, its r
     assert.match(status(listed[3]), / · Swarm only$/, 'a card bought nowhere follows');
     assert.equal(status(listed[4]), 'and 1 more card');
 
+    // However many cards carry a key, the cap trims only what follows them. (Four gun cards
+    // exist today; the block's rule does not lean on that count.)
+    const keyed = { name: 'Gunline', score: 1, complete: false, rows: ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({
+      id, name: `Card ${id}`, rank: 1, held: 0, defId: id, price: null, note: i < 5 ? null : 'Swarm only',
+      buy: i < 5 ? { defId: id, slotIndex: 0, text: `Buy rig ${id}`, label: `Buy rig ${id}` } : null,
+    })) };
+    const keyedBlock = bestSwarmRunBlock(keyed, () => {});
+    assert.equal(ofTag(keyedBlock, 'button').length, 5, 'five keys: the cap drops none');
+    assert.match(words(keyedBlock), /and 1 more card/, 'and still counts the rest');
+
     // Fully held: every flown rank already on the pilot record — one honest line, no bare list.
+    // The ranks ride every hull rather than sitting on one, so the line claims no hull.
     const held = pilot({ ticket: true });
     held.state.player.pilot = { ...(held.state.player.pilot || {}), fitted: { [SWARM_RANK_BOUNCE_ID]: 2 } };
     const heldModel = fittedRanksModel(held.state, held.hull);
     assert.deepEqual([heldModel.best.rows, heldModel.best.complete], [[], true], 'nothing is left to buy');
-    assert.match(words(blockFor(held)), /Every rank of Gunline is already on your hull\./, 'the block says the build is complete');
+    assert.match(words(blockFor(held)), /Every rank of Gunline is already fitted\./, 'the block says the build is complete');
     assert.equal(ofTag(blockFor(held), 'ul').length, 0, 'no empty list under the heading');
 
     // The common first run: ended before the first hand, so a name and no ranked card. Static
@@ -588,6 +694,30 @@ test('the panel quotes the counter: its price is what the counter charges, its r
     if (previousDocument === undefined) delete globalThis.document;
     else globalThis.document = previousDocument;
   }
+});
+
+// The record keeps the best score. A run that only ties it takes the record where the older one
+// carries no ranks of its own — a profile saved before ranks rode it — so the rig screen has a
+// build it can price; a tie with no ranks of its own leaves a record that has them alone.
+// Stand-in, named as above: settled runs' shapes handed to the live settle writer.
+test('a run that only ties the best score takes the record from a best that carries no ranks', () => {
+  const state = createGameState(SEED);
+  const bus = createBus();
+  const settle = (nodes, score, buildName) => {
+    state.run = { kind: 'survival', pilot: { nodes } };
+    recordSwarmBuild(state, bus, { ruleset: SWARM_RULESET, outcome: 'defeat', score, buildName });
+    return state.settings.bestSwarmBuild;
+  };
+  const bare = settle([], 900, 'Starter loadout');
+  assert.deepEqual([bare.name, bare.score, bare.ranks], ['Starter loadout', 900, {}], 'the premise: a rankless best');
+  assert.deepEqual(settle([SWARM_RANK_SHOT_ID], 800), bare, 'a worse run never takes the record, ranks or no ranks');
+  const tied = settle([SWARM_RANK_SHOT_ID], 900);
+  assert.deepEqual([tied.name, tied.score, tied.ranks], ['Gunline', 900, { [SWARM_RANK_SHOT_ID]: 1 }],
+    'a tie that carries ranks takes a rankless record');
+  assert.deepEqual(settle([], 900, 'Starter loadout'), tied, 'a rankless tie leaves a record that has them alone');
+  const better = settle([SWARM_RANK_MIND_ID], 901);
+  assert.deepEqual([better.name, better.score, better.ranks], ['Mindful', 901, { [SWARM_RANK_MIND_ID]: 1 }],
+    'a better run still takes it');
 });
 
 test('a profile saved before the ranks rode the record loads with no ranks and keeps its name', () => {
