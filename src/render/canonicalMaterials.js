@@ -1,3 +1,4 @@
+import { restoreAuthoredMaterialResponse } from './industrialMaterialFamilies.js';
 // Closed Canonical Shader / Material Warmup Catalog.
 //
 // Precompiles and permanently pins the canonical authored PBR, InstancedMesh, BatchedMesh,
@@ -47,6 +48,12 @@ export function enforceCanonicalMaterialContract(root) {
   const visit = (material) => {
     if (!material || seen.has(material)) return;
     seen.add(material);
+    // Unsupported and opted-out surfaces keep the original finish.
+    if (material.userData?.spacefaceProgramCanonExempt
+      || (!material.isMeshStandardMaterial && !material.isMeshPhysicalMaterial)) {
+      if (restoreAuthoredMaterialResponse(material)) normalized++;
+      return;
+    }
     let touched = false;
     if (material.isMeshPhysicalMaterial === true) {
       if (!(Number(material.clearcoat) > 0) && (material.clearcoatMap || material.clearcoatRoughnessMap || material.clearcoatNormalMap)) {

@@ -32,28 +32,34 @@ export const MATERIAL_FAMILIES = Object.freeze({
   // rusty_painted_metal scan measures 0.75-1.00 (mean 0.82): a maintained coating sits at the
   // scan's low edge — satin, never glossy.
   painted_shell: Object.freeze({
+    grain: Object.freeze([3.4, 4, 0.13]),
     id: 'painted_shell', substance: 'coating-over-metal', env: 1.40, roughness: 0.72, metalness: 0.30,
   }),
   // Coating partly lost — field repair, service panels, a scavenger's plate. Still dielectric, but
   // the exposed metal underneath earns some of its reflection back. Roughness rides the rusted
   // end of the same scan so worn paint never reads smoother than intact.
   painted_shell_worn: Object.freeze({
+    grain: Object.freeze([6.5, 4.5, 0.26]),
     id: 'painted_shell_worn', substance: 'worn-coating', env: 1.45, roughness: 0.85, metalness: 0.64,
   }),
   // Bare armour and salvage plate: metallic, but structural mass is never glossy.
   bare_structure: Object.freeze({
+    grain: Object.freeze([2.5, 11, 0.18]),
     id: 'bare_structure', substance: 'bare-plate', env: 1.95, roughness: 0.88, metalness: 1.00,
   }),
   // Machinery, brushed steel, fasteners, exposed hardware. THIS is where the controlled highlight
   // lives — worn tool edges catch the light that the painted mass no longer does.
   worn_tool_metal: Object.freeze({
+    grain: Object.freeze([3, 20, 0.25]),
     id: 'worn_tool_metal', substance: 'machined-steel', env: 2.55, roughness: 0.70, metalness: 1.00,
   }),
   // Refractory liner: non-metal and dry. It must not pick up an environment sheen.
   thermal_ceramic: Object.freeze({
+    grain: Object.freeze([8, 8, 0.09]),
     id: 'thermal_ceramic', substance: 'refractory', env: 0.85, roughness: 1.08, metalness: 0.30,
   }),
   radiator_fin: Object.freeze({
+    grain: Object.freeze([16, 2.5, 0.17]),
     id: 'radiator_fin', substance: 'thermal-fin', env: 1.70, roughness: 0.94, metalness: 1.00,
   }),
   // Elastomer gasket and seal stock: the Rubber004 scan measures mean roughness 0.59
@@ -350,9 +356,26 @@ export function resolveMaterialFamilyId(material, assetKey) {
   return (role && surfacing.byRole[role]) || null;
 }
 
+// UV grain frequency along each axis, then roughness range. All families use
+// the same shader. A late owner override retargets the existing uniform.
+const grainUniforms = new WeakMap();
+const smoothGrain = Object.freeze([1, 1, 0]);
+export function industrialGrainUniform(material, scale, amount) {
+  let uniform = grainUniforms.get(material);
+  if (uniform) return uniform;
+  const id = material.userData?.[FAMILY_STAMP];
+  const value = id ? MATERIAL_FAMILIES[id]?.grain || smoothGrain : [scale, scale, amount];
+  uniform = { value: material.userData?.spacefaceProgramCanonExempt ? smoothGrain : value };
+  grainUniforms.set(material, uniform);
+  return uniform;
+}
+
 function applyMaterialFamily(material, familyId) {
   const family = MATERIAL_FAMILIES[familyId];
-  if (!family) return false;
+  if (!family || material.userData?.spacefaceProgramCanonExempt) {
+    restoreAuthoredMaterialResponse(material);
+    return false;
+  }
   // Standard/physical only: `roughness`/`metalness`/`envMapIntensity` are meaningless elsewhere and
   // a basic or shader material must never be silently reinterpreted.
   if (!material.isMeshStandardMaterial && !material.isMeshPhysicalMaterial) return false;
@@ -376,6 +399,8 @@ function applyMaterialFamily(material, familyId) {
     }
   }
   material.userData[FAMILY_STAMP] = familyId;
+  const uniform = grainUniforms.get(material);
+  if (uniform) uniform.value = family.grain || smoothGrain;
   return true;
 }
 
@@ -463,6 +488,8 @@ export function restoreAuthoredMaterialResponse(material) {
   if (material.userData[FAMILY_STAMP] === WORKS_FURNACE_HEAT.familyId) {
     delete material.userData.sfFurnaceEmberHex;
   }
+  const uniform = grainUniforms.get(material);
+  if (uniform) uniform.value = smoothGrain;
   delete material.userData[FAMILY_STAMP];
   delete material.userData[BASE_STAMP];
   return true;

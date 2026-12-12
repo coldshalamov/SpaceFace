@@ -3,7 +3,7 @@ import { stationProgramForWearClass } from '../data/palettes.js';
 import { FOUNDRY_WORN_STEEL_TEXTURE, wornSteelAlbedoGlsl } from './arenaSets/foundryStoredLightMaterial.js';
 import { canonicalizeSurfaceProgramFamilyKey, installIllustratedSurface } from './illustratedSurface.js';
 import { installTriplanarRock, rockTriplanarFamilyForAsset } from './rockTriplanar.js';
-import { applyIllustratedMaterialResponse } from './industrialMaterialFamilies.js';
+import { applyIllustratedMaterialResponse, industrialGrainUniform } from './industrialMaterialFamilies.js';
 import { resolveLookEmissiveGain } from '../data/lookMoods.js';
 import { illustratedPigmentForMaterial } from './illustratedLivery.js';
 import { hullLayoutForAsset } from './illustratedHullLayout.js';
@@ -67,6 +67,8 @@ export function installRoughnessBreakup(material, { amount = 0.16, scale = 3.5 }
     if (typeof originalOnBeforeCompile === 'function') {
       originalOnBeforeCompile.call(this, shader, renderer);
     }
+    shader.uniforms ??= {};
+    shader.uniforms.sfBreakGrain = industrialGrainUniform(this, scale, amount);
     const commonNeedle = '#include <common>';
     if (!shader.fragmentShader.includes(commonNeedle)) {
       // Fail loud rather than silently shipping a no-op: a three.js upgrade that renames this
@@ -77,6 +79,7 @@ export function installRoughnessBreakup(material, { amount = 0.16, scale = 3.5 }
       commonNeedle,
       // Smooth value noise over the material UV. Two cheap octaves: broad zones plus a softer
       // second band so the result does not read as a single repeating blob.
+      'uniform vec3 sfBreakGrain;',
       'float sfBreakNoise( vec2 p ) {',
       '\tvec2 i = floor( p ); vec2 f = fract( p );',
       '\tf = f * f * ( 3.0 - 2.0 * f );',
@@ -97,9 +100,9 @@ export function installRoughnessBreakup(material, { amount = 0.16, scale = 3.5 }
     shader.fragmentShader = shader.fragmentShader.replace(needle, [
       // vMapUv is declared under USE_MAP, not USE_UV.
       '#ifdef USE_MAP',
-      `\tfloat sfBreak = sfBreakNoise( vMapUv * ${scale.toFixed(2)} ) * 0.7`,
-      `\t\t+ sfBreakNoise( vMapUv * ${(scale * 2.7).toFixed(2)} ) * 0.3;`,
-      `\troughnessFactor = clamp( roughnessFactor + ( sfBreak - 0.5 ) * ${amount.toFixed(3)}, 0.04, 1.0 );`,
+      `\tfloat sfBreak = sfBreakNoise( vMapUv * sfBreakGrain.xy ) * 0.7`,
+      `\t\t+ sfBreakNoise( vMapUv * sfBreakGrain.xy * 2.7 ) * 0.3;`,
+      `\troughnessFactor = clamp( roughnessFactor + ( sfBreak - 0.5 ) * sfBreakGrain.z, 0.04, 1.0 );`,
       '#endif',
       needle,
     ].join('\n'));
