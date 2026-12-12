@@ -9112,6 +9112,8 @@ export function uniqueAdmissionUnits(subjects, options = {}) {
         addedProgram = true;
       }
     }
+    // Temporary shader twins borrow geometry, and retire before their first draw.
+    if (object.userData?.programSpecimenOnly === true) continue;
     // Instance, batch and skeleton buffers belong to the draw object.
     // Sharing a base geometry never admits another object's upload.
     const resource = object.isInstancedMesh || object.isBatchedMesh || object.isSkinnedMesh ? object : object.geometry;
@@ -9844,6 +9846,11 @@ export async function retryPendingExactTouch(touch, { renderer, isActive, timeou
   } finally { canvas?.removeEventListener?.('webglcontextlost', onLost); }
 }
 
+const READY_PROGRAM_ISSUE = Object.freeze({
+  status: 'fulfilled',
+  value: Object.freeze({ skipped: true, reason: 'programs-ready' }),
+});
+const HIDDEN_POOL_TOUCH = Object.freeze({ skipped: true, excluded: true, reason: 'hidden-ancestor' });
 const COVERED_PROGRAM_ISSUE = Object.freeze({
   status: 'fulfilled',
   value: Object.freeze({ skipped: true, reason: 'program-signature-covered' }),
@@ -10018,11 +10025,14 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   const issueKeyFor = typeof options.issueKeyFor === 'function' ? options.issueKeyFor : null;
   const seenIssueKeys = issueKeyFor ? new Set() : null;
   let issueDedupeSkips = 0;
+  const prepareLeaf = !strict && typeof options.prepareLeaf === 'function' ? options.prepareLeaf : null;
+  let readyLeaves = 0;
   let reportedIssueDedupeSkips = 0;
   const reportCoveredPrograms = () => {
-    if (!programWork || reportedIssueDedupeSkips === issueDedupeSkips) return;
-    const covered = issueDedupeSkips - reportedIssueDedupeSkips;
-    reportedIssueDedupeSkips = issueDedupeSkips;
+    const skipped = issueDedupeSkips + readyLeaves;
+    if (!programWork || reportedIssueDedupeSkips === skipped) return;
+    const covered = skipped - reportedIssueDedupeSkips;
+    reportedIssueDedupeSkips = skipped;
     queueMicrotask(() => {
       programsDone += covered;
       programWork.update(programsDone);
@@ -10052,9 +10062,15 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
           issueDedupeSkips += 1;
         } else {
           if (issueKey) seenIssueKeys.add(issueKey);
-          count++;
-          issueSettled.push(null);
-          leaves?.push(subject);
+          // Only cold leaves spend a compile slot. A ready leaf still owns its first draw.
+          if (grouped && prepareLeaf && !prepareLeaf(subject)) {
+            readyLeaves++;
+            issueSettled.push(READY_PROGRAM_ISSUE);
+          } else {
+            count++;
+            issueSettled.push(null);
+            leaves?.push(subject);
+          }
         }
         if (!grouped || count >= PACE_MAX_UNITS || index - firstSlot >= 63
             || !groupable(ordered[index + 1])) break;
@@ -10156,16 +10172,31 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   // Touches run next: restore any cpu-detached payloads a forced upload would read empty before
   // the first draw binds them. Issue order above stays exactly as it was.
   const reattachStarted = now();
-  await reattachDetachedAdmissionResources(ordered, options.renderer, yieldToMain, isActive);
   const results = [];
+  const touchMany = typeof options.touchMany === 'function' ? options.touchMany : null;
+  const touchBatchSize = Math.max(1, Math.floor(Number(options.touchBatchSize) || 1));
+  // The hidden roster needs programs and buffers, but cannot draw into the scene.
+  // Keep original receipt indices and never let strict first-picture callers omit a draw.
+  const compact = !strict && touchMany && touchBatchSize > 1 && typeof options.touchEligible === 'function';
+  const drawSlots = compact ? [] : null;
+  const draws = compact ? [] : ordered;
+  if (compact) {
+    for (let i = 0; i < issueSettled.length; i++) {
+      if (options.touchEligible(ordered[i])) {
+        drawSlots.push(i);
+        draws.push(ordered[i]);
+      } else {
+        results[i] = { compiled: issueSettled[i]?.value ?? null, touched: HIDDEN_POOL_TOUCH, touchError: null };
+      }
+    }
+  }
+  await reattachDetachedAdmissionResources(draws, options.renderer, yieldToMain, isActive);
   paceDebtMs = 0;
   paceDebtUnits = 0;
   const touchStarted = now();
   // Optional grouped touch: `touchMany(subjects)` draws a whole group in one render. Same subjects
   // in the same order, each drawn exactly as touchOne would draw it; what is shared is the
   // whole-scene hide/restore walk and the render call, which were most of a touch's cost.
-  const touchMany = typeof options.touchMany === 'function' ? options.touchMany : null;
-  const touchBatchSize = Math.max(1, Math.floor(Number(options.touchBatchSize) || 1));
   const touchFailures = [];
   const reportTouchResult = (touched, label) => {
     if (strict && exactTouchFailed(touched)) {
@@ -10181,11 +10212,11 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   // exists to remove. Every issued subject is drawn even over budget; subjects that were never
   // issued stay budget-gated, since their touch would pay a full blocking link under the shell.
   if (touchMany && touchBatchSize > 1) {
-    for (let index = 0; index < ordered.length; index += touchBatchSize) {
+    for (let index = 0; index < draws.length; index += touchBatchSize) {
       if (overBudget() && index >= issueSettled.length) break;
       // A batch must not straddle the issued boundary: an unissued subject pays a full
       // blocking link under the shell, which is exactly what the deadline exists to avoid.
-      const group = ordered.slice(index, Math.min(index + touchBatchSize, issueSettled.length));
+      const group = draws.slice(index, Math.min(index + touchBatchSize, issueSettled.length));
       if (!group.length) break;
       // A throwing touch reports per-row and keeps the rest of the cohort drawing — every
       // skipped issued subject would otherwise link inside the first presented scene pass.
@@ -10204,12 +10235,14 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
         if (strict) touchFailures.push(error);
       }
       for (let offset = 0; offset < group.length; offset++) {
-        results.push({ compiled: issueSettled[index + offset]?.value ?? null, touched, touchError });
+        const slot = compact ? drawSlots[index + offset] : index + offset;
+        results[slot] = { compiled: issueSettled[slot]?.value ?? null, touched, touchError };
       }
-      countTouched(results.length);
+      countTouched(index + group.length);
       if (!submitSerial && paceQueue) await paceQueue();
-      if (!touchAlreadyPaced && yieldToMain && index + touchBatchSize < ordered.length) await yieldToMain();
+      if (!touchAlreadyPaced && yieldToMain && index + touchBatchSize < draws.length) await yieldToMain();
     }
+    if (compact) countTouched(issueSettled.length);
   } else {
     for (let index = 0; index < ordered.length; index++) {
       if (overBudget() && index >= issueSettled.length) break;
@@ -10258,7 +10291,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
     subjects: ordered.length,
     issued: issueSettled.length,
     issueDedupeSkips,
-    touched: results.length,
+    touched: compact ? draws.length : results.length,
     materials: Number(units.materialCount) || (units.programSubjects || []).length,
     geometries: Number(units.geometryCount) || (units.geometrySubjects || []).length,
     timing: {

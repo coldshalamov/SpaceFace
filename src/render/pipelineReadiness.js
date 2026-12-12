@@ -2861,7 +2861,7 @@ export function scenePipelineReadinessBatchOpen() {
   return !!(pipelineReadinessBatch && pipelineReadinessBatch.accepting);
 }
 
-// Three returns materials, not the individual program variants it compiled. Capture
+// Stock Three returns only materials. For hosts without native variant collection, capture
 // assignments and cache hits during the synchronous compile, including the early-out
 // cache hit which does not assign currentProgram. Never retain or poll other cache entries.
 function compileWithProgramCapture(renderer, subject, camera, lightingScene, programs) {
@@ -3001,7 +3001,9 @@ function compilePipelinesOnce(renderer, subject, camera, lightingScene, options 
       // Canonicalization otherwise happens after some warm passes and renames the cache key for
       // the identical shader, so the live draw pays a second link for a program already resident.
       canonicalizeObjectSurfaceProgramKeys(subject);
-      materials = compileWithProgramCapture(renderer, subject, camera, lightingScene, programs);
+      materials = renderer.compile.collectsPrograms
+        ? renderer.compile(subject, camera, lightingScene, programs)
+        : compileWithProgramCapture(renderer, subject, camera, lightingScene, programs);
     } catch (error) {
       fail(error);
       return;
@@ -3018,7 +3020,7 @@ function compilePipelinesOnce(renderer, subject, camera, lightingScene, options 
       return;
     }
 
-    for (const material of materials) {
+    if (!renderer.compile.collectsPrograms) for (const material of materials) {
       const properties = renderer.properties.get(material);
       const program = properties && properties.currentProgram;
       if (program && typeof program.isReady === 'function') programs.add(program);

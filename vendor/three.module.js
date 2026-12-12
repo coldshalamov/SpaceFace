@@ -18334,23 +18334,30 @@ class WebGLRenderer {
 
 		}
 
-		function prepareMaterial( material, scene, object ) {
+		function prepareVariant( material, scene, object, programs ) {
+
+			const program = getProgram( material, scene, object );
+			if ( programs && program ) programs.add( program );
+
+		}
+
+		function prepareMaterial( material, scene, object, programs ) {
 
 			if ( material.transparent === true && material.side === DoubleSide && material.forceSinglePass === false ) {
 
 				material.side = BackSide;
 				material.needsUpdate = true;
-				getProgram( material, scene, object );
+				prepareVariant( material, scene, object, programs );
 
 				material.side = FrontSide;
 				material.needsUpdate = true;
-				getProgram( material, scene, object );
+				prepareVariant( material, scene, object, programs );
 
 				material.side = DoubleSide;
 
 			} else {
 
-				getProgram( material, scene, object );
+				prepareVariant( material, scene, object, programs );
 
 			}
 
@@ -18368,7 +18375,7 @@ class WebGLRenderer {
 		 * @param {?Scene} [targetScene=null] - The target scene.
 		 * @return {Set<Material>} The precompiled materials.
 		 */
-		this.compile = function ( scene, camera, targetScene = null ) {
+		this.compile = function ( scene, camera, targetScene = null, programs = null ) {
 
 			if ( targetScene === null ) targetScene = scene;
 			currentRenderState = renderStates.get( targetScene );
@@ -18432,14 +18439,14 @@ class WebGLRenderer {
 
 							const material2 = material[ i ];
 
-							prepareMaterial( material2, targetScene, object );
+							prepareMaterial( material2, targetScene, object, programs );
 							materials.add( material2 );
 
 						}
 
 					} else {
 
-						prepareMaterial( material, targetScene, object );
+						prepareMaterial( material, targetScene, object, programs );
 						materials.add( material );
 
 					}
@@ -18453,6 +18460,10 @@ class WebGLRenderer {
 			return materials;
 
 		};
+
+		// SpaceFace needs every selected variant, including cached back faces and
+		// mixed instance layouts sharing a material. A material has only one currentProgram.
+		this.compile.collectsPrograms = true;
 
 		// compileAsync
 

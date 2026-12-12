@@ -18413,17 +18413,21 @@ export const render = {
               // Same bounded, synchronous colour compile view as the first touch pass.
               // These are childless meshes. Stamp their own materials before checking
               // the program variant, and leave every parent and draw owner in place.
+              prepareLeaf: leaf => {
+                if (this._envMap) bindEnvironmentToStandardMaterials(leaf, this._envMap);
+                return needsColorLink(leaf);
+              },
               compileLeaves: state.mode === 'loading' && renderer.isWebGLRenderer === true
                 && typeof renderer.compile === 'function' && renderer.extensions?.get?.('KHR_parallel_shader_compile')
                 ? leaves => {
-                  const cold = leaves.filter(leaf => {
-                    if (this._envMap) bindEnvironmentToStandardMaterials(leaf, this._envMap);
-                    return needsColorLink(leaf);
-                  });
-                  if (!cold.length) return { skipped: true, reason: 'programs-ready' };
-                  const { subject } = openingColorCompileUnit(cold, 0, cold.length);
+                  const { subject } = openingColorCompileUnit(leaves, 0, leaves.length);
                   return whileRevealed(subject, () => this._compilePostRoute(route, subject, cam.obj, scene));
                 } : null,
+              touchEligible: subject => {
+                if (touchCanDraw(subject)) return true;
+                touchesSkippedHidden++;
+                return false;
+              },
               touchOne: (subject) => {
                 if (!touchCanDraw(subject)) {
                   touchesSkippedHidden += 1;
@@ -30591,6 +30595,7 @@ export const render = {
       }
     };
     if (options?.cohort && stillLive()) {
+      for (const mesh of specimens) mesh.userData.programSpecimenOnly = true;
       options.cohort.retain(release);
       options.cohort.leaves.push(...specimens);
       return;

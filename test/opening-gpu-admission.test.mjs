@@ -1283,6 +1283,37 @@ test('batched compile rejections across yieldToMain never surface as unhandled r
   }
 });
 
+test('hidden roster leaves keep shader coverage without splitting visible draws or claiming a first touch', async () => {
+  const meshes = Array.from({ length: 32 }, (_, i) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    mesh.name = String(i);
+    return mesh;
+  });
+  for (const strict of [false, true]) {
+    const compiled = [], touches = [];
+    const result = await admitOpeningUnitsAcrossSlices({
+      units: { programSubjects: meshes }, strict,
+      beginReadinessBatch: () => ({ drain: () => ({ programs: 0 }), close() {} }),
+      prepareLeaf: mesh => Number(mesh.name) % 4 === 0,
+      compileLeaves: group => { compiled.push(group); return { linked: true }; },
+      touchEligible: mesh => Number(mesh.name) % 5 === 0,
+      touchBatchSize: 8,
+      touchMany: group => { touches.push(group); return { skipped: false }; },
+    });
+    assert.deepEqual(compiled.flat(), strict ? meshes : meshes.filter((_, i) => i % 4 === 0));
+    assert.equal(compiled.length, strict ? 4 : 1);
+    assert.deepEqual(touches.flat(), strict ? meshes : meshes.filter((_, i) => i % 5 === 0));
+    assert.equal(touches.length, strict ? 4 : 1);
+    assert.equal(result.incomplete, false);
+    assert.equal(result.touched, strict ? 32 : 7);
+    assert.equal(result.results.length, meshes.length);
+    assert.equal(result.results[4].compiled.linked, true);
+    assert.equal(result.results[4].touched.skipped, !strict);
+    assert.equal(result.results[5].touched.skipped, false);
+    assert.equal(result.results[5].compiled.reason, strict ? undefined : 'programs-ready');
+  }
+});
+
 test('opening colour groups share a compile walk without combining geometry touches or light owners', async () => {
   const scene = new THREE.Scene();
   const meshes = Array.from({ length: 23 }, (_, i) => {
