@@ -1865,6 +1865,7 @@ export const traffic = {
     this._ensureState();
     this._captainMemory = installCaptainMemory(this);
     this._coldburnRey = installColdburnRey(this);
+    this._escortFrame = null;
     this._wellDragRegroup = new Map();
     this._wellDragSeen = new Set();
     this._trafficRadioNextAt = Object.create(null);
@@ -2172,6 +2173,7 @@ export const traffic = {
   },
 
   _onSectorExit(p) {
+    this._escortFrame = null;
     captureCeresWorkfleetHardware(this);clearCeresWorkfleetControls(this.state);
     if (p && (p.continuous || p.noTeleport)) {
       this._pruneDead();
@@ -4594,6 +4596,8 @@ export const traffic = {
     const trafficUrgent = this._trafficTokenUrgent || (this._trafficTokenUrgent = []);
     const trafficRest = this._trafficTokenRest || (this._trafficTokenRest = []);
     const activeTrafficIds = this._activeTrafficIdsScratch || (this._activeTrafficIdsScratch = new Set());
+    const wards = this._escortFrame;
+    if (wards) { wards.count = wards.step = 0; wards.hasEscort = false; }
     trafficUrgent.length = trafficRest.length = 0;
     activeTrafficIds.clear();
     // Keep activity order first, followed by legacy records in reverse roster
@@ -4614,6 +4618,7 @@ export const traffic = {
         continue;
       }
       recordIndex.set(rec.id, i);
+      if (wards) this._noteEscortWard(wards, e, rec.role);
       if (rec.worldSiteRoute) anyWorldSiteRoute = true;
       // Legacy/fixture traffic records may predate data.trafficRole. Preserve their exact/near
       // behavior without re-admitting remote passive records to the owner loop.
@@ -4621,6 +4626,14 @@ export const traffic = {
         queueTrafficPilot(e, inCeres, trafficUrgent, trafficRest);
         activeTrafficIds.add(e.id);
       }
+    }
+    if (wards) {
+      if (!wards.hasEscort) this._escortFrame = null;
+      if (wards.rows.length !== wards.count) {
+        wards.rows.length = wards.count;
+        wards.revision++;
+      }
+      wards.motion += wards.step;
     }
     // One entity walk per tick serves every world-site route: resolving each routed freighter's
     // site through a full entity scan was O(routedFreighters × entities) at 60 Hz. The index is
@@ -4756,7 +4769,7 @@ export const traffic = {
       if (rec.role === 'rescue') { if (this._stepRescue(e, rec, stations, state, dt)) { this._syncTrafficRecordToData(e, rec); continue; } } // rescue craft responding to distress/survivor
       if (!scheduled && !stationTraffic && !shouldAmbientHaulerPlan(state.tick, e, trafficPlanOpts)) continue;
       if (role.seeks === 'asteroid') { this._stepMiner(e, rec, stations, state); this._syncTrafficRecordToData(e, rec); continue; } // miner
-      if (role.escorts) { this._stepEscort(e, rec, list, state); this._syncTrafficRecordToData(e, rec); continue; }       // convoy escort
+      if (role.escorts) { this._stepEscort(e, list, state); this._syncTrafficRecordToData(e, rec); continue; }       // convoy escort
       if (rec.role === 'tug') { if (this._stepTug(e, rec, stations, state, dt)) { this._syncTrafficRecordToData(e, rec); continue; } } // tug assisting disabled ship
 
       // resolve current target (it may have despawned)

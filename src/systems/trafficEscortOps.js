@@ -10,8 +10,58 @@ import { hash32 } from '../core/rng.js';
 import { CERES_ACTIVITY_CAST, CERES_ACTIVITY_CAST_BY_SLOT_ID, CERES_AMBUSH_HAULER_SLOT_ID, CERES_HANDOFF_ARRIVE_GAIN, CERES_HANDOFF_ARRIVE_HYSTERESIS_WU_S, CERES_JOB_ACTION_LEDGER_CAP, CERES_JOB_ACTION_RECEIPT_EVENT, CERES_JOB_ACTION_RECEIPT_SCHEMA, CERES_MINER_HAULER_HANDOFF_RANGE_WU, CERES_MINER_HAULER_HANDOFF_SCHEMA, CERES_ORE_BARGE_UNLOAD_ACTION, CERES_PRIMARY_ACTION_BY_JOB_KIND, CERES_REFINERY_HAULER_CAPACITY_U, CERES_REFINERY_HAULER_SLOT_ID, CERES_SEAM_MINER_SLOT_ID, CERES_TENDER_SERVICE_CLEARANCE_WU, CERES_TENDER_SERVICE_DRIVE_ARMOR_FLAT, CERES_TENDER_SERVICE_DRIVE_ION_MULTIPLIER, CERES_TENDER_SERVICE_HOLD_S, CERES_TENDER_SERVICE_INCIDENT_SCHEMA, CERES_TENDER_SERVICE_REPAIR_AMOUNT, CERES_TENDER_SERVICE_STANDOFF_WU, CERES_TENDER_SERVICE_TERMINAL_STATES, CERES_TENDER_SLOT_ID, DOCK_RANGE, WELL_DRAG_HOLD_RADIUS_WU, entityWithWorldRecord, hasExactCeresSectorAuthority, liveEntity, sameJSONValue, setIntent, terminalWorldRecord, validCausalManifest } from './traffic.js';
 
 export const trafficEscortOps = {
+  // Fold the original, ordered ward candidates into the traffic roster
+  // walk. The largest move bounds how much any ward could have closed
+  // since the previous sample, including a change of frame origin.
+  _noteEscortWard(frame, e, role) {
+    if (role === 'escort') { frame.hasEscort = true; return; }
+    if (role === 'patrol' || role === 'pirate') return;
+    const i = frame.count++;
+    const row = frame.rows[i] ||= {};
+    if (row.body !== e || row.generation !== e.occupantGeneration) {
+      frame.revision++;
+      row.body = e;
+      row.generation = e.occupantGeneration;
+    } else {
+      frame.step = Math.max(frame.step, Math.abs(row.x - e.pos.x) + Math.abs(row.z - e.pos.z));
+    }
+    row.x = e.pos.x;
+    row.z = e.pos.z;
+  },
+
+  _escortWard(e, frame, state) {
+    let fix = frame.fixes.get(e);
+    if (!fix) {
+      fix = {};
+      frame.fixes.set(e, fix);
+    }
+    // A different hull cannot take first place until the two distances
+    // together could have closed the lead. Exact ties always re-evaluate.
+    if (fix.revision === frame.revision && fix.generation === e.occupantGeneration
+      && fix.ward?.alive && state.entities.get(fix.ward.id) === fix.ward
+      && 2 * (frame.motion - fix.motion + Math.abs(e.pos.x - fix.x)
+        + Math.abs(e.pos.z - fix.z)) < fix.lead) return fix.ward;
+    let ward = null, first = Infinity, second = Infinity;
+    // Roster pruning runs backwards. Restore the old first-on-tie order.
+    for (let i = frame.count - 1; i >= 0; --i) {
+      const w = frame.rows[i].body;
+      if (!w.alive) continue;
+      const d = Math.hypot(w.pos.x - e.pos.x, w.pos.z - e.pos.z);
+      if (d < first) { second = first; first = d; ward = w; }
+      else if (d < second) second = d;
+    }
+    fix.ward = ward;
+    fix.lead = second - first;
+    fix.motion = frame.motion;
+    fix.revision = frame.revision;
+    fix.generation = e.occupantGeneration;
+    fix.x = e.pos.x;
+    fix.z = e.pos.z;
+    return ward;
+  },
+
   // Escorts convoy with the nearest civilian freighter — they shadow it, distinct from patrols.
-  _stepEscort(e, rec, list, state) {
+  _stepEscort(e, list, state) {
     // C5 pile-up: a well-dragged hauler's escorts boost onto it and hold there for a bounded window.
     const regroup = this._wellDragRegroup && this._wellDragRegroup.get(e.id);
     if (regroup) {
@@ -27,14 +77,16 @@ export const trafficEscortOps = {
       this._wellDragRegroup.delete(e.id);
       if (e.data && e.data.intent) e.data.intent.brake = false;
     }
-    let ward = null, wd = Infinity;
-    for (const r of list) {
-      if (r.role === 'escort' || r.role === 'patrol' || r.role === 'pirate') continue;
-      const w = state.entities.get(r.id);
-      if (!w || !w.alive) continue;
-      const d = Math.hypot(w.pos.x - e.pos.x, w.pos.z - e.pos.z);
-      if (d < wd) { wd = d; ward = w; }
+    // No escort, no extra pose reads. The first escort seeds the view once.
+    let frame = this._escortFrame;
+    if (!frame) {
+      frame = this._escortFrame = { rows: [], fixes: new WeakMap(), revision: 0, motion: 0, count: 0 };
+      for (let i = list.length - 1; i >= 0; --i) {
+        const candidate = state.entities.get(list[i].id);
+        if (candidate?.alive) this._noteEscortWard(frame, candidate, list[i].role);
+      }
     }
+    const ward = this._escortWard(e, frame, state);
     if (!ward) { setIntent(e, 0, 0, false, false, null, e.rot); return; }
     // hold station ~80 units behind the ward
     const back = ward.rot || 0;

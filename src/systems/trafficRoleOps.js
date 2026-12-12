@@ -82,11 +82,12 @@ export function applyRearApproachYield(entity, approacher, intent, options = {})
   if (!ordinaryTrafficYieldCandidate(entity, options.allowUnstamped === true)) return false;
   if (approacher.isPlayer !== true && approacher.team !== entity.team) return false;
 
+  const dx = trafficFinite(approacher.pos.x) - trafficFinite(entity.pos.x);
+  const dz = trafficFinite(approacher.pos.z) - trafficFinite(entity.pos.z);
+  if (Math.abs(dx) > REAR_APPROACH_YIELD_LOOKAHEAD_WU || Math.abs(dz) > REAR_APPROACH_YIELD_LOOKAHEAD_WU) return false;
   const rot = trafficFinite(entity.rot, 0);
   const fx = Math.cos(rot), fz = Math.sin(rot);
   const rx = -fz, rz = fx;
-  const dx = trafficFinite(approacher.pos.x) - trafficFinite(entity.pos.x);
-  const dz = trafficFinite(approacher.pos.z) - trafficFinite(entity.pos.z);
   const ahead = dx * fx + dz * fz;
   const lateral = dx * rx + dz * rz;
   const distance = Math.hypot(dx, dz);
@@ -145,6 +146,7 @@ export const trafficRoleOps = {
 
   _clearCivilianViolenceMemory() {
     this._ensureCivilianViolenceRing();
+    this._lastCivilianAlarmAt = -Infinity;
     for (let i = 0; i < this._violenceRing.length; i++) {
       const slot = this._violenceRing[i];
       slot.x = 0;
@@ -172,6 +174,7 @@ export const trafficRoleOps = {
     slot.x = x;
     slot.z = z;
     slot.t = Number.isFinite(t) ? t : 0;
+    this._lastCivilianAlarmAt = Math.max(this._lastCivilianAlarmAt ?? -Infinity, slot.t);
     slot.attackerId = attackerId == null ? null : attackerId;
     slot.victimId = victimId == null ? null : victimId;
     this._violenceWrite = (this._violenceWrite + 1) % CIVILIAN_VIOLENCE_RING_CAP;
@@ -672,13 +675,17 @@ export const trafficRoleOps = {
    * Returns true only when this owner wrote ambient intent for the tick.
    */
   _reactCivilianViolence(e, rec, stations, state) {
+    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+    // An empty or expired ring cannot change a quiet pilot's route. A
+    // previous alarm still gets one last turn to release its job or brake.
+    if (now - (this._lastCivilianAlarmAt ?? -Infinity) > CIVILIAN_ALARM_TTL_S
+        && !rec?.violenceAlarmed && !e.data?.violenceAlarmed) return false;
     const roleName = (rec && rec.role) || (e.data && (e.data.trafficRole || e.data.jobKind || e.data.role)) || '';
     const doesFlee = CIVILIAN_ALARM_FLEE_ROLES.has(roleName);
     const doesHold = CIVILIAN_ALARM_HOLD_ROLES.has(roleName);
     if (!doesFlee && !doesHold) return false;
     if (isSurvivalCohort(e)) return false;
 
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const sectorId = state.world && state.world.currentSectorId;
     let hit = this._nearbyViolence(e, now);
     if (roleName === 'tourist' && e.pos && pointInHeliosMemorial(sectorId, e.pos.x, e.pos.z)) {
