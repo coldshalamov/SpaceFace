@@ -1,3 +1,17 @@
+const WAKE_BEARINGS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
+
+// A single compass bearing at the warm lip, never a target handle or a tracking mark.
+export function readCryoWake(previousZone, currentZone, observerPos, crossingPos) {
+  const freezing = previousZone === 'insulated' && currentZone === 'cold';
+  const thawing = previousZone === 'cold' && currentZone === 'insulated';
+  if (!freezing && !thawing) return null;
+  const dx = crossingPos?.x - observerPos?.x;
+  const dz = crossingPos?.z - observerPos?.z;
+  if (!Number.isFinite(dx) || !Number.isFinite(dz) || !(dx || dz)) return null;
+  const sector = Math.round(Math.atan2(dz, dx) * 4 / Math.PI) & 7;
+  return (freezing ? 'Frost wake · ' : 'Steam wake · ') + WAKE_BEARINGS[sector];
+}
+
 // Read the portable weather's real state. Presentation only: never owns charge, pose or damage.
 // One of each explanation per prop per installed room prevents dock-edge chatter. The announcer
 // (swarmJuice) owns the short public words; the `text` here is the long-form explanation for

@@ -71,7 +71,7 @@ import { terrainCrumpleDamage, playerTerrainCrumpleDamage, playerTerrainBounceSp
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { deliverContinuousImpulseInto } from '../combat/physicalEffects.js';
 import { CRYO_LOCK_DURATION_TICKS, CRYO_LOCK_STATUS_ID } from '../combat/cryoLock.js';
-import { BURNING_STATUS_ID } from '../combat/thermalShock.js';
+import { BURNING_STATUS_ID, resolveThermalShock } from '../combat/thermalShock.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
 import {
@@ -1619,9 +1619,7 @@ export const survivalArena = {
       }));
       this._swarmEvents.setInstalledFields(this._installedFields);
     }
-    // A01-02 — the freight lane is the Foundry's own machinery, not a wave law: it arms on
-    // every helios_core install regardless of phase (idle rooms included) and self-clears on
-    // any other arenaId — and holds its own debut: no traffic before FREIGHT_DEBUT_WAVE.
+    // The director selects Foundry traffic, Exchange traffic or the Cryo delivery.
     // In the hall it runs through its own portals, tunnel to tunnel.
     if (this._freight) {
       this._freight.arm({
@@ -1939,6 +1937,34 @@ export const survivalArena = {
     this._emit('swarm:cryoWeather', { cue: cue.id, role, wave: this._wave });
   },
 
+  cryoRoomForWave(wave) {
+    return this._wave === wave && this._cryoRoom?.active ? this._cryoRoom : null;
+  },
+
+  // A released container can supply the cold half of one real impact. Use
+  // the same immune gate, exposure latch, proc cost and response as the plume.
+  deliverCryoParcel(target, parcel, lock) {
+    const room = this.cryoRoomForWave(12);
+    const state = this.state;
+    if (!room || !target?.pos || !parcel?.pos || !lock || lock.expiresTick <= state.tick
+      || lock.statusId !== CRYO_LOCK_STATUS_ID || this._cryoShocked.has(target.id)
+      || (target.type !== 'ship' && target.type !== 'drone')) return false;
+    const friendly = target.id === state.playerId || target.isPlayer === true
+      || !isHostileToPlayer(target, state.entities.get(state.playerId)?.team ?? 0, state);
+    const zone = cryoZoneAt(room, target.pos, friendly);
+    const burning = state.combat?.entities?.[target.id]?.statuses?.[BURNING_STATUS_ID];
+    if (zone !== 'hot' && zone !== 'shock' && !(burning?.expiresTick > state.tick)) return false;
+    const kernel = getCombatKernel(this.ctx);
+    const runtime = ensureCombatant(state, target, kernel.catalog);
+    if (!runtime || runtime.immunityTags?.includes('thermal_immune')) return false;
+    const shock = resolveThermalShock({
+      ...bodySnapshot(target), statuses: [lock.statusId, BURNING_STATUS_ID],
+    }, { lineage: createCryoRoomLineage(state.tick), sourcePos: parcel.pos });
+    if (!shock?.ok) return false;
+    this._spendCryoShock(target, runtime, kernel, shock, state.tick);
+    return true;
+  },
+
   _tickCryo(state) {
     const room = this._cryoRoom;
     const ctx = this.ctx;
@@ -2020,31 +2046,27 @@ export const survivalArena = {
       if (alreadyShockedThisExposure || !hasCanonicalCryo || !hotSidePresent
         || !result.shock || !result.shock.ok) continue;
 
-      // Status ownership remains in the combat kernel. Cryo is spent by the reaction; any burn
-      // the body carried is already extinguished by the D4 rule, so there is no remainder to
-      // rebuild. A body still inside the overlap stays cold-locked until it leaves.
-      kernel.statuses.clear(entity, runtime, CRYO_LOCK_STATUS_ID, 'thermal_shock');
-      kernel.statuses.clear(entity, runtime, BURNING_STATUS_ID, 'thermal_shock');
+      this._spendCryoShock(entity, runtime, kernel, result.shock, tick);
+    }
+  },
 
-      const bodySpec = resolvePhysicsBodySpec(entity);
-      const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass : 1;
-      const impulse = result.shock.impulse;
-      const shoved = impulse && queuePhysicsImpulse(entity, { x: impulse.x * mass, y: 0, z: impulse.z * mass }, {
-        tick,
-        kind: 'cryo_thermal_shock',
-        actorId: CRYO_ARENA_ID,
-      });
-      const subsystemPulse = result.shock.subsystemPulse;
-      if (subsystemPulse) {
-        kernel.pulseSubsystem(entity.id, subsystemPulse.id, subsystemPulse.pulse, {
-          attackerId: CRYO_ARENA_ID,
-        });
-      }
-      if (this._cryoShocked) this._cryoShocked.add(entity.id);
-      if (shoved) {
-        this._emit('swarm:cryoWeather', { cue: 'thermal_shock', wave: this._wave, entityId: entity.id,
-          position: { x: entity.pos.x, z: entity.pos.z }, radius: entity.radius, direction: impulse });
-      }
+  _spendCryoShock(entity, runtime, kernel, shock, tick) {
+    kernel.statuses.clear(entity, runtime, CRYO_LOCK_STATUS_ID, 'thermal_shock');
+    kernel.statuses.clear(entity, runtime, BURNING_STATUS_ID, 'thermal_shock');
+    const bodySpec = resolvePhysicsBodySpec(entity);
+    const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass : 1;
+    const impulse = shock.impulse;
+    const shoved = impulse && queuePhysicsImpulse(entity, { x: impulse.x * mass, y: 0, z: impulse.z * mass }, {
+      tick, kind: 'cryo_thermal_shock', actorId: CRYO_ARENA_ID,
+    });
+    const subsystemPulse = shock.subsystemPulse;
+    if (subsystemPulse) {
+      kernel.pulseSubsystem(entity.id, subsystemPulse.id, subsystemPulse.pulse, { attackerId: CRYO_ARENA_ID });
+    }
+    if (this._cryoShocked) this._cryoShocked.add(entity.id);
+    if (shoved) {
+      this._emit('swarm:cryoWeather', { cue: 'thermal_shock', wave: this._wave, entityId: entity.id,
+        position: { x: entity.pos.x, z: entity.pos.z }, radius: entity.radius, direction: impulse });
     }
   },
 

@@ -35,6 +35,7 @@ import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/im
 import { SWARM_FEEL_PROFILE } from '../data/swarmFeelProfile.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_FIGHT_RADIUS } from './swarmArena.js';
+import { CRYO_ARENA_ID, cryoDeliveryLane } from './cryoDriftArena.js';
 
 // ---- authored constants (packet A01-02 / Lane 2) ----------------------------
 
@@ -150,10 +151,11 @@ export function createFreightLaneDirector(ctx) {
   function arm({ arenaId = null, at = null, halfLength = null, installedAt = null, wave = 0, seed = 1 } = {}) {
     teardown('rearm');
     // Foundry traffic debuts in round four; Tethys runs from round one.
-    if (arenaId !== 'tethys_hub' && (arenaId !== FOUNDRY_ARENA_ID || wave < FREIGHT_DEBUT_WAVE)) return;
-    const lane = planFreightLane({ at, halfLength });
+    const cryoDelivery = arenaId === CRYO_ARENA_ID && wave === 12 && ctx.state?.run?.ruleset === SWARM_RULESET;
+    if (!cryoDelivery && arenaId !== 'tethys_hub' && (arenaId !== FOUNDRY_ARENA_ID || wave < FREIGHT_DEBUT_WAVE)) return;
+    const lane = planFreightLane(cryoDelivery ? cryoDeliveryLane(at) : { at, halfLength });
     const t0 = Number.isFinite(installedAt) ? installedAt : simTimeOf(ctx.state);
-    const firstDeparture = arenaId === 'tethys_hub' ? TETHYS_FIRST_DEPART_S : FREIGHT_FIRST_DEPART_S;
+    const firstDeparture = arenaId === 'tethys_hub' || cryoDelivery ? TETHYS_FIRST_DEPART_S : FREIGHT_FIRST_DEPART_S;
     armed = {
       lane,
       arenaId,
@@ -209,7 +211,8 @@ export function createFreightLaneDirector(ctx) {
           packagedPropFile: 'places/place_cargo_pod_standard.glb',
           packagedPropSlot: 'place',
           packagedPropRadius: FREIGHT_CONTAINER_RADIUS,
-          name: armed.arenaId === 'tethys_hub' ? 'EXCHANGE FREIGHT' : 'FOUNDRY FREIGHT',
+          name: armed.arenaId === CRYO_ARENA_ID ? 'CRYO FREIGHT'
+            : armed.arenaId === 'tethys_hub' ? 'EXCHANGE FREIGHT' : 'FOUNDRY FREIGHT',
         },
       });
       if (e) members.push(e);
@@ -219,6 +222,7 @@ export function createFreightLaneDirector(ctx) {
     strings.push(rec);
     emit('freight:departed', {
       stringId: id, wave: armed.wave, t: simTimeOf(state), count: members.length,
+      ...(armed.arenaId === CRYO_ARENA_ID ? { emptyLead: 2 } : {}),
       x0: lane.x0, z0: lane.z0, x1: lane.x1, z1: lane.z1, dir: rec.dir,
       // Rider seats: which bodies the string is carrying, with their entry kinematics —
       // the wave owner reads this to drop Delivery bodies onto the moving boxes.
@@ -404,6 +408,7 @@ export function createFreightLaneDirector(ctx) {
     for (const e of entities) {
       if (!e || e === member || e.alive === false || !e.pos) continue;
       if (e.data && e.data.freightString != null && e.data.freightString === rec.id) continue;
+      if (armed.arenaId === CRYO_ARENA_ID && e.data?.swarmFreightRider) continue;
       const er = Math.max(2, finite(e.radius, finite(e.physicsBody && e.physicsBody.radius, 4)));
       const rr = reach + er;
       const dx = finite(e.pos.x) - mx;
@@ -491,7 +496,7 @@ export function createFreightLaneDirector(ctx) {
       emit('alert', {
         key: `freight:${warnEmit.stringId}`,
         sev: 'warn',
-        text: 'FREIGHT INBOUND — CLEAR THE LANE',
+        text: armed.arenaId === CRYO_ARENA_ID ? 'Cut in the ice · throw at burning ships' : 'FREIGHT INBOUND — CLEAR THE LANE',
         ttl: FREIGHT_WARN_LEAD_S + 1,
       });
       emit('audio:cue', { id: FREIGHT_HORN, position: { x: lane.x0, z: lane.z0 }, gain: 0.9 });

@@ -38,6 +38,10 @@ import { getCombatKernel } from '../combat/kernel.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { SWARM_DROP_DEFS } from '../data/swarmDrops.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
+import { carriedCryoLock } from '../combat/cryoLock.js';
+import { CRYO_ARENA_ID, cryoScoutCrossing, cryoZoneAt } from './cryoDriftArena.js';
+import { readCryoWake } from './cryoWeatherRead.js';
+import { engageEntityCloak, cloakHidesEntityFrom } from './cloak.js';
 
 function finite(v, fallback = 0) {
   return Number.isFinite(v) ? v : fallback;
@@ -80,6 +84,12 @@ function simTime(state) {
 function createDeliveryModule(host, { keepRiding = false } = {}) {
   const riders = new Map(); // riderId → { memberId, released, stillTicks }
   let lane = null; // { x0, z0, x1, z1, dir }
+  const arena = !keepRiding && host.state.run?.arenaId === CRYO_ARENA_ID
+    ? host.ctx.registry?.get?.('survivalArena') : null;
+  // References stay in this wave's twist. A released box is not a portable
+  // weather source, and a recycled id must never inherit a delivery.
+  const freight = new Map();
+  const chilled = new Map();
 
   function release(riderId, rec, reason) {
     if (!rec || rec.released) return;
@@ -103,6 +113,38 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
   }
 
   return {
+    onFreightDeparted(payload) {
+      if (!arena || payload?.wave !== host.wave) return;
+      for (const seat of payload.members || []) {
+        const member = entityAt(host.state, seat.id);
+        if (member?.data?.freightString === payload.stringId) freight.set(member.id, member);
+      }
+    },
+    onFreightClear() {
+      freight.clear();
+    },
+    onFreightReleased(payload) {
+      const member = freight.get(payload?.entityId);
+      if (!member) return;
+      freight.delete(member.id);
+      if (entityAt(host.state, member.id) !== member || !member.data.freightReleased) return;
+      const room = arena.cryoRoomForWave(host.wave);
+      if (!room || cryoZoneAt(room, member.pos) !== 'cold') return;
+      chilled.set(member.id, { member, lock: carriedCryoLock(host.state.tick) });
+      host.bus.emit('swarm:announce', { kind: 'cryo', text: 'Cold cargo · hit a burning ship', count: 1 });
+    },
+    onPhysicsImpact(impact) {
+      if (!chilled.size || !impact || impact.tick !== host.state.tick) return;
+      const a = chilled.has(impact.aId);
+      const parcel = chilled.get(a ? impact.aId : impact.bId);
+      if (!parcel) return;
+      const { member, lock } = parcel;
+      const target = entityAt(host.state, a ? impact.bId : impact.aId);
+      if (!target || entityAt(host.state, member.id) !== member
+        || occupantGenerationOf(member) !== (a ? impact.aGeneration : impact.bGeneration)
+        || occupantGenerationOf(target) !== (a ? impact.bGeneration : impact.aGeneration)) return;
+      if (arena.deliverCryoParcel(target, member, lock)) chilled.delete(member.id);
+    },
     onSwarmFreightRiders(payload) {
       if (!payload || payload.wave !== host.wave) return;
       lane = payload.lane && typeof payload.lane === 'object' ? { ...payload.lane } : null;
@@ -118,6 +160,11 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
       }
     },
     update() {
+      if (chilled.size) {
+        for (const [id, parcel] of chilled) {
+          if (parcel.lock.expiresTick <= host.state.tick || entityAt(host.state, id) !== parcel.member) chilled.delete(id);
+        }
+      }
       if (!lane) return;
       const dir = lane.dir === -1 ? -1 : 1;
       const midX = (finite(lane.x0) + finite(lane.x1)) / 2;
@@ -168,6 +215,8 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
         if (rider && rider.data) rider.data.swarmFreightRider = null;
       }
       riders.clear();
+      freight.clear();
+      chilled.clear();
       lane = null;
     },
   };
@@ -181,11 +230,76 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
  * which is the whole tell ("your own lamps and the lane lights are all you have").
  */
 function createLightsOutModule(host) {
+  const arena = host.state.run?.arenaId === CRYO_ARENA_ID ? host.ctx.registry?.get?.('survivalArena') : null;
+  const scouts = new Map();
+  let lastWake = -Infinity;
+  function resume(e, rec) {
+    if (e.data?.ai?.activity?.reason === 'cryo_wreck_pass') {
+      setEntityDoctrine(e, { activity: rec.activity, roe: rec.roe });
+    }
+  }
   return {
     activate() {
       host._arenaLights(SWARM_LIGHTS_OUT_INTENSITY, SWARM_LIGHTS_OUT_RAMP_S, 'swarm_lights_out');
     },
+    onEntitySpawned(payload) {
+      if (!arena) return;
+      const e = payload?.entity;
+      if (e?.data?.runCohort !== 'survival' || e.data.lootTableId !== 'quiet_ghost' || !e.pos) return;
+      if (scouts.get(e.id)?.e === e) return;
+      const room = arena.cryoRoomForWave(host.wave);
+      const anchor = cryoScoutCrossing(room, e.pos);
+      if (!anchor) return;
+      const ai = e.data.ai;
+      const ownCloak = !e.data.cloak?.active;
+      const cloak = ownCloak ? engageEntityCloak(e, 240, simTimeOf(host.state)) : e.data.cloak;
+      scouts.set(e.id, {
+        ownCloak, crossing: true,
+        e, cloak, zone: cryoZoneAt(room, e.pos), until: host.state.tick + 9 * 60,
+        activity: ai?.activity ?? { kind: 'attack_run', reason: 'survival_pursuit', targetId: host.state.playerId },
+        roe: ai?.roe ?? 'weapons_free',
+      });
+      setEntityDoctrine(e, {
+        activity: { kind: 'transit', anchor, reason: 'cryo_wreck_pass', preferredRange: 24 },
+        roe: 'hold_fire',
+      });
+    },
+    update() {
+      if (!scouts.size) return;
+      const room = arena.cryoRoomForWave(host.wave);
+      const player = entityAt(host.state, host.state.playerId);
+      for (const [id, rec] of scouts) {
+        const e = entityAt(host.state, id);
+        if (e !== rec.e) { scouts.delete(id); continue; }
+        if (e.data.cloak !== rec.cloak || !rec.cloak.active) {
+          if (rec.crossing) resume(e, rec);
+          scouts.delete(id);
+          continue;
+        }
+        if (!rec.crossing) continue;
+        if (room && host.state.tick < rec.until) {
+          const zone = cryoZoneAt(room, e.pos);
+          const wake = readCryoWake(rec.zone, zone, player?.pos, e.pos);
+          rec.zone = zone;
+          if (!wake) continue;
+          // Wingmates can cross together. The tell is one fading compass
+          // call, never a target id, exact fix or reveal timer.
+          if (host.state.tick - lastWake >= 45 && cloakHidesEntityFrom(host.state, player, e)) {
+            host.bus.emit('swarm:announce', { kind: 'cryo', text: wake, count: 1 });
+            lastWake = host.state.tick;
+          }
+        }
+        resume(e, rec);
+        rec.crossing = false;
+      }
+    },
     teardown() {
+      for (const [id, rec] of scouts) {
+        if (entityAt(host.state, id) !== rec.e) continue;
+        if (rec.crossing) resume(rec.e, rec);
+        if (rec.ownCloak && rec.e.data.cloak === rec.cloak) rec.cloak.active = false;
+      }
+      scouts.clear();
       host._arenaLights(1, SWARM_LIGHTS_OUT_RAMP_S, 'swarm_lights_restore');
     },
   };

@@ -32,6 +32,39 @@ import { SURVIVAL_ARENA_PHASES } from '../data/survivalWaves.js';
 
 export const CRYO_ARENA_ID = 'cryo_drift';
 
+// The head and tail begin on the liner's clear warm lip. The eastbound line
+// crosses the west channel, then skims the hot plume short of the reactor hull.
+export function cryoDeliveryLane(at) {
+  const x0 = CRYO_ISLANDS.liner.x - 120;
+  const x1 = CRYO_ISLANDS.reactor.x - 240;
+  return {
+    at: { x: finite(at?.x) + (x0 + x1) / 2, z: finite(at?.z) + CRYO_PLUME.from.z - 45 },
+    halfLength: (x1 - x0) / 2,
+  };
+}
+
+/** Cross the nearest warm lip, then resume hunting. Aim short of the solid
+ * wreck inside the warm region. A scout already in shelter stalks outwards. */
+export function cryoScoutCrossing(room, pos) {
+  if (!room?.islands || !pos) return null;
+  let best = Infinity;
+  let destination = null;
+  for (const wreck of Object.values(room.islands)) {
+    const dx = pos.x - wreck.x;
+    const dz = pos.z - wreck.z;
+    const distance = Math.hypot(dx, dz);
+    const margin = distance - wreck.warmRadius;
+    if (Math.abs(margin) >= best) continue;
+    best = Math.abs(margin);
+    const radius = wreck.warmRadius + (margin <= 0 ? 140 : -100);
+    destination = {
+      x: wreck.x + (distance ? dx / distance : 1) * radius,
+      z: wreck.z + (distance ? dz / distance : 0) * radius,
+    };
+  }
+  return destination;
+}
+
 /** Wave-10 boss is a role over the existing dreadnought hull, not a new model. */
 export const CRYO_BOSS_ROLE = Object.freeze({
   id: 'manifold_warden',

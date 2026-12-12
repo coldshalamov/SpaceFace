@@ -1484,7 +1484,8 @@ export const survivalWave = {
     const seed = run && Number.isInteger(run.seed) ? run.seed : 1;
     const level = swarmLevel(this._wave);
     const ownerId = waveOwnerId(this._wave);
-    let seat = 0;
+    // Cryo sends two unoccupied parcels across the thermal boundary ahead of the escort.
+    let seat = Number.isInteger(payload.emptyLead) ? Math.max(0, Math.min(seats.length, payload.emptyLead)) : 0;
     const riders = [];
     const kept = [];
     for (const item of queue) {

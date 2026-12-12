@@ -40,6 +40,12 @@ export function applyCryoLock(body, stacks = 1) {
   };
 }
 
+// Cargo has no helm or combat book. Carry one ordinary lock for its normal
+// lifetime, without creating a following field or writing the body's velocity.
+export function carriedCryoLock(tick) {
+  return { statusId: CRYO_LOCK_STATUS_ID, stacks: 1, expiresTick: tick + CRYO_LOCK_DURATION_TICKS };
+}
+
 /**
  * Advance a locked body. The lock itself does not damp velocity. Only scaled control input
  * may change speed, and with zero input the velocity is bit-identical.

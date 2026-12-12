@@ -39,7 +39,7 @@ export const SWARM_RIDER_STILL_TICKS = 30;
 export const SWARM_RIDER_CARRY_EXIT_SCALE = 1.3;
 
 export const SWARM_TWIST_BY_ID = Object.freeze({
-  delivery: Object.freeze({ id: 'delivery', name: 'Delivery', get arenas() { return [FOUNDRY_ARENA_ID]; } }),
+  delivery: Object.freeze({ id: 'delivery', name: 'Delivery', get arenas() { return [FOUNDRY_ARENA_ID, 'cryo_drift']; } }),
   lights_out: Object.freeze({ id: 'lights_out', name: 'Lights Out' }),
   highway_robbery: Object.freeze({ id: 'highway_robbery', name: 'Highway Robbery' }),
   the_law: Object.freeze({ id: 'the_law', name: 'The Law', get arenas() { return [FOUNDRY_ARENA_ID]; } }),
@@ -55,7 +55,7 @@ export const SWARM_TWIST_BY_ID = Object.freeze({
 
 /**
  * The twist mechanic a wave plays, or null. Arena-gated twists (the freight-dependent
- * ones and the floor sale) only arm inside the Foundry — the course reads everywhere the
+ * ones and the floor sale) name their own rooms — the course reads everywhere the
  * Pit runs, and the Pit IS the Foundry, but the consult stays honest for any caller that
  * carries a different arenaId.
  */
