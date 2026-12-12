@@ -47,7 +47,7 @@ import {
   evaluateChecklist,
 } from '../accessibilityChecklist.js';
 import { recordMotionChoice, applyTextScaleFromSettings, applyFirstLightPreset, FIRST_LIGHT_PRESET } from '../accessibility.js';
-import { el, words, settle, cue, bindFocusLadder } from '../kit/index.js';
+import { el, words, settle, cue, bindFocusLadder, stack } from '../kit/index.js';
 // ORRERY (design/frontend/ORRERY.md §6 Meta): the categories on a Ladder with the Hand, the sliders as
 // graduated Scales, and a live preview of what the focused row changes beside the list.
 import { injectOrrerySettings, dressSettingsPane, attachSpotlight, snapFold, foldRows, nextFoldTop, FOLD_BAND } from '../orrery/settingsLayouts.js';
@@ -673,11 +673,17 @@ export const settingsScreen = {
 
     // Section keys down the left. `dom.words` owns the arrow-key roving; the list is the
     // tablist and each key a tab (`.sf-tabbar` / `.sf-tab` kept as hooks).
-    const pane = el('div', 'k-stage k-stage--scroll sf-settings-pane fh-plate fh-plate--sunk');
+    // Kit layout (fh2-d-layout-kit-move-pause-settings): the pane is the screen's one scrolling
+    // Stack, bounded by its stage track. snapFold still cuts the visible height to a row bottom
+    // through the sheet's --orr-fold-h (the reference look): without it the pane ends mid-row
+    // under the Reset foot, as the bench shot showed.
+    const pane = stack([], { gap: 'sm', scroll: true });
+    pane.classList.add('k-stage', 'k-stage--scroll', 'sf-settings-pane', 'fh-plate', 'fh-plate--sunk');
     pane.id = 'sf-settings-pane';
     pane.setAttribute('role', 'tabpanel');
     pane.style.scrollPaddingTop = `${FOLD_BAND}px`;
-    const hang = el('div', 'k-hang');
+    const hang = stack([], { gap: 'sm' });
+    hang.classList.add('k-hang');
     const rail = el('div', 'of-settings-rail fh-rail');
     rail.setAttribute('aria-hidden', 'true');
     hang.appendChild(rail);

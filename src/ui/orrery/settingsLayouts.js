@@ -105,6 +105,10 @@ ${S} #sf-settings-pane { ${PLAIN} backdrop-filter:none !important; -webkit-backd
   justify-self:stretch !important; align-self:stretch !important; max-height:var(--orr-fold-h, 100%) !important; min-height:0 !important; overflow:hidden auto !important;
   padding:0 20px 0 0 !important; margin:0 !important; scrollbar-width:none; position:relative; --sf-fade-edge:0px !important;
   scroll-snap-type:y proximity; }
+/* the pane is a kit scrolling stack (fh2-d-layout-kit-move-pause-settings): its row groups keep their
+   natural height and the pane scrolls as the one region — flex must not shrink a group and strand
+   the next row (Reset this page) over the rows spilling past it */
+${S} #sf-settings-pane > * { flex:none !important; }
 /* the visible list ends between two rows (snapFold sets --orr-fold-h on the screen), and a page-down rests on a row top */
 ${S} #sf-settings-pane > :is(p, .k-words, .k-caps), ${S} #sf-settings-pane .k-row { scroll-snap-align:start; }
 ${S} #sf-settings-pane::-webkit-scrollbar { display:none; }
