@@ -1276,7 +1276,9 @@ export const barkDirector = {
       telegraphAt: Number.isFinite(Number(rt.lastAttackTelegraphAt)) ? Number(rt.lastAttackTelegraphAt) : null,
       speakerId: request.speakerId != null ? request.speakerId : null,
       speakerKey,
-      speakerName: speaker ? speaker.name : null,
+      // A caller that names its own speaker (a town traffic hail carries the
+      // freighter's town callsign) beats the generic desk/faction name.
+      speakerName: request.speakerName || (speaker ? speaker.name : null),
       factionId: request.factionId || null,
       register: request.register || (speaker && speaker.register) || null,
     });

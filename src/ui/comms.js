@@ -759,9 +759,17 @@ export function createComms(ctx) {
   });
   listen('scenario:dialogueLine', (payload) => queueLine(scenarioDialogueCommsPayload(payload)));
   listen('toast', (payload) => {
-    if (!payload?.commsOutcome) return;
-    if (payload.kilnLine) queueLine(commsLine('Kiln', payload.kilnLine, 3, payload.commsOutcome, payload.text));
-    else queueLine(commsLine(payload.speaker, payload.text, 3, payload.commsOutcome));
+    if (payload?.commsOutcome) {
+      if (payload.kilnLine) queueLine(commsLine('Kiln', payload.kilnLine, 3, payload.commsOutcome, payload.text));
+      else queueLine(commsLine(payload.speaker, payload.text, 3, payload.commsOutcome));
+      return;
+    }
+    // fh2-d-radio-town-callsigns: a bark the arbiter surfaces under a caller's
+    // own speaker name (a town traffic hail) takes the same speaker plate as
+    // every other named voice. Lines with no speaker name stay unplated.
+    if (payload?._fromVoice === true && payload.speakerName && payload.text) {
+      queueLine(commsLine(payload.speaker || payload.speakerName, payload.text, 1));
+    }
   });
   // A new Adventure or a loaded save starts with an empty radio: the retained history, the
   // held chatter queue and the rows on the feed all belong to the run that just ended.

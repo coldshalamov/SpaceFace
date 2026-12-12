@@ -119,6 +119,7 @@ import {
   pickTownRadioLine, resolveTownRadioTownNearEntities, townRadioKindForRole,
   radioLedgerRecentTexts, TOWN_RADIO_RANGE_WU,
 } from '../data/townRadioVoice.js';
+import { townCallsignForEntity } from '../data/townCallsigns.js';
 import { barkDirector, barkSectorFightLive } from './barkDirector.js';
 import { SECTORS } from '../data/sectors.js';
 import {
@@ -4480,6 +4481,11 @@ export const traffic = {
       // unchanged. The picker walks past the director's recent-lines window.
       let pickedText = null;
       let pickedTownId = null;
+      // fh2-d-radio-town-callsigns: a town-line hail is named by the speaking
+      // freighter's town-styled callsign — a pure hash of the run seed, the
+      // town and the ship's durable identity, so the same ship keeps one
+      // callsign across hails and save/load with no RNG draw spent.
+      let pickedCallsign = null;
       const townKind = townRadioKindForRole(role);
       if (townKind) {
         const townCtx = resolveTownRadioTownNearEntities({
@@ -4501,6 +4507,7 @@ export const traffic = {
           if (townPicked) {
             pickedText = townPicked.text;
             pickedTownId = townPicked.townId;
+            pickedCallsign = townCallsignForEntity(e, pickedTownId, seed);
           }
         }
       }
@@ -4515,7 +4522,7 @@ export const traffic = {
       const admit = barkDirector && typeof barkDirector._admitBark === 'function'
         ? (req) => barkDirector._admitBark(req, voice, state)
         : (req) => voice.say(req);
-      const admitLine = (text) => admit({
+      const admitLine = (text, speakerName = null) => admit({
         channel: 'bark',
         text,
         kind: 'barkDirector',
@@ -4525,6 +4532,7 @@ export const traffic = {
         register: role,
         situation,
         speakerId: e.id,
+        ...(speakerName ? { speakerName } : {}),
         importance: 0.35,
         valid: () => {
           const cur = state.entities && typeof state.entities.get === 'function'
@@ -4532,7 +4540,7 @@ export const traffic = {
           return !!cur && cur.alive !== false;
         },
       });
-      let accepted = admitLine(pickedText);
+      let accepted = admitLine(pickedText, pickedTownId ? pickedCallsign : null);
       if (!accepted && pickedTownId) {
         // The director refused the town line: air the generic role line for
         // this slot instead of leaving the lane silent.
@@ -4556,6 +4564,7 @@ export const traffic = {
           register: role,
           voiceId,
           ...(pickedTownId ? { townId: pickedTownId } : {}),
+          ...(pickedTownId && pickedCallsign ? { speakerName: pickedCallsign, callsign: pickedCallsign } : {}),
           t: now,
         });
       }

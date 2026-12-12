@@ -145,13 +145,17 @@ export class VoiceQueue {
   // `resume:false` is an opt-in, one-shot entry: if it is interrupted or suspended before it ever
   // takes the floor it is dropped instead of re-queued, because its moment has passed (the Hull
   // Ghost's flight commentary). Absent the flag, the existing resume-on-interrupt behavior holds.
-  enqueue({ channel = 'info', text = '', kind, priority, ttl, id, valid, resume } = {}, now = 0) {
+  enqueue({ channel = 'info', text = '', kind, priority, ttl, id, valid, resume, speakerName } = {}, now = 0) {
     if (!text) return null;
     const ttlMs = normalizeTtlMs(ttl);
     const entry = {
       id: id != null ? String(id) : null,
       channel,
       text,
+      // Scalar speaker label a caller names for its line (a town traffic hail's
+      // callsign); carried to the surface/toast so comms can plate it. Absent
+      // for every line that does not name a speaker — those stay unplated.
+      ...(typeof speakerName === 'string' && speakerName ? { speakerName } : {}),
       kind: kind || channel || 'info',              // fall back to channel name as toast kind
       priority: priorityFor(channel, priority),
       ttlMs,
@@ -973,6 +977,7 @@ export const voiceArbiter = {
         text: active.text,
         kind: active.kind,
         ttl: active.ttlMs / 1000,
+        ...(active.speakerName ? { speakerName: active.speakerName } : {}),
       });
     }
     this._activeKey = activeKey;
@@ -985,6 +990,7 @@ export const voiceArbiter = {
         kind: surfaced.kind,
         ttl: surfaced.ttlMs / 1000,
         _fromVoice: true,
+        ...(surfaced.speakerName ? { speaker: surfaced.speakerName, speakerName: surfaced.speakerName } : {}),
       });
       this._passThrough = false;
     } else if (!active && prevKey) {
@@ -1025,6 +1031,7 @@ export const voiceArbiter = {
         text: active.text,
         kind: active.kind,
         ttl: active.ttlMs / 1000,
+        ...(active.speakerName ? { speakerName: active.speakerName } : {}),
       });
     }
     this._activeKey = activeKey;
@@ -1042,6 +1049,7 @@ export const voiceArbiter = {
         kind: surfaced.kind,
         ttl: surfaced.ttlMs / 1000,
         _fromVoice: true,
+        ...(surfaced.speakerName ? { speaker: surfaced.speakerName, speakerName: surfaced.speakerName } : {}),
       });
       this._passThrough = false;
     }
