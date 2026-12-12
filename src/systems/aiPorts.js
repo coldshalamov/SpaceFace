@@ -108,8 +108,6 @@ export const aiPorts = {
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || (ctx.helpers = {});
     this._pendingManeuvers = new Map();
-    // O12: last flushed maneuver per entity, replayed on the extra fixed steps of a catch-up frame.
-    this._heldManeuvers = new Map();
     this._capabilityCache = new WeakMap();
     this._tagCacheTick = -1;
     this._tagCache = new Map();
@@ -201,19 +199,8 @@ export const aiPorts = {
 
   update(dt, state) {
     clearIneligibleAIFiringIntents(state, this.helpers);
-    // O12: a physics control is consumed once per fixed step, but the AI decides once per frame -
-    // its stack is a near owner and skips the extra steps of a catch-up frame. Without a replay,
-    // a 30 fps frame (two steps) gave every AI hull thrust on one step and coasting on the other.
-    // This port is a table owner so it runs on every step; on an extra step it re-issues each
-    // maneuver the frame's first step flushed. A full step never replays, so single-step frames
-    // (and the deterministic sims) are untouched.
-    const extraStep = (state.simCatchupIndex | 0) > 0;
-    const held = this._heldManeuvers || (this._heldManeuvers = new Map());
-    // Hulls that stopped requesting (dead, despawned, re-tasked) leave their held entry behind
-    // on full steps; sweep the stale ones now and then so the map stays the size of the roster.
-    if (!extraStep && held.size > 0 && (state.tick & 63) === 0) {
-      for (const [key, entry] of held) if (state.tick - entry.acceptedTick > 4) held.delete(key);
-    }
+    // The stack and core both fly their last plan from this tick's pose.
+    // A missing request now means the hull relinquished control.
     const core = this.helpers && this.helpers.aiCore;
     const coreReady = core && usesSg02DynamicAuthority(state) && sg02Ready(state);
     if (coreReady) {
@@ -224,14 +211,9 @@ export const aiPorts = {
           || this.helpers.npcJobs?.ceresTenderOwnsFlight?.(entity));
     }
     const hasPending = !!this._pendingManeuvers && this._pendingManeuvers.size > 0;
-    if (!hasPending && !(extraStep && held.size > 0)) return;
+    if (!hasPending) return;
     if (!usesSg02DynamicAuthority(state) || !sg02Ready(state)) {
-      held.clear();
-      if (hasPending) this._dropPending(usesSg02DynamicAuthority(state) ? 'physics_owner_unavailable' : 'physics_backend_unavailable');
-      return;
-    }
-    if (!hasPending) {
-      this._replayHeldManeuvers(dt, state, held);
+      this._dropPending(usesSg02DynamicAuthority(state) ? 'physics_owner_unavailable' : 'physics_backend_unavailable');
       return;
     }
 
@@ -260,25 +242,9 @@ export const aiPorts = {
         this._diag.lastDropReason = 'activity_lease_released';
         continue;
       }
-      held.set(stableId(entry.request.entityId), entry);
       this._diag.flushedManeuvers++;
     }
     pending.length = 0;
-    if (extraStep) this._replayHeldManeuvers(dt, state, held);
-  },
-
-  // Re-issue maneuvers accepted earlier in this same frame for hulls that got no fresh request on
-  // this extra step. The tick gap equals the catch-up index only inside the frame that flushed it,
-  // so an older held maneuver is retired here instead of thrusting on stale orders.
-  _replayHeldManeuvers(dt, state, held) {
-    const index = state.simCatchupIndex | 0;
-    for (const [key, entry] of held) {
-      if (entry.acceptedTick >= state.tick) continue;            // fresh this step: already written
-      if (state.tick - entry.acceptedTick > index) { held.delete(key); continue; }
-      const entity = getEntity(state, entry.request.entityId);
-      if (!isLiveCraft(entity)) { held.delete(key); continue; }
-      if (!this._writeActivityManeuver(entity, entry, dt, state)) held.delete(key);
-    }
   },
 
   inspect() {
@@ -387,10 +353,8 @@ export const aiPorts = {
     if (!entity || getEntity(this.state, entity.id) !== entity || entity.occupantGeneration !== record.generation
       || entity.physicsBody !== record.body) return false;
     const key = stableId(entity.id);
-    for (const entries of [this._pendingManeuvers, this._heldManeuvers]) {
-      const entry = entries && entries.get(key);
-      if (entry && this._maneuverEntryOwners.get(entry) === lease) entries.delete(key);
-    }
+    const entry = this._pendingManeuvers.get(key);
+    if (entry && this._maneuverEntryOwners.get(entry) === lease) this._pendingManeuvers.delete(key);
     const receipt = this._maneuverActivityReceipts.get(lease);
     if (receipt) cancelOwnedPhysicsControl(entity, receipt);
     this._maneuverActivityReceipts.delete(lease);
@@ -410,10 +374,7 @@ export const aiPorts = {
     if (this.helpers.npcJobs?.ceresTenderOwnsFlight?.(entity)) return this._rejectManeuver('ceres_tender_owned');
     if (entity.physicsBody && entity.physicsBody.dynamic === false) return this._rejectManeuver('body_not_dynamic');
     const normalized = normalizeManeuverRequest(request, state.tick);
-    this._pendingManeuvers.set(stableId(normalized.entityId), Object.freeze({
-      request: normalized,
-      acceptedTick: state.tick,
-    }));
+    this._pendingManeuvers.set(stableId(normalized.entityId), Object.freeze({ request: normalized }));
     this._diag.acceptedManeuvers++;
     return true;
   },

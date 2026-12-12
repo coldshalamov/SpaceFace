@@ -64,9 +64,9 @@ test('selected AI backends retain their slot clock on catch-up steps', () => {
     ran.length = 0;
     sim.state.simCatchupIndex = 1;
     sim.step(1 / 60);
-    assert.deepEqual(ran.map((row) => row.name), ['physics', 'flight'], name);
+    assert.deepEqual(ran.map((row) => row.name), [name, 'physics', 'flight'], name);
     assert.equal(getSystemClock(name), getSystemClock('aiSlot'));
-    assert.equal(shouldSkipSystemThisStep(name, sim.state), true);
+    assert.equal(shouldSkipSystemThisStep(name, sim.state), false);
     sim.dispose();
   }
 });

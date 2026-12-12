@@ -160,7 +160,6 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
     if (clock === SYSTEM_CLOCK.TABLE) {
       table.push(system);
       tableCalendar.push(system);
-      for (let m = 0; m < CALENDAR_CLOCK_PERIOD_TICKS; m++) catchupTickQueues[m].push(system);
     }
     if (clock === SYSTEM_CLOCK.CALENDAR) {
       calendar.push(system);
@@ -175,7 +174,9 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
       const phase = systemCadencePhase(system.name);
       if (period > 1) cadenced.push(system);
       for (let m = 0; m < CALENDAR_CLOCK_PERIOD_TICKS; m++) {
-        if (period <= 1 || m % period === phase) tickQueues[m].push(system);
+        if (period > 1 && m % period !== phase) continue;
+        tickQueues[m].push(system);
+        if (clock === SYSTEM_CLOCK.TABLE) catchupTickQueues[m].push(system);
       }
     }
   }

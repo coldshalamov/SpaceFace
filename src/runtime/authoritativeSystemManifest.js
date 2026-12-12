@@ -619,7 +619,7 @@ export function systemCadencePhase(id) {
 
 export const NEAR_CLOCK_IDS = Object.freeze([
   'flybyFocus', 'scanner', 'spectrum', 'scanReveal', 'lawSecurity', 'pirateDisguise', 'pirateParley',
-  'pirateDisengage', 'aiSlot', 'aiEncounter', 'traffic', 'titles',
+  'pirateDisengage', 'traffic', 'titles',
   'towlineTable', 'borrowedVoice', 'npcJobsRuntime',
   // Pro-experience outfit table: near clock per its integration contract (update after
   // borrowedVoice, before npcJobsRuntime) — the prompt is glass and event-only.
@@ -655,10 +655,10 @@ export const NEAR_CLOCK_IDS = Object.freeze([
 export const TABLE_CLOCK_IDS = Object.freeze([
   // Input and control owners — per-tick player intent and assists.
   'input', 'autoTargetAssist', 'telekinesis', 'cloak', 'actions', 'reactiveMatter', 'orbitalGallery', 'kineticLeague', 'mercyService', 'wreckCourt',
-  // Physical-integration owners that feed the physics step. A control or impulse is consumed once
-  // per fixed step, so on a catch-up frame they must run on every step, not once per frame:
-  // aiPorts flushes (and replays) the AI's maneuvers, planetRuntime queues planet drag/heat/harvest.
-  'aiPorts', 'planetRuntime',
+  // The stack schedules individual decisions on simulation ticks. Steering
+  // and control writes run every step, even between those decisions. The
+  // encounter director keeps its 10 Hz slot regardless of frame grouping.
+  'aiSlot', 'aiEncounter', 'aiPorts', 'planetRuntime',
   // Flight + physics authorities: single writers of position/velocity.
   'heroManeuvers', 'flightSlot', 'cruise', 'tumbleStates', 'physics', 'dockingCorridor', 'latchNine', 'scissorwake', 'redKite', 'ilexArk', 'kilnback', 'mothlight', 'palletJack',
   // Nemesis: arc engine cadence + per-fixed-step spawn-request drain.
@@ -739,8 +739,8 @@ for (const id of TABLE_CLOCK_IDS) CLOCK_BY_ID.set(id, SYSTEM_CLOCK.TABLE);
  * coverage assertion rejects for production update-order ids.
  */
 export function getDeclaredSystemClock(id) {
-  // Hosts partition instantiated systems by name, after resolving manifest slots. Both AI
-  // backends must retain aiSlot's near clock or every extra catch-up step repeats full AI.
+  // Hosts partition instantiated systems by name, after resolving manifest slots.
+  // Both AI backends inherit aiSlot's clock after slot resolution.
   // moralTrap's object name is not the manifest id; without the alias it is clocked as table.
   const clockId = clockLookupId(id);
   const mapped = CLOCK_BY_ID.get(clockId);

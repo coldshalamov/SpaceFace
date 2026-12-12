@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stableId } from '../src/ai/contracts.js';
 import { writePhysicsControl, consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { ceresTenderClearanceFixture, assertTenderNativeContacts } from './fixtures/ceres-tender-clearance.mjs';
 
@@ -88,21 +87,19 @@ test('ordinary Ceres tender excludes ambient maneuver only while exact service o
       assert.equal(ports._diag.lastDropReason,'ceres_tender_owned');
       assert.equal(control.source,'test-job-owned','flush did not overwrite the owner control');
     }
-    // Current master replays flushed AI commands on catch-up steps. A lease hand-back
-    // between those steps must protect the same physical control as a pending flush.
+    // A hand-back between fixed steps must never replay the former owner's thrust.
     const tick=f.state.tick,index=f.state.simCatchupIndex;
     assert.equal(jobs.claimControl(jobId,{claimId:'held-handoff',holder:'external-controller'}).granted,true);
     assert.equal(ports._requestManeuver(request(actor.id)),true);
     ports.update(1/60,f.state);
-    consumePhysicsCommand(actor);
-    assert.equal(ports._heldManeuvers.has(stableId(actor.id)),true,'precondition: actual flush retained its catch-up command');
+    assert.ok(consumePhysicsCommand(actor)?.control, 'the previous owner actually flew the tender');
     assert.equal(jobs.releaseControl(jobId,'held-handoff').released,true);
     const handedBack=structuredClone(writePhysicsControl(actor,{source:'ordinary-tender-return',force:{x:12,z:34}}));
     f.state.tick=tick+1;f.state.simCatchupIndex=1;
     ports.update(1/60,f.state);
-    assert.deepEqual(consumePhysicsCommand(actor).control,handedBack,'catch-up replay must preserve returned tender control');
+    assert.deepEqual(consumePhysicsCommand(actor).control,handedBack,'catch-up must preserve returned tender control');
+    assert.equal(ports._requestManeuver(request(actor.id)), false, 'new maneuver requests also respect the hand-back');
     assert.equal(ports._diag.lastDropReason,'ceres_tender_owned');
-    assert.equal(ports._heldManeuvers.has(stableId(actor.id)),false,'retire the now ineligible held request');
     f.state.tick=tick;f.state.simCatchupIndex=index;
 
     const other=f.state.entityList.find(e=>e.type==='ship'&&e.id!==actor.id&&e.id!==f.state.playerId);
