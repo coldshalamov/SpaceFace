@@ -11,6 +11,7 @@ import { isSpineBreakOperation } from '../missions/spineBreakWorksite.js';
 import { snapshotFurnaceWorksite, retireFurnaceWorksite, syncFurnaceWorksite, snapshotFurnaceAftermath, restoreFurnaceAftermath, normalizeFurnaceAftermath, materializeFurnaceAftermath } from '../missions/furnaceWorksiteRuntime.js';
 import { authoredFurnaceWorksite } from '../missions/furnaceWorksite.js';
 import { furnaceSettlementFromMission } from '../story/campaign47a/campaignReceipts.js';
+import { ALLOY_SEAL } from '../story/campaign47a/embodiedMissions.js';
 // Row 413 extraction — methods moved verbatim out of missions.js;
 // spread back onto the missions object, so `this` still binds to the system at call time.
 import { CIVILIAN_MANIFEST_PAYLOAD_TYPE } from './lootShards.js';
@@ -1672,6 +1673,19 @@ export const missionStoryOps = {
         && isBeatStepsComplete(this.state, beat.beat)) {
       this._advanceStory(beat);
     }
+  },
+
+  // The berth reads approach velocity before the station parks the hull, just as cargo
+  // does on a hot arrival. A cracked seal costs the premium, never an extra crate.
+  _settleAlloySeal(m) {
+    const v = this.state.entities.get(this.state.playerId)?.vel;
+    const rough = Math.hypot(v?.x || 0, v?.z || 0) > ALLOY_SEAL.safeSpeed;
+    m.params.completionMethod = rough ? 'partial_settle' : 'sealed_delivery';
+    if (rough) m.reward_cr = Math.round(m.reward_cr * ALLOY_SEAL.damagedPay / ALLOY_SEAL.fullPay);
+    this.bus.emit('comms:popup', { id: 'alloy_seal_' + m.id, sender: 'KESSLER', category: 'story',
+      text: rough ? `Six alloys. One cracked seal. ${m.reward_cr} cr. Next time, use the brakes.`
+        : `Seal intact. ${m.reward_cr} cr. You could land on a sleeping dog.`,
+      ttl: 7, persist: true });
   },
 
   /** Complete B1–B4 only through the authored 47-A contracts. Sidecar observes first;

@@ -60,6 +60,7 @@ export const ENCOUNTER_SHAPE_IDS = Object.freeze(['named_hunter']);
 export const CAREER_IDS = Object.freeze(['hauler', 'hunter', 'prospector']);
 
 const B = (value) => Object.freeze(value);
+export const ALLOY_SEAL = B({ safeSpeed: 8, fullPay: 600, damagedPay: 450 });
 const BIGGER_BOAT_ROUTES = B({
   custody: B({
     id: 'evidence_warrant', stationId: 'station_helios', sectorId: 'sector_helios_prime',
@@ -146,10 +147,10 @@ export const EMBODIED_MISSIONS = Object.freeze([
         stepId: 'alloy_run',
         type: 'cargo_delivery', storyTag: 'campaign47a:b1:alloy_run',
         title: 'Weigh-In — sealed alloy delivery',
-        brief: 'Sealed manifest. Carry the crate to the receiving station intact; compare the manifest on arrival.',
+        brief: `Deliver 6 alloys to Tethys. Dock at ${ALLOY_SEAL.safeSpeed} m/s or slower for ${ALLOY_SEAL.fullPay} cr. Come in hot and the seal cracks. Kessler pays ${ALLOY_SEAL.damagedPay} cr for a broken seal.`,
         factionId: 'faction_mts',
         stationId: 'station_helios', destStationId: 'station_tethys', destSectorId: 'sector_tethys_junction',
-        reward_cr: 600, collateral_cr: 0, riskTier: 1, minRep: -149, time_limit_s: 0,
+        reward_cr: ALLOY_SEAL.fullPay, collateral_cr: 0, riskTier: 1, minRep: -149, time_limit_s: 0,
         preloadedCargo: true,
         params: B({
           physicalVerb: 'weigh',

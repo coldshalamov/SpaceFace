@@ -4916,6 +4916,7 @@ export const missions = {
           this.bus.emit('toast', { text: `Delivery: you are not carrying ${need}`, kind: 'warn', ttl: 3 });
           continue;
         }
+        if (m.storyTag === B1_ALLOY_RUN_TAG) this._settleAlloySeal(m);
         this._completeMission(m, i);
       }
     }

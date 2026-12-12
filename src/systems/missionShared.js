@@ -1054,6 +1054,9 @@ export function missionNavReason(m, station, sector) {
     if (p.blackLineTug?.phase === 'pulling') return 'Win the tug for the 47-A sample';
     return 'Bring the 47-A sample to Helios Station';
   }
+  if (p.bookScene === 'alloy_run' && m.type === 'cargo_delivery' && !p.cargoRecoveryNeeded) {
+    return m.brief || 'Deliver the sealed alloys to Tethys';
+  }
   if (m.storyTag === CONTRACT_47A_B1_TAG && m.type === 'cargo_delivery') {
     return p.cargoRecoveryNeeded
       ? 'Return to Helios for replacement cargo'
