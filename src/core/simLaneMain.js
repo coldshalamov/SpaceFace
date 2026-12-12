@@ -44,6 +44,7 @@ import {
   applyDomainPathUpdate,
   applyEntityVitals,
   applyFacadePose,
+  applyFacadeHotFields,
   canonicalClone,
   configureDomainMirroring,
   createDomainMirroringProfile,
@@ -81,7 +82,7 @@ import { RACING_RECORD_STORAGE_KEY } from '../systems/racingSteer.js';
 import { RACING_GHOST_STORAGE_KEY } from '../systems/racingGhosts.js';
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
-  createRenderTableReader, getActiveRenderTable, setActiveRenderTable,
+  createRenderTableReader, getActiveRenderTable, setActiveRenderTable, RENDER_ROW,
 } from './renderTable.js';
 import { SimEventRingConsumer } from './simEventRing.js';
 import { LEAN_DURABLE_KIND } from './simGameplayFactChannel.js';
@@ -1249,6 +1250,7 @@ export function createSimLaneRuntime({
   // Continue) from feeding its last slots into the next one.
   const renderTableReader = renderTableForWorker ? createRenderTableReader(renderTableForWorker) : null;
   const renderTableOut = {};
+  let rosterFromTable = false;
   // On only when the worker really writes the table (ready says renderTable:true); else the packet feeds.
   let renderTableFed = false;
   let renderTableFloor = { epoch: 0, publish: -1 };
@@ -1258,7 +1260,7 @@ export function createSimLaneRuntime({
   }
   function feedRenderTable() {
     if (!renderTableFed || !renderTableReader || !combatFrameView) return;
-    const slot = renderTableReader.latest(renderTableOut).slot;
+    const slot = rosterFromTable ? poseFeed.snapshot : renderTableReader.latest(renderTableOut).slot;
     if (!slot?.valid || slot.epoch < renderTableFloor.epoch
         || (slot.epoch === renderTableFloor.epoch && slot.publish <= renderTableFloor.publish)) return;
     // Endpoints and bolts are matched to drawn bodies by the combat actors' world epoch.
@@ -1301,6 +1303,7 @@ export function createSimLaneRuntime({
     clearWorldHoldPlate();
   }
   function peekPoseWrites() {
+    if (rosterFromTable) return renderTableReader.peekPublish();
     if (poseShared) return poseReader.peekWrites();
     return poseTransferArrivals;
   }
@@ -1432,28 +1435,26 @@ export function createSimLaneRuntime({
     const rows = snap.rows;
     const entities = readModel.entities;
     let touched = 0;
-    for (let i = 0, o = 0; i < snap.count; i++, o += POSE_ROW_STRIDE) {
+    for (let i = 0, o = 0; i < snap.count; i++, o += (snap.stride ?? POSE_ROW_STRIDE)) {
       const row = entities.get(rows[o]);
       if (!row || row.alive === false || !row.pos) continue;
       const occupant = rows[o + 2];
       if (occupant > 0 && Number.isSafeInteger(row.occupantGeneration) && row.occupantGeneration !== occupant) continue;
+      const life = rosterFromTable && leanActive && lean.lifeOf(row.id);
+      if (life && life.gen !== rows[o + RENDER_ROW.GENERATION]) continue;
       const actor = actorPoseForFacade(row);
       if (actor) {
         const retained = retainedLegacyActorPoses.get(row.id);
         if (occupant !== actor.occupantGeneration || combatActorView.coverageTick >= snap.tick
           || (retained && retained.tick > snap.tick)) continue;
       }
-      const x = rows[o + 3]; const y = rows[o + 4]; const z = rows[o + 5];
-      if (!row.prevPos) row.prevPos = { x: row.pos.x, y: row.pos.y, z: row.pos.z };
-      if (row.pos.x !== x || row.pos.y !== y || row.pos.z !== z) {
-        row.prevPos.x = row.pos.x; row.prevPos.y = row.pos.y; row.prevPos.z = row.pos.z;
-        row.pos.x = x; row.pos.y = y; row.pos.z = z;
-      }
-      if (row.rot !== rows[o + 6]) { row.prevRot = row.rot; row.rot = rows[o + 6]; }
-      row.bank = rows[o + 7];
-      row.pitch = rows[o + 8];
-      if (row.vel && typeof row.vel === 'object') { row.vel.x = rows[o + 9]; row.vel.z = rows[o + 10]; }
-      row.angVel = rows[o + 11];
+      // One pass over the presented lives. The compact transfer has the same pose
+      // prefix but no hull fractions or throttle after it.
+      applyFacadeHotFields(row, rows[o + 3], rows[o + 4], rows[o + 5], rows[o + 6],
+        rows[o + 7], rows[o + 8], rows[o + 9], rows[o + 10], rows[o + 11],
+        rosterFromTable ? rows[o + RENDER_ROW.HULL] : undefined,
+        rosterFromTable ? rows[o + RENDER_ROW.SHIELD] : undefined,
+        rosterFromTable ? rows[o + RENDER_ROW.THROTTLE] : undefined);
       // A first combat packet can be in flight before this exact legacy row
       // arrives. Record it even before the packet establishes actor ownership.
       if (combatDrawEnabled && occupant > 0 && row.occupantGeneration === occupant) {
@@ -1589,9 +1590,8 @@ export function createSimLaneRuntime({
       if (requiredOutcomes.cover(outcomeCoverageWithPresentedClock(combatDrawObservation))) acknowledgeRequiredOutcomes();
     }
     poseFacadeRows = 0;
-    // Lean: the newest render-table slot's hot fields first (rows the combat packet draws keep
-    // their own writer); the pose feed below still owns the combat bookkeeping.
-    if (leanActive) poseFacadeRows += lean.copyTableToFacade(leanFacadeRowOwnedElsewhere);
+    // Older workers can supply the render groups separately from their pose stream.
+    if (leanActive && !rosterFromTable) poseFacadeRows += lean.copyTableToFacade(leanFacadeRowOwnedElsewhere);
     if (poseFeed.active) {
       // The same table laid over an untouched façade is a no-op: skip it (and keep the
       // fresh-legacy set the last real pass built, which the actor pass below still reads).
@@ -1625,7 +1625,7 @@ export function createSimLaneRuntime({
       return;
     }
     const now = nowMs();
-    const { snapshot, advanced } = poseReader.read(now);
+    const { snapshot, advanced } = (rosterFromTable ? renderTableReader : poseReader).read(now);
     poseFeed.snapshot = snapshot;
     poseFeed.frame++;
     poseFeed.advanced = advanced;
@@ -1854,6 +1854,7 @@ export function createSimLaneRuntime({
       if (msg.kind === 'ready') {
         // The worker's boot rehearsal receipt (how long, how many steps), for the lane probes.
         if (msg.bootRehearsal && typeof window !== 'undefined') window.__SF_BOOT_REHEARSAL__ = msg.bootRehearsal;
+        rosterFromTable = renderTableReader !== null && msg.leanTransport?.renderRoster === true;
         combatDrawEnabled = msg.combatDrawPackets === COMBAT_DRAW_PACKET_SCHEMA;
         if (combatDrawEnabled) {
           combatDrawAdmissionGeneration = drawAdmissionGeneration();
@@ -2710,8 +2711,7 @@ export function createSimLaneRuntime({
 
   function startLeanTransport(readyMsg) {
     const ringBuffer = readyMsg.leanTransport.ringMode === 'ring' && leanRingShared ? leanRingBuffer : null;
-    const tableReader = renderTableForWorker && readyMsg.leanTransport.renderTable === true
-      ? createRenderTableReader(renderTableForWorker) : null;
+    const tableReader = readyMsg.leanTransport.renderTable === true ? renderTableReader : null;
     lean = createLeanTransport({
       consumer: new SimEventRingConsumer(ringBuffer),
       tableReader,
@@ -3961,7 +3961,7 @@ export function createSimLaneRuntime({
       const posePlayer = (() => {
         const snap = poseFeed.snapshot;
         if (!snap || !snap.rows || !Number.isSafeInteger(snap.playerId)) return null;
-        for (let i = 0, o = 0; i < snap.count; i++, o += POSE_ROW_STRIDE) {
+        for (let i = 0, o = 0; i < snap.count; i++, o += (snap.stride ?? POSE_ROW_STRIDE)) {
           if (snap.rows[o] !== snap.playerId) continue;
           return {
             x: snap.rows[o + 3], z: snap.rows[o + 5],
@@ -4031,7 +4031,7 @@ export function createSimLaneRuntime({
             : null,
         } : null,
         poseTable: {
-          mode: poseShared ? 'shared' : 'transfer',
+          mode: poseShared || rosterFromTable ? 'shared' : 'transfer',
           active: poseFeed.active,
           frames: poseFeedFrames,
           rows: poseFeed.snapshot ? poseFeed.snapshot.count : 0,
@@ -4051,7 +4051,7 @@ export function createSimLaneRuntime({
           workerUnacked: poseFeed.snapshot ? poseFeed.snapshot.unacked : null,
           workerRetained: poseFeed.snapshot ? poseFeed.snapshot.retained : null,
           writeErrors: poseFeed.snapshot ? poseFeed.snapshot.writeErrors || 0 : 0,
-          reader: poseReader.getStats(),
+          reader: (rosterFromTable ? renderTableReader : poseReader).getStats(),
         },
         coalescedPointerEvents,
         gamepadIds: (() => {

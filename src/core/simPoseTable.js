@@ -1,15 +1,9 @@
-// Shared pose table: the picture of the world never travels through the reliable reply pipe.
-//
-// The simulation worker writes every journaled body's pose (and the player's HUD vitals) into one
-// latest-wins table after every fixed step. The main thread reads it once per presented frame.
-// The pose feed needs no acknowledgement from the reply journal. Each complete roster carries
-// its structural sequence so the reader can tell which lives the roster is old enough to cover.
-//
-// The writer fills the unpublished bank and atomically publishes its sequence on success.
-// A reader checks that sequence after copying, so it can keep using the last complete bank even
-// if a write throws. The transferable fallback stages its next table the same way.
-//
-// This module never touches the DOM or Three.js; both realms import it.
+// Compact pose fallback for a worker without shared render-table memory.
+// Its first sixteen fields have exactly the RTB2 layout. Keep the transfer
+// width compact rather than sending GPU-only attributes over postMessage.
+import { RENDER_PLAYER_FIELDS as POSE_PLAYER_FIELDS } from './renderTable.js';
+export { RENDER_POSE_ROW as POSE_ROW } from './renderTable.js';
+export { POSE_PLAYER_FIELDS };
 
 export const POSE_TABLE_MAGIC = 0x50534531; // 'PSE1'
 export const POSE_TABLE_VERSION = 6;
@@ -17,10 +11,6 @@ export const POSE_TABLE_VERSION = 6;
 // under an arena floor law); all four zero for a body that only yaws in the plane.
 export const POSE_ROW_STRIDE = 16;
 export const POSE_OMITTED_STRIDE = 2; // id and exact occupant generation
-export const POSE_PLAYER_FIELDS = Object.freeze([
-  'hull', 'hullMax', 'shield', 'shieldMax', 'cap', 'capMax', 'fuel', 'fuelMax',
-  'heat', 'heatMax', 'boostEnergy', 'boostMax',
-]);
 
 /** Apply the legacy vitals heartbeat only to the represented player life. */
 export function applyPosePlayerScalars(snapshot, player) {
@@ -137,10 +127,6 @@ export function createPoseTableWriter(descriptor = null, { capacity = POSE_TABLE
   const stats = { writes: 0, rows: 0, truncated: 0, writeErrors: 0, lastWriteMs: 0, maxWriteMs: 0 };
 
   function write(state, journal, meta = {}) {
-    // A paired render writer can consume the same exact-life selection synchronously.
-    // Never offer a partial roster after truncation, a failed write or an old journal.
-    const selected = meta.renderRoster;
-    if (selected) selected.complete = false;
     if (!state || !journal || typeof journal.getActiveGeneration !== 'function') return 0;
     const started = typeof performance !== 'undefined' ? performance.now() : 0;
     if (!shared && !privateWrite) {
@@ -168,11 +154,6 @@ export function createPoseTableWriter(descriptor = null, { capacity = POSE_TABLE
           ? journal.getActiveGeneration(e.id) : journal.getActiveGenerationFor(e);
         if (!generation) continue;
         if (count + omittedCount >= cap) { overflow = true; break; }
-        if (selected && roster) {
-          // Combat owns some transforms, but the render table still needs their vitals.
-          selected.generations[count + omittedCount] = generation;
-          selected.entities[count + omittedCount] = e;
-        }
         if (e.occupantGeneration > 0 && meta.omitPose?.(e)) {
           const offset = omittedCount++ * POSE_OMITTED_STRIDE;
           omitted[offset] = e.id;
@@ -248,10 +229,6 @@ export function createPoseTableWriter(descriptor = null, { capacity = POSE_TABLE
       } else {
         privateWrite = pendingTransfer;
         pendingTransfer = views;
-      }
-      if (selected && roster && !overflow) {
-        selected.entities.length = count + omittedCount;
-        selected.complete = true;
       }
     } catch {
       stats.writeErrors++;
@@ -456,9 +433,3 @@ let activeFeed = null;
 export function setActivePoseFeed(feed) { activeFeed = feed || null; }
 /** Renderer: { snapshot, advanced, frame } for this frame, or null without a table lane. */
 export function getActivePoseFeed() { return activeFeed; }
-
-/** Row accessors over a snapshot's `rows` (row index i). */
-export const POSE_ROW = Object.freeze({
-  ID: 0, GENERATION: 1, OCCUPANT: 2, X: 3, Y: 4, Z: 5, ROT: 6, BANK: 7, PITCH: 8, VX: 9, VZ: 10, ANG: 11,
-  QX: 12, QY: 13, QZ: 14, QW: 15,
-});

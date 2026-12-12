@@ -11,6 +11,7 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createRenderTableWriter } from '../src/core/renderTable.js';
 import {
   createSharedPoseTable, createPoseTableReader, createPoseTableWriter, getActivePoseFeed,
 } from '../src/core/simPoseTable.js';
@@ -60,9 +61,16 @@ const lastClock = (replies) => replies.filter((r) => r.kind === 'clockTick').at(
 test('a blocked transferable pose port retains one newest table while the worker steps', { timeout: 60000 }, async (t) => {
   const { port1, port2 } = new MessageChannel();
   const tables = [];
-  port1.onmessage = ({ data }) => tables.push(data);
-  t.after(() => port1.close());
-  const { replies } = await bootWorker(t, 'transfer-backpressure', { posePort: port2 });
+  // The realm removes browser globals. Use Node's port events on this side of
+  // the fixture so Undici's MessageEvent brand check isn't part of transport.
+  port1.on('message', data => tables.push(data));
+  const posePort = {
+    postMessage: port2.postMessage.bind(port2),
+    set onmessage(handler) { if (handler) port2.on('message', data => handler({ data })); },
+    close: () => port2.close(),
+  };
+  t.after(() => { port1.close(); port2.close(); });
+  const { replies } = await bootWorker(t, 'transfer-backpressure', { posePort });
   const reader = createPoseTableReader();
   await waitFor(() => tables.length === 1);
   const first = tables[0];
@@ -92,35 +100,55 @@ test('the main lane serves poses from the table while the reply journal is stall
     channelFactory: () => ({ post(msg) { posts.push(msg); }, onMessage(h) { receive = h; }, terminate() {} }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
-  const descriptor = posts[0].poseTable;
-  assert.ok(descriptor && descriptor.sab instanceof SharedArrayBuffer, 'init ships the shared pose table');
+  receive({ kind: 'ready', seq: posts[0].seq,
+    leanTransport: { enabled: true, ringMode: 'spill', renderTable: true, renderRoster: true } });
+  const descriptor = posts[0].renderTable;
+  assert.ok(descriptor?.shared, 'init ships a shared render roster');
 
   // A facade row the journal delivered earlier; then the journal stalls (no more replies).
   const row = { id: 7, type: 'ship', alive: true, occupantGeneration: 3, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 };
   state.entities.set(7, row);
   state.playerId = 7;
-  const writer = createPoseTableWriter(descriptor);
-  const journal = { getActiveGeneration: (id) => (id === 7 ? 1 : 0) };
+  const writer = createRenderTableWriter(descriptor);
+  const journal = { getActiveGeneration: () => 1, getWriteSequence: () => 33 };
   const sim = { entityList: [{ id: 7, alive: true, occupantGeneration: 3, pos: { x: 0, y: 0, z: 0 }, vel: { x: 120, z: 0 }, rot: 0.5, hull: 80 }],
     entities: new Map(), tick: 0, simTime: 0, playerId: 7 };
+  // Player in the second row catches any reader that still assumes a compact transfer stride.
+  sim.entities.set(6, { id: 6, occupantGeneration: 2, pos: { x: -100, y: 0, z: 4 } });
   sim.entities.set(7, sim.entityList[0]);
+  journal.activePoseEntities = () => sim.entities.values();
 
   const world = createPresentationWorld();
   world.allocateRecord({ entityId: 7, generation: 1, x: 0, y: 0, z: 0 }, row);
 
   for (let frame = 1; frame <= 5; frame++) {
     sim.tick = frame; sim.simTime = frame / 60; sim.entityList[0].pos.x = frame * 2;
-    writer.write(sim, journal, { lifecycleGeneration: 0, steps: frame });
+    writer.writeTick(sim, frame, sim.simTime, frame * 16, journal,
+      { lifecycleGeneration: 0, stepCount: frame, appliedCommandSequence: 11 });
     lane.runner.prepareWithoutAdvance();
     const feed = getActivePoseFeed();
     assert.equal(feed.active, true, 'the frame reads a live pose feed');
+    assert.equal(feed.advanced, true, 'the lean drain did not consume display advancement');
+    assert.equal(feed.snapshot.journalEnd, 33);
+    assert.equal(feed.snapshot.appliedCommandSequence, 11);
+    assert.equal(feed.snapshot.steps, frame);
     assert.equal(row.pos.x, frame * 2, `frame ${frame}: the facade row moved with no reply applied`);
     world.applySharedPoseTable(feed.snapshot);
     const slot = world.getSlotForEntityId(7);
     assert.equal(world.x[slot], frame * 2, `frame ${frame}: the drawn world moved with no journal record`);
   }
   assert.equal(row.hull, 80, 'the HUD vitals ride the table too');
+  lane.runner.prepareWithoutAdvance();
+  assert.equal(getActivePoseFeed().advanced, false);
+  sim.entityList[0].occupantGeneration = 4;
+  sim.entityList[0].pos.x = 999;
+  sim.entityList[0].hull = 1;
+  writer.writeTick(sim, 6, 0.1, 100, journal, { lifecycleGeneration: 0 });
+  lane.runner.prepareWithoutAdvance();
+  assert.equal(row.hull, 80, 'a delayed facade never takes the next occupant’s vitals');
+  assert.equal(row.pos.x, 10, 'a delayed facade never takes the next occupant’s position');
+  world.applySharedPoseTable(getActivePoseFeed().snapshot, false);
+  assert.equal(world.x[world.getSlotForEntityId(7)], 10);
   assert.equal(lane.getDiagnostics().replyCount, 0, 'no reply was ever applied');
 
   // A body whose spawn the journal has not delivered is simply not drawn.

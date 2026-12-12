@@ -80,8 +80,7 @@ import {
   SAB_REPLY_SEQ_INDEX,
 } from '../sim/runtime/simSabEnvelope.js';
 
-// Shared pose table writer (simPoseTable.js). Bound on a worker-local init; every fixed step
-// publishes the poses latest-wins so the picture never waits on the reply journal or its ACKs.
+// Transfer fallback only. Shared workers publish the roster in the render table.
 let poseWriter = null;
 let posePort = null;
 let gameplayFactWriter = null;
@@ -89,11 +88,9 @@ let poseTransferSequence = 0;
 let poseTransferInFlight = 0;
 let poseTransferRetry = null;
 let poseTransferPostFailures = 0;
-const renderRoster = { entities: [], generations: [], complete: false };
-function writePoseTable(state, journal) {
+function writeTransferPoses(state, journal) {
   if (!poseWriter || localClock.stopped) return;
   poseWriter.write(state, journal, {
-    renderRoster: renderTableWriter ? renderRoster : null,
     lifecycleGeneration: localClock.lifecycleGeneration,
     appliedCommandSequence: localClock.appliedCommandSequence,
     steps: localClock.stepCount,
@@ -102,7 +99,6 @@ function writePoseTable(state, journal) {
     retained: localClock.latestReply ? 1 + (localClock.durableCount | 0) : 0,
     omitPose: combatOmitPoseFor(state),
   });
-  return renderTableWriter ? renderRoster : null;
 }
 // Bodies the committed combat packet already carries this tick (it keeps drawing them).
 function combatOmitPoseFor(state) {
@@ -148,9 +144,6 @@ function releasePoseTableTransfer(msg) {
 // protocol byte for byte; its only addition is the table write.
 let renderTableWriter = null;
 let renderTableLifecycle = -1;
-let renderTableJournal = null;
-let renderTableLastEntity = null;
-let renderTableLastGeneration = 0;
 
 const lean = {
   enabled: false,
@@ -177,26 +170,6 @@ const lean = {
   tableWriteFailures: 0,
 };
 
-function renderTableGeneration(e) {
-  const journal = renderTableJournal;
-  if (!journal) return 0;
-  return typeof journal.getActiveGenerationFor === 'function'
-    ? journal.getActiveGenerationFor(e) : journal.getActiveGeneration(e.id);
-}
-
-// The journal's identity, the same filter the pose table applies (simPoseTable write()): a body
-// is in the table when the journal presents this exact life, including combat packet bodies.
-function renderTableInclude(e) {
-  const generation = renderTableGeneration(e);
-  renderTableLastEntity = e;
-  renderTableLastGeneration = generation;
-  return generation > 0;
-}
-
-function renderTableGenerationOf(e) {
-  return e === renderTableLastEntity ? renderTableLastGeneration : renderTableGeneration(e);
-}
-
 // The worker names each body's look in the table at publish: a pure read of the fields stamped
 // at spawn (archetypeKeys.js), cached per entity there so an unchanged body rebuilds no key.
 // A visual change (what ship:appearanceChanged announces) mutates those fields during the step,
@@ -206,30 +179,26 @@ function renderTableArchetypeOf(state, e) {
   return archetypeIndexOf(e);
 }
 
-function writeRenderTable(state, journal, selected) {
-  if (!renderTableWriter || localClock.stopped || !state || !journal
+function publishRenderRoster(state, journal) {
+  if (!renderTableWriter) {
+    try { writeTransferPoses(state, journal); } catch { lean.tableWriteFailures++; }
+    return;
+  }
+  if (localClock.stopped || !state || !journal
     || typeof journal.getActiveGeneration !== 'function') return;
   if (renderTableLifecycle !== localClock.lifecycleGeneration) {
     renderTableWriter.reset();
     renderTableLifecycle = localClock.lifecycleGeneration;
   }
-  renderTableJournal = journal;
   try {
-    renderTableWriter.writeTick(state, state.tick, state.simTime, localWallNowMs(), selected);
+    renderTableWriter.writeTick(state, state.tick, state.simTime, localWallNowMs(), journal, localClock);
   } catch {
     lean.tableWriteFailures++;
-  } finally {
-    renderTableJournal = null;
-    renderTableLastEntity = null;
   }
 }
 
 function onSimStep(state, journal) {
-  let selected;
-  try { selected = writePoseTable(state, journal); } catch (_) { /* the picture feed never breaks a step */ }
-  writeRenderTable(state, journal, selected);
-  // No entity references survive a world teardown between steps.
-  renderRoster.entities.fill(null);
+  publishRenderRoster(state, journal);
   if (lean.enabled) lean.boundaries.push(host.pendingEvents.length, state.tick);
 }
 
@@ -274,7 +243,6 @@ function configureLeanTransport(msg, result = null) {
   if (localClock.enabled && msg.renderTable) {
     try {
       renderTableWriter = createRenderTableWriter(msg.renderTable, {
-        include: renderTableInclude, generationOf: renderTableGenerationOf,
         archetypeOf: renderTableArchetypeOf,
         // Beams, the tether line and projectiles are written from the same state, in the same
         // seqlock window, as the poses they connect (the committed frame's own fillers).
@@ -303,6 +271,7 @@ function configureLeanTransport(msg, result = null) {
   }
   return {
     enabled: lean.enabled, ringMode: lean.ringMode, renderTable: renderTableWriter !== null,
+    renderRoster: renderTableWriter !== null,
     initError: lean.initError, tableError: lean.tableError,
   };
 }
@@ -957,10 +926,8 @@ function publishRestorePicture(state, identity, journal, captureWorkerRestore) {
   }, identity.admission, captureWorkerRestore);
   if (!packetSequence) throw new Error('Continue picture publication rejected');
   continueAdmissionDisposition = null;
-  // Compatibility actors also need their restored pose while the clock is held.
-  writePoseTable(state, journal);
-  // The held picture also needs the rope and in-flight bolts, which ride the render table.
-  writeRenderTable(state, journal);
+  // The held pose and line have a single publication, even with the clock stopped.
+  publishRenderRoster(state, journal);
   postPoseTableTransfer();
   const receipt = { kind: 'continuePictureStaged', ...identity, epoch: combatDrawEpoch, packetSequence };
   const ilexArkMotionFrame = host.registry.get('ilexArk')?.readRestoredCarrierVaultMotionFrame();
@@ -1025,7 +992,7 @@ const { host, tick, init, finalize, shutdown, drainStorageOps, hasPendingDurable
   onFlightSpawn: (state, entity) => appendCombatActorRows?.recordBirth(state, entity),
   onFlightOutcome: captureRequiredCombatOutcome,
   onWavePlanned: captureFoundryWave,
-  poseTableOwnsTransforms: () => poseWriter !== null && !localClock.stopped,
+  poseTableOwnsTransforms: () => (renderTableWriter !== null || poseWriter !== null) && !localClock.stopped,
 });
 
 let chain = Promise.resolve();
@@ -2343,8 +2310,9 @@ async function dispatchDirective(msg) {
       if (bootRehearsal) result.bootRehearsal = bootRehearsal;
       localClock.enabled = msg.clockMode === 'worker-local';
       localClock.extendedFlightTiming = msg.extendedFlightTiming === true;
-      poseWriter = localClock.enabled
-        ? createPoseTableWriter(msg.poseTable || null) : null;
+      localClock.lifecycleGeneration = Number.isSafeInteger(msg.generation) ? msg.generation : 0;
+      const leanTransport = configureLeanTransport(msg, result);
+      poseWriter = localClock.enabled && !renderTableWriter ? createPoseTableWriter(msg.poseTable || null) : null;
       poseTransferInFlight = 0;
       if (msg.posePort && (combatDrawTransport || (poseWriter && !poseWriter.shared))) {
         posePort = msg.posePort;
@@ -2361,11 +2329,9 @@ async function dispatchDirective(msg) {
       localClock.scale = Number.isFinite(msg.timeScale) ? Math.max(0, msg.timeScale) : 0;
       pacingRamp.reset(localClock.scale);
       refreshLocalClockScale(msg.timeScale);
-      localClock.lifecycleGeneration = Number.isSafeInteger(msg.generation) ? msg.generation : 0;
       localClock.anchorMs = localNowMs();
       localClock.deadlineMs = 0;
-      const leanTransport = configureLeanTransport(msg, result);
-      // Legacy ready stays byte for byte unless the init asked for the table or the ring.
+      // Only advertise a roster once its render table has bound successfully.
       if (msg.renderTable || msg.eventRing) result.leanTransport = leanTransport;
       self.postMessage({ kind: 'ready', seq: msg.seq, ...result });
       // Arm the envelope rings only after 'ready' posts — the channel contract

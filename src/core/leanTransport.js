@@ -140,6 +140,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
   let lastRecordTick = -Infinity;
   const tableOut = { slot: null };
   let tableSlot = null;
+  let readPublish = -1;
   let copiedPublish = -1;
   let copiedEpoch = -1;
   const vitalsScratch = [null];
@@ -638,7 +639,10 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       tableReader.latest(tableOut);
       const slot = tableOut.slot;
       tableSlot = slot || null;
-      return slot && tableOut.advanced === true ? slot : null;
+      // The display may already have sampled this publication through the same reader.
+      if (!slot || slot.publish === readPublish) return null;
+      readPublish = slot.publish;
+      return slot;
     },
 
     /**

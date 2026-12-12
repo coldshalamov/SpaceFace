@@ -109,7 +109,7 @@ export function recordPresentedPoseAge(state, meshes, feed, world = null) {
   const snap = feed && feed.active === true ? feed.snapshot : null;
   feedIndex.clear();
   if (snap) {
-    for (let i = 0, o = 0; i < snap.count; i++, o += POSE_ROW_STRIDE) feedIndex.set(snap.rows[o], o);
+    for (let i = 0, o = 0; i < snap.count; i++, o += (snap.stride ?? POSE_ROW_STRIDE)) feedIndex.set(snap.rows[o], o);
   }
   // Newest simulation data behind the picture.
   const dataTime = snap ? snap.simTime : Number(state && state.simTime);
@@ -131,7 +131,7 @@ export function recordPresentedPoseAge(state, meshes, feed, world = null) {
     const playerId = Number.isSafeInteger(state.playerId) ? state.playerId : null;
     if (playerId != null) keep.add(playerId);
     if (snap) {
-      for (let i = 0, o = 0; i < snap.count && keep.size < TRACK_OTHERS + 1; i++, o += POSE_ROW_STRIDE) {
+      for (let i = 0, o = 0; i < snap.count && keep.size < TRACK_OTHERS + 1; i++, o += (snap.stride ?? POSE_ROW_STRIDE)) {
         const id = snap.rows[o];
         if (id === playerId || !meshes.get(id)) continue;
         // Ships only: rocks, mines and pickups may be drawn by instanced/field presenters whose

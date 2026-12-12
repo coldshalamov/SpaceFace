@@ -895,7 +895,7 @@ export function createPresentationWorld(options = {}) {
 
   let sharedPoseStamp = 0;
   function applySharedPoseTable(snapshot, retireMissing = true) {
-    const { rows, count, overflow, journalEnd, omittedCount = 0 } = snapshot;
+    const { rows, count, overflow, journalEnd, omittedCount = 0, stride = POSE_ROW_STRIDE } = snapshot;
     const retire = retireMissing && !overflow;
     const seen = world.sharedPoseSeen;
     if (retire) {
@@ -904,7 +904,7 @@ export function createPresentationWorld(options = {}) {
       if (sharedPoseStamp === 0) { seen.fill(0); sharedPoseStamp = 2; }
     }
     let applied = 0;
-    for (let i = 0, o = 0; i < count; i++, o += POSE_ROW_STRIDE) {
+    for (let i = 0, o = 0; i < count; i++, o += stride) {
       const slot = byId.get(rows[o + POSE_ROW.ID]);
       if (slot === undefined || world.alive[slot] !== 1) continue;
       const generation = rows[o + POSE_ROW.GENERATION] >>> 0;
@@ -929,7 +929,7 @@ export function createPresentationWorld(options = {}) {
 
     // A two-cell omission carries coverage for an exact life without a second
     // transform. It is valid even if the independently delivered draw packet lags.
-    for (let i = 0, o = count * POSE_ROW_STRIDE; i < omittedCount; i++, o += POSE_OMITTED_STRIDE) {
+    for (let i = 0, o = count * stride; i < omittedCount; i++, o += POSE_OMITTED_STRIDE) {
       const slot = byId.get(rows[o]);
       if (slot === undefined || world.alive[slot] !== 1) continue;
       const occupant = rows[o + 1];
