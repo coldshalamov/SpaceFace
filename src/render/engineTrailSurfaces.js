@@ -2,13 +2,69 @@
 // point-sprite particle material lived here; pooled sparks now render as instanced fluid-streak
 // shards from particleShards.js.
 import * as THREE from 'three';
-import { TRAIL_GLSL_LIB } from './trailTexture.js';
 import {
   assertDynamicBufferOwnerWritable,
   commitDynamicBufferOwner,
   markDynamicBufferItems,
   registerDynamicBufferOwner,
 } from './dynamicBufferRanges.js';
+
+// Shared by the hull ribbon and both streak programs.
+const TRAIL_GLSL_LIB = /* glsl */`
+  float trailHash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+  float trailValueNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = trailHash21(i);
+    float b = trailHash21(i + vec2(1.0, 0.0));
+    float c = trailHash21(i + vec2(0.0, 1.0));
+    float d = trailHash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+  float trailCrossSection(float absV) {
+    float core = exp(-absV * absV * 10.5);
+    float halo = exp(-absV * 3.4) * 0.42;
+    return min(1.0, core + halo);
+  }
+  float trailDirectionalWarp(float u, float v, float time) {
+    float warpA = trailValueNoise(vec2(u * 5.5 + time * 0.18, 0.37)) - 0.5;
+    float warpB = trailValueNoise(vec2(u * 11.0 - time * 0.09, v * 2.2 + 1.1)) - 0.5;
+    float edgeFade = 1.0 - min(1.0, abs(v) * 0.72);
+    return v + warpA * 0.30 * edgeFade + warpB * 0.14;
+  }
+  float trailStreakBlur(float u, float v, float time) {
+    float sum = 0.0;
+    float wsum = 0.0;
+    for (int i = 0; i < 7; i++) {
+      float t = float(i) / 6.0;
+      float su = u - 0.14 * t;
+      float bend = sin(su * 14.0 + time * 1.6) * 0.11;
+      float n = trailValueNoise(vec2(su * 9.0 + bend, v * 3.1 + time * 0.22));
+      float w = 1.0 - t * 0.38;
+      sum += n * w;
+      wsum += w;
+    }
+    return sum / max(wsum, 0.0001);
+  }
+  float trailFluidBreakup(float u, float v, float time) {
+    float broad = trailValueNoise(vec2(u * 7.2 - time * 0.34, v * 1.8 + 4.7));
+    float thread = trailValueNoise(vec2(u * 17.0 + time * 0.16, v * 4.4 + 0.8));
+    return clamp(broad * 0.62 + thread * 0.38, 0.0, 1.0);
+  }
+  float trailSampleProcedural(float u, float v, float time) {
+    float warpedV = trailDirectionalWarp(u, v, time);
+    float cross = trailCrossSection(abs(warpedV));
+    float streak = trailStreakBlur(u, warpedV, time);
+    float breakup = trailFluidBreakup(u, warpedV, time);
+    float taper = pow(max(0.0, 1.0 - u * 0.12), 0.55);
+    return clamp(cross * (0.30 + streak * 0.82) * (0.64 + breakup * 0.58) * taper, 0.0, 1.0);
+  }
+`;
 
 const TRAIL_MATRIX = 0;
 const TRAIL_COLOR = 1;

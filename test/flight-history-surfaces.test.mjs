@@ -21,7 +21,6 @@ import {
   RIBBON_ARCH_RAD,
   createRibbonTrail,
 } from '../src/render/engineTrailSurfaces.js';
-import { sampleLuminousTrailLayers } from '../src/render/trailTexture.js';
 
 const BURN = {
   drive: 1, emitFloor: 0.02, boost: 0, dash: 0,
@@ -315,48 +314,8 @@ test('the NPC wake ribbon has an arched cross-section and reads its view term pe
   assert.match(frag, /normalize\(vTrailNormal\)/);
   assert.doesNotMatch(trail.getMaterial().vertexShader, /clamp\(1\.0 \/ max\(abs\(dot/,
     'collapsing the view term in the vertex stage hands the midline the average of the two flanks');
+  assert.match(frag, /vTrailGrazing = clamp\([^;]+, 1\.0, 4\.2\)/, 'edge-on lift is bounded');
+  assert.match(frag, /flankA = [^;]*, side\)/);
+  assert.match(frag, /flankB = [^;]*, -side\)/, 'the two live strands trade brightness across the arch');
   trail.dispose();
-});
-
-test('the CPU trail twin mirrors the live view response instead of silently dropping it', () => {
-  // Face-on is the default so every existing caller keeps the numbers it had.
-  const faceOn = sampleLuminousTrailLayers(0.3, 0.2, 0.25, 0.5);
-  assert.equal(faceOn.facing, 1);
-  assert.ok(Math.abs(faceOn.grazeLift - 1) < 1e-9, 'face on, the arch adds nothing');
-
-  const grazing = sampleLuminousTrailLayers(0.3, 0.2, 0.25, 0.5, { facing: 0.15 });
-  assert.ok(grazing.grazing > faceOn.grazing, 'along the sheet there is more material in the line of sight');
-  assert.ok(grazing.shoulder > faceOn.shoulder);
-  assert.ok(grazing.alpha > faceOn.alpha, 'optical depth rises at grazing angles');
-  assert.ok(grazing.radiance > faceOn.radiance, 'the shaded shoulder is part of the lit body');
-  // Bounded: a ship yawing through the grazing angle must not flash. The ceiling is the grazing
-  // lift the 2026-09-18 polish pass already shipped, times the small optical-depth term — the arch
-  // itself must not raise it, because the arch redistributes rather than adds.
-  const ceiling = grazing.grazeLift * grazing.depth;
-  assert.ok(grazing.alpha / faceOn.alpha < ceiling,
-    `the arch must not exceed the landed grazing lift: ${(grazing.alpha / faceOn.alpha).toFixed(3)}x `
-      + `against a ceiling of ${ceiling.toFixed(3)}x`);
-  assert.ok(grazing.grazing <= 4.2 + 1e-9);
-
-  // Across the whole width the arch is energy neutral: integrate the sheet and the only growth
-  // left is that same landed lift. This is the assertion that actually protects against a flash.
-  let faceSum = 0;
-  let grazeSum = 0;
-  for (let side = -1; side <= 1.0001; side += 0.01) {
-    faceSum += sampleLuminousTrailLayers(0.3, side, 0.25, 0.5).alpha;
-    grazeSum += sampleLuminousTrailLayers(0.3, side, 0.25, 0.5, { facing: 0.15 }).alpha;
-  }
-  assert.ok(grazeSum / faceSum < ceiling,
-    `width-integrated response must stay under the landed lift, got ${(grazeSum / faceSum).toFixed(3)}x`);
-
-  // The flanks trade rather than add: an arch turns one side toward the eye and the other away, so
-  // the pair's total is conserved and the sheet as a whole cannot gain energy from a yaw.
-  for (const side of [-0.9, -0.4, 0, 0.4, 0.9]) {
-    const s = sampleLuminousTrailLayers(0.3, side, 0.25, 0.5, { facing: 0.15 });
-    assert.ok(Math.abs(s.flankA + s.flankB - 2) < 1e-9,
-      `the flanks must trade, not add (side ${side}: ${s.flankA} + ${s.flankB})`);
-  }
-  const off = sampleLuminousTrailLayers(0.3, 0.6, 0.25, 0.5);
-  assert.equal(off.flankA, 1, 'face on, neither flank leans');
-  assert.equal(off.flankB, 1);
 });
