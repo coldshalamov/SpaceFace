@@ -4063,6 +4063,12 @@ export const vfx = {
       scene: this._scene,
       helpers: this.helpers,
       toLocalXZ: this._weaponPresenterLocalizer,
+      coastBolt: (tail, life) => {
+        if (!this._leanEffects) return;
+        const carry = this._isReduced() ? .08 : .28;
+        this._spawnLeanStreak(tail.x, .32, tail.z, life, tail.width, tail.length, .72, tail.color,
+          tail.vx * carry, tail.vz * carry, tail.vx, tail.vz, .65);
+      },
     });
     const graph = this.state && this.state.render && this.state.render.renderGraph;
     if (graph) this._weaponPresenter.attachGraph(graph);
@@ -5540,7 +5546,7 @@ export const vfx = {
   },
 
   _startKillFireball(kill, classId, radius, cause, mass) {
-    this._queueExplosion(kill, classId, radius, cause, mass);
+    this._queueExplosion(kill, classId, radius, cause, mass, true);
     this.bus.emit('audio:cue', { id: 'combat.damage.kill', kill, mass });
   },
 
@@ -5549,9 +5555,9 @@ export const vfx = {
     const reduced = this._isReduced();
     const r = Math.max(3, radius || 6);
     this._spawnSprite(SPR_FLASH, pos.x, 0.3, pos.z, 0.1,
-      r * 1.05, r * 0.85, reduced ? 0.6 : 0.85, 0, '#ffffff', 0, 0);
+      r * 1.05, r * 0.85, reduced ? 0.6 : 0.85, 0, '#ffffff', 0, 0, 1, null, 1);
     this._spawnSprite(SPR_FLASH, pos.x, 0.32, pos.z, 0.16,
-      r * 0.5, r * 1.5, reduced ? 0.75 : 1.0, 0, '#ffdca8', 0, 0);
+      r * 0.5, r * 1.5, reduced ? 0.75 : 1.0, 0, '#ffdca8', 0, 0, 1, null, 1);
   },
 
   /** Drain the due kill beats. Runs on the presented sim clock like the gas phase. */
@@ -5797,7 +5803,7 @@ export const vfx = {
     return emitted;
   },
 
-  _queueExplosion(p, classId, radiusOverride, causeOverride, mass) {
+  _queueExplosion(p, classId, radiusOverride, causeOverride, mass, kill = false) {
     if (!this._scene || !this._explosions) return false;
     // The rupture owner supplies cause-specific cooling matter. The legacy volume envelope is
     // only a fallback; stacking it here made every rock, fuel tank and reactor the same puff.
@@ -5833,6 +5839,7 @@ export const vfx = {
       );
     }
     const admission = deriveVfxAdmissionMetadata(p || {}, this.state);
+    if (kill) admission.admissionPriority = 1;
     const radius = Number.isFinite(radiusOverride)
       ? Math.max(2, radiusOverride)
       : Math.max(2, Number(p && p.radius) || 6);

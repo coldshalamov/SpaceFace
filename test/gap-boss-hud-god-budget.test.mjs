@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { createSimulation } from '../src/core/sim.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createFloorMarksSystem } from '../src/render/floorMarks.js';
+import { createGpuParticlePool, GPU_PARTICLE_RECORD_STRIDE as STRIDE } from '../src/render/vfx/gpuParticlePool.js';
 import { combat } from '../src/systems/combat.js';
 import { createCapitalBossEncounters } from '../src/systems/capitalBossEncounters.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
@@ -38,6 +42,92 @@ test('hostile fire stays at 400 without sacrificing friendly shots', (t) => {
   assert.equal(state.entityIndex.projectiles.filter((p) => p.team === enemy.team)[1].alive, false);
 });
 
+
+test('the last drawn hostile leaves fading light for 150 ms, never a second live shot', async t => {
+  const { vfx } = await import('../src/render/vfx.js');
+  const sim = createSimulation({ seed: 4242, systems: [weapons] });
+  const { state, registry } = sim;
+  state.mode = 'flight';
+  state.render ??= {};
+  const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  const enemy = sim.spawn({ type: 'ship', team: 1, pos: { x: 40, z: 0 } });
+  const gun = registry.get('weapons');
+  const def = WEAPONS.find(row => row.id === 'wpn_pulse_laser_s');
+  const fire = () => gun._spawnProjectile(enemy, { ...def, defId: def.id }, def, 0, null, false, state, {});
+  const scene = new THREE.Scene();
+  const pool = createGpuParticlePool(scene);
+  const owner = Object.assign(Object.create(vfx), {
+    state, _scene: scene, _leanEffects: pool, _trailStreakColor: new THREE.Color(),
+    _weaponPresenterLocalizer: (x,z,out) => Object.assign(out,{ x,z }),
+    _toLocalXZ: (x,z) => ({ x,z }),
+  });
+  owner._initWeaponPresenter();
+  const presenter = owner._weaponPresenter;
+  t.after(() => { presenter.dispose(); pool.dispose(); sim.dispose(); });
+  const draw = () => presenter._syncBolts(state.entityIndex.projectiles, 1, null, 1 / 60);
+  for (let i = 0; i < 400; i++) fire();
+  draw();
+  const old = state.entityIndex.projectiles[0];
+  assert.ok(presenter.bolts.byEntity.has(old.id));
+  fire();
+  draw();
+  assert.equal(old.alive, false);
+  assert.equal(pool.liveCount('streak'), 1);
+  const start = pool.evaluate('streak', 0).opacity;
+  pool.advance(.075);
+  const mid = pool.evaluate('streak', 0).opacity;
+  assert.ok(start > mid && mid > 0);
+  pool.advance(.08);
+  assert.equal(pool.evaluate('streak', 0), null);
+});
+
+test('ambient streak turnover respects birth order after low slot reuse and preserves a thrown hull', () => {
+  const pool = createGpuParticlePool(new THREE.Scene(), { streakCapacity: 4 });
+  const streak = (life, priority) => pool.spawnStreak(0,0,0,0,0,life,1,2,0,1,1,1,.8,priority);
+  try {
+    const thrown = streak(1, .98);
+    const short = streak(.01,.3);
+    const oldest = streak(1,.3);
+    streak(1,.3);
+    pool.advance(.02);
+    assert.equal(streak(1,.3), short);
+    streak(1,.3);
+    const retired = slot => pool.families.streak.data[slot * STRIDE + 28] > -9999;
+    assert.equal(retired(oldest), true);
+    assert.equal(retired(short), false);
+    assert.equal(retired(thrown), false);
+    const hero = streak(1,1);
+    for (let i = 0; i < 20; i++) streak(1,.5);
+    assert.equal(retired(thrown), false);
+    assert.equal(retired(hero), false);
+  } finally { pool.dispose(); }
+});
+
+test('a kill scar survives ambient overflow and a new boss mark lands on that frame', () => {
+  const marks = createFloorMarksSystem(new THREE.Scene());
+  const bus = createBus();
+  const state = { entities: new Map() };
+  try {
+    marks.bindBus(bus, state);
+    marks.update(0, { active: true, state });
+    const kill = id => bus.emit('entity:killed', {
+      id, type: 'ship', shipClass: 'boss', pos: { x: id, z: 0 }, radius: 15,
+    });
+    kill(1);
+    const ring = marks.ring;
+    assert.equal(ring.hero[0], 1);
+    for (let i = 0; i < ring.capacity; i++) ring.add('scrape', 500 + i, 0, 15);
+    assert.equal(ring.retiring[0], 0);
+    assert.equal(ring.retiring[1], 1);
+    kill(2);
+    assert.equal(ring.worldX[1], 2);
+    assert.equal(ring.hero[1], 1);
+    ring.step(.5);
+    assert.equal(ring.retiring[1], 0);
+    assert.equal(ring.worldX[0], 1);
+  } finally { marks.dispose(); }
+});
 
 test('a combat boss kill starts the build plate for 2.5 seconds', (t) => {
   const sim = createSimulation({ seed: 7, systems: [combat] });

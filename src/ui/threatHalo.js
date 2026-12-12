@@ -1014,6 +1014,7 @@ export function createThreatHalo(root, busOrOpts) {
   const missileY = new Float64Array(MISSILE_LIMIT);
   const missileDist = new Float64Array(MISSILE_LIMIT);
   let missileCount = 0;
+  let telegraphOpacity = 1;
 
   const projectionWorld = { x: 0, y: 0, z: 0 };
   const projectionScreen = { x: 0, y: 0, onScreen: false };
@@ -2057,7 +2058,7 @@ export function createThreatHalo(root, busOrOpts) {
         frame: haloPublication, checkedAt: publicationAt,
         onScreen: false, behind: hostileBehind[i] === 1 };
       const cue = cueForIds(hostileId[i], null, hostileLife[i]);
-      rec.opacity = cue ? 1 : Number(hostileOpacity[i].toFixed(2));
+      rec.opacity = cue ? telegraphOpacity : Number(hostileOpacity[i].toFixed(2));
       rec.telegraph = !!cue;
       rec.telegraphKind = cue ? cue.kind : null;
       const channel = cue ? forceChannelForTelegraphKind(cue.kind) : null;
@@ -2162,7 +2163,7 @@ export function createThreatHalo(root, busOrOpts) {
         onScreen: false, behind: hostileBehind[i] === 1 };
       setAttr(slot, 'data-placement-read', JSON.stringify(slot._sfPlacementRead));
       const cue = cueForIds(hostileId[i], null, hostileLife[i]);
-      setOpacity(slot, cue ? '1' : hostileOpacity[i].toFixed(2));
+      setOpacity(slot, cue ? telegraphOpacity : hostileOpacity[i].toFixed(2));
       if (cue) {
         setAttr(slot, 'data-telegraph-kind', cue.kind);
         if (slot.className.indexOf(SLOT_TELEGRAPH_CLASS) === -1) {
@@ -2277,6 +2278,9 @@ export function createThreatHalo(root, busOrOpts) {
       updateObjectiveReservation(state, worldToScreen, width, height);
       updateTeachReservation();
       resetOccupancy();
+      // Dim the incoming wind-up only. Lock, countermeasure and missile
+      // warnings keep their own contrast when the room fills with shots.
+      telegraphOpacity = state.render?.projectilePressure ? .4 : 1;
       collectHostiles(player, state, worldToScreen);
       collectMissiles(player, state, worldToScreen);
       // The countermeasure read is bound to the missile slots: it exists only while an inbound

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { POOL_CAPS } from '../../core/poolCaps.js';
 import {
   IMPACT_KIND,
   SURFACE_ROLE,
@@ -173,6 +174,10 @@ export class WeaponVfxPresenter {
         return target;
       };
     this.bolts = new EnergyBoltPool(this.scene);
+    this._coastBolt = options.coastBolt;
+    this._tailRead = [];
+    this._tailWrite = [];
+    this._tailCount = 0;
     this.discharges = new WeaponDischargePool(this.scene);
     this.heavyImpacts = new HeavyImpactVfx(this.scene);
     this._motorMeshes = new WeakSet();
@@ -534,6 +539,8 @@ export class WeaponVfxPresenter {
     // Spatial transients belong to the departed world; durable hull scars remain target-bound.
     // Rebuild active field distortion from simulation on the next update instead of retaining
     // an old lens over reused scene coordinates. No simulation fields or damage history change.
+    this._tailCount = 0;
+    if (this.state?.render) this.state.render.projectilePressure = false;
     this.bolts.beginFrame();
     this.bolts.commit();
     this.discharges.clear();
@@ -693,6 +700,12 @@ export class WeaponVfxPresenter {
       ? state.entities.get(state.playerId)
       : null;
     const ribbonDrawWu = tableVfxDrawWuFromState(state);
+    // Only the already presented, visible hot ends can leave light behind.
+    // Never extend a gameplay lifetime or send a retirement packet per bolt.
+    const budget = POOL_CAPS.bolts;
+    const busyAt = budget.cap * budget.busyFraction;
+    const crowded = entities.length > busyAt;
+    let hostileCount = 0, tailCount = 0;
     // Owned exceptional-speed scalar, shared per update: the player's own fire earns a
     // longer, wider connected wake (the same contract the trail-plan path applies).
     const exceptionalSpeed = this._contextExceptionalSpeed
@@ -701,6 +714,9 @@ export class WeaponVfxPresenter {
     for (let i = 0; i < entities.length; i++) {
       const entity = entities[i];
       if (!entity || !entity.alive || entity.type !== 'projectile') continue;
+      const hostile = crowded && !entity.terminal && entity.ownerId !== state?.playerId
+        && (player?.team == null || entity.team !== player.team);
+      if (hostile) hostileCount++;
       const recipe = entity.visualRecipe ?? resolveWeaponRecipe(entity.data && entity.data.weaponId, entity.data);
       const prev = entity.prevPos || entity.pos;
       const committed = !!(entity.latestPos && entity.visualRecipe);
@@ -822,8 +838,28 @@ export class WeaponVfxPresenter {
         bolt.x -= vx / speed * offset; bolt.z -= vz / speed * offset;
         bolt.prevX = bolt.x; bolt.prevZ = bolt.z;
       }
-      this.bolts.writeBolt(bolt);
+      const index = this.bolts.writeBolt(bolt);
+      if (index >= 0 && hostile && this._coastBolt) {
+        const tail = this._tailWrite[tailCount++] ??= {};
+        tail.id = entity.id;
+        tail.x = currX; tail.z = currZ;
+        tail.vx = vx; tail.vz = vz;
+        tail.width = bolt.width;
+        tail.length = Math.max(recipe.flight.dashLength, speed * .018);
+        tail.color = this._flightColors.core;
+      }
     }
+    if (state?.render) state.render.projectilePressure = hostileCount > busyAt;
+    if (this._tailCount && hostileCount >= budget.cap) {
+      for (let i = 0; i < this._tailCount; i++) {
+        const tail = this._tailRead[i];
+        if (!this.bolts.byEntity.has(tail.id)) this._coastBolt(tail, budget.fadeSec);
+      }
+    }
+    const reuse = this._tailRead;
+    this._tailRead = this._tailWrite;
+    this._tailWrite = reuse;
+    this._tailCount = tailCount;
     for (const [entityId] of this.ribbons.byEntity) {
       if (!_seen.has(entityId)) this.ribbons.release(entityId);
     }

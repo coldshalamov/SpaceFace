@@ -538,6 +538,7 @@ export class FloorMarkRing {
     this.retireElapsed = new Float32Array(cap);
     this.retireSpan = new Float32Array(cap).fill(FLOOR_MARK_RETIRE_FADE_S);
     this.birthOrder = new Uint32Array(cap);
+    this.hero = new Uint8Array(cap);
 
     this._pendCap = PENDING_CAPACITY;
     this._pendKind = new Uint8Array(PENDING_CAPACITY);
@@ -591,7 +592,7 @@ export class FloorMarkRing {
    * `size` runs along `angle`, `sizeAcross` at right angles (defaults to `size`).
    * Returns the slot laid into, or -1 when the ring is full and the mark waits for a fade.
    */
-  add(kindInput, x, z, size, angle = 0, heat = 0, sizeZ = size) {
+  add(kindInput, x, z, size, angle = 0, heat = 0, sizeZ = size, hero = false) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return -1;
     const w = finite(size, 16);
     const across = finite(sizeZ, w);
@@ -604,7 +605,7 @@ export class FloorMarkRing {
     if (this.activeCount < this.capacity) {
       const slot = this._findFreeSlot();
       if (slot >= 0) {
-        this._writeSlot(slot, k, x, z, w, across, ang, h0);
+        this._writeSlot(slot, k, x, z, w, across, ang, h0, hero);
         this.activeCount += 1;
         return slot;
       }
@@ -614,12 +615,21 @@ export class FloorMarkRing {
     if (k === FLOOR_MARK_KIND.frost) return -1;
     const finished = this._findFinishedRetiringSlot();
     if (finished >= 0) {
-      this._writeSlot(finished, k, x, z, w, across, ang, h0);
+      this._writeSlot(finished, k, x, z, w, across, ang, h0, hero);
       this.reusedCount += 1;
       return finished;
     }
 
-    this._beginRetireOldest();
+    // Lay a kill scar on the blow, even under a full hall of ambient marks.
+    // Only a newer kill may replace another kill before its natural retirement.
+    if (hero) {
+      const slot = this._oldestSlot(true);
+      if (slot < 0) return -1;
+      this._writeSlot(slot, k, x, z, w, across, ang, h0, true);
+      this.reusedCount++;
+      return slot;
+    }
+    if (this._beginRetireOldest() < 0 && !this.fadingCount()) return -1;
     if (this._pendCount >= this._pendCap) {
       this._pendHead = (this._pendHead + 1) % this._pendCap;
       this._pendCount -= 1;
@@ -888,16 +898,18 @@ export class FloorMarkRing {
     return n;
   }
 
-  _beginRetireOldest(spanS = FLOOR_MARK_RETIRE_FADE_S) {
-    const cap = this.capacity;
-    let bestIdx = -1;
-    let bestOrder = 0xffffffff;
-    for (let i = 0; i < cap; i++) {
-      if (this.active[i] === 1 && this.retiring[i] === 0 && this.birthOrder[i] < bestOrder) {
-        bestOrder = this.birthOrder[i];
-        bestIdx = i;
-      }
+  _oldestSlot(forKill) {
+    let best = -1;
+    for (let i = 0; i < this.capacity; i++) {
+      if (!this.active[i] || (!forKill && (this.hero[i] || this.retiring[i]))) continue;
+      if (best < 0 || this.hero[i] < this.hero[best]
+        || (this.hero[i] === this.hero[best] && this.birthOrder[i] < this.birthOrder[best])) best = i;
     }
+    return best;
+  }
+
+  _beginRetireOldest(spanS = FLOOR_MARK_RETIRE_FADE_S) {
+    const bestIdx = this._oldestSlot(false);
     if (bestIdx >= 0) {
       this.retiring[bestIdx] = 1;
       this.retireElapsed[bestIdx] = 0;
@@ -907,7 +919,8 @@ export class FloorMarkRing {
     return bestIdx;
   }
 
-  _writeSlot(slot, k, x, z, w, across, ang, h0) {
+  _writeSlot(slot, k, x, z, w, across, ang, h0, hero = false) {
+    this.hero[slot] = hero ? 1 : 0;
     this.serial = (this.serial + 1) >>> 0;
     this.active[slot] = 1;
     this.kind[slot] = k;
@@ -2686,11 +2699,12 @@ export function createFloorMarksSystem(scene, options = {}) {
   }
 
   /** A scorch of a decided visible size (the table, or a wall half-moon's share of it). */
-  function addSizedScorch(x, z, visibleSize, angle) {
+  function addSizedScorch(x, z, visibleSize, angle, hero = false) {
     const visible = finite(visibleSize, FLOOR_MARK_SCORCH_HEAVY_WU);
     if (!(visible > 0)) return -1;
     const ang = angle === undefined ? deterministicAngle(x, z) : finite(angle, 0);
-    return ring.add(FLOOR_MARK_KIND.scorch, x, z, visible / FLOOR_MARK_SCORCH_FILL, ang, 0);
+    const size = visible / FLOOR_MARK_SCORCH_FILL;
+    return ring.add(FLOOR_MARK_KIND.scorch, x, z, size, ang, 0, size, hero);
   }
 
   // Explosions keep their blast-radius sizing: a detonation has no victim class to read.
@@ -2896,9 +2910,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     const hitAngle = isBossScorchClass(victimClass)
       ? scorchDirectionAngle(p.presentation && p.presentation.direction, null)
       : null;
-    const slot = hitAngle === null
-      ? addSizedScorch(pos.x, pos.z, visibleSize)
-      : addSizedScorch(pos.x, pos.z, visibleSize, hitAngle);
+    const slot = addSizedScorch(pos.x, pos.z, visibleSize, hitAngle ?? undefined, true);
     // Kept for this instant only: a crush event that follows at once takes it back.
     if (deathScorchFrame !== frameStamp) {
       deathScorch.clear();

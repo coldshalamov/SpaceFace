@@ -699,6 +699,7 @@ function createFamily(scene, id, capacity, smokeSheet, solid = null) {
     owner,
     death: new Float64Array(cap), // absolute death time (pool clock); 0 = never used
     priority: new Float64Array(cap),
+    overflowOrder: null, overflowAt: -1,
     head: 0, fadeHead: 0, priorityHead: 0, cueHead: 0, // monotone cursors per clock step, including overflow
     highWater: 0, // drawn instance count: one past the highest live (or just-written) slot
     anyHidden: false, // some record carries the draw-budget hidden flag
@@ -970,13 +971,16 @@ export class GpuParticlePool {
     return true;
   }
 
-  _queueSpawn(method, family, args, life) {
+  _queueSpawn(method, family, args, life, priority = 0) {
     if (!family || this._drainingSpawns || family.owner?.invalid || family.owner?.disposed) return;
+    const hero = priority >= 1 || (family.id === 'streak' && priority >= .9);
     if (this._pendingSpawns.length >= POOL_CAPS.particles.cap) {
-      this._pendingSpawns.shift();
+      const victim = this._pendingSpawns.findIndex(row => !row.hero);
       this.stats.dropped++;
+      if (victim < 0 && !hero) return;
+      this._pendingSpawns.splice(Math.max(0, victim), 1);
     }
-    this._pendingSpawns.push({ method, family, args: Array.from(args), queuedAt: this.clock, life });
+    this._pendingSpawns.push({ method, family, args: Array.from(args), queuedAt: this.clock, life, hero });
   }
 
   _drainSpawns() {
@@ -1024,8 +1028,17 @@ export class GpuParticlePool {
       const cue = family.id === 'streak' && p >= 0.9 && p < 1;
       const urgent = p >= 1 || cue;
       const cursor = cue ? 'cueHead' : urgent ? 'priorityHead' : 'fadeHead';
+      // A reused low slot can be the newest particle. Order only a full family
+      // on its first overflow this step, then consume that order across the burst.
+      if (family.overflowAt !== this.clock) {
+        family.overflowAt = this.clock;
+        const order = family.overflowOrder ??= Array.from({ length: family.activeCapacity }, (_, i) => i);
+        const d = family.data;
+        order.sort((a, b) => d[a * STRIDE + 3] - d[b * STRIDE + 3]
+          || d[a * STRIDE + SERIAL] - d[b * STRIDE + SERIAL]);
+      }
       while (family[cursor] < family.activeCapacity) {
-        const i = family[cursor]++;
+        const i = family.overflowOrder[family[cursor]++];
         if (family.priority[i] >= 1 || (family.id === 'streak' && family.priority[i] > p)) continue;
         if (urgent) { slot = i; break; }
         if (family.data[i * STRIDE + 28] > -9999) continue;
@@ -1060,7 +1073,7 @@ export class GpuParticlePool {
     if (factor < 0) return -1;
     const family = this.families.shard;
     const slot = this._claim(family, priority);
-    if (slot < 0) { this._queueSpawn('spawnShard', family, arguments, life); return -1; }
+    if (slot < 0) { this._queueSpawn('spawnShard', family, arguments, life, priority); return -1; }
     const start = size0 * factor;
     this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, drag, life,
       start, size1, trailAxis, trailStretch, r0, g0, b0, 1, r1, g1, b1, 1, seed, 1);
@@ -1075,7 +1088,7 @@ export class GpuParticlePool {
     if (factor < 0) return -1;
     const family = this.families.streak;
     const slot = this._claim(family, priority);
-    if (slot < 0) { this._queueSpawn('spawnStreak', family, arguments, life); return -1; }
+    if (slot < 0) { this._queueSpawn('spawnStreak', family, arguments, life, priority); return -1; }
     const size = baseSize * factor;
     this._write(family, slot, x, y, z, vx, 0, vz, 0, 0, 0, 0, life,
       size, size, axisAngle, stretch, r, g, b, op0, r, g, b, op0, 0, 1);
@@ -1090,7 +1103,7 @@ export class GpuParticlePool {
     if (factor < 0) return -1;
     const family = this.families.puff;
     const slot = this._claim(family, priority);
-    if (slot < 0) { this._queueSpawn('spawnPuff', family, arguments, life); return -1; }
+    if (slot < 0) { this._queueSpawn('spawnPuff', family, arguments, life, priority); return -1; }
     const start = size0 * factor;
     this._write(family, slot, x, y, z, vx, 0, vz, 0, 0, 0, 0, life,
       start, size1, roll, 0, r, g, b, op0, r, g, b, op1, seed, aspect);
@@ -1337,6 +1350,7 @@ export class GpuParticlePool {
       if (ids && !ids.includes(family.id)) continue;
       family.death.fill(0);
       family.head = family.fadeHead = family.priorityHead = family.cueHead = 0;
+      family.overflowAt = -1;
       family.anyHidden = false;
       family.highWater = 0;
       family.dirtyMin = Infinity;
@@ -1408,6 +1422,8 @@ export class GpuParticlePool {
     family.data = buffer.array;
     family.death = death;
     family.priority = priority;
+    family.overflowOrder = null;
+    family.overflowAt = -1;
     family.activeCapacity = cap;
     family.capacity = cap;
     family.head = family.fadeHead = family.priorityHead = family.cueHead = 0;

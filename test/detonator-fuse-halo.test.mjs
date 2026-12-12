@@ -202,6 +202,36 @@ function haloHarness() {
   return { mock, bus, halo, player, dart, state, offscreen, restore, tick };
 }
 
+test('incoming tells dim above 80% hostile pressure and regain contrast without losing the warning', async () => {
+  const { WeaponVfxPresenter, resolveWeaponRecipe } = await import('../src/render/weapons/index.js');
+  const { Scene } = await import('three');
+  const h = haloHarness();
+  const { state, player } = h;
+  state.render = {};
+  state.entities = new Map([[player.id, player]]);
+  const presenter = new WeaponVfxPresenter({ scene: new Scene(), state });
+  try {
+    const recipe = resolveWeaponRecipe('wpn_pulse_laser_m');
+    const shots = Array.from({ length: 321 }, (_, id) => ({
+      id: 20 + id, type: 'projectile', alive: true, team: 1, ownerId: 7,
+      pos: { x: 40, z: 10 }, vel: { x: 8, z: 0 }, visualRecipe: recipe,
+    }));
+    h.bus.emit('ai:telegraph', {
+      entityId: 7, targetId: 'player', doctrineId: 'detonator_run',
+      phase: 'fuse_cue', kind: 'detonator_fuse', durationTicks: DETONATOR_TELEGRAPH_TICKS, tick: 0,
+    });
+    h.bus.emit('ai:doctrinePhase', { entityId: 7, doctrineId: 'detonator_run', phase: 'fuse_cue', tick: 0 });
+    for (const [team, opacity] of [[player.team,'1'],[1,'0.4'],[player.team,'1']]) {
+      shots[0].team = team;
+      presenter._syncBolts(shots, 1, null, 1 / 60);
+      h.halo.update(player, state, h.offscreen);
+      const arc = visibleArcs(h.mock)[0];
+      assert.equal(arc.style.opacity, opacity);
+      assert.equal(arc.attributes['aria-label'], 'DETONATOR — FUSE LIT');
+    }
+  } finally { presenter.dispose(); h.restore(); }
+});
+
 test('a weaponless dart keeps its edge mark for the whole armed window, then egress retires it', () => {
   const h = haloHarness();
   try {

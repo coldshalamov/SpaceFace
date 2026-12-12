@@ -1,9 +1,9 @@
 // Shared caps for simulation and render pools, registered by their owners.
 export const POOL_CAPS = Object.freeze({
-  particles: Object.freeze({ name: 'particles', cap: 600, maxAgeSec: null, evict: 'oldest', families: Object.freeze({ shard: 200, streak: 60, puff: 100, spark: 120, ember: 120 }) }),
+  particles: Object.freeze({ name: 'particles', cap: 600, maxAgeSec: null, evict: 'oldest-nonhero', families: Object.freeze({ shard: 200, streak: 60, puff: 100, spark: 120, ember: 120 }) }),
   debris: Object.freeze({ name: 'debris', cap: 300, maxAgeSec: 20, evict: 'oldest' }),
-  decals: Object.freeze({ name: 'decals', cap: 120, maxAgeSec: 60, evict: 'oldest' }),
-  bolts: Object.freeze({ name: 'bolts', cap: 400, maxAgeSec: null, evict: 'oldest' }),
+  decals: Object.freeze({ name: 'decals', cap: 120, maxAgeSec: 60, evict: 'oldest-nonhero' }),
+  bolts: Object.freeze({ name: 'bolts', cap: 400, maxAgeSec: null, evict: 'untargeted-first', fadeSec: 0.15, busyFraction: 0.8 }),
   wrecks: Object.freeze({ name: 'wrecks', cap: 8, maxAgeSec: null, evict: 'farthest-oldest' }),
 });
 
