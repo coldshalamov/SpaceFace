@@ -139,6 +139,12 @@ export function generateHeadline(ev, opts = {}) {
  * Economy lines use eventId; freight uses intentId; authored publish uses sourceRef.
  * Returns null when the line cannot be traced — those lines must not stay on the ticker.
  */
+/** The tape's words for one wire record: a shock the economy has closed says "Ended" after its line. */
+export function tickerItemText(rec) {
+  const text = rec && typeof rec.text === 'string' ? rec.text : '';
+  return text && rec.ended === true ? `${text} · Ended` : text;
+}
+
 export function tickerEventRef(rec) {
   if (!rec || typeof rec !== 'object') return null;
   const eventId = rec.eventId || rec.id || rec.intentId || rec.sourceRef || rec.receiptId || null;
@@ -700,6 +706,20 @@ export function createMarketNews(ctx) {
     if (!p) return;
     surface({ type: p.type, stationId: p.stationId, commodityId: p.commodityId, eventId: p.eventId });
   });
+  // SHIFT-44 — a price shock that has run its course stops reading as live. The economy's own end
+  // edge (`economy:eventEnded`, until now unheard) marks the wire record it was cited under, and
+  // the tape then says so. Matched by event id only, stamped in sim time (no wall clock), and
+  // silent: no new headline, voice or toast, and the record's text and citation stay as published.
+  on('economy:eventEnded', (p) => {
+    if (!p || p.eventId == null) return;
+    const id = String(p.eventId);
+    const rec = model.log.find((r) => r && r.source === 'economy:eventStarted'
+      && r.ended !== true && String(r.eventId) === id);
+    if (!rec) return;
+    rec.ended = true;
+    rec.endedAt = state.simTime || 0;
+    renderTicker();
+  });
   // When docking, stash a dock card for the most relevant local event (shown by the dock screen).
   on('dock:docked', (p) => {
     if (!p || !p.stationId) return;
@@ -845,8 +865,9 @@ export function createMarketNews(ctx) {
     const item = items[tickerIndex];
     const span = document.createElement('span');
     span.className = 'sf-news-ticker__item sf-news-ticker__item--' + (item.kind || 'event');
-    span.textContent = item.text;
-    span.title = item.text;
+    const shown = tickerItemText(item);
+    span.textContent = shown;
+    span.title = shown;
     el.appendChild(span);
     setTickerHostVisible(true);
     // Legibility floor: the flight tape is narrow, and after the BAND / COMMS / HAIL chrome a

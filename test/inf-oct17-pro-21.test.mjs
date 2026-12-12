@@ -80,8 +80,8 @@ test('the shell shows the menu title, and a raw sector id is never the window ti
   assert.equal(doc.title, 'SpaceFace');
   assert.equal(doc.title.includes('Helios'), false);
 
-  // SHIFT-05: a raw id is never printed, and a flight with no readable sector (a jump in
-  // between) keeps its mode word alone — no menu fallback, no dangling separator.
+  // SHIFT-05: a raw id is never printed, and a flight with no readable sector name keeps its
+  // mode word alone — no menu fallback, no dangling separator.
   const refused = composeWindowTitle(flightView({ sectorName: 'sector_helios_prime' }));
   assert.equal(refused, 'Adventure');
   assert.equal(refused.includes('sector_'), false);
@@ -222,7 +222,7 @@ test('the real UI root installs a state-driven title without a command bar or HU
   expectTitle('Adventure — Ceres Belt');
 
   // Neither unknown IDs nor unrelated debug/per-tick changes become title text. SHIFT-05: a
-  // flight whose sector cannot be named (the gap during a jump) keeps its mode word alone.
+  // flight whose sector cannot be named keeps its mode word alone.
   state.world.currentSectorId = 'sector_unknown_4242';
   bus.emit('sector:enter', { sectorId: state.world.currentSectorId });
   expectTitle('Adventure');
