@@ -84,7 +84,7 @@ export const BEAT_COMMS = Object.freeze([
   line('comms.47a.b0.recovery', 0, 'failure_recovery', 'contact_kessler', 'KESSLER', 'Manifest remains open. Sample again, then dock.'),
   line('comms.47a.b1.primary', 1, 'primary', 'contact_kessler', 'KESSLER', 'The book posts the alloy run. Scale 4 and the furnace follow.'),
   line('comms.47a.b1.recovery', 1, 'failure_recovery', 'contact_kessler', 'KESSLER', 'Honest work holds. The book re-posts the next job.'),
-  line('comms.47a.b1.scale4_handoff', 1, 'step_handoff', 'contact_kessler', 'KESSLER DESK', 'Variance filed. Next: Ceres furnace detail. Feed ore intact; losses stay recorded.'),
+  line('comms.47a.b1.scale4_handoff', 1, 'step_handoff', 'contact_kessler', 'KESSLER DESK', 'Variance filed. Ceres furnace detail next. Three pods off a dead hauler. That cable on the first one should be cold.'),
   // Mira's desk kept the delivered crate on the plate; one line points it out.
   line('comms.47a.b1.alloy_handoff', 1, 'step_handoff', 'contact_mira', 'MIRA', 'Your crate is on Scale 4. Watch it.'),
   line('comms.47a.b2.primary', 2, 'primary', 'contact_rook', 'ROOK', 'Cinder board first. Compost, the Nest, the register after.'),

@@ -76,6 +76,7 @@ import { shepherdFieldAt } from './precursorMachines.js';
 import { insertDressingRow, dropDressingRow, markDressingRowPoseDirty } from '../world/dressingTable.js';
 import { markAuxRowDirty } from '../world/auxRowJournal.js';
 import { captureClosedRefineryProps, reconcileClosedRefineryProps, registerClosedRefineryProp } from './closedRefineryProps.js';
+import { scanFurnaceCable } from '../missions/furnaceWorksiteRuntime.js';
 import { materializePlayerHullEcho, handlePlayerHullEchoEvent, tickPlayerHullEcho,
   playerHullEchoReadout } from '../world/playerHullEcho.js';
 import { entityIndexVersion, entityIndexLaneVersion, indexedTypeScan, bumpCollidesFlipEpoch } from '../world/livingWorldViews.js';
@@ -1502,6 +1503,13 @@ export function handleAlienEcologyEvent(world, type, payload) {
       const radius = Math.max(0, Number(payload.radius) || 0);
       let count = 0;
       const ae = ensureAlienEcologyState(state);
+      if (scanFurnaceCable(state, payload)) {
+        const fact = 'The dead hauler’s cable is living alien tissue. The filament contracts in furnace heat.';
+        recordContaminationKnowledge(state, state.world.currentSectorId, fact);
+        setRevelation(state, 2);
+        world.bus.emit('comms:popup', { id: 'furnace_cable_scanned', sender: 'FIELD NOTES',
+          category: 'story', ttl: 8, persist: true, text: fact });
+      }
       let filed = 0;
       for (const ent of indexedTypeScan(state, 'fauna')) {
         const eco = ent && ent.data && ent.data.ecology;

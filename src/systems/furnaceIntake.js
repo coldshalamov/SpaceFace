@@ -7,6 +7,7 @@
 // init / deferred sector-enter / save:loaded / newGame) plus the per-tick eat pass. The
 // intake never buys or holds freight — it consumes the body and files the fact.
 import { furnaceMouthGlobal, furnaceReceivingJob } from '../missions/furnaceWorksite.js';
+import { warmFurnaceCable, dropFurnaceCable } from '../missions/furnaceWorksiteRuntime.js';
 import { syncFurnaceReceivingLane, noteFurnaceReceivingBrief } from '../missions/furnaceReceivingLane.js';
 import { reconcileFurnaceCasing, noteFurnaceCasingPickup, noteFurnaceCasingBurned } from '../missions/furnaceCasingReturn.js';
 import { initFurnaceCapstan, stepFurnaceCapstan, syncFurnaceCapstan,
@@ -107,6 +108,7 @@ export function createFurnaceIntake() {
       return null;
     },
     _removeOwned() {
+      dropFurnaceCable(this);
       for (const e of this.state?.entityList || []) {
         if (e?.alive && (e.data?.furnaceIntake === true || e.data?.furnaceReceivingShoulder === true)) this.helpers?.removeEntity?.(e.id);
       }
@@ -149,11 +151,13 @@ export function createFurnaceIntake() {
       const list = [...(this.state?.entityList || [])];
       const mouth = furnaceMouthGlobal();
       const r2 = FURNACE_INTAKE.mouthRadius * FURNACE_INTAKE.mouthRadius;
+      let cableLive = false;
       for (const e of list) {
         if (!furnaceEdible(e) || e._furnaceTaken === true) continue;
         const pos = e.pos;
         if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) continue;
         const dx = pos.x - mouth.x, dz = pos.z - mouth.z;
+        if (e.data?.furnaceLotSlot === 0 && warmFurnaceCable(this, e, dx, dz)) cableLive = true;
         if (dx * dx + dz * dz > r2) continue;
         e._furnaceTaken = true;
         // A validated marked lot is read by the mission ledger's own callout — the yard's
@@ -182,6 +186,7 @@ export function createFurnaceIntake() {
         }
         this.helpers?.removeEntity?.(e.id);
       }
+      if (!cableLive) dropFurnaceCable(this);
       noteFurnaceArrival(this);
       noteFurnaceReceivingBrief(this);
       reconcileFurnaceCasing(this);

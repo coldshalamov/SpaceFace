@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 import { isSlateCore, slateCoreLayout } from '../src/missions/slateCoreWorksite.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { hasMawReceiving, mawReceivingLayout } from '../src/missions/mawWorksite.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -82,9 +83,8 @@ function secureB0Sample(h) {
   return true;
 }
 
-// The real marked-rock recovery for the ordering check: a live asteroid in the contract's
-// sector, the yield at its position, and the mission owner binds and recovers the sample.
-function mineB0Sample(h) {
+// A fresh shift recovers the marked body with the Line. Cargo remains a legacy save route.
+function towB0Sample(h) {
   const { state, bus } = h;
   const b0 = (state.missions.active || []).find((m) => m && m.storyTag === 'campaign47a:b0:recovery');
   assert.ok(b0, 'the 47-A recovery contract is active');
@@ -101,8 +101,29 @@ function mineB0Sample(h) {
   bus.emit('mining:yield', {
     commodityId: 'cmdty_ore_iron', qty: 2, minerId: state.playerId, pos: { ...rock.pos },
   });
-  assert.equal(b0.params.sampleRecovered, true, 'the marked rock yields the 47-A sample');
-  return rock;
+  assert.equal(b0.params.sampleRecovered, false, 'ordinary ore does not recover the sample');
+  const sample = h.missions._resolveContract47aSampleSource(b0);
+  assert.equal(sample.data.contract47aSample, true);
+  const player = state.entities.get(state.playerId);
+  Object.assign(player, { type: 'ship', alive: true, radius: 8, mass: 16, rot: 0,
+    pos: { x: sample.pos.x - 50, z: sample.pos.z }, vel: { x: 0, z: 0 } });
+  const helpers = { ...h.helpers, combatPhysics: {
+    createAttachment: ({ attachmentId }) => ({ id: attachmentId }),
+    setAttachmentReel: ({ restLength }) => ({ restLength }), cutAttachment: () => true,
+  } };
+  const kernel = getCombatKernel({ state, bus, helpers });
+  const tow = Object.create(tetherGameplay);
+  tow.init({ state, bus, helpers, registry: { get: n => n === 'actions' || n === 'combat' ? { kernel } : null } });
+  state.player.targetId = sample.id;
+  state.player.targetKind = 'object';
+  state.input.aimWorld = { ...sample.pos };
+  state.input.actions = { tetherFire: true, tetherCut: false, reelDelta: 0 };
+  tow.update(1 / 60, state);
+  state.input.actions.tetherFire = false;
+  tow.update(1 / 60, state);
+  assert.equal(state.player.tether.targetId, sample.id);
+  assert.equal(b0.params.sampleRecovered, true, 'the live Line brings in 47-A');
+  return sample;
 }
 
 function makeLiveHarness(seed = 47, options = {}) {
@@ -213,10 +234,8 @@ function makeLiveHarness(seed = 47, options = {}) {
   missions.newGame();
   // story re-init narrative fields after missions wiped story
   story._ensureState(true);
-  // The live B0 now requires the marked 47-A sample before the bare yield counts. Most checks
-  // drive the story FSM, not the physical sample recovery (the focused worksite tests own that),
-  // so stand the contract at the already-secured step: mine -> Skim -> dock. The ordering check
-  // opts out and drives the real marked-rock recovery instead.
+  // Downstream story checks start with a legacy sample in cargo. The opening-order check
+  // opts out to recover the physical body and deliver it on the Line.
   if (options.secureSample !== false) secureB0Sample({ state });
 
   return {
@@ -855,20 +874,21 @@ check('one canonical story reward grant per beat advance (B0–B6 credits)', () 
   void uniqueFroms;
 });
 
-check('B0 rejects dock-before-mine; ordered mine→skim→dock only', () => {
+check('B0 rejects an empty dock and ordinary ore, then resolves the Skim at live tow delivery', () => {
   const h = makeLiveHarness(47, { secureSample: false });
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.state.story.beatIndex, 0);
   assert.equal(isBeatStepsComplete(h.state, 0), false);
-  // The Skim cannot land before the sample is mined.
+  // The Skim cannot land before the sample is recovered.
   h.bus.emit('story:skimResolved', { source: 'live-skim' });
   assert.equal(h.state.story.beatIndex, 0);
   assert.equal(isBeatStepsComplete(h.state, 0), false);
-  mineB0Sample(h);
-  assert.equal(h.state.story.beatIndex, 0, 'mine alone must not advance B0');
+  const sample = towB0Sample(h);
+  assert.equal(h.state.story.beatIndex, 0, 'latching alone must not advance B0');
   assert.ok(h.state.story.campaign47a);
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
-  assert.equal(h.state.story.beatIndex, 1, 'B0 completes on mine, skim, then dock');
+  assert.equal(h.state.story.beatIndex, 1, 'B0 completes on tow delivery');
+  assert.equal(h.state.entities.has(sample.id), false, 'the berth retires the delivered body');
 });
 
 check('B4 live story.branch_intro + single opposing rep map', () => {

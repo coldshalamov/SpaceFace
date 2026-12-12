@@ -1,4 +1,7 @@
 import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
+import { FURNACE_INTAKE } from '../data/furnace.js';
+import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
+import { insertDressingRow, dropDressingRow, getDressingRow, markDressingRowPoseDirty } from '../world/dressingTable.js';
 // A subroutine of the existing mission owner, not another registered cargo/world owner.
 import { furnaceDetail, authoredFurnaceWorksite, furnaceLots, furnaceLotSpec,
   isFurnaceMite, furnaceMiteClearance, newFurnaceCasingRecord, normalizeFurnaceCasing } from './furnaceWorksite.js';
@@ -6,6 +9,76 @@ function ownedBody(e, m, slot, allowDead = false) {
   return (allowDead || e?.alive !== false) && e?.type === 'payload'
     && e.data?.persistenceOwner === 'missionFurnaceWorksite' && e.data.furnaceLotVersion === 1
     && e.data.furnaceMissionId === m.id && e.data.furnaceLotSlot === slot;
+}
+
+// The lead lot carries the dead hauler's severed bus. This is one dressing row
+// riding the real pod, never another collider, towing target or salvage item.
+function leadPod(state) {
+  const job = state.missions?.active?.find(authoredFurnaceWorksite);
+  const lot = job?.params?.furnaceLots?.[0];
+  if (!lot || job.params.furnaceLedgerInvalid || lot.slot !== 0 || lot.received || lot.lost) return null;
+  const body = state.entities.get(lot.entityId);
+  return ownedBody(body, job, 0) && !body._furnaceTaken ? body : null;
+}
+
+export function dropFurnaceCable(owner) {
+  const cable = owner._furnaceCable;
+  if (!cable) return;
+  if (getDressingRow(owner.state, cable.row.id) === cable.row) dropDressingRow(owner.state, cable.row.id);
+  owner._furnaceCable = null;
+}
+
+export function warmFurnaceCable(owner, pod, dx, dz) {
+  const { state } = owner;
+  const flags = state.story?.flags;
+  if (!flags || pod !== leadPod(state)) return false;
+  const distance = Math.hypot(dx, dz);
+  if (distance <= FURNACE_INTAKE.mouthRadius) return false; // thrown straight through
+  let cable = owner._furnaceCable;
+  if (cable?.pod !== pod || getDressingRow(state, cable.row.id) !== cable.row) {
+    dropFurnaceCable(owner);
+    const row = insertDressingRow(state, { type: 'fx', pos: pod.pos, radius: 12,
+      homeSectorId: FURNACE_INTAKE.sectorId, data: { placeId: 'alien_growth_false_cable',
+        moduleId: 'false_cable', scale: 1.2, strainId: 'charon_grave', siteId: 'closed_refinery', alienEcology: true } });
+    cable = owner._furnaceCable = { pod, row, flinchedAt: null };
+  }
+  // The east bank starts 280 m from the mouth. Heat catches the cable on the
+  // way in. One small kick is enough to twist the load without spoiling a throw.
+  if (!flags.furnace_cable && distance <= FURNACE_INTAKE.mouthRadius + 150) {
+    flags.furnace_cable = 'warm';
+    cable.flinchedAt = state.simTime;
+    const kick = 4 * pod.mass / distance;
+    queuePhysicsImpulse(pod, { x: dx * kick, z: dz * kick, y: 0 });
+    queuePhysicsTorqueImpulse(pod, { y: pod.mass * pod.radius * pod.radius * 0.7 });
+    owner.bus.emit('comms:popup', { id: 'furnace_cable_flinch', sender: 'CR-FEED', category: 'story',
+      ttl: 7, persist: false, text: 'Pod one just kicked. That cable pulled away from the heat. Pulse scan now or let it burn.' });
+  }
+  if (flags.furnace_cable === 'warm') pod.data.scanLabel = 'CR-FEED 1/3 — moving cable · pulse scan';
+  if (flags.furnace_cable === 'scanned') pod.data.scanLabel = 'CR-FEED 1/3 — living filament';
+  const lift = cable.flinchedAt == null ? 0 : Math.max(0, 1 - (state.simTime - cable.flinchedAt) / 0.8);
+  const angle = (pod.rot || 0) + lift * 1.6;
+  const reach = pod.radius * (0.8 + lift * 0.7);
+  const x = pod.pos.x + Math.cos(angle) * reach, z = pod.pos.z + Math.sin(angle) * reach;
+  const { row } = cable;
+  if (row.pos.x !== x || row.pos.z !== z || row.rot !== angle) {
+    row.pos.x = x; row.pos.z = z; row.rot = angle;
+    markDressingRowPoseDirty(state, row.id);
+  }
+  return true;
+}
+
+// The scanner emits this pulse before building its contact labels. A cached
+// contact, a cold cable and a burned lot cannot file a biological observation.
+export function scanFurnaceCable(state, pulse) {
+  if (state.story?.flags?.furnace_cable !== 'warm' || state.world?.currentSectorId !== FURNACE_INTAKE.sectorId
+    || state.mode !== 'flight' || state.ui?.docked || pulse.scannerId !== state.playerId) return false;
+  const player = state.entities.get(state.playerId);
+  const pod = leadPod(state);
+  if (!player?.alive || !pod?.pos || player.occupantGeneration !== pulse.scannerGeneration
+    || !(Math.hypot(pod.pos.x - player.pos.x, pod.pos.z - player.pos.z) <= pulse.radius)) return false;
+  state.story.flags.furnace_cable = 'scanned';
+  pod.data.scanLabel = 'CR-FEED 1/3 — living filament';
+  return true;
 }
 export function snapshotFurnaceWorksite(owner, m) {
   if (!Array.isArray(m?.params?.furnaceLots)) return;
@@ -100,7 +173,7 @@ export function syncFurnaceWorksite(owner, m) {
   m.objectiveProgress = Math.min(m.objectiveTarget, cleared.length);
   if (m.objectiveProgress >= m.objectiveTarget && owner._bookExtrasSatisfied(m)) {
     const index = owner.state.missions.active.indexOf(m);
-    if (index >= 0) { prepareFurnaceSettlement(owner, m); owner._completeMission(m, index); }
+    if (index >= 0) { prepareFurnaceSettlement(owner, m, 'furnace_then_mites'); owner._completeMission(m, index); }
   } else if (prior !== m.objectiveProgress) {
     owner.bus.emit('mission:updated', { missionId: m.id, objectiveProgress: m.objectiveProgress,
       source: 'refinery_clearance', playerKillCredit: false });
@@ -174,7 +247,7 @@ export function recordFurnaceAftermathFact(owner, p, kind) {
   return true;
 }
 
-export function prepareFurnaceSettlement(owner, m) {
+export function prepareFurnaceSettlement(owner, m, method = 'mites_then_furnace') {
   if (!authoredFurnaceWorksite(m)) return;
   let received = 0;
   let lost = 0;
@@ -185,6 +258,7 @@ export function prepareFurnaceSettlement(owner, m) {
   if (received + lost !== 3 || m.objectiveProgress < 4) return;
   const p = m.params;
   p.furnaceFeeds = received; p.furnaceLosses = lost;
+  if (received === 3) p.completionMethod = method;
   if (!Number.isFinite(p.furnaceRewardBase)) p.furnaceRewardBase = Math.max(0, Number(m.reward_cr) || 0);
   m.reward_cr = Math.floor(p.furnaceRewardBase * received / 3);
   p.furnaceOutcome = lost === 3 ? 'clearance_only_cargo_lost' : lost ? 'partial_disposal' : 'full_disposal';
