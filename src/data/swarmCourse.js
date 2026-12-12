@@ -74,9 +74,9 @@ export const SWARM_COURSE = Object.freeze([
   // The wing breaks into the crusher corridor named by the twist.
   courseRound(10, 'Corsair Wing', 'Break the wing. Then mind the crusher.', null,
     'Five as one. Ruin the formation.', roomSpec('boss', ['crusher'])),
-  // Stripping the umbrella is a sightline fight, so the room offers plates without another machine.
+  // Strip the umbrella in the east lane, or bait it beneath the crane.
   courseRound(11, 'The Umbrella', 'Kill the Warden. The rest go bare.', null, null,
-    roomSpec('loose_plate')),
+    roomSpec('loose_plate', ['crane'])),
   // The delivery lane stays readable because the shutters sweep its edges on a slow clock.
   courseRound(12, 'Delivery', 'Cut the container loose before it stops.', 'delivery', null,
     roomSpec('shutter_slow', ['shutters'])),
@@ -115,7 +115,7 @@ export const SWARM_COURSE = Object.freeze([
     roomSpec('absorbent_screen')),
   // Ninety seconds of trade pressure uses the furnace as the obvious disposal valve.
   courseRound(24, 'Everything Must Go', 'Half price. Double trouble. Ninety seconds.', 'everything_must_go', null,
-    roomSpec('furnace_active', ['furnace'])),
+    roomSpec('furnace_active', ['furnace', 'crane'])),
   // The Anvil is fed into the crusher corridor rather than moved by guns.
   courseRound(25, 'The Anvil', "It won't move. Feed it everything else.", null, null,
     roomSpec('boss', ['crusher'])),

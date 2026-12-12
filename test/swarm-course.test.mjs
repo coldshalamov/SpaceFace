@@ -177,7 +177,7 @@ test('room column replaces the 6-round cycle: valid phases, at most two machines
     assert.ok(SURVIVAL_ARENA_PHASES.includes(row.room.phase), `round ${row.round} names a valid phase`);
     assert.ok(Array.isArray(row.room.machines), `round ${row.round} names its machines`);
     assert.ok(row.room.machines.length <= 2, `round ${row.round} has at most two machines`);
-    assert.ok(row.room.machines.every(machine => ['furnace', 'shutters', 'crusher'].includes(machine)),
+    assert.ok(row.room.machines.every(machine => ['furnace', 'shutters', 'crusher', 'crane'].includes(machine)),
       `round ${row.round} names only hall machines`);
   }
   assert.deepEqual(swarmCourseFor(13).room.machines, [], 'Lights Out names no machines');

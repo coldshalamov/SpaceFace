@@ -2,7 +2,7 @@ import { mulberry32 } from '../core/rng.js';
 import { CRUSHER_CYCLE } from './arenaModuleLibrary.js';
 import { foundryPlateShape } from './foundryPlate.js';
 import { FOUNDRY_CRUSHER_PRESS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_START,
-  FOUNDRY_OBSTACLE_KINDS } from './foundryHall.js';
+  FOUNDRY_OBSTACLE_KINDS, FOUNDRY_PARTITION_X } from './foundryHall.js';
 import { gateBearing } from './swarmArenaLayout.js';
 import { FOUNDRY_PRESS_TIMING, FOUNDRY_PRESS_TRAP } from './foundryMachineCycle.js';
 
@@ -11,6 +11,13 @@ export const FOUNDRY_BILLET = Object.freeze({
   id: 'foundry_billet', kind: 'billet', propRole: 'billet', entityType: 'prop',
   material: 'crate', packagedPropFile: 'places/place_cargo_pod_standard.glb',
   solid: true, dynamic: true, mass: 55, radius: 70,
+});
+
+// The middle east door is a reserved clear lane in every seeded layout.
+export const FOUNDRY_CRANE = Object.freeze({
+  id: 'foundry_bridge_crane', kind: 'crane', verb: 'drop', hazardType: 'debris',
+  x: FOUNDRY_PARTITION_X + 160, z: 0, railLength: 460,
+  radius: FOUNDRY_BILLET.radius, clearance: 60, warnS: 4, restS: 20, holdPerMass: 6,
 });
 
 const TAU = Math.PI * 2;
@@ -233,6 +240,9 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       radius: 16,
       nocturne: FOUNDRY_GATE_NOCTURNE,
     });
+  }
+  if (hall && machineSet.has('crane') && (wave === 11 || wave === 24)) {
+    toys.push({ ...FOUNDRY_CRANE, pos: point(at, FOUNDRY_CRANE.x, FOUNDRY_CRANE.z) });
   }
   if (machineSet.has('furnace')) {
     toys.push({

@@ -19935,6 +19935,8 @@ export const render = {
       }
     });
     onBus('foundry:machineClock', p => { this._onFoundryMachineClock(p); });
+    onBus('foundry:craneWarning', p => this._foundrySet?.warnCrane(p));
+    onBus('foundry:craneRelease', p => this._foundrySet?.releaseCrane(p));
     onBus('entity:killed', p => {
       if (p?.presentation?.playerCaused && p.presentation.cause === 'terrain_collision') {
         this._foundrySet?.pulseHouse();

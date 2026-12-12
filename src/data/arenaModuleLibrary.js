@@ -57,7 +57,7 @@ import {
 import { validateArenaModule } from '../contracts/contentFactory.js';
 
 export const ARENA_TOY_KINDS = Object.freeze([
-  'shutter', 'plate', 'crusher', 'relay', 'current', 'furnace', 'gate',
+  'shutter', 'plate', 'crusher', 'relay', 'current', 'furnace', 'gate', 'crane',
   // FB-022: a movable fixture (cryo coolant tank / heat manifold) — verb-less like a gate;
   // the pocket it anchors does the work, not the body.
   'prop',
@@ -69,6 +69,7 @@ export const ARENA_TOY_VERBS = Object.freeze({
   relay: 'conduct',
   current: 'carry',
   furnace: 'consume',
+  crane: 'drop',
   // A gate is authored doorway geometry: it marks and blocks, it never acts — so it verbs nothing.
 });
 export const ARENA_TOY_HAZARDS = Object.freeze(['debris', 'debris_current', 'nebula']);
@@ -276,7 +277,7 @@ export function validateArenaToys(toys) {
       issues.push({
         path: `${path}.kind`,
         rule: 'kind',
-        message: 'kind must be shutter, plate, crusher, relay, current, furnace, or gate',
+        message: 'unknown arena toy ' + toy.kind,
       });
     }
     if (toy.hazardType === 'radiation') {

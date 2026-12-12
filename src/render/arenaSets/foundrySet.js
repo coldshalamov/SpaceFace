@@ -1322,6 +1322,27 @@ function* createFoundrySetSteps(scene, {
   const heatMaterial = own(new THREE.MeshBasicMaterial({ toneMapped: false }));
   const heat = blocks(root, 'Foundry live hearth and mouths', simpleBox, heatMaterial, heatRows, false, false);
   heat.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  // One reusable hoist and one stencilled lamp, both on the hall's existing
+  // box programs. The warning unit circle is scaled to the actual load radius.
+  const crane = blocks(root, 'Foundry bridge crane', simpleBox, steel, [
+    [-46, 181, 0, 10, 12, 1, 0x586376], [46, 181, 0, 10, 12, 1, 0x586376],
+    [0, 178, 0, 106, 13, .074, 0xd98e36], [0, 165, 0, 36, 14, .066, 0x39404b],
+  ], false, false);
+  const strips = [];
+  for (let i = 0; i < 32; i++) {
+    const a = i * Math.PI / 16;
+    strips.push([Math.sin(a), 0, Math.cos(a), .16, .5, .084, i % 4 ? 0xffa126 : 0xffed95, a]);
+  }
+  for (const sign of [-1, 1]) {
+    strips.push([0, .02, 0, .7, .5, .07, 0xffbc42, sign * Math.PI / 4]);
+    for (let i = 0; i < 3; i++) {
+      strips.push([sign * (.55 + i * .14), 0, 0, .07, .5, .34, 0xffbc42, sign * .48]);
+    }
+    strips.push([sign * .6, 155, 0, .034, 45, .034, 0xffb23d]);
+  }
+  const dropLight = blocks(root, 'Foundry billet drop zone', simpleBox, fixtures.lamp, strips, false, false);
+  crane.visible = dropLight.visible = false;
+  let litBillet = null;
   root.add(foundation);
   for (const object of root.children) if (object.isInstancedMesh) own(object);
   yield 'level-rows';
@@ -1601,6 +1622,15 @@ function* createFoundrySetSteps(scene, {
       pressInstalledAtSim = installed ? installedAtSim : null;
       machineStartedAt = installed && Number.isFinite(foundryMachineStartedAt) ? foundryMachineStartedAt : null;
       pressTrapClock = null;
+      const bridge = installed && toySpecs.find(toy => toy?.kind === 'crane');
+      crane.visible = !!bridge;
+      dropLight.visible = false;
+      litBillet = null;
+      if (bridge) {
+        crane.position.set(bridge.x, 0, bridge.z);
+        crane.scale.z = bridge.railLength;
+        crane.updateMatrix();
+      }
       const furnace = installed && toySpecs.some(toy => toy?.id === 'foundry_furnace');
       const field = furnace && fieldSpecs.find(spec => spec.kind === 'repulsor');
       roundFurnace = furnace ? (field?.strength ?? 105) / 231 : 0;
@@ -1617,6 +1647,19 @@ function* createFoundrySetSteps(scene, {
     },
     setFurnaceFlare(active) { furnaceFlare = active; },
     startMachines(startedAt) { machineStartedAt = startedAt; },
+    warnCrane(p) {
+      if (!crane.visible || !Number.isFinite(p?.x) || !Number.isFinite(p.z) || !(p.radius > 0)) return;
+      litBillet = p.entityId;
+      dropLight.position.set(p.x - center.x, FOUNDRY_DECK_Y + 1.1, p.z - center.z);
+      dropLight.scale.set(p.radius, 1, p.radius);
+      dropLight.updateMatrix();
+      dropLight.visible = true;
+    },
+    releaseCrane(p) {
+      if (litBillet !== p?.entityId) return;
+      dropLight.visible = false;
+      litBillet = null;
+    },
     // R13-6: a trap-fired stroke restarts the start press's cycle at the trap stamp with the
     // trap's short tell and surge. `trapAtS` is sim time, `epochS` the hall's machine epoch the
     // sim sent with it; the clock the press motion reads is in machine-elapsed units, the same

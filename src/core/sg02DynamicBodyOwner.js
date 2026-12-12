@@ -2586,7 +2586,16 @@ export class Sg02DynamicBodyOwner {
     if (rec.floorBody === true) {
       // FLOOR-GRAVITY-1: a body on a line rides at the line's height (the Massline carries its
       // load); gravity takes it back the moment the line lets go.
-      const carried = held;
+      // A suspended billet is still the same tetherable floor body. A clamp
+      // holds it against rope force until the room trips the latch. Keep the
+      // ordinary rope carry spring off while the clamp owns the height.
+      const clamped = rec.entity.data?.craneHeld === true;
+      if ((rec._craneHeld === true) !== clamped) {
+        rec.body.lockTranslations(clamped, true);
+        rec.body.lockRotations(clamped, true);
+        rec._craneHeld = clamped;
+      }
+      const carried = held && !clamped;
       if ((rec._floorCarried === true) !== carried) {
         rec._floorCarried = carried;
         if (typeof rec.body.setGravityScale === 'function') rec.body.setGravityScale(carried ? 0 : 1, true);
@@ -5242,7 +5251,12 @@ export class Sg02DynamicBodyOwner {
       const p0 = bodyTranslation(rec.body);
       const v0 = bodyLinvel(rec.body);
       const dt = this.fixedDt;
-      const ay = -FLOOR_CARRY_STIFFNESS * (finite(p0.y) - this._floorLaw.hoverY) - FLOOR_CARRY_DAMPING * finite(v0.y);
+      // A stolen overhead load stays overhead until the pilot lets go.
+      const clearance = rec.entity.data?.craneClearance;
+      const carryY = Number.isFinite(clearance)
+        ? this._floorLaw.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy + clearance
+        : this._floorLaw.hoverY;
+      const ay = -FLOOR_CARRY_STIFFNESS * (finite(p0.y) - carryY) - FLOOR_CARRY_DAMPING * finite(v0.y);
       _vecWriteScratch.x = finite(v0.x);
       _vecWriteScratch.y = finite(v0.y) + ay * dt;
       _vecWriteScratch.z = finite(v0.z);
@@ -6896,6 +6910,10 @@ function floorBodyInertia(entity, spec, inertiaScale = 1) {
 function floorSpawnY(entity, law, spec = null) {
   const y = entity && entity.pos && entity.pos.y;
   if (Number.isFinite(y) && y !== 0 && y >= law.floorTopY && y <= law.hoverY + 400) return y;
+  const clearance = entity?.data?.craneClearance;
+  if (entity?.data?.craneHeld === true && Number.isFinite(clearance)) {
+    return law.floorTopY + floorBodyHalfExtents(entity, spec).hy + clearance;
+  }
   if (entity && entity.type === 'wreck') return law.hoverY;
   if (Number.isFinite(y) && y === 0 && entity && entity.quat) return y;
   return law.floorTopY + floorBodyHalfExtents(entity, spec).hy + 0.01;

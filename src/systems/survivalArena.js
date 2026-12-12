@@ -1168,7 +1168,13 @@ export const survivalArena = {
     // Mines report themselves as they land; this is the only way to know WHICH entities are ours.
     // `mines.releaseAll` would also take the player's own mines, so it is never called from here.
     this._unsubs.push(this.bus.on('mines:placed', (p) => this._onMinePlaced(p)));
-    this._unsubs.push(this.bus.on('tether:attached', (p) => this._observeStormLine(p)));
+    this._unsubs.push(this.bus.on('tether:attached', (p) => {
+      this._observeStormLine(p);
+      const crane = this._crane;
+      if (crane?.body && p?.targetId === crane.body.id && (p.controllerId ?? p.actorId) === this.state.playerId) {
+        crane.lineId = p.attachmentId;
+      }
+    }));
     this._unsubs.push(this.bus.on('tether:broken', (p) => this._observeStormLine(p)));
     this._unsubs.push(this.bus.on('tether:rebound', (p) => this._observeStormLine(p)));
     this._unsubs.push(this.bus.on('survivalArena:stormPresented', (p) => this._onStormPresented(p)));
@@ -2117,6 +2123,11 @@ export const survivalArena = {
       if (!toy) continue;
       const reentryFurnace = toy.kind === 'furnace' && toy.effect === 'reentry_burn';
       if (roomStill && ((toy.kind === 'crusher' && !toy.ram) || toy.kind === 'shutter' || toy.kind === 'current' || reentryFurnace)) continue;
+      if (toy.kind === 'crane') {
+        if (foundry && !roomStill && state.run?.phase === 'active' && Number.isFinite(foundry.machineStartedAt)
+          && simTimeOf(state) - foundry.machineStartedAt >= 6) this._tickCrane(toy, state);
+        continue;
+      }
       if (toy.kind === 'crusher') {
         const ram = toy.ram === true;
         const radial = toy.fieldKind === 'well';
@@ -2326,11 +2337,59 @@ export const survivalArena = {
     return clock;
   },
 
+  // A single seating on the bridge. The whistle, clamp and floor stencil
+  // follow this body, including when the pilot pulls it off the trolley.
+  _tickCrane(toy, state) {
+    const now = simTimeOf(state);
+    const crane = this._crane ??= { body: null, serial: 0, nextAt: now };
+    const old = crane.body;
+    if (old?.data.craneHeld) {
+      const line = state.combat?.attachments?.byId?.[crane.lineId];
+      const stolen = line?.state === 'active' && line.targetId === old.id
+        && line.targetGeneration === old.occupantGeneration
+        && (line.controllerId ?? line.ownerId) === state.playerId
+        && line.lastTension > toy.holdPerMass * state.entities.get(state.playerId)?.mass;
+      if (!stolen && old.alive !== false && now < crane.releaseAt) return;
+      old.data.craneHeld = false;
+      crane.nextAt = now + toy.restS;
+      this._emit('foundry:craneRelease', { entityId: old.id, stolen: !!stolen, x: old.pos.x, z: old.pos.z });
+      return;
+    }
+    if (now < crane.nextAt) return;
+    if (old) {
+      // Don't erase somebody's active swing or stack two loads on one spot.
+      if (old.alive !== false) {
+        if (getCombatKernel(this.ctx).attachments.listForEntity(old.id, true).length) return;
+        old.alive = false;
+      }
+      const slot = this._roomIds.indexOf(old.id);
+      if (slot >= 0) this._roomIds.splice(slot, 1);
+      this._roomSolids.delete(FOUNDRY_BILLET.id);
+      crane.body = null;
+    }
+    const body = this._spawnRoomSolid({ ...FOUNDRY_BILLET, pos: toy.pos, craneClearance: toy.clearance },
+      `survival-room-w${this._wave}-billet-${++crane.serial}`, { clearPilot: false });
+    if (!body) { crane.nextAt = now + 1; return; }
+    this._roomIds.push(body.id);
+    this._roomSolids.set(FOUNDRY_BILLET.id, body);
+    crane.body = body;
+    crane.lineId = null;
+    crane.releaseAt = now + toy.warnS;
+    this._emit('foundry:craneWarning', { entityId: body.id, x: body.pos.x, z: body.pos.z,
+      radius: body.radius, releaseAt: crane.releaseAt, wave: this._wave });
+  },
+
   _onBilletLanding(landing) {
     const state = this.state;
     if (state?.run?.arenaId !== FOUNDRY_ARENA_ID || !landing) return;
     const billet = state.entities?.get(landing.entityId);
-    if (!billet || billet.alive === false || billet.type !== 'prop' || billet.data?.propRole !== 'billet') return;
+    if (!billet || billet.alive === false || billet.type !== 'prop' || billet.data?.propRole !== 'billet'
+      || billet.data.craneHeld) return;
+    if (billet === this._crane?.body && billet.data.craneClearance != null) {
+      delete billet.data.craneClearance;
+      this._emit('foundry:craneDrop', { entityId: billet.id, x: landing.x, z: landing.z,
+        speed: landing.speed, radius: billet.radius, wave: this._wave });
+    }
     const player = state.entities.get(state.playerId);
     if (!player) return;
     const kernel = getCombatKernel(this.ctx);
@@ -2954,7 +3013,12 @@ export const survivalArena = {
         // Room furniture is never a berth: the interact key must not fly the pilot at a wall.
         dockable: false,
         ...(toy.entityType === 'asteroid' ? { masslineTetherable: true, majorDebris: true } : {}),
-        ...(toy.propRole === 'billet' ? { masslineTetherable: true } : {}),
+        ...(toy.propRole === 'billet' ? {
+          masslineTetherable: true, combatProfileId: 'combat_profile_tether_anchor',
+          // Keep the drop on the clock even when the pilot is in the opposite bay.
+          foundryHallPiece: 'obstacle',
+        } : {}),
+        ...(toy.craneClearance ? { craneHeld: true, craneClearance: toy.craneClearance } : {}),
         ...(toy.packagedPropFile ? { packagedPropFile: toy.packagedPropFile, packagedPropSlot: 'place', packagedPropRadius: radius } : {}),
         ...(plate ? { foundryPlate: { referenceRadius: plate.referenceRadius,
           halfWidth: plate.halfWidth, halfDepth: plate.halfDepth, halfHeight: plate.halfHeight } } : {}),
@@ -2975,6 +3039,15 @@ export const survivalArena = {
 
   /** Tag-checked release: only entities carrying our roomOwner tag ever die here. */
   _releaseRoom(reason) {
+    const load = this._crane?.body;
+    if (load) {
+      if (load.data.craneHeld) {
+        load.data.craneHeld = false;
+        this._emit('foundry:craneRelease', { entityId: load.id, cancelled: true });
+      }
+      const lines = getCombatKernel(this.ctx).attachments;
+      for (const line of lines.listForEntity(load.id, true)) lines.breakAttachment(line, 'room_released');
+    }
     const ids = this._roomIds || [];
     this._roomIds = [];
     this._roomSolids = new Map();
@@ -3381,6 +3454,7 @@ export const survivalArena = {
     this._relayLive = new Map();
     this._cryoShocked = new Set();
     this._spaceBoundaryAlert = false;
+    this._crane = null;
     this._roomIds = [];
     this._roomSolids = new Map();
     this._pendingRoomImpact = null;
