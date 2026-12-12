@@ -13,7 +13,21 @@
       "waveArrivalP99Ms": 31.596,
       "waveArrivalMaxMs": 35.956,
       "massDeathP99Ms": 37.201,
-      "massDeathMaxMs": 64.452
+      "massDeathMaxMs": 64.452,
+      "maxPerTick": {
+        "spawnUnits": 16,
+        "bodyMints": 12,
+        "bodyRemovals": 8,
+        "familyBolts": 256,
+        "familyMines": 64,
+        "combatEnsures": 8,
+        "combatRescan": {
+          "slices": 30
+        },
+        "actionStarts": 16,
+        "cosmeticReceipts": 48,
+        "publishedBodies": 64
+      }
     },
     "swarm12": {
       "allocBytesPerTick": 1990292,
@@ -26,7 +40,21 @@
       "waveArrivalP99Ms": 36.216,
       "waveArrivalMaxMs": 57.865,
       "massDeathP99Ms": 66.727,
-      "massDeathMaxMs": 71.68
+      "massDeathMaxMs": 71.68,
+      "maxPerTick": {
+        "spawnUnits": 16,
+        "bodyMints": 12,
+        "bodyRemovals": 8,
+        "familyBolts": 256,
+        "familyMines": 64,
+        "combatEnsures": 8,
+        "combatRescan": {
+          "slices": 30
+        },
+        "actionStarts": 16,
+        "cosmeticReceipts": 48,
+        "publishedBodies": 64
+      }
     },
     "adventure": {
       "allocBytesPerTick": 2219740,
@@ -35,7 +63,21 @@
       "aiThinksPerTick": 0.122,
       "projectileHitsPerTick": 0.096,
       "stepP99Ms": 158.881,
-      "stepMaxMs": 428.891
+      "stepMaxMs": 428.891,
+      "maxPerTick": {
+        "spawnUnits": 16,
+        "bodyMints": 12,
+        "bodyRemovals": 8,
+        "familyBolts": 256,
+        "familyMines": 64,
+        "combatEnsures": 8,
+        "combatRescan": {
+          "slices": 30
+        },
+        "actionStarts": 16,
+        "cosmeticReceipts": 48,
+        "publishedBodies": 64
+      }
     },
     "god": {
       "allocBytesPerTick": 1855902,

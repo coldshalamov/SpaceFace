@@ -1188,6 +1188,8 @@ export const aftermathWrecks = {
     this.helpers = ctx && ctx.helpers || {};
     this.registry = ctx && ctx.registry || null;
     this._spawned = new Map();
+    this._chipImpactCount = 0;
+    this._chipImpactTick = -1;
     registerPool('wrecks', {
       count: () => this._arenaWreckBodies(arenaWreckSectorId(this.state)).length,
       evictOldest: (n) => this._enforceArenaWreckCap(arenaWreckSectorId(this.state), n),
@@ -1397,7 +1399,8 @@ export const aftermathWrecks = {
     if (a?.type !== 'wreck' && b?.type !== 'wreck') return;
     const diag = this.registry?.get?.('physics')?._sg02?._diagnostics;
     if (diag) diag.receiptsCosmetic = (diag.receiptsCosmetic || 0) + 1;
-    if ((this._chipImpactCount++ || 0) < IMPACT_COSMETIC_PER_TICK) {
+    if (this._chipImpactCount < IMPACT_COSMETIC_PER_TICK) {
+      this._chipImpactCount++;
       this._processImpactChips(payload);
       return;
     }

@@ -48,6 +48,8 @@ export const ADVISORY_ROW_IDS = Object.freeze([
   'massDeathP99Ms', 'massDeathMaxMs',
 ]);
 export const ALL_ROW_IDS = Object.freeze([...ROW_IDS, ...ADVISORY_ROW_IDS]);
+const BURST_TIMINGS = ['fields.publish', 'actions', 'sg02.publish', 'physics.impacts.fanout', 'tacticalAI', 'tacticalAI.sensors'];
+const isCount = value => Number.isSafeInteger(value) && value >= 0;
 /** The shell semi-space flags the bench child runs under (electron/main.cjs js-flags). */
 export const SEMI_SPACE_FLAGS = Object.freeze(['--min-semi-space-size=128', '--max-semi-space-size=128']);
 
@@ -88,6 +90,19 @@ export function compareBudget(budget, bench) {
     for (const id of ROW_IDS) judge(scene, id, false);
     for (const id of ADVISORY_ROW_IDS) judge(scene, id, true);
     const got = bench && bench[scene];
+    // These are absolute admission limits. Unlike a measured mean there is no
+    // 10% allowance. A quiet rescan can visit one thirtieth of this scene's roster.
+    for (const [key, limit] of Object.entries(scenes[scene].maxPerTick || {})) {
+      const actual = got?.maxPerTick?.[key];
+      const roster = got?.maxPerTick?.combatRoster;
+      const allowed = key === 'combatRescan'
+        ? (isCount(roster) && isCount(limit?.slices) && limit.slices > 0 ? Math.ceil(roster / limit.slices) : null)
+        : limit;
+      const status = !isCount(allowed) || !isCount(actual) ? 'missing' : actual > allowed ? 'over' : 'ok';
+      if (status !== 'ok') ok = false;
+      rows.push({ scene, row: 'maxPerTick.' + key, recorded: allowed, allowed, actual: actual ?? null,
+        status, advisory: false });
+    }
     if (got) {
       for (const id of ALL_ROW_IDS) {
         if (scenes[scene][id] == null && got[id] != null) {
@@ -108,7 +123,8 @@ export function compareBudget(budget, bench) {
 export function recordBudget(bench, previous = null) {
   const scenes = { ...((previous && previous.scenes) || {}) };
   for (const scene of Object.keys(bench)) {
-    scenes[scene] = {};
+    const caps = scenes[scene]?.maxPerTick;
+    scenes[scene] = caps ? { maxPerTick: caps } : {};
     for (const id of ALL_ROW_IDS) if (bench[scene][id] != null) scenes[scene][id] = round3(bench[scene][id]);
   }
   return { schema: BUDGET_SCHEMA, margin: MARGIN, scenes };
@@ -149,7 +165,7 @@ export function parseP99Rows(stdout) {
 }
 
 export function formatReport(result) {
-  const out = ['sim budget gate (allowed = recorded x ' + MARGIN + '; p99/max rows advisory, counters gate)'];
+  const out = ['sim budget gate (mean allowance = recorded x ' + MARGIN + ', maxPerTick exact, timings advisory)'];
   for (const r of result.rows) {
     const tag = r.status.toUpperCase().padEnd(10);
     const adv = r.advisory ? '  advisory (ms: lead reads, never gates)' : '';
@@ -181,8 +197,13 @@ function runScene(scene, argv) {
   try {
     const report = JSON.parse(readFileSync(out, 'utf8'));
     const arm = Array.isArray(report) ? report[0] : report;
-    advisory = ((arm && arm.systems) || []).filter((s) => !s.nested).slice(0, 6)
-      .map((s) => ({ id: s.id, msPerTick: s.msPerTick, p95: s.p95 }));
+    const systems = arm?.systems || [];
+    advisory = systems.filter((s) => !s.nested).slice(0, 6)
+      .map((s) => `${s.id} ${s.msPerTick} p95 ${s.p95}`);
+    for (const id of BURST_TIMINGS) {
+      const row = systems.find(s => s.id === id);
+      advisory.push(`${id} max ${row?.max ?? '-'}`);
+    }
   } catch (_) { /* advisory only */ }
   return { rows, advisory };
 }
@@ -216,7 +237,7 @@ async function main() {
   const result = compareBudget(previous, bench);
   console.log(formatReport(result));
   for (const scene of Object.keys(advisory)) {
-    console.log(`advisory ms (never gates) ${scene}: ` + advisory[scene].map((s) => `${s.id} ${s.msPerTick} p95 ${s.p95}`).join('; '));
+    console.log(`advisory ms (varies by run and machine, never gates) ${scene}: ` + advisory[scene].join(', '));
   }
   if (argv.lower === true && result.ok) {
     const { budget, moved } = lowerBudget(previous, bench);

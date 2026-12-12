@@ -2,8 +2,44 @@ export const id = 'budget';
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
-export async function collect({ argv, scene, host, profiler }) {
-  if (argv.budget !== true) return null;
+// Inspect the bounded producers after each measured step. No history arrays or
+// entity scans. An absent producer stays absent so the comparator can flag it.
+function burstSampler(host) {
+  const peaks = {};
+  function peak(key, value) {
+    if (value != null && (peaks[key] == null || value > peaks[key])) peaks[key] = value;
+  }
+  return {
+    peaks,
+    afterStep() {
+      const registry = host.registry;
+      const native = registry.get('physics')?._sg02?._diagnostics;
+      const combat = host.state.combatRuntime;
+      const fields = registry.get('fields')?._familyDiag;
+      const wrecks = registry.get('aftermathWrecks');
+      peak('spawnUnits', registry.get('core')?._spawnLedger?.spawnUnitsThisTick);
+      peak('bodyMints', native?.bodyMintsThisTick);
+      peak('bodyRemovals', native?.bodyRemovalsThisTick);
+      peak('publishedBodies', native?.publishBodiesThisTick);
+      peak('familyBolts', fields?.familyBoltsScanned);
+      peak('familyMines', fields?.familyMinesScanned);
+      peak('combatEnsures', combat?.ensuredThisTick);
+      peak('combatRescan', combat?.rescanTouchedThisTick);
+      peak('combatRoster', combat?.rescanRosterThisTick);
+      peak('actionStarts', combat?.actionStartsThisTick);
+      if (wrecks?._chipImpactCount != null) {
+        peak('cosmeticReceipts', wrecks._chipImpactTick === host.state.tick ? wrecks._chipImpactCount : 0);
+      }
+    },
+  };
+}
+
+export async function collect({ argv, scene, host, profiler, profile }) {
+  if (argv.budget !== true && !profile) return null;
+  const bursts = burstSampler(host);
+  if (argv.budget !== true) {
+    return { afterStep: bursts.afterStep, finish(out) { out.maxPerTick = bursts.peaks; } };
+  }
   const { AICoreBrain } = await import('../../../src/ai/core/brain.js');
   const { EnemyMindRuntime } = await import('../../../src/ai/enemyMind/runtime.js');
   const entityQueryModule = await import('../../../src/core/entityQuery.js');
@@ -42,6 +78,7 @@ export async function collect({ argv, scene, host, profiler }) {
       }
     },
     afterStep(at) {
+      bursts.afterStep();
       if (at % 60 === 59 && budget.h0 > 0) {
         const d = process.memoryUsage().heapUsed - budget.h0;
         if (d > 0) budget.windows.push(d / 60);
@@ -58,6 +95,7 @@ export async function collect({ argv, scene, host, profiler }) {
       budget.measuring = false;
       out.budgetRows = {
         scene, ticks,
+        maxPerTick: bursts.peaks,
         allocBytesPerTick: w.length ? Math.round(w[w.length >> 1]) : null,
         entityWalksPerTick: walks == null || budget.walks0 == null ? null : r3((walks - budget.walks0) / ticks),
         systemsPerTick: r3(stepped / ticks),
@@ -77,5 +115,8 @@ export async function collect({ argv, scene, host, profiler }) {
 export function format(res, { section }) {
   if (section === 'summary' && res.budgetRows) {
     return { lines: ['BUDGET_ROWS ' + JSON.stringify(res.budgetRows)] };
+  }
+  if (section === 'summary' && res.maxPerTick) {
+    return { lines: ['MAX_PER_TICK ' + JSON.stringify(res.maxPerTick)] };
   }
 }

@@ -97,3 +97,42 @@ test('stepStats uses the bench quantile and burstWindows splits the span into tw
   assert.equal(stepStats(times.slice(w.waveArrival.at, w.waveArrival.at + w.waveArrival.len)).ticks, 0);
   assert.equal(burstWindows(60), null);
 });
+
+const burstBudget = { scenes: { swarm6: { maxPerTick: { spawnUnits: 16, bodyMints: 12 } } } };
+const burstMeasured = { swarm6: { maxPerTick: { spawnUnits: 16, bodyMints: 12 } } };
+
+test('burst caps pass at the exact boundary and fail over it', () => {
+  assert.equal(compareBudget(burstBudget, burstMeasured).ok, true);
+  const over = compareBudget(burstBudget, { swarm6: { maxPerTick: { spawnUnits: 17, bodyMints: 12 } } });
+  assert.equal(over.ok, false);
+  const row = over.rows.find((x) => x.row === 'maxPerTick.spawnUnits');
+  assert.equal(row.row, 'maxPerTick.spawnUnits');
+  assert.equal(row.status, 'over');
+});
+
+test('missing or invalid burst caps fail the gate', () => {
+  const oneMissing = compareBudget(burstBudget, { swarm6: { maxPerTick: { spawnUnits: 16 } } });
+  assert.equal(oneMissing.ok, false);
+  assert.equal(oneMissing.rows.find((x) => x.row === 'maxPerTick.bodyMints').status, 'missing');
+  const wholeMissing = compareBudget(burstBudget, { swarm6: {} });
+  assert.equal(wholeMissing.ok, false);
+  assert.equal(wholeMissing.rows.find((x) => x.row === 'maxPerTick.spawnUnits').status, 'missing');
+  assert.equal(compareBudget(burstBudget, { swarm6: { maxPerTick: { spawnUnits: -1, bodyMints: 12 } } }).ok, false);
+  assert.equal(compareBudget(burstBudget, { swarm6: { maxPerTick: { spawnUnits: 16.5, bodyMints: 12 } } }).ok, false);
+});
+
+test('lowerBudget preserves burst caps even when smaller values are observed', () => {
+  const { budget: next } = lowerBudget(burstBudget, { swarm6: { maxPerTick: { spawnUnits: 1, bodyMints: 1 } } });
+  assert.deepEqual(next.scenes.swarm6.maxPerTick, { spawnUnits: 16, bodyMints: 12 });
+});
+
+test('combat rescan scales with the observed roster, and recording never overwrites an authored cap', () => {
+  const previous = { scenes: { swarm6: { maxPerTick: { combatRescan: { slices: 30 } } } } };
+  const observed = { swarm6: { maxPerTick: { combatRoster: 61, combatRescan: 3 } } };
+  assert.equal(compareBudget(previous, observed).ok, true);
+  observed.swarm6.maxPerTick.combatRoster = 60;
+  assert.equal(compareBudget(previous, observed).ok, false);
+  delete observed.swarm6.maxPerTick.combatRoster;
+  assert.equal(compareBudget(previous, observed).ok, false);
+  assert.deepEqual(recordBudget(observed, previous).scenes.swarm6, previous.scenes.swarm6);
+});

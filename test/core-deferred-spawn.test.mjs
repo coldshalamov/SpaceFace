@@ -51,7 +51,7 @@ test('enqueued jobs drain through lifetimeSweep, bounded per step, FIFO, never d
   core.destroy();
 });
 
-test('the spawn ledger gates decoration but always lets at least one owed job run', () => {
+test('a full tick defers decoration and reserves the FIFO head before the next wave', () => {
   const h = harness();
   // A hostile wave's hulls charge the ledger — corpse decoration sees the committed units.
   h.helpers.spawnLedger.charge(16);
@@ -60,12 +60,58 @@ test('the spawn ledger gates decoration but always lets at least one owed job ru
     h.helpers.deferEntitySpawnJob(() => { ran += 1; });
   }
   core.lifetimeSweep(DT, h.state);
-  assert.equal(ran, 1, 'an exhausted ledger still drains one job — owed work cannot starve');
-  assert.equal(h.helpers.pendingEntitySpawnJobs(), 3);
+  assert.equal(ran, 0, 'a job born after the last hull may not overdraw this tick');
+  assert.equal(h.helpers.pendingEntitySpawnJobs(), 4);
   h.state.tick += 1;
+  assert.equal(h.helpers.spawnLedger.hullsFit(), 3);
+  h.helpers.spawnLedger.chargeHulls(3);
   core.lifetimeSweep(DT, h.state);
   assert.equal(ran, 4, 'the re-opened lane settles the debt next step');
   core.destroy();
+});
+
+test('nested drains share the same FIFO and full job cost across a sustained backlog', () => {
+  const h = harness();
+  try {
+    const { helpers, state } = h;
+    const order = [];
+    const queue = (id, cost) => helpers.deferEntitySpawnJob(() => {
+      order.push(id);
+      if (id % 3 === 0) helpers.drainEntitySpawnJobs();
+    }, cost);
+    queue(0, 10);
+    queue(1, 7);
+    queue(2, 1);
+    helpers.drainEntitySpawnJobs();
+    assert.deepEqual(order, [0]);
+    assert.equal(core._spawnLedger.spawnUnitsThisTick, 10);
+    for (let tick = 0; tick < 40; tick++) {
+      state.tick++;
+      assert.equal(core._spawnLedger.spawnUnitsThisTick, 0);
+      for (let i = 0; i < 16; i++) queue(3 + 16 * tick + i, 1);
+      helpers.drainEntitySpawnJobs();
+      helpers.drainEntitySpawnJobs();
+      assert.equal(core._spawnLedger.spawnUnitsThisTick, 16);
+      assert.equal(helpers.pendingEntitySpawnJobs(), 8);
+    }
+    assert.ok(core._deferredSpawnJobs.length < 270, 'spent queue entries were reclaimed while jobs stayed pending');
+    state.tick++;
+    helpers.drainEntitySpawnJobs();
+    assert.deepEqual(order, Array.from({ length: 643 }, (_, id) => id));
+    assert.equal(helpers.pendingEntitySpawnJobs(), 0);
+  } finally { core.destroy(); }
+});
+
+test('a deferred fracture can spend the final chip and is billed only once', () => {
+  const { helpers } = harness();
+  try {
+    const ledger = helpers.spawnLedger;
+    ledger.charge(15);
+    helpers.deferEntitySpawnJob(() => ledger.charge(ledger.chipsFit()));
+    helpers.drainEntitySpawnJobs();
+    assert.equal(core._spawnLedger.spawnUnitsThisTick, 16);
+    assert.equal(helpers.pendingEntitySpawnJobs(), 0);
+  } finally { core.destroy(); }
 });
 
 function withQuietErrors(fn) {

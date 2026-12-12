@@ -105,8 +105,7 @@ const DAY_SECONDS = 600; // 10 sim-minutes per in-game "day" (faction decay/conf
 // The count is units and the tick is state.tick, never wall time, so it is deterministic.
 // Owe, never drop: the wave director keeps a shaved tail in its pending list (which it already
 // counts as alive, so the pack is never spawned twice) and the deferred lane below keeps its
-// jobs queued FIFO. Every tick still admits at least one hull and one job so a full ledger can
-// delay work but never starve it.
+// jobs queued FIFO. Pending work reserves the first job's cost before wave admission.
 //
 // Kill listeners (wreck and shard mints, sector top-offs, manifest pods, tear-off chips) used
 // to call spawnEntity recursively inside the kill emit, so a wave wipeout minted every
@@ -653,33 +652,38 @@ export const core = {
     // retires whole when the drain catches up. Every queue-clear below resets
     // both.
     this._deferredSpawnJobsHead = 0;
+    this._drainingDeferredSpawnJobs = false;
     const clearDeferredSpawnJobs = () => {
       deferredSpawnJobs.length = 0;
       this._deferredSpawnJobsHead = 0;
     };
     const deferEntitySpawnJob = (job, units) => {
       if (typeof job !== 'function') return false;
-      job._spawnUnits = Number.isFinite(units) && units > 0 ? Math.ceil(units) : SPAWN_CHIP_UNITS;
+      // An indivisible job never waits for more than a whole tick's available work.
+      job._spawnUnits = Number.isFinite(units) && units > 0
+        ? Math.min(SPAWN_UNITS_PER_TICK, Math.ceil(units)) : SPAWN_CHIP_UNITS;
       deferredSpawnJobs.push(job);
       return true;
     };
     // The one spawn ledger (see SPAWN_UNITS_PER_TICK). Tick-keyed and transient: it is re-zeroed
     // on the first call of each sim tick and is never saved.
-    const spawnLedger = { tick: -1, spent: 0, hulls: 0 };
+    const spawnLedger = { tick: -1, spent: 0 };
     const touchLedger = () => {
       const tick = state.tick | 0;
-      if (spawnLedger.tick !== tick) { spawnLedger.tick = tick; spawnLedger.spent = 0; spawnLedger.hulls = 0; }
+      if (spawnLedger.tick !== tick) { spawnLedger.tick = tick; spawnLedger.spent = 0; }
     };
     this._spawnLedger = {
+      get spawnUnitsThisTick() { return spawnLedger.tick === (state.tick | 0) ? spawnLedger.spent : 0; },
       unitsLeft: () => { touchLedger(); return Math.max(0, SPAWN_UNITS_PER_TICK - spawnLedger.spent); },
       charge: (units) => { touchLedger(); spawnLedger.spent += Math.max(0, units | 0); },
-      chargeHulls: (n) => { touchLedger(); spawnLedger.hulls += Math.max(0, n | 0); spawnLedger.spent += Math.max(0, n | 0) * SPAWN_HULL_UNITS; },
-      // Whole hulls this tick can still take. The first hull of a tick is always allowed, so a
-      // ledger spent by decoration delays a wave by nothing and a spent one never starves it.
+      chargeHulls: (n) => { touchLedger(); spawnLedger.spent += Math.max(0, n | 0) * SPAWN_HULL_UNITS; },
+      // Reserve the head before a wave consumes all the credits. A job born after
+      // the last hull was admitted gets first claim next tick instead of an overdraft.
       hullsFit: () => {
         touchLedger();
-        const fit = Math.floor(Math.max(0, SPAWN_UNITS_PER_TICK - spawnLedger.spent) / SPAWN_HULL_UNITS);
-        return fit > 0 ? fit : (spawnLedger.hulls === 0 ? 1 : 0);
+        const head = deferredSpawnJobs[this._deferredSpawnJobsHead];
+        const left = SPAWN_UNITS_PER_TICK - spawnLedger.spent;
+        return Math.floor(Math.max(0, left - (head ? head._spawnUnits : 0)) / SPAWN_HULL_UNITS);
       },
     };
     // Destruction receipts stay plain per-corpse literals: the burst fix for this channel is
@@ -704,7 +708,7 @@ export const core = {
         charge: (units) => this._spawnLedger.charge(units),
         chargeHulls: (n) => this._spawnLedger.chargeHulls(n),
         hullsFit: () => this._spawnLedger.hullsFit(),
-        // Chips this tick can still take; one is always allowed for the same reason.
+        // A fracture must mint its first chip to establish the event's live piece id.
         chipsFit: () => Math.max(1, Math.floor(this._spawnLedger.unitsLeft() / SPAWN_CHIP_UNITS)),
       }),
       pendingEntitySpawnJobs: () => deferredSpawnJobs.length - (this._deferredSpawnJobsHead | 0),
@@ -906,51 +910,60 @@ export const core = {
   },
 
   // Drain enqueued corpse-decoration spawn jobs against the spawn ledger: each job pays its
-  // units (a chip is one), and a ledger a hostile wave already spent still runs one job per
-  // step so owed work can never starve behind the wave's own mints. A job that throws is owed, not dropped: it goes back to the
+  // units (a chip is one). A job that throws goes back to the
   // front and the next step tries it again, up to SPAWN_JOB_MAX_ATTEMPTS tries in all. Only a
   // job that keeps failing is dropped — its caller's durable record (wreck marker, manifest
   // stamp) is what rematerializes the body on the next sector entry.
   _drainDeferredSpawnJobs() {
     const jobs = this._deferredSpawnJobs;
-    if (!jobs || jobs.length === 0) return 0;
+    if (!jobs || jobs.length === 0 || this._drainingDeferredSpawnJobs) return 0;
     const ledger = this._spawnLedger;
     let ran = 0;
-    // Head-index drain (the shift() this replaced was O(queue) per job). The head
-    // is read and written back around every job so a re-entrant drain (a job that
-    // reaches the sweep through its own emits) resumes after the running slot
-    // instead of stepping on nulled entries. Consumed slots are nulled so a long
-    // backlog does not pin thunks; a job that enqueues a successor mid-step lands
-    // behind the head and stays FIFO; the array retires whole once caught up.
-    while (true) {
-      const head = this._deferredSpawnJobsHead | 0;
-      if (head >= jobs.length) break;
-      // The ledger gates the lane; an exhausted ledger still runs one job per step so owed
-      // work can never starve behind a hostile wave's own mints.
-      if (ran > 0 && (!ledger || ledger.unitsLeft() <= 0)) break;
-      const job = jobs[head];
-      jobs[head] = null;
-      this._deferredSpawnJobsHead = head + 1;
-      if (ledger) ledger.charge(job._spawnUnits || SPAWN_CHIP_UNITS);
-      try { job(); }
-      catch (err) {
-        const tries = (job._spawnJobTries | 0) + 1;
-        job._spawnJobTries = tries;
-        if (tries < SPAWN_JOB_MAX_ATTEMPTS) {
-          // Back to the front, ahead of everything queued behind it. The drain stops here so
-          // the job keeps its turn and spends one try per step.
-          jobs[head] = job;
-          this._deferredSpawnJobsHead = head;
-          console.error(`[core] deferred spawn job failed (try ${tries} of ${SPAWN_JOB_MAX_ATTEMPTS}; retried next step):`, err);
-          ran += 1;
-          break;
+    // A callback may append jobs, fail, or synchronously request another drain.
+    // One owner advances the cursor, so a failed head never loses its FIFO spot.
+    this._drainingDeferredSpawnJobs = true;
+    try {
+      while (true) {
+        const head = this._deferredSpawnJobsHead | 0;
+        if (head >= jobs.length) break;
+        const job = jobs[head];
+        const chargeTo = (ledger?.spawnUnitsThisTick || 0) + job._spawnUnits;
+        if (ledger ? chargeTo > SPAWN_UNITS_PER_TICK : ran > 0) break;
+        jobs[head] = null;
+        this._deferredSpawnJobsHead = head + 1;
+        try { job(); }
+        catch (err) {
+          const tries = (job._spawnJobTries | 0) + 1;
+          job._spawnJobTries = tries;
+          if (tries < SPAWN_JOB_MAX_ATTEMPTS) {
+            // Back to the front, ahead of everything queued behind it. The drain stops here so
+            // the job keeps its turn and spends one try per step.
+            jobs[head] = job;
+            this._deferredSpawnJobsHead = head;
+            console.error(`[core] deferred spawn job failed (try ${tries} of ${SPAWN_JOB_MAX_ATTEMPTS}; retried next step):`, err);
+            ran += 1;
+            break;
+          }
+          console.error(`[core] deferred spawn job failed ${tries} times and is dropped:`, err);
+        } finally {
+          // A deferred fracture charges its own pieces. Only settle the unpaid
+          // part of the job so its first chip is never billed twice.
+          if (ledger && ledger.spawnUnitsThisTick < chargeTo) ledger.charge(chargeTo - ledger.spawnUnitsThisTick);
         }
-        console.error(`[core] deferred spawn job failed ${tries} times and is dropped:`, err);
+        ran += 1;
       }
-      ran += 1;
+    } finally {
+      this._drainingDeferredSpawnJobs = false;
     }
-    if ((this._deferredSpawnJobsHead | 0) >= jobs.length) {
+    const consumed = this._deferredSpawnJobsHead;
+    if (consumed >= jobs.length) {
       jobs.length = 0;
+      this._deferredSpawnJobsHead = 0;
+    } else if (consumed >= 256 && consumed * 2 >= jobs.length) {
+      // A steady drip of kills may never empty the queue. Reclaim the spent
+      // prefix only when there are fewer live entries to move than jobs paid.
+      jobs.copyWithin(0, consumed);
+      jobs.length -= consumed;
       this._deferredSpawnJobsHead = 0;
     }
     return ran;

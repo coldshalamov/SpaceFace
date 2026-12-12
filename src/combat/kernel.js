@@ -3,6 +3,7 @@ import { attachmentBindsOccupant, createAttachmentService } from './attachments.
 import { createDamageRouter } from './damage.js';
 import { cloneData, combatantRuntimeForEntity, createCombatCatalog, ensureCombatant, ensureCombatState, entityKey, markCombatEnvironment, removeCombatantRuntime, resolveCombatProfile, syncCombatantBounds } from './runtime.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { isSimStepProfilerEnabled } from '../core/simStepProfiler.js';
 import { activeCombatants, bindEntityTypeChange, entityIndexFresh, idKey, isCombatRosterMember, isFixedRoomSolid, tagVersionKey, COMBAT_ACTIVE_TAG } from '../core/entityQuery.js';
 import { createStatusService } from './statuses.js';
 import { applyMomentumSink } from './momentumSink.js';
@@ -293,6 +294,7 @@ export function createCombatKernel(ctx, options = {}) {
     const rescan = quietLatched && pendingInitialization.size === 0 && markedRoster.size === 0;
     let sawBusy = false;
     const count = rescan ? Math.ceil(roster.length / COMBAT_RESCAN_SLICES) : roster.length;
+    if (isSimStepProfilerEnabled()) diag.rescanRosterThisTick = roster.length;
     walkingRoster = true;
     try {
       for (let i = 0; i < count; i++) {

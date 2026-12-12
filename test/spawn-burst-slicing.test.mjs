@@ -30,7 +30,7 @@ function coreHarness() {
   return { state, bus, helpers };
 }
 
-test('the ledger admits whole hulls up to the unit budget and always one', () => {
+test('the ledger admits whole hulls without overdrawing a tick spent on chips', () => {
   const h = coreHarness();
   try {
     const ledger = h.helpers.spawnLedger;
@@ -42,9 +42,11 @@ test('the ledger admits whole hulls up to the unit budget and always one', () =>
     assert.equal(ledger.hullsFit(), 0, 'a spent tick takes no more hulls');
     h.state.tick += 1;
     assert.equal(ledger.hullsFit(), 4, 'the next tick opens a fresh allowance');
-    // Chips spent the tick first: the wave still gets its one hull.
+    // Chips spent the tick first. The wave keeps its pending row for the next tick.
     ledger.charge(SPAWN_UNITS_PER_TICK);
-    assert.equal(ledger.hullsFit(), 1);
+    assert.equal(ledger.hullsFit(), 0);
+    h.state.tick += 1;
+    assert.equal(ledger.hullsFit(), 4);
   } finally { core.destroy(); }
 });
 

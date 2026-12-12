@@ -94,6 +94,7 @@ const STEP_TUMBLING = 8;
 const STEP_HELM_LOCKED = 16;
 const STEP_SAUCER = 32;
 const STEP_PUBLISH = 64;
+const STEP_DEFER_TELEMETRY = 128;
 const KIN_VIEW_FIELD = Object.freeze({ kinX: 'x', kinZ: 'z', kinVx: 'vx', kinVz: 'vz', kinYaw: 'yaw', kinWy: 'wy' });
 const SNAPSHOT_SCALARS = Symbol('snapshotScalars');
 // Read-only contact observations are issued by this owner, never by gameplay proximity tests.
@@ -286,8 +287,8 @@ const HELM_LOCKED_TYPES = new Set(['ship', 'drone']);
 // already logically alive; its body arrives on a later pass — the same deferral the
 // codebase already accepts for recordBelongsToPriorLife / attachment-held removals.
 // Bodies awaiting disposal are disabled and removed from the authoritative maps.
-const SG02_SYNC_NATIVE_MINT_BUDGET = 12;     // fresh WASM bodies minted per sync pass
-const SG02_SYNC_NATIVE_REMOVE_BUDGET = 8;    // non-pooled WASM bodies freed per sync pass
+export const SG02_SYNC_NATIVE_MINT_BUDGET = 12;     // fresh WASM bodies minted per sync pass
+export const SG02_SYNC_NATIVE_REMOVE_BUDGET = 8;    // non-pooled WASM bodies freed per sync pass
 // Pool bucket granularity for collider geometry. Reuse always re-asserts the exact
 // authored dimensions on the collider, so the bucket only trades pool hit rate for a
 // couple of cheap setter calls — never for a different collision shape.
@@ -504,6 +505,8 @@ export class Sg02DynamicBodyOwner {
     // semantics); syncFromEntityLayers opens a budgeted pass.
     this._mintBudget = null;
     this._removeBudget = null;
+    this._syncWork = null;
+    this._syncWorkTick = -1;
     this._deferredStaticLayer = false;
     // id -> entity for live dynamics whose budgeted mint is still pending. applyImpulse uses
     // it to park a hit on the entity's own command queue instead of dropping it: the first
@@ -1233,6 +1236,14 @@ export class Sg02DynamicBodyOwner {
     // the layer version so the next pass retries it.
     this._mintBudget = options?.budgetMints === false ? null : SG02_SYNC_NATIVE_MINT_BUDGET;
     this._removeBudget = SG02_SYNC_NATIVE_REMOVE_BUDGET;
+    const sph = getSimStepProfiler();
+    const sphOn = sph.active;
+    this._syncWork = sphOn ? this._diagnostics : null;
+    if (sphOn && this._syncWorkTick !== this.tick) {
+      this._syncWorkTick = this.tick;
+      this._syncWork.bodyMintsThisTick = 0;
+      this._syncWork.bodyRemovalsThisTick = 0;
+    }
     for (const rec of this._retiredBodiesPendingDisposal) {
       if (this._removeBudget <= 0) break;
       this._removeBudget--;
@@ -1244,8 +1255,6 @@ export class Sg02DynamicBodyOwner {
     const staticChanged = this._staticLayerVersion !== version;
     const dynamicLive = this._liveDynamicEntityIds;
     dynamicLive.clear();
-    const sph = getSimStepProfiler();
-    const sphOn = sph.active;
     let sphT = sphOn ? nowNs() : 0;
 
     let staticCount = 0;
@@ -1400,6 +1409,7 @@ export class Sg02DynamicBodyOwner {
     // arriving through unbudgeted entry points (syncFromEntities, staged twin, tests).
     this._mintBudget = null;
     this._removeBudget = null;
+    this._syncWork = null;
 
     this._writeSyncDiagnostics('layered', 0, staticCount, dynamicCount, version);
     publishOrchardPoseReceipts(this,ORCHARD_OWNER_CAPABILITIES.get(this));
@@ -2044,6 +2054,8 @@ export class Sg02DynamicBodyOwner {
 
   _bodyIn(table, count) {
     const tumbleChanges = this._tumbleChangesScratch || (this._tumbleChangesScratch = []);
+    const candidates = this._publishChipCandidates || (this._publishChipCandidates = []);
+    let chipCount = 0;
     const tumbleFling = combatFlag('tumbleFling');
     this._stepTelemetryDemand = simCoreFlag('telemetryDemand');
     this._refreshSleepPolicy();
@@ -2060,7 +2072,18 @@ export class Sg02DynamicBodyOwner {
         const entity = rec.entity;
         this._refreshBodySleepPolicy(rec);
         const player = entity?.isPlayer;
+        // Classify once in the existing roster walk. Preserve the solver order
+        // separately from the id-sorted telemetry rotation, updating only changed slots.
+        const chip = publishSlicedBody(rec);
+        if (chip) {
+          if (candidates[chipCount] !== rec) {
+            candidates[chipCount] = rec;
+            this._publishChipDirty = true;
+          }
+          chipCount++;
+        }
         table.stepFlags[row] = (player === true ? STEP_PLAYER : 0)
+          | (chip ? STEP_DEFER_TELEMETRY : 0)
           | (player ? STEP_SAUCER : 0)
           | (rec.floorBody === true ? STEP_FLOOR : 0)
           | (HELM_LOCKED_TYPES.has(entity?.type) ? STEP_HELM_LOCKED : 0);
@@ -2169,6 +2192,7 @@ export class Sg02DynamicBodyOwner {
         table.stepFlags[row] |= STEP_PREDICTED | (rec._tumbling === true ? STEP_TUMBLING : 0);
       }
 
+      if (candidates.length !== chipCount) candidates.length = chipCount;
       return recoilRecords;
     } catch (error) {
       // A failed command or prediction must close every pre-solve sample it opened.
@@ -2280,34 +2304,34 @@ export class Sg02DynamicBodyOwner {
       }
     }
     const { rosterRows, records, giveRows, outPending, outMasks, stepFlags } = table;
-    const publishChips = this._publishChips || (this._publishChips = new Set());
-    publishChips.clear();
     const chips = this._publishChipRoster || (this._publishChipRoster = []);
-    const candidates = this._publishChipCandidates || (this._publishChipCandidates = []);
-    const membership = this._publishChipMembership || (this._publishChipMembership = new Set());
-    candidates.length = 0;
-    let changed = false;
-    for (let i = 0; i < count; i++) {
-      const rec = records[rosterRows[i]];
-      if (publishSlicedBody(rec)) {
-        candidates.push(rec);
-        if (!membership.has(rec)) changed = true;
+    const candidates = this._publishChipCandidates;
+    let start = this._publishChipNext || 0;
+    if (this._publishChipDirty || candidates.length !== chips.length) {
+      chips.length = candidates.length;
+      for (let i = 0; i < candidates.length; i++) chips[i] = candidates[i];
+      chips.sort((a, b) => compareIds(a.entity.id, b.entity.id));
+      this._publishChipDirty = false;
+      // Stable membership advances by index. On a roster change resume just
+      // after the last published id, even if the body itself has left.
+      start = 0;
+      if (this._publishChipCursor != null) {
+        let high = chips.length;
+        while (start < high) {
+          const mid = (start + high) >>> 1;
+          if (compareIds(chips[mid].entity.id, this._publishChipCursor) <= 0) start = mid + 1;
+          else high = mid;
+        }
+        if (start === chips.length) start = 0;
       }
     }
-    if (changed || candidates.length !== chips.length) {
-      chips.length = 0;
-      membership.clear();
-      for (const rec of candidates) { chips.push(rec); membership.add(rec); }
-      chips.sort((a, b) => compareIds(a.entity.id, b.entity.id));
-    }
-    let start = 0;
-    if (this._publishChipCursor != null) {
-      start = chips.findIndex(rec => compareIds(rec.entity.id, this._publishChipCursor) > 0);
-      if (start < 0) start = 0;
-    }
     const selected = Math.min(chips.length, SG02_PUBLISH_BODIES_PER_TICK);
-    for (let i = 0; i < selected; i++) publishChips.add(chips[(start + i) % chips.length]);
+    for (let i = 0; i < selected; i++) {
+      const row = chips[(start + i) % chips.length]._row;
+      stepFlags[row] &= ~STEP_DEFER_TELEMETRY;
+    }
     if (selected) this._publishChipCursor = chips[(start + selected - 1) % chips.length].entity.id;
+    this._publishChipNext = selected ? (start + selected) % chips.length : 0;
     this._diagnostics.awakeBodies = 0;
     this._diagnostics.publishBodiesThisTick = selected;
     this._diagnostics.receiptsTotal = stepReceipts.length;
@@ -2387,7 +2411,7 @@ export class Sg02DynamicBodyOwner {
       const rec = records[row];
       rec._skippedSleepKinematics = rec._postStepSleepSkip === true;
       if (rec._skippedSleepKinematics) {
-        if (!publishSlicedBody(rec) || publishChips.has(rec)) this._stampIslandSleep(rec, true);
+        if (!(stepFlags[row] & STEP_DEFER_TELEMETRY)) this._stampIslandSleep(rec, true);
         publishedSleeping++;
         continue;
       }
@@ -2434,7 +2458,7 @@ export class Sg02DynamicBodyOwner {
 
   _publishBodyRow(rec, row) {
     this._syncEntityFromKinematics(rec, row);
-    if (publishSlicedBody(rec) && !this._publishChips.has(rec)) return 0;
+    if (this._bodyTable.stepFlags[row] & STEP_DEFER_TELEMETRY) return 0;
     this._publishTelemetry(rec);
     return this._stampPublishedSleep(rec);
   }
@@ -3612,6 +3636,7 @@ export class Sg02DynamicBodyOwner {
         assertConstructionCurrent();
         try {
           body = constructionWorld.createRigidBody(desc);
+          if (this._syncWork) this._syncWork.bodyMintsThisTick++;
         } catch (error) {
           allocationFailure = error;
           throw error;
@@ -3954,7 +3979,10 @@ export class Sg02DynamicBodyOwner {
     for (const collider of colliders) {
       if (this.world.getCollider(collider.handle) === collider) this.world.removeCollider(collider, false);
     }
-    if (this.world.getRigidBody(rec.body.handle) === rec.body) this.world.removeRigidBody(rec.body);
+    if (this.world.getRigidBody(rec.body.handle) === rec.body) {
+      this.world.removeRigidBody(rec.body);
+      if (this._syncWork) this._syncWork.bodyRemovalsThisTick++;
+    }
   }
 
   _queueNativeRebuildFailure(entity, error, spec = null, options = null) {
