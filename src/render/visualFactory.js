@@ -4009,6 +4009,14 @@ function isSwarmRepairEntity(e) {
   return isRepairCanisterEntity(e);
 }
 
+// A pulse keeps its own intensity when drawn directly. The pickup instance
+// batch borrows the original shared finish and transports just that scalar.
+function pickupPulseMaterial(base) {
+  const material = cloneMaterialPreservingShaderHooks(base);
+  material.pickupPulseSource = base;
+  return material;
+}
+
 function buildSwarmRepairCell(e) {
   const R = Math.max(1.4, Number(e && e.radius) || 2.2);
   const g = new THREE.Group();
@@ -4026,13 +4034,13 @@ function buildSwarmRepairCell(e) {
     metalness: 0.1, roughness: 0.3,
   }), SHARED_MATERIAL_ROLE.HULL));
   // CX-093: green-white lit band wrapping the canister waist so repair canisters read from any angle.
-  const litBand = cloneMaterialPreservingShaderHooks(getMaterial('swarmrepair:litband', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+  const litBand = pickupPulseMaterial(getMaterial('swarmrepair:litband', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0xdcfff2, emissive: new THREE.Color(REPAIR_BAND_GLOW), emissiveIntensity: 2.6,
     metalness: 0.12, roughness: 0.22,
   }), SHARED_MATERIAL_ROLE.HULL)));
   // The crown cross is the heal mark; the material is cloned per drop so the breathe below
   // never paints a sibling cell (same per-entity clone convention as the gem glint).
-  const cross = cloneMaterialPreservingShaderHooks(getMaterial('swarmrepair:cross', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+  const cross = pickupPulseMaterial(getMaterial('swarmrepair:cross', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0x0c2218, emissive: new THREE.Color(SWARM_REPAIR_GLOW), emissiveIntensity: 2.0,
     metalness: 0.15, roughness: 0.4,
   }), SHARED_MATERIAL_ROLE.HULL)));
@@ -4119,7 +4127,7 @@ function buildPowerChargeCell(e) {
     color: 0x2c3040, emissive: 0x0e081c, emissiveIntensity: 0.24,
     metalness: 0.84, roughness: 0.30,
   }), SHARED_MATERIAL_ROLE.HULL));
-  const coreMat = cloneMaterialPreservingShaderHooks(getMaterial('powercharge:core', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+  const coreMat = pickupPulseMaterial(getMaterial('powercharge:core', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0x3c146c, emissive: new THREE.Color(POWER_CHARGE_VIOLET), emissiveIntensity: 2.8,
     metalness: 0.12, roughness: 0.18,
   }), SHARED_MATERIAL_ROLE.HULL)));
@@ -4225,7 +4233,7 @@ function buildSwarmDrop(e) {
     color: 0x3a3530, emissive: 0x000000, emissiveIntensity: 0,
     metalness: 0.8, roughness: 0.35, flatShading: true,
   }), SHARED_MATERIAL_ROLE.HULL));
-  const lens = cloneMaterialPreservingShaderHooks(getMaterial(`swarmdrop:lens:${hue}`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+  const lens = pickupPulseMaterial(getMaterial(`swarmdrop:lens:${hue}`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: new THREE.Color(hue).multiplyScalar(0.18), emissive: new THREE.Color(hue), emissiveIntensity: 1.8,
     metalness: 0.15, roughness: 0.22, flatShading: true,
   }), SHARED_MATERIAL_ROLE.HULL)));
@@ -4338,7 +4346,7 @@ function buildPickup(e) {
     ), SHARED_MATERIAL_ROLE.HULL)),
   );
   gem.scale.setScalar(R);
-  gem.material = cloneMaterialPreservingShaderHooks(gem.material);
+  gem.material = pickupPulseMaterial(gem.material);
   g.add(gem);
   g.userData.pickupHalo = null;
   g.userData.kind = 'pickup'; g.userData.gem = gem;

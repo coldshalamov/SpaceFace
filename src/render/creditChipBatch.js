@@ -1,4 +1,5 @@
-// One instanced draw per credit-chip part instead of one draw per chip mesh.
+// Pickups keep their own motion, interaction and pulse. Only identical parts
+// share a draw. The four credit-chip parts also carry the vacuum-flight ghosts.
 //
 // Every Swarm kill drops a credit chip: four mesh parts (a three-cylinder body merged into one
 // geometry, a rim ring, a stamp and the mint bar). Fourteen chips on the field is 56
@@ -124,6 +125,10 @@ export function createCreditChipBatch(scene, options = {}) {
   // Flat `count * PART_COUNT` list of the leaves accepted this pass, so a chip's array is never
   // retained and the hot path allocates nothing.
   const accepted = [];
+  const chipParts = new WeakMap();
+  const pickupParts = new Map(); // shared geometry -> shared finish -> draw
+  const activeParts = [];
+  let pulseWarmed = false;
 
   function disposeBucket(bucket) {
     if (!bucket) return;
@@ -150,50 +155,48 @@ export function createCreditChipBatch(scene, options = {}) {
   }
 
   function ensureBucket(index, leaf, capacity) {
-    let bucket = buckets[index];
-    if (bucket && bucket.mesh && bucket.capacity >= capacity
-        && bucket.geometry === leaf.geometry && bucket.material === leaf.material) {
-      if (!bucket.localMatrix) {
-        if (typeof leaf.updateMatrix === 'function') leaf.updateMatrix();
-        bucket.localMatrix = leaf.matrix ? leaf.matrix.clone() : new THREE.Matrix4();
-      }
-      return bucket;
-    }
-    if (!bucket) {
-      bucket = { index, geometry: null, material: null, mesh: null, capacity: 0, localMatrix: null };
-      buckets[index] = bucket;
-    }
+    const bucket = buckets[index] ||= { index };
+    if (bucket.mesh && bucket.capacity >= capacity
+        && bucket.geometry === leaf.geometry && bucket.material === leaf.material) return bucket;
+    leaf.updateMatrix?.();
+    bucket.localMatrix = leaf.matrix?.clone() || new THREE.Matrix4();
+    return sizeBucket(bucket, leaf.geometry, leaf.material, capacity);
+  }
+
+  function sizeBucket(bucket, geometry, material, capacity) {
     disposeBucket(bucket);
-    bucket.geometry = leaf.geometry;
-    bucket.material = leaf.material;
+    bucket.geometry = geometry;
+    bucket.material = material;
     bucket.capacity = capacity;
-    if (typeof leaf.updateMatrix === 'function') leaf.updateMatrix();
-    bucket.localMatrix = leaf.matrix ? leaf.matrix.clone() : new THREE.Matrix4();
-    const mesh = new THREE.InstancedMesh(leaf.geometry, leaf.material, capacity);
-    mesh.name = `SF_CreditChipInstances_${CREDIT_CHIP_PART_NAMES[index]}`;
+    const name = bucket.part || CREDIT_CHIP_PART_NAMES[bucket.index];
+    const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    mesh.name = bucket.part ? `SF_PickupInstances_${name}` : `SF_CreditChipInstances_${name}`;
+    if (bucket.pulse) {
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
+        .setUsage(THREE.DynamicDrawUsage);
+    }
     mesh.count = 0;
     mesh.visible = false;
     // The instances are per-chip world poses; a batch-level bound would need a rebuild every
     // frame. Off-camera chips submit no instance at all (the renderer culls them per entity), so
     // skipping the second cull here never overdraws.
     mesh.frustumCulled = false;
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
+    mesh.castShadow = bucket.cast === true;
+    mesh.receiveShadow = bucket.receive === true;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.userData.creditChipInstances = true;
+    if (bucket.part) mesh.userData.pickupInstances = true;
+    else mesh.userData.creditChipInstances = true;
     mesh.userData.borrowedGeometryMaterial = true;
     stampOpeningSubmissionPackage(mesh, {
       schema: 'spaceface.creditChipInstances.v1',
       producer: 'credit-chip-instances',
-      part: CREDIT_CHIP_PART_NAMES[index],
-      geometry: { type: leaf.geometry && leaf.geometry.type || 'BufferGeometry' },
-      material: {
-        type: leaf.material && leaf.material.type || 'Material',
-        transparent: leaf.material && leaf.material.transparent === true,
-      },
-      instanceAbi: ['instanceMatrix'],
+      part: name,
+      geometry: { type: geometry.type || 'BufferGeometry' },
+      material: { type: material.type || (Array.isArray(material) ? 'MaterialArray' : 'Material'),
+        transparent: material.transparent === true },
+      instanceAbi: bucket.pulse ? ['instanceMatrix', 'instanceColor'] : ['instanceMatrix'],
     }, {
-      assetId: `credit-chip-instances-${index}`,
+      assetId: bucket.part ? `pickup-instances-${name}` : `credit-chip-instances-${bucket.index}`,
       producer: 'credit-chip-instances',
     });
     bucket.mesh = mesh;
@@ -206,6 +209,100 @@ export function createCreditChipBatch(scene, options = {}) {
       try { options.onMeshCreated(mesh); } catch { /* admission must never break the sync pass */ }
     }
     return bucket;
+  }
+
+  // Only the factory's pulse-bound materials and the rigid parts of its two
+  // cells participate. A custody pod, volatile lens or fitted prop owns its
+  // own callbacks and must never be adopted on the strength of a name alone.
+  function collectPickup(root, warm) {
+    const data = root.userData;
+    const gem = data?.gem;
+    if (!gem) return false;
+    if (gem.isMesh) return collectLeaf(root, gem, warm, false);
+    if (data.pickupVisual !== 'power_charge' && data.pickupVisual !== 'swarm_repair') return false;
+    if (!warm) gem.updateWorldMatrix(true, false);
+    for (const leaf of gem.children) collectLeaf(root, leaf, warm, true);
+    return true;
+  }
+
+  function collectLeaf(root, leaf, warm, cell) {
+    if (!leaf.isMesh || !leaf.geometry || (!warm && !leafDrawsUnder(root, leaf))) return false;
+    const grouped = Array.isArray(leaf.material);
+    const direct = grouped ? leaf.material[1] : leaf.material;
+    const pulse = direct?.pickupPulseSource;
+    if (!direct || (!pulse && (!cell || leaf.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender))) return false;
+    // The cartridge's three unlit shell groups share the one pulsing lens
+    // instance. Other multi-material meshes stay on their authored draw.
+    if (grouped && (root.userData.pickupVisual !== 'swarm_drop' || !pulse)) return false;
+    const source = pulse || direct;
+    if (warm && (!pulse || pulseWarmed)) return true;
+    let finishes = pickupParts.get(leaf.geometry);
+    if (!finishes) pickupParts.set(leaf.geometry, finishes = new Map());
+    let bucket = finishes.get(source);
+    if (!bucket) {
+      const shared = grouped ? leaf.material.map(m => m.pickupPulseSource || m) : source;
+      bucket = {
+        part: `${leaf.name || root.userData.pickupShape}_${source.color.getHexString()}`,
+        geometry: leaf.geometry, material: shared, pulse, cell, leaves: [],
+        cast: leaf.castShadow, receive: leaf.receiveShadow,
+      };
+      finishes.set(source, bucket);
+    }
+    if (warm) {
+      // Only one exemplar is needed to link the instance-colour variant.
+      if (!bucket.mesh) sizeBucket(bucket, bucket.geometry, bucket.material, 8);
+      pulseWarmed = true;
+      return true;
+    }
+    if (leaf.castShadow !== bucket.cast || leaf.receiveShadow !== bucket.receive) return false;
+    if (!bucket.leaves.length) activeParts.push(bucket);
+    bucket.leaves.push(leaf);
+    return true;
+  }
+
+  function submitParts(stats) {
+    for (const bucket of activeParts) {
+      const leaves = bucket.leaves;
+      const count = leaves.length;
+      if (count < 2) continue; // no savings for a singleton
+      if (!bucket.mesh || bucket.capacity < count) {
+        sizeBucket(bucket, bucket.geometry, bucket.material, THREE.MathUtils.ceilPowerOfTwo(Math.max(8, count)));
+      }
+      const mesh = bucket.mesh;
+      if (mesh.userData.pipelinesPending) continue;
+      for (let i = 0; i < count; i++) {
+        const leaf = leaves[i];
+        if (bucket.pulse) {
+          // Run the same motion/flash-reduction callback as a direct draw.
+          // A cartridge's shell has zero emission, so its lens alone pulses.
+          leaf.onBeforeRender();
+          const material = Array.isArray(leaf.material) ? leaf.material[1] : leaf.material;
+          const gain = material.emissiveIntensity / bucket.pulse.emissiveIntensity;
+          mesh.instanceColor.setXYZ(i, 1, -1, 1 + gain);
+        }
+        leaf.updateWorldMatrix(!bucket.cell, false);
+        mesh.setMatrixAt(i, leaf.matrixWorld);
+      }
+      for (const leaf of leaves) hideAsPooled(pool, leaf);
+      submitBuffer(mesh, count);
+      stats.instances += count;
+      stats.drawCalls += Array.isArray(bucket.material) ? bucket.geometry.groups.length : 1;
+    }
+  }
+
+  function submitBuffer(mesh, count) {
+    if (mesh.count !== count) mesh.userData.instanceCountChanged = true;
+    mesh.count = count;
+    mesh.visible = count > 0;
+    if (!count) return;
+    uploadPrefix(mesh.instanceMatrix, count);
+    if (mesh.instanceColor) uploadPrefix(mesh.instanceColor, count);
+  }
+
+  function uploadPrefix(attribute, count) {
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(0, count * attribute.itemSize);
+    attribute.needsUpdate = true;
   }
 
   function clearBuckets() {
@@ -223,6 +320,7 @@ export function createCreditChipBatch(scene, options = {}) {
    */
   pool.warm = (root) => {
     if (pool.disposed) return false;
+    if (root?.userData?.gem) return collectPickup(root, true);
     const leaves = creditChipPartLeaves(root, partsScratch);
     if (!leaves) return false;
     const capacity = nextCapacity(pool.capacity || INITIAL_CAPACITY);
@@ -274,6 +372,11 @@ export function createCreditChipBatch(scene, options = {}) {
     for (let i = 0; i < pool.hidden.length; i++) showDirect(pool.hidden[i]);
     pool.hidden.length = 0;
     accepted.length = 0;
+    for (const part of activeParts) {
+      part.leaves.length = 0;
+      if (part.mesh) submitBuffer(part.mesh, 0);
+    }
+    activeParts.length = 0;
 
     const count = Array.isArray(chipRoots) ? chipRoots.length : 0;
     const rawGhostCount = Array.isArray(ghostPoses) ? ghostPoses.length : 0;
@@ -286,8 +389,16 @@ export function createCreditChipBatch(scene, options = {}) {
     for (let i = 0; i < count; i++) {
       const root = chipRoots[i];
       if (!root) continue;
-      const leaves = creditChipPartLeaves(root, partsScratch);
-      if (!leaves) { stats.skipped += 1; continue; }
+      if (root.userData?.gem) {
+        collectPickup(root, false);
+        continue;
+      }
+      let leaves = chipParts.get(root);
+      if (!leaves || !leaves[0].parent || leaves[0].parent.parent !== root) {
+        leaves = creditChipPartLeaves(root);
+        if (!leaves) { stats.skipped += 1; continue; }
+        chipParts.set(root, leaves);
+      }
       let drawable = true;
       for (let p = 0; p < PART_COUNT; p++) {
         if (!leafDrawsUnder(root, leaves[p])) { drawable = false; break; }
@@ -295,6 +406,7 @@ export function createCreditChipBatch(scene, options = {}) {
       if (!drawable) { stats.skipped += 1; continue; }
       for (let p = 0; p < PART_COUNT; p++) accepted.push(leaves[p]);
     }
+    submitParts(stats);
     const submitted = accepted.length / PART_COUNT;
     const ghostCount = rawGhostCount > 0 && (submitted > 0 || bucketsReadyForGhosts()) ? rawGhostCount : 0;
     const totalWanted = submitted + ghostCount;
@@ -363,14 +475,7 @@ export function createCreditChipBatch(scene, options = {}) {
         written += 1;
       }
     }
-    for (let p = 0; p < PART_COUNT; p++) {
-      const mesh = buckets[p].mesh;
-      const countChanged = mesh.count !== written;
-      mesh.count = written;
-      mesh.visible = written > 0;
-      if (written > 0) mesh.instanceMatrix.needsUpdate = true;
-      if (countChanged) mesh.userData.instanceCountChanged = true;
-    }
+    for (const bucket of buckets) submitBuffer(bucket.mesh, written);
     // Hide exactly the leaves the batches now draw.
     for (let c = 0; c < submitted; c++) {
       for (let p = 0; p < PART_COUNT; p++) {
@@ -379,8 +484,8 @@ export function createCreditChipBatch(scene, options = {}) {
       }
     }
     stats.chips = written;
-    stats.instances = written * PART_COUNT;
-    stats.drawCalls = written > 0 ? PART_COUNT : 0;
+    stats.instances += written * PART_COUNT;
+    stats.drawCalls += written > 0 ? PART_COUNT : 0;
     stats.capacity = pool.capacity;
     return stats;
   };
@@ -395,6 +500,11 @@ export function createCreditChipBatch(scene, options = {}) {
       disposeBucket(buckets[i]);
       buckets[i] = null;
     }
+    for (const finishes of pickupParts.values()) {
+      for (const bucket of finishes.values()) disposeBucket(bucket);
+    }
+    pickupParts.clear();
+    activeParts.length = 0;
     pool.capacity = 0;
     pool.scene = null;
   };

@@ -504,7 +504,13 @@ export function installIllustratedSurface(material) {
       .replace('#include <color_vertex>', `#include <color_vertex>
         vPlowRim = sfPlowRim;
         #ifdef USE_INSTANCING_COLOR
-          if (instanceColor.r > 1.001) {
+          // The instanced pickup stream reserves (1, -1, 1 + gain).
+          // Restore vertex colour and use the negative half of the existing
+          // effect scalar. Ordinary instance tints and raised plow rims pass through.
+          if (instanceColor.r == 1.0 && instanceColor.g == -1.0 && instanceColor.b >= 1.0) {
+            vPlowRim = -instanceColor.b;
+            vColor.gb /= instanceColor.gb;
+          } else if (instanceColor.r > 1.001) {
             vPlowRim = instanceColor.r - 1.0;
             vColor.r /= instanceColor.r;
           }
@@ -712,7 +718,9 @@ export function installIllustratedSurface(material) {
           float sfSurfaceRoom = sfLookSurfaceCeiling - sfSurfaceKnee;
           sfSurfaceLight *= (sfSurfaceKnee + sfSurfaceOver * sfSurfaceRoom / (sfSurfaceOver + sfSurfaceRoom)) / sfSurfaceY;
         }
-        if (vPlowRim > 0.001) {
+        if (vPlowRim < 0.0) {
+          totalEmissiveRadiance *= -vPlowRim - 1.0;
+        } else if (vPlowRim > 0.001) {
           totalEmissiveRadiance += sfPlowRimColor * (vPlowRim * ${PLOW_RIM_GAIN.toFixed(1)}) * pow(sfGrazing, ${PLOW_RIM_POWER.toFixed(2)});
         }
         if (sfHostileRim.w > 0.0) {

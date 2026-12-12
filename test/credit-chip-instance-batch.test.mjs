@@ -177,6 +177,75 @@ test('the batch grows past its initial capacity and keeps every chip', () => {
   invalidateVisualFactoryCaches();
 });
 
+test('repeated pickups share their authored parts and preserve individual pulse, pose and picking', () => {
+  const scene = new THREE.Scene();
+  const factory = createVisualFactory();
+  const tracker = createPickupMotionTracker();
+  const admitted = [];
+  const pool = createCreditChipBatch(scene, { onMeshCreated: mesh => admitted.push(mesh) });
+  const make = (id, data) => {
+    const entity = { ...chipEntity(id), data };
+    const root = factory.build(entity);
+    root.position.set(id, 1, id * -0.25);
+    scene.add(root);
+    tracker.updatePickupMotion(entity, root, 1, 0.016, null, { reducedFlash: id % 2 === 0 });
+    return root;
+  };
+  const definitions = [
+    { swarmRepair: true }, { kind: 'power_charge', powerCharge: true },
+    { kind: 'scrap', commodityId: 'cmdty_scrap_metal' },
+    { kind: 'swarm_drop', dropId: 'magnet' },
+  ];
+  const roots = definitions.flatMap((d, i) => [make(10 + i * 2, d), make(11 + i * 2, d)]);
+  for (const root of roots) pool.warm(root);
+  assert.equal(admitted.length, 1, 'one pulse exemplar across shapes');
+  const stats = pool.sync(roots);
+  assert.equal(stats.chips, 0);
+  assert.equal(stats.instances, 22, 'two sets of seven cell parts, two charge parts, scrap and lens cartridges');
+  assert.equal(stats.drawCalls, 13, 'two crown bars share one geometry and one draw with both cells');
+  const part = (name) => admitted.find(mesh => mesh.name.includes(name));
+  const crown = part('SwarmRepairCrossBar');
+  assert.equal(crown.count, 4);
+  assert.equal(part('SwarmRepairBarrel').instanceColor, null, 'static shell uses the original uncoloured instance path');
+  for (const mesh of admitted) {
+    assert.equal(mesh.visible, true);
+    assert.equal(mesh.instanceMatrix.updateRanges[0].count, mesh.count * 16);
+    if (!mesh.instanceColor) continue;
+    const index = mesh === crown ? 2 : 1;
+    const source = Array.isArray(mesh.material) ? mesh.material[1] : mesh.material;
+    const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+    source.onBeforeCompile(shader);
+    assert.match(shader.vertexShader, /instanceColor\.g == -1\.0/);
+    assert.match(shader.vertexShader, /else if \(instanceColor\.r > 1\.001\)/, 'positive plow channel survives');
+    assert.match(shader.fragmentShader, /totalEmissiveRadiance \*= -vPlowRim - 1\.0/);
+    const matching = [];
+    for (const root of roots) root.traverse(leaf => {
+      const direct = Array.isArray(leaf.material) ? leaf.material[1] : leaf.material;
+      if (direct?.pickupPulseSource === source && leaf.geometry === mesh.geometry) matching.push(leaf);
+    });
+    for (const i of [0, index]) {
+      const leaf = matching[i];
+      assert.equal(leaf.visible, false);
+      assert.equal(leaf.userData.poolLeafVisible, true);
+      assert.equal(mesh.instanceColor.getX(i), 1);
+      assert.equal(mesh.instanceColor.getY(i), -1);
+      const direct = Array.isArray(leaf.material) ? leaf.material[1] : leaf.material;
+      assert.ok(Math.abs((mesh.instanceColor.getZ(i) - 1) * source.emissiveIntensity - direct.emissiveIntensity) < 1e-5);
+      leaf.updateWorldMatrix(true, false);
+      assert.deepEqual(matrixAt(mesh, i).elements, leaf.matrixWorld.elements.map(Math.fround));
+    }
+  }
+  const scrap = roots[4].userData.gem;
+  pool.sync([roots[4]]);
+  assert.equal(scrap.visible, true, 'singleton hands back to the live entity');
+  assert.ok(admitted.every(mesh => !mesh.visible && mesh.count === 0));
+  pool.sync(roots);
+  pool.dispose();
+  assert.ok(admitted.every(mesh => !mesh.parent));
+  assert.equal(scrap.visible, true, 'release restores the direct leaf');
+  invalidateVisualFactoryCaches();
+});
+
 test('the warm hook publishes the four empty part batches before any chip exists', () => {
   const scene = new THREE.Scene();
   const factory = createVisualFactory();

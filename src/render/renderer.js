@@ -20893,11 +20893,8 @@ export const render = {
         // lands, so a later wave's exemplar can never be detached mid-attach.
         boundary.userData.rosterPrewarmExemplar = true;
         boundary.userData.warmBuilding = true;
-        // PERF-HOT-03: the credit-chip exemplar is the one build that owns the exact four part
-        // geometries/materials the live chip batch draws. Publishing its empty batches here links
-        // their instanced programs behind the shell instead of on the first kill of the round.
-        if (spec.type === 'pickup' && spec.data && spec.data.kind === 'credit_chip'
-            && this._creditChipBatch) {
+        // Link the instance layouts of pickup parts already in the launch roster.
+        if (spec.type === 'pickup' && this._creditChipBatch) {
           try { this._creditChipBatch.warm(boundary); } catch (error) {
             stormWarn('credit-chip-batch-warm-failed', '[render] credit chip batch warm failed', error);
           }
@@ -21575,8 +21572,7 @@ export const render = {
             mesh.visible = false;
             root.add(mesh);
             if (spec.data?.broodRemain || mesh.userData?.broodRemainKind) warm.broodBodies.push(mesh);
-            if (spec.type === 'pickup' && spec.data && spec.data.kind === 'credit_chip'
-                && this._creditChipBatch) {
+            if (spec.type === 'pickup' && this._creditChipBatch) {
               try { this._creditChipBatch.warm(mesh); } catch (error) {
                 stormWarn('credit-chip-batch-warm-failed', '[render] credit chip batch warm failed', error);
               }
@@ -29346,13 +29342,12 @@ export const render = {
             void this._liveGeometryAdmissions?.enqueue(entity, mesh);
           }
         }
-        // PERF-HOT-03: a credit chip that actually submits this frame joins the instanced batch
-        // pass at the end of the sweep — four draw calls for every chip on the field instead of
-        // four per chip. The batch hides the chip's part leaves in the same pass that copies
-        // their matrices, so nothing it draws is also drawn directly.
-        if (wantsVisible === true && typeName === 'pickup' && userData.pickupVisual === 'credit_chip'
-            && this._creditChipSubmittable) {
-          if (this._scrapClearFlight && this._scrapClearFlight.isClaimed(entityId, userData.presentationOccupantGeneration)) {
+        // The batch uses the solved body pose. Only credit chips can be
+        // claimed by the end-of-round scrap flight.
+        if (wantsVisible === true && typeName === 'pickup' && this._creditChipSubmittable
+            && (userData.pickupVisual === 'credit_chip' || userData.gem)) {
+          if (userData.pickupVisual === 'credit_chip' && this._scrapClearFlight
+              && this._scrapClearFlight.isClaimed(entityId, userData.presentationOccupantGeneration)) {
             applyEntityMeshVisibility(mesh, false);
             noteBodyDrawn(entityId, false);
           } else {
