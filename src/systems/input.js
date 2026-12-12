@@ -1024,9 +1024,17 @@ function publishSelectEdges(host, state) {
 
 /** A blur, pause or screen over an open cast ends it: the sim sees a cancel, nothing fires. */
 function abandonTelekinesisGesture(host) {
-  if (telekinesisAiming(host)) pushTelekinesisEdge(host, 'cancel', true);
+  // A cast still queued behind an unpublished right press counts too: without the cancel it
+  // would open aim (and slow time) on the first tick after focus returns, its release lost.
+  // The cancel rides after any queued edges, so a release already delivered before the blur
+  // keeps its deliberate throw and an interrupted drag ends without firing.
+  if (telekinesisAimingOrOpening(host)) pushTelekinesisEdge(host, 'cancel', true);
   host._tkRightHeld = false;
   host._tkLeftDown = false;
+  // Pad/touch throw drags are the same gesture: a stale held-fire memory would swallow the
+  // first fresh press after refocus (or replay a stale arrow release into a later cast).
+  host._tkDevLeft = false;
+  host._tkDevFirePrev = false;
 }
 
 // A mouse edge that carries the world point under the pointer re-seats the lane cursor first, so the
@@ -1473,6 +1481,9 @@ export const input = {
     this._linePressSimTime = null;
     this._lineKeyDownTimes = null;
     this._throwTapGuard = false;
+    // A tow interrupted here must not leave its hold-throw armed for the next gesture.
+    this._holdThrowReady = false;
+    this._padHoldThrowReady = false;
   },
 
   /**
