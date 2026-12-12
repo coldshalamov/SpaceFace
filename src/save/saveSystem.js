@@ -104,6 +104,8 @@ import {
 import { COORDINATE_SCHEMA, applyFrameOrigin, deriveFrameOrigin } from '../core/coordinates.js';
 import { isCatchupPresentationSkip } from '../core/catchupPolicy.js';
 import { shouldSkipFullTickSystems } from '../core/presentationFreeze.js';
+import { DEFAULT_AUTOSAVE_INTERVAL_S } from '../core/defaultSettings.js';
+import { PACED_FRAME_BUDGET_MS, notePacedFrameSpend, pacedFrameSpend } from '../core/pacedSlice.js';
 import { ORBIT_ASSIST_STRENGTH } from '../core/flight/orbitAssist.js';
 import { HOLD_TO_TOGGLE_ACTIONS } from '../systems/input.js';
 import {
@@ -250,7 +252,7 @@ const RESTORE_ENTITY_CLEAR_BATCH = 16;
 const AUTOSAVE_DEBOUNCE_MS = 10000; // ≤1 autosave write per 10s (§4.5)
 // Unload-home cadence: in calm flight a fresh snapshot lands through the ordinary autosave
 // writer every 30 s of playtime, so closing the window or quitting loses at most ~30 s of calm
-// progress (the interval autosave alone is 300 s in the default settings). Cadence is sim
+// progress (the interval autosave alone defaults to two minutes). Cadence is sim
 // playtime, never wall time, so replays stay deterministic run to run.
 const UNLOAD_HOME_PUSH_PLAYTIME_S = 30;
 // Autosave policy (CX-145 "Saves"): every automatic autosave, forced ones included, waits for a
@@ -319,7 +321,37 @@ const DEFAULT_CONTROL_SCHEME = 'pilot'; // OWNER 12-11: keyboard flies, mouse ai
 const DEFAULT_MASSLINE_RELEASE_ASSIST = 'snap';
 const DEFAULT_ORBIT_ASSIST_STRENGTH = 'standard';
 const DEFAULT_TARGET_ASSIST_STRENGTH = 'full';
-const DEFAULT_AUTOSAVE_INTERVAL_S = 300; // CX-145: every 5 real minutes of flight
+export const AUTOSAVE_SLICE_MS = 2;
+export const AUTOSAVE_FINAL_MS = 4;
+const COLD_SAVE_ROOTS = new Set(['chronicler', 'provenance', 'aceMemory', 'uiWatchlist',
+  'uiScreenMemory', 'worldNews', 'crafting', 'lossLedger']);
+
+function coldRoot(state, key) {
+  if (key === 'uiWatchlist') return state.ui?.watchlist;
+  if (key === 'uiScreenMemory') return state.ui?.screenMemory;
+  return state[key];
+}
+
+// A cold section can be trimmed or normalized by its owner. Compare only plain
+// save trees. A different order, projection or in-place edit forces a fresh read.
+function matchesColdRoot(live, saved) {
+  if (live === saved) return true;
+  if (!live || !saved || typeof live !== 'object' || typeof saved !== 'object') return false;
+  if (Array.isArray(saved)) {
+    if (!Array.isArray(live) || saved.length !== live.length) return false;
+    for (let i = 0; i < live.length; i++) if (!matchesColdRoot(live[i], saved[i])) return false;
+    return true;
+  }
+  if (Array.isArray(live)) return false;
+  const keys = Object.keys(saved);
+  let i = 0;
+  for (const key in live) {
+    if (!Object.hasOwn(live, key)) continue;
+    if (keys[i++] !== key || !matchesColdRoot(live[key], saved[key])) return false;
+  }
+  return i === keys.length;
+}
+
 const VALID_FLIGHT_MODES = new Set(['assisted', 'drift', 'newtonian']);
 const VALID_CONTROL_SCHEMES = new Set(['pilot', 'classic']);
 const VALID_MASSLINE_RELEASE_ASSISTS = new Set(['arm', 'snap', 'off']);
@@ -4677,7 +4709,6 @@ export const save = {
       return this._captureLegacyAutosave(job, snapshotBoundary);
     }
 
-    const snapshotBoundary = this._captureSaveSnapshotBoundary();
     let plan;
     try { plan = this._saveCapturePlan(); }
     catch (error) { return this._failAutosave(job, 'invalid_capture_plan', null); }
@@ -4686,12 +4717,10 @@ export const save = {
     if (!Array.isArray(plan) || plan.length === 0 || plan.some((row) => (
       !Array.isArray(row) || typeof row[0] !== 'string' || !row[0] || typeof row[1] !== 'function'
     ))) return this._failAutosave(job, 'invalid_capture_plan', null);
-    const descriptor = this._autosaveDescriptor();
     const capture = {
       plan,
       data: {},
-      index: 0,
-      tick: this.state.tick,
+      hasPlayer: plan.some(([key]) => key === 'player'),
       restarts: 0,
       runEpoch: job.runEpoch,
       blockingSlices: [],
@@ -4704,8 +4733,8 @@ export const save = {
       workerAttempts: 0,
       captureStartedAtMs: null,
       captureEndedAtMs: null,
-      snapshotBoundary,
-      descriptor,
+      snapshotBoundary: null,
+      descriptor: null,
     };
     job.capture = capture;
     return this._captureAutosaveSlice(job, capture);
@@ -4723,46 +4752,91 @@ export const save = {
 
   _captureAutosaveSlice(job, capture) {
     if (!this._autosaveJobCurrent(job) || capture.runEpoch !== this._runEpoch) return false;
-    const next = capture.plan[capture.index];
-    if (next && next[0] === 'player' && this._shouldCapturePlayerIncrementally()) {
-      const playerStatus = this._capturePlayerAutosaveSlice(job, capture);
-      if (playerStatus !== 'complete') return playerStatus;
+    const state = this.state;
+    const sector = state.world?.currentSectorId;
+    const dock = state.ui?.dockedStationId ?? !!state.ui?.docked;
+    if (!capture.cold || capture.sector !== sector || capture.dock !== dock) {
+      // Never take a half-departed hold or an old sector's market cache along.
+      capture.sector = sector;
+      capture.dock = dock;
+      capture.playerCapture = null;
+      capture.cold = new Map();
+      capture.markets = Object.create(null);
+      capture.marketWork = this.registry?.get?.('economy')?.prepareAutosaveMarkets?.(capture.markets);
+      capture.pending = capture.plan.filter(([key]) => COLD_SAVE_ROOTS.has(key) && coldRoot(state, key) != null);
     }
-    const started = workNowMs();
-    if (!Number.isFinite(capture.captureStartedAtMs)) capture.captureStartedAtMs = started;
+    const start = workNowMs();
+    if (!Number.isFinite(capture.captureStartedAtMs)) capture.captureStartedAtMs = start;
     try {
-      // Capture every subsystem exactly once in one coherent JS task. Splitting live-state readers
-      // across future ticks cannot produce an authoritative snapshot. The sole exception is the two
-      // growing player collections above: their public mutation receipts guard a bounded capture,
-      // and the scalar player record plus every other subsystem are still read together here.
-      while (capture.index < capture.plan.length) {
-        const [key, read] = capture.plan[capture.index];
-        if (key === 'player' && this._shouldCapturePlayerIncrementally()) {
-          const partialSliceMs = workNowMs() - started;
-          capture.serializeMs += partialSliceMs;
-          this._pushAutosaveSlice(capture, 'capture', partialSliceMs);
-          this._scheduleAutosaveWork(() => this._captureAutosaveSlice(job, capture));
-          return true;
+      if (capture.pending.length || capture.marketWork) {
+        const budget = Math.min(AUTOSAVE_SLICE_MS, PACED_FRAME_BUDGET_MS - pacedFrameSpend());
+        do {
+          if (capture.marketWork) {
+            if (capture.marketWork.next().done) capture.marketWork = null;
+          } else {
+            const [key, read] = capture.pending.pop();
+            const before = workNowMs();
+            const value = read();
+            capture.serializerTimings.push({ key, ms: workNowMs() - before });
+            capture.cold.set(key, { value, sequence: this._dirtyJournal?.sequence, dropped: this._dirtyJournal?.dropped });
+          }
+        } while ((capture.marketWork || capture.pending.length) && workNowMs() - start < budget);
+        const ms = workNowMs() - start;
+        capture.serializeMs += ms;
+        notePacedFrameSpend(ms);
+        this._pushAutosaveSlice(capture, 'capture_cold', ms);
+        this._scheduleAutosaveWork(() => this._captureAutosaveSlice(job, capture));
+        return true;
+      }
+
+      // Only the collection copies can span ticks. The player scalars, all
+      // physical records, mission targets and entropy belong to this final turn.
+      if (capture.hasPlayer && this._shouldCapturePlayerIncrementally()) {
+        const status = this._capturePlayerAutosaveSlice(job, capture);
+        if (status !== 'complete') return status;
+      }
+      capture.snapshotBoundary = this._captureSaveSnapshotBoundary();
+      capture.descriptor = this._autosaveDescriptor();
+      const started = workNowMs();
+      for (const [key, read] of capture.plan) {
+        if (key === 'player' && capture.preparedPlayer) {
+          capture.data.player = capture.preparedPlayer;
+          continue;
         }
-        capture.index++;
-        const serializerStarted = workNowMs();
-        capture.data[key] = read();
-        const serializerMs = workNowMs() - serializerStarted;
-        capture.serializerTimings.push({ key, ms: serializerMs });
-        if (serializerMs > AUTOSAVE_HARD_SLICE_MS && !capture.slowSerializer) {
-          capture.slowSerializer = key;
+        const sample = workNowMs();
+        const early = capture.cold.get(key);
+        // The journal alone cannot prove a quiet section: some owners update
+        // their plain bags in place. Reuse only an exact ordered projection.
+        if (early && early.sequence === capture.snapshotBoundary.throughSequence
+            && early.dropped === capture.snapshotBoundary.dropped
+            && matchesColdRoot(coldRoot(state, key), early.value)) {
+          capture.data[key] = early.value;
+          continue;
         }
+        if (key === 'economy') this._preparedMarkets = capture.markets;
+        try { capture.data[key] = read(); }
+        finally { if (key === 'economy') this._preparedMarkets = null; }
+        const ms = workNowMs() - sample;
+        capture.serializerTimings.push({ key, ms });
+        if (ms > AUTOSAVE_HARD_SLICE_MS && !capture.slowSerializer) capture.slowSerializer = key;
+      }
+      capture.cold.clear();
+      capture.markets = null;
+      capture.captureEndedAtMs = workNowMs();
+      const elapsed = capture.captureEndedAtMs - started;
+      capture.serializeMs += elapsed;
+      this._pushAutosaveSlice(capture, 'capture', elapsed);
+      notePacedFrameSpend(elapsed);
+      if (elapsed >= AUTOSAVE_FINAL_MS || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) {
+        this._scheduleAutosaveWork(() => this._autosaveJobCurrent(job) && this._startAutosaveEncoding(job, capture));
+        return true;
       }
     } catch (error) {
       capture.captureEndedAtMs = workNowMs();
       this._reportCaptureFailure(error, AUTOSAVE_SLOT);
       console.error('[save] autosave capture failed', error);
-      return this._failAutosave(job, 'serialize_failed', capture, workNowMs() - started);
+      return this._failAutosave(job, 'serialize_failed', capture, workNowMs() - start);
     }
-    capture.captureEndedAtMs = workNowMs();
-    const sliceMs = capture.captureEndedAtMs - started;
-    capture.serializeMs += sliceMs;
-    this._pushAutosaveSlice(capture, 'capture', sliceMs);
     return this._startAutosaveEncoding(job, capture);
   },
 
@@ -4835,7 +4909,7 @@ export const save = {
         target[playerCapture.index] = clonePlain(source[playerCapture.index]);
         playerCapture.index++;
         copied++;
-        if (workNowMs() - started >= AUTOSAVE_TARGET_SLICE_MS) break;
+        if (workNowMs() - started >= AUTOSAVE_SLICE_MS) break;
       }
     } catch (error) {
       console.error('[save] incremental player capture failed', error);
@@ -4845,6 +4919,7 @@ export const save = {
     capture.serializeMs += sliceMs;
     playerCapture.maxSliceMs = Math.max(playerCapture.maxSliceMs, sliceMs);
     this._pushAutosaveSlice(capture, 'capture_player', sliceMs);
+    notePacedFrameSpend(sliceMs);
     if (sliceMs > AUTOSAVE_HARD_SLICE_MS && !capture.slowSerializer) capture.slowSerializer = 'player';
     if (!this._playerAutosaveCaptureCurrent(playerCapture)) {
       return this._restartPlayerAutosaveCapture(job, capture);
@@ -4857,13 +4932,12 @@ export const save = {
 
     // Re-read every bounded scalar/nested player field in this final task. The collection revision
     // cannot change between this check and the remaining synchronous subsystem capture.
-    capture.data.player = serializePlayerRecord(this.state, {
+    capture.preparedPlayer = serializePlayerRecord(this.state, {
       ownedShips: playerCapture.ownedShips,
       moduleInventory: playerCapture.moduleInventory,
     });
     capture.serializerTimings.push({ key: 'player', ms: playerCapture.maxSliceMs });
     capture.playerCapture = null;
-    capture.index++;
     return 'complete';
   },
 

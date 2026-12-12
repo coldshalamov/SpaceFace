@@ -44,7 +44,7 @@ export function registerBaseSaveSections({ clonePlain }) {
   // enterSector's salvage replan (and the survivorPod promotion listener) runs — otherwise a
   // stripped pod re-promotes as a live one.
   def('survivorPod', 'serialize:survivorPod', (save, state) => save._callSerialize('survivorPod') || {});
-  def('economy', 'serialize:economy', (save, state) => save._callSerialize('economy') || {});
+  def('economy', 'serialize:economy', (save, state) => save._callSerialize('economy', save._preparedMarkets) || {});
   def('economyContracts', 'serialize:economyContracts', (save, state) => save._callSerialize('economyContracts') || {});
   def('factions', 'serialize:factions', (save, state) => save._callSerialize('factions') || {});
   // The Verge border record (paid permits, incident ledger, receipt dedupe keys,

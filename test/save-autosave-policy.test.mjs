@@ -1,5 +1,5 @@
 // CX-145 "Saves": one test per autosave rule. Every automatic autosave, forced ones included, waits
-// for a calm second (no hostile within 1,000 WU, not mid-dock, not in a raid); the interval is 5
+// for a calm second (no hostile within 1,000 WU, not mid-dock, not in a raid); the interval is 2
 // real minutes of flight; the triggers are dock, undock, job end, payment >= 5,000 cr, jump arrival,
 // story beats and respawn. Exit-to-menu / tab-close saves are a separate path and are not gated.
 import assert from 'node:assert/strict';
@@ -141,12 +141,14 @@ async function withHarness(fn, options) {
   try { await fn(h); } finally { h.restore(); }
 }
 
-test('calm interval default is 5 minutes and Off stays Off', () => {
-  assert.match(SOURCE, /const DEFAULT_AUTOSAVE_INTERVAL_S = 300;/,
-    'CX-145: the autosave interval fallback is 300 s (5 real minutes)');
-  assert.match(SOURCE,
-    /autosaveIntervalS > 3600\) \{\s*s\.gameplay\.autosaveIntervalS = DEFAULT_AUTOSAVE_INTERVAL_S;/,
-    'an invalid interval falls back to the 5-minute default; 0 (Off) is a valid value and is kept');
+test('new pilots get two-minute autosaves and a saved Off stays Off', async () => {
+  assert.equal(createGameState(47).settings.gameplay.autosaveIntervalS, 120);
+  await withHarness(async h => {
+    h.state.settings.gameplay.autosaveIntervalS = 0;
+    h.state.meta.playtimeS = 600;
+    save.update(1 / 60, h.state);
+    assert.equal(save._autosavePending, null);
+  });
 });
 
 test('interval autosave fires only after 300 s of playtime with a 300 s setting', async () => withHarness(async (h) => {

@@ -4,6 +4,8 @@
 import { AUDIO_DEFAULT_MUTE_VERSION, AUTO_FRAME_CAP_VERSION, GAME_MOTION_DEFAULT_VERSION, SHADOWS_DEFAULT_VERSION, STUNT_MOMENTS_DEFAULT_VERSION } from './graphicsProfileBootstrap.js';
 import { DEFAULT_VIDEO_FRAME_CAP, DEFAULT_WORLD_RESOLUTION } from './videoSettingsDefaults.js';
 
+export const DEFAULT_AUTOSAVE_INTERVAL_S = 120;
+
 export function defaultSettings() {
   return {
     uiScale: 1,
@@ -47,12 +49,7 @@ export function defaultSettings() {
     // stills come from the sim-side pose tape instead.
     capture: { recordFlightClips: false },
     gameplay: {
-      // 300s default: the worker-lane autosave captures in one synchronous task,
-      // which stalls sim ticks for its full duration on mature saves. Until the
-      // capture is sliced, a longer interval trades a staler recovery point for
-      // materially fewer blocking pauses per session — the user-authorized
-      // playability tradeoff. Still selectable Off/60/120/300 in Settings.
-      autosaveIntervalS: 300,
+      autosaveIntervalS: DEFAULT_AUTOSAVE_INTERVAL_S,
       tutorialHints: true,
       // Floating damage numbers are on by default; the toggle (Settings -> Gameplay) turns them off.
       // This is the one damage-numbers key: floatingText suppresses on `=== false`.

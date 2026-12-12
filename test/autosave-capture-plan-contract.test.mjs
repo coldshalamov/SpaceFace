@@ -40,9 +40,13 @@ function fixture() {
   owner._beginAutosaveTransaction = () => { durableWrites.push('transaction'); throw new Error('unexpected durable write'); };
   owner._writeSlot = () => { durableWrites.push('slot'); throw new Error('unexpected durable write'); };
   const flush = () => {
-    const job = { runEpoch: 1, force: true, reason: 'mission', requestedAt: 0, requestedSimTime: 0 };
-    owner._autosavePending = job;
-    return owner._flushAutosave(job);
+    const tasks = [];
+    owner._scheduleAutosaveWork = callback => tasks.push(callback);
+    assert.equal(owner.requestAutosave('mission', { force: true }), true);
+    let result;
+    for (let n = 0; tasks.length && n < 30; n++) result = tasks.shift()();
+    assert.equal(tasks.length, 0);
+    return result;
   };
   return { owner, state, encoded, durableWrites, events, flush };
 }
