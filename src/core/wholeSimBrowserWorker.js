@@ -30,7 +30,7 @@ import {
 import { nowNs } from '../sim/runtime/simRealm.js';
 import {
   FixedStepClock, PacingRamp, INSTANT_EDGE_PACING_BELOW, isInstantTelekinesisEdge, nextFixedStepDeadline, nowMs as clockNowMs,
-  SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS,
+  SIM_DT, CLOCK_WORK_BUDGET_MS,
 } from './clock.js';
 import { expireTimeEffectHolds, nextTimeEffectDeadline, readTimeEaseMs } from './timeEffects.js';
 import { createTimingHistogram, observeTiming, timingPercentile } from './timingHistogram.js';
@@ -39,12 +39,12 @@ import { rehearseSimWorkload } from '../sim/runtime/simRehearsal.js';
 import { resetCrucibleMetaForTests as resetCrucibleRuntime } from '../systems/survivalRecords.js';
 import { createPoseTableWriter } from './simPoseTable.js';
 import {
-  createGameplayFactWriter, killFactClaimId, LEAN_DURABLE_KIND,
+  createGameplayFactWriter, killFactClaimId,
 } from './simGameplayFactChannel.js';
 import { createRenderTable, createRenderTableWriter } from './renderTable.js';
 import { archetypeIndexOf } from '../data/archetypeKeys.js';
 import { SimEventRingProducer } from './simEventRing.js';
-import { buildLeanDurable, writeLeanTurnRecords } from './leanTurnPublish.js';
+import { createLeanTurnPublisher } from './leanTurnPublish.js';
 import {
   COMBAT_DRAW_PACKET_SCHEMA,
   createCombatDrawPacketWriter,
@@ -124,35 +124,21 @@ function releasePoseTableTransfer(msg) {
 // channel (one `leanDurable` message, never merged, never dropped). The wire contract is written
 // out in simGameplayFactChannel.js. A display clock requests fixed steps. The
 // worker consumes that bounded demand after input, independently of journal
-// replies. It trims its presentation journal once the ring holds what main needs
-// visual changes as records; poses live in the table). Pause, suspend and
-// the hidden tab stay with the existing clock control messages. Legacy keeps its reply and ACK
-// protocol byte for byte; its only addition is the table write.
+// replies. The worker trims its journal after the ring accepts visual changes.
+// Poses live in the table. Pause and suspension use clock control messages.
 let renderTableWriter = null;
 let renderTableLifecycle = -1;
 
 const lean = {
   enabled: false,
-  producer: null,
+  publisher: null,
   ringMode: null,
   initError: null,
   tableError: null,
-  // Flat [pendingEventsLength, tick, ...] per executed step of the current turn: the tick each
-  // queued event belongs to. Events are encoded only after projection (the ambient impact
-  // reservoir rewrites queued events in place until then).
-  boundaries: [],
   journalEnd: 0,
   ackedJournalEnd: 0,
-  durableSequence: 0,
-  durableQueue: [],
-  lastCommandSequence: -1,
-  lastTimeEffectsKey: null,
-  pendingInputPublishCount: 0,
-  turns: 0,
-  records: 0,
+  owedStorage: null,
   durablePosts: 0,
-  durableRetries: 0,
-  skippedRetiredSpawns: 0,
   tableWriteFailures: 0,
 };
 
@@ -173,7 +159,7 @@ function publishRenderRoster(state, journal, restore = null, combat = null) {
       lifecycleGeneration: localClock.lifecycleGeneration,
       appliedCommandSequence: localClock.appliedCommandSequence,
       steps: localClock.stepCount, replySequence: localClock.replySequence,
-      retained: localClock.latestReply ? 1 + (localClock.durableCount | 0) : 0,
+      retained: 0,
     });
     return;
   }
@@ -189,27 +175,19 @@ function onSimStep(state, journal) {
   // A flight commit has already sealed this exact step, including its reliable
   // outcome watermark. Non-flight steps still publish their own roster.
   if (lastFlightPublication !== localClock.stepCount) publishRenderRoster(state, journal);
-  if (lean.enabled) lean.boundaries.push(host.pendingEvents.length, state.tick);
+  // The step boundary stamps events after projection finishes merging impacts.
+  if (lean.enabled) lean.publisher.boundaries.push(host.pendingEvents.length, state.tick);
 }
 
-/**
- * Save writes still owed by durable messages the reply path has not taken yet, in order. Empties
- * the queue: the caller carries them on its own message (bye, or the next init's ready).
- */
+// A failed structured clone stops the clock. Recover that last turn's save
+// operations exactly once in the next ready or bye, before any newer writes.
 function takeQueuedLeanStorageOps() {
-  if (!lean.durableQueue.length) return [];
-  const queued = lean.durableQueue.flatMap((queuedMsg) => queuedMsg.storageOps || []);
-  lean.durableQueue = [];
+  const queued = lean.owedStorage || [];
+  lean.owedStorage = null;
   return queued;
 }
 
-/**
- * Init: bind the table writer and, under lean, the ring producer. Returns the ready summary.
- * `result` is the ready message body: save writes a previous init's durable queue still owed are
- * prepended to its storageOps (main applies the ready's storageOps first), never dropped. (A
- * production host refuses a second init without a shutdown today; this keeps the writes if that
- * changes.)
- */
+// Init binds the table writer and the event producer.
 function configureLeanTransport(msg, result = null) {
   const carriedStorage = takeQueuedLeanStorageOps();
   if (carriedStorage.length && result) {
@@ -219,17 +197,13 @@ function configureLeanTransport(msg, result = null) {
   renderTableWriter = null;
   renderTableLifecycle = localClock.lifecycleGeneration;
   lean.enabled = false;
-  lean.producer = null;
+  lean.publisher = null;
   lean.ringMode = null;
   lean.initError = null;
   lean.tableError = null;
-  lean.boundaries = [];
   lean.journalEnd = 0;
   lean.ackedJournalEnd = 0;
-  lean.durableSequence = 0;
-  lean.lastCommandSequence = -1;
-  lean.lastTimeEffectsKey = null;
-  lean.pendingInputPublishCount = 0;
+  lean.durablePosts = 0;
   lastFlightPublication = -1;
   transferRoster = localClock.enabled && !msg.renderTable && !!combatDrawTransport;
   if (localClock.enabled && (msg.renderTable || transferRoster)) {
@@ -254,7 +228,7 @@ function configureLeanTransport(msg, result = null) {
     const spillOnly = ring === true || ring.spillOnly === true;
     const buffer = spillOnly ? null : (ring.buffer ?? ring);
     try {
-      lean.producer = new SimEventRingProducer(buffer);
+      lean.publisher = createLeanTurnPublisher(new SimEventRingProducer(buffer));
       lean.enabled = true;
       lean.ringMode = buffer ? 'ring' : 'spill';
     } catch (error) {
@@ -275,15 +249,11 @@ function leanDiagnostics() {
   return {
     enabled: lean.enabled,
     ringMode: lean.ringMode,
-    turns: lean.turns,
-    records: lean.records,
-    durableSequence: lean.durableSequence,
+    ...lean.publisher?.stats,
     durablePosts: lean.durablePosts,
-    durableQueued: lean.durableQueue.length,
-    durableRetries: lean.durableRetries,
-    skippedRetiredSpawns: lean.skippedRetiredSpawns,
+    durableQueued: lean.owedStorage?.length ? 1 : 0,
     journalEnd: lean.journalEnd,
-    ring: lean.producer ? lean.producer.diagnostics() : null,
+    ring: lean.publisher?.producer.diagnostics() ?? null,
     table: renderTableWriter ? renderTableWriter.getStats() : null,
     tableWriteFailures: lean.tableWriteFailures,
   };
@@ -293,35 +263,6 @@ function leanDiagnostics() {
 // worker harness can drive the exact same format around an in-process host.
 export { buildLeanDurable, LEAN_REPLY_CARRIERS, writeLeanTurnRecords } from './leanTurnPublish.js';
 
-// Post queued durable messages in order. A shared reply ring that is full refuses the post: the
-// message stays queued (never merged, never dropped) and the wire retry posts it later.
-function flushLeanDurable() {
-  const queue = lean.durableQueue;
-  while (queue.length) {
-    let posted;
-    try {
-      posted = postLaneRecord(queue[0]);
-    } catch (error) {
-      // An unpostable durable message cannot be skipped (it may hold save writes) and would fail
-      // again on every retry: stop the lane through its error path, as a refused legacy reply does.
-      localClock.active = false;
-      localClock.stopped = true;
-      cancelLocalClockWake();
-      throw error;
-    }
-    if (!posted) {
-      lean.durableRetries++;
-      scheduleWireRetry();
-      return false;
-    }
-    queue.shift();
-    lean.durablePosts++;
-  }
-  if (!queue.length) localRefreshDurablePressure();
-  return true;
-}
-
-// One lean turn: ring records, then the durable message (with the ring's spill), then trim.
 function localReleaseUnpublishedPack(pack) {
   if (!pack || pack.sab !== true || !localClock.sabArena
     || !Number.isSafeInteger(pack.sabSlot)) return;
@@ -329,45 +270,23 @@ function localReleaseUnpublishedPack(pack) {
 }
 
 function publishLeanTurn(reply, detail) {
-  const producer = lean.producer;
-  const boundaries = lean.boundaries;
-  lean.boundaries = [];
-  lean.pendingInputPublishCount += Number.isSafeInteger(reply.inputPublishCount) ? reply.inputPublishCount : 0;
-  const memory = { commandSequence: lean.lastCommandSequence, timeEffectsKey: lean.lastTimeEffectsKey };
-  const durable = buildLeanDurable(reply, { detail, memory });
-  if (durable) {
-    durable.sequence = ++lean.durableSequence;
-    if (lean.pendingInputPublishCount > 0) durable.inputPublishCount = lean.pendingInputPublishCount;
-    lean.pendingInputPublishCount = 0;
-  }
-  const stamps = writeLeanTurnRecords(producer, reply, { boundaries, durableSequence: durable ? durable.sequence : 0 });
-  lean.lastCommandSequence = memory.commandSequence;
-  lean.lastTimeEffectsKey = memory.timeEffectsKey;
-  lean.turns++;
-  lean.records += stamps.endSeq - stamps.firstSeq;
-  lean.skippedRetiredSpawns += stamps.skippedSpawns;
-  // The pack has been read: a shared journal slot goes back to the arena now (nobody else holds it).
+  const message = lean.publisher.publish(reply, detail);
   localReleaseUnpublishedPack(reply.pack);
   if (Number.isSafeInteger(reply.journalEnd) && reply.journalEnd > lean.journalEnd) lean.journalEnd = reply.journalEnd;
-  const spill = producer.takeSpill();
-  let message = durable;
-  if (spill && !message) {
-    message = { kind: LEAN_DURABLE_KIND, sequence: 0, lifecycleGeneration: durableLifecycle(reply),
-      tick: reply.tick, stateTick: reply.stateTick, simTime: reply.simTime };
-  }
   if (!message) return;
-  message.ringEpoch = producer.epoch;
-  message.ringSeqStart = stamps.firstSeq;
-  message.ringSeqEvents = stamps.eventsSeq;
-  message.ringSeqEnd = stamps.endSeq;
-  if (spill) message.spill = spill;
-  lean.durableQueue.push(message);
-  flushLeanDurable();
-  localRefreshDurablePressure();
-}
-
-function durableLifecycle(reply) {
-  return Number.isSafeInteger(reply?.lifecycleGeneration) ? reply.lifecycleGeneration : 0;
+  // The event ring already spilled any overflow in order. Only its fresh
+  // bytes change hands. Domain payloads and save writes keep their own data.
+  try {
+    if (message.spill) self.postMessage(message, [message.spill.bytes]);
+    else self.postMessage(message);
+    lean.durablePosts++;
+  } catch (error) {
+    lean.owedStorage = message.storageOps;
+    localClock.active = false;
+    localClock.stopped = true;
+    cancelLocalClockWake();
+    throw error;
+  }
 }
 
 const combatPacketOptions = { attachmentCapacity: 1, cueCapacity: 0, beamCapacity: ACTIVE_COMBAT_BEAM_CAPACITY };
@@ -415,11 +334,6 @@ function scheduleWireRetry() {
     if (retryOutcomePost) postRequiredCombatOutcomes();
     if (retryInputReceiptPost) postFlightActionReceipts();
     if (pendingContinuePicture) postContinuePicture();
-    if (lean.durableQueue.length) {
-      try { flushLeanDurable(); } catch (error) {
-        postErrorToMain({ kind: 'error', message: error?.message || String(error), stack: error?.stack || null });
-      }
-    }
     if (wireRetry == null) wireRetryDelay = 25;
   }, wireRetryDelay);
 }
@@ -616,7 +530,7 @@ function captureRequiredCombatOutcome(state, event, receipt) {
       };
       // Lean readers claim a kill once by this id; the ring's copy of the event carries the same.
       if (lean.enabled) fact.claimId = killFactClaimId(localClock.lifecycleGeneration, p);
-      if (!gameplayFactWriter?.write(fact) && !postLaneRecord(fact)) self.postMessage(fact);
+      if (!gameplayFactWriter?.write(fact)) self.postMessage(fact);
     } catch { /* the reliable FIFO copy remains as the lossless fallback */ }
   }
   // A newly fired beam and its damage sweep share one endpoint. Retain that one
@@ -655,9 +569,7 @@ function postRequiredCombatOutcomes(retryCredit = false) {
   const batch = requiredOutcomes.pending();
   if (!batch) return;
   try {
-    if (!postLaneRecord({ kind: 'requiredCombatOutcomes', admissionGeneration: combatDrawAdmission, ...batch }, posePort || self)) {
-      throw new Error('reply ring full');
-    }
+    (posePort || self).postMessage({ kind: 'requiredCombatOutcomes', admissionGeneration: combatDrawAdmission, ...batch });
     postedOutcomeSequence = batch.records.at(-1).sequence;
     retryOutcomePost = false;
     retryRequiredOutcomeCredit();
@@ -677,7 +589,7 @@ function postFlightActionReceipts() {
   const records = peekFlightActionReceipts();
   if (!records) { retryInputReceiptPost = false; return; }
   try {
-    if (!postLaneRecord({ kind: 'flightActionReceipts', records }, posePort || self)) throw new Error('reply ring full');
+    (posePort || self).postMessage({ kind: 'flightActionReceipts', records });
     acknowledgeFlightActions(records.at(-1).sequence);
     retryInputReceiptPost = false;
   } catch {
@@ -810,31 +722,14 @@ let rehearsalReceipt = null;
 let sabEnv = null;
 let directiveDecodeFailed = false;
 
-// One reply path. In a shared realm every per-frame record for main (clock replies, outcome
-// batches, input receipts, epoch announcements, errors) rides the reply ring, which the
-// presented frame drains itself; message tasks can starve for seconds in a heavy fight while
-// animation frames keep running. The try-post never blocks this thread: a full ring returns
-// false and the caller keeps its record for its existing retry. Without shared memory the
-// record is posted on `port` as before.
-function postLaneRecord(msg, port = self) {
-  // The control stream is plain messages: the envelope ring is retired, and an
-  // unbounded postMessage queue is the same ordered channel the commands use.
-  port.postMessage(msg);
-  return true;
-}
-
 function postErrorToMain(msg) {
   // Errors always travel as a plain message: main no longer drains any reply ring, so a record
   // posted there would never reach failLane.
   self.postMessage(msg);
 }
 
-// The browser production lane can keep authoritative time moving while the
-// main thread is inside a long render/driver task. The scheduler deliberately
-// has one outstanding presentation reply: intermediate journal packs are
-// retained as a bounded contiguous range, while every durable side-channel
-// item is retained. A rebuild is reserved for a gap, a cap overflow, or an
-// authoritative journal rebuild.
+// Authoritative time keeps moving through a slow presentation frame. The
+// event ring owns ordered changes. The table owns current poses and gauges.
 const LOCAL_FIXED_DT = SIM_DT;
 const LOCAL_MAX_STEPS = 4;
 // Reply work budget for the local accumulator's catch-up batch: once the host
@@ -857,23 +752,6 @@ const LOCAL_MAX_STEPS = 4;
 // (tape/replay/verification) carry no budget and always run exactly.
 const LOCAL_WORK_BUDGET_MS = CLOCK_WORK_BUDGET_MS;
 const LOCAL_DETAIL_INTERVAL_MS = 100;
-// ONE WORLD CLOCK: the ordinary clock carries at most a few ticks of debt. When the simulation
-// cannot keep up, the world LOSES the time (it runs slow, all layers together) instead of banking
-// up to a second of it and replaying that at two steps a wake — the fast-forward after a slow patch.
-// Pacing only: which steps run, and their order, is unchanged, so the replay golden is untouched.
-const LOCAL_MAX_DEBT_TICKS = MAX_DEBT_TICKS;
-const LOCAL_MAX_DEBT_SECONDS = MAX_DEBT_SECONDS;
-const LOCAL_DURABLE_LIMIT = 4096;
-// Presentation-trigger rows replay onto the main bus only when a reply is
-// actually published. Rows retained across a long ACK wait are stale by the
-// time they land, and an unbounded tail is what turns a slow consumer into the
-// multi-second main-lane apply that stops the world. Keep the newest bounded
-// tail of expendable impact effects. Some events also carry correctness
-// receipts, including save settlement and run lifecycle, so those stay queued.
-const LOCAL_EVENT_RETAIN_LIMIT = 64;
-// Optional input observer rows use a bounded recent history. Live play keeps
-// only scalar input attribution and a count, even across merged replies.
-const LOCAL_INPUT_PUBLISH_RETAIN_LIMIT = 64;
 // Queued wire commands wait for the next fixed tick and the drain sits outside
 // the step work budget — an input flood otherwise piles up unboundedly and the
 // next tick pays the whole backlog in one synchronous run. Latest-wins rows
@@ -979,11 +857,6 @@ function localCommandsNeedDetail(commands) {
   }
   return false;
 }
-// every ACK round-trip beyond one tick merges into an ever-growing retained
-// blob — bigger applies feed back into slower ACKs until the lane collapses
-// into multi-second update cycles. A small window keeps per-tick replies
-// small under mild congestion; the retained merge still bounds deep stalls.
-// Two in flight: one being applied, one queued. More only deepens main's message backlog.
 const LOCAL_TIMER_MS = LOCAL_FIXED_DT * 1000;
 const LOCAL_MAX_CONSECUTIVE_TASK_WAKES = 4;
 // Presentation gaps are diagnostics. Clock control messages own deliberate pause and suspension.
@@ -995,7 +868,6 @@ const LOCAL_PRESENTATION_GAP_MS = 1000;
 // the rest of clockDiagnostics.
 const LOCAL_PERF_WINDOW_MS = 15000;
 const LOCAL_PERF_SAMPLE_LIMIT = 8192;
-const LOCAL_JOURNAL_SCALAR_STRIDE = 18;
 const localClock = {
   enabled: false,
   extendedFlightTiming: false,
@@ -1009,11 +881,8 @@ const localClock = {
   consecutiveTaskWakes: 0,
   directiveTick: 0,
   replySequence: 0,
-  commandSequence: 0,
   pendingCommandSequence: 0,
-  // Highest main-lane command batch that completed successfully. Timer and
-  // ACK-only replies retain this cumulative watermark so the main lane can
-  // release a command flight even after the batch's own reply was coalesced.
+  // Highest main-lane command batch that completed successfully.
   appliedCommandSequence: 0,
   pendingCommands: [],
   trimmedJournalEnd: 0,
@@ -1032,13 +901,9 @@ const localClock = {
   shedInputPublishCount: 0,
   shedCommandCount: 0,
   inputOverflowing: false,
-  latestReply: null,
   sabArena: null,
-  needsRebuildOnSend: false,
-  durableCount: 0,
   backpressured: false,
   backpressureEpisodes: 0,
-  backpressureSinceMs: 0,
   backpressureTotalMs: 0,
   timerFires: 0,
   stepCount: 0,
@@ -1146,193 +1011,9 @@ function resetLocalClockTiming() {
   fixedClock.resetPhase();
 }
 
-const LOCAL_DURABLE_KEYS = Object.freeze([
-  'events', 'storageOps', 'rpcAcks', 'settingsAcks', 'spawnAcks',
-  'commandAcks', 'inputPublishes',
-  'spawnInfos', 'warmStubs',
-]);
-// These reduce to latest read state, unlike one-shot events and lifecycle receipts.
-// A newer vitals patch can omit fields that an older retained row still needs to deliver.
-const LOCAL_LATEST_KEYS = Object.freeze(['entityVitals', 'domainUpdates']);
-const localReplyLatestRows = new WeakMap();
-
-
-function localPackIsNonEmpty(pack) {
-  if (!pack || !Number.isSafeInteger(pack.count) || pack.count <= 0
-    || !Number.isSafeInteger(pack.start) || !Number.isSafeInteger(pack.end)
-    || pack.end <= pack.start || pack.end - pack.start !== pack.count) return false;
-  const scalarCount = pack.count * LOCAL_JOURNAL_SCALAR_STRIDE;
-  return ArrayBuffer.isView(pack.scalars) && pack.scalars.length >= scalarCount
-    && ArrayBuffer.isView(pack.kinds) && pack.kinds.length >= pack.count
-    && ArrayBuffer.isView(pack.typeIndex) && pack.typeIndex.length >= pack.count;
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-function localArrayLength(reply, key) {
-  return Array.isArray(reply && reply[key]) ? reply[key].length : 0;
-}
-
-function localLatestRowCount(reply, key) {
-  return localReplyLatestRows.get(reply)?.get(key)?.size ?? localArrayLength(reply, key);
-}
-
-function localDurableCount(reply) {
-  let count = 0;
-  for (const key of LOCAL_DURABLE_KEYS) count += localArrayLength(reply, key);
-  for (const key of LOCAL_LATEST_KEYS) count += localLatestRowCount(reply, key);
-  count += localArrayLength(reply, 'auxUpserts') + localArrayLength(reply, 'auxRemovals');
-  return count;
-}
-
-function localMergeAuxRows(previous, next) {
-  if (!localArrayLength(next, 'auxUpserts') && !localArrayLength(next, 'auxRemovals')) return;
-  const upserts = new Map((previous.auxUpserts || []).map(row => [row.id, row]));
-  const removals = new Set(previous.auxRemovals);
-  for (const row of next.auxUpserts || []) {
-    removals.delete(row.id);
-    upserts.set(row.id, row);
-  }
-  for (const id of next.auxRemovals || []) {
-    upserts.delete(id);
-    removals.add(id);
-  }
-  previous.auxUpserts = [...upserts.values()];
-  previous.auxRemovals = [...removals];
-}
-
-function localMergeVitalPatch(previous, latest) {
-  const oldFields = previous?.[1];
-  const newFields = latest?.[1];
-  if (!oldFields || !newFields) return latest;
-  let merged = null;
-  for (const key in oldFields) {
-    if (!Object.hasOwn(oldFields, key) || oldFields[key] === undefined || newFields[key] !== undefined) continue;
-    if (merged === null) merged = { ...newFields };
-    merged[key] = oldFields[key];
-  }
-  return merged === null ? latest : [latest[0], merged];
-}
-
-function localMergeLatestRows(previous, next, key) {
-  const incoming = Array.isArray(next?.[key]) ? next[key] : [];
-  const vital = key === 'entityVitals';
-  const spawns = vital && Array.isArray(next?.spawnInfos) ? next.spawnInfos : [];
-  if (!incoming.length && !spawns.length) return;
-  let tables = localReplyLatestRows.get(previous);
-  if (!tables) localReplyLatestRows.set(previous, tables = new Map());
-  let rows = tables.get(key);
-  const identity = vital
-    ? (row) => Number.isSafeInteger(row?.[0]) ? row[0] : Symbol()
-    : (row) => Array.isArray(row?.segs) ? JSON.stringify(row.segs) : Symbol();
-  if (!rows) {
-    rows = new Map();
-    for (const row of previous[key] || []) {
-      const id = identity(row);
-      rows.set(id, vital ? localMergeVitalPatch(rows.get(id), row) : row);
-    }
-    tables.set(key, rows);
-    // The map now owns this field until publication; release the original array.
-    previous[key] = undefined;
-  }
-  // Spawn/rebuild infos include a fresh complete vitals row. An older occupant's retained
-  // scalars must not overwrite that row when a numeric id is retired and reused.
-  for (const info of spawns) rows.delete(info?.entityId);
-  for (const row of incoming) {
-    const id = identity(row);
-    // Preserve last-write order. A parent null/reset must stay after every older descendant,
-    // while a later descendant may legitimately repopulate that reset container.
-    const retained = vital ? localMergeVitalPatch(rows.get(id), row) : row;
-    rows.delete(id);
-    rows.set(id, retained);
-  }
-}
-
-function localCompletedTickCount(reply) {
-  if (!reply || !reply.completedTick || typeof reply.completedTick !== 'object') return 0;
-  return Number.isSafeInteger(reply.completedTickCount) && reply.completedTickCount > 0
-    ? reply.completedTickCount
-    : (Number.isSafeInteger(reply.completedTick.coalescedCount) && reply.completedTick.coalescedCount > 0
-      ? reply.completedTick.coalescedCount : 1);
-}
-
-function localCompletedFullRebuildCount(reply) {
-  if (!reply || !reply.completedTick || typeof reply.completedTick !== 'object') return 0;
-  return Number.isSafeInteger(reply.completedFullRebuildCount) && reply.completedFullRebuildCount > 0
-    ? reply.completedFullRebuildCount
-    : (reply.journalFullRebuild === true ? 1 : 0);
-}
-
-function localStampCompletedMetadata(reply) {
-  if (!reply || !reply.completedTick || typeof reply.completedTick !== 'object') return reply;
-  if (!Number.isSafeInteger(reply.completedTickCount) || reply.completedTickCount <= 0) {
-    reply.completedTickCount = 1;
-  }
-  if (reply.journalFullRebuild === true) {
-    if (!Number.isSafeInteger(reply.journalFullRebuildStart)) {
-      reply.journalFullRebuildStart = Number.isSafeInteger(reply.journalStart)
-        ? reply.journalStart : reply.completedTick.journalStart;
-    }
-    if (!Number.isSafeInteger(reply.completedFullRebuildCount)
-      || reply.completedFullRebuildCount <= 0) {
-      reply.completedFullRebuildCount = 1;
-    }
-  }
-  return reply;
-}
-
-
-
-function localSetBackpressure(value) {
-  const next = value === true;
-  if (next && !localClock.backpressured) {
-    localClock.backpressureEpisodes++;
-    localClock.backpressureSinceMs = localNowMs();
-  } else if (!next && localClock.backpressured) {
-    localClock.backpressureTotalMs += Math.max(0, localNowMs() - localClock.backpressureSinceMs);
-    localClock.backpressureSinceMs = 0;
-  }
-  localClock.backpressured = next;
-}
-
-function localRefreshDurablePressure() {
-  // The lean wire has no retained reply: the durable backlog is the queue itself.
-  // Count rows across queued durable messages against the same limit the legacy
-  // retained reply used, so a congested lane still slows the sim instead of
-  // growing memory without bound.
-  let count = 0;
-  for (const message of lean.durableQueue) count += localDurableCount(message);
-  localClock.durableCount = count;
-  localSetBackpressure(count >= LOCAL_DURABLE_LIMIT);
-}
-
-// An active ACK is already a presentation boundary. If the worker accumulated
-// a contiguous latest reply while the previous one was in flight, publish that
-// retained reply now instead of waiting for another timer wake. A journal gap
-// or rebuild marker must stay on the existing authoritative rebuild/tick path;
-// publishing one of those ranges directly would make the main journal lose
-// records. The returned action is kept pure so the wire fixture can exercise
-// the same safety decision without a wall-clock dependency.
-
-
-
-
-function postTickLikeReply(reply, envelope = sabEnv, waitForCapacity = true) {
-  const tables = localReplyLatestRows.get(reply);
-  const outgoing = tables ? { ...reply } : reply;
-  if (tables) {
-    for (const [key, rows] of tables) outgoing[key] = Array.from(rows.values());
-  }
+// Direct tick callers use the full reply. Local flight uses the ordered
+// publisher above and never retains or merges previous replies.
+function postTickLikeReply(outgoing, envelope = sabEnv, waitForCapacity = true) {
   outgoing.sendNs = Number(nowNs());
   if (envelope) {
     const budget = envelope.layout.replyPayloadBytes * envelope.reply.cells.length;
@@ -1352,28 +1033,8 @@ function postTickLikeReply(reply, envelope = sabEnv, waitForCapacity = true) {
     }
     self.postMessage(outgoing, transfers);
   }
-  if (tables) localReplyLatestRows.delete(reply);
   return true;
 }
-
-
-
-
-
-
-
-function localJournalRebuildEnvelope() {
-  return {
-    t: 'rpc',
-    seq: ++localClock.commandSequence,
-    p: { id: `local-clock-rebuild-${localClock.commandSequence}`, op: 'journalRebuild', payload: {} },
-  };
-}
-
-
-
-
-
 // ---- PERF-02 windowed lane accounting --------------------------------------
 // One bounded sample set per window: directive work and post-step projection costs,
 // legacy batch means, and measured timer-wake gaps. The live runtime retains
@@ -1520,16 +1181,11 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   const commands = localClock.pendingCommands.splice(0);
   const commandSequence = localClock.pendingCommandSequence;
   localClock.pendingCommandSequence = 0;
-  const coalescedForPublish = localClock.needsRebuildOnSend;
-  if (coalescedForPublish) commands.push(localJournalRebuildEnvelope());
-  const mainAckJournalEnd = 0;
-  const needsReply = force || steps > 0 || commands.length > 0 || mainAckJournalEnd > 0 || continueAdmissionReady != null;
+  const needsReply = force || steps > 0 || commands.length > 0 || continueAdmissionReady != null;
   if (!needsReply) return;
   // Lean trims its own journal: everything up to the last turn's end already went out on the ring.
-  const ackJournalEnd = lean.enabled
-    ? (lean.journalEnd > lean.ackedJournalEnd ? lean.journalEnd : 0)
-    : mainAckJournalEnd;
-  if (lean.enabled) lean.boundaries.length = 0;
+  const ackJournalEnd = lean.enabled && lean.journalEnd > lean.ackedJournalEnd ? lean.journalEnd : 0;
+  if (lean.enabled) lean.publisher.boundaries.length = 0;
 
   // Numeric dials travel with every pose. Domain and aux mirrors are
   // independent of presentation and flush immediately on direct commands.
@@ -1570,15 +1226,12 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
       && !continueAdmissionHeld() && !pendingContinuePicture) publishRenderRoster(host.state, host.journal);
   applyContinueAdmissionReady(continueAdmissionReady, 'clockCommand', true);
   postFlightActionReceipts();
-  let reply = projectSimulationTurn(turn);
-  // Retained replies merge domain rows by path. Keep the input source
-  // generation with each row even when the surrounding reply is older.
-  let hasInputDomainUpdates = false;
+  const reply = projectSimulationTurn(turn);
+  // Keep the input source generation with each domain update.
   for (const row of reply.domainUpdates || []) {
     const root = row.segs[0];
     if (root === 'input' || root.startsWith('input.')) {
       row.inputGeneration = reply.lifecycleGeneration;
-      hasInputDomainUpdates = true;
     }
   }
   postPoseTableTransfer();
@@ -1622,12 +1275,10 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   reply.clockAccumulator = fixedClock.accumulator;
   reply.commandSequence = localClock.appliedCommandSequence;
   reply.clockShedSteps = shedSteps;
-  // Keep this bounded diagnostic block on every published local-clock reply.
-  // It is intentionally scalar-only so a stuck loading route can distinguish
-  // an inactive/scale-zero clock from transport churn without retaining a
-  // per-tick history or changing simulation state.
   localPerfRotate(localNowMs());
-  reply.clockDiagnostics = {
+  // Only detail turns transmit clock diagnostics. Do no copying or timing
+  // reads for a hand-only turn.
+  if (replyDetail) reply.clockDiagnostics = {
     active: localClock.active,
     scale: localClock.scale,
     accumulator: fixedClock.accumulator,
@@ -1653,10 +1304,10 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     heartbeatSilenceMs: Math.round(localClock.heartbeatSilenceMs || 0),
     owedTicks: localPerfRound(fixedClock.owedTicks),
     perfWindow: localPerf.lastWindow,
-    flightStep: replyDetail ? flightStepDiagnostics(sessionStepTimingRequest) : null,
-    wakeLateP99Ms: replyDetail ? timingPercentile(wakeLateTiming, 0.99) : null,
+    flightStep: flightStepDiagnostics(sessionStepTimingRequest),
+    wakeLateP99Ms: timingPercentile(wakeLateTiming, 0.99),
     continueAdmission: continueAdmissionDisposition,
-    requiredOutcomes: replyDetail && combatDrawTransport ? { ...requiredOutcomes.getStats(),
+    requiredOutcomes: combatDrawTransport ? { ...requiredOutcomes.getStats(),
       posted: postedOutcomeSequence, postFailures: outcomePostFailures } : null,
     poseTransferPostFailures,
     heartbeatAgeMs: localHeartbeatAgeMs(now, localWallNowMs()),
@@ -1664,21 +1315,9 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     heartbeatProcessingLagMs: localClock.lastHeartbeatProcessingLagMs || 0,
     backpressured: localClock.backpressured,
     backpressureEpisodes: localClock.backpressureEpisodes,
-    backpressureMs: localClock.backpressureTotalMs + (localClock.backpressured
-      ? Math.max(0, now - localClock.backpressureSinceMs) : 0),
+    backpressureMs: localClock.backpressureTotalMs,
   };
-  localStampCompletedMetadata(reply);
-  if (coalescedForPublish) reply.journalFullRebuild = true;
-  if (coalescedForPublish) {
-    reply.journalFullRebuildStart = Number.isSafeInteger(reply.journalStart)
-      ? reply.journalStart : reply.completedTick?.journalStart;
-    reply.completedFullRebuildCount = Math.max(1, localCompletedFullRebuildCount(reply));
-  }
-  localClock.needsRebuildOnSend = false;
-
   if (lean.enabled) {
-    // No reply, no ACK window, no retained merge, no watchdog, no backpressure.
-    // clockDiagnostics only ship on detail turns (~10 Hz): build the lean block only then.
     if (replyDetail) reply.clockDiagnostics.lean = leanDiagnostics();
     publishLeanTurn(reply, replyDetail);
     return;
@@ -2097,16 +1736,10 @@ async function dispatchDirective(msg) {
       closeLocalClockWakeChannel();
       localClock.deadlineMs = 0;
       shutdown();
-      // storageOps rides every reply kind — writes must not wait for a
-      // tickDone that may never come (shutdown races a queued autosave).
-      let retainedStorage = localClock.latestReply?.storageOps;
-      // Lean: durable messages the shared reply ring has not taken yet still owe their writes.
-      const queued = takeQueuedLeanStorageOps();
-      if (queued.length) retainedStorage = queued.concat(retainedStorage || []);
+      const retainedStorage = takeQueuedLeanStorageOps();
       const pendingStorage = drainStorageOps();
-      const storageOps = retainedStorage?.length ? retainedStorage.concat(pendingStorage || []) : pendingStorage;
+      const storageOps = retainedStorage.length ? retainedStorage.concat(pendingStorage || []) : pendingStorage;
       self.postMessage({ kind: 'bye', seq: msg.seq, storageOps });
-      localClock.latestReply = null;
       return true;
     }
   } catch (error) {
@@ -2120,8 +1753,7 @@ async function dispatchDirective(msg) {
   return false;
 }
 
-// The deterministic transport fixture uses the same merge and send seams as the worker.
-export { localDurableCount, postTickLikeReply };
+export { postTickLikeReply };
 
 self.onmessage = (event) => {
   if (directiveDecodeFailed) return;
@@ -2208,7 +1840,7 @@ self.onmessage = (event) => {
         wakePending: localClock.wake !== null,
         tickQueued: localClock.tickQueued,
         backpressured: localClock.backpressured,
-        retainedRows: localClock.durableCount,
+        retainedRows: 0,
         replySequence: localClock.replySequence,
         shedInputPublishes: localClock.shedInputPublishCount || 0,
         sabCommandSequence: header ? Atomics.load(header, SAB_CMD_SEQ_INDEX) : null,

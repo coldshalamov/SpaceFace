@@ -64,6 +64,7 @@ const C_VITALS = 6;
 const C_PRE = 7;
 const C_EVENT = 8;
 const C_POST = 9;
+const C_COMMAND = 10;
 const C_SKIP = -1;
 
 const JOURNAL_SPAWN = 1;
@@ -79,6 +80,7 @@ function classOf(rec) {
   switch (rec.kind) {
     case EVENT_KIND.SPAWN: return C_SPAWN;
     case EVENT_KIND.VITALS: return C_VITALS;
+    case EVENT_KIND.COMMAND_APPLIED: return C_COMMAND;
     case EVENT_KIND.DESTROY:
     case EVENT_KIND.IMPACT:
     case EVENT_KIND.DAMAGE:
@@ -103,7 +105,7 @@ function classOf(rec) {
       return C_EVENT;
     }
     default:
-      return C_SKIP; // ENCODE_FAILED, COMMAND_APPLIED (the watermark rides the durable message)
+      return C_SKIP; // ENCODE_FAILED
   }
 }
 
@@ -504,6 +506,15 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         if ((typeof ev.m === 'string' && ev.m !== 'flight') || WHOLE_EVENT.test(ev.t)) turn.atomic = true;
         turn.events.push(ev);
         turn.eventTicks.push(Number.isFinite(rec.tick) ? rec.tick : turn.tick);
+        break;
+      }
+      case C_COMMAND: {
+        flushStructural();
+        const ack = rec.payload;
+        if (ack?.lifecycleGeneration === lane.lifecycleGeneration() && Number.isSafeInteger(ack.sequence)) {
+          lane.applyPost({ commandSequence: ack.sequence });
+        }
+        closeTurn();
         break;
       }
       case C_POST: {

@@ -9,7 +9,7 @@
 // it does for a real worker.
 import { createRenderTableWriter } from '../../src/core/renderTable.js';
 import { SimEventRingProducer } from '../../src/core/simEventRing.js';
-import { buildLeanDurable, LEAN_DURABLE_KIND, writeLeanTurnRecords } from '../../src/core/leanTurnPublish.js';
+import { createLeanTurnPublisher } from '../../src/core/leanTurnPublish.js';
 
 function errorText(error) {
   return error && error.message ? error.message : String(error);
@@ -47,10 +47,7 @@ export function createLeanWorkerHarness({ init, host }) {
   }
 
   const ready = { enabled: producer !== null, ringMode, renderTable: writer !== null, initError, tableError };
-  const boundaries = [];
-  let durableSequence = 0;
-  let lastCommandSequence = -1;
-  let lastTimeEffectsKey = null;
+  const publisher = producer ? createLeanTurnPublisher(producer) : null;
 
   function onStep(state) {
     if (writer) {
@@ -58,34 +55,12 @@ export function createLeanWorkerHarness({ init, host }) {
         writer.writeTick(state, state.tick, state.simTime, Date.now());
       } catch (_) { /* the picture feed never breaks a test step */ }
     }
-    if (host && Array.isArray(host.pendingEvents)) boundaries.push(host.pendingEvents.length, state.tick);
+    if (host && Array.isArray(host.pendingEvents)) publisher?.boundaries.push(host.pendingEvents.length, state.tick);
   }
 
   function publish(reply, { detail = true, deliver = null } = {}) {
-    if (!producer) return null;
-    const memory = { commandSequence: lastCommandSequence, timeEffectsKey: lastTimeEffectsKey };
-    const durable = buildLeanDurable(reply, { detail, memory });
-    if (durable) durable.sequence = ++durableSequence;
-    const stamps = writeLeanTurnRecords(producer, reply, {
-      boundaries: boundaries.splice(0, boundaries.length),
-      durableSequence: durable ? durable.sequence : 0,
-    });
-    lastCommandSequence = memory.commandSequence;
-    lastTimeEffectsKey = memory.timeEffectsKey;
-    const spill = producer.takeSpill();
-    let message = durable;
-    if (spill && !message) {
-      message = { kind: LEAN_DURABLE_KIND, sequence: 0,
-        lifecycleGeneration: Number.isSafeInteger(reply?.lifecycleGeneration) ? reply.lifecycleGeneration : 0,
-        tick: reply?.tick, stateTick: reply?.stateTick, simTime: reply?.simTime };
-    }
-    if (!message) return null;
-    message.ringEpoch = producer.epoch;
-    message.ringSeqStart = stamps.firstSeq;
-    message.ringSeqEvents = stamps.eventsSeq;
-    message.ringSeqEnd = stamps.endSeq;
-    if (spill) message.spill = spill;
-    deliver?.(message);
+    const message = publisher?.publish(reply, detail) ?? null;
+    if (message) deliver?.(message);
     return message;
   }
 

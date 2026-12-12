@@ -102,4 +102,10 @@ for (const transfer of [false, true]) test(`live ${transfer ? 'posted' : 'shared
   publish();
   assert.equal(replacement.hull, 4);
   assert.equal(writer.getStats().overflowRows, 0);
+  for (const [generation, sequence, expected] of [[0, 12, 12], [1, 13, 12], [0, 14, 14]]) {
+    harness.publish({ tick: state.tick, stateTick: state.tick, lifecycleGeneration: generation, commandSequence: sequence },
+      { detail: false, deliver: receive });
+    pumpLane(lane);
+    assert.equal(lane.getDiagnostics().workerClockLastAppliedCommandSequence, expected);
+  }
 });

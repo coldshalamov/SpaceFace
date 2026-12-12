@@ -1,9 +1,8 @@
 // The lean turn's wire format, shared by the browser worker and the node worker harness.
 //
 // One projected clock reply becomes ordered event-ring records plus at most one durable message.
-// This module is pure: no module state, no `self`, no clock. The worker owns the producer, the
-// durable sequence and the post queue; a harness can therefore drive the exact same format around
-// an in-process `createSimHost` without starting a Worker.
+// The worker and in-process harness each own one publisher. Only the caller
+// posts messages, so both paths use the same sequencing and spill rules.
 import {
   killFactClaimId,
   leanPayload,
@@ -25,15 +24,16 @@ function journalTypeAt(typeTable, typeIndex, i) {
   const type = typeTable[typeIndex?.[i]];
   return typeof type === 'string' ? type : '';
 }
+const NO_JOURNAL = { retired: { ids: [] }, visual: { ids: [] }, births: new Map(), lastStructural: new Map() };
 function leanJournalFacts(pack) {
+  if (!pack || !Number.isSafeInteger(pack.count) || pack.count <= 0
+      || !ArrayBuffer.isView(pack.scalars) || !ArrayBuffer.isView(pack.kinds)) return NO_JOURNAL;
   const facts = {
     retired: { ids: [], generations: [], types: [], ticks: [] },
     visual: { ids: [], generations: [], visualRevisions: [], types: [], ticks: [] },
     births: new Map(), // id -> [journalGeneration, tick]
     lastStructural: new Map(), // id -> JOURNAL_KIND_SPAWN | JOURNAL_KIND_DESTROY
   };
-  if (!pack || !Number.isSafeInteger(pack.count) || pack.count <= 0
-    || !ArrayBuffer.isView(pack.scalars) || !ArrayBuffer.isView(pack.kinds)) return facts;
   const { scalars, kinds, typeIndex } = pack;
   const typeTable = Array.isArray(pack.typeTable) ? pack.typeTable : [];
   for (let i = 0; i < pack.count; i++) {
@@ -82,7 +82,7 @@ function leanEventEnvelope(ev) {
  * noted after each step; events past the last boundary (or with none) carry the reply's end tick.
  * Returns { firstSeq, eventsSeq, endSeq, skippedSpawns }.
  */
-export function writeLeanTurnRecords(producer, reply, { boundaries = null, durableSequence = 0 } = {}) {
+export function writeLeanTurnRecords(producer, reply, { boundaries = null, durableSequence = 0, commandAck = 0 } = {}) {
   const firstSeq = producer.seq;
   const endTick = Number.isFinite(reply?.stateTick) ? reply.stateTick : (Number.isFinite(reply?.tick) ? reply.tick : 0);
   const lifecycle = Number.isSafeInteger(reply?.lifecycleGeneration) ? reply.lifecycleGeneration : 0;
@@ -155,6 +155,8 @@ export function writeLeanTurnRecords(producer, reply, { boundaries = null, durab
     }
   }
   if (durableSequence > 0) producer.writeBusEvent(LEAN_RECORD.DURABLE, endTick, { sequence: durableSequence, phase: 'post' });
+  else if (commandAck > 0) producer.writeRecord(EVENT_KIND.COMMAND_APPLIED, endTick,
+    { sequence: commandAck, tick: endTick, lifecycleGeneration: lifecycle });
   return { firstSeq, eventsSeq, endSeq: producer.seq, skippedSpawns };
 }
 
@@ -198,48 +200,49 @@ const LEAN_DETAIL_WORK = Object.freeze([
 
 /**
  * The turn's durable message, or null when it has nothing the reader does not already hold.
- * `memory` carries what was last posted ({ commandSequence, timeEffectsKey }) and is updated.
- * Pure apart from that (the test seam). Sequence and ring stamps are added by the caller.
+ * `memory` carries the previous command and snapshot revision. A command
+ * acknowledged outside a durable message must be written with the turn's records.
  */
 export function buildLeanDurable(reply, { detail = false, memory = {} } = {}) {
-  const msg = {
-    kind: LEAN_DURABLE_KIND,
-    sequence: 0,
-    lifecycleGeneration: Number.isSafeInteger(reply?.lifecycleGeneration) ? reply.lifecycleGeneration : 0,
-    tick: reply?.tick,
-    stateTick: reply?.stateTick,
-    simTime: reply?.simTime,
-    clockAccumulator: reply?.clockAccumulator,
-    commandSequence: Number.isSafeInteger(reply?.commandSequence) ? reply.commandSequence : 0,
-  };
-  let needed = false;
+  const lifecycleGeneration = Number.isSafeInteger(reply?.lifecycleGeneration) ? reply.lifecycleGeneration : 0;
+  const commandSequence = Number.isSafeInteger(reply?.commandSequence) ? reply.commandSequence : 0;
+  let msg = null;
   for (const key of LEAN_DURABLE_LISTS) {
     const list = reply?.[key];
-    if (Array.isArray(list) && list.length) { msg[key] = list; needed = true; }
+    if (Array.isArray(list) && list.length) (msg ??= {})[key] = list;
   }
   for (const key of LEAN_DURABLE_PROBES) {
-    if (reply?.[key] != null) { msg[key] = reply[key]; needed = true; }
+    if (reply?.[key] != null) (msg ??= {})[key] = reply[key];
   }
-  if (Number.isSafeInteger(reply?.foldsApplied) && reply.foldsApplied > 0) { msg.foldsApplied = reply.foldsApplied; needed = true; }
-  if (Number.isSafeInteger(reply?.inputPublishCount) && reply.inputPublishCount > 0) {
-    msg.inputPublishCount = reply.inputPublishCount;
-  }
+  if (Number.isSafeInteger(reply?.foldsApplied) && reply.foldsApplied > 0) (msg ??= {}).foldsApplied = reply.foldsApplied;
   if (reply?.timeEffectsSnapshot !== undefined) {
     const snap = reply.timeEffectsSnapshot;
     let key = null;
-    if (snap === null) key = `${msg.lifecycleGeneration}|null`;
+    if (snap === null) key = `${lifecycleGeneration}|null`;
     else if (snap && Number.isSafeInteger(snap.generation) && Number.isSafeInteger(snap.revision)) {
-      key = `${msg.lifecycleGeneration}|${snap.generation}|${snap.revision}`;
+      key = `${lifecycleGeneration}|${snap.generation}|${snap.revision}`;
     }
     if (key === null || key !== memory.timeEffectsKey) {
-      msg.timeEffectsSnapshot = reply.timeEffectsSnapshot;
+      (msg ??= {}).timeEffectsSnapshot = snap;
       memory.timeEffectsKey = key;
-      needed = true;
     }
   }
-  if (msg.commandSequence !== memory.commandSequence) {
-    memory.commandSequence = msg.commandSequence;
-    needed = true;
+  // A hand-only turn needs no durable envelope or marker triplet. Its fixed
+  // acknowledgement follows the turn's events on the same ordered ring.
+  memory.commandAck = !msg && !detail && commandSequence !== memory.commandSequence ? commandSequence : 0;
+  memory.commandSequence = commandSequence;
+  if (!msg && !detail) return null;
+  msg ??= {};
+  msg.kind = LEAN_DURABLE_KIND;
+  msg.sequence = 0;
+  msg.lifecycleGeneration = lifecycleGeneration;
+  msg.tick = reply?.tick;
+  msg.stateTick = reply?.stateTick;
+  msg.simTime = reply?.simTime;
+  msg.clockAccumulator = reply?.clockAccumulator;
+  msg.commandSequence = commandSequence;
+  if (Number.isSafeInteger(reply?.inputPublishCount) && reply.inputPublishCount > 0) {
+    msg.inputPublishCount = reply.inputPublishCount;
   }
   if (detail) {
     if (reply?.clockDiagnostics) msg.clockDiagnostics = reply.clockDiagnostics;
@@ -249,9 +252,45 @@ export function buildLeanDurable(reply, { detail = false, memory = {} } = {}) {
     work.entityVitals = Array.isArray(reply?.entityVitals) ? reply.entityVitals.length : 0;
     work.events = Array.isArray(reply?.events) ? reply.events.length : 0;
     msg.work = work;
-    needed = true;
   }
-  return needed ? msg : null;
+  return msg;
+}
+
+// One encoder for the browser worker and the in-process adapter. Spill-only
+// turns use sequence zero and never consume a durable marker number.
+export function createLeanTurnPublisher(producer) {
+  const boundaries = [];
+  const memory = { commandSequence: -1, timeEffectsKey: null };
+  const stats = { turns: 0, records: 0, durableSequence: 0, skippedRetiredSpawns: 0 };
+  let inputCount = 0;
+  function publish(reply, detail) {
+    if (Number.isSafeInteger(reply.inputPublishCount)) inputCount += reply.inputPublishCount;
+    let message = buildLeanDurable(reply, { detail, memory });
+    if (message) {
+      message.sequence = ++stats.durableSequence;
+      if (inputCount > 0) message.inputPublishCount = inputCount;
+      inputCount = 0;
+    }
+    const stamps = writeLeanTurnRecords(producer, reply, {
+      boundaries, durableSequence: message?.sequence ?? 0, commandAck: memory.commandAck,
+    });
+    boundaries.length = 0;
+    stats.turns++;
+    stats.records += stamps.endSeq - stamps.firstSeq;
+    stats.skippedRetiredSpawns += stamps.skippedSpawns;
+    const spill = producer.takeSpill();
+    if (!message && !spill) return null;
+    message ??= { kind: LEAN_DURABLE_KIND, sequence: 0,
+      lifecycleGeneration: Number.isSafeInteger(reply.lifecycleGeneration) ? reply.lifecycleGeneration : 0,
+      tick: reply.tick, stateTick: reply.stateTick, simTime: reply.simTime };
+    message.ringEpoch = producer.epoch;
+    message.ringSeqStart = stamps.firstSeq;
+    message.ringSeqEvents = stamps.eventsSeq;
+    message.ringSeqEnd = stamps.endSeq;
+    if (spill) message.spill = spill;
+    return message;
+  }
+  return { publish, boundaries, stats, producer };
 }
 
 export { LEAN_DURABLE_KIND };

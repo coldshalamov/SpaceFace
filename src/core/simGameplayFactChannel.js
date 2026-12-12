@@ -186,6 +186,9 @@ export function createGameplayFactReader(descriptor) {
 // Record order inside one turn: durable open, journalRebuild, retired, spawns, visual,
 // weaponVfxProjectiles, vitals, durable pre, bus events (emission order, each stamped with the
 // tick of the step that queued it), durable post.
+// A turn with only a command watermark ends with a binary COMMAND_APPLIED record.
+// Rich domain updates, save operations and RPC results keep structured-clone
+// semantics on the durable channel (including Map, Set and typed arrays).
 //
 // The durable message: { kind: 'leanDurable', sequence, lifecycleGeneration, tick, stateTick,
 // simTime, clockAccumulator, commandSequence, ringEpoch, ringSeqStart, ringSeqEvents, ringSeqEnd,

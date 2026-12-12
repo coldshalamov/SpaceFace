@@ -1,14 +1,14 @@
-// Track A step A3: the sim worker publishes lean when asked.
-// The render table is written after every fixed step in both modes; under SF_RENDER_PATH=lean plus
-// an event ring the worker stops replying and fans each turn out to ring records and one ordered
-// durable message. These tests drive the worker's publish functions over replies the real worker
-// projected, and run the real worker module in this realm (a stub `self`) in both modes.
+// Read back the real worker wire. Poses and dials share a table. Events,
+// command watermarks and durable markers share a single FIFO sequence.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { Worker } from 'node:worker_threads';
 
+import {
+  buildLeanDurable, createLeanTurnPublisher, LEAN_REPLY_CARRIERS, writeLeanTurnRecords,
+} from '../src/core/leanTurnPublish.js';
 import {
   createRenderTable, createRenderTableReader, RENDER_ROW, RENDER_ROW_STRIDE,
 } from '../src/core/renderTable.js';
@@ -50,7 +50,9 @@ function drainRing(consumer) {
 function legacyItems(records) {
   const items = [];
   for (const record of records) {
-    if (record.kind === EVENT_KIND.SPAWN) {
+    if (record.kind === EVENT_KIND.COMMAND_APPLIED) {
+      items.push({ k: 'lane:commandApplied', payload: record.payload, tick: record.tick });
+    } else if (record.kind === EVENT_KIND.SPAWN) {
       const { payload, envelope } = restoreLeanPayload(record.payload);
       items.push({ k: 'spawn', info: payload, envelope, tick: record.tick });
     } else if (record.kind === EVENT_KIND.VITALS) {
@@ -261,11 +263,7 @@ function syntheticReply() {
   };
 }
 
-test('one lean turn carries every spawn, vitals row and event of the reply, in order and losslessly', async (t) => {
-  const previousSelf = globalThis.self;
-  globalThis.self = { postMessage() {} };
-  const { writeLeanTurnRecords } = await import(`${WORKER.href}?records-${Date.now()}`);
-  t.after(() => { if (previousSelf === undefined) delete globalThis.self; else globalThis.self = previousSelf; });
+test('one lean turn carries every spawn, vitals row and event of the reply, in order and losslessly', () => {
   for (const mode of ['ring', 'spill']) {
     const buffer = mode === 'ring' ? createSimEventRingBuffer({ capacity: 1 << 16, shared: true }) : null;
     const producer = new SimEventRingProducer(buffer);
@@ -336,11 +334,7 @@ test('leanPayload never mutates the legacy value and restores wrapped values', (
   assert.deepStrictEqual(wrappedVitals, { payload: null, envelope: { w: 1, entityId: 9 } });
 });
 
-test('each durable key applies at exactly one marker, in the legacy apply order', async (t) => {
-  const previousSelf = globalThis.self;
-  globalThis.self = { postMessage() {} };
-  const { LEAN_REPLY_CARRIERS } = await import(`${WORKER.href}?phases-${Date.now()}`);
-  t.after(() => { if (previousSelf === undefined) delete globalThis.self; else globalThis.self = previousSelf; });
+test('each durable key applies at exactly one marker, in the legacy apply order', () => {
   const phased = [...LEAN_DURABLE_OPEN_KEYS, ...LEAN_DURABLE_PRE_KEYS, ...LEAN_DURABLE_POST_KEYS];
   assert.equal(new Set(phased).size, phased.length, 'no key applies twice');
   // The message envelope scalars are not phase items.
@@ -354,11 +348,7 @@ test('each durable key applies at exactly one marker, in the legacy apply order'
   for (const key of ['rpcAcks', 'spawnAcks', 'commandAcks', 'commandSequence']) assert.ok(LEAN_DURABLE_POST_KEYS.includes(key), key);
 });
 
-test('the durable message carries lists in order, posts the watermark and time effects only on change', async (t) => {
-  const previousSelf = globalThis.self;
-  globalThis.self = { postMessage() {} };
-  const { buildLeanDurable } = await import(`${WORKER.href}?durable-${Date.now()}`);
-  t.after(() => { if (previousSelf === undefined) delete globalThis.self; else globalThis.self = previousSelf; });
+test('the durable message carries lists in order, posts the watermark and time effects only on change', () => {
   const memory = {};
   const base = { lifecycleGeneration: 1, tick: 4, stateTick: 40, simTime: 0.6, commandSequence: 3, timeEffectsSnapshot: { generation: 1, revision: 1, requests: {} } };
   const first = buildLeanDurable({ ...base, storageOps: [{ op: 'set', key: 'a' }, { op: 'remove', key: 'b' }], rpcAcks: [{ id: 'r' }] }, { memory });
@@ -370,8 +360,8 @@ test('the durable message carries lists in order, posts the watermark and time e
   assert.equal(buildLeanDurable({ ...base, storageOps: [], domainUpdates: [] }, { memory }), null,
     'nothing new: no message');
   const watermark = buildLeanDurable({ ...base, commandSequence: 4 }, { memory });
-  assert.equal(watermark.commandSequence, 4);
-  assert.equal(watermark.timeEffectsSnapshot, undefined, 'unchanged time effects are not repeated');
+  assert.equal(watermark, null, 'a hand-only turn has no marker triplet or durable payload');
+  assert.equal(memory.commandAck, 4);
   const effects = buildLeanDurable({ ...base, commandSequence: 4, timeEffectsSnapshot: { generation: 1, revision: 2, requests: { a: 1 } } }, { memory });
   assert.deepStrictEqual(effects.timeEffectsSnapshot, { generation: 1, revision: 2, requests: { a: 1 } });
   const detail = buildLeanDurable({ ...base, commandSequence: 4, workMs: 2, stepsExecuted: 1, clockDiagnostics: { steps: 9 },
@@ -396,11 +386,41 @@ test('the durable message carries lists in order, posts the watermark and time e
   assert.equal(sawSnapshot, 0, 'the snapshot is never serialised to detect change');
 });
 
+test('a command watermark stays behind events across ring spill and before rich durable replies', () => {
+  for (const ring of [createSimEventRingBuffer({ capacity: 1024, shared: true }), null]) {
+    const producer = new SimEventRingProducer(ring);
+    const consumer = new SimEventRingConsumer(ring);
+    const publisher = createLeanTurnPublisher(producer);
+    const base = { lifecycleGeneration: 8, tick: 10, stateTick: 50, simTime: 0.8, commandSequence: 40 };
+    const events = Array.from({ length: 8 }, (_, id) => ({ t: 'flight:hit', p: { id, bytes: 'a'.repeat(124) } }));
+    const turn = publisher.publish({ ...base, inputPublishCount: 2, events }, false);
+    assert.equal(turn.sequence, 0);
+    assert.ok(turn.spill.count > 1, 'a full ring spills events and the watermark together');
+    const domainUpdates = [{ segs: ['gear'], value: new Map([['ids', new Set([1n])], ['flags', new Uint8Array([4])]]) }];
+    const rpcAcks = [{ id: 'dock', ok: false, code: 'BUSY', reason: 'Port is busy' }];
+    const rich = publisher.publish({ ...base, commandSequence: 41, domainUpdates, rpcAcks, inputPublishCount: 3 }, false);
+    assert.equal(rich.sequence, 1);
+    assert.equal(rich.commandSequence, 41);
+    assert.equal(rich.inputPublishCount, 5);
+    const received = structuredClone(rich, { transfer: rich.spill ? [rich.spill.bytes] : [] });
+    assert.deepEqual(received.domainUpdates, domainUpdates);
+    assert.deepEqual(received.rpcAcks, rpcAcks);
+    const early = drainRing(consumer);
+    assert.equal(early.length, events.length + 1 - turn.spill.count, 'later markers wait for the missing spill');
+    if (ring) assert.ok(early.length > 0, 'first events fit');
+    consumer.acceptSpill(structuredClone(turn.spill, { transfer: [turn.spill.bytes] }));
+    if (received.spill) consumer.acceptSpill(received.spill);
+    const records = early.concat(drainRing(consumer));
+    assert.deepEqual(records.slice(0, events.length).map(r => r.payload.id), events.map(ev => ev.p.id));
+    assert.equal(records[events.length].kind, EVENT_KIND.COMMAND_APPLIED);
+    assert.deepEqual(records[events.length].payload, { sequence: 40, lifecycleGeneration: 8, tick: 50 });
+    assert.deepEqual(records.slice(events.length + 1).map(r => r.payload.phase), ['open', 'pre', 'post']);
+    assert.equal(publisher.publish({ ...base, commandSequence: 41 }, false), null);
+    assert.deepEqual(drainRing(consumer), []);
+  }
+});
+
 // ---- the real worker ---------------------------------------------------------------------------
-
-
-
-
 
 test('lean publishes table + ring + durable channel: the ring equals what the reply carried, no replies, no ACKs', { timeout: 120000 }, async () => {
   const table = createRenderTable({ capacity: 4096, shared: true });
@@ -409,7 +429,8 @@ test('lean publishes table + ring + durable channel: the ring equals what the re
   const worker = await startWorker('lean', { tap: true });
   try {
     const ready = await worker.init({ renderTable: table, eventRing: ring });
-    assert.deepStrictEqual(ready.leanTransport, { enabled: true, ringMode: 'ring', renderTable: true, initError: null, tableError: null });
+    assert.deepStrictEqual(ready.leanTransport, { enabled: true, ringMode: 'ring', renderTable: true,
+      renderRoster: true, transferRoster: false, initError: null, tableError: null });
     await runScript(worker, true);
     assert.equal(worker.ticks().length, 0, 'lean never posts a tick reply');
     assert.equal(worker.taps.length, 7, 'one fan-out per turn');
