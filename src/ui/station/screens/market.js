@@ -43,7 +43,7 @@ import { mountDataState } from '../../uiPrimitives.js';
 import { renderAdBoardNotice } from '../adBoard.js';
 import { lastMoveCause, marketQuoteValue, presentMarketDrivers, reputationFromQuotes } from '../../marketDriverPresenter.js';
 import { latestTradeReceipt } from '../../sim/tradeTruth.js';
-import { clearTradeExpectation, TRADE_EXPECTATION_KEY } from '../tradeReceipt.js';
+import { clearTradeExpectation, takeRepeatRemainder, MARKET_REPEAT_REMAINDER_KEY, TRADE_EXPECTATION_KEY } from '../tradeReceipt.js';
 import { presentCommodityIntel, presentInspectorRows } from '../../marketIntelPresenter.js';
 import { starvedNeedLine } from '../../worldNewsBeats.js';
 // Trade-route intel + course plotting reuse the canonical market logic (same waypoint/ui:setCourse
@@ -302,6 +302,49 @@ export function marketPriceChangedQuote(failure, { stationId: currentStationId =
     total,
     unitAvg: total / namedQty,
     priceImpactPct: null,
+  };
+}
+
+/**
+ * The partial-fill offer for the controls on screen: the stamped remainder only, and only
+ * while the same lot, side and berth are selected and no trade is pending. Null otherwise.
+ */
+export function marketRepeatRemainderOffer(slot, { selectedId = null, mode = null, stationId: sid = null, pending = false } = {}) {
+  if (pending || !slot || typeof slot !== 'object') return null;
+  const qty = Math.floor(Number(slot.qty) || 0);
+  if (!slot.commodityId || !(qty > 0)) return null;
+  if (selectedId != null && slot.commodityId !== selectedId) return null;
+  if (mode != null && slot.side && slot.side !== mode) return null;
+  if (sid != null && slot.stationId != null && String(slot.stationId) !== String(sid)) return null;
+  return { commodityId: slot.commodityId, side: slot.side === 'sell' ? 'sell' : 'buy', qty };
+}
+
+/**
+ * One tap on Repeat remainder: restore lot, side and unfilled quantity into the controls.
+ * Settlement is untouched — the next confirm still goes through the ordinary fresh-quote
+ * check. `requoteRequired` is true when the live quote for the remainder no longer matches
+ * its share of the confirmed total, so the screen must say the total is requoted.
+ */
+export function applyRepeatRemainder(slot, { stationId: sid = null, freshQuote = null } = {}) {
+  const offer = marketRepeatRemainderOffer(slot, { stationId: sid });
+  if (!offer) return null;
+  const requested = Math.floor(Number(slot.requestedQty) || 0);
+  const expected = Number(slot.expectedTotal);
+  const expectedRemainderTotal = requested > 0 && Number.isFinite(expected) && expected >= 0
+    ? Math.round((expected * offer.qty) / requested)
+    : null;
+  const liveTotal = freshQuote && freshQuote.ok === true && freshQuote.partial !== true
+    && Number.isFinite(Number(freshQuote.total))
+    ? Math.round(Number(freshQuote.total))
+    : null;
+  const requoteRequired = expectedRemainderTotal != null
+    && (liveTotal == null || Math.abs(liveTotal - expectedRemainderTotal) > 1);
+  return {
+    ...offer,
+    selectedId: offer.commodityId,
+    expectedRemainderTotal,
+    liveTotal,
+    requoteRequired,
   };
 }
 
@@ -1356,6 +1399,9 @@ export function createMarketScreen(ctx) {
   // market move between render and confirm aborts with an explanation instead of a
   // surprise settlement. Refreshed on every console render; never read blind.
   let lastQuotedTerms = null;
+  // A tapped Repeat remainder whose live quote moved from the confirmed share: the console
+  // says the total is requoted until the player edits the lot, side or quantity.
+  let appliedRepeat = null;
   // A worker refusal carries the authoritative live total even when the main
   // market facade is still on its cold cadence. Retain that read-only quote
   // until the ordinary mirror catches up, so retrying does not resend stale
@@ -2377,6 +2423,7 @@ export function createMarketScreen(ctx) {
       selectedId = pendingTrade.commodityId;
       mode = pendingTrade.side;
       qty = pendingTrade.qty;
+      appliedRepeat = null;
     }
     if (authoritativeTradeQuote
       && (authoritativeTradeQuote.commodityId !== selectedId
@@ -2457,6 +2504,9 @@ export function createMarketScreen(ctx) {
       : sealedHold ? 'Sealed contract cargo cannot be sold'
       : sealedWithoutMarket ? `${sealedUnits} units sealed on contract. This station does not trade ${def.name}.`
       : sealedUnits > 0 ? `${sealedUnits} units sealed on contract — sell limit is ${freeSell} units`
+      : (appliedRepeat && appliedRepeat.requoteRequired
+        && appliedRepeat.commodityId === r.id && appliedRepeat.side === mode && appliedRepeat.qty === qty)
+        ? 'Quote changed since the partial fill — review the requoted total before confirming.'
       : limiting ? limiting.sentence
       : qty < 1 ? ''
       : !quoteReady ? (quote && quote.partial ? 'The board cannot fill this quantity. Lower it before confirming.' : 'Live quote unavailable.')
@@ -2492,7 +2542,11 @@ export function createMarketScreen(ctx) {
     }
 
     // Preserve the native event contract: the live side commits, the other side switches mode.
-    tradeEl.innerHTML = bindStationMarkup(marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel: mode === 'buy' ? 'Total cost' : 'Sale proceeds', totalText: quoteReady ? fmt(total) + ' cr' : '—', note, limit: maxQty, limitFactor: limiting ? limiting.factor : '' }));
+    const repeatOffer = marketRepeatRemainderOffer(
+      state && state.ui ? state.ui[MARKET_REPEAT_REMAINDER_KEY] : null,
+      { selectedId: r.id, mode, stationId: stationId(state), pending: !!pendingTrade },
+    );
+    tradeEl.innerHTML = bindStationMarkup(marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel: mode === 'buy' ? 'Total cost' : 'Sale proceeds', totalText: quoteReady ? fmt(total) + ' cr' : '—', note, limit: maxQty, limitFactor: limiting ? limiting.factor : '', repeatRemainder: repeatOffer }));
     dressConsole();
     // The commit is the tab's one Lamp Key; its word morphs between BUY and SELL.
     const goBtn = tradeEl.querySelector('[data-go]');
@@ -2864,6 +2918,29 @@ export function createMarketScreen(ctx) {
       if (ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_click' });
       renderAll(tradeState);
       deferRefresh(80, true);
+      return;
+    }
+    const repeat = ev.target.closest('[data-repeat-remainder]');
+    if (repeat) {
+      if (pendingTrade) return;
+      const state = ctx.state || {};
+      const slot = state.ui ? state.ui[MARKET_REPEAT_REMAINDER_KEY] : null;
+      const rows = tradedList(state);
+      const row = rows.find((x) => x.id === selectedId)
+        || (slot ? rows.find((x) => x.id === slot.commodityId) : null);
+      const applied = applyRepeatRemainder(slot, {
+        stationId: stationId(state),
+        freshQuote: row ? selectedTradeQuote(state, row, slot ? slot.qty : 0) : null,
+      });
+      if (!applied) { renderAll(state); return; }
+      takeRepeatRemainder(state);
+      appliedRepeat = applied;
+      selectedId = applied.selectedId;
+      mode = applied.side;
+      qty = applied.qty;
+      renderAll(state);
+      const quantity = tradeEl.querySelector('.sx-qty__in');
+      if (quantity && typeof quantity.focus === 'function') quantity.focus();
       return;
     }
     const seg = ev.target.closest('[data-mode]');

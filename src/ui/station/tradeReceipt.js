@@ -17,11 +17,58 @@ import { pluralWord } from '../../core/numberFormat.js';
 import { projectTradeOutcome } from '../sim/tradeTruth.js';
 
 export const TRADE_EXPECTATION_KEY = 'marketTradeExpectation';
+// UI-owned scratch (same tree as the expectation): a partial fill stamps the unfilled
+// remainder here so the market's own trade controls can offer one tap to retry it. The
+// market screen reads and pops it; settlement is never touched.
+export const MARKET_REPEAT_REMAINDER_KEY = 'marketRepeatRemainder';
 
 // Legacy receipts without an intent ID still need a short terms-only window. ID-correlated Market
 // receipts keep their confirmed terms until the matching terminal result, even across worker delay.
 const EXPECTATION_TTL_S = 10;
 
+
+/** The unfilled remainder of a partial settle, or null for a full fill. */
+export function repeatRemainderFor({ commodityId = null, side = null, requestedQty = 0, executedQty = 0, expectedTotal = null, stationId = null, intentId = null } = {}) {
+  const requested = Math.max(0, Math.floor(Number(requestedQty) || 0));
+  const executed = Math.max(0, Math.floor(Number(executedQty) || 0));
+  const remainder = requested - executed;
+  if (!(remainder > 0) || !commodityId) return null;
+  const total = Number(expectedTotal);
+  return {
+    commodityId,
+    side: side === 'sell' ? 'sell' : 'buy',
+    qty: remainder,
+    requestedQty: requested,
+    executedQty: executed,
+    expectedTotal: Number.isFinite(total) && total >= 0 ? Math.round(total) : null,
+    stationId: stationId != null ? stationId : null,
+    intentId: typeof intentId === 'string' && intentId ? intentId : null,
+  };
+}
+
+/** Pop the stamped remainder offer (the market screen consumes it on tap). */
+export function takeRepeatRemainder(state) {
+  const ui = state && state.ui;
+  const slot = ui && ui[MARKET_REPEAT_REMAINDER_KEY];
+  if (!slot || typeof slot !== 'object') return null;
+  ui[MARKET_REPEAT_REMAINDER_KEY] = null;
+  return slot;
+}
+
+function remainderClause(repeat, priceMoved) {
+  if (!repeat) return '';
+  const units = `${fmtCr(repeat.qty)} ${pluralWord(repeat.qty, 'unit')}`;
+  return ` · ${units} unfilled — Repeat remainder to retry`
+    + (priceMoved ? ' · price moved, so a requote is needed before retrying' : '');
+}
+
+function priceMovedFromConfirmed({ expectedTotal, requestedQty, settledTotal, executedQty }) {
+  const expected = Number(expectedTotal);
+  const requested = Math.floor(Number(requestedQty) || 0);
+  const executed = Math.floor(Number(executedQty) || 0);
+  if (!(requested > 0) || !(executed > 0) || !Number.isFinite(expected)) return false;
+  return Math.abs((Number(settledTotal) || 0) - (expected * executed) / requested) > 1;
+}
 
 function sealedResidueClause(outcome, name) {
   const residue = outcome && outcome.residue;
@@ -130,6 +177,20 @@ export function tradeClearedReceipt(state, p = {}) {
   // Build the truthful receipt before consuming its confirmation. Legacy terms-only
   // stamps retain their existing next-settlement lifetime even when the lot differs.
   takeTradeExpectation(state, p);
+  // A partial fill stamps its remainder for the market's Repeat remainder verb; any later
+  // full settle of the same lot at the same berth supersedes a stale offer.
+  const ui = state && state.ui;
+  if (ui && typeof ui === 'object') {
+    if (receipt && receipt.repeatRemainder) {
+      ui[MARKET_REPEAT_REMAINDER_KEY] = receipt.repeatRemainder;
+    } else if (p && p.commodityId) {
+      const slot = ui[MARKET_REPEAT_REMAINDER_KEY];
+      if (slot && slot.commodityId === p.commodityId
+        && (slot.stationId == null || p.stationId == null || String(slot.stationId) === String(p.stationId))) {
+        ui[MARKET_REPEAT_REMAINDER_KEY] = null;
+      }
+    }
+  }
   return receipt;
 }
 
@@ -167,11 +228,22 @@ function formatTradeClearedReceipt(state, p, expectation) {
       const settledTotal = Math.round(Number(p.total) || 0);
       const expectedTotal = Math.round(Number(expectation.total) || 0);
       if (executedQty < requestedQty) {
+        const repeatRemainder = repeatRemainderFor({
+          commodityId: expectation.commodityId, side: expectation.side,
+          requestedQty, executedQty, expectedTotal: expectation.total,
+          stationId: expectation.stationId != null ? expectation.stationId : p.stationId,
+          intentId: expectation.intentId,
+        });
+        const priceMoved = priceMovedFromConfirmed({
+          expectedTotal, requestedQty, settledTotal, executedQty,
+        });
         return {
           title: 'TRADE CLEARED',
           line: `${verb} ${fmtCr(executedQty)} of the ${fmtCr(requestedQty)} you asked for`,
           detail: `${name} · ${sign}${fmtCr(settledTotal)} cr` + premium + residue
+            + remainderClause(repeatRemainder, priceMoved)
             + (rpcRecovery ? ' · recovered from the station result' : ''),
+          repeatRemainder,
         };
       }
       if (Math.abs(settledTotal - expectedTotal) > 1) {
@@ -192,10 +264,23 @@ function formatTradeClearedReceipt(state, p, expectation) {
     if (outcome.receipt && p.receiptId != null
       && String(outcome.receipt.receiptId) === String(p.receiptId)) {
       if (outcome.partialFill) {
+        const repeatRemainder = repeatRemainderFor({
+          commodityId: expectation.commodityId, side: expectation.side,
+          requestedQty: outcome.requestedQty, executedQty: outcome.executedQty,
+          expectedTotal: expectation.total,
+          stationId: expectation.stationId != null ? expectation.stationId : p.stationId,
+          intentId: expectation.intentId,
+        });
+        const priceMoved = priceMovedFromConfirmed({
+          expectedTotal: expectation.total, requestedQty: outcome.requestedQty,
+          settledTotal: p.total, executedQty: outcome.executedQty,
+        });
         return {
           title: 'TRADE CLEARED',
           line: `${verb} ${fmtCr(outcome.executedQty)} of the ${fmtCr(outcome.requestedQty)} you asked for`,
-          detail: `${name} · ${sign}${fmtCr(p.total)} cr` + premium + sealedResidueClause(outcome, name),
+          detail: `${name} · ${sign}${fmtCr(p.total)} cr` + premium + sealedResidueClause(outcome, name)
+            + remainderClause(repeatRemainder, priceMoved),
+          repeatRemainder,
         };
       }
       if (outcome.totalAgrees === false) {

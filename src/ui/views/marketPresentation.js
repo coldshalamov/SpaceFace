@@ -538,7 +538,7 @@ export function marketTradeNoteHtml({ note = '', qty = 0, limit = 0, limitFactor
     : '';
   return `${escapeHtml(note)}${offer}`;
 }
-export function marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel = '', totalText = '', note = '', limit = 0, limitFactor = '' }) {
+export function marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel = '', totalText = '', note = '', limit = 0, limitFactor = '', repeatRemainder = null }) {
   const noteHtml = marketTradeNoteHtml({ note, qty, limit, limitFactor });
   const word = side => {
     const live = side === mode;
@@ -547,7 +547,7 @@ export function marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel = '
   // ORRERY: the amount stands inside a dial of light (its arc against what can be moved; drag round it)
   return `<div class="sx-trade"><div class="sx-qty">${qtyDialSvg({ qty, limit })}
     <label class="k-caps sx-qty__k" for="sx-market-qty">Quantity</label><input id="sx-market-qty" class="k-input k-input--num sx-qty__in" type="text" inputmode="numeric" value="${escapeHtml(qty)}" aria-label="Quantity"/>
-    <ul class="k-words k-words--row sx-qty__words"><li><button type="button" class="k-word k-word--body sx-qty__b" data-q="-1">Fewer</button></li><li><button type="button" class="k-word k-word--body sx-qty__b" data-q="1">More</button></li><li><button type="button" class="k-word k-word--body sx-qty__max" data-q="max">Max</button></li></ul></div>
+    <ul class="k-words k-words--row sx-qty__words"><li><button type="button" class="k-word k-word--body sx-qty__b" data-q="-1">Fewer</button></li><li><button type="button" class="k-word k-word--body sx-qty__b" data-q="1">More</button></li><li><button type="button" class="k-word k-word--body sx-qty__max" data-q="max">Max</button></li>${repeatRemainder && Math.floor(Number(repeatRemainder.qty) || 0) > 0 ? `<li><button type="button" class="k-word k-word--body sx-qty__b sx-trade__repeat" data-repeat-remainder="1" aria-label="Repeat remainder, ${fmt(repeatRemainder.qty)} units unfilled from the partial fill">Repeat remainder (${fmt(repeatRemainder.qty)})</button></li>` : ''}</ul></div>
     <div class="so-trade-total"><span data-trade-total-label>${escapeHtml(totalLabel)}</span><strong data-trade-total>${escapeHtml(totalText)}</strong></div>
     <details class="so-trade-breakdown"><summary>Quote breakdown <span>Live · includes price impact</span></summary><ul class="k-rows sx-trade__rows" data-market-intel>${receiptHtml}</ul></details>
     <ul class="k-words k-words--row sx-seg sx-trade__words" role="group" aria-label="Buy or sell">${word('buy')}${word('sell')}</ul>
