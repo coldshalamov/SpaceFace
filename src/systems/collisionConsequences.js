@@ -47,7 +47,9 @@ import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isPloughing, trackPloughReleases, ploughKill, PLOUGH_MIN_SPEED } from '../combat/ploughFlight.js';
 import { ensureCombatant } from '../combat/runtime.js';
-import { swarmRunRank, SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_BOUNCE_ID } from '../data/swarmRanks.js';
+import { swarmRunRank, SWARM_RANK_TRAITS, SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_BOUNCE_ID } from '../data/swarmRanks.js';
+import { adventureFittedRank } from '../data/pilotAdventure.js';
+import { collectAttackModifiers } from '../combat/adventureAttackReaders.js';
 import { cryoLockStacksFromRuntime } from '../combat/cryoLock.js';
 import { shatterFrozen } from '../combat/emergentPrimitives.js';
 import {
@@ -138,7 +140,19 @@ const PILOT_THUMP_KICK_MOMENTUM = (() => {
 
 // Release owners stamp a snapshot, so later picks cannot change a body already in flight.
 export function stampThrownCarry(state, body) {
-  const rank = (id) => swarmRunRank(state.run, id);
+  // A Swarm throw uses only the draft. Adventure's compiler already merges
+  // capped pilot ranks with the current hull's removable rigs.
+  const run = state.run;
+  const swarm = run?.kind === 'survival' || run?.ruleset === 'swarm';
+  const ship = !swarm && state.entities?.get(state.playerId);
+  const traits = ship ? collectAttackModifiers(state, ship) : null;
+  const rank = (id) => {
+    if (swarm) return swarmRunRank(run, id);
+    const trait = SWARM_RANK_TRAITS[id];
+    if (!trait || !traits) return adventureFittedRank(state.player?.pilot, id);
+    for (const [key, value] of traits) if (key === trait) return value;
+    return 0;
+  };
   body.carry = { flame: rank(SWARM_RANK_FLAME_ID), knock: rank(SWARM_RANK_KNOCK_ID),
     pierce: rank(SWARM_RANK_PIERCE_ID), bounce: rank(SWARM_RANK_BOUNCE_ID),
     expiresTick: (state.tick | 0) + 240 };

@@ -1,7 +1,7 @@
 import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 // A subroutine of the existing mission owner, not another registered cargo/world owner.
 import { furnaceDetail, authoredFurnaceWorksite, furnaceLots, furnaceLotSpec,
-  furnaceMites, furnaceMiteClearance, newFurnaceCasingRecord, normalizeFurnaceCasing } from './furnaceWorksite.js';
+  isFurnaceMite, furnaceMiteClearance, newFurnaceCasingRecord, normalizeFurnaceCasing } from './furnaceWorksite.js';
 function ownedBody(e, m, slot, allowDead = false) {
   return (allowDead || e?.alive !== false) && e?.type === 'payload'
     && e.data?.persistenceOwner === 'missionFurnaceWorksite' && e.data.furnaceLotVersion === 1
@@ -32,15 +32,36 @@ export function retireFurnaceWorksite(owner, m) {
 export function syncFurnaceWorksite(owner, m) {
   if (!authoredFurnaceWorksite(m) && !m._furnaceAftermath) return false;
   const previous = owner.state.missions.furnaceWorksiteAftermath;
-  if (authoredFurnaceWorksite(m) && previous) {
+  const adopting = authoredFurnaceWorksite(m) && previous;
+  const bodiesBySlot = new Map();
+  const mites = [];
+  // The one entity pass for this sync: adoption rewrite, slot buckets (in entityList
+  // order) and mite targets are all collected here, before any lot is handled.
+  const scanEntities = () => {
     for (const e of owner.state.entityList || []) {
-      if (e?.data?.persistenceOwner === 'missionFurnaceWorksite' && e.data.furnaceMissionId === previous.missionId) e.data.furnaceMissionId = m.id;
+      if (adopting && e?.data?.persistenceOwner === 'missionFurnaceWorksite' && e.data.furnaceMissionId === previous.missionId) e.data.furnaceMissionId = m.id;
+      if (ownedBody(e, m, e?.data?.furnaceLotSlot)) {
+        const slot = e.data.furnaceLotSlot;
+        const bucket = bodiesBySlot.get(slot);
+        if (bucket) bucket.push(e);
+        else bodiesBySlot.set(slot, [e]);
+      }
+      if (isFurnaceMite(e)) mites.push(e.id);
     }
+  };
+  if (adopting) {
+    scanEntities();
     m.params.furnaceLots = previous.lots;
     if (previous.casing) m.params.furnaceCasing = previous.casing;
     if (previous.invalid) m.params.furnaceLedgerInvalid = true;
-    m.params.furnaceFeeds = previous.lots.filter(row => row.received).length;
-    m.params.furnaceLosses = previous.lots.filter(row => row.lost && !row.received).length;
+    let feeds = 0;
+    let losses = 0;
+    for (const row of previous.lots) {
+      if (row.received) feeds++;
+      else if (row.lost) losses++;
+    }
+    m.params.furnaceFeeds = feeds;
+    m.params.furnaceLosses = losses;
     delete owner.state.missions.furnaceWorksiteAftermath;
   }
   if (m.params.furnaceLedgerInvalid) {
@@ -51,8 +72,9 @@ export function syncFurnaceWorksite(owner, m) {
     return true;
   }
   if (owner.state.world?.currentSectorId !== m.destSectorId && !Array.isArray(m.params.furnaceLots)) return true;
+  if (!adopting) scanEntities();
   for (const lot of furnaceLots(m)) {
-    const matches = (owner.state.entityList || []).filter(e => ownedBody(e, m, lot.slot));
+    const matches = bodiesBySlot.get(lot.slot) || [];
     const live = matches.find(e => e.id === lot.entityId) || matches[0];
     for (const extra of matches) if (extra !== live) owner.helpers.removeEntity?.(extra.id);
     if (lot.received || lot.lost) {
@@ -71,7 +93,7 @@ export function syncFurnaceWorksite(owner, m) {
   if (!authoredFurnaceWorksite(m)) return false; // Legacy active quota/progress is not migrated.
   // These are borrowed ecology references, never mission-tagged combatants. Ecology owns
   // their drive, harvest, death ledger and rematerialization; no generic quarry is spawned.
-  m.targetEntityIds = furnaceMites(owner.state).map(e => e.id);
+  m.targetEntityIds = mites;
   const cleared = furnaceMiteClearance(owner.state);
   const prior = m.objectiveProgress;
   m.params.furnaceClearedKeys = cleared;
@@ -154,8 +176,12 @@ export function recordFurnaceAftermathFact(owner, p, kind) {
 
 export function prepareFurnaceSettlement(owner, m) {
   if (!authoredFurnaceWorksite(m)) return;
-  const received = furnaceLots(m).filter(row => row.received).length;
-  const lost = furnaceLots(m).filter(row => row.lost && !row.received).length;
+  let received = 0;
+  let lost = 0;
+  for (const row of furnaceLots(m)) {
+    if (row.received) received++;
+    else if (row.lost) lost++;
+  }
   if (received + lost !== 3 || m.objectiveProgress < 4) return;
   const p = m.params;
   p.furnaceFeeds = received; p.furnaceLosses = lost;

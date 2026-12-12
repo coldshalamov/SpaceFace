@@ -546,22 +546,44 @@ export function spawnJettisonedCargoPod(state, spec = {}, helpers = null) {
 }
 
 /**
- * Resolve a cap victim's entityList slot for the batched removal lane. Rows the
+ * Resolve cap victims' entityList slots for the batched removal lane. Rows the
  * live list cannot place fall through to the per-entity path below — identical
- * outcome either way, the batch just skips ~20 lane indexOf+splice scans a corpse.
+ * outcome either way. A multi-victim burst resolves in ONE pass over the list
+ * matched by exact object identity (a recycled id's new occupant never matches
+ * the original body); the empty/single cases keep the direct lookup and pay no
+ * Set/Map allocation. Indices and leftovers are emitted in victim order (the
+ * callers' oldest-first selection), each distinct victim once.
  */
 function capVictimIndices(state, victims, leftover) {
   const indices = [];
   const list = state && Array.isArray(state.entityList) ? state.entityList : null;
-  for (const entity of victims) {
-    const idx = list ? list.indexOf(entity) : -1;
-    if (idx >= 0) indices.push(idx);
+  if (!list || victims.length <= 1) {
+    for (const entity of victims) {
+      const idx = list ? list.indexOf(entity) : -1;
+      if (idx >= 0) indices.push(idx);
+      else leftover.push(entity);
+    }
+    return indices;
+  }
+  const indexByEntity = new Map();
+  for (const entity of victims) indexByEntity.set(entity, -1);
+  let missing = indexByEntity.size;
+  for (let i = 0; i < list.length && missing; i++) {
+    const entity = list[i];
+    if (indexByEntity.get(entity) === -1) {
+      indexByEntity.set(entity, i);
+      missing--;
+    }
+  }
+  for (const [entity, index] of indexByEntity) {
+    if (index >= 0) indices.push(index);
     else leftover.push(entity);
   }
   return indices;
 }
 
 function enforceCapRemoval(state, helpersOrRemove, victims, reason) {
+  if (victims.length === 0) return 0;
   const removeAt = helpersOrRemove && typeof helpersOrRemove === 'object'
     && typeof helpersOrRemove.removeEntitiesAtIndices === 'function'
     ? helpersOrRemove.removeEntitiesAtIndices : null;

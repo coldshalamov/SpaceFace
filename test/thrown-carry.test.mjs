@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { save } from '../src/save/saveSystem.js';
+import { runSession } from '../src/systems/runSession.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
@@ -67,8 +70,8 @@ test('carry expires at four seconds or when a thrown body slows', () => {
   assert.equal(h.bodies[1].carry, undefined);
 });
 
-test('telekinesis cast stamps caught bodies at release', () => {
-  const h = fixture(); h.state.input = { telekinesisEdges: [] };
+function cast(h) {
+  h.state.input = { telekinesisEdges: [] };
   const tk = Object.create(telekinesis);
   tk.init({ state: h.state, bus: h.bus, registry: h.registry, helpers: {}, timeEffects: createTimeEffects(h.state) });
   const step = (...edges) => { h.state.tick++; h.state.simTime = h.state.tick / 60; h.state.input.telekinesisEdges = edges; tk.update(1 / 60, h.state); };
@@ -76,7 +79,53 @@ test('telekinesis cast stamps caught bodies at release', () => {
   step({ kind: 'right', pressed: false, x: 30, z: 30 });
   step({ kind: 'left', pressed: true, x: 0, z: 0 });
   step({ kind: 'left', pressed: false, x: 100, z: 0 });
+}
+
+test('telekinesis cast stamps caught bodies at release', () => {
+  const h = fixture();
+  cast(h);
   assert.equal(h.bodies[1].carry?.flame, 2);
   assert.equal(h.bodies[1].carry?.expiresTick, h.state.tick + 240);
+});
+
+function adventure() {
+  const h = fixture();
+  const old = readFileSync(new URL('./fixtures/saves/adventure-rig-v29.json', import.meta.url), 'utf8');
+  const prepared = save._prepareEnvelopeString(old);
+  assert.ok(prepared.ok, prepared.reason);
+  h.state.run = null;
+  h.state.player = prepared.data.player;
+  h.bodies[0].data.fittings = h.state.player.ownedShips[0].fittings;
+  const session = Object.create(runSession);
+  session.init({ state: h.state, bus: h.bus });
+  h.bus.emit('pilot:xpEarned', { xp: 1000 });
+  assert.equal(session.takeAdventureNode('conjurer_telekinesis'), true);
+  session.destroy();
+  return h;
+}
+
+test('Adventure rigs and migrated pilot skills travel with both kinds of throw and stay out of a fresh draft', () => {
+  for (const launch of [release, cast]) {
+    const h = adventure();
+    launch(h);
+    assert.deepEqual(h.bodies[1].carry, { flame: 1, knock: 1, pierce: 1, bounce: 2, expiresTick: h.state.tick + 240 });
+    h.bodies[0].data.fittings = [];
+    assert.equal(h.bodies[1].carry.flame, 1, 'the launched body keeps its flame');
+    release(h);
+    assert.deepEqual(h.bodies[1].carry, { flame: 0, knock: 1, pierce: 0, bounce: 1, expiresTick: h.state.tick + 240 });
+    h.state.run = { kind: 'survival', phase: 'active', pilot: { nodes: [] } };
+    release(h);
+    assert.deepEqual(h.bodies[1].carry, { flame: 0, knock: 0, pierce: 0, bounce: 0, expiresTick: h.state.tick + 240 });
+  }
+});
+
+test('an Adventure rock released from an incendiary rig ignites the ship it hits', () => {
+  const h = adventure();
+  release(h);
+  h.bus.emit('physics:impact', { aId: 2, bId: 3, tick: 10, impulse: 2000, dp: 2000,
+    pos: { x: 10, z: 0 }, normal: { x: 1, z: 0 }, preSolveClosingSpeed: 100, causalActorId: 1, consequenceKernelVersion: 1 });
+  h.bus.flush();
+  for (let tick = 11; tick <= 24; tick++) advance(h, tick);
+  assert.ok(h.state.combat.entities[3]?.statuses?.status_burning);
 });
 

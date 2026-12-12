@@ -67,10 +67,13 @@ export function furnaceMiteClearance(state) {
   const dead = state.world?.alienEcology?.sites?.closed_refinery?.deadFauna || {};
   return FURNACE_MITE_KEYS.filter(key => dead[key] === true);
 }
-export function furnaceMites(state) {
-  return (state.entityList || []).filter(e => e?.alive !== false && e.type === 'fauna'
+export function isFurnaceMite(e) {
+  return e?.alive !== false && e?.type === 'fauna'
     && e.data?.ecology?.speciesId === 'suture_mite'
-    && FURNACE_MITE_KEYS.includes(e.data.ecology.faunaKey));
+    && FURNACE_MITE_KEYS.includes(e.data.ecology.faunaKey);
+}
+export function furnaceMites(state) {
+  return (state.entityList || []).filter(isFurnaceMite);
 }
 export function furnaceWorksiteFocus(m, state) {
   if (!authoredFurnaceWorksite(m)) return null;

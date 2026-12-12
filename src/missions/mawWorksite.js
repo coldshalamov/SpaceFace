@@ -109,10 +109,23 @@ export function syncMawWorksite(owner, m, toGlobal) {
   snapshotMawWorksite(owner, m);
   // A terminal issued slot cannot leave an already-live stale twin behind. Retire only
   // intact exact-owned bodies; material fragments retain their independent lifecycle.
-  for (const row of Array.isArray(m.params.mawBodies) ? m.params.mawBodies : []) {
-    if (!Number.isInteger(row?.slot) || row.slot < 0 || row.slot > 3 || !(row.spent || row.lost)) continue;
-    for (const e of owner.state.entityList || []) if (belongs(e, m, row.slot) && e.alive !== false) {
-      e.alive = false; owner.helpers?.spawnBudget?.releaseEntity?.(e.id);
+  const mawRows = Array.isArray(m.params.mawBodies) ? m.params.mawBodies : [];
+  const terminalSlots = new Set();
+  for (const row of mawRows) if (Number.isInteger(row?.slot) && row.slot >= 0 && row.slot <= 3 && (row.spent || row.lost)) terminalSlots.add(row.slot);
+  if (terminalSlots.size) {
+    const ownedBySlot = new Map();
+    for (const e of owner.state.entityList || []) {
+      if (e?.alive === false) continue;
+      const slot = e?.data?.mawSlot;
+      if (!terminalSlots.has(slot) || !belongs(e, m, slot)) continue;
+      const bucket = ownedBySlot.get(slot);
+      if (bucket) bucket.push(e); else ownedBySlot.set(slot, [e]);
+    }
+    for (const row of mawRows) {
+      if (!terminalSlots.has(row?.slot) || !(row.spent || row.lost)) continue;
+      for (const e of ownedBySlot.get(row.slot) || []) if (e.alive !== false) {
+        e.alive = false; owner.helpers?.spawnBudget?.releaseEntity?.(e.id);
+      }
     }
   }
   if (m.params.mawLedgerInvalid || m.params.mawBodies?.some?.(row => row.lost)) {
