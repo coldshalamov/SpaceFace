@@ -25,6 +25,10 @@ export const CORSAIR_WING_SPACING_WU = 60;
 export const CORSAIR_WING_BREAK_TICKS = 240;
 /** A wing that was never physically broken still re-forms on this cadence (sim ticks). */
 export const CORSAIR_WING_REFORM_TICKS = 480;
+/** The first parallel pass after a scatter commits to the old five places, even if a ship is gone. */
+export const CORSAIR_WING_LINEUP_TICKS = 75;
+export const CORSAIR_WING_VOLLEY_TICKS = 48;
+export const CORSAIR_WING_SLOT_TOLERANCE = 17;
 /** Heavy chunks one downed raider leaves — hand-sized ammunition, not confetti. */
 export const CORSAIR_WING_CHUNKS_PER_DEATH = 2;
 export const CORSAIR_WING_CHUNK_MASS_T = Object.freeze([90, 140]);

@@ -34,6 +34,9 @@ import { swarmBossFor } from '../data/swarmMode.js';
 import {
   SWARM_BOSS_TRICKS,
   CORSAIR_WING_BREAK_TICKS,
+  CORSAIR_WING_LINEUP_TICKS,
+  CORSAIR_WING_VOLLEY_TICKS,
+  CORSAIR_WING_REFORM_TICKS,
   CORSAIR_WING_CHUNKS_PER_DEATH,
   CORSAIR_WING_CHUNK_MASS_T,
   CORSAIR_WING_CHUNK_RADIUS_WU,
@@ -199,6 +202,9 @@ export const swarmBossTricks = {
     this._boss = null;
     this._bossStamped = false;
     this._wing = [];
+    this._wingNextSlot = 0;
+    this._wingPassEnd = 0;
+    this._wingVolleyStarted = false;
     this._wingBrokenUntil = 0;
     this._wingBroken = false;
     this._wingScattered = false;
@@ -219,6 +225,7 @@ export const swarmBossTricks = {
   },
 
   _teardown() {
+    this._endWingPass();
     this._reset();
   },
 
@@ -280,7 +287,7 @@ export const swarmBossTricks = {
     if (trick.kind === 'formation') {
       // A new member is stamped by its spawn receipt; the sweep only matters when a save or a
       // restore left the wing list empty.
-      if (this._wing.length === 0) this._refreshWing(st);
+      if (this._wingNextSlot === 0) this._refreshWing(st);
       return;
     }
     if (this._boss && this._boss.alive !== false) {
@@ -323,15 +330,13 @@ export const swarmBossTricks = {
   _refreshWing(st) {
     const trick = this._trick;
     if (!trick) return;
-    let changed = false;
     for (const entity of st.entityList || []) {
-      if (!cohortBody(entity) || !entity.data || entity.data.swarmBossWing === trick.id) continue;
+      if (!cohortBody(entity)) continue;
       if (!trick.enemyIds.includes(entity.data.lootTableId)) continue;
       if (Number.isInteger(entity.data.runWave) && entity.data.runWave !== this._wave) continue;
-      this._stampWingMember(entity);
-      changed = true;
+      if (entity.data.swarmBossWing !== trick.id) this._stampWingMember(entity);
     }
-    if (changed) this._collectWing(st);
+    this._collectWing(st);
   },
 
   _stampWingMember(entity) {
@@ -339,6 +344,7 @@ export const swarmBossTricks = {
     entity.data = entity.data || {};
     entity.data.swarmBossWing = trick.id;
     entity.data.swarmBossWingWave = this._wave;
+    entity.data.swarmBossWingSlot = this._wingNextSlot++;
     entity.data.ai = entity.data.ai || {};
     const ai = entity.data.ai;
     // One squad, one mind: the AI's own squad commander keeps the five on one formation and
@@ -357,11 +363,17 @@ export const swarmBossTricks = {
     if (!trick) return;
     const wing = [];
     for (const entity of st.entityList || []) {
-      if (cohortBody(entity) && entity.data && entity.data.swarmBossWing === trick.id) wing.push(entity);
+      if (cohortBody(entity) && entity.data.swarmBossWing === trick.id
+        && entity.data.swarmBossWingWave === this._wave) wing.push(entity);
     }
     // Entity-list order is the deterministic order; a stable id sort makes two runs equal even
     // if the culling pass rebuilds the list.
     wing.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    for (const entity of wing) {
+      const data = entity.data;
+      if (!Number.isInteger(data.swarmBossWingSlot)) data.swarmBossWingSlot = this._wingNextSlot;
+      this._wingNextSlot = Math.max(this._wingNextSlot, data.swarmBossWingSlot + 1);
+    }
     this._wing = wing;
   },
 
@@ -369,6 +381,15 @@ export const swarmBossTricks = {
 
   _stepFormation(st) {
     if (!this._trick) return;
+    if (this._wingPassEnd) {
+      const now = tickOf(st);
+      if (now >= this._wingPassEnd || this._wing.length < 2) this._endWingPass();
+      else if (!this._wingVolleyStarted && this._wing.some(e =>
+        e.data?.intent?.fire && now >= e.data.swarmWingPass?.opensAt)) {
+        this._wingVolleyStarted = true;
+        this._wingPassEnd = now + CORSAIR_WING_VOLLEY_TICKS;
+      }
+    }
     if (this._wingBroken && tickOf(st) >= this._wingBrokenUntil) this._reformWing();
     // A tie can complete without a fresh tether:latched receipt (a Coupler, a second latch on
     // the same tick). The scan is cheap at five bodies.
@@ -396,6 +417,7 @@ export const swarmBossTricks = {
 
   _breakWing(reason) {
     if (this._wingBroken) return false;
+    this._endWingPass();
     const st = this.state;
     this._wingBroken = true;
     this._wingBrokenUntil = tickOf(st) + CORSAIR_WING_BREAK_TICKS;
@@ -442,11 +464,41 @@ export const swarmBossTricks = {
       entity.data.ai.formationBound = 90;
       entity.data.swarmBossWingBroken = false;
     }
+    this._lineUpWing(st);
     this._emit('swarmBoss:formationReformed', {
       bossId: this._trick.id, wave: this._wave,
       memberIds: this._wing.filter((e) => e && e.alive !== false).map((e) => e.id),
       tick: tickOf(st),
     });
+  },
+
+  _endWingPass() {
+    if (!this._wingPassEnd) return;
+    for (const member of this._wing) if (member.data) delete member.data.swarmWingPass;
+    this._wingPassEnd = 0;
+    this._wingVolleyStarted = false;
+  },
+
+  _lineUpWing(st) {
+    const pilot = entityAt(st, st.playerId);
+    const survivors = this._wing.filter(e => e.alive !== false && e.pos);
+    if (!pilot?.pos || survivors.length < 2) return;
+    let x = 0, z = 0;
+    for (const member of survivors) { x += member.pos.x; z += member.pos.z; }
+    x /= survivors.length;
+    z /= survivors.length;
+    // Freeze the line perpendicular to the pilot's bearing. Never re-index a dead
+    // member's neighbours or follow a pilot who dives through the hole.
+    const angle = Math.atan2(pilot.pos.z - z, pilot.pos.x - x);
+    const rightX = -Math.sin(angle), rightZ = Math.cos(angle);
+    const now = tickOf(st);
+    this._wingPassEnd = now + CORSAIR_WING_REFORM_TICKS;
+    for (const member of survivors) {
+      const offset = (member.data.swarmBossWingSlot - 2) * CORSAIR_WING_SPACING_WU;
+      member.data.swarmWingPass = { x: x + offset * rightX, z: z + offset * rightZ,
+        angle, rightX, rightZ, opensAt: now + CORSAIR_WING_LINEUP_TICKS, expiresAt: this._wingPassEnd };
+    }
+    if (survivors.length < 5) this._say('Slip into the gap. Rake either side.');
   },
 
   _onTetherLatched(payload) {
@@ -759,7 +811,10 @@ export const swarmBossTricks = {
       if (!this._wing.some((entity) => entity && entity.id === id)) return;
       const body = this.state && this.state.entities && typeof this.state.entities.get === 'function'
         ? this.state.entities.get(id) : null;
-      if (body) this._spawnWingChunks(body);
+      if (body) {
+        if (body.data) delete body.data.swarmWingPass;
+        this._spawnWingChunks(body);
+      }
       this._collectWing(this.state);
     }
   },

@@ -1,4 +1,5 @@
 import { ObjectiveKind, ContactKind, clamp, wrapAngle } from '../ai/contracts.js';
+import { CORSAIR_WING_SLOT_TOLERANCE } from '../data/swarmBossTricks.js';
 import { targetIdentityGeneration } from '../ai/perception.js';
 import { canFireByDoctrine } from '../ai/doctrine.js';
 import { authorizeAIEngagement, isHostileForAI } from '../ai/engagementAuthority.js';
@@ -53,6 +54,15 @@ export function applyAIFiringIntent(decision, state) {
   const objective = decision.directive && decision.directive.objective;
   const combatDoctrine = decision.combatDoctrine || null;
   const combat = data.combat || (data.combat = {});
+  const pass = data.swarmWingPass;
+  const wing = pass && state.tick < pass.expiresAt ? pass : null;
+  if (wing && (state.tick < wing.opensAt
+    || Math.abs((e.pos.x - wing.x) * wing.rightX + (e.pos.z - wing.z) * wing.rightZ) > CORSAIR_WING_SLOT_TOLERANCE)) {
+    // Never shoot across the open slot while joining the line.
+    clearFire(intent, 'corsair_lineup');
+    intent.aimAngle = wing.angle;
+    return;
+  }
   // A doctrine may commit to a firing corridor (ranged disengager cue/window): the corridor's
   // anchor is the true firing lead the first tick the corridor is observed, so a steady target
   // keeps taking honest leads while a dodge can only pull the line ±capRad off it.
@@ -103,7 +113,7 @@ export function applyAIFiringIntent(decision, state) {
       const commitTarget = state.entities.get(targetId);
       if (commitTarget && commitTarget.alive !== false) {
         committedCorridorAim(e, combat, aimCommit, commitTarget, data.weapons, runCorridor);
-        intent.aimAngle = aimCommit.bearing;
+        intent.aimAngle = wing ? wing.angle : aimCommit.bearing;
       } else {
         combat.aimCommit = null;
       }
@@ -180,8 +190,8 @@ export function applyAIFiringIntent(decision, state) {
   let aimAngle = leadAngleFor(e, target, data.weapons);
   combat.targetId = targetId;
   combat.pdScreen = pdActor;
-  if (aimCommit) {
-    aimAngle = committedCorridorAim(e, combat, aimCommit, target, data.weapons, runCorridor);
+  if (wing || aimCommit) {
+    aimAngle = wing ? wing.angle : committedCorridorAim(e, combat, aimCommit, target, data.weapons, runCorridor);
     // A corridor only counts if a mount that follows the aim can bear it: fixed guns and beams
     // release along `rot + facing ± gimbalArc`, so a bearing outside every cone would fly the
     // clamped edge — a line the commitment never vetted. Hold and keep aiming the corridor; the
@@ -240,7 +250,7 @@ export function applyAIFiringIntent(decision, state) {
   // or a same-team hull, so a bank can never route around the refusal above — it only replaces
   // a geometrically dead lane.
   let bankAim = null;
-  if (bank) {
+  if (bank && !wing) {
     // A bank bearing only counts if a mount that follows the aim can actually bear it: fixed
     // guns and continuous beams release along `rot + facing ± gimbalArc`, so a bearing outside
     // the cone would fly the clamped edge — a corridor the cascade replay never vetted. Turrets

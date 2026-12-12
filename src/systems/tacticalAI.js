@@ -20,6 +20,7 @@ import { foundryCapitalSeat, foundryGateHold, foundryPressApproachPoint } from '
 import { shapeLevelTransitRequest } from '../ai/levelTransit.js';
 import { kilnbackDecision } from '../ai/kilnback.js';
 import { palletJackDecision } from '../ai/palletJack.js';
+import { corsairWingCue, corsairWingDecision } from '../ai/corsairWing.js';
 import {
   ManeuverKind,
   NORMALIZED_THRUSTER_REQUEST_FLAG,
@@ -540,7 +541,7 @@ export function createTacticalAISystem({
       ports,
       config: runtimeConfig,
       shapeBehavior: (behavior, entityId) => shapeIntroDartApproach(
-        palletJackDecision(behavior, state, entityId), state, entityId,
+        corsairWingDecision(palletJackDecision(behavior, state, entityId), state, entityId), state, entityId,
       ),
     });
     bindHullResolver(stack);
@@ -983,7 +984,7 @@ export function createTacticalAISystem({
           applyEliteChargeTell(entity, intentDecision, state, tick, ctxRef && ctxRef.bus);
           continue;
         }
-        const doctrine = decision && decision.combatDoctrine;
+        const doctrine = corsairWingCue(decision && decision.combatDoctrine, entity, tick);
         announcePressureBreak(ctxRef, entity, doctrine, pressureBreakAnnounced, tick);
         const priorLane = entity && committedLaneCues.get(entity);
         const aim = doctrine?.aimCommit;
