@@ -128,7 +128,7 @@ import { scoreNoteHz, PHASE_QUANTIZE_BARS } from './scoreDirector.js';
 import { stuntBankTier, stuntGridTime, stuntLinkRate, stuntScoreBpm } from './stuntScore.js';
 import { cachedBarkBuffer, requestBarkBufferWithin, barkPlaybackRate } from './barkPcmCache.js';
 import { applyOutputMix, heatScoreLift, stationIdentNotes } from './outputMix.js';
-import { createThreatEar } from './threatEar.js';
+import { createThreatEar, lockingGunBearing, resolveLockingGunCue } from './threatEar.js';
 import { bindTrailerScore } from './trailerScore.js';
 import { bindIronKrakenAudio } from './ironKrakenAudio.js';
 import { noteToHz, AUTHORED_STEM_SAMPLES } from './themeCompose.js';
@@ -5703,6 +5703,28 @@ export const audio = {
       return;
     }
     const forgedRate = forgedVoiceRateScale(this.state, p.weaponId, p.ownerId);
+    // Preserve a quiet bearing for a locked shooter beyond ordinary hearing.
+    const cueOrigin = (p.origin && Number.isFinite(p.origin.x) && Number.isFinite(p.origin.z))
+      ? p.origin
+      : (owner && owner.pos) || null;
+    const listener = owner && p.ownerId !== this.state.playerId
+      ? this.state.entities?.get?.(this.state.playerId) : null;
+    const bearing = listener && lockingGunBearing(listener, owner, cueOrigin, D_FAR);
+    if (bearing) {
+      const cue = resolveLockingGunCue({ bearing, recipeId: signature.recipeId });
+      if (cue) {
+        this.play(cue.recipeId, {
+          position: cueOrigin,
+          gain: signature.gain * cue.gainScale,
+          rate: Number.isFinite(signature.rate) ? signature.rate * forgedRate : forgedRate,
+          detune: signature.detune,
+          pan: cue.pan,
+          entity: owner,
+          noDistanceCull: true,
+        });
+      }
+      return;
+    }
     this.play(signature.recipeId, {
       position: p.origin,
       gain: signature.gain,

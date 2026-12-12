@@ -1,6 +1,56 @@
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 
 export const THREAT_EAR_CAP = 6;
+/** Lock-hum envelope: a hunter locking you is heard (hum, then gun) out to this range. */
+export const THREAT_EAR_RANGE_WU = 1600;
+/** A locking shooter's routed shot sits at this share of its recipe gain, before distance falloff — under your own gun. */
+export const LOCKING_GUN_GAIN = 0.45;
+/** The generic discharge recipe an uncatalogued weapon falls back to; a locking shot on it is dropped, hum only. */
+export const LOCKING_GUN_UNKNOWN_RECIPE = 'sfx_wpn_unclassified';
+
+function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+/**
+ * Ship-local bearing of a hostile locking you, but only in the band the ordinary
+ * positional mix has already culled: beyond `hearingFarWu`, inside the lock-hum
+ * envelope. Inside hearing the normal gun voice owns the shot; beyond the
+ * envelope there is no lock hum to keep. Pure; `origin` is a world {x,z}.
+ */
+export function lockingGunBearing(player, owner, origin, hearingFarWu) {
+  if (!player || !owner || !origin || player.alive === false || owner.alive === false) return null;
+  if (!player.pos) return null;
+  if (owner.id === player.id) return null;
+  if (player.team != null && owner.team != null && owner.team === player.team) return null;
+  const combat = owner.data?.combat;
+  if (combat?.targetId !== player.id && combat?.lockTarget !== player.id) return null;
+  const bearing = threatEarBearing(player, { pos: origin });
+  const far = Number(hearingFarWu);
+  if (!Number.isFinite(bearing.distance) || !(bearing.distance > far) || bearing.distance > THREAT_EAR_RANGE_WU) return null;
+  return {
+    ...bearing,
+    pan: bearing.distance > 0 ? Math.max(-1, Math.min(1, bearing.right / bearing.distance)) : 0,
+  };
+}
+
+/**
+ * The routed shot for a locking gun beyond ordinary hearing: its own recipe at
+ * its ship-local bearing, quieter than your own gun and falling off with range.
+ * Unknown weapons resolve to null — the shot is dropped and only the lock hum
+ * (threatEar voices, released when the lock ends) remains.
+ */
+export function resolveLockingGunCue(input = {}) {
+  const { player, owner, origin, recipeId, hearingFarWu } = input;
+  const id = String(recipeId || '');
+  if (!id || id === LOCKING_GUN_UNKNOWN_RECIPE) return null;
+  const bearing = input.bearing || lockingGunBearing(player, owner, origin, hearingFarWu);
+  if (!bearing) return null;
+  return {
+    recipeId: id,
+    pan: bearing.pan,
+    distance: bearing.distance,
+    gainScale: LOCKING_GUN_GAIN * clamp01(1 - bearing.distance / (THREAT_EAR_RANGE_WU + 200)),
+  };
+}
 export function threatEarBearing(player, entity) {
   const dx = entity.pos.x - player.pos.x, dz = entity.pos.z - player.pos.z;
   const rot = Number(player.rot) || 0;
@@ -19,12 +69,12 @@ export function createThreatEar(ctx, destination) {
       const chosen = [];
       if (enabled && player && player.alive !== false && player.pos) {
         const fallback = state.entityIndex?.ships || state.entityList || [];
-        for (const e of queryNearbyEntities(state, player.pos, 1600, scratch, fallback)) {
+        for (const e of queryNearbyEntities(state, player.pos, THREAT_EAR_RANGE_WU, scratch, fallback)) {
           if (!e?.alive || e.type !== 'ship' || e.id === player.id || e.team === player.team || !e.pos) continue;
           const combat = e.data?.combat;
           if (combat?.targetId !== player.id && combat?.lockTarget !== player.id) continue;
           const bearing = threatEarBearing(player, e);
-          if (bearing.distance <= 1600) chosen.push({ e, bearing });
+          if (bearing.distance <= THREAT_EAR_RANGE_WU) chosen.push({ e, bearing });
         }
         chosen.sort((a, b) => a.bearing.distance - b.bearing.distance || String(a.e.id).localeCompare(String(b.e.id)));
         chosen.length = Math.min(THREAT_EAR_CAP, chosen.length);
