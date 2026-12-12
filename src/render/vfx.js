@@ -3300,7 +3300,8 @@ export const vfx = {
     // card family's colour for 250 ms (hullHitFlash machinery, no screen flash).
     add('swarm:rankUp', (p) => {
       if (!p || p.entityId == null) return;
-      noteRankUpFlash(p.entityId, Number(this.state && worldNowFor(this.state)) || 0, p.family);
+      noteRankUpFlash(p.entityId, Number(this.state && worldNowFor(this.state)) || 0, p.family,
+        this.state?.entities?.get(p.entityId)?.occupantGeneration);
     });
     // Aerospace locomotion receipts, emitted render-side by shipMicroMotion (never sim).
     add('ship:rcsPulse', (p) => this._onShipRcsPulse(p));
@@ -4548,7 +4549,7 @@ export const vfx = {
       // fades with body size (radius past ~40 WU), so heavies and big plates only warm.
       const radius = Number(tgt.radius) || 0;
       const sizeScale = radius > 40 ? Math.max(0.25, 40 / radius) : 1;
-      hullHitFlashBook.noteHit(tgt.id, Number(this.state && worldNowFor(this.state)) || 0, share * sizeScale);
+      hullHitFlashBook.noteHit(tgt.id, Number(this.state && worldNowFor(this.state)) || 0, share * sizeScale, tgt.occupantGeneration);
     }
     const fid = (tgt && tgt.factionId) || p.factionId || null;
     const impactProfile = resolveImpactPresentationProfile(p && p.weaponId, p);
@@ -11641,7 +11642,7 @@ export const vfx = {
     // 1. HIT-FEEL-1 hull flash: warm metallic glint (even on collision/throw tumbles).
     const flashStrength = Math.min(1, 0.55 + u * 0.4);
     const sizeScale = r > 40 ? Math.max(0.25, 40 / r) : 1;
-    hullHitFlashBook.noteHit(tgt.id, now, flashStrength * sizeScale);
+    hullHitFlashBook.noteHit(tgt.id, now, flashStrength * sizeScale, tgt.occupantGeneration);
     // 2. Directional hit spark burst off the struck flank (-dirX, -dirZ).
     let dx = Number(p.dirX);
     let dz = Number(p.dirZ);

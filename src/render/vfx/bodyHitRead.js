@@ -99,26 +99,23 @@ export function hitFlashLevel(ageS, strength = 1, reducedFlash = false) {
 }
 
 /**
- * Fixed-capacity flash timers keyed by entity id. Two parallel typed arrays; noteHit overwrites
- * the oldest slot when full, so the hot path never allocates and never grows.
+ * Fixed-capacity flash timers. Index on hit so each displayed hull can read
+ * its own life without scanning the entire impact ring every frame.
  */
 export function createHitFlashBook(capacity = 64) {
   const ids = new Array(capacity).fill(null);
+  const generations = new Array(capacity);
+  const slots = new Map();
   const born = new Float64Array(capacity).fill(-1e9);
   const power = new Float32Array(capacity);
   const seen = new Uint8Array(capacity);
   let cursor = 0;
-  let used = 0;
-  function find(id) {
-    for (let i = 0; i < capacity; i += 1) if (ids[i] === id) return i;
-    return -1;
-  }
   return {
     capacity,
-    noteHit(id, now, strength = 1) {
+    noteHit(id, now, strength = 1, generation = null) {
       if (id == null) return;
-      let slot = find(id);
-      if (slot < 0) {
+      let slot = slots.get(id);
+      if (slot === undefined) {
         // Prefer a dead slot, else the oldest.
         let oldest = 0;
         for (let i = 0; i < capacity; i += 1) {
@@ -127,27 +124,30 @@ export function createHitFlashBook(capacity = 64) {
         }
         slot = oldest;
         cursor = slot;
-        if (ids[slot] == null) used += 1;
+        if (ids[slot] != null) slots.delete(ids[slot]);
         ids[slot] = id;
+        slots.set(id, slot);
       }
+      generations[slot] = generation;
       born[slot] = now;
       power[slot] = strength;
       seen[slot] = 0;
     },
-    level(id, now, reducedFlash = false) {
-      const slot = find(id);
-      if (slot < 0) return 0;
+    level(id, now, reducedFlash = false, generation = null) {
+      const slot = slots.get(id);
+      if (slot === undefined || (generation != null && generations[slot] != null && generations[slot] !== generation)) return 0;
       const age = now - born[slot];
+      if (age < 0) { ids[slot] = null; slots.delete(id); return 0; }
       let out = hitFlashLevel(age, power[slot], reducedFlash);
       // A slow frame must still show the flash once: the first read after a hit never returns 0.
       if (out === 0 && seen[slot] === 0) out = hitFlashLevel(IMPACT_CHAIN.contactS, power[slot], reducedFlash);
       if (out > 0) seen[slot] = 1;
-      if (out === 0 && age > HIT_FLASH_REDUCED_S + 0.05) { ids[slot] = null; used -= 1; }
+      if (out === 0 && age > HIT_FLASH_REDUCED_S + 0.05) { ids[slot] = null; slots.delete(id); }
       return out;
     },
-    clear() { ids.fill(null); born.fill(-1e9); cursor = 0; used = 0; },
+    clear() { ids.fill(null); born.fill(-1e9); cursor = 0; slots.clear(); },
     /** Slots currently holding an entity; 0 lets a caller skip its whole pass. */
-    get occupied() { return used; },
+    get occupied() { return slots.size; },
     get lastSlot() { return cursor; },
     live(now) {
       let n = 0;

@@ -32,7 +32,6 @@
 // diffuse alpha instead. Only chunk-based materials (Standard / Physical / Phong / Lambert) are
 // patched; a hand-written ShaderMaterial keeps its own program and ignores the attributes.
 import * as THREE from 'three';
-import { HULL_FLASH_INTENSITY } from '../hullHitFlash.js';
 
 export const INSTANCE_PARAMS_ATTRIBUTE = 'aInstParams';
 export const INSTANCE_PARAMS2_ATTRIBUTE = 'aInstParams2';
@@ -41,9 +40,9 @@ export const INSTANCE_PARAMS2_STRIDE = 4;
 /** Every per-instance attribute the layer itself owns on a key's wrapper geometry. */
 export const INSTANCE_OWNED_ATTRIBUTES = Object.freeze([INSTANCE_PARAMS_ATTRIBUTE, INSTANCE_PARAMS2_ATTRIBUTE]);
 export const INSTANCE_APPEARANCE_KEY = 'sfInstanceAppearance';
-/** The warm brighten of hullHitFlash (FLASH_R/G/B there), in linear working space. */
+/** Shared by the authored hull and the rock batch. Keep warm metal readable under bloom. */
 export const INSTANCE_FLASH_COLOR = Object.freeze([1.0, 0.82, 0.55]);
-export const INSTANCE_FLASH_INTENSITY = HULL_FLASH_INTENSITY;
+export const INSTANCE_FLASH_INTENSITY = 0.7;
 
 const DEFAULT_GLOW = Object.freeze([1.0, 0.42, 0.12]);
 

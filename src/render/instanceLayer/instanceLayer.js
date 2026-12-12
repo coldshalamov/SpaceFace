@@ -54,7 +54,7 @@ import {
   INSTANCE_PARAMS_ATTRIBUTE, INSTANCE_PARAMS_STRIDE, INSTANCE_PARAMS2_ATTRIBUTE, INSTANCE_PARAMS2_STRIDE,
   installInstanceAppearance,
 } from './instanceAppearance.js';
-import { installPlowRimMaterial, getPlowRimRevision } from '../forceLanguage/plowRim.js';
+import { installPlowRimMaterial, getPlowRimRevision, markPlowRim, setRockHitFlash } from '../forceLanguage/plowRim.js';
 import { stampOpeningSubmissionPackage } from '../openingSubmissionPlan.js';
 import { dedupWarn } from '../../core/warnDedup.js';
 import { composePoseOffset } from './poseOffsets.js';
@@ -871,7 +871,7 @@ function adoptPoolLeaf(pool, entity, ownerRoot, leaf, detail) {
   // whose first live registration beat its ambient admission, otherwise bills every later
   // adoptee the remaining ambient FIFO wait (the rescue-rock cold-bucket blink).
   const hadRecords = bucket.records.length > 0;
-  const record = { entityId: entity.id, ownerRoot, leaf, detail: detail === true };
+  const record = { entityId: entity.id, generation: entity.occupantGeneration, ownerRoot, leaf, detail: detail === true };
   bucket.records.push(record);
   const bucketMesh = bucket.mesh;
   if (hadRecords && bucketMesh && bucketMesh.userData
@@ -907,6 +907,14 @@ function adoptPoolLeaf(pool, entity, ownerRoot, leaf, detail) {
 export function registerAsteroidBaseLeaf(pool, entity, ownerRoot) {
   if (!pool || pool.disposed || !entity || !ownerRoot || entity.type !== 'asteroid') return false;
   const leaf = ownerRoot.userData && ownerRoot.userData.asteroidInstanceBody;
+  const old = pool.byEntity.get(entity.id)?.record;
+  if (old && (old.ownerRoot !== ownerRoot || old.generation !== entity.occupantGeneration || old.leaf !== leaf)) {
+    releaseAsteroidInstancesForEntity(pool, entity.id, old.ownerRoot);
+    if (old.ownerRoot === ownerRoot && old.generation !== entity.occupantGeneration) {
+      setRockHitFlash(ownerRoot, 0);
+      if (ownerRoot.userData.powerPlowRim) markPlowRim(ownerRoot, 0);
+    }
+  }
   const info = leaf && leaf.userData;
   if (!leaf || !info) return false;
 
@@ -949,10 +957,15 @@ function releasePoolRecord(pool, bucket, record) {
     const last = bridge.instanceRecords.length - 1;
     if (slot < last) {
       bridge.instanceRecords[slot] = bridge.instanceRecords[last];
-      const matrices = bridge.mesh.instanceMatrix.array;
-      matrices.copyWithin(slot * 16, last * 16, (last + 1) * 16);
-      if (bridge.owner) markDynamicBufferItems(bridge.owner, 0, slot);
-      else bridge.mesh.instanceMatrix.needsUpdate = true;
+      // The growth bridge is still drawn. Move the same owner's pose AND
+      // appearance together when its predecessor releases a slot.
+      for (let i = 0; i < 2; i++) {
+        const attribute = i ? bridge.mesh.instanceColor : bridge.mesh.instanceMatrix;
+        const stride = attribute.itemSize;
+        attribute.array.copyWithin(slot * stride, last * stride, (last + 1) * stride);
+        if (bridge.owner) markDynamicBufferItems(bridge.owner, i, slot);
+        else attribute.needsUpdate = true;
+      }
     }
     bridge.instanceRecords.pop();
     if (bridge.owner) commitDynamicBufferOwner(bridge.owner, last);
@@ -1538,9 +1551,11 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
     if (rimColors) {
       const strength = Number(root.userData.powerPlowRim) || 0;
       const red = Math.fround(1 + strength);
-      if (rimColors.getX(submitted) !== red) {
+      const flash = root.userData.rockHitFlash;
+      const green = flash > 0 ? Math.fround(-1 - flash) : 1;
+      if (rimColors.getX(submitted) !== red || rimColors.getY(submitted) !== green) {
         markDynamicBufferItems(dynamicBufferOwner, 1, submitted);
-        rimColors.setXYZ(submitted, red, 1, 1); rimDirty = true;
+        rimColors.setXYZ(submitted, red, green, 1); rimDirty = true;
       }
     }
     bucket.entityIds[submitted] = record.entityId;

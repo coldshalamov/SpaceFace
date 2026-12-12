@@ -18,18 +18,14 @@
 // swarmJuice); the VFX owner notes it here (`noteRankUpFlash`); this pass paints it.
 import { createHitFlashBook } from './vfx/bodyHitRead.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
+import { INSTANCE_FLASH_COLOR, INSTANCE_FLASH_INTENSITY as HULL_FLASH_INTENSITY,
+  isInstanceFlashable } from './instanceLayer/instanceAppearance.js';
+import { setRockHitFlash } from './forceLanguage/plowRim.js';
 
 /** One book for the renderer's lifetime; vfx.js feeds it, the renderer pass reads it. */
 export const hullHitFlashBook = createHitFlashBook(64);
 
-// Warm brighten: a struck plate reads as light on metal, not as a tint. Owner, 2026-11-30: at 2.4
-// the whole body went flat white through bloom and its texture vanished ("janky ... monochrome
-// white"). The surface must stay readable under the flash; the heat of the hit belongs at the
-// impact point (sparks, glow), so the body itself only warms.
-const FLASH_R = 1.0;
-const FLASH_G = 0.82;
-const FLASH_B = 0.55;
-export const HULL_FLASH_INTENSITY = 0.7;
+export { HULL_FLASH_INTENSITY };
 
 const records = new WeakMap();
 
@@ -48,18 +44,18 @@ const RANK_UP_REDUCED_SCALE = 0.35;
 const rankFlares = new Map();
 
 /** Note a rank-up flare for an entity: family colour, 250 ms. Returns false without an id. */
-export function noteRankUpFlash(entityId, now, family = null) {
+export function noteRankUpFlash(entityId, now, family = null, generation = null) {
   if (entityId == null || !Number.isFinite(now)) return false;
   const rgb = RANK_UP_FAMILY_COLOURS[family] || null;
-  rankFlares.set(entityId, { born: now, rgb, family: rgb ? family : null });
+  rankFlares.set(entityId, { born: now, rgb, family: rgb ? family : null, generation });
   return true;
 }
 
 /** Live rank flare for an entity at `now`: `{ level, rgb, family }`, or null when idle/expired. */
-export function rankUpFlareState(entityId, now, reducedFlash = false) {
+export function rankUpFlareState(entityId, now, reducedFlash = false, generation = null) {
   if (entityId == null) return null;
   const flare = rankFlares.get(entityId);
-  if (!flare) return null;
+  if (!flare || (generation != null && flare.generation != null && flare.generation !== generation)) return null;
   const age = now - flare.born;
   if (!(age >= 0) || age >= RANK_UP_FLARE_S) {
     // Expired — or stamped in a previous run's clock (ids restart with a run): never let a
@@ -69,14 +65,7 @@ export function rankUpFlareState(entityId, now, reducedFlash = false) {
   }
   let level = 1 - age / RANK_UP_FLARE_S;
   if (reducedFlash) level *= RANK_UP_REDUCED_SCALE;
-  return { level, rgb: flare.rgb || [FLASH_R, FLASH_G, FLASH_B], family: flare.family };
-}
-
-function isFlashable(mat) {
-  return !!(mat && mat.emissive && mat.emissive.isColor
-    && !mat.transparent && mat.blending === 1 /* THREE.NormalBlending */
-    && Number.isFinite(mat.emissiveIntensity)
-    && !(mat.userData && (mat.userData.sfNoHitFlash || mat.userData.shieldShell || mat.userData.sfHitFlashClone)));
+  return { level, rgb: flare.rgb || INSTANCE_FLASH_COLOR, family: flare.family };
 }
 
 // Scratch for buildRecord. It runs on every flash start (swapIn), so it must not allocate: the
@@ -89,7 +78,7 @@ let _buildRec = null;
 function collectFlashMesh(node) {
   if (!node.isMesh || node.isInstancedMesh || node.isSkinnedMesh) return;
   const mat = node.material;
-  if (Array.isArray(mat) || !isFlashable(mat)) return;
+  if (Array.isArray(mat) || !isInstanceFlashable(mat) || node.userData?.asteroidInstanceAdopted) return;
   // Parts that already animate their own glow (lamps, plumes, blinkers) keep it.
   if (node.userData && (node.userData.blink || node.userData.plume)) return;
   const rec = _buildRec;
@@ -157,9 +146,7 @@ function swapOut(rec) {
 
 function paint(rec, level, rgb = null) {
   const flash = level * HULL_FLASH_INTENSITY;
-  const r = rgb ? rgb[0] : FLASH_R;
-  const g = rgb ? rgb[1] : FLASH_G;
-  const b = rgb ? rgb[2] : FLASH_B;
+  const [r, g, b] = rgb || INSTANCE_FLASH_COLOR;
   for (let i = 0; i < rec.clones.length; i += 1) {
     const clone = rec.clones[i];
     if (!clone || rec.meshes[i].material !== clone) continue;
@@ -184,9 +171,15 @@ export function syncHullHitFlash(entityId, group, now, reducedFlash = false, boo
   if (!group || entityId == null) return 0;
   // The rank-up flare rides the same pass: while it lives, the brighter of the two levels
   // paints in the flare's family colour; otherwise the warm combat colour stands.
-  const rank = rankUpFlareState(entityId, now, reducedFlash);
-  const level = Math.max(book.level(entityId, now, reducedFlash), rank ? rank.level : 0);
+  const generation = group.userData?.presentationOccupantGeneration;
+  const rank = rankUpFlareState(entityId, now, reducedFlash, generation);
+  const level = Math.max(book.level(entityId, now, reducedFlash, generation), rank ? rank.level : 0);
   let rec = records.get(group);
+  if (group.userData?.asteroidInstanceBody?.userData?.asteroidInstanceAdopted) {
+    if (rec?.active) swapOut(rec);
+    setRockHitFlash(group, level);
+    return level;
+  }
   if (level <= 0) {
     if (rec && rec.active) swapOut(rec);
     return 0;

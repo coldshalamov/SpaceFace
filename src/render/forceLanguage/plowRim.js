@@ -1,15 +1,23 @@
 import * as THREE from 'three';
 import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
+import { INSTANCE_FLASH_COLOR, INSTANCE_FLASH_INTENSITY } from '../instanceLayer/instanceAppearance.js';
 
 export const PLOW_RIM_COLOR = '#ffb35c';
 export const PLOW_RIM_STRENGTH = 0.3;
 export const PLOW_RIM_GAIN = 8.0;
 export const PLOW_RIM_POWER = 1.55;
-export const PLOW_RIM_PROGRAM = 'spaceface-plow-rim-v1';
+export const PLOW_RIM_PROGRAM = 'spaceface-plow-rim-v2';
 const rimColor = new THREE.Color(PLOW_RIM_COLOR);
 export const PLOW_RIM_COLOR_UNIFORM = { value: rimColor };
 let plowRimRevision = 0;
 export function getPlowRimRevision() { return plowRimRevision; }
+// Share the rock batch's change stamp and color buffer. No extra material,
+// attribute, timer or second draw per hit.
+export function setRockHitFlash(root, level) {
+  if ((root.userData.rockHitFlash || 0) === level) return;
+  root.userData.rockHitFlash = level;
+  plowRimRevision++;
+}
 const retainedDrawHandbacks = new WeakMap();
 
 export function bindPlowRimDrawHandback(mesh, handback) {
@@ -39,18 +47,25 @@ export function installPlowRimMaterial(material) {
     priorCompile?.call(this, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float sfPlowRim;\nvarying float vPlowRim;')
+      .replace('#include <common>', '#include <common>\nuniform float sfPlowRim;\nvarying float vPlowRim;\nvarying float vRockFlash;')
       .replace('#include <color_vertex>', `#include <color_vertex>
         vPlowRim = sfPlowRim;
+        vRockFlash = 0.0;
         #ifdef USE_INSTANCING_COLOR
           if (instanceColor.r > 1.001) {
             vPlowRim = instanceColor.r - 1.0;
             vColor.r /= instanceColor.r;
           }
+          if (instanceColor.g < 0.0) {
+            vRockFlash = -instanceColor.g - 1.0;
+            vColor.g /= instanceColor.g;
+          }
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 sfPlowRimColor;\nvarying float vPlowRim;')
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      .replace('#include <common>', '#include <common>\nuniform vec3 sfPlowRimColor;\nvarying float vPlowRim;\nvarying float vRockFlash;')
+      .replace('#include <emissivemap_fragment>', `
+        totalEmissiveRadiance += vec3(${INSTANCE_FLASH_COLOR.map(n => n.toFixed(2)).join(', ')}) * (${INSTANCE_FLASH_INTENSITY} * vRockFlash);
+        #include <emissivemap_fragment>
         if (vPlowRim > 0.001) {
           float sfPlowGrazing = clamp(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
           totalEmissiveRadiance += sfPlowRimColor * (vPlowRim * ${PLOW_RIM_GAIN.toFixed(1)}) * pow(sfPlowGrazing, ${PLOW_RIM_POWER.toFixed(2)});

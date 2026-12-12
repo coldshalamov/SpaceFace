@@ -110,6 +110,8 @@ function ionizedArcGeometry() {
 }
 
 function visibleTo(object,boundary){
+  // The rock batch parks the source mesh but keeps its posed matrix current.
+  if(object.userData?.asteroidInstanceAdopted && object.userData.poolLeafVisible!==false)object=object.parent;
   for(let node=object;node;node=node.parent){if(!node.visible)return false;if(node===boundary)return true;}
   return false;
 }
@@ -198,10 +200,10 @@ export class StatusMatterVfx {
     // Admission already selected these bodies. Replacing the oldest retained residue
     // preserves the existing hard cap when a newly nearby victim takes its place.
     if(!slot){slot=oldest;this.stats.dropped++;}
-    if(!slot.alive||slot.entity!==body||slot.statusId!==statusId||slot.stopped>=0){
+    if(!slot.alive||slot.entity!==body||slot.generation!==body.occupantGeneration||slot.statusId!==statusId||slot.stopped>=0){
       clearDetails(slot);
       if(!slot.alive)this.live++;
-      slot.alive=true;slot.id=body.id;slot.entity=body;slot.statusId=statusId;slot.kind=kind;
+      slot.alive=true;slot.id=body.id;slot.entity=body;slot.generation=body.occupantGeneration;slot.statusId=statusId;slot.kind=kind;
       slot.recipe=RECIPES[kind];slot.seed=seedOf(body.id,statusId);slot.born=now;
       slot.stopped=-1;slot.particlePulse=-1;
     }
@@ -248,7 +250,7 @@ export class StatusMatterVfx {
   }
   _pose(s,state){
     const body=s.entity,alpha=finite(state.render?.interpolationAlpha,1);
-    presentedAnchorXZ(body,alpha,this.pose);s.x=this.pose.x;s.z=this.pose.z;s.angle=presentedAnchorRot(body,alpha);
+    presentedAnchorXZ(body,alpha,this.pose,-1,state);s.x=this.pose.x;s.z=this.pose.z;s.angle=presentedAnchorRot(body,alpha,-1,state);
     const radius=Math.max(.25,finite(body.radius,6)),data=body.data;
     const root=state.render?.meshes?.get?.(body.id)||body.view?.root||body.mesh,hull=root?.userData?.hull;
     const bounds=hull?.userData?.visualBounds||root?.userData?.visualBounds,size=bounds?.size;
@@ -270,7 +272,7 @@ export class StatusMatterVfx {
   }
   _source(s,state,now){
     const body=getEntity(state,s.id);
-    if(body!==s.entity||body?.alive===false||!valid(body?.pos))return false;
+    if(body!==s.entity||body?.occupantGeneration!==s.generation||body?.alive===false||!valid(body?.pos))return false;
     // PIC-31 — the vent stays truthful to the live hull, not to a status
     // expiry: latched, alive, and still sitting below the damaged-band edge.
     // Repair above the band and death both end it here (death also clears the
@@ -533,7 +535,7 @@ export class StatusMatterVfx {
     this.batch.begin(now,reduced,flash);this.live=0;this.stats.powered=0;this.detailLive=0;
     for(const s of this.slots){
       if(!s.alive)continue;
-      const body=getEntity(state,s.id),same=body===s.entity&&body?.alive!==false&&valid(body?.pos);
+      const body=getEntity(state,s.id),same=body===s.entity&&body?.occupantGeneration===s.generation&&body?.alive!==false&&valid(body?.pos);
       if(s.stopped<0&&!this._source(s,state,now)){
         const expiredBy=Math.max(0,(finite(state.tick)-s.expiresTick)/60);
         s.stopped=Math.max(s.born,Math.min(now-expiredBy,s.last+(s.kind==='sink'?.19:.27)));
