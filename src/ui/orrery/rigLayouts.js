@@ -39,6 +39,14 @@ const CSS = `
 .sf-rig__strip { font:600 14px/1.35 var(--dp-face-read, system-ui); color:#adf1ee; font-variant-numeric:tabular-nums; text-wrap:balance; }
 .sf-rig .sf-rig__strip { min-height:2.7em; }
 .sf-rig__pilots { display:grid; gap:7px; }
+.sf-rig__radio { display:flex; align-items:baseline; gap:5px 18px; flex-wrap:wrap; padding-inline:4px; }
+.sf-rig__radio span { color:#c1d7db; }
+@media (min-width:1100px) and (min-height:700px) {
+ .sf-rig .sf-rig__shelf button { padding:14px 18px; font-size:clamp(17px,1.1vw,21px); }
+ .sf-rig__shelf button small, .sf-rig .sf-rig__strip, .sf-rig__radio span { font-size:clamp(14px,.95vw,18px); }
+ .sf-rig .sf-rig__faces button[data-look] { font-size:clamp(14px,.96vw,18px); gap:10px; }
+ .sf-rig .sf-rig__faces img { width:clamp(44px,4vw,76px); height:clamp(52px,4.5vw,86px); }
+}
 .sf-rig__faces { display:flex; gap:8px; padding:4px; overflow-x:auto; }
 .sf-rig .sf-rig__faces button { flex:1 0 100px; justify-content:flex-start; font-size:14px; gap:7px; padding:4px 7px 4px 4px; }
 .sf-rig__faces img { width:38px; height:44px; border-radius:2px; object-fit:cover; object-position:50% 28%; }

@@ -97,11 +97,19 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
   shelf.addEventListener('focusout', e => { if (!shelf.contains(e.relatedTarget)) preview.clear(); });
 
   const pilots = el('div', panel, 'sf-rig__pilots');
-  const caption = el('strong', pilots);
+  const radio = el('div', pilots, 'sf-rig__radio');
+  const caption = el('strong', radio);
+  const quote = el('span', radio);
+  let selected;
+  function hail(look) {
+    quote.textContent = look ? look.name + '   “' + look.quip + '”' : 'Cosmetic choice · same flight stats';
+  }
   const faces = el('div', pilots, 'sf-rig__faces');
   const portraits = [];
   function select(look) {
-    caption.textContent = (look ? look.name : 'Choose pilot') + '  /  Looks only';
+    selected = look;
+    caption.textContent = look ? 'Pilot  /  ' + look.name : 'Choose pilot';
+    hail(look);
     for (const button of portraits) button.setAttribute('aria-pressed', String(button.dataset.look === look?.id));
   }
   for (const look of SWARM_PILOT_LOOKS) {
@@ -112,9 +120,13 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
     face.decoding = 'async';
     face.src = look.portrait;
     el('span', button, '', look.name);
+    button.addEventListener('focus', () => hail(look));
+    button.addEventListener('pointerenter', () => hail(look));
     button.addEventListener('click', () => { setPilot(look.id); select(look); });
     portraits.push(button);
   }
+  faces.addEventListener('pointerleave', () => hail(selected));
+  faces.addEventListener('focusout', e => { if (!faces.contains(e.relatedTarget)) hail(selected); });
   select(rememberedSwarmPilot());
   const stops = [done, mount, ...buttons, ...portraits];
   panel.addEventListener('keydown', event => {
