@@ -6353,9 +6353,8 @@
     "seat": "lane",
     "files": [
       "scripts/engine/ai-event-gate.mjs",
-      "design/program/engine/ai-gate-baseline.json",
-      "scripts/bench-sim-fight.mjs",
-      "src/ai/core/brain.js",
+      "scripts/engine/behaviour-lock.mjs",
+      "scripts/lib/bench-rows/ai.mjs",
       "test/ai-event-gate.test.mjs"
     ],
     "dependsOn": [

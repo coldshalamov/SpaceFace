@@ -21,6 +21,9 @@
 // domEvent input tape), route (Adventure first-hour route bot), idle (scripted ops only), and
 // external kinds `sf-sim-47a` (scripts/sf-sim.mjs 47-A golden, repeat + reload@600).
 // Script ops (tick-addressed, deterministic): see OPS below.
+// Optional --ai-report=file writes Swarm totals. --ai-reference=file compares
+// a matched flight. --ai-profile=file checks an existing swarm12 bench JSON.
+import { checkAICost, compareAIEvents, createAIEvents } from './ai-event-gate.mjs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
@@ -241,6 +244,7 @@ async function runChild(spec, variant, outPath) {
 
   // Event log: wrap emit so every system's emission is seen in order. Presentation noise is skipped.
   const evByName = {};
+  const ai = createAIEvents();
   let evHash = 0x811c9dc5; let evCount = 0;
   const evDump = process.env.BL_EVLOG ? [] : null; // debugging aid: BL_EVLOG=<file> writes the full ordered event log
   const origEmit = bus.emit;
@@ -255,6 +259,7 @@ async function runChild(spec, variant, outPath) {
       evHash = strHash(evHash, `${state.tick}|${event}|${body}\n`);
       evCount++;
       evByName[event] = (evByName[event] || 0) + 1;
+      ai.observe(event, payload, state.tick);
     }
     return origEmit.apply(this, arguments);
   };
@@ -367,6 +372,7 @@ async function runChild(spec, variant, outPath) {
       cargo: state.player?.cargo?.items ? JSON.parse(JSON.stringify(state.player.cargo.items)) : null,
       sector: state.world?.currentSectorId ?? null, milestones: route ? { ...route.milestones } : undefined,
     },
+    ai: ai.finish(evByName),
     eventsByName: Object.fromEntries(Object.keys(evByName).sort().map((k) => [k, evByName[k]])),
     persistentAtReload,
     reloaded,
@@ -558,6 +564,23 @@ async function runAll(mode) {
       lines.push(`PASS ${s.id}  ${actual.checkpoints.length} checkpoints${reload ? `, reload@${s.reloadAt} persistent-set ${reload.persistentIdentical ? 'exact' : 'mismatch'}, continuation ${reload.deterministic ? 'deterministic' : 'nondeterministic'}` : ''}  ${secs}s`);
     }
   }
+  if (argv['ai-report'] || argv['ai-reference'] || argv['ai-profile']) {
+    const totals = {};
+    for (const { id } of specs) {
+      if (!/^swarm-(?:r[1-4]|r12-tape)$/.test(id)) continue;
+      const row = byKey.get(id + '/main')?.result?.ai;
+      if (row) totals[id] = row;
+    }
+    const errors = [];
+    if (argv['ai-reference']) errors.push(...compareAIEvents(readJson(argv['ai-reference']), totals));
+    if (argv['ai-profile']) errors.push(...checkAICost(readJson(argv['ai-profile'])));
+    if (argv['ai-report'] || argv['ai-reference']) {
+      if (!Object.keys(totals).length) errors.push('No AI encounters selected');
+      else if (argv['ai-report']) writeFileSync(argv['ai-report'], JSON.stringify(totals, null, 2) + '\n');
+    }
+    for (const error of errors) lines.push('FAIL AI ' + error);
+    failures += errors.length;
+  }
   for (const l of lines) console.log(l);
   const total = ((Date.now() - t0) / 1000).toFixed(0);
   console.log(`${mode.toUpperCase()} ${specs.length} replays, ${failures} ${mode === 'record' ? 'coverage gaps' : 'failures'}, ${total}s wall (${limit} parallel)`);
@@ -565,7 +588,7 @@ async function runAll(mode) {
 }
 
 function stripVolatile(actual) {
-  const { notes, ...rest } = actual;
+  const { notes, ai, ...rest } = actual;
   return { ...rest, notes };
 }
 
