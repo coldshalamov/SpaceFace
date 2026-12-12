@@ -46,7 +46,7 @@ import {
   CHECKLIST_ITEMS,
   evaluateChecklist,
 } from '../accessibilityChecklist.js';
-import { recordMotionChoice, applyTextScaleFromSettings, applyFirstLightPreset, FIRST_LIGHT_PRESET } from '../accessibility.js';
+import { recordMotionChoice, applyTextScaleFromSettings, applyFirstLightPreset, FIRST_LIGHT_PRESET, applyAccessibility, normalizeFlashIntensity, REDUCED_FLASH_INTENSITY, REDUCED_SHAKE_PERCENT } from '../accessibility.js';
 import { el, words, settle, cue, bindFocusLadder, stack } from '../kit/index.js';
 // ORRERY (design/frontend/ORRERY.md §6 Meta): the categories on a Ladder with the Hand, the sliders as
 // graduated Scales, and a live preview of what the focused row changes beside the list.
@@ -158,6 +158,7 @@ export { TABS as SETTINGS_TABS };
 export const SETTINGS_ROW_OWNERS = Object.freeze({
   'accessibility.motionPreference': Object.freeze({ home: 'Access', mirror: 'Video', label: 'Motion effects' }),
   uiScale: Object.freeze({ home: 'Access', mirror: 'Video', label: 'UI scale' }),
+  'video.screenShake': Object.freeze({ home: 'Access', mirror: 'Video', label: 'Screen shake' }),
 });
 export const MIRROR_NOTE = 'Set in Access';
 
@@ -192,10 +193,28 @@ export function motionEffectsRow(build, settings, editable) {
     });
 }
 
-/** The Access home for UI scale, or the Video mirror. */
+/** Screen shake percent with the shipped 100% default when the key is absent. */
+export function screenShakePercent(settings) {
+  const raw = settings && settings.video ? settings.video.screenShake : null;
+  if (raw == null || raw === '') return 100;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 100;
+}
+
+/** The Access (Vision) home for screen shake, or the Video mirror. One editor, one key:
+ *  feel.screenShakeScale is the single reader, so the slider value is the camera amplitude. */
+export function shakeRow(build, settings, editable, setValue) {
+  if (!editable) return build.shortcut('Screen shake', `${Math.round(screenShakePercent(settings))}%`, MIRROR_NOTE);
+  return build.slider('Screen shake', () => screenShakePercent(settings), 0, 100, 5, (x) => Math.round(x) + '%', (value, persist) => {
+    setValue('video', 'screenShake', value, persist);
+  });
+}
+
+/** The Access home for UI scale, or the Video mirror. Editor range 80-130% in step-10 stops;
+ *  a wider legacy saved value still applies until the player moves this slider. */
 export function uiScaleRow(build, settings, editable, setValue) {
   if (!editable) return build.shortcut('UI scale', fmtUiScale(settings.uiScale), MIRROR_NOTE);
-  return build.slider('UI scale', () => settings.uiScale, 0.75, 2, 0.05, fmtUiScale, (value, persist) => {
+  return build.slider('UI scale', () => settings.uiScale, 0.8, 1.3, 0.1, fmtUiScale, (value, persist) => {
     setValue(null, 'uiScale', value, persist);
     const root = document.getElementById('ui-root');
     if (root) root.style.setProperty('--ui-scale', value);
@@ -588,7 +607,7 @@ const RESET_FALLBACKS = Object.freeze({
     steeringView: 'auto', racingDistance: 80, racingHeight: 42, racingLookAhead: 24,
     velocityVectoring: true, damageNumbers: true, powerFire: 'press',
   }),
-  accessibility: Object.freeze({ textScale: 1 }),
+  accessibility: Object.freeze({ textScale: 1, flashIntensity: 100 }),
 });
 const RESET_PAGES = Object.freeze({
   Audio: Object.freeze({ sections: ['audio'] }),
@@ -1090,7 +1109,7 @@ export const settingsScreen = {
         // PRO-15: this used to be a SECOND editor for accessibility.motionPreference, duplicating the
         // Access row below. It is now a read-only mirror pointing at the home.
         motionEffectsRow(build, s, false);
-        rowSlider('Screen shake', () => vd.screenShake != null ? vd.screenShake : 100, 0, 100, 1, (x) => Math.round(x) + '%', (v, persist) => this._set(ctx, 'video', 'screenShake', v, persist));
+        shakeRow(build, s, false);
         rowSlider('Brightness', () => vd.brightness != null ? vd.brightness : 1, 0.6, 1.6, 0.05, pct, (v, persist) => this._set(ctx, 'video', 'brightness', v, persist));
         // SWARM-02: the Swarm arcade layer's own volume. Reduced keeps the words (kills, chains,
         // boss calls) and drops the motion and hit-stop; Off drops the layer. Reduced motion and
@@ -1344,11 +1363,26 @@ export const settingsScreen = {
             this._render(ctx);
           }
         });
+      build.header('Vision');
       rowSelect('Colorblind palette', () => ac.colorblindMode || 'none',
         [['none', 'Off'], ['protanopia', 'Protanopia (red-weak)'], ['deuteranopia', 'Deuteranopia (green-weak)'], ['tritanopia', 'Tritanopia (blue-weak)']],
         (v) => this._set(ctx, 'accessibility', 'colorblindMode', v));
       rowToggle('High contrast', () => !!ac.highContrast, (v) => this._set(ctx, 'accessibility', 'highContrast', v));
-      rowToggle('Reduce flashing', () => !!ac.flashReduce, (v) => this._set(ctx, 'accessibility', 'flashReduce', v));
+      // Flash intensity is the one editor (the old Reduce flashing toggle is derived from it in
+      // accessibility.applyAccessibility at or below the reduced preset).
+      build.slider('Flash intensity', () => normalizeFlashIntensity(s), 0, 100, 5, (x) => Math.round(x) + '%',
+        (value, persist) => {
+          this._set(ctx, 'accessibility', 'flashIntensity', value, persist);
+          applyAccessibility(s);
+        });
+      shakeRow(build, s, true, (section, key, value, persist) => this._set(ctx, section, key, value, persist));
+      build.word('Reduced shake and flashing', () => {
+        this._set(ctx, 'video', 'screenShake', REDUCED_SHAKE_PERCENT);
+        this._set(ctx, 'accessibility', 'flashIntensity', REDUCED_FLASH_INTENSITY);
+        applyAccessibility(s);
+        this._render(ctx);
+      }, `Sets screen shake to ${REDUCED_SHAKE_PERCENT}% and flash intensity to ${REDUCED_FLASH_INTENSITY}%.`);
+      build.note('Hostile, friendly and pickup marks keep their own shapes, so colour is never the only read. A colour-blind palette recolours them, hostile vermilion against blue.');
       rowToggle('Readable font', () => !!ac.dyslexiaFont, (v) => this._set(ctx, 'accessibility', 'dyslexiaFont', v));
       motionEffectsRow(build, s, true);
       build.slider('Text scale', () => (Number(ac.textScale) > 0 ? Number(ac.textScale) : 1), 0.85, 1.5, 0.05,

@@ -28,7 +28,8 @@ import { syncTextScaleOwner } from './textScaleOwner.js';
 // Runtime-readable state (other systems poll these every frame; keep them plain module-scope booleans).
 // ---------------------------------------------------------------------------------------------------
 let _motionReduced = false;   // mirrors settings.video.motionReduce (existing field)
-let _flashReduced = false;    // settings.accessibility.flashReduce (new field)
+let _flashReduced = false;    // derived: flash intensity at or below the reduced preset
+let _flashIntensity = 100;    // settings.accessibility.flashIntensity (0-100, default 100)
 let _motionMediaQuery = null;
 let _motionMediaListener = null;
 let _motionSettings = null;
@@ -45,6 +46,37 @@ export function getMotionReduced() { return _motionReduced; }
 /** True when flashing / strobing / rapid opacity pulses should be suppressed (photosensitivity).
  *  Distinct from motion-reduce: a player may want a steady camera yet still tolerate no strobe. */
 export function getFlashReduced() { return _flashReduced; }
+
+/** Flash intensity preset stops (fh2-gap-accessibility-pack): full, and the reduced preset. */
+export const FLASH_INTENSITY_DEFAULT = 100;
+export const REDUCED_FLASH_INTENSITY = 40;
+export const REDUCED_SHAKE_PERCENT = 25;
+
+/**
+ * The one read of the flash setting. `accessibility.flashIntensity` (0-100) is the stored
+ * slider; an old blob without it derives from the boolean it replaced (Reduce flashing on
+ * reads as the reduced preset, off as full), so no migration write is needed to keep loading.
+ * Every boolean consumer keeps reading `accessibility.flashReduce`, which applyAccessibility
+ * now derives here — at or below the reduced preset — instead of players setting both.
+ */
+export function normalizeFlashIntensity(settings) {
+  const a = settings && settings.accessibility && typeof settings.accessibility === 'object'
+    ? settings.accessibility : {};
+  const raw = Number(a.flashIntensity);
+  if (Number.isFinite(raw) && a.flashIntensity != null && a.flashIntensity !== '') {
+    return Math.max(0, Math.min(100, Math.round(raw)));
+  }
+  return a.flashReduce === true ? REDUCED_FLASH_INTENSITY : FLASH_INTENSITY_DEFAULT;
+}
+
+/** Live flash intensity (0-100) last applied by applyAccessibility; 100 until first applied. */
+export function getFlashIntensity() { return _flashIntensity; }
+
+/** True when the intensity sits at or below the reduced preset (strobe suppression engages). */
+export function flashIntensityIsReduced(intensity) {
+  const n = Number(intensity);
+  return Number.isFinite(n) && n <= REDUCED_FLASH_INTENSITY;
+}
 
 /** Runtime OS/browser forced-colors state. This is deliberately not a saved setting. */
 export function getForcedColorsActive() { return _forcedColorsActive; }
@@ -145,6 +177,9 @@ export const SEMANTIC_PALETTE = {
   neutral:  { color: '#9aa8bc', cssVar: '--sf-neutral',  shape: 'square',   icon: '■', glyph: 'info',        label: 'Neutral' },
   friendly: { color: '#4fbf8f', cssVar: '--sf-friendly', shape: 'diamond',  icon: '◆', glyph: 'info',        label: 'Friendly' },
   ally:     { color: '#4f8fdd', cssVar: '--sf-ally',     shape: 'chevron',  icon: '➤', glyph: 'chevron',     label: 'Ally / You' },
+  // Pickup (fh2-gap-accessibility-pack): the diamond silhouette stays the primary read;
+  // colour is the cargo bone by default and follows the colour-blind cargo hue when one is on.
+  pickup:   { color: '#c9c4b6', cssVar: '--sf-cargo',    shape: 'diamond',  icon: '◆', glyph: 'info',        label: 'Pickup' },
   target:   { color: '#ffffff', cssVar: null,            shape: 'ring',     icon: '◎', glyph: 'target',      label: 'Target' },
 
   // --- status bars (label-redundant today; registered for completeness + colorblind hues) ---
@@ -210,8 +245,13 @@ export const ACCESSIBILITY_SETTINGS_SCHEMA = [
     label: 'High contrast', help: 'Stronger panel borders, opaque backdrops, brighter text.',
   },
   {
-    key: 'flashReduce', path: 'accessibility.flashReduce', type: 'toggle', default: false, status: 'EXISTS',
-    label: 'Reduce flashing', help: 'Suppresses strobe / death-flash / alarm-blink (photosensitivity).',
+    key: 'flashIntensity', path: 'accessibility.flashIntensity', type: 'slider', min: 0, max: 100, step: 5, default: 100, status: 'EXISTS',
+    label: 'Flash intensity', help: 'Scales strobe, death-flash and alarm-blink. At 40% or below, flashing suppression engages everywhere (the old Reduce flashing toggle).',
+  },
+  {
+    // Derived, never edited directly: applyAccessibility writes it from flashIntensity.
+    key: 'flashReduce', path: 'accessibility.flashReduce', type: 'derived', default: false, status: 'EXISTS',
+    label: 'Reduce flashing', help: 'Derived from Flash intensity at or below 40%.',
   },
   {
     key: 'dyslexiaFont', path: 'accessibility.dyslexiaFont', type: 'toggle', default: false, status: 'EXISTS',
@@ -224,8 +264,10 @@ export const ACCESSIBILITY_SETTINGS_SCHEMA = [
     label: 'Reduce motion', help: 'Suppresses camera shake, FOV punch, hit-stop, and parallax.',
   },
   {
-    // Existing root-level UI scale, driven by the Settings > Video slider and the --ui-scale path.
-    key: 'uiScale', path: 'uiScale', type: 'slider', min: 0.75, max: 2, step: 0.05, default: 1, status: 'EXISTS',
+    // Existing root-level UI scale, driven by the Settings > Access (Vision) slider and the
+    // --ui-scale path. The editor range is 80-130% in step-10 stops (fh2-gap-accessibility-pack);
+    // applyUiScaleFromSettings still honours a wider legacy saved value until the player moves it.
+    key: 'uiScale', path: 'uiScale', type: 'slider', min: 0.8, max: 1.3, step: 0.1, default: 1, status: 'EXISTS',
     label: 'UI scale', help: 'Scales the HUD and menus for readability.',
   },
 ];
@@ -345,7 +387,13 @@ export function applyAccessibility(settings, target) {
   // Resolve the runtime-readable flags FIRST, before any DOM work, so getMotionReduced()/getFlashReduced()
   // are correct even on a headless path (no document) or if the early-return below fires. vfx/feel poll
   // these regardless of the DOM.
-  _flashReduced = !!a.flashReduce;
+  _flashIntensity = normalizeFlashIntensity(settings);
+  _flashReduced = flashIntensityIsReduced(_flashIntensity);
+  // One derivation point: the boolean every flash consumer already reads follows the slider,
+  // exactly as video.motionReduce follows the motion preference in applyMotionPreference.
+  if (settings && settings.accessibility && typeof settings.accessibility === 'object') {
+    settings.accessibility.flashReduce = _flashReduced;
+  }
   applyLocaleFromSettings(settings);
 
   let mode = a.colorblindMode || 'none';
@@ -366,6 +414,7 @@ export function applyAccessibility(settings, target) {
   if (!root || !root.classList) {
     // headless / node — booleans above are set; nothing to toggle on the DOM.
     return { motionReduced: motion.reduced, motionPreference: motion.preference, flashReduced: _flashReduced,
+      flashIntensity: _flashIntensity,
       forcedColorsActive, colorblindMode: mode, highContrast, dyslexia, captions, captionSize, captionBackground };
   }
 
@@ -378,6 +427,9 @@ export function applyAccessibility(settings, target) {
   // --- toggles → root classes (CSS does the visual work) ---
   root.classList.toggle('sf-high-contrast', highContrast);
   root.classList.toggle('sf-reduce-flash', _flashReduced);
+  if (root.style && typeof root.style.setProperty === 'function') {
+    root.style.setProperty('--sf-flash-intensity', String(_flashIntensity / 100));
+  }
   root.classList.toggle('sf-dyslexia', dyslexia);
   root.classList.toggle('sf-captions-off', !captions);
   root.classList.toggle('sf-caption-backing', captionBackground);
@@ -393,6 +445,7 @@ export function applyAccessibility(settings, target) {
   applyHudPresentationFromSettings(settings, root);
 
   return { motionReduced: motion.reduced, motionPreference: motion.preference, flashReduced: _flashReduced,
+    flashIntensity: _flashIntensity,
     forcedColorsActive, colorblindMode: mode, highContrast, dyslexia, captions, captionSize, captionBackground };
 }
 
@@ -608,6 +661,7 @@ export function applyFirstLightPreset(settings, target) {
   recordMotionChoice(s, 'reduce', target);
   const a = s.accessibility;
   a.flashReduce = FIRST_LIGHT_PRESET.flashReduce;
+  a.flashIntensity = REDUCED_FLASH_INTENSITY;
   a.highContrast = FIRST_LIGHT_PRESET.highContrast;
   a.textScale = FIRST_LIGHT_PRESET.textScale;
   a.captions = FIRST_LIGHT_PRESET.captions;
