@@ -27,6 +27,7 @@ export function breakSwarmGuard(entity, tick) {
     view.phaseEndsAt = view.linkReadyAt;
   }
   view.targetId = null;
+  view.wardCandidateId = null;
   delete view.targetGeneration;
   delete view.targetX;
   delete view.targetZ;

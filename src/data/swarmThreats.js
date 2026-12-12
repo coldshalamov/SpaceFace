@@ -199,6 +199,17 @@ export function swarmAffixFor(hash, count = SWARM_AFFIXES.length) {
   return row ? row.id : null;
 }
 
+// A first hook or pin already commands steering. A Ghost already owns the
+// visibility tell. Preserve the seed, but spend conflicting rolls on pressure
+// the pilot can read without spotting another field, guard or forced movement.
+export function swarmLessonAffix(rolled, course, enemyId) {
+  if (!course || !rolled || rolled === 'hasted' || rolled === 'volatile') return rolled;
+  const control = enemyId === 'tether_control_raider' || enemyId === 'field_anchor_controller';
+  if (course.twistId !== 'lights_out' && !control) return rolled;
+  if (!course.cast.packages.some(p => p.debut === true && p.enemyId === enemyId)) return rolled;
+  return rolled === 'rider' || rolled === 'diver' || rolled === 'cover' ? 'hasted' : 'volatile';
+}
+
 /** Data sanity, checkable without a DOM. */
 export function validateSwarmThreats() {
   const issues = [];

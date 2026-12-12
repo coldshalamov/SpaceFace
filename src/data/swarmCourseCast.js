@@ -182,10 +182,10 @@ export const SWARM_COURSE_CAST = Object.freeze([
     question: 'Wasps close in while two Lancers snipe from range. Tab a Lancer and let your guns lead it.',
   }),
   recipeRound(3, [W('detonator_dart', 7), W('wasp_swarmer', 3)], {
-    // Give the Dart the opening sightline. Its two passing targets stay separate.
+    // One unopposed fuse, then a column on the same bearing to throw it down.
     groups: [
       { cast: [{ enemyId: 'detonator_dart', count: 1 }], entrance: { debut: true, atTick: 0 }, formation: 'solo' },
-      { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'front', atTick: 90 }, formation: 'river' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'same', atTick: 90, distance: 320 }, formation: 'line' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'rear', atTick: 170 }, formation: 'river' },
       { cast: [{ enemyId: 'detonator_dart', count: 3 }], entrance: { gate: 'diagonal_a', atTick: 252 }, formation: 'arc' },
     ],

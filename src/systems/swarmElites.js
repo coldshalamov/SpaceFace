@@ -62,12 +62,14 @@ import {
   SWARM_AFFIXES,
   SWARM_AFFIX_BY_ID,
   swarmAffixFor,
+  swarmLessonAffix,
   swarmAffixFromWave,
   swarmAffixVeteranFor,
   swarmAffixVeteranPct,
   swarmThreatEliteHullMult,
   swarmThreatSpeedMult,
 } from '../data/swarmThreats.js';
+import { swarmCourseFor } from '../data/swarmCourse.js';
 import { queryTagged, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 
@@ -638,7 +640,9 @@ export const swarmElites = {
     // vocabulary.
     const lawRoom = Array.isArray(LAW_ARENA_IDS) && LAW_ARENA_IDS.includes(run.arenaId);
     const affixCount = lawRoom ? SWARM_AFFIXES.length : SWARM_AFFIXES.length - 2;
-    const affix = swarmAffixFor(affixHash(seed, wave, ordinal), affixCount);
+    const rolled = swarmAffixFor(affixHash(seed, wave, ordinal), affixCount);
+    const affix = data.boss || run.telemetry?.circuit ? rolled
+      : swarmLessonAffix(rolled, swarmCourseFor(wave, run.arenaId), data.lootTableId || data.enemyTypeId);
     if (!affix || !SWARM_AFFIX_BY_ID[affix]) return;
     data.swarmAffix = affix;
     data.swarmAffixWave = wave;

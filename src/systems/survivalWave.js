@@ -73,6 +73,7 @@ import { turretLossCount } from '../combat/turretSubsystems.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition } from '../data/foundryHall.js';
 import { setEntityDoctrine } from '../ai/doctrine.js';
+import { breakSwarmGuard } from '../ai/swarmSpecialistRuntime.js';
 import { requestActivityReclassify } from '../world/activityRuntime.js';
 
 export const SURVIVAL_WAVE_OWNER_PREFIX = 'survival-wave:';
@@ -1320,8 +1321,12 @@ export const survivalWave = {
       const foundryPressRoute = authored && authored.enemyId === entry.enemyId
         && (this._wave !== 1 || entry.afterOpeningBeat === true)
         ? pressCast.pressApproaches?.[entry.gateGroup] : null;
-      const dartLesson = this._swarm && !this._swarm.circuit && this._wave === 3
-        && entry.debut === true && entry.enemyId === 'detonator_dart' && !!activeFoundryHall(this.state);
+      const dartLead = this._swarm && !this._swarm.circuit && this._wave === 3
+        && entry.debut === true && entry.enemyId === 'detonator_dart';
+      const dartLesson = dartLead && !!activeFoundryHall(this.state);
+      const dartFile = this._wave === 3 && this._swarm && !this._swarm.circuit
+        && entry.enemyId === 'wasp_swarmer' && this._plan.schedule[0]?.debut === true
+        && entry.gateGroup === this._plan.schedule[0].gateGroup;
       const receipt = materializeWaveBatch(this.ctx, {
         ownerId,
         enemyId: entry.enemyId,
@@ -1337,6 +1342,8 @@ export const survivalWave = {
         swarm: !!this._swarm,
         wardenPair,
         dartLesson,
+        dartLead,
+        dartFile,
         // Only the three already waiting for the door get front-row seats.
         // The owed river still uses its authored approach to the press.
         openingBay: !!this._openingBeat && this._wave === 1 && !entry.afterOpeningBeat
@@ -2310,15 +2317,22 @@ export const survivalWave = {
       if (!entity || !entity.pos) continue;
       const data = entity.data || {};
       if (data.boss != null) continue;
+      // A lone screen with no reinforcements left has nothing to orbit. Wake
+      // it immediately, even on camera. Its own guns and engines finish the pass.
+      const escort = census.actionable === 1 && row.actionable && this._admittedTotal >= this._plannedBodies
+        && (data.lootTableId === 'warden_escort' || data.lootTableId === 'pd_screen_escort')
+        && this._pendingBodies() === 0;
       const leash = swarmStragglerLeashFor(entity, structuralLeash);
-      if (row.dist2 < leash * leash) { member.strayTicks = 0; continue; }
+      if (!escort && row.dist2 < leash * leash) { member.strayTicks = 0; continue; }
       if (!row.actionable) continue;
-      member.strayTicks = (member.strayTicks || 0) + 1;
+      member.strayTicks = escort ? 0 : (member.strayTicks || 0) + 1;
       const huntReason = `${SWARM_HUNT_REASON_PREFIX}${this._wave}`;
       const hasOrder = data.ai && data.ai.swarmHunt === true
         && data.ai.activity && data.ai.activity.kind === 'attack_run'
         && data.ai.activity.reason === huntReason && data.ai.activity.targetId === state.playerId;
-      if (member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS && data.ai && !hasOrder) {
+      if ((escort || member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS) && data.ai
+          && (!hasOrder || (escort && data.ai.combatDoctrineId !== SWARM_LAST_STAND_DOCTRINE))) {
+        if (escort) breakSwarmGuard(entity, state.tick);
         data.ai.combatDoctrineId = SWARM_LAST_STAND_DOCTRINE;
         data.ai.swarmLastStand = true;
         data.ai.swarmHunt = true;

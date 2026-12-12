@@ -13,6 +13,11 @@ import { bankActive, resetRound, settleCrash } from './stuntCombo.js';
 import { circuitRoundFor } from './survivalCircuit.js';
 import { swarmChain, swarmKillPayMultiplier } from './swarmChain.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
+import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { SWARM_MULTI_WINDOW_S } from '../data/swarmJuice.js';
+import { foundryHallContains, foundryHallOnPartition } from '../data/foundryHall.js';
+import { activeFoundryHall } from './foundryHallRuntime.js';
+import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 
 export const KILL_XP_BASE = 2;
 export const KILL_SCORE_PER_LEVEL = 100; // compatibility name; levels do not multiply immutable threat pay
@@ -23,6 +28,34 @@ export const killScoreFor = (_level, threatClass = 'fodder') => threatReward(thr
 export const chipValueForPlan = () => 10; // cohort lives use the threat table, never an infinite per-spawn purse
 const SWARM_CLEAR_SCRAP_PER_ROUND = 50;
 const SWARM_SWEEP_CUE_LIMIT = 40;
+
+// A triple sends the chips that already fell along the last victim's flight
+// path. Let the normal pickup physics and magnet take them from here.
+// Probe only the next three places on the ray. Stop before a wall or rim.
+function castScrapWake(state, rewards, drops, pos, vel) {
+  const speed = Math.hypot(vel.x, vel.z);
+  if (!(speed > 1)) return;
+  const hall = activeFoundryHall(state);
+  const level = hall || activeSwarmSpaceLevel(state);
+  const stepX = 40 * vel.x / speed, stepZ = 40 * vel.z / speed;
+  for (let i = 0; i < drops.length; i++) {
+    const x = pos.x + stepX * (i + 1), z = pos.z + stepZ * (i + 1);
+    if (hall) {
+      if (!foundryHallContains(hall, x, z, 12) || foundryHallOnPartition(hall, x, z, 12)) break;
+    } else if (level && Math.hypot((x - level.at.x) / (level.halfX - 12),
+      (z - level.at.z) / (level.halfZ - 12)) >= 1) break;
+    const { id, lifeId } = drops[i];
+    if (rewards.chips[id] !== lifeId || rewards.entitlements[lifeId]?.settled) continue;
+    const chip = state.entities.get(id);
+    if (!chip?.alive || chip.data?.entitlementId !== lifeId || !(chip.mass > 0)) continue;
+    const dx = x - chip.pos.x, dz = z - chip.pos.z;
+    // A distant kill across the room should never snatch Scrap away from a pilot.
+    if (dx * dx + dz * dz > 240 * 240) continue;
+    queuePhysicsImpulse(chip, {
+      x: (dx - chip.vel.x) * chip.mass, z: (dz - chip.vel.z) * chip.mass,
+    });
+  }
+}
 export function estimateBoardScore({ gunKills = 0, physicsKills = 0, stuntPoints = 0, playerPhysics = true, threatClass = 'fodder' } = {}) {
   return (Math.max(0, Math.trunc(gunKills)) + (playerPhysics ? Math.max(0, Math.trunc(physicsKills)) : 0)) * threatReward(threatClass).baseScore + Math.max(0, Math.floor(stuntPoints));
 }
@@ -131,6 +164,7 @@ export const survivalRewards = {
   init(ctx) {
     this.destroy(); this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers;
     this._unsubs = []; this._plan = null; this._planWave = 0;
+    this._recentChips = [];
     this._ensure();
     const handlers = {
       'run:wavePlanned': p => this._onWavePlanned(p),
@@ -161,10 +195,12 @@ export const survivalRewards = {
   _reset() {
     // A dead run's wave plan must never pay into a new run — drop it with the ledgers.
     this._plan = null; this._planWave = 0;
+    this._recentChips.length = 0;
     if (this.state) { this.state.stunts ||= {}; this.state.stunts.rewards = freshRewards(); }
   },
   serialize() { return JSON.parse(JSON.stringify(this._ensure())); },
   deserialize(data) {
+    this._recentChips.length = 0;
     if (data?.version === 2 && data.deaths && data.entitlements && data.chips) this.state.stunts.rewards = JSON.parse(JSON.stringify(data));
     else this._reset();
   },
@@ -181,6 +217,7 @@ export const survivalRewards = {
     this._plan = payload.plan; this._planWave = payload.wave || 0;
     const r = this._ensure();
     if (r.wave !== this._planWave) {
+      this._recentChips.length = 0;
       r.wave = this._planWave; r.baseCash = 0; r.roundStyle = 0; r.stipendPaid = 0;
       r.plateKeptWave = 0;
       r.waveTotalKills = 0; r.waveCreditedKills = 0; r.waveSelfKills = 0;
@@ -268,10 +305,25 @@ export const survivalRewards = {
     const pos = victim.pos || payload.pos;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return; // entitlement remains collectible at clear
     const vel = victim.vel || {};
+    this._droppedChipId = null;
     this._emit('loot:drop', { pos: { x: pos.x, z: pos.z }, vel: { x: Number(vel.x) || 0, z: Number(vel.z) || 0 }, source: 'kill_burst', items: [{
       kind: CREDIT_CHIP_KIND, credits, amount: credits, wallet: RUN_WALLET,
       entitlementId: threat.lifeId, grantReason: `crucible:wave${this._planWave}:chip`,
     }] });
+    // loot:drop creates the pickup synchronously. Never include a bonus, a
+    // refused spawn or a stale id, and never postpone the original entitlement.
+    const id = this._droppedChipId;
+    if (id == null || !isSwarmRuleset(this.state.run?.ruleset)) return;
+    const rewards = this._ensure();
+    if (rewards.chips[id] !== threat.lifeId) return;
+    const recent = this._recentChips;
+    const now = this.state.simTime;
+    while (recent.length && now - recent[0].at > SWARM_MULTI_WINDOW_S) recent.shift();
+    recent.push({ id, lifeId: threat.lifeId, at: now });
+    if (recent.length === 3) {
+      castScrapWake(this.state, rewards, recent, pos, vel);
+      recent.length = 0;
+    }
   },
   // The stake's earn multiplier rides every credit the run pays — chips, sweeps and the stipend
   // cap all derive from these entitlements, so scaling the admission is scaling the contract.
@@ -302,6 +354,7 @@ export const survivalRewards = {
     if (isSwarmRuleset(this.state?.run?.ruleset)) entity.data.playerCollectOnly = true;
     if (r.entitlements[entitlementId]?.settled) { entity.data.creditGranted = true; return; }
     r.chips[String(entity.id)] = entitlementId;
+    this._droppedChipId = entity.id;
   },
   _settleEntitlement(entitlementId, reason) {
     const r = this._ensure();

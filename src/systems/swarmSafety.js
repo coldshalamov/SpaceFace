@@ -205,6 +205,15 @@ export function findSpaceGateArrival(state, level, radius, options = {}) {
   });
   const canSeat = makeSeatTest(state, radius, options);
   for (const gate of ordered) {
+    // A file runs down the runway, instead of across the gate's mouth.
+    if (Number.isInteger(options.fileIndex)) {
+      const seat = spaceGateSeat(gate, radius);
+      const depth = Math.min(gate.runwayWu - radius - 64, Math.max(0, 2 - options.fileIndex) * 54);
+      seat.x += gate.dir.x * depth;
+      seat.z += gate.dir.z * depth;
+      if ((!pilot || Math.hypot(seat.x - pilot.x, seat.z - pilot.z) >= SWARM_MIN_ARRIVAL_WU)
+        && canSeat(seat)) return { ...seat, gateId: gate.id, gateGroup: gate.gate };
+    }
     for (const lateral of SPACE_GATE_SEATS) {
       const seat = spaceGateSeat(gate, radius, lateral);
       if (!seat) continue;
@@ -245,6 +254,16 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   // radius can be under the stock capital radius), every other body by its radius.
   const capital = options.capital === true || r >= FOUNDRY_CAPITAL_ARRIVAL_RADIUS;
   const canSeat = makeSeatTest(state, r, clearOptions, predicate);
+  if (hall.gateDoor && Number.isInteger(options.fileIndex)) {
+    const door = hall.gateDoor;
+    // The lone Dart is already outside the door. Its targets wait behind it,
+    // leaving the flanks clear. A blocked file uses normal safe ingress.
+    const lead = options.fileIndex < 0;
+    const depth = lead ? -(r + 10) : FOUNDRY_GATEHOUSE.wall + r + 4 + options.fileIndex * 46;
+    const pos = { x: door.pos.x - door.normal.x * depth, z: door.pos.z - door.normal.z * depth };
+    if ((lead || foundryGatehouseBay(hall, pos.x, pos.z, r))
+      && (!pilot || Math.hypot(pos.x - pilot.x, pos.z - pilot.z) >= pilotFloor + r) && canSeat(pos)) return pos;
+  }
   // Round one comes in through the gatehouse beside the start pocket: seat it inside the bay,
   // behind the closed door, so the door opens on camera and the pack pours out.
   if (hall.gateDoor && state?.run?.wave === 1) {

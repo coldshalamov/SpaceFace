@@ -305,7 +305,7 @@ export function materializeWaveBatch(ctx, request) {
   // SWARM-03: a swarm batch of 2+ arrives as one clump — same gate, same distance band,
   // one tight pack instead of the sector fan. Deterministic: the same batch stream draws
   // the clump centre first, then each body's offset inside it.
-  const clumped = req.swarm === true && granted > 1;
+  const clumped = req.swarm === true && granted > 1 && !req.dartFile;
   // C01-05 — a caller may pin exact arrival seats (the freight riders land ON the moving
   // containers). Pinned seats skip the clump fan and the open-arrival search: the seat is
   // the receipt, not a safety suggestion, and it may carry its own entry velocity.
@@ -329,6 +329,9 @@ export function materializeWaveBatch(ctx, request) {
         ? reqPositions[i] : null;
       if (pinned) {
         pos = { x: pinned.x, z: pinned.z };
+      } else if (req.dartFile || req.dartLead) {
+        const depth = distance + i * 54;
+        pos = { x: anchor.x + bearing.x * depth, z: anchor.z + bearing.z * depth };
       } else if (clumped) {
         const a = rng() * Math.PI * 2;
         const r = Math.sqrt(rng()) * SWARM_CLUMP_RADIUS_WU;
@@ -404,7 +407,8 @@ export function materializeWaveBatch(ctx, request) {
         const seatOptions = { anchor, velocity: spec.vel, reserved,
           clusterCenter: clumped ? { x: clumpX, z: clumpZ } : null,
           clusterRadius: SWARM_CLUMP_RADIUS_WU, require, ingress: true, gate: ingressGroup,
-          capital: req.capitalBoss === true, openingBay: req.openingBay === true };
+          capital: req.capitalBoss === true, openingBay: req.openingBay === true,
+          fileIndex: req.dartLead ? -1 : req.dartFile ? i : null };
         const route = req.foundryPressRoute;
         let open = null;
         if (route && !fortifiedIngress) {
@@ -439,7 +443,7 @@ export function materializeWaveBatch(ctx, request) {
       // forward, without a runtime transform correction fighting the native helm.
       const platedBruiser = req.swarm === true && req.enemyId === 'bruiser_brawler'
         && req.wave === 4 && Number.isFinite(req.weaponDamageMult);
-      if (spec.data.ironKraken || req.dartLesson === true || req.openingBay === true || platedBruiser) {
+      if (spec.data.ironKraken || req.dartLesson === true || req.openingBay === true || req.dartLead || req.dartFile || platedBruiser) {
         spec.rot = Math.atan2(anchor.z - spec.pos.z, anchor.x - spec.pos.x);
       }
       if (req.dartLesson === true) spec.data.dartLessonUntilTick = (ctx.state.tick >>> 0) + 4 * 60;

@@ -1697,7 +1697,7 @@ function* createFoundrySetSteps(scene, {
             busy = true;
             if (!pilot) {
               pilotOnly = false;
-              if (wave === 1 && s <= r) openingPackInBay = true;
+              if ((wave === 1 || wave === 3) && s <= r) openingPackInBay = true;
             }
           }
           if (busy) {
