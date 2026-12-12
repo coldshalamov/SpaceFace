@@ -62,11 +62,9 @@ function loadingOwnerFixture() {
   const owner = { state, _meshes: new Map(), _meshBuildQueuedIds: new Set(), _meshBuildQueue: [],
     _meshBuildQueueHead: 0, _sessionLiveSectorCookedId: 'sector_helios_prime',
     _frameMembrane: { toLocal(pos, out) { out.x = pos.x; out.z = pos.z; return out; } },
-    *_drainMeshBuildQueueSteps(budget, { openingIds }) {
+    *_drainMeshBuildQueueSteps(budget, { openingQueue }) {
       assert.equal(budget, Infinity);
-      while (openingIds.has(this._meshBuildQueue[this._meshBuildQueueHead])) {
-        const id = this._meshBuildQueue[this._meshBuildQueueHead++];
-        this._meshBuildQueuedIds.delete(id);
+      for (const id of openingQueue) {
         const entity = state.entities.get(id);
         const mesh = new THREE.Group(); mesh.userData.authoredAssetState = 'authored';
         entity.mesh = mesh; this._meshes.set(id, mesh); built.push(id);

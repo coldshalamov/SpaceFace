@@ -4956,6 +4956,7 @@ function failAuthoredPlaceAdmission(
     return false;
   }
 
+  boundary.userData.authoredFailureReason = error?.message || reason;
   boundary.userData.authoredAssetState = 'unavailable';
   boundary.userData.authoredVisualRoot = reason.includes('pipeline')
     ? 'none-pipeline-failed'

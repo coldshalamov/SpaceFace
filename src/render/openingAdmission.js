@@ -147,8 +147,10 @@ export async function prepareOpeningActors(actors, {
       const { id, entity, exact, root, result, isActive } = slot.row;
       if (!isActive() || !['authored', 'authored-prepared', 'authored-with-cleanup-error']
         .includes(root?.userData?.authoredAssetState)) {
+        const reason = root?.userData?.authoredFailureReason;
         throw new Error(`opening first-flight authored actor ${id} (${entity.type}) is unavailable`
-          + ` [${root?.userData?.authoredAssetState || 'no-root'}, ${result?.status || 'no-verdict'}]`);
+          + ` [${root?.userData?.authoredAssetState || 'no-root'}, ${result?.status || 'no-verdict'}]`
+          + (reason ? ' ' + String(reason).slice(0, 320) : ''));
       }
       await admit(root, { openingRequired: true, strict: true, urgent: true, isActive });
       assertActive();
@@ -163,9 +165,8 @@ export async function prepareOpeningActors(actors, {
   }
 }
 
-// Loading has a finite membership. Keep the queue's live FIFO tail intact and
-// visit the prefix once. The renderer yields at safe boundaries between rows,
-// so a cheap skip and a mesh build need not each consume an entire browser turn.
+// Loading owns a finite cast. Streaming can reorder or compact its queue during
+// any browser yield, so a prefix of that queue cannot represent the cast.
 export async function stageOpeningMeshes(owner, entities, ids, enqueue, assertActive, yieldToBrowser) {
   let sliceAt = performance.now();
   const drive = async steps => {
@@ -180,19 +181,19 @@ export async function stageOpeningMeshes(owner, entities, ids, enqueue, assertAc
       }
     } finally { steps.return?.(); }
   };
-  await drive(enqueue(entities, owner._meshes, owner._meshBuildQueuedIds, owner._meshBuildQueue));
+  const openingQueue = [];
+  await drive(enqueue(entities, owner._meshes, new Set(), openingQueue));
   assertActive();
   const queue = owner._meshBuildQueue;
   const head = owner._meshBuildQueueHead;
-  const later = [];
   let write = head;
   for (let i = head; i < queue.length; i++) {
     const id = queue[i];
-    if (ids.has(id)) queue[write++] = id;
-    else later.push(id);
+    if (ids.has(id)) owner._meshBuildQueuedIds.delete(id);
+    else queue[write++] = id;
   }
-  if (write === head) return;
-  for (const id of later) queue[write++] = id;
-  await drive(owner._drainMeshBuildQueueSteps(Infinity, { openingIds: ids, skipSweptDiscovery: true }));
+  queue.length = write;
+  if (!openingQueue.length) return;
+  await drive(owner._drainMeshBuildQueueSteps(Infinity, { openingQueue, skipSweptDiscovery: true }));
   assertActive();
 }

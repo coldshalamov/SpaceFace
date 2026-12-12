@@ -1562,9 +1562,8 @@ function spindlePreflightFixture() {
   f.values.enqueueMissingMeshBuildsSteps = function* (entities, meshes, queued, queue) {
     for (const entity of entities) if (!meshes.has(entity.id)) { queued.add(entity.id); queue.push(entity.id); }
   };
-  f.owner._drainMeshBuildQueueSteps = function* () {
-    const id = this._meshBuildQueue[this._meshBuildQueueHead++];
-    this._meshBuildQueuedIds.delete(id);
+  f.owner._drainMeshBuildQueueSteps = function* (_, { openingQueue }) {
+    const id = openingQueue[0];
     this._meshes.set(id, { userData: { authoredAssetState: 'loading' } });
     f.marks.push(`build:${id}`);
   };

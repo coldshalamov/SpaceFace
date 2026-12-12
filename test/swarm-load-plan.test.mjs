@@ -41,6 +41,88 @@ test('the run Plan holds every file of the swarm stack, lowercase, and the veil 
   assert.equal(new Set(requested).size, expected.size, 'each file decoded once');
 });
 
+test('a live title load grows to the selected ship and launch capacity without reissuing files', async () => {
+  const { bank, planTable } = setup();
+  const arenaId = FOUNDRY_ARENA_ID;
+  const playerShipId = 'ship_kestrel';
+  const required = stackCastItems(levelStackFor({ mode: 'swarm', arenaId, playerShipId }), { includeMode: true });
+  const calls = [];
+  let release, releasePilot;
+  const waiting = new Promise(resolve => { release = resolve; });
+  const pilot = new Promise(resolve => { releasePilot = resolve; });
+  let active = 0, peak = 0;
+  const loadItem = async item => {
+    calls.push(item.key);
+    peak = Math.max(peak, ++active);
+    await (item.key.endsWith('/kestrel.glb') ? pilot : waiting);
+    active--;
+    return {};
+  };
+  const options = { isSurvival: true, arenaId, loadItem };
+  const title = bank.prefetchSector(arenaId, { ...options, owner: 'title', concurrency: 2 });
+  await Promise.resolve();
+  assert.equal(active, 2);
+  const arrival = bank.loadSector(arenaId, { ...options, playerShipId, concurrency: 4 });
+  assert.equal(title.cancel(), true, 'the title keeps its own lease across a change of ship');
+  assert.deepEqual(bank.leaseTable(), { arrival: arenaId });
+  await Promise.resolve();
+  assert.equal(active, 4, 'launch borrows the additional lanes while the title requests are pending');
+  release();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(planTable.gate(bank.planOf(arenaId)).pending, 1, 'the last outstanding item is the selected ship');
+  releasePilot();
+  await arrival.ready;
+  assert.equal(peak, 4);
+  assert.deepEqual(calls.sort(), required.map(item => item.key).sort());
+  assert.equal(bank.isSectorLoaded(arenaId), true);
+});
+
+test('retry during the final cancelled decode gets new capacity and ignores the retired result', async () => {
+  const { bank, planTable } = setup();
+  const arenaId = FOUNDRY_ARENA_ID;
+  const options = { isSurvival: true, arenaId };
+  const stops = [];
+  const old = bank.loadSector(arenaId, { ...options, loadItem: item =>
+    new Promise(resolve => stops.push({ resolve, key: item.key })) });
+  await new Promise(resolve => setImmediate(resolve));
+  old.cancel();
+  stops[0].resolve({});
+  await new Promise(resolve => setImmediate(resolve));
+  const retry = [];
+  const fresh = bank.loadSector(arenaId, { ...options, concurrency: 4, loadItem: item =>
+    new Promise(resolve => retry.push({ resolve, key: item.key })) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(retry.length, 4);
+  stops[1].resolve(null);
+  await old.ready;
+  assert.equal(planTable.gate(bank.planOf(arenaId)).failed, 0, 'cancelled work cannot mark the retry failed');
+  for (let i = 0; i < retry.length; i++) {
+    retry[i].resolve({});
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  await fresh.ready;
+  assert.equal(bank.isSectorLoaded(arenaId), true);
+});
+
+test('a menu forecast that already finished cannot omit the chosen hull on retry', async () => {
+  const { bank } = setup();
+  const arenaId = FOUNDRY_ARENA_ID;
+  const calls = [];
+  const options = { isSurvival: true, arenaId, loadItem: async item => { calls.push(item.key); return {}; } };
+  await bank.prefetchSector(arenaId, { ...options, owner: 'title' }).ready;
+  bank.releaseAll();
+  calls.length = 0;
+  const load = bank.loadSector(arenaId, { ...options, playerShipId: 'ship_kestrel' });
+  await load.ready;
+  assert.deepEqual(calls, ['wholeships/kestrel.glb']);
+  bank.releaseAll();
+  const retry = bank.loadSector(arenaId, { ...options, playerShipId: 'ship_hornet' });
+  assert.equal(load.cancel(), false, 'a retired handle cannot release the next arrival');
+  await retry.ready;
+  assert.equal(bank.isSectorLoaded(arenaId), true);
+  assert.equal(bank.planOf(arenaId).keys.includes('wholeships/kestrel.glb'), false);
+});
+
 test('progress only moves forward as keys decode, and a failed key opens the gate without a hang', () => {
   const planTable = createResidencyPlanTable({ fileBytesEstimate: 1024 * 1024 });
   const plan = planTable.createPlan({ id: 'swarm-test', keys: ['a.glb', 'b.glb', 'c.glb'], deadlineClass: DEADLINE_CLASS.BLOCKING });

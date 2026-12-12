@@ -98,7 +98,15 @@ test('opening mesh drain crosses queued traffic without consuming the later flig
     _meshBuildQueuedIds: new Set(queue), _meshes: new Map(), _meshesVersion: 0,
     _frameMembrane: { toLocal: pos => pos }, _syncShadowCasterPolicyChecked() {},
     _bindPresentationMesh() {}, _drainMeshBuildQueueSteps: render._drainMeshBuildQueueSteps,
-    vf: { build(e) { built.push(e.id); return new THREE.Group(); } },
+    vf: { build(e) {
+      built.push(e.id);
+      // The ordinary streaming pass can reprioritize its next row between builds.
+      if (built.length === 1) {
+        owner._meshBuildQueue.splice(owner._meshBuildQueueHead, 0, 99);
+        owner._meshBuildQueuedIds.add(99);
+      }
+      return new THREE.Group();
+    } },
   };
   const ids = new Set([1, 2, 3]);
   getLoadSession(owner).opening.loadingAdmission = createOpeningLoadingAdmission({
@@ -108,6 +116,6 @@ test('opening mesh drain crosses queued traffic without consuming the later flig
     enqueueMissingMeshBuildsSteps, () => {}, async () => {});
   assert.deepEqual(built, [1, 2, 3]);
   for (const id of ids) assert.equal(entities.get(id).view.root.parent, owner.scene);
-  assert.deepEqual(owner._meshBuildQueue.slice(owner._meshBuildQueueHead), [7, 8]);
-  assert.deepEqual([...owner._meshBuildQueuedIds], [7, 8]);
+  assert.deepEqual(owner._meshBuildQueue.slice(owner._meshBuildQueueHead), [99, 7, 8]);
+  assert.deepEqual([...owner._meshBuildQueuedIds], [7, 8, 99]);
 });

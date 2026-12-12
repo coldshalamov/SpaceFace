@@ -333,12 +333,22 @@ function readFlightState() {
   const speed = reading == null ? null : Number(reading);
   const state = window.SF?.state;
   const player = state?.entities?.get(state.playerId);
+  const neighbours = [];
   let bodies = 0;
   for (const entity of state?.entities?.values() ?? []) {
+    if (player?.pos && entity !== player && entity.alive && entity.pos && state?.run?.kind !== 'survival') {
+      const dx = entity.pos.x - player.pos.x;
+      const dz = entity.pos.z - player.pos.z;
+      const gap = Math.hypot(dx, dz) - (entity.radius || 0) - (player.radius || 0);
+      if (gap < 95) neighbours.push({ id: entity.id, type: entity.type, gap: Math.round(gap),
+        dx: Math.round(dx), dz: Math.round(dz), radius: entity.radius,
+        name: entity.data?.name ?? entity.data?.archetypeGlb ?? entity.data?.defId ?? entity.data?.packagedPropFile });
+    }
     if (entity !== player && entity.alive
       && (entity.type === 'ship' || entity.type === 'asteroid' || entity.type === 'station')) bodies++;
   }
   return { speed, time: state?.simTime ?? null, wallAtMs: performance.now(), bodies,
+    neighbours: neighbours.sort((a, b) => a.gap - b.gap).slice(0, 6),
     incident: state?.player?.heatLastIncident ?? null,
     arenaId: state?.run?.arenaId ?? null, round: state?.run?.wave ?? null,
     player: player?.alive && player.hullMax > 0 && Number.isFinite(player.pos?.x) && Number.isFinite(player.pos?.z)
@@ -598,6 +608,7 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   const before = await page.evaluate(readFlightState);
   if (door === 'ADVENTURE' && openingEvidence?.[door]) {
     openingEvidence[door].beforeFirstInput = { simTime: before.time, player: before.player,
+      firstPlayer: start.player, firstNeighbours: start.neighbours, neighbours: before.neighbours,
       initialIncident: start.incident, incident: before.incident };
     if (before.incident) trace('Adventure before first input ' + JSON.stringify(before.incident));
   }
@@ -615,6 +626,9 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   try {
     await page.waitForTimeout(T(1600));
     after = await page.evaluate(readFlightState);
+    if (door === 'ADVENTURE' && openingEvidence[door]) {
+      openingEvidence[door].firstBurn = { simTime: after.time, player: after.player, neighbours: after.neighbours };
+    }
     second = await flightPicture(afterFrame);
   } finally {
     await page.keyboard.up('KeyW').catch(() => {});

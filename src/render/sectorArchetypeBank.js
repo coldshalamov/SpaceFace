@@ -229,10 +229,9 @@ function defaultConcurrency() {
   return Math.max(4, resolveDecodeTaskBudgetLimit(hw));
 }
 
-async function runBoundedParallel(items, concurrency, workerFn, isAborted) {
+async function runBoundedParallel(items, concurrency, workerFn, isAborted, control = null) {
   const list = Array.isArray(items) ? items : [];
   if (list.length === 0) return { completed: 0, failed: 0, aborted: false };
-  const limit = Math.max(1, Math.min(list.length, Math.floor(concurrency) || 4));
   let cursor = 0;
   let completed = 0;
   let failed = 0;
@@ -242,6 +241,8 @@ async function runBoundedParallel(items, concurrency, workerFn, isAborted) {
     while (cursor < list.length) {
       if (typeof isAborted === 'function' && isAborted()) {
         aborted = true;
+        // A retry must not inherit a draining queue with a lane already stopped.
+        if (control) control.fill = null;
         return;
       }
       const item = list[cursor++];
@@ -253,7 +254,20 @@ async function runBoundedParallel(items, concurrency, workerFn, isAborted) {
       }
     }
   };
-  await Promise.all(Array.from({ length: limit }, lane));
+  // A title prefetch can become the blocking launch while the first files decode.
+  // Grow the same queue. Joining must include lanes added after the initial await.
+  const lanes = new Set();
+  const fill = (width) => {
+    const limit = Math.max(1, Math.floor(width) || 4);
+    while (!aborted && lanes.size < limit && cursor < list.length) {
+      const work = lane().finally(() => lanes.delete(work));
+      lanes.add(work);
+    }
+  };
+  if (control) control.fill = fill;
+  fill(concurrency);
+  while (lanes.size) await Promise.all(lanes);
+  if (control) control.fill = null;
   return { completed, failed, aborted };
 }
 
@@ -403,7 +417,11 @@ export function createSectorArchetypeBank(options = {}) {
 
   function entryForSector(sid, loadOptions = {}) {
     const known = entryIdBySector.get(sid);
-    if (known && sectorLoads.has(known)) return sectorLoads.get(known);
+    const cached = known && sectorLoads.get(known);
+    // The arena hash excludes the mode rows. The title has no selected player,
+    // and the same room can be launched again with a different player recipe.
+    const selected = loadOptions.isSurvival && loadOptions.playerShipId || null;
+    if (cached && (!selected || cached.playerShipId === selected)) return cached;
     const stack = loadStackFor(sid, loadOptions);
     const sectorTier = stack.find((level) => level.tier === 'sector') || stack[stack.length - 1];
     const manifestId = (sectorTier && sectorTier.manifestId) || `sector:${sid}`;
@@ -419,6 +437,7 @@ export function createSectorArchetypeBank(options = {}) {
         items,
         bytes: items.length * FILE_BYTES_ESTIMATE,
         leases: new Set(),
+        handles: new Map(),
         lastUsed: 0,
         owner: Object.freeze({ type: 'asset-incoming-sector', sectorId: sid, generation: ++ownerGeneration }),
         pinned: false,
@@ -428,8 +447,14 @@ export function createSectorArchetypeBank(options = {}) {
         touchEpoch: undefined,
         arrivalEpoch: undefined,
         survival: loadOptions.isSurvival === true,
+        playerShipId: selected,
       };
       sectorLoads.set(manifestId, entry);
+    } else if (selected && entry.playerShipId !== selected) {
+      entry.items = stackCastItems(stack, { includeMode: true });
+      entry.bytes = entry.items.length * FILE_BYTES_ESTIMATE;
+      entry.playerShipId = selected;
+      planTable.cancelPlan(entry.plan);
     }
     ensurePlan(entry);
     entryIdBySector.set(sid, manifestId);
@@ -455,6 +480,7 @@ export function createSectorArchetypeBank(options = {}) {
 
   function retireEntry(entry, reason) {
     entry.leases.clear();
+    entry.handles.clear();
     planTable.cancelPlan(entry.plan);
     if (entry.pinned) {
       entry.pinned = false;
@@ -506,6 +532,7 @@ export function createSectorArchetypeBank(options = {}) {
 
   function dropLease(entry, owner) {
     if (!entry.leases.delete(owner)) return false;
+    entry.handles.delete(owner);
     // The arrival lease went while files may still be pending: the Plan is a runway again (or nothing's).
     if (owner === 'arrival' && entry.plan) planTable.demotePlan(entry.plan, entry.leases.size > 0 ? DEADLINE_CLASS.RUNWAY : DEADLINE_CLASS.BACKGROUND);
     if (entry.leases.size === 0 && entry.pinned) {
@@ -541,15 +568,20 @@ export function createSectorArchetypeBank(options = {}) {
   }
 
   function startRun(entry, { state = null, loadItem = null, concurrency = 2 } = {}) {
-    if (entry.run) return entry.run;
-    const run = startFileRun(entry, { state, loadItem, concurrency })
-      .finally(() => { if (entry.run === run) entry.run = null; });
-    entry.run = run;
-    return run;
-  }
-
-  function startFileRun(entry, { state = null, loadItem = null, concurrency = 2 } = {}) {
-    const plan = ensurePlan(entry);
+    const current = entry.run;
+    if (current?.fill) {
+      if (current.items !== entry.items) {
+        const issued = new Set(current.pending.map(item => item.key));
+        for (const item of entry.items) {
+          if (issued.has(item.key) || planTable.isResident(item.key)) continue;
+          planTable.notePlanKey(item.key, RESOURCE_STATE.REQUESTED);
+          current.pending.push(item);
+        }
+        current.items = entry.items;
+      }
+      current.fill(concurrency);
+      return current.ready;
+    }
     const pending = entry.items.filter((item) => !planTable.isResident(item.key));
     if (pending.length === 0) {
       return Promise.resolve(Object.freeze({ sectorId: entry.sectorId, requested: 0, completed: 0, failed: 0, aborted: false }));
@@ -559,23 +591,32 @@ export function createSectorArchetypeBank(options = {}) {
     const effectiveLoadItem = typeof loadItem === 'function'
       ? loadItem
       : makeDefaultLoadItem(defaultRenderer, 'sector-prewarm');
-    const isActive = () => entry.leases.size > 0 && sectorLoads.get(entry.manifestId) === entry;
-    const chained = runBoundedParallel(pending, concurrency, async (item) => {
-      await pacedTurn(plan.deadlineClass);
-      if (!isActive()) return;
+    const run = { items: entry.items, pending, fill: null, ready: null };
+    const isActive = () => entry.run === run && entry.leases.size > 0 && sectorLoads.get(entry.manifestId) === entry;
+    entry.run = run;
+    run.ready = runBoundedParallel(pending, concurrency, async (item) => {
+      await pacedTurn(entry.plan.deadlineClass);
+      if (!isActive()) {
+        run.fill = null;
+        return;
+      }
       let result = null;
       try {
         if (typeof effectiveLoadItem === 'function') {
           result = await effectiveLoadItem(item, { sectorId: entry.sectorId, owner: entry.owner, isActive, state });
         }
       } catch (error) {
-        planTable.notePlanKey(item.key, RESOURCE_STATE.FAILED);
+        if (isActive()) planTable.notePlanKey(item.key, RESOURCE_STATE.FAILED);
         throw error;
+      }
+      if (!isActive()) {
+        run.fill = null;
+        return;
       }
       if (result === null) { unresolved += 1; planTable.notePlanKey(item.key, RESOURCE_STATE.FAILED); return; }
       if (result) collectTexturesFromRecord(result, entry.textures);
       planTable.notePlanKey(item.key, RESOURCE_STATE.DECODED, { sectorId: entry.sectorId });
-    }, () => !isActive()).then((outcome) => {
+    }, () => !isActive(), run).then((outcome) => {
       // The run reached its end: a file that cannot load is FAILED, keeps the procedural boundary and
       // never holds the veil (logged once). An aborted run leaves its keys REQUESTED, never open.
       if ((outcome.failed > 0 || unresolved > 0) && !warnedLoadFailures.has(entry.manifestId)) {
@@ -586,17 +627,19 @@ export function createSectorArchetypeBank(options = {}) {
         sectorId: entry.sectorId, requested: pending.length, completed: outcome.completed,
         failed: outcome.failed, aborted: outcome.aborted,
       });
-    });
-    return chained;
+    }).finally(() => { if (entry.run === run) entry.run = null; });
+    return run.ready;
   }
 
   function handleFor(entry, owner, run) {
-    return Object.freeze({
+    const handle = Object.freeze({
       sectorId: entry.sectorId,
       manifestIds: entry.manifestIds,
       ready: run,
-      cancel: () => releaseSectorLease(entry.sectorId, owner),
+      cancel: () => entry.handles.get(owner) === handle && releaseSectorLease(entry.sectorId, owner),
     });
+    entry.handles.set(owner, handle);
+    return handle;
   }
 
   function releaseSectorLease(sectorId, owner) {
@@ -711,6 +754,7 @@ export function createSectorArchetypeBank(options = {}) {
   function releaseAll(reason = 'sector-load-reset') {
     for (const entry of sectorLoads.values()) {
       entry.leases.clear();
+      entry.handles.clear();
       planTable.cancelPlan(entry.plan);
       if (entry.pinned) {
         entry.pinned = false;

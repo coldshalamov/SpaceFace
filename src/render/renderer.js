@@ -1914,6 +1914,7 @@ export function* enqueueMissingMeshBuildsSteps(entityList, meshes, queuedIds, qu
 export function isEntityRenderRelevant(entity, state, radius = null, options = null) {
   if (entity && representativeActorForId(state, entity.id) === entity) return true;
   if (!entity || entity.alive === false || entity._noMesh) return false;
+  if (state?.mode === 'loading' && state.render?.isRequiredOpeningEntity?.(entity)) return true;
   if (entityInsideNearSolidDeadlineBand(entity, state)) return true;
   const bypassShellGates = !!(options && options.bypassShellGates === true);
   // `options.scan` carries the per-poll hoisted terms (player/look-at/env) the
@@ -22466,14 +22467,17 @@ export const render = {
     const session = getLoadSession(state);
     const held = session.promises.swarmCastLoad;
     const plan = bank.planOf(run.arenaId);
-    if (held && held.arenaId === run.arenaId && plan && !plan.cancelled && held.handle) return held.handle;
     const player = state.entities && state.entities.get(state.playerId);
     const playerShipId = (player && player.data && typeof player.data.defId === 'string') ? player.data.defId : null;
+    if (held && held.arenaId === run.arenaId && held.playerShipId === playerShipId
+        && plan && held.plan === plan && !plan.cancelled && held.handle) return held.handle;
     const handle = bank.loadSector(run.arenaId, {
       owner: 'arrival', state, isSurvival: true, arenaId: run.arenaId, playerShipId,
+      concurrency: isMobileRenderContext() ? 2 : Math.min(authoredUpgradeConcurrencyLimit({ opening: true }),
+        resolveDecodeTaskBudgetLimit(globalThis.navigator?.hardwareConcurrency)),
     });
     if (!handle) return null;
-    session.promises.swarmCastLoad = { arenaId: run.arenaId, handle };
+    session.promises.swarmCastLoad = { arenaId: run.arenaId, playerShipId, plan: bank.planOf(run.arenaId), handle };
     // Suppress the unhandled rejection; the opening reads the same promise and owns the failure.
     Promise.resolve(handle.ready).catch(() => {});
     session.onAbort(() => { try { handle.cancel(); } catch (_) { /* best effort */ } });
@@ -27645,7 +27649,7 @@ export const render = {
   // split into its own segments too, since the census is O(entityList) every
   // drain while the latches arm. Identical row order, budgets, hoists, and
   // verdicts to the sync drain.
-  *_drainMeshBuildQueueSteps(buildBudget, { protectedOnly = false, skipSweptDiscovery = false, openingIds = null } = {}) {
+  *_drainMeshBuildQueueSteps(buildBudget, { protectedOnly = false, skipSweptDiscovery = false, openingQueue = null } = {}) {
     let built = 0;
     // Rows dequeued this call (builds + skips): the skip verdict is the work the
     // slice bounds, so the continue-check must see it — a prefix of all skips
@@ -27819,7 +27823,8 @@ export const render = {
     // authored-visuals gate. No-op until the definition lands.
     if (!skipSweptDiscovery && typeof runGlassSweptMeshDiscovery === 'function'
         && runGlassSweptMeshDiscovery(this, drainScan) > 0) yield* driveHoist(this);
-    while (this._meshBuildQueueHead < this._meshBuildQueue.length) {
+    let openingHead = 0;
+    while (openingQueue ? openingHead < openingQueue.length : this._meshBuildQueueHead < this._meshBuildQueue.length) {
       notePacedFrameSpend(now() - segStartedAtMs);
       yield;
       segStartedAtMs = now();
@@ -27865,12 +27870,10 @@ export const render = {
           deadlineGlassOnly = !resumedStartAllowed || resumedForcedBySkips;
         }
       }
-      // The opening owner already ordered the required prefix. Do not hoist
-      // ordinary glass work across it or consume its following ambient tail.
-      if (openingIds && !openingIds.has(this._meshBuildQueue[this._meshBuildQueueHead])) break;
+      if (!openingQueue && this._meshBuildQueueHead >= this._meshBuildQueue.length) break;
       const peek = resolveWorldPresentationEntity(
         this.state,
-        this._meshBuildQueue[this._meshBuildQueueHead],
+        openingQueue ? openingQueue[openingHead] : this._meshBuildQueue[this._meshBuildQueueHead],
       );
       // A resumed drain can enter the late-frame gate after sorting for the approach runway.
       // Reorder for this frame's eligible builds before an approaching head can block them.
@@ -27918,9 +27921,9 @@ export const render = {
         }
         break;
       }
-      const id = this._meshBuildQueue[this._meshBuildQueueHead++];
+      const id = openingQueue ? openingQueue[openingHead++] : this._meshBuildQueue[this._meshBuildQueueHead++];
       examined += 1;
-      this._meshBuildQueuedIds.delete(id);
+      if (!openingQueue) this._meshBuildQueuedIds.delete(id);
       const e = resolveWorldPresentationEntity(this.state, id);
       const mounted = this._meshes.get(id);
       const replacement = needsPacketCargoMesh(e, mounted) ? mounted : null;
@@ -28177,6 +28180,10 @@ export const render = {
       // The sync driver reads this on a skeleton fault — its own return has to
       // report rows provably built, not the dequeue delta (skips count too).
       this._drainBuildSeen = built;
+    }
+    if (openingQueue) {
+      notePacedFrameSpend(now() - segStartedAtMs);
+      return built;
     }
     if (this._meshBuildQueueHead >= this._meshBuildQueue.length) {
       this._meshBuildQueue.length = 0;
