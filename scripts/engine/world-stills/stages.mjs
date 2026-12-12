@@ -7,7 +7,9 @@
 // capture(), after the settle loop, then steps `holdFrames` present frames and draws once — so the burst is at its
 // peak in the photograph, not faded by four seconds of settle.
 //
-// Pure: no DOM, no three, no imports. The host injects { spawn, timeEffects, consts }.
+// Pure: no DOM, no three. The one import is authored nest data (its anchor), so
+// the still photographs the real visit position instead of a hand-copied point.
+import { nestPosition } from '/src/data/nestVisit.js';
 
 const dist2 = (a, b) => (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2;
 
@@ -710,27 +712,27 @@ function rockInteriorHero(ctx, placeId) {
     rockInteriorPos: [Math.round(focus.x), Math.round(focus.z)], rockInteriorRadius: radius };
 }
 
-/** Nest bay baffle (fh2-u-nest-baffle): the authored visit's carrier only
- *  exists behind its story gate, so the still stages the visit's two real
- *  door bodies at their bay offsets beside the pilot — the exact spawn spec
- *  the 705 encounter writes (beacon, radius 12, 400t, nest_door) — and frames
- *  them large. Display-only: spawned after the digests, like every stage. */
+/** Nest bay baffle (fh2-u-nest-baffle): stage the real Nest visit at the live
+ *  Charon anchor — the 705 encounter's Reach carrier with both 400t bay baffle
+ *  doors seated at their authored socket offsets — and frame both doors large.
+ *  Display-only: spawned after the digests, like every stage. */
 function nestBaffle(ctx) {
   const { state, spawn } = ctx;
   const pl = state.entities.get(state.playerId);
   if (!pl || !pl.pos || typeof spawn !== 'function') return { events: [], holdFrames: 12 };
-  // Anchor on the resident rock-interior baffle wall at the Nest berth (the
-  // rockInteriorHero pattern): the pilot is posed at it and the camera seats
-  // on the resident, so the frame holds through settle. Player-relative
-  // spawns drift out of frame as the replay driver flies on.
-  let anchor = null;
-  const residents = [...(state.entityList || []),
-    ...((state.world && state.world.dressing && state.world.dressing.rows) || [])];
-  for (const e of residents) {
-    if (!e || e.alive === false || !e.pos || !e.data) continue;
-    if (e.data.placeId === 'place_rockint_baffle_wall') { anchor = e; break; }
-  }
-  const cx = anchor ? anchor.pos.x : pl.pos.x + 170, cz = anchor ? anchor.pos.z : pl.pos.z;
+  const anchor = nestPosition();
+  const cx = anchor.x, cz = anchor.z;
+  // The Nest visit's own carrier (705 runtime: archetype nest_carrier, 520t,
+  // radius 30). Display-only body; the doors are the subject.
+  spawn({
+    type: 'ship', pos: { x: cx, z: cz }, vel: { x: 0, z: 0 }, rot: 0,
+    radius: 30, mass: 520, hull: 460, hullMax: 460,
+    data: {
+      defId: 'ship_atlas', spawnArchetype: 'nest_carrier',
+      scanLabel: 'REACH NEST CARRIER — WATCH THE COUPLINGS', nestCarrier: true,
+      ai: { passive: true, holdPosition: true },
+    },
+  });
   const made = [];
   for (const [i, dz] of [[0, -24], [1, 24]]) {
     const e = spawn({
@@ -740,12 +742,16 @@ function nestBaffle(ctx) {
         parentType: 'story_prop', scanLabel: `SALVAGED BLAST BAFFLE ${i + 1} — 400t / CLASS III + LINE T1`,
         storyPropKind: 'nest_door', placeId: 'place_nest_baffle',
         nestSlot: `door:${i}`, tetherable: true,
+        compoundSkin: true, combatProfileId: 'combat_profile_tether_anchor', masslineTetherable: true,
       },
     });
     if (e) made.push(e.id);
   }
-  const half = 95;
+  const half = 84;
   return { events: [], holdFrames: 12, focus: { x: cx, z: cz }, focusAbsolute: true,
+    // Look from the +X flank: the two doors sit at z -24/+24, so they read as
+    // two separate blast slabs on the carrier rather than one behind the other.
+    camDir: [1.05, 0.98, 0.22],
     camFit: { x0: cx - half, z0: cz - half, x1: cx + half, z1: cz + half },
     nestBaffleSpawned: made.length, nestBaffleIds: made };
 }

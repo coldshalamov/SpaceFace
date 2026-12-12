@@ -2397,7 +2397,11 @@ export const encounterDirector = {
         storyPropKind: opts.storyPropKind || null,
         ...(live.shapeId === 'the_nest' && opts.storyPropKind === 'nest_door'
           ? { placeId: opts.placeId || 'place_nest_baffle',
-              nestEncounterId: live.id, nestSlot: /^door:[01]$/.test(opts.nestActorSlot || '') ? opts.nestActorSlot : null } : {}),
+              nestEncounterId: live.id, nestSlot: /^door:[01]$/.test(opts.nestActorSlot || '') ? opts.nestActorSlot : null,
+              // A beacon is not a measured-skin-eligible dynamic type by default: opt the bay
+              // baffle into the census slab collider, and give it the anchor profile so the
+              // player's Line finds a real target socket.
+              compoundSkin: true, combatProfileId: 'combat_profile_tether_anchor', masslineTetherable: true } : {}),
         assetRef: opts.assetRef || null,
         tetherable: opts.tetherable !== false,
       },

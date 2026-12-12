@@ -7017,10 +7017,12 @@ function buildRockInteriorPartProp(placeId, radius) {
 // One continuous heavy removable baffle: a solid-centred slab with a bolted
 // perimeter frame, grab lugs at the corners, weld ribs across the face and
 // amber/cyan gear-tick lit edges (neon clockwork, never steam). Built in unit
-// fractions of the door body's radius (12 WU): the slab spans ~2.8x radius
-// wide so it reads at play zoom on the carrier flank, and its census skin
-// (skin:place_nest_baffle) is the matching solid collider. Procedural-only
-// like the habitation/rock-interior kits; no GLB ever resolves for it.
+// fractions of the door body's radius (12 WU): the slab spine spans ~2.8x
+// radius wide so it reads at play zoom on the carrier flank, and its census
+// skin (skin:place_nest_baffle) is the matching solid collider: one 32.4 x 12
+// WU slab footprint in plan. The corner grab lugs and the lit tick strips are
+// dressing outside that solid. Procedural-only like the habitation/rock-interior
+// kits; no GLB ever resolves for it.
 function buildNestBaffleProp(placeId, radius) {
   const mats = getHabitationMaterials();
   const r = Math.max(6, Number(radius) || 12);
@@ -7068,8 +7070,25 @@ function buildNestBaffleProp(placeId, radius) {
   }
   // Lit gear-tick edges: amber along the carrier-facing long edge, cyan along
   // the outer edge, so the seated baffle reads from play zoom on both flanks.
-  sectorLandmarkTickRow(root, 'nb_ticks_amber', mats.glowAmber, r, -1.3, 1.3, -0.56, 0.52, 9, 0.16);
+  // The amber edge is the pull affordance: a slow, cheap pulse on a private
+  // material clone (one per baffle root) until the player first latches it.
+  // Shared landmark mats are never mutated, and the update allocates nothing.
+  const amberEdge = mats.glowAmber.clone();
+  const amberBase = Math.max(1.6, Number(amberEdge.emissiveIntensity) || 2.2);
+  const PULSE_RATE = 0.42;
+  sectorLandmarkTickRow(root, 'nb_ticks_amber', amberEdge, r, -1.3, 1.3, -0.56, 0.52, 9, 0.16);
   sectorLandmarkTickRow(root, 'nb_ticks_cyan', mats.glowCyan, r, -1.3, 1.3, 0.56, 0.52, 9, 0.16);
+  root.userData.updateAuthoredMotion = (live, now, a11y) => {
+    const latched = live && live.data
+      && (live.data.latchedBy === 'player' || live.data.torn === true || live.data.nestDetached === true);
+    if (latched || (a11y && (a11y.reducedFlash === true || a11y.reducedMotion === true))) {
+      amberEdge.emissiveIntensity = amberBase;
+      return;
+    }
+    const wave = 0.5 + 0.5 * Math.sin((Number(now) || 0) * Math.PI * 2 * PULSE_RATE);
+    amberEdge.emissiveIntensity = amberBase * (0.62 + 0.38 * wave);
+  };
+  root.userData.nestBafflePulse = { material: amberEdge, base: amberBase, rate: PULSE_RATE };
   root.traverse((object) => {
     if (!object.isMesh) return;
     if (object.geometry.userData?.lmDims && object.scale.x === 1 && object.scale.y === 1 && object.scale.z === 1) {
@@ -7141,6 +7160,12 @@ export function buildFallbackPlaceProp(entity, placeFile = '') {
     group.add(nestBaffle);
     group.userData.nestBaffle = placeId;
     group.userData.colliderId = nestBaffle.userData.colliderId;
+    // The renderer drives the top-level prop root; the baffle's own amber-edge
+    // pulse lives on the inner part so it keeps one private material clone.
+    if (typeof nestBaffle.userData.updateAuthoredMotion === 'function') {
+      group.userData.updateAuthoredMotion = (live, now, a11y, state) =>
+        nestBaffle.userData.updateAuthoredMotion(live, now, a11y, state);
+    }
   }
   return group;
 }

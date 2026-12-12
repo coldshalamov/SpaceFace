@@ -10,9 +10,14 @@ export const NEST_VISIT = Object.freeze({
 export const NEST_OUTCOMES = Object.freeze(['carrier_down', 'carrier_gutted', 'nest_emptied', 'carrier_escapes']);
 // The removable bay baffle (fh2-u-nest-baffle): one procedural part in
 // src/render/partsLibrary.js replaces the damaged-wreck stand-in mesh on the
-// carrier's two door bodies. The census skin row (skin:place_nest_baffle in
-// modelTruthCensus.json) gives the slab its real collider; the door bodies
-// keep radius 12 / mass 400 and every existing tear/save rule.
+// carrier's two door bodies. The door spawns as a plain `beacon`, which is not
+// in the measured-skin dynamic type set, so its spec opts in with
+// `data.compoundSkin: true`; the SG-02 body then adopts the census row
+// (skin:place_nest_baffle) as its real collider — one capsule/hull 32.4 WU wide
+// by 12 WU deep in plan, the slab footprint the player sees (the corner grab
+// lugs and lit tick strips are dressing beyond the solid). The door keeps
+// radius 12 / mass 400, and the tether-anchor combat profile gives it a real
+// target socket so a Line can latch and pull it free.
 export const NEST_BAFFLE_PLACE_ID = 'place_nest_baffle';
 export const NEST_BAFFLE_COLLIDER_ID = 'skin:place_nest_baffle';
 export function nestPosition() { return sectorLocalToGlobalForSector(NEST_VISIT.localPos, NEST_VISIT.sectorId); }

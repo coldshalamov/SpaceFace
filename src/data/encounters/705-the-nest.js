@@ -532,7 +532,12 @@ export const runtime = Object.freeze({
       delete door.data.packagedPropFile;
       delete door.data.packagedPropRadius;
       Object.assign(door.data, { bellyDoor: true, socket: { dx: off.dx, dz: off.dz }, carrierId: carrier.id,
-        nestEncounterId: live.id, nestSlot: `door:${i}`, placeId: NEST_BAFFLE_PLACE_ID });
+        nestEncounterId: live.id, nestSlot: `door:${i}`, placeId: NEST_BAFFLE_PLACE_ID,
+        // The door's real collider is the census slab skin (skin:place_nest_baffle), adopted by
+        // the SG-02 body only for an eligible dynamic body — beacon is not in the eligible type
+        // set, so the baffle opts in explicitly. The tether-anchor profile is what gives the
+        // 400t prop its socket_hull: without it the Line has no target socket and cannot latch.
+        compoundSkin: true, combatProfileId: 'combat_profile_tether_anchor', masslineTetherable: true });
       applySnapshot(door, row);
       bound.doors.push(door); rec.doorIds.push(door.id);
       if (!live.ids.includes(door.id)) live.ids.push(door.id);
@@ -568,6 +573,12 @@ export const runtime = Object.freeze({
         // A late latch on remote scrap cannot create an attributed carrier tear.
         if (carrier && !baffleDetached(carrier, door, index)) {
           door.data.latchedBy = 'player'; door.data.nestTearEligible = true;
+          // The scan label describes the doors; the first real latch is the teachable moment
+          // for the pull. One line per visit, through the encounter's own voice channel.
+          if (!rec.baffleHintSaid) {
+            rec.baffleHintSaid = true;
+            d.say(live, 'alert', 'Line a baffle and pull it clear: the flank is behind it.', null, { literal: true });
+          }
         }
       }
       if (wasp?.alive !== false && wasp) wasp.data.thrownBy = 'player';
