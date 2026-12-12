@@ -17,8 +17,7 @@ import { createDomainMirroringProfile } from './sim/runtime/simReadModel.js';
 import { RACING_RECORD_STORAGE_KEY } from './systems/racingSteer.js';
 import { RACING_GHOST_STORAGE_KEY } from './systems/racingGhosts.js';
 import { startLoop } from './core/loop.js';
-import { createPresentationJournal } from './core/presentationJournal.js';
-import { entityIsJournaled } from './world/presentationSources.js';
+
 import { configureRacingCorridorSession } from './world/racingCorridor.js';
 import { SWARM_RULESET } from './data/swarmRuleset.js';
 import { createPresentationRuntimeCloser } from './core/presentationRunner.js';
@@ -367,13 +366,7 @@ async function bootBody(handoff = null) {
     bus.on('settings:changed', (payload) => {
       if (payload?.section === 'capture' && payload?.key === 'recordFlightClips') syncClipCapture();
     });
-    // Mirrors pushAlive()'s mesh test in presentationSources.js: entities the
-    // rebuild collect can never republish must never journal — a spawn
-    // suppressed during a pending rebuild would otherwise leave the entity
-    // permanently journaled-out, tripping a rebuild once per tick for life.
-    const presentationJournal = createPresentationJournal(undefined, {
-      isEntityJournaled: entityIsJournaled,
-    });
+
     const loadingPresenter = handoff ? handoff.loadingPresenter : createLoadingPresenter({ document, bus, state });
     const startupReportControl = handoff ? handoff.startupReportControl : mountStartupReportControl({ document, state, bus });
     // SFQ-B228: the same instance showBootError uses — one pane owner over #boot-overlay.
@@ -395,11 +388,8 @@ async function bootBody(handoff = null) {
       scenarioContractPath: contract.path,
       scenarioContractHash: contract.sha256,
     };
-    // Stage-8: resolve the sim-lane flags once at boot (?simLane=worker, ?simSab=1).
-    // ctx.simLane lands BEFORE createRegistry so the registry can skip init of
-    // sim-owned systems when the whole sim lives in the worker.
+    // The renderer and UI live on the page. The worker owns the game registry.
     const simLaneFlags = resolveSimLaneFlags();
-    for (const w of simLaneFlags.warnings) console.warn(`[simLane] ${w}`);
     bootMark('registry-eval-start', simLaneFlags.lane);
     const ctxFields = {
       state,
@@ -408,25 +398,15 @@ async function bootBody(handoff = null) {
       registry: null,
       helpers,
       timeEffects,
-      presentationJournal,
-      simLane: simLaneFlags.lane,
+      simLane: 'worker',
       simWorkerChannel,
     };
     // One ctx too: the title's screen manager and its screens already hold it.
     const ctx = handoff ? Object.assign(handoff.ctx, ctxFields) : ctxFields;
 
-    const createFullRegistry = async () => (await import('./core/registry.js')).createRegistry(ctx);
-    let registry;
-    if (ctx.simLane === 'worker') {
-      const { createPresentationRegistry } = await import('./runtime/presentationRegistry.js');
-      registry = createPresentationRegistry(ctx);
-    } else {
-      registry = await createFullRegistry();
-    }
+    const { createPresentationRegistry } = await import('./runtime/presentationRegistry.js');
+    const registry = createPresentationRegistry(ctx);
     ctx.registry = registry;
-    // Whole-sim worker lane: null on the main lane (zero behavior change);
-    // otherwise a createSimulationRunner-compatible lane runner plus the
-    // transport journal presentation consumes.
     const simLaneRuntime = createSimLaneRuntime({
       state,
       registry,
@@ -442,16 +422,15 @@ async function bootBody(handoff = null) {
     // a worker that cannot be built, errors or closes is a visible failure with Retry. A worker
     // that merely hangs gets the honest card (Retry and Quit from the first second) and, after
     // the ceiling, a plain "taking too long" pane.
-    // (An explicit ?simLane=main diagnostic launch has no worker and is removed with its scripts, parts B-D.)
-    if (!simLaneRuntime && ctx.simLane === 'worker') throw new Error('sim worker could not be created in this browser');
+    if (!simLaneRuntime) throw new Error('sim worker could not be created in this browser');
     const restartSimWorker = () => { try { window.location.reload(); } catch (_) { /* no window */ } };
-    if (simLaneRuntime) loadingPresenter.setWorkerWait({
+    loadingPresenter.setWorkerWait({
       onRetry: restartSimWorker,
       onQuit: canQuit() ? () => requestQuit() : null,
     });
     let simWorkerCeilingTimer = null;
     let simLaneReadyOk = false;
-    const simLaneReadyPromise = !simLaneRuntime ? Promise.resolve({ ok: true }) : Promise.race([
+    const simLaneReadyPromise = Promise.race([
       simLaneRuntime.readyPromise,
       new Promise((_, reject) => {
         simWorkerCeilingTimer = setTimeout(
@@ -467,10 +446,7 @@ async function bootBody(handoff = null) {
         return { ok: false, error };
       },
     );
-    // The render publisher binds ctx.presentationJournal at renderer init —
-    // under the lane it must read the transport journal, not the in-process
-    // one (which the worker's journal replaces wholesale).
-    if (simLaneRuntime) ctx.presentationJournal = simLaneRuntime.journal;
+    ctx.presentationJournal = simLaneRuntime.journal;
     ctx.storageHealth = createStorageHealth({ nav: globalThis.navigator, bus, shell: window.spacefaceShell });
     const bootInitMetrics = await registry.initAsync({
       // Each yield costs a rAF+task hop (~a frame); the loading shell owns the picture, so
@@ -503,8 +479,8 @@ async function bootBody(handoff = null) {
     // The shell's normal close waits for the existing exit-save owner and queued mirrors.
     window.spacefaceShell?.onPrepareQuit?.(async () => {
       const noLane = simLaneQuitShortcut({
-        hasLane: !!simLaneRuntime,
-        isClosed: () => simLaneRuntime?.runner?.isClosed?.() === true,
+        hasLane: true,
+        isClosed: simLaneRuntime.runner.isClosed,
         readyOk: simLaneReadyOk,
       });
       if (noLane) {
@@ -667,8 +643,8 @@ async function bootBody(handoff = null) {
         }
       },
       detachProducers: () => registry.destroy(),
-      closeSimulation: () => loopController?.close?.(),
-      closeJournal: () => presentationJournal.close(),
+      // The worker lane owns its journal and drains committed writes on close.
+      closeSimulation: () => loopController ? loopController.close() : simLaneRuntime.close(),
     });
     if (typeof window !== 'undefined') {
       // pagehide is the reliable unload edge (tab close, navigation, bfcache): land the held
@@ -731,7 +707,7 @@ async function bootBody(handoff = null) {
           state, helpers, bus, registry, runTransitionGuard, transitionToken, opts || {},
           {
             loadingPresenter, preparedOpeningRoom,
-            workerIsUsable: () => !!laneCommandSink() && simLaneRuntime?.runner.isClosed() === false,
+            workerIsUsable: () => !!laneCommandSink() && !simLaneRuntime.runner.isClosed(),
             onOpeningRoomFailure(readPreparedRoom) {
               retryPreparedOpeningRoom = () => {
                 retryPreparedOpeningRoom = null;
@@ -768,7 +744,7 @@ async function bootBody(handoff = null) {
         swarmLaunchCheckpoint = crucible?.survivalRuleset === SWARM_RULESET
           ? workerRecoveryCheckpoint(state, null, crucible)
           : null;
-        if (!simLaneRuntime) { startNewGameTransition(token); return; }
+
         bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: .08, ceiling: .12,
           label: 'Waking the flight simulation', detail: 'Readying your ship' });
         if (!runTransitionGuard.isCurrent(token)) return;
@@ -778,7 +754,7 @@ async function bootBody(handoff = null) {
           // only as the failure path for a worker that never answers.
           readyPromise: simLaneReadyPromise,
           timeoutMs: SIM_WORKER_START_CEILING_MS,
-          isClosed: () => simLaneRuntime?.runner?.isClosed?.() === true,
+          isClosed: simLaneRuntime.runner.isClosed,
           onReady: () => startNewGameTransition(token),
           onFail: (reason) => {
             if (!runTransitionGuard.isCurrent(token)) return;
@@ -853,7 +829,7 @@ async function bootBody(handoff = null) {
     };
     bus.on('game:startFailed', (failure) => {
       if (resumingCheckpoint) queueMicrotask(() => recoverWorkerFailure(failure));
-      else if (!simLaneRuntime?.runner.isClosed()) swarmLaunchCheckpoint = null;
+      else if (!simLaneRuntime.runner.isClosed()) swarmLaunchCheckpoint = null;
     });
     bus.on('save:error', (failure) => {
       if (resumingCheckpoint && failure?.slot === workerRestart.pending?.checkpoint?.slot) {
@@ -932,10 +908,8 @@ async function bootBody(handoff = null) {
     handoff?.stopTitleClock();
     loopController = startLoop(state, registry, {
       bus,
-      // Under the flip the presentation lane reads the transport journal and
-      // steps the worker-backed runner; identical shapes on the main lane.
-      presentationJournal: simLaneRuntime ? simLaneRuntime.journal : presentationJournal,
-      simulationRunner: simLaneRuntime ? simLaneRuntime.runner : undefined,
+      presentationJournal: simLaneRuntime.journal,
+      simulationRunner: simLaneRuntime.runner,
       modelTruthCensusUrl,
       // Gates that pay a paint boundary only need one when nothing has drawn
       // recently — the runner's accepted presents are exactly that evidence,
@@ -948,7 +922,7 @@ async function bootBody(handoff = null) {
       },
       onGraphicsRecoveryChanged: (held) => failurePresenter.setReconnecting('graphics', held),
       onSimulationFailure: (failure) => {
-        if (simLaneReadyOk && simLaneRuntime?.runner.isClosed()) recoverWorkerFailure(failure);
+        if (simLaneReadyOk && simLaneRuntime.runner.isClosed()) recoverWorkerFailure(failure);
         else if (!recoveryBoot) recoverRuntimeFailure(failure);
       },
       onPresentationFailure: recoverRuntimeFailure,
@@ -961,11 +935,11 @@ async function bootBody(handoff = null) {
       getLifecycleState: () => loopController.getLifecycleState(),
       isSuspended: () => loopController.isSuspended(),
       simStep: () => loopController.stepOnce(),
-      openCombatPictureSource: () => loopController.simulationRunner.openCombatPictureSource?.() ?? null,
+      openCombatPictureSource: simLaneRuntime.runner.openCombatPictureSource,
     };
     SF_DEBUG_ONLY: if (SF_DEBUG) window.SF = Object.assign(window.SF || {}, {
       state, bus, registry, ctx, helpers, timeEffects, THREE, telemetry, eventTrace, loop: loopDebug,
-      simLaneDiag: simLaneRuntime ? () => simLaneRuntime.runner.getDiagnostics() : null,
+      simLaneDiag: simLaneRuntime.runner.getDiagnostics,
       laneRpc,
     });
     // The title route must become usable promptly. Heavy shader/asset warmup is sector-scoped in
@@ -2212,7 +2186,7 @@ const simWorkerChannel = (() => {
   try {
     if (typeof Worker === 'undefined') return null;
     const laneFlags = resolveSimLaneFlags();
-    if (laneFlags.lane !== 'worker') return null;
+
     // The prepare gate fields mirror simLaneMain's init payload (profile
     // 'production', bootRehearsal for the worker-local clock). Kick the
     // scenario-contract fetch here: the rehearsal host needs the contract

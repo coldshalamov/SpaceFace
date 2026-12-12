@@ -25,7 +25,7 @@ import {
 import { installGlInstrumentation } from '../src/render/glInstrumentation.js';
 import { installDomInstrumentation } from '../src/ui/domInstrumentation.js';
 import { ensurePerfRuntime } from '../src/core/perfRuntime.js';
-import { startLoop } from '../src/core/loop.js';
+import { startHeadlessLoop as startLoop } from '../scripts/test-kit/headlessLoop.mjs';
 
 /**
  * Minimal stand-in for a WebGL2 context. Every method records its own invocation and returns a

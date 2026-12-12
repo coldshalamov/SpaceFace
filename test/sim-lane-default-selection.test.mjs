@@ -57,34 +57,19 @@ test('an isolated realm makes the shared reply ring the one reply transport, wit
   // sabEnvelopeActive was the old reply-ring diagnostic; the lean transport is the one reply path now.
   assert.equal(lane.getDiagnostics().sabEnvelopeActive, undefined, 'the old reply-ring flag is gone');
 });
-test('the in-process lane is reachable only by an explicit diagnostic selection, never as a fallback', () => {
-  assert.equal(resolveSimLaneFlags('?simLane=worker').lane, 'worker');
-  assert.equal(resolveSimLaneFlags('?simLane=main').lane, 'main');
-  const invalid = resolveSimLaneFlags('?simLane=invalid');
-  assert.equal(invalid.lane, 'worker');
-  assert.equal(invalid.warnings.length, 1);
-});
-test('query selection overrides a stored diagnostic preference', () => {
+test('old diagnostic URLs and stored preferences cannot create a page-owned simulation', () => {
   const old = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   try {
     Object.defineProperty(globalThis, 'localStorage', {
       configurable: true, value: { getItem: key => key === 'sf.simLane' ? 'main' : null },
     });
-    assert.equal(resolveSimLaneFlags('').lane, 'main');
-    assert.equal(resolveSimLaneFlags('?simLane=main').lane, 'main');
-    assert.equal(resolveSimLaneFlags('?simLane=worker').lane, 'worker');
+    assert.equal(resolveSimLaneFlags('').lane, 'worker');
+    assert.equal(resolveSimLaneFlags('?simLane=main').lane, 'worker');
+    assert.equal(resolveSimLaneFlags('?simLane=invalid').lane, 'worker');
   } finally {
     if (old) Object.defineProperty(globalThis, 'localStorage', old);
     else delete globalThis.localStorage;
   }
-});
-test('an explicit main selection spawns no worker channel', () => {
-  let channels = 0;
-  assert.equal(createSimLaneRuntime({
-    flags: resolveSimLaneFlags('?simLane=main'),
-    channelFactory() { channels++; throw new Error('main-lane startup must not create a worker'); },
-  }), null);
-  assert.equal(channels, 0);
 });
 
 function createDefaultBrowserWorkerFixture(t) {

@@ -1,0 +1,64 @@
+// Synchronous adapter for Node lifecycle fixtures and offline catch-up probes.
+// The browser supplies its worker to startLoop directly. These fixtures step
+// a caller-owned registry synchronously, so one pending count and cursor serve
+// every completed step between paints.
+import { FixedStepClock } from '../../src/core/clock.js';
+import { createInputCommandSnapshotQueue } from '../../src/core/inputCommandSnapshot.js';
+import { advanceFixedTimestep, LOOP_FIXED_DT, MAX_CATCHUP_STEPS, startLoop } from '../../src/core/loop.js';
+
+export function createHeadlessRunner(state, registry, deps = {}) {
+  const clock = new FixedStepClock();
+  const queue = createInputCommandSnapshotQueue(1);
+  const journal = deps.presentationJournal;
+  const result = {};
+  let cursor = journal?.getWriteSequence() ?? 0;
+  let pending = 0, sequence = 0, generation = 0;
+  const boundary = {
+    publishInputCommand(input, tick) { queue.capture(sequence, input, tick); },
+  };
+
+  function step(dt) {
+    queue.reserve(++sequence, (state.tick || 0) + 1, generation);
+    try {
+      registry.step(dt, boundary);
+      const error = queue.consume(sequence, deps.onInputCommandSnapshot);
+      if (error) throw error;
+    } catch (error) {
+      queue.cancel(sequence);
+      throw error;
+    }
+    state.simCatchupIndex++;
+    pending++;
+  }
+
+  return {
+    fixedDt: LOOP_FIXED_DT, maxSteps: MAX_CATCHUP_STEPS,
+    setLifecycleGeneration(value) { generation = value; },
+    advance(frameDt, scale = state.timeScale, cap = MAX_CATCHUP_STEPS) {
+      state.simCatchupIndex = 0;
+      const episodes = clock.shedEpisodes;
+      advanceFixedTimestep(state.accumulator, frameDt, scale, step, result, LOOP_FIXED_DT, cap, clock);
+      if (clock.shedEpisodes > episodes) state.paceShedSequence = (state.paceShedSequence || 0) + 1;
+      state.accumulator = result.accumulator;
+      return result;
+    },
+    prepareWithoutAdvance() { return this.advance(0, 0); },
+    interpolationAlpha() { return Math.min(1, Math.max(0, (state.accumulator || 0) / LOOP_FIXED_DT)); },
+    consumeLatestCompletedTick(out) {
+      if (!pending) return 0;
+      out.sequence = out.inputSequence = sequence;
+      out.tick = state.tick;
+      out.simTime = state.simTime;
+      out.lifecycleGeneration = generation;
+      out.journalStart = cursor;
+      out.journalEnd = cursor = journal?.getWriteSequence() ?? 0;
+      const count = pending;
+      pending = 0;
+      return count;
+    },
+  };
+}
+
+export function startHeadlessLoop(state, registry, deps) {
+  return startLoop(state, registry, { ...deps, simulationRunner: createHeadlessRunner(state, registry, deps) });
+}

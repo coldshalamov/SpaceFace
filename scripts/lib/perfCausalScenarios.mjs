@@ -5,7 +5,7 @@
 // perfCounters.js counts WORK, not time: an integer count means the same thing on an idle host and
 // on a workstation running twelve concurrent agents. But a count is only comparable against a
 // fixed, reproducible scenario. This module runs the real fixed-step simulation and the real
-// presentation ownership path (createSimulationRunner + createPresentationRunner) under a
+// presentation runner with an explicit headless step adapter under a
 // synthetic frame pump and a synthetic monotonic clock, with a fixed seed, fixed scripted inputs,
 // fixed tick/frame counts, and ambient Math.random replaced by a seeded stream for the duration of
 // the run. Two runs of one scenario must produce byte-identical deterministic fields; a counter
@@ -27,7 +27,7 @@
 import * as THREE from 'three';
 
 import { createSimulation } from '../../src/core/sim.js';
-import { startLoop } from '../../src/core/loop.js';
+import { startHeadlessLoop as startLoop } from '../test-kit/headlessLoop.mjs';
 import { ensurePerfRuntime } from '../../src/core/perfRuntime.js';
 import { CAUSAL_COUNTER_FIELDS } from '../../src/core/perfCounters.js';
 import { stableJsonStringify } from '../../src/contracts/renderPackage.js';

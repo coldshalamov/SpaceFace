@@ -1,23 +1,7 @@
-// S1 Phase-B stage 8 — main-thread twin of the whole-sim worker lane.
-//
-// When the ?simLane=worker diagnostic opt-in flips the runtime, this module owns the sim half of
-// PresentationRunner's contract: the completedTick ring, the input-snapshot
-// queue, the accumulator arithmetic and the journal consumption path keep the
-// SAME shapes createSimulationRunner maintains — the worker is a transport,
-// not a second runner.
-//
-// Ownership split under the flip:
-//   worker realm : every authoritative system (production manifest
-//                  authoritativeSystemIds), the sim bus listeners they carry,
-//                  the presentation journal, RNG and world tables.
-//   main realm   : presentation (renderer/publisher), UI systems, the DOM
-//                  surface, settings persistence, and the mirrored state
-//                  facade this file maintains for main-side sim reads.
-//
-// Fail-closed rule (mirrors stepSimulation): a directive error or a stall
-// quarantines the runner — subsequent advances throw "SimulationRunner is
-// closed" exactly like a step throw does, so presentationRunner's existing
-// failure surface is the whole error path.
+// The window owns presentation, UI, DOM input and settings. The worker owns
+// simulation, RNG and the journal. This lane hands off input and exposes
+// completed steps, the current render roster and a read-only mirror to the
+// window. On failure, close the lane before asking presentation to recover.
 
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
@@ -111,7 +95,6 @@ import {
 } from './simulationRunner.js';
 import { wallNowMs as nowMs } from './wallNow.js';
 
-const SIM_LANE = Object.freeze({ MAIN: 'main', WORKER: 'worker' });
 
 /** The turret housing faces the projectile's accepted direction without rotating its collider. */
 export function applyKineticTurretShotPresentation(entities, shot) {
@@ -339,38 +322,6 @@ export function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites 
   }
 }
 
-/**
- * Resolve the sim-lane runtime flags once at boot.
- *   (default)        — the worker lane IS the runtime: the whole authoritative
- *                      60 Hz sim runs in a DedicatedWorker and presentation
- *                      consumes its journal. Flipped on the measured A/B —
- *                      the worker lane wins both instrumented routes on the
- *                      owner hardware (Crucible wave-15 p50 130 vs 158 ms,
- *                      Adventure p50 80 vs 240 ms contended).
- *   ?simLane=worker  — explicit worker lane (same as the default).
- *                      localStorage 'sf.simLane'='worker' selects it where the
- *                      canonical root forbids query strings (release-soak;
- *                      Electron preload maps SPACEFACE_SIM_LANE onto it and
- *                      clears the key on a normal launch, so the default
- *                      decides there).
- *   ?simLane=main    — explicit main lane: the in-process escape hatch. The
- *                      same selection works through localStorage
- *                      'sf.simLane'='main' and Electron SPACEFACE_SIM_LANE=main
- *                      where the canonical root forbids query strings.
- *   ?simSab=1        — opt into the SAB journal lane; ?simSab=0 opts out.
- *                      On the worker lane an absent flag auto-arms wherever
- *                      the realm can host it (crossOriginIsolated + SAB —
- *                      the dev server already sends COOP/COEP). An explicit
- *                      request that cannot be honored keeps the warn-and-
- *                      fallback transfer channel; the quiet default just
- *                      declines to the same fallback.
- *                    — E1 stall-injection harness: a repeating cycle of worker-side
- *                      stalls (ms, blocking the worker event loop like a heavy step)
- *                      applied per local-clock tick. Diagnostic only; absent = none.
- *   localStorage sf.domainProfile or the diagnostic Electron environment
- *   SPACEFACE_DOMAIN_PROFILE may select the history-bearing commodity profile.
- * Returns { lane, sab, domainProfile, warnings[] }.
- */
 // Changed-notifications whose payload is the full newest value for one ship: within one reply only
 // the last copy per ship carries information.
 const COALESCED_SHIP_EVENTS = new Set(['ship:statsChanged', 'ship:cargoCapChanged', 'ship:slotsChanged']);
@@ -391,6 +342,7 @@ export function coalescedEventSkips(events) {
   return _coalesceSkip.size ? _coalesceSkip : null;
 }
 
+// Shared memory is optional. Worker simulation is the only player route.
 export function resolveSimLaneFlags(search) {
   let params = null;
   try {
@@ -399,40 +351,19 @@ export function resolveSimLaneFlags(search) {
       : (typeof location !== 'undefined' ? location.search : '');
     params = new URLSearchParams(raw || '');
   } catch (_) { params = null; }
-  // Measured default: the worker lane is the runtime — the A/B showed the
-  // sim-offloaded lane winning on both the Crucible stress route (wave-15
-  // p50 130 ms vs 158 ms main) and the Adventure route (p50 80 ms vs 240 ms
-  // on a contended host). The in-process main lane stays as the explicit
-  // escape hatch: ?simLane=main, localStorage 'sf.simLane'='main', or
-  // Electron SPACEFACE_SIM_LANE=main all select it. An unrecognized value
-  // warns and still takes the worker default. The query param wins when
-  // both are present.
-  let requested = params && params.get('simLane');
-  if (requested == null && typeof localStorage !== 'undefined') {
-    try { requested = localStorage.getItem('sf.simLane'); } catch (_) { /* storage gated */ }
-  }
   const warnings = [];
-  let lane;
-  if (requested === SIM_LANE.MAIN) lane = SIM_LANE.MAIN;
-  else {
-    if (requested && requested !== SIM_LANE.WORKER) {
-      warnings.push(`unrecognized simLane='${requested}' — worker lane serves by default`);
-    }
-    lane = SIM_LANE.WORKER;
-  }
   const sabParam = params && params.get('simSab');
   const sabExplicit = sabParam === '1' || sabParam === 'true';
-  const sabOptedOut = sabParam === '0' || sabParam === 'false';
   const sabCapable = typeof globalThis !== 'undefined' && globalThis.crossOriginIsolated === true
     && typeof SharedArrayBuffer === 'function';
   // The worker lane auto-arms the SAB journal wherever the realm can host it;
   // ?simSab=0 keeps the transfer channel, unrecognized values decline to it.
-  const sab = !sabOptedOut && sabCapable
-    && (sabExplicit || (sabParam == null && lane === SIM_LANE.WORKER));
+  const sab = sabCapable && (sabExplicit || sabParam == null);
   if (sabExplicit && !sabCapable) {
     warnings.push('simSab=1 requested but crossOriginIsolated/SharedArrayBuffer unavailable — transfer channel');
   }
-  let requestedDomainProfile = params && params.get('domainProfile');  if (requestedDomainProfile == null && typeof localStorage !== 'undefined') {
+  let requestedDomainProfile = params && params.get('domainProfile');
+  if (requestedDomainProfile == null && typeof localStorage !== 'undefined') {
     try { requestedDomainProfile = localStorage.getItem('sf.domainProfile'); } catch (_) { /* storage gated */ }
   }
   requestedDomainProfile = typeof requestedDomainProfile === 'string'
@@ -446,7 +377,7 @@ export function resolveSimLaneFlags(search) {
   const extendedFlightTiming = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)
     && params?.get('flightCadence') === '120';
   return {
-    lane, sab, domainProfile, domainProfileRequested: requestedDomainProfile || null,
+    lane: 'worker', sab, domainProfile, domainProfileRequested: requestedDomainProfile || null,
     warnings,
     ...(extendedFlightTiming ? { extendedFlightTiming: true } : {}),
   };
@@ -517,15 +448,7 @@ function laneBoundedPerfWindow(window) {
   return out;
 }
 
-/**
- * Install the whole-sim worker lane. Returns null on the main lane (nothing
- * else changes — production keeps its in-process sim).
- * Otherwise returns { runner, journal, lane, readyPromise, close } where
- * runner is a createSimulationRunner-compatible object for
- * deps.simulationRunner and journal is the transport journal to hand to
- * deps.presentationJournal.
- */
-// One sim lane per session, one owner (the 21:55 design call): the first live creation
+// One worker per session. The first live creation
 // wins and every later caller for the same state object — title warm, a handoff, a fast
 // Play press re-entering boot — receives that same runtime instead of constructing a
 // second Worker. close() clears the slot, so a true teardown (session end, context loss)
@@ -547,7 +470,6 @@ export function createSimLaneRuntime({
     return liveLaneRuntime.runtime;
   }
   const resolved = flags || resolveSimLaneFlags();
-  if (!resolved || resolved.lane !== SIM_LANE.WORKER) return null;
   const laneSaveRelayFallback = new Map();
   const laneSaveStorageFailures = new Map();
   const acknowledgeLaneSaveStorage = (token, result) => {
@@ -562,9 +484,7 @@ export function createSimLaneRuntime({
   // Worker channel first: the frame-zero channel main.js spawned and handed
   // over wins (no second spawn here); tests keep injecting channelFactory;
   // a direct caller reuses simWorkerChannel's live singleton before falling
-  // back to its browser channel. A host without Worker support (or a
-  // construction-time throw) degrades to the in-process sim while state is
-  // still untouched — boot-time main fallback for the explicit diagnostic lane.
+  // back to its browser channel. A construction failure reaches boot's Retry pane.
   let channel;
   try {
     channel = injectedChannel
@@ -572,7 +492,7 @@ export function createSimLaneRuntime({
       ?? getSimWorkerChannel()
       ?? createBrowserChannel();
   } catch (error) {
-    console.warn(`[simLane] worker construction failed — in-process sim serves: ${(error && error.message) || error}`);
+    console.warn(`[simLane] worker construction failed: ${(error && error.message) || error}`);
     return null;
   }
 
@@ -3613,8 +3533,7 @@ export function createSimLaneRuntime({
         : MAX_CATCHUP_STEPS;
       const effectiveStepCap = Math.max(1, Math.min(MAX_CATCHUP_STEPS, requestedStepCap));
       state.simCatchupIndex = 0;
-      // Identical arithmetic to the in-process advance — the step callback
-      // counts into pendingSteps instead of stepping inline.
+      // Explicit steps are sent in order with the other lane commands.
       advanceFixedTimestep(
         state.accumulator,
         frameDt,
@@ -4036,9 +3955,7 @@ export function createSimLaneRuntime({
         readModelEntities: readModel.entities.size,
         error: laneError,
         errorSite: laneErrorSite,
-        // PresentationRunner consumes the same close-cause contract as the
-        // in-process SimulationRunner. Preserve the transport names above
-        // and expose aliases for the shared simulation-recovery surface.
+        // Keep the diagnostic names above and the presentation failure fields below.
         closeCauseMessage: laneError,
         closeCauseSite: laneErrorSite,
       };
@@ -4217,7 +4134,7 @@ export function createSimLaneRuntime({
   const ownedRuntime = {
     runner,
     journal,
-    lane: SIM_LANE.WORKER,
+    lane: 'worker',
     readyPromise,
     close,
     getDiagnostics: runner.getDiagnostics,

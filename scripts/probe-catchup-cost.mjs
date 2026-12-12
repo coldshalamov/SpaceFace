@@ -1,12 +1,10 @@
 #!/usr/bin/env node
 // W4 catch-up lane instrument: decompose what a forced-behind frame actually pays.
 //
-// The browser path is presentationRunner.frame() → runner.advance(frameDt) → up to
-// MAX_CATCHUP_STEPS registry.step() calls. This probe rebuilds that same runner against the
-// legacy47a system set (the golden's profile) so each phase of a catch-up step is timed on a
-// populated world:
+// This offline host runs the fixed-step clock against the populated 47a world.
+// It measures simulation work. Worker delivery and presentation are separate.
 //
-//   stepSimulation bookkeeping (reserve/capture/consume/publishCompletedTick/journalSequence)
+//   step bookkeeping (input reserve/capture/consume, completed tick)
 //     ├─ registry.step(dt, boundary)
 //     │    ├─ core.preStep          (tick++, pose snapshot, dirty journal rotate, index reconcile)
 //     │    ├─ updateQueue systems   (full queue on step 0, TABLE-only on catch-up steps)
@@ -32,7 +30,8 @@ import { performance } from 'node:perf_hooks';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { canonicalStringify } from '../src/core/simSnapshot.js';
 import { createDeterministicEventTrace } from '../src/core/eventTrace.js';
-import { createSimulationRunner, frameSimStepCap, MAX_CATCHUP_STEPS, HITCH_FRAME_TICKS, HITCH_CATCHUP_STEPS } from '../src/core/simulationRunner.js';
+import { createHeadlessRunner } from './test-kit/headlessLoop.mjs';
+import { frameSimStepCap, MAX_CATCHUP_STEPS, HITCH_FRAME_TICKS, HITCH_CATCHUP_STEPS } from '../src/core/simulationRunner.js';
 import { createInputCommandSnapshotQueue } from '../src/core/inputCommandSnapshot.js';
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { stampNearWorkBudget } from '../src/core/activityScheduler.js';
@@ -174,7 +173,7 @@ const proxyRegistry = {
     stepRecords.push({ ns, catchupIndex: state.simCatchupIndex | 0 });
   },
 };
-const runner = createSimulationRunner(state, proxyRegistry, {
+const runner = createHeadlessRunner(state, proxyRegistry, {
   presentationJournal: createPresentationJournal(),
 });
 
@@ -341,7 +340,7 @@ const report = {
   },
   notes: [
     'primary_fullQueue = step with simCatchupIndex=0 (every system); catchup_tableOnly = index>0 (TABLE clock only).',
-    'runner.bookkeepingResidual = advance() total minus instrumented phases minus boundary publish — reserveCompletedTick + consumeLatest queue ops + counters.',
+    'runner.bookkeepingResidual = advance() total minus instrumented phases minus boundary publish — clock and completed step bookkeeping.',
     `Caps under test: MAX_CATCHUP_STEPS=${MAX_CATCHUP_STEPS}, HITCH_FRAME_TICKS=${HITCH_FRAME_TICKS}, HITCH_CATCHUP_STEPS=${HITCH_CATCHUP_STEPS}.`,
   ],
 };

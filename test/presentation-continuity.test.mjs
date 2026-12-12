@@ -15,7 +15,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { LOOP_FIXED_DT, startLoop } from '../src/core/loop.js';
+import { LOOP_FIXED_DT } from '../src/core/loop.js';
+import { startHeadlessLoop as startLoop } from '../scripts/test-kit/headlessLoop.mjs';
 import { poseSpanAlpha } from '../src/render/snapshotFence.js';
 
 function seededJitter(seed) {
@@ -101,6 +102,8 @@ function flyPattern(intervalsMs, { presentCostMs = () => 4, frames = 600 } = {})
     gameSpeed: worldMs / wallMs,
     duplicateMomentPresents: diagnostics.duplicateMomentPresents,
     hitchCappedFrameCount: diagnostics.hitchCappedFrameCount,
+    presentedGapsOver100: diagnostics.presentedGapsOver100,
+    maxStepsObserved: diagnostics.maxStepsObserved,
   };
 }
 
@@ -155,7 +158,8 @@ test('soft-GPU sustained ~12 fps is a slow frame rate, not a hitch cascade', () 
 test('a real hitch pauses the world instead of teleporting the ship, and never freezes a present', () => {
   const flown = flyPattern(Array.from({ length: 60 }, (_, i) => (i === 59 ? 120 : 16.667)));
   assert.equal(flown.frozenPresents, 0);
-  assert.ok(flown.hitchCappedFrameCount > 0, 'the 120 ms callbacks are recognised as hitches');
+  assert.equal(flown.presentedGapsOver100, 10, 'each 120 ms gap is recorded at presentation');
+  assert.equal(flown.maxStepsObserved, 4, 'the fixed clock bounds catch-up without a second two-step cap');
   assert.ok(flown.gameSpeed < 1 && flown.gameSpeed > 0.9,
     'only the frozen time is shed; ordinary frames between hitches keep real time');
 });

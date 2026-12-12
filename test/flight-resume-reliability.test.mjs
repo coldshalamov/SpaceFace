@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { startLoop } from '../src/core/loop.js';
+import { startHeadlessLoop as startLoop } from '../scripts/test-kit/headlessLoop.mjs';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 
 function harness(deps = {}) {

@@ -5,8 +5,8 @@ import {
   advanceFixedTimestep,
   LOOP_FIXED_DT,
   LOOP_LIFECYCLE_STATES,
-  startLoop,
 } from '../src/core/loop.js';
+import { startHeadlessLoop as startLoop } from '../scripts/test-kit/headlessLoop.mjs';
 
 function createClock(start = 1000) {
   let now = start;

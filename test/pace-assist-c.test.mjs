@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FixedStepClock, SIM_DT } from '../src/core/clock.js';
-import { createSimulationRunner, frameSimStepCap } from '../src/core/simulationRunner.js';
+import { frameSimStepCap } from '../src/core/simulationRunner.js';
+import { createHeadlessRunner } from '../scripts/test-kit/headlessLoop.mjs';
 import { createGameState } from '../src/core/gameState.js';
 import { createPacePresentation } from '../src/render/pacePresentation.js';
 
@@ -23,10 +24,10 @@ test('clock carries bounded debt and announces one episode until recovered', () 
   assert.equal(clock.shedEpisodes, 2);
 });
 
-test('fallback produces a shed episode that pulses the live pace cue once', () => {
+test('the headless clock produces a shed episode that pulses the live pace cue once', () => {
   const state = createGameState(5);
   state.mode = 'flight';
-  const runner = createSimulationRunner(state, { step(dt, boundary) { state.tick++; state.simTime += dt; boundary.publishInputCommand(state.input, state.tick); } });
+  const runner = createHeadlessRunner(state, { step(dt, boundary) { state.tick++; state.simTime += dt; boundary.publishInputCommand(state.input, state.tick); } });
   const elements = [];
   const doc = { body: { appendChild: el => elements.push(el) }, createElement: () => ({ style: {}, setAttribute() {} }) };
   const cue = createPacePresentation(state, doc);

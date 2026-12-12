@@ -15,7 +15,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { LOOP_FIXED_DT, startLoop } from '../src/core/loop.js';
+import { LOOP_FIXED_DT } from '../src/core/loop.js';
+import { startHeadlessLoop as startLoop } from '../scripts/test-kit/headlessLoop.mjs';
 import { syncFocusLossHold } from '../src/core/focusLossHold.js';
 
 function createClock(start = 1000) {
