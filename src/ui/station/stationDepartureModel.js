@@ -2,6 +2,9 @@
 // Pure state → chip/step records shared by the live "Orbital Command" shell (stationApp.js):
 // the Undock tile's READY/CHECK/RISK summary, the Departure Check chips, and the 3-step
 // Getting Started handoff. Live consumers import this module directly.
+import { attackModifiersFromFit } from '../../combat/adventureAttackReaders.js';
+import { effectivePilotRank } from '../../data/pilotAdventure.js';
+import { SWARM_RANK_TRAITS } from '../../data/swarmRanks.js';
 import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { holdLots } from '../sim/custodyProjection.js';
 import { isPlayerWanted } from '../../systems/heat.js';
@@ -250,6 +253,31 @@ function departureYardChip(state) {
     targetTab: 'concourse',
     service: head.type === 'refuel' ? 'refuel' : 'repair', verb: 'Check yard',
   };
+}
+
+// Take one snapshot at the berth, compare only when the pilot asks to leave.
+// A bought spare in the hold, a respec or an undone swap earns no interruption.
+export function departureRig(state) {
+  if (state?.ui?.dockedStationId !== 'station_helios') return null;
+  const player = state.player;
+  const pilot = player?.pilot;
+  const ship = player?.ownedShips?.[player.activeShipIndex || 0];
+  const traits = new Map(attackModifiersFromFit(ship));
+  const rank = id => effectivePilotRank(pilot, id, traits.get(SWARM_RANK_TRAITS[id]) || 0);
+  const has = id => pilot?.nodes?.includes(id) ? 1 : 0;
+  return {
+    punt: rank('bruiser_knockback') + has('bruiser_heavy_slugs'),
+    bank: rank('gunner_bounce') + has('gunner_ricochet'),
+    pierce: rank('gunner_pierce'),
+    volley: rank('gunner_plus_shot') + rank('gunner_flame'),
+    throw: rank('rigger_long_reel_rank') + rank('conjurer_strong_mind') + rank('conjurer_wide_mind_rank'),
+  };
+}
+
+export function departureTrial(state, arrival) {
+  if (!arrival) return null;
+  const now = departureRig(state);
+  return now && Object.keys(now).find(key => now[key] > arrival[key]) || null;
 }
 
 /** One chip per launch surface: tracked work, cargo hold, fuel, hull, yard job. */

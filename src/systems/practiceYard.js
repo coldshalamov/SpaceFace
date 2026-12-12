@@ -85,6 +85,7 @@ export function createPracticeYard() {
     name: 'practiceYard',
     init(ctx) {
       this.destroy();
+      this._trial = null;
       this.state = ctx.state;
       this.bus = ctx.bus;
       this.registry = ctx.registry || null;
@@ -107,11 +108,20 @@ export function createPracticeYard() {
         if (typeof off === 'function') this._unsubs.push(off);
       };
       const seam = () => {
+        this._trial = null;
         this._hailed = false;
         this._arrived = false;
         this._lastCrushSayS = -Infinity;
       };
       on('entity:killed', (p) => this._targetKilled(p));
+      on('dock:undocked', p => {
+        this._trial = null;
+        if (!p?.committed || !Object.hasOwn(YARD.trials, p.practiceTrial)
+          || this.state.world?.currentSectorId !== YARD.sectorId) return;
+        this._trial = { layout: YARD.trials[p.practiceTrial], job: this.state.ui?.trackedMissionId, pending: true };
+        this._arrived = false;
+        this._hailed = true;
+      });
       on('sector:enter', (p) => {
         seam();
         if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
@@ -155,7 +165,7 @@ export function createPracticeYard() {
       if (!s || s.mode !== 'flight') return false;
       if (s.world?.currentSectorId !== YARD.sectorId) return false;
       const run = s.run;
-      return !run || !run.kind || run.kind === 'adventure' || run.kind === 'campaign';
+      return !run || !run.kind || run.phase === 'inactive' || run.kind === 'adventure' || run.kind === 'campaign';
     },
     _player(state) {
       const s = state || this.state;
@@ -285,12 +295,26 @@ export function createPracticeYard() {
         if (row) row.environmentalMachineryId = 'practice_records_board';
       }
     },
+    _finishTrial(hit = true) {
+      const trial = this._trial;
+      if (!trial || trial.done) return;
+      trial.done = true;
+      const s = this.state;
+      const wp = s.nav?.waypoint;
+      // Leave an unrelated chart selection untouched. Refresh the same job silently,
+      // never re-accept or restart it through the player's retry action.
+      if (trial.job && s.ui?.trackedMissionId === trial.job && (!wp || wp.label === YARD.name)) {
+        this.registry?.get?.('missions')?.trackMission?.(trial.job, { silent: true });
+      }
+      if (hit) this._say('practiceYard_trial', YARD.name, 'That works. Stay for another shot or fly on.', 5);
+    },
     _targetKilled(event) {
       for (const target of this._targets.values()) {
         if (!target.entity || target.entity.id !== event?.id) continue;
         target.entity = null;
         const now = this._now();
         target.respawnAt = now + 2;
+        if (this._trial) { this._finishTrial(); return; }
         if (target.start == null) target.start = now;
         target.hits += 1;
         if (target.hits >= YARD.drillTargets) {
@@ -308,24 +332,39 @@ export function createPracticeYard() {
       }
     },
     _updateTargets(now, dt) {
+      let i = 0;
       for (const target of this._targets.values()) {
         const def = target.def;
+        const offset = this._trial?.layout.offsets[i++];
         let e = target.entity;
         if (e && (e.alive === false || this.state.entities?.get?.(e.id) !== e)) {
           target.entity = null; target.respawnAt = now + 2; e = null;
         }
         if (!e && now >= target.respawnAt) {
+          const course = offset ? 'Free mass' : def.name;
           e = this.helpers?.spawnEntity?.({
-            type: 'drone', team: 2, name: `Practice drone — ${def.name}`,
-            pos: { x: YARD.center.x + def.offset.x, z: YARD.center.z + def.offset.z },
+            type: 'drone', team: 2, name: `Practice drone — ${course}`,
+            pos: { x: YARD.center.x + (offset ? offset[0] : def.offset.x),
+              z: YARD.center.z + (offset ? offset[1] : def.offset.z) },
             vel: { x: 0, z: 0 }, radius: 9, mass: 30, hull: 35, hullMax: 35,
             collides: true, physicsBody: { dynamic: true, radius: 9, mass: 30 },
             data: { kind: 'practice_target', practiceYardTarget: def.id, homeSectorId: YARD.sectorId,
-              scanLabel: `Practice drone · ${def.name} · harmless` },
+              scanLabel: `Practice drone · ${course} · harmless` },
           });
           target.entity = e || null;
         }
         if (!e) continue;
+        if (offset) {
+          // Motors off. Momentum belongs to the shot or Line until this drone leaves the rack.
+          const dx = e.pos.x - YARD.center.x - offset[0], dz = e.pos.z - YARD.center.z - offset[1];
+          if (dx * dx + dz * dz >= 30 * 30) this._finishTrial();
+          if (dx * dx + dz * dz > YARD.recallRadius * YARD.recallRadius) {
+            this._removeEntity(e);
+            target.entity = null;
+            target.respawnAt = now + 2;
+          }
+          continue;
+        }
         // Follow a circular course with bounded corrective thrust through the physics owner.
         const phase = now * def.speed / 55;
         const x = YARD.center.x + def.offset.x + Math.cos(phase) * 55;
@@ -429,7 +468,16 @@ export function createPracticeYard() {
         if (this._materialized) this._drop();
         return;
       }
+      if (this._trial?.pending && !s.ui?.docked) {
+        this._trial.pending = false;
+        this.bus.emit('ui:setCourse', { pos: { ...YARD.center }, sectorId: YARD.sectorId,
+          label: YARD.name, arrivalRadius: 150, autopilot: false });
+      }
       if (!this._nearYard(s)) {
+        if (this._materialized && this._trial) {
+          this._finishTrial(false);
+          this._trial = null;
+        }
         // Beyond the rack but within earshot (the opening seat sits here):
         // hail once, spawn nothing.
         this._hailIfInRange(s);
@@ -448,7 +496,7 @@ export function createPracticeYard() {
         const p = this._player(s);
         if (p && Math.hypot(p.pos.x - YARD.center.x, p.pos.z - YARD.center.z) <= YARD.radius) {
           this._arrived = true;
-          this._say('practiceYard_arrival', YARD.name, YARD.arrivalLine, 9);
+          this._say('practiceYard_arrival', YARD.name, this._trial?.layout.cue || YARD.arrivalLine, 9);
         }
       }
     },

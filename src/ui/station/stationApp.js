@@ -53,6 +53,7 @@ import {
   stationExitNeedsConfirm,
 } from './stationHubModel.js';
 import {
+  departureRig, departureTrial,
   departureReadinessChips,
   departureReadinessSummary,
   firstDockHandoffVisible,
@@ -479,6 +480,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   let readoutsSignature = '';
   let handoffSignature = '';
   let guideThisDock = false;
+  let arrivalRig = null;
   let remedyReturn = null;
   /** @type {null|ReturnType<typeof missionDockAttention>} */
   let lastMissionAttention = null;
@@ -630,7 +632,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     return { chips, state: sum.state, status: sum.status, title: sum.title };
   }
 
-  function openDeparturePop() {
+  function openDeparturePop(trial = departureTrial(state(), arrivalRig)) {
     const dep = departureNow();
     const anchor = launchEl;
     if (!anchor) return;
@@ -649,6 +651,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     openPop(
       `<div class="sx-pop__head k-t-emph">Departure check · <em class="is-${dep.state} ${stateCls}">${escapeHtml(dep.status)}</em></div>` +
       `<ul class="k-rows sx-pop__chips">${rows}</ul>` +
+      (trial ? `<button type="button" ${stationControlAttrs('departure-chip')} class="k-word fh-key" data-pop-practice="${trial}">Launch to Practice Yard · ${trial} lane</button>` : '') +
       `<button type="button" ${stationControlAttrs(dep.state === 'ready' ? 'undock' : 'launch-anyway')} class="k-word k-word--emph k-word--primary fh-key fh-key--primary sx-btn-primary" data-pop-launch>${dep.state === 'ready' ? stationControlLabel('undock') : stationControlLabel('launch-anyway')}</button>`,
       anchor, 'sx-pop--dep');
   }
@@ -712,6 +715,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       closePop();
       return;
     }
+    const practice = ev.target.closest('[data-pop-practice]');
+    if (practice) { closePop(); commitUndock(practice.getAttribute('data-pop-practice')); return; }
     if (ev.target.closest('[data-pop-launch]')) { closePop(); commitUndock(); }
   });
 
@@ -1360,8 +1365,9 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     };
   }
 
-  function commitUndock() {
-    if (ctx && ctx.bus) ctx.bus.emit('dock:undocked', { committed: true, intent: 'explicit', source: 'sx-dock' });
+  function commitUndock(practiceTrial = null) {
+    if (ctx && ctx.bus) ctx.bus.emit('dock:undocked', { committed: true, intent: 'explicit', source: 'sx-dock',
+      ...(practiceTrial ? { practiceTrial } : {}) });
   }
   function departurePopOpen() { return !popEl.hidden && popKind === 'sx-pop--dep'; }
 
@@ -1371,7 +1377,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       // A second Launch press over the open check is the confirmation.
       if (departurePopOpen()) { closePop(); commitUndock(); return true; }
       const dep = departureNow();
-      if (dep.state !== 'ready') { openDeparturePop(); return false; } // surface the risk, don't strand them
+      const trial = departureTrial(state(), arrivalRig);
+      if (dep.state !== 'ready' || trial) { openDeparturePop(trial); return false; } // surface the risk, don't strand them
       commitUndock();
       return true;
     }
@@ -1977,7 +1984,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     }
     const dep = departureNow();
     const intent = req.intent === 'explicit' ? 'explicit' : 'implicit';
-    if (stationExitNeedsConfirm(intent, dep.state, !!req.held)) { openDeparturePop(); return; }
+    const trial = departureTrial(state(), arrivalRig);
+    if (stationExitNeedsConfirm(intent, dep.state, !!req.held) || (trial && !req.held)) { openDeparturePop(trial); return; }
     commitUndock();
   }
   try { setStationExitOwner({ requestStationExit }); } catch (_) {}
@@ -1998,6 +2006,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   function resetDockAttention() {
     seenSideLot = null;
     guideThisDock = false;
+    arrivalRig = null;
     remedyReturn = null;
     pendingArrival = true;
     attentionAutoOpenedThisDock = false;
@@ -2047,7 +2056,10 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       // A child screen such as Manifest covers this same dock. Returning resumes the player's
       // active view.
       const enteringDock = pendingArrival;
-      if (enteringDock) guideThisDock = firstDockHandoffVisible(state(), stationId());
+      if (enteringDock) {
+        arrivalRig = departureRig(state());
+        guideThisDock = firstDockHandoffVisible(state(), stationId());
+      }
       bodyEl.classList.remove('k-out');
       footEl.classList.remove('k-out');
       // A stranger's first dock has one obvious next action: the job board, with the recommended

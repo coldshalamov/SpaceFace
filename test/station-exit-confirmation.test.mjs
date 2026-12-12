@@ -565,6 +565,26 @@ console.log('ok   stationExitNeedsConfirm gates implicit and explicit risk-unhel
   console.log('ok   Departure Check accept emits single canonical undock');
 }
 
+// A refit adds a secondary launch choice. It never silently sends a pilot to practice.
+for (const chooseYard of [true, false]) {
+  installDom();
+  const ctx = makeCtx(516);
+  const { app, pop } = mountStationApp(ctx);
+  app.onShow();
+  ctx.state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: ['mod_bank_shot'] }];
+  ctx.state.player.activeShipIndex = 0;
+  ctx.bus.emit('station:exitRequest', { intent: 'explicit', source: 'undock' });
+  const trial = pop.querySelector('[data-pop-practice]');
+  assert.equal(trial?.getAttribute('data-pop-practice'), 'bank');
+  assert.equal(undocks(ctx.emitted).length, 0);
+  const target = chooseYard ? trial : launchAnywayButton(pop);
+  pop.dispatchEvent(new FakeEvent('click', { target, currentTarget: pop }));
+  const exits = undocks(ctx.emitted);
+  assert.equal(exits.length, 1);
+  assert.equal(exits[0].payload.practiceTrial, chooseYard ? 'bank' : undefined);
+  app.dispose();
+}
+
 // ── 7) Explicit Undock (ready + held) is deliberate and direct ───────────────
 
 {

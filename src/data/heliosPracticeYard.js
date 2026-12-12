@@ -75,6 +75,19 @@ export const HELIOS_PRACTICE_YARD = Object.freeze({
     Object.freeze({ id: 'medium', name: 'Medium course', speed: 32, offset: Object.freeze({ x: 90, z: 0 }) }),
     Object.freeze({ id: 'fast', name: 'Fast course', speed: 48, offset: Object.freeze({ x: 15, z: 90 }) }),
   ]),
+  // Same three drones, no course timer. Offsets leave the crusher and rack clear.
+  trials: Object.freeze({
+    punt: { offsets: [[-60, -35], [10, -35], [80, -35]],
+      cue: 'Knockback lane. Hit the lead drone into the other two. No motors, no prizes.' },
+    bank: { offsets: [[-20, -95], [65, 45], [-35, 95]],
+      cue: 'Bank Shot. Skim a stone on the west rack into a drone behind you.' },
+    pierce: { offsets: [[55, -70], [55, 0], [55, 70]],
+      cue: 'Piercing Core. Line up north to south and put a bolt through the row.' },
+    volley: { offsets: [[75, -35], [75, 0], [75, 35]],
+      cue: 'Fire down the middle. Watch how many hulls one trigger pull catches.' },
+    throw: { offsets: [[100, -90], [100, 0], [100, 90]],
+      cue: 'Grab a stone from the west rack. Put it through the east line.' },
+  }),
   drillTargets: 3,
   hail: Object.freeze({
     sender: 'Helios Yard Control',
