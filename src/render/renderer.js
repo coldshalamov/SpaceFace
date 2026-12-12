@@ -37,7 +37,6 @@ import { updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
 import { notePresentationBind, presentationBindIsCurrent } from './presentationBindMemo.js';
 import { spawnBatchNeedsMeshReconcile } from './spawnReconcileGate.js';
 import { createOpaqueStateSort, createTransparentStateSort } from './opaqueStateSort.js';
-import { createFrameTaskScheduler } from '../core/pacedSlice.js';
 /** Wait for the title's next presented frame (or 100 ms if the tab never paints). */
 function nextPresentedFrame() {
   return new Promise((resolve) => {
@@ -562,6 +561,7 @@ import {
   compileSubjectsAcrossPresents,
   LEAN_LINKED_COMPILE_RESULT,
   leanSubjectProgramsLinked,
+  createBackgroundDrainDispatcher,
   postTaskAtBackgroundPriorityBounded,
   revealSubjectForCompile,
   revealSubjectForCompileSteps,
@@ -2615,7 +2615,14 @@ function tailFrameMembraneSync() {
   const rebase = this._frameMembrane.sync(this.state);
   if (rebase.changed) this._applyFrameOriginRebase(rebase.dx, rebase.dz);
 }
-function tailActivityFrame() { publishActivityFrame(this, getActivityFrame(this.state)); }
+function tailActivityFrame() {
+  const state = this.state;
+  publishActivityFrame(this, getActivityFrame(state));
+  this._activityFrameTick = Number.isInteger(state.tick) ? state.tick : -1;
+  this._activityFrameIndexVersion = entityIndexVersion(state);
+  this._activityFrameListLen = state.entityList?.length ?? -1;
+  if (state.render) state.render.activityFrame = this._activityFrame;
+}
 function tailResidencyService(frameDt) { serviceRenderMeshResidency(this, frameDt); }
 function tailShipPitch(dt, t) { updateShipPitchPresentation(this.state, dt, t); }
 function tailCameraFollow(worldDt, frameAlpha, presented, cameraFrameDt) {
@@ -8648,6 +8655,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._posePackLifecycleGeneration = null;
   owner._activityFrame = null;
   owner._activityFrameTick = null;
+  owner._flightMaintenance = null;
   owner._frameMembrane = null;
   owner.authoredPartLibraryReady = null;
   owner.rockSurfaceLibraryReady = null;
@@ -30711,12 +30719,7 @@ export const render = {
       this._publishSnapshotFenceStats(packed);
     }
 
-    const activityTick = state && Number.isInteger(state.tick) ? state.tick : -1;
-    tryPresentedCall(this, 'activity-frame', () => {
-      publishActivityFrame(this, getActivityFrame(state));
-    });
-    this._activityFrameTick = activityTick;
-    if (state && state.render) state.render.activityFrame = this._activityFrame;
+    tryPresentedCall(this, 'activity-frame', tailActivityFrame);
     if (this._contextLost) return false;
 
     // Establish the exact chase camera before visibility classification. The normal frame path
@@ -31264,46 +31267,64 @@ export const render = {
     }
   },
 
-  _ensureFrameTasks() {
-    if (this._frameTasks) return this._frameTasks;
-    const tasks = createFrameTaskScheduler({ name: 'render' });
-    tasks.register('activity-frame', () => {
-      if (!this.state) return;
-      this._activityFrameIndexVersion = entityIndexVersion(this.state);
-      this._activityFrameListLen = this.state.entityList ? this.state.entityList.length : -1;
-      tryPresentedCall(this, 'activity-frame', () => {
-        publishActivityFrame(this, getActivityFrame(this.state));
-      });
-      this._activityFrameTick = Number.isInteger(this.state.tick) ? this.state.tick : -1;
-      if (this.state.render) this.state.render.activityFrame = this._activityFrame;
-    }, { hz: 10, priority: 2 });
-    tasks.register('residency-service', (elapsedSeconds, nowMs) => {
-      // LEAN PASSES C2: in lean Swarm flight the idle body is skipped (everything the round can
-      // draw was built and compiled behind the shell); it still runs for owed work, a manifest
-      // miss and a 1 s heartbeat (residencyManager.leanResidencyServiceDue). Legacy: unchanged.
-      const lastRunMs = this._residencyServiceRunAtMs;
-      const sinceLastRunMs = Number.isFinite(lastRunMs) ? nowMs - lastRunMs : Infinity;
-      if (this._leanResidencyServiceDue?.(sinceLastRunMs) === false) {
-        this._residencyServiceLeanSkips = (this._residencyServiceLeanSkips | 0) + 1;
-        this._residencyManager?.noteLeanServiceSkip?.();
-        return;
+  _maintainPresentedWorld(frameDt) {
+    const state = this.state;
+    const load = getLoadSession(this);
+    // Loading needs a synchronous owner until the first actual picture. A
+    // restored world can replace its entity table while retaining the same tick.
+    if (state.mode !== 'flight' || !Number.isFinite(load.paint.firstPlayableFrameAt)) {
+      this._flightMaintenance = null;
+      const tick = Number.isInteger(state.tick) ? state.tick : -1;
+      if (state.mode !== 'flight' && !load.picture.prepared) invalidateActivityFrame(this);
+      else if (state.mode !== 'flight' || this._activityFrame == null
+          || (tick !== this._activityFrameTick && (tick < this._activityFrameTick
+            || tick - this._activityFrameTick >= 4
+            || this._activityFrameIndexVersion !== entityIndexVersion(state)
+            || this._activityFrameListLen !== (state.entityList?.length ?? -1)))) {
+        tryPresentedCall(this, 'activity-frame', tailActivityFrame);
       }
-      // Skipped runs in between: the body's timers (poll, cache decay, census) advance by the
-      // real time since it last ran, bounded by the heartbeat.
-      const serviceDt = (this._residencyServiceLeanSkips | 0) > 0 && Number.isFinite(sinceLastRunMs)
-        ? Math.min(1, Math.max(0, sinceLastRunMs / 1000))
-        : Math.min(0.25, elapsedSeconds);
-      this._residencyServiceLeanSkips = 0;
-      this._residencyServiceAtMs = nowMs;
-      this._residencyServiceRunAtMs = nowMs;
-      // Consume before the body: a miss raised inside its own mesh-build drain wakes the next run.
-      if (this._leanPassesOn?.() === true) manifestProofLedger().consumeMisses();
-      tryPresentedCall(this, 'residency-service', () => {
-        serviceRenderMeshResidency(this, serviceDt);
-      });
-    }, { hz: 10, priority: 1 });
-    this._frameTasks = tasks;
-    return tasks;
+      tryPresentedCall(this, 'residency-service', tailResidencyService, undefined, frameDt);
+      return;
+    }
+
+    // Current visibility and new roster binds belong to this picture. Admission,
+    // disposal and distance polls run between pictures against the latest world.
+    const scene = this.scene, world = this._presentationWorld;
+    const admission = state.render.admissionRunGeneration;
+    const sector = state.world?.currentSectorId;
+    let task = this._flightMaintenance;
+    if (!task || task.admission !== admission || task.scene !== scene
+        || task.world !== world || task.sector !== sector || task.state !== state || task.load !== load) {
+      task = this._flightMaintenance = { admission, scene, world, sector, state, load,
+        activityAt: -Infinity, checkedAt: -Infinity, servicedAt: performance.now() - frameDt * 1000 };
+      task.request = createBackgroundDrainDispatcher(() => {
+        if (this._flightMaintenance !== task || this.state !== state || state.mode !== 'flight'
+            || this.scene !== scene || this._presentationWorld !== world || this._contextLost
+            || state.render?.admissionRunGeneration !== admission || state.world?.currentSectorId !== sector
+            || getLoadSession(this) !== load || !Number.isFinite(load.paint.firstPlayableFrameAt)) return;
+        const now = performance.now();
+        if (!this._activityFrame || now - task.activityAt >= 100) {
+          task.activityAt = now;
+          tryPresentedCall(this, 'activity-frame', tailActivityFrame);
+        }
+        const elapsed = now - task.servicedAt;
+        task.checkedAt = now;
+        if (!this._leanResidencyServiceDue(elapsed)) {
+          this._residencyManager?.noteLeanServiceSkip?.();
+          return;
+        }
+        task.servicedAt = now;
+        if (this._leanPassesOn()) manifestProofLedger().consumeMisses();
+        tryPresentedCall(this, 'residency-service', tailResidencyService, undefined,
+          Math.min(1, Math.max(0, elapsed / 1000)));
+      }, { boundMs: 8, label: 'flight-residency' });
+    }
+    const now = performance.now();
+    if (this._activityFrame && now - task.activityAt < 100 && now - task.checkedAt < 100) {
+      const urgency = this._residencyServiceUrgency();
+      if (!urgency || (urgency === 1 && now - task.checkedAt < 33)) return;
+    }
+    task.request();
   },
 
   /** LEAN PASSES C2: the lean pass path, resolved once per renderer (bloom's guard does the same). */
@@ -31546,59 +31567,7 @@ export const render = {
       rs.dynResBound = 'fixed';
       rs.dynResEnabled = false;
     }
-    // Existing neighbour-sector entities do not emit a spawn event when the player simply flies
-    // toward them. The low-frequency poll keeps the same runway/hysteresis while avoiding the full
-    // event-recovery scan and redundant presentation rebinding during ordinary settled flight.
-    const activityTick = this.state && Number.isInteger(this.state.tick) ? this.state.tick : -1;
-    // Budgeted frame tasks (2026-11-21): in steady flight the activity publish and the mesh
-    // residency service only have to be RECENT, not per-frame. They run on a ~2 ms-per-frame budget
-    // (most overdue first; a starving job still runs), so their cost is bounded at any frame rate.
-    // Membership changes still request the publish for the very next frame. ?rfx=-frameTasks
-    // restores the every-frame path.
-    const budgetedTasks = this.state && this.state.mode === 'flight'
-      && Number.isFinite(this.state.render && getLoadSession(this.state).paint.firstPlayableFrameAt);
-    if (budgetedTasks) {
-      const tasks = this._ensureFrameTasks();
-      const indexVersion = entityIndexVersion(this.state);
-      const listLen = this.state.entityList ? this.state.entityList.length : -1;
-      // A membership change used to reclassify on the very next frame; in a fight a shot spawns or
-      // dies every frame, so that was every frame. The classification only orders mesh builds and
-      // names runway rows (live-glass visibility is measured per row in syncEntityViews), so a
-      // changed roster is served at the job's own rate; only a missing frame is asked for at once.
-      void indexVersion; void listLen;
-      if (this._activityFrame == null) tasks.request('activity-frame');
-      const urgency = this._residencyServiceUrgency();
-      if (urgency === 2 || (urgency === 1
-          && performance.now() - (this._residencyServiceAtMs || 0) >= 33)) {
-        tasks.request('residency-service');
-      }
-      tasks.run();
-    } else if (this.state && this.state.mode !== 'flight' && !getLoadSession(this).picture.prepared) {
-      // Loading may replace the entity table while retaining IDs and a saved tick. Classification
-      // is a flight authority; publishing it here would turn optional restored actors into false
-      // startup blockers before their authored admission queue can run.
-      this._activityFrame = null;
-      this._activityFrameTick = null;
-      if (this.state.render) this.state.render.activityFrame = null;
-    } else if ((this._activityFrameTick !== activityTick
-        && (this._activityFrame == null
-          || this._activityFrameTick == null
-          || activityTick < this._activityFrameTick
-          || activityTick - this._activityFrameTick >= 4
-          || this._activityFrameIndexVersion !== entityIndexVersion(this.state)
-          || this._activityFrameListLen !== (this.state.entityList ? this.state.entityList.length : -1)))
-        || (getLoadSession(this).picture.prepared && this.state.mode !== 'flight')) {
-      // Presentation-side reclassification of the mirrored state (the worker classifies
-      // authoritatively): rerun at most every 4 ticks unless membership changed.
-      this._activityFrameIndexVersion = entityIndexVersion(this.state);
-      this._activityFrameListLen = this.state.entityList ? this.state.entityList.length : -1;
-      tryPresentedCall(this, 'activity-frame', tailActivityFrame);
-      this._activityFrameTick = activityTick;
-      if (this.state && this.state.render) this.state.render.activityFrame = this._activityFrame;
-    }
-    if (!budgetedTasks) {
-      tryPresentedCall(this, 'residency-service', tailResidencyService, undefined, frameDt);
-    }
+    this._maintainPresentedWorld(frameDt);
     const holdLoadingGpu = this.state && this.state.mode === 'loading';
     const holdOpeningPicture = getLoadSession(this).picture.prepared === true
       && this.state && ((holdLoadingGpu && getLoadSession(this.state)?.holds.graphPublicationFrozen === true)
