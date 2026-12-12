@@ -508,13 +508,19 @@ export function priceHistoryPoints(ctx, tNow, spanS, stepS, limit, observedTs = 
   // sample: a point within half a step of a stamped observation reads as seen,
   // the rest of the backfill is honestly the model's reconstruction.
   const obs = Array.isArray(observedTs)
-    ? observedTs.filter((t) => Number.isFinite(t) && t >= start - step && t <= now + step) : [];
+    ? observedTs.filter((t) => Number.isFinite(t) && t >= start - step && t <= now + step)
+      .sort((a, b) => a - b) : [];
   const sorted = [...times].sort((a, b) => a - b);
-  const points = sorted.map((t) => ({
-    t,
-    mid: Math.max(1, Math.round(marketMidAt(ctx, t))),
-    origin: obs.some((o) => Math.abs(o - t) <= step / 2 + 1e-6) ? 'observed' : 'modelled',
-  }));
+  const tol = step / 2 + 1e-6;
+  let oi = 0;
+  const points = sorted.map((t) => {
+    while (oi < obs.length && obs[oi] < t - tol) oi++;
+    return {
+      t,
+      mid: Math.max(1, Math.round(marketMidAt(ctx, t))),
+      origin: oi < obs.length && Math.abs(obs[oi] - t) <= tol ? 'observed' : 'modelled',
+    };
+  });
   return points.length > max ? points.slice(points.length - max) : points;
 }
 
