@@ -1763,15 +1763,11 @@ export function createSimLaneRuntime({
   // contract because the mirror still completes before the first event replays.
   
   
-  // Purely cosmetic fire-and-forget cues — VFX sparks, one-shot sounds and screen
-  // shakes with no sim-visible state and no lifecycle meaning. Once a reply is stale
-  // these are worse replayed late than dropped; presentation:caption stays kept —
-  // it carries story/faction text the player reads, not a flash.
+  // Discard late flashes and sounds. Captions still carry story and faction text.
   const REPLY_STALE_COSMETIC_EVENTS = new Set([
     'audio:cue',
     'presentation:vfxCue',
     'presentation:cue',
-    'camera:shake',
   ]);
   // Latest-wins dedupe for a stale reply: per-entity "something changed — re-read
   // it" notifications whose newest copy supersedes every earlier one for the same

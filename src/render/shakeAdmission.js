@@ -1,20 +1,4 @@
-// Bounded admission for discrete camera shakes (Controlled Chaos packet 08).
-//
-// `camera:shake` has many emitters and trauma simply adds up to 1, so a swarm fight (a dozen kills,
-// a shotgun burst into the player's shield) saturates the camera: the screen is always shaking and
-// the one beat that deserved it is invisible. This is the single admission rule for discrete world
-// and hit events at the renderer's chokepoint:
-//
-//   * continuous textures (amount < eventFloor: gyre ball hum, tether strain, flyby) pass untouched;
-//   * a discrete event is admitted at amount / (1 + recentEnergy / referenceEnergy), so the first
-//     blow in a quiet moment is whole and each further blow inside the window adds less;
-//   * the energy admitted inside the decaying window never exceeds `windowCeiling`, so a massacre
-//     can bound but never pin the camera;
-//   * a lone hero beat (nothing else recent) is admitted in full.
-//
-// Pure and clock-parameterized (sim seconds); no ambient time, no randomness. Reduced motion is
-// applied downstream by the camera (trauma scale / kick refusal) - this rule only decides magnitude.
-
+// Legacy energy accounting for the camera gate. Impact events do not move the camera.
 export const SHAKE_ADMISSION_LAW = Object.freeze({
   eventFloor: 0.08,
   referenceEnergy: 0.45,

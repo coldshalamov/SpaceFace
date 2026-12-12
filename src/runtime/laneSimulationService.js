@@ -1470,7 +1470,7 @@ const BRIDGE_EVENTS = [
   'scenario:factChanged', 'scenario:branchResolved', 'game:started',
   'presentation:vfxCue', 'presentation:audioCue', 'presentation:uiCue',
   'presentation:cameraCue', 'presentation:caption', 'audio:cue', 'alert',
-  'camera:shake', 'presentation:cueApplied', 'sector:enter', 'swarm:arenaEntered', 'cargo:changed',
+  'presentation:cueApplied', 'sector:enter', 'swarm:arenaEntered', 'cargo:changed',
   'survivalArena:stormWarning', 'survivalArena:stormResolve', 'survivalArena:stormCancel',
   'automation:fleetChanged', 'combat:chainKill', 'comms:log', 'run:resultsReady', 'band:swarmBuildAnnounced',
   'breakwaterSpur:offer', 'breakwaterSpur:close', 'breakwaterSpur:receipt', 'breakwaterSpur:cue',

@@ -42,7 +42,6 @@ export const DEFAULT_TRACE_EVENTS = Object.freeze([
   'graffiti:show',
   'hud:phase',
   'hud:tagFlicker',
-  'camera:shake',
   'presentation:cue',
   'presentation:cueSuppressed',
   'presentation:cueApplied',

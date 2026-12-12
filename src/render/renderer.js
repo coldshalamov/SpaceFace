@@ -117,7 +117,7 @@ export {
 import { createLiveGeometryAdmissionQueue } from './residencyManager.js';
 import { applyMasslineReleaseCameraCue, createChaseCamera, PHOTO_EXPOSURE_MIN, PHOTO_EXPOSURE_MAX } from './camera.js';
 import { HELIOS_ARRIVAL_PLANET_SCREEN_X, heliosArrivalFraming } from '../runtime/adventureArrival.js';
-import { createCameraGate, createShakeAdmission } from './shakeAdmission.js';
+import { createCameraGate } from './shakeAdmission.js';
 import { registerTimeBeats } from './timeBeats.js';
 import {
   clearanceCellInRange,
@@ -19467,13 +19467,6 @@ export const render = {
         worldTime(),
         entity,
       );
-    });
-    // CX-019 hard laws: zero camera shake, zero impact offsets. Keep the bus subscription so
-    // the OVH-06a camera gate ledger still records refused causes without moving the camera.
-    onBus('camera:shake', (payload) => {
-      const gate = state.render && state.render.cameraGate;
-      const cause = payload && typeof payload.cause === 'string' ? payload.cause : 'untagged';
-      if (gate) gate.refuse(cause, state.simTime, 'trauma');
     });
     // Boost release leaves velocity lookahead in place. The chase camera already eases its small
     // boost-distance cue; recentering the focus here yanks a fast ship back on depletion.

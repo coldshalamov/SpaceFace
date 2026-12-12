@@ -25,7 +25,6 @@ export const PRESENTATION_LANE_TYPES = new Set([
   'presentation:cue', 'presentation:cueApplied', 'presentation:cueSuppressed',
   'presentation:vfxCue', 'presentation:audioCue', 'presentation:uiCue',
   'presentation:cameraCue', 'presentation:caption', 'audio:cue', 'alert',
-  'camera:shake',
   'survivalArena:stormWarning', 'survivalArena:stormResolve', 'survivalArena:stormCancel',
 ]);
 

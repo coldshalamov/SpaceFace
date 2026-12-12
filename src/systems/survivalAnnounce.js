@@ -22,9 +22,6 @@
 //                                             key (clear() is internal, reached only by
 //                                             dock:docked / gate:range), so a persistent pill here
 //                                             would stick forever. Finite ttl only.
-//   camera:shake src/render/renderer.js:3537 — single chokepoint. A payload WITHOUT `position` is
-//                                             player-scoped by construction, which is what a
-//                                             scripted arrival beat wants.
 //
 // Budget: CUE_LANE_BUDGETS (src/presentation/cueArbitration.js:34) exists for a reason. Every line
 // this system can produce is counted against MAX_LINES_PER_WAVE, including the boss `alert` —
@@ -1193,11 +1190,7 @@ export const survivalAnnounce = {
     this._hintedEnemyIds.add(enemyId);
 
     // sev 'danger' → alerts.js announce() at priority 110, above every other channel. One line.
-    const spoke = this._alert('survival_boss', 'danger', bossArrivalLine(enemyId), 5);
-    if (!spoke) return true;
-    // No `position`: renderer.js:3537 treats a positionless payload as player-scoped by
-    // construction, which is right for a scripted arrival beat. 0.55 sits inside the 0.2-0.9
-    // range combat already uses. Not counted against the line budget — a shake is not a line.
+    this._alert('survival_boss', 'danger', bossArrivalLine(enemyId), 5);
     return true;
   },
 
