@@ -6809,6 +6809,8 @@ function floorLawLooseEligible(law, entity, spec, material) {
 }
 
 function floorBoxFor(entity) {
+  // Sheared machine ends are deep blocks. Thin hull plates still use the flat box.
+  if (entity?.data?.shearedSteel) return FLOOR_BOX_ROCK;
   const type = entity && entity.type;
   return type === 'wreck' || type === 'debris' ? FLOOR_BOX_PLATE : FLOOR_BOX_ROCK;
 }

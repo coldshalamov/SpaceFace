@@ -32,15 +32,21 @@ export function shapeLevelTransitRequest(request, state, actor, point) {
   const speed = Math.min(cruise, Math.sqrt(2 * decel * Math.max(0, dist - 8)));
   const vx = dist > 1e-6 ? (dx / dist) * speed : 0;
   const vz = dist > 1e-6 ? (dz / dist) * speed : 0;
-  const ex = vx - (Number(actor.vel && actor.vel.x) || 0);
-  const ez = vz - (Number(actor.vel && actor.vel.z) || 0);
+  const actualX = Number(actor.vel?.x) || 0;
+  const actualZ = Number(actor.vel?.z) || 0;
+  const ex = vx - actualX;
+  const ez = vz - actualZ;
+  // A broadside or wall hit can launch a capital across several bays. Once
+  // the pilot regains control, bleed excess momentum with the flight brake
+  // before steering. Opposing thrust alone can take the entire leg to recover.
+  const overspeed = actualX * actualX + actualZ * actualZ > (LEVEL_TRANSIT_CRUISE_WU_S * 1.5) ** 2;
   const c = Math.cos(rot);
   const s = Math.sin(rot);
   const forward = (ex * c + ez * s) * 2.5;
   const right = (-ex * s + ez * c) * 2.5;
   const result = {
     ...request,
-    brake: false,
+    brake: overspeed,
     boost: false,
     targetHeading: heading,
     torqueYaw,

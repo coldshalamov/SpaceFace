@@ -169,13 +169,15 @@ test('live Foundry run: one fixed hall, arrivals through its doors, mass inside,
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * Math.PI * 2 + 0.2;
     for (let i = 0; i < 60 * 4; i++) {
+      if (state.run.phase === 'draft') bus.emit('run:draftResolved', {});
+      if (state.run.phase === 'wave_intro') bus.emit('run:waveIntroComplete', {});
       steer(state, player, Math.cos(a), Math.sin(a), { boost: true });
       runtime.step(DT);
     }
     assert.ok(foundryHallEnclosed(hall, player.pos.x, player.pos.z, 0),
       `boosting at ${(a * 180 / Math.PI).toFixed(0)} deg left the pilot at ${(player.pos.x - hall.at.x).toFixed(0)},${(player.pos.z - hall.at.z).toFixed(0)}`);
     assertInside(`boost ${k}`);
-    assert.equal(state.run.phase, 'active', 'the round is still being fought');
+    assert.notEqual(state.run.phase, 'inactive', 'the run is still in the same hall');
   }
 
   // A new round is installed in the same room: the hall does not follow the pilot.
@@ -184,7 +186,9 @@ test('live Foundry run: one fixed hall, arrivals through its doors, mass inside,
   arena._onWavePlanned({ wave: 2, plan });
   assert.equal(activeFoundryHall(state), hall, 'the same hall');
   assert.deepEqual(hall.at, firstAt, 'the hall did not move');
-  for (const solid of hallSolids) assert.ok(solid.alive !== false, `${solid.data.roomToyId} still stands`);
+  for (const solid of hallSolids) {
+    if (!solid.data.foundryBreach) assert.ok(solid.alive !== false, `${solid.data.roomToyId} still stands`);
+  }
   for (const toy of arena.diagnostics().toyIds) {
     const body = state.entityList.find((e) => e.alive !== false && e.data?.roomToyId === toy && !e.data.foundryHallPiece);
     if (body) assert.ok(foundryHallContains(hall, body.pos.x, body.pos.z, 0), `round toy ${toy} stands inside the hall`);
@@ -224,7 +228,7 @@ test('a pursuer routes through the partition gaps, never into a partition', () =
 });
 
 test('live Foundry run: every arrival reaches a pilot parked in a wing', { timeout: 240_000 }, async (t) => {
-  const { runtime, state, player } = await bootFoundrySwarm({ startWave: 3 });
+  const { runtime, state, bus, player } = await bootFoundrySwarm({ startWave: 3 });
   t.after(() => runtime.dispose());
   player.hull = player.hullMax = 1e7;
   const hall = activeFoundryHall(state);

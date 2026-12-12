@@ -353,7 +353,10 @@ export function createDamageRouter(context, statusService, options = {}) {
     const impulseResult = applyImpulse(target, attacker, packet, input, origin);
     // The opening cohort stays a live physical problem until this wave's first pilot act.
     // Gun holds alone cannot stop idle hulls from dying to terrain contacts or room blasts.
-    if (target.data?.runCohort === 'survival' && !swarmPilotHasActed(state)) {
+    // Leave the opening props in place for the pilot. Idle crossfire must
+    // not solve a shortcut or scatter the teaching pieces before first input.
+    if ((target.data?.runCohort === 'survival'
+      || (target.data?.foundryBreach && input.attackerId !== state.playerId)) && !swarmPilotHasActed(state)) {
       const rejectedResult = rejected('swarm_waiting_for_input', input, packet);
       rejectedResult.impulseApplied = impulseResult.applied;
       return rejectedResult;

@@ -106,7 +106,7 @@ import {
   ensureSwarmSpaceLevel,
   forgetSwarmSpaceLevel,
 } from './swarmSpaceLevelRuntime.js';
-import { foundryHallEnclosed } from '../data/foundryHall.js';
+import { foundryBreachId, foundryHallEnclosed } from '../data/foundryHall.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { createPlateTheft, preparePlateTheftRoom } from './foundryPlateTheft.js';
 import { foundryFurnitureProxy } from '../data/foundryFurniture.js';
@@ -2511,6 +2511,24 @@ export const survivalArena = {
    */
   _onNativeRoomImpact(impact) {
     const state = this.state;
+    const hall = this._hall;
+    if (hall && impact?.tick === state.tick && impact.preSolveClosingSpeed >= 72) {
+      const a = hall.patches.get(impact.aId);
+      const panel = a || hall.patches.get(impact.bId);
+      if (panel) {
+        const body = state.entities.get(a ? impact.bId : impact.aId);
+        const speed = impact.preSolveClosingSpeed;
+        if (body?.alive && body.type !== 'projectile' && body.physicsBody?.dynamic !== false
+          && body.occupantGeneration === (a ? impact.bGeneration : impact.aGeneration)
+          && panel.occupantGeneration === (a ? impact.aGeneration : impact.bGeneration)
+          && speed * speed * Math.min(100, body.mass || 1) >= 320000 * panel.hull / panel.hullMax
+          && speed > (hall.hits.get(panel)?.speed || 0)) {
+          const sign = a ? -1 : 1;
+          hall.hits.set(panel, { body, tick: state.tick, speed, life: body.occupantGeneration,
+            x: sign * impact.normal.x, z: sign * impact.normal.z });
+        }
+      }
+    }
     if (impact?.backend !== 'rapier-dynamic' || !impact.playerInvolved || impact.tick !== state?.tick
       || this._pendingRoomImpact?.tick === impact.tick
       || !Number.isFinite(impact.preSolveClosingSpeed)
@@ -2538,6 +2556,24 @@ export const survivalArena = {
   },
 
   _settleNativeRoomImpact(completed) {
+    // Contact receipts are pooled. Wait for the native batch before changing
+    // membership, and spend only the strongest hit on each independent panel.
+    const hall = this._hall;
+    if (hall?.hits.size && completed?.tick === this.state.tick) {
+      for (const [panel, h] of hall.hits) {
+        if (h.tick !== completed.tick || this.state.entities.get(h.body.id) !== h.body
+            || h.life !== h.body.occupantGeneration || !this.breakCover(panel, h.body.id, null, h)) continue;
+        // The solver has already bounced the rammer. Spend the broken welds'
+        // resistance once and carry some of the incoming momentum through.
+        const body = h.body;
+        if (!body.alive || !body.vel) continue;
+        const along = h.x * body.vel.x + h.z * body.vel.z;
+        const impulse = Math.max(0, Math.min(235, h.speed * 0.55) - along) * resolvePhysicsBodySpec(body).mass;
+        if (impulse > 0) queuePhysicsImpulse(body, { x: h.x * impulse, y: 0, z: h.z * impulse },
+          { tick: h.tick, kind: 'foundry_breach', actorId: body.id });
+      }
+      hall.hits.clear();
+    }
     const hit = this._pendingRoomImpact;
     if (!hit || completed?.backend !== 'rapier-dynamic' || completed.tick !== hit.tick) return;
     this._pendingRoomImpact = null;
@@ -2594,18 +2630,62 @@ export const survivalArena = {
     if (!hall) return;
     if (this._hall && this._hall.hall === hall) return;
     if (this._hall) this._releaseHall('hall_replaced');
-    const record = { hall, ids: [], solids: new Map() };
+    const record = { hall, ids: [], solids: new Map(), patches: new Map(), hits: new Map() };
     this._hall = record;
     for (const toy of hall.solids) {
       const entity = this._spawnRoomSolid(toy, `survival-room-w0-${toy.id}`, { clearPilot: false, hall });
       if (!entity || entity.id == null) continue;
       record.ids.push(entity.id);
       record.solids.set(String(toy.id), entity);
+      if (toy.breach) record.patches.set(entity.id, entity);
     }
     this._emit('survivalArena:hallBuilt', {
       at: { x: hall.at.x, z: hall.at.z }, solids: record.ids.length,
       doors: hall.doors.map((door) => ({ id: door.id, gate: door.gate, pos: { x: door.pos.x, z: door.pos.z } })),
     });
+  },
+
+  breakCover(panel, actorId, hit, ram = null) {
+    const record = this._hall;
+    const state = this.state;
+    if (!record || record.patches.get(panel.id) !== panel || !panel.alive
+        || state.entities.get(panel.id) !== panel) return false;
+    const { roomToyId: id, foundryBreach: spec } = panel.data;
+    const { radius, offset, alongX } = spec;
+    const origin = state.entities.get(actorId)?.pos || hit?.pos;
+    const dx = ram?.x ?? (origin ? panel.pos.x - origin.x : 0);
+    const dz = ram?.z ?? (origin ? panel.pos.z - origin.z : 0);
+    const length = Math.hypot(dx, dz);
+    const nx = length ? dx / length : alongX ? 0 : 1;
+    const nz = length ? dz / length : alongX ? 1 : 0;
+    const speed = ram ? Math.min(115, ram.speed * 0.42) : 42;
+    record.patches.delete(panel.id);
+    record.solids.delete(id);
+    this._roomSolids.delete(id);
+    const index = record.hall.solids.findIndex(s => s.id === id);
+    if (index >= 0) record.hall.solids.splice(index, 1);
+    panel.hull = 0;
+    panel.alive = false;
+    // Two real, re-throwable masses per opening. Their seats live in the
+    // original machinery draw. No chip bodies and no recurring debris spawner.
+    for (const side of [-1, 1]) {
+      const mass = radius === 17 ? 85 : 45;
+      const solidId = foundryBreachId(id, side);
+      const body = this.ctx.helpers.spawnEntity({
+        type: 'wreck', id: solidId, _noMesh: true, radius, mass, hull: 90, hullMax: 90,
+        pos: { x: panel.pos.x + (alongX ? side * offset : 0), z: panel.pos.z + (alongX ? 0 : side * offset) },
+        vel: { x: nx * speed + (alongX ? side * 19 : 0), z: nz * speed + (alongX ? 0 : side * 19) },
+        rot: 0, angVel: side * 2.6, collides: true,
+        collisionMask: Masks.SHIP | Masks.STATION | Masks.ASTEROID | Masks.DRONE | Masks.WRECK | Masks.PAYLOAD,
+        physicsBody: { schemaVersion: 1, shape: 'capsule', radius, mass, inertiaY: mass * radius * radius * 0.5,
+          dynamic: true, ccd: true, material: 'debris', useMeasuredSkin: false, revision: 0 },
+        data: { roomOwner: ARENA_ROOM_OWNER, roomSolidId: solidId, roomDynamic: true,
+          label: 'Sheared steel', scanLabel: 'SHEARED STEEL', shearedSteel: true, masslineTetherable: true, majorDebris: true },
+      });
+      if (body) record.ids.push(body.id);
+    }
+    this._emit('survivalArena:breach', { id, actorId, pos: { ...panel.pos }, rammed: !!ram });
+    return true;
   },
 
   /** The hall's solids join the round's solid ledger for slams and wall warnings (never its release). */
@@ -2808,7 +2888,7 @@ export const survivalArena = {
     const mass = dynamic
       ? Math.max(1, Number.isFinite(toy.mass) ? toy.mass : SHUTTER_MASS)
       : Math.max(400, Math.round(lawRadius * lawRadius * 2.5));
-    const hull = 100000 + Math.round(lawRadius * 40);
+    const hull = toy.breach?.hull ?? (100000 + Math.round(lawRadius * 40));
     const pos = clearPilot ? clearOfPilot(state, toy.pos, radius) : { x: toy.pos.x, z: toy.pos.z };
     return helpers.spawnEntity({
       type: toy.entityType || 'station',
@@ -2847,6 +2927,7 @@ export const survivalArena = {
         roomOwner: ARENA_ROOM_OWNER,
         roomSolidId: solidId,
         roomToyId: toy.id,
+        ...(toy.breach ? { foundryBreach: toy.breach } : {}),
         roomKind: toy.kind,
         roomDynamic: dynamic,
         ...(machineDormant ? { roomMachineDormant: true } : {}),

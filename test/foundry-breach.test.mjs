@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { bootFoundrySwarm, DT } from './helpers/foundryHallRuntime.mjs';
+import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { foundryBreachId } from '../src/data/foundryHall.js';
+import { queryRoomSolid } from '../src/core/entityQuery.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import * as THREE from 'three';
+import { buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
+import { createFoundryBreaches } from '../src/render/arenaSets/foundryBreach.js';
+
+test('Foundry patched steel opens under live fire and a flying rock, leaving solid towable steel', async t => {
+  const { runtime, state, bus, player } = await bootFoundrySwarm();
+  t.after(() => runtime.dispose());
+  const hall = activeFoundryHall(state);
+  const covers = hall.solids.filter(s => s.breach);
+  assert.equal(covers.length, 8);
+  assert.ok(covers.every(s => s.hallPiece === 'obstacle'));
+  const events = [], kills = [], contacts = [];
+  bus.on('survivalArena:breach', e => events.push(e));
+  bus.on('entity:killed', e => kills.push(e.id));
+  bus.on('physics:impact', e => contacts.push([e.aId, e.bId, e.preSolveClosingSpeed]));
+  const target = covers.find(s => s.id === 'foundry_start_ingots_5');
+  const panel = queryRoomSolid(state, 'survival-room-w0-' + target.id);
+  const rows = buildFoundryLevelRows();
+  const { start } = rows.breaches.find(b => b.piece.id === target.id);
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), rows.blocks.length);
+  const view = createFoundryBreaches(mesh, rows.blocks, rows.breaches);
+  const present = dt => {
+    view.begin();
+    for (const e of state.entityList) if (e.alive) view.observe(e);
+    view.frame(dt, hall.at);
+  };
+  present(DT);
+  assert.equal(mesh.instanceMatrix.version, 0, 'unchanged steel needs no uploads');
+  const fire = damage => {
+    const pos = { x: panel.pos.x, z: panel.pos.z + 38 };
+    runtime.spawn({ type: 'projectile', pos, vel: { x: 0, z: -700 }, ownerId: player.id, team: player.team,
+      collides: true, radius: 0.7, ttl: 1, data: { damage, damageType: 'kinetic', kind: 'bullet',
+        weaponId: 'wpn_pulse_laser_s', maxDistance: 500, spawnPos: { ...pos } } });
+    for (let n = 0; n < 4; n++) runtime.step(DT);
+  };
+  fire(13);
+  assert.ok(panel.alive && panel.hull < panel.hullMax, 'a short burst dents the patch, hull ' + panel.hull);
+  fire(90);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].rammed, false);
+  assert.equal(kills.includes(panel.id), false);
+  assert.ok(!state.entities.has(panel.id));
+  const wall = covers.find(s => s.obstacle === 'bed' && s.halfX > s.halfZ);
+  const { x, z } = wall.pos;
+  const rock = runtime.spawn({ type: 'asteroid', radius: 12, mass: 65, hull: 500, hullMax: 500,
+    pos: { x, z: z + 75 }, vel: { x: 0, z: -360 }, collides: true,
+    physicsBody: { dynamic: true, mass: 65, radius: 12, ccd: true, material: 'rock' } });
+  for (let n = 0; n < 24; n++) runtime.step(DT);
+  assert.equal(events.length, 2, JSON.stringify([rock.pos, contacts.filter(c => c.includes(rock.id))]));
+  assert.equal(events[1].rammed, true);
+  assert.ok(rock.pos.z < z, 'the rock carries on through the hole ' + JSON.stringify(rock.pos));
+  for (const s of [target, wall]) {
+    assert.ok(!hall.solids.includes(s));
+    for (const side of [-1, 1]) {
+      const scrap = queryRoomSolid(state, foundryBreachId(s.id, side));
+      assert.ok(scrap?.alive && scrap.collides && scrap.data.masslineTetherable);
+      assert.ok(scrap.mass >= 45 && scrap._noMesh);
+    }
+  }
+  const chunk = queryRoomSolid(state, foundryBreachId(target.id, 1));
+  present(0.12);
+  const transform = new THREE.Matrix4();
+  mesh.getMatrixAt(start + 2, transform);
+  assert.ok(Math.abs(transform.elements[12] - (chunk.pos.x - hall.at.x)) < 0.001);
+  assert.ok(Math.abs(transform.elements[14] - (chunk.pos.z - hall.at.z)) < 0.001);
+  mesh.getMatrixAt(start + 4, transform);
+  assert.ok(transform.elements[13] > rows.blocks[start + 4][1], 'the infill spins up');
+  present(1);
+  mesh.getMatrixAt(start + 4, transform);
+  assert.ok(transform.elements[13] < -100, 'no phantom steel across the lane');
+  const pursuer = runtime.spawn({ ...makeShipEntitySpec('ship_hornet', {
+    pos: { x: chunk.pos.x, z: chunk.pos.z - 56 }, factionId: 'faction_pirates',
+  }), vel: { x: chunk.vel.x, z: chunk.vel.z + 220 } });
+  const before = chunk.vel.z;
+  for (let i = 0; i < 35; i++) runtime.step(DT);
+  assert.ok(contacts.some(pair => pair.includes(chunk.id) && pair.includes(pursuer.id)),
+    JSON.stringify([state.tick, state.mode, state.run.phase, chunk.pos, chunk.vel, pursuer.pos, pursuer.vel, contacts.filter(c => c.includes(chunk.id))]));
+  assert.ok(chunk.vel.z > before + 2, 'the pursuer must shove real mass to get through');
+  assert.ok(pursuer.pos.z < chunk.pos.z);
+  const arena = runtime.getSystem('survivalArena');
+  arena._onWavePlanned({ wave: 2, plan: { ...state.run.wavePlan, wave: 2 } });
+  assert.equal(queryRoomSolid(state, 'survival-room-w0-' + wall.id), null);
+  assert.equal(queryRoomSolid(state, foundryBreachId(target.id, 1)), chunk);
+  arena._teardown('new_game');
+  assert.equal(chunk.alive, false);
+});

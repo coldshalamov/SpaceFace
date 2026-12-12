@@ -938,6 +938,9 @@ export const combat = {
 
   kill(t, killerId, lethal = {}) {
     const state = this.state, bus = this.bus, d = t.data || {};
+    // Room steel has no crew, bounty or ship kill. The same owner tears out
+    // the collider whether the last hit was a bolt or a thrown hull.
+    if (d.foundryBreach && this.registry?.get('survivalArena')?.breakCover(t, killerId, lethal.packet?.hit)) return;
     if (t.id === state.playerId) {
       if (this._pendingPlayerRecovery || t.alive === false) return;
       const receipt = buildDefeatReceipt(state, t, killerId, lethal);

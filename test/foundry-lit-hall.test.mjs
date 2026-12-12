@@ -90,8 +90,16 @@ const HEAD_ROW_TOPS = [-23.4, -23.22, -23, -22.1, -22, -21, -20, -16, -15, -14, 
   44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.1, 52.4, 52.5, 52.8, 53.3, 58, 62, 67.5, 76, 78, 79, 80, 96, 125.1, 126, 131,
   139.65, 140, 145, 153];
 
-test('T7 walls keep their heights: every old row top is still there, and the only new tops are the flight-plane bands, the wall foot and the cap edge strip', () => {
-  const tops = new Set(buildFoundryLevelRows().blocks.map(b => Math.round((b[1] + b[4] / 2) * 1000) / 1000));
+test('T7 structural steel keeps its heights and the new crossed patches stay below the sightline', () => {
+  const { blocks, breaches } = buildFoundryLevelRows();
+  const patched = new Set();
+  for (const { piece, start, end } of breaches) {
+    for (let i = start; i < end; i++) {
+      assert.ok(blocks[i][1] + blocks[i][4] / 2 <= piece.top + 3.1);
+      patched.add(i);
+    }
+  }
+  const tops = new Set(blocks.filter((_, i) => !patched.has(i)).map(b => Math.round((b[1] + b[4] / 2) * 1000) / 1000));
   for (const top of HEAD_ROW_TOPS) assert.ok(tops.has(top), `a row top at ${top} is gone: walls and machines keep their heights`);
   const foot = -24 + FOUNDRY_WALL_FOOT_H;
   const wallTops = [24, 44, 62, 80, 96, 125.1, 140, 153, 52, 58, 76, 67.5, 46, 41, 38, 29, 26.5, 14, 12, 18, 16.6, 44.4, 44.5, 44.8, 52.4, 52.5, 52.8];

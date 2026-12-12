@@ -489,12 +489,22 @@ function rotateQuarter(dx, dz, q) {
   }
 }
 
+// Two small patched piles teach the marking at launch. In the conveyor bays the
+// same repair spans a whole shortcut. Nothing in the hull or freight line gives.
+export function foundryBreachId(toyId, side) {
+  return `foundry-scrap-${toyId}-${side}`;
+}
+
 function planObstacleSolid(at, { id, kind, bay, x, z, yaw, hx, hz, pressId }) {
   const radius = Math.hypot(hx, hz);
+  const patched = (kind === 'bed' && bay === 'C')
+    || id === 'foundry_start_ingots_4' || id === 'foundry_start_ingots_5';
   return {
     id,
     kind: 'block',
     obstacle: kind,
+    ...(patched ? { breach: { hull: kind === 'bed' ? 84 : 48, alongX: hx >= hz,
+      radius: kind === 'bed' ? 17 : 11, offset: kind === 'bed' ? 55 : 16 } } : {}),
     bay,
     material: 'station',
     hazardType: 'debris',

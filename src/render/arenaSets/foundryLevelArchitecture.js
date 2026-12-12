@@ -158,6 +158,30 @@ function edgeRim(rows, x, y, z, hx, hz) {
   }
 }
 
+// The two big rusted cheeks are the pieces the pilot can throw. The infill
+// and the broken white cross tumble out of the same instance slots on impact.
+function patchedSteelRows(o, rows) {
+  const { alongX, radius: r, offset } = o.breach;
+  const length = Math.max(o.halfX, o.halfZ);
+  const depth = Math.min(o.halfX, o.halfZ);
+  const h = o.top - FLOOR;
+  function add(t, across, y, w, height, d, color, angle = 0) {
+    rows.push([o.local.x + (alongX ? t : across), y, o.local.z + (alongX ? across : t),
+      w, height, d, color, angle + (alongX ? 0 : -Math.PI * 0.5)]);
+  }
+  for (const s of [-1, 1]) {
+    add(s * offset, 0, FLOOR + h / 2, r * 1.96, h, r * 1.72, s < 0 ? 0xaa4423 : 0xcf6533);
+    add(s * offset, s * r * 0.32, o.top + 0.85, r * 1.98, 1.7, 4, 0x482b26);
+  }
+  const mid = offset - r;
+  for (const s of [-1, 1]) {
+    const end = length - offset - r;
+    add(s * (length - end / 2), 0, FLOOR + h * 0.46, end - 0.5, h * 0.92, depth * 1.85, 0x573531);
+    add(0, s * depth * 0.47, FLOOR + h * 0.46, mid * 2 - 0.5, h * 0.92, depth * 0.87, 0x983f21);
+    add(0, 0, o.top + (s + 1) * 0.72 + 1, Math.min(length * 1.05, 48), 1.3, 5, 0xffdda0, s * 0.71);
+  }
+}
+
 function obstacleRows(o, rows, hot, lamps, props) {
   const { x, z } = o.local;
   const hx = o.halfX;
@@ -553,12 +577,16 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
   const lamps = [];
   const openings = [];
   const billetRanges = [];
+  const breaches = [];
   const props = { racks: [], gantries: [], trusses: [], cargo: [] };
   for (const piece of plan.solids) {
     if (piece.hallPiece === 'obstacle') {
       const start = blocks.length;
-      obstacleRows(piece, blocks, hot, lamps, props);
-      if (piece.obstacle === 'ingots') billetRanges.push([start, blocks.length]);
+      if (piece.breach) {
+        patchedSteelRows(piece, blocks);
+        breaches.push({ piece, start, end: blocks.length });
+      } else obstacleRows(piece, blocks, hot, lamps, props);
+      if (piece.obstacle === 'ingots' || piece.breach) billetRanges.push([start, blocks.length]);
     } else if (piece.hallPiece !== 'gatehouse') wallRows(piece, blocks);
   }
   const roof = [];
@@ -580,5 +608,5 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
   for (const [x, y, z, w, h, d] of lamps) {
     blocks.push([x, y - h / 2 - 1.1, z, w + 3.2, 2.4, d + 3.2, LEVEL_COLORS.wallDark]);
   }
-  return { blocks, hot, lamps, openings, props, paint, roof, billetRanges };
+  return { blocks, hot, lamps, openings, props, paint, roof, billetRanges, breaches };
 }

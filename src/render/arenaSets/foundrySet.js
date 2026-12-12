@@ -27,6 +27,7 @@ import { createFoundryDoorMotion } from './foundryDoorMotion.js';
 import { loadFoundryLightBake } from './foundryLightBakeClient.js';
 import { createFoundryStoredLightDirection } from './foundryStoredLightDirection.js';
 import { FOUNDRY_WORN_STEEL_TEXTURE, createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
+import { createFoundryBreaches } from './foundryBreach.js';
 import { createFoundryStaticSectorVisibility } from './foundryStaticIndexPrefix.js';
 import { partitionFoundryStaticChunks } from './foundryStaticSectors.js';
 import { createFoundryTallyBoard, tallyBoardPulseAt } from './foundryTallyBoard.js';
@@ -595,6 +596,10 @@ export function createMachinerySightlineCutaway(mesh, rows) {
     for (let n = 0; n < preparedRows.length; n++) {
       const prepared = preparedRows[n];
       const i = prepared.index;
+      if (mesh.userData.shearedRows?.[i]) {
+        if (hidden[i]) { hidden[i] = 0; hiddenCount--; }
+        continue;
+      }
       const wasHidden = hidden[i] === 1;
       const test = wasHidden ? FOUNDRY_SIGHTLINE_ROW_TEST.exit : FOUNDRY_SIGHTLINE_ROW_TEST.enter;
       const inCorridorBounds = useCamera
@@ -608,6 +613,7 @@ export function createMachinerySightlineCutaway(mesh, rows) {
       const target = blocksSightline ? tiny.elements : authored;
       const offset = blocksSightline ? 0 : i * matrices.itemSize;
       for (let j = 0; j < matrices.itemSize; j++) matrices.array[i * matrices.itemSize + j] = target[offset + j];
+      matrices.addUpdateRange(i * matrices.itemSize, matrices.itemSize);
       changed = true;
     }
     if (changed) matrices.needsUpdate = true;
@@ -1211,6 +1217,7 @@ function* createFoundrySetSteps(scene, {
   fixtures.paint = paint;
   yield 'materials';
   const { machinery, gateRoof, rows: machineryRows } = buildMachinery(root, steel, machineBox, fixtures);
+  const breaches = createFoundryBreaches(machinery, machineryRows, LEVEL_ROWS.breaches);
   const publishMachinerySightlineCutaway = createMachinerySightlineCutaway(machinery, machineryRows);
   yield 'machinery';
   const paintMesh = blocks(root, 'Foundry floor paint', paintMark, paint, LEVEL_ROWS.paint);
@@ -1623,8 +1630,10 @@ function* createFoundrySetSteps(scene, {
       runRound = wave;
       bossHulls = 0;
       pilotFlying = false;
+      breaches.begin();
       for (const entity of entities) {
         if (!entity || entity.alive === false) continue;
+        if (entity.type === 'station' || entity.type === 'wreck') breaches.observe(entity);
         if (entity.isPlayer === true) pilotFlying = true;
         else if (bossOf(entity)) bossHulls++;
       }
@@ -1761,6 +1770,7 @@ function* createFoundrySetSteps(scene, {
     frame(dt, membrane, options = {}) {
       const { simTime, flashReduce = false } = options;
       elapsed += dt;
+      breaches.frame(dt, center);
       // A boss round: the hall's lamps go furnace amber and its own light dims with the mood.
       const boss = bossLook.step(dt, bossHulls, pilotFlying, runRound, { flashReduce });
       lampTint.value.set(boss.lamp[0], boss.lamp[1], boss.lamp[2]);
