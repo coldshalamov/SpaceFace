@@ -6,8 +6,45 @@ import { createRegistry } from '../src/core/registry.js';
 import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { getSystemCapability, isNodeSafeSystemId } from '../src/runtime/authoritativeSystemManifest.js';
 
+import { createPromptDeck } from '../src/ui/promptDeck.js';
+import { promptDeckDocument } from './helpers/prompt-deck.mjs';
+import { world } from '../src/systems/world.js';
+
 const context = lane => ({ state: createGameState(), bus: createBus(), helpers: {}, simLane: lane,
   applyRuntimeFeatures: false });
+
+test('worker Adventure puts rescue and law decisions on the mounted deck and waits for payment replies', () => {
+  const ctx = context('worker'), { bus, state } = ctx;
+  const registry = createPresentationRegistry(ctx);
+  const owners = ['stuckTowPrompt', 'impoundPayPrompt', 'moralTrapPrompt', 'wreckChoicePrompt', 'warrantOfferPrompt']
+    .map(id => registry.systems.find(system => system.name === id));
+  const previous = globalThis.document, doc = promptDeckDocument(1280, 720);
+  state.mode = 'flight';
+  state.playerId = 1;
+  state.entities.set(1, { id: 1, alive: true, pos: { x: 0, z: 0 } });
+  state.input.moveZ = 1;
+  const sent = [];
+  for (const event of ['world:stuckTowAccept', 'warrant:acceptPayment', 'toast']) bus.on(event, () => sent.push(event));
+  globalThis.document = doc;
+  const deck = createPromptDeck({ document: doc, state, bus });
+  try {
+    for (const owner of owners) owner.init(ctx);
+    const sector = Object.assign(Object.create(world), { bus, state });
+    for (let i = 0; i < 20; i++) sector._updateStuckWatch(0.5, state);
+    doc.dispatch('keydown', { key: '6', code: 'Digit6' });
+    assert.deepEqual(sent, ['world:stuckTowAccept']);
+    bus.emit('warrant:hunterOffer', { hunterId: 'wh_ines_garrow', amountCr: 1200, untilT: state.simTime + 20 });
+    doc.dispatch('keydown', { key: '6', code: 'Digit6' });
+    assert.deepEqual(sent, ['world:stuckTowAccept', 'warrant:acceptPayment']);
+    assert.ok(state.ui.warrantOfferPrompt);
+    bus.emit('warrant:hunterPaid', {});
+    assert.equal(state.ui.warrantOfferPrompt, undefined);
+  } finally {
+    for (const owner of owners) owner?.destroy?.();
+    deck.destroy();
+    globalThis.document = previous;
+  }
+});
 
 // Replace init/destroy hooks only inside this isolated process; the registry still owns order,
 // async initialization and teardown. This keeps the check independent of a browser/GPU.

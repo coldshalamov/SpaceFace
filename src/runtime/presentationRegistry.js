@@ -18,6 +18,11 @@ import { ui } from '../ui/uiRoot.js';
 import { survivalHud } from '../ui/survivalHud.js';
 import { swarmJuiceHud } from '../ui/swarmJuiceHud.js';
 import { crucibleFocus } from '../ui/crucibleFocus.js';
+import { impoundPayPrompt } from '../ui/impoundPayPrompt.js';
+import { warrantOfferPrompt } from '../ui/warrantOfferPrompt.js';
+import { moralTrapPrompt } from '../ui/moralTrapPrompt.js';
+import { wreckChoicePrompt } from '../ui/wreckChoicePrompt.js';
+import { stuckTowPrompt } from '../ui/stuckTowPrompt.js';
 import { lastShiftPrompt } from '../ui/lastShiftPrompt.js';
 import { redKitePrompt } from '../ui/redKitePrompt.js';
 import { ilexArkPrompt } from '../ui/ilexArkPrompt.js';
@@ -58,7 +63,8 @@ export function createPresentationRegistry(ctx) {
     ['cinderglassJobPrompt', createCinderglassJobPromptSystem()],
     ['breakwaterSpurPrompt', createBreakwaterSpurPromptSystem()],
     ['salvageOutfitsPrompt', Object.create(salvageOutfitsPrompt)],
-    ...[lastShiftPrompt, redKitePrompt, ilexArkPrompt, mothlightPrompt, palletJackPrompt,
+    ...[impoundPayPrompt, warrantOfferPrompt, moralTrapPrompt, wreckChoicePrompt, stuckTowPrompt,
+      lastShiftPrompt, redKitePrompt, ilexArkPrompt, mothlightPrompt, palletJackPrompt,
       towlineTablePrompt, borrowedVoicePrompt, borrowedSunPrompt, masslineHud, massSeedHud,
       fieldHud, pylonHud, planetHud, miningHud, survivalHud, swarmJuiceHud,
       crucibleFocus, sectorArrivalPlate, render, vfx, feel, audio, ui].map(system => [system.name, system]),

@@ -482,6 +482,8 @@ export function systemCadencePhase(id) {
   return ((row[1] | 0) % p + p) % p;
 }
 
+const DECK_PROMPT = Object.freeze({ nodeSafe: true, phase: 'platform', capability: 'hud' });
+
 /**
  * Capability metadata for systems that need explicit classification.
  * Unlisted systems default to { nodeSafe: true, phase: 'sim' }.
@@ -491,11 +493,16 @@ export const SYSTEM_CAPABILITIES = Object.freeze({
   // Last Shift, Ilex and Towline require the main realm's decision deck.
   // Other node-safe adapters can still clear cards during fresh-run setup.
   lastShiftPrompt: Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'hud' }),
-  redKitePrompt: Object.freeze({ nodeSafe: true, phase: 'platform', capability: 'hud' }),
+  impoundPayPrompt: DECK_PROMPT,
+  warrantOfferPrompt: DECK_PROMPT,
+  moralTrapPrompt: DECK_PROMPT,
+  wreckChoicePrompt: DECK_PROMPT,
+  stuckTowPrompt: DECK_PROMPT,
+  redKitePrompt: DECK_PROMPT,
   ilexArkPrompt: Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'hud' }),
   towlineTablePrompt: Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'hud' }),
-  mothlightPrompt: Object.freeze({ nodeSafe: true, phase: 'platform', capability: 'hud' }),
-  palletJackPrompt: Object.freeze({ nodeSafe: true, phase: 'platform', capability: 'hud' }),
+  mothlightPrompt: DECK_PROMPT,
+  palletJackPrompt: DECK_PROMPT,
   // The prompt deck lives on main; the authoritative offer already crosses the event bridge.
   borrowedSunPrompt: Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'hud' }),
   borrowedVoicePrompt: Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'hud' }),
@@ -512,13 +519,13 @@ export const SYSTEM_CAPABILITIES = Object.freeze({
   // renderer and mixer on the main thread and must not boot in a Node production runtime.
   shipbreakingYardBrowser: Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'presentation' }),
   // Event-only prompt owners — glass, no update slot, no clock declaration.
-  salvageTenderPrompt: Object.freeze({ nodeSafe: true, phase: 'platform', capability: 'hud' }),
-  cinderglassJobPrompt: Object.freeze({ nodeSafe: true, phase: 'platform', capability: 'hud' }),
+  salvageTenderPrompt: DECK_PROMPT,
+  cinderglassJobPrompt: DECK_PROMPT,
   counterweightCircuit: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'occupation' }),
-  counterweightCircuitPrompt: Object.freeze({ nodeSafe: true, phase: 'platform', capability: 'hud' }),
+  counterweightCircuitPrompt: DECK_PROMPT,
   breakwaterSpur: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'occupation' }),
-  breakwaterSpurPrompt: Object.freeze({ nodeSafe: true, phase: 'platform', capability: 'hud' }),
-  salvageOutfitsPrompt: Object.freeze({ nodeSafe: true, phase: 'platform', capability: 'hud' }),
+  breakwaterSpurPrompt: DECK_PROMPT,
+  salvageOutfitsPrompt: DECK_PROMPT,
   masslineHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
   survivalHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
   crucibleFocus: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),

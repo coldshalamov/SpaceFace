@@ -219,11 +219,6 @@ import { noFireAdvisory } from '../data/stationBubbles.js';
 import { bulkHaulTag } from '../ui/prompts/bulkHaulTag.js';
 import { causeLedger } from '../ui/causeLedger.js';
 import { customsPrompt } from '../ui/customsPrompt.js';
-import { impoundPayPrompt } from '../ui/impoundPayPrompt.js';
-import { moralTrapPrompt } from '../ui/moralTrapPrompt.js';
-import { wreckChoicePrompt } from '../ui/wreckChoicePrompt.js';
-import { warrantOfferPrompt } from '../ui/warrantOfferPrompt.js';
-import { stuckTowPrompt } from '../ui/stuckTowPrompt.js';
 import { cargoConscience } from '../ui/cargoConscience.js';
 import { securityReadoutSystem } from '../ui/securityReadout.js';
 import { priceForecastSystem } from '../ui/priceForecast.js';
@@ -524,11 +519,6 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['bulkHaulTag', bulkHaulTag],
     ['causeLedger', causeLedger],
     ['customsPrompt', customsPrompt],
-    ['impoundPayPrompt', impoundPayPrompt],
-    ['warrantOfferPrompt', warrantOfferPrompt],
-    ['moralTrapPrompt', moralTrapPrompt],
-    ['wreckChoicePrompt', wreckChoicePrompt],
-    ['stuckTowPrompt', stuckTowPrompt],
     ['cargoConscience', cargoConscience],
     ['securityReadoutSystem', securityReadoutSystem],
     ['priceForecastSystem', priceForecastSystem],

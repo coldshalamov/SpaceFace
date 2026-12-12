@@ -6,13 +6,7 @@
 // `economy:payBounty`; until this module nothing in flight could emit it — the offer was only
 // honourable at a station.
 //
-// Same posture as impoundPayPrompt: a thin prompt-deck adapter with no DOM, keys, or clock of its
-// own. The deck owns the Digit1-9 / gamepad answers (ACCEPT is the first choice, so Digit1) and
-// the countdown, fed the deadline the waves module stored (`untilT`, sim seconds). This panel
-// never charges: ACCEPT emits intent only, economy stays the one credits writer, and a short purse
-// comes back as `warrant:hunterOfferRefused` while the card stays up — the channel is still open
-// for the rest of the waves module's window, so a second press can pay. DECLINE / closing the card
-// emits nothing — the waves module's own offer window ends in the refusal.
+// The deck owns the controls and deadline. Only the economy charges the player.
 
 import { getPromptDeck } from './promptDeck.js';
 import { warrantHunterById } from '../data/warrantHunters.js';
@@ -89,14 +83,9 @@ export const warrantOfferPrompt = {
       return;
     }
     if (!bus || !bus.emit) return;
-    const request = { hunterId: this._hunterId, source: 'warrantOfferPrompt' };
-    bus.emit('warrant:acceptPayment', request);
-    if (request.result && request.result.ok === true) return; // bounty:cleared dismisses via hunterPaid
-    if (request.result && request.result.reason === 'short') return; // card stays; the refusal handler toasted
-    this._dismiss();
-    if (!request.result) {
-      bus.emit('toast', { text: 'The offer has lapsed — nothing was charged.', kind: 'info', ttl: 3 });
-    }
+    // Success and refusal arrive over the event bridge, possibly on a later frame.
+    // A short purse leaves the card open for another attempt until the deadline.
+    bus.emit('warrant:acceptPayment', { hunterId: this._hunterId, source: 'warrantOfferPrompt' });
   },
 
   _handleRefused(p) {
