@@ -494,6 +494,9 @@ export const heat = {
     if (receipt.accepted !== true || receipt.source !== 'lawSecurity') {
       return { applied: false, reason: 'not_law_validated', incidentReceiptId: null, delta: 0 };
     }
+    if (receipt.offenderStableId != null && receipt.offenderStableId !== 'player') {
+      return { applied: false, reason: 'other_offender', incidentReceiptId: null, delta: 0 };
+    }
     if (receipt.validatedWitnessedTheft !== true && receipt.validatedCrime !== true) {
       return { applied: false, reason: 'not_witnessed', incidentReceiptId: null, delta: 0 };
     }

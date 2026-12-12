@@ -22,7 +22,7 @@ import { primitiveBlocksSegment, segmentHitsProxy } from '../combat/lineOfSight.
 import { attachmentBindsOccupant } from '../combat/attachments.js';
 import { proxyWorldPrimitives, proxyScaleFor, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { takeNearWorkSlice } from '../core/activityScheduler.js';
-import { COMMODITY_VALUE_BY_ID } from '../data/commodities.js';
+import { COMMODITY_NAME_BY_ID, COMMODITY_VALUE_BY_ID } from '../data/commodities.js';
 import {
   CERES_ACTIVITY_POCKETS,
   CERES_ACTIVITY_SECTOR_ID,
@@ -3050,6 +3050,8 @@ export const lawSecurity = {
       offenderStableId,
       offenderEntityId: request.offenderEntityId == null ? null : request.offenderEntityId,
       payloadStableId,
+      ...(kind === 'payload_theft' && COMMODITY_NAME_BY_ID.has(request.victim?.data?.commodityId)
+        ? { victimLabel: COMMODITY_NAME_BY_ID.get(request.victim.data.commodityId) } : {}),
       causalTick,
       stationId: jurisdiction.stationId,
       factionId: jurisdiction.factionId,
@@ -3160,6 +3162,9 @@ export const lawSecurity = {
     if (!payload) return null;
     const state = this.state;
     if (!state || state.playerId == null) return null;
+    // Flail latches are player-only and omit sourceId. A named tug or another
+    // hauler taking the line cannot sign a theft in the pilot's name.
+    if (payload.sourceId != null && !sameLawEntityId(payload.sourceId, state.playerId)) return null;
     return this._reportStolenCargoPod(entityById(state, payload.targetId));
   },
 

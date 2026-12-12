@@ -10,6 +10,7 @@
 import { SIM_TIER, PRESENTATION_TIER } from '../world/activityClassification.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { queryStepColliders } from '../core/spatialQuery.js';
+import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 
 export const SPAWN_CLEAR_RADIUS_MULT = 2;
 export const SPAWN_CLEAR_MARGIN_WU = 40;
@@ -123,11 +124,11 @@ export function throwClearanceOffset(state, pilot, body, direction, lateral, scr
  * moves by its own stored velocity. Relative speed ~0 collapses to the plain disc test —
  * a static body inside the clearance fails exactly like a crossing one.
  */
-function clearsObstacle(x, z, vel, clearance, horizon, obstacle) {
+function clearsObstacle(x, z, vel, clearance, horizon, obstacle, obstacleVel = obstacle.vel) {
   const rx = finite(obstacle.pos.x) - x;
   const rz = finite(obstacle.pos.z) - z;
-  const vx = finite(obstacle.vel && obstacle.vel.x) - finite(vel && vel.x);
-  const vz = finite(obstacle.vel && obstacle.vel.z) - finite(vel && vel.z);
+  const vx = finite(obstacleVel && obstacleVel.x) - finite(vel && vel.x);
+  const vz = finite(obstacleVel && obstacleVel.z) - finite(vel && vel.z);
   const speed2 = vx * vx + vz * vz;
   const footprint = obstacleFootprint(obstacle);
   // Cheap broad phase before the closest-approach solve: the two discs cannot meet inside
@@ -168,6 +169,22 @@ export function spawnPointIsClear(state, request = {}) {
   const vel = request.vel || null;
   const skip = normalizeSkip(request.ignore);
   const entities = state && state.entities;
+  // A seated pilot has zero velocity. Reserve the first straight burn too, so a
+  // moving courier cannot take a collision course across the mouth of the berth.
+  // This is a spawn reservation only, and ends as soon as the pilot departs.
+  const sectorId = state?.world?.currentSectorId;
+  const seat = state?.world?.sectors?.[sectorId]?.openingSeat;
+  if (seat && !state.world.swarmArenaOnly) {
+    const pilot = entities?.get?.(state.playerId);
+    if (isObstacle(pilot, skip)) {
+      const origin = sectorGlobalOrigin(sectorId);
+      if (Math.abs(pilot.pos.x - origin.x - seat.x) < 1 && Math.abs(pilot.pos.z - origin.z - seat.z) < 1) {
+        const heading = finite(seat.heading);
+        const burn = { x: Math.cos(heading) * 125, z: Math.sin(heading) * 125 };
+        if (!clearsObstacle(request.x, request.z, vel, radius + 8, SPAWN_PATH_PREDICT_S, pilot, burn)) return false;
+      }
+    }
+  }
   const occupants = entities && typeof entities.values === 'function'
     ? entities.values()
     : (state && state.entityList) || [];

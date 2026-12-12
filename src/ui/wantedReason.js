@@ -172,6 +172,7 @@ export function wantedKindText(packet, player) {
   const kind = WANTED_KIND_LABELS[inc.kind];
   const verb = WANTED_KIND_VERBS[inc.kind];
   const name = typeof inc.affectedLabel === 'string' ? inc.affectedLabel.trim() : '';
+  if (inc.kind === 'payload_theft' && name) return ` · stole ${name}`;
   if (verb && name) return ` · ${verb} ${name}`;
   return kind ? ' · ' + kind : '';
 }
@@ -186,6 +187,7 @@ export function wantedDockedHead(reason) {
   if (!raw) return 'Wanted';
   if (raw.startsWith('rammed ')) return `Wanted for ramming ${raw.slice('rammed '.length)}`;
   if (raw.startsWith('killed ')) return `Wanted for killing ${raw.slice('killed '.length)}`;
+  if (raw.startsWith('stole ')) return `Wanted for stealing ${raw.slice('stole '.length)}`;
   if (raw === 'RECKLESS KILL') return 'Wanted for ramming';
   if (raw === 'KILL' || raw === 'LAW KILL') return 'Wanted for killing';
   return `Wanted for ${raw.toLowerCase()}`;

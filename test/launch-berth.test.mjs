@@ -9,6 +9,10 @@ import { onboarding } from '../src/systems/onboarding.js';
 import { sweepingLineOps, PLANTS_SWEEP_DONE_EVENT } from '../src/systems/plants/sweepingLine.js';
 import { createBus } from '../src/core/eventBus.js';
 import { SECTOR_BY_ID } from '../src/data/sectors.js';
+import { lawSecurity } from '../src/systems/lawSecurity.js';
+import { heat } from '../src/systems/heat.js';
+import { spawnJettisonedCargoPod } from '../src/systems/lootShards.js';
+import { wantedKindText, wantedDockedHead } from '../src/ui/wantedReason.js';
 
 test('a straight departure clears the Helios ring and the first throw points away from traffic', t => {
   const sim = createAuthoritativeRuntime({ seed: 73311, systems: [world] });
@@ -57,6 +61,37 @@ test('traffic reserves the real pilot position during sector entry, before the f
   assert.equal(entry.clear, false);
   assert.deepEqual([entry.focus.x, entry.focus.z], [pilot.pos.x, pilot.pos.z]);
   assert.equal(pilot.rot, Math.PI / 2);
+  const traffic = { x: pilot.pos.x + 120, z: pilot.pos.z + 150, radius: 12, includeDormantFieldRocks: false };
+  assert.equal(spawnPointIsClear(state, { ...traffic, vel: { x: -100, z: 0 } }), false,
+    'a courier crossing the first burn cannot claim the seat even if it misses a stationary pilot');
+  assert.equal(spawnPointIsClear(state, { ...traffic, vel: { x: 100, z: 0 } }), true);
+});
+
+test('a working tug leaves the new pilot clean and a witnessed player seizure names the cargo once', async t => {
+  const sim = createAuthoritativeRuntime({ seed: 47, systems: [world, lawSecurity, heat] });
+  t.after(() => sim.dispose());
+  const { state, bus } = sim;
+  state.mode = 'loading';
+  const owner = sim.getSystem('world');
+  await runBootstrapScene(state, owner.helpers, bus, { get: name => sim.getSystem(name) });
+  state.mode = 'flight';
+  const pilot = state.entities.get(state.playerId);
+  const tug = sim.spawn({ type: 'ship', team: 2, factionId: 'faction_scn', radius: 10, hull: 120,
+    pos: { x: pilot.pos.x + 60, z: pilot.pos.z }, data: { ai: { role: 'patrol' }, worldRecordId: 'berth_patrol' } });
+  const pod = spawnJettisonedCargoPod(state, {
+    commodityId: 'cmdty_ore_iron', amount: 4, unitMass: 0.5, ownerId: tug.id,
+    ownerName: 'Helios Tug', radius: 4, pos: { x: pilot.pos.x + 22, z: pilot.pos.z }, vel: { x: 0, z: 0 },
+  }, owner.helpers);
+  bus.emit('tether:latched', { sourceId: tug.id, targetId: pod.id });
+  bus.emit('pickup:collected', { collectorId: tug.id, pickupId: pod.id, acceptedAmount: 4 });
+  assert.equal(state.player.heat || 0, 0);
+  bus.emit('tether:latched', { sourceId: pilot.id, targetId: pod.id });
+  const charge = state.player.heat;
+  assert.ok(charge > 0);
+  bus.emit('pickup:collected', { collectorId: pilot.id, pickupId: pod.id, acceptedAmount: 4 });
+  assert.equal(state.player.heat, charge);
+  const restored = structuredClone(state.player.heatLastIncident);
+  assert.equal(wantedDockedHead(wantedKindText(null, { heatLastIncident: restored })), 'Wanted for stealing Iron Ore');
 });
 
 test('a spill beside the Helios corridor dispatches a tug from the same side with a clear berth', () => {
