@@ -58,7 +58,7 @@ import { THROW_CLASS_MAX_MASS } from '../data/survivalWaves.js';
 import { createCadenceWinch, stepCadenceWinch, readCadencePair, rateCadenceTechnique } from './masslineControlLaw.js';
 // FB-013 — the copy owner for first-use lines. Pure data (no DOM, no Three.js), the same module
 // onboarding's _showHint speaks through, so a head's line and a rail line share one vocabulary.
-import { firstUseLine } from '../ui/hudAttention.js';
+import { firstUseLine } from '../onboarding/firstUse.js';
 import { swarmReelRateScale } from './playerModifiers.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { entityIsPresented } from '../world/presentationSources.js';

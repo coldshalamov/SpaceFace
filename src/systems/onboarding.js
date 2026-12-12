@@ -26,7 +26,7 @@ import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 import { loadCrucibleMeta } from './survivalRecords.js';
 import { isFullHoldRefusal } from '../core/pickupAcceptance.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
-import { firstUseLine, resolveFirstUseEntityId, RANGE_POINTER_LINE, shelfVerbLine } from '../ui/hudAttention.js';
+import { firstUseLine, resolveFirstUseEntityId, RANGE_POINTER_LINE, shelfVerbLine } from '../onboarding/firstUse.js';
 import { BINDINGS, getPromptDevice } from '../ui/bindings.js';
 import { attentionAdmits } from '../ui/attentionGlass.js';
 import { bindFirstHourFelt } from '../ui/firstHourFelt.js';
@@ -931,7 +931,7 @@ export const onboarding = {
     // First dock: orient the player to the station's LEFT RAIL. This is the single biggest "cliff"
     // moment — a new player docking for the first time meets a screen full of operations with no
     // explanation. (The comment used to describe an 8-tab hub across the top; that layout is gone,
-    // and the live copy in hudAttention.js already points at the rail and at Departure Check.) This fires on every first dock (not just
+    // and the live copy in firstUse.js already points at the rail and at Departure Check.) This fires on every first dock (not just
     // the tutorial's dock step) so returning players who skipped the tutorial still get oriented.
     this._unsubs.push(bus.on('dock:docked', (p) => {
       this._showHint('firstHub', firstUseLine('firstHub'), p);

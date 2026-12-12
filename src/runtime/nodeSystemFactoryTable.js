@@ -171,7 +171,7 @@ import { nemesisSignals } from '../systems/nemesisSignals.js';
 import { capitalBossEncounters } from '../systems/capitalBossRuntime.js';
 import { createConvoyRaidProductionSystem } from '../features/convoyRaid/production.js';
 import { createTowjawSystem } from '../features/towjaw/index.js'; // PORT-PRO-FIVE TOWJAW
-import { createDerelictExpeditionSystem } from '../features/derelictExpedition/index.js'; // PORT-PRO-FIVE BLACKBOX RUNS
+import { createDerelictExpeditionSystem } from '../features/derelictExpedition/runtime.js'; // PORT-PRO-FIVE BLACKBOX RUNS
 import { createStormChaseSystem } from '../features/stormChase/index.js'; // PORT-PRO-FIVE GLASSWAKE
 import { createKineticCatalystsRuntime } from '../features/kineticCatalysts/runtime.js'; // PORT-PRO-FIVE KINETIC CATALYSTS
 import { createChronicler } from '../systems/chronicler.js';

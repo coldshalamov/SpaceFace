@@ -15,7 +15,7 @@
 
 import { applyRockSubstance, authoredRockPlaceId } from '../data/rockSubstances.js';
 import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
-import { RESCUE_BEAT_LINES, RANGE_POINTER_LINE } from '../ui/hudAttention.js';
+import { RESCUE_BEAT_LINES, RANGE_POINTER_LINE } from './firstUse.js';
 
 export const RESCUE_SEED_SALT = 'rescue-opening';
 

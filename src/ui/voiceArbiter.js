@@ -1,5 +1,5 @@
 // Voice Arbiter (GDD pillar 3 — "one voice at a time").
-import { isOnboardingTeaching } from '../core/onboardingReadModel.js';
+import { isOnboardingTeaching, openingInstructionSolo } from '../core/onboardingReadModel.js';
 export { isOnboardingTeaching } from '../core/onboardingReadModel.js';
 //
 // A single PRIORITY QUEUE that arbitrates every spoken/notified channel — toasts, enemy barks,
@@ -28,7 +28,6 @@ export { isOnboardingTeaching } from '../core/onboardingReadModel.js';
 // optionally intercepts the legacy "toast" event so old emitters still route through the arbiter,
 // WITHOUT double-surfacing (a flag marks arbiter-originated toasts as pass-through).
 
-import { openingInstructionSolo } from './hudAttention.js';
 import { emitVoiceDismissFromBinding } from './bindings.js';
 import { MAERA_FLIGHT_LINES } from '../data/barks.js';
 import { adventureStunts } from '../combat/stuntWitnesses.js';
