@@ -21,6 +21,7 @@
 // One Points draw. Every buffer is built once; nothing allocates per frame.
 
 import * as THREE from 'three';
+import { createPointerRay } from '../core/pointerRay.js';
 import { POINTER_LEASH, leashBreakPx } from '../ui/pointerLeash.js';
 import { presentedXZ } from './frameView.js';
 import { createFreePointer } from './freePointer.js';
@@ -178,6 +179,7 @@ export function createTargetReticle({
   scene = null,
   eventTarget = (typeof window !== 'undefined' ? window : null),
   raycast = null,        // helpers.raycastToPlane(ndc, out) -> { x, z } global world, or falsy
+  cursorRay = createPointerRay(raycast), pointerScreen = null,
   resolve = resolveSelectionSigil, // who is selected: (state) => {id, x, z, radius, klass} | null
   onLockCue = null,      // (phase, {id, klass}) on a lock transition: 'sweep' | 'land' | 'break'
 } = {}) {
@@ -237,9 +239,8 @@ export function createTargetReticle({
   if (scene && scene.add) scene.add(group);
 
   // ---- main-thread pointer (the sim's aimWorld lags at near-freeze) ----
-  const screen = { x: 0, y: 0, has: false };
-  const ndc = { x: 0, y: 0 };
-  const hit = { x: 0, z: 0 };
+  const screen = pointerScreen || { x: 0, y: 0, has: false };
+  const ndc = cursorRay.ndc;
   const hit2 = { x: 0, z: 0 };
   const cursor = { x: 0, z: 0, ok: false, wpp: 0.5 };
   const pl = { x: 0, z: 0 };       // pointer, local frame
@@ -250,21 +251,16 @@ export function createTargetReticle({
     if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) { screen.x = e.clientX; screen.y = e.clientY; screen.has = true; }
   }
   function onLeave() { screen.has = false; }
-  const events = [['mousemove', onMove], ['mousedown', onMove], ['blur', onLeave]];
+  const events = pointerScreen ? [] : [['mousemove', onMove], ['mousedown', onMove], ['blur', onLeave]];
   if (eventTarget && eventTarget.addEventListener) {
     for (const [type, fn] of events) eventTarget.addEventListener(type, fn, { passive: true, capture: true });
   }
 
-  function updateCursor() {
+  function updateCursor(frame) {
     cursor.ok = false;
     if (!raycast || !screen.has || typeof window === 'undefined' || !(window.innerWidth > 0) || !(window.innerHeight > 0)) return;
-    // The same cursor-to-ndc rule the sim lane uses (core/simLaneMain.js raycastCursor).
-    const st = stateRef;
-    const mouse = st && st.settings && st.settings.controls && st.settings.controls.mouse;
-    const sens = mouse && Number.isFinite(mouse.sensitivity) && mouse.sensitivity > 0 ? mouse.sensitivity : 1;
-    ndc.x = (screen.x / window.innerWidth * 2 - 1) * sens;
-    ndc.y = (1 - screen.y / window.innerHeight * 2) * sens * (mouse && mouse.invertY ? -1 : 1);
-    const h = raycast(ndc, hit);
+    const h = cursorRay.screenToGround(screen.x, screen.y,
+      window.innerWidth, window.innerHeight, stateRef, false, frame);
     if (!h || !Number.isFinite(h.x) || !Number.isFinite(h.z)) return;
     cursor.x = h.x; cursor.z = h.z; cursor.ok = true;
     // World units per screen pixel at the pointer: one more ground hit a pixel to the right.
@@ -456,7 +452,7 @@ export function createTargetReticle({
       return false;
     }
     if (opts && Number.isFinite(opts.wallT)) clock = opts.wallT;
-    updateCursor();
+    updateCursor(opts?.frame);
     if (cursor.ok) localize(cursor.x, cursor.z, pl);
     // The world point under the pointer, for the camera's telekinesis framing (global, wall time).
     if (render) {

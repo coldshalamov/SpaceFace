@@ -75,7 +75,8 @@ import {
 } from '../runtime/simWorkerChannel.js';
 import { getLatestSnapshotFence } from '../render/snapshotFence.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
-import { normalizePadSensitivity, sampleGamepadFrame } from '../systems/gamepad.js';
+import { sampleGamepadFrame } from '../systems/gamepad.js';
+import { createPointerRay, pointerSensitivity } from './pointerRay.js';
 import { getPromptDevice, getGamepadCaptureHandler } from '../ui/bindings.js';
 import { applySharedPlayerStoreCapability, isSharedPlayerStoreKey } from '../save/sharedPlayerStore.js';
 import { RACING_RECORD_STORAGE_KEY } from '../systems/racingSteer.js';
@@ -488,12 +489,13 @@ function wallNowMs() {
     ? performance.timeOrigin + performance.now() : Date.now();
 }
 
-function viewportSize() {
+function viewportSize(out = {}) {
   const w = (typeof window !== 'undefined' && window && Number.isFinite(window.innerWidth))
     ? window.innerWidth : 0;
   const h = (typeof window !== 'undefined' && window && Number.isFinite(window.innerHeight))
     ? window.innerHeight : 0;
-  return { w, h };
+  out.w = w; out.h = h;
+  return out;
 }
 
 // The worker's completed PERF-02 window is a flat scalar row. Bound every field
@@ -2133,10 +2135,11 @@ export function createSimLaneRuntime({
 
   // ---- envelope queue (descriptor → wire via the shared ring) --------------------
   const envelopeRing = createSimCommandRing();
-  const cursorScreen = { x: null, y: null };
+  const cursorScreen = { x: null, y: null, has: false };
+  if (state.render) state.render.flightPointer = cursorScreen;
   let tetherPointerOnCanvas = false;
-  const cursorNdc = { x: 0, y: 0 };
-  const cursorHit = { x: 0, z: 0 };
+  const cursorRay = createPointerRay((ndc, out) => helpers.raycastToPlane(ndc, out));
+  const cursorViewport = { w: 0, h: 0 };
   let cursorProjectionPending = false;
   let blurReleasePending = false;
   let lastGamepadFrame = null, lastGamepadPrompt = null, lastGamepadGeneration = -1;
@@ -2152,6 +2155,7 @@ export function createSimLaneRuntime({
     if (laneClosed || !d) return null;
     const pointer = d.kind === 'domEvent' ? d.d : null;
     if (pointer?.type === 'blur' || pointer?.type === 'tetherPointerLeave') tetherPointerOnCanvas = false;
+    if (pointer?.type === 'blur') cursorScreen.has = false;
     if (workerClockMode === 'worker-local' && combatDrawEnabled && d.kind === 'busEmit' && d.emit === 'game:load') {
       const admission = helpers?.reserveWorkerContinueTransition?.();
       if (Number.isSafeInteger(admission)) {
@@ -3136,13 +3140,8 @@ export function createSimLaneRuntime({
     // no renderer raycast helper: recompute at every presentation/input boundary,
     // even when the cursor has not moved, and ship changed world coordinates.
     if (!helpers || typeof helpers.raycastToPlane !== 'function') return;
-    const size = viewportSize();
-    const mouse = state.settings?.controls?.mouse || {};
-    const sensitivity = physical ? 1 : normalizePadSensitivity(mouse.sensitivity);
-    const centered = (!physical && state.input?.autoFire) || sx == null;
-    cursorNdc.x = centered || size.w <= 0 ? 0 : (sx / size.w * 2 - 1) * sensitivity;
-    cursorNdc.y = centered || size.h <= 0 ? 0 : (1 - sy / size.h * 2) * sensitivity * (!physical && mouse.invertY ? -1 : 1);
-    return helpers.raycastToPlane(cursorNdc, cursorHit);
+    const size = viewportSize(cursorViewport);
+    return cursorRay.screenToGround(sx, sy, size.w, size.h, state, physical);
   }
 
   // The right button's press point, as a screen point. A telekinesis box is the rectangle the player
@@ -3160,6 +3159,7 @@ export function createSimLaneRuntime({
     if (typeof pointer.overFlightCanvas === 'boolean') tetherPointerOnCanvas = pointer.overFlightCanvas;
     cursorScreen.x = pointer.clientX;
     cursorScreen.y = pointer.clientY;
+    cursorScreen.has = true;
   }
 
   function captureCursorAim() {
@@ -3181,7 +3181,7 @@ export function createSimLaneRuntime({
 
   function appendCursorProjection(commands, force = false) {
     const mouse = state.settings?.controls?.mouse;
-    const sharedRay = !mouse?.invertY && normalizePadSensitivity(mouse?.sensitivity) === 1;
+    const sharedRay = !mouse?.invertY && pointerSensitivity(mouse) === 1;
     // Keep the last renderer ray on the existing gun projection. The Line can reuse
     // that ray when the pilot has no sensitivity or invert transform.
     const rawLine = sharedRay ? null : captureTetherPointer();
@@ -3915,6 +3915,7 @@ export function createSimLaneRuntime({
           pendingPointerMoves.clear();
           cursorProjectionPending = false;
           cursorScreen.x = cursorScreen.y = null;
+          cursorScreen.has = false;
           tetherPointerOnCanvas = false;
           const input = state.input;
           if (input) {

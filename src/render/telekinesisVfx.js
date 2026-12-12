@@ -28,6 +28,7 @@
 // are built once; nothing allocates per frame and nothing runs while telekinesis is idle.
 
 import * as timeEffects from '../core/timeEffects.js';
+import { createPointerRay } from '../core/pointerRay.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { frameInsetNdcRect, getFrameInsets } from '../core/frameInsets.js';
 import {
@@ -131,6 +132,7 @@ export function createTelekinesisVfx({
   scene,
   eventTarget = (typeof window !== 'undefined' ? window : null),
   raycast = null,        // helpers.raycastToPlane(ndc, out) -> { x, z } global world, or falsy
+  cursorRay = createPointerRay(raycast), pointerScreen = null,
 }) {
   const group = new THREE.Group();
   group.name = 'sf-telekinesis-root';
@@ -273,32 +275,25 @@ export function createTelekinesisVfx({
   }
 
   // ---- main-thread cursor and button tracking (the sim's aimWorld lags at 0.1x slow time) ----
-  const screen = { x: 0, y: 0, has: false };
+  const screen = pointerScreen || { x: 0, y: 0, has: false };
   const cursor = { x: 0, z: 0, ok: false };
-  const ndc = { x: 0, y: 0 };
-  const hit = { x: 0, z: 0 };
   const right = { held: false, x: 0, z: 0, sx: 0, sy: 0, hasScreen: false };
   const left = { held: false, x: 0, z: 0 };
   let stateRef = null;
 
-  // The same cursor-to-ndc rule the sim lane uses (core/simLaneMain.js raycastCursor): a screen point
-  // to the ground point under it, with the camera as it is drawn right now. Returns false on a miss.
-  function groundUnder(sx, sy, out) {
+  function groundUnder(sx, sy, out, frame) {
     if (!(raycast && typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0)) return false;
-    const mouse = stateRef && stateRef.settings && stateRef.settings.controls && stateRef.settings.controls.mouse;
-    const sens = mouse && Number.isFinite(mouse.sensitivity) && mouse.sensitivity > 0 ? mouse.sensitivity : 1;
-    const centered = !!(stateRef && stateRef.input && stateRef.input.autoFire);
-    ndc.x = centered ? 0 : (sx / window.innerWidth * 2 - 1) * sens;
-    ndc.y = centered ? 0 : (1 - sy / window.innerHeight * 2) * sens * (mouse && mouse.invertY ? -1 : 1);
-    const h = raycast(ndc, hit);
+    const h = cursorRay.screenToGround(sx, sy, window.innerWidth, window.innerHeight, stateRef, false, frame);
     if (!h || !Number.isFinite(h.x) || !Number.isFinite(h.z)) return false;
     out.x = h.x; out.z = h.z;
     return true;
   }
 
-  function updateCursor() {
+  function updateCursor(frame, event) {
     cursor.ok = false;
-    if (screen.has && groundUnder(screen.x, screen.y, cursor)) { cursor.ok = true; return; }
+    if (Number.isFinite(event?.clientX) && Number.isFinite(event?.clientY)) {
+      if (groundUnder(event.clientX, event.clientY, cursor)) { cursor.ok = true; return; }
+    } else if (screen.has && groundUnder(screen.x, screen.y, cursor, frame)) { cursor.ok = true; return; }
     const aw = stateRef && stateRef.input && stateRef.input.aimWorld;
     if (aw && Number.isFinite(aw.x) && Number.isFinite(aw.z)) { cursor.x = aw.x; cursor.z = aw.z; cursor.ok = true; }
   }
@@ -322,19 +317,24 @@ export function createTelekinesisVfx({
     if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) { screen.x = e.clientX; screen.y = e.clientY; screen.has = true; }
   }
   function onDown(e) {
-    onMove(e);
+    if (!pointerScreen) onMove(e);
     if (e.button !== 2 && e.button !== 0) return;
-    updateCursor();
+    updateCursor(undefined, e);
     if (!cursor.ok) return;
-    if (e.button === 2) { right.held = true; right.x = cursor.x; right.z = cursor.z; right.sx = screen.x; right.sy = screen.y; right.hasScreen = screen.has; return; }
+    if (e.button === 2) {
+      right.held = true; right.x = cursor.x; right.z = cursor.z;
+      right.sx = e.clientX ?? screen.x; right.sy = e.clientY ?? screen.y;
+      right.hasScreen = screen.has || (Number.isFinite(e.clientX) && Number.isFinite(e.clientY));
+      return;
+    }
     // The throw vector only exists while aiming: a held fire button must not arm a stale one.
     const tk = stateRef && stateRef.player && stateRef.player.telekinesis;
     if (tk && tk.phase === 'aim') { left.held = true; left.x = cursor.x; left.z = cursor.z; }
   }
   function onUp(e) {
-    onMove(e);
+    if (!pointerScreen) onMove(e);
     if (e.button === 2 && right.held) {
-      updateCursor();
+      updateCursor(undefined, e);
       reseatRightCorner();
       right.held = false;
       const tk = stateRef && stateRef.player && stateRef.player.telekinesis;
@@ -359,7 +359,8 @@ export function createTelekinesisVfx({
     pending.hidden = tk.boxes ? tk.boxes.length : 0;
     right.held = false; left.held = false;
   }
-  const events = [['mousemove', onMove], ['mousedown', onDown], ['mouseup', onUp], ['blur', onBlur], ['keydown', onKey]];
+  const events = [['mousedown', onDown], ['mouseup', onUp], ['blur', onBlur], ['keydown', onKey]];
+  if (!pointerScreen) events.push(['mousemove', onMove]);
   if (eventTarget && eventTarget.addEventListener) {
     for (const [type, fn] of events) eventTarget.addEventListener(type, fn, { passive: true, capture: true });
   }
@@ -843,7 +844,7 @@ export function createTelekinesisVfx({
       const entities = state && state.entities && typeof state.entities.get === 'function' ? state.entities : null;
 
       if (aiming) {
-        updateCursor();
+        updateCursor(opts?.frame);
         reseatRightCorner();
         // boxes: the sim's, then the one being dragged (or just released and not yet in the mirror)
         boxes.length = 0;

@@ -438,6 +438,7 @@ import {
 } from './masslineLatchRim.js';
 import { createPowerPreview } from './powerPreview.js';
 import { createTelekinesisVfx } from './telekinesisVfx.js';
+import { createPointerRay } from '../core/pointerRay.js';
 import { createTargetReticle, createTargetReticlePrecompile } from './targetReticle.js';
 import { PowerFx, createPowerFxPrecompileGroup } from './vfx/kit/powerFx.js';
 import { applyPowerLight, hasPowerDeck } from './vfx/kit/powerVisualShared.js';
@@ -8280,7 +8281,8 @@ export const vfx = {
     this._telekinesisVfx?.dispose();
     const raycast = this.helpers && typeof this.helpers.raycastToPlane === 'function'
       ? (ndc, out) => this.helpers.raycastToPlane(ndc, out) : null;
-    this._telekinesisVfx = createTelekinesisVfx({ THREE, scene: this._scene, raycast });
+    this._verbPointer = { raycast, cursorRay: createPointerRay(raycast), pointerScreen: this.state.render?.flightPointer };
+    this._telekinesisVfx = createTelekinesisVfx({ THREE, scene: this._scene, ...this._verbPointer });
     this._telekinesisLocalize = (x, z, out) => this._toLocalXZ(x, z, out);
     this._telekinesisOpts = { reduced: false };
   },
@@ -8289,10 +8291,8 @@ export const vfx = {
   _initTargetReticle() {
     if (!this._scene) return;
     this._targetReticle?.dispose();
-    const raycast = this.helpers && typeof this.helpers.raycastToPlane === 'function'
-      ? (ndc, out) => this.helpers.raycastToPlane(ndc, out) : null;
     this._targetReticle = createTargetReticle({
-      scene: this._scene, raycast,
+      scene: this._scene, ...this._verbPointer,
       // Lock-on audio twins (fh2-feel-frame-27): the reticle's sweep / bloom / retract
       // transitions ride the same audio:cue seam every other render-side cue uses.
       onLockCue: (phase) => {
@@ -8317,6 +8317,7 @@ export const vfx = {
     opts.reduced = this._isReduced();
     opts.wallDt = clk.wallDt;
     opts.wallT = clk.wallT;
+    opts.frame = clk.frame;
     opts.rate = clk.rate;
     if (this._telekinesisVfx) this._telekinesisVfx.update(this.state, this._telekinesisLocalize, opts);
     if (this._targetReticle) this._targetReticle.update(this.state, this._telekinesisLocalize, opts);
