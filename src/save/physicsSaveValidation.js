@@ -1,6 +1,4 @@
-// The one gate for the save envelope's `data.physics` section (I26). Import-free and self-contained:
-// saveWorker.js carries a verbatim copy of this function inside its worker source string, and
-// test/save-physics-body-records.test.mjs pins the two together.
+// The one gate for the save envelope's `data.physics` section, shared by host and worker.
 //
 // Shapes that pass:
 //   null / undefined / { anchoredRecoil }       entity-side recoil only (and every v1.. envelope)

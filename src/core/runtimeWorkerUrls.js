@@ -13,6 +13,8 @@ export const RUNTIME_WORKERS = Object.freeze([
   // Audio PCM renders (composed sector beds, bark utterances) off the main thread.
   Object.freeze({ id: 'audioPcm', source: 'src/audio/audioPcmWorker.js',
     output: 'workers/audioPcmWorker.js', type: 'module', format: 'esm' }),
+  Object.freeze({ id: 'save', source: 'src/save/saveWorkerEntry.js',
+    output: 'workers/saveWorkerEntry.js', type: 'module', format: 'esm' }),
 ]);
 
 export function runtimeWorkerUrl(id, moduleUrl, options = {}) {

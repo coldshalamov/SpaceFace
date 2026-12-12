@@ -6,12 +6,13 @@ import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { createGameState } from '../src/core/gameState.js';
 import { save } from '../src/save/saveSystem.js';
+import { SAVE_STORE_GEN_KEY } from '../src/save/saveBlobStore.js';
 import { ensurePerfRuntime } from '../src/core/perfRuntime.js';
+import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
 import {
   decodeSaveEnvelopeText,
   encodeSavePayload,
   handleSaveWorkerRequest,
-  SAVE_WORKER_SOURCE,
   validateSaveJson,
 } from '../src/save/saveWorker.js';
 import { retryToClean } from './helpers/retryToClean.mjs';
@@ -145,7 +146,7 @@ test('worker validation accepts a save through bounded string chunks', () => {
   assert.equal(response.result.checksum, fnv1a(JSON.stringify(data)));
 });
 
-test('bundled Blob worker source executes the same encoder without a separate runtime file', async () => {
+test('bundled browser entry executes the same encoder as the imported module', async () => {
   let listener = null;
   let response = null;
   const self = {
@@ -174,42 +175,28 @@ test('bundled Blob worker source executes the same encoder without a separate ru
   ), 0), 760);
 });
 
-test('production Blob worker lifecycle revokes its URL on terminate and construction error', () => {
+test('save worker resolves the runtime entry and retires cleanly or falls back', () => {
   const OriginalWorker = globalThis.Worker;
-  const originalCreate = URL.createObjectURL;
-  const originalRevoke = URL.revokeObjectURL;
   const originalWorkers = save._activeSaveWorkers;
-  const urls = [];
-  const revoked = [];
   try {
-    URL.createObjectURL = (blob) => {
-      assert.ok(blob instanceof Blob);
-      const url = `blob:bounded-save-${urls.length}`;
-      urls.push(url);
-      return url;
-    };
-    URL.revokeObjectURL = (url) => { revoked.push(url); };
     globalThis.Worker = class {
-      constructor(url) { this.url = url; }
+      constructor(url, options) { this.url = url; this.options = options; }
       postMessage() {}
       terminate() {}
     };
     save._activeSaveWorkers = new Set();
     const worker = save._createSaveWorker();
-    assert.ok(worker);
+    assert.match(worker.url, /\/src\/save\/saveWorkerEntry\.js$/);
+    assert.deepEqual(worker.options, { type: 'module', name: 'spaceface-save' });
     assert.equal(save._activeSaveWorkers.size, 1);
     worker.terminate();
     assert.equal(save._activeSaveWorkers.size, 0);
-    assert.deepEqual(revoked, ['blob:bounded-save-0']);
 
     globalThis.Worker = class { constructor() { throw new Error('worker construction failed'); } };
     assert.equal(save._createSaveWorker(), null);
-    assert.deepEqual(revoked, ['blob:bounded-save-0', 'blob:bounded-save-1']);
   } finally {
     if (OriginalWorker === undefined) delete globalThis.Worker;
     else globalThis.Worker = OriginalWorker;
-    URL.createObjectURL = originalCreate;
-    URL.revokeObjectURL = originalRevoke;
     save._activeSaveWorkers = originalWorkers;
   }
 });
@@ -528,7 +515,9 @@ test('production capture plan is fixed-tick, worker-encoded, phased, and truthfu
     assert.equal(durableHistories.reduce((sum, item) => sum + (item.history?.length || 0), 0), 760);
     assert.equal(h.storage.getItem('sf.recovery.auto'), old);
     const writes = h.storage.operations.filter(([kind]) => kind === 'set').map(([, key]) => key);
-    assert.deepEqual(writes.slice(0, 3), ['sf.recovery.auto', 'sf.save.auto', 'sf.save.index']);
+    assert.deepEqual(writes.slice(0, 5), [
+      SAVE_STORE_GEN_KEY, 'sf.recovery.auto', SAVE_STORE_GEN_KEY, 'sf.save.auto', 'sf.save.index',
+    ], 'stamp each generation before writing its bytes and publish the index last');
     assert.equal(h.state.tick, 72000, 'autosave must not mutate simulation tick/state');
     const saves = h.state.perfRuntime.getReport().saves;
     assert.equal(saves.autosaveCount, 1);

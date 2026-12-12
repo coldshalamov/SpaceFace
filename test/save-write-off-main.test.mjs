@@ -1,7 +1,7 @@
 // fh2-perf-save-write-off-main-store: the save worker's IndexedDB blob store with
 // receipts, the per-key generation stamp, and the boot read path (new store first,
 // legacy fallback with copy-forward). Drives the REAL save system against the
-// ACTUAL embedded-source worker (SAVE_WORKER_SOURCE executed in a vm over a fake
+// ACTUAL bundled worker (SAVE_WORKER_SOURCE executed in a vm over a fake
 // IndexedDB) and the committed fixture ladder — the same rungs
 // test/save-fixture-ladder.test.mjs loads, here round-tripped through the store.
 // Run: node --test test/save-write-off-main.test.mjs
@@ -15,7 +15,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { save } from '../src/save/saveSystem.js';
 import { collectSimInitStorageKeys } from '../src/runtime/simWorkerChannel.js';
-import { SAVE_WORKER_SOURCE, handleSaveWorkerRequestAsync } from '../src/save/saveWorker.js';
+import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
+import { handleSaveWorkerRequestAsync } from '../src/save/saveWorker.js';
 import {
   createSaveBlobStore,
   legacyGenForKey,
@@ -101,7 +102,7 @@ class FakeIDB {
   }
 }
 
-// The actual embedded-source worker, executed for real over the fake IndexedDB.
+// The actual bundled worker, executed for real over the fake IndexedDB.
 function createEmbeddedSaveWorker(indexedDB) {
   const listeners = [];
   const worker = {

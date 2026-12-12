@@ -5,6 +5,7 @@ import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { createGameState } from '../src/core/gameState.js';
 import { save as saveDefinition } from '../src/save/saveSystem.js';
+import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
 import {
   decodeSaveEnvelopeText,
   encodeSavePayload,
@@ -13,7 +14,6 @@ import {
   isGzippedSaveText,
   restorePrepareSaveJsonAsync,
   SAVE_GZIP_FORMAT,
-  SAVE_WORKER_SOURCE,
   SAVE_WRITE_MAX_BYTES,
   validateSaveJsonAsync,
 } from '../src/save/saveWorker.js';

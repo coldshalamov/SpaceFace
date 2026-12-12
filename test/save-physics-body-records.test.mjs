@@ -11,7 +11,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { save } from '../src/save/saveSystem.js';
 import { validatePhysicsSavePayload } from '../src/save/physicsSaveValidation.js';
-import { SAVE_WORKER_SOURCE } from '../src/save/saveWorker.js';
+import { handleSaveWorkerRequestAsync } from '../src/save/saveWorker.js';
 import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
 
 const DT = 1 / 60;
@@ -224,10 +224,14 @@ test('hostile or malformed physics sections are refused before anything reads th
   } finally { owner.dispose(); }
 });
 
-test('the worker carries the same validator as the module, and a repeated load keeps its meaning', () => {
-  const src = fs.readFileSync(new URL('../src/save/physicsSaveValidation.js', import.meta.url), 'utf8');
-  const fn = src.slice(src.indexOf('export function validatePhysicsSavePayload')).replace('export function', 'function').trimEnd();
-  assert.ok(SAVE_WORKER_SOURCE.includes(fn), 'saveWorker.js must carry a verbatim copy of validatePhysicsSavePayload');
+test('worker refuses malformed physics with the same verdict as the host', async () => {
+  const physics = { schema: 5, attestations: [] };
+  const result = await handleSaveWorkerRequestAsync({
+    id: 13, type: 'encode', payload: { data: { physics } },
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, validatePhysicsSavePayload(physics).reason);
+  assert.equal(result.json, undefined);
 });
 
 test('a save taken while a tether is attached reloads with the tether attached (combat attachments restored)', () => {

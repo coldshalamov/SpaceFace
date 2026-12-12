@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { save } from '../src/save/saveSystem.js';
-import { encodeSavePayloadFinal, SAVE_WORKER_SOURCE, SAVE_WRITE_MAX_BYTES } from '../src/save/saveWorker.js';
+import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
+import { encodeSavePayloadFinal, SAVE_WRITE_MAX_BYTES } from '../src/save/saveWorker.js';
 
 const input = {
   descriptor: { fmt: 'spaceface-save', version: 1 },
@@ -10,7 +11,7 @@ const input = {
 const self = { addEventListener() {}, postMessage() {} };
 const workerEncode = Function('self', SAVE_WORKER_SOURCE + '\nreturn encodeSavePayloadFinal;')(self);
 
-for (const [name, encode] of [['module', encodeSavePayloadFinal], ['browser Blob worker', workerEncode]]) {
+for (const [name, encode] of [['module', encodeSavePayloadFinal], ['browser bundled worker', workerEncode]]) {
   test(`${name}: oversized Unicode saves are refused before creating an unreadable generation`, async () => {
     assert.ok(JSON.stringify(input).length < SAVE_WRITE_MAX_BYTES);
     const result = await encode(input);

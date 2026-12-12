@@ -1,3 +1,4 @@
+import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -291,77 +292,49 @@ test('a collection mutation between player batches restarts to one coherent late
   }
 });
 
-test('production Blob worker source reconstructs chunked player arrays in the v14 shape', async () => {
-  const OriginalWorker = globalThis.Worker;
-  const originalCreate = URL.createObjectURL;
-  const originalRevoke = URL.revokeObjectURL;
-  let workerBlob = null;
-  try {
-    URL.createObjectURL = (blob) => {
-      workerBlob = blob;
-      return 'blob:player-chunk-protocol';
-    };
-    URL.revokeObjectURL = () => {};
-    globalThis.Worker = class {
-      postMessage() {}
-      terminate() {}
-    };
-    const worker = save._createSaveWorker();
-    assert.ok(workerBlob instanceof Blob);
-    worker.terminate();
-
-    let listener = null;
-    let response = null;
-    const workerSelf = {
-      addEventListener(name, callback) { if (name === 'message') listener = callback; },
-      postMessage(value) { response = value; },
-    };
-    Function('self', 'performance', await workerBlob.text())(workerSelf, globalThis.performance);
-    const send = (data) => listener({ data });
-    send({ id: 81, type: 'encode_begin', payload: { descriptor: { fmt: 'spaceface-save', version: 14 } } });
-    send({
-      id: 81,
-      type: 'encode_player_begin',
-      payload: { base: { credits: 44 }, ownedShipsLength: 2, moduleInventoryLength: 3 },
-    });
-    send({
-      id: 81,
-      type: 'encode_player_part',
-      payload: { collection: 'ownedShips', start: 0, items: [{ defId: 'ship_kestrel' }, { defId: 'ship_bastion' }] },
-    });
-    send({
-      id: 81,
-      type: 'encode_player_part',
-      payload: { collection: 'moduleInventory', start: 0, items: [
-        { instanceId: 'm1', defId: 'module_a' },
-        { instanceId: 'm2', defId: 'module_b' },
-        { instanceId: 'm3', defId: 'module_c' },
-      ] },
-    });
-    send({ id: 81, type: 'encode_finish' });
-    // FB-093 — the bundled encoder bounds + compresses asynchronously now; await its postMessage.
-    for (let turn = 0; turn < 500 && response === null; turn += 1) {
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    assert.equal(response.type, 'encoded');
-    const decoded = await decodeSaveEnvelopeText(response.json);
-    assert.equal(decoded.ok, true);
-    const player = JSON.parse(decoded.text).data.player;
-    assert.deepEqual(player, {
-      credits: 44,
-      ownedShips: [{ defId: 'ship_kestrel' }, { defId: 'ship_bastion' }],
-      moduleInventory: [
-        { instanceId: 'm1', defId: 'module_a' },
-        { instanceId: 'm2', defId: 'module_b' },
-        { instanceId: 'm3', defId: 'module_c' },
-      ],
-    });
-  } finally {
-    if (OriginalWorker === undefined) delete globalThis.Worker;
-    else globalThis.Worker = OriginalWorker;
-    URL.createObjectURL = originalCreate;
-    URL.revokeObjectURL = originalRevoke;
-  }
+test('production bundled worker source reconstructs chunked player arrays in the v14 shape', async () => {
+  let listener = null;
+  let response = null;
+  const workerSelf = {
+    addEventListener(name, callback) { if (name === 'message') listener = callback; },
+    postMessage(value) { response = value; },
+  };
+  Function('self', 'performance', SAVE_WORKER_SOURCE)(workerSelf, globalThis.performance);
+  const send = (data) => listener({ data });
+  send({ id: 81, type: 'encode_begin', payload: { descriptor: { fmt: 'spaceface-save', version: 14 } } });
+  send({
+    id: 81,
+    type: 'encode_player_begin',
+    payload: { base: { credits: 44 }, ownedShipsLength: 2, moduleInventoryLength: 3 },
+  });
+  send({
+    id: 81,
+    type: 'encode_player_part',
+    payload: { collection: 'ownedShips', start: 0, items: [{ defId: 'ship_kestrel' }, { defId: 'ship_bastion' }] },
+  });
+  send({
+    id: 81,
+    type: 'encode_player_part',
+    payload: { collection: 'moduleInventory', start: 0, items: [
+      { instanceId: 'm1', defId: 'module_a' },
+      { instanceId: 'm2', defId: 'module_b' },
+      { instanceId: 'm3', defId: 'module_c' },
+    ] },
+  });
+  await send({ id: 81, type: 'encode_finish' });
+  assert.equal(response.type, 'encoded');
+  const decoded = await decodeSaveEnvelopeText(response.json);
+  assert.equal(decoded.ok, true);
+  const player = JSON.parse(decoded.text).data.player;
+  assert.deepEqual(player, {
+    credits: 44,
+    ownedShips: [{ defId: 'ship_kestrel' }, { defId: 'ship_bastion' }],
+    moduleInventory: [
+      { instanceId: 'm1', defId: 'module_a' },
+      { instanceId: 'm2', defId: 'module_b' },
+      { instanceId: 'm3', defId: 'module_c' },
+    ],
+  });
 });
 
 test('rich player data round-trips through the v14 player serializer without shape drift', () => {

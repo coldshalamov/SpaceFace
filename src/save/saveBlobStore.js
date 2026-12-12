@@ -3,11 +3,8 @@
 // legacy localStorage bytes while both exist.
 //
 // Layering (fh2-perf-save-write-off-main-store):
-// - This module is the host-side twin of the store that lives in the embedded
-//   save worker (SAVE_WORKER_SOURCE in saveWorker.js). The worker is the only
-//   realm that touches IndexedDB at runtime; this twin carries the pure logic
-//   (key classification, generation stamps, receipt rules, buffer codecs) and
-//   the store factory for harnesses that run the worker protocol inline.
+// - Only the save worker accesses IndexedDB at runtime. Both realms share the
+//   key classification, generation stamps, receipt rules and buffer codecs here.
 // - Every synchronous blob writer routes through stampSaveBlobWrite: it bumps
 //   the key's persisted generation BEFORE the bytes land, so a stored copy can
 //   never outrank bytes written after it. A store receipt records the stamp it

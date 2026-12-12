@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import { createSaveBlobStore, makePointer, parsePointer } from '../src/save/saveBlobStore.js';
-import { SAVE_WORKER_SOURCE, handleSaveWorkerRequestAsync } from '../src/save/saveWorker.js';
+import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
+import { handleSaveWorkerRequestAsync } from '../src/save/saveWorker.js';
 
 // Task-scheduled requests model IDB transaction completion and rollback.
 class FakeIDB {

@@ -4,8 +4,9 @@ import { gzipSync } from 'node:zlib';
 import { fnv1a } from '../src/save/checksum.js';
 import { save } from '../src/save/saveSystem.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
+import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
 import {
-  cardDataFromEnvelope, cardEnvFromEnvelope, handleSaveWorkerRequestAsync, SAVE_WORKER_SOURCE,
+  cardDataFromEnvelope, cardEnvFromEnvelope, handleSaveWorkerRequestAsync,
 } from '../src/save/saveWorker.js';
 import { buildSavePortrait } from '../src/ui/screens/saveLoad.js';
 
@@ -93,7 +94,7 @@ function blobWorkerRequest(request) {
   });
 }
 
-for (const [label, request] of [['module worker', handleSaveWorkerRequestAsync], ['self-contained Blob worker', blobWorkerRequest]]) {
+for (const [label, request] of [['module worker', handleSaveWorkerRequestAsync], ['bundled worker', blobWorkerRequest]]) {
   test(`${label}: peek_card_data keeps a war save STANDING (plain + gzip)`, async () => {
     for (const gzip of [false, true]) {
       const reply = await request({ id: 1, type: 'peek_card_data', payload: { raw: warSave({ gzip }) } });
@@ -102,8 +103,7 @@ for (const [label, request] of [['module worker', handleSaveWorkerRequestAsync],
     }
   });
   test(`${label}: slot-index cardEnv → cardDatas projection keeps a war save STANDING`, async () => {
-    // The module lane's meta verdict is the plain-text twin; the Blob worker also decodes gzip.
-    for (const gzip of label === 'module worker' ? [false] : [false, true]) {
+    for (const gzip of [false, true]) {
       const reply = await request({ id: 2, type: 'restore_prepare_meta',
         payload: { raw: warSave({ gzip }), currentVersion: CURRENT_VERSION } });
       assert.equal(reply.result.ok, true, reply.result.reason);

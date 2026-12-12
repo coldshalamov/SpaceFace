@@ -25,7 +25,7 @@ import {
   slotMetaBeats,
   slotMetaScore,
 } from './saveSlotIdentity.js';
-import { validatePhysicsSavePayload } from './physicsSaveValidation.js';
+import { runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { readOrchardSaveSection, orchardHistoryFitsTick } from '../data/anvilOrchard.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { configureRacingCorridorSession } from '../world/racingCorridor.js';
@@ -130,7 +130,13 @@ import { POWER_VERBS, savedCodesForPower } from '../data/powerVerbBindings.js';
 import {
   encodeSavePayload,
   decodeSaveEnvelopeText,
-  SAVE_WORKER_SOURCE,
+  readSaveVersion,
+  stringifySaveEnvelope,
+  preflightSaveImport,
+  importLimitFailure,
+  SAVE_IMPORT_MAX_BYTES,
+  SAVE_IMPORT_MAX_PERSISTENT_ENTITIES,
+  saveImportByteLength,
   isGzippedSaveText,
   saveGzipAvailable,
   SAVE_GZIP_FORMAT,
@@ -211,7 +217,9 @@ const OLDER_AUTOSAVE_KEY = STORAGE_KEYS.olderAutosaveKey;
 // The byte ceiling matches the loopback store's request ceiling, and the entity ceiling leaves
 // ample room for player-owned persistent actors without allowing a save to manufacture an
 // unbounded live entity population during restore.
-export const SAVE_IMPORT_MAX_BYTES = 12 * 1024 * 1024;
+export { SAVE_IMPORT_MAX_BYTES, SAVE_IMPORT_MAX_PERSISTENT_ENTITIES };
+export { SAVE_IMPORT_MAX_DEPTH, SAVE_IMPORT_MAX_NODES, SAVE_IMPORT_MAX_COLLECTION_ITEMS,
+  SAVE_IMPORT_LIMITS } from './saveWorker.js';
 // UTF-8 allowances per retained record, including its JSON keys and graph references.
 // Reserve 1 MiB for the focused soak's non-memory state; this is not a cap on possessions
 // or the physics snapshot. The independent import/write ceiling still covers the full save.
@@ -226,13 +234,6 @@ const SAVE_MEMORY_MAX_BYTES = Object.freeze({
 const SAVE_MEMORY_TEXT_ENCODER = new TextEncoder();
 export const SAVE_MEMORY_SOAK_MAX_BYTES = 1024 * 1024
   + SAVE_MEMORY_MAX_BYTES.chronicler + SAVE_MEMORY_MAX_BYTES.provenance + SAVE_MEMORY_MAX_BYTES.fences;
-export const SAVE_IMPORT_MAX_DEPTH = 64;
-// Market data for all 35 authored stations is about 206k nodes / 1.33 MiB by itself. A full
-// sector snapshot with physics is about 249k nodes / 2.93 MiB. Keep bounded headroom for player
-// progress; bytes, depth, collection and persistent-entity limits remain independent.
-export const SAVE_IMPORT_MAX_NODES = 500_000;
-export const SAVE_IMPORT_MAX_COLLECTION_ITEMS = 50_000;
-export const SAVE_IMPORT_MAX_PERSISTENT_ENTITIES = 2_048;
 // Restore-route persistent respawn batch: spawn order is unchanged; the window only bounds
 // how much spawn work runs between presentation yields inside the chunked restore.
 const RESTORE_PERSISTENT_SPAWN_BATCH = 16;
@@ -243,13 +244,6 @@ const RESTORE_PERSISTENT_SPAWN_BATCH = 16;
 const SPEC_ARM_DEBOUNCE_MS = 200;
 // Entities cleared per restore yield — a dispose-mesh fan-out sits behind each destroy emit.
 const RESTORE_ENTITY_CLEAR_BATCH = 16;
-export const SAVE_IMPORT_LIMITS = Object.freeze({
-  maxBytes: SAVE_IMPORT_MAX_BYTES,
-  maxDepth: SAVE_IMPORT_MAX_DEPTH,
-  maxNodes: SAVE_IMPORT_MAX_NODES,
-  maxCollectionItems: SAVE_IMPORT_MAX_COLLECTION_ITEMS,
-  maxPersistentEntities: SAVE_IMPORT_MAX_PERSISTENT_ENTITIES,
-});
 const AUTOSAVE_DEBOUNCE_MS = 10000; // ≤1 autosave write per 10s (§4.5)
 // Unload-home cadence: in calm flight a fresh snapshot lands through the ordinary autosave
 // writer every 30 s of playtime, so closing the window or quitting loses at most ~30 s of calm
@@ -315,7 +309,6 @@ function postRestoreTask(callback) {
 const PLAYER_CAPTURE_MAX_RESTARTS = 3;
 const SAVE_VALIDATION_CHUNK_CHARS = 8_192;
 const SAVE_WORKER_TIMEOUT_MS = 4000;
-const PLAYER_CHUNKED_SAVE_WORKER_SOURCE = buildPlayerChunkedSaveWorkerSource(SAVE_WORKER_SOURCE);
 const DEFAULT_FLIGHT_MODE = 'assisted';
 const DEFAULT_PHYSICS_BACKEND = 'rapier-dynamic';
 const DEFAULT_AI_BACKEND = 'sg06-tactical';
@@ -681,7 +674,7 @@ export const save = {
     // Installed through a typeof guard: init() is also driven against partial host objects in
     // focused tests, and a convenience listener must never be what stops a save system booting.
     if (typeof this._installUnloadExitSave === 'function') this._installUnloadExitSave();
-    // Warm the save worker once at init: Continue and autosave each pay a Blob-URL spawn +
+    // Warm the save worker once at init: Continue and autosave each pay a module fetch +
     // worker boot on the load path when a cold worker is created per request. One idle worker
     // kept hot removes the spawn from every later request; run-epoch sweeps retire it and the
     // checkout lazily rewarms. Guarded like the listener above: a convenience/test context that
@@ -1635,6 +1628,9 @@ export const save = {
       foldNestedSection(this, state, data[child.after], child);
       if (child.phase) yield* [].concat(child.phase);
     }
+    if (typeof __SPACEFACE_DEV__ !== 'undefined' && __SPACEFACE_DEV__) {
+      assertSaveCaptureDetached(state, data);
+    }
     return data;
   },
 
@@ -1725,10 +1721,11 @@ export const save = {
   },
 
   /** Assemble the full versioned envelope around a serialized data payload. */
-  serialize(slot) {
+  serialize(slot, encoding = null) {
     const state = this.state;
     const data = this.serializeData();
     const json = safeStringify(data);
+    if (encoding) encoding.dataJson = json;
     return {
       fmt: FMT,
       version: CURRENT_VERSION,
@@ -2323,11 +2320,12 @@ export const save = {
     const snapshotBoundary = this._captureSaveSnapshotBoundary();
     let envelope;
     let serializeMs = 0;
+    const encoding = {};
     try {
       // save:started is synchronous. Recheck in case a listener began a jump before capture.
       if (this._refuseSaveBoundary({ slot, reason, autosave, started }, { pending: true })) return false;
       const t = nowMs();
-      envelope = this.serialize(slot);
+      envelope = this.serialize(slot, encoding);
       serializeMs = nowMs() - t;
       const prior = this._readIndex()[slot] || {};
       stampSlotCard(envelope, options, prior);
@@ -2341,7 +2339,7 @@ export const save = {
     }
     const t = nowMs();
     if (!this._writeOwnerCurrent(owner)) return false;
-    const write = this._writeSlot(slot, envelope);
+    const write = this._writeSlot(slot, envelope, encoding);
     const writeMs = nowMs() - t;
     // A later synchronous write already owns this slot. A waiting paced save must not
     // read that new generation as its predecessor and replace it with an older capture.
@@ -2493,24 +2491,14 @@ export const save = {
         if (this._saveJumpInProgress()) return fail('jump_in_progress');
         if (liveQuick) {
           const captureStarted = workNowMs();
-          let captured;
           // Feature adapters forward the generator's output but not its arguments. Keep
           // the observer on this job for the same synchronous capture through every adapter.
           job.liveQuickCapture = { serializerTimings };
-          try { captured = this.serializeData(); }
+          try { data = this.serializeData(); }
           finally { job.liveQuickCapture = null; }
           const captureEnded = workNowMs();
           const physicsMs = serializerTimings.reduce((total, sample) => total + sample.ms, 0);
           serializerTimings.push({ key: 'otherSaveReaders', ms: Math.max(0, captureEnded - captureStarted - physicsMs) });
-
-          const detachStarted = workNowMs();
-          let detachKey = 'detach.structuredClone';
-          try { data = structuredClone(captured); }
-          catch (_) {
-            detachKey = 'detach.cloneThenJsonFallback';
-            data = JSON.parse(safeStringify(captured));
-          }
-          serializerTimings.push({ key: detachKey, ms: workNowMs() - detachStarted });
         } else {
           data = await this._serializeDataFrozenAsync(() => {
             const reason = abortReason();
@@ -2565,10 +2553,8 @@ export const save = {
       r = abortReason();
       if (r) return fail(r);
 
-      // Encode — the two O(save) passes (data stringify+checksum, envelope stringify) run
-      // inside the save worker when one exists. A named bound verdict comes back verbatim
-      // (the worker bounded the same envelope); an infra failure falls back to the sync
-      // twin below, which keeps the same two passes on their own bounded tasks.
+      // Let the worker hash, bound and compress the capture. Only a transport
+      // failure retries locally; a rejected envelope stays rejected.
       t = nowMs();
       let envelope = null;
       let json = null;
@@ -2594,11 +2580,11 @@ export const save = {
       }
 
       if (!envelope) {
-        // Workerless or a worker transport fault — the sync twin pays the same two passes
-        // on its own bounded tasks, identical verdicts to the pre-worker lane.
+        // Reuse the exact bytes we hash when the worker is unavailable.
+        let dataJson;
         t = nowMs();
         try {
-          const dataJson = safeStringify(data);
+          dataJson = safeStringify(data);
           envelope = { ...descriptor, checksum: fnv1a(dataJson), data };
         } catch (err) {
           const rr = abortReason();
@@ -2612,17 +2598,17 @@ export const save = {
         r = abortReason();
         if (r) return fail(r);
 
-        // Preflight bound-walk + envelope stringify — one bounded task (a JSON.stringify
-        // cannot slice further), exact same verdict/reasons as _writeSlot's json lane.
+        // Keep the bound walk on its own task.
         t = nowMs();
         const bound = preflightSaveImport(envelope);
         if (!bound.ok) {
           return fail(bound.reason, { ok: false, reason: bound.reason, limit: bound.limit, actual: bound.actual, bytes: 0 });
         }
-        try { json = JSON.stringify(envelope); }
+        try { json = stringifySaveEnvelope(envelope, dataJson); }
         catch (err) { return fail('stringify_failed', { ok: false, reason: 'stringify_failed', bytes: 0 }); }
-        if (json.length > SAVE_WRITE_MAX_BYTES) {
-          return fail('save_size_limit', { ok: false, reason: 'save_size_limit', limit: SAVE_WRITE_MAX_BYTES, actual: json.length, bytes: 0 });
+        const bytes = saveImportByteLength(json);
+        if (bytes > SAVE_WRITE_MAX_BYTES) {
+          return fail('save_size_limit', { ok: false, reason: 'save_size_limit', limit: SAVE_WRITE_MAX_BYTES, actual: bytes, bytes: 0 });
         }
         samples.push({ phase: 'stringify', ms: nowMs() - t });
       }
@@ -2716,7 +2702,7 @@ export const save = {
       }
       try {
         const t = nowMs();
-        json = JSON.stringify(envelope);
+        json = stringifySaveEnvelope(envelope, options.dataJson);
         stringifyMs = nowMs() - t;
       }
       catch (err) { return { ok: false, reason: 'stringify_failed', bytes: 0, stringifyMs, storageMs, indexMs }; }
@@ -5130,8 +5116,8 @@ export const save = {
     });
   },
 
-  // Encode rpc for the paced manual save: the two O(save) passes (data stringify+checksum,
-  // envelope stringify) run inside the save worker under the same encode_begin/part/finish
+  // Paced manual saves share the autosave worker's single-pass encoder and
+  // encode_begin/part/finish
   // protocol the autosave lane posts. Resolves {ok:true, json, checksum, gz, workerCpuMs};
   // {ok:false, reason} carries either a named bound verdict the caller must honor verbatim
   // (save_size_limit etc.) or an infra failure it falls back from ('no_worker',
@@ -5327,7 +5313,8 @@ export const save = {
     let stringifyMs = 0;
     try {
       const serializeStarted = workNowMs();
-      envelope = this.serialize(AUTOSAVE_SLOT);
+      const encoding = {};
+      envelope = this.serialize(AUTOSAVE_SLOT, encoding);
       serializeMs = workNowMs() - serializeStarted;
       // FB-093 — one write bound for every lane: over-limit fails, never truncates.
       const bound = preflightSaveImport(envelope);
@@ -5335,7 +5322,7 @@ export const save = {
         return this._failAutosave(job, bound.reason, null, workNowMs() - sliceStarted);
       }
       const stringifyStarted = workNowMs();
-      json = JSON.stringify(envelope);
+      json = stringifySaveEnvelope(envelope, encoding.dataJson);
       stringifyMs = workNowMs() - stringifyStarted;
       if (saveImportByteLength(json) > SAVE_WRITE_MAX_BYTES) {
         return this._failAutosave(job, 'save_size_limit', null, workNowMs() - sliceStarted);
@@ -5478,7 +5465,6 @@ export const save = {
     }
     const originalTerminate = typeof worker.terminate === 'function'
       ? worker.terminate.bind(worker) : () => {};
-    const objectUrl = worker.__spacefaceSaveObjectUrl || null;
     const owner = this;
     let disposed = false;
     worker.terminate = () => {
@@ -5487,9 +5473,6 @@ export const save = {
       try { originalTerminate(); }
       finally {
         owner._activeSaveWorkers && owner._activeSaveWorkers.delete(worker);
-        if (objectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-          try { URL.revokeObjectURL(objectUrl); } catch (error) {}
-        }
       }
     };
     worker.__spacefaceSaveWorkerTracked = true;
@@ -5498,23 +5481,19 @@ export const save = {
   },
 
   _createSaveWorker() {
-    if (typeof Worker !== 'function' || typeof Blob !== 'function'
-      || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
-    let objectUrl = null;
+    if (typeof Worker !== 'function') return null;
     try {
-      objectUrl = URL.createObjectURL(new Blob([PLAYER_CHUNKED_SAVE_WORKER_SOURCE], { type: 'text/javascript' }));
-      const worker = new Worker(objectUrl, { name: 'spaceface-save' });
-      worker.__spacefaceSaveObjectUrl = objectUrl;
+      const worker = new Worker(runtimeWorkerUrl('save', import.meta.url), {
+        type: 'module', name: 'spaceface-save',
+      });
       return this._trackSaveWorker(worker);
-    }
-    catch (error) {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    } catch {
       return null;
     }
   },
 
   // One warm worker serves sequential save requests: Continue's prepare, later validates, and
-  // chunked encodes reuse it instead of paying Blob-URL spawn + worker boot each time. A busy
+  // chunked encodes reuse it instead of spinning up a new worker each time. A busy
   // warm worker never queues — a concurrent request still gets its own fresh worker.
   _checkoutSaveWorker() {
     const warm = this._warmSaveWorker;
@@ -6863,7 +6842,7 @@ export const save = {
         // env.data is the worker's private structured clone: migrations may mutate it in place.
         const data = env.data;
         // The parse+checksum already ran in the worker; preflight/migrations/normalize stay on
-        // main (the migrations module owns imports a Blob worker cannot load) but yield a frame
+        // main with the live section owners, but yield a frame
         // between the three object-graph walks so the loading shell paints between them.
         await this._restoreFrameYield();
         if (!runMigrations(data, ver)) return { ok: false, reason: 'migration_failed' };
@@ -7084,7 +7063,7 @@ export const save = {
     };
   },
 
-  _prepareEnvelope(env) {
+  _prepareEnvelope(env, { detached = false } = {}) {
     try {
       if (!env || env.fmt !== FMT) return { ok: false, reason: 'bad_format' };
       const versionRead = readSaveVersion(env.version);
@@ -7104,8 +7083,8 @@ export const save = {
         if (computed !== env.checksum) return { ok: false, reason: 'checksum' };
       }
 
-      // Migrate a COPY so a throwing migration never half-mutates anything we keep.
-      let data = clonePlain(env.data);
+      // Caller-owned imports still need isolation. Rollback already owns this snapshot.
+      const data = detached ? env.data : clonePlain(env.data);
       if (!runMigrations(data, ver)) return { ok: false, reason: 'migration_failed' };
       const normalized = normalizeRestorableData(data);
       if (!normalized.ok) return { ok: false, reason: normalized.reason };
@@ -7469,7 +7448,7 @@ export const save = {
       playtimeS: Math.floor((state && state.meta && state.meta.playtimeS) || 0),
       slot,
       data,
-    });
+    }, { detached: true });
     if (!prepared.ok) throw new Error('rollback_snapshot_invalid:' + prepared.reason);
     return { data: prepared.data, slot };
   },
@@ -7477,9 +7456,7 @@ export const save = {
   // Async twin for the worker-backed load lane: serializeData stays one coherent task on a ticking
   // run — live-state readers cannot split across future ticks and remain an authoritative snapshot.
   // On a frozen run (pause menu, dock, stacked screen) the state is frozen, so the shared section
-  // generator drives with frame yields between sections instead — same bytes, spread across frames. Every pass after the capture walks
-  // the detached copy, so clone → migrate → normalize yield a frame between them
-  // (same pacing _prepareEnvelopeStringAsync uses) instead of extending the capture brick.
+  // generator spreads capture over frames. Migration consumes the detached snapshot directly.
   async _captureRollbackSnapshotAsync(frozenBoundary) {
     const state = this.state;
     const slot = state && state.save && state.save.currentSlot
@@ -7516,7 +7493,7 @@ export const save = {
       await this._restoreFrameYield();
       const preflight = preflightSaveImport(env);
       if (!preflight.ok) throw new Error('rollback_snapshot_invalid:' + preflight.reason);
-      const migrated = clonePlain(env.data);
+      const migrated = env.data;
       if (!runMigrations(migrated, ver)) throw new Error('rollback_snapshot_invalid:migration_failed');
       await this._restoreFrameYield();
       const normalized = normalizeRestorableData(migrated);
@@ -9710,10 +9687,8 @@ export const save = {
           savedAt: new Date().toISOString(),
           playtimeS: Math.floor((this.state.meta && this.state.meta.playtimeS) || 0),
           slot: slot || (this.state.save && this.state.save.currentSlot) || 'quick',
-          checksum: fnv1a(safeStringify(data)),
-          data,
         };
-        json = JSON.stringify(envelope);
+        json = encodeSavePayload({ descriptor: envelope, data }).json;
       } catch (e) { json = null; }
     }
     return this._finishExportJson(json, slot);
@@ -9725,7 +9700,12 @@ export const save = {
       this.bus.emit('toast', { text: 'Temporary flight cannot be exported as an Adventure save. Choose an existing campaign slot.', kind: 'info', ttl: 4 });
       return null;
     }
-    if (!json) { try { json = JSON.stringify(this.serialize(slot)); } catch (e) { json = null; } }
+    if (!json) {
+      try {
+        const encoding = {};
+        json = stringifySaveEnvelope(this.serialize(slot, encoding), encoding.dataJson);
+      } catch { json = null; }
+    }
     if (!json) { this.bus.emit('save:error', { slot, reason: 'export_failed' }); return null; }
     // FB-104 — the file is the transport for a machine move, so the profile side bags ride
     // along as a `profile` sibling of the envelope (never inside data: the checksum scope is
@@ -9890,109 +9870,8 @@ const CANONICAL_SAVE_RESTORE_ASYNC = save._restoreAsync;
 
 // ── module helpers ────────────────────────────────────────────────────────────────────────────
 
-/** Return the UTF-8 size of a raw import string without coercing or parsing it. */
-export function saveImportByteLength(value) {
-  if (typeof value !== 'string') return Infinity;
-  // UTF-16 units encode to 1-3 UTF-8 bytes (a surrogate pair spends two units on four), so
-  // length <= bytes <= 3*length always: length over the cap fails and 3*length inside it
-  // passes — the per-unit walk is only decisive inside the cap band.
-  if (value.length > SAVE_IMPORT_MAX_BYTES) return SAVE_IMPORT_MAX_BYTES + 1;
-  if (value.length * 3 <= SAVE_IMPORT_MAX_BYTES) return value.length;
-  let bytes = 0;
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x7f) bytes += 1;
-    else if (code <= 0x7ff) bytes += 2;
-    else if (code >= 0xd800 && code <= 0xdbff
-      && i + 1 < value.length
-      && value.charCodeAt(i + 1) >= 0xdc00 && value.charCodeAt(i + 1) <= 0xdfff) {
-      bytes += 4;
-      i++;
-    } else bytes += 3;
-    // Callers only need to know whether the import crossed the configured ceiling. Returning a
-    // lower-bound sentinel avoids allocating a second buffer for a hostile multi-gigabyte string.
-    if (bytes > SAVE_IMPORT_MAX_BYTES) return SAVE_IMPORT_MAX_BYTES + 1;
-  }
-  return bytes;
-}
-
-function importLimitFailure(reason, limit, actual) {
-  return { ok: false, reason, limit, actual };
-}
-
-/**
- * Bound the object graph before checksum work, migrations, or clonePlain recursion. JSON.parse
- * creates acyclic data, but loadEnvelope() also accepts an already-parsed envelope, so active
- * ancestry is tracked to reject a cycle rather than letting the clone recurse forever.
- */
-export function preflightSaveImport(value, options = SAVE_IMPORT_LIMITS) {
-  const dataDescriptor = value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, 'data') : null;
-  if (dataDescriptor && !('value' in dataDescriptor)) return { ok: false, reason: 'physics_save_accessor' };
-  const dataValue = dataDescriptor && dataDescriptor.value;
-  const physicsDescriptor = dataValue && typeof dataValue === 'object' ? Object.getOwnPropertyDescriptor(dataValue, 'physics') : null;
-  if (physicsDescriptor && !('value' in physicsDescriptor)) return { ok: false, reason: 'physics_save_accessor' };
-  const nativeVerdict = validatePhysicsSavePayload(physicsDescriptor && physicsDescriptor.value);
-  if (!nativeVerdict.ok) return nativeVerdict;
-
-  const source = options && typeof options === 'object' ? options : SAVE_IMPORT_LIMITS;
-  const maxDepth = Number.isSafeInteger(source.maxDepth) && source.maxDepth >= 0
-    ? source.maxDepth : SAVE_IMPORT_MAX_DEPTH;
-  const maxNodes = Number.isSafeInteger(source.maxNodes) && source.maxNodes >= 1
-    ? source.maxNodes : SAVE_IMPORT_MAX_NODES;
-  const maxCollectionItems = Number.isSafeInteger(source.maxCollectionItems)
-    && source.maxCollectionItems >= 0
-    ? source.maxCollectionItems : SAVE_IMPORT_MAX_COLLECTION_ITEMS;
-  const maxPersistentEntities = Number.isSafeInteger(source.maxPersistentEntities)
-    && source.maxPersistentEntities >= 0
-    ? source.maxPersistentEntities : SAVE_IMPORT_MAX_PERSISTENT_ENTITIES;
-
-  const persistent = value && typeof value === 'object'
-    && value.data && typeof value.data === 'object'
-    && value.data.entities && typeof value.data.entities === 'object'
-    ? value.data.entities.persistent
-    : null;
-  if (Array.isArray(persistent) && persistent.length > maxPersistentEntities) {
-    return importLimitFailure('import_persistent_entity_limit', maxPersistentEntities, persistent.length);
-  }
-
-  const active = new WeakSet();
-  const stack = [{ value, depth: 0, exit: false }];
-  let nodes = 0;
-  while (stack.length) {
-    const frame = stack.pop();
-    const current = frame.value;
-    if (frame.exit) {
-      active.delete(current);
-      continue;
-    }
-    if (frame.depth > maxDepth) return importLimitFailure('import_depth_limit', maxDepth, frame.depth);
-    nodes++;
-    if (nodes > maxNodes) return importLimitFailure('import_node_limit', maxNodes, nodes);
-    if (current === null || typeof current !== 'object') continue;
-    if (active.has(current)) return importLimitFailure('import_cycle', maxDepth, frame.depth);
-    active.add(current);
-    stack.push({ value: current, depth: frame.depth, exit: true });
-
-    if (Array.isArray(current)) {
-      if (current.length > maxCollectionItems) {
-        return importLimitFailure('import_collection_limit', maxCollectionItems, current.length);
-      }
-      for (let i = current.length - 1; i >= 0; i--) {
-        stack.push({ value: current[i], depth: frame.depth + 1, exit: false });
-      }
-      continue;
-    }
-
-    const keys = Object.keys(current);
-    if (keys.length > maxCollectionItems) {
-      return importLimitFailure('import_collection_limit', maxCollectionItems, keys.length);
-    }
-    for (let i = keys.length - 1; i >= 0; i--) {
-      stack.push({ value: current[keys[i]], depth: frame.depth + 1, exit: false });
-    }
-  }
-  return { ok: true, nodes };
-}
+export { saveImportByteLength };
+export { preflightSaveImport };
 
 // Async-lane restore chunks share one frame boundary per slice of real work (~1 frame at
 // 60 Hz): cheap chunks skip their scheduled rAF entirely, heavy chunks still breathe.
@@ -10018,14 +9897,7 @@ function roundSaveMs(value) {
 
 // Exported for the migration-ladder proof (test/fb-migration-ladder.test.mjs) — the named
 // rejection contract lives on this one reader.
-export function readSaveVersion(version, currentVersion = CURRENT_VERSION) {
-  // `| 0` of 1e308/2^32 is 0, which used to look like a missing version and skip every migration.
-  if (!Number.isFinite(version)) return { ok: false, reason: 'bad_format' };
-  if (Number.isFinite(currentVersion) && version > currentVersion) return { ok: false, reason: 'newer_version' };
-  const ver = version | 0;
-  if (ver < 1 || ver !== version) return { ok: false, reason: 'bad_format' };
-  return { ok: true, version: ver };
-}
+export { readSaveVersion };
 
 // Run the ordered migration chain from `fromVer` up to CURRENT_VERSION, mutating `data` in place.
 // Returns false if the cinderglass migrate rejects the data, if a migration throws, or if the
@@ -10594,98 +10466,6 @@ function autosaveBagEntriesFor(key, value) {
   return null;
 }
 
-function buildPlayerChunkedSaveWorkerSource(source) {
-  const encodePartNeedle = "    if (request.type === 'encode_part') {";
-  const playerProtocol = String.raw`    if (request.type === 'encode_player_begin') {
-      const session = self.__saveEncodeSessions.get(request.id);
-      if (!session) throw new Error('missing_encode_session');
-      const payload = request.payload || {};
-      const ownedShipsLength = Number.isSafeInteger(payload.ownedShipsLength)
-        ? Math.max(0, payload.ownedShipsLength) : 0;
-      const moduleInventoryLength = Number.isSafeInteger(payload.moduleInventoryLength)
-        ? Math.max(0, payload.moduleInventoryLength) : 0;
-      const base = payload.base || {};
-      const order = Array.isArray(payload.order) ? payload.order : null;
-      const player = {};
-      if (order) {
-        // Rebuild in the serialized record's own key order — the sync lane keeps the two
-        // collections at their in-place positions, so end-of-record assembly here would
-        // fork the bytes (and the checksum) between encode lanes for identical state.
-        for (let index = 0; index < order.length; index++) {
-          const key = order[index];
-          if (key === 'ownedShips') player.ownedShips = new Array(ownedShipsLength);
-          else if (key === 'moduleInventory') player.moduleInventory = new Array(moduleInventoryLength);
-          else if (Object.prototype.hasOwnProperty.call(base, key)) player[key] = base[key];
-        }
-        for (const key in base) {
-          if (!Object.prototype.hasOwnProperty.call(player, key)) player[key] = base[key];
-        }
-      } else {
-        Object.assign(player, base);
-      }
-      if (!Object.prototype.hasOwnProperty.call(player, 'ownedShips')) {
-        player.ownedShips = new Array(ownedShipsLength);
-      }
-      if (!Object.prototype.hasOwnProperty.call(player, 'moduleInventory')) {
-        player.moduleInventory = new Array(moduleInventoryLength);
-      }
-      session.data.player = player;
-      return;
-    }
-    if (request.type === 'encode_player_part') {
-      const session = self.__saveEncodeSessions.get(request.id);
-      if (!session || !session.data.player) throw new Error('missing_player_encode_session');
-      const payload = request.payload || {};
-      if (payload.collection !== 'ownedShips' && payload.collection !== 'moduleInventory') {
-        throw new Error('invalid_player_collection');
-      }
-      const target = session.data.player[payload.collection];
-      const start = Number.isSafeInteger(payload.start) ? Math.max(0, payload.start) : 0;
-      const items = Array.isArray(payload.items) ? payload.items : [];
-      for (let index = 0; index < items.length && start + index < target.length; index++) {
-        target[start + index] = items[index];
-      }
-      return;
-    }
-    if (request.type === 'encode_bag_begin') {
-      const session = self.__saveEncodeSessions.get(request.id);
-      if (!session) throw new Error('missing_encode_session');
-      const payload = request.payload || {};
-      const length = Number.isSafeInteger(payload.length) ? Math.max(0, payload.length) : 0;
-      session.data[payload.key] = payload.kind === 'object' ? {} : new Array(length);
-      return;
-    }
-    if (request.type === 'encode_bag_part') {
-      const session = self.__saveEncodeSessions.get(request.id);
-      if (!session) throw new Error('missing_encode_session');
-      const payload = request.payload || {};
-      const target = session.data[payload.key];
-      const items = Array.isArray(payload.items) ? payload.items : [];
-      if (Array.isArray(target)) {
-        const start = Number.isSafeInteger(payload.start) ? Math.max(0, payload.start) : 0;
-        for (let index = 0; index < items.length && start + index < target.length; index++) {
-          target[start + index] = items[index];
-        }
-      } else if (target && typeof target === 'object') {
-        for (let index = 0; index < items.length; index++) {
-          const pair = items[index];
-          // Serialized payloads are JSON-safe by contract, but a dropped unsafe key on a
-          // corrupted capture must not become a prototype write on the bag object.
-          if (Array.isArray(pair)
-              && pair[0] !== '__proto__' && pair[0] !== 'constructor' && pair[0] !== 'prototype') {
-            target[pair[0]] = pair[1];
-          }
-        }
-      }
-      return;
-    }
-`;
-  if (!String(source).includes(encodePartNeedle)) {
-    throw new Error('save worker encode protocol insertion point is missing');
-  }
-  return String(source).replace(encodePartNeedle, playerProtocol + encodePartNeedle);
-}
-
 // Drop whole records, oldest first within each collection (history before the current inbox).
 // Measure each removed row once; re-stringifying a full archive for every eviction is quadratic.
 function trimSaveMemory(snapshot, maxBytes, fields, repair) {
@@ -10711,6 +10491,29 @@ function trimSaveMemory(snapshot, maxBytes, fields, repair) {
 
 // Deep-clone to plain JSON, stripping functions / Maps / Sets / THREE objects and sanitizing
 // non-finite numbers (NaN/Infinity → 0) so JSON round-trips cleanly (§ risks: serialization purity).
+// Dev only. Catch a serializer handing its live section to a paced save or
+// rollback before gameplay can mutate it. Traverse collections without invoking getters.
+export function assertSaveCaptureDetached(state, data) {
+  const roots = new Map();
+  for (const [key, value] of Object.entries(data)) {
+    if (value && typeof value === 'object') roots.set(value, key);
+  }
+  const seen = new WeakSet();
+  const pending = [state];
+  while (pending.length) {
+    const value = pending.pop();
+    if (!value || typeof value !== 'object' || seen.has(value)) continue;
+    if (roots.has(value)) throw new Error('Live save section: ' + roots.get(value));
+    seen.add(value);
+    if (ArrayBuffer.isView(value)) continue;
+    if (value instanceof Map || value instanceof Set) {
+      for (const item of value.values()) pending.push(item);
+    } else {
+      for (const key of Object.keys(value)) pending.push(Object.getOwnPropertyDescriptor(value, key)?.value);
+    }
+  }
+}
+
 function captureSaveSection(section, save, state) {
   try { return section.capture(save, state); }
   catch (cause) {

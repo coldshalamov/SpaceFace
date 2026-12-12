@@ -4,7 +4,8 @@ import { gzipSync } from 'node:zlib';
 import { fnv1a } from '../src/save/checksum.js';
 import { save } from '../src/save/saveSystem.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
-import { handleSaveWorkerRequestAsync, SAVE_WORKER_SOURCE } from '../src/save/saveWorker.js';
+import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
+import { handleSaveWorkerRequestAsync } from '../src/save/saveWorker.js';
 import { buildSavePortrait } from '../src/ui/screens/saveLoad.js';
 
 // Bounded, sanitized version of the public Ring export shape: gzip wrapper ->
@@ -53,7 +54,7 @@ function blobWorkerRequest(request) {
   });
 }
 
-for (const [label, request] of [['module worker', handleSaveWorkerRequestAsync], ['self-contained Blob worker', blobWorkerRequest]]) {
+for (const [label, request] of [['module worker', handleSaveWorkerRequestAsync], ['bundled worker', blobWorkerRequest]]) {
   test(`${label}: public gzip export yields the saved six-scar title portrait`, async () => {
     const raw = ringExport(), unchanged = raw;
     const reply = await request({ id: 1, type: 'peek_card_data', payload: { raw } });

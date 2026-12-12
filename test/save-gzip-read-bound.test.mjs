@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
+import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
 import {
   decodeSaveEnvelopeText,
   restorePrepareSaveJsonAsync,
   SAVE_GZIP_FORMAT,
-  SAVE_WORKER_SOURCE,
   SAVE_WRITE_MAX_BYTES,
 } from '../src/save/saveWorker.js';
 
@@ -21,7 +21,7 @@ function blobWorkerApi(Decompression = globalThis.DecompressionStream) {
 }
 
 for (const [name, api] of [['module', { decodeSaveEnvelopeText, restorePrepareSaveJsonAsync }],
-  ['browser Blob worker', blobWorkerApi()]]) {
+  ['browser bundled worker', blobWorkerApi()]]) {
   test(`${name}: a tiny compressed save cannot expand beyond the import byte ceiling`, async () => {
     const text = JSON.stringify({ fmt: 'spaceface-save', version: 1,
       data: { entities: { player: { type: 'ship' } }, padding: 'x'.repeat(SAVE_WRITE_MAX_BYTES) } });
@@ -52,7 +52,7 @@ for (const [name, api] of [['module', { decodeSaveEnvelopeText, restorePrepareSa
   });
 }
 
-test('browser Blob worker cancels decompression at the byte ceiling instead of consuming the tail', async () => {
+test('browser bundled worker cancels decompression at the byte ceiling instead of consuming the tail', async () => {
   let pulls = 0;
   let cancelled = false;
   const chunk = new Uint8Array(4 * 1024 * 1024);

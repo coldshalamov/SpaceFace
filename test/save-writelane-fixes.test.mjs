@@ -1,3 +1,4 @@
+import { SAVE_WORKER_SOURCE } from './helpers/save-worker-bundle.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -383,70 +384,43 @@ test('worker encode rebuilds data.player in serialized key order (sync-lane byte
 
   // Drive the production bundled worker source so the assertion covers the real
   // encode_player_begin assembly, not a re-implementation of it.
-  const OriginalWorker = globalThis.Worker;
-  const originalCreate = URL.createObjectURL;
-  const originalRevoke = URL.revokeObjectURL;
-  let workerBlob = null;
-  try {
-    URL.createObjectURL = (blob) => {
-      workerBlob = blob;
-      return 'blob:player-order-parity';
-    };
-    URL.revokeObjectURL = () => {};
-    globalThis.Worker = class {
-      postMessage() {}
-      terminate() {}
-    };
-    const worker = save._createSaveWorker();
-    assert.ok(workerBlob instanceof Blob);
-    worker.terminate();
+  let listener = null;
+  let response = null;
+  const workerSelf = {
+    addEventListener(name, callback) { if (name === 'message') listener = callback; },
+    postMessage(value) { response = value; },
+  };
+  Function('self', 'performance', SAVE_WORKER_SOURCE)(workerSelf, globalThis.performance);
+  const send = (input) => listener({ data: input });
 
-    let listener = null;
-    let response = null;
-    const workerSelf = {
-      addEventListener(name, callback) { if (name === 'message') listener = callback; },
-      postMessage(value) { response = value; },
-    };
-    Function('self', 'performance', await workerBlob.text())(workerSelf, globalThis.performance);
-    const send = (input) => listener({ data: input });
-
-    const id = 91;
-    send({ id, type: 'encode_begin', payload: { descriptor: { fmt: 'spaceface-save', version: 22 } } });
-    send({ id, type: 'encode_player_begin', payload: begin.payload });
-    for (const part of parts) {
-      send({
-        id,
-        type: 'encode_player_part',
-        payload: {
-          collection: part.collection,
-          start: part.start,
-          items: part.source.slice(part.start, part.end),
-        },
-      });
-    }
-    send({ id, type: 'encode_finish' });
-    for (let turn = 0; turn < 500 && response === null; turn += 1) {
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    assert.ok(response, 'the worker must answer encode_finish');
-    assert.equal(response.type, 'encoded');
-    assert.notEqual(response.ok, false, `worker refused the envelope: ${response.reason}`);
-    const decoded = await decodeSaveEnvelopeText(response.json);
-    assert.equal(decoded.ok, true);
-    const workerPlayer = JSON.parse(decoded.text).data.player;
-
-    // Byte parity: identical state must serialize to identical bytes on both lanes —
-    // the collections keep their mid-record positions, not end-of-record placement.
-    assert.equal(JSON.stringify(workerPlayer), JSON.stringify(player));
-    assert.deepEqual(Object.keys(workerPlayer), Object.keys(player));
-    assert.equal(workerPlayer.moduleInventory.length, 300);
-    assert.equal(workerPlayer.ownedShips.length, 1);
-  } finally {
-    if (OriginalWorker === undefined) delete globalThis.Worker;
-    else globalThis.Worker = OriginalWorker;
-    URL.createObjectURL = originalCreate;
-    URL.revokeObjectURL = originalRevoke;
+  const id = 91;
+  send({ id, type: 'encode_begin', payload: { descriptor: { fmt: 'spaceface-save', version: 22 } } });
+  send({ id, type: 'encode_player_begin', payload: begin.payload });
+  for (const part of parts) {
+    send({
+      id,
+      type: 'encode_player_part',
+      payload: {
+        collection: part.collection,
+        start: part.start,
+        items: part.source.slice(part.start, part.end),
+      },
+    });
   }
+  await send({ id, type: 'encode_finish' });
+  assert.ok(response, 'the worker must answer encode_finish');
+  assert.equal(response.type, 'encoded');
+  assert.notEqual(response.ok, false, `worker refused the envelope: ${response.reason}`);
+  const decoded = await decodeSaveEnvelopeText(response.json);
+  assert.equal(decoded.ok, true);
+  const workerPlayer = JSON.parse(decoded.text).data.player;
+
+  // Byte parity: identical state must serialize to identical bytes on both lanes —
+  // the collections keep their mid-record positions, not end-of-record placement.
+  assert.equal(JSON.stringify(workerPlayer), JSON.stringify(player));
+  assert.deepEqual(Object.keys(workerPlayer), Object.keys(player));
+  assert.equal(workerPlayer.moduleInventory.length, 300);
+  assert.equal(workerPlayer.ownedShips.length, 1);
 });
 
 // ── D7 ───────────────────────────────────────────────────────────────────────
