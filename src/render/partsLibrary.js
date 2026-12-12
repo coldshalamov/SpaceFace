@@ -102,6 +102,7 @@ import { authoredBoundaryPreparationSignature } from './runtime/residencyAdmissi
 import { WEAPONS } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
 import { EVERYDAY_SPACE_KIT_MODEL_BY_ID, EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID, HABITATION_KIT_MODEL_BY_ID, ROCK_INTERIOR_KIT_MODEL_BY_ID } from '../data/everydaySpaceKitDressing.js';
+import { NEST_BAFFLE_COLLIDER_ID, NEST_BAFFLE_PLACE_ID } from '../data/nestVisit.js';
 import { WRECK_AFTERMATH_MODEL_BY_ID, WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../data/wreckAftermathDressing.js';
 import { buildAlienGrowthProp } from './faunaVisuals.js'; // Alien Ecology â€” procedural infestation kit
 import { buildMachineProp } from './machineVisuals.js'; // Verge-Layer machine structures (doc 07)
@@ -3409,6 +3410,7 @@ export function buildAuthoredPlaceProp(entity, options = {}) {
     const pid = String(data.placeId || '');
     if (pid.startsWith('alien_growth_') || pid.startsWith('machine_')
       || pid.startsWith('place_hab_') || pid.startsWith('place_rockint_')
+      || pid === NEST_BAFFLE_PLACE_ID
       || resolveSectorWreckLandmark(entity)) {
       return buildFallbackPlaceProp(entity);
     }
@@ -7011,6 +7013,74 @@ function buildRockInteriorPartProp(placeId, radius) {
   return root;
 }
 
+// ── Nest bay baffle (fh2-u-nest-baffle) ─────────────────────────────────────
+// One continuous heavy removable baffle: a solid-centred slab with a bolted
+// perimeter frame, grab lugs at the corners, weld ribs across the face and
+// amber/cyan gear-tick lit edges (neon clockwork, never steam). Built in unit
+// fractions of the door body's radius (12 WU): the slab spans ~2.8x radius
+// wide so it reads at play zoom on the carrier flank, and its census skin
+// (skin:place_nest_baffle) is the matching solid collider. Procedural-only
+// like the habitation/rock-interior kits; no GLB ever resolves for it.
+function buildNestBaffleProp(placeId, radius) {
+  const mats = getHabitationMaterials();
+  const r = Math.max(6, Number(radius) || 12);
+  const root = new THREE.Group();
+  root.name = 'SF_NestBaffle';
+  root.userData.placeId = placeId;
+  root.userData.colliderId = NEST_BAFFLE_COLLIDER_ID;
+  const box = (name, w, h, d) => sectorLandmarkGeo(`nb_${name}`, () => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    g.userData = { ...(g.userData || {}), lmDims: [w, h, d] };
+    return g;
+  });
+  const cyl = (name, rt, rb, h, seg = 12) => sectorLandmarkGeo(`nb_${name}`, () => new THREE.CylinderGeometry(rt, rb, h, seg));
+  const add = (name, geo, mat, x, y, z, rotY = 0) => {
+    const mesh = sectorLandmarkMesh(`nb_${name}`, geo, mat, root);
+    mesh.position.set(x * r, y * r, z * r);
+    if (rotY) mesh.rotation.y = rotY;
+    return mesh;
+  };
+  const scaled = (mesh) => { mesh.scale.setScalar(r); return mesh; };
+
+  // Solid centre slab and its thinner worn face plate: visibly closed, no hole.
+  add('slab', box('slab', 2.8, 0.34, 1.05), mats.hull, 0, 0.17, 0);
+  add('face', box('face', 2.45, 0.12, 0.78), mats.worn, 0, 0.4, 0);
+  // Bolted perimeter frame: two long rails and two end cheeks in brass-banded dark plate.
+  for (const side of [-1, 1]) {
+    add(`rail_${side}`, box('rail', 2.95, 0.2, 0.14), mats.dark, 0, 0.3, side * 0.56);
+    add(`railband_${side}`, box('railband', 2.95, 0.07, 0.17), mats.brass, 0, 0.43, side * 0.56);
+    add(`cheek_${side}`, box('cheek', 0.16, 0.3, 1.2), mats.dark, side * 1.45, 0.22, 0);
+  }
+  // Weld ribs across the face (Reach salvage repairs): three heavy cross bars.
+  for (const x of [-0.85, 0, 0.85]) {
+    add(`rib_${x}`, box('rib', 0.18, 0.14, 0.95), mats.brass, x, 0.5, 0);
+  }
+  // Centre hub and ring: the grab/load point a tether latch reads.
+  const hub = scaled(add('hub', cyl('hub', 0.34, 0.4, 0.22, 16), mats.dark, 0, 0.52, 0));
+  const ring = scaled(add('ring', sectorLandmarkGeo('nb_ring', () => new THREE.TorusGeometry(0.3, 0.07, 8, 20)), mats.brass, 0, 0.66, 0));
+  ring.rotation.x = Math.PI / 2;
+  add('hubcap', box('hubcap', 0.2, 0.1, 0.2), mats.glowCyan, 0, 0.72, 0);
+  // Grab lugs at the four corners: protruding clevis blocks with brass collars.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    add(`lug_${sx}_${sz}`, box('lug', 0.34, 0.26, 0.3), mats.dark, sx * 1.52, 0.2, sz * 0.5);
+    add(`lugcollar_${sx}_${sz}`, box('lugcollar', 0.38, 0.08, 0.34), mats.brass, sx * 1.52, 0.36, sz * 0.5);
+    add(`bolt_${sx}_${sz}`, box('bolt', 0.12, 0.12, 0.12), mats.glowAmber, sx * 1.52, 0.44, sz * 0.5);
+  }
+  // Lit gear-tick edges: amber along the carrier-facing long edge, cyan along
+  // the outer edge, so the seated baffle reads from play zoom on both flanks.
+  sectorLandmarkTickRow(root, 'nb_ticks_amber', mats.glowAmber, r, -1.3, 1.3, -0.56, 0.52, 9, 0.16);
+  sectorLandmarkTickRow(root, 'nb_ticks_cyan', mats.glowCyan, r, -1.3, 1.3, 0.56, 0.52, 9, 0.16);
+  root.traverse((object) => {
+    if (!object.isMesh) return;
+    if (object.geometry.userData?.lmDims && object.scale.x === 1 && object.scale.y === 1 && object.scale.z === 1) {
+      object.scale.setScalar(r);
+    }
+    object.castShadow = true;
+    object.receiveShadow = true;
+  });
+  return root;
+}
+
 export function buildFallbackPlaceProp(entity, placeFile = '') {
   const data = entity && entity.data || {};
   const placeId = data.placeId || String(placeFile || '').replace(/^places\//, '').replace(/\.glb$/, '');
@@ -7061,6 +7131,16 @@ export function buildFallbackPlaceProp(entity, placeFile = '') {
     group.add(rockInterior);
     group.userData.rockInteriorKit = placeId;
     group.userData.colliderId = rockInterior.userData.colliderId;
+  }
+  // fh2-u-nest-baffle: the one removable Nest bay baffle part.
+  if (placeId === NEST_BAFFLE_PLACE_ID) {
+    const nestBaffle = buildNestBaffleProp(
+      placeId,
+      data.scale ? data.scale * 10 : (entity && entity.radius) || 12,
+    );
+    group.add(nestBaffle);
+    group.userData.nestBaffle = placeId;
+    group.userData.colliderId = nestBaffle.userData.colliderId;
   }
   return group;
 }
@@ -7167,6 +7247,9 @@ function placeFileForEntity(entity) {
   // fh2-u-rock-interior-kit: the ten place_rockint_* parts are procedural-only
   // the same way; buildFallbackPlaceProp owns their geometry.
   if (String(data.placeId || '').startsWith('place_rockint_')) return null;
+  // fh2-u-nest-baffle: the Nest bay baffle is procedural-only (no GLB resolves);
+  // buildFallbackPlaceProp owns its geometry.
+  if (String(data.placeId || '') === NEST_BAFFLE_PLACE_ID) return null;
   if (entity && entity.type === 'asteroid' && !hasExplicitAuthoredGeologyPresentation(entity)) return null;
   const claimSpecializationFile = CLAIM_SPECIALIZATION_PLACE_FILE_BY_ID[String(data.claimSpecId || '')];
   if (claimSpecializationFile) return claimSpecializationFile;
