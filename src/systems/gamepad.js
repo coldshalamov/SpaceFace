@@ -813,7 +813,7 @@ export function shapePadVector(x, y, curve = 'linear', sensitivity = 1) {
 const PAD_SLOT_LIMIT = 8;
 export const GAMEPAD_LANE_TRANSITION_LIMIT = 16;
 
-function laneFrameChanged(a, b, deadzone) {
+export function laneFrameChanged(a, b, deadzone = DEFAULT_DEADZONE) {
   if (!a || a.captureMode !== b.captureMode) return true;
   const length = Math.min(PAD_SLOT_LIMIT, Math.max(a.pads.length, b.pads.length));
   for (let index = 0; index < length; index++) {

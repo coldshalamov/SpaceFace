@@ -426,6 +426,7 @@ function applyFlightKeyTransition(keys, nextKeys) {
 const SAMPLED_EDGE_ACTIONS = new Set([
   'tether', 'fire', 'pull', 'shove', 'pin', 'bomb', 'rig', 'scanPulse', 'cruise', 'deployBeacon',
   'cycleBomb', 'cloak', 'travelBurn', 'jettisonLot', 'deployShieldPylon', 'autoFire',
+  'countermeasure', 'scoop',
 ]);
 
 // Do not let held menu confirmations fire on the first flight tick. Steering stays live.
@@ -670,9 +671,9 @@ function discardSampledTouchPresses(host, action = null) {
   discardDeviceFlightEdges(host, 'touch', 'touch-canceled', action);
 }
 
-function takeSampledPress(host, state, action) {
+function discardStaleTouchEdges(host, state) {
   const queue = host._keyEdgeQueue;
-  if (!queue || queue.length === 0 || action === 'tether') return false;
+  if (!queue?.length) return;
   for (let i = queue.length - 1; i >= 0; i--) {
     const edge = queue[i];
     if (edge.source === 'touch' && edge.sector !== state.world?.currentSectorId) {
@@ -680,6 +681,11 @@ function takeSampledPress(host, state, action) {
       queue.splice(i, 1);
     }
   }
+}
+
+function takeSampledPress(host, state, action) {
+  const queue = host._keyEdgeQueue;
+  if (!queue?.length || action === 'tether') return false;
   const index = queue.findIndex((edge) => edge.pressed && edge.action === action);
   if (index < 0) return false;
   const [edge] = queue.splice(index, 1);
@@ -702,13 +708,6 @@ function queuedPowerPress(host, power) {
 function takeOldestTetherEdge(host, state, allowThrowTap) {
   const queue = host._keyEdgeQueue;
   if (!queue || queue.length === 0) return null;
-  for (let i = queue.length - 1; i >= 0; i--) {
-    const edge = queue[i];
-    if (edge.action === 'tether' && edge.source === 'touch' && edge.sector !== state.world?.currentSectorId) {
-      rejectFlightEdge(host, edge, 'sector-changed');
-      queue.splice(i, 1);
-    }
-  }
   const index = queue.findIndex((edge) => edge.action === 'tether');
   if (index < 0) return null;
   const [edge] = queue.splice(index, 1);
@@ -1632,6 +1631,7 @@ export const input = {
       // A modal can open and close between fixed ticks. Retire the old edges
       // here as well as in the modal update, without inventing a line release.
       clearFlightEdges(this, 'paused');
+      this._edgeBuffer?.clear();
       this.gamepad?.cancelLaneTransitions?.();
       // The chart may open and close entirely between simulation ticks. A trigger
       // used for zoom is still down on return, but its flight press never began.
@@ -1693,6 +1693,7 @@ export const input = {
 
   releaseHeldControls(_reason = 'lifecycle') {
     const keys = this._keys;
+    this._edgeBuffer?.clear();
     if (_reason === 'input-context-changed' || _reason === 'graphics-context-lost'
         || _reason === 'graphics-context-restored' || _reason === 'input-overflow' || _reason === 'new-game') {
       clearFlightEdges(this, _reason);
@@ -2043,14 +2044,9 @@ export const input = {
       x: p.pos.x + dx / len * TELEKINESIS_DEVICE_THROW_WU, z: p.pos.z + dz / len * TELEKINESIS_DEVICE_THROW_WU });
   },
 
-  _updateCountermeasureHold(held, inp) {
-    const active = !!held;
-    if (active) {
-      if (!this._cmHeld) inp.deployCountermeasure = true;
-      this._cmHeld = true;
-      return;
-    }
-    this._cmHeld = false;
+  _updateCountermeasureHold(held, inp, press = false) {
+    if (press || (held && !this._cmHeld)) inp.deployCountermeasure = true;
+    this._cmHeld = !!held;
   },
 
   // True if any of the bound codes for `action` is currently held. The CONTEXT gate lives here
@@ -2105,6 +2101,8 @@ export const input = {
 
   update(dt, state) {
     if (this._flightEdgeFault) throw this._flightEdgeFault;
+    // Drop retired touch targets once before any verb reads this tick's queue.
+    discardStaleTouchEdges(this, state);
     publishTelekinesisEdges(this, state);
     publishSelectEdges(this, state);
     this._padScanClears = false; // resolved fresh by _deviceSelect later this same tick
@@ -2124,7 +2122,7 @@ export const input = {
       this._wasDocked = docked;
       if (dockedOrDead || sectorChanged) {
         this._edgeBuffer.clear();
-      } else if (!shouldNeutralizeFlightInput(state, modalInputActive())) {
+      } else if (this._edgeBuffer.size() && !shouldNeutralizeFlightInput(state, modalInputActive())) {
         const nowS = Number.isFinite(state.simTime) ? state.simTime : 0;
         // verbs already queued as live edges this tick must not double-fire
         const activeSet = new Set();
@@ -2595,8 +2593,11 @@ export const input = {
     // Countermeasure deploy (P1-7): edge-triggered flag consumed by systems/countermeasures.js.
     // We set a flag (not deploy directly) so the countermeasures system owns the cooldown/equip
     // logic + AI auto-deploy in one place. A wheel tap rides the same sampled queue as a key.
-    this._updateCountermeasureHold(this._held(state, 'countermeasure') || gpCountermeasure
-      || takeSampledPress(this, state, 'countermeasure'), inp);
+    // Drain the physical press even while held. Otherwise the release would
+    // fire the unconsumed press a second time.
+    const counterPress = takeSampledPress(this, state, 'countermeasure');
+    this._updateCountermeasureHold(this._held(state, 'countermeasure') || gpCountermeasure, inp,
+      counterPress || this._padEdge(gp, 'countermeasure'));
 
     const touchLinePoint = tp?.isConnected?.() ? tp.mobile?.frame?.linePointer : null;
     inp.tetherPointer = !pointerAim && touchLinePoint ? touchLinePoint : null;
@@ -2958,8 +2959,8 @@ export const input = {
     // R17: 5 is the Plow, always. The skim scoop has no key of its own on the power bar; a scoop
     // the planet runtime left running is turned off by the same press so it can never run unseen.
     acts.toggleClearingCone = fire.rig;
-    acts.toggleSkimCollector = (fire.rig && state.planet?.player?.collectorOn === true)
-      || edge('scoop') || this._padEdge(gp, 'scoop');
+    acts.toggleSkimCollector = edge('scoop') || this._padEdge(gp, 'scoop')
+      || (fire.rig && state.planet?.player?.collectorOn === true);
     // Ordnance cycle (Comma / pad dLeft) behind the same lifecycle gate as travelBurn. The bombs
     // system owns the selection, including the charge choice the BOMB power reads above.
     acts.cycleBomb = edge('cycleBomb') || !!(gp && gp.isConnected()

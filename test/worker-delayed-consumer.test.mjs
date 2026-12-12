@@ -318,6 +318,26 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   };
 }
 
+test('worker keeps both physical taps and summed movement around each press in a slow frame', async t => {
+  const f = await fixture(t, { bodies: 1 });
+  f.state.mode = 'flight';
+  f.state.timeScale = 1;
+  f.lane.runner.prepareWithoutAdvance(); // initial controller connection is an ordered edge
+  for (let i = 0; i < 2; i++) {
+    for (let move = 0; move < 6; move++) {
+      laneDomEvent({ type:'mousemove', movementX:2, movementY:1, clientX:move, clientY:1 });
+      f.lane.runner.prepareWithoutAdvance();
+    }
+    laneDomEvent({ type:'keydown', code:'KeyF', pressed:true, timeStamp:100 + i * 10 });
+    laneDomEvent({ type:'keyup', code:'KeyF', pressed:false, timeStamp:105 + i * 10 });
+  }
+  await f.settle();
+  await f.until(25);
+  const hand = f.appliedCommands.map(({command}) => command.p?.d)
+    .filter(d => d?.type === 'mousemove' || d?.code === 'KeyF');
+  assert.deepEqual(hand.map(d => d.type === 'mousemove' ? d.movementX : d.timeStamp), [12,100,105,12,110,115]);
+});
+
 test('the real lane wakes from display demand and cannot run ahead while the display is blocked', async t => {
   const f = await fixture(t, { bodies: 1 });
   const clock = new DisplayClock();

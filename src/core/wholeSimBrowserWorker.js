@@ -44,6 +44,7 @@ import {
 import { createRenderTable, createRenderTableWriter } from './renderTable.js';
 import { archetypeIndexOf } from '../data/archetypeKeys.js';
 import { SimEventRingProducer } from './simEventRing.js';
+import { createInputRing } from './inputRing.js';
 import { createLeanTurnPublisher } from './leanTurnPublish.js';
 import {
   COMBAT_DRAW_PACKET_SCHEMA,
@@ -752,76 +753,17 @@ const LOCAL_MAX_STEPS = 4;
 // (tape/replay/verification) carry no budget and always run exactly.
 const LOCAL_WORK_BUDGET_MS = CLOCK_WORK_BUDGET_MS;
 const LOCAL_DETAIL_INTERVAL_MS = 100;
-// Queued wire commands wait for the next fixed tick and the drain sits outside
-// the step work budget — an input flood otherwise piles up unboundedly and the
-// next tick pays the whole backlog in one synchronous run. Latest-wins rows
-// (camera/viewport/timeEffects envelopes, pointer-move and sample dom payloads)
-// are sheddable; correctness envelopes (key edges, input, bus, rpc, settings,
-// spawn...) are never dropped — a lost keyup is a stuck key.
+// A stalled display can still deliver discrete actions and RPCs. Drain
+// unusually long bursts in place, without shedding a press or advancing time.
 const LOCAL_PENDING_COMMAND_LIMIT = 1024;
-const LOCAL_STALE_COMMAND_TYPES = new Set(['camera', 'viewport', 'timeEffects']);
-const LOCAL_STALE_DOM_TYPES = new Set(['mousemove', 'pointermove', 'gamepadFrame', 'touchFrame', 'cursorProjection']);
-// Input never ends the run. Past the limit the queue folds continuous state to its newest row per
-// kind (axes, aim, held pad/touch samples, camera, viewport, time effects: the newest row is the
-// whole truth), keeps every discrete edge in order, and only if edges alone still overflow drops
-// the oldest hand edges, counted in shedCommandCount. Correctness envelopes (rpc, bus, settings,
-// spawn...) are never dropped, so the limit is soft for them.
-// Only bare dom edges are droppable ('input' envelopes carry folded writes: targets, blocks), and the
-// newest edge of every control is kept so a dropped keyup can never leave a key held.
-const LOCAL_DROPPABLE_DOM_EDGES = new Set(['keydown', 'keyup', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'click']);
-function localEdgeControl(env) {
-  const d = env?.t === 'dom' ? env.p?.d : null;
-  if (!d || !LOCAL_DROPPABLE_DOM_EDGES.has(d.type)) return null;
-  const kind = d.type.startsWith('key') ? 'key' : d.type.startsWith('mouse') || d.type.startsWith('pointer') ? 'btn' : 'click';
-  return `${kind}:${d.code ?? d.key ?? d.button ?? ''}`;
-}
-function localContinuousKey(env) {
-  if (!env || typeof env.t !== 'string') return null;
-  if (LOCAL_STALE_COMMAND_TYPES.has(env.t)) return env.t;
-  if (env.t !== 'dom') return null;
-  const d = env.p?.d;
-  return d && d.edge !== true && LOCAL_STALE_DOM_TYPES.has(d.type) ? `dom:${d.type}` : null;
-}
-function foldPendingCommands(commands, limit) {
-  const newest = new Map();
-  for (let i = 0; i < commands.length; i++) {
-    const key = localContinuousKey(commands[i]);
-    if (key !== null) newest.set(key, i);
-  }
-  let folded = commands;
-  if (newest.size) {
-    folded = commands.filter((env, i) => {
-      const key = localContinuousKey(env);
-      return key === null || newest.get(key) === i;
-    });
-  }
-  let excess = folded.length - limit;
-  if (excess > 0) {
-    const lastEdge = new Map();
-    for (let i = 0; i < folded.length; i++) {
-      const control = localEdgeControl(folded[i]);
-      if (control !== null) lastEdge.set(control, i);
-    }
-    const kept = [];
-    for (let i = 0; i < folded.length; i++) {
-      const control = excess > 0 ? localEdgeControl(folded[i]) : null;
-      if (control !== null && lastEdge.get(control) !== i) { excess--; continue; }
-      kept.push(folded[i]);
-    }
-    folded = kept;
-  }
-  return folded;
-}
 
 function advanceInputContext(generation) {
   if (!Number.isSafeInteger(generation) || generation <= localClock.lifecycleGeneration) return;
   // The candidate uses a fixed renderer lifecycle. Keep the picture route
   // isolated until the owner can bind the next lifecycle or hand back.
   retireStagedCombatPicture('lifecycle-changed');
-  const pending = localClock.pendingCommands;
-  const remaining = pending.filter((env) => env?.t !== 'dom' && env?.t !== 'input' && env?.t !== 'camera');
-  localClock.rejectedContextInputs = (localClock.rejectedContextInputs || 0) + pending.length - remaining.length;
-  localClock.pendingCommands = remaining;
+  localClock.rejectedContextInputs = (localClock.rejectedContextInputs || 0)
+    + localClock.pendingCommands.discardFlightInput();
   localClock.lifecycleGeneration = generation;
   releaseFlightControls('input-context-changed', generation);
   postFlightActionReceipts();
@@ -884,7 +826,7 @@ const localClock = {
   pendingCommandSequence: 0,
   // Highest main-lane command batch that completed successfully.
   appliedCommandSequence: 0,
-  pendingCommands: [],
+  pendingCommands: createInputRing(),
   trimmedJournalEnd: 0,
   lastHeartbeatAtMs: 0,
   // Latest production time stamped by the main thread, in epoch milliseconds.
@@ -899,8 +841,6 @@ const localClock = {
   heartbeatSilenceMs: 0,
   shedEventCount: 0,
   shedInputPublishCount: 0,
-  shedCommandCount: 0,
-  inputOverflowing: false,
   sabArena: null,
   backpressured: false,
   backpressureEpisodes: 0,
@@ -1178,7 +1118,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   const startCount = localClock.stepCount;
   localClock.shedStepCount += shedSteps;
 
-  const commands = localClock.pendingCommands.splice(0);
+  const commands = localClock.pendingCommands.drain();
   const commandSequence = localClock.pendingCommandSequence;
   localClock.pendingCommandSequence = 0;
   const needsReply = force || steps > 0 || commands.length > 0 || continueAdmissionReady != null;
@@ -1298,7 +1238,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     appliedCommandSequence: localClock.appliedCommandSequence,
     shedEvents: localClock.shedEventCount || 0,
     shedInputPublishes: localClock.shedInputPublishCount || 0,
-    shedCommands: localClock.shedCommandCount || 0,
+    shedCommands: localClock.pendingCommands.folded,
     rejectedContextInputs: localClock.rejectedContextInputs || 0,
     heartbeatSilences: localClock.heartbeatSilences || 0,
     heartbeatSilenceMs: Math.round(localClock.heartbeatSilenceMs || 0),
@@ -1552,18 +1492,6 @@ async function handleLocalClockControl(msg) {
   if (localClock.active) scheduleLocalClock();
 }
 
-// The ACK half of a clockAck/clockCommand touches lane bookkeeping only — it
-// never mutates the sim host, so it does not need the serial directive chain's
-// FIFO protection. Applying it the moment the message arrives keeps the
-// publish pipeline moving while a heavy tick batch owns the chain; the
-// chained handler re-checks the sequence idempotently.
-
-
-
-
-
-
-
 function applyWorkerTimeEffects(msg) {
   const now = localNowMs();
   expireWorkerTimeHolds(now);
@@ -1589,19 +1517,8 @@ async function handleLocalClockCommand(msg) {
   if (Number.isSafeInteger(msg.commandSequence)) {
     localClock.pendingCommandSequence = Math.max(localClock.pendingCommandSequence, msg.commandSequence);
   }
-  if (Array.isArray(msg.commands) && msg.commands.length) {
+  if (Array.isArray(msg.commands)) {
     for (const env of msg.commands) localClock.pendingCommands.push(env);
-    if (localClock.pendingCommands.length > LOCAL_PENDING_COMMAND_LIMIT) {
-      const before = localClock.pendingCommands.length;
-      localClock.pendingCommands = foldPendingCommands(localClock.pendingCommands, LOCAL_PENDING_COMMAND_LIMIT);
-      localClock.shedCommandCount = (localClock.shedCommandCount || 0) + (before - localClock.pendingCommands.length);
-      if (!localClock.inputOverflowing) {
-        localClock.inputOverflowing = true;
-        console.warn(`[sim worker] input outran the clock: folded ${before} queued commands to ${localClock.pendingCommands.length}`);
-      }
-    } else if (localClock.inputOverflowing && localClock.pendingCommands.length <= LOCAL_PENDING_COMMAND_LIMIT >> 1) {
-      localClock.inputOverflowing = false;
-    }
   }
   // Almost-frozen time (telekinesis): a fire or cancel edge must be read by the sim this frame,
   // not after a ~555 ms tick interval. Close the elapsed interval at the eased rate, raise the
@@ -1628,7 +1545,7 @@ async function handleLocalClockCommand(msg) {
   // or inactive clocks still flush immediately so menus, load/boot RPCs, and
   // lifecycle transitions cannot wait on a timer that is intentionally off.
   if (!localClock.active || localClock.scale <= 0 || continueAdmissionHeld() || explicitSteps > 0
-      || msg.continueAdmissionReady != null) {
+      || localClock.pendingCommands.length >= LOCAL_PENDING_COMMAND_LIMIT || msg.continueAdmissionReady != null) {
     await runLocalClockTick(true, explicitSteps, true, msg.continueAdmissionReady);
   }
   scheduleLocalClock();

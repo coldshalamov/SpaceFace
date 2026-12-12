@@ -60,7 +60,8 @@ import {
 } from '../runtime/simWorkerChannel.js';
 import { getLatestSnapshotFence } from '../render/snapshotFence.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
-import { sampleGamepadFrame } from '../systems/gamepad.js';
+import { laneFrameChanged, sampleGamepadFrame } from '../systems/gamepad.js';
+import { foldPointerSample } from './inputRing.js';
 import { createPointerRay, pointerSensitivity } from './pointerRay.js';
 import { getPromptDevice, getGamepadCaptureHandler } from '../ui/bindings.js';
 import { applySharedPlayerStoreCapability, isSharedPlayerStoreKey } from '../save/sharedPlayerStore.js';
@@ -1938,7 +1939,10 @@ export function createSimLaneRuntime({
     if (laneClosed || !d) return null;
     const pointer = d.kind === 'domEvent' ? d.d : null;
     if (pointer?.type === 'blur' || pointer?.type === 'tetherPointerLeave') tetherPointerOnCanvas = false;
-    if (pointer?.type === 'blur') cursorScreen.has = false;
+    if (pointer?.type === 'blur') {
+      cursorScreen.has = false;
+      rightPress.x = rightPress.y = null;
+    }
     if (combatDrawEnabled && d.kind === 'busEmit' && d.emit === 'game:load') {
       const admission = helpers?.reserveWorkerContinueTransition?.();
       if (Number.isSafeInteger(admission)) {
@@ -1978,21 +1982,18 @@ export function createSimLaneRuntime({
       return rpcPromise;
     }
     if (d.kind === 'domEvent') {
-      // NO-FREEZE step 4: input is state, not a queue. Pointer motion is latest-wins (movement
-      // deltas summed) and rides the next presented frame's one batch; a key auto-repeat joins
-      // that batch too. Neither mints a transport post, a raycast or a camera envelope by itself.
-      const type = d.d?.type;
-      if (type === 'mousemove' || type === 'pointermove') {
-        coalescePointerMove(d);
-        scheduleDomEventFlush(true);
+      if (pointer?.type === 'mousemove' || pointer?.type === 'pointermove') {
+        pendingPointerMove = foldPointerSample(pendingPointerMove, pointer);
+        coalescedPointerEvents++;
         return true;
       }
-      // Any other DOM event is an ordered edge: the pending pointer state lands first.
-      flushPendingPointerMoves();
-      if (d.d?.repeat === true) {
-        const repeatQueued = pushLaneCommand(envelopeRing, d);
-        scheduleDomEventFlush(true);
-        return repeatQueued;
+      // An edge takes the pointer position sampled before it. A held frame
+      // shares the next presentation batch without a competing flush timer.
+      flushPendingPointerMove();
+      if (pointer?.repeat || pointer?.type === 'resize'
+          || (pointer?.type === 'touchFrame' && !pointer.edge && pointer.frame?.active
+              && !pointer.frame.fireReleased && !pointer.frame.cancelledRoles?.length)) {
+        return pushLaneCommand(envelopeRing, d);
       }
     }
     const queued = pushLaneCommand(envelopeRing, d);
@@ -2003,10 +2004,7 @@ export function createSimLaneRuntime({
       const frame = domSurface?.releaseHeldControls?.();
       if (frame) pushLaneCommand(envelopeRing, { kind: 'domEvent', d: { type: 'touchFrame', frame } });
     }
-    // Continuous motion coalesces. Edge actions flush the whole FIFO now,
-    // with cursor projection skipped for RPC-only batches.
-    if (d.kind === 'domEvent' && DOM_COALESCED_TYPES.has(d.d?.type)) scheduleDomEventFlush();
-    else flushDirectives({ projectCursor: d.kind === 'domEvent' });
+    flushDirectives({ projectCursor: d.kind === 'domEvent' });
     if (queued != null && pointer?.tetherPreview?.submittedPicture === true) {
       registry?.get?.('masslineHud')?.acknowledgeLinePress?.(pointer);
     }
@@ -2700,22 +2698,9 @@ export function createSimLaneRuntime({
   const FREEZE_GAP_MS = 350;
   const FREEZE_SAMPLE_MS = 250;
   const FREEZE_EPISODE_LIMIT = 24;
-  // DOM events each used to ship their own clockCommand post — and each post
-  // pays a gamepad sample, cursor raycast, camera payload, and postMessage.
-  // OS key repeats run ~30 Hz per held key, so holding thrust + turn + pointer
-  // motion saturated the main thread and starved reply application. Batches
-  // now coalesce onto a short window: the first event still posts immediately
-  // (edge latency preserved) and the trailing burst ships once per window.
-  const DOM_EVENT_FLUSH_MIN_MS = 8;
-  // Worker-local: held/pointer state ships with the presented frame; without frames, at this cadence.
-  const DOM_STATE_FALLBACK_MS = 50;
-  const DOM_COALESCED_TYPES = new Set(['mousemove', 'pointermove', 'resize', 'touchFrame']);
-  // Held-key repeats only matter to the worker as a kbm-liveness stamp (a quiet
-  // pad must not steal the helm mid-hold). One repeat per heartbeat window keeps
-  // the stamp fresh without paying full transport cost at OS repeat rate.
+  // After a blur the held movement keys can re-arm from OS repeats. Only
+  // sample their activity heartbeat while the key stays down.
   const DOM_REPEAT_HEARTBEAT_MS = 150;
-  let domEventFlushTimer = null;
-  let lastDomEventFlushAtMs = -Infinity;
   const freezeEpisodes = [];
   const replyLagEpisodes = [];
   let coveredHoldSamples = 0;
@@ -2815,11 +2800,13 @@ export function createSimLaneRuntime({
     // ticks; unchanged rAF samples are not a heartbeat or a new command.
     const frame = sampleGamepadFrame(!!getGamepadCaptureHandler() || state.ui?.cargoPanelOpen === true);
     const promptDevice = getPromptDevice();
-    if (lastGamepadGeneration === lifecycleGeneration && lastGamepadPrompt === promptDevice
-        && sameGamepadFrame(lastGamepadFrame, frame)) return;
-    // A sample whose buttons changed is a press: the worker builds the read-model detail for it at
-    // once (wholeSimBrowserWorker localCommandsNeedDetail), as it does for a key press.
-    const edge = gamepadButtonsChanged(lastGamepadGeneration === lifecycleGeneration ? lastGamepadFrame : null, frame);
+    const prior = lastGamepadGeneration === lifecycleGeneration ? lastGamepadFrame : null;
+    const deadzone = state.settings?.controls?.gamepad?.deadzone;
+    const dz = Number.isFinite(deadzone) ? deadzone : undefined;
+    // Use the reducer's own threshold, including analog triggers that do
+    // not set the browser's pressed bit and controller changes in one slot.
+    const edge = laneFrameChanged(prior, frame, dz);
+    if (!edge && lastGamepadPrompt === promptDevice && sameGamepadFrame(prior, frame, dz)) return;
     pushLaneCommand(envelopeRing, {
       kind: 'domEvent',
       d: {
@@ -2827,7 +2814,7 @@ export function createSimLaneRuntime({
         frame,
         promptDevice,
         tetherAttachment: captureDisplayedLineIdentity(state),
-        ...(edge ? { edge: true } : null),
+        edge,
       },
     });
     commands.push(...envelopeRing.drain());
@@ -2835,25 +2822,7 @@ export function createSimLaneRuntime({
     lastGamepadGeneration = lifecycleGeneration;
   }
 
-  function gamepadButtonsChanged(a, b) {
-    if (!a || !b || a.pads.length !== b.pads.length) return true;
-    for (let i = 0; i < a.pads.length; i++) {
-      const left = a.pads[i], right = b.pads[i];
-      if (!left || !right) { if (left !== right) return true; continue; }
-      if (left.connected !== right.connected || left.buttons.length !== right.buttons.length) return true;
-      for (let j = 0; j < left.buttons.length; j++) {
-        if (left.buttons[j].pressed !== right.buttons[j].pressed) return true;
-      }
-    }
-    return false;
-  }
-
-  const PAD_COMPARE_DEADZONE = 0.12;
-  function padAxisQuantized(v) {
-    const x = Number(v) || 0;
-    return Math.abs(x) < PAD_COMPARE_DEADZONE ? 0 : Math.round(x * 256) / 256;
-  }
-  function sameGamepadFrame(a, b) {
+  function sameGamepadFrame(a, b, deadzone = 0.12) {
     if (!a || a.captureMode !== b.captureMode || a.pads.length !== b.pads.length) return false;
     for (let i = 0; i < a.pads.length; i++) {
       const left = a.pads[i], right = b.pads[i];
@@ -2861,10 +2830,14 @@ export function createSimLaneRuntime({
       if (left.id !== right.id || left.index !== right.index || left.mapping !== right.mapping
           || left.connected !== right.connected || left.axes.length !== right.axes.length
           || left.buttons.length !== right.buttons.length) return false;
-      // Axis noise inside the stick deadzone is not a change (lane audit C2): a drifting or
-      // phantom pad would otherwise post a command every frame.
-      for (let j = 0; j < left.axes.length; j++) {
-        if (padAxisQuantized(left.axes[j]) !== padAxisQuantized(right.axes[j])) return false;
+      // A diagonal crosses a radial deadzone before either axis crosses it.
+      for (let j = 0; j < left.axes.length; j += 2) {
+        const lx = left.axes[j], ly = left.axes[j + 1] || 0;
+        const rx = right.axes[j], ry = right.axes[j + 1] || 0;
+        const ll = lx * lx + ly * ly > deadzone * deadzone;
+        const rl = rx * rx + ry * ry > deadzone * deadzone;
+        if (ll !== rl || (ll && (Math.round(lx * 256) !== Math.round(rx * 256)
+            || Math.round(ly * 256) !== Math.round(ry * 256)))) return false;
       }
       for (let j = 0; j < left.buttons.length; j++) {
         if (left.buttons[j].pressed !== right.buttons[j].pressed
@@ -3058,23 +3031,14 @@ export function createSimLaneRuntime({
   
   function flushDirectives({ projectCursor = false, frame = false } = {}) {
     if (laneClosed || !ready) return;
+    if (frame || pendingSteps > 0) flushPendingPointerMove();
     if (frame) {
-      lastFrameFlushAtMs = nowMs();
-      flushPendingPointerMoves();
       // A frame's samples survive an in-flight command: the next flush that can post takes them.
       frameSamplePending = true;
     }
     if (projectCursor) cursorProjectionPending = true;
-    // A timer tick can publish just before a main command reaches the worker's
-    // serialized chain. Its reply has commandSequence 0 (or an older command
-    // sequence) but still needs an ACK; withholding that ACK while the command
-    // is in flight deadlocks the worker's coalesced reply and leaves every later
-    // RPC buffered. ACKs are safe to send alone; commands remain FIFO below.
-    // The advancing worker can accept ordered controls before main receives an
-    // older reply. Otherwise a render task can strand a readiness/key-release
-    // event while its simulation deadline passes. The focus hold can already have paused
-    // the main clock before its blur arrives. Flight's complete release still ships ordered
-    // with its pause snapshot, without waiting for a previous presentation acknowledgement.
+    // Flight edges and focus loss must pass a slow presentation reply.
+    // Outside flight the single in-flight batch keeps menu RPCs ordered.
     const advancingFlight = workerClockRequested && state.mode === 'flight' && state.timeScale > 0;
     const releasingFlight = blurReleasePending && state.mode === 'flight';
     if (workerClockCommandInFlight && !advancingFlight && !releasingFlight) {
@@ -3161,64 +3125,15 @@ export function createSimLaneRuntime({
     channel.post(msg);
   }
 
-  // Latest-wins pointer state (step 4). One row per pointer event type survives to the batch.
-  const pendingPointerMoves = new Map();
-  let pendingPointerSinceMs = -1;
-  function coalescePointerMove(desc) {
-    const type = desc.d.type;
-    const prior = pendingPointerMoves.get(type);
-    if (prior) {
-      const next = { ...desc, d: { ...desc.d } };
-      next.d.movementX = (Number(prior.d.movementX) || 0) + (Number(desc.d.movementX) || 0);
-      next.d.movementY = (Number(prior.d.movementY) || 0) + (Number(desc.d.movementY) || 0);
-      pendingPointerMoves.set(type, next);
-    } else {
-      pendingPointerMoves.set(type, desc);
-      if (pendingPointerSinceMs < 0) pendingPointerSinceMs = nowMs();
-    }
-    coalescedPointerEvents++;
-  }
-  function flushPendingPointerMoves() {
-    if (!pendingPointerMoves.size) return;
-    for (const desc of pendingPointerMoves.values()) pushLaneCommand(envelopeRing, desc);
-    pendingPointerMoves.clear();
-    pendingPointerSinceMs = -1;
-  }
+  let pendingPointerMove = null;
   let coalescedPointerEvents = 0;
   let frameSamplePending = false;
-  let lastFrameFlushAtMs = -Infinity;
-
-  function scheduleDomEventFlush(heldState = false) {
-    if (laneClosed || !ready) return;
-    if (heldState) {
-      // The presented frame flushes held state. This timer is only the fallback for a page that
-      // is not presenting (menus with no rAF): it never fires a second batch inside a frame.
-      if (domEventFlushTimer !== null) return;
-      domEventFlushTimer = setTimeout(() => {
-        domEventFlushTimer = null;
-        if (laneClosed) return;
-        if (nowMs() - lastFrameFlushAtMs < DOM_STATE_FALLBACK_MS) return;
-        flushPendingPointerMoves();
-        lastDomEventFlushAtMs = nowMs();
-        flushDirectives({ projectCursor: true });
-      }, DOM_STATE_FALLBACK_MS);
-      return;
-    }
-    const now = nowMs();
-    const delay = DOM_EVENT_FLUSH_MIN_MS - (now - lastDomEventFlushAtMs);
-    if (delay <= 0) {
-      lastDomEventFlushAtMs = now;
-      flushDirectives({ projectCursor: true });
-      return;
-    }
-    if (domEventFlushTimer !== null) return;
-    domEventFlushTimer = setTimeout(() => {
-      domEventFlushTimer = null;
-      if (laneClosed) return;
-      lastDomEventFlushAtMs = nowMs();
-      flushDirectives({ projectCursor: true });
-    }, delay);
+  function flushPendingPointerMove() {
+    if (!pendingPointerMove) return;
+    pushLaneCommand(envelopeRing, { kind: 'domEvent', d: pendingPointerMove });
+    pendingPointerMove = null;
   }
+
 
   // ---- DOM surface -------------------------------------------------------------------------
   function installLaneDomSurface(st) {
@@ -3236,7 +3151,8 @@ export function createSimLaneRuntime({
 
     listen(window, 'resize', () => {
       laneDomEvent({ type: 'resize' });
-      laneViewport(viewportSize().w, viewportSize().h);
+      const size = viewportSize();
+      laneViewport(size.w, size.h);
     });
     let lastKeyRepeatShipAtMs = -Infinity;
     listen(window, 'keydown', (e) => {
@@ -3259,6 +3175,9 @@ export function createSimLaneRuntime({
 
     const pointerDescriptor = (e) => flightPointerDescriptor(e, canvas, st);
     const handlePointerMove = (e) => {
+      // Browsers follow mouse pointermove with mousemove. Keep the latter
+      // for pointer lock. Captured drags and pen motion can be pointer-only.
+      if (e.type === 'pointermove' && e.pointerType === 'mouse' && !e.buttons) return;
       if (!isTouchPointer(e)) laneDomEvent(pointerDescriptor(e));
     };
     listen(window, 'mousemove', handlePointerMove, { capture: true });
@@ -3656,7 +3575,8 @@ export function createSimLaneRuntime({
         if (discardFlightInput) {
           envelopeRing.discardFlightInput();
           blurReleasePending = false;
-          pendingPointerMoves.clear();
+          pendingPointerMove = null;
+          rightPress.x = rightPress.y = null;
           cursorProjectionPending = false;
           cursorScreen.x = cursorScreen.y = null;
           cursorScreen.has = false;
@@ -3979,10 +3899,6 @@ export function createSimLaneRuntime({
     if (state.render?.combatLine === combatLine) delete state.render.combatLine;
     if (state.render?.combatBeams === combatBeams) delete state.render.combatBeams;
     try { resetFlightPictureHold(); } catch (_) { /* teardown */ }
-    if (domEventFlushTimer !== null) {
-      clearTimeout(domEventFlushTimer);
-      domEventFlushTimer = null;
-    }
     workerClockCommandFlight = null;
     workerClockLatestCommandFlight = null;
     workerClockCommandInFlight = false;

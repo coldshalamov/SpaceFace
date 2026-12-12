@@ -193,17 +193,11 @@ test('held input is state: pointer motion and key repeats mint no transport post
   laneDomEvent({ type: 'keydown', code: 'KeyW', pressed: true, repeat: true });
   assert.equal(posts.filter((m) => m.kind === 'clockCommand').length, commandsBefore,
     'pointer motion and auto-repeat never post between frames');
-  // Answer any command still in flight so the frame batch can post.
-  const inflight = posts.filter((m) => m.kind === 'clockCommand').at(-1);
-  if (inflight) {
-    receive({ kind: 'clockTick', clockSequence: 1, commandSequence: inflight.commandSequence,
-      clockDiagnostics: { appliedCommandSequence: inflight.commandSequence }, stateTick: 1, simTime: 1 / 60,
-      journalStart: 0, journalEnd: 0, pack: { count: 0, start: 0, end: 0 } });
-  }
+  // A reply is deliberately still outstanding through the next display frame.
   lane.runner.prepareWithoutAdvance();
   const batch = posts.filter((m) => m.kind === 'clockCommand').at(-1);
   const moves = batch.commands.filter((env) => env.t === 'dom' && /move$/.test(env.p?.d?.type || ''));
-  assert.equal(moves.length, 2, 'one latest row per pointer event type reaches the frame batch');
+  assert.equal(moves.length, 1, 'pointer and compatibility mouse movement use one sample');
   assert.equal(moves[0].p.d.movementX, 16, 'relative motion is summed, not lost');
   assert.equal(lane.getDiagnostics().coalescedPointerEvents, 32);
 });

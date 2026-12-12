@@ -480,6 +480,35 @@ test('pointer cancel drops a held fire and the committed thrust before the next 
   }
 });
 
+test('same-frame remapped taps survive release exactly once and focus loss cancels buffered actions', () => {
+  const dom = installFakeInputDom();
+  const host = Object.create(input);
+  const state = makeDomInputState();
+  Object.assign(state.input, { mouseNdc:{x:0,y:0}, aimWorld:{x:0,z:0}, aimAngle:0 });
+  Object.assign(state, { ui:{screenStack:[]}, tick: 1, simTime: 0 });
+  state.settings.controls.bindings = { countermeasure: ['Quote'], scoop: ['Semicolon'] };
+  const key = (code, down) => dom.windowTarget.dispatch(down ? 'keydown' : 'keyup', { code, target:null });
+  try {
+    host.init({ state, bus:createBus(), helpers:{} });
+    for (const code of ['Quote', 'Quote', 'Semicolon']) { key(code, true); key(code, false); }
+    for (let turn = 0; turn < 3; turn++) {
+      state.input.deployCountermeasure = false;
+      host.update(1 / 60, state);
+      assert.equal(state.input.deployCountermeasure, turn < 2);
+      assert.equal(state.input.actions.toggleSkimCollector, turn === 0);
+      host.commitFlightActions(state.tick++);
+    }
+    assert.deepEqual(host.takeFlightActionReceipts().map(r => r.action), ['countermeasure', 'countermeasure', 'scoop']);
+    state.input.blocked = true;
+    applyFlightKeyEvent(host, { code:'Digit2', pressed:true });
+    assert.equal(host._edgeBuffer.size(), 1);
+    dom.windowTarget.dispatch('blur');
+    state.input.blocked = false;
+    host.update(1 / 60, state);
+    assert.equal(state.input.actions.deployRepulsor, false);
+  } finally { host.destroy(); dom.restore(); }
+});
+
 test('a hold-to-toggle verb held through a dock does not re-latch on the way back', () => {
   const dom = installFakeInputDom();
   const host = Object.create(input);
