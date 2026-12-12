@@ -17,6 +17,12 @@ export const ROCK_SURFACE_TEXTURE_REPEAT = 1.65;
  * the shared baseColor map); `roughness`, `aoIntensity`, and `normalScale` retune how each
  * variant answers the shared packed ORM + normal maps — ferric warmth, dusty matte, fresh
  * fracture sheen — without cloning textures or touching the pool or the mesh.
+ *
+ * The intact table stays at five: it is coupled to the five displacement geometries and the
+ * five instance-pool variant buckets. A mined/broken chunk keeps its hash-picked geometry
+ * variant and instead takes the surface-only sixth spec below (SHIFT-33), so a fresh mineral
+ * face reads lighter and smoother than every untouched variant while reusing the same shared
+ * maps and material roles.
  */
 export const ROCK_SURFACE_VARIANTS = Object.freeze([
   Object.freeze({ tint: [0.88, 0.89, 0.91], roughness: 0.96, aoIntensity: 0.95, normalScale: 1.30 }),
@@ -29,6 +35,32 @@ export const ROCK_SURFACE_VARIANTS = Object.freeze([
 export function rockSurfaceVariantSpec(variantIdx) {
   const idx = Math.abs(Math.trunc(Number(variantIdx) || 0)) % ROCK_SURFACE_VARIANTS.length;
   return ROCK_SURFACE_VARIANTS[idx];
+}
+
+/**
+ * Sixth, surface-only spec for a fresh broken face: a lighter mineral tint than any intact
+ * variant (near-white cut stone), lower roughness and AO so the exposed face catches the key
+ * light instead of reading as weathered regolith, and a crisper normal response on the cut.
+ * Same tint/roughness/aoIntensity/normalScale roles as the intact specs — no new material role.
+ */
+export const ROCK_SURFACE_FRESH_BROKEN_SPEC = Object.freeze({
+  name: 'fresh-broken',
+  tint: Object.freeze([0.99, 0.98, 0.95]),
+  roughness: 0.82,
+  aoIntensity: 0.78,
+  normalScale: 1.48,
+});
+
+/**
+ * Surface spec an asteroid entity wears. Chunk/broken rocks are stamped `data.isChunk: true`
+ * by their producers (mining splits in systems/mining.js, rupture fragments in
+ * systems/environmentMaterials.js); those entities take the fresh-broken spec. Every other
+ * rock keeps its hash-picked intact variant spec unchanged.
+ */
+export function rockSurfaceSpecForEntity(entity, variantIdx) {
+  return entity && entity.data && entity.data.isChunk
+    ? ROCK_SURFACE_FRESH_BROKEN_SPEC
+    : rockSurfaceVariantSpec(variantIdx);
 }
 
 const TEXTURE_ROLES = Object.freeze({

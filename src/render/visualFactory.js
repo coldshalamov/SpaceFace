@@ -48,7 +48,7 @@ import { buildRuudVisual } from './characters/ruudModel.js';
 import { modelTruthMountFractions } from '../data/modelTruth.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
-import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
+import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_FRESH_BROKEN_SPEC, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
 import { getReadyRockFamilies, rockFamilyFor, ROCK_FAMILY_TINT_MIX, ROCK_FAMILY_EMISSIVE_LIFT } from './rockFamilyLibrary.js';
 import { installTriplanarRock, ROCK_TRIPLANAR_FLAT } from './rockTriplanar.js';
 import { getReadyVolatileSurface, preloadVolatileSurface } from './volatileSurfaceLibrary.js';
@@ -2881,7 +2881,7 @@ function resolveCommonRockTriplanar(tint, substance, envMaterial) {
   return (s && SPECIALIZED_SUBSTANCE_TRIPLANAR[s]) || null;
 }
 
-function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMaterial = null, ownedSurface = null) {
+function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMaterial = null, ownedSurface = null, freshBroken = false) {
   const tpFamily = typeId === 'ast_common_rock'
     ? resolveCommonRockTriplanar(tint, substance, envMaterial)
     : (AST_VARIANT_TRIPLANAR[def.variant] || null);
@@ -2891,9 +2891,13 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
     : null;
   const bare = wantsCommonSurface && !commonSurfaceReady;
   // PIC-02: each displacement variant answers the shared maps with its own tint/ORM response so
-  // the five pooled chunks are not one texture painted five times.
-  const variantSpec = commonSurfaceReady ? rockSurfaceVariantSpec(variantIdx) : null;
-  const variantKey = variantSpec ? `:v${ROCK_SURFACE_VARIANTS.indexOf(variantSpec)}` : '';
+  // the five pooled chunks are not one texture painted five times. SHIFT-33: a fresh broken
+  // chunk (data.isChunk) keeps its geometry variant but answers with the lighter
+  // fresh-broken spec instead, so its mined face differs from untouched rock.
+  const variantSpec = commonSurfaceReady
+    ? (freshBroken ? ROCK_SURFACE_FRESH_BROKEN_SPEC : rockSurfaceVariantSpec(variantIdx))
+    : null;
+  const variantKey = variantSpec ? (freshBroken ? ':fresh-broken' : `:v${ROCK_SURFACE_VARIANTS.indexOf(variantSpec)}`) : '';
   const family = (typeId === 'ast_common_rock' || tpFamily) ? null : rockFamilyFor(def.variant);
   const tpKey = tpFamily ? `:tp:${tpFamily}` : '';
   const key = `astmat:${typeId}:${tint || 'def'}${variantKey}${bare ? ':bare' : ''}${family ? ':fam' : ''}${tpKey}`;
@@ -2935,7 +2939,7 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
     if (bare) {
       material.userData = {
         ...(material.userData || {}),
-        spacefaceBareRock: { typeId, tint: tint == null ? null : tint, variant: variantIdx | 0 },
+        spacefaceBareRock: { typeId, tint: tint == null ? null : tint, variant: variantIdx | 0, freshBroken: !!freshBroken },
       };
     }
     // ROCK-03: the triplanar install goes on BEFORE getMaterial chains installIllustratedSurface,
@@ -2980,7 +2984,7 @@ export function upgradeBareRockMaterials(root) {
     if (!tag) return;
     const typeId = canonicalAstTypeId(tag.typeId);
     const def = AST_TYPE[typeId] || AST_TYPE.ast_common_rock;
-    const next = astMaterial(typeId, def, tag.tint == null ? undefined : tag.tint, tag.variant);
+    const next = astMaterial(typeId, def, tag.tint == null ? undefined : tag.tint, tag.variant, null, null, null, tag.freshBroken === true);
     if (next && next !== node.material) {
       node.material = next;
       count += 1;
@@ -3100,7 +3104,11 @@ function buildAsteroid(e, ownedRockSurface) {
   const tint = e.data && e.data.tint; // optional sector tint override
   const substance = e.data && e.data.substance;
   const envMaterial = e.data && e.data.material;
-  const variantIdx = hashId(e.id) % 5; // 5 displacement variants per type
+  const variantIdx = hashId(e.id) % 5; // 5 displacement variants per type, intact and chunk alike
+  // SHIFT-33: chunk/broken rocks carry data.isChunk (stamped by the mining split in
+  // systems/mining.js and rupture fragments in systems/environmentMaterials.js). They keep
+  // the hash-picked geometry variant above but wear the fresh-broken surface spec.
+  const isChunk = !!(e.data && e.data.isChunk);
   // Optic lattice cells are tinted asteroids — they ride this same constructor but wear a
   // dedicated skin (opticCellPresentation.js): matte rock / forged iron reflector / clear prism.
   const opticKind = opticCellKindOf(e);
@@ -3108,7 +3116,7 @@ function buildAsteroid(e, ownedRockSurface) {
   const mesh = new THREE.Mesh(geo,
     opticKind
       ? opticCellBodyMaterial(opticKind, variantIdx)
-      : astMaterial(typeId, def, tint, variantIdx, substance, envMaterial, ownedRockSurface));
+      : astMaterial(typeId, def, tint, variantIdx, substance, envMaterial, ownedRockSurface, isChunk));
   mesh.scale.setScalar(R);
   // GR-2: large asteroids are shadow receivers (and casters).
   mesh.castShadow = true;
@@ -3120,9 +3128,15 @@ function buildAsteroid(e, ownedRockSurface) {
   mesh.userData.animated = true;
   g.userData.animated = true;
   g.userData.asteroidInstanceBody = mesh;
-  if (typeId === 'ast_common_rock' && !resolveCommonRockTriplanar(tint, substance, envMaterial)) {
+  if (typeId === 'ast_common_rock' && !resolveCommonRockTriplanar(tint, substance, envMaterial) && !isChunk) {
     mesh.userData.asteroidInstanceTypeId = 'ast_common_rock';
     mesh.userData.asteroidInstanceVariant = variantIdx;
+  }
+  if (isChunk) {
+    // No variant-bucket tag: the five pooled buckets each hold one material, so a
+    // fresh-broken material must not claim one. Untagged, the instance pool keys this leaf
+    // by its geometry+material pair instead (instanceLayer adoptPoolLeaf keyed path).
+    mesh.userData.freshBrokenRock = true;
   }
   // Glossy faceted crystal clusters & exotic mineral blades erupting from rough dark host stone.
   if (!opticKind && (def.variant === 'crystal' || def.variant === 'exotic')) {
