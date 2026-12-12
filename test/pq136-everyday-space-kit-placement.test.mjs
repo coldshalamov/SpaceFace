@@ -20,8 +20,10 @@ import {
   EVERYDAY_SPACE_KIT_PROMOTED_RELEASE_URL_BY_ID,
   EVERYDAY_SPACE_KIT_UNUSED_IDS,
   EVERYDAY_SPACE_KIT_UNUSED_MODELS,
+  HABITATION_KIT_MODEL_BY_ID,
   everydaySpaceKitFileForPlaceId,
   isEverydaySpaceKitPlaceId,
+  isHabitationKitPlaceId,
 } from '../src/data/everydaySpaceKitDressing.js';
 import {
   LANTERN_WARD_ANCHOR,
@@ -209,7 +211,11 @@ test('a handful of seeds yields distinct kit models, including the extended set'
         ? EVERYDAY_SPACE_KIT_MAX_CORE_PER_SECTOR
         : EVERYDAY_SPACE_KIT_MAX_PER_SECTOR;
       assert.ok(placed.length >= 1, `${sectorId} seed ${seed} placed no kit props`);
-      assert.ok(placed.length <= cap, `${sectorId} seed ${seed} exceeded sector bound`);
+      // fh2-u-habitation-kit: authored habitation clusters (switchyard crew
+      // shack, bastion, inhabited wrecks) sit on top of the picker bound;
+      // the random-picker rows themselves stay within it.
+      const pickerRows = placed.filter((row) => !isHabitationKitPlaceId(row.placeId));
+      assert.ok(pickerRows.length <= cap, `${sectorId} seed ${seed} exceeded sector bound`);
       if (sectorId === LANTERN_WARD_SECTOR) {
         assert.ok(lanternAnchor, 'Lantern Ward must have its authored anchor');
         assert.deepEqual(lanternWard, LANTERN_WARD_KIT_DRESSING.map((row) => ({
@@ -257,6 +263,14 @@ test('a handful of seeds yields distinct kit models, including the extended set'
         continue;
       }
       for (const row of placed) {
+        if (isHabitationKitPlaceId(row.placeId)) {
+          // fh2-u-habitation-kit: authored clusters are procedural and sit
+          // outside the 46-model GLB pool; their placement is proven in
+          // test/u-habitation-kit.test.mjs. Just pin the model contract here.
+          assert.equal(row.file, null, `${row.placeId} must stay procedural (no GLB)`);
+          assert.equal(row.radius, HABITATION_KIT_MODEL_BY_ID[row.placeId].radius);
+          continue;
+        }
         assert.ok(isEverydaySpaceKitPlaceId(row.placeId));
         assert.equal(row.file, EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID[row.placeId],
           `mutation: routing row missing for ${row.placeId}`);

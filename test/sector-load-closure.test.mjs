@@ -119,7 +119,7 @@ test('the gate wing and station patrol hull (ship_wasp) and every traffic hull l
 // over 64 seeds in every sector (never the manifest's own pool lists) and fails if a body the seed
 // can choose is missing from that sector's level stack: it would decode at the glass.
 // ---------------------------------------------------------------------------------------------
-import { everydaySpaceKitDressingForSector, kitPaletteClassOfSector, EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID } from '../src/data/everydaySpaceKitDressing.js';
+import { everydaySpaceKitDressingForSector, kitPaletteClassOfSector, EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID, isHabitationKitPlaceId } from '../src/data/everydaySpaceKitDressing.js';
 import { wreckAftermathDressingForSector, WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../src/data/wreckAftermathDressing.js';
 
 function seededRng(seed) {
@@ -167,6 +167,9 @@ test('every kit and wreck body any seed can place in a sector is in that sector\
       ];
       for (const row of rows) {
         placed += 1;
+        // fh2-u-habitation-kit: place_hab_* bodies are procedural (partsLibrary
+        // builds them); there is no GLB for the load stack to name.
+        if (isHabitationKitPlaceId(row.placeId)) continue;
         const ref = EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID[row.placeId] || WRECK_AFTERMATH_PLACE_FILE_BY_ID[row.placeId]
           || `places/${row.placeId}.glb`; // an authored-only body names its own file
         if (!ref || !files.has(String(ref).toLowerCase())) missing.push(`${sector.id}:${row.placeId}`);

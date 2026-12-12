@@ -115,8 +115,8 @@ export const STILLS = [
   { id: 'tethys-switchyard-derailed', place: 'sector_tethys_junction', tick: 600, stage: 'tethys-switchyard-derailed', look: { pilotAt: { x: 12908, z: 8942 } }, covers: 'Tethys Switchyard derail: one freight car tilted off the main loop rail with spilled cargo crates drifting beside it' },
   // fh2-u-habitation-kit: lived-in clusters — the switchyard crew shack between
   // the loops (same yard stage) and the Den wreck settlement in Pallas.
-  { id: 'habitation-switchyard', place: 'sector_tethys_junction', tick: 600, look: { follow: 'scene:SF_Habitation_bunk_row', pilotAt: { x: 12908, z: 8947 } }, covers: 'Switchyard crew shack habitation cluster between the rail loops at play zoom: bunk row, lit window strip, hatch door, heater grille, lamp mast, notice board, drying line and cargo cage (fh2-u-habitation-kit)' },
-  { id: 'habitation-den', place: 'sector_pallas_drift', tick: 600, look: { follow: 'scene:SF_Habitation_bunk_row', pilotAt: { poiId: 'poi_den_arch_a' } }, covers: 'Pallas Den inhabited wreck habitation cluster at the Archipelago Hulk: bunk row, drying line, hammock net, hatch door, cargo cage and heater grille (fh2-u-habitation-kit)' },
+  { id: 'habitation-switchyard', place: 'sector_tethys_junction', tick: 600, stage: 'tethys-switchyard', look: { pilotAt: { x: 12908, z: 8942 } }, covers: 'Switchyard crew shack habitation cluster between the rail loops: bunk row, lit window strip, hatch door, heater grille, lamp mast, notice board, drying line and cargo cage standing lived-in beside the freight loops (fh2-u-habitation-kit)' },
+  { id: 'habitation-den', place: 'sector_pallas_drift', tick: 600, look: { pilotAt: { poiId: 'poi_den_arch_a', dx: 90, dz: 60 } }, covers: 'Pallas Den inhabited wreck habitation cluster at the Archipelago Hulk: bunk row, drying line, hammock net, hatch door, cargo cage and heater grille (fh2-u-habitation-kit)' },
   // Sector wreck landmarks (fh2-u-sector-landmarks, look pass): the four named wreck POIs
   // draw their own procedural hero body instead of the shared dead hulk. The switchyard
   // pattern frames each one: pilot posed AT the landmark (its world place, so residency

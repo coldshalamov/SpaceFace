@@ -200,6 +200,60 @@ export const EVERYDAY_SPACE_KIT_ORIGINAL_IDS = Object.freeze(
   EVERYDAY_SPACE_KIT_ORIGINAL_MODELS.map((model) => model.id),
 );
 
+// fh2-u-habitation-kit — twelve procedural habitation/garrison parts for places
+// that are meant to be lived in or held: bunk rows, lit windows, guard posts,
+// drying lines in a wreck. Neon clockwork (gear-tick lit edges, brass and
+// gunmetal), never steam and never fantasy. These bodies are built
+// procedurally by src/render/partsLibrary.js (like the alien_growth_/machine_
+// families), so they carry NO GLB file and stay OUT of the 46-model legal
+// pool above; the authored clusters below place them at the Switchyard crew
+// shack, the Niner Bastion and two inhabited wrecks. Each part carries its
+// colliderId and collision radius, which the dressing row and the built
+// visual both stamp.
+function habitationPart(id, family, anchor, label, radius) {
+  return Object.freeze({
+    id,
+    stem: id.replace(/^place_/, ''),
+    family,
+    anchor,
+    label,
+    live: true,
+    procedural: true,
+    radius,
+    colliderId: `habitation:${id.replace(/^place_hab_/, '')}`,
+  });
+}
+
+export const HABITATION_KIT_MODELS = Object.freeze([
+  habitationPart('place_hab_bunk_row', 'habitation', 'station', 'Bunk Row', 10),
+  habitationPart('place_hab_window_strip', 'habitation', 'station', 'Lit Window Strip', 9),
+  habitationPart('place_hab_gantry', 'garrison', 'station', 'Crew Gantry', 14),
+  habitationPart('place_hab_guard_post', 'garrison', 'station', 'Guard Post', 8),
+  habitationPart('place_hab_drying_line', 'habitation', 'wreck', 'Drying Line', 9),
+  habitationPart('place_hab_cargo_cage', 'garrison', 'station', 'Cargo Cage', 10),
+  habitationPart('place_hab_lamp_mast', 'civic', 'station', 'Lamp Mast', 7),
+  habitationPart('place_hab_hatch_door', 'habitation', 'wreck', 'Hatch Door', 8),
+  habitationPart('place_hab_hammock_net', 'habitation', 'wreck', 'Hammock Net', 8),
+  habitationPart('place_hab_stair_gantry', 'garrison', 'station', 'Stair Gantry', 12),
+  habitationPart('place_hab_notice_board', 'civic', 'station', 'Notice Board', 6),
+  habitationPart('place_hab_heater_grille', 'habitation', 'wreck', 'Heater Grille', 7),
+]);
+
+export const HABITATION_KIT_MODEL_BY_ID = Object.freeze(Object.fromEntries(
+  HABITATION_KIT_MODELS.map((model) => [model.id, model]),
+));
+
+export const HABITATION_KIT_IDS = Object.freeze(
+  HABITATION_KIT_MODELS.map((model) => model.id),
+);
+
+export function isHabitationKitPlaceId(placeId) {
+  return Object.prototype.hasOwnProperty.call(
+    HABITATION_KIT_MODEL_BY_ID,
+    String(placeId || ''),
+  );
+}
+
 export function isEverydaySpaceKitPlaceId(placeId) {
   return Object.prototype.hasOwnProperty.call(
     EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID,
@@ -302,6 +356,119 @@ function finitePos(value) {
     : null;
 }
 
+// fh2-u-habitation-kit authored clusters. Station-anchored clusters translate
+// from the one named live station (the overlook/den pattern); wreck clusters
+// sit at fixed offsets from the named inhabited-wreck POI. No RNG is drawn:
+// authored rows are identical on every visit and every seed.
+const HABITATION_SWITCHYARD_ANCHOR = Object.freeze({
+  stationId: 'station_tethys', x: 1050, z: 380,
+});
+// Between the switchyard's main loop (centre local 620,600, halfZ 80) and the
+// spur loop (centre 620,915, halfZ 65): the crew shack row in the yard gap.
+const HABITATION_SWITCHYARD_PROPS = Object.freeze([
+  Object.freeze({ placeId: 'place_hab_bunk_row', x: 530, z: 750, rot: 0 }),
+  Object.freeze({ placeId: 'place_hab_window_strip', x: 585, z: 742, rot: 0 }),
+  Object.freeze({ placeId: 'place_hab_hatch_door', x: 640, z: 752, rot: 0 }),
+  Object.freeze({ placeId: 'place_hab_heater_grille', x: 675, z: 758, rot: 0.4 }),
+  Object.freeze({ placeId: 'place_hab_lamp_mast', x: 715, z: 735, rot: 0 }),
+  Object.freeze({ placeId: 'place_hab_notice_board', x: 505, z: 768, rot: -0.3 }),
+  Object.freeze({ placeId: 'place_hab_drying_line', x: 700, z: 785, rot: 1.2 }),
+  Object.freeze({ placeId: 'place_hab_cargo_cage', x: 470, z: 780, rot: 0.2 }),
+]);
+
+// Niner Bastion berth: station_dione_customs authored local is the bastion
+// berthLocal in sectorVisualProfiles; the garrison ring stands off it.
+const HABITATION_NINER_ANCHOR = Object.freeze({
+  stationId: 'station_dione_customs', x: -580, z: -980,
+});
+const HABITATION_NINER_PROPS = Object.freeze([
+  Object.freeze({ placeId: 'place_hab_guard_post', x: -430, z: -860, rot: -0.4 }),
+  Object.freeze({ placeId: 'place_hab_gantry', x: -375, z: -1015, rot: 0.3 }),
+  Object.freeze({ placeId: 'place_hab_lamp_mast', x: -455, z: -755, rot: 0 }),
+  Object.freeze({ placeId: 'place_hab_cargo_cage', x: -315, z: -885, rot: 0.15 }),
+  Object.freeze({ placeId: 'place_hab_window_strip', x: -495, z: -1125, rot: 0 }),
+  Object.freeze({ placeId: 'place_hab_notice_board', x: -345, z: -755, rot: -0.2 }),
+  Object.freeze({ placeId: 'place_hab_bunk_row', x: -280, z: -1020, rot: 0.1 }),
+]);
+
+const HABITATION_WRECK_CLUSTERS = Object.freeze({
+  poi_charon_tether_wreck: Object.freeze([
+    Object.freeze({ placeId: 'place_hab_drying_line', dx: 60, dz: 30, rot: 0.7 }),
+    Object.freeze({ placeId: 'place_hab_hammock_net', dx: 95, dz: -25, rot: -0.4 }),
+    Object.freeze({ placeId: 'place_hab_hatch_door', dx: 40, dz: -70, rot: 1.1 }),
+    Object.freeze({ placeId: 'place_hab_heater_grille', dx: 120, dz: 65, rot: 0.2 }),
+    Object.freeze({ placeId: 'place_hab_lamp_mast', dx: -55, dz: 80, rot: 0 }),
+  ]),
+  poi_den_arch_a: Object.freeze([
+    Object.freeze({ placeId: 'place_hab_bunk_row', dx: 80, dz: 10, rot: 0.3 }),
+    Object.freeze({ placeId: 'place_hab_drying_line', dx: 45, dz: -75, rot: 1.0 }),
+    Object.freeze({ placeId: 'place_hab_hammock_net', dx: 130, dz: -40, rot: -0.6 }),
+    Object.freeze({ placeId: 'place_hab_hatch_door', dx: 20, dz: 85, rot: -0.9 }),
+    Object.freeze({ placeId: 'place_hab_cargo_cage', dx: 110, dz: 70, rot: 0.15 }),
+    Object.freeze({ placeId: 'place_hab_heater_grille', dx: -30, dz: -95, rot: 0.5 }),
+  ]),
+});
+
+function uniqueHabitationStation(anchors, stationId) {
+  const matches = (anchors.stations || []).filter((row) => (row?.stationId || row?.id) === stationId);
+  if (matches.length !== 1) return null;
+  return finitePos(matches[0].pos);
+}
+
+function habitationPoiPos(anchors, poiId) {
+  const rows = [...(anchors.wrecks || []), ...(anchors.pois || [])];
+  for (const row of rows) {
+    if ((row?.poiId || row?.id) !== poiId) continue;
+    const pos = finitePos(row && (row.pos || row.center));
+    if (pos) return pos;
+  }
+  return null;
+}
+
+function habitationStationRows(anchor, props, origin) {
+  const dx = origin.x - anchor.x;
+  const dz = origin.z - anchor.z;
+  return props.map((prop) => asRow(
+    HABITATION_KIT_MODEL_BY_ID[prop.placeId],
+    { x: prop.x + dx, z: prop.z + dz },
+    prop.rot, 'station', origin,
+  ));
+}
+
+/**
+ * The authored habitation rows for one sector, or [] when the sector has no
+ * habitation cluster or its named anchor is missing/ambiguous. Placement data
+ * already authored elsewhere: switchyard loops (environmentalMachinery.js /
+ * sectorAnchors.js), Niner Bastion berth (sectorVisualProfiles.js /
+ * frontierRegions/south.js), the Charon hab-pod and Pallas den hulks
+ * (sectors.js POIs).
+ */
+export function habitationKitRowsForSector(sectorId, anchors = {}) {
+  if (sectorId === 'sector_tethys_junction') {
+    const origin = uniqueHabitationStation(anchors, HABITATION_SWITCHYARD_ANCHOR.stationId);
+    return origin
+      ? Object.freeze(habitationStationRows(HABITATION_SWITCHYARD_ANCHOR, HABITATION_SWITCHYARD_PROPS, origin))
+      : Object.freeze([]);
+  }
+  if (sectorId === 'sector_dione_lane') {
+    const origin = uniqueHabitationStation(anchors, HABITATION_NINER_ANCHOR.stationId);
+    return origin
+      ? Object.freeze(habitationStationRows(HABITATION_NINER_ANCHOR, HABITATION_NINER_PROPS, origin))
+      : Object.freeze([]);
+  }
+  const poiId = sectorId === 'sector_charon_expanse' ? 'poi_charon_tether_wreck'
+    : sectorId === 'sector_pallas_drift' ? 'poi_den_arch_a'
+    : null;
+  if (!poiId) return Object.freeze([]);
+  const origin = habitationPoiPos(anchors, poiId);
+  if (!origin) return Object.freeze([]);
+  return Object.freeze(HABITATION_WRECK_CLUSTERS[poiId].map((prop) => asRow(
+    HABITATION_KIT_MODEL_BY_ID[prop.placeId],
+    { x: origin.x + prop.dx, z: origin.z + prop.dz },
+    prop.rot, 'wreck', origin,
+  )));
+}
+
 // Proteus's existing Den work gets a small western service margin instead of
 // random kit scatter. This is dressing, not a berth, cache clue or safe zone.
 // The runner/picket keep their real routes clear of this margin; the seam crew
@@ -358,15 +525,20 @@ export function everydaySpaceKitDressingForSector(sectorId, paletteClass, rng, a
   // owner. Its authored-only locker is not a forty-seventh random-kit model.
   const researchEdge = veilResearchEdgeForSector(sectorId, anchors);
   if (researchEdge) return researchEdge;
+  // fh2-u-habitation-kit: authored lived-in clusters (switchyard crew shack,
+  // Niner Bastion, two inhabited wrecks) ride this same dressing owner on top
+  // of each sector's composed/picker rows. They draw no RNG.
+  const habitationRows = habitationKitRowsForSector(sectorId, anchors);
   // A place, not four more props: Tethys spends its existing core-kit allocation
   // on two readable pull-offs beside the log yard. The world owner still handles
   // placement, measured skins and residency. Other sectors retain their picker.
   const overlook = tethysWatchOverlookForSector(sectorId, anchors);
   if (overlook) {
-    return Object.freeze(overlook.slice(0, cap).map((prop) => {
+    const overlookRows = overlook.slice(0, cap).map((prop) => {
       const model = models.find((entry) => entry.id === prop.placeId);
       return asRow({ ...model, label: prop.name }, prop.pos, prop.rot, 'station', prop.anchorPos);
-    }));
+    });
+    return Object.freeze([...overlookRows, ...habitationRows]);
   }
   const stations = (anchors.stations || []).map((row) => finitePos(row && (row.pos || row))).filter(Boolean);
   const gates = (anchors.gates || []).map((row) => finitePos(row && (row.pos || row))).filter(Boolean);
@@ -389,7 +561,7 @@ export function everydaySpaceKitDressingForSector(sectorId, paletteClass, rng, a
   if (gates.length && lanePool.length) wanted.push({ kind: 'lane', pool: lanePool, sites: gates, dist: () => 85 + rng() * 55 });
   if (fields.length && workPool.length) wanted.push({ kind: 'work', pool: workPool, sites: fields, dist: () => 190 + rng() * 90 });
   if (wrecks.length && wreckPool.length) wanted.push({ kind: 'wreck', pool: wreckPool, sites: wrecks, dist: () => 70 + rng() * 80 });
-  if (!wanted.length) return Object.freeze([]);
+  if (!wanted.length) return Object.freeze(habitationRows);
 
   const used = new Set();
   const rows = [];
@@ -425,6 +597,6 @@ export function everydaySpaceKitDressingForSector(sectorId, paletteClass, rng, a
     }
   }
 
-  return Object.freeze(rows.slice(0, cap));
+  return Object.freeze([...habitationRows, ...rows.slice(0, cap)]);
 }
 

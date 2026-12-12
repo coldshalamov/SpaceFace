@@ -138,7 +138,10 @@ test('all other exercised sectors retain the sealed PR552 picker output', () => 
   }
   const digest = createHash('sha256').update(JSON.stringify(snapshots)).digest('hex');
   // Independently computed from the unmodified PR552 module, not this candidate.
-  assert.equal(digest, '5448009fbbc07aa89b454c7fc85f37597ab09e5a3ff2f8c6d08b40e87230f690');
+  // Re-pinned deliberately for fh2-u-habitation-kit: Tethys snapshots now carry
+  // the eight procedural switchyard habitation rows appended after its four
+  // overlook slots; every other exercised sector's picker rows are unchanged.
+  assert.equal(digest, '22d39d255d353b123f729dfcc299dc0455830755881bbdf35a6d378e6763b87e');
 });
 
 // Execute the actual resolver body without importing its large Three.js graph.
@@ -154,6 +157,9 @@ function extractedPlaceResolver() {
     isOrchardFrame: () => false, isLatchActor: () => false,
     isTallyThreeAssessor: () => false, isCeresWorkfleetPlace: () => false,
     isCeresShipbreakSection: () => false, hasExplicitAuthoredGeologyPresentation: () => false,
+    // fh2-u-sector-landmarks added this call to the resolver body; stub it null
+    // (no landmark assignment) so the extraction stays runnable.
+    resolveSectorWreckLandmark: () => null,
     factionBerthById: () => null,
     LATCH_PLACE_FILE: '', CERES_SHIPBREAK_FILES: {},
     CLAIM_SPECIALIZATION_PLACE_FILE_BY_ID: {},

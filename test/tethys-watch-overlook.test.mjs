@@ -6,6 +6,7 @@ import {
   EVERYDAY_SPACE_KIT_MAX_CORE_PER_SECTOR,
   EVERYDAY_SPACE_KIT_SALT,
   everydaySpaceKitDressingForSector,
+  isHabitationKitPlaceId,
 } from '../src/data/everydaySpaceKitDressing.js';
 import {
   TETHYS_WATCH_OVERLOOK_ANCHOR as ANCHOR,
@@ -38,25 +39,35 @@ function segmentDistance(p, a, b) {
   return distance(p, { x: a.x + t*x, z: a.z + t*z });
 }
 
-test('Tethys replaces the existing four core slots with the four released place identities', () => {
+test('Tethys replaces the existing four core slots with the four released place identities, plus the switchyard habitation cluster', () => {
   const result = rows();
-  assert.equal(result.length, EVERYDAY_SPACE_KIT_MAX_CORE_PER_SECTOR);
-  assert.deepEqual(result.map(row => row.placeId), PROPS.map(prop => prop.placeId));
-  assert.equal(new Set(result.map(row => row.placeId)).size, 4);
-  assert.deepEqual(result.map(row => row.radius), [28, 12, 8, 9]);
-  assert.deepEqual(result.map(clearance), [28, 12, 8, 10]);
-  for (const row of result) {
+  // fh2-u-habitation-kit: the eight procedural crew-shack parts ride the same
+  // dressing owner after the four overlook slots (proven placed in
+  // test/u-habitation-kit.test.mjs); this test keeps owning the overlook four.
+  const overlook = result.filter(row => PROPS.some(prop => prop.placeId === row.placeId));
+  assert.equal(overlook.length, EVERYDAY_SPACE_KIT_MAX_CORE_PER_SECTOR);
+  assert.deepEqual(overlook.map(row => row.placeId), PROPS.map(prop => prop.placeId));
+  assert.equal(new Set(overlook.map(row => row.placeId)).size, 4);
+  assert.deepEqual(overlook.map(row => row.radius), [28, 12, 8, 9]);
+  assert.deepEqual(overlook.map(clearance), [28, 12, 8, 10]);
+  for (const row of overlook) {
     const model = EVERYDAY_SPACE_KIT_LEGAL_MODELS.find(model => model.id === row.placeId);
     assert.equal(row.radius, model.radius, 'keep the released kit draw/skin scale');
     assert.equal(row.everydaySpaceKit, true);
     assert.ok(model.releaseUrl.endsWith(`${row.placeId}.glb`));
     assert.ok(!['place_transponder_gate', 'place_interdiction_buoy'].includes(row.placeId));
   }
+  const habitation = result.filter(row => isHabitationKitPlaceId(row.placeId));
+  assert.equal(habitation.length, 8, 'switchyard crew-shack cluster');
+  assert.ok(habitation.every(row => row.everydaySpaceKit === true));
 });
 
 test('the named Customs station supplies translation, never the first station or origin', () => {
   const result = rows(18000, -22000);
-  result.forEach((row, i) => {
+  // The overlook four translate with Customs; the habitation rows appended
+  // after them anchor to station_tethys and are proven in u-habitation-kit.
+  const overlook = result.filter(row => PROPS.some(prop => prop.placeId === row.placeId));
+  overlook.forEach((row, i) => {
     assert.equal(row.pos.x, PROPS[i].pos.x + 18000);
     assert.equal(row.pos.z, PROPS[i].pos.z - 22000);
     assert.equal(row.rot, PROPS[i].rot);
@@ -126,7 +137,9 @@ test('placement leaves the existing log work, Berth Three, counterweight and fre
     { x: -937.37, z: -738.48, radius: 60 }, // surveyor's second scan mark
     { x: -1320, z: 420, radius: 100 }, // existing Quiet fence receiver
   ];
-  for (const row of rows()) {
+  // Overlook rows only: the habitation cluster stands at the switchyard loop
+  // gap (fh2-u-habitation-kit) and is governed by its own placement test.
+  for (const row of rows().filter(row => !isHabitationKitPlaceId(row.placeId))) {
     for (const site of work) assert.ok(distance(row.pos, site) > clearance(row) + site.radius, `${row.name} crowds existing work`);
     assert.ok(segmentDistance(row.pos, { x: -880, z: -520 }, { x: -380, z: -520 }) > clearance(row) + 80);
     assert.ok(segmentDistance(row.pos, { x: -972.5, z: -549.07 }, { x: -640, z: -1180 }) > clearance(row) + 60);
@@ -160,7 +173,7 @@ test('the production kit consumer dispatches these exact rows through its existi
     _spawnPlaceProp(active, sector, placeId, pos, options) { placed.push({ placeId, pos, options }); },
   };
   consume.call(owner, { id: SECTOR }, { ...anchors(18000, -22000), pois: [] }, 'core');
-  assert.equal(placed.length, 4);
+  assert.equal(placed.length, rows(18000, -22000).length);
   rows(18000, -22000).forEach((row, i) => {
     assert.equal(placed[i].placeId, row.placeId);
     assert.deepEqual(placed[i].pos, row.pos);
