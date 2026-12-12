@@ -34,6 +34,28 @@ test('the live roster retains unchanged ships, including ships with a team fallb
   assert.equal(live(h), baseline);
 });
 
+test('a moving formation keeps live poses, then releases a reassigned hull and admits it back once', () => {
+  const h = harness();
+  const [leader, wing] = h.attackers;
+  const roster = live(h);
+  const held = memberOf(roster, wing.id);
+  wing.pos = { x: 8, z: 17 };
+  h.player.pos = { x: 230, z: 2 };
+  assert.equal(live(h), roster);
+  assert.equal(held.pos, wing.pos);
+  assert.equal(held.authorityOrigin, h.player.pos);
+
+  wing.data.ai.coreOwned = true;
+  const remaining = live(h);
+  assert.deepEqual(squadOf(remaining, leader.id).members.map(m => m.id), [leader.id, h.attackers[2].id]);
+  wing.data.ai.coreOwned = false;
+  wing.data.ai.squadId = 'arrivals';
+  const returned = live(h);
+  assert.equal(squadOf(returned, wing.id).id, 'arrivals');
+  assert.equal(returned.flatMap(row => row.members).filter(m => m.id === wing.id).length, 1);
+  assert.equal(live(h), returned);
+});
+
 test('writes through setEntityDoctrine rebuild the live roster one field at a time', () => {
   const h = harness();
   const ship = h.attackers[0];

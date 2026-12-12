@@ -133,7 +133,8 @@ export class TacticalAIStack {
     this.orderedMemberScratch = [];
     this.refreshMemberIdsScratch = [];
     this.liveSensorBatchOptions = { ephemeral: true };
-    this.seenMemberScratch = new Set();
+    this.syncedRoster = null;
+    this.syncedMembership = null;
     this.activeMemberScratch = new Set();
     this.resultSquadsScratch = [];
     this.resultDecisionsScratch = [];
@@ -170,7 +171,11 @@ export class TacticalAIStack {
       ? this.ports.roster.liveListSquads(tick)
       : this.ports.roster.listSquads(tick);
     const roster = normalizeRoster(rosterSource, this.freezeResults);
-    const orderedMembers = this._syncRoster(roster);
+    // The live roster owner returns the same array only after checking every
+    // admitted hull. A new array, a forgotten actor or restored map requires
+    // a new binding. Held orders otherwise keep the previous member order.
+    const retained = roster === this.syncedRoster && this.entitySquad === this.syncedMembership;
+    const orderedMembers = retained ? this.orderedMemberScratch : this._syncRoster(roster);
 
     // Urgent think requests (hits, inbound warnings) are consumed once per tick into a snapshot
     // so the perception refresh and the think-due evaluation below agree on who is urgent.
@@ -181,7 +186,7 @@ export class TacticalAIStack {
     }
     const urgentThisTick = this._urgentSet;
     const perceptionsByEntity = this.perceptionsByEntityScratch;
-    perceptionsByEntity.clear();
+    if (!retained) perceptionsByEntity.clear();
     const activeMembers = this.memberBatchEnabled ? this._activeDecisionMembers(orderedMembers, tick) : null;
     // Combat members beyond FAR_DOCTRINE_WU of the player refresh perception/doctrine at half rate
     // (decisions are replayed from cache in between), staggered by id so the load stays flat.
@@ -197,6 +202,9 @@ export class TacticalAIStack {
     const dueMembers = this.lastDueMembers;
     dueMembers.clear();
     for (const member of orderedMembers) {
+      // Keep the map in roster order for telemetry. Subsequent ticks update
+      // only the slots whose sensors actually took a new observation.
+      if (!retained) perceptionsByEntity.set(member.id, this.perceptionCache.get(member.id));
       if (!this.memberBatchEnabled || !this.perceptionCache.has(member.id)
         || urgentThisTick?.has(member.id)
         || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick, this.refreshPeriodTicks)) {
@@ -210,19 +218,15 @@ export class TacticalAIStack {
       profiler.record('tacticalAI.stack.sensorBatch', nowNs() - phaseStart);
       phaseStart = nowNs();
     }
-    for (let index = 0; index < orderedMembers.length; index++) {
-      const member = orderedMembers[index];
-      let perception = this.memberBatchEnabled ? this.perceptionCache.get(member.id) : null;
-      if (dueMembers.has(member.id)) {
-        const frame = liveFrames && liveFrames.has(member.id)
-          ? liveFrames.get(member.id)
-          : !this.freezeResults && typeof this.ports.sensors.liveFrameFor === 'function'
-            ? this.ports.sensors.liveFrameFor(member.id, tick)
-          : this.ports.sensors.frameFor(member.id, tick);
-        perception = this.memory.observe(member.id, frame, tick);
-        if (this.memberBatchEnabled) this.perceptionCache.set(member.id, perception);
-      }
-      perceptionsByEntity.set(member.id, perception);
+    for (const id of refreshIds) {
+      const frame = liveFrames && liveFrames.has(id)
+        ? liveFrames.get(id)
+        : !this.freezeResults && typeof this.ports.sensors.liveFrameFor === 'function'
+          ? this.ports.sensors.liveFrameFor(id, tick)
+          : this.ports.sensors.frameFor(id, tick);
+      const perception = this.memory.observe(id, frame, tick);
+      if (this.memberBatchEnabled) this.perceptionCache.set(id, perception);
+      perceptionsByEntity.set(id, perception);
     }
     if (profiling) {
       profiler.record('tacticalAI.stack.observe', nowNs() - phaseStart);
@@ -500,7 +504,7 @@ export class TacticalAIStack {
     if (typeof this.ports.actions.forget === 'function') this.ports.actions.forget(entityId);
     this.perceptionCache.delete(entityId);
     this.lastDecisionByEntity.delete(entityId);
-    this.entitySquad.delete(entityId);
+    if (this.entitySquad.delete(entityId)) this.syncedRoster = null;
   }
 
   _farOrigin() {
@@ -643,38 +647,7 @@ export class TacticalAIStack {
     liveSquads.clear();
     liveEntities.clear();
 
-    // Production roster entries already carry exact signatures. When both membership maps still
-    // match, avoid re-registering every entity on every tactical decision. Validate duplicates and
-    // stale map entries before returning so the fast path preserves the full sync's fail-closed
-    // behavior for malformed or changed rosters.
     const normalized = roster[NORMALIZED_ROSTER_FLAG] === true;
-    let stable = normalized && roster.length === this.squadSignatures.size;
-    if (stable) {
-      rosterLoop: for (const squad of roster) {
-        const signature = squad && squad[ROSTER_SIGNATURE_FLAG];
-        if (liveSquads.has(squad.id)
-          || typeof signature !== 'string'
-          || this.squadSignatures.get(squad.id) !== signature) {
-          stable = false;
-          break;
-        }
-        liveSquads.add(squad.id);
-        for (const member of squad.members) {
-          if (liveEntities.has(member.id) || this.entitySquad.get(member.id) !== squad.id) {
-            stable = false;
-            break rosterLoop;
-          }
-          liveEntities.add(member.id);
-          ordered.push(member);
-        }
-      }
-      // Membership was validated in sensor order already. Reuse it instead of
-      // walking the same roster into a second set of stringified ids.
-      if (stable && liveEntities.size === this.entitySquad.size) return ordered;
-    }
-
-    liveSquads.clear();
-    liveEntities.clear();
     for (const squad of roster) {
       liveSquads.add(squad.id);
       const signature = rosterSignature(squad);
@@ -690,9 +663,10 @@ export class TacticalAIStack {
         if (liveEntities.has(member.id)) throw new Error(`AI entity ${member.id} appears in more than one squad`);
         liveEntities.add(member.id);
         this.entitySquad.set(member.id, squad.id);
+        ordered.push(member);
       }
     }
-    for (const squadId of [...this.squadSignatures.keys()]) {
+    for (const squadId of this.squadSignatures.keys()) {
       if (liveSquads.has(squadId)) continue;
       this.commander.unregisterSquad(squadId);
       this.squadSignatures.delete(squadId);
@@ -701,7 +675,9 @@ export class TacticalAIStack {
     for (const entityId of [...this.entitySquad.keys()]) {
       if (!liveEntities.has(entityId)) this.forgetEntity(entityId);
     }
-    return uniqueMembers(roster, normalized, ordered, this.seenMemberScratch);
+    this.syncedRoster = normalized ? roster : null;
+    this.syncedMembership = this.entitySquad;
+    return normalized ? ordered : sortRosterRows(ordered);
   }
 }
 
@@ -744,24 +720,6 @@ function normalizeRoster(value, freezeResults = true) {
     });
   });
   return sortRosterRows(squads);
-}
-
-function uniqueMembers(roster, alreadySorted = false, out = null, seen = null) {
-  const members = out || [];
-  const seenIds = seen || new Set();
-  const keys = alreadySorted ? null : new Map();
-  members.length = 0;
-  seenIds.clear();
-  for (const squad of roster) {
-    for (const member of squad.members) {
-      const key = stableId(member.id);
-      if (seenIds.has(key)) continue;
-      seenIds.add(key);
-      keys?.set(member, key);
-      members.push(member);
-    }
-  }
-  return alreadySorted ? members : sortRosterRows(members, false, keys);
 }
 
 function rosterSignature(squad) {

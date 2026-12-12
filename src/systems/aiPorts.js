@@ -539,6 +539,9 @@ export const aiPorts = {
     const authorityOrigin = player && player.pos || null;
     const cast = this.helpers?.aiFighterCast;
     const excluded = cast?.tick === state.tick && cast.excluded.size ? cast.excluded : null;
+    const prior = live && this._liveRosterSnapshot;
+    const pass = ++this._rosterPass;
+    let retained = !!prior;
     candidates.length = 0;
     for (const entity of source) {
       if (!isLiveCraft(entity) || entity.id === state.playerId) continue;
@@ -553,23 +556,30 @@ export const aiPorts = {
       // tactical stack applies the deterministic near cadence (`entityNeedsAiThink`) at its
       // decision boundary.
       candidates.push(entity);
-    }
-    // Quiet live path: when membership + roster identity fields are unchanged, keep the
-    // retained roster and only refresh per-tick mutable fields (pos/activity/alive/authority).
-    // Avoids re-allocating members and rebuilding rosterSignature strings every tactical tick.
-    // Identity is the per-entity snapshot taken at build time — (id, rosterRevision, team) plus
-    // every field the roster is built from — compared field by field, never as a rebuilt string.
-    // The snapshot compare also catches writers that set a covered field directly on `ai`
-    // without stamping a revision, so a retained roster can never go stale.
-    if (live) {
-      const retained = this._liveRosterScratch;
-      if (retained && this._liveRosterSnapshot
-        && liveRosterMatchesSnapshot(this._liveRosterSnapshot, candidates, this, tick)) {
-        refreshLiveRosterMembers(this._liveRosterSnapshot, playerId, playerTeam, authorityOrigin, authorityRadius);
-        candidates.length = 0;
-        return retained;
+      // Check identity and refresh this row during admission. Source order
+      // can change as activity buckets swap without changing the squad.
+      if (retained) {
+        const snap = prior.get(entity);
+        if (!matchesRosterMember(snap, entity, ai, this, tick, pass)) {
+          retained = false;
+          continue;
+        }
+        const member = snap.member;
+        member.alive = entity.alive !== false;
+        member.pos = entity.pos || null;
+        member.activity = entity.activity || null;
+        member.passive = ai.passive === true;
+        member.playerId = playerId;
+        member.playerTeam = playerTeam;
+        member.authorityOrigin = authorityOrigin;
+        member.authorityRadius = authorityRadius;
       }
-    } else {
+    }
+    if (retained && prior.size === candidates.length) {
+      candidates.length = 0;
+      return this._liveRosterScratch;
+    }
+    if (!live) {
       this._liveRosterScratch = null;
       this._liveRosterSnapshot = null;
     }
@@ -620,7 +630,6 @@ export const aiPorts = {
       squad.members.push(member);
       if (snapshot) {
         snapshot.set(entity, {
-          entity,
           member,
           seenPass: 0,
           id: entity.id,
@@ -2238,44 +2247,29 @@ function attachmentsFor(index, entityId) {
 }
 
 
-/**
- * Live-roster retain test: true when every candidate still matches the snapshot taken at build
- * time on (id, rosterRevision, team) and every roster-identity field the build reads. Fieldwise
- * compares only — no string is built. A revision bump (see setEntityDoctrine/stampRosterRevision
- * in src/ai/doctrine.js) or a direct write to any covered field fails the match and rebuilds.
- * Mutable per-tick fields (pos/activity/alive/passive/authority) are excluded here because
- * refreshLiveRosterMembers already keeps them fresh on the retained roster.
- */
-function liveRosterMatchesSnapshot(snapshot, candidates, owner, tick) {
-  if (snapshot.size !== candidates.length) return false;
-  const pass = ++owner._rosterPass;
-  for (let i = 0; i < candidates.length; i++) {
-    const entity = candidates[i];
-    const snap = snapshot.get(entity);
-    if (!snap || snap.seenPass === pass || entity.id !== snap.id || entity.team !== snap.team) return false;
-    snap.seenPass = pass;
-    const ai = (entity.data && entity.data.ai) || entity.ai;
-    if (!ai) return false;
-    if (rosterRevisionFor(entity) !== snap.rosterRevision) return false;
-    const doctrine = String(ai.doctrine || doctrineFor(entity));
-    if (doctrine !== snap.doctrine) return false;
-    // Team already matched. Its fallback faction is only needed when building a squad.
-    const factionSource = entity.factionId || ai.faction;
-    if ((factionSource ? String(factionSource) : null) !== snap.explicitFaction) return false;
-    if ((ai.squadId || ai.wingId || '') !== snap.squadId) return false;
-    if (String(ai.formation || defaultFormation(doctrine)) !== snap.formation) return false;
-    if (positive(ai.formationSpacing, DEFAULT_FORMATION_SPACING) !== snap.formationSpacing) return false;
-    if (positive(ai.formationBound, DEFAULT_FORMATION_BOUND) !== snap.formationBound) return false;
-    if ((ai.preferredRole || ai.role || '') !== snap.preferredRole) return false;
-    if (normalizeCombatDoctrineId(ai.combatDoctrineId) !== snap.combatDoctrineId) return false;
-    if (!sameStringList(owner._capabilitiesFor(entity, tick), snap.capabilities)) return false;
-    const rawBehavior = ai.factionPresenceDoctrine || null;
-    // Same frozen profile object as at build: its normalized form cannot have changed.
-    // A replaced object, or a mutable one (which may have been edited in place), is compared
-    // field by field against the normalized profile the retained roster was built with.
-    if (rawBehavior !== snap.behaviorRaw || !Object.isFrozen(rawBehavior)) {
-      if (!sameFactionBehavior(normalizeFactionBehaviorProfile(rawBehavior), snap.behavior)) return false;
-    }
+// Direct writes that bypass rosterRevision still invalidate the retained squad.
+function matchesRosterMember(snap, entity, ai, owner, tick, pass) {
+  if (!snap || snap.seenPass === pass || entity.id !== snap.id || entity.team !== snap.team) return false;
+  snap.seenPass = pass;
+  if (rosterRevisionFor(entity) !== snap.rosterRevision) return false;
+  const doctrine = String(ai.doctrine || doctrineFor(entity));
+  if (doctrine !== snap.doctrine) return false;
+  // Team already matched. Its fallback faction is only needed when building a squad.
+  const factionSource = entity.factionId || ai.faction;
+  if ((factionSource ? String(factionSource) : null) !== snap.explicitFaction) return false;
+  if ((ai.squadId || ai.wingId || '') !== snap.squadId) return false;
+  if (String(ai.formation || defaultFormation(doctrine)) !== snap.formation) return false;
+  if (positive(ai.formationSpacing, DEFAULT_FORMATION_SPACING) !== snap.formationSpacing) return false;
+  if (positive(ai.formationBound, DEFAULT_FORMATION_BOUND) !== snap.formationBound) return false;
+  if ((ai.preferredRole || ai.role || '') !== snap.preferredRole) return false;
+  if (normalizeCombatDoctrineId(ai.combatDoctrineId) !== snap.combatDoctrineId) return false;
+  if (!sameStringList(owner._capabilitiesFor(entity, tick), snap.capabilities)) return false;
+  const rawBehavior = ai.factionPresenceDoctrine || null;
+  // Same frozen profile object as at build: its normalized form cannot have changed.
+  // A replaced object, or a mutable one (which may have been edited in place), is compared
+  // field by field against the normalized profile the retained roster was built with.
+  if (rawBehavior !== snap.behaviorRaw || !Object.isFrozen(rawBehavior)) {
+    if (!sameFactionBehavior(normalizeFactionBehaviorProfile(rawBehavior), snap.behavior)) return false;
   }
   return true;
 }
@@ -2306,23 +2300,6 @@ function sameFactionBehavior(left, right) {
     && left.disableChance === right.disableChance
     && left.destroyTarget === right.destroyTarget
     && left.fixedRoute === right.fixedRoute;
-}
-
-function refreshLiveRosterMembers(snapshot, playerId, playerTeam, authorityOrigin, authorityRadius) {
-  for (const snap of snapshot.values()) {
-    const entity = snap.entity;
-    const member = snap.member;
-    const ai = (entity.data && entity.data.ai) || entity.ai;
-    member.alive = entity.alive !== false;
-    member.pos = entity.pos || null;
-    member.activity = entity.activity || null;
-    member.team = entity.team;
-    member.passive = !!(ai && ai.passive === true);
-    member.playerId = playerId;
-    member.playerTeam = playerTeam;
-    member.authorityOrigin = authorityOrigin;
-    member.authorityRadius = authorityRadius;
-  }
 }
 
 function rosterSignature(squad) {
