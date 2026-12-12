@@ -3,10 +3,107 @@ import { enemyMindArchetypeFor, ENEMY_MIND_ARCHETYPES } from '../../data/enemies
 import { boundedGoal, cleanCopy, compare, keyFor, point, unitValue } from './math.js';
 import { authorityFor, hearPeers, observePilot } from './observation.js';
 import { advancePlan, choosePlan, makePlan, steerPlan, updateMorale } from './decision.js';
+import { hashUnit } from '../contracts.js';
+import { SIM_DT } from '../../core/clock.js';
 
 export const ENEMY_MIND_STATE_VERSION = 1;
 const TRAITS = Object.freeze(['courage', 'discipline', 'loyalty', 'cunning', 'aggression', 'patience']);
 const EPS = 1e-9;
+
+function pilotTraits(profile, overrides, variation) {
+  const traits = {};
+  for (const key of TRAITS) {
+    const sample = variation(); // a stable slot per trait, including authored traits
+    traits[key] = unitValue(overrides?.[key] ?? (profile[key] + (sample - 0.5) * 0.28));
+  }
+  return traits;
+}
+
+const ROW_PERIOD = Math.round(ENEMY_MIND_TUNING.thinkInterval / SIM_DT);
+
+// Pack pilots use the same personality profiles and plan solver, without enrolling
+// a second observation service or consuming the world's random sequence.
+export function createPackPilot(seed, id, arch, tick, slot) {
+  const archetype = enemyMindArchetypeFor(arch.doctrineId);
+  const profile = archetype?.traits ?? ENEMY_MIND_PROFILES.crew;
+  let index = 0;
+  const traits = pilotTraits(profile, null, () => hashUnit(seed, id, index++));
+  const initiative = hashUnit(seed, id, index);
+  const target = { pos: {}, vel: {} };
+  return {
+    id, key: keyFor(id), traits, initiative, side: initiative < 0.5 ? -1 : 1,
+    tuning: archetype ? { ...ENEMY_MIND_TUNING, ...archetype.weights } : ENEMY_MIND_TUNING,
+    nextTick: tick + slot % ROW_PERIOD, lastTick: tick, lastHull: 1, fear: 0, shock: 0,
+    plan: null, planSerial: 0, baitReadyAt: 0, order: null,
+    obs: { id, friends: [], target, known: target, authority: 'combat', heat: 0,
+      preferredRange: arch.ringWU ?? ENEMY_MIND_TUNING.preferredRange },
+    report: { pos: {} }, prior: { pos: {} },
+  };
+}
+
+// One radio packet in flight and one delivered. Peers read only reports from
+// their own formation, never another pilot's live intent or an enemy through cloak.
+export function planPackPilot(row, head, player, tick, distance) {
+  const mind = row.mind, { obs, tuning } = mind;
+  const e = row.entity;
+  const dt = (tick - mind.lastTick) * SIM_DT;
+  const now = tick * SIM_DT;
+  mind.lastTick = tick;
+  mind.nextTick = tick + ROW_PERIOD;
+  obs.pos = e.pos;
+  obs.hull = e.hullMax > 0 ? unitValue(e.hull / e.hullMax) : 1;
+  obs.energy = e.capMax > 0 ? unitValue(e.cap / e.capMax) : 1;
+  obs.range = distance;
+  obs.incoming = tick < row.dodgeUntil ? 1 : 0;
+  obs.validUntil = now + tuning.maxSensorAge;
+  const target = obs.target;
+  target.id = player.id;
+  target.targetId = player.data?.combat?.targetId;
+  target.pos.x = player.pos.x; target.pos.z = player.pos.z;
+  target.vel.x = player.vel?.x || 0; target.vel.z = player.vel?.z || 0;
+  obs.targeted = target.targetId === row.id;
+  const peers = obs.friends;
+  peers.length = 0;
+  let reads = 0;
+  for (let peer = head; peer && reads++ <= tuning.maxPeers && peers.length < tuning.maxPeers; peer = peer.nextPeer) {
+    if (peer === row || !peer.mind || peer.entity.team !== e.team) continue;
+    const { report, prior } = peer.mind;
+    const msg = report.readyAt <= now ? report : prior;
+    if (msg.wing !== row.wing || !(msg.readyAt <= now && now <= msg.expiresAt)) continue;
+    const dx = msg.pos.x - e.pos.x, dz = msg.pos.z - e.pos.z;
+    if (dx * dx + dz * dz <= tuning.radioRange * tuning.radioRange) peers.push(msg);
+  }
+  obs.casualties = 0;
+  const hit = Math.max(0, mind.lastHull - obs.hull);
+  mind.shock = unitValue(mind.shock - tuning.shockDecay * dt + hit * tuning.hitShock);
+  mind.lastHull = obs.hull;
+  updateMorale(mind, obs, peers, dt, tuning);
+  let choice = choosePlan(mind, obs, peers, now, tuning);
+  // A damaged straggler cannot keep calling escorts over to cover a retreat
+  // it has already finished. The same latch governs steering and radio.
+  if (e.data.ai.woundedFallbackSpent && tick >= row.woundedFallbackUntil
+      && (choice.verb === 'withdraw' || choice.verb === 'panic')) {
+    choice = { verb: 'press', score: 1, reason: 'fallback_complete' };
+  }
+  const old = mind.plan;
+  if (!old || old.verb !== choice.verb || old.chargeId !== (choice.charge?.id ?? null)
+      || old.targetId !== player.id || now >= old.endsAt) {
+    mind.plan = makePlan(mind, choice, obs, peers, now, tuning);
+  }
+  advancePlan(mind, obs, now, tuning);
+  mind.order = steerPlan(mind, obs, peers, now, tuning);
+  if (!head) return;
+  const msg = mind.prior;
+  mind.prior = mind.report;
+  mind.report = msg;
+  msg.id = row.id; msg.key = mind.key; msg.wing = row.wing;
+  msg.targetId = target.id; msg.chargeId = mind.plan.chargeId;
+  msg.verb = mind.plan.verb; msg.phase = mind.plan.phase;
+  msg.pos.x = e.pos.x; msg.pos.z = e.pos.z;
+  msg.hull = obs.hull; msg.bid = mind.initiative;
+  msg.readyAt = now + tuning.radioLatency;
+  msg.expiresAt = now + tuning.radioTTL;
+}
 
 // DUST P6 (BS-7): the authored doctrine-keyed archetype table (src/data/enemies.js) must fail
 // loudly at import — a misspelled trait or verb weight silently ships an untunable mind.
@@ -214,11 +311,7 @@ export class EnemyMindRuntime {
       const profileName = archetype ? null : (this.profilesByDoctrine[entry.member.combatDoctrineId] || this.profile);
       const profile = archetype ? archetype.traits : ENEMY_MIND_PROFILES[profileName];
       const overrides = this.traitsByEntity[entry.key] || this.traitsByEntity[String(entry.member.id)] || {};
-      traits = {};
-      for (const key of TRAITS) {
-        const variation = draw(rng); // one draw per trait, even when authored
-        traits[key] = unitValue(overrides[key] ?? (profile[key] + (variation - 0.5) * 0.28));
-      }
+      traits = pilotTraits(profile, overrides, () => draw(rng));
       initiative = draw(rng);
       side = initiative < 0.5 ? -1 : 1;
       stats.rngDraws += 7;

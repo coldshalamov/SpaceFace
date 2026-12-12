@@ -30,6 +30,9 @@
 
 import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle, hashUnit } from '../contracts.js';
 import { createCsrGrid } from '../../core/csrGrid.js';
+import { SIM_DT } from '../../core/clock.js';
+import { createPackPilot, planPackPilot } from '../enemyMind/runtime.js';
+import { ENEMY_MIND_TUNING } from '../../data/enemyMindTuning.js';
 import { enemyJobFor } from '../../data/enemyJobs.js';
 import { coverOnApproach } from './geometry.js';
 import { cancelDoctrineRow, sampleDoctrineRows, SENSOR_PERIOD, stepDoctrineRow } from './worldView.js';
@@ -214,7 +217,6 @@ function newRecord(entity, arch, tick, seed) {
     phase: PACK_PHASE.APPROACH,
     phaseTick: tick,
     cooldownUntil: tick + Math.floor(hashUnit(seed, id, 'first') * 90),
-    woundedFallbackDone: false,
     woundedFallbackUntil: -1,
     authRetryAt: 0,
     cycle: 0,
@@ -251,6 +253,8 @@ export class AICoreBrain {
     this.doctrineRows = [];
     this.sensorIds = [];
     this.thinkSlot = 0;
+    this.pilotSlot = 0;
+    this.flightHeads = [];
     this.hazardSlot = 0;
     this.cap = 0;
     this._grow(64);
@@ -285,6 +289,7 @@ export class AICoreBrain {
     this.stackShips.length = 0;
     this.localCast?.reset();
     this.doctrineRows.length = this.sensorIds.length = this.thinkSlot = 0;
+    this.flightHeads.length = this.pilotSlot = 0;
     this.hazardSlot = 0;
     this.flightKeys.clear();
   }
@@ -298,6 +303,7 @@ export class AICoreBrain {
   releaseAll(state) {
     for (const [id, rec] of this.records) this._release(id, rec, state);
     this.units.length = 0;
+    this.flightHeads.length = 0;
   }
 
   has(entityId) { return this.records.has(entityId); }
@@ -334,6 +340,7 @@ export class AICoreBrain {
           else ctx.doctrines.forget(e.id);
         }
         rec = newRecord(e, arch, tick, this.seed);
+        if (arch.attack !== 'ram_fuse') rec.mind = createPackPilot(this.seed, e.id, arch, tick, this.pilotSlot++);
         if (arch.useDoctrine) {
           rec.thinkSlot = this.thinkSlot;
           this.thinkSlot = (this.thinkSlot + 1) % SENSOR_PERIOD;
@@ -355,6 +362,7 @@ export class AICoreBrain {
     if (this.records.size !== units.length) {
       for (const [id, rec] of this.records) if (rec.seen !== tick) this._release(id, rec, state);
     }
+    this.flightHeads.length = 0;
     if (!units.length) {
       this.lastStats.units = this.lastStats.thinks = this.lastStats.hazardQueries = this.lastStats.sensorRows = 0;
       return 0;
@@ -374,6 +382,7 @@ export class AICoreBrain {
     const pvz = playerLive && player.vel ? player.vel.z : 0;
     let thinks = 0;
     let hazardQueries = 0;
+    this.planBudget = ENEMY_MIND_TUNING.maxThinksPerUpdate;
     for (const rec of units) {
       const e = rec.entity;
       const dx = e.pos.x - px;
@@ -444,6 +453,12 @@ export class AICoreBrain {
       const rec = units[row++];
       const ai = e.data.ai;
       const wing = ai.wingId || ai.squadId || null;
+      if (rec.mind && rec.wing !== wing) {
+        rec.mind.order = rec.mind.plan = null;
+        rec.mind.obs.friends.length = 0;
+      }
+      rec.wing = wing;
+      rec.nextPeer = null;
       if (wing == null) { rec.flight = -1; continue; }
       let f = keys.get(wing);
       if (f === undefined) {
@@ -457,6 +472,10 @@ export class AICoreBrain {
         this.flightSum.fill(0, f * 5, f * 5 + 5);
       }
       rec.flight = f;
+      if (rec.mind) {
+        rec.nextPeer = this.flightHeads[f];
+        this.flightHeads[f] = rec;
+      }
       const s = this.flightSum;
       s[f * 5] += this.px[i]; s[f * 5 + 1] += this.pz[i];
       s[f * 5 + 2] += this.vx[i]; s[f * 5 + 3] += this.vz[i]; s[f * 5 + 4] += 1;
@@ -627,7 +646,7 @@ export class AICoreBrain {
     // closes the gun even mid-strike. (The attack_run authoritative-target half lands with the
     // doctrine kinds in stage 1b — stage-1 rows only ever fight the player.)
     const activity = effectiveActivityForAI(ai);
-    const fleeing = !!(activity && activity.kind === 'flee');
+    const orderedExit = activity?.kind === 'flee';
     const holdFire = normalizeRoe(ai.roe) === RulesOfEngagement.HOLD_FIRE;
     const age = tick - rec.phaseTick;
     const cruise = arch.speed;
@@ -637,6 +656,37 @@ export class AICoreBrain {
     // ring it resumes the ordinary approach -> tell -> strike cycle. A hunted hull never buys
     // the wounded fallback retreat.
     const hunting = ai.swarmHunt === true;
+    const lastStand = hunting || ai.swarmLastStand === true;
+    const mind = rec.mind;
+    if (mind && !lastStand && !orderedExit && !searching && !holdFire && tick >= mind.nextTick
+        && (rec.flight >= 0 || e.hull < e.hullMax)
+        && this.planBudget > 0) {
+      this.planBudget--;
+      planPackPilot(rec, this.flightHeads[rec.flight], player, tick, dist);
+    }
+    const order = !lastStand && !searching && !holdFire && mind?.order?.validUntil >= tick * SIM_DT
+      ? mind.order : null;
+    // A broken pilot gets one finite bail-out. The wave's last stand preempts
+    // even an active retreat, and Continue preserves the existing spent latch.
+    if (lastStand && tick < rec.woundedFallbackUntil) {
+      rec.woundedFallbackUntil = -1;
+      rec.cooldownUntil = tick;
+      rec.phase = PACK_PHASE.APPROACH;
+      rec.phaseTick = tick;
+    }
+    const hurt = e.hullMax > 0 && e.hull > 0 && e.hull <= e.hullMax * WOUNDED_FALLBACK_HULL_FRAC;
+    const broken = order?.verb === 'panic'
+      || (order?.verb === 'withdraw' && order.fear >= ENEMY_MIND_TUNING.withdrawFear);
+    if (mind && !lastStand && !orderedExit && !ai.woundedFallbackSpent && (hurt || broken)) {
+      ai.woundedFallbackSpent = true;
+      rec.woundedFallbackUntil = tick + WOUNDED_FALLBACK_TICKS;
+      rec.phase = PACK_PHASE.RECOVER;
+      rec.phaseTick = tick;
+      rec.cooldownUntil = Math.max(rec.cooldownUntil, rec.woundedFallbackUntil);
+      ctx.bus?.emit('ai:doctrinePhase', { entityId: rec.id, doctrineId: arch.doctrineId || 'pack',
+        phase: 'wounded_fallback', tick });
+    }
+    const fleeing = orderedExit || tick < rec.woundedFallbackUntil;
     const huntRangeWU = Math.max(80, finite(arch.ringWU, 210));
     const huntingApproach = hunting && !fleeing && dist > huntRangeWU + HUNT_APPROACH_PAD_WU;
     if (!arch.useDoctrine && decide && huntingApproach && rec.phase !== PACK_PHASE.APPROACH) {
@@ -677,24 +727,6 @@ export class AICoreBrain {
       }
     } else if (decide && (panicked || fleeing) && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
-    }
-    // Wounded fallback: below 30 % hull a pack hull breaks off once and runs a recovery leg.
-    // A hunted hull does not: the order exists to end the round, not to kite it.
-    if (decide && !arch.useDoctrine && !hunting && arch.attack !== 'ram_fuse' && e.hullMax > 0 && e.hull > 0
-      && e.hull / e.hullMax <= WOUNDED_FALLBACK_HULL_FRAC && !rec.woundedFallbackDone) {
-      rec.woundedFallbackDone = true;
-      rec.woundedFallbackUntil = tick + WOUNDED_FALLBACK_TICKS;
-      rec.phase = PACK_PHASE.RECOVER;
-      rec.phaseTick = tick;
-      rec.cooldownUntil = Math.max(rec.cooldownUntil, tick + WOUNDED_FALLBACK_TICKS);
-      if (ctx.bus && typeof ctx.bus.emit === 'function') {
-        ctx.bus.emit('ai:doctrinePhase', {
-          entityId: rec.id,
-          doctrineId: arch.doctrineId || 'pack',
-          phase: 'wounded_fallback',
-          tick,
-        });
-      }
     }
     if (decide && !arch.useDoctrine && fleeing && rec.phase === PACK_PHASE.APPROACH) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
@@ -802,6 +834,15 @@ export class AICoreBrain {
       goalX = sx / sl; goalZ = sz / sl;
       writeInterest(interest, goalX, goalZ, w.goal, 0.3);
       speed = cruise * (sl > 160 ? 0.85 : 0.6);
+    } else if (hasFlight && !arch.useDoctrine && rec.phase === PACK_PHASE.APPROACH && !panicked && !fleeing
+        && order?.ownManeuver && order.verb !== 'withdraw' && order.verb !== 'panic') {
+      // Orders bias the approach only. A committed run, visible obstacle or
+      // incoming body still wins, and no radio report can authorize fire.
+      const gx = order.goal.x - ex, gz = order.goal.z - ez;
+      const length = Math.hypot(gx, gz) || 1;
+      goalX = gx / length; goalZ = gz / length;
+      writeInterest(interest, goalX, goalZ, w.goal, w.side);
+      aim = order.faceTarget;
     } else if (holdsPost && !panicked && !fleeing) {
       // Slide across the firing band. Closing or opening the range takes priority over
       // the sideways sweep, so a gunner can't park just outside the map.
@@ -827,8 +868,7 @@ export class AICoreBrain {
     } else if (rec.phase === PACK_PHASE.RECOVER) {
       // Break off along the run, then swing back to the ring on the far side.
       const rx = rec.strikeX || -toPx / dist; const rz = rec.strikeZ || -toPz / dist;
-      if (rec.woundedFallbackDone && tick < rec.woundedFallbackUntil) { goalX = -toPx / dist; goalZ = -toPz / dist; }
-      else if (panicked || fleeing) { goalX = -toPx / dist; goalZ = -toPz / dist; }
+      if (panicked || fleeing) { goalX = -toPx / dist; goalZ = -toPz / dist; }
       else if (age < arch.recoverTicks * 0.5) { goalX = rx; goalZ = rz; }
       else {
         const s = this._ringSlot(rec, predX, predZ, ex, ez, arch.ringWU * 1.15, hasFlight ? f : -1);
