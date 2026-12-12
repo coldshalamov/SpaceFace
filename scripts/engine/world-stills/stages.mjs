@@ -529,28 +529,17 @@ function stationFuelTank(wrecked) {
     }
     const radius = wrecked ? 12 : 13; // wreck rides at 0.9x the intact drum, as in _wreckSpec
     let cx, cz, rot, focus;
-    if (station) {
-      // Berth on the flank facing the pilot (the near side from the NW chase camera): the
-      // v1 intact framing proved the drum visible on this bearing close in; the wider push
-      // and the focus pulled toward the hull bring the flank in behind it.
-      let dx = pl.pos.x - station.pos.x, dz = pl.pos.z - station.pos.z;
-      const len = Math.hypot(dx, dz);
-      if (len > 1) { dx /= len; dz /= len; } else { dx = -0.6; dz = -0.8; }
-      const ang = Math.atan2(dz, dx);
-      const dockRadius = station.data?.dockRadius || station.radius || 90;
-      const dist = dockRadius + 13 * 1.15;
-      cx = station.pos.x + dx * dist;
-      cz = station.pos.z + dz * dist;
-      rot = ang + (wrecked ? 0.4 : 0);
-      // Centre the frame between the drum and the flank behind it, tight (camPush < 1).
-      focus = { x: cx - dx * 22, z: cz - dz * 22 };
-    } else {
-      const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
-      cx = pl.pos.x + Math.cos(heading) * 110;
-      cz = pl.pos.z + Math.sin(heading) * 110;
-      rot = heading;
-      focus = { x: cx, z: cz };
-    }
+    // Ahead of the pilot on their heading, centred: in this replay the pilot is inbound to
+    // Helios, so the station hull fills the background beyond the drum and the cradle struts
+    // run back toward it. (Berthing the display tank on the flank itself put the dock lane
+    // and traffic containers on the camera->tank line in every framing tried: the drum was
+    // occluded at frame centre three shots running. The ahead-of-pilot seat is the framing
+    // the original still used, where the tank demonstrably renders.)
+    const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
+    cx = pl.pos.x + Math.cos(heading) * 110;
+    cz = pl.pos.z + Math.sin(heading) * 110;
+    rot = heading + (wrecked ? 0.4 : 0);
+    focus = { x: cx, z: cz };
     // Display-only body keyed on payloadType (the tank's authored kind): no stationPartId, so
     // the live parts system neither seats it at the berth anchor nor strikes it as a wreck.
     const spawned = spawn({ type: 'payload', pos: { x: cx, z: cz }, vel: { x: 0, z: 0 }, rot,
@@ -561,7 +550,7 @@ function stationFuelTank(wrecked) {
         masslineTetherable: false, name: wrecked ? 'Helios fuel tank wreck' : 'Helios fuel tank',
         scanLabel: wrecked ? 'Fuel Tank Wreck' : 'Fuel Tank' } });
     return { events: [], holdFrames: 12, spawned: spawned ? 1 : 0, wrecked,
-      focus, focusAbsolute: true, camPush: 0.75, station: station ? (station.data?.stationId || null) : null,
+      focus, focusAbsolute: true, camPush: 0.85, station: station ? (station.data?.stationId || null) : null,
       tankPos: [Math.round(cx), Math.round(cz)], stationPos: station ? [Math.round(station.pos.x), Math.round(station.pos.z)] : null };
   };
 }
