@@ -1113,6 +1113,7 @@ export const missions = {
     this._unsubs.push(bus.on('pickup:collected', (payload) => {
       onWakePickupCollected(this, payload);
       this._onSpineBreakCargoCollected(payload);
+      this._onStarterCutCollected(payload);
     }));
 
     // ── Objective tracking listeners ─────────────────────────────────────────────────────────
@@ -3341,7 +3342,7 @@ export const missions = {
           : m.type === CAPITAL_BOSS_TYPE
             ? (m.brief || CAPITAL_BOSS.brief)
             : m.type === 'tow_recovery'
-              ? 'Tow the slag core, or sling it into the yard'
+              ? (m.source === 'blackLineRecovery' ? missionNavReason(m) : 'Tow the slag core, or sling it into the yard')
               : m.type === 'demolition'
                 ? 'Knock the tower down — swing mass, or cut it'
                 : 'Pull a pod out, or open a corridor and reel';
@@ -4726,7 +4727,7 @@ export const missions = {
         if (!towing && !legacyCargo && !tugLost) continue;
         if (legacyCargo && !this._deliverCargo(m)) continue;
         m.params.sampleRecovered = !tugLost;
-        m.objectiveProgress = 1;
+        m.objectiveProgress = tugLost ? 0 : 1;
         if (sample && this.helpers?.removeEntity) this.helpers.removeEntity(sample.id);
         this._completeMission(m, i);
         continue;
@@ -4803,7 +4804,7 @@ export const missions = {
           text: authored
             ? (authored.brief || 'Finish the physical job — two ways through')
             : t === 'tow_recovery'
-              ? 'Yard: latch the slag core on your tow line and bring it in'
+              ? (m.source === 'blackLineRecovery' ? missionNavReason(m) : 'Yard: latch the slag core on your tow line and bring it in')
               : 'Dock with the life pod still on your tow line',
           kind: 'warn',
           ttl: 3,
@@ -5663,7 +5664,7 @@ export const missions = {
       ? Math.round(CONTRACT_47A_REWARD_CR * (m.params?.blackLineTug?.phase === 'lost' ? 0.6 : 1)) : settledRewardCr;
     if (m.storyTag === CONTRACT_47A_B0_TAG) {
       state.story.flags = state.story.flags || {};
-      state.story.flags.contract_47a_b0_delivered = true;
+      state.story.flags.contract_47a_b0_delivered = m.params?.sampleRecovered === true;
       // Canon: payment withheld / 47-A remains PENDING even when a settlement credit posts for balance.
       const tugSettled = m.params?.blackLineTug?.phase === 'won' || m.params?.blackLineTug?.phase === 'lost';
       state.story.flags.contract_47a_payment_withheld = !tugSettled;
@@ -5675,7 +5676,7 @@ export const missions = {
       });
       if (m.params?.blackLineTug?.phase === 'lost') this.bus.emit('comms:popup', {
         id: 'b0_black_line_lead', sender: 'KESSLER', category: 'story', ttl: 10, persist: true,
-        text: "The black ship's transponder points toward Ceres. Take the alloy run; Scale 4 and the Ceres furnace are our next leads.",
+        text: "That black ship shed 47-A in the Ceres Belt. Check Jobs at Helios for the recovery ticket. Bring the sample to Ceres for the other 40%.",
       });
       // §34.7 Book 0 — The Pit: the manifest reads zero on the delivered slot, and the
       // airlock says what the office will not. The Skim took exactly the mass it knew.
@@ -5811,6 +5812,7 @@ export const missions = {
       });
     }
 
+    if (m.source === 'blackLineRecovery') state.story.flags.contract_47a_b0_delivered = true;
     // ── stats / ledger ──
     if (state.player.stats) state.player.stats.missionsDone = (state.player.stats.missionsDone || 0) + 1;
     this._logCompletion(m.type, displayRewardCr, true);

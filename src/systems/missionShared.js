@@ -1111,7 +1111,8 @@ export function missionNavReason(m, station, sector) {
     }
     case 'patrol_clear': return `Clear hostiles in ${sectorName}`;
     case 'recon_scan': return `Scan sites in ${sectorName}`;
-    case 'tow_recovery': return `Tow the ${p.massU} t slag core to ${stationName}, or sling it into the yard`;
+    case 'tow_recovery': return m.source === 'blackLineRecovery' ? 'Recover the 47-A sample and tow it to Ceres Refinery'
+      : `Tow the ${p.massU} t slag core to ${stationName}, or sling it into the yard`;
     case 'demolition': return `Knock down the marked tower in ${sectorName}`;
     case 'rescue_under_fire': return `Pull the life pods out of ${sectorName}`;
     case AUTHORED_SET_PIECE_TYPE: return m.title || `Finish the physical job in ${sectorName}`;

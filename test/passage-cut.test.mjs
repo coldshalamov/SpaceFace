@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
+import { takeHitchTicket } from './helpers/opening-flight.mjs';
+import { mining } from '../src/systems/mining.js';
+import { addCargo, removeCargo } from '../src/systems/cargo.js';
+
+test('Hitch takes only collected cuts, changes spent faces and opens the hopper job', t => {
+  const h = checkpointFlight(t, [mining]);
+  const { state, sim, jobs } = h;
+  const miner = sim.registry.get('mining');
+  const pilot = state.entities.get(state.playerId);
+  const face = x => sim.spawn({ type: 'asteroid', pos: { x, z: -300 }, radius: 10, mass: 12,
+    data: { typeId: 'ast_common_rock', tierCap: 2, oreHP: 5 } });
+  const a = face(600), b = face(710);
+  const m = takeHitchTicket(h);
+  const iron = { oreTable: { [m.params.cmdtyId]: 1 } };
+  const other = sim.spawn({ type: 'ship', pos: { x: 80, z: 5 }, data: { miningBeam: { directToCargo: false } } });
+  const scoop = () => miner._collectPickupViaEvent(state.entityList.findLast(e => e.alive && e.type === 'pickup'), pilot);
+  miner._releaseOre(a, iron, 1, other);
+  assert.equal(scoop().accepted, 1);
+  assert.equal(m.objectiveProgress, 0);
+  const first = jobs._missionWaypoint(m).targetEntityId;
+  assert.ok(first === a.id || first === b.id);
+  const spent = state.entities.get(first);
+  spent.data.oreHP = 0;
+  pilot.data.miningBeam = { directToCargo: false };
+  miner._releaseOre(spent, iron, 1, pilot, null, spent.data, true);
+  assert.equal(m.objectiveProgress, 0, 'the chip is still outside');
+  const next = first === a.id ? b : a;
+  assert.equal(jobs._missionWaypoint(m).targetEntityId, next.id);
+  assert.equal(scoop().accepted, 1);
+  assert.equal(m.objectiveProgress, 1);
+  pilot.data.miningBeam.directToCargo = true;
+  const extra = addCargo(state, m.params.cmdtyId, 10000);
+  assert.ok(extra > 0);
+  miner._releaseOre(next, iron, 1, pilot);
+  assert.equal(m.status, 'active', 'a direct feed cannot pay through a full hold');
+  removeCargo(state, m.params.cmdtyId, extra);
+  assert.equal(scoop().accepted, 1);
+  assert.equal(m.status, 'completed');
+  const step = jobs.ensureBoard('station_helios').slots.find(s => s?.params?.starterStep === 2);
+  assert.equal(step.type, 'tow_recovery');
+});

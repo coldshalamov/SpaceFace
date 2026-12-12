@@ -88,8 +88,8 @@ export function holdGlassFreight(owner, m, lead, state) {
 export const STARTER_WORKDAY_VERSION = 1;
 export const STARTER_WORK_SITES = Object.freeze({
   starter_hitch: Object.freeze([
-    { label: 'Inner claim — first iron', line: 'Mine 2 iron at the Inner claim', pos: { x: 600, z: -300 }, radius: 260,
-      brief: 'Cut 2 iron for Kessler’s repairs. Inner claim marked; any Helios iron you cut counts. For a working position, hail the seam cutter (hold Alt, or tap HAIL), then pick Mark first iron. The cutter keeps working if you pass by. This ticket pays for your cut; scoop the loose ore yourself. A small face may not fill the quota. Afterward, dock at Helios: the Market buys free iron, and Kessler at the Bar can read your two receipts.' },
+    { label: 'Inner claim — first iron', line: 'Cut and collect 2 iron at the Inner claim', pos: { x: 600, z: -300 }, radius: 260,
+      brief: 'Cut 2 iron for Kessler’s repairs. Only your own Helios iron counts when it reaches your hold. Scoop loose chips and switch rocks if a face runs dry. For a working position, hail the seam cutter (hold Alt, or tap HAIL), then pick Mark first iron. Afterward, dock at Helios. The Market buys free iron and Kessler at the Bar reads your receipts.' },
     // fh2-content-first-hour-hitch-iron-then-rope fix round: step 2 is the rope leg, so its row
     // stands at the claim hopper (400 WU from the claim centre toward Helios, claimableBodies);
     // the two iron sites shift onto steps 3/4.
@@ -123,7 +123,8 @@ export function starterMiningReceiptMatches(m, receipt, state) {
   if (!authoredStarterSite(m)) return true; // old saves and ordinary work keep their contract
   return receipt?.minerId === state.playerId
     && state.world?.currentSectorId === m.destSectorId
-    && Number.isFinite(receipt.qty) && receipt.qty > 0;
+    && Number.isFinite(receipt.qty)
+    && (receipt.qty > 0 || (receipt.qty === 0 && receipt.cutTicket === m.id && receipt.acceptedAmount > 0));
 }
 export function starterMiningFocus(m, entities, toGlobal, asteroidDefs = []) {
   const site = authoredStarterSite(m);
@@ -164,7 +165,7 @@ export function starterMiningRouteFocus(m, state, toGlobal, asteroidDefs = []) {
     ...(!face.fieldResident ? { targetEntityId: face.id } : {}),
     pos: { x: face.pos.x, z: face.pos.z },
     reason: distance <= site.radius ? (site.line || site.brief)
-      : 'The marked face is unavailable. Cut iron at this Helios face; your own Helios iron counts.' };
+      : 'Marked face spent. Cut and collect your own iron at this Helios face.' };
   return { ...base, pos: center,
     reason: 'Search the Helios iron fields. No eligible iron face located; ice and crystal will not fill this ticket.' };
 }

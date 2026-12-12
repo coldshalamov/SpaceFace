@@ -52,7 +52,7 @@ import { syncColdburnBid } from './coldburnRey.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { sayHeistCue } from '../missions/heistMissionRuntime.js';
 import { offerMixWeight } from '../data/missions.js';
-import { setPieceCauseOf } from './missionShared.js';
+import { setPieceCauseOf, CONTRACT_47A_REWARD_CR } from './missionShared.js';
 import { isHaulerSideLot } from './cargoCustody.js';
 
 /** fh2-u-journey-acts: procedural types that rehearse the current act's verbs carry this
@@ -109,6 +109,7 @@ export const missionBoardOps = {
       const retiredIndex = board.slots.findIndex(offer => offer?.id === 'dione_target_practice_offer');
       if (retiredIndex >= 0) board.slots.splice(retiredIndex, 1);
       const storyChanged = this._syncEmbodiedStoryOffer(info, board, epoch);
+      const trailChanged = this._syncBlackLineRecovery(info, board);
       const setPieceChanged = this._syncSetPieceOpeningOffers(info, board, epoch);
       const heistChanged = this._syncHeistOffer(info, board, epoch);
       const breakawayChanged = this._syncBreakawayOffer(info, board, epoch);
@@ -129,7 +130,7 @@ export const missionBoardOps = {
       const captainChanged = syncCaptainStandingOrders(this, info, board);
       const reyChanged = syncColdburnBid(this, info, board);
       const worksChanged = syncWorksContractOffers(this, info, board);
-      if (retiredIndex >= 0 || worksChanged || storyChanged || setPieceChanged || heistChanged || breakawayChanged
+      if (retiredIndex >= 0 || worksChanged || storyChanged || trailChanged || setPieceChanged || heistChanged || breakawayChanged
         || counterweightChanged || yardChanged || cylinderChanged || warmCargoChanged || quietPassageChanged || tenderChanged || authoredChanged || megaHeistChanged || capitalChanged || speedChanged || shortageChanged || starterChanged || rankContractChanged || captainChanged || reyChanged) {
         this.bus.emit('mission:updated', { missionId: null, stationId });
       }
@@ -288,6 +289,7 @@ export const missionBoardOps = {
     if (!info.desklessOutpost) this._guaranteeRecoveryOffer(info, board, epoch);
     state.missions.boards[stationId] = board;
     this._syncEmbodiedStoryOffer(info, board, epoch);
+    this._syncBlackLineRecovery(info, board);
     this._syncSetPieceOpeningOffers(info, board, epoch);
     this._syncHeistOffer(info, board, epoch);
     this._syncBreakawayOffer(info, board, epoch);
@@ -1000,6 +1002,30 @@ export const missionBoardOps = {
 
   /** Keep one authored 47-A contract on the correct live board. The board remains the only
    * acceptance authority; this seam never auto-accepts, advances the cursor, or grants rewards. */
+  // A lost contest still closes the first shift. The unpaid balance follows
+  // the sample as a separate, optional tow, alongside the next story contract.
+  _syncBlackLineRecovery(info, board) {
+    if (info.id !== 'station_helios') return false;
+    const flags = this.state.story?.flags;
+    const source = 'blackLineRecovery';
+    const posted = board.slots.findIndex(s => s?.source === source);
+    const available = flags?.contract_47a_tug_outcome === 'lost' && flags.contract_47a_b0_delivered === false
+      && !this.state.missions.active.some(m => m.source === source && m.status === 'active');
+    if (!available && posted >= 0) { board.slots.splice(posted, 1); return true; }
+    if (!available || posted >= 0) return false;
+    board.slots.push({
+      id: 'contract_47a_black_line_recovery', source, type: 'tow_recovery',
+      stationId: info.id, destStationId: 'station_ceres', destSectorId: 'sector_ceres_belt',
+      title: '47-A · What the black ship dropped',
+      brief: 'The serial pinged in the Ceres Belt. Tow the 47-A sample to Ceres Refinery for the remaining 40%.',
+      params: { physicalVerb: 'tow', massU: 12.4, bodyRadius: 8, scanLabel: '47-A sample',
+        completionMethods: ['tow_in', 'sling_in'] },
+      riskTier: 0, factionId: null, collateral_cr: 0,
+      reward_cr: CONTRACT_47A_REWARD_CR - Math.round(CONTRACT_47A_REWARD_CR * 0.6),
+    });
+    return true;
+  },
+
   _syncEmbodiedStoryOffer(info, board, epoch = this._epoch()) {
     if (!info || !board || !Array.isArray(board.slots)) return false;
     const story = this.state && this.state.story;

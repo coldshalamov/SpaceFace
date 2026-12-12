@@ -165,6 +165,13 @@ export const missionObjectiveOps = {
     if (tug.phase === 'won' || tug.phase === 'lost') {
       if (line?.state === 'active') applyCounterplayPhysical({ ctx, entity: escort,
         decision: { verb: { kind: 'cut', attachmentId: tug.lineId } } });
+      if (tug.phase === 'lost' && towing) {
+        const id = state.player.tether.attachmentId;
+        const held = state.combat?.attachments?.byId?.[id];
+        if (held?.state === 'active' && held.ownerId === player.id && held.targetId === sample.id) {
+          applyCounterplayPhysical({ ctx, entity: player, decision: { verb: { kind: 'cut', attachmentId: id } } });
+        }
+      }
       tug.finishedAt = now;
       this.bus.emit(`tug:${tug.phase}`, { missionId: mission.id, playerId: player.id, escortId: escort.id, targetId: sample.id });
     }
@@ -334,6 +341,14 @@ export const missionObjectiveOps = {
     this.bus.emit('nav:waypoint', null);
   },
 
+  _onStarterCutCollected(p) {
+    if (!p || p.collectorId !== this.state.playerId || !(p.acceptedAmount > 0)) return;
+    const chip = this.state.entities.get(p.pickupId)?.data;
+    if (!chip?.cutTicket || chip.commodityId !== p.commodityId) return;
+    this._onMiningYield({ cutTicket: chip.cutTicket, minerId: p.collectorId,
+      commodityId: p.commodityId, qty: 0, acceptedAmount: p.acceptedAmount });
+  },
+
   _onMiningYield(p) {
     if (!p || !p.commodityId) return;
     // Ambient cutters publish the same yield facts. Only the player earns their contracts;
@@ -341,6 +356,7 @@ export const missionObjectiveOps = {
     if (p.minerId === null || (p.minerId != null && p.minerId !== this.state.playerId)) return;
     for (let i = this.state.missions.active.length - 1; i >= 0; i--) {
       const m = this.state.missions.active[i];
+      if (p.cutTicket && p.cutTicket !== m.id) continue;
       if (m.status === 'active' && m.type === 'recon_scan'
         && m.params && m.params.originSurveySample && m.params.surveyComplete) {
         const playerMined = p.minerId == null || p.minerId === this.state.playerId;
@@ -362,11 +378,14 @@ export const missionObjectiveOps = {
         if (!shipCarriesModule(ship, m.params.requiredModule)) continue;
         if (!shipCarriesModule(ship, 'mod_mining_laser_s')) continue;
       }
-      m.objectiveProgress = Math.min(m.objectiveTarget, m.objectiveProgress + (p.qty || 0));
+      const collected = m.params.starterWorkdayVersion && m.params.starterJobId === 'starter_hitch'
+        ? (p.acceptedAmount ?? p.qty) : p.qty;
+      if (!Number.isFinite(collected) || collected < 0) continue;
+      m.objectiveProgress = Math.min(m.objectiveTarget, m.objectiveProgress + collected);
       if (m.objectiveProgress >= m.objectiveTarget) this._completeMission(m, i);
       else { this._refreshTrackedMissionNav(m); this.bus.emit('mission:updated', { missionId: m.id }); }
     }
-    if (!(this.state.missions.active || []).some((m) => m.status === 'active' && m.storyTag === CONTRACT_47A_B0_TAG)) this._storyTrigger('mine', p);
+    if (!p.cutTicket && !(this.state.missions.active || []).some((m) => m.status === 'active' && m.storyTag === CONTRACT_47A_B0_TAG)) this._storyTrigger('mine', p);
   },
 
   _onBulkHaulDelivered(p) {
@@ -2149,13 +2168,13 @@ export const missionObjectiveOps = {
         buoy.data.physicalRole = PHYSICAL_ROLE.SLAG_CORE;
         spawnAt(durableSlot, buoy);
       } else spawnAt(durableSlot, {
-        type: 'asteroid',
+        type: m.source === 'blackLineRecovery' ? 'wreck' : 'asteroid',
         team: 2,
         pos: cachePos || { x: px + Math.cos(ang) * r, z: pz + Math.sin(ang) * r },
         vel: { x: 0, z: 0 },
         rot: rng() * Math.PI * 2,
         radius: bodyRadius,
-        mass: Math.max(40, m.params && m.params.massU || 36),
+        mass: m.source === 'blackLineRecovery' ? m.params.massU * 1.8 : Math.max(40, m.params && m.params.massU || 36),
         hull: 220,
         hullMax: 220,
         collides: true,
@@ -2836,6 +2855,7 @@ export const missionObjectiveOps = {
   _entityNearDestBerth(entity, m) {
     if (!entity || !entity.pos) return false;
     const berth = this._missionBerthPos(m);
+    if (m.source === 'blackLineRecovery' && (!berth || this.state.world?.currentSectorId !== m.destSectorId)) return false;
     if (!berth) return this.state.world && this.state.world.currentSectorId === m.destSectorId;
     return Math.hypot((entity.pos.x || 0) - (berth.x || 0), (entity.pos.z || 0) - (berth.z || 0))
       <= PHYSICAL_BERTH_WU;

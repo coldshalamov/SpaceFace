@@ -1951,7 +1951,13 @@ export const missionStoryOps = {
     if ((phase === 'won' || phase === 'lost') && !mission.params.skimResolved) {
       state.story.flags = state.story.flags || {};
       state.story.flags.contract_47a_tug_outcome = phase;
-      if (phase === 'lost' && sample) this.helpers?.removeEntity?.(sample.id);
+      if (phase === 'lost') {
+        if (sample) this.helpers?.removeEntity?.(sample.id);
+        mission.params.sampleRecovered = false;
+        mission.objectiveProgress = 0;
+        mission.title = '47-A · Report the loss at Helios';
+        mission.brief = 'The black ship escaped with the sample. Report at Helios for 60% pay and the Ceres recovery ticket.';
+      }
       this._resolveContract47aSkim(mission, 'lane');
       this._refreshTrackedMissionNav(mission);
       this.bus.emit('mission:updated', { missionId: mission.id });

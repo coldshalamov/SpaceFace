@@ -1363,6 +1363,13 @@ export const mining = {
     return releaseUnits;
   },
 
+  // A loose chip is a pending cut, never another pilot's or an old job's receipt.
+  _starterCutTicket(commodityId) {
+    return this.state.missions?.active?.find(m => m.status === 'active' && m.type === 'mining_quota'
+      && m.params?.starterJobId === 'starter_hitch' && m.params.starterWorkdayVersion
+      && m.destSectorId === this.state.world?.currentSectorId && m.params.cmdtyId === commodityId)?.id;
+  },
+
   // Release `units` of ore: roll each unit's commodity from the asteroid's weighted table
   // (tier-gated, renormalized), then either credit cargo directly or eject magnet pickups.
   // `depleted` marks the rock's final burst: the shatter drops its remaining ore in a tight
@@ -1391,6 +1398,7 @@ export const mining = {
     const purityBatchSeq = playerMiner && rockData ? (rockData._puritySeq = (rockData._puritySeq || 0) + 1) : 0;
     if (playerMiner) noteOreReleaseBatchForPurity(rockData, buckets);
     for (const [commodityId, qty] of buckets) {
+      const cutTicket = playerMiner && this._starterCutTicket(commodityId);
       const purity = playerMiner ? orePurityFromTrack(rockData, commodityId) : null;
       const purityLot = purity != null ? { lotId: `ore-lot:${ast.id}:${purityBatchSeq}:${commodityId}`, purity } : null;
       const richQty = richLotSource && rockData && rockData._richBonusPending > 0
@@ -1408,9 +1416,9 @@ export const mining = {
           const rejectedOrdinary = Math.max(0, ordinaryQty - acceptedOrdinary);
           if (rejectedOrdinary > 0) {
             const spilled = this._spawnPickup(ast, commodityId, rejectedOrdinary, null,
-              { tight: depleted, purityLot });
+              { tight: depleted, purityLot, cutTicket });
             if (spilled < rejectedOrdinary) {
-              this._parkUnreleasedOre(rockData, commodityId, rejectedOrdinary - spilled, ast, true, null, purityLot);
+              this._parkUnreleasedOre(rockData, commodityId, rejectedOrdinary - spilled, ast, true, null, purityLot, cutTicket);
             }
           }
         }
@@ -1427,12 +1435,12 @@ export const mining = {
               commodityId,
               rejectedRich,
               { ...richLotSource, richQty: rejectedRich, ...(purity != null ? { purity } : {}) },
-              { tight: depleted, purityLot },
+              { tight: depleted, purityLot, cutTicket },
             );
             materializedRich += spilledRich;
             if (spilledRich < rejectedRich) {
               const parkedRich = rejectedRich - spilledRich;
-              this._parkUnreleasedOre(rockData, commodityId, parkedRich, ast, true, null, purityLot);
+              this._parkUnreleasedOre(rockData, commodityId, parkedRich, ast, true, null, purityLot, cutTicket);
               materializedRich += parkedRich;
             }
           }
@@ -1448,17 +1456,17 @@ export const mining = {
           ? { minerWorldRecordId: miner.data.worldRecordId, fieldId: ast.data.fieldId } : null;
         if (qty > richQty) {
           const ordinary = qty - richQty;
-          const spilledOrdinary = this._spawnPickup(ast, commodityId, ordinary, null, { tight: depleted, npcMiningSource, purityLot });
+          const spilledOrdinary = this._spawnPickup(ast, commodityId, ordinary, null, { tight: depleted, npcMiningSource, purityLot, cutTicket });
           if (spilledOrdinary < ordinary) {
-            this._parkUnreleasedOre(rockData, commodityId, ordinary - spilledOrdinary, ast, false, npcMiningSource, purityLot);
+            this._parkUnreleasedOre(rockData, commodityId, ordinary - spilledOrdinary, ast, false, npcMiningSource, purityLot, cutTicket);
           }
         }
         if (richQty > 0) {
           const spawnedRich = this._spawnPickup(ast, commodityId, richQty,
             { ...richLotSource, richQty, ...(purity != null ? { purity } : {}) },
-            { tight: depleted, npcMiningSource, purityLot });
+            { tight: depleted, npcMiningSource, purityLot, cutTicket });
           const parkedRich = Math.max(0, richQty - spawnedRich);
-          if (parkedRich > 0) this._parkUnreleasedOre(rockData, commodityId, parkedRich, ast, false, npcMiningSource, purityLot);
+          if (parkedRich > 0) this._parkUnreleasedOre(rockData, commodityId, parkedRich, ast, false, npcMiningSource, purityLot, cutTicket);
           if (rockData && (spawnedRich > 0 || parkedRich > 0)) rockData._richBonusPending -= spawnedRich + parkedRich;
         }
       }
@@ -1469,6 +1477,7 @@ export const mining = {
         minerId: miner ? miner.id : null,
       };
       if (acceptedIntoCargo != null) yieldPayload.acceptedAmount = acceptedIntoCargo;
+      else if (cutTicket) yieldPayload.acceptedAmount = 0;
       if (purity != null) yieldPayload.purity = purity;
       this.bus.emit('mining:yield', yieldPayload);
     }
@@ -1480,10 +1489,11 @@ export const mining = {
 
   // Units that could not enter the hold and could not become a pickup stay on the rock.
   // They are not added to _oreCarry: that carry is released as a fresh roll on the next bite.
-  _parkUnreleasedOre(rockData, commodityId, qty, srcEnt, toCargo, npcMiningSource = null, purityLot = null) {
+  _parkUnreleasedOre(rockData, commodityId, qty, srcEnt, toCargo, npcMiningSource = null, purityLot = null, cutTicket = null) {
     const left = finiteWholePickupAmount(qty);
     if (left <= 0) return 0;
     const lot = { commodityId, qty: left, toCargo: !!toCargo };
+    if (cutTicket) lot.cutTicket = cutTicket;
     if (purityLot) lot.purityLot = { ...purityLot };
     // A parked crew cut keeps its title: the barge's lot re-spills as the same titled chip,
     // not as free scrap a thief could take without the law noticing.
@@ -1551,13 +1561,14 @@ export const mining = {
             pos,
             minerId: this.state.playerId,
             parkedFlush: true,
+            ...(lot.cutTicket ? { cutTicket: lot.cutTicket } : {}),
             ...(lot.purityLot && lot.purityLot.purity != null ? { purity: lot.purityLot.purity } : {}),
           });
         }
       }
       if (left > 0 && ast) {
         const spilled = this._spawnPickup(ast, lot.commodityId, left, null,
-          { tight: true, npcMiningSource: lot.npcMiningSource || null, purityLot: lot.purityLot || null });
+          { tight: true, npcMiningSource: lot.npcMiningSource || null, purityLot: lot.purityLot || null, cutTicket: lot.cutTicket });
         left -= spilled;
       }
       if (left > 0) next.push({ ...lot, qty: left });
@@ -1664,6 +1675,7 @@ export const mining = {
           worldSitePayloadId: srcEnt.data.worldSitePayloadId,
         } : {}),
         ...(opts?.npcMiningSource ? { npcMiningSource: { ...opts.npcMiningSource } } : {}),
+        ...(opts?.cutTicket ? { cutTicket: opts.cutTicket } : {}),
         ...(lotSource ? { richLotSource: lotSource } : {}),
         // fh2-u-ore-purity: separate from richLotSource so crew-pile merge and custody
         // checks keyed on richLotSource are untouched; cargo reads lotSource as a lot.
@@ -2847,9 +2859,10 @@ export const mining = {
       const rock = this.state.entities && this.state.entities.get && this.state.entities.get(core.asteroidId);
       const rejected = Math.max(0, qty - accepted);
       let spilled = 0;
-      if (rejected > 0 && rock) spilled = this._spawnPickup(rock, core.commodityId, rejected, null, { tight: true });
+      const cutTicket = rejected > 0 && this._starterCutTicket(core.commodityId);
+      if (rejected > 0 && rock) spilled = this._spawnPickup(rock, core.commodityId, rejected, null, { tight: true, cutTicket });
       const parked = rejected - spilled;
-      if (parked > 0) this._parkUnreleasedOre(rock && rock.data, core.commodityId, parked, rock, true);
+      if (parked > 0) this._parkUnreleasedOre(rock && rock.data, core.commodityId, parked, rock, true, null, null, cutTicket);
       const pos = rock && rock.pos
         ? { x: rock.pos.x, z: rock.pos.z }
         : null;
