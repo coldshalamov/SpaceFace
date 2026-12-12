@@ -121,6 +121,22 @@ test('ordinary radius cache preserves ordered layer deduplication across a membe
   assert.equal(hash.diagnostics.dynamicQueryCacheMisses, 2);
 });
 
+test('nearby pilots share a merged read view until a wall breaks or the moving layer changes', () => {
+  const hash = new SpatialHash(64);
+  const wall = body('wall', 28, 22), rock = body(44, 14, 20);
+  const ship = body('ship', 20, 20), echo = body('ship', 25, 22);
+  hash.rebuildLayers([wall, echo, rock], [ship], 1);
+  const view = hash.queryRadiusView(24, 22, 10);
+  assert.deepEqual(view, [ship, wall, rock]);
+  hash.queryRadius(24, 22, 10).pop();
+  assert.equal(hash.queryRadiusView(22, 18, 10), view);
+  assert.equal(view.length, 3);
+  hash.rebuildLayers([echo, rock], [ship], 2);
+  assert.deepEqual(hash.queryRadiusView(24, 22, 10), [ship, rock]);
+  hash.rebuildLayers([echo, rock], [], 2);
+  assert.deepEqual(hash.queryRadiusView(24, 22, 10), [echo, rock]);
+});
+
 test('ordinary radius cache distinguishes signed, distant, and nonfinite cell rectangles', () => {
   const hash = new SpatialHash(64);
   const negative = body(1, -2048 * 64 + 20, 20);

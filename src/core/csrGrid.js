@@ -93,43 +93,46 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     }
   }
 
-  function cellRange(v0, v1, min, span) {
-    const a = Math.max(0, Math.floor(v0 / cell) - min);
-    const b = Math.min(span - 1, Math.floor(v1 / cell) - min);
-    return a > b ? null : [a, b];
+  // Results are written straight to the caller's row buffer. No per-radius
+  // interval arrays or visitor closures in steering, fields or projectile sweeps.
+  function appendCell(c, out, count, x, z, r2) {
+    if (c === undefined) return count;
+    const end = starts[c + 1];
+    for (let k = starts[c]; k < end && count < out.length; k++) {
+      const row = entries[k];
+      if (r2 !== undefined) {
+        const dx = xs[row] - x, dz = zs[row] - z;
+        if (!(dx * dx + dz * dz <= r2)) continue;
+      }
+      out[count++] = row;
+    }
+    return count;
   }
 
   function query(x0, z0, x1, z1, out, x, z, radius) {
     if (!width || !out) return 0;
-    const rx = cellRange(x0, x1, minX, width);
-    const rz = cellRange(z0, z1, minZ, height);
-    if (!rx || !rz) return 0;
-    const r2 = radius * radius;
+    const left = Math.max(0, Math.floor(x0 / cell) - minX);
+    const right = Math.min(width - 1, Math.floor(x1 / cell) - minX);
+    const top = Math.max(0, Math.floor(z0 / cell) - minZ);
+    const bottom = Math.min(height - 1, Math.floor(z1 / cell) - minZ);
+    if (left > right || top > bottom) return 0;
+    const r2 = radius === undefined ? undefined : radius * radius;
     let count = 0;
-    const visit = (c) => {
-      if (c === undefined) return;
-      const end = starts[c + 1];
-      for (let k = starts[c]; k < end && count < out.length; k++) {
-        const row = entries[k];
-        if (radius !== undefined) {
-          const dx = xs[row] - x; const dz = zs[row] - z;
-          if (!(dx * dx + dz * dz <= r2)) continue;
-        }
-        out[count++] = row;
-      }
-    };
-    if (sparse && (rx[1] - rx[0] + 1) * (rz[1] - rz[0] + 1) > sparseCells.size * 3) {
+    if (sparse && (right - left + 1) * (bottom - top + 1) > sparseCells.size * 3) {
       for (const [key, slot] of sparseCells) {
-        const cx = key % width;
-        const cz = Math.floor(key / width);
-        if (cx >= rx[0] && cx <= rx[1] && cz >= rz[0] && cz <= rz[1]) visit(slot);
+        const cx = key % width, cz = Math.floor(key / width);
+        if (cx >= left && cx <= right && cz >= top && cz <= bottom) {
+          count = appendCell(slot, out, count, x, z, r2);
+          if (count === out.length) break;
+        }
       }
       return count;
     }
-    for (let cz = rz[0]; cz <= rz[1]; cz++) {
-      for (let cx = rx[0]; cx <= rx[1]; cx++) {
+    for (let cz = top; cz <= bottom; cz++) {
+      for (let cx = left; cx <= right; cx++) {
         const key = cz * width + cx;
-        visit(sparse ? sparseCells.get(key) : key);
+        count = appendCell(sparse ? sparseCells.get(key) : key, out, count, x, z, r2);
+        if (count === out.length) return count;
       }
     }
     return count;
@@ -146,9 +149,11 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
 
   // Whole cells are classified once; only boundary cells need point tests.
   function visitCircleCells(x, z, radius, visit) {
-    const rx = cellRange(x - radius, x + radius, minX, width);
-    const rz = cellRange(z - radius, z + radius, minZ, height);
-    if (!width || !rx || !rz) return;
+    const left = Math.max(0, Math.floor((x - radius) / cell) - minX);
+    const right = Math.min(width - 1, Math.floor((x + radius) / cell) - minX);
+    const top = Math.max(0, Math.floor((z - radius) / cell) - minZ);
+    const bottom = Math.min(height - 1, Math.floor((z + radius) / cell) - minZ);
+    if (!width || left > right || top > bottom) return;
     const r2 = radius * radius;
     const visitCell = (cx, cz, c) => {
       if (c === undefined || starts[c] === starts[c + 1]) return;
@@ -160,13 +165,13 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
       const farZ = Math.max(Math.abs(z0 - z), Math.abs(z0 + cell - z));
       visit(entries, starts[c], starts[c + 1], farX * farX + farZ * farZ < r2);
     };
-    if (sparse && (rx[1] - rx[0] + 1) * (rz[1] - rz[0] + 1) > sparseCells.size * 3) {
+    if (sparse && (right - left + 1) * (bottom - top + 1) > sparseCells.size * 3) {
       for (const [key, c] of sparseCells) {
         const cx = key % width, cz = Math.floor(key / width);
-        if (cx >= rx[0] && cx <= rx[1] && cz >= rz[0] && cz <= rz[1]) visitCell(cx, cz, c);
+        if (cx >= left && cx <= right && cz >= top && cz <= bottom) visitCell(cx, cz, c);
       }
     } else {
-      for (let cz = rz[0]; cz <= rz[1]; cz++) for (let cx = rx[0]; cx <= rx[1]; cx++) {
+      for (let cz = top; cz <= bottom; cz++) for (let cx = left; cx <= right; cx++) {
         const key = cz * width + cx;
         visitCell(cx, cz, sparse ? sparseCells.get(key) : key);
       }

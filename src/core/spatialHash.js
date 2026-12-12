@@ -580,6 +580,13 @@ export class SpatialHash {
 
   /** Collect entities whose cells overlap the circle (x,z,r). Dedupes by id. */
   queryRadius(x, z, r, out = [], opts = null) {
+    const rows = this.queryRadiusView(x, z, r, opts);
+    for (let i = 0; i < rows.length; i++) out.push(rows[i]);
+    return out;
+  }
+
+  /** Read-only broad phase. Consumers that need to sort, append or retain a mutable list use queryRadius. */
+  queryRadiusView(x, z, r, opts = null) {
     const c = this.cell;
     const x0 = Math.floor((x - r) / c), x1 = Math.floor((x + r) / c);
     const z0 = Math.floor((z - r) / c), z1 = Math.floor((z + r) / c);
@@ -593,45 +600,34 @@ export class SpatialHash {
     const staticResult = this._cachedStaticQuery(x0, x1, z0, z1, scanActive, key);
     candidates += staticResult.candidates;
     const staticEntities = staticResult.entities;
-    const seen = this._seenIds;
-    const seenArr = this._seenIdArray;
+    // Dynamic membership changes clear the table. A moved or replaced static body
+    // gives just the intersecting footprints new arrays. Merge once per pair.
     const cache = this._dynamicQueryCache;
-    let dynamicEntities = cache.get(key);
-    let stamp;
-    if (dynamicEntities) {
+    const cached = cache.get(key);
+    let rows;
+    if (cached && cached.staticEntities === staticEntities) {
       this.diagnostics.dynamicQueryCacheHits++;
-      if (staticEntities.length > 0) {
-        stamp = this._nextQueryStamp();
-        for (let i = 0; i < dynamicEntities.length; i++) {
-          const id = dynamicEntities[i].id;
-          if (id >= 0 && id < 4096 && (id | 0) === id) seenArr[id] = stamp;
-          else seen.set(id, stamp);
-        }
-      }
+      rows = cached.rows;
     } else {
       this.diagnostics.dynamicQueryCacheMisses++;
-      stamp = this._nextQueryStamp();
-      dynamicEntities = [];
+      const stamp = this._nextQueryStamp();
+      rows = [];
       candidates += this._queryLayer(
         this.buckets, this._activeBuckets, this._activeCellX, this._activeCellZ,
-        scanActive, x0, x1, z0, z1, stamp, dynamicEntities,
+        scanActive, x0, x1, z0, z1, stamp, rows,
       );
-      if (cache.size >= this._dynamicQueryCacheLimit) cache.clear();
-      cache.set(key, dynamicEntities);
-      this.diagnostics.dynamicQueryCacheEntries = cache.size;
-    }
-    for (let i = 0; i < dynamicEntities.length; i++) out.push(dynamicEntities[i]);
-    for (let i = 0; i < staticEntities.length; i++) {
-      const entity = staticEntities[i];
-      const id = entity.id;
-      if (id >= 0 && id < 4096 && (id | 0) === id) {
-        if (seenArr[id] === stamp) continue;
-        seenArr[id] = stamp;
-      } else {
-        if (seen.get(id) === stamp) continue;
-        seen.set(id, stamp);
+      // The static list is already unique. Only dynamic ids take precedence.
+      if (!rows.length) rows = staticEntities;
+      else {
+        const seen = this._seenIds, seenArr = this._seenIdArray;
+        for (let i = 0; i < staticEntities.length; i++) {
+          const entity = staticEntities[i], id = entity.id;
+          if ((id >= 0 && id < 4096 && (id | 0) === id ? seenArr[id] : seen.get(id)) !== stamp) rows.push(entity);
+        }
       }
-      out.push(entity);
+      if (cache.size >= this._dynamicQueryCacheLimit) cache.clear();
+      cache.set(key, { staticEntities, rows });
+      this.diagnostics.dynamicQueryCacheEntries = cache.size;
     }
     if (!(opts && opts.countDiagnostics === false)) {
       this._pending.queries++;
@@ -639,7 +635,7 @@ export class SpatialHash {
       this.diagnostics.queries++;
       this.diagnostics.candidates += candidates;
     }
-    return out;
+    return rows;
   }
 
   /**
@@ -664,20 +660,13 @@ export class SpatialHash {
       return out;
     }
     this.diagnostics.coherentQueryMisses++;
-    this.queryRadius(x, z, r, out);
-    if (key == null) return out;
-    if (!rec) {
-      if (this._coherentQueries.size >= this._coherentQueryLimit) this._coherentQueries.clear();
-      rec = { x0, x1, z0, z1, version, entities: [] };
-      this._coherentQueries.set(key, rec);
+    const entities = this.queryRadiusView(x, z, r);
+    out.length = 0;
+    for (let i = 0; i < entities.length; i++) out.push(entities[i]);
+    if (key != null) {
+      if (!rec && this._coherentQueries.size >= this._coherentQueryLimit) this._coherentQueries.clear();
+      this._coherentQueries.set(key, { x0, x1, z0, z1, version, entities });
     }
-    rec.x0 = x0;
-    rec.x1 = x1;
-    rec.z0 = z0;
-    rec.z1 = z1;
-    rec.version = version;
-    rec.entities.length = 0;
-    for (let i = 0; i < out.length; i++) rec.entities.push(out[i]);
     return out;
   }
 

@@ -80,7 +80,7 @@ test('dense overflow preserves rounded slots, strict equal-gap order and Foundry
   assert.deepEqual(after.result, before.result);
   assert.deepEqual(Array.from(after.result.slots.subarray(3, 6)), [14, -2, 4]);
   assert.equal(before.calls, 575);
-  assert.equal(after.calls, 81);
+  assert.ok(after.calls <= 73, 'no distance work until all eight hazard slots are full');
 });
 
 test('a moved observer and a separate world get fresh retained gaps', () => {

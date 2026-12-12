@@ -97,7 +97,6 @@ const DODGE_WINDUP_TICKS = { light: 6, medium: 18 };
 const DODGE_COOLDOWN_TICKS = { light: 240, medium: 120 };
 
 const EMPTY = Object.freeze([]);
-const HAZARD_GAP_SCRATCH = new WeakMap();
 
 function finite(v, d = 0) { return Number.isFinite(v) ? v : d; }
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -332,7 +331,7 @@ export class AICoreBrain {
     this.flightSum = new Float64Array(64 * 5); // x, z, vx, vz, n
     this.bodies = [];
     this.hazardScratch = [];
-    HAZARD_GAP_SCRATCH.set(this, { gaps: new Float64Array(HAZARD_SLOTS), epoch: 0 });
+    this.hazardGaps = new Float64Array(HAZARD_SLOTS);
     this.interest = new Float32Array(CONTEXT_SLOTS);
     this.danger = new Float32Array(CONTEXT_SLOTS);
     this.choice = { x: 1, z: 0, danger: 0, interest: 0 };
@@ -588,25 +587,21 @@ export class AICoreBrain {
   }
 
   _refreshHazards(state, rec, tick) {
-    const gapScratch = HAZARD_GAP_SCRATCH.get(this);
-    gapScratch.epoch = (gapScratch.epoch + 1) >>> 0;
-    let gapEpoch = gapScratch.epoch;
     rec.hzTick = tick;
     rec.hzCount = 0;
     const hash = state.spatialHash;
     if (!hash || typeof hash.queryRadius !== 'function') return;
     const e = rec.entity;
-    const scratch = this.hazardScratch;
-    scratch.length = 0;
-    hash.queryRadius(e.pos.x, e.pos.z, HAZARD_QUERY_WU, scratch);
+    const scratch = hash.queryRadiusView
+      ? hash.queryRadiusView(e.pos.x, e.pos.z, HAZARD_QUERY_WU)
+      : this.hazardScratch;
+    if (scratch === this.hazardScratch) hash.queryRadius(e.pos.x, e.pos.z, HAZARD_QUERY_WU, scratch);
     // keep the nearest HAZARD_SLOTS solid non-ship bodies
     const hz = rec.hz;
     const bodies = rec.hzBodies ||= new Array(HAZARD_SLOTS);
-    const gaps = gapScratch.gaps;
+    const gaps = this.hazardGaps;
     let count = 0;
     let dirty = -2; // All slots on the first overflow. -1 means every gap is current.
-    let gapX;
-    let gapZ;
     let worst = -1;
     let worstGap = -Infinity;
     for (let i = 0; i < scratch.length; i++) {
@@ -628,20 +623,9 @@ export class AICoreBrain {
         r = steeringRadius(b);
         if (r < 6) continue;
       }
-      const dx = cx - e.pos.x; const dz = cz - e.pos.z;
-      const gap = Math.sqrt(dx * dx + dz * dz) - r;
-      if (count < HAZARD_SLOTS) {
-        bodies[count] = b;
-        hz[count * 3] = cx; hz[count * 3 + 1] = cz; hz[count * 3 + 2] = r;
-        count++;
-      } else {
-        // A nested refresh may have reused the private gaps for another record.
-        if (gapEpoch !== gapScratch.epoch || gapX !== e.pos.x || gapZ !== e.pos.z) {
-          dirty = -2;
-          gapX = e.pos.x;
-          gapZ = e.pos.z;
-          gapEpoch = gapScratch.epoch;
-        }
+      let slot;
+      if (count < HAZARD_SLOTS) slot = count++;
+      else {
         if (dirty !== -1) {
           worst = -1;
           worstGap = -Infinity;
@@ -658,16 +642,18 @@ export class AICoreBrain {
           }
           dirty = -1;
         }
-        if (worstGap > gap) {
-          bodies[worst] = b;
-          hz[worst * 3] = cx; hz[worst * 3 + 1] = cz; hz[worst * 3 + 2] = r;
-          dirty = worst;
-        }
+        // Only overflow competes for a slot. Compare the incoming full-precision
+        // gap against the saved Float32 coordinates, keeping the first on ties.
+        const dx = cx - e.pos.x, dz = cz - e.pos.z;
+        if (!(worstGap > Math.sqrt(dx * dx + dz * dz) - r)) continue;
+        slot = dirty = worst;
       }
+      bodies[slot] = b;
+      hz[slot * 3] = cx; hz[slot * 3 + 1] = cz; hz[slot * 3 + 2] = r;
     }
     bodies.length = count;
     rec.hzCount = count;
-    scratch.length = 0;
+    this.hazardScratch.length = 0;
   }
 
   _think(state, ctx, rec, tick, player, px, pz, pvx, pvz, ships, decide = true) {

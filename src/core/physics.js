@@ -1748,70 +1748,32 @@ export const physics = {
     const index = state && state.entityIndex;
     const list = index?.collidables || state.entityList || [];
     const version = entityIndexMarked(index) ? (index.classifiableVersion | 0) : -1;
-    // Hull padding is a pure function of the classified collider roster (which entities own
-    // proxy manifests and how much larger each proxy is than entity.radius). Membership
-    // changes move classifiableVersion/length; a same-life manifest, body revision or proxy
-    // swap rides refreshEntityPhysicsIndex, which bumps spatialStaticVersion — so the three
-    // together capture every change the sweep can observe, and the per-step fingerprint
-    // cache inside resolveCollisionProxyManifest keeps the rescan cheap when it does run.
-    // The pad is a max over the collider roster, so it only GROWS when a new hull arrives and
-    // only needs a full rescan when an existing hull's proxy inputs change (a body reshape,
-    // manifest swap or revision bump bumps spatialStaticVersion). Membership churn — a spawn or
-    // a death every few ticks in a busy fight — visits just the new objects; a departed hull's
-    // extra padding is harmless (over-covering pre-filters, exact checks still rule) and the
-    // full roster is re-read on the next proxy change. The old key rebuilt all ~300 rows on
-    // every membership move, which is every few steps in a Swarm round.
+    // A proxy change can shrink the maximum. With only membership churn the
+    // old maximum is conservative, so resolve just the newly admitted lives.
     const staticVersion = index ? (index.spatialStaticVersion | 0) : -1;
-    const padKey = version < 0 ? -1 : `${version}`;
-    const staticKey = version < 0 ? -1 : `${staticVersion}`;
-    if (version < 0) {
-      let pad = 0;
-      for (let i = 0; i < list.length; i++) {
-        const entity = list[i];
-        if (!entity?.alive || !entity.collides || entity.type === 'projectile') continue;
-        const manifest = resolveCollisionProxyManifest(entity);
-        pad = Math.max(pad, projectileProxyRadius(entity, manifest) - (entity.radius || 0));
-      }
-      this._projectileHullPadding = Math.max(0, pad);
-      this._broadphaseHullPadVersion = padKey;
-      this._broadphaseHullPadStatic = staticKey;
-      this._broadphasePadSeen = null;
-      this._diag.projectilePadFullScans = (this._diag.projectilePadFullScans | 0) + 1;
-    } else if (staticKey !== this._broadphaseHullPadStatic) {
-      let pad = 0;
-      const seen = new WeakSet();
-      for (let i = 0; i < list.length; i++) {
-        const entity = list[i];
-        // Shielded colliders stay in the padding even though the sweep gives them a null
-        // manifest: entity.shield is a runtime stat the versions below do not track, so a
-        // shield dropping mid-sweep must not leave the cached pad smaller than the now-live
-        // proxy needs. Over-covering is safe — the pad only pre-filters; exact checks rule.
-        if (!entity?.alive || !entity.collides || entity.type === 'projectile') continue;
-        seen.add(entity);
-        const manifest = resolveCollisionProxyManifest(entity);
-        pad = Math.max(pad, projectileProxyRadius(entity, manifest) - (entity.radius || 0));
-      }
-      this._projectileHullPadding = Math.max(0, pad);
-      this._broadphaseHullPadVersion = padKey;
-      this._broadphaseHullPadStatic = staticKey;
-      this._broadphasePadSeen = seen;
-      this._diag.projectilePadFullScans = (this._diag.projectilePadFullScans | 0) + 1;
-    } else if (padKey !== this._broadphaseHullPadVersion) {
-      let pad = this._projectileHullPadding;
-      const seen = this._broadphasePadSeen || (this._broadphasePadSeen = new WeakSet());
+    const full = version < 0 || index !== this._broadphasePadIndex
+      || staticVersion !== this._broadphaseHullPadStatic;
+    if (full || version !== this._broadphaseHullPadVersion) {
+      const seen = full ? (version < 0 ? null : new WeakMap()) : this._broadphasePadSeen;
+      let pad = full ? 0 : this._projectileHullPadding;
       let additions = 0;
       for (let i = 0; i < list.length; i++) {
         const entity = list[i];
         if (!entity?.alive || !entity.collides || entity.type === 'projectile') continue;
-        if (seen.has(entity)) continue;
-        seen.add(entity);
-        additions++;
+        const generation = entity.occupantGeneration ?? 0;
+        if (!full && seen.get(entity) === generation) continue;
+        seen?.set(entity, generation);
         const manifest = resolveCollisionProxyManifest(entity);
         pad = Math.max(pad, projectileProxyRadius(entity, manifest) - (entity.radius || 0));
+        additions++;
       }
-      this._projectileHullPadding = Math.max(0, pad);
-      this._broadphaseHullPadVersion = padKey;
-      this._diag.projectilePadAdditions = (this._diag.projectilePadAdditions | 0) + additions;
+      this._projectileHullPadding = pad;
+      this._broadphasePadIndex = index;
+      this._broadphaseHullPadStatic = staticVersion;
+      this._broadphaseHullPadVersion = version;
+      this._broadphasePadSeen = seen;
+      if (full) this._diag.projectilePadFullScans = (this._diag.projectilePadFullScans | 0) + 1;
+      else this._diag.projectilePadAdditions = (this._diag.projectilePadAdditions | 0) + additions;
     }
     syncStepSpatialQuery(state);
   },

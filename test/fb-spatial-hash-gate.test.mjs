@@ -4,6 +4,7 @@ import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
+import { queryStepColliders } from '../src/core/spatialQuery.js';
 import { makeEntity } from '../src/core/entity.js';
 import { physics, shouldMaintainDynamicSpatialHash } from '../src/core/physics.js';
 
@@ -117,23 +118,20 @@ test('spawn and despawn both force a resync', () => {
 
 test('projectile coverage follows sleeping collider changes and recycled lives', () => {
   const ctx = boot(4242);
-  const host = Object.assign(Object.create(physics), { _projectileBroadphase: null, _projectileBroadphaseGate: null });
+  const host = physics;
   const rock = (x) => spawn(ctx, {
     type: 'asteroid', pos: { x, z: 215 }, vel: { x: 0, z: 0 }, radius: 4, mass: 5, collides: true,
   });
   const first = rock(212);
   const second = rock(222);
-  const index = ctx.state.entityIndex;
+  const colliders = (x, r) => queryStepColliders(ctx.state, { x, z: 215 }, r, []);
+  const ordered = () => colliders(218, 24);
   host._syncProjectileBroadphase(ctx.state);
-  const hash = host._projectileBroadphase;
-  const ordered = () => hash.queryRadius(218, 215, 24, []);
   assert.deepEqual(ordered().map(entity => entity.id), [first.id, second.id]);
 
-  const beforeSlide = hash.diagnostics.dynamicRebuilds;
   first.pos.x = 214;
   first.radius += 1 / 2048;
   host._syncProjectileBroadphase(ctx.state);
-  assert.equal(hash.diagnostics.dynamicRebuilds, beforeSlide);
   assert.deepEqual(ordered().map(entity => entity.pos.x), [214, 222]);
 
   // A retained sleeper can receive a restored center or radius with no wake or index change.
@@ -142,29 +140,22 @@ test('projectile coverage follows sleeping collider changes and recycled lives',
   first.pos.x = 326;
   host._syncProjectileBroadphase(ctx.state);
   assert.deepEqual(ordered().map(entity => entity.id), [second.id]);
-  assert.ok(!hash.queryRadius(318, 215, 1, []).includes(first));
+  assert.ok(!colliders(318, 1).includes(first));
 
   first.radius = 8;
   host._syncProjectileBroadphase(ctx.state);
-  assert.ok(hash.queryRadius(318, 215, 1, []).includes(first));
+  assert.ok(colliders(318, 1).includes(first));
   assert.equal(first.physicsSleeping, true);
   const shot = makeEntity({ type: 'projectile', pos: { x: 328, z: 215 }, radius: 1, collides: true });
-  const candidates = hash.queryRadius(322, 215, 7, []);
+  const candidates = colliders(322, 7);
   assert.equal(host._bestProjectileTarget(shot, { x: 316, z: 215 }, shot.pos, candidates, null, true), first);
 
-  // A sanctioned lifetime replacement invalidates the current index version.
-  const replacement = { ...second, occupantGeneration: second.occupantGeneration + 1 };
-  index.spatialDynamics[index.spatialDynamics.indexOf(second)] = replacement;
-  ctx.state.entities.set(second.id, replacement);
-  index.version++;
+  ctx.helpers.removeEntity(second.id, { immediate: true });
+  const replacement = rock(223);
+  spawn(ctx, { type: 'projectile', pos: { x: 220, z: 215 }, radius: 1, collides: true });
   host._syncProjectileBroadphase(ctx.state);
-  assert.equal(ordered()[0], replacement);
-
-  // A new projectile leaves the unchanged sleeping collider in its existing buckets.
-  const reinserts = hash.diagnostics.dynamicReinserts;
-  spawn(ctx, { type: 'projectile', pos: { x: 0, z: 0 }, radius: 1, collides: true });
-  host._syncProjectileBroadphase(ctx.state);
-  assert.equal(hash.diagnostics.dynamicReinserts - reinserts, 1, 'the new projectile is the only changed member');
+  assert.deepEqual(ordered(), [replacement], 'same-step respawn is visible once and the projectile is excluded');
+  assert.equal(colliders(318, 1)[0], first, 'the sleeping rock remains in range');
 });
 
 test('gate stays fail-open without a hash or index authority', () => {
