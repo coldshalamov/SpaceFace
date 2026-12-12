@@ -55,6 +55,8 @@ export function hullBankAuthorityFor(entity) {
  *   yawCommand?: number,
  *   lateralCommand?: number,
  *   bankAuthority?: number,
+ *   pathTurn?: number,
+ *   speedSq?: number,
  *   reducedMotion?: boolean,
  * }} input
  */
@@ -65,9 +67,16 @@ export function targetHullBankRad(input) {
   const latCmd = Number.isFinite(input.lateralCommand) ? clamp(input.lateralCommand, -1, 1) : 0;
   const authority = Number.isFinite(input.bankAuthority) ? clamp(input.bankAuthority, 0, 1) : 1;
 
-  // Combine actual angular rate with commanded yaw initiation and lateral carve.
+  // A loaded wing leads the turn. Torque reverses when the helm checks its
+  // yaw, well before the ship reverses. Don't let the braking jet tip it back.
   const rateNorm = clamp(yawRate / YAW_RATE_FULL_RAD_S, -1.2, 1.2);
-  const combined = rateNorm * 0.82 + yawCmd * YAW_CMD_WEIGHT + latCmd * LAT_CARVE_WEIGHT;
+  const bend = clamp((input.pathTurn || 0) / YAW_RATE_FULL_RAD_S, -1.4, 1.4);
+  const speedSq = input.speedSq ?? 3600;
+  const loading = speedSq / (speedSq + 225);
+  const torque = yawCmd * rateNorm < 0 ? 0 : yawCmd;
+  const lateral = latCmd * (1 - Math.min(1, Math.abs(rateNorm) + Math.abs(bend)));
+  const combined = (rateNorm * 0.76 + torque * YAW_CMD_WEIGHT) * (0.24 + 0.76 * loading)
+    + bend * loading * 0.91 + lateral * LAT_CARVE_WEIGHT;
   // Soft saturation via tanh so gentle turns are crisp and hard turns approach 25° smoothly.
   const shaped = Math.tanh(combined * 1.15);
   const scale = input.reducedMotion ? REDUCED_MOTION_SCALE : 1.0;
@@ -78,13 +87,16 @@ export function targetHullBankRad(input) {
  * Advance smoothed presentation bank angle by `dt` seconds.
  * Returns the new bank angle in radians (strictly bounded to ±25°).
  */
-export function integrateHullBank(currentRad, targetRad, dt) {
+export function integrateHullBank(currentRad, targetRad, dt, authority = 1) {
   const cur = Number.isFinite(currentRad) ? currentRad : 0;
   const tgt = clamp(Number.isFinite(targetRad) ? targetRad : 0, -MAX_HULL_BANK_RAD, MAX_HULL_BANK_RAD);
   const d = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
   if (d <= 0) return clamp(cur, -MAX_HULL_BANK_RAD, MAX_HULL_BANK_RAD);
   const rollingIn = Math.abs(tgt) > Math.abs(cur);
-  const rate = rollingIn ? BANK_RISE_RATE : BANK_RETURN_RATE;
+  // A light wing rolls in fast enough to precede the yaw. A work boat
+  // takes longer to load its suspension and unloads at the same mass scale.
+  const response = clamp(1 + (authority - 0.9) * 3.5, 0.55, 1.35);
+  const rate = (rollingIn ? BANK_RISE_RATE : BANK_RETURN_RATE) * response;
   let next = cur + (tgt - cur) * (1 - Math.exp(-rate * d));
   if (Math.abs(tgt) < 0.001 && Math.abs(next) < 0.001) next = 0;
   return clamp(next, -MAX_HULL_BANK_RAD, MAX_HULL_BANK_RAD);

@@ -900,6 +900,9 @@ export function createShipMicroMotionTracker() {
         bankOvershoot: 0,
         prevBank: 0,
         turnBank: 0,
+        prevVx: 0, prevVz: 0,
+        bankInput: { yawRate: 0, yawCommand: 0, lateralCommand: 0, bankAuthority: 1,
+          reducedMotion: false, pathTurn: 0, speedSq: 0 },
 
         // Idle breathing phase
         idlePhase: (Number(entityId) * 1.6180339887) % (Math.PI * 2),
@@ -2301,18 +2304,27 @@ export function createShipMicroMotionTracker() {
     const rcsPitchKick = clamp(pitchRate * 0.03, -0.02, 0.02);
     // CX-086 presentation-only hull banking: roll hulls into turns up to 25° for both player
     // and enemy ships without mutating sim entity.bank.
-    const tumbleState = entity.presentation && entity.presentation.tumble;
-    const isTumblingPose = !!(tumbleState && (tumbleState.mode === 'tumbling' || tumbleState.mode === 'drifting' || tumbleState.recovering));
-    const turnBankTarget = isTumblingPose
-      ? 0
-      : targetHullBankRad({
-        yawRate,
-        yawCommand: yawN,
-        lateralCommand: latN,
-        bankAuthority: hullBankAuthorityFor(entity),
-        reducedMotion,
-      });
-    rec.turnBank = integrateHullBank(rec.turnBank, turnBankTarget, dt);
+    const pose = entity.presentation;
+    const tumbleState = pose && pose.tumble;
+    const isTumblingPose = !!(pose?.tumbleRecover || (tumbleState &&
+      (tumbleState.mode === 'tumbling' || tumbleState.mode === 'drifting' || tumbleState.recovering)));
+    // The bend in world velocity distinguishes a powered carve from yawing
+    // across a straight trail. The lateral component in hull space alone
+    // has the wrong sign while the nose leads the turn.
+    const bank = rec.bankInput;
+    bank.speedSq = vx * vx + vz * vz;
+    const along = rec.prevVx * vx + rec.prevVz * vz;
+    bank.pathTurn = along > 16 && dt > 0 && !pose?.externalShove
+      ? (rec.prevVx * vz - rec.prevVz * vx) / (along * dt) : 0;
+    bank.yawRate = yawRate;
+    bank.yawCommand = yawN;
+    bank.lateralCommand = latN;
+    bank.bankAuthority = hullBankAuthorityFor(entity);
+    bank.reducedMotion = reducedMotion;
+    rec.turnBank = isTumblingPose ? 0
+      : integrateHullBank(rec.turnBank, targetHullBankRad(bank), dt, bank.bankAuthority);
+    rec.prevVx = vx;
+    rec.prevVz = vz;
     rec.prevBank = bankNow;
     rec.prevRot = rot;
     rec.prevFwdV = fwdV;
@@ -2612,7 +2624,8 @@ export function createShipMicroMotionTracker() {
     // CX-086: presentation-only turn banking replaces sim bank on normal flight (bounded <= 25°),
     // leaving tumble/recovery roll untouched.
     if (!isTumblingPose && Math.abs(bankNow) < Math.PI * 0.5) {
-      hull.rotation.x += (rec.turnBank - bankNow);
+      // The external impulse spring owns the base roll until it settles.
+      hull.rotation.x += rec.turnBank - (pose?.externalShove ? 0 : bankNow);
     }
     hull.rotation.x += (rec.flinchRoll + idleBreathRoll + rcsRoll + swingBank + rebootRock
       + critList + critCough + rec.haulPose.bank) * (reducedMotion ? 0.3 : 1.0);
