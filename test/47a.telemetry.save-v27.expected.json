@@ -43,18 +43,18 @@
     "audio:cue"
   ],
   "phase0ObservedTraceCounts": {
-    "audio:cue": 16,
+    "audio:cue": 17,
     "camera:shake": 0,
-    "combat:damage": 5,
+    "combat:damage": 7,
     "combat:fire": 17,
     "economy:tick": 2,
-    "presentation:audioCue": 5,
+    "presentation:audioCue": 6,
     "presentation:cameraCue": 1,
     "presentation:caption": 1,
-    "presentation:cue": 12,
-    "presentation:cueApplied": 12,
+    "presentation:cue": 15,
+    "presentation:cueApplied": 15,
     "presentation:uiCue": 1,
-    "presentation:vfxCue": 30,
+    "presentation:vfxCue": 31,
     "projectile:hit": 6,
     "scenario:actorBindings": 1,
     "scenario:beatEntered": 1,
@@ -67,7 +67,7 @@
     "tether:attached": 1
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "e9a5edd52843b5e6e0a0a37ab2a1dcb5d99af04a04faa2419910d9e8c5c2e95c",
+    "authoritativeHash": "011026126bae6eef272c44e997df1dfa0a0dae7b74fb6a754347b3307e63389b",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
@@ -293,6 +293,7 @@
     "Trace counts moved: combat:damage 4->3, projectile:hit 7->6, presentation:cue/cueApplied 9->8 (one intercepted bolt and its cue fanout).",
     "baselineSha256 (straight run, 89de7f80b17eb9c2267fee7b2baaafb373b58f677cfcc247f1113b7b77515a18) differs from the reload-run authoritativeHash; the persistent set after reload@600 is identical and the reload continuation is deterministic run-to-run.",
     "2026-12-12 Helios departure moved to (1400,-520). Replaying with only the sector definition changed produced the new reload hash, dea8e2d5. Prior 6d2fd901. No change to expected events or tolerances.",
-    "2026-12-12 Breakup momentum and resting field bodies at 90a225379bd. 20 deterministic reloads at tick 600, same 47-A trace counts as d41c6db9b76. Reload hash 9519d6c0 to e9a5edd5."
+    "2026-12-12 Breakup momentum and resting field bodies at 90a225379bd. 20 deterministic reloads at tick 600, same 47-A trace counts as d41c6db9b76. Reload hash 9519d6c0 to e9a5edd5.",
+    "2026-12-12 Flight, collision, crew and enemy changes through cf9bc44d68c. Twenty deterministic runs at 720 ticks including a reload at 600. Still 17 shots, 6 hits and one latch. Seven damage and 15 presentation events. Hash e9a5edd5 to 01102612."
   ]
 }
