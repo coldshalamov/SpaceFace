@@ -675,6 +675,21 @@ function controlMadeSpeedLimit(governor, profile) {
   return Number.isFinite(solver) ? Math.min(cap, solver) : cap;
 }
 
+// Preview only the part of a powered turn the helm can actually reach this
+// tick. Rotate the drive's request so both the trail and the nose describe
+// the bend. The drive still owns force, energy, speed and damage limits.
+function poweredTurnLead(body, input, profile, dt) {
+  if (!profile.turnLeadS || !input.turn || input.throttle <= 0.025 || input.strafe
+    || input.aimSteered || input.physicsEarnedMomentum || input.anchoredOrbit
+    || input.orbitYawRate != null || input.orbitAcceleration) return 0;
+  const demand = input.turn * profile.maxYawRate;
+  const step = profile.yawAccel * channelScale('yaw') * dt;
+  const rate = body.angVel + clamp(demand - body.angVel, -step, step);
+  // Never lead the old turn through a reversal or amplify a collision spin.
+  if (rate * demand <= 0) return 0;
+  return clamp(Math.sign(rate) * Math.min(Math.abs(rate), Math.abs(demand)) * profile.turnLeadS, -0.2, 0.2);
+}
+
 function stepGravimetric(body, input, profile, runtime, environment, dt) {
   const axes = localAxes(body.rot);
   const reverseCap = manualReverseCap(input, profile);
@@ -682,6 +697,9 @@ function stepGravimetric(body, input, profile, runtime, environment, dt) {
     ? positive(profile.boostMaxSpeed, positive(profile.maxSpeed, 150))
     : positive(profile.maxSpeed, 150);
   const desiredLocal = clampMagnitude({ x: input.throttle, z: input.strafe }, 1);
+  const manual = profile.turnLeadS && input.velocityVectoring && input.assistMode === 'assisted'
+    && !input.brake && !input.anchoredOrbit && input.orbitYawRate == null && !input.orbitAcceleration;
+  const coast = manual && profile.coastTimeS && !desiredLocal.x && !desiredLocal.z;
   let targetVelocity;
 
   // A gravimetric drive's defining bargain is coupled control. In newtonian mode,
@@ -699,8 +717,15 @@ function stepGravimetric(body, input, profile, runtime, environment, dt) {
     };
   }
 
+  const lead = manual ? poweredTurnLead(body, input, profile, dt) : 0;
+  if (lead) {
+    const c = Math.cos(lead), s = Math.sin(lead);
+    const { x, z } = targetVelocity;
+    targetVelocity.x = c * x - s * z;
+    targetVelocity.z = s * x + c * z;
+  }
   const error = sub2(targetVelocity, body.vel);
-  const response = positive(profile.responseHz, 4.5);
+  const response = coast ? 1 / profile.coastTimeS : positive(profile.responseHz, 4.5);
   const raw = input.orbitAcceleration ? { ...input.orbitAcceleration } : scale2(error, response);
   const speed = length2(body.vel);
   // A lowered boost cap must not turn a gravimetric velocity servo into an automatic brake.
@@ -721,7 +746,9 @@ function stepGravimetric(body, input, profile, runtime, environment, dt) {
   let accel = clampMagnitude(raw, accelLimit);
   accel = add2(accel, environmentalDragAcceleration(body, environment));
 
-  const yaw = computeYawControl(body, input, profile, dt);
+  const bound = manual && input.turn && !input.strafe && !input.physicsEarnedMomentum
+    ? assistedTurnBound(body, input, profile, accel, dt) : null;
+  const yaw = computeYawControl(body, input, profile, dt, bound);
   const demand = resourceDemand(profile, accel, input.boost, dt, positive(profile.resources && profile.resources.idleEnergyPerS, 0));
   const nextRuntime = coolRuntime(runtime, profile, demand, dt);
 
@@ -1086,7 +1113,8 @@ function velocityVectoringAcceleration(body, input, profile, limits, governor, d
   if (!(cap > 0)) return vectoringIdle('no-cap');
   // The command is the nose offset by the strafe, so W+D bends the path toward the strafe side
   // instead of the assist fighting the slide the pilot asked for.
-  const commandHeading = body.rot + Math.atan2(input.strafe, input.throttle);
+  const commandHeading = body.rot + Math.atan2(input.strafe, input.throttle)
+    + poweredTurnLead(body, input, profile, dt);
   const error = wrapAngle(commandHeading - Math.atan2(body.vel.z, body.vel.x));
   const absError = Math.abs(error);
   const alignScale = 1 - smoothstep(tuning.fadeStartRad, tuning.fadeEndRad, absError);

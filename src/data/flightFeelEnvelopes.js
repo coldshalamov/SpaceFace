@@ -50,12 +50,21 @@ const ASSIST_HORIZON_KEYS = Object.freeze([
 
 const ENVELOPE_CACHE = new WeakMap();
 
+// Stock industrial motor. The Mule adds its own helm response below.
+const CAPITAL = freezeEnv({
+  id: 'capital', translation: 1.10, strafe: 0.70, yawAccel: 0.66,
+  yawBrake: 0.98, yawRate: 0.74, lateralKill: 0.72, stopHorizon: 1.22,
+  governor: 1.24, brakeHorizon: 1.16, neutralBrake: 0.86,
+});
+
 // Additional multipliers on top of the catalog's player translation feel (1.15).
 // Combat / precision / solver speed ceilings are never scaled.
 export const PLAYER_FEEL_ENVELOPES = Object.freeze({
   // Teaching hull: answers immediately, still carries like a small hauler-adjacent scout.
   ship_kestrel: freezeEnv({
     id: 'hitch',
+    yawRiseS: 0.095,
+    turnLeadS: 0.026,
     translation: 1.55,
     strafe: 1.22,
     yawAccel: 1.18,
@@ -70,6 +79,8 @@ export const PLAYER_FEEL_ENVELOPES = Object.freeze({
   // Nervous and eager. Higher yaw brake than rate so it snaps onto a heading without spinning faster.
   ship_wasp: freezeEnv({
     id: 'wasp',
+    yawRiseS: 0.068,
+    turnLeadS: 0.022,
     translation: 1.92,
     strafe: 1.68,
     yawAccel: 1.34,
@@ -80,6 +91,16 @@ export const PLAYER_FEEL_ENVELOPES = Object.freeze({
     governor: 0.52,
     brakeHorizon: 0.58,
     neutralBrake: 1.18,
+  }),
+  // The delta has a velocity servo. Lead most of one response interval into
+  // powered turns and leave room for a drifting shot on release.
+  ship_hornet: freezeEnv({
+    id: 'hornet', translation: 1.92, yawAccel: 1.34, yawBrake: 1.58,
+    yawRate: 1.16, brakeHorizon: 0.58, yawRiseS: 0.13,
+    turnLeadS: 0.078, coastTimeS: 1.65,
+  }),
+  ship_mule: freezeEnv({
+    ...CAPITAL, id: 'mule', yawRiseS: 0.215, turnLeadS: 0.016,
   }),
   // Same drive as Hitch; planted and capable, not a second Hitch.
   ship_drifter: freezeEnv({
@@ -163,22 +184,10 @@ const CLASS_FALLBACK = Object.freeze({
   }),
   hauler: PLAYER_FEEL_ENVELOPES.ship_atlas,
   exotic: PLAYER_FEEL_ENVELOPES.ship_saucer,
-  capital: freezeEnv({
-    id: 'capital',
-    translation: 1.10,
-    strafe: 0.70,
-    yawAccel: 0.66,
-    yawBrake: 0.98,
-    yawRate: 0.74,
-    lateralKill: 0.72,
-    stopHorizon: 1.22,
-    governor: 1.24,
-    brakeHorizon: 1.16,
-    neutralBrake: 0.86,
-  }),
+  capital: CAPITAL,
 });
 
-// Sibling player hulls that have no own feel row still share one of the authored rows.
+// Patrol craft keep their existing manoeuvre doctrine when the player helm changes.
 // Do not map ship_mule: 47-A recovery/thief actors fly that hull and must keep identity scale.
 const ENEMY_HULL_FEEL_ALIASES = Object.freeze({
   ship_hornet: 'ship_wasp',
@@ -287,10 +296,11 @@ export function isSharedEnemyMotionEnvelopeForced() {
 }
 
 function feelForEnemyHull(hullId) {
-  if (hullId && PLAYER_FEEL_ENVELOPES[hullId]) return PLAYER_FEEL_ENVELOPES[hullId];
+  if (hullId === 'ship_mule') return IDENTITY;
   const alias = hullId ? ENEMY_HULL_FEEL_ALIASES[hullId] : null;
   if (alias && PLAYER_FEEL_ENVELOPES[alias]) return PLAYER_FEEL_ENVELOPES[alias];
   if (alias && CLASS_FALLBACK[alias]) return CLASS_FALLBACK[alias];
+  if (hullId && PLAYER_FEEL_ENVELOPES[hullId]) return PLAYER_FEEL_ENVELOPES[hullId];
   return IDENTITY;
 }
 
@@ -349,6 +359,13 @@ function scaleProfile(profile, env) {
   scaleKeys(next, YAW_ACCEL_KEYS, env.yawAccel);
   scaleKeys(next, YAW_BRAKE_KEYS, env.yawBrake);
   if (Number.isFinite(next.maxYawRate)) next.maxYawRate *= env.yawRate;
+  if (env.yawRiseS && next.maxYawRate > 0 && next.yawAccel > 0) {
+    // Stock acceleration can reach full lock in two ticks. Keep the first
+    // input immediate, spread the wind-up and retain full aim braking.
+    next.yawAccel = Math.min(next.yawAccel, next.maxYawRate / env.yawRiseS);
+    next.turnLeadS = env.turnLeadS;
+    if (env.coastTimeS) next.coastTimeS = env.coastTimeS;
+  }
   if (Number.isFinite(next.responseHz)) next.responseHz *= env.translation;
   if (Number.isFinite(next.assistStrength)) next.assistStrength *= env.lateralKill;
   if (Number.isFinite(next.reverseBrake)) next.reverseBrake *= env.translation;

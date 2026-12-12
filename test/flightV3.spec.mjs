@@ -60,14 +60,18 @@ function simulate({ profile, b, input, ticks, runtime }) {
   assert.ok(result.accumulator > 0 && result.accumulator < LOOP_FIXED_DT);
 }
 
-// 0b. Runtime loop remains spiral-safe: extreme stalls are capped and old backlog is shed.
+// 0b. Limit work per frame. Only debt beyond the shared clock's ceiling is lost.
 {
   let ticks = 0;
   const result = advanceFixedTimestep(0, LOOP_FIXED_DT * 10, 1, () => { ticks++; });
   assert.equal(ticks, 4, 'extreme stalls should be bounded by the catch-up cap');
   assert.equal(result.steps, 4);
-  assert.equal(result.shedBacklog, true);
-  assert.equal(result.accumulator, 0);
+  assert.equal(result.shedBacklog, false);
+  assert.ok(Math.abs(result.accumulator / LOOP_FIXED_DT - 6) < 1e-8);
+  const stall = advanceFixedTimestep(0, LOOP_FIXED_DT * 20, 1, () => {});
+  assert.equal(stall.shedBacklog, true);
+  assert.equal(stall.shedSteps, 5);
+  assert.ok(Math.abs(stall.accumulator / LOOP_FIXED_DT - 11) < 1e-8);
 }
 
 // 0c. A transient 20fps presentation frame should not shed simulation time.
