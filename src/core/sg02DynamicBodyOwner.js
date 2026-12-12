@@ -1,5 +1,6 @@
 import { validatePhysicsSavePayload } from '../save/physicsSaveValidation.js';
 import { consumeSaucerVelocity } from './physicsAuthority.js';
+import { isFixedRoomWall } from './entityQuery.js';
 import { planarProxyPrismHalfHeight, planarProxyObbHalfHeight } from './planarProxyGeometry.js';
 import { mergeConvexPlanarFan } from './convexPlanarFan.js';
 export { planarProxyPrismHalfHeight, planarProxyObbHalfHeight } from './planarProxyGeometry.js';
@@ -470,6 +471,7 @@ export class Sg02DynamicBodyOwner {
     this.records = new Map();
     this.dynamicRecords = new Set();
     this.staticRecords = new Set();
+    this._fixedRoom = null;
     // One row per record: the pose Rapier last returned, the proxy selector cache, flags and the
     // per-sync roster stamp live in columns (physicsBodyTable.js). Rows follow the record sets.
     this._bodyTable = new PhysicsBodyTable();
@@ -612,9 +614,9 @@ export class Sg02DynamicBodyOwner {
       // A current sleep skip can stand in for readback only while Rapier still reports sleep.
       if (rec.spec.dynamic && rec._postStepReadTick !== this.tick
         && !(rec._postStepSleepSkip && body.isSleeping())) return null;
-      const p = bodyTranslation(body);
+      const p = rec.mount || bodyTranslation(body);
       const v = bodyLinvel(body);
-      const rot = yawFromQuat(bodyRotation(body));
+      const rot = rec.mount ? rec.mount.yaw : yawFromQuat(bodyRotation(body));
       const x = p.x + this._frameOrigin.x, z = p.z + this._frameOrigin.z;
       if (![x, z, v.x, v.z, rot].every(Number.isFinite)) return null;
       return { pos: { x, z }, vel: { x: v.x, z: v.z }, rot };
@@ -1530,7 +1532,7 @@ export class Sg02DynamicBodyOwner {
   // Spinning solid dressing publishes a live yaw for projectile sweeps.
   // Keep its retained collider aligned without translating or reminting it.
   _applySolidDressingYaw(rec, entity, kinRow) {
-    if (entity.dressingResident !== true || entity.collides !== true) return;
+    if (rec.mount || entity.dressingResident !== true || entity.collides !== true) return;
     const table = this._bodyTable;
     const yaw = finite(entity.rot);
     if (yaw !== table.kinYaw[kinRow] && !claimsOrchardFrame(entity) && !claimsOrchardPod(entity)) {
@@ -2387,7 +2389,7 @@ export class Sg02DynamicBodyOwner {
     if (journalFor()) for (const receipt of stepReceipts) {
       const a = this.records.get(receipt.aId), b = this.records.get(receipt.bId);
       if (a && b) {
-        const pa=bodyTranslation(a.body),pb=bodyTranslation(b.body);
+        const pa=a.mount || bodyTranslation(a.body), pb=b.mount || bodyTranslation(b.body);
         observeContact(a.entity, b.entity, {
         ...receipt,
         positionA:{x:pa.x+this._frameOrigin.x,z:pa.z+this._frameOrigin.z},
@@ -3576,9 +3578,16 @@ export class Sg02DynamicBodyOwner {
     }
     const globalX = finite(entity.pos && entity.pos.x);
     const globalZ = finite(entity.pos && entity.pos.z);
+    // Room placements keep individual records and collider ownership. Only
+    // permanent walls share the inert root, anchored near the first wall.
+    const wall = !spec.dynamic && !floorBody && !recovery && !orchardPreparation
+      && !entity.physicsBody?.anchorRecoil && isFixedRoomWall(entity);
+    const room = wall && this._fixedRoom;
     let desc;
     try {
-      if (floorBody) {
+      if (wall) {
+        if (!room) desc = R.RigidBodyDesc.fixed().setTranslation(posX, 0, posZ);
+      } else if (floorBody) {
         desc = R.RigidBodyDesc.dynamic()
           .setTranslation(posX, floorSpawnY(entity, law, spec), posZ)
           .setRotation(floorSpawnQuat(entity))
@@ -3625,7 +3634,8 @@ export class Sg02DynamicBodyOwner {
     // gravity and retire-time normalization the motion is identical. Ghost bodies were the
     // original case (no contact pairs at all); single-collider solid debris reuses the same
     // machinery with groups/material/geometry all bound into the pool key.
-    const pooled = poolKey ? this._takePooledBody(poolKey) : null;
+    const pooled = poolKey && !wall ? this._takePooledBody(poolKey) : null;
+    const mount = wall ? { x: posX, z: posZ, yaw: finite(entity.rot), spines: [] } : null;
     let body;
     let colliders;
     let allocationFailure = null;
@@ -3642,8 +3652,8 @@ export class Sg02DynamicBodyOwner {
       } else {
         assertConstructionCurrent();
         try {
-          body = constructionWorld.createRigidBody(desc);
-          if (this._syncWork) this._syncWork.bodyMintsThisTick++;
+          body = room ? room.body : constructionWorld.createRigidBody(desc);
+          if (!room && this._syncWork) this._syncWork.bodyMintsThisTick++;
         } catch (error) {
           allocationFailure = error;
           throw error;
@@ -3666,6 +3676,10 @@ export class Sg02DynamicBodyOwner {
           assertConstructionCurrent();
           let collider;
           try {
+            if (mount) {
+              mount.spines.push(spineFromShape(colliderDesc.shape, colliderDesc.translation, colliderDesc.rotation));
+              mountOnRoom(colliderDesc, mount.yaw, room ? globalX - room.x : 0, room ? globalZ - room.z : 0);
+            }
             collider = constructionWorld.createCollider(colliderDesc, body);
           } catch (error) {
             allocationFailure = error;
@@ -3717,13 +3731,20 @@ export class Sg02DynamicBodyOwner {
       if (!recovery && body && this.world === constructionWorld && this._eventQueue === constructionQueue
         && constructionWorld.getRigidBody(body.handle) === body
         && (!orchardPreparation || !orchardAllocationClaimed(this, constructionWorld, constructionQueue, body, colliders))) {
-        constructionWorld.removeRigidBody(body);
+        if (room) {
+          // An allocation failure must not take the rest of the room with it.
+          for (const child of colliders || []) constructionWorld.removeCollider(child, false);
+        } else constructionWorld.removeRigidBody(body);
         partialBirthRemoved = true;
       }
       if (!recovery && !isNativeModuleTrap(error) && ((error === allocationFailure && !body) || partialBirthRemoved)) {
         markIsolatedNativeAllocationFailure(error);
       }
       throw error;
+    }
+    if (mount) {
+      if (!room) this._fixedRoom = { body, x: globalX, z: globalZ, members: 0 };
+      this._fixedRoom.members++;
     }
     const collider = colliders[0];
     const ccdEnabled = orchardPreparation ? false : (typeof body.isCcdEnabled === 'function' ? body.isCcdEnabled() : !!spec.ccd);
@@ -3739,7 +3760,8 @@ export class Sg02DynamicBodyOwner {
       // Body-local degenerate windows for the coincident-spawn ladder (spine segments for
       // capsules, centre points for balls/offset primitives). Captured at creation, then
       // updated in place when an explicitly articulated compound changes its local pose.
-      coincidentSpines: orchardPreparation ? orchardFrameSpines(orchardPreparation) : colliders.map((owned) => coincidentSpineForCollider(owned)),
+      mount,
+      coincidentSpines: mount ? mount.spines : orchardPreparation ? orchardFrameSpines(orchardPreparation) : colliders.map(coincidentSpineForCollider),
       _createdCanSleep: spec.dynamic === true && (floorBody || mayRapierIslandSleep(entity, spec) === true),
       floorBody,
       keel,
@@ -3953,6 +3975,19 @@ export class Sg02DynamicBodyOwner {
     // The record leaves the owner on both paths below (pooled retirement or disposal).
     this._bodyTable.free(rec._row, rec);
     const colliders = Array.isArray(rec.colliders) && rec.colliders.length ? rec.colliders : [rec.collider];
+    if (rec.mount) {
+      for (const child of colliders) {
+        this._colliderOwners.delete(child.handle);
+        this.world.removeCollider(child, false);
+      }
+      if (--this._fixedRoom.members === 0) {
+        this.world.removeRigidBody(rec.body);
+        this._fixedRoom = null;
+        if (this._syncWork) this._syncWork.bodyRemovalsThisTick++;
+      }
+      if (this.records.get(id) === rec) this.records.delete(id);
+      return true;
+    }
     if (this._poolRetirable(rec) && this.world.getRigidBody(rec.body.handle) === rec.body && typeof rec.body.setEnabled === 'function') {
       // Retire, don't free: disabled bodies/colliders leave the broad phase and the solver.
       this._normalizePooledRetirement(rec);
@@ -4674,8 +4709,8 @@ export class Sg02DynamicBodyOwner {
     // A solver point normally supplies both coordinates. For a missing coordinate only,
     // fall back to the midpoint of the native body centers.
     if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) {
-      const a = bodyTranslation(ownedA.rec.body);
-      const b = bodyTranslation(ownedB.rec.body);
+      const a = ownedA.rec.mount || bodyTranslation(ownedA.rec.body);
+      const b = ownedB.rec.mount || bodyTranslation(ownedB.rec.body);
       point.x = finite(point.x, (finite(a.x) + finite(b.x)) * 0.5);
       point.z = finite(point.z, (finite(a.z) + finite(b.z)) * 0.5);
     }
@@ -4797,7 +4832,7 @@ export class Sg02DynamicBodyOwner {
       _bodyPoseScratch.z = table.poseZ[row];
       return _bodyPoseScratch;
     }
-    const p = bodyTranslation(rec.body);
+    const p = rec.mount || bodyTranslation(rec.body);
     _bodyPoseScratch.x = p.x;
     _bodyPoseScratch.z = p.z;
     if (row >= 0) table.setPose(row, p.x, p.z);
@@ -4806,6 +4841,10 @@ export class Sg02DynamicBodyOwner {
 
   _maybeResyncBodyPose(rec, entity, row = rec ? this._rowOf(rec) : -1) {
     if (!rec || !rec.body || !entity) return false;
+    if (rec.mount) {
+      if (entity.flags?.noInterp) entity.flags.noInterp = false;
+      return false;
+    }
     const noInterp = !!(entity.flags && entity.flags.noInterp);
     if (entity.physicsSleeping === true
       && !noInterp
@@ -4918,13 +4957,20 @@ export class Sg02DynamicBodyOwner {
   }
 
   _reprojectAllBodiesToFrame() {
+    const room = this._fixedRoom;
+    if (room) setBodyTranslation(room.body, {
+      x: room.x - this._frameOrigin.x, y: 0, z: room.z - this._frameOrigin.z,
+    }, false);
     for (const rec of this.records.values()) {
       if (!rec.entity || !rec.body) continue;
       const local = globalToFrame(rec.entity.pos, this._frameOrigin, this._frameScratch);
       _vecWriteScratch.x = local.x;
       _vecWriteScratch.y = rec.floorBody === true ? finite(bodyTranslation(rec.body).y) : 0;
       _vecWriteScratch.z = local.z;
-      setBodyTranslation(rec.body, _vecWriteScratch, true);
+      if (rec.mount) {
+        rec.mount.x = local.x;
+        rec.mount.z = local.z;
+      } else setBodyTranslation(rec.body, _vecWriteScratch, true);
       this._setBodyPose(rec, local.x, local.z);
       this._markPostDirty(rec, POST_P_DIRTY);
       const kinRow = this._kinRow(rec);
@@ -6651,9 +6697,18 @@ function collisionPairsForm(entityA, specA, entityB, specB) {
 // the window extends COINCIDENT_SPAWN_AXIAL_EPS past each end). Balls, cuboids, and offset
 // primitives degenerate only about their own centre — the halfLen-0 special case that matches
 // the original measured ±~1.5-2 WU concentric window.
+// Compose the original proxy's local orientation with the wall's XZ yaw.
+// A capsule can tilt off the Y axis, so the full quaternion matters.
+function mountOnRoom(desc, yaw, x, z) {
+  const t = desc.translation, q = desc.rotation;
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  desc.setTranslation(x + c * t.x - s * t.z, t.y, z + s * t.x + c * t.z);
+  const w = Math.cos(yaw / 2), y = -Math.sin(yaw / 2);
+  desc.setRotation({ x: w * q.x + y * q.z, y: w * q.y + y * q.w,
+    z: w * q.z - y * q.x, w: w * q.w - y * q.y });
+}
+
 function coincidentSpineForCollider(collider) {
-  const shape = collider && collider.shape;
-  const halfLen = shape && Number.isFinite(shape.halfHeight) ? Math.max(0, shape.halfHeight) : 0;
   const off = collider && typeof collider.translationWrtParent === 'function'
     ? collider.translationWrtParent()
     : { x: 0, y: 0, z: 0 };
@@ -6662,6 +6717,11 @@ function coincidentSpineForCollider(collider) {
     : { x: 0, y: 0, z: 0, w: 1 };
   // Collider-local +Y (the capsule axis) rotated by the collider's own local rotation, then
   // projected onto the plane. For a yaw-only world this composes exactly with the body yaw.
+  return spineFromShape(collider?.shape, off, q);
+}
+
+function spineFromShape(shape, off, q) {
+  const halfLen = shape && Number.isFinite(shape.halfHeight) ? Math.max(0, shape.halfHeight) : 0;
   const ux = 2 * (finite(q.x) * finite(q.y) - finite(q.w) * finite(q.z));
   const uz = 2 * (finite(q.w) * finite(q.x) + finite(q.y) * finite(q.z));
   const len = Math.hypot(ux, uz);

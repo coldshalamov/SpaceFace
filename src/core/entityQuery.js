@@ -783,6 +783,21 @@ export function isFixedRoomSolid(e) {
   return e?.type === 'station' && !!(d && d.roomOwner && d.roomDynamic !== true);
 }
 
+// Only these inert placements can share a fixed native body. A repair
+// still needs its own impact owner until it breaks into salvage.
+export function isFixedRoomWall(entity) {
+  const d = entity.data;
+  return entity.type === 'station' && d?.roomSolidId != null && d.roomDynamic === false
+    && (d.foundryHallPiece || d.levelSolidBox) && (d.roomKind === 'plate' || d.roomKind === 'block')
+    && !d.foundryBreach && !d.propRole && !d.masslineTetherable && !d.dockable;
+}
+
+export function needsRoomPose(entity) {
+  // The assembled room already supplies the transforms of its invisible
+  // collision proxies. Moving machinery and repairs keep their own rows.
+  return !entity._noMesh || !isFixedRoomWall(entity) || entity.physicsBody?.dynamic !== false;
+}
+
 export function isCombatRosterMember(e) {
   const type = e.type;
   return type === 'ship' || type === 'drone' || type === 'wreck'

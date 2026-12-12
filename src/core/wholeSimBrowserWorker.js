@@ -42,6 +42,7 @@ import {
   createGameplayFactWriter, killFactClaimId,
 } from './simGameplayFactChannel.js';
 import { createRenderTable, createRenderTableWriter } from './renderTable.js';
+import { needsRoomPose } from './entityQuery.js';
 import { archetypeIndexOf } from '../data/archetypeKeys.js';
 import { SimEventRingProducer } from './simEventRing.js';
 import { createInputRing } from './inputRing.js';
@@ -212,7 +213,7 @@ function configureLeanTransport(msg, result = null) {
       const table = msg.renderTable ?? createRenderTable({ transfer: true });
       renderTableWriter = createRenderTableWriter(table, {
         actors: appendCombatActorRows, acquisition: fillCombatLineAcquisition, vitals: host.tableVitals,
-        archetypeOf: renderTableArchetypeOf,
+        include: needsRoomPose, archetypeOf: renderTableArchetypeOf,
         // Beams, the tether line and projectiles are written from the same state, in the same
         // seqlock window, as the poses they connect (the committed frame's own fillers).
         groups: { beams: fillCombatBeamRows, tether: fillCommittedLine, projectiles: createProjectileDrawWriter() },
