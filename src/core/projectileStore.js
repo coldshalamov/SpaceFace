@@ -6,6 +6,7 @@ export class ProjectileStore {
     this.capacity = 1024;
     this.x = new Float64Array(this.capacity); this.z = new Float64Array(this.capacity);
     this.startX = new Float64Array(this.capacity); this.startZ = new Float64Array(this.capacity);
+    this.segmentFraction = new Float64Array(this.capacity);
     this.ox = 0; this.oz = 0; this.boundCount = 0;
     this.vx = new Float64Array(this.capacity); this.vz = new Float64Array(this.capacity);
     this.rot = new Float64Array(this.capacity);
@@ -14,6 +15,7 @@ export class ProjectileStore {
     this.damage = new Float64Array(this.capacity);
     this.pierceLeft = new Float64Array(this.capacity); this.bounceLeft = new Float64Array(this.capacity);
     this.team = []; this.owner = []; this.flags = [];
+    this.styleData = []; this.styleKey = []; this.styleRevision = [];
     this.flightReady = []; this.columnBound = [];
     this.entities = []; this.seen = []; this.epoch = 0; this.freeSlots = []; this.high = 0; this.lane = null;
   }
@@ -32,7 +34,7 @@ export class ProjectileStore {
     vx.set(this.vx.subarray(0, this.high)); vz.set(this.vz.subarray(0, this.high));
     this.x = x; this.z = z; this.vx = vx; this.vz = vz;
     if (capacity !== this.capacity) {
-      for (const key of ['startX', 'startZ', 'rot', 'life', 'radius', 'spawnTick', 'generation', 'damage', 'pierceLeft', 'bounceLeft']) {
+      for (const key of ['startX', 'startZ', 'segmentFraction', 'rot', 'life', 'radius', 'spawnTick', 'generation', 'damage', 'pierceLeft', 'bounceLeft']) {
         const column = new this[key].constructor(capacity);
         column.set(this[key].subarray(0, this.high)); this[key] = column;
       }
@@ -55,6 +57,20 @@ export class ProjectileStore {
     return bolt?.id === id ? bolt : null;
   }
 
+  // The world's projectile lane already holds the spawn order. A store slot
+  // can be reused before a later projectile leaves that lane, so walking slot
+  // numbers directly would scramble ties or include another simulation.
+  visitActive(lane, visit) {
+    if (!lane) return;
+    for (let i = 0, n = lane.length; i < n; ++i) {
+      const e = lane[i];
+      if (e?.type !== 'projectile' || e.alive === false) continue;
+      const slot = e._slot;
+      const bound = this.columnBound[slot] && this.entities[slot] === e;
+      if (visit(e, bound ? slot : -1) === false) break;
+    }
+  }
+
   free(slot) {
     const entity = this.entities[slot];
     if (!entity) return;
@@ -63,6 +79,8 @@ export class ProjectileStore {
     this.generation[slot]++; this.life[slot] = 0; this.radius[slot] = 0; this.spawnTick[slot] = 0;
     this.damage[slot] = 0; this.pierceLeft[slot] = 0; this.bounceLeft[slot] = 0;
     this.team[slot] = undefined; this.owner[slot] = undefined; this.flags[slot] = undefined;
+    this.styleData[slot] = undefined; this.styleKey[slot] = 0; this.styleRevision[slot] = 0;
+    this.segmentFraction[slot] = 0;
     if (this.columnBound[slot]) this.boundCount--;
     this.seen[slot] = 0;
     this.flightReady[slot] = false; this.columnBound[slot] = false;

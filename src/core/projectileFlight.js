@@ -184,6 +184,7 @@ export function flyProjectiles(list, ctx) {
       const previous = e.prevPos;
       store.startX[slot] = Number.isFinite(previous?.x) ? previous.x : pos.x;
       store.startZ[slot] = Number.isFinite(previous?.z) ? previous.z : pos.z;
+      store.segmentFraction[slot] = 1;
       store.seen[slot] = seen;
     }
     if (rebuild) {

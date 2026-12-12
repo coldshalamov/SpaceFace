@@ -1719,6 +1719,11 @@ export const physics = {
           const remaining = Math.hypot(flightEnd.x - hitPos.x, flightEnd.z - hitPos.z) / speed;
           flightEnd.x = start.x + proj.vel.x * remaining;
           flightEnd.z = start.z + proj.vel.z * remaining;
+          // The picture can interpolate up to the bank, then away from it.
+          // Joining the two tick endpoints directly would cut through the wall.
+          projectileStore.startX[slot] = start.x;
+          projectileStore.startZ[slot] = start.z;
+          projectileStore.segmentFraction[slot] = dt > 0 ? Math.min(1, remaining / dt) : 0;
           projectileStore.x[slot] = Math.fround(flightEnd.x - projectileStore.ox);
           projectileStore.z[slot] = Math.fround(flightEnd.z - projectileStore.oz);
           projectileStore.vx[slot] = Math.fround(proj.vel.x);

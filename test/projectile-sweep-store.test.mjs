@@ -4,10 +4,15 @@ import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { bindBoltColumns, flyProjectiles, freeProjectileSlot, projectileAtContact, projectileStore } from '../src/core/projectileFlight.js';
 import { weapons } from '../src/systems/weapons.js';
-import { combat } from '../src/systems/combat.js';
+import { combat, makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { compileAttackSpec } from '../src/combat/attackSpec.js';
 import { createLineage } from '../src/combat/attackLineage.js';
+import { COMBAT_DRAW_ROW as ROW } from '../src/runtime/combatDrawPacket.js';
+import { createProjectileDrawView, createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
+import { bindStuntEvidence, unbindStuntEvidence } from '../src/combat/stuntEvidence.js';
+import { StuntFlightObserver } from '../src/combat/stuntFlightEvidence.js';
+import { mines } from '../src/systems/mines.js';
 
 const DT = 1 / 60;
 const fr = Math.fround;
@@ -81,6 +86,41 @@ test('equal-time contacts keep the first candidate under the existing tie policy
     assert.equal(hits[0]?.targetId, first.id);
     assert.notEqual(hits[0]?.targetId, second.id);
   } finally { sim.dispose(); }
+});
+
+test('one incoming bolt threatens the pilot, misses the dodging hull and hits the mine behind it', t => {
+  const sim = createSimulation({ seed: 4242, systems: [physics, mines, combat] });
+  const { state, bus } = sim;
+  state.mode = 'flight';
+  const pilot = ship(sim, 0, 0, 0, 6);
+  state.playerId = pilot.id;
+  const enemy = sim.spawn(makeEnemySpawnSpec('reaver_pirate', 1, { x: 300, z: 0 }));
+  const mine = sim.helpers.placeMine({ ownerId: pilot.id, team: 0, pos: { x: -70, z: 0 }, hull: 15 });
+  const round = sim.spawn({ type: 'projectile', team: 1, ownerId: enemy.id, radius: 1, ttl: 5, collides: true,
+    pos: { x: 160, z: 0 }, vel: { x: -360, z: 0 }, data: { kind: 'bullet', damage: 500 } });
+  bindStuntEvidence(state);
+  t.after(() => { unbindStuntEvidence(state); freeProjectileSlot(round); sim.dispose(); });
+  const observer = new StuntFlightObserver();
+  const misses = [], hits = [];
+  bus.on('projectile:nearMiss', p => misses.push(p.projectileId));
+  bus.on('projectile:hit', p => hits.push(p.targetId));
+  for (let i = 0; i < 45 && round.alive; ++i) {
+    state.tick++;
+    state.simTime = state.tick * DT;
+    if (i === 2) pilot.pos.z = 16;
+    round.prevPos.copy(round.pos);
+    flyProjectiles(state.entityIndex.projectiles, flightCtx());
+    sim.registry.get('physics').sweepProjectiles(DT, state);
+    observer.update(state);
+    if (i === 0) {
+      assert.equal(state.entityIndex.ready, true);
+      assert.deepEqual([...observer.tracks.values()].map(row => row.entityId), [round.id],
+        `threat at ${round.pos.x} moving ${round.vel.x} from ${round.ownerId} alive=${round.alive} hit=${hits}`);
+    }
+  }
+  assert.deepEqual(misses, [round.id]);
+  assert.deepEqual(hits, [mine.id]);
+  assert.equal(pilot.hull, 800);
 });
 
 test('recycling a bolt before combat retains one burn credited to its original owner', () => {
@@ -193,4 +233,51 @@ test('a surviving bank finishes the step in its flight column and cannot oversho
     assert.equal(projectileStore.x[shot._slot], Math.fround(shot.pos.x - 245));
     assert.equal(projectileStore.vx[shot._slot], Math.fround(shot.vel.x));
   } finally { sim.dispose(); }
+});
+
+test('the committed picture follows a bank to its corner, keeps the missile, and snaps a recycled bolt', t => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const plate = ship(sim, 0, 0, 1);
+  const shot = fireAndIntegrate(sim, plate, [['mod_bank_shot', 1]], true);
+  const slot = shot._slot;
+  state.tick = 1;
+  sim.registry.get('physics').sweepProjectiles(DT, state);
+  const missile = sim.spawn({ type: 'projectile', team: 1, ownerId: plate.id, pos: { x: 140, z: 0 },
+    vel: { x: -12, z: 0 }, radius: 2, ttl: 5, data: { kind: 'missile', weaponId: 'wpn_missile_rack_s' } });
+  const fill = createProjectileDrawWriter(), view = createProjectileDrawView();
+  const rows = new Float64Array(ROW.STRIDE * 2);
+  function commit() {
+    const { rowCount } = fill(state, { rows, capacity: 2 });
+    assert.equal(rowCount, 2);
+    assert.ok(view.applyTable({ valid: true, epoch: 1, publish: state.tick, tick: state.tick, simTime: state.tick * DT,
+      projectiles: rows, projectileCount: rowCount, groupOverflow: 0 }));
+  }
+  commit();
+  assert.equal(rows[ROW.ID], shot.id);
+  assert.equal(rows[ROW.BIRTH_TICK], 0);
+  assert.equal(rows[ROW.STRIDE + ROW.ID], missile.id);
+  const span = projectileStore.segmentFraction[slot];
+  assert.ok(span > 0 && span < 1);
+  view.presentAt((1 - span) * DT);
+  const corner = view.entities.find(e => e.id === shot.id);
+  assert.ok(Math.abs(corner.pos.x - projectileStore.startX[slot]) < 1e-5);
+  view.presentAt(DT);
+  assert.ok(Math.abs(corner.pos.x - shot.pos.x) < 1e-4);
+  const oldId = shot.id, oldGeneration = shot.occupantGeneration;
+  sim.helpers.removeEntity(oldId, { immediate: true });
+  state.tick++;
+  const replacement = sim.spawn({ id: oldId, type: 'projectile', team: 1, ownerId: plate.id, ttl: 5, radius: 1,
+    pos: { x: 700, z: 30 }, vel: { x: 40, z: 0 }, data: { kind: 'bullet', weaponId: 'wpn_autocannon_s' } });
+  assert.equal(replacement._slot, slot);
+  assert.notEqual(replacement.occupantGeneration, oldGeneration);
+  commit();
+  assert.equal(rows[ROW.ID], missile.id, 'a recycled slot cannot reorder the presentation lane');
+  view.presentAt(2 * DT);
+  const last = view.entities.find(e => e.id === oldId);
+  assert.equal(last.pos.x, 700);
+  assert.equal(last.sweepFrom.x, 700, 'no cross-room streak from the previous occupant');
+  assert.equal(last.ownerId, plate.id);
+  sim.helpers.removeEntity(oldId, { immediate: true });
 });

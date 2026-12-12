@@ -1,5 +1,6 @@
 // Observes completed evasions from fixed-tick body trajectories. Never writes physics or input.
 import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { projectileStore } from '../core/projectileFlight.js';
 import { bodyLife, journalFor, observeAppliedImpulse, angleBetween } from './stuntEvidence.js';
 import { collidesFlipEpoch, entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
 
@@ -81,8 +82,8 @@ function nearBodyCandidatesFor(state) {
   }
   return cache.list;
 }
-function hostileThreat(state,e,player) {
-  const owner=e.ownerId!=null?state.entities.get(e.ownerId):e;
+function hostileThreat(state,e,player,ownerId) {
+  const owner=ownerId!=null?state.entities.get(ownerId):e;
   if(!owner||!isHostileForAI(state,owner,player))return false;
   return e.type==='projectile'||e.data?.ai?.activity?.targetId===player.id||e.data?.combat?.targetId===player.id;
 }
@@ -106,18 +107,23 @@ export class StuntFlightObserver {
     const projectileLane = hasIndex ? index.projectiles : null;
     const quietNoAmmo=this.tracks.size===0&&Array.isArray(projectileLane)&&projectileLane.length===0;
     const px = player.pos.x, pz = player.pos.z, pvx = player.vel.x, pvz = player.vel.z, playerId = player.id;
-    const scanThreat = (e) => {
-      if(!e?.pos||!e.vel||e.alive===false||e.id===playerId||e.ownerId===playerId)return;
-      if(!isThreatCandidateType(e.type))return;
-      const dx=e.pos.x-px,dz=e.pos.z-pz;
+    const scanThreat = (e, slot = -1) => {
+      if(!e?.pos||!e.vel||e.alive===false||e.id===playerId||!isThreatCandidateType(e.type))return;
+      const ownerId = slot >= 0 ? projectileStore.owner[slot] : e.ownerId;
+      if(ownerId===playerId)return;
+      const flown = slot >= 0 && projectileStore.flightReady[slot];
+      const dx=(flown ? projectileStore.x[slot]+projectileStore.ox : e.pos.x)-px;
+      const dz=(flown ? projectileStore.z[slot]+projectileStore.oz : e.pos.z)-pz;
       if(dx*dx+dz*dz>THREAT_SCAN_RANGE_SQ)return;
-      if(!hostileThreat(state,e,player))return;
-      const radius=pr+(e.radius??0),rvx=e.vel.x-pvx,rvz=e.vel.z-pvz;
+      if(!hostileThreat(state,e,player,ownerId))return;
+      const radius=pr+(slot>=0 ? projectileStore.radius[slot] : e.radius??0);
+      const rvx=(flown ? projectileStore.vx[slot] : e.vel.x)-pvx;
+      const rvz=(flown ? projectileStore.vz[slot] : e.vel.z)-pvz;
       const t=interceptSecondsScalar(dx,dz,rvx,rvz,radius);
       if(t<=2)incoming=true;
       const tl=bodyLife(e,state);let track=this.tracks.get(tl.id);
       if(!track&&t>=.2&&t<=1.2&&this.tracks.size<12) {
-        track={id:`threat:${tl.id}:${tick}`,lifeId:tl.id,entityId:e.id,ownerId:e.ownerId??e.id,tick,intercept:t,
+        track={id:`threat:${tl.id}:${tick}`,lifeId:tl.id,entityId:e.id,ownerId:ownerId??e.id,tick,intercept:t,
           playerPos:pt(player.pos),playerVel:pt(player.vel),threatPos:pt(e.pos),threatVel:pt(e.vel),radius,
           initialSeparation:Math.hypot(dx,dz),maxSeparation:0,minClearance:Infinity,relativeSpeed:0,rootId:null,completed:false};
         this.tracks.set(tl.id,track);
@@ -136,8 +142,7 @@ export class StuntFlightObserver {
     if (hasIndex && index.ready === true && Array.isArray(index.shipLike) && Array.isArray(index.projectiles)) {
       const ships = index.shipLike;
       for (let i = 0; i < ships.length; i++) scanThreat(ships[i]);
-      const projs = index.projectiles;
-      for (let i = 0; i < projs.length; i++) scanThreat(projs[i]);
+      projectileStore.visitActive(index.projectiles, scanThreat);
     } else {
       const list = threatCandidatesFor(state);
       for (let i = 0; i < list.length; i++) scanThreat(list[i]);

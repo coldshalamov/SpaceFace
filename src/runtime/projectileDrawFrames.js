@@ -2,29 +2,44 @@ import { COMBAT_DRAW_ROW as ROW } from './combatDrawPacket.js';
 import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 import { weaponDrawKey, weaponDrawRecipe } from '../render/weapons/recipes.js';
 import { coastAlpha } from '../core/math.js';
+import { projectileStore as store } from '../core/projectileFlight.js';
 
 export const PROJECTILE_DRAW_SCOPE = 1;
 const finite = (value) => Number.isFinite(value) ? value : 0;
 // Projectile rows carry no hull, so the HULL column carries the row's fold count: how many past-cap
 // shots the sim folded into this bolt. The presenter draws a folded bolt fatter (damage conserved).
 const FOLD_COUNT = ROW.HULL;
+// The remaining three hull-only columns carry the start of the last flight
+// segment. A zero duration denotes a newborn or body-driven projectile.
+const PREV_X = ROW.HULL_MAX, PREV_Z = ROW.SHIELD, SEGMENT_TICKS = ROW.SHIELD_MAX;
 
 /** Project the existing projectile working set without consulting the presentation journal. */
 export function createProjectileDrawWriter() {
   const lives = new WeakMap();
-  return function fill(state, { rows, capacity }) {
-    const index = state.entityIndex;
-    const projectiles = index?.ready === true ? index.projectiles : state.entityList;
-    let rowCount = 0;
-    for (const entity of projectiles ?? []) {
-      if (!entity || entity.type !== 'projectile' || entity.alive === false) continue;
-      if (rowCount === capacity) return { rowCount: rowCount + 1 };
-      const generation = entity.occupantGeneration;
+  let rows, capacity, rowCount, tick;
+  function write(entity, slot) {
+    if (rowCount === capacity) { ++rowCount; return false; }
+    const at = rowCount++ * ROW.STRIDE;
+    const generation = entity.occupantGeneration;
+    const bound = slot >= 0;
+    const flown = bound && store.flightReady[slot];
+    if (bound) {
+      if (store.styleData[slot] !== entity.data) {
+        const key = weaponDrawKey(entity.data?.weaponId, entity.data);
+        store.styleRevision[slot] = !store.styleData[slot] ? 0
+          : store.styleRevision[slot] + Number(store.styleKey[slot] !== key);
+        store.styleData[slot] = entity.data;
+        store.styleKey[slot] = key;
+      }
+      rows[at + ROW.BIRTH_TICK] = store.spawnTick[slot];
+      rows[at + ROW.VISUAL_KEY] = store.styleKey[slot];
+      rows[at + ROW.APPEARANCE_REVISION] = store.styleRevision[slot];
+    } else {
       let life = lives.get(entity);
       if (!life || life.generation !== generation) {
         life = {
           generation,
-          birthTick: state.tick,
+          birthTick: tick,
           data: entity.data,
           key: weaponDrawKey(entity.data?.weaponId, entity.data),
           revision: 0,
@@ -38,30 +53,41 @@ export function createProjectileDrawWriter() {
           life.revision++;
         }
       }
-      const at = rowCount++ * ROW.STRIDE;
-      rows[at + ROW.ID] = entity.id;
-      rows[at + ROW.BIRTH_GENERATION] = generation;
       rows[at + ROW.BIRTH_TICK] = life.birthTick;
       rows[at + ROW.VISUAL_KEY] = life.key;
       rows[at + ROW.APPEARANCE_REVISION] = life.revision;
-      rows[at + ROW.X] = entity.pos.x;
-      rows[at + ROW.Y] = entity.pos.y;
-      rows[at + ROW.Z] = entity.pos.z;
-      rows[at + ROW.ROT] = finite(entity.rot);
-      rows[at + ROW.BANK] = finite(entity.bank);
-      rows[at + ROW.PITCH] = finite(entity.pitch);
-      rows[at + ROW.VX] = entity.vel.x;
-      rows[at + ROW.VY] = entity.vel.y;
-      rows[at + ROW.VZ] = entity.vel.z;
-      rows[at + ROW.ANGULAR_VELOCITY] = finite(entity.angVel);
-      rows[at + ROW.FLAGS] = entity.flags?.noInterp === true ? 1 : 0;
-      rows[at + ROW.ATTACHMENT_START] = 0;
-      rows[at + ROW.ATTACHMENT_COUNT] = 0;
-      rows[at + ROW.RADIUS] = entity.radius;
-      rows[at + ROW.TEAM] = entity.team ?? 0;
-      rows[at + ROW.OWNER_ID] = entity.ownerId ?? 0;
-      rows[at + FOLD_COUNT] = finite(entity.data?.foldCount) | 0;
     }
+    rows[at + ROW.ID] = entity.id;
+    rows[at + ROW.BIRTH_GENERATION] = generation;
+    rows[at + ROW.X] = flown ? store.x[slot] + store.ox : entity.pos.x;
+    rows[at + ROW.Y] = entity.pos.y;
+    rows[at + ROW.Z] = flown ? store.z[slot] + store.oz : entity.pos.z;
+    rows[at + ROW.ROT] = finite(entity.rot);
+    rows[at + ROW.BANK] = finite(entity.bank);
+    rows[at + ROW.PITCH] = finite(entity.pitch);
+    rows[at + ROW.VX] = flown ? store.vx[slot] : entity.vel.x;
+    rows[at + ROW.VY] = entity.vel.y;
+    rows[at + ROW.VZ] = flown ? store.vz[slot] : entity.vel.z;
+    rows[at + ROW.ANGULAR_VELOCITY] = finite(entity.angVel);
+    rows[at + ROW.FLAGS] = (bound ? store.flags[slot] : entity.flags)?.noInterp === true ? 1 : 0;
+    rows[at + ROW.ATTACHMENT_START] = 0;
+    rows[at + ROW.ATTACHMENT_COUNT] = 0;
+    rows[at + ROW.RADIUS] = bound ? store.radius[slot] : entity.radius;
+    rows[at + ROW.TEAM] = (bound ? store.team[slot] : entity.team) ?? 0;
+    rows[at + ROW.OWNER_ID] = (bound ? store.owner[slot] : entity.ownerId) ?? 0;
+    rows[at + FOLD_COUNT] = finite(entity.data?.foldCount) | 0;
+    rows[at + PREV_X] = flown ? store.startX[slot] : 0;
+    rows[at + PREV_Z] = flown ? store.startZ[slot] : 0;
+    rows[at + SEGMENT_TICKS] = flown ? store.segmentFraction[slot] : 0;
+  }
+  return function fill(state, destination) {
+    rows = destination.rows;
+    capacity = destination.capacity;
+    tick = state.tick;
+    rowCount = 0;
+    const index = state.entityIndex;
+    store.visitActive(index?.ready === true ? index.projectiles : state.entityList, write);
+    rows = null;
     return { rowCount };
   };
 }
@@ -183,7 +209,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     return clockTimes[oldest] - (clockTicks[oldest] - tick) * TICK_S;
   }
 
-  function pushSample(track, time, rows, at, snap) {
+  function pushSample(track, time, rows, at, snap, previous = false) {
     const { samples } = track;
     let slot;
     if (track.count > 0 && samples[((track.start + track.count - 1) % TRACK_SAMPLES) * SAMPLE] >= time) {
@@ -200,9 +226,9 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     }
     const o = slot * SAMPLE;
     samples[o] = time;
-    samples[o + 1] = rows[at + ROW.X];
+    samples[o + 1] = rows[at + (previous ? PREV_X : ROW.X)];
     samples[o + 2] = rows[at + ROW.Y];
-    samples[o + 3] = rows[at + ROW.Z];
+    samples[o + 3] = rows[at + (previous ? PREV_Z : ROW.Z)];
     samples[o + 4] = rows[at + ROW.VX];
     samples[o + 5] = rows[at + ROW.VY];
     samples[o + 6] = rows[at + ROW.VZ];
@@ -225,6 +251,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     const tick = frame.coverageTick;
     const time = Number.isFinite(frame.simTime) ? frame.simTime : tick * TICK_S;
     pushClock(tick, time);
+    const tickDuration = time - timeAtTick(tick - 1);
     applied++;
     const projectileEnd = validatedEnd ?? frame.rowCount;
     for (let index = 0; index < projectileEnd; index++) {
@@ -254,6 +281,17 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       }
       const snap = sameLife && (rows[at + ROW.FLAGS] !== 0 || receivedTick >= tick);
       if (snap) track.projectedAt = NaN;
+      const span = rows[at + SEGMENT_TICKS];
+      if (span > 0 && span <= 1 && !snap) {
+        const startTime = time - tickDuration * span;
+        if (!sameLife || startTime > track.lastTimeS + 1e-8) {
+          pushSample(track, startTime, rows, at, false, true);
+          if (!sameLife && span < 1) {
+            track.originX = rows[at + PREV_X];
+            track.originZ = rows[at + PREV_Z];
+          }
+        }
+      }
       pushSample(track, time, rows, at, snap);
       track.lastTick = tick;
       track.lastTimeS = time;
