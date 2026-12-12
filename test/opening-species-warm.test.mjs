@@ -1,3 +1,4 @@
+import { WHOLE_SHIP_LOD_RUNTIME_DEMOTION } from '../src/render/wholeShipLodPolicy.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -313,7 +314,7 @@ test('ordinary opening keeps its live/embark hull set and releases the warm afte
   const embark = RENDERER_SOURCE.slice(embarkStart, embarkEnd);
   assert.doesNotMatch(embark, /saveEnvelope|sectorLoadRequests|loadSector/);
 
-  const helperStart = RENDERER_SOURCE.indexOf('function openingWarmHullFilesForState(state)');
+  const helperStart = RENDERER_SOURCE.indexOf('function openingWarmShipSpecsForState(state)');
   const beginDef = RENDERER_SOURCE.indexOf('_beginCrucibleBoundedRosterWarm(options = {})');
   const finishDef = RENDERER_SOURCE.indexOf('_finishCrucibleBoundedRosterWarm(warm, options = {})');
   const releaseDef = RENDERER_SOURCE.indexOf('_releaseOrdinaryOpeningWarm(reason =');
@@ -336,7 +337,7 @@ test('ordinary opening keeps its live/embark hull set and releases the warm afte
     finishDef,
     RENDERER_SOURCE.indexOf('_releaseSurvivalRosterPrewarm(reason)', finishDef),
   );
-  assert.match(finish, /warm\.profile === 'opening'/,
+  assert.match(finish, /launchPackageKeys\(warm, state\)/,
     'settled ordinary records use the same opening keep filter');
   const paintRelease = RENDERER_SOURCE.indexOf('export function applyFirstPlayablePaintRelease(owner)');
   const park = RENDERER_SOURCE.indexOf('owner\._parkBoundedWarmRoots', paintRelease);
@@ -345,7 +346,7 @@ test('ordinary opening keeps its live/embark hull set and releases the warm afte
     'first paint parks the root before releasing its residency owner');
 });
 
-test('opening warm hull selection keeps faction primaries and the LOD2 stand-in, without cold LOD1', () => {
+test('opening hulls include faction primaries and only reachable LOD siblings', () => {
   const files = [...warmHullFilesForSpecs([
     {
       id: 'opening:hauler', type: 'ship', alive: true,
@@ -358,10 +359,11 @@ test('opening warm hull selection keeps faction primaries and the LOD2 stand-in,
   ])].sort();
   assert.deepEqual(files, [
     'wholeships/mule_production_v1.glb',
+    ...(WHOLE_SHIP_LOD_RUNTIME_DEMOTION ? ['wholeships/mule_production_v1_lod1.glb'] : []),
     'wholeships/mule_production_v1_lod2.glb',
     'wholeships/wasp_free_militia.glb',
   ], 'opening warms the selected faction body plus the policy-required stand-in set');
-  assert.equal(files.some((file) => file.includes('_lod1.')), false,
+  assert.equal(files.some((file) => file.includes('wasp_free_militia_lod1.')), false,
     'friendly traffic keeps its primary, so it does not use the LOD1 sibling');
 });
 
@@ -383,10 +385,9 @@ test('the bounded warm decodes the rescue intro packaged bodies explicitly', () 
   assert.ok(releaseDef > finishDef);
   const finishBlock = RENDERER_SOURCE.slice(finishDef, releaseDef);
   assert.match(finishBlock, /rockSurfaceLibraryReady/);
-  const mountIndex = finishBlock.indexOf('root.add(holder);');
-  const compileIndex = finishBlock.indexOf("debugBy: 'opening-menu-census'");
-  assert.ok(mountIndex > 0 && compileIndex > mountIndex,
-    'ordinary opening menu dwell compiles each holder as soon as it mounts instead of waiting for the whole census');
+  assert.match(finishBlock, /root\.add\(holder\)/);
+  assert.match(block, /await this\._finishCrucibleBoundedRosterWarm\(warm,[\s\S]*await this\._compileMenuAdventureOpeningWarm\(warm\)/,
+    'the menu compiles the scoped holders after they have been attached');
 });
 
 test('Swarm arena warm leaves the campaign transit ring to its live admission owner', async (t) => {
@@ -410,6 +411,7 @@ test('Swarm arena warm leaves the campaign transit ring to its live admission ow
     const warm = owner._beginCrucibleBoundedRosterWarm({ profile, yieldToMain: async () => {} });
     assert.ok(warm);
     const labels = new Set(warm.decodes.map(promise => owner._rosterPrewarmPendingLabels.get(promise)));
+    assert.equal(warm.requestKeys.size, warm.decodes.length, 'one tracked decode per unique url and slot');
     await Promise.allSettled([warm.buildsReady, ...warm.decodes]);
     return labels;
   }
@@ -440,7 +442,7 @@ test('wreck and asteroid exemplar helpers still cover the intro bodies', () => {
 
 test('opening warm compiles the exact double-sided hulk program keys instead of minting hulks', () => {
   const src = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.match(src, /function openingWarmHullFilesForState\(state\) \{\s*return warmHullFilesForSpecs\(openingWarmShipSpecsForState\(state\)\);/);
+  assert.match(src, /warmHullFilesForSpecs\(warm\.shipSpecs\)/);
   assert.match(src, /const hulkShipSpecs = profile === 'opening' \? \[\] : shipSpecs;/);
   assert.match(src, /if \(profile === 'opening'\) this\._warmOpeningHulkProgramKeys\(\);/);
   const body = src.slice(src.indexOf('  _warmOpeningHulkProgramKeys() {'));

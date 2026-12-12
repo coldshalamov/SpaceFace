@@ -284,6 +284,7 @@ import { clearCanonicalProgramSpecimens } from './programCanon.js';
 import {
   bindAuthoredAssetPerfCounters,
   loadAuthoredPart,
+  authoredPartCacheKey,
   peekSettledAuthoredEntries,
   preloadAuthoredParts,
 } from './assetLoader.js';
@@ -6011,12 +6012,6 @@ function packagedDecodeFileForEntity(entity) {
     }
     const spec = packagedPropSpec(entity);
     if (spec && spec.file) return { file: spec.file, slot: spec.slot || 'place' };
-    // Explicit authored payloads (custody capsule, SP-07 spindle, yard-tug lots) bypass
-    // packagedPropSpec by contract — resolve their real file/slot so the runway, spawn,
-    // and save-envelope warm lanes decode them instead of the ambient class at admission.
-    if (hasExplicitAuthoredPayloadPresentation(entity)) {
-      return { file: authoredPayloadFileForEntity(entity), slot: authoredPayloadSlotForEntity(entity) };
-    }
     // Deployables and mid-flight dressing materializations (drones, gate stations, claim
     // outposts, site relays, POIs) never emit entity:spawned and resolve no packaged prop —
     // without the census/place resolvers they decode cold at admission and pop in.
@@ -8848,6 +8843,35 @@ export function warmHullFilesForSpecs(specs) {
 // spawnable catalog is intentionally excluded here; it belongs to the explicit Crucible/Swarm
 // roster warm and the armory dwell, not an ordinary opening.
 // Reuse this cast for both the file inventory and the exact livery of each body.
+// Live actors take priority over speculative stock. This includes a late
+// starter swap, a restored tow, and an arena installed after the title warm.
+export function launchPackageKeys(warm, state) {
+  const keys = new Set();
+  const live = state?.entityList || [];
+  const actors = warm.profile === 'opening'
+    ? collectFirstFlightCookEntities(state) : live;
+  const requests = authoredPrewarmRequestsForEntities(actors, {
+    includeSpawnableArchetypes: false, includePlayer: true,
+    playerPos: state?.entities?.get?.(state.playerId)?.pos,
+  });
+  for (const { url, slot } of requests) keys.add(authoredPartCacheKey(url, slot));
+  const partRoot = PART_LIBRARY_CONTRACT.releaseRoot;
+  for (const entity of actors) {
+    if (!entity || entity.alive === false) continue;
+    if (entity.type === 'ship') {
+      for (const file of warmHullFilesForSpecs([entity])) {
+        keys.add(authoredPartCacheKey(partRoot + file, 'hull'));
+      }
+    } else if (entity.type === 'wreck') {
+      const file = wreckPackagedFile(entity);
+      if (file) keys.add(authoredPartCacheKey(partRoot + file, 'place'));
+    }
+  }
+  for (const file of warm.launchHullFiles || []) keys.add(authoredPartCacheKey(partRoot + file, 'hull'));
+  for (const key of warm.requestKeys || []) keys.add(key);
+  return keys;
+}
+
 function openingWarmShipSpecsForState(state) {
   const specs = [];
   try {
@@ -22110,12 +22134,16 @@ export const render = {
     const deferFleetDecodes = options.deferFleetDecodes === true;
     warm.deferredDecodes = [];
     const cruciblePlaceDecodePromises = new Map();
+    const requests = warm.requestKeys = new Set();
     for (const { file, slot } of explicitFiles) {
+      const key = authoredPartCacheKey(releaseRoot + file, slot);
+      if (requests.has(key)) continue;
+      requests.add(key);
       if (deferFleetDecodes && slot === 'hull') {
         warm.deferredDecodes.push({ file, slot });
         continue;
       }
-      const rawDecodePromise = loadAuthoredPart(`${releaseRoot}${file}`, {
+      const rawDecodePromise = loadAuthoredPart(releaseRoot + file, {
         renderer,
         slot,
         optional: true,
@@ -22125,7 +22153,7 @@ export const render = {
       });
       const decodePromise = track(rawDecodePromise, `decode:${file}`);
       warm.decodes.push(decodePromise);
-      if (slot === 'place') cruciblePlaceDecodePromises.set(file, Promise.resolve(rawDecodePromise).catch(() => null));
+      if (slot === 'place') cruciblePlaceDecodePromises.set(file, decodePromise);
     }
     // The deferred-mount specimen lane in the first-picture path can still be composing when
     // the veil becomes ready; until it calls compileObjectPipelines there is no opening-required
@@ -23563,7 +23591,7 @@ export const render = {
     // and Map order are identical, minus one promise pair per live decode entry.
     let records = [];
     try {
-      records = peekSettledAuthoredEntries(renderer);
+      records = peekSettledAuthoredEntries(renderer, launchPackageKeys(warm, state));
     } finally {
       // A mid-finish throw must not leave residency leases pointing at a live owner.
       warm.building = false;
@@ -23572,20 +23600,6 @@ export const render = {
     // ship list again here because a checkpoint or pilot can join a menu warm.
     const closedCourse = warm.profile === 'crucible' && warm.swarmScoped === true;
     const palettesFor = poolWitnessPalettesForState(state, warm.shipSpecs, closedCourse);
-    const catalogHullFiles = closedCourse || warm.profile === 'opening'
-      ? new Set(spawnableShipArchetypePrewarmUrls().map(normalizeWarmHullFile))
-      : null;
-    const launchHullKeepSet = catalogHullFiles
-      ? new Set(warm.launchHullFiles || [])
-      : null;
-    if (launchHullKeepSet) {
-      for (const entity of (state && state.entityList) || []) {
-        if (!entity || entity.type !== 'ship') continue;
-        for (const file of warmHullFilesForSpecs([entity])) launchHullKeepSet.add(file);
-      }
-    }
-    // (geometry, material) dedupe IS global — records sharing cached materials produce the
-    // same subject, and uniqueAdmissionUnits would only collapse them later anyway.
     const seenWarmPairs = new Set();
     const seenPoleKeys = new Set();
     const poleBudget = { used: 0 };
@@ -23643,7 +23657,6 @@ export const render = {
     const censusStartedAt = censusNow();
     let censusSliceAt = censusStartedAt;
     let censusLastDebitAt = censusStartedAt;
-    let censusSkippedRows = 0;
     const paceCensusSlice = async () => {
       const censusTick = censusNow();
       if (censusTick - censusSliceAt <= 4 && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) return;
@@ -23654,13 +23667,6 @@ export const render = {
     };
     for (const { cacheKey, record: decoded } of records) {
       let record = decoded;
-      if (!record) {
-        // Skipped rows never reach the bottom pacing check — keep the slice
-        // clock honest across long skip runs by checking every 32 skips.
-        censusSkippedRows += 1;
-        if (censusSkippedRows >= 32) { censusSkippedRows = 0; await paceCensusSlice(); }
-        continue;
-      }
       const parts = String(cacheKey || '').split('::');
       const url = parts[0];
       const slot = parts[1];
@@ -23668,21 +23674,6 @@ export const render = {
       const file = normalizeWarmHullFile(url);
       if (closedCourse && slot === 'place' && file === PQ_193_05_GATE_PACKAGED_FILE) continue;
       const playerHullFile = playerHullFiles.has(file);
-      // Wave-1-scoped launch (see catalogHullFiles above): skip catalog hull records nobody can
-      // field yet — non-catalog hulls and every kept file still instantiate normally. An empty
-      // keep set means selection resolution failed (or no cohort exists); fall back to the
-      // unfiltered sweep rather than launching with every hull family cold.
-      const filterCatalogHull = slot === 'hull'
-        && catalogHullFiles
-        && launchHullKeepSet
-        && (warm.profile === 'opening' || launchHullKeepSet.size > 0);
-      if (filterCatalogHull) {
-        if (catalogHullFiles.has(file) && !launchHullKeepSet.has(file)) {
-          censusSkippedRows += 1;
-          if (censusSkippedRows >= 32) { censusSkippedRows = 0; await paceCensusSlice(); }
-          continue;
-        }
-      }
       if (record.renderPackage) {
         try {
           record = await warmPackageResidency.retainForInstance(
@@ -23726,7 +23717,7 @@ export const render = {
             stormWarn('crucible-warm-package-instance-failed', '[render] crucible warm package instance failed', record.assetId || url, error);
           }
           if (slot === 'hull') {
-            const promote = closedCourse && launchHullKeepSet?.has(file);
+            const promote = closedCourse;
             const subjects = shipPoolWarmSubjects(record, palettesFor(file), planEntries);
             for (const { source: { geometry }, material } of subjects) {
               if (!mountPoolTwin(holder, seenWarmPairs, geometry, material, 'SF_CrucibleWarm_PaletteTwin')) continue;
@@ -24123,9 +24114,9 @@ export const render = {
         if (!currentUrl) return;
         unwarmedGeology.delete(currentUrl);
         if (!unwarmedGeology.size || geologyDecodePending || !canPrefetchGeology()) return;
-        const settledKeys = new Set(peekSettledAuthoredEntries(renderer).map(({ cacheKey }) => cacheKey));
-        for (const url of unwarmedGeology) {
-          if (settledKeys.has(`${url}::place`)) unwarmedGeology.delete(url);
+        const pending = Array.from(unwarmedGeology, url => authoredPartCacheKey(url, 'place'));
+        for (const { cacheKey } of peekSettledAuthoredEntries(renderer, pending)) {
+          unwarmedGeology.delete(cacheKey.slice(0, -'::place'.length));
         }
         const nextUrl = geologyUrls.find((url, index) => index > workIndex && unwarmedGeology.has(url));
         if (!nextUrl) return;

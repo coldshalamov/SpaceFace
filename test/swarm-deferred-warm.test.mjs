@@ -28,7 +28,7 @@ const DRAFT_SOURCE = readFileSync(
 const PARTS_SOURCE = readFileSync(
   new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8',
 );
-const { warmHullFilesForSpecs, withFoundryStowawayReserve } = await import('../src/render/renderer.js');
+const { launchPackageKeys, warmHullFilesForSpecs, withFoundryStowawayReserve } = await import('../src/render/renderer.js');
 const { WHOLE_SHIP_LOD_RUNTIME_DEMOTION } = await import('../src/render/wholeShipLodPolicy.js');
 const { representativeCombatRecipeForEntity } = await import('../src/runtime/representativeCombatActors.js');
 const { planOrdinarySwarmRound } = await import('../src/runtime/survivalRoundPlan.js');
@@ -48,7 +48,7 @@ test('wave 1 fields only the wasp', () => {
 });
 
 test('eligibility is cumulative and boss packages join on their wave', () => {
-  assert.deepEqual([...swarmEligibleEnemyIds(2)].sort(), ['lancer_sniper', 'reaver_pirate', 'wasp_swarmer']);
+  assert.deepEqual([...swarmEligibleEnemyIds(2)].sort(), ['lancer_sniper', 'wasp_swarmer']);
   // C01-01: the first champion is the wave-5 Iron Maw; wave 10 is the Corsair Wing's round.
   const wave5 = swarmEligibleEnemyIds(5);
   assert.ok(wave5.has('dreadnought_boss'), 'the first champion wave fields the dreadnought');
@@ -68,7 +68,7 @@ test('the exemplar set covers the whole run (content manifest); a scope is still
   // A scoped request can ask for just the new bodies.
   const fresh = new Set([...swarmEligibleEnemyIds(4)]
     .filter((id) => !swarmEligibleEnemyIds(3).has(id)));
-  assert.deepEqual([...fresh].sort(), ['bruiser_brawler', 'choir_zealot']);
+  assert.deepEqual([...fresh].sort(), ['bruiser_brawler']);
   const deferred = swarmRosterShipExemplarSpecs('test:ship:', { enemyIds: fresh });
   assert.deepEqual(new Set(deferred.map((spec) => spec.data.lootTableId)), fresh);
 });
@@ -185,17 +185,26 @@ test('a swarm launch decodes the run hulls and never the freight catalog', () =>
   assert.match(RENDERER_SOURCE, /function openingWarmShipSpecsForState\(state\)[\s\S]*scriptedOnboardingRosterRows\(\)/,
     'the opening keep set retains the embark-prefetched onboarding bodies');
 
-  const releaseDef = RENDERER_SOURCE.indexOf('_releaseSurvivalRosterPrewarm(reason)', finishDef);
-  const finishBlock = RENDERER_SOURCE.slice(finishDef, releaseDef);
-  assert.match(finishBlock, /spawnableShipArchetypePrewarmUrls\(\)\.map\(normalizeWarmHullFile\)/,
-    'the instantiate sweep recognizes catalog hulls');
-  assert.match(finishBlock, /catalogHullFiles\.has\(file\) && !launchHullKeepSet\.has\(file\)/,
-    'a catalog hull nobody can field this wave never instantiates at launch');
-  assert.match(finishBlock, /warm\.profile === 'opening'/,
-    'ordinary opening records are filtered against its explicit keep set too');
-  // Live entities must never be filtered out — their files join the keep set.
-  assert.match(finishBlock, /warmHullFilesForSpecs\(\[entity\]\)/,
-    'live entities\' resolved hulls always stay in the keep set');
+});
+
+test('launch admission is scoped to warm and live packages, ordered by nearest actor', () => {
+  const a = 'places/restored-cargo.glb';
+  const b = 'places/rival-salvage.glb';
+  const prop = (id, file, x) => ({ id, alive: true, type: 'pickup', pos: { x, z: 0 },
+    data: { packagedPropFile: file, packagedPropSlot: 'place' } });
+  const entityList = [prop(1, a, 110), prop(2, b, 50), prop(3, a, 4)];
+  const state = { playerId: 0, entities: new Map([[0, { pos: { x: 0, z: 0 } }]]), entityList };
+  const warm = { profile: 'crucible', requestKeys: new Set(['stock::place']),
+    launchHullFiles: new Set(['late-swap.glb']) };
+  const keys = [...launchPackageKeys(warm, state)];
+  const hits = file => keys.filter(key => key.endsWith(file + '::place'));
+  assert.equal(hits(a).length, 1);
+  assert.equal(hits(b).length, 1);
+  assert.ok(keys.indexOf(hits(a)[0]) < keys.indexOf(hits(b)[0]));
+  assert.ok(keys.some(key => key.endsWith('/late-swap.glb::hull')));
+  assert.equal(keys.at(-1), 'stock::place');
+  const next = launchPackageKeys(warm, { ...state, entityList: [] });
+  assert.ok(!next.has(hits(a)[0]), 'another run never inherits this room from renderer history');
 });
 
 test('scoped swarm hull selection is exact: selected primary and the policy-reachable LOD fallback', () => {

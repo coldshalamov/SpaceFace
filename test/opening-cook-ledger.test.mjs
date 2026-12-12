@@ -176,11 +176,11 @@ test('a sliced yield lets small items share a frame and always yields when force
 test('the live cook compiles its touch subjects as one cohort before drawing them', async () => {
   const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const start = renderer.indexOf('state.render.cookLiveSceneGpu = async');
-  const end = renderer.indexOf('state.render.runArrivalMaterialization = async', start);
+  const end = renderer.indexOf('state.render.runArrivalMaterialization = ', start);
   assert.ok(start >= 0 && end > start);
   const cook = renderer.slice(start, end);
   assert.match(cook,
-    /beginScenePipelineReadinessBatch\(renderer\)[\s\S]*?await cohort\.drain\([\s\S]*?cohort\.close\(\);[\s\S]*?Promise\.allSettled\(issued\)[\s\S]*?cohort\.restoreEntryTarget\(\);[\s\S]*?touch\(subject\)/);
+    /beginScenePipelineReadinessBatch\(renderer\)[\s\S]*?await cohort\.drain\([\s\S]*?cohort\.close\(\);[\s\S]*?Promise\.allSettled\(issued\)[\s\S]*?cohort\.restoreEntryTarget\(\);[\s\S]*?touch\(group \? leaves : subject\)/);
   assert.doesNotMatch(cook, /issued\.push\(await /, 'never await a compile inside the cohort issue loop');
 });
 

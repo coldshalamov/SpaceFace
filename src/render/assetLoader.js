@@ -872,7 +872,7 @@ export async function loadAuthoredPart(url, options = {}) {
     ? withVisibleDecodeClass
     : (deadlineClass ? withDeadlineDecodeClass : null);
 
-  const cacheKey = `${url}::${slot || '*'}`;
+  const cacheKey = authoredPartCacheKey(url, slot);
   // A deadline caller joining an in-flight ambient task still sits on the player's
   // deadline: its remaining fetch/meshopt/KTX2 posts read deadlineDecodeActive() at post
   // time, so refcount the join for the rest of the task's settle — the same idiom the
@@ -1502,18 +1502,19 @@ export function peekSettledAuthoredRecords(renderer) {
   return out;
 }
 
-/**
- * The settledOnly census of listDecodedAuthoredParts without the awaits — same rows
- * ({cacheKey, record} for every task whose sfSettledRecord is readable) in the same Map
- * order, taken synchronously so a flight-adjacent caller doesn't mint a promise pair per
- * live registry entry inside one task.
- */
-export function peekSettledAuthoredEntries(renderer) {
+export function authoredPartCacheKey(url, slot) {
+  return url + '::' + (slot || '*');
+}
+
+// A launch looks up its own dependencies in priority order. The runtime cache
+// can also hold unrelated sectors, previous runs and menu previews.
+export function peekSettledAuthoredEntries(renderer, keys) {
   const runtime = renderer && resolvedRuntimeByRenderer.get(renderer);
   if (!runtime || runtime.retiring) return EMPTY_RECORDS;
   const out = [];
-  for (const [cacheKey, task] of runtime.assets) {
-    const record = task && task.sfSettledRecord;
+  // Diagnostics can still request the entire cache.
+  for (const cacheKey of keys ?? runtime.assets.keys()) {
+    const record = runtime.assets.get(cacheKey)?.sfSettledRecord;
     if (record) out.push({ cacheKey, record });
   }
   return out;
@@ -1672,7 +1673,7 @@ function subscribeExactPackageTaskToStaleness(renderPackage, runtime, cacheKey, 
 export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, options) {
   const slot = options.slot || null;
   const optional = options.optional === true;
-  const cacheKey = `${url}::${slot || '*'}`;
+  const cacheKey = authoredPartCacheKey(url, slot);
   if (!authoredConsumerIsActive(options) && !runtime.assets.has(cacheKey)) return null;
   const packageConsumer = {
     residencyOwner: options.residencyOwner || runtime.defaultResidencyOwner,

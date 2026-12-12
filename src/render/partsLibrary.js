@@ -106,7 +106,7 @@ import { NEST_BAFFLE_COLLIDER_ID, NEST_BAFFLE_PLACE_ID } from '../data/nestVisit
 import { WRECK_AFTERMATH_MODEL_BY_ID, WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../data/wreckAftermathDressing.js';
 import { buildAlienGrowthProp } from './faunaVisuals.js'; // Alien Ecology â€” procedural infestation kit
 import { buildMachineProp } from './machineVisuals.js'; // Verge-Layer machine structures (doc 07)
-import { dropWedgedAuthoredTasks, invalidateFailedAuthoredAssets, loadAuthoredPart, peekSettledAuthoredRecords } from './assetLoader.js';
+import { authoredPartCacheKey, dropWedgedAuthoredTasks, invalidateFailedAuthoredAssets, loadAuthoredPart, peekSettledAuthoredRecords } from './assetLoader.js';
 import { STATION_KIT_OVERLAY_FILE_BY_FACTION, TRADE_HUB_OVERLAY_FILE_BY_FACTION } from '../data/stationKitOverlays.js';
 import { detachBoundaryResolvingMarker, installBoundaryResolvingMarker, packagedPropSpec } from './visualOverrides.js';
 import { getAssetResidency } from './residencyManager.js';
@@ -1717,29 +1717,20 @@ export function authoredPrewarmRequestsForEntities(entities, options = {}) {
   const exactSectorId = options.sectorId == null ? null : String(options.sectorId);
   const playerId = options.playerId == null ? null : String(options.playerId);
   const includePlayer = options.includePlayer === true;
-  const requests = [];
-  const seen = new Set();
-  // Shared files take the NEAREST requesting entity's rank â€” a file shared by a near and a far
-  // body must not rank by whichever entity happened to be iterated first.
-  const rankByKey = new Map();
-
-  const pushPlan = (plan, deadlineRank = Infinity) => {
-    for (const [slot, files] of Object.entries(plan || {})) {
-      for (const file of files || []) {
-        if (!file) continue;
-        const url = `${partRoot}${file}`;
-        const key = `${url}::${slot}`;
-        const prior = rankByKey.get(key);
-        if (prior !== undefined && deadlineRank < prior) {
-          rankByKey.set(key, deadlineRank);
-        }
-        if (seen.has(key)) continue;
-        seen.add(key);
-        if (prior === undefined) rankByKey.set(key, deadlineRank);
-        requests.push(Object.freeze({ url, slot, deadlineRank }));
-      }
+  // A shared file inherits its nearest actor's deadline, including the rank
+  // handed to the scheduler. Freeze only after the last actor contributes.
+  const rows = new Map();
+  function add(url, slot, deadlineRank) {
+    const key = authoredPartCacheKey(url, slot);
+    const prior = rows.get(key);
+    if (!prior) rows.set(key, { url, slot, deadlineRank });
+    else if (deadlineRank < prior.deadlineRank) prior.deadlineRank = deadlineRank;
+  }
+  function pushPlan(plan, deadlineRank = Infinity) {
+    for (const [slot, files] of Object.entries(plan)) {
+      for (const file of files || []) if (file) add(partRoot + file, slot, deadlineRank);
     }
-  };
+  }
 
   for (const entity of entities || []) {
     if (!entity || entity.alive === false) continue;
@@ -1757,44 +1748,14 @@ export function authoredPrewarmRequestsForEntities(entities, options = {}) {
       )
       : Infinity;
 
-    // An explicit packagedPropFile is the entity's authored body (packagedPartUrl scope â€”
-    // always the release parts root regardless of asset mode) but placeFileForEntity never
-    // consults it, so a prop whose only authored file is its packagedPropFile minted an
-    // empty plan and decoded at reveal.
-    const packagedFile = entity.data && entity.data.packagedPropFile;
-    if (typeof packagedFile === 'string' && packagedFile) {
-      const slot = entity.data.packagedPropSlot
-        || (String(packagedFile).replace(/\\/g, '/').startsWith('pods/') ? 'pod' : 'place');
-      const url = `${PART_RELEASE_ROOT}${packagedFile}`;
-      const key = `${url}::${slot}`;
-      const prior = rankByKey.get(key);
-      if (prior !== undefined && entityDeadlineRank < prior) {
-        rankByKey.set(key, entityDeadlineRank);
-      }
-      if (!seen.has(key)) {
-        seen.add(key);
-        if (prior === undefined) rankByKey.set(key, entityDeadlineRank);
-        requests.push(Object.freeze({ url, slot, deadlineRank: entityDeadlineRank }));
-      }
-    } else {
-      // packagedPropSpec's own resolutions (SCENARIO_47A map, generic tow, rescue beacons) â€”
-      // entities whose prop file is map-derived, not data-packaged, decode at reveal without it.
-      const spec = entity.data ? packagedPropSpec(entity) : null;
-      if (spec && spec.file) {
-        const slot = spec.slot
-          || (String(spec.file).replace(/\\/g, '/').startsWith('pods/') ? 'pod' : 'place');
-        const url = `${PART_RELEASE_ROOT}${spec.file}`;
-        const key = `${url}::${slot}`;
-        const prior = rankByKey.get(key);
-        if (prior !== undefined && entityDeadlineRank < prior) {
-          rankByKey.set(key, entityDeadlineRank);
-        }
-        if (!seen.has(key)) {
-          seen.add(key);
-          if (prior === undefined) rankByKey.set(key, entityDeadlineRank);
-          requests.push(Object.freeze({ url, slot, deadlineRank: entityDeadlineRank }));
-        }
-      }
+    // Props always use the release library, even in source asset mode.
+    const explicit = entity.data?.packagedPropFile;
+    const prop = typeof explicit === 'string' && explicit
+      ? { file: explicit, slot: entity.data.packagedPropSlot }
+      : entity.data && packagedPropSpec(entity);
+    if (prop?.file) {
+      const slot = prop.slot || (/^pods[\\/]/.test(prop.file) ? 'pod' : 'place');
+      add(PART_RELEASE_ROOT + prop.file, slot, entityDeadlineRank);
     }
 
     let plan = {};
@@ -1834,14 +1795,9 @@ export function authoredPrewarmRequestsForEntities(entities, options = {}) {
     pushPlan(spawnablePackagedBodyPrewarmFiles());
   }
 
-  // Nearest-deadline-first: the alphabetical census order was stable but served the file the
-  // player reaches LAST as readily as the one they reach next. deadlineRank keeps ordering
-  // deterministic (distance then url) while the serial lane works the next-visible body first.
-  // rankByKey holds the min over all requesting entities for shared files.
-  requests.sort((a, b) => (rankByKey.get(`${a.url}::${a.slot}`) ?? a.deadlineRank)
-    - (rankByKey.get(`${b.url}::${b.slot}`) ?? b.deadlineRank)
-    || a.url.localeCompare(b.url)
-    || a.slot.localeCompare(b.slot));
+  const requests = Array.from(rows.values(), Object.freeze);
+  requests.sort((a, b) => a.deadlineRank - b.deadlineRank
+    || a.url.localeCompare(b.url) || a.slot.localeCompare(b.slot));
   return Object.freeze(requests);
 }
 
