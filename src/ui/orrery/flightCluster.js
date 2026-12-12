@@ -80,7 +80,6 @@ export function weightReadoutText(weight, visor = false) {
   return visor ? `Line · ${word}` : word;
 }
 
-const PERK_PULSE_STEPS = `0% { transform: scale(1); box-shadow:0 0 0 0 rgb(223 238 255 / .5); } 40% { transform: scale(1.28); } 100% { transform: scale(1); box-shadow:0 0 0 12px transparent; }`;
 
 const CSS = `
 .orr-cluster { position:relative; width:${W}px; height:${H}px; pointer-events:none; color:var(--dp-ink, #e8e2d4);
@@ -226,16 +225,6 @@ const CSS = `
 .orr-cluster__orbitpips { position:absolute; left:50%; top:50%; transform:translate(-50%, -42px); display:flex; gap:3px; pointer-events:none; }
 .orr-cluster__orbitpips i { display:block; width:5px; height:12px; border:1px solid rgb(125 249 255 / .45);
   background:linear-gradient(to top, #7df9ff var(--pip-fill, 100%), rgb(125 249 255 / .14) 0); }
-/* S12 — the two-slot Swarm perk loadout. Alternate identical animations to replay a pulse
-   without measuring the HUD or waiting for another frame. */
-.orr-cluster__perks { position:absolute; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
-.orr-cluster__perk { width:26px; height:26px; border-radius:50%; display:grid; place-items:center; color:var(--dp-phos, #dfeeff);
-  background:rgb(5 7 10 / .55); border:1px solid rgb(223 238 255 / .22); }
-.orr-cluster__perk .dp-icon { display:block; }
-.orr-cluster__perk[data-perk-pulse="a"] { animation: orr-perk-pulse-a .55s ease-out; }
-.orr-cluster__perk[data-perk-pulse="b"] { animation: orr-perk-pulse-b .55s ease-out; }
-@keyframes orr-perk-pulse-a { ${PERK_PULSE_STEPS} }
-@keyframes orr-perk-pulse-b { ${PERK_PULSE_STEPS} }
 /* D240: the floating text reads over open field, so a hull parked under the instrument used to take
    a faceful of labels. When the adapter marks the cluster is-ship-under the text ghosts back —
    sockets, rings, dial and the Hand keep full strength, so the rail still reads at a glance. */
@@ -527,11 +516,6 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   const heatRoll = rollPercent(heatVal);
   const armorRow = legendRow('armor', 'Armor');
 
-  // ---- S12: the Swarm perk loadout — two lit chips beside the ring stack ----------------------------
-  const perksWrap = el('div', 'orr-cluster__perks orr-cluster__fade');
-  setStyle(perksWrap, 'left', `${P.x - R.orbit - 36}px`);
-  setStyle(perksWrap, 'top', `${P.y - 48}px`);
-  const perkChips = new Map(); // id -> { node, pulse }
   const nextEl = el('p', NEXT_DECISION_CLASS);
   nextEl.setAttribute('data-why-reserve', '');
   nextEl.setAttribute('role', 'status');
@@ -814,8 +798,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
 
   const readouts = visor ? createVisorReadouts(dial.el, shipId, heatLabel, heatVal) : null;
   if (readouts) {
-    root.append(readouts.el, keyLayer, captionEl, nextEl, payload, perksWrap);
-  } else root.append(dial.el, energyRead, heatRead, legend, nextEl, payload, perksWrap);
+    root.append(readouts.el, keyLayer, captionEl, nextEl, payload);
+  } else root.append(dial.el, energyRead, heatRead, legend, nextEl, payload);
 
   // The visor skin hides the field pill's cone label while the Rig socket is active. The page reads
   // that from one attribute on <body>, written here when a socket's state actually changes: a
@@ -838,9 +822,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   // ---- update --------------------------------------------------------------------------------------
   // Every DOM write below goes through kit/bind.js (the one change-only cache per property).
   // The only local keys left gate writes the binder cannot express: the hull legend's
-  // innerHTML percent mark, a perk-chip rebuild, and the tether dataset flag.
+  // innerHTML percent mark and the tether dataset flag.
   let lastHullPct = -1;
-  let lastPerkSig = '';
   let lastTethered = null;
 
   function rigSocketActive() {
@@ -864,17 +847,6 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       if (leanHeatSlotKeys[i + 1] !== key) { leanHeatSlotKeys[i + 1] = key; moved = true; }
     }
     return moved;
-  }
-  let leanPerkA = null;
-  let leanPerkB = null;
-  let leanPerkCount = -1;
-  function perksMovedLean(list) {
-    const n = Math.min(2, list.length);
-    const a = n > 0 && list[0] ? list[0].id : null;
-    const b = n > 1 && list[1] ? list[1].id : null;
-    if (n === leanPerkCount && a === leanPerkA && b === leanPerkB) return false;
-    leanPerkCount = n; leanPerkA = a; leanPerkB = b;
-    return true;
   }
   // The ordnance pass depends only on the ordnance model (rebuilt by the adapter on the slow clock
   // and on every press, flash and hold), the More key and the power caption.
@@ -1155,34 +1127,6 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     });
     if (Number.isFinite(d.drift)) {
       setAttr(driftPip, 'transform', `rotate(${Math.max(-40, Math.min(40, Math.round(d.drift)))} ${P.x} ${P.y})`);
-    }
-    // S12 perk chips: mount the run's two-slot pick once; a fired trigger replays its pulse.
-    const perkSource = Array.isArray(d.perks) ? d.perks : EMPTY_LIST;
-    const perkList = !perksMovedLean(perkSource) ? null : perkSource.slice(0, 2);
-    const perkSig = perkList ? perkList.map((pk) => pk && pk.id).join(',') : null;
-    if (perkList && perkSig !== lastPerkSig) {
-      lastPerkSig = perkSig;
-      perksWrap.textContent = '';
-      perkChips.clear();
-      for (const pk of perkList) {
-        if (!pk || !pk.id) continue;
-        const chip = el('span', 'orr-cluster__perk');
-        chip.title = pk.name || pk.id;
-        chip.innerHTML = dpIcon(pk.icon || 'spark', 15);
-        perksWrap.appendChild(chip);
-        perkChips.set(pk.id, { node: chip, pulse: 0, pulseCycle: '' });
-      }
-      // The caption makes room for the chips; the cluster says so itself (no :has()).
-      setClass(root, 'has-perk', perkChips.size > 0);
-    }
-    const perkPulses = d.perkPulses && typeof d.perkPulses === 'object' ? d.perkPulses : {};
-    for (const [id, chip] of perkChips) {
-      const n = Number(perkPulses[id]) || 0;
-      if (n > chip.pulse) {
-        chip.pulseCycle = chip.pulseCycle === 'a' ? 'b' : 'a';
-        chip.node.dataset.perkPulse = chip.pulseCycle;
-      }
-      chip.pulse = n;
     }
     // ordnance: the Hand always points at the current choice. An engaged (armed) slot takes it; when
     // nothing is engaged it stays on the last slot that was, and before any, on the rest slot. Its

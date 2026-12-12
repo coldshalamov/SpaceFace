@@ -11,21 +11,12 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { swarmPurchasePrice, swarmSellPrice } from '../src/data/survivalDraft.js';
 import { verbBuildFamily, summarizeRunBuild } from '../src/data/runModifiers.js';
-import {
-  emptyHangar,
-  hangarRank,
-  trackPrice,
-} from '../src/data/swarmHangar.js';
 import { TECH_NODES } from '../src/data/tech.js';
 import { economy } from '../src/systems/economy.js';
 import { runSession } from '../src/systems/runSession.js';
 import { ships } from '../src/systems/ships.js';
 import { survivalDraft } from '../src/systems/survivalDraft.js';
-import {
-  buyCrucibleHangarTrack,
-  resetCrucibleMetaForTests,
-  saveCrucibleMeta,
-} from '../src/systems/survivalRecords.js';
+import { resetCrucibleMetaForTests } from '../src/systems/survivalRecords.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
 import { resultCelebration, seatDialAboveFoot, swarmStarAsks, DIAL_FOOT_GAP_PX, DIAL_FOOT_MIN_INSET_PX } from '../src/ui/screens/crucible.js';
 
@@ -107,15 +98,6 @@ function named(emitted, event) {
 function activeFittings(h) {
   const p = h.state.player;
   return p.ownedShips[p.activeShipIndex].fittings;
-}
-
-function fakeStorage() {
-  const bag = new Map();
-  return {
-    getItem(key) { return bag.has(key) ? bag.get(key) : null; },
-    setItem(key, value) { bag.set(key, String(value)); },
-    removeItem(key) { bag.delete(key); },
-  };
 }
 
 function fakeDom() {
@@ -323,47 +305,6 @@ test('SWARM-05: once the run leans into a family the shelf stocks it', () => {
   assert.ok(shelf.every((o) => verbBuildFamily(o.verb) === 'chain'),
     'every recommendation feeds the run\'s dominant family');
   assert.ok(shelf.every((o) => !o.purchased), 'sold rows do not headline');
-});
-
-/* ---- the door Hangar ledger ------------------------------------------------ */
-
-test('SWARM-05: a Hangar track buy banks the rank and persists the bounty', () => {
-  resetCrucibleMetaForTests();
-  const storage = fakeStorage();
-  const profile = { hangar: emptyHangar() };
-  // Rank 0 costs 100 and rank 1 250 — the purse has to stand both buys this test makes.
-  // `rerolls` is the live track: the five stat tracks are retired service marks (04_SWARM §5 /
-  // B30), so a buy that must succeed uses one that still sells.
-  profile.hangar.bounty = 500;
-  saveCrucibleMeta(profile, storage);
-
-  // 2026-12-08: no track sells any more (rerolls retired: a hangar rank never reached a run).
-  const buy = buyCrucibleHangarTrack('rerolls', storage);
-  assert.equal(buy.ok, false);
-  assert.equal(buy.reason, 'retired');
-  assert.equal(buy.hangar.bounty, 500, 'no bounty leaves the bank');
-  assert.equal(hangarRank(buy.hangar, 'rerolls'), 0);
-});
-
-test('SWARM-05: a retired stat track refuses with the owner\'s reason; a short buy too', () => {
-  resetCrucibleMetaForTests();
-  const storage = fakeStorage();
-  const profile = { hangar: emptyHangar() };
-  profile.hangar.bounty = 10;
-  saveCrucibleMeta(profile, storage);
-  // The stat-carryover shop is retired: plating sells nothing at any bounty, and the wrapper
-  // hands back the swarmHangar owner's own reason verbatim — the surface maps it.
-  const retired = buyCrucibleHangarTrack('plating', storage);
-  assert.equal(retired.ok, false);
-  assert.equal(retired.reason, 'retired');
-  assert.equal(hangarRank(retired.hangar, 'plating'), 0);
-  assert.equal(retired.hangar.bounty, 10, 'no bounty leaves the bank for a retired track');
-
-  // Rerolls is retired as well: it refuses the same way.
-  const short = buyCrucibleHangarTrack('rerolls', storage);
-  assert.equal(short.ok, false);
-  assert.equal(short.reason, 'retired');
-  assert.equal(hangarRank(short.hangar, 'rerolls'), 0);
 });
 
 /* ---- the take on the results plate ----------------------------------------- */

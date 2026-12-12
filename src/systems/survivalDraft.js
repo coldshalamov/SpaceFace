@@ -73,13 +73,6 @@ import {
   swarmCallinCount,
 } from '../data/swarmDraft.js';
 import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned } from '../data/swarmCrossover.js';
-import {
-  brokerMultiplier,
-  consumeHangarReroll,
-  hangarRank,
-  hangarRerollState,
-} from '../data/swarmHangar.js';
-import { runHasPerk } from '../data/swarmPerks.js';
 import { addCargo } from './cargo.js';
 import { counted } from '../core/numberFormat.js';
 
@@ -103,14 +96,6 @@ const SWARM_ORDNANCE_RACK_MAX = 6;
  */
 export const CRUCIBLE_REROLL_SPEND_REASON = 'crucible:draftReroll';
 export const CRUCIBLE_PURCHASE_SPEND_REASON = 'crucible:purchase';
-
-/**
- * SWARM-06 — Gambler's bench: two free re-deals a run on top of the Hangar's, then paid draws
- * at half the curve the gauntlet charges. The perk's "re-rolls cost half and deal one deeper"
- * reads honest here: the bench is deeper, and the paid tail is half-priced.
- */
-const SWARM_GAMBLER_FREE_REROLLS = 2;
-const SWARM_GAMBLER_PRICE_MULT = 0.5;
 
 const MODULE_DEF_BY_ID = new Map([
   ...MODULES.map((def) => [def.id, def]),
@@ -495,7 +480,6 @@ export const survivalDraft = {
     this._benchHulls = new Set();
     this._locked = null;
     this._lockedInto = new Map();
-    this._gamblerUsed = 0;
     this._circuitMystery = null;
   },
 
@@ -655,10 +639,7 @@ export const survivalDraft = {
    */
   rerollState() {
     const run = liveSurvivalRun(this.state);
-    // A wager or mutator that forbids re-deals (the No Re-rolls threat, the no_reroll mutator)
-    // is law, not a price: it stands ahead of the Hangar's free draws and Gambler's bench alike.
-    // The row still answers — dead, with the contract named — so the button can be drawn honestly
-    // unavailable instead of looking live and doing nothing.
+    // A no-reroll wager or mutator names the reason ahead of the ordinary shop rule.
     if (run && compileChallenge(run.seed, run.arenaMutators, run.ruleset).skipReroll) {
       const info = {
         open: run.phase === 'draft' && !this._resolved,
@@ -672,50 +653,7 @@ export const survivalDraft = {
       return { ...info, note: this._rerollRefusalText(info) };
     }
     if (run && isSwarmRuleset(run.ruleset)) {
-      const hangarInfo = hangarRerollState(run);
-      const drafting = run.phase === 'draft' && !this._resolved;
-      // SWARM-06 — Gambler's bench: two free draws a run ride after the Hangar's, then paid
-      // draws at half price once every bench is empty. `reason` stays 'hangar_reroll' while a
-      // free draw of either kind remains — requestReroll consumes the Hangar's first.
-      const gamblerLeft = runHasPerk(run, 'gambler')
-        ? Math.max(0, SWARM_GAMBLER_FREE_REROLLS - (this._gamblerUsed || 0))
-        : 0;
-      if (hangarInfo.available === true || gamblerLeft > 0) {
-        return {
-          open: drafting,
-          credits: run.credits,
-          ...hangarInfo,
-          available: drafting,
-          reason: 'hangar_reroll',
-          freeRerolls: hangarInfo.freeRerolls + gamblerLeft,
-          gambler: gamblerLeft > 0,
-        };
-      }
-      if (runHasPerk(run, 'gambler') && drafting && this._draftInput) {
-        const wave = this._draftInput.wave;
-        const rerolls = this._rerolls || 0;
-        const price = Math.max(1, Math.round(rerollPrice(wave, rerolls) * SWARM_GAMBLER_PRICE_MULT));
-        const credits = Number.isFinite(run.credits) ? run.credits : 0;
-        const base = { open: true, wave, rerolls, price, credits };
-        const next = this._peekOffers(rerolls + 1);
-        const changes = this._dealtIds
-          ? next.some((entry) => !this._dealtIds.has(entry.id))
-          : next.some((entry) => !(this._offers || []).some((shown) => shown.id === entry.id));
-        if (!changes) {
-          const info = { ...base, available: false, reason: 'pool_exhausted' };
-          return { ...info, note: this._rerollRefusalText(info) };
-        }
-        if (credits < price) {
-          const info = { ...base, available: false, reason: 'insufficient_credits' };
-          return { ...info, note: this._rerollRefusalText(info) };
-        }
-        return { ...base, available: true, reason: 'gambler_paid', note: '' };
-      }
-      return {
-        open: false,
-        credits: run.credits,
-        ...hangarInfo,
-      };
+      return { open: false, credits: run.credits, available: false, reason: 'armory', freeRerolls: 0 };
     }
     const offers = this._offers || [];
     const rerolls = this._rerolls || 0;
@@ -762,10 +700,6 @@ export const survivalDraft = {
   requestReroll() {
     if (this._preparationPending) return false;
     const info = this.rerollState();
-    if (info && info.reason === 'hangar_reroll' && info.available) {
-      if (!info.open) return false;
-      return this._applyHangarReroll();
-    }
     if (!info.open) return false;
     if (!info.available) {
       this._notice = this._rerollRefusalText(info);
@@ -1243,71 +1177,12 @@ export const survivalDraft = {
     return true;
   },
 
-  /**
-   * One re-deal, whichever bench paid for it: the peeked round plus the swarm shelf's armory
-   * rows, and a held card riding the re-deal exactly like the hangar path taught it.
-   */
   _redealOffers(nextCount) {
-    let offers = this._peekOffers(nextCount);
+    const offers = this._peekOffers(nextCount);
     const run = liveSurvivalRun(this.state);
-    if (run && isSwarmRuleset(run.ruleset)) {
-      // S11 — the peek is the next dealt three; the shelf stays the stock the player already
-      // priced. Old dealt rows, re-derived extras and carried holds swap out by id, never by
-      // position, so a mid-armory loadout change cannot strand a row in the wrong column.
-      const dealt = offers.map((offer) => ({ ...offer, dealt: true }));
-      const newIds = new Set(dealt.map((offer) => offer.id));
-      const shelf = (this._offers || []).filter((offer) =>
-        !(this._dealtIds && this._dealtIds.has(offer.id))
-        && !newIds.has(offer.id)
-        && offer.kind !== SWARM_HULL_OFFER_KIND
-        && offer.kind !== SWARM_SERVICE_OFFER_KIND
-        && offer.lockedIn !== true);
-      this._dealtIds = newIds;
-      const loadout = this._activeLoadout();
-      offers = dealt.concat(shelf, this._armoryExtras(loadout, run));
-      for (const [id, carry] of this._lockedInto || []) {
-        if (!offers.some((offer) => offer.id === id)) offers.unshift({ ...carry });
-      }
-    }
     return run
       ? filterDraftOffers(offers, compileChallenge(run.seed, run.arenaMutators, run.ruleset))
       : offers;
-  },
-
-  _applyHangarReroll() {
-    const run = liveSurvivalRun(this.state);
-    if (!run) return false;
-    const nextCount = (this._rerolls || 0) + 1;
-    const offers = this._redealOffers(nextCount);
-    if (offers.length === 0) return false;
-    const consumed = consumeHangarReroll(run.telemetry && run.telemetry.hangar);
-    if (!consumed.ok) {
-      // SWARM-06 — the Hangar's bench is empty; Gambler's own two free draws still stand.
-      if (!runHasPerk(run, 'gambler') || (this._gamblerUsed || 0) >= SWARM_GAMBLER_FREE_REROLLS) {
-        return false;
-      }
-      this._gamblerUsed += 1;
-      this._emit('swarm:perkTrigger', { perkId: 'gambler', wave: this._wave });
-    } else {
-      if (!run.telemetry || typeof run.telemetry !== 'object') run.telemetry = {};
-      run.telemetry.hangar = consumed.hangar;
-    }
-    this._rerolls = nextCount;
-    this._offers = offers;
-    this._notice = null;
-    this._emit('run:draftRerolled', {
-      wave: this._wave,
-      rerolls: nextCount,
-      price: 0,
-      credits: Number.isFinite(run.credits) ? run.credits : null,
-      reason: 'hangar_reroll',
-    });
-    this._emit('run:draftOffered', {
-      wave: this._wave,
-      offers: offers.map((entry) => ({ ...entry })),
-      rerolls: nextCount,
-    });
-    return true;
   },
 
   /**
@@ -1318,12 +1193,6 @@ export const survivalDraft = {
    */
   _armoryExtras(loadout, run) {
     if (!isSwarmRuleset(run.ruleset)) return [];
-    const hangar = this.state && this.state.run && this.state.run.telemetry
-      ? this.state.run.telemetry.hangar
-      : null;
-    const brokerOn = hangarRank(hangar, 'broker') > 0;
-    const mul = brokerOn ? brokerMultiplier(hangar) : 1;
-    const ask = (price) => (brokerOn ? Math.max(0, Math.round(price * mul)) : price);
     const extras = [];
     const player = this.state && this.state.player;
     const entity = this._playerEntity();
@@ -1335,7 +1204,7 @@ export const survivalDraft = {
       id: 'svc_weld', kind: SWARM_SERVICE_OFFER_KIND, service: 'weld',
       verb: 'Weld', name: 'Hull weld',
       blurb: 'Plate, weld and rinse the scars. Back to full before the next pack.',
-      price: ask(SWARM_WELD_PRICE), category: 'Service', slotLabel: 'Hull & armor',
+      price: SWARM_WELD_PRICE, category: 'Service', slotLabel: 'Hull & armor',
       _serviceHurt: hurt,
     });
     // The patch is the weld's cheap leg: a bounded mend priced by the scar it closes, so a
@@ -1346,7 +1215,7 @@ export const survivalDraft = {
       id: SWARM_HULL_PATCH.offerId, kind: SWARM_SERVICE_OFFER_KIND, service: SWARM_HULL_PATCH.service,
       verb: SWARM_HULL_PATCH.verb, name: SWARM_HULL_PATCH.name,
       blurb: SWARM_HULL_PATCH.blurb,
-      price: patchQuote.restored > 0 ? Math.max(1, ask(patchQuote.price)) : 0,
+      price: patchQuote.restored > 0 ? Math.max(1, patchQuote.price) : 0,
       category: SWARM_HULL_PATCH.category, slotLabel: SWARM_HULL_PATCH.slotLabel,
       _patchRestored: patchQuote.restored,
     });
@@ -1356,7 +1225,7 @@ export const survivalDraft = {
       id: 'svc_ordnance', kind: SWARM_SERVICE_OFFER_KIND, service: 'ordnance',
       verb: 'Rack', name: 'Ordnance top-up',
       blurb: 'Impulse charges racked to full for the charge-rack builds.',
-      price: ask(SWARM_ORDNANCE_PRICE), category: 'Service', slotLabel: 'Cargo',
+      price: SWARM_ORDNANCE_PRICE, category: 'Service', slotLabel: 'Cargo',
       _serviceCharges: held,
     });
     const rack = this.state?.bombs?.rack;
@@ -1371,7 +1240,7 @@ export const survivalDraft = {
         id: entry.offerId, kind: SWARM_SERVICE_OFFER_KIND, service: 'payload',
         payloadId: entry.id, payloadSocketIndex: socketIndex,
         verb: entry.verb, name: entry.name, blurb: entry.blurb,
-        price: ask(swarmTierPrice(entry.tier)), category: 'Service',
+        price: swarmTierPrice(entry.tier), category: 'Service',
         slotLabel: cell && cell.id !== entry.id
           ? `Bomb bay ${socketIndex + 1} · replaces ${BOMB_DEFS[cell.id]?.name || cell.id}`
           : `Bomb bay ${socketIndex + 1} · full magazine`,
@@ -1394,7 +1263,7 @@ export const survivalDraft = {
         callinId: entry.id,
         verb: entry.verb, name: entry.name,
         blurb: entry.blurb,
-        price: ask(entry.price), category: entry.category, slotLabel: entry.slotLabel,
+        price: entry.price, category: entry.category, slotLabel: entry.slotLabel,
         _callinHeld: held,
       });
     }
@@ -1415,7 +1284,7 @@ export const survivalDraft = {
         id: 'svc_mystery_box', kind: SWARM_SERVICE_OFFER_KIND, service: 'mystery',
         verb: 'Unbox', name: 'Mystery box',
         blurb: 'A sealed crate. One fitting the hull can mount — no peeking.',
-        price: ask(CIRCUIT_MYSTERY.cost), category: 'Service', slotLabel: 'Sealed crate',
+        price: CIRCUIT_MYSTERY.cost, category: 'Service', slotLabel: 'Sealed crate',
         _mysteryStage: mystery.stage,
         _mysteryEmpty: !circuitMysteryOffer(this.state, run.seed, mystery.stage),
       });
@@ -1469,7 +1338,7 @@ export const survivalDraft = {
         blurb: ship.id === SAUCER_ID ? SAUCER_BRIEF : owned
           ? `On your manifest · ${ship.role} · ${buildSlotList(ship).length} hardpoints`
           : `${ship.role} hull · tier ${ship.tier} · ${buildSlotList(ship).length} hardpoints`,
-        price: owned ? 0 : ask(swarmHullPrice(ship)), category: 'Ships',
+        price: owned ? 0 : swarmHullPrice(ship), category: 'Ships',
         slotLabel: transfer ? transfer.label : 'Ship cradle',
         _flying: ship.id === (loadout && loadout.hullId),
         _cargoBlocked: cargoUsed > cargoCap,

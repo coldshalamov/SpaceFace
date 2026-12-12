@@ -46,7 +46,7 @@ import {
   normalizeAdventurePilot,
 } from '../data/pilotAdventure.js';
 import { builderSkillsCovering } from '../data/pilotWork.js';
-import { migrateHangar, purseBonusFor } from '../data/swarmHangar.js';
+import { migrateHangar } from '../data/swarmHangar.js';
 import { CRUCIBLE_WEEKLY_ROTATION } from '../data/survivalMutators.js';
 import { normalizeSwarmStake, swarmStakeFor } from '../data/swarmStakes.js';
 import { normalizeThreatIds } from '../data/swarmThreats.js';
@@ -176,7 +176,7 @@ function toNonNegativeInt(value) {
 }
 
 function runOnlyAward(reason) {
-  return reason === 'hangar_war_chest' || reason === 'swarm:sellBack' || reason === 'crucible:pact'
+  return reason === 'swarm:sellBack' || reason === 'crucible:pact'
     || reason?.startsWith('swarm:stake:') || reason?.startsWith('swarm:checkpoint:');
 }
 
@@ -484,15 +484,8 @@ export const runSession = {
       const ghostHash = request?.ghostHash;
       if (Number.isInteger(ghostHash) && ghostHash >= 0 && ghostHash <= 0xffffffff) next.telemetry.ghostHash = ghostHash;
       const profile = loadCrucibleMeta();
-      // NOTHING CARRIES POWER INTO A RUN (04_SWARM.md §9, release list 2026-11-19): the Hangar's
-      // ranks (plating, shield, war chest, broker, re-rolls, magnet) no longer reach the run; only the
-      // hulls it unlocked do. Every run reads this stamp, so ranks: {} is the one switch.
-      next.telemetry.hangar = { ...migrateHangar(profile && profile.hangar), ranks: {} };
-      // SWARM-06: the Threat wager and the perk loadout ride telemetry the same way the stake
-      // does — schema-free, run-lifelong, never serialized. Threats normalize against the
-      // catalog so a door or a hand-rolled request can never name a wager that does not exist.
-      // Perks come off the profile's stored pick (a request may override it — sandbox drives
-      // and tests slot honestly), earned-checked against the same derived earns the door read.
+      // Profile service marks stay in the ledger. Only hulls and the bank travel with a run.
+      next.telemetry.hangar = { ...migrateHangar(profile?.hangar), ranks: {} };
       if (isSwarmRuleset(ruleset)) {
         if (request?.newPilot === true) next.telemetry.newPilot = true;
         if (zeroScrapOpening) next.telemetry.zeroScrapOpening = true;
@@ -500,11 +493,9 @@ export const runSession = {
         const threats = normalizeThreatIds(request && request.threats)
           .filter(id => !zeroScrapOpening || id !== 'thin_purse');
         if (threats.length) next.telemetry.threats = threats;
-        // No perks reach a run: every run starts equal and power is earned in the run (the hand's
-        // ranked cards). The earned perk pick stays on the profile as an unlock, never as a stat.
       }
     }
-    const committed = this._commitRun(next, 'run:started', {
+    this._commitRun(next, 'run:started', {
       schemaVersion: next.schemaVersion,
       kind: next.kind,
       ruleset: next.ruleset,
@@ -516,14 +507,6 @@ export const runSession = {
       swarmResumed: resume != null,
       bootRehearsal: request && request.bootRehearsal === true,
     });
-    // The war chest pays the run wallet only. A stake or anything else that already funded
-    // this run keeps the purse; adventure credits are never touched.
-    if (!committed || next.kind !== 'survival' || zeroScrapOpening) return;
-    const live = this._liveRun();
-    if (!live || live.credits !== 0) return;
-    const hangar = (live.telemetry && live.telemetry.hangar) || next.telemetry.hangar;
-    const bonus = purseBonusFor(hangar);
-    if (bonus > 0) this.award({ credits: bonus, reason: 'hangar_war_chest' });
   },
 
   transition(request) {

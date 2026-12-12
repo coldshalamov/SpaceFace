@@ -1,6 +1,6 @@
 // SWARM-05 §4.2 — the hangar hull rack. Bounty buys a hull ONCE and it rides the manifest of
 // every later swarm run: buyCrucibleHangarHull is the profile seam the door's rack buttons
-// press, hangarHullRack/View is what they paint, and applyHangarToPlayer is the run-side
+// press, hangarHullRack/View is what they paint, and installRunHulls is the run-side
 // grant that makes the purchase permanent. Seed 4242.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -15,7 +15,7 @@ import {
   hangarHullRackView,
   migrateHangar,
 } from '../src/data/swarmHangar.js';
-import { applyHangarToPlayer } from '../src/systems/swarmHangar.js';
+import { installRunHulls } from '../src/systems/survivalRun.js';
 import {
   buyCrucibleHangarHull,
   emptyCrucibleProfile,
@@ -120,7 +120,7 @@ test('short bounty, an owned hull, and the Saucer all refuse honestly', () => {
 
 // (d) The purchase survives into the next run: the saved bag's ownedHulls becomes a manifest
 // entry — a real player.ownedShips row the armory cradle can switch to for free.
-test('a bought hull rides the next run\'s manifest through applyHangarToPlayer', () => {
+test('a bought hull rides the next run\'s manifest through installRunHulls', () => {
   resetMeta();
   const storage = memoryStorage();
   const profile = emptyCrucibleProfile();
@@ -130,14 +130,14 @@ test('a bought hull rides the next run\'s manifest through applyHangarToPlayer',
 
   const state = createGameState(SEED);
   const before = state.player.ownedShips.length;
-  applyHangarToPlayer(state, loadCrucibleMeta(storage).hangar);
+  installRunHulls(state, loadCrucibleMeta(storage).hangar);
   assert.equal(state.player.ownedShips.length, before + 1);
   const granted = state.player.ownedShips.find((row) => row && row.defId === 'ship_wasp');
   assert.ok(granted, 'the bought hull is on the run manifest');
   assert.ok(Array.isArray(granted.fittings), 'the grant arrives as a real owned hull');
 
   // Idempotent: re-applying the same bag never double-parks the hull.
-  applyHangarToPlayer(state, loadCrucibleMeta(storage).hangar);
+  installRunHulls(state, loadCrucibleMeta(storage).hangar);
   assert.equal(state.player.ownedShips.filter((row) => row && row.defId === 'ship_wasp').length, 1);
 });
 

@@ -1,4 +1,4 @@
-// SWARM-06 — the depth layer: Threat wagers, the perk loadout, the crossover ledger, the
+// SWARM-06 — Threat wagers, earned cards, the crossover ledger, the
 // challenge purses, and the adaptive audio lift. The harness drives the real owners the same
 // way the door and the launch path do — runSession owns the stamp, survivalRecords owns the
 // profile, the planner owns the room, ships owns the shipyard gate.
@@ -28,14 +28,6 @@ import {
   validateSwarmThreats,
 } from '../src/data/swarmThreats.js';
 import {
-  SWARM_PERK_SLOTS,
-  SWARM_PERKS,
-  earnedPerkIds,
-  migratePerks,
-  normalizePerkLoadout,
-  runHasPerk,
-} from '../src/data/swarmPerks.js';
-import {
   SWARM_CROSSOVER_CATALOG,
   SWARM_SAUCER_EARN_WAVE,
   SWARM_YARD_CHIT_EARN_WAVE,
@@ -64,18 +56,16 @@ import { runSession } from '../src/systems/runSession.js';
 import { defLockReasonText, ships } from '../src/systems/ships.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import {
-  crucibleEarnedPerkIds,
   crucibleSwarmDepthView,
   resetCrucibleMetaForTests,
   saveCrucibleMeta,
   loadCrucibleMeta,
-  setCruciblePerkLoadout,
   settleCrucibleRun,
   useCrucibleMetaClock,
   utcWeekKeyNow,
   weeklyMutatorForWeekKey,
 } from '../src/systems/survivalRecords.js';
-import { applyHangarToPlayer } from '../src/systems/swarmHangar.js';
+import { installRunHulls } from '../src/systems/survivalRun.js';
 import { swarmElites } from '../src/systems/swarmElites.js';
 import {
   crucibleHullChoices,
@@ -136,38 +126,6 @@ test('SWARM-06: affixes begin at round 6, or wave 1 under any live threat (rule 
   assert.ok(a && SWARM_AFFIX_BY_ID[a]);
   assert.equal(swarmAffixFor(0x51e7a2), a);
   for (let h = 0; h < 50; h++) assert.ok(SWARM_AFFIX_BY_ID[swarmAffixFor(h)]);
-});
-
-/* ---- the perk loadout ------------------------------------------------------ */
-
-test('SWARM-06: the stored pick migrates closed and caps at the slot count', () => {
-  assert.deepEqual(migratePerks(null).loadout, []);
-  assert.deepEqual(migratePerks({ loadout: ['bogus', 'scavenger', 'scavenger'] }).loadout,
-    ['scavenger']);
-  assert.equal(SWARM_PERK_SLOTS, 2);
-  assert.equal(migratePerks({ loadout: ['scavenger', 'overclock', 'gambler'] }).loadout.length, 2);
-});
-
-test('SWARM-06: earns derive from ladder stars and finished challenges, never a stored flag', () => {
-  assert.deepEqual(earnedPerkIds(null, { starTotal: 0, challengesDone: 0 }), []);
-  const two = earnedPerkIds(null, { starTotal: 2, challengesDone: 0 });
-  assert.ok(two.includes('scavenger'));
-  assert.ok(!two.includes('overclock'));
-  const eight = earnedPerkIds(null, { starTotal: 8, challengesDone: 0 });
-  assert.ok(eight.includes('gambler'));
-  const hunter = earnedPerkIds(null, { starTotal: 0, challengesDone: 1 });
-  assert.ok(hunter.includes('bounty_hunter'));
-  const all = earnedPerkIds(null, { starTotal: 16, challengesDone: 1 });
-  assert.equal(all.length, SWARM_PERKS.length);
-});
-
-test('SWARM-06: normalizePerkLoadout drops unearned ids silently', () => {
-  const earned = ['scavenger', 'overclock'];
-  assert.deepEqual(normalizePerkLoadout(['scavenger', 'gambler', 'overclock'], earned),
-    ['scavenger', 'overclock']);
-  assert.deepEqual(normalizePerkLoadout(['gambler'], earned), []);
-  assert.equal(runHasPerk({ telemetry: { perks: ['ram_plate'] } }, 'ram_plate'), true);
-  assert.equal(runHasPerk({ telemetry: {} }, 'ram_plate'), false);
 });
 
 /* ---- the crossover ledger -------------------------------------------------- */
@@ -282,7 +240,7 @@ test('SWARM-06: a profile migrates the depth slices forward', () => {
   resetCrucibleMetaForTests();
   const profile = loadCrucibleMeta();
   assert.ok(profile.crossover && typeof profile.crossover === 'object');
-  assert.ok(profile.perks && Array.isArray(profile.perks.loadout));
+  assert.equal(profile.perks, undefined);
   assert.ok(profile.challenges && typeof profile.challenges === 'object');
 });
 
@@ -411,16 +369,20 @@ test('SWARM-06: the weekly mutator challenge pays once per week', () => {
   }
 });
 
-test('SWARM-06: the perk loadout persists through the profile seam, earned-checked', () => {
+test('an old profile keeps paid hulls, receipts and service history but no perk slots', () => {
   resetCrucibleMetaForTests();
-  saveCrucibleMeta({ ladder: ladderWithStars(8), hangar: emptyHangar() });
-  assert.ok(crucibleEarnedPerkIds().includes('gambler'));
-  const ok = setCruciblePerkLoadout(['gambler', 'bounty_hunter']);
-  assert.equal(ok.ok, true);
-  assert.deepEqual(ok.loadout, ['gambler'], 'an unearned pick drops silently');
+  saveCrucibleMeta({
+    perks: { loadout: ['overclock', 'gambler'] },
+    hangar: { bounty: 302, ownedHulls: ['ship_pelican'], settledKeys: ['paid'], ranks: { plating: 2, rerolls: 3 } },
+  });
+  const profile = loadCrucibleMeta();
+  assert.equal(profile.perks, undefined);
+  assert.equal(profile.hangar.bounty, 302);
+  assert.deepEqual(profile.hangar.ownedHulls, ['ship_pelican']);
+  assert.deepEqual(profile.hangar.settledKeys, ['paid']);
+  assert.deepEqual(profile.hangar.ranks, { plating: 2, rerolls: 3 });
   const view = crucibleSwarmDepthView();
-  assert.deepEqual(view.perks.loadout, ['gambler']);
-  assert.equal(view.perks.slots, SWARM_PERK_SLOTS);
+  assert.equal(view.perks, undefined);
   assert.equal(typeof view.challenges.daily.claimed, 'boolean');
 });
 
@@ -444,7 +406,7 @@ function boot({ seed = 4242 } = {}) {
   return { state, bus, emitted, ctx };
 }
 
-test('SWARM-06: begin stamps threats and the earned-checked perk pick onto telemetry', () => {
+test('begin stamps the wager and ignores a legacy loadout', () => {
   resetCrucibleMetaForTests();
   saveCrucibleMeta({ ladder: ladderWithStars(8), hangar: emptyHangar() });
   const h = boot();
@@ -576,7 +538,7 @@ test('SWARM-06: a live threat brings affixes early, and stamps the threat legs o
   assert.equal(champ.hullMax, hullAfter);
 });
 
-test('SWARM-06: Scavenger emits a bonus-chip intent every tenth player kill', () => {
+test('an old Scavenger stamp cannot mint a chip on the tenth kill', () => {
   const h = elitesHarness({ perks: ['scavenger'] });
   for (let i = 0; i < 10; i++) {
     const body = cohortBody(100 + i, 5);
@@ -584,8 +546,7 @@ test('SWARM-06: Scavenger emits a bonus-chip intent every tenth player kill', ()
     h.bus.emit('entity:killed', { id: 100 + i, killerId: h.state.playerId });
   }
   const chips = h.emitted.filter((e) => e.event === 'swarm:bonusChip');
-  assert.equal(chips.length, 1, 'the tenth kill — and only the tenth — mints the chip');
-  assert.ok(chips[0].payload.credits > 0);
+  assert.equal(chips.length, 0);
 });
 
 test('SWARM-06: a non-swarm run stamps nothing at all', () => {
@@ -621,7 +582,7 @@ test('SWARM-06: the Hangar flies what the ledger proved — without ever selling
   resetCrucibleMetaForTests();
   saveCrucibleMeta({ crossover: dirtyLedger(), hangar: emptyHangar() });
   const state = createGameState(1);
-  applyHangarToPlayer(state, emptyHangar());
+  installRunHulls(state, emptyHangar());
   assert.ok(state.player.ownedShips.some((row) => row && row.defId === 'ship_saucer'),
     'the disc joins the run manifest off the ledger alone');
 });
@@ -639,7 +600,7 @@ test('SWARM-06: the door\'s hull list gates the saucer until the ledger carries 
   assert.equal(choice.earned, true);
 });
 
-test('SWARM-06: the setup carries the wager for swarm and never for the gauntlet', () => {
+test('SWARM-06: a retired Gauntlet setup enters Swarm with its valid wager', () => {
   const swarm = crucibleSetupFor({
     starterId: 'ricochet_runner', seed: LADDER_SEED, arenaId: ARENA,
     ruleset: SWARM, swarmThreats: ['thick_pack', 'bogus'],
@@ -647,11 +608,12 @@ test('SWARM-06: the setup carries the wager for swarm and never for the gauntlet
   assert.equal(swarm.ok, true);
   assert.deepEqual(swarm.value.swarmThreats, ['thick_pack']);
   const gauntlet = crucibleSetupFor({
-    starterId: 'ricochet_runner', seed: 5, arenaId: 'ceres_belt',
+    starterId: 'ricochet_runner', seed: 5, arenaId: ARENA,
     ruleset: 'scored', swarmThreats: ['thick_pack'],
   });
   assert.equal(gauntlet.ok, true);
-  assert.equal(gauntlet.value.swarmThreats, undefined);
+  assert.equal(gauntlet.ruleset, SWARM);
+  assert.deepEqual(gauntlet.value.swarmThreats, ['thick_pack']);
 });
 
 test('SWARM-06: the Yard Chit cuts the docked service rate the quote and charge share', () => {

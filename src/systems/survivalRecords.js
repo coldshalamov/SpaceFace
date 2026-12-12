@@ -36,7 +36,7 @@ import { evaluateUnlocks } from './survivalUnlocks.js';
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
 import { CRUCIBLE_WEEKLY_ROTATION } from '../data/survivalMutators.js';
 import { challengeFromRun, consumeQueuedDailyDateKey, lastQueuedDailyDateKey, normalizeMutators } from './survivalMutators.js';
-import { applyBank, buyHull, buyTrack, emptyHangar, migrateHangar } from '../data/swarmHangar.js';
+import { applyBank, buyHull, emptyHangar, migrateHangar } from '../data/swarmHangar.js';
 import { bankableRunCredits } from './survivalExtraction.js';
 import {
   applySwarmLadderResult,
@@ -67,12 +67,6 @@ import {
   lineMetaUnlocksForRun,
   registerLineMetaReader,
 } from '../data/lineProgression.js';
-import {
-  earnedPerkIds,
-  emptyPerks,
-  migratePerks,
-  normalizePerkLoadout,
-} from '../data/swarmPerks.js';
 import { swarmThreatBountyMult, swarmThreatMutatorIds } from '../data/swarmThreats.js';
 
 export const CRUCIBLE_META_FMT = 'spaceface-crucible-meta';
@@ -643,9 +637,7 @@ function emptyDaily() {
 
 /* ---------------------------------------------------------------------------------------------- */
 /* SWARM-06 §8 — the challenge ledger. One paid row per daily date and per weekly mutator: a run  */
-/* that reaches its bar banks the Bounty once, and the ledger feeds the challenge-gated perk      */
-/* earns (Bounty Hunter). Rewards land on the Hangar bounty — Swarm's own wallet, never           */
-/* Adventure credits.                                                                             */
+/* that reaches its bar banks the Bounty once, in the Swarm wallet.                               */
 /* ---------------------------------------------------------------------------------------------- */
 
 export const SWARM_CHALLENGE_DAILY_WAVES = 5;
@@ -689,7 +681,6 @@ function migrateChallenges(raw) {
   return out;
 }
 
-/** Finished challenges, the count the perk earns read. A paid row is a finished challenge. */
 export function crucibleChallengesDone(profile) {
   const bag = migrateChallenges(profile && profile.challenges);
   return Object.keys(bag.daily).length + Object.keys(bag.weekly).length;
@@ -742,15 +733,11 @@ export function emptyCrucibleProfile() {
     // SWARM-04: the curated ladder — per-arena zones (stars + best chain), the deepest wave
     // seen, and the checkpoint a cleared zone boss unlocked. Empty until the first ladder run.
     ladder: emptySwarmLadder(),
-    // SWARM-06: the crossover ledger (what a Swarm run proved, so Adventure can sell it), the
-    // perk loadout (the pick only — earns are derived from the ladder and challenges), and the
-    // challenge ledger (one paid row per daily date / weekly mutator).
     crossover: emptyCrossover(),
     // fh2-u-champion-bounties: Pit champions a settled run has honestly broken, keyed by
     // champion id — the record Adventure reads to post a champion bounty. Empty on old
     // saves (normalizeChampionsBroken defaults an absent field to {}).
     championsBroken: {},
-    perks: emptyPerks(),
     challenges: emptyChallenges(),
     // RC-CRUCIBLE-DOOR (row 481): the last death suffered OUTSIDE the door, kept so the
     // Crucible can offer a seeded drill of the thing that killed you. Null until the first one.
@@ -1115,7 +1102,6 @@ function migrateProfile(raw) {
     ladder: migrateSwarmLadder(src.ladder),
     crossover: migrateCrossover(src.crossover),
     championsBroken: normalizeChampionsBroken(src.championsBroken),
-    perks: migratePerks(src.perks),
     challenges: migrateChallenges(src.challenges),
     lastAdventureDeath: normalizeAdventureDeath(src.lastAdventureDeath),
     lineMeta: migrateLineMeta(src.lineMeta),
@@ -1392,15 +1378,6 @@ export function saveCrucibleMeta(profile, storage = liveStorage()) {
 /* owner's reason verbatim — the surface shows it, never a guessed one.                            */
 /* ---------------------------------------------------------------------------------------------- */
 
-export function buyCrucibleHangarTrack(trackId, storage = liveStorage()) {
-  const profile = loadCrucibleMeta(storage);
-  const result = buyTrack(profile && profile.hangar, trackId);
-  if (!result || !result.ok) return { ok: false, reason: (result && result.reason) || 'refused', hangar: profile.hangar };
-  profile.hangar = result.hangar;
-  if (!saveCrucibleMeta(profile, storage)) return { ok: false, reason: 'save_failed', hangar: result.hangar };
-  return { ok: true, hangar: result.hangar, rank: result.rank, price: result.price, profile };
-}
-
 export function buyCrucibleHangarHull(hullId, price, storage = liveStorage()) {
   const profile = loadCrucibleMeta(storage);
   const result = buyHull(profile && profile.hangar, hullId, price);
@@ -1412,57 +1389,15 @@ export function buyCrucibleHangarHull(hullId, price, storage = liveStorage()) {
   return { ok: true, hangar: result.hangar, profile };
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* SWARM-06 §4.3/§8 — the perk loadout and the door's read of the depth ledgers. Earns are derived */
-/* here too: the same ladder star total the arena gates read, plus finished challenges, so the    */
-/* door and the run-stamp can never disagree about what a profile earned.                          */
-/* ---------------------------------------------------------------------------------------------- */
-
-/** The perks the profile may slot right now — derived, never stored. */
-export function crucibleEarnedPerkIds(profile = null, storage = liveStorage()) {
-  const bag = profile ? migrateProfile(profile) : loadCrucibleMeta(storage);
-  return earnedPerkIds(bag, {
-    starTotal: swarmLadderStarTotal(bag.ladder),
-    challengesDone: crucibleChallengesDone(bag),
-  });
-}
-
-/**
- * Persist the door's two-slot pick. Unknown and unearned ids drop through normalizePerkLoadout —
- * a hand-written bag cannot slot a locked perk — and the surviving pick is what runSession will
- * stamp on the next run.
- */
-export function setCruciblePerkLoadout(ids, storage = liveStorage()) {
-  const profile = loadCrucibleMeta(storage);
-  const loadout = normalizePerkLoadout(ids, crucibleEarnedPerkIds(profile, storage));
-  profile.perks = { loadout };
-  if (!saveCrucibleMeta(profile, storage)) return { ok: false, reason: 'save_failed', loadout };
-  return { ok: true, loadout, profile };
-}
-
-/**
- * What the Hangar door shows for the depth layer: the earned Saucer (and any future crossover
- * rows), the perk catalog with earn state and the stored pick, and the challenge ledgers' fresh
- * claim state so the door can say "today's bounty is still on the table" honestly.
- */
+/** The door reads crossover hulls and the active daily and weekly challenge ledgers. */
 export function crucibleSwarmDepthView(profile = null, storage = liveStorage()) {
   const bag = profile ? migrateProfile(profile) : loadCrucibleMeta(storage);
   const challenges = migrateChallenges(bag.challenges);
   const dateKey = utcDateKeyNow();
   const weekKey = utcWeekKeyNow();
   const weeklyId = weeklyMutatorForNow();
-  const earned = crucibleEarnedPerkIds(bag, storage);
-  const loadout = normalizePerkLoadout(
-    bag.perks && bag.perks.loadout,
-    earned,
-  );
   return {
     crossover: migrateCrossover(bag.crossover),
-    perks: {
-      earned,
-      loadout,
-      slots: 2,
-    },
     challenges: {
       done: crucibleChallengesDone(bag),
       daily: {
@@ -1687,15 +1622,10 @@ export function mergeCrucibleProfiles(primary, secondary) {
     ownedHulls: [...new Set([...(hangarB.ownedHulls || []), ...(hangarA.ownedHulls || [])])],
     rerollsUsed: mergeInt(hangarA.rerollsUsed, hangarB.rerollsUsed),
   };
-  // SWARM-06: crossover is a union — a hull either side proved stays proved. The perk loadout
-  // is one pick, so the primary's pick wins when it carries one; the secondary's fills an empty
-  // hand. Challenges union by their own keys (a paid date stays paid either way).
+  // Both sides keep proved hulls and claimed challenge dates.
   const crossA = migrateCrossover(a.crossover);
   const crossB = migrateCrossover(b.crossover);
   out.crossover = { earned: { ...crossB.earned, ...crossA.earned } };
-  const loadA = Array.isArray(a.perks && a.perks.loadout) ? a.perks.loadout : [];
-  const loadB = Array.isArray(b.perks && b.perks.loadout) ? b.perks.loadout : [];
-  out.perks = migratePerks({ loadout: loadA.length ? loadA : loadB });
   const chA = migrateChallenges(a.challenges);
   const chB = migrateChallenges(b.challenges);
   out.challenges = {

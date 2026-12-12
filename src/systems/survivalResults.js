@@ -1455,8 +1455,6 @@ export const survivalResults = {
     result.swarmStake = run.telemetry && typeof run.telemetry.swarmStake === 'string'
       ? run.telemetry.swarmStake
       : null;
-    // SWARM-06: the Threat wager and the perk loadout the run flew under — flat on the result
-    // like the stake, so the plate and the settlement read the same stamp the run began with.
     if (challenge.ruleset === SWARM_RULESET) {
       if (this._shattered) result.cargoShattered = this._shattered;
       if (run.telemetry?.kilnWager) result.kilnWager = { ...run.telemetry.kilnWager };
@@ -1472,8 +1470,6 @@ export const survivalResults = {
       }
       const threats = run.telemetry && Array.isArray(run.telemetry.threats) ? run.telemetry.threats : [];
       if (threats.length) result.threats = threats.slice();
-      const perks = run.telemetry && Array.isArray(run.telemetry.perks) ? run.telemetry.perks : [];
-      if (perks.length) result.perks = perks.slice();
       const pacts = run.telemetry && Array.isArray(run.telemetry.pacts) ? run.telemetry.pacts : [];
       if (pacts.length) result.pacts = pacts.slice();
     }

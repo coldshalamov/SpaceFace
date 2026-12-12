@@ -1,4 +1,4 @@
-// SWARM-06 — the Threat/affix/perk runtime (SWARM_ARCADE §6.4, §4.3).
+// Swarm threats, elite affixes and the combat effects of earned cards.
 //
 // WHAT THIS IS
 // ------------
@@ -24,15 +24,9 @@
 //     distinct trick on `data.swarmAffix2` — two behaviors, never a bigger number.
 //     The scan runs on a cheap cadence; the kill/impact effects are receipt-driven.
 //
-//   * PERK EFFECTS. The two-slot loadout begin stamped on `run.telemetry.perks` gets its live
-//     half here — the half only a tick can do. Bounty Hunter's pay scale sits inside
-//     survivalRewards (the wallet's own seam); Gambler's shelf sits inside survivalDraft (the
-//     shelf's own seam). What this file owns:
-//       scavenger     — every 10th player kill requests a bonus chip through survivalRewards'
-//                       own mint, so the chip pays the run wallet exactly like a cohort chip
+//   * Drafted kill effects:
 //       overclock     — kills briefly speed and cool player guns
 //       chain_reactor — kills chain into the nearest hostile hull
-//       ram_plate     — the player's hull hits like a plated module: contact damage
 //
 // The burst deadline lives in run telemetry; it never writes Adventure credits or the profile.
 import { swarmPassiveHullBonus } from '../data/swarmDraft.js';
@@ -57,7 +51,6 @@ import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
 import { makeEnemySpawnSpec } from './combat.js';
 import { findClearSpawnPoint } from './spawnClearance.js';
 import { CREDIT_CHIP_KIND } from '../data/killRewards.js';
-import { runHasPerk } from '../data/swarmPerks.js';
 import {
   SWARM_AFFIXES,
   SWARM_AFFIX_BY_ID,
@@ -107,17 +100,8 @@ const SWARM_ELITE_OWNER = 'survival-wave:swarmElites';
 const SWARM_CHAIN_REACTOR_RANGE = 520;
 const SWARM_CHAIN_REACTOR_DAMAGE = 40;
 const SWARM_CHAIN_REACTOR_DEPTH = 4;
-/** Scavenger: every Nth player kill drops a bonus chip. */
-const SWARM_SCAVENGER_EVERY = 10;
-/** The bonus chip's purse — small enough to be a trickle, real enough to chase. */
-const SWARM_SCAVENGER_CREDITS = 25;
 /** Overclock: seconds of faster, cooler fire after a kill. */
 const SWARM_OVERCLOCK_SECONDS = 3;
-/** Ram Plate: contact damage the player's hull deals, scaled from the measured impact. */
-const SWARM_RAM_PLATE_DAMAGE = 34;
-const SWARM_RAM_PLATE_MIN_DP = 220;
-/** One ram per pair per window — a grinding contact pays once a beat, not every tick. */
-const SWARM_RAM_PLATE_COOLDOWN_TICKS = 30;
 /** Rider (inf-current-rider): one ride per window — 4 s on the current, 14 s between rides. */
 const SWARM_RIDE_WINDOW_TICKS = 240;
 const SWARM_RIDE_COOLDOWN_TICKS = 840;
@@ -194,7 +178,6 @@ export const swarmElites = {
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onRideDamage(p)));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onCoverDamage(p)));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onDiveDamage(p)));
-    this._unsubs.push(this.bus.on('physics:impact', (p) => this._onImpact(p)));
     this._unsubs.push(this.bus.on('run:started', () => this._reset()));
     this._unsubs.push(this.bus.on('run:ended', () => this._reset()));
   },
@@ -527,8 +510,6 @@ export const swarmElites = {
     this._affixOrdinal = 0;
     this._affixStampedWaves = new Set();
     if (this.state?.run?.telemetry) delete this.state.run.telemetry.overclockUntil;
-    this._scavengerKills = 0;
-    this._ramAt = new Map();
     if (this._deathLedger) this._deathLedger.clear();
     else this._deathLedger = createRewardDeathLedger();
   },
@@ -722,26 +703,9 @@ export const swarmElites = {
     if (playerKill && swarmRunRank(run, SWARM_CHAIN_REACTOR_ID) > 0 && links < SWARM_CHAIN_REACTOR_DEPTH) {
       this._chainReactor(victim, player, run, links + 1);
     }
-    // Scavenger — every Nth player kill drops a bonus chip through the run wallet's own mint.
-    if (playerKill && runOwnsReward(victim) && runHasPerk(run, 'scavenger')) {
-      this._scavengerKills += 1;
-      if (this._scavengerKills % SWARM_SCAVENGER_EVERY === 0) {
-        const pos = victim && victim.pos ? { x: victim.pos.x, z: victim.pos.z } : null;
-        if (pos) {
-          this._emit('swarm:bonusChip', {
-            pos,
-            credits: SWARM_SCAVENGER_CREDITS,
-            reason: `swarm:perk:scavenger:${this._scavengerKills}`,
-            wave: run.wave,
-          });
-          this._emit('swarm:perkTrigger', { perkId: 'scavenger', wave: run.wave });
-        }
-      }
-    }
     // Overclock refreshes from simulation time, including kills made by the chain.
     if (playerKill && swarmRunRank(run, SWARM_OVERCLOCK_ID) > 0) {
       run.telemetry.overclockUntil = (Number(this.state.simTime) || 0) + SWARM_OVERCLOCK_SECONDS;
-      this._emit('swarm:perkTrigger', { perkId: 'overclock', wave: run.wave });
     }
 
     // A veteran pair fires both of its tricks — a volatile splitter still blasts AND bursts.
@@ -777,7 +741,6 @@ export const swarmElites = {
     });
     this._emit('charge:detonated', { pos, radius: SWARM_AFFIX_BLAST_RADIUS, hits: [target.id],
       shoves: [], trigger: 'chain_reactor', hostId: victim.id });
-    this._emit('swarm:perkTrigger', { perkId: 'chain_reactor', wave: run.wave });
     route.call(this.helpers, { attackerId: this.state.playerId, targetId: target.id, packet,
       origin: { kind: 'chain_reactor', id: victim.id, links } });
   },
@@ -969,55 +932,6 @@ export const swarmElites = {
     const gained = addSwarmHullMaxBonus(player, delta, player.data.derived?.hullMax || 0);
     player.hull = Math.min(player.hullMax, player.hull + Math.max(0, gained));
     player.data.swarmPlatingHullApplied = bonus;
-  },
-
-  _onImpact(payload) {
-    // Cheap gates first: the crowd's impact fanout is almost entirely NPC↔NPC contacts,
-    // and liveSwarmRun pays a tick-memoized validateRunStateForTick + runPerkIds array
-    // build per emit. Every gate below is a pure read, so testing player involvement
-    // before the run admits nothing the old order rejected (and rejects nothing it
-    // admitted).
-    if (!payload || payload.playerInvolved !== true) return;
-    const playerId = this.state.playerId;
-    if (playerId == null) return;
-    const otherId = payload.aId === playerId ? payload.bId : (payload.bId === playerId ? payload.aId : null);
-    if (otherId == null) return;
-    const run = liveSwarmRun(this.state);
-    if (!run || !runHasPerk(run, 'ram_plate')) return;
-    const other = this.state.entities && typeof this.state.entities.get === 'function'
-      ? this.state.entities.get(otherId)
-      : null;
-    if (!runOwnsReward(other)) return;
-    const dp = Number(payload.dp) || 0;
-    if (dp < SWARM_RAM_PLATE_MIN_DP) return;
-    const tick = simTickOf(this.state);
-    const last = this._ramAt.get(otherId);
-    if (last != null && tick - last < SWARM_RAM_PLATE_COOLDOWN_TICKS) return;
-    this._ramAt.set(otherId, tick);
-    if (this._ramAt.size > 64) this._ramAt.clear();
-    const helpers = this.helpers;
-    const route = helpers && typeof helpers.routeCombatDamage === 'function'
-      ? helpers.routeCombatDamage.bind(helpers)
-      : null;
-    if (!route) return;
-    // A01-05 Bumper Rails give: the run's own ram plate pays the ledger's dealt scale.
-    const damage = Math.max(4, Math.round(
-      SWARM_RAM_PLATE_DAMAGE * Math.min(2.5, dp / SWARM_RAM_PLATE_MIN_DP)
-      * swarmRamDealtScale(this.state)));
-    const packet = scalarHitToDamagePacket({
-      damage,
-      damageType: 'collision',
-      pos: payload.pos ? { x: payload.pos.x, z: payload.pos.z } : null,
-      source: { kind: 'ram_plate', chargeId: 'ram_plate' },
-    });
-    packet.flags = { ignoreFriendlyFire: true, allowAnyTarget: true };
-    route({
-      attackerId: playerId,
-      targetId: otherId,
-      packet,
-      origin: { kind: 'ram_plate', id: playerId },
-    });
-    this._emit('swarm:perkTrigger', { perkId: 'ram_plate', wave: run.wave });
   },
 
   // ---- continuous auras --------------------------------------------------------

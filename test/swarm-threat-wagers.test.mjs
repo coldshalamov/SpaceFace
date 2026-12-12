@@ -2,8 +2,7 @@
 // the system that sells, not just the door that shows them. Draftless never deals: the phase
 // still resolves on its own receipt, and every shopping seam — pick, purchase, demo, hold,
 // re-deal, sell-back — is refused while kills, refits and the run itself stay lawful.
-// No Re-rolls opens the shelf exactly once: the free Hangar draw, Gambler's bench and the paid
-// roll are all refused by the same owner before a wallet is ever asked.
+// No Re-rolls names the wager first, even on old saves that carried free draws.
 // Deterministic: seeded state, manual phase transitions, no wall clock.
 
 import assert from 'node:assert/strict';
@@ -94,7 +93,7 @@ function waveArmory(h, threats, wave) {
   assert.equal(h.state.run.phase, 'draft');
 }
 
-test('an un-wagered armory still deals a shelf and answers its re-roll bench', () => {
+test('an ordinary armory sells stock without a legacy reroll', () => {
   const h = boot();
   waveArmory(h, null, 10);
   const dealt = named(h, 'run:draftOffered');
@@ -107,16 +106,12 @@ test('an un-wagered armory still deals a shelf and answers its re-roll bench', (
   const offers = survivalDraft.currentOffers();
   assert.ok(offers.some((row) => row.available), 'a funded armory has a buyable row');
 
-  // The Hangar's free draw re-deals through the same owner — a receipt, a new deal, a spent rank.
   h.state.run.telemetry.hangar = migrateHangar({ ranks: { rerolls: 1 } });
-  const info = survivalDraft.rerollState();
-  assert.equal(info.available, true);
-  assert.equal(info.reason, 'hangar_reroll');
-  assert.equal(survivalDraft.requestReroll(), true);
-  assert.equal(named(h, 'run:draftRerolled').length, 1);
-  assert.equal(survivalDraft.rerollCount(), 1);
-  assert.equal(h.state.run.telemetry.hangar.rerollsUsed, 1, 'the free draw was spent');
-  assert.ok(survivalDraft.currentOffers().length > 0, 'the re-dealt shelf stays open');
+  assert.equal(survivalDraft.rerollState().available, false);
+  assert.equal(survivalDraft.requestReroll(), false);
+  assert.equal(named(h, 'run:draftRerolled').length, 0);
+  assert.equal(survivalDraft.rerollCount(), 0);
+  assert.deepEqual(survivalDraft.currentOffers(), offers);
 });
 
 test('Draftless: the armory never deals — no shelf, no transactions, and the run still flows', () => {
@@ -159,6 +154,9 @@ test('Draftless: the armory never deals — no shelf, no transactions, and the r
     assert.equal(h.state.run.phase, 'draft');
     assert.deepEqual(survivalDraft.currentOffers(), [], `wave ${wave} dealt nothing`);
     assert.equal(survivalDraft.resolvePick({ offerId: null }), false, 'already resolved');
+    // Draftless skips the shop, not the Pilot hand or its first confirmation.
+    if (h.state.run.pilot?.offer) h.bus.emit('run:pilotCardRequested', { index: 0 });
+    h.bus.emit('run:breathEndRequested', {});
     survivalRun.update(DT);
     if (wave === 10) {
       assert.equal(h.state.run.phase, 'refit', 'the refit bench still opens');
@@ -190,7 +188,7 @@ test('No Re-rolls: the armory cannot be re-rolled, then every bench — free or 
   assert.equal(dealt.length, 1);
   assert.ok(dealt[0].payload.offers.length > 0);
 
-  // Both free benches are stocked and both are refused by the same gate before the wallet.
+  // Old checkpoints can contain both retired fields. Neither changes wager enforcement.
   h.state.run.telemetry.hangar = migrateHangar({ ranks: { rerolls: 2 } });
   h.state.run.telemetry.perks = ['gambler'];
   const info = survivalDraft.rerollState();

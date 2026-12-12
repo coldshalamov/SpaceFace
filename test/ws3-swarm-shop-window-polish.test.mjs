@@ -4,10 +4,6 @@ import assert from 'node:assert/strict';
 // WS3 — hangar dead-track retirement, shop window surfacing, gun comparison figures,
 // pilot bend clarity, and the Snowplow label wrap.
 
-import {
-  activeHangarTracks, buyTrack, emptyHangar, isRetiredHangarTrack,
-  HANGAR_TRACKS,
-} from '../src/data/swarmHangar.js';
 import { swarmShopWindowEntries, adventureSourceClueForWeapon } from '../src/data/swarmCrossover.js';
 import { formatWeaponShopFigures } from '../src/data/gunFamilies.js';
 import { offerCardLines, refitRowLines } from '../src/ui/screens/crucibleDraft.js';
@@ -15,32 +11,6 @@ import { WEAPONS } from '../src/data/weapons.js';
 const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def && def.id, def]));
 import { pilotBendGroupFor, pilotNodeStanding, PILOT_BEND_GROUPS, PILOT_NODES } from '../src/data/pilotTree.js';
 import { wrapCanvasLines } from '../src/localization/layout.js';
-
-test('activeHangarTracks is empty: every track is retired, the Hangar sells only hulls (2026-12-08: a bought reroll never reached a run)', () => {
-  const live = activeHangarTracks().map((t) => t.id);
-  assert.deepEqual(live, []);
-  for (const id of ['plating', 'shield', 'war_chest', 'broker', 'magnet', 'rerolls']) {
-    assert.equal(isRetiredHangarTrack(id), true, `${id} is not for sale`);
-  }
-  assert.equal(activeHangarTracks().length, HANGAR_TRACKS.length - 6);
-});
-
-test('buying a retired track is refused cleanly, rerolls included', () => {
-  const hangar = { ...emptyHangar(), bounty: 1000 };
-  const refused = buyTrack(hangar, 'plating');
-  assert.equal(refused.ok, false);
-  assert.equal(refused.reason, 'retired');
-  assert.equal(refused.hangar.bounty, 1000, 'no bounty leaves the bank');
-  const bought = buyTrack(hangar, 'rerolls');
-  assert.equal(bought.ok, false, 'rerolls is retired too: the run ignores a hangar rank');
-  assert.equal(bought.reason, 'retired');
-  assert.equal(bought.hangar.bounty, 1000);
-});
-
-test('legacy ranks survive migration as service marks even for retired tracks', () => {
-  const legacy = buyTrack({ bounty: 0, ranks: { plating: 3 }, settledKeys: [], ownedHulls: [], rerollsUsed: 0 }, 'plating');
-  assert.equal(legacy.hangar.ranks.plating, 3, 'the rank is preserved untouched');
-});
 
 test('shop window entries carry names and Adventure source clues', () => {
   const entries = swarmShopWindowEntries({

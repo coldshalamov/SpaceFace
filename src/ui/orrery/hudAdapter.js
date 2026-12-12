@@ -33,7 +33,6 @@ import { lineBodyFixed, lineBodyMassT, lineWeightWord } from '../lineRelation.js
 import { resolveGovernedCombatSpeed, resolvePropulsionProfile } from '../../core/flight/propulsionCatalog.js';
 import { resolveTravelCeiling } from '../../core/flight/propulsionKernel.js';
 import { swarmRailSlotAllowed } from '../../data/swarmControls.js';
-import { runPerkIds, SWARM_PERK_BY_ID } from '../../data/swarmPerks.js';
 import { travelFlag } from '../../data/featureFlags.js';
 import { captureDisplayedLineIdentity, displayedPlayerLine } from '../../core/inputCapture.js';
 import { formatBindingCode, MOUSE_ACTION_LABELS, resolveActionCodes, resolveActionLabel } from '../../data/inputBindingLabels.js';
@@ -51,15 +50,6 @@ export { championNameplateFor, liveChampionNameplate } from '../hudBrackets.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 
-/** S12 — the perk chip's glyph per catalog id. An unknown id falls back to `spark`. */
-const SWARM_PERK_ICON = Object.freeze({
-  scavenger: 'credits',
-  overclock: 'boost',
-  gambler: 'spark',
-  ram_plate: 'hull',
-  bounty_hunter: 'target',
-  chain_reactor: 'fire',
-});
 // The six flight powers: one name per power everywhere on the flight HUD.
 const GROUP_NAME = Object.freeze({ TELEKINESIS: 'Telekinesis', PULL: 'Pull', SHOVE: 'Shove', PIN: 'Pin', BAY: 'Bomb', RIG: 'Plow', ROPE: 'Rope' });
 const GROUP_ICON = Object.freeze({ Telekinesis: 'target', Pull: 'well', Shove: 'repel', Pin: 'seed', Bomb: 'munitions', Plow: 'cone', Rope: 'line' });
@@ -773,15 +763,6 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
       classLine: `${liveDef && liveDef.role ? liveDef.role : 'hull'} · tier ${liveDef && Number.isFinite(liveDef.tier) ? liveDef.tier : 0}`,
     });
   };
-  // S12 — the run's perk pick rides the cluster model; a fired trigger bumps that chip's pulse.
-  const perkPulseCounts = {};
-  let offPerkTrigger = null;
-  if (bus && typeof bus.on === 'function') {
-    offPerkTrigger = bus.on('swarm:perkTrigger', (p) => {
-      const id = p && p.perkId;
-      if (typeof id === 'string' && id) perkPulseCounts[id] = (perkPulseCounts[id] || 0) + 1;
-    });
-  }
   let offName = null;
   if (bus && typeof bus.on === 'function' && typeof cluster.setRingLegend === 'function') {
     offName = bus.on('ship:nameChanged', (payload = {}) => {
@@ -890,12 +871,6 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
       if (slow || ceiling == null) ceiling = readSpeedCeiling(liveState, p);
       const model = readClusterModel(liveState, p, { ordnance, speedMax: ceiling, weaponHeatScratch, weaponHeatSlotsScratch });
       if (model) {
-        model.perks = runPerkIds(liveState && liveState.run).map((id) => ({
-          id,
-          name: (SWARM_PERK_BY_ID[id] && SWARM_PERK_BY_ID[id].name) || id,
-          icon: SWARM_PERK_ICON[id] || 'spark',
-        }));
-        model.perkPulses = perkPulseCounts;
         const device = liveState?.input?.promptDevice || getPromptDevice();
         model.moreKey = device === 'touch' ? 'TAP' : device === 'gamepad'
           ? gamepadGlyphForAction('contextWheel') || '—' : resolveActionLabel(liveState, 'contextWheel') || 'Q';
@@ -923,7 +898,6 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
     dispose() {
       if (captionTimer) { clearTimeout(captionTimer); captionTimer = null; }
       if (typeof offName === 'function') { try { offName(); } catch (_) {} }
-      if (typeof offPerkTrigger === 'function') { try { offPerkTrigger(); } catch (_) {} }
       try { offDenials(); } catch (_) {}
       if (rightUnder) rightDock?.classList.remove('is-ship-under');
       cluster.dispose();

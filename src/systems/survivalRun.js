@@ -59,7 +59,7 @@ import {
   sampleGhostPoseFromState,
   writeSwarmResume,
 } from './survivalRecords.js';
-import { applyHangarToPlayer } from './swarmHangar.js';
+import { swarmEarnedHullDefIds } from '../data/swarmCrossover.js';
 import { ownedSwarmLegendaryIds, SWARM_LEGENDARY_RECORD_KIND } from '../data/swarmDraft.js';
 import { swarmThreatMutatorIds } from '../data/swarmThreats.js';
 import { POWERED_CONVEYOR_RULESET, POWERED_CONVEYOR_DEMO_TICKS } from '../data/survivalMutators.js';
@@ -124,6 +124,23 @@ export function retryLatencyMs(deathMark, controlSimTime) {
   const death = deathMark && Number.isFinite(deathMark.simTime) ? deathMark.simTime : 0;
   const control = Number.isFinite(controlSimTime) ? controlSimTime : 0;
   return Math.max(0, Math.round((control - death) * 1000));
+}
+
+/** Unlock ships in the run manifest without touching the active craft or its stats. */
+export function installRunHulls(state, hangar) {
+  const ships = state?.player?.ownedShips;
+  if (!Array.isArray(ships)) return;
+  const owned = new Set(ships.map(row => row?.defId ?? row));
+  const add = defId => {
+    if (owned.has(defId)) return;
+    owned.add(defId);
+    ships.push({ defId, fittings: [] });
+  };
+  if (Array.isArray(hangar?.ownedHulls)) {
+    for (const id of hangar.ownedHulls) if (typeof id === 'string' && id && !/saucer/i.test(id)) add(id);
+  }
+  // The Saucer belongs to the crossover ledger. Bounty cannot buy it.
+  for (const id of swarmEarnedHullDefIds()) add(id);
 }
 
 export const survivalRun = {
@@ -493,14 +510,7 @@ export const survivalRun = {
     // on draft entry, and the tick machine carries draft→wave_intro once flight resumes —
     // so a run can only reach wave one through the shop the way every later wave does.
     if (isSwarmRuleset(run.ruleset)) {
-      const entities = this.state && this.state.entities;
-      const player = entities && this.state.playerId != null && typeof entities.get === 'function'
-        ? entities.get(this.state.playerId)
-        : null;
-      if (player) {
-        const stamped = run.telemetry && run.telemetry.hangar;
-        applyHangarToPlayer(this.state, stamped || loadCrucibleMeta().hangar);
-      }
+      installRunHulls(this.state, run.telemetry?.hangar || loadCrucibleMeta().hangar);
       // S4 one-press Swarm: a quick-start run carries its no-armory contract on telemetry —
       // the hangar stamp still applies and the purse still lands, but the opening stop is
       // round 1 in flight instead of the draft. Later waves draft normally (every swarm wave

@@ -340,7 +340,6 @@ export const VISOR_INSTRUMENTS_CSS = `
 }
 .orr-cluster--visor .orr-cluster__key.is-firing .orr-cluster__icon { animation:orr-visor-cast 230ms ease-out both; }
 @keyframes orr-visor-cast { from { transform:scale(.86); } to { transform:none; } }
-.orr-cluster--visor .orr-cluster__perks { top:auto !important; left:0 !important; bottom:calc(100% + 9px); flex-direction:row; }
 .orr-cluster--visor .orr-cluster__payload { top:auto !important; left:auto !important; right:0; bottom:calc(100% + 9px); gap:3px;
   padding:3px 9px 3px 10px; background:var(--visor-flight-glass, rgb(6 14 23 / .9)); border-left:2px solid var(--visor-ice, #a9edf4); box-shadow:0 4px 12px rgb(0 0 0 / .35); }
 .orr-cluster--visor .orr-cluster__weight { font:600 12px/1.2 var(--visor-font); letter-spacing:.08em; text-transform:uppercase; color:#eaf6fa; }

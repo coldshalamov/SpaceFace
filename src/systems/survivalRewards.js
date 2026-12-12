@@ -7,7 +7,6 @@ import { MODULES } from '../data/modules.js';
 import { bodyLife } from '../combat/stuntEvidence.js';
 import { ROUND1_CLEAR_FLOOR_XP, validateRunStateForTick } from '../core/runState.js';
 import { CREDIT_CHIP_KIND } from '../data/killRewards.js';
-import { runHasPerk } from '../data/swarmPerks.js';
 import { swarmStakeFor } from '../data/swarmStakes.js';
 import { bankActive, resetRound, settleCrash } from './stuntCombo.js';
 import { circuitRoundFor } from './survivalCircuit.js';
@@ -174,8 +173,7 @@ export const survivalRewards = {
       'entity:destroyed': p => this._onEntityDestroyed(p), 'pickup:collected': p => this._onPickupCollected(p),
       'run:transitioned': p => this._onTransitioned(p), 'run:started': () => this._reset(),
       'player:death': () => this._onDeath(), 'run:ended': () => { this._onDeath(); this._discardChips(); },
-      // SWARM-06: a perk asks for a bonus chip; a magnet elite eats one. Both arrive as intents
-      // and land in the same entitlement ledger a cohort chip uses — the wallet's own seams.
+      // A course twist pays a bonus chip and a magnetic elite may steal one.
       'swarm:bonusChip': p => this._onBonusChip(p),
       'swarm:chipStolen': p => this._onChipStolen(p),
       'survivalArena:plateTheft': p => this._onPlateTheft(p),
@@ -289,13 +287,9 @@ export const survivalRewards = {
         ...(causePhrase ? { causePhrase } : {}),
       });
     }
-    // SWARM-06: Bounty Hunter pays triple on champions — the perk's whole contract. The scale
-    // rides the same entitlement, so the chip the body drops IS the triple, not a side award.
-    const bountyMult = runHasPerk(run, 'bounty_hunter') && victim.data?.boss != null ? 3 : 1;
     const bossPart = bossKill ? SWARM_BOSS_SCRAP_MULT : 1;
-    const credits = Math.max(0, Math.round((threat.credits || 0) * this._creditScale(run) * bountyMult * payMult * bossPart));
+    const credits = Math.max(0, Math.round((threat.credits || 0) * this._creditScale(run) * payMult * bossPart));
     if (credits <= 0) { this._payStipend(); return; }
-    if (bountyMult > 1) this._emit('swarm:perkTrigger', { perkId: 'bounty_hunter', wave: run.wave });
     r.baseCash += credits;
     r.entitlements[lifeId] = { credits, settled: false, wave: run.wave };
     this._dropRunChip(victim, payload, threat, credits);
@@ -380,7 +374,7 @@ export const survivalRewards = {
     this._settleChip(payload.pickupId, 'chip_scooped');
   },
   /**
-   * SWARM-06 — a perk mints a chip outside a kill. Same pipeline a cohort chip uses: mint the
+   * A course twist mints a chip outside a kill. As with a cohort chip, mint the
    * entitlement first (the spawned pickup binds it in _onEntitySpawned), then drop the body.
    * It sweeps at round clear like any earned chip — a bonus is honest pay, not a rounding path.
    */

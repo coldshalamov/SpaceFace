@@ -25,7 +25,6 @@ import { isCeresWorkfleetHardware } from '../data/ceresWorkfleetIdentity.js';
 // Single-writer (§0.6): cargo is owned by the cargo module; we route ore through its addCargo
 // helper / pickup:collected event and only fall back to a direct write while cargo is a stub.
 import { MINING_NOISE_DANGER, ORES, ASTEROIDS, deriveAsteroidSeams, asteroidSignatureFor, hasVolatilePocket } from '../data/mining.js';
-import { magnetMultiplier } from '../data/swarmHangar.js';
 import { swarmMagnetPickupBonus } from './playerModifiers.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
@@ -3778,15 +3777,8 @@ export function playerPickupMagnetRange(state, playerEntity = null) {
   if (!(Number.isFinite(fromDerived) && fromDerived > 0)) {
     fromDerived = maxFittedMagnetRange(player);
   }
-  let range = Number.isFinite(fromDerived) && fromDerived > MAGNET_RANGE ? fromDerived : MAGNET_RANGE;
-  if (state && state.run && state.run.kind === 'survival') {
-    const hangar = state.run.telemetry && state.run.telemetry.hangar;
-    const mul = magnetMultiplier(hangar);
-    if (mul > 1) range *= mul;
-  }
-  // A01-05 Magnet Hull: the Tap's own scrap reach rides the same resolved number.
-  range += swarmMagnetPickupBonus(state);
-  return range;
+  const range = Number.isFinite(fromDerived) && fromDerived > MAGNET_RANGE ? fromDerived : MAGNET_RANGE;
+  return range + swarmMagnetPickupBonus(state);
 }
 
 function maxFittedMagnetRange(player) {

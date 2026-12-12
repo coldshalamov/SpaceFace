@@ -8,17 +8,15 @@ import { createRunState } from '../src/core/runState.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import {
   buyHull,
-  buyTrack,
   emptyHangar,
-  magnetMultiplier,
   migrateHangar,
-  purseBonusFor,
 } from '../src/data/swarmHangar.js';
 import { MAGNET_RANGE, playerPickupMagnetRange } from '../src/systems/mining.js';
 import { runSession } from '../src/systems/runSession.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { bankableRunCredits, requestSurvivalPartialBank, securedBountyOf } from '../src/systems/survivalExtraction.js';
 import {
+  CRUCIBLE_META_SCHEMA_VERSION,
   emptyCrucibleProfile,
   loadCrucibleMeta,
   parseCrucibleMeta,
@@ -313,20 +311,6 @@ test('state.player.credits is unchanged by the bank', () => {
   assert.notEqual(state.player.credits, settled.profile.hangar.bounty);
 });
 
-test('buyTrack refuses every retired track and spends no hangar bounty', () => {
-  // WS3 (04_SWARM §5 / B30): plating is a retired stat track — the sale must be refused with
-  // no bounty spent. 2026-12-08: rerolls is retired too (runSession zeroes hangar ranks);
-  // no stat track sells.
-  const refused = buyTrack(migrateHangar({ bounty: 250, ranks: {} }), 'plating');
-  assert.equal(refused.ok, false);
-  assert.equal(refused.reason, 'retired');
-  assert.equal(refused.hangar.bounty, 250);
-  const bought = buyTrack(migrateHangar({ bounty: 250, ranks: {} }), 'rerolls');
-  assert.equal(bought.ok, false);
-  assert.equal(bought.reason, 'retired');
-  assert.equal(bought.hangar.bounty, 250);
-});
-
 test('buyHull refuses any id matching /saucer/i', () => {
   for (const hullId of ['saucer', 'Saucer', 'ship_saucer', 'enemy_SAUCER_mk2']) {
     const bag = migrateHangar({ bounty: 999, ranks: {}, ownedHulls: [] });
@@ -352,7 +336,7 @@ test('migrateProfile at schema 1 keeps hangar', () => {
       rerollsUsed: 2,
     },
   });
-  assert.equal(parsed.schemaVersion, 1);
+  assert.equal(parsed.schemaVersion, CRUCIBLE_META_SCHEMA_VERSION);
   assert.equal(parsed.unlocks.keep.at, 'yes');
   assert.equal(parsed.hangar.bounty, 42);
   assert.equal(parsed.hangar.ranks.plating, 3);
@@ -364,10 +348,8 @@ test('migrateProfile at schema 1 keeps hangar', () => {
   assert.deepEqual(fresh.hangar, emptyHangar());
 });
 
-test('magnet carryover is retired: the multiplier is 1 at every rank (04_SWARM.md §5 / B30 — nothing makes the next run stronger; ranks are cosmetic marks)', () => {
+test('legacy magnet ranks leave the live pickup reach unchanged', () => {
   const hangar = migrateHangar({ ranks: { magnet: 2 } });
-  const mul = magnetMultiplier(hangar);
-  assert.equal(mul, 1);
   const survival = {
     run: { kind: 'survival', telemetry: { hangar } },
     playerId: null,
@@ -383,7 +365,7 @@ test('magnet carryover is retired: the multiplier is 1 at every rank (04_SWARM.m
     playerId: null,
     entities: null,
   };
-  assert.equal(playerPickupMagnetRange(survival), MAGNET_RANGE * mul,
+  assert.equal(playerPickupMagnetRange(survival), MAGNET_RANGE,
     'with the multiplier retired to 1, survival pickup range is the base range');
   assert.equal(playerPickupMagnetRange(adventure), MAGNET_RANGE);
   assert.equal(playerPickupMagnetRange(unranked), MAGNET_RANGE);
@@ -395,8 +377,6 @@ test('no Hangar purse reaches a run; a run funded another way keeps its own cred
   useCrucibleMetaStorage(storage);
   const profile = emptyCrucibleProfile();
   profile.hangar = migrateHangar({ ranks: { war_chest: 2 } });
-  assert.equal(purseBonusFor(profile.hangar), 0,
-    '04_SWARM.md §5 / B30: war chest ranks are cosmetic service marks — no purse reaches a run');
   assert.equal(saveCrucibleMeta(profile, storage), true);
   const state = createGameState(SEED);
   state.player.credits = 4242;

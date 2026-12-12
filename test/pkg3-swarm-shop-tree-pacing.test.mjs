@@ -20,10 +20,8 @@ import {
 } from '../src/core/fields/fieldReadModel.js';
 import { pilotPowerCooldownScale } from '../src/systems/powerVerbs.js';
 import { shouldAutoDozerPlow } from '../src/systems/plow.js';
-import {
-  purseBonusFor, brokerMultiplier, magnetMultiplier, migrateHangar,
-} from '../src/data/swarmHangar.js';
-import { applyHangarToPlayer } from '../src/systems/swarmHangar.js';
+import { migrateHangar } from '../src/data/swarmHangar.js';
+import { installRunHulls } from '../src/systems/survivalRun.js';
 import { SWARM_TAP_PRICES, SWARM_FORGE_PRICE } from '../src/data/swarmMods.js';
 import { WEAPONS } from '../src/data/weapons.js';
 
@@ -185,13 +183,6 @@ test('the Plow bends tune capacity, grip, launch and mass — and compose with L
 
 // ── 3: hangar carryover retirement ───────────────────────────────────────────
 test('hangar stat carryover is retired; hull unlocks still apply (04_SWARM.md §5 / B30)', () => {
-  // The retirement has no switch any more (DEAD-PATHS-1): the multipliers themselves are the
-  // retired law — no hangar rank can inflate purse, prices, magnet reach or the hull.
-  const hangar = migrateHangar({ ranks: { war_chest: 3, broker: 2, magnet: 2, plating: 4, shield: 4 } });
-  assert.equal(purseBonusFor(hangar), 0);
-  assert.equal(brokerMultiplier(hangar), 1);
-  assert.equal(magnetMultiplier(hangar), 1);
-
   const state = {
     playerId: 'pilot',
     player: { ownedShips: [] },
@@ -200,10 +191,10 @@ test('hangar stat carryover is retired; hull unlocks still apply (04_SWARM.md §
   const hull = { id: 'pilot', hull: 100, hullMax: 100, shield: 50, shieldMax: 50, data: {} };
   state.entities.set('pilot', hull);
   const bag = migrateHangar({ ranks: { plating: 4, shield: 4 }, ownedHulls: ['ship_pelican'] });
-  applyHangarToPlayer(state, bag);
+  installRunHulls(state, bag);
   assert.equal(hull.hullMax, 100, 'no hull inflation — the hull flies as the shipyard sold it');
   assert.equal(hull.shieldMax, 50, 'no shield inflation');
-  assert.equal(hull.data.hangarApplied, true);
+  assert.deepEqual(hull.data, {}, 'the manifest grants a hull without marking up the active ship');
   assert.ok(state.player.ownedShips.some((row) => row.defId === 'ship_pelican'), 'bought hulls still unlock');
 });
 

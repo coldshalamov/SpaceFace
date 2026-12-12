@@ -1,6 +1,4 @@
-// S11 — pick one of three cards. The swarm armory deals three authored cards as the screen;
-// the generated catalog waits behind Browse all, and a re-roll re-deals the cards, never the
-// shelf underneath them.
+// The funded Bench leads with three usable picks. Browse all keeps the rest of the stock.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -95,51 +93,31 @@ test('pool authored deals only written cards; the plain draw is unchanged', () =
   assert.ok(authored.eligibleCount < shelf.eligibleCount, 'the authored pool is the smaller one');
 });
 
-test('a swarm armory deals three authored cards on top of the shelf', () => {
+test('a funded Swarm Bench leads with three usable offers', () => {
   const harness = boot();
   enterSwarmDraft(harness, 10);
+  fundRun(harness, 10000);
   const offers = survivalDraft.currentOffers();
   const dealt = offers.filter((offer) => offer.dealt === true);
   assert.equal(dealt.length, 3, 'exactly the dealt three carry the mark');
   assert.deepEqual(offers.slice(0, 3).map((o) => o.id), dealt.map((o) => o.id), 'dealt leads');
-  for (const offer of dealt) assert.equal(offer.catalog, false, 'a dealt card is authored');
+  for (const offer of dealt) assert.equal(offer.available, true, 'each recommendation is usable');
   const shelfIds = new Set(offers.slice(3).map((o) => o.id));
   for (const offer of dealt) assert.ok(!shelfIds.has(offer.id), `${offer.id} does not repeat on the shelf`);
   assert.ok(offers.length > 3, 'the shelf is still stocked');
 });
 
-test('a re-roll deals new cards and leaves the shelf standing', () => {
+test('a retired reroll changes neither the dealt three nor any stock', () => {
   const harness = boot();
   enterSwarmDraft(harness, 10);
-  fundRun(harness, 100);
-  // The armory's reroll rides the Hangar bench (or the Gambler perk), never the plain wallet —
-  // stock it with free draws the way a bought Rerolls rank does.
+  fundRun(harness, 10000);
   harness.state.run.telemetry.hangar = { bounty: 0, ranks: { rerolls: 2 }, settledKeys: [], ownedHulls: [], rerollsUsed: 0 };
   const before = survivalDraft.currentOffers();
-  const dealtBefore = before.filter((o) => o.dealt === true).map((o) => o.id);
-  const shelfBefore = before.filter((o) => o.dealt !== true).map((o) => o.id);
-  const state = survivalDraft.rerollState();
-  assert.equal(state.available, true, JSON.stringify(state));
-
+  assert.equal(before.filter(o => o.dealt).length, 3);
+  assert.equal(survivalDraft.rerollState().available, false);
   harness.bus.emit('run:draftRerollRequested', {});
-
-  const after = survivalDraft.currentOffers();
-  const dealtAfter = after.filter((o) => o.dealt === true).map((o) => o.id);
-  const shelfAfter = after.filter((o) => o.dealt !== true).map((o) => o.id);
-  assert.equal(dealtAfter.length, 3, 'three cards dealt again');
-  assert.notDeepEqual(dealtAfter, dealtBefore, 'the cards changed');
-  // The shelf never re-shuffles and gains nothing — rows only leave it when a re-roll deals
-  // them as cards (the old dealt three leave it the same way at open).
-  const dropped = shelfBefore.filter((id) => !shelfAfter.includes(id));
-  const added = shelfAfter.filter((id) => !shelfBefore.includes(id));
-  assert.deepEqual(added, [], 'no new stock appears behind the cards');
-  for (const id of dropped) assert.ok(dealtAfter.includes(id), `${id} left only because it was dealt`);
-  assert.deepEqual(
-    shelfAfter.filter((id) => shelfBefore.includes(id)),
-    shelfBefore.filter((id) => shelfAfter.includes(id)),
-    'the surviving shelf keeps its order',
-  );
-  assert.equal(survivalDraft.rerollCount(), 1);
+  assert.deepEqual(survivalDraft.currentOffers(), before);
+  assert.equal(survivalDraft.rerollCount(), 0);
 });
 
 test('the armory screen shows dealt cards and keeps the shelf behind Browse all', () => {

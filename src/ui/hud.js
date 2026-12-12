@@ -5695,9 +5695,9 @@ export function createHud(ctx, alerts) {
       'tutorial:say', 'tutorial:finished', 'hud:phase']) {
       bumpOn(event, HUD_SLOT.objectivesVersion);
     }
-    // The rail's counts and ready/armed states move on these: perks, the ship name, the wave, the
+    // The rail's counts and ready/armed states move on these: the ship name, the wave, the
     // bomb rack and charges (stock, arm, detonate), and cargo (bomb stock can come from the hold).
-    for (const event of ['swarm:perkTrigger', 'ship:nameChanged', 'run:waveProgress',
+    for (const event of ['ship:nameChanged', 'run:waveProgress',
       'bombs:stockChanged', 'bombs:rackChanged', 'bombs:armed', 'bombs:primed', 'bombs:dropped', 'bombs:released',
       'bombs:detonated', 'bombs:fieldEnded', 'bombs:cycle', 'bombs:denied',
       'charge:thrown', 'charge:armed', 'charge:stuck', 'charge:detonated', 'charge:aftDropped',

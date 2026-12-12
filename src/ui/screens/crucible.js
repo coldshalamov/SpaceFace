@@ -63,15 +63,7 @@ import {
   swarmZoneIndexFor,
 } from '../../data/swarmLadder.js';
 import { SPACE_LEVEL_ARENA_IDS } from '../../data/swarmSpaceLevels.js';
-import {
-  activeHangarTracks,
-  emptyHangar,
-  hangarHullRackView,
-  hangarRank,
-  isRetiredHangarTrack,
-  trackPrice,
-  HANGAR_TRACKS,
-} from '../../data/swarmHangar.js';
+import { emptyHangar, hangarHullRackView } from '../../data/swarmHangar.js';
 import {
   SWARM_THREATS,
   SWARM_THREAT_BY_ID,
@@ -79,10 +71,6 @@ import {
   swarmThreatBountyMult,
 } from '../../data/swarmThreats.js';
 import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned, swarmShopWindowEntries } from '../../data/swarmCrossover.js';
-import {
-  SWARM_PERKS,
-  SWARM_PERK_SLOTS,
-} from '../../data/swarmPerks.js';
 import { SURVIVAL_UNLOCK_CATALOG } from '../../data/survivalUnlocks.js';
 import { createStationRow } from '../orrery/stopDial.js';
 import { createCruciblePreparation, createSwarmPlayFront } from '../orrery/cruciblePreparation.js';
@@ -138,14 +126,12 @@ import {
   normalizeBestLine,
   OVERCONFIDENCE_STREAK_AT,
   roundProgress,
-  buyCrucibleHangarTrack,
   buyCrucibleHangarHull,
   crucibleSwarmDepthView,
   SWARM_CHALLENGE_DAILY_WAVES,
   SWARM_CHALLENGE_DAILY_BOUNTY,
   SWARM_CHALLENGE_WEEKLY_WAVES,
   SWARM_CHALLENGE_WEEKLY_BOUNTY,
-  setCruciblePerkLoadout,
   overconfidenceStreak,
   runWhatKilledYouOffer,
   grudgeLedgerFor,
@@ -831,8 +817,6 @@ export const crucibleScreen = {
     // multiplier for the honestly harder run. A retry restores the wager it flew; a daily
     // never carries one (shared challenge, shared purse — same law as the stake).
     const threatPicks = new Set(normalizeThreatIds(previous && previous.swarmThreats));
-    // SWARM-06 §4.3: the perk loadout the profile carries. The pick itself persists through
-    // setCruciblePerkLoadout; the door only toggles and repaints.
     let depthView = null;
     // SWARM-04: the ladder at the door. `startWave` is the picked checkpoint entry (1 = the
     // ladder's first round); `seedCustom` marks a seed the player typed, rolled, or staged —
@@ -1324,9 +1308,6 @@ export const crucibleScreen = {
     threatBody.appendChild(threatSentence);
     threatLi.hidden = true;
 
-    // No perk row: perks never reach a run (every run starts equal; power is earned in the run),
-    // so the door sells no loadout.
-
     // Hull — the starter names as words, the live one bright, its blurb beneath.
     const hullBody = settingRow('Starter build', 'sf-crd-row--hull');
     const hulls = el('ul', 'k-words k-words--row sf-crd-hulls fh-cluster');
@@ -1669,24 +1650,11 @@ export const crucibleScreen = {
     zoneBody.appendChild(zoneSentence);
     zoneLi.hidden = true;
 
-    // SWARM-05 §7.2 — THE HANGAR AT THE DOOR. Swarm's persistent workshop reads where the
-    // run is staged: the bounty balance, the six upgrade tracks at their live rank and next
-    // price, and what the manifest already holds. Buys run through the profile owner
-    // (buyCrucibleHangarTrack loads, buys and saves in one seam) — the door never writes
-    // the bag itself. Swarm-only: the Gauntlet has no hangar and the side doors bank into
-    // the same one anyway.
+    // Only hulls carry over. This bay spends the profile’s banked Bounty.
     const hangarBody = settingRow('Hangar', 'sf-crd-row--hangar');
     const hangarLi = hangarBody.parentNode;
     const hangarNote = el('p', 'k-sentence sf-crd-hangar', '');
     hangarBody.appendChild(hangarNote);
-    const hangarTracks = el('ul', 'k-words k-words--row sf-crd-tracks fh-cluster');
-    hangarTracks.setAttribute('aria-label', 'Hangar upgrades');
-    pin(hangarTracks, { gap: '10px', 'align-items': 'stretch', 'flex-wrap': 'wrap' });
-    hangarBody.appendChild(hangarTracks);
-    // SWARM-05 §4.2 — the hull rack under the tracks: the one spend that buys content, not a
-    // number. A bought hull joins the manifest of every later run (a free armory switch with
-    // its own kit), which is the permanence the door's bare pick and the per-run armory sale
-    // never offer. Same word/key parts as the track row; the earn-only hulls are never stock.
     hangarBody.appendChild(el('p', 'k-t-fine k-38 sf-crd-hangar-note',
       'The rack — a bought hull rides the manifest of every run.'));
     const hangarHulls = el('ul', 'k-words k-words--row sf-crd-tracks fh-cluster');
@@ -1885,12 +1853,10 @@ export const crucibleScreen = {
       syncThreat();
     }
 
-    // SWARM-05 §7.2 — the hangar strip. Swarm's persistent workshop: the bounty, each
-    // upgrade track at its live rank and next price, and the manifest's hulls. A buy goes
-    // through the profile owner's seam and repaints; the row hides off the swarm door.
+    // Reread hull ownership after every purchase. The records system owns the wallet.
     function syncHangar() {
       let els = null;
-      try { els = { hangarLi, hangarNote, hangarTracks, hangarHulls, hangarHint }; }
+      try { els = { hangarLi, hangarNote, hangarHulls, hangarHint }; }
       catch { return; /* pre-mount */ }
       const on = ruleset === SWARM_RULESET;
       els.hangarLi.hidden = !on;
@@ -1901,53 +1867,6 @@ export const crucibleScreen = {
       const hulls = Array.isArray(hangar.ownedHulls) ? hangar.ownedHulls : [];
       els.hangarNote.textContent = `Bounty ${bounty} cr — banked across runs. Buys permanent bay hulls; every run starts on an even footing.`
         + (hulls.length ? ` ${counted(hulls.length, 'hull', 'hulls')} in the bay.` : '');
-      els.hangarTracks.innerHTML = '';
-      // W3: only live tracks sell buttons. Retired stat tracks with legacy ranks read as
-      // service marks — no buy button, the rank stays as a quiet honorific.
-      for (const track of HANGAR_TRACKS) {
-        if (isRetiredHangarTrack(track.id)) {
-          const legacyRank = hangarRank(hangar, track.id);
-          if (legacyRank > 0) {
-            const mark = word(`${track.name} ${legacyRank}/5 · service mark`, 'k-word--fine');
-            mark.disabled = true;
-            mark.setAttribute('aria-disabled', 'true');
-            mark.title = 'Retired — every run starts on an even footing now. The rank stays as a service mark.';
-            addWord(els.hangarTracks, mark);
-          }
-          continue;
-        }
-      }
-      for (const track of activeHangarTracks()) {
-        const rank = hangarRank(hangar, track.id);
-        const price = trackPrice(track.id, rank);
-        const label = price == null
-          ? `${track.name} · maxed`
-          : `${track.name} ${rank}/5 · ${price} cr`;
-        const button = word(label, 'k-word--fine');
-        paintKey(button, 'small');
-        const buyable = price != null && bounty >= price;
-        button.disabled = !buyable;
-        button.setAttribute('aria-disabled', String(!buyable));
-        button.addEventListener('click', () => {
-          const res = buyCrucibleHangarTrack(track.id);
-          if (res && res.ok) {
-            els.hangarHint.textContent = '';
-            try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
-            cue('confirm');
-          } else {
-            els.hangarHint.textContent = res && res.reason === 'short'
-              ? 'The bounty cannot stand it yet — bank more in the arena.'
-              : 'That upgrade did not land.';
-            cue('deny');
-          }
-          syncHangar();
-        });
-        addWord(els.hangarTracks, button);
-      }
-      // The rack's buttons are the track buttons' siblings: name · price, disabled until the
-      // bounty stands it or it is already in the bay. The buy goes through the same profile
-      // seam (buyCrucibleHangarHull loads, buys, saves) and the repaint re-reads the bag, so
-      // the bay count on the note line is the same ownedHulls the next run's manifest reads.
       els.hangarHulls.innerHTML = '';
       for (const row of hangarHullRackView(hangar)) {
         const button = word(row.owned
@@ -5202,15 +5121,6 @@ export function resultCelebration(result) {
       lines.push(`Adventure catalog — ${row.name}: ${row.clue}`);
     }
   } catch (_) { /* the plate never breaks on a missing profile */ }
-  // SWARM-06 §4.3 — the loadout that rode the run. The door's pick is what the begin stamp
-  // carried, so the plate names the same two slots the wager ran under.
-  const perks = Array.isArray(result.perks) ? result.perks : [];
-  if (perks.length) {
-    const names = perks
-      .map((id) => (SWARM_PERKS.find((row) => row && row.id === id) || {}).name || id)
-      .join(' + ');
-    lines.push(`Loadout — ${names} rode the run.`);
-  }
   // SWARM-06 §6.4/§8 — the wager's payout and the challenge purses the run claimed, in
   // bounty the hangar actually banked.
   if (Number.isFinite(result.threatBountyBonus) && result.threatBountyBonus > 0) {

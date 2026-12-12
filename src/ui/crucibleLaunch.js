@@ -245,7 +245,6 @@ export function crucibleLaunchConfig(setup, ruleset = CRUCIBLE_DEFAULT_RULESET, 
     survivalRuleset: normalizeCrucibleRuleset(ruleset),
     swarmStake: typeof extras.swarmStake === 'string' ? extras.swarmStake : undefined,
     swarmThreats: Array.isArray(extras.swarmThreats) ? extras.swarmThreats : undefined,
-    swarmPerks: Array.isArray(extras.swarmPerks) ? extras.swarmPerks : undefined,
     openingLesson: extras.openingLesson === true,
     practice: extras.practice === true,
     dailyDateKey: extras.dailyDateKey,
@@ -320,11 +319,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   delete launchSetup.bootRehearsal;
   // The stake travels beside the setup like the ruleset — never inside the closed schema.
   const swarmStake = typeof setup.swarmStake === 'string' ? normalizeSwarmStake(setup.swarmStake) : null;
-  // SWARM-06: same seam for the Threat wager and an explicit perk pick. The door's perks live
-  // on the profile (runSession reads them at begin); a hand-rolled request may still name
-  // them — normalized against the catalog here and earned-checked again at begin.
   const swarmThreats = normalizeThreatIds(setup.swarmThreats);
-  const swarmPerks = Array.isArray(setup.swarmPerks) ? setup.swarmPerks.slice() : null;
   // S4 quick-start: the armory opt-out rides beside the setup like the stake — swarm only,
   // never inside the closed schema. Absent means the armory opens as authored.
   const openArmoryBeforeRound1 = resolved === SWARM_RULESET && setup.openArmoryBeforeRound1 === false
@@ -351,7 +346,6 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   // The wager is part of what a retry replays — a threat-less retry of a wagered run would
   // silently fly an easier room under the same result.
   if (swarmThreats.length) lastSetup.swarmThreats = swarmThreats.slice();
-  if (swarmPerks && swarmPerks.length) lastSetup.swarmPerks = swarmPerks.slice();
   // A retry replays the launch the player took — a quick-started run retries into flight,
   // not into the armory it skipped.
   if (openArmoryBeforeRound1 === false) lastSetup.openArmoryBeforeRound1 = false;
@@ -366,7 +360,6 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
     ghostHash,
     swarmStake,
     swarmThreats: swarmThreats.length ? swarmThreats : undefined,
-    swarmPerks: swarmPerks && swarmPerks.length ? swarmPerks : undefined,
     openArmoryBeforeRound1,
     zeroScrapOpening,
     retryOpeningEquipment: setup.retryOpeningEquipment,

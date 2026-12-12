@@ -3,23 +3,8 @@
 import { SHIPS } from './ships.js';
 import { SWARM_BOSS_EVERY, isSwarmBossWave } from './swarmMode.js';
 
-export const HANGAR_TRACKS = Object.freeze([
-  Object.freeze({ id: 'plating', name: 'Plating', stat: 'hull', perRank: 0.05, prices: Object.freeze([100, 250, 500, 900, 1400]) }),
-  Object.freeze({ id: 'shield', name: 'Shield capacitor', stat: 'shield', perRank: 0.05, prices: Object.freeze([100, 250, 500, 900, 1400]) }),
-  Object.freeze({ id: 'war_chest', name: 'War chest', stat: 'purse', perRank: 100, prices: Object.freeze([100, 250, 500, 900, 1400]) }),
-  Object.freeze({ id: 'broker', name: 'Broker', stat: 'price', perRank: 0.04, prices: Object.freeze([100, 250, 500, 900, 1400]) }),
-  Object.freeze({ id: 'rerolls', name: 'Rerolls', stat: 'reroll', perRank: 1, prices: Object.freeze([100, 250, 500, 900, 1400]) }),
-  Object.freeze({ id: 'magnet', name: 'Magnet', stat: 'magnet', perRank: 0.15, prices: Object.freeze([100, 250, 500, 900, 1400]) }),
-]);
-
-const TRACK_BY_ID = new Map(HANGAR_TRACKS.map((row) => [row.id, row]));
-const RANK_CAP = 5;
-
-// W3: with stat carryover retired (04_SWARM §5 / B30) the stat tracks sell nothing; 2026-12-08
-// Rerolls joined them (runSession zeroes hangar ranks, so a bought reroll never reached a run).
-// Only tracks whose effect is genuinely live may be bought; HANGAR_TRACKS stays intact for
-// save-schema and legacy service marks.
-const RETIRED_STAT_TRACK_IDS = new Set(['plating', 'shield', 'war_chest', 'broker', 'magnet', 'rerolls']);
+// Old paid ranks survive as profile history. No shop or combat system reads them.
+const LEGACY_MARKS = ['plating', 'shield', 'war_chest', 'broker', 'magnet', 'rerolls'];
 
 export function emptyHangar() {
   return { bounty: 0, ranks: {}, settledKeys: [], ownedHulls: [], rerollsUsed: 0 };
@@ -31,9 +16,9 @@ export function migrateHangar(raw) {
   const bounty = Math.max(0, Math.round(Number(raw.bounty) || 0));
   const ranks = {};
   const srcRanks = raw.ranks && typeof raw.ranks === 'object' ? raw.ranks : {};
-  for (const track of HANGAR_TRACKS) {
-    const n = Math.round(Number(srcRanks[track.id]) || 0);
-    if (n > 0) ranks[track.id] = Math.min(RANK_CAP, n);
+  for (const id of LEGACY_MARKS) {
+    const n = Math.round(Number(srcRanks[id]) || 0);
+    if (n > 0) ranks[id] = Math.min(5, n);
   }
   const settledKeys = Array.isArray(raw.settledKeys)
     ? raw.settledKeys.filter((key) => typeof key === 'string').slice(-80)
@@ -48,11 +33,6 @@ export function migrateHangar(raw) {
     ownedHulls,
     rerollsUsed: Math.max(0, Math.round(Number(raw.rerollsUsed) || 0)),
   };
-}
-
-export function hangarRank(hangar, trackId) {
-  const bag = hangar || emptyHangar();
-  return Math.max(0, Math.min(RANK_CAP, Math.round(Number(bag.ranks && bag.ranks[trackId]) || 0)));
 }
 
 export function bossWasCleared(result) {
@@ -117,28 +97,6 @@ export function applyBank(hangar, result) {
   };
 }
 
-export function trackPrice(trackId, rank) {
-  const track = TRACK_BY_ID.get(trackId);
-  if (!track) return null;
-  const next = Math.max(0, Math.round(Number(rank) || 0));
-  if (next >= RANK_CAP) return null;
-  return track.prices[next];
-}
-
-export function buyTrack(hangar, trackId) {
-  const bag = migrateHangar(hangar);
-  // Retired stat tracks sell nothing — legacy ranks stay preserved on the profile as
-  // service marks, but the shop never takes new bounty for a dead effect.
-  if (isRetiredHangarTrack(trackId)) return { ok: false, reason: 'retired', hangar: bag };
-  const rank = hangarRank(bag, trackId);
-  const price = trackPrice(trackId, rank);
-  if (price == null) return { ok: false, reason: 'maxed', hangar: bag };
-  if (bag.bounty < price) return { ok: false, reason: 'short', hangar: bag, price };
-  bag.bounty -= price;
-  bag.ranks[trackId] = rank + 1;
-  return { ok: true, hangar: bag, rank: rank + 1, price };
-}
-
 export function buyHull(hangar, hullId, price) {
   const bag = migrateHangar(hangar);
   if (typeof hullId !== 'string' || /saucer/i.test(hullId)) {
@@ -193,55 +151,4 @@ export function hangarHullRackView(hangar) {
     owned: bag.ownedHulls.includes(row.hullId),
     buyable: !bag.ownedHulls.includes(row.hullId) && bag.bounty >= row.price,
   }));
-}
-
-// 04_SWARM.md §5 / B30: nothing makes the next run stronger. The tracks remain as cosmetic
-// service marks on the profile; their stat carryover is retired (the old
-// HANGAR_STAT_CARRYOVER_ENABLED switch and its live branches retired with it).
-
-/**
- * The tracks a pilot may actually buy today. The five stat tracks and `rerolls` are legacy
- * service marks only — existing ranks stay on the profile untouched, but no new rank is for
- * sale (a bought reroll never reached a run). A future non-stat track with a live effect may
- * join the shop.
- */
-export function activeHangarTracks() {
-  return HANGAR_TRACKS.filter((track) => !RETIRED_STAT_TRACK_IDS.has(track.id));
-}
-
-/** True when the track is a retired stat track (service-mark only, never for sale). */
-export function isRetiredHangarTrack(trackId) {
-  return RETIRED_STAT_TRACK_IDS.has(trackId);
-}
-
-export function purseBonusFor() {
-  return 0;
-}
-
-export function brokerMultiplier() {
-  return 1;
-}
-
-export function magnetMultiplier() {
-  return 1;
-}
-
-export function hangarRerollState(run) {
-  const hangar = run && run.telemetry && run.telemetry.hangar;
-  const free = hangarRank(hangar, 'rerolls');
-  const used = Math.max(0, Math.round(Number(hangar && hangar.rerollsUsed) || 0));
-  const left = Math.max(0, free - used);
-  return {
-    available: left > 0,
-    reason: left > 0 ? 'hangar_reroll' : 'armory',
-    freeRerolls: left,
-  };
-}
-
-export function consumeHangarReroll(hangar) {
-  const bag = migrateHangar(hangar);
-  const state = hangarRerollState({ telemetry: { hangar: bag } });
-  if (!state.available) return { ok: false, hangar: bag };
-  bag.rerollsUsed += 1;
-  return { ok: true, hangar: bag };
 }

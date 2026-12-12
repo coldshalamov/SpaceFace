@@ -200,13 +200,8 @@ export function buildSandboxLaunchConfig(baseConfig = {}, overrides = {}) {
       if (typeof overrides.swarmStake === 'string' && overrides.swarmStake) {
         out.swarmStake = overrides.swarmStake;
       }
-      // SWARM-06: the Threat wager and an explicit perk pick ride beside the setup on the same
-      // seam — catalog ids only, normalized again at begin against the run's own catalog read.
       if (Array.isArray(overrides.swarmThreats) && overrides.swarmThreats.length) {
         out.swarmThreats = overrides.swarmThreats.filter((id) => typeof id === 'string' && id);
-      }
-      if (Array.isArray(overrides.swarmPerks) && overrides.swarmPerks.length) {
-        out.swarmPerks = overrides.swarmPerks.filter((id) => typeof id === 'string' && id);
       }
       // SAVE-AND-SOAK-1 Part B: the interrupted run's round-start record rides beside the
       // setup exactly like the stake — the door's Resume word sends it, runSession.begin
@@ -429,7 +424,6 @@ function gameNewOptionsForSandboxConfig(config) {
       survivalRuleset: config.survivalRuleset,
       swarmStake: config.swarmStake,
       swarmThreats: config.swarmThreats,
-      swarmPerks: config.swarmPerks,
       openingLesson: config.openingLesson,
       practice: config.practice,
       dailyDateKey: config.dailyDateKey,
@@ -1447,14 +1441,8 @@ export function applySandboxSetup(ctx, config) {
           swarmStake: launchRuleset === SWARM_RULESET && typeof cfg.swarmStake === 'string'
             ? cfg.swarmStake
             : undefined,
-          // SWARM-06: the wager and the pick ride the begin request — runSession stamps them
-          // onto telemetry (threats normalized to the catalog, perks earned-checked against
-          // the profile). Absent stays absent; a no-wager run writes nothing.
           threats: launchRuleset === SWARM_RULESET && Array.isArray(cfg.swarmThreats)
             ? cfg.swarmThreats
-            : undefined,
-          perks: launchRuleset === SWARM_RULESET && Array.isArray(cfg.swarmPerks)
-            ? cfg.swarmPerks
             : undefined,
           // SWARM-04: a checkpoint start enters mid-ladder. The schema-validated wave is the
           // ladder's bought entry point — anything ≤1 is an ordinary opening, so the field
