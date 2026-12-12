@@ -10,6 +10,7 @@ import { selectionIsRecycled } from '../combat/targetIdentity.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { validateRunStateForTick } from '../core/runState.js';
 import { isHostileToPlayer } from './scanner.js';
+import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { shouldRunOnTick } from '../core/activityScheduler.js';
 import { indexedShipLikeScan, indexedTypeScan, entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
 
@@ -182,6 +183,41 @@ function sectorWreckMarkers(state, sectorId) {
     return marker.salvagePool == null || Object.values(marker.salvagePool).some(quantity => Number(quantity) > 0);
   });
 }
+
+// The salvage target is the wreck marker once the victim body has left the entity
+// store (the same marker lookup the presented context below uses). Before that
+// settle the target is still the numeric victim id and the verb stays generic:
+// this system publishes on entity:killed before the marker owner records the pool,
+// so naming by victim id would flip the label mid-sequence. Nothing here changes
+// the target, the choice ids, or their effects.
+function salvageMarkerForTarget(wrecks, target) {
+  if (target == null) return null;
+  return wrecks.find(marker => wreckMarkerId(marker) === target) || null;
+}
+
+// Presentation only: the largest remaining pool line, ties broken by commodity id so
+// the label is stable regardless of pool insertion order. No positive line (or an
+// unknown commodity) names nothing, and the generic salvage label stands.
+function topSalvageCommodityName(marker) {
+  const pool = marker && marker.salvagePool;
+  if (!pool || typeof pool !== 'object') return null;
+  let topId = null;
+  let topQty = 0;
+  for (const [id, rawQty] of Object.entries(pool)) {
+    const qty = Number(rawQty);
+    if (!Number.isFinite(qty) || qty <= 0) continue;
+    if (qty > topQty || (qty === topQty && (topId == null || String(id) < String(topId)))) {
+      topId = id;
+      topQty = qty;
+    }
+  }
+  if (topId == null) return null;
+  const name = COMMODITY_NAME_BY_ID.get(topId);
+  if (typeof name !== 'string') return null;
+  const cleaned = name.replace(/\s+/g, ' ').trim().slice(0, 80);
+  return cleaned ? cleaned.toLowerCase() : null;
+}
+
 
 function compactRecord(state, entity, payload, outcome, reason, sourceEvent, entityId) {
   const data = entity && entity.data || {};
@@ -552,12 +588,25 @@ export const combatOutcome = {
       wreckIds,
     });
     const freightRemaining = custody.reduce((sum, row) => sum + row.freightRemaining, 0);
-    const offer = custody.length ? { ...baseOffer, custody, choices: baseOffer.choices.map((choice) => ({
-      ...choice,
-      label: choice.id === 'salvage' && freightRemaining > 0
-        ? `${choice.label} (${freightRemaining}u freight unreturned)`
-        : choice.id === 'escape' ? `${choice.label} (custody stays open)` : choice.label,
-    })) } : baseOffer;
+    // Name the wreck's top pool commodity in the salvage verb when the marker carries
+    // one. Presentation only: ids, targets, viability and effects stay the base offer's.
+    const salvageCommodity = topSalvageCommodityName(
+      salvageMarkerForTarget(wrecks, baseOffer.targets && baseOffer.targets.salvage),
+    );
+    const salvageLabel = salvageCommodity ? `Salvage ${salvageCommodity} from the wreck.` : null;
+    const choices = baseOffer.choices.map((choice) => {
+      let label = choice.label;
+      if (choice.id === 'salvage') {
+        if (salvageLabel) label = salvageLabel;
+        if (custody.length && freightRemaining > 0) label = `${label} (${freightRemaining}u freight unreturned)`;
+      } else if (choice.id === 'escape' && custody.length) {
+        label = `${choice.label} (custody stays open)`;
+      }
+      return label === choice.label ? choice : { ...choice, label };
+    });
+    const offer = custody.length || salvageLabel
+      ? { ...baseOffer, ...(custody.length ? { custody } : {}), choices }
+      : baseOffer;
     // Before any fight or wreck in this sector there is nothing to choose. Escape-only is
     // published once a fight receipt or a field wreck exists, not on an empty cruise.
     const field = outcomes.length > 0 || offer.choices.some((choice) => choice.id === 'salvage');
@@ -577,7 +626,18 @@ export const combatOutcome = {
     // or the player entered the sector. A same-verb retarget must not reopen it.
     retargetChosenOffRecycledHull(state, own, offer);
     own.aftermath = offer;
-    const sig = `${sectorId}|${offer.choices.map((choice) => `${choice.id}:${choice.label}`).join(',')}`;
+    // The commodity name is descriptive refresh text (like the context line), not a
+    // verb change: the marker lands after this system's own kill publish, so counting
+    // the name in the signature would re-voice and re-offer the card a moment later.
+    // The custody suffix stays in the signature, exactly as before.
+    const sig = `${sectorId}|${offer.choices.map((choice) => {
+      let sigLabel = choice.label;
+      if (choice.id === 'salvage' && salvageLabel && sigLabel.startsWith(salvageLabel)) {
+        const base = baseOffer.choices.find((entry) => entry.id === 'salvage');
+        if (base) sigLabel = `${base.label}${sigLabel.slice(salvageLabel.length)}`;
+      }
+      return `${choice.id}:${sigLabel}`;
+    }).join(',')}`;
     const verbsChanged = sig !== this._choiceSig;
     // The actual target supplies its label. The nearby observation only admits the card.
     const identities = {};
