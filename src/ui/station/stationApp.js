@@ -71,6 +71,7 @@ import { consumeFitCapabilityMilestone } from '../ship/capabilityMilestone.js';
 import { counted, pluralWord } from '../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import { isChoiceDock, stationArrivalDestination } from '../../presentation/stationBerthStage.js';
+import { installCarriedConfirmFence } from '../../core/inputCapture.js';
 
 
 // The dock's view name for an operation id: identity except the Bar, which reads as Contacts.
@@ -457,6 +458,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   const receiptHistory = [];
   const pendingReceipts = [];
   const subscriptions = [];
+  let dockConfirmGuard = null;
   const retiredMarketTradeIntentIds = new Set();
   const shownTradeIntentIds = new Set();
 
@@ -1998,6 +2000,10 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     handleKey(ev) { return !!(ev && handleDigitKey(ev)); },
     onShow() {
       shown = true; commands.setEnabled(true); effects.show();
+      // Docking and input can arrive from separate realms. A fresh keydown
+      // arms that key immediately, even if its flight release never arrived.
+      dockConfirmGuard?.();
+      dockConfirmGuard = installCarriedConfirmFence(window);
       lawFineDesk.setActive(true);
       // A child screen such as Manifest covers this same dock. Returning resumes the player's
       // active view.
@@ -2054,6 +2060,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       }
     },
     onHide() {
+      if (dockConfirmGuard) { dockConfirmGuard(); dockConfirmGuard = null; }
       lawFineDesk.setActive(false);
       lifePresenter.hide();
       arrivalPresenter.hide();
@@ -2074,6 +2081,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       else if (scr && typeof scr.onHide === 'function') { try { scr.onHide(); } catch (_) {} }
     },
     dispose() {
+      if (dockConfirmGuard) { dockConfirmGuard(); dockConfirmGuard = null; }
       lawFineDesk.dispose();
       kiteButton.removeEventListener('click', openKite);
       kiteScreen?.dispose();

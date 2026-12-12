@@ -220,6 +220,62 @@ export function flightKeyUpDescriptor(event) {
     timeStamp: event.timeStamp, capturedAt: eventCaptureWallMs(event) };
 }
 
+// --- carried dock-confirm fence (fh2-hands-dock) -----------------------------------
+// The berth key (Enter, the secondary dock trigger) is also the station's Confirm.
+// A press held through docking must not activate the first focused station button:
+// its auto-repeat keydowns and its release belong to the outgoing flight press.
+// The fence swallows repeats and the carried release per code; the first fresh
+// (non-repeat) keydown clears the fence and passes, so a press that was released
+// before the station showed still confirms normally.
+export const CARRIED_CONFIRM_CODES = Object.freeze(['Enter', 'NumpadEnter', 'Space']);
+
+function fenceCodeOf(ev) {
+  if (ev && typeof ev.code === 'string' && ev.code) return ev.code;
+  if (ev && ev.key === 'Enter') return 'Enter';
+  if (ev && (ev.key === ' ' || ev.key === 'Spacebar')) return 'Space';
+  return '';
+}
+
+export function createCarriedConfirmFence(codes = CARRIED_CONFIRM_CODES) {
+  const held = new Set(Array.isArray(codes) ? codes : []);
+  return {
+    get armed() { return held.size > 0; },
+    swallowKeydown(ev) {
+      const code = fenceCodeOf(ev);
+      if (!held.has(code)) return false;
+      if (ev && ev.repeat === true) return true;
+      held.delete(code); // a non-repeat press is a new edge (the carried release was lost)
+      return false;
+    },
+    swallowKeyup(ev) {
+      const code = fenceCodeOf(ev);
+      if (!held.has(code)) return false;
+      held.delete(code);
+      return true;
+    },
+  };
+}
+
+/** Capture-phase guard on `target`; returns a dispose function. */
+export function installCarriedConfirmFence(target, codes) {
+  if (!target || typeof target.addEventListener !== 'function') return () => {};
+  const fence = createCarriedConfirmFence(codes);
+  const swallow = (check) => (ev) => {
+    if (!check(ev)) return;
+    if (typeof ev.preventDefault === 'function') ev.preventDefault();
+    if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+  };
+  const onKeyDown = swallow((ev) => fence.swallowKeydown(ev));
+  const onKeyUp = swallow((ev) => fence.swallowKeyup(ev));
+  target.addEventListener('keydown', onKeyDown, true);
+  target.addEventListener('keyup', onKeyUp, true);
+  return () => {
+    if (typeof target.removeEventListener !== 'function') return;
+    target.removeEventListener('keydown', onKeyDown, true);
+    target.removeEventListener('keyup', onKeyUp, true);
+  };
+}
+
 // A right-button press that comes up without travelling is a tap. The worker clock pulls the next
 // tick forward on a tap so leaving telekinesis aim is as quick as firing, not a 0.5 s wait.
 export const MOUSE_TAP_MAX_TRAVEL_PX = 6;

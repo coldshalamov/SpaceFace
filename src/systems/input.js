@@ -2063,6 +2063,10 @@ export const input = {
       const dockedOrDead = (state.ui && state.ui.docked) || (player && player.alive === false);
       const sectorChanged = this._edgeBufferSector !== undefined && sectorId !== this._edgeBufferSector;
       this._edgeBufferSector = sectorId;
+      // Close the outgoing flight once, including queued edges, pad and touch.
+      const docked = state.ui?.docked === true;
+      if (docked && !this._wasDocked) this.releaseHeldControls('input-context-changed');
+      this._wasDocked = docked;
       if (dockedOrDead || sectorChanged) {
         this._edgeBuffer.clear();
       } else if (!shouldNeutralizeFlightInput(state, modalInputActive())) {
