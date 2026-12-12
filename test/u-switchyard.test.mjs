@@ -32,6 +32,9 @@ import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { save } from '../src/save/saveSystem.js';
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
+import { createVisualFactory } from '../src/render/visualFactory.js';
+import { entityVisualCullRadius } from '../src/render/visualCullRadius.js';
+import { entityPresenceRadius } from '../src/world/activityClassification.js';
 
 const LONG = { timeout: 300_000 };
 const SECTOR = TETHYS_SWITCHYARD_SECTOR_ID;
@@ -415,6 +418,47 @@ test('the yard runs: freight bodies circulate on both loops with a crew on stati
     host = null;
   } finally {
     host?.dispose();
+  }
+});
+
+// CX-fh2-u-switchyard-rails: the rail entities the yard system mints must reach
+// the renderer draw-ready with their TRUE drawn envelope. Before the fix the
+// entity carried only its 13 WU collision radius, so activity classification
+// and every render cull gate (presence, live glass, residency) saw a dot at
+// the segment midpoint and never submitted the 560 WU strip.
+test('rail entities reach the renderer draw list with their true envelope', LONG, async () => {
+  const host = await bootYard(7101, { simTime: 120 });
+  try {
+    host.step(120);
+    const state = host.state;
+    const rails = state.entityList.filter((e) => e.data && e.data.payloadType === 'switchyard_rail' && e.alive !== false);
+    assert.equal(rails.length, 8, 'eight real rail entities minted by the yard system');
+    const vf = createVisualFactory();
+    for (const rail of rails) {
+      const half = rail.data.railLength / 2;
+      assert.ok(rail.data.visualRadius >= half - 0.001,
+        `${rail.data.switchyardRailId} declares presence half-length (${rail.data.visualRadius} >= ${half})`);
+      assert.ok(entityPresenceRadius(rail) >= half - 0.001,
+        `${rail.data.switchyardRailId} presence radius covers its drawn strip`);
+      const root = vf.build(rail);
+      assert.ok(root, `${rail.data.switchyardRailId} builds a visual through the real producer entity`);
+      const bounds = root.userData && root.userData.visualBounds;
+      assert.ok(bounds && Math.abs(bounds.size[0] - rail.data.railLength) < 0.01,
+        `${rail.data.switchyardRailId} visualBounds span the segment (${JSON.stringify(bounds && bounds.size)})`);
+      assert.ok(entityVisualCullRadius(rail, root) >= half - 0.01,
+        `${rail.data.switchyardRailId} cull radius covers its drawn strip`);
+      let lines = 0, ties = 0, cullableMeshes = 0;
+      root.traverse((o) => {
+        if (o.name === 'SwitchyardRailLine') lines += 1;
+        if (o.name === 'SwitchyardRailTie') ties += 1;
+        if (o.isMesh && o.frustumCulled !== false) cullableMeshes += 1;
+      });
+      assert.equal(lines, 2, 'two lit rail lines reach the draw list');
+      assert.equal(ties, 11, 'eleven gear-tick cross-ties reach the draw list');
+      assert.equal(cullableMeshes, 0, 'no rail leaf can be sphere-culled at the midpoint');
+    }
+  } finally {
+    host.dispose();
   }
 });
 

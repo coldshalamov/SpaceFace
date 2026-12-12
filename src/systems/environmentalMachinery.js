@@ -2698,6 +2698,10 @@ export const environmentalMachinery = {
             switchyardRailId: key,
             payloadType: 'switchyard_rail',
             railLength: seg.length,
+            // Presence envelope = half the drawn strip: activity classification
+            // otherwise sees a 13 WU dot at the segment midpoint and classes
+            // most of the loop unloaded even while its lines cross the screen.
+            visualRadius: seg.length / 2,
             sectorId: TETHYS_SWITCHYARD_SECTOR_ID,
           },
         });

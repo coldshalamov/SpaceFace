@@ -555,6 +555,34 @@ function stationFuelTank(wrecked) {
   };
 }
 
+/** Sector wreck landmark (fh2-u-sector-landmarks look pass): frame the landmark POI
+ *  entity the place boot minted, large and centred. The old rows used the host's
+ *  `follow: scene:` shift with the pilot posed at the landmark; that shift mixes
+ *  scene-local and world coords, so the frame held only the tiny pilot and the
+ *  landmark was cropped out entirely. This copies the switchyard pattern instead:
+ *  the still row poses the pilot AT the landmark (residency admits its meshes),
+ *  and the stage returns a `camFit` box around the live POI entity — the host
+ *  then seats the camera on its steep diagonal and fits the box to the lens. */
+function sectorLandmark(ctx, poiId) {
+  const { state } = ctx;
+  const pl = state.entities.get(state.playerId);
+  if (!pl || !pl.pos) return { events: [], holdFrames: 12 };
+  let target = null;
+  for (const e of state.entityList || []) {
+    if (!e || e.alive === false || !e.pos || !e.data) continue;
+    if (e.data.poiId === poiId) { target = e; break; }
+  }
+  const focus = target ? { x: target.pos.x, z: target.pos.z } : { x: pl.pos.x, z: pl.pos.z };
+  // Drawn span is ~2.0-2.6x the POI radius (test/u-sector-landmarks bounds), so a
+  // half-box of 2x radius frames the whole body with a little starfield around it.
+  const radius = Math.max(10, Number(target?.radius) || 42);
+  const half = radius * 2;
+  const camFit = { x0: focus.x - half, z0: focus.z - half, x1: focus.x + half, z1: focus.z + half };
+  return { events: [], holdFrames: 12, focus, focusAbsolute: true, camFit,
+    landmarkPoiId: poiId, landmarkFound: !!target,
+    landmarkPos: [Math.round(focus.x), Math.round(focus.z)], landmarkRadius: radius };
+}
+
 /** Tethys Switchyard (fh2-u-switchyard-F, look pass CX-fh2-u-switchyard-look): frame the
  *  WHOLE yard — both live rail loops as lit rectangles with their freight cars spaced
  *  along them and the crew tugs on the centreline — so the still reads as a freight
@@ -588,21 +616,10 @@ function switchyardYard(ctx, derailed = false) {
       grow(r.pos.x - dx, r.pos.z - dz); grow(r.pos.x + dx, r.pos.z + dz);
     }
     for (const c of cars) grow(c.pos.x, c.pos.z);
-    // Display rail copies on every live segment: the live rail bodies do not
-    // render in the still host (their meshes never reach the frame at yard
-    // distance), so seat the same authored strips as display bodies keyed on
-    // payloadType only — the yard system tracks rails by switchyardRailId and
-    // never adopts them. Colliding static bodies so no culling lane drops them.
-    let spawnedRails = 0;
-    if (typeof spawn === 'function') {
-      for (const r of rails) {
-        if (spawn({ type: 'payload', pos: { x: r.pos.x, z: r.pos.z }, vel: { x: 0, z: 0 }, rot: Number(r.rot) || 0,
-          radius: 13, mass: 900, hull: 9999, hullMax: 9999, collides: true,
-          physicsBody: { dynamic: false, mass: 900, radius: 13 },
-          data: { payloadType: 'switchyard_rail', railLength: Number(r.data.railLength) || 200,
-            name: 'Switchyard rail (still)' } })) spawnedRails++;
-      }
-    }
+    // No display rail copies: the live rail bodies now submit (visualRadius
+    // presence half-length in the sim spawn + visualBounds/frustumCulled=false
+    // in buildSwitchyardRail), so this frame proves the live route draws.
+    const spawnedRails = 0;
     let spawnedDerailed = 0, spawnedCrates = 0;
     let focus = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
     let pad = 35;
@@ -665,6 +682,10 @@ function switchyardYard(ctx, derailed = false) {
 }
 
 export const STAGES = Object.freeze({
+  'sector-landmark-driller': (c) => sectorLandmark(c, 'poi_driller'),
+  'sector-landmark-freighter': (c) => sectorLandmark(c, 'poi_freighter'),
+  'sector-landmark-cut-runner': (c) => sectorLandmark(c, 'poi_nyx_wreck'),
+  'sector-landmark-ice-hull': (c) => sectorLandmark(c, 'poi_nereid_wreck'),
   'tethys-switchyard': (c) => switchyardYard(c, false),
   'tethys-switchyard-derailed': (c) => switchyardYard(c, true),
   'station-fuel-tank': stationFuelTank(false),

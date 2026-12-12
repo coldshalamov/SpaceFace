@@ -8445,6 +8445,9 @@ function buildSwitchyardRail(e) {
     const line = new THREE.Mesh(
       getGeometry(`swrail:line:${Math.round(len)}`, () => new THREE.BoxGeometry(len, 2.2, 3.6)), lineMat);
     line.name = 'SwitchyardRailLine';
+    // Long thin world-scale boxes: never let a per-mesh sphere test at the
+    // segment midpoint hide a line whose ends are on screen.
+    line.frustumCulled = false;
     line.position.set(0, -0.2, sz * 9);
     g.add(line);
   }
@@ -8453,9 +8456,14 @@ function buildSwitchyardRail(e) {
     const tie = new THREE.Mesh(
       getGeometry('swrail:tie-w', () => new THREE.BoxGeometry(7, 1.2, 26)), tieMat);
     tie.name = 'SwitchyardRailTie';
+    tie.frustumCulled = false;
     tie.position.set(-len * 0.46 + i * len * 0.092, -0.6, 0);
     g.add(tie);
   }
+  // The drawn envelope IS the segment: without this stamp every cull gate
+  // (entityVisualCullRadius, live-glass, residency) sees only the entity's
+  // 13 WU collision radius at the midpoint and the strip never submits.
+  g.userData.visualBounds = { center: [0, 0, 0], size: [len, 2.2, 26] };
   g.userData.kind = 'payload';
   g.userData.interactionKind = 'payload';
   g.userData.pickupKind = PICKUP_KIND.CARGO;
