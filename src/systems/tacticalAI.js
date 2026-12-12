@@ -506,6 +506,7 @@ export function createTacticalAISystem({
   let quietLatch = null;
   let counterplayBindingVersion = -1;
   const cast = new FighterCast();
+  const flights = { squads: formationIndex(false), cohorts: formationIndex(true) };
   function transferFighter(entity) {
     if (pack) pack.release(entity, ctxRef.state);
     invalidateEntity(entity.id);
@@ -731,6 +732,7 @@ export function createTacticalAISystem({
     quietLatch = null;
     counterplayBindingVersion = -1;
     cast.reset();
+    resetFlights(flights);
     if (pack) pack.reset();
     packCtx.doctrines = null;
     resetFirstSessionAttackerOwnership(ctxRef && ctxRef.state);
@@ -981,6 +983,7 @@ export function createTacticalAISystem({
       if (productionPortDefaults) {
         if (!anyNonPlayerNeedsAiThink(state, shipLikeList)) {
           pack?.releaseAll(state);
+          if (!quietLatch) resetFlights(flights);
           bodyLaunchRt.clear();
           quietLatch = {
             armed: true,
@@ -1021,9 +1024,9 @@ export function createTacticalAISystem({
       bindHullResolver(liveStack);
       const tick = Number.isInteger(state && state.tick) ? state.tick : liveStack.lastTick + 1;
       const dt = Number.isFinite(_dt) && _dt > 0 ? _dt : 1 / 60;
-      assignAutoSquadRecipes(state, stackShips, liveStack.seed);
-      stepSquadFrames(liveStack, state, tick, dt, stackShips);
-      stepFodderCohorts(liveStack, state, tick, dt, stackShips);
+      assignAutoSquadRecipes(state, stackShips, liveStack.seed, flights);
+      stepSquadFrames(liveStack, state, tick, dt, flights.squads.groups);
+      stepFodderCohorts(liveStack, state, tick, dt, flights.cohorts.groups);
       if (phOn) { ph.record('tacticalAI.squads', nowNs() - phT); phT = nowNs(); }
       // The stack runs every fixed tick and each hull's full think lands on its own stagger
       // slot, so the ~10 ms all-hulls think spreads across the interval. A one-tick interval
@@ -1123,9 +1126,9 @@ export function createTacticalAISystem({
         }
         if (entity && fieldsSys && !capitalBossOrder(state, entity.id)?.suppressStockFire && nemesisFireAllowed(entity, state)) applyNpcFieldDeploy(entity, state, fieldsSys);
       }
-      driveChoreographyMembers(liveStack, state, tick, result.decisions || [], stackShips, dueMembers);
-      driveCohortMembers(liveStack, state, tick, stackShips);
-      applySquadTokenFireGate(liveStack, state, stackShips);
+      driveChoreographyMembers(liveStack, state, tick, result.decisions, flights.squads.members, dueMembers);
+      driveCohortMembers(liveStack, state, tick, flights.cohorts.members);
+      applySquadTokenFireGate(liveStack, flights.squads.members);
       // Runs after the mind veto and the Nemesis denial gate: those vetoes still close fire, and a
       // score-owned capital/wing must not double-fire its authored attacks through stock intent.
       applyCapitalBossFireGate(state, shipLikeList, clearAIFiringIntent);
@@ -1447,11 +1450,11 @@ function defaultTraceConfig() {
     : { enabled: false };
 }
 
-function stepSquadFrames(liveStack, state, tick, dt, shipLikeList = indexedShipLikeScan(state)) {
+function stepSquadFrames(liveStack, state, tick, dt, squads) {
   const director = liveStack && liveStack.maneuver && liveStack.maneuver.squadFrames;
   if (!director || typeof director.stepAll !== 'function') return;
-  const squads = gatherRecipeSquads(state, shipLikeList);
-  if (!squads.length) return;
+  // An empty final turn retires the last frame and its steering links.
+  if (!squads.length && !director.activeSquadCount()) return;
   const entities = state && state.entities;
   director.stepAll(tick, dt, squads, (id) => (
     entities && typeof entities.get === 'function' ? entities.get(id) : null
@@ -1519,11 +1522,10 @@ export function stampManeuverIdentities(state, shipLikeList = indexedShipLikeSca
   return stamped;
 }
 
-function stepFodderCohorts(liveStack, state, tick, dt, shipLikeList = indexedShipLikeScan(state)) {
+function stepFodderCohorts(liveStack, state, tick, dt, groups) {
   const director = liveStack && liveStack.fodderCohorts;
   if (!director || typeof director.stepAll !== 'function') return;
-  const groups = gatherCohorts(state, shipLikeList);
-  if (!groups.length) return;
+  if (!groups.length && !director.activeCohortCount()) return;
   const entities = state && state.entities;
   director.stepAll(
     tick,
@@ -1534,11 +1536,35 @@ function stepFodderCohorts(liveStack, state, tick, dt, shipLikeList = indexedShi
   );
 }
 
-const EMPTY_GROUPS = Object.freeze([]);
-const cohortGatherById = new Map();
-const cohortGatherOut = [];
-const squadGatherById = new Map();
-const squadGatherOut = [];
+// Group order follows first admission. The steering view keeps the original interleaved
+// ship order, so two flights sharing a lane still issue their requests in the same order.
+function formationIndex(cohort) {
+  return { cohort, byId: new Map(), groups: [], members: [] };
+}
+
+function resetFlights({ squads, cohorts }) {
+  squads.byId.clear();
+  cohorts.byId.clear();
+  squads.members.length = cohorts.members.length = 0;
+  squads.groups.length = cohorts.groups.length = 0;
+}
+
+function addFormationMember(index, state, entity) {
+  const recipeId = index.cohort ? cohortRecipeFromEntity(entity) : recipeIdFromEntity(entity);
+  if (!recipeId) return;
+  const ai = entity.data.ai;
+  const id = String(index.cohort ? ai.squadId || ai.cohortId || recipeId
+    : ai.squadFrameId || ai.squadId || ai.wingId || recipeId);
+  let group = index.byId.get(id);
+  if (!group) {
+    group = { id, recipeId, members: [], targetId: ai.forcePlayerTarget ? state.playerId ?? null : null };
+    index.byId.set(id, group);
+    index.groups.push(group);
+  }
+  group.members.push(entity);
+  index.members.push(entity);
+  group.targetId ??= entity.data.combat?.targetId ?? null;
+}
 
 // ── Auto squad choreography (§21A) ───────────────────────────────────────────
 // A weapons-free, engaged squad — one encounter squadId, wingId, or reinforcement
@@ -1654,12 +1680,13 @@ function autoSocketsFor(members) {
 const autoSquadGroupsScratch = new Map();
 const autoSquadAssignedScratch = new Set();
 
-export function assignAutoSquadRecipes(state, shipLikeList = indexedShipLikeScan(state), seed = 1) {
+export function assignAutoSquadRecipes(state, shipLikeList = indexedShipLikeScan(state), seed = 1, flights = null) {
   const list = shipLikeList;
   const byKey = autoSquadGroupsScratch;
   const assigned = autoSquadAssignedScratch;
   byKey.clear();
   assigned.clear();
+  if (flights) resetFlights(flights);
   if (!list || !list.length) return 0;
   for (let i = 0; i < list.length; i++) {
     const entity = list[i];
@@ -1686,11 +1713,12 @@ export function assignAutoSquadRecipes(state, shipLikeList = indexedShipLikeScan
     // Large spawns split into flights so each frame stays a readable formation instead
     // of eight hulls fighting over four sockets.
     for (let start = 0; start < members.length; start += AUTO_SQUAD_FLIGHT_SIZE) {
-      const flight = members.slice(start, start + AUTO_SQUAD_FLIGHT_SIZE);
-      if (flight.length < AUTO_SQUAD_MIN_SIZE) continue;
+      const end = Math.min(start + AUTO_SQUAD_FLIGHT_SIZE, members.length);
+      if (end - start < AUTO_SQUAD_MIN_SIZE) continue;
       const flightId = `${key}#${Math.floor(start / AUTO_SQUAD_FLIGHT_SIZE)}`;
       let sockets;
-      for (const entity of flight) {
+      for (let i = start; i < end; i++) {
+        const entity = members[i];
         assigned.add(entity);
         const ai = entity.data.ai;
         // A live recipe re-stamps nothing; a recipe change (squad attrition shifting the
@@ -1700,7 +1728,7 @@ export function assignAutoSquadRecipes(state, shipLikeList = indexedShipLikeScan
         ai.autoSquadRecipe = true;
         ai.squadFrameId = flightId;
         if (!ai.squadSocket) {
-          sockets ||= autoSocketsFor(flight);
+          sockets ||= autoSocketsFor(members.slice(start, end));
           const socket = sockets.get(entity.id);
           if (socket) {
             ai.squadSocket = socket;
@@ -1716,73 +1744,46 @@ export function assignAutoSquadRecipes(state, shipLikeList = indexedShipLikeScan
   for (let i = 0; i < list.length; i++) {
     const entity = list[i];
     const ai = entity && entity.data && entity.data.ai;
-    if (!ai || ai.autoSquadRecipe !== true || assigned.has(entity)) continue;
-    delete ai.squadRecipe;
-    delete ai.autoSquadRecipe;
-    delete ai.squadFrameId;
-    if (ai.autoSquadSocket === true) {
-      delete ai.squadSocket;
-      delete ai.autoSquadSocket;
+    if (!ai) continue;
+    if (ai.autoSquadRecipe === true && !assigned.has(entity)) {
+      delete ai.squadRecipe;
+      delete ai.autoSquadRecipe;
+      delete ai.squadFrameId;
+      if (ai.autoSquadSocket === true) {
+        delete ai.squadSocket;
+        delete ai.autoSquadSocket;
+      }
+    }
+    if (flights) {
+      if (ai.squadRecipe || ai.choreographyRecipe) addFormationMember(flights.squads, state, entity);
+      if (ai.cohortRecipe || ai.fodderRecipe) addFormationMember(flights.cohorts, state, entity);
     }
   }
   return stamped;
 }
 
-export function gatherCohorts(state, shipLikeList = indexedShipLikeScan(state)) {
-  const list = shipLikeList;
-  if (!list || !list.length) return EMPTY_GROUPS;
-  const byId = cohortGatherById;
-  byId.clear();
-  for (let i = 0; i < list.length; i++) {
-    const entity = list[i];
-    const recipeId = cohortRecipeFromEntity(entity);
-    if (!recipeId) continue;
-    const ai = entity.data && entity.data.ai;
-    const cohortId = String(ai.squadId || ai.cohortId || recipeId);
-    let group = byId.get(cohortId);
-    if (!group) {
-      group = {
-        id: cohortId,
-        recipeId,
-        members: [],
-        targetId: ai.forcePlayerTarget && state.playerId != null ? state.playerId : null,
-      };
-      byId.set(cohortId, group);
-    }
-    group.members.push(entity);
-    if (group.targetId == null) {
-      const combat = entity.data && entity.data.combat;
-      if (combat && combat.targetId != null) group.targetId = combat.targetId;
-    }
-  }
-  if (byId.size === 0) return EMPTY_GROUPS;
-  cohortGatherOut.length = 0;
-  for (const group of byId.values()) cohortGatherOut.push(group);
-  return cohortGatherOut;
+function gatherFormations(state, ships, cohort) {
+  const index = formationIndex(cohort);
+  for (const entity of ships || []) addFormationMember(index, state, entity);
+  return index.groups;
 }
 
-function driveCohortMembers(liveStack, state, tick, shipLikeList = indexedShipLikeScan(state)) {
-  const director = liveStack && liveStack.fodderCohorts;
-  if (!director || director.activeCohortCount() === 0) return;
-  const maneuverPort = liveStack.ports && liveStack.ports.maneuver;
-  const list = shipLikeList;
-  if (!list || !list.length) return;
-  // Cohort stepAll has already published immutable-for-this-tick plans. Reuse the read-only
-  // inspection snapshot for every member, while each member keeps its original maneuver lookup
-  // and submission on every fixed tick.
-  const inspectionByCohortId = cohortInspectionCache(liveStack, tick);
-  for (let i = 0; i < list.length; i++) {
-    const entity = list[i];
-    if (!entity || entity.alive === false) continue;
-    if (!cohortRecipeFromEntity(entity)) continue;
-    const choreographyPlan = director.planFor(entity.id);
-    const cohortId = choreographyPlan && choreographyPlan.squadId;
-    let inspection = null;
-    if (cohortId != null) {
-      if (!inspectionByCohortId.has(cohortId)) inspectionByCohortId.set(cohortId, director.inspect(cohortId));
-      inspection = inspectionByCohortId.get(cohortId);
-    }
-    stampFodder(entity, choreographyPlan, inspection);
+export function gatherCohorts(state, shipLikeList = indexedShipLikeScan(state)) {
+  return gatherFormations(state, shipLikeList, true);
+}
+
+export function gatherRecipeSquads(state, shipLikeList = indexedShipLikeScan(state)) {
+  return gatherFormations(state, shipLikeList, false);
+}
+
+function driveCohortMembers(liveStack, state, tick, members) {
+  const director = liveStack.fodderCohorts;
+  if (!director || !members.length) return;
+  const maneuverPort = liveStack.ports.maneuver;
+  for (const entity of members) {
+    if (entity.alive === false) continue;
+    const plan = director.planFor(entity.id);
+    stampFodder(entity, plan, plan && director.cohorts.get(plan.squadId));
     // Cohort plans are published fresh every tick and the desired-state chain assumes a
     // per-tick submission: a quiet-latched member reusing its last maneuver would fly its
     // old slot while the plan redirects it — a thrown body's clearance nudge, a dodge —
@@ -1795,25 +1796,12 @@ function driveCohortMembers(liveStack, state, tick, shipLikeList = indexedShipLi
   }
 }
 
-function cohortInspectionCache(liveStack, tick) {
-  let cache = liveStack.cohortInspectionCache;
-  if (!cache) {
-    cache = { tick: null, byCohortId: new Map() };
-    liveStack.cohortInspectionCache = cache;
-  }
-  if (cache.tick !== tick) {
-    cache.tick = tick;
-    cache.byCohortId.clear();
-  }
-  return cache.byCohortId;
-}
-
-function stampFodder(entity, plan, inspection = null) {
+function stampFodder(entity, plan, cohort) {
   if (!entity || !entity.data) return;
   const ai = entity.data.ai || (entity.data.ai = {});
   const stamp = ai.fodderCohort || (ai.fodderCohort = {});
   stamp.phase = plan ? plan.phase : null;
-  stamp.shape = inspection ? inspection.shape : null;
+  stamp.shape = cohort ? cohort.shape : null;
   stamp.integrity = plan ? plan.integrity : null;
   stamp.slotError = plan ? plan.slotError : null;
   stamp.shapeError = plan && Number.isFinite(plan.shapeError) ? plan.shapeError : stamp.slotError;
@@ -1825,63 +1813,21 @@ function stampFodder(entity, plan, inspection = null) {
   stamp.laneId = plan ? plan.laneId : null;
 }
 
-export function gatherRecipeSquads(state, shipLikeList = indexedShipLikeScan(state)) {
-  const list = shipLikeList;
-  if (!list || !list.length) return EMPTY_GROUPS;
-  const byId = squadGatherById;
-  byId.clear();
-  for (let i = 0; i < list.length; i++) {
-    const entity = list[i];
-    const recipeId = recipeIdFromEntity(entity);
-    if (!recipeId) continue;
-    const ai = entity.data && entity.data.ai;
-    const squadId = String(ai.squadFrameId || ai.squadId || ai.wingId || recipeId);
-    let squad = byId.get(squadId);
-    if (!squad) {
-      squad = {
-        id: squadId,
-        recipeId,
-        members: [],
-        targetId: ai.forcePlayerTarget && state.playerId != null ? state.playerId : null,
-      };
-      byId.set(squadId, squad);
-    }
-    squad.members.push(entity);
-    if (squad.targetId == null) {
-      const combat = entity.data && entity.data.combat;
-      if (combat && combat.targetId != null) squad.targetId = combat.targetId;
-    }
-  }
-  if (byId.size === 0) return EMPTY_GROUPS;
-  squadGatherOut.length = 0;
-  for (const squad of byId.values()) squadGatherOut.push(squad);
-  return squadGatherOut;
-}
-
 const choreographyPlannedScratch = new Set();
 
-function driveChoreographyMembers(liveStack, state, tick, decisions, shipLikeList = indexedShipLikeScan(state), dueMembers = null) {
-  const director = liveStack && liveStack.maneuver && liveStack.maneuver.squadFrames;
-  if (!director || director.activeSquadCount() === 0) return;
-  const planned = choreographyPlannedScratch;
-  planned.clear();
-  if (dueMembers) {
-    // Phased think: only the members that actually thought this tick count as stack-planned —
-    // everyone else gets the fresh choreography plan, the same authority split the old
-    // inter-think ticks had.
-    for (const id of dueMembers) planned.add(id);
-  } else if (Array.isArray(decisions)) {
-    for (const decision of decisions) {
-      if (decision && decision.entityId != null) planned.add(decision.entityId);
-    }
+function driveChoreographyMembers(liveStack, state, tick, decisions, members, dueMembers) {
+  const director = liveStack.maneuver.squadFrames;
+  if (!director || !members.length) return;
+  // Off-slot pilots still take a fresh formation motor command. Only pilots with a fresh
+  // stack order already have one this turn.
+  const planned = dueMembers || choreographyPlannedScratch;
+  if (!dueMembers) {
+    planned.clear();
+    for (const decision of decisions) planned.add(decision.entityId);
   }
-  const maneuverPort = liveStack.ports && liveStack.ports.maneuver;
-  const list = shipLikeList;
-  if (!list || !list.length) return;
-  for (let i = 0; i < list.length; i++) {
-    const entity = list[i];
-    if (!entity || entity.alive === false) continue;
-    if (!recipeIdFromEntity(entity)) continue;
+  const maneuverPort = liveStack.ports.maneuver;
+  for (const entity of members) {
+    if (entity.alive === false) continue;
     stampChoreography(entity, director.planFor(entity.id), director);
     if (planned.has(entity.id)) continue;
     if (entityNeedsAiThink(entity, state) === false) continue;
@@ -1960,9 +1906,7 @@ function stampChoreography(entity, plan, director) {
   if (!entity || !entity.data) return;
   const ai = entity.data.ai || (entity.data.ai = {});
   const stamp = ai.squadFrame || (ai.squadFrame = {});
-  const inspect = plan && plan.squadId && director && typeof director.inspect === 'function'
-    ? director.inspect(plan.squadId)
-    : null;
+  const frame = plan && director.frames.get(plan.squadId);
   stamp.phase = plan ? plan.phase : null;
   stamp.integrity = plan ? plan.integrity : null;
   stamp.token = plan ? plan.token : null;
@@ -1974,9 +1918,9 @@ function stampChoreography(entity, plan, director) {
   stamp.coast = !!(plan && plan.coast);
   stamp.fireAuthorized = !!(plan && plan.fireAuthorized);
   stamp.morphAborted = !!(plan && plan.morphAborted);
-  stamp.committedPeak = inspect ? inspect.committedPeak : 0;
+  stamp.committedPeak = frame ? frame.committedPeak : 0;
   stamp.rejoinTick = plan && plan.rejoinTick != null ? plan.rejoinTick : null;
-  stamp.cycle = inspect ? inspect.cycle : 0;
+  stamp.cycle = frame ? frame.cycle : 0;
 }
 
 function applyChoreographyFireWindow(liveStack, decision) {
@@ -1994,19 +1938,12 @@ function applyChoreographyFireWindow(liveStack, decision) {
     ? doctrine.fireWindow && !!plan.fireAuthorized : !!plan.fireAuthorized };
 }
 
-function applySquadTokenFireGate(liveStack, state, shipLikeList = indexedShipLikeScan(state)) {
-  const director = liveStack && liveStack.maneuver && liveStack.maneuver.squadFrames;
-  if (!director || director.activeSquadCount() === 0) return;
-  const list = shipLikeList;
-  if (!list || !list.length) return;
-  for (let i = 0; i < list.length; i++) {
-    const entity = list[i];
-    if (!recipeIdFromEntity(entity)) continue;
-    const plan = director.planFor(entity.id);
-    const intent = entity.data && entity.data.intent;
-    if (!intent) continue;
-    stampChoreography(entity, plan, director);
-    if (plan && plan.fireAuthorized === false && intent.fire) {
+function applySquadTokenFireGate(liveStack, members) {
+  const director = liveStack.maneuver.squadFrames;
+  if (!director) return;
+  for (const entity of members) {
+    const intent = entity.data?.intent;
+    if (intent?.fire && director.planFor(entity.id)?.fireAuthorized === false) {
       clearAIFiringIntent(intent, 'squad_token');
     }
   }
