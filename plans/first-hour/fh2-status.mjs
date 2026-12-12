@@ -7,6 +7,7 @@
 //   node plans/first-hour/fh2-status.mjs --open       # open jobs only, one line each (id, lane, seat, risk, wave)
 //   node plans/first-hour/fh2-status.mjs --find=rope  # search open jobs by id, title, owner path or area
 //   node plans/first-hour/fh2-status.mjs --job=carry-fitted # one brief and scoped checks, no game boot
+//   node plans/first-hour/fh2-status.mjs --parallel=4 # plan disjoint writes against the current checkout
 //   node plans/first-hour/fh2-status.mjs --json       # { landed: [...ids], open: [...ids] }
 //   node plans/first-hour/fh2-status.mjs --tier       # (re)write each job's `risk` tier by the AGENTS.md table
 //   node plans/first-hour/fh2-status.mjs --lint --open # outstanding work, retaining landed dependency ids
@@ -190,6 +191,46 @@ function briefReaderFor(jobsPath) {
   };
 }
 
+const normalPath = p => p.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '').toLowerCase();
+const overlaps = (a, b) => a === b || a.startsWith(b + '/') || b.startsWith(a + '/');
+
+// A work forecast from the same job list. Recompute after a batch, since anyone
+// can start editing between status and assignment. No locks, writes or launches.
+export function parallelBatches(open, dirty, width = 4) {
+  if (!Number.isInteger(width) || width < 1) throw new Error('Use a positive integer for --parallel');
+  const occupied = dirty.map(normalPath);
+  const remaining = new Set(open.map(j => j.id));
+  const blocked = [];
+  const pending = new Map();
+  for (const job of open) {
+    const paths = (job.files || []).map(normalPath);
+    if (!paths.length || paths.some(p => !p || /[*?]/.test(p))) {
+      blocked.push({ id: job.id, reason: 'scope', paths });
+      continue;
+    }
+    const busy = paths.filter(p => occupied.some(f => overlaps(p, f)));
+    if (busy.length) blocked.push({ id: job.id, reason: 'dirty', paths: busy });
+    else pending.set(job.id, { paths, deps: job.dependsOn || [] });
+  }
+  const batches = [];
+  while (pending.size) {
+    const batch = [], used = [];
+    for (const [id, { paths, deps }] of pending) {
+      if (deps.some(d => remaining.has(d)) || paths.some(p => used.some(f => overlaps(p, f)))) continue;
+      batch.push(id);
+      used.push(...paths);
+      if (batch.length === width) break;
+    }
+    if (!batch.length) break;
+    batches.push(batch);
+    for (const id of batch) { remaining.delete(id); pending.delete(id); }
+  }
+  for (const [id, { deps }] of pending) {
+    blocked.push({ id, reason: 'dependency', needs: deps.filter(d => remaining.has(d)) });
+  }
+  return { batches, blocked };
+}
+
 function main() {
   const argvList = process.argv.slice(2);
   const argv = new Set(argvList);
@@ -227,6 +268,23 @@ function main() {
   }
 
   const option = key => argvList.find(a => a.startsWith(key + '='))?.slice(key.length + 1).trim();
+  if (argv.has('--parallel') || option('--parallel') !== undefined) {
+    const status = execFileSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
+      { cwd: REPO, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\0');
+    const dirty = [];
+    for (let i = 0; i < status.length && status[i]; i++) {
+      dirty.push(status[i].slice(3));
+      if (/[RC]/.test(status[i].slice(0, 2))) dirty.push(status[++i]);
+    }
+    const plan = parallelBatches(open, dirty, Number(option('--parallel') ?? 4));
+    if (argv.has('--json')) console.log(JSON.stringify(plan, null, 2));
+    else {
+      console.log(open.length, 'open /', plan.batches.length, 'batches /', plan.blocked.length, 'need integration or scoping');
+      plan.batches.forEach((jobs, i) => console.log(i + 1, jobs.join(' ')));
+      for (const j of plan.blocked) console.log(j.reason, j.id, (j.paths || j.needs).join(' '));
+    }
+    return;
+  }
   const query = option('--find');
   const id = option('--job');
   if (id !== undefined) {

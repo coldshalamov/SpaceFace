@@ -5,7 +5,23 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isLanded, landedTagsFromSubjects, lintJobs, parseBriefFiles } from '../plans/first-hour/fh2-status.mjs';
+import { isLanded, landedTagsFromSubjects, lintJobs, parallelBatches, parseBriefFiles } from '../plans/first-hour/fh2-status.mjs';
+
+test('parallel work respects predecessors, Windows path aliases, directory ownership and dirty dependencies', () => {
+  const job = (id, files, dependsOn = []) => ({ id, files, dependsOn });
+  const open = [
+    job('actor', ['src/actor']), job('same', ['src\\Actor\\model.js']), job('other', ['src/actors.js']),
+    job('child', ['src/a.js'], ['actor']), job('busy', ['src/b.js']), job('blocked', ['src/c.js'], ['busy']),
+    job('manual', []), job('group', ['src/*.js']),
+  ];
+  const { batches, blocked } = parallelBatches(open, ['src/B.js'], 2);
+  assert.deepEqual(batches, [['actor', 'other'], ['same', 'child']]);
+  assert.deepEqual(blocked.map(j => [j.id, j.reason]), [
+    ['busy', 'dirty'], ['manual', 'scope'], ['group', 'scope'], ['blocked', 'dependency'],
+  ]);
+  assert.equal(parallelBatches(open.slice(0, 4), [], 1).batches.length, 4);
+  assert.throws(() => parallelBatches(open, [], 0), /positive integer/);
+});
 
 const briefs = {
   'briefs/clean.md': '- **Files:** src/clean.js. **Lane:** sim\n',
