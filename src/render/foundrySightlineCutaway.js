@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 // Presentation-only sightline test for the Foundry's procedural box rows.
 // Rows are hall-local [x, y, z, width, height, depth, hex, yaw].
 
@@ -25,7 +27,8 @@ export function foundryRowBlocksSightline(row, camera, focus, opts = {}) {
   const pad = Number.isFinite(opts.padWu) ? Math.max(0, opts.padWu) : ENTER_PAD_WU;
   const clearance = Number.isFinite(opts.clearanceWu) ? Math.max(0, opts.clearanceWu) : ENTER_CLEARANCE_WU;
   const [x, y, z, width, height, depth, , yaw = 0] = row;
-  if (![x, y, z, width, height, depth].every(Number.isFinite) || width <= 0 || height <= 0 || depth <= 0) return false;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)
+    || !Number.isFinite(width) || !Number.isFinite(height) || !Number.isFinite(depth) || width <= 0 || height <= 0 || depth <= 0) return false;
 
   const cos = Math.cos(yaw);
   const sin = Math.sin(yaw);
@@ -71,4 +74,129 @@ export function foundryRowBlocksSightline(row, camera, focus, opts = {}) {
   const bottom = y - height * 0.5;
   const top = y + height * 0.5;
   return rayLow <= top && rayHigh >= bottom;
+}
+
+/**
+ * Sightline cutaway for instanced rows whose poses MOVE between frames (press rams,
+ * blast-door leaves): unlike the static machinery publisher, the presented row is
+ * re-derived from the instance matrix the producer just posed, every call. An instance
+ * crossing the camera→player corridor collapses to a thin strip at its bottom edge —
+ * the gameplay (collision) edge stays readable while the face above it stops hiding
+ * the pilot — and the presented pose is restored once the corridor clears. Only drawn
+ * instances (`mesh.count`) are tested, and only intersecting ones are cut.
+ *
+ * Call this after the producer posed the instances this frame (in the Foundry frame
+ * that is `applyStaticSectorVisibility`, which already runs after the set's frame
+ * advance). If the producer rewrites a cut instance with a newer pose, the strip check
+ * below notices, re-snapshots, and re-evaluates at the new presented pose.
+ */
+export function createMovingRowSightlineCutaway(mesh, count, opts = {}) {
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  const edgeWu = Number.isFinite(opts.edgeWu) && opts.edgeWu > 0 ? opts.edgeWu : 1;
+  const presented = new Float32Array(n * 16);
+  const hidden = new Uint8Array(n);
+  const snapshotted = new Uint8Array(n);
+  const inverse = new THREE.Matrix4();
+  const camWorld = new THREE.Vector3();
+  const camLocal = new THREE.Vector3();
+  const focusWorld = new THREE.Vector3();
+  const focusLocal = new THREE.Vector3();
+  const currentM = new THREE.Matrix4();
+  const stripM = new THREE.Matrix4();
+  const row = [0, 0, 0, 1, 1, 1, 0, 0];
+
+
+  function snapshot(i, elements) {
+    presented.set(elements, i * 16);
+    snapshotted[i] = 1;
+  }
+
+  // The bottom-edge strip for instance i's presented snapshot, in stripM.
+  function stripFor(i) {
+    const el = stripM.elements;
+    const base = i * 16;
+    for (let k = 0; k < 16; k++) el[k] = presented[base + k];
+    const yLen = Math.hypot(el[4], el[5], el[6]);
+    if (yLen > edgeWu) {
+      const f = edgeWu / yLen;
+      const ux = el[4] / yLen, uy = el[5] / yLen, uz = el[6] / yLen;
+      const back = -((yLen - edgeWu) * 0.5);
+      el[12] += ux * back; el[13] += uy * back; el[14] += uz * back;
+      el[4] *= f; el[5] *= f; el[6] *= f;
+    }
+    return el;
+  }
+
+  function isStripWritten(i, elements) {
+    const el = stripFor(i);
+    for (let k = 0; k < 16; k++) {
+      if (Math.abs(elements[k] - el[k]) > 1e-5) return false;
+    }
+    return true;
+  }
+
+  function rowFromSnapshot(i) {
+    const base = i * 16;
+    row[0] = presented[base + 12];
+    row[1] = presented[base + 13];
+    row[2] = presented[base + 14];
+    row[3] = Math.hypot(presented[base], presented[base + 1], presented[base + 2]);
+    row[4] = Math.hypot(presented[base + 4], presented[base + 5], presented[base + 6]);
+    row[5] = Math.hypot(presented[base + 8], presented[base + 9], presented[base + 10]);
+    row[7] = Math.atan2(-presented[base + 2], presented[base]);
+  }
+
+  return (camera, focus) => {
+    const useCamera = !!(camera && focus);
+    if (useCamera) {
+      if (typeof camera.getWorldPosition === 'function') camera.getWorldPosition(camWorld);
+      else camWorld.set(Number(camera.x) || 0, Number(camera.y) || 0, Number(camera.z) || 0);
+      if (focus.isVector3) focusWorld.copy(focus);
+      else if (typeof focus.getWorldPosition === 'function') focus.getWorldPosition(focusWorld);
+      else focusWorld.set(Number(focus.x) || 0, Number(focus.y) || 0, Number(focus.z) || 0);
+      inverse.copy(mesh.matrixWorld).invert();
+      camLocal.copy(camWorld).applyMatrix4(inverse);
+      focusLocal.copy(focusWorld).applyMatrix4(inverse);
+    }
+
+    const limit = Math.min(n, Number.isFinite(mesh.count) ? mesh.count : n);
+    let changed = false;
+    let hiddenCount = 0;
+    for (let i = 0; i < limit; i++) {
+      mesh.getMatrixAt(i, currentM);
+      const cur = currentM.elements;
+      const wasHidden = hidden[i] === 1;
+      let clobbered = false;
+      if (wasHidden && snapshotted[i]) {
+        // The producer posed this instance again while it was cut: take the new
+        // presented pose as the snapshot before re-evaluating.
+        if (!isStripWritten(i, cur)) {
+          snapshot(i, cur);
+          clobbered = true;
+        }
+      } else {
+        snapshot(i, cur);
+      }
+      rowFromSnapshot(i);
+      const test = wasHidden ? FOUNDRY_SIGHTLINE_ROW_TEST.exit : FOUNDRY_SIGHTLINE_ROW_TEST.enter;
+      const blocks = useCamera && foundryRowBlocksSightline(row, camLocal, focusLocal, test);
+      if (blocks) hiddenCount++;
+      if (blocks && (!wasHidden || clobbered)) {
+        stripFor(i);
+        mesh.setMatrixAt(i, stripM);
+        hidden[i] = 1;
+        changed = true;
+      } else if (!blocks && wasHidden) {
+        const el = currentM.elements;
+        for (let k = 0; k < 16; k++) el[k] = presented[i * 16 + k];
+        mesh.setMatrixAt(i, currentM);
+        hidden[i] = 0;
+
+        changed = true;
+      }
+    }
+    if (changed) mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.userData) mesh.userData.movingSightlineCutawayCount = hiddenCount;
+    return changed;
+  };
 }

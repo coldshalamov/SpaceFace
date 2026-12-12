@@ -725,18 +725,26 @@ export function cameraClearanceFloorAt(owner, camX, camZ, camY) {
     // roof, also confirm authored stamps so pending→authored on a station
     // cannot keep a stale empty floor (PIC-07 style in-place stamp without
     // map churn). Exact floats still drive the AABB walk below on cell miss.
-    if (cache.floor === -Infinity) return cache.floor;
-    let stampsFresh = true;
-    for (let i = 0; stampsFresh && i < structural.length; i++) {
-      const data = structural[i].userData;
+    // Moving geometry presented in place (a sliding gate leaf, a descending
+    // machine presented as a structural root) bumps neither stamp while the
+    // camera holds its cell, and the box epoch only moves when a walk runs —
+    // so confirm every measured box still sits at its root's presented pose
+    // before retaining. Scalar compares only; a moved root falls through to
+    // the walk, which re-measures/translates its box.
+    let fresh = true;
+    for (let i = 0; fresh && i < structural.length; i++) {
+      const mesh = structural[i];
+      const data = mesh.userData;
       const cached = data && data.cameraClearanceBox;
-      if (!cached
+      if (cached?.box && Number.isFinite(cached.posX) && mesh.position
+          && (Math.round(mesh.position.x) !== cached.posX
+            || Math.round(mesh.position.y) !== cached.posY
+            || Math.round(mesh.position.z) !== cached.posZ)) fresh = false;
+      if (cache.floor !== -Infinity && (!cached
           || cached.assetState !== (data.authoredAssetState || '')
-          || cached.compositionId !== (data.authoredCompositionId || '')) {
-        stampsFresh = false;
-      }
+          || cached.compositionId !== (data.authoredCompositionId || ''))) fresh = false;
     }
-    if (stampsFresh) return cache.floor;
+    if (fresh) return cache.floor;
   }
   const floor = cameraClearanceFloorWalk(structural, camX, camZ, camY);
   cache.camX = qCamX;

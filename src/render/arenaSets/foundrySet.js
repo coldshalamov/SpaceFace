@@ -37,7 +37,7 @@ import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { foundryGroundEventSpec } from './foundryEventLight.js';
 import { createFoundryBossLook } from './foundryBossLook.js';
 import { bossOf } from '../../systems/capitalBossRecord.js';
-import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline } from '../foundrySightlineCutaway.js';
+import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline, createMovingRowSightlineCutaway } from '../foundrySightlineCutaway.js';
 import { nocturneForScene } from '../nocturne/bridge.js';
 import { disposeSubtree } from '../disposeSubtree.js';
 import { markWideReceiver } from '../opaqueStateSort.js';
@@ -1348,6 +1348,7 @@ function* createFoundrySetSteps(scene, {
   const ramMesh = own(blocks(root, 'Foundry press rams', simpleBox, steel, ramRows, true, false));
   ramMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   ramMesh.frustumCulled = false;
+  const publishRamCutaway = createMovingRowSightlineCutaway(ramMesh, ramRows.length);
   const pressLampMaterial = own(new THREE.MeshBasicMaterial({ color: 0xffffff }));
   useLampTint(pressLampMaterial, lampTint);
   const pressLamps = own(blocks(root, 'Foundry press lamps', simpleBox, pressLampMaterial,
@@ -1541,7 +1542,8 @@ function* createFoundrySetSteps(scene, {
       const cutawayChanged = publishMachinerySightlineCutaway?.(camera, focusWorld) ?? false;
       if (wallTagRow >= 0) wallTag.visible = machinery.userData.sightlineHidden[wallTagRow] !== 1;
       const bankCutawayChanged = publishBankSightlineCutaway?.(camera, focusWorld) ?? false;
-      return paintChanged || propsChanged || cutawayChanged || bankCutawayChanged;
+      const ramChanged = publishRamCutaway(camera, focusWorld);
+      return paintChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged;
     },
     get lightDirectionField() { return lightDirectionField; },
     get lightBakeStats() { return lightBakeStats; },

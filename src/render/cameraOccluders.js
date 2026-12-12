@@ -136,13 +136,17 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
       if (!entity || entity.id === playerId) continue;
       const mesh = record.mesh;
       if (!mesh) continue;
-      // The authored pose is always on the plane; entries carry the current duck so a record
-      // captured mid-slide still evaluates against y = 0.
+      // Evaluate at the presented pose: a moving body (a descending gate leaf, a raised
+      // platform body) sits where its mesh was presented this frame, not on y = 0. Plane
+      // bodies present at y = 0, so their corridor test is unchanged. Entries carry the
+      // current duck (`baseY - dip` is written back), so the record's Y is the undipped
+      // presented height the pose pass stamped before this pass ran.
+      const centreY = Number.isFinite(record.y) ? record.y : 0;
       const radius = occluderRadius(entity);
       const hit = segmentApproach(
         camX, camY, camZ,
         fx, fy, fz,
-        record.x, 0, record.z,
+        record.x, centreY, record.z,
       );
       // Only bodies strictly between camera and player count — anything past the focus point is
       // behind the ship on screen and cannot cover it.
@@ -153,8 +157,11 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
         // Corridor: the ray must pass through the body's cylinder laterally AND below its top.
         // Once engaged the corridor widens slightly so borderline bodies do not oscillate.
         const pad = entry && entry.dip > 0 ? radius * EXIT_PAD_RADIUS_FACTOR : 0;
-        const bodyTop = radius; // collision radius ≈ visual extent above the plane
-        const blocksSightline = lateral < radius + pad && bodyTop > hit.rayY - CLEARANCE_WU;
+        const bodyTop = centreY + radius; // collision radius ≈ visual extent above the presented centre
+        const bodyBottom = centreY - radius;
+        const blocksSightline = lateral < radius + pad
+          && bodyTop > hit.rayY - CLEARANCE_WU
+          && bodyBottom < hit.rayY + CLEARANCE_WU;
         if (blocksSightline) {
           const maxDip = radius * MAX_DIP_RADIUS_FACTOR + MAX_DIP_PAD_WU;
           required = Math.min(Math.max(0, bodyTop - (hit.rayY - CLEARANCE_WU)), maxDip);
@@ -163,7 +170,7 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
       if (required > 0 || entries.has(entity.id)) {
         let entry = entries.get(entity.id);
         if (!entry) {
-          entry = { dip: 0, applied: 0, target: 0, mesh, seen: 0 };
+          entry = { dip: 0, applied: 0, target: 0, mesh, seen: 0, baseY: centreY };
           entries.set(entity.id, entry);
         } else if (entry.mesh !== mesh) {
           // Root rebuilt while ducked (LOD/hot-reload): restore the old root so it cannot
@@ -173,6 +180,7 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
           entry.dip = 0;
         }
         entry.mesh = mesh;
+        entry.baseY = centreY;
         entry.target = required;
         entry.seen = frameSeen;
       }
@@ -231,7 +239,7 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
 function applyOccluderDip(entry, dip) {
   const mesh = entry.mesh;
   if (!mesh || !mesh.position) return;
-  mesh.position.y = -dip;
+  mesh.position.y = (Number.isFinite(entry.baseY) ? entry.baseY : 0) - dip;
   // Roots frozen by the submit lanes compose on demand — the local recompose here is what lets
   // the duck reach matrixWorld (asteroid pool, authored proxies, render traversal all read it).
   mesh.updateMatrix();
@@ -241,7 +249,7 @@ function applyOccluderDip(entry, dip) {
 function restoreOccluderDip(entry) {
   const mesh = entry && entry.mesh;
   if (mesh && mesh.position && entry.applied !== 0) {
-    mesh.position.y = 0;
+    mesh.position.y = Number.isFinite(entry.baseY) ? entry.baseY : 0;
     if (typeof mesh.updateMatrix === 'function') mesh.updateMatrix();
   }
   entry.applied = 0;
