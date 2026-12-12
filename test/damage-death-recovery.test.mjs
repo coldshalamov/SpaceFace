@@ -14,6 +14,7 @@ import { protectedStationAt } from '../src/ai/engagementAuthority.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
+import { SHIPS } from '../src/data/ships.js';
 import { addCargo } from '../src/systems/cargo.js';
 import { combat, UNDOCK_INVULN_S } from '../src/systems/combat.js';
 import { economy } from '../src/systems/economy.js';
@@ -323,9 +324,10 @@ test('recoveryCostQuote prices the active hull the plan will charge', () => {
   assert.equal(kestrel.starter, true);
 
   const drifter = recoveryCostQuote('ship_drifter', insured);
-  assert.equal(drifter.uninsuredCostCr, 38000);
+  const hullShare = Math.round(SHIPS.find(ship => ship.id === 'ship_drifter').price * (1 - insured.rate));
+  assert.equal(drifter.uninsuredCostCr, hullShare);
   assert.equal(drifter.insuredCostCr, 500);
-  assert.equal(drifter.coveredCostCr, 37500);
+  assert.equal(drifter.coveredCostCr, hullShare - insured.deductibleCr);
 
   const state = makeState();
   state.player.credits = 50000;

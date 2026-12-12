@@ -1301,6 +1301,7 @@ export const missions = {
     // BP-01.1: dying while carrying contract cargo fails the leg at the player's own wreck — the
     // durable marker aftermathWrecks already minted is the recovery site (not a rumored position).
     this._unsubs.push(bus.on('player:death', (p) => this._onPlayerDeathMissions(p || {})));
+    this._unsubs.push(bus.on('player:respawn', (receipt) => this._beginWreckRecovery(receipt, playerWreckMarker(this.state))));
     // Contract clauses are observers only. Their single breach intent returns here so the canonical
     // mission failure path owns collateral, reputation, cleanup, receipts, and SP1 recovery offers.
     this._unsubs.push(bus.on('contract:clauseBroken', (p) => this._onContractClauseBroken(p)));
@@ -1423,6 +1424,10 @@ export const missions = {
     for (let i = active.length - 1; i >= 0; i--) {
       const m = active[i];
       if (m.status !== 'active') continue;
+      if (m.type === 'wreck_recovery') {
+        this._driveWreckRace(m, i);
+        continue;
+      }
       if (m.storyTag === CONTRACT_47A_B0_TAG) {
         const sample = this._contract47aSampleBody(m);
         if (sample?.pos) m.params.sampleBodyPos = { x: sample.pos.x, z: sample.pos.z };
@@ -2984,6 +2989,12 @@ export const missions = {
       sectorId: m.destSectorId || null,
       sectorName: sector && sector.name || null,
     };
+    if (m.type === 'wreck_recovery') {
+      const local = this.state.world.currentSectorId === m.destSectorId;
+      const pod = local && this._wreckPod;
+      return { ...base, label: 'Your pod', reason: m.brief, targetEntityId: pod?.id ?? null,
+        pos: local ? (pod?.pos || m.params.wreckPos) : null };
+    }
     const dropped = droppedContractPod(this.state, m);
     if (dropped) {
       const sectorId = sectorMembershipAtGlobal(dropped.pos) || this.state.world.currentSectorId;
@@ -5651,8 +5662,9 @@ export const missions = {
     if (m.cause?.reyBid) this.bus.emit('coldburnRey:playerDelivered', { missionId: m.id });
     // SP2-053: Quinn's stool regulars get the +1 cr nudge on contracts offered at her bars
     // (tiny, real — the flag read lives with the counter leg that writes it).
-    const settledRewardCr = clauseSettlement.rewardCr + coldburnDeliveryBonus(state, m)
-      + quinnStoolPayoutBonus(state, m) + rackBowlBonusCr(m);
+    const settledRewardCr = m.type === 'wreck_recovery' ? m.reward_cr
+      : clauseSettlement.rewardCr + coldburnDeliveryBonus(state, m)
+        + quinnStoolPayoutBonus(state, m) + rackBowlBonusCr(m);
     m.status = 'completed';
     noteStandingOrderCompletion(state, m);
     if (m.params?.workingBattlefield) state.story.flags.workingBattlefieldCompleted = true;

@@ -55,6 +55,8 @@ import { forEachJobInteractable, forEachLivingWorldActor } from '../world/living
 import { ensureCampaign47aState, failEncounter, initCampaignSidecar, syncObservedBeat } from '../story/campaign47a/index.js';
 import { resetRacingGhostSession } from './racingGhosts.js';
 import { steerIntentToward } from './missionShared.js';
+import { playerWreckOffer, WRECK_REEL_WU } from '../data/wreckMissions.js';
+import { occupantGenerationOf } from '../core/entity.js';
 import { localizeText } from '../localization/sourceText.js';
 
 const CONTRACT_47A_SKIM_MASS_T = 12.4;
@@ -72,6 +74,103 @@ export const CONTRACT_47A_B4_DOUBLED_TAG = 'campaign47a:b4:doubled';
 export const CONTRACT_47A_DOUBLED_WALL_S = 6 * 600; // six sim-days
 
 export const missionStoryOps = {
+  // Combat has already settled the deductible. The wreck can return part of it once.
+  _beginWreckRecovery(receipt, marker) {
+    const { state } = this;
+    if (crucibleScreenIsLive(state) || !Number.isFinite(receipt?.wreckStakeCr)) return;
+    const active = state.missions.active;
+    const previous = active.findIndex(m => m.type === 'wreck_recovery' && m.status === 'active');
+    if (previous >= 0) this._finishWreckRace(active[previous], previous, 'wreck_replaced');
+    if (!marker?.pos || !marker.sectorId || receipt.wreckStakeCr <= 0
+      || this._onboardingOwnsOpeningNav() || !this.registry.get('survivorPod')?.playerWreckPod) return;
+    const offer = playerWreckOffer(marker, receipt, state.ui?.trackedMissionId || null);
+    const mission = this._instanceFromOffer(offer);
+    mission.objectiveTarget = 1;
+    active.push(mission);
+    this._driveWreckRace(mission, active.length - 1);
+    if (mission.status === 'active') this.trackMission(mission.id);
+  },
+
+  _finishWreckRace(m, index, reason) {
+    const resume = this.state.ui?.trackedMissionId === m.id && m.params.priorMissionId;
+    if (reason) this._failMission(m, index, reason);
+    else {
+      m.objectiveProgress = 1;
+      this._completeMission(m, index);
+    }
+    if (resume) this.trackMission(resume, { silent: true });
+    const result = reason === 'salvor_claimed' ? 'Salvor beat you to the pod.'
+      : reason === 'wreck_expired' ? 'Claim expired.' : 'Pod lost.';
+    this.bus.emit('comms:popup', {
+      id: 'wreck_claim', sender: 'CLAIMS', category: 'story', ttl: 6, persist: true,
+      text: reason ? `${result} ${m.reward_cr} cr left with the wreck. No further charge.`
+        : `Pod recovered. ${m.reward_cr} cr of your berth fee returned.`,
+    });
+  },
+
+  _spawnWreckSalvor(m, player) {
+    const budget = this.helpers.spawnBudget;
+    const requester = `mission:${m.id}`;
+    if (budget && !budget.request(1, requester)) return null;
+    // Start off the pilot's beam, never between the ship and the pod.
+    const dx = this._wreckPod.pos.x - player.pos.x, dz = this._wreckPod.pos.z - player.pos.z;
+    const lateral = Math.atan2(dz, dx) + Math.PI / 2;
+    const pos = m.params.salvorPos || { x: player.pos.x + Math.cos(lateral) * 180, z: player.pos.z + Math.sin(lateral) * 180 };
+    const spec = makeEnemySpawnSpec('mule_trader', 1, pos, { startedTick: deferredEnterTick(this.state) });
+    spec.team = player.team;
+    spec.factionId = 'faction_free';
+    spec.data.ai.passive = true;
+    spec.data.scanLabel = 'FIRST DIBS · SALVOR';
+    spec.data.wreckClaim = m.id;
+    const speed = (player.maxSpeed || player.combatSpeed || spec.maxSpeed) * 0.9;
+    spec.maxSpeed = spec.combatSpeed = speed;
+    if (spec.propulsion) spec.propulsion = { ...spec.propulsion, maxSpeed: speed, combatSpeed: speed };
+    if (spec.data.derived?.propulsion) spec.data.derived.propulsion = { ...spec.data.derived.propulsion, maxSpeed: speed, combatSpeed: speed };
+    if (m.params.salvorVel) spec.vel = { ...m.params.salvorVel };
+    const ship = this.helpers.spawnEntity(spec);
+    if (!ship) { budget?.releaseSome?.(requester, 1); return null; }
+    m.targetEntityIds[0] = ship.id;
+    budget?.bindEntity?.(ship.id, requester);
+    return ship;
+  },
+
+  _driveWreckRace(m, index) {
+    const { state } = this;
+    if (state.simTime >= m.deadline_s) return this._finishWreckRace(m, index, 'wreck_expired');
+    const player = state.entities.get(state.playerId);
+    if (!player?.alive || state.world.currentSectorId !== m.destSectorId) return;
+    if (!this._wreckPod) {
+      this._wreckPod = this.registry.get('survivorPod')?.playerWreckPod();
+      if (this._wreckPod) this._refreshTrackedMissionNav(m);
+    }
+    const pod = this._wreckPod;
+    if (!pod?.alive || !pod.data?.playerWreck || state.entities.get(pod.id) !== pod) {
+      return this._finishWreckRace(m, index, 'wreck_lost');
+    }
+    // A shortened live rope counts when the body arrives, even if the pilot let go
+    // of the reel button before the spring finished pulling it in.
+    const tether = state.player?.tether;
+    if (tether?.active && tether.targetId === pod.id) {
+      const line = state.combat.attachments?.byId?.[tether.attachmentId];
+      if (line?.state === 'active' && line.defId === 'tether_standard' && line.physicsHandle != null
+        && line.ownerId === player.id && line.targetId === pod.id && line.reelRevision > 0
+        && line.ownerGeneration === occupantGenerationOf(player) && line.targetGeneration === occupantGenerationOf(pod)
+        && line.restLength <= WRECK_REEL_WU && Math.hypot(player.pos.x - pod.pos.x, player.pos.z - pod.pos.z) <= WRECK_REEL_WU) {
+        return this._finishWreckRace(m, index);
+      }
+    }
+    if (m.params.salvorGone) return;
+    const id = m.targetEntityIds[0];
+    const rival = id == null ? this._spawnWreckSalvor(m, player) : state.entities.get(id);
+    if (!rival?.alive || rival.data?.wreckClaim !== m.id) {
+      if (id != null) m.params.salvorGone = true;
+      return;
+    }
+    if (Math.hypot(rival.pos.x - pod.pos.x, rival.pos.z - pod.pos.z) <= 36) {
+      return this._finishWreckRace(m, index, 'salvor_claimed');
+    }
+    steerIntentToward(rival, pod.pos.x, pod.pos.z, 30);
+  },
   // =========================================================================================
   // WF-08 CLAIM-STAKE SALVAGE — a board salvage row is a contested wreck site.
   // Spawn: one drifting dead hauler (the contract manifest as its real salvagePool) plus a
@@ -1096,6 +1195,15 @@ export const missionStoryOps = {
 
   /** Mark mission target entities dead when the mission settles (avoid orphans). */
   _cleanupTargets(m) {
+    if (m.type === 'wreck_recovery') {
+      this._wreckPod = null;
+      const rival = this.state.entities.get(m.targetEntityIds[0]);
+      if (rival?.data?.wreckClaim === m.id) {
+        this.helpers.spawnBudget?.releaseEntity?.(rival.id);
+        rival.alive = false;
+      }
+      return;
+    }
     if (m.params?.starterEncounter === 'blind_pass') releaseBlindPass(this, m);
     if (m.params?.starterEncounter === 'glass_freight') releaseGlassRaider(m, this.state);
     if (retireSlateCore(this, m) || retireMawWorksite(this, m)) return;
@@ -3216,6 +3324,12 @@ export const missionStoryOps = {
       snapshotReckoning(this, a);
       const { targetEntityIds, _escorteeId, _escorteeSectorId, _escorteeArrived, _crewEntityIds, _swarmClockParkedAt, _swarmClockDeadline, ...rest } = a;
       const row = { ...rest, targetEntityIds: [], needsTargets: a.needsTargets };
+      if (a.type === 'wreck_recovery') {
+        const rival = this.state.entities.get(targetEntityIds[0]);
+        if (rival?.alive && rival.data?.wreckClaim === a.id) {
+          row.params = { ...a.params, salvorPos: { ...rival.pos }, salvorVel: { ...rival.vel } };
+        } else if (targetEntityIds.length) row.params = { ...a.params, salvorGone: true };
+      }
       // The attachment record owns towing. These are hints for a live mission's
       // latch/release handlers and cannot identify a body in another run.
       if (a.type === 'tow_recovery' && a.params?.latchedTargetId != null) {
@@ -3461,6 +3575,7 @@ export const missionStoryOps = {
     yield 'missions-scalars';
     // Stale-target GC: clear live entity ids; targets re-spawn when the player (re-)enters the sector.
     const heistRestoreTick = state.tick | 0;
+    this._wreckPod = null;
     const restoredActive = [];
     for (const a of data.active || []) {
       const row = {

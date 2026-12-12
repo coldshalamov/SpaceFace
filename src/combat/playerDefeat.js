@@ -11,6 +11,9 @@ import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { formatCount, formatNumber, resolveNumberLocale } from '../core/numberFormat.js';
 import { INSURANCE_DEFAULTS } from '../systems/economy.js';
+import { sellableCargoQuantity } from '../systems/cargoReservations.js';
+import { WRECK_LOSS_FRAC } from '../data/wreckMissions.js';
+import { ONE_LOAD_CARGO_TYPES } from '../data/missionsData.js';
 import { RANGE_RAIL_ROWS, rangeRungIndex, sentenceCase } from '../data/rangeRails.js';
 
 const MODULE_BY_ID = new Map(MODULES.map((entry) => [entry.id, entry]));
@@ -428,7 +431,13 @@ export function buildRecoveryPlan(state, playerEntity) {
       persistentCargoProtected += have;
       continue;
     }
-    const qty = Math.floor(have * 0.5);
+    // A recovery fee cannot confiscate a load the pilot owes to somebody else.
+    let free = sellableCargoQuantity(state, commodityId);
+    for (const m of state.missions?.active || []) {
+      if (m.status === 'active' && !m.preloadedCargo && m.params?.cmdtyId === commodityId
+        && ONE_LOAD_CARGO_TYPES.has(m.type)) free -= Math.max(1, Math.floor(Number(m.params.qty) || 1));
+    }
+    const qty = Math.floor(free * 0.5);
     if (qty > 0) cargoLosses.push({ commodityId, qty });
   }
 
@@ -470,6 +479,7 @@ export function buildRecoveryPlan(state, playerEntity) {
     stationPos: station ? liveStationPosition(state, station.id) : { x: 0, z: 0 },
     shipId,
     costCr,
+    wreckStakeCr: Math.min(costCr, Math.floor(availableCredits * WRECK_LOSS_FRAC)),
     quotedCostCr,
     hardshipCoveredCr,
     insured,

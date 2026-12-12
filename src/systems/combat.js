@@ -4,6 +4,7 @@
 // step 8, §4.4). Single source of health mutation for ships/stations/drones.
 import { KillCause, KillSurface } from '../combat/killCausality.js';
 import { removeCargo } from './cargo.js';
+import { sellableCargoQuantity } from './cargoReservations.js';
 import { hash32 } from '../core/rng.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { friendlyFireRefuses, scalarHitToDamagePacket } from '../combat/damage.js';
@@ -1230,8 +1231,10 @@ export const combat = {
 
       let cargoLostQty = 0;
       for (const loss of plan.cargoLosses || []) {
-        cargoLostQty += removeCargo(this.state, loss.commodityId, loss.qty);
+        const free = sellableCargoQuantity(this.state, loss.commodityId);
+        cargoLostQty += removeCargo(this.state, loss.commodityId, Math.min(loss.qty, free));
       }
+      const creditsBefore = this.state.player.credits;
       if (plan.costCr > 0) {
         // An uninsured recovery is a hull share, not a deductible — the session ledger
         // would otherwise file a 6,000-cr uninsured charge under 'insurance'.
@@ -1240,6 +1243,8 @@ export const combat = {
           reason: plan.insured ? 'recovery:deductible' : 'recovery:hull_share',
         });
       }
+      // Ring-fence only money actually collected, before any separate insurance payout.
+      const wreckStakeCr = Math.max(0, Math.min(plan.wreckStakeCr || 0, creditsBefore - this.state.player.credits));
       // FB-124: a live cargo policy pays its priced claim once, at the recovery berth —
       // the policy is consumed here so a second defeat on the same trip cannot re-claim it.
       if (plan.cargoPayoutCr > 0) {
@@ -1259,6 +1264,7 @@ export const combat = {
         stationName: plan.stationName,
         shipId: player.data && player.data.defId,
         costCr: plan.costCr,
+        wreckStakeCr,
         insuranceStatus: plan.insuranceStatus,
         cargoLost: cargoLostQty > 0,
         cargoLostQty,

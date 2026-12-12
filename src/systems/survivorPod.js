@@ -703,7 +703,7 @@ export const survivorPod = {
       // the sector's re-planned salvage points (stable ids) instead of wiping them and letting a
       // spent pod re-promote. Causal pods re-adopt from entity stamps inside _tickCausal.
       this._reconcilePromoted(this._state);
-      this._rematerializePlayerWreckPod();
+      this.playerWreckPod();
       // The pirate errand book is never serialized: release any pod-hunt stamp that rode an ai-bag.
       sweepStalePodHunts(this._state, ensureState(this._state));
       this._reconcileCustody(this._state, true);
@@ -901,6 +901,9 @@ export const survivorPod = {
   _onPlayerWreckDeath(payload) {
     const state = this._state;
     if (!state) return null;
+    // A new death replaces the memorial. Continue still adopts the existing body below.
+    const prior = this._livePlayerWreckPod(state);
+    if (prior) disposeEntity(state, this._bus, prior, 'player_wreck_replaced', this.helpers);
     return this._spawnPlayerWreckPod(state, payload || {});
   },
 
@@ -923,12 +926,12 @@ export const survivorPod = {
     return entity;
   },
 
-  _rematerializePlayerWreckPod() {
+  playerWreckPod() {
     const state = this._state;
     if (!state) return null;
     if (this._livePlayerWreckPod(state)) return this._readoptPlayerWreckPod(state);
     const marker = playerWreckMarker(state);
-    if (!marker || !marker.pos) return null;
+    if (!marker?.pos || marker.sectorId !== state.world?.currentSectorId) return null;
     return this._spawnPlayerWreckPod(state, {
       pos: marker.pos,
       markerId: marker.markerId,
