@@ -40,13 +40,14 @@ test('200 column-backed bodies keep the same Rapier snapshot bits through roster
       owner.step();
       hash.update(owner.world.takeSnapshot());
     }
-    assert.equal(hash.digest('hex'), 'd4a365be4a1ff9e875d97389a0499f738de75a35d88b616c85c10face0125e71');
+    // Same 18 native snapshots at 943631fb528 before fusing validation into the activity pass.
+    assert.equal(hash.digest('hex'), '39c399071da66755af354adddec60b6e684b0783337eee77e6b0eafe15ce54b5');
   } finally {
     owner.dispose();
   }
 });
 
-test('a warmed roster checks recycled rows in record order without visiting records', async () => {
+test('a warmed roster validates recycled rows once in activity order and preserves native step order', async () => {
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
   const transforms = createEntityTransforms();
   const bodies = Array.from({ length: 4 }, (_, i) => rock(transforms, i + 1, i * 30, 0));
@@ -69,6 +70,7 @@ test('a warmed roster checks recycled rows in record order without visiting reco
     bodies.push({ id: 6, type: 'projectile', alive: true });
 
     const table = owner._bodyTable;
+    table.orderDynamicRows(owner.dynamicRecords); // Warm the native projection before instrumenting record reads.
     const visited = [];
     const cachedProxyId = table.cachedProxyId;
     table.cachedProxyId = function (row, ...args) {
@@ -84,7 +86,9 @@ test('a warmed roster checks recycled rows in record order without visiting reco
     }
 
     sync();
-    assert.deepEqual(visited, [1, 3, 4, 7, 5]);
+    assert.deepEqual(visited, [5, 1, 3, 4, 7]);
+    const count = table.orderDynamicRows(owner.dynamicRecords);
+    assert.deepEqual(Array.from(table.rosterRows.subarray(0, count), row => table.ids[row]), [1, 3, 4, 7, 5]);
     assert.equal(owner._diagnostics.rosterObjectVisits, 0);
     assert.equal(owner._diagnostics.syncDynamicEntities, 5);
   } finally {

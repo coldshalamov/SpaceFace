@@ -113,9 +113,7 @@ export class PhysicsBodyTable {
     this.outPending = new Int32Array(0);
     this.outMasks = new Uint8Array(0);
     this.rosterRows = new Int32Array(0);
-    this.rosterIndex = new Int32Array(0);
     this.rosterByInput = new Int32Array(0);
-    this.rosterReady = new Int32Array(0);
     this.rosterFlags = new Uint8Array(0);
     this.rosterBody = [];
     this.rosterSpec = [];
@@ -174,8 +172,6 @@ export class PhysicsBodyTable {
     this.outPending = copy(Int32Array, this.outPending);
     this.outMasks = copy(Uint8Array, this.outMasks);
     this.rosterRows = copy(Int32Array, this.rosterRows);
-    this.rosterIndex = copy(Int32Array, this.rosterIndex, -1);
-    this.rosterReady = copy(Int32Array, this.rosterReady, -1);
     this.rosterFlags = copy(Uint8Array, this.rosterFlags);
     this.post = copy(Float32Array, this.post, 0, POST_STRIDE);
     this.staged = copy(Float64Array, this.staged, 0, POST_STRIDE);
@@ -278,8 +274,6 @@ export class PhysicsBodyTable {
     const predOffset = row * POST_STRIDE;
     this.pred.fill(0, predOffset, predOffset + POST_STRIDE);
     this.stepFlags[row] = 0;
-    this.rosterIndex[row] = -1;
-    this.rosterReady[row] = -1;
     this.rosterFlags[row] = 0;
     this.rosterBody[row] = null;
     this.rosterSpec[row] = null;
@@ -323,10 +317,7 @@ export class PhysicsBodyTable {
 
   // The ordered projection is rebuilt on row lifetime edges. A stand-in record without an
   // owned row is picked up by reconciliation and the next projection includes its new row.
-  orderDynamicRows(dynamicRecords, inputLength) {
-    if (inputLength > this.rosterByInput.length) {
-      this.rosterByInput = new Int32Array(Math.max(inputLength, this.rosterByInput.length * 2));
-    }
+  orderDynamicRows(dynamicRecords) {
     if (this._rosterDirty || this._rosterCount !== dynamicRecords.size) {
       let count = 0;
       for (const rec of dynamicRecords) {

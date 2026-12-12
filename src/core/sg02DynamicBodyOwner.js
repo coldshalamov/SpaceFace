@@ -1304,25 +1304,18 @@ export class Sg02DynamicBodyOwner {
     let requiredMissing = null;
     const table = this._bodyTable;
     const serial = this._syncSerial;
-    if (!orderedEntities) this._markSettledRosterRows(dynamicEntities, table, serial);
+    if (dynamicEntities.length > table.rosterByInput.length) {
+      const grown = new Int32Array(Math.max(dynamicEntities.length, table.rosterByInput.length * 2));
+      grown.set(table.rosterByInput);
+      table.rosterByInput = grown;
+    }
+    const byInput = table.rosterByInput;
     let rosterObjectVisits = 0;
     let liveCount = dynamicLive.size;
-    // The typed pass handles unchanged bodies in record insertion order. This scan consumes
-    // its marks and reconciles all remaining work in activity order, which also orders mints
-    // against scripted moves and CCD changes.
+    // Resolve once in activity order. A cached row is a hint only: validate it against the
+    // current record and occupant before using any columns. Native stepping keeps insertion order.
     for (let index = 0; index < dynamicEntities.length; index++) {
       const entity = dynamicEntities[index];
-      if (!orderedEntities) {
-        const row = table.rosterByInput[index];
-        if (table.rosterReady[row] === serial && table.rosterIndex[row] === index
-          && table.entities[row] === entity) {
-          if (table.stamp[row] !== serial
-            && (dynamicLive.size === 0 || !dynamicLive.has(table.ids[row]))) liveCount++;
-          table.stamp[row] = serial;
-          dynamicCount++;
-          continue;
-        }
-      }
       if (!entity || entity.alive === false) continue;
       const body = entity.physicsBody;
       const type = entity.type;
@@ -1330,6 +1323,16 @@ export class Sg02DynamicBodyOwner {
       const id = entity.id;
       const record = this.records.get(id);
       let row = -1;
+      if (!orderedEntities && record !== undefined) {
+        const hint = byInput[index];
+        if (table.records[hint] === record && table.ids[hint] === id
+          && this._rosterRowSettled(table, hint, entity, id, body, type)) {
+          if (table.stamp[hint] !== serial && (!dynamicLive.size || !dynamicLive.has(id))) liveCount++;
+          table.stamp[hint] = serial;
+          dynamicCount++;
+          continue;
+        }
+      }
       if (record !== undefined) {
         rosterObjectVisits++;
         row = record._row;
@@ -1354,7 +1357,7 @@ export class Sg02DynamicBodyOwner {
       if (row >= 0 && this._reconcileBoundRosterRow(record, row, entity, id, body, type)) {
         if (!live) liveCount++;
         table.stamp[row] = serial;
-        table.rosterIndex[row] = index;
+        byInput[index] = row;
         dynamicCount++;
         continue;
       }
@@ -1379,7 +1382,7 @@ export class Sg02DynamicBodyOwner {
         if (requireDynamicMints) (requiredMissing ??= []).push(entity);
       } else {
         const row = reconciled._row;
-        table.rosterIndex[row] = index;
+        byInput[index] = row;
         if (reconciled === record) table.stamp[row] = serial;
       }
     }
@@ -1415,37 +1418,22 @@ export class Sg02DynamicBodyOwner {
     if (requiredMissing?.some(entity => this._pendingNativeRebuilds.get(entity.id)?.entity !== entity)) return false;
   }
 
-  _markSettledRosterRows(entities, table, serial) {
-    const count = table.orderDynamicRows(this.dynamicRecords, entities.length);
-    for (let i = 0; i < count; i++) {
-      const row = table.rosterRows[i];
-      const index = table.rosterIndex[row];
-      const entity = entities[index];
-      const id = table.ids[row];
-      // The map comparison catches an out-of-band record swap. If the activity order changed,
-      // reconcile it once to learn the new input indices. The ordered row list never moves.
-      if (!entity || entity !== table.entities[row] || id !== entity.id
-        || this.records.get(id) !== table.records[row]) continue;
-      table.rosterByInput[index] = row;
-      const body = entity.physicsBody;
-      const type = entity.type;
-      if (entity.alive === false || type === 'projectile'
-        || !this._rosterBindingMatches(table, row, entity, id, body, type)) continue;
-      const spec = table.rosterSpec[row];
-      let proxyId = table.cachedProxyId(row, entity, body, spec);
-      if (proxyId === undefined && excludesImplicitRosterProxy(entity, body, type)) proxyId = null;
-      if (proxyId !== table.rosterProxyId[row]) continue;
-      const rowFlags = table.rosterFlags[row];
-      if ((body.collisionProxyManifest != null || (rowFlags & ROSTER_WORKFLEET))
-        && !table.workfleetSkippable(row, entity)) continue;
-      const flags = entity.flags;
-      if (this._reboundEntityIds.has(id) || flags?.noInterp
-        || !table.poseKnown(row) || !this._rosterPoseSettled(table, row, entity.pos)) continue;
-      const ccdEnabled = (rowFlags & ROSTER_CCD) !== 0;
-      if (spec.ccd && entity.physicsSleeping !== true
-        && this._ccdWanted(entity, type, flags, ccdEnabled, (rowFlags & ROSTER_FLOOR) !== 0) !== ccdEnabled) continue;
-      table.rosterReady[row] = serial;
-    }
+  _rosterRowSettled(table, row, entity, id, body, type) {
+    if (!this._rosterBindingMatches(table, row, entity, id, body, type)) return false;
+    const spec = table.rosterSpec[row];
+    let proxyId = table.cachedProxyId(row, entity, body, spec);
+    if (proxyId === undefined && excludesImplicitRosterProxy(entity, body, type)) proxyId = null;
+    if (proxyId !== table.rosterProxyId[row]) return false;
+    const rowFlags = table.rosterFlags[row];
+    if ((body.collisionProxyManifest != null || (rowFlags & ROSTER_WORKFLEET))
+      && !table.workfleetSkippable(row, entity)) return false;
+    const flags = entity.flags;
+    if (this._reboundEntityIds.has(id) || flags?.noInterp
+      || !table.poseKnown(row) || !this._rosterPoseSettled(table, row, entity.pos)) return false;
+    const ccdEnabled = (rowFlags & ROSTER_CCD) !== 0;
+    if (spec.ccd && entity.physicsSleeping !== true
+      && this._ccdWanted(entity, type, flags, ccdEnabled, (rowFlags & ROSTER_FLOOR) !== 0) !== ccdEnabled) return false;
+    return true;
   }
 
   _rosterBindingMatches(table, row, entity, id, body, type) {
@@ -2212,11 +2200,11 @@ export class Sg02DynamicBodyOwner {
 
   _stepFixed() {
     const table = this._bodyTable;
-    let count = table.orderDynamicRows(this.dynamicRecords, 0);
+    let count = table.orderDynamicRows(this.dynamicRecords);
     if (count !== this.dynamicRecords.size) {
       // A replacement record can arrive through native adoption before the layered sync.
       for (const rec of this.dynamicRecords) this._ensureRow(rec);
-      count = table.orderDynamicRows(this.dynamicRecords, 0);
+      count = table.orderDynamicRows(this.dynamicRecords);
     }
     const sph = getSimStepProfiler();
     const sphOn = sph.active;
