@@ -8,8 +8,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ensureActivityClassified,
-  setClassifyEarlyQuietLatchForBench,
-  setClassifyFrameQuietRetainForBench,
 } from '../src/world/activityRuntime.js';
 
 const FAR_WU = 50000;
@@ -121,11 +119,6 @@ test('a far shelved member is rediscovered through the cells query when the play
 });
 
 test('a silently-moved shelved member is recovered inside the audit cadence', () => {
-  // Under the quiet latches classify skips selectClassify entirely — the discovery walk
-  // (and audit) only runs when a pass executes, same as the walk's own reach before F1.
-  // Disarm them so the cadence itself is what gets measured.
-  setClassifyEarlyQuietLatchForBench(false);
-  setClassifyFrameQuietRetainForBench(false);
   const state = makeWorld();
   ensureActivityClassified(state);
   warm(state);

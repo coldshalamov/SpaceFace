@@ -6,10 +6,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ensureActivityClassified,
-  setClassifyFrameQuietRetainForBench,
-  setClassifyEarlyQuietLatchForBench,
-  setClassifyFlyingRockRetainForBench,
-  getClassifyFlyingRockRetainForBench,
 } from '../src/world/activityRuntime.js';
 
 function makeWorld(rockCount = 24) {
@@ -71,10 +67,6 @@ function flyStep(state) {
 }
 
 test('flying retain arms after warm flying ticks', () => {
-  setClassifyFrameQuietRetainForBench(true);
-  setClassifyEarlyQuietLatchForBench(true);
-  setClassifyFlyingRockRetainForBench(true);
-  assert.equal(getClassifyFlyingRockRetainForBench(), true);
   const state = makeWorld();
   let rt = null;
   for (let i = 0; i < 12; i++) rt = flyStep(state);
@@ -83,19 +75,8 @@ test('flying retain arms after warm flying ticks', () => {
     'cruising owner tick must not evaluate every body');
 });
 
-test('bench toggle OFF forces every-tick classify visits while flying', () => {
-  setClassifyFlyingRockRetainForBench(false);
-  const state = makeWorld();
-  for (let i = 0; i < 8; i++) {
-    const rt = flyStep(state);
-    assert.notEqual(rt.classifyMode, 'flying-frame-retain');
-    assert.ok((rt.classifyVisits | 0) > 0);
-  }
-  setClassifyFlyingRockRetainForBench(true);
-});
 
 test('flying retain wakes on rock pose jump', () => {
-  setClassifyFlyingRockRetainForBench(true);
   const state = makeWorld();
   for (let i = 0; i < 6; i++) flyStep(state);
   const rock = state.rocks[0];
@@ -124,7 +105,6 @@ test('a moving craft after the rock field falls through before checking every ro
 });
 
 test('flying retain wakes on mining pin fact', () => {
-  setClassifyFlyingRockRetainForBench(true);
   const state = makeWorld();
   for (let i = 0; i < 6; i++) flyStep(state);
   const rock = state.rocks[3];
@@ -139,7 +119,6 @@ test('flying retain wakes on mining pin fact', () => {
 });
 
 test('flying retain does not keep stale glass when player leaves the ring', () => {
-  setClassifyFlyingRockRetainForBench(true);
   const state = makeWorld();
   // Cruise far past the rock ring so rocks leave the glass.
   for (let i = 0; i < 4000; i++) flyStep(state);

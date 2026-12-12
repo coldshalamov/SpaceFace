@@ -1,7 +1,7 @@
 /**
  * B1 validity-margin retain: every non-craft body keeps its stamp while its relative pose stays
  * inside the margin of every band its last full evaluation read. Twin worlds step the same
- * seeded random walk — one with the retain on, one with every classify retain off — and the
+ * seeded random walk — one incremental, one explicitly requesting every evaluation — and the
  * stamps and every published list must match on every tick. SF_CLASSIFY_VERIFY is on for this
  * file, so each retained body is also fully re-evaluated inside the runtime.
  */
@@ -13,9 +13,7 @@ const runtimeModule = await import('../src/world/activityRuntime.js');
 const {
   ensureActivityClassified,
   getClassifyMarginRetainStats,
-  setClassifyEarlyQuietLatchForBench,
-  setClassifyFlyingRockRetainForBench,
-  setClassifyFrameQuietRetainForBench,
+  requestActivityReclassify,
 } = runtimeModule;
 
 function rng(seed) {
@@ -148,25 +146,15 @@ function snapshot(state, rt) {
   };
 }
 
-function withRetain(on, fn) {
-  setClassifyFlyingRockRetainForBench(on);
-  setClassifyFrameQuietRetainForBench(false);
-  setClassifyEarlyQuietLatchForBench(false);
-  try { return fn(); } finally {
-    setClassifyFlyingRockRetainForBench(true);
-    setClassifyFrameQuietRetainForBench(true);
-    setClassifyEarlyQuietLatchForBench(true);
-  }
-}
-
 test('margin retain matches a full evaluation on every tick of a random walk across band edges', () => {
   for (const seed of [7, 99991]) {
     const a = makeWorld(seed);
     const b = makeWorld(seed);
     const before = getClassifyMarginRetainStats();
     for (let i = 0; i < 1200; i++) {
-      const sa = withRetain(true, () => snapshot(a, ensureActivityClassified(a)));
-      const sb = withRetain(false, () => snapshot(b, ensureActivityClassified(b)));
+      const sa = snapshot(a, ensureActivityClassified(a));
+      for (const body of b.entityList) requestActivityReclassify(b, body);
+      const sb = snapshot(b, ensureActivityClassified(b));
       if (JSON.stringify(sa) !== JSON.stringify(sb)) assert.deepEqual(sa, sb, `seed ${seed} tick ${a.tick}: retained world diverged from full evaluation`);
       mutate(a);
       mutate(b);
@@ -188,23 +176,21 @@ test('a body leaves the retain when it crosses the glass edge, and rejoins it af
   player.vel.x = player.vel.z = 0;
   rock.pos.x = player.pos.x + 10;
   rock.pos.z = player.pos.z;
-  withRetain(true, () => {
-    let rt = ensureActivityClassified(state);
-    assert.equal(rock.activity.presentationTier, 'R0_GLASS');
-    const half = rt.glassHalfX;
-    // Walk the player away along +x... the rock's relative offset sweeps toward the -x glass edge.
-    player.vel.x = 120;
-    let leftGlass = -1;
-    for (let i = 0; i < 600 && leftGlass < 0; i++) {
-      mutateQuiet(state);
-      rt = ensureActivityClassified(state);
-      const dx = rock.pos.x - player.pos.x;
-      const onGlass = Math.abs(dx) <= half + rock.radius;
-      assert.equal(rock.activity.presentationTier === 'R0_GLASS', onGlass, `tick ${state.tick} dx ${dx}`);
-      if (!onGlass) leftGlass = state.tick;
-    }
-    assert.ok(leftGlass > 0, 'rock must leave the glass');
-  });
+  let rt = ensureActivityClassified(state);
+  assert.equal(rock.activity.presentationTier, 'R0_GLASS');
+  const half = rt.glassHalfX;
+  // Walk the player away along +x... the rock's relative offset sweeps toward the -x glass edge.
+  player.vel.x = 120;
+  let leftGlass = -1;
+  for (let i = 0; i < 600 && leftGlass < 0; i++) {
+    mutateQuiet(state);
+    rt = ensureActivityClassified(state);
+    const dx = rock.pos.x - player.pos.x;
+    const onGlass = Math.abs(dx) <= half + rock.radius;
+    assert.equal(rock.activity.presentationTier === 'R0_GLASS', onGlass, `tick ${state.tick} dx ${dx}`);
+    if (!onGlass) leftGlass = state.tick;
+  }
+  assert.ok(leftGlass > 0, 'rock must leave the glass');
 });
 
 function mutateQuiet(state) {
@@ -219,12 +205,10 @@ test('a local mission fact written in place drops the retain on the next tick', 
   const state = makeWorld(11);
   const wreck = state.entityList.find((e) => e.type === 'wreck');
   wreck.vel = { x: 0, z: 0 };
-  withRetain(true, () => {
-    for (let i = 0; i < 5; i++) { ensureActivityClassified(state); mutateQuiet(state); }
-    assert.ok(!wreck.activity.pins.includes('MISSION_CRITICAL'));
-    wreck.data.jobId = 'job_live';
-    ensureActivityClassified(state);
-    assert.ok(wreck.activity.pins.includes('MISSION_CRITICAL'), 'an in-place job claim must pin the wreck');
-    assert.equal(wreck.activity.simTier, 'S0_EXACT');
-  });
+  for (let i = 0; i < 5; i++) { ensureActivityClassified(state); mutateQuiet(state); }
+  assert.ok(!wreck.activity.pins.includes('MISSION_CRITICAL'));
+  wreck.data.jobId = 'job_live';
+  ensureActivityClassified(state);
+  assert.ok(wreck.activity.pins.includes('MISSION_CRITICAL'), 'an in-place job claim must pin the wreck');
+  assert.equal(wreck.activity.simTier, 'S0_EXACT');
 });

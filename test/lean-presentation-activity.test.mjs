@@ -15,10 +15,6 @@ import {
   isActivityPresentationMirror,
   registerActivityPresentationMirror,
   resetActivityRuntimeForRestore,
-  setClassifyFrameQuietRetainForBench,
-  setClassifyEarlyQuietLatchForBench,
-  setClassifyFlyingRockRetainForBench,
-  setClassifyRockVisitRetainForBench,
 } from '../src/world/activityRuntime.js';
 import { getActivityFrame, activityPresentationLean } from '../src/core/worldActivityManager.js';
 
@@ -109,21 +105,8 @@ function assertSameClasses(oracleState, leanState, oracleRt, leanRt, where) {
  * evaluation every pass. (The retains are proven equal to that; the oracle does not lean on them.)
  */
 function fullScan(state) {
-  setClassifyFrameQuietRetainForBench(false);
-  setClassifyEarlyQuietLatchForBench(false);
-  setClassifyFlyingRockRetainForBench(false);
-  setClassifyRockVisitRetainForBench(false);
-  try {
-    // The authoritative owner seeds once and then maintains by delta; reset it so this
-    // oracle stays a genuine full evaluation every pass, as the comparison requires.
-    resetActivityRuntimeForRestore(state);
-    return ensureActivityClassified(state);
-  } finally {
-    setClassifyFrameQuietRetainForBench(true);
-    setClassifyEarlyQuietLatchForBench(true);
-    setClassifyFlyingRockRetainForBench(true);
-    setClassifyRockVisitRetainForBench(true);
-  }
+  resetActivityRuntimeForRestore(state);
+  return ensureActivityClassified(state);
 }
 
 // --- Synthetic world -------------------------------------------------------------------------------

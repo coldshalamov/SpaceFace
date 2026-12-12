@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ensureActivityClassified,
-  setClassifyFrameQuietRetainForBench,
-  getClassifyFrameQuietRetainForBench,
 } from '../src/world/activityRuntime.js';
 
 function makeWorld(rockCount = 24) {
@@ -64,7 +62,6 @@ function step(state) {
 }
 
 test('frame quiet retain keeps glass/runway under the incremental owner', () => {
-  setClassifyFrameQuietRetainForBench(true);
   const state = makeWorld();
   ensureActivityClassified(state);
   step(state); // arm
@@ -79,11 +76,9 @@ test('frame quiet retain keeps glass/runway under the incremental owner', () => 
   step(state);
   assert.equal(state.activityRuntime.glassCount, glassA);
   assert.equal(state.activityRuntime.runwayCount, runwayA);
-  assert.equal(getClassifyFrameQuietRetainForBench(), true);
 });
 
 test('frame quiet retain wakes on rock pose change', () => {
-  setClassifyFrameQuietRetainForBench(true);
   const state = makeWorld();
   ensureActivityClassified(state);
   step(state);
@@ -99,7 +94,6 @@ test('frame quiet retain wakes on rock pose change', () => {
 });
 
 test('frame quiet retain wakes on player speed', () => {
-  setClassifyFrameQuietRetainForBench(true);
   const state = makeWorld();
   ensureActivityClassified(state);
   step(state);
@@ -111,7 +105,6 @@ test('frame quiet retain wakes on player speed', () => {
 });
 
 test('frame quiet retain wakes on mining pinFacts', () => {
-  setClassifyFrameQuietRetainForBench(true);
   const state = makeWorld();
   ensureActivityClassified(state);
   step(state);
@@ -121,16 +114,4 @@ test('frame quiet retain wakes on mining pinFacts', () => {
   state.player.miningTargetId = state.rocks[0].id;
   const rt = step(state);
   assert.notEqual(rt.classifyMode, 'frame-retain');
-});
-
-test('bench toggle off restores per-entity #127 path', () => {
-  setClassifyFrameQuietRetainForBench(false);
-  const state = makeWorld();
-  ensureActivityClassified(state);
-  step(state);
-  step(state);
-  step(state);
-  const rt = step(state);
-  assert.equal(rt.classifyMode, 'incremental');
-  setClassifyFrameQuietRetainForBench(true);
 });

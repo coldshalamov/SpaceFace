@@ -23,10 +23,8 @@ import {
   classifyActivity,
   entityPresenceRadius,
   physicsReachWu,
-  resolveSimTier,
   PIN_REASON,
 } from './activityClassification.js';
-import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
 import { hasNearWorkSlot, shouldOwnerThink } from '../core/activityScheduler.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 import { ballisticDrift, consumeScheduledWorldWake } from './worldCatchup.js';
@@ -235,28 +233,16 @@ function ensureRuntime(state) {
       // One record owns the stable pins and last published signature for each live id.
       activityRecordsById: new Map(),
       currentEntityIds: new Set(),
-      frame: null,
       seenEntityIds: new Set(),
       classifyVisits: 0,
       classifyMode: 'full',
-      radiusScratch: [],
-      classifyEmptyFallback: [],
-      unstampedScratch: [],
-      classifyOutScratch: [],
-      classifySeenScratch: new Set(),
       requestedReclassifyIds: new Set(),
       forcePartitionIds: new Set(),
       // Incremental activity owner (fh2-perf-classify): seeded by one full pass, then
       // maintained by spawn/retire/type/pin/wake/cell events instead of a per-tick rebuild.
       owner: null,
       lastLiveCount: 0,
-      // Prune-sweep bookkeeping (D130): the activity-record prune walks every historical id on
-      // every classify. Nothing can have become prunable unless sanctioned membership moved —
-      // spawn/remove both bump the entity index version — so a steady membership skips the
-      // sweep outright. `pruneSweeps` counts actual sweeps for the focused fixture.
       pruneSweeps: 0,
-      _lastPruneMembership: undefined,
-      _lastPruneLiveCount: -1,
       pinResolveScratch: [],
     };
     RUNTIMES.set(state, runtime);
@@ -337,7 +323,7 @@ function captureDematerialized(state, entity, simTime, abstractTier) {
   return captured;
 }
 
-function catchUpEntity(entity, rec, simTime, runtime) {
+function catchUpEntity(entity, rec, simTime) {
   if (!entity || !entity.pos) return;
   if (entity.type === 'projectile' || entity.type === 'fx') return;
   if (entity.alive === false) return;
@@ -346,13 +332,6 @@ function catchUpEntity(entity, rec, simTime, runtime) {
   const next = ballisticDrift(entity.pos, entity.vel, entity.rot, entity.angVel, dt);
   entity.pos.x = next.pos.x;
   entity.pos.z = next.pos.z;
-  // This in-place pos write bumps no index version — the shelved-discovery cell map would
-  // keep the member in its stale cell until the audit pass. Mark partition-0 members so each
-  // classify pass envelope-tests them directly until the next map rebuild folds them back in.
-  if (runtime && entity._physicsPartition !== 1 && entity._physicsPartition !== 2) {
-    const moved = runtime.shelvedDiscoveryMoved || (runtime.shelvedDiscoveryMoved = new Set());
-    moved.add(entity);
-  }
   if (!entity.vel || typeof entity.vel !== 'object') entity.vel = { x: next.vel.x, z: next.vel.z };
   else {
     entity.vel.x = next.vel.x;
@@ -486,7 +465,7 @@ function applyStamp(entity, classified, simTime, runtime, canWriteWorld) {
     }
   } else if (nowExact) {
     if (canWriteWorld && !wasExact && rec.lastExactT >= 0 && simTime > rec.lastExactT + 1e-4) {
-      catchUpEntity(entity, rec, simTime, runtime);
+      catchUpEntity(entity, rec, simTime);
     }
     rec.lastExactT = simTime;
     rec.graceUntilT = -1;
@@ -867,13 +846,7 @@ export function skipUnstampedRescan(membershipVersion, lastMembershipVersion) {
     && membershipVersion === lastMembershipVersion;
 }
 
-/**
- * Ask the next classify pass to re-stamp an entity that may sit outside the incremental visit
- * set (for example a far ambient patrol that a law dispatch just enlisted). Without the request
- * the actor keeps its shelved tier until the player-side discovery walk reaches it — physics-
- * unmaterialized hulls are invisible to the spatial-hash radius query and only the walk's
- * discovery disc can pick them up on its own.
- */
+// Wake an offscreen actor on the next pass, including an immediate physics handoff when requested.
 export function requestActivityReclassify(state, entity, options = null) {
   const runtime = state && RUNTIMES.get(state);
   if (!runtime || !entity || entity.id == null) return;
@@ -887,8 +860,6 @@ export function requestActivityReclassify(state, entity, options = null) {
   if (options?.physicsPublication === true) {
     (runtime.forcePartitionIds || (runtime.forcePartitionIds = new Set())).add(entity.id);
     runtime._staticMembershipDirty = true;
-    clearEarlyQuietClassifyLatch(runtime);
-    if (runtime._rockVisitRetain) { runtime._rockVisitRetain.primed = false; runtime._rockVisitRetain.framePrimed = false; }
   }
 }
 
@@ -971,284 +942,21 @@ export function releaseActivityPhysicsInterest(state, owner, lease) {
   return true;
 }
 
-// W125 hitches F1 — the discovery authority's shelved-member index. The hash query only
-// sees last pass's physics lanes; partition-0 in-list members (abstract/dormant tiers and
-// unstamped gap entities) were rediscoverable only through the O(list) branch walk. They
-// are position-stable between stamp transitions — the republish is the sole catch-up/mover
-// seam for them — so a coarse cell map over partition-0 members answers the disc query in
-// O(cells + candidates). The walk remains the cold build and a periodic audit:
-// CLASSIFY_DISCOVERY_AUDIT_EVERY bounds how long a silent pos write on a shelved member
-// can stall rediscovery, and membership/partition movement forces an immediate rebuild.
-const CLASSIFY_DISCOVERY_CELL_WU = 2048;
-const CLASSIFY_DISCOVERY_AUDIT_EVERY = 8;
 let unstampedScanProfile = null;
 
 export function setUnstampedClassifyScanProfile(counters) {
   unstampedScanProfile = counters;
 }
 
-function selectClassifyEntities(state, runtime, list, origin, reach, discoverWu) {
-  if (!runtime.ready || runtime.seenEntityIds.size === 0) {
-    return { mode: 'full', entities: list };
-  }
-  if (!(state && state.runtime && state.runtime.profileId === 'production')) {
-    return { mode: 'full', entities: list };
-  }
-  const unstamped = runtime.unstampedScratch || (runtime.unstampedScratch = []);
-  unstamped.length = 0;
-  if (!skipUnstampedRescan(entityIndexClassifiableVersion(state), runtime.classifiedClassifiableMembership)) {
-    const scanProfile = unstampedScanProfile;
-    const scanStart = scanProfile ? nowNs() : 0;
-    for (let i = 0; i < list.length; i++) {
-      const entity = list[i];
-      // Entity ids are recycled through state.freeIds, so a live entity can carry an id that
-      // seenEntityIds still holds from its previous holder — the end-of-pass cleanup retains it
-      // because entities.get(id) answers live. "Unstamped" therefore has to mean the object has
-      // no stamp, not merely that its id is new; otherwise the recycled actor is never visited,
-      // never enters the owner views or physics dynamics, and drifts inert (D38 wave wasps).
-      if (entity && entity.alive !== false
-        && (!runtime.seenEntityIds.has(entity.id) || entity.activity == null)) {
-        unstamped.push(entity);
-      }
-    }
-    if (scanProfile) {
-      const elapsed = nowNs() - scanStart;
-      scanProfile.scans++;
-      scanProfile.visits += list.length;
-      scanProfile.candidates += unstamped.length;
-      if (unstamped.length > 48) scanProfile.fullFallbacks++;
-      getSimStepProfiler().record('activity.unstampedMembershipScan', elapsed);
-    }
-    if (unstamped.length > 48) return { mode: 'full', entities: list };
-  }
-
-  const out = runtime.classifyOutScratch || (runtime.classifyOutScratch = []);
-  out.length = 0;
-  const seen = runtime.classifySeenScratch || (runtime.classifySeenScratch = new Set());
-  seen.clear();
-  const add = (entity) => {
-    if (!entity || entity.alive === false || seen.has(entity.id)) return;
-    seen.add(entity.id);
-    out.push(entity);
-  };
-  for (let i = 0; i < unstamped.length; i++) add(unstamped[i]);
-  // Owner systems can promote a shelved actor mid-tick (a law dispatch enlisting a far ambient
-  // patrol is the live case): the incremental visit set would never reach it again, so the
-  // request queue forces one re-stamp on the next classify pass.
-  if (runtime.requestedReclassifyIds.size) {
-    // The validity-margin retain must not republish a body an owner asked to re-stamp.
-    const requestedPass = runtime._reclassifyPassIds || (runtime._reclassifyPassIds = new Set());
-    for (const id of runtime.requestedReclassifyIds) {
-      requestedPass.add(id);
-      add(state.entities && state.entities.get(id));
-    }
-    runtime.requestedReclassifyIds.clear();
-  }
-  for (let i = 0; i < runtime.exactIds.length; i++) {
-    add(state.entities && state.entities.get(runtime.exactIds[i]));
-  }
-  for (let i = 0; i < runtime.nearIds.length; i++) {
-    add(state.entities && state.entities.get(runtime.nearIds[i]));
-  }
-  for (const id of runtime.pinFacts._gyreThreatScratch || []) add(state.entities?.get(id));
-  add(runtime.tallyClearanceBody);
+// Only projectile membership changed. The live lane is sufficient to find new holders.
+function changedProjectiles(state, list) {
   const projectileIndex = state.entityIndex;
   const projectiles = projectileIndex && projectileIndex.__spacefaceEntityIndexV1
     && projectileIndex.ready === true && Array.isArray(projectileIndex.projectiles)
     ? projectileIndex.projectiles
     : list;
-  for (let i = 0; i < projectiles.length; i++) {
-    const entity = projectiles[i];
-    if (entity && entity.alive !== false && entity.type === 'projectile') add(entity);
-  }
-  const scratch = runtime.radiusScratch;
-  scratch.length = 0;
-  const radius = Math.max(0, reach) + NEAR_EXIT_PAD_WU;
-  // The classify disc is the same player-centred rect every pass, and the result is consumed as
-  // a broad near-superset (never an exact circle). The coherent cache replays last pass's
-  // candidates whenever the rect stays in the same cells and membership is unchanged; any
-  // spawn/despawn/cell-crossing bumps the version and forces a fresh query, so correctness
-  // is identical to an unconditional radius query.
-  const classifyHash = state && state.spatialHash;
-  if (origin && typeof classifyHash?.queryRadiusCoherent === 'function'
-      && hasActiveSpatialHash(classifyHash)) {
-    classifyHash.queryRadiusCoherent('activity:classify', origin.x, origin.z, radius, scratch);
-  } else {
-    queryNearbyEntities(state, origin, radius, scratch, runtime.classifyEmptyFallback);
-  }
-  for (let i = 0; i < scratch.length; i++) add(scratch[i]);
-  // The spatial hash is rebuilt each tick from the PREVIOUS pass's physics set
-  // (physics._rebuildSpatialHash -> spatialHashLayersFromState reads runtime.physicsStatics/
-  // physicsDynamics). Anything that dropped out of that set — a station or rock shelved to
-  // S3/R3 when the player flew past reach — is not in the hash, so the radius query can
-  // never find it again no matter how close the player returns. The hash query is therefore
-  // only a cache of last pass's neighbourhood; the discovery authority for everything else
-  // is the shelved-member cell map below: every live, positioned partition-0 entity whose
-  // presence envelope reaches inside the discovery disc (physics reach + exit pad, the
-  // residency prefetch radius, or the submit-cull corner — whichever reaches furthest) is
-  // re-stamped this pass, exactly as the old O(list) walk stamped them — the walk itself
-  // still runs as the cold build and the audit cadence.
-  if (origin) {
-    const discover = Math.max(0, finite(discoverWu));
-    const shelved = runtime.shelvedDiscovery || (runtime.shelvedDiscovery = {
-      cells: null,
-      maxPresence: 0,
-      epoch: -1,
-      indexVersion: -1,
-      pass: 0,
-      walks: 0,
-      queries: 0,
-    });
-    shelved.pass += 1;
-    const indexVersion = entityIndexClassifiableVersion(state);
-    const auditDue = (shelved.pass % CLASSIFY_DISCOVERY_AUDIT_EVERY) === 0;
-    // Only classifiable membership reaches this map — projectile-only churn keeps the
-    // version identical and the band query replays. On a real bump, the unstamped scan
-    // above already collected every newly added entity, and dead members are skipped by
-    // the alive checks, so bucketing just those new entities keeps the cells equivalent
-    // until the next epoch change or audit rebuild.
-    let incrementalBump = false;
-    if (shelved.cells !== null && !auditDue
-      && shelved.epoch === PHYSICS_PARTITION_EPOCH
-      && shelved.indexVersion !== indexVersion
-      && Number.isFinite(indexVersion) && Number.isFinite(shelved.indexVersion)
-      && shelved.listRef === list
-      && shelved.syncedMembership === runtime.classifiedClassifiableMembership) {
-      incrementalBump = true;
-      for (let i = 0; i < unstamped.length; i++) {
-        const entity = unstamped[i];
-        if (!entity || entity.alive === false || !entity.pos) continue;
-        if (entity._physicsPartition === 1 || entity._physicsPartition === 2) continue;
-        const presence = entityPresenceRadius(entity);
-        if (presence > shelved.maxPresence) shelved.maxPresence = presence;
-        const key = Math.floor(finite(entity.pos.x) / CLASSIFY_DISCOVERY_CELL_WU) * 131072
-          + Math.floor(finite(entity.pos.z) / CLASSIFY_DISCOVERY_CELL_WU);
-        let bucket = shelved.cells.get(key);
-        if (!bucket) { bucket = new Set(); shelved.cells.set(key, bucket); }
-        bucket.add(entity);
-      }
-      shelved.indexVersion = indexVersion;
-    }
-    shelved.syncedMembership = indexVersion;
-    const stale = !incrementalBump && (shelved.cells === null
-      || shelved.epoch !== PHYSICS_PARTITION_EPOCH
-      || shelved.indexVersion !== indexVersion
-      || auditDue);
-    if (stale) {
-      shelved.walks += 1;
-      const cells = new Map();
-      let maxPresence = 0;
-      const cellKey = (x, z) => Math.floor(x / CLASSIFY_DISCOVERY_CELL_WU) * 131072
-        + Math.floor(z / CLASSIFY_DISCOVERY_CELL_WU);
-      for (let i = 0; i < list.length; i++) {
-        const entity = list[i];
-        if (!entity || entity.alive === false || !entity.pos) continue;
-        let presence = null;
-        // Partition 1/2 members ride the physics lanes the hash already sees — only
-        // partition-0 members need a cell. Buckets key on pos at build time; the
-        // per-candidate test below still reads the entity's live pos, so a member
-        // moved inside a stale cell is envelope-tested wherever the query finds it.
-        if (entity._physicsPartition !== 1 && entity._physicsPartition !== 2) {
-          presence = entityPresenceRadius(entity);
-          if (presence > maxPresence) maxPresence = presence;
-          const key = cellKey(finite(entity.pos.x), finite(entity.pos.z));
-          let bucket = cells.get(key);
-          if (!bucket) { bucket = new Set(); cells.set(key, bucket); }
-          bucket.add(entity);
-        }
-        if (seen.has(entity.id)) continue;
-        const limit = discover + (presence == null ? entityPresenceRadius(entity) : presence);
-        const dx = finite(entity.pos.x) - origin.x;
-        const dz = finite(entity.pos.z) - origin.z;
-        if (dx * dx + dz * dz <= limit * limit) add(entity);
-      }
-      shelved.cells = cells;
-      shelved.maxPresence = maxPresence;
-      shelved.epoch = PHYSICS_PARTITION_EPOCH;
-      shelved.indexVersion = indexVersion;
-      shelved.listRef = list;
-      // The rebuilt cells index every member's live pos — any silent-write marks retire here.
-      if (runtime.shelvedDiscoveryMoved) runtime.shelvedDiscoveryMoved.clear();
-    } else {
-      shelved.queries += 1;
-      // The pad carries the largest presence seen at build time, so a big-hulled member
-      // parked just outside the disc still lands in the queried cell band before its
-      // envelope test decides — same coverage the walk produced.
-      const pad = discover + shelved.maxPresence;
-      const cx0 = Math.floor((origin.x - pad) / CLASSIFY_DISCOVERY_CELL_WU);
-      const cx1 = Math.floor((origin.x + pad) / CLASSIFY_DISCOVERY_CELL_WU);
-      const cz0 = Math.floor((origin.z - pad) / CLASSIFY_DISCOVERY_CELL_WU);
-      const cz1 = Math.floor((origin.z + pad) / CLASSIFY_DISCOVERY_CELL_WU);
-      for (let cx = cx0; cx <= cx1; cx++) {
-        for (let cz = cz0; cz <= cz1; cz++) {
-          const bucket = shelved.cells.get(cx * 131072 + cz);
-          if (!bucket) continue;
-          for (const entity of bucket) {
-            if (!entity || entity.alive === false || !entity.pos || seen.has(entity.id)) continue;
-            const limit = discover + entityPresenceRadius(entity);
-            const dx = finite(entity.pos.x) - origin.x;
-            const dz = finite(entity.pos.z) - origin.z;
-            if (dx * dx + dz * dz <= limit * limit) add(entity);
-          }
-        }
-      }
-      // Members moved by a silent pos write (catchUp drift) sit in stale cells the band query
-      // can't reach — envelope-test them directly until the audit rebuild re-buckets them.
-      if (runtime.shelvedDiscoveryMoved) {
-        for (const entity of runtime.shelvedDiscoveryMoved) {
-          if (!entity || entity.alive === false || !entity.pos || seen.has(entity.id)) continue;
-          const limit = discover + entityPresenceRadius(entity);
-          const dx = finite(entity.pos.x) - origin.x;
-          const dz = finite(entity.pos.z) - origin.z;
-          if (dx * dx + dz * dz <= limit * limit) add(entity);
-        }
-      }
-    }
-  }
-  return { mode: 'incremental', entities: out };
+  return projectiles;
 }
-
-
-/** Bench A/B: production default ON. setClassifyFrameQuietRetainForBench(false) forces per-entity path. */
-let CLASSIFY_FRAME_QUIET_RETAIN = true;
-export function setClassifyFrameQuietRetainForBench(enabled) {
-  CLASSIFY_FRAME_QUIET_RETAIN = enabled !== false;
-}
-export function getClassifyFrameQuietRetainForBench() {
-  return CLASSIFY_FRAME_QUIET_RETAIN !== false;
-}
-
-/**
- * Bench A/B: production default ON. Early quiet latch short-circuits classifyWorld before
- * extents / rebuildPinFacts / selectClassify / frame-retain re-arm when the parked frame is
- * already proven stable. Different angle from held selectClassify id-replay (~1.16×) which
- * still paid extents+pinFacts+retain walk.
- */
-let CLASSIFY_EARLY_QUIET_LATCH = true;
-export function setClassifyEarlyQuietLatchForBench(enabled) {
-  CLASSIFY_EARLY_QUIET_LATCH = enabled !== false;
-}
-export function getClassifyEarlyQuietLatchForBench() {
-  return CLASSIFY_EARLY_QUIET_LATCH !== false;
-}
-
-/**
- * Bench A/B: production default ON. Flying rock retain republishes a rock stamp when the
- * player is moving but that rock's glass/runway membership, pin bits, sim tier, pose, and
- * pinFacts revision are unchanged — skips resolvePins / classifyActivity / applyStamp /
- * signature. Different angle from parked rock-visit (#127) / frame-retain (#128) / early
- * latch (#138), and from held rock context-only resolvePins (~1.09×).
- */
-let CLASSIFY_FLYING_ROCK_RETAIN = true;
-export function setClassifyFlyingRockRetainForBench(enabled) {
-  CLASSIFY_FLYING_ROCK_RETAIN = enabled !== false;
-}
-export function getClassifyFlyingRockRetainForBench() {
-  return CLASSIFY_FLYING_ROCK_RETAIN !== false;
-}
-
-const EMPTY_PIN_REASONS = Object.freeze([]);
-
 const PIN_REASON_BIT = Object.freeze({
   [PIN_REASON.PLAYER]: 1,
   [PIN_REASON.CURRENT_TARGET]: 2,
@@ -1269,362 +977,6 @@ const PIN_REASON_BIT = Object.freeze({
   [PIN_REASON.PHYSICAL_INTEREST]: 65536,
 });
 
-/**
- * Bench / test A/B for the parked quiet-rock retain (quantised pose key). Production default ON.
- * setClassifyRockVisitRetainForBench(false) makes every parked pass a fresh per-body evaluation,
- * which is the exact full scan the lean presentation pass is compared against.
- */
-let CLASSIFY_ROCK_VISIT_RETAIN = true;
-export function setClassifyRockVisitRetainForBench(enabled) {
-  CLASSIFY_ROCK_VISIT_RETAIN = enabled !== false;
-}
-
-/** Rescan while early-latched (0.5 s @ 60 Hz). */
-const CLASSIFY_EARLY_QUIET_RESCAN_TICKS = 30;
-
-function retainOnlyExactOwnerEntities(entities) {
-  if (!entities || entities.length === 0) return;
-  let write = 0;
-  for (let i = 0; i < entities.length; i++) {
-    const e = entities[i];
-    if (e && e.activity && isExactTier(e.activity.simTier)) {
-      entities[write++] = e;
-    }
-  }
-  entities.length = write;
-}
-
-function tryEarlyQuietClassifyLatch(state, runtime, player, origin) {
-  if (CLASSIFY_EARLY_QUIET_LATCH === false) return false;
-  const latch = runtime._earlyQuietLatch;
-  if (!latch || latch.armed !== true) return false;
-  if (!player || !player.pos) return false;
-  const pvx = finite(player.vel && player.vel.x);
-  const pvz = finite(player.vel && player.vel.z);
-  if ((pvx * pvx + pvz * pvz) > 0.25) return false;
-  const tick = state.tick | 0;
-  if ((tick - (latch.armedTick | 0)) >= CLASSIFY_EARLY_QUIET_RESCAN_TICKS) return false;
-  if (latch.originX !== origin.x || latch.originZ !== origin.z) return false;
-  const cam = simCamera(state, runtime.cameraScratch);
-  if (latch.zoom !== cam.zoom || latch.fov !== cam.fov || latch.tilt !== cam.tilt) return false;
-  const membership = entityIndexVersion(state);
-  if (latch.membership !== membership) return false;
-  const staticAuthority = entityIndexPhysicsStaticVersion(state);
-  if (latch.staticAuthority !== staticAuthority) return false;
-  const maxSpeed = Math.max(TABLE_REFERENCE_SPEED_WU, finite(player.maxSpeed));
-  if (latch.maxSpeed !== maxSpeed) return false;
-  // Cheap pin-intent smoke: mining/dock/hail/target flips must wake without waiting for rescan.
-  const miningId = state.player && state.player.miningTargetId != null
-    ? state.player.miningTargetId : null;
-  if (latch.miningId !== miningId) return false;
-  const intentPins = playerIntentPins(state, player, runtime.intentPinsScratch);
-  if (latch.dockId !== intentPins.dockId) return false;
-  if (latch.hailId !== intentPins.hailId) return false;
-  if (latch.targetId !== intentPins.targetId) return false;
-  // Durable scheduled wake due: cannot stay asleep when an actor's timer expires.
-  const simTime = Number.isFinite(state.simTime) ? state.simTime : (tick / 60);
-  const bag = state && state.world && state.world.records && state.world.records.byId;
-  if (bag) {
-    for (const id in bag) {
-      if (durableWakeDue(bag[id], simTime)) return false;
-    }
-  }
-  // Pose-key verify (same contract as frame-retain): any visit pose drift wakes so a
-  // teleported rock cannot keep a stale glass/runway stamp under the early latch.
-  const retain = runtime._rockVisitRetain;
-  if (!retain || retain.framePrimed !== true) return false;
-  const n = retain.frameVisitCount | 0;
-  const ids = retain.frameVisitIds;
-  const poseKeys = retain.poseKeys;
-  const entities = state.entities;
-  if (!entities || typeof entities.get !== 'function' || !Array.isArray(ids) || !poseKeys) {
-    return false;
-  }
-  for (let i = 0; i < n; i++) {
-    const id = ids[i];
-    const entity = entities.get(id);
-    if (!entity || entity.alive === false) return false;
-    if (poseKeys.get(id) !== rockPoseRetainKey(entity)) return false;
-  }
-  runtime.classifyMode = 'early-quiet-latch';
-  runtime.classifyVisits = 0;
-  runtime.changedIds.length = 0;
-  runtime.wakeCandidates.length = 0;
-  runtime.wakeTokensById.clear();
-  runtime.wakeEventsById.clear();
-  runtime.wakeBoundaryTick = -1;
-  retainOnlyExactOwnerEntities(runtime.activeAiEntities);
-  retainOnlyExactOwnerEntities(runtime.activeTrafficEntities);
-  return true;
-}
-
-function armEarlyQuietClassifyLatch(state, runtime, player, origin) {
-  if (CLASSIFY_EARLY_QUIET_LATCH === false) {
-    runtime._earlyQuietLatch = null;
-    return;
-  }
-  if (runtime.wakeCandidates && runtime.wakeCandidates.length > 0) {
-    runtime._earlyQuietLatch = null;
-    return;
-  }
-  const cam = simCamera(state, runtime.cameraScratch);
-  const intentPins = playerIntentPins(state, player, runtime.intentPinsScratch);
-  runtime._earlyQuietLatch = {
-    armed: true,
-    armedTick: state.tick | 0,
-    originX: origin.x,
-    originZ: origin.z,
-    zoom: cam.zoom,
-    fov: cam.fov,
-    tilt: cam.tilt,
-    membership: entityIndexVersion(state),
-    staticAuthority: entityIndexPhysicsStaticVersion(state),
-    maxSpeed: Math.max(TABLE_REFERENCE_SPEED_WU, finite(player && player.maxSpeed)),
-    miningId: (state.player && state.player.miningTargetId != null)
-      ? state.player.miningTargetId : null,
-    dockId: intentPins.dockId,
-    hailId: intentPins.hailId,
-    targetId: intentPins.targetId,
-  };
-}
-
-function clearEarlyQuietClassifyLatch(runtime) {
-  if (runtime && runtime._earlyQuietLatch) runtime._earlyQuietLatch = null;
-}
-
-/** Quantize XZ to ~0.25 wu so quiet parked rocks share a stable retain key. */
-function rockPoseRetainKey(entity) {
-  const pos = entity && entity.pos;
-  const x = Math.round(finite(pos && pos.x) * 4);
-  const z = Math.round(finite(pos && pos.z) * 4);
-  return x * 73856093 + z * 19349663;
-}
-
-/**
- * Quiet Ceres near-disc is rock-dominated. When the player is essentially parked,
- * glass/runway extents are unchanged, pinFacts are unchanged, and a rock's quantized
- * pose matches last visit, re-publish the prior stamp into this tick's id lists without
- * re-running classifyActivity + applyStamp + signature. Different angle from the held
- * rock resolvePins / visit-context cuts (~1.09×) — those still paid classify+stamp.
- * Dirty-wake: player speed, origin/extents, pinFacts._revision, per-rock pose, scheduled
- * wake due, first observation, missing stamp/partition.
- */
-function rockVisitRetainGlobalsMatch(runtime, origin, glass, submit, prefetchR, facts, player) {
-  if (CLASSIFY_ROCK_VISIT_RETAIN === false) return false;
-  const retain = runtime._rockVisitRetain;
-  if (!retain || retain.primed !== true) return false;
-  const pvx = finite(player && player.vel && player.vel.x);
-  const pvz = finite(player && player.vel && player.vel.z);
-  // Flying / drifting player changes relative glass membership and collision threat.
-  if ((pvx * pvx + pvz * pvz) > 0.25) return false;
-  return retain.originX === origin.x
-    && retain.originZ === origin.z
-    && retain.glassHalfX === glass.halfX
-    && retain.glassHalfZ === glass.halfZ
-    && retain.runwayHalfX === submit.halfX
-    && retain.runwayHalfZ === submit.halfZ
-    && retain.prefetchR === prefetchR
-    && retain.factsRevision === (facts._revision | 0)
-    && retain.miningId === facts.miningId;
-}
-
-function armRockVisitRetain(runtime, origin, glass, submit, prefetchR, facts) {
-  let retain = runtime._rockVisitRetain;
-  if (!retain) {
-    retain = {
-      primed: false,
-      framePrimed: false,
-      frameVisitCount: 0,
-      frameVisitIds: [],
-      originX: 0,
-      originZ: 0,
-      glassHalfX: 0,
-      glassHalfZ: 0,
-      runwayHalfX: 0,
-      runwayHalfZ: 0,
-      prefetchR: 0,
-      factsRevision: 0,
-      miningId: null,
-      poseKeys: new Map(),
-    };
-    runtime._rockVisitRetain = retain;
-  }
-  retain.primed = true;
-  retain.originX = origin.x;
-  retain.originZ = origin.z;
-  retain.glassHalfX = glass.halfX;
-  retain.glassHalfZ = glass.halfZ;
-  retain.runwayHalfX = submit.halfX;
-  retain.runwayHalfZ = submit.halfZ;
-  retain.prefetchR = prefetchR;
-  retain.factsRevision = facts._revision | 0;
-  retain.miningId = facts.miningId;
-  return retain;
-}
-
-// Callers only republish a body whose id is already in seenEntityIds, so it is not re-added.
-function publishRetainedRockVisit(runtime, entity, stamp, statics, dynamics, counts, currentEntityIds) {
-  currentEntityIds?.add(entity.id);
-  pushActivityIds(runtime, entity, stamp);
-  countTier(counts, stamp.simTier);
-  countPresentation(counts, stamp.presentationTier);
-  let partition = entity._physicsPartition;
-  if (partition !== 0 && partition !== 1 && partition !== 2) {
-    partition = refreshPhysicsPartition(entity);
-  }
-  if (partition === 2) dynamics.push(entity);
-  else if (partition === 1) statics.push(entity);
-}
-
-/**
- * After #127 per-rock republish, quiet parked frames still cleared and rebuilt every
- * id list / physics partition / glass set. When globals match and every visit entity
- * still has a stable stamp + pose key (rocks and the parked player), keep last tick's
- * lists and skip the clear+visit loop. Dirty-wake: same as rock-visit retain, plus
- * visit-set identity (count/ids) and any non-retainable entity in the disc.
- */
-function tryRetainClassifyFrame(runtime, visit, simTime, state) {
-  if (CLASSIFY_FRAME_QUIET_RETAIN === false) return false;
-  if (runtime.wakeCandidates && runtime.wakeCandidates.length > 0) return false;
-  const bag = state && state.world && state.world.records && state.world.records.byId;
-  if (bag) {
-    for (const id in bag) {
-      if (durableWakeDue(bag[id], simTime)) return false;
-    }
-  }
-  const retain = runtime._rockVisitRetain;
-  if (!retain || retain.framePrimed !== true) return false;
-  const n = visit.length;
-  if (n !== (retain.frameVisitCount | 0)) return false;
-  const ids = retain.frameVisitIds;
-  const poseKeys = retain.poseKeys;
-  for (let i = 0; i < n; i++) {
-    const entity = visit[i];
-    if (!entity || entity.alive === false) return false;
-    // A same-life body handoff invalidates this derived partition. Reusing the old
-    // whole-frame lists would strand its newly dynamic native body in the static lane.
-    const partition = entity._physicsPartition;
-    if (partition !== 0 && partition !== 1 && partition !== 2) return false;
-    if (ids[i] !== entity.id) return false;
-    const stamp = entity.activity;
-    if (!stamp || !stamp.simTier || !stamp.presentationTier) return false;
-    if (!runtime.seenEntityIds.has(entity.id)) return false;
-    if (stamp.graceUntilT >= 0) return false;
-    const data = entity.data || {};
-    if (dueAt(stamp.nextEventAtT, simTime) != null) return false;
-    if (dueAt(data.nextEventAtT, simTime) != null) return false;
-    if (poseKeys.get(entity.id) !== rockPoseRetainKey(entity)) return false;
-  }
-  // Prior lists / counts / glass / runway / physics partitions stay valid.
-  runtime.changedIds.length = 0;
-  runtime.wakeCandidates.length = 0;
-  runtime.wakeTokensById.clear();
-  runtime.wakeEventsById.clear();
-  runtime.wakeBoundaryTick = -1;
-  runtime.classifyVisits = 0;
-  runtime.classifyMode = 'frame-retain';
-  retainOnlyExactOwnerEntities(runtime.activeAiEntities);
-  retainOnlyExactOwnerEntities(runtime.activeTrafficEntities);
-  return true;
-}
-
-function armClassifyFrameVisit(runtime, visit) {
-  const retain = runtime._rockVisitRetain;
-  if (!retain) return;
-  if (runtime.wakeCandidates && runtime.wakeCandidates.length > 0) {
-    retain.framePrimed = false;
-    return;
-  }
-  const n = visit.length;
-  let ids = retain.frameVisitIds;
-  if (!Array.isArray(ids)) ids = retain.frameVisitIds = [];
-  if (ids.length !== n) ids.length = n;
-  const poseKeys = retain.poseKeys;
-  for (let i = 0; i < n; i++) {
-    const entity = visit[i];
-    if (!entity) {
-      retain.framePrimed = false;
-      return;
-    }
-    ids[i] = entity.id;
-    poseKeys.set(entity.id, rockPoseRetainKey(entity));
-  }
-  retain.frameVisitCount = n;
-  retain.framePrimed = true;
-}
-
-/** Pre-clear flying frame retain keeps the prior lists if every visitor is still eligible. */
-function tryRetainFlyingClassifyFrame(runtime, visit, pass) {
-  const { player, glass, submit, prefetchR, facts, simTime } = pass;
-  const retain = runtime._rockVisitRetain;
-  if (!retain || !retain.poseKeys) return false;
-  if ((retain.factsRevision | 0) !== (facts._revision | 0)) return false;
-  if (retain.glassHalfX !== glass.halfX || retain.glassHalfZ !== glass.halfZ) return false;
-  if (retain.runwayHalfX !== submit.halfX || retain.runwayHalfZ !== submit.halfZ) return false;
-  if (retain.prefetchR !== prefetchR) return false;
-  const n = visit.length;
-  if (n === 0) return false;
-  // Visit identity must match the last armed frame exactly. A shrunk/grown disc (player
-  // flew far enough that selectClassify dropped rocks) must fall through so stale glass /
-  // exact id lists cannot survive under a smaller visit.
-  const ids = retain.frameVisitIds;
-  if (!Array.isArray(ids) || (retain.frameVisitCount | 0) !== n) return false;
-  // Check visit identity and moving craft before evaluating rock geometry and pins.
-  // A late moving craft would otherwise discard that work and the fallback would
-  // immediately evaluate the same rocks again.
-  for (let i = 0; i < n; i++) {
-    const entity = visit[i];
-    if (!entity || entity.alive === false) return false;
-    // A same-life body handoff invalidates this derived partition. Reusing the old
-    // whole-frame lists would strand its newly dynamic native body in the static lane.
-    const partition = entity._physicsPartition;
-    if (partition !== 0 && partition !== 1 && partition !== 2) return false;
-    if (ids[i] !== entity.id) return false;
-    const type = entity.type;
-    if (type === 'asteroid' || type === 'payload') continue;
-    // The moving player is always exact and on-glass at the classify origin.
-    if (entity.isPlayer === true || (player && entity.id === player.id)) continue;
-    const stamp = entity.activity;
-    if (!stamp || !stamp.simTier || !stamp.presentationTier) return false;
-    if (stamp.graceUntilT >= 0) return false;
-    const data = entity.data || {};
-    if (dueAt(stamp.nextEventAtT, simTime) != null || dueAt(data.nextEventAtT, simTime) != null) {
-      return false;
-    }
-    if (retain.poseKeys.get(entity.id) !== rockPoseRetainKey(entity)) return false;
-  }
-  // Every non-craft body must still hold its validity margin (the one retain predicate). Rocks
-  // also keep their stable-pose requirement; the loop above already pose-checked the rest.
-  // Projectiles keep the identity-only check above: they are never margin-armed.
-  for (let i = 0; i < n; i++) {
-    const entity = visit[i];
-    const type = entity.type;
-    if (type === 'ship' || type === 'drone' || type === 'projectile') continue;
-    if (entity.isPlayer === true || (player && entity.id === player.id)) continue;
-    const stamp = entity.activity;
-    if (!stamp) return false;
-    const data = entity.data || EMPTY_FACT_BAG;
-    if (!marginRetainValid(runtime, pass, entity, type, data, stamp)) return false;
-    if ((type === 'asteroid' || type === 'payload')
-      && retain.poseKeys.get(entity.id) !== rockPoseRetainKey(entity)) return false;
-  }
-  if (CLASSIFY_VERIFY) {
-    for (let i = 0; i < n; i++) {
-      const entity = visit[i];
-      const type = entity.type;
-      if (type === 'ship' || type === 'drone' || type === 'projectile') continue;
-      if (entity.isPlayer === true || (player && entity.id === player.id)) continue;
-      verifyMarginRetain(runtime, pass, entity, entity.data || EMPTY_FACT_BAG, entity.activity);
-    }
-  }
-  runtime.changedIds.length = 0;
-  runtime.wakeCandidates.length = 0;
-  runtime.wakeTokensById.clear();
-  runtime.wakeEventsById.clear();
-  runtime.wakeBoundaryTick = -1;
-  return true;
-}
-
 // Validity-margin retain (B1). One retain for every non-craft body: rocks, payloads, wrecks,
 // pickups, debris, set-piece and plain stations, beacons, fx, props, gates. A full evaluation
 // records the relative pose it classified (body minus player origin), the extents epoch, the
@@ -1638,12 +990,8 @@ const CLASSIFY_VERIFY = typeof process !== 'undefined' && !!process && !!process
   && process.env.SF_CLASSIFY_VERIFY === '1';
 // Float slack so rounding in the band tests can never disagree with the recorded margin.
 const MARGIN_RETAIN_SLACK_WU = 1e-3;
-const LOCAL_TETHER = 1;
-const LOCAL_ESCORT = 2;
-const LOCAL_MISSION = 4;
-const LOCAL_ITINERARY = 8;
-const LOCAL_FOUNDRY = 16;
-let FACT_UNTIL_T = Infinity;
+const LOCAL_TETHER = 1, LOCAL_ESCORT = 2, LOCAL_MISSION = 4, LOCAL_ITINERARY = 8;
+const LOCAL_FOUNDRY = 16, LOCAL_COMBAT = 32, LOCAL_NAMED = 64;
 const marginRetainStats = { armed: 0, retained: 0, verified: 0 };
 
 export function getClassifyMarginRetainStats() {
@@ -1658,8 +1006,7 @@ if (CLASSIFY_VERIFY && typeof process.on === 'function') {
   });
 }
 
-// The mission-critical facts a non-craft body carries itself. Craft add ship/AI terms on top
-// (classifyWorld); for every other body this IS the whole MISSION_CRITICAL input.
+// Shared local pins. Both the worker and the presentation mirror watch in-place edits.
 function bodyMissionCritical(entity, data, runtime) {
   return !!(data.jobId || data.missionId || data.missionTag || data.missionPinned
     || entity === runtime.tallyClearanceBody
@@ -1671,55 +1018,31 @@ function bodyMissionCritical(entity, data, runtime) {
 }
 
 // Entity-local classification inputs that no revision or version tracks; re-read every tick.
-function bodyLocalBits(entity, data, runtime) {
+function bodyLocalBits(entity, data, runtime, ai = null, sector = undefined) {
   let bits = 0;
-  const flags = entity.flags;
-  if ((flags && flags.tethered) || data.tethered) bits |= LOCAL_TETHER;
-  if (data.escort) bits |= LOCAL_ESCORT;
-  if (bodyMissionCritical(entity, data, runtime)) bits |= LOCAL_MISSION;
+  if (entity.flags?.tethered || data.tethered === true) bits |= LOCAL_TETHER;
+  if (data.escort || ai?.escort || ai?.follow) bits |= LOCAL_ESCORT;
   if (data.itinerary) bits |= LOCAL_ITINERARY;
   if (data.foundryHallPiece) bits |= LOCAL_FOUNDRY;
+  if (bodyMissionCritical(entity, data, runtime)) bits |= LOCAL_MISSION;
+  if (entity.type !== 'ship' && entity.type !== 'drone') return bits;
+
+  // Cache outcomes consumed by the classifier, not every possible combination of AI inputs.
+  if (data.named) bits |= LOCAL_NAMED;
+  if (ai && (ai.combatant === true || ai.engagementTrigger != null || ai.huntPlayer === true
+      || ai.forcePlayerTarget === true || ai.activity?.kind === 'attack_run' || ai.squadId != null)) {
+    bits |= LOCAL_COMBAT;
+  }
+  if (bits & LOCAL_MISSION) return bits;
+  if (data.namedAceId || data.aceMemory?.aceId || ai?.namedAceId
+      || (sector !== undefined && data.homeSectorId === sector && (isRedKiteEntity(entity)
+        || data.persistenceOwner === 'palletJack' || data.persistenceOwner === 'mothlight'
+        || data.persistenceOwner === 'secondRinse'))
+      || ((bits & LOCAL_COMBAT) && ai.passive === false && data.factionPresence?.source === 'depth-program-k1')
+      || ai?.securityTargetId != null || ai?.witnessRole != null || ai?.predationRole || ai?.predationStatus
+      || (typeof ai?.spawnContext === 'string' && ai.spawnContext.includes('zone_hostile'))) bits |= LOCAL_MISSION;
   return bits;
 }
-
-// Pin inputs a body takes from the pass's pin facts, exactly as classifyWorld fills them into
-// the context. FACT_UNTIL_T is set to the latest simTime at which a live damage pin still holds.
-function bodyFactBits(eid, facts, playerId, simTime) {
-  let bits = 0;
-  let until = Infinity;
-  if (facts.targetId != null && eid === facts.targetId) bits |= PIN_REASON_BIT[PIN_REASON.CURRENT_TARGET];
-  if (facts.dockId != null && eid === facts.dockId) bits |= PIN_REASON_BIT[PIN_REASON.DOCKING_OR_LANDING];
-  if (facts.fieldDriven.size > 0 && facts.fieldDriven.has(eid)) bits |= PIN_REASON_BIT[PIN_REASON.FIELD_DRIVEN];
-  if (facts.hailId != null && eid === facts.hailId) bits |= PIN_REASON_BIT[PIN_REASON.HAIL_OR_SCRIPTED_CONVERSATION];
-  if (facts.aggro.size > 0 && facts.aggro.has(eid)) bits |= PIN_REASON_BIT[PIN_REASON.HOSTILE_AGGRO];
-  if (facts.physicalInterest.size > 0 && facts.physicalInterest.has(eid)) {
-    bits |= PIN_REASON_BIT[PIN_REASON.PHYSICAL_INTEREST];
-  }
-  if (playerId != null && eid === playerId) bits |= PIN_REASON_BIT[PIN_REASON.PLAYER];
-  if (facts.miningId != null && eid === facts.miningId) bits |= PIN_REASON_BIT[PIN_REASON.PLAYER_MINING_TARGET];
-  if (facts.tracked.size > 0 && facts.tracked.has(eid)) bits |= PIN_REASON_BIT[PIN_REASON.PLAYER_SCANNED_AND_TRACKED];
-  if (facts.projectileThreat.size > 0 && facts.projectileThreat.has(eid)) {
-    bits |= PIN_REASON_BIT[PIN_REASON.PROJECTILE_THREAT];
-  }
-  if (facts.tether.size > 0 && facts.tether.has(eid)) bits |= PIN_REASON_BIT[PIN_REASON.TETHER_OR_ATTACHMENT_COMPONENT];
-  if (facts.damagedByPlayerUntil.size > 0 && facts.damagedByPlayerUntil.has(eid)) {
-    const u = finite(facts.damagedByPlayerUntil.get(eid), -1);
-    if (u >= 0 && simTime <= u) {
-      bits |= PIN_REASON_BIT[PIN_REASON.RECENTLY_DAMAGED_BY_PLAYER];
-      if (u < until) until = u;
-    }
-  }
-  if (facts.damagedPlayerUntil.size > 0 && facts.damagedPlayerUntil.has(eid)) {
-    const u = finite(facts.damagedPlayerUntil.get(eid), -1);
-    if (u >= 0 && simTime <= u) {
-      bits |= PIN_REASON_BIT[PIN_REASON.RECENTLY_DAMAGED_PLAYER];
-      if (u < until) until = u;
-    }
-  }
-  FACT_UNTIL_T = until;
-  return bits;
-}
-
 // Euclidean distance from |offset| (adx, adz) to the edge of the axis-aligned box of half
 // extents (hx, hz): how far the relative pose can move before the `<=` box test flips.
 function boxEdgeDistance(adx, adz, hx, hz) {
@@ -1733,210 +1056,9 @@ function boxEdgeDistance(adx, adz, hx, hz) {
   return Math.sqrt(ox * ox + oz * oz);
 }
 
-function newMarginRetainRecord() {
-  return {
-    ok: false,
-    rx: 0.5,
-    rz: 0.5,
-    m2: 0.5,
-    visual: 0.5,
-    t: 0.5,
-    untilT: 0.5,
-    ext: -1,
-    rev: -1,
-    factBits: 0,
-    localBits: 0,
-    type: null,
-    simTier: null,
-    presentationTier: null,
-    pins: null,
-    pinnedExact: false,
-    nextEventAtT: 0.5,
-  };
-}
-
-/**
- * Arm (or disarm) the retain on a body that just took a full evaluation. Reads the geometry the
- * evaluation used from `pass` (fillClassifyContext). Only arms when a re-evaluation with the same
- * inputs is provably a fixed point: no grace pending, no wake due, no durable record, no traffic
- * owner view, no imminent collision, and the applied tier equals the tier the classifier gives
- * when its own output is the prior.
- */
-function armMarginRetain(runtime, pass, entity, data, stamp, activityRecord, imminent) {
-  // Disarm first; the record itself is only created below, once the body is about to arm, so
-  // bodies that can never arm (projectiles, the player, imminent/woken/owned bodies) allocate
-  // nothing and keep their stamp shape.
-  let mr = stamp._mr;
-  if (mr !== undefined && mr !== null) mr.ok = false;
-  if (entity.isPlayer === true || entity.type === 'projectile') return;
-  if (imminent === true || pass.scheduledWakeDue === true || pass.worldRec || data.trafficRole) return;
-  if (!(stamp.graceUntilT < 0) || stamp.pins !== activityRecord.pins) return;
-  const pins = stamp.pins;
-  const dist2 = pass.dist2;
-  const exactNow = isExactTier(stamp.simTier);
-  let next;
-  let readsSimBand = false;
-  if (pins.length > 0) {
-    next = SIM_TIER.S0_EXACT;
-  } else if (data.foundryHallPiece) {
-    next = SIM_TIER.S1_NEAR;
-  } else {
-    readsSimBand = true;
-    if (exactNow && dist2 <= pass.exitWu * pass.exitWu) next = SIM_TIER.S1_NEAR;
-    else if (dist2 <= pass.enterWu * pass.enterWu) next = SIM_TIER.S1_NEAR;
-    else if (data.itinerary) next = SIM_TIER.S2_ABSTRACT;
-    else next = SIM_TIER.S3_DORMANT;
-  }
-  if (next !== stamp.simTier) return;
-  const nextEventAtT = stamp.nextEventAtT;
-  if (!(Number.isFinite(nextEventAtT) && (nextEventAtT >= 0 || nextEventAtT === -1))) return;
-
-  const visual = pass.visual;
-  const adx = Math.abs(pass.dx);
-  const adz = Math.abs(pass.dz);
-  const glass = pass.glass;
-  let margin = boxEdgeDistance(adx, adz, glass.halfX + visual, glass.halfZ + visual);
-  const dist = Math.sqrt(dist2);
-  if (!pass.onGlass) {
-    // Presentation falls through to the runway (submit box OR prefetch disc).
-    const submit = pass.submit;
-    const boxD = boxEdgeDistance(adx, adz, submit.halfX + visual, submit.halfZ + visual);
-    const discD = Math.abs((pass.prefetchR + visual) - dist);
-    let runwayD;
-    if (pass.submitRunway || pass.prefetchKeep) {
-      // Stays on the runway while it stays inside either member.
-      runwayD = Math.max(pass.submitRunway ? boxD : 0, pass.prefetchKeep ? discD : 0);
-    } else {
-      runwayD = boxD < discD ? boxD : discD;
-    }
-    if (runwayD < margin) margin = runwayD;
-  }
-  if (readsSimBand) {
-    const edge = exactNow ? pass.exitWu : pass.enterWu;
-    const bandD = Math.abs(edge - dist);
-    if (bandD < margin) margin = bandD;
-  }
-  margin -= MARGIN_RETAIN_SLACK_WU;
-  if (!(margin > 0)) return;
-  if (mr === undefined || mr === null) {
-    mr = newMarginRetainRecord();
-    // Non-enumerable: stamps are compared and copied as plain records elsewhere.
-    Object.defineProperty(stamp, '_mr', { value: mr, writable: true, enumerable: false, configurable: true });
-  }
-  const simTime = pass.simTime;
-  mr.rx = pass.dx;
-  mr.rz = pass.dz;
-  mr.m2 = margin * margin;
-  mr.visual = visual;
-  mr.t = simTime;
-  mr.ext = pass.ext;
-  mr.rev = pass.rev;
-  mr.factBits = bodyFactBits(entity.id, pass.facts, pass.playerId, simTime);
-  mr.untilT = FACT_UNTIL_T;
-  mr.localBits = bodyLocalBits(entity, data, runtime);
-  mr.type = entity.type;
-  mr.simTier = stamp.simTier;
-  mr.presentationTier = stamp.presentationTier;
-  mr.pins = pins;
-  mr.pinnedExact = stamp.pinnedExact;
-  mr.nextEventAtT = nextEventAtT;
-  mr.ok = true;
-  marginRetainStats.armed++;
-}
-
-/** True when a full evaluation of this non-craft body would write exactly its current stamp. */
-function marginRetainValid(runtime, pass, entity, entityType, data, stamp) {
-  const mr = stamp._mr;
-  if (mr === undefined || mr === null || mr.ok !== true || mr.ext !== pass.ext) return false;
-  // Displacement first: it is the check a moving body fails.
-  const pos = entity.pos;
-  const origin = pass.origin;
-  const ddx = (finite(pos && pos.x) - origin.x) - mr.rx;
-  const ddz = (finite(pos && pos.z) - origin.z) - mr.rz;
-  if (!(ddx * ddx + ddz * ddz < mr.m2)) return false;
-  const simTime = pass.simTime;
-  if (entityType !== mr.type || entity.isPlayer === true || !(simTime >= mr.t)) return false;
-  const nextEventAtT = stamp.nextEventAtT;
-  if (stamp.simTier !== mr.simTier || stamp.presentationTier !== mr.presentationTier
-    || stamp.pins !== mr.pins || stamp.pinnedExact !== mr.pinnedExact
-    || nextEventAtT !== mr.nextEventAtT || !(stamp.graceUntilT < 0)) return false;
-  // liveWakeDue, with the stamp term read once (an armed nextEventAtT is finite).
-  if (nextEventAtT >= 0 && simTime >= nextEventAtT) return false;
-  if (dueAt(data.nextEventAtT, simTime) != null) return false;
-  const ai = ownerAiRecord(entity);
-  if (ai !== null) {
-    if (dueAt(ai.nextEventAtT, simTime) != null) return false;
-    const aiActivity = ai.activity && typeof ai.activity === 'object' ? ai.activity : null;
-    if (aiActivity && dueAt(aiActivity.nextEventAtT, simTime) != null) return false;
-  }
-  if (entityPresenceRadius(entity) !== mr.visual) return false;
-  if (data.trafficRole) return false;
-  const bag = pass.recordBag;
-  if (bag && data.worldRecordId && bag[data.worldRecordId]) return false;
-  if (bodyLocalBits(entity, data, runtime) !== mr.localBits) return false;
-  if (mr.rev !== pass.rev) {
-    // The facts revision moves on any change anywhere (combat churns it most ticks); only this
-    // body's own fact pins matter.
-    if (bodyFactBits(entity.id, pass.facts, pass.playerId, simTime) !== mr.factBits) return false;
-    mr.rev = pass.rev;
-    mr.untilT = FACT_UNTIL_T;
-  }
-  if (simTime > mr.untilT) return false;
-  const id = entity.id;
-  if (!runtime.seenEntityIds.has(id)) return false;
-  const requested = runtime.requestedReclassifyIds;
-  if (requested.size > 0 && requested.has(id)) return false;
-  const requestedPass = runtime._reclassifyPassIds;
-  if (requestedPass !== undefined && requestedPass.size > 0 && requestedPass.has(id)) return false;
-  const withdrawals = runtime.physicsInterestWithdrawals;
-  if (withdrawals && withdrawals.size > 0 && withdrawals.has(entity)) return false;
-  if (imminentCollisionFor(pass.player, entity, pass.collisionIds)) return false;
-  return true;
-}
-
 function verifyFail(entity, what, got, want) {
   throw new Error(`[SF_CLASSIFY_VERIFY] margin retain differs from a full evaluation: id=${entity && entity.id}`
     + ` type=${entity && entity.type} ${what}: retained=${JSON.stringify(got)} full=${JSON.stringify(want)}`);
-}
-
-/** SF_CLASSIFY_VERIFY: run the full evaluation for a retained body (no writes) and compare. */
-function verifyMarginRetain(runtime, pass, entity, data, stamp) {
-  const vctx = runtime._verifyCtx || (runtime._verifyCtx = {
-    pinScratch: [],
-    classifiedOut: { pins: null, simTier: null, presentationTier: null, pinnedExact: false },
-  });
-  vctx.playerId = pass.playerId;
-  vctx.simTime = pass.simTime;
-  vctx.origin = pass.origin;
-  vctx.physicsReachWu = pass.reach;
-  vctx.currentTargetId = pass.facts.targetId;
-  vctx.pinsNormalized = false;
-  fillClassifyContext(runtime, pass, vctx, entity, data, entity.type, false, null);
-  if (pass.scheduledWakeDue) verifyFail(entity, 'scheduledWakeDue', false, true);
-  const worldRec = pass.worldRec;
-  if (worldRec && Number.isFinite(worldRec.nextEventAtT) && worldRec.nextEventAtT !== stamp.nextEventAtT) {
-    verifyFail(entity, 'nextEventAtT', stamp.nextEventAtT, worldRec.nextEventAtT);
-  }
-  if (data.trafficRole) verifyFail(entity, 'trafficRole', null, data.trafficRole);
-  const c = classifyActivity(entity, vctx);
-  if (isExactTier(stamp.simTier) && !isExactTier(c.simTier)) verifyFail(entity, 'grace', stamp.simTier, c.simTier);
-  if (c.simTier !== stamp.simTier) verifyFail(entity, 'simTier', stamp.simTier, c.simTier);
-  if (c.presentationTier !== stamp.presentationTier) {
-    verifyFail(entity, 'presentationTier', stamp.presentationTier, c.presentationTier);
-  }
-  if (c.pinnedExact !== stamp.pinnedExact) verifyFail(entity, 'pinnedExact', stamp.pinnedExact, c.pinnedExact);
-  const a = stamp.pins;
-  const b = c.pins;
-  let same = a.length === b.length;
-  for (let i = 0; same && i < a.length; i++) same = a[i] === b[i];
-  if (!same) verifyFail(entity, 'pins', a, Array.from(b));
-  const record = runtime.activityRecordsById.get(entity.id);
-  if (!record || record.signature === null || record.simTier !== stamp.simTier
-    || record.presentationTier !== stamp.presentationTier || record.nextEventAtT !== stamp.nextEventAtT
-    || record.pinnedExact !== stamp.pinnedExact || record.pins !== stamp.pins) {
-    verifyFail(entity, 'activityRecord', 'published', record ? record.signature : null);
-  }
-  marginRetainStats.verified++;
 }
 
 /**
@@ -1977,11 +1099,11 @@ function fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCra
   ctx.projectileThreat = pass.hasProjThreat && facts.projectileThreat.has(eid);
   ctx.fieldDriven = pass.hasFieldDriven && facts.fieldDriven.has(eid);
   ctx.physicalInterest = pass.hasPhysInterest && facts.physicalInterest.has(eid);
-  ctx.tetherOrAttachment = (pass.hasTether && facts.tether.has(eid))
-    || !!(entity.flags && entity.flags.tethered)
-    || data.tethered === true;
+  const local = bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId);
+  pass.localBits = local;
+  ctx.tetherOrAttachment = !!(local & LOCAL_TETHER) || (pass.hasTether && facts.tether.has(eid));
   ctx.dockingOrLanding = pass.hasDockId && eid === facts.dockId;
-  ctx.escortOrFollow = !!(data.escort || (ai && (ai.escort || ai.follow)));
+  ctx.escortOrFollow = !!(local & LOCAL_ESCORT);
   ctx.hailOrConversation = pass.hasHailId && eid === facts.hailId;
   ctx.playerMiningTarget = pass.hasMiningId && eid === facts.miningId;
   ctx.playerScannedAndTracked = pass.hasTracked && facts.tracked.has(eid);
@@ -1998,42 +1120,10 @@ function fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCra
     || liveWakeDue(entity, simTime) != null;
   pass.worldRec = worldRec;
   pass.scheduledWakeDue = scheduledWakeDue;
-  ctx.hasItinerary = !!data.itinerary || scheduledWakeDue;
+  ctx.hasItinerary = !!(local & LOCAL_ITINERARY) || scheduledWakeDue;
   ctx.priorSimTier = entity.activity && entity.activity.simTier;
   ctx.graceUntilT = entity.activity && entity.activity.graceUntilT;
-  let combatPostured = false;
-  let craftMission = false;
-  if (isCraft) {
-    const currentSectorId = pass.currentSectorId;
-    const authoredPresence = data.factionPresence
-      && data.factionPresence.source === 'depth-program-k1';
-    combatPostured = !!(ai && (ai.combatant === true || ai.engagementTrigger != null
-      || ai.huntPlayer === true || ai.forcePlayerTarget === true
-      || (ai.activity && ai.activity.kind === 'attack_run')
-      || ai.squadId != null));
-    const authoredActiveCombat = authoredPresence && ai && ai.passive === false
-      && combatPostured;
-    const namedAceActor = !!(
-      data.namedAceId
-      || (data.aceMemory && data.aceMemory.aceId)
-      || (ai && ai.namedAceId)
-    );
-    craftMission = !!((currentSectorId !== undefined && (
-      (isRedKiteEntity(entity) && data.homeSectorId === currentSectorId)
-      || (data.persistenceOwner === 'palletJack' && data.homeSectorId === currentSectorId)
-      || (data.persistenceOwner === 'mothlight' && data.homeSectorId === currentSectorId)
-      || (data.persistenceOwner === 'secondRinse' && data.homeSectorId === currentSectorId)
-    ))
-      || namedAceActor
-      || authoredActiveCombat);
-  }
-  // Every term is a pure read, so the body terms (shared with the margin retain's local check)
-  // and the craft/AI terms combine in any order.
-  ctx.missionCritical = bodyMissionCritical(entity, data, runtime)
-    || craftMission
-    || !!(ai && (ai.securityTargetId != null || ai.witnessRole != null
-      || ai.predationRole || ai.predationStatus
-      || (typeof ai.spawnContext === 'string' && ai.spawnContext.includes('zone_hostile'))));
+  ctx.missionCritical = !!(local & LOCAL_MISSION);
   ctx.missionCriticalResolved = true;
   // With no collision authority the lookahead is computed from the two bodies, so this is
   // never skipped on an empty id set.
@@ -2041,10 +1131,7 @@ function fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCra
   ctx.aggregateOnly = entityType === 'ship'
     && !onGlass
     && !submitRunway
-    && !data.itinerary
-    && !data.named
-    && !combatPostured
-    && !ctx.missionCritical;
+    && !(local & (LOCAL_ITINERARY | LOCAL_NAMED | LOCAL_COMBAT | LOCAL_MISSION));
   ctx.dormant = false;
 }
 
@@ -2085,7 +1172,7 @@ function readClassifyInputs(state, runtime, player, simTime) {
 
 /**
  * Fill the per-pass classify scratch (band edges, extents epoch, fact presence flags) that
- * fillClassifyContext, armMarginRetain and marginRetainValid read. Bumps the extents epoch when
+ * classification and retention read. Bumps the extents epoch when
  * any band edge moved. Shared by classifyWorld and the lean presentation pass.
  */
 function fillClassifyPass(state, runtime, player, origin, simTime, inputs, collisionIds) {
@@ -2130,7 +1217,6 @@ function fillClassifyPass(state, runtime, player, origin, simTime, inputs, colli
   pass.exitWu = Math.max(0, finite(reach)) + NEAR_EXIT_PAD_WU;
   pass.simTime = simTime;
   pass.facts = facts;
-  pass.rev = facts._revision | 0;
   pass.ext = ext.epoch;
   pass.player = player;
   pass.playerId = player && player.id;
@@ -2214,301 +1300,107 @@ function stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, 
   return stamp;
 }
 
-function classifyWorld(state, runtime) {
+function classifyWorld(state, runtime, owner) {
   const list = state.entityList || [];
   const player = state.playerId != null && state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(state.playerId)
     : null;
   const origin = player && player.pos ? player.pos : { x: 0, z: 0 };
-  // Early quiet latch: parked + prior frame-retain proven → skip extents / pinFacts /
-  // selectClassify / retain re-arm. Wakes on move, camera, membership, pin intent, rescan.
-  if (tryEarlyQuietClassifyLatch(state, runtime, player, origin)) return;
   const simTime = Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0) / 60;
   const inputs = readClassifyInputs(state, runtime, player, simTime);
-  const glass = inputs.glass;
-  const submit = inputs.submit;
-  const prefetchR = inputs.prefetchR;
-  const reach = inputs.reach;
-  const facts = inputs.facts;
-
-  // The incremental visit set must be able to rediscover anything whose footprint could
-  // matter to this pass: inside physics reach (plus the near exit pad), inside the
-  // residency prefetch disc, or inside the submit-cull corner. The widest of those is the
-  // discovery radius; entityPresenceRadius then keeps big-hulled bodies (a station's dock
-  // envelope) discoverable while their centre is still outside it.
-  const discoverWu = Math.max(
-    reach + NEAR_EXIT_PAD_WU,
-    prefetchR,
-    Math.hypot(submit.halfX, submit.halfZ),
-  );
-
-  if (runtime._reclassifyPassIds) runtime._reclassifyPassIds.clear();
-  const selection = selectClassifyEntities(state, runtime, list, origin, reach, discoverWu);
-  runtime.classifyMode = selection.mode;
+  const { reach, facts } = inputs;
+  runtime._reclassifyPassIds?.clear();
+  runtime.classifyMode = 'full';
   runtime.classifyVisits = 0;
 
   const statics = runtime.physicsStatics;
   const dynamics = runtime.physicsDynamics;
   const counts = runtime.counts;
-  const visit = selection.entities;
+  const visit = list;
   // Share the collision lookahead published for this pass, including an empty lane.
   const collisionIds = authoritativeCollisionIds(state);
   const pass = fillClassifyPass(state, runtime, player, origin, simTime, inputs, collisionIds);
   // Hoist parked-frame retain eligibility once; rocks then only pay a pose-key map hit.
-  const rockRetainFrame = rockVisitRetainGlobalsMatch(
-    runtime, origin, glass, submit, prefetchR, facts, player,
-  );
-  const rockRetain = rockRetainFrame ? runtime._rockVisitRetain : null;
-  // Full-frame retain AFTER #127: when every visit entity is stamp+pose stable, keep
-  // last tick's id lists / partitions / counts and skip clear+visit republish.
-  let frameRetained = false;
-  if (rockRetainFrame && tryRetainClassifyFrame(runtime, visit, simTime, state)) {
-    frameRetained = true;
-    const pvx = finite(player && player.vel && player.vel.x);
-    const pvz = finite(player && player.vel && player.vel.z);
-    if ((pvx * pvx + pvz * pvz) <= 0.25) {
-      armRockVisitRetain(runtime, origin, glass, submit, prefetchR, facts);
-      armEarlyQuietClassifyLatch(state, runtime, player, origin);
-    } else if (runtime._rockVisitRetain) {
-      runtime._rockVisitRetain.primed = false;
-      runtime._rockVisitRetain.framePrimed = false;
-      clearEarlyQuietClassifyLatch(runtime);
-    }
-  } else {
-    clearEarlyQuietClassifyLatch(runtime);
+statics.length = 0;
+dynamics.length = 0;
+runtime.exactIds.length = 0;
+runtime.nearIds.length = 0;
+runtime.abstractIds.length = 0;
+runtime.dormantIds.length = 0;
+runtime.activeAiEntities.length = 0;
+runtime.activeTrafficEntities.length = 0;
+runtime.activityTransitionAiEntities.length = 0;
+runtime.initialInactiveAiEntities.length = 0;
+runtime.wakeCandidates.length = 0;
+runtime.wakeTokensById.clear();
+runtime.wakeEventsById.clear();
+runtime.wakeBoundaryTick = -1;
+runtime.changedIds.length = 0;
+  const currentEntityIds = runtime.currentEntityIds;
+currentEntityIds?.clear();
+runtime.glassIds.clear();
+runtime.runwayIds.clear();
+counts.s0 = 0;
+counts.s1 = 0;
+counts.s2 = 0;
+counts.s3 = 0;
+counts.s4 = 0;
+runtime.s3MobileCount = 0;
+counts.physics = 0;
+counts.r0 = 0;
+counts.r1 = 0;
+counts.r2 = 0;
+counts.r3 = 0;
+
+const ctx = prepareClassifyContext(runtime, player, simTime, origin, reach, facts);
+// Presentation reads keep their local tier/pin stamps for visibility, asset
+// residency and audio, while completed worker messages own pose and records.
+const canWriteWorld = !PRESENTATION_MIRRORS.has(state.entities);
+for (let i = 0; i < visit.length; i++) {
+  const entity = visit[i];
+  if (!entity || entity.alive === false) continue;
+  runtime.classifyVisits++;
+  const data = entity.data || EMPTY_FACT_BAG;
+  const entityType = entity.type;
+  const isCraft = entityType === 'ship' || entityType === 'drone';
+  const eid = entity.id;
+  const ai = isCraft ? ownerAiRecord(entity) : null;
+  currentEntityIds?.add(eid);
+  const stamp = stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld);
+  const scheduledWakeDue = pass.scheduledWakeDue;
+  countTier(counts, stamp.simTier);
+  countPresentation(counts, stamp.presentationTier);
+  pushActivityIds(runtime, entity, stamp);
+  // Owner systems consume these live views instead of walking entityList and then filtering
+  // aggregate/dormant actors. Keep all S0/S1 owners resident in the view so a skipped near
+  // cadence tick cannot make a tactical roster disappear; owner systems apply the cadence at
+  // their actual work boundary. S2/S3/S4 enter only at their deterministic wake.
+  if (ai && ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue)) runtime.activeAiEntities.push(entity);
+  if (data.trafficRole && ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue)) {
+    runtime.activeTrafficEntities.push(entity);
   }
-  // Flying frame retain: when parked frame-retain missed (origin moved) but every visit
-  // entity still holds its retain (non-craft bodies: the validity margin), keep prior id
-  // lists / partitions / counts. Saves clear+republish on top of the per-body retain.
-  if (!frameRetained && CLASSIFY_FLYING_ROCK_RETAIN !== false) {
-    const pvx = finite(player && player.vel && player.vel.x);
-    const pvz = finite(player && player.vel && player.vel.z);
-    if ((pvx * pvx + pvz * pvz) > 0.25) {
-      if (tryRetainFlyingClassifyFrame(runtime, visit, pass)) {
-        frameRetained = true;
-        runtime.classifyMode = 'flying-frame-retain';
-        runtime.classifyVisits = 0;
-        const retain = runtime._rockVisitRetain;
-        if (retain) {
-          retain.factsRevision = facts._revision | 0;
-          retain.miningId = facts.miningId;
-          retain.glassHalfX = glass.halfX;
-          retain.glassHalfZ = glass.halfZ;
-          retain.runwayHalfX = submit.halfX;
-          retain.runwayHalfZ = submit.halfZ;
-          retain.prefetchR = prefetchR;
-          retain.primed = false;
-          retain.framePrimed = false;
-        }
-        clearEarlyQuietClassifyLatch(runtime);
-      }
-    }
+  let partition = entity._physicsPartition;
+  if (partition !== 0 && partition !== 1 && partition !== 2) {
+    partition = refreshPhysicsPartition(entity);
   }
-  if (!frameRetained) {
-  statics.length = 0;
-  dynamics.length = 0;
-  runtime.exactIds.length = 0;
-  runtime.nearIds.length = 0;
-  runtime.abstractIds.length = 0;
-  runtime.dormantIds.length = 0;
-  runtime.activeAiEntities.length = 0;
-  runtime.activeTrafficEntities.length = 0;
-  runtime.activityTransitionAiEntities.length = 0;
-  runtime.initialInactiveAiEntities.length = 0;
-  runtime.wakeCandidates.length = 0;
-  runtime.wakeTokensById.clear();
-  runtime.wakeEventsById.clear();
-  runtime.wakeBoundaryTick = -1;
-  runtime.changedIds.length = 0;
-  // Only a full visit is the liveness authority for record pruning. Incremental
-  // passes prune against the entity index, so avoid rebuilding a second id set.
-  const currentEntityIds = selection.mode === 'full' ? runtime.currentEntityIds : null;
-  currentEntityIds?.clear();
-  runtime.glassIds.clear();
-  runtime.runwayIds.clear();
-  counts.s0 = 0;
-  counts.s1 = 0;
-  counts.s2 = 0;
-  counts.s3 = 0;
-  counts.s4 = 0;
-  runtime.s3MobileCount = 0;
-  counts.physics = 0;
-  counts.r0 = 0;
-  counts.r1 = 0;
-  counts.r2 = 0;
-  counts.r3 = 0;
-
-  const ctx = prepareClassifyContext(runtime, player, simTime, origin, reach, facts);
-
-  const marginRetainOn = CLASSIFY_FLYING_ROCK_RETAIN !== false;
-  // Presentation reads keep their local tier/pin stamps for visibility, asset
-  // residency and audio, while completed worker messages own pose and records.
-  const canWriteWorld = !PRESENTATION_MIRRORS.has(state.entities);
-  for (let i = 0; i < visit.length; i++) {
-    const entity = visit[i];
-    if (!entity || entity.alive === false) continue;
-    runtime.classifyVisits++;
-    const data = entity.data || EMPTY_FACT_BAG;
-    const entityType = entity.type;
-    // Quiet near-disc is rock-dominated. Asteroids/payloads/wrecks/pickups/debris never need ship AI /
-    // ace / authored combat / aggregate checks — retain directly whenever live pins & tiers match.
-    const rockBody = entityType === 'asteroid' || entityType === 'payload';
-    // Fixed level pieces (`_noMesh` station solids: the Foundry hall's walls, partitions,
-    // machinery) are drawn by the level set, not a per-entity mesh, and their tier never moves
-    // their body. They qualify for the same proven-stamp retain as rocks.
-    const setPiece = entityType === 'station' && entity._noMesh === true
-      && !!entity.physicsBody && entity.physicsBody.dynamic === false;
-    const isCraft = entityType === 'ship' || entityType === 'drone';
-    // Quiet rock retain: parked player + stable extents/facts + stable pose → republish stamp
-    // before glass/runway math, ctx fill, classifyActivity, applyStamp, or signature work.
-    if ((rockBody || setPiece) && rockRetain) {
-      const stamp = entity.activity;
-      const firstActivityObservation = !runtime.seenEntityIds.has(entity.id);
-      const scheduledWakeDue = liveWakeDue(entity, simTime) != null;
-      // Grace must be re-evaluated inside applyStamp (exact→far demotion). A retained
-      // stamp would freeze graceUntilT and keep a far rock on the physics list forever.
-      const gracePending = !!(stamp && stamp.graceUntilT >= 0);
-      if (
-        !firstActivityObservation
-        && stamp
-        && stamp.simTier
-        && stamp.presentationTier
-        && !scheduledWakeDue
-        && !gracePending
-        && rockRetain.poseKeys.get(entity.id) === rockPoseRetainKey(entity)
-      ) {
-        publishRetainedRockVisit(runtime, entity, stamp, statics, dynamics, counts, currentEntityIds);
-        continue;
-      }
-    }
-    // Validity-margin retain: a non-craft body whose relative pose is still inside the margin
-    // of every band its last full evaluation read (and whose extents, facts, local pin inputs,
-    // wakes and collision lookahead are unchanged) republishes that stamp with exactly the
-    // writes a full evaluation makes.
-    if (!isCraft && marginRetainOn) {
-      const stamp = entity.activity;
-      if (stamp && marginRetainValid(runtime, pass, entity, entityType, data, stamp)) {
-        if (CLASSIFY_VERIFY) verifyMarginRetain(runtime, pass, entity, data, stamp);
-        stamp.lastObservedT = simTime;
-        if (isExactTier(stamp.simTier)) stamp.lastExactT = simTime;
-        publishRetainedRockVisit(runtime, entity, stamp, statics, dynamics, counts, currentEntityIds);
-        if (rockBody || setPiece) {
-          // The full evaluation refreshes the parked-retain pose key; so does its retain.
-          const retain = runtime._rockVisitRetain || armRockVisitRetain(
-            runtime, origin, glass, submit, prefetchR, facts,
-          );
-          retain.poseKeys.set(entity.id, rockPoseRetainKey(entity));
-        }
-        if (setPiece) runtime.setPieceRetains = (runtime.setPieceRetains | 0) + 1;
-        marginRetainStats.retained++;
-        continue;
-      }
-    }
-    const eid = entity.id;
-    const ai = isCraft ? ownerAiRecord(entity) : null;
-    currentEntityIds?.add(eid);
-    const stamp = stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld);
-    const scheduledWakeDue = pass.scheduledWakeDue;
-    const activityRecord = runtime.activityRecordsById.get(eid);
-    countTier(counts, stamp.simTier);
-    countPresentation(counts, stamp.presentationTier);
-    pushActivityIds(runtime, entity, stamp);
-    // Owner systems consume these live views instead of walking entityList and then filtering
-    // aggregate/dormant actors. Keep all S0/S1 owners resident in the view so a skipped near
-    // cadence tick cannot make a tactical roster disappear; owner systems apply the cadence at
-    // their actual work boundary. S2/S3/S4 enter only at their deterministic wake.
-    if (ai && ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue)) runtime.activeAiEntities.push(entity);
-    if (data.trafficRole && ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue)) {
-      runtime.activeTrafficEntities.push(entity);
-    }
-
-    // Physics partition cache: 0=skip, 1=static, 2=dynamic. applyStamp refreshes on
-    // tier/pin flips; first touch fills. Avoids re-entering authoredPhysicsBody/defaultDynamic
-    // on every quiet classify revisit.
-    let partition = entity._physicsPartition;
-    if (partition !== 0 && partition !== 1 && partition !== 2) {
-      partition = refreshPhysicsPartition(entity);
-    }
-    if (partition === 2) dynamics.push(entity);
-    else if (partition === 1) statics.push(entity);
-    if (!isCraft) armMarginRetain(runtime, pass, entity, data, stamp, activityRecord, ctx.imminentCollision);
-    if (rockBody || setPiece) {
-      const retain = runtime._rockVisitRetain || armRockVisitRetain(
-        runtime, origin, glass, submit, prefetchR, facts,
-      );
-      retain.poseKeys.set(entity.id, rockPoseRetainKey(entity));
-    }
+  if (partition === 2) dynamics.push(entity);
+  else if (partition === 1) statics.push(entity);
+    const rec = ownerEnsureRec(runtime, owner, entity);
+    rec.published = true;
+    rec.simTier = stamp.simTier;
+    rec.presentationTier = stamp.presentationTier;
+    rec.partition = partition;
+    rec.s3Mobile = leanS3Mobile(entity, stamp.simTier);
+    rec.stamp = stamp;
+    rec.evalTick = state.tick | 0;
+    armSettle(pass, rec, entity, stamp, ctx.imminentCollision, scheduledWakeDue);
   }
-
-  // Arm/refresh rock-visit retain globals after a quiet parked pass so the next tick can
-  // republish. Flying player leaves primed/framePrimed=false but refreshes facts/extents
-  // meta so flying rock retain can key off an up-to-date revision (pose keys already set).
-  {
-    const pvx = finite(player && player.vel && player.vel.x);
-    const pvz = finite(player && player.vel && player.vel.z);
-    if ((pvx * pvx + pvz * pvz) <= 0.25) {
-      armRockVisitRetain(runtime, origin, glass, submit, prefetchR, facts);
-      armClassifyFrameVisit(runtime, visit);
-      // Do not arm early latch here — first parked pass must prove frame-retain next tick.
-      clearEarlyQuietClassifyLatch(runtime);
-    } else {
-      const retain = runtime._rockVisitRetain || armRockVisitRetain(
-        runtime, origin, glass, submit, prefetchR, facts,
-      );
-      // Keep facts/extents + visit ids current for flying frame retain; do not claim parked primed.
-      retain.factsRevision = facts._revision | 0;
-      retain.miningId = facts.miningId;
-      retain.glassHalfX = glass.halfX;
-      retain.glassHalfZ = glass.halfZ;
-      retain.runwayHalfX = submit.halfX;
-      retain.runwayHalfZ = submit.halfZ;
-      retain.prefetchR = prefetchR;
-      retain.primed = false;
-      armClassifyFrameVisit(runtime, visit);
-      retain.framePrimed = false; // parked frame-retain must not fire on these ids while flying
-      clearEarlyQuietClassifyLatch(runtime);
-    }
-  }
-  } // end !frameRetained visit path
-
-  if (runtime.classifyMode === 'incremental') {
-    const liveN = (state.entityList || []).length;
-    counts.s3 = Math.max(0, liveN - counts.s0 - counts.s1 - counts.s2 - counts.s4);
-  }
-
-  // frame-retain keeps the prior incremental lists — same prune gate as incremental.
-  const pruneLikeIncremental = runtime.classifyMode === 'incremental'
-    || runtime.classifyMode === 'frame-retain'
-    || runtime.classifyMode === 'early-quiet-latch'
-    || runtime.classifyMode === 'flying-frame-retain';
-  // Sweep only when something could have died or spawned since the last sweep: any sanctioned
-  // membership move bumps the entity index version (and raw list edits still change length).
-  // A steady membership means every mapped id is exactly as live as last sweep — re-walking the
-  // keyspace would delete nothing. Without an index there is no change signal, so it sweeps
-  // every pass; non-incremental modes also always sweep (their visit set IS the truth).
-  const pruneMembership = entityIndexVersion(state);
-  const sweepDue = !pruneLikeIncremental
-    || pruneMembership == null
-    || pruneMembership !== runtime._lastPruneMembership
-    || runtime._lastPruneLiveCount !== list.length;
-  if (sweepDue) {
-    runtime.pruneSweeps++;
-    runtime._lastPruneMembership = pruneMembership;
-    runtime._lastPruneLiveCount = list.length;
-    const canMapLookup = !!(state.entities && typeof state.entities.get === 'function');
-    for (const id of runtime.activityRecordsById.keys()) {
-      let stillLive;
-      if (pruneLikeIncremental) {
-        const e = canMapLookup ? state.entities.get(id) : null;
-        stillLive = !!(e && e.alive !== false);
-      } else {
-        stillLive = runtime.currentEntityIds.has(id);
-      }
-      if (stillLive) continue;
-      runtime.activityRecordsById.delete(id);
-      runtime.reasonsById.delete(id);
-      runtime.seenEntityIds.delete(id);
-    }
+  runtime.pruneSweeps++;
+  for (const id of runtime.activityRecordsById.keys()) {
+    if (currentEntityIds.has(id)) continue;
+    runtime.activityRecordsById.delete(id);
+    runtime.reasonsById.delete(id);
+    runtime.seenEntityIds.delete(id);
   }
   counts.physics = statics.length + dynamics.length;
   runtime.lastLiveCount = (state.entityList || []).length;
@@ -2743,7 +1635,7 @@ function ownerEnsureRec(runtime, owner, entity) {
     entity, id: entity.id, type: entity.type, stamp: null, data: entity.data || null,
     bodyRef: entity.physicsBody, published: false, simTier: null, presentationTier: null,
     partition: 0, s3Mobile: false, settled: false, rx: 0, rz: 0, m2: 0, ext: -1, t: 0,
-    untilT: Infinity, wakeAtT: Infinity, visual: 0, radius: 0, localBits: 0, craftSig: null,
+    untilT: Infinity, wakeAtT: Infinity, visual: 0, radius: 0, localBits: 0,
     forcePartition: false, evalTick: -999999, _aiTick: -999999, _trafficTick: -999999,
   };
   owner.records.set(entity, rec);
@@ -2752,87 +1644,18 @@ function ownerEnsureRec(runtime, owner, entity) {
   return rec;
 }
 
-// Every craft/AI term fillClassifyContext reads for a ship/drone tier, reduced to one
-// comparable signature. Recomputed per sweep for craft only (the small roster); a change
-// dirties the one hull instead of re-stamping every hull every tick.
-// Classifier inputs are read through mutable AI records. Compare their values,
-// never object identity. Only the eight variable fields need separate slots.
-function craftInputs(rec, state, entity, data, ai, capture) {
-  if (entity.type !== 'ship' && entity.type !== 'drone') return true;
-  const presence = data.factionPresence;
-  const flags = (entity.isPlayer === true)
-    | (presence?.fixedRoute === true) << 1
-    | !!ai << 2
-    | (ai?.passive === false) << 3
-    | (ai?.combatant === true) << 4
-    | (ai?.engagementTrigger != null) << 5
-    | (ai?.huntPlayer === true) << 6
-    | (ai?.forcePlayerTarget === true) << 7
-    | (ai?.squadId != null) << 8
-    | !!(data.namedAceId || data.aceMemory?.aceId || ai?.namedAceId) << 9
-    | !!isRedKiteEntity(entity) << 10
-    | (ai?.securityTargetId != null) << 11
-    | (ai?.witnessRole != null) << 12
-    | !!ai?.predationRole << 13
-    | !!ai?.predationStatus << 14
-    | (typeof ai?.spawnContext === 'string' && ai.spawnContext.includes('zone_hostile')) << 15
-    | !!ai?.escort << 16
-    | !!ai?.follow << 17
-    | !!data.escort << 18
-    | (data.named === true) << 19;
-  const kind = ai?.activity?.kind;
-  const sector = state?.world?.currentSectorId;
-  const c = rec.craftSig;
-  if (!capture) return c !== null && c.flags === flags && c.kind === kind && c.source === presence?.source
-    && c.owner === data.persistenceOwner && c.home === data.homeSectorId && c.sector === sector
-    && c.character === data.authoredCharacter && c.kite === data.redKiteActorId && c.asset === data.authoredAssetId;
-  const next = c || (rec.craftSig = {});
-  next.flags = flags; next.kind = kind; next.source = presence?.source;
-  next.owner = data.persistenceOwner; next.home = data.homeSectorId; next.sector = sector;
-  next.character = data.authoredCharacter; next.kite = data.redKiteActorId; next.asset = data.authoredAssetId;
-  return true;
-}
-
-function ownerWakeAtT(entity, data, stamp) {
-  let wake = Infinity;
-  const consider = (v) => { if (Number.isFinite(v) && v >= 0 && v < wake) wake = v; };
-  consider(stamp && stamp.nextEventAtT);
-  consider(data && data.nextEventAtT);
-  const ai = ownerAiRecord(entity);
-  if (ai) {
-    consider(ai.nextEventAtT);
-    const aiActivity = ai.activity && typeof ai.activity === 'object' ? ai.activity : null;
-    if (aiActivity) consider(aiActivity.nextEventAtT);
-  }
-  return wake;
-}
-
-/**
- * After a full evaluation, record the proof that this body's class is a fixed point until
- * its relative pose leaves the margin to the nearest band edge — the same geometry
- * armMarginRetain measures, generalized to craft and projectiles (whose changing inputs
- * are gated by the craft signature, fact bits and the imminent-collision check instead).
- */
-function ownerArmSettle(state, runtime, pass, rec, entity, stamp, imminent, scheduledWakeDue) {
+// Both owners use the same validity margin. The geometry is from this body's actual
+// evaluation. A wake or a catch-up move during the evaluation must run again.
+function armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue) {
   rec.settled = false;
   if (!stamp || !stamp.pins || entity.isPlayer === true || entity.id === pass.playerId) return;
   if (imminent === true || scheduledWakeDue === true) return;
   if (!(stamp.graceUntilT < 0)) return;
   const data = entity.data || EMPTY_FACT_BAG;
-  if (data.trafficRole) return;
-  const bag = pass.recordBag;
-  if (bag && data.worldRecordId && bag[data.worldRecordId]) return;
-  const origin = pass.origin;
-  const dx = finite(entity.pos && entity.pos.x) - origin.x;
-  const dz = finite(entity.pos && entity.pos.z) - origin.z;
-  const dist2 = dx * dx + dz * dz;
+  if (data.trafficRole || pass.worldRec) return;
+  const { dx, dz, dist2, visual, glass, submit, onGlass, submitRunway, prefetchKeep } = pass;
+  if (finite(entity.pos?.x) - pass.origin.x !== dx || finite(entity.pos?.z) - pass.origin.z !== dz) return;
   const dist = Math.sqrt(dist2);
-  const visual = entityPresenceRadius(entity);
-  const glass = pass.glass;
-  const submit = pass.submit;
-  const onGlass = Math.abs(dx) <= glass.halfX + visual && Math.abs(dz) <= glass.halfZ + visual;
-  const submitRunway = Math.abs(dx) <= submit.halfX + visual && Math.abs(dz) <= submit.halfZ + visual;
-  const prefetchKeep = dist2 <= (pass.prefetchR + visual) * (pass.prefetchR + visual);
   let margin = boxEdgeDistance(Math.abs(dx), Math.abs(dz), glass.halfX + visual, glass.halfZ + visual);
   if (!onGlass) {
     const boxD = boxEdgeDistance(Math.abs(dx), Math.abs(dz), submit.halfX + visual, submit.halfZ + visual);
@@ -2866,16 +1689,16 @@ function ownerArmSettle(state, runtime, pass, rec, entity, stamp, imminent, sche
   rec.ext = pass.ext;
   rec.t = pass.simTime;
   rec.untilT = untilT;
-  rec.wakeAtT = ownerWakeAtT(entity, data, stamp);
+  rec.wakeAtT = Number.isFinite(stamp.nextEventAtT) && stamp.nextEventAtT >= 0 ? stamp.nextEventAtT : Infinity;
   rec.visual = visual;
   rec.radius = entity.radius;
-  rec.localBits = bodyLocalBits(entity, data, runtime);
-  craftInputs(rec, state, entity, data, ownerAiRecord(entity), true);
+  rec.localBits = pass.localBits;
+  marginRetainStats.armed++;
   rec.settled = true;
 }
 
 /** True while a settled body's class provably cannot have moved since its last evaluation. */
-function ownerSettled(state, runtime, pass, rec, entity, simTime) {
+function ownerSettled(runtime, pass, rec, entity, simTime) {
   if (rec.settled !== true || rec.ext !== pass.ext) return false;
   const stamp = entity.activity;
   if (!stamp || stamp !== rec.stamp) return false;
@@ -2898,8 +1721,7 @@ function ownerSettled(state, runtime, pass, rec, entity, simTime) {
   if (entityPresenceRadius(entity) !== rec.visual) return false;
   if (entity.radius !== rec.radius) return false;
   if (entity.physicsBody !== rec.bodyRef) return false;
-  if (bodyLocalBits(entity, data, runtime) !== rec.localBits) return false;
-  if (!craftInputs(rec, state, entity, data, ai, false)) return false;
+  if (bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId) !== rec.localBits) return false;
   const pos = entity.pos;
   const origin = pass.origin;
   const ddx = (finite(pos && pos.x) - origin.x) - rec.rx;
@@ -3009,7 +1831,7 @@ function ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWo
   rec.type = entityType;
   rec.data = entity.data || null;
   rec.bodyRef = entity.physicsBody;
-  ownerArmSettle(state, runtime, pass, rec, entity, stamp, imminent, scheduledWakeDue);
+  armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue);
   rec.evalTick = tick;
   return scheduledWakeDue;
 }
@@ -3124,13 +1946,25 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   // visit discovered them. With an index, version/length movement is the signal.
   if (membershipNow !== owner.lastMembership || list.length !== owner.lastListLength
     || (boundary && membershipNow == null)) {
-    for (let i = 0; i < list.length; i++) {
-      const entity = list[i];
+    const candidates = membershipNow !== owner.lastMembership
+      && skipUnstampedRescan(entityIndexClassifiableVersion(state), runtime.classifiedClassifiableMembership)
+      ? changedProjectiles(state, list) : list;
+    const profile = unstampedScanProfile;
+    const start = profile ? nowNs() : 0;
+    const before = dirtyEntities.size;
+    for (let i = 0; i < candidates.length; i++) {
+      const entity = candidates[i];
       if (!entity || entity.alive === false || entity.id == null) continue;
       if (owner.records.has(entity)) continue;
       if (mapGet && mapGet(entity.id) !== entity) continue;
       ownerEnsureRec(runtime, owner, entity);
       dirtyEntities.add(entity);
+    }
+    if (profile) {
+      profile.scans++;
+      profile.visits += candidates.length;
+      profile.candidates += dirtyEntities.size - before;
+      getSimStepProfiler().record('activity.unstampedMembershipScan', nowNs() - start);
     }
   }
   owner.lastMembership = membershipNow;
@@ -3150,7 +1984,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
       || (dirtyIds.size > 0 && dirtyIds.has(rec.id));
     if (!dirty && boundary === false && rec.evalTick === tick) {
       dirty = false; // already evaluated this tick; no flag or pin input moved since
-    } else if (!dirty && !ownerSettled(state, runtime, pass, rec, entity, simTime)) {
+    } else if (!dirty && !ownerSettled(runtime, pass, rec, entity, simTime)) {
       dirty = true;
     }
     if (dirty) {
@@ -3182,7 +2016,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   runtime.classifyMode = 'incremental';
 }
 
-/** Build owner records from the seed pass's published buckets and arm their settle proofs. */
+// Seed records in scene order. Preserve tier and id order for subsequent decisions.
 function seedActivityOwner(state, runtime, owner) {
   owner.records.clear();
   owner.owners.clear();
@@ -3194,57 +2028,18 @@ function seedActivityOwner(state, runtime, owner) {
   owner.lastMembership = entityIndexVersion(state);
   owner.lastListLength = (state.entityList || []).length;
   owner.lastTick = state.tick | 0;
-  const mapGet = state.entities && typeof state.entities.get === 'function'
-    ? (id) => state.entities.get(id) : null;
-  // The seed pass publishes in visit order; delta insert/remove binary-searches these
-  // lists, so they must start in the ascending-id order every later insert maintains.
-  for (const list of [runtime.exactIds, runtime.nearIds, runtime.abstractIds, runtime.dormantIds]) {
-    list.sort((a, b) => a - b);
-  }
-  for (const list of [runtime.exactIds, runtime.nearIds, runtime.abstractIds, runtime.dormantIds]) {
-    for (let i = 0; i < list.length; i++) {
-      const id = list[i];
-      const entity = mapGet ? mapGet(id) : null;
-      if (!entity || entity.alive === false) continue;
-      const rec = ownerEnsureRec(runtime, owner, entity);
-      const stamp = entity.activity;
-      rec.published = true;
-      rec.simTier = stamp ? stamp.simTier : null;
-      rec.presentationTier = stamp ? stamp.presentationTier : null;
-      rec.partition = entity._physicsPartition === 1 || entity._physicsPartition === 2
-        ? entity._physicsPartition : 0;
-      rec.s3Mobile = stamp ? leanS3Mobile(entity, stamp.simTier) : false;
-      rec.stamp = stamp || null;
-      rec.type = entity.type;
-      rec.data = entity.data || null;
-      rec.bodyRef = entity.physicsBody;
-      rec.evalTick = state.tick | 0;
+  classifyWorld(state, runtime, owner);
+  owner.records.clear();
+  for (const ids of [runtime.exactIds, runtime.nearIds, runtime.abstractIds, runtime.dormantIds]) {
+    ids.sort((a, b) => a - b);
+    for (const id of ids) {
+      const rec = owner.owners.get(id);
+      if (rec) owner.records.set(rec.entity, rec);
     }
   }
   const pass = runtime._classifyPass;
-  const inputs = runtime._classifyInputs;
-  if (pass && inputs) {
-    const player = state.playerId != null && mapGet ? mapGet(state.playerId) : null;
-    const origin = player && player.pos ? player.pos : { x: 0, z: 0 };
-    const ctx = prepareClassifyContext(runtime, player, pass.simTime, origin, inputs.reach, inputs.facts);
-    for (const rec of owner.records.values()) {
-      const entity = rec.entity;
-      const data = entity.data || EMPTY_FACT_BAG;
-      const isCraft = entity.type === 'ship' || entity.type === 'drone';
-      fillClassifyContext(runtime, pass, ctx, entity, data, entity.type, isCraft, isCraft ? ownerAiRecord(entity) : null);
-      ownerArmSettle(state, runtime, pass, rec, entity, entity.activity, ctx.imminentCollision === true, pass.scheduledWakeDue === true);
-    }
-    owner.ext = pass.ext;
-    collectLeanFactBits(runtime, inputs.facts, pass.playerId, owner.factBits, owner.factUntilBy, owner.factUntilPlayer);
-    owner.prevFactBits.clear();
-    for (const [id, v] of owner.factBits) owner.prevFactBits.set(id, v);
-    owner.prevFactUntilBy.clear();
-    for (const [id, v] of owner.factUntilBy) owner.prevFactUntilBy.set(id, v);
-    owner.prevFactUntilPlayer.clear();
-    for (const [id, v] of owner.factUntilPlayer) owner.prevFactUntilPlayer.set(id, v);
-  } else {
-    owner.ext = -1;
-  }
+  owner.ext = pass.ext;
+  collectLeanFactBits(runtime, pass.facts, pass.playerId, owner.factBits, owner.factUntilBy, owner.factUntilPlayer);
   owner.collisionPrev = new Set();
 }
 
@@ -3363,18 +2158,11 @@ export function ensureActivityClassified(state) {
     publishScalars(state, runtime);
     return runtime;
   }
-  // Seed / reseed (boot, restore, sector change, clock reset): one full pass builds the
-  // buckets, then the owner takes over. Retained-frame shortcuts are cleared so the seed
-  // visit is the whole live list, exactly as a cold classifyWorld always was.
+  // Boot, restore, sector transition or clock reset.
   runtime.ready = false;
-  clearEarlyQuietClassifyLatch(runtime);
-  if (runtime._rockVisitRetain) {
-    runtime._rockVisitRetain.primed = false;
-    runtime._rockVisitRetain.framePrimed = false;
-  }
   const scanProfile = unstampedScanProfile;
   const classifyStart = scanProfile ? nowNs() : 0;
-  classifyWorld(state, runtime);
+  seedActivityOwner(state, runtime, owner);
   if (scanProfile) getSimStepProfiler().record('activity.classifyWorld', nowNs() - classifyStart);
   runtime.physicsInterestWithdrawals?.clear();
   runtime.requestedReclassifyIds.clear();
@@ -3388,7 +2176,6 @@ export function ensureActivityClassified(state) {
   runtime.ready = true;
   runtime._swarmStrideTick = tick;
   runtime._swarmStrideMode = state.mode;
-  seedActivityOwner(state, runtime, owner);
   publishScalars(state, runtime);
   return runtime;
 }
@@ -3645,40 +2432,7 @@ function markChangedFacts(dirty, cur, prev) {
 }
 
 /**
- * After a full evaluation, copy the proof that the body's class is a fixed point (the armed
- * validity margin, see armMarginRetain) onto its record, with everything the proof read reduced
- * to values the per-pass check compares in a few reads. A body that reads an owner AI record,
- * traffic, a durable world record, a pending grace or wake, or anything else armMarginRetain
- * refuses, does not settle and is evaluated every pass, exactly as the full scan evaluates it.
- */
-function leanArmSettle(rec, entity, stamp) {
-  rec.settled = false;
-  const mr = stamp._mr;
-  if (mr === undefined || mr === null || mr.ok !== true) return;
-  if (ownerAiRecord(entity) !== null) return;
-  const data = entity.data || EMPTY_FACT_BAG;
-  let wakeAtT = Infinity;
-  const stampDue = stamp.nextEventAtT;
-  if (Number.isFinite(stampDue) && stampDue >= 0) wakeAtT = stampDue;
-  const dataDue = data.nextEventAtT;
-  if (Number.isFinite(dataDue) && dataDue >= 0 && dataDue < wakeAtT) wakeAtT = dataDue;
-  rec.rx = mr.rx;
-  rec.rz = mr.rz;
-  rec.m2 = mr.m2;
-  rec.ext = mr.ext;
-  rec.t = mr.t;
-  rec.untilT = mr.untilT;
-  rec.wakeAtT = wakeAtT;
-  rec.radius = entity.radius;
-  rec.visual = mr.visual;
-  rec.localBits = mr.localBits;
-  rec.type = entity.type;
-  rec.settled = true;
-}
-
-/**
- * True while a settled body's class provably cannot have moved since its last evaluation: the
- * same proof as marginRetainValid. Its relative pose (body minus player) is still inside the
+ * A settled body's relative pose (body minus player) is still inside the
  * validity margin of every band edge it measured, the extents epoch is unchanged, no timed fact
  * or wake fell due, it carries the same stamp, and every body-local input still reads the same
  * (a re-delivered spawn swaps the data / flags objects; vitals folds and the mirrored world
@@ -3726,7 +2480,6 @@ function leanEvaluate(state, runtime, lean, pass, ctx, rec, entity, canWriteWorl
   lean.stats.evaluated++;
   const stamp = stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld);
   const scheduledWakeDue = pass.scheduledWakeDue;
-  const activityRecord = runtime.activityRecordsById.get(entity.id);
   // Owner views are rebuilt every pass from bodies evaluated this pass. Every member is evaluated
   // every pass: craft never arm a margin, and traffic bodies never settle.
   if (ai && ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue)) runtime.activeAiEntities.push(entity);
@@ -3739,11 +2492,9 @@ function leanEvaluate(state, runtime, lean, pass, ctx, rec, entity, canWriteWorl
   rec.stamp = stamp;
   rec.data = entity.data;
   rec.flags = entity.flags;
-  if (isCraft) rec.settled = false;
-  else {
-    armMarginRetain(runtime, pass, entity, data, stamp, activityRecord, ctx.imminentCollision);
-    leanArmSettle(rec, entity, stamp);
-  }
+  rec.type = entityType;
+  if (isCraft || entityType === 'projectile' || ownerAiRecord(entity)) rec.settled = false;
+  else armSettle(pass, rec, entity, stamp, ctx.imminentCollision, scheduledWakeDue);
 }
 
 function leanMaterializeLists(runtime, lean) {
@@ -4026,8 +2777,6 @@ export function resetActivityRuntimeForRestore(state) {
   if (runtime._dynamicEntities) runtime._dynamicEntities.length = 0;
   // A restore can keep the index version unchanged while the id set moved — force the next
   // classify pass to run the prune sweep rather than trusting the carried membership stamp.
-  runtime._lastPruneMembership = undefined;
-  runtime._lastPruneLiveCount = -1;
   return true;
 }
 

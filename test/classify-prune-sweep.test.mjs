@@ -9,8 +9,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ensureActivityClassified,
-  setClassifyFrameQuietRetainForBench,
-  setClassifyFlyingRockRetainForBench,
   simGlassHalfExtentsFromState,
 } from '../src/world/activityRuntime.js';
 import { createSimulation } from '../src/core/sim.js';
@@ -82,7 +80,6 @@ function removeRock(state, rock) {
 }
 
 test('a steady world stops paying the signatures prune sweep', () => {
-  setClassifyFrameQuietRetainForBench(true);
   const state = makeWorld();
   ensureActivityClassified(state);
   step(state);
@@ -99,7 +96,6 @@ test('a steady world stops paying the signatures prune sweep', () => {
 });
 
 test('a sanctioned removal re-arms the sweep and prunes the dead id', () => {
-  setClassifyFrameQuietRetainForBench(true);
   const state = makeWorld();
   ensureActivityClassified(state);
   step(state);
@@ -126,7 +122,6 @@ test('a sanctioned removal re-arms the sweep and prunes the dead id', () => {
 });
 
 test('a mapped corpse is collected by the owner liveness sweep on the next tick', () => {
-  setClassifyFrameQuietRetainForBench(true);
   const state = makeWorld();
   ensureActivityClassified(state);
   step(state);
@@ -173,7 +168,6 @@ test('the production removal helper re-arms the sweep — not a fixture version 
 });
 
 test('a raw list splice without an index bump still sweeps on the length change', () => {
-  setClassifyFrameQuietRetainForBench(true);
   const state = makeWorld();
   ensureActivityClassified(state);
   step(state);
@@ -205,7 +199,6 @@ test('a world with no entity index still prunes a dead id on the next tick', () 
 });
 
 test('flying retain admits a rock as soon as its visual footprint enters glass', () => {
-  setClassifyFlyingRockRetainForBench(true);
   const state = makeWorld(1);
   const [rock] = state.rocks;
   const { halfX } = simGlassHalfExtentsFromState(state);

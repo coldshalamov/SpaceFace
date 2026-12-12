@@ -2,9 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ensureActivityClassified,
-  setClassifyFrameQuietRetainForBench,
-  setClassifyEarlyQuietLatchForBench,
-  getClassifyEarlyQuietLatchForBench,
 } from '../src/world/activityRuntime.js';
 
 function makeWorld(rockCount = 24) {
@@ -65,8 +62,6 @@ function step(state) {
 }
 
 function warmQuiet(state) {
-  setClassifyFrameQuietRetainForBench(true);
-  setClassifyEarlyQuietLatchForBench(true);
   let mode = null;
   for (let i = 0; i < 12; i++) mode = step(state).classifyMode;
   return mode;
@@ -76,7 +71,6 @@ test('parked disc settles under the incremental owner after warm ticks', () => {
   const state = makeWorld();
   const mode = warmQuiet(state);
   assert.equal(mode, 'incremental');
-  assert.equal(getClassifyEarlyQuietLatchForBench(), true);
   const glass = state.activityRuntime && state.activityRuntime.glassCount;
   assert.ok(Number.isFinite(glass));
 });
@@ -268,23 +262,10 @@ test('a dead byStationId row falls to the sentinel, not the dead entity id', () 
   assert.equal(held.classifyMode, 'incremental');
 });
 
-test('bench toggle disables early quiet latch', () => {
-  const state = makeWorld();
-  setClassifyFrameQuietRetainForBench(true);
-  setClassifyEarlyQuietLatchForBench(false);
-  let mode = null;
-  for (let i = 0; i < 12; i++) mode = step(state).classifyMode;
-  assert.notEqual(mode, 'early-quiet-latch');
-  // frame-retain may still arm
-  assert.ok(mode === 'frame-retain' || mode === 'incremental' || mode === 'full');
-  setClassifyEarlyQuietLatchForBench(true);
-});
 
 test('flying player never early-latches', () => {
   const state = makeWorld();
   state.player.vel.x = 40;
-  setClassifyFrameQuietRetainForBench(true);
-  setClassifyEarlyQuietLatchForBench(true);
   let sawEarly = false;
   for (let i = 0; i < 20; i++) {
     if (step(state).classifyMode === 'early-quiet-latch') sawEarly = true;
