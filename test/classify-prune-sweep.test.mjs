@@ -113,7 +113,6 @@ test('a sanctioned removal re-arms the sweep and prunes the dead id', () => {
   for (const map of [after.activityRecordsById, after.reasonsById]) {
     assert.ok(!map.has(state.rocks[0].id), `a stale ${map === after.activityRecordsById ? 'signature' : 'bookkeeping'} entry survived the sweep`);
   }
-  assert.ok(!after.seenEntityIds.has(state.rocks[0].id), 'seen-set is pruned with it');
 
   // Steady again — the gate re-locks.
   step(state);
@@ -136,7 +135,7 @@ test('a mapped corpse is collected by the owner liveness sweep on the next tick'
   step(state);
   assert.ok(!ensureActivityClassified(state).activityRecordsById.has(rock.id),
     'the liveness sweep drops the dead id on the next tick');
-  assert.ok(!ensureActivityClassified(state).seenEntityIds.has(rock.id));
+  assert.ok(!ensureActivityClassified(state).reasonsById.has(rock.id));
 });
 
 test('the production removal helper re-arms the sweep — not a fixture version bump', () => {
@@ -161,7 +160,7 @@ test('the production removal helper re-arms the sweep — not a fixture version 
     state.tick++;
     const after = ensureActivityClassified(state);
     assert.ok(!after.activityRecordsById.has(rock.id), 'the removed id is pruned');
-    assert.ok(!after.seenEntityIds.has(rock.id));
+    assert.ok(!after.reasonsById.has(rock.id));
   } finally {
     sim.dispose();
   }

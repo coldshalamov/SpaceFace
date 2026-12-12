@@ -5,7 +5,7 @@ import { core } from '../src/core/coreSystem.js';
 import { setEntityType } from '../src/core/entityQuery.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { ensureActivityClassified, getActivityOwnerEntities } from '../src/world/activityRuntime.js';
+import { ensureActivityClassified, getActivityOwnerEntities, requestActivityReclassify } from '../src/world/activityRuntime.js';
 
 // fh2-perf-classify: after one seed pass the activity owner maintains tier buckets by
 // event — spawn/retire/type queues from core, pin fact changes, due wakes, and movement
@@ -174,4 +174,27 @@ test('a quiet hull reclassifies when its existing AI changes posture without a s
   craft.data.ai.combatant = false;
   step();
   assert.equal(craft.activity.simTier, 'S4_AGGREGATE');
+});
+
+test('same-step activity requests retain one wake, expose late changes and never double-drive a ship', () => {
+  const { state, spawn } = setup();
+  const sleeper = spawn('ship', 9900, { data: { nextEventAtT: state.simTime, ai: { passive: true } } });
+  const rock = spawn('asteroid', 9100);
+  const runtime = ensureActivityClassified(state);
+  for (let n = 0; n < 3; n++) {
+    requestActivityReclassify(state, sleeper);
+    ensureActivityClassified(state);
+  }
+  assert.equal(runtime.activeAiEntities.filter(e => e === sleeper).length, 1);
+  assert.equal(runtime.wakeCandidates.filter(e => e === sleeper).length, 1);
+  assert.equal(runtime.changedIds.filter(id => id === sleeper.id).length, 1);
+  state.tick++;
+  state.simTime += 1 / 60;
+  ensureActivityClassified(state);
+  assert.ok(!runtime.changedIds.includes(rock.id));
+  rock.pos.x = 32;
+  requestActivityReclassify(state, rock);
+  ensureActivityClassified(state);
+  assert.equal(runtime.changedIds.filter(id => id === rock.id).length, 1);
+  assert.notEqual(bucketOf(runtime, rock.id), 'dormant');
 });

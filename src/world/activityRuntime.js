@@ -229,10 +229,10 @@ function ensureRuntime(state) {
       publishedCounts: null,
       reasonsById: new Map(),
       changedIds: [],
-      // One record owns the stable pins and last published signature for each live id.
+      // One record owns the pins, prior fields and output membership of each occupant.
       activityRecordsById: new Map(),
       currentEntityIds: new Set(),
-      seenEntityIds: new Set(),
+      outputGeneration: 0,
       classifyVisits: 0,
       classifyMode: 'full',
       requestedReclassifyIds: new Set(),
@@ -404,6 +404,19 @@ function updateActivityPins(stable, pins) {
   return true;
 }
 
+function beginActivityOutputs(runtime) {
+  runtime.outputGeneration++;
+  runtime.activeAiEntities.length = 0;
+  runtime.activeTrafficEntities.length = 0;
+  runtime.activityTransitionAiEntities.length = 0;
+  runtime.initialInactiveAiEntities.length = 0;
+  runtime.wakeCandidates.length = 0;
+  runtime.wakeTokensById.clear();
+  runtime.wakeEventsById.clear();
+  runtime.wakeBoundaryTick = -1;
+  runtime.changedIds.length = 0;
+}
+
 function publishActivityChange(runtime, id, record, stamp, pinsChanged) {
   if (!pinsChanged
     && record.simTier === stamp.simTier
@@ -411,13 +424,14 @@ function publishActivityChange(runtime, id, record, stamp, pinsChanged) {
     && record.nextEventAtT === stamp.nextEventAtT
     && record.pinnedExact === stamp.pinnedExact) return;
 
-  const signature = `${stamp.simTier}|${stamp.presentationTier}|${stamp.nextEventAtT}|${stamp.pinnedExact ? 1 : 0}|${stamp.pins.join(',')}`;
-  if (record.signature !== signature) runtime.changedIds.push(id);
+  if (record.changedAt !== runtime.outputGeneration) {
+    runtime.changedIds.push(id);
+    record.changedAt = runtime.outputGeneration;
+  }
   record.simTier = stamp.simTier;
   record.presentationTier = stamp.presentationTier;
   record.nextEventAtT = stamp.nextEventAtT;
   record.pinnedExact = stamp.pinnedExact;
-  record.signature = signature;
 }
 
 function attachStamp(entity, rec) {
@@ -1220,21 +1234,22 @@ function prepareClassifyContext(runtime, player, simTime, origin, reach, facts) 
 function stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld) {
   const eid = entity.id;
   const simTime = pass.simTime;
-  const firstActivityObservation = !runtime.seenEntityIds.has(eid);
-  runtime.seenEntityIds.add(eid);
   fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCraft, ai);
   const worldRec = pass.worldRec;
   const scheduledWakeDue = pass.scheduledWakeDue;
-  if (scheduledWakeDue) runtime.wakeCandidates.push(entity);
-
+  let activityRecord = runtime.activityRecordsById.get(eid);
+  const firstActivityObservation = activityRecord?.entity !== entity;
+  if (firstActivityObservation) {
+    activityRecord = { entity, pins: [], simTier: null, presentationTier: null,
+      nextEventAtT: null, pinnedExact: null, changedAt: -1, wokeAt: -1, transitionedAt: -1 };
+    runtime.activityRecordsById.set(eid, activityRecord);
+  }
+  if (scheduledWakeDue && activityRecord.wokeAt !== runtime.outputGeneration) {
+    runtime.wakeCandidates.push(entity);
+    activityRecord.wokeAt = runtime.outputGeneration;
+  }
   const classified = classifyActivity(entity, ctx);
   const priorTier = entity.activity && entity.activity.simTier;
-  let activityRecord = runtime.activityRecordsById.get(entity.id);
-  if (!activityRecord) {
-    activityRecord = { pins: [], simTier: null, presentationTier: null,
-      nextEventAtT: null, pinnedExact: null, signature: null };
-    runtime.activityRecordsById.set(entity.id, activityRecord);
-  }
   const pinsChanged = updateActivityPins(activityRecord.pins, classified.pins);
   classified.pins = activityRecord.pins;
   const stamp = applyStamp(entity, classified, simTime, runtime, canWriteWorld);
@@ -1243,7 +1258,10 @@ function stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, 
   }
   if (isExactTier(priorTier) && !isExactTier(stamp.simTier)) {
     if (canWriteWorld) captureDematerialized(state, entity, simTime, stamp.simTier);
-    if (ai) runtime.activityTransitionAiEntities.push(entity);
+    if (ai && activityRecord.transitionedAt !== runtime.outputGeneration) {
+      runtime.activityTransitionAiEntities.push(entity);
+      activityRecord.transitionedAt = runtime.outputGeneration;
+    }
   }
   if (firstActivityObservation && ai && !isExactTier(stamp.simTier)) {
     const intent = (entity.data && entity.data.intent) || entity.intent;
@@ -1251,7 +1269,7 @@ function stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, 
       runtime.initialInactiveAiEntities.push(entity);
     }
   }
-  if (activityRecord.signature === null) runtime.reasonsById.set(entity.id, stamp.pins);
+  if (firstActivityObservation) runtime.reasonsById.set(eid, stamp.pins);
   publishActivityChange(runtime, entity.id, activityRecord, stamp, pinsChanged);
   return stamp;
 }
@@ -1283,15 +1301,7 @@ runtime.exactIds.length = 0;
 runtime.nearIds.length = 0;
 runtime.abstractIds.length = 0;
 runtime.dormantIds.length = 0;
-runtime.activeAiEntities.length = 0;
-runtime.activeTrafficEntities.length = 0;
-runtime.activityTransitionAiEntities.length = 0;
-runtime.initialInactiveAiEntities.length = 0;
-runtime.wakeCandidates.length = 0;
-runtime.wakeTokensById.clear();
-runtime.wakeEventsById.clear();
-runtime.wakeBoundaryTick = -1;
-runtime.changedIds.length = 0;
+  beginActivityOutputs(runtime);
   const currentEntityIds = runtime.currentEntityIds;
 currentEntityIds?.clear();
 runtime.glassIds.clear();
@@ -1327,21 +1337,14 @@ for (let i = 0; i < visit.length; i++) {
   countTier(counts, stamp.simTier);
   countPresentation(counts, stamp.presentationTier);
   pushActivityIds(runtime, entity, stamp);
-  // Owner systems consume these live views instead of walking entityList and then filtering
-  // aggregate/dormant actors. Keep all S0/S1 owners resident in the view so a skipped near
-  // cadence tick cannot make a tactical roster disappear; owner systems apply the cadence at
-  // their actual work boundary. S2/S3/S4 enter only at their deterministic wake.
-  if (ai && ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue)) runtime.activeAiEntities.push(entity);
-  if (data.trafficRole && ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue)) {
-    runtime.activeTrafficEntities.push(entity);
-  }
+  const rec = ownerEnsureRec(runtime, owner, entity);
+  ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, state.tick | 0);
   let partition = entity._physicsPartition;
   if (partition !== 0 && partition !== 1 && partition !== 2) {
     partition = refreshPhysicsPartition(entity);
   }
   if (partition === 2) dynamics.push(entity);
   else if (partition === 1) statics.push(entity);
-    const rec = ownerEnsureRec(runtime, owner, entity);
     rec.published = true;
     rec.simTier = stamp.simTier;
     rec.presentationTier = stamp.presentationTier;
@@ -1356,7 +1359,6 @@ for (let i = 0; i < visit.length; i++) {
     if (currentEntityIds.has(id)) continue;
     runtime.activityRecordsById.delete(id);
     runtime.reasonsById.delete(id);
-    runtime.seenEntityIds.delete(id);
   }
   counts.physics = statics.length + dynamics.length;
   runtime.lastLiveCount = (state.entityList || []).length;
@@ -1574,7 +1576,6 @@ function ownerRetire(runtime, owner, rec, idReused) {
   if (!reused) {
     runtime.activityRecordsById.delete(rec.id);
     runtime.reasonsById.delete(rec.id);
-    runtime.seenEntityIds.delete(rec.id);
   }
   owner.stats.despawns++;
 }
@@ -1710,27 +1711,10 @@ function ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick) {
   }
 }
 
-/**
- * One full evaluation of one body (the same stampActivityBody the seed pass uses), then a
- * delta publish of its bucket and physics lane. Never advances any frame/membership
- * version: a mid-tick re-evaluation of an already-evaluated body truncates and restores
- * this tick's wake/transition/changed entries instead of duplicating them.
- */
+// Same-tick changes are published once per output list when the change
+// actually happens. Earlier changes stay visible to consumers later in the step.
 function ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWorld) {
   const tick = state.tick | 0;
-  const alreadyThisTick = rec.evalTick === tick;
-  let wakeLen = 0; let transLen = 0; let inactLen = 0; let changedLen = 0;
-  let hadWake = false; let hadTrans = false; let hadInact = false; let hadChanged = false;
-  if (alreadyThisTick) {
-    wakeLen = runtime.wakeCandidates.length;
-    transLen = runtime.activityTransitionAiEntities.length;
-    inactLen = runtime.initialInactiveAiEntities.length;
-    changedLen = runtime.changedIds.length;
-    hadWake = runtime.wakeCandidates.includes(entity);
-    hadTrans = runtime.activityTransitionAiEntities.includes(entity);
-    hadInact = runtime.initialInactiveAiEntities.includes(entity);
-    hadChanged = runtime.changedIds.includes(entity.id);
-  }
   const data = entity.data || EMPTY_FACT_BAG;
   const entityType = entity.type;
   const isCraft = entityType === 'ship' || entityType === 'drone';
@@ -1740,16 +1724,6 @@ function ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWo
   const stamp = stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld);
   const scheduledWakeDue = pass.scheduledWakeDue === true;
   const imminent = ctx.imminentCollision === true;
-  if (alreadyThisTick) {
-    runtime.wakeCandidates.length = wakeLen;
-    runtime.activityTransitionAiEntities.length = transLen;
-    runtime.initialInactiveAiEntities.length = inactLen;
-    runtime.changedIds.length = changedLen;
-    if (hadWake) runtime.wakeCandidates.push(entity);
-    if (hadTrans) runtime.activityTransitionAiEntities.push(entity);
-    if (hadInact) runtime.initialInactiveAiEntities.push(entity);
-    if (hadChanged) runtime.changedIds.push(entity.id);
-  }
   let partition = entity._physicsPartition;
   const forcePart = rec.forcePartition === true || rec.bodyRef !== entity.physicsBody
     || rec.type !== entityType || (partition !== 0 && partition !== 1 && partition !== 2);
@@ -1777,15 +1751,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   const collisionIds = authoritativeCollisionIds(state);
   const pass = fillClassifyPass(state, runtime, player, origin, simTime, inputs, collisionIds);
   if (boundary) {
-    runtime.activeAiEntities.length = 0;
-    runtime.activeTrafficEntities.length = 0;
-    runtime.activityTransitionAiEntities.length = 0;
-    runtime.initialInactiveAiEntities.length = 0;
-    runtime.wakeCandidates.length = 0;
-    runtime.wakeTokensById.clear();
-    runtime.wakeEventsById.clear();
-    runtime.wakeBoundaryTick = -1;
-    runtime.changedIds.length = 0;
+    beginActivityOutputs(runtime);
     runtime.classifyVisits = 0;
   }
   const ctx = prepareClassifyContext(runtime, player, simTime, origin, inputs.reach, inputs.facts);
@@ -2249,7 +2215,6 @@ function leanRetire(lean, runtime, rec, idReused) {
     // The full scan's prune sweep: a dead id drops its record, reasons and first-sight mark.
     runtime.activityRecordsById.delete(rec.id);
     runtime.reasonsById.delete(rec.id);
-    runtime.seenEntityIds.delete(rec.id);
   }
   lean.stats.despawns++;
 }
@@ -2427,15 +2392,7 @@ function runLeanActivityPass(state, runtime, lean, reseed) {
   const canWriteWorld = !PRESENTATION_MIRRORS.has(state.entities);
 
   // Per-pass outputs, exactly as every full pass clears them.
-  runtime.activeAiEntities.length = 0;
-  runtime.activeTrafficEntities.length = 0;
-  runtime.activityTransitionAiEntities.length = 0;
-  runtime.initialInactiveAiEntities.length = 0;
-  runtime.wakeCandidates.length = 0;
-  runtime.wakeTokensById.clear();
-  runtime.wakeEventsById.clear();
-  runtime.wakeBoundaryTick = -1;
-  runtime.changedIds.length = 0;
+  beginActivityOutputs(runtime);
   runtime.classifyVisits = 0;
 
   // Pass-wide state changes, named by id: a pin fact that appeared, vanished or changed for a body
@@ -2511,7 +2468,6 @@ function runLeanActivityPass(state, runtime, lean, reseed) {
       if (lean.owners.has(id)) continue;
       runtime.activityRecordsById.delete(id);
       runtime.reasonsById.delete(id);
-      runtime.seenEntityIds.delete(id);
     }
   }
   if (seen !== lean.records.size) {
