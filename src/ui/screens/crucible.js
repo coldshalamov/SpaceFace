@@ -4697,9 +4697,9 @@ export const crucibleResultsScreen = {
       // One line of hits, each name+amount kept whole when the column wraps between entries.
       const hitsLine = el('p', 'sf-runover__buildpanel-hits',
         `Last ${panelModel.hits.length} ${panelModel.hits.length === 1 ? 'hit' : 'hits'}: `);
-      panelModel.hits.forEach((hit, index) => {
+      panelModel.hitLabels.forEach((label, index) => {
         if (index > 0) hitsLine.appendChild(el('span', '', ' · '));
-        hitsLine.appendChild(el('span', 'sf-runover__buildpanel-hit', `${hit.name} ${hit.amount}`));
+        hitsLine.appendChild(el('span', 'sf-runover__buildpanel-hit', label));
       });
       buildBody.appendChild(hitsLine);
     }
@@ -5516,11 +5516,27 @@ export function runOverHits(result) {
     .map((entry) => ({ name: hitSourceName(entry), amount: Math.round(Number(entry.amount)) }));
 }
 
-/** The last five damaging hits as one line: name and amount each, oldest first. '' when none. */
+// Collapse only adjacent identical blows. A collision between two bursts
+// and a different damage roll both matter when reading a death back.
+function hitLabelsFor(hits) {
+  const labels = [];
+  for (let i = 0; i < hits.length;) {
+    const { name, amount } = hits[i];
+    let end = i + 1;
+    while (end < hits.length && hits[end].name === name && hits[end].amount === amount) end++;
+    labels.push(end === i + 1 ? `${name} ${amount}` : `${name} ×${end - i} (${amount} each)`);
+    i = end;
+  }
+  return labels;
+}
+
+function hitLineFor(hits, labels) {
+  return hits.length ? `Last ${hits.length} ${hits.length === 1 ? 'hit' : 'hits'}: ${labels.join(' · ')}` : '';
+}
+
 export function runOverHitLine(result) {
   const hits = runOverHits(result);
-  if (!hits.length) return '';
-  return `Last ${hits.length} ${hits.length === 1 ? 'hit' : 'hits'}: ${hits.map((hit) => `${hit.name} ${hit.amount}`).join(' · ')}`;
+  return hitLineFor(hits, hitLabelsFor(hits));
 }
 
 /**
@@ -5556,6 +5572,8 @@ export function runOverBuildPanelModel(result, { run = null, pilot = null, feats
       wave: entry && Number.isInteger(entry.wave) && entry.wave > 0 ? entry.wave : null,
     });
   }
+  const hits = runOverHits(result);
+  const hitLabels = hitLabelsFor(hits);
   return {
     name,
     ranked,
@@ -5563,8 +5581,8 @@ export function runOverBuildPanelModel(result, { run = null, pilot = null, feats
       ? steps.map((step) => step.verb).join(' · ')
       : '',
     feats,
-    hits: runOverHits(result),
-    hitLine: runOverHitLine(result),
+    hits, hitLabels,
+    hitLine: hitLineFor(hits, hitLabels),
   };
 }
 

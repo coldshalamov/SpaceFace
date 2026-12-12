@@ -186,3 +186,15 @@ test('an ended run, a cash-out and the round-30 win read on the same plate, with
     }
   }
 });
+
+test('run over groups a repeated burst while keeping breaks and different damage rolls in sequence', () => {
+  const laser = { causeLabel: 'Pulse Laser S', amount: 3 };
+  const burst = Array(5).fill(laser);
+  const result = runOverBuildPanelModel({ damageTrail: burst });
+  assert.equal(result.hitLine, 'Last 5 hits: Pulse Laser S ×5 (3 each)');
+  assert.deepEqual(result.hitLabels, ['Pulse Laser S ×5 (3 each)']);
+  assert.equal(result.hits.length, 5);
+  assert.equal(runOverHitLine({ damageTrail: [
+    laser, laser, { type: 'collision', amount: 7 }, laser, { ...laser, amount: 6 },
+  ] }), 'Last 5 hits: Pulse Laser S ×2 (3 each) · Collision 7 · Pulse Laser S 3 · Pulse Laser S 6');
+});

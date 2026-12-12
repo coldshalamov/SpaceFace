@@ -1393,9 +1393,7 @@ const BENCH_CRUCIBLE_RESULT = Object.freeze({
     vitalsPct: { shield: 0, armor: 0, hull: 0 },
   },
   damageTrail: [
-    { attackerId: 9, weaponId: 'wpn_autocannon_m', amount: 18.4, type: 'kinetic' },
-    { attackerId: 11, weaponId: 'wpn_pulse_laser_m', amount: 12.2, type: 'energy' },
-    { attackerId: 9, weaponId: 'wpn_autocannon_m', amount: 18.4, type: 'kinetic' },
+    ...Array.from({ length: 3 }, () => ({ attackerId: 11, weaponId: 'wpn_pulse_laser_s', amount: 3, type: 'energy' })),
     { attackerId: null, weaponId: null, amount: 7.1, type: 'collision' },
     { attackerId: 9, weaponId: 'wpn_autocannon_m', amount: 17.9, type: 'kinetic' },
   ],
