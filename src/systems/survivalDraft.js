@@ -57,7 +57,8 @@ import {
 } from '../data/runModifiers.js';
 import { WEAPONS } from '../data/weapons.js';
 import { BOMB_DEFS } from '../data/bombs.js';
-import { buildSlotList, fits, getDerivedStats } from './ships.js';
+import { buildSlotList, fits, getDerivedStats, findMasslineHeadConflict, outfitBudgetBlocker } from './ships.js';
+import { findCatalystFitConflict } from '../features/kineticCatalysts/fitting.js';
 import { swarmHullPrice } from '../data/swarmCatalog.js';
 import {
   SWARM_BOMB_OFFERS,
@@ -452,6 +453,7 @@ export const survivalDraft = {
     this._purchased = new Set();
     this._purchasedWeaponInstances = new Map();
     this._trials = new Map();
+    this._benchHulls = new Set();
     this._locked = null;
     this._lockedInto = new Map();
     this._gamblerUsed = 0;
@@ -471,6 +473,7 @@ export const survivalDraft = {
     // Any other phase closes whatever surface was open; the screens are pausing surfaces and a
     // stale one would hold the world still.
     if (this._offers != null) this._offers = null;
+    this._benchHulls.clear();
     this._closeScreen(CRUCIBLE_DRAFT_SCREEN_ID);
     this._closeScreen(CRUCIBLE_REFIT_SCREEN_ID);
   },
@@ -1419,6 +1422,8 @@ export const survivalDraft = {
       // An owned hull is judged against ITS OWN capacity (the fittings it actually carries).
       const cargoCap = getDerivedStats(ship.id, owned && Array.isArray(owned.fittings)
         ? owned.fittings : [], player).cargoCap || 0;
+      const transfer = ship.id !== flyingId && !locked
+        ? this._benchTransfer(loadout.shipIndex, ship, ownedIndex) : null;
       extras.push({
         id: `hull_${ship.id}`, kind: SWARM_HULL_OFFER_KIND, defId: ship.id,
         verb: owned ? 'Switch ship' : 'Buy ship', name: ship.name,
@@ -1426,11 +1431,7 @@ export const survivalDraft = {
           ? `On your manifest · ${ship.role} · ${buildSlotList(ship).length} hardpoints`
           : `${ship.role} hull · tier ${ship.tier} · ${buildSlotList(ship).length} hardpoints`,
         price: owned ? 0 : ask(swarmHullPrice(ship)), category: 'Ships',
-        // A bought hull arrives BARE — the kit stays bolted to the hull being left, and comes
-        // back with it on a switch. The row says so; a silent bare hull reads as stolen guns.
-        slotLabel: owned
-          ? 'Ship cradle — free switch, each hull keeps its own kit'
-          : 'Ship cradle — arrives bare, this hull keeps its kit',
+        slotLabel: transfer ? transfer.label : 'Ship cradle',
         _flying: ship.id === (loadout && loadout.hullId),
         _cargoBlocked: cargoUsed > cargoCap,
         _ownedIndex: ownedIndex >= 0 ? ownedIndex : null,
@@ -1449,10 +1450,58 @@ export const survivalDraft = {
     return typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null;
   },
 
+  // The cradle borrows from hulls parked at this stop only. Incompatible pieces
+  // stay on their real mounts. No disposable copies, sellable duplicates or save fields.
+  _benchTransfer(from, ship, to) {
+    const { ownedShips } = this.state.player;
+    const slots = buildSlotList(ship);
+    const fittings = (ownedShips[to]?.fittings || []).slice();
+    const transfers = [], parked = [];
+    for (const index of [from, ...this._benchHulls]) {
+      if (index === to) continue;
+      const source = ownedShips[index]?.fittings || [];
+      for (let slotIndex = 0; slotIndex < source.length; slotIndex++) {
+        const def = MODULE_DEF_BY_ID.get(source[slotIndex]);
+        if (!def || this._trials.get(slotIndex)?.shipIndex === index) continue;
+        const target = slots.find(slot => !fittings[slot.index] && fits(slot, def));
+        if (target && !saucerFittingRefusal(ship.id, def)
+          && !findMasslineHeadConflict(fittings, target.index, def)
+          && !findCatalystFitConflict(fittings, target.index, def)) {
+          fittings[target.index] = def.id;
+          if (!outfitBudgetBlocker(ship, fittings)) {
+            transfers.push({ shipIndex: index, slotIndex, target: target.index, def });
+            continue;
+          }
+          fittings[target.index] = null;
+        }
+        if (index === from) parked.push(def.name);
+      }
+    }
+    const label = `${transfers.length} move free` + (parked.length ? ` · Stays behind: ${parked.join(', ')}` : '');
+    return { transfers, label };
+  },
+
+  _moveBenchGear(from) {
+    const ships = this._ships(), player = this.state.player;
+    const to = player.activeShipIndex;
+    const target = player.ownedShips[to];
+    this._benchHulls.delete(to);
+    const { transfers } = this._benchTransfer(from, SHIP_DEF_BY_ID.get(target.defId), to);
+    this._benchHulls.add(from);
+    for (const { shipIndex, slotIndex, target: slot, def } of transfers) {
+      if (target.fittings[slot] || ships.moduleFitBlocker({ shipIndex: to, slotIndex: slot, def, swarmGrant: true })) continue;
+      if (!ships.unfitModule({ shipIndex, slotIndex })) continue;
+      const { instanceId } = player.moduleInventory.at(-1);
+      if (!ships.fitModule({ shipIndex: to, slotIndex: slot, instanceId, swarmGrant: true })) {
+        ships.fitModule({ shipIndex, slotIndex, instanceId, swarmGrant: true });
+      }
+    }
+  },
+
   /**
    * The hull row, after the wallet has said yes: a real hull grant through the ships owner,
    * set active so the armory's next refresh re-shelves every card against the new hardpoints.
-   * The fittings a hull swap cannot carry stay in the run's hold — never lost, only unmounted.
+   * Parked gear is available for another compatible change at the same Bench.
    */
   _resolveHullPurchase(pending) {
     const ships = this._ships();
@@ -1467,6 +1516,7 @@ export const survivalDraft = {
       return;
     }
     const ownedBefore = player.ownedShips.length;
+    const from = player.activeShipIndex;
     if (!ships.buyShip({ defId: pending.defId, setActive: true, grant: true })) {
       refund(`${pending.name} would not leave the cradle. ${pending.price} cr refunded.`);
       return;
@@ -1485,10 +1535,11 @@ export const survivalDraft = {
     // swap has landed. Closing the ledger without stripping them would leave free parts bolted
     // to a hull that stays owned. A refused swap keeps its demos.
     this._retireAllTrials();
+    this._moveBenchGear(from);
     this._purchased.add(pending.id);
     this._notice = pending.defId === SAUCER_ID
       ? `Saucer ready. ${SAUCER_BRIEF} Previous ship kept; switch back free.`
-      : `${pending.name} is now active for this run. Your previous ship keeps its equipment; switching back is free.`;
+      : `${pending.name} ready. Compatible gear moved. Switch back free.`;
     this._emit('run:modifierRecordRequested', {
       record: { kind: 'hull', offerId: pending.id, defId: pending.defId, wave: Math.max(1, this._wave) },
       draft: { wave: this._wave, offered: (this._offers || []).map((o) => o.id), picked: pending.id },
@@ -1513,13 +1564,15 @@ export const survivalDraft = {
       this._notice = 'That hull is no longer on your manifest.';
       return false;
     }
+    const from = player.activeShipIndex;
     if (!ships.setActiveShip(offer._ownedIndex)
       || player.ownedShips[player.activeShipIndex] !== owned) {
       this._notice = 'Your cargo would overflow its hold.';
       return false;
     }
     this._retireAllTrials();
-    this._notice = `${offer.name} active — no charge. This ship keeps its own equipment.`
+    this._moveBenchGear(from);
+    this._notice = `${offer.name} active. Compatible gear moved free.`
       + (offer.defId === SAUCER_ID ? ` ${SAUCER_BRIEF}` : '');
     this._emit('run:modifierRecordRequested', {
       record: { kind: 'hull', offerId: offer.id, defId: offer.defId, wave: Math.max(1, this._wave) },

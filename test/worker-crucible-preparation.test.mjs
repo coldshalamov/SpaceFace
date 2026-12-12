@@ -14,6 +14,10 @@ import { SHIPS } from '../src/data/ships.js';
 import { migrateHangar } from '../src/data/swarmHangar.js';
 import { swarmSellPrice } from '../src/data/survivalDraft.js';
 import { emptyCrucibleProfile, saveCrucibleMeta } from '../src/systems/survivalRecords.js';
+import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { ARENA_ROOM_OWNER } from '../src/systems/survivalArena.js';
+import { SWARM_BREATH_TICKS } from '../src/data/swarmMode.js';
+import { SURVIVAL_WAVE_INTRO_TICKS } from '../src/systems/survivalRun.js';
 import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
 import { mountScreen } from './helpers/fake-dom.mjs';
 
@@ -226,6 +230,8 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
       assert.equal(state.run.credits, before);
       assert.equal(state.player.ownedShips[state.player.activeShipIndex].fittedInstances?.[offer.slotIndex]?.instanceId ?? null, instanceId);
       assert.equal(state.simTime, 0);
+      let room;
+      lane.host.bus.on('survivalArena:installed', receipt => { room = receipt; });
       const flight = await command(1, { kind: 'mode', mode: 'flight' });
       assert.ok(flight.events.some(event => event.t === 'game:started'));
       assert.equal(state.run.phase, 'wave_intro');
@@ -233,8 +239,16 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
       for (let i = 0; i < 4 && state.run.phase !== 'active'; i++) await command(60);
       assert.equal(state.run.phase, 'active');
       const stations = state.entityList.filter(entity => entity.type === 'station' && entity.alive !== false);
-      assert.equal(stations.length, 17, 'the arena still installs its five fixtures and twelve rim solids');
-      assert.ok(stations.every(entity => entity.data?.roomOwner && entity.collides && entity.physicsBody),
+      const hall = activeFoundryHall(state);
+      assert.ok(hall && room?.wave === 1, 'the live opening owns a hall and its round fixtures');
+      const expected = [...hall.solids.map(toy => [0, toy]),
+        ...room.toySpecs.filter(toy => toy.solid).map(toy => [room.wave, toy])]
+        .filter(([, toy]) => !toy.entityType || toy.entityType === 'station')
+        .map(([wave, toy]) => `survival-room-w${wave}-${toy.id}/${toy.kind}`).sort();
+      assert.ok(expected.some(key => key.endsWith('/plate')) && expected.some(key => key.endsWith('/block')));
+      assert.deepEqual(stations.map(({ data }) => `${data.roomSolidId}/${data.roomKind}`).sort(), expected,
+        'every authored wall, obstacle and wave fixture has exactly one physical placement');
+      assert.ok(stations.every(entity => entity.data?.roomOwner === ARENA_ROOM_OWNER && entity.collides && entity.physicsBody),
         'every station-typed arena solid retains its physics owner');
       assert.ok(state.entityList.some(entity => entity.data?.swarmArenaDebris === true));
       assert.ok(state.entityList.some(entity => entity.data?.runCohort === 'survival'));
@@ -275,7 +289,9 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
         assert.equal(state.run.credits, preSalePurse + swarmSellPrice(offer.defId));
         assert.ok(state.player.moduleInventory.some(item => item.instanceId === instanceId));
         await command(1, draftPick({ offerId: null }));
-        for (let i = 0; i < 4 && state.run.phase !== 'active'; i++) await command(60);
+        // The first break holds through its breath before Round 2's intro runs.
+        const deadline = SWARM_BREATH_TICKS + SURVIVAL_WAVE_INTRO_TICKS;
+        for (let i = 0; i < deadline && state.run.phase !== 'active'; i += 60) await command(60);
         assert.equal(state.run.phase, 'active');
         assert.equal(state.run.wave, 2);
         assert.equal(state.player.ownedShips[state.player.activeShipIndex].fittings[offer.slotIndex], stale.defId);
@@ -284,7 +300,12 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
       // A new run from the real recap must remember the approved Round 1 fit, including an
       // intentional bare launch. The fits and awards earned after that launch belong to the old run.
       lane.host.registry.get('combat').kill(state.entities.get(state.playerId), null, { context: 'collision_terrain' });
-      const lost = await command(0);
+      // The death burst owns the screen until the world-time delay expires.
+      // Drive normal worker steps through its four-second maximum.
+      let lost = await command(0);
+      for (let i = 0; i < 4 && !lost.events.some(event => event.t === 'run:resultsReady'); i++) {
+        lost = await command(60);
+      }
       assert.ok(lost.events.some(event => event.t === 'run:resultsReady' && event.p.outcome === 'defeat'));
       const result = state.survivalResultsPublic.result;
       assert.equal(result.stopReason, 'player_death');
@@ -293,9 +314,8 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
       try {
         const plate = mountScreen(results, { ctx: { state }, registryGet: name => name === 'survivalResults'
           ? { lastResult: () => result } : null });
-        // Run Over (04_SWARM.md §8): 4242 is no Course seed, so Again deals a fresh layout and
-        // Same seed is the exact replay whose opening gun this test follows.
-        const again = plate.buttons.find(button => button.dataset.action === 'same');
+        // Play again keeps the opening fit and draws the normal arcade course.
+        const again = plate.buttons.find(button => button.dataset.action === 'again');
         assert.ok(again, 'the settled defeat offers a visible Retry');
         again.click();
         const requests = plate.emitted.filter(row => row.event === 'game:new');
@@ -306,16 +326,16 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
         gun: prepareGun ? { offerId: offer.id, defId: offer.defId, slotIndex: offer.slotIndex } : null });
       const retryRun = await send(0, bootCommands('defeat-retry', restartOptions, ring));
       assert.equal(retryRun.rpcAcks.find(row => row.id === 'defeat-retry')?.result.ok, true);
-      assert.equal(state.run.phase, 'active');
-      assert.equal(state.run.wave, 1);
-      assert.equal(state.run.seed, 4242);
+      assert.equal(state.run.seed, restartOptions.crucibleSetup.survivalSetup.seed);
       assert.equal(state.run.credits, 0);
       assert.equal(state.run.telemetry.zeroScrapOpening, true);
       assert.ok(!retryRun.events.some(event => event.t === 'ui:pushScreen' && event.p.id === 'crucibleDraft'));
       const retryFlight = await command(1, { kind: 'mode', mode: 'flight' });
       assert.ok(retryFlight.events.some(event => event.t === 'game:started'));
       assert.equal(state.mode, 'flight');
+      for (let i = 0; i < 4 && state.run.phase !== 'active'; i++) await command(60);
       assert.equal(state.run.phase, 'active');
+      assert.equal(state.run.wave, 1);
       const retryHull = state.player.ownedShips[state.player.activeShipIndex];
       assert.equal(retryHull.defId, hullId);
       assert.deepEqual(retryHull.fittings.filter(Boolean), prepareGun ? [offer.defId] : []);
@@ -338,8 +358,9 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
         const restart = await send(0, bootCommands('fresh-from-hangar', opts, ring));
         assert.equal(restart.rpcAcks.find(row => row.id === 'fresh-from-hangar')?.result.ok, true);
         assert.equal(state.run.credits, 0);
-        assert.deepEqual(state.survivalDraftPublic.offers.filter(item => item.startingEquipment && item.available)
-          .map(item => [item.id, item.slotIndex]), choices.map(item => [item.id, item.slotIndex]));
+        const mountChoices = offers => offers.map(item => [item.id, item.slotIndex]).sort();
+        assert.deepEqual(mountChoices(state.survivalDraftPublic.offers.filter(item => item.startingEquipment && item.available)),
+          mountChoices(choices), 'the fresh seed may redeal the same legal starting fits in another order');
         assert.equal(state.player.ownedShips[state.player.activeShipIndex].fittings.some(Boolean), false);
         await command(0, { kind: 'busEmit', emit: 'game:exitToMenu', payload: {} }, { kind: 'mode', mode: 'menu' });
 
