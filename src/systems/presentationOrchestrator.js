@@ -21,9 +21,9 @@ import {
 import {
   COMBAT_ACTION_LIFECYCLE_EVENTS,
   requestCombatActionAudio,
-} from '../audio/minimalActionAudio.js';
+} from '../presentation/combatActionCues.js';
 import { bindAttackCausalBus } from '../combat/attackHit.js';
-import { endRichSeamGlint } from '../render/vfx/worldCueRecipes.js';
+import { endRichSeamGlint } from '../presentation/richSeamGlint.js';
 import { telegraphAdmissionPriority } from '../presentation/telegraphPriority.js';
 import { isSwarmGlass } from '../ui/swarmGlass.js';
 
