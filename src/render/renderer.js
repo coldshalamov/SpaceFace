@@ -28672,7 +28672,7 @@ export const render = {
     const retire = !snap.overflow
       && (snap.writes !== this._poseFeedRetireWrites || world !== this._poseFeedRetireWorld
         || publication?.spawnedCount > 0);
-    const applied = world.applySharedPoseTable(snap, retire);
+    const applied = world.applySharedPoseTable(snap, retire, feed.tableReader);
     if (retire) {
       this._poseFeedRetireWrites = snap.writes;
       this._poseFeedRetireWorld = world;
@@ -28753,10 +28753,6 @@ export const render = {
   _applyPresentationPose(slot, mesh, alpha, currentOnly = false,
     selectedSnapshot, selectedPrevious, selectedAlpha) {
     if (!mesh || !mesh.position) return false;
-    // A rock the instanced pool owns is posed there, from the render table (asteroidInstancePool);
-    // view and band are classified from the same table pose (_rockTablePosition), never this root.
-    if (mesh.userData && mesh.userData.asteroidInstanceBody
-        && this._rockTablePosition(this._presentationWorld?.entityIds[slot], mesh)) return true;
     const world = this._presentationWorld;
     const origin = this._frameMembrane && this._frameMembrane.origin;
     if (!world || !origin) return false;
@@ -29113,7 +29109,8 @@ export const render = {
         if (entity && entity.alive !== false) {
           refreshEntityViewSlot(this, world, slot, entity, mesh, cullRadius, retainPacketView);
         }
-        const applied = this._applyPresentationPose(slot, mesh, alpha, true, selectedSnapshot);
+        const rockPosition = mesh.userData?.asteroidInstanceBody ? this._rockTablePosition(entityId, mesh) : null;
+        const applied = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, true, selectedSnapshot);
         const posed = mesh.userData?.fieldPromotionPose
           ? this._keepFieldPromotionPose(slot, mesh, entity, applied) || applied : applied;
         const isPlayer = !!(packedFlags & PRESENTATION_FLAGS.PLAYER) || entityId === this.state.playerId;
@@ -29139,7 +29136,6 @@ export const render = {
         // safe drawable (marker, stand-in, resident body) must stay submitted instead of
         // becoming the invisible body the player rams.
         const contactSolid = entityInsideContactHorizon(entity, this.state, mesh);
-        const rockPosition = userData.asteroidInstanceBody ? this._rockTablePosition(entityId, mesh) : null;
         const onFrustum = isOnLiveCameraView(liveViewFrustum, rockPosition || mesh.position, cullRadius);
         _submitVisibilityOptions.hidden = contactSolid !== true && !onFrustum;
         if (concealed) _submitVisibilityOptions.hidden = true;
@@ -29273,6 +29269,10 @@ export const render = {
         _protectedRootOptions.forceRender = forceRender;
         _protectedRootOptions.neverCull = neverCull;
         const protectedRoot = isProtectedEntityMesh(_protectedRootOptions);
+        // Instanced rocks are posed in the pool. Admission, detail and
+        // culling must see that same pose even while the root is frozen.
+        const rockPosition = userData.asteroidInstanceBody ? this._rockTablePosition(entityId, mesh) : null;
+        const drawPosition = rockPosition || mesh.position;
         let posed;
         let poseApplied = false;
         // Packed flags can name a protected root the bind-time entity flags did not; latch it
@@ -29280,7 +29280,7 @@ export const render = {
         if (protectedRoot && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
         if ((dirty & (PRESENTATION_DIRTY.TRANSFORM | PRESENTATION_DIRTY.BINDING
           | PRESENTATION_DIRTY.VISIBILITY)) !== 0 || world.poseHasDelta(slot) || tokenChanged) {
-          posed = this._applyPresentationPose(slot, mesh, alpha, false, selectedSnapshot, selectedPrevious, selectedAlpha);
+          posed = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, false, selectedSnapshot, selectedPrevious, selectedAlpha);
           poseApplied = !!posed;
           if (posed && presentedToken !== 0) {
             userData.sfPresentedSampleToken = presentedToken;
@@ -29291,7 +29291,7 @@ export const render = {
         } else {
           // The writer already checks the occupant when it applies a pose. Clean roots still
           // need a current-generation pose in the completed fence before they can submit.
-          posed = this._hasCompletedPresentationPose(slot, entityId, selectedSnapshot);
+          posed = !!rockPosition || this._hasCompletedPresentationPose(slot, entityId, selectedSnapshot);
         }
         if (userData.fieldPromotionPose) posed = this._keepFieldPromotionPose(slot, mesh, entity, posed) || posed;
         // Table-row motion arrives on the bounded aux channel, not the ordinary
@@ -29306,8 +29306,8 @@ export const render = {
         // Visible ships retain their authored body. Props still resolve their
         // detail from projected size after the latest completed pose is applied.
         _viewBandOptions.isPlayer = isPlayer;
-        _viewBandOptions.dx = mesh.position.x - bounds.x;
-        _viewBandOptions.dz = mesh.position.z - bounds.z;
+        _viewBandOptions.dx = drawPosition.x - bounds.x;
+        _viewBandOptions.dz = drawPosition.z - bounds.z;
         _viewBandOptions.innerHalfX = innerView.halfX;
         _viewBandOptions.innerHalfZ = innerView.halfZ;
         _viewBandOptions.radius = viewRadius;
@@ -29338,10 +29338,10 @@ export const render = {
         const sampledShip = typeName === 'ship' && !!entity && !isPlayer
           && posed && shipMayStepDown(entity);
         const projectedPx = shipFamily && !posed ? Infinity : (shipFamily || sampledShip) ? projectedShipDiameterPx(
-          mesh.position, shipLodSphereRadius(entity?.radius, lodRadius), this.cam && this.cam.obj, this.viewport,
+          drawPosition, shipLodSphereRadius(entity?.radius, lodRadius), this.cam && this.cam.obj, this.viewport,
         ) : presentedLodWidthPx(
           userData,
-          mesh.position,
+          drawPosition,
           lodRadius,
           this.cam && this.cam.obj,
           this.viewport,
@@ -29422,7 +29422,7 @@ export const render = {
         // aspect; the live camera can be zoomed out further, putting a runway-classed hull on the
         // real screen. The presented pose inside the live glass extents wins over the runway deny.
         const glassRadius = Math.max(lodRadius, world.radii[slot] || 0);
-        const onLiveGlass = rootOnLiveGlass(bounds, liveViewFrustum, mesh.position, glassRadius);
+        const onLiveGlass = rootOnLiveGlass(bounds, liveViewFrustum, drawPosition, glassRadius);
         const glassSpan = Math.max(bounds.glassHalfX || 0, bounds.glassHalfZ || 0, 1);
         let planarSpeed = 0;
         if (entity) {
@@ -29432,8 +29432,8 @@ export const render = {
         _livingMachineOptions.isPlayer = isPlayer;
         _livingMachineOptions.onGlass = onLiveGlass;
         _livingMachineOptions.distanceWu = Math.hypot(
-          (mesh.position ? mesh.position.x : 0) - (bounds.x || 0),
-          (mesh.position ? mesh.position.z : 0) - (bounds.z || 0),
+          (drawPosition ? drawPosition.x : 0) - (bounds.x || 0),
+          (drawPosition ? drawPosition.z : 0) - (bounds.z || 0),
         );
         _livingMachineOptions.speedWu = planarSpeed;
         _livingMachineOptions.role = typeName;

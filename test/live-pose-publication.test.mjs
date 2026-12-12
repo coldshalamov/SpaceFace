@@ -457,6 +457,7 @@ test('a live view sweep shares the selected pose pair while paced views read new
   assert.equal(previousRead.mock.callCount(), 1);
   assert.equal(moving.mesh.position.x, 6, 'visible motion follows the selected interpolation alpha');
   assert.equal(hiding.mesh.position.x, 10, 'the exiting root takes the current pose');
+  assert.equal(hiding.mesh.userData.sfRowFaultedEpoch, undefined, 'leaving view must not quarantine the mesh');
   assert.equal(steady.mesh.visible, true, 'a clean row accepts its matching completed life');
   assert.equal(recycled.mesh.visible, false, 'a clean row rejects the prior occupant’s completed pose');
 

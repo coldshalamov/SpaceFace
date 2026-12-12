@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
+import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationQueries } from '../src/render/presentationQueries.js';
 import {
@@ -77,6 +78,42 @@ test('PresentationWorld reuses dense slots without accepting stale handles', () 
   assert.equal(world.isHandleValid(firstHandle), false);
   assert.equal(world.isHandleValid(replacementHandle), true);
   assert.equal(world.activeCount, 1);
+});
+
+test('live pose bindings follow reordered rows, late births, remints and reused local slots', () => {
+  const world = createPresentationWorld();
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table, { generationOf: e => e.id + 100 });
+  const reader = createRenderTableReader(table);
+  const send = (tick, rows) => {
+    writer.writeTick(stateFor(rows), tick, tick / 60, tick);
+    world.applySharedPoseTable(reader.read(tick).snapshot, true, reader);
+  };
+  const a = { ...entity(3), occupantGeneration: 20 };
+  const b = { ...entity(4), occupantGeneration: 21 };
+  const slot = world.allocateEntity(a, 7).slot;
+  a.pos.x = 8;
+  send(1, [a, b]);
+  assert.equal(world.x[slot], 8, 'exact occupant beats reminted source generation');
+  const second = world.allocateEntity(b, 8).slot;
+  b.pos.x = 24;
+  send(2, [a, b]);
+  assert.equal(world.x[second], 24, 'birth joins unchanged worker membership');
+  a.pos.x = 40;
+  send(3, [a, b]);
+  assert.equal(world.x[slot], 40);
+  send(4, [b, a]);
+  assert.equal(world.x[second], 24);
+  assert.equal(world.x[slot], 40);
+  world.retire(a.id);
+  const fresh = world.allocateEntity(entity(5, { x: 70 })).slot;
+  assert.equal(fresh, slot);
+  send(5, [b, a]);
+  assert.equal(world.x[fresh], 70, 'previous occupant cannot repopulate recycled slot');
+  assert.equal(world.doomed[fresh], 0, 'unstamped life has no covered spawn');
+  send(6, [{ ...b, occupantGeneration: 22, pos: { x: 90, y: 0, z: 0 } }]);
+  assert.equal(world.x[second], 24);
+  assert.equal(world.doomed[second], 1, 'observed replacement hides the old life');
 });
 
 test('a complete live pose roster keeps independently published dressing on the glass', () => {

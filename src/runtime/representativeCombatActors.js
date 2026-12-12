@@ -558,7 +558,7 @@ const POSE_COAST_MAX_S = 1 / 60;
 
 function createEntity() {
   return {
-    alive: true, flags: {}, data: {},
+    alive: true, flags: {}, data: {}, rosterSlot: -1,
     pos: {}, prevPos: {}, latestPos: {}, vel: {},
     rot: 0, prevRot: 0, latestRot: 0,
     bank: 0, prevBank: 0, latestBank: 0,
@@ -717,19 +717,19 @@ export function createRepresentativeCombatActorView() {
   const entities = [];
   const poseEntities = [];
   const byId = new Map();
-  const incoming = new Map();
   const removals = new Map();
   let handbacks = new Map();
   let nextHandbacks = new Map();
   let epoch = 0;
   let sequence = 0;
   let coverageTick = 0;
+  let sampledTime = NaN, sampledLead = NaN, sampledPlayer = null;
 
   function clear() {
     entities.length = 0;
     poseEntities.length = 0;
     byId.clear();
-    incoming.clear();
+    sampledTime = NaN;
     removals.clear();
     handbacks.clear();
     nextHandbacks.clear();
@@ -786,6 +786,8 @@ export function createRepresentativeCombatActorView() {
     const { rows, layout: R = ROW } = frame;
     if (epoch !== frame.epoch) clear();
     poseEntities.length = 0;
+    sampledTime = NaN;
+    let count = 0, changed = false;
     const adjacent = sequence > 0 && coverageTick + 1 === frame.coverageTick;
     for (let i = actorStart; i < frame.rowCount; i++) {
       const at = i * R.STRIDE;
@@ -832,21 +834,26 @@ export function createRepresentativeCombatActorView() {
       actor.canInterpolate = interpolate;
       updateGeometry(actor, rows, at, interpolate, frame.simTime, R);
       updateAppearance(actor, recipe, rows, at, R);
-      incoming.set(id, actor);
+      // Keep the dense order and byId intact on a pose-only publication.
+      if (entities[count] !== actor) {
+        entities[count] = actor;
+        actor.rosterSlot = count;
+        changed = true;
+      }
+      count++;
       poseEntities.push(actor);
     }
-    for (const old of byId.values()) {
-      const next = incoming.get(old.id) ?? nextHandbacks.get(old.id);
-      if (next !== old) removals.set(old.id, { generation: old.occupantGeneration, tick: frame.coverageTick });
-    }
-    entities.length = 0;
-    byId.clear();
-    for (const [id, actor] of incoming) {
-      byId.set(id, actor);
-      entities.push(actor);
+    if (changed || count !== entities.length) {
+      entities.length = count;
+      for (const old of byId.values()) {
+        if (entities[old.rosterSlot] !== old && nextHandbacks.get(old.id) !== old) {
+          removals.set(old.id, { generation: old.occupantGeneration, tick: frame.coverageTick });
+        }
+      }
+      byId.clear();
+      for (const actor of entities) byId.set(actor.id, actor);
     }
     while (removals.size > 512) removals.delete(removals.keys().next().value);
-    incoming.clear();
     [handbacks, nextHandbacks] = [nextHandbacks, handbacks];
     nextHandbacks.clear();
     epoch = frame.epoch;
@@ -856,6 +863,7 @@ export function createRepresentativeCombatActorView() {
   }
 
   function presentSample(alpha, coast) {
+    sampledTime = NaN;
     for (const e of entities) {
       if (!e.canInterpolate) continue;
       const { pos, prevPos, latestPos, vel } = e;
@@ -875,7 +883,11 @@ export function createRepresentativeCombatActorView() {
   function presentAt(timeS, leadS = timeS, leadId = null) {
     if (!Number.isFinite(timeS)) return;
     const lead = Number.isFinite(leadS) ? leadS : timeS;
+    if (sampledTime === timeS && sampledLead === lead && sampledPlayer === leadId) return;
     for (const e of entities) presentPoseAt(e, leadId != null && e.id === leadId ? lead : timeS);
+    sampledTime = timeS;
+    sampledLead = lead;
+    sampledPlayer = leadId;
   }
 
   return {
