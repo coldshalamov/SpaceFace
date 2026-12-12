@@ -2134,6 +2134,7 @@ export const mining = {
         markerId: aftermathPlan && aftermathPlan.markerId,
       }, {
         count: hullClassForMass(mass) === 'heavy' ? 2 : 1,
+        remainder: wreck,
         victimVisual: victimVisualFor(victim && victim.data),
       });
     }

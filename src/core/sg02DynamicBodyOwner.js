@@ -145,8 +145,10 @@ export function mayRapierIslandSleep(entity, spec) {
   }
   if (entity.isPlayer === true) return false;
   if (entity.type === 'projectile' || spec.material === 'projectile') return false;
-  if (entity.flags && entity.flags.noInterp) return false;
   const data = entity.data;
+  // A fresh fracture can be born on a no-interpolation frame. That is a temporary
+  // wake condition, not a reason to mint a native body which can never sleep.
+  if (entity.flags && entity.flags.noInterp && !data?.physicalBreakup) return false;
   if (data && (data.jobId || data.activityActorSlotId || data.ceresActivityCast)) return false;
   const tier = entity.activity && entity.activity.simTier;
   if (tier === SIM_TIER.S2_ABSTRACT
@@ -2576,6 +2578,11 @@ export class Sg02DynamicBodyOwner {
 
   _refreshBodySleepPolicy(rec) {
     const held = this._sleepHeld.has(rec);
+    // Rapier is allowed to sleep a gently spinning free body long before it looks
+    // stationary. Use the last native row (chip publication can be sliced), including
+    // the speed at the rim. Keep native dwell, hold, contact and command wake rules.
+    const movingFragment = !rec.floorBody && rec.entity.data?.physicalBreakup === true
+      && this._bodyTable.fragmentMoving(rec._row, rec.spec.radius);
     if (rec.floorBody === true) {
       // FLOOR-GRAVITY-1: a body on a line rides at the line's height (the Massline carries its
       // load); gravity takes it back the moment the line lets go.
@@ -2585,7 +2592,7 @@ export class Sg02DynamicBodyOwner {
         if (typeof rec.body.setGravityScale === 'function') rec.body.setGravityScale(carried ? 0 : 1, true);
       }
     }
-    const allow = (rec.floorBody === true || mayRapierIslandSleep(rec.entity, rec.spec)) && !held
+    const allow = (rec.floorBody === true || mayRapierIslandSleep(rec.entity, rec.spec)) && !held && !movingFragment
       && !(rec.entity && rec.entity.flags && rec.entity.flags.noInterp);
     if (rec._sleepAllowed !== allow) {
       rec._sleepAllowed = allow;
@@ -3689,11 +3696,13 @@ export class Sg02DynamicBodyOwner {
           body.recomputeMassPropertiesFromColliders();
         }
       }
-      // Rapier sleep clears velocities. A minted body with authored spin must not be put to sleep
-      // before its first solve: a spinning rock (a fracture shard, a thrown payload) would lose its
-      // spin and hang in place. Only an exactly resting body starts asleep.
+      // Dormant field spawns carry decorative yaw even though the field stamped
+      // them at rest. Rapier sleep clears velocity, so never discard a promoted
+      // rock's actual spin, a thrown payload's drift or a fracture's motion.
+      const dormantOre = entity.type === 'asteroid' && entity.data?.fieldId != null
+        && entity.activity?.simTier === SIM_TIER.S3_DORMANT && !entity.data.physicalBreakup;
       if (!floorBody && entity.physicsSleeping === true && mayRapierIslandSleep(entity, spec)
-        && yawRate === 0
+        && vel.x === 0 && vel.z === 0 && (yawRate === 0 || dormantOre)
         && typeof body.sleep === 'function') {
         sleepBody(body);
       }

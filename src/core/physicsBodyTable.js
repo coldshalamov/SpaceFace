@@ -365,6 +365,15 @@ export class PhysicsBodyTable {
 
   kinKnown(row) { return (this.flags[row] & ROW_FLAG_KIN_KNOWN) !== 0; }
 
+  // Ignore solver dust below one hundredth of a world unit per second. A chip may
+  // have essentially no centre velocity and still be turning perceptibly.
+  fragmentMoving(row, radius) {
+    if (!this.kinKnown(row)) return true;
+    const vx = this.kinVx[row], vz = this.kinVz[row];
+    const rim = this.kinWy[row] * Math.max(1, radius);
+    return vx * vx + vz * vz > 0.0001 || rim * rim > 0.0001;
+  }
+
   /** The record's kinematics view (rec.kinematics) for readers outside the owner. */
   kinematicsView(rec) { return new RowKinematics(this, rec); }
 

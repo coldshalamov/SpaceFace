@@ -200,7 +200,7 @@ test('a wrecking-ball slam on a medium at closing ≥ 30 produces ≥ 2 pieces; 
   }
 });
 
-test('a sub-threshold slam still swaps to one wreck', () => {
+test('a sub-threshold player kill leaves one salvage wreck and pays for its loose plate', () => {
   const previous = COMBAT_FLAGS.weaponImpulseConsequences;
   COMBAT_FLAGS.weaponImpulseConsequences = true;
 
@@ -210,7 +210,17 @@ test('a sub-threshold slam still swaps to one wreck', () => {
     const wrecks = liveWrecks(t.state);
     assert.equal(t.medium.alive, false, 'the medium can still die below the fracture gate');
     assert.equal(fractures.length, 0, 'closing < 30 must not split');
-    assert.equal(wrecks.length, 1, 'the ordinary wreck path remains one piece');
+    const salvage = wrecks.filter(body => !body.data.fracturePiece);
+    assert.equal(salvage.length, 1);
+    assert.ok(salvage[0].data.salvagePool, 'the main salvage hold stays on the wreck');
+    assert.equal(wrecks.filter(body => body.data.fracturePiece === 'seam').length, 1);
+    assert.ok(Math.abs(wrecks.reduce((sum, body) => sum + body.physicsBody.mass, 0) - t.medium.mass) < 1e-8);
+    let px = 0, pz = 0;
+    for (const body of wrecks) {
+      assert.equal(body.mass, body.physicsBody.mass);
+      for (const j of consumePhysicsCommand(body)?.impulses || []) { px += j.x; pz += j.z; }
+    }
+    assert.ok(Math.hypot(px, pz) < 1e-8, 'plate and wreck take opposite kicks');
     t.sim.dispose();
   } finally {
     resetPendingSlams();
