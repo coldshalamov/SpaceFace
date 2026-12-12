@@ -30,3 +30,30 @@ export function nextJob(state) {
   const pinned = state?.ui?.trackedMissionId;
   return (pinned != null && jobs.find(m => missionKey(m) === pinned)) || jobs[0] || null;
 }
+
+/**
+ * The tracked job that just stopped being tracked because it settled failed/expired, or null.
+ * Evidence is live state only: the pin is stale (names a job no longer live) or cleared
+ * (_clearMissionNav in systems/missions.js), and missions.receipts — newest first, written by
+ * the mission owner — names that job's failed/expired settlement and its reason. A live pin, a
+ * completed settlement, or no matching receipt derives nothing. Pure read; never writes a pin.
+ */
+export function settledUntrackedJob(state) {
+  const pinned = state?.ui?.trackedMissionId;
+  if (pinned != null && pinned !== '' && trackedJob(state)) return null;
+  const receipts = state?.missions?.receipts;
+  if (!Array.isArray(receipts) || !receipts.length) return null;
+  const settled = (receipt) => receipt && (receipt.outcome === 'failed' || receipt.outcome === 'expired');
+  // Stale pin: the receipt naming the pinned job is the why, wherever it sits in the ring.
+  // Cleared pin: only the newest receipt counts — the settle that cleared the pin is the last one.
+  const receipt = (pinned != null && pinned !== '')
+    ? receipts.find((r) => settled(r) && String(r.missionId) === String(pinned)) || null
+    : (settled(receipts[0]) ? receipts[0] : null);
+  if (!receipt) return null;
+  return {
+    missionId: receipt.missionId != null ? String(receipt.missionId) : String(pinned),
+    title: receipt.title != null && receipt.title !== '' ? String(receipt.title) : 'That contract',
+    outcome: receipt.outcome,
+    reason: receipt.reason != null ? String(receipt.reason) : null,
+  };
+}

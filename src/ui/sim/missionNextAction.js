@@ -25,7 +25,7 @@ import {
 } from '../../systems/missions.js';
 import { authoredTenderHaul } from '../../missions/tenderHaul.js';
 import { isReportInRestitution } from '../../missions/restitutionReadout.js';
-import { activeJobs, nextJob } from '../trackedJob.js';
+import { activeJobs, nextJob, settledUntrackedJob } from '../trackedJob.js';
 
 const CARRY_TYPES = new Set(['cargo_delivery', 'salvage_retrieval']);
 // Types whose record names a destination the pilot travels to and closes out at.
@@ -383,4 +383,25 @@ export function emptyLogNextStep(state) {
   if (!mission) return null;
   const row = missionNextActionRow(state, mission);
   return row ? { mission, row } : null;
+}
+
+/**
+ * untrackedNextAction(state) -> { settled, candidate, row } | null
+ * Explain a lost job and offer the next deadline, with untimed work as a fallback.
+ * Only the player's Track action can change the pin.
+ */
+export function untrackedNextAction(state) {
+  const settled = settledUntrackedJob(state);
+  if (!settled) return null;
+  const jobs = activeJobs(state);
+  const now = Number(state?.simTime) || 0;
+  let candidate = null, nextDeadline = Infinity;
+  for (const job of jobs) {
+    if (job.deadline_s == null || !Number.isFinite(Number(job.deadline_s))) candidate ??= job;
+    else if (job.deadline_s > now && job.deadline_s < nextDeadline) {
+      candidate = job;
+      nextDeadline = Number(job.deadline_s);
+    }
+  }
+  return { settled, candidate, row: candidate ? missionNextActionRow(state, candidate) : null };
 }

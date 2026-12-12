@@ -47,7 +47,7 @@ import { escapeHtml } from '../comms.js';
 import { isStorySpineContract, STORY_SPINE_KEEP_TEXT } from '../../data/storySpine.js';
 import { unsatisfiedRequiredConditions } from '../../data/contractClauses.js';
 import { failReasonWord } from '../../data/missionFailReasons.js';
-import { missionNextActionRow, emptyLogNextStep } from '../sim/missionNextAction.js';
+import { missionNextActionRow, emptyLogNextStep, untrackedNextAction } from '../sim/missionNextAction.js';
 import { BINDINGS } from '../bindings.js';
 import { entitySpanHtml } from '../entityResolver.js';
 import {
@@ -2114,6 +2114,10 @@ export function recommendedActions(state, activeMissions, trackedMissionId) {
   // Cold-start 47-A stays tracked for later handoff and still appears in ACTIVE MISSIONS cards,
   // but must not promote a competing CURRENT ACTION or mission-kind waypoint during teaching.
   const openingOwns = stagedOpeningOwnsCommand(state);
+  // A tracked job that settled failed/expired is no longer tracked: the head says so (and why,
+  // from its receipt) and offers the nearest live contract as a manual Track choice — the
+  // derivation never pins it. With nothing live, the return-to-chart line stands instead.
+  const untracked = openingOwns ? null : untrackedNextAction(state);
 
   if (openingOwns && storyAction) {
     const recovery = active.find(m => m.storyTag === 'campaign47a:b0:recovery');
@@ -2129,6 +2133,33 @@ export function recommendedActions(state, activeMissions, trackedMissionId) {
       storyAction.meta = 'First flight';
     }
     actions.push(storyAction);
+  } else if (untracked) {
+    const why = failReasonWord(untracked.settled.reason)
+      || (untracked.settled.outcome === 'expired' ? 'the window lapsed' : 'the contract ended');
+    const explanation = untracked.settled.title + ' is no longer tracked — ' + why + '.';
+    if (untracked.candidate) {
+      actions.push({
+        tone: 'warn',
+        label: 'UNTRACKED',
+        title: 'Track ' + missionTitle(untracked.candidate),
+        body: explanation,
+        meta: active.length === 1 ? '1 active' : active.length + ' active',
+        action: 'track',
+        actionLabel: 'TRACK NAV',
+        missionId: untracked.candidate.id,
+      });
+    } else {
+      actions.push({
+        tone: 'warn',
+        label: 'UNTRACKED',
+        title: untracked.settled.title,
+        body: explanation + ' ' + EMPTY_TEXT,
+        meta: 'Nothing tracked',
+        mapAction: mapHandoffAction({ focus: MAP_FOCUS.GALAXY, title: 'Open the chart',
+          body: 'Plot a route to a station board and review the work posted there.',
+          source: 'missionLog-untracked' }),
+      });
+    }
   } else if (tracked) {
     const mapAction = missionMapAction(state, tracked, true);
     const brief = missionCommandBrief(tracked, state);
