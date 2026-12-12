@@ -237,7 +237,6 @@ import {
   syncAuthoredInstancePools,
   warmRenderPackageShipPool,
   poolWitnessPalettesForState,
-  rosterPoolWitnessFilePalettes,
   swarmRosterShipExemplarSpecs,
   createFoundryFlightPreparationEntity,
   describeFoundryFlightStock,
@@ -251,7 +250,7 @@ import {
   clearStaleFlightStockReserve,
   hasMenuWarmFlightStock,
   disposeRejectedFoundryFlightBoundary,
-  paletteWarmSubjectsForRecord,
+  shipPoolWarmSubjects,
   buildPlacePropRootSteps,
   disposeDetachedObject,
   disposeDetachedObjectSteps,
@@ -521,7 +520,6 @@ import {
   manifestProofIdsForWarmedBody,
   manifestProofLedger,
   noteUnmanifestedFamily,
-  swarmRunEnemyIds,
 } from './contentManifest.js';
 import { leanPassesEnabled, LEAN_PASS_OFFSCREEN, LEAN_PASS_SCREEN } from './leanDrawProof.js';
 import { bodyAdmissionFamilyKey, bodyFamilyApplies, createBodyFamilyLedger } from './bodyAdmissionFamilies.js';
@@ -8795,6 +8793,22 @@ function isBoundedWarmRoot(root) {
     || (root.userData.rosterPrewarmExemplar === true);
 }
 
+// Count-zero twins link the instanced colour and depth programs without drawing.
+function mountPoolTwin(parent, seen, geometry, material, name, flags) {
+  if (!geometry || !material) return false;
+  const key = geometry.uuid + ':' + material.uuid;
+  if (seen.has(key)) return false;
+  seen.add(key);
+  const twin = new THREE.InstancedMesh(geometry, material, 1);
+  twin.count = 0;
+  twin.frustumCulled = false;
+  twin.castShadow = flags?.castShadow ?? true;
+  twin.receiveShadow = flags?.receiveShadow ?? false;
+  twin.name = name;
+  parent.add(twin);
+  return true;
+}
+
 function normalizeWarmHullFile(file) {
   return String(file || '').replace(/\\/g, '/').split(/[?#]/, 1)[0].replace(/^.*\/parts\//, '');
 }
@@ -8833,14 +8847,7 @@ export function warmHullFilesForSpecs(specs) {
 // onboarding roster that _prefetchEmbarkVisuals warms during the embark dwell.  The generic
 // spawnable catalog is intentionally excluded here; it belongs to the explicit Crucible/Swarm
 // roster warm and the armory dwell, not an ordinary opening.
-function openingWarmHullFilesForState(state) {
-  return warmHullFilesForSpecs(openingWarmShipSpecsForState(state));
-}
-
-// The opening cast's ship specs (see openingWarmHullFilesForState). The opening warm also mints
-// one hulk exemplar per resolved hulk file from these: a lane freighter killed right after the
-// veil lifts otherwise composes its place-slot hulk (double-sided Forge barge / express-liner
-// surfaces and their shadow-depth twin) and links those programs in flight.
+// Reuse this cast for both the file inventory and the exact livery of each body.
 function openingWarmShipSpecsForState(state) {
   const specs = [];
   try {
@@ -21340,74 +21347,7 @@ export const render = {
     const catalogProgress = { total: uniqueFiles.length, loaded: 0, holders: 0, compiles: 0 };
     if (state && state.render) state.render.rosterCatalogProgress = catalogProgress;
     const sectorId = (state && state.world && state.world.currentSectorId) || null;
-    // Hidden witness pairs shared by the whole catalog: render-package records pool their
-    // rigid opaque nodes per (geometry, sharedMaterial) key only when a second owner appears,
-    // and chunk creation mid-round costs a program link plus a first instanceMatrix upload.
-    // The shared material bakes the entity palette, so one owner pair is needed per palette
-    // the run can produce — hostile fallback, free traffic, and the sector's controlling
-    // faction (roster enemies are covered exactly by their twin exemplar builds).
-    // Instantiating each package under these stubs promotes every such key behind the shell;
-    // the stubs sit under the hidden root so no matrix is ever submitted and the chunks stay
-    // resident at count 0.
-    let poolWitnesses = null;
-    const ensurePoolWitnesses = () => {
-      if (poolWitnesses) return poolWitnesses.pairs.size > 0;
-      if (this._rosterPartCatalogRoot !== root) return false;
-      // Chunk keys bake sharedMaterialFor(material, tags, palette): one witness pair per
-      // palette a ship-mountable file can be composed under. The fallback band (hostile,
-      // civilian, free fleet, sector faction) covers every traffic/law composer the round
-      // can field. Roster faction palettes apply ONLY to each roster ship's own whole-ship
-      // LOD siblings — lod0 keys already promote through the twin exemplar builds, so the
-      // warm's marginal coverage is the lod1/lod2 demotion files. Roster palettes across
-      // the whole catalog was ~16k candidates and starved the cook.
-      const { palettes: fallbackPalettes } = poolWitnessPalettesForState(state);
-      const rosterFilePalettes = rosterPoolWitnessFilePalettes(state && state.entityList);
-      const signatureOf = (palette) => [
-        palette.hull, palette.accent, palette.thruster, palette.dark,
-        palette.finish, palette.wear,
-        palette.tints ? JSON.stringify(palette.tints) : '',
-      ].join('|');
-      const pairs = new Map();
-      const pairFor = (palette) => {
-        const signature = signatureOf(palette || {});
-        let pair = pairs.get(signature);
-        if (!pair) {
-          const i = pairs.size;
-          const ownerA = new THREE.Group();
-          ownerA.name = `SF_RosterPrewarm_PoolWitness_${i}A`;
-          const ownerB = new THREE.Group();
-          ownerB.name = `SF_RosterPrewarm_PoolWitness_${i}B`;
-          root.add(ownerA);
-          root.add(ownerB);
-          pair = { ownerA, ownerB, palette };
-          pairs.set(signature, pair);
-        }
-        return pair;
-      };
-      const fallbackPairs = fallbackPalettes.map(pairFor);
-      // A per-slot palette BAND was tried here on 2026-09-21 and measured out: every palette any
-      // roster spec composes under, for every non-hull slot. A palette is a material colour, not
-      // a program feature — three.js keys the program cache on defines, so the band linked
-      // nothing the fallback band had not already linked. What it did produce was 1598 seal units
-      // over 4588 pool roots (against 14 over 25 with the prewarm off). The indexed tier below is
-      // the whole warm; see design/program/roadmap/receipts/PQ-210.00-REPORT.md.
-      const allMountablePairs = fallbackPairs;
-      const normalize = (file) => String(file || '').replace(/\\/g, '/').split(/[?#]/, 1)[0]
-        .replace(/^.*\/parts\//, '');
-      poolWitnesses = {
-        pairs,
-        fallbackPairs,
-        pairsFor(entry) {
-          if (entry && entry.slot === 'hull') {
-            const extras = rosterFilePalettes.get(normalize(entry && entry.file));
-            if (!extras || extras.size === 0) return fallbackPairs;
-            return fallbackPairs.concat([...extras.values()].map(pairFor));
-          }
-          return allMountablePairs;
-        },
-      };
-      return poolWitnesses.pairs.size > 0;
-    };
+    const palettesFor = poolWitnessPalettesForState(state);
     let cursor = 0;
     const worker = async () => {
       while (cursor < uniqueFiles.length && this._rosterPartCatalogRoot === root
@@ -21438,16 +21378,8 @@ export const render = {
           // mid-fight at +6.5 s. A count-0 twin links that exact variant behind the shell.
           const seenPairs = new Set();
           for (const primitive of record.primitives || []) {
-            if (!primitive || !primitive.geometry || !primitive.material) continue;
-            const pairKey = `${primitive.geometry.uuid}:${primitive.material.uuid}`;
-            if (seenPairs.has(pairKey)) continue;
-            seenPairs.add(pairKey);
-            const inst = new THREE.InstancedMesh(primitive.geometry, primitive.material, 1);
-            inst.count = 0;
-            inst.visible = true;
-            inst.frustumCulled = false;
-            inst.name = 'SF_RosterPrewarm_InstanceTwin';
-            holder.add(inst);
+            mountPoolTwin(holder, seenPairs, primitive?.geometry, primitive?.material, 'SF_RosterPrewarm_InstanceTwin',
+              { castShadow: false });
           }
         } catch (error) {
           stormWarn('roster-part-catalog-instantiate-failed', '[render] roster part catalog instantiate failed', entry.file, error);
@@ -21463,9 +21395,11 @@ export const render = {
         // promote now so the first live spawn joins an existing chunk instead of creating one.
         // The warm prepares+activates its deferred chunk admissions itself; track the promise
         // so the cook's settle waits for the chunk programs/buffers, not just the GLB decode.
-        if (record.renderPackage && entry.slot !== 'place' && ensurePoolWitnesses()) {
-          const poolWarm = Promise.resolve()
-            .then(() => warmRenderPackageShipPool(scene, record, poolWitnesses.pairsFor(entry)))
+        if (record.renderPackage && entry.slot !== 'place' && this._rosterPartCatalogRoot === root) {
+          const poolWarm = Promise.resolve().then(() => {
+            const palettes = palettesFor(entry.slot === 'hull' ? normalizeWarmHullFile(entry.file) : null);
+            return warmRenderPackageShipPool(scene, record, shipPoolWarmSubjects(record, palettes), holder);
+          })
             .then((warmed) => { catalogProgress.poolCandidates = (catalogProgress.poolCandidates || 0) + warmed; })
             .catch(() => null);
           if (this._rosterPrewarmPending) {
@@ -21540,10 +21474,8 @@ export const render = {
    * decodes before the buffer census; finish() runs just before the cook snapshots compile
    * roots so records decoded DURING the cook (the upgrade queue still held pending jobs when
    * its idle wait timed out) are instantiated into the root in time for the compile batch and
-   * the end-of-cook scene residency census. Palette coverage comes from
-   * paletteWarmSubjectsForRecord — hidden meshes + count-0 instanced twins link the direct and
-   * USE_INSTANCING palette-material families without publishing the per-(key x palette) chunk
-   * fleet that was itself the regression. A Crucible root stays mounted hidden for the run and
+   * the end-of-cook scene residency census. One package plan supplies direct and instanced
+   * specimens and promotes missing pool chunks. The hidden Crucible root stays for the run and
    * releases through _releaseSurvivalRosterPrewarm; an ordinary opening root releases after the
    * first playable picture through _releaseOrdinaryOpeningWarm.
    */
@@ -21637,10 +21569,9 @@ export const render = {
     // warm minted for another wave (door-staged at wave 1, adopted by a wave-N
     // restore) apart from one minted for this launch.
     warm.waveBase = waveBase;
-    const launchEligibility = swarmScoped ? new Set(swarmRunEnemyIds()) : null;
-    const shipSpecs = profile === 'crucible'
-      ? swarmRosterShipExemplarSpecs(`${specPrefix}ship:`, { enemyIds: launchEligibility })
-      : [];
+    const shipSpecs = profile === 'crucible' ? swarmRosterShipExemplarSpecs(`${specPrefix}ship:`) : [];
+    warm.shipSpecs = profile === 'opening' ? openingWarmShipSpecsForState(state) : shipSpecs;
+    warm.broodBodies = [];
     if (profile === 'crucible' && swarmScoped) {
       // The ledger ref-counts coverage (id -> owner count): a second begin unions into
       // the same rows instead of replacing them, so a still-live earlier warm keeps its
@@ -21652,7 +21583,7 @@ export const render = {
       const markedIds = new Set();
       for (const spec of shipSpecs) {
         const enemyId = spec && spec.data && spec.data.lootTableId;
-        if (enemyId != null && launchEligibility.has(enemyId)) markedIds.add(enemyId);
+        if (enemyId != null) markedIds.add(enemyId);
       }
       for (const enemyId of markedIds) covered.set(enemyId, (covered.get(enemyId) || 0) + 1);
       // Keep the stamped list on the warm so a throwing begin can unmark exactly
@@ -21805,6 +21736,7 @@ export const render = {
             if (!mesh) continue;
             mesh.visible = false;
             root.add(mesh);
+            if (spec.data?.broodRemain || mesh.userData?.broodRemainKind) warm.broodBodies.push(mesh);
             if (spec.type === 'pickup' && spec.data && spec.data.kind === 'credit_chip'
                 && this._creditChipBatch) {
               try { this._creditChipBatch.warm(mesh); } catch (error) {
@@ -22078,7 +22010,7 @@ export const render = {
     const scopedHullFiles = profile === 'crucible' && swarmScoped === true
       ? warmHullFilesForSpecs(shipSpecs)
       : null;
-    const openingHullFiles = profile === 'opening' ? openingWarmHullFilesForState(state) : null;
+    const openingHullFiles = profile === 'opening' ? warmHullFilesForSpecs(warm.shipSpecs) : null;
     // An empty Crucible-scoped set means selection resolution produced nothing usable — fall back
     // to the full catalog. Opening keeps its (possibly empty) explicit set so it never expands the
     // entire spawnable catalog while the live first-flight cook remains authoritative.
@@ -22839,6 +22771,8 @@ export const render = {
       warm.root.add(ship);
       warmHullHitFlash(ship);
       warm.playerSpecDefId = defId;
+      warm.shipSpecs.push(spec);
+      for (const file of warmHullFilesForSpecs([spec])) warm.launchHullFiles?.add(file);
       if (typeof ship.userData?.requestAuthoredUpgrade === 'function') {
         const entry = { id: spec.id, boundary: ship, result: undefined };
         warm.boundaryKicks.push(entry);
@@ -23536,39 +23470,17 @@ export const render = {
       // and both latches cleared; the census below would only fill a dead root.
       if (warm.building !== true) return null;
     }
-    // Brood remains are procedural payloads outside the package-record census. Live bodies are
-    // promoted into the same instanced chunks as other repeated payloads, so a direct-mesh exemplar
-    // alone cannot cover their real draw class. Add count-zero twins keyed by exact geometry+material;
-    // they compile behind the veil and never draw.
-    try {
-      const broodTwinKeys = new Set();
-      const broodTwinMeshes = [];
-      root.traverse((object) => {
-        if (!object || !object.isMesh || !object.geometry || !object.material) return;
-        let owner = object;
-        let brood = false;
-        while (owner && owner !== root) {
-          if (String(owner.name || '').startsWith('SF_BroodRemain_')) { brood = true; break; }
-          owner = owner.parent;
-        }
-        if (!brood) return;
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        for (const material of materials) {
-          const key = `${object.geometry.uuid}:${material && material.uuid}`;
-          if (!material || broodTwinKeys.has(key)) continue;
-          broodTwinKeys.add(key);
-          const twin = new THREE.InstancedMesh(object.geometry, material, 1);
-          twin.count = 0;
-          twin.visible = true;
-          twin.frustumCulled = false;
-          twin.castShadow = object.castShadow === true;
-          twin.receiveShadow = object.receiveShadow === true;
-          twin.name = 'SF_BroodRemain_InstancedCompileTwin';
-          broodTwinMeshes.push(twin);
+    // Only procedural remains use this non-package pool. Visit their own subtrees.
+    const broodKeys = new Set();
+    for (const body of warm.broodBodies || []) {
+      body.traverse((object) => {
+        if (!object.isMesh || !object.geometry || !object.material || broodKeys.size >= 96) return;
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+          if (broodKeys.size >= 96) break;
+          mountPoolTwin(root, broodKeys, object.geometry, material, 'SF_BroodRemain_InstancedCompileTwin', object);
         }
       });
-      for (const twin of broodTwinMeshes.slice(0, 96)) root.add(twin);
-    } catch (_) { /* compile twins are a warm-up aid only */ }
+    }
     // The explicit decodes and packaged-body attaches get the share of the cook budget that is
     // actually left — never an unbounded wait: an unbounded one once held the shell for the
     // whole 360 s gate and drained the warm's own compiles into flight (the
@@ -23636,10 +23548,7 @@ export const render = {
       }
     }
 
-    // The warm set: every blueprint the runtime has decoded — live entities' plans, the
-    // spawnable archetypes, boundary compositions that already ran, plus the packaged bodies
-    // just decoded. Instantiating each once links every material family it carries.
-    // settledOnly — snapshot what finished decoding, never await the registry's pending tasks.
+    // Snapshot once. An unrelated in-flight decode must never hold up this roster.
     this._armCrucibleWarmBuildingSettle(warm);
     // Sync settled peek instead of the awaited registry walk: settledOnly semantics
     // and Map order are identical, minus one promise pair per live decode entry.
@@ -23650,18 +23559,11 @@ export const render = {
       // A mid-finish throw must not leave residency leases pointing at a live owner.
       warm.building = false;
     }
-    const { palettes: fallbackPalettes } = poolWitnessPalettesForState(state);
-    // Live entities always contribute their real palettes; the static roster half is the whole
-    // run's manifest (every archetype's file and palette pair), matching the ship cohort above.
-    const rosterFilePalettes = rosterPoolWitnessFilePalettes(state && state.entityList);
-    // The decode list's wave scoping (begin()) bounds what WE fetched, but other decode paths —
-    // the sector preload, a boundary that just resolved — can still mint catalog hull records.
-    // A catalog hull no wave-1 spawn or live entity resolves is wave-2+ work: its package
-    // instance and (file x palette) subjects belong to the deferred armory-dwell warm, not this
-    // cook's compile sweep. Live entities' resolved files always stay — their palette shares are
-    // what the instance pools promote from.
-    const catalogHullFiles = (warm.profile === 'crucible' && warm.swarmScoped === true)
-      || warm.profile === 'opening'
+    // One course cast drives admission and the palette census. Include the live
+    // ship list again here because a checkpoint or pilot can join a menu warm.
+    const closedCourse = warm.profile === 'crucible' && warm.swarmScoped === true;
+    const palettesFor = poolWitnessPalettesForState(state, warm.shipSpecs, closedCourse);
+    const catalogHullFiles = closedCourse || warm.profile === 'opening'
       ? new Set(spawnableShipArchetypePrewarmUrls().map(normalizeWarmHullFile))
       : null;
     const launchHullKeepSet = catalogHullFiles
@@ -23673,24 +23575,6 @@ export const render = {
         for (const file of warmHullFilesForSpecs([entity])) launchHullKeepSet.add(file);
       }
     }
-    const signatureOf = (palette) => [
-      palette && palette.hull, palette && palette.accent, palette && palette.thruster,
-      palette && palette.dark, palette && palette.finish, palette && palette.wear,
-      palette && palette.tints ? JSON.stringify(palette.tints) : '',
-    ].join('|');
-    // Palette dedupe is PER RECORD: sharedMaterialFor keys on the record's own material
-    // objects, so the same palette on another record's materials is a different family.
-    const palettesFor = (extraMap) => {
-      const out = [];
-      const seen = new Set();
-      for (const palette of fallbackPalettes.concat(extraMap ? [...extraMap.values()] : [])) {
-        const signature = signatureOf(palette || {});
-        if (seen.has(signature)) continue;
-        seen.add(signature);
-        out.push(palette);
-      }
-      return out;
-    };
     // (geometry, material) dedupe IS global — records sharing cached materials produce the
     // same subject, and uniqueAdmissionUnits would only collapse them later anyway.
     const seenWarmPairs = new Set();
@@ -23720,8 +23604,6 @@ export const render = {
         poleBudget.used += 1;
       }
     };
-    const normalizeFile = (url) => String(url || '')
-      .replace(/\\/g, '/').split(/[?#]/, 1)[0].replace(/^.*\/parts\//, '');
     // The player's hull still draws as its own mesh. A plain opaque material is
     // otherwise warmed only as an instanced chunk, which is the enemy path.
     const playerSpec = state ? cruciblePlayerShipExemplarSpec(state) : null;
@@ -23774,9 +23656,9 @@ export const render = {
       const url = parts[0];
       const slot = parts[1];
       // A transit ring settled by an earlier route stays cached, but needs no hidden arena copy.
-      if (warm.profile === 'crucible' && warm.swarmScoped === true && slot === 'place'
-          && normalizeFile(url) === PQ_193_05_GATE_PACKAGED_FILE) continue;
-      const playerHullFile = playerHullFiles.has(normalizeFile(url));
+      const file = normalizeWarmHullFile(url);
+      if (closedCourse && slot === 'place' && file === PQ_193_05_GATE_PACKAGED_FILE) continue;
+      const playerHullFile = playerHullFiles.has(file);
       // Wave-1-scoped launch (see catalogHullFiles above): skip catalog hull records nobody can
       // field yet — non-catalog hulls and every kept file still instantiate normally. An empty
       // keep set means selection resolution failed (or no cohort exists); fall back to the
@@ -23786,7 +23668,6 @@ export const render = {
         && launchHullKeepSet
         && (warm.profile === 'opening' || launchHullKeepSet.size > 0);
       if (filterCatalogHull) {
-        const file = normalizeFile(url);
         if (catalogHullFiles.has(file) && !launchHullKeepSet.has(file)) {
           censusSkippedRows += 1;
           if (censusSkippedRows >= 32) { censusSkippedRows = 0; await paceCensusSlice(); }
@@ -23814,22 +23695,11 @@ export const render = {
           // Count-0 instanced twins link the USE_INSTANCING variant the authored instance pools
           // draw — a later mid-round chunk creation then owes only its instanceMatrix upload.
           for (const primitive of record.primitives) {
-            if (!primitive || !primitive.geometry || !primitive.material) continue;
-            const pairKey = `${primitive.geometry.uuid}:${primitive.material.uuid}`;
-            if (seenWarmPairs.has(pairKey)) continue;
-            seenWarmPairs.add(pairKey);
-            const twin = new THREE.InstancedMesh(primitive.geometry, primitive.material, 1);
-            twin.count = 0;
-            twin.visible = true;
-            twin.frustumCulled = false;
-            // Caster flag so the depth pass compiles the instanced depth variant a live
-            // pool chunk draws — non-casters are skipped and link cold in-flight.
-            twin.castShadow = true;
-            twin.name = 'SF_CrucibleWarm_InstanceTwin';
-            holder.add(twin);
+            mountPoolTwin(holder, seenWarmPairs, primitive?.geometry, primitive?.material, 'SF_CrucibleWarm_InstanceTwin');
           }
         }
         if (record.renderPackage && typeof record.renderPackage.createInstance === 'function') {
+          let planEntries;
           try {
             const instance = record.renderPackage.createInstance(
               warmPackageResidency.instanceOptions({
@@ -23838,89 +23708,39 @@ export const render = {
                 sectorId,
               }),
             );
-            if (instance && instance.root) {
+            planEntries = instance?.planEntries;
+            if (instance?.root) {
               holder.add(instance.root);
               packageInstances.push(instance);
             }
           } catch (error) {
             stormWarn('crucible-warm-package-instance-failed', '[render] crucible warm package instance failed', record.assetId || url, error);
           }
-          // Palette-material coverage WITHOUT chunk promotion: a live ship boundary draws its
-          // poolable surfaces through sharedMaterialFor(material, tags, palette) — a family the
-          // authored-material exemplar never links. One hidden direct mesh + one count-0
-          // instanced twin per (poolable key x palette) warms both variants; sharedMaterialFor
-          // dedupes across records, so identical palettes collapse to the same units.
           if (slot === 'hull') {
-            const extras = rosterFilePalettes.get(normalizeFile(url));
-            for (const palette of palettesFor(extras)) {
-              let subjects = [];
-              try { subjects = paletteWarmSubjectsForRecord(record, palette); }
-              catch (error) {
-                stormWarn('crucible-warm-palette-subjects-failed', '[render] crucible warm palette subjects failed', record.assetId || url, error);
+            const promote = closedCourse && launchHullKeepSet?.has(file);
+            const subjects = shipPoolWarmSubjects(record, palettesFor(file), planEntries);
+            for (const { source: { geometry }, material } of subjects) {
+              if (!mountPoolTwin(holder, seenWarmPairs, geometry, material, 'SF_CrucibleWarm_PaletteTwin')) continue;
+              // A plain opaque enemy family draws through the instanced chunk. Warming a
+              // direct mesh of that material links a second program the glass never shows.
+              // The player's own hull file still draws direct, so it keeps the specimen.
+              // Transparent, hooked, and player-stamped materials keep it too.
+              if (playerHullFile || !redundantDirectSpecimen(material)) {
+                const direct = new THREE.Mesh(geometry, material);
+                direct.visible = true;
+                direct.frustumCulled = false;
+                // castShadow on both forms: the scene-wide depth pass only compiles casters,
+                // and a live hull mesh draws this palette share's depth variant as a caster.
+                // Without it the share's color warms but its depth links in-flight.
+                direct.castShadow = true;
+                direct.name = 'SF_CrucibleWarm_PaletteMesh';
+                holder.add(direct);
               }
-              for (const subject of subjects) {
-                if (!subject || !subject.geometry || !subject.material) continue;
-                const key = `${subject.geometry.uuid}:${subject.material.uuid}`;
-                if (seenWarmPairs.has(key)) continue;
-                seenWarmPairs.add(key);
-                // A plain opaque enemy family draws through the instanced chunk. Warming a
-                // direct mesh of that material links a second program the glass never shows.
-                // The player's own hull file still draws direct, so it keeps the specimen.
-                // Transparent, hooked, and player-stamped materials keep it too.
-                if (playerHullFile || !redundantDirectSpecimen(subject.material)) {
-                  const direct = new THREE.Mesh(subject.geometry, subject.material);
-                  direct.visible = true;
-                  direct.frustumCulled = false;
-                  // castShadow on both forms: the scene-wide depth pass only compiles casters,
-                  // and a live hull mesh draws this palette share's depth variant as a caster.
-                  // Without it the share's color warms but its depth links in-flight.
-                  direct.castShadow = true;
-                  direct.name = 'SF_CrucibleWarm_PaletteMesh';
-                  holder.add(direct);
-                }
-                const twin = new THREE.InstancedMesh(subject.geometry, subject.material, 1);
-                twin.count = 0;
-                twin.visible = true;
-                twin.frustumCulled = false;
-                twin.castShadow = true;
-                twin.name = 'SF_CrucibleWarm_PaletteTwin';
-                holder.add(twin);
-                if (warm.profile === 'crucible' && warm.swarmScoped === true
-                    && launchHullKeepSet && launchHullKeepSet.has(normalizeFile(url))) {
-                  mountCruciblePoleSpecimens(holder, subject.geometry, subject.material);
-                }
-                paletteSubjects += 1;
-              }
+              if (promote) mountCruciblePoleSpecimens(holder, geometry, material);
+              paletteSubjects += 1;
             }
-            // D44 — the wave-1 pack must join pool chunks that exist BEFORE flight, not create
-            // them at the round-zero boundary. Promotion needs a second same-key owner, and the
-            // exemplar/hulk composes that used to provide it race the shell: on a contended host
-            // the kick's serial slot releases after the budget (covered probe: 29 unready
-            // materials, 0 chunks at flight, +71 in-round bufferFullUploads as the pack spawned).
-            // The decoded RECORD is here, so promote its keys now the way the armory-dwell batch
-            // does — throwaway owner pairs, keys an exemplar/live boundary already claimed are
-            // skipped inside partsLibrary, activation publishes count-0 chunks whose GPU state the
-            // poolProgramSeal + firstFramePoolCensus barriers own. Scoped to the launch keep set
-            // (wave 1's field + the player hull): the unscoped catalog fleet was the measured
-            // launch regression; one or two files is the size the round actually pays for.
-            if (warm.profile === 'crucible' && warm.swarmScoped === true
-                && catalogHullFiles && launchHullKeepSet && launchHullKeepSet.size > 0
-                && launchHullKeepSet.has(normalizeFile(url))) {
-              const witnessPalettes = palettesFor(extras).map((palette) => {
-                const ownerA = new THREE.Group();
-                const ownerB = new THREE.Group();
-                ownerA.name = 'SF_CrucibleWarm_PoolWitness_A';
-                ownerB.name = 'SF_CrucibleWarm_PoolWitness_B';
-                holder.add(ownerA);
-                holder.add(ownerB);
-                return { ownerA, ownerB, palette };
-              });
-              try {
-                const promoted = await warmRenderPackageShipPool(scene, record, witnessPalettes);
-                chunkPromotions += promoted;
-              } catch (error) {
-                stormWarn('crucible-warm-pool-witness-promotion-failed', '[render] crucible warm pool witness promotion failed', record.assetId || url, error);
-              }
+            if (promote) {
+              chunkPromotions += warmRenderPackageShipPool(scene, record, subjects, holder);
             }
           }
         }
@@ -23928,23 +23748,6 @@ export const render = {
         if (holder.children.length > 0) {
           root.add(holder);
           instantiated += 1;
-          // Menu dwell is otherwise strictly decode/census first and compile second. Issue each
-          // finished holder's canonical programs as soon as it lands; the compile lane dedupes
-          // shared families, and the launch's exact admission then finds them already linked.
-          if (warm.profile === 'opening' && state?.mode === 'menu'
-              && typeof state.render?.compileObjectPipelines === 'function') {
-            // Same owner test as the menu compile: a released or detached root, a new state or a lost
-            // context never links and uploads programs nobody will free.
-            const compileActive = () => warm.building === true && state.mode === 'menu'
-              && this.state === state && warm.root.parent === scene && this._contextLost !== true;
-            const compilePromise = state.render.compileObjectPipelines(holder, {
-              explicit: true,
-              joinOutstanding: true,
-              isActive: compileActive,
-              debugBy: 'opening-menu-census',
-            });
-            if (typeof warm.track === 'function') warm.track(compilePromise, 'opening-menu-census-compile');
-          }
         }
       } catch (error) {
         stormWarn('crucible-warm-instantiate-failed', '[render] crucible warm instantiate failed', cacheKey, error);

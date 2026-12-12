@@ -13,7 +13,8 @@ function scriptedPayload() {
     state: { tick: 0, playerId: 1, entities: new Map([[1, { pos: { x: 0, z: 0 } }]]) },
     bus: { emit(name, value) { if (name === 'onboarding:rosterPrewarm') payload = value; } },
   });
-  assert.equal(payload.specs.length, 2, 'the real intro requests its raider and patrol');
+  assert.deepEqual(payload.specs.map(s => s.data.lootTableId).sort(),
+    ['patrol_lawman', 'reaver_pirate', 'wasp_swarmer']);
   return payload;
 }
 

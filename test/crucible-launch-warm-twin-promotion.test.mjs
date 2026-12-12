@@ -229,43 +229,29 @@ test('the cook holds the shell for the warm before the pool census runs', () => 
     'the hold awaits the same set the warm fills');
 });
 
-test('the between-round deferred warm twins newcomers and settles them before its census', () => {
-  // The shop leg warms whatever the next round adds (packet step 3). Same contract as the
-  // launch warm: twin witnesses per newcomer ship, and the authored commits settle before the
-  // palette census mints its subjects — never promotion inside the next round.
-  const region = RENDERER_SOURCE.slice(
-    RENDERER_SOURCE.indexOf('_warmSwarmDeferredRoster(nextWave, plan'),
-    RENDERER_SOURCE.indexOf('_mintDeferredPaletteSubjects(root, freshSet, sectorId) {'),
-  );
-  assert.ok(region.length > 0, 'the deferred warm region exists');
-  assert.match(region, /for \(let witness = 0; witness < 2; witness \+= 1\)/,
-    'each newcomer hull is built as a twin pair');
-  assert.match(region, /deferPackagePoolActivation: false/,
-    'chunk publication happens behind the shop, at count 0, not on a live draw');
-  const settleAll = region.indexOf('Promise.allSettled(warm.pendingAttachments)');
-  const mint = region.indexOf('_mintDeferredPaletteSubjects(root, freshSet, sectorId)');
-  assert.ok(settleAll > 0 && mint > settleAll,
-    'the palette census runs only after every authored witness commit has settled');
-});
-
-test('the launch warm promotes the wave-1 hull pool keys from the decoded record', () => {
-  // D44's contended-host failure: the exemplar/hulk composes that provide the second same-key
-  // owner lose the budget race, so the first live twin creates the chunks in-round (+71
-  // bufferFullUploads at the pack boundary). finish()'s hull branch must therefore promote the
-  // launch keep set's keys from the DECODED RECORD — witness pairs, the armory batch's tool —
-  // and record the count so the probe can attribute it.
-  const finish = RENDERER_SOURCE.slice(
-    RENDERER_SOURCE.indexOf('async _finishCrucibleBoundedRosterWarm(warm, options = {})'),
-    RENDERER_SOURCE.indexOf('Between-round roster warm for swarm runs'),
-  );
-  assert.ok(finish.length > 0, 'the bounded warm finish exists');
-  const promotion = finish.indexOf('warmRenderPackageShipPool(scene, record, witnessPalettes)');
-  assert.ok(promotion > 0, 'finish() promotes launch-hull pool keys via witness pairs');
-  const leg = finish.slice(Math.max(0, promotion - 1600), promotion);
-  assert.match(leg, /launchHullKeepSet\.has\(normalizeFile\(url\)\)/,
-    'promotion is scoped to the launch keep set — wave 1\u2019s field plus the player hull, ' +
-    'never the unscoped catalog fleet the receipt measured as the launch regression');
-  assert.match(leg, /warm\.swarmScoped === true/,
-    'the leg only runs where the eligibility ladder scoped the cohort');
-  assert.match(finish, /chunkPromotions/, 'the promotion count lands in the probe-visible progress record');
+test('launch shares a real package plan with chunk promotion and pays once per surface', async () => {
+  const { shipPoolWarmSubjects, warmRenderPackageShipPool } = await import('../src/render/partsLibrary.js');
+  const scene = new THREE.Scene();
+  const holder = new THREE.Group();
+  holder.visible = false;
+  scene.add(holder);
+  const source = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  source.name = 'FreightPlate';
+  const entries = [{ source }, { source }];
+  let opened = 0, released = 0;
+  const record = {
+    assetId: 'test/ship', primitives: [{ name: source.name, tags: {} }],
+    renderPackage: { createInstance() {
+      opened++;
+      return { planEntries: entries, dispose() { released++; } };
+    } },
+  };
+  const subjects = shipPoolWarmSubjects(record, [{}, {}], entries);
+  assert.equal(opened, 0, 'the launch census never clones the package again');
+  assert.equal(subjects.length, 1);
+  assert.equal(warmRenderPackageShipPool(scene, record, subjects, holder), 2);
+  assert.equal(warmRenderPackageShipPool(scene, record, subjects, holder), 0);
+  assert.equal(holder.children.length, 2, 'only a single pair of hidden owners');
+  assert.equal(shipPoolWarmSubjects(record, [{}])[0].key, subjects[0].key);
+  assert.deepEqual([opened, released], [1, 1], 'a standalone catalog probe releases its lease');
 });

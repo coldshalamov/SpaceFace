@@ -18340,102 +18340,81 @@ function canPoolRenderPackageShipMesh(source, tags = {}) {
   return true;
 }
 
-// PQ-210.00 â€” force the render-package instance pool to promote without a live ship pair.
-// Pool chunks key on (geometry, sharedMaterialFor(material, tags, palette)) and only promote
-// when a second distinct owner registers the same key, so each palette that can appear in the
-// round needs its own pair of witnesses. The stubs mount under a hidden catalog root, so
-// visibleProxyChainReachesOwner never submits a matrix for them â€” the chunk keeps count 0,
-// draws nothing, and simply stays resident for the round.
-//
-// The warm also prepares and activates the deferred chunk admissions it creates. Leaving them
-// to the orphan lane paces a catalog-sized backlog one-per-present into the flight window â€”
-// the exact off-frame link/upload drip this pass exists to prevent. Witness slots contribute
-// no visible matrices, so activation publishes each chunk at count 0.
-//
-// witnessPairs: [{ ownerA, ownerB, palette }] â€” one entry per live palette.
-export async function warmRenderPackageShipPool(scene, record, witnessPairs, options = {}) {
-  if (!record?.renderPackage) return 0;
-  if (!scene?.isScene) return 0;
-  // Always the ordinary instance route: createFlightInstance ignores createNode, so only
-  // createInstance feeds the pool candidate path.
-  const createPackageInstance = record.renderPackage.createInstance?.bind(record.renderPackage);
-  if (typeof createPackageInstance !== 'function' || !Array.isArray(witnessPairs)) return 0;
-  const tagsByName = new Map([
-    ...(record.primitives || []).map((primitive) => [primitive.name, primitive.tags]),
-    ...(record.markers || []).map((marker) => [marker.name, marker.tags]),
-  ]);
-  // One probe instance with a bare-group createNode enumerates the shared plan entries â€”
-  // planNodes/planEntries come back without a single real clone. The candidate registrations
-  // below then clone only the poolable sources, so a package pays O(poolable Ã— palettes)
-  // instead of O(nodes Ã— palettes) clones per warm.
-  let planEntries = null;
+// Build both compile subjects and pool candidates from the same immutable package plan.
+// The launch census already has the real instance. Only the stand-alone part catalog
+// needs a probe, and it must release that probe's residency lease even on failure.
+export function shipPoolWarmSubjects(record, palettes, planEntries) {
+  if (!record?.renderPackage) return [];
+  let probe;
   try {
-    const probe = createPackageInstance({
-      name: `SF_PoolWitnessProbe_${record.assetId || 'package'}`,
-      residencyRole: 'survival-roster-prewarm',
-      createNode: () => new THREE.Group(),
-    });
-    planEntries = probe?.planEntries || null;
-  } catch (error) {
-    dedupWarn('partsLibrary:pool-witness-probe', '[partsLibrary] pool witness probe failed for', record.assetId || record.url, error);
-    return 0;
-  }
-  if (!Array.isArray(planEntries)) return 0;
-
-  const poolAdmissions = new Set();
-  const poolableSources = [];
-  for (const entry of planEntries) {
-    const source = entry?.source;
-    if (!source?.isMesh) continue;
-    const tags = tagsByName.get(source.name) || source.userData?.spacefaceTags || {};
-    if (!canPoolRenderPackageShipMesh(source, tags)) continue;
-    poolableSources.push({ source, tags });
-  }
-  const poolState = sceneState(scene);
-  let warmed = 0;
-  for (const pair of witnessPairs) {
-    if (!pair || !pair.ownerA?.isObject3D || !pair.ownerB?.isObject3D) continue;
-    // One (geometry, sharedMaterial) key needs exactly two distinct owners to promote â€” a
-    // package with duplicate-material nodes still promotes once per key, and a key that a
-    // twin exemplar or live boundary already pushed into the pool needs no witness at all.
-    const uniqueKeys = new Map();
-    for (const { source, tags } of poolableSources) {
-      const material = sharedMaterialFor(source.material, tags, pair.palette || {});
-      // Pool identity prefers the geometry's first-writer-wins batch stamp â€” stamp BEFORE
-      // keying so this check reads the same identity admitRenderPackageShipPoolCandidate
-      // will compute (and the same one a primitives-path stamp already established).
-      stampGeometryBatchKey(source.geometry, renderPackageGeometryIdentity(record, source.name));
-      const key = instancePoolKey(source.geometry, material);
-      if (uniqueKeys.has(key)) continue;
-      if (packagePoolSlots(poolState && poolState.pools.get(key)).length > 0) continue;
-      uniqueKeys.set(key, { source, material });
+    if (planEntries === undefined) {
+      probe = record.renderPackage.createInstance({
+        name: 'SF_PoolWitnessProbe',
+        residencyRole: 'survival-roster-prewarm',
+        createNode: () => new THREE.Group(),
+      });
+      planEntries = probe?.planEntries;
     }
-    for (const owner of [pair.ownerA, pair.ownerB]) {
-      for (const { source, material } of uniqueKeys.values()) {
-        try {
-          const object = cloneObjectPreservingUserData(source, false);
-          object.material = material;
-          object.userData = {
-            ...(object.userData || {}),
-            spacefacePackageMaterialPrepared: true,
-          };
-          // Stamp the shared pool material's canonical family key now â€” production boundaries
-          // canonicalize at upgrade completion, and a chunk that compiled under the raw key
-          // would relink the canonical program at its first live draw.
-          canonicalizeObjectSurfaceProgramKeys(object);
-          admitRenderPackageShipPoolCandidate(
-            scene,
-            owner,
-            object,
-            source.geometry,
-            material,
-            `${record.assetId || 'PackageShip'}_${source.name || 'Mesh'}`,
-            poolAdmissions,
-          );
-          warmed++;
-        } catch (error) {
-          dedupWarn('partsLibrary:pool-witness-candidate', '[partsLibrary] pool witness candidate failed for', record.assetId || record.url, error);
-        }
+    if (!planEntries?.length) return [];
+    const tagsByName = new Map();
+    for (const list of [record.primitives, record.markers]) {
+      for (const entry of list || []) tagsByName.set(entry.name, entry.tags);
+    }
+    const unique = new Map();
+    for (const { source } of planEntries) {
+      if (!source?.isMesh) continue;
+      const tags = tagsByName.get(source.name) || source.userData?.spacefaceTags || {};
+      if (!canPoolRenderPackageShipMesh(source, tags)) continue;
+      stampGeometryBatchKey(source.geometry, renderPackageGeometryIdentity(record, source.name));
+      for (const palette of palettes) {
+        const material = sharedMaterialFor(source.material, tags, palette);
+        const key = instancePoolKey(source.geometry, material);
+        if (!unique.has(key)) unique.set(key, { key, source, material });
+      }
+    }
+    return [...unique.values()];
+  } finally {
+    probe?.dispose?.();
+  }
+}
+
+// Promotion needs two distinct hidden owners per key. One pair can witness every
+// missing key in a package, and packages with resident chunks need no witnesses.
+export function warmRenderPackageShipPool(scene, record, subjects, parent) {
+  if (!scene?.isScene || !parent?.isObject3D || !subjects.length) return 0;
+  const pools = sceneState(scene).pools;
+  const missing = subjects.filter(({ key }) => !packagePoolSlots(pools.get(key)).length);
+  if (!missing.length) return 0;
+  const poolAdmissions = new Set();
+  let warmed = 0;
+  for (const side of ['A', 'B']) {
+    const owner = new THREE.Group();
+    owner.name = 'SF_CrucibleWarm_PoolWitness_' + side;
+    parent.add(owner);
+    for (const { source, material } of missing) {
+      try {
+        const object = cloneObjectPreservingUserData(source, false);
+        object.material = material;
+        object.userData = {
+          ...(object.userData || {}),
+          spacefacePackageMaterialPrepared: true,
+        };
+        // Stamp the shared pool material's canonical family key now â€” production boundaries
+        // canonicalize at upgrade completion, and a chunk that compiled under the raw key
+        // would relink the canonical program at its first live draw.
+        canonicalizeObjectSurfaceProgramKeys(object);
+        admitRenderPackageShipPoolCandidate(
+          scene,
+          owner,
+          object,
+          source.geometry,
+          material,
+          `${record.assetId || 'PackageShip'}_${source.name || 'Mesh'}`,
+          poolAdmissions,
+        );
+        warmed++;
+      } catch (error) {
+        dedupWarn('partsLibrary:pool-witness-candidate', '[partsLibrary] pool witness candidate failed for', record.assetId || record.url, error);
       }
     }
   }
@@ -18462,71 +18441,19 @@ export async function warmRenderPackageShipPool(scene, record, witnessPairs, opt
   return warmed;
 }
 
-/**
- * PQ-210.00 â€” (geometry, sharedMaterial) pairs a live ship boundary could draw for this record
- * under `palette`, with no pool side effects: the same probe-instance enumeration
- * warmRenderPackageShipPool uses, stopped before candidate registration. The bounded crucible
- * warm mounts these as hidden meshes/count-0 instanced twins, which links the direct and
- * USE_INSTANCING palette-material program families behind the shell WITHOUT publishing the
- * per-(key Ã— palette) chunk fleet the receipt measured as the launch regression (a mid-round
- * chunk then only owes its small instanceMatrix upload â€” the program family is already warm).
- */
-export function paletteWarmSubjectsForRecord(record, palette) {
-  if (!record?.renderPackage) return [];
-  const createPackageInstance = record.renderPackage.createInstance?.bind(record.renderPackage);
-  if (typeof createPackageInstance !== 'function') return [];
-  const tagsByName = new Map([
-    ...(record.primitives || []).map((primitive) => [primitive.name, primitive.tags]),
-    ...(record.markers || []).map((marker) => [marker.name, marker.tags]),
-  ]);
-  let planEntries = null;
-  try {
-    const probe = createPackageInstance({
-      name: `SF_PaletteWarmProbe_${record.assetId || 'package'}`,
-      residencyRole: 'crucible-roster-warm',
-      createNode: () => new THREE.Group(),
-    });
-    planEntries = probe?.planEntries || null;
-  } catch (error) {
-    dedupWarn('partsLibrary:palette-warm-probe', '[partsLibrary] palette warm probe failed for', record.assetId || record.url, error);
-    return [];
-  }
-  if (!Array.isArray(planEntries)) return [];
-  const uniqueKeys = new Map();
-  for (const entry of planEntries) {
-    const source = entry?.source;
-    if (!source?.isMesh) continue;
-    const tags = tagsByName.get(source.name) || source.userData?.spacefaceTags || {};
-    if (!canPoolRenderPackageShipMesh(source, tags)) continue;
-    const material = sharedMaterialFor(source.material, tags, palette || {});
-    stampGeometryBatchKey(source.geometry, renderPackageGeometryIdentity(record, source.name));
-    const key = instancePoolKey(source.geometry, material);
-    if (uniqueKeys.has(key)) continue;
-    uniqueKeys.set(key, { geometry: source.geometry, material });
-  }
-  return [...uniqueKeys.values()];
+function paletteKey(palette) {
+  return [palette.hull, palette.accent, palette.thruster, palette.dark,
+    palette.finish, palette.wear, palette.tints ? JSON.stringify(palette.tints) : ''].join('|');
 }
 
-// The palette set a hidden pool warm must cover for the current run: pool chunk keys bake the
-// shared material, which bakes paletteFor(entity). NPC palettes are deterministic faction/team
-// bases (per-entity appearance overrides are a player-only feature), so the fallback trio plus
-// the sector faction cover every traffic/law/civilian composer the round can field. Roster
-// palettes are deliberately NOT included: the twin exemplar builds promote each roster ship's
-// chunk keys under its exact palette already, and adding faction palettes here multiplies
-// candidates by poolable-node count for zero new coverage.
-export function poolWitnessPalettesForState(state) {
-  const palettes = [];
-  const seen = new Set();
+// Traffic and generic equipment can wear any local faction's livery. For a closed
+// course we know the exact set per hull, including its player and all LOD siblings.
+export function poolWitnessPalettesForState(state, roster, closedCourse = false) {
+  const byFile = rosterPoolWitnessFilePalettes(state?.entityList, roster);
+  const fallback = new Map();
   const add = (entity) => {
-    const palette = paletteFor(entity || {});
-    const signature = [
-      palette.hull, palette.accent, palette.thruster, palette.dark,
-      palette.finish, palette.wear,
-      palette.tints ? JSON.stringify(palette.tints) : '',
-    ].join('|');
-    if (seen.has(signature)) return;
-    seen.add(signature);
-    palettes.push(palette);
+    const palette = paletteFor(entity);
+    fallback.set(paletteKey(palette), palette);
   };
   const sector = (state && state.world && state.world.sectors
       && state.world.sectors[state.world.currentSectorId])
@@ -18537,24 +18464,20 @@ export function poolWitnessPalettesForState(state) {
   add({ team: 2 });
   add({ team: 2, factionId: 'faction_free' });
   add({ team: 2, factionId: (sector && sector.factionId) || 'faction_free' });
-  return { palettes };
+  const defaults = [...fallback.values()];
+  return (file) => {
+    const exact = byFile.get(file);
+    if (!exact) return defaults;
+    return closedCourse ? [...exact.values()] : [...new Map([...fallback, ...exact]).values()];
+  };
 }
 
-// Roster ships promote their own lod0 chunk keys through the twin exemplar builds, but a live
-// spawn demoting to lod1/lod2 mid-round composes a SIBLING file under the same faction palette
-// â€” a chunk key the exemplar never created. Map each roster ship's whole-ship LOD files to its
-// exact palette so the catalog warm covers just those (file, palette) pairs instead of every
-// palette on every package.
-export function rosterPoolWitnessFilePalettes(entities, options = {}) {
+export function rosterPoolWitnessFilePalettes(entities, roster = swarmRosterShipExemplarSpecs()) {
   const byFile = new Map();
   const addFor = (entity) => {
     if (!entity || entity.type !== 'ship') return;
     const palette = paletteFor(entity);
-    const signature = [
-      palette.hull, palette.accent, palette.thruster, palette.dark,
-      palette.finish, palette.wear,
-      palette.tints ? JSON.stringify(palette.tints) : '',
-    ].join('|');
+    const signature = paletteKey(palette);
     for (const level of [0, 1, 2]) {
       let file = null;
       try { file = wholeShipLodFileForEntity(entity, level); } catch (_) { file = null; }
@@ -18566,13 +18489,7 @@ export function rosterPoolWitnessFilePalettes(entities, options = {}) {
     }
   };
   for (const entity of entities || []) addFor(entity);
-  // Static swarm roster: every (file, faction-palette) pair the run can field is enumerable from
-  // data alone (contentManifest), no live entity needed. Without this a choir zealot (same
-  // ashline_dart.glb file as the wave-1 wasp, different faction palette) promotes its chunk
-  // inside the fight. The whole run's archetypes are covered at launch, never scoped by wave.
-  for (const pseudo of swarmRosterShipExemplarSpecs('pool-witness:ship:')) {
-    addFor(pseudo);
-  }
+  for (const spec of roster) addFor(spec);
   return byFile;
 }
 
@@ -18584,10 +18501,7 @@ export function rosterPoolWitnessFilePalettes(entities, options = {}) {
  */
 export function swarmRosterShipExemplarSpecs(idPrefix = 'crucible-warm:ship:', options = {}) {
   const prefix = String(idPrefix || 'crucible-warm:ship:');
-  // `enemyIds` scopes the cohort to what one wave can field (swarmEligibleEnemyIds): the
-  // launch warm takes wave 1's set only, and each between-round dwell takes the ids its
-  // next wave introduces â€” an archetype that cannot spawn yet no longer rides the launch
-  // window's compose and compile serials.
+  // Explicit subsets serve wave-specific callers. Launch uses the whole manifest.
   const scope = options && options.enemyIds != null ? options.enemyIds : null;
   const defs = scope
     ? swarmRosterEnemyDefs().filter((def) => scope.has(def.id))

@@ -5,10 +5,8 @@ import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { SWARM_FEEL_PROFILE } from '../src/data/swarmFeelProfile.js';
 
-// Swarm launch-time slice: the bounded roster warm pays wave 1's eligibility only, and
-// each wave's newcomers warm behind the between-round armory instead. These tests pin the
-// data contract (what each wave can field), the spec scoping, and the wiring that moves
-// the work out of the launch cook without dropping coverage.
+// One manifest supplies all launch hulls. Wave eligibility still scopes the
+// between-round additions and confirms which entries can spawn together.
 
 const { swarmEligibleEnemyIds, SWARM_ROSTER, SWARM_BOSS_ROTATION, bossPackagesFor } = await import('../src/data/swarmMode.js');
 const { swarmRunEnemyIds } = await import('../src/render/contentManifest.js');
@@ -16,6 +14,7 @@ const {
   swarmRosterShipExemplarSpecs,
   resolveComposedShipRecipe,
   rosterPoolWitnessFilePalettes,
+  poolWitnessPalettesForState,
   wholeShipVisualForEntity,
   spawnableShipArchetypePrewarmUrls,
 } = await import('../src/render/partsLibrary.js');
@@ -44,19 +43,19 @@ const ALL_ROSTER_IDS = [
   ]),
 ];
 
-test('wave 1 fields only the wasp: the launch warm pays a single archetype', () => {
+test('wave 1 fields only the wasp', () => {
   assert.deepEqual([...swarmEligibleEnemyIds(1)].sort(), ['wasp_swarmer']);
 });
 
 test('eligibility is cumulative and boss packages join on their wave', () => {
-  assert.deepEqual([...swarmEligibleEnemyIds(2)].sort(), ['reaver_pirate', 'wasp_swarmer']);
+  assert.deepEqual([...swarmEligibleEnemyIds(2)].sort(), ['lancer_sniper', 'reaver_pirate', 'wasp_swarmer']);
   // C01-01: the first champion is the wave-5 Iron Maw; wave 10 is the Corsair Wing's round.
   const wave5 = swarmEligibleEnemyIds(5);
   assert.ok(wave5.has('dreadnought_boss'), 'the first champion wave fields the dreadnought');
   const wave10 = swarmEligibleEnemyIds(10);
   assert.ok(wave10.has('corsair_raider'), 'the corsair unlocks on its own wave too');
   assert.equal(wave10.has('dreadnought_boss'), false, "the Maw does not ride the Wing's round");
-  // Nothing ever leaves the set: a wave N+1 warm covers everything earlier waves covered.
+  // Regular enemies persist across boss rotations.
   for (const id of swarmEligibleEnemyIds(9)) assert.ok(wave10.has(id), `${id} stays covered`);
 });
 
@@ -66,12 +65,12 @@ test('the exemplar set covers the whole run (content manifest); a scope is still
   const all = swarmRosterShipExemplarSpecs('test:ship:');
   assert.equal(all.length, swarmRunEnemyIds().length, 'unscoped covers every archetype the run can field');
   for (const id of ALL_ROSTER_IDS) assert.ok(all.some((spec) => spec.data.lootTableId === id), `${id} is covered`);
-  // The deferred lane asks for exactly the newcomer ids.
+  // A scoped request can ask for just the new bodies.
   const fresh = new Set([...swarmEligibleEnemyIds(4)]
     .filter((id) => !swarmEligibleEnemyIds(3).has(id)));
-  assert.deepEqual([...fresh], ['choir_zealot']);
+  assert.deepEqual([...fresh].sort(), ['bruiser_brawler', 'choir_zealot']);
   const deferred = swarmRosterShipExemplarSpecs('test:ship:', { enemyIds: fresh });
-  assert.deepEqual(deferred.map((spec) => spec.data.lootTableId), ['choir_zealot']);
+  assert.deepEqual(new Set(deferred.map((spec) => spec.data.lootTableId)), fresh);
 });
 
 test('a live Wasp resolves the same authored records and template key after firing', () => {
@@ -128,42 +127,39 @@ test('palette witness pairs cover the whole run, not one wave', () => {
     'the witness roster is larger than wave 1 alone');
 });
 
-test('the launch warm covers the whole run and seeds the covered ledger', () => {
-  const beginDef = RENDERER_SOURCE.indexOf('_beginCrucibleBoundedRosterWarm(options = {})');
-  const finishDef = RENDERER_SOURCE.indexOf('_finishCrucibleBoundedRosterWarm(warm, options = {})');
-  assert.ok(beginDef > 0 && finishDef > beginDef);
-  const beginBlock = RENDERER_SOURCE.slice(beginDef, finishDef);
-  // Use the same wave scope for the launch cohort and the menu-to-loading handoff.
-  assert.match(beginBlock, /new Set\(swarmRunEnemyIds\(\)\)/,
-    'the launch ship cohort is every archetype the run can field (content manifest)');
-  assert.match(beginBlock, /swarmRosterWarmWave\(state\?\.run\)/);
-  assert.match(beginBlock, /for \(const enemyId of markedIds\) covered\.set\(enemyId, \(covered\.get\(enemyId\) \|\| 0\) \+ 1\)/,
-    'the covered ledger seeds only the archetypes that resolved to ship specs');
-  const finishBlock = RENDERER_SOURCE.slice(finishDef, RENDERER_SOURCE.indexOf('_releaseSurvivalRosterPrewarm(reason)', finishDef));
-  assert.match(finishBlock, /rosterPoolWitnessFilePalettes\(state && state\.entityList\)/,
-    'the palette witness map covers the same whole-run roster');
+test('a closed course warms the actual liveries for each hull including shared LOD siblings', () => {
+  const specs = swarmRosterShipExemplarSpecs();
+  const roster = rosterPoolWitnessFilePalettes(specs, []);
+  const palettesFor = poolWitnessPalettesForState({}, specs, true);
+  const traffic = poolWitnessPalettesForState({}, specs);
+  let omitted = 0;
+  for (const [file, palettes] of roster) {
+    assert.deepEqual(palettesFor(file), [...palettes.values()], file);
+    omitted += traffic(file).length - palettes.size;
+  }
+  assert.ok(omitted > 0, 'unrelated civilian paint is kept off the course');
+  assert.ok(palettesFor('unknown').length, 'unscoped equipment retains a safe palette set');
 });
 
 test('a swarm launch decodes the run hulls and never the freight catalog', () => {
   // The eligibility ladder scopes the exemplar cohort, but the explicit decode list and
   // finish()'s instantiate sweep rode the whole spawnableShipArchetypePrewarmUrls() catalog —
   // ~84 records / ~3000 palette subjects on the witness ledger, the dominant launch cost.
-  // Traffic/freight hulls and wave-2+ archetypes belong to their armory-dwell warm (the
-  // deferred boundary kick decodes its file on demand), so the launch pays wave 1 only.
-  const wave1Specs = swarmRosterShipExemplarSpecs('test:ship:');
-  const wave1Files = new Set();
-  for (const spec of wave1Specs) {
+  // The manifest includes late waves but excludes unrelated local traffic.
+  const courseSpecs = swarmRosterShipExemplarSpecs('test:ship:');
+  const courseFiles = new Set();
+  for (const spec of courseSpecs) {
     const visual = wholeShipVisualForEntity(spec);
     if (!visual || !visual.file) continue;
-    wave1Files.add(visual.file);
-    for (const lod of Object.values(visual.lodFamily || {})) wave1Files.add(lod);
+    courseFiles.add(visual.file);
+    for (const lod of Object.values(visual.lodFamily || {})) courseFiles.add(lod);
   }
-  assert.ok(wave1Files.has('wholeships/ashline_dart.glb'), 'the wave-1 wasp hull resolves');
+  assert.ok(courseFiles.has('wholeships/ashline_dart.glb'), 'the wave-1 wasp hull resolves');
   const catalog = spawnableShipArchetypePrewarmUrls();
-  assert.ok(wave1Files.size < catalog.length, 'the run set is a strict subset of the catalog');
+  assert.ok(courseFiles.size < catalog.length, 'the run set is a strict subset of the catalog');
   for (const trafficFile of ['wholeships/ore_barge.glb', 'wholeships/massline_express_liner_v1.glb']) {
     if (catalog.includes(trafficFile)) {
-      assert.ok(!wave1Files.has(trafficFile), `${trafficFile} is freight the arena never fields`);
+      assert.ok(!courseFiles.has(trafficFile), `${trafficFile} is freight the arena never fields`);
     }
   }
 
@@ -180,13 +176,13 @@ test('a swarm launch decodes the run hulls and never the freight catalog', () =>
   // The ordinary opening has its own live/startup/embark keep set; scored/boss_circuit survival
   // still falls back to the full roster because it has no eligibility ladder.
   assert.match(beginBlock, /profile === 'crucible' && swarmScoped === true/);
-  assert.match(beginBlock, /openingWarmHullFilesForState\(state\)/,
+  assert.match(beginBlock, /openingWarmShipSpecsForState\(state\)/,
     'ordinary opening derives hull files from the real first-flight/startup cast');
   assert.match(beginBlock, /profile === 'opening'\s*\n\s*\? openingHullFiles/,
     'ordinary opening keeps its explicit set even when Crucible scoping is absent');
-  assert.match(RENDERER_SOURCE, /function openingWarmHullFilesForState\(state\)[\s\S]*collectFirstFlightCookEntities\(state\)/,
+  assert.match(RENDERER_SOURCE, /function openingWarmShipSpecsForState\(state\)[\s\S]*collectFirstFlightCookEntities\(state\)/,
     'the opening keep set follows the live first-flight cook');
-  assert.match(RENDERER_SOURCE, /function openingWarmHullFilesForState\(state\)[\s\S]*scriptedOnboardingRosterRows\(\)/,
+  assert.match(RENDERER_SOURCE, /function openingWarmShipSpecsForState\(state\)[\s\S]*scriptedOnboardingRosterRows\(\)/,
     'the opening keep set retains the embark-prefetched onboarding bodies');
 
   const releaseDef = RENDERER_SOURCE.indexOf('_releaseSurvivalRosterPrewarm(reason)', finishDef);
