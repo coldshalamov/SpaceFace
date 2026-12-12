@@ -6,7 +6,23 @@ routed every model through a stack of gates (G0–G7 records, five-cycle adversa
 hash-bound acceptance, per-asset material-truth preflights). It produced paperwork and a fleet
 where every hull came from a different pipeline. The replacement is short on purpose.
 
-Graphics program (workflows, rules, backlog): [`design/program/GRAPHICS_PROGRAM.md`](../../design/program/GRAPHICS_PROGRAM.md); skill: `.claude/skills/forge-graphics/SKILL.md`.
+Use the [build map](../../build_map.md) for direction and the [first-hour index](../../plans/first-hour/README.md) for the live work. Older graphics programs are reference material.
+
+## Make a picture earn its place
+
+Start at flight zoom. In Foundry the pilot was smaller than the floating prompt, six 24–26 unit projectiles read as six-unit flecks, and three sat under the intro card. Fix the physical fit before painting a stronger highlight. Then make the thing we can throw warmer than the surface underneath. Keep lane arrows and danger paint independent of the metal.
+
+For a family of ships, try a single UV trim sheet with edge wear, clean field, service plates and one stretch of bare primer for crew art. Use a real UV layout and material IDs to bake the result onto each mesh. Generate surface art or insignia on their own. An illustrated ship seen in perspective won't wrap around a hull. Preserve tangent normals and pack linear occlusion, roughness and metalness in separate channels. Keep livery colours in sRGB. Let masks, damage and light tell different stories about the same geometry.
+
+Share only across models which load together. Give mips padding, keep transparent bits separate and avoid pulling the final boss into the starter's working set. Compare total resident bytes, requests, actual bindings and draws. An atlas alone cannot merge different shader programs. Avoid baking shadows, event light or story state. A single URL can still create multiple GPU textures if loaders instantiate it separately.
+
+<details><summary>Foundry cold-rolled steel v3 · generation and export</summary>
+
+Built-in imagegen, then a 256² lossless WebP export. [Shipped tile](../../assets/background/foundry-cold-rolled-v3.webp) weighs 54,944 bytes. The retired v2 PNG weighed 81,222. Both use the same texel budget. The tile feeds the deck, walls, other stage floors and yard/outlaw surface shader via FOUNDRY_WORN_STEEL_TEXTURE. Mean linear sRGB luminance is 0.39548. Use it in foundryDeckAlbedoFinishes to retain the deck target under the house lights.
+
+Make a single square seamless PBR albedo texture tile for a AAA top-down space brawler. Orthographic straight overhead material scan. Fill the entire square edge to edge with ONE continuous flat sheet of industrial pale cool bluish gunmetal, a reclaimed steel cargo deck that has seen a hundred illicit launch cycles. The base is light zinc-blue steel (sRGB approximately 170,193,207) with tempered blue-grey mill scale peeking through. Sculpt character INTO the material with lightly directional burnishing, soft, wide forklift drag scuffs, a handful of thin hairline grazing scratches, trace islands of smooth worn nickel and faint abraded machine oil streaks. Slightly darker cool wear. The wear is understated and low contrast, survives reduction to 256px, subtly brushed and polished with use. The visual priority is a quiet broad mid-light field for small glowing amber actors to read on. Industrial, tactile, beautifully art-directed hard sci-fi. Seamless repeat, all four edges match, no edge darkening. Flat unlit diffuse base color only, uniform value across all corners, NO specular highlights, reflections, baked light, shadows, perspective, framing or gradients. No seams, divisions, tiles, panels, rivets, trim, grooves, holes, stickers, text, stripes, symbols, rust spots, brown, rocks, people, scenery, machinery, or objects. Just the bare cool steel material.
+
+</details>
 
 ## The rule
 

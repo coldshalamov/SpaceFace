@@ -225,6 +225,7 @@ export const RELEASE_COPY_MAPPINGS = Object.freeze([
       'env/industrial_workshop_foundry_2k.f32.json',
       'env/industrial_workshop_foundry_2k.hdr',
       'foundry-worn-steel.png',
+      'foundry-worn-steel-v2.png',
       'quiet-planets.prompt.txt',
       'quiet-planets-2.prompt.txt',
     ]),

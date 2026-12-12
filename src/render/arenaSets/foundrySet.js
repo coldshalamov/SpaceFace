@@ -66,11 +66,10 @@ export const FOUNDRY_WORK_POOLS = Object.freeze((() => {
 })());
 
 // Deck albedo is one table. Plating reads as dark steel at about 0.12 linear luminance once the worn-steel
-// map (mean linear luminance FOUNDRY_WORN_STEEL_MEAN, measured from foundry-worn-steel-v2.png) multiplies it;
-// grating is darker. rc.foundry-deck-art replaces the map and re-measures the mean; the shader does not change.
+// map multiplies it. Use mean linear luminance of the shipped, decoded sRGB tile.
 export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.12;
 export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
-export const FOUNDRY_WORN_STEEL_MEAN = 0.555;
+export const FOUNDRY_WORN_STEEL_MEAN = 0.39548;
 /** Grout seams sit 35 percent darker than plate and never below 0.03 linear, so the seams read as lines, not holes. */
 export const FOUNDRY_GROUT_ALBEDO_LINEAR = Math.max(0.03, FOUNDRY_DECK_ALBEDO_LINEAR * 0.65);
 const foundryGroutColor = () => new THREE.Color(0.9, 0.97, 1).multiplyScalar(FOUNDRY_GROUT_ALBEDO_LINEAR / (0.2126 * 0.9 + 0.7152 * 0.97 + 0.0722));
@@ -407,7 +406,7 @@ export async function createFoundryDeck(scene) {
   useDeckShadowFilter(floor); useDeckShadowFilter(grout);
   const box = buildSimpleBoxGeometry(), plates = buildDeckPlateGeometry();
   const foundation = buildDeck(root, grout, floor, box, plates);
-  const texture = await new THREE.TextureLoader().loadAsync('assets/background/foundry-worn-steel-v2.png');
+  const texture = await new THREE.TextureLoader().loadAsync(FOUNDRY_WORN_STEEL_TEXTURE);
   texture.colorSpace = THREE.SRGBColorSpace; floor.map = texture; floor.needsUpdate = true;
   scene.add(root);
   return { root, dispose() {

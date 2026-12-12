@@ -226,7 +226,9 @@ test('the stored-light ramp carries the plan colours: sodium house, white-orange
   assert.ok(!(material instanceof THREE.MeshBasicMaterial), 'the deck is a lit surface, not an unlit colour');
   assert.equal(shader.uniforms.foundryEvent.value, lighting.eventLight.texture);
   assert.equal(shader.uniforms.foundryEventRect.value, lighting.eventLight.rect);
-  assert.match(shader.fragmentShader, /foundryEventAt\(foundryDeckXZ\)/);
+  assert.match(shader.fragmentShader, /foundryEventLit\(foundryDeckXZ\) \* \(1\.0 - foundryOccHere\.r\)/,
+    'the plate receives the directional flash where machinery does not occlude it');
+  assert.match(shader.fragmentShader, /vec3 here = foundryEventAt\(at\)/);
 });
 
 test('the Foundry paint value order keeps hulls ahead of hazard stripes', () => {

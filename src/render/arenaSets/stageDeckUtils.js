@@ -7,11 +7,12 @@ import { getAssetResidency } from '../residencyManager.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
 import { instantiatePackagedPrimitives } from '../visualFactory.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
+import { FOUNDRY_WORN_STEEL_TEXTURE } from './foundryStoredLightMaterial.js';
 import { recordAtLod } from './foundrySet.js';
 
 export const PROP_ROOT = 'assets/ships/parts/places/';
 export const RELEASE_PROP_ROOT = 'assets/ships/release/parts/places/';
-export const WORN_STEEL_TEXTURE_PATH = 'assets/background/foundry-worn-steel-v2.png';
+export const WORN_STEEL_TEXTURE_PATH = FOUNDRY_WORN_STEEL_TEXTURE;
 export const STAGE_DECK_SHADOW_CACHE_KEY = 'sf-arena-deck-shadow-v1';
 
 const STATIC_PROP_LOD = 'lod1';

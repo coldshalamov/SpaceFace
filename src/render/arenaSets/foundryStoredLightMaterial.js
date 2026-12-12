@@ -6,7 +6,7 @@ import { createFoundryOccupancy } from './foundryOccupancy.js';
 
 /** The worn-steel albedo program: ONE map and ONE colour gain, shared by the Foundry walls and by every yard
  * or outlaw station kit (authoredMaterialProfiles' station owner surface imports these, never copies them). */
-export const FOUNDRY_WORN_STEEL_TEXTURE = 'assets/background/foundry-worn-steel-v2.png';
+export const FOUNDRY_WORN_STEEL_TEXTURE = 'assets/background/foundry-cold-rolled-v3.webp';
 export function wornSteelAlbedoGlsl(uvExpr, sampler = 'foundrySteel') {
   return `diffuseColor.rgb *= mix(vec3(0.66), vec3(1.22), texture2D(${sampler}, fract(${uvExpr})).rgb);`;
 }
