@@ -63,6 +63,8 @@ export function deriveAsteroidSeams(seed, asteroidId, radius, opts = {}) {
   return seams;
 }
 
+export const MINING_NOISE_DANGER = 70;
+
 export const ORES = [
   // --- RAW extraction outputs ---
   { id: 'cmdty_silicate',            category: 'raw',       tier: 0, tags: ['common'] },

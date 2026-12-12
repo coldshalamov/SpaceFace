@@ -39,7 +39,7 @@
 import { arcD, polar, svg } from './orrery/svg.js';
 // Only the danger line is imported: the level itself is read from state.player.miningNoise
 // (simReadModel mirrors the whole player root), never re-integrated here.
-import { MINING_NOISE_DANGER } from '../systems/mining.js';
+import { MINING_NOISE_DANGER } from '../data/mining.js';
 
 // ── The published numbers (test/ and this sheet agree on these) ────────────────────────────────
 // Vent band: heat climbs at BEAM_HEAT_RATE 22/s toward a 100-point gauge, so the band's lower

@@ -24,7 +24,7 @@ import { isCeresWorkfleetHardware } from '../data/ceresWorkfleetIdentity.js';
 // Determinism (§0.5): all weighted ore rolls use state.rng() — never Math.random().
 // Single-writer (§0.6): cargo is owned by the cargo module; we route ore through its addCargo
 // helper / pickup:collected event and only fall back to a direct write while cargo is a stub.
-import { ORES, ASTEROIDS, deriveAsteroidSeams, asteroidSignatureFor, hasVolatilePocket } from '../data/mining.js';
+import { MINING_NOISE_DANGER, ORES, ASTEROIDS, deriveAsteroidSeams, asteroidSignatureFor, hasVolatilePocket } from '../data/mining.js';
 import { magnetMultiplier } from '../data/swarmHangar.js';
 import { swarmMagnetPickupBonus } from './playerModifiers.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
@@ -214,7 +214,7 @@ const SEAM_HIT_EVENT_INTERVAL = 0.5;
 const BEAM_PICKUP_DIRECT_RADIUS = 60;
 export const MINING_NOISE_GAIN_PER_S = 8;
 export const MINING_NOISE_DECAY_PER_S = 3;
-export const MINING_NOISE_DANGER = 70;
+export { MINING_NOISE_DANGER };
 // The size of the sector-danger blip one paid mining-noise episode buys (WORLD-33). Exported so
 // sectorSim and the field-picture test share the same bounded magnitude.
 export const MINING_NOISE_DANGER_IMPULSE = 0.05;
