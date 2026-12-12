@@ -4114,12 +4114,29 @@ function bindRunOverConfirm(screenDef, rootEl, ctx, button) {
   });
 }
 
+/**
+ * The last arena's door name for the Again secondary span (SHIFT-55): read off the run
+ * result's own arena when the plate has one, else the setup the run launched with. An
+ * unknown room names nothing — the span is simply absent, never a guessed room.
+ */
+function againArenaName(result) {
+  const nameFor = (arenaId) => (arenaId && ARENA_DESCRIPTIONS[arenaId] && ARENA_DESCRIPTIONS[arenaId][0]) || '';
+  return nameFor(result && result.arenaId) || nameFor((lastCrucibleSetup() || {}).arenaId);
+}
+
 /** The visible words are "Play again". The Enter chip is a hint, not part of the name. */
-function appendAgainFace(button) {
+function appendAgainFace(button, arenaName = '') {
   // One public control name everywhere: the settling plate and the settled results grid agree,
   // so keyboard, pad, touch and test lookup all land on the same same-seed action. The key cap
   // is painted by CSS from data-keycap rather than textContent, keeping the control name exact.
   button.appendChild(el('span', 'sf-runover__again-word', 'Play again'));
+  // SHIFT-55: the room the player is about to re-enter rides beside the word as a quiet
+  // secondary span, hidden from assistive tech so the accessible name stays "Play again".
+  if (arenaName) {
+    const arena = el('span', 'sf-runover__again-arena', arenaName);
+    if (typeof arena.setAttribute === 'function') arena.setAttribute('aria-hidden', 'true');
+    button.appendChild(arena);
+  }
   const key = el('span', 'sf-runover__key', '');
   key.dataset.keycap = 'Enter';
   if (typeof key.setAttribute === 'function') key.setAttribute('aria-hidden', 'true');
@@ -4586,7 +4603,7 @@ export const crucibleResultsScreen = {
     const again = el('button', 'sf-runover__again');
     again.type = 'button';
     again.dataset.action = 'again';
-    appendAgainFace(again);
+    appendAgainFace(again, againArenaName());
     again.addEventListener('click', () => {
       const live = buildSwarmAgainRequest(null, lastCrucibleSetup(), lastCrucibleRuleset());
       if (!live) {
@@ -4835,7 +4852,7 @@ export const crucibleResultsScreen = {
     const again = el('button', 'sf-runover__again');
     again.type = 'button';
     again.dataset.action = 'again';
-    appendAgainFace(again);
+    appendAgainFace(again, againArenaName(result));
     const request = buildSwarmAgainRequest(result, lastCrucibleSetup(), lastCrucibleRuleset());
     again.addEventListener('click', () => startRunOverAgain(this, rootEl, ctx, doc, request, again, result));
     foot.appendChild(again);

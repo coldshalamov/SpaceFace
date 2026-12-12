@@ -829,6 +829,9 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   font-family: var(--dp-face-etch); font-variation-settings: "wght" 700, "wdth" 70;
   font-size: var(--dp-fs-data, 14px); letter-spacing: .14em; text-transform: uppercase;
   color: #c2cfdb;
+  /* RC-49: a long gauge word (SALVAGE RIGHTS, MUNITIONS) ellipsises inside its own column
+     instead of running under the figure at the cell's right edge. */
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 #screens .sx-berth .sxb-crown .sxb-vital__track {
   grid-column: 1 / -1; display: block; width: 100%; height: 2px; margin: 0;
@@ -866,6 +869,38 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
 /* Narrow frames: the gauges wrap two by two under the purse before anything shrinks. */
 @media (max-width: 1280px) {
   #screens .sx-berth .sxb-crown .sxb-vitals { flex-wrap: wrap; max-width: calc(2 * 150px + 26px); }
+}
+/* RC-49 (1280x720 residual): at the wrapped two-by-two size the value hung absolute at the
+   cell's top-right (`.sxb-vital__value` above) and painted over long gauge words. Put the
+   figure in grid flow instead — the word keeps the first column (ellipsised), the figure
+   reserves the second, the verbs span under both — so neither ink ever crosses the other.
+   The two-id reach and !important are deliberate: the Station Standard sheet pins the value
+   absolute at a higher class count, and this band is where its stacked-figure media does not
+   apply (901-1100x461-640 keeps that stacked reading; phones keep theirs). */
+@media (min-width: 651px) and (max-width: 900px),
+       (min-width: 1101px) and (max-width: 1280px),
+       (min-width: 901px) and (max-width: 1100px) and (min-height: 641px),
+       (min-width: 901px) and (max-width: 1100px) and (max-height: 460px) {
+  html:not([data-sf-mobile="1"]) #screens#screens .sx-berth .sxb-crown .sxb-vitals > .sxb-vital:not(.sxb-vital--note) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    column-gap: 6px;
+  }
+  html:not([data-sf-mobile="1"]) #screens#screens .sx-berth .sxb-crown .sxb-vitals > .sxb-vital:not(.sxb-vital--note) > .sxb-vital__head {
+    grid-column: 1; grid-row: 1; min-width: 0;
+  }
+  html:not([data-sf-mobile="1"]) #screens#screens .sx-berth .sxb-crown .sxb-vitals > .sxb-vital:not(.sxb-vital--note) > .sxb-vital__value {
+    position: static !important; left: auto; right: auto; top: auto;
+    grid-column: 2; grid-row: 1; justify-self: end; align-self: start;
+    min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  }
+  html:not([data-sf-mobile="1"]) #screens#screens .sx-berth .sxb-crown .sxb-vital:not(.sxb-vital--note) .sxb-vital__label {
+    min-width: 0 !important; overflow: hidden !important;
+    text-overflow: ellipsis !important; white-space: nowrap !important;
+  }
+  html:not([data-sf-mobile="1"]) #screens#screens .sx-berth .sxb-crown .sxb-vitals > .sxb-vital:not(.sxb-vital--note) > .sxb-vital__acts {
+    grid-column: 1 / -1; grid-row: 2;
+  }
 }
 @media (max-width: 900px) {
   #screens .sx-berth .sxb-berth.dp-frame__head {

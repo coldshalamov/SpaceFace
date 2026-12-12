@@ -42,12 +42,14 @@ test('a stunt missing its victim or round still reads whole', () => {
   assert.equal(runOverBestMomentLine({ bestMoment: { kind: 'chain', count: 7, wave: null } }), '7-kill chain');
 });
 
-test('the best-moment line is styled under the quote: read face, one line, ellipsis', () => {
+// SHIFT-56: killer and counter read as one wrapping block, so the best line wraps whole
+// instead of truncating to one ellipsised line at 720p.
+test('the best-moment line is styled under the quote: read face, wraps whole', () => {
   const rule = RUN_OVER_CSS.match(/\.sf-runover__best \{[^}]+\}/);
   assert.ok(rule, 'run-over best-moment rule exists');
   assert.match(rule[0], /--dp-face-read/, 'the best moment keeps the read face');
-  assert.match(rule[0], /white-space:nowrap/, 'one line');
-  assert.match(rule[0], /text-overflow:ellipsis/, 'ellipsis clamp');
+  assert.doesNotMatch(rule[0], /white-space:\s*nowrap/, 'no one-line clamp: the counter wraps');
+  assert.doesNotMatch(rule[0], /text-overflow:\s*ellipsis/, 'no ellipsis truncation');
   assert.ok(
     RUN_OVER_CSS.indexOf('.sf-runover__quote') < RUN_OVER_CSS.indexOf('.sf-runover__best'),
     'the best-moment rule follows the quote rule, under Kiln\u2019s line');

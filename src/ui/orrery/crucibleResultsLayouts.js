@@ -452,10 +452,11 @@ ${RO} .sf-runover__title { margin:0; font:800 56px/.95 var(--dp-face-stencil, "S
    Swarm preparation sheet pins display !important at two classes; the extra repetition plus
    !important out-specifies both, so the cut face — not Archivo — reaches the plate. */
 ${RO}.sf-runover .sf-runover__title { font-family:var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif) !important; letter-spacing:.02em !important; }
-${RO} .sf-runover__kiln { margin:12px 0 0; display:flex; flex-direction:column; gap:4px; }
+/* SHIFT-56: killer line and best-moment counter read as one wrapping block, so a long
+   counter wraps whole under the quote instead of truncating at 720p. Sizes unchanged. */
+${RO} .sf-runover__kiln { margin:12px 0 0; display:block; }
 ${RO} .sf-runover__quote { font:500 22px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-lamp-hot, #ffd98c); }
-${RO} .sf-runover__best { font:400 16px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba);
-  max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+${RO} .sf-runover__best { font:400 16px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); margin-left:10px; }
 ${RO} .sf-runover__by { font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0;
   text-transform:none; color:var(--dp-ink-mute, #aeafb4); }
 ${RO} .sf-runover__note { margin:8px 0 0; font:400 14px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
@@ -506,7 +507,7 @@ ${RO} .sf-held-ranks { justify-content:flex-start; margin-top:14px; }
 ${RO} .sf-runover__foot { position:sticky; bottom:0; z-index:1; flex-shrink:0; margin-top:24px; padding:8px;
   display:flex; flex-wrap:wrap; gap:8px; align-items:stretch;
   background:color-mix(in srgb, var(--hall-shadow, #2a190d) 92%, black); border-top:1px solid color-mix(in srgb, var(--hall-warm, #ff8439) 26%, transparent); }
-${RO} .sf-runover__again { flex:1 1 240px; height:56px; margin:0; display:flex; align-items:center; justify-content:center; gap:16px;
+${RO} .sf-runover__again { flex:1 1 240px; height:56px; margin:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; column-gap:16px; row-gap:4px;
   cursor:pointer; border:0; border-radius:8px; color:#121213; background:#f2b950;
   font:700 20px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
   /* a lit, outdented key: top-lit gold fill, bright lip, a 2px step down and one static warm cast.
@@ -514,6 +515,10 @@ ${RO} .sf-runover__again { flex:1 1 240px; height:56px; margin:0; display:flex; 
   background-image:var(--dp-fin-lit);
   box-shadow:var(--dp-fin-key), 0 8px 24px rgb(242 185 80 / .24);
   transition:transform var(--dp-d-press, 80ms) var(--dp-ease-out, ease-out), background-color 140ms ease-out; }
+/* SHIFT-55: the last arena's name beside "Play again" — quieter than the word, ellipsised
+   rather than crowding Back (the foot wraps whole), and gone where the glass has no room. */
+${RO} .sf-runover__again-arena { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  font:600 13px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:.02em; color:rgb(18 18 19 / .72); }
 ${RO} .sf-runover__again:hover { background-color:#ffcf5c; transform:translateY(-1px); }
 ${RO} .sf-runover__again:focus-visible { outline:2px solid #ffffff; outline-offset:2px; }
 ${RO} .sf-runover__again:active { transform:translateY(1px); background-color:#e9ae45; box-shadow:var(--dp-fin-key-down), 0 4px 12px rgb(242 185 80 / .2); }
@@ -634,6 +639,7 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${RO} .sf-runover__figure { padding:8px 12px; }
   ${RO} .sf-runover__n { font-size:28px; }
   ${RO} .sf-runover__key { display:none; }
+  ${RO} .sf-runover__again-arena { display:none; }
   ${RO} .sf-runover__again { flex-basis:100%; }
   ${RO} .sf-runover__quiet { flex:1 1 0; padding:0 12px; }
   ${RO} > .sf-runover__dial { display:none; }
@@ -672,7 +678,7 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${PHONE_RO} .sf-runover__buildpanel .sf-runover__body { text-align:left !important; }
   /* leading and margins only: every line keeps its size */
   ${PHONE_RO} .sf-runover__title { font-size:34px; }
-  ${PHONE_RO} .sf-runover__kiln { margin-top:6px; gap:2px; }
+  ${PHONE_RO} .sf-runover__kiln { margin-top:6px; }
   ${PHONE_RO} .sf-runover__buildpanel-name { font-size:19px; line-height:1.15; }
   ${PHONE_RO} .sf-runover__buildpanel-picks { font-size:13px; margin-top:4px; }
   ${PHONE_RO} .sf-runover__buildpanel-hits { margin-top:4px; line-height:1.3; }
@@ -681,6 +687,7 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
      is sized by its own word and cannot shrink past it, so a long label wraps to a second row instead
      of clipping. */
   ${PHONE_RO} .sf-runover__key { display:none; }
+  ${PHONE_RO} .sf-runover__again-arena { display:none; }
   ${PHONE_RO} .sf-runover__foot > .sf-runover__again { flex:1 1 auto; min-width:max-content; height:46px; padding:0 6px; }
   ${PHONE_RO} .sf-runover__foot > .sf-runover__quiet { flex:1 1 auto; min-width:max-content; height:44px; padding:0 8px; font-size:14px; white-space:nowrap; }
 }

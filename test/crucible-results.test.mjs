@@ -1794,7 +1794,10 @@ test('a round-5 death to a Corsair with a nearly dead Iron Maw says how much it 
   assert.ok(detail.includes('Boss: Iron Maw · 18% left'), detail);
   // The Corsair did the killing, so the one short line names the Corsair, never the Maw.
   assert.ok(lines.some((line) => /^Reaver Corsair took you out./.test(line)), text);
-  assert.ok(!lines.some((line) => /One more bite|Half fed|Madame Kiln/.test(line)), text);
+  // SHIFT-55: Kiln's blame voice stays off the plate; her arena's name may still sit
+  // beside Play again as the (aria-hidden) room label — that is the room, not the blame.
+  assert.ok(!lines.some((line) => /One more bite|Half fed/.test(line)), text);
+  assert.ok(lines.filter((line) => line.includes('Madame Kiln')).every((line) => line.includes('Foundry')), text);
   assert.equal(lines.filter((line) => line === 'Killed by').length, 1, text);
   assert.ok(!lines.includes('Best moment'), 'the plate carries no best-moment row');
   assert.ok(findButtons(mountResults(ROUND_5_MAW_DEATH).root).some((b) => b.dataset.action === 'again'));
