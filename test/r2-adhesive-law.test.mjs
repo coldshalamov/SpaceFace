@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { addCargo } from '../src/systems/cargo.js';
 import { createSimulation } from '../src/core/sim.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { installReactiveEntity, reactiveMatter } from '../src/systems/reactiveMatter.js';
@@ -19,7 +20,7 @@ function boot(polymers) {
     data: {},
   });
   sim.state.playerId = player.id;
-  sim.state.player.cargo.items.cmdty_polymers = polymers;
+  assert.equal(addCargo(sim.state, 'cmdty_polymers', polymers), polymers);
   const toasts = [];
   sim.bus.on('toast', (payload) => toasts.push(payload));
   return { sim, state: sim.state, player, toasts };

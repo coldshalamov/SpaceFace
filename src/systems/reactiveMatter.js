@@ -4,6 +4,7 @@
 // then writes impulses, debris, collider revisions, and attachment.targetId back out
 // through the public physics and massline seams. It does not integrate positions.
 
+import { queryTagged, queryVersion, registerEntityTag, tagVersionKey } from '../core/entityQuery.js';
 import { makeEntity } from '../core/entity.js';
 import {
   prepareExternalPhysicsImpulse,
@@ -87,9 +88,38 @@ function ensureWorld(state) {
   return state.reactiveMatterWorld;
 }
 
-function liveByKey(state, id) {
-  return state.entities.get(id) || state.entityList.find((e) => e.alive !== false
-    && (e.data?.reactiveMatter?.key === id || e.data?.reactiveMachine?.key === id)) || null;
+// A shard's stable material key survives a sector change. Its numeric entity ID does
+// not. Rebuild only when material membership changes, in the original list order.
+const MATERIAL_TAG = registerEntityTag('reactiveMatter', e => !!(e?.data?.reactiveMatter || e?.data?.reactiveMachine));
+const MATERIAL_VERSION = tagVersionKey(MATERIAL_TAG);
+class LiveMaterials {
+  rows = [];
+  byKey = new Map();
+
+  sync(state) {
+    const version = queryVersion(state, MATERIAL_VERSION);
+    if (version >= 0 && version === this.version && state.entityIndex === this.index) return this;
+    this.version = version;
+    this.index = state.entityIndex;
+    this.byKey.clear();
+    for (const entity of queryTagged(state, MATERIAL_TAG, this.rows)) {
+      this.add(entity);
+    }
+    return this;
+  }
+
+  add(entity) {
+    const key = entity.data.reactiveMatter?.key ?? entity.data.reactiveMachine?.key ?? entity.id;
+    const prior = this.byKey.get(key);
+    if (!prior || prior.alive === false) this.byKey.set(key, entity);
+  }
+
+  get(state, id) {
+    const direct = state.entities.get(id);
+    if (direct) return direct;
+    const entity = this.byKey.get(id);
+    return entity && entity.alive !== false && state.entities.get(entity.id) === entity ? entity : null;
+  }
 }
 
 function spawnLiveEntity(state, spec, helpers = null) {
@@ -141,8 +171,7 @@ function spawnLiveEntity(state, spec, helpers = null) {
   return entity;
 }
 
-function syncBodies(world, state) {
-  const list = state.entityList || [];
+function syncBodies(world, list) {
   for (let i = 0; i < list.length; i++) {
     const entity = list[i];
     const stamp = entity?.data?.reactiveMatter;
@@ -178,8 +207,7 @@ function syncBodies(world, state) {
   }
 }
 
-function syncMachines(world, state) {
-  const list = state.entityList || [];
+function syncMachines(world, list) {
   for (let i = 0; i < list.length; i++) {
     const entity = list[i];
     const machine = entity?.data?.reactiveMachine;
@@ -302,10 +330,10 @@ function applyDemo(state, world, dt, owner) {
   }
 }
 
-function queuePair(state, world, impulse, dt) {
-  const body = liveByKey(state, impulse.bodyId);
-  const other = impulse.otherId != null ? liveByKey(state, impulse.otherId) : null;
-  const anchor = impulse.anchorId != null ? liveByKey(state, impulse.anchorId) : null;
+function queuePair(state, live, world, impulse, dt) {
+  const body = live.get(state, impulse.bodyId);
+  const other = impulse.otherId != null ? live.get(state, impulse.otherId) : null;
+  const anchor = impulse.anchorId != null ? live.get(state, impulse.anchorId) : null;
   let jx = impulse.jx;
   let jz = impulse.jz;
   const player = body?.isPlayer ? body : (other?.isPlayer ? other : null);
@@ -350,9 +378,9 @@ function queuePair(state, world, impulse, dt) {
   }
 }
 
-function commitBodies(state, world) {
+function commitBodies(state, live, world) {
   for (const body of world.bodies.values()) {
-    const entity = liveByKey(state, body.id);
+    const entity = live.get(state, body.id);
     if (!entity?.data?.reactiveMatter) continue;
     const stamp = entity.data.reactiveMatter;
     stamp.phase = body.phase;
@@ -389,10 +417,10 @@ function ensureCounterpart(world, entity) {
   return key;
 }
 
-function commitSpawns(state, world, spawned, helpers) {
+function commitSpawns(state, live, world, spawned, helpers) {
   for (let i = 0; i < spawned.length; i++) {
     const body = world.bodies.get(spawned[i]);
-    if (!body || liveByKey(state, body.id)) continue;
+    if (!body || live.get(state, body.id)) continue;
     const entity = spawnLiveEntity(state, {
       id: helpers?.spawnEntity ? undefined : body.id,
       key: body.id,
@@ -408,18 +436,19 @@ function commitSpawns(state, world, spawned, helpers) {
       parentId: body.parentId,
       anchored: false,
     }, helpers);
+    live.add(entity);
     entity.data.reactiveMatter.phase = body.phase;
     entity.data.reactiveMatter.parentId = body.parentId;
   }
 }
 
-function commitRetargets(state, world, result, owner, attachments) {
+function commitRetargets(state, live, world, result, owner, attachments) {
   const byId = attachmentMap(state);
   for (let i = 0; i < result.retargets.length; i++) {
     const retarget = result.retargets[i];
     const attachment = byId[retarget.hitchId];
     const hitch = world.hitches.get(retarget.hitchId);
-    const next = liveByKey(state, retarget.toId);
+    const next = live.get(state, retarget.toId);
     if (attachments && attachment && next) {
       const rebound = attachments.rebind(attachment.id, attachment.ownerId, {
         targetId: next.id, targetAnchorLocal: { x: hitch?.lugLocalX || 0, y: 0, z: hitch?.lugLocalZ || 0 },
@@ -440,18 +469,17 @@ function commitRetargets(state, world, result, owner, attachments) {
     if (owner?.cutAttachment && owner?.createAttachment && attachment) {
       owner.syncFromEntities?.(state.entityList);
       owner.cutAttachment({ attachmentId: attachment.id, reason: 'retarget', tick: world.tick });
-      const target = liveByKey(state, retarget.toId);
       const ship = state.entities.get(attachment.ownerId);
-      if (target && ship) {
+      if (next && ship) {
         const def = ATTACHMENT_DEFS.find((row) => row.id === attachment.defId)
           || ATTACHMENT_DEFS.find((row) => row.id === 'attachment_massline');
         owner.createAttachment({
           attachmentId: attachment.id,
           defId: def.id,
           ownerId: attachment.ownerId,
-          targetId: target.id,
+          targetId: next.id,
           sourceWorld: ship.pos,
-          targetWorld: target.pos,
+          targetWorld: next.pos,
           targetAnchorLocal: { x: attachment.lugLocalX || 0, y: 0, z: attachment.lugLocalZ || 0 },
           restLength: attachment.restLength,
           spring: liveSpringOptions(def, attachment.tetherPolicy),
@@ -540,6 +568,7 @@ export const reactiveMatter = {
     this.helpers = ctx.helpers || {};
     this.registry = ctx.registry || null;
     this.ctx = ctx;
+    this._live = new LiveMaterials();
     this._sceneSector = null;
     this.pending = [];
     this.cues = [];
@@ -553,6 +582,10 @@ export const reactiveMatter = {
     this._off = [];
     if (ctx.bus && typeof ctx.bus.on === 'function') {
       this._off.push(ctx.bus.on('physics:impact', (payload) => {
+      // Unrelated hull contacts must never evict a real fracture from the bounded queue.
+      const entities = this.state.entities;
+      if (!entities.get(payload?.aId)?.data?.reactiveMatter
+          && !entities.get(payload?.bId)?.data?.reactiveMatter) return;
         const copy = copyImpact(payload);
         if (!copy) return;
         this.pending.push(copy);
@@ -582,6 +615,7 @@ export const reactiveMatter = {
     if (this.registry && !this.helpers.reactiveMatterLab && (state.physicsVenueSession || state.physicsVenue?.active || state.mode !== 'flight' || !(state.timeScale > 0)
       || state.entities.get(state.playerId)?.flags?.docked)) return null;
     this._place();
+    const live = this._live.sync(state);
     const world = ensureWorld(state || this.state);
     const stepDt = dt > 0 ? dt : REACTIVE_DT;
     const owner = this.physicsPort || this.helpers.combatPhysics || this.registry?.physics || this.registry?.get?.('physics');
@@ -592,8 +626,8 @@ export const reactiveMatter = {
         if (copy) this.pending.push(copy);
       }
     }
-    syncBodies(world, state);
-    syncMachines(world, state);
+    syncBodies(world, live.rows);
+    syncMachines(world, live.rows);
     syncHitches(world, state);
     syncFields(world, this.fieldsPort || this.registry?.fields || this.registry?.get?.('fields'));
     if (this.helpers.reactiveMatterLab) applyDemo(state, world, stepDt, owner);
@@ -631,13 +665,13 @@ export const reactiveMatter = {
       const notice = adhesive.notices[i];
       this.bus?.emit?.('toast', { text: notice.text, kind: notice.kind, ttl: 4 });
     }
-    for (let i = 0; i < result.impulses.length; i++) queuePair(state, world, result.impulses[i], result.dt);
-    commitSpawns(state, world, result.spawned, this.helpers.reactiveMatterLab ? null : this.helpers);
-    commitBodies(state, world);
+    for (let i = 0; i < result.impulses.length; i++) queuePair(state, live, world, result.impulses[i], result.dt);
+    commitSpawns(state, live, world, result.spawned, this.helpers.reactiveMatterLab ? null : this.helpers);
+    commitBodies(state, live, world);
     const attachments = result.retargets.length && this.registry ? getCombatKernel(this.ctx).attachments : null;
-    commitRetargets(state, world, result, owner, attachments);
+    commitRetargets(state, live, world, result, owner, attachments);
     for (const key of result.reaped || []) {
-      const e = liveByKey(state, key);
+      const e = live.get(state, key);
       if (e?.data?.reactiveMatter?.runtime) this.helpers.removeEntity?.(e.id);
     }
     if (result.cues.length) {
@@ -660,36 +694,40 @@ export const reactiveMatter = {
     const habitat = reactiveHabitatFor(sectorId);
     if (!habitat || this._sceneSector === sectorId) return;
     this._sceneSector = sectorId;
+    const live = this._live.sync(state);
     const world = ensureWorld(state);
     for (const row of habitat.bodies) {
       const key = `reactive:${sectorId}:${row.id}`;
-      if (liveByKey(state, key)) continue;
+      if (live.get(state, key)) continue;
       const saved = world.bodies.get(key);
       if (world.terminal.get(key) === 'fractured') continue;
       const p = sectorLocalToGlobalForSector({ x: habitat.x + row.x, z: habitat.z + row.z }, sectorId);
       const entity = installReactiveEntity(state, { ...row, key, x: saved?.x ?? p.x, z: saved?.z ?? p.z,
         vx: saved?.vx || 0, vz: saved?.vz || 0, mass: saved?.mass, radius: saved?.radius,
       }, this.helpers);
+      live.add(entity);
       if (saved) { entity.data.reactiveMatter.phase = saved.phase; entity.heat = saved.heat; }
     }
     const fragments = [...world.bodies.values()].filter((body) => String(body.id).startsWith(`reactive:${sectorId}:`)
       && (body.role === 'shard' || body.role === 'debris'));
-    commitSpawns(state, world, fragments.map((body) => body.id), this.helpers);
+    commitSpawns(state, live, world, fragments.map((body) => body.id), this.helpers);
   },
 
   _clearLive() {
     const world = this.state?.reactiveMatterWorld;
-    if (world) syncBodies(world, this.state);
-    for (const e of [...(this.state?.entityList || [])]) {
+    const rows = this._live.sync(this.state).rows;
+    if (world) syncBodies(world, rows);
+    for (const e of rows) {
       if (e.data?.persistenceOwner === 'reactiveMatter') this.helpers.removeEntity?.(e.id);
     }
     if (world) { world.machines.clear(); world.hitches.clear(); }
+    this._live = new LiveMaterials();
     this.pending = []; this._sceneSector = null;
   },
 
   serialize() {
     const world = ensureWorld(this.state);
-    syncBodies(world, this.state);
+    syncBodies(world, this._live.sync(this.state).rows);
     const saved = saveReactiveWorld(world);
     saved.bodies = saved.bodies.filter((body) => body.role !== 'observer');
     return saved;

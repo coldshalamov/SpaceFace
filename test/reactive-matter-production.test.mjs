@@ -85,3 +85,41 @@ test('derived shard mass and spent custody survive the production save/return pa
   assert.equal(f.state.reactiveMatterWorld.terminal.get(key), 'fractured');
   f.sim.dispose();
 });
+
+test('a keyed body replaced under the same key syncs the live pose and leaves other bodies untouched', () => {
+  const f = fixture();
+  f.sim.runTicks(1);
+  const key = 'replacement-crate';
+  const first = installReactiveEntity(f.state, { key, modelId: 'ferro_crate', x: 10, z: 20 }, f.sim.helpers);
+  f.system.update(1 / 60, f.state);
+  f.sim.helpers.removeEntity(first.id);
+  const live = installReactiveEntity(f.state, { key, modelId: 'ferro_crate', x: 500, z: -300 }, f.sim.helpers);
+  const world = f.state.reactiveMatterWorld;
+  const others = new Map([...world.bodies]
+    .filter(([k]) => k !== key).map(([k, b]) => [k, [b.x, b.z]]));
+  let decoyTouches = 0;
+  const decoy = f.sim.spawn({ type: 'asteroid', pos: { x: 40, z: 60 }, data: {} });
+  const data = decoy.data;
+  Object.defineProperty(decoy, 'data', { configurable: true, get() { decoyTouches++; return data; } });
+  f.system.update(1 / 60, f.state);
+  assert.equal(decoyTouches, 0);
+  assert.deepEqual([world.bodies.get(key).x, world.bodies.get(key).z], [live.pos.x, live.pos.z]);
+  assert.deepEqual(new Map([...world.bodies]
+    .filter(([k]) => k !== key).map(([k, b]) => [k, [b.x, b.z]])), others);
+  Object.defineProperty(decoy, 'data', { value: data, writable: true });
+  f.sim.dispose();
+});
+
+test('hull traffic cannot push a real material hit out of the contact queue', t => {
+  const { sim, state, player } = fixture([reactiveMatter], 'sector_reactive_fixture');
+  t.after(() => sim.dispose());
+  const can = installReactiveEntity(state, { key: 'can', modelId: 'volatile_canister', x: 10 }, sim.helpers);
+  const rock = sim.spawn({ type: 'asteroid', pos: { x: 30, z: 0 } });
+  const hit = target => sim.bus.emit('physics:impact', {
+    aId: player.id, bId: target.id, tick: state.tick, preSolveClosingSpeed: 80,
+  });
+  hit(can);
+  for (let i = 0; i < 150; i++) hit(rock);
+  sim.runTicks(1);
+  assert.equal(state.reactiveMatterWorld.bodies.get('can').phase, 'spent');
+});
