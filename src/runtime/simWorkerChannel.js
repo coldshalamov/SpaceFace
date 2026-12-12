@@ -9,7 +9,6 @@
 // browser channel.
 import { runtimeAssetUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { fetchBootText } from './bootFetch.js';
-import { createSharedPoseTable } from '../core/simPoseTable.js';
 import { createRenderTable } from '../core/renderTable.js';
 import { createSharedGameplayFactChannel } from '../core/simGameplayFactChannel.js';
 import { createSimEventRingBuffer } from '../core/simEventRing.js';
@@ -38,21 +37,19 @@ export const SIM_WORKER_PRE_BOOT_QUEUE_CAP = 3;
 export function buildSimInitParts({
   sab = false, extendedFlightTiming = false, withPoseChannel = true,
 } = {}) {
-  const poseTable = createSharedPoseTable();
+  // A private copy cannot cross the worker boundary. On hosted pages the
+  // compact transfer and durable message paths need neither table nor ring.
+  const canShare = typeof SharedArrayBuffer === 'function' && globalThis.crossOriginIsolated !== false;
   const gameplayFactChannel = createSharedGameplayFactChannel();
-  const renderTableDescriptor = createRenderTable({ shared: true });
-  const leanRingBuffer = createSimEventRingBuffer({ shared: true });
-  const leanRingShared = !!leanRingBuffer && typeof SharedArrayBuffer === 'function'
-    && leanRingBuffer instanceof SharedArrayBuffer && globalThis.crossOriginIsolated !== false;
+  const renderTableDescriptor = canShare ? createRenderTable() : null;
+  const leanRingBuffer = canShare ? createSimEventRingBuffer({ shared: true }) : null;
   const poseChannel = withPoseChannel === true && typeof MessageChannel === 'function'
     ? new MessageChannel() : null;
   return {
-    poseTable,
     gameplayFactChannel,
     renderTableDescriptor,
-    renderTableForWorker: renderTableDescriptor?.shared === true ? renderTableDescriptor : null,
     leanRingBuffer,
-    leanRingShared,
+    leanRingShared: canShare && leanRingBuffer instanceof SharedArrayBuffer,
     // Render-table/lean diagnostics on the lane read these back off the parts.
     sabArena: sab === true ? createLaneSabJournalArena() : null,
     poseChannel,
@@ -118,7 +115,6 @@ export function buildSimInitPayload({
   modelTruthCensusUrl = null, modelTruthCensusBytes = null,
   sab = false, systemProfile = null,
 } = {}) {
-  const poseTable = parts?.poseTable ?? null;
   return {
     kind: 'init',
     seq,
@@ -147,13 +143,12 @@ export function buildSimInitPayload({
     modelTruthCensusUrl: modelTruthCensusUrl ?? null,
     modelTruthCensusBytes: modelTruthCensusBytes ?? null,
     sabArena: parts?.sabArena ?? null,
-    poseTable,
     gameplayFactChannel: parts?.gameplayFactChannel ?? null,
-    ...(parts?.renderTableForWorker ? { renderTable: parts.renderTableForWorker } : {}),
+    ...(parts?.renderTableDescriptor ? { renderTable: parts.renderTableDescriptor } : {}),
     ...(clockMode === 'worker-local'
       ? { eventRing: parts?.leanRingShared ? parts.leanRingBuffer : { spillOnly: true } } : {}),
     combatDrawTransport: clockMode === 'worker-local'
-      ? (poseTable && sab !== false ? 'shared' : 'transfer') : null,
+      ? (parts?.renderTableDescriptor && sab !== false ? 'shared' : 'transfer') : null,
     ...(parts?.poseChannel ? { posePort: parts.poseChannel.port2 } : {}),
     ...(parts?.extendedFlightTiming === true ? { extendedFlightTiming: true } : {}),
     systemProfile: systemProfile ?? simInitSystemProfile(),

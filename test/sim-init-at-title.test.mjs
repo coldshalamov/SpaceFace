@@ -15,7 +15,7 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { writeBootMark } from '../src/core/loadSession.js';
-import { getSimWorkerChannel, startSimWorker } from '../src/runtime/simWorkerChannel.js';
+import { buildSimInitParts, buildSimInitPayload, getSimWorkerChannel, startSimWorker } from '../src/runtime/simWorkerChannel.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -124,7 +124,7 @@ test('init is built at spawn with no game graph imported and carries channel-fet
   assert.equal(init.censusText, '{"rows":[]}',
     'init carries the census bytes the channel fetched itself, before any main-thread census load');
   assert.equal(init.censusUrl, 'fake-census-url');
-  assert.equal(init.hasPoseTable, true, 'pose table allocated by the channel');
+  assert.equal(init.hasPoseTable, false, 'the shared roster already owns the poses');
   assert.equal(init.hasSabArena, true, 'SAB arena allocated by the channel');
   assert.equal(init.hasRenderTable, true, 'render table allocated by the channel');
   assert.equal(init.hasGameplayFactChannel, true);
@@ -140,6 +140,24 @@ test('init is built at spawn with no game graph imported and carries channel-fet
     'simWorkerChannel imports no game-graph module');
   assert.doesNotMatch(read('src/core/simLaneMain.js'), /takeModelTruthCensusBytes/,
     'the main-side census forward is deleted from the lane');
+});
+
+test('a non-isolated page skips private copies of the shared tables and uses the compact transfer route', () => {
+  const isolation = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
+  Object.defineProperty(globalThis, 'crossOriginIsolated', { value: false, configurable: true });
+  try {
+    const parts = buildSimInitParts({ withPoseChannel: false });
+    const init = buildSimInitPayload({ parts, seq: 'hosted' });
+    assert.equal(parts.renderTableDescriptor, null);
+    assert.equal(parts.leanRingBuffer, null);
+    assert.equal(init.renderTable, undefined);
+    assert.equal(init.poseTable, undefined);
+    assert.deepEqual(init.eventRing, { spillOnly: true });
+    assert.equal(init.combatDrawTransport, 'transfer');
+  } finally {
+    if (isolation) Object.defineProperty(globalThis, 'crossOriginIsolated', isolation);
+    else delete globalThis.crossOriginIsolated;
+  }
 });
 
 test('a lane on the frame-zero channel adopts the posted init and tables; a post-init settings edit reaches the worker once', async (t) => {
@@ -176,7 +194,7 @@ test('a lane on the frame-zero channel adopts the posted init and tables; a post
   assert.ok(lane, 'the adopted channel builds the lane');
   assert.equal(worker.delivered.filter((m) => m.kind === 'init').length, 1,
     'the lane adopts the channel init instead of posting a second one');
-  assert.equal(channel.simInitParts.poseTable, init.poseTable,
+  assert.equal(channel.simInitParts.renderTableDescriptor, init.renderTable,
     'the lane reads the very table the channel allocated and shipped');
   assert.equal(channel.simInitParts.sabArena, null, 'sab opt-out rides the spawn flags, not a lane rebuild');
 

@@ -145,7 +145,7 @@ test('every window draw flushes pending projectiles before the renderer runs', (
   }
 });
 
-test('safe worker compatibility playback leaves the picture task and drains on cap skips', () => {
+test('a skipped or rejected picture still flushes controls without a second reply task', () => {
   const raf = [], tasks = [], calls = [];
   const state = {
     mode: 'flight', timeScale: 1, accumulator: 0, simTime: 10, ui: {},
@@ -167,17 +167,14 @@ test('safe worker compatibility playback leaves the picture task and drains on c
     advance() { throw new Error('the window must not advance the worker clock'); },
     prepareWithoutAdvance(options) {
       calls.push('controls');
-      assert.equal(options?.deferCoveredReplyPlayback, true);
-      return { steps: 0, compatibilityReplyDeferred: true };
+      assert.equal(options?.deferPoseProjection, true);
+      return { steps: 0 };
     },
     consumeLatestCompletedTick() { return 0; },
     interpolationAlpha() { return 0; },
     readPictureForPresentation() { return packet(); },
     onPictureSubmitted() { calls.push('submitted'); },
-    finishDeferredCompatibilityFrame() { calls.push('reply'); },
   };
-  const previous = globalThis.__sfRfx;
-  globalThis.__sfRfx = { ...previous, deferCoveredReplyPlayback: true };
   const runner = createPresentationRunner(state, registry, simulation, {
     requestFrame(callback) { raf.push(callback); return raf.length; },
     scheduleCompatibility(callback) { tasks.push(callback); },
@@ -188,25 +185,19 @@ test('safe worker compatibility playback leaves the picture task and drains on c
   try {
     pump();
     assert.deepEqual(calls, ['controls', 'draw', 'submitted']);
-    tasks.shift()();
-    assert.equal(calls.at(-1), 'reply');
+    assert.equal(tasks.length, 0);
     calls.length = 0;
     pump();
     assert.deepEqual(calls, ['controls']);
-    tasks.shift()();
-    assert.deepEqual(calls, ['controls', 'reply']);
+    assert.equal(tasks.length, 0);
 
     calls.length = 0;
     drawSucceeds = false;
     pump();
     assert.deepEqual(calls, ['controls', 'draw']);
-    assert.equal(tasks.length, 1);
-    runner.close();
-    tasks.shift()();
-    assert.deepEqual(calls, ['controls', 'draw']);
+    assert.equal(tasks.length, 0);
   } finally {
     runner.close();
-    globalThis.__sfRfx = previous;
   }
 });
 

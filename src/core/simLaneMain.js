@@ -542,7 +542,6 @@ export function createSimLaneRuntime({
   channel: injectedChannel,
   channelFactory,
   helpers,
-  clockMode,
 }) {
   if (liveLaneRuntime && liveLaneRuntime.state === state && !liveLaneRuntime.closed) {
     return liveLaneRuntime.runtime;
@@ -555,10 +554,8 @@ export function createSimLaneRuntime({
     const ack = enqueueDescriptor({ kind: 'rpc', id: nextToken(), op: 'saveStorageAck', args: { token, result } });
     ack?.catch?.(() => {});
   };
-  // Browser production gets an autonomous worker clock. Injected channels are
-  // directive-driven on purpose: the node/manual fixtures must retain their
-  // explicit tick order and never acquire a second wall clock.
-  const workerClockMode = 'worker-local';
+  // The worker owns the simulation. A display clock is attached on flight,
+  // while headless hosts can still request ordered explicit steps.
   for (const w of resolved.warnings) console.warn(`[simLane] ${w}`);
   console.info('[simLane] worker lane active — the sim realm runs the whole authoritative step');
 
@@ -811,21 +808,12 @@ export function createSimLaneRuntime({
   }
 
   // ---- lean transport (Track A, step A4; leanTransport.js) --------------------------
-  // The render table is created in both modes: the worker writes it after every fixed step and
-  // the renderer can read it (setActiveRenderTable). The event ring is created only when the lean
-  // path is asked for (SF_RENDER_PATH=lean, or the track default once it flips). Main switches to
-  // the lean reader only when the worker's `ready` says its lean publication is on: a worker (or a
-  // test channel) that answers without it keeps the legacy reply + ACK protocol, unchanged.
-  const renderTableDescriptor = workerClockMode === 'worker-local' ? initParts.renderTableDescriptor : null;
-  // A plain-buffer table is invisible to a worker realm (it would be copied, not shared).
-  const renderTableForWorker = renderTableDescriptor?.shared === true ? renderTableDescriptor : null;
+  // Only isolated pages can share the roster. Other pages receive compact
+  // pose transfers on the independent port and durable events as spill rows.
+  const { renderTableDescriptor, leanRingBuffer, leanRingShared } = initParts;
   if (renderTableDescriptor) setActiveRenderTable(renderTableDescriptor);
-  const leanRequested = workerClockMode === 'worker-local';
-  const leanRingBuffer = leanRequested ? initParts.leanRingBuffer : null;
-  const leanRingShared = leanRequested ? initParts.leanRingShared === true : false;
   let leanActive = false;
   let lean = null;
-  let leanReady = null;
   let leanDrainTimer = null;
   let leanFrameDrainAtMs = -Infinity;
   let leanCompletedSequence = 0;
@@ -963,16 +951,11 @@ export function createSimLaneRuntime({
 
   function nextToken() { return `l${++tokenCounter.value}`; }
 
-  // ---- shared pose table (src/core/simPoseTable.js) ------------------------------------------
-  // Poses and the player's HUD vitals never travel through the reliable reply/ACK pipe: the
-  // worker writes them latest-wins after every step, and every presented frame reads them here
-  // once, refreshes the facade rows, and hands the same coherent copy to the renderer.
-  const poseShared = workerClockMode === 'worker-local' ? initParts.poseTable : null;
-  const gameplayFactShared = workerClockMode === 'worker-local' ? initParts.gameplayFactChannel : null;
+  // All hosts retain the required combat outcome port. A non-isolated
+  // page also carries its latest compact pose on that port.
+  const gameplayFactShared = initParts.gameplayFactChannel;
   const gameplayFactReader = gameplayFactShared ? createGameplayFactReader(gameplayFactShared) : null;
-  // The independent port carries outcomes on both transports and draw packets
-  // when shared memory is unavailable. Compatibility replies use another lane.
-  const poseChannel = workerClockMode === 'worker-local' ? initParts.poseChannel : null;
+  const poseChannel = initParts.poseChannel;
   let nextCombatPictureToken = 0;
   let stagedCombatPicture = null;
 
@@ -986,7 +969,7 @@ export function createSimLaneRuntime({
 
   function openCombatPictureSource() {
     const admissionGeneration = drawAdmissionGeneration();
-    if (laneClosed || !ready || !combatDrawEnabled || workerClockMode !== 'worker-local'
+    if (laneClosed || !ready || !combatDrawEnabled
         || state.mode !== 'flight' || !currentDrawAdmission() || admissionGeneration < 1
         || typeof MessageChannel !== 'function') return null;
     syncCombatDrawAdmission();
@@ -1021,7 +1004,6 @@ export function createSimLaneRuntime({
   let requiredGameplayFactsReceived = 0;
   let earlyKillFactsEmitted = 0;
   let earlyKillFactDuplicates = 0;
-  if (poseShared) poseReader.bindShared(poseShared);
   if (poseChannel) {
     poseChannel.port1.onmessage = ({ data }) => {
       if (data?.kind === 'poseTable') receivePoseTransfer(data);
@@ -1258,7 +1240,7 @@ export function createSimLaneRuntime({
   // own tick, written in the same window, so the rope, the beam and the bolt are drawn from the
   // same moment as the ships they join. The floor keeps a world that was closed (New Game,
   // Continue) from feeding its last slots into the next one.
-  const renderTableReader = renderTableForWorker ? createRenderTableReader(renderTableForWorker) : null;
+  const renderTableReader = renderTableDescriptor ? createRenderTableReader(renderTableDescriptor) : null;
   const renderTableOut = {};
   let rosterFromTable = false;
   // On only when the worker really writes the table (ready says renderTable:true); else the packet feeds.
@@ -1315,7 +1297,6 @@ export function createSimLaneRuntime({
   }
   function peekPoseWrites() {
     if (rosterFromTable) return renderTableReader.peekPublish();
-    if (poseShared) return poseReader.peekWrites();
     return poseTransferArrivals;
   }
   const dirtyActorPoseIds = new Set();
@@ -1907,7 +1888,7 @@ export function createSimLaneRuntime({
           state.weaponVfxProjectiles = combatDrawView.entities;
         }
         applyInitReply(msg);
-        if (leanRequested && msg.leanTransport?.enabled !== true) {
+        if (msg.leanTransport?.enabled !== true) {
           // The worker-local lane publishes only through the lean table: a worker that answers
           // ready without it would step and publish nothing. Fail loud, not frozen.
           const lt = msg.leanTransport;
@@ -1915,14 +1896,10 @@ export function createSimLaneRuntime({
           tracked.reject?.(new Error('sim worker lean transport unavailable'));
           return;
         }
-        if (leanRequested) startLeanTransport(msg);
-        else leanReady = msg.leanTransport ?? null;
+        startLeanTransport(msg);
         ready = true;
         tracked.resolve?.(msg);
-        // The clock-start cascade the retired pump scheduler carried in worker-local
-        // mode: the first control post plus the zero-step flush of anything queued
-        // before readiness.
-        if (workerClockMode === 'worker-local' && workerClockRequested) {
+        if (workerClockRequested) {
           postWorkerClockControl();
           flushDirectives();
         }
@@ -2095,29 +2072,15 @@ export function createSimLaneRuntime({
     return true;
   }
 
-  // ---- SAB envelope reply pump (arena layout v2) ----------------------------------
-  // The worker parks on the cmd ring post-arm; its tickDone replies arrive as
-  // READY cells on the reply ring. The pump drains them into the same
-  // onChannelMessage path postMessage uses (seq-keyed pending resolution,
-  // releaseFlight, flushDirectives) and re-arms a non-blocking
-  // Atomics.waitAsync so replies land without waiting for the next frame's
-  // consume call. Where waitAsync is missing the pump degrades to the
-  // per-frame drain inside consumeLatestCompletedTick.
-  
-  
-  function postLaneDirective(msg) {
-    channel.post(msg);
-  }
-
   function postWorkerClockControl() {
-    if (laneClosed || !ready || workerClockMode !== 'worker-local') return;
+    if (laneClosed || !ready) return;
     const continueAdmissionReady = readyContinuePicture();
     displayClock?.reset(completedSteps());
     poseFeed.displayTimeS = NaN;
     lastHeartbeatFrameAt = null;
     stalledAtStep = -1;
     stalledMs = 0;
-    postLaneDirective({
+    channel.post({
       kind: 'clockControl',
       targetTick: displayClock?.targetTick,
       seq: nextToken(),
@@ -2156,7 +2119,7 @@ export function createSimLaneRuntime({
     const pointer = d.kind === 'domEvent' ? d.d : null;
     if (pointer?.type === 'blur' || pointer?.type === 'tetherPointerLeave') tetherPointerOnCanvas = false;
     if (pointer?.type === 'blur') cursorScreen.has = false;
-    if (workerClockMode === 'worker-local' && combatDrawEnabled && d.kind === 'busEmit' && d.emit === 'game:load') {
+    if (combatDrawEnabled && d.kind === 'busEmit' && d.emit === 'game:load') {
       const admission = helpers?.reserveWorkerContinueTransition?.();
       if (Number.isSafeInteger(admission)) {
         state.render.continueAdmission = { admission, receipt: null, picture: null, submittedFrame: 0, uncoveredFrame: 0 };
@@ -2170,7 +2133,7 @@ export function createSimLaneRuntime({
       d = { ...d, d: { ...d.d, tetherAttachment: captureDisplayedLineIdentity(state),
         capturedAt: Number.isFinite(origin) ? origin + nowMs() : null } };
     }
-    if (workerClockMode === 'worker-local' && d.kind === 'domEvent') {
+    if (d.kind === 'domEvent') {
       // Preserve the boundary request if a prior worker command is still in
       // flight; the reply flush will project this batch before shipping it.
       cursorProjectionPending = true;
@@ -2194,7 +2157,7 @@ export function createSimLaneRuntime({
       flushDirectives();
       return rpcPromise;
     }
-    if (workerClockMode === 'worker-local' && d.kind === 'domEvent') {
+    if (d.kind === 'domEvent') {
       // NO-FREEZE step 4: input is state, not a queue. Pointer motion is latest-wins (movement
       // deltas summed) and rides the next presented frame's one batch; a key auto-repeat joins
       // that batch too. Neither mints a transport post, a raycast or a camera envelope by itself.
@@ -2214,25 +2177,16 @@ export function createSimLaneRuntime({
     }
     const queued = pushLaneCommand(envelopeRing, d);
     if (pointer?.type === 'blur') {
-      if (workerClockMode === 'worker-local') blurReleasePending = true;
+      blurReleasePending = true;
       // A native focus pause may never dispatch DOM blur to the touch view. Clear the
       // source, then put its neutral frame directly after blur to re-arm fresh contacts.
       const frame = domSurface?.releaseHeldControls?.();
       if (frame) pushLaneCommand(envelopeRing, { kind: 'domEvent', d: { type: 'touchFrame', frame } });
     }
-    if (workerClockMode === 'worker-local') {
-      // Input/UI batches are a valid projection boundary. RPC-only batches
-      // deliberately stay projection-free and preserve the command FIFO.
-      // High-rate DOM streams flush on a short coalescing window — the paired
-      // mousemove/pointermove listeners and drag-resizes otherwise mint one
-      // transport post per raw event. Discrete user actions (keys, buttons,
-      // blur) stay zero-latency and drag queued stream rows along.
-      if (d.kind === 'domEvent' && DOM_COALESCED_TYPES.has(d.d?.type)) scheduleDomEventFlush();
-      else flushDirectives({ projectCursor: d.kind === 'domEvent' });
-    }
-    // Input/UI descriptors should not wait for the next render callback while the worker owns
-    // the clock. A single disposable zero-delay wake preserves FIFO order and coalesces pointer
-    // motion without creating one timer per DOM event.
+    // Continuous motion coalesces. Edge actions flush the whole FIFO now,
+    // with cursor projection skipped for RPC-only batches.
+    if (d.kind === 'domEvent' && DOM_COALESCED_TYPES.has(d.d?.type)) scheduleDomEventFlush();
+    else flushDirectives({ projectCursor: d.kind === 'domEvent' });
     if (queued != null && pointer?.tetherPreview?.submittedPicture === true) {
       registry?.get?.('masslineHud')?.acknowledgeLinePress?.(pointer);
     }
@@ -2907,8 +2861,7 @@ export function createSimLaneRuntime({
   }
 
   // ---- directive posting ---------------------------------------------------------------------
-  const advanceResult = { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0,
-    compatibilityReplyDeferred: false };
+  const advanceResult = { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
   let pendingSteps = 0;
   let queuedShedSteps = 0;
   // Main requests a bounded number of fixed steps. Replies and draw admission
@@ -3253,9 +3206,7 @@ export function createSimLaneRuntime({
     if (advancing && gapMs > FREEZE_GAP_MS && !worldHoldPlateVisible()) {
       if (!openFreeze) {
         openFreeze = { openedAtMs: nowMs(), gapAtOpenMs: gapMs, snapshot: freezeSnapshot() };
-        if (workerClockMode === 'worker-local') {
-          openFreeze.motionSampleId = ++motionSampleId;
-        }
+        openFreeze.motionSampleId = ++motionSampleId;
         freezeEpisodes.push(openFreeze);
         if (freezeEpisodes.length > FREEZE_EPISODE_LIMIT) {
           freezeEpisodes.splice(0, freezeEpisodes.length - FREEZE_EPISODE_LIMIT);
@@ -3285,8 +3236,8 @@ export function createSimLaneRuntime({
   }
 
   
-  function flushWorkerClockDirectives({ projectCursor = false, frame = false } = {}) {
-    if (laneClosed || !ready || workerClockMode !== 'worker-local') return;
+  function flushDirectives({ projectCursor = false, frame = false } = {}) {
+    if (laneClosed || !ready) return;
     if (frame) {
       lastFrameFlushAtMs = nowMs();
       flushPendingPointerMoves();
@@ -3387,7 +3338,7 @@ export function createSimLaneRuntime({
       workerClockCommandFlight = commandFlight;
       watchFlight(commandFlight);
     }
-    postLaneDirective(msg);
+    channel.post(msg);
   }
 
   // Latest-wins pointer state (step 4). One row per pointer event type survives to the batch.
@@ -3419,7 +3370,7 @@ export function createSimLaneRuntime({
 
   function scheduleDomEventFlush(heldState = false) {
     if (laneClosed || !ready) return;
-    if (heldState && workerClockMode === 'worker-local') {
+    if (heldState) {
       // The presented frame flushes held state. This timer is only the fallback for a page that
       // is not presenting (menus with no rAF): it never fires a second batch inside a frame.
       if (domEventFlushTimer !== null) return;
@@ -3449,16 +3400,6 @@ export function createSimLaneRuntime({
     }, delay);
   }
 
-  function flushDirectives(options = {}) {
-    if (laneClosed || !ready) return;
-    flushWorkerClockDirectives(options);
-  }
-
-  
-
-
-  
-  
   // ---- DOM surface -------------------------------------------------------------------------
   function installLaneDomSurface(st) {
     if (typeof window === 'undefined' || !window || typeof window.addEventListener !== 'function') {
@@ -3664,10 +3605,9 @@ export function createSimLaneRuntime({
   const runner = {
     fixedDt: LOOP_FIXED_DT,
     maxSteps: MAX_CATCHUP_STEPS,
-    clockOwner: workerClockMode,
+    clockOwner: 'worker-local',
     advance(frameDt, timeScale = state.timeScale, perCallStepCap = MAX_CATCHUP_STEPS) {
       assertLaneOpen();
-      advanceResult.compatibilityReplyDeferred = false;
       const requestedStepCap = Number.isFinite(perCallStepCap)
         ? Math.floor(perCallStepCap)
         : MAX_CATCHUP_STEPS;
@@ -3700,7 +3640,7 @@ export function createSimLaneRuntime({
       serviceFrameBoundary();
       drainLeanTransport(true);
       sampleLaneUiFold();
-      flushDirectives({ projectCursor: workerClockMode === 'worker-local', frame: true });
+      flushDirectives({ projectCursor: true, frame: true });
       readPoseFeed();
       return advanceResult;
     },
@@ -3753,19 +3693,17 @@ export function createSimLaneRuntime({
     stepOnce() {
       assertLaneOpen();
       pendingSteps++;
-      flushDirectives({ projectCursor: workerClockMode === 'worker-local' });
+      flushDirectives({ projectCursor: true });
       return true;
     },
-    prepareWithoutAdvance({ deferPoseProjection = false, deferCoveredReplyPlayback = false } = {}) {
+    prepareWithoutAdvance({ deferPoseProjection = false } = {}) {
       assertLaneOpen();
-      advanceResult.compatibilityReplyDeferred = false;
       advanceResult.steps = 0;
       advanceResult.shedBacklog = false;
       advanceResult.shedSteps = 0;
       advanceResult.accumulator = Number.isFinite(state.accumulator)
         ? Math.max(0, state.accumulator) : 0;
-      const controlsFirst = workerClockMode === 'worker-local' && workerClockRequested
-        && state.mode === 'flight' && state.timeScale > 0;
+      const controlsFirst = workerClockRequested && state.mode === 'flight' && state.timeScale > 0;
       if (controlsFirst) {
         // Poll the gamepad and publish the current controls before decoding or
         // replaying a batch of read-model work. Projection uses the last drawn view.
@@ -3773,18 +3711,12 @@ export function createSimLaneRuntime({
         flushDirectives({ projectCursor: true, frame: true });
       }
       serviceFrameBoundary();
-      const applyInline = () => {
-        drainLeanTransport(true);
-        sampleLaneUiFold();
-        if (controlsFirst) flushDirectives();
-        else flushDirectives({ projectCursor: workerClockMode === 'worker-local', frame: true });
-      };
-      applyInline();
+      drainLeanTransport(true);
+      sampleLaneUiFold();
+      if (controlsFirst) flushDirectives();
+      else flushDirectives({ projectCursor: true, frame: true });
       readPoseFeed(deferPoseProjection);
       return advanceResult;
-    },
-    finishDeferredCompatibilityFrame() {
-      // The compatibility defer machinery went with the reply queue: nothing ever defers.
     },
     readPictureForPresentation() {
       if (laneClosed || !ready || !currentDrawAdmission()) return null;
@@ -3930,17 +3862,14 @@ export function createSimLaneRuntime({
     setClockActive(active, reason, clock = null) {
       displayClock = clock;
       if (laneClosed) return false;
-      if (workerClockMode === 'worker-local') {
-        workerClockRequested = active === true;
-        if (!workerClockRequested) resetFlightPictureHold();
-        workerClockGeneration++;
-        if (ready) {
-          postWorkerClockControl();
-          flushDirectives();
-        }
-        return workerClockRequested;
+      workerClockRequested = active === true;
+      if (!workerClockRequested) resetFlightPictureHold();
+      workerClockGeneration++;
+      if (ready) {
+        postWorkerClockControl();
+        flushDirectives();
       }
-      return false;
+      return workerClockRequested;
     },
     getLifecycleGeneration: () => lifecycleGeneration,
     openCombatPictureSource,
@@ -3989,8 +3918,8 @@ export function createSimLaneRuntime({
         closed: laneClosed,
         closeComplete: laneClosedComplete,
         lane: 'worker',
-        clockOwner: workerClockMode,
-        workerClockMode,
+        clockOwner: 'worker-local',
+        workerClockMode: 'worker-local',
         workerClockRequested,
         workerClockGeneration,
         workerClockCommandInFlight,
@@ -4044,7 +3973,7 @@ export function createSimLaneRuntime({
             : null,
         } : null,
         poseTable: {
-          mode: poseShared || rosterFromTable ? 'shared' : 'transfer',
+          mode: rosterFromTable ? 'shared' : 'transfer',
           active: poseFeed.active,
           frames: poseFeedFrames,
           rows: poseFeed.snapshot ? poseFeed.snapshot.count : 0,
@@ -4074,11 +4003,10 @@ export function createSimLaneRuntime({
           } catch (_) { return null; }
         })(),
         lean: {
-          requested: leanRequested,
+          requested: true,
           active: leanActive,
           ringShared: leanRingShared,
-          renderTable: renderTableDescriptor ? (renderTableForWorker ? 'shared' : 'local') : null,
-          ready: leanActive ? null : leanReady,
+          renderTable: renderTableDescriptor ? 'shared' : null,
           transport: lean ? lean.diagnostics() : null,
         },
         msSinceLastAppliedReply: lastAppliedAtMs >= 0
@@ -4143,9 +4071,9 @@ export function createSimLaneRuntime({
       seq: initSeq,
       generation: lifecycleGeneration,
       admissionGeneration: drawAdmissionGeneration(),
-      clockMode: workerClockMode,
+      clockMode: 'worker-local',
       // The worker compiles its combat paths in a throwaway fight before the real game (behind boot).
-      bootRehearsal: workerClockMode === 'worker-local',
+      bootRehearsal: true,
       timeScale: Number.isFinite(state.timeScale) ? state.timeScale : 0,
       timeEffectsSnapshot: readLocalTimeEffectsSnapshot(state),
       seed: (state.meta && Number.isSafeInteger(state.meta.seed) ? state.meta.seed : 1) >>> 0,
@@ -4200,12 +4128,10 @@ export function createSimLaneRuntime({
     if (liveLaneRuntime && liveLaneRuntime.state === state) liveLaneRuntime.closed = true;
     if (laneClosed) return false;
     const closingForLaneFailure = laneError !== null;
-    if (workerClockMode === 'worker-local') {
-      workerClockRequested = false;
-      workerClockGeneration++;
-      if (ready && !closingForLaneFailure) {
-        try { postWorkerClockControl(); } catch (_) { /* dead channel */ }
-      }
+    workerClockRequested = false;
+    workerClockGeneration++;
+    if (ready && !closingForLaneFailure) {
+      try { postWorkerClockControl(); } catch (_) { /* dead channel */ }
     }
     laneClosed = true;
     clearLanePendingTarget(state);
@@ -4276,7 +4202,7 @@ export function createSimLaneRuntime({
     // terminate() on a real Worker channel would discard that queued reply.
     const shutdownSeq = nextToken();
     pending.set(shutdownSeq, { kind: 'shutdown' });
-    try { postLaneDirective({ kind: 'shutdown', seq: shutdownSeq }); }
+    try { channel.post({ kind: 'shutdown', seq: shutdownSeq }); }
     catch (_) { /* dead channel — no bye is coming */ terminateChannel(); return true; }
     if (channelTerminated) return true;
     shutdownByeTimer = setTimeout(terminateChannel, SHUTDOWN_BYE_GRACE_MS);

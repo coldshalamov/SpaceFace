@@ -325,7 +325,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
 
   const latestCompletedTick = createCompletedTickRecord();
   const pictureHost = createCommittedCombatPictureHost();
-  let pendingCompatibilityTask = null;
+  let pendingPresentationTail = null;
   const presentationFrame = {
     sequence: 0,
     frameDt: 0,
@@ -561,9 +561,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
 
   simulationRunner.setLifecycleGeneration?.(lifecycleGeneration);
   // One clock per presentation owner. A headless host has no display to wait for.
-  const workerPumpOwnsClock = simulationRunner.clockOwner === 'worker-pump'
-    || simulationRunner.clockOwner === 'worker-local';
-  const displayClock = workerPumpOwnsClock ? new DisplayClock() : null;
+  const displayClock = simulationRunner.clockOwner === 'worker-local' ? new DisplayClock() : null;
   // The flight reveal veil (loadingPresenter) holds the sim at its spawn state until the world is
   // on screen. On the worker lane the clock runs in the worker, so the hold must reach it the
   // moment the veil arms (not at the next rAF, which a slow first draw delays by seconds), and
@@ -573,7 +571,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   let graphicsClockHeld = false;
   let workerClockWanted = false;
   function applyWorkerClock(reason) {
-    if (workerPumpOwnsClock) {
+    if (displayClock) {
       simulationRunner.setClockActive?.(!destroyed && workerClockWanted && !veilClockHeld && !graphicsClockHeld, reason, displayClock);
     }
   }
@@ -1315,27 +1313,20 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     if (receipt) simulationRunner.onPictureSubmitted?.(receipt);
   }
 
-  function queueCompatibilityTask({ reply = false, tailMs = 0 }) {
+  function queuePresentationTail(tailMs) {
     const generation = lifecycleGeneration;
-    if (pendingCompatibilityTask?.generation === generation) {
-      pendingCompatibilityTask.reply ||= reply;
-      pendingCompatibilityTask.tailMs = Math.max(pendingCompatibilityTask.tailMs, tailMs);
+    if (pendingPresentationTail?.generation === generation) {
+      pendingPresentationTail.tailMs = Math.max(pendingPresentationTail.tailMs, tailMs);
       return;
     }
-    const task = { generation, reply, tailMs };
-    pendingCompatibilityTask = task;
+    const task = { generation, tailMs };
+    pendingPresentationTail = task;
     scheduleCompatibility(() => {
-      if (pendingCompatibilityTask !== task) return;
-      pendingCompatibilityTask = null;
+      if (pendingPresentationTail !== task) return;
+      pendingPresentationTail = null;
       if (destroyed || suspended || lifecycleGeneration !== generation) return;
-      if (task.reply) {
-        try { simulationRunner.finishDeferredCompatibilityFrame(); }
-        catch (error) { console.error('[loop] worker compatibility reply error:', error); }
-      }
-      if (task.tailMs > 0 && !destroyed && !suspended && lifecycleGeneration === generation) {
-        try { bus.drainPresentationTail(PRESENTATION_LISTENER_DRAIN_BUDGET, task.tailMs); }
-        catch (error) { console.error('[loop] presentation compatibility tail error:', error); }
-      }
+      try { bus.drainPresentationTail(PRESENTATION_LISTENER_DRAIN_BUDGET, task.tailMs); }
+      catch (error) { console.error('[loop] presentation listener error:', error); }
     });
   }
 
@@ -1516,10 +1507,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     bindFlightHoldHooks();
     syncFlightVeilClock();
     const warmEligible = !restoring && veilHeld && shouldTakeVeilWarmStep();
-    const warmStep = warmEligible && !workerPumpOwnsClock;
+    const warmStep = warmEligible && !displayClock;
     // Worker lane: the veil pauses the worker clock (syncFlightVeilClock), so the same bounded warm
     // is queued as one explicit worker step per presented frame; rAF still only flushes/presents.
-    const workerWarmStep = warmEligible && workerPumpOwnsClock
+    const workerWarmStep = warmEligible && displayClock
       && typeof simulationRunner.stepOnce === 'function' && simulationRunner.stepOnce() !== false;
     if (warmStep || workerWarmStep) {
       // Veil warm steps: one fixed step per presented frame behind the opaque veil (up to
@@ -1532,26 +1523,25 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     const warmDt = Number.isFinite(simulationRunner.fixedDt) ? simulationRunner.fixedDt : LOOP_FIXED_DT;
     // Instant telekinesis edge on the fallback clock: same pull as the worker clock, so the two
     // cannot drift in behaviour. Only while pacing is still almost frozen.
-    if (takeInstantTickRequest() && !workerPumpOwnsClock && !restoring && !veilHeld
+    if (takeInstantTickRequest() && !displayClock && !restoring && !veilHeld
         && easedPacingScale(state) < INSTANT_EDGE_PACING_BELOW
         && nextTimeEffectDeadline(state) === Infinity
         && typeof simulationRunner.pullNextTick === 'function') simulationRunner.pullNextTick();
     const stepResult = warmStep
       ? simulationRunner.advance(warmDt, 1, 1)
-      : restoring || workerPumpOwnsClock || veilHeld
+      : restoring || displayClock || veilHeld
         ? (!restoring && !veilHeld && !simGapGate && canSelectCommittedPicture()
-            ? simulationRunner.prepareWithoutAdvance({ deferPoseProjection: true,
-                deferCoveredReplyPlayback: globalThis.__sfRfx?.deferCoveredReplyPlayback === true })
+            ? simulationRunner.prepareWithoutAdvance({ deferPoseProjection: true })
             : simulationRunner.prepareWithoutAdvance())
         : simulationRunner.advance(frameDt, pacingScaleForFrame(state), stepCap);
-    if (!restoring && !workerPumpOwnsClock && stepCap === HITCH_CATCHUP_STEPS) {
+    if (!restoring && !displayClock && stepCap === HITCH_CATCHUP_STEPS) {
       diagnostics.hitchCappedFrameCount++;
     }
 
     if (!restoring && postRestoreFramePending) {
       diagnostics.postRestoreFrameCount++;
       diagnostics.lastPostRestoreFrameDt = frameDt;
-      if (!workerPumpOwnsClock) {
+      if (!displayClock) {
         diagnostics.postRestoreMaxStepsObserved = Math.max(
           diagnostics.postRestoreMaxStepsObserved,
           stepResult.steps,
@@ -1567,7 +1557,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     perf.recordSimFrame(measureNow() - simFrameStart);
     perf.recordLoop(stepResult.steps, stepResult.shedBacklog, state.accumulator, stepResult.shedSteps);
     perf.tier1?.recordStepsThisFrame(stepResult.steps);
-    return stepResult;
   }
 
   function frame(now) {
@@ -1583,7 +1572,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     let renderedSnapshot = false;
     let completedPresentation = false;
     let programSwitches = null;
-    let deferredCompatibilityReply = false;
     const frameGeneration = lifecycleGeneration;
     let frameDt = restoring ? 0 : (now - last) / 1000;
     if (!Number.isFinite(frameDt) || frameDt < 0) frameDt = 0;
@@ -1663,8 +1651,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         ? undefined
         : frameSimStepCap(_stepCapArgs);
       if (!restoring && !destroyed && !suspended) {
-        const step = advanceSimulation(frameDt, false, stepCap, perf);
-        deferredCompatibilityReply = step.compatibilityReplyDeferred === true;
+        advanceSimulation(frameDt, false, stepCap, perf);
       }
       // Watermark the input from this callback before waking the simulation.
       try { simulationRunner.heartbeat?.(now); } catch (_) { /* the heartbeat transport owns failures */ }
@@ -1780,8 +1767,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           ? sliceBus.pendingPresentationCount() : 0;
         const tailFloorMs = Math.min(2, 0.5 + Math.max(0, tailPending - 32) / 64);
         const tailBudgetMs = Math.min(4, Math.max(tailFloorMs, tailMs));
-        if (submittedPacket && tailPending > 0) queueCompatibilityTask({ tailMs: tailBudgetMs });
-        else if (!submittedPacket && pendingCompatibilityTask?.generation !== lifecycleGeneration) {
+        if (submittedPacket && tailPending > 0) queuePresentationTail(tailBudgetMs);
+        else if (!submittedPacket && pendingPresentationTail?.generation !== lifecycleGeneration) {
           sliceBus.drainPresentationTail(PRESENTATION_LISTENER_DRAIN_BUDGET, tailBudgetMs);
         }
       }
@@ -1858,11 +1845,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       // reschedules. Keep every tail consumer inside its own guard so schedule() stays
       // unconditional.
       try {
-        // Releasing a safe reply does not depend on the GPU accepting the frame.
-        // Cap skips and draw or UI failures still owe the FIFO its task turn.
-        if (deferredCompatibilityReply && !destroyed && !suspended && lifecycleGeneration === frameGeneration) {
-          queueCompatibilityTask({ reply: true });
-        }
         if (perf && typeof perf.recordFrameCallback === 'function') {
           perf.recordFrameCallback(measureNow() - callbackStart);
         }
@@ -1928,8 +1910,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
             ? renderResidency.visibleUnready : 0;
           const clockOwner = typeof simulationRunner.clockOwner === 'string'
             ? simulationRunner.clockOwner : 'main';
-          const lane = clockOwner === 'worker-local' || clockOwner === 'worker-pump'
-            ? 'worker' : 'main';
+          const lane = displayClock ? 'worker' : 'main';
           const sample = frameTruthIngestScratch;
           sample.frameDtMs = frameDt * 1000;
           sample.rawFrameDtMs = rawFrameDt * 1000;

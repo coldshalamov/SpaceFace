@@ -15,7 +15,7 @@ test('presentation rAF consumes a worker snapshot without advancing the worker c
   const simulation = {
     fixedDt: LOOP_FIXED_DT,
     maxSteps: MAX_CATCHUP_STEPS,
-    clockOwner: 'worker-pump',
+    clockOwner: 'worker-local',
     setClockActive(active, reason) { clockStates.push({ active, reason }); },
     setLifecycleGeneration() {},
     advance() { advances++; return { steps: 1, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
@@ -26,7 +26,7 @@ test('presentation rAF consumes a worker snapshot without advancing the worker c
     consumeLatestCompletedTick() { return 0; },
     interpolationAlpha() { return 0; },
     close() {},
-    getDiagnostics() { return { clockOwner: 'worker-pump' }; },
+    getDiagnostics() { return { clockOwner: 'worker-local' }; },
   };
   const state = {
     accumulator: 0,
