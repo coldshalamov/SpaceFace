@@ -19,6 +19,8 @@ import {
   render as renderSystem,
 } from '../src/render/renderer.js';
 import { getLoadSession } from '../src/core/loadSession.js';
+import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 
@@ -456,15 +458,47 @@ test('opening publication settles the chase camera before classifying first-pict
     'the exact census must not cull with the loading camera and then freeze a different chase-camera picture');
 });
 
-test('the first flight submit preserves the prepared opening graph instead of selecting a new LOD', () => {
-  const source = renderSystem.prepareFrame.toString();
-  assert.match(source, /holdOpeningPicture\s*=\s*getLoadSession\(this\)\.picture\.prepared\s*===\s*true/);
-  // CLOCK-1: the camera is world-space dressing and advances by the presented world frame,
-  // not by the wall-clock render callback. The follow still lives inside the same
-  // !holdOpeningPicture gate.
-  assert.match(source,
-    /if\s*\(!holdOpeningPicture\)\s*\{[\s\S]*?this\.syncEntityViews\(alpha\)[\s\S]*?tryPresentedCall\(this, 'camera-follow', tailCameraFollow, undefined,\s*worldFrame\.dt,/,
-    'ordinary pose, visibility, LOD, and camera selection resume only after the exact first picture is submitted, and camera follow advances on the presented world frame');
+test('the exact opening graph stays still through first paint, then poses feed the camera and draw pools', () => {
+  const player = { id: 1, type: 'ship', isPlayer: true, alive: true, pos: { x: 1, z: 2 }, data: {} };
+  const state = {
+    mode: 'flight', playerId: 1, tick: 1, simTime: 1, render: {}, camera: { zoom: 120 },
+    world: { currentSectorId: 'helios' }, entities: new Map([[1, player]]), entityList: [player],
+  };
+  const load = getLoadSession(state);
+  load.picture.prepared = true;
+  const world = createPresentationWorld();
+  const seen = [];
+  const owner = Object.assign(Object.create(renderSystem), {
+    state, _loadSession: load, _meshes: new Map(), _presentationWorld: world,
+    _presentationPublisher: createPresentationPublisher(world, state),
+    cam: { obj: new THREE.PerspectiveCamera(), follow(dt, alpha) { seen.push(['follow', dt, alpha]); } },
+    _maintainPresentedWorld() {}, _prepareWorldLighting() {}, _preparePresentedShadows() {},
+    _updateCameraOccluders() {}, _reconcileFoundrySetWithRun() {}, _advanceFoundrySet() {},
+    syncEntityViews(alpha) { seen.push(['pose', alpha]); },
+    _syncAuthoredInstanceSubmission() { seen.push('hulls'); },
+    _syncAsteroidInstanceSubmission() { seen.push('rocks'); },
+  });
+  assert.equal(owner.prepareFrame(0.5, 1 / 30), true);
+  assert.deepEqual(seen, []);
+  assert.equal(state.render.interpolationAlpha, 1);
+  load.paint.firstPlayableFrameAt = 10;
+  assert.equal(owner.prepareFrame(0.5, 1 / 30, null, 1 / 60), true);
+  assert.deepEqual(seen, [['pose', 0.5], ['follow', 1 / 30, 0.5], 'hulls', 'rocks']);
+  assert.deepEqual(Object.keys(owner._presentedFaults ?? {}), []);
+  owner._contextLost = true;
+  const rock = { id: 2, type: 'asteroid', alive: true, pos: { x: 0, z: 3 }, occupantGeneration: 7 };
+  state.entities.set(rock.id, rock);
+  state.entityList.push(rock);
+  world.allocateEntity(rock, rock.occupantGeneration);
+  const publication = {};
+  assert.equal(owner.prepareFrame(0.5, 1 / 30, publication), false);
+  assert.ok('journalAppliedSequence' in publication, 'a lost context still consumes the worker publication');
+  assert.equal(seen.length, 4);
+  assert.ok(world.pendingMeshBindings.size, 'bindings stay queued while GPU resources are invalid');
+  owner._contextLost = false;
+  assert.equal(owner.prepareFrame(0.5, 1 / 30), true);
+  assert.equal(world.pendingMeshBindings.size, 0, 'the restored picture consumes the pending bindings');
+  assert.equal(seen.length, 8);
 });
 
 test('opening admission waits for visible LOD transitions without reading bounds of settled roots', async (t) => {

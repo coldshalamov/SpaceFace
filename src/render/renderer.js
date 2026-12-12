@@ -9547,6 +9547,8 @@ export const render = {
     // the backdrop. Building with a guessed tier would make the renderer build it twice.
     const gpu = detectGpu(renderer);
     state.render.gpu = gpu;
+    state.render.dynResBound = 'fixed';
+    state.render.dynResEnabled = false;
     ctx.helpers?.chooseFirstRunGraphicsPreset?.(gpu);
     if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
     // Error-only identity capture for the exact Three VBO resize error. The vendor throw attaches
@@ -31267,13 +31269,14 @@ export const render = {
     }
   },
 
-  _maintainPresentedWorld(frameDt) {
+  _maintainPresentedWorld(frameDt, load = getLoadSession(this)) {
     const state = this.state;
-    const load = getLoadSession(this);
     // Loading needs a synchronous owner until the first actual picture. A
     // restored world can replace its entity table while retaining the same tick.
     if (state.mode !== 'flight' || !Number.isFinite(load.paint.firstPlayableFrameAt)) {
       this._flightMaintenance = null;
+      serviceCounterweightGeometryPreparation(this);
+      releaseDeferredPipelineAdmissionsAfterVeil(this);
       const tick = Number.isInteger(state.tick) ? state.tick : -1;
       if (state.mode !== 'flight' && !load.picture.prepared) invalidateActivityFrame(this);
       else if (state.mode !== 'flight' || this._activityFrame == null
@@ -31303,6 +31306,8 @@ export const render = {
             || state.render?.admissionRunGeneration !== admission || state.world?.currentSectorId !== sector
             || getLoadSession(this) !== load || !Number.isFinite(load.paint.firstPlayableFrameAt)) return;
         const now = performance.now();
+        serviceCounterweightGeometryPreparation(this);
+        releaseDeferredPipelineAdmissionsAfterVeil(this);
         if (!this._activityFrame || now - task.activityAt >= 100) {
           task.activityAt = now;
           tryPresentedCall(this, 'activity-frame', tailActivityFrame);
@@ -31441,20 +31446,42 @@ export const render = {
   },
 
   prepareFrame(alpha, frameDt, presentationFrame = null, cameraFrameDt = frameDt) {
+    const perf = this.state.perfRuntime;
+    const useCpu = perf?.renderWorkEnabled && typeof perf.recordRenderWork === 'function';
+    const t0 = useCpu ? performance.now() : 0;
+    // Even a lost context must consume and acknowledge the journal once.
+    const presentationTs = this._readPresentedPicture(frameDt, presentationFrame);
+    if (this._contextLost) return false;
+    this._bindPresentedRows();
+    if (this._frameMembrane) tryPresentedCall(this, 'frame-membrane', tailFrameMembraneSync);
+
+    const load = getLoadSession(this);
+    this._maintainPresentedWorld(frameDt, load);
+    const loading = this.state.mode === 'loading';
+    const hold = load.picture.prepared === true && ((loading && load.holds.graphPublicationFrozen === true)
+      || (this.state.mode === 'flight' && !Number.isFinite(load.paint.firstPlayableFrameAt)));
+    const world = this._posePresentedCamera(alpha, frameDt, cameraFrameDt, presentationTs, hold);
+    const live = !hold && !loading;
+    const radius = this._prepareInstanceFeed(world.dt, live);
+    this._prepareWorldLighting(frameDt, world.dt, live);
+    const shadowCamera = this._preparePresentedShadows(radius, loading);
+    if (live) tryPresentedCall(this, 'asteroid-instances', tailAsteroidInstances, undefined, shadowCamera);
+    if (this.collisionDebug?.on) tryPresentedCall(this, 'collision-debug', tailCollisionDebug);
+    // renderUpdate advances VFX on this same world clock. Submission then
+    // updates the registered moving roots once, including effect attachments.
+    if (useCpu) perf.recordRenderWork('prepareFrame', performance.now() - t0);
+    return true;
+  },
+
+  _readPresentedPicture(frameDt, presentationFrame) {
     this._racingCourseView?.frame();
-    serviceCounterweightGeometryPreparation(this);
     this._notePicturePresent(presentationFrame);
     this._presentationFrame = presentationFrame;
-    // Presented-pose age (poseAgeRecorder.js): measured from the meshes drawn last frame.
     tryPresentedCall(this, 'pose-age', tailPoseAge);
-    // E6 residency: reset the per-frame inline upload wallet. A drawable's first upload is
-    // either small enough to pay here or held for the off-screen residency lane.
+    // Per-draw safety state is reset before submission. Background work is
+    // dispatched separately, never run by a draw or the presentation clock.
     if (this._residencyManager) {
-      // TEXTURE-LATE-1: the map census is armed for flight frames only — the gate scores the
-      // flight picture, and the opening behind the veil is owned by the opening residency plan.
-      this._residencyManager.beginFrame(undefined, !!(this.state && this.state.mode === 'flight'));
-      // Publish the counters at ~2 Hz for probes and the E10 dashboard. One small object per
-      // 30 frames, never per draw.
+      this._residencyManager.beginFrame(undefined, this.state.mode === 'flight');
       const frameSeq = (this._residencyPublishSeq = (this._residencyPublishSeq | 0) + 1);
       if ((frameSeq % 30) === 0 && this.state && this.state.render) {
         this.state.render.residency = {
@@ -31467,35 +31494,18 @@ export const render = {
         this.state.render.staticMergeGeometryCache = staticMergeGeometryCacheStats();
       }
     }
-    this._lastFrameDt = Number.isFinite(frameDt) ? frameDt : 0.016667;
-    // The loop clamps frameDt to 0.25 s; the playout fence still needs the true rAF interval to
-    // recognise a hidden-tab/occlusion re-entry. presentationRunner stamps it on the frame.
-    this._lastRawFrameDt = presentationFrame && Number.isFinite(presentationFrame.rawFrameDt)
-      ? Math.max(0, presentationFrame.rawFrameDt) : this._lastFrameDt;
-    // World-anchored presentation integrates by the wall time since the last PRESENT, scaled by the
-    // live time-effects scale. A 30 Hz cap skips every other callback; per-callback dt made this
-    // clock run at 0.9x wall speed (0.45x on 120 Hz), so the fence drifted and pinned to the oldest
-    // pack. presentationRunner stamps the accumulated present elapsed.
-    // one-clock: the only reader of state.timeScale in the world path. It scales the wall step fed
-    // to the fence; every world layer then takes the fence's own delta through the WorldFrame.
-    // The EASED pacing scale (telekinesis eases into near-freeze over ~250 ms and snaps back in ~90 ms),
-    // so every particle, trail and plume slows with the world instead of stepping to the target.
-    const presentationTs = typeof timeEffectsModule.easedPacingScale === 'function' && this.state
-      ? timeEffectsModule.easedPacingScale(this.state)
-      : (Number.isFinite(this.state && this.state.timeScale) ? this.state.timeScale : 1);
-    const presentElapsedS = presentationFrame && Number.isFinite(presentationFrame.presentElapsedS)
-      ? Math.max(0, presentationFrame.presentElapsedS) : this._lastFrameDt;
-    this._presentationFrameDt = Math.max(0, presentElapsedS * presentationTs);
+    // The accumulated interval includes skipped display callbacks on capped
+    // screens. Only steering follows the wall step during ordinary play.
+    const presentationTs = timeEffectsModule.easedPacingScale(this.state);
+    const elapsed = Number.isFinite(presentationFrame?.presentElapsedS)
+      ? presentationFrame.presentElapsedS : Number.isFinite(frameDt) ? frameDt : 1 / 60;
+    this._presentationFrameDt = Math.max(0, elapsed * presentationTs);
     if (this.renderer) {
       const data = this.renderer.userData || (this.renderer.userData = {});
       const firstFlight = this.state && this.state.mode === 'flight'
         && (Number(this.state.simTime) || 0) < 3;
       data.spacefaceBrickWarnMs = firstFlight ? 100 : 200;
     }
-    releaseDeferredPipelineAdmissionsAfterVeil(this);
-    // Publication is consumed before any context-loss early return. PresentationRunner acknowledges
-    // the range after renderUpdate succeeds, so the dense mirror must not miss that same range merely
-    // because the GPU is temporarily unavailable.
     const publication = this._presentationPublisher.consume(presentationFrame,
       this.state?.mode === 'flight' ? this._livePosePublicationOptions(presentationFrame) : undefined);
     // The stepped apply can legitimately ack only what it reached this present —
@@ -31508,29 +31518,7 @@ export const render = {
     }
     const poseFeed = tryPresentedCall(this, 'pose-table', tailPoseTable, undefined, publication)
       || this._poseFeedResult || { active: false, advancedForPack: false };
-    syncRepresentativeCombatActors(this.state, this);
-    this._cryoFrost = updateCryoFrost(this.state, this._meshes?.get?.(this.state?.playerId),
-      this._cryoFrost, this._presentationFrameDt);
-    // A worker restore can replace the structural player object after its opening mesh was
-    // admitted. The mesh remains keyed and mounted, but the replacement object's mesh/view
-    // references begin empty; when this happens inside the first-flight reconcile hold the
-    // hull is left behind at the restore pose. The player is an exact render focus, so heal
-    // that durable binding immediately instead of waiting for the deferred census.
-    {
-      const playerId = this.state?.playerId;
-      const player = playerId != null ? this.state.entities?.get?.(playerId) : null;
-      const mounted = playerId != null ? this._meshes?.get?.(playerId) : null;
-      if (player && player.alive !== false && player._noMesh !== true && mounted
-          && player.mesh !== mounted
-          && presentationMeshMatchesEntity(player, mounted, this.state)) {
-        player.mesh = mounted;
-        if (player.view) player.view.root = mounted;
-        else player.view = { root: mounted };
-        this._bindPresentationMesh(player, mounted);
-      }
-    }
     if (publication.remapped) this._presentationQueries?.reset?.();
-    if (this._presentationWorld?.pendingMeshBindings?.size) this._bindPublishedPresentationMeshes();
     // The worker publishes the complete pose table. Installing that commit
     // and the matching structural bindings is independent of roster size.
     if (this._snapshotFence && this._presentationWorld) {
@@ -31548,83 +31536,67 @@ export const render = {
         this._publishSnapshotFenceStats(count);
       }
     }
-    // While the GL context is lost, the renderer can't draw — skip all remaining per-frame work until
-    // webglcontextrestored rebuilds GPU resources. The derived publication mirror remains current.
-    if (this._contextLost) return false;
-    // Attribution CPU timer — opt-in only (perfRuntime.renderWorkEnabled default false).
-    const perf = this.state && this.state.perfRuntime;
-    const useCpu = !!(perf && perf.renderWorkEnabled && typeof perf.recordRenderWork === 'function');
-    const t0 = useCpu ? performance.now() : 0;
-    // M2: observe frameOriginSeq before any global→local projection this frame.
-    // On change, reproject cached local meshes/camera/VFX by delta (entities stay galactic-global).
-    if (this._frameMembrane) {
-      tryPresentedCall(this, 'frame-membrane', tailFrameMembraneSync);
+    return presentationTs;
+  },
+
+  _bindPresentedRows() {
+    syncRepresentativeCombatActors(this.state, this);
+    const player = presentedPlayer(this.state);
+    const mounted = this._meshes?.get?.(this.state.playerId);
+    this._cryoFrost = updateCryoFrost(this.state, mounted, this._cryoFrost, this._presentationFrameDt);
+    // A restored player can arrive after the opening hull was admitted.
+    // Repair only the current occupant's binding, before the first chase pose.
+    if (player && player.alive !== false && player._noMesh !== true && mounted
+        && player.mesh !== mounted
+        && presentationMeshMatchesEntity(player, mounted, this.state)) {
+      player.mesh = mounted;
+      if (player.view) player.view.root = mounted;
+      else player.view = { root: mounted };
+      this._bindPresentationMesh(player, mounted);
     }
-    // Measurement only (owner rule 2026-11-29: nothing reacts to frame time at runtime). Probes and
-    // the hitch recorder read these; no resolution, cap or quality decision is taken from them.
-    if (this.state && this.state.render) {
-      const rs = this.state.render;
-      rs.dynResBound = 'fixed';
-      rs.dynResEnabled = false;
+    if (this._presentationWorld?.pendingMeshBindings?.size) this._bindPublishedPresentationMeshes();
+  },
+
+  _posePresentedCamera(alpha, frameDt, cameraFrameDt, presentationTs, hold) {
+    if (hold) {
+      // Preserve the admitted pose, visibility, LOD and camera through first paint.
+      if (this.state.render) this.state.render.interpolationAlpha = 1;
+      return this._beginWorldFrame(frameDt, true);
     }
-    this._maintainPresentedWorld(frameDt);
-    const holdLoadingGpu = this.state && this.state.mode === 'loading';
-    const holdOpeningPicture = getLoadSession(this).picture.prepared === true
-      && this.state && ((holdLoadingGpu && getLoadSession(this.state)?.holds.graphPublicationFrozen === true)
-        || (this.state.mode === 'flight'
-          && !Number.isFinite(this.state.render && getLoadSession(this.state).paint.firstPlayableFrameAt)));
-    // No presentation path may hold poses while the sim keeps stepping. The kinetic crunch used to
-    // do exactly that for 1–2 frames per heavy hit: every hull froze, the sim ran on underneath,
-    // and the picture then snapped a frame or two forward — the player's own ship included.
-    // Hero beats slow both clocks through timeEffects so play resumes from the held moment.
-    // ONE WORLD CLOCK: the opening hold draws a prepared still; its decor free-runs on the wall.
-    if (holdOpeningPicture) this._beginWorldFrame(frameDt, true);
-    if (!holdOpeningPicture) {
-      if (this._snapshotFence) {
-        this._snapshotPresentationAlpha = this._snapshotFence.sample(getActivePoseFeed()?.displayTimeS);
-        this._snapshotPresentationSequence = this._snapshotFence.sequence;
-      }
-      // ONE WORLD CLOCK: the fence has just chosen the moment this frame draws. Everything
-      // world-space below (and vfx.update after this call) advances by this one frame.
-      const worldFrame = this._beginWorldFrame(frameDt, false);
-      // Shared clock for visualFactory self-animation (nav blinkers, spinning gems).
-      setFactoryPresentationNow(worldFrame.free ? worldFrame.phase : worldFrame.t);
-      // Pin the worker pair before culling or posing. The rock pool, bands,
-      // camera and effects all ask this record about the same two commits.
-      const frameAlpha = Number.isFinite(this._snapshotPresentationAlpha)
-        ? Math.max(0, Math.min(1, this._snapshotPresentationAlpha)) : alpha;
-      if (this.state && this.state.render) this.state.render.interpolationAlpha = frameAlpha;
-      beginFrameRecord(this.state, frameAlpha, this._snapshotFence, worldFrame.dt, frameDt);
-      tryPresentedCall(this, 'ship-pitch', tailShipPitch, undefined, worldFrame.dt, worldFrame.t);
-      this.syncEntityViews(alpha);
-      if (this.cam && typeof this.cam.follow === 'function') {
-        // The player hull was just posed from the snapshot fence; hand the camera that exact
-        // presented position so follow/lookahead/safe-rect never track a narrower sim-tick window
-        // than the mesh actually drew (a pack can span several ticks on a catch-up frame).
-        const player = presentedPlayer(this.state);
-        const pm = this._meshes?.get(player?.id ?? this.state.playerId);
-        const presented = pm && pm.position
-          && (pm.userData?.combatActorEpoch == null
-            || pm.userData.presentationOccupantGeneration === player?.occupantGeneration)
-          && Number.isFinite(pm.position.x) && Number.isFinite(pm.position.z)
-          ? pm.position
-          : null;
-        // Hero stops slow even the chase springs, which otherwise use wall time for steering.
-        const chaseDt = timeEffectsModule.isTimedPacing(this.state)
-          ? cameraFrameDt * presentationTs : cameraFrameDt;
-        tryPresentedCall(this, 'camera-follow', tailCameraFollow, undefined,
-          worldFrame.dt, frameAlpha, presented, chaseDt);
-        sealFrameRecord(this.state, this.cam.obj);
-      }
-    } else if (this.state && this.state.render) {
-      // prepareOpeningFirstPicture already published the exact final pose, visibility, camera, and
-      // LOD graph. Preserve that immutable composition through its first submit; re-running the
-      // ordinary flight selector here can start a new async LOD child replacement after the census.
-      // Simulation remains authoritative and continues; only its next presentation is delayed until
-      // the first paint releases the opening latch below.
-      this.state.render.interpolationAlpha = 1;
+    if (this._snapshotFence) {
+      this._snapshotPresentationAlpha = this._snapshotFence.sample(getActivePoseFeed()?.displayTimeS);
+      this._snapshotPresentationSequence = this._snapshotFence.sequence;
     }
-    if (!holdOpeningPicture && !holdLoadingGpu) {
+    const worldFrame = this._beginWorldFrame(frameDt, false);
+    // Shared clock for visualFactory self-animation (nav blinkers, spinning gems).
+    setFactoryPresentationNow(worldFrame.free ? worldFrame.phase : worldFrame.t);
+    const frameAlpha = Number.isFinite(this._snapshotPresentationAlpha)
+      ? Math.max(0, Math.min(1, this._snapshotPresentationAlpha)) : alpha;
+    if (this.state && this.state.render) this.state.render.interpolationAlpha = frameAlpha;
+    beginFrameRecord(this.state, frameAlpha, this._snapshotFence, worldFrame.dt, frameDt);
+    tryPresentedCall(this, 'ship-pitch', tailShipPitch, undefined, worldFrame.dt, worldFrame.t);
+    this.syncEntityViews(alpha);
+    if (this.cam && typeof this.cam.follow === 'function') {
+      const player = presentedPlayer(this.state);
+      const pm = this._meshes?.get(player?.id ?? this.state.playerId);
+      const presented = pm && pm.position
+        && (pm.userData?.combatActorEpoch == null
+          || pm.userData.presentationOccupantGeneration === player?.occupantGeneration)
+        && Number.isFinite(pm.position.x) && Number.isFinite(pm.position.z)
+        ? pm.position
+        : null;
+      // Hero stops slow even the chase springs, which otherwise use wall time for steering.
+      const chaseDt = timeEffectsModule.isTimedPacing(this.state)
+        ? cameraFrameDt * presentationTs : cameraFrameDt;
+      tryPresentedCall(this, 'camera-follow', tailCameraFollow, undefined,
+        worldFrame.dt, frameAlpha, presented, chaseDt);
+      sealFrameRecord(this.state, this.cam.obj);
+    }
+    return worldFrame;
+  },
+
+  _prepareInstanceFeed(worldDt, live) {
+    if (live) {
       tryPresentedCall(this, 'contact-shadow-pool', tailContactShadowPool);
       tryPresentedCall(this, 'shield-shell-clock', tailShieldShellClock);
       tryPresentedCall(this, 'ship-aux-pools', tailShipAuxPools);
@@ -31633,35 +31605,29 @@ export const render = {
       ? this._frameShadowCastRadius
       : tryPresentedCall(this, 'shadow-cast-radius', tailShadowCastRadius, SHADOW_ORTHO_EXTENT);
     this._frameShadowCastRadius = shadowRadius;
-    const worldDt = getWorldFrame().dt;
     tryPresentedCall(this, 'foundry-run-reconcile', tailFoundryRunReconcile);
     // Apply room material changes before either draw path sees this frame's source leaves.
     this._advanceFoundrySet(worldDt);
-    if (!holdOpeningPicture && !holdLoadingGpu) {
-      tryPresentedCall(this, 'authored-instances', tailAuthoredInstances, undefined, shadowRadius);
-    }
-    // Background-clock for distant animation (planet cloud drift, hero-star twinkle). Integrates real
-    // frame dt scaled by state.timeScale so the cosmos respects hit-stop/pause — a death freeze
-    // momentarily stills the clouds too, keeping the backdrop in the same time model as the action.
+    if (live) tryPresentedCall(this, 'authored-instances', tailAuthoredInstances, undefined, shadowRadius);
+    return shadowRadius;
+  },
+
+  _prepareWorldLighting(frameDt, worldDt, live) {
     tryPresentedCall(this, 'sector-post-transition', tailSectorPostTransition, undefined, frameDt);
     tryPresentedCall(this, 'sector-palette-transition', tailSectorPaletteTransition, undefined, frameDt);
     tryPresentedCall(this, 'marrow-cone', tailMarrowCone);
-    // The Bolus nose cone owns the player's bow light inside that sector; elsewhere it is ours.
-    // Arena lighting and the hero rim rake are world-space: they advance on the world frame.
     tryPresentedCall(this, 'nocturne', tailNocturne);
-    // DUST P3b — hero rim rake follows the presented player hull (no-op until flight).
     tryPresentedCall(this, 'hero-rig', tailHeroRig);
     tryPresentedCall(this, 'bolus-view', tailBolusView);
-    // ONE WORLD CLOCK: the backdrop, parallax, far-plane life and post shader time advance by the
-    // frame's world delta (worldFrame.js), so they hold and move with the ships.
     this._bgTime = (this._bgTime || 0) + worldDt;
     noteWorldLayer('backdrop', worldDt);
-    if (!holdOpeningPicture && !holdLoadingGpu) {
+    if (live) {
       tryPresentedCall(this, 'floor-marks', tailFloorMarks, undefined, worldDt);
-    }
-    if (!holdOpeningPicture && !holdLoadingGpu) {
       tryPresentedCall(this, 'backdrop', tailBackdrop, undefined, frameDt, worldDt);
     }
+  },
+
+  _preparePresentedShadows(shadowRadius, loading) {
     tryPresentedCall(this, 'shadow-map-enabled', tailShadowMapEnabled);
     if (tryPresentedCall(this, 'keylight-frustum', tailKeyLightFrustum, false, shadowRadius)) {
       this._shadowMapDirty = true;
@@ -31679,10 +31645,7 @@ export const render = {
         || shadowFollowChanged
         || this._shadowRefreshScheduled === true
       );
-      // P5: the first-20 s shadow hold is deleted — it dodged a stall the refresh gate below
-      // already removed, and it blinded shadows through exactly the first-encounter window.
-      const holdFirstFlightShadow = holdLoadingGpu;
-      const refreshShadow = !holdFirstFlightShadow && (this._foundrySet ? dirty : shouldRefreshRealtimeShadowMap({
+      const refreshShadow = !loading && (this._foundrySet ? dirty : shouldRefreshRealtimeShadowMap({
         lastPresentDtMs: this.state && this.state.render && this.state.render.lastPresentDtMs,
         skippedLast: this._shadowPresentSkipped === true || refreshWasPending,
         dirty,
@@ -31695,26 +31658,13 @@ export const render = {
       }
       if (!shadowMapActive) this._activeShadowCamera = null;
     }
-    // Shadow follow (graphics spec G): keep the key light's shadow frustum centered on the player
-    // so the tight 1400-unit ortho box always covers the local action. DirectionalLight position is
-    // an offset from its target; we move both together. No-op unless the shadow map will render.
     if (this._shadowRefreshScheduled) {
       this._activeShadowCamera = tryPresentedCall(this, 'active-shadow-camera', tailActiveShadowCamera, this._activeShadowCamera);
     }
     if (!this._shadowSettingOn && this._nocturne?.shadowLight && this._nocturne?.shadowsEnabled === true) {
       this._activeShadowCamera = tryPresentedCall(this, 'local-shadow-camera', tailLocalShadowCamera, null);
     }
-    const shadowCamera = this._activeShadowCamera || null;
-    if (!holdOpeningPicture && !holdLoadingGpu) {
-      tryPresentedCall(this, 'asteroid-instances', tailAsteroidInstances, undefined, shadowCamera);
-    }
-    // Collision/socket/landing debug overlay (spec §12.5). Repositions pooled markers over the live
-    // meshes once per frame; a cheap no-op when off (the group is hidden + nothing iterates).
-      if (this.collisionDebug && this.collisionDebug.on) {
-        tryPresentedCall(this, 'collision-debug', tailCollisionDebug);
-      }
-    if (useCpu) perf.recordRenderWork('prepareFrame', performance.now() - t0);
-    return true;
+    return this._activeShadowCamera || null;
   },
 
   // Counts recorded opening-admission handles that have not settled yet. Handles are attached
