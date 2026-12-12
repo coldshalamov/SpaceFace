@@ -1800,6 +1800,9 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
         }
         if (complete) {
           consumed[c.key] = true;
+          // A cast uses both hands of its binding through their individual ups, even
+          // if remapped over boost. Gyre is the intentional boost-and-lash chord.
+          if (actionMap.telekinesis?.includes(name)) consumed[c.mod] = true;
           modUsed[c.mod] = true;
         }
       }
@@ -1939,7 +1942,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
             const mod = soloDeferred[action];
             delete soloDeferred[action];
             pressed = modUsed[mod] !== true;
-            released = true;
+            released = pressed;
           } else if (!capture && held && soloDeferred[action] != null) {
             // A second binding of a multi-button verb went down while the modifier held the
             // action: the button's own edge is the press.

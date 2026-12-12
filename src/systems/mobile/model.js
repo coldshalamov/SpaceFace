@@ -22,6 +22,7 @@ export function shapeStick(dx, dy, radius, wasBoosting = false) {
 /** A fixed-start floating stick. Extra fingers cannot steal another finger's role. */
 export class MobileGestures {
   constructor() {
+    this.fireRelease = null;
     this.pointers = new Map(); this.stick = null; this.wheel = null; this.wheelPage = 0;
     this.pulses = []; this.sampled = {}; this.toggle = {}; this.flickS = 0; this.flick = null;
     this.linePoint = null; this.activity = false; this.cancelSerial = 0; this.cancelledRoles = new Set();
@@ -62,7 +63,10 @@ export class MobileGestures {
           this.pinch = { a: a.id, b: b.id, d0: d };
           // Gun contacts already down are suppressed for the rest of their hold: the release a
           // pinch leaves behind is "without firing", not a last shot as the stick re-arms.
-          for (const q of this.pointers.values()) if (q.role === 'fire') q.suppressed = true;
+          for (const q of this.pointers.values()) if (q.role === 'fire') {
+            q.suppressed = true;
+            this.cancelledRoles.add('fire');
+          }
         }
       }
     }
@@ -82,6 +86,9 @@ export class MobileGestures {
       this.flick = shapeStick(p.x - p.ox, p.y - p.oy, p.radius);
       p.flick = this.flick;
     }
+    // The last movement can arrive on pointerup, after the last held sample.
+    // Keep it for one frame, independent of which steering finger lifted first.
+    if (p.role === 'fire') this.fireRelease = cancel || p.suppressed ? null : p;
     // Sub-frame taps survive one fixed tick; cancellation is NEVER a tap.
     if (!cancel && !p.suppressed && (p.role === 'fire' || p.role === 'tether') && !p.sampled) this.pulse(p.role);
     if (cancel && p.pointsAtWorld) this.linePoint = null;
@@ -116,6 +123,7 @@ export class MobileGestures {
     return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : null;
   }
   reset() {
+    this.fireRelease = null;
     this.pointers.clear(); this.stick = null; this.wheel = null; this.pulses.length = 0;
     this.sampled = {}; this.toggle = {}; this.flickS = 0; this.flick = null; this.boostLatch = false;
     this.pinch = null; this.pinchBase = null; this.linePoint = null;
@@ -152,13 +160,15 @@ export class MobileGestures {
       flight = { ...this.flick, magnitude: 1, boost: true, brake: false, active: true, flick: true };
       this.flickS = Math.max(0, this.flickS - step);
     }
-    const gun = this.pinch ? null : [...this.pointers.values()].find(p => p.role === 'fire' && !p.suppressed);
+    const released = this.fireRelease;
+    this.fireRelease = null;
+    const gun = this.pinch ? null : released || [...this.pointers.values()].find(p => p.role === 'fire' && !p.suppressed);
     const aim = gun && Math.hypot(gun.x - gun.ox, gun.y - gun.oy) > 14
       ? shapeStick(gun.x - gun.ox, gun.y - gun.oy, gun.radius) : null;
     const tether = [...this.pointers.values()].find(p => p.role === 'tether');
     if (tether && Math.abs(tether.y - tether.oy) > 18) actions[tether.y < tether.oy ? 'reelIn' : 'reelOut'] = true;
     const cancelledRoles = new Set(this.cancelledRoles); this.cancelledRoles.clear();
-    return { flight, actions, aim, cancelledRoles };
+    return { flight, actions, aim, cancelledRoles, ...(released && { fireReleased: true }) };
   }
 }
 /** Project a screen direction through the actual camera. Snapshot scratch ray values. */

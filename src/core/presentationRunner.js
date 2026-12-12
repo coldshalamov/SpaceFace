@@ -25,7 +25,7 @@ import { syncFocusLossHold } from './focusLossHold.js';
 import { noteFrameRatePresent } from './frameRateLog.js';
 import { setFocusPausePlate, worldHoldPlateVisible } from '../render/focusPausePlate.js';
 import { createTimeEffects, readTimeEffectsRequests, pacingScaleForFrame, easedPacingScale, nextTimeEffectDeadline } from './timeEffects.js';
-import { takeInstantTickRequest, INSTANT_EDGE_PACING_BELOW } from './clock.js';
+import { DisplayClock, takeInstantTickRequest, INSTANT_EDGE_PACING_BELOW } from './clock.js';
 import { getGamepadCaptureHandler } from '../ui/bindings.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
 
@@ -560,11 +560,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   }
 
   simulationRunner.setLifecycleGeneration?.(lifecycleGeneration);
-  // A worker-owned clock can be driven either by the legacy main-thread timer
-  // (the injected/node transport) or by a timer inside the DedicatedWorker.
-  // rAF only presents the newest completed snapshot for either owner.
+  // One clock per presentation owner. A headless host has no display to wait for.
   const workerPumpOwnsClock = simulationRunner.clockOwner === 'worker-pump'
     || simulationRunner.clockOwner === 'worker-local';
+  const displayClock = workerPumpOwnsClock ? new DisplayClock() : null;
   // The flight reveal veil (loadingPresenter) holds the sim at its spawn state until the world is
   // on screen. On the worker lane the clock runs in the worker, so the hold must reach it the
   // moment the veil arms (not at the next rAF, which a slow first draw delays by seconds), and
@@ -575,7 +574,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   let workerClockWanted = false;
   function applyWorkerClock(reason) {
     if (workerPumpOwnsClock) {
-      simulationRunner.setClockActive?.(!destroyed && workerClockWanted && !veilClockHeld && !graphicsClockHeld, reason);
+      simulationRunner.setClockActive?.(!destroyed && workerClockWanted && !veilClockHeld && !graphicsClockHeld, reason, displayClock);
     }
   }
   function syncFlightVeilClock() {
@@ -1507,10 +1506,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
 
   function advanceSimulation(frameDt, restoring, stepCap, perf) {
     const simFrameStart = measureNow();
-    // The worker lane owns a monotonic timer so a busy renderer cannot stop authoritative
-    // simulation. rAF still calls prepareWithoutAdvance to flush presentation-side commands and
-    // read the current accumulator, but it never advances the worker a second time. Main fallback
-    // has no clockOwner marker and keeps the established rAF advance path byte-for-byte in policy.
+    // Worker controls flush here, before the display publishes step demand.
+    // A delayed renderer cannot accumulate a backlog of unseen combat.
     // The flight reveal veil (loadingPresenter) also holds the main-lane sim at its spawn state
     // until the world is on screen.
     const veilHeld = flightVeilHeld();
@@ -1578,8 +1575,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     if (destroyed || suspended || !isPresentingState(lifecycleState)) return;
 
     diagnostics.executedFrames++;
-    // Report presentation liveness and reply progress. Explicit lifecycle transitions own pause.
-    try { simulationRunner.heartbeat?.(now); } catch (_) { /* the heartbeat transport owns failures */ }
     // The worker lane applies replies from the frame while these callbacks keep arriving.
     try { simulationRunner.noteAnimationFrame?.(); } catch (_) { /* optional */ }
     const restoring = lifecycleState === LOOP_LIFECYCLE_STATES.RESTORING;
@@ -1671,6 +1666,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         const step = advanceSimulation(frameDt, false, stepCap, perf);
         deferredCompatibilityReply = step.compatibilityReplyDeferred === true;
       }
+      // Watermark the input from this callback before waking the simulation.
+      try { simulationRunner.heartbeat?.(now); } catch (_) { /* the heartbeat transport owns failures */ }
       const skipPresentation = destroyed || suspended
         || (!restoring && lifecycleState === LOOP_LIFECYCLE_STATES.RESTORING);
       // A skipped/restored callback must not carry loading or pause wall time into the first

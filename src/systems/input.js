@@ -27,7 +27,8 @@ import {
   flightMouseUpDescriptor,
   flightKeyUpDescriptor,
   flightMouseDownDescriptor,
-  flightPointerOnCanvas,
+  flightPointerDescriptor,
+  isTouchPointer,
   laneViewportOverride,
   modalInputActive,
   selectedWorldSiteTarget,
@@ -81,7 +82,7 @@ import {
   shapePadVector,
 } from './gamepad.js';
 import { createLaneTouchReducer } from './mobile/laneTouchReducer.js';
-import { createMasslineInputGrammar } from './masslineInputGrammar.js';
+import { createMasslineInputGrammar, MASSLINE_HOLD_S } from './masslineInputGrammar.js';
 import { wrapAngle } from '../core/rng.js';
 import { massline2Flag, travelFlag } from '../data/featureFlags.js';
 import { TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
@@ -698,7 +699,7 @@ function queuedPowerPress(host, power) {
   return false;
 }
 
-function takeOldestTetherEdge(host, state) {
+function takeOldestTetherEdge(host, state, allowThrowTap) {
   const queue = host._keyEdgeQueue;
   if (!queue || queue.length === 0) return null;
   for (let i = queue.length - 1; i >= 0; i--) {
@@ -712,6 +713,21 @@ function takeOldestTetherEdge(host, state) {
   if (index < 0) return null;
   const [edge] = queue.splice(index, 1);
   host._flightActions?.take(edge.actionSequence, state.tick);
+  // A complete tap over a throwable must reach this tick even in slow time. A latch,
+  // anchor, hold or other seat still needs its own ordered transition.
+  if (allowThrowTap && edge.pressed && edge.attachment && edge.source !== 'touch'
+    && !host._held(state, 'tether') && isCurrentAttachment(edge.attachment, state.player.tether, state)) {
+    const next = queue.findIndex((e) => e.action === 'tether');
+    const up = queue[next];
+    if (up && !up.pressed && up.code === edge.code && up.pressS < MASSLINE_HOLD_S - 1e-10
+      && canAimAttachedThrow(state)) {
+      queue.splice(next, 1);
+      host._flightActions?.take(up.actionSequence, state.tick);
+      edge.tap = true;
+      edge.pressS = up.pressS;
+      edge.actionSequence = up.actionSequence;
+    }
+  }
   return edge;
 }
 
@@ -943,10 +959,13 @@ export function domPointerMoveEvent(host, d = {}) {
     host._ndc.y = -(host._screen.y / geometry.height) * 2 + 1;
   }
   syncPointerScreen(host.state, host._screen.x, host._screen.y);
-  // noteFlightPointer equivalent — uiCommand already computed on the DOM realm.
-  if (d.uiCommand !== true) {
-    host._kbmActivityPending = true;
-    host._pointerHelmEdge = true;
+  // Ignore a duplicate compatibility move and accumulate sub-pixel travel. A click
+  // still claims the pointer at rest. A locked mouse reports relative motion only.
+  if (!d.uiCommand && !d.neutralize && (d.type === 'mousedown' || host.state?.input?.autoFire
+    || host._aimPointerX == null || Math.abs(d.clientX - host._aimPointerX) + Math.abs(d.clientY - host._aimPointerY) >= 3)) {
+    host._aimPointerX = d.clientX;
+    host._aimPointerY = d.clientY;
+    host._kbmActivityPending = host._pointerAimPending = true;
   }
 }
 
@@ -1056,6 +1075,8 @@ function abandonTelekinesisGesture(host) {
   // first fresh press after refocus (or replay a stale arrow release into a later cast).
   host._tkDevLeft = false;
   host._tkDevFirePrev = false;
+  host._tkDevice = null;
+  host._tkTouchEnd = null;
 }
 
 // A mouse edge that carries the world point under the pointer re-seats the lane cursor first, so the
@@ -1215,6 +1236,10 @@ export const input = {
     this._lastKbmTick = -1;
     this._lastKbmSeq = -1;
     this._kbmActivityPending = false;
+    this._aimSource = null;
+    this._aimSticks = null;
+    this._aimPointerX = null;
+    this._pointerAimPending = false;
     this._inputActivitySeq = 0;
     this._lastInputWallMs = 0;
     this._canvas = (typeof document !== 'undefined') ? document.getElementById('gl-canvas') : null;
@@ -1345,6 +1370,10 @@ export const input = {
           for (const action of SAMPLED_TOUCH_PRESS_ACTIONS) wasHeld[action] = !!this.touch.actions?.[action]?.held;
           const tetherWasHeld = !!this.touch.actions?.tether?.held;
           this.touch.applyLaneFrame(d.frame, this);
+          // A neutral snapshot can follow a release before slow time owes a tick.
+          // Save the terminal contact, including its final aim, until it is consumed.
+          if (!d.frame?.active || d.frame.cancelledRoles?.includes('fire')) this._tkTouchEnd = 'cancel';
+          else if (d.frame.fireReleased) this._tkTouchEnd = d.frame.axes;
           const tetherHeld = !!this.touch.actions?.tether?.held;
           const quarantine = this._touchPressQuarantine || (this._touchPressQuarantine = Object.create(null));
           if (d.frame?.active === false) discardSampledTouchPresses(this);
@@ -1423,17 +1452,10 @@ export const input = {
       domKeyEvent(this, flightKeyUpDescriptor(e));
     }, { capture: true });
     listen(windowTarget, 'blur', () => this.releaseHeldControls('window-blur'));
-    const pointerDescriptor = (e) => ({
-      type: e.type,
-      clientX: e.clientX,
-      clientY: e.clientY,
-      movementX: e.movementX,
-      movementY: e.movementY,
-      overFlightCanvas: flightPointerOnCanvas(e, this._canvas),
-      uiCommand: isUiCommandTarget(e.target),
-      neutralize: shouldNeutralizeFlightInput(this.state, modalInputActive()),
-    });
-    const handlePointerMove = (e) => domPointerMoveEvent(this, pointerDescriptor(e));
+    const pointerDescriptor = (e) => flightPointerDescriptor(e, this._canvas, this.state);
+    const handlePointerMove = (e) => {
+      if (!isTouchPointer(e)) domPointerMoveEvent(this, pointerDescriptor(e));
+    };
     // Capture pointer truth before overlays can consume the event. Electron focus/activation can
     // otherwise leave the software cursor at its fallback center until a later unhandled move.
     listen(windowTarget, 'mousemove', handlePointerMove, { capture: true });
@@ -1450,8 +1472,12 @@ export const input = {
       },
       suppressContextMenu: true,
     });
-    listen(windowTarget, 'mouseup', (e) => domMouseUpEvent(this, { ...flightMouseUpDescriptor(e), capturedAt: eventCaptureWallMs(e) }), { capture: true });
-    listen(windowTarget, 'pointercancel', () => this.releaseHeldControls('pointercancel'));
+    listen(windowTarget, 'mouseup', (e) => {
+      if (!isTouchPointer(e)) domMouseUpEvent(this, { ...flightMouseUpDescriptor(e), capturedAt: eventCaptureWallMs(e) });
+    }, { capture: true });
+    listen(windowTarget, 'pointercancel', (e) => {
+      if (!isTouchPointer(e)) this.releaseHeldControls('pointercancel');
+    });
     const pointerLockTarget = typeof document !== 'undefined' ? document : null;
     listen(pointerLockTarget, 'visibilitychange', () => {
       if (pointerLockTarget.visibilityState === 'hidden') this.releaseHeldControls('visibility-hidden');
@@ -1713,7 +1739,8 @@ export const input = {
       && Object.prototype.hasOwnProperty.call(committedInput, 'aimIntentActive')) {
       committedInput.aimIntentActive = false;
     }
-    this._kbmActivityPending = false;
+    this._kbmActivityPending = this._pointerAimPending = false;
+    this._aimSticks = null;
     this._travelEdge = false;
     this._cmHeld = false;
     // Keyboard transitions remain event-owned after restore. Only polled gamepad actions need a
@@ -1882,11 +1909,6 @@ export const input = {
       && gp.actions[action] && gp.actions[action].held);
   },
 
-  /**
-   * Pad (LB+X) and touch (the Telekinesis key): one press opens a single 160 WU box at the aim
-   * reticle, the fire button (RT / the touch fire key) throws along the aim, a second press cancels.
-   * They publish the same ordered edges as the mouse, so the telekinesis system has one input path.
-   */
   /** Pad pair: LB+R3 picks a hostile (Tab), LB+L3 picks an object (Shift-Tab). Same edges as the keys.
    *  While LB is held, a fast right-stick flick (below 0.3 within the last 7 ticks, now past 0.7)
    *  is a directional Tab: a cone pick at the stick aim point (player + aim direction x 300 WU),
@@ -1952,40 +1974,59 @@ export const input = {
     return targetId != null && this._padEdge(gp, 'scanPulse');
   },
 
+  /**
+   * Pad (LB+X) and touch (the Telekinesis key): one press opens a single 160 WU box at the aim
+   * reticle, the fire button (RT / the touch fire key) throws along the aim, a second press cancels.
+   * They publish the same ordered edges as the mouse, so the telekinesis system has one input path.
+   */
   _deviceTelekinesis(state, gp, tp, p, inp, gpFire, tpFire) {
-    const edges = inp.telekinesisEdges || (inp.telekinesisEdges = []);
-    const fireHeld = gpFire || tpFire;
-    const firePressed = fireHeld && !this._tkDevFirePrev;
-    this._tkDevFirePrev = fireHeld;
-    if (!telekinesisOwned(state) || !p || !p.pos) { this._tkDevLeft = false; return; }
-    const aiming = telekinesisPhase(this) === 'aim';
-    const padPress = this._padEdge(gp, 'telekinesis');
+    const edges = inp.telekinesisEdges;
+    const local = !tp?.applyLaneFrame && tp?.mobile?.frame;
+    const end = this._tkTouchEnd || (local?.cancelledRoles?.has('fire') ? 'cancel' : local?.fireReleased && tp.axes);
+    this._tkTouchEnd = null;
+    const firePressed = (gpFire || tpFire) && !this._tkDevFirePrev;
+    this._tkDevFirePrev = gpFire || tpFire;
     const touchPress = takeSampledPress(this, state, 'telekinesis')
-      || !!(tp && tp.isConnected() && tp.actions.telekinesis && tp.actions.telekinesis.pressed);
-    const aim = inp.aimWorld;
-    if (padPress || touchPress) {
-      if (aiming) {
-        edges.push({ kind: 'cancel', pressed: true, x: 0, z: 0 });
-        this._tkDevLeft = false;
-      } else if (aim && Number.isFinite(aim.x) && Number.isFinite(aim.z)) {
-        const h = TELEKINESIS_REFERENCE_EDGE_WU / 2;
-        edges.push({ kind: 'right', pressed: true, x: aim.x - h, z: aim.z - h });
-        edges.push({ kind: 'right', pressed: false, x: aim.x + h, z: aim.z + h });
-      }
+      || !!(tp?.isConnected() && tp.actions.telekinesis?.pressed);
+    if (!telekinesisOwned(state) || !p?.pos) { this._tkDevLeft = false; this._tkDevice = null; return; }
+    const aiming = telekinesisAiming(this);
+    const padPress = this._padEdge(gp, 'telekinesis');
+    const lost = this._tkDevice === 'touch' ? end === 'cancel' || !tp?.isConnected()
+      : this._tkDevice === 'gamepad' && (!gp?.isConnected() || gp.deviceLostThisFrame);
+    if (aiming && (padPress || touchPress || lost)) {
+      edges.push({ kind: 'cancel', pressed: true, x: 0, z: 0 });
+      this._tkDevLeft = false;
+      this._tkDevice = null;
       return;
     }
-    if (aiming && firePressed && !this._tkDevLeft) {
-      this._tkDevLeft = true;
-      edges.push({ kind: 'left', pressed: true, x: p.pos.x, z: p.pos.z });
-    } else if (this._tkDevLeft && !fireHeld) {
+    const aim = inp.aimWorld;
+    if (!aiming) {
       this._tkDevLeft = false;
-      let dx = aim ? aim.x - p.pos.x : 0;
-      let dz = aim ? aim.z - p.pos.z : 0;
-      let len = Math.hypot(dx, dz);
-      if (!(len > 1e-6)) { dx = Math.cos(p.rot || 0); dz = Math.sin(p.rot || 0); len = 1; }
-      edges.push({ kind: 'left', pressed: false,
-        x: p.pos.x + (dx / len) * TELEKINESIS_DEVICE_THROW_WU, z: p.pos.z + (dz / len) * TELEKINESIS_DEVICE_THROW_WU });
+      this._tkDevice = null;
+      if (!(padPress || (touchPress && end !== 'cancel')) || !Number.isFinite(aim?.x) || !Number.isFinite(aim.z)) return;
+      this._tkDevice = padPress ? 'gamepad' : 'touch';
+      const h = TELEKINESIS_REFERENCE_EDGE_WU / 2;
+      edges.push({ kind: 'right', pressed: true, x: aim.x - h, z: aim.z - h });
+      edges.push({ kind: 'right', pressed: false, x: aim.x + h, z: aim.z + h });
     }
+    const lifted = end && end !== 'cancel';
+    if (!this._tkDevLeft && (firePressed || lifted)) {
+      this._tkDevLeft = true;
+      this._tkDevice = tpFire || lifted ? 'touch' : 'gamepad';
+      edges.push({ kind: 'left', pressed: true, x: p.pos.x, z: p.pos.z });
+    }
+    const touchDrag = this._tkDevice === 'touch';
+    if (!this._tkDevLeft || (touchDrag ? tpFire && !lifted : gpFire)) return;
+    this._tkDevLeft = false;
+    this._tkDevice = null;
+    // Touch axes are already projected by the deck. A steering finger (or a pad)
+    // cannot redirect the release during a later sample.
+    let dx = touchDrag && lifted ? end.rightX : aim.x - p.pos.x;
+    let dz = touchDrag && lifted ? -end.rightY : aim.z - p.pos.z;
+    let len = Math.hypot(dx, dz);
+    if (!(len > 1e-6)) { dx = Math.cos(p.rot || 0); dz = Math.sin(p.rot || 0); len = 1; }
+    edges.push({ kind: 'left', pressed: false,
+      x: p.pos.x + dx / len * TELEKINESIS_DEVICE_THROW_WU, z: p.pos.z + dz / len * TELEKINESIS_DEVICE_THROW_WU });
   },
 
   _updateCountermeasureHold(held, inp) {
@@ -2371,14 +2412,21 @@ export const input = {
       tpAimActive = Math.abs(tp.axes.rightX) > 0.001 || Math.abs(tp.axes.rightY) > 0.001;
     }
 
-    // F4/G9: last-active (tick, sequence) wins for aim — no device-type priority on ties.
-    // Never compare performance.now()/Date.now() — wall-clock is non-deterministic.
-    const gpTick = gp && Number.isFinite(gp.lastActiveTick) ? gp.lastActiveTick : -1;
-    const gpSeq = gp && Number.isFinite(gp.lastActiveSeq) ? gp.lastActiveSeq : -1;
-    const tpTick = tp && Number.isFinite(tp.lastActiveTick) ? tp.lastActiveTick : -1;
-    const tpSeq = tp && Number.isFinite(tp.lastActiveSeq) ? tp.lastActiveSeq : -1;
-    const kbmRecent = activityStampMoreRecent(this._lastKbmTick, this._lastKbmSeq, gpTick, gpSeq)
-      && activityStampMoreRecent(this._lastKbmTick, this._lastKbmSeq, tpTick, tpSeq);
+    // Movement, buttons and aim are independent. Holding a stick still, pressing
+    // F or firing a trigger must never re-claim aim after another device moved.
+    const padMoved = movedAimStick(this, 'pad', gpAimActive && gp.axes);
+    const touchMoved = movedAimStick(this, 'touch', tpAimActive && tp.axes);
+    if (this._pointerAimPending) this._aimSource = 'pointer';
+    else if (touchMoved && (!padMoved ||
+      activityStampMoreRecent(tp.lastActiveTick, tp.lastActiveSeq, gp.lastActiveTick, gp.lastActiveSeq))) {
+      this._aimSource = 'touch';
+    } else if (padMoved) this._aimSource = 'gamepad';
+    else if (this._aimSource === 'gamepad' && !gp?.isConnected()) this._aimSource = tpAimActive ? 'touch' : null;
+    else if (this._aimSource === 'touch' && !touchActive) this._aimSource = gpAimActive ? 'gamepad' : null;
+    this._pointerAimPending = false;
+    const pointerAim = this._aimSource === 'pointer' || (!this._aimSource && this._screen.active);
+    gpAimActive = gpAimActive && this._aimSource === 'gamepad';
+    tpAimActive = tpAimActive && this._aimSource === 'touch';
 
     // Even opposing keys claim keyboard control: cancelling all four means STOP, not
     // fall back to a previously active joystick whose last sample is still nonzero.
@@ -2387,9 +2435,6 @@ export const input = {
       || this._held(state, 'strafeLeft') || this._held(state, 'strafeRight')
       || wheelOn('strafeLeft') || wheelOn('strafeRight'));
     const kbdDrive = !!(saucerKeys || kbdTurn || kbdMoveX || kbdMoveZ || kbdBrakeHeld || kbdBoost);
-    // The pointer never owns the helm: mouse motion claims the keyboard/mouse device for AIM
-    // (kbmRecent stamps above), never movement ownership. Movement stays with keys/pad/touch.
-    this._pointerHelmEdge = false;
     resolveMovementOwner(this, { kbdDrive, gp, tp });
     let keyboardBrake = !!kbdBrakeHeld;
     // Ownership gates the drive vector only (turn/move axes). Boost and brake are modifiers,
@@ -2446,9 +2491,7 @@ export const input = {
     }
     // Pad and touch reach telekinesis through the same edges the mouse makes; while a cast is open
     // the fire button throws instead of shooting.
-    this._deviceTelekinesis(state, gp, tp, p, inp, !!gpFire, !!tpFire);
-    const tkDeviceAiming = telekinesisPhase(this) === 'aim';
-    inp.fire = kbdFire || (!tkDeviceAiming && (gpFire || tpFire));
+    inp.fire = !telekinesisAiming(this) && (kbdFire || gpFire || tpFire);
     // Explicit device input interrupts G-stick steering without switching off gun targeting.
     // Do not infer this from the auto pilot's axes one system later: those include reverse
     // components while turning and used to silently press the player's brake.
@@ -2480,9 +2523,11 @@ export const input = {
     // A press belongs to the attachment present when it was sampled. The press that latches
     // a body can reel it, and must be released before a new tap can throw it.
     let localTouchSequence = 0;
-    const tetherEdge = takeOldestTetherEdge(this, state);
+    const throwMode = releaseAssistMode(state);
+    const tetherEdge = takeOldestTetherEdge(this, state, throwMode !== 'arm' && !toggleLive('massline')
+      && !holdEdges.massline && !gp?.actions?.massline?.held && !this.touch?.actions?.tether?.held);
     const keyLineHeld = tetherEdge
-      ? (tetherEdge.pressed || (tetherEdge.source === 'touch'
+      ? !tetherEdge.tap && (tetherEdge.pressed || (tetherEdge.source === 'touch'
         ? input._held.call(this, state, 'tether')
         : this._heldExcept(state, 'tether', tetherEdge.code)))
       : this._held(state, 'tether');
@@ -2514,6 +2559,7 @@ export const input = {
       if (line) this._keyLatchIssued = false;
     }
     let releasedKeyLine;
+    const keyReelLine = this._keyReelLine;
     const keyPressSource = this._linePressSource;
     if (!keyLineHeld && this._keyThrowLineAtPress !== undefined) {
       releasedKeyLine = this._keyThrowLineAtPress;
@@ -2523,7 +2569,6 @@ export const input = {
       this._linePressSource = null;
       this._linePressSimTime = null;
     }
-    const throwMode = releaseAssistMode(state);
     const throwInput = keyLineHeld && keyPressSource !== 'touch'
       && isCurrentAttachment(this._keyThrowLineAtPress, tether, state)
       && canAimAttachedThrow(state);
@@ -2532,7 +2577,6 @@ export const input = {
     const throwArmHeld = throwMode === 'arm' && throwInput
       && input._held.call(this, state, 'tether');
     if (throwArmHeld) this._throwTapGuard = true;
-    inp.fireGroup = (mineHeld && !throwInput) ? 2 : (inp.fire ? 1 : null);
 
     // Countermeasure deploy (P1-7): edge-triggered flag consumed by systems/countermeasures.js.
     // We set a flag (not deploy directly) so the countermeasures system owns the cooldown/equip
@@ -2541,11 +2585,10 @@ export const input = {
       || takeSampledPress(this, state, 'countermeasure'), inp);
 
     const touchLinePoint = tp?.isConnected?.() ? tp.mobile?.frame?.linePointer : null;
-    inp.tetherPointer = !kbmRecent && touchLinePoint ? touchLinePoint : null;
-    const gpOrTouchAim = gpAimActive || tpAimActive;
+    inp.tetherPointer = !pointerAim && touchLinePoint ? touchLinePoint : null;
     const aimAxes = tpAimActive ? tp.axes : (gpAimActive ? gp.axes : null);
     const aimWorld = inp.aimWorld || (inp.aimWorld = { x: 0, z: 0 });
-    if (aimAxes && !kbmRecent && p && p.pos) {
+    if (aimAxes && !pointerAim && p && p.pos) {
       inp.aimIntentActive = true;
       // Stick aim puts the reticle along the stick's direction. The Line takes its own sample
       // before the gun reticle gets magnetism or lead.
@@ -2596,7 +2639,7 @@ export const input = {
         } else if (inp.aimAssistTargetId != null) delete inp.aimAssistTargetId;
       } else if (inp.aimAssistTargetId != null) delete inp.aimAssistTargetId;
       this._aimAssistPrevAngle = inp.aimAngle;
-      const controllerStickAim = inp.autoFire && gpAimActive && !tpAimActive && !kbmRecent;
+      const controllerStickAim = inp.autoFire && gpAimActive && !tpAimActive && !pointerAim;
       writeAutoTargetVector(inp, worldX, worldZ, controllerStickAim, ax, ay);
     } else {
       this._aimAssistPrevAngle = null;
@@ -2605,14 +2648,15 @@ export const input = {
       // A pad or touch pilot whose aim stick is idle has no cursor to point with, so their guns keep
       // leading the selected hostile (combat/autoTargetMode reads this flag). Minted only when true
       // so mouse-only and headless input objects keep their shape.
-      if (!kbmRecent && ((gp && gp.isConnected()) || touchActive)) inp.aimFromIdleStick = true;
+      if (!pointerAim && ((gp && gp.isConnected()) || touchActive)) inp.aimFromIdleStick = true;
       else if (inp.aimFromIdleStick) delete inp.aimFromIdleStick;
       // Mouse aim is INDEPENDENT of the nose: weapons gimbal toward the cursor (Phase 2).
       // FB-004: the raw _ndc stays the device truth; sensitivity and Y inversion apply to the
       // derived aim channel only (amplified or flipped NDC still raycasts — the aim just points
       // further out or mirrored across the horizon).
-      const hit = projectMouseAim(this, state);
-      const aimNdc = this._aimNdc;
+      const keepBearing = !pointerAim && this._aimSource && Number.isFinite(inp.aimAngle);
+      const hit = keepBearing ? aimWorld : projectMouseAim(this, state);
+      const aimNdc = keepBearing ? inp.mouseNdc : this._aimNdc;
       const w = hit && Number.isFinite(hit.x) && Number.isFinite(hit.z) ? hit : { x: 0, z: 0 };
       aimWorld.x = w.x; aimWorld.z = w.z;
       if (p && p.pos) inp.aimAngle = Math.atan2(w.z - p.pos.z, w.x - p.pos.x);
@@ -2621,13 +2665,16 @@ export const input = {
       pointerScreen.x = this._screen.x;
       pointerScreen.y = this._screen.y;
       pointerScreen.active = this._screen.active;
-      inp.aimIntentActive = pointerScreen.active === true;
-      if (kbmRecent || (!touchActive && !gp?.isConnected())) {
+      inp.aimIntentActive = pointerAim && pointerScreen.active === true;
+      if (pointerAim || (!touchActive && !gp?.isConnected())) {
         inp.tetherPointer = sampleMouseTetherPointer(this, state);
       }
-      if (inp.autoFire) publishAutoTargetStick(this, inp);
+      if (inp.autoFire && !keepBearing) publishAutoTargetStick(this, inp);
       else writeAutoTargetVector(inp);
     }
+    this._deviceTelekinesis(state, gp, tp, p, inp, !!gpFire, !!tpFire);
+    if (this._tkDevice || inp.telekinesisEdges?.length) inp.fire = false;
+    inp.fireGroup = (mineHeld && !throwInput) ? 2 : (inp.fire ? 1 : null);
     // After the stick-aim block: the pad flick reads this tick's aimAngle, and the cycle edges
     // read the freshly aimed (assist-shaped) aimWorld. Nothing above reads selectEdges.
     this._deviceSelect(gp, inp, p);
@@ -2689,6 +2736,7 @@ export const input = {
       if (line) this._padLatchIssued = false;
     }
     let releasedPadLine;
+    const padReelLine = this._padReelLine;
     let padPressS;
     if (!gpMasslineHeld && this._padLineAtPress !== undefined) {
       releasedPadLine = this._padLineAtPress;
@@ -2754,13 +2802,13 @@ export const input = {
     }
     const masslineCommand = masslineGrammar.step(dt, {
         attached: tetherActive,
-        held: masslineHeld,
+        held: masslineHeld, tap: tetherEdge?.tap,
         lineLength: rawLineLength,
         orbitDirection: rawOrbitDirection,
         pump: inp.boost,
         source: masslineSource,
-        silentRelease: !masslineHeld && (!!gp?.deviceLostThisFrame
-          || (cargoCapturesPad && masslineGrammar.command.source === 'gamepad')),
+        silentRelease: !masslineHeld && masslineGrammar.command.source === 'gamepad'
+          && (!!gp?.deviceLostThisFrame || cargoCapturesPad),
         pressS: tetherEdge?.pressS ?? padPressS,
         holdElapsedS,
         holdEligible: (this._keyReelLine === undefined || isCurrentAttachment(this._keyReelLine, activeLine, state))
@@ -2782,7 +2830,8 @@ export const input = {
     // Hold the Line to tow and swing the body; letting go throws it (owner 2026-12-07). The throw
     // is the one existing path: the same throwTap a short tap raises, aimed by the lock or pointer.
     if (releasedKeyLine !== undefined && !tetherHeld) {
-      if (this._holdThrowReady && !acts.throwTap && throwMode !== 'arm' && keyPressSource !== 'touch'
+      if (this._holdThrowReady && isCurrentAttachment(keyReelLine, activeLine, state)
+        && !acts.throwTap && throwMode !== 'arm' && keyPressSource !== 'touch'
         && activeLine === tether && canAimAttachedThrow(state)) { acts.throwTap = true; acts.throwLaunch = true; }
       this._holdThrowReady = false;
     } else if (keyLineHeld && masslineCommand.lineControl && keyPressSource !== 'touch'
@@ -2803,7 +2852,8 @@ export const input = {
     // A captured, quarantined, lost or disconnected pad is not a release (the grammar's silentRelease rule): never throw then.
     const padSilent = !!gp?.deviceLostThisFrame || cargoCapturesPad || !gamepadLineAllowed || !(gp?.isConnected?.());
     if (releasedPadLine !== undefined && !gpMasslineHeld) {
-      if (this._padHoldThrowReady && !padSilent && !acts.throwTap && !wasToggledPadReel && throwMode !== 'arm'
+      if (this._padHoldThrowReady && isCurrentAttachment(padReelLine, activeLine, state)
+        && !padSilent && !acts.throwTap && !wasToggledPadReel && throwMode !== 'arm'
         && activeLine === tether && canAimAttachedThrow(state)) { acts.throwTap = true; acts.throwLaunch = true; }
       this._padHoldThrowReady = false;
     } else if (gpMasslineHeld && masslineCommand.lineControl && activeLine === tether && canAimAttachedThrow(state)) {
@@ -2958,9 +3008,9 @@ export const input = {
     // visuals follow the fight, while the left stick's world-frame drive vector (already
     // written into moveX/moveZ above) keeps translation free. The brake decomposes
     // counter-velocity through the same ship axes stepTranslation uses. Pad only: the
-    // kbmRecent gate below keeps a mouse hand from ever being steered by this block.
+    // pointerAim gate below keeps a mouse hand from ever being steered by this block.
     if (padScheme === 'twinstick' && p && p.pos && gp && gp.isConnected()) {
-      if (gpAimActive && !tpAimActive && !kbmRecent && Number.isFinite(inp.aimAngle)) {
+      if (gpAimActive && !tpAimActive && !pointerAim && Number.isFinite(inp.aimAngle)) {
         const err = wrapAngle(inp.aimAngle - (p.rot || 0));
         inp.turnIntent = Math.abs(err) < HELM_DEADBAND
           ? 0
@@ -2997,7 +3047,7 @@ export const input = {
     const run = state.run;
     // manualFlightInput interrupts G steering, so a sampled pointer act has its own admission.
     // Wallet commits replace run objects; the issued retire token preserves run identity.
-    const combatStickPilotAct = !!(combatStickPilotRun && inp.autoFire && kbmRecent
+    const combatStickPilotAct = !!(combatStickPilotRun && inp.autoFire && pointerAim
       && inp.autoTargetVector?.active && run?.phase === 'active' && run.wave === combatStickPilotWave
       && (run === combatStickPilotRun || (Number.isSafeInteger(combatStickPilotRun.retireToken)
         && run.retireToken === combatStickPilotRun.retireToken)));
@@ -3021,11 +3071,18 @@ function canAimAttachedThrow(state) {
   return massline2Flag('throw') && isThrowArmPayload(state);
 }
 
-/**
- * G9: compare shared (tick, sequence) activity stamps.
- * Higher tick wins; on equal tick, higher sequence wins (strict — no device-type priority).
- * @returns {boolean} true when A is strictly more recent than B
- */
+// Compare against the last deliberate stick position. The pad adapter has already
+// applied its dead zone. Resting noise cannot take aim from another hand.
+function movedAimStick(host, key, axes) {
+  const memory = host._aimSticks || (host._aimSticks = {});
+  const last = memory[key] || (memory[key] = { x: 0, y: 0 });
+  if (!axes) { last.x = last.y = 0; return false; }
+  const dx = axes.rightX - last.x, dy = axes.rightY - last.y;
+  if (dx * dx + dy * dy < 0.05 * 0.05) return false;
+  last.x = axes.rightX; last.y = axes.rightY;
+  return true;
+}
+
 /**
  * Pointer motion over a control does not become helm activity. A flight-surface
  * pointer still marks the keyboard/mouse device so aim can follow it.
@@ -3034,7 +3091,7 @@ export function noteFlightPointer(host, target) {
   if (!host) return false;
   if (isUiCommandTarget(target)) return false;
   host._kbmActivityPending = true;
-  host._pointerHelmEdge = true;
+  host._pointerAimPending = true;
   return true;
 }
 

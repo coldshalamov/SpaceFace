@@ -18,7 +18,7 @@
 // there keeps reading the live DOM.
 
 import { binding, DEFAULT_BINDINGS } from '../data/inputBindingLabels.js';
-import { isUiCommandTarget } from '../data/inputCapturePredicates.js';
+import { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
 import { massline2Flag } from '../data/featureFlags.js';
 
@@ -315,6 +315,25 @@ export function flightMouseDownDescriptor(event, canvas, pointer, state = null, 
   return d;
 }
 
+// A touch contact already has an owner in the mobile controls. Do not also turn
+// its compatibility mouse stream into aim, fire or a release on another seat.
+export function isTouchPointer(event) {
+  return event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents === true;
+}
+
+export function flightPointerDescriptor(e, canvas, state) {
+  return {
+    type: e.type,
+    clientX: e.clientX,
+    clientY: e.clientY,
+    movementX: e.movementX,
+    movementY: e.movementY,
+    overFlightCanvas: flightPointerOnCanvas(e, canvas),
+    uiCommand: isUiCommandTarget(e.target),
+    neutralize: shouldNeutralizeFlightInput(state, modalInputActive()),
+  };
+}
+
 export function flightPointerOnCanvas(event, canvas) {
   if (!canvas) return true;
   if (event.target !== canvas) return false;
@@ -326,6 +345,7 @@ export function flightPointerOnCanvas(event, canvas) {
 export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDown, onCanvasChanged, onPointerLeave, suppressContextMenu }) {
   let disposed = false;
   const mouseDown = (event) => {
+    if (isTouchPointer(event)) return;
     onMouseDown(event, canvas);
     if (event.button === 1 && typeof event.preventDefault === 'function') event.preventDefault();
   };

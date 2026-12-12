@@ -49,7 +49,7 @@ test('two worker samples before a due tick retain the ordered Line tap and its s
 
 test('power and chord transitions land in physical order with no sustained re-press', () => {
   const { gamepad, tick } = fixture();
-  gamepad.applyLaneFrame(frame([3]));
+  gamepad.applyLaneFrame(frame([0]));
   gamepad.applyLaneFrame(frame());
   gamepad.applyLaneFrame(frame([4]));
   gamepad.applyLaneFrame(frame([4, 1]));
@@ -63,7 +63,7 @@ test('power and chord transitions land in physical order with no sustained re-pr
   assert.equal(gamepad.getAction('scanPulse').pressed, false);
   tick();
   assert.equal(gamepad.getAction('scanPulse').pressed, true);
-  assert.equal(gamepad.getAction('bomb').pressed, false, 'chord key is consumed before its solo power');
+  assert.equal(gamepad.getAction('shove').pressed, false, 'LB+B is scan, B alone is shove');
   assert.equal(gamepad.getAction('scanPulse').held, true);
   tick();
   assert.equal(gamepad.getAction('scanPulse').pressed, false);

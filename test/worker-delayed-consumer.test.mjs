@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
-import { FixedStepClock, nextFixedStepDeadline, SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS } from '../src/core/clock.js';
+import { DisplayClock, FixedStepClock, nextFixedStepDeadline, SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_CLOCK_STEPS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS } from '../src/core/clock.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { laneDomEvent } from '../src/core/simLaneCommands.js';
@@ -265,7 +265,7 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   t.after(async () => { lane.close(); await settle(); });
   return {
     state, lane, posts, seenEvents, seenImpacts, batches, appliedCommands, timerDelays, clock: context.fixture.clock,
-    send,
+    send, settle,
     now: () => now,
     skip(ms) { now += Math.max(0, ms); },
     maxPendingTimers: () => maxPendingTimers,
@@ -317,6 +317,38 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
     },
   };
 }
+
+test('the real lane wakes from display demand and cannot run ahead while the display is blocked', async t => {
+  const f = await fixture(t, { bodies: 1 });
+  const clock = new DisplayClock();
+  const runner = f.lane.runner;
+  f.state.mode = 'flight';
+  f.state.timeScale = 1;
+  runner.setClockActive(true, 'flight', clock);
+  await f.settle();
+  const frame = async () => {
+    runner.heartbeat(f.now());
+    await new Promise(resolve => setImmediate(resolve));
+    await f.settle();
+  };
+  await frame();
+  f.skip(1000 / 60);
+  await frame();
+  assert.equal(f.clock.stepCount, 1);
+  await f.until(235);
+  assert.equal(f.clock.stepCount, 1, 'no callback means no combat');
+  await frame();
+  assert.ok(f.clock.stepCount > 1 && f.clock.stepCount <= 4);
+  assert.equal(f.clock.shedStepCount, 0);
+  runner.setClockActive(false, 'hidden', clock);
+  await f.settle();
+  const paused = f.clock.stepCount;
+  f.skip(7500);
+  runner.setClockActive(true, 'visible', clock);
+  await f.settle();
+  await frame();
+  assert.equal(f.clock.stepCount, paused);
+});
 
 test('continuous production heartbeats keep worker congestion as honest catch-up debt', async t => {
   const f = await fixture(t, { bodies: 4 });
@@ -371,12 +403,11 @@ test('intrinsically overloaded worker carries bounded debt without growing a tim
   await f.until(1000);
   await f.until(2000);
   assert.ok(f.clock.stepCount < 70, '39 ms authoritative steps cannot become 60 Hz through scheduler accounting');
-  // ONE WORLD CLOCK: sustained overload sheds excess debt past the 3-tick hard cap rather than
-  // banking a backlog or running the deleted legacy dilation loop.
-  assert.ok(f.clock.shedStepCount > 0, 'sustained overload sheds excess debt past the 3-tick cap');
+  // This host has no display owner. Its autonomous clock keeps bounded debt.
+  assert.ok(f.clock.shedStepCount > 0, 'sustained overload sheds excess debt past the fixed-step cap');
   assert.equal('dilation' in f.clock, false, 'legacy clock dilation is deleted');
-  assert.ok(f.clock.accumulator >= 0 && f.clock.accumulator <= 3 / 60 + 1e-12);
-  assert.ok(f.batches.every(batch => batch.steps <= 2));
+  assert.ok(f.clock.accumulator >= 0 && f.clock.accumulator <= MAX_DEBT_SECONDS + 1e-12);
+  assert.ok(f.batches.every(batch => batch.steps <= MAX_CLOCK_STEPS));
   assert.ok(f.maxPendingTimers() <= 2, 'clock timer plus stale-ACK watchdog, no queue growth');
   assert.equal(f.clock.backpressured, false, 'this fixture isolates clock overload from consumer pressure');
   await f.pause();

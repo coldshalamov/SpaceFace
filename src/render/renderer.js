@@ -32359,6 +32359,7 @@ export const render = {
           LOOP_FIXED_DT,
           alpha,
           this._lastRawFrameDt,
+          getActivePoseFeed()?.displayTimeS,
         );
         this._snapshotPresentationSequence = this._snapshotFence.sequence;
         if (typeof this._snapshotFence.beginBlendFrame === 'function') {

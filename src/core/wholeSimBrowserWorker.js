@@ -135,10 +135,9 @@ function releasePoseTableTransfer(msg) {
 // With an event ring descriptor, each turn's projected reply is fanned out instead:
 // ordered records into the event ring (simEventRing.js), the rare ordered items onto the durable
 // channel (one `leanDurable` message, never merged, never dropped). The wire contract is written
-// out in simGameplayFactChannel.js. The worker's clock then runs free on its own fixed 60 Hz
-// accumulator, at most LOCAL_MAX_STEPS catch-up steps per wake: no tick replies, no unacked
-// window, no retained merged reply, no stale-ACK watchdog, no backpressure. It trims its own
-// presentation journal once the ring holds what main needs from it (births, retirements and
+// out in simGameplayFactChannel.js. A display clock requests fixed steps. The
+// worker consumes that bounded demand after input, independently of journal
+// replies. It trims its presentation journal once the ring holds what main needs
 // visual changes as records; poses live in the table). Pause, suspend and
 // the hidden tab stay with the existing clock control messages. Legacy keeps its reply and ACK
 // protocol byte for byte; its only addition is the table write.
@@ -198,6 +197,7 @@ function publishRenderRoster(state, journal, restore = null) {
 }
 
 function onSimStep(state, journal) {
+  localClock.stepCount++;
   publishRenderRoster(state, journal);
   if (lean.enabled) lean.boundaries.push(host.pendingEvents.length, state.tick);
 }
@@ -1115,6 +1115,8 @@ const localClock = {
 
 // The one fixed-step clock: accumulator and owed-tick arithmetic live here (I3).
 const fixedClock = new FixedStepClock();
+let frameDemand = null;
+let waitingForFrame = false;
 // Wall-time pacing shaped by the time-effects request's easeMs (telekinesis slow time eases in
 // and out instead of snapping). localClock.scale is always the TARGET; the ramp is the live rate.
 const pacingRamp = new PacingRamp(1);
@@ -1537,9 +1539,8 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   expireWorkerTimeHolds(now);
   const hasExplicit = Number.isSafeInteger(explicitSteps) && explicitSteps > 0;
   const elapsedMs = localClock.anchorMs > 0 ? Math.max(0, now - localClock.anchorMs) : 0;
-  // NO-FREEZE: the world's clock never waits for the screen. A dense retained reply or a late
-  // ACK never stops stepping; the retained reply keeps merging (bounded below) and poses
-  // reach the picture through the shared pose table.
+  // The reliable journal never gates a turn. A display-driven worker spends
+  // only the ticks requested by this display generation.
   localClock.anchorMs = now;
 
   let steps = 0;
@@ -1547,6 +1548,11 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   const hasExplicitSteps = continueAdmissionReady == null && Number.isSafeInteger(explicitSteps) && explicitSteps > 0;
   if (hasExplicitSteps) {
     steps = Math.min(LOCAL_MAX_STEPS, explicitSteps);
+  } else if (frameDemand) {
+    if (continueAdmissionReady == null && localClock.active && localClock.scale > 0 && !continueAdmissionHeld()
+        && frameDemand.generation === localClock.generation) {
+      steps = Math.min(3, Math.max(0, frameDemand.targetTick - localClock.stepCount));
+    }
   } else if (continueAdmissionReady == null && localClock.active && localClock.scale > 0 && !continueAdmissionHeld()) {
     accrueLocalClockElapsed(elapsedMs, now);
     // Both worker transports use the shared four-step, bounded-debt clock.
@@ -1556,7 +1562,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     shedSteps = taken.shedSteps;
   }
 
-  localClock.stepCount += steps;
+  const startCount = localClock.stepCount;
   localClock.shedStepCount += shedSteps;
 
   const commands = localClock.pendingCommands.splice(0);
@@ -1633,11 +1639,17 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   // A budget limit is a yield between steps. Restore the part of the reserved
   // debt that did not execute. The next turn still applies the normal debt cap.
   const executed = Number.isSafeInteger(reply.stepsExecuted) ? reply.stepsExecuted : steps;
+  // onSimStep stamps each published slot with its actual step, even when a
+  // multi-step budget yields early. Keepalive steps can lack a roster.
+  localClock.stepCount = startCount + executed;
+  // A physics world that is still activating can legitimately execute zero
+  // steps. Retry on the next display signal, never in a spinning microtask.
+  if (frameDemand && steps > 0 && executed === 0) frameDemand.blocked = true;
+  renderTableWriter?.completeSteps(localClock.stepCount);
   if (executed < steps) {
     const deferred = steps - executed;
-    localClock.stepCount -= deferred;
     if (!hasExplicitSteps && !continueAdmissionHeld()) {
-      fixedClock.accumulator += deferred * LOCAL_FIXED_DT;
+      if (!frameDemand) fixedClock.accumulator += deferred * LOCAL_FIXED_DT;
       localClock.budgetDeferredStepCount += deferred;
     }
   }
@@ -1784,9 +1796,39 @@ function postLocalClockWake(wake) {
   }
 }
 
+// An atomic wake can overtake a posted input message. Recheck the matching
+// command watermark on the serialized directive chain before spending a tick.
+function scheduleFrameDemand() {
+  if (localClock.tickQueued || waitingForFrame || frameDemand.blocked) return;
+  const wake = renderTableWriter?.readDemand(frameDemand);
+  if (frameDemand.generation !== localClock.generation || frameDemand.targetTick <= localClock.stepCount) {
+    const parked = renderTableWriter?.waitForDemand(wake);
+    if (parked) {
+      waitingForFrame = true;
+      parked.then(() => { waitingForFrame = false; scheduleLocalClock(); });
+    }
+    return;
+  }
+  if (frameDemand.commandSequence > Math.max(localClock.pendingCommandSequence, localClock.appliedCommandSequence)) return;
+  const generation = localClock.generation;
+  localClock.tickQueued = true;
+  chain = chain.then(() => {
+    if (localClock.stopped || !localClock.active || generation !== localClock.generation || !frameDemand) return;
+    if (frameDemand.commandSequence > Math.max(localClock.pendingCommandSequence, localClock.appliedCommandSequence)) return;
+    return runLocalClockTick(false);
+  }).catch((error) => {
+    localClock.active = false;
+    postErrorToMain({ kind: 'error', message: error?.message || String(error), stack: error?.stack || null });
+  }).finally(() => {
+    localClock.tickQueued = false;
+    scheduleLocalClock();
+  });
+}
+
 function scheduleLocalClock() {
   if (!localClock.enabled || localClock.stopped || !localClock.active
     || localClock.scale <= 0 || localClock.wake !== null || continueAdmissionHeld()) return;
+  if (frameDemand) return scheduleFrameDemand();
   const now = localNowMs();
   // Include authoritative work since the last batch began. If that work itself left a whole
   // tick owed, yield to one new task promptly instead of waiting another fixed interval.
@@ -1879,7 +1921,7 @@ function refreshLocalClockScale(fallback, deadline) {
     // Close the elapsed interval at the previous rate before starting the new one.
     // A live ramp keeps its owed steps, deadline, and heartbeat history.
     const now = Math.max(localClock.anchorMs, deadline ?? localNowMs());
-    if (localClock.active && localClock.anchorMs > 0 && !continueAdmissionHeld()) {
+    if (!frameDemand && localClock.active && localClock.anchorMs > 0 && !continueAdmissionHeld()) {
       accrueLocalClockElapsed(now - localClock.anchorMs, now);
     }
     if ((next < 1 || localClock.scale < 1) && localClock.wake?.dueAtMs > now) {
@@ -1901,6 +1943,8 @@ async function handleLocalClockControl(msg) {
     && localClock.active && localClock.scale > 0 && !continueAdmissionHeld();
   acceptDrawAdmission(msg);
   localClock.generation = Number.isSafeInteger(msg.generation) ? msg.generation : localClock.generation + 1;
+  frameDemand = Number.isSafeInteger(msg.targetTick)
+    ? { generation: localClock.generation, targetTick: msg.targetTick, commandSequence: 0 } : null;
   advanceInputContext(msg.lifecycleGeneration);
   applyWorkerTimeEffects(msg);
   localClock.active = msg.active === true;
@@ -1970,18 +2014,22 @@ async function handleLocalClockCommand(msg) {
   // Almost-frozen time (telekinesis): a fire or cancel edge must be read by the sim this frame,
   // not after a ~555 ms tick interval. Close the elapsed interval at the eased rate, raise the
   // owed time to exactly one tick, and drop the sleeping wake so the tick runs now.
+  let instantStep = false;
   if (localClock.active && localClock.scale > 0 && !continueAdmissionHeld() && Array.isArray(msg.commands)
       && msg.commands.some(commandIsInstantTelekinesisEdge)) {
     const now = localNowMs();
     if (nextTimeEffectDeadline(host.state) === Infinity
       && pacingRamp.value(now) < INSTANT_EDGE_PACING_BELOW) {
-      if (localClock.anchorMs > 0) accrueLocalClockElapsed(now - localClock.anchorMs, now);
-      localClock.anchorMs = now;
-      fixedClock.pullNextTick();
-      cancelLocalClockWake();
+      if (frameDemand) instantStep = true;
+      else {
+        if (localClock.anchorMs > 0) accrueLocalClockElapsed(now - localClock.anchorMs, now);
+        localClock.anchorMs = now;
+        fixedClock.pullNextTick();
+        cancelLocalClockWake();
+      }
     }
   }
-  const explicitSteps = Number.isSafeInteger(msg.steps) ? msg.steps : 0;
+  const explicitSteps = Math.max(instantStep ? 1 : 0, Number.isSafeInteger(msg.steps) ? msg.steps : 0);
   // A command arriving while the autonomous clock is active can join the next
   // fixed-step tick. Calling runLocalClockTick(true) here made every rAF cursor
   // projection and input batch pay a second zero-step whole-host pack. Paused
@@ -2160,8 +2208,20 @@ self.onmessage = (event) => {
     self.postMessage({ kind: 'laneFlightTiming', seq: msg.seq, timing: valid ? flightStepDiagnostics({ fromMs, toMs }) : null });
     return;
   }
-  // Probe harness: one blocked worker turn of `ms` (a heavy authoritative step), on demand.
   if (msg.kind === 'laneHeartbeat') {
+    // Non-isolated hosts and runtimes without waitAsync deliver demand on
+    // the existing heartbeat. One nudge wakes the same bounded consumer.
+    if (frameDemand?.blocked || (Number.isSafeInteger(msg.targetTick) && msg.targetTick >= 0)) {
+      chain = chain.then(() => {
+        if (!frameDemand) return;
+        if (msg.generation === localClock.generation) {
+          frameDemand.targetTick = msg.targetTick;
+          frameDemand.commandSequence = msg.commandSequence;
+        }
+        frameDemand.blocked = false;
+        scheduleLocalClock();
+      });
+    }
     const now = localNowMs();
     const sentAtMs = Number(msg.sentAtMs);
     const stamped = Number.isFinite(sentAtMs) && sentAtMs > 0

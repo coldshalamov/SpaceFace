@@ -61,7 +61,8 @@ export function createMasslineInputGrammar() {
       wasHeld = held;
       return command;
     }
-    const pressed = held && !wasHeld, released = !held && wasHeld;
+    const tap = raw.tap === true && attached && !wasHeld && !held;
+    const pressed = tap || (held && !wasHeld), released = tap || (!held && wasHeld);
     if (pressed) {
       heldS = 0; pressStartedAttached = attached; enteredLineControl = false;
       pressSource = raw.source || null;

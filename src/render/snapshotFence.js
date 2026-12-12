@@ -1018,7 +1018,7 @@ export function createSnapshotFence(options = {}) {
     // previousSnapshot() serve until the next sample. Presentation only: the simulation stays
     // authoritative. `rawElapsedS` is the unclamped wall frame delta from the loop; it is a
     // separate argument because the fence's presented elapsed is clamped (0.25 s) and time-scaled.
-    samplePresentationAlpha(elapsedS, accumulatorS, fixedDt, fallbackAlpha = 1, rawElapsedS = elapsedS) {
+    samplePresentationAlpha(elapsedS, accumulatorS, fixedDt, fallbackAlpha = 1, rawElapsedS = elapsedS, displayTimeS = NaN) {
       if (latest < 0) return fallbackAlpha;
       const current = buffers[latest].published;
       const rawElapsed = Number.isFinite(elapsedS) ? Math.max(0, elapsedS) : 0;
@@ -1029,6 +1029,29 @@ export function createSnapshotFence(options = {}) {
       blendHistoryChanged = current.sequence !== blendSeenSequence;
       blendReseatHeal = false;
       blendSeenSequence = current.sequence;
+      // A paced worker already has a committed display tick. The visual pack
+      // supplies its structural/appearance rows; it must not pace the fight a
+      // second time or coast past the newest committed position.
+      if (Number.isFinite(displayTimeS)) {
+        const reset = !presentedValid || presentedEpoch !== current.poseEpoch
+          || current.simTime < presentedSnapshotTime;
+        if (reset && presentedValid) gapResets++;
+        const target = Math.min(displayTimeS, current.simTime);
+        presentedTime = reset ? target : Math.min(current.simTime, Math.max(presentedTime, target));
+        presentedSnapshotTime = current.simTime;
+        presentedEpoch = current.poseEpoch;
+        presentedValid = true;
+        let alpha = resolveBracketInto(presentedTime, 1, presentedPair);
+        if (presentedPair.a < 0) {
+          // First slot, jump or history overrun. Hold the current world,
+          // never interpolate across a missing life or a different sector.
+          presentedTime = current.simTime;
+          setPresentedPair(-1, latest, 1);
+          alpha = 1;
+        }
+        presentedSequence = buffers[presentedPair.b].sequence;
+        return alpha;
+      }
       // Learn the reply cadence before the silence decision. A new commit's sim delta is the
       // cadence sample (not the presented-clock delta, which is 0 on frames between replies and
       // NaN before the first sample). Intervals up to the 2 Hz floor are cadence; a multi-second

@@ -71,6 +71,7 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
       },
       actions: out,
       ...(frame?.linePointer && { linePointer: frame.linePointer }),
+      ...(frame?.fireReleased && { fireReleased: true }),
       cancelledRoles: frame && frame.cancelledRoles ? Array.from(frame.cancelledRoles) : [],
       activityPending: touch._activityPending === true,
     };
@@ -89,7 +90,7 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
         // A frame whose touch verbs changed (or that cancels one) is a press: the worker
         // answers it at once, while a held stick or finger rides the read-model interval.
         const verbs = ship.actions ? Object.keys(ship.actions).join(',') : '';
-        const edge = verbs !== lastVerbs || (ship.cancelledRoles && ship.cancelledRoles.length > 0);
+        const edge = ship.fireReleased || verbs !== lastVerbs || (ship.cancelledRoles && ship.cancelledRoles.length > 0);
         lastVerbs = verbs;
         laneDomEvent(edge ? { type: 'touchFrame', frame: ship, edge: true } : { type: 'touchFrame', frame: ship });
       }

@@ -10,7 +10,8 @@
 //
 // Layout (one SharedArrayBuffer, or a plain ArrayBuffer when not cross-origin isolated / in-page):
 //   Int32 header [magic, version, capacity, slotCount=8, seq, newestSlot, epoch, rowsOverflowed,
-//                 beamDrops, tetherDrops, projectileDrops, reserved]
+//                 beamDrops, tetherDrops, projectileDrops, targetTick, publishedTick,
+//                 commandSequence, clockGeneration, wake]
 //   then slotCount slots, each Float64:
 //     slot header (tick, time, publication, journal, lifecycle and exact player heartbeat),
 //     `capacity` body rows of RENDER_ROW_STRIDE f64 - see RENDER_ROW. The first sixteen
@@ -43,7 +44,7 @@
 // newest-slot copy for that case. In-page sims share the plain ArrayBuffer directly.
 
 export const RENDER_TABLE_MAGIC = 0x52544232; // 'RTB2'
-export const RENDER_TABLE_VERSION = 3;
+export const RENDER_TABLE_VERSION = 4;
 export const RENDER_TABLE_SLOTS = 8;
 export const RENDER_TABLE_DEFAULT_CAPACITY = 4096;
 export const RENDER_ROW_STRIDE = 25;
@@ -100,8 +101,16 @@ const H_OVERFLOWED = 7;
 const H_BEAM_DROPS = 8;
 const H_TETHER_DROPS = 9;
 const H_PROJECTILE_DROPS = 10;
-const HEADER_INTS = 12;
-const HEADER_BYTES = HEADER_INTS * 4; // 48: Float64 slots stay 8-byte aligned.
+// Display requests and worker completions are step ordinals, not save ticks.
+// A separate wake counter makes an ABA target after pause/resume observable.
+const H_TARGET = 11;
+const H_PUBLISHED = 12;
+const H_INPUT = 13;
+const H_GENERATION = 14;
+const H_WAKE = 15;
+const HEADER_INTS = 16;
+export const RENDER_HEADER_BYTES = HEADER_INTS * 4;
+const HEADER_BYTES = RENDER_HEADER_BYTES;
 // Float64 slot header cells.
 const S_TICK = 0;
 const S_SIM_TIME = 1;
@@ -519,6 +528,19 @@ export function createRenderTableWriter(descriptor, options = {}) {
 
   return {
     writeTick,
+    readDemand(out) {
+      const wake = Atomics.load(header, H_WAKE);
+      out.targetTick = Atomics.load(header, H_TARGET);
+      out.commandSequence = Atomics.load(header, H_INPUT);
+      out.generation = Atomics.load(header, H_GENERATION);
+      return wake;
+    },
+    waitForDemand(wake) {
+      if (!descriptor.shared || typeof Atomics.waitAsync !== 'function') return null;
+      const parked = Atomics.waitAsync(header, H_WAKE, wake);
+      return parked.async ? parked.value : Promise.resolve();
+    },
+    completeSteps(tick) { Atomics.store(header, H_PUBLISHED, tick); },
     /** A new run (load, restart, sector rebuild): the next tick starts a new epoch. */
     reset() { epochPending = true; lastTick = null; },
     getStats: () => ({ ...stats }),
@@ -919,6 +941,15 @@ export function createRenderTableReader(descriptor, options = {}) {
 
   return {
     latest,
+    completedSteps: () => Atomics.load(header, H_PUBLISHED),
+    requestSteps(targetTick, commandSequence, generation) {
+      if (Atomics.load(header, H_TARGET) === targetTick && Atomics.load(header, H_GENERATION) === generation) return;
+      Atomics.store(header, H_GENERATION, generation);
+      Atomics.store(header, H_INPUT, commandSequence);
+      Atomics.store(header, H_TARGET, targetTick);
+      Atomics.add(header, H_WAKE, 1);
+      if (descriptor.shared) Atomics.notify(header, H_WAKE, 1);
+    },
     matchesRestore(slot, receipt) {
       if (!slot?.valid || !receipt || slot.epoch !== receipt.tableEpoch || slot.publish !== receipt.tablePublish
           || slot.tick !== receipt.tick || slot.playerId !== receipt.playerId

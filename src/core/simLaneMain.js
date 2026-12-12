@@ -55,7 +55,7 @@ import {
   pushLaneCommand,
 } from '../sim/runtime/simCommandChannel.js';
 import { createInputCommandSnapshotQueue } from './inputCommandSnapshot.js';
-import { readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration } from './timeEffects.js';
+import { readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration, easedPacingScale } from './timeEffects.js';
 import { createSimLaneJournal } from './simLaneJournal.js';
 import { createGameplayFactReader } from './simGameplayFactChannel.js';
 import {
@@ -100,8 +100,7 @@ import {
   laneCameraFramePayload,
   clearLanePendingTarget,
 } from './simLaneCommands.js';
-import { bindFlightPointerSurface, modalInputActive, captureDisplayedLineIdentity, flightKeyDownDescriptor, flightKeyUpDescriptor, flightMouseDownDescriptor, flightMouseUpDescriptor, flightPointerOnCanvas } from './inputCapture.js';
-import { shouldNeutralizeFlightInput, isUiCommandTarget } from '../data/inputCapturePredicates.js';
+import { bindFlightPointerSurface, modalInputActive, captureDisplayedLineIdentity, flightKeyDownDescriptor, flightKeyUpDescriptor, flightMouseDownDescriptor, flightMouseUpDescriptor, flightPointerDescriptor, isTouchPointer } from './inputCapture.js';
 import {
   advanceFixedTimestep,
   LOOP_FIXED_DT,
@@ -1032,7 +1031,12 @@ export function createSimLaneRuntime({
       if (data?.kind === 'continuePictureStaged') receiveContinuePicture(data);
     };
   }
-  const poseFeed = { active: false, snapshot: null, advanced: false, frame: 0 };
+  const poseFeed = { active: false, snapshot: null, advanced: false, frame: 0, displayTimeS: NaN };
+  let displayClock = null;
+  function completedSteps() {
+    return rosterFromTable ? renderTableReader.completedSteps()
+      : Math.max(poseFeed.snapshot?.steps || 0, workerClockLastDiagnostics?.steps || 0);
+  }
   // The façade only needs the pose table laid over it when the table moved or something else
   // wrote the same rows since (a reply, a journal fold, a spawn, a lifecycle flip). A frame with
   // none of those (a 144 Hz display between ticks, the telekinesis freeze) does no pose work.
@@ -1588,7 +1592,7 @@ export function createSimLaneRuntime({
 
   function projectPoseFeed(now) {
     poseProjectionDeferred = false;
-    if (combatFrameView) {
+    if (combatFrameView && !combatFrameView.presentOnClock(poseFeed.displayTimeS)) {
       const displayTime = globalThis.performance?.timeOrigin + now;
       combatFrameView.present(displayTime, state.mode === 'flight' ? state.timeScale : 0, true);
     }
@@ -2108,8 +2112,12 @@ export function createSimLaneRuntime({
   function postWorkerClockControl() {
     if (laneClosed || !ready || workerClockMode !== 'worker-local') return;
     const continueAdmissionReady = readyContinuePicture();
+    displayClock?.reset(completedSteps());
+    poseFeed.displayTimeS = NaN;
+    lastHeartbeatFrameAt = null;
     postLaneDirective({
       kind: 'clockControl',
+      targetTick: displayClock?.targetTick,
       seq: nextToken(),
       active: workerClockRequested === true,
       generation: workerClockGeneration,
@@ -2899,9 +2907,8 @@ export function createSimLaneRuntime({
     compatibilityReplyDeferred: false };
   let pendingSteps = 0;
   let queuedShedSteps = 0;
-  // Worker mode normally receives its wall-clock budget from presentationRunner. Once the
-  // renderer is busy, however, rAF is no longer a reliable simulation clock. The worker pump
-  // owns only this lane's cadence; main fallback never sees these fields or methods.
+  // Main requests a bounded number of fixed steps. Replies and draw admission
+  // can be late without queuing a wall-clock backlog of unseen combat.
   let workerClockRequested = false;
   // Freeze episode recorder. The ship only freezes while presentation keeps
   // animating when applied worker state stops arriving while the clock should
@@ -3490,17 +3497,10 @@ export function createSimLaneRuntime({
     }, { capture: true });
     listen(window, 'blur', () => laneDomEvent({ type: 'blur' }));
 
-    const pointerDescriptor = (e) => ({
-      type: e.type,
-      clientX: e.clientX,
-      clientY: e.clientY,
-      movementX: e.movementX,
-      movementY: e.movementY,
-      overFlightCanvas: flightPointerOnCanvas(e, canvas),
-      uiCommand: isUiCommandTarget(e.target),
-      neutralize: shouldNeutralizeFlightInput(st, modalInputActive()),
-    });
-    const handlePointerMove = (e) => laneDomEvent(pointerDescriptor(e));
+    const pointerDescriptor = (e) => flightPointerDescriptor(e, canvas, st);
+    const handlePointerMove = (e) => {
+      if (!isTouchPointer(e)) laneDomEvent(pointerDescriptor(e));
+    };
     listen(window, 'mousemove', handlePointerMove, { capture: true });
     listen(window, 'pointermove', handlePointerMove, { capture: true });
     const disposePointerSurface = bindFlightPointerSurface({
@@ -3523,12 +3523,15 @@ export function createSimLaneRuntime({
       suppressContextMenu: true,
     });
     listen(window, 'mouseup', (e) => {
+      if (isTouchPointer(e)) return;
       rememberPointerPosition(pointerDescriptor(e));
       const up = flightMouseUpDescriptor(e, captureCursorAim);
       if (e.button === 2) { stampRightPressWorld(up); rightPress.x = null; rightPress.y = null; }
       laneDomEvent(up);
     }, { capture: true });
-    listen(window, 'pointercancel', () => laneDomEvent({ type: 'blur' }));
+    listen(window, 'pointercancel', (e) => {
+      if (!isTouchPointer(e)) laneDomEvent({ type: 'blur' });
+    });
     const pointerLockTarget = typeof document !== 'undefined' ? document : null;
     listen(pointerLockTarget, 'pointerlockchange', () => {
       if (!pointerLockTarget || !pointerLockTarget.pointerLockElement) {
@@ -3728,6 +3731,21 @@ export function createSimLaneRuntime({
           : wallNowMs(),
         clockKind: heartbeatStampClock ? 'performance' : heartbeatClockKind(),
       };
+      if (workerClockRequested && displayClock) {
+        // Publish demand after this frame's control flush. The worker must not
+        // spend it until the matching input sequence is on its directive chain.
+        const hz = Math.min(Number(state.render?.displayHz) || 60, Number(state.render?.frameCap) || Infinity);
+        const scale = state.timeScale > 0 ? easedPacingScale(state) : 0;
+        const target = displayClock.advance(frameGap / 1000, scale, completedSteps(), hz);
+        poseFeed.displayTimeS = poseFeed.active && state.mode === 'flight' && scale > 0
+          ? displayClock.timeOf(poseFeed.snapshot) : NaN;
+        if (rosterFromTable) renderTableReader.requestSteps(target, workerClockCommandSequence, workerClockGeneration);
+        if (!rosterFromTable || typeof Atomics.waitAsync !== 'function') {
+          beat.targetTick = target;
+          beat.generation = workerClockGeneration;
+          beat.commandSequence = workerClockCommandSequence;
+        }
+      }
       if (sampleId != null) beat.motionSampleId = sampleId;
       else if (sampleLiveness) beat.motionSampleId = livenessHeartbeat.id;
       try {
@@ -3913,7 +3931,8 @@ export function createSimLaneRuntime({
       lifecycleGeneration = nextGeneration;
       setTimeEffectsGeneration(state, lifecycleGeneration);
     },
-    setClockActive(active) {
+    setClockActive(active, reason, clock = null) {
+      displayClock = clock;
       if (laneClosed) return false;
       if (workerClockMode === 'worker-local') {
         workerClockRequested = active === true;

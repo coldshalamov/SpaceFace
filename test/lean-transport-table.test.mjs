@@ -11,6 +11,7 @@ import {
   RENDER_ROW,
   RENDER_ROW_STRIDE,
   RENDER_TABLE_SLOTS,
+  RENDER_HEADER_BYTES,
   TRANSPORT_LEAN_DEFAULT,
   createRenderTable,
   createRenderTableReader,
@@ -400,9 +401,8 @@ test('a shared index whose roster key was reused is repaired from the copy, neve
   // ids, middle rows swapped (what a second writer reusing the key would publish).
   const swapped = makeState([1, 3, 2, 4].map((id) => ship(id, id, 0)), 1);
   advance(swapped, writer, 1, 0);
-  // RTB2 layout: 48-byte Int32 header, then slots of (16 + rows + combat groups) f64.
-  const slots = new Float64Array(table.buffer, 48);
-  const stride = (table.buffer.byteLength - 48) / 8 / RENDER_TABLE_SLOTS;
+  const slots = new Float64Array(table.buffer, RENDER_HEADER_BYTES);
+  const stride = slots.length / RENDER_TABLE_SLOTS;
   const base = (2 % RENDER_TABLE_SLOTS) * stride; // publish 2
   slots[base + 5] = s1.epoch;
   slots[base + 6] = s1.membership;

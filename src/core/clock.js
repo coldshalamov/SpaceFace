@@ -9,6 +9,46 @@ import { perfNow } from './perfRuntime.js';
 export const TICKS_PER_SECOND = 60;
 export const SIM_DT = 1 / TICKS_PER_SECOND;
 
+// One fixed-step demand per display callback. Ordinals count completed steps,
+// independent of the world's saved tick. Suspend/resume starts at the last
+// completed step, so a hidden tab never creates combat debt.
+const SUBTICKS_PER_TICK = 200; // integer 1/12000 second units at 60 Hz
+export class DisplayClock {
+  constructor() { this.reset(0); }
+
+  reset(completed) {
+    this.subticks = completed * SUBTICKS_PER_TICK;
+    this.remainder = 0;
+    this.targetTick = completed;
+    this.presentedTick = completed;
+  }
+
+  advance(seconds, scale, completed, hz = 60) {
+    if (!(scale > 0)) {
+      this.reset(completed);
+      return completed;
+    }
+    const delay = Math.max(1, Math.min(3, TICKS_PER_SECOND / (hz > 0 ? hz : 60)));
+    const elapsed = Number.isFinite(seconds) ? Math.min(0.05, Math.max(0, seconds)) : 0;
+    const units = elapsed * scale * TICKS_PER_SECOND * SUBTICKS_PER_TICK + this.remainder;
+    const whole = Math.floor(units + 1e-8);
+    this.remainder = units - whole;
+    // A deliberate warm step or an instant telekinesis edge can lead demand.
+    const current = completed > this.targetTick ? completed * SUBTICKS_PER_TICK : this.subticks;
+    this.subticks = Math.min(current + whole, Math.round((completed + delay) * SUBTICKS_PER_TICK));
+    const now = this.subticks / SUBTICKS_PER_TICK;
+    this.presentedTick = Math.max(this.presentedTick, Math.min(completed, now - delay));
+    this.targetTick = Math.max(this.targetTick, Math.ceil(now));
+    return this.targetTick;
+  }
+
+  timeOf(snapshot) {
+    if (!snapshot?.valid || !Number.isFinite(snapshot.steps)) return NaN;
+    const lag = snapshot.steps - this.presentedTick;
+    return lag > 0 && lag <= 7 ? snapshot.simTime - lag * SIM_DT : snapshot.simTime;
+  }
+}
+
 // The one now(): the host-pacing read goes through perfNow(), the sanctioned wall-clock seam
 // (src/core/perfRuntime.js). Pacing only; it never enters a step.
 export function nowMs() {
