@@ -270,6 +270,7 @@ export const impulseCharges = {
         this.bus.on('physics:impact', (p) => this._onPhysicsImpact(p)),
         this.bus.on('tether:attached', (p) => this._onDetonatorLineAttached(p)),
         this.bus.on('tether:broken', (p) => this._onDetonatorLineBroken(p)),
+        this.bus.on('tether:rebound', p => this._rebindLineDarts(p)),
         this.bus.on('well:grind', (p) => this._onWellGrind(p)),
         this.bus.on('entity:killed', (p) => {
           this._onPrimedDeath(p);
@@ -423,12 +424,7 @@ export const impulseCharges = {
     this._pendingRestoredChain = null;
     this._resetChainState();
     for (const attachment of Object.values(this.state?.combat?.attachments?.byId || {})) {
-      if (attachment?.state !== 'active') continue;
-      this._onDetonatorLineAttached({
-        attachmentDefId: attachment.defId, attachmentId: attachment.id,
-        actorId: attachment.ownerId, ownerGeneration: attachment.ownerGeneration,
-        targetId: attachment.targetId, targetGeneration: attachment.targetGeneration,
-      });
+      this._restoreDartEnds(attachment);
     }
     // The entity snapshot carries this optional field only for bodies it actually saves. The
     // restored simulation tick gives the same remaining grace and the new entity gives the life.
@@ -442,6 +438,7 @@ export const impulseCharges = {
         continue;
       }
       this._lineDartFuses.set(dart.id, { ent: dart, attachments: new Set(), impact: null });
+      this._lineDartCue(dart, release.armAtTick);
     }
     if (!saved) return;
     this._applyRestoredChain(saved);
@@ -569,8 +566,36 @@ export const impulseCharges = {
     this._resolveSlams(state);
   },
 
+  isLineDart(body) {
+    return this._lineDartFuses.get(body.id)?.ent === body;
+  },
+
+  _restoreDartEnds(line) {
+    if (line?.state !== 'active') return;
+    this._onDetonatorLineAttached({
+      attachmentDefId: line.defId, attachmentId: line.id, controlMode: line.controlMode,
+      actorId: line.ownerId, ownerGeneration: line.ownerGeneration,
+      targetId: line.targetId, targetGeneration: line.targetGeneration,
+    });
+  },
+
+  _rebindLineDarts(p) {
+    const line = this.state.combat?.attachments?.byId?.[p.attachmentId];
+    if (!line || line.state !== 'active') return;
+    // A Coupler swaps ends on the same constraint. Never briefly arm a retained end.
+    for (const id of [p.previousOwnerId, p.previousTargetId]) {
+      if (id === line.ownerId || id === line.targetId) continue;
+      const old = this._lineDartFuses.get(id);
+      if (old) this._releaseDetonatorEnd(id, occupantGenerationOf(old.ent), line.id, p.actorId === this.state.playerId);
+    }
+    this._restoreDartEnds(line);
+  },
+
   _onDetonatorLineAttached(payload) {
-    if (!DETONATOR_LINE_DEFS.has(payload?.attachmentDefId) || payload.attachmentId == null) return;
+    if (payload?.attachmentId == null) return;
+    const web = payload.attachmentDefId === 'attachment_snarl'
+      && (payload.controlMode === 'coupler' || payload.controlMode === 'staple');
+    if (!web && !DETONATOR_LINE_DEFS.has(payload.attachmentDefId)) return;
     this._attachDetonatorEnd(payload.targetId, payload.targetGeneration, payload.attachmentId);
     this._attachDetonatorEnd(payload.actorId, payload.ownerGeneration, payload.attachmentId);
   },
@@ -583,6 +608,7 @@ export const impulseCharges = {
       fuse = { ent, attachments: new Set(), impact: null };
       this._lineDartFuses.set(id, fuse);
     }
+    if (!fuse.attachments.size) this._lineDartCue(ent, null);
     fuse.attachments.add(attachmentId);
     delete ent.data.detonatorLineRelease;
     fuse.impact = null;
@@ -604,6 +630,12 @@ export const impulseCharges = {
       armAtTick: this.state.tick + DETONATOR_LINE_REARM_TICKS,
       playerReleased,
     };
+    this._lineDartCue(fuse.ent, fuse.ent.data.detonatorLineRelease.armAtTick);
+  },
+
+  _lineDartCue(dart, armAtTick) {
+    this.bus.emit('detonator:lineFuse', { entityId: dart.id, sourceGeneration: occupantGenerationOf(dart),
+      tick: this.state.tick, armAtTick });
   },
 
   _noteLineDartImpact(id, generation, payload) {
@@ -875,7 +907,7 @@ export const impulseCharges = {
       hits: result.hits,
       shoves: result.shoves,
       tick: state.tick | 0,
-      ...(trigger === 'iron_maw_mouth' ? { occupantGeneration: ent?.occupantGeneration } : null),
+      occupantGeneration: ent?.occupantGeneration,
     });
     // The shared blast receipt: explosion VFX, audio and kill-credit chains already listen here.
     this.bus.emit('charge:detonated', {

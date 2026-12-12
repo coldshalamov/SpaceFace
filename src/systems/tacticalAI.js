@@ -475,7 +475,10 @@ export function createTacticalAISystem({
   // The AI core (src/ai/core/brain.js): one shared pass for every ordinary Swarm ship.
   // Production only — injected-port fixtures keep their historical stack-only behavior.
   let pack = null;
-  const packCtx = { bus: null, levelRoute, levelHold, publishDoctrine, sensors: null, doctrines: null, restoredFighters: null };
+  const packCtx = {
+    bus: null, levelRoute, levelHold, publishDoctrine, sensors: null, doctrines: null, restoredFighters: null,
+    isLineDart: e => ctxRef?.registry?.get?.('impulseCharges')?.isLineDart?.(e),
+  };
 
   // One cue ledger and one fire gate for row and squad decisions. Losing
   // sight, cover or a generation cancels the same painted lane in either case.

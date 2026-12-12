@@ -676,7 +676,9 @@ export class AICoreBrain {
     rec.lastSteerTick = tick;
 
     // A tumbling hull has lost its helm: no drive, no torque, no gun.
-    if (isTumbling(state, e)) {
+    const dart = arch.attack === 'ram_fuse';
+    const redirected = dart && (e.data.detonatorLineRelease || ctx.isLineDart?.(e));
+    if (redirected || isTumbling(state, e)) {
       if (rec.pass) { rec.pass.slot = -1; rec.pass.exitSide = 0; }
       if (arch.useDoctrine) {
         cancelDoctrineRow(rec, ctx, state, tick);
@@ -684,7 +686,7 @@ export class AICoreBrain {
       } else this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
       this._holdFire(e);
       writeControlRequest(rec, e.id, tick, { kind: ManeuverKind.HOLD, targetHeading: rot,
-        reason: 'pack_tumbling' });
+        reason: redirected ? 'dart_redirected' : 'pack_tumbling' });
       rec.smF = 0; rec.smR = 0; rec.smT = 0;
       rec.lastRot = rot; rec.lastRotTick = tick;
       return;
@@ -760,7 +762,8 @@ export class AICoreBrain {
     }
     const fleeing = orderedExit || tick < rec.woundedFallbackUntil;
     const huntRangeWU = Math.max(80, finite(arch.ringWU, 210));
-    const huntingApproach = hunting && !fleeing && dist > huntRangeWU + HUNT_APPROACH_PAD_WU;
+    const huntingApproach = hunting && !fleeing && dist > huntRangeWU + HUNT_APPROACH_PAD_WU
+      && !(dart && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE));
     if (!arch.useDoctrine && decide && huntingApproach && rec.phase !== PACK_PHASE.APPROACH) {
       this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
     }
@@ -840,7 +843,9 @@ export class AICoreBrain {
         // bumping while the retry gate itself is closed pushes the deadline 14 ticks further
         // every think, so a wasp denied once inside its no-fire response window never attacks.
         if (armed && tick >= rec.authRetryAt && this._authorized(state, rec, player, tick)) {
-          this._beginWindup(ctx, rec, tick, player, predX, predZ, ex, ez);
+          // The first spark is the pilot's cue to sidestep. A Dart never refreshes that fix.
+          if (dart) lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, strikeSpeed, 0, 0);
+          this._beginWindup(ctx, rec, tick, player);
         } else if (armed && tick >= rec.authRetryAt) {
           rec.authRetryAt = tick + AUTH_RETRY_TICKS;
         }
@@ -849,13 +854,8 @@ export class AICoreBrain {
       case PACK_PHASE.WINDUP: {
         const tell = packTellTicks(arch);
         if (age >= tell) {
-          // Commit the run on the intercept line computed NOW: a sidestep during the run is the
-          // player's counter, so the bearing does not chase.
-          const ip = intercept(ex, ez, px, pz, pvx, pvz, strikeSpeed);
-          let sx = ip.x + laneX - ex; let sz = ip.z + laneZ - ez;
-          const sl = Math.sqrt(sx * sx + sz * sz) || 1;
-          sx /= sl; sz /= sl;
-          rec.strikeX = sx; rec.strikeZ = sz; rec.closest = dist;
+          if (!dart) lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, strikeSpeed, laneX, laneZ);
+          rec.closest = dist;
           this._setPhase(ctx, rec, PACK_PHASE.STRIKE, tick, player);
         }
         break;
@@ -882,6 +882,25 @@ export class AICoreBrain {
         break;
       }
       default: break;
+    }
+
+    if (dart && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
+      this._holdFire(e);
+      rec.brakeForSurface = false;
+      if (rec.phase === PACK_PHASE.WINDUP) {
+        // An older mid-cue save may lack a bearing. Continue along the nose in that case.
+        if (!rec.strikeX && !rec.strikeZ) { rec.strikeX = Math.cos(rot); rec.strikeZ = Math.sin(rot); }
+        this._motor(rec, tick, e, rot, evx, evz, rec.strikeX * cruise * 0.55, rec.strikeZ * cruise * 0.55,
+          Math.atan2(rec.strikeZ, rec.strikeX), false, cruise);
+      } else {
+        // Engine only. Neither local avoidance nor the motor may cancel a sideways hit.
+        rec.lastRot = rot; rec.lastRotTick = tick;
+        rec.smR = rec.smT = 0;
+        rec.smF = clamp((strikeSpeed - Math.hypot(evx, evz)) / 30, 0, 1);
+        writeControlRequest(rec, e.id, tick, { kind: ManeuverKind.INTERCEPT,
+          forceLocal: { forward: rec.smF }, targetHeading: rot, reason: 'dart_committed' });
+      }
+      return;
     }
 
     // ---- interest ---------------------------------------------------------------------------
@@ -987,7 +1006,7 @@ export class AICoreBrain {
       const gx = ip.x + laneX - ex; const gz = ip.z + laneZ - ez; const gl = Math.sqrt(gx * gx + gz * gz) || 1;
       goalX = gx / gl; goalZ = gz / gl;
       writeInterest(interest, goalX, goalZ, w.goal, 0.2);
-      speed = cruise * (arch.attack === 'ram_fuse' ? 0.55 : arch.attack === 'gun_hold' ? 0.4 : 0.95);
+      speed = cruise * (arch.attack === 'gun_hold' ? 0.4 : 0.95);
       aim = true;
     } else if (rec.phase === PACK_PHASE.RECOVER) {
       // Break off along the run, then swing back to the ring on the far side.
@@ -1111,9 +1130,7 @@ export class AICoreBrain {
               // The player is the run's target: a committed pass skims past, never rams.
               let clear;
               if (isPlayer) {
-                if (rec.phase === PACK_PHASE.STRIKE && arch.attack === 'ram_fuse') continue;
-                clear = radius + this.rad[j] + (rec.phase === PACK_PHASE.STRIKE ? 14
-                  : arch.attack === 'ram_fuse' && rec.phase === PACK_PHASE.WINDUP ? 70 : 60);
+                clear = radius + this.rad[j] + (rec.phase === PACK_PHASE.STRIKE ? 14 : 60);
               } else {
                 clear = radius + this.rad[j] + (mate ? sepWU * 0.5 : 30);
               }
@@ -1303,7 +1320,7 @@ export class AICoreBrain {
     const doctrineId = rec.entity.data.ai.combatDoctrineId || arch.doctrineId;
     const name = phase === PACK_PHASE.WINDUP ? arch.windupPhase
       : phase === PACK_PHASE.STRIKE ? (PACK_FIRE_PHASE_BY_DOCTRINE[doctrineId] || arch.strikePhase)
-        : phase === PACK_PHASE.RECOVER ? RECOVER_PHASE_NAME : APPROACH_PHASE_NAME;
+        : phase === PACK_PHASE.RECOVER ? (arch.attack === 'ram_fuse' ? 'breakaway' : RECOVER_PHASE_NAME) : APPROACH_PHASE_NAME;
     announcePackPhase(ctx.bus, rec, tick, player, doctrineId, name, phase === PACK_PHASE.STRIKE);
   }
 
@@ -1421,6 +1438,13 @@ export function intercept(ex, ez, tx, tz, vx, vz, s) {
   return out;
 }
 const INTERCEPT_OUT = { x: 0, z: 0 };
+
+function lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, speed, laneX, laneZ) {
+  const ip = intercept(ex, ez, px, pz, pvx, pvz, speed);
+  const x = ip.x + laneX - ex, z = ip.z + laneZ - ez;
+  const len = Math.sqrt(x * x + z * z) || 1;
+  rec.strikeX = x / len; rec.strikeZ = z / len;
+}
 
 function rayCircleTime(px, pz, vx, vz, cx, cz, r) {
   const v2 = vx * vx + vz * vz;

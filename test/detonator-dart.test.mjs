@@ -397,6 +397,48 @@ function stepDart(h, tick) {
   h.system.update(1 / 60, h.state);
 }
 
+test('a throw into the formation blasts the new contact once and credits the pilot', () => {
+  const wingman = dart(8, 500, 8, { data: {}, occupantGeneration: 8, hull: 200 });
+  const h = blastHarness({ wingman });
+  const release = catchDart(h);
+  stepDart(h, 100);
+  release();
+  h.dart.pos.x = 500;
+  const impact = { backend: 'rapier-dynamic', aId: 8, aGeneration: 8, bId: 7, bGeneration: 7,
+    tick: 115, dp: 5, pos: { x: 498, z: 6 } };
+  h.bus.emit('physics:impact', impact);
+  stepDart(h, 115);
+  h.bus.emit('physics:impact', { ...impact, tick: 116 });
+  stepDart(h, 116);
+  const hits = h.events.filter(e => e.name === 'detonator:detonated');
+  assert.equal(hits.length, 1);
+  assert.deepEqual(hits[0].payload.pos, impact.pos);
+  assert.ok(h.damage.some(d => d.targetId === wingman.id && d.attackerId === h.player.id));
+  assert.ok(wingman.hull < 200);
+  assert.ok(h.impulses.some(r => r.entityId === wingman.id));
+  assert.equal(h.player.hull, 200);
+});
+
+test('the Coupler hands off a caught Dart and captures the second Dart on the same line', () => {
+  const b = dart(8, 100, 0, { occupantGeneration: 8 });
+  const h = blastHarness({ wingman: b });
+  ensureCombatState(h.state);
+  const lines = createAttachmentService({ ...h, catalog: createCombatCatalog() });
+  const id = lines.create({ defId: 'tether_standard', ownerId: 1, targetId: 7 }).attachment.id;
+  const link = lines.rebind(id, 1, { defId: 'attachment_snarl', ownerId: 7, targetId: 8,
+    controllerId: 1, controlMode: 'coupler', sourceWorld: h.dart.pos, targetWorld: b.pos });
+  assert.equal(link.ok, true, link.reason);
+  const cues = () => h.events.filter(e => e.name === 'detonator:lineFuse').map(e => e.payload.armAtTick);
+  assert.deepEqual(cues(), [null, null]);
+  h.bus.emit('save:loaded', {});
+  stepDart(h, 41);
+  assert.ok(h.system.isLineDart(h.dart) && h.system.isLineDart(b));
+  assert.ok(lines.cut(id, 1, 'tether_cut').ok);
+  assert.deepEqual(cues().slice(-2), [56, 56]);
+  assert.deepEqual(b.data.detonatorLineRelease, { armAtTick: 56, playerReleased: true });
+  assert.deepEqual(h.dart.data.detonatorLineRelease, b.data.detonatorLineRelease);
+});
+
 test('a caught Dart ignores proximity and contacts, then uses the first physical touch after 15 ticks', () => {
   let samples = 0;
   const h = blastHarness({ dartX: 30, sampleSolidContacts(id, { out }) {
@@ -809,11 +851,11 @@ test('wave 2 of SURVIVAL_WAVES is now the strafer_lead lock lesson; the dart val
     'the planner carries the strafer lesson, not the old dart package');
 });
 
-test('the authored course introduces the Dart in round 3 before its round 5 roster unlock', () => {
+test('the authored round-three Dart debut and the weighted roster unlock agree', () => {
   const row = SWARM_ROSTER.find((entry) => entry.enemyId === 'detonator_dart');
   assert.ok(row, 'the endless ruleset must field the dart');
   assert.equal(row.role, 'pressure');
-  assert.equal(row.fromWave, 5, 'the weighted survival roster unlocks at round 5');
+  assert.equal(row.fromWave, 3, 'the weighted survival roster takes its unlock from the course');
   assert.ok(!swarmEligibleEnemyIds(2).has('detonator_dart'));
   const debut = swarmCastFor(3).packages[0];
   assert.equal(debut.enemyId, 'detonator_dart');
@@ -821,9 +863,8 @@ test('the authored course introduces the Dart in round 3 before its round 5 rost
   assert.equal(debut.debut, true);
   assert.equal(debut.formation, 'solo');
   for (const wave of [3, 4, 5]) assert.ok(swarmEligibleEnemyIds(wave).has('detonator_dart'));
-  // Wave-5 newcomer bias is 2.5x; a roll at the top of the wheel lands the dart.
-  const dart = pickSwarmArchetype(5, 0.99);
-  assert.equal(dart.enemyId, 'detonator_dart', 'the unlock wave actually fields it, not just lists it');
+  assert.ok([0, 0.25, 0.5, 0.75, 0.99].some(roll => pickSwarmArchetype(row.fromWave, roll).enemyId === row.enemyId),
+    'the unlock wave actually fields it');
   assert.equal(swarmCatalogIssues().length, 0,
     'every roster and boss-rotation id is a live catalog member');
 });

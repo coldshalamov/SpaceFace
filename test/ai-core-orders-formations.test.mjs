@@ -37,6 +37,30 @@ function flight(kinds, solids = []) {
   return { state, bus, brain, pilot, wing, step };
 }
 
+test('a Dart lights the last visible lane, then cannot steer, brake or strafe away a hit', () => {
+  const { brain, bus, step, wing: [dart], pilot } = flight(['detonator_dart']);
+  const phases = [];
+  bus.on('ai:doctrinePhase', e => phases.push(e.phase));
+  for (let i = 0; i < 110 && !phases.length; i++) step();
+  const rec = brain.records.get(dart.id);
+  assert.equal(phases.at(-1), 'fuse_cue');
+  pilot.pos.z += 180;
+  step();
+  assert.ok(Math.cos(rec.req.targetHeading) < -0.999);
+  for (let i = 0; i < 50 && rec.phase !== PACK_PHASE.STRIKE; i++) step();
+  assert.equal(rec.phase, PACK_PHASE.STRIKE);
+  assert.deepEqual([rec.strikeX, rec.strikeZ], [-1, 0]);
+  assert.ok(rec.req.forceLocal.forward > 0);
+  dart.vel.z = 300;
+  dart.rot = 0.66;
+  step();
+  assert.deepEqual(rec.req.forceLocal, { forward: 0, right: 0 });
+  assert.equal(rec.req.torqueYaw, 0);
+  assert.equal(rec.req.brake, false);
+  for (let i = 0; i < 100 && rec.phase === PACK_PHASE.STRIKE; i++) step();
+  assert.equal(phases.at(-1), 'breakaway');
+});
+
 test('a broken Wasp front keeps its missing tooth through commit and Continue', () => {
   const { state, brain, wing, step, bus } = flight(Array(5).fill('wasp_swarmer'));
   for (const [i, e] of wing.entries()) e.pos.z = (i - 2) * 32;
