@@ -22,7 +22,7 @@
 import { getLatestSnapshotFence } from './snapshotFence.js';
 import { createRenderTableReader, getActiveRenderTable, RENDER_ROW, RENDER_ROW_STRIDE } from '../core/renderTable.js';
 import { representativeActorForId } from './representativeCombatActors.js';
-import { readFrameOrigin } from './frameCoordinates.js';
+import { readFrameOrigin, readFrameOriginSeq } from './frameCoordinates.js';
 
 // Same continuity cap as camera.js's resolvePlayerAnchorLocal fallback.
 const MAX_CONTINUITY_SPAN_WU = 400;
@@ -80,8 +80,9 @@ function fencePresentedPose(entity, slotHint = -1) {
     rec = { epoch: 0, valid: false, x: 0, y: 0, z: 0, rot: 0 };
     _poseCache.set(entity.id, rec);
   }
-  if (rec.epoch !== _frameEpoch) {
+  if (rec.epoch !== _frameEpoch || rec.life !== entity.occupantGeneration) {
     rec.epoch = _frameEpoch;
+    rec.life = entity.occupantGeneration;
     const pose = resolveFencePose(fence, entity.id, slotHint);
     rec.valid = pose !== null;
     if (pose) { rec.x = pose.x; rec.y = pose.y; rec.z = pose.z; rec.rot = pose.rot; }
@@ -203,6 +204,12 @@ function posedStructuralLineRoot(state, endpoint) {
  * not know the slot still get a per-pack probe cache in the fence, never a per-call scan.
  */
 export function readPresentedXZ(entity, alpha, out, slotHint = -1, state = null) {
+  const frame = state?.render?.frameRecord;
+  if (frame?.transferring) {
+    out.x = entity?.pos?.x || 0;
+    out.z = entity?.pos?.z || 0;
+    return out;
+  }
   const represented = representativeAnchorPose(state, entity);
   if (Number.isFinite(represented?.pos?.x) && Number.isFinite(represented?.pos?.z)) {
     out.x = represented.pos.x;
@@ -211,9 +218,9 @@ export function readPresentedXZ(entity, alpha, out, slotHint = -1, state = null)
   }
   const root = posedStructuralLineRoot(state, entity);
   if (root) {
-    readFrameOrigin(state, out);
-    out.x += root.position.x;
-    out.z += root.position.z;
+    const origin = frame?.origin ?? readFrameOrigin(state, out);
+    out.x = origin.x + root.position.x;
+    out.z = origin.z + root.position.z;
     return out;
   }
   // A rock's drawn pose is the render table's (the instanced rock pool is fed from it).
@@ -254,6 +261,7 @@ export function readPresentedXZ(entity, alpha, out, slotHint = -1, state = null)
  * hull actually drew; the prevRot→rot shortest-path blend is the no-fence fallback.
  */
 export function readPresentedRot(entity, alpha, slotHint = -1, state = null) {
+  if (state?.render?.frameRecord?.transferring) return entity?.rot || 0;
   const represented = representativeAnchorPose(state, entity);
   if (represented) return represented.rot || 0;
   const meshYaw = posedStructuralLineRoot(state, entity)?.rotation?.y;
@@ -295,7 +303,7 @@ export function frameRecordOf(state) {
     rec = {
       frame: 0, alpha: 1, sequence: -1, presentedTimeS: NaN, worldDt: 0, wallDt: 0,
       cameraSolved: false, camX: 0, camZ: 0, _state: state,
-      presented: null,
+      presented: null, origin: { x: 0, z: 0 },
     };
     rec.presented = (id, out) => readPresented(rec, id, out);
     render.frameRecord = rec;
@@ -308,8 +316,23 @@ export function frameRecordOf(state) {
 export function beginFrameRecord(state, alpha, fence, worldDt, wallDt) {
   const rec = frameRecordOf(state);
   if (!rec) return null;
+  // Window roots live in frame-local coordinates. Pin their transform once for
+  // the frame. A floating-origin rebase alone preserves global pose history.
+  const world = state.world;
+  const crossed = rec.frame > 0 && (rec.sector !== world?.currentSectorId || rec.enterSerial !== world?.enterSerial);
+  const epoch = fence?.newestSnapshot?.()?.poseEpoch ?? fence?.sequence;
+  // A transfer can finish before the next pack. Ignore the outgoing bracket
+  // until the fence changes epochs, or snap once on the no-fence fallback.
+  rec.transferring = (crossed || (rec.transferring && epoch != null)) && epoch === rec.poseEpoch;
+  if (crossed || !rec.frame || rec.originSeq !== readFrameOriginSeq(state)) {
+    rec.originSeq = readFrameOriginSeq(state);
+    readFrameOrigin(state, rec.origin);
+  }
+  rec.sector = world?.currentSectorId;
+  rec.enterSerial = world?.enterSerial;
+  rec.poseEpoch = epoch;
   rec.frame++;
-  rec.alpha = Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 1;
+  rec.alpha = !rec.transferring && Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 1;
   rec.sequence = fence && Number.isFinite(fence.sequence) ? fence.sequence : -1;
   rec.presentedTimeS = fence && Number.isFinite(fence.presentedTimeS) ? fence.presentedTimeS : NaN;
   rec.worldDt = Number.isFinite(worldDt) ? worldDt : 0;

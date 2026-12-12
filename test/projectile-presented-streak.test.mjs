@@ -268,3 +268,36 @@ test('a committed bolt reuses its projection only while the draw clocks and trac
 function speedLength(recipe, speed) {
   return speed * recipe.flight.dashLength / 320;
 }
+
+test('one swept card reaches the committed hit, then the same id starts without its old trail', () => {
+  const { scene, state, presenter, camera } = presenterHarness();
+  state.playerId = 9;
+  state.entities.set(9, { pos: { x: 0, z: 0 } });
+  const frame = createCommittedCombatFrameView();
+  const view = frame.projectiles;
+  state.weaponVfxProjectiles = view.entities;
+  const fill = createProjectileDrawWriter();
+  const columns = { rows: new Float64Array(ROW.STRIDE), capacity: 1 };
+  const shot = { ...committedPulse(-2000), vel: { x: 120000, y: 0, z: 0 },
+    data: { weaponId: 'wpn_pulse_laser_m', damageType: 'energy' } };
+  const show = (tick, entityList) => {
+    const counts = fill({ tick, entityList }, columns);
+    view.apply({ ...columns, ...counts, scope: REPRESENTATIVE_COMBAT_SCOPE,
+      epoch: 1, sequence: tick, coverageTick: tick, simTime: tick / 60 });
+    view.presentAt(tick / 60);
+    presenter.update(1 / 60, { state, camera, interpolationAlpha: 1, viewportHeight: 720 });
+    return presenter.bolts.writeCount;
+  };
+  assert.equal(show(10, [shot]), 0);
+  frame.noteOutcome({ kind: 'projectile:hit', tick: 11, payload: { projectileId: shot.id, pos: { x: 1800, z: 0 } } });
+  assert.equal(show(11, []), 1, 'the segment crosses the view even with both ends outside');
+  const { head, tail } = boltAttributes(scene);
+  assert.equal(head.getX(0), 1800);
+  assert.equal(tail.getX(0), -2000);
+  assert.equal(show(12, []), 0);
+  shot.occupantGeneration++;
+  shot.pos.x = -3;
+  assert.equal(show(13, [shot]), 1);
+  assert.equal(tail.getX(0), -3);
+  presenter.dispose();
+});

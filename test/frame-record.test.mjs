@@ -36,3 +36,27 @@ test('presented(id,out) reads the drawn position at the record alpha and drops d
   assert.equal(rec.presented(99, out), null);
   assert.ok(frameRecordOf(state) === rec);
 });
+
+test('a near gate transfer discards the outgoing pose until the new sector pack lands', () => {
+  const state = makeState();
+  state.world = { currentSectorId: 'a', enterSerial: 3, frameOrigin: { x: 1, z: 2 } };
+  const pack = { poseEpoch: 8 };
+  const fence = { newestSnapshot: () => pack };
+  const next = () => beginFrameRecord(state, 0.25, fence, 1 / 60, 1 / 60);
+  const player = state.entities.get(7);
+  const station = { ...player, id: 19, type: 'station', pos: { x: 39, z: 12 } };
+  state.entities.set(station.id, station);
+  next();
+  Object.assign(state.world, { currentSectorId: 'b', enterSerial: 4, frameOrigin: { x: 30, z: 6 } });
+  player.prevRot = 0;
+  for (let frame = 0; frame < 2; frame++) {
+    const rec = next();
+    assert.deepEqual(rec.presented(7, {}), { x: 10, z: 20, rot: 1 });
+    assert.equal(rec.presented(19, {}).x, 39);
+    assert.deepEqual(rec.origin, state.world.frameOrigin);
+  }
+  pack.poseEpoch++;
+  player.prevPos = player.pos;
+  player.pos = { x: 14, z: 24 };
+  assert.equal(next().presented(7, {}).x, 11, 'forward motion resumes on the new bracket');
+});

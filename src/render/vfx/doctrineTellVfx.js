@@ -365,7 +365,7 @@ export function createDoctrineTellMethods({
           slot.kind === DOCTRINE_TELL_KIND.CHARGE ? 2.2 : 1.6,
           0.15,
           this._c0, this._c1,
-          2.2, 0, 0,
+          2.2, 0, 0, undefined, undefined, 1, // live danger line outranks breakup fragments
         );
       }
 
@@ -454,7 +454,7 @@ export function createDoctrineTellMethods({
           px, pz,
           ux * sp, uz * sp,
           0.22 + i * 0.02, 1.8, 0.1,
-          this._c0, this._c1, 2.4, 0, 0,
+          this._c0, this._c1, 2.4, 0, 0, undefined, undefined, 1,
         );
       }
       if (slot.kind === DOCTRINE_TELL_KIND.FLYBY) {

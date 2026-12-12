@@ -712,7 +712,7 @@ function createFamily(scene, id, capacity, smokeSheet) {
     owner,
     death: new Float64Array(cap), // absolute death time (pool clock); 0 = never used
     priority: new Float64Array(cap),
-    head: 0, // first-fit scan cursor: every slot below it is live (rewinds when the clock moves)
+    head: 0, fadeHead: 0, priorityHead: 0, // monotone cursors per clock step, including overflow
     highWater: 0, // drawn instance count: one past the highest live (or just-written) slot
     anyHidden: false, // some record carries the draw-budget hidden flag
     committedCount: -1,
@@ -907,7 +907,7 @@ export class GpuParticlePool {
       this.spawnSerial = 0;
       this.serialCut = 0;
       // Records retire only here, so first fit rescans from the bottom once per move.
-      for (const family of this.familyList()) family.head = 0;
+      for (const family of this.familyList()) family.head = family.fadeHead = family.priorityHead = 0;
       this._drainSpawns();
     } else {
       // A held step still counts as the step that draws everything spawned before it.
@@ -950,17 +950,20 @@ export class GpuParticlePool {
     return count;
   }
 
-  _retireOldest(onlyFamily = null) {
+  _retireOldest() {
     let chosen = null, slot = -1, oldest = Infinity;
     for (const family of this._familyList) {
-      if (onlyFamily && family !== onlyFamily) continue;
       for (let i = 0; i < family.highWater; i++) {
         const o = i * STRIDE;
-        if (family.death[i] <= this.clock || family.data[o + 28] > -9999) continue;
+        if (family.priority[i] >= 1
+          || family.death[i] <= this.clock || family.data[o + 28] > -9999) continue;
         if (family.data[o + 3] < oldest) { oldest = family.data[o + 3]; chosen = family; slot = i; }
       }
     }
-    if (!chosen) return false;
+    return chosen ? this._fade(chosen, slot) : false;
+  }
+
+  _fade(chosen, slot) {
     const o = slot * STRIDE;
     chosen.data[o + 28] = this._relativeNow();
     chosen.death[slot] = Math.min(chosen.death[slot], this.clock + 0.2);
@@ -1011,8 +1014,23 @@ export class GpuParticlePool {
     if (!family) return -1;
     if (family.owner) assertDynamicBufferOwnerWritable(family.owner);
     const p = Number.isFinite(priority) ? priority : DEFAULT_PRIORITY;
-    const slot = allocate(family, this.clock);
-    if (slot < 0) { this._retireOldest(family); return -1; }
+    let slot = allocate(family, this.clock);
+    if (slot < 0) {
+      // Maximum-priority danger lines can immediately reclaim
+      // even a fading decoration. A break never cuts a warning's authored life.
+      // Each pass visits each slot at most once across the whole burst.
+      const urgent = p >= 1;
+      const cursor = urgent ? 'priorityHead' : 'fadeHead';
+      while (family[cursor] < family.activeCapacity) {
+        const i = family[cursor]++;
+        if (family.priority[i] >= 1) continue;
+        if (urgent) { slot = i; break; }
+        if (family.data[i * STRIDE + 28] > -9999) continue;
+        this._fade(family, i);
+        break;
+      }
+      if (slot < 0) return -1;
+    }
     family.priority[slot] = p;
     return slot;
   }
@@ -1300,7 +1318,7 @@ export class GpuParticlePool {
     for (const family of this.familyList()) {
       if (ids && !ids.includes(family.id)) continue;
       family.death.fill(0);
-      family.head = 0;
+      family.head = family.fadeHead = family.priorityHead = 0;
       family.anyHidden = false;
       family.highWater = 0;
       family.dirtyMin = Infinity;
@@ -1372,7 +1390,7 @@ export class GpuParticlePool {
     family.priority = priority;
     family.activeCapacity = cap;
     family.capacity = cap;
-    family.head = 0;
+    family.head = family.fadeHead = family.priorityHead = 0;
     family.evict = 0;
     family.highWater = keep;
     family.fullDirty = keep > 0;

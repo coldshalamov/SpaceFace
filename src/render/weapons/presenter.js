@@ -727,11 +727,7 @@ export class WeaponVfxPresenter {
       const currZ = committed ? entity.pos.z : interpolate(prev, entity.pos, alpha, 'z');
       const currLocal = this.toLocalXZ(currX, currZ, _local);
       const y = 0.32;
-      // The frame is the only place a round is drawn. Player fire, the current
-      // target, and a stray all use the same test: on the glass (plus a short
-      // dash pad) it is drawn, off the glass the body keeps simulating and the
-      // picture does not. A round that bounces back is drawn again when it
-      // re-enters; the ribbon is spawned fresh at that moment.
+      const from = entity.sweepFrom ?? (committed || entity.flags?.noInterp ? entity.pos : prev);
       _ribbonWorld.x = currX;
       _ribbonWorld.z = currZ;
       const onFrame = projectileOnReadableFrame(
@@ -740,8 +736,9 @@ export class WeaponVfxPresenter {
         player && player.pos,
         ribbonDrawWu,
         _ribbonLookAt,
+        from,
       );
-      if (recipeUsesRibbonWake(recipe)) {
+      if (!entity.terminal && recipeUsesRibbonWake(recipe)) {
         _seen.add(entity.id);
         if (onFrame) {
           const occupantGeneration = entity.occupantGeneration ?? 0;
@@ -774,7 +771,7 @@ export class WeaponVfxPresenter {
         }
       }
       const motor = recipe.flight.motor === true;
-      if (recipe.flight.mode !== FLIGHT_MODE.ENERGY_CARD && !motor) continue;
+      if (recipe.flight.mode !== FLIGHT_MODE.ENERGY_CARD && (!motor || entity.terminal)) continue;
       if (!onFrame) continue;
       if (motor) {
         const root = this._mesh(entity.id);
@@ -816,9 +813,10 @@ export class WeaponVfxPresenter {
       const streakTime = speed * streakSeconds > 1e-5
         ? Math.min(streakSeconds, travelAtHead / speed)
         : 0;
-      const tailX = currX - vx * streakTime;
-      const tailZ = currZ - vz * streakTime;
-      const tailLocal = this.toLocalXZ(tailX, tailZ, this._prevLocal);
+      const sweepX = currX - from.x, sweepZ = currZ - from.z;
+      const sweep = entity.terminal || sweepX * sweepX + sweepZ * sweepZ > (speed * streakTime) ** 2;
+      const tailLocal = this.toLocalXZ(sweep ? from.x : currX - vx * streakTime,
+        sweep ? from.z : currZ - vz * streakTime, this._prevLocal);
       bolt.entityId = entity.id;
       bolt.occupantGeneration = entity.occupantGeneration;
       bolt.x = currLocal.x; bolt.y = y; bolt.z = currLocal.z;
@@ -862,7 +860,7 @@ export class WeaponVfxPresenter {
     for (let i = 0; i < entities.length; i++) {
       const entity = entities[i];
       if (!entity || !entity.alive || entity.type !== 'projectile') continue;
-      if (entity.ownerId === this.state.playerId) continue;
+      if (entity.terminal || entity.ownerId === this.state.playerId) continue;
       const recipe = entity.visualRecipe ?? resolveWeaponRecipe(entity.data && entity.data.weaponId, entity.data);
       if (recipe.flight.mode === FLIGHT_MODE.NONE) continue;
       const currX = interpolate(entity.prevPos, entity.pos, alpha, 'x');

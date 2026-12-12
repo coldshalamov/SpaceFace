@@ -1924,9 +1924,18 @@ const _frameLook = { x: 0, z: 0 };
  * position does not cull: a fixture with no pilot still has to show the shot.
  * The pad keeps a round visible until its body and dash have left the glass.
  */
-export function projectileOnReadableFrame(state, pos, playerPos, drawWu, out) {
+export function projectileOnReadableFrame(state, pos, playerPos, drawWu, out, from) {
   if (!playerPos || !Number.isFinite(playerPos.x) || !Number.isFinite(playerPos.z)) return true;
   const base = Number.isFinite(drawWu) && drawWu > 0 ? drawWu : tableVfxDrawWuFromState(state);
   const look = tableLookAtDelta(state, playerPos, pos, out || _frameLook);
-  return shouldDrawTableVfx(look.x, look.z, base + PROJECTILE_DRAW_PAD_WU);
+  const radius = base + PROJECTILE_DRAW_PAD_WU;
+  if (shouldDrawTableVfx(look.x, look.z, radius)) return true;
+  if (!from || !pos) return false;
+  // Test the point on the drawn segment nearest the camera look-at. A
+  // diagonal that misses a corner stays culled even if its bounds overlap.
+  const dx = from.x - pos.x, dz = from.z - pos.z;
+  const distance2 = dx * dx + dz * dz;
+  if (!(distance2 > 0)) return false;
+  const t = Math.min(1, -(look.x * dx + look.z * dz) / distance2);
+  return t > 0 && shouldDrawTableVfx(look.x + t * dx, look.z + t * dz, radius);
 }

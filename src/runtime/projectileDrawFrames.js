@@ -88,7 +88,8 @@ const BACKTRACK_MAX_S = BACKTRACK_MAX_TICKS * TICK_S;
 
 function createTrack() {
   return {
-    entity: { type: 'projectile', alive: true, pos: {}, prevPos: {}, latestPos: {}, vel: {} },
+    entity: { type: 'projectile', alive: true, pos: {}, prevPos: {}, latestPos: {}, vel: {}, sweepFrom: {} },
+    projectedAt: NaN, hitX: NaN, hitZ: NaN,
     samples: new Float64Array(TRACK_SAMPLES * SAMPLE),
     start: 0, count: 0,
     generation: 0, ownerId: 0, fromTick: 0, firstTimeS: 0, lastTick: 0, lastTimeS: 0, endTick: -1, impactTick: -1,
@@ -242,6 +243,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
         track.start = track.count = 0;
         track.generation = generation;
         track.endTick = track.impactTick = -1;
+        track.projectedAt = track.hitX = track.hitZ = NaN;
         const birthTick = Math.min(tick, Math.max(rows[at + ROW.BIRTH_TICK], tick - BACKTRACK_MAX_TICKS));
         const sinceBirth = Math.max(0, time - timeAtTick(birthTick));
         track.fromTick = birthTick;
@@ -250,7 +252,9 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
         track.originY = rows[at + ROW.Y] - rows[at + ROW.VY] * sinceBirth;
         track.originZ = rows[at + ROW.Z] - rows[at + ROW.VZ] * sinceBirth;
       }
-      pushSample(track, time, rows, at, sameLife && (rows[at + ROW.FLAGS] !== 0 || receivedTick >= tick));
+      const snap = sameLife && (rows[at + ROW.FLAGS] !== 0 || receivedTick >= tick);
+      if (snap) track.projectedAt = NaN;
+      pushSample(track, time, rows, at, snap);
       track.lastTick = tick;
       track.lastTimeS = time;
       track.seen = applied;
@@ -302,16 +306,15 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
   }
 
   /** A committed contact names the exact tick its bolt stopped; packets alone may skip that tick. */
-  function noteImpact(id, tick) {
+  function noteImpact(id, tick, pos) {
     const track = tracks.get(id);
-    if (!track || !Number.isSafeInteger(tick)) return;
-    if (track.endTick < 0 && tick > track.impactTick) {
-      track.impactTick = tick;
-      projectionDirty = true;
-    } else if (track.endTick >= 0 && tick > track.lastTick && tick < track.endTick) {
-      track.endTick = tick;
-      projectionDirty = true;
-    }
+    if (!track || !Number.isSafeInteger(tick) || tick <= track.lastTick
+      || (track.endTick < 0 ? tick <= track.impactTick : tick > track.endTick)) return;
+    track.impactTick = tick;
+    if (track.endTick >= 0) track.endTick = tick;
+    track.hitX = pos?.x;
+    track.hitZ = pos?.z;
+    projectionDirty = true;
   }
 
   function place(track, timeS) {
@@ -347,7 +350,11 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       }
     }
     const { pos, prevPos, latestPos, vel } = entity;
-    if (to >= 0) {
+    if (entity.terminal) {
+      pos.x = track.hitX;
+      pos.z = track.hitZ;
+      pos.y = samples[from + 2];
+    } else if (to >= 0) {
       const k = (timeS - samples[from]) / (samples[to] - samples[from]);
       pos.x = samples[from + 1] + (samples[to + 1] - samples[from + 1]) * k;
       pos.y = samples[from + 2] + (samples[to + 2] - samples[from + 2]) * k;
@@ -379,17 +386,30 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       const lead = leadOwnerId != null && track.ownerId === leadOwnerId;
       const tick = lead ? leadTick : othersTick;
       const timeS = lead ? leadTimeS : othersTimeS;
-      // An ended bolt leaves when its clock reaches its last tick, or once it has flown as far
-      // past its last sample as it may be drawn: it is never left hanging still in the air.
-      if (track.endTick >= 0 && (tick >= track.endTick || timeS - track.lastTimeS > ENDED_COAST_MAX_S)) {
+      const entity = track.entity;
+      // Use the existing card for the contact interval only. A timeout or an
+      // outcome without a position cannot supply a terminal segment.
+      entity.terminal = tick === track.endTick && tick === track.impactTick
+        && Number.isFinite(track.hitX) && Number.isFinite(track.hitZ);
+      if (track.endTick >= 0 && ((!entity.terminal && tick >= track.endTick) || timeS - track.lastTimeS > ENDED_COAST_MAX_S)) {
         tracks.delete(track.entity.id);
         spare.push(track);
         continue;
       }
       // Not reached yet: before its birth tick, or further back than its path may be drawn.
       if (tick < track.fromTick || timeS < track.firstTimeS - BACKTRACK_MAX_S) continue;
+      const swept = timeS > track.projectedAt;
+      if (swept) {
+        entity.sweepFrom.x = entity.pos.x;
+        entity.sweepFrom.z = entity.pos.z;
+      }
       place(track, timeS);
-      entities[count++] = track.entity;
+      if (!swept && timeS !== track.projectedAt) {
+        entity.sweepFrom.x = entity.pos.x;
+        entity.sweepFrom.z = entity.pos.z;
+      }
+      track.projectedAt = timeS;
+      entities[count++] = entity;
     }
     entities.length = count;
     projectionDirty = false;

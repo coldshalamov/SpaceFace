@@ -256,7 +256,7 @@ export function createCommittedCombatFrameView() {
      */
     noteOutcome(record) {
       if (record?.kind === 'projectile:hit' && record.payload?.projectileId != null) {
-        projectiles.noteImpact(record.payload.projectileId, record.tick);
+        projectiles.noteImpact(record.payload.projectileId, record.tick, record.payload.pos);
       }
     },
     presentPendingProjectiles() {

@@ -21,6 +21,38 @@ import {
 
 const STRIDE = GPU_PARTICLE_RECORD_STRIDE;
 
+test('a charge filament takes live breakup slots and survives the rest of the burst', async () => {
+  const { vfx } = await import('../src/render/vfx.js');
+  const scene = new THREE.Group();
+  const pool = createGpuParticlePool(scene, { shardCapacity: 32 });
+  const shards = pool.families.shard;
+  const owner = Object.assign(Object.create(vfx), {
+    _leanEffects: pool, _scene: scene, _admissionSerial: 0, _burst: 1,
+    _c0: new THREE.Color(), _c1: new THREE.Color(), _spawnSprite() {},
+    _toLocalXZ: (x, z) => ({ x, z }),
+  });
+  const burst = () => {
+    for (let i = 0; i < shards.capacity; i++) {
+      owner._spawnParticle(0, 0, 1, 2, 1, 2, 1, owner._c0, owner._c1, 0, 0, 0, 0, 0, 0.8);
+    }
+  };
+  burst();
+  burst();
+  const buffers = scene.children.length;
+  owner._spawnDoctrineTellLink({ kind: 'charge' }, { color0: 0xffffff, color1: 0xff5500, linkOp: 1 }, 0, 0, 100, 0, true);
+  burst();
+  assert.equal(scene.children.length, buffers);
+  assert.equal(shards.priority.filter(p => p === 1).length, 9);
+  pool.advance(0.21);
+  for (let i = 0; i < shards.capacity; i++) {
+    if (shards.priority[i] !== 1) continue;
+    assert.ok(shards.death[i] > pool.clock);
+    assert.equal(shards.data[i * STRIDE + 28], -10000);
+  }
+  assert.equal(shards.priority.filter(p => p === 1).length, 9);
+  pool.dispose();
+});
+
 function close(actual, expected, tolerance = 1e-5) {
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} should be within ${tolerance} of ${expected}`);
 }
