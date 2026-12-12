@@ -9957,6 +9957,13 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
     ? paceQueue.submit
     : null;
   const submitSerial = batchSubmit || paceSubmit;
+  const groupable = options.requireVisibleParents === true ? (leaf) => {
+    if (!isOpeningColorBatchLeaf(leaf)) return false;
+    for (let node = leaf.parent; node; node = node.parent) {
+      if (node.visible === false) return false;
+    }
+    return true;
+  } : isOpeningColorBatchLeaf;
   // Only the known serial pacer's reservation guarantees a yielded task and GL drain.
   // A custom batch.submit may not pace at all, so keep its caller-owned yield.
   const touchAlreadyPaced = Boolean(paceSubmit
@@ -10012,7 +10019,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
       if (overBudget()) break;
       // Only the loading colour pass can share its lighting walk. The first
       // physical draw below still visits every original geometry, in order.
-      const grouped = typeof options.compileLeaves === 'function' && isOpeningColorBatchLeaf(ordered[index]);
+      const grouped = typeof options.compileLeaves === 'function' && groupable(ordered[index]);
       const leaves = grouped ? [] : null;
       const firstSlot = issueSettled.length;
       const first = ordered[index];
@@ -10033,7 +10040,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
           leaves?.push(subject);
         }
         if (!grouped || count >= PACE_MAX_UNITS || index - firstSlot >= 63
-            || !isOpeningColorBatchLeaf(ordered[index + 1])) break;
+            || !groupable(ordered[index + 1])) break;
         index += 1;
       } while (true);
       if (!count) continue;

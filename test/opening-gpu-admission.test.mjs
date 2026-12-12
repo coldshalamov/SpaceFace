@@ -1317,6 +1317,33 @@ test('opening colour groups share a compile walk without combining geometry touc
   assert.ok(meshes.every(m => m.parent === scene));
 });
 
+test('exact submission shares one light walk per visible group and isolates hidden lamp parents', async () => {
+  const scene = new THREE.Scene(), hidden = new THREE.Group();
+  hidden.visible = false;
+  scene.add(hidden);
+  hidden.add(new THREE.PointLight());
+  const leaves = Array.from({ length: 19 }, () => new THREE.Mesh());
+  for (const [i, leaf] of leaves.entries()) (i === 9 ? hidden : scene).add(leaf);
+  const groups = [], linked = [], drawn = [];
+  let drains = 0;
+  await admitOpeningUnitsAcrossSlices({
+    renderer: {}, units: { programSubjects: leaves }, strict: true,
+    requireVisibleParents: true,
+    beginReadinessBatch: () => ({ drain() { drains++; return { programs: 0 }; }, close() {} }),
+    compileOne(leaf) { assert.equal(leaf, leaves[9]); linked.push(leaf); },
+    compileLeaves(group) {
+      const { subject } = openingColorCompileUnit(group, 0, group.length);
+      groups.push(group.length);
+      subject.traverse(node => { if (node.isMesh) linked.push(node); });
+    },
+    touchOne(leaf) { assert.equal(drains, 1); drawn.push(leaf); return { skipped: false }; },
+  });
+  assert.deepEqual(groups, [8, 1, 8, 1]);
+  assert.deepEqual(linked, leaves);
+  assert.deepEqual(drawn, leaves);
+  assert.equal(hidden.visible, false);
+});
+
 test('a failed opening colour group rejects strict readiness before the first touch', async () => {
   const leaves = [new THREE.Mesh(), new THREE.Mesh()];
   let touched = false;

@@ -13541,6 +13541,26 @@ export const render = {
         const restoreSubject = revealSubjectWithAncestors(subject);
         try { return run(); } finally { restoreSubject(); }
       };
+      // One bounded task issues a group of exact color leaves. Hidden
+      // ancestors can carry lights, so only visible paths may share a light
+      // census. A hidden path keeps the original one-subject reveal.
+      const parallelColor = state.mode === 'loading' && renderer.isWebGLRenderer === true
+        && typeof renderer.compile === 'function' && renderer.extensions?.get?.('KHR_parallel_shader_compile');
+      const compileExactLeaves = (leaves, compileOptions) => {
+        assertActive();
+        const restores = [];
+        try {
+          for (const leaf of leaves) {
+            if (this._envMap) bindEnvironmentToStandardMaterials(leaf, this._envMap);
+            restores.push(revealSubjectWithAncestors(leaf));
+          }
+          const { subject } = openingColorCompileUnit(leaves, 0, leaves.length);
+          return this._compilePostRoute(route, subject, cam.obj, scene, compileOptions);
+        } finally {
+          // Do not leave a dormant emitter visible while the driver links.
+          for (let i = restores.length - 1; i >= 0; i--) restores[i]();
+        }
+      };
       const result = deltaSubjects.length > 0
         ? await admitOpeningUnitsAcrossSlices({
           units,
@@ -13552,6 +13572,8 @@ export const render = {
             if (batch?.paceQueue?.submit) batch.submit = batch.paceQueue.submit;
             return batch;
           },
+          compileLeaves: parallelColor ? compileExactLeaves : null,
+          requireVisibleParents: true,
           compileOne: async (subject, compileOptions = {}) => {
             // The env stamp is visibility-independent — pace it outside the
             // reveal; compile's light census walks traverseVisible, so the
@@ -13564,8 +13586,8 @@ export const render = {
           },
           touchOne: (subject) => whileRevealed(subject, () => touchExactTargetSubject(subject)),
           touchMany: touchExactTargetSubjects,
-          touchBatchSize: state.mode === 'loading' ? 4 : 1,
-          yieldToMain: yieldToBrowser,
+          touchBatchSize: parallelColor ? 8 : state.mode === 'loading' ? 4 : 1,
+          yieldToMain: parallelColor ? createSlicedYield(yieldToBrowser, { sliceMs: 6 }) : yieldToBrowser,
         })
         : { skipped: true, reason: 'empty opening draw set' };
       const shadowResult = await warmOpeningShadowPipelines(allSubjects);
