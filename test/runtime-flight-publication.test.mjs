@@ -15,7 +15,7 @@ import {
   createProjectileDrawWriter,
   PROJECTILE_DRAW_SCOPE,
 } from '../src/runtime/projectileDrawFrames.js';
-import { resolveWeaponRecipe } from '../src/render/weapons/recipes.js';
+import { resolveWeaponRecipe, weaponDrawRecipe } from '../src/render/weapons/recipes.js';
 import { feedCombatTable } from './helpers/combatTableFeed.mjs';
 
 test('publication failure retries one coherent step without reapplying its gameplay', () => {
@@ -191,7 +191,7 @@ test('the transferable draw sample brings a projectile and its authored recipe i
     display.apply(reader.read());
   }
   displayLatest();
-  assert.equal(display.entities[0].visualRecipe, resolveWeaponRecipe(projectile.data.weaponId, projectile.data));
+  assert.equal(weaponDrawRecipe(display.entities[0].weaponDrawKey), resolveWeaponRecipe(projectile.data.weaponId, projectile.data));
   assert.equal(display.entities[0].pos.x, 2);
   state.tick++;
   projectile.pos.x = 4;

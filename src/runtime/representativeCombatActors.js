@@ -25,7 +25,7 @@ import { WEAPONS } from '../data/weapons.js';
 import { makeEnemySpawnSpec } from '../systems/enemySpawnSpec.js';
 import { ARENA_ROOM_OWNER, planFoundryFurniture } from '../data/foundryArenaPlan.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/ships.js';
-import { weaponDrawRecipe } from '../render/weapons/recipes.js';
+import { isWeaponDrawKey } from '../data/vfxProfiles.js';
 import { promotedFieldRockSourceLife } from '../world/asteroidField.js';
 
 export const REPRESENTATIVE_COMBAT_SCOPE = 2;
@@ -762,7 +762,7 @@ export function createRepresentativeCombatActorView() {
       }
       const recipe = representativeCombatActorRecipe(key);
       if (!recipe) {
-        if (handedBack || !weaponDrawRecipe(key)) return false;
+        if (handedBack || !isWeaponDrawKey(key)) return false;
         projectileEnd = i + 1;
         continue;
       }

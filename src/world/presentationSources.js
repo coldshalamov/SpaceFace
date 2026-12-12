@@ -19,7 +19,7 @@ import {
   TABLE_DECODE_RUNWAY_SECONDS,
   TABLE_PROMOTE_HORIZON_SECONDS,
 } from '../render/tabletopPolicy.js';
-import { projectileSkipsVisualFactoryMesh } from '../render/weapons/recipes.js';
+import { projectileSkipsVisualFactoryMesh } from '../data/vfxProfiles.js';
 import { itineraryPositionInto } from './worldCatchup.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
 

@@ -1,6 +1,6 @@
 import { COMBAT_DRAW_ROW as ROW } from './combatDrawPacket.js';
 import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
-import { weaponDrawKey, weaponDrawRecipe } from '../render/weapons/recipes.js';
+import { weaponDrawKey, isWeaponDrawKey } from '../data/vfxProfiles.js';
 import { coastAlpha } from '../core/math.js';
 import { projectileStore as store } from '../core/projectileFlight.js';
 
@@ -244,7 +244,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       for (let index = 0; index < frame.rowCount; index++) {
         const at = index * ROW.STRIDE;
         const visualKey = rows[at + ROW.VISUAL_KEY];
-        if (!weaponDrawRecipe(visualKey) && !isActorRecipe(visualKey)) return;
+        if (!isWeaponDrawKey(visualKey) && !isActorRecipe(visualKey)) return;
       }
     }
     if (receivedEpoch !== frame.epoch) clear();
@@ -256,8 +256,8 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     const projectileEnd = validatedEnd ?? frame.rowCount;
     for (let index = 0; index < projectileEnd; index++) {
       const at = index * ROW.STRIDE;
-      const recipe = weaponDrawRecipe(rows[at + ROW.VISUAL_KEY]);
-      if (!recipe) continue;
+      const key = rows[at + ROW.VISUAL_KEY];
+      if (!isWeaponDrawKey(key)) continue;
       const id = rows[at + ROW.ID];
       const generation = rows[at + ROW.BIRTH_GENERATION];
       let track = tracks.get(id);
@@ -304,7 +304,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       entity.radius = rows[at + ROW.RADIUS];
       entity.team = rows[at + ROW.TEAM];
       entity.ownerId = track.ownerId;
-      entity.visualRecipe = recipe;
+      entity.weaponDrawKey = key;
       entity.foldCount = rows[at + FOLD_COUNT] | 0;
     }
     for (const track of tracks.values()) {

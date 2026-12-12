@@ -1,4 +1,5 @@
-import { resolveWeaponPresentationFamily } from '../vfxProfiles.js';
+import { classifyWeaponFamily, weaponFlightMode, WEAPON_DRAW_VARIANTS } from '../../data/vfxProfiles.js';
+export { FLIGHT_MODE, projectileSkipsVisualFactoryMesh, weaponDrawKey } from '../../data/vfxProfiles.js';
 import { boltHueForWeapon, boltWeaponHueFamily } from './boltHue.js';
 
 export {
@@ -37,13 +38,6 @@ export function ribbonProfileForWidth(width) {
   return RIBBON_PROFILE.BRAID;
 }
 
-export const FLIGHT_MODE = Object.freeze({
-  ENERGY_CARD: 'energy-card',
-  MESH: 'mesh',
-  BEAM: 'beam',
-  NONE: 'none',
-});
-
 export const BOLT_VARIANT = Object.freeze({
   PULSE: 0,
   PLASMA: 1,
@@ -62,7 +56,13 @@ export const WEAPON_SOCKET_NAME = 'SOCKET_Weapon_Front';
 /** Starter pulse muzzle light. Sky plates stay under this and under the engine core. */
 export const STARTER_PULSE_MUZZLE_LIGHT_PEAK = 3.1;
 
-const PULSE = Object.freeze({
+function weaponRecipe(spec) {
+  spec.flight.mode = weaponFlightMode(spec.variant);
+  Object.freeze(spec.flight);
+  return Object.freeze(spec);
+}
+
+const PULSE = weaponRecipe({
   family: 'plasma',
   variant: 'pulse-bolt',
   muzzle: Object.freeze({
@@ -79,8 +79,7 @@ const PULSE = Object.freeze({
     accentColor: '#5ff0ff',
     lightColor: '#39d0ff',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD,
+  flight: {
     boltVariant: BOLT_VARIANT.PULSE,
     dashLength: 6.5,
     width: 2.6,
@@ -90,7 +89,7 @@ const PULSE = Object.freeze({
     ribbonWidth: 0.52,
     ribbonLinger: 0.075,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
-  }),
+  },
   shield: Object.freeze({
     contact: true,
     surface: true,
@@ -106,7 +105,7 @@ const PULSE = Object.freeze({
   }),
 });
 
-const THERMAL = Object.freeze({
+const THERMAL = weaponRecipe({
   family: 'plasma',
   variant: 'thermal-bolt',
   muzzle: Object.freeze({
@@ -123,8 +122,7 @@ const THERMAL = Object.freeze({
     accentColor: '#ff6a28',
     lightColor: '#ff8040',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD,
+  flight: {
     boltVariant: BOLT_VARIANT.PLASMA,
     dashLength: 7.2,
     width: 2.6,
@@ -134,7 +132,7 @@ const THERMAL = Object.freeze({
     ribbonWidth: 0.9,
     ribbonLinger: 0.18,
     ribbonProfile: RIBBON_PROFILE.BRAID,
-  }),
+  },
   shield: Object.freeze({
     contact: true,
     surface: true,
@@ -150,7 +148,7 @@ const THERMAL = Object.freeze({
   }),
 });
 
-const AUTOCANNON = Object.freeze({
+const AUTOCANNON = weaponRecipe({
   family: 'kinetic',
   variant: 'autocannon',
   muzzle: Object.freeze({
@@ -168,8 +166,7 @@ const AUTOCANNON = Object.freeze({
     accentColor: '#ffcc88',
     lightColor: '#ffaa66',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD,
+  flight: {
     boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 9.5,
     width: 0.95,
@@ -179,7 +176,7 @@ const AUTOCANNON = Object.freeze({
     ribbonWidth: 0.16,
     ribbonLinger: 0.05,
     ribbonProfile: RIBBON_PROFILE.CORD,
-  }),
+  },
   shield: Object.freeze({
     contact: true,
     surface: true,
@@ -195,7 +192,7 @@ const AUTOCANNON = Object.freeze({
   }),
 });
 
-const FLAK = Object.freeze({
+const FLAK = weaponRecipe({
   family: 'kinetic',
   variant: 'flak',
   muzzle: Object.freeze({
@@ -212,8 +209,7 @@ const FLAK = Object.freeze({
     accentColor: '#ff8a3c',
     lightColor: '#ffaa66',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD,
+  flight: {
     boltVariant: BOLT_VARIANT.FLAK,
     dashLength: 5.2,
     width: 0.62,
@@ -223,7 +219,7 @@ const FLAK = Object.freeze({
     ribbonWidth: 0,
     ribbonLinger: 0,
     ribbonProfile: RIBBON_PROFILE.CORD,
-  }),
+  },
   shield: Object.freeze({
     contact: false,
     surface: false,
@@ -239,7 +235,7 @@ const FLAK = Object.freeze({
   }),
 });
 
-const RAIL = Object.freeze({
+const RAIL = weaponRecipe({
   family: 'rail',
   variant: 'railgun',
   muzzle: Object.freeze({
@@ -256,8 +252,7 @@ const RAIL = Object.freeze({
     accentColor: '#9edcff',
     lightColor: '#d8f0ff',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD,
+  flight: {
     boltVariant: BOLT_VARIANT.RAIL,
     dashLength: 24,
     width: 0.7,
@@ -267,7 +262,7 @@ const RAIL = Object.freeze({
     ribbonWidth: 0.12,
     ribbonLinger: 0.07,
     ribbonProfile: RIBBON_PROFILE.CORD,
-  }),
+  },
   shield: Object.freeze({
     contact: true,
     surface: true,
@@ -283,7 +278,7 @@ const RAIL = Object.freeze({
   }),
 });
 
-const SIEGE = Object.freeze({
+const SIEGE = weaponRecipe({
   family: 'rail',
   variant: 'siege-lance',
   muzzle: Object.freeze({
@@ -296,7 +291,7 @@ const SIEGE = Object.freeze({
     accentColor: '#dd9250',
     lightColor: '#d5a071',
   }),
-  flight: Object.freeze({
+  flight: {
     ...RAIL.flight,
     boltVariant: BOLT_VARIANT.SIEGE,
     dashLength: 18,
@@ -305,12 +300,12 @@ const SIEGE = Object.freeze({
     intensity: 1.65,
     ribbonWidth: 0.7,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
-  }),
+  },
   shield: RAIL.shield,
   hull: Object.freeze({ ...RAIL.hull, scorchLife: 6.0, sparkScale: 1.1 }),
 });
 
-const EMP = Object.freeze({
+const EMP = weaponRecipe({
   family: 'emp',
   variant: 'disruptor',
   muzzle: Object.freeze({
@@ -327,8 +322,7 @@ const EMP = Object.freeze({
     accentColor: '#668cff',
     lightColor: '#88aaff',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD,
+  flight: {
     boltVariant: BOLT_VARIANT.EMP,
     dashLength: 8.4,
     width: 2.6,
@@ -338,7 +332,7 @@ const EMP = Object.freeze({
     ribbonWidth: 0.34,
     ribbonLinger: 0.1,
     ribbonProfile: RIBBON_PROFILE.FORK,
-  }),
+  },
   shield: Object.freeze({
     contact: true,
     surface: true,
@@ -354,7 +348,7 @@ const EMP = Object.freeze({
   }),
 });
 
-const CONCUSSION = Object.freeze({
+const CONCUSSION = weaponRecipe({
   family: 'concussion',
   variant: 'concussion-slug',
   muzzle: Object.freeze({
@@ -371,8 +365,7 @@ const CONCUSSION = Object.freeze({
     accentColor: '#c98a4a',
     lightColor: '#ffb35c',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD,
+  flight: {
     boltVariant: BOLT_VARIANT.CONCUSSION,
     dashLength: 4.8,
     width: 2.2,
@@ -382,7 +375,7 @@ const CONCUSSION = Object.freeze({
     ribbonWidth: 0,
     ribbonLinger: 0,
     ribbonProfile: RIBBON_PROFILE.CORD,
-  }),
+  },
   shield: Object.freeze({
     contact: true,
     surface: true,
@@ -398,7 +391,7 @@ const CONCUSSION = Object.freeze({
   }),
 });
 
-const MISSILE = Object.freeze({
+const MISSILE = weaponRecipe({
   family: 'missile',
   variant: 'missile',
   muzzle: Object.freeze({
@@ -415,8 +408,7 @@ const MISSILE = Object.freeze({
     accentColor: '#ff8844',
     lightColor: '#ffb35c',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.MESH,
+  flight: {
     boltVariant: BOLT_VARIANT.MOTOR,
     motor: true,
     dashLength: 8,
@@ -427,7 +419,7 @@ const MISSILE = Object.freeze({
     ribbonWidth: 0.45,
     ribbonLinger: 0.16,
     ribbonProfile: RIBBON_PROFILE.SHEET,
-  }),
+  },
   shield: Object.freeze({
     contact: true,
     surface: true,
@@ -443,16 +435,16 @@ const MISSILE = Object.freeze({
   }),
 });
 
-const TORPEDO = Object.freeze({
+const TORPEDO = weaponRecipe({
   ...MISSILE,
   variant: 'torpedo',
   muzzle: Object.freeze({ ...MISSILE.muzzle, width: 2.4, height: 2.6, lightPeak: 4.8, lightDistance: 18 }),
-  flight: Object.freeze({ ...MISSILE.flight, boltVariant: BOLT_VARIANT.HEAVY_MOTOR,
-    dashLength: 13, width: 3.2, pixelFloor: 12, ribbonWidth: .82, ribbonLinger: .27 }),
+  flight: { ...MISSILE.flight, boltVariant: BOLT_VARIANT.HEAVY_MOTOR,
+    dashLength: 13, width: 3.2, pixelFloor: 12, ribbonWidth: .82, ribbonLinger: .27 },
   hull: Object.freeze({ ...MISSILE.hull, scorchLife: 8.0, sparkScale: 2.2 }),
 });
 
-const BEAM = Object.freeze({
+const BEAM = weaponRecipe({
   family: 'beam',
   variant: 'continuous-beam',
   muzzle: Object.freeze({
@@ -469,8 +461,7 @@ const BEAM = Object.freeze({
     accentColor: '#66ccff',
     lightColor: '#88ddff',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.BEAM,
+  flight: {
     boltVariant: BOLT_VARIANT.PULSE,
     dashLength: 0,
     width: 0,
@@ -480,7 +471,7 @@ const BEAM = Object.freeze({
     ribbonWidth: 0,
     ribbonLinger: 0,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
-  }),
+  },
   shield: Object.freeze({
     contact: true,
     surface: false,
@@ -496,15 +487,15 @@ const BEAM = Object.freeze({
   }),
 });
 
-const INCINERATOR = Object.freeze({
+const INCINERATOR = weaponRecipe({
   ...BEAM, variant: 'incinerator-beam',
   muzzle: Object.freeze({ ...BEAM.muzzle, width: 1.5, lightPeak: 3.6, lightDistance: 16,
     coreColor: '#ff9b83', accentColor: '#ff150c', lightColor: '#ff3320' }),
-  flight: Object.freeze({ ...BEAM.flight }),
+  flight: { ...BEAM.flight },
   hull: Object.freeze({ ...BEAM.hull, scorchLife: 5.5, sparks: true, sparkScale: 1.4 }),
 });
 
-const MINE = Object.freeze({
+const MINE = weaponRecipe({
   family: 'mine',
   variant: 'vector-mine',
   muzzle: Object.freeze({
@@ -521,8 +512,7 @@ const MINE = Object.freeze({
     accentColor: '#5aa0ff',
     lightColor: '#88bbff',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.NONE,
+  flight: {
     boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 0,
     width: 0,
@@ -532,7 +522,7 @@ const MINE = Object.freeze({
     ribbonWidth: 0,
     ribbonLinger: 0,
     ribbonProfile: RIBBON_PROFILE.SHEET,
-  }),
+  },
   shield: Object.freeze({
     contact: false,
     surface: true,
@@ -550,7 +540,7 @@ const MINE = Object.freeze({
 
 // Provenance pictures. Each tuple (flight, muzzle, contact) is a different silhouette from the
 // DPS guns and from the other rows here. A missing entry falls through to the autocannon.
-const FILAMENT = Object.freeze({
+const FILAMENT = weaponRecipe({
   family: 'web',
   variant: 'filament',
   muzzle: Object.freeze({
@@ -558,16 +548,16 @@ const FILAMENT = Object.freeze({
     haze: 0.08, lightPeak: 1.4, lightDistance: 9,
     coreColor: '#d7fff4', accentColor: '#3d8f86', lightColor: '#b6ffe8',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.KINETIC,
+  flight: {
+    boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 14.2, width: 0.38, intensity: 1.4, pixelFloor: 8,
     ribbon: true, ribbonWidth: 0.07, ribbonLinger: 0.22, ribbonProfile: RIBBON_PROFILE.FILAMENT,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: false, life: 0.2, haze: 0.15 }),
   hull: Object.freeze({ scorch: true, scorchLife: 1.15, surface: false, sparks: false, sparkScale: 0.3 }),
 });
 
-const FIELD_RING = Object.freeze({
+const FIELD_RING = weaponRecipe({
   family: 'gravitic',
   variant: 'field-ring',
   muzzle: Object.freeze({
@@ -575,16 +565,16 @@ const FIELD_RING = Object.freeze({
     haze: 0.2, lightPeak: 1.8, lightDistance: 11,
     coreColor: '#7ee7ff', accentColor: '#2450aa', lightColor: '#9af0ff',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.EMP,
+  flight: {
+    boltVariant: BOLT_VARIANT.EMP,
     dashLength: 9.4, width: 4.6, intensity: 1.2, pixelFloor: 10,
     ribbon: true, ribbonWidth: 0.71, ribbonLinger: 0.08, ribbonProfile: RIBBON_PROFILE.FORK,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: true, life: 0.22, haze: 0.4 }),
   hull: Object.freeze({ scorch: true, scorchLife: 0.82, surface: false, sparks: false, sparkScale: 0.2 }),
 });
 
-const FILAMENT_LATCH = Object.freeze({
+const FILAMENT_LATCH = weaponRecipe({
   family: 'latch',
   variant: 'filament-latch',
   muzzle: Object.freeze({
@@ -592,16 +582,16 @@ const FILAMENT_LATCH = Object.freeze({
     haze: 0.16, lightPeak: 2.1, lightDistance: 10,
     coreColor: '#ffb15a', accentColor: '#6a3418', lightColor: '#ffc888',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.CONCUSSION,
+  flight: {
+    boltVariant: BOLT_VARIANT.CONCUSSION,
     dashLength: 6.15, width: 1.48, intensity: 1.5, pixelFloor: 9,
     ribbon: true, ribbonWidth: 0.27, ribbonLinger: 0.34, ribbonProfile: RIBBON_PROFILE.SHEET,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: true, life: 0.18, haze: 0.25 }),
   hull: Object.freeze({ scorch: true, scorchLife: 2.05, surface: true, sparks: false, sparkScale: 0.4 }),
 });
 
-const WELL_COLLAR = Object.freeze({
+const WELL_COLLAR = weaponRecipe({
   family: 'well',
   variant: 'well-collar',
   muzzle: Object.freeze({
@@ -609,16 +599,16 @@ const WELL_COLLAR = Object.freeze({
     haze: 0, lightPeak: 0.6, lightDistance: 8,
     coreColor: '#9ecbff', accentColor: '#3a4d88', lightColor: '#c6dcff',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.NONE, boltVariant: BOLT_VARIANT.KINETIC,
+  flight: {
+    boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 0, width: 0, intensity: 0, pixelFloor: 0,
     ribbon: false, ribbonWidth: 0, ribbonLinger: 0, ribbonProfile: RIBBON_PROFILE.SHEET,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: false, life: 0.4, haze: 0.2 }),
   hull: Object.freeze({ scorch: false, scorchLife: 1.1, surface: false, sparks: false, sparkScale: 0 }),
 });
 
-const WEDGE = Object.freeze({
+const WEDGE = weaponRecipe({
   family: 'ram',
   variant: 'wedge',
   muzzle: Object.freeze({
@@ -626,16 +616,16 @@ const WEDGE = Object.freeze({
     haze: 0.1, lightPeak: 2.2, lightDistance: 12,
     coreColor: '#e7eefc', accentColor: '#6d7ea8', lightColor: '#f4f7ff',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.KINETIC,
+  flight: {
+    boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 6.8, width: 3.35, intensity: 2.2, pixelFloor: 11,
     ribbon: true, ribbonWidth: 1.05, ribbonLinger: 0.06, ribbonProfile: RIBBON_PROFILE.CORD,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: true, life: 0.1, haze: 0.18 }),
   hull: Object.freeze({ scorch: true, scorchLife: 1.55, surface: true, sparks: true, sparkScale: 0.7 }),
 });
 
-const STICKY_CHARGE = Object.freeze({
+const STICKY_CHARGE = weaponRecipe({
   family: 'sticky',
   variant: 'sticky-charge',
   muzzle: Object.freeze({
@@ -643,16 +633,16 @@ const STICKY_CHARGE = Object.freeze({
     haze: 0.3, lightPeak: 2.6, lightDistance: 12,
     coreColor: '#ffcf70', accentColor: '#a85a18', lightColor: '#ffe0a0',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.MOTOR,
+  flight: {
+    boltVariant: BOLT_VARIANT.MOTOR,
     dashLength: 5.35, width: 2.05, intensity: 1.7, pixelFloor: 10,
     ribbon: true, ribbonWidth: 0.58, ribbonLinger: 0.2, ribbonProfile: RIBBON_PROFILE.SHEET,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: true, life: 0.24, haze: 0.35 }),
   hull: Object.freeze({ scorch: true, scorchLife: 3.55, surface: true, sparks: true, sparkScale: 0.6 }),
 });
 
-const PRIMER_ARC = Object.freeze({
+const PRIMER_ARC = weaponRecipe({
   family: 'primer',
   variant: 'primer-arc',
   muzzle: Object.freeze({
@@ -660,16 +650,16 @@ const PRIMER_ARC = Object.freeze({
     haze: 0.22, lightPeak: 2.4, lightDistance: 13,
     coreColor: '#d8f4ff', accentColor: '#1f8fd0', lightColor: '#e8fbff',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.EMP,
+  flight: {
+    boltVariant: BOLT_VARIANT.EMP,
     dashLength: 11.4, width: 1.12, intensity: 1.8, pixelFloor: 12,
     ribbon: true, ribbonWidth: 0.21, ribbonLinger: 0.09, ribbonProfile: RIBBON_PROFILE.FORK,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: false, life: 0.14, haze: 0.3 }),
   hull: Object.freeze({ scorch: true, scorchLife: 0.48, surface: false, sparks: false, sparkScale: 0.25 }),
 });
 
-const COOKER_SEAM = Object.freeze({
+const COOKER_SEAM = weaponRecipe({
   family: 'cooker',
   variant: 'cooker-seam',
   muzzle: Object.freeze({
@@ -677,16 +667,16 @@ const COOKER_SEAM = Object.freeze({
     haze: 0.4, lightPeak: 2.8, lightDistance: 14,
     coreColor: '#ff7a32', accentColor: '#ffd2a8', lightColor: '#ff9a55',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.BEAM, boltVariant: BOLT_VARIANT.PLASMA,
+  flight: {
+    boltVariant: BOLT_VARIANT.PLASMA,
     dashLength: 2.2, width: 1.65, intensity: 1.9, pixelFloor: 8,
     ribbon: true, ribbonWidth: 0.19, ribbonLinger: 0.16, ribbonProfile: RIBBON_PROFILE.FILAMENT,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: true, life: 0.2, haze: 0.25 }),
   hull: Object.freeze({ scorch: true, scorchLife: 3.25, surface: true, sparks: false, sparkScale: 0.35 }),
 });
 
-const DRIVER_SLUG = Object.freeze({
+const DRIVER_SLUG = weaponRecipe({
   family: 'driver',
   variant: 'driver-slug',
   muzzle: Object.freeze({
@@ -694,16 +684,16 @@ const DRIVER_SLUG = Object.freeze({
     haze: 0.08, casings: true, lightPeak: 2.0, lightDistance: 11,
     coreColor: '#f4f0e4', accentColor: '#8a8172', lightColor: '#fff6e4',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.RAIL,
+  flight: {
+    boltVariant: BOLT_VARIANT.RAIL,
     dashLength: 10.8, width: 1.72, intensity: 2.4, pixelFloor: 12,
     ribbon: true, ribbonWidth: 0.36, ribbonLinger: 0.04, ribbonProfile: RIBBON_PROFILE.CORD,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: true, life: 0.11, haze: 0.16 }),
   hull: Object.freeze({ scorch: true, scorchLife: 4.75, surface: true, sparks: true, sparkScale: 1.1 }),
 });
 
-const RICOCHET_DISC = Object.freeze({
+const RICOCHET_DISC = weaponRecipe({
   family: 'disc',
   variant: 'ricochet-disc',
   muzzle: Object.freeze({
@@ -711,16 +701,16 @@ const RICOCHET_DISC = Object.freeze({
     haze: 0.14, lightPeak: 2.2, lightDistance: 12,
     coreColor: '#e4f4ff', accentColor: '#76b8d8', lightColor: '#b8e4ff',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.KINETIC,
+  flight: {
+    boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 5.9, width: 2.2, intensity: 2.1, pixelFloor: 12,
     ribbon: true, ribbonWidth: 0.24, ribbonLinger: 0.09, ribbonProfile: RIBBON_PROFILE.FILAMENT,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: true, life: 0.15, haze: 0.22 }),
   hull: Object.freeze({ scorch: true, scorchLife: 1.85, surface: true, sparks: true, sparkScale: 1.05 }),
 });
 
-const RETURN_GLAIVE = Object.freeze({
+const RETURN_GLAIVE = weaponRecipe({
   family: 'glaive',
   variant: 'return-glaive',
   muzzle: Object.freeze({
@@ -728,16 +718,16 @@ const RETURN_GLAIVE = Object.freeze({
     haze: 0.2, lightPeak: 2.5, lightDistance: 13,
     coreColor: '#e8fbff', accentColor: '#5ad2ff', lightColor: '#9ee8ff',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.PULSE,
+  flight: {
+    boltVariant: BOLT_VARIANT.PULSE,
     dashLength: 7.4, width: 2.8, intensity: 2.3, pixelFloor: 13,
     ribbon: true, ribbonWidth: 0.41, ribbonLinger: 0.14, ribbonProfile: RIBBON_PROFILE.FILAMENT,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: true, life: 0.18, haze: 0.3 }),
   hull: Object.freeze({ scorch: true, scorchLife: 2.15, surface: true, sparks: true, sparkScale: 1.15 }),
 });
 
-const SINGULARITY_MORTAR = Object.freeze({
+const SINGULARITY_MORTAR = weaponRecipe({
   family: 'mortar',
   variant: 'singularity-mortar',
   muzzle: Object.freeze({
@@ -745,16 +735,16 @@ const SINGULARITY_MORTAR = Object.freeze({
     haze: 0.44, lightPeak: 3.6, lightDistance: 17,
     coreColor: '#f0d8ff', accentColor: '#8d56ff', lightColor: '#c496ff',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.MOTOR,
+  flight: {
+    boltVariant: BOLT_VARIANT.MOTOR,
     dashLength: 6.4, width: 2.4, intensity: 2.0, pixelFloor: 13,
     ribbon: true, ribbonWidth: 0.64, ribbonLinger: 0.22, ribbonProfile: RIBBON_PROFILE.BRAID,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: true, life: 0.3, haze: 0.65 }),
   hull: Object.freeze({ scorch: true, scorchLife: 5.2, surface: true, sparks: true, sparkScale: 1.4 }),
 });
 
-const DEBRIS_ORBIT = Object.freeze({
+const DEBRIS_ORBIT = weaponRecipe({
   family: 'orbit',
   variant: 'debris-orbit',
   muzzle: Object.freeze({
@@ -762,16 +752,16 @@ const DEBRIS_ORBIT = Object.freeze({
     haze: 0.18, lightPeak: 2.0, lightDistance: 12,
     coreColor: '#f5e2c4', accentColor: '#9c7d5c', lightColor: '#e8c498',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.CONCUSSION,
+  flight: {
+    boltVariant: BOLT_VARIANT.CONCUSSION,
     dashLength: 5.5, width: 2.15, intensity: 1.55, pixelFloor: 12,
     ribbon: true, ribbonWidth: 0.18, ribbonLinger: 0.1, ribbonProfile: RIBBON_PROFILE.CORD,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: true, life: 0.18, haze: 0.3 }),
   hull: Object.freeze({ scorch: true, scorchLife: 2.9, surface: true, sparks: true, sparkScale: 0.95 }),
 });
 
-const FLAME_FAN = Object.freeze({
+const FLAME_FAN = weaponRecipe({
   family: 'flame',
   variant: 'flame-fan',
   muzzle: Object.freeze({
@@ -779,16 +769,16 @@ const FLAME_FAN = Object.freeze({
     haze: 0.9, lightPeak: 3.1, lightDistance: 15,
     coreColor: '#ffe088', accentColor: '#ff521a', lightColor: '#ff7a30',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.PLASMA,
+  flight: {
+    boltVariant: BOLT_VARIANT.PLASMA,
     dashLength: 9.2, width: 3.6, intensity: 2.4, pixelFloor: 14,
     ribbon: true, ribbonWidth: 1.12, ribbonLinger: 0.22, ribbonProfile: RIBBON_PROFILE.BRAID,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: true, life: 0.24, haze: 0.72 }),
   hull: Object.freeze({ scorch: true, scorchLife: 4.9, surface: true, sparks: true, sparkScale: 1.1 }),
 });
 
-const BANK_STREAM = Object.freeze({
+const BANK_STREAM = weaponRecipe({
   family: 'stream',
   variant: 'bank-stream',
   muzzle: Object.freeze({
@@ -796,16 +786,16 @@ const BANK_STREAM = Object.freeze({
     haze: 0.1, lightPeak: 1.9, lightDistance: 11,
     coreColor: '#fff2b0', accentColor: '#e8a832', lightColor: '#ffd966',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.KINETIC,
+  flight: {
+    boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 12.6, width: 0.78, intensity: 2.5, pixelFloor: 10,
     ribbon: true, ribbonWidth: 0.14, ribbonLinger: 0.06, ribbonProfile: RIBBON_PROFILE.FILAMENT,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: true, life: 0.1, haze: 0.18 }),
   hull: Object.freeze({ scorch: true, scorchLife: 2.65, surface: true, sparks: true, sparkScale: 0.85 }),
 });
 
-const TUMBLER_BOLT = Object.freeze({
+const TUMBLER_BOLT = weaponRecipe({
   family: 'tumbler',
   variant: 'tumbler-bolt',
   muzzle: Object.freeze({
@@ -813,46 +803,22 @@ const TUMBLER_BOLT = Object.freeze({
     haze: 0.34, lightPeak: 3.0, lightDistance: 15,
     coreColor: '#e4ccff', accentColor: '#9b5cff', lightColor: '#c498ff',
   }),
-  flight: Object.freeze({
-    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.EMP,
+  flight: {
+    boltVariant: BOLT_VARIANT.EMP,
     dashLength: 7.4, width: 2.55, intensity: 1.9, pixelFloor: 14,
     ribbon: true, ribbonWidth: 0.49, ribbonLinger: 0.14, ribbonProfile: RIBBON_PROFILE.FORK,
-  }),
+  },
   shield: Object.freeze({ contact: true, surface: true, life: 0.22, haze: 0.42 }),
   hull: Object.freeze({ scorch: true, scorchLife: 3.1, surface: true, sparks: true, sparkScale: 1.1 }),
 });
 
-const RECIPES_BY_VARIANT = Object.freeze({
-  'pulse-bolt': PULSE,
-  'thermal-bolt': THERMAL,
-  autocannon: AUTOCANNON,
-  flak: FLAK,
-  railgun: RAIL,
-  'siege-lance': SIEGE,
-  disruptor: EMP,
-  'concussion-slug': CONCUSSION,
-  missile: MISSILE,
-  torpedo: TORPEDO,
-  'continuous-beam': BEAM,
-  'incinerator-beam': INCINERATOR,
-  'vector-mine': MINE,
-  filament: FILAMENT,
-  'field-ring': FIELD_RING,
-  'filament-latch': FILAMENT_LATCH,
-  'well-collar': WELL_COLLAR,
-  wedge: WEDGE,
-  'sticky-charge': STICKY_CHARGE,
-  'primer-arc': PRIMER_ARC,
-  'cooker-seam': COOKER_SEAM,
-  'driver-slug': DRIVER_SLUG,
-  'ricochet-disc': RICOCHET_DISC,
-  'return-glaive': RETURN_GLAIVE,
-  'singularity-mortar': SINGULARITY_MORTAR,
-  'debris-orbit': DEBRIS_ORBIT,
-  'flame-fan': FLAME_FAN,
-  'bank-stream': BANK_STREAM,
-  'tumbler-bolt': TUMBLER_BOLT,
-});
+const RECIPES_BY_VARIANT = Object.freeze(Object.fromEntries([
+  PULSE, THERMAL, AUTOCANNON, FLAK, RAIL, SIEGE,
+  EMP, CONCUSSION, MISSILE, TORPEDO, BEAM, INCINERATOR,
+  MINE, FILAMENT, FIELD_RING, FILAMENT_LATCH, WELL_COLLAR, WEDGE,
+  STICKY_CHARGE, PRIMER_ARC, COOKER_SEAM, DRIVER_SLUG, RICOCHET_DISC, RETURN_GLAIVE,
+  SINGULARITY_MORTAR, DEBRIS_ORBIT, FLAME_FAN, BANK_STREAM, TUMBLER_BOLT,
+].map(recipe => [recipe.variant, recipe])));
 
 // One authored scale register for the whole arsenal. The base recipes own physical shape
 // and timing; this table makes every family read at the chase camera without collapsing
@@ -930,41 +896,14 @@ const ART_RECIPES_BY_VARIANT = Object.freeze(Object.fromEntries(
 ));
 
 export function resolveWeaponRecipe(weaponId, weaponData = null) {
-  const presentation = resolveWeaponPresentationFamily(weaponId, weaponData);
+  const presentation = classifyWeaponFamily(weaponId, weaponData);
   return ART_RECIPES_BY_VARIANT[presentation.variant] || ART_RECIPES_BY_VARIANT.autocannon;
 }
 
-const weaponDrawRecipes = Object.values(ART_RECIPES_BY_VARIANT);
-const weaponDrawKeys = new Map(weaponDrawRecipes.map((recipe, index) => [recipe, index + 1]));
-
-export function weaponDrawKey(weaponId, weaponData) {
-  return weaponDrawKeys.get(resolveWeaponRecipe(weaponId, weaponData));
-}
+const weaponDrawRecipes = WEAPON_DRAW_VARIANTS.map(key => ART_RECIPES_BY_VARIANT[key]);
 
 export function weaponDrawRecipe(key) {
   return weaponDrawRecipes[key - 1];
-}
-
-const projectileMeshSkipVerdicts = new WeakMap();
-
-export function projectileSkipsVisualFactoryMesh(entityOrWeaponId, weaponData = null) {
-  if (entityOrWeaponId && typeof entityOrWeaponId === 'object') {
-    if (entityOrWeaponId.type && entityOrWeaponId.type !== 'projectile') return false;
-    const data = entityOrWeaponId.data || weaponData || null;
-    // The verdict is spawn-static: key the memo on the mutable-scope record so a
-    // repointed data recomputes while per-feed calls on the same body reuse it.
-    const key = data || entityOrWeaponId;
-    if (key && typeof key === 'object') {
-      const hit = projectileMeshSkipVerdicts.get(key);
-      if (hit !== undefined) return hit;
-      const recipe = resolveWeaponRecipe(data && data.weaponId, data);
-      const verdict = recipe.flight.mode === FLIGHT_MODE.ENERGY_CARD;
-      projectileMeshSkipVerdicts.set(key, verdict);
-      return verdict;
-    }
-    return resolveWeaponRecipe(data && data.weaponId, data).flight.mode === FLIGHT_MODE.ENERGY_CARD;
-  }
-  return resolveWeaponRecipe(entityOrWeaponId, weaponData).flight.mode === FLIGHT_MODE.ENERGY_CARD;
 }
 
 export function recipeUsesRibbonWake(recipe) {

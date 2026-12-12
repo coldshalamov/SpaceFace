@@ -9,7 +9,19 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { CHASE_CAMERA_DISTANCE, WeaponVfxPresenter } from '../src/render/weapons/index.js';
-import { projectileSkipsVisualFactoryMesh } from '../src/render/weapons/recipes.js';
+import { FLIGHT_MODE, resolveWeaponRecipe, weaponDrawRecipe, listWeaponRecipes } from '../src/render/weapons/recipes.js';
+import { projectileSkipsVisualFactoryMesh, WEAPON_DRAW_VARIANTS, weaponDrawKey } from '../src/data/vfxProfiles.js';
+import { WEAPONS } from '../src/data/weapons.js';
+
+test('worker mesh decisions match the presenter for every mount and custom fallback', () => {
+  assert.deepEqual(Object.keys(listWeaponRecipes()), WEAPON_DRAW_VARIANTS);
+  for (const w of [...WEAPONS, { id: 'custom_mount' }, { id: 'custom_ray', continuous: true }]) {
+    const projectile = { type: 'projectile', data: { ...w, weaponId: w.id } };
+    const recipe = resolveWeaponRecipe(w.id, projectile.data);
+    assert.equal(weaponDrawRecipe(weaponDrawKey(w.id, projectile.data)), recipe, w.id);
+    assert.equal(projectileSkipsVisualFactoryMesh(projectile), recipe.flight.mode === FLIGHT_MODE.ENERGY_CARD, w.id);
+  }
+});
 
 function chaseCamera() {
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.5, 4000);

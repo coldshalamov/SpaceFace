@@ -8,6 +8,64 @@
 
 import { WEAPONS } from './weapons.js';
 
+// One-based projectile keys in combat draw packets. Keep this wire order stable.
+export const WEAPON_DRAW_VARIANTS = Object.freeze([
+  'pulse-bolt', 'thermal-bolt', 'autocannon', 'flak', 'railgun',
+  'siege-lance', 'disruptor', 'concussion-slug', 'missile', 'torpedo',
+  'continuous-beam', 'incinerator-beam', 'vector-mine', 'filament', 'field-ring',
+  'filament-latch', 'well-collar', 'wedge', 'sticky-charge', 'primer-arc',
+  'cooker-seam', 'driver-slug', 'ricochet-disc', 'return-glaive', 'singularity-mortar',
+  'debris-orbit', 'flame-fan', 'bank-stream', 'tumbler-bolt',
+]);
+const weaponDrawKeys = new Map(WEAPON_DRAW_VARIANTS.map((variant, index) => [variant, index + 1]));
+
+export function weaponDrawKey(id, data) {
+  return weaponDrawKeys.get(classifyWeaponFamily(id, data).variant) ?? weaponDrawKeys.get('autocannon');
+}
+
+export function isWeaponDrawKey(key) {
+  return Number.isInteger(key) && key > 0 && key <= WEAPON_DRAW_VARIANTS.length;
+}
+
+export const FLIGHT_MODE = Object.freeze({
+  ENERGY_CARD: 'energy-card', MESH: 'mesh', BEAM: 'beam', NONE: 'none',
+});
+
+// The worker decides whether to publish a hull. The same variant chooses its renderer.
+export function weaponFlightMode(variant) {
+  switch (variant) {
+    case 'missile': case 'torpedo': return FLIGHT_MODE.MESH;
+    case 'continuous-beam': case 'incinerator-beam': case 'cooker-seam': return FLIGHT_MODE.BEAM;
+    case 'vector-mine': case 'well-collar': return FLIGHT_MODE.NONE;
+    default: return FLIGHT_MODE.ENERGY_CARD;
+  }
+}
+
+function usesEnergyCard(id, data) {
+  return weaponFlightMode(classifyWeaponFamily(id, data).variant) === FLIGHT_MODE.ENERGY_CARD;
+}
+
+const projectileMeshSkipVerdicts = new WeakMap();
+
+export function projectileSkipsVisualFactoryMesh(entityOrWeaponId, weaponData = null) {
+  if (entityOrWeaponId && typeof entityOrWeaponId === 'object') {
+    if (entityOrWeaponId.type && entityOrWeaponId.type !== 'projectile') return false;
+    const data = entityOrWeaponId.data || weaponData || null;
+    // The verdict is spawn-static: key the memo on the mutable-scope record so a
+    // repointed data recomputes while per-feed calls on the same body reuse it.
+    const key = data || entityOrWeaponId;
+    if (key && typeof key === 'object') {
+      const hit = projectileMeshSkipVerdicts.get(key);
+      if (hit !== undefined) return hit;
+      const verdict = usesEnergyCard(data?.weaponId, data);
+      projectileMeshSkipVerdicts.set(key, verdict);
+      return verdict;
+    }
+    return usesEnergyCard(data?.weaponId, data);
+  }
+  return usesEnergyCard(entityOrWeaponId, weaponData);
+}
+
 export const PROVENANCE_PICTURE = Object.freeze({
   snarl_catch: Object.freeze({ family: 'web', variant: 'filament' }),
   gravity_marker_ping: Object.freeze({ family: 'gravitic', variant: 'field-ring' }),

@@ -58,7 +58,7 @@ import {
   presentationGlassCorner,
   resolveWorldPresentationEntity,
 } from '../world/presentationSources.js';
-import { projectileSkipsVisualFactoryMesh } from '../render/weapons/recipes.js';
+import { projectileSkipsVisualFactoryMesh } from '../data/vfxProfiles.js';
 import { farLedgerScanRadius, tableLookAtOrigin, tableWorldToScreen } from '../render/tabletopPolicy.js';
 import { createInputCommandHistory } from '../core/inputCommandSnapshot.js';
 import {

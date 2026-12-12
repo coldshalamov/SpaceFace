@@ -34,12 +34,17 @@ import {
   flightColorsForEntity,
   recipeUsesSweptMuzzle,
   recipeUsesRibbonWake,
-  resolveWeaponRecipe,
+  resolveWeaponRecipe, weaponDrawRecipe,
 } from './recipes.js';
 import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE } from '../../data/fields.js';
 import { boltPixelFloor, boltWorldWidth, worldSizeForPixels } from './pixelFloor.js';
 import { readOwnedExceptionalSpeed } from '../velocityLanguage.js';
 import { worldNowFor } from '../worldFrame.js';
+
+function projectileRecipe(entity) {
+  if (entity.weaponDrawKey) return weaponDrawRecipe(entity.weaponDrawKey);
+  return entity.visualRecipe ?? resolveWeaponRecipe(entity.data?.weaponId, entity.data);
+}
 
 const _color = new THREE.Color();
 const _local = { x: 0, z: 0 };
@@ -717,9 +722,9 @@ export class WeaponVfxPresenter {
       const hostile = crowded && !entity.terminal && entity.ownerId !== state?.playerId
         && (player?.team == null || entity.team !== player.team);
       if (hostile) hostileCount++;
-      const recipe = entity.visualRecipe ?? resolveWeaponRecipe(entity.data && entity.data.weaponId, entity.data);
+      const recipe = projectileRecipe(entity);
       const prev = entity.prevPos || entity.pos;
-      const committed = !!(entity.latestPos && entity.visualRecipe);
+      const committed = !!(entity.latestPos && (entity.weaponDrawKey || entity.visualRecipe));
       const currX = committed ? entity.pos.x : interpolate(prev, entity.pos, alpha, 'x');
       const currZ = committed ? entity.pos.z : interpolate(prev, entity.pos, alpha, 'z');
       const currLocal = this.toLocalXZ(currX, currZ, _local);
@@ -878,7 +883,7 @@ export class WeaponVfxPresenter {
       const entity = entities[i];
       if (!entity || !entity.alive || entity.type !== 'projectile') continue;
       if (entity.terminal || entity.ownerId === this.state.playerId) continue;
-      const recipe = entity.visualRecipe ?? resolveWeaponRecipe(entity.data && entity.data.weaponId, entity.data);
+      const recipe = projectileRecipe(entity);
       if (recipe.flight.mode === FLIGHT_MODE.NONE) continue;
       const currX = interpolate(entity.prevPos, entity.pos, alpha, 'x');
       const currZ = interpolate(entity.prevPos, entity.pos, alpha, 'z');
