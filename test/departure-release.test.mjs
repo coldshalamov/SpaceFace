@@ -141,3 +141,38 @@ test('Helios batches matching flight-static depth lanes per LOD without changing
   }
   t.diagnostic(`Helios ${bytes.length} bytes, geometry decode ${(decodedAt - decodeAt).toFixed(2)} ms, bind ${(boundAt - decodedAt).toFixed(2)} ms, rebind ${(reboundAt - againAt).toFixed(2)} ms`);
 });
+
+// Compare against an independently rebuilt live fallback, including every index in every sector.
+test('the shipped Foundry matches its current room and reuses only immutable vertex data', async t => {
+  const { cookFoundryProps } = await import('../scripts/bake-foundry-props.mjs');
+  const { decodeFoundryProps } = await import('../src/render/arenaSets/foundryPropBake.js');
+  const { bindFoundryStaticGeometry } = await import('../src/render/arenaSets/foundryStaticIndexPrefix.js');
+  const { foundryPropJobs, foundryStaticKey, foundryProductKey } = await import('../src/render/arenaSets/foundrySet.js');
+  const jobs = foundryPropJobs();
+  const key = foundryProductKey(foundryStaticKey(new Set(jobs.map(job => job[0]))), jobs);
+  const data = readFileSync(new URL('../assets/background/foundry-props.bin', import.meta.url));
+  const start = performance.now();
+  const product = await decodeFoundryProps(key, data);
+  assert.ok(product);
+  const decoded = performance.now();
+  const room = bindFoundryStaticGeometry(product);
+  const bound = performance.now();
+  const { geometry } = await cookFoundryProps();
+  const rebuilt = performance.now();
+  assert.deepEqual(room.boundingBox, geometry.boundingBox);
+  assert.deepEqual(room.boundingSphere, geometry.boundingSphere);
+  assert.deepEqual(product.userData.foundrySectors, geometry.userData.foundrySectors);
+  // Avoid formatting a million floats on the first differing byte.
+  const bytes = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
+  assert.ok(bytes(room.index.array).equals(bytes(geometry.index.array)), 'sector indices');
+  assert.ok(room.index.array !== product.index.array, 'each camera owns its index prefix');
+  for (const name of ['position', 'normal', 'color']) {
+    const actual = room.attributes[name].array;
+    assert.ok(actual === product.attributes[name].array, name + ' should be shared');
+    assert.ok(bytes(actual).equals(bytes(geometry.attributes[name].array)), name);
+  }
+  assert.equal(await decodeFoundryProps(key + 'changed', data), null);
+  data[data.length - 1] ^= 1;
+  assert.equal(await decodeFoundryProps(key, data), null);
+  t.diagnostic(`Foundry ${data.length} bytes, decode ${(decoded - start).toFixed(1)} ms, bind ${(bound - decoded).toFixed(1)} ms, rebuild ${(rebuilt - bound).toFixed(1)} ms`);
+});

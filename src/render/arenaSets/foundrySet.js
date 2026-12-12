@@ -25,6 +25,7 @@ import { instantiatePackagedPrimitives } from '../visualFactory.js';
 import { rehydrateDetachedGeometries, retainPackageGeometryCpu } from '../packageCpuDetach.js';
 import { createFoundryStartPressMotion } from './foundryStartPressMotion.js';
 import { createFoundryDoorMotion } from './foundryDoorMotion.js';
+import { loadFoundryProps } from './foundryPropBake.js';
 import { loadFoundryLightBake } from './foundryLightBakeClient.js';
 import { createFoundryStoredLightDirection } from './foundryStoredLightDirection.js';
 import { FOUNDRY_WORN_STEEL_TEXTURE, createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
@@ -1090,7 +1091,7 @@ function mountPart(root, record, placements, name, batches, own, staticChunks = 
 
 // The static placements are fixed for this module. The same four release files feed every
 // occurrence, including the pods. A source override must always go through its own loader.
-function foundryStaticKey(files) {
+export function foundryStaticKey(files) {
   const hashes = [];
   for (const file of files) {
     const hash = lookupAsset(`${RELEASE_PROP_ROOT}${file}.glb`)?.hash;
@@ -1100,7 +1101,12 @@ function foundryStaticKey(files) {
   return 'foundry-props-v1|' + hashes.join('|');
 }
 
-async function packFoundryStatics(loaded, active) {
+export function foundryProductKey(key, jobs) {
+  return JSON.stringify([key, FOUNDRY_DECK_Y, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
+    jobs.filter(job => job[2] !== 'Foundry cargo')]);
+}
+
+export async function packFoundryStatics(loaded, active) {
   const statics = loaded.filter(row => row.record && row.name !== 'Foundry cargo');
   const geometries = new Set(statics.flatMap(({ record, preferredLod }) =>
     recordAtPreferredLod(record, preferredLod).primitives.map(row => row.geometry)));
@@ -1448,9 +1454,8 @@ function* createFoundrySetSteps(scene, {
       && !globalThis.__SF_DEV_SOURCE_ASSETS__ ? foundryStaticKey(new Set(jobs.map(job => job[0]))) : '';
   const cached = key && takeCachedStaticBatchGeometry(key);
   let releaseProps = cached && retainStaticBatchGeometry(cached);
-  const loadJobs = cached ? jobs.filter(job => job[2] === 'Foundry cargo') : jobs;
   const sources = new Map();
-  const propsReady = renderer ? Promise.all(loadJobs.map(async ([file, placements, name, preferredLod, instanced = false]) => {
+  const loadJob = async ([file, placements, name, preferredLod, instanced = false]) => {
     if (!sources.has(file)) sources.set(file, loadPart(`${assetRoot}${file}.glb`, {
       renderer, slot: 'place', optional: !requireAuthoredProps, signal,
       residencyOwner: owner, isResidencyOwnerActive: active,
@@ -1458,15 +1463,26 @@ function* createFoundrySetSteps(scene, {
     const record = await sources.get(file);
     if (requireAuthoredProps && !record?.primitives?.length) throw new Error(`${name} did not load authored geometry`);
     return { record, placements, name, preferredLod, instanced };
-  })).then(async (loaded) => {
-    if (!active()) return;
-    const bake = await bakeReady;
-    if (!active()) return;
+  };
+  async function mountProps() {
+    // The conveyor still needs an independent model. Fetch it alongside the static room.
+    const moving = jobs.filter(job => job[2] === 'Foundry cargo');
+    const [bake, shipped, loaded] = await Promise.all([
+      bakeReady,
+      key && !cached ? loadFoundryProps(foundryProductKey(key, jobs), signal) : null,
+      Promise.all((key ? moving : jobs).map(loadJob)),
+    ]);
+    if (!active()) { shipped?.dispose(); return; }
+    if (key && !cached && !shipped) {
+      const fixed = await Promise.all(jobs.filter(job => job[2] !== 'Foundry cargo').map(loadJob));
+      loaded.unshift(...fixed);
+      if (!active()) return;
+    }
     if (bake) {
-      let product = cached || await packFoundryStatics(loaded, active);
+      let product = cached || shipped || await packFoundryStatics(loaded, active);
       if (!active()) { if (product && !cached) product.dispose(); return; }
       if (product) {
-        if (!cached && key && product.userData.foundrySectors && loaded.every(row => row.record?.renderPackage)) {
+        if (!cached && key && product.userData.foundrySectors && (shipped || loaded.every(row => row.record?.renderPackage))) {
           product = rememberStaticBatchGeometry(key, product);
           releaseProps = retainStaticBatchGeometry(product);
         }
@@ -1491,7 +1507,8 @@ function* createFoundrySetSteps(scene, {
       if (requireAuthoredProps && !mounted) throw new Error(`${name} did not mount authored geometry`);
     }
     if (staticChunks.length > 0) mountStaticChunksMerged(root, staticChunks, own, cheapMat);
-  }) : Promise.resolve();
+  }
+  const propsReady = renderer ? mountProps() : Promise.resolve();
   // The hall's slag and scrap rocks are resident with its props, so none pops in at the reveal.
   const rocksReady = preloadThemedRocks({ arenaId: FOUNDRY_ARENA_ID, renderer, isActive: active, signal, loadPart, owner });
   const ready = Promise.all([propsReady, deckReady, bakeReady, stencilReady, rocksReady]).then(([, , bake]) => {
