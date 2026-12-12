@@ -61,6 +61,9 @@ function saveErrorReasonText(payload = {}) {
   // _saveTiming receipts carry `trigger` — it separates "the write failed" from
   // "the file on disk failed to load" for the shared reason names below.
   const writeAttempt = payload.trigger != null;
+  // SHIFT-53: "previous save kept" only when the save owner stamped a surviving
+  // previous generation on this receipt; a first save warns without the promise.
+  const kept = payload.hadPrevious === true ? ' — previous save kept' : '';
   switch (reason) {
     case 'no_player': return writeAttempt ? 'Start or load a game before saving' : slot + ' has no playable ship';
     case 'no_save': return 'No save found for ' + slot;
@@ -86,18 +89,18 @@ function saveErrorReasonText(payload = {}) {
     case 'write_verify_parse':
     case 'write_verify_failed':
       if (innerReason === 'save_size_limit' || innerReason === 'import_too_large') {
-        return slot + ' is too large to store — previous save kept';
+        return slot + ' is too large to store' + kept;
       }
       if (innerReason === 'quota' || innerReason === 'backup_quota') {
         return 'Save storage is full; export a backup';
       }
-      return 'Could not verify the ' + slot + ' write — previous save kept';
+      return 'Could not verify the ' + slot + ' write' + kept;
     // SF-281 — the write bound refuses rather than truncates, and the refused write leaves
     // the previous slot generation intact; name both facts so the receipt is actionable.
     case 'save_size_limit':
     case 'import_too_large':
       return writeAttempt
-        ? slot + ' is too large to store — previous save kept'
+        ? slot + ' is too large to store' + kept
         : slot + ' is too large to load';
     case 'import_depth_limit':
     case 'import_node_limit':
@@ -105,7 +108,7 @@ function saveErrorReasonText(payload = {}) {
     case 'import_cycle':
     case 'import_persistent_entity_limit':
       return writeAttempt
-        ? 'Save data exceeds storage bounds — previous save kept'
+        ? 'Save data exceeds storage bounds' + kept
         : slot + ' is too complex to load';
     case 'restoring': return 'Could not save ' + slot + ' — a load is in progress';
     case 'jump_in_progress': return 'Save after the jump finishes';
@@ -119,7 +122,7 @@ function saveErrorReasonText(payload = {}) {
     case 'player_capture_churn':
     case 'save_failed':
     case 'rollback_failed':
-      return 'Could not finish saving ' + slot + ' — previous save kept';
+      return 'Could not finish saving ' + slot + kept;
     case 'settings_write_failed': return 'Could not save settings';
     case 'export_failed': return 'Export failed for ' + slot;
     case 'visual_gate_failed': return 'Loaded ' + slot + ', but visuals did not finish';

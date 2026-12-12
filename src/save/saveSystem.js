@@ -3283,6 +3283,15 @@ export const save = {
       if (this._newerWriteNotices.has(timing.slot)) return;
       this._newerWriteNotices.add(timing.slot);
     }
+    // SHIFT-53: stamp whether a previous generation survives for this slot, so the
+    // feedback can promise "previous save kept" only when one actually exists.
+    if (timing && typeof timing === 'object' && !timing.ok && !('hadPrevious' in timing)) {
+      try {
+        const slot = timing.slot || 'quick';
+        timing.hadPrevious = !!(this._rawForBlobKey(LS_PREFIX + slot)
+          || this._rawForBlobKey(RECOVERY_PREFIX + slot));
+      } catch (_) { timing.hadPrevious = false; }
+    }
     if (this.bus && typeof this.bus.emit === 'function') this.bus.emit('save:error', timing);
   },
 
