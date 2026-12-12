@@ -165,7 +165,17 @@ test('the wager popup shows at Launch: seeded with the setup picks, Fly resolves
   const total = dom.document.querySelector('.sf-swarm-card__total');
   assert.ok(total && (total.textContent || '').includes('×1.25'), 'the popup totals the stacked banked Bounty in plain numbers');
   assert.equal(dom.document.querySelector('.sf-swarm-card__more'), null, 'no button prompts toward a screen the player already visited');
-  fly.click();
+  const { confirmGamepadNav, confirmGamepadAccept } = await import('../src/ui/confirm.js');
+  fly.focus();
+  assert.equal(confirmGamepadNav('right'), true);
+  assert.equal(dom.document.activeElement, seededChip);
+  assert.equal(confirmGamepadAccept(), true);
+  assert.equal(seededChip.getAttribute('aria-checked'), 'false');
+  confirmGamepadAccept();
+  assert.equal(seededChip.getAttribute('aria-checked'), 'true');
+  confirmGamepadNav('left');
+  assert.equal(dom.document.activeElement, fly);
+  confirmGamepadAccept();
   const answer = await answerPromise;
   assert.deepEqual(answer, { play: true, threats: [seeded] }, 'Fly launches with the wager as shown');
 });

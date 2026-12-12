@@ -858,6 +858,9 @@ function ensureContractsPickStyle(doc = globalThis.document) {
   const style = doc.createElement('style');
   style.id = PICK_STYLE_ID;
   style.textContent = `
+${ROWS} .sx-ct-row--episode, ${P} .sx-dossier--episode .sx-ct-commit {
+  min-height:44px !important;
+}
 /* ONE lead offer on the posted board: a raised plate, the Hand's amber on the leading edge, a
    taller row and larger type — so the list has one name to read before it has five. */
 ${ROWS} .sx-ct-row${PICK} {

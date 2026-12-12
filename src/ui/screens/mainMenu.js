@@ -579,7 +579,7 @@ export function openSwarmRunCard(threatRows, initialPicks = []) {
       chip.setAttribute('aria-checked', picks.has(threat.id) ? 'true' : 'false');
       chip.setAttribute('aria-description', threat.blurb);
       chip.title = threat.blurb;
-      chip.style.cssText = 'flex:1 1 30%;min-width:170px;justify-content:flex-start;flex-direction:column;align-items:flex-start;text-align:left;';
+      chip.style.cssText = 'flex:1 1 30%;min-width:170px;min-height:44px;justify-content:flex-start;flex-direction:column;align-items:flex-start;text-align:left;';
       chip.addEventListener('click', (ev) => {
         ev.stopPropagation();
         if (picks.has(threat.id)) picks.delete(threat.id); else picks.add(threat.id);
@@ -590,11 +590,7 @@ export function openSwarmRunCard(threatRows, initialPicks = []) {
       row.appendChild(chip);
     }
     syncTotal();
-    // The Kiln fills this later; until it does the slot stays out of the way.
-    const wager = el('p', 'sf-confirm__body sf-swarm-card__wager', '');
-    wager.dataset.slot = 'wager';
-    wager.hidden = true;
-    wrap.append(row, totalLine, wager);
+    wrap.append(row, totalLine);
     return wrap;
   };
   return confirm({
