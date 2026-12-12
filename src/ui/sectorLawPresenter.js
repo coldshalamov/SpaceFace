@@ -2,6 +2,7 @@
 //
 // Read-only over simulation state. The lawSecurity system remains the sole incident/AI authority;
 // this module renders its public events and the shared sectorLawProfile contract using sim time.
+import { ensureStyle } from './kit/style.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { SECTORS } from '../data/sectors.js';
 import { sectorLawProfile } from './securityReadout.js';
@@ -79,6 +80,26 @@ function entityName(entity) {
 function factionName(id) {
   const faction = FACTION_BY_ID.get(id);
   return String(faction && faction.name || id || 'Unknown authority').replace(/^faction_/, '');
+}
+
+/**
+ * The authority that holds an authored station, from the same sector table `stationName` reads.
+ * Null for a station that table does not know: an unknown dock is never given a borrowed faction,
+ * and a receipt with no station never reaches here at all.
+ */
+export function stationAuthority(stationId) {
+  for (const sector of SECTORS) {
+    const station = (sector.stations || []).find((row) => row.id === stationId);
+    if (!station) continue;
+    const faction = station.factionId ? FACTION_BY_ID.get(station.factionId) : null;
+    return faction && faction.name ? String(faction.name) : null;
+  }
+  return null;
+}
+
+/** The spoken label with the holding authority first (the incident card's label names it too). */
+function withAuthority(authority, label) {
+  return 'Authority ' + authority + '. ' + label;
 }
 
 export function stationName(state, stationId) {
@@ -316,7 +337,52 @@ export function directLawReceiptText(receipt) {
 
 export function createSectorLawPresenter(ctx) {
   const { state, bus } = ctx;
-  injectStyle();
+  ensureStyle(globalThis.document, STYLE_ID, `
+  /* The law card sits back on the HUD's standard translucent plate (same material as the contact
+     roster below it): corner brackets over open vacuum lost the headline to the render — a lit
+     gas giant fills this corner, and the band tuner chip used to anchor inside the block. */
+  #sf-sector-law { position:relative; width:100%; z-index:1070;
+    box-sizing:border-box; padding:9px 11px 10px; pointer-events:none; contain:layout paint style;
+    /* Opaque enough to hold the headline over a lit planet without a backdrop blur (flight floor:
+       no backdrop-filter over the live picture). */
+    background:rgba(10,14,20,.92);
+    border:1px solid var(--hud-line, rgba(148,178,205,.2));
+    border-radius:4px; box-shadow:0 14px 30px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.05);
+    color:#e7edf5; text-shadow:${INK_SHADOW};
+    font-family:var(--hud-body,"IBM Plex Sans","Segoe UI",sans-serif); transition:opacity .16s ease-out, transform .16s ease-out; }
+  #ui-root > #sf-sector-law { position:absolute; top:112px; right:20px; width:min(300px, calc(100vw - 40px)); }
+  #sf-sector-law[hidden] { display:none !important; }
+  #sf-sector-law.sf-law--badge { width:max-content; max-width:100%; padding:4px 10px; }
+  #sf-sector-law.sf-law--badge .sf-law__headline,
+  #sf-sector-law.sf-law--badge .sf-law__meta,
+  #sf-sector-law.sf-law--badge .sf-law__detail,
+  #sf-sector-law.sf-law--badge .sf-law__standing { display:none; }
+  #sf-sector-law.sf-law--line .sf-law__head,
+  #sf-sector-law.sf-law--line .sf-law__meta,
+  #sf-sector-law.sf-law--line .sf-law__detail,
+  #sf-sector-law.sf-law--line .sf-law__standing { display:none; }
+  .sf-law__head { display:flex; justify-content:space-between; gap:12px;
+    font:700 12px var(--hud-display,"IBM Plex Sans",sans-serif); letter-spacing:.06em;
+    color:var(--accent,#4f8fdd); }
+  .sf-law__headline { margin-top:5px; font:700 14px/1.2 var(--hud-display,"IBM Plex Sans",sans-serif); letter-spacing:.035em; }
+  .sf-law__meta { margin-top:3px; font:500 12px/1.35 var(--hud-data,"IBM Plex Mono",monospace); letter-spacing:.05em; color:#718298; }
+  .sf-law__detail { margin-top:5px; font-size:12px; line-height:1.4; color:#aebdce; }
+  .sf-law__standing { margin-top:4px; font:500 12px/1.35 var(--hud-data,"IBM Plex Mono",monospace); letter-spacing:.04em; color:#aebdce; }
+  .sf-law__standing[hidden] { display:none; }
+  /* Level colour is the semantic set, by meaning: lawful/high reads as the Concord accent,
+     medium/low as goal amber, lawless/incident as foe red. The plate edge carries the same tint. */
+  #sf-sector-law.sf-law--medium, #sf-sector-law.sf-law--low { border-color:rgba(217,160,84,.4); border-top-color:var(--sf-goal,#d9a054); }
+  #sf-sector-law.sf-law--medium .sf-law__head, #sf-sector-law.sf-law--low .sf-law__head { color:var(--sf-goal,#d9a054); }
+  #sf-sector-law.sf-law--lawless, #sf-sector-law.sf-law--danger { border-color:rgba(217,95,106,.45); border-top-color:var(--sf-foe,#d95f6a); }
+  #sf-sector-law.sf-law--lawless .sf-law__head, #sf-sector-law.sf-law--danger .sf-law__head { color:var(--sf-foe,#d95f6a); }
+  #sf-sector-law.sf-law--receipt .sf-law__headline { color:#4f8fdd; font-size:12px; }
+  @media (max-width:900px), (max-height:620px) {
+    #ui-root > #sf-sector-law { top:78px; left:12px; right:12px; width:auto; padding:8px 10px; }
+    .sf-law__headline { font-size:12px; }
+    .sf-law__detail { font-size:12px; }
+  }
+   html.sf-reduce-motion #sf-sector-law { transition:none; } 
+  html.sf-reduce-motion #sf-sector-law { transition:none; }`);
   const root = document.createElement('aside');
   root.id = 'sf-sector-law';
   root.hidden = true;
@@ -499,13 +565,20 @@ export function createSectorLawPresenter(ctx) {
     text(els.status, receipt.statusText || (receipt.outcome === 'retaliation_authorized' ? 'SELF-DEFENSE'
       : receipt.outcome === 'customs_complied' ? 'COMPLIANCE LOGGED' : 'STAND DOWN'));
     text(els.headline, receiptText);
-    text(els.meta, receipt.stationId ? stationName(state, receipt.stationId).toUpperCase() : 'OUTSIDE PROTECTED JURISDICTION');
+    // The authority is the one that holds the station this receipt names; a receipt with no station
+    // (or an unauthored one) names none, so a neutral sector never wears the last faction's name.
+    const authority = receipt.stationId ? stationAuthority(receipt.stationId) : null;
+    const stationLine = receipt.stationId ? stationName(state, receipt.stationId).toUpperCase() : null;
+    text(els.meta, stationLine
+      ? (authority ? `${authority.toUpperCase()} · ${stationLine}` : stationLine)
+      : 'OUTSIDE PROTECTED JURISDICTION');
     text(els.detail, receipt.cause === 'player_attack' ? 'Cause: player fired first.'
       : receipt.cause === 'customs_scan' ? 'Manifest read acknowledged.'
       : receipt.cause === 'terrain_collision' ? 'Cause: the body hit terrain.'
       : receipt.cause === 'ship_collision' ? 'Cause: hull on hull.'
       : 'Incident closed.');
     root.setAttribute('aria-label', `${receiptText}. ${els.detail.textContent}`);
+    if (authority) root.setAttribute('aria-label', withAuthority(authority, root.getAttribute('aria-label')));
     paintStanding();
     root.hidden = false;
     syncFlightPlacement();
@@ -588,57 +661,6 @@ export function createSectorLawPresenter(ctx) {
     get isActive() { return !destroyed && active != null; } };
 }
 
-function injectStyle() {
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = `
-  /* The law card sits back on the HUD's standard translucent plate (same material as the contact
-     roster below it): corner brackets over open vacuum lost the headline to the render — a lit
-     gas giant fills this corner, and the band tuner chip used to anchor inside the block. */
-  #sf-sector-law { position:relative; width:100%; z-index:1070;
-    box-sizing:border-box; padding:9px 11px 10px; pointer-events:none; contain:layout paint style;
-    /* Opaque enough to hold the headline over a lit planet without a backdrop blur (flight floor:
-       no backdrop-filter over the live picture). */
-    background:rgba(10,14,20,.92);
-    border:1px solid var(--hud-line, rgba(148,178,205,.2));
-    border-radius:4px; box-shadow:0 14px 30px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.05);
-    color:#e7edf5; text-shadow:${INK_SHADOW};
-    font-family:var(--hud-body,"IBM Plex Sans","Segoe UI",sans-serif); transition:opacity .16s ease-out, transform .16s ease-out; }
-  #ui-root > #sf-sector-law { position:absolute; top:112px; right:20px; width:min(300px, calc(100vw - 40px)); }
-  #sf-sector-law[hidden] { display:none !important; }
-  #sf-sector-law.sf-law--badge { width:max-content; max-width:100%; padding:4px 10px; }
-  #sf-sector-law.sf-law--badge .sf-law__headline,
-  #sf-sector-law.sf-law--badge .sf-law__meta,
-  #sf-sector-law.sf-law--badge .sf-law__detail,
-  #sf-sector-law.sf-law--badge .sf-law__standing { display:none; }
-  #sf-sector-law.sf-law--line .sf-law__head,
-  #sf-sector-law.sf-law--line .sf-law__meta,
-  #sf-sector-law.sf-law--line .sf-law__detail,
-  #sf-sector-law.sf-law--line .sf-law__standing { display:none; }
-  .sf-law__head { display:flex; justify-content:space-between; gap:12px;
-    font:700 12px var(--hud-display,"IBM Plex Sans",sans-serif); letter-spacing:.06em;
-    color:var(--accent,#4f8fdd); }
-  .sf-law__headline { margin-top:5px; font:700 14px/1.2 var(--hud-display,"IBM Plex Sans",sans-serif); letter-spacing:.035em; }
-  .sf-law__meta { margin-top:3px; font:500 12px/1.35 var(--hud-data,"IBM Plex Mono",monospace); letter-spacing:.05em; color:#718298; }
-  .sf-law__detail { margin-top:5px; font-size:12px; line-height:1.4; color:#aebdce; }
-  .sf-law__standing { margin-top:4px; font:500 12px/1.35 var(--hud-data,"IBM Plex Mono",monospace); letter-spacing:.04em; color:#aebdce; }
-  .sf-law__standing[hidden] { display:none; }
-  /* Level colour is the semantic set, by meaning: lawful/high reads as the Concord accent,
-     medium/low as goal amber, lawless/incident as foe red. The plate edge carries the same tint. */
-  #sf-sector-law.sf-law--medium, #sf-sector-law.sf-law--low { border-color:rgba(217,160,84,.4); border-top-color:var(--sf-goal,#d9a054); }
-  #sf-sector-law.sf-law--medium .sf-law__head, #sf-sector-law.sf-law--low .sf-law__head { color:var(--sf-goal,#d9a054); }
-  #sf-sector-law.sf-law--lawless, #sf-sector-law.sf-law--danger { border-color:rgba(217,95,106,.45); border-top-color:var(--sf-foe,#d95f6a); }
-  #sf-sector-law.sf-law--lawless .sf-law__head, #sf-sector-law.sf-law--danger .sf-law__head { color:var(--sf-foe,#d95f6a); }
-  #sf-sector-law.sf-law--receipt .sf-law__headline { color:#4f8fdd; font-size:12px; }
-  @media (max-width:900px), (max-height:620px) {
-    #ui-root > #sf-sector-law { top:78px; left:12px; right:12px; width:auto; padding:8px 10px; }
-    .sf-law__headline { font-size:12px; }
-    .sf-law__detail { font-size:12px; }
-  }
-   html.sf-reduce-motion #sf-sector-law { transition:none; } 
-  html.sf-reduce-motion #sf-sector-law { transition:none; }`;
-  document.head.appendChild(style);
-}
+
 
 export default createSectorLawPresenter;
