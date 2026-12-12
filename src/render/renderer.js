@@ -29291,6 +29291,7 @@ export const render = {
     const queryOptions = this._presentationQueryOptions;
     queryOptions.bounds = bounds;
     queryOptions.origin = this._frameMembrane.origin;
+    queryOptions.discontinuous = worldFrame.jumped === true;
     queryOptions.playerId = framePlayer?.id ?? this.state.playerId;
     // A solid inside the contact band is owed a submitted drawable even when the camera
     // rectangle cannot contain it; the query must see those ids or the submit rule never runs.
@@ -29300,6 +29301,9 @@ export const render = {
       this._contactHorizonIds || (this._contactHorizonIds = new Set()),
     );
     const query = this._presentationQueries.query(queryOptions);
+    const bandDt = worldFrame.jumped ? 0 : presFrameDt;
+    const bandCamVX = bandDt > 0 ? query.cameraDeltaX / bandDt : 0;
+    const bandCamVZ = bandDt > 0 ? query.cameraDeltaZ / bandDt : 0;
     // PERF-HOT-03: chip roots this pass will hand to the instanced batch; refilled below and
     // consumed at the end of the same pass. Clearing here (not only after the sync) keeps a pass
     // that aborts mid-sweep from carrying stale roots into the next one.
@@ -29605,6 +29609,9 @@ export const render = {
         _viewBandOptions.innerHalfZ = innerView.halfZ;
         _viewBandOptions.radius = viewRadius;
         _viewBandOptions.forceInner = forceRender || neverCull;
+        _viewBandOptions.frameDt = (packedFlags & PRESENTATION_FLAGS.NO_INTERPOLATION) ? 0 : bandDt;
+        _viewBandOptions.vx = (entity?.vel?.x || 0) - bandCamVX;
+        _viewBandOptions.vz = (entity?.vel?.z || 0) - bandCamVZ;
         const viewBand = classifyEntityViewBand(_viewBandOptions);
         // _viewBandOptions already carries forceInner; a middle band can only exist with it
         // false, so the pooled struct answers exactly like the callee's `{}` default.

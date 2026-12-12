@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { classifyEntityViewBand, ENTITY_VIEW_BAND, shouldRunEntityClosures } from '../src/render/entityViewSyncBand.js';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
+import { createPresentationQueries } from '../src/render/presentationQueries.js';
+import { createSnapshotFence, packPresentationWorldToFence } from '../src/render/snapshotFence.js';
+import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';
+import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
+import { render } from '../src/render/renderer.js';
+
+test('only closing envelopes reaching the glass within a middle period run every tick', () => {
+  const { INNER, MIDDLE } = ENTITY_VIEW_BAND;
+  const band = extra => classifyEntityViewBand({
+    dx: 60, dz: 0, innerHalfX: 40, innerHalfZ: 30, radius: 4, frameDt: 1 / 60,
+    vx: -240, vz: 0, ...extra,
+  });
+  assert.equal(band({}), INNER, 'rim just reaches the glass on the fourth tick');
+  assert.equal(band({ vx: -239 }), MIDDLE);
+  assert.equal(band({ vx: -3000 }), INNER, 'crosses completely before the next sync');
+  assert.equal(band({ vx: 500 }), MIDDLE);
+  assert.equal(band({ vx: 0, vz: 600 }), MIDDLE);
+  assert.equal(band({ vx: -500, vz: 1200 }), MIDDLE, 'diagonal leaves the vertical slab first');
+  assert.equal(band({ frameDt: 0 }), MIDDLE);
+  assert.equal(band({ isPlayer: true, vx: 500 }), INNER);
+  assert.equal(band({ forceInner: true, vx: 500 }), INNER);
+  const receding = band({ vx: 500 });
+  assert.deepEqual([1, 2, 3, 4].map(t => shouldRunEntityClosures(receding, t, 0)), [false, false, false, true]);
+});
+
+test('the renderer promotes a boosting ship ahead of the next drive update and subtracts camera motion', () => {
+  const scene = new THREE.Scene();
+  const ship = {
+    id: 2, type: 'ship', alive: true, pos: { x: 84, y: 0, z: 0 }, vel: { x: -600, z: 0 },
+    rot: 0, flags: {}, radius: 4,
+  };
+  const mesh = new THREE.Group();
+  scene.add(mesh);
+  let driveUpdates = 0;
+  mesh.userData.updateDriveState = () => driveUpdates++;
+  const world = createPresentationWorld();
+  const handle = world.allocateEntity(ship, 1);
+  world.bindMesh(handle, mesh, ship, ship.radius);
+  const fence = createSnapshotFence({ capacity: 8 });
+  packPresentationWorldToFence(world, fence, 1 / 60, 1);
+  const bounds = { x: 0, z: 0, halfX: 130, halfZ: 90, glassHalfX: 53, glassHalfZ: 30 };
+  const view = Object.assign(Object.create(render), {
+    scene, state: { mode: 'flight', world: {}, settings: {}, render: {}, entities: new Map([[ship.id, ship]]) },
+    _meshes: new Map([[ship.id, mesh]]),
+    _frameMembrane: { origin: { x: 0, z: 0 }, toLocal: pose => pose },
+    _snapshotFence: fence, _presentationWorld: world, _presentationFrameDt: 1 / 60,
+    _presentationQueryOptions: {}, _presentationQueries: createPresentationQueries(world),
+    _entityViewCullBounds: () => bounds, _entityFrame: createRenderEntityFrame(),
+    _persistentSubmitLanes: createPersistentSubmitLanes(), _entityViewDiagnostics: {},
+    _hlodDiagnostics: {}, _syncShadowCasterPolicyChecked: () => null,
+  });
+  view.syncEntityViews(1);
+  assert.equal(mesh.position.x, 84);
+  assert.equal(mesh.userData.sfRowFaultedEpoch, undefined);
+  assert.equal(driveUpdates, 1, 'slot zero is not otherwise due for sync on tick one');
+  bounds.x -= 10;
+  view.syncEntityViews(1);
+  assert.equal(driveUpdates, 1, 'camera matches ship velocity');
+  ship.flags.noInterp = true;
+  world.refreshVisibleEntity(handle.slot, ship);
+  bounds.x = 0;
+  view.syncEntityViews(1);
+  assert.equal(driveUpdates, 1, 'discontinuous ships do not predict a crossing');
+  view.syncEntityViews(1);
+  assert.equal(driveUpdates, 2, 'a non-promoted ship retains its scheduled fourth tick');
+});

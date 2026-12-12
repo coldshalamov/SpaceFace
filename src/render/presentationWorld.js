@@ -49,6 +49,7 @@ const VIS_CACHE_CLEARED = Object.freeze({
   x: NaN, z: NaN, radius: NaN,
   boundsX: NaN, boundsZ: NaN, halfX: NaN, halfZ: NaN,
   originX: NaN, originZ: NaN, playerId: NaN, held: NaN,
+  motionEpoch: -1, motionX: NaN, motionZ: NaN,
   result: false,
 });
 
@@ -330,6 +331,26 @@ export function createPresentationWorld(options = {}) {
     if (entry) Object.assign(entry, VIS_CACHE_CLEARED);
   }
 
+  // Journal and shared-pose writes can span several sim steps per query.
+  // Capture the first old pose once, only for hidden, bound movers. Keep
+  // this sparse list independent of dirty masks cleared during mesh sync.
+  let pendingMotion = { epoch: 1, slots: [] };
+  let lastMotion = { epoch: 0, slots: [] };
+  function takeEntryMotion() {
+    const batch = pendingMotion;
+    pendingMotion = lastMotion;
+    lastMotion = batch;
+    pendingMotion.epoch = batch.epoch + 1;
+    pendingMotion.slots.length = 0;
+    return batch;
+  }
+
+  function cancelEntryMotion(slot) {
+    const entry = world.visCache[slot];
+    entry.motionEpoch = pendingMotion.epoch;
+    entry.motionX = entry.motionZ = NaN;
+  }
+
   function typeCode(name) {
     const normalized = typeof name === 'string' ? name : '';
     const existing = typeCodesByName.get(normalized);
@@ -464,6 +485,15 @@ export function createPresentationWorld(options = {}) {
     // prior always-write behavior for A/B microbench.
     if (PRESENTATION_WORLD_UNCHANGED_REFRESH_SKIP && !changed) return false;
     const gridChanged = world.x[slot] !== nextX || world.z[slot] !== nextZ;
+    if (gridChanged && world.meshRefs[slot] && !world.visible[slot]) {
+      const entry = world.visCache[slot];
+      if (entry.motionEpoch !== pendingMotion.epoch) {
+        entry.motionEpoch = pendingMotion.epoch;
+        entry.motionX = world.x[slot];
+        entry.motionZ = world.z[slot];
+        pendingMotion.slots.push(slot);
+      }
+    }
     world.prevX[slot] = nextPrevX;
     world.prevY[slot] = nextPrevY;
     world.prevZ[slot] = nextPrevZ;
@@ -592,6 +622,7 @@ export function createPresentationWorld(options = {}) {
       packedChanged = true;
     }
     const nextFlags = presentationFlags(entity);
+    if (nextFlags & PRESENTATION_FLAGS.NO_INTERPOLATION) cancelEntryMotion(slot);
     if (world.flags[slot] !== nextFlags) {
       world.flags[slot] = nextFlags;
       setSpecialMembership(slot, isSpecial(nextFlags));
@@ -984,6 +1015,7 @@ export function createPresentationWorld(options = {}) {
       // A feed refresh can replace the current row while the mesh still has
       // its previous owner. An explicit bind also transfers a retained mesh.
       world.boundEntityRefs[slot] = boundEntity;
+      cancelEntryMotion(slot);
       markDirtyBits(slot, PRESENTATION_DIRTY.BINDING | PRESENTATION_DIRTY.TRANSFORM
         | PRESENTATION_DIRTY.VISIBILITY);
       diagnostics.bound = boundCount;
@@ -1705,6 +1737,7 @@ export function createPresentationWorld(options = {}) {
     isHandleValid: (handle) => slotForHandle(handle) >= 0,
     collectSpatialBounds,
     collectSpecialSlots,
+    takeEntryMotion,
     setVisibility,
     poseHasDelta,
     clearDirty,

@@ -1,6 +1,7 @@
 // Retained visibility queries over PresentationWorld's render-owned spatial grid.
 // Results are deterministic by stable entity ID and carry slot-generation snapshots.
 import { PRESENTATION_FLAGS, PRESENTATION_DIRTY } from './presentationWorld.js';
+import { segmentTouchesView } from './entityViewSyncBand.js';
 
 const INVALID_SLOT = -1;
 
@@ -44,6 +45,9 @@ export function createPresentationQueries(world) {
   }
 
   const candidateSlots = [];
+  const entryCandidates = [];
+  let motionEpoch = -1;
+  let sweepAdmitted = false;
   let visibleSlots = [];
   let visibleGenerations = [];
   let nextVisibleSlots = [];
@@ -75,6 +79,8 @@ export function createPresentationQueries(world) {
     newlyVisibleCount: 0,
     hiddenCount: 0,
     culledCount: 0,
+    cameraDeltaX: 0,
+    cameraDeltaZ: 0,
   };
   const diagnostics = {
     queries: 0,
@@ -161,7 +167,9 @@ export function createPresentationQueries(world) {
     const heldNow = world.visible && world.visible[slot] === 1 ? 1 : 0;
     const visCache = world.visCache;
     const entry = visCache ? visCache[slot] : undefined;
-    if (entry
+    const moving = motionEpoch > 0 && entry?.motionEpoch === motionEpoch
+      && Number.isFinite(entry.motionX) && !(flagsNow & PRESENTATION_FLAGS.NO_INTERPOLATION);
+    if (entry && !moving
         && entry.doomed === doomedNow && entry.alive === aliveNow
         && entry.bound === boundNow && entry.entityId === entityIdNow
         && entry.generation === generationNow
@@ -178,7 +186,7 @@ export function createPresentationQueries(world) {
     }
     const result = exactVisibleCompute(slot, bounds, origin, playerId,
       doomedNow, aliveNow, boundNow, entityIdNow, flagsNow,
-      posBadNow, xNow, zNow, radiusNow, contactNow);
+      posBadNow, xNow, zNow, radiusNow, contactNow, moving ? entry : null);
     if (entry) {
       entry.doomed = doomedNow; entry.alive = aliveNow; entry.bound = boundNow;
       entry.entityId = entityIdNow; entry.generation = generationNow;
@@ -187,7 +195,8 @@ export function createPresentationQueries(world) {
       entry.boundsX = bounds.x; entry.boundsZ = bounds.z;
       entry.halfX = bounds.halfX; entry.halfZ = bounds.halfZ;
       entry.originX = origin.x; entry.originZ = origin.z; entry.playerId = playerId;
-      entry.held = heldNow;
+      // A one-query traversal is not a stationary visibility verdict.
+      entry.held = moving && result ? NaN : heldNow;
       entry.result = result;
     }
     return result;
@@ -195,7 +204,7 @@ export function createPresentationQueries(world) {
 
   function exactVisibleCompute(slot, bounds, origin, playerId,
     doomedNow, aliveNow, boundNow, entityIdNow, flagsNow,
-    posBadNow, xNow, zNow, radiusNow, contactNow) {
+    posBadNow, xNow, zNow, radiusNow, contactNow, motion) {
     // Doomed rows (suppressed mid-collect destroys, feed-skip tombstones) fail
     // before every bypass — player/FORCE_RENDER/NEVER_CULL included — so the
     // slot evicts into hiddenSlots and gets a real mesh hide. The flag lives
@@ -220,8 +229,17 @@ export function createPresentationQueries(world) {
       halfX += Math.max(48, bounds.halfX * 0.18);
       halfZ += Math.max(48, bounds.halfZ * 0.18);
     }
-    return Math.abs(localX - bounds.x) <= halfX + radiusNow
-      && Math.abs(localZ - bounds.z) <= halfZ + radiusNow;
+    const dx = localX - bounds.x;
+    const dz = localZ - bounds.z;
+    if (Math.abs(dx) <= halfX + radiusNow && Math.abs(dz) <= halfZ + radiusNow) return true;
+    if (!motion || world.visible[slot]) return false;
+    if (!segmentTouchesView(
+      motion.motionX - retainCache.originX - retainCache.boundsX,
+      motion.motionZ - retainCache.originZ - retainCache.boundsZ,
+      dx, dz, halfX + radiusNow, halfZ + radiusNow,
+    )) return false;
+    sweepAdmitted = true;
+    return true;
   }
 
   const retainCache = {
@@ -265,6 +283,38 @@ export function createPresentationQueries(world) {
     const boundsZ = finite(bounds.z);
     const halfX = Math.max(0, finite(bounds.halfX));
     const halfZ = Math.max(0, finite(bounds.halfZ));
+    const centerX = boundsX + origin.x;
+    const centerZ = boundsZ + origin.z;
+    const continuous = retainCache.primed && options.discontinuous !== true;
+    const oldCenterX = continuous ? retainCache.boundsX + retainCache.originX : centerX;
+    const oldCenterZ = continuous ? retainCache.boundsZ + retainCache.originZ : centerZ;
+    result.cameraDeltaX = centerX - oldCenterX;
+    result.cameraDeltaZ = centerZ - oldCenterZ;
+    // Endpoints may both be outside every collected grid cell. Only examine
+    // hidden movers and discard segments wholly beyond any one edge before
+    // paying for deduplication, sorting or the exact corner clip.
+    const expireSweep = sweepAdmitted;
+    sweepAdmitted = false;
+    const motion = world.takeEntryMotion?.();
+    motionEpoch = continuous && motion ? motion.epoch : -1;
+    entryCandidates.length = 0;
+    if (motionEpoch > 0) {
+      for (let i = 0; i < motion.slots.length; i++) {
+        const slot = motion.slots[i];
+        const entry = world.visCache[slot];
+        if (entry.motionEpoch !== motionEpoch || !Number.isFinite(entry.motionX)
+          || !world.meshRefs[slot] || (world.flags[slot] & PRESENTATION_FLAGS.NO_INTERPOLATION)) continue;
+        const reachX = halfX + world.radii[slot];
+        const x = world.x[slot] - centerX;
+        if ((x > reachX && entry.motionX - oldCenterX > reachX)
+          || (x < -reachX && entry.motionX - oldCenterX < -reachX)) continue;
+        const reachZ = halfZ + world.radii[slot];
+        const z = world.z[slot] - centerZ;
+        if ((z > reachZ && entry.motionZ - oldCenterZ > reachZ)
+          || (z < -reachZ && entry.motionZ - oldCenterZ < -reachZ)) continue;
+        entryCandidates.push(slot);
+      }
+    }
     const contactIds = options.contactIds && typeof options.contactIds.has === 'function'
       ? options.contactIds : null;
     // Player-centred contact horizon membership is part of the query's identity: a change
@@ -274,7 +324,7 @@ export function createPresentationQueries(world) {
     const layoutVersion = Number.isFinite(world.layoutVersion) ? world.layoutVersion : -1;
     const maxRadius = Number.isFinite(world.maxRadius) ? world.maxRadius : 0;
     const boundCount = world.boundCount | 0;
-    const retainKeyMatches = retainCache.primed
+    const retainKeyMatches = retainCache.primed && !expireSweep && entryCandidates.length === 0
         && retainCache.layoutVersion === layoutVersion
         && retainCache.maxRadius === maxRadius
         && retainCache.boundCount === boundCount
@@ -398,8 +448,6 @@ export function createPresentationQueries(world) {
     }
 
     const expansion = maxRadius;
-    const centerX = boundsX + origin.x;
-    const centerZ = boundsZ + origin.z;
     world.collectSpatialBounds(
       centerX - halfX - expansion,
       centerX + halfX + expansion,
@@ -408,6 +456,7 @@ export function createPresentationQueries(world) {
       candidateSlots,
     );
     world.collectSpecialSlots(candidateSlots);
+    for (let i = 0; i < entryCandidates.length; i++) candidateSlots.push(entryCandidates[i]);
     if (contactIds) {
       // The contact band is player-centred and can reach past the camera's submit
       // rectangle. Add those slots explicitly; the dedupe below folds them into the
@@ -498,6 +547,7 @@ export function createPresentationQueries(world) {
 
   function reset() {
     retainCache.primed = false;
+    sweepAdmitted = false;
     for (let index = 0; index < visibleSlots.length; index++) {
       world.setVisibility(visibleSlots[index], visibleGenerations[index], false);
     }
