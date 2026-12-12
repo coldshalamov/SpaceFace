@@ -16,6 +16,7 @@
 
 import { ensureStyle } from './kit/style.js';
 import { claimCalloutVoice, resetCalloutVoice } from './calloutVoice.js';
+import { invalidateAvoidRects } from './hudAvoidRects.js';
 import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { SWARM_CHAIN_WARN_S, SWARM_CHAIN_WINDOW_S } from '../systems/swarmChain.js';
@@ -281,6 +282,17 @@ function setHidden(el, value) {
   if (el && el.hidden !== value) el.hidden = value;
 }
 
+// Use the round plate's own flow while it is on screen. One live collection
+// follows a remount in either update order. No box reads or per-frame selectors.
+function seatChapter(dom, active) {
+  if (!dom?.slam) return;
+  const round = active && dom.wideChapter?.matches && dom.roundPlates?.[0];
+  const slot = round && !round.hidden ? round : dom.col;
+  if (!slot || slot === dom.slam.parentNode) return;
+  slot.appendChild(dom.slam);
+  invalidateAvoidRects(dom.root.ownerDocument);
+}
+
 function setScaleX(el, value) {
   if (!el) return;
   const raw = Number.isFinite(value) ? value : 0;
@@ -336,6 +348,7 @@ export const swarmJuiceHud = {
   },
 
   destroy() {
+    seatChapter(this._dom, false);
     this._clearImpactPopups();
     this._releaseStageBanner();
     if (swarmChainBridge.owner === 'juice') swarmChainBridge.owner = null;
@@ -352,6 +365,7 @@ export const swarmJuiceHud = {
   },
 
   _resetModel() {
+    seatChapter(this._dom, false);
     resetCalloutVoice();
     this._releaseStageBanner();
     // The shared lane bridge is a singleton: a fresh run must not inherit the previous run's
@@ -472,6 +486,7 @@ export const swarmJuiceHud = {
       const dom = this._ensureDom();
       if (!dom) return;
       this._show(dom);
+      seatChapter(dom, false);
       for (const item of [dom.hero, dom.calls, dom.shatter, dom.slam, dom.tally, dom.card, dom.boss, dom.bossDown]) {
         setHidden(item, true);
       }
@@ -582,6 +597,7 @@ export const swarmJuiceHud = {
     setHidden(dom.calls, beat !== 'call');
 
     const slam = this._slam;
+    seatChapter(dom, beat === 'slam' && !!slam?.chapter && layerOwnsHud);
     setHidden(dom.slam, beat !== 'slam');
     if (beat === 'slam') {
       const tone = slam?.threat ? 'threat' : 'normal';
@@ -1183,6 +1199,7 @@ export const swarmJuiceHud = {
   // --- DOM ----------------------------------------------------------------------------
 
   _hide() {
+    seatChapter(this._dom, false);
     if (this._dom && this._dom.root) this._dom.root.hidden = true;
     this._releaseStageBanner();
     swarmChainBridge.bannerActive = false;
@@ -1341,6 +1358,8 @@ export const swarmJuiceHud = {
     host.appendChild(root);
     this._dom = {
       root, hero, heroTier, heroFig, heroMix, heroBest, heroDeplete,
+      roundPlates: doc.getElementsByClassName?.('sf-swhud__round'),
+      wideChapter: doc.defaultView?.matchMedia?.('(min-width: 1100px) and (min-height: 580px) and (pointer: fine)'),
       calls, shatter, stamp, techCard, slam, slamKicker, slamChapter, slamTitle, slamStars, slamSub, slamAnswer, slamKiln,
       tally, tallyTitle, tallyRows, tallyKiln,
       col, card, cardTitle, cardLine, cardKiln, boss, bossName, bossBurn, bossFill, bossCount, bossInstruction, bossDown, bossDownTitle, bossDownCause,
@@ -1503,6 +1522,26 @@ body.sf-swarm-hud .sf-sj__boss,
 .sf-sj__slam[data-tone="threat"] { border-top:2px solid var(--dp-lamp, #f2b950); }
 .sf-sj__slam[data-tone="threat"] .sf-sj__slamsub { color:var(--dp-lamp-hot, #ffd98c); }
 .sf-sj__slamsub[hidden] { display:none; }
+/* Zone starts share one row with the count. The middle cell can wrap for
+   large text. The question and the actual binding remain separate nodes. */
+.sf-swhud__round > .sf-sj__slam {
+  order:0; min-width:0; max-width:min(475px, 42vw); gap:3px 14px;
+  display:grid; grid-template-columns:auto auto; justify-content:center;
+  padding:0 0 0 16px; border:0; border-left:1px solid rgb(242 185 80 / .48);
+  border-radius:0; background:none; box-shadow:none; animation:none;
+  font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
+  color:var(--dp-ink, #f5f3ef); text-align:center;
+}
+.sf-swhud__round > .sf-sj__slam .sf-sj__slamchapter { gap:9px; justify-self:end; }
+.sf-swhud__round > .sf-sj__slam .sf-sj__slamtitle { font-size:17px; letter-spacing:.09em; }
+.sf-swhud__round > .sf-sj__slam .sf-sj__slamstars { font-size:15px; }
+.sf-swhud__round > .sf-sj__slam .sf-sj__slamanswer { margin-top:0; grid-area:1 / 2; justify-self:start; }
+.sf-swhud__round > .sf-sj__slam .sf-sj__slamsub,
+.sf-swhud__round > .sf-sj__slam .sf-sj__kiln { grid-column:1 / -1; text-wrap:balance; }
+.sf-swhud__round > .sf-sj__slam:has(.sf-sj__slamanswer[hidden]) .sf-sj__slamchapter {
+  grid-column:1 / -1; justify-self:center;
+}
+.sf-swhud__round > .sf-sj__slam[hidden] { display:none; }
 /* — Madame Kiln's host plate: her name, her one line, one beat. Typographic, in the Pit's
    display face; no portrait, no chrome. Rides whichever card carries the moment. — */
 .sf-sj__kiln { display:flex; align-items:baseline; justify-content:center; gap:8px; flex-wrap:wrap;

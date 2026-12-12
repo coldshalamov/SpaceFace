@@ -7,6 +7,7 @@ import { setFrameInsets } from '../core/frameInsets.js';
 
 const HUD_AVOID_SELECTORS = [
   '.sf-sj__col > *:not([hidden])',
+  '.sf-swhud__round:not([hidden])',
   '.sf-leftcontext',
   '.sf-crun',
   '.sf-bars',

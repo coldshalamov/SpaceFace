@@ -10,7 +10,7 @@ class El {
     this.tagName = tag; this.children = []; this.parentNode = null; this.className = '';
     this.hidden = false; this.dataset = {}; this.style = {}; this.textContent = ''; this.isConnected = true;
   }
-  appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+  appendChild(c) { c.parentNode?.removeChild(c); c.parentNode = this; this.children.push(c); return c; }
   remove() {
     if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((x) => x !== this);
     this.parentNode = null;
@@ -29,6 +29,7 @@ function install() {
 }
 
 const { swarmJuiceHud } = await import('../src/ui/swarmJuiceHud.js');
+const { swarmChainBridge } = await import('../src/ui/survivalHud.js');
 const { IRON_MAW } = await import('../src/data/encounters/capital-boss/iron-maw.js');
 
 function boot() {
@@ -47,6 +48,43 @@ function boot() {
   const shown = () => ['slam', 'tally', 'card', 'bossDown'].filter((k) => !dom[k].hidden);
   return { state, emit, tick, dom, shown };
 }
+
+test('a wide chapter shares the live count, then releases its slot on resize, expiry or teardown', () => {
+  const h = boot();
+  const round = new El('div');
+  const count = round.appendChild(new El('span'));
+  count.textContent = '10 left';
+  h.dom.roundPlates = [round];
+  h.dom.wideChapter = { matches: true };
+  const previous = swarmChainBridge.owner;
+  swarmChainBridge.owner = 'layer';
+  try {
+    h.state.run.wave = 1;
+    const zone = { index: 0, name: 'The Pack', startWave: 1, starsEarned: 2 };
+    h.emit('swarm:roundSlam', { wave: 1, zone });
+    h.tick();
+    assert.equal(h.dom.slam.parentNode, round);
+    assert.equal(h.dom.slamTitle.textContent, 'THE PACK');
+    assert.equal(h.dom.slamStars.textContent, '★★☆');
+    assert.ok(h.dom.slamSub.textContent);
+    assert.equal(count.textContent, '10 left');
+    h.dom.wideChapter.matches = false;
+    h.tick();
+    assert.equal(h.dom.slam.parentNode, h.dom.col);
+    h.dom.wideChapter.matches = true;
+    h.tick();
+    assert.equal(h.dom.slam.parentNode, round);
+    h.tick(3);
+    assert.equal(h.dom.slam.parentNode, h.dom.col);
+    h.emit('swarm:roundSlam', { wave: 1, zone });
+    h.tick();
+    assert.equal(h.dom.slam.parentNode, round);
+  } finally {
+    swarmJuiceHud.destroy();
+    swarmChainBridge.owner = previous;
+  }
+  assert.deepEqual(round.children, [count]);
+});
 
 test('every centre piece is a child of the one column; none is its own layer', () => {
   const h = boot();
