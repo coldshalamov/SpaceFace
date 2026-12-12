@@ -28,8 +28,9 @@ function setup() {
   return { state, bus, owner, player, rock, mission: state.missions.active.find(m => m.storyTag === 'campaign47a:b0:recovery') };
 }
 
-export function contest() {
+export function contest(beforeLatch) {
   const h = setup();
+  beforeLatch?.(h);
   const sample = h.owner._resolveContract47aSampleSource(h.mission);
   h.bus.emit('mining:yield', { minerId: h.state.playerId, commodityId: 'cmdty_ore_iron', qty: 1, pos: h.rock.pos });
   ensureCombatState(h.state);

@@ -4,6 +4,19 @@
 // skin/draw-scale owner as world dressing, never a hand-sized ball collider.
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { KESSLER_SCALE } from '../data/kessler.js';
+import { CONTRACT_47A_B0_BODY } from '../data/narrative.js';
+
+// Quote the same suspended body the Line uses, including the recovered castoff.
+// No new mass or story flag is written to the body, the invoice or the save.
+export function sampleWeighSlip(target, declared = CONTRACT_47A_B0_BODY.massAcceptT) {
+  const d = target?.data;
+  if (!d || target.alive === false || d.missionTag == null
+    || !(d.contract47aSample === true || d.scanLabel === '47-A sample')) return null;
+  const measured = target.physicsBody?.mass > 0 ? target.physicsBody.mass : target.mass;
+  if (!Number.isFinite(measured) || !(measured > 0) || !(declared > 0)) return null;
+  const ticket = Number(declared).toFixed(1), scale = measured.toFixed(1);
+  return ticket !== scale ? { ticket, scale } : null;
+}
 
 const APPROACH = Object.freeze({ x: 330 / Math.hypot(330, 1360), z: 1360 / Math.hypot(330, 1360) });
 export const KESSLER_WORKSITE = Object.freeze([

@@ -1,4 +1,5 @@
 import { readLineVisualProfile } from '../render/lineVisualProfile.js';
+import { sampleWeighSlip } from '../systems/kesslerScaleWorksite.js';
 
 export function lineStrainWords(state, profile) {
   // overClass is a positive signal from the progression owner, not an inverse proof that the
@@ -6,10 +7,13 @@ export function lineStrainWords(state, profile) {
   // mirror can legitimately have no active class verdict. Never print a fabricated one.
   const rating = Number.isFinite(profile.ceilingT) && profile.ceilingT > 0
     ? `RATED ${profile.ceilingT.toLocaleString('en-US')} T` : 'RATING UNKNOWN';
+  const line = state?.player?.tether;
+  const slip = profile.active && line?.active && sampleWeighSlip(state.entities?.get?.(line.targetId));
+  const detail = profile.overClass ? `OVER CLASS · WINCH ${Math.round(profile.heat * 100)}%`
+    : profile.active ? `WINCH ${Math.round(profile.heat * 100)}%` : 'WINCH COOLING';
   return {
-    title: `LINE ${profile.label} · ${rating}`,
-    detail: profile.overClass ? `OVER CLASS · WINCH ${Math.round(profile.heat * 100)}%`
-      : profile.active ? `WINCH ${Math.round(profile.heat * 100)}%` : 'WINCH COOLING',
+    title: slip ? `47-A · SLIP ${slip.ticket} t · LINE ${slip.scale} t` : `LINE ${profile.label} · ${rating}`,
+    detail,
   };
 }
 

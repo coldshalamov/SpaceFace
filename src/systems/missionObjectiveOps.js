@@ -1,4 +1,5 @@
 import { applyCounterplayPhysical } from '../ai/counterplay/adapterPatch.js';
+import { sampleWeighSlip } from './kesslerScaleWorksite.js';
 import { registryWritContact, registryWritCustody, registryWritForce, registryWritTow } from '../missions/registryWrit.js';
 import { isSlateCore, slateCoreAtReceiver, prepareSlateReceipt } from '../missions/slateCoreWorksite.js';
 import { isWeighingOperation, isWeighingCasualty } from '../missions/weighingWorksite.js';
@@ -3273,13 +3274,18 @@ export const missionObjectiveOps = {
       && target.data.missionTag === m.id && p.sourceId === this.state.playerId);
     if (sampleMission) {
       (this._sample47aLatchPending ||= new Set()).add(target.id);
+      const firstWeigh = sampleMission.params.sampleRecoveredAt == null && sampleWeighSlip(target, sampleMission.params.massAcceptT);
       sampleMission.params.sampleRecovered = true;
       sampleMission.params.sampleRecoveredAt = this.state.simTime || 0;
       sampleMission.objectiveProgress = 1;
       this._storyTrigger('mine', p);
       this._refreshTrackedMissionNav(sampleMission);
       this.bus.emit('mission:updated', { missionId: sampleMission.id, objectiveProgress: 1 });
-      this._sayStoryLine('The contract says one weight. Your scale says another. Tow the sample to Helios.', 5);
+      if (firstWeigh) this.bus.emit('comms:popup', {
+        id: 'b0_tare', sender: 'KESSLER', category: 'story', ttl: 8, persist: true,
+        text: `47-A reads ${firstWeigh.scale} t? Already corrected it to ${firstWeigh.ticket}. Tow it to Helios.`,
+      });
+      else this._sayStoryLine('47-A on the Line. Tow it to Helios.', 5);
     }
     const role = physicalRoleOf(target);
     if (!role) return;

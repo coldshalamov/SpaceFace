@@ -17,6 +17,7 @@ import {
   flightCardRows,
   flightCardRowText,
   flightCardTouchRows,
+  releaseDocket,
 } from './loadingFlightCard.js';
 
 // The words follow the load reason (launchStage below): only Continue reads the restore line; a Swarm
@@ -547,7 +548,16 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       else ready();
     }
     const words = sceneLine || LOADING_SCENE_LINE[scene] || '';
-    if (nodes.line.textContent !== words) nodes.line.textContent = words;
+    if (nodes.caption !== words) {
+      nodes.caption = words;
+      nodes.line.textContent = '';
+      if (scene === 'adventure' && sceneLine) {
+        const fee = make('s', '', 'Impound fee');
+        fee.setAttribute('aria-label', 'Impound fee waived');
+        add(nodes.line, make('strong', '', words + ' · '), fee, make('br'),
+          make('span', '', 'Smuggling. Time served. One ship issued. Try to bring this one back.'));
+      } else nodes.line.textContent = words;
+    }
     paintFlightCard();
   }
   /** Show the place (a launch) or give the overlay back to the boot film (null). */
@@ -683,7 +693,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     ordinaryAdventureLaunch = true;
     if (launchRender) launchRender.adventureOpeningControlWindow = true;
     refreshOrdinaryDestination();
-    setScene('adventure');
+    setScene('adventure', null, releaseDocket(opts));
   }
   function beginRestore(payload = {}) {
     const restoreRender = renderOwner();
