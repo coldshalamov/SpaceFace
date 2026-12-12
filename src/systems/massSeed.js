@@ -22,6 +22,7 @@
 // travelTimeS) evaluated against state.simTime. No rng, no wall clock, no accumulation drift.
 // The 47a golden never presses deploy, so the system is a strict no-op there.
 
+import { selectRopePivot } from '../combat/targetSelect.js';
 import { resolveAimPoint } from '../combat/aimPoint.js';
 import { MASS_SEED_DEF, MASS_SEED_CUT_REASONS } from '../data/massSeed.js';
 import { Masks } from '../core/entity.js';
@@ -472,6 +473,7 @@ export const massSeed = {
         rec.pos.x = target.pos.x;
         rec.pos.z = target.pos.z;
         rec.frozen = ballastStakedBody(target);
+        selectRopePivot(state, target, rec.ownerId);
         this.bus.emit('massSeed:staked', {
           targetId: rec.targetId, pos: { ...rec.pos }, endAt: rec.endAt,
           holdS: rec.endAt - rec.startAt, maxAccel: rec.maxAccel,
@@ -555,6 +557,7 @@ export const massSeed = {
             seedState.phase = 'active';
             seedState.tetherEligible = true;
           }
+          selectRopePivot(state, entity, ms.ownerId);
           this.bus.emit('massSeed:locked', {
             seedId: ms.seedId,
             pos: { x: entity.pos.x, z: entity.pos.z },

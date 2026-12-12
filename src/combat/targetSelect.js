@@ -242,6 +242,14 @@ function memoFor(state) {
   return m;
 }
 
+// A player Pin is an object lease for the next Rope press, even when it staked
+// the ship under the current lock. Reset the prior Tab cycle and component too.
+export function selectRopePivot(state, entity, ownerId) {
+  if (!state.player || ownerId !== state.playerId || entity?.id == null || entity.id === ownerId
+      || entity.alive === false || state.entities.get(entity.id) !== entity) return;
+  writeSelection(state, memoFor(state), entity.id, 'object', null);
+}
+
 function kindOfBody(state, player, e) {
   if (!e) return null;
   if ((e.type === 'ship' || e.type === 'drone') && isHostileToPlayer(e, player.team, state)) return 'hostile';
