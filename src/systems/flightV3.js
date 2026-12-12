@@ -686,12 +686,12 @@ export const flightV3 = {
     // Recorded on the command so physics does not scale the force again.
     _stepArgs.authority = driveAuthority;
     let resultSlot = _craftResults.get(entity);
-    if (!resultSlot) {
-      resultSlot = { schemaVersion: 0, driveId: '', family: '', force: {}, torque: {}, impulse: null,
-        maxSpeed: 0, runtime: null, resourceDelta: {}, events: [], telemetry: { family: '', driveId: '', assistMode: '', acceleration: {},
-      angularAcceleration: 0, force: null, torque: null, speed: 0, forwardSpeed: 0, lateralSpeed: 0 } };
+    if (!resultSlot || resultSlot.generation !== entity.occupantGeneration || resultSlot.player !== isPlayer) {
+      // A pilot change must not carry over the previous helm's presentation fields.
+      resultSlot = { generation: entity.occupantGeneration, player: isPlayer };
       _craftResults.set(entity, resultSlot);
     }
+    resultSlot.runtime = runtime;
     _stepArgs.out = resultSlot;
     const result = stepPropulsion(_stepArgs);
     if (saucer) {
@@ -716,26 +716,20 @@ export const flightV3 = {
     }
     const cryoScale = helmControlScaleFromCombat(state, entity.id);
     const helmCommand = cryoScale < 1
-      ? scaleHelmCommandForCryoLock(
-        { force: result.force, torque: result.torque, impulse: result.impulse },
-        cryoScale,
-        cryoLockStickLive(input),
-      )
+      ? scaleHelmCommandForCryoLock(result, cryoScale, cryoLockStickLive(input))
       : result;
-    _stepCtl.source = saucer ? 'player-saucer-inertialess' : isPlayer ? 'player-flight-v3' : 'npc-flight-v3';
-    _stepCtl.mode = input.assistMode;
-    _stepCtl.force = helmCommand.force;
-    _stepCtl.torque = helmCommand.torque;
-    _stepCtl.maxSpeed = result.maxSpeed;
-    _stepCtl.authority = driveAuthority;
-    writePhysicsControl(entity, _stepCtl);
+    helmCommand.source = saucer ? 'player-saucer-inertialess' : isPlayer ? 'player-flight-v3' : 'npc-flight-v3';
+    helmCommand.mode = input.assistMode;
+    if (helmCommand !== result) helmCommand.maxSpeed = result.maxSpeed;
+    helmCommand.authority = driveAuthority;
+    writePhysicsControl(entity, helmCommand);
     if (isPlayer && !saucer && !gridHeld && orbitAssist?.active === true
       && Number.isFinite(result.telemetry?.targetYawRate)
       && Number.isFinite(helmCommand.torque?.y)) {
       // This describes the final command already queued above, never a tether-derived guess.
       // The runtime leaf is transient; no entity/save record gains a steering exemption.
       state.flightRuntime.angularIntent = {
-        version: 1, source: _stepCtl.source, active: true,
+        version: 1, source: helmCommand.source, active: true,
         kind: orbitAssist.telemetry.carry === true ? 'swing-carry' : 'orbit-assist',
         reason: orbitAssist.telemetry.reason,
         playerId: entity.id,
@@ -746,13 +740,13 @@ export const flightV3 = {
       };
     }
     if (helmCommand.impulse) queuePhysicsImpulse(entity, helmCommand.impulse);
-    entity.data = entity.data || {};
-    assignPropulsionRuntime(entity, result.runtime, input.boost);
+    runtime.previousBoost = !!input.boost;
     entity.flags = entity.flags || {};
     // Player: use the resource-gated boost flag. NPC: raw intent.boost (no resource model),
     // matching the legacy controller (src/systems/flight.js:216 — AI never used e.boost).
     entity.flags.boosting = isPlayer ? boosting : !!input.boost;
-    assignFlightFrame(entity, result, input.assistMode);
+    result.telemetry.mode = input.assistMode;
+    entity._flightFrame = result.telemetry;
 
     applyResourceDelta(entity, result.resourceDelta);
     updateBank(entity, dt, profile);
@@ -1438,7 +1432,6 @@ const _stepInputNpc = {
   brake: false, assistMode: 'assisted',
 };
 const _stepArgs = { dt: 0, body: null, input: null, profile: null, runtime: null, environment: _stepEnv };
-const _stepCtl = { source: 'npc-flight-v3', mode: 'assisted', force: null, torque: 0, maxSpeed: 0 };
 const _diagBody = { pos: null, vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1, radius: 0 };
 const _diagControl = { telemetry: null };
 const _diagArgs = { body: null, profile: null, control: _diagControl };
@@ -1514,9 +1507,8 @@ function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG
   }
   if (!isPlayer && entity.data) {
     // Actuator lag (NPC_INPUT_SLEW): the brain may flip its desire instantly; the engines can't.
-    // Slew state rides on propulsionRuntime (save-additive; assignPropulsionRuntime preserves
-    // extra keys), so replays and save/reload stay deterministic.
-    const rt = entity.data.propulsionRuntime || (entity.data.propulsionRuntime = {});
+    // Slew state lives beside the drive fields on the craft's saved runtime.
+    const rt = runtime;
     const maxDelta = NPC_INPUT_SLEW * Math.max(0, finite(dt, SG02_INPUT_DT));
     throttle = approachScalar(clamp(finite(rt.cmdThrottle, 0), -1, 1), throttle, maxDelta);
     strafe = approachScalar(clamp(finite(rt.cmdStrafe, 0), -1, 1), strafe, maxDelta);
@@ -2385,24 +2377,7 @@ function resolveAssistMode(entity, state, raw) {
 
 function propulsionRuntime(entity, profile) {
   entity.data = entity.data || {};
-  return entity.data.propulsionRuntime || createPropulsionRuntime(profile);
-}
-
-function assignPropulsionRuntime(entity, runtime, boost) {
-  const target = entity.data.propulsionRuntime || (entity.data.propulsionRuntime = {});
-  Object.assign(target, runtime);
-  target.previousBoost = !!boost;
-  return target;
-}
-
-function assignFlightFrame(entity, result, mode) {
-  // The result and its telemetry belong to this craft and are overwritten on its next flight tick.
-  const frame = result.telemetry || {};
-  frame.mode = mode;
-  frame.driveId = result.driveId;
-  frame.family = result.family;
-  entity._flightFrame = frame;
-  return frame;
+  return entity.data.propulsionRuntime ||= createPropulsionRuntime(profile);
 }
 
 function bodySnapshotInto(entity, profile, out) {

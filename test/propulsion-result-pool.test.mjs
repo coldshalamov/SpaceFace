@@ -12,8 +12,8 @@ test('craft result is reused and remains isolated while alternating flight steps
   for (let tick = 0; tick < 600; tick++) {
     const i = tick % 2;
     const args = { dt: 1 / 60, body, profile, runtime: runtimes[i], input: { throttle: i ? 1 : 0, turn: i ? 0.5 : 0, boost: tick % 10 < 5 } };
-    const expected = stepPropulsion(args);
     const otherBefore = structuredClone(slots[1 - i]);
+    const expected = stepPropulsion(args);
     const actual = stepPropulsion({ ...args, out: slots[i] });
     assert.equal(actual, slots[i]);
     if (identities[i]) {
@@ -21,15 +21,42 @@ test('craft result is reused and remains isolated while alternating flight steps
       assert.equal(actual.torque, identities[i].torque);
       assert.equal(actual.resourceDelta, identities[i].resourceDelta);
       assert.equal(actual.telemetry, identities[i].telemetry);
+      assert.equal(actual.runtime, identities[i].runtime);
       assert.equal(actual.events, identities[i].events);
     } else identities[i] = { force: actual.force, torque: actual.torque, resourceDelta: actual.resourceDelta,
-      telemetry: actual.telemetry, events: actual.events };
+      telemetry: actual.telemetry, runtime: actual.runtime, events: actual.events };
     assert.deepEqual(actual, expected);
     assert.deepEqual(slots[1 - i], otherBefore);
     runtimes[i] = { ...actual.runtime };
   }
 });
 
+test('a preview remains a snapshot and a live craft keeps saved input across idle and rendezvous', () => {
+  const profile = PROPULSION_PROFILES.drive_reaction_m;
+  const body = { pos: { x: 40, z: 5 }, vel: { x: 61, z: 8 }, rot: 0.7, mass: 60, inertia: 24 };
+  const args = { profile, body, dt: 1 / 60, input: { throttle: 1, boost: true } };
+  const preview = stepPropulsion(args);
+  const retained = structuredClone(preview);
+  const runtime = { ...createPropulsionRuntime(profile), cmdThrottle: 0.42 };
+  const out = { runtime };
+  const live = input => stepPropulsion({ ...args, input, out, runtime });
+  live({ throttle: 0.4 });
+  const sample = out.telemetry;
+  live({ throttle: 0.7 });
+  assert.equal(out.telemetry, sample);
+  assert.equal(out.runtime, runtime);
+  assert.equal(runtime.cmdThrottle, 0.42);
+  live({ rendezvous: { velocity: { x: 1, z: 2 }, heading: 2 } });
+  assert.equal(out.telemetry.driveState, 'rendezvous');
+  assert.ok(!('manualLocal' in out.telemetry));
+  stepPropulsion({ ...args, runtime, out, dt: 0 });
+  assert.equal(out.telemetry.driveState, 'idle');
+  assert.ok(!('targetYawRate' in out.telemetry));
+  assert.equal(out.events.length, 0);
+  live({ throttle: 0.4 });
+  assert.equal(out.telemetry.driveState, 'thrust');
+  assert.deepEqual(preview, retained);
+});
 
 test('pulse and torch profiles keep their catalog values across alternating live steps', () => {
   for (const profile of [PROPULSION_PROFILES.drive_pulse_plate_m, PROPULSION_PROFILES.drive_torch_l]) {
