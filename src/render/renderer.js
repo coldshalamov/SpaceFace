@@ -32259,14 +32259,14 @@ export const render = {
       const worldFrame = this._beginWorldFrame(frameDt, false);
       // Shared clock for visualFactory self-animation (nav blinkers, spinning gems).
       setFactoryPresentationNow(worldFrame.free ? worldFrame.phase : worldFrame.t);
-      tryPresentedCall(this, 'ship-pitch', tailShipPitch, undefined, worldFrame.dt, worldFrame.t);
-      this.syncEntityViews(alpha);
-      // ONE ALPHA: the hulls above were posed on the fence's alpha; the camera and the frame record
-      // take that same value (the loop alpha only when there is no fence this frame).
+      // Pin the worker pair before culling or posing. The rock pool, bands,
+      // camera and effects all ask this record about the same two commits.
       const frameAlpha = Number.isFinite(this._snapshotPresentationAlpha)
         ? Math.max(0, Math.min(1, this._snapshotPresentationAlpha)) : alpha;
       if (this.state && this.state.render) this.state.render.interpolationAlpha = frameAlpha;
       beginFrameRecord(this.state, frameAlpha, this._snapshotFence, worldFrame.dt, frameDt);
+      tryPresentedCall(this, 'ship-pitch', tailShipPitch, undefined, worldFrame.dt, worldFrame.t);
+      this.syncEntityViews(alpha);
       if (this.cam && typeof this.cam.follow === 'function') {
         // The player hull was just posed from the snapshot fence; hand the camera that exact
         // presented position so follow/lookahead/safe-rect never track a narrower sim-tick window

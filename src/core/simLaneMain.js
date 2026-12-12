@@ -1659,6 +1659,7 @@ export function createSimLaneRuntime({
         transferRoster = msg.leanTransport?.transferRoster === true;
         if (transferRoster) renderTableReader = createRenderTableReader(null, { transfer: true });
         rosterFromTable = renderTableReader !== null && msg.leanTransport?.renderRoster === true;
+        poseFeed.tableReader = rosterFromTable ? renderTableReader : null;
         combatDrawEnabled = msg.combatDrawPackets === COMBAT_DRAW_PACKET_SCHEMA;
         if (combatDrawEnabled) {
           combatDrawAdmissionGeneration = drawAdmissionGeneration();

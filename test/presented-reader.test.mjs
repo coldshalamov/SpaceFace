@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
-import { presentedFromTable } from '../src/render/presentedFrameRecord.js';
+import { beginFrameRecord, presentedFromTable } from '../src/render/presentedFrameRecord.js';
+import { setActivePoseFeed } from '../src/core/simPoseTable.js';
 
 const DT = 1 / 60;
 const body = (id, x, z, gen = id * 10, rot = 0) => ({
@@ -72,6 +73,47 @@ test('a teleport-sized hop draws the arriving pose', () => {
   presentedFromTable(reader, 1.5 * DT, 1, 10, out);
   assert.equal(out.x, 5000);
 });
+
+for (const transfer of [false, true]) {
+  test(`one accepted pair stays pinned across all rock reads and late arrivals (${transfer ? 'posted' : 'shared'})`, () => {
+    const table = createRenderTable({ capacity: 8, transfer });
+    const writer = createRenderTableWriter(table, { generationOf: () => 42 });
+    const reader = createRenderTableReader(transfer ? null : table, { transfer });
+    const rock = { ...body(9, 0, 2, 11), type: 'asteroid' };
+    const state = { render: {}, entities: new Map([[9, rock]]) };
+    function send(tick, x) {
+      rock.pos.x = x;
+      writer.writeTick(state, tick, tick * DT, tick);
+      if (transfer) {
+        const buffer = writer.takeTransfer();
+        assert.equal(reader.acceptTransfer(buffer), true);
+        structuredClone(buffer, { transfer: [buffer] });
+      }
+    }
+    const feed = { active: true, tableReader: reader };
+    setActivePoseFeed(feed);
+    try {
+      send(1, 0);
+      reader.read(1);
+      send(2, 10);
+      feed.snapshot = reader.read(2).snapshot;
+      const frame = beginFrameRecord(state, 0, { presentedTimeS: 1.5 * DT }, DT, DT);
+      const reads = reader.getStats().reads;
+      // The writer laps the ring, and the journal peeks, during the same display frame.
+      for (let tick = 3; tick <= 10; tick++) {
+        send(tick, tick + 8);
+        reader.latest({});
+        assert.ok(Math.abs(frame.presented(9, {}).x - 5) < 1e-8);
+      }
+      assert.equal(reader.getStats().reads, reads + 8, 'only the explicit journal peeks read the table');
+      rock.occupantGeneration++;
+      send(11, 20);
+      feed.snapshot = reader.read(11).snapshot;
+      beginFrameRecord(state, 0, { presentedTimeS: 10.5 * DT }, DT, DT);
+      assert.equal(frame.presented(9, {}).x, 20, 'same journal generation cannot blend a new occupant');
+    } finally { setActivePoseFeed(null); }
+  });
+}
 
 test('heading takes the short way round', () => {
   const { reader, put } = rig();

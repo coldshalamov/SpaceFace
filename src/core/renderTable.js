@@ -793,7 +793,7 @@ function createSlotCopy() {
 export function createRenderTableReader(descriptor, options = {}) {
   const transferred = options.transfer === true;
   const table = transferred
-    ? { header: new Int32Array(HEADER_INTS), slotCount: 2, capacity: RENDER_TABLE_DEFAULT_CAPACITY }
+    ? { header: new Int32Array(HEADER_INTS), slotCount: 3, capacity: RENDER_TABLE_DEFAULT_CAPACITY }
     : bindTable(descriptor);
   if (!table) throw new TypeError('createRenderTableReader: not a render table');
   const { header, slots, slotCount, stride } = table;
@@ -808,17 +808,17 @@ export function createRenderTableReader(descriptor, options = {}) {
   // Floor checks and the journal consumer also call latest(). They must not
   // consume the display's advancement signal or refresh a stale picture.
   const empty = { valid: false };
-  const pose = { snapshot: empty, advanced: false };
+  const pose = { snapshot: empty, previous: null, advanced: false };
   let displayedPublish = -1;
   let lastBracket = null;
-  // Held copies swapped out of the cache (at most three: latest, bracket A and B) and a spare pool.
+  // The displayed pair can outlive an intervening latest() call from the journal.
   const detached = [];
   const spare = [];
   let sharedIndexRows = 0;
   const stats = { reads: 0, copies: 0, retries: 0, tornSkips: 0, indexBuilds: 0, indexRepairs: 0 };
 
   function isHeld(entry) {
-    return entry === lastLatest
+    return entry === lastLatest || entry === pose.snapshot || entry === pose.previous
       || (lastBracket !== null && (entry === lastBracket.slotA || entry === lastBracket.slotB));
   }
 
@@ -943,7 +943,10 @@ export function createRenderTableReader(descriptor, options = {}) {
         || !validCount(tether, RENDER_TETHER_CAPACITY) || !validCount(shots, RENDER_PROJECTILE_CAPACITY)
         || data.length < SLOT_HEADER_F64 + rows * RENDER_ROW_STRIDE + beams * RENDER_BEAM_STRIDE
           + tether * RENDER_TETHER_STRIDE + shots * RENDER_PROJECTILE_STRIDE) return false;
-    const index = pose.snapshot === cache[0] ? 1 : 0;
+    // One incoming slot and two accepted poses. A burst before the next
+    // present can replace the incoming slot, never either end of the draw.
+    let index = 0;
+    while (cache[index] === pose.snapshot || cache[index] === pose.previous) index++;
     const entry = cache[index];
     readSlot(entry, data, 0, index, publish, true);
     entry.valid = true;
@@ -1048,8 +1051,26 @@ export function createRenderTableReader(descriptor, options = {}) {
    * consumer applies resolveExtrapolationAlpha per row; before the oldest readable tick it is
    * clamped to 0. One readable tick gives slotA === slotB, alpha 1, spanS 0.
    */
-  function bracket(renderTimeS, out = {}) {
+  function bracket(renderTimeS, out = {}, accepted = null) {
     stats.reads++;
+    // Read the same pair accepted for actors and effects, in either transport.
+    // A writer can publish again during a draw. It cannot change these copies.
+    if (accepted || transferred) {
+      const b = accepted || lastLatest;
+      const a = b === pose.snapshot ? pose.previous : pose.snapshot;
+      const same = a?.valid && b?.valid && a.epoch === b.epoch
+        && a.lifecycleGeneration === b.lifecycleGeneration && a.simTime < b.simTime;
+      const span = same ? b.simTime - a.simTime : 0;
+      out.slotA = same ? a : b;
+      out.slotB = b;
+      out.spanS = span;
+      out.alpha = span && Number.isFinite(renderTimeS)
+        ? clamp01((renderTimeS - a.simTime) / span) : 1;
+      out.epoch = b?.epoch ?? 0;
+      out.extraS = 0;
+      out.torn = false;
+      return out;
+    }
     let tore = false;
     for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
       const n = collect(Atomics.load(header, H_SEQ));
@@ -1191,8 +1212,9 @@ export function createRenderTableReader(descriptor, options = {}) {
     },
     read(now) {
       const slot = latest(pose).slot;
-      pose.snapshot = slot || empty;
       pose.advanced = !!slot && slot.publish !== displayedPublish;
+      if (pose.advanced) pose.previous = pose.snapshot.valid ? pose.snapshot : null;
+      pose.snapshot = slot || empty;
       if (slot) {
         if (pose.advanced) {
           displayedPublish = slot.publish;
