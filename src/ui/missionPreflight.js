@@ -713,10 +713,19 @@ export function missionTimePacing(m, state) {
     : (!shipSpeed ? "this ship's travel speed is not on record" : null);
   const critical = timeLimit <= TIMER_CRITICAL_S;
   const tight = critical || timeLimit <= TIMER_TIGHT_S || (slack != null && slack < 1.6);
+  // SHIFT-46: a duration-timed contract mints deadline = acceptedAt_s + duration_s when
+  // accepted (missions._instanceFromOffer), so the pre-accept chip names that leg. An
+  // absolute deadline or the tender intake window is already running — no suffix.
+  const durationS = Number(m && m.duration_s);
+  const acceptedRaw = m && (m.acceptedAt_s != null ? m.acceptedAt_s : m.acceptedAtS);
+  const startsOnAccept = !intakeWindow
+    && !(Number.isFinite(deadline) && deadline > 0)
+    && Number.isFinite(durationS) && durationS > 0
+    && !(acceptedRaw != null && Number.isFinite(Number(acceptedRaw)));
   return {
     chip: {
       kind: critical ? 'bad' : (tight || !routeKnown ? 'warn' : 'ok'),
-      text: (critical ? 'Critical ' : (tight ? 'Tight ' : '')) + `${fmtClock(timeLimit)} ${intakeWindow ? 'intake window' : 'timer'}${uncertain ? ' · est' : ''}`,
+      text: (critical ? 'Critical ' : (tight ? 'Tight ' : '')) + `${fmtClock(timeLimit)} ${intakeWindow ? 'intake window' : 'timer'}${uncertain ? ' · est' : ''}${startsOnAccept ? ' · starts on accept' : ''}`,
     },
     warning: critical
       ? 'Timer is critical; accept only if the route is staged and the ship is ready to launch.'

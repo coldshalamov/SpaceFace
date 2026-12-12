@@ -6,13 +6,22 @@ export function logbookRunKey(state) {
   return `${state?.meta?.seed ?? 0}:${state?.meta?.createdAt || 'legacy'}`;
 }
 
+// Journal projection only: the return line leads with the last completed action and
+// trails the "when". recallText itself is unchanged — it also feeds the sim event.
+function lastActionFirst(view, now) {
+  const recalled = recallText(view, now);
+  const sep = recalled.indexOf(': ');
+  const action = sep >= 0 ? recalled.slice(sep + 2) : '';
+  return action ? `${action} · ${recalled.slice(0, sep)}` : recalled;
+}
+
 export function logbookEntries(state, { opening = true } = {}) {
   const now = Number.isFinite(state?.simTime) ? state.simTime : 0;
   const stories = Array.isArray(state?.chronicler?.stories) ? state.chronicler.stories : [];
   const entries = stories.filter(story => story?.nodes?.length).map(story => {
     const view = buildStoryView(story);
     return view && { id: view.id, revision: view.revision, title: view.title,
-      body: recallText(view, now), at: view.updatedAt || 0, kind: view.kind,
+      body: lastActionFirst(view, now), at: view.updatedAt || 0, kind: view.kind,
       citation: `${view.id}:r${view.revision}`, facts: story.nodes };
   }).filter(Boolean).sort((a, b) => b.at - a.at || String(a.id).localeCompare(String(b.id)))
     .slice(0, LOGBOOK_LIMIT);
