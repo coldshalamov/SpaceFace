@@ -1361,6 +1361,8 @@ const BENCH_PICKS = Object.freeze([
 ]);
 
 /** A filled flight record so --shot=crucibleResults is the plate a player sees, not the empty. */
+import { ENEMY_JOB_WORDS } from '../src/data/enemyJobs.js';
+import { swarmCourseFor } from '../src/data/swarmCourse.js';
 const BENCH_CRUCIBLE_RESULT = Object.freeze({
   outcome: 'defeat', seed: 4242, arenaId: 'helios_core', ruleset: 'swarm',
   wave: 6, deepestWave: 6, wavesCleared: 5, kills: 31, durationS: 252, score: 1240, credits: 88, xp: 640, level: 4,
@@ -1420,7 +1422,11 @@ const BENCH_CRUCIBLE_EARLY = Object.freeze({
 function benchCrucibleResult(shot) {
   if (shot && shot.win) return BENCH_CRUCIBLE_WIN;
   if (shot && shot.early) return BENCH_CRUCIBLE_EARLY;
-  return BENCH_CRUCIBLE_RESULT;
+  const course = swarmCourseFor(7, BENCH_CRUCIBLE_RESULT.arenaId);
+  return { ...BENCH_CRUCIBLE_RESULT, teach: {
+    killerAnswer: ENEMY_JOB_WORDS.skirmish.answer,
+    nextRound: course ? 'Round 7, ' + course.name + ' · ' + (course.question || course.twist) : null,
+  } };
 }
 
 /** The Market and the berth's Service strip quote through the game's own economy owner, over the

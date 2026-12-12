@@ -1460,13 +1460,11 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   box-shadow: var(--dp-fin-well);
   overflow: hidden;
 }
-/* The picture is 112 units of the diagram's 190 (the arrow's tip stops just short of the hull), so it
-   takes that share of the stage's height at every size. It is sized in container units and the stage
-   contains its size: set in percent, the picture fell back to its 1024px render while the card was
-   being measured, and stood as tall as the screen. */
+/* Give the hull and incoming arc one center and scale. Use the shorter side
+   of the stage so even a hit from port or starboard fits inside the frame. */
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-hull {
-  width: auto;
-  height: calc(100cqh * 112 / 190);
+  width: calc(112cqmin * 100 / 190);
+  height: calc(112cqmin * 100 / 190);
   object-fit: contain;
   display: block;
   z-index: 1;
@@ -1474,9 +1472,11 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__arc-svg {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: calc(240cqmin * 100 / 190);
+  height: 100cqmin;
   z-index: 2;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vitals {
@@ -1537,45 +1537,6 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   }
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-stage {
     min-height: 156px;
-  }
-}
-
-/* From 1180px the summary leaves the card its full 440px. There the picture is a 240px panel as tall
-   as the card, with the three vitals stacked beside it: across the card's whole width it was a 394x190
-   panel holding a drawing about 130px wide (layout pass, 2026-11-26). The diagram is drawn 240x190, so
-   the sheet is sized by the panel's height and centred on it. Narrower, the card keeps one column. */
-@media (min-width: 1180px) {
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__impact {
-    grid-template-columns: 240px minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas: "head head" "stage vitals";
-  }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__arc-svg {
-    left: 50%;
-    right: auto;
-    width: auto;
-    aspect-ratio: 240 / 190;
-    transform: translateX(-50%);
-  }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vitals {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 22px;
-  }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital {
-    gap: 8px;
-  }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital-pct {
-    font-size: 20px;
-  }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital-word {
-    font-size: 13px;
-  }
-}
-@media (min-width: 1180px) and (max-height: 700px) {
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vitals {
-    gap: 14px;
   }
 }
 
