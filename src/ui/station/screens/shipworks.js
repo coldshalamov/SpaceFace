@@ -547,18 +547,88 @@ export function getSharedShipStage(ctx) {
   return sharedStage;
 }
 
-/** The cheapest utility rig this dock's counter stocks that carries one rank of `traitId`.
- *  `state` goes through to the offer read, so a ticket-gated shelf (Bank Shot at Helios)
- *  prices here exactly as the counter prices it for this pilot — never off a stateless read. */
-function rankShelfFitting(traitId, stationId, state) {
-  let best = null;
+/** Every purchasable utility rig that carries one of Swarm's ranked gun traits, by trait id — the
+ *  Adventure trait rigs a rank is bolted on as, never a gun that happens to share the trait.
+ *  Built once off the catalog: the panel never walks the module list on a render. */
+const RANK_RIGS_BY_TRAIT = (() => {
+  const byTrait = new Map();
   for (const def of MODULES) {
-    if (def.slotType !== 'utility') continue;
-    const offer = stationShopOffer(def, stationId, state);
-    if (!offer || !new Map(attackModifiersFromFit({ fittings: [def.id] })).has(traitId)) continue;
-    if (!best || offer.price < best.price) best = { defId: def.id, price: Math.round(offer.price) };
+    if (def.slotType !== 'utility' || def.purchasable === false || def.retiredInto) continue;
+    for (const [traitId] of attackModifiersFromFit({ fittings: [def.id] })) {
+      if (!byTrait.has(traitId)) byTrait.set(traitId, []);
+      byTrait.get(traitId).push(def);
+    }
+  }
+  return byTrait;
+})();
+
+/**
+ * The counter's own quote for one more rank of a gun card: each rig that carries the trait,
+ * through the describer the chooser prices its rows with, so the panel can never quote a price
+ * or a refusal the counter would not give this pilot at this dock (the shelf offers, the first
+ * ticket's gate, the Swarm milestones, research, standing, the purse). A rig the counter would
+ * sell wins, cheapest first; otherwise the cheapest, for its refusal.
+ */
+function rankShelfQuote(traitId, buyer) {
+  let best = null;
+  for (const def of RANK_RIGS_BY_TRAIT.get(traitId) || []) {
+    const quote = describeOutfittingPurchase(def, buyer.player, buyer.slots, buyer.fittings, buyer.shipDef,
+      { stationId: buyer.stationId, factions: buyer.state.factions, state: buyer.state });
+    const sells = quote.unlocked === true;
+    if (!best || (sells && !best.sells) || (sells === best.sells && quote.price < best.quote.price)) {
+      best = { def, quote, sells };
+    }
   }
   return best;
+}
+
+/**
+ * One of the build's cards as the panel shows it. `buy` is set only where the player can act
+ * here and now — the counter would take the purchase, or the hold already carries the rig — and
+ * names the slot the chooser opens on. Otherwise `note` is why, in the counter's own words, to
+ * read on after the status. A card no Adventure rig carries is Swarm's alone: flown there,
+ * bought nowhere.
+ */
+function buildRow(state, id, rank, held, buyer) {
+  // `note` is why the card cannot be bought here, and only that: a card with a key carries none.
+  const row = { id, name: (pilotCardFace(state, id) || {}).name || id, rank, held,
+    defId: null, price: null, note: null, buy: null };
+  const shelf = SWARM_RANK_TRAITS[id] ? rankShelfQuote(SWARM_RANK_TRAITS[id], buyer) : null;
+  if (!shelf) {
+    row.note = 'Swarm only';
+    return row;
+  }
+  const { def, quote } = shelf;
+  row.defId = def.id;
+  if (!quote.unlocked) {
+    row.note = quote.state === 'standing' ? 'needs standing' : 'needs research';
+    return row;
+  }
+  const buy = {
+    defId: def.id,
+    slotIndex: Number.isInteger(quote.fitSlotIndex) && quote.fitSlotIndex >= 0 ? quote.fitSlotIndex : null,
+  };
+  // A copy in the hold is the player's already, whatever the purse: the hold leads the chooser
+  // with a Fit verb of its own, on the instance it names.
+  const heldCopy = (buyer.player.moduleInventory || [])
+    .some((item) => item && item.defId === def.id && typeof item.instanceId === 'string' && item.instanceId);
+  if (heldCopy) {
+    row.buy = { ...buy, text: `Fit ${row.name} from your hold`, label: `Fit ${row.name} from your hold` };
+    return row;
+  }
+  row.price = quote.price;
+  // The counter takes a purchase only where its own row is enabled. Every other answer it gives
+  // an unlocked pilot — a short purse, no berth that can take the rig — is a refusal.
+  if (quote.disabled) {
+    row.note = quote.label.charAt(0).toLowerCase() + quote.label.slice(1);
+    return row;
+  }
+  row.buy = {
+    ...buy,
+    text: `Buy ${row.name} · ${fmt(quote.price)} cr`,
+    label: `Buy one more ${row.name} rank for ${fmt(quote.price)} cr`,
+  };
+  return row;
 }
 
 /**
@@ -566,13 +636,11 @@ function rankShelfFitting(traitId, stationId, state) {
  * round-trip test reads.
  *  `held`: one entry per ranked card the pilot holds in Adventure, the fitted record plus the
  *          viewed hull's trait rigs under the shared cap.
- *  `best`: the best Swarm run the shared profile carries (fh2-gap-build-round-trip), and one row
- *          per card that build flew and the pilot has yet to hold: the rank flown, the rank held,
- *          and the rig this dock stocks for one more rank with its shelf price. A gun card no
- *          counter here stocks, and every rope / mind / body card (the Pilot Tree's), price null.
- *          A record that flew no ranked card (an old rankless save, a bare-name run) yields no
- *          `best` at all; a build whose every rank is already held keeps its `best` with empty
- *          rows, and the block says so in words instead of listing nothing.
+ *  `best`: the best Swarm run the shared profile carries (fh2-gap-build-round-trip) — its
+ *          sayable name and score, and one row per card that build flew and the pilot has yet to
+ *          hold: the rank flown, the rank held, and the counter's quote for one more rank here.
+ *          `complete` when the build flew ranked cards and nothing is left to buy. A record from
+ *          before ranks rode it lists its name alone.
  */
 export function fittedRanksModel(state, ship) {
   const held = [];
@@ -586,62 +654,110 @@ export function fittedRanksModel(state, ship) {
   const record = applyFirstHourDefaults('profile', state.settings).bestSwarmBuild;
   if (!(typeof record.name === 'string' && record.name)) return { held, best: null };
   const flownByCard = normalizeAdventureFitted(record.ranks);
-  if (!Object.keys(flownByCard).length) return { held, best: null };
-  const stationId = state.ui && state.ui.docked === true ? state.ui.dockedStationId : null;
+  const shipDef = ship ? SHIP_BY_ID.get(ship.defId) || null : null;
+  const buyer = {
+    state,
+    player: state.player || {},
+    shipDef,
+    slots: shipDef ? buildSlotList(shipDef) : [],
+    fittings: ship && Array.isArray(ship.fittings) ? ship.fittings : [],
+    stationId: state.ui && state.ui.docked === true ? state.ui.dockedStationId : null,
+  };
   const rows = [];
   for (const id of swarmRankCardIds()) {
     const flown = flownByCard[id];
-    if (!flown || flown <= (heldRank.get(id) || 0)) continue;
-    const shelf = SWARM_RANK_TRAITS[id] ? rankShelfFitting(SWARM_RANK_TRAITS[id], stationId, state) : null;
-    rows.push({
-      id,
-      name: (pilotCardFace(state, id) || {}).name || id,
-      rank: flown,
-      held: heldRank.get(id) || 0,
-      defId: shelf ? shelf.defId : null,
-      price: shelf ? shelf.price : null,
-      gun: !!SWARM_RANK_TRAITS[id],
-    });
+    const heldHere = heldRank.get(id) || 0;
+    if (flown && flown > heldHere) rows.push(buildRow(state, id, flown, heldHere, buyer));
   }
-  return { held, best: { name: record.name, score: record.score, rows } };
+  return { held, best: {
+    name: record.name,
+    score: record.score,
+    rows,
+    complete: rows.length === 0 && Object.keys(flownByCard).length > 0,
+  } };
+}
+
+/** The most build rows the side card carries before the hull identity. */
+const RIG_BEST_ROWS_MAX = 4;
+
+/** One card's status row. Inside this side card a kit row is always two columns, so this row
+ *  carries a name cell and nothing beside it: the text keeps the whole width. The reason a card
+ *  cannot be bought here reads on after the status, and wraps rather than being cut. */
+function buildRowEl(row) {
+  const item = document.createElement('li');
+  item.className = 'k-row k-row--static';
+  const name = document.createElement('span');
+  name.className = 'k-row__name';
+  name.textContent = row.name;
+  const sub = document.createElement('span');
+  sub.className = 'k-row__sub';
+  sub.textContent = `rank ${row.rank} flown · ${row.held ? `${row.held} held` : 'none held'}${row.note ? ` · ${row.note}` : ''}`;
+  sub.style.whiteSpace = 'normal';
+  name.appendChild(sub);
+  item.appendChild(name);
+  return item;
 }
 
 /**
  * The best Swarm run as the shop window: its sayable name and score, then each card the pilot
- * has yet to hold with what one more rank costs here. Kit classes only. A build with one priced
- * card gets its own verb; otherwise the panel's shortcut opens the same chooser. A build with
- * nothing left to buy says so in one line — never a heading over an empty list. Exported for
- * the round-trip test, which reads the panel's words off this block.
+ * has yet to hold — the rank flown, the rank held, and the counter's own words where it cannot
+ * be bought here — and under the list one key per card the player can act on now, naming its
+ * card and what it costs. The keys sit on their own lines below the rows: nothing shares a line
+ * with a key, so no text is ever squeezed to fit one. The list is capped to keep the hull
+ * identity on the card, and counts the rest; the cards with keys are always on it. Kit classes
+ * only. A build with nothing left to buy says so in one line, and one that flew no ranked card
+ * lists its name alone — never a list with nothing in it. Exported for the round-trip test,
+ * which reads its words.
  */
 export function bestSwarmRunBlock(best, openCounter) {
   const block = document.createElement('div');
   block.className = 'sx-rig-fit__best';
-  block.setAttribute('aria-label', 'Best Swarm run');
   const score = Math.max(0, Math.floor(Number(best.score) || 0));
-  const cr = (price) => `${price.toLocaleString('en-US')} cr`;
-  const heading =
-    `<p class="k-caps sx-sw-band__label sx-rig-fit__heading">Best Swarm run · ${escapeHtml(best.name)}${score > 0 ? ` · score ${score.toLocaleString('en-US')}` : ''}</p>`;
-  if (!best.rows.length) {
-    block.innerHTML = heading +
-      `<p class="sx-rig-fit__complete">Every rank of ${escapeHtml(best.name)} is already on your hull.</p>`;
+  const heading = document.createElement('p');
+  heading.className = 'k-caps sx-sw-band__label sx-rig-fit__heading';
+  heading.textContent = `Best Swarm run · ${best.name}${score > 0 ? ` · score ${score.toLocaleString('en-US')}` : ''}`;
+  block.appendChild(heading);
+  if (best.complete) {
+    const line = document.createElement('p');
+    line.className = 'sx-rig-fit__complete';
+    line.textContent = `Every rank of ${best.name} is already on your hull.`;
+    block.appendChild(line);
     return block;
   }
-  block.innerHTML = heading +
-    `<ul class="k-rows">${best.rows.map((row) => {
-      const price = row.price != null ? cr(row.price) : row.gun ? 'Not stocked here' : 'Pilot Tree';
-      return `<li class="k-row k-row--static"><span class="k-row__name">${escapeHtml(row.name)}` +
-        `<span class="k-row__sub">rank ${row.rank} flown · ${row.held} held</span></span>` +
-        `<span class="k-row__num">${escapeHtml(price)}</span></li>`;
-    }).join('')}</ul>`;
-  const single = best.rows.length === 1 ? best.rows[0] : null;
-  if (openCounter && single && single.defId) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'k-word k-word--fine fh-key fh-key--small sx-rig-fit__open';
-    button.setAttribute('data-rig-buy', single.defId);
-    button.textContent = `Buy a rank · ${cr(single.price)}`;
-    button.addEventListener('click', openCounter);
-    block.appendChild(button);
+  if (!best.rows.length) return block;
+  // The cards the player can act on lead, so the cap can never take a key with it: only the gun
+  // cards carry one, there are fewer of them than the cap, and each keeps its place in the order.
+  const shown = best.rows.slice().sort((a, b) => Number(!a.buy) - Number(!b.buy)).slice(0, RIG_BEST_ROWS_MAX);
+  const list = document.createElement('ul');
+  list.className = 'k-rows';
+  for (const row of shown) list.appendChild(buildRowEl(row));
+  const rest = best.rows.length - shown.length;
+  if (rest > 0) {
+    const more = document.createElement('li');
+    more.className = 'k-row k-row--static';
+    const word = document.createElement('span');
+    word.className = 'k-row__name';
+    word.textContent = `and ${rest} more card${rest > 1 ? 's' : ''}`;
+    more.appendChild(word);
+    list.appendChild(more);
+  }
+  block.appendChild(list);
+  // The same small key as the shortcut under the block: a card the player can act on here is
+  // never dead text. Each opens the counter on the slot its rig would take.
+  if (openCounter) {
+    for (const row of shown) {
+      if (!row.buy) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'k-word k-word--fine fh-key fh-key--small sx-rig-fit__open';
+      button.setAttribute('data-rig-buy', row.buy.defId);
+      button.setAttribute('aria-label', row.buy.label);
+      button.textContent = row.buy.text;
+      button.addEventListener('click', () => openCounter(row.buy.slotIndex));
+      const line = document.createElement('div');
+      line.appendChild(button);
+      block.appendChild(line);
+    }
   }
   return block;
 }
@@ -4345,7 +4461,11 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       panel.appendChild(cards);
       const utility = slots.findIndex((slot) => slot.type === 'utility');
       if (model.best) {
-        panel.appendChild(bestSwarmRunBlock(model.best, utility >= 0 ? () => openChooser(utility, null) : null));
+        // A priced row names the slot its rig would take; anything else falls back to the first
+        // utility slot, the one the shortcut opens.
+        panel.appendChild(bestSwarmRunBlock(model.best, utility >= 0
+          ? (slotIndex) => openChooser(Number.isInteger(slotIndex) && slots[slotIndex] ? slotIndex : utility, null)
+          : null));
       }
       if (utility >= 0) {
         const button = document.createElement('button');
