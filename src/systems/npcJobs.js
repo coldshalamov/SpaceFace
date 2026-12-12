@@ -605,6 +605,15 @@ function waypoint(job, i) {
   return i == null || i < 0 || i >= job.route.length ? null : job.route[i];
 }
 
+// Only the job kernel chooses the next hop. Steering and berth priority
+// need its id, never a mutable route reference or a cloned manifest.
+export function transitTargetId(job) {
+  if (!job || job.corrupt || !Array.isArray(job.route) || job.route.length < 2
+      || (job.phase !== NPC_JOB_PHASE.TRANSIT && job.phase !== NPC_JOB_PHASE.RETURN)
+      || !waypoint(job, originIndex(job))) return null;
+  return waypoint(job, targetIndex(job))?.id ?? null;
+}
+
 function headingToward(job, from, to) {
   if (!isPlainPos(from) || !isPlainPos(to)) return finite(job.heading, 0);
   return Math.atan2(to.z - from.z, to.x - from.x);
@@ -1135,9 +1144,6 @@ export function describeMaterialization(job) {
   if (!job || job.corrupt) return null;
   const pos = routePosition(job);
   if (!pos) return null;
-  const target = (job.phase === NPC_JOB_PHASE.TRANSIT || job.phase === NPC_JOB_PHASE.RETURN)
-    ? waypoint(job, targetIndex(job))
-    : null;
   return {
     schema: NPC_JOB_SCHEMA,
     jobId: job.id,
@@ -1148,7 +1154,7 @@ export function describeMaterialization(job) {
     loopCount: job.loopCount,
     pos: { x: pos.x, z: pos.z },
     heading: finite(job.heading, 0),
-    targetId: target ? target.id : null,
+    targetId: transitTargetId(job),
     payload: cloneJSON(job.payload),
     interrupted: job.interrupted,
     materialized: job.materialized,

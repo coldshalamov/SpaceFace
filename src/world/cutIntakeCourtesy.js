@@ -2,7 +2,7 @@
 // npcJobsRuntime's existing berthHold owns the pause and steering. The one AI-record token
 // survives the worker's normal job recommission and world-record/Save restore; it never
 // becomes a second work clock, cargo ledger, payment, or source of identity.
-import { describeMaterialization } from '../systems/npcJobs.js';
+import { transitTargetId } from '../systems/npcJobs.js';
 import { releasableContractUnits } from '../systems/cargo.js';
 import { isPlayerWanted } from '../systems/heat.js';
 import { COMMODITIES } from '../data/commodities.js';
@@ -111,7 +111,7 @@ export function applyCutIntakeCourtesy(runtime, entry, entity, now) {
     || !object(data.ai) || isPlayerWanted(state)) return false;
   const route = job.route;
   if (!Array.isArray(route) || route.length < 2 || route.length > MAX_ROWS) return false;
-  const targetId = describeMaterialization(job)?.targetId;
+  const targetId = transitTargetId(job);
   const target = route.find(w => w?.id === targetId);
   if (!target || (target.id !== `dest:${CUT}` && target.targetRef !== `dest:${CUT}`)) return false;
   const index = state.entityIndex;

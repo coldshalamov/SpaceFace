@@ -73,7 +73,7 @@ import {
   resume,
   virtualize,
   materialize,
-  describeMaterialization,
+  transitTargetId,
   routePosition,
   serializeJob,
   restoreJob,
@@ -390,6 +390,24 @@ const NPC_PATROL_LINE_PHASES = new Set([
   NPC_JOB_PHASE.APPROACH,
   NPC_JOB_PHASE.HOLD,
 ]);
+// Job and pin ownership can change during a tick. Select the live role
+// every time, but share the plan and defer its search until the scan is due.
+const TUG_LINE = {
+  headId: 'frame_coupler', phases: NPC_TOW_PHASES, requireManifest: true,
+  findTarget: (owner, entry, entity) => owner._findTugTowTarget(entry, entity),
+};
+const SALVOR_LINE = {
+  headId: 'tractor', phases: NPC_SALVOR_LINE_PHASES, clearOffPhase: true,
+  findTarget: (owner, entry, entity) => owner._findSalvorTractorTarget(entry, entity),
+};
+const SWEEPER_LINE = {
+  headId: 'elastic_whip', phases: NPC_SWEEPER_LINE_PHASES, clearOffPhase: true,
+  findTarget: (owner, entry, entity) => owner._findSweeperWhipTarget(entry, entity),
+};
+const PATROL_LINE = {
+  headId: 'elastic_whip', phases: NPC_PATROL_LINE_PHASES, clearOffPhase: true,
+  findTarget: (owner, entry, entity) => owner._findPatrolNetTarget(entry, entity),
+};
 const NPC_CERES_SCAVENGER_ADOPT_LIMIT = 1;
 
 // SF-138 — the hired tug. A working hauler/tender/salvor can be leased off its route to drag a
@@ -3161,42 +3179,10 @@ export const npcJobsRuntime = {
   },
 
   _occupationalLinePlan(entry, entity) {
-    if (isTugJob(entry, entity)) {
-      return {
-        headId: 'frame_coupler',
-        phases: NPC_TOW_PHASES,
-        requireManifest: true,
-        clearOffPhase: false,
-        findTarget: () => this._findTugTowTarget(entry, entity),
-      };
-    }
-    if (isSalvorJob(entry, entity)) {
-      return {
-        headId: 'tractor',
-        phases: NPC_SALVOR_LINE_PHASES,
-        requireManifest: false,
-        clearOffPhase: true,
-        findTarget: () => this._findSalvorTractorTarget(entry, entity),
-      };
-    }
-    if (isSweeperJob(entry, entity)) {
-      return {
-        headId: 'elastic_whip',
-        phases: NPC_SWEEPER_LINE_PHASES,
-        requireManifest: false,
-        clearOffPhase: true,
-        findTarget: () => this._findSweeperWhipTarget(entry, entity),
-      };
-    }
-    if (isPatrolJob(entry)) {
-      return {
-        headId: 'elastic_whip',
-        phases: NPC_PATROL_LINE_PHASES,
-        requireManifest: false,
-        clearOffPhase: true,
-        findTarget: () => this._findPatrolNetTarget(entry, entity),
-      };
-    }
+    if (isTugJob(entry, entity)) return TUG_LINE;
+    if (isSalvorJob(entry, entity)) return SALVOR_LINE;
+    if (isSweeperJob(entry, entity)) return SWEEPER_LINE;
+    if (isPatrolJob(entry)) return PATROL_LINE;
     return null;
   },
 
@@ -3335,7 +3321,7 @@ export const npcJobsRuntime = {
     const explicitTarget = data && data.towTargetId != null && data.towTargetId !== '';
     if (!explicitTarget && simT < finite(entry.towNextScanSimT, 0)) return false;
     entry.towNextScanSimT = simT + NPC_TOW_SCAN_INTERVAL_S;
-    const target = plan.findTarget();
+    const target = plan.findTarget(this, entry, entity);
     if (!target || !entity.pos || !target.pos) return false;
     if (!npcTowAllowedInOpening(this.state, target)) return false; // OPENING-1b: no tractor steals the first rock
     pinOccupationalLatch(target);
@@ -4862,7 +4848,7 @@ export const npcJobsRuntime = {
       // itinerary clock, must settle at its final waypoint before work starts.
       const arrivalPolicy=entry.job.payload?.requirePhysicalArrival;
       const arrivalWaypoint=entry.job.route?.[entry.job.routeIndex];
-      const arrivalNative=this.registry?.get?.('physics')?._sg02?.records?.get?.(entity.id);
+      const arrivalNative=arrivalPolicy && this.registry?.get?.('physics')?._sg02?.records?.get?.(entity.id);
       const waitingForPhysicalArrival=!!arrivalPolicy && entry.job.phase===NPC_JOB_PHASE.APPROACH
         && entry.job.routeIndex===entry.job.route.length-1 && (
           !arrivalWaypoint || arrivalNative?.entity!==entity || !arrivalNative.body
@@ -5758,12 +5744,8 @@ export const npcJobsRuntime = {
 
   /** The world position of the waypoint the current transit/return leg is heading toward, or null. */
   _targetWaypointPos(job) {
-    const desc = describeMaterialization(job);
-    if (!desc) return null;
-    if (desc.targetId && Array.isArray(job.route)) {
-      const wp = job.route.find((w) => w && w.id === desc.targetId);
-      if (wp && wp.pos) return { x: wp.pos.x, z: wp.pos.z };
-    }
+    const id = transitTargetId(job);
+    if (id != null) for (const wp of job.route) if (wp?.id === id) return wp.pos;
     return null;
   },
 
@@ -5786,8 +5768,7 @@ export const npcJobsRuntime = {
       entry.berthWaitSince = null;
       return;
     }
-    const desc = describeMaterialization(job);
-    const targetId = desc && desc.targetId;
+    const targetId = transitTargetId(job);
     if (typeof targetId !== 'string' || !NPC_BERTH_CLASS.test(targetId)) {
       entry.berthWaitSince = null;
       return;
@@ -5807,10 +5788,11 @@ export const npcJobsRuntime = {
     }
     if (!Number.isFinite(entry.berthWaitSince)) entry.berthWaitSince = now;
 
-    let occupier = null;
-    const contenders = [];
+    // Only our own rank matters. Count the hulls ahead in the same
+    // (wait time, job id) order, retaining the physical occupier's priority.
+    let occupied = false, rank = 0;
     const byId = this._byId();
-    for (const otherId of Object.keys(byId)) {
+    for (const otherId of this._jobIdList()) {
       if (otherId === job.id) continue;
       const other = byId[otherId];
       if (!other || !other.job || other.job.corrupt || other.entityId == null) continue;
@@ -5823,26 +5805,16 @@ export const npcJobsRuntime = {
         const odx = atWp.pos.x - otherEntity.pos.x;
         const odz = atWp.pos.z - otherEntity.pos.z;
         if (odx * odx + odz * odz <= NPC_BERTH_OCCUPY_RADIUS_WU * NPC_BERTH_OCCUPY_RADIUS_WU) {
-          if (!occupier) occupier = other; // a hull is physically on the berth — no tie to break
+          occupied = true;
           continue;
         }
       }
-      const oPhase = otherJob.phase;
-      if ((oPhase === NPC_JOB_PHASE.TRANSIT || oPhase === NPC_JOB_PHASE.RETURN)
-        && Number.isFinite(other.berthWaitSince)) {
-        const oDesc = describeMaterialization(otherJob);
-        if (oDesc && oDesc.targetId === targetId) contenders.push(other);
-      }
+      if (Number.isFinite(other.berthWaitSince) && other.berthWaitSince <= entry.berthWaitSince
+          && transitTargetId(otherJob) === targetId
+          && (other.berthWaitSince < entry.berthWaitSince
+            || String(otherJob.id).localeCompare(String(job.id)) <= 0)) rank++;
     }
-    // I am always in my own queue ordering — the rank below is my place in line whether the
-    // berth itself is occupied or not.
-    contenders.push(entry);
-    if (contenders.length > 1) {
-      contenders.sort((a, b) => (a.berthWaitSince - b.berthWaitSince)
-        || String(a.job.id).localeCompare(String(b.job.id)));
-    }
-    const holder = occupier || contenders[0];
-    if (holder === entry && !occupier) return; // right-of-way: the approach is mine
+    if (!occupied && rank === 0) return; // right-of-way: the approach is mine
 
     if (now - entry.berthWaitSince > NPC_BERTH_HOLD_TIMEOUT_S) {
       // A legitimate wait was spent: divert through rather than deadlock on a dead holder.
@@ -5852,7 +5824,6 @@ export const npcJobsRuntime = {
     }
     // Queue point: stand off the berth on the waiter's own side, one lateral step per place
     // in line — visible separation, no collision body, no corridor block.
-    const rank = Math.max(0, contenders.indexOf(entry));
     const bx = wp.pos.x;
     const bz = wp.pos.z;
     let nx = entity.pos.x - bx;

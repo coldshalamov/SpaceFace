@@ -62,6 +62,31 @@ function inboundMiner(sim, jobs, wrId, pos) {
   return e;
 }
 
+test('berth priority and live steering read a destination without serializing the cargo', t => {
+  const sim = boot();
+  t.after(() => sim.dispose());
+  const jobs = sim.registry.get('npcJobsRuntime');
+  const first = inboundMiner(sim, jobs, 'rec-a', { x: 200, z: 0 });
+  const next = inboundMiner(sim, jobs, 'rec-b', { x: 300, z: 0 });
+  const rear = inboundMiner(sim, jobs, 'rec-c', { x: 350, z: 0 });
+  const entries = [first, next, rear].map(e => jobs._byId()[e.data.jobId]);
+  let copied = 0;
+  for (const { job } of entries) {
+    job.payload ??= {};
+    Object.defineProperty(job.payload, 'freightNotes', { enumerable: true, get() { copied++; return 'ore'; } });
+  }
+  steps(sim, 2);
+  assert.equal(entries[0].berthHold, false);
+  assert.ok(entries[0].job.progress > 0.5);
+  assert.ok(entries[1].berthHoldPoint.z > 0);
+  assert.ok(entries[2].berthHoldPoint.z > entries[1].berthHoldPoint.z);
+  assert.equal(copied, 0);
+  first.alive = false;
+  sim.step(DT);
+  assert.equal(entries[1].berthHold, false);
+  assert.ok(entries[1].job.progress > 0.5);
+});
+
 test('an occupied berth holds the arriving worker at a lane-side queue point', () => {
   const sim = boot();
   const jobs = sim.registry.get('npcJobsRuntime');
