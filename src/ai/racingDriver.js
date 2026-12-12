@@ -3,12 +3,9 @@
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { gateApproach } from '../systems/racingGeometry.js';
 
-export const RACING_PERSONALITIES = Object.freeze([
-  Object.freeze({ id: 'mira', name: 'Mira Vale', hullId: 'ship_kestrel', style: 'Clean lines', pace: 0.94, corner: 0.82, lane: -1 }),
-  Object.freeze({ id: 'rook', name: 'Rook Six', hullId: 'ship_wasp', style: 'Late apexes', pace: 1, corner: 1, lane: 1 }),
-  Object.freeze({ id: 'sable', name: 'Sable Reed', hullId: 'ship_drifter', style: 'Patient overtakes', pace: 0.9, corner: 0.74, lane: -1 }),
-]);
-export const RACING_DIFFICULTIES = Object.freeze({ rookie: 0.68, club: 0.86, expert: 1 });
+import { RACING_PERSONALITIES, RACING_DIFFICULTIES } from '../data/aiBehaviours.js';
+export { RACING_PERSONALITIES, RACING_DIFFICULTIES };
+
 const QUARRY_HOOK_LATCH_WU = 160;
 const QUARRY_HOOK_SEEK_WU = 340;
 // Row 394 done-when: a set-piece hit costs the rival at least this much off-pace flying,

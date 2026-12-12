@@ -11,6 +11,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { partitionUpdateSystems, updateQueueForThisStep } from '../src/core/catchupPolicy.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import {
@@ -116,6 +117,33 @@ function teardown(h) {
 }
 
 // ── C7 ────────────────────────────────────────────────────────────────────────────────────────
+
+test('a pirate injured after ejection takes the pod on the next live calendar turn', () => {
+  const h = boot(4242);
+  try {
+    const state = h.state;
+    state.runtime = { profileId: 'production' };
+    const owners = partitionUpdateSystems([survivorPod], { state });
+    const raider = h.pirate({ id: 21, x: 260, z: 40, hull: 90 });
+    const pod = h.eject(h.victim(30));
+    for (let i = 0; i < 61; i++) {
+      state.tick++;
+      state.simTime += DT;
+      state.simCatchupIndex = i % 2;
+      for (const owner of updateQueueForThisStep(owners, state)) {
+        owner.update(owners.updateDt(owner, DT, state), state);
+      }
+      if (i === 1) {
+        assert.equal(h.count('survivorPod:huntDispatched'), 0);
+        raider.hull = 35;
+      }
+    }
+    assert.equal(h.count('survivorPod:huntDispatched'), 1);
+    assert.equal(raider.data.ai.podHunt.podId, pod.id);
+    assert.equal(raider.data.ai.roe, 'hold_fire');
+    assert.equal(raider.data.intent.fire, false);
+  } finally { teardown(h); }
+});
 
 for (const seed of SEEDS) {
   test(`C7 [${seed}] a damaged pirate breaks off the player to go after the ejected pod`, () => {

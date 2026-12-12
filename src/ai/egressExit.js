@@ -11,13 +11,14 @@
 // 10k WU with the fight never resolving. Authored flee survives — the order, the steering,
 // and the combat-outcome receipt are unchanged; only the unbounded lifetime is closed.
 
+import { EGRESS } from '../data/aiBehaviours.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 
 // combatDoctrine.js RUN_EGRESS_DISTANCE scale: a hull this far out has broken contact on the
 // engagement envelope. The fade keeps it burning off-camera before the sweep retires it.
-export const EGRESS_DISTANCE_WU = 960;
-export const EGRESS_FADE_S = 12;
-export const EGRESS_SCAN_TICKS = 15;
+export const EGRESS_DISTANCE_WU = EGRESS.distanceWu;
+export const EGRESS_FADE_S = EGRESS.fadeS;
+export const EGRESS_SCAN_TICKS = EGRESS.scanTicks;
 
 export function fleeOrderActive(ai) {
   if (!ai) return false;
@@ -26,14 +27,14 @@ export function fleeOrderActive(ai) {
   return kind === 'flee' || kind === 'disengage';
 }
 
-function encounterOwned(state, entityId) {
-  const live = state && state.encounterDirector && state.encounterDirector.live;
-  if (!live || typeof live !== 'object') return false;
+function encounterMembers(live) {
+  const members = new Set();
   for (const id of Object.keys(live)) {
-    const l = live[id];
-    if (l && l.phase !== 'done' && Array.isArray(l.ids) && l.ids.includes(entityId)) return true;
+    const record = live[id];
+    if (!record || record.phase === 'done' || !Array.isArray(record.ids)) continue;
+    for (const member of record.ids) members.add(member);
   }
-  return false;
+  return members;
 }
 
 export function stepEgressExits(state, shipLikeList = null, bus = null) {
@@ -44,17 +45,22 @@ export function stepEgressExits(state, shipLikeList = null, bus = null) {
   if (!player || player.alive === false || !player.pos) return;
   const now = Number(state.simTime) || 0;
   const bound2 = EGRESS_DISTANCE_WU * EGRESS_DISTANCE_WU;
+  const live = state.encounterDirector?.live;
+  let members;
   const list = shipLikeList || indexedShipLikeScan(state);
   for (const entity of list) {
     if (!entity || entity.id === state.playerId || entity.alive === false) continue;
     if (entity.type !== 'ship' && entity.type !== 'drone') continue;
-    const data = entity.data || (entity.data = {});
-    const ai = data.ai || {};
+    const data = entity.data;
+    if (!data) continue;
+    const ai = data.ai;
     const ours = Number.isFinite(data._egressExitAt) && data.despawnAt === data._egressExitAt;
+    const fleeing = fleeOrderActive(ai);
+    if (!ours && !fleeing) continue;
     const dx = entity.pos ? entity.pos.x - player.pos.x : 0;
     const dz = entity.pos ? entity.pos.z - player.pos.z : 0;
     const separated = !!entity.pos && dx * dx + dz * dz >= bound2;
-    if (!fleeOrderActive(ai) || !separated) {
+    if (!fleeing || !separated) {
       // Re-closed inside the bound or the order ended — a premature stamp releases; stamps
       // another owner placed are never touched.
       if (ours) { delete data.despawnAt; delete data._egressExitAt; }
@@ -104,7 +110,8 @@ export function stepEgressExits(state, shipLikeList = null, bus = null) {
     // Player-team hulls belong to wingmen and escort systems, not this bound.
     if (entity.team != null && player.team != null && entity.team === player.team) continue;
     // Encounter scripts own their actors' exits (staggered despawnAll / +45 s stragglers).
-    if (data.encounter || encounterOwned(state, entity.id)) continue;
+    if (data.encounter) continue;
+    if (live && (members ??= encounterMembers(live)).has(entity.id)) continue;
     data.despawnAt = now + EGRESS_FADE_S;
     data._egressExitAt = data.despawnAt;
     if (bus && typeof bus.emit === 'function') {

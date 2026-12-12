@@ -29,19 +29,8 @@ import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { isActiveCombatant } from '../systems/pirateDisengage.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from './doctrine.js';
 
-export const POD_HUNT = Object.freeze({
-  hullFractionMax: 0.5,     // hull fraction at/below which a pirate prefers the easy ransom
-  seekRadiusWu: 900,        // pod must sit this close to the hunter to be worth the detour
-  errandDeadlineS: 45,      // hard cap on the errand — then the pirate resumes its posture
-  cooldownS: 60,            // refractory after a lapsed / interrupted errand (no instant re-peel)
-  leaveS: 20,               // after a capture the pirate runs for the lane this long
-  leaveRadiusWu: 1500,      // flee anchor distance from where the capture happened
-  scanEveryTicks: 15,       // catch-up scan cadence (0.25 s @ 60 Hz); the eject event is immediate
-  refreshEveryTicks: 10,    // re-assert doctrine + live pod anchor (the pod drifts)
-  contactPadWu: 6,          // contact range = hunter radius + pod radius - 4 + this (ambient recovery)
-  maxErrands: 3,            // concurrent errands in the sector — bounded
-  hitEpsilon: 0.01,         // any real hull loss during the errand ends it (self-defence)
-});
+import { POD_HUNT } from '../data/aiBehaviours.js';
+export { POD_HUNT };
 
 // The two errand barks live in the bark catalogue (src/data/barks.js POD_HUNT_BARKS), faction-voiced.
 const BARK_BREAK = 'pirate_pod_hunt_break';
@@ -116,7 +105,7 @@ function woundedHunter(state, h, e, now) {
   if (!e || e.alive === false || e.type !== 'ship' || !e.pos) return false;
   if (e.id === state.playerId) return false;
   const ai = e.data && e.data.ai;
-  if (!ai || ai.podHunt || ai.pirateDisengaged === true) return false;
+  if (!ai || ai.podHunt || ai.lootSweep || ai.pirateDisengaged === true) return false;
   if (ai.fsm === 'flee' || ai.fsm === 'surrender' || ai.forceFlee === true) return false;
   if (h.errands[e.id] || onCooldown(h, e.id, now)) return false;
   const frac = hullFraction(e);
@@ -411,6 +400,9 @@ export function tickPodHunts(ctx) {
   const h = peekHunt(own);
   const tick = state.tick | 0;
   const now = finite(state.simTime);
+  // Survivor pods already have a calendar turn in production. A second
+  // modulo here never aligned, so a later injury could not start a hunt.
+  const scanDue = state.runtime?.profileId === 'production' || tick % POD_HUNT.scanEveryTicks === 0;
   if (h) {
     const ids = Object.keys(h.errands);
     for (let i = 0; i < ids.length; i++) {
@@ -418,7 +410,7 @@ export function tickPodHunts(ctx) {
       if (rec) tickErrand(ctx, rec, tick, now);
     }
     // Prune bookkeeping for pods that are gone so the book stays bounded.
-    if ((tick % POD_HUNT.scanEveryTicks) === 0) {
+    if (scanDue) {
       for (const key of Object.keys(h.seen)) {
         // Entries are causal-record identities: prune when the pod resolved OR the id was
         // recycled onto a different record.
@@ -429,17 +421,18 @@ export function tickPodHunts(ctx) {
       }
     }
   }
-  const podIds = own.causal && own.causal.byEntityId ? Object.keys(own.causal.byEntityId) : [];
+  if (!scanDue || !own.causal?.byEntityId) return;
+  const podIds = Object.keys(own.causal.byEntityId);
   if (!podIds.length) return;
-  if ((tick % POD_HUNT.scanEveryTicks) !== 0) return;
   const book = ensureHunt(own);
   if (Object.keys(book.errands).length >= POD_HUNT.maxErrands) return;
-  const hunters = collectWounded(state, book, now);
-  if (!hunters.length) return;
+  let hunters;
   podIds.sort((a, b) => Number(a) - Number(b));
-  for (let i = 0; i < podIds.length && hunters.length; i++) {
+  for (let i = 0; i < podIds.length; i++) {
     const pod = entityById(state, Number(podIds[i])) || entityById(state, podIds[i]);
     if (!huntablePod(ctx, pod) || book.byPod[pod.id] != null) continue;
+    hunters ??= collectWounded(state, book, now);
+    if (!hunters.length) break;
     dispatchForPod(ctx, pod, hunters);
   }
 }

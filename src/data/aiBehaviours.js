@@ -109,3 +109,38 @@ export const MANEUVER_SPEED_CAPS = Object.freeze({
   retreatSpeed: 120,
   escapeSpeed: 140,
 });
+
+export const RACING_PERSONALITIES = Object.freeze([
+  Object.freeze({ id: 'mira', name: 'Mira Vale', hullId: 'ship_kestrel', style: 'Clean lines', pace: 0.94, corner: 0.82, lane: -1 }),
+  Object.freeze({ id: 'rook', name: 'Rook Six', hullId: 'ship_wasp', style: 'Late apexes', pace: 1, corner: 1, lane: 1 }),
+  Object.freeze({ id: 'sable', name: 'Sable Reed', hullId: 'ship_drifter', style: 'Patient overtakes', pace: 0.9, corner: 0.74, lane: -1 }),
+]);
+export const RACING_DIFFICULTIES = Object.freeze({ rookie: 0.68, club: 0.86, expert: 1 });
+
+export const POD_HUNT = Object.freeze({
+  hullFractionMax: 0.5,     // hull fraction at/below which a pirate prefers the easy ransom
+  seekRadiusWu: 900,        // pod must sit this close to the hunter to be worth the detour
+  errandDeadlineS: 45,      // hard cap on the errand — then the pirate resumes its posture
+  cooldownS: 60,            // refractory after a lapsed / interrupted errand (no instant re-peel)
+  leaveS: 20,               // after a capture the pirate runs for the lane this long
+  leaveRadiusWu: 1500,      // flee anchor distance from where the capture happened
+  scanEveryTicks: 15,       // catch-up scan cadence (0.25 s @ 60 Hz); the eject event is immediate
+  refreshEveryTicks: 10,    // re-assert doctrine + live pod anchor (the pod drifts)
+  contactPadWu: 6,          // contact range = hunter radius + pod radius - 4 + this (ambient recovery)
+  maxErrands: 3,            // concurrent errands in the sector — bounded
+  hitEpsilon: 0.01,         // any real hull loss during the errand ends it (self-defence)
+});
+
+export const LOOT_SWEEP = Object.freeze({
+  seekRadiusWu: 1400,     // a survivor will run this far for a pod — the spilled field, not the lane
+  scanS: 14,              // hang-and-scan window when the spill is empty at flip time
+  errandDeadlineS: 45,    // hard cap on the whole sweep — then the hull resumes its posture
+  leaveS: 18,             // after a take the hull runs for the lane this long
+  leaveRadiusWu: 1500,    // flee anchor distance from where the take happened
+  contactPadWu: 6,        // contact range = hull radius + pod radius - 4 + this
+  maxErrands: 6,          // concurrent sweeps in the sector — bounded
+  hitEpsilon: 0.01,       // any real hull loss during the sweep ends it (self-defence)
+});
+
+export const EGRESS = Object.freeze({ distanceWu: 960, fadeS: 12, scanTicks: 15 });
+export const LEVEL_TRANSIT = Object.freeze({ cruiseWuS: 110, stopWu: 8, reverseFraction: 0.6, brakeRatio: 1.5 });

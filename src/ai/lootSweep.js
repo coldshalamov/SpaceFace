@@ -32,16 +32,8 @@ import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { ambientObjective } from './ambientPredation.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from './doctrine.js';
 
-export const LOOT_SWEEP = Object.freeze({
-  seekRadiusWu: 1400,     // a survivor will run this far for a pod — the spilled field, not the lane
-  scanS: 14,              // hang-and-scan window when the spill is empty at flip time
-  errandDeadlineS: 45,    // hard cap on the whole sweep — then the hull resumes its posture
-  leaveS: 18,             // after a take the hull runs for the lane this long
-  leaveRadiusWu: 1500,    // flee anchor distance from where the take happened
-  contactPadWu: 6,        // contact range = hull radius + pod radius - 4 + this
-  maxErrands: 6,          // concurrent sweeps in the sector — bounded
-  hitEpsilon: 0.01,       // any real hull loss during the sweep ends it (self-defence)
-});
+import { LOOT_SWEEP } from '../data/aiBehaviours.js';
+export { LOOT_SWEEP };
 
 // The two sweep barks live in the bark catalogue (src/data/barks.js POD_HUNT_BARKS), faction-voiced.
 const BARK_BREAK = 'pirate_loot_sweep_break';
