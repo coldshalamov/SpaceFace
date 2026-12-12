@@ -142,8 +142,9 @@ function counterBiasFor(openCauses) {
   return out;
 }
 
-/** Read-only, compact regional simulation inputs for gameplay consumers. */
-export function regionalEcologyReadout(state, requestedSectorId = null) {
+// Lightweight core shared by the public readout and the weight loops: profile, sector row,
+// wound, cause bias and the open causes themselves (one scan), with no display summary or copies.
+function regionalEcologyLightCore(state, requestedSectorId = null) {
   const sectorId = sectorIdFor(state, requestedSectorId);
   const profile = getRegionalEcologyProfile(sectorId);
   if (!profile) return null;
@@ -151,6 +152,14 @@ export function regionalEcologyReadout(state, requestedSectorId = null) {
   const openCauses = openCausesFor(state, sectorId);
   const causeBias = counterBiasFor(openCauses);
   const wound = woundPressureFor(openCauses);
+  return { sectorId, profile, row, wound, causeBias, openCauses };
+}
+
+/** Read-only, compact regional simulation inputs for gameplay consumers. */
+export function regionalEcologyReadout(state, requestedSectorId = null) {
+  const core = regionalEcologyLightCore(state, requestedSectorId);
+  if (!core) return null;
+  const { sectorId, profile, row, wound, causeBias, openCauses } = core;
   // Compact card for existing map/scanner/postcard seams — no new HUD chrome.
   const effectiveLaw = clamp(profile.law.security + row.lawDelta - wound.law, 0, 1);
   const effectiveDanger = clamp(profile.danger.baseline + row.dangerDelta + wound.danger, 0, 1);
@@ -230,15 +239,13 @@ export function regionalTrafficDensityMultiplier(state, sectorId) {
 }
 
 export function regionalTrafficRoleWeights(state, sectorId, baseWeights = {}) {
-  const readout = regionalEcologyReadout(state, sectorId);
-  if (!readout) return { ...baseWeights };
-  const own = ensureSector(state, readout.sectorId);
-  const flow = clamp(1 + own.trafficDelta, 0.60, 1.40);
-  const causes = openCausesFor(state, readout.sectorId);
-  const securityNeed = causes.some((cause) => cause.consequenceKind === 'security') ? 1.25 : 1;
+  const core = regionalEcologyLightCore(state, sectorId);
+  if (!core) return { ...baseWeights };
+  const flow = clamp(1 + core.row.trafficDelta, 0.60, 1.40);
+  const securityNeed = core.openCauses.some((cause) => cause.consequenceKind === 'security') ? 1.25 : 1;
   const out = {};
   for (const [role, weight] of Object.entries(baseWeights || {})) {
-    let multiplier = Number(readout.traffic.roleBias[role]) || 1;
+    let multiplier = Number(core.profile.traffic.roleBias[role]) || 1;
     if (['hauler', 'courier', 'miner'].includes(role)) multiplier *= flow;
     if (role === 'patrol' || role === 'escort') multiplier *= securityNeed;
     out[role] = Math.max(0, (Number(weight) || 0) * multiplier);
@@ -251,11 +258,11 @@ export function regionalEncounterWeight(state, sectorId, encounter) {
   // Isolated planner harnesses intentionally omit the regional system. Preserve their legacy
   // contract; normal registry order activates ecology before encounterDirector plans the sector.
   if (!state || !state.regionalEcology || state.regionalEcology.activeSectorId !== sectorId) return base;
-  const readout = regionalEcologyReadout(state, sectorId);
-  if (!readout || !encounter) return base;
+  const core = regionalEcologyLightCore(state, sectorId);
+  if (!core || !encounter) return base;
   const shapeId = encounter.id || encounter.shapeId;
-  const authored = Number(readout.encounters.shapeBias[shapeId]) || 1;
-  const counter = Number(readout.encounters.counterShapeBias[shapeId]) || 1;
+  const authored = Number(core.profile.encounters.shapeBias[shapeId]) || 1;
+  const counter = Number(core.causeBias[shapeId]) || 1;
   return base * authored * counter;
 }
 
