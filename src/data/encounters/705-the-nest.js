@@ -6,6 +6,7 @@
 // claim an implemented physical Sker trophy wall or a scheduled next-lane raid.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { faction as REACH } from '../factions/reach.js';
+import { NEST_BAFFLE_PLACE_ID } from '../nestVisit.js';
 
 export const encounterOrder = 705;
 export const trigger = deepFreeze({
@@ -519,15 +520,19 @@ export const runtime = Object.freeze({
       const door = priorDoor || d.spawnProp(live, { pos: row ? { ...row.pos } : socketPosition(carrier, off),
         nestSavedActor: row || null, nestActorSlot: `door:${i}`,
         radius: 12, mass: 400, scanLabel: `SALVAGED BLAST BAFFLE ${i + 1} — 400t / CLASS III + LINE T1`,
-        storyPropKind: 'nest_door', packagedPropFile: 'places/place_aftermath_aft_cargo_module.glb', packagedPropRadius: 12 });
+        storyPropKind: 'nest_door', placeId: NEST_BAFFLE_PLACE_ID });
       if (!door || door.alive === false) return rollback(d, live, 'incomplete_nest_doors');
       if (priorDoor) {
         if (typeof d.adoptNestActor !== 'function' || d.adoptNestActor(live, door, 'nest_door') === false) return rollback(d, live, 'adopt_nest_door_failed');
         bound.adopted.add(door);
       } else bound.spawned.add(door);
       door.data ||= {};
+      // Adopted/restored doors from an older save still carry the wreck
+      // stand-in fields; retire them here so every baffle draws the one part.
+      delete door.data.packagedPropFile;
+      delete door.data.packagedPropRadius;
       Object.assign(door.data, { bellyDoor: true, socket: { dx: off.dx, dz: off.dz }, carrierId: carrier.id,
-        nestEncounterId: live.id, nestSlot: `door:${i}` });
+        nestEncounterId: live.id, nestSlot: `door:${i}`, placeId: NEST_BAFFLE_PLACE_ID });
       applySnapshot(door, row);
       bound.doors.push(door); rec.doorIds.push(door.id);
       if (!live.ids.includes(door.id)) live.ids.push(door.id);

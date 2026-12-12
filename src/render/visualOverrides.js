@@ -108,6 +108,10 @@ function isWorldPlaceProp(entity) {
   // payload/beacon rather than fx. Keep their simulation identity and route only the known GLB
   // identities through authored-place admission.
   if (entity.data.storyPropKind === 'runaway_kiln' || entity.data.storyPropKind === 'eighth_bell') return true;
+  // fh2-u-nest-baffle: the Nest carrier's removable doors are beacon bodies
+  // carrying the procedural baffle part; route them through the place builder
+  // exactly like the kiln/bell story props (simulation identity untouched).
+  if (entity.data.storyPropKind === 'nest_door' && entity.data.placeId === 'place_nest_baffle') return true;
   if (isUnderstoryGardenPlace(entity)) return true;
   if (entity.type === 'prop' && entity.data.closedRefineryProp === true) return true;
   if (entity.type !== 'fx') return false;

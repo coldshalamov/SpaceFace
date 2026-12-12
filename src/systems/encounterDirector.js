@@ -2396,8 +2396,7 @@ export const encounterDirector = {
         encounterId: live.id,
         storyPropKind: opts.storyPropKind || null,
         ...(live.shapeId === 'the_nest' && opts.storyPropKind === 'nest_door'
-          && opts.packagedPropFile === 'places/place_aftermath_aft_cargo_module.glb'
-          ? { packagedPropFile: opts.packagedPropFile, packagedPropRadius: 12,
+          ? { placeId: opts.placeId || 'place_nest_baffle',
               nestEncounterId: live.id, nestSlot: /^door:[01]$/.test(opts.nestActorSlot || '') ? opts.nestActorSlot : null } : {}),
         assetRef: opts.assetRef || null,
         tetherable: opts.tetherable !== false,

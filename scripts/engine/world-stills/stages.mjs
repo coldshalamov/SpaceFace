@@ -708,7 +708,48 @@ function rockInteriorHero(ctx, placeId) {
     rockInteriorPos: [Math.round(focus.x), Math.round(focus.z)], rockInteriorRadius: radius };
 }
 
+/** Nest bay baffle (fh2-u-nest-baffle): the authored visit's carrier only
+ *  exists behind its story gate, so the still stages the visit's two real
+ *  door bodies at their bay offsets beside the pilot — the exact spawn spec
+ *  the 705 encounter writes (beacon, radius 12, 400t, nest_door) — and frames
+ *  them large. Display-only: spawned after the digests, like every stage. */
+function nestBaffle(ctx) {
+  const { state, spawn } = ctx;
+  const pl = state.entities.get(state.playerId);
+  if (!pl || !pl.pos || typeof spawn !== 'function') return { events: [], holdFrames: 12 };
+  // Anchor on the resident rock-interior baffle wall at the Nest berth (the
+  // rockInteriorHero pattern): the pilot is posed at it and the camera seats
+  // on the resident, so the frame holds through settle. Player-relative
+  // spawns drift out of frame as the replay driver flies on.
+  let anchor = null;
+  const residents = [...(state.entityList || []),
+    ...((state.world && state.world.dressing && state.world.dressing.rows) || [])];
+  for (const e of residents) {
+    if (!e || e.alive === false || !e.pos || !e.data) continue;
+    if (e.data.placeId === 'place_rockint_baffle_wall') { anchor = e; break; }
+  }
+  const cx = anchor ? anchor.pos.x : pl.pos.x + 170, cz = anchor ? anchor.pos.z : pl.pos.z;
+  const made = [];
+  for (const [i, dz] of [[0, -24], [1, 24]]) {
+    const e = spawn({
+      type: 'beacon', pos: { x: cx, z: cz + dz }, vel: { x: 0, z: 0 }, rot: 0,
+      radius: 12, mass: 400, hull: 1, hullMax: 1,
+      data: {
+        parentType: 'story_prop', scanLabel: `SALVAGED BLAST BAFFLE ${i + 1} — 400t / CLASS III + LINE T1`,
+        storyPropKind: 'nest_door', placeId: 'place_nest_baffle',
+        nestSlot: `door:${i}`, tetherable: true,
+      },
+    });
+    if (e) made.push(e.id);
+  }
+  const half = 95;
+  return { events: [], holdFrames: 12, focus: { x: cx, z: cz }, focusAbsolute: true,
+    camFit: { x0: cx - half, z0: cz - half, x1: cx + half, z1: cz + half },
+    nestBaffleSpawned: made.length, nestBaffleIds: made };
+}
+
 export const STAGES = Object.freeze({
+  'nest-baffle': nestBaffle,
   'rock-interior-bay': (c) => rockInteriorHero(c, 'place_rockint_bay_frame'),
   'rock-interior-baffle': (c) => rockInteriorHero(c, 'place_rockint_baffle_wall'),
   'sector-landmark-driller': (c) => sectorLandmark(c, 'poi_driller'),

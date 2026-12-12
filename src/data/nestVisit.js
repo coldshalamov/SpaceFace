@@ -8,6 +8,13 @@ export const NEST_VISIT = Object.freeze({
   arrivalRadius: 140, coreClearance: 200,
 });
 export const NEST_OUTCOMES = Object.freeze(['carrier_down', 'carrier_gutted', 'nest_emptied', 'carrier_escapes']);
+// The removable bay baffle (fh2-u-nest-baffle): one procedural part in
+// src/render/partsLibrary.js replaces the damaged-wreck stand-in mesh on the
+// carrier's two door bodies. The census skin row (skin:place_nest_baffle in
+// modelTruthCensus.json) gives the slab its real collider; the door bodies
+// keep radius 12 / mass 400 and every existing tear/save rule.
+export const NEST_BAFFLE_PLACE_ID = 'place_nest_baffle';
+export const NEST_BAFFLE_COLLIDER_ID = 'skin:place_nest_baffle';
 export function nestPosition() { return sectorLocalToGlobalForSector(NEST_VISIT.localPos, NEST_VISIT.sectorId); }
 export function nestApproach() {
   const p = nestPosition(); return { x: p.x + NEST_VISIT.approachOffset.x, z: p.z + NEST_VISIT.approachOffset.z };
