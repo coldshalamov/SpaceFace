@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { vfx } from '../src/render/vfx.js';
+import { warmHullHitFlash, syncHullHitFlash, hullHitFlashBook, HULL_COOLING_S }
+  from '../src/render/hullHitFlash.js';
+
+function hull(base) {
+  const root = new THREE.Group(), geo = new THREE.BoxGeometry();
+  root.userData.presentationOccupantGeneration = 2;
+  root.add(new THREE.Mesh(geo, base), new THREE.Mesh(geo, base));
+  return root;
+}
+
+test('a warm shelf is per ship paint, including repeated plates, late fittings and tint changes', () => {
+  const base = new THREE.MeshStandardMaterial({ color: 0x834105, emissive: 0x052544, emissiveIntensity: 2 });
+  const first = hull(base), other = hull(base);
+  let copies = 0;
+  const clone = base.clone.bind(base);
+  base.clone = () => { copies++; return clone(); };
+  assert.equal(warmHullHitFlash(first), 2);
+  assert.equal(copies, 1);
+  first.add(new THREE.Mesh(first.children[0].geometry, base));
+  base.color.setHex(0x157e3e);
+  hullHitFlashBook.noteHit(7, 2, 1, 2);
+  syncHullHitFlash(7, first, 2);
+  assert.equal(copies, 1);
+  const lit = first.children[0].material;
+  assert.notEqual(lit, base);
+  assert.ok(first.children.every(part => part.material === lit));
+  assert.ok(lit.color.equals(base.color));
+  assert.ok(other.children.every(part => part.material === base));
+  syncHullHitFlash(7, first, 3);
+  assert.ok(first.children.every(part => part.material === base));
+});
+
+test('the dying trail heats its real wreck, then sheds the glow without losing the salvage body', () => {
+  const base = new THREE.MeshStandardMaterial();
+  const root = hull(base);
+  const wreck = { id: 50, type: 'wreck', alive: true, occupantGeneration: 2, pos: { x: 1, z: 0 } };
+  const system = Object.create(vfx);
+  system._scene = new THREE.Scene();
+  const state = system.state = { simTime: 1, entities: new Map([[50, wreck]]),
+    render: { meshes: new Map([[50, root]]) } };
+  const trail = { wreckId: 50, killedAt: 1, ruptureAt: 2, windowS: 1, tier: 'medium' };
+  system._onDyingHullBegin(trail);
+  state.simTime = 1.75;
+  system._updateDyingHulls(0);
+  syncHullHitFlash(50, root, state.simTime);
+  const hot = root.children[0].material.emissive.r;
+  assert.ok(hot > 0);
+  assert.equal(base.emissive.r, 0);
+  system._onDyingHullRuptured(trail);
+  syncHullHitFlash(50, root, 2 + HULL_COOLING_S / 3);
+  assert.ok(root.children[0].material.emissive.r < hot);
+  syncHullHitFlash(50, root, 2 + HULL_COOLING_S);
+  assert.ok(root.children.every(part => part.visible && part.material === base));
+  system._onDyingHullBegin(trail);
+  system._updateDyingHulls(0);
+  syncHullHitFlash(50, root, state.simTime);
+  root.userData.presentationOccupantGeneration = ++wreck.occupantGeneration;
+  system._updateDyingHulls(0);
+  assert.equal(system._dyingHulls.length, 0);
+  warmHullHitFlash(root);
+  assert.ok(root.children.every(part => part.material === base), 'reuse reclaims an active paint');
+});

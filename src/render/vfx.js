@@ -555,7 +555,7 @@ import { StationNightLightLayer } from './vfx/stationNightLights.js';
 import { collectHullWounds, resolveWoundBeat, resolveWoundMetalHeat, woundWorldPoint } from './vfx/woundSmoke.js';
 import { WOUND_METAL_HEAT_S } from './vfx/woundSmoke.js';
 import { DAMAGE_EMIT_CAP, bodyDamageTier, tierEmitRates, seed01, seedSigned, reflectAxis, corkscrewOffset, BODY_TIER_SPARKS, BODY_TIER_FIRE } from './vfx/bodyHitRead.js';
-import { hullHitFlashBook, noteRankUpFlash } from './hullHitFlash.js';
+import { bindHullRupture, hullHitFlashBook, HULL_COOLING_S, noteRankUpFlash } from './hullHitFlash.js';
 const _bodyReflectOut = { x: 0, z: 0 };
 import { resolveLineShieldSustain, shieldBiteDir } from './vfx/lineShieldBite.js';
 import { BeaconLampLayer } from './beaconLampLife.js';
@@ -1040,8 +1040,6 @@ const KINETIC_SPALL_VARIANTS = new Set(['autocannon', 'railgun', 'siege-lance', 
 
 const KILL_BEAT_POOL = 48;
 const KILL_BEAT_POOL_MAX = 256;
-// A dying hull's smoke/vent trail (src/systems/dyingHull.js) outlives its scheduled rupture by this much.
-const DYING_TRAIL_SLACK_S = 0.35;
 // Fallback trail window when the begin event carries none.
 const DYING_TRAIL_FALLBACK_S = 0.4;
 const DYING_TRAIL_CADENCE_S = 0.034;
@@ -6047,6 +6045,7 @@ export const vfx = {
     list.push({
       wreckId: p.wreckId,
       victimId: p.victimId,
+      generation: this._ent(p.wreckId)?.occupantGeneration,
       startedAt: Number.isFinite(p.killedAt) ? p.killedAt : now,
       ruptureAt: Number.isFinite(p.ruptureAt) ? p.ruptureAt : now + DYING_TRAIL_FALLBACK_S,
       windowS: Math.max(0.1, Number(p.windowS) || DYING_TRAIL_FALLBACK_S),
@@ -6088,7 +6087,8 @@ export const vfx = {
     for (let i = list.length - 1; i >= 0; i--) {
       const d = list[i];
       const wreck = this._ent(d.wreckId);
-      if (!wreck || wreck.alive === false || !wreck.pos || now > d.ruptureAt + DYING_TRAIL_SLACK_S) {
+      if (!wreck || wreck.alive === false || !wreck.pos || now > d.ruptureAt + HULL_COOLING_S
+          || (d.generation != null && d.generation !== wreck.occupantGeneration)) {
         list.splice(i, 1);
         continue;
       }
@@ -6096,6 +6096,10 @@ export const vfx = {
       // List order is begin order: the first DYING_STAGED_CAP hulls are staged (full recipe),
       // any beyond keep smoke only.
       const staged = i < DYING_STAGED_CAP;
+      if (staged && now <= d.ruptureAt) {
+        const root = this.state.render?.meshes?.get(d.wreckId);
+        if (root) bindHullRupture(root, wreck, d);
+      }
       d.acc += dt;
       if (d.acc >= cadence) {
         d.acc = 0;

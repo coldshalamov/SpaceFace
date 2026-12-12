@@ -151,21 +151,19 @@ test('the struck hull flashes on a private clone and the shared material is neve
   // A second hit re-uses the same clone: no new material per hit.
   book.noteHit(9, 5.0, 1);
   syncHullHitFlash(9, h.group, 5.0, false, book);
-  assert.equal(h.a.material, clone, 'the clone is pooled per mesh');
+  assert.equal(h.a.material, clone, 'the clone is pooled per hull paint');
 });
 
 test('warmHullHitFlash leaves no clone work for the first hit', () => {
   const h = makeHull();
   const book = createHitFlashBook(8);
   let clones = 0;
-  const origA = h.a.material.clone.bind(h.a.material);
-  const origB = h.b.material.clone.bind(h.b.material);
-  h.a.material.clone = function cloneWarmSpy() { clones += 1; return origA(); };
-  h.b.material.clone = function cloneWarmSpy() { clones += 1; return origB(); };
+  const originalClone = h.shared.clone.bind(h.shared);
+  h.shared.clone = function cloneWarmSpy() { clones += 1; return originalClone(); };
   const warmed = warmHullHitFlash(h.group);
   assert.equal(warmed, 2);
   assert.equal(h.a.material, h.shared, 'warm does not swap the authored material');
-  assert.ok(clones >= 2, 'warm pre-allocates the clones');
+  assert.equal(clones, 1, 'warm pre-allocates one private paint for both identical plates');
   const clonesAfterWarm = clones;
   book.noteHit(9, 1.0, 1);
   syncHullHitFlash(9, h.group, 1.0, false, book);

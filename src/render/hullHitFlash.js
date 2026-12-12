@@ -4,11 +4,8 @@
 // per-entity pass calls `syncHullHitFlash` for the entity's mesh group. The book reads the
 // impact-chain timing and the authored look returns after the two-frame flash.
 //
-// Hull materials are shared across ships, so a shared material is never edited. The first time a
-// hull flashes, each of its opaque lit meshes is given a private clone, kept in a WeakMap and
-// swapped in only while a flash is live and swapped back out afterwards. A repeat hit re-uses
-// the clone: no allocation on the hit path, no shader recompile (same program, same defines), and
-// the authored materials are exactly as they were between flashes.
+// One private material per unique paint on this hull, warmed ahead of impact.
+// The original materials return as soon as both the flash and heat have ended.
 //
 // Presentation only: nothing here reads or writes the simulation, and nothing uses randomness.
 //
@@ -19,7 +16,7 @@
 import { createHitFlashBook } from './vfx/bodyHitRead.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { INSTANCE_FLASH_COLOR, INSTANCE_FLASH_INTENSITY as HULL_FLASH_INTENSITY,
-  isInstanceFlashable } from './instanceLayer/instanceAppearance.js';
+  createAppearance, isInstanceFlashable } from './instanceLayer/instanceAppearance.js';
 import { setRockHitFlash } from './forceLanguage/plowRim.js';
 
 /** One book for the renderer's lifetime; vfx.js feeds it, the renderer pass reads it. */
@@ -68,100 +65,109 @@ export function rankUpFlareState(entityId, now, reducedFlash = false, generation
   return { level, rgb: flare.rgb || INSTANCE_FLASH_COLOR, family: flare.family };
 }
 
-// Scratch for buildRecord. It runs on every flash start (swapIn), so it must not allocate: the
-// carried clones, the mesh index and the traversal visitor are module-level and reused.
-const _carryOrig = [];
-const _carryClone = [];
-const _carryIndex = new Map();
-let _buildRec = null;
+// A ship gets one private paint per distinct source material. Shared plates
+// on this ship stay batch-compatible, while another ship using the same base
+// can flash independently. Re-index on activation for late fittings and LOD.
+function recordFor(group) {
+  let rec = records.get(group);
+  if (!rec) {
+    rec = { paints: new Map(), active: false, heat: null, appearance: createAppearance(),
+      generation: group.userData?.presentationOccupantGeneration };
+    records.set(group, rec);
+  } else if (rec.generation !== group.userData?.presentationOccupantGeneration) {
+    if (rec.active) swapOut(rec);
+    rec.heat = null;
+    rec.generation = group.userData?.presentationOccupantGeneration;
+  }
+  return rec;
+}
 
+function flashable(node) {
+  return node.isMesh && !node.isInstancedMesh && !node.isSkinnedMesh
+    && !node.userData?.asteroidInstanceAdopted && !node.userData?.blink && !node.userData?.plume
+    && isInstanceFlashable(node.material);
+}
+
+let collecting = null;
 function collectFlashMesh(node) {
-  if (!node.isMesh || node.isInstancedMesh || node.isSkinnedMesh) return;
-  const mat = node.material;
-  if (Array.isArray(mat) || !isInstanceFlashable(mat) || node.userData?.asteroidInstanceAdopted) return;
-  // Parts that already animate their own glow (lamps, plumes, blinkers) keep it.
-  if (node.userData && (node.userData.blink || node.userData.plume)) return;
-  const rec = _buildRec;
-  rec.meshes.push(node);
-  rec.orig.push(mat);
-  const k = _carryIndex.get(node);
-  rec.clones.push(k !== undefined && _carryOrig[k] === mat ? _carryClone[k] : null);
+  if (!flashable(node)) return;
+  const base = node.material;
+  let paint = collecting.get(base);
+  if (!paint) {
+    const clone = cloneMaterialPreservingShaderHooks(base);
+    clone.userData.sfHitFlashClone = true;
+    paint = { clone, parts: [], band: (collecting.size % 4) / 3 };
+    collecting.set(base, paint);
+  }
+  paint.parts.push(node);
 }
 
-function buildRecord(group, rec) {
-  // Re-reading the tree must not throw the warm away: a mesh whose authored material is still the
-  // same one we cloned keeps its clone. Only genuinely new or retargeted meshes allocate.
-  _carryIndex.clear();
-  _carryOrig.length = 0;
-  _carryClone.length = 0;
-  for (let i = 0; i < rec.meshes.length; i += 1) {
-    if (!rec.clones[i]) continue;
-    _carryIndex.set(rec.meshes[i], _carryOrig.length);
-    _carryOrig.push(rec.orig[i]);
-    _carryClone.push(rec.clones[i]);
-  }
-  rec.meshes.length = 0;
-  rec.orig.length = 0;
-  rec.clones.length = 0;
-  _buildRec = rec;
-  try {
-    group.traverse(collectFlashMesh);
-  } finally {
-    // Drop the references so the scratch never keeps a dead hull's meshes alive.
-    _buildRec = null;
-    _carryIndex.clear();
-    _carryOrig.length = 0;
-    _carryClone.length = 0;
-  }
-}
-
-function swapIn(group, rec) {
-  // The tree is re-read on every flash start, not just when it looks broken: a warm can run
-  // before the authored body lands (bind time), and an authored commit, a LOD family swap, a
-  // pooled-hardware seam or a later-attached part can change what is under this group. Reading
-  // it here costs a traversal on the two frames a flash is live and keeps the clones already
-  // warmed, so the flash never silently stops landing and a first hit still allocates nothing.
-  buildRecord(group, rec);
-  for (let i = 0; i < rec.meshes.length; i += 1) {
-    let clone = rec.clones[i];
-    if (!clone) {
-      clone = cloneMaterialPreservingShaderHooks(rec.orig[i]);
-      clone.userData = { ...(rec.orig[i].userData || {}), sfHitFlashClone: true };
-      rec.clones[i] = clone;
+function prepare(group, rec, activate) {
+  const paints = rec.paints;
+  for (const paint of paints.values()) paint.parts.length = 0;
+  collecting = paints;
+  try { group.traverse(collectFlashMesh); } finally { collecting = null; }
+  let count = 0;
+  for (const [base, paint] of paints) {
+    if (!paint.parts.length) {
+      paints.delete(base);
+      paint.clone.dispose();
+      continue;
     }
-    rec.meshes[i].material = clone;
+    count += paint.parts.length;
+    if (activate) for (const part of paint.parts) part.material = paint.clone;
   }
-  rec.active = true;
+  rec.active = activate;
+  return count;
 }
 
 function swapOut(rec) {
-  for (let i = 0; i < rec.meshes.length; i += 1) {
-    const mesh = rec.meshes[i];
-    if (rec.clones[i] && (mesh.material === rec.clones[i] || mesh.material?.userData?.sfHitFlashClone === true)) {
-      mesh.material = rec.orig[i];
+  for (const [base, paint] of rec.paints) {
+    for (const mesh of paint.parts) {
+      if (mesh.material === paint.clone || mesh.material?.userData?.sfHitFlashClone === true) {
+        mesh.material = base;
+      }
     }
   }
   rec.active = false;
 }
 
-function paint(rec, level, rgb = null) {
-  const flash = level * HULL_FLASH_INTENSITY;
-  const [r, g, b] = rgb || INSTANCE_FLASH_COLOR;
-  for (let i = 0; i < rec.clones.length; i += 1) {
-    const clone = rec.clones[i];
-    if (!clone || rec.meshes[i].material !== clone) continue;
-    const base = rec.orig[i];
-    const authoredIntensity = base.emissiveIntensity;
-    // Three uploads color times intensity. Add in that linear space so the authored
-    // intensity scales its own glow and cannot amplify the flash.
-    clone.emissive.setRGB(
-      base.emissive.r * authoredIntensity + r * flash,
-      base.emissive.g * authoredIntensity + g * flash,
-      base.emissive.b * authoredIntensity + b * flash,
-    );
-    clone.emissiveIntensity = 1;
-  }
+// Borrow the live, bounded dying-trail clock. A rupture sheds real debris but
+// leaves a towable wreck. Dissolve the hot coating, never the solid silhouette.
+export function bindHullRupture(group, wreck, trail) {
+  if (!group || !wreck || wreck.id !== trail.wreckId) return;
+  const generation = group.userData.presentationOccupantGeneration;
+  if (generation != null && generation !== wreck.occupantGeneration) return;
+  const rec = recordFor(group);
+  rec.heat = trail;
 }
+
+function paint(rec, level, rgb, now, reducedFlash) {
+  const a = rec.appearance;
+  a.flash = level * HULL_FLASH_INTENSITY;
+  a.r = rgb[0]; a.g = rgb[1]; a.b = rgb[2];
+  const heat = rec.heat;
+  a.glow = heat ? Math.min(1, (now - heat.startedAt) / heat.windowS) * (reducedFlash ? .24 : .54) : 0;
+  a.dissolve = heat ? Math.max(0, (now - heat.ruptureAt) / HULL_COOLING_S) : 0;
+
+  rec.paints.forEach(paintMaterial, a);
+}
+
+function paintMaterial(paint, base) {
+  const { clone, band } = paint, a = this;
+  // Plates cool in staggered bands. Preserve authored trim and surface maps.
+  const molten = a.glow * Math.max(0, Math.min(1, 1 + band - 2 * a.dissolve));
+  if (base.color) clone.color.copy(base.color);
+  const e = base.emissive, intensity = base.emissiveIntensity;
+  clone.emissive.setRGB(
+    e.r * intensity + a.r * a.flash + molten,
+    e.g * intensity + a.g * a.flash + molten * .21,
+    e.b * intensity + a.b * a.flash + molten * .035,
+  );
+  clone.emissiveIntensity = 1;
+}
+
+export const HULL_COOLING_S = 0.35;
 
 /**
  * Per-entity renderer pass. `group` is the entity's mesh group, `now` is sim seconds.
@@ -172,26 +178,25 @@ export function syncHullHitFlash(entityId, group, now, reducedFlash = false, boo
   // The rank-up flare rides the same pass: while it lives, the brighter of the two levels
   // paints in the flare's family colour; otherwise the warm combat colour stands.
   const generation = group.userData?.presentationOccupantGeneration;
-  const rank = rankUpFlareState(entityId, now, reducedFlash, generation);
+  const rank = rankFlares.size ? rankUpFlareState(entityId, now, reducedFlash, generation) : null;
   const level = Math.max(book.level(entityId, now, reducedFlash, generation), rank ? rank.level : 0);
   let rec = records.get(group);
+  if (rec && rec.generation !== generation) rec = recordFor(group);
+  const heat = rec?.heat;
+  if (heat && (heat.wreckId !== entityId
+      || now < heat.startedAt || now >= heat.ruptureAt + HULL_COOLING_S)) rec.heat = null;
   if (group.userData?.asteroidInstanceBody?.userData?.asteroidInstanceAdopted) {
     if (rec?.active) swapOut(rec);
     setRockHitFlash(group, level);
     return level;
   }
-  if (level <= 0) {
-    if (rec && rec.active) swapOut(rec);
+  if (level <= 0 && !rec?.heat) {
+    if (rec?.active) swapOut(rec);
     return 0;
   }
-  if (!rec) {
-    rec = { meshes: [], orig: [], clones: [], active: false };
-    records.set(group, rec);
-  }
-  if (!rec.active) {
-    swapIn(group, rec);
-  }
-  paint(rec, level, rank ? rank.rgb : null);
+  const current = rec || recordFor(group);
+  if (!current.active) prepare(group, current, true);
+  paint(current, level, rank?.rgb || INSTANCE_FLASH_COLOR, now, reducedFlash);
   return level;
 }
 
@@ -201,30 +206,17 @@ export function syncHullHitFlash(entityId, group, now, reducedFlash = false, boo
  * combat hit then costs zero material clones — the clone is already warm on the shelf.
  */
 export function warmHullHitFlash(group) {
-  if (!group) return 0;
-  let rec = records.get(group);
-  if (!rec) {
-    rec = { meshes: [], orig: [], clones: [], active: false };
-    records.set(group, rec);
-  }
-  // Re-read the tree and keep the clones that still match: a later warm (after an authored
-  // commit, a LOD swap, or a part attached by an upgrade) warms the new hierarchy instead of
-  // trusting a stale snapshot. A live flash owns the materials while it is on, so the record is
-  // left alone until it swaps back out.
-  if (!rec.active) buildRecord(group, rec);
-  for (let i = 0; i < rec.meshes.length; i += 1) {
-    if (!rec.clones[i]) {
-      const clone = cloneMaterialPreservingShaderHooks(rec.orig[i]);
-      clone.userData = { ...(rec.orig[i].userData || {}), sfHitFlashClone: true };
-      rec.clones[i] = clone;
-    }
-  }
-  return rec.meshes.length;
+  if (!group || group.userData?.asteroidInstanceBody?.userData?.asteroidInstanceAdopted) return 0;
+  const rec = recordFor(group);
+  if (!rec.active) return prepare(group, rec, false);
+  let count = 0;
+  for (const paint of rec.paints.values()) count += paint.parts.length;
+  return count;
 }
 
 /** Test/inspection hook: how many meshes of a group the flash would touch. */
 export function hullFlashMeshCount(group) {
-  const rec = { meshes: [], orig: [], clones: [] };
-  buildRecord(group, rec);
-  return rec.meshes.length;
+  let count = 0;
+  group.traverse(node => { if (flashable(node)) count++; });
+  return count;
 }
