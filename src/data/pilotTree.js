@@ -28,7 +28,7 @@ import {
   SWARM_RANK_MAX, SWARM_RANK_SHOT_MAX, SWARM_RANK_WIDE_MAX, SWARM_RANK_MIND_MAX, SWARM_RANK_STEPS, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
   SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_SHIELD_ID, SWARM_RANK_PLATING_ID,
   SWARM_RANK_WIDE_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_RAPID_ID,
-  SWARM_CHAIN_REACTOR_ID, SWARM_OVERCLOCK_ID, pilotRankIn,
+  SWARM_CHAIN_REACTOR_ID, SWARM_OVERCLOCK_ID, pilotRankIn, swarmShotRank,
 } from './swarmRanks.js';
 
 function snake(name) {
@@ -242,8 +242,7 @@ export const PILOT_BUILD_PARTNERS = Object.freeze(Object.fromEntries(
   PILOT_BRANCHES.map((branch) => [branch.id, buildPartnersFor(branch.id)]),
 ));
 
-// The fifteen power bends were cut (2026-11-20): none had an effect in the build. The export stays
-// (empty) so the lock machinery below keeps one code path if bends return as real nodes.
+// Each working power bend rules out its siblings in both doors.
 export const PILOT_BEND_GROUPS = Object.freeze([
   Object.freeze({ id: 'bend_pull', power: 'pull', bends: Object.freeze(['conjurer_implode', 'conjurer_vortex']) }),
   Object.freeze({ id: 'bend_shove', power: 'shove', bends: Object.freeze(['conjurer_heavy_shove', 'conjurer_shove_wave']) }),
@@ -253,23 +252,19 @@ export const PILOT_BEND_GROUPS = Object.freeze([
 const NODE_BY_ID = new Map(PILOT_NODES.map((node) => [node.id, node]));
 const EVOLUTION_BY_ID = new Map(PILOT_EVOLUTIONS.map((node) => [node.id, node]));
 const BRANCH_BY_ID = new Map(PILOT_BRANCHES.map((branch) => [branch.id, branch]));
-const BEND_SIBLINGS_BY_ID = new Map(PILOT_BEND_GROUPS.flatMap((group) => group.bends.map((id) => [
-  id,
-  Object.freeze(group.bends.filter((sibling) => sibling !== id)),
-])));
+const BEND_BY_ID = new Map(PILOT_BEND_GROUPS.flatMap(group => group.bends.map(id => {
+  const siblings = Object.freeze(group.bends.filter(other => other !== id));
+  return [id, Object.freeze({ groupId: group.id, power: group.power, siblings })];
+})));
 
-/**
- * W3: the bend group a node belongs to — `{ groupId, power, siblings }` with the sibling ids
- * a pick would lock — or null for ordinary nodes. Pure data read for cards and the tree.
- */
 export function pilotBendGroupFor(nodeId) {
-  const group = PILOT_BEND_GROUPS.find((row) => row.bends.includes(nodeId));
-  if (!group) return null;
-  return Object.freeze({
-    groupId: group.id,
-    power: group.power,
-    siblings: Object.freeze(group.bends.filter((id) => id !== nodeId)),
-  });
+  return BEND_BY_ID.get(nodeId) || null;
+}
+
+/** Same warning for the hand and the permanent tree, next to the action that commits it. */
+export function pilotBendWarning(nodeId) {
+  const bend = pilotBendGroupFor(nodeId);
+  return bend ? 'Locks out ' + bend.siblings.map(id => NODE_BY_ID.get(id).name).join(', ') : '';
 }
 
 /**
@@ -347,7 +342,7 @@ export function untouchedPilotBranches(pilot, door) {
 export function lockedPilotNodeIds(pilot) {
   const taken = new Set(Array.isArray(pilot?.nodes) ? pilot.nodes : []);
   const locked = new Set();
-  for (const [id, siblings] of BEND_SIBLINGS_BY_ID) {
+  for (const [id, { siblings }] of BEND_BY_ID) {
     if (!taken.has(id)) continue;
     for (const sibling of siblings) locked.add(sibling);
   }
@@ -434,12 +429,11 @@ export function pilotNodeStanding(card, pilot, door) {
   // W3: one bend per power. A node locked because its sibling bend was taken says so in
   // plain words and names the taken sibling — the most specific lock reason wins over tier gates.
   const bend = pilotBendGroupFor(card.id);
-  if (bend && lockedPilotNodeIds(pilot).has(card.id)) {
-    const takenId = bend.siblings.find((id) => Array.isArray(pilot?.nodes) && pilot.nodes.includes(id));
-    const takenNode = takenId && NODE_BY_ID.get(takenId);
+  const takenId = bend?.siblings.find(id => pilot?.nodes?.includes(id));
+  if (takenId) {
     return {
       state: 'locked',
-      needs: `One bend per power — you took ${takenNode ? takenNode.name : takenId || 'the other bend'}`,
+      needs: `One bend per power — you took ${NODE_BY_ID.get(takenId).name}`,
     };
   }
   const gate = tierGate(card.tier);
@@ -508,14 +502,11 @@ export function eligiblePilotCards(pilot, door) {
 
 /** The hand and the Scrap quote use the same pool, including caps paid for by live hardware. */
 export function runPilotCardPool(state, run = state?.run) {
-  const player = state?.player;
-  const hulls = player?.ownedShips;
-  const fittings = (hulls?.[player?.activeShipIndex] || hulls?.[0])?.fittings;
-  const twin = fittings?.some(item => (item?.defId ?? item) === 'mod_twin_mount') ? 1 : 0;
+  const shotRank = swarmShotRank(state, run);
   const swarm = run.ruleset === 'swarm';
   return eligiblePilotCards(run.pilot, pilotDoorForRun(run)).filter(card =>
     (swarm ? !card.swarmHidden : !card.swarmOnly)
-    && (card.id !== SWARM_RANK_SHOT_ID || pilotRankIn(run.pilot, card.id) + twin < SWARM_RANK_SHOT_MAX));
+    && (card.id !== SWARM_RANK_SHOT_ID || shotRank < SWARM_RANK_SHOT_MAX));
 }
 
 export function pilotRedrawPool(state, run = state?.run) {

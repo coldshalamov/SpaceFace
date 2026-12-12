@@ -6,7 +6,7 @@
 // lives in core/surfaceContact.js. Chain selection lives in combat/attackChain.js. Status ids
 // name the existing combatDefs catalog; this file does not own status or field behavior.
 
-import { SWARM_RANK_SHOT_MAX } from './swarmRanks.js';
+import { SWARM_RANK_SHOT_MAX, SWARM_SHOT_LANE_WU } from './swarmRanks.js';
 
 export const ATTACK_TRAIT_SCHEMA_VERSION = 1;
 
@@ -111,7 +111,7 @@ export const ATTACK_TRAITS = freezeDeep([
       // laneWu the parallel spacing — 16 WU between neighbouring bolts, centred on the aim
       // line (rank 1: -8/+8, rank 2: -16/0/+16, rank 3: -24/-8/+8/+24). Every bolt
       // flies the aim heading at full damage. The shot runs 20% hotter per rank.
-      { mode: 'set', target: 'emitter.laneWu', perRank: 16 },
+      { mode: 'set', target: 'emitter.laneWu', perRank: SWARM_SHOT_LANE_WU },
       { mode: 'mul', target: 'costs.heatScale', perRank: 1.2 },
       { mode: 'add', target: 'constraints.lineageProcBudget', perRank: 4 },
     ],

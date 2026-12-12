@@ -26,6 +26,8 @@ export const SWARM_RANK_KNOCK_PER_RANK = 0.35;
 
 /** +1 Shot stops at four bolts after spawn and death bursts were spread over several ticks. */
 export const SWARM_RANK_SHOT_MAX = 3;
+export const SWARM_SHOT_LANE_WU = 16;
+export const TWIN_MOUNT_RANK = 2;
 export const SWARM_RANK_SHOT_ID = 'gunner_plus_shot';
 export const SWARM_RANK_BOUNCE_ID = 'gunner_bounce';
 export const SWARM_RANK_PIERCE_ID = 'gunner_pierce';
@@ -182,6 +184,20 @@ export function pilotRankIn(pilot, id) {
 /** Rank of one card in a run's pilot record (0 when the run has none). */
 export function swarmRunRank(run, id) {
   return pilotRankIn(run && run.pilot, id);
+}
+
+/** Ranks already paid for on the active ship. The hand cap and its preview must agree. */
+export function swarmShotRank(state, run = state?.run) {
+  const player = state?.player;
+  const hulls = player?.ownedShips;
+  const fittings = (hulls?.[player?.activeShipIndex] || hulls?.[0])?.fittings;
+  let rank = swarmRunRank(run, SWARM_RANK_SHOT_ID);
+  for (const item of fittings || []) {
+    const id = item?.defId ?? item;
+    if (id === 'mod_twin_mount') rank += TWIN_MOUNT_RANK;
+    if (id === 'mod_twin_mount_mk1') rank++;
+  }
+  return Math.min(rank, SWARM_RANK_SHOT_MAX);
 }
 
 /** The line for rank `rank` (1-based) of a card, or ''. */

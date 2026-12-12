@@ -9,6 +9,7 @@ import {
 import { BLACK_FLAG_MODULES } from './shipjackEquipment.js';
 import { LINE_HEAD_MODULES } from './lineProgression.js';
 import { ADVENTURE_HOUR_ONE_OFFERS } from './pilotAdventure.js';
+import { TWIN_MOUNT_RANK } from './swarmRanks.js';
 // PORT-PRO-FIVE KINETIC CATALYSTS: three mutually exclusive salvage-only utility
 // relics. Records live with the feature so fitting exclusivity stays one writer.
 import { CATALYST_MODULES } from '../features/kineticCatalysts/catalog.js';
@@ -817,7 +818,7 @@ const SHIPPED_MODULES = [
   },
   {
     id: 'mod_twin_mount', name: 'Twin Mount', slotType: 'utility', size: 'S', tier: 2, mass: 3, price: 12000,
-    requiresTech: 'tech_attack_topology', energyDraw: 2, attackTraitRank: 2, adventureOnly: true,
+    requiresTech: 'tech_attack_topology', energyDraw: 2, attackTraitRank: TWIN_MOUNT_RANK, adventureOnly: true,
   },
   {
     id: 'mod_piercing_core', name: 'Piercing Core', slotType: 'utility', size: 'S', tier: 2, mass: 2, price: 14000,

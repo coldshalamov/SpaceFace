@@ -2,6 +2,8 @@
 // Pure string markup (no DOM, no glow filters, no decorative rings): every card shows
 // a crisp 2026 arcade-industrial diagram of the mechanic it grants, tinted with --pc / --pc2.
 
+import { SWARM_SHOT_LANE_WU } from '../data/swarmRanks.js';
+
 const GRID = `<g stroke="currentColor" stroke-opacity=".09" stroke-width="1">`
   + `<line x1="0" y1="22" x2="240" y2="22"/><line x1="0" y1="44" x2="240" y2="44"/><line x1="0" y1="66" x2="240" y2="66"/>`
   + `<line x1="60" y1="0" x2="60" y2="88"/><line x1="120" y1="0" x2="120" y2="88"/><line x1="180" y1="0" x2="180" y2="88"/>`
@@ -20,6 +22,17 @@ const SHIP = (x, y, s = 1, fill = 'var(--pc)', opacity = '1') =>
 
 const ENEMY = (x, y, s = 1, stroke = '#f6f4ee', fill = 'rgb(246 244 238 / .12)') =>
   `<polygon points="${x - 10 * s},${y} ${x + 8 * s},${y - 8 * s} ${x + 4 * s},${y} ${x + 8 * s},${y + 8 * s}" fill="${fill}" stroke="${stroke}" stroke-width="1.5" stroke-linejoin="miter"/>`;
+
+// One plate, one scale. The dim volley is leaving the current muzzle and
+// the lit volley is what a paid rank fires. The Rig shows only what is fitted.
+function parallelShots(count, start, end, color) {
+  let cuts = '';
+  for (let i = 0; i < count; i++) {
+    const y = 44 + (i - (count - 1) / 2) * SWARM_SHOT_LANE_WU;
+    cuts += `<path d="M${start} ${y}H${end - 6}m0 -4 8 4-8 4" stroke="${color}" stroke-width="2.8" fill="none"/>`;
+  }
+  return cuts;
+}
 
 const ART_BY_ID = Object.freeze({
   // ── Evolutions (dual-branch fused schematics: --pc + --pc2) ─────────────────────────────────
@@ -113,11 +126,12 @@ const ART_BY_ID = Object.freeze({
     + `<polygon points="184,30 194,35 186,40" fill="#f6f4ee" fill-opacity=".8"/>`
     + `<polygon points="188,52 198,58 186,60" fill="var(--pc)"/>`
   ),
-  gunner_plus_shot: () => wrap(
-    // Three bolts abreast, side by side, on parallel lines
-    SHIP(32, 44, 1.1, '#f6f4ee')
-    + `<path d="M56 26 L196 26M56 44 L196 44M56 62 L196 62" stroke="var(--pc)" stroke-width="3" stroke-linecap="square"/>`
-    + `<path d="M190 20 L206 26 L190 32 M190 38 L206 44 L190 50 M190 56 L206 62 L190 68" fill="none" stroke="#f6f4ee" stroke-width="1.8"/>`
+  gunner_plus_shot: ({ volley, rank }) => wrap(
+    SHIP(23, 44, 1.1, '#f6f4ee')
+    + (volley ? parallelShots(volley.before, 45, 100, 'rgb(246 244 238 / .66)')
+      + '<path d="M116 36l8 8-8 8" fill="none" stroke="#f6f4ee" stroke-width="2"/>'
+      + parallelShots(volley.after, 142, 217, 'var(--pc)')
+      : parallelShots(1 + (rank?.held ?? 1), 46, 217, 'var(--pc)'))
   ),
   gunner_bounce: () => wrap(
     SHIP(30, 66, 1.0, '#f6f4ee')
@@ -344,7 +358,7 @@ const ART_BY_BRANCH = Object.freeze({
 export function pilotCardArtSvg(face) {
   if (!face) return '';
   const specific = ART_BY_ID[face.id];
-  if (specific) return specific();
+  if (specific) return specific(face);
   const branchId = face.kind === 'evolution' ? 'gunner' : (face.branches?.[0]?.id || 'gunner');
   const fallback = ART_BY_BRANCH[branchId] || ART_BY_BRANCH.gunner;
   return fallback();

@@ -31,6 +31,7 @@ import {
   activePilotRecord,
   getPilotBranch,
   getPilotCard,
+  pilotBendWarning,
   pilotNodeStanding,
 } from '../../data/pilotTree.js';
 import { adventureRespecFee, adventureXpForLevel } from '../../data/pilotAdventure.js';
@@ -216,6 +217,7 @@ export function pilotNodeReading(view, id) {
   const card = node.card;
   const st = view.standing[id] || { state: 'locked', needs: '' };
   const shown = pilotShownState(view, id);
+  const warning = st.state === 'open' ? pilotBendWarning(id) : '';
   const evolution = card.kind === 'evolution';
   const branch = getPilotBranch(evolution ? card.requires[0] : card.branch);
   const kicker = evolution
@@ -230,7 +232,7 @@ export function pilotNodeReading(view, id) {
   return {
     id, name: card.name, text: card.text, effect: card.text, build: evolution ? card.build : null,
     kicker, state: shown, stateLabel: stateLabelOf(view, shown),
-    cost: costOf(view, shown), prerequisite: prerequisiteOf(card, st),
+    cost: warning ? '1 point · ' + warning : costOf(view, shown), warning, prerequisite: prerequisiteOf(card, st),
     doorLine: doorLineOf(view), needs: plainNeeds(st.needs), action,
   };
 }
@@ -557,7 +559,7 @@ export const pilotTreeScreen = {
       <p class="con-sentence">${escapeHtml(r.prerequisite)}.</p>
     `;
     els.actions.innerHTML = r.action.enabled
-      ? `<button class="con-unlock tt-unlock" data-act="take" aria-label="Take ${escapeHtml(r.name)} for one point">${escapeHtml(r.action.label)}</button>`
+      ? `<button class="con-unlock tt-unlock" data-act="take" aria-label="Take ${escapeHtml(r.name)} for one point${r.warning ? '. ' + escapeHtml(r.warning) : ''}">${escapeHtml(r.action.label)}</button>`
       : `<button class="con-why" aria-disabled="true" tabindex="0" aria-label="${escapeHtml(reason)}">${escapeHtml(r.action.label)}</button>`;
     els.actions.dataset.state = skyState;
     els.selected.appendChild(els.actions);

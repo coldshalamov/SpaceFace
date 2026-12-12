@@ -243,40 +243,52 @@ html.sf-reduce-motion .pc__key2:is(:hover, :active), .sf-reduce-motion .pc__key2
   .pc__key2 { min-height:var(--k-touch); padding:0 12px; gap:8px; }
   .pc__status:empty { display:none; }
 }
-/* A phone held sideways gets the same stacked hand as a portrait phone: one card per thumb,
-   each card sized to its own words (power chip, composes line, bend tag and all) and a vertical
-   scroll carries the rest. The old one-row grid forced every card to the tallest card's height
-   inside a fixed 390px frame, so a capstone card's extra chips pushed its Take foot past the
-   card's own overflow:hidden edge — clipped words and a cut-off control on Implode. */
+/* A sideways hand is one row. The heading and the already-held ranks share a
+   rail. Only unusually tall hands scroll, and never at the expense of the footer. */
 @media (orientation: landscape) and (max-height: 520px) {
-  .pc { justify-content:flex-start; gap:8px; padding:8px 14px 0; overflow:hidden; }
-  .pc__head { flex:0 0 auto; gap:2px; }
-  .pc__kicker, .pc__sub { display:none; }
-  .pc__title { font-size:24px; line-height:1.05; }
-  .pc__hand { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
-    grid-template-columns:minmax(0, 1fr); align-content:start;
-    padding:6px 6px 12px; margin:0 auto; box-sizing:border-box; scroll-padding:8px 0 12px; }
-  .pc > .pc__champion-preview, .pc > .sf-held-ranks, .pc > .pc__status, .pc > .pc__bar { flex:none; }
-  .pc__card { flex:0 0 auto; max-width:none; min-width:0; }
-  .pc__status:empty { display:none; }
-  .pc__top { min-height:40px; padding:6px 12px 4px; gap:8px; }
-  .pc__icon { width:28px; height:28px; }
-  .pc__branch { font-size:13px; }
-  .pc__tag { font-size:12px; padding:3px 6px; }
+  .pc.pc--screen[data-k-layout] { display:grid; grid-template-columns:auto minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr) auto auto auto; gap:2px 12px; padding:6px 10px 0; overflow:hidden; }
+  .pc .pc__head { grid-area:1 / 1; padding-left:6px; }
+  .pc__kicker, .pc__sub, .pc__status:empty { display:none; }
+  .pc__title { font-size:22px; line-height:1.1; }
+  .pc > .sf-held-ranks { grid-area:1 / 2; flex-wrap:nowrap; justify-content:safe end; gap:14px;
+    padding-right:6px; overflow-x:auto; scrollbar-width:none; }
+  .pc .sf-held-ranks__item { flex:none; }
+  .pc .pc__hand[data-k-layout] { grid-area:2 / 1 / 3 / -1; align-self:stretch;
+    min-height:0; overflow-y:auto; overscroll-behavior:contain; gap:10px;
+    grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-rows:minmax(max-content,1fr);
+    padding:6px; margin:0 auto; box-sizing:border-box; scroll-padding:6px; }
+  .pc .pc__hand:has(> :nth-child(2):last-child) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .pc .pc__hand:has(> :only-child) { grid-template-columns:minmax(0,1fr); }
+  .pc__card { max-width:none; min-width:0; }
+  .pc__top { min-height:36px; padding:6px 9px 5px; gap:6px; }
+  .pc__icon { width:24px; height:24px; }
+  .pc__tag { font-size:12px; padding:3px 5px; }
+  .pc__pips + .pc__tag { margin-left:0; }
+  .pc__top .pc__pips .pc__pip { width:9px; }
   .pc__where { flex:1 1 0; min-width:0; }
   .pc__branch { overflow:hidden; text-overflow:ellipsis; }
-  .pc__art { height:28px; margin:0 12px; }
-  .pc__tag--bend { margin-top:2px; }
-  .pc__body { padding:6px 12px 8px; gap:4px; }
+  .pc__art { height:clamp(32px,11vh,56px); margin:0 9px; }
+  .pc__tag--bend { margin-top:1px; }
+  .pc__body { padding:7px 10px; gap:4px; }
   .pc__name { font-size:18px; }
-  .pc__text { font-size:14px; line-height:1.3; }
-  .pc__composes { font-size:12.5px; line-height:1.3; }
-  .pc__foot { min-height:var(--k-touch); padding:8px 12px; box-sizing:border-box; }
+  .pc__text { font-size:14px; line-height:1.24; }
+  .pc__composes { font-size:13px; line-height:1.22; }
+  .pc__power { position:absolute; right:7px; bottom:7px; z-index:1; margin:0; gap:4px; padding:3px 4px; pointer-events:none; }
+  .pc__card:has(.pc__power) .pc__arrow { display:none; }
+  .pc__foot { min-height:max(44px,var(--k-touch,44px)); padding:6px 10px; box-sizing:border-box; }
   .pc__take, .pc__arrow { font-size:14px; }
-  .pc__bar { flex:0 0 auto; flex-wrap:nowrap; gap:8px; width:calc(100% + 28px); max-width:none; margin:0 -14px;
-    padding:6px 14px calc(8px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box; background:rgb(5 6 9); }
-  .pc__purse { flex:0 0 auto; order:0; font-size:14px; text-align:left; }
-  .pc__key2 { min-height:var(--k-touch); padding:0 10px; gap:6px; font-size:14px; }
+  .pc > .pc__champion-preview { grid-area:3 / 1 / 4 / -1; justify-self:center; font-size:13px; }
+  .pc__status { grid-area:4 / 1 / 5 / -1; }
+  .pc .pc__bar[data-k-layout] { grid-area:5 / 1 / 6 / -1; justify-self:center; flex-wrap:nowrap; gap:10px; width:100%;
+    padding:3px 0 calc(6px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box; }
+  .pc__purse { flex:none; order:0; font-size:14px; }
+  .pc__key2 { min-height:max(44px,var(--k-touch,44px)); padding:0 10px; gap:6px; font-size:14px; }
+}
+@media (orientation: landscape) and (max-height:520px) and (max-width:749px) {
+  .pc__icon { display:none; }
+  .pc__power-name { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .pc__top .pc__pips .pc__pip { width:6px; }
 }
 :root[data-sf-mobile="1"] .pc__key2 kbd { display:none !important; }
 @media (forced-colors: active) {

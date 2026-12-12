@@ -16,8 +16,12 @@
 //                            end. Picks are only ever dealt at the break (fh2-feel-swarm-curve-05
 //                            deleted the old over-the-fight "Pick at once" overlay and its setting).
 
-import { pilotBendGroupFor, getPilotCard, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord, pilotRedrawPool } from '../data/pilotTree.js';
-import { isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
+import { pilotBendGroupFor, pilotBendWarning, getPilotCard, PILOT_EVOLUTIONS, PILOT_EVOLUTION_BRANCH_POINTS, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord, pilotRedrawPool } from '../data/pilotTree.js';
+import {
+  TELEKINESIS_MIN_AREA_WU2, TELEKINESIS_MAX_BOXES, TELEKINESIS_COLD_GRIP_STRONG_MIND_RANK,
+  telekinesisMaxBoxes, telekinesisLevelFor, telekinesisLevelRow, telekinesisRechargeS, telekinesisDeltaV,
+} from '../data/telekinesis.js';
+import { SWARM_RANK_SHOT_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_MIND_ID, swarmShotRank, isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
 import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
@@ -111,6 +115,52 @@ function swarmLegendaryRowOf(id) {
   return swarmLegendaryById(id) || swarmLegendaryById(id.replace(/^legendary_/, ''));
 }
 
+// A held branch can turn today's offer into a named build. Show the closest
+// reachable pair after this pick. Unlocking a future card never grants its effect.
+const BUILD_PLAY = {
+  evolution_orbital_saw: 'Swing wide. Fire down the Line.',
+  evolution_wrecking_ball: 'Throw one ship through a pack.',
+  evolution_freight_train: 'Tow a wreck through their flank.',
+  evolution_meteor_shower: 'Fire your wall of rock.',
+  evolution_black_hole: 'Cloak. Leave a well behind.',
+};
+function nextBuild(pilot, card) {
+  let best = null;
+  for (const evo of PILOT_EVOLUTIONS) {
+    if (!evo.requires.includes(card.branch) || pilot?.nodes?.includes(evo.id)) continue;
+    const partner = evo.requires.find(id => id !== card.branch);
+    if (!(pilot?.points?.[partner] > 0)) continue;
+    const needs = [];
+    let total = 0;
+    for (const id of evo.requires) {
+      const short = PILOT_EVOLUTION_BRANCH_POINTS - (pilot.points[id] || 0) - Number(id === card.branch);
+      if (short > 0) { total += short; needs.push(BRANCH_BY_ID.get(id).name + ' +' + short); }
+    }
+    if (!best || total < best.total) best = { evo, total, needs };
+  }
+  if (!best) return null;
+  const { evo, needs } = best;
+  const cost = needs.length ? 'still needs ' + needs.join(', ') : 'can appear next';
+  return evo.name + ' · ' + cost + '. ' + BUILD_PLAY[evo.id];
+}
+
+function mindPreview(state, id) {
+  if (id === SWARM_RANK_WIDE_ID) {
+    const before = telekinesisMaxBoxes(state);
+    return before >= TELEKINESIS_MAX_BOXES ? before + ' boxes · full capacity.'
+      : before + ' → ' + (before + 1) + ' boxes per throw. Same strength.';
+  }
+  if (id === 'conjurer_wide_bore') return 'Aim farther. Cover more ground. Same throw strength.';
+  if (id !== SWARM_RANK_MIND_ID) return null;
+  const level = telekinesisLevelFor(state);
+  const next = telekinesisLevelRow(level + 1).level;
+  const side = Math.sqrt(TELEKINESIS_MIN_AREA_WU2);
+  const box = [{ x0: 0, z0: 0, x1: side, z1: side }];
+  const speed = n => Math.round(telekinesisDeltaV(n, box, { type: 'ship', mass: 16 }));
+  const freeze = level === TELEKINESIS_COLD_GRIP_STRONG_MIND_RANK ? ' Freezes on throw.' : '';
+  return 'Tight box, 16-mass drone · ' + speed(level) + ' → ' + speed(next) + ' wu/s. ' + telekinesisRechargeS(next) + ' s recharge.' + freeze;
+}
+
 /** One card's face: everything the screen prints, from the engine's own record. Pure. */
 export function pilotCardFace(state, id) {
   if (id === SWARM_TUMBLER_OFFER.id) {
@@ -166,8 +216,10 @@ export function pilotCardFace(state, id) {
   // held ranks fill, the rank this pick buys is outlined. "Rank 2 of 3" is the card's tag. The
   // max is the card's own cap (Shot stops at its smaller number), never a global 3.
   const ranked = !evolution && !legendary && isSwarmRankCardId(card.id) && card.maxRank > 1;
+  const shot = card.id === SWARM_RANK_SHOT_ID;
+  const held = shot ? swarmShotRank(state) : pilotRankIn(record, card.id);
   const rank = ranked
-    ? { held: Math.min(card.maxRank - 1, pilotRankIn(record, card.id)), max: card.maxRank }
+    ? { held: Math.min(card.maxRank - 1, held), max: card.maxRank }
     : null;
   // The composes line (job 01's partner pairs): the first partner this card pairs with that the
   // player already holds in the record, said in the pair's own plain line. Null when none held.
@@ -178,16 +230,18 @@ export function pilotCardFace(state, id) {
   return {
     id: card.id,
     name: card.name,
-    text: rank ? swarmRankStep(card.id, rank.held + 1) || card.text : card.text,
+    text: mindPreview(state, card.id) || (rank ? swarmRankStep(card.id, rank.held + 1) || card.text : card.text),
     rank,
+    volley: shot ? { before: 1 + held, after: 1 + Math.min(card.maxRank, held + 1) } : null,
     composes,
+    prospect: !composes && !legendary && !evolution && !pilotBendGroupFor(card.id) ? nextBuild(record, card) : null,
     kind: legendary ? 'legendary' : evolution ? 'evolution' : 'node',
     tier: evolution || legendary ? null : card.tier,
     frame: legendary ? 'legendary' : evolution ? 'evolution' : (card.tier === 'capstone' ? 'capstone' : 'standard'),
     // The god-mode moments: +1 Shot always, and any pick that buys a card's last rank.
     final: !!rank && (card.id === 'gunner_plus_shot' || rank.held + 1 === rank.max),
     tag: legendary ? 'Legendary' : evolution ? 'Evolution' : (rank ? `Rank ${rank.held + 1} of ${rank.max}` : (TIER_TAG[card.tier] || '')),
-    bend: !evolution && !legendary && pilotBendGroupFor(card.id) ? true : null,
+    bend: pilotBendWarning(card.id) || null,
     power: legendary ? null : pilotCardPower(state, card),
     color: legendary ? EVOLUTION_LOOK.color : evolution ? (BRANCH_LOOK[card.requires[0]] || look).color : look.color,
     color2: second ? second.color : null,
@@ -405,7 +459,7 @@ export function createFittedPilotCard(doc, state, id, rank) {
   card.setAttribute('aria-label', `${face.name}, rank ${rank} of ${swarmRankCapFor(id)}`);
   const art = make(doc, 'span', 'pc__art');
   art.setAttribute('aria-hidden', 'true');
-  art.innerHTML = pilotCardArtSvg(face);
+  art.innerHTML = pilotCardArtSvg(face.volley ? { ...face, volley: null, rank: { held: rank } } : face);
   const body = make(doc, 'span', 'sx-rig-card__body');
   body.appendChild(make(doc, 'strong', 'pc__name', face.name));
   const pips = buildPips(doc, { held: rank, total: swarmRankCapFor(id), wrapClass: 'pc__pips', pipClass: 'pc__pip' });
@@ -574,7 +628,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     body.append(name, text);
     if (face.composes) {
       body.appendChild(make(doc, 'span', 'pc__composes', `Combines with ${face.composes.name} — ${face.composes.line}`));
-    }
+    } else if (face.prospect) body.appendChild(make(doc, 'span', 'pc__composes', face.prospect));
     if (face.power) {
       const chip = make(doc, 'span', 'pc__power');
       chip.dataset.power = face.power.id;
@@ -585,7 +639,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       chip.append(chipIcon, make(doc, 'span', 'pc__power-name', face.power.name), keys.power);
       body.appendChild(chip);
     }
-    if (face.bend) body.appendChild(make(doc, 'span', 'pc__tag pc__tag--bend', 'Power bend · pick one'));
+    if (face.bend) body.appendChild(make(doc, 'span', 'pc__tag pc__tag--bend', face.bend));
 
     const foot = make(doc, 'span', 'pc__foot');
     const takeEl = make(doc, 'span', 'pc__take', 'Take');
