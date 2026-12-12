@@ -744,6 +744,67 @@ export function ninerBastionForSector(sectorId) {
   return sectorId === NINER_BASTION.sectorId ? NINER_BASTION : null;
 }
 
+// fh2-u-sector-landmarks — four named wreck POIs stop sharing the dead hulk.
+//
+// The four chosen POIs are the ones whose chart names already promise a shape, and each
+// already carries `landmark: true` in its sector table, so systems/world.js gives it the
+// measured dead-hulk skin body today. The assignment below is render-only: the entity
+// keeps its placeId/collisionProxy, so the collider a pilot rams is unchanged; only the
+// drawn body becomes the shape the name promises (partsLibrary builds it procedurally).
+// `local` copies the POI's authored sector-local position so the landmark sits in the
+// same place on every visit; `radius` is the dead-hulk dressing radius they draw at now.
+//   poi_driller      "Abandoned Driller"   — a drill rig: housing, mast and bore cone.
+//   poi_freighter    "Derelict Freighter"  — a long freighter snapped at the cargo spine.
+//   poi_nyx_wreck    "Cut-Runner Wreck"    — a runner sheared clean in two halves.
+//   poi_nereid_wreck "Ice-Hull Wreck"      — a hull locked inside cracked ice plates.
+export const SECTOR_WRECK_LANDMARKS = deepFreeze([
+  {
+    poiId: 'poi_driller', sectorId: 'sector_ceres_belt', name: 'Abandoned Driller',
+    shape: 'driller', placeId: 'sector_landmark_driller',
+    local: { x: -840, z: -1180 }, radius: 42, yawRad: 0.5,
+  },
+  {
+    poiId: 'poi_freighter', sectorId: 'sector_vesta_forge', name: 'Derelict Freighter',
+    shape: 'freighter', placeId: 'sector_landmark_freighter',
+    local: { x: 860, z: -1240 }, radius: 42, yawRad: -0.35,
+  },
+  {
+    poiId: 'poi_nyx_wreck', sectorId: 'sector_nyx_march', name: 'Cut-Runner Wreck',
+    shape: 'cut_runner', placeId: 'sector_landmark_cut_runner',
+    local: { x: 1120, z: 760 }, radius: 42, yawRad: 0.9,
+  },
+  {
+    poiId: 'poi_nereid_wreck', sectorId: 'sector_nereid_shoal', name: 'Ice-Hull Wreck',
+    shape: 'ice_hull', placeId: 'sector_landmark_ice_hull',
+    local: { x: 1280, z: 720 }, radius: 42, yawRad: -0.7,
+  },
+]);
+
+const SECTOR_WRECK_LANDMARK_BY_POI_ID = new Map(
+  SECTOR_WRECK_LANDMARKS.map((landmark) => [landmark.poiId, landmark]),
+);
+
+/**
+ * The authored wreck landmark for a live POI entity (or its data / sector POI record),
+ * or null when the place keeps its shared body. Keyed by poiId and sector together, so a
+ * same-named marker in another sector can never borrow this sector's landmark.
+ */
+export function resolveSectorWreckLandmark(input) {
+  if (!input) return null;
+  if (typeof input === 'string') {
+    return SECTOR_WRECK_LANDMARK_BY_POI_ID.get(input) || null;
+  }
+  const data = input.data && typeof input.data === 'object' ? input.data : input;
+  const poiId = typeof data.poiId === 'string' ? data.poiId
+    : (typeof input.id === 'string' && typeof input.landmarkGlb === 'string' ? input.id : null);
+  if (!poiId) return null;
+  const landmark = SECTOR_WRECK_LANDMARK_BY_POI_ID.get(poiId);
+  if (!landmark) return null;
+  const sectorId = data.sectorId || data.homeSectorId || input.sectorId || null;
+  if (sectorId && sectorId !== landmark.sectorId) return null;
+  return landmark;
+}
+
 export function resolveSectorVisualProfile(sector) {
   if (sector && sector.id && PROFILE_BY_ID.has(sector.id)) return PROFILE_BY_ID.get(sector.id);
   if (sector && sector.id === 'sector_helios_prime') return SECTOR_VISUAL_PROFILES.helios_core;
