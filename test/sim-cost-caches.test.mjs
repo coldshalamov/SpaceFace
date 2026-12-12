@@ -1,8 +1,9 @@
 // Focused cache invalidation tests for the SIM-COST-1 hot-path work (2026-11-30):
 //   - the tactical contact base now persists across ticks for combatants, so it must still see
 //     a weapon swap, a capability recompute, a new tumble status and a new tether attachment;
-//   - fixed `_noMesh` level pieces (the Foundry hall) are retained by the activity classifier, so
-//     a real pin change must still force the full pass;
+//   - fixed `_noMesh` level pieces (the Foundry hall) are held by the incremental activity
+//     owner, so at rest their owner's record is not re-evaluated (stable evalTick) while a
+//     real pin change must still re-evaluate that one record (evalTick advances);
 //   - mesh-less fixed level pieces have no per-entity vital receiver.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -153,28 +154,38 @@ function levelState({ playerVel = 0 } = {}) {
   return { state, wall };
 }
 
-test('a fixed mesh-less level piece keeps its stamp through the retain path', () => {
+function wallOwnerRecord(runtime, wall) {
+  const rec = runtime && runtime.owner && runtime.owner.records
+    ? runtime.owner.records.get(wall) : null;
+  assert.ok(rec && Number.isFinite(rec.evalTick), 'the incremental owner holds a stable record for the wall');
+  return rec;
+}
+
+test('a fixed mesh-less level piece keeps its stamp through the settled retain path', () => {
   const { state, wall } = levelState({ playerVel: 120 });
   const first = ensureActivityClassified(state);
   const stamp = wall.activity;
   assert.ok(stamp, 'the wall was classified');
-  const before = first.setPieceRetains | 0;
-  assert.equal(before >= 0, true);
-  // A moving player takes the flying retain, not the parked whole-frame latch.
+  const rec = wallOwnerRecord(first, wall);
+  const evalTickBefore = rec.evalTick;
+  assert.equal(evalTickBefore, state.tick, 'the seed pass evaluated the wall this tick');
+  // A moving player takes the flying path, not the parked whole-frame latch.
   state.tick++;
   state.simTime += 1 / 60;
   state.entities.get(state.playerId).pos.x += 2;
   state.entities.get(3).pos.x -= 2;
   const second = ensureActivityClassified(state);
-  assert.ok((second.setPieceRetains | 0) > before, 'the wall stamp was retained, not re-derived');
+  assert.equal(wallOwnerRecord(second, wall), rec, 'the same stable owner record is retained');
+  assert.equal(rec.evalTick, evalTickBefore, 'a settled wall is not re-evaluated at rest');
   assert.equal(wall.activity, stamp, 'retain republished the same stamp');
 });
 
-test('a live pin change still forces the full pass for a level piece', () => {
+test('a live pin change still re-evaluates the level piece record', () => {
   const { state, wall } = levelState({ playerVel: 120 });
   const first = ensureActivityClassified(state);
+  const rec = wallOwnerRecord(first, wall);
+  const evalTickBefore = rec.evalTick;
   const observedBefore = wall.activity.lastObservedT;
-  const retainsBefore = first.setPieceRetains | 0;
   // A new current-target pin changes pinFacts and therefore the expected pin bits.
   state.entities.get(state.playerId).data.combat = { targetId: wall.id };
   state.tick++;
@@ -184,7 +195,9 @@ test('a live pin change still forces the full pass for a level piece', () => {
   const second = ensureActivityClassified(state);
   assert.ok(wall.activity.pins.includes('CURRENT_TARGET'), 'the new pin is stamped');
   assert.ok(wall.activity.lastObservedT > observedBefore, 'the full pass replaced the stamp');
-  assert.equal(second.setPieceRetains | 0, retainsBefore, 'a pin change is never retained');
+  assert.equal(wallOwnerRecord(second, wall), rec, 'the pin re-evaluates the same stable record');
+  assert.equal(rec.evalTick, state.tick, 'a pin change advances the record evaluation tick');
+  assert.ok(rec.evalTick > evalTickBefore, 'a pin change is never settled-retained');
 });
 
 test('mesh-less fixed level pieces are not per-entity vital receivers', () => {

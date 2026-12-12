@@ -131,8 +131,9 @@ test('a newly disabled helm still receives its authored entry spin', async () =>
   assert.equal(result.announcements.length, 1,
     'a rock the player roped disables the helm once (an uncaused bump would not, by R11/D19)');
   const entry = result.announcements[0];
-  assert.ok(entry.spin > 0);
-  assert.ok(Math.abs(result.beforeNextSolve.spin - entry.spin * entry.hitSide) < 1e-5);
+  assert.ok(entry.spin > 0 && entry.flipSpin > 0);
+  // The impact side steers the flip. Yaw is the opposite of the measured +Y torque.
+  assert.ok(Math.abs(result.beforeNextSolve.spin + entry.spin * Math.sign(entry.leverArm)) < 1e-5);
 });
 
 test('a deliberate torque impulse still reaches an already loose hull', async () => {
