@@ -34,4 +34,4 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 
 ## Bench gate (2026-12-09)
 
-Blocked on fh2-perf-frame-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.
+Use the existing profile and compare the same encounter. Lower tail input age, pointer and thrust still update together.

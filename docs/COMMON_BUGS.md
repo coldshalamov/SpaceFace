@@ -3,7 +3,7 @@
 > **What this is:** playbooks for the bugs agents keep failing to fix. Each names the exact files,
 > functions and ownership seams — and the *wrong* place agents usually look first. Line numbers are
 > deliberately avoided where possible because this file must survive implementation growth.
-> Companion to `AGENTS.md` §7 (common-bug routing) and `docs/MODULE_MAP.md`.
+> See [task routing](TASK_ROUTER.md) and [current owners](MODULE_MAP.md).
 >
 > Verify every claim against the current working tree before editing; code and live checks outrank
 > this playbook.

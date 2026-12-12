@@ -1,11 +1,23 @@
-# SpaceFace performance plan (standing direction, 2026-12-09)
+# SpaceFace performance plan (production direction, 2026-12-12)
 
-This page is the design behind the `fh2-perf-*` jobs, not a queue or a schedule. The work list is `fh2-jobs.json`; order comes
-only from each job's `dependsOn`. Stage numbers name content; "day" and "hour" marks are rough sizes, not deadlines.
+This page is the design behind the `fh2-perf-*` jobs, not a queue or a schedule. The work list is `fh2-jobs.json` and its dependencies describe the actual build order.
 
 Goal: 60 fps, full world speed (at least 0.99x worst 10 s), no hitches, a sharp picture, on the reference laptop
 (Core Ultra 7 155U, Intel integrated graphics, 1920x1080 60 Hz, default Balanced preset). The job list is
 `plans/first-hour/fh2-jobs.json`; every performance job carries `perfStage` (1..7) matching this page, and stage 5 and 6 jobs also carry `perfSlot` (5a, 5a-prereq, 5b, 6a..6g). No job exceeds 90 minutes.
+
+## First cuts on the reference laptop
+
+Adventure, source Chromium on Intel D3D11 in the shared checkout. After fixing the pre-flight link queue and retired batch handling, Launch to veil lift took 66.17 s then 72.13 s. The latter also spent 8.78 s reaching title and 6.27 s from the Adventure chooser to setup. Both accepted thrust. World time advanced 10.37 s in 20.04 s and 14.02 s in 20.10 s. After overlapping desktop actor requests within the existing decode limit, another launch took 62.83 s and advanced 15.38 s in 20.09 s (0.766×). It passed the route smoke check. All three miss the world-speed target and none establishes a repeatable timing improvement. The owner sees 180–300 s on successful loads. A watchdog timeout and a null indirect texture were separate failures. Do not subtract these local timings from that report to claim a speedup.
+
+For one Adventure check use `node scripts/fleet/game-lock.mjs run -- node scripts/probe-player-build.mjs --route-only --adventure-only --chromium-hardware --label=first-shift`. Read the split times, incident at reveal, thrust and world speed independently. Use the full route when changing both doors.
+
+On 12 December, a scoped 420-step swarm12 profile at 867823eb10b after 120 warm steps took 24.27 ms median and 59.77 ms p95, with 384 steps over a 16.67 ms frame and about 1,804 KiB allocated per step. This was a loaded host and a headless simulation. A render preset cannot repair that tick. The source-browser Swarm route subsequently took 83.6 s from the real setup button to veil lift on Intel D3D11. Keep launch, world speed and presentation cadence separate.
+
+1. Remove unused main-thread imports from simulation startup. The raw module worker failed at 6% on a bare Three import via masslineHud → frameView → representativeCombatActors → residencyManager. A bundled build can conceal that failure. Preserve the actual setup card between the title and launch in the player route.
+2. Tactical AI averaged 9.34 ms in that sample, including 2.21 ms classification and 1.93 ms sensor batching. Share membership and spatial work before enriching the flight records. Keep urgent threats, individual cloak checks and collision response at full fidelity. A zero-member sensor batch still releases stale references.
+3. An eight-death step took 155 ms. Do same-tick accounting once per life. Batch the removal and picture work, retaining event order and spatially separate impacts. A 63 ms arrival needs distinct work on preparation. Neither burst is explained by the average AI cost.
+4. Drop the proposed same-cell relink and unchanged refresh jobs. presentationWorld already rejects both. Never skip lifetime processing just because a particular producer did not set a dirty flag. The current world still has direct death writers.
 
 ## 1. Target architecture (the lead's calls, as corrected by review)
 
@@ -16,7 +28,7 @@ Goal: 60 fps, full world speed (at least 0.99x worst 10 s), no hitches, a sharp 
    and every other system is held by the counter gate (`check:sim-budget`). Hot-loop allocation target: at most
    150 KB per tick at swarm12 and at most 6 GC pauses a minute (today 1.6-2.2 MB per tick). Bursts (wave spawn,
    death payouts, contact fan-out, autosave capture) are time-sliced with cursors.
-2. **One grid: `src/core/csrGrid.js`**, arriving with PR 1365. Fields, bolts, loot magnets and target lookups move
+2. **One grid: `src/core/csrGrid.js`**, already present. Fields, bolts, loot magnets and target lookups move
    onto it; the sweep admission grid and any Rust grid are not built.
 3. **The worker reply is a buffer.** Poses already ride the 8-slot seqlock render table. The remaining half (vitals,
    aux diffs, domain updates, spawn info, acks as a JSON-text object graph) becomes render-table columns plus the
@@ -26,10 +38,7 @@ Goal: 60 fps, full world speed (at least 0.99x worst 10 s), no hitches, a sharp 
    a 2P+8E+2LP part: prepare 1.5, draw submit 4, vfx 1, ui plus feel 3, input and audio 0.5. The render lane
    (prepare plus draw) keeps its own 5.5 ms. Draw count is already about 42 colour draws at round 6, so the
    instance layer is judged on prepareFrame ms and scene object count, not draws. Program switches are counted
-   in the player build for the first time. **Render submission off the main thread (OffscreenCanvas worker) is a
-   stage 1 decision, not a stage 5 afterthought**: the stage 1 proof reading decides it (section 3 gate). The
-   instance chain is the prerequisite either way, because a render worker consumes the same flat instance buffers,
-   so starting the chain early (stage 5a) loses nothing. TARGET.md section 4 and INVARIANTS I1 disagree; the rule here wins.
+   in the player build for the first time. Use the moving batch to separate CPU submission from GPU saturation.
 5. **No hitch sources in play.** The veil compiles the closed program table (`programKeyTable`) behind the loading
    card; no 20 s compile hold; no build, upgrade or compile in flight; autosave writes leave the main thread.
 6. **One clock, INVARIANTS I2.** The display drives it: main writes `targetTick`, the worker steps toward it
@@ -39,7 +48,7 @@ Goal: 60 fps, full world speed (at least 0.99x worst 10 s), no hitches, a sharp 
    buffer. The default world raster flips from 720 to 1080 rows (native on a 1080p panel, 1:1, no CAS) only after the
    gpu bench shows Balanced at most 11 ms at 1080 (section 5); until then 720 plus CAS plus FXAA is the shipped picture.
 
-## 2. Budgets and today's numbers
+## 2. Budgets and dated observations
 
 - **12-11 composite pass merge:** The requested Foundry 1080 GPU run returned `incomplete GPU capture (backpressure, 240/240 frames)`; composite and total p50 were not available. No performance conclusion can be drawn from this run.
 
@@ -52,8 +61,7 @@ Goal: 60 fps, full world speed (at least 0.99x worst 10 s), no hitches, a sharp 
 | Main thread | 11-07 ledger (stale): draw 15.75, prepare 8.19, setProgram 5.72, 152 draws; round 12 task 100 ms (49 before draw, 28 inside, 23 after); UI p95 11-18 ms. No reading after the 12-08 landings | per lane, 10 ms total: prepare 1.5, draw 4, vfx 1, ui+feel 3, input+audio 0.5 |
 | GPU | First Balanced laptop iGPU measurements in the GPU frame bench below. High colour pass 19.8 ms at 1080p. The "2.25x pixels moved 1 ms" slope was taken while CPU-bound at 0.33-0.75 MP | Balanced at 1080 at most 11 ms total |
 
-All projected sim savings are arithmetic from the recorded breakdown, not measurements of finished work. Stage 1
-produces the first current readings and the numbers get written back here.
+Treat all historical numbers as baselines from the named build. New forecasts are not measurements.
 
 **Frame bench baseline (fh2-perf-frame-bench, 2026-12-10, serial re-run after review fix).**
 `node scripts/engine/world-stills.mjs time --resolution=720,1080`: 240 frozen presented frames per still after
@@ -128,193 +136,42 @@ whole presented-frame interval ending at that call. Two runs back to back:
 The counters are exact between runs (DOM writes within 0.7%, layout reads identical); the
 millisecond spread is shared-machine load from other seats (run 2 carries a 38 ms spike), so
 judge the follow-up HUD job (`fh2-perf-fight-hud-bench`, target ui plus feel at most 3 ms p95)
-on the counters and on best-of ms, per section 6 rule 2. The layout reads are almost entirely
+on the counters and the matched batch interval. The layout reads are almost entirely
 `getBoundingClientRect` + `scrollHeight` pairs (about 18 elements per frame, 11,317 + 11,315
 calls over the run including warmup); `clientWidth`/`clientHeight` are rare (21 each). This
 replaces the stale 11-07 ledger figure (UI p95 11-18 ms) for the HUD lane. Raw report:
 `.devshots/ui-bench/time-flight-hud-fight.json` (last run).
 
-## 3. Work stages
+## 3. What to build next
 
-The owner's frame is bound by the main thread (drawPreparedFrame 15.75 ms, prepare 8.19, a 100 ms task in round 12). A
-17.8 ms sim step costs world speed, but it runs in a worker and does not by itself bind the frame rate. So the plan
-runs **two lanes from day 1** and lets the stage 1 reading, not the old order, re-rank them. Stage numbers name
-content; they are not a queue.
+The numbers above are dated observations. A 100 ms task from November does not identify today's bottleneck. Frozen frames measure submission and shading in a prepared scene. They miss a cold driver link, a newly admitted boss, simulation starvation, slow input and storage work. A backpressured GPU capture is unknown. The moving game on the reference machine settles cadence.
 
-- **Sim lane** (stage 2): tail first, then the three owners.
-- **Render lane**: stage 1 benches, then the early instance chain (5a with its prerequisites) beside stage 3 and the
-  stage 4 hitch work; stage 5b follows. The render lane does not wait for stage 2.
-- Jobs that gate on a bench are blocked by `dependsOn` edges on `fh2-perf-frame-bench` (time), `fh2-perf-frame-bench-gpu`
-  and `fh2-perf-main-lane-bench`, so landing them first is enforced, not hoped for. Every stage 3, 4, 5 and 7 render
-  job brief carries a "Bench gate" line saying so.
+### Keep the player in control
 
-**Stage 0, no code, one lead session (30 min):** read Settings > Video on the laptop (preset, frame cap, resolution
-scale; if the cap is 30, 60 is impossible whatever else lands). Take `node scripts/bench-sim-fight.mjs --scene=swarm6
---profile` once into a private file.
+| Failure in play | First structural change | Check that can falsify it |
+|---|---|---|
+| Start, Continue or sector jump stalls | One generation joins real physics commit, admitted roster and first presentation. [Continue](briefs/fh2-launch-continue.md) and [generation recovery](briefs/fh2-launch-abandon.md) | Resolve the old launch last. Only the current world accepts input. Reject one required asset and reach Retry or Back. |
+| Silhouette arrives late or changes under aim | Close the chosen door over its [required variants](briefs/fh2-resident-link.md), including broken parts, material programs and textures. Bind the [first active pose](briefs/fh2-picture-arrival.md) by membership delta. | First visible frame at approach speed, on reversal and after context recovery. No missing geometry or fresh driver link. A hidden live threat is a failure. |
+| A throw pauses under a pile of ships | Reuse the actual projectile columns and contact batches. Keep damage, death, ownership and rewards atomic at the deciding tick. Slice only work with no gameplay deadline. | Same cast, input and ending. Compare ordinary steps and the worst spawn, kill and transfer bursts, including allocations and garbage collection. |
+| The busy hub or a worksite drags | Replace repeated joins in traffic, ecology and worksite queries with indexes scoped to the live update. Keep idle sites in the existing aggregate world model. | Approach Helios with a tow, then continue a populated Ceres job. Same manifests, same ordered settlements and no duplicate encounter. |
+| Smooth sim, slow picture | Retain static roots, use membership and changed spans, and submit each effect family once. Invalidate on membership, camera, rig, light and device changes as applicable. | Compare prepare, draw, uploads and GPU passes for the same moving camera. Motion and newly exposed props must match. |
+| Control lags even when average fps looks good | Preserve action edges through sampling, modal handoff, worker consumption and first presented response. Never replay an old button after a stall. | Release a tow while a wave arrives, in slow time and on the first step after pause. One release, correct bearing, no input debt. |
+| Saving briefly freezes a mature career | Bound capture by section, validate against one commit boundary, encode off the flight thread and atomically publish the verified generation. | Change cargo during capture, interrupt the write, then Continue. No mixed-tick cargo or lost previous save. |
 
-**Stage 1, measure and unblock (hours 0-2, all independent except where noted).** Jobs: `fh2-perf-job-lint`,
-`fh2-perf-bench-rows`, `fh2-perf-frame-bench` (world-stills `time`), then `fh2-perf-frame-bench-gpu` (`gpu`, 720 and
-1080), `fh2-perf-main-lane-bench`, `fh2-engine-render-gpu-frame-split-lanes` (proof record: percentiles, CPU lanes, world
-pace, sim step p99; lands first of the two proof jobs), `fh2-engine-render-gpu-frame-split` (the GPU half),
-`fh2-perf-p99-gate`, plus the landed-or-ready `sim-05`, `sim-09`, `sim-10`.
+For independent work choose a lane below by the failure observed. These stage numbers retain the existing manifest vocabulary. They do not reserve days, impose waits or create another queue.
 
-**Stage 1 gate (hour 2-3, the lead, 20 minutes).** Play one 5-minute swarm session on the laptop at the default
-launch and run `node scripts/engine/read-proof.mjs`; read the frame bench and GPU bench baselines. That single reading
-decides which of three things binds, and the lead re-ranks every stage below by it:
-- **Main thread binds** (prepare plus draw p95 above 12 ms, or frames over 16.7 ms with GPU total under 10 ms): the
-  render lane takes priority for the lead's attention; the render-worker design brief is written the same day and
-  the instance chain stays first on that lane.
-- **Sim binds** (`worldPace` under 0.99 or `simStepP99Ms` above 16 ms): stage 2 takes priority.
-- **GPU binds** (Balanced GPU total above 11 ms at 1080): stage 3 pass cuts and the stage 7 jobs move up; the 1080
-  default waits (see section 5).
-Whichever binds, nothing is cancelled: both lanes keep running; only the order of review and landing changes.
+1. **Reference.** Use the existing frame proof, headless sim and HUD fixtures. The old baseline is adequate to start removing a known whole traversal. Only the lead needs the moving batch. Never select the fastest of a series.
+2. **Simulation.** Migrate whole loops. Use the existing CSR grid, physics body table, stable actor rows and shared neighbourhood results. Do not thin traffic, throttle AI decisions by display time or postpone a hit to make the graph flatter. Keep mean and p99 separate. Check both the god build and an occupied Adventure sector.
+3. **Raster.** The recorded native reading exceeds the 11 ms GPU target. Leave the measured default in place. Use a complete post-merge sample from a normal lead batch, looking at scene and composite together. A fast median with bad tails does not qualify. Preserve explicit settings. Native is a choice, never a compulsory migration.
+4. **Continuity.** Use the one load boundary per door and sector. Prepare the known reachable set in parallel there. Reuse cooked products for retry, refit and replay. Keep the in-memory loading movie smooth. No in-flight decode, compile, unbounded hierarchy clone or late replacement. Discard stale completions. Protect the previous save if restore fails.
+5. **Presentation.** Continue instance conversion by family. One rock benchmark cannot decide the value of the ship or wreck path. Compare the actual disappearing work and representative picture per family. Keep render submission on the current thread until a moving trace shows a remaining submission bottleneck after the data changes. A second worker does not fix GPU saturation.
+6. **Ownership.** Keep one world clock, one committed render table and one set of body identities. Bolt flight and combat columns already exist in ProjectileStore. The remaining order is **11c → 11 sweep → 12 hit receipt → 14 readers and 14c audio/flash → 14b publication → 13 remove plain shells**. 14b can overlap 14c. A missile still owns a body. Never retire a lookup before its last reader migrates.
+7. **GPU.** Preserve source lighting, silhouette, specular stability and telegraphs. Spend on fewer full-screen passes, shared materials, bounded overdraw and dirty ranges before adding an effect. A T4 batch can isolate costs. It cannot make a statement about a laptop's integrated GPU.
 
-**Stage 2, the sim step (days 1-2).** Three owners, no shared files, in parallel. **The tail comes first**, because
-it decides p99 and the hitches the player feels, and the allocation owner decides GC:
-1. Burst slicing and allocation: `sim-45` (spawn and death bursts, the 457 ms one), `engine-render-sim-garbage`,
-   `sim-48`/`48b`, `sim-29`/`29b`, then `sim-49` (after `body-passes`), `sim-60` (allocation at most 150 KB per tick).
-2. AI: `sim-a1-land-pr1365-grid` (csrGrid first), `sim-a1-land-pr1365`, then `sim-15`, `16`, `17`, `18`-`22`, `22b`.
-   Bench `swarm12 --profile`, tacticalAI.* from 4.3 to at most 1.5 ms; 60-ship crowd at most 3 ms.
-3. Physics: `sim-39`, `body-passes-roster`, `body-passes-in-out`, `body-passes` (raw boundary, the 2.3 ms gate),
-   `dead-physics`.
-4. Reply: the render-lane reader moves `presented-reader`, `feed-combat-groups`, `combat-readers-move`,
-   `readers-camera-vfx-move` (they were mistagged stage 6 and `worker-single-publish` needs them), then
-   `render-worker-single-publish`, then `binary-vitals-columns` and `binary-vitals` (cold fields onto the ring).
-   Bench swarm6 lane.reply.* sum from 3.08 to at most 0.5 ms.
-Then: `sim-36` (fields on csrGrid, 1.1 to 0.4; depends only on the grid piece), `sim-33`, `sim-34`/`35`, `perf-classify`,
-`sim-50`, `51`. Stage hit: mean step at swarm6 at most 11 ms after the three owners, about 7-8 ms with the rest, judged on
-headless relative numbers; **the gate is the laptop proof-record p99 (section 2)**, read once per landed batch.
+### Destruction on the reference machine
 
-**Stage 3, sharp picture and the 60 cap (day 1, render lane, beside 5a).** `look-world-texture-sharpness`,
-`engine-boot-save-input-40-first-run-graphics-preset` (integrated GPU gets Balanced at 60, never Low at 30),
-`render-frame-contract-one-cap`, then **`fh2-perf-bloom-size-table` and `fh2-perf-edge-aa` first, and
-`fh2-perf-native-default` last**: the 1080 flip waits on the gpu bench (`frame-bench-gpu`), bloom-size-table and
-edge-aa by `dependsOn`, and its first step is the 720 versus 1080 gpu reading. The flip ships only if the Balanced
-total is at most 11 ms at 1080; otherwise the default stays 720 with the CAS that already landed (section 5).
+A broadside may turn a whole pack into bowling balls. Give the live hull a real planar trajectory and signed angular response. Present the end-over-end turn in 3D at that same instant. The player can still fire at it, catch it and change its course. Give a separating hull at most the useful authored halves its current seam supports. At the existing chunk ceiling retain the playable mass and momentum in fewer physical pieces. Tethers, cargo and mission targets have priority. The fine spray is pooled render work with no collider, input or payout. Never allocate a physics actor per shard. A resting wreck wakes before the first real force. A spinning one stays in motion.
 
-**Stage 4, no hitches and one clock (days 2-3).** In order: `render-in-flight-build-queue-delete` (with its load-step
-prerequisites `archetype-table-cook`, `load-step-hooks`, `archetype-load-step`, `resident-actor-templates`, `boot-stage-ledger`),
-`boot-save-input-09` (no 20 s hold; adventure-opening-load edge removed), `perf-program-table-veil-feed`,
-`perf-program-table-gate` (late-link sites retired), `render-residency-fold`, `render-draw-guards-delete` (only after a played
-session shows lateCompile 0 and popIn 0), `render-main-lane-delete`, `render-fence-delete`, `perf-display-clock-main`,
-`perf-display-clock` (worker side), `perf-save-write-off-main-store`, `perf-save-write-off-main`, then `sim-61` (interval to 120 s
-only after the save write leaves the main thread), `render-zero-presented-hidden`, `scene-leave-disposal`, pool caps,
-context-loss recovery. Hit (played session per door, read-proof): compile-class hitches 0, lateCompile 0, popIn 0,
-autosave main-thread at most 2 ms, six synthetic clock traces pass.
+### Read the result honestly
 
-**Stage 5, main-thread structure.** Split in two so the part the owner feels starts on day 1.
-- **5a, the early instance chain (render lane, starts day 1, beside stage 2).** Prerequisites tagged `5a-prereq`
-  (presented-reader, readers moves, feed-combat-groups, worker-single-publish, main-lane-delete, fence-delete, the
-  archetype load-step jobs), then `facade-copy-delete`, `archetype-id-column`, `instance-table-feed`,
-  `instance-appearance-channels`, and `instance-rocks`. **The rocks gate is the go or no-go for the whole instance
-  chain**: prepare plus draw must fall at least 2 ms at foundry-r12-t700 against the frame-bench baseline. If it does
-  not, stop the chain after rocks, revert what is net-neutral, and re-plan with the lead; do not start 5b.
-- **5b, the rest of the chain (after the rocks gate):** `ships-crowd`, `pickups-bolts`, `debris-wrecks`, `picking`,
-  `micro-motion-offsets`, `ui-adapters`, `flip-delete`, `flip-delete-batchers`, `perf-closed-hull-merge`,
-  `flip-delete-hull-merge`, `perf-prepare-spine-wallets`, `perf-prepare-spine-guard`, `perf-prepare-spine`,
-  `perf-scene-walk-delete`, the dead-code deletions, HUD binds, `gap-hitch-readout`, `boot-save-input-11`, and in
-  parallel on the screens lane `perf-fight-hud-tape` then `perf-fight-hud-bench`.
-Bench: world-stills `time` (prepareFrame p50 at most 1.5 ms, p99 at most 3 ms, scene objects under 150, matrix updates
-at most the closed-list size) and main-lane-bench (publisher, fence, facade cost 0). Gate after 5b: replay the proof
-session and compare with the stage 1 reading; the render-worker decision was already made at the stage 1 gate, and
-stage 5 is sized to 10 ms so that it is rarely needed.
-
-**Stage 6, the tail, every job placed by name** (a job with no slot is not performance work and carries no `perfStage`).
-Each carries a "Bench slot" block naming its fixed bench:
-- **6a AI deletion and Adventure rows:** `sim-23`, `24`, `24b`, `25`, `26`, `26b`, `27`, `28`, `28b`, schedule and cadence `37`, `38`, `42`, `59`. Bench swarm12 profile.
-- **6b bolts:** `sim-11`, `12`, `13`, `14`, `14b`, `14c` (per job, not one unmerged branch; capacity 1024 with an explicit fold-at-cap rule; sweep on csrGrid). Bench swarm12 `--load=god`.
-- **6c sim counters:** `sim-01`, `03`, `04`, `07`, `08`, `34b`. Bench `check:sim-budget` row, committed with `--lower`.
-- **6d lookups:** loot and target `sim-54`, `55a`, `55b`, `56b`. Bench swarm12 profile.
-- **6e boot and load:** `adventure-opening-load`, `boot-save-input-10`. Bench read-proof boot-stage ledger.
-- **6f render readers:** `readers-hud-move`, `frame-garbage`. Bench world-stills `time` heap growth or the HUD tape.
-- **6g conditional, each behind its own gate reading:** `perf-static-solids-query` and `perf-static-solids` (only if the entity-walk counter still shows station walks), `perf-audio-pcm-check` (drops itself under 4 ms), `input-ring-kbm-sampler` (only if inputToPhotonP95Ms is above 50 ms).
-- **Untagged on 2026-12-09, not performance work:** `sim-43`, `sim-44`, `sim-56a`, `title-plate`, `pace-assist` and `pace-assist-look` (owner call, see section 4), `hitstop-time-effects`, `one-hitstop-writer`, `screen-stays-awake`, `fonts-ready-before-title`, `leave-page-guard`, `global-listeners-owned`, `save-worker-one-source`. They still land as ordinary jobs; they just are not counted here. `transport-misc-delete` (5b) keeps its tag with a main-lane-bench row as its number.
-
-**Stage 7, GPU extras, each gated by the frozen GPU bench, revert with two lines if inside noise.**
-`fh2-perf-graph-no-normal-pass` (now 90 minutes; the scene-sample table moved to bloom-size-table), `post-graph-parity`
-(with its table), `post-graph-default` (only if the graph is no slower and no more draws than the bloom route; otherwise
-delete the graph AO path and keep one route), wide-receivers, particle-overdraw (octagon first), ship LOD, far-hull
-flag-in-instance.
-
-## 4. Explicitly NOT done, and why
-
-- **Rust steering, motor, neighbour and grid jobs** (`sim-52`, `53a/b`, `57a/b`, `58a/b`): rebuild.A computes about
-  20k flops at 60 ships, 0.05-0.1 ms in V8; it names Rust only if ai.steer + ai.motor exceeds 0.5 ms at 60 ships. The
-  reading is taken at `sim-22b`; if over, reopen as one job. They also built a second grid beside csrGrid.js.
-- **sim-40 and sim-41 as standalone swaps** (about 0.3 ms): folded into body-passes. **sim-46 and reply-coalesce**:
-  they cached the object graph; replaced by binary vitals. **sim-16b**: duplicate of the PR 1365 landing.
-- **Shadow trio and light-pool-uniform**: shadows are High-only and the laptop never runs High; the light pool is
-  already fixed-count (`dynamicLightPool.js`). **static-matrices-freeze**: replaced by deleting the walk.
-  **frame-budget-one-ledger**: it would govern in-flight work that must not exist; the deletion half moved to
-  residency-fold and the prepare spine. **resolution-setting** and **post-chain-preset-plan**: merged.
-- **sim-44 as a gate**: its re-recording happens in each job's own commit; it runs standalone.
-- **Pace assist (0.88 slow-motion floor)**: conflicts with 0.99x pace; the owner picks. Until then it gates nothing
-  (edges from sim-23/42 removed).
-- **Render worker built before the stage 1 gate**: it relocates cost rather than shrinking it. It is decided at the stage 1 gate from the proof reading (section 3) and sits on top of the instance chain, which is built either way.
-- **TAA and MSAA on integrated GPUs**; **runtime adaptive quality** (owner rule).
-- **More trimming of the old paths** (AI, fields, flight tuning): the owner has paid for that already; structure
-  replaces it.
-
-## 5. The blur fix
-
-History: the 12-02 fixed 720p buffer was stretched by the browser. That is already fixed in HEAD (12-08: a
-display-size buffer honouring devicePixelRatio, CAS from content size to buffer). What is left is two things: the
-default raster is still 720 (a 1.5x linear, 2.25x area reconstruction on 1080p) and integrated GPUs get no
-anti-aliasing at all. Fix: `fh2-perf-edge-aa` (FXAA in the final pass) and `fh2-perf-bloom-size-table` (cut passes, hold the cost of larger buffers)
-land first; then `fh2-perf-native-default` takes the gpu reading at 720 and 1080 as its first step and flips the default
-to 1080 (stamped one-time migration of 720 profiles; 720 remains the Settings fallback) **only if the Balanced total is at most
-11 ms at 1080**. Above 11 ms the default stays 720 with the CAS that landed on 12-08, the blur is treated as a sharpening
-problem (edge AA plus CAS), and the lead decides which passes to cut before 1080 becomes the default. Premise
-correction: "the GPU is not binding" is only an upper bound (the 1 ms slope was measured while CPU-bound); the frozen
-GPU bench decides. Also check first that the cap is not 30 (stage 0).
-
-## 6. Anti-spin rules (binding on every performance job)
-
-1. Every performance job names ONE fixed bench, run once before and once after, and the number it must move:
-   sim jobs `node scripts/bench-sim-fight.mjs --scene=swarm6|swarm12 --profile` (headless, through game-lock);
-   render and picture jobs `node scripts/engine/world-stills.mjs time|gpu`; main-lane jobs
-   `node scripts/engine/main-lane-bench.mjs`; HUD jobs `node scripts/ui-bench.mjs --time=flight-hud-fight`;
-   clock, compile and save jobs a headless trace or fixture test plus one read-proof reading per landed batch.
-2. The job lands when the number moves past noise (counters exact; ms best of 3, advisory), or it is reverted with
-   two lines on why. No capture campaigns, no tuning loops, no investigation jobs.
-3. Structure is replaced, not tuned: the old path is deleted in the same job. Nothing lands behind an off switch.
-4. Every sim job runs `npm run -s check:sim-budget` and commits `--lower` for any row it cut.
-5. A moved golden is noted (hash, which replay) and not chased past 10 minutes; the lead re-records. Ports are
-   judged "plays the same".
-6. One review fix round. Budgets are hard. Edge cases off the ordinary route get a note, not a fix.
-7. A job whose brief names no bench, row and target fails `fh2-status.mjs --lint`.
-
-## 7. Plan repairs already applied to `fh2-jobs.json`
-
-Dropped 21 unlanded jobs (listed in section 4); added 22 `fh2-perf-*` jobs; changed 48 jobs and their briefs. Ordering
-defects fixed: sim-16b duplicate removed; sim-44 removed from every `dependsOn`; sim-39 no longer waits on sim-15;
-sim-36 depends only on the PR 1365 landing (was 60 upstream jobs); sim-49 depends on body-passes (was 14 upstream,
-including four feel jobs); sim-18 no longer waits on the bolt audio job; adventure-opening-load and load-step-hooks
-edges removed from boot-09; draw-guards-delete now waits on the program-table gate. Still open: four `dependsOn` ids
-that name no job (`fh2-look-world-foundry-gate-light-shafts`, `fh2-engine-render-archetype-load-step`,
-`fh2-converge-audio-legacy-beds-delete`, `fh2-converge-legacy-profile-delete`; job-lint will flag them),
-45 of 146 open
-engine briefs list files the JSON omits.
-
-### Review amendments (2026-12-09, adversarial critic round)
-
-- Two lanes from day 1; stage 1 gate re-ranks by which of sim, main thread or GPU binds; rocks is the early go or no-go
-  for the instance chain (section 3). Stage 5 split into 5a (starts day 1) and 5b.
-- Mistagged prerequisites retagged so the stage numbers are true: `presented-reader`, `combat-readers-move`, `readers-camera-vfx-move`,
-  `feed-combat-groups` (6 to 2, `worker-single-publish` needs them), `main-lane-delete`, `resident-actor-templates`,
-  `archetype-load-step`, `load-step-hooks`, `boot-stage-ledger` (6 to 4), `archetype-table-cook` (6 to 4), `sim-02` (6 to 2),
-  `lean-gates-delete-hud` (6 to 5), and `gap-hitch-readout` plus `boot-save-input-11` (4 to 5, they wait on prepare-spine).
-  Dropped the `dependsOn` id `render-frame.program-cache` from `archetype-load-step` (a rebuild.D stage name, not a job; it
-  would deadlock the early chain).
-- native-default waits on frame-bench-gpu, bloom-size-table and edge-aa; ships 1080 only at Balanced at most 11 ms.
-- Twelve jobs over 90 minutes were split or trimmed (11 split, 1 trimmed); 13 jobs added, none over 90 minutes, and
-  every later piece depends on the earlier one, so two pieces never edit a file at once: body-passes (roster, in-out, raw boundary), binary-vitals
-  (columns, ring), prepare-spine (wallets, guard, spine), sim-a1-land-pr1365 (grid, AI core), gpu-frame-split (lanes,
-  GPU), frame-bench (time, gpu), static-solids (query, set), program-table-gate (veil feed, late-link retire),
-  display-clock (main, worker), save-write-off-main (store, write path), fight-hud-bench (tape, fixes), and
-  graph-no-normal-pass trimmed to 90 (its sample-table step duplicated bloom-size-table).
-- Stage 6 jobs placed by slot or untagged; every stage 3, 4, 5 and 7 render job depends on frame-bench (and
-  main-lane-bench for stage 5 and the fence), and GPU jobs on frame-bench-gpu.
-- Rejected in part: the critic asked that the stage 5 chain include prepare-spine in the early start. It depends on
-  flip-delete and the residency and build-queue deletions, so it stays in 5b; the early chain is the four jobs that move
-  prepare plus draw first (facade-copy-delete, table-feed, appearance-channels, rocks) and their prerequisites.
+For a focused job exercise the live producer through own-tree. Use the representative existing bench for the changed owner. A count proves removal of that work only. A matched moving batch under the game lock tests the effect on the player. Keep the same preset, resolution, cast, camera, workload and machine. Report world pace, presented gaps, worst stall and visible result separately. Intentional pauses and authored time effects are separate from accidental slowdown. Losing the first half of a flight to loading, input loss or missing geometry fails the route even with perfect timing afterward. Do not hold a wired correctness fix for synthetic timing or call noise a speedup.

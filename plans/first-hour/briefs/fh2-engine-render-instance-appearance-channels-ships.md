@@ -5,3 +5,5 @@
 - **Depends on:** fh2-engine-render-instance-appearance-channels (rocks half).
 - **Check:** `node --test test/instance-appearance-ships.test.mjs`; one hero-ship still before and after, opened: silhouette and trim colour unchanged.
 - **Budget:** 80 minutes. Tier 3.
+
+**Files:** `src/render/hullHitFlash.js`, `src/render/renderer.js`, `src/render/cameraWitness.js`, `test/instance-appearance-ships.test.mjs` **Lane:** render

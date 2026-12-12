@@ -8,13 +8,14 @@ Built with **Three.js** (true 3D meshes under a tilted top‑down camera), relea
 
 ## Quick start
 
-Requires **Node.js** (used only for a tiny zero‑dependency static server).
+Use **Node.js** and install the project dependencies for the development server.
 
 ```bash
+npm ci
 node server.js
 ```
 
-Then open **http://localhost:8123/** in a normal browser tab. That's it — no install, no build step.
+Then open **http://localhost:8123/** in a normal browser tab.
 
 > Tip: keep the tab focused. Browsers pause the animation loop in fully hidden/background tabs.
 
@@ -103,17 +104,7 @@ design/               current GDD/build plan plus historical design material
 loop decoupled from rendering. Content is data-driven. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for
 the full contract and [`docs/README.md`](docs/README.md) for task-oriented documentation routing.
 
-Current design authority lives in [`design/overhaul/`](design/overhaul/README.md) (started by the
-rulings in [`design/overhaul/00_RULINGS.md`](design/overhaul/00_RULINGS.md)). Big chunks of work for
-powerful agents live on [`build_map.md`](build_map.md), extended and ordered by the current Director's
-cut ([`DIRECTOR-BRIEF.md`](design/program/codex/DIRECTOR-BRIEF.md) →
-[`PRIORITIES.md`](design/program/codex/PRIORITIES.md) → the marked plans); small polish and chores go through the
-INFERENCE workflows in [`design/inference-workflows/README.md`](design/inference-workflows/README.md).
-Status and observed results are in the [owner directions ledger](design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) and the [first-hour plan](design/overhaul/25_FIRST_HOUR_PLAN.md).
-
-> **Agents and contributors:** read [`AGENTS.md`](AGENTS.md) first — it is the front door and names
-> where everything lives. `ARCHITECTURE.md` (repo root) is the technical contract;
-> [`docs/ORIENTATION.md`](docs/ORIENTATION.md) is the repo map.
+Start with [AGENTS.md](AGENTS.md), the [repo map](docs/ORIENTATION.md) and the [fast checks](docs/TASK_ROUTER.md). The [build map](build_map.md) describes the [production plan](plans/first-hour/README.md) for both modes.
 
 ### Dev helpers
 - `node scripts/check-data.mjs` — verify every data module's exports.
@@ -139,12 +130,3 @@ npm run dist           # bundle + package a distributable (Win installer / mac d
 Desktop packaging is a shell concern only. It must not change gameplay, assets, settings defaults, scenarios, renderer features, or UI reachability from the browser route.
 
 ---
-
-## Current status and future work
-
-Implementation status changes quickly and is intentionally not duplicated here. Open work is planned in [24](design/overhaul/24_FINISH_PROGRAM.md) + [25](design/overhaul/25_FIRST_HOUR_PLAN.md) + [26](design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) and
-[`build_map.md`](build_map.md).
-
----
-
-*Built collaboratively by a fleet of AI subagents against a single architectural contract — design fan‑out → architecture synthesis → verified engine spine → parallel subsystem implementation, integration‑tested by driving the live game.*

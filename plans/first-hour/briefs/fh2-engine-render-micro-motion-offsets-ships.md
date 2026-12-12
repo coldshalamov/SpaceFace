@@ -5,3 +5,5 @@
 - **Depends on:** fh2-engine-render-micro-motion-offsets.
 - **Check:** `node --test test/ship-micro-motion.test.mjs`: record composes to the old chain to 1e-6.
 - **Budget:** 80 minutes. Tier 3.
+
+**Files:** `src/render/shipMicroMotion.js`, `src/render/instanceLayer/poseOffsets.js`, `src/render/renderer.js`, `test/ship-micro-motion.test.mjs` **Lane:** render

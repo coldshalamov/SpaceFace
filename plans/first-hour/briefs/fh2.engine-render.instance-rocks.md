@@ -43,4 +43,4 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 
 ## Bench gate (2026-12-09)
 
-Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it. This job is in the early render chain (stage 5a): it runs on the render lane from day 1, beside the sim stage, and the rocks job is the go or no-go for the whole instance chain.
+Use the existing profile and compare the same encounter. Reduce traversal or frame cost while the same visible bodies preserve individual motion, shading and hit response.

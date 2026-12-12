@@ -1,18 +1,6 @@
 # SpaceFace invariants: the rules every rebuild job builds to
 
-Version 2, 2026-12-06. Written by the director (lead). It supersedes v1 (kept beside it as `INVARIANTS.v1.md`).
-v2 folds in two cross-checks:
-- Neon's verdict on every rule, `neon-xcheck.md`: 10 rules must change, 18 should change.
-- SubQ Savant's consistency check against the whole review, `savant-consistency.md`.
-
-v2.1 (same day) folds Neon's cross-check of v2, `neon-xcheck-v2.md` (I2 clock math, I40 sim stays global, the job order and lane splits); the change log row "v2.1" in section 9 lists each ruling.
-
-v2.2 (same day) folds Neon's V3 cross-check, `neon-xcheck-v3.md` (I46-I57, section 6A, the census owners), as verified against the code by the lead's skeptics; the change log rows "v2.2" in section 9 list each ruling and the decisive evidence. Where Neon's text was wrong about the code (team 2 hostility, the I55 via-policy, the I54 recorder source, the I52 eviction claim, the I57 clock fallback), the corrected rule is the one below.
-
-The director and Neon are the only deciders (owner, 2026-12-06); the producer (advisor) checks. Where this file and
-any other document disagree, this file wins. Where this file is silent, the decision memo's recommendation stands.
-Every rule names the check that enforces it, so the rules cannot quietly regrow second paths. Section 9 is the
-change log from v1 with whose objection each change answers.
+Version 2.2, 6 December 2026. These are engineering contracts for the [production plan](../../../plans/first-hour/README.md). See the [root guide](../../../AGENTS.md) for ownership and the owner's current instructions. Section 9 records the changes.
 
 How to read a row:
 - **Rule:** what is true when the job is done.

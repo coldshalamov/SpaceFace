@@ -5,8 +5,11 @@
 //
 //   node plans/first-hour/fh2-status.mjs              # counts by lane and risk, then the open jobs by wave
 //   node plans/first-hour/fh2-status.mjs --open       # open jobs only, one line each (id, lane, seat, risk, wave)
+//   node plans/first-hour/fh2-status.mjs --find=rope  # search open jobs by id, title, owner path or area
+//   node plans/first-hour/fh2-status.mjs --job=carry-fitted # one brief and scoped checks, no game boot
 //   node plans/first-hour/fh2-status.mjs --json       # { landed: [...ids], open: [...ids] }
 //   node plans/first-hour/fh2-status.mjs --tier       # (re)write each job's `risk` tier by the AGENTS.md table
+//   node plans/first-hour/fh2-status.mjs --lint --open # outstanding work, retaining landed dependency ids
 //   node plans/first-hour/fh2-status.mjs --lint       # job-list defects; exits 1 when any finding exists
 //   node plans/first-hour/fh2-status.mjs --lint --jobs=<path>   # lint a fixture jobs file instead (tests use this)
 import { execFileSync } from 'node:child_process';
@@ -201,8 +204,16 @@ function main() {
     process.exit(0);
   }
 
+  // One bounded log read (the clone is partial and huge: never walk all history or use -S).
+  const subjects = argv.has('--lint') && !argv.has('--open') ? '' : execFileSync('git', ['log', '--since=2026-11-25', '--format=%s'], { cwd: REPO, encoding: 'utf8', maxBuffer: 256 << 20 });
+  const landedTags = landedTagsFromSubjects(subjects.split('\n'));
+  const landed = (j) => isLanded(j, landedTags);
+
+  const open = jobs.filter((j) => !landed(j));
   if (argv.has('--lint')) {
-    const findings = lintJobs(jobs, briefReaderFor(jobsPath));
+    // Check dependencies against the entire graph even for the open view.
+    const active = argv.has('--open') ? new Set(open.map(j => j.id)) : null;
+    const findings = lintJobs(jobs, briefReaderFor(jobsPath)).filter(f => !active || active.has(f.job));
     if (argv.has('--json')) {
       console.log(JSON.stringify({ findings }, null, 2));
     } else {
@@ -210,17 +221,49 @@ function main() {
       const byRule = {};
       for (const f of findings) byRule[f.rule] = (byRule[f.rule] || 0) + 1;
       const parts = Object.keys(byRule).sort().map((r) => `${r}: ${byRule[r]}`).join(', ');
-      console.log(`lint: ${jobs.length} jobs, ${findings.length} findings${parts ? ` (${parts})` : ''}`);
+      console.log(`lint: ${active?.size ?? jobs.length} jobs, ${findings.length} findings${parts ? ` (${parts})` : ''}`);
     }
     process.exit(findings.length ? 1 : 0);
   }
 
-  // One bounded log read (the clone is partial and huge: never walk all history or use -S).
-  const subjects = execFileSync('git', ['log', '--since=2026-11-25', '--format=%s'], { cwd: REPO, encoding: 'utf8', maxBuffer: 256 << 20 });
-  const landedTags = landedTagsFromSubjects(subjects.split('\n'));
-  const landed = (j) => isLanded(j, landedTags);
-
-  const open = jobs.filter((j) => !landed(j));
+  const option = key => argvList.find(a => a.startsWith(key + '='))?.slice(key.length + 1).trim();
+  const query = option('--find');
+  const id = option('--job');
+  if (id !== undefined) {
+    const job = jobs.find(j => j.id === id || j.id === 'fh2-' + id);
+    if (!job) {
+      console.error('Unknown job. Search with --find=<words or path>.');
+      process.exitCode = 1;
+      return;
+    }
+    console.log(job.id, landed(job) ? 'landed' : 'open', job.brief);
+    const dependencies = jobs.filter(j => job.dependsOn?.includes(j.id) && !landed(j));
+    if (dependencies.length) console.log('Open dependencies:', dependencies.map(j => j.id).join(', '));
+    const brief = briefReaderFor(jobsPath)(job.brief);
+    if (brief) console.log(brief.trim());
+    else console.log('Brief missing. Check the listed owners:', job.files?.join(', '));
+    const files = (job.files || []).filter(p => /^[\w./-]+$/.test(p) && existsSync(join(REPO, p)));
+    const tests = files.filter(p => /^test\/.*\.test\.[cm]?js$/.test(p));
+    console.log('\nQuick checks from repo root. Keep only paths you own.');
+    if (tests.length) {
+      console.log('node scripts/test-kit/own-tree.mjs --own=' + files.join(',') + ' -- node --test ' + tests.join(' '));
+    } else {
+      console.log('No existing test listed. Find a producer test with git grep -l <export> -- test/');
+    }
+    if (job.lane === 'screens') console.log('Screen stills: node scripts/ui-bench.mjs --shot=<id>');
+    if (job.lane === 'render') console.log('World stills: node scripts/engine/world-stills.mjs --help');
+    return;
+  }
+  if (query !== undefined) {
+    const words = query.toLowerCase().replaceAll('\\', '/').split(/\s+/);
+    const matches = open.filter(j => {
+      const text = [j.id, j.title, j.area, j.lane, ...(j.files || [])].join(' ').toLowerCase();
+      return words.every(w => text.includes(w));
+    }).sort((a, b) => b.playerValue - a.playerValue || a.wave - b.wave);
+    for (const j of matches.slice(0, 12)) console.log(j.id, '·', j.title);
+    console.log(matches.length + ' open matches. Showing up to 12. Use --job=<id> to read one.');
+    return;
+  }
   if (argv.has('--json')) { console.log(JSON.stringify({ landed: jobs.filter(landed).map((j) => j.id), open: open.map((j) => j.id) })); process.exit(0); }
   if (argv.has('--open')) { for (const j of open) console.log([j.id, j.lane, j.seat, `risk${j.risk || tier(j)}`, `w${j.wave}`].join('\t')); process.exit(0); }
 

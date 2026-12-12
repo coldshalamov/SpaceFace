@@ -44,4 +44,4 @@ Tier 3. Simulation, boot, save or input reach: focused node --test through the l
 
 ## Bench gate (2026-12-09)
 
-Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.
+Use the existing profile and compare the same encounter. Reduce traversal or frame cost while the same visible bodies preserve individual motion, shading and hit response.

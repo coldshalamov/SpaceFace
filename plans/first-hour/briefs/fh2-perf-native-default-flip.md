@@ -1,16 +1,19 @@
-# fh2-perf-native-default-flip: The world renders at 1080 rows by default, with a stamped one-time migration of old 720 profiles
+# Apply a measured native default only to eligible new profiles
 
-- **Player gets:** A sharp picture on a 1080p panel from the first launch (title, every fight, Helios).
-- **Design call:** Settings rows were relabelled (0824d50bf01) but the default stayed 720 because the iGPU bench measured 1080 at 13.3 ms p50 (above the 11 ms line). Once the single post pipeline (fh2-engine-render-post-graph-default) has landed and the 1080 Balanced Foundry total is at most 11 ms (rerun `WS_VIEWPORT=1920x1080 WS_RESOLUTION=1080 node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs gpu foundry-r12-t300` once), set DEFAULT_WORLD_RESOLUTION to 1080 in videoSettingsDefaults.js and add resolutionDefaultVersion (stamp pattern of graphicsProfileBootstrap.js:152-155): an unstamped profile migrates once; a later explicit 720 is respected. If the total is still above 11 ms, append the new number to PERFORMANCE-PLAN.md section 2 and report which pass the lead must cut.
-- **Files:** src/core/videoSettingsDefaults.js, src/core/defaultSettings.js, src/core/graphicsProfileBootstrap.js, src/ui/screens/settings.js, test/pq-165-00-presets.test.mjs, test/frame-cap-fixed.test.mjs, plans/first-hour/PERFORMANCE-PLAN.md. **Lane:** render
-- **Budget:** 45 minutes. **Seat:** terra
-- **Depends on:** fh2-engine-render-post-graph-default
-- **Wave:** 2 (performance stage 3)
+`fh2-perf-native-default-flip` · Risk 3 · 45 minutes · Player value 2/5
 
-## Risk tier and checks
+## Build
 
-Tier 2. Focused tests, old-profile migration test through graphicsProfileBootstrap, one Settings still.
+Use one existing lead batch result from the post-merge graph on the reference iGPU. Until a complete Balanced native GPU total is at most 11 ms p50 and the moving batch holds pace and frame delivery, retain 720 + CAS + FXAA. No repeat benchmark assignment. When eligible, change only auto defaults for the measured class. Preserve explicit choices including 720 and ambiguous legacy profiles. Keep the Settings fallback. No blanket rewrite of saves.
 
-## Done when
+**Files:** `src/core/videoSettingsDefaults.js`, `src/core/defaultSettings.js`, `src/core/graphicsProfileBootstrap.js`, `src/ui/screens/settings.js`, `test/pq-165-00-presets.test.mjs`, `test/frame-cap-fixed.test.mjs` **Lane:** render
 
-- Fresh profile starts at 1080; an old unstamped 720 profile migrates once; an explicit later 720 sticks.
+**Depends on:** fh2-engine-render-post-graph-default, fh2-perf-composite-pass-merge
+
+## Done in play
+
+Load fresh eligible and ineligible profiles, then old explicit 720 and 1080 choices. Only the eligible new default moves. An incomplete GPU capture cannot authorize the change.
+
+Feed the ordinary presenter from its real producer in own-tree. Inspect the affected frame in the batch. Moving effects need the short motion check, with reduced motion respected. Include check:sim, affected replays and an old fixture for any save change.
+
+**Bench** · Apply a measured native default only to eligible new profiles · `node --test test/pq-165-00-presets.test.mjs test/frame-cap-fixed.test.mjs`

@@ -1,21 +1,17 @@
-# fh2-feel-swarm-curve-18: Tougher hulls after round 10, and throws keep pace
+# Escalate through formations while the build stays powerful
 
-- **Player gets:** Later rounds field sturdier hulls, and rope and telekinesis throws still crush them because they scale on the same curve.
-- **Feel / skill / environment:** Feel: the late game pushes back. Skill: a god build still needs the room; ranks and throws both scale. Environment: throws stay the strongest answer to a big hull.
-- **Design call:**
-  - Checked finding written in: contact damage comes from the physics kernel receipt.impactDamage (collisionConsequences.js _routeImpactDamage about line 776), an ABSOLUTE number from impact energy, not a share of the target. So it must scale on the same tier function or a throw falls behind the gun.
-  - One function swarmHullTier(round) in swarmMode.js: tier 0 below round 11; tiers at rounds 11, 16, 21, 26 with factor 1.25 per tier (x1.25, x1.56, x1.95, x2.44). Applied at spawn to hull and shield of non-boss combatants (NOT through scaleCombatant: swarmLevel stays 1). _routeImpactDamage multiplies impactDamage on a tiered target by the same factor when the cause is a thrown body or room hit, so a throw keeps its proportion.
-  - 00_RULINGS: the swarmMode.js comment "hit-point inflation, which this mode is forbidden to use" and the 11-20 rule are amended in this change: add a dated ruling "12-08: tiers after round 10, throws scale with them (advisor call 1)" and fix the doc comment.
-- **Build:**
-1. swarmHullTier in swarmMode.js; spawn applies it.
-2. collisionConsequences.js: scale thrown and room impact on tiered targets.
-3. Amend 00_RULINGS.md (keep LF endings) and the swarmMode.js comment.
-4. Test: tier at rounds 10, 11, 16, 26; a thrown body does the same fraction of hull at round 21 as at round 10.
-5. Golden: moves Swarm replays; record only into a private folder through own-tree and tell job 38 (or the lead) which goldens moved.
-- **Files:** src/data/swarmMode.js, src/systems/collisionConsequences.js, design/overhaul/00_RULINGS.md, test/swarm-hull-tiers.test.mjs. **Lane:** sim
-- **Deletes:** The no-scaling comment and rule for hulls.
-- **Done means on:** Round 11. No flag.
-- **Check:** node --test test/swarm-hull-tiers.test.mjs; npm run -s check:sim through own-tree
-- **Budget:** 80 minutes. **Seat:** lane
-- **Depends on:** fh2-feel-swarm-curve-16, fh2-feel-swarm-curve-15
-- **Wave:** 3
+`fh2-feel-swarm-curve-18` · Risk 3 · 80 minutes · Player value 4/5
+
+## Build
+
+Retire the proposed 1.25× hull and shield staircase and its compensating throw multiplier. Keep archetype stats and contact energy honest. Change escort geometry on 11, crossing threats on 16, linked fronts on 21 and opposing supports on 26. Begin each band with an exposed line of lighter enemies beside the new problem. Keep champion and boss identities, finite quotas, and a gun route. Never write an advisor proposal into owner rulings.
+
+**Files:** `src/data/swarmCourseCast.js`, `src/data/swarmCourse.js`, `src/data/swarmThreats.js`, `src/systems/survivalWavePlanner.js`, `test/swarm-late-pressure.test.mjs` **Lane:** sim
+
+**Depends on:** fh2-feel-swarm-curve-16, fh2-feel-swarm-curve-15
+
+## Done in play
+
+Materialize the same ordinary target on both sides of a band. Its mass and damage response agree. The new pressure is visible in the package bearings and which ship exposes a flank.
+
+Exercise the producer through the named test in own-tree. Run check:sim and affected behaviour locks. Use state.rng and fixed ticks. For persisted changes migrate an old save in the same job.

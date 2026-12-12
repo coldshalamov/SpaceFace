@@ -9,7 +9,7 @@
 - **Build:**
 1. Work the weapons.js sites, then the Adventure-only sites, one commit by path per cluster.
 2. Test per site that order and outcome equal the old implementation on a randomised fixture.
-- **Files:** src/systems/weapons.js, test/string-key-sorts-weapons.test.mjs (new); the Adventure-only files named by section 4 of perf.string-key-sorts.md (listed in the report). **Lane:** sim
+- **Files:** src/systems/weapons.js, test/string-key-sorts-weapons.test.mjs (new), src/matter/reactive/step.js, src/systems/reactiveMatter.js, src/combat/impulseKernel.js, src/core/fields/fieldStepAccelerator.js, src/ai/stack.js, src/combat/attachments.js, src/core/constraints/masslineController.js, src/systems/spectrum/live.js, src/systems/spectrum/model.js, src/systems/spectrum/index.js. **Lane:** sim
 - **Deletes:** String-keyed tick-path sorts and quadratic dedupes at those sites.
 - **Done means on:** On. No flag, no default-off switch.
 - **Check:** node --test test/string-key-sorts-weapons.test.mjs; check:sim and lock through own-tree (replay-exact). Replay-exact: every replay and the check:sim golden stay unchanged; a moved hash is a bug in this job.

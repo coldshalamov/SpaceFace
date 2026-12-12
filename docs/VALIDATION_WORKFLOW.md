@@ -2,11 +2,16 @@
 # Feature validation workflow
 
 This is the repository reference for choosing the smallest check that directly answers a claim.
-Root [`AGENTS.md`](../AGENTS.md) owns the verification router; the live board for current work is
-[`design/overhaul/12_PIPELINE.md`](../design/overhaul/12_PIPELINE.md).
-Use this file for the validation tools and their limits; do not turn its examples into a checklist.
+[AGENTS.md](../AGENTS.md) owns the risk checks. Use the [task router](TASK_ROUTER.md) to choose a fast check for the [current plan](../plans/first-hour/README.md). The examples below describe tools and their limits.
+
 For lab implementation work, read
 [`../src/testing/lab/AGENTS.md`](../src/testing/lab/AGENTS.md).
+
+## Choose a short route
+
+For a task, run `node plans/first-hour/fh2-status.mjs --find=rope` and then `node plans/first-hour/fh2-status.mjs --job=carry-fitted`. Run the focused command the brief prints. `--lint --open` checks open work against the full graph. Plain `--lint` also reports historical briefs.
+
+When the question actually needs a native Adventure launch, use `node scripts/fleet/game-lock.mjs run -- node scripts/probe-player-build.mjs --route-only --adventure-only --chromium-hardware --label=first-shift`. This takes the chooser, default setup, flight, thrust and pause in a fresh profile. Read `.devshots/play-route/first-shift/report.json`. The title, setup and launch waits are separate. The report includes the last law incident before the first thrust, when available. The source browser serves the shared working files. A module loader on the Node side cannot isolate HTTP responses. The Swarm counterpart is `--swarm-launch-only`. Leave both door selectors out to check the handoff between modes.
 
 ## The short version
 

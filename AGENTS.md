@@ -43,18 +43,9 @@ lands it.
 
 - Launched by the director: your brief is your whole assignment. Work in the files it names.
 - Not launched by the director: do what the owner asked you, by the rule above.
-- The front door is [`plans/first-hour/`](plans/first-hour/README.md), the only plan.
-  The work list is `fh2-jobs.json` (status from `fh2-status.mjs`), with one build brief per job in `briefs/`. Architecture law is
-  [`INVARIANTS.md`](design/program/engine/INVARIANTS.md) beside
-  [`TARGET.md`](design/program/engine/TARGET.md). What the game is (`01`) and the owner's rulings (`00`)
-  stay in [`design/overhaul/`](design/overhaul/README.md); for freezes, hitches, frame rate, and flight
-  responsiveness, use the [playable-flight spec](design/overhaul/10_ENGINE.md).
-- No other file opens a work queue. `build_map.md`, `design/program/codex/`, the INFERENCE board and
-  `design/overhaul/23`-`26` are older plans: read them for facts about the code, never for orders.
-- History, not instructions: every retired packet, handoff, review, old board and superseded plan
-  lives in **git history** — retrieve it by commit; the working tree keeps none. An old document may
-  name paths that no longer exist or rules that are void; trust the live tree and
-  [`design/overhaul/00_RULINGS.md`](design/overhaul/00_RULINGS.md) over any of it.
+- [First hour](plans/first-hour/README.md) is the production plan for both modes. [Build map](build_map.md) explains the design. The single assignment list is `plans/first-hour/fh2-jobs.json`. [INFERENCE](design/program/INFERENCE_IDEAS.md) supplies small polish ideas. Keep system changes in the production plan.
+- Search with `node plans/first-hour/fh2-status.mjs --find=rope`. Read one task and its local checks with `node plans/first-hour/fh2-status.mjs --job=carry-fitted`. Do not read the entire manifest to find one job. [Task router](docs/TASK_ROUTER.md) lists the existing fast checks.
+- The owner's current request and [rulings](design/overhaul/00_RULINGS.md) determine direction. [The game](design/overhaul/01_THE_GAME.md) describes the vision. [Invariants](design/program/engine/INVARIANTS.md), [target](design/program/engine/TARGET.md) and [playable flight](design/overhaul/10_ENGINE.md) describe engineering constraints. Older plans, campaigns, logs and packets are references only. Retrieve history by commit.
 
 ## Engineering facts that keep the game working
 

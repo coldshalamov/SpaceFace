@@ -1,27 +1,19 @@
-# fh2-engine-render-adventure-opening-load: Adventure opens and Continue resumes behind the same loading step as Swarm
+# Prepare only reachable bodies on New Adventure and Continue
 
-- **Player gets:** New Game and Continue in Adventure show the veil once, then fly with the Hitch, Helios and the first rope target already drawn, not appearing a few seconds into flight.
-- **Feel / skill / environment:** Feel: you are handed a finished place. Skill: none. Environment: the first thing a skilled player does (rope the nearest rock) never meets a rock that is not there yet.
-- **Design call:**
-- Implements the open row `render-frame.adventure-opening-load`: Adventure opening and Continue go onto `load()` (the LoadSession Swarm already uses, `render-frame.swarm-load` landed), and the opening plan and admission queue in the renderer are deleted.
-- Advisor call 4 section 1 order: pop-in first. The opening set is the closed Adventure opening manifest (`contentManifest.js` `levelStackFor`), all four tiers, resident before the veil drops. R27: smooth play over a faster load.
-- The veil waits for the step; no timer fails it open. A load that cannot finish raises the existing "The opening did not finish loading. Try Launch again." Retry pane, never a drawn-late fallback.
-- Scope: this render job takes build steps 3 and 4 plus the opening manifest tiers; it no longer depends on the readiness dead-line delete (moved to wave 4; it must not touch these files before this lands).
-- **Changed approach (lead, 12-08, after block):** The first plan was built on a `load()` entry point and a step list that do not exist. `fh2-engine-render-load-step-hooks` landed one, and commit be3dd2f2ed3 then removed it as an unwired second loading step; `fh2-engine-render-boot-stage-ledger` landed instead. Swarm never had a `load()` either: Swarm and Adventure both open through the one real gate, the seven opening-admission promises in `OPENING_ADMISSION_HANDLES` (`src/core/loadSession.js`) counted by `_openingAdmissionPendingCount` in `renderer.js`. So this job no longer adds a `load()`, no longer deletes the shared opening plan or admission queue (Swarm still runs on them, and deleting them breaks it), and no longer depends on `load-step-hooks`. The root change is to make that one gate wait for the Adventure manifest bodies, because the gate today does not.
-  1. Add an eighth handle, `levelBodies`, to `OPENING_ADMISSION_HANDLES` and `BOOT_STEP_TABLE` (kind `decode`, label "Loading ships") in `src/core/loadSession.js`. It is the promise of `renderer._makeLevelBodiesResident` (`renderer.js` near line 22881) for the opening stack, stored on `getLoadSession(this).promises.levelBodies`. A promise that is absent counts as settled, so Swarm and every other launch keep their current behaviour.
-  2. In `src/render/sectorArchetypeBank.js` the Adventure opening request (New Game: Helios Prime stack; Continue: the save's sector, read through `levelStackFor({ mode: 'adventure', sectorId })`) must be issued before the first-draw gate is evaluated and must ask for all four manifest tiers 0-3, not only the tier the sector load asks for today. The Hitch, Helios and the nearest rope-target rocks are the tier 0 rows; they must be registered in the lean body registry before the veil lifts. Overlapping appends already share one tracker set (`_leanBodyAppend`), so this does not add a second path.
-  3. `_openingAdmissionPendingCount` (`renderer.js` near line 34230) counts `levelBodies` like the other seven. The veil drops only when the count is zero; the existing cap-free wait stands and a failed append raises the existing "The opening did not finish loading. Try Launch again." Retry pane. Do not add a timer that fails the wait open and do not draw a stand-in rock.
-  4. Rewrite the tests that pin "seven handles" (`test/boot-stage-ledger.test.mjs` line 174 area) with the new rule in the message: the veil drops only after the level bodies handle settles, on both Adventure doors. Add one test in `test/content-manifest-tiers.test.mjs` that the Adventure opening request carries tiers 0-3 of `levelStackFor`.
-  5. Look check, run by the builder: `node scripts/engine/world-stills.mjs` Adventure opening still. Open the PNG. The Hitch, the Helios station and at least one rock within rope reach must all be drawn in that first still, with no missing body or bare fallback rock. Do not boot the game.
-- **Build:** see the Changed approach above; the old steps 1-4 (a `load()` step list, routing through it, deleting the shared admission queue) are void.
-- **Files:** src/core/loadSession.js, src/render/renderer.js, src/render/sectorArchetypeBank.js, src/render/contentManifest.js, test/boot-stage-ledger.test.mjs, test/content-manifest-tiers.test.mjs. **Lane:** render
-- **Deletes:** nothing shared; the Swarm-shared opening plan and queue stay.
-- **Done means on:** Both Adventure doors (New Game, Continue) take it; there is no other route.
-- **Check:** `node --test test/boot-stage-ledger.test.mjs test/content-manifest-tiers.test.mjs test/content-manifest-closed.test.mjs test/opening-loading-admission.test.mjs`; `node scripts/engine/world-stills.mjs` Adventure opening still.
-- **Budget:** 75 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-instance-flip-delete. The lead decided this at 12-08 18:50: until that job turns the lean body path on, `_makeLevelBodiesResident` skips on the default launch, so a levelBodies handle would wait on nothing. Load-step-hooks was reverted, and boot-stage-ledger already landed.
-- **Wave:** 1
+`fh2-engine-render-adventure-opening-load` · Risk 3 · 75 minutes
 
-## Bench slot (2026-12-09)
+On Helios the pilot needs a finished ship, the marked loose rock, the working dock and approaching traffic. A saved tug towing a custom hull in Ceres needs a different set. The four manifest tiers describe the whole destination. Blocking flight on all four would add the cost of remote scenery to both doors.
 
-Performance slot 6e in PERFORMANCE-PLAN.md. Bench: `node scripts/engine/read-proof.mjs boot-stage ledger on the default launch; the number is the stage this job names (load stage ms, late compile count).` Run once before and once after; the job lands when that number moves past noise (counters exact) or it is reverted with two lines on why.
+## Build
+
+Feed the active sector bank from the selected destination and the first reachable set from fh2-departure-partition. Join the existing load session and release only after the required roots have geometry, maps, target programs, sockets and collision-consistent poses. Bind the receipt to save, sector, renderer context and live actor generation. A replaced context retries once. A missing required package names the asset and exposes Retry and Back. A canceled decode cannot publish into a new launch. Use the current renderer, including when a body has no instance representation.
+
+Make each later tier ready before the camera or a fast throw can reach it. Retire the unconditional destination sweep. Preserve shared Swarm preparation. Reuse readiness when the context and binding survive Continue.
+
+**Files:** `src/core/loadSession.js`, `src/render/renderer.js`, `src/render/sectorArchetypeBank.js`, `src/render/contentManifest.js`, `test/boot-stage-ledger.test.mjs`, `test/content-manifest-tiers.test.mjs`, `test/content-manifest-closed.test.mjs`, `test/opening-loading-admission.test.mjs` **Lane:** render
+
+## Done in play
+
+The first controllable picture contains the live player, berth, tow target and every immediate obstacle. Fly past the berth under thrust and reverse. No invisible impact or shape replacement. Check delayed and failed decodes, save-specific occupants, title return and a subsequent Swarm launch. Compare launch time and the first ten seconds of flight together.
+
+Run `node --test test/boot-stage-ledger.test.mjs test/content-manifest-tiers.test.mjs test/content-manifest-closed.test.mjs test/opening-loading-admission.test.mjs`.
