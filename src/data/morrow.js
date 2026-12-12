@@ -16,6 +16,7 @@ export const MORROW_LINES = Object.freeze({
   discovered: 'MORROW / R-07 — an old rescue machine. Your scanner can hail it.',
   hello: 'MORROW: You are not debris. Good. Scan me again for a push; fly a wide arc around my light.',
   welcome: 'MORROW: Same little engine. Different scratches. Welcome back.',
+  passengers: 'MORROW: Same engine. More passengers.',
   armed: 'MORROW: Wide arc. Keep moving. I will give the motion back. Scan again to cancel.',
   windup: 'MORROW: There. Hold that curve. Leaving the light cancels the push.',
   launched: 'MORROW: Go on. There is more sky.',
@@ -41,6 +42,9 @@ export function normalizeMorrowMemory(raw, now = 0) {
   const m = freshMorrowMemory();
   if (!raw || typeof raw !== 'object' || raw.version !== 1) return m;
   for (const key of ['met', 'destroyed', 'danced', 'quietHeard']) m[key] = raw[key] === true;
+  // Earlier v1 memories have never heard the line. Keep them byte-for-byte
+  // unchanged until the first actual return with the furnace receipt.
+  if (raw.heardPassengers === true) m.heardPassengers = true;
   for (const key of ['visits', 'launches']) m[key] = Math.min(1000000, Math.max(0,
     Number.isFinite(raw[key]) ? Math.floor(raw[key]) : 0));
   for (const [key, limit] of [['cooldownUntil', MORROW.cooldownSeconds], ['shyUntil', MORROW.shySeconds]]) {

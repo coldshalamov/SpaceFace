@@ -1,5 +1,6 @@
 import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import { FURNACE_INTAKE } from '../data/furnace.js';
+import { furnaceCableLabel } from '../story/campaign47a/campaignReceipts.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
 import { insertDressingRow, dropDressingRow, getDressingRow, markDressingRowPoseDirty } from '../world/dressingTable.js';
 // A subroutine of the existing mission owner, not another registered cargo/world owner.
@@ -266,6 +267,6 @@ export function prepareFurnaceSettlement(owner, m, method = 'mites_then_furnace'
   if (!p.furnaceSettlementAnnounced) {
     p.furnaceSettlementAnnounced = true;
     owner.bus.emit('toast', { kind: lost ? 'warn' : 'success', ttl: 7,
-      text: `Refinery site cleared. CR-FEED received ${received}/3 pods; ${lost} destroyed. Disposal payment: ${m.reward_cr} cr.` });
+      text: `CR-FEED received ${received}/3 pods. ${lost} destroyed. ${m.reward_cr} cr. Kept: ${furnaceCableLabel(lost)}. Still warm.` });
   }
 }

@@ -7,7 +7,7 @@
 // Missions does not pass it yet; the bar and the ending already receive full state.
 
 import { BRANCH_IDS } from './campaignData.js';
-import { normalizeFurnaceSettlement } from './campaignReceipts.js';
+import { furnaceCableSliver, normalizeFurnaceSettlement } from './campaignReceipts.js';
 import { pushChoiceLog } from './campaignSchema.js';
 import { journeyActForBeat, journeyActStoryClosed } from '../../data/journeyActs.js';
 
@@ -512,6 +512,8 @@ export function spineRoadFrom(state) {
   const parts = citeParts({
     door, refused, solved, misses, morrow, climax: noticed && noticed.cite,
   });
+  const keepsake = furnaceCableSliver(state);
+  if (keepsake) parts.push(keepsake);
   // A branch that exists only on the live cursor still belongs in the manuscript.
   if (!parts.length) return null;
   return {

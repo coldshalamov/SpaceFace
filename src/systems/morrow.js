@@ -2,6 +2,7 @@
 // No renderer, inventory, economy, HP healing, timers, or ambient random stream. Motion crosses
 // the same additive command membrane used by Massline. The player keeps their own controls.
 import { MORROW, MORROW_LINES, freshMorrowMemory, normalizeMorrowMemory } from '../data/morrow.js';
+import { furnaceCableSliver } from '../story/campaign47a/campaignReceipts.js';
 import { isAnonymousMorrowTwin } from '../world/farActorTable.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
@@ -311,7 +312,13 @@ export function createMorrow() {
       }
       if (r < MORROW.nearRadius && !this._inside) {
         this._inside = true; m.visits += 1;
-        if (m.met && m.visits > 1) { this._say('welcome'); this._song(); }
+        if (m.met && m.visits > 1) {
+          if (!m.heardPassengers && furnaceCableSliver(this.state)) {
+            this._say('passengers', true);
+            m.heardPassengers = true;
+          } else this._say('welcome');
+          this._song();
+        }
       } else if (r > MORROW.discoverRadius + 50) { this._inside = false; }
       if (m.shyUntil > now) this._phase = 'shy';
       else if (this._phase === 'shy') this._cancel(false);

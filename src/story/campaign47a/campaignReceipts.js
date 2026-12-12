@@ -64,6 +64,20 @@ export function normalizeFurnaceSettlement(raw) {
   };
 }
 
+/** The keepsake is the receipt itself. It cannot occupy a slot, be sold,
+ *  be jettisoned or disappear when the refinery is unloaded. */
+export function furnaceCableSliver(state) {
+  const solved = state?.story?.campaign47a?.flags?.spine?.solved?.['1'];
+  if (!solved || solved.stepId !== 'infested') return null;
+  const settlement = normalizeFurnaceSettlement({ ...solved, beatIndex: 1 });
+  if (!settlement) return null;
+  return furnaceCableLabel(settlement.furnaceLosses);
+}
+
+export function furnaceCableLabel(losses) {
+  return losses ? 'Cable sliver · CR-FEED strainer' : 'Cable sliver · hauler coupling';
+}
+
 /**
  * Extract only the already-settled result from the authored B1 mission owner.
  * The physical lot ledger and proportional reward must still agree; completion alone
