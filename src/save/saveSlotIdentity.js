@@ -67,6 +67,50 @@ export function selectLatestOccupiedSlot(slots, isSlotId = isSaveSlotId) {
   return bestKey;
 }
 
+/**
+ * The small slot-header summary a card can show without reading the save body:
+ * the round the run resumes at, the active ship build, the purse, and the
+ * minutes flown. Built at envelope assembly from the captured data (and the
+ * live run state, for the round); every field is null/empty when the run has
+ * none, so an old envelope without a summary derives the same card from its
+ * data instead of throwing.
+ */
+export function buildSlotSummary({ data = null, state = null, playtimeS = null } = {}) {
+  const player = (data && data.player && typeof data.player === 'object' && !Array.isArray(data.player))
+    ? data.player
+    : (state && state.player && typeof state.player === 'object' ? state.player : {});
+  const owned = Array.isArray(player.ownedShips) ? player.ownedShips : [];
+  const activeIndex = Number.isInteger(player.activeShipIndex) ? player.activeShipIndex : 0;
+  const activeShip = owned[activeIndex] || owned[0] || {};
+  const build = typeof activeShip.defId === 'string' ? activeShip.defId : '';
+  const wave = state && state.run && Number.isInteger(state.run.wave) && state.run.wave >= 0
+    ? state.run.wave
+    : (data && data.run && Number.isInteger(data.run.wave) && data.run.wave >= 0 ? data.run.wave : null);
+  const secs = Number.isFinite(playtimeS)
+    ? playtimeS
+    : (data && data.meta && Number.isFinite(data.meta.playtimeS)
+      ? data.meta.playtimeS
+      : (state && state.meta && Number.isFinite(state.meta.playtimeS) ? state.meta.playtimeS : null));
+  return {
+    round: wave != null ? wave + 1 : null,
+    build,
+    credits: Number.isFinite(player.credits) ? Math.round(player.credits) : null,
+    minutes: secs != null && secs >= 0 ? Math.floor(secs / 60) : null,
+  };
+}
+
+/** A stored header summary, field-checked; anything unusable falls back to the derived one. */
+export function normalizeSlotSummary(raw, derived) {
+  const base = derived && typeof derived === 'object' ? derived : buildSlotSummary();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+  return {
+    round: Number.isInteger(raw.round) && raw.round >= 1 ? raw.round : base.round,
+    build: typeof raw.build === 'string' && raw.build ? raw.build.slice(0, 80) : base.build,
+    credits: Number.isFinite(raw.credits) ? Math.round(raw.credits) : base.credits,
+    minutes: Number.isFinite(raw.minutes) && raw.minutes >= 0 ? Math.floor(raw.minutes) : base.minutes,
+  };
+}
+
 export function compareOccupiedSlotNewestFirst(a, b) {
   const left = {
     slot: String((a && a.slot) || ''),

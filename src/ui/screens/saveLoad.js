@@ -372,10 +372,22 @@ export function slotSummaryLines(meta) {
     meta && meta.sectorName,
     shipLabel(meta && meta.shipName),
   ].filter(Boolean).join(' - ') || 'Saved game';
+  // The header summary first (round / minutes / credits it stamped at write
+  // time), then the card's own fields — an old slot with no summary falls back
+  // to exactly the line it always read.
+  const head = (meta && meta.summary && typeof meta.summary === 'object') ? meta.summary : null;
+  const round = head && Number.isInteger(head.round) ? head.round
+    : (meta && Number.isInteger(meta.round) ? meta.round : null);
+  const minutes = head && Number.isFinite(head.minutes) ? head.minutes
+    : (meta && Number.isFinite(meta.minutes) ? meta.minutes : null);
+  const credits = head && Number.isFinite(head.credits) ? head.credits : (meta && meta.credits);
+  const played = fmtPlaytime(meta && meta.playtimeS)
+    || (minutes != null ? minutes + 'm played' : '');
   const detail = [
+    round != null ? 'Round ' + round : '',
     slotObjectiveSummary(meta),
-    fmtPlaytime(meta && meta.playtimeS),
-    fmtCredits(meta && meta.credits),
+    played,
+    fmtCredits(credits),
     fmtSavedAt(meta),
   ].filter(Boolean).join(' - ') || 'Saved';
   return { context, detail };
@@ -489,7 +501,10 @@ export function slotRowSubLine(meta, noteText) {
   if (!isOccupied(meta)) return 'Empty slot';
   if (meta.reason === 'newer_version') return 'This save is from a newer version of SpaceFace';
   const played = fmtPlaytime(meta && meta.playtimeS).replace(/ /g, '\u00A0');
-  return [slotModeLabel(meta), meta && meta.shipName && shipLabel(meta.shipName),
+  const headRound = meta && meta.summary && Number.isInteger(meta.summary.round) ? meta.summary.round
+    : (meta && Number.isInteger(meta.round) ? meta.round : null);
+  return [slotModeLabel(meta), headRound != null ? 'Round ' + headRound : '',
+    meta && meta.shipName && shipLabel(meta.shipName),
     meta && meta.sectorName, played, noteText]
     .filter(Boolean).join(' · ') || 'Saved game';
 }
@@ -1616,10 +1631,13 @@ export const saveLoadScreen = {
     // The run's facts as readings. An empty slot mid-run reads the live run (what Save here files);
     // an empty slot at the title keeps the same lines, blank, so the page is designed, not missing.
     const liveState = ctx && ctx.state;
+    const headRound = meta && meta.summary && Number.isInteger(meta.summary.round) ? meta.summary.round
+      : (meta && Number.isInteger(meta.round) ? meta.round : null);
     const factRows = occupied
       ? [
         ['Credits', fmtCredits(meta.credits) || '—', 'figure'],
         ['Sector', meta.sectorName || '—'],
+        ...(headRound != null ? [['Round', 'Round ' + headRound]] : []),
         ['Played', fmtPlaytime(meta.playtimeS).replace(/ played$/, '') || '—'],
         ['Saved', fmtSavedStamp(meta.savedAt || meta.lastSavedAt) || '—'],
       ]

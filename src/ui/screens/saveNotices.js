@@ -65,6 +65,20 @@ export function backupKeptLine(payload, now = Date.now()) {
   };
 }
 
+/**
+ * The load-failure plate line: the latest copy could not be used, in the slot's
+ * own words. The plate around it carries Restore backup / Export broken file;
+ * this line only says what happened.
+ */
+export function loadFailureLine(payload) {
+  if (!payload || payload.slot == null || !payload.reason) return null;
+  return {
+    slot: String(payload.slot),
+    kind: 'load_failed',
+    text: 'Could not load ' + slotWord(payload.slot) + ': ' + reasonWord(payload.reason) + '.',
+  };
+}
+
 /** Both copies failed. Say the two reasons. Do not invent a third. */
 export function recoveryFailedLine(payload) {
   if (!payload || payload.slot == null || !payload.recoveryReason) return null;

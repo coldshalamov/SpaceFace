@@ -16,9 +16,11 @@ import {
 import { cinderglassJobFlagsForSave } from '../features/cinderglassJob/physical.js';
 import { normalizeSurveyMemory } from '../data/surveyCartography.js';
 import {
+  buildSlotSummary,
   compareOccupiedSlotNewestFirst,
   isUnsafePlainKey,
   isSaveSlotId as isSaveSlotIdPure,
+  normalizeSlotSummary,
   selectLatestOccupiedSlot as selectLatestOccupiedSlotPure,
   slotMetaBeats,
   slotMetaScore,
@@ -1697,6 +1699,7 @@ export const save = {
       savedAt: new Date().toISOString(),
       playtimeS: Math.floor(state.meta.playtimeS || 0),
       slot: slot || state.save.currentSlot || 'quick',
+      summary: buildSlotSummary({ data, state, playtimeS: state.meta.playtimeS }),
       checksum: fnv1a(json),
       data,
     };
@@ -2500,6 +2503,7 @@ export const save = {
         savedAt: new Date().toISOString(),
         playtimeS: Math.floor(state.meta.playtimeS || 0),
         slot,
+        summary: buildSlotSummary({ data, state, playtimeS: state.meta.playtimeS }),
       };
       try {
         const prior = this._readIndex()[slot] || {};
@@ -4854,6 +4858,12 @@ export const save = {
     worker.__spacefaceSaveSupersede = () => fail('superseded', false);
     encoder.timeout = setTimeout(() => fail('save_worker_timeout'), SAVE_WORKER_TIMEOUT_MS);
     const started = workNowMs();
+    // The header summary rides the descriptor (the autosave descriptor predates the
+    // captured data); stamp it now that the capture is complete, before the worker
+    // encodes the blob from this descriptor.
+    capture.descriptor.summary = buildSlotSummary({
+      data: capture.data, state: this.state, playtimeS: capture.descriptor.playtimeS,
+    });
     try { worker.postMessage({ id: encoder.id, type: 'encode_begin', payload: { descriptor: capture.descriptor } }); }
     catch (error) { fail(); return true; }
     const beginDispatchMs = workNowMs() - started;
@@ -5182,6 +5192,9 @@ export const save = {
     if (!this._autosaveJobCurrent(job)) return false;
     const started = workNowMs();
     let encoded;
+    capture.descriptor.summary = buildSlotSummary({
+      data: capture.data, state: this.state, playtimeS: capture.descriptor.playtimeS,
+    });
     try { encoded = encodeSavePayload({ descriptor: capture.descriptor, data: capture.data }); }
     catch (error) { return this._failAutosave(job, 'stringify_failed', capture, workNowMs() - started); }
     // FB-093 — the same write bound the worker lane enforces: an over-limit envelope fails
@@ -10942,10 +10955,17 @@ function liveSlotSummary(slot, envelope, state) {
   const navSummary = navObjectiveSummary(state && state.nav);
   const missionSummary = missionObjectiveSummary(state && state.missions, state && state.ui && state.ui.trackedMissionId);
   const storySummary = storyObjectiveSummary(state && state.story);
+  const summary = normalizeSlotSummary(
+    envelope && envelope.summary,
+    buildSlotSummary({ state, playtimeS: envelope && envelope.playtimeS }));
   return {
     slot,
     savedAt: envelope && envelope.savedAt,
     playtimeS: envelope && envelope.playtimeS,
+    summary,
+    round: summary.round,
+    build: summary.build,
+    minutes: summary.minutes,
     credits: state && state.player ? state.player.credits : undefined,
     sectorName: (sector && sector.name) || sectorId || '',
     shipName: shipDef || '',
@@ -11011,10 +11031,17 @@ export function slotCardFromEnvelopeData(slot, env, sectorNameOf = null) {
   const missionSummary = missionObjectiveSummary(missions, null);
   const storySummary = storyObjectiveSummary(story);
   const playtimeS = Number.isFinite(env.playtimeS) ? env.playtimeS : meta.playtimeS;
+  // The header summary wins when the writer stamped one; an older envelope derives
+  // the same card from its data, so no slot ever lists blank for want of the stamp.
+  const summary = normalizeSlotSummary(env.summary, buildSlotSummary({ data, playtimeS }));
   return {
     slot,
     savedAt: env.savedAt || meta.lastSavedAt || meta.savedAt || '',
     playtimeS: Number.isFinite(playtimeS) ? playtimeS : 0,
+    summary,
+    round: summary.round,
+    build: summary.build,
+    minutes: summary.minutes,
     credits: Number.isFinite(player.credits) ? player.credits : undefined,
     sectorName: named || (sector && (sector.name || sector.id)) || sectorId || '',
     shipName: activeShip.defId || '',
