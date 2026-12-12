@@ -216,15 +216,18 @@ export const SWARM_COURSE_CAST = Object.freeze([
     question: 'Tab the staged Dart, rope it before its fuse, and throw it into the four.',
   }),
   recipeRound(6, [W('bruiser_brawler', 5), W('wasp_swarmer', 3), W('choir_zealot', 2)], {
-    // Wall with chaff: the first Bruiser commits alone; then three Bruisers charge with their own
-    // Wasps trailing on the same bearing — sidestep and the charge bowls its own pack.
+    // Two lines of chargers. Leave room for a sidestep before the named Bruiser commits.
     groups: [
-      { cast: [{ enemyId: 'bruiser_brawler', count: 1, role: 'elite' }], entrance: { staged: true }, formation: 'solo' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gateIndex: 0, atTick: 0 }, formation: 'river' },
-      { cast: [{ enemyId: 'bruiser_brawler', count: 3 }, { enemyId: 'wasp_swarmer', count: 2 }, { enemyId: 'choir_zealot', count: 1 }],
-        entrance: { gateIndex: 4, atTick: 252 }, formation: 'escort' },
+      { cast: [{ enemyId: 'bruiser_brawler', count: 1 }], entrance: { gate: 'se', atTick: 252, distance: 250 }, formation: 'river' },
+      { cast: [{ enemyId: 'bruiser_brawler', count: 1 }], entrance: { gate: 'se', atTick: 252, distance: 370 }, formation: 'river' },
+      { cast: [{ enemyId: 'bruiser_brawler', count: 1 }], entrance: { gate: 'diagonal_b', atTick: 252, distance: 250 }, formation: 'river' },
+      { cast: [{ enemyId: 'bruiser_brawler', count: 1, role: 'elite' }],
+        entrance: { gate: 'diagonal_b', atTick: 264, distance: 370, staged: true }, formation: 'solo' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 2 }, { enemyId: 'choir_zealot', count: 1 }],
+        entrance: { gate: 'se', atTick: 252 }, formation: 'escort' },
     ],
-  }, 'Sidestep in front of a rock: the Bruiser bowls its own Wasps'),
+  }, 'Slip between the two lines. Bank a shot into the trailing Bruiser.'),
   recipeRound(7, [W('lancer_sniper', 6), W('wasp_swarmer', 4)], {
     // Reach + Rush: Lancers at the edges, Wasps in the middle keeping you moving.
     groups: [
@@ -260,13 +263,13 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'choir_zealot', count: 3 }], entrance: { gate: 'rear', atTick: 12 }, formation: 'river' },
     ],
   }, 'Pin one Corsair mid-pass and the wing breaks'),
-  // 11 — a Warden shielding gunners: the dome's first sighting rides the gunner line's own
-  // gate so the link is live from the moment it lands, not a lone hull waiting for a pack.
+  // The Warden arrives with its gunners. Leave the diagonal Wasp line outside the dome.
   castRound(11, [W('lancer_sniper', 5), W('wasp_swarmer', 4), W('warden_escort', 3)], [
+    ...[250, 330, 410, 490, 570, 650].map(distance =>
+      P('wasp_swarmer', 1, { gate: 'diagonal_a', atTick: 0, distance })),
     P('warden_escort', 1, { gateIndex: 0, atTick: 0, debut: true, role: 'elite' }),
     P('lancer_sniper', 4, { gateIndex: 0, atTick: 0 }),
     P('lancer_sniper', 3, { gateIndex: 2, atTick: 12 }),
-    P('wasp_swarmer', 6, { gateIndex: 4, atTick: 24 }),
   ]),
   // 12 — enemies arrive on the freight (the ride is C01-05's mechanic): the cast is a
   // mixed manifest worth cutting loose.
