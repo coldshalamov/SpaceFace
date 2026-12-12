@@ -10,6 +10,7 @@ import {
   admitOpeningUnitsAcrossSlices,
   materialHasCompiledProgram,
   openingColorCompileUnit,
+  readyOpeningTouchGroup,
   touchSubjectOnExactTarget,
   uniqueAdmissionUnits,
   withOnlySubjectsDrawable,
@@ -26,6 +27,21 @@ import {
 import { openingCompileIssueKey } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { revealSubjectForCompile, revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
 import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget } from '../src/render/pipelineReadiness.js';
+
+test('opening draws share ready leaves only up to the first cold link or structural root', () => {
+  const subjects = Array.from({ length: 15 }, () => new THREE.Mesh());
+  const cold = subjects[4];
+  subjects[9].add(new THREE.PointLight());
+  const at = leaf => ({ status: leaf === cold ? 'linking' : 'ready', program: leaf.material });
+  const group = start => readyOpeningTouchGroup(subjects, start, at(subjects[start]), at);
+  assert.deepEqual(group(0).leaves, subjects.slice(0, 4));
+  assert.deepEqual(group(0).programs, subjects.slice(0, 4).map(leaf => leaf.material));
+  assert.equal(group(3), null);
+  assert.equal(group(4), null);
+  assert.deepEqual(group(5).leaves, subjects.slice(5, 9));
+  assert.equal(group(9), null);
+  assert.equal(group(14), null);
+});
 
 test('loading color batches share lighting setup while preserving exact leaf order and ownership', () => {
   const scene = new THREE.Scene();

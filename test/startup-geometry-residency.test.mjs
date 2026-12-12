@@ -727,10 +727,11 @@ test('the first-frame pool census seal is not gated on KHR or the prepare budget
 // skipped for the run70 TDR. Without a seal those chunks first upload inside a presented
 // post-jump bloomScene — the same brick class, at every sector arrival.
 test('the jump cook seals unstamped instance pools inside its admission window', () => {
-  const jumpStart = RENDERER_SOURCE.indexOf('state.render.runArrivalMaterialization = async');
+  assert.match(RENDERER_SOURCE, /state\.render\.runArrivalMaterialization = createSectorEnterMaterializer\.call\(/);
+  const source = readFileSync(new URL('../src/render/residencyManager.js', import.meta.url), 'utf8');
+  const jumpStart = source.indexOf('export function createSectorEnterMaterializer(');
   assert.ok(jumpStart >= 0, 'the jump cook must exist');
-  const jumpEnd = RENDERER_SOURCE.indexOf('const runPostOpeningPipelines', jumpStart);
-  const body = RENDERER_SOURCE.slice(jumpStart, jumpEnd > jumpStart ? jumpEnd : jumpStart + 9000);
+  const body = source.slice(jumpStart).split(/\nexport function /)[0];
   assert.match(body, /collectUnresidentInstancedDrawables\(scene\)/,
     'the jump cook must collect the unstamped instanced set');
   assert.match(body, /prepareStartupGpuResidency\(renderer, unresidentPools/,

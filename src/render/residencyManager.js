@@ -9007,6 +9007,20 @@ function isOpeningColorBatchLeaf(subject) {
     && subject.userData?.authoredReadableFallbackLayer !== true;
 }
 
+// A cold link must drain in isolation. Reuse one exact-target draw for the
+// contiguous ready leaves before it, preserving the first-picture ordering.
+export function readyOpeningTouchGroup(subjects, start, before, programAtTouch) {
+  if (before.status !== 'ready' || !isOpeningColorBatchLeaf(subjects[start])) return null;
+  const stop = Math.min(subjects.length, start + PACE_MAX_UNITS);
+  let programs;
+  for (let i = start + 1; i < stop && isOpeningColorBatchLeaf(subjects[i]); i++) {
+    const next = programAtTouch(subjects[i]);
+    if (next.status !== 'ready') break;
+    (programs ||= [before.program]).push(next.program);
+  }
+  return programs ? { leaves: subjects.slice(start, start + programs.length), programs } : null;
+}
+
 function colorBatchLeafNeedsReveal(subject) {
   return subject.visible !== true || subject.isInstancedMesh === true
     || subject.isSkinnedMesh === true || subject.isBatchedMesh === true

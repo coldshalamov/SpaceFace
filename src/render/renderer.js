@@ -781,6 +781,7 @@ import {
   materialHasCompiledProgram,
   materialList,
   openingColorCompileUnit,
+  readyOpeningTouchGroup,
   retryPendingExactTouch,
   touchSubjectOnExactTarget,
   uniqueAdmissionUnits,
@@ -17483,7 +17484,8 @@ export const render = {
           || ((firstPictureOrder.has(a) ? firstPictureOrder.get(a) : openingSubjects.length)
             - (firstPictureOrder.has(b) ? firstPictureOrder.get(b) : openingSubjects.length))
         ));
-        const touch = (subject) => this._touchPostRoute(POST_PROCESS_ROUTE.GRAPH, subject, cam.obj, scene);
+        const touch = (subject) => this._touchPostRoute(POST_PROCESS_ROUTE.GRAPH, subject, cam.obj, scene,
+          { scissorForWarmup: state.mode === 'loading' });
         // Ledger only: whether each subject's program had finished linking when it was drawn. A draw
         // against an unlinked program blocks the main thread in onFirstUse until ANGLE completes it.
         const subjectProgramAtTouch = (subject) => {
@@ -17691,14 +17693,26 @@ export const render = {
               noProgram += 1;
               if (noProgramNames.length < 12) noProgramNames.push(subjectName(subject));
             }
-            const restoreSubject = revealSubjectForCompile(subject);
+            const group = groupColorCompiles
+              ? readyOpeningTouchGroup(units.programSubjects, index, before, subjectProgramAtTouch) : null;
+            const leaves = group?.leaves || [subject];
+            const restores = [];
             const drawStarted = cookNow();
-            try { touch(subject); } finally { restoreSubject(); }
+            try {
+              for (const leaf of leaves) restores.push(revealSubjectForCompile(leaf));
+              touch(group ? leaves : subject);
+            } finally {
+              for (let i = restores.length - 1; i >= 0; i--) restores[i]();
+            }
             const drawMs = cookNow() - drawStarted;
             touchMs += drawMs;
             if (drawMs > maxTouchMs) maxTouchMs = drawMs;
-            if (subjectProgramAtTouch(subject).program !== before.program) switched += 1;
-            touched += 1;
+            for (let i = 0; i < leaves.length; i++) {
+              const previous = group ? group.programs[i] : before.program;
+              if (subjectProgramAtTouch(leaves[i]).program !== previous) switched += 1;
+            }
+            touched += leaves.length;
+            index += leaves.length - 1;
             // Same queue pacing as the cohort compile above: on the serial route the touches'
             // draws must drain in bounded groups, or the cook rebuilds the backlog. Only a touch
             // whose program was not ready before the draw drains alone; a program switch is
@@ -18394,7 +18408,7 @@ export const render = {
                   if (drawable.length === 0) return { skipped: true, reason: 'hidden-ancestor' };
                   // Mint the session before the reveal (paced mint suspends).
                   rockTouchSession = rockTouchSession || (await mintTouchDrawableSession(scene));
-                  return touchExactTargetSubjects(drawable, rockTouchSession);
+                  return touchExactTargetSubjects(drawable, rockTouchSession, { scissorForWarmup: true });
                 }
                 : null,
               touchBatchSize: 24,
