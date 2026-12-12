@@ -147,6 +147,9 @@ import {
   SAVE_STORE_GEN_KEY,
   SAVE_POINTER_PREFIX,
   parsePointer,
+  autosavePointers,
+  makePointer,
+  publishAutosavePointer,
   classifySaveBlobKey,
   legacyGenForKey,
   parseSaveStoreGenMap,
@@ -881,10 +884,8 @@ export const save = {
   // Boot read path: ask the worker store for its receipts once, then per blob key
   // accept the IndexedDB copy only when its stamp is not older than the legacy
   // bytes' stamp; otherwise fall back to legacy and copy forward (the worker
-  // writes the receipt last, after verify-after-write). An IndexedDB-only copy
-  // whose stamp still beats the legacy tombstone generation is rescued back into
-  // legacy through the one writer; a tombstoned stale copy is scheduled for
-  // deletion and never resurrects. Runs once per realm; never throws.
+  // writes the receipt last, after verify-after-write). Verified store-only
+  // bodies stay in memory. A newer deletion stamp always wins.
   _primeSaveBlobStore() {
     if (this._blobPrimePromise) return this._blobPrimePromise;
     const run = (async () => {
@@ -931,11 +932,9 @@ export const save = {
         if (!current() || this._legacyStoreGen(key) !== legacyGen || localStorage.getItem(key) !== legacyRaw) continue;
         if (typeof raw === 'string') {
           if (legacyRaw == null) {
-            // IndexedDB-only rescue: restore the legacy bytes through the one
-            // writer (its mirror refreshes the receipt under the new stamp); if
-            // storage refuses them the cache still serves the rescued bytes.
-            try { this._setBlobKey(key, raw); }
-            catch (_) { cache.set(key, { raw, gen: receipt.gen }); }
+            // A verified store-only body is readable without rewriting it to
+            // synchronous storage. Its generation still loses to a tombstone.
+            cache.set(key, { raw, gen: receipt.gen });
             continue;
           }
           if (raw === legacyRaw) {
@@ -982,15 +981,22 @@ export const save = {
           const pointer = parsePointer(record);
           if (!pointer || key !== SAVE_POINTER_PREFIX + pointer.slot) continue;
           const owner = this._writeOwner(pointer.slot);
-          const result = await this._blobStoreRequest('loadByPointer', pointer);
-          if (!current()) return;
-          if (!result?.ok || !(result.buffer instanceof ArrayBuffer)
-            || result.buffer.byteLength !== pointer.bytes || localStorage.getItem(key) !== record
-            || !this._writeOwnerCurrent(owner)) continue;
-          const bytes = new Uint8Array(result.buffer);
-          const raw = await storedBufferToText(result.buffer, bytes[0] === 0x1f && bytes[1] === 0x8b);
-          if (localStorage.getItem(key) === record && this._writeOwnerCurrent(owner)) {
-            bodies.set(LS_PREFIX + pointer.slot, { record, raw });
+          const history = pointer.slot === AUTOSAVE_SLOT ? autosavePointers(record) : [pointer];
+          const keys = [LS_PREFIX + pointer.slot, RECOVERY_PREFIX + pointer.slot, OLDER_AUTOSAVE_KEY];
+          for (let n = 0; n < history.length; n++) {
+            const entry = history[n];
+            const existing = this._pointerBodies?.get(keys[n]);
+            if (existing?.record === record) { bodies.set(keys[n], existing); continue; }
+            const result = await this._blobStoreRequest('loadByPointer', entry);
+            if (!current()) return;
+            if (localStorage.getItem(key) !== record || !this._writeOwnerCurrent(owner)) break;
+            if (!result?.ok || !(result.buffer instanceof ArrayBuffer)
+              || result.buffer.byteLength !== entry.bytes) continue;
+            const bytes = new Uint8Array(result.buffer);
+            const raw = await storedBufferToText(result.buffer, bytes[0] === 0x1f && bytes[1] === 0x8b);
+            if (localStorage.getItem(key) === record && this._writeOwnerCurrent(owner)) {
+              bodies.set(keys[n], { record, raw, pointerKey: key });
+            }
           }
         } catch (_) { /* a bad body must not hide other slots */ }
       }
@@ -1010,7 +1016,7 @@ export const save = {
     if (typeof localStorage === 'undefined') return null;
     if (classifySaveBlobKey(key) === null) return localStorage.getItem(key);
     const pointerBody = this._pointerBodies?.get(key);
-    if (pointerBody && localStorage.getItem(SAVE_POINTER_PREFIX + key.slice(LS_PREFIX.length)) === pointerBody.record) return pointerBody.raw;
+    if (pointerBody && localStorage.getItem(pointerBody.pointerKey || SAVE_POINTER_PREFIX + key.slice(LS_PREFIX.length)) === pointerBody.record) return pointerBody.raw;
     const cached = this._blobRawCache ? this._blobRawCache.get(key) : null;
     if (cached && cached.gen >= this._legacyStoreGen(key)) return cached.raw;
     return localStorage.getItem(key);
@@ -3058,9 +3064,10 @@ export const save = {
       // The verified primary supersedes a prior IDB pointer. Retiring it earlier
       // would strand a good generation on quota or read-back failure.
       const pointerKey = SAVE_POINTER_PREFIX + slot;
-      const priorPointer = write.beforeRelay ? localStorage.getItem(pointerKey) : null;
+      const deferRetire = write.beforeRelay || typeof localStorage.checkSaveCommit === 'function';
+      const priorPointer = deferRetire && !write.pointerRecord ? localStorage.getItem(pointerKey) : null;
       const previousSlot = this.state.save.currentSlot;
-      if (!write.beforeRelay) this._retireSlotPointer(slot);
+      if (!deferRetire && !write.pointerRecord) this._retireSlotPointer(slot);
       this._patchSlotIndexAfterWrite(slot, envelope, write);
       this.state.save.currentSlot = slot;
       if (write.backupCreated) {
@@ -3106,7 +3113,7 @@ export const save = {
         }
         return { ...result, ok: true };
       };
-      const localCommit = checkLocal && write.mirrorPatch
+      const localCommit = checkLocal && write.mirrorPatch && !write.pointerRecord
         ? checkLocalSave(write.mirrorPatch) : Promise.resolve({ ok: true });
       this._lastSaveDurability = Promise.all([
         Promise.resolve(this._queueSharedStoreMirror(mirrorPatch)), localCommit,
@@ -4332,8 +4339,14 @@ export const save = {
   _retireSlotPointer(slot) {
     if (typeof localStorage === 'undefined') return;
     const key = SAVE_POINTER_PREFIX + slot;
-    if (localStorage.getItem(key) != null) localStorage.removeItem(key);
+    const record = localStorage.getItem(key);
+    if (record == null) return;
+    localStorage.removeItem(key);
     this._pointerBodies?.delete(LS_PREFIX + slot);
+    this._pointerBodies?.delete(RECOVERY_PREFIX + slot);
+    if (slot === AUTOSAVE_SLOT) this._pointerBodies?.delete(OLDER_AUTOSAVE_KEY);
+    const pointer = parsePointer(record);
+    if (pointer?.slot === slot) this._trackBlobMirror(this._blobStoreRequest('deleteGenerations', pointer));
   },
 
   deleteSlot(slot) {
@@ -4343,8 +4356,8 @@ export const save = {
       if (typeof localStorage !== 'undefined') {
         // Deleting a slot deletes both stores: _removeBlobKey bumps the stamp,
         // removes the legacy bytes and schedules the IndexedDB delete.
-        this._removeBlobKey(LS_PREFIX + slot);
         this._retireSlotPointer(slot);
+        this._removeBlobKey(LS_PREFIX + slot);
         this._removeBlobKey(RECOVERY_PREFIX + slot);
         if (slot === AUTOSAVE_SLOT) this._removeBlobKey(OLDER_AUTOSAVE_KEY);
       }
@@ -5666,8 +5679,80 @@ export const save = {
       finished: false,
     };
     this._activeAutosaveTransaction = { job, snapshot, tx };
-    this._scheduleAutosaveWork(() => this._autosaveReadPrevious(job, snapshot, tx));
+    this._scheduleAutosaveWork(() => this._tryWorkerAutosave(job, snapshot, tx));
     return true;
+  },
+
+  async _tryWorkerAutosave(job, snapshot, tx) {
+    const primaryKey = LS_PREFIX + AUTOSAVE_SLOT;
+    const pointerKey = SAVE_POINTER_PREFIX + AUTOSAVE_SLOT;
+    const fail = reason => this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason });
+    const fallback = () => this._autosaveReadPrevious(job, snapshot, tx);
+    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
+    if (!this._writeOwnerCurrent(job)) return fail('superseded');
+    // Unsupported storage retains the legacy writer and its quota recovery.
+    try { if (typeof Worker !== 'function' || !globalThis.indexedDB) return fallback(); }
+    catch { return fallback(); }
+
+    let previous, legacy;
+    try {
+      previous = localStorage.getItem(pointerKey);
+      legacy = previous == null ? localStorage.getItem(primaryKey) : null;
+    } catch { return fail('read_failed'); }
+    const history = autosavePointers(previous);
+    const pinned = history[0];
+    if (previous && !pinned) return fallback();
+    if (previous && this._pointerBodies?.get(primaryKey)?.record !== previous) {
+      await this._primePointerBodies();
+      if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
+      if (!this._writeOwnerCurrent(job)) return fail('superseded');
+    }
+    const previousRaw = this._pointerBodies?.get(primaryKey)?.raw ?? legacy;
+    if (newerSaveCard(AUTOSAVE_SLOT, previousRaw)) return fail('newer_version');
+
+    const start = workNowMs();
+    const result = await this._blobStoreRequest('rotate', {
+      slot: AUTOSAVE_SLOT, raw: snapshot.json, prevGeneration: pinned?.generation ?? 0,
+    });
+    tx.workerRoundtripMs += workNowMs() - start;
+    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
+    if (!this._writeOwnerCurrent(job)) return fail('superseded');
+    const receipt = makePointer(result);
+    if (!receipt || receipt.slot !== AUTOSAVE_SLOT) return fallback();
+    const prior = result.unchanged ? history.slice(1) : history;
+    const record = JSON.stringify({ ...receipt, recovery: prior[0], older: prior[1] });
+    const candidate = { record, previous, legacy };
+    let publication;
+    try {
+      publication = localStorage.publishAutosavePointer
+        ? await localStorage.publishAutosavePointer(candidate)
+        : publishAutosavePointer(localStorage, candidate);
+    } catch { return fail('write_failed'); }
+    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
+    if (!this._writeOwnerCurrent(job)) return fail('superseded');
+    if (!publication?.ok) return fail(publication?.reason || 'write_failed');
+    if (localStorage.getItem(pointerKey) !== record) return fail('superseded');
+
+    // The durable pointer is now the sole authority. Keep its three immutable
+    // strings by reference for cards, export, recovery and ordinary Continue.
+    const cache = this._pointerBodies || (this._pointerBodies = new Map());
+    const recoveryKey = RECOVERY_PREFIX + AUTOSAVE_SLOT;
+    const put = (key, raw) => {
+      if (raw) cache.set(key, { record, raw, pointerKey });
+      else cache.delete(key);
+    };
+    const recovery = cache.get(recoveryKey)?.raw;
+    const old = cache.get(OLDER_AUTOSAVE_KEY)?.raw;
+    tx.pointerRecord = record;
+    tx.previousRaw = prior[0] ? (result.unchanged ? recovery : previousRaw) : null;
+    tx.previousValid = tx.recoveryWritten = !!tx.previousRaw;
+    tx.previousSavedAt = this._cachedPreparedEnvelope(tx.previousRaw)?.env?.savedAt ?? null;
+    tx.oldestWritten = prior[1] ? (result.unchanged ? old : recovery) : null;
+    put(primaryKey, snapshot.json);
+    put(recoveryKey, tx.previousRaw);
+    put(OLDER_AUTOSAVE_KEY, tx.oldestWritten);
+    this.bumpSlotEpoch(AUTOSAVE_SLOT);
+    return this._autosaveWriteIndex(job, snapshot, tx);
   },
 
   _autosaveReadPrevious(job, snapshot, tx) {
@@ -5999,7 +6084,10 @@ export const save = {
     // and report a save that is not the one on disk. Nothing of ours needs undoing, so mark
     // the rollback done and concede.
     let currentRaw = null;
-    try { currentRaw = localStorage.getItem(LS_PREFIX + AUTOSAVE_SLOT); } catch (error) { currentRaw = null; }
+    try {
+      const key = LS_PREFIX + AUTOSAVE_SLOT;
+      currentRaw = tx.pointerRecord ? this._rawForBlobKey(key) : localStorage.getItem(key);
+    } catch { currentRaw = null; }
     if (currentRaw !== snapshot.json) {
       tx.rollbackDone = true;
       const concedeMs = workNowMs() - started;
@@ -6057,6 +6145,7 @@ export const save = {
     const writeMs = tx.backupMs + tx.storageMs + tx.readbackMs + tx.verifyMs + tx.indexMs;
     const write = {
       ...result,
+      pointerRecord: tx.pointerRecord,
       bytes: snapshot.json.length,
       stringifyMs: snapshot.stringifyMs,
       storageMs: tx.storageMs,

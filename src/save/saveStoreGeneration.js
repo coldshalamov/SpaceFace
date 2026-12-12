@@ -1,5 +1,6 @@
 // Canonical per-realm save-store generation. Importing this module does not touch storage.
 import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
+import { SAVE_POINTER_PREFIX } from './saveBlobStore.js';
 
 const LS_PREFIX = STORAGE_KEYS.savePrefix;
 const RECOVERY_PREFIX = STORAGE_KEYS.recoveryPrefix;
@@ -41,7 +42,8 @@ export function bumpSaveStoreGeneration(key, value) {
     const k = String(key);
     // sf.settings.* rows ride the shared-store mirror too; an untracked settings write
     // inside a collect's generation bracket can ship a stale row in the materialized map.
-    if (!k.startsWith(LS_PREFIX) && !k.startsWith(RECOVERY_PREFIX) && !k.startsWith(SETTINGS_PREFIX)) return;
+    if (!k.startsWith(LS_PREFIX) && !k.startsWith(RECOVERY_PREFIX) && !k.startsWith(SETTINGS_PREFIX)
+        && !k.startsWith(SAVE_POINTER_PREFIX)) return;
   }
   saveStoreGeneration++;
   for (const listener of _saveStoreWriteListeners) {

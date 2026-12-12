@@ -120,6 +120,7 @@ function createEmbeddedSaveWorker(indexedDB) {
   };
   const sandbox = {
     console,
+    ArrayBuffer,
     indexedDB,
     crypto: webcrypto,
     Blob: globalThis.Blob,
@@ -461,4 +462,94 @@ test('Continue reads the committed pointer and falls back to a legacy save on a 
   assert.equal(bad.owner._rawForBlobKey('sf.save.auto'), legacy);
   const copied = await storeText(idb, 'sf.save.auto');
   assert.equal(copied.text, legacy);
+});
+
+function workerFlight(t) {
+  const h = harness(t);
+  const old = globalThis.indexedDB;
+  globalThis.indexedDB = h.indexedDB;
+  t.after(() => {
+    if (old === undefined) delete globalThis.indexedDB;
+    else globalThis.indexedDB = old;
+  });
+  h.ctx.state.mode = 'flight';
+  h.ctx.state.simTime = 600;
+  return h;
+}
+
+async function autosaveFlight(h) {
+  const { owner, tasks, ctx } = h;
+  const completion = new Promise(resolve => {
+    const stop = [];
+    for (const tag of ['save:completed', 'save:error']) {
+      stop.push(ctx.bus.on(tag, detail => {
+        for (const fn of stop) fn();
+        resolve({ ...detail, tag });
+      }));
+    }
+  });
+  assert.equal(owner.requestAutosave('undock', { force: true }), true);
+  const deadline = Date.now() + 10000;
+  while (owner._autosavePending || owner._autosaveInFlight || tasks.length) {
+    assert.ok(Date.now() < deadline, 'autosave failed to settle');
+    const task = tasks.shift();
+    if (task) await task();
+    else await new Promise(resolve => setTimeout(resolve, 1));
+  }
+  return completion;
+}
+
+test('live flight writes one small pointer, survives a failed flip and keeps committed history', async t => {
+  const h = workerFlight(t);
+  const { owner, storage, values, ctx, indexedDB } = h;
+  const key = 'sf.savepointer.v1.auto';
+  const hostWrites = [];
+  const setItem = storage.setItem.bind(storage);
+  let refuse = false;
+  storage.setItem = (k, value) => {
+    if (k === key && refuse) throw Object.assign(Error('full'), { name: 'QuotaExceededError' });
+    hostWrites.push([k, value.length]);
+    setItem(k, value);
+  };
+  ctx.state.player.credits = 123;
+  ctx.state.player.largeSaveFixture = 'x'.repeat(8 * 1024 * 1024);
+  assert.equal((await autosaveFlight(h)).tag, 'save:completed');
+  const first = values.get(key);
+  assert.ok(first, 'the actual autosave path publishes a pointer');
+  assert.equal(values.has('sf.save.auto'), false);
+  assert.equal(hostWrites.filter(([k]) => k === key).length, 1);
+  assert.ok(hostWrites.every(([, length]) => length < 16384), 'the main store sees only metadata');
+  const raw = owner._rawForBlobKey('sf.save.auto');
+  delete ctx.state.player.largeSaveFixture;
+  ctx.state.player.credits = 456;
+  refuse = true;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    assert.equal((await autosaveFlight(h)).tag, 'save:error');
+    assert.equal(values.get(key), first);
+  }
+  const store = createSaveBlobStore({ indexedDB });
+  assert.equal((await store.loadGeneration('auto', JSON.parse(first))).ok, true,
+    'unpublished rotations cannot evict the committed body');
+  refuse = false;
+  assert.equal((await autosaveFlight(h)).tag, 'save:completed');
+  assert.equal(owner._rawForBlobKey('sf.recovery.auto'), raw);
+  const reboot = harness(t, Object.fromEntries(values), indexedDB);
+  assert.equal(await reboot.owner.load('latest', { preferAsync: true }), true);
+  assert.equal(reboot.ctx.state.player.credits, 456);
+  assert.equal(reboot.owner._rawForBlobKey('sf.recovery.auto'), raw);
+  reboot.owner.deleteSlot('auto');
+  await flushMirrors(reboot.owner);
+  assert.equal(reboot.values.has(key), false);
+  assert.equal((await store.loadGeneration('auto', JSON.parse(first))).ok, false);
+});
+
+test('unsupported worker storage retains the readable legacy autosave path', async t => {
+  const h = workerFlight(t);
+  const request = h.owner._blobStoreRequest.bind(h.owner);
+  h.owner._blobStoreRequest = (type, ...args) => type === 'rotate'
+    ? Promise.resolve({ ok: false, reason: 'idb_unavailable' }) : request(type, ...args);
+  assert.equal((await autosaveFlight(h)).tag, 'save:completed');
+  assert.equal(h.values.has('sf.savepointer.v1.auto'), false);
+  assert.ok(h.values.get('sf.save.auto'));
+  assert.equal(await h.owner.load('auto', { preferAsync: true }), true);
 });

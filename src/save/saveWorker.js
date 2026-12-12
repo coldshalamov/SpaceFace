@@ -627,13 +627,20 @@ function handleSaveWorkerRequestCore(request, { asyncFinal } = {}) {
     }
     return done(validateSaveJson(request.payload && request.payload.raw, request.payload && request.payload.currentVersion));
   }
-  if (request.type === 'rotate' || request.type === 'loadByPointer') {
+  if (request.type === 'rotate' || request.type === 'loadByPointer' || request.type === 'deleteGenerations') {
     if (!asyncFinal) return { id: request.id, type: 'error', reason: 'store_async_only' };
     const store = moduleBlobStore();
     const p = request.payload || {};
     if (!store) return Promise.resolve({ id: request.id, type: request.type, ok: false, reason: 'idb_unavailable' });
-    const work = request.type === 'rotate' ? store.rotateGeneration(p.slot, p.bytes, p.prevGeneration)
-      : store.loadGeneration(p.slot, p);
+    let work;
+    if (request.type === 'rotate') {
+      // Encoded autosaves already carry gzip when supported. Encode their exact
+      // envelope bytes here, with no compression or SHA work in the display realm.
+      const bytes = typeof p.raw === 'string' ? new TextEncoder().encode(p.raw).buffer : p.bytes;
+      work = store.rotateGeneration(p.slot, bytes, p.prevGeneration);
+    } else if (request.type === 'deleteGenerations') {
+      work = store.deleteGenerations(p.slot, p.generation);
+    } else work = store.loadGeneration(p.slot, p);
     return work.then((result) => ({ id: request.id, type: request.type, ...result }));
   }
   if (request.type === 'store_put' || request.type === 'store_get'

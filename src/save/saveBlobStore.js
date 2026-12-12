@@ -176,8 +176,47 @@ export function makePointer(receipt) {
   return receipt && receipt.ok ? parsePointer(receipt) : null;
 }
 
-// Shared by the module store and the self-contained worker. All writes and the
-// read-back occur in one transaction; hash before opening it.
+// Keep only small verified receipts in the browser store. The existing v1
+// pointer is still the primary. Optional history names the two committed bodies
+// so a discarded rotation never becomes a recovery candidate after a restart.
+export function autosavePointers(record) {
+  const primary = parsePointer(record);
+  if (primary?.slot !== 'auto') return [];
+  const stored = typeof record === 'string' ? JSON.parse(record) : record;
+  const rows = [primary];
+  for (const value of [stored.recovery, stored.older]) {
+    const entry = parsePointer(value);
+    if (entry?.slot === 'auto' && entry.generation < rows.at(-1).generation) rows.push(entry);
+  }
+  return rows;
+}
+
+// The host owns the compare and publish in one synchronous turn. The worker
+// already read back and verified the body in a completed IDB transaction.
+export function publishAutosavePointer(storage, { record, previous, legacy }) {
+  const key = SAVE_POINTER_PREFIX + 'auto';
+  const pointer = parsePointer(record);
+  if (!storage || typeof record !== 'string' || pointer?.slot !== 'auto') {
+    return { ok: false, reason: 'invalid_pointer' };
+  }
+  try {
+    if (storage.getItem(key) !== previous
+        || (previous == null && storage.getItem(SAVE_PREFIX + 'auto') !== legacy)) {
+      return { ok: false, reason: 'superseded' };
+    }
+    storage.setItem(key, record);
+    if (storage.getItem(key) !== record) {
+      if (previous == null) storage.removeItem(key);
+      else storage.setItem(key, previous);
+      return { ok: false, reason: 'write_verify_failed' };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'QuotaExceededError' ? 'quota' : 'write_failed' };
+  }
+}
+
+// All writes and the read-back occur in one transaction. Hash before opening it.
 export function createGenerationOperations(openDb, validSlot, maxBytes) {
   const key = (slot, suffix) => 'sf.generation.v1.' + slot + '.' + suffix;
   const digest = async (buffer) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buffer)))
@@ -186,6 +225,12 @@ export function createGenerationOperations(openDb, validSlot, maxBytes) {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error || new Error('indexeddb_request_failed'));
   });
+  function equalBytes(first, second) {
+    if (!first || first.byteLength !== second.byteLength) return false;
+    const a = new Uint8Array(first), b = new Uint8Array(second);
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
   async function rotateGeneration(slot, bytes, prevGeneration) {
     if (!validSlot(slot) || !(bytes instanceof ArrayBuffer) || bytes.byteLength > maxBytes
       || (prevGeneration != null && (!Number.isSafeInteger(prevGeneration) || prevGeneration < 0))) {
@@ -207,8 +252,7 @@ export function createGenerationOperations(openDb, validSlot, maxBytes) {
             // The caller's pointer can lag a completed or discarded rotation.
             // The transaction's stored generations, not that hint, own the sequence.
             if ((prevGeneration == null || prevGeneration === (primary ? primary.generation : 0))
-              && primary && primary.sha256 === expectedHash && primary.buffer.byteLength === bytes.byteLength
-              && new Uint8Array(primary.buffer).every((b, i) => b === new Uint8Array(bytes)[i])) {
+              && primary && primary.sha256 === expectedHash && equalBytes(primary.buffer, bytes)) {
               result = { ok: true, unchanged: true, slot, generation: primary.generation,
                 sha256: primary.sha256, bytes: primary.buffer.byteLength }; return;
             }
@@ -216,15 +260,24 @@ export function createGenerationOperations(openDb, validSlot, maxBytes) {
             const older = await req(store.get(key(slot, 'older')));
             const generation = Math.max(primary?.generation || 0, recovery?.generation || 0, older?.generation || 0) + 1;
             if (!Number.isSafeInteger(generation)) { abort('generation_overflow'); return; }
-            if (recovery) store.put(recovery, key(slot, 'older')); else store.delete(key(slot, 'older'));
-            if (primary) store.put(primary, key(slot, 'recovery')); else store.delete(key(slot, 'recovery'));
-            store.put({ generation, buffer: bytes }, key(slot, 'primary'));
+            // A crash or rejected pointer can leave a newer, uncommitted
+            // primary. Pin the caller's committed generation through retries.
+            const rows = [primary, recovery, older].filter(Boolean);
+            const prior = rows.find(row => row.generation === prevGeneration) || primary;
+            // Another tab may have published the newer primary already.
+            // Preserve it until the host's compare-and-publish resolves.
+            const backup = prior === primary ? recovery : primary;
+            if (backup !== older) {
+              if (backup) store.put(backup, key(slot, 'older')); else store.delete(key(slot, 'older'));
+            }
+            if (prior !== recovery) {
+              if (prior) store.put(prior, key(slot, 'recovery')); else store.delete(key(slot, 'recovery'));
+            }
+            store.put({ generation, buffer: bytes, sha256: expectedHash }, key(slot, 'primary'));
             const readback = await req(store.get(key(slot, 'primary')));
-            if (!readback || readback.buffer.byteLength !== bytes.byteLength
-              || !new Uint8Array(readback.buffer).every((b, i) => b === new Uint8Array(bytes)[i])) {
+            if (!readback || !equalBytes(readback.buffer, bytes)) {
               abort('verify_failed'); return;
             }
-            store.put({ generation, buffer: readback.buffer, sha256: expectedHash }, key(slot, 'primary'));
             result = { ok: true, slot, generation, sha256: expectedHash, bytes: bytes.byteLength };
           } catch (error) { abort(error.message || 'rotate_failed'); }
         })();
@@ -238,13 +291,31 @@ export function createGenerationOperations(openDb, validSlot, maxBytes) {
     try {
       const db = await openDb();
       const store = db.transaction(['blobs'], 'readonly').objectStore('blobs');
-      const entries = await Promise.all(['primary', 'recovery', 'older'].map((name) => req(store.get(key(slot, name)))));
-      const entry = entries.find((item) => item && item.generation === pointer.generation);
+      let entry;
+      for (const name of ['primary', 'recovery', 'older']) {
+        entry = await req(store.get(key(slot, name)));
+        if (entry?.generation === pointer.generation) break;
+        entry = null;
+      }
       if (!entry || await digest(entry.buffer) !== pointer.sha256) return { ok: false };
       return { ok: true, slot, generation: entry.generation, buffer: entry.buffer };
     } catch { return { ok: false }; }
   }
-  return { rotateGeneration, loadGeneration };
+  async function deleteGenerations(slot, through) {
+    if (!validSlot(slot) || !Number.isSafeInteger(through) || through < 1) return { ok: false };
+    const db = await openDb();
+    const tx = db.transaction(['blobs'], 'readwrite');
+    const done = transactionToPromise(tx);
+    const store = tx.objectStore('blobs');
+    for (const name of ['primary', 'recovery', 'older']) {
+      const k = key(slot, name);
+      const row = await req(store.get(k));
+      if (row && row.generation <= through) store.delete(k);
+    }
+    await done;
+    return { ok: true };
+  }
+  return { rotateGeneration, loadGeneration, deleteGenerations };
 }
 
 function requestToPromise(request) {

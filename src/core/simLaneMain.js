@@ -22,7 +22,7 @@
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
-import { SAVE_POINTER_PREFIX, parsePointer } from '../save/saveBlobStore.js';
+import { SAVE_POINTER_PREFIX, parsePointer, publishAutosavePointer } from '../save/saveBlobStore.js';
 import { sha256Hex } from '../runtime/runtimeFingerprint.js';
 import { noteHitchTelemetryEvent } from './hitchTelemetry.js';
 import {
@@ -237,12 +237,19 @@ export function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites 
     if (!op) continue;
     // The worker's save receipt measures worker time. Time the actual localStorage work
     // on this thread and attribute only operations identified with the autosave slot.
-    const autosave = (op.op === 'set' && (op.key === AUTO_SAVE_KEY
+    const autosave = op.op === 'publishPointer' || (op.op === 'set' && (op.key === AUTO_SAVE_KEY
       || op.key === AUTO_RECOVERY_KEY || op.key === STORAGE_KEYS.olderAutosaveKey))
       || (op.op === 'check' && op.value && Object.hasOwn(op.value, AUTO_SAVE_KEY));
     const started = autosave ? nowMs() : 0;
     try {
-      if (op.op === 'retire' && Array.isArray(op.value)) {
+      if (op.op === 'publishPointer' && Number.isSafeInteger(op.key)) {
+        const result = publishAutosavePointer(storage, op.value || {});
+        if (result.ok) {
+          failedWrites?.delete(AUTO_SAVE_KEY);
+          relayFallback?.delete(AUTO_SAVE_KEY);
+        }
+        onCheck?.(op.key, result);
+      } else if (op.op === 'retire' && Array.isArray(op.value)) {
         for (const patch of op.value) {
           for (const [key, rejected] of Object.entries(patch || {})) {
             const retained = relayFallback?.get(key);
@@ -284,6 +291,12 @@ export function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites 
           continue;
         }
         storage.setItem(op.key, op.value);
+        // A successful synchronous fallback replaces pointer authority only
+        // after the host can read its replacement. Quota failures keep the pointer.
+        if (op.key === AUTO_SAVE_KEY && storage.getItem(SAVE_POINTER_PREFIX + 'auto') != null
+            && storage.getItem(op.key) === op.value) {
+          storage.removeItem(SAVE_POINTER_PREFIX + 'auto');
+        }
         failedWrites?.delete(op.key);
         if (isSharedPlayerStoreKey(op.key)) relayFallback?.delete(op.key);
       } else if (op.op === 'remove' && typeof op.key === 'string') {
@@ -310,7 +323,7 @@ export function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites 
         }
       }
     } catch (error) {
-      if (op?.op === 'check') onCheck?.(op.key, { ok: false, quota: false, snapshot: {} });
+      if (op?.op === 'check' || op?.op === 'publishPointer') onCheck?.(op.key, { ok: false, quota: false, snapshot: {} });
       if (typeof op?.key === 'string') failedWrites?.set(op.key, error?.name || 'storage-error');
       // A worker save can exceed this browser's localStorage quota even though its durable
       // shared-store write succeeded. Keep the exact allowlisted bytes for the next worker read.

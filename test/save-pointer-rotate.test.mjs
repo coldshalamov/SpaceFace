@@ -101,6 +101,8 @@ for (const mode of ['module', 'embedded']) {
     const stale = await send('rotate', { slot: 'slot1', bytes: data(3), prevGeneration: 1 });
     assert.equal(stale.ok, true);
     assert.equal(stale.generation, 3);
+    assert.equal((await send('loadByPointer', makePointer(second))).ok, true,
+      'a stale rotate cannot strand a newer pointer before the host rejects its publication');
     assert.equal((await send('loadByPointer', makePointer(stale))).ok, true);
     const staleSame = await send('rotate', { slot: 'slot1', bytes: data(3), prevGeneration: 1 });
     assert.equal(staleSame.generation, 4, 'a stale hint rotates even identical bytes');

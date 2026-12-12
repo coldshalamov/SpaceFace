@@ -9,6 +9,7 @@
 // Pure module: no argv reads, no self-execute, no side effects at import.
 
 import { bumpSaveStoreGeneration } from '../../save/saveStoreGeneration.js';
+import { SAVE_POINTER_PREFIX } from '../../save/saveBlobStore.js';
 
 // Node's monotonic clock in bigint nanoseconds; browsers (main or worker) fall back
 // to performance.now() scaled — same units, same call sites, never a Date source.
@@ -87,6 +88,14 @@ let _laneCheckSerial = 0;
 const _laneChecks = new Map();
 let _laneQuotaKey = null;
 
+function checkHostStorage(op, patch) {
+  if (!_laneWriteHook) return Promise.resolve({ ok: false, reason: 'storage-relay-unavailable' });
+  const token = ++_laneCheckSerial;
+  const result = new Promise((resolve) => _laneChecks.set(token, resolve));
+  _laneWriteHook(op, token, patch);
+  return result;
+}
+
 const laneStorageShim = {
   getItem(k) { const v = _laneStore.get(String(k)); return v === undefined ? null : v; },
   setItem(k, v) {
@@ -111,10 +120,15 @@ const laneStorageShim = {
   key(i) { let n = 0; for (const k of _laneStore.keys()) { if (n++ === i) return k; } return null; },
   get length() { return _laneStore.size; },
   checkSaveCommit(patch) {
-    if (!_laneWriteHook) return Promise.resolve({ ok: false, reason: 'storage-relay-unavailable' });
-    const token = ++_laneCheckSerial;
-    const result = new Promise((resolve) => _laneChecks.set(token, resolve));
-    _laneWriteHook('check', token, patch);
+    return checkHostStorage('check', patch);
+  },
+  async publishAutosavePointer(candidate) {
+    const result = await checkHostStorage('publishPointer', candidate);
+    const key = SAVE_POINTER_PREFIX + 'auto';
+    if (result?.ok && this.getItem(key) === candidate.previous) {
+      _laneStore.set(key, candidate.record);
+      bumpSaveStoreGeneration(key, candidate.record);
+    }
     return result;
   },
   restoreSaveSnapshot(snapshot, quotaKey) {
@@ -147,7 +161,8 @@ export function installLaneStorage(globalObj, { onWrite } = {}) {
 }
 
 function stagedSaveEntriesChanged(previous, staged) {
-  const isSaveKey = (key) => key.startsWith('sf.save.') || key.startsWith('sf.recovery.');
+  const isSaveKey = (key) => key.startsWith('sf.save.') || key.startsWith('sf.recovery.')
+    || key.startsWith(SAVE_POINTER_PREFIX);
   for (const [key, value] of staged) {
     if (isSaveKey(key) && previous.get(key) !== value) return true;
   }
