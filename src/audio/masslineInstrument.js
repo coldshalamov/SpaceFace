@@ -54,6 +54,54 @@ export const MASSLINE_PITCH_RATE_MIN = 0.82;
 export const MASSLINE_PITCH_RATE_SPAN = 0.70;
 export const MASSLINE_REEL_COOLDOWN_TICKS = 12;
 
+// fh2-mix-heavy-tow-attach — mass AT ATTACH only (never later strain): a heavy capture's
+// latch lands lower and fuller than a fighter's, before any creak begins. Same 200-mass
+// scale as the FB-079 tow lift; sqrt so a light hull still moves audibly off the bare line.
+// Missing/non-positive mass is exactly the bare line (rate 1, gain 0.78). The heavy caption
+// keeps the distinction legible with sound off / reduced motion, where pitch alone is gone.
+export const MASSLINE_ATTACH_FULL_MASS = 200;
+export const MASSLINE_ATTACH_RATE_DROP = 0.3;
+export const MASSLINE_ATTACH_GAIN_LIFT = 0.2;
+export const MASSLINE_ATTACH_BARE_GAIN = 0.78;
+export const MASSLINE_ATTACH_HEAVY_HEAVINESS = 0.6;
+export const MASSLINE_ATTACH_HEAVY_CAPTION = 'Heavy line on.';
+
+/** Towed mass carried on an attach input/payload, or null when absent (bare line). Pure. */
+export function readAttachTowMass(input) {
+  const payload = input && input.payload;
+  const candidates = [
+    input && input.towMass, input && input.towedMass, input && input.targetMass,
+    payload && payload.towMass, payload && payload.towedMass, payload && payload.targetMass,
+    payload && payload.mass,
+  ];
+  for (const c of candidates) {
+    const n = Number(c);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return null;
+}
+
+/** Attach latch voice for a towed mass. Bare (null) keeps the authored latch exactly. */
+export function masslineAttachVoice(towMass) {
+  const mass = Number.isFinite(towMass) && towMass > 0 ? towMass : null;
+  if (mass == null) {
+    return Object.freeze({
+      towMass: null, heaviness: 0, rate: 1, gain: MASSLINE_ATTACH_BARE_GAIN,
+      heavy: false, caption: MASSLINE_CAPTIONS.attach,
+    });
+  }
+  const heaviness = Math.round(Math.sqrt(clamp(mass / MASSLINE_ATTACH_FULL_MASS, 0, 1)) * 1000) / 1000;
+  const heavy = heaviness >= MASSLINE_ATTACH_HEAVY_HEAVINESS;
+  return Object.freeze({
+    towMass: mass,
+    heaviness,
+    rate: Math.round((1 - MASSLINE_ATTACH_RATE_DROP * heaviness) * 1000) / 1000,
+    gain: Math.round(Math.min(0.98, MASSLINE_ATTACH_BARE_GAIN + MASSLINE_ATTACH_GAIN_LIFT * heaviness) * 1000) / 1000,
+    heavy,
+    caption: heavy ? MASSLINE_ATTACH_HEAVY_CAPTION : MASSLINE_CAPTIONS.attach,
+  });
+}
+
 // CV-THROW — the ear learns the cut. Everywhere else this instrument maps energy to pitch
 // (tension→rate, strain→grit); a release's *grade* is the energy the cut kept, so the snap
 // climbs the same ladder: a razor rings highest and brightest, a merely-good cut lands flat.
@@ -216,13 +264,16 @@ export function resolveMasslineInstrument(input = {}) {
     : releaseGradeGain(klass);
 
   const recipeId = MASSLINE_RECIPES[event];
-  const caption = MASSLINE_CAPTIONS[event];
+  // Attach alone reads the towed mass captured this tick; every other event (strain, reel,
+  // release, break) keeps its authored voice untouched by heaviness.
+  const attachVoice = event === 'attach' ? masslineAttachVoice(readAttachTowMass(input)) : null;
+  const caption = attachVoice ? attachVoice.caption : MASSLINE_CAPTIONS[event];
   const rate = event === 'strain' || event === 'reel'
     ? masslinePitchRate(event === 'reel' ? Math.min(1, reelDelta(input) * 4 + tension) : tension)
     : event === 'release' ? releaseGradeRate(klass)
       : event === 'break' ? 0.92
         : event === 'bridle' ? 1.0
-          : 1.0;
+          : attachVoice ? attachVoice.rate : 1.0;
   const grit = event === 'strain' || event === 'reel' ? masslineGrit(strain) : event === 'break' ? 0.85 : 0;
   const owned = messyRelease;
   const audible = true;
@@ -240,7 +291,8 @@ export function resolveMasslineInstrument(input = {}) {
         : event === 'reel' ? 0.42 + grit * 0.28
           : event === 'bridle' ? 0.7
             : event === 'strain' ? 0.55 + grit * 0.3
-              : 0.78,
+              : attachVoice ? attachVoice.gain : 0.78,
+    ...(attachVoice ? { towMass: attachVoice.towMass, attachHeaviness: attachVoice.heaviness } : {}),
     ...(releaseSpeed != null ? { releaseSpeed } : {}),
     critical: event === 'break' || event === 'strain' || event === 'bridle',
     warning: event === 'break' || event === 'strain',

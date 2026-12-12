@@ -72,7 +72,7 @@ import {
 } from './bombAudio.js';
 import { bindFieldAudio, isFieldLoopKey } from './fieldAudio.js';
 import { bindCommissionCues } from './commissionCues.js';
-import { resolveMasslineInstrument, resolveTetherTone } from './masslineInstrument.js';
+import { readAttachTowMass, resolveMasslineInstrument, resolveTetherTone } from './masslineInstrument.js';
 import {
   IMPACT_MATERIAL_PAIRS,
   IMPACT_PAIR_FAMILIES,
@@ -8763,9 +8763,24 @@ export const audio = {
     // as a stunt, or caption "release".
     if (event === 'release' && !(payload && payload.deliberate === true)) return;
     const tether = this.state && this.state.player && this.state.player.tether;
+    // fh2-mix-heavy-tow-attach: mass AT ATTACH only, resolved on this event tick (never per
+    // frame). The tether:attached payload names the body but carries no mass, so read the
+    // live target's mass first, then the mirror's FB-079 lookup; absent either is the bare
+    // line. Other events pass no towMass and keep their authored voices.
+    let towMass;
+    if (event === 'attach') {
+      towMass = readAttachTowMass({ payload }) ?? undefined;
+      if (towMass === undefined && payload && payload.targetId != null) {
+        const entities = this.state && this.state.entities;
+        const body = entities && typeof entities.get === 'function' ? entities.get(payload.targetId) : null;
+        if (body && Number.isFinite(body.mass) && body.mass > 0) towMass = body.mass;
+      }
+      if (towMass === undefined && typeof this._tetherTowMass === 'function') towMass = this._tetherTowMass(tether);
+    }
     const voice = resolveMasslineInstrument({
       event,
       payload,
+      towMass,
       tension: tether && Number(tether.load),
       strain: tether && Number(tether.strain),
       classification: payload && payload.classification,
@@ -8806,6 +8821,11 @@ export const audio = {
         rate: voice.rate,
         critical: voice.critical,
         position: payload && payload.pos,
+        // Attach is information: kept at full gain under reduced motion, and the heavy
+        // variant's caption (voice.caption) names the weight when pitch cannot be heard.
+        ...(event === 'attach' ? {
+          reducedMotionKept: true, towMass: voice.towMass ?? undefined, attachHeaviness: voice.attachHeaviness,
+        } : {}),
       });
       // Latch dedupe: the player's tether:latched receipt lands the same tick as this
       // attach, and its verb-table lock (sfx_tether_latch_lock) is already a layer inside

@@ -1,5 +1,10 @@
 import { captionForGameplayRecipe, formatCaptionText, isUiBlipRecipe } from '../ui/captions.js';
 import { currentGameLocale, localizeText } from '../localization/sourceText.js';
+import {
+  MASSLINE_ATTACH_HEAVY_CAPTION,
+  MASSLINE_ATTACH_HEAVY_HEAVINESS,
+  masslineAttachVoice,
+} from './masslineInstrument.js';
 
 // These sounds already have a receipt/voice-owned caption. Their semantic owner also
 // works when the sound is muted, and keeps physical flashes out of the visible floor.
@@ -80,6 +85,18 @@ export function emitAdmittedRecipeCaption(owner, recipeId, recipe, opts, busName
   } else if (keyCap) {
     caption = Object.freeze({ ...caption, baseText: keyCap.text, authored: true, urgency: keyCap.urgency, event: keyCap.event,
       text: formatCaptionText(keyCap.text, caption.clock) });
+  }
+  // fh2-mix-heavy-tow-attach: a heavy latch reads heavier in words too, so the distinction
+  // survives mute and reduced motion (where a pitch drop alone cannot be seen/heard apart).
+  // Only an explicitly mass-carrying play opts in; a bare latch keeps "Line's on." exactly.
+  if (recipeId === 'sfx.tetherLatch' && !hero && !keyCap) {
+    const heaviness = Number.isFinite(opts?.attachHeaviness)
+      ? opts.attachHeaviness
+      : masslineAttachVoice(opts?.towMass).heaviness;
+    if (heaviness >= MASSLINE_ATTACH_HEAVY_HEAVINESS) {
+      caption = Object.freeze({ ...caption, baseText: MASSLINE_ATTACH_HEAVY_CAPTION, authored: true, urgency: 'high', event: 'massline.attach',
+        text: formatCaptionText(MASSLINE_ATTACH_HEAVY_CAPTION, caption.clock) });
+    }
   }
   const now = owner.rt?.ctx?.currentTime ?? owner.state?.simTime ?? 0;
   const recent = owner.rt._recipeCaptionTimes ||= new Map();

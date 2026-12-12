@@ -4,6 +4,7 @@
 // shield, boost, vent, purchase, and Massline attach already speak on the default route.
 
 import { ACTION_DEFS } from '../data/combatDefs.js';
+import { masslineAttachVoice, readAttachTowMass } from './masslineInstrument.js';
 
 export const MINIMAL_ACTION_AUDIO_MAX_DELAY_TICKS = 6;
 
@@ -237,14 +238,34 @@ export function requestMinimalActionAudio(host, id, payload, tick) {
     ? payload.pos
     : null;
   if (typeof host.play !== 'function') return { spec, tick: nowTick, played: false };
+  // fh2-mix-heavy-tow-attach: the attachment row varies by towed mass at attach (bare line
+  // when no mass is published — exactly spec.importance/rate 1). Every other row is untouched.
+  let attachVoice = null;
+  if (spec.id === 'attachment') {
+    let towMass = readAttachTowMass({ payload });
+    if (towMass == null && payload && payload.targetId != null) {
+      const entities = host.state && host.state.entities;
+      const body = entities && typeof entities.get === 'function' ? entities.get(payload.targetId) : null;
+      if (body && Number.isFinite(body.mass) && body.mass > 0) towMass = body.mass;
+    }
+    if (towMass == null && typeof host._tetherTowMass === 'function') {
+      const m = host._tetherTowMass(host.state && host.state.player && host.state.player.tether);
+      if (Number.isFinite(m) && m > 0) towMass = m;
+    }
+    attachVoice = masslineAttachVoice(towMass);
+  }
   host.play(spec.recipeId, {
-    gain: spec.importance,
+    gain: attachVoice ? attachVoice.gain : spec.importance,
     critical: spec.importance >= 0.8,
     reducedMotionKept: true,
     position,
+    ...(attachVoice ? { rate: attachVoice.rate, towMass: attachVoice.towMass ?? undefined, attachHeaviness: attachVoice.heaviness } : {}),
   });
   if (!host._minimalActionLog) host._minimalActionLog = [];
-  host._minimalActionLog.push({ id: spec.id, recipeId: spec.recipeId, tick: nowTick });
+  host._minimalActionLog.push({
+    id: spec.id, recipeId: spec.recipeId, tick: nowTick,
+    ...(attachVoice ? { rate: attachVoice.rate, attachHeaviness: attachVoice.heaviness } : {}),
+  });
   return { spec, tick: nowTick, played: true };
 }
 
