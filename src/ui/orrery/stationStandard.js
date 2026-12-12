@@ -1453,7 +1453,17 @@ ${PA} .sx-cc__vitals {
 ${PA} .sx-cc__vital b { color:#edf2ef; font-weight:600; }
 ${PA} .sx-cc__vital.is-warn b { color:#f2b950; }
 
-/* Single news line */
+/* Let the artwork give up space first. A wrapped job or its action must fit inside the paper. */
+${PA} .sx-cc__hero, ${PA} .sx-cc__news, ${PA} .sx-cc__news > button { flex:none; }
+${PA} .sx-cc__news [data-cc-handoff] { white-space:nowrap; }
+@media (max-width:700px) {
+  ${PA} .sx-cc__news { flex-wrap:wrap; gap:8px; }
+  ${PA} .sx-cc__news-text { flex-basis:100%; }
+}
+@media (max-height:540px) {
+  ${PA} .sx-concourse { overflow-y:auto; gap:7px; }
+  ${PA} .sx-cc__spacer { display:none; }
+}
 ${PA} .sx-cc__news {
   display:flex; align-items:center; gap:12px; min-height:36px; padding:7px 14px;
   border:1px solid rgb(154 198 218 / .24); border-left:3px solid ${ICE}; border-radius:2px;
