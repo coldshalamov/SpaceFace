@@ -190,7 +190,9 @@ export class TacticalAIStack {
     const activeMembers = this.memberBatchEnabled ? this._activeDecisionMembers(orderedMembers, tick) : null;
     // Combat members beyond FAR_DOCTRINE_WU of the player refresh perception/doctrine at half rate
     // (decisions are replayed from cache in between), staggered by id so the load stays flat.
-    const farOrigin = this.memberBatchEnabled ? this._farOrigin() : null;
+    const player = this.memberBatchEnabled && typeof this.ports.world?.player === 'function'
+      ? this.ports.world.player() : null;
+    const farOrigin = this.memberBatchEnabled ? this._farOrigin(player) : null;
     if (profiling) {
       profiler.record('tacticalAI.stack.roster', nowNs() - phaseStart);
       phaseStart = nowNs();
@@ -207,7 +209,7 @@ export class TacticalAIStack {
       if (!retained) perceptionsByEntity.set(member.id, this.perceptionCache.get(member.id));
       if (!this.memberBatchEnabled || !this.perceptionCache.has(member.id)
         || urgentThisTick?.has(member.id)
-        || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick, this.refreshPeriodTicks)) {
+        || memberRefreshDue(member, tick, activeMembers, player, farOrigin, this.refreshFromTick, this.refreshPeriodTicks)) {
         refreshIds.push(member.id);
         dueMembers.add(member.id);
       }
@@ -257,14 +259,12 @@ export class TacticalAIStack {
     if (commanderDue) this.lastCommanderTick = tick;
     // Freeze the command/perception boundary before any pilot acts. Enemy Mind exchanges only
     // delayed self-reports; it never receives the director, action port or authoritative world.
-    let preparedSquads = null;
+    const mindDue = this.enemyMind && this._ownerDue(tick, this.lastMindTick, 0);
     let mindPlans = this.lastMindPlans;
-    if (this.enemyMind && this._ownerDue(tick, this.lastMindTick, 0)) {
-      preparedSquads = new Map();
+    if (mindDue) {
       const directivesByEntity = new Map();
       for (const squadDef of roster) {
         const result = this._squadResult(squadDef, tick, perceptionsByEntity, director, commanderDue);
-        preparedSquads.set(squadDef.id, result);
         for (const member of squadDef.members) {
           const perception = perceptionsByEntity.get(member.id);
           const directive = result.directives.get(member.id);
@@ -281,15 +281,22 @@ export class TacticalAIStack {
     }
 
     for (const squadDef of roster) {
-      const squadResult = preparedSquads ? preparedSquads.get(squadDef.id)
+      const squadResult = mindDue ? this.lastSquadResults.get(squadDef.id)
         : this._squadResult(squadDef, tick, perceptionsByEntity, director, commanderDue);
-      squads.push(freeze({
-        squadId: squadResult.squadId,
-        tick: squadResult.tick,
-        tactic: squadResult.tactic,
-        focusTargetId: squadResult.focusTargetId,
-        directives: freeze([...squadResult.directives.values()]),
-      }));
+      // Commander results are replaced on a new order. Publish their ordered member list
+      // once per order instead of rebuilding the same array on every steering step.
+      let orders = squadResult.orders;
+      if (!orders) {
+        orders = freeze({
+          squadId: squadResult.squadId,
+          tick: squadResult.tick,
+          tactic: squadResult.tactic,
+          focusTargetId: squadResult.focusTargetId,
+          directives: freeze([...squadResult.directives.values()]),
+        });
+        if (!this.freezeResults) squadResult.orders = orders;
+      }
+      squads.push(orders);
       for (const member of squadDef.members) {
         let priorDecision = this.lastDecisionByEntity.get(member.id);
         const due = dueMembers.has(member.id);
@@ -315,15 +322,14 @@ export class TacticalAIStack {
             const combatDoctrine = priorDecision.combatDoctrine || null;
             const directive = applyEnemyMindDirective(
               overrideDirectiveForWingOrder(squadDirective, cachedPerception, freeze), mind, freeze);
-            const effectiveDirective = applyEnemyMindDirective(
-              combatDoctrine ? overrideDirectiveForCombatDoctrine(directive, combatDoctrine) : directive, mind, freeze);
+            const effectiveDirective = applyDoctrineOrder(directive, combatDoctrine, mind, freeze);
             // Keep tactical waypoints live without re-running action selection. This is motor
             // control, not another utility think; the accepted action and its gates stay intact.
             this._applyFriendlySeparationTier(cachedPerception && cachedPerception.self);
             const request = mind?.ownManeuver || authoredManeuver ? this.maneuver.plan({
               tick, entityId: member.id, perception: cachedPerception, behavior: authoredAction, directive: effectiveDirective,
             }) : cached.maneuver;
-            cached = freeze({ ...cached, directive: effectiveDirective, action: authoredAction, maneuver: request, enemyMind: mind });
+            cached = updateSteering(cached, effectiveDirective, authoredAction, request, mind, freeze);
             this.lastDecisionByEntity.set(member.id, cached);
           } else {
             // A goal restored from a save is re-bound to this planner.
@@ -384,8 +390,7 @@ export class TacticalAIStack {
           if (combatDoctrine.fallbackSpent === true) member.data.ai.woundedFallbackSpent = true;
           else if (combatDoctrine.fallbackRearmed === true) member.data.ai.woundedFallbackSpent = false;
         }
-        const effectiveDirective = applyEnemyMindDirective(
-          combatDoctrine ? overrideDirectiveForCombatDoctrine(directive, combatDoctrine) : directive, mind, freeze);
+        const effectiveDirective = applyDoctrineOrder(directive, combatDoctrine, mind, freeze);
         if (this.memberBatchEnabled && !retreatOrdered && !due
           && priorDecision && !doctrineDecisionChanged(priorDecision.combatDoctrine, combatDoctrine)
           && !enemyMindDecisionChanged(priorDecision.enemyMind || null, mind)) {
@@ -402,7 +407,7 @@ export class TacticalAIStack {
               const request = mind?.ownManeuver || authoredManeuver ? this.maneuver.plan({
                 tick, entityId: member.id, perception, behavior: action, directive: effectiveDirective,
               }) : cached.maneuver;
-              cached = freeze({ ...cached, directive: effectiveDirective, action, maneuver: request, enemyMind: mind });
+              cached = updateSteering(cached, effectiveDirective, action, request, mind, freeze);
               this.lastDecisionByEntity.set(member.id, cached);
             }
           }
@@ -517,10 +522,7 @@ export class TacticalAIStack {
     }
   }
 
-  _farOrigin() {
-    const player = this.ports && this.ports.world && typeof this.ports.world.player === 'function'
-      ? this.ports.world.player()
-      : null;
+  _farOrigin(player) {
     if (player && player.pos && Number.isFinite(player.pos.x) && Number.isFinite(player.pos.z)) return player.pos;
     // Production has no world port, so the far rule reads the pilot's position through the
     // system's farOrigin port.
@@ -572,61 +574,17 @@ export class TacticalAIStack {
           this.memberCursor = (this.memberCursor + batchSize) % count;
         }
       }
-      return this._sleepInactiveMembers(selected, orderedMembers, tick);
+      return selected;
     }
     if (batchSize >= count) {
       this.memberCursor = 0;
       for (const member of orderedMembers) selected.add(member.id);
-      return this._sleepInactiveMembers(selected, orderedMembers, tick);
+      return selected;
     }
     for (let offset = 0; offset < batchSize; offset++) {
       selected.add(orderedMembers[(this.memberCursor + offset) % count].id);
     }
     this.memberCursor = (this.memberCursor + batchSize) % count;
-    // Urgent thinks — a hit landing on the hull, an inbound projectile warning — join the
-    // selection on top of the rotation exactly once, so the victim's full think runs on this
-    // tick instead of whenever its cohort slot would have come up.
-    if (this._urgentSet && this._urgentSet.size) {
-      for (const member of orderedMembers) {
-        if (this._urgentSet.has(member.id)) selected.add(member.id);
-      }
-    }
-    this._sleepInactiveMembers(selected, orderedMembers, tick);
-    return selected;
-  }
-
-  _sleepInactiveMembers(selected, orderedMembers, tick) {
-    const player = this.ports && this.ports.world && typeof this.ports.world.player === 'function'
-      ? this.ports.world.player()
-      : null;
-    const fallbackOrigin = player && player.pos ? player.pos : null;
-    const fallbackPlayerId = player && player.id;
-    const fallbackPlayerTeam = player && player.team;
-    for (const member of orderedMembers) {
-      if (!selected.has(member.id)) continue;
-      const playerId = member.playerId ?? fallbackPlayerId;
-      const playerTeam = member.playerTeam ?? fallbackPlayerTeam;
-      const owner = {
-        id: member.id,
-        isPlayer: member.id === playerId,
-        team: member.team,
-        alive: member.alive !== false,
-        pos: member.pos || (member.self && member.self.pos) || null,
-        ai: { combatant: !!member.combatDoctrineId, passive: member.passive === true },
-        activity: member.activity || null,
-      };
-      if (!shouldOwnerThink(tick, owner, {
-        playerId,
-        playerTeam,
-        origin: member.authorityOrigin || fallbackOrigin,
-        authorityRadius: finitePositive(member.authorityRadius, TABLE_AI_AUTHORITY_WU),
-        sleepPeriodTicks: 8,
-        activePeriodTicks: 1,
-        nearPeriodTicks: 1,
-      })) {
-        selected.delete(member.id);
-      }
-    }
     return selected;
   }
 
@@ -772,6 +730,24 @@ function sortRosterRows(rows, decisions = false, keys = null) {
   });
 }
 
+function applyDoctrineOrder(directive, doctrine, mind, freeze) {
+  // The mind already shaped the wing order. Only a doctrine that actually rewrote it
+  // needs the veto and steering override applied a second time.
+  if (!doctrine) return directive;
+  const order = overrideDirectiveForCombatDoctrine(directive, doctrine);
+  return order === directive ? order : applyEnemyMindDirective(order, mind, freeze);
+}
+
+function updateSteering(decision, directive, action, maneuver, enemyMind, freeze) {
+  // retickDecision already provided a writable live record; only snapshot callers need a copy.
+  if (freeze !== identity) return freeze({ ...decision, directive, action, maneuver, enemyMind });
+  decision.directive = directive;
+  decision.action = action;
+  decision.maneuver = maneuver;
+  decision.enemyMind = enemyMind;
+  return decision;
+}
+
 function retickDecision(decision, tick, doctrine = decision && decision.combatDoctrine) {
   if (!decision || !decision.maneuver) return decision;
   const maneuver = retickManeuver(decision.maneuver, tick);
@@ -832,6 +808,10 @@ function doctrineRefreshDue(member, tick, farOrigin = null, fromTick = tick, per
     }
     bucket = hash % period;
   }
+  // Most pilots are off-slot. Read their pose and test distance only on a possible turn.
+  const from = Number.isFinite(fromTick) && fromTick < tick ? Math.max(fromTick, tick - period * 2 + 1) : tick;
+  const firstSlot = from + (bucket + period - from % period) % period;
+  if (firstSlot > tick) return false;
   let far = false;
   if (farOrigin) {
     const pos = member.pos || (member.self && member.self.pos);
@@ -844,18 +824,37 @@ function doctrineRefreshDue(member, tick, farOrigin = null, fromTick = tick, per
   // alternate two-period windows) fell anywhere in (last think, this think]. A stack that thinks
   // every tick sees a one-tick window, which is exactly the original per-tick test. The period
   // is 3 for a stack pinned at the legacy cadence and the production think interval (6).
-  const from = Number.isFinite(fromTick) && fromTick < tick ? Math.max(fromTick, tick - period * 2 + 1) : tick;
-  for (let t = from; t <= tick; t++) {
-    if (bucket !== t % period) continue;
+  for (let t = firstSlot; t <= tick; t += period) {
     if (!far || (Math.floor(t / (period * 2)) & 1) === (bucket & 1)) return true;
   }
   return false;
 }
 
-function memberRefreshDue(member, tick, activeMembers, farOrigin = null, fromTick = tick, period = DOCTRINE_REFRESH_TICKS) {
-  return normalizeCombatDoctrineId(member && member.combatDoctrineId) != null
-    ? doctrineRefreshDue(member, tick, farOrigin, fromTick, period)
-    : activeMembers.has(member.id);
+function memberRefreshDue(member, tick, activeMembers, player, farOrigin, fromTick, period) {
+  // Only the rotating non-doctrine batch uses the sleep gate. Check it in the sensor pass,
+  // after fresh spawns and urgent interrupts, instead of scanning every ship to filter a set.
+  if (normalizeCombatDoctrineId(member.combatDoctrineId) != null) {
+    return doctrineRefreshDue(member, tick, farOrigin, fromTick, period);
+  }
+  if (!activeMembers.has(member.id)) return false;
+  const playerId = member.playerId ?? player?.id;
+  return shouldOwnerThink(tick, {
+    id: member.id,
+    isPlayer: member.id === playerId,
+    team: member.team,
+    alive: member.alive !== false,
+    pos: member.pos || member.self?.pos || null,
+    ai: { combatant: !!member.combatDoctrineId, passive: member.passive === true },
+    activity: member.activity || null,
+  }, {
+    playerId,
+    playerTeam: member.playerTeam ?? player?.team,
+    origin: member.authorityOrigin || player?.pos || null,
+    authorityRadius: finitePositive(member.authorityRadius, TABLE_AI_AUTHORITY_WU),
+    sleepPeriodTicks: 8,
+    activePeriodTicks: 1,
+    nearPeriodTicks: 1,
+  });
 }
 
 function retickManeuver(request, tick) {

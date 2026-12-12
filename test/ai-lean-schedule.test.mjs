@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/doctrine.js';
+import { createEnemyMindPort } from '../src/ai/enemyMind/port.js';
 import { TacticalAIStack } from '../src/ai/stack.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 
@@ -190,32 +191,38 @@ function combatAI() {
   };
 }
 
-test('the director, commander and mind keep the 3-tick pace, so tempo holds in seconds', () => {
-  // EncounterDirector paces in calls (phaseTick++, cooldowns, pressure ramp per call against
-  // call-count windows such as buildMinTicks 180). The squad commander (formation slew per call)
-  // and the enemy mind (think cap per call) share the same period, independent of the 6-tick
-  // per-hull decision slot.
-  const directorCalls = (interval) => {
+test('startup seeds each planner once, then each gets 20 staggered turns per second', () => {
+  const turns = (first, interval, steps) => {
+    const player = ship(100, 0, 0), hull = ship(31, 1, 200, combatAI());
+    const state = { simTime: 0, rng: () => 0.4 };
+    const ports = fixturePorts([{ id: 'wing', members: [{ id: hull.id, team: hull.team,
+      capabilities: ['drive', 'sensor', 'weapon', 'ranged'], combatDoctrineId: 'interceptor_flyby' }] }]);
+    ports.sensors.frameFor = (_id, tick) => frame(hull, player, tick);
+    ports.enemyMind = createEnemyMindPort({ stateProvider: () => state });
     const stack = new TacticalAIStack({
-      seed: 1, ports: fixturePorts([]),
+      seed: 1, ports,
       config: { trace: { enabled: false }, runtime: { decisionIntervalTicks: interval, memberBatchSize: 3, memberBatchSpreadTicks: 3 } },
     });
-    const ticks = [];
-    const commanderTicks = [];
-    const update = stack.director.update.bind(stack.director);
-    stack.director.update = (tick, ...rest) => { ticks.push(tick); return update(tick, ...rest); };
-    for (let tick = 0; tick < 60; tick++) {
-      stack.update(tick, {});
-      if (stack.lastCommanderTick === tick) commanderTicks.push(tick);
+    const calls = { director: [], commander: [], enemyMind: [] };
+    for (const key of Object.keys(calls)) {
+      const update = stack[key].update.bind(stack[key]);
+      stack[key].update = (...args) => { calls[key].push(state.tick); return update(...args); };
     }
-    return { ticks, commanderTicks, stack };
+    for (let tick = first; tick < first + steps; tick++) {
+      state.tick = tick;
+      state.simTime = tick / 60;
+      stack.update(tick, {});
+    }
+    return calls;
   };
-  const lean = directorCalls(6);
-  assert.equal(lean.stack.thinkPeriodTicks, 6);
-  assert.equal(lean.stack.pacedPeriodTicks, 3);
-  assert.equal(lean.ticks.length, 20, 'twenty director calls a second, as shipped');
-  assert.equal(lean.commanderTicks.length, 20, 'twenty commander calls a second');
-  assert.equal(directorCalls(1).ticks.length, 60, 'an every-tick stack keeps an every-tick director');
+  // The stack may first see the simulation at tick zero or after the first physical step.
+  for (const first of [0, 1]) {
+    const calls = turns(first, 6, 61);
+    for (const [name, phase] of [['director', 1], ['commander', 2], ['enemyMind', 3]]) {
+      assert.deepEqual(calls[name], [first, ...Array.from({ length: 20 }, (_, i) => first + phase + 3 * i)], name);
+    }
+  }
+  assert.equal(turns(1, 1, 60).director.length, 60, 'an every-tick stack keeps an every-tick director');
 });
 
 test('the non-doctrine member batch spreads evenly over the 6-tick window', () => {
