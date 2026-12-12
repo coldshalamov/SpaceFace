@@ -38,18 +38,7 @@ import {
 export const FOUNDRY_APPROACH_ALERT = 'foundry-plate-approach';
 export const FOUNDRY_RETURN_ALERT = 'foundry-return';
 
-// ── Mechanical one-voice ownership (ONEVOICE-ALERT-DEDUPE) ─────────────────────────────────────
-// Short status lines that THIS module always routes through the arbiter (announce → voice:say).
-// Parallel emitters (e.g. floatingText cargo:full toast, legacy alert→toast bridges) must not also
-// push them into #toasts / #toast-live — that would double-speak tutorial/danger semantics.
-// Long tutorial copy ("Cargo hold full! Dock at…") is NOT listed: onboarding owns that via the
-// tutorial channel; transaction ACKs and numeric/loot floaters are never in this set.
-export const VOICE_OWNED_ALERT_TEXTS = Object.freeze([
-  'Hold full. Dock to sell.',
-  'Shield down — protect the hull',
-  'Taking fire',
-  'Out of fuel',
-]);
+export { VOICE_OWNED_ALERT_TEXTS, normalizeAlertToastText, isVoiceOwnedAlertToast } from '../data/alertVoice.js';
 
 const BLOCKED_OUTPUT_STATES = new Set(['starved', 'no-power', 'backlogged']);
 
@@ -142,29 +131,6 @@ export function applyBlockedOutputMachine(blocked, payload) {
   if (blockedOutputAlertText(payload)) next.add(key);
   else next.delete(key);
   return next;
-}
-
-/** Normalize a status line for ownership compare (case/punct-insensitive exact short match). */
-export function normalizeAlertToastText(text) {
-  return String(text || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[!.,…:]+$/g, '')
-    .trim();
-}
-
-/**
- * True when `text` is a short alert semantic owned by the one-voice floor.
- * Used by toasts.js to drop parallel announcements; safe for long tutorial/ACK strings (false).
- */
-export function isVoiceOwnedAlertToast(text) {
-  if (text == null || text === '') return false;
-  const n = normalizeAlertToastText(text);
-  if (!n) return false;
-  for (let i = 0; i < VOICE_OWNED_ALERT_TEXTS.length; i++) {
-    if (normalizeAlertToastText(VOICE_OWNED_ALERT_TEXTS[i]) === n) return true;
-  }
-  return false;
 }
 
 const DOCK_PROMPT_NAME_MAX = 28;

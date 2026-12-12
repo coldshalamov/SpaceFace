@@ -4,7 +4,7 @@
 
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { validCharonApproachReceipt } from '../world/charonSupplyReadout.js';
-import { isVoiceOwnedAlertToast } from './alerts.js';
+import { isVoiceOwnedAlertToast } from '../data/alertVoice.js';
 import { getPromptDevice } from './bindings.js';
 import { controlPrompt } from './controlPrompts.js';
 import { isSwarmGlass, swarmGlassAdmits, swarmCalloutText } from './swarmGlass.js';
