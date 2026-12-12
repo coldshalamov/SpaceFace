@@ -516,6 +516,7 @@ import {
   manifestProofIdsForWarmedBody,
   manifestProofLedger,
   noteUnmanifestedFamily,
+  swarmOpeningFamilies,
 } from './contentManifest.js';
 import { leanPassesEnabled, LEAN_PASS_OFFSCREEN, LEAN_PASS_SCREEN } from './leanDrawProof.js';
 import { bodyAdmissionFamilyKey, bodyFamilyApplies, createBodyFamilyLedger } from './bodyAdmissionFamilies.js';
@@ -7802,6 +7803,10 @@ function warmAuthoredHullHitFlash(mesh) {
   const data = mesh && mesh.userData;
   if (!data || (data.presentationEntityType !== 'ship' && data.presentationEntityType !== 'drone')) return;
   try { warmHullHitFlash(mesh); } catch (_) { /* the flash re-warms on its own first hit */ }
+}
+
+function foundryCourse(run) {
+  return run?.ruleset === SWARM_RULESET && run.arenaId === FOUNDRY_ARENA_ID && run.telemetry?.circuit == null;
 }
 
 function swarmRosterWarmWave(run) {
@@ -19953,6 +19958,7 @@ export const render = {
     onBus('game:started', () => globalLawArenaDressing.resetStormPresentation());
     onBus('run:wavePlanned', (p) => {
       this._kickWaveHullDecodeRunway(p);
+      this._advanceFoundryRoster(p);
     });
     // Continue decode runway — the worker-prepared envelope arrives before restore clears
     // the live world; its entity histogram is the only prefetch source that names the saved
@@ -20476,6 +20482,21 @@ export const render = {
   // schedule/package/swarm keys only, notes them for residency priority, and kicks the
   // same preloadAuthoredAssetsForEntity path kickDecode uses. No vf.build, no pipeline
   // compile, no dummy catalog.
+  _advanceFoundryRoster({ wave, plan } = {}) {
+    const run = this.state?.run;
+    if (!foundryCourse(run) || plan?.mode !== SWARM_RULESET || plan.swarm?.circuit
+        || !Number.isInteger(wave) || wave < 2 || !this._rosterPrewarmIds) return;
+    // Each real plan advances the window. The first three rounds already have
+    // their live and wreck programs. A missed announcement self-heals next round.
+    const ids = swarmOpeningFamilies(wave, run.arenaId);
+    for (const id of ids) {
+      if (this._swarmWarmCoveredEnemyIds?.has(id) || this._rosterPrewarmIds.has('runway:ship:' + id)) ids.delete(id);
+    }
+    if (ids.size === 0) return;
+    const specs = swarmRosterShipExemplarSpecs('runway:ship:', { enemyIds: ids });
+    if (specs.length) this._admitSurvivalRosterPrewarm({ specs }, { scope: 'wave' });
+  },
+
   _kickWaveHullDecodeRunway(payload) {
     const plan = payload && payload.plan;
     const keys = collectWaveHullDecodeKeys(plan);
@@ -20624,21 +20645,14 @@ export const render = {
     observePipelineAdmission(warmGeology());
   },
 
-  // PQ-210.00 Crucible roster prewarm. A wave that introduces a hull the GPU has never drawn
-  // pays the authored composition's program link + first upload inside the fight (~180 ms at
-  // second 22 of the seed-4242 probe). The arena publishes real makeEnemySpawnSpec exemplars on
-  // every run:wavePlanned — well before the wave materializes — and each rides the SAME admission
-  // path a live spawn takes: hidden scene membership (the authored upgrade queue drops jobs whose
-  // boundary is not a scene descendant), requestAuthoredUpgrade for authored hulls, and
-  // compileObjectPipelines for procedural ones, plus one projectile exemplar per roster weapon.
-  // The roots stay mounted-but-invisible until run:ended: retention keeps the programs resident
-  // so the live spawn's first draw is a cache hit, not a link. Event-driven only — no per-frame
-  // work, no sim-state writes.
+  // Admit upcoming hulls and their weapons through production composition.
+  // Hidden roots retain linked variants until run:ended.
   _admitSurvivalRosterPrewarm(payload, options = {}) {
     const specs = payload && payload.specs;
     // The ordinary opening cook owns generic intro families. This event requests only
     // its two scripted hulls and weapons, not the survival catalog or another generic warm.
-    const includeGenericWarm = options.scope !== 'onboarding';
+    const wave = options.scope === 'wave';
+    const includeGenericWarm = !wave && options.scope !== 'onboarding';
     const state = this.state;
     if (!Array.isArray(specs) || !this.vf || !this.scene || !this.renderer) return;
     const compilePipelines = (subject) => (
@@ -20665,7 +20679,8 @@ export const render = {
       // Asteroid field records promote into entities on approach; one real build per canonical
       // type warms the leaf + detail material family the promotion can ever draw.
       asteroidVisualExemplarSpecs(),
-    ) : specs.concat(wreckVisualExemplarSpecs('onboarding-roster-prewarm:wreck:'));
+    ) : specs.concat(wave ? hulkExemplarSpecsForShips(specs, 'runway:hulk:')
+      : wreckVisualExemplarSpecs('onboarding-roster-prewarm:wreck:'));
     // A re-emit with nothing new must queue zero census-hold work — the same
     // dedupe the per-spec ledger gives inside the drain, applied at mint time:
     // every exemplar/weapon already ledgered and the leaf + catalog legs already
@@ -20712,7 +20727,7 @@ export const render = {
       // can need its catalog even when every hull is covered, or its spec list is empty.
       if (includeGenericWarm) specQueue.set(null, { compilePipelines, exemplarSpecs, includeGenericWarm: true });
       // Onboarding's wreck tail must survive a fold even when every payload hull is covered.
-      else specQueue.set('onboarding-roster-prewarm:wreck-tail', { compilePipelines, exemplarSpecs, includeGenericWarm: false });
+      else if (!wave) specQueue.set('onboarding-roster-prewarm:wreck-tail', { compilePipelines, exemplarSpecs, includeGenericWarm: false });
       for (const spec of specs) {
         if (!spec || spec.id == null || spec.type === 'fx' || spec.type === 'projectile') continue;
         if (specQueue.has(spec.id)) continue;
@@ -20913,6 +20928,7 @@ export const render = {
             // fitSeed/palette = the exact chunk keys the second witness must promote.
             upgradeJobKey: witness > 0 ? `rosterPrewarm:${spec.id}:w${witness}` : undefined,
             residencyRole: 'survival-roster-prewarm',
+            foundryRosterWitness: spec.data?.swarmCharacter != null,
             sectorId: (this.state && this.state.world && this.state.world.currentSectorId) || null,
             // Detached (mountToScene:false) exemplars never take scene parentage —
             // the id-retention check alone is the owner liveness there. Requiring
@@ -21377,14 +21393,8 @@ export const render = {
     // skips this block: the scripted intro spawns no roster ships, and sixteen whole-ship
     // compose jobs queued behind the live entities' upgrades could not settle inside the
     // 20 s shell — their late drain would link inside measured frames instead.
-    // Launch warms every archetype the run can ever field (contentManifest.swarmRunEnemyIds:
-    // roster, authored casts, every boss row and escort, capital-score members). A hull that
-    // first compiles inside a round pays a link stall in the middle of a fight; smooth play
-    // beats a shorter load, so the whole run's families link behind the shell.
-    // waveBase is the live run's wave, not a literal 1: a mid-run save load re-cooks and must
-    // cover every archetype already unlocked, while a fresh launch pays only wave 1.
-    // Non-swarm survival cooks share this profile but have no eligibility ladder — a
-    // schedule-driven plan can field anything on wave 1, so they keep the whole roster.
+    // Swarm forecasts three rounds of actual ship and wreck compositions. The full
+    // manifest stays decoded. Alternate schedules and restores keep their full set.
     const liveRuleset = survivalRunHoldsArena(state) ? state.run.ruleset : SWARM_RULESET;
     const swarmScoped = liveRuleset === SWARM_RULESET;
     warm.swarmScoped = swarmScoped;
@@ -21393,7 +21403,11 @@ export const render = {
     // warm minted for another wave (door-staged at wave 1, adopted by a wave-N
     // restore) apart from one minted for this launch.
     warm.waveBase = waveBase;
-    const shipSpecs = profile === 'crucible' ? swarmRosterShipExemplarSpecs(`${specPrefix}ship:`) : [];
+    warm.courseWindow = profile === 'crucible' && swarmScoped && waveBase === 1
+      && (!survivalRunHoldsArena(state) || foundryCourse(state.run));
+    const shipSpecs = profile === 'crucible' ? swarmRosterShipExemplarSpecs(`${specPrefix}ship:`, {
+      enemyIds: warm.courseWindow ? swarmOpeningFamilies(waveBase, FOUNDRY_ARENA_ID) : null,
+    }) : [];
     warm.shipSpecs = profile === 'opening' ? openingWarmShipSpecsForState(state) : shipSpecs;
     warm.broodBodies = [];
     if (profile === 'crucible' && swarmScoped) {
@@ -22358,7 +22372,7 @@ export const render = {
         if (openingWarm && openingWarm.root) {
           this._earlyCrucibleWarm = openingWarm;
             }
-      } else if (state.run.ruleset !== SWARM_RULESET) {
+      } else if (state.run.ruleset !== SWARM_RULESET || (staged.courseWindow && !foundryCourse(state.run))) {
         // Staged for the default ruleset's cast; another ruleset can field the whole roster.
         this._discardEarlyCrucibleWarm();
       } else if (staged.swarmScoped === true

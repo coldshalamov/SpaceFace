@@ -9,7 +9,7 @@ import { SWARM_FEEL_PROFILE } from '../src/data/swarmFeelProfile.js';
 // between-round additions and confirms which entries can spawn together.
 
 const { swarmEligibleEnemyIds, SWARM_ROSTER, SWARM_BOSS_ROTATION, bossPackagesFor } = await import('../src/data/swarmMode.js');
-const { swarmRunEnemyIds } = await import('../src/render/contentManifest.js');
+const { swarmRunEnemyIds, swarmOpeningFamilies } = await import('../src/render/contentManifest.js');
 const {
   swarmRosterShipExemplarSpecs,
   resolveComposedShipRecipe,
@@ -28,7 +28,7 @@ const DRAFT_SOURCE = readFileSync(
 const PARTS_SOURCE = readFileSync(
   new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8',
 );
-const { launchPackageKeys, warmHullFilesForSpecs, withFoundryStowawayReserve } = await import('../src/render/renderer.js');
+const { render, launchPackageKeys, warmHullFilesForSpecs, withFoundryStowawayReserve } = await import('../src/render/renderer.js');
 const { WHOLE_SHIP_LOD_RUNTIME_DEMOTION } = await import('../src/render/wholeShipLodPolicy.js');
 const { representativeCombatRecipeForEntity } = await import('../src/runtime/representativeCombatActors.js');
 const { planOrdinarySwarmRound } = await import('../src/runtime/survivalRoundPlan.js');
@@ -42,6 +42,45 @@ const ALL_ROSTER_IDS = [
     ...SWARM_BOSS_ROTATION.flatMap((boss) => bossPackagesFor(boss).map((pkg) => pkg.enemyId)),
   ]),
 ];
+
+test('Foundry prepares the next cast and its champion once, two rounds ahead', () => {
+  const run = { ruleset: 'swarm', seed: 73311, arenaId: 'helios_core', modifiers: [], telemetry: {} };
+  const opening = swarmOpeningFamilies(1, run.arenaId);
+  assert.deepEqual([...opening].sort(), ['detonator_dart', 'lancer_sniper', 'wasp_swarmer']);
+  const prepared = [];
+  const host = {
+    state: { run }, _swarmWarmCoveredEnemyIds: opening, _rosterPrewarmIds: new Set(),
+    _admitSurvivalRosterPrewarm({ specs }, { scope }) {
+      assert.equal(scope, 'wave');
+      for (const spec of specs) {
+        prepared.push(spec.data.lootTableId);
+        this._rosterPrewarmIds.add(spec.id);
+      }
+    },
+  };
+  const advance = wave => render._advanceFoundryRoster.call(host, {
+    wave, plan: planOrdinarySwarmRound(run, wave),
+  });
+  advance(1);
+  assert.deepEqual(prepared, []);
+  advance(2);
+  advance(2);
+  assert.deepEqual(prepared, ['bruiser_brawler']);
+  advance(3);
+  assert.ok(prepared.includes('dreadnought_boss'));
+  for (let wave = 4; wave <= 30; ++wave) {
+    advance(wave);
+    for (const id of swarmEligibleEnemyIds(wave + 2)) {
+      assert.ok(opening.has(id) || prepared.includes(id), 'missing ' + id + ' at wave ' + wave);
+    }
+  }
+  assert.equal(prepared.length, new Set(prepared).size);
+  prepared.length = 0;
+  host._rosterPrewarmIds.clear();
+  run.telemetry.circuit = { stage: 1 };
+  advance(2);
+  assert.deepEqual(prepared, []);
+});
 
 test('wave 1 fields only the wasp', () => {
   assert.deepEqual([...swarmEligibleEnemyIds(1)].sort(), ['wasp_swarmer']);

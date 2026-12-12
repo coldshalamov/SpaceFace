@@ -132,6 +132,21 @@ function capitalEncounterArchetypes() {
   return out;
 }
 
+// The bank owns the whole run's files. Only build the visual families the player
+// can reach before the next two intermissions. Keep champions already on the field,
+// including the extra ships a capital can launch outside the ordinary cast.
+export function swarmOpeningFamilies(wave, arenaId) {
+  const through = Math.min(SWARM_MANIFEST_DEFAULT_MAX_WAVE, Math.max(1, Math.trunc(wave) || 1) + 2);
+  const ids = swarmEligibleEnemyIds(through);
+  for (let round = 1; round <= through; round++) {
+    const boss = swarmBossFor(round, arenaId);
+    if (!boss) continue;
+    for (const pkg of bossPackagesFor(boss)) ids.add(pkg.enemyId);
+    if (boss.scoreId) walkArchetypes(CAPITAL_BOSS_ENCOUNTERS[boss.scoreId], ids);
+  }
+  return ids;
+}
+
 /** Every enemy id a Swarm run can field through wave `maxWave`, in sorted order. */
 export function swarmRunEnemyIds(maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE) {
   const ids = new Set();
