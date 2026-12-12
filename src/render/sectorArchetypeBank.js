@@ -350,6 +350,7 @@ export function createSectorArchetypeBank(options = {}) {
     }
 
     const texturesToPin = [];
+    const failedItems = [];
     const effectiveLoadItem = typeof loadItem === 'function'
       ? loadItem
       : makeDefaultLoadItem(defaultRenderer, pinActive ? 'sector-cast-bank' : 'sector-cast-predicted');
@@ -358,10 +359,15 @@ export function createSectorArchetypeBank(options = {}) {
       pending,
       concurrency,
       async (item) => {
-        if (typeof effectiveLoadItem === 'function') {
-          const result = await effectiveLoadItem(item, { sectorId: sid, manifest });
-          if (result === null) return;
-          if (result) collectTexturesFromRecord(result, texturesToPin);
+        try {
+          if (typeof effectiveLoadItem === 'function') {
+            const result = await effectiveLoadItem(item, { sectorId: sid, manifest });
+            if (result === null) { failedItems.push(item); return; }
+            if (result) collectTexturesFromRecord(result, texturesToPin);
+          }
+        } catch (error) {
+          failedItems.push(item);
+          throw error;
         }
         planTable.notePlanKey(item.key, RESOURCE_STATE.DECODED, { sectorId: sid });
       },
@@ -385,6 +391,8 @@ export function createSectorArchetypeBank(options = {}) {
       completed: outcome.completed,
       failed: outcome.failed,
       aborted: outcome.aborted,
+      failedKeys: Object.freeze(failedItems.map((item) => item.key)),
+      failedFamilies: Object.freeze([...new Set(failedItems.map((item) => item.sources?.values().next().value || item.kind))]),
       residentCount: planTable.residentCount(),
     });
   }
@@ -442,6 +450,8 @@ export function createSectorArchetypeBank(options = {}) {
         owner: Object.freeze({ type: 'asset-incoming-sector', sectorId: sid, generation: ++ownerGeneration }),
         pinned: false,
         run: null,
+        failedKeys: [],
+        failedFamilies: [],
         plan: null,
         textures: [],
         touchEpoch: undefined,
@@ -506,8 +516,12 @@ export function createSectorArchetypeBank(options = {}) {
     if (total <= capacity) return 0;
     const arrivalSector = leaseSector.get('arrival') || null;
     const near = new Set(arrivalSector ? neighborsOf(arrivalSector) : []);
+    // A sector another lane pinned in residency (the launch cast, a recook) is required even
+    // between leases: the loader budget never evicts the next entrance to make room.
+    const pinnedSectors = residency && typeof residency.pinnedSectorIds === 'function'
+      ? new Set(residency.pinnedSectorIds()) : null;
     const candidates = [...sectorLoads.values()]
-      .filter((entry) => entry.leases.size === 0)
+      .filter((entry) => entry.leases.size === 0 && !(pinnedSectors && pinnedSectors.has(entry.sectorId)))
       .sort((a, b) => (near.has(a.sectorId) ? 1 : 0) - (near.has(b.sectorId) ? 1 : 0) || a.lastUsed - b.lastUsed);
     let evicted = 0;
     for (const entry of candidates) {
@@ -588,6 +602,7 @@ export function createSectorArchetypeBank(options = {}) {
     }
     for (const item of pending) planTable.notePlanKey(item.key, RESOURCE_STATE.REQUESTED);
     let unresolved = 0;
+    const failedItems = [];
     const effectiveLoadItem = typeof loadItem === 'function'
       ? loadItem
       : makeDefaultLoadItem(defaultRenderer, 'sector-prewarm');
@@ -606,26 +621,33 @@ export function createSectorArchetypeBank(options = {}) {
           result = await effectiveLoadItem(item, { sectorId: entry.sectorId, owner: entry.owner, isActive, state });
         }
       } catch (error) {
-        if (isActive()) planTable.notePlanKey(item.key, RESOURCE_STATE.FAILED);
+        if (isActive()) { planTable.notePlanKey(item.key, RESOURCE_STATE.FAILED); failedItems.push(item); }
         throw error;
       }
       if (!isActive()) {
         run.fill = null;
         return;
       }
-      if (result === null) { unresolved += 1; planTable.notePlanKey(item.key, RESOURCE_STATE.FAILED); return; }
+      if (result === null) { unresolved += 1; failedItems.push(item); planTable.notePlanKey(item.key, RESOURCE_STATE.FAILED); return; }
       if (result) collectTexturesFromRecord(result, entry.textures);
       planTable.notePlanKey(item.key, RESOURCE_STATE.DECODED, { sectorId: entry.sectorId });
     }, () => !isActive(), run).then((outcome) => {
       // The run reached its end: a file that cannot load is FAILED, keeps the procedural boundary and
-      // never holds the veil (logged once). An aborted run leaves its keys REQUESTED, never open.
+      // never holds the veil (logged once, naming the offending keys and families so recovery can
+      // say what is missing instead of a bare count). An aborted run leaves its keys REQUESTED.
+      entry.failedKeys = failedItems.map((item) => item.key);
+      entry.failedFamilies = [...new Set(failedItems.map((item) => item.sources?.values().next().value || item.kind))];
       if ((outcome.failed > 0 || unresolved > 0) && !warnedLoadFailures.has(entry.manifestId)) {
         warnedLoadFailures.add(entry.manifestId);
-        warn(`[render] sector load ${entry.sectorId}: ${outcome.failed} failed, ${unresolved} unresolved; keeping procedural bodies`);
+        warn(`[render] sector load ${entry.sectorId}: ${outcome.failed} failed, ${unresolved} unresolved`
+          + ` (keys: ${entry.failedKeys.slice(0, 6).join(', ') || 'none'}; families: ${entry.failedFamilies.join(', ') || 'none'})`
+          + '; keeping procedural bodies');
       }
       return Object.freeze({
         sectorId: entry.sectorId, requested: pending.length, completed: outcome.completed,
         failed: outcome.failed, aborted: outcome.aborted,
+        failedKeys: Object.freeze([...entry.failedKeys]),
+        failedFamilies: Object.freeze([...entry.failedFamilies]),
       });
     }).finally(() => { if (entry.run === run) entry.run = null; });
     return run.ready;
@@ -726,6 +748,23 @@ export function createSectorArchetypeBank(options = {}) {
     const id = entryIdBySector.get(String(sectorId || ''));
     const entry = id ? sectorLoads.get(id) : null;
     return entry ? entry.plan : null;
+  }
+
+  /**
+   * What the last finished run of a sector's load failed to deliver, named: the failed cast keys
+   * and the manifest families they belong to. This is the veil/recovery surface for an
+   * unsatisfiable load — a failed file still settles the gate (procedural boundary), but the
+   * missing mandatory pieces are named, never an anonymous count. Null when nothing failed.
+   */
+  function loadFailure(sectorId) {
+    const id = entryIdBySector.get(String(sectorId || ''));
+    const entry = id ? sectorLoads.get(id) : null;
+    if (!entry || entry.failedKeys.length === 0) return null;
+    return Object.freeze({
+      sectorId: entry.sectorId,
+      failedKeys: Object.freeze([...entry.failedKeys]),
+      failedFamilies: Object.freeze([...entry.failedFamilies]),
+    });
   }
 
   /** Finished cost over planned cost (0..1) of a sector's load; null when none is known. */
@@ -842,6 +881,7 @@ export function createSectorArchetypeBank(options = {}) {
     isSectorLoaded,
     isSectorReady,
     planOf,
+    loadFailure,
     loadProgress,
     leaseTable,
     releaseAll,

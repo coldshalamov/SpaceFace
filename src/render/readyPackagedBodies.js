@@ -26,24 +26,77 @@ function ownedMaterialClone(material) {
 // No graph retains the warm exemplar, its native entity, controllers or render-package instance.
 export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LIMITS } = {}) {
   const entries = new Map(); let bytes = 0; let generation = 0; let closed = false;
+  // Geometry ownership: one geometry object is counted once however many templates borrow it, and
+  // is only un-counted when its last borrower retires. Templates never dispose shared geometry;
+  // the residency lease on the asset key owns its lifetime (see the generation pin below).
+  const geometryOwners = new Map(); // geometry -> { bytes, refs }
+  // The last capture the bank had to refuse because every evictable slot was a pinned required
+  // template: names the refused key and the templates blocking it, for diagnostics/recovery.
+  let lastCapacityFailure = null;
+  const pinOf = (assetKey) => {
+    if (!residency || typeof residency.templatePin !== 'function') return null;
+    try { return residency.templatePin(assetKey) || null; } catch { return null; }
+  };
+  // null pin = no generation authority (a bare residency): the entry's capture generation stands.
+  const pinLive = (entry) => typeof residency?.templatePin !== 'function'
+    || pinOf(entry.assetKey)?.generation === entry.generation;
+  const pinPinned = (entry) => { const pin = pinOf(entry.assetKey); return pin !== null && pin.generation === entry.generation && pin.pinned === true; };
   // Resident actors: closed-list bodies that stay a model by design (charge, bomb, mass seed, snare
   // anchor). The template is built once at load through the factory's own builder; a live spawn clones
   // its node graph. Geometry and materials are the shared cache's, so a clone allocates nodes only.
   const actors = new Map(); const actorStats = { captured: 0, cloned: 0, lateBuild: 0 };
   const retire = (key, reason = 'ready-body-evicted') => {
     const entry = entries.get(key); if (!entry) return false;
-    entries.delete(key); bytes -= entry.bytes;
+    entries.delete(key);
+    for (const geometry of entry.geometries) {
+      const row = geometryOwners.get(geometry);
+      if (!row) continue;
+      row.refs -= 1;
+      if (row.refs <= 0) { geometryOwners.delete(geometry); bytes -= row.bytes; }
+    }
     entry.offStale?.();
     for (const material of entry.materials) material.dispose();
     residency?.releaseOwner(entry.owner, reason);
+    return true;
+  };
+  // Evict to make room for one more template, in generation order: stale-generation templates
+  // first (their asset generation is dead, whatever pinned the old one), then unpinned templates
+  // from the oldest generation, least-recently-used first within it. A template whose live
+  // generation is pinned by a leased sector is required: it is never the victim, and when no
+  // victim exists the capture is refused (named in diagnostics) instead of evicting it.
+  const makeRoom = (incoming) => {
+    // A victim can be the last owner of geometry the new hull also uses.
+    // Recalculate the net charge after each retirement before admitting it.
+    const over = () => {
+      if (entries.size >= limits.templates) return true;
+      let total = bytes;
+      for (const [geometry, cost] of incoming) {
+        if (!geometryOwners.has(geometry)) total += cost;
+      }
+      return total > limits.geometryBytes;
+    };
+    while (over()) {
+      let staleKey = null; let victimKey = null; let victimGeneration = Infinity;
+      for (const [key, entry] of entries) {
+        if (!pinLive(entry)) { staleKey = key; break; }
+        if (pinPinned(entry)) continue;
+        if (entry.generation < victimGeneration) { victimGeneration = entry.generation; victimKey = key; }
+      }
+      const victim = staleKey || victimKey;
+      if (!victim) return false;
+      retire(victim, staleKey ? 'ready-body-stale-generation' : 'ready-body-evicted');
+    }
     return true;
   };
   const capture = (key, root, { record, fitRadius, motionBank = null, gpuAdmitted = false,
     admissionGeneration } = {}) => {
     if (closed || admissionGeneration !== generation || !gpuAdmitted || !residency || !root
       || !(fitRadius > 0) || !record?.residency?.key || record.renderPackage?.released || record.renderPackage?.evicted) return false;
-    if (entries.has(key)) return true;
+    const existing = entries.get(key);
+    if (existing && pinLive(existing)) return true;
+    if (existing) retire(key, 'ready-body-stale-generation');
     const nodes = [], materials = new Map(), geometries = new Set();
+    const geometryBytesByGeometry = new Map();
     let geometryBytes = 0;
     const restByName = new Map((motionBank?.bank?.bindings || []).map(binding => [
       binding.node || motionNodeNameFor(binding.id), binding.restPose]));
@@ -71,13 +124,16 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
         const attributes = [...Object.values(geometry.attributes || {}),
           ...Object.values(geometry.morphAttributes || {}).flat(), geometry.index].filter(Boolean);
         const buffers = new Set();
+        let ownBytes = 0;
         for (const attr of attributes) {
           const data = attr.isInterleavedBufferAttribute ? attr.data : attr;
           if (buffers.has(data)) continue; buffers.add(data);
           const array = data.array;
-          geometryBytes += Math.max(array?.byteLength || 0,
+          ownBytes += Math.max(array?.byteLength || 0,
             (data.count || 0) * (data.stride || data.itemSize || 1) * (array?.BYTES_PER_ELEMENT || 4));
         }
+        geometryBytesByGeometry.set(geometry, ownBytes);
+        geometryBytes += ownBytes;
         if (geometryBytes > limits.geometryBytes) throw new Error('oversize-ready-body');
       }
       const rest = restByName.get(source.name);
@@ -104,14 +160,32 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
     if (!residency.retain(record.residency.key, owner, { role: 'ready-packaged-template' })) {
       for (const material of materials.values()) material.dispose(); return false;
     }
-    while (entries.size >= limits.templates || bytes + geometryBytes > limits.geometryBytes) retire(entries.keys().next().value);
+    // Bytes this capture adds to the owned set: geometries a live template already owns are
+    // borrowed, not counted twice.
+    if (!makeRoom(geometryBytesByGeometry)) {
+      lastCapacityFailure = Object.freeze({ key, assetKey: record.residency.key,
+        reason: 'template-bank-pinned',
+        blockedBy: Object.freeze([...entries.keys()].filter((k) => pinPinned(entries.get(k)))) });
+      residency.releaseOwner(owner, 'ready-body-template-refused');
+      for (const material of materials.values()) material.dispose();
+      return false; // the authored body keeps its paced route; no required template was evicted
+    }
     // The record owns these buffers; destroying an exemplar or live copy must not dispose them.
     for (const geometry of geometries) {
       geometry.userData = geometry.userData || {}; geometry.userData.spacefaceSharedAsset = true;
+      const row = geometryOwners.get(geometry);
+      if (row) row.refs += 1;
+      else {
+        const cost = geometryBytesByGeometry.get(geometry) || 0;
+        geometryOwners.set(geometry, { bytes: cost, refs: 1 });
+        bytes += cost;
+      }
     }
     const entry = { nodes, materials: [...materials.values()], bytes: geometryBytes, owner,
+      geometries: [...geometries],
+      generation: pinOf(record.residency.key)?.generation ?? generation,
       assetKey: record.residency.key, record, fitRadius, motionBank, offStale: null };
-    entries.set(key, entry); bytes += geometryBytes;
+    entries.set(key, entry);
     entry.offStale = record.renderPackage?.onStale?.(() => {
       if (entries.get(key) === entry) retire(key, 'ready-body-source-stale');
     });
@@ -120,8 +194,9 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
   const acquire = (key, { fitRadius, patchMaterial } = {}) => {
     const entry = entries.get(key);
     if (closed || !entry || !(fitRadius > 0) || entry.record.renderPackage?.released || entry.record.renderPackage?.evicted) return null;
+    if (!pinLive(entry)) { retire(key, 'ready-body-stale-generation'); return null; }
     const owner = {};
-    if (!residency.retain(entry.assetKey, owner, { role: 'ready-packaged-instance' })) { retire(key); return null; }
+    if (!residency.retain(entry.assetKey, owner, { role: 'ready-packaged-instance' })) return null;
     const materials = new Map(); let released = false;
     const release = () => {
       if (released) return false; released = true;
@@ -179,9 +254,13 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
     hasResidentActor: (kind, key) => actors.has(actorKey(kind, key)),
     get generation() { return generation; }, clear(reason = 'ready-body-cache-cleared') {
       generation++;
+      lastCapacityFailure = null;
       if (reason === 'renderer-destroyed') closed = true;
       actors.clear();
       for (const key of [...entries.keys()]) retire(key, reason);
     }, diagnostics: () => ({ templates: entries.size, geometryBytes: bytes,
+      geometries: geometryOwners.size,
+      pinnedTemplates: [...entries.values()].filter(pinPinned).length,
+      lastCapacityFailure,
       residentActors: actors.size, actorClones: actorStats.cloned, actorLateBuilds: actorStats.lateBuild }) };
 }

@@ -7130,6 +7130,21 @@ export function createAssetResidencyRegistry(options = {}) {
     return { ownerCount: entry.owners.size, bytes };
   }
 
+  /**
+   * The template pin one asset key carries right now: its live generation, and whether a pinned
+   * sector claims it (any owner scoped to a sector in `pinnedSectors`). The ready-template cache
+   * asks this at eviction time instead of counting entries: a template whose generation still
+   * lives and whose sector is pinned is required and must not be evicted to make room, while a
+   * template from a dead generation is stale no matter who pinned the old one.
+   */
+  function templatePin(key) {
+    const entry = assets.get(String(key || ''));
+    if (!entry || entry.state !== 'resident') return null;
+    return Object.freeze({
+      key: entry.key, generation: entry.generation, pinned: entryPinnedBySector(entry),
+    });
+  }
+
   // Positive knowledge of a non-resident lifecycle (evicted/disposed/abandoned/in-flight).
   // Distinguishes "tracked and gone" from "never registered" — callers that also trust a
   // record's own residency stamp must not treat an absent key as proof of eviction.
@@ -7579,6 +7594,7 @@ export function createAssetResidencyRegistry(options = {}) {
     pinSectorResidency,
     unpinSectorResidency,
     pinnedSectorIds,
+    templatePin,
     setEvictionCorridor,
     handleContextLost,
     handleContextRestored,
