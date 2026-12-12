@@ -7,6 +7,7 @@ import { nemesisFireAllowed } from '../nemesisTactics.js';
 import { occupantGenerationOf } from '../../core/entity.js';
 import { clearAIFiringIntent } from '../../systems/aiFireIntent.js';
 import { doctrineTellTicks } from '../combatDoctrine.js';
+import { namedFrameFor } from '../core/worldView.js';
 
 // Only minds normalized and published by this live owner may bypass restoration.
 // Saved replacements, doctrine swaps and recycled hulls enter through restore again.
@@ -91,16 +92,21 @@ export function counterplaySensorInput(state, entity, frame) {
     const actual = state.entities.get(contact.id);
     // Identity/role metadata is not a current position oracle. Every pose below is the sensor's.
     const role = contact.id === state.playerId ? 'player' : actual?.data?.counterplayRole || contact.classification || '';
-    const row = { ...contact, role, generation: occupantGenerationOf(actual) ?? 1 };
+    // observe() copies only these inputs into delayed memory. Borrow the two
+    // vectors until that copy, never a current pose from the entity registry.
+    const row = { id: contact.id, role, generation: occupantGenerationOf(actual) ?? 1,
+      kind: contact.kind, team: contact.team, pos: contact.pos, vel: contact.vel, radius: contact.radius,
+      rot: contact.rot, hull: contact.hull, shield: contact.shield, alive: contact.alive };
     contacts.push(row);
-    if (contact.kind === 'hazard' && !['prize', 'orbit_body'].includes(role)) obstacles.push(row);
+    if (contact.kind === 'hazard' && role !== 'prize' && role !== 'orbit_body') obstacles.push(row);
   }
   return { self: body(entity, 'opponent'), contacts, obstacles, tethers };
 }
 
 export function driveCounterplay({ ctx, entities, sensorPort, maneuverPort } = {}) {
   const state = ctx?.state;
-  if (!state || state.mode !== 'flight' || !(state.timeScale > 0) || !sensorPort?.frameFor) return;
+  if (!state || state.mode !== 'flight' || !(state.timeScale > 0)
+    || !(sensorPort?.liveNamedFrameFor || sensorPort?.frameFor)) return;
   for (const entity of entities || []) {
     if (!isCounterplayActor(entity, state)) continue;
     if (entity.data.homeSectorId && entity.data.homeSectorId !== state.world?.currentSectorId) {
@@ -110,7 +116,7 @@ export function driveCounterplay({ ctx, entities, sensorPort, maneuverPort } = {
       }
       continue;
     }
-    const ai = entity.data.ai, frame = sensorPort.frameFor(entity.id, state.tick);
+    const ai = entity.data.ai, frame = namedFrameFor(sensorPort, entity.id, state.tick);
     const generation = occupantGenerationOf(entity);
     const memory = liveMemoryFor(ai, generation);
     if (!ai.counterplayMemory) { memory.phaseSince = state.tick; memory.stallSince = state.tick; }
@@ -130,7 +136,7 @@ export function driveCounterplay({ ctx, entities, sensorPort, maneuverPort } = {
     if (!target || !input.contacts.some((contact) => contact.id === target.id)
       || occupantGenerationOf(target) !== targetRow.generation && occupantGenerationOf(target) != null
       || !nemesisFireAllowed(entity, state) || capitalBossOrder(state, entity.id)?.suppressStockFire) decision.attack = null;
-    const result = applyCounterplayIntent({ state, helpers: ctx.helpers, ctx, entity, decision, tick: state.tick, target, maneuverPort });
+    const result = applyCounterplayIntent({ state, helpers: ctx.helpers, ctx, entity, decision, tick: state.tick, target, maneuverPort, frame });
     const verb = applyCounterplayPhysical({ ctx, entity, decision, sensed, memory, maneuverPort });
     ai.counterplayMemory = memory;
     const previous = entity.data.counterplay;

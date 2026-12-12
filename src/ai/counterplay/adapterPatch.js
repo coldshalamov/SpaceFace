@@ -6,11 +6,10 @@ import { AI_CONTRACT_VERSION, ManeuverKind, makeThrusterRequest } from '../contr
 import { gateCounterplayFire } from './authorityGate.js';
 import { getCombatKernel } from '../../combat/kernel.js';
 import { steerToward } from './steer.js';
-import { createSG03ActionPort } from '../sg03ActionPort.js';
+import { coreActionPort } from '../core/actions.js';
 import { applyAIFiringIntent, clearAIFiringIntent } from '../../systems/aiFireIntent.js';
 
 let repairCatalog = null;
-const actionPorts = new WeakMap();
 
 function catalog() {
   if (!repairCatalog) repairCatalog = createCombatCatalog();
@@ -25,6 +24,7 @@ export function applyCounterplayIntent({
   tick,
   target,
   ctx,
+  frame,
   maneuverPort = helpers && helpers.aiManeuver,
 } = {}) {
   const result = {
@@ -47,7 +47,7 @@ export function applyCounterplayIntent({
       reason: `counterplay:${decision.doctrineId}:${decision.phase}`,
     });
     if (packet.version === AI_CONTRACT_VERSION) {
-      result.maneuverOk = maneuverPort.request(packet) === true;
+      result.maneuverOk = maneuverPort.request(packet, frame) === true;
     }
   }
   const data = entity.data || (entity.data = {});
@@ -60,8 +60,7 @@ export function applyCounterplayIntent({
   result.fire.reason = gate.reason;
   result.fire.authorized = gate.ok === true;
   if (gate.ok === true) {
-    let port = actionPorts.get(state);
-    if (!port) { port = createSG03ActionPort(ctx || { state, helpers }); actionPorts.set(state, port); }
+    const port = coreActionPort(ctx || { state, helpers });
     const window = `${decision.doctrineId}:${decision.phase}:${decision.phaseStartedTick || 0}:${target?.id}`;
     const ai = data.ai || (data.ai = {});
     let admission = ai.counterplayAction;

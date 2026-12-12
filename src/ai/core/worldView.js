@@ -7,6 +7,13 @@ const EPHEMERAL = Object.freeze({ ephemeral: true });
 export const SENSOR_PERIOD = 6;
 const THINKS_PER_TICK = 12;
 
+// Named pilots consume the ordered contact picture synchronously. Only their
+// witness or reaction memory owns a snapshot after the decision returns.
+export function namedFrameFor(sensors, id, tick) {
+  if (typeof sensors?.liveNamedFrameFor === 'function') return sensors.liveNamedFrameFor(id, tick);
+  return sensors?.frameFor?.(id, tick) ?? null;
+}
+
 // A route pilot borrows one row, a formation borrows N. Red Kite and Ilex
 // use a separate slot so their course corrections cannot overwrite a squad
 // observation that the doctrine owner is still reading.

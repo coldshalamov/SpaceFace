@@ -455,7 +455,7 @@ function identity(value) {
   return value;
 }
 
-function contactOrder(a, b) {
+export function contactOrder(a, b) {
   const ak = `${a.kind}|${stableId(a.id)}`;
   const bk = `${b.kind}|${stableId(b.id)}`;
   return ak < bk ? -1 : (ak > bk ? 1 : 0);

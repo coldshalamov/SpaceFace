@@ -1,6 +1,6 @@
 import { createEnemyMindPort } from '../ai/enemyMind/port.js';
 import { enemyMindAllowsFire, SPECIALIST_DOCTRINES } from '../ai/enemyMind/adapter.js';
-import { shapeNemesisManeuverRequest, nemesisFireAllowed } from '../ai/nemesisTactics.js';
+import { nemesisFireAllowed } from '../ai/nemesisTactics.js';
 import {
   guardCapitalBossActionPort,
   shapeCapitalBossManeuverRequest,
@@ -10,7 +10,7 @@ import {
 } from '../ai/capitalBossOrders.js';
 import { AIInspectionEndpoint } from '../ai/inspection.js';
 import { captureTacticalRuntime, restoreTacticalRuntime } from '../ai/tacticalRuntimeSave.js';
-import { createSG03ActionPort } from '../ai/sg03ActionPort.js';
+import { adventureManeuverFor, coreActionPort } from '../ai/core/actions.js';
 import { TacticalAIStack } from '../ai/stack.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
@@ -82,7 +82,7 @@ import { MOVING_BODY_MIN_SPEED, planarBodyRadius, rankIncomingBodyThreat } from 
 import { driveCounterplay, isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/live.js';
 import { AICoreBrain, FighterCast } from '../ai/core/brain.js';
 import { bindPlayerAwareness, updatePlayerAwareness } from '../ai/playerAwareness.js';
-import { updateAdventureSenses, bindAdventureSensesHostility, adventureSenseSteeringOverride } from '../ai/adventureSenses.js';
+import { updateAdventureSenses, bindAdventureSensesHostility } from '../ai/adventureSenses.js';
 bindAdventureSensesHostility(isHostileForAI);
 import { placeCounterplayAdventure, clearCounterplayAdventure } from '../ai/counterplay/adventure.js';
 
@@ -281,39 +281,7 @@ export function shapeSteeredManeuver(steered, state) {
   return shapeHeavyManeuverRequest(steered, state);
 }
 
-/**
- * W2: Adventure senses steer the ship. A suspicious hostile turns onto the disturbance bearing
- * and closes at 0.45x forward with cold guns; a returning one slews back to its post at 0.75x.
- * Same contract as shapeHeavyManeuverRequest: shapes a normalized request clone, never mutates
- * a frozen request, never touches entity transforms. Engaged/unaware ships pass through.
- */
-export function shapeAdventureSenseManeuverRequest(request, state) {
-  // CX-fh2-u-ghost-eavesdrop-F (defect 5): a brake request passes through untouched even
-  // under a spoofed/sense order — steering never overrides a hull that is braking.
-  if (!request || request.brake) return request;
-  const entity = entityForManeuver(state, request.entityId);
-  if (!entity || !entity.pos) return request;
-  const player = state && state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(state.playerId) : null;
-  if (!player) return request;
-  const override = adventureSenseSteeringOverride(state, entity, player);
-  if (!override) return request;
-  const desiredHeading = Math.atan2(override.goalZ - entity.pos.z, override.goalX - entity.pos.x);
-  const forward = Math.max(0, Math.min(1, Number.isFinite(override.speedScale) ? override.speedScale : 1));
-  const baseForce = request.forceLocal && typeof request.forceLocal === 'object' ? request.forceLocal : {};
-  const nextForce = { ...baseForce, forward };
-  if (Object.isFrozen(request.forceLocal) || Object.isFrozen(request)) Object.freeze(nextForce);
-  const next = { ...request, targetHeading: desiredHeading, forceLocal: nextForce };
-  // CX-fh2-u-ghost-eavesdrop-F (defect 5): the override's holdFire rides the shaped request
-  // so downstream consumers honour it (a spoofed/suspicious/returning hull flies cold).
-  if (override.holdFire === true) next.holdFire = true;
-  if (typeof override.mode === 'string' && override.mode) next.senseMode = override.mode;
-  if (request[NORMALIZED_THRUSTER_REQUEST_FLAG] === true) {
-    Object.defineProperty(next, NORMALIZED_THRUSTER_REQUEST_FLAG, { value: true });
-  }
-  if (Object.isFrozen(request)) Object.freeze(next);
-  return next;
-}
+export { shapeAdventureSenseManeuverRequest } from '../ai/core/actions.js';
 
 function entityForManeuver(state, entityId) {
   const entities = state && state.entities;
@@ -411,7 +379,7 @@ export function createTacticalAISystem({
   roster = null,
   maneuver = null,
   encounter = null,
-  actionPortFactory = createSG03ActionPort,
+  actionPortFactory = coreActionPort,
 } = {}) {
   const runtime = config.runtime && typeof config.runtime === 'object' ? config.runtime : {};
   // The production stack replays its last physical maneuver on skipped decision ticks, while its
@@ -675,21 +643,12 @@ export function createTacticalAISystem({
     // LEAN-SIM A2: the steering motor's live controls pass the same heavy rule (flag off: unused).
     if (typeof basePort.setSteeringShaper === 'function') basePort.setSteeringShaper(shapeSteeredManeuver);
     return {
-      request(request) {
+      request(request, frame) {
         const state = typeof stateProvider === 'function' ? stateProvider() : null;
-        // Nemesis counter maneuver: a pure, denial-free shaping stage over the tagged active
-        // rival wing only. It runs BEFORE heavy-ship shaping, never touches other hulls, keeps
-        // forces/torques in [-1, 1], and always yields to brake / tether-escape / deadlock kinds.
         const actor = entityForManeuver(state, request && request.entityId);
-        const actorIsNemesis = actor && actor.data && actor.data.nemesis;
-        const sensorPort = sensors || (ctxRef && ctxRef.helpers && ctxRef.helpers.aiSensors);
-        const frame = actorIsNemesis && sensorPort && typeof sensorPort.frameFor === 'function'
-          ? sensorPort.frameFor(request.entityId, state.tick) : null;
-        const shaped = shapeCapitalBossManeuverRequest(shapeHeavyManeuverRequest(
-          shapeAdventureSenseManeuverRequest(
-            actorIsNemesis ? shapeNemesisManeuverRequest(request, state, frame) : request, state,
-          ), state,
-        ), state);
+        const sensorPort = sensors || ctxRef?.helpers?.aiSensors;
+        const informed = adventureManeuverFor(request, state, actor, sensorPort, frame);
+        const shaped = shapeCapitalBossManeuverRequest(shapeHeavyManeuverRequest(informed, state), state);
         // FOUNDRY-HALL-1: a capital boss in a closed level flies its arrival / re-seat leg.
         if (actor && actor.data && actor.data.missionTag === 'capital_boss' && state
           && foundryCapitalSeat(state, actor, capitalLegPoint)) {

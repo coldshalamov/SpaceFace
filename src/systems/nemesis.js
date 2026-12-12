@@ -3,6 +3,7 @@ import { NEMESIS_RIVAL as RIVAL, NEMESIS_KITS, NEMESIS_CHAPTERS, NEMESIS_LINES,
   NEMESIS_STYLES } from '../data/nemesisRival.js';
 import { WEAPONS } from '../data/weapons.js';
 import { GYRE_EVENTS } from '../data/gyreSnare.js';
+import { namedFrameFor } from '../ai/core/worldView.js';
 import { LIMITS, clone, finite, integer, freshNemesis, freshEpisode, normalizeNemesis,
   boundedPush, keyForId } from '../nemesis/model.js';
 import { admitEvidence, classifyPlayerKill, prepareNemesisPlan,
@@ -147,9 +148,7 @@ export function createNemesisSystem() {
     },
     _sensorFrame() {
       const a = this.state.nemesis.active;
-      const sensors = this.helpers.aiSensors;
-      return a && sensors && typeof sensors.frameFor === 'function'
-        ? sensors.frameFor(a.bossId, this.state.tick) : null;
+      return a ? namedFrameFor(this.helpers.aiSensors, a.bossId, this.state.tick) : null;
     },
     _witnessed(payload, targetId) {
       const a = this.state.nemesis.active;
@@ -323,12 +322,12 @@ export function createNemesisSystem() {
         return;
       }
       const sensors = this.helpers.aiSensors;
-      if (sensors && typeof sensors.frameFor === 'function') {
+      if (sensors) {
         for (const id of a.crewIds) {
           if (id === a.bossId) continue;
           const witness = entity(this.state, id);
           if (!alive(witness) || !localTag(witness, a.id)) continue;
-          const frame = sensors.frameFor(id, this.state.tick);
+          const frame = namedFrameFor(sensors, id, this.state.tick);
           const contact = frame && Array.isArray(frame.contacts)
             && frame.contacts.find((c) => c.id === actorId);
           if (contact && contact.visible === true && contact.valid !== false

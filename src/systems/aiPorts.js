@@ -12,6 +12,7 @@ import {
   DirectorPhase,
   NORMALIZED_SENSOR_FRAME_FLAG,
   NORMALIZED_THRUSTER_REQUEST_FLAG,
+  contactOrder,
   hashUnit,
   normalizeSensorFrame,
   stableId,
@@ -123,6 +124,7 @@ export const aiPorts = {
     this._recentEventsByTarget = new Map();
     this._sensorCandidateScratch = [];
     this._routeSensor = sensorRow();
+    this._namedSensor = sensorRow();
     this._sensorRows = new SensorRows();
     this._liveSensorBatchRequests = this._sensorRows.requests;
     this._liveSensorBatchEntries = this._sensorRows.entries;
@@ -157,6 +159,7 @@ export const aiPorts = {
     this.helpers.aiSensors = Object.freeze({
       frameFor: (entityId, tick) => this._sensorFrameFor(entityId, tick),
       liveFrameFor: (entityId, tick) => this._sensorFrameFor(entityId, tick, this._routeSensor),
+      liveNamedFrameFor: (entityId, tick) => this._sensorFrameFor(entityId, tick, this._namedSensor),
       liveFramesFor: (entityIds, tick, options) => this._sensorFramesFor(entityIds, tick, options),
       disabledNonlethalTargetFor: (entityId) => {
         const entity = getEntity(this.state, entityId);
@@ -453,7 +456,13 @@ export const aiPorts = {
     for (const contact of tetherContacts) contacts.push(contact);
     appendWellObstacles(state, entity, hazardRange, contacts, freeze);
     appendDressingObstacles(state, entity, hazardRange, contacts, attachmentIndex, freeze, row?.dressingBatch);
-    if (freeze !== identity) contacts.sort(contactSort);
+    if (row === this._namedSensor) {
+      // Match the public frame's stable observation order without constructing
+      // a second frozen copy, pilot loadout, capabilities or recent events.
+      row.frame.tick = tick;
+      row.frame.contacts = contacts.sort(contactOrder);
+      return row.frame;
+    }
     if (live) {
       const frame = row.frame;
       frame.revision++;
@@ -2480,11 +2489,6 @@ function distance2(a, b) {
 
 function confidenceFor(distance, range, confidenceScale) {
   return clamp((1 - distance / Math.max(1, range)) * confidenceScale, 0.1, 1);
-}
-
-function contactSort(a, b) {
-  const kind = compareText(a.kind, b.kind);
-  return kind || compareIds(a.id, b.id);
 }
 
 function compareIds(a, b) {
