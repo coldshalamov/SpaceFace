@@ -67,7 +67,7 @@
     "tether:attached": 1
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "6d2fd9015d34790f571ed0c1fe98b3093c275fb3d60286d3ec7bd83d5285ee60",
+    "authoritativeHash": "dea8e2d5c5f5e8e43a0e6b6fa4fa5a161c964937e01ef1b544330811542bcdf6",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
@@ -291,6 +291,7 @@
     "2026-12-12 re-record at 50bfc3f5cc3 (CX-sim-rerecord-goldens, clean git-archive HEAD tree): authoritativeHash ec53367027f5ebceb31ed1d184c2cb97586d18cfbb6145747939d95c1e1f0829 -> 6d2fd9015d34790f571ed0c1fe98b3093c275fb3d60286d3ec7bd83d5285ee60",
     "repeat-5 + reload@600 deterministic. The prior hash was recorded from a dirty tree and reproduces from no committed tree; pinned movers a3162e88f31 (station fuel-tank bodies) and 7d32812715a (plate-orbit persisted fields) are intended, no BUG found.",
     "Trace counts moved: combat:damage 4->3, projectile:hit 7->6, presentation:cue/cueApplied 9->8 (one intercepted bolt and its cue fanout).",
-    "baselineSha256 (straight run, 89de7f80b17eb9c2267fee7b2baaafb373b58f677cfcc247f1113b7b77515a18) differs from the reload-run authoritativeHash; the persistent set after reload@600 is identical and the reload continuation is deterministic run-to-run."
+    "baselineSha256 (straight run, 89de7f80b17eb9c2267fee7b2baaafb373b58f677cfcc247f1113b7b77515a18) differs from the reload-run authoritativeHash; the persistent set after reload@600 is identical and the reload continuation is deterministic run-to-run.",
+    "2026-12-12 Helios departure moved to (1400,-520). Replaying with only the sector definition changed produced the new reload hash, dea8e2d5. Prior 6d2fd901. No change to expected events or tolerances."
   ]
 }

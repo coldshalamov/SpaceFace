@@ -3138,9 +3138,13 @@ export const onboarding = {
     const player = st.entities && st.entities.get(st.playerId);
     if (!rescue || !rescue.active || !player || !player.pos
       || !this.helpers || !this.helpers.spawnEntity) return null;
-    // The first rock sits beside the nose, on screen at rest and clear of the berth ahead.
-    const specs = makeRescueCastSpecs(player.pos, () => onboardingRandom(st),
-      { beside: Number.isFinite(player.rot) ? player.rot : null });
+    // Opening only. A restored lesson away from the harbour keeps its seeded bearing.
+    const berth = st.entityList?.find(e => e.alive !== false && e.type === 'station'
+      && e.data?.stationId === 'station_helios' && e.pos);
+    const specs = makeRescueCastSpecs(player.pos, () => onboardingRandom(st), {
+      beside: Number.isFinite(player.rot) ? player.rot : null,
+      clearOf: berth?.pos,
+    });
     makeRescueRockTowable(specs.rock);
     const actors = {};
     for (const slot of Object.keys(specs)) {

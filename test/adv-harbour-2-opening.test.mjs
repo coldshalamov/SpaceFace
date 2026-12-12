@@ -43,9 +43,11 @@ test('the rescue rock is forward-abeam so Helios stands behind the first lesson'
 test('the Helios opening seat is close enough for the harbour rim to enter the rest frame', () => {
   const helios = SECTORS.find((sector) => sector.id === 'sector_helios_prime');
   assert.ok(helios?.openingSeat, 'Helios keeps an authored opening seat');
-  assert.equal(helios.openingSeat.x, 1280);
-  assert.equal(helios.openingSeat.z, -560);
-  assert.equal(helios.openingSeat.heading, Math.PI / 2);
+  const { x, z } = helios.openingSeat;
+  const berth = helios.stations.find(st => st.id === 'station_helios');
+  // At rest the 16:9 frame spans about 114 m either side and 64 m ahead.
+  assert.ok(Math.hypot(Math.max(0, Math.abs(berth.pos.x - x) - 114),
+    Math.max(0, Math.abs(berth.pos.z - z) - 64)) < 90);
 });
 
 test('a multi-line dossier title types in while a short label still decrypts', () => {

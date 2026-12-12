@@ -148,11 +148,7 @@ test('the yard materializes charted beside Helios with free throwables, a crushe
 test('a new pilot at the Helios opening seat hears the hail once, before the yard materializes', () => {
   // The real Adventure opening seat, read from the sector data the new-game boot uses.
   const helios = Object.values(SECTORS).find((s) => s.id === YARD.sectorId);
-  assert.deepEqual(
-    { x: helios.openingSeat.x, z: helios.openingSeat.z },
-    { x: 1280, z: -560 },
-    'the authored Helios opening seat',
-  );
+  assert.ok(helios.openingSeat, 'Helios has an authored departure point');
   const seatDistance = Math.hypot(helios.openingSeat.x - YARD.center.x, helios.openingSeat.z - YARD.center.z);
   assert.ok(seatDistance > YARD.materializeRadius, 'the seat sits outside the rack scope');
   assert.ok(seatDistance <= YARD.hailRadius, 'the seat sits inside hail range');

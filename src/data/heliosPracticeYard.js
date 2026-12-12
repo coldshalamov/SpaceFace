@@ -3,8 +3,8 @@
 // rack all read their geometry from here, and src/systems/practiceYard.js owns the
 // spawn / crush / respawn behaviour. One anchor, never a second copy of the numbers.
 //
-// Site choice: south-east of the starter seam (720,-260) and ~800 WU south-east of
-// the opening seat (1280,-560) — a short hop on the corridor a new pilot already
+// Site choice: south-east of the starter seam (720,-260) and ~832 WU south-east of
+// the opening seat (1400,-520) — a short hop on the corridor a new pilot already
 // flies, clear of the seam cluster (rim ~930 WU from centre), the Claim Cracker
 // mouth (720,-420), the memorial array and both stations. Sector-local coordinates
 // (Helios Prime's origin is (0,0), so local and global agree numerically today;
@@ -35,8 +35,8 @@ export const HELIOS_PRACTICE_YARD = Object.freeze({
   // The yard materializes when a pilot is genuinely approaching (scope range), so a
   // deterministic replay that never comes near pays nothing and spawns nothing.
   materializeRadius: 700,
-  // The hail reaches farther than the objects do: the opening seat (1280,-560) is
-  // ~808 WU from the centre, outside materializeRadius, so a new pilot must hear
+  // The hail reaches farther than the objects do: the opening seat (1400,-520) is
+  // ~832 WU from the centre, outside materializeRadius, so a new pilot must hear
   // the directions at the seat before anything spawns.
   hailRadius: 1000,
   // A body fed to the crusher (or lost by violence / drift) is back on the rack

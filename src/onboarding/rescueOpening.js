@@ -106,8 +106,16 @@ export function makeRescueCastSpecs(playerPos, rng, opts = {}) {
   const pz = finite(playerPos && playerPos.z);
   const draw = drawRng(rng);
   const beside = opts && Number.isFinite(opts.beside) ? opts.beside : null;
+  let side = draw < 0.5 ? 1 : -1;
+  // A nearby station can occupy the whole swing lane. Put the lesson pair on
+  // the opposite side without consuming another random draw or moving a held rock.
+  const berth = opts?.clearOf;
+  if (beside != null && berth && dist2D(playerPos, berth) < 220) {
+    const cross = Math.cos(beside) * (berth.z - pz) - Math.sin(beside) * (berth.x - px);
+    if (Math.abs(cross) > 1) side = -Math.sign(cross);
+  }
   const theta = beside == null ? draw * Math.PI * 2
-    : beside + (draw < 0.5 ? 1 : -1) * (Math.PI / 3 + ((draw * 2) % 1 - 0.5) * 0.2);
+    : beside + side * (Math.PI / 3 + ((draw * 2) % 1 - 0.5) * 0.2);
   const dir = { x: Math.cos(theta), z: Math.sin(theta) };
   const at = (range, bearing) => ({
     x: px + Math.cos(theta + bearing) * range,
