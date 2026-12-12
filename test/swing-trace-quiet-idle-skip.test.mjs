@@ -111,3 +111,22 @@ test('swing-trace boundary reset clears quiet latch', () => {
   system._resetMasslineSwingTrace();
   assert.equal(system._swingTraceQuietIdle, false);
 });
+
+test('a delayed release grade paints only its own presented trail and clears on relatch', () => {
+  const { system, state, bus, target } = makeHarness();
+  state.player.tether = { active: true, targetId: target.id };
+  system._updateMasslineSwingTrace(DT);
+  target.pos.z += 6;
+  system._updateMasslineSwingTrace(DT);
+  const { trace, scratch } = system._masslineSwingTrace;
+  const grade = { sourceId: PLAYER_ID, targetId: target.id, classification: 'messy' };
+  state.player.tether.active = false;
+  bus.emit('tether:releaseRated', { ...grade, targetId: 50 });
+  assert.equal(trace.releaseColor, null);
+  bus.emit('tether:releaseRated', grade);
+  system._updateMasslineSwingTrace(DT);
+  assert.ok(scratch.indexCount > 0 && scratch.colors[3] > scratch.colors[4], 'warm fade on the released arc');
+  bus.emit('tether:attached', { actorId: PLAYER_ID, targetId: target.id });
+  assert.equal(trace.releaseColor, null);
+  system.destroy();
+});

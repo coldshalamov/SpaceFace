@@ -1,4 +1,5 @@
 // Tether cable event pictures. VFX retains the cable pools, event wiring, and frame lifecycle.
+import { swingTraceGradeColor } from '../masslineSwingTrace.js';
 import { addShieldContact } from '../weapons/shieldContacts.js';
 import { LINE_SHIELD_BREAK_STRENGTH, resolveLatchShieldBite } from './lineShieldBite.js';
 import { LATCH_DISC_C0, latchHeftPlan } from './latchHeftRead.js';
@@ -292,6 +293,13 @@ export function createTetherCableEventMethods({
     },
 
     _onTetherReleaseRated(p) {
+      // The swept arc lives in the renderer. A rating can arrive after the one-tick flare.
+      const trace = this._masslineSwingTrace?.trace;
+      if (trace?.targetId != null && sameTetherIdentity(trace.targetId, p?.targetId)
+          && sameTetherIdentity(p?.sourceId, this.state?.playerId)
+          && receiptMatchesGenerations(p, this._tetherCable || {})) {
+        trace.releaseColor = swingTraceGradeColor(p.classification);
+      }
       // Lean (E2): a rated release arms the chain readout, release annulus and apex flare.
       this._wakeVfx?.('masslineChainReadout', 'masslineReleaseArc');
       this._wakeVfx?.('apexFlare');

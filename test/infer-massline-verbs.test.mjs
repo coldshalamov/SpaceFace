@@ -6,12 +6,9 @@ import assert from 'node:assert/strict';
 import { mulberry32 } from '../src/core/rng.js';
 import { createBus } from '../src/core/eventBus.js';
 import { rateRelease, tetherGameplay, bridleEndpointShares } from '../src/systems/tetherGameplay.js';
-import { masslineThrow } from '../src/systems/masslineThrow.js';
 import {
   SWING_TRACE_GRADE_COLOR,
   swingTraceGradeColor,
-  clearSwingTraceReleasePaint,
-  swingTracePaint,
   createMasslineSwingTrace,
   pushMasslineSwingSample,
   createMasslineSwingTraceGeometry,
@@ -56,17 +53,12 @@ function releaseState(enemyVz) {
 }
 
 function ribbonColor(classification) {
-  clearSwingTraceReleasePaint();
   const trace = createMasslineSwingTrace();
   pushMasslineSwingSample(trace, 0, 0, 0);
   pushMasslineSwingSample(trace, 6, 0, 0);
-  const bus = createBus();
-  const host = Object.create(masslineThrow);
-  host.init({ state: releaseState(120), bus, helpers: {}, registry: null });
-  bus.emit('tether:releaseRated', { classification, targetId: 2, sourceId: 1 });
+  trace.releaseColor = swingTraceGradeColor(classification);
   const out = createMasslineSwingTraceGeometry();
   writeMasslineSwingTraceGeometry(out, trace, { nowS: 0, fade: 1, brightness: 1, lifeS: 10 });
-  host.destroy();
   return [out.colors[3], out.colors[4], out.colors[5]];
 }
 
@@ -104,7 +96,7 @@ function seedEntity(phase, eligible) {
   };
 }
 
-test('PIC-29 razor and rough releases colour the swing fade from tether:releaseRated', () => {
+test('PIC-29 razor and rough releases colour the swing fade through the trail geometry', () => {
   const razor = rateRelease(releaseState(120), 2);
   const rough = rateRelease(releaseState(50), 2);
   assert.equal(razor.classification, 'razor');
@@ -126,16 +118,6 @@ test('PIC-29 razor and rough releases colour the swing fade from tether:releaseR
   assertRgb(roughRgb, SWING_TRACE_GRADE_COLOR.rough);
   assertRgb(messyRgb, SWING_TRACE_GRADE_COLOR.rough);
   assert.ok(Math.abs(razorRgb[0] - roughRgb[0]) > 0.2);
-
-  const bus = createBus();
-  const host = Object.create(masslineThrow);
-  host.init({ state: releaseState(120), bus, helpers: {}, registry: null });
-  bus.emit('tether:releaseRated', razor);
-  assert.deepEqual(swingTracePaint(), SWING_TRACE_GRADE_COLOR.razor);
-  bus.emit('tether:latched', {});
-  assert.equal(swingTracePaint(), null);
-  host.destroy();
-  clearSwingTraceReleasePaint();
 });
 
 test('VERB-20 a bridle with two endpoints publishes both load fractions', () => {

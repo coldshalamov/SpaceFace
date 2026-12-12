@@ -30,7 +30,6 @@ import { forecastCadenceWindow } from '../combat/masslineReleaseGeometry.js';
 import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { WHIP_IMPACT_SOLID, whipContactRadius } from './masslineImpacts.js';
 import { resolveThrowWhoosh } from '../audio/masslineInstrument.js';
-import { clearSwingTraceReleasePaint, paintSwingTraceRelease } from '../render/masslineSwingTrace.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { solveLeadAngle } from '../combat/leadAngle.js';
@@ -219,14 +218,6 @@ export const masslineThrow = {
     this._unsubs = [];
     if (this.bus && typeof this.bus.on === 'function') {
       this._unsubs.push(this.bus.on('tether:cut', (p) => this._onManualCut(p || {})));
-      // PIC-29: the swept ribbon fades in the grade this release already earned. Cleared on the
-      // next latch so the following swing is neutral until it, too, is rated.
-      this._unsubs.push(this.bus.on('tether:releaseRated', (p) => {
-        paintSwingTraceRelease(null, p || {});
-      }));
-      this._unsubs.push(this.bus.on('tether:latched', () => {
-        clearSwingTraceReleasePaint();
-      }));
       this._unsubs.push(this.bus.on('tether:rebound', p => {
         if (!p?.socketCarried || p.ownerId !== this.state.playerId
             || this._releaseLatchAttachmentId !== p.attachmentId

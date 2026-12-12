@@ -30,7 +30,6 @@ export const SWING_TRACE_GRADE_COLOR = Object.freeze({
 });
 
 const SWING_TRACE_NEUTRAL = Object.freeze({ r: 0.49, g: 0.89, b: 1 });
-let paintedGrade = null;
 
 export function swingTraceGradeColor(classification) {
   if (classification === 'razor' || classification === 'clean' || classification === 'good') {
@@ -38,29 +37,6 @@ export function swingTraceGradeColor(classification) {
   }
   if (classification === 'messy' || classification === 'rough') return SWING_TRACE_GRADE_COLOR.rough;
   return null;
-}
-
-/** Colour the live fade from a tether:releaseRated payload. Trace fields win over the module paint. */
-export function paintSwingTraceRelease(trace, payload) {
-  const color = swingTraceGradeColor(payload && payload.classification);
-  if (!color) return null;
-  paintedGrade = color;
-  if (trace) {
-    trace.releaseGrade = payload.classification;
-    trace.releaseR = color.r;
-    trace.releaseG = color.g;
-    trace.releaseB = color.b;
-  }
-  return color;
-}
-
-/** A new latch is a new swing — the ribbon returns to the neutral sweep until the next grade. */
-export function clearSwingTraceReleasePaint() {
-  paintedGrade = null;
-}
-
-export function swingTracePaint() {
-  return paintedGrade;
 }
 
 /** Allocate once at VFX init. Never call from the frame update. */
@@ -75,6 +51,7 @@ export function createMasslineSwingTrace(sampleCapacity = MASSLINE_SWING_TRACE_C
     head: 0,        // next write slot (oldest sample once full)
     count: 0,
     targetId: null,
+    releaseColor: null,
     fade: 0,        // 1 while sampling; decays after release so the arc dissolves, not pops
   };
 }
@@ -85,6 +62,7 @@ export function resetMasslineSwingTrace(trace) {
   trace.head = 0;
   trace.count = 0;
   trace.targetId = null;
+  trace.releaseColor = null;
   trace.fade = 0;
   return trace;
 }
@@ -151,10 +129,7 @@ export function writeMasslineSwingTraceGeometry(out, trace, opts) {
   const y = finite(opts && opts.y, 1.35);
   const width = Math.max(0.2, finite(opts && opts.width, 2.6));
   const gain = clamp01(opts && opts.brightness != null ? opts.brightness : 0.4);
-  const grade = trace && Number.isFinite(trace.releaseR)
-    ? { r: trace.releaseR, g: trace.releaseG, b: trace.releaseB }
-    : paintedGrade;
-  const neutral = grade || SWING_TRACE_NEUTRAL;
+  const neutral = trace.releaseColor || SWING_TRACE_NEUTRAL;
   const colorR = finite(opts && opts.colorR, neutral.r);
   const colorG = finite(opts && opts.colorG, neutral.g);
   const colorB = finite(opts && opts.colorB, neutral.b);
