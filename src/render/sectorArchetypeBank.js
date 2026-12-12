@@ -33,6 +33,7 @@ import { resolveDecodeTaskBudgetLimit } from './decodeTasks.js';
 import { pinTextureBankForSector, unpinTextureBankSector } from './textureBank.js';
 import { loadAuthoredPart } from './assetLoader.js';
 import { lookupAsset } from './assetIndex.js';
+import { indexedTypeScan } from '../world/livingWorldViews.js';
 
 const RELEASE_PARTS_PREFIX = 'assets/ships/release/parts/';
 
@@ -104,6 +105,19 @@ function addCastItem(byKey, ref, kind, sourceTag, slot = null) {
 function addFractureFiles(byKey, defId) {
   const files = fractureFragmentFilesForDef(defId);
   if (files) for (const file of files) addCastItem(byKey, file, 'wreck', 'hull-fracture', 'place');
+}
+
+// The simulation has already selected and reconstituted this sector's durable
+// wrecks. Its live bodies are authoritative for retirement, custody, damage
+// and seam choice. Let the drawing owner resolve exactly the piece it will use.
+function addRestoredWreck(byKey, entity, resolvePackage) {
+  if (entity?.type !== 'wreck' || !resolvePackage || entity._noMesh || entity.alive === false) return false;
+  const data = entity.data;
+  if (!data?.markerId && !data?.fracturePiece && !data?.hulkOfDefId && !data?.worldSiteId) return false;
+  const item = resolvePackage(entity);
+  if (!item?.file) return false;
+  addCastItem(byKey, item.file, 'wreck', 'restored-wreck', item.slot || 'place');
+  return true;
 }
 
 function inspectObjectIntoCast(byKey, obj, defaultKind, sourceTag) {
@@ -204,7 +218,7 @@ export function collectSectorCastSpecs(state, sectorId = null, options = {}) {
     if (!entity || entity.alive === false) continue;
     const home = entity.homeSectorId || entity.data?.homeSectorId || entity.data?.sectorId || null;
     if (entity.isPlayer !== true && sid && home && String(home) !== sid) continue;
-    inspectObjectIntoCast(byKey, entity, 'place', 'entity');
+    if (!addRestoredWreck(byKey, entity, options.resolvePackage)) inspectObjectIntoCast(byKey, entity, 'place', 'entity');
   }
   const live = (rows, kind, tag) => {
     for (const row of rows || []) {
@@ -221,6 +235,7 @@ export function collectSectorCastSpecs(state, sectorId = null, options = {}) {
   const items = [...byKey.values()]
     .map((entry) => Object.freeze({
       key: entry.key, ref: entry.ref, kind: entry.kind, priority: entry.priority, sources: Object.freeze([...entry.sources].sort()),
+      ...(entry.slot ? { slot: entry.slot } : null),
     }))
     .sort((a, b) => a.priority - b.priority || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   return Object.freeze({ schema: 'spaceface.sectorCast.v1', sectorId: sid || null, isSurvival, items: Object.freeze(items) });
@@ -347,7 +362,7 @@ export function createSectorArchetypeBank(options = {}) {
     const sid = String(sectorId || state?.world?.currentSectorId || '');
     if (!sid) return { sectorId: null, skipped: true, reason: 'missing-sector-id' };
 
-    const manifest = collectSectorCastSpecs(state, sid);
+    const manifest = collectSectorCastSpecs(state, sid, options);
     if (pinActive) {
       if (activeSectorId && activeSectorId !== sid) {
         releaseSectorPin(activeSectorId);
@@ -358,10 +373,11 @@ export function createSectorArchetypeBank(options = {}) {
       }
     }
 
-    const pending = diffSectorCastManifest(manifest, residentKeys);
-    if (inFlightBySector.has(sid)) {
+    while (inFlightBySector.has(sid)) {
       await inFlightBySector.get(sid);
     }
+    // A joined request may have satisfied most of this cast while we waited.
+    const pending = diffSectorCastManifest(manifest, residentKeys);
 
     const texturesToPin = [];
     const failedItems = [];
@@ -699,6 +715,26 @@ export function createSectorArchetypeBank(options = {}) {
     const sid = String(sectorId || '');
     if (!sid) return null;
     const entry = entryForSector(sid, { isSurvival, arenaId, playerShipId });
+    if (!isSurvival && owner === 'arrival' && options.resolvePackage && state?.world?.currentSectorId === sid) {
+      const restored = new Map();
+      for (const entity of indexedTypeScan(state, 'wrecks')) {
+        const home = entity.homeSectorId || entity.data?.homeSectorId || entity.data?.sectorId;
+        if (!home || home === sid) addRestoredWreck(restored, entity, options.resolvePackage);
+      }
+      if (restored.size || entry.baseItems) {
+        const base = entry.baseItems ?? entry.items;
+        for (const item of base) restored.delete(item.key);
+        const keys = [...restored.keys()].sort().join('|');
+        if (keys !== (entry.restoredKeys || '')) {
+          entry.restoredKeys = keys;
+          entry.baseItems = base;
+          entry.items = restored.size ? base.concat([...restored.values()]) : base;
+          entry.bytes = entry.items.length * FILE_BYTES_ESTIMATE;
+          planTable.cancelPlan(entry.plan);
+          ensurePlan(entry);
+        }
+      }
+    }
     takeLease(owner, entry);
     const run = startRun(entry, { state, loadItem, concurrency });
     enforceLoaderBudget();
@@ -870,7 +906,7 @@ export function createSectorArchetypeBank(options = {}) {
     const sid = String(sectorId || '');
     if (!sid) return false;
     if (!state) return planTable.sectorResident(sid);
-    const manifest = collectSectorCastSpecs(state, sid);
+    const manifest = collectSectorCastSpecs(state, sid, options);
     return diffSectorCastManifest(manifest, residentKeys).length === 0;
   }
 

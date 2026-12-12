@@ -23,19 +23,24 @@ export function spawnedEntityOwesNoMesh(entity, skipsMesh = projectileSkipsVisua
 }
 
 /** True when the batch must arm the mesh reconcile pass. */
-export function spawnBatchNeedsMeshReconcile(state, payload, skipsMesh = projectileSkipsVisualFactoryMesh) {
+export function spawnBatchNeedsMeshReconcile(state, payload, skipsMesh = projectileSkipsVisualFactoryMesh, admit = null) {
   const receipts = payload && payload.receipts;
   if (!Array.isArray(receipts) || receipts.length === 0) return true;
   const entities = state && state.entities;
+  let reconcile = false;
   for (let i = 0; i < receipts.length; i++) {
     const receipt = receipts[i];
-    if (!receipt) return true;
+    if (!receipt) { reconcile = true; continue; }
     // The live entity table is the truth (a worker receipt carries a copy); the receipt's own
     // entity is only read when there is no table row.
     const entity = (receipt.id != null && entities && typeof entities.get === 'function' ? entities.get(receipt.id) : null)
       || receipt.entity;
-    if (!entity) return true;
-    if (!spawnedEntityOwesNoMesh(entity, skipsMesh)) return true;
+    if (!entity) { reconcile = true; continue; }
+    if (spawnedEntityOwesNoMesh(entity, skipsMesh)) continue;
+    if (!admit) return true;
+    // Never short circuit a mixed batch. A missing receipt at the front must
+    // not defer a heavy hull at the back until the residency poll.
+    if (admit(entity) !== true) reconcile = true;
   }
-  return false;
+  return reconcile;
 }

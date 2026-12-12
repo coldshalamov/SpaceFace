@@ -330,6 +330,7 @@ export function writeBerthSplatGeometry(out, lit, opts = {}) {
 export class StationBerthLightLayer {
   constructor() {
     this.slots = new Map(); // station entity -> { root, fixtures, nextScan }
+    this._seen = new Set();
     this._world = new THREE.Vector3();
     this._visitSlot = null;
     this._visit = (node) => this._collect(this._visitSlot, node);
@@ -380,12 +381,16 @@ export class StationBerthLightLayer {
 
   _drop(slot) {
     for (const mast of slot.masts) mast.group.removeFromParent();
+    slot.masts.length = 0;
+    slot.apronMounted = false;
+    slot.apron = null;
   }
 
   /** Refresh fixture node references at census cadence; drops stations that left the sector. */
   census(stations, now, player) {
     const t = finite(now);
-    const seen = new Set();
+    const seen = this._seen;
+    seen.clear();
     if (Array.isArray(stations)) {
       for (let i = 0; i < stations.length; i++) {
         const entity = stations[i];
@@ -395,7 +400,7 @@ export class StationBerthLightLayer {
         const stationId = entity.data?.stationId ?? entity.id;
         seen.add(entity);
         let slot = this.slots.get(entity);
-        if (slot && slot.root !== root) {
+        if (slot && (slot.root !== root || slot.stationId !== stationId)) {
           this._drop(slot);
           this.slots.delete(entity);
           slot = null;
@@ -407,17 +412,29 @@ export class StationBerthLightLayer {
           this.slots.set(entity, slot);
         }
         slot.stationId = stationId;
+        // A committed station publishes a new parts array when the exterior is
+        // grafted. Rebind immediately on replacement, even on a paused clock.
+        // Stable authored hulls have no reason to rewalk their GLB every second.
         const assetState = root.userData?.authoredAssetState;
-        if (assetState !== slot.assetState || t >= slot.nextScan || t < slot.nextScan - BERTH_FLOOD_CENSUS_S) {
+        const parts = root.userData?.authoredParts;
+        const changed = assetState !== slot.assetState || parts !== slot.parts;
+        const unversioned = !parts || assetState !== 'authored';
+        if (changed || slot.nextScan === -Infinity
+            || (unversioned && (t >= slot.nextScan || t < slot.nextScan - BERTH_FLOOD_CENSUS_S))) {
+          if (changed && slot.apronMounted) this._drop(slot);
           slot.assetState = assetState;
+          slot.parts = parts;
           slot.byBerth.clear();
           this._visitSlot = slot;
           root.traverse(this._visit);
           this._visitSlot = null;
           slot.nextScan = t + BERTH_FLOOD_CENSUS_S;
+        }
+        // The approach can cross the light range between census ticks. Prepare
+        // the apron just outside that range while keeping the actual light cap.
+        if (!slot.apronMounted && isWorkingApron(slot.ownerClass)) {
           const dx = entity.pos?.x - player?.x, dz = entity.pos?.z - player?.z;
-          if (isWorkingApron(slot.ownerClass) && !slot.apronMounted
-              && dx * dx + dz * dz <= BERTH_FLOOD_RANGE_WU ** 2
+          if (dx * dx + dz * dz <= (BERTH_FLOOD_RANGE_WU + (entity.radius || 0)) ** 2
               && (!assetState || assetState === 'authored' || assetState === 'procedural-settled')) {
             slot.apronMounted = true;
             const apron = findWorkingApron(entity, root);
@@ -490,6 +507,7 @@ export class StationBerthLightLayer {
   }
 
   clear() {
+    this._seen.clear();
     for (const slot of this.slots.values()) this._drop(slot);
     this.slots.clear();
   }

@@ -33,6 +33,7 @@ import { bindFirstHourFelt } from '../ui/firstHourFelt.js';
 import { deboxCss, INK_SHADOW } from '../ui/hudBrackets.js';
 import { continueRecap } from '../ui/sim/missionRecap.js';
 import { makeEnemySpawnSpec } from './combat.js';
+import { claimJumperSpec } from '../onboarding/claimJumper.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { activeFieldSnapshot } from './fields.js';
 import { STARTER_TICKET_OFFERED } from '../data/starterJobs.js';
@@ -284,7 +285,6 @@ const B1_DERELICT_OFFSET_WU = 80;   // tether lesson starts inside the stronger 
 // turns it into a projectile against the rescue asteroid wall. Hull sits above a starter-gun
 // burst (a gun kill is a long, deliberate refusal of the lesson) but under one honest throw into
 // rock: whip recoil + tumble contact do the work the moment the player lets go at speed.
-const RAID_RAIDER_HULL = 150;
 const RAID_RAIDER_OFFSET_WU = 240;   // from the player, near the rescue wall bearing
 const RAID_THROW_MIN_SPEED_WU = 25;
 const RAID_CLINIC_RAIDER_OFFSET_WU = 120;
@@ -3963,33 +3963,8 @@ export const onboarding = {
     const raiderRange = clinic ? RAID_CLINIC_RAIDER_OFFSET_WU : RAID_RAIDER_OFFSET_WU;
     const raiderPos = at(raiderRange, 0);
     const haulerPos = at(RAID_HAULER_OFFSET_WU, 0.5);
-    const raiderSpec = makeEnemySpawnSpec('reaver_pirate', 1, raiderPos, { startedTick: st.tick });
+    const raiderSpec = claimJumperSpec(false, raiderPos, st.tick);
     if (raiderSpec) {
-      // Lesson body: real enough to be the fantasy (a hostile mid-raid), tuned so the taught
-      // throw kills and a starter-gun refusal is a long deliberate grind.
-      raiderSpec.hull = raiderSpec.hullMax = RAID_RAIDER_HULL;
-      // Crippled by the ram attempt: a slow drifter the starter hull can actually catch.
-      raiderSpec.maxSpeed = 45;
-      raiderSpec.combatSpeed = 40;
-      // Real mass so the taught throw carries momentum: whip recoil scales with it
-      // (momentum = mass x relSpeed), and a near-massless raider shrugs the lesson off.
-      raiderSpec.mass = 220;
-      raiderSpec.shield = raiderSpec.shieldMax = 0;
-      raiderSpec.shieldRegenRate = 0;
-      raiderSpec.data = raiderSpec.data || {};
-      raiderSpec.data.name = 'Claim Jumper';
-      raiderSpec.data.onboarding = true;
-      raiderSpec.data.onboardingRaid = true;
-      raiderSpec.data.weapons = [];
-      // Dead in space after the ram attempt: no drive (a live AI velocity-drives the
-      // hull every tick and cancels any tow), no guns — a drifting hulk to throw.
-      raiderSpec.data.ai = {
-        ...(raiderSpec.data.ai || {}),
-        passive: true, roe: 'hold_fire', spawnContext: 'onboarding_raid', motive: 'crippled',
-        // X-02: the wing answers for its crew — same squad marks the raider an own-wingmate
-        // under fireDiscipline, so the wing's pulse never finds the tow.
-        squadId: 'claim_jumper_wing',
-      };
       const raider = this.helpers.spawnEntity(raiderSpec);
       raid.ids.raider = raider && raider.id != null ? raider.id : null;
     }
@@ -3997,29 +3972,8 @@ export const onboarding = {
     // holds fire until the line latches, and once it has fled or died it never returns
     // (raid.wingDone). A kept slot (gun-kill/drift restage) is not re-spawned.
     if (!clinic && !raid.wingDone && raid.ids.wing == null) {
-      const wingSpec = makeEnemySpawnSpec('wasp_swarmer', 1, at(480, -0.6), { startedTick: st.tick });
+      const wingSpec = claimJumperSpec(true, at(480, -0.6), st.tick);
       if (wingSpec) {
-        wingSpec.name = "Claim Jumper's Wing";
-        wingSpec.hull = wingSpec.hullMax = 60;
-        wingSpec.shield = wingSpec.shieldMax = 0;
-        wingSpec.shieldRegenRate = 0;
-        wingSpec.data = wingSpec.data || {};
-        wingSpec.data.onboarding = true;
-        wingSpec.data.onboardingRaidWing = true;
-        // Its resolved kit keeps only the pulse mount — defanged in place so a hit stings
-        // and never shoves the tow (impulsePerHit 0). Combat reads defId/dmg/rof at fire time.
-        const mounts = Array.isArray(wingSpec.data.weapons) ? wingSpec.data.weapons : [];
-        const pulse = mounts.find((w) => w && w.defId === 'wpn_pulse_laser_s');
-        if (pulse) {
-          pulse.dmg = 2; pulse.rof = 2; pulse.impulsePerHit = 0;
-          wingSpec.data.weapons = [pulse];
-        } else {
-          wingSpec.data.weapons = [];
-        }
-        wingSpec.data.ai = {
-          ...(wingSpec.data.ai || {}),
-          roe: 'hold_fire', spawnContext: 'onboarding_raid', squadId: 'claim_jumper_wing',
-        };
         const wing = this.helpers.spawnEntity(wingSpec);
         raid.ids.wing = wing && wing.id != null ? wing.id : null;
       }

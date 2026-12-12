@@ -1,5 +1,6 @@
 import { HELIOS_ACTIVITY_POCKETS, HELIOS_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
+import { claimJumperSpec } from '../onboarding/claimJumper.js';
 import { FLEET_BY_FACTION, TRAFFIC_ROLES } from '../data/trafficPresentationReads.js';
 import { makeShipEntitySpec } from '../systems/ships.js';
 
@@ -25,6 +26,25 @@ const stockLayouts = [
   }),
 ];
 const emptyReserve = Object.freeze([]);
+const firstRaidKey = FIRST_ADVENTURE_TRAFFIC_KEY + stockLayouts.length;
+
+// The Jumper is a disabled tow, its wing carries a single pulse mount. Neither
+// is the generic hostile exemplar. A resolved lesson owes no stock on Continue.
+export function adventureRaidReserveRows(state, recipeForKey) {
+  const ob = state.onboarding;
+  if (state.world?.currentSectorId !== HELIOS_ACTIVITY_SECTOR_ID || !ob
+      || ob.finished || ob.beatDoneAt?.raider != null || (!ob.rescue && !ob.raid?.active)) return emptyReserve;
+  const rows = [];
+  for (let i = 0; i < (ob.raid?.wingDone ? 1 : 2); i++) {
+    const key = firstRaidKey + i;
+    const recipe = recipeForKey(key);
+    if (!recipe) continue;
+    const slotId = i ? 'claim_jumper_wing' : 'claim_jumper';
+    const exemplar = { ...recipe, id: `adventure-raid:${slotId}`, alive: true, homeSectorId: HELIOS_ACTIVITY_SECTOR_ID };
+    rows.push({ key, slotId, capacity: 1, warmCount: 1, exemplar });
+  }
+  return rows;
+}
 
 /** Stage one visual layout per authored slot. World pose and live identity come from the packet. */
 export function adventureTrafficVisualReserveRows(sectorId, recipeForKey) {
@@ -77,9 +97,21 @@ export function createAdventureTrafficRecipes(makeRecipe, shipMatches) {
     if (!bySlot.has(slot.id)) bySlot.set(slot.id, new Map());
     bySlot.get(slot.id).set(hullId, { recipe, authored });
   }
+  for (const wing of [false, true]) {
+    const spec = claimJumperSpec(wing, { x: 0, z: 0 }, 0);
+    const { shipClass, visualTier, physicalClass } = spec.data;
+    recipes.push(makeRecipe(spec, {
+      homeSectorId: helios.id, sectorId: helios.id, shipClass, visualTier, physicalClass,
+      onboarding: true, [wing ? 'onboardingRaidWing' : 'onboardingRaid']: true,
+    }, firstRaidKey + Number(wing)));
+  }
 
   function forEntity(entity) {
     const data = entity.data;
+    if (data.onboardingRaid || data.onboardingRaidWing) {
+      const recipe = recipes[stockLayouts.length + (data.onboardingRaidWing ? 1 : 0)];
+      return entity.radius === recipe.radius && shipMatches(entity, recipe) ? recipe : undefined;
+    }
     const layout = bySlot.get(data.activityActorSlotId)?.get(data.defId);
     if (!layout) return undefined;
     const { recipe, authored } = layout;

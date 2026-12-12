@@ -347,6 +347,7 @@ import {
   syncRepresentativeCombatActors,
 } from './representativeCombatActors.js';
 import {
+  adventureRaidReserveRows,
   adventureTrafficVisualReserveRows,
   FIRST_ADVENTURE_TRAFFIC_KEY,
   splitAdventureTrafficVisualReserveRows,
@@ -1698,10 +1699,11 @@ export function buildRunContentManifest(state, wavePlan, rows) {
 }
 
 function isAdventureEntryTraffic(entity, state) {
-  if (entity?.type !== 'ship' || entity.isPlayer || entity.alive === false
-      || entity.data?.homeSectorId !== state.world?.currentSectorId || !entity.data?.trafficRole) return false;
+  if (entity?.type !== 'ship' || entity.isPlayer || entity.alive === false) return false;
+  if (!(entity.data?.onboardingRaid || entity.data?.onboardingRaidWing)
+      && (entity.data?.homeSectorId !== state.world?.currentSectorId || !entity.data?.trafficRole)) return false;
   const recipe = entity.visualRecipe ?? representativeCombatRecipeForEntity(entity);
-  return recipe?.key >= FIRST_ADVENTURE_TRAFFIC_KEY;
+  return recipe?.key >= FIRST_ADVENTURE_TRAFFIC_KEY && recipe.data.homeSectorId === state.world?.currentSectorId;
 }
 
 // Rotating-slice bound for the swept-on-glass discovery below: a few hundred rows
@@ -10549,6 +10551,7 @@ export const render = {
       residency: this._assetResidency,
       renderer,
       planTable: this._residencyPlanTable,
+      resolvePackage: packagedDecodeFileForEntity,
     });
     if (state.render) {
       state.render.sectorArchetypeBank = this._sectorArchetypeBank;
@@ -19555,12 +19558,11 @@ export const render = {
     Object.assign(ctx.helpers, helperBindings);
     this._helperBindings = { target: ctx.helpers, values: helperBindings };
 
-    // Aggregate membership notice only — the reconcile pass reads the live entity
-    // set, so one batch dispatch per step/reply window covers a whole spawn burst.
-    // A batch of bodies the reconcile can never build (shot-card bolts: almost every batch in a
-    // fight) does not arm it (spawnReconcileGate.js).
+    // A coalesced worker burst can be the only receipt before the first draw.
+    // Share the singleton fast path and leave a full reconcile to unresolved rows.
+    const admitSpawn = entity => this._admitSpawnedBody(entity);
     onBus('entity:spawnedBatch', (payload) => {
-      if (spawnBatchNeedsMeshReconcile(this.state, payload)) this._meshReconcileDirty = true;
+      if (spawnBatchNeedsMeshReconcile(this.state, payload, undefined, admitSpawn)) this._meshReconcileDirty = true;
     });
     onBus('world:residency', ({ sectors } = {}) => {
       this._meshReconcileDirty = true;
@@ -19853,20 +19855,7 @@ export const render = {
     // owner; the sector load is the closed manifest stack (hulls, stations, gates, fields, traffic),
     // decoded at background concurrency, paced against the frame wallet.
     wireSectorLoaderTriggers(onBus, () => (this.renderer && this.renderer.domElement ? this._sectorArchetypeBank : null), state);
-    onBus('entity:spawned', ({ entity } = {}) => {
-      if (!entity) return;
-      // The residency poll is deliberately a 250 ms cadence for ambient work. A contact that
-      // spawns directly into the readable runway is already owed by the current picture, so give
-      // its mesh build a queue slot in this event turn; the normal drain still owns the bounded
-      // build budget and authored upgrade/pipeline admission remains unchanged.
-      enqueueSpawnedEntityMesh(this, entity, state);
-      // Event-driven decode kick: mid-flight combat cohorts (nemesis wing, bounty pair,
-      // reinforcement squads) and payoff props arrive as same-tick groups; the 0.25 s runway
-      // poll plus its 2-per-poll cap serializes them behind ambient warm. The spawn event is
-      // the earliest spec — start the hull/packaged decode now (file-deduped through the same
-      // pending set the poll uses) so the cohort decodes in parallel from tick zero.
-      kickSpawnedEntityDecode(this, entity);
-    });
+    onBus('entity:spawned', ({ entity } = {}) => { if (entity) admitSpawn(entity); });
     onBus('heist:missionCue', ({ moment, variantId } = {}) => {
       // Breakaway pressure spawns at capsule launch on a fixed 3-file roster. Its hulls are sector rows;
       // the kill hulks they leave are not, so schedule acceptance warms those during the countdown.
@@ -24007,6 +23996,7 @@ export const render = {
     // starter-shift hulls are still prepared, but after the picture instead of inside it.
     const { rows, deferredRows } = splitAdventureTrafficVisualReserveRows(
       allRows, state.entityList, representativeCombatRecipeForEntity);
+    rows.push(...adventureRaidReserveRows(state, representativeCombatActorRecipe));
     const start = performance.now();
     let done = rows.length === 0;
     const active = () => ownerIsActive() && performance.now() < deadline;
@@ -25861,6 +25851,19 @@ export const render = {
     }
   },
 
+  _admitSpawnedBody(entity) {
+    if (!entity || entity.id == null || !this._meshes || !this._meshBuildQueuedIds) return false;
+    const mounted = this._meshes.get(entity.id);
+    if (mounted) return mounted.userData?.presentationOccupantGeneration === entity.occupantGeneration
+      && !needsPacketCargoMesh(entity, mounted);
+    if (this._meshBuildQueuedIds.has(entity.id)) return true;
+    // Speculative decode is file-deduped. Binding waits for a committed pose
+    // and generation in _bindPublishedPresentationMeshesSteps.
+    const queued = enqueueSpawnedEntityMesh(this, entity, this.state);
+    kickSpawnedEntityDecode(this, entity);
+    return queued;
+  },
+
   _tryMountPreparedFlightStock(entity, previous = null) {
     const state = this.state;
     // A first loading exact census requires direct authored roots for Swarm opening bodies.
@@ -26706,6 +26709,12 @@ export const render = {
       const entityId = world.entityIds[slot];
       const entity = resolveWorldPresentationEntity(this.state, entityId);
       const mesh = this._meshes.get(entityId);
+      if (!mesh && entity?.type === 'ship' && entity.alive !== false && !entity._noMesh
+          && this.state.mode === 'flight' && entity.occupantGeneration != null
+          && entity.occupantGeneration === world.occupantGenerations?.[slot]) {
+        if (!this._tryMountPreparedFlightStock(entity)) this._admitSpawnedBody(entity);
+        continue;
+      }
       if (entity && entity.alive !== false && entity._noMesh !== true
         && !(entity.type === 'projectile' && projectileSkipsVisualFactoryMesh(entity))
         && mesh && !retainsPacketActorBinding(this, world, slot, entity, mesh)) {

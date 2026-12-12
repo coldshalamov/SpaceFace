@@ -3,7 +3,6 @@
 // body until the residency poll found it, so every unknown reads as "arm".
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { spawnBatchNeedsMeshReconcile, spawnedEntityOwesNoMesh } from '../src/render/spawnReconcileGate.js';
 import { projectileSkipsVisualFactoryMesh } from '../src/render/weapons/recipes.js';
 
@@ -62,7 +61,14 @@ test('the default rule is the build queue\'s own: energy-card weapons are mesh-l
   assert.equal(spawnBatchNeedsMeshReconcile(stateOf(pulse), { receipts: [{ id: 1 }] }), !verdict);
 });
 
-test('the renderer asks the gate before arming the reconcile on a spawn batch', () => {
-  const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.match(source, /onBus\('entity:spawnedBatch', \(payload\) => \{\s*if \(spawnBatchNeedsMeshReconcile\(this\.state, payload\)\) this\._meshReconcileDirty = true;\s*\}\);/);
+test('an unresolved receipt still admits later hulls in the same mixed burst', () => {
+  const a = { id: 2, type: 'ship' }, b = { id: 4, type: 'ship' };
+  const state = stateOf(cardBolt(1), a, cardBolt(3), b);
+  const seen = [];
+  const admit = body => { seen.push(body.id); return true; };
+  const burst = { receipts: [1, 2, 3, 4].map(id => ({ id })) };
+  assert.equal(spawnBatchNeedsMeshReconcile(state, burst, skips, admit), false);
+  burst.receipts.unshift({ id: 0 });
+  assert.equal(spawnBatchNeedsMeshReconcile(state, burst, skips, admit), true);
+  assert.deepEqual(seen, [2, 4, 2, 4]);
 });
