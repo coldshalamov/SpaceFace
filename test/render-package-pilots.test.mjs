@@ -1308,6 +1308,16 @@ test('repeated package-backed ship roots promote only eligible rigid surfaces in
     assert.equal(firstProxy.matrixWorld.elements[12], 512.00002);
     assert.equal(matrix.elements[12], Math.fround(firstProxy.matrixWorld.elements[12]));
     assert.deepEqual(ownerSlots(first), [[pools[0], firstEligible, firstIndex, true, true]]);
+    const settledVersion = firstMesh.instanceMatrix.version;
+    syncAuthoredInstancePools(scene);
+    assert.equal(firstMesh.instanceMatrix.version, settledVersion,
+      'a stationary ship with a Float32-rounded translation does not upload again');
+    const bounded = (frameId, viewCulled) => syncAuthoredInstancePools(scene, {
+      entityFrame: { frameId, authored: [{ mesh: first, viewCulled, renderDirty: false }] },
+    });
+    assert.equal(bounded(1, false).submittedInstanceSlots, 1, 'omitted sibling leaves the draw after fallback');
+    assert.equal(bounded(2, true).submittedInstanceSlots, 0, 'cull change needs no transform dirtiness');
+    assert.equal(bounded(3, false).submittedInstanceSlots, 1, 'the same fitted hull re-enters immediately');
     delete firstProxy.updateWorldMatrix;
     firstProxy.matrixWorld.elements[12] = worldX;
     second.visible = false;

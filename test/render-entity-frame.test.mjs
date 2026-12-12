@@ -154,8 +154,8 @@ test('authored instance pools consume bounded frame records, clean omissions, an
   assert.equal(result.statsObjectStable, true, 'frame stats reuse one stable object instead of allocating per frame');
   assert.equal(result.cullContextObjectStable, true,
     'instance culling reuses one scene-owned context instead of allocating per frame');
-  assert.equal(result.ownerVisibilityRecordStable, true,
-    'authored-owner visibility mutates one stable record instead of allocating per frame');
+  assert.equal(result.resumed.submittedInstanceSlots, 1,
+    'the first bounded frame retires omitted instances from the unbounded sync');
   assert.equal(result.replaced.submittedInstanceSlots, 1);
   assert.equal(result.replaced.ownersVisited, 2, 'new owner sync and omitted-owner cleanup are both bounded');
   assert.ok(result.replacedVersion > result.stableVersion);
