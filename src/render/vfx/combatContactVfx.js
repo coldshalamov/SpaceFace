@@ -26,15 +26,22 @@ export function spawnImpactSparks(pool, x, y, z, angle, spread, speedMin, speedM
   }
 }
 
-export function spawnCollisionSparks(pool, local, receipt, angle, reduced, seed) {
+export function spawnCollisionSparks(pool, local, receipt, angle, reduced, seed, slide) {
   const closingSpeed = Math.max(0, finite(receipt.preSolveClosingSpeed, finite(receipt.feelDeltaV)));
   const momentum = Math.max(0, finite(receipt.dp, finite(receipt.exchangedMomentum, Math.abs(finite(receipt.impulse)))));
   const energy = 0.5 * momentum * closingSpeed;
-  const count = Math.max(2, energy / 60000) * (reduced ? 0.5 : 1);
+  const count = Math.round(clamp(energy / 60000, 2, 24) * (reduced ? 0.5 : 1));
   const reach = Math.min(1.8, 0.65 + energy / 1e6) * (reduced ? 0.65 : 1);
   const intensity = Math.min(1.4, 0.55 + energy / 1.5e6) * (reduced ? 0.5 : 1);
-  spawnImpactSparks(pool, local.x, finite(receipt.pos.y, 0.3), local.z,
-    angle, 1.1, 14 * reach, 58 * reach, count, seed, intensity, true);
+  const y = finite(receipt.pos.y, 0.3);
+  // Keep the bright core seated while the shavings carry the eye down the exit line.
+  // A straight-on hit has no preferred side, even if collider order changes.
+  pool.spawnSpark(local.x, y, local.z, 0, 2 * reach, 0, seed, intensity);
+  if (count <= 1) return;
+  const graze = Math.abs(slide) > Math.max(4, 0.08 * closingSpeed);
+  spawnImpactSparks(pool, local.x, y, local.z,
+    angle + (graze && slide < 0 ? -Math.PI / 2 : Math.PI / 2),
+    graze ? 0.68 : 1.1, 14 * reach, 58 * reach, count - 1, seed, intensity, !graze);
 }
 
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;

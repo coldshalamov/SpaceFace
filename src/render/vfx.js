@@ -5775,7 +5775,10 @@ export const vfx = {
     const playerContact = isPlayerFacingVfxAdmission(admission);
     if (this._leanEffects && !this._tableVfxCulled(p.pos.x, p.pos.z)) {
       const local = this._toLocalXZ(p.pos.x, p.pos.z, this._spawnLocalXZ);
-      spawnCollisionSparks(this._leanEffects, local, p, base, reduced, serial);
+      const va = collisionVisualEntity(this, p.aId, p.aGeneration)?.vel;
+      const vb = collisionVisualEntity(this, p.bId, p.bGeneration)?.vel;
+      const slide = ((va?.x || 0) + (vb?.x || 0)) * tx + ((va?.z || 0) + (vb?.z || 0)) * tz;
+      spawnCollisionSparks(this._leanEffects, local, p, base, reduced, serial, slide);
     }
     // Opposed tangent scars and dust tongues keep the contact axis readable without inventing an
     // outward half-space or escalating a routine solver contact into damage/control/destruction.
