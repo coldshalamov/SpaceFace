@@ -26,7 +26,7 @@ export function buildStepSpatialQuery(state) {
   let query = STEP_QUERIES.get(state);
   if (!query) {
     query = { grid: createCsrGrid(), rows: [], spawned: new Set(), displaced: new Set(),
-      spawnedColliders: [], displacedColliders: [],
+      spawnedColliders: [], displacedColliders: [], wideRows: [], wide: new Uint8Array(0),
       x: new Float64Array(0), z: new Float64Array(0), hits: new Int32Array(0) };
     STEP_QUERIES.set(state, query);
   }
@@ -38,6 +38,7 @@ export function buildStepSpatialQuery(state) {
     query.x = new Float64Array(capacity);
     query.z = new Float64Array(capacity);
     query.hits = new Int32Array(capacity);
+    query.wide = new Uint8Array(capacity);
   }
   query.tick = state.tick;
   query.source = source;
@@ -50,8 +51,7 @@ export function buildStepSpatialQuery(state) {
   query.displacedColliders.length = 0;
   query.dressing = dressing;
   query.dressingChanged = false;
-  query.maxRadius = 0;
-  query.maxBodyRadius = 0;
+  resetFootprint(query);
   appendStepRows(query, source);
   query.dressingStart = query.rows.length;
   appendStepRows(query, dressing);
@@ -71,8 +71,9 @@ function appendStepRows(query, source) {
     if (Math.abs(x[row]) > 1e8 || Math.abs(z[row]) > 1e8) {
       if (source !== query.dressing) query.displaced.add(body);
       if (isSweepCollider(body)) query.displacedColliders.push(body);
+      continue;
     }
-    noteColliderRadius(query, body);
+    noteColliderRadius(query, row, body);
   }
 }
 
@@ -80,11 +81,23 @@ function hasFinitePose(pos) {
   return Number.isFinite(pos.x) && Number.isFinite(pos.z);
 }
 
-function noteColliderRadius(query, body) {
-  const radius = body.radius;
-  if (!Number.isFinite(radius)) return;
-  if (radius > query.maxBodyRadius) query.maxBodyRadius = radius;
-  if (radius > query.maxRadius && isSweepCollider(body)) query.maxRadius = radius;
+// A station on the far side of the sector must not widen every bolt sweep.
+// Keep exceptionally wide bodies in the center grid for field queries and
+// test their real footprint separately for contact queries.
+function resetFootprint(query) {
+  query.wideRows.length = 0;
+  query.maxRadius = query.maxBodyRadius = 0;
+}
+
+function noteColliderRadius(query, row, body) {
+  const r = body.radius;
+  const large = Number.isFinite(r) && r > query.grid.cellSize;
+  query.wide[row] = large ? 1 : 0;
+  if (large) query.wideRows.push(row);
+  else if (r > 0 && Number.isFinite(r)) {
+    if (r > query.maxBodyRadius) query.maxBodyRadius = r;
+    if (r > query.maxRadius && isSweepCollider(body)) query.maxRadius = r;
+  }
 }
 
 function stepSpatialQuery(state) {
@@ -98,15 +111,15 @@ export function recordStepSpatialSpawn(state, body) {
   if (!query || query.tick !== state.tick || query.spawned.has(body)) return;
   query.spawned.add(body);
   if (isSweepCollider(body)) query.spawnedColliders.push(body);
-  noteColliderRadius(query, body);
 }
 
 function staysInStepCell(query, row, pos) {
   const { x, z, originX, originZ, grid } = query;
   const size = grid.cellSize;
-  return Math.abs(x[row]) <= 1e8 && Math.abs(z[row]) <= 1e8
-    && Math.floor(x[row] / size) === Math.floor((pos.x - originX) / size)
-    && Math.floor(z[row] / size) === Math.floor((pos.z - originZ) / size);
+  if (Math.abs(x[row]) > 1e8 || Math.abs(z[row]) > 1e8) return false;
+  const nx = pos.x - originX, nz = pos.z - originZ;
+  return (x[row] === nx || Math.floor(x[row] / size) === Math.floor(nx / size))
+    && (z[row] === nz || Math.floor(z[row] / size) === Math.floor(nz / size));
 }
 
 // The tick prelude owns the counting sort. Later phases reconcile only the exceptions
@@ -118,6 +131,7 @@ export function syncStepSpatialQuery(state) {
   query.dressingChanged = query.dressing !== dressing;
   displaced.clear();
   query.displacedColliders.length = 0;
+  resetFootprint(query);
   const count = query.dressingChanged ? query.dressingStart : rows.length;
   for (let row = 0; row < count; row++) {
     const body = rows[row];
@@ -125,13 +139,13 @@ export function syncStepSpatialQuery(state) {
     if (!query.spawned.has(body) && !staysInStepCell(query, row, body.pos)) {
       if (row < query.dressingStart) displaced.add(body);
       if (isSweepCollider(body)) query.displacedColliders.push(body);
+      continue;
     }
-    noteColliderRadius(query, body);
+    noteColliderRadius(query, row, body);
   }
   if (query.dressingChanged) {
     for (const body of dressing) {
       if (isSweepCollider(body)) query.displacedColliders.push(body);
-      noteColliderRadius(query, body);
     }
   }
 }
@@ -167,11 +181,13 @@ function queryStepBodies(state, pos, radius, out, kind) {
   const cx = x - originX;
   const cz = z - originZ;
   const count = grid.queryBounds(cx - span, cz - span, cx + span, cz + span, hits);
-  for (let i = 0; i < count; i++) {
-    const row = hits[i];
+  const extra = colliders || kind === STRIKE_FOOTPRINT ? query.wideRows.length : 0;
+  for (let i = 0; i < count + extra; i++) {
+    const row = i < count ? hits[i] : query.wideRows[i - count];
+    if (extra && i < count && query.wide[row]) continue;
     const body = rows[row];
     if (row >= query.dressingStart && (!colliders || query.dressingChanged)) continue;
-    if (spawned.has(body) || displaced.has(body)) continue;
+    if ((spawned.size && spawned.has(body)) || (displaced.size && displaced.has(body))) continue;
     appendStepCandidate(body, x, z, radius, kind, out);
   }
   if (colliders) {

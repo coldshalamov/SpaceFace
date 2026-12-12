@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import { syncStepSpatialQuery } from '../src/core/spatialQuery.js';
+import { buildStepSpatialQuery, syncStepSpatialQuery, queryStepColliders, queryStepStrikeCandidates, recordStepSpatialSpawn } from '../src/core/spatialQuery.js';
 import { queryEntities, queryRadiusIds, rowDistance, CORE_FLAGS } from '../src/core/coreQuery.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { createSimulation } from '../src/core/sim.js';
-import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { shieldPylons } from '../src/systems/shieldPylons.js';
 import { PYLON_MODULE_ID } from '../src/data/shieldPylons.js';
 import { combat } from '../src/systems/combat.js';
@@ -56,4 +55,33 @@ test('a mid-tick spawned shooter damages a deployed shield pylon with a beam', (
     assert.ok(endpoint.hull < hull, 'the real damage authority damages the pylon');
     assert.ok(beam.to.x > endpoint.pos.x, 'the beam stops at the endpoint');
   } finally { sim.dispose(); }
+});
+
+test('a distant station leaves local sweeps local but its rim remains hittable exactly once', () => {
+  const state = createGameState(61);
+  const rock = (id, x, radius) => ({ id, type: 'asteroid', alive: true, collides: true,
+    pos: { x, z: 0 }, radius });
+  const giant = rock(3, 1202, 1200), local = rock(1, -6, 5);
+  state.entityList.push(giant, local);
+  const query = buildStepSpatialQuery(state);
+  const center = { x: 0, z: 0 };
+  const hits = r => queryStepColliders(state, center, r, []).map(b => b.id);
+  assert.equal(query.maxRadius, 5);
+  assert.deepEqual(hits(1), [1]);
+  assert.deepEqual(hits(2), [1, 3]);
+  assert.deepEqual(hits(1400), [1, 3]);
+  assert.deepEqual(queryStepStrikeCandidates(state, center, 1, []).map(b => b.id), [1, 3]);
+  giant.pos.x = -600;
+  syncStepSpatialQuery(state);
+  assert.deepEqual(hits(1), [1, 3], 'a wide displaced body is queried once');
+  const newborn = rock(2, 6000, 5999);
+  state.entityList.push(newborn);
+  recordStepSpatialSpawn(state, newborn);
+  assert.deepEqual(hits(1), [1, 2, 3]);
+  assert.equal(query.maxRadius, 5);
+  giant.pos.x = 1202;
+  giant.radius = 12;
+  syncStepSpatialQuery(state);
+  assert.deepEqual(hits(1), [1, 2]);
+  assert.equal(query.maxRadius, 12);
 });
