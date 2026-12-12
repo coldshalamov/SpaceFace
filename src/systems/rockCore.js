@@ -114,6 +114,12 @@ export function createRockCoreSystem() {
       this._unsubs.push(this.bus.on('tether:released', (p) => {
         if (p && p.targetId != null) this.releaseFlailLink(p.targetId);
       }));
+      // One constraint per mass: a body the Plow scoop takes at its mouth leaves the flail
+      // chain, so the pocket spring (and later the launch) owns it alone.
+      this._unsubs.push(this.bus.on('fields:plowCaptured', (p) => {
+        if (!p || !Array.isArray(p.ids)) return;
+        for (const id of p.ids) this.releaseFlailLink(id);
+      }));
     },
 
     _resetLedger() {
@@ -238,10 +244,13 @@ export function createRockCoreSystem() {
       const links = rc.flail.links;
       if (!links.length) return;
       // Prune dead/freed links — a released or destroyed wreck leaves the chain.
+      // A body chained while the Plow pocket holds it prunes here too: the scoop is its
+      // one constraint while held, never the flail chain on top.
+      const plowHeld = state.fields?.plow?.held;
       let pruned = false;
       for (let i = links.length - 1; i >= 0; i--) {
         const b = entityOf(state, links[i].id);
-        if (!b || b.alive === false || !b.pos) { links.splice(i, 1); pruned = true; }
+        if (!b || b.alive === false || !b.pos || plowHeld?.some(rec => rec.id === b.id)) { links.splice(i, 1); pruned = true; }
       }
       // Membership changed: the chain visual and any listener reading flailChanged must see
       // a link die the same way they see a link chain on or release.

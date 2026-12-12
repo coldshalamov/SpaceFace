@@ -80,8 +80,25 @@ function landslideTakes(state, entity, player, k) {
 export function ensurePlow(rt) {
   const p = rt.plow;
   if (p && Array.isArray(p.held)) return p;
-  rt.plow = { held: [], lastScanTick: -1, launchedAt: null, launchedCount: 0 };
+  rt.plow = { held: [], lastScanTick: -1, launchedAt: null, launchedCount: 0, ejectedIds: [], ejectedTick: -1 };
   return rt.plow;
+}
+
+/**
+ * Bodies the scoop owns this tick: everything aboard, plus the load launched on THIS tick.
+ * Field forces stay off them while held (the pocket spring is their one constraint) and for
+ * the ejection tick itself, so a well across the launch lane cannot stack a second impulse
+ * on the launch Δv; from the next tick they are free stock again. Runtime-only, never saved.
+ */
+export function plowFieldExclusionIds(rt, tick, ids) {
+  ids.clear();
+  const plow = rt.plow;
+  if (!plow) return null;
+  for (const rec of plow.held) ids.add(rec.id);
+  if (plow.ejectedTick === (tick | 0)) {
+    for (const id of plow.ejectedIds) ids.add(id);
+  }
+  return ids.size ? ids : null;
 }
 
 /** A body the Plow may take: loose physical mass, never a ship or a device. */
@@ -133,8 +150,13 @@ export function tickPlow({ state, rt, player, dt, helpers, bus }) {
       continue;
     }
     const w = k.omega;
-    let ax = w * w * ex + 2 * w * (pvx - finite(body.vel && body.vel.x));
-    let az = w * w * ez + 2 * w * (pvz - finite(body.vel && body.vel.z));
+    // Damp relative to the moving slot. On a turn the tip sweeps much faster
+    // than the ship centre. Damping against the centre made the load peel off.
+    const yaw = finite(player.angVel);
+    const slotVx = pvx - yaw * (tz - player.pos.z);
+    const slotVz = pvz + yaw * (tx - player.pos.x);
+    let ax = w * w * ex + 2 * w * (slotVx - finite(body.vel && body.vel.x));
+    let az = w * w * ez + 2 * w * (slotVz - finite(body.vel && body.vel.z));
     const a = Math.hypot(ax, az);
     if (a > k.maxAccel) { ax *= k.maxAccel / a; az *= k.maxAccel / a; }
     const m = bodyMass(body);
@@ -150,6 +172,7 @@ export function tickPlow({ state, rt, player, dt, helpers, bus }) {
   const heldIds = new Set(plow.held.map((r) => r.id));
   const tanHalf = Math.tan(def.halfAngleRad);
   let captured = 0;
+  let capturedIds;
   for (const body of found) {
     if ((!plowCapturable(body, state.playerId) && !landslideTakes(state, body, player, k)) || heldIds.has(body.id)) continue;
     const loc = toLocal(player, body.pos.x, body.pos.z);
@@ -173,8 +196,9 @@ export function tickPlow({ state, rt, player, dt, helpers, bus }) {
     plow.held.push({ id: body.id, f, l, at: now, mass });
     heldIds.add(body.id);
     captured += 1;
+    (capturedIds ??= []).push(body.id);
   }
-  if (captured > 0 && bus) bus.emit('fields:plowCaptured', { count: captured, held: plow.held.length, capacity: k.capacity });
+  if (captured > 0 && bus) bus.emit('fields:plowCaptured', { count: captured, ids: capturedIds, held: plow.held.length, capacity: k.capacity });
   return plow.held.length;
 }
 
@@ -213,6 +237,10 @@ export function launchPlow({ state, rt, player, bus }) {
   plow.held.length = 0;
   plow.launchedAt = now;
   plow.launchedCount = n;
+  // The ejection tick: fields stay off the load for this one tick (see
+  // plowFieldExclusionIds), then normal field influence resumes with no extra impulse.
+  plow.ejectedIds = ids.slice();
+  plow.ejectedTick = state.tick | 0;
   if (bus) {
     bus.emit('fields:plowLaunched', {
       count: n, ids, dir: { x: fx, z: fz }, speed: k.launchSpeed,

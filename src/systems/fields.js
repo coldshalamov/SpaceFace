@@ -84,7 +84,7 @@ import {
 } from './powerVerbs.js';
 import { syncRookReceivingBrake, noteRookPadSpawned, resetRookPadIndex, resolveRookPadEntity } from './rookReceivingBrake.js';
 import { syncKesslerDeckDamping } from './kesslerDeckDamping.js';
-import { ensurePlow, launchPlow, tickPlow } from './plow.js';
+import { ensurePlow, launchPlow, tickPlow, plowFieldExclusionIds } from './plow.js';
 import { entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 
 const EMITTER_MATERIAL = 'projectile'; // ghost collider: projectile sweeps can hit it, ships don't broadphase against it
@@ -2359,6 +2359,7 @@ export const fields = {
     const membership = accelerator.runMembershipPass(
       this, state, rt, fieldsList, metaSummary, affectedIds,
       pilotHas(state, 'conjurer_combo'), ph, phOn, phT,
+      plowFieldExclusionIds(rt, state.tick, this._plowExclusions ??= new Set()),
     );
     const queries = membership.queries;
     phT = membership.phT;

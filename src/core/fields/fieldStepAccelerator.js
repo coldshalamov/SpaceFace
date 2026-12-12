@@ -937,7 +937,7 @@ export function createFieldStepAccelerator() {
     if (outSlots.length > fm.maxAffected) outSlots.sort(compareSlotsByDist);
   }
 
-  function runMembershipPass(sys, state, rt, fieldsList, metaSummary, affectedIds, hasAnyCombo, ph, phOn, phT) {
+  function runMembershipPass(sys, state, rt, fieldsList, metaSummary, affectedIds, hasAnyCombo, ph, phOn, phT, constrainedIds) {
     const fieldCount = metaSummary.count;
     const af = state.world && state.world.asteroidField;
     const hasCompactRocks = !!(af && Array.isArray(af.rocks) && af.rocks.length > 0);
@@ -958,6 +958,8 @@ export function createFieldStepAccelerator() {
         for (let j = 0, pLen = perFieldSlots.length; j < pLen; j++) {
           const slot = perFieldSlots[j];
           const e = slot.entity;
+          // A constrained body must not consume a free body's force slot.
+          if (constrainedIds && constrainedIds.has(e.id)) continue;
           if (isMatSel && fieldExcludesMaterialFast(field, e)) {
             sys._noteInertFieldPass(e, field, state);
             continue;
