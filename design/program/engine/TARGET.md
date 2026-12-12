@@ -1,139 +1,61 @@
-<!-- LIFETIME: LIVE — the exact target structure for ENGINE_PLAN.md Phases 3–6. Lead-owned. -->
-# Engine target structure (lead, 2026-12-04)
+# SpaceFace engine target • 12 December 2026
 
-Written from the generated inventory (`inventory.json`: 3,900 src files, 326 HOT, 229 systems, 113 saved fields,
-4 duplicate groups) and the code itself. This is the structure the port lands in. Builders implement it; they do
-not redesign it. A change to this file is a lead decision.
-The invariants every job is checked against (I1-I49, the readiness, clock, worker and save laws) are in
-[`INVARIANTS.md`](INVARIANTS.md); the jobs that build this structure are in [`plans/first-hour/`](../../../plans/first-hour/README.md).
+Read [the build map](../../../build_map.md) for the game, [invariants](INVARIANTS.md) for the contracts and [the frame and loading plan](../../../plans/first-hour/PERFORMANCE-PLAN.md) for costs and job links. This is the implementation map for those contracts. The [job registry](../../../plans/first-hour/fh2-jobs.json) is the sole work list.
 
-## 1. The boundary: column-backed entities (how nothing gets lost)
+The reference scene is a rope release through a charging wing. The pilot should see the cable leave the hardpoint on the same picture as the rock, hear one impact for each real contact, bank the correct cargo and fly out through the wreckage without the clock falling behind. The same engine must also handle a quiet port with a full save and a jump into a busy yard. Optimise the three cases separately.
 
-Today every entity is a JS object in `state.entities` (`makeEntity`, `src/core/entity.js`) whose `pos`, `vel`,
-`prevPos` are `SimVector3` instances, and `combatTable.js` *copies* a few fields into typed arrays each tick.
+## 1. Frame ownership
 
-Target: the hot fields live in **column memory** (the crowd core's WASM linear memory, fixed capacity, never
-grown → typed-array views never detach). The entity object stays — every cold field, every saved field, every
-reader is unchanged — but its `pos` / `vel` / `prevPos` become a `ColumnVec3` with **the exact `SimVector3` API**
-(same methods, same operation order, getters/setters onto `X[slot]`, `Y[slot]`, `Z[slot]`).
-
-- All ~1.8 M lines of JS that read `entity.pos.x` keep working byte-for-byte; values are the same f64s, so every
-  replay stays exact. Nothing is rewritten to be ported.
-- Every entity of every type gets a transform slot (one universal table), so `entity.pos` is one class
-  everywhere and V8 stays monomorphic.
-- Families add their own columns (ships: hull, heat, intent, AI slot; rocks: mass, radius, sleep; bullets: owner,
-  damage, ttl; pickups/debris: kind, ttl).
-- Slot rule: slots are allocated in spawn order and freed slots are reused lowest-first; **iteration is by a dense
-  order list kept in spawn (Map-insertion) order**, never by slot index. This reproduces today's `Map` iteration.
-- Saves read through the getters, so the save shape does not change and no migration is needed. Physics sleep
-  state, when the core owns it, gets a save field and a migration (ENGINE_PLAN Phase 5, physics).
-- `combatTable.js` (copy-in SoA) is deleted once the transform table exists: its columns *are* the table.
-
-## 2. The crowd core (`engine/crowd-core`, Rust → `src/core/crowdCore/crowd_core.wasm`)
-
-- Plain `cargo build --target wasm32-unknown-unknown`, `extern "C"` exports, committed `.wasm`.
-- f64 everywhere the JS used f64. Transcendentals only through a Rust port of the same fdlibm code as
-  `src/core/detMath.js` (bit-equal to V8's `Math.*`; JS keeps native `Math.*`), so JS and Rust agree to the bit. `sqrt` and + − × ÷ are exact in both.
-- One uniform spatial grid rebuilt once per step (counting sort). **It replaces every per-system entity scan**:
-  `spatialQuery.js`, the swarm/tether/mining/pickup O(n²) loops, and the radius queries in the HOT story systems.
-- `state.rng` keeps one owner and today's draw order: the core never draws random numbers; JS draws and passes
-  values in, in the same sequence as now.
-- Zero allocation per step; capacities from Phase 0 (60 ships, 300 rocks, 2,000 bullets, + headroom ×2).
-
-### What moves into the core (per-object per-step loops only)
-| Family | Moves in | Stays JS |
+| Owner | Inputs and outputs | Hard boundary |
 |---|---|---|
-| Bullets | spawn/integrate/expire, swept hits vs ships and rocks, hit event buffer | weapon choice, damage rules applied per hit event, stunts/kill credit |
-| Pickups / debris | integrate, magnet/collect radius tests, expiry | what a pickup grants, cargo, economy |
-| Rocks | integrate, owned deterministic sleep, grid membership | mining yields, formations data |
-| Ships / AI | steering motor, separation, time-sliced perception queries | AI decisions, doctrine, squads, barks |
-| Physics | Rapier stays (prebuilt `@dimforge/rapier3d-compat`), fed by column buffers; projectiles leave Rapier (patch `S1`) | contact consequences |
+| Main thread | Input edges, presentation clock, UI, audio and the existing WebGL2 renderer | Sample a quick press and release even inside a slow frame. Submit the latest coherent picture. No synchronous save or worker join here. |
+| Simulation worker | Ordered intents, authoritative 60 Hz state, physical contacts, membership changes, committed outcomes | A tick commits once. Graphics quality cannot change AI choices, hit timing, custody, inventory or lifetime. |
+| Asset and save workers | Decode immutable packages, serialise immutable save captures, report completion or cancellation to the current owner | Tag every result with identity and generation. A late result may release its own resources only. Never transfer an active simulation buffer to storage. |
 
-### HOT systems that are not crowd families (83 HOT systems in the update order)
-Most of them (bellhop, mop, receipt, tallyho, lamplighter, faction_*, etc.) are HOT only because they scan all
-entities every step to find their own. They stay JS and switch from scanning to **core queries**
-(`queryRadius`, `queryLane(type)`, `queryTagged(tag)`) — no full scan. Each such switch is checked by the replays.
+Keep the shipped renderer and one simulation worker. Remove the old requirement for OffscreenCanvas, a WebGPU rewrite and a second Rust spatial grid. Those ports would move substantial work while leaving the observed fixed-step and upload costs in place. The present unit of change is a whole loop or an ownership boundary.
 
-## 3. Duplicate groups — survivors (decided)
+## 2. Simulation and contact
 
-### Clocks (4 → 1): **`src/render/worldFrame.js`**
-- `presentationSimClock.js` → merged into `worldFrame.js`, then deleted.
-- `core/periodicClock.js` is a pure accumulator helper, not a clock: keep it as a utility.
-- `presentation/stationLifeClock.js` is an 8-line WeakMap association: keep it.
-- The worker's legacy stop-and-wait clock (`localClock.legacy`, `legacyStopAndWait`, `LEGACY_STALE_ACK_MS`) is deleted.
+- **Already built.** `transformTable.js` owns the transform slots. `crowdCore/coreTransformTable.js` can back them with the core's linear memory. `ColumnVec3` exposes positions to the cold object shell. Keep stable iteration order independent of freed slot numbers. Generation and lifetime must survive reuse, world replacement, capacity growth and a second simulation on the same host. A typed view cannot outlive its backing store.
+- **Broad phase.** Use `spatialQuery.js` and `csrGrid.js` for current-world neighbourhoods. Process births, despawns and displacements after the grid build exactly once. Swept queries must cover the whole segment plus both radii. Keep the ordered ship-only view in `ai/core/brain.js` while its subset, update phase or ordering differs. Share the same grid builder. Replace a second build only when one view answers both queries without filtering every projectile for each ship. Tagged and owner lookups belong to the entity index.
+- **Projectile flight already runs outside Rapier.** `core/projectileFlight.js` integrates. `combat/projectileFlight.js` describes range. Move sweep candidates and time-of-impact resolution onto those flight columns, keep the earliest hit with deterministic ties and freeze the hit before returning a slot. Handle a pierce or bank along the unspent segment. Migrate threat prediction, mine sensing, kill attribution and drawing before removing an entity shell. No second ghost body.
+- **Physics.** Rapier owns rigid motion. Deliver each shove and angular impulse once. The impact arm is a physical Y cross product and the game yaw has the opposite sign. Point impulses and shunts already have a torque owner. A burst can extend a stun, without replaying the torque from earlier hits. Separate the authoritative plane from the visible pitch and roll. A broken hull keeps its useful mass, attachment, salvage and momentum in the bounded body set. Fine fragments are pooled visuals. Wake on force. Never sleep a tumbling, targeted or tethered hull to recover budget.
+- **AI.** Measure classification separately from sensing and deciding. Classify the current actor once, produce pack and individual ranges in the same ordered walk, retire invalid lives immediately. The split sensor query serves separated wings. Hostility, cover, cloak history and target choice remain per observer. A retaliation, warning, role change, grapple or imminent collision invalidates on that tick. Stagger expensive strategic choices by stable actor phase. Steering, avoidance and counterplay run every tick. Do not cache an ordered pair's hostility across an intervening law or combat event.
+- **Bursts.** A simultaneous kill resolves credit, releases, removals and economy in event order in the current tick. Consolidate repeated index repair, compact once and detach the dead picture immediately. Defer only disposable presentation teardown, optional redecoration and serialisation of already captured state. No deferred damage or despawn cursor.
 
-### Publication (10 → 1): **one shared render table** (grows out of `simPoseTable.js` + `committedCombatFrame.js`)
-- The simulation writes transforms plus per-family render columns into one double-buffered shared table.
-  The renderer reads it, and nothing else crosses.
-- Deleted when every reader is moved:
-  - `simSnapshot.js`, `presentationSnapshot.js`, `presentationWorld.js`, `presentationPublisher.js`,
-    `presentationBindMemo.js`, `snapshotFence.js`;
-  - `combatDrawPacket.js` and `combatPicturePublisher.js`, which fold into the table's draw-list columns.
-- `core/inputCommandSnapshot.js` is input, not publication: keep it.
+## 3. Publication and time
 
-### Draw batching (23 → 3)
-1. **Instance layer (new, `src/render/instanceLayer/`).** One instanced draw per mesh × material for every
-   dynamic body: ships, rocks, bullets, pickups, debris and wrecks.
-   - Its members are filled straight from the render table, with no cohort cap.
-   - It absorbs and deletes `rigidOpaqueBatch.js`, `rigidOpaqueBatchPolicy.js`, `rigidBatchShadowGate.js`,
-     `opaqueMaterialBatch.js`, `materialBatchKey.js`, `batchedInstanceRenderer.js` (unwired today) and
-     `instanceChunkSubmitPolicy.js`.
-   - It also takes over the pools that already follow the right pattern: `asteroidInstancePool.js`,
-     `creditChipBatch.js`, `weapons/energyBoltPool.js`, `weapons/ribbonPool.js` and
-     `forceLanguage/weaponDischargePool.js`.
-2. **Static merge (`staticBatchGeometryCache.js` survives).** It covers rooms, arena sets and scenario props.
-   - `scenarioPropBatching.js` and `arenaSets/foundryStaticIndexPrefix.js` become inputs to it.
-   - Before that merge, `compiledWorldDrawCommands.js` (rigid layout map) is folded into the instance layer.
-3. **Effects (`combat/instancedSpritePool.js` survives).** It covers particles, flipbooks and marks.
-   - `pooledPresentationMarks.js`, `forceLanguage/emergentPrimitivePools.js`, `forceLanguage/sweptSurfaceBatch.js`,
-     `openFaunaBatch2Geometry.js` and `rendererPoolProducer.js` merge into it, or into the instance layer where
-     the thing is a solid body.
-- `presentation/combatChoreography.js` was a name-match false positive: keep it.
-- **Hull leaf merging happens at cook time only.**
-  - Today it is done twice. The build scripts (`scripts/lib/cockpitDomeStaticMerge.mjs`,
-    `rootPartDetailMerge.mjs`, via `build-render-package-pilots.mjs`) merge leaves into the package, and
-    `optimizeStaticBatches` in `src/render/visualFactory.js` merges them again at load.
-  - Every hull ships already merged in its render package. The load-time merge is deleted when the instance
-    layer lands.
+`wholeSimBrowserWorker.onSimStep` currently writes both `simPoseTable` and `renderTable`. RTB2 has eight slots. A second double buffer would make this worse. Keep writer and reader paired in each migration.
 
-### Readiness / admission (24 → 2): **`contentManifest.js` (what can be drawn) + `residencyManager.js` (one owner of load state)**
-- Everything a run can draw is in the manifest and is resident and compiled before flight. The following are
-  merged into those two owners or deleted:
-  - `assetResidency`, `asyncAdmission`, `authoredAdmissionPolicy`, `flightReadySet`
-  - `latePipelineAdmission`, `liveGeometryAdmission`, `openingAdmission`, `openingGpuAdmission`
-  - `pipelineReadiness`, `shadowDepthAdmission`, `startupGpuResidency`, `textureReadiness`
-  - `admissionSliceBudget`, `appearanceAdmissionReceipt`, `bodyAdmissionFamilies`, `crucibleWarmPackageResidency`
-  - `runtime/openingAdmissionPlanning`, `runtime/residencyAdmissionQueries`, `runtime/sectorPrewarmPopulation`
-- A program that compiles in flight is a manifest bug, caught by a test, never paced in.
-- `vfxAdmissionPriority`, `shakeAdmission` and `core/presentationAdmission` are presentation priority, not load
-  readiness. Review them at the render port: keep them only if they are not per-frame scans.
-- `core/ceresWorkfleetLayoutAdmission` is simulation layout: keep it.
+1. Share the same immutable roster for the point in the step where the two writers publish. Verify live identity, order, generation and omissions first. When order or membership differ, share the expensive membership lookup and retain each view's order. Maintain independent failure handling. An absent, overflowed or busy optional writer must never starve the working transport.
+2. Add the structural sequence, player scalars and omitted-life coverage used by `presentationWorld` and `simLaneMain` to the versioned publication. Use the same representation for a shared ring and the transferable deployment path. Preserve support for hosts without isolation while shipping isolated builds where possible. Do not silently run the simulation on the UI thread.
+3. Have `presentedFrameRecord` and `worldFrame` select one valid bracket per displayed frame. The display supplies the target tick, the worker owns the fixed step. Pause, context restore, teleport, seat change and origin change break the bracket. No interpolation across a recycled life. Draw camera, hull, tether, shadow, hit cue, minimap and audio emitter at that moment. Advance real-time menu animation independently. Use published time when a bracket runs dry. Record the deficit, never hide it by slowing gameplay.
+4. Keep ordered reliable messages for inventory, saves, acknowledged input, transitions and lifecycle changes. Pose traffic may skip old pictures. Acknowledgements and transactions cannot. Retire the pose writer and extra snapshot readers only after migrating the last consumer of sequence, transfer fallback, lag handling, vitals and cancellation. A rejoined sector must never resurrect a dead id.
 
-## 4. Render
-- Render runs on its own thread: an OffscreenCanvas in a worker. Main thread = input + DOM interface only.
-- The instance layer, static merge and effects are the only scene contents for gameplay; per-entity Object3D
-  trees remain only for the player hull close-up and the menus/previews.
-- WebGPU where available, otherwise WebGL2 with the same draw shape (phones).
-  - Every program is compiled at load from the content manifest.
-- Lighting:
-  - Static lighting is the stored bake (`arenaSets/foundryLightBake*`, extended to other places).
-  - Plus one key light, ambient, and a constant 4-light dynamic pool (`dynamicLightPool.js`).
-  - The light count never changes in play, so nothing recompiles.
-- Static rooms ship gameplay-distance LODs. The triangle budget is a test.
-- Interface redraws only on change.
+## 4. Arrival, rendering and cost
 
-## 5. Order of work (ENGINE_PLAN Phases 4–6)
-1. **Behaviour lock committed.**
-   - Then the `ColumnVec3` transform table behind a flag, with all replays exact. Then the flag is removed.
-2. **Bullets.**
-   - Core bullets + hit events; `S1` (projectiles out of Rapier).
-   - Delete the projectile body branch and the per-projectile render groups (instance layer).
-3. **Pickups / debris → rocks** (with owned sleep, from patch `S2`) **→ ships/AI motor.**
-   - Then the HOT story systems switch to core queries.
-4. **Publication → one render table; clocks → `worldFrame`.**
-5. **Render thread + instance layer + manifest residency.**
-   - Batching and admission groups deleted.
+**Cook once.** At asset build time emit stable content hashes, packed geometry, material families, LODs, bounds, collision references and attachment names. Bake static detail. Atlas only compatible surfaces with the same UV policy, colour space, sampler, mip use and lifetime. Count uploaded bytes, sample cost, batches and visibility together. A single large atlas that forces a whole sector into memory to draw a starter ship is a loss.
 
-Each step exits only when all replays pass (exact, or for a port "plays the same" with a lead re-record: ENGINE_PLAN
-"How work is checked"), the old path is deleted (zero importers, checked by
-`inventory.mjs`), and the lead has booted the game once to look.
+**Declare the playable set.** The title overlaps likely shared work with idle time. The chosen arena, ship, fitted gear, saved state and preset close over the actual playable set. Swarm includes later bosses, projectiles, breakage, refits and drops available without a transition. Adventure includes reachable approaches, claimed sites, the immediate mission cast, and entry traffic. Prepare the next sector behind its real transition. Exclude unrelated venues and menus. Keep a phone-specific resident set. Budget CPU and GPU memory separately.
+
+**One readiness owner.** Use the existing load session. A frozen set of required lives feeds the ordinary mesh builder independently of the mutable streaming queue. Join by context generation, content, material variant, pass, preset and target format. Distinguish program link, geometry upload, texture residency and attachment of the actual authored body. Batch one lighting setup across compatible program issues. Join completion once per group. A reused program does not prove new geometry is resident. Touch the unique resources in their live passes before release. Skip a second whole-scene traversal on an unchanged roster. Dirty edges come from new life, loadout, material, target or context. No per-draw readiness checks or placeholders.
+
+**Respond to failure.** Cancel the superseded launch, keep the save intact and let the player retry or back out. A mesh queue yield must not let live traffic displace the rest of the required cast. Keep a real content failure distinct from a retired owner. Rebind valid resident packages on restart. Never reuse a disposed root, an old promise or a GPU receipt across context loss.
+
+**Submit.** Route compatible rigid bodies into the existing instance layer by geometry, material, pass state, visibility cell, shadow policy and LOD. Use changed ranges and one pose bracket. Animate nozzle heat, hull damage, faction marks and hit flash through instance attributes. Keep unique rigs, capes, articulated jaws, selection and cable sockets on their actual attachment transforms. Static merge is for fixed scenery. Transparent depth ordering, object picking and occlusion still apply. Collapse redundant batchers by migrating their real callers, preserving existing coverage throughout. Measure prepare and submit time, uploaded spans and moving frame gaps alongside draw count.
+
+**Light and effects.** Fixed shader layout, bounded event-light slots and a shared light field per I19. The nearest hard impact earns a short light, a directional vent and one slow, readable slab. Distant hits share the pool. Protect incoming fuse, rope tension, exposed core and collision warnings before decoration. Keep the existing preset until moving GPU cost supports a higher native raster. A frozen still can isolate a pass, never certify flight.
+
+## 5. Integration order
+
+Work on independent owners in parallel. Prioritise eliminating a duplicate pass ahead of shaving arithmetic inside it.
+
+| Slice | Change and removal | Smallest useful check |
+|---|---|---|
+| Launch | Replace repeated uncached link, buffer and field-stock work with one group per unique requirement. Remove old reissue loops as each consumer moves. | Selected ship changed during prewarm, queue reorder, cold launch, restart, bad asset then Retry, saved loadout |
+| Crowd | One classification result, one ordered spatial view per genuine query domain, column sweeps, one death consequence per life | Fixed 60 Hz crowded bench with the same seed and density, a real multi-contact throw, a carrier death during a wave |
+| Publication | Share roster and generation lookup, migrate pose-only fields, retire duplicate writer | Non-isolated transfer, reader skipping ticks, recycled id, lost context, save and Continue with live tow |
+| Picture | Bind instances once, update dirty spans, share attachment sampling | Moving ship and rope against the near gate, Warden shield and damage cue, selection after a pool reuse |
+| Persistent world | Snapshot after intent commit, serialise off thread, resolve one save generation, restore once | Busy yard, jump with freight, invalid old slot, reload during a job, no duplicate wage or owner |
+
+See [budgets and live results](../../../plans/first-hour/PERFORMANCE-PLAN.md). The old inventory date, queue counts and external tool names are historical. The actual owner in source, the next change and its playable consequence belong in the corresponding brief.

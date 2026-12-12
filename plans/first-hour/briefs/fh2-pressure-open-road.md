@@ -8,7 +8,7 @@ A crest is a whole round where the player's build gets paid off. Keep quotas, fr
 
 Lead the arrival with a diagonal line of uncovered hulls beside the shielded formation. Keep the Warden on its own gunner bearing. A heavy can ram through the gap or pull the escort across it.
 
-**Files:** `src/data/swarmCourseCast.js`, `src/data/swarmCourse.js`, `test/pressure-open-road.test.mjs` **Lane:** sim
+**Files:** `src/data/swarmCourseCast.js`, `src/data/swarmCourse.js`, `test/pressure-lanes.test.mjs` **Lane:** sim
 
 **Depends on:** fh2-gap-rounds-1-5-table, fh2-content-first-hour-rounds-11-14-answer-rocks
 

@@ -17714,7 +17714,7 @@
       "src/data/swarmCourse.js",
       "src/data/swarmThreats.js",
       "src/systems/survivalWave.js",
-      "test/pressure-lap.test.mjs"
+      "test/pressure-lanes.test.mjs"
     ],
     "dependsOn": [
       "fh2-gap-rounds-1-5-table",
@@ -17763,7 +17763,7 @@
     "files": [
       "src/data/swarmCourseCast.js",
       "src/data/swarmCourse.js",
-      "test/pressure-open-road.test.mjs"
+      "test/pressure-lanes.test.mjs"
     ],
     "dependsOn": [
       "fh2-gap-rounds-1-5-table",
@@ -19823,7 +19823,7 @@
       "src/combat/impulseKernel.js",
       "src/systems/tumbleStates.js",
       "src/core/physicsAuthority.js",
-      "test/strike-glance.test.mjs"
+      "test/tumble-anim-1.test.mjs"
     ],
     "dependsOn": [],
     "budgetMin": 90,
@@ -25568,7 +25568,7 @@
       "src/ui/swarmJuiceHud.js",
       "src/ui/hudAvoidRects.js",
       "src/ui/survivalHud.js",
-      "test/firstread-sightline.test.mjs"
+      "test/swarm-juice-lane.test.mjs"
     ],
     "dependsOn": [],
     "budgetMin": 60,

@@ -29,34 +29,16 @@ After grouping colour links for up to eight adjacent leaves per issue, one Launc
 
 The material correction makes the first throw visible and saves 26,278 transferred asset bytes before HTTP compression. It has the same number of texels. Stop spending opening work on unchanged resources in [the late pass](briefs/fh2-departure-ticket.md) and stop deriving [the same cast](briefs/fh2-resident-course.md) separately. Keep the whole playable run ready before flight. Record title, chooser, Launch to first control and sustained world rate separately. The observed launch times still leave room for a second problem on the owner's normal build or save.
 
-## 1. Target architecture (the lead's calls, as corrected by review)
+## 1. Runtime decisions and budgets
 
-1. **Sim data is columns, per family.** Entities are still JS objects in `state.entities` (only pos, prevPos, vel are
-   column views) and TARGET.md keeps that shell by decision, so one global store is not reachable for about 230
-   systems. The enforceable rule: every family at or above 0.5 ms at swarm12 leaves object iteration (AI enemies
-   to rows, bolts to the projectile store, physics bodies to `physicsBodyTable` columns, room solids to a static set),
-   and every other system is held by the counter gate (`check:sim-budget`). Hot-loop allocation target: at most
-   150 KB per tick at swarm12 and at most 6 GC pauses a minute (today 1.6-2.2 MB per tick). Bursts (wave spawn,
-   death payouts, contact fan-out, autosave capture) are time-sliced with cursors.
-2. **One grid: `src/core/csrGrid.js`**, already present. Fields, bolts, loot magnets and target lookups move
-   onto it; the sweep admission grid and any Rust grid are not built.
-3. **The worker reply is a buffer.** Poses already ride the 8-slot seqlock render table. The remaining half (vitals,
-   aux diffs, domain updates, spawn info, acks as a JSON-text object graph) becomes render-table columns plus the
-   event ring; the pose-table writer is deleted so the worker walks the world once per step.
-4. **The main thread does almost nothing per frame.** Per-lane budgets, sized to a **10 ms total** (not 13.5) so that
-   about 6 ms of the 16.7 ms frame is left for GC, the compositor, the driver and the sim worker's core contention on
-   a 2P+8E+2LP part: prepare 1.5, draw submit 4, vfx 1, ui plus feel 3, input and audio 0.5. The render lane
-   (prepare plus draw) keeps its own 5.5 ms. Draw count is already about 42 colour draws at round 6, so the
-   instance layer is judged on prepareFrame ms and scene object count, not draws. Program switches are counted
-   in the player build for the first time. Use the moving batch to separate CPU submission from GPU saturation.
-5. **No hitch sources in play.** The veil compiles the closed program table (`programKeyTable`) behind the loading
-   card; no 20 s compile hold; no build, upgrade or compile in flight; autosave writes leave the main thread.
-6. **One clock, INVARIANTS I2.** The display drives it: main writes `targetTick`, the worker steps toward it
-   (`Atomics.waitAsync`), main presents at `gameNow - D` between the bracketing pair, clamped to `publishedTick + D`,
-   never extrapolating. A main stall pauses the world with the picture. Presets are fixed at launch.
-7. **Sharp picture:** edge AA (FXAA) in the final pass and a real sharpening upscale (CAS) whenever the raster is below the
-   buffer. The default world raster flips from 720 to 1080 rows (native on a 1080p panel, 1:1, no CAS) only after the
-   gpu bench shows Balanced at most 11 ms at 1080 (section 5); until then 720 plus CAS plus FXAA is the shipped picture.
+[Engine target](../../design/program/engine/TARGET.md) owns the architecture. Read this page for the order of cost reduction, reference workloads and observations. A build order inferred solely from a historical stage number is unreliable.
+
+1. **Get under the tick budget first.** Fixed simulation is 60 Hz, 16.67 ms per step. Aim for 8 ms at p99 on the reference fight, at most 150 KiB allocated per step and six GC pauses per minute. Count inclusive and child timings separately. Keep authoritative collisions, payout and inventory on the tick. Spend bounded slices on optional presentation and disposal. Eliminate redundant work before adding a scheduler.
+2. **Agree on one world.** The worker currently runs two picture writers. Capture the exact owner, generation and order once where they coincide. Move omitted-life coverage, player vitals and the structural sequence before deleting the legacy pose transport. Keep reliable transactions ordered even when a picture is skipped. Share the grid implementation across domains. A single new global grid that ignores mid-step moves is unsafe.
+3. **Protect the display thread.** Target 10 ms including prepare 1.5, draw submission 4, VFX 1, UI and feel 3, input and audio 0.5. Leave room for compositor and driver. Keep one presentation instant for camera, hardpoints, world labels and motion. Track scene visits and uploaded bytes alongside program switches and draw count. Avoid a new render worker or graphics API port as an opening fix.
+4. **Pay once per resource.** Close the selected playable set by content, pass, preset and GPU generation. Overlap independent decode and shader work, reuse finished links and separately touch unique buffers and textures. Never add durations of nested or overlapping waits. The title, arena selection, first input, restart, Continue and sector change are separate workloads. Keep the 720-row Balanced raster with the existing upscale and AA until moving cost supports a higher native preset.
+5. **12 December follow-up.** A later 420-step swarm12 sample after 120 warm ticks on the same Intel 155U measured 18.15 ms median, 34.52 p95, 46.29 p99 and 247 steps over budget. AI averaged 6.33 ms including classification 1.47 and sensor batching 1.25. Physics averaged 4.62 ms. Throws and population changed, and host load varied. This is another cost breakdown, not an isolated speedup. In one source run Swarm took 71.75 s to reveal and advanced at 0.882×. Adventure after Swarm took 28.26 s and ran at 0.689×. A cold Adventure run during another check took 66.79 s and ran at 0.484×. The owner's 180–300 s experience still needs reconciliation with the exact executable, save and storage path.
+6. **First failure to remove.** A required Pelican lost its mesh during staging. A fixed cast now survives queue reordering. A later Adventure gate reported unavailable, then loaded on a subsequent run. Preserve the actual failure cause and the current generation. An independent departure entered a truss before the pilot could accelerate. Keep the before-input position and nearest bodies in the ordinary two-door check. A motion pass in another seed cannot retire that case.
 
 ## 2. Budgets and dated observations
 

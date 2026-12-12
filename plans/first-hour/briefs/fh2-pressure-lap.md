@@ -8,7 +8,7 @@ A crest is a whole round where the player's build gets paid off. Keep quotas, fr
 
 Send the chargers across the broadside gap in two deep files. Place the named threat at the trailing end with a movement tell, never a shield blanket over the opening pack.
 
-**Files:** `src/data/swarmCourseCast.js`, `src/data/swarmCourse.js`, `src/data/swarmThreats.js`, `src/systems/survivalWave.js`, `test/pressure-lap.test.mjs` **Lane:** sim
+**Files:** `src/data/swarmCourseCast.js`, `src/data/swarmCourse.js`, `src/data/swarmThreats.js`, `src/systems/survivalWave.js`, `test/pressure-lanes.test.mjs` **Lane:** sim
 
 **Depends on:** fh2-gap-rounds-1-5-table, fh2-content-first-hour-rounds-6-9-answer-rocks
 

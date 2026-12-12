@@ -8,7 +8,9 @@ Hard launches should make a pilot follow the victim with their eyes. Work throug
 
 Derive signed angular impulse from contact lever and delivered momentum against inertia. A direct central blow translates more cleanly. Bound spin by the current hitstun law.
 
-**Files:** `src/combat/impulseKernel.js`, `src/systems/tumbleStates.js`, `src/core/physicsAuthority.js`, `test/strike-glance.test.mjs` **Lane:** sim
+**Files:** `src/combat/impulseKernel.js`, `src/systems/tumbleStates.js`, `src/core/physicsAuthority.js`, `test/tumble-anim-1.test.mjs` **Lane:** sim
+
+The gun port already delivers torque at the impact point. The inertial shunt owns its torque too. Preserve those and apply the lever calculation to centred impulse deliveries with known contact geometry. Convert physical Y to the game's opposite yaw sign once. Use the current contact for yaw even when a burst contributes to the stun clock.
 
 **Depends on:** None
 
