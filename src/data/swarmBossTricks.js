@@ -81,6 +81,11 @@ export const REGENT_CRACK_TICKS = 240;
 export const REGENT_CRACK_PERIOD_TICKS = 420;
 export const REGENT_FIRST_CRACK_DELAY_TICKS = 90;
 export const REGENT_WEAK_SPOT_MULT = 2;
+// Returning 95 tonnes at launch speed cracks a fresh final act, while a
+// nudge or a newly ejected plate cannot hurt the Regent on its own.
+export const REGENT_RETURN_MIN_SPEED = 55;
+export const REGENT_RETURN_FULL_SPEED = 145;
+export const REGENT_RETURN_HULL_FRACTION = 0.48;
 
 // ---- the five, by rotation row id -----------------------------------------------------------
 

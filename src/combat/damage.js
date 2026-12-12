@@ -29,6 +29,7 @@ import { addEnvironmentHeat } from '../systems/environmentMaterials.js';
 import { GRAVITY_MARK_STATUS_ID } from '../data/combatDefs.js';
 import { swarmFortifyDevice, SWARM_FORTIFY_SCHEMA_VERSION } from '../data/swarmFortify.js';
 import { swarmNewcomerIncomingScale, swarmPilotHasActed } from '../systems/swarmSafety.js';
+import { capitalPlateUnderLine, REGENT_CROWN_PLATE } from './capitalPlates.js';
 import { resolveBossPlateDamageMod } from './bossArmorPlates.js';
 import { crossfireDisciplineFor } from '../ai/temperament.js';
 import { ironKrakenCoreDamageMultiplier } from './ironKraken.js';
@@ -256,7 +257,7 @@ export function createDamageRouter(context, statusService, options = {}) {
     // arrive on its mirror prow and takes bonus damage on its exposed stern, so circling changes
     // the outcome instead of inflating health. Pure geometry off hit.pos (attacker pos fallback);
     // packets without a source direction route neutrally (DoTs, fields, self-hits).
-    const directional = (shieldOnly || structural) ? DIRECTIONAL_NEUTRAL : resolveDirectionalArmor(target, attacker, packet);
+    const directional = (shieldOnly || structural) ? DIRECTIONAL_NEUTRAL : resolveDirectionalArmor(target, attacker, packet, input?.origin);
     if (directional.factor !== 1) {
       for (const channel of catalog.damageModel.channelOrder) {
         packet.channels[channel] = (packet.channels[channel] || 0) * directional.factor;
@@ -1021,9 +1022,20 @@ function acquireDamageEmitPayload() {
   return dp;
 }
 
-function resolveDirectionalArmor(target, attacker, packet) {
+function resolveDirectionalArmor(target, attacker, packet, origin) {
   const config = target && target.data && target.data.directionalArmor;
   if (!config || typeof config !== 'object') return DIRECTIONAL_NEUTRAL;
+  if (target.data.swarmBossTrick === 'forge_regent' && target.data.capitalPlateCover !== undefined
+      && !target.data.capitalPlateCover?.subsystem_weapon) {
+    // Replace the mirror facing on the aperture. Multiplying its 0.2 armour
+    // would leave the empty hole better protected than a normal hull.
+    if (origin?.kind === 'weapon' && capitalPlateUnderLine(REGENT_CROWN_PLATE, target, packet.hit)) {
+      return { factor: 3, arc: 'socket' };
+    }
+    if (origin?.kind === 'thrown_mass' && origin.crownReturn === true) {
+      return { factor: 1.65, arc: 'socket' };
+    }
+  }
   const from = (packet && packet.hit && packet.hit.pos) || (attacker && attacker.pos) || null;
   if (!from || !target.pos) return DIRECTIONAL_NEUTRAL;
   const dx = (Number(from.x) || 0) - (Number(target.pos.x) || 0);

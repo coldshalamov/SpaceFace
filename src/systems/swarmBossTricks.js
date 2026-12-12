@@ -50,6 +50,7 @@ import {
   REGENT_DRAG_RADIUS_WU,
   REGENT_FIRST_CRACK_DELAY_TICKS,
   REGENT_WEAK_SPOT_MULT,
+  REGENT_RETURN_MIN_SPEED, REGENT_RETURN_FULL_SPEED, REGENT_RETURN_HULL_FRACTION,
   anvilThrownDamage,
   regentDragImpulse,
   regentStageFor,
@@ -205,6 +206,7 @@ export const swarmBossTricks = {
     this._regentCrackOpen = false;
     this._regentNextCrackAt = Infinity;
     this._regentLastCrackEnd = 0;
+    this._returnedCrown = null;
     this._lastMirrorWeapon = null;
     this._anvilHitKey = null;
     this._anvilHitTick = -Infinity;
@@ -603,7 +605,16 @@ export const swarmBossTricks = {
     const fraction = Math.max(0, finite(boss.hull, 0)) / hullMax;
     const stage = regentStageFor(fraction);
     if (stage !== this._regentStage) {
-      const prior = this._regentStage;
+      let prior = this._regentStage;
+      if (prior === 1 && stage === 3) {
+        // Keep the skipped act in the stage receipts without interrupting
+        // the actual fight to restart its skipped attack.
+        this._emit('swarmBoss:stage', {
+          bossId: this._trick.id, wave: this._wave, stage: 2, prior, skipped: true,
+          hullFraction: fraction, actIndex: 1, tick: tickOf(st),
+        });
+        prior = 2;
+      }
       this._regentStage = stage;
       if (prior > 0) {
         boss.data.swarmWeakSpotUntil = 0;
@@ -619,7 +630,7 @@ export const swarmBossTricks = {
         tick: tickOf(st),
       });
       if (stage === 2) this._say('The furnace pours back.', 'warn');
-      if (stage === 3) this._say('The Regent comes out.', 'warn');
+      if (stage === 3 && !fight) this._say('The Regent comes out.', 'warn');
     }
     if (fight?.phase === 'tell' && fight.cast?.beatId === 'feed_pull') {
       this._dragRoomToFurnace(st, boss, fight.cast);
@@ -658,6 +669,23 @@ export const swarmBossTricks = {
       (boss.occupantGeneration !== (bossIsA ? impact.aGeneration : impact.bGeneration) ||
        body.occupantGeneration !== (bossIsA ? impact.bGeneration : impact.aGeneration))) return;
     const fight = regentFightOf(state, boss.id);
+    const plate = body.data?.capitalPlate;
+    if (fight?.actIndex === 2 && plate?.plateId === 'crown_plate' && plate.fightId === fight.fightId
+        && plate.bossId === boss.id && plate.mode === 'swarm' && impact.contactAdmitted === true
+        && impact.causalActorId === body.id && impact.preSolveClosingSpeed >= REGENT_RETURN_MIN_SPEED
+        && this._returnedCrown !== body && readPlayerAssistChain(body, state, { observeOnly: true })) {
+      this._returnedCrown = body;
+      const damage = boss.hullMax * REGENT_RETURN_HULL_FRACTION
+        * Math.min(1, impact.preSolveClosingSpeed / REGENT_RETURN_FULL_SPEED);
+      this._emit('combat:routeDamage', {
+        attackerId: state.playerId, targetId: boss.id,
+        packet: scalarHitToDamagePacket({ damage, damageType: 'kinetic', pos: impact.pos || body.pos,
+          source: { kind: 'thrown_mass', impulseProvenance: 'regent_crown' } }),
+        origin: { kind: 'thrown_mass', id: body.id, crownReturn: true },
+      });
+      this._say('Keep the change.');
+      return;
+    }
     if (fight?.phase !== 'tell' || fight.cast?.beatId !== 'feed_pull') return;
     const nozzle = intakeNozzle(fight.cast, boss, impact.pos || body.pos);
     if (nozzle < 0) return;

@@ -1,3 +1,4 @@
+import { REGENT_CROWN_PLATE } from '../../../combat/capitalPlates.js';
 import { freezeDeep, hullActor, ballast, sector, lane, ring, packet, beat, score,
   wingMember, THROW_WINDOW, SUBSYSTEM_ROLES } from './shared.js';
 
@@ -16,8 +17,7 @@ export const REGENT = freezeDeep({
   plates: [
     { id: 'rim_plate', label: 'rim plate', anchor: { x: -0.58, z: 0 }, radius: 9, mass: 85,
       holdTension: 0.75, covers: 'subsystem_drive', shedOnAct: 0 },
-    { id: 'crown_plate', label: 'crown plate', anchor: { x: 0.5, z: 0 }, radius: 10, mass: 95,
-      holdTension: 0.85, covers: 'subsystem_weapon', shedOnAct: 1 },
+    REGENT_CROWN_PLATE,
   ],
   score: score({
     name: 'FORGE REGENT', missionDefinitionId: 'capital_boss', identity: 'commitment',

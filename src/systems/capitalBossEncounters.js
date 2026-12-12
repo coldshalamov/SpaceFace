@@ -224,6 +224,10 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       // Iron Maw's part strikes belong to physical contact. Aiming only identifies a destination.
       if(record.encounterId===CAPITAL_BOSS_ENCOUNTER_ID) continue;
       if(!swarmChampionMassHit(kind,payload,record.bossId)) continue;
+      // Returning the crown is a contact trick. A missed throw cannot score
+      // the generic aim-based subsystem hit as well as the real collision.
+      if (record.encounterId === 'capital_boss_regent'
+          && entities.get(payload.payloadId ?? payload.massId)?.data?.capitalPlate?.plateId === 'crown_plate') continue;
       const capital=entities.get(record.bossId);
       if(!capital||capital.alive===false||!capital.pos) continue;
       routeSwarmThrownMass(record,capital);
@@ -954,16 +958,23 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       let dx = world.x - boss.pos.x, dz = world.z - boss.pos.z;
       if(attachment && player && player.pos) { dx = world.x - player.pos.x; dz = world.z - player.pos.z; }
       const d = Math.hypot(dx, dz) || 1;
+      const crown = r.mode === 'swarm' && r.encounterId === 'capital_boss_regent' && spec.id === 'crown_plate';
+      // Authored anchors sit inside the hull. Clear the collision envelope
+      // before releasing the crown, inheriting the velocity of the rotating seat.
+      const ox = world.x - boss.pos.x, oz = world.z - boss.pos.z;
+      const offset = Math.hypot(ox, oz) || 1;
+      const scale = crown ? ((boss.radius || 32) + spec.radius + 3) / offset : 1;
+      const spin = crown ? Number(boss.angVel) || 0 : 0;
       const plate = spawn && spawn({
         type: 'wreck',
         // Campaign salvage belongs to this sector, not the mission-pinned boss. Swarm
         // slabs remain arena-owned and never enter the campaign world-record bag.
         ...(r.mode!=='swarm' ? { homeSectorId: boss.homeSectorId
           || boss.data?.homeSectorId || ctx.state.world?.currentSectorId } : {}),
-        pos: { x: world.x, z: world.z },
-        vel: { x: Number(boss.vel && boss.vel.x) || 0, z: Number(boss.vel && boss.vel.z) || 0 },
+        pos: crown ? { x: boss.pos.x + ox * scale, z: boss.pos.z + oz * scale } : { x: world.x, z: world.z },
+        vel: { x: (Number(boss.vel?.x) || 0) - spin * oz, z: (Number(boss.vel?.z) || 0) + spin * ox },
         radius: spec.radius, mass: spec.mass,
-        hull: 1, hullMax: 1, collides: true,
+        ...(crown ? { angVel: spin, hull: 240, hullMax: 240 } : { hull: 1, hullMax: 1 }), collides: true,
         physicsBody: { radius: spec.radius, dynamic: true },
         data: {
           kind: 'wreck', label: spec.label, scanLabel: spec.label, name: spec.label,
@@ -1030,7 +1041,9 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
         if(torn) {
           const name = (requireCapitalBossEncounter(r.encounterId).score || {}).name || 'The boss';
           ctx.bus.emit('toast', {
-            text: `${name} sheds its ${spec.label}.`,
+            text: r.mode === 'swarm' && r.encounterId === 'capital_boss_regent' && spec.id === 'crown_plate'
+              ? 'Crown loose. Sling it back or shoot the open nose.'
+              : `${name} sheds its ${spec.label}.`,
             kind: 'info', ttl: 4, channel: 'capitalBoss',
           });
         }

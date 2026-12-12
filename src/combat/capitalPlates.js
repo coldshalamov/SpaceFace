@@ -41,3 +41,9 @@ export function capitalPlateUnderLine(plateSpec, boss, owner) {
   const halfWidth = Math.atan2(Math.max(0, Number(plateSpec.radius) || 0), aLen);
   return cos >= Math.cos(halfWidth);
 }
+
+// The physical slab and the exposed opening use exactly the same footprint.
+export const REGENT_CROWN_PLATE = Object.freeze({
+  id: 'crown_plate', label: 'crown plate', anchor: Object.freeze({ x: 0.5, z: 0 }),
+  radius: 10, mass: 95, holdTension: 0.85, covers: 'subsystem_weapon', shedOnAct: 1,
+});
