@@ -22,6 +22,7 @@ import {
   EVERYDAY_SPACE_KIT_UNUSED_MODELS,
   HABITATION_KIT_MODEL_BY_ID,
   ROCK_INTERIOR_KIT_MODEL_BY_ID,
+  ROCK_INTERIOR_ROCK_SPECS,
   everydaySpaceKitFileForPlaceId,
   isEverydaySpaceKitPlaceId,
   isHabitationKitPlaceId,
@@ -218,8 +219,11 @@ test('a handful of seeds yields distinct kit models, including the extended set'
       // the random-picker rows themselves stay within it.
       // fh2-u-rock-interior-kit: authored rock-interior clusters (Ceres
       // driller face, Nest berth flanks) sit on top the same way.
+      // fh2-u-rock-interior-kit fix round: the authored rock masses ride the
+      // same everyday dressing rows at massif radius, on top of the bound.
+      const isRockMassRow = (row) => row.placeId === 'place_asteroid_rock_a' && row.radius >= 300;
       const pickerRows = placed.filter((row) => !isHabitationKitPlaceId(row.placeId)
-        && !isRockInteriorKitPlaceId(row.placeId));
+        && !isRockInteriorKitPlaceId(row.placeId) && !isRockMassRow(row));
       assert.ok(pickerRows.length <= cap, `${sectorId} seed ${seed} exceeded sector bound`);
       if (sectorId === LANTERN_WARD_SECTOR) {
         assert.ok(lanternAnchor, 'Lantern Ward must have its authored anchor');
@@ -282,6 +286,17 @@ test('a handful of seeds yields distinct kit models, including the extended set'
           // test/u-rock-interior-kit.test.mjs. Just pin the model contract here.
           assert.equal(row.file, null, `${row.placeId} must stay procedural (no GLB)`);
           assert.equal(row.radius, ROCK_INTERIOR_KIT_MODEL_BY_ID[row.placeId].radius);
+          continue;
+        }
+        if (row.placeId === 'place_asteroid_rock_a' && row.radius >= 300) {
+          // fh2-u-rock-interior-kit fix round: authored rock masses reuse the
+          // existing asteroid rock GLB (not a pool identity); placement and
+          // clearance are proven in test/u-rock-interior-kit.test.mjs.
+          assert.equal(row.file, 'places/place_asteroid_rock_a.glb', 'rock mass must reuse the asteroid rock body');
+          const rockSpec = [...ROCK_INTERIOR_ROCK_SPECS.sector_ceres_belt,
+            ...ROCK_INTERIOR_ROCK_SPECS.sector_charon_expanse]
+            .find((entry) => entry.placeId === row.placeId && entry.radius === row.radius);
+          assert.ok(rockSpec, `${row.placeId} at radius ${row.radius} is not an authored rock-interior rock spec`);
           continue;
         }
         assert.ok(isEverydaySpaceKitPlaceId(row.placeId));

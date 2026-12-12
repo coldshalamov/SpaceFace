@@ -268,7 +268,9 @@ export function isHabitationKitPlaceId(placeId) {
 // them, so they carry NO GLB and stay OUT of the 46-model legal pool. They
 // are sized big (radius 42-55 WU, drawn spans 90-140 WU) so each part reads
 // at the normal play camera. Each part carries its colliderId and collision
-// radius, which the dressing row and the built visual both stamp.
+// radius, which the dressing row and the built visual both stamp, and an
+// authored census skin row (src/data/modelTruthCensus.json, skin:place_rockint_*)
+// so the dressing spawn takes a real fixed physics body, not just the string.
 function rockInteriorPart(id, family, anchor, label, radius) {
   return Object.freeze({
     id,
@@ -346,12 +348,28 @@ export function kitPaletteClassOfSector(sectorId) {
   return 'core';
 }
 
+/** The existing asteroid rock body the rock-interior sites' authored rock
+ *  masses reuse (fh2-u-rock-interior-kit fix round). Named in the loader pool
+ *  for its two sectors the way Veil names its locker: an authored-only body
+ *  the manifest must warm, never a random-picker identity. */
+export const ROCK_INTERIOR_ROCK_MODEL = Object.freeze({
+  id: 'place_asteroid_rock_a',
+  radius: 360,
+  file: 'places/place_asteroid_rock_a.glb',
+});
+
 /** Every kit model the sector's picker can choose from, in manifest order: the closed set the loader plans. */
 export function everydaySpaceKitPoolForSector(sectorId) {
   const pool = allowedModels(sectorId, kitPaletteClassOfSector(sectorId));
   // Veil composes its authored research edge, including a locker that is not in the random pool.
   if (sectorId === VEIL_RESEARCH_EDGE_SECTOR_ID) {
     for (const model of VEIL_RESEARCH_EDGE_MODELS) if (!pool.some((entry) => entry.id === model.id)) pool.push(model);
+  }
+  // The rock-interior rock masses (Ceres driller face, Charon Nest berth)
+  // reuse the asteroid rock body; it must decode with its sector, not at the
+  // glass. The picker never chooses it: authored rows name it directly.
+  if (sectorId === 'sector_ceres_belt' || sectorId === 'sector_charon_expanse') {
+    if (!pool.some((entry) => entry.id === ROCK_INTERIOR_ROCK_MODEL.id)) pool.push(ROCK_INTERIOR_ROCK_MODEL);
   }
   return Object.freeze(pool);
 }
@@ -472,6 +490,35 @@ const HABITATION_WRECK_CLUSTERS = Object.freeze({
   ]),
 });
 
+// fh2-u-rock-interior-kit fix round: the worked rock itself. One authored
+// static rock mass per site built from the existing asteroid rock body
+// (place_asteroid_rock_a, census-adopted skin, so the dressing spawn takes a
+// real fixed skin body), set BEHIND the kit parts so the lit bay/lamp rows
+// stand against dark rock with the mouths facing the ordinary approach:
+// the Ceres massif shells the bay frame and cut face from the north-west;
+// at the Nest berth a north wall stands behind the baffle wall and a south
+// wall behind the rail run, flanking the berth (both centres well outside
+// the visit's core clearance plus the rocks' measured silhouettes).
+export const ROCK_INTERIOR_ROCK_SPECS = Object.freeze({
+  sector_ceres_belt: Object.freeze([
+    Object.freeze({ placeId: 'place_asteroid_rock_a', dx: -240, dz: -360, rot: 0.5, radius: 360, name: 'Worked Rock Face' }),
+  ]),
+  sector_charon_expanse: Object.freeze([
+    Object.freeze({ placeId: 'place_asteroid_rock_a', dx: 370, dz: -480, rot: 0.9, radius: 360, name: 'Nest Berth Rock Wall' }),
+    Object.freeze({ placeId: 'place_asteroid_rock_a', dx: -210, dz: 650, rot: 2.1, radius: 300, name: 'Nest Berth South Rock' }),
+  ]),
+});
+
+/** True for an authored rock-interior rock-mass row (an everyday-kit row
+ *  naming the existing asteroid rock at massif radius; belt/field rocks
+ *  never carry the everyday-kit flag, so this cannot misread them). */
+export function isRockInteriorRockRow(row) {
+  return !!row
+    && String(row.placeId || '') === 'place_asteroid_rock_a'
+    && Number(row.radius) >= 300
+    && row.everydaySpaceKit === true;
+}
+
 // fh2-u-rock-interior-kit authored clusters. The Ceres cluster stands in the
 // worked face around the Abandoned Driller POI (poi_driller, the rig that bit
 // down on a face it never cracked): terraced cut face, cut bay, baffle, rails
@@ -513,6 +560,14 @@ function rockInteriorRowsFrom(origin, props) {
   )));
 }
 
+function rockInteriorRockRowsFrom(origin, specs) {
+  return specs.map((spec) => asRow(
+    { id: spec.placeId, label: spec.name, radius: spec.radius },
+    { x: origin.x + spec.dx, z: origin.z + spec.dz },
+    spec.rot, 'work', origin,
+  ));
+}
+
 /**
  * The authored rock-interior rows for one sector, or [] when the sector has
  * no rock-interior site or its named anchor (the Ceres driller POI) is
@@ -521,12 +576,20 @@ function rockInteriorRowsFrom(origin, props) {
 export function rockInteriorKitRowsForSector(sectorId, anchors = {}) {
   if (sectorId === 'sector_ceres_belt') {
     const origin = habitationPoiPos(anchors, 'poi_driller');
-    return origin ? rockInteriorRowsFrom(origin, ROCK_INTERIOR_DRILLER_PROPS) : Object.freeze([]);
+    return origin
+      ? Object.freeze([
+        ...rockInteriorRowsFrom(origin, ROCK_INTERIOR_DRILLER_PROPS),
+        ...rockInteriorRockRowsFrom(origin, ROCK_INTERIOR_ROCK_SPECS[sectorId]),
+      ])
+      : Object.freeze([]);
   }
   if (sectorId === 'sector_charon_expanse') {
     const origin = nestPosition();
     if (!origin || !Number.isFinite(origin.x) || !Number.isFinite(origin.z)) return Object.freeze([]);
-    return rockInteriorRowsFrom(origin, ROCK_INTERIOR_NEST_PROPS);
+    return Object.freeze([
+      ...rockInteriorRowsFrom(origin, ROCK_INTERIOR_NEST_PROPS),
+      ...rockInteriorRockRowsFrom(origin, ROCK_INTERIOR_ROCK_SPECS[sectorId]),
+    ]);
   }
   return Object.freeze([]);
 }

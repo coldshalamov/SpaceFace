@@ -3,7 +3,11 @@
 // shoring rib) load with collider ids, and the real sector load places them
 // as manufactured terrain at the Ceres Abandoned Driller face and flanking
 // the Charon Nest berth, with no duplicates on leave-and-return and no part
-// inside the Nest visit's core clearance.
+// inside the Nest visit's core clearance. Fix round: every placed part is a
+// real census-backed solid body (collides + fixed physics body + skin proxy)
+// through the sector load, and each site carries an authored static rock
+// mass (the existing asteroid rock body) behind the kit, clear of the
+// approach lane and the Nest berth core.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -15,11 +19,14 @@ import {
   ROCK_INTERIOR_KIT_IDS,
   ROCK_INTERIOR_KIT_MODEL_BY_ID,
   ROCK_INTERIOR_KIT_MODELS,
+  ROCK_INTERIOR_ROCK_SPECS,
   everydaySpaceKitDressingForSector,
   isEverydaySpaceKitPlaceId,
   isRockInteriorKitPlaceId,
+  isRockInteriorRockRow,
   rockInteriorKitRowsForSector,
 } from '../src/data/everydaySpaceKitDressing.js';
+import { modelTruthRow } from '../src/data/modelTruth.js';
 import { NEST_VISIT, nestPosition } from '../src/data/nestVisit.js';
 import { SECTOR_BY_ID } from '../src/data/sectors.js';
 import {
@@ -96,7 +103,8 @@ test('every one of the ten parts is placed by the two authored clusters', () => 
     pois: [{ poiId: 'poi_driller', pos: { x: 1000, z: 2000 } }],
     wrecks: [{ poiId: 'poi_driller', pos: { x: 1000, z: 2000 } }],
   }).filter((row) => isRockInteriorKitPlaceId(row.placeId));
-  const charon = rockInteriorKitRowsForSector('sector_charon_expanse', {});
+  const charon = rockInteriorKitRowsForSector('sector_charon_expanse', {})
+    .filter((row) => isRockInteriorKitPlaceId(row.placeId));
   const placed = new Set([...ceres, ...charon].map((row) => row.placeId));
   assert.deepEqual([...placed].sort(), [...ROCK_INTERIOR_KIT_IDS].sort());
   assert.ok(ceres.some((row) => row.placeId === 'place_rockint_cut_face'), 'driller face needs its cut face');
@@ -140,11 +148,40 @@ function enterAndCollectRockInterior(sim, sectorId) {
     ...(sim.state.entityList || []),
     ...((sim.state.world && sim.state.world.dressing && sim.state.world.dressing.rows) || []),
   ];
+  const shape = (ent) => ({
+    placeId: String(ent.data.placeId), x: Number(ent.pos.x), z: Number(ent.pos.z), radius: ent.radius,
+    collides: ent.collides === true,
+    physicsBody: ent.physicsBody || null,
+    collisionProxy: ent.data.collisionProxy || null,
+  });
   const rows = residents
     .filter((ent) => ent && ent.data && ent.data.everydaySpaceKit === true && isRockInteriorKitPlaceId(ent.data.placeId))
-    .map((ent) => ({ placeId: String(ent.data.placeId), x: Number(ent.pos.x), z: Number(ent.pos.z), radius: ent.radius }));
+    .map(shape);
+  const rocks = residents
+    .filter((ent) => ent && ent.data && isRockInteriorRockRow({
+      placeId: ent.data.placeId, radius: ent.radius, everydaySpaceKit: ent.data.everydaySpaceKit,
+    }))
+    .map(shape);
   const poiPos = (poiId) => (active.pois || []).find((row) => (row.poiId || row.id) === poiId)?.pos;
-  return { rows, poiPos };
+  return { rows, rocks, poiPos };
+}
+
+/** Drawn silhouette (WU) of a place_asteroid_rock_a row at a live radius:
+ *  census silhouette scaled by radius/entityRadius — the skin's true reach,
+ *  which is what clearances must honour (the nominal radius is far bigger). */
+function rockSilhouetteWu(radius) {
+  const row = modelTruthRow('place_asteroid_rock_a');
+  assert.ok(row, 'place_asteroid_rock_a must have a census row');
+  return radius * (row.shell.silhouetteRadius / row.gameplay.entityRadius);
+}
+
+/** Fix-round solidity, copied from the habitation kit's asserts: a placed
+ *  row is a real body only if it collides, carries a fixed physics body and
+ *  rides its census skin through the real sector load. */
+function assertSolidRow(row) {
+  assert.equal(row.collides, true, `${row.placeId} must collide`);
+  assert.ok(row.physicsBody && row.physicsBody.dynamic === false, `${row.placeId} must carry a fixed physics body`);
+  assert.equal(row.collisionProxy, `skin:${row.placeId}`, `${row.placeId} must ride its census skin`);
 }
 
 function keyOf(row) { return `${row.placeId}@${row.x},${row.z}`; }
@@ -173,6 +210,8 @@ test('the ordinary sector load places the kit at the driller face and the Nest b
     for (const row of ceres.rows) {
       assert.ok(dist(row, driller) <= 700, `${row.placeId} is not at the driller face (${dist(row, driller)})`);
       assert.equal(row.radius, ROCK_INTERIOR_KIT_MODEL_BY_ID[row.placeId].radius);
+      // Fix round: real census-backed solidity through the sector load.
+      assertSolidRow(row);
     }
     const ceresKeys = ceres.rows.map(keyOf);
     assert.equal(new Set(ceresKeys).size, ceresKeys.length, 'duplicate driller-face rows');
@@ -188,6 +227,50 @@ test('the ordinary sector load places the kit at the driller face and the Nest b
         `${row.placeId} blocks the Nest berth`);
       assert.ok(dist(row, anchor) <= 700, `${row.placeId} drifted from the Nest berth`);
       assert.equal(row.radius, ROCK_INTERIOR_KIT_MODEL_BY_ID[row.placeId].radius);
+      assertSolidRow(row);
+    }
+    // Union across the two live clusters is the whole kit (no dead part).
+    const union = new Set([...ceres.rows, ...charon.rows].map((row) => row.placeId));
+    assert.deepEqual([...union].sort(), [...ROCK_INTERIOR_KIT_IDS].sort());
+
+    // Fix round: the worked rock itself — an authored static rock mass at
+    // each site, behind the kit parts, solid like everything else here.
+    assert.ok(ceres.rocks.length >= 1, 'driller face has no rock mass');
+    assert.ok(charon.rocks.length >= 2, `Nest berth flanks have no rock walls (${charon.rocks.length})`);
+    for (const rock of [...ceres.rocks, ...charon.rocks]) {
+      assertSolidRow(rock);
+      const spec = [...ROCK_INTERIOR_ROCK_SPECS.sector_ceres_belt,
+        ...ROCK_INTERIOR_ROCK_SPECS.sector_charon_expanse]
+        .find((entry) => entry.radius === rock.radius);
+      assert.ok(spec, `${rock.placeId} rock row at radius ${rock.radius} is not an authored rock-interior spec`);
+    }
+    const ceresRock = ceres.rocks[0];
+    const bayFrame = ceres.rows.find((row) => row.placeId === 'place_rockint_bay_frame');
+    assert.ok(bayFrame, 'driller face needs its bay frame');
+    // Behind the bay (north-west of it in world space) and clear of the
+    // approach lane from the driller rig into the bay mouth.
+    assert.ok(ceresRock.z < bayFrame.z && ceresRock.x < bayFrame.x,
+      'Ceres rock mass must shell the bay from behind');
+    const toRig = { x: driller.x - bayFrame.x, z: driller.z - bayFrame.z };
+    const toRigLen = Math.hypot(toRig.x, toRig.z);
+    const bayFront = {
+      x: bayFrame.x + (toRig.x / toRigLen) * 160,
+      z: bayFrame.z + (toRig.z / toRigLen) * 160,
+    };
+    assert.ok(dist(bayFront, ceresRock) > rockSilhouetteWu(ceresRock.radius) + 40,
+      'Ceres rock mass blocks the bay approach lane');
+    assert.ok(dist(ceresRock, driller) > rockSilhouetteWu(ceresRock.radius) + 120,
+      'Ceres rock mass swallows the Abandoned Driller rig');
+    const baffle = charon.rows.find((row) => row.placeId === 'place_rockint_baffle_wall');
+    const railRun = charon.rows.find((row) => row.placeId === 'place_rockint_rail_run');
+    assert.ok(baffle && railRun, 'Nest berth needs its baffle wall and rail run');
+    assert.ok(charon.rocks.some((rock) => rock.z < baffle.z),
+      'a Nest rock wall must stand behind the baffle wall');
+    assert.ok(charon.rocks.some((rock) => rock.z > railRun.z),
+      'a Nest rock wall must stand behind the rail run');
+    for (const rock of charon.rocks) {
+      assert.ok(dist(rock, anchor) > NEST_VISIT.coreClearance + rockSilhouetteWu(rock.radius) + 12,
+        'Nest rock wall intrudes on the visit core clearance');
     }
     const charonKeys = charon.rows.map(keyOf);
     assert.equal(new Set(charonKeys).size, charonKeys.length, 'duplicate Nest rows');

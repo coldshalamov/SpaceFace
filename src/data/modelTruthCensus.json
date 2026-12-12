@@ -1,8 +1,8 @@
 {
   "counts": {
-    "green": 32,
+    "green": 43,
     "red": 261,
-    "rows": 293
+    "rows": 304
   },
   "generatedBy": "scripts/model-truth-census.mjs",
   "law": {
@@ -48917,6 +48917,108 @@
       "bounds": {
         "center": [
           0,
+          0,
+          0
+        ],
+        "max": [
+          16.2,
+          4.08,
+          6
+        ],
+        "min": [
+          -16.2,
+          0,
+          -6
+        ],
+        "size": [
+          32.4,
+          4.08,
+          12
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_nest_baffle",
+        "kind": "proxy",
+        "outline": [
+          15.96,
+          13.98,
+          9.86,
+          7.56,
+          6.49,
+          6.05,
+          6.05,
+          6.49,
+          7.56,
+          9.86,
+          13.98,
+          15.96,
+          15.96,
+          13.98,
+          9.86,
+          7.56,
+          6.49,
+          6.05,
+          6.05,
+          6.49,
+          7.56,
+          9.86,
+          13.98,
+          15.96
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_nest_baffle",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 12,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_nest_baffle",
+      "note": "Procedural Nest bay baffle (fh2-u-nest-baffle): authored slab footprint skin in REF-normalised capsule primitives matching the partsLibrary baffle at entity radius 12; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -0.85,
+            "az": 0,
+            "bx": 0.85,
+            "bz": 0,
+            "id": "slab-0",
+            "kind": "capsule",
+            "r": 0.5
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 16.8,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
           3.869969,
           0
         ],
@@ -77957,6 +78059,1058 @@
         "boundaryEdges": 0,
         "inwardFaceFraction": 0,
         "silhouetteRadius": 10.32,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          11.7,
+          11.2,
+          2.2
+        ],
+        "min": [
+          -11.7,
+          0,
+          -2.2
+        ],
+        "size": [
+          23.4,
+          11.2,
+          4.4
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_rockint_baffle_wall",
+        "kind": "proxy",
+        "outline": [
+          11.68,
+          8.5,
+          4.38,
+          3.1,
+          2.54,
+          2.26,
+          2.18,
+          2.26,
+          2.54,
+          3.1,
+          4.38,
+          8.5,
+          11.68,
+          8.5,
+          4.38,
+          3.1,
+          2.54,
+          2.26,
+          2.18,
+          2.26,
+          2.54,
+          3.1,
+          4.38,
+          8.5
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_baffle_wall",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_baffle_wall",
+      "note": "Procedural rock-interior part (fh2-u-rock-interior-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives matching the Blast Baffle Wall builder at entity radius 10; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -0.95,
+            "az": 0,
+            "bx": 0.95,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.22
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 11.68,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          11.5,
+          12.4,
+          6.6
+        ],
+        "min": [
+          -11.5,
+          0,
+          -6.6
+        ],
+        "size": [
+          23.0,
+          12.4,
+          13.2
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_rockint_bay_frame",
+        "kind": "proxy",
+        "outline": [
+          11.48,
+          10.76,
+          11.3,
+          4.94,
+          4.04,
+          3.62,
+          3.48,
+          3.62,
+          4.04,
+          4.94,
+          11.3,
+          10.76,
+          11.48,
+          10.76,
+          11.3,
+          4.94,
+          4.04,
+          3.62,
+          3.48,
+          3.62,
+          4.04,
+          4.94,
+          11.3,
+          10.76
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_bay_frame",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_bay_frame",
+      "note": "Procedural rock-interior part (fh2-u-rock-interior-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives matching the Cut Bay Frame builder at entity radius 10; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 3,
+        "primitives": [
+          {
+            "ax": -0.78,
+            "az": -0.4,
+            "bx": -0.78,
+            "bz": 0.4,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.26
+          },
+          {
+            "ax": 0.78,
+            "az": -0.4,
+            "bx": 0.78,
+            "bz": 0.4,
+            "id": "arm-1",
+            "kind": "capsule",
+            "r": 0.26
+          },
+          {
+            "ax": -0.8,
+            "az": 0,
+            "bx": 0.8,
+            "bz": 0,
+            "id": "arm-2",
+            "kind": "capsule",
+            "r": 0.35
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 11.48,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          14.5,
+          9.5,
+          2.5
+        ],
+        "min": [
+          -14.5,
+          0,
+          -2.5
+        ],
+        "size": [
+          29.0,
+          9.5,
+          5.0
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_rockint_conduit_run",
+        "kind": "proxy",
+        "outline": [
+          14.48,
+          9.64,
+          4.98,
+          3.52,
+          2.88,
+          2.58,
+          2.48,
+          2.58,
+          2.88,
+          3.52,
+          4.98,
+          9.64,
+          14.48,
+          9.64,
+          5.0,
+          3.52,
+          2.88,
+          2.58,
+          2.48,
+          2.58,
+          2.88,
+          3.52,
+          4.98,
+          9.64
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_conduit_run",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_conduit_run",
+      "note": "Procedural rock-interior part (fh2-u-rock-interior-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives matching the Conduit Run builder at entity radius 10; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -1.2,
+            "az": 0,
+            "bx": 1.2,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.25
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 14.48,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          8.5,
+          13.4,
+          8.5
+        ],
+        "min": [
+          -8.5,
+          0,
+          -8.5
+        ],
+        "size": [
+          17.0,
+          13.4,
+          17.0
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_rockint_crusher_bay",
+        "kind": "proxy",
+        "outline": [
+          8.48,
+          8.34,
+          8.22,
+          8.12,
+          8.06,
+          8.0,
+          7.98,
+          8.0,
+          8.06,
+          8.12,
+          8.22,
+          8.34,
+          8.48,
+          8.6,
+          8.72,
+          8.84,
+          8.92,
+          8.98,
+          8.98,
+          8.98,
+          8.92,
+          8.84,
+          8.72,
+          8.6
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_crusher_bay",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_crusher_bay",
+      "note": "Procedural rock-interior part (fh2-u-rock-interior-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives matching the Crusher Bay builder at entity radius 10; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "id": "ball-0",
+            "kind": "circle",
+            "r": 0.85,
+            "x": 0,
+            "z": -0.05
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 8.98,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          14.2,
+          12.2,
+          4.2
+        ],
+        "min": [
+          -14.2,
+          0,
+          -4.2
+        ],
+        "size": [
+          28.4,
+          12.2,
+          8.4
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_rockint_cut_face",
+        "kind": "proxy",
+        "outline": [
+          14.14,
+          12.12,
+          6.98,
+          4.94,
+          4.04,
+          3.62,
+          3.48,
+          3.62,
+          4.04,
+          4.94,
+          6.98,
+          12.12,
+          14.14,
+          13.56,
+          9.78,
+          6.92,
+          5.64,
+          5.06,
+          4.88,
+          5.06,
+          5.64,
+          6.92,
+          9.78,
+          13.56
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_cut_face",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_cut_face",
+      "note": "Procedural rock-interior part (fh2-u-rock-interior-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives matching the Cut Face builder at entity radius 10; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -1.0,
+            "az": -0.07,
+            "bx": 1.0,
+            "bz": -0.07,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.42
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 14.14,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          12.3,
+          11.6,
+          1.8
+        ],
+        "min": [
+          -12.3,
+          0,
+          -1.8
+        ],
+        "size": [
+          24.6,
+          11.6,
+          3.6
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_rockint_lamp_row",
+        "kind": "proxy",
+        "outline": [
+          12.28,
+          6.94,
+          3.58,
+          2.54,
+          2.06,
+          1.86,
+          1.78,
+          1.86,
+          2.06,
+          2.54,
+          3.58,
+          6.94,
+          12.28,
+          6.94,
+          3.58,
+          2.54,
+          2.06,
+          1.86,
+          1.78,
+          1.86,
+          2.06,
+          2.54,
+          3.58,
+          6.94
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_lamp_row",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_lamp_row",
+      "note": "Procedural rock-interior part (fh2-u-rock-interior-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives matching the Lamp Row builder at entity radius 10; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -1.05,
+            "az": 0,
+            "bx": 1.05,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.18
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 12.28,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          15.5,
+          3.6,
+          3.0
+        ],
+        "min": [
+          -15.5,
+          0,
+          -3.0
+        ],
+        "size": [
+          31.0,
+          3.6,
+          6.0
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_rockint_rail_run",
+        "kind": "proxy",
+        "outline": [
+          15.48,
+          11.58,
+          5.98,
+          4.24,
+          3.46,
+          3.1,
+          2.98,
+          3.1,
+          3.46,
+          4.24,
+          5.98,
+          11.58,
+          15.48,
+          11.58,
+          5.98,
+          4.24,
+          3.46,
+          3.1,
+          2.98,
+          3.1,
+          3.46,
+          4.24,
+          5.98,
+          11.58
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_rail_run",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_rail_run",
+      "note": "Procedural rock-interior part (fh2-u-rock-interior-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives matching the Ore Rail Run builder at entity radius 10; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -1.25,
+            "az": 0,
+            "bx": 1.25,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.3
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 15.48,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          12.5,
+          11.4,
+          4.0
+        ],
+        "min": [
+          -12.5,
+          0,
+          -4.0
+        ],
+        "size": [
+          25.0,
+          11.4,
+          8.0
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_rockint_scaffold_deck",
+        "kind": "proxy",
+        "outline": [
+          12.48,
+          11.54,
+          7.98,
+          5.64,
+          4.6,
+          4.14,
+          3.98,
+          4.14,
+          4.6,
+          5.64,
+          7.98,
+          11.54,
+          12.48,
+          11.54,
+          7.98,
+          5.64,
+          4.6,
+          4.14,
+          3.98,
+          4.14,
+          4.6,
+          5.64,
+          7.98,
+          11.54
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_scaffold_deck",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_scaffold_deck",
+      "note": "Procedural rock-interior part (fh2-u-rock-interior-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives matching the Scaffold Deck builder at entity radius 10; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "ax": -0.85,
+            "az": 0,
+            "bx": 0.85,
+            "bz": 0,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.4
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 12.48,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          9.0,
+          2.4,
+          9.0
+        ],
+        "min": [
+          -9.0,
+          0,
+          -9.0
+        ],
+        "size": [
+          18.0,
+          2.4,
+          18.0
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_rockint_shaft_collar",
+        "kind": "proxy",
+        "outline": [
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98,
+          8.98
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_shaft_collar",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_shaft_collar",
+      "note": "Procedural rock-interior part (fh2-u-rock-interior-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives matching the Shaft Collar builder at entity radius 10; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 1,
+        "primitives": [
+          {
+            "id": "ball-0",
+            "kind": "circle",
+            "r": 0.9,
+            "x": 0,
+            "z": 0
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 8.98,
+        "sliceY": 0
+      },
+      "solid": true,
+      "status": "green",
+      "url": null
+    },
+    {
+      "bounds": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          11.7,
+          13.8,
+          4.7
+        ],
+        "min": [
+          -11.7,
+          0,
+          -4.7
+        ],
+        "size": [
+          23.4,
+          13.8,
+          9.4
+        ]
+      },
+      "collider": {
+        "coverageWu": 0,
+        "gapWu": 0,
+        "id": "skin:place_rockint_support_rib",
+        "kind": "proxy",
+        "outline": [
+          11.68,
+          12.02,
+          4.38,
+          3.1,
+          2.54,
+          2.26,
+          2.18,
+          2.26,
+          2.54,
+          3.1,
+          4.38,
+          12.02,
+          11.68,
+          12.02,
+          4.38,
+          3.1,
+          2.54,
+          2.26,
+          2.18,
+          2.26,
+          2.54,
+          3.1,
+          4.38,
+          12.02
+        ],
+        "overTolerance": false,
+        "stickWu": 0,
+        "throatSealed": false,
+        "toleranceWu": 2,
+        "worstSize": null
+      },
+      "family": "place",
+      "gameplay": {
+        "ballFactor": null,
+        "colliderId": "skin:place_rockint_support_rib",
+        "colliderKind": "proxy",
+        "dockRadius": null,
+        "entityRadius": 10,
+        "proportions": null,
+        "sizes": null
+      },
+      "id": "place_rockint_support_rib",
+      "note": "Procedural rock-interior part (fh2-u-rock-interior-kit fix round): authored footprint skin in REF-normalised capsule/circle primitives matching the Support Rib Arch builder at entity radius 10; no GLB is measured. Preserved verbatim by scripts/model-truth-census.mjs full rebuilds.",
+      "proposedSkin": {
+        "adopted": true,
+        "capped": false,
+        "cellWu": 2,
+        "gapWu": 0,
+        "mouthBearingDeg": null,
+        "primitiveCount": 3,
+        "primitives": [
+          {
+            "ax": -0.95,
+            "az": -0.25,
+            "bx": -0.95,
+            "bz": 0.25,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.22
+          },
+          {
+            "ax": 0.95,
+            "az": -0.25,
+            "bx": 0.95,
+            "bz": 0.25,
+            "id": "arm-1",
+            "kind": "capsule",
+            "r": 0.22
+          },
+          {
+            "ax": -0.95,
+            "az": 0,
+            "bx": 0.95,
+            "bz": 0,
+            "id": "arm-2",
+            "kind": "capsule",
+            "r": 0.22
+          }
+        ]
+      },
+      "reasons": [],
+      "shell": {
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0,
+        "silhouetteRadius": 12.02,
         "sliceY": 0
       },
       "solid": true,
