@@ -10,7 +10,6 @@
 //        [--hand=busy|idle|alt]   busy: thrust held, turns, trigger, powers (default);
 //                                 idle: no input at all; alt: 5 s busy then 5 s idle, repeated,
 //                                 so input cost and population can be told apart in one run.
-//        [--flags='{"name":false}'] simCoreFlags for this run
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,9 +31,8 @@ const { createBus } = await import('../src/core/eventBus.js');
 const { SWARM_RULESET } = await import('../src/data/swarmMode.js');
 const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } = await import('../src/ui/crucibleLaunch.js');
 const { swarmStartAtRound, swarmArcadeSeedFor } = await import('../src/data/swarmLadder.js');
-const { setSimCoreFlags } = await import('../src/core/simCoreFlags.js');
 const scenarioContract = JSON.parse(readFileSync(join(ROOT, 'src/data/scenarios/47a.scenario.json'), 'utf8'));
-if (typeof argv.flags === 'string') setSimCoreFlags(JSON.parse(argv.flags));
+if (argv.flags != null) throw new Error('Simulation flag overrides have been retired');
 
 function swarmOptions(round) {
   const bus = createBus();

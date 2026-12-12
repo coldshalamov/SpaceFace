@@ -7,7 +7,6 @@ import {
 } from '../core/fields/fieldReadModel.js';
 import { oneFeelPhaseTable, oneFeelCooldownS, oneFeelPhaseAt } from '../data/swarmFeelProfile.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
-import { simCoreFlag } from '../core/simCoreFlags.js';
 export {
   FIELD_VELOCITY_TERM_TYPES, FIELD_WINDUP_S, FIELD_DISSIPATE_S,
   FIELD_PHASE_WINDING, FIELD_PHASE_ACTIVE, FIELD_PHASE_DISSIPATING,
@@ -2365,9 +2364,8 @@ export const fields = {
     phT = membership.phT;
     if (phOn) { ph.record('fields.members', nowNs() - phT); phT = nowNs(); }
 
-    const leanDelivery = simCoreFlag('fieldLeanDelivery');
     const result = accelerator.runForcePass(
-      this, state, rt, fieldsList, metaSummary, dt, now, pass, leanDelivery,
+      this, state, rt, fieldsList, metaSummary, dt, now, pass,
     );
     if (phOn) { ph.record('fields.forces', nowNs() - phT); phT = nowNs(); }
     this._detectWellGrind(state);

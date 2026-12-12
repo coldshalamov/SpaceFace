@@ -66,7 +66,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../data/pilotAdventure.js",
   "../features/kineticCatalysts/catalog.js",
   "../data/modules.js",
-  "../core/simCoreFlags.js",
   "../combat/trace.js",
   "../combat/attackLineage.js",
   "../combat/attackTargeting.js",

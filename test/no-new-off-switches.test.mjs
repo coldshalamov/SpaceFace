@@ -13,7 +13,6 @@ const BASELINE_PATH = path.join(ROOT, 'test/fixtures/off-switch-baseline.json');
 
 // Dev-only / debug switches, excluded on purpose (name -> reason).
 export const EXCLUDED = {
-  combatTraceDigest: 'debug trace digest in the sim-core flag table; not a player feature (catalog "not findings")',
 };
 // Any top-level all-caps constant whose name says it is a debug/probe/test toggle.
 const DEBUG_NAME = /(^|_)(DEBUG|VERIFY|PROBE|TRACE|CHAOS|BENCH|TELEMETRY_LOG)(_|$)/;
@@ -27,11 +26,6 @@ export function scanSource(file, text) {
     seen.add(name);
     out.push({ name, file });
   };
-  // (a) false keys in the frozen flag table of simCoreFlags.js
-  if (file.split(String.fromCharCode(92)).join('/').endsWith('src/core/simCoreFlags.js')) {
-    const m = text.match(/const DEFAULTS = Object\.freeze\(\{([\s\S]*?)\n\}\);/);
-    if (m) for (const k of m[1].matchAll(/^\s+([A-Za-z0-9_]+)\s*:\s*false\b/gm)) add(k[1]);
-  }
   // (b) *_DEFAULT / *_DEFAULT_ON / *_ENABLED = false
   for (const k of text.matchAll(/\b([A-Z0-9_]*(?:DEFAULT|DEFAULT_ON|_ENABLED))\s*=\s*false\b/g)) add(k[1]);
   // (c) any other top-level all-caps constant defaulting to false (SHIPPED, ON_SALE, REACH_RUN ...)
@@ -51,7 +45,6 @@ export function scanTree() {
     if (e.status !== 1) throw e; // git grep exits 1 when nothing matches
   }
   const files = new Set(listed.split('\n').filter(Boolean));
-  files.add('src/core/simCoreFlags.js');
   for (const rel of files) {
     const abs = path.join(ROOT, rel);
     if (!/\.(m?js|cjs)$/.test(rel) || !fs.existsSync(abs)) continue;

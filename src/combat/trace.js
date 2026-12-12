@@ -1,16 +1,14 @@
-import { simCoreFlag } from '../core/simCoreFlags.js';
-
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 const DEFAULT_CAPACITY = 4096;
 
-// SIM-WASTE-1: the ring is the gameplay record; the running FNV digest is a diagnostic. On the
-// busy path (several appends per tick in a wave) encoding every event to JSON only to hash it was
-// 2.2 % of worker CPU. `combatTraceDigest` ON keeps the cumulative contract for golden runs and
-// the focused trace tests; OFF stores the canonical event and derives a digest over the retained
-// ring when a reader asks, so the read model still gets a valid 8-hex value.
-function traceDigestEnabled() {
-  return simCoreFlag('combatTraceDigest') === true;
+// Only diagnostics hash every event. Normal play hashes the retained ring on read.
+let combatTraceDigestEnabled = false;
+
+export function setCombatTraceDigestEnabled(enabled) {
+  const previous = combatTraceDigestEnabled;
+  combatTraceDigestEnabled = enabled === true;
+  return previous;
 }
 
 // ensureCombatTrace runs for every combatant on every tick (kernel prePhysics -> ensureCombatant ->
@@ -37,7 +35,7 @@ export function ensureCombatTrace(combat, capacity = DEFAULT_CAPACITY) {
 
 export function appendCombatTrace(combat, tick, kind, fields = {}) {
   const trace = ensureCombatTrace(combat);
-  const digestOn = traceDigestEnabled();
+  const digestOn = combatTraceDigestEnabled;
   const raw = { seq: trace.nextSeq++, tick: integerTick(tick), kind, ...fields };
   // Lazy canonical form: with the digest OFF (the shipped default) nobody hashes the event, so the
   // raw record is stored as-is and canonicalised only where a reader needs the canonical bytes
@@ -179,7 +177,7 @@ export function readCombatTrace(combat, options = {}) {
     schemaVersion: 1,
     nextSeq: trace.nextSeq,
     dropped: trace.dropped,
-    digest: traceDigestEnabled() ? trace.digest : digestRetainedEvents(trace.events),
+    digest: combatTraceDigestEnabled ? trace.digest : digestRetainedEvents(trace.events),
     events: out.map((event) => canonicalize(event)),
   };
 }

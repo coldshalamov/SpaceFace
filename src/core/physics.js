@@ -13,7 +13,6 @@ import { reconcileLatchBeforePhysics } from './latchNineMaterialization.js';
 import { resolveDockRange } from './dockRange.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
 import { entityIndexMarked, entityIndexVersion } from './entityIndexRead.js';
-import { simCoreFlag } from './simCoreFlags.js';
 // Physics system: integrate positions, rebuild the spatial hash, broad-phase + circle/circle
 // collision with response, swept projectile tests. Runs as steps 5-7 of the sim spine (§2.3).
 // Velocity is updated by flight (thrust/drag); physics integrates position from velocity.
@@ -2429,18 +2428,8 @@ function removeSg02Snapshot(runtime) {
 
 function shouldPublishSg02Snapshot(state) {
   const runtime = state && state.physicsRuntime;
-  if (!simCoreFlag('lazySg02Snapshot')) {
-    // Legacy shape: headless realms publish every tick unless explicitly opted out.
-    if (typeof window === 'undefined') return !(runtime && runtime.publishSg02Snapshot === false);
-    return !!(runtime && runtime.publishSg02Snapshot === true)
-      || window.__SF_PUBLISH_SG02_SNAPSHOT__ === true;
-  }
-  // E2: default OFF in both realms. The snapshot is a verification view; a host that needs it
-  // per tick opts in explicitly (`runtime.publishSg02Snapshot = true` or the window flag), while
-  // `snapshotSimState` reads the lazy provider installed beside it.
-  if (typeof window === 'undefined') return !!(runtime && runtime.publishSg02Snapshot === true);
-  return !!(runtime && runtime.publishSg02Snapshot === true)
-    || window.__SF_PUBLISH_SG02_SNAPSHOT__ === true;
+  return runtime?.publishSg02Snapshot === true
+    || (typeof window !== 'undefined' && window.__SF_PUBLISH_SG02_SNAPSHOT__ === true);
 }
 
 function shouldPublishSg02Telemetry(state) {

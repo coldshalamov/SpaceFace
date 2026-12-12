@@ -5,7 +5,6 @@
 
 import { createSimulation, SIM_DT } from '../core/sim.js';
 import { entityNeedsExactAudio } from '../audio/audioActiveSet.js';
-import { simCoreFlag } from '../core/simCoreFlags.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { TRADER_LONG_MEMORY_HISTORY } from '../data/pilotWork.js';
 import { snapshotSimState } from '../core/simSnapshot.js';
@@ -1094,7 +1093,7 @@ function hasVitalReceiver(entity, separateWeaponVfx) {
   // shield bar exists to feed — so their unchanged rows stay out of the vital diff.
   return entity && Number.isSafeInteger(entity.id)
     && !(separateWeaponVfx && entity.type === 'projectile' && projectileSkipsVisualFactoryMesh(entity))
-    && !(simCoreFlag('setPieceVitals') && entity._noMesh === true && entity.type === 'station'
+    && !(entity._noMesh === true && entity.type === 'station'
       && entity.physicsBody && entity.physicsBody.dynamic === false);
 }
 

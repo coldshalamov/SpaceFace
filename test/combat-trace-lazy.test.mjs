@@ -1,17 +1,11 @@
 // The combat trace stores raw events when the digest is off and canonicalises at the readers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendCombatTrace, readCombatTrace, canonicalize } from '../src/combat/trace.js';
-import { resetSimCoreFlags, setSimCoreFlags } from '../src/core/simCoreFlags.js';
+import { appendCombatTrace, readCombatTrace, canonicalize, setCombatTraceDigestEnabled } from '../src/combat/trace.js';
 
-function withFlags(flags, fn) {
-  const previous = globalThis.__SF_SIM_CORE_FLAGS__;
-  setSimCoreFlags({ ...(previous || {}), ...flags });
-  try { return fn(); } finally {
-    if (previous === undefined) delete globalThis.__SF_SIM_CORE_FLAGS__;
-    else globalThis.__SF_SIM_CORE_FLAGS__ = previous;
-    resetSimCoreFlags();
-  }
+function withDigest(enabled, fn) {
+  const previous = setCombatTraceDigestEnabled(enabled);
+  try { return fn(); } finally { setCombatTraceDigestEnabled(previous); }
 }
 
 function fight(combat) {
@@ -26,18 +20,18 @@ function fight(combat) {
 
 test('lazy read equals eager read and the lean digest, for floats, undefined, Map and Set', () => {
   const lazy = {}; const eager = {};
-  withFlags({ combatTraceDigest: false }, () => fight(lazy));
-  withFlags({ combatTraceDigest: true }, () => fight(eager));
+  withDigest(false, () => fight(lazy));
+  withDigest(true, () => fight(eager));
   const strip = (r) => r.events.map(({ digest: _d, ...e }) => e);
-  const a = withFlags({ combatTraceDigest: false }, () => readCombatTrace(lazy));
-  const b = withFlags({ combatTraceDigest: false }, () => readCombatTrace(eager));
+  const a = withDigest(false, () => readCombatTrace(lazy));
+  const b = withDigest(false, () => readCombatTrace(eager));
   assert.deepEqual(strip(a), strip(b));
   assert.equal(JSON.stringify(strip(a)), JSON.stringify(strip(b)));
   assert.equal(a.digest, b.digest);
 });
 
 test('the lean path does not canonicalise on append', () => {
-  withFlags({ combatTraceDigest: false }, () => {
+  withDigest(false, () => {
     const combat = {};
     const e = appendCombatTrace(combat, 1, 'x', { v: 0.12345678912 });
     assert.equal(e.v, 0.12345678912);
@@ -46,7 +40,7 @@ test('the lean path does not canonicalise on append', () => {
 });
 
 test('capacity 4096: ring keeps the newest events and counts drops', () => {
-  withFlags({ combatTraceDigest: false }, () => {
+  withDigest(false, () => {
     const combat = {};
     for (let i = 0; i < 5000; i++) appendCombatTrace(combat, i, 'k', { i });
     assert.equal(combat.trace.events.length, 4096);

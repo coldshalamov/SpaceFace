@@ -4,12 +4,7 @@
 // worker lane), builds a heavy scene shaped like the Crucible / Adventure busy routes, runs it,
 // and exports the permanent per-system profile as JSON.
 //
-// Matching: the owner's laptop is shared, so two runs minutes apart are not comparable. `--ab`
-// boots the LEGACY hot-path shape, measures, disposes, then boots the SIM CORE shape in the SAME
-// process seconds later — same machine state, same scene, same seed. That is the campaign's
-// matched comparison; `--label` alone is a single-arm run.
-//
-//   node scripts/probe-sim-step.mjs --ab --bodies=160 --ticks=900
+// Compare revisions with bench-sim-fight.mjs --source-baseline and --source-modules.
 //   node scripts/probe-sim-step.mjs --label=after --bodies=320 --ticks=900
 //
 // Reads/writes only .devshots/ (ignored).
@@ -19,7 +14,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { getSimStepProfiler } from '../src/core/simStepProfiler.js';
-import { setSimCoreFlags, simCoreFlagDefaults, resetSimCoreFlags } from '../src/core/simCoreFlags.js';
 import { SIM_DT } from '../src/core/sim.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
@@ -31,13 +25,13 @@ for (const raw of process.argv.slice(2)) {
   const m = /^--([^=]+)(?:=(.*))?$/.exec(raw);
   if (m) argv.set(m[1], m[2] === undefined ? 'true' : m[2]);
 }
-const LABEL = argv.get('label') || (argv.get('ab') ? 'ab' : 'run');
+const LABEL = argv.get('label') || 'run';
 const BODIES = Number(argv.get('bodies') || 160);
 const TICKS = Number(argv.get('ticks') || 900);
 const WARMUP = Number(argv.get('warmup') || 180);
 const SEED = Number(argv.get('seed') || 4242);
 const ENEMIES = Number(argv.get('enemies') || 14);
-const AB = argv.get('ab') === 'true';
+if (argv.has('ab')) throw new Error('Use bench-sim-fight.mjs --source-baseline for a matched comparison');
 const OUT = path.join(ROOT, '.devshots', 'sim-step-profile');
 
 const quantile = (sorted, q) => (sorted.length
@@ -58,9 +52,7 @@ function summarise(values) {
 
 const round3 = (v) => Math.round(v * 1000) / 1000;
 
-async function runScene(label, flags) {
-  setSimCoreFlags(flags);
-  resetSimCoreFlags();
+async function runScene(label) {
   const profiler = getSimStepProfiler();
   profiler.reset();
   profiler.setEnabled(false);
@@ -159,7 +151,6 @@ async function runScene(label, flags) {
     schema: 'spaceface.simStepProbe.v2',
     label,
     capturedAt: new Date().toISOString(),
-    flags,
     host: { platform: process.platform, node: process.version, arch: process.arch },
     scene: {
       seed: SEED,
@@ -201,41 +192,8 @@ function banner(out) {
 
 await mkdir(OUT, { recursive: true });
 
-if (AB) {
-  const legacy = await runScene('legacy', { telemetryDemand: false, lazySg02Snapshot: false, economySlicing: false });
-  banner(legacy);
-  const optimised = await runScene('simcore', simCoreFlagDefaults());
-  banner(optimised);
-
-  const byId = new Map(legacy.systems.map((r) => [r.id, r]));
-  const delta = [];
-  for (const row of optimised.systems) {
-    const before = byId.get(row.id);
-    if (!before) continue;
-    const d = row.meanMs - before.meanMs;
-    if (Math.abs(d) >= 0.01) delta.push({ id: row.id, before: before.meanMs, after: row.meanMs, delta: round3(d) });
-  }
-  delta.sort((a, b) => a.delta - b.delta);
-  console.log('\n[sim-step] per-system mean delta (after − before, ms/tick):');
-  for (const row of [...delta.slice(0, 10), ...delta.slice(-6)]) {
-    console.log(`  ${row.id.padEnd(24)} ${String(row.before).padStart(7)} → ${String(row.after).padStart(7)}  ${row.delta > 0 ? '+' : ''}${row.delta}`);
-  }
-  console.log(`\n[sim-step] step p50 ${legacy.step.p50} → ${optimised.step.p50}   p95 ${legacy.step.p95} → ${optimised.step.p95}   p99 ${legacy.step.p99} → ${optimised.step.p99}   max ${legacy.step.max} → ${optimised.step.max}`);
-  const comparison = {
-    schema: 'spaceface.simStepComparison.v1',
-    capturedAt: new Date().toISOString(),
-    scene: optimised.scene,
-    legacy,
-    optimised,
-    perSystemDelta: delta,
-  };
-  const file = path.join(OUT, `${LABEL}.json`);
-  await writeFile(file, `${JSON.stringify(comparison, null, 2)}\n`);
-  console.log(`[sim-step] wrote ${path.relative(ROOT, file)}`);
-} else {
-  const output = await runScene(LABEL, simCoreFlagDefaults());
-  banner(output);
-  const file = path.join(OUT, `${LABEL}.json`);
-  await writeFile(file, `${JSON.stringify(output, null, 2)}\n`);
-  console.log(`[sim-step] wrote ${path.relative(ROOT, file)}`);
-}
+const output = await runScene(LABEL);
+banner(output);
+const file = path.join(OUT, `${LABEL}.json`);
+await writeFile(file, `${JSON.stringify(output, null, 2)}\n`);
+console.log(`[sim-step] wrote ${path.relative(ROOT, file)}`);

@@ -13,16 +13,13 @@ import { FOUNDRY_FLOOR_LAW, FLOOR_LAW_LOOSE_TYPES } from '../src/data/arenaFloor
 import { ARC_COIL, FIRE_BRAZIER, HAZARD_TOTEM_TAG } from '../src/data/hazardTotems.js';
 import { HAZARD_DISCHARGE_EVENT, hazardTotemSpawnSpec } from '../src/systems/hazardTotems.js';
 import { bootFoundrySwarm, steer, DT } from './helpers/foundryHallRuntime.mjs';
-import { setSimCoreFlags, simCoreFlagDefaults } from '../src/core/simCoreFlags.js';
 import { resolveArenaFloorLaw } from '../src/core/physics.js';
 import { arenaFloorShadowY } from '../src/render/contactShadowReceivers.js';
 
 test('floor law is always on in bounded arenas, and open space has none', async () => {
-  setSimCoreFlags({ floorGravity: false });
   let world;
   try {
     world = await bootFoundrySwarm({});
-    assert.equal(Object.hasOwn(simCoreFlagDefaults(), 'floorGravity'), false);
     assert.ok(resolveArenaFloorLaw(world.state), 'the live Foundry has its floor law');
     assert.equal(arenaFloorShadowY(world.state), FOUNDRY_FLOOR_LAW.floorTopY);
     const coil = findCoil(world.state);
@@ -32,7 +29,6 @@ test('floor law is always on in bounded arenas, and open space has none', async 
     assert.equal(arenaFloorShadowY(space), null);
   } finally {
     world?.runtime.dispose();
-    setSimCoreFlags({});
   }
 });
 

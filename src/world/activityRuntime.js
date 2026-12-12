@@ -37,7 +37,6 @@ import {
   upsertRecord,
 } from './worldRecords.js';
 import { registerEntityWorldRecordId } from './livingWorldViews.js';
-import { simCoreFlag } from '../core/simCoreFlags.js';
 
 const RUNTIMES = new WeakMap();
 // entityIndex -> state, so core's type-lane sync (which holds only the index) can
@@ -829,7 +828,6 @@ function countPresentation(counts, tier, d = 1) {
 // asleep — can be hit, tethered or thrown between passes and must keep the per-pass
 // classification (measured: excluding at-rest payloads let tethered pods miss physics admission).
 function dormantBodyCanMove(entity) {
-  if (!simCoreFlag('swarmClassifyInertStride')) return true;
   // Pickups are trigger-only collectibles: no dynamic body, no physics admission to miss.
   if (entity.type === 'pickup') return false;
   const body = entity.physicsBody;
@@ -2343,7 +2341,6 @@ function classifyWorld(state, runtime) {
   const ctx = prepareClassifyContext(runtime, player, simTime, origin, reach, facts);
 
   const marginRetainOn = CLASSIFY_FLYING_ROCK_RETAIN !== false;
-  const setPieceRetainFlag = simCoreFlag('setPieceClassifyRetain');
   // Presentation reads keep their local tier/pin stamps for visibility, asset
   // residency and audio, while completed worker messages own pose and records.
   const canWriteWorld = !PRESENTATION_MIRRORS.has(state.entities);
@@ -2360,8 +2357,7 @@ function classifyWorld(state, runtime) {
     // machinery) are drawn by the level set, not a per-entity mesh, and their tier never moves
     // their body. They qualify for the same proven-stamp retain as rocks.
     const setPiece = entityType === 'station' && entity._noMesh === true
-      && !!entity.physicsBody && entity.physicsBody.dynamic === false
-      && setPieceRetainFlag;
+      && !!entity.physicsBody && entity.physicsBody.dynamic === false;
     const isCraft = entityType === 'ship' || entityType === 'drone';
     // Quiet rock retain: parked player + stable extents/facts + stable pose → republish stamp
     // before glass/runway math, ctx fill, classifyActivity, applyStamp, or signature work.

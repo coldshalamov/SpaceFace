@@ -16,7 +16,7 @@ import { MODULES } from '../../data/modules.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../../world/livingWorldViews.js';
 import { readRecentImpulseProvenance, recordImpulseProvenance, refreshAssistChainRoot } from '../../combat/impulseKernel.js';
-import { deliverContinuousImpulseInto, deliverPhysicalImpulseDetailed, queryPhysicalBodies } from '../../combat/physicalEffects.js';
+import { deliverContinuousImpulseInto, queryPhysicalBodies } from '../../combat/physicalEffects.js';
 import { isFloorLawBody } from '../../data/arenaFloorLaw.js';
 
 const AMBIENT_TERRAIN_TYPES = new Set(['asteroid', 'wreck', 'debris', 'payload', 'cargo_pod']);
@@ -493,7 +493,6 @@ export function createFieldStepAccelerator() {
   let affectedPass = 0;
 
   const unionCenterScratch = { x: 0, z: 0 };
-  const impulseOptsScratch = { scaleEnvironment: false, continuous: true, dt: 0 };
   const deliveredScratch = { accepted: false, x: 0, y: 0, z: 0 };
   const resultScratch = { queries: 0, affected: 0, accelSum: 0 };
   const metaSummaryScratch = {
@@ -988,7 +987,7 @@ export function createFieldStepAccelerator() {
     return membershipOutScratch;
   }
 
-  function runForcePass(sys, state, rt, fieldsList, metaSummary, dt, now, pass, leanDelivery) {
+  function runForcePass(sys, state, rt, fieldsList, metaSummary, dt, now, pass) {
     const playerId = state.playerId;
     const playerTether = state.player && state.player.tether;
     const tetheredId = playerTether && playerTether.active ? playerTether.targetId : null;
@@ -1034,7 +1033,6 @@ export function createFieldStepAccelerator() {
     const accel = sys._accel;
     const impulse = sys._impulseScratch;
     const evidenceAmbiguous = sys._evidenceAmbiguous;
-    impulseOptsScratch.dt = dt;
 
     let appliedCount = 0;
     let accelSum = 0;
@@ -1179,19 +1177,8 @@ export function createFieldStepAccelerator() {
         evidence = evidenceAmbiguous;
       }
 
-      let deliveredX;
-      let deliveredZ;
-      if (leanDelivery) {
-        const delivered = deliverContinuousImpulseInto(state, e, impulse, evidence, dt, deliveredScratch);
-        if (!delivered.accepted) continue;
-        deliveredX = delivered.x;
-        deliveredZ = delivered.z;
-      } else {
-        const delivered = deliverPhysicalImpulseDetailed(state, e, impulse, evidence, impulseOptsScratch);
-        if (!delivered.accepted) continue;
-        deliveredX = delivered.impulse.x;
-        deliveredZ = delivered.impulse.z;
-      }
+      const delivered = deliverContinuousImpulseInto(state, e, impulse, evidence, dt, deliveredScratch);
+      if (!delivered.accepted) continue;
 
       if (hasAnyEnergisingField && data && slot.id !== playerId) {
         const isShip = slot.isShipOrDrone;
@@ -1211,8 +1198,8 @@ export function createFieldStepAccelerator() {
       }
 
       // Record accepted-field feedback directly on the cached entity slot (zero WeakMap).
-      slot.fbAx = deliveredX / (mass * dt);
-      slot.fbAz = deliveredZ / (mass * dt);
+      slot.fbAx = delivered.x / (mass * dt);
+      slot.fbAz = delivered.z / (mass * dt);
       slot.fbTick = tick;
       slot.fbPass = pass;
       slot.fbGen = slot.gen;

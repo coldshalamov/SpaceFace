@@ -67,7 +67,6 @@ const ORCHARD_RECOVERY_FACTORIES = new WeakMap();
 import { observeAppliedImpulse, observeConstraint, observeRelease, observeContact, journalFor } from '../combat/stuntEvidence.js';
 import { observeAppliedSurfaceTorque } from '../combat/stuntProjectileEvidence.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
-import { simCoreFlag } from './simCoreFlags.js';
 import { SIM_TIER } from '../world/activityClassification.js';
 import { combatFlag } from '../data/featureFlags.js';
 import { resolveGovernedCombatSpeed } from './flight/propulsionCatalog.js';
@@ -484,7 +483,6 @@ export class Sg02DynamicBodyOwner {
     this._pendingNativeRebuilds = new Map();
     this._exhaustedNativeBodyRebuilds = [];
     this._syncSerial = 0;
-    this._stepTelemetryDemand = false;
     this.captureContactImpacts = options.captureContactImpacts !== false;
     this._colliderOwners = new Map();
     this._pierceReceipts = [];
@@ -2061,7 +2059,6 @@ export class Sg02DynamicBodyOwner {
     const candidates = this._publishChipCandidates || (this._publishChipCandidates = []);
     let chipCount = 0;
     const tumbleFling = combatFlag('tumbleFling');
-    this._stepTelemetryDemand = simCoreFlag('telemetryDemand');
     this._refreshSleepPolicy();
     // Ceres includes a fixed cradle, so its bounded registration set is independent of
     // dynamicRecords. No additional full records scan merely to discover moving rigs.
@@ -5596,9 +5593,7 @@ export class Sg02DynamicBodyOwner {
   _publishTelemetry(rec) {
     if (!this.publishTelemetry) return;
     if (!rec.spec.dynamic) return;
-    // E2: only bodies a gameplay owner declared it inspects when telemetryDemand is enabled.
-    const demand = this._stepTelemetryDemand;
-    if (demand && rec.entity && rec.entity.physicsTelemetryRequested !== true) return;
+    if (rec.entity?.physicsTelemetryRequested !== true) return;
     // Store raw post-solve scalars lazily; frozen vectors and thruster authority materialize only on read.
     const mass = positive(rec.effectiveMass, rec.spec.mass);
     const inertiaY = positive(rec.effectiveInertiaY, rec.spec.inertiaY);

@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setSimCoreFlags } from '../src/core/simCoreFlags.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 import { PALLET_JACK } from '../src/data/palletJack.js';
 
@@ -52,13 +51,13 @@ test('Pallet waypoints reach the real planner on the hull decision slot; the goa
     assert.ok(turned, 'the hull decision slot picks up the moved load waypoint');
     assert.ok(turned.torqueYaw > 0, 'the authored facing reaches actual yaw torque');
     assert.ok(h.selections() - beforeDecisions <= 2, 'the moved waypoint costs at most the scheduled selections');
-  } finally { h.tactical.destroy(); setSimCoreFlags({}); }
+  } finally { h.tactical.destroy(); }
 });
 
 test('ordinary pilots keep their normal idle squad maneuver', () => {
   const h = fixture({ specialist: false });
   try { assert.equal(h.step().forceLocal.forward, 0); }
-  finally { h.tactical.destroy(); setSimCoreFlags({}); }
+  finally { h.tactical.destroy(); }
 });
 
 test('ordinary cargo payloads are sensed as objectives; unrelated payloads, empty cargo, and out-of-range loads are not', async () => {

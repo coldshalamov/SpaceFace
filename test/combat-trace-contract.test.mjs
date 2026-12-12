@@ -23,14 +23,13 @@ import {
   canonicalize,
   ensureCombatTrace,
   readCombatTrace,
-  stableStringify,
+  stableStringify, setCombatTraceDigestEnabled,
 } from '../src/combat/trace.js';
 import { serializeCombatState, restoreCombatState } from '../src/combat/persistence.js';
-import { setSimCoreFlags } from '../src/core/simCoreFlags.js';
 
 // SIM-WASTE-1: the exact cumulative digest vectors below are the golden-run contract. Production
 // records the ring without encoding/hashing each event; this suite opts the eager digest back on.
-setSimCoreFlags({ combatTraceDigest: true });
+setCombatTraceDigestEnabled(true);
 
 const TRACE_MODULE_PATH = join(dirname(fileURLToPath(import.meta.url)), '../src/combat/trace.js');
 
@@ -43,6 +42,7 @@ const EXPECTED_EXPORTS = [
   'canonicalize',
   'ensureCombatTrace',
   'readCombatTrace',
+  'setCombatTraceDigestEnabled',
   'stableStringify',
 ];
 

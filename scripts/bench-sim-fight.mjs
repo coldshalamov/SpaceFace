@@ -10,20 +10,14 @@
 //        [--budget]             the exact counters the budget gate reads (run with node --expose-gc and a large
 //                               semi-space; scripts/engine/budget-check.mjs does that): bytes allocated, entity-list
 //                               walks, systems stepped, AI thinks and projectile hits per tick; prints BUDGET_ROWS <json>
-//        [--ab=<flag>[,<flag>]] run the scene with the named simCoreFlags OFF, then ON, alternating
-//                               (--rounds=2 pairs), one process per arm: the matched comparison
-//                               on a machine whose load swings 2-3x a minute, with a pristine
-//                               Rapier heap per arm so same-flags arms hash identically
 //        [--source-baseline=<ref> --source-modules=src/a.js,src/b.js]
 //                               compare the named Git files against their working-tree versions
 //                               with identical flags. All other files come from the working tree.
-//        [--off=<flag>,..]      single arm with these flags off
 //        [--hash]               print a state hash (run twice: the same seed must give the same hash)
 //        [--full-replies]       the old bench shape: full vitals and domain detail on every reply (A/B only)
 //        [--mortal]             let the player die (default: the hull is refilled so the fight lasts)
 //        [--reference-tape=<json>] reuse one recorded Swarm input tape through the live input owner
-//        [--on=<flag>,..]       single arm with these flags on (complement of --off)
-//        [--emit-result]        arm-run output for the --ab parent: no banner, result JSON last line
+//        [--emit-result]        source comparison child output, result JSON last line
 //        [--arena=<id>]         Swarm arena (default the Foundry, helios_core); e.g. cryo_drift for a space room
 //        [--floor-stats]        FLOOR-GRAVITY-1: floor bodies, sleep, lowest/highest, escapes, landings, kills by cause
 //        [--pay]                every paid kill's cause phrase and experience per kill (room kills pay 2.5x)
@@ -73,8 +67,7 @@ if (argv.help === true) {
   --full-replies                 Full detail on every reply (old bench shape); default is the player build's cadence
   --arena=<id> --mortal           Arena selection and player mortality
   --reference-tape=<json>         Recorded public input tape
-  --on=<flags> --off=<flags>      Simulation flag overrides
-  --ab=<flags> --rounds=2         Matched flag comparison
+  --rounds=2                      Alternating revision pairs
   --source-baseline=<ref> --source-modules=src/a.js,src/b.js
                                   Matched Git-versus-working-tree comparison of those modules
   --out=<file> --label=<name>     Report destination and label
@@ -101,11 +94,8 @@ const HASH = argv.hash === true || SOURCE_ARM;
 const ORDINARY_REPLIES = argv['full-replies'] !== true;
 const MORTAL = argv.mortal === true;
 const ROUNDS = Number(argv.rounds || 2);
-const AB = typeof argv.ab === 'string' ? argv.ab.split(',').filter(Boolean) : null;
+if (argv.ab != null || argv.on != null || argv.off != null) throw new Error('Use --source-baseline and --source-modules to compare simulation changes');
 const SOURCE_AB = argv['source-baseline'] != null || argv['source-modules'] != null;
-const COMPARE = AB || SOURCE_AB;
-const OFF = typeof argv.off === 'string' ? argv.off.split(',').filter(Boolean) : [];
-const ON = typeof argv.on === 'string' ? argv.on.split(',').filter(Boolean) : [];
 const EMIT_RESULT = argv['emit-result'] === true;
 const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
 const ARENA = typeof argv.arena === 'string' ? argv.arena : null;
@@ -115,18 +105,18 @@ const PAY = argv.pay === true;
 const WEAPON_ID = typeof argv.weapon === 'string' ? argv.weapon : null;
 const STATUS_STATS = argv['status-stats'] === true;
 const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
-  : join(ROOT, '.devshots/sim-bench', `${SCENE}${SOURCE_AB ? '-source-ab' : AB ? '-ab' : ''}${ORDINARY_REPLIES ? '' : '-full-replies'}.json`);
+  : join(ROOT, '.devshots/sim-bench', `${SCENE}${SOURCE_AB ? '-source-ab' : ''}${ORDINARY_REPLIES ? '' : '-full-replies'}.json`);
 const RESULT_SENTINEL = 'BENCH_RESULT_JSON ';
 
-if (SOURCE_AB && (AB || EMIT_RESULT || typeof argv['source-baseline'] !== 'string' || !argv['source-baseline']
+if (SOURCE_AB && (EMIT_RESULT || typeof argv['source-baseline'] !== 'string' || !argv['source-baseline']
     || typeof argv['source-modules'] !== 'string' || !argv['source-modules'])) {
-  throw new Error('Source comparison requires both --source-baseline and --source-modules without --ab or --emit-result');
+  throw new Error('Source comparison requires both --source-baseline and --source-modules without --emit-result');
 }
 if (SOURCE_AB && (!Number.isSafeInteger(ROUNDS) || ROUNDS < 1 || !Number.isSafeInteger(STEPS) || STEPS < 1
     || !Number.isSafeInteger(WARM) || WARM < 0)) {
   throw new Error('Source comparison requires positive integer rounds and measured steps, and nonnegative integer warm-up');
 }
-if (SOURCE_ARM && (COMPARE || !EMIT_RESULT)) throw new Error('--source-arm is reserved for source comparison children');
+if (SOURCE_ARM && (SOURCE_AB || !EMIT_RESULT)) throw new Error('--source-arm is reserved for source comparison children');
 const sourceOverlay = SOURCE_AB || SOURCE_ARM ? await import('./lib/simBenchSourceOverlay.mjs') : null;
 const installedSources = SOURCE_ARM
   ? sourceOverlay.installBenchSourceSnapshot(ROOT, JSON.parse(readFileSync(0, 'utf8')))
@@ -134,14 +124,13 @@ const installedSources = SOURCE_ARM
 const benchRows = await loadBenchRows();
 
 // Only an arm imports the simulation graph, after installing its exact source snapshot.
-const loadArmModule = (specifier) => COMPARE ? {} : import(specifier);
+const loadArmModule = (specifier) => SOURCE_AB ? {} : import(specifier);
 const { bootSimHost } = await loadArmModule('./test-kit/simHost.mjs');
 const { createBus } = await loadArmModule('../src/core/eventBus.js');
 const { SWARM_RULESET } = await loadArmModule('../src/data/swarmMode.js');
 const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } = await loadArmModule('../src/ui/crucibleLaunch.js');
 const { swarmStartAtRound, swarmArcadeSeedFor } = await loadArmModule('../src/data/swarmLadder.js');
 const { getSimStepProfiler } = await loadArmModule('../src/core/simStepProfiler.js');
-const { setSimCoreFlags } = await loadArmModule('../src/core/simCoreFlags.js');
 const { resolveArenaFloorLaw } = await loadArmModule('../src/core/physics.js');
 const { fieldContainsPoint } = await loadArmModule('../src/core/fields/fieldKernel.js');
 const { materializeWaveBatch, SURVIVAL_COHORT_TAG } = await loadArmModule('../src/systems/waveMaterialization.js');
@@ -150,7 +139,7 @@ const { circuitChoicesFor } = await loadArmModule('../src/systems/survivalCircui
 const { WEAPONS: WEAPON_ROWS } = await loadArmModule('../src/data/weapons.js');
 const weaponDefs = new Map((WEAPON_ROWS || []).map((row) => [row.id, row]));
 
-const scenarioContract = COMPARE ? null : JSON.parse(readFileSync(join(ROOT, 'src/data/scenarios/47a.scenario.json'), 'utf8'));
+const scenarioContract = SOURCE_AB ? null : JSON.parse(readFileSync(join(ROOT, 'src/data/scenarios/47a.scenario.json'), 'utf8'));
 const now = () => performance.now();
 const q = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))] : 0);
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -647,10 +636,9 @@ function topUpCrowd(h, target) {
   return { requested: target, effective, admitted, aiShips };
 }
 
-async function runArm(label, flags) {
-  setSimCoreFlags(flags);
+async function runArm(label) {
   const swarmRound = SCENE.startsWith('swarm') ? Number(SCENE.slice(5) || 6) : 0;
-  const out = { label, flags, scene: SCENE };
+  const out = { label, scene: SCENE };
   let ordinaryReplyPolicy = null;
   let h = null;
   const rowCollectors = [];
@@ -1102,7 +1090,6 @@ function referenceFightKey(result) {
 }
 
 const results = [];
-const flagSet = (names, on) => Object.fromEntries(names.map((n) => [n, on]));
 let exitCode = 0;
 function printRows(section, result) {
   for (const row of benchRows) {
@@ -1113,21 +1100,17 @@ function printRows(section, result) {
   }
 }
 
-if (COMPARE) {
-  // One process per arm. Sequential arms in a single process share the Rapier WASM heap:
-  // the first arm's world is collected and freed only at GC time, so the next arm's world
-  // can land on a different heap layout and flip low bits inside world.step (rapier#910 —
-  // observed as same-flags arms hashing differently). A fresh process per arm gives every
-  // arm a pristine heap; two arms of the same flags then always produce the same hash.
+if (SOURCE_AB) {
+  // Give each revision a fresh Rapier heap.
   const self = fileURLToPath(import.meta.url);
-  const snapshots = SOURCE_AB ? sourceOverlay.captureBenchSourceSnapshots(ROOT, argv['source-baseline'], argv['source-modules']) : null;
-  const [baseline, candidate] = SOURCE_AB ? ['BASE', 'WORKTREE'] : ['OFF', 'ON'];
-  const armArgs = (on, label) => {
+  const snapshots = sourceOverlay.captureBenchSourceSnapshots(ROOT, argv['source-baseline'], argv['source-modules']);
+  const [baseline, candidate] = ['BASE', 'WORKTREE'];
+  const armArgs = (label) => {
     const args = [self, `--scene=${SCENE}`, `--steps=${STEPS}`, `--warm=${WARM}`, '--emit-result'];
     if (TAPE_PATH) args.push(`--reference-tape=${TAPE_PATH}`);
     if (ARENA) args.push(`--arena=${ARENA}`);
     if (CROWD > 0) args.push(`--crowd=${CROWD}`);
-    if (HASH || SOURCE_AB) args.push('--hash');
+    args.push('--hash', '--source-arm');
     if (!ORDINARY_REPLIES) args.push('--full-replies');
     if (MORTAL) args.push('--mortal');
     if (PROFILE) args.push('--profile');
@@ -1137,22 +1120,17 @@ if (COMPARE) {
     if (PAY) args.push('--pay');
     if (WEAPON_ID) args.push(`--weapon=${WEAPON_ID}`);
     if (STATUS_STATS) args.push('--status-stats');
-    const offs = SOURCE_AB || on ? OFF : [...OFF, ...AB];
-    const ons = SOURCE_AB ? ON : on ? AB : [];
-    if (offs.length) args.push(`--off=${offs.join(',')}`);
-    if (ons.length) args.push(`--on=${ons.join(',')}`);
-    if (SOURCE_AB) args.push('--source-arm');
     args.push(`--label=${label}`);
     return args;
   };
   for (let r = 0; r < ROUNDS; r++) {
     for (const on of r % 2 === 0 ? [false, true] : [true, false]) {
       const label = on ? candidate : baseline;
-      const arm = spawnSync(process.execPath, armArgs(on, label), {
+      const arm = spawnSync(process.execPath, armArgs(label), {
         encoding: 'utf8',
         maxBuffer: 64 * 1024 * 1024,
         cwd: ROOT,
-        input: snapshots ? JSON.stringify(on ? snapshots.candidate : snapshots.baseline) : undefined,
+        input: JSON.stringify(on ? snapshots.candidate : snapshots.baseline),
       });
       if (arm.error) throw arm.error;
       if (arm.stderr) process.stderr.write(arm.stderr);
@@ -1168,25 +1146,22 @@ if (COMPARE) {
       }
       const res = JSON.parse(sentinel.slice(RESULT_SENTINEL.length));
       results.push(res);
-      if (!SOURCE_AB) for (const row of rows) if (!row.startsWith(RESULT_SENTINEL)) console.log(row);
     }
   }
   const med = (arr) => { const s = arr.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
   const firstFight = TAPE && referenceFightKey(results[0]);
   const tapeMismatch = TAPE && (!firstFight || !results.every(result => referenceFightKey(result) === firstFight));
-  const mismatch = (SOURCE_AB && sourceOverlay.benchSourceMismatch(results, STEPS))
+  const mismatch = sourceOverlay.benchSourceMismatch(results, STEPS)
     || (tapeMismatch && 'Reference fight state or census diverged');
-  if (SOURCE_AB) {
-    console.log(`Source comparison: ${baseline} ${snapshots.baseline.revision}, ${candidate} at ${snapshots.candidate.revision}`);
-    for (const res of results) res.sourceComparison = { matched: !mismatch, reason: mismatch || null };
-  }
+  console.log(`Source comparison: ${baseline} ${snapshots.baseline.revision}, ${candidate} at ${snapshots.candidate.revision}`);
+  for (const res of results) res.sourceComparison = { matched: !mismatch, reason: mismatch || null };
   if (mismatch) {
     console.log(`${mismatch}. Timing comparison withheld.`);
-    if (SOURCE_AB) exitCode = 1;
+    exitCode = 1;
   } else {
     const baselineResults = results.filter((x) => x.label === baseline);
     const candidateResults = results.filter((x) => x.label === candidate);
-    if (SOURCE_AB) for (const res of results) console.log(line(res));
+    for (const res of results) console.log(line(res));
     for (const k of ['meanMs', 'cpuMeanMs', 'p50', 'p95', 'p99', 'worst10sMeanMs']) {
       const off = med(baselineResults.map((x) => x[k]));
       const on = med(candidateResults.map((x) => x[k]));
@@ -1215,7 +1190,7 @@ if (COMPARE) {
     for (const res of results) printRows('comparison', res);
   }
 } else {
-  const res = await runArm(LABEL, { ...flagSet(OFF, false), ...flagSet(ON, true) });
+  const res = await runArm(LABEL);
   if (SOURCE_ARM) res.sourceOverlay = installedSources.finish();
   results.push(res);
   if (!EMIT_RESULT) console.log(`bench-sim-fight ${SCENE} on ${os.cpus()[0].model.trim()} (${res.wallS} s wall for ${res.simTime} s sim)`);

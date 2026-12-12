@@ -16,7 +16,6 @@ import { collectEntityVitals } from '../src/runtime/laneSimulationService.js';
 import { physics } from '../src/core/physics.js';
 import { COLLISION_PROXY_MANIFESTS } from '../src/data/collisionProxyManifests.js';
 import { TUMBLE_STATUS_ID } from '../src/combat/tumbleStatus.js';
-import { setSimCoreFlags, resetSimCoreFlags } from '../src/core/simCoreFlags.js';
 
 function combatSim(seed = 77001) {
   const sim = createSimulation({ seed, systems: [aiPorts], updateOrder: [] });
@@ -208,17 +207,12 @@ test('mesh-less fixed level pieces are not per-entity vital receivers', () => {
   assert.equal(ids.includes(state.playerId), true, 'ordinary entities still ship vitals');
 });
 
-test('level pieces remain classifiable as physics statics when the retain is disabled', () => {
-  setSimCoreFlags({ setPieceClassifyRetain: false, setPieceVitals: false });
-  try {
-    const { state, wall } = levelState({ playerVel: 120 });
-    const runtime = ensureActivityClassified(state);
-    assert.ok(wall.activity, 'full pass stamps the wall');
-    assert.equal(runtime.physicsStatics.includes(wall), true, 'a station is always physics-resident');
-    assert.equal(refreshPhysicsPartition(wall), 1);
-  } finally {
-    resetSimCoreFlags();
-  }
+test('level pieces remain classifiable as physics statics while the player moves', () => {
+  const { state, wall } = levelState({ playerVel: 120 });
+  const runtime = ensureActivityClassified(state);
+  assert.ok(wall.activity, 'full pass stamps the wall');
+  assert.equal(runtime.physicsStatics.includes(wall), true, 'a station is always physics-resident');
+  assert.equal(refreshPhysicsPartition(wall), 1);
 });
 
 
