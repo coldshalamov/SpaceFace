@@ -11,6 +11,10 @@ const identity = new Matrix4();
 // layout parameter the surface hook forwards to the shader; every other kind keeps straight
 // paint, and the player's own hull (kind 1, low strength) is never patched.
 export const HULL_LAYOUT_KIND_OUTLAW_PATCHED = 10;
+// These uniforms are selected on the mounted hostile only. The Lancer
+// flies the same airframe as the player's Wasp.
+export const LANCER_PAINT = Object.freeze({ kind: 11, strength: 0.96, accent: '#cee8dd' });
+export const CORSAIR_PAINT = Object.freeze({ kind: 12, strength: 0.90, accent: '#c4743f' });
 // Normalised hull x (`sfLong`) of the repaired seam: panel-grid seam n = 3, i.e.
 // (x + 0.51) * 7 = 3 exactly, where the grid already draws a seam. It sits well aft of the
 // nose band (0.22..0.30), so the break can never touch the nose mark.
@@ -185,6 +189,23 @@ export const HULL_LAYOUT_GLSL = /* glsl */`
     float sfServiceBlock = (1.0 - smoothstep(-0.13, -0.08, sfLong)) * smoothstep(-0.18, -0.12, sfP.z);
     sfUndercoat = 0.72 + sfPanel * 0.16 - sfServiceBlock * 0.36;
     sfMark = sfAccess * sfDeck * 0.65 + sfNoseBand * sfShoulder;
+  } else if (sfLayoutKind > 11.5) {
+    // The Blade keeps its copper chine. Darken the high deck, leaving
+    // two low, swept outer rails visible over the engines.
+    float sfChine = abs(sfSpan + sfLong * 0.27 - 0.28);
+    sfUndercoat = mix(0.40, 0.14, sfDeck) + sfPanel * 0.05;
+    sfMark = (1.0 - smoothstep(0.030, 0.046 + fwidth(sfChine), sfChine))
+      * (1.0 - smoothstep(0.03, 0.19, sfLong));
+    sfNeutralPaint = 1.0;
+  } else if (sfLayoutKind > 10.5) {
+    // Narrow the painted spine toward the muzzle and cross it once at
+    // the tip. Both are in the fitted hull's +X coordinates at every LOD.
+    float sfWidth = mix(0.090, 0.026, smoothstep(-0.10, 0.44, sfLong));
+    float sfNeedle = (1.0 - smoothstep(sfWidth, sfWidth + fwidth(sfSpan) + 0.004, sfSpan))
+      * smoothstep(-0.20, 0.06, sfLong);
+    float sfTip = 1.0 - smoothstep(0.031, 0.042 + fwidth(sfLong), abs(sfLong - 0.374));
+    sfMark = max(sfNeedle, sfTip);
+    sfUndercoat = 0.55 + sfPanel * 0.11;
   } else if (sfLayoutKind > 9.5 && sfLayoutKind < 10.5) {
     // Outlaw-patched (kind 10): the generic-ship defaults above stand (nose band, broken
     // stripe, spine and wells); no comb, chevron or district repaint replaces them.

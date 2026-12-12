@@ -115,6 +115,8 @@ import { lampShareToken, instanceLampPhase } from './lampBus.js';
 import { installSingleSamplePackedOrmShader } from './packedOrmShader.js';
 export { installSingleSamplePackedOrmShader } from './packedOrmShader.js';
 import { configureRealtimeCanopyMaterials } from './canopyMaterialPolicy.js';
+import { boundMountedWaspTrim } from './waspTrimEmission.js';
+import { LANCER_PAINT, CORSAIR_PAINT } from './illustratedHullLayout.js';
 import { invalidateShadowCasterPolicy } from './shadowCasterPolicy.js';
 import { armCallbackAfterPresent, postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS, forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTasks.js';
@@ -15129,6 +15131,7 @@ export function flightRootTemplateKey({
       decalId: palette && palette.decalId,
       hitchGrin: !!palette && kestrelWearsHitchGrin(palette),
       trimEmissive: palette && palette.trimEmissive,
+      ...(palette?.threatPaint ? { threatPaint: palette.threatPaint.kind } : null),
     },
     // Whole-ship bodies also mount fitted weapons/modules on their sockets (PQ-176.04), so the
     // loadout must key the template for every body â€” otherwise a refit reuses a stale composition.
@@ -20757,9 +20760,14 @@ function baseTakesWarmTrim(base) {
   return !(hsl.s < 0.25 || hsl.l < 0.04 || hsl.h < 0.45 || hsl.h > 0.8);
 }
 
-// Share-key token: only materials that hostileWarmTrim will actually recolour split by trim colour.
+// Keep the two hostile deck markings and mounted Wasp optics out of the
+// shared material used by the same unmarked geometry.
 function warmTrimShareToken(base, palette) {
   const warm = palette && palette.trimEmissive;
+  if (base?.userData?.spacefaceWaspTrimCalibrated) return 'wasp/' + (warm ?? '');
+  if (palette?.threatPaint && base?.userData?.spacefaceMaterialRole === 'hull') {
+    return 'h' + warm + '/paint' + palette.threatPaint.kind;
+  }
   return warm != null ? (baseTakesWarmTrim(base) ? warm : `h${warm}`) : '';
 }
 
@@ -20771,6 +20779,11 @@ function markHostileHull(material, palette) {
   if (warm == null || !material) return material;
   const weight = warm === HOSTILE_TRIM.heavy ? 'heavy' : warm === HOSTILE_TRIM.light ? 'light' : 'medium';
   material.userData = { ...(material.userData || {}), sfHostile: true, sfHostileWeight: weight };
+  const data = material.userData;
+  if (palette.threatPaint && data.spacefaceHullBounds && data.spacefaceMaterialRole === 'hull'
+      && data.forgeFinish === 'paint' && (data.forgeShip === 'wasp' || data.forgeShip === 'ashline_rig_corsair_blade')) {
+    data.spacefaceHullLayout = { ...data.spacefaceHullBounds, ...palette.threatPaint };
+  }
   return material;
 }
 
@@ -20996,6 +21009,7 @@ function applyAppearanceFinish(material, palette, role) {
 }
 
 function boundAuthoredEmission(material, base, role) {
+  boundMountedWaspTrim(material, base);
   const source = String(base && base.name || '').toLowerCase();
   if (role !== 'thruster' || !/(?:thruster|drive[_ -]?aperture)/.test(source)) return material;
   material.toneMapped = true;
@@ -21515,6 +21529,11 @@ export function paletteFor(entity) {
   const decal = ownedDecal || livery || factionDecal;
   if (decal) resolved.decalId = decal;
   const hitchHull = (entity?.data?.defId || entity?.defId) === 'ship_kestrel';
+  if (trim != null && !entity.isPlayer) {
+    const id = entity.data?.lootTableId;
+    if (id === 'lancer_sniper') resolved.threatPaint = LANCER_PAINT;
+    else if (id === 'corsair_raider') resolved.threatPaint = CORSAIR_PAINT;
+  }
   return { ...resolved, ownedDecal: !!ownedDecal, hitchHull };
 }
 

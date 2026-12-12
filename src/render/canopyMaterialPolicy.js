@@ -1,5 +1,25 @@
 const DEFAULT_ALPHA_GLASS_OPACITY = 0.78;
 
+// These four plated canopies ship as dark, opaque physical glass. A single
+// specular lobe follows the station lights and sky as the pilot banks. Keep
+// the glass colour, depth policy, maps and shader feature set unchanged.
+const FLIGHT_GLASS = Object.freeze({
+  kestrel: [0.085, 1.1, 0.78, 1.2, 1.55],
+  wasp: [0.115, 0.98, 0.85, 1.12, 1.32],
+  hornet: [0.105, 1.02, 1.24, 1.13, 0.87],
+  mule: [0.16, 0.91, 1.13, 1.03, 0.82],
+});
+
+export function seatFlightGlass(material) {
+  const data = material?.userData;
+  if (data?.forgeFinish !== 'glass' || (data.spacefaceAuthoredMaterialName || material.name) !== 'Material_Canopy'
+      || material.transmission > 0 || !Object.hasOwn(FLIGHT_GLASS, data.forgeShip)) return;
+  const [roughness, sky, r, g, b] = FLIGHT_GLASS[data.forgeShip];
+  material.roughness = roughness;
+  material.envMapIntensity = sky;
+  material.specularColor?.setRGB(r, g, b);
+}
+
 export function canopyOpacityForTransmission(transmission) {
   const value = Number(transmission);
   if (!Number.isFinite(value) || value <= 0) return DEFAULT_ALPHA_GLASS_OPACITY;

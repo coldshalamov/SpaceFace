@@ -14,6 +14,17 @@ export function calibrateWaspTrimEmission(material, assetId) {
   // The Forge profile recomputes from this authored baseline on every admission.
   // Updating it together with the current value makes reprofiling idempotent.
   data.spacefaceAuthoredEmissiveIntensity = 0.75;
+  data.spacefaceWaspTrimCalibrated = true;
   material.emissiveIntensity *= 0.25;
   return true;
+}
+
+// The runtime Look raises the calibrated source again. Bound only the
+// mounted trim, under the aperture's 0.62 ceiling, without re-authoring
+// the blueprint or changing colour, nav lamps or engine temperatures.
+export function boundMountedWaspTrim(material, base) {
+  const data = base?.userData;
+  if (data?.spacefaceWaspTrimCalibrated && Number.isFinite(material.emissiveIntensity)) {
+    material.emissiveIntensity = Math.min(material.emissiveIntensity, 0.56);
+  }
 }

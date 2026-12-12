@@ -7,6 +7,7 @@ import { MeshoptDecoder } from 'meshoptimizer';
 import { prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
 import { applyAuthoredMaterialProfile } from '../src/render/authoredMaterialProfiles.js';
 import { calibrateWaspTrimEmission } from '../src/render/waspTrimEmission.js';
+import { paletteFor, sharedMaterialFor, wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
 
 const assetId = 'SF_WASP_PRODUCTION_V1';
 const cyanName = 'Material_Emissive_Cyan';
@@ -35,6 +36,61 @@ async function decode(key, sourcePath = null) {
   append(gltf.scene);
   return { gltf, plan: { entries }, metadata: JSON.parse(await readFile(base + 'render-package.json', 'utf8')) };
 }
+
+async function fittedHull(entity, key) {
+  const selection = wholeShipVisualForEntity(entity);
+  const { gltf, plan, metadata } = await decode(key);
+  const pilot = { assetId: metadata.assetId, runtimeAssetId: selection.assetId,
+    sourceUrl: 'assets/ships/release/parts/' + selection.file, slot: 'hull' };
+  const result = prepareRenderPackageBlueprint(pilot, gltf, metadata, { plan });
+  return name => {
+    const part = result.primitives.find(p => (p.material.userData.spacefaceAuthoredMaterialName || p.material.name) === name);
+    assert.ok(part, key + ' has ' + name);
+    return { part, material: sharedMaterialFor(part.material, part.tags, paletteFor(entity)) };
+  };
+}
+
+const pilotShip = id => ({ type: 'ship', isPlayer: true, team: 0, data: { defId: 'ship_' + id } });
+test('the four opening hulls keep dark glass and their own moving specular response', async () => {
+  const glass = {};
+  for (const id of ['kestrel', 'wasp', 'mule', 'hornet']) {
+    const key = id === 'kestrel' || id === 'wasp' ? id : id + '-production-v1';
+    const mount = await fittedHull(pilotShip(id), key);
+    const canopy = glass[id] = mount('Material_Canopy').material;
+    assert.equal(canopy.transmission, 0);
+    assert.ok(canopy.color.r < 0.1 && canopy.color.b < 0.12);
+    if (id === 'wasp') {
+      const { material: trim, part } = mount(cyanName);
+      assert.ok(trim.emissiveIntensity > 0 && trim.emissiveIntensity < 0.62);
+      assert.ok(trim.emissive.equals(part.material.emissive));
+      assert.ok(trim.emissiveIntensity < part.material.emissiveIntensity);
+    }
+  }
+  assert.ok(glass.kestrel.roughness < glass.wasp.roughness && glass.wasp.roughness < glass.mule.roughness);
+  assert.ok(glass.kestrel.specularColor.b > glass.kestrel.specularColor.r);
+  assert.ok(glass.hornet.specularColor.r > glass.hornet.specularColor.b);
+});
+
+test('Corsair deck and Lancer nose use fitted geometry without leaking onto a pilot Wasp', async () => {
+  for (const [id, key, kind] of [['lancer_sniper', 'wasp', 11], ['corsair_raider', 'ashline-rig-corsair-blade', 12]]) {
+    const entity = { team: 1, type: 'ship', data: { lootTableId: id }, radius: 16 };
+    const mount = await fittedHull(entity, key);
+    const { material, part } = mount('Material_Hull');
+    const position = part.geometry.getAttribute('sfHullPosition');
+    assert.equal(position.count, part.geometry.getAttribute('position').count);
+    const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+    material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.sfLayoutKind.value, kind);
+    assert.ok(shader.uniforms.sfHullSize.value.x > 1);
+    assert.ok(shader.uniforms.sfLayoutStrength.value > 0);
+    assert.equal(mount('Material_Hull').material, material);
+    if (id === 'lancer_sniper') {
+      const hero = sharedMaterialFor(part.material, part.tags, paletteFor(pilotShip('wasp')));
+      assert.notEqual(hero, material);
+      assert.notEqual(hero.userData.spacefaceHullLayout?.kind, kind);
+    }
+  }
+});
 test('actual authored base Wasp source uses the same calibrated blueprint response', async () => {
   const sourceUrl = 'assets/ships/parts/wholeships/wasp_production_v1.glb';
   const { gltf } = await decode('wasp', sourceUrl);

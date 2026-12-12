@@ -10,6 +10,7 @@ import { hullLayoutForAsset } from './illustratedHullLayout.js';
 import { resolveLampChannel } from '../data/lampChannels.js';
 import { installLampBus } from './lampBus.js';
 import { applyMaterialRoleBand, MATERIAL_ROLE_ALIASES, substanceRoleOverride } from '../data/materialRoleBands.js';
+import { seatFlightGlass } from './canopyMaterialPolicy.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
 
@@ -406,6 +407,7 @@ function applyForgeFinish(material, role, options = {}) {
     if (channel) installLampBus(material, channel);
   }
   applyMaterialRoleBand(material, role);
+  if (role === 'glass') seatFlightGlass(material);
   material.needsUpdate = true;
   return true;
 }
