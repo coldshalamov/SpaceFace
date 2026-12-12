@@ -24,12 +24,6 @@ import {
 } from '../src/render/masslineCableSurface.js';
 import { TetherWebFx } from '../src/render/combat/tetherWebFx.js';
 import { WEB_DEF_ID, WEB_LIMITS } from '../src/combat/tetherWebs.js';
-import {
-  MASSLINE_RELEASE_QUALITIES,
-  createMasslineReleaseArcScratch,
-  resolveMasslineReleaseArcPlan,
-  writeMasslineReleaseArcGeometry,
-} from '../src/render/masslineReleaseArc.js';
 
 const COLLAR_ROWS = 4;
 const COLLAR_COLS = 3;
@@ -474,99 +468,4 @@ test('Snarl strands bite hull surfaces and the batch stays inside its buffer', (
   assert.equal(flooded.mesh.count % 20, 0, 'a link is written whole or not at all');
   assert.equal(flooded.mesh.count, cap);
   assert.equal(flooded.mesh.instanceMatrix.array.length / 16, cap);
-});
-
-/* -------------------------------------------------------------------------- */
-/* Release annulus silhouette                                                  */
-/* -------------------------------------------------------------------------- */
-
-function arcInput(overrides = {}) {
-  return {
-    active: true,
-    releaseTarget: { kind: 'entity', source: 'selection', targetId: 77, pos: null, radius: 0 },
-    liveTarget: { id: 77, alive: true, pos: { x: 840, z: -315 }, radius: 19 },
-    predictor: {
-      valid: true, onSolution: false, errorRad: 0.08, tolRad: 0.02,
-      timeToSolution: 0.32, predicted: { x: 842, z: -314 },
-    },
-    classification: null,
-    radiusPadding: 4, y: 1.5, timeS: 2,
-    reducedMotion: false, reducedFlash: false,
-    startAngle: 0, spanRad: Math.PI * 2,
-    ...overrides,
-  };
-}
-
-test('release marks carry the rating in their own silhouette', () => {
-  const scratch = createMasslineReleaseArcScratch();
-  const tapers = MASSLINE_RELEASE_QUALITIES.map((quality) => {
-    const plan = resolveMasslineReleaseArcPlan(scratch.plan, arcInput({ classification: quality }));
-    return plan.dashTaper;
-  });
-  assert.ok(tapers.every((value, index) => index === 0 || value > tapers[index - 1]),
-    'blunt stubs for a messy release, needles for a razor one');
-  assert.ok(tapers[0] < 0.2 && tapers[3] > 0.6, 'the ladder actually spans a visible range');
-
-  // The window closing is a shape event while you are still approaching it.
-  const far = resolveMasslineReleaseArcPlan(scratch.plan, arcInput({
-    predictor: { valid: true, onSolution: false, errorRad: 0.11, tolRad: 0.02, timeToSolution: 1, predicted: { x: 842, z: -314 } },
-  })).dashTaper;
-  const near = resolveMasslineReleaseArcPlan(scratch.plan, arcInput({
-    predictor: { valid: true, onSolution: true, errorRad: 0.01, tolRad: 0.02, timeToSolution: 0.05, predicted: { x: 842, z: -314 } },
-  })).dashTaper;
-  assert.ok(near > far, 'the marks sharpen as the solution comes in');
-});
-
-test('tapered marks stay inside the planned annulus and never leave its plane', () => {
-  const scratch = createMasslineReleaseArcScratch();
-  for (const classification of [null, ...MASSLINE_RELEASE_QUALITIES]) {
-    const plan = resolveMasslineReleaseArcPlan(scratch.plan, arcInput({ classification }));
-    const geometry = writeMasslineReleaseArcGeometry(scratch.geometry, plan);
-    assert.ok(geometry.segmentCount > 0);
-    for (let vertex = 0; vertex < geometry.vertexCount; vertex += 1) {
-      const offset = vertex * 3;
-      const radial = Math.hypot(
-        geometry.positions[offset] - plan.centerX,
-        geometry.positions[offset + 2] - plan.centerZ,
-      );
-      assert.ok(radial >= plan.innerRadius - 1e-4 && radial <= plan.outerRadius + 1e-4,
-        `${classification}: vertex ${vertex} left the band`);
-      assert.equal(geometry.positions[offset + 1], plan.y);
-    }
-    // Each mark cools toward its tip, so one mark has a direction in a still frame.
-    if (plan.dashTaper > 0.05) {
-      const root = scratch.geometry.colors[0] + scratch.geometry.colors[1] + scratch.geometry.colors[2];
-      const tip = scratch.geometry.colors[6] + scratch.geometry.colors[7] + scratch.geometry.colors[8];
-      assert.ok(tip < root, `${classification}: the tooth tip must fall away from its root`);
-    }
-  }
-});
-
-test('multi-lane rings interlock instead of stacking, and the stagger has no clock in it', () => {
-  const scratch = createMasslineReleaseArcScratch();
-  const plan = resolveMasslineReleaseArcPlan(scratch.plan, arcInput({ classification: 'razor' }));
-  assert.equal(plan.laneCount, 3, 'precondition: razor draws three lanes');
-  const geometry = writeMasslineReleaseArcGeometry(scratch.geometry, plan);
-  const perLane = geometry.segmentCount / plan.laneCount;
-
-  const laneAngles = [];
-  for (let lane = 0; lane < plan.laneCount; lane += 1) {
-    const vertex = lane * perLane * 4;
-    laneAngles.push(Math.atan2(
-      geometry.positions[vertex * 3 + 2] - plan.centerZ,
-      geometry.positions[vertex * 3] - plan.centerX,
-    ));
-  }
-  assert.equal(new Set(laneAngles.map((angle) => angle.toFixed(6))).size, plan.laneCount,
-    'three lanes must not be three copies of one circle');
-
-  // Frozen means frozen: a reduced-flash ring at two very different times is the same ring.
-  const frozen = resolveMasslineReleaseArcPlan(scratch.plan,
-    arcInput({ classification: 'razor', reducedFlash: true, timeS: 1 }));
-  writeMasslineReleaseArcGeometry(scratch.geometry, frozen);
-  const first = scratch.geometry.positions.slice(0, scratch.geometry.vertexCount * 3);
-  resolveMasslineReleaseArcPlan(scratch.plan,
-    arcInput({ classification: 'razor', reducedFlash: true, timeS: 987 }));
-  writeMasslineReleaseArcGeometry(scratch.geometry, scratch.plan);
-  assert.deepEqual(scratch.geometry.positions.slice(0, scratch.geometry.vertexCount * 3), first);
 });

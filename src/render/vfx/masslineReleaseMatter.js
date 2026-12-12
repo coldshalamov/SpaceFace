@@ -28,7 +28,10 @@ export class MasslineReleaseMatter {
   }
   receiver(plan,body,now,fade=1){
     if(this.disposed)return false;
-    if(!plan?.visible){this.clear();return false;}
+    if(!plan?.visible || plan.stage==='held'){
+      if(this.receiverActive||this.mesh.visible)this.clear();
+      return false;
+    }
     const s=this.slot,p=this.composer;
     if(!this.receiverActive||this.receiverId!==plan.targetId||this.receiverBody!==body){
       s.born=now;s.seed=seedFor(plan.targetId);s.y=this._height(body,plan.y);
@@ -38,7 +41,7 @@ export class MasslineReleaseMatter {
     if(plan.stage!==this.receiverStage){this.receiverStage=plan.stage;this.receiverReleasedAt=now;}
     s.x=plan.centerX;s.z=plan.centerZ;s.recipe.color.setRGB(plan.colorR,plan.colorG,plan.colorB);
     const age=Math.max(0,now-s.born),reduced=plan.reducedMotion||plan.reducedFlash;
-    const motion=reduced?0:age,r=plan.radius,w=clamp(r*.15,1.4,2.7);
+    const r=plan.radius,w=clamp(r*.15,1.4,2.7);
     const quality=plan.quality==='razor'?3:plan.quality==='clean'?2:plan.quality==='good'?1:0;
     const loaded=plan.windowOpen||plan.stage==='released';
     const alpha=fade*(plan.reducedFlash?.58:1)*(.62+plan.proximity*.24);
@@ -46,9 +49,9 @@ export class MasslineReleaseMatter {
     // No circular arcs around latched/held bodies (owner 2026-11-23): while merely held,
     // keep the receiver clean; when an aiming window or release rating is active, paint a
     // pair of short straight tangent flanking ticks along the body's heading rather than a ring.
-    if(plan.stage==='held'){this.clear();return false;}
     this.batch.begin(now,reduced,plan.reducedFlash);p.slot=s;
-    const len=clamp(r*.65+quality*1.4,4,14),lift=w*.55;
+    // Keep all four ratings legible even on a receiver larger than the screen cap.
+    const len=clamp(r*.65,4,10)+quality*1.4,lift=w*.55;
     const cutoff=plan.stage==='released'?clamp((now-this.receiverReleasedAt-.06)/.27)-.1:-.1;
     const feed=clamp(age/.16);
     const c=Math.cos(basis),sn=Math.sin(basis);

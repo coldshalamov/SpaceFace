@@ -7570,10 +7570,9 @@ export const vfx = {
     this._masslineReleaseArc = {
       mesh: matter.mesh,
       matter,
-      scratch: { plan: createMasslineReleaseArcPlan() },
+      plan: createMasslineReleaseArcPlan(),
       input: {
         active: false,
-        held: false,
         releaseTarget: null,
         liveTarget: null,
         predictor: null,
@@ -7581,7 +7580,6 @@ export const vfx = {
         releaseScore: 0,
         radiusPadding: 4,
         y: 1.5,
-        timeS: 0,
         reducedMotion: false,
         reducedFlash: false,
       },
@@ -7634,9 +7632,6 @@ export const vfx = {
     if (!arc) return false;
     if (arc.fade > 0.001 || arc.ratingAge < arc.ratingLife) return true;
     const tether = this.state.player && this.state.player.tether;
-    // Row 492: while the Line is held (latched, carried) the annulus is always drawn — the
-    // release arc does not wait for the aiming window to open.
-    if (tether && tether.active && tether.targetId != null) return true;
     const throwState = this.state.massline2 && this.state.massline2.throw;
     return !!(tether && tether.active
       && throwState && throwState.armed
@@ -7656,15 +7651,8 @@ export const vfx = {
       && throwState && throwState.armed
       && throwState.releaseTarget
       && throwState.solution && throwState.solution.valid === true);
-    // Row 492: a held line draws its quiet annulus too — latched, carried, aiming window or not.
-    // The planner falls back to the held profile only when no predictor and no rating exist, so
-    // the armed window and the post-release read stay the louder, more specific states.
-    const heldActive = !postActive && !preActive
-      && !!(tether && tether.active && tether.targetId != null);
     const input = arc.input;
-    input.active = postActive || preActive || heldActive;
-    input.held = heldActive;
-    input.timeS = this._t;
+    input.active = postActive || preActive;
     input.reducedMotion = motionReducedFromSettings(state && state.settings);
     input.reducedFlash = masslineReleaseFlashReduced(state && state.settings);
     input.classification = postActive ? arc.ratingClassification : null;
@@ -7683,17 +7671,12 @@ export const vfx = {
         : (throwState.releaseTarget && !throwState.releaseTarget.stable
           ? throwState.releaseTarget.targetId : null);
       input.liveTarget = liveId != null ? this._ent(liveId) : null;
-    } else if (heldActive) {
-      // The held annulus rides the latched body itself; a missing body fails the plan's center
-      // resolution and the arc fades, so nothing latched never draws.
-      input.releaseTarget = null;
-      input.liveTarget = this._ent(tether.targetId);
     } else {
       input.releaseTarget = null;
       input.liveTarget = null;
     }
 
-    const plan = resolveMasslineReleaseArcPlan(arc.scratch.plan, input);
+    const plan = resolveMasslineReleaseArcPlan(arc.plan, input);
     arc.fade = plan.visible
       ? Math.min(1, arc.fade + dt * 10)
       : Math.max(0, arc.fade - dt * 8);

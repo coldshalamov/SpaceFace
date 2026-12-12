@@ -11,6 +11,29 @@ function plan(b,extra={}){return resolveMasslineReleaseArcPlan(createMasslineRel
   active:true,releaseTarget:{kind:'entity',targetId:b.id},liveTarget:b,radiusPadding:4,
   predictor:{valid:true,onSolution:true,errorRad:0,tolRad:.1,timeToSolution:.1},...extra});}
 
+test('a held Line never walks the target mesh and each release grade has a distinct span',()=>{
+  const o=new MasslineReleaseMatter(new THREE.Scene()),b=body();
+  try{
+    let reads=0;
+    b.view={get root(){reads++;return null;}};
+    b.radius=60;
+    const held=resolveMasslineReleaseArcPlan(createMasslineReleaseArcPlan(),{active:true,held:true,liveTarget:b});
+    for(let i=0;i<10;i++)assert.equal(o.receiver(held,b,i),false);
+    assert.equal(reads,0);
+    let prior=0;
+    for(const classification of ['messy','good','clean','razor']){
+      const cue=plan(b,{classification,reducedMotion:true,reducedFlash:true});
+      o.receiver(cue,b,11);
+      assert.equal(o.mesh.count,2);
+      const path=o.batch.attributes[1];
+      const span=Math.abs(path.getZ(0)-path.getY(0));
+      assert.ok(span>prior,classification+' has longer flanks');
+      prior=span;
+    }
+    assert.equal(reads,1);
+  }finally{o.dispose();}
+});
+
 test('receiver uses twin straight flanking ticks on active aim and stays hidden while held (no rings around things, owner 2026-11-23)',()=>{
   const scene=new THREE.Scene(),b=body(),o=new MasslineReleaseMatter(scene);
   try{

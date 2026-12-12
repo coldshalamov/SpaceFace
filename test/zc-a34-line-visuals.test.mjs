@@ -19,10 +19,8 @@ import { applyLineClassCableProfile } from '../src/render/lineVisualProfile.js';
 import { MASSLINE_CABLE_MIN_SCREEN_WIDTH_PX, MASSLINE_LINE_COLOR, masslineCableScreenWidthPx, resolveForceNeonScale, resolveMasslineCableProfile, resolveMasslineCableRadiance, resolveTetherCableView, tetherEndpointIsStale } from '../src/render/masslinePresentation.js';
 import { worldSizeForPixels } from '../src/render/weapons/pixelFloor.js';
 import {
-  createMasslineReleaseArcGeometry,
   createMasslineReleaseArcPlan,
   resolveMasslineReleaseArcPlan,
-  writeMasslineReleaseArcGeometry,
 } from '../src/render/masslineReleaseArc.js';
 import {
   MASSLINE_LATCH_RIM_COLOR,
@@ -141,41 +139,12 @@ test('row 492: strain raises the cable emissive (core filament and sheath halo)'
   assert.ok(reduced.energy > 1);   // reduced, not dark
 });
 
-test('row 492: the release arc draws whenever the Line is held, and only then', () => {
+test('the cable alone shows a hold until a predictor or release grade arrives', () => {
   const target = { id: 7, alive: true, pos: { x: 10, z: -4 }, radius: 6 };
-
-  // HELD: latched, carried, no aiming window, no rating — the quiet annulus in the Line colour.
   const held = createMasslineReleaseArcPlan();
-  resolveMasslineReleaseArcPlan(held, { active: true, held: true, liveTarget: target, radiusPadding: 4 });
-  assert.equal(held.visible, true);
-  assert.equal(held.reason, 'ready');
-  assert.equal(held.stage, 'held');
-  assert.equal(held.shape, 'held-band');
-  assert.equal(held.centerX, 10);
-  assert.equal(held.centerZ, -4);
-  assert.equal(held.radius, 10);                       // target radius 6 + padding 4
-  // Quiet under the approaching ladder's floor (approaching brightness starts at 0.3).
-  assert.ok(held.brightness < 0.3);
-  assert.equal(held.colorR, MASSLINE_LINE_COLOR.r);
-  assert.equal(held.colorG, MASSLINE_LINE_COLOR.g);
-  assert.equal(held.colorB, MASSLINE_LINE_COLOR.b);
-
-  // The pure geometry writer emits real quads for a held plan (the vfx receiver rides the plan).
-  const geo = createMasslineReleaseArcGeometry();
-  writeMasslineReleaseArcGeometry(geo, held);
-  assert.equal(geo.segmentCount, 14);
-  assert.ok(geo.indexCount > 0);
-
-  // No clutter when nothing is latched: inactive input, or a held line whose target cannot be
-  // resolved, both stay invisible (the latter fades out through vfx's arc.fade drain).
-  const inactive = createMasslineReleaseArcPlan();
-  resolveMasslineReleaseArcPlan(inactive, { active: false, held: true });
-  assert.equal(inactive.visible, false);
-  assert.equal(inactive.reason, 'inactive');
-  const unresolved = createMasslineReleaseArcPlan();
-  resolveMasslineReleaseArcPlan(unresolved, { active: true, held: true, liveTarget: null });
-  assert.equal(unresolved.visible, false);
-  assert.equal(unresolved.reason, 'no-world-target');
+  resolveMasslineReleaseArcPlan(held, { active: true, held: true, liveTarget: target });
+  assert.equal(held.visible, false);
+  assert.equal(held.reason, 'held');
 
   // The legacy states keep their gating: no held flag and no predictor still fails closed.
   const legacy = createMasslineReleaseArcPlan();
@@ -192,7 +161,7 @@ test('row 492: the release arc draws whenever the Line is held, and only then', 
   });
   assert.equal(aiming.visible, true);
   assert.equal(aiming.stage, 'approaching');
-  assert.notEqual(aiming.shape, 'held-band');
+  assert.equal(aiming.targetId, target.id);
 
   // A post-release classification outranks held as well.
   const released = createMasslineReleaseArcPlan();
