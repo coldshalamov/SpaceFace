@@ -41,3 +41,17 @@ export const pick = (rng, arr) => arr[Math.floor(rng() * arr.length)];
 export const chance = (rng, p) => rng() < p;
 
 export { wrapAngle };
+
+/** Coast decay horizon: total coast travel is at most tau × the pair velocity. */
+export const EXTRAPOLATION_DECAY_TAU_S = 0.35;
+/**
+ * Coast parameter for a moment `extraS` past the newest pack whose pair spans `spanS`: the alpha
+ * that places a body at tau·(1 − e^(−extra/tau)) of its pair velocity past the newest pose. Equal to
+ * the linear alpha for small `extraS`, it flattens instead of running into a wall.
+ */
+export function coastAlpha(extraS, spanS) {
+  if (!(spanS > 0)) return 1;
+  const e = extraS > 0 ? extraS : 0;
+  const tau = EXTRAPOLATION_DECAY_TAU_S;
+  return 1 + (tau * (1 - Math.exp(-e / tau))) / spanS;
+}

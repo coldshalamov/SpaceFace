@@ -1,12 +1,10 @@
 // Mercy Service clocks and budgets.
 //
 // The rescue loop is not a second simulation. It advances only on the authoritative
-// 60 Hz fixed step (LOOP_FIXED_DT). Rescue props integrate here because the mission
+// 60 Hz fixed step (SIM_DT). Rescue props integrate here because the mission
 // adapter is withheld; the player hull never takes a reaction impulse.
 
-import { LOOP_FIXED_DT } from '../../core/simulationRunner.js';
-
-export const MERCY_DT = LOOP_FIXED_DT;
+export { SIM_DT as MERCY_DT } from '../../core/clock.js';
 export const MERCY_SCHEMA = 1;
 
 export const MAX_ACTIVE = 2;

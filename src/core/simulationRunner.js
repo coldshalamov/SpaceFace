@@ -1,12 +1,12 @@
 // Main-thread simulation owner. Keeps the authoritative fixed-step policy separate from presentation
 // scheduling so a later transport change does not need to rediscover tick, backlog, or ordering rules.
-import { FixedStepClock } from './clock.js';
+import { FixedStepClock, SIM_DT as LOOP_FIXED_DT } from './clock.js';
 import { createInputCommandSnapshotQueue } from './inputCommandSnapshot.js';
 import { registerLaneRpcHandler, createLaneImpulseObserver } from './simLaneCommands.js';
 import { shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { createLocalCombatPublication } from '../runtime/localCombatPublication.js';
 
-export const LOOP_FIXED_DT = 1 / 60;
+export { LOOP_FIXED_DT };
 export const MAX_CATCHUP_STEPS = 4;
 // Legacy hitch classification remains available to diagnostics; pacing keeps the full
 // catch-up ceiling and lets the shared clock bound the debt.

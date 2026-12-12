@@ -1971,24 +1971,8 @@ export function createCameraDirector() {
   };
 }
 
-let flybyHandoffDirector = null;
-
-/** The chase camera adopts the live director so a flyby handoff has somewhere to land. */
-export function adoptFlybyHandoffDirector(director) {
-  flybyHandoffDirector = director || null;
-  return flybyHandoffDirector;
-}
-
-/** One listener for flybyFocus:end and flybyFocus:cancel. */
-export function handoffFlybyFocusToFollow() {
-  if (flybyHandoffDirector && typeof flybyHandoffDirector.handoffToFollow === 'function') {
-    flybyHandoffDirector.handoffToFollow();
-  }
-}
-
-/** Subscribe both flyby events to that same handoff. */
+// Follow the camera’s own run. A worker can only communicate through the bus.
 export function bindFlybyFocusHandoff(director, bus) {
-  adoptFlybyHandoffDirector(director);
   if (!bus || typeof bus.on !== 'function') return () => {};
   const hear = () => {
     if (director && typeof director.handoffToFollow === 'function') director.handoffToFollow();

@@ -87,20 +87,8 @@ export function resolveHullBlowFeel(fraction, dirX, dirZ, a11yId = 'full') {
   });
 }
 
-// Collision contact-size curve. Physics impacts and combat consequence receipts share one
-// curve; this maps deltaV onto a monotone magnitude ramp so a scrape reads small and a slam
-// reads large — a contact-size number for sparks, flash, light and the physics event, NOT
-// camera trauma. The camera never answers a contact (R10); the curve only sizes body-side
-// presentation.
-export const COLLISION_DELTA_V_FLOOR = 8;     // WU/s — bar B9's own floor; below this is touching
-export const COLLISION_DELTA_V_REF = 150;     // WU/s — reference slam; curve reaches its ceiling here
-// Contact-size ceiling. Named for what it drives now: sparks, flash, light and the physics
-// event's payload.trauma magnitude — no camera ever reads it.
-const CONTACT_MAGNITUDE_MAX = 0.35;
-const IMPACT_KNOCK_DV = 40;                   // WU/s — scrape → knock
-const IMPACT_SLAM_DV = 100;                   // WU/s — knock → slam
+export { COLLISION_DELTA_V_FLOOR, COLLISION_DELTA_V_REF, resolveCollisionFeel, traumaFromContact } from '../core/contactMagnitude.js';
 
-// Optional caller-owned output lets the event bridge reuse its pending record.
 /** Photo mode is a still: no punch, vignette, or speed-line overlay on the store shot. */
 export function photoModeFeelPresentation(state) {
   const active = !!(state && state.render && state.render.photoMode && state.render.photoMode.active);
@@ -110,88 +98,6 @@ export function photoModeFeelPresentation(state) {
     hideVignette: active,
     hideSpeedLines: active,
   };
-}
-
-/**
- * Contact-size curve for a physics contact (PQ-139.00, reduced). Returns the magnitude that
- * sizes sparks, flash, light and the physics event's `payload.trauma` — the name `trauma` is
- * historical: no camera reads it, it is a contact-size number (0..CONTACT_MAGNITUDE_MAX).
- * `id` names the contact band (scrape / knock / slam) for audio and tests; `deltaV` is the
- * presented speed the curve answered to. Pure: no DOM, no state, no wall-clock, no RNG.
- */
-export function resolveCollisionFeel(impact, context = {}, out = null) {
-  if (!impact) return null;
-  if (context.motionReduce) return null;
-  if (context.photoMode || photoModeFeelPresentation(context.state).silencePunch) return null;
-  if (context.mode !== 'flight') return null;
-  if (context.playerContact === true) return null;
-  // C2: the curve reads the pre-solve closing speed (context.feelDeltaV) when the receipt carries
-  // it — the solver's per-tick clamp must not flatten a 400 WU/s ram into a 40 WU/s nudge.
-  const deltaV = Number.isFinite(context.feelDeltaV) && context.feelDeltaV > 0
-    ? context.feelDeltaV
-    : context.deltaV;
-  if (!Number.isFinite(deltaV) || deltaV < COLLISION_DELTA_V_FLOOR) return null;
-
-  // Normalise against the reference slam. sqrt so a scrape is a tick and a slam is a beat.
-  const u = Math.min(1, Math.max(0, deltaV / COLLISION_DELTA_V_REF));
-  const t = Math.sqrt(u);
-  const trauma = CONTACT_MAGNITUDE_MAX * t;
-
-  let id = 'impact.slam';
-  if (deltaV < IMPACT_KNOCK_DV) id = 'impact.scrape';
-  else if (deltaV < IMPACT_SLAM_DV) id = 'impact.knock';
-
-  if (!out) return Object.freeze({ id, deltaV, trauma });
-  out.id = id;
-  out.deltaV = deltaV;
-  out.trauma = trauma;
-  return out;
-}
-
-// Contact-rate scratches: resolveCollisionFeel only reads its inputs and traumaFromContact
-// returns a scalar, so the literal temporaries below never escape — reusing them removes
-// three allocations per emitted contact.
-const _traumaImpactScratch = { dp: 0 };
-const _traumaCtxScratch = {
-  mode: 'flight',
-  deltaV: 0,
-  feelDeltaV: 0,
-  momentum: 0,
-  playerDistance: 0,
-  motionReduce: false,
-  photoMode: false,
-  playerContact: false,
-  state: null,
-};
-const _traumaOutScratch = {};
-
-/** One trauma number for a contact. Physics, the camera helper, and the flash all call this. */
-export function traumaFromContact(dp, context = {}) {
-  const momentum = Number.isFinite(dp) ? Math.max(0, dp) : 0;
-  const pre = Number.isFinite(context.feelDeltaV)
-    ? context.feelDeltaV
-    : context.preSolveClosingSpeed;
-  const playerDeltaV = Number.isFinite(context.playerDeltaV) ? Math.max(0, context.playerDeltaV) : 0;
-  const deltaV = Number.isFinite(pre) && pre > 0
-    ? pre
-    : Number.isFinite(context.deltaV) && context.deltaV > 0
-      ? context.deltaV
-      : playerDeltaV > 0
-        ? playerDeltaV
-        : momentum / 20;
-  _traumaImpactScratch.dp = momentum;
-  const ctx = _traumaCtxScratch;
-  ctx.mode = context.mode || 'flight';
-  ctx.deltaV = deltaV;
-  ctx.feelDeltaV = Number.isFinite(pre) && pre > 0 ? pre : deltaV;
-  ctx.momentum = momentum;
-  ctx.playerDistance = Number.isFinite(context.playerDistance) ? context.playerDistance : 0;
-  ctx.motionReduce = context.motionReduce === true;
-  ctx.photoMode = context.photoMode === true;
-  ctx.playerContact = context.playerContact === true;
-  ctx.state = context.state;
-  const feel = resolveCollisionFeel(_traumaImpactScratch, ctx, _traumaOutScratch);
-  return feel && Number.isFinite(feel.trauma) ? feel.trauma : 0;
 }
 
 const STYLE_ID = 'sf-feel-style';

@@ -1,3 +1,5 @@
+import { coastAlpha } from '../core/math.js';
+export { coastAlpha, EXTRAPOLATION_DECAY_TAU_S } from '../core/math.js';
 // Presentation snapshot fence. Render reads the latest complete packed frame,
 // never live entity objects. Required before a simulation Worker.
 
@@ -19,8 +21,6 @@ export const SNAPSHOT_FENCE_BUFFERS = 48;
  * layers drift apart during a stall.
  */
 export const PRESENTATION_EXTRAPOLATION_S = 0.1;
-/** Coast decay horizon: total coast travel is at most tau × the pair velocity. */
-export const EXTRAPOLATION_DECAY_TAU_S = 0.35;
 /**
  * A forward gap larger than this re-seats (the correction blend heals each body over a few frames).
  * Smaller gaps are closed by the rate servo, which is capped close to 1x: the world never
@@ -170,19 +170,6 @@ const PRESENTATION_FAST_RESEED_S = 0.2;
  * to the hop count the 150 ms window can reach (9 hops at 60 Hz, 12 gives headroom).
  */
 const EXTRAPOLATION_MAX_HOPS = 24;
-/**
- * Coast parameter for a moment `extraS` past the newest pack whose pair spans `spanS`: the alpha
- * that places a body at tau·(1 − e^(−extra/tau)) of its pair velocity past the newest pose. Equal to
- * the linear alpha for small `extraS`, it flattens instead of running into a wall.
- */
-export function coastAlpha(extraS, spanS) {
-  if (!(spanS > 0)) return 1;
-  const e = extraS > 0 ? extraS : 0;
-  const tau = EXTRAPOLATION_DECAY_TAU_S;
-  return 1 + (tau * (1 - Math.exp(-e / tau))) / spanS;
-}
-
-
 /** Bytes written into the packed columns for one entity. All column kinds are 4-byte. */
 export const PACKED_BYTES_PER_ENTITY = Object.values(SNAPSHOT_COLUMNS)
   .reduce((total, spec) => total + spec.stride, 0) * 4;

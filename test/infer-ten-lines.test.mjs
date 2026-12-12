@@ -473,12 +473,14 @@ test('PIC-23 cancel and end both hand the camera back to FOLLOW within 30 ticks'
   state.input = state.input || {};
   state.input.boost = true;
   state.input.fire = false;
-  const heard = [];
-  const focusBus = {
-    on() { return () => {}; },
-    emit(name, payload) { heard.push({ name, payload }); },
-  };
-  flybyFocus.init({ state, bus: focusBus, helpers: {}, registry: { get() { return null; } } });
+  // A disconnected camera must not react to another run's handoff.
+  director.output.mode = CameraDirectorMode.GATE_APPROACH;
+  bus.emit('flybyFocus:end', { reason: 'expired', seed: SEED });
+  assert.equal(director.output.mode, CameraDirectorMode.GATE_APPROACH);
+  const release = bindFlybyFocusHandoff(director, bus);
+  events.length = 0;
+  const heard = events;
+  flybyFocus.init({ state, bus, helpers: {}, registry: { get() { return null; } } });
   const focus = state.player.flybyFocus;
   focus.active = true;
   focus.targetId = 4242;
@@ -501,6 +503,7 @@ test('PIC-23 cancel and end both hand the camera back to FOLLOW within 30 ticks'
   assert.equal(heard.filter((entry) => entry.name === 'flybyFocus:end').length, 2);
   assert.equal(heard.filter((entry) => entry.name === 'flybyFocus:cancel').length, 1);
   assert.equal(director.output.mode, CameraDirectorMode.FOLLOW);
+  release();
 
   const view = { followX: 0, followZ: 0, followZoom: 72, fov: 50, aspect: 16 / 9, tiltDeg: 60 };
   for (let tick = 0; tick < 30; tick++) {

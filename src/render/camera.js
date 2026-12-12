@@ -14,7 +14,7 @@ import { getLoadSession } from '../core/loadSession.js';
 import { globalToFrame } from '../core/coordinates.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { interpolateGlobalToFrame, readFrameOrigin } from './frameCoordinates.js';
-import { adoptFlybyHandoffDirector, CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CameraDirectorMode, createCameraDirector } from './cameraDirector.js';
+import { bindFlybyFocusHandoff, CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CameraDirectorMode, createCameraDirector } from './cameraDirector.js';
 import { createCameraGlide, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
 import { createFoundryOpeningCamera, FOUNDRY_OPENING_VIEW } from './foundryOpeningCamera.js';
 import {
@@ -557,7 +557,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // U13 sticky composed-threat bag — keeps dense furball bias from thrashing every frame.
   const _compositionSticky = { id: null, remainS: 0, wasActive: false };
   const cameraDirector = createCameraDirector();
-  adoptFlybyHandoffDirector(cameraDirector);
+  bindFlybyFocusHandoff(cameraDirector, eventBus);
   let _holdT = 0;
   let _deathCam = false;
   let _directorFrame = cameraDirector.output;

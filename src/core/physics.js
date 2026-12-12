@@ -62,7 +62,7 @@ import {
 import { opticGenerationOf, opticMaterialOf, isOpticEnergyBolt, isOpticOrdnance } from '../combat/opticField.js';
 import { retireContinuingProjectile } from '../combat/attackHit.js';
 import { projectileTravelLimit } from '../combat/projectileFlight.js';
-import { traumaFromContact } from '../render/feel.js';
+import { traumaFromContact } from './contactMagnitude.js';
 import { PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock, queryAsteroidField } from '../world/asteroidField.js';
 import { promoteFarActor, queryFarActors } from '../world/farActorTable.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';

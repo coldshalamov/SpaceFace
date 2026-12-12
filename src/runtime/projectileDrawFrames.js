@@ -1,7 +1,7 @@
 import { COMBAT_DRAW_ROW as ROW } from './combatDrawPacket.js';
 import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 import { weaponDrawKey, weaponDrawRecipe } from '../render/weapons/recipes.js';
-import { coastAlpha } from '../render/snapshotFence.js';
+import { coastAlpha } from '../core/math.js';
 
 export const PROJECTILE_DRAW_SCOPE = 1;
 const finite = (value) => Number.isFinite(value) ? value : 0;
