@@ -265,7 +265,7 @@ const PICTURE_NOT_CARRIED = Object.freeze(['ready', 'owner', 'phase']);
 function createOpening() {
   return {
     loadingAdmission: null, loadingMeshesReady: null, pendingPostOpeningSector: null,
-    preSubmitDrain: null, admissionWatch: null,
+    preSubmitDrain: null, admissionWatch: null, currentActor: null,
   };
 }
 

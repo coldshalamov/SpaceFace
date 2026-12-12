@@ -5,6 +5,7 @@
 // grow the blocking set. Timeouts and "wait for whatever is pending" are not a substitute.
 
 import { playerFlightPackageBlocker } from './flightReadySet.js';
+import { beginBootWork } from '../core/bootWork.js';
 import { currentResidencyContextGeneration } from './residencyManager.js';
 
 export function normalizeAdmissionIdentity(value) {
@@ -101,11 +102,13 @@ export function openingSliceWithinBudget(durationMs, limits = {}) {
 // The ordinary decoder and residency queues still own the resource limits.
 export async function prepareOpeningActors(actors, {
   width, scene, meshes, requiresExactLife, resolve, active, request, retryable,
-  yieldToBrowser, admit, publish,
+  yieldToBrowser, admit, publish, renderer, opening,
 }) {
   const window = Math.max(1, width | 0);
   const device = currentResidencyContextGeneration();
   const pending = [];
+  const progress = renderer && actors.length ? beginBootWork(renderer, 'actors', actors.length) : null;
+  let ticket;
   let cancelled = false;
   const ownsDevice = () => !cancelled && active() && currentResidencyContextGeneration() === device;
   function assertActive() {
@@ -147,11 +150,19 @@ export async function prepareOpeningActors(actors, {
     }
     for (let index = 0; index < actors.length; index++) {
       assertActive();
+      // Name the actor blocking ordered publication, even while later decodes finish.
+      const actor = actors[index];
+      const head = { id: actor.id, type: actor.type, leg: 'model' };
+      if (opening) opening.currentActor = ticket = head;
       fill(index + window);
       const slot = await pending[index % window];
       if ('error' in slot) throw slot.error;
       assertActive();
-      if (!slot.row || !slot.row.current()) continue;
+      if (!slot.row || !slot.row.current()) {
+        // The life retired. Its slot has been resolved without publishing a replacement.
+        progress?.update(index + 1);
+        continue;
+      }
       const { id, entity, exact, root, result, isActive } = slot.row;
       if (!isActive() || !['authored', 'authored-prepared', 'authored-with-cleanup-error']
         .includes(root?.userData?.authoredAssetState)) {
@@ -172,17 +183,26 @@ export async function prepareOpeningActors(actors, {
         }
       };
       checkFit();
-      await admit(root, { openingRequired: true, strict: true, urgent: true, isActive });
+      head.leg = 'pipeline';
+      await admit(root, { openingRequired: true, strict: true, urgent: true, isActive,
+        onPreparationLeg(leg) { head.leg = leg; } });
       assertActive();
       checkFit();
+      head.leg = 'publish';
       if (!isActive() || (exact && root.userData.authoredAssetState === 'authored-prepared'
         && publish(root) !== true)) {
         throw new Error(`opening actor ${id} lost its authored boundary before publication`);
       }
+      progress?.update(index + 1);
     }
   } catch (error) {
     cancelled = true;
+    if (ticket && error instanceof Error && Object.getOwnPropertyDescriptor(error, 'message')?.writable) {
+      error.message += ` [opening ${ticket.type} ${ticket.id}, ${ticket.leg}]`;
+    }
     throw error;
+  } finally {
+    if (opening && opening.currentActor === ticket) opening.currentActor = null;
   }
 }
 

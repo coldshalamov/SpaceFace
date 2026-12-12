@@ -245,6 +245,7 @@ const WORK_KIND_WORDS = Object.freeze({
   programs: 'Lights warmed',
   'first-draws': 'Lining up the first view',
   meshes: 'Raising the arena',
+  actors: 'Preparing ships',
 });
 // POLISH-2: a finished pass is a verdict, never "11 of 11" under a bar still short of 100%. The
 // bar fills this stage's share and then waits for the next stage, so a completed fraction beside
@@ -256,6 +257,7 @@ const WORK_KIND_DONE_WORDS = Object.freeze({
   programs: 'The lights are warm',
   'first-draws': 'The first view is lined up',
   meshes: 'The arena is up',
+  actors: 'Ships ready',
 });
 /** FIRST-PICTURE-1: warm-up milestones in player words. The cook ledger
  *  names its steps after the work it just finished (mesh staging, the
@@ -884,8 +886,12 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       canCount: stallCanCount,
       progress: stallProgressMark,
       onStall: () => {
-        const waiting = state?.render && getLoadSession(state.render).veil.work.pending();
-        const problem = waiting ? 'The ship stopped preparing resources (' + waiting.completed + ' of ' + waiting.total + ').'
+        const launch = state?.render && getLoadSession(state.render);
+        const actor = launch?.opening?.currentActor;
+        if (actor) console.warn('[boot] Flight preparation stalled', actor.type, actor.id, actor.leg);
+        const waiting = launch?.veil.work.pending();
+        const problem = actor ? 'A ship could not finish loading.'
+          : waiting ? 'The ship stopped preparing resources (' + waiting.completed + ' of ' + waiting.total + ').'
           : 'Loading made no progress.';
         raiseLoadFailure('LOADING_STALLED', activeStage?.id || 'startup',
           problem + ' Retry the launch or go back to the menu.');

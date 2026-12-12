@@ -1,4 +1,5 @@
 import { getLoadSession } from '../src/core/loadSession.js';
+import { observeBootWork, createBootWorkMeter } from '../src/core/bootWork.js';
 import { createOpeningLoadingAdmission } from '../src/render/pipelineReadiness.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,8 +31,19 @@ function flight() {
   return { actors, live, options, events };
 }
 
-test('opening overlaps independent requests but touches and publishes in roster order', async () => {
+test('opening overlaps independent requests but touches and publishes in roster order', async t => {
   const { actors, options, events } = flight();
+  const meter = createBootWorkMeter();
+  options.opening = {};
+  options.renderer = {};
+  t.after(observeBootWork(receipt => { if (receipt.owner === options.renderer) meter.accept(receipt); }));
+  const admit = options.admit;
+  options.admit = (root, opts) => {
+    opts.onPreparationLeg('residency');
+    assert.equal(options.opening.currentActor.leg, 'residency');
+    assert.equal(meter.pending().completed, root.id - 1);
+    return admit(root, opts);
+  };
   let release;
   const first = new Promise(resolve => { release = resolve; });
   options.request = async root => {
@@ -41,8 +53,12 @@ test('opening overlaps independent requests but touches and publishes in roster 
   const ready = prepareOpeningActors(actors, options);
   await Promise.resolve();
   assert.deepEqual(events, ['start1', 'start2']);
+  assert.deepEqual(options.opening.currentActor, { id: 1, type: 'ship', leg: 'model' });
   release();
   await ready;
+  assert.equal(options.opening.currentActor, null);
+  assert.equal(meter.pending(), null);
+  assert.equal(meter.sequence, 3);
   assert.deepEqual(events, ['start1', 'start2', 'start3', 'touch1', 'show1', 'touch2', 'show2', 'touch3', 'show3']);
 });
 
@@ -65,7 +81,9 @@ test('an unavailable actor cancels lookahead even when the next request also rej
     owns = opts.isResidencyOwnerActive;
     throw new Error('later request');
   };
-  await assert.rejects(prepareOpeningActors(actors, options), /actor 1 .*missing, bad hull/);
+  options.opening = {};
+  await assert.rejects(prepareOpeningActors(actors, options), /actor 1 .*missing, bad hull.*opening ship 1, model/);
+  assert.equal(options.opening.currentActor, null);
   assert.equal(owns(), false);
   assert.deepEqual(events, []);
 });

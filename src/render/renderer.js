@@ -14242,6 +14242,7 @@ export const render = {
             let playerPlasmaWarm = null;
             try {
               await prepareOpeningActors(firstFlightActors, {
+                renderer, opening: getLoadSession(this).opening,
                 width: mobileFirstPicture ? 1 : Math.min(authoredUpgradeConcurrencyLimit({ opening: true }),
                   resolveDecodeTaskBudgetLimit(globalThis.navigator?.hardwareConcurrency)),
                 scene, meshes: this._meshes, requiresExactLife,
