@@ -7,6 +7,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isThrowableRock } from '../src/systems/masslineThrow.js';
+import { modelTruthRow } from '../src/data/modelTruth.js';
+import { placeDrawScaleFromRow } from '../src/data/modelTruthMounts.js';
+import { declaredPlaceTargetRadius } from '../src/render/authoredAdmissionPolicy.js';
+import { resolvePlaceDrawScale } from '../src/render/partsLibrary.js';
 import {
   FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_START, foundryHallFieldSpot, planFoundryHall,
 } from '../src/data/foundryHall.js';
@@ -94,6 +98,16 @@ test('round one: the live admission path seats all six beside the fuse and banks
   const rocks = state.entityList.filter(entity => entity.data?.openingPocket);
   assert.equal(rocks.length, 6, 'every round-one rock is admitted; none is silently dropped');
   assert.ok(rocks.every(rock => isThrowableRock(rock)));
+  for (const rock of rocks) {
+    const row = modelTruthRow(rock.data.placeId);
+    const authoredEnvelope = Math.max(...row.bounds.size);
+    const scale = resolvePlaceDrawScale(rock.data, {
+      entity: rock, targetRadius: declaredPlaceTargetRadius(rock),
+      authoredEnvelope, censusScale: placeDrawScaleFromRow(row, rock),
+    });
+    assert.ok(Math.abs(scale * authoredEnvelope - 2 * rock.radius) < 1e-5,
+      `${rock.data.placeId} fills the throwable's diameter`);
+  }
   assert.deepEqual(rocks.map(rock => rock.pos), hall.openingRocks.map(({ x, z }) => ({ x, z })));
 });
 

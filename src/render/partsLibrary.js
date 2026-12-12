@@ -5315,6 +5315,11 @@ export function resolvePlaceDrawScale(data, { targetRadius, authoredEnvelope, ce
   const radius = Number(targetRadius);
   const envelope = Math.max(1e-6, Number(authoredEnvelope) || 1e-6);
   const targetScale = Number.isFinite(radius) && radius > 0 ? (radius * 2) / envelope : null;
+  // Loose arena rocks use the same fit for a new model and a prepared stock clone.
+  // The census records a reference radius of 12 even for a six-unit-wide slag pebble.
+  // Scaling that reference left a mostly invisible collision volume around the rock.
+  if (data?.swarmArenaDebris === true && data.authoredGeologySkin === true
+      && targetScale != null && Number(authoredEnvelope) > 0) return targetScale;
   const rawScale = Number(data && data.placeScale);
   const authoredScale = Number.isFinite(rawScale) && rawScale > 0 ? rawScale : null;
   const worldSiteScale = authoredScale != null
