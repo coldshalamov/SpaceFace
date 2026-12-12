@@ -39,6 +39,7 @@ import { counterweightRuntime, heistMissionRuntime } from '../missions/heistMiss
 import { driveTender, tenderSpotRowRetained, TENDER_SPOT_SOURCE } from '../missions/tenderHaul.js';
 import { TENDER_HAUL_TUNING, TENDER_HAUL_TYPE, buildTenderOffer } from '../data/missions.js';
 import { buildEndgameBoardOffers, buildMissionBoardContract, getDeepReachOperation, getPickSideStake } from '../story/campaign47a/index.js';
+import { actAdvancingTypes, currentAct, offerAdvancesAct } from '../story/campaign47a/storySpine.js';
 import { hasAshCacheStoryClearance } from '../story/campaign47a/ashCacheAccess.js';
 import { deepReachBriefing } from '../story/campaign47a/deepReachBriefing.js';
 import { activeOwnedShip, firstBoardActive, FIRST_BOARD_TICKETS, nextStarterStep, starterEpisodeOfferIdsReady } from '../data/starterJobs.js';
@@ -52,6 +53,11 @@ import { dedupWarn } from '../core/warnDedup.js';
 import { sayHeistCue } from '../missions/heistMissionRuntime.js';
 import { offerMixWeight } from '../data/missions.js';
 import { setPieceCauseOf } from './missionShared.js';
+
+/** fh2-u-journey-acts: procedural types that rehearse the current act's verbs carry this
+ *  multiplier inside the one weighted pick (`_pickType`). Arrangement, not a lock: a
+ *  0-weight authored-only type stays 0, and every other type keeps its plain weight. */
+export const JOURNEY_ACT_WEIGHT_MULT = 2;
 
 export const missionBoardOps = {
   // =========================================================================================
@@ -1473,6 +1479,7 @@ export const missionBoardOps = {
       this._injectStarterEpisodeOffer(info, offers, S);
       this._injectFirstBoardOffers(info, offers, S, true);
     }
+    this._rankOffersTowardCurrentAct(offers, info);
     this._markFeaturedOffer(offers, info, epoch);
     return offers.map((offer) => referenceTrapRefusal(offer, this.state));
   },
@@ -1747,8 +1754,52 @@ export const missionBoardOps = {
     return pick;
   },
 
+  /** Rows that own the board head by construction (pinned starter/episode/first-board
+   *  work, the branch intro, a station's anchored defining job). Act steering never
+   *  demotes them; it only orders the ordinary rows behind them. */
+  _isActPinnedHeadOffer(offer, info, anchorPinned = false) {
+    if (!offer) return false;
+    if (offer.source === 'starterJob' || offer.source === 'starterEpisode'
+      || offer.source === 'firstBoard' || offer.source === ONBOARDING_CHOICE_SOURCE) return true;
+    if (offer.storyTag === STORY_BRANCH_INTRO_TAG) return true;
+    // Only the one anchored defining job (_generateOffers moves it to the head);
+    // a second rolled offer of the same type is ordinary work and steers normally.
+    return !!(info && info.boardAnchorType && offer.type === info.boardAnchorType && !anchorPinned);
+  },
+
+  /**
+   * fh2-u-journey-acts — rank the freshly generated board toward the current act:
+   * pinned head rows keep their places, then act-advancing offers, then the rest.
+   * Stable within each group and nothing is dropped: every generated offer stays
+   * posted, so "no second selector" holds — this only reorders `_generateOffers`'s
+   * own output before the board is stored.
+   */
+  _rankOffersTowardCurrentAct(offers, info) {
+    const act = currentAct(this.state);
+    if (!act || !Array.isArray(offers) || offers.length < 2) return offers;
+    const pinned = [];
+    const advancing = [];
+    const neutral = [];
+    let anchorPinned = false;
+    for (const offer of offers) {
+      if (this._isActPinnedHeadOffer(offer, info, anchorPinned)) {
+        pinned.push(offer);
+        if (info && info.boardAnchorType && offer.type === info.boardAnchorType) anchorPinned = true;
+      }
+      else if (offerAdvancesAct(offer, act)) advancing.push(offer);
+      else neutral.push(offer);
+    }
+    if (advancing.length && neutral.length) {
+      offers.splice(0, offers.length, ...pinned, ...advancing, ...neutral);
+    }
+    return offers;
+  },
+
   /** Weighted pick of a mission type by OFFER_MIX (signature types rep-boosted, history overlaid). */
   _pickType(weights, rng, repBoost, stationType, historyTier = 'starter') {
+    // fh2-u-journey-acts: the current act's verbs (storySpine.currentAct, derived from the
+    // saved beatIndex) weight their procedural types ahead in this same pick.
+    const actTypes = new Set(actAdvancingTypes(currentAct(this.state)));
     let total = 0;
     const w = new Array(TYPE_ORDER.length);
     for (let i = 0; i < TYPE_ORDER.length; i++) {
@@ -1757,6 +1808,7 @@ export const missionBoardOps = {
       if (weight >= 3) weight *= repBoost;
       // Career overlay last: 0-weight (authored-only) types stay structurally zero at every tier.
       if (weight > 0) weight *= offerHistoryMultiplier(historyTier, TYPE_ORDER[i]);
+      if (weight > 0 && actTypes.has(TYPE_ORDER[i])) weight *= JOURNEY_ACT_WEIGHT_MULT;
       w[i] = weight; total += weight;
     }
     if (total <= 0) return TYPE_ORDER[0];

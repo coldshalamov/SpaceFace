@@ -21,6 +21,8 @@ import { FACTION_BY_ID as FAC } from '../../../data/factions.js';
 import { MISSION_TYPES } from '../../../data/missions.js';
 import { SECTORS, SECTOR_NAME_BY_ID } from '../../../data/sectors.js';
 import { replayStandingLines } from '../../../story/endings/worldAfter.js';
+import { journeyActTrackerLabel } from '../../../data/journeyActs.js';
+import { currentAct } from '../../../story/campaign47a/storySpine.js';
 import { standingOrderProgressLines } from '../../../systems/captainStandingOrders.js';
 import { contractTermById } from '../../../data/contractClauses.js';
 import { escapeHtml } from '../../comms.js';
@@ -155,11 +157,23 @@ export function missionOffersFollowUp(mission) {
   return !!(def && def.chainable);
 }
 
+/** The visible board-header line ("Posted here" caps). The dispatch sublabel below it is
+ *  retired by the station layout, so the current act names itself here, once. */
+export function boardPostedHereLabel(state) {
+  const act = currentAct(state);
+  return act ? `Posted here · ${journeyActTrackerLabel(act)}` : 'Posted here';
+}
+
 export function missionBoardDispatchLabel(state, stationId, offerCount = 0) {
+  // fh2-u-journey-acts: the board header names the current act once, ahead of the
+  // dispatch instrument. Derived live from the saved beat (storySpine.currentAct);
+  // no act exists once the book closes, so sandbox/closed boards keep the plain label.
+  const act = currentAct(state);
+  const prefix = act ? `${journeyActTrackerLabel(act)} / ` : '';
   const ob = state && state.onboarding;
   const choiceIds = ob && Array.isArray(ob.choiceOfferIds) ? ob.choiceOfferIds : [];
   if (ob && ob.active && !ob.finished && ob.choiceStationId === stationId && choiceIds.length === 3) {
-    return 'FIRST FLIGHT / PICK ONE · HAUL / BOUNTY / SURVEY';
+    return `${prefix}FIRST FLIGHT / PICK ONE · HAUL / BOUNTY / SURVEY`;
   }
   const board = state && state.missions && state.missions.boards
     && state.missions.boards[stationId];
@@ -168,13 +182,13 @@ export function missionBoardDispatchLabel(state, stationId, offerCount = 0) {
   // The pilot's own starter job leads the first-hour board: it is work, not a delivery.
   if (ob && ob.active && !ob.finished && choiceIds.length === 0
     && slots.some((offer) => isPilotStarterLeadOffer(state, offer))) {
-    return 'FIRST FLIGHT / RECOMMENDED JOB';
+    return `${prefix}FIRST FLIGHT / RECOMMENDED JOB`;
   }
   if (ob && ob.active && !ob.finished && hasFirstTrade) {
-    return 'FIRST FLIGHT / RECOMMENDED DELIVERY';
+    return `${prefix}FIRST FLIGHT / RECOMMENDED DELIVERY`;
   }
   const station = STATION_DEF.get(stationId);
-  if (!station || !station.dispatchConflictKey) return 'LIVE DISPATCH / SELECT A MISSION';
+  if (!station || !station.dispatchConflictKey) return `${prefix}LIVE DISPATCH / SELECT A MISSION`;
   const conflict = state && state.conflicts && state.conflicts[station.dispatchConflictKey] || {};
   const phase = ['cold', 'tense', 'war'].includes(conflict.state) ? conflict.state.toUpperCase() : 'COLD';
   const tension = Math.max(0, Math.min(100, Math.round(Number(conflict.tension) || 0)));
@@ -182,7 +196,7 @@ export function missionBoardDispatchLabel(state, stationId, offerCount = 0) {
   // faction `short` labels (Drift/Meridian) used in prose elsewhere in Station OS.
   const sides = station.dispatchConflictKey.split(':')
     .map((id) => id.replace(/^faction_/, '').replace(/_/g, ' ').toUpperCase());
-  return `${station.dispatchLabel || 'LIVE DISPATCH'} / ${Math.max(0, offerCount | 0)} LIVE / ${sides.join('–')} FRONT ${phase} · ${tension}/100`;
+  return `${prefix}${station.dispatchLabel || 'LIVE DISPATCH'} / ${Math.max(0, offerCount | 0)} LIVE / ${sides.join('–')} FRONT ${phase} · ${tension}/100`;
 }
 
 
@@ -899,6 +913,7 @@ export function createContractsScreen(ctx) {
   el.innerHTML = contractsFrameHtml();
   const cinderglassContact = mountCinderglassJobContracts(ctx, el);
   const dispatchEl = el.querySelector('.sx-ct-dispatch__label');
+  const postedHereEl = el.querySelector('.sx-ct__hang > .k-caps');
   const standingEl = document.createElement('p');
   standingEl.className = 'k-sentence';
   standingEl.setAttribute('data-replay-standing-orders', '');
@@ -1065,6 +1080,7 @@ export function createContractsScreen(ctx) {
       // badge marks), so the dossier beside it is the job to take and Accept is the one obvious press.
       selectedId = boardOpeningOfferId(list, state) || String(mid(list[0]));
     }
+    if (postedHereEl) postedHereEl.textContent = boardPostedHereLabel(state);
     const dispatch = missionBoardDispatchLabel(state, stationId, list.length);
     const standing = [replayStandingLines(state).join(' '), standingOrderProgressLines(state, stationId).join(' ')].filter(Boolean).join(' ');
     if (dispatchEl.textContent !== dispatch) dispatchEl.textContent = dispatch;

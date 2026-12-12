@@ -9,6 +9,7 @@
 import { BRANCH_IDS } from './campaignData.js';
 import { normalizeFurnaceSettlement } from './campaignReceipts.js';
 import { pushChoiceLog } from './campaignSchema.js';
+import { journeyActForBeat, journeyActStoryClosed } from '../../data/journeyActs.js';
 
 // Each beat lists every solution pair a contract on it can carry. The live Book 1/2 legs
 // (embodiedMissions bookContracts) name their own pairs; the retired knock/pull pairs stay
@@ -270,6 +271,57 @@ function instructionFor(beat, branch, openMethod, attempt) {
 export function readSpine(state) {
   const flags = state && state.story && state.story.campaign47a && state.story.campaign47a.flags;
   return normalizeSpine(flags && flags.spine);
+}
+
+/**
+ * fh2-u-journey-acts: the act the saved spine is currently in, derived from
+ * `state.story.beatIndex` via the one journey-acts table (src/data/journeyActs.js).
+ * No new saved field: beatIndex already names the act. Null once the book is
+ * closed (endgame/sandbox) or past the spine, matching every other act surface.
+ */
+export function currentAct(state) {
+  const story = state && state.story;
+  if (!story || typeof story !== 'object' || journeyActStoryClosed(story)) return null;
+  return journeyActForBeat(story.beatIndex);
+}
+
+/**
+ * Procedural mission types whose ordinary work rehearses the verbs of the
+ * beats inside each act (STORY_BEATS headlineVerb / physicalType and the
+ * branch-chain types of Act III). Arrangement only: a type listed here is
+ * weighted and ranked ahead on the board, never made exclusive — every
+ * other offer stays posted.
+ */
+export const ACT_ADVANCING_TYPES = Object.freeze({
+  I: Object.freeze(['mining_quota', 'cargo_delivery']),
+  II: Object.freeze(['bounty_hunt', 'tow_recovery']),
+  III: Object.freeze(['bulk_trade', 'patrol_clear', 'smuggling_run']),
+  IV: Object.freeze(['tow_recovery', 'demolition']),
+});
+
+/** The act-advancing procedural types for an act row, or an empty frozen list. */
+export function actAdvancingTypes(act) {
+  return (act && ACT_ADVANCING_TYPES[act.num]) || EMPTY_TYPES;
+}
+const EMPTY_TYPES = Object.freeze([]);
+
+/**
+ * True when `offer` advances `act`: either an authored journey row tagged
+ * for a beat inside the act (the same storyTag/campaign47aBeat criteria the
+ * board recommendation uses, minus the id requirement), or a procedural
+ * offer of one of the act's types. Pure; reads no clock and no rng.
+ */
+export function offerAdvancesAct(offer, act) {
+  if (!offer || !act || !Array.isArray(act.beats)) return false;
+  const tag = offer.storyTag;
+  if (typeof tag === 'string' && !offer.storyDisposition
+    && tag !== 'campaign47a:b4:doubled'
+    && (tag.startsWith('campaign47a:') || tag === 'story.branch_intro')
+    && offer.campaign47aBeat != null
+    && act.beats.includes(Math.floor(Number(offer.campaign47aBeat)))) {
+    return true;
+  }
+  return actAdvancingTypes(act).includes(offer.type);
 }
 
 const CLIMAX = Object.freeze({

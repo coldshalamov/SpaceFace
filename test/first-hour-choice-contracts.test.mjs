@@ -245,7 +245,7 @@ test('first-hour mission rail labels the recommendation and all three choices', 
   );
   assert.equal(
     missionBoardDispatchLabel(h.state, FIRST_TRADE_CONTRACT_DEST_STATION_ID, 3),
-    'FIRST FLIGHT / PICK ONE · HAUL / BOUNTY / SURVEY',
+    'ACT I · FIRST SHIFT / FIRST FLIGHT / PICK ONE · HAUL / BOUNTY / SURVEY',
   );
 });
 

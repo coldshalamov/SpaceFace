@@ -404,6 +404,9 @@ import {
   syncObservedBeat,
   recoveryCommsForBeat,
 } from '../story/campaign47a/index.js';
+// fh2-u-journey-acts: the act steering lives with the spine; the board generator
+// (missionBoardOps, spread below) weights and ranks offers toward it.
+export { ACT_ADVANCING_TYPES, currentAct, offerAdvancesAct } from '../story/campaign47a/storySpine.js';
 // Row 413 (AL-MACH-2): method groups split out verbatim into sibling ops modules and spread back
 // onto the missions object — `this` still binds to the system, so behavior is byte-identical.
 import { localizeText } from '../localization/sourceText.js';
