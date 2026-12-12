@@ -225,17 +225,17 @@ export const DEATH_CAM_PUSH_ZOOM = 0.22;
 const HERO_KICK_WU = 0.18;
 const HERO_KICK_DURATION_MS = 120;
 
-// PQ-159.03 photo mode. Free camera + exposure live on the chase controller; filters stay off
-// unless the player turns them on. Capture lives on the pause surface.
+// PQ-159.03 photo mode. Free camera + exposure live on the chase controller; a photo starts
+// with the first Look (chrome) applied. Capture lives on the pause surface.
 export const PHOTO_EXPOSURE_DEFAULT = 1;
 export const PHOTO_EXPOSURE_MIN = 0.35;
 export const PHOTO_EXPOSURE_MAX = 2.2;
-export const PHOTO_FILTERS_DEFAULT = false;
 // FB-085 photo filters: the looks' authored parameters live in ONE place — PHOTO_FILTER_LOOKS in
 // src/render/post/spaceRenderGraph.js, whose first entry is the default — and only the selection
-// half (default id, cycle order) lives here beside the photo-mode state it feeds.
+// half (default id, cycle order) lives here beside the photo-mode state it feeds. The cycle ends
+// in 'off' (no grade), so a player can take the Look back off entirely.
 export const PHOTO_FILTER_LOOK_DEFAULT = 'chrome';
-export const PHOTO_FILTER_LOOK_ORDER = Object.freeze(['chrome', 'warm', 'mono']);
+export const PHOTO_FILTER_LOOK_ORDER = Object.freeze(['chrome', 'warm', 'mono', 'off']);
 
 /** The next authored look id in cycle order (photo overlay's Look control). */
 export function cyclePhotoFilterLook(current) {
@@ -262,9 +262,10 @@ export function syncPhotoFilterStage(state) {
   const graph = state && state.render && state.render.renderGraph;
   if (!graph || typeof graph.setPhotoFilters !== 'function') return;
   const photo = state.render.photoMode;
+  const enabled = !!(photo && photo.active && photo.filters === true && photo.filterLook !== 'off');
   graph.setPhotoFilters({
-    enabled: !!(photo && photo.active && photo.filters === true),
-    look: photo && typeof photo.filterLook === 'string' ? photo.filterLook : null,
+    enabled,
+    look: enabled && typeof photo.filterLook === 'string' ? photo.filterLook : null,
   });
 }
 
@@ -274,12 +275,15 @@ export function createPhotoModeState(state, overrides = {}) {
   const exposure = Number.isFinite(overrides.exposure)
     ? Math.max(PHOTO_EXPOSURE_MIN, Math.min(PHOTO_EXPOSURE_MAX, overrides.exposure))
     : PHOTO_EXPOSURE_DEFAULT;
+  const filterLook = typeof overrides.filterLook === 'string' ? overrides.filterLook : PHOTO_FILTER_LOOK_DEFAULT;
   return {
     active: true,
     hideHud: true,
     freeCamera: overrides.freeCamera !== false,
-    filters: overrides.filters === true,
-    filterLook: typeof overrides.filterLook === 'string' ? overrides.filterLook : PHOTO_FILTER_LOOK_DEFAULT,
+    // A photo starts with the first Look applied; 'off' (or an explicit filters:false) is the
+    // only way in with no grade.
+    filters: overrides.filters === false || filterLook === 'off' ? false : true,
+    filterLook,
     exposure,
     focusX: focus && Number.isFinite(focus.x) ? focus.x : finiteOr(overrides.focusX, 0),
     focusZ: focus && Number.isFinite(focus.z) ? focus.z : finiteOr(overrides.focusZ, 0),
@@ -298,7 +302,7 @@ export function applyPhotoPresentation(state, photo) {
   next.active = true;
   next.hideHud = true;
   next.freeCamera = next.freeCamera !== false;
-  next.filters = next.filters === true;
+  next.filters = next.filters === true && next.filterLook !== 'off';
   if (!Number.isFinite(next.exposure)) next.exposure = PHOTO_EXPOSURE_DEFAULT;
   state.render.photoMode = next;
   const video = state.settings && (state.settings.video || (state.settings.video = {}));
@@ -324,7 +328,8 @@ export function applyPhotoPresentation(state, photo) {
   return next;
 }
 
-/** Store-page composition: HUD-off, filters off, frame opened so the still sells. */
+/** Store-page composition: HUD-off, frame opened so the still sells. The player's chosen Look
+ *  is theirs, not the store composition's: it never forces the grade off. */
 export function composePhotoStoreFrame(state, photo) {
   const record = photo || (state && state.render && state.render.photoMode) || null;
   if (!record) return null;
@@ -334,7 +339,6 @@ export function composePhotoStoreFrame(state, photo) {
       CAMERA_ZOOM_MIN,
       Math.min(CAMERA_ZOOM_MAX, base * PHOTO_STORE_ZOOM_FACTOR),
     );
-    record.filters = false;
     record._storeComposed = true;
   }
   record.hideHud = true;
@@ -356,7 +360,7 @@ export function restorePhotoPresentation(state) {
     laneWriteSetting(state, 'settings.video.grain', prev.grain !== undefined ? prev.grain : null);
   }
   if (state && state.render) {
-    state.render.photoMode = { active: false, hideHud: false, freeCamera: false, filters: PHOTO_FILTERS_DEFAULT };
+    state.render.photoMode = { active: false, hideHud: false, freeCamera: false, filters: false };
   }
   return state && state.render && state.render.photoMode;
 }

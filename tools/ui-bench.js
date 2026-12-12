@@ -1774,6 +1774,11 @@ async function goto(rawId) {
       if (shot.receipts) root.querySelector('[aria-controls="sf-mlog-completed-list"]')?.click();
       // An ORRERY screen arrives with choreography (rings draw, springs settle); shoot it at rest.
       if (typeof screen.settled === 'function') await screen.settled();
+      // A photo shot enters photo mode the way a player does: the real P keydown through the
+      // pause screen's own capture-phase window listener (fh2-converge-photo-mode-way-in).
+      if (shot.photo) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', code: 'KeyP', bubbles: true, cancelable: true }));
+      }
       // Fixture: ?cmdk=1 opens the station command palette the way a player does — the real
       // Ctrl+K keystroke through stationCommands' window listener.
       if (params.get('cmdk') === '1') {

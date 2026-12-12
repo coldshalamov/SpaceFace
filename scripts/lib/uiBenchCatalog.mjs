@@ -15,7 +15,7 @@ export const BACKDROPS = Object.freeze({
  *  'empty' the clean state. `seed` overrides the run seed a shot writes into state.meta.seed.
  *  `bestBuild` mounts the fit shot over a pilot whose best Swarm build is on the profile
  *  (seedBestBuildShot in tools/ui-bench.js), so the Best Swarm block is in the photograph.
- *  @type {readonly {id: string, screen: string, backdrop: keyof typeof BACKDROPS, tab?: string, overlay?: string, focus?: string, row?: string, features?: string, ruleset?: string, chart?: string, route?: string, drill?: string, base?: string, manifestStake?: number, mobile?: string, defeat?: string, lawFine?: string, seed?: number, heldRanks?: boolean, bestBuild?: string}[]} */
+ *  @type {readonly {id: string, screen: string, backdrop: keyof typeof BACKDROPS, tab?: string, overlay?: string, focus?: string, row?: string, features?: string, ruleset?: string, chart?: string, route?: string, drill?: string, base?: string, manifestStake?: number, mobile?: string, defeat?: string, lawFine?: string, seed?: number, heldRanks?: boolean, bestBuild?: string, photo?: boolean}[]} */
 export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'title', screen: 'mainMenu', backdrop: 'title' },
   // TITLE-01: the title with a life on file (the Adventure door reads Continue; New Game stands on it).
@@ -26,6 +26,10 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // fh2-feel-swarm-curve-31: a Swarm run mid-flight holding ranked picks, so the held-ranks
   // strip under the brief stats is in the photograph (tools/ui-bench.js seedCrucibleShot).
   { id: 'pause', screen: 'pause', backdrop: 'title', heldRanks: true },
+  // fh2-converge-photo-mode-way-in: pause over the held world with Photo entered the way a
+  // player does it (the real P keydown through pause's own window listener, tools/ui-bench.js),
+  // so the clean frame — HUD hidden, photo bar up — is in the photograph.
+  { id: 'pause-photo', screen: 'pause', backdrop: 'world', photo: true },
   { id: 'physicsVenues', screen: 'physicsVenues', backdrop: 'space' },
   { id: 'raceBoard', screen: 'raceBoard', backdrop: 'space' },
   { id: 'settings', screen: 'settings', backdrop: 'title' },

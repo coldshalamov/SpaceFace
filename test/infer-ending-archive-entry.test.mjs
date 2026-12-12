@@ -247,7 +247,7 @@ test('pause offers Ending Archive only when the ending is filed, and picking it 
   const withEnding = mountPause(filedEndingRecord());
   const entry = byLabel(withEnding, ENDING_ARCHIVE_LABEL);
   assert.ok(entry, 'Ending Archive is reachable when a written finale exists');
-  assert.equal(byLabel(withEnding, 'Photo'), undefined, 'Photo stays off the sheet beside Ending Archive');
+  assert.ok(byLabel(withEnding, 'Photo'), 'Photo is on the sheet beside Ending Archive (fh2-converge-photo-mode-way-in)');
   assert.deepEqual(
     withEnding.emitted.filter((e) => e.event === 'ui:endingArchiveOpen'),
     [],
@@ -264,7 +264,7 @@ test('pause hides Ending Archive until an ending exists', () => {
   const withoutEnding = mountPause(null);
   assert.equal(byLabel(withoutEnding, ENDING_ARCHIVE_LABEL), undefined,
     'no Ending Archive entry before the story files an ending');
-  assert.equal(byLabel(withoutEnding, 'Photo'), undefined, 'Photo stays off the sheet');
+  assert.ok(byLabel(withoutEnding, 'Photo'), 'Photo is on the sheet (fh2-converge-photo-mode-way-in)');
   assert.ok(byLabel(withoutEnding, 'Records Wall'), 'the rest of the menu stays');
 });
 

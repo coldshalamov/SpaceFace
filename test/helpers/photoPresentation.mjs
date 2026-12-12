@@ -4,7 +4,6 @@
 // no longer owns a surface for it.
 import {
   PHOTO_EXPOSURE_DEFAULT,
-  PHOTO_FILTERS_DEFAULT,
   applyPhotoPresentation,
   createPhotoModeState,
   restorePhotoPresentation,
@@ -15,7 +14,10 @@ export function enterPhotoForTest(state, overrides = {}) {
     active: true,
     hideHud: true,
     freeCamera: overrides.freeCamera !== false,
-    filters: overrides.filters === true ? true : PHOTO_FILTERS_DEFAULT,
+    // Undefined keeps createPhotoModeState's own default (first Look applied); an explicit
+    // boolean from a test always wins.
+    filters: typeof overrides.filters === 'boolean' ? overrides.filters : undefined,
+    filterLook: typeof overrides.filterLook === 'string' ? overrides.filterLook : undefined,
     exposure: Number.isFinite(overrides.exposure) ? overrides.exposure : PHOTO_EXPOSURE_DEFAULT,
     kind: overrides.kind || 'store',
   };

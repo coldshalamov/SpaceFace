@@ -73,10 +73,10 @@ test('pause HUD dims only for the exposed pause and lists every verb in one reac
     const buttons = root.querySelectorAll('button');
     const labels = buttons.map((button) => button.textContent);
     assert.deepEqual(labels.slice(0, 4), ['Resume', 'Settings', 'Save', 'Load'], 'the sheet order leads with the interruption choices');
-    for (const required of ['Mission Log', 'My Ship', 'Help / Controls', 'Codex', 'Main Menu', 'Quit Game']) {
+    for (const required of ['Mission Log', 'My Ship', 'Help / Controls', 'Codex', 'Main Menu', 'Quit Game', 'Photo']) {
       assert.ok(labels.some((label) => label.startsWith(required)), `${required} is reachable without opening anything`);
     }
-    for (const gone of ['Operations', 'Photo', 'Replay', 'Clips']) {
+    for (const gone of ['Operations', 'Replay', 'Clips']) {
       assert.ok(!labels.some((label) => label.startsWith(gone)), `${gone} is not on the sheet`);
     }
     assert.equal(new Set(labels).size, labels.length, 'no two pause verbs share a label');

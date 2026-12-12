@@ -543,14 +543,14 @@ const RESERVED_VERB_BY_BINDING = Object.freeze({
   dismissVoice: 'Dismiss voice',
   voiceDismiss: 'Dismiss voice',
   steeringView: 'Camera view',
-  photo: 'Pause menu',
+  photo: 'Photo (in Pause)',
 });
 
 // Router literals that never went through BINDINGS: pause/help/screens, save slots, the target
 // keys, and the camera-zoom passthrough (Equal/Minus are consumed in the switch's default case).
 const RESERVED_LITERAL_CODES = Object.freeze({
   Escape: 'Pause menu',
-  KeyP: 'Pause menu',
+  KeyP: 'Photo (in Pause)',
   F1: 'Help',
   KeyH: 'Help',
   Tab: 'Target enemy (Shift-Tab: object)',

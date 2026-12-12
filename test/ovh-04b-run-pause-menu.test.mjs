@@ -5,8 +5,10 @@ import { startBenchServer } from '../scripts/lib/benchServer.mjs';
 import { loadPlaywright } from '../scripts/lib/load-playwright.mjs';
 
 // The Pilot Tree joins the run's entries (2026-11-20): this run so far, read-only.
-const RUN = ['Resume', 'Settings', 'Pilot Tree', 'Help / Controls', 'Records Wall', 'End run'];
-const BANNED = /^(Save|Load|Mission Log|My Ship|Operations|Physics|Sandbox|Codex|Achievements|Photo|Replay|Clips|Main Menu|Quit)/i;
+// Photo joins too (fh2-converge-photo-mode-way-in): framing a held moment works in a run
+// exactly as it does in Adventure — it advances neither the sim nor its RNG.
+const RUN = ['Resume', 'Settings', 'Pilot Tree', 'Help / Controls', 'Records Wall', 'Photo', 'End run'];
+const BANNED = /^(Save|Load|Mission Log|My Ship|Operations|Physics|Sandbox|Codex|Achievements|Replay|Clips|Main Menu|Quit)/i;
 
 async function pauseView(page, base, run) {
   await page.goto(`${base}tools/ui-bench.html?screen=pause&chrome=0`, { waitUntil: 'domcontentloaded' });
@@ -37,15 +39,16 @@ test('Swarm pause lists exactly the run entries; Adventure pause keeps Save, Loa
     assert.ok(!swarm.labels.some((l) => BANNED.test(l)));
     assert.ok(!swarm.keys.includes('F5') && !swarm.keys.includes('F9'), 'no quick save/load hints in a run');
     assert.equal(swarm.keys[0], 'Esc');
-    assert.ok(!swarm.keys.includes('P'), 'photo stays off the run sheet');
+    assert.ok(swarm.keys.includes('P'), 'the run sheet names the P photo key');
 
     const adv = await pauseView(page, server.baseUrl, null);
     for (const want of ['Resume', 'Settings', 'Save', 'Load', 'Mission Log', 'My Ship', 'Help / Controls', 'Codex', 'Records Wall']) {
       assert.ok(adv.labels.some((l) => l.startsWith(want)), `Adventure still offers ${want}`);
     }
-    for (const gone of ['Operations', 'Photo', 'Replay', 'Clips']) {
+    for (const gone of ['Operations', 'Replay', 'Clips']) {
       assert.ok(!adv.labels.some((l) => l.startsWith(gone)), `Adventure does not offer ${gone}`);
     }
+    assert.ok(adv.labels.some((l) => l.startsWith('Photo')), 'Adventure offers Photo');
     assert.ok(adv.keys.includes('F5') && adv.keys.includes('F9'));
   } finally {
     await browser.close();

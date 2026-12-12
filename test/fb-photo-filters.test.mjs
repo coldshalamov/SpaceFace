@@ -2,10 +2,12 @@
 // looks (src/render/post/spaceRenderGraph.js PHOTO_FILTER_LOOKS, staged by camera.js's per-frame
 // syncPhotoFilterStage, selected by the photo-mode surface).
 //
-// Pins: filters OFF — the default — adds zero passes and zero targets (the graph is bit-identical
-// to before the stage existed); each authored look changes the composite deterministically for a
-// fixed frame (the GLSL's lift/gamma/gain/saturation math re-applied to a fixed pixel set); the
-// selection half (cycle order, overlay picks, FOV) and the camera→graph handoff cannot disagree.
+// Pins: a photo starts with the first Look (chrome) applied; the Look cycle runs chrome, warm,
+// mono, off, back to chrome; filters OFF adds zero passes and zero targets (the graph is
+// bit-identical to before the stage existed); each authored look changes the composite
+// deterministically for a fixed frame (the GLSL's lift/gamma/gain/saturation math re-applied to
+// a fixed pixel set); the selection half (cycle order, overlay picks, FOV) and the
+// camera→graph handoff cannot disagree.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -71,7 +73,8 @@ function compositeHash(look) {
 
 test('the graph ships three authored looks and camera.js names the first one the default', () => {
   assert.equal(PHOTO_FILTER_LOOKS.length, 3);
-  assert.deepEqual(PHOTO_FILTER_LOOKS.map((l) => l.id), PHOTO_FILTER_LOOK_ORDER);
+  // The cycle order is the three authored looks plus 'off' (no grade) at the end.
+  assert.deepEqual(PHOTO_FILTER_LOOK_ORDER, [...PHOTO_FILTER_LOOKS.map((l) => l.id), 'off']);
   assert.equal(PHOTO_FILTER_LOOK_DEFAULT, PHOTO_FILTER_LOOKS[0].id);
   // The looks are authored, not three names for one grade: every parameter set differs.
   const sigs = new Set(PHOTO_FILTER_LOOKS.map((l) => JSON.stringify([l.lift, l.gamma, l.gain, l.saturation])));
@@ -86,16 +89,23 @@ test('an unknown look id resolves to the first authored look, and the cycle orde
   assert.equal(resolvePhotoFilterLook('warm').id, 'warm');
   assert.equal(resolvePhotoFilterLook('no-such-look').id, PHOTO_FILTER_LOOKS[0].id);
   assert.equal(resolvePhotoFilterLook(null).id, PHOTO_FILTER_LOOKS[0].id);
-  // chrome → warm → mono → chrome: the overlay cycles the authored order and comes home.
+  // chrome → warm → mono → off → chrome: the overlay cycles the authored order plus off, and
+  // comes home.
   assert.deepEqual(
-    [PHOTO_FILTER_LOOK_DEFAULT, 'warm', 'mono', PHOTO_FILTER_LOOK_DEFAULT],
-    [PHOTO_FILTER_LOOK_DEFAULT, cyclePhotoFilterLook(PHOTO_FILTER_LOOK_DEFAULT), cyclePhotoFilterLook('warm'), cyclePhotoFilterLook('mono')],
+    [PHOTO_FILTER_LOOK_DEFAULT, 'warm', 'mono', 'off', PHOTO_FILTER_LOOK_DEFAULT],
+    [
+      PHOTO_FILTER_LOOK_DEFAULT,
+      cyclePhotoFilterLook(PHOTO_FILTER_LOOK_DEFAULT),
+      cyclePhotoFilterLook('warm'),
+      cyclePhotoFilterLook('mono'),
+      cyclePhotoFilterLook('off'),
+    ],
   );
   // An unknown id cycles home to the first authored look (same as the default's next step).
   assert.equal(cyclePhotoFilterLook('mystery'), PHOTO_FILTER_LOOKS[0].id);
 });
 
-test('filters off — the default — adds zero passes, zero targets and names no look', () => {
+test('a graph with filters never asked for adds zero passes, zero targets and names no look', () => {
   const graph = buildGraph();
   assert.equal(graph._photoFiltersActive(), false);
   assert.equal(graph.gradeTarget, undefined, 'no grade intermediate exists');
@@ -160,27 +170,35 @@ test('the camera hands the photo-mode filter truth to the graph every frame it i
     return state;
   };
 
-  // Filters off (default): the sync is an idempotent off — the stage never comes up.
+  // A photo starts with the first Look applied: the default sync publishes chrome enabled.
   syncPhotoFilterStage(photoMode());
-  assert.deepEqual(calls.at(-1), { enabled: false, look: PHOTO_FILTER_LOOK_DEFAULT });
+  assert.deepEqual(calls.at(-1), { enabled: true, look: PHOTO_FILTER_LOOK_DEFAULT });
 
   // On with a picked look: the pair travels verbatim.
   syncPhotoFilterStage(photoMode({ filters: true, filterLook: 'warm' }));
   assert.deepEqual(calls.at(-1), { enabled: true, look: 'warm' });
 
+  // The cycle's 'off' (and an explicit filters:false) publish a clean off with no look.
+  syncPhotoFilterStage(photoMode({ filterLook: 'off' }));
+  assert.deepEqual(calls.at(-1), { enabled: false, look: null });
+  syncPhotoFilterStage(photoMode({ filters: false }));
+  assert.deepEqual(calls.at(-1), { enabled: false, look: null });
+
   // No graph, an older graph, or a probe harness: reads only, never throws.
   syncPhotoFilterStage({ render: {} });
   syncPhotoFilterStage(null);
   syncPhotoFilterStage({ render: { renderGraph: {} } });
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 4);
 });
 
 test('RC-39 the camera sync drives the real graph grade without an extra pass', () => {
   const graph = buildGraph();
-  // Filters off (default): the sync publishes an idempotent off — the stage never comes up.
+  // A photo starts with the first Look applied: chrome is live through the camera seam, still
+  // with zero extra passes.
   syncPhotoFilterStage({ render: { renderGraph: graph, photoMode: createPhotoModeState({}) } });
   assert.equal(graph.diagnostics().passFamilies.photoGrade, 0);
-  assert.equal(graph.diagnostics().photoFilterLook, null);
+  assert.equal(graph.diagnostics().photoFilterLook, 'chrome');
+  assert.equal(graph.compositeMaterial.defines.SF_PHOTO_GRADE, 1);
   // Filters on with an authored look: composite define and look through the camera seam.
   syncPhotoFilterStage({ render: { renderGraph: graph, photoMode: createPhotoModeState({}, { filters: true, filterLook: 'warm' }) } });
   assert.equal(graph.diagnostics().passFamilies.photoGrade, 0);
