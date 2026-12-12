@@ -1,11 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { Group } from 'three';
+import { SpaceBackground } from '../src/render/spaceBackground.js';
+import { textureReadinessFault } from '../src/render/residencyManager.js';
 
-test('the illustrated planet sprite variant has a live hidden warm subject before the veil', () => {
-  const source = readFileSync(new URL('../src/render/spaceBackground.js', import.meta.url), 'utf8');
-  assert.match(source, /_planetSpriteWarm = new THREE\.Sprite\(this\._getPlanetSpriteMaterial/);
-  assert.match(source, /_planetSpriteWarm\.name = 'L5_planet_GPU_warm'/);
-  assert.match(source, /_planetSpriteWarm\.visible = false/);
-  assert.match(source, /group\.add\(this\._planetSpriteWarm\)/);
+test('the hidden planet program has uploadable pixels before Adventure touches the scene', () => {
+  const sky = Object.create(SpaceBackground.prototype);
+  sky.group = new Group();
+  sky._installPlanetWarmSprite();
+  const sprite = sky.group.getObjectByName('L5_planet_GPU_warm');
+  assert.equal(sprite.visible, false);
+  const map = sprite.material.map;
+  assert.equal(textureReadinessFault(map), null, 'self-contained pixels can be touched immediately');
+  assert.deepEqual([map.image.width, map.image.height], [1, 1]);
+  assert.equal(map.image.data.length, 4);
+  assert.ok(map.version > 0);
+  assert.equal(map, sky._planetSpriteWarmTexture);
+  assert.ok(sprite.material.userData.sfPlanetStyle);
 });
