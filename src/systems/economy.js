@@ -4154,22 +4154,46 @@ export const economy = {
     if (!sid) return null;
     const cold = econ.coldChain[sid] || null;
     const now = Number(state.simTime) || 0;
+    const lanes = this.convoyShareLanes(sid);
+    // The board prints one berth, so each book is partitioned to that berth in a single
+    // pass (no all-stations grouping); settled and pod rows keep only their printed tail.
+    const shares = [];
+    for (const row of econ.convoyShares.open) {
+      if (row && row.stationId === sid) shares.push({ ...row });
+    }
+    const slips = [];
+    for (const row of econ.forwardSlips.open) {
+      if (row && row.stationId === sid) slips.push({ ...row });
+    }
+    const settledRows = [];
+    for (const book of [econ.convoyShares.settled, econ.forwardSlips.settled]) {
+      for (const row of book) {
+        if (!row || row.stationId !== sid) continue;
+        settledRows.push(row);
+        if (settledRows.length > 4) settledRows.shift();
+      }
+    }
+    const podRows = [];
+    for (const row of econ.podIntakeReceipts) {
+      if (!row || row.stationId !== sid) continue;
+      podRows.push(row);
+      if (podRows.length > 6) podRows.shift();
+    }
+    const tally = this.auditorTally(sid);
     return {
       stationId: sid,
-      lanes: this.convoyShareLanes(sid),
-      shares: econ.convoyShares.open.filter((row) => row && row.stationId === sid).map((row) => ({ ...row })),
-      slips: econ.forwardSlips.open.filter((row) => row && row.stationId === sid).map((row) => ({ ...row })),
-      settled: econ.convoyShares.settled.concat(econ.forwardSlips.settled)
-        .filter((row) => row && row.stationId === sid)
-        .slice(-4).map((row) => ({ ...row })),
-      podIntake: econ.podIntakeReceipts.filter((row) => row && row.stationId === sid).slice(-6).map((row) => ({ ...row })),
+      lanes,
+      shares,
+      slips,
+      settled: settledRows.map((row) => ({ ...row })),
+      podIntake: podRows.map((row) => ({ ...row })),
       coldChain: cold ? {
         commodityIds: (Array.isArray(cold.commodityIds) ? cold.commodityIds : []).slice(),
         remainingS: Math.max(0, (Number(cold.untilSimTime) || 0) - now),
       } : null,
       auditor: {
-        tally: this.auditorTally(sid),
-        scanMult: auditorScanMultiplier(this.auditorTally(sid)),
+        tally,
+        scanMult: auditorScanMultiplier(tally),
       },
     };
   },

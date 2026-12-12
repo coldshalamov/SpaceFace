@@ -112,6 +112,7 @@ export const telekinesis = {
     this.registry = ctx.registry || null;
     this.timeEffects = ctx.timeEffects || createTimeEffects(ctx.state);
     this._gameSpeedApplied = null;
+    this._gripBodies = new Map();
     this._rightFrom = null;
     this._rightPressedAt = null;
     this._moments = Object.create(momentDetector);
@@ -181,6 +182,7 @@ export const telekinesis = {
       if (tk.phase === 'aim') this._leave(state, tk, 'interrupted');
       return;
     }
+    if (tk.coldHeld) this._pruneLostGrips(state, tk);
     if (Array.isArray(edges)) {
       for (let i = 0; i < edges.length; i++) this._edge(state, tk, edges[i]);
     }
@@ -278,11 +280,30 @@ export const telekinesis = {
     if (kernel) {
       for (let i = 0; i < held.length; i++) {
         const body = state.entities && state.entities.get(held[i]);
-        if (!body || body.alive === false) continue;
+        const original = this._gripBodies.get(held[i]);
+        if (!body || body.alive === false || (original && original !== body)) continue;
         this._holdStatus(state, body, kernel, Math.ceil(TELEKINESIS_COLD_GRIP_S * 60), TELEKINESIS_COLD_GRIP_S);
       }
     }
+    this._gripBodies.clear();
     delete tk.coldHeld;
+  },
+
+  // Prune before consuming release edges. A body that inherited a dead ship's
+  // numeric id must never receive the old ship's immobilization on release.
+  _pruneLostGrips(state, tk) {
+    const held = tk.coldHeld;
+    if (!held.length) return;
+    for (let i = held.length - 1; i >= 0; i--) {
+      const id = held[i];
+      const body = state.entities.get(id);
+      const original = this._gripBodies.get(id);
+      if (body && body.alive !== false && !body.dead && !body.removed
+          && (!original || original === body)) continue;
+      this._gripBodies.delete(id);
+      held.splice(i, 1);
+    }
+    if (!held.length && tk.phase === 'aim') this._leave(state, tk, 'interrupted');
   },
 
   _kernel() {
@@ -317,6 +338,7 @@ export const telekinesis = {
         this._holdStatus(state, body, kernel, COLD_GRIP_BOXED_TICKS, COLD_GRIP_BOXED_S);
         if (!Array.isArray(tk.coldHeld)) tk.coldHeld = [];
         if (!tk.coldHeld.includes(body.id)) tk.coldHeld.push(body.id);
+        this._gripBodies.set(body.id, body);
       }
     }
     _bodies.length = 0;

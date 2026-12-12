@@ -60,6 +60,13 @@ const IGNORED_SPINE_BREAK_REMOVAL_REASONS = new Set([
   'spine_break_stale_cast', 'spine_break_duplicate_cast',
 ]);
 
+// fh2-passage-boulder: boundary removals are not destruction. The sector/save
+// producers own recovery (durable adopt, else a fresh cast on re-entry), so a
+// transient receipt neither fails the rope leg nor reissues a second boulder.
+const ROPE_BOULDER_TRANSIENT_REMOVAL_REASONS = new Set([
+  'run_reset', 'save_restore', 'sector_residency', 'evict', 'strip_full', 'serialize',
+]);
+
 
 // fh2-content-first-hour-hitch-iron-then-rope: `rope_deliver` stage derivation, module-level
 // so the spawn branch can read it without depending on the caller's method set. Returns null
@@ -3012,6 +3019,35 @@ export const missionObjectiveOps = {
     return ropeDeliverStageFor(m);
   },
 
+  // fh2-passage-boulder: the stamped claim copy only — never the pinned field rock
+  // (authoredBoulderId, no missionTag) and never the 47-A sample (different mission).
+  _ropeBoulderProven(m, stage, victim) {
+    return !!(stage && victim && victim.data && victim.data.missionTag === m.id
+      && victim.data.claimBodyId === stage.claimBodyId
+      && physicalRoleOf(victim) === PHYSICAL_ROLE.SLAG_CORE);
+  },
+
+  // Retire the lost boulder's objective id and stage exactly one replacement through
+  // the ordinary spawn path (_spawnTargetsFor adopts live bodies first, then casts the
+  // rope-deliver boulder at the claim offset). No credit: a lost boulder pays nothing.
+  _reissueRopeBoulder(m, p) {
+    m.targetEntityIds = (m.targetEntityIds || []).filter((id) => id !== p.id);
+    if (m.params && m.params.latchedTargetId === p.id) {
+      m.params.latchedTargetId = null;
+      m.params.latchedRole = null;
+    }
+    if (this._skillTow && this._skillTow.targetId === p.id) this._skillTow = null;
+    if (this.state.world && this.state.world.currentSectorId === m.destSectorId) {
+      this._spawnTargetsFor(m);
+    }
+    const staged = m.targetEntityIds.length > 0;
+    this._refreshTrackedMissionNav(m);
+    this.bus.emit('mission:updated', { missionId: m.id, boulderReissued: staged });
+    this._sayStoryLine?.(staged
+      ? 'Lost the rock. There’s another heavy at the Inner claim.'
+      : 'Lost the rock. Return to the Inner claim for another.', 6);
+  },
+
   // Provenance for rope receipts: a latch payload naming any hand but the player's is foreign
   // (flail payloads name none and pass). Reel receipts are stricter — see _onPhysicalTetherReel.
   _ropeLatchFromPlayer(p) {
@@ -3195,6 +3231,15 @@ export const missionObjectiveOps = {
       if (!m || m.status !== 'active' || !m.params || m.params.latchedTargetId !== p.targetId) continue;
       m.params.latchedTargetId = null;
       m.params.latchedRole = null;
+      // fh2-passage-boulder: an early release (or a parted line) keeps the same boulder
+      // and the same objective id — the pilot chases the dropped heavy. Refresh the
+      // tracked destination from its current position instead of leaving the marker
+      // where the latch happened.
+      if (this._ropeDeliverStage(m)) {
+        if (this._skillTow && this._skillTow.targetId === p.targetId) this._skillTow = null;
+        this._refreshTrackedMissionNav(m);
+        this.bus.emit('mission:updated', { missionId: m.id, targetEntityId: p.targetId });
+      }
     }
   },
 
@@ -3420,6 +3465,12 @@ export const missionObjectiveOps = {
         else this._settleExternalTargetLoss(m, i, p);
         continue;
       }
+      // fh2-passage-boulder: a killed claim boulder never voids the opening ticket on
+      // this lane — the destroyed lane below proves the loss and reissues one boulder.
+      if (m.type === 'tow_recovery' && role === PHYSICAL_ROLE.SLAG_CORE) {
+        const ropeStage = this._ropeDeliverStage(m);
+        if (ropeStage && this._ropeBoulderProven(m, ropeStage, victim)) continue;
+      }
       if (m.type === 'tow_recovery' && role === PHYSICAL_ROLE.SLAG_CORE && !byPlayer) {
         // FB-068: a third party blew the objective core apart — same honest void as a patrol
         // mark lost to another hunter. A player-caused core death keeps the 'core_lost' word;
@@ -3489,6 +3540,18 @@ export const missionObjectiveOps = {
         continue;
       }
       if (m.params?.workingBattlefield) continue; // Retirement is not demolition.
+      if (m.type === 'tow_recovery' && role === PHYSICAL_ROLE.SLAG_CORE) {
+        const ropeStage = this._ropeDeliverStage(m);
+        if (ropeStage && this._ropeBoulderProven(m, ropeStage, victim)) {
+          const transient = ROPE_BOULDER_TRANSIENT_REMOVAL_REASONS.has(p.reason);
+          // A delayed destroy for a recycled id must not retire its replacement.
+          const gone = victim.alive === false && mapped !== victim;
+          if (!transient && gone && !this._ropeBoulderProven(m, ropeStage, mapped)) {
+            this._reissueRopeBoulder(m, p);
+          }
+          continue; // the opening rope leg never fails on a lost boulder receipt
+        }
+      }
       if ((m.type === 'tow_recovery' || (m.type === AUTHORED_SET_PIECE_TYPE && role === PHYSICAL_ROLE.SLAG_CORE))
         && role === PHYSICAL_ROLE.SLAG_CORE) {
         // A kill-event settlement (player 'core_lost' is impossible here — kills arrive on the
