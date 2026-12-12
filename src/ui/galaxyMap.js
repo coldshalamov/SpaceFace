@@ -31,7 +31,8 @@ import { drawDominionLane, drawTokenAura, dominionRgb, dominionColours, CLASS_RG
 import { ChartCamera } from './chart/chartCamera.js';
 import { ChartView } from './chart/chartView.js';
 import { flightChartFraming } from './chart/chartMinimap.js';
-import { assertChartLegendComplete, buildChartLegend, chartLegendHtml } from './chart/chartLegend.js';
+import { assertChartLegendComplete, buildChartLegend, chartLegendHtml, syncChartLegend } from './chart/chartLegend.js';
+import { bandForZoom } from './chart/chartLod.js';
 import { mountChartHub, enhanceInspectorSections } from './orrery/chartHub.js';
 import { dressLampKey } from './orrery/lampKey.js';
 // src/ui/galaxyMap.js — ONE zoomable navigation map (GDD pillar 2).
@@ -5296,7 +5297,9 @@ export const galaxyMapScreen = {
     }
 
     // Lens chips: one press turns a lens's layers on or off together; the layer list follows.
+    const legendStates = rootEl.querySelectorAll('[data-chart-state]');
     const syncLensChips = () => {
+      syncChartLegend(legendStates, this._layers, bandForZoom(this._zoom));
       for (const chip of Array.from(rootEl.querySelectorAll('.gm-lens-chip'))) {
         const lens = MAP_LENSES.find((l) => l.id === chip.getAttribute('data-lens'));
         if (lens) chip.setAttribute('aria-pressed', String(lens.layers.every((id) => this._layers[id])));
@@ -5325,10 +5328,7 @@ export const galaxyMapScreen = {
       const layer = btn.getAttribute('data-layer');
       btn.addEventListener('click', () => {
         this._layers[layer] = !this._layers[layer];
-        if (this._layers[layer]) btn.classList.add('active');
-        else btn.classList.remove('active');
-        btn.setAttribute('aria-pressed', this._layers[layer] ? 'true' : 'false');
-        if (this._syncLensChips) this._syncLensChips();
+        syncLensChips();
 
         // Trigger scan ring center
         const w = this._canvas.width / this._dpr;
@@ -5795,12 +5795,7 @@ export const galaxyMapScreen = {
    *  controls do not exist when that runs. */
   _syncRestoredControls(state) {
     if (!HAS_DOC || !this._root) return;
-    for (const btn of Array.from(this._root.querySelectorAll('.gm-layer-btn'))) {
-      const id = btn.getAttribute('data-layer');
-      if (!id || !(id in this._layers)) continue;
-      btn.classList.toggle('active', !!this._layers[id]);
-      btn.setAttribute('aria-pressed', this._layers[id] ? 'true' : 'false');
-    }
+    this._syncLensChips?.();
     if (this._activeTab) this._setTab(this._activeTab, { defer: true });
   },
 
@@ -9598,6 +9593,11 @@ _draw() {
     if (this._root && this._root.dataset && this._root.dataset.kReady !== '1') this._root.dataset.kReady = '1';
 
     const level = levelForZoom(this._zoom);
+    const band = bandForZoom(this._zoom);
+    if (this._legendBand !== band) {
+      this._legendBand = band;
+      this._syncLensChips?.();
+    }
     if (this._lastDrawLevel !== level) {
       this._lastDrawLevel = level;
       this._domRefreshPending = true;
@@ -10616,12 +10616,13 @@ _draw() {
     // the line never animates. A plotted course (the Hand beam above) or a line being
     // laid already shows the way, and in-sector ship→waypoint beams live in the
     // system/local draws, so none of those is doubled here.
+    const goal = activeMapGoal(state);
+    let objectiveRoute;
     {
-      const goal = activeMapGoal(state);
       const here = currentSectorId(state);
-      const previewPlan = goal && goal.sectorId && goal.sectorId !== here && this._layers.route
+      const previewPlan = goal && goal.sectorId && goal.sectorId !== here && (this._layers.route || this._layers.mission)
         ? this._previewPathTo(goal.sectorId) : null;
-      const objectiveRoute = chartObjectiveRoute({
+      objectiveRoute = chartObjectiveRoute({
         goal,
         currentSectorId: here,
         route,
@@ -11075,7 +11076,6 @@ _draw() {
 
     // Resolve every sector block against the others before any of them paints. The goal plate is
     // reserved first (below) so a node label can never be placed under it.
-    const goal = activeMapGoal(state);
     let goalNode = null;
     if (goal && goal.sectorId && (this._layers.route || this._layers.mission)) {
       goalNode = model.nodes.find((n) => n.id === goal.sectorId && n.charted) || null;
@@ -11085,7 +11085,7 @@ _draw() {
     const goalRingR = tokenR + 7;
     const goalInThisSector = !!(goalNode && state.world && goalNode.id === state.world.currentSectorId);
     if (goalInThisSector) this._goalLabelPlacement = false;
-    if (goalNode && !goalInThisSector) {
+    if (goalNode && !goalInThisSector && inGalaxyField(sx(goalNode.x), sy(goalNode.y))) {
       const gx = sx(goalNode.x), gy = sy(goalNode.y);
       const goalText = `GOAL · ${String(goal.label || 'OBJECTIVE').toUpperCase().slice(0, 22)}`;
       g.save();
@@ -11306,10 +11306,9 @@ _draw() {
       if (inGalaxyField(gx, gy)) {
         drawMapGoalMarker(g, gx, gy, goal.label, w, this._goalLabelPlacement === false ? false : (this._goalLabelPlacement || null), goalRingR, routeHeadsHere ? 'hand' : 'bone');
       } else {
-        // Off the clear field the goal stands as a tick on its border, pointing the way.
-        const tick = edgeTickOnField(field, field.x + field.width / 2, field.y + field.height / 2, gx, gy,
-          routeHeadsHere ? INK.amberHot : INK.ink0, 'waypoint');
-        drawEdgeTick(g, tick.x, tick.y, tick.color, tick.shape, tick.angle);
+        const pilot = model.player?.drawPos;
+        const tick = drawObjectiveEdge(g, field, gx, gy, pilot && { x: sx(pilot.x), y: sy(pilot.z) },
+          graphScale / SECTOR_ORIGIN_LATTICE_WU, routeHeadsHere ? route : null, objectiveRoute);
         gx = tick.x; gy = tick.y;
       }
       this._clickTargets.push({
@@ -13610,6 +13609,36 @@ const CHART_LOCK_MS = 520;
 /**
  * Pin an off-screen mark inside the current viewport even after panning away from the ship.
  */
+// Keep the hit target and the pointer on the same ray. Panning can take
+// the ship off the chart. Only then use the centre as the bearing origin.
+export function drawObjectiveEdge(g, field, x, y, ship, pxPerWU, plotted, preview) {
+  const { x: left, y: top, width, height } = field;
+  const onGlass = ship && ship.x > left + 16 && ship.x < left + width - 16
+    && ship.y > top + 16 && ship.y < top + height - 16;
+  const origin = onGlass ? ship : { x: left + width / 2, y: top + height / 2 };
+  const tick = edgeTickOnField(field, origin.x, origin.y, x, y,
+    plotted ? INK.amberHot : INK.ink0, 'waypoint');
+  drawEdgeTick(g, tick.x, tick.y, tick.color, tick.shape, tick.angle);
+  const distance = ship && pxPerWU > 0 ? formatDistanceWU(Math.hypot(x - ship.x, y - ship.y) / pxPerWU) : '';
+  const cost = plotted ? formatRoutePlanCost(plotted) : preview?.estimate;
+  const basis = plotted ? 'Plotted' : preview?.charted ? 'Preview' : 'Straight line · uncharted';
+  const label = [distance, basis, cost].filter(Boolean).join(' · ');
+  const right = tick.x > left + width / 2;
+  const tx = tick.x + (right ? -18 : 18);
+  const room = right ? tx - left - 4 : left + width - tx - 4;
+  g.save();
+  g.font = chartFont(700, 12);
+  g.textAlign = right ? 'right' : 'left';
+  g.textBaseline = 'middle';
+  g.lineWidth = 4;
+  g.strokeStyle = 'rgba(5, 7, 10, 0.92)';
+  g.fillStyle = tick.color;
+  g.strokeText(label, tx, tick.y, room);
+  g.fillText(label, tx, tick.y, room);
+  g.restore();
+  return tick;
+}
+
 function edgeTickOnField(field, cx, cy, x, y, color, shape, target) {
   const inset = 16;
   const x0 = field.x + inset, x1 = field.x + field.width - inset;

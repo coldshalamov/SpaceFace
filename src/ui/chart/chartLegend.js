@@ -86,11 +86,30 @@ export function assertChartLegendComplete(layers = CHART_LAYERS) {
 const escapeHtml = (value) => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+// A mark can exist at this zoom while its overlay is switched off.
+// Permanent geography has no user toggle. Course follows either visible layer.
+const toggle = {
+  'lane-chatter': 'events', 'convoy-raids': 'events', 'race-gates': 'events',
+  traffic: 'traffic', trade: 'market', careers: 'mission', hazards: 'hazard',
+  'faction-fronts': 'faction', contamination: 'hazard', rumours: 'discovery',
+  'unique-wrecks': 'discovery', 'pallas-cache': 'discovery', 'vesta-cache': 'discovery',
+};
+const byLayer = new Map(CHART_LAYERS.map(layer => [layer.id, layer]));
+
+export function syncChartLegend(nodes, enabled, band) {
+  for (const node of nodes) {
+    const id = node.getAttribute('data-chart-state');
+    const hidden = id === 'course' ? !enabled.route && !enabled.mission : enabled[toggle[id]] === false;
+    const text = hidden ? 'Hidden' : byLayer.get(id)?.visibleAt(band) === false ? 'None visible here' : 'On';
+    if (node.textContent !== text) node.textContent = text;
+  }
+}
+
 /** Screen rows for the Map key, in galaxyMap's `.gm-legend-row` shape. */
 export function chartLegendHtml(rows) {
   return (rows || []).map((row) => `
             <div class="gm-legend-row k-row k-row--static fh-row" data-chart-mark="${escapeHtml(row.markKind)}" title="${escapeHtml(row.meaning)}">
               <span class="gm-legend-ico gm-legend-ico--mark" aria-hidden="true">${row.svg}</span>
-              <span>${escapeHtml(row.label)}</span>
+              <span><span>${escapeHtml(row.label)}</span> · <span data-chart-state="${escapeHtml(row.markKind === 'course' ? 'course' : row.layerId)}">On</span></span>
             </div>`).join('');
 }

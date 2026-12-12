@@ -212,9 +212,11 @@ export function chartObjectiveRoute(input = {}) {
   if (!ship || !dest) return null;
   if (Math.hypot(dest.x - ship.x, dest.y - ship.y) < 1) return null;
 
-  const sectorIds = chainIds(routeSectorIds, here, goal.sectorId)
-    || legsToChainIds(route, here, goal.sectorId)
-    || [here, goal.sectorId];
+  // A one-hop route and an uncharted bearing both draw a straight line.
+  // Only a real chain to this goal can supply the jump count or fuel cost.
+  const plotted = legsToChainIds(route, here, goal.sectorId);
+  const chain = chainIds(routeSectorIds, here, goal.sectorId) || plotted;
+  const sectorIds = chain || [here, goal.sectorId];
   const points = [ship];
   for (const id of sectorIds.slice(1)) {
     const p = pointAt(pointForSector, id);
@@ -227,7 +229,8 @@ export function chartObjectiveRoute(input = {}) {
     points: Object.freeze(points),
     sectorIds: Object.freeze([...sectorIds]),
     hops: sectorIds.length - 1,
-    estimate: formatRoutePlanCost(routePlan || route, sectorIds.length > 1 ? sectorIds : null),
+    charted: !!chain,
+    estimate: chain ? formatRoutePlanCost(routePlan || (plotted && route), chain) : null,
     straight: sectorIds.length === 2 && points.length === 2,
     marker: Object.freeze({
       kind: goal.markerKind || null,
