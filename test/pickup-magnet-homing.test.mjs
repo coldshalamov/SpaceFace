@@ -154,6 +154,50 @@ test('credit chips scoop without a cargo write and grant through economy once', 
   assert.equal(grants.length, 1, 'a dead chip cannot grant a second time');
 });
 
+test('the indexed vacuum keeps remote rewards and deadlines while skipping cold ore', () => {
+  const { state, pickup, collected } = harness({ playerVelX: 0, pickupX: 1800 });
+  const add = (x, data = {}) => {
+    const row = { ...pickup, id: state.entities.size + 1, pos: { x, z: 0 }, vel: { x: 0, z: 0 },
+      data: { ...pickup.data, ...data } };
+    state.entityIndex.pickups.push(row);
+    state.entityList.push(row);
+    state.entities.set(row.id, row);
+    return row;
+  };
+  for (let i = 0; i < 160; i++) add(800 + i);
+  const remote = add(1500, { combatLoot: true, homeAt: 2 });
+  const retry = add(1700, { pickupAcceptanceRetryAt: -1 });
+  const eject = add(1900, { jettisonedCargo: true, pickupEmbargoUntil: 0 });
+  eject.collides = false;
+  const large = add(110);
+  large.radius = 100;
+  const near = add(60);
+  mining.update(DT, state);
+  assert.equal(state.miningRuntime.diagnostics.pickupCandidates, 5);
+  assert.equal(collected.length, 1);
+  assert.equal(large.alive, false);
+  assert.ok(near.vel.x < 0);
+  assert.equal(eject.collides, true);
+  assert.equal('pickupAcceptanceRetryAt' in retry.data, false);
+  assert.equal(remote.vel.x, 0);
+  assert.equal(pickup.vel.x, 0);
+  state.swarmDropMagnetUntil = 5;
+  mining.update(DT, state);
+  assert.ok(pickup.vel.x < 0, 'the Swarm drop reaches the same distant ore');
+});
+
+test('a mining beam can still take a chip beyond the hull vacuum', () => {
+  const { state, pickup, collected } = harness({ playerVelX: 0, pickupX: 180 });
+  mining._activeBeamLine = { ax: 0, az: 0, bx: 200, bz: 0 };
+  try {
+    mining._updatePickups(DT, state);
+    assert.equal(pickup.alive, false);
+    assert.equal(collected.length, 1);
+  } finally {
+    mining._activeBeamLine = null;
+  }
+});
+
 test('kill wreck spawn is labeled salvage wreckage (not an anonymous molten ball)', () => {
   const { state } = harness();
   const spawned = [];

@@ -169,6 +169,14 @@ export function clearPickupAcceptanceRetry(data) {
   delete data.pickupAcceptanceRetryCollectorId;
 }
 
+function hasStoredRetry(data) {
+  return 'pickupAcceptanceRetryAt' in data || 'pickupAcceptanceRetryCollectorId' in data;
+}
+
+export function needsPickupRetryTick(data) {
+  return !!data && typeof data === 'object' && (hasStoredRetry(data) || protectedPickupRetries.has(data));
+}
+
 export function pickupAcceptanceRetryBlocks(data, collectorId, playerId, simTime, context) {
   if (!data || typeof data !== 'object') return false;
   const now = Number.isFinite(Number(simTime)) ? Number(simTime) : 0;
@@ -182,6 +190,9 @@ export function pickupAcceptanceRetryBlocks(data, collectorId, playerId, simTime
     hold.lastTime = now;
     return hold.collectorId === collectorId && context.collector === hold.collector;
   }
+  // Ordinary chips have no hold. Avoid two property deletions and a WeakMap
+  // mutation on every physics contact and magnet tick for those chips.
+  if (!hasStoredRetry(data)) return false;
   const retryAt = Number(data.pickupAcceptanceRetryAt);
   if (!Number.isFinite(retryAt) || now >= retryAt) {
     clearPickupAcceptanceRetry(data);

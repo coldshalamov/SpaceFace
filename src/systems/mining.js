@@ -48,6 +48,7 @@ import {
   clearPickupAcceptanceRetry,
   finiteWholePickupAmount,
   PICKUP_ACCEPTANCE_RETRY_S,
+  needsPickupRetryTick,
   pickupAcceptanceRetryBlocks,
   resolvePickupAcceptance,
   setPickupAcceptanceRetry,
@@ -1702,7 +1703,7 @@ export const mining = {
     const emptyPickupDomain = hasAuthoritativeEmptyPickupIndex(state);
     const pickups = emptyPickupDomain
       ? clearScratch(this._pickupScratch)
-      : pickupsNearPlayer(state, player, queryRadius, this._pickupScratch);
+      : pickupsNearPlayer(state, player, queryRadius, this._pickupScratch, collectRadius, this._activeBeamLine);
     this._diag.pickupScans = 1;
     this._diag.pickupSpatialQueries = !emptyPickupDomain && pickups === this._pickupScratch ? 1 : 0;
     this._diag.pickupCandidates = pickups.length;
@@ -3273,19 +3274,32 @@ export const mining = {
   },
 };
 
-function appendIndexedPickupDomain(index, out) {
-  const pickups = index && index.pickups;
-  const payloads = index && index.payloads;
-  if (pickups) {
-    for (let i = 0; i < pickups.length; i++) out.push(pickups[i]);
+function appendPickupCandidates(rows, out, center, range, scoop, beam) {
+  if (!rows) return;
+  for (let i = 0; i < rows.length; i++) {
+    const e = rows[i];
+    if (!e.alive) continue;
+    const reach = Math.max(range, scoop + (e.radius || 0));
+    if (e.pos && (Math.abs(e.pos.x - center.x) > reach || Math.abs(e.pos.z - center.z) > reach)) {
+      // Contacts and homing are local except for the beam and kill rewards.
+      // Collision reactivation and retry expiry also run outside that radius.
+      const data = e.data;
+      const remote = e.type === 'pickup' && (beam || data?.combatLoot);
+      const reactivating = data?.jettisonedCargo && e.collides === false;
+      if (!remote && !reactivating && !needsPickupRetryTick(data)) continue;
+    }
+    out.push(e);
   }
-  if (payloads) {
-    for (let i = 0; i < payloads.length; i++) out.push(payloads[i]);
-  }
+}
+
+function appendIndexedPickupDomain(index, out, center, range, scoop, beam) {
+  // Snapshot before callbacks can mutate the index. Preserve custody order.
+  appendPickupCandidates(index.pickups, out, center, range, scoop, beam);
+  appendPickupCandidates(index.payloads, out, center, range, scoop, beam);
   return out;
 }
 
-function pickupsNearPlayer(state, player, radius, out) {
+function pickupsNearPlayer(state, player, radius, out, scoop, beam) {
   const index = state && state.entityIndex;
   // The maintained pickup/payload domain is authoritative once the index is ready: the caller
   // re-filters every candidate by live distance, so reading the domain skips the per-tick
@@ -3293,14 +3307,14 @@ function pickupsNearPlayer(state, player, radius, out) {
   if (entityIndexMarked(index) && index.ready === true
       && (Array.isArray(index.pickups) || Array.isArray(index.payloads))) {
     out.length = 0;
-    return appendIndexedPickupDomain(index, out);
+    return appendIndexedPickupDomain(index, out, player.pos, radius, scoop, beam);
   }
   if (hasActiveSpatialHash(state && state.spatialHash)) {
     return queryNearbyEntities(state, player && player.pos, radius, out);
   }
   if (index && (index.pickups || index.payloads)) {
     out.length = 0;
-    return appendIndexedPickupDomain(index, out);
+    return appendIndexedPickupDomain(index, out, player.pos, radius, scoop, beam);
   }
   return queryNearbyEntities(state, player && player.pos, radius, out, state && state.entityList);
 }
