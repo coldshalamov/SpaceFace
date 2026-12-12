@@ -928,10 +928,13 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
   const trimAccel = positive(profile.trimAccel, 2);
   const limits = { forward: trimAccel * channelScale('forward'), reverse: trimAccel * channelScale('reverse'),
     strafe: trimAccel * channelScale('strafe') };
-  const trimLocal = { forward: input.brake ? 0 : Math.min(0, input.throttle) * limits.reverse,
+  // In open space or against the field, the same trim jets that back the
+  // ship out of a berth must also take it forward. Yield to a fair wind.
+  const forwardTrim = Math.max(0, input.throttle) * limits.forward * (1 - Math.min(1, alignment * fieldStrength));
+  const trimLocal = { forward: input.brake ? 0 : forwardTrim + Math.min(0, input.throttle) * limits.reverse,
     lateral: input.brake ? 0 : input.strafe * limits.strafe };
   const localVelocity = worldToLocal(body.vel, axes);
-  const governor = manualReverseCap(input, profile) > 0
+  const governor = manualReverseCap(input, profile) > 0 || (forwardTrim > 0 && !input.brake)
     ? applySpeedGovernor(trimLocal, input, limits, localVelocity, profile, dt) : null;
   if (input.brake) {
     const horizon = positive(profile.assist?.pilotBrakeHorizonS, 0.72);
