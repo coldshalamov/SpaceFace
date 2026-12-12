@@ -202,7 +202,12 @@ export function parallelBatches(open, dirty, width = 4) {
   const remaining = new Set(open.map(j => j.id));
   const blocked = [];
   const pending = new Map();
-  for (const job of open) {
+  // The catalogue grows by appending jobs. Storage order put retired-menu
+  // cleanup ahead of repairing launch. Keep ties in the director's order.
+  const ranked = [...open].sort((a, b) =>
+    (a.wave ?? Infinity) - (b.wave ?? Infinity)
+    || (b.playerValue ?? 0) - (a.playerValue ?? 0));
+  for (const job of ranked) {
     const paths = (job.files || []).map(normalPath);
     if (!paths.length || paths.some(p => !p || /[*?]/.test(p))) {
       blocked.push({ id: job.id, reason: 'scope', paths });

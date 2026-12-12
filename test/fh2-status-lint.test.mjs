@@ -23,6 +23,18 @@ test('parallel work respects predecessors, Windows path aliases, directory owner
   assert.throws(() => parallelBatches(open, [], 0), /positive integer/);
 });
 
+test('parallel work puts the first playable wave and its highest impact first without jumping prerequisites', () => {
+  const job = (id, wave, playerValue, dependsOn = []) => ({ id, files: [id + '.js'], wave, playerValue, dependsOn });
+  const open = [
+    job('credits', 4, 5), job('paint', 1, 2), job('launch', 1, 5, ['worker']),
+    job('berth', 1, 5), job('worker', 1, 5),
+  ];
+  assert.deepEqual(parallelBatches(open, [], 2).batches, [
+    ['berth', 'worker'], ['launch', 'paint'], ['credits'],
+  ]);
+  assert.equal(open[0].id, 'credits');
+});
+
 const briefs = {
   'briefs/clean.md': '- **Files:** src/clean.js. **Lane:** sim\n',
   'briefs/no-bench.md': '- **Files:** src/no-bench.js. **Lane:** sim\n',

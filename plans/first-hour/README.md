@@ -61,7 +61,7 @@ node plans/first-hour/fh2-status.mjs --job=carry-fitted
 node plans/first-hour/fh2-status.mjs --parallel=4
 ```
 
-The first parallel batch lists independent write sets. Later batches assume the earlier changes land. The same command with `--json` explains which paths are already in use, which dependencies remain and which briefs need narrower scopes. Check for live owners before assigning, integrate replay changes one at a time and recompute after each batch. This command never starts agents or picks a model.
+The first parallel batch lists independent write sets. Earlier production waves come first, then higher player value within a wave. Dependencies and occupied paths take precedence. Later batches assume the earlier changes land. The same command with `--json` explains which paths are already in use, which dependencies remain and which briefs need narrower scopes. Check for live owners before assigning, integrate replay changes one at a time and recompute after each batch. This command never starts agents or picks a model.
 
 Check the actual diff and the local NOW.md if present before editing. The search reports tagged commits. It cannot tell who is editing a file, whether another checkout has uncommitted work or how a feature feels. If the producer already does the requested work, correct the brief instead of adding a second path.
 
