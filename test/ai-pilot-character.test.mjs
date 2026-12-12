@@ -446,6 +446,34 @@ function liveEncounterHarness({ squadRecipe = null } = {}) {
   } };
 }
 
+test('a steady flight reuses its membership, steers every tick and releases a split wing immediately', () => {
+  const h = liveEncounterHarness();
+  h.run(2);
+  const frames = h.tactical.stack.maneuver.squadFrames;
+  const step = frames.stepAll.bind(frames);
+  const groups = [];
+  frames.stepAll = (tick, dt, squads, ...rest) => {
+    groups.push(squads[0]);
+    return step(tick, dt, squads, ...rest);
+  };
+  const [lead, second] = h.attackers;
+  h.run(1);
+  lead.pos.x += 30;
+  h.run(1);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0], groups[1]);
+  assert.equal(groups[1].members[0].pos.x, lead.pos.x);
+  lead.data.ai.squadId = 'relief';
+  h.run(1);
+  assert.equal(frames.planFor(lead.id), null);
+  assert.equal(lead.data.ai.squadRecipe, undefined);
+  assert.equal(groups.at(-1).members.length, 3);
+  second.data.ai.squadId = 'relief';
+  h.run(1);
+  assert.equal(frames.planFor(lead.id)?.squadId, 'relief#0');
+  assert.equal(frames.planFor(second.id)?.squadId, 'relief#0');
+});
+
 test('a four-ship engaged wing forms up and strafes on the production AI path', () => {
   const h = liveEncounterHarness();
   h.run(240);

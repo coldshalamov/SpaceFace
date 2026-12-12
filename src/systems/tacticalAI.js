@@ -506,7 +506,7 @@ export function createTacticalAISystem({
   let quietLatch = null;
   let counterplayBindingVersion = -1;
   const cast = new FighterCast();
-  const flights = { squads: formationIndex(false), cohorts: formationIndex(true) };
+  const flights = { squads: formationIndex(false), cohorts: formationIndex(true), roster: [] };
   function transferFighter(entity, firstRole = null) {
     // A v1 save can have this same pilot in a squad that has since moved onto pack rows.
     // Drop its old squad bindings before the row advances, retaining only a verified phase.
@@ -1553,7 +1553,8 @@ function formationIndex(cohort) {
   return { cohort, byId: new Map(), groups: [], members: [] };
 }
 
-function resetFlights({ squads, cohorts }) {
+function resetFlights({ squads, cohorts, roster }, keepRoster = false) {
+  if (!keepRoster) roster.length = 0;
   squads.byId.clear();
   cohorts.byId.clear();
   squads.members.length = cohorts.members.length = 0;
@@ -1688,22 +1689,56 @@ function autoSocketsFor(members) {
   return out;
 }
 
-const autoSquadGroupsScratch = new Map();
-const autoSquadAssignedScratch = new Set();
+// Keep one ordered admission record for each hull that can affect a formation.
+// Socket, damage, position and velocity remain live inputs to stepAll every tick.
+// A doctrine change only affects admission: an incumbent flight keeps its recipe.
+function readFlightMember(row, entity, key, state) {
+  const { ai, combat, counterVerb } = entity.data;
+  const squad = ai.coreOwned === true ? null : ai.squadRecipe || ai.choreographyRecipe;
+  const cohort = ai.coreOwned === true || counterVerb ? null : ai.cohortRecipe || ai.fodderRecipe;
+  const wing = ai.squadId || ai.wingId;
+  const cohortId = ai.squadId || ai.cohortId;
+  const target = combat?.targetId;
+  const player = ai.forcePlayerTarget ? state?.playerId : null;
+  if (row.entity === entity && row.id === entity.id && row.generation === entity.occupantGeneration
+      && row.key === key && row.squad === squad && row.cohort === cohort
+      && row.wing === wing && row.cohortId === cohortId && row.frame === ai.squadFrameId
+      && row.auto === ai.autoSquadRecipe && row.target === target && row.player === player) return false;
+  row.entity = entity;
+  row.id = entity.id;
+  row.generation = entity.occupantGeneration;
+  row.key = key;
+  row.squad = squad;
+  row.cohort = cohort;
+  row.wing = wing;
+  row.cohortId = cohortId;
+  row.frame = ai.squadFrameId;
+  row.auto = ai.autoSquadRecipe;
+  row.target = target;
+  row.player = player;
+  return true;
+}
 
 export function assignAutoSquadRecipes(state, shipLikeList = indexedShipLikeScan(state), seed = 1, flights = null) {
-  const list = shipLikeList;
-  const byKey = autoSquadGroupsScratch;
-  const assigned = autoSquadAssignedScratch;
-  byKey.clear();
-  assigned.clear();
-  if (flights) resetFlights(flights);
-  if (!list || !list.length) return 0;
-  for (let i = 0; i < list.length; i++) {
-    const entity = list[i];
-    if (!autoSquadEligible(entity, state)) continue;
-    const ai = entity.data.ai;
-    const key = autoSquadKeyFor(ai);
+  const roster = flights ? flights.roster : [];
+  let count = 0;
+  let changed = false;
+  for (const entity of shipLikeList || []) {
+    const ai = entity?.data?.ai;
+    if (!ai) continue;
+    const key = autoSquadEligible(entity, state) ? autoSquadKeyFor(ai) : null;
+    if (key == null && !ai.autoSquadRecipe && !ai.squadRecipe && !ai.choreographyRecipe
+        && !ai.cohortRecipe && !ai.fodderRecipe) continue;
+    const member = roster[count++] ||= {};
+    if (readFlightMember(member, entity, key, state)) changed = true;
+  }
+  if (!changed && count === roster.length) return 0;
+  roster.length = count;
+  if (flights) resetFlights(flights, true);
+  const byKey = new Map();
+  const assigned = new Set();
+  for (const { key, entity } of roster) {
+    if (key == null) continue;
     let group = byKey.get(key);
     if (!group) {
       group = [];
@@ -1752,10 +1787,9 @@ export function assignAutoSquadRecipes(state, shipLikeList = indexedShipLikeScan
   }
   // Release: a member that disengaged, went passive, or watched its flight fall under
   // the size floor drops back to solo doctrine flying.
-  for (let i = 0; i < list.length; i++) {
-    const entity = list[i];
-    const ai = entity && entity.data && entity.data.ai;
-    if (!ai) continue;
+  for (const member of roster) {
+    const entity = member.entity;
+    const ai = entity.data.ai;
     if (ai.autoSquadRecipe === true && !assigned.has(entity)) {
       delete ai.squadRecipe;
       delete ai.autoSquadRecipe;
@@ -1766,6 +1800,8 @@ export function assignAutoSquadRecipes(state, shipLikeList = indexedShipLikeScan
       }
     }
     if (flights) {
+      // Compare the next admission with the stamps we actually applied.
+      readFlightMember(member, entity, member.key, state);
       if (ai.squadRecipe || ai.choreographyRecipe) addFormationMember(flights.squads, state, entity);
       if (ai.cohortRecipe || ai.fodderRecipe) addFormationMember(flights.cohorts, state, entity);
     }
