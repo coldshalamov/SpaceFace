@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { pacingScaleForFrame } from '../src/core/timeEffects.js';
+import { pacingScaleForFrame } from '../src/core/flightPacing.js';
 import { createTelekinesisVfx, SLOW_TIME_GREY, SLOW_TIME_POST_UNIFORMS } from '../src/render/telekinesisVfx.js';
 import { applyBulletTimeAudioTreatment, BULLET_TIME_AUDIO, syncPaceAudio } from '../src/audio/audioSystem.js';
 
 test('crowd pacing drives the shared slow-time presentation and releases it', () => {
-  const player = { id: 1, alive: true, type: 'ship', team: 0, pos: { x: 0, y: 0 } };
-  const foes = [2, 3, 4].map(id => ({ id, alive: true, type: 'ship', team: 1, pos: { x: 100, y: 0 }, data: { encounter: true } }));
+  const player = { id: 1, alive: true, type: 'ship', team: 0, pos: { x: 0, z: 0 } };
+  const foes = [2, 3, 4].map(id => ({ id, alive: true, type: 'ship', team: 1, pos: { x: 100, z: 0 }, data: { encounter: true } }));
   const state = { mode: 'flight', playerId: 1, entities: new Map([[1, player]]), entityIndex: { shipLike: [player, ...foes] }, player: { telekinesis: { phase: 'idle', boxes: [] } } };
   const vfx = createTelekinesisVfx({ THREE, scene: new THREE.Scene(), eventTarget: new EventTarget() });
   const frequency = { value: BULLET_TIME_AUDIO.openHz, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime(value) { this.value = value; } };

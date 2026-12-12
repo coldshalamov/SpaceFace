@@ -5,8 +5,7 @@
 // the cold boot or a launch is still loading — never after the first flight frame.
 import { TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from './targetKeys.js';
 import { NEW_GAME_STARTERS, resolveNewGameStarter } from '../data/newGameDefaults.js';
-import { telekinesisOwned } from '../data/telekinesis.js';
-import { activePilotRecord } from '../data/pilotTree.js';
+import { telekinesisOwned, activePilotRecord } from '../data/pilotRecord.js';
 import { MOVE_CARD_ACTIONS } from '../data/inputContexts.js';
 import { formatBindingCode, resolveActionCodes, resolveActionLabel } from '../data/inputBindingLabels.js';
 

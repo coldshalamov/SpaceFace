@@ -96,6 +96,7 @@ import {
   createTimeEffects, readTimeEffectsRequests, readLocalTimeEffectsSnapshot,
   applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration,
 } from '../core/timeEffects.js';
+import { effectiveFlightScale } from '../core/flightPacing.js';
 import { canonicalClone, deepAssignInPlace } from '../sim/runtime/simReadModel.js';
 import { LANTERN_WARD_VITAL_KEYS, lanternWardPresentationLife, lanternWardVitalValue } from '../sim/runtime/npcJobsMirror.js';
 import { NINTH_MOUTH_LIGHT_VITAL_KEYS, ninthMouthLightLife, ninthMouthLightVitalValue } from '../sim/runtime/ceresNinthMouthMirror.js';
@@ -3779,7 +3780,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     setSystemProfileEnabled(on) { return getSimStepProfiler().setEnabled(on); },
     effectiveTimeScale() {
       return host.timeEffectsAuthority && host.state
-        ? createTimeEffects(host.state).getEffectiveScale() : null;
+        ? effectiveFlightScale(host.state) : null;
     },
   };
 }

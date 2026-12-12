@@ -11,13 +11,10 @@
 // functions, so what lights up is exactly what gets thrown.
 
 import { couplingScale } from '../core/fields/fieldKernel.js';
-import { pilotHas, activePilotRecord } from './pilotTree.js';
+import { pilotHas, activePilotRecord } from './pilotRecord.js';
 import { SWARM_RANK_MAX, SWARM_RANK_FLAME_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_WIDE_MAX, pilotRankIn } from './swarmRanks.js';
-import { SWARM_RULESET } from './swarmRuleset.js';
+export { TELEKINESIS_NODE_ID, telekinesisOwned } from './pilotRecord.js';
 import { adventureFittedRank } from './pilotAdventure.js';
-
-/** The Powers-branch pilot node that grants telekinesis in Adventure (Swarm owns it from round 1). */
-export const TELEKINESIS_NODE_ID = 'conjurer_telekinesis';
 
 /**
  * Slow time reuses bullet time's source on core/timeEffects, so the audio low-pass, pitch and
@@ -201,13 +198,6 @@ export function telekinesisMaxBoxes(state) {
 /** Recharge seconds for this pilot: the level's row. */
 export function telekinesisRechargeFor(state, level) {
   return telekinesisRechargeS(level);
-}
-
-/** Does this pilot have telekinesis? Swarm: always. Adventure: once the Powers node is taken. */
-export function telekinesisOwned(state) {
-  if (!state) return false;
-  if (state.run && state.run.ruleset === SWARM_RULESET) return true;
-  return pilotHas(state, TELEKINESIS_NODE_ID);
 }
 
 /**
