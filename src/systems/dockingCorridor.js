@@ -27,6 +27,7 @@ import {
   resolveBerthWorld,
   resolveCollisionProxyManifest,
 } from '../data/collisionProxyManifests.js';
+import { dockApproachFor } from '../core/dockRange.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 
 // SIM-WASTE-1: a per-cache rebuild counter with the reason (dev builds only). The Adventure
@@ -119,7 +120,7 @@ export const dockingCorridor = {
       || (player.flags && player.flags.docked) || (state.ui && state.ui.docked === true)) {
       this._farQuiet = null;
       publishDockingCorridorQuiet(state, false);
-      this._publish(state, null, null);
+      this._publish(state, null, null, null);
       return;
     }
 
@@ -195,7 +196,10 @@ export const dockingCorridor = {
       }
     }
 
-    this._publish(state, best, assistApplied);
+    // The dock gate's own approach, at the same anchor the prompt measures: the onboarding
+    // correction and the guide can never point at a different berth or speed than acceptance.
+    const dockFact = best ? dockApproachFor(best.manifest, best.station, player, this._corridorDock ||= {}) : null;
+    this._publish(state, best, assistApplied, dockFact);
 
     // Quiet far latch: after a probe shows the nearest docking station is beyond the
     // approach band, skip the station walk + proxy publish until the player moves,
@@ -222,7 +226,7 @@ export const dockingCorridor = {
     }
   },
 
-  _publish(state, best, assistApplied) {
+  _publish(state, best, assistApplied, dockFact) {
     const corridor = best && best.corridor;
     // Retained readout: consumers read fields synchronously; every field is rewritten each tick.
     const berth = this._corridorBerth || (this._corridorBerth = { x: 0, z: 0 });
@@ -230,7 +234,7 @@ export const dockingCorridor = {
       schemaVersion: DOCKING_CORRIDOR_SCHEMA_VERSION,
       stationId: null, proxyId: null, phase: 'none', distToBerth: null, distCenter: null,
       speed: null, speed01: null, headingOk: null, inCorridor: false, inCapture: false,
-      berthed: false, berth: null, assist: null,
+      berthed: false, berth: null, assist: null, dock: null,
     });
     out.stationId = best ? best.station.data && best.station.data.stationId || null : null;
     out.proxyId = best ? best.manifest.id : null;
@@ -259,6 +263,7 @@ export const dockingCorridor = {
       out.berth = null;
     }
     out.assist = assistApplied;
+    out.dock = dockFact;
     state.dockingCorridor = out;
     this._publishProxyDiagnostics(state);
   },

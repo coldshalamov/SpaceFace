@@ -20,6 +20,28 @@ export function dockRadiusOf(station) {
   return size === 'L' ? 90 : size === 'S' ? 60 : 72; // bountyMarks.js:165 size rule
 }
 
+// Compare motion in the berth's frame. The total relative speed protects against
+// a sideways fly-through even when the radial closing component is small.
+const velocity = v => Number.isFinite(v) ? v : 0;
+export function dockApproachFor(manifest, station, player, out = {}, band = 1) {
+  if (!manifest?.docking || !player?.pos) return null;
+  const anchor = resolveDockAnchor(station, manifest, player);
+  if (!anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.z)) return null;
+  const dx = player.pos.x - anchor.x, dz = player.pos.z - anchor.z;
+  const vx = velocity(player.vel?.x) - velocity(station.vel?.x);
+  const vz = velocity(player.vel?.z) - velocity(station.vel?.z);
+  out.x = anchor.x;
+  out.z = anchor.z;
+  out.dist = Math.hypot(dx, dz);
+  out.radius = anchor.dockRadius * band;
+  out.gate = anchor.speedGate * band;
+  out.speed = Math.hypot(vx, vz);
+  out.closingSpeed = out.dist > 1e-6 ? Math.max(0, -(vx * dx + vz * dz) / out.dist) : 0;
+  out.ready = out.dist <= out.radius && out.speed <= out.gate;
+  out.overGate = out.dist <= out.radius && out.speed > out.gate;
+  return out;
+}
+
 export function resolveDockRange(state, out = {}, options = null) {
   const player = state.entities.get(state.playerId);
   let nextStationId = null;
@@ -47,10 +69,7 @@ export function resolveDockRange(state, out = {}, options = null) {
 
   if (player && player.alive) {
     const stations = (state.entityIndex && state.entityIndex.stations) || state.entityList;
-    const playerSpeed = Math.hypot(
-      player.vel && Number.isFinite(player.vel.x) ? player.vel.x : 0,
-      player.vel && Number.isFinite(player.vel.z) ? player.vel.z : 0,
-    );
+    let scratch;
     for (const st of stations) {
       if (!st.alive || st.type !== 'station') continue;
       const data = st.data || {};
@@ -74,13 +93,10 @@ export function resolveDockRange(state, out = {}, options = null) {
       // and gates, resolved from the station's real collision geometry each tick.
       const manifest = resolveCollisionProxyManifest(st);
       if (manifest && manifest.docking) {
-        const anchor = resolveDockAnchor(st, manifest, player);
-        if (!anchor) continue;
-        const dAnchor = Math.hypot(anchor.x - player.pos.x, anchor.z - player.pos.z);
         const isPrevStation = hysteresis && data.stationId === prevStationId;
-        const berthRadius = isPrevStation ? anchor.dockRadius * exitFactor : anchor.dockRadius;
-        const berthSpeed = isPrevStation ? anchor.speedGate * exitFactor : anchor.speedGate;
-        if (dAnchor <= berthRadius && playerSpeed <= berthSpeed) {
+        const approach = dockApproachFor(manifest, st, player, scratch ||= {}, isPrevStation ? exitFactor : 1);
+        if (approach?.ready) {
+          const dAnchor = approach.dist;
           if (isPrevStation) {
             if (dAnchor < prevDist) { prevDist = dAnchor; prevStationMatch = st; }
           } else if (dAnchor < nextDist) {

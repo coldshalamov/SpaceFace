@@ -585,6 +585,9 @@ export const onboarding = {
     this._holdGrewClearQueued = false;
 
     this._dockControlInRange = false;
+    // One correction per rejected berth approach (fh2-passage-berth). Session-local: a fresh
+    // approach after docking, a load or leaving the pocket arms it again.
+    this._dockCorrectionSpoken = false;
     this._gateControlInRange = false;
     this._derelictId = null;
     this._derelictBody = null;
@@ -643,6 +646,7 @@ export const onboarding = {
       this._pendingFlownBefore = false;
       this._teardown();
       this._dockControlInRange = false;
+      this._dockCorrectionSpoken = false;
       this._fitFeltOwed = false;
       this._autoFireWasOn = null;
       this._combatStickHintOwed = false;
@@ -666,6 +670,7 @@ export const onboarding = {
         this.state.player.hints.firstStation = true;
       }
       this._dockEpoch = (this._dockEpoch || 0) + 1;
+      this._dockCorrectionSpoken = false;
       this._creditEarlyBerth(p);
       this._retireArrivedBerthCourse(p);
       this._onBeatEvent('dock:docked', p);
@@ -2564,6 +2569,7 @@ export const onboarding = {
       }
       this._tryAdvanceBeat();
       this._resolveProximityDone();
+      this._tickDockApproachCorrection();
       this._resolveRescueDone();
       this._resolveRaidDone();
       this._tickSwingClinic();
@@ -2672,6 +2678,31 @@ export const onboarding = {
 
   // The rope beat re-stages its rock if the body is lost, and notices the first target lock so the
   // "Rope it." bark lands. Everything else resolves from events.
+  // fh2-passage-berth: an ordinary imperfect approach gets ONE correction from the berth gate
+  // itself. The gate facts are the prompt's: dockingCorridor publishes the hull's own dock anchor
+  // and authored speed gate, so this speaks exactly when the Dock prompt is withheld for speed —
+  // never on a valid approach, and never twice for the same approach. It touches no target,
+  // course or beat, so braking keeps the lock, the mission and the conn.
+  _tickDockApproachCorrection() {
+    const st = this.state;
+    const ob = st && st.onboarding;
+    if (!ob || !ob.active || ob.finished) return;
+    if (BEATS[ob.currentBeat]?.key !== 'dock' || ob.beatDoneAt?.dock != null) return;
+    if (st.mode !== 'flight' || (st.ui && st.ui.docked)) return;
+    const corridor = st.dockingCorridor;
+    if (!corridor || corridor.stationId !== 'station_helios') return;
+    const dock = corridor.dock;
+    if (!dock || !(dock.radius > 0)) { this._dockCorrectionSpoken = false; return; }
+    // Left the pocket: the next approach is a fresh one and earns its own single line.
+    if (dock.dist > dock.radius * 1.6) { this._dockCorrectionSpoken = false; return; }
+    if (!dock.overGate || this._dockCorrectionSpoken) return;
+    this._dockCorrectionSpoken = true;
+    const brake = verbBindingLabel(st, 'brake');
+    this._sayTutorial(brake
+      ? `Too fast for the berth. Press ${brake} to brake, then dock.`
+      : 'Too fast for the berth. Brake, then dock.');
+  },
+
   _resolveProximityDone() {
     const ob = this.state.onboarding;
     if (!ob || !ob.active || ob.finished) return;
