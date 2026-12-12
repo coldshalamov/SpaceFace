@@ -940,6 +940,7 @@ export class GpuParticlePool {
     markDirty(family, slot);
     family.spawned++;
     this.stats.spawns++;
+    this.hallShafts?.charge(family.id, x, y, z);
   }
 
   _liveCount() {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SLOW_TIME_POST_GLSL } from './compositeSlowTime.js';
+import { HALL_SHAFT_GLSL } from './hallShafts.js';
 
 const BALANCED_BLOOM_MAX_LEVELS = 2;
 // The `bloomLevels` setting is a quality tier (1 = tight glow only, 2 = the full halo), not a
@@ -611,6 +612,7 @@ export const BLOOM_DOWNSAMPLE_FRAG = /* glsl */`
   uniform float uKnee;
   uniform float uBright;   // 1.0 = apply bright-pass (level 0 only), 0.0 = passthrough
 
+  ${HALL_SHAFT_GLSL}
   vec3 brightPass(vec3 c) {
     c = max(c, vec3(0.0)); // guard against negative/NaN leaking into the pyramid
     float l = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), max(c.r, max(c.g, c.b)) * 0.82);
@@ -669,6 +671,7 @@ export const BLOOM_DOWNSAMPLE_FRAG = /* glsl */`
     float w3 = 0.125 * karisWeight(g3);
     float w4 = 0.125 * karisWeight(g4);
     vec3 sum = (g0 * w0 + g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4) / max(w0 + w1 + w2 + w3 + w4, 1e-5);
+    if (uHallGain > 0.0) sum += hallRay(vUv);
     gl_FragColor = vec4(sum, 1.0);
   }
 `;

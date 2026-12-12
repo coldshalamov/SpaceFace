@@ -10,6 +10,7 @@ import { FOUNDRY_GATE_LAMP_S, FOUNDRY_HALL_START } from '../../data/foundryHall.
 import { setCameraOccluderFloor } from '../cameraOccluders.js';
 import { hash32 } from '../../core/rng.js';
 import { gpuParticlePoolForScene, setSceneParticleFloor } from '../vfx/gpuParticlePool.js';
+import { createHallShafts } from '../post/hallShafts.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import {
   FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows, foundryOccupancyBoxes,
@@ -1414,6 +1415,7 @@ function* createFoundrySetSteps(scene, {
   let hallFound = false;
   scene.add(root);
   setSceneParticleFloor(scene, FOUNDRY_DECK_Y);
+  const shafts = createHallShafts(scene, root, FOUNDRY_GATEHOUSE, FOUNDRY_DECK_Y, heatFixtures);
   yield 'lights';
   const assetRoot = isReleaseAssetMode() ? RELEASE_PROP_ROOT : PROP_ROOT;
   let publishStaticSectorVisibility = null;
@@ -1893,6 +1895,8 @@ function* createFoundrySetSteps(scene, {
         storedLight.eventLight.update(dt, nocturneForScene(scene)?.registry, options.camera, storedLight.worldToHall);
         housePulse = Math.max(0, housePulse - dt);
       }
+      if (hallFound) shafts.frame(dt, options.camera, gpuParticlePoolForScene(scene), elapsed,
+        gateDoor?.open ?? 0, storedLight?.dials.y ?? 1, options.motionReduce || flashReduce, storedLight?.worldToHall);
       // The tally board rides the same sustained row as the hall light above: one
       // gain, no second clock. Reduced flash holds the board steady at full warmth.
       tallyBoard?.setPulse(flashReduce || !storedLight ? 1 : tallyBoardPulseAt(storedLight.dials.y));
@@ -1905,6 +1909,7 @@ function* createFoundrySetSteps(scene, {
       publishBankSightlineCutaway = null;
       setBackdropSuppressed(owner, false);
       setCameraOccluderFloor(owner, null);
+      shafts.dispose();
       setSceneParticleFloor(scene, null);
       root.removeFromParent();
       for (const mesh of tintedMeshes.keys()) releaseBodyTint(mesh);

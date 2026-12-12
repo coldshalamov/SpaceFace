@@ -31,6 +31,7 @@ import {
 } from './postPresentation.js';
 import { CAS_FRAG, CAS_SHARPNESS, FXAA_EDGE_THRESHOLD, FXAA_SUBPIXEL, applyCasSetup, casSupportsScaling, createCasUniforms, resolveFxaaActive } from '../cas.js';
 import { planForPreset } from './postChainPlan.js';
+import { bindHallShafts, hallUniforms } from './hallShafts.js';
 import { recordPostRenderTargetAllocation } from '../postTelemetry.js';
 import { prepareExactShaderProgram } from '../shaderLinkReporter.js';
 import { createCompiledWorldDrawCommands } from '../compiledWorldDrawCommands.js';
@@ -327,6 +328,7 @@ export class SpaceRenderGraph {
       uDirection: new THREE.Vector2(1,0), uSharpness: 700,
     });
     this.bloomDownsampleMaterial = shaderMaterial(BLOOM_DOWNSAMPLE_FRAG, {
+      ...hallUniforms(this.blackBloomTexture),
       tDiffuse: null,
       uTexel: new THREE.Vector2(1, 1),
       uUvScale: new THREE.Vector2(1, 1),
@@ -512,7 +514,7 @@ export class SpaceRenderGraph {
       }
       if (this._bloomActive()) {
         const timedBloom = gpu?.begin('graphBloom', gpuOrigin);
-        try { if (this._renderBloom() === false) return false; }
+        try { if (this._renderBloom(scene, camera) === false) return false; }
         finally { if (timedBloom) gpu.end(); }
       }
       this._renderDistortion(camera, gpu, gpuOrigin);
@@ -885,10 +887,12 @@ export class SpaceRenderGraph {
     return aoOk;
   }
 
-  _renderBloom() {
+  _renderBloom(scene, camera) {
     const renderer = this.renderer;
     const levels = this.bloomTargets.length;
     const down = this.bloomDownsampleMaterial.uniforms;
+    const shaftLevel = bindHallShafts(down, scene, camera, this.sceneTarget.depthTexture,
+      this.blackBloomTexture, this._firstBloomDivisor(), levels);
     const exposure = this.options.exposure;
     down.uThreshold.value = this.options.bloomThreshold / exposure;
     down.uKnee.value = this.options.bloomKnee / exposure;
@@ -903,6 +907,8 @@ export class SpaceRenderGraph {
       down.uUvScale.value.set(1, 1);
       down.uUvOffset.value.set(0, 0);
       down.uBright.value = i === 0 ? 1 : 0;
+      // Level 1 contributes half as much as the compact and balanced first level.
+      down.uHallGain.value = i === shaftLevel ? (i === 1 ? 2 : 1) : 0;
       if (!this.quad.render(renderer, this.bloomDownsampleMaterial, target)) return false;
       if (this.drawCensus) this.drawCensus.lap(renderer, 'bloom');
       source = target.texture;
