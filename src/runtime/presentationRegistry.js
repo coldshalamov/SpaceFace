@@ -38,12 +38,7 @@ import { pylonHud } from '../ui/pylonHud.js';
 import { planetHud } from '../ui/planetHud.js';
 import { miningHud } from '../ui/miningHud.js';
 import { sectorArrivalPlate } from '../ui/sectorArrivalPlate.js';
-import { createShipbreakingYardBrowserEntries } from '../features/shipbreakingYard/browser.js';
-import { createSalvageTenderPromptSystem } from '../features/salvageTender/prompts.js';
-import { createCinderglassJobPromptSystem } from '../features/cinderglassJob/presentation.js';
-import { createCounterweightCircuitPromptSystem } from '../features/counterweightCircuit/prompts.js';
-import { createBreakwaterSpurPromptSystem } from '../features/breakwaterSpur/presentation.js';
-import { salvageOutfitsPrompt } from '../features/salvageOutfits/integration.js';
+import { createProExperienceBrowserEntries } from '../features/proExperiencesBrowser.js';
 
 export function createPresentationRegistry(ctx) {
   const gameplay = ctx.state?.settings?.gameplay || {};
@@ -57,12 +52,7 @@ export function createPresentationRegistry(ctx) {
   if (ctx.applyRuntimeFeatures !== false) applyFeatureConfigToMaps(resolved.features);
   bindRuntimeToState(ctx.state, resolved, resolved);
   const entries = [
-    ...createShipbreakingYardBrowserEntries(),
-    ['salvageTenderPrompt', createSalvageTenderPromptSystem()],
-    ['counterweightCircuitPrompt', createCounterweightCircuitPromptSystem()],
-    ['cinderglassJobPrompt', createCinderglassJobPromptSystem()],
-    ['breakwaterSpurPrompt', createBreakwaterSpurPromptSystem()],
-    ['salvageOutfitsPrompt', Object.create(salvageOutfitsPrompt)],
+    ...createProExperienceBrowserEntries(),
     ...[impoundPayPrompt, warrantOfferPrompt, moralTrapPrompt, wreckChoicePrompt, stuckTowPrompt,
       lastShiftPrompt, redKitePrompt, ilexArkPrompt, mothlightPrompt, palletJackPrompt,
       towlineTablePrompt, borrowedVoicePrompt, borrowedSunPrompt, masslineHud, massSeedHud,

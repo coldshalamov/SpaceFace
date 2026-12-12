@@ -63,7 +63,7 @@ import { borrowedVoicePrompt } from '../ui/borrowedVoicePrompt.js';
 import { borrowedSun } from '../systems/borrowedSun.js';
 import { borrowedSunPrompt } from '../ui/borrowedSunPrompt.js';
 import { createProExperienceSystemEntries } from '../features/proExperienceSystems.js';
-import { createShipbreakingYardBrowserEntries } from '../features/shipbreakingYard/browser.js';
+import { createProExperienceBrowserEntries } from '../features/proExperiencesBrowser.js';
 import { buildIdentity } from '../systems/buildIdentity.js';
 import { lawSecurity, lawWitnessesNear } from '../systems/lawSecurity.js';
 import { setDeadDropWitnessSource } from '../systems/boreDeadDrop.js';
@@ -449,7 +449,7 @@ function buildRegistrySystemLookup(aiSlot, flightSlot) {
     ['borrowedSun', borrowedSun],
     ['borrowedSunPrompt', borrowedSunPrompt],
     ...createProExperienceSystemEntries(),
-    ...createShipbreakingYardBrowserEntries(),
+    ...createProExperienceBrowserEntries(),
     ['planetRuntime', planetRuntime],
     ['combat', combat],
     ['combatOutcome', combatOutcome],

@@ -4,16 +4,27 @@ import { createCeresNinthMouthVisuals } from '../render/ceresNinthMouthVisuals.j
 import { createRigWorkshopView } from './rigWorkshop/view.js';
 // The production browser's existing UI and prepared-frame owners drive these adapters.
 // There is no gameplay owner here: decisions are intents and all views read sim facts.
-import { presentShipbreakingYardFrame, releaseShipbreakingYardPresentation } from './shipbreakingYard/browser.js';
+import { createShipbreakingYardBrowserEntries, presentShipbreakingYardFrame, releaseShipbreakingYardPresentation } from './shipbreakingYard/browser.js';
 import { createSalvageTenderPromptSystem } from './salvageTender/prompts.js';
 import { updateSalvageTenderPresentation, releaseSalvageTenderPresentation } from './salvageTender/presentation.js';
 import { createCounterweightCircuitPromptSystem } from './counterweightCircuit/prompts.js';
 import { updateCounterweightCircuitPresentation, releaseCounterweightCircuitPresentation } from './counterweightCircuit/presentation.js';
-import { mountSalvageOutfitsPresentation } from './salvageOutfits/integration.js';
+import { salvageOutfitsPrompt, mountSalvageOutfitsPresentation } from './salvageOutfits/integration.js';
 import { createIndustrialDisastersPresentation } from './industrialDisasters/presentationAdapter.js';
 import { createCinderglassJobPromptSystem } from './cinderglassJob/presentation.js';
 import { createBreakwaterSpurPromptSystem, mountBreakwaterSpurPresentation } from './breakwaterSpur/presentation.js';
 import * as THREE from 'three';
+
+export function createProExperienceBrowserEntries() {
+  return [
+    ...createShipbreakingYardBrowserEntries(),
+    ['salvageTenderPrompt', createSalvageTenderPromptSystem()],
+    ['counterweightCircuitPrompt', createCounterweightCircuitPromptSystem()],
+    ['cinderglassJobPrompt', createCinderglassJobPromptSystem()],
+    ['breakwaterSpurPrompt', createBreakwaterSpurPromptSystem()],
+    ['salvageOutfitsPrompt', Object.create(salvageOutfitsPrompt)],
+  ];
+}
 
 const OWNERS = new WeakMap();
 const signature = offer => offer ? JSON.stringify(offer) : '';
