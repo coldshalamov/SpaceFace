@@ -116,7 +116,7 @@ import { installSingleSamplePackedOrmShader } from './packedOrmShader.js';
 export { installSingleSamplePackedOrmShader } from './packedOrmShader.js';
 import { configureRealtimeCanopyMaterials } from './canopyMaterialPolicy.js';
 import { boundMountedWaspTrim } from './waspTrimEmission.js';
-import { LANCER_PAINT, CORSAIR_PAINT } from './illustratedHullLayout.js';
+import { LANCER_PAINT, CORSAIR_PAINT, fittedHullPaint } from './illustratedHullLayout.js';
 import { invalidateShadowCasterPolicy } from './shadowCasterPolicy.js';
 import { armCallbackAfterPresent, postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS, forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTasks.js';
@@ -20699,12 +20699,21 @@ function wearSheetForBodyClass(bodyClass, palette, material) {
 }
 
 function installShipWear(material, base, palette) {
-  const strength = Number(palette?.wear) || 0;
+  // The ore carrier is working salvage machinery, even on a civilian
+  // route. Reuse the oil and dock rash sheet already on the Hitch.
+  const barge = base?.userData?.forgeShip === 'ore_barge';
+  const strength = barge ? WEAR_BY_CLASS.foundry_prop : Number(palette?.wear) || 0;
   if (!(strength > 0) || !base?.userData?.spacefaceHullBounds) return;
   const semanticRole = String(base.userData.spacefaceMaterialRole || '').trim().toLowerCase();
   if (!STENCIL_SURFACE_ROLES.has(semanticRole)) return;
-  const payload = wearPayloadFor(wearSheetForBodyClass(palette.wearClass, palette, material), base.userData.spacefaceHullBounds);
-  if (payload) material.userData = { ...(material.userData || {}), spacefaceHullWear: { ...payload, strength } };
+  const sheet = barge ? 'hitch' : wearSheetForBodyClass(palette.wearClass, palette, material);
+  const payload = wearPayloadFor(sheet, base.userData.spacefaceHullBounds);
+  if (!payload) return;
+  material.userData = { ...(material.userData || {}), spacefaceHullWear: { ...payload, strength } };
+  if (barge && semanticRole === 'mechanical') {
+    material.roughness = Math.max(0.78, material.roughness);
+    material.envMapIntensity = Math.min(0.85, material.envMapIntensity);
+  }
 }
 
 export function sharedMaterialFor(base, tags, palette) {
@@ -20739,9 +20748,7 @@ export function sharedMaterialFor(base, tags, palette) {
       material.color?.lerp?.(new THREE.Color(1.0, 0.52, 0.16), 0.35);
     }
     hostileWarmTrim(material, base, palette);
-    markHostileHull(material, palette);
-    installShipStencils(material, base, palette);
-    installShipWear(material, base, palette);
+    installHullFinish(material, base, palette);
     applyStationOwnerSurface(material, palette.wearClass, palette.wear);
     material.name = authoredMaterialName(base, tags, role, tint, false);
     const programFamily = authoredMaterialProgramFamily(base, tags, role, false);
@@ -20797,17 +20804,17 @@ function warmTrimShareToken(base, palette) {
 // Hostile hull clones carry the value floor and warm key-side rim flag the illustrated shader
 // reads live (illustratedSurface hostileRimParams). The share key already splits by trim colour,
 // so every hostile palette gets its own clone and the player's and friends' materials stay untouched.
-function markHostileHull(material, palette) {
+function installHullFinish(material, base, palette) {
   const warm = palette && palette.trimEmissive;
-  if (warm == null || !material) return material;
-  const weight = warm === HOSTILE_TRIM.heavy ? 'heavy' : warm === HOSTILE_TRIM.light ? 'light' : 'medium';
-  material.userData = { ...(material.userData || {}), sfHostile: true, sfHostileWeight: weight };
-  const data = material.userData;
-  if (palette.threatPaint && data.spacefaceHullBounds && data.spacefaceMaterialRole === 'hull'
-      && data.forgeFinish === 'paint' && (data.forgeShip === 'wasp' || data.forgeShip === 'ashline_rig_corsair_blade')) {
-    data.spacefaceHullLayout = { ...data.spacefaceHullBounds, ...palette.threatPaint };
+  if (warm != null) {
+    const weight = warm === HOSTILE_TRIM.heavy ? 'heavy' : warm === HOSTILE_TRIM.light ? 'light' : 'medium';
+    material.userData = { ...(material.userData || {}), sfHostile: true, sfHostileWeight: weight };
   }
-  return material;
+  installShipStencils(material, base, palette);
+  installShipWear(material, base, palette);
+  const data = material.userData;
+  const paint = fittedHullPaint(data, palette.threatPaint);
+  if (paint) data.spacefaceHullLayout = { ...data.spacefaceHullBounds, ...paint };
 }
 
 export function hostileWarmTrim(material, base, palette) {
@@ -20846,9 +20853,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
       ), palette, role,
     );
     hostileWarmTrim(material, base, palette);
-    markHostileHull(material, palette);
-    installShipStencils(material, base, palette);
-    installShipWear(material, base, palette);
+    installHullFinish(material, base, palette);
     applyStationOwnerSurface(material, palette.wearClass, palette.wear);
     material.name = authoredMaterialName(base, tags, role, tint, true);
     material.userData = {

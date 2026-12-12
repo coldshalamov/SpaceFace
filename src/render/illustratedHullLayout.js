@@ -15,6 +15,26 @@ export const HULL_LAYOUT_KIND_OUTLAW_PATCHED = 10;
 // flies the same airframe as the player's Wasp.
 export const LANCER_PAINT = Object.freeze({ kind: 11, strength: 0.96, accent: '#cee8dd' });
 export const CORSAIR_PAINT = Object.freeze({ kind: 12, strength: 0.90, accent: '#c4743f' });
+const FREIGHT_BANDS = Object.freeze({ kind: 13, strength: 0.88, accent: '#f3cb79' });
+const REAVER_FINS = Object.freeze({ kind: 14, strength: 0.96, accent: '#f1ac61' });
+const PATROL_BANDS = Object.freeze({ kind: 15, strength: 0.92, accent: '#e5f3fa' });
+
+/** Mount only on the authored panels. These ship IDs come from the
+ * released part, so a faction kit keeps its own identity across LODs. */
+export function fittedHullPaint(data, threatPaint) {
+  if (!data?.spacefaceHullBounds || data.spacefaceMaterialRole !== 'hull') return null;
+  const ship = data.forgeShip;
+  if (ship === 'helios_span_mts' || ship === 'helios_span') {
+    return data.spacefaceAuthoredMaterialName === 'Material_Armor_box' || data.forgeFinish === 'paint'
+      ? FREIGHT_BANDS : null;
+  }
+  if (data.forgeFinish !== 'paint') return null;
+  if (ship === 'ashline_rig') return REAVER_FINS;
+  if (ship === 'hornet_scn_interdictor' || ship === 'wasp_scn_patrol') {
+    return data.spacefaceHullStencils?.decalId === 'concord' ? PATROL_BANDS : null;
+  }
+  return ship === 'wasp' || ship === 'ashline_rig_corsair_blade' ? threatPaint : null;
+}
 // Normalised hull x (`sfLong`) of the repaired seam: panel-grid seam n = 3, i.e.
 // (x + 0.51) * 7 = 3 exactly, where the grid already draws a seam. It sits well aft of the
 // nose band (0.22..0.30), so the break can never touch the nose mark.
@@ -189,6 +209,37 @@ export const HULL_LAYOUT_GLSL = /* glsl */`
     float sfServiceBlock = (1.0 - smoothstep(-0.13, -0.08, sfLong)) * smoothstep(-0.18, -0.12, sfP.z);
     sfUndercoat = 0.72 + sfPanel * 0.16 - sfServiceBlock * 0.36;
     sfMark = sfAccess * sfDeck * 0.65 + sfNoseBand * sfShoulder;
+  } else if (sfLayoutKind > 14.5) {
+    // Matching inspection bands sweep from the aft deck out to both
+    // wings. Leave the central registry and the roundel on clear paint.
+    float sfArm = sfLong + 0.14 + sfSpan * 0.34;
+    float sfArmAA = max(0.004, fwidth(sfArm));
+    float sfDouble = max(1.0 - smoothstep(0.037, 0.037 + sfArmAA, abs(sfArm)),
+      1.0 - smoothstep(0.012, 0.012 + sfArmAA, abs(sfArm + 0.084)));
+    sfMark = sfDouble * smoothstep(0.125, 0.155, sfSpan);
+    sfUndercoat = 0.46 + sfPanel * 0.08;
+  } else if (sfLayoutKind > 13.5) {
+    // The Rig's forward prongs are offset blades. Cut dark gullets into
+    // the paint and lift the torn lips in the existing relief pass.
+    float sfPhase = (sfLong + 0.08) * 6.0 + step(0.0, sfP.z) * 0.36;
+    float sfTooth = fract(sfPhase);
+    float sfEdge = sfSpan + sfLong * 0.16 - 0.45 + sfTooth * 0.17;
+    float sfProng = smoothstep(-0.08, 0.0, sfLong) * smoothstep(0.18, 0.26, sfSpan);
+    float sfBite = sfProng * (1.0 - smoothstep(0.18, 0.50, fwidth(sfPhase)));
+    float sfLip = smoothstep(-0.02, 0.01 + fwidth(sfSpan), sfEdge);
+    sfUndercoat = mix(0.61 + sfPanel * 0.14, 0.11, sfBite);
+    sfMark = sfBite * sfLip;
+    sfSurfaceRelief += sfMark * sfHullSize.z * 0.012;
+    sfNeutralPaint = 1.0;
+  } else if (sfLayoutKind > 12.5) {
+    // Bind the Span's broad cargo shoulders together with two gold
+    // straps. Stop at the box ends, before the motor and cab.
+    float sfBox = abs(sfLong + 0.015);
+    float sfBay = (1.0 - smoothstep(0.252, 0.267, sfBox)) * smoothstep(0.12, 0.23, sfSpan);
+    float sfStrap = 1.0 - smoothstep(0.032, 0.042 + fwidth(sfLong), abs(sfBox - 0.177));
+    sfMark = sfBay * max(sfStrap, smoothstep(0.35, 0.38, sfSpan) * 0.66);
+    sfUndercoat = mix(0.51, 1.08, sfBay) + sfPanel * 0.1;
+    sfNeutralPaint = 1.0;
   } else if (sfLayoutKind > 11.5) {
     // The Blade keeps its copper chine. Darken the high deck, leaving
     // two low, swept outer rails visible over the engines.

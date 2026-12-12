@@ -8,6 +8,11 @@ import { prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
 import { applyAuthoredMaterialProfile } from '../src/render/authoredMaterialProfiles.js';
 import { calibrateWaspTrimEmission } from '../src/render/waspTrimEmission.js';
 import { paletteFor, sharedMaterialFor, wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
+import { createGameState } from '../src/core/gameState.js';
+import { TRAFFIC_ROLES } from '../src/data/trafficPresentationReads.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { factionHullFor, traffic } from '../src/systems/traffic.js';
 
 const assetId = 'SF_WASP_PRODUCTION_V1';
 const cyanName = 'Material_Emissive_Cyan';
@@ -91,6 +96,56 @@ test('Corsair deck and Lancer nose use fitted geometry without leaking onto a pi
     }
   }
 });
+function trafficHull(role, factionId) {
+  const owner = Object.assign(Object.create(traffic), { state: createGameState(802) });
+  const def = TRAFFIC_ROLES[role];
+  const ship = makeShipEntitySpec(factionHullFor(def.ship, factionId, () => 0), {
+    team: def.team, factionId, pos: { x: 19, z: 31 },
+  });
+  owner._stampTrafficDurableIdentity(ship, 'sector_helios_prime', role, def, 0);
+  return ship;
+}
+
+test('traffic uses the cargo boxes, dull ore machinery, torn Rig prongs and paired inspection bands', async () => {
+  const trader = await fittedHull(trafficHull('hauler', 'faction_mts'), 'helios-span-mts');
+  const barge = await fittedHull(trafficHull('ore_carrier', 'faction_scn'), 'ore-barge');
+  const pirate = await fittedHull(makeEnemySpawnSpec('reaver_pirate', 2, { x: 0, z: 0 }), 'ashline-rig');
+  const patrol = await fittedHull(makeEnemySpawnSpec('patrol_lawman', 4, { x: 0, z: 0 }), 'hornet-scn-interdictor');
+  const machinery = barge('Material_Mechanical');
+  const wear = machinery.material.userData.spacefaceHullWear;
+  assert.equal(wear.classId, 'hitch');
+  assert.equal(wear.texture, barge('Material_Hull').material.userData.spacefaceHullWear.texture);
+  assert.ok(wear.strength > 0 && machinery.material.roughness >= 0.78);
+  assert.ok(machinery.material.envMapIntensity < machinery.part.material.envMapIntensity);
+  assert.equal(barge('Material_Canopy').material.userData.spacefaceHullWear, undefined);
+  assert.equal(trader('Material_Armor').material.userData.spacefaceHullLayout, undefined);
+  const inspect = (mount, name, kind) => {
+    const { part, material } = mount(name);
+    const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+    material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.sfLayoutKind.value, kind);
+    assert.equal(part.geometry.attributes.sfHullPosition.count, part.geometry.attributes.position.count);
+    assert.equal(material.map, part.material.map);
+    assert.equal(material, mount(name).material);
+  };
+  inspect(trader, 'Material_Hull', 13);
+  inspect(trader, 'Material_Armor_box', 13);
+  inspect(pirate, 'Material_Hull', 14);
+  // Only the canvas is stubbed. Admission must have a real Concord
+  // sheet before it adds the paired wing bands.
+  const previous = globalThis.document;
+  try {
+    const ctx = new Proxy({ measureText: () => ({ width: 10 }) },
+      { get: (target, key) => key in target ? target[key] : () => {} });
+    globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+    inspect(patrol, 'Material_Hull', 15);
+    assert.equal(patrol('Material_Hull').material.userData.spacefaceHullStencils.decalId, 'concord');
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+});
+
 test('actual authored base Wasp source uses the same calibrated blueprint response', async () => {
   const sourceUrl = 'assets/ships/parts/wholeships/wasp_production_v1.glb';
   const { gltf } = await decode('wasp', sourceUrl);
