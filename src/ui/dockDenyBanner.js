@@ -29,6 +29,8 @@ import { mountDataState, settleDataState } from './uiPrimitives.js';
 import { MAP_FOCUS, openGalaxyMap } from './mapAuthority.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { stationGrudgeOwedCr } from '../economy/stationConditions.js';
+import { dockApproachFor } from '../core/dockRange.js';
+import { resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 
 const DEBOUNCE_S = 2;        // same station inside this simTime window = one attempt
 const BANNER_TTL_MS = 8000; // long enough to read the fault and take the verb, short enough to leave flight alone
@@ -39,6 +41,7 @@ const DENY_CODES = Object.freeze({
   under_construction: 'BERTH_OFFLINE',
   quarantine: 'QUARANTINE_SEAL',
   hostile_rep: 'DOCKING_CLEARANCE_REVOKED',
+  speed: 'APPROACH_SPEED',
 });
 
 // Only show terms the berth actually enforces.
@@ -66,8 +69,67 @@ export function dockDenyRemedyLine(state, deny) {
     case 'quarantine': return 'Wait for the quarantine seal to lift.';
     case 'under_construction': return 'Wait for commissioning to finish.';
     case 'abandoned': return 'No dock crew. Plot another berth.';
+    case 'speed': {
+      // The gate is the berth manifest's own speedGate, carried on the deny (no second value here).
+      const gate = Number(deny.speedGate);
+      return Number.isFinite(gate) && gate > 0 ? `Slow to ${gate} WU/s or less at the berth.` : 'Brake before docking.';
+    }
     default: return null;
   }
+}
+
+// SHIFT-41: excessive approach speed at the berth. dockDenyReason has no speed refusal, and this
+// banner must not invent one: the gate is the berth manifest's own speedGate, read through the
+// same owners the dock prompt uses (resolveCollisionProxyManifest + dockApproachFor, whose
+// gate/radius/overGate are the manifest berth values at the hull's own dock anchor). Stations
+// with no docking manifest resolve no approach and keep today's behaviour — no threshold here.
+// Reachable on the attempt handler's own state: the same player/station entities the attempt
+// caller (input doDock, via createDockIntent's actor) already reads, so no new plumbing.
+export function dockApproachSpeedDeny(state, stationRef) {
+  if (!state) return null;
+  const refId = typeof stationRef === 'string'
+    ? stationRef
+    : (stationRef && (stationRef.stationId || (stationRef.data && stationRef.data.stationId))) || null;
+  let station = null;
+  if (refId) {
+    const byStationId = state.entityIndex && state.entityIndex.byStationId;
+    const indexed = byStationId && typeof byStationId.get === 'function' ? byStationId.get(refId) : null;
+    if (indexed && indexed.alive !== false && indexed.type === 'station') station = indexed;
+    if (!station) {
+      const list = (state.entityIndex && state.entityIndex.stations) || state.entityList || [];
+      if (Array.isArray(list)) {
+        station = list.find((e) => e && e.alive !== false && e.type === 'station'
+          && e.data && e.data.stationId === refId) || null;
+      }
+    }
+  }
+  if (!station && stationRef && typeof stationRef === 'object' && stationRef.pos) station = stationRef;
+  if (!station) return null;
+  const stationId = refId || (station.data && station.data.stationId) || null;
+
+  let player = state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(state.playerId) : null;
+  if (!player && state.playerId != null && Array.isArray(state.entityList)) {
+    player = state.entityList.find((e) => e && e.id === state.playerId) || null;
+  }
+  if (!player || !player.pos) return null;
+
+  const manifest = resolveCollisionProxyManifest(station);
+  const approach = manifest && manifest.docking ? dockApproachFor(manifest, station, player, {}) : null;
+  if (!approach || !approach.overGate) return null;
+
+  const data = station.data || {};
+  const label = station.name || data.name
+    || String(stationId || 'station').replace(/^station_/, '').replace(/_/g, ' ');
+  return {
+    stationId,
+    label,
+    reason: 'speed',
+    text: 'Brake before docking.',
+    factionId: station.factionId || data.factionId || null,
+    speedGate: approach.gate,
+    speed: approach.speed,
+  };
 }
 
 // ── registry SYSTEMS-only entry (no update; event-driven) ──────────────────────────────────────
@@ -96,7 +158,9 @@ export const dockDenyBanner = {
     const ref = p.station || p.stationId;
     if (!ref) return;
 
-    const deny = resolveDockDeny(state, ref);
+    // Access refusals keep their own reasons: speed is only the call when the berth would
+    // otherwise take the ship but the approach is over the manifest gate.
+    const deny = resolveDockDeny(state, ref) || dockApproachSpeedDeny(state, ref);
     if (!deny) return; // dockable → surface NOTHING
 
     // Debounce: attempt+docked double-signal (or key mashing) inside the window is one attempt.
@@ -109,9 +173,11 @@ export const dockDenyBanner = {
     // line below stays the bare refusal (one voice per attempt, never doubled).
     const remedy = dockDenyRemedyLine(state, deny);
     if (!state.ui || typeof state.ui !== 'object') state.ui = {};
-    state.ui.dockDeny = { stationId: deny.stationId, label: deny.label, reason: deny.reason, text: deny.text, remedy, t: now };
+    state.ui.dockDeny = { stationId: deny.stationId, label: deny.label, reason: deny.reason, text: deny.text, remedy, t: now,
+      ...(deny.reason === 'speed' ? { speedGate: deny.speedGate } : {}) };
     if (this._bus && this._bus.emit) {
-      this._bus.emit('dock:denied', { stationId: deny.stationId, reason: deny.reason, text: deny.text, remedy });
+      this._bus.emit('dock:denied', { stationId: deny.stationId, reason: deny.reason, text: deny.text, remedy,
+        ...(deny.reason === 'speed' ? { speedGate: deny.speedGate } : {}) });
     }
 
     // ONE comm-denial voice line per attempt — through the arbiter, never a raw toast.

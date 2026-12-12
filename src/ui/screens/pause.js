@@ -21,6 +21,7 @@ import { canQuit, requestQuit } from '../quitGame.js';
 import { laneSetMode } from '../../core/simLaneSharedCommands.js';
 import { SF_DEV, devSurfacesOpen } from '../../core/devMode.js';
 import { CREDITS } from '../../data/credits.js';
+import { STATION_BY_ID } from '../../data/sectors.js';
 import { leftoverVersionLabel, leftoverVersionDisplay, paintLeftoverVersion } from './mainMenu.js';
 import { el, words, settle, cue, bindFocusLadder, stack, row } from '../kit/index.js';
 import { createJournalStrip } from '../kit/journalStrip.js';
@@ -322,6 +323,37 @@ export function pauseResumeDestination(state, uiOwner) {
   return { id: 'flight', label: 'Resume flight', disabled: false };
 }
 
+// SHIFT-52: the subtitle under the pause title names the berth while docked. The docked fact is
+// the same one above — ui.docked (commitDockedUiState) plus ui.dockedStationId naming where.
+// The name comes from the live station entity (runtime-registered berths) or the authored sector
+// table (STATION_BY_ID, the same table the station shell resolves), never from the id alone:
+// an id with no known name carries no line rather than an invented one. Airborne, no line —
+// what was there before (nothing under the title) stays.
+function dockedStationName(state, stationId) {
+  const byStationId = state && state.entityIndex && state.entityIndex.byStationId;
+  const indexed = byStationId && typeof byStationId.get === 'function' ? byStationId.get(stationId) : null;
+  const list = (state && state.entityIndex && state.entityIndex.stations) || (state && state.entityList) || [];
+  const scanned = Array.isArray(list)
+    ? list.find((e) => e && e.alive !== false && e.type === 'station' && e.data && e.data.stationId === stationId)
+    : null;
+  for (const entity of [indexed, scanned]) {
+    const data = (entity && entity.data) || {};
+    const name = String(data.displayName || data.name || data.callsign || (entity && entity.name) || '').trim();
+    if (name) return name;
+  }
+  const authored = STATION_BY_ID.get(stationId);
+  return authored && authored.name ? String(authored.name).trim() : '';
+}
+
+export function pauseBerthLine(state) {
+  const ui = state && state.ui;
+  if (!ui || ui.docked !== true) return '';
+  const stationId = ui.dockedStationId;
+  if (typeof stationId !== 'string' || !stationId) return '';
+  const name = dockedStationName(state, stationId);
+  return name ? 'Docked at ' + name : '';
+}
+
 /** Repaint the resume verb (and the foot's Esc caption) for the destination the live docked
  *  state names now. The sheet stays mounted across opens, so mount alone would keep naming
  *  the flight the player left an hour ago; onShow/refresh repaint it in place — no remount,
@@ -339,6 +371,17 @@ function paintPauseResumeVerb(ctx) {
   }
   if (els && els.escResumeVerb && els.escResumeVerb.textContent !== dest.label) els.escResumeVerb.textContent = dest.label;
   return dest;
+}
+
+/** Repaint the berth subtitle for the live docked state (same mounted-sheet rule as the resume
+ *  verb: mount alone would keep naming the berth — or the flight — the player left). */
+function paintPauseBerthLine(ctx) {
+  const node = els && els.berthLine;
+  if (!node) return '';
+  const line = pauseBerthLine(ctx && ctx.state);
+  if (node.textContent !== line) node.textContent = line;
+  node.hidden = !line;
+  return line;
 }
 
 // The exit gate carries facts, not coaching: one consequence sentence, the save fact, and the
@@ -917,6 +960,7 @@ function ensurePauseHeldRanks() {
 
 function renderFlightBrief(ctx) {
   if (!els || !els.briefObjective) return;
+  paintPauseBerthLine(ctx);
   const lines = pauseStatusLines(ctx && ctx.state);
   const hitLine = ensurePauseHitLine();
   if (hitLine && lines.hit !== briefLast.hit) {
@@ -1003,6 +1047,13 @@ export const pauseScreen = {
     // The brief's kicker is this screen's copy and comes from the same localized core copy as the
     // title and every verb (check:pause-brief asserts this call).
     briefKicker.textContent = coreText('flightBrief');
+    // SHIFT-52: the berth subtitle seated under the title (after the h1 and its rule, in the
+    // title's column). Hidden unless docked; paintPauseBerthLine owns its text from then on.
+    const berthLine = el('p', 'dp-copy sf-muted sf-pause-berth', '');
+    berthLine.dataset.role = 'pause-berth';
+    berthLine.hidden = true;
+    const titleBox = (title.children && title.children[0]) || title;
+    titleBox.appendChild(berthLine);
 
 
     // .k-stage — the verbs as ONE column of words down the left edge over the held world, which is
@@ -1282,7 +1333,7 @@ export const pauseScreen = {
     if (pauseTabLadder) pauseTabLadder.dispose();
     pauseTabLadder = bindFocusLadder(rootEl, { stops: pauseTabStops, enabled: () => !photo });
     const bResume = list.querySelector(`[data-action="${resumeAction}"]`);
-    els = { bResume, title, stage, briefObjective, briefNext, briefSave, briefHeld: null, versionText, seedText, escResumeVerb };
+    els = { bResume, title, stage, briefObjective, briefNext, briefSave, briefHeld: null, versionText, seedText, escResumeVerb, berthLine };
     briefStrip = null;
     briefHeldStrip = null;
     briefLast.save = undefined;

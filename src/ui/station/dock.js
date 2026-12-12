@@ -8,12 +8,15 @@ import { stationTabGlyphSvg } from '../icons/index.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 /** The glyph each of the station's places wears, on the hub's doors and on the rail alike. People
- *  (the bar's player-facing name) is two figures, not a glass. */
+ *  (the bar's player-facing name) is two figures, not a glass. This inline mark is the live owner:
+ *  the glass in stationGlyphs.js never renders here. The lead figure's head carries one missing
+ *  chip in its rim — a gap in the arc, so the difference is silhouette, not colour, and survives
+ *  the selected state. */
 export function stationDoorGlyphSvg(glyph, size = 16) {
   if (glyph === 'people' || glyph === 'bar') {
     const stroke = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"';
     return `<svg class="dust-tab-glyph" viewBox="0 0 24 24" width="${size}" height="${size}" ${stroke} style="vertical-align:-2.5px;margin-right:6px" aria-hidden="true" focusable="false" data-tab-glyph="people">` +
-      `<circle cx="9.5" cy="8.5" r="3" ${stroke}/><path ${stroke} d="M4 19c.6-3.2 2.7-5 5.5-5s4.9 1.8 5.5 5"/>` +
+      `<path ${stroke} d="M11.96 6.78A3 3 0 1 1 10.28 5.60"/><path ${stroke} d="M4 19c.6-3.2 2.7-5 5.5-5s4.9 1.8 5.5 5"/>` +
       `<circle cx="16.8" cy="9.5" r="2.2" ${stroke} opacity="0.78"/><path ${stroke} d="M15.8 14.5c2 .3 3.6 1.8 4.2 4.5" opacity="0.78"/></svg>`;
   }
   return stationTabGlyphSvg(glyph, { size });
