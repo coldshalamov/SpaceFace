@@ -233,8 +233,14 @@ export function fragileCargoReadout(state) {
   return stacks;
 }
 
+// Rapier publishes the change that reached the hull after contact limits.
+// Older producers only supply an impulse estimate. A measured zero is real.
+function cargoDeltaV(payload) {
+  return Math.max(0, finiteOrZero(payload.appliedPlayerDeltaV ?? payload.playerDeltaV));
+}
+
 export function fragileImpactLossFraction(payload = {}) {
-  const deltaV = Math.max(0, finiteOrZero(payload.playerDeltaV));
+  const deltaV = cargoDeltaV(payload);
   if (deltaV < FRAGILE_CARGO_HARD_DELTA_V) return 0;
   const over = (deltaV - FRAGILE_CARGO_HARD_DELTA_V) / FRAGILE_CARGO_HARD_DELTA_V;
   return round4(clamp(0.05 + over * 0.08, 0.05, FRAGILE_CARGO_MAX_LOSS_FRACTION));
@@ -297,7 +303,7 @@ export function applyFragileCargoImpact(state, payload = {}, options = {}) {
     aId: payload.aId == null ? null : payload.aId,
     bId: payload.bId == null ? null : payload.bId,
     dp: round4(payload.dp),
-    playerDeltaV: round4(payload.playerDeltaV),
+    playerDeltaV: round4(cargoDeltaV(payload)),
     fraction: plan.fraction,
     items,
     totalQty: items.reduce((sum, item) => sum + item.qty, 0),
@@ -357,7 +363,7 @@ function spillCrackedCargo(state, options, payload, items, simTime, tick) {
     : null;
   if (!player || !player.pos) return out;
   const seed = (state.meta && state.meta.seed) || 1;
-  const deltaV = Math.max(0, finiteOrZero(payload.playerDeltaV));
+  const deltaV = cargoDeltaV(payload);
   const px = finiteOrZero(player.vel && player.vel.x);
   const pz = finiteOrZero(player.vel && player.vel.z);
   const base = ((hash32(seed, tick, 'fragile-spill') >>> 0) / 4294967296) * Math.PI * 2;
