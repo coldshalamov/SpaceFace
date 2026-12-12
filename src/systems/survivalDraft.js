@@ -318,7 +318,46 @@ export const survivalDraft = {
     // The shelf is re-derived on every refresh — hull and service rows included — so the
     // contract's offer law (physics_only) is judged on the finished stock the player can
     // actually buy, not only on the cards dealt at open.
-    return filterDraftOffers(rows, compileChallenge(run.seed, run.arenaMutators, run.ruleset));
+    const legalRows = filterDraftOffers(rows, compileChallenge(run.seed, run.arenaMutators, run.ruleset));
+    // Lead with an answer to the next room, from real, priced stock on this hull.
+    // Rerolling explicitly trades the curated cards for the normal seeded hand.
+    if (!this._rerolls && !run.telemetry?.circuit && (run.wave === 10 || run.wave === 20)) {
+      return this._benchShelf(legalRows, run.wave);
+    }
+    return legalRows;
+  },
+
+  _benchShelf(rows, wave) {
+    const picks = [];
+    const take = (ids, lead = '') => {
+      for (const id of ids) {
+        if (!id) continue;
+        const item = rows.find(row => row.defId === id || row.id === id);
+        if (!item?.available || picks.includes(item)) continue;
+        if (lead) item.name = `${lead} · ${item.name}`;
+        picks.push(item);
+        return;
+      }
+    };
+    const gear = rows.filter(row => Number.isInteger(row.slotIndex) && row.available);
+    const fallback = gear.find(row => MODULE_DEF_BY_ID.get(row.defId)?.slotType === 'weapon');
+    if (wave === 10) {
+      take(['wpn_mass_driver', 'wpn_concussion_cannon_s', 'mod_charge_rack', fallback?.id], 'Split the Warden');
+      take(['mod_winch_hd', 'mod_massline_spool_m']);
+      take(['svc_hull_patch', 'mod_shield_booster_s']);
+    } else {
+      take(['mod_frame_coupler_m', 'mod_winch_hd', 'mod_massline_spool_m', fallback?.id], 'Sling through the Wall');
+    }
+    const spoils = wave === 10 && this.state.stunts?.rewards?.clearedWaves?.[10];
+    for (const item of gear) {
+      if (picks.length >= SURVIVAL_DRAFT_CHOICES) break;
+      if (picks.includes(item) || (spoils && item.id === 'snarl')) continue;
+      picks.push(item);
+    }
+    if (spoils) take(['snarl', 'incinerator', 'sticky'], 'BOSS SPOILS');
+    const ids = new Set(picks.map(item => item.id));
+    for (const item of rows) item.dealt = ids.has(item.id);
+    return picks.concat(rows.filter(row => !row.dealt));
   },
 
   /** PQ-175.02 catalog audit. Pure data; does not touch the open draft. */

@@ -104,6 +104,7 @@ export const SWARM_BOSS_TRICKS = Object.freeze({
     squadId: 'swarm:boss:corsair_wing',
     // DRAFT copy
     kilnLine: 'Five of them. One mind. How dull.',
+    breakLine: 'Five minds. Now none.',
     line: 'Tie two together, or put a body through the formation.',
   }),
   mirrorjaw_foreman: Object.freeze({

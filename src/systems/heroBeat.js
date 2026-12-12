@@ -31,6 +31,7 @@ export const HERO_BEAT_CAUSES = Object.freeze({
   PLOUGH_KILL: 'ploughKill',
   RAZOR_RELEASE: 'razorRelease',
   BOSS_BREAK: 'bossBreak',
+  WING_BREAK: 'wingBreak',
 });
 
 const ZERO_NORMAL = Object.freeze({ x: 0, z: 0 });
@@ -81,6 +82,9 @@ export const heroBeat = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._listen('tether:releaseRated', (payload) => this._onReleaseRated(payload));
     this._listen('swarm:bossDown', (payload) => this._onBossDown(payload));
+    this._listen('swarmBoss:formationBroken', p => {
+      if (p?.first && p.bossId === 'corsair_wing') this._beat(HERO_BEAT_CAUSES.WING_BREAK, p.pos, ZERO_NORMAL, 200);
+    });
     this._listen('combat:ploughKill', (payload) => this._onCollisionBeat(
       HERO_BEAT_CAUSES.PLOUGH_KILL, payload));
     this._listen('combat:throwKillHeavy', (payload) => this._onCollisionBeat(

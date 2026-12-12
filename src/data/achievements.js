@@ -441,6 +441,8 @@ function masteryFeat(spec) {
 }
 
 export const MASTERY_FEATS = Object.freeze([
+  masteryFeat({ id: 'corsair_break', name: 'Five Minds', event: 'swarmBoss:wingCleared',
+    description: 'Scatter the Corsair Wing with a body or a tie, then clear the round.' }),
   masteryFeat({ id: 'clean_tow', name: 'Clean Tow', event: 'objective:rope_delivered',
     description: 'Deliver the claim boulder without a collision during the tow.' }),
   masteryFeat({ id: 'hopper_swing', name: 'Hopper Swing', event: 'objective:rope_delivered',

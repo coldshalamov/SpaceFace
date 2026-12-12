@@ -93,6 +93,7 @@ const HERO_WORDS = Object.freeze({
   [HERO_BEAT_CAUSES.THROW_KILL_HEAVY]: 'HEAVY GOES DOWN',
   [HERO_BEAT_CAUSES.PLOUGH_KILL]: 'PLOUGH KILL',
   [HERO_BEAT_CAUSES.RAZOR_RELEASE]: 'RAZOR RELEASE',
+  [HERO_BEAT_CAUSES.WING_BREAK]: 'FORMATION BROKEN',
 });
 
 /** Roman marks by rank index (rank 1 says nothing — "+1 SHOT", then "BOUNCE II"). */

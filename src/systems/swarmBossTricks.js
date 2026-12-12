@@ -161,7 +161,12 @@ export const swarmBossTricks = {
     };
     on('run:wavePlanned', (p) => this._onWavePlanned(p));
     on('run:waveStarted', (p) => this._onWaveStarted(p));
-    on('run:waveCleared', () => this._teardown());
+    on('run:waveCleared', p => {
+      if (this._trick?.kind === 'formation' && this._wingScattered && p?.wave === this._wave) {
+        this._emit('swarmBoss:wingCleared', { wave: this._wave, bossId: this._trick.id });
+      }
+      this._teardown();
+    });
     on('run:ended', () => this._teardown());
     on('run:started', () => this._teardown());
     on('save:loaded', () => this._rearmFromRun());
@@ -196,6 +201,7 @@ export const swarmBossTricks = {
     this._wing = [];
     this._wingBrokenUntil = 0;
     this._wingBroken = false;
+    this._wingScattered = false;
     this._chunkLedger = new Set();
     this._craneDir = 1;
     this._craneStaggerUntil = 0;
@@ -363,7 +369,6 @@ export const swarmBossTricks = {
 
   _stepFormation(st) {
     if (!this._trick) return;
-    this._refreshWing(st);
     if (this._wingBroken && tickOf(st) >= this._wingBrokenUntil) this._reformWing();
     // A tie can complete without a fresh tether:latched receipt (a Coupler, a second latch on
     // the same tick). The scan is cheap at five bodies.
@@ -375,20 +380,16 @@ export const swarmBossTricks = {
     if (wing.length < 2) return false;
     const byId = st.combat && st.combat.attachments && st.combat.attachments.byId;
     if (!byId || typeof byId !== 'object') return false;
-    const wingIds = new Set(wing.map((entity) => entity.id));
-    const attached = new Set();
-    let pairTie = false;
-    for (const key of Object.keys(byId)) {
+    let first;
+    for (const key in byId) {
       const attachment = byId[key];
       if (!attachment || attachment.state !== 'active') continue;
       const owner = attachment.ownerId;
       const target = attachment.targetId;
-      if (target != null && wingIds.has(target)) attached.add(target);
-      if (owner != null && wingIds.has(owner) && target != null && wingIds.has(target)) pairTie = true;
-    }
-    if (pairTie || attached.size >= 2) {
-      this._breakWing('tied');
-      return true;
+      if (!wing.some(e => e.id === target && e.alive !== false)) continue;
+      const tied = owner !== target && wing.some(e => e.id === owner && e.alive !== false);
+      if (tied || (first != null && first !== target)) return this._breakWing('tied');
+      first = target;
     }
     return false;
   },
@@ -416,11 +417,15 @@ export const swarmBossTricks = {
       });
       ids.push(entity.id);
     }
+    const first = !this._wingScattered;
+    this._wingScattered = true;
+    const center = this._wing.find(e => e.alive !== false)?.pos;
     this._emit('swarmBoss:formationBroken', {
       bossId: this._trick.id, wave: this._wave, reason,
+      first, pos: center && { x: center.x, z: center.z },
       memberIds: ids, breakUntilTick: this._wingBrokenUntil,
     });
-    this._say('The wing breaks.', 'warn');
+    this._say(first ? this._trick.breakLine : 'The wing breaks.', 'warn');
     return true;
   },
 
@@ -793,9 +798,9 @@ export const swarmBossTricks = {
     if (!this._trick || !payload) return;
     const trick = this._trick;
     if (trick.kind === 'formation') {
-      const wingIds = new Set(this._wing.map((entity) => entity && entity.id));
-      const aWing = wingIds.has(payload.aId);
-      const bWing = wingIds.has(payload.bId);
+      if (this._wingBroken || this._wing.length < 2) return;
+      const aWing = this._wing.some(e => e.id === payload.aId);
+      const bWing = this._wing.some(e => e.id === payload.bId);
       if (!aWing && !bWing) return;
       const striker = aWing ? entityAt(this.state, payload.bId) : entityAt(this.state, payload.aId);
       const member = aWing ? entityAt(this.state, payload.aId) : entityAt(this.state, payload.bId);

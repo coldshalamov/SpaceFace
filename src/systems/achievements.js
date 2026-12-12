@@ -652,6 +652,7 @@ function sourceIsPlayer(payload, context, fields) {
  * `clean_round` has no single-event row: it is the damage tracker below, earned at `run:waveCleared`.
  */
 export const MASTERY_FEAT_EVENT_HANDLERS = Object.freeze({
+  'swarmBoss:wingCleared': p => p?.bossId === 'corsair_wing' ? 'corsair_break' : null,
   'tether:latched': (p, context) => (sourceIsPlayer(p, context, ['sourceId', 'actorId']) ? 'first_rope' : null),
   'massline:throw': (p, context) => (sourceIsPlayer(p, context, ['sourceId', 'actorId']) ? 'first_throw' : null),
   'tether:releaseRated': (p, context) => (
