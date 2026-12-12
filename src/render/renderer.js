@@ -18181,6 +18181,13 @@ export const render = {
         // at begin() still compile; awaiting in-flight decodes is the part that can stall.
         const crucibleWarmStarted = cookNow();
         if (crucibleWarm && !cookOverBudget()) {
+          // The roster waits for upgrades which may enqueue links after the
+          // previous drain. Their ordinary trigger is the first present, which
+          // itself waits for this roster. Let the existing loading queue own
+          // those links until the last attachment settles, including retries.
+          const endRosterDrain = state.mode === 'loading' && survivalCook
+            ? pipelineAdmissions.beginOpeningDrain(() => state.mode === 'loading' && !cookStale())
+            : null;
           try {
             if (crucibleWarm.menuCensusPromise) {
               // A title-started Adventure warm is already inside this same census. The launch
@@ -18200,6 +18207,8 @@ export const render = {
             }
           } catch (error) {
             stormWarn('crucible-bounded-roster-warm-finish-failed', '[render] crucible bounded roster warm finish failed', error);
+          } finally {
+            endRosterDrain?.();
           }
         } else if (crucibleWarm) {
           // Over-budget skips finish wholesale — but the flags finish() drains
