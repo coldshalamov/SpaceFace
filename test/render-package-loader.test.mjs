@@ -1544,6 +1544,69 @@ function pilotRuntimeFixture(loader) {
   };
 }
 
+test('a hash join tracks the current owner through a launch change without refetching', async () => {
+  const started = Promise.withResolvers(), finish = Promise.withResolvers();
+  const metadata = packageMetadata();
+  const residency = createAssetResidencyRegistry();
+  const loader = createRenderPackageLoader({
+    residency, fetchImpl: async () => assert.fail('a trusted resident hit has no metadata fetch'),
+    loadGlb() { started.resolve(); return finish.promise; },
+  });
+  try {
+    let alive = true;
+    const first = loader.load(metadata, { isResidencyOwnerActive: () => alive });
+    await started.promise;
+    let claims = [{ residencyOwner: {}, residencyRole: 'old-flight', isResidencyOwnerActive: () => alive }];
+    const joined = loader.load('https://assets.example/ship.json', {
+      expectedContentHash: metadata.contentHash, getSharedDecodeConsumers: () => claims,
+    });
+    alive = false;
+    claims = [{ residencyOwner: {}, residencyRole: 'next-flight' }];
+    finish.resolve(decodedFixture());
+    const next = await joined;
+    assert.equal(await first, next);
+    const row = residency.diagnostics().assets.find(asset => asset.key === next.residencyKey);
+    assert.equal(row.roles.includes('old-flight'), false);
+    assert.ok(row.roles.includes('next-flight'));
+  } finally { loader.dispose(); }
+});
+
+test('a relaunch shares the verified hull but replaces a changed package in the same fitting slot', async () => {
+  const hull = packageMetadata();
+  const fitting = (sha) => {
+    const entry = packageMetadata();
+    entry.render.sha256 = sha.repeat(64);
+    entry.contentHash = createHash('sha256').update(stableJsonStringify(renderPackageContentIdentity(entry))).digest('hex');
+    return entry;
+  };
+  const before = fitting('8'), after = fitting('9');
+  const mountUrl = 'assets/ships/release/parts/fitting.glb';
+  let decodes = 0;
+  const loader = createRenderPackageLoader({
+    loadGlb() { decodes++; return decodedFixture(); },
+    prepareDecoded: (_, metadata) => ({ url: metadata === hull ? PILOT_SOURCE_URL : mountUrl }),
+  });
+  const runtime = pilotRuntimeFixture(loader);
+  const load = (metadata, extra = {}) => loadAuthoredRenderPackagePilot(runtime, {
+    metadataUrl: metadata, hash: metadata.contentHash, assetId: metadata.assetId, ...extra,
+  }, metadata === hull ? PILOT_SOURCE_URL : mountUrl, {
+    optional: true, residencyOwner: {}, slot: metadata === hull ? 'hull' : 'fitting',
+  });
+  try {
+    const first = await load(hull);
+    const mount = await load(before);
+    assert.equal(await load(hull), first);
+    const next = await load(after);
+    assert.equal(mount.renderPackage.released, true);
+    assert.equal(next.renderPackage.contentHash, after.contentHash);
+    assert.equal(decodes, 3);
+    assert.equal(await load(after, { flightStaticV3: true, runtimeHash: '7'.repeat(64) }), null,
+      'a changed runtime binding cannot inherit the outer URL cache hit');
+    assert.equal(await load(hull), first);
+    assert.equal(decodes, 3);
+  } finally { loader.dispose(); }
+});
+
 async function settledPilotHandoffFixture() {
   let clock = 0, decodes = 0, eventHook = null;
   const renderer = {}, events = [];

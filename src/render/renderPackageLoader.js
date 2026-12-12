@@ -121,9 +121,10 @@ export function createRenderPackageLoader(options = {}) {
       // decoded. Misses fall through to the authoritative metadata route below.
       const fastHash = typeof metadataOrUrl === 'string'
         ? normalizeExpectedContentHash(expectedContentHash) : null;
-      if (fastHash) {
-        const joined = await admission.wait(joinResidentPackage(
-          fastHash, normalizeExpectedRuntimeHash(expectedRuntimeHash), decodeOptions, admission,
+      const resident = fastHash && cache.get(fastHash);
+      if (resident && !resident.evicted) {
+        const joined = await admission.wait(loadResolved(
+          resident.metadata, null, fastHash, expectedRuntimeHash, decodeOptions, admission, metadataOrUrl, resident,
         ));
         if (joined) return joined;
         admission.assertActive();
@@ -144,58 +145,13 @@ export function createRenderPackageLoader(options = {}) {
     }
   }
 
-  // Join a package whose verified content hash is already resident. Mirrors the metadata-path
-  // cache-hit settle (consumer liveness, residency retain, eviction/dead-tail fallback) without
-  // touching the network or the canonicalizer. Null means "not resident now"; the caller must
-  // reload through metadata rather than inherit a stale entry.
-  async function joinResidentPackage(contentHash, expectedRuntime, loadOptions, requestAdmission) {
-    const existing = cache.get(contentHash);
-    if (!existing || existing.evicted || !existing.metadata) return null;
-    const metadata = existing.metadata;
-    if (expectedRuntime && metadata.runtimeHash !== expectedRuntime) {
-      throw new Error(
-        `Render package runtime trust-anchor mismatch for ${metadata.assetId}: `
-        + `${metadata.runtimeHash || 'missing'} != ${expectedRuntime}.`,
-      );
-    }
-    const consumerOwner = loadOptions.residencyOwner || null;
-    const sharedConsumers = typeof loadOptions.getSharedDecodeConsumers === 'function'
-      ? loadOptions.getSharedDecodeConsumers()
-      : [loadOptions];
-    const consumerIsActive = (consumer) => typeof consumer.isResidencyOwnerActive !== 'function'
-      || consumer.isResidencyOwnerActive() === true;
-    const decodeConsumerActive = typeof loadOptions.getSharedDecodeConsumers === 'function'
-      ? () => sharedConsumers.some(consumerIsActive)
-      : loadOptions.isResidencyOwnerActive;
-    if (typeof decodeConsumerActive === 'function' && existing.liveConsumers) {
-      existing.liveConsumers.push(decodeConsumerActive);
-    }
-    const decodeWarm = /warm|runway|prewarm|armory|predicted/i.test(String(loadOptions.residencyRole || ''));
-    const decodeServed = !decodeWarm && !!consumerOwner;
-    const loaded = await existing.promise;
-    requestAdmission.assertActive();
-    if (existing.evicted || loaded == null) return null;
-    for (const consumer of sharedConsumers) {
-      const owner = consumer.residencyOwner;
-      if (!owner || !consumerIsActive(consumer)) continue;
-      const warm = /warm|runway|prewarm|armory|predicted/i.test(String(consumer.residencyRole || ''));
-      residency.retain(existing.key, owner, {
-        role: consumer.residencyRole || 'live-boundary',
-        sectorId: consumer.residencySectorId || null,
-        decodeWarm: warm,
-        decodeServed: !warm,
-        ...(consumer.residencySoftLease === true ? { softLease: true } : {}),
-      });
-    }
-    if (!retainPackageOwner(existing, decodeWarm, decodeServed)) return null;
-    return loaded;
-  }
-
-  async function loadResolved(metadataValue, baseUrl, expectedContentHash, expectedRuntimeHash, loadOptions = {}, requestAdmission, metadataUrl = null) {
+  // A fast hash hit skips metadata work, but still goes through the same live consumer
+  // checks and owner handoff as a metadata hit. A stale hit falls back to resolving the URL.
+  async function loadResolved(metadataValue, baseUrl, expectedContentHash, expectedRuntimeHash, loadOptions, requestAdmission, metadataUrl, resident = null) {
     requestAdmission.assertActive();
     if (disposed) throw new Error('Render package loader has been disposed.');
-    assertValidRenderPackage(metadataValue);
-    const metadata = deepFreeze(metadataValue);
+    if (!resident) assertValidRenderPackage(metadataValue);
+    const metadata = resident ? resident.metadata : deepFreeze(metadataValue);
     const expectedHash = normalizeExpectedContentHash(expectedContentHash);
     const expectedRuntime = normalizeExpectedRuntimeHash(expectedRuntimeHash);
     // First-party packages verify once at build time: scripts/build-asset-index.mjs pins every
@@ -215,11 +171,7 @@ export function createRenderPackageLoader(options = {}) {
         + `${metadata.runtimeHash || 'missing'} != ${expectedRuntime}.`,
       );
     }
-    return loadVerified(metadata, baseUrl, expectedHash, expectedRuntime, loadOptions, requestAdmission, metadataUrl);
-  }
-
-  async function loadVerified(metadata, baseUrl, expectedHash, expectedRuntime, loadOptions, requestAdmission, metadataUrl) {
-    const signature = runtimePackageSignature(metadata);
+    const signature = resident ? resident.signature : runtimePackageSignature(metadata);
     const contentHash = metadata.contentHash;
     // The consumer's presentation owner lands on the entry synchronously — at commit for fresh
     // decodes, before resolve on cache hits. Without it a just-decoded package sits strictly
@@ -263,7 +215,7 @@ export function createRenderPackageLoader(options = {}) {
         });
       }
     };
-    const existing = cache.get(contentHash);
+    const existing = resident || cache.get(contentHash);
     if (existing) {
       if (existing.signature !== signature) {
         throw new Error(`Render package content hash collision for ${contentHash}.`);
@@ -278,6 +230,7 @@ export function createRenderPackageLoader(options = {}) {
       requestAdmission.assertActive();
       if (existing.evicted) {
         if (cache.get(contentHash) === existing) cache.delete(contentHash);
+        if (resident) return null;
         return loadResolved(metadata, baseUrl, expectedHash, expectedRuntime, loadOptions, requestAdmission, metadataUrl);
       }
       // A shared entry that resolved null produced no mountable package generation. Drop it so
@@ -292,6 +245,7 @@ export function createRenderPackageLoader(options = {}) {
       // evicted-owner entry reacquires residency — with the decodeWarm flag threaded so a warm
       // re-decode keeps its soft-eviction protection (and a failed reacquire still throws).
       if (!retainPackageOwner(existing, decodeWarm, decodeServed)) {
+        if (resident) return null;
         throw new Error(`Render package ${metadata.assetId} could not reacquire residency.`);
       }
       return loaded;

@@ -1664,8 +1664,8 @@ export function assembleRenderPackageRecord(renderPackage, url, assetLabel = nul
 // residency predicate/warm object. Keep this closure at module scope so its context contains only
 // the cache owner tuple, rather than sharing `loadAuthoredRenderPackagePilot`'s request scope.
 function subscribeExactPackageTaskToStaleness(renderPackage, runtime, cacheKey, task) {
-  if (!renderPackage || typeof renderPackage.onStale !== 'function') return;
-  renderPackage.onStale(() => {
+  if (!renderPackage || typeof renderPackage.onStale !== 'function' || runtime.assets.get(cacheKey) !== task) return;
+  task.sfUnsubscribePackage = renderPackage.onStale(() => {
     if (runtime.assets.get(cacheKey) === task) runtime.assets.delete(cacheKey);
   });
 }
@@ -1674,7 +1674,23 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
   const slot = options.slot || null;
   const optional = options.optional === true;
   const cacheKey = authoredPartCacheKey(url, slot);
-  if (!authoredConsumerIsActive(options) && !runtime.assets.has(cacheKey)) return null;
+  const active = authoredConsumerIsActive(options);
+  const previous = runtime.assets.get(cacheKey);
+  if (!active && !previous) return null;
+  // The renderer looks up a slot by its stable URL. Never let this outer task bypass
+  // the package loader's trust anchors when a refit replaces the file in that slot.
+  const { hash, metadataUrl, assetId } = pilot;
+  const flightStatic = pilot.flightStaticV3 === true;
+  const expectedRuntime = flightStatic ? pilot.runtimeHash : null;
+  if (previous && (previous.sfPackageHash !== hash || previous.sfPackageRuntime !== expectedRuntime
+    || previous.sfFlightStatic !== flightStatic)) {
+    if (!active) return null;
+    previous.sfSuperseded = true;
+    previous.sfUnsubscribePackage?.();
+    runtime.assets.delete(cacheKey);
+    // One source task owns one package lease. Existing mounted instances own their own.
+    previous.then(record => record?.renderPackage?.release('source-package-replaced'), () => {});
+  }
   const packageConsumer = {
     residencyOwner: options.residencyOwner || runtime.defaultResidencyOwner,
     residencyRole: options.residencyRole
@@ -1682,32 +1698,18 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
     residencySectorId: options.sectorId || null,
     residencySoftLease: !options.residencyOwner
       && WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || '')),
-    isResidencyOwnerActive: () => authoredConsumerIsActive(options),
+    isResidencyOwnerActive: () => !task.sfSuperseded && authoredConsumerIsActive(options),
   };
   const task = admitAuthoredAssetTask(runtime, cacheKey, (admission) => (
-    runtime.renderPackages.load(pilot.metadataUrl, {
+    runtime.renderPackages.load(metadataUrl, {
       signal: admission.signal,
       // Byte progress re-arms this task's 120 s admission wall: a slow-but-flowing handset
       // download must not be aborted mid-stream while it is actively arriving (D188).
       onFetchProgress: () => admission.touch(),
-      expectedContentHash: pilot.hash,
-      ...(pilot.flightStaticV3 === true ? { expectedRuntimeHash: pilot.runtimeHash } : {}),
-      // Let the package entry carry this consumer's owner from the commit itself; retaining only
-      // in the outer continuation leaves a strictly cache-owned window that byte-pressure
-      // eviction can reclaim mid-mount (decode→evict→retry livelock). Scopeless callers claim
-      // the shared runtime-cache session owner, matching the late-retain fallback below.
-      residencyOwner: options.residencyOwner || runtime.defaultResidencyOwner,
-      residencyRole: options.residencyRole
-        || (options.residencyOwner ? ASSET_RETAIN_ROLE.LIVE_BOUNDARY : ASSET_RETAIN_ROLE.RUNTIME_CACHE),
-      residencySectorId: options.sectorId || null,
-      // Same ownerless-warm predicate as the GLB lane: with no boundary lifecycle to release
-      // the pin, a non-soft warm role on the session fallback owner would pin the package
-      // forever. softLease keeps it inside the soft-eviction tier; decodeWarm makes it lose
-      // the byte-pressure race last, mirroring the decode-cache retain.
+      expectedContentHash: hash,
+      ...(flightStatic ? { expectedRuntimeHash: expectedRuntime } : {}),
+      // Carry the owner at commit, before byte pressure can reclaim the package.
       ...packageConsumer,
-      residencySoftLease: !options.residencyOwner
-        && WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || '')),
-      isResidencyOwnerActive: () => authoredConsumerIsActive(options),
       // Source-URL dedupe means later consumers never call renderPackages.load themselves.
       // Keep shared decode liveness separate from this first caller's residency ownership:
       // a live joiner needs the bytes but must not revive the departed creator's retain.
@@ -1725,9 +1727,7 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
       // Owner departed mid-load (the tail's inactive-owner settle): a null is classified by
       // the caller's isResidencyOwnerActive predicate — it must not stamp a load failure.
       if (!renderPackage) return null;
-      return assembleRenderPackageRecord(renderPackage, url, pilot.assetId, {
-        flightStaticV3: pilot.flightStaticV3 === true,
-      });
+      return assembleRenderPackageRecord(renderPackage, url, assetId, { flightStaticV3: flightStatic });
     })
       .catch((error) => {
         if (!runtime.retiring && !admission.signal.aborted && runtime.assets.get(cacheKey) === task) {
@@ -1738,6 +1738,11 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
       })
   ));
   if (!task) return null;
+  if (task !== previous) {
+    task.sfPackageHash = hash;
+    task.sfPackageRuntime = expectedRuntime;
+    task.sfFlightStatic = flightStatic;
+  }
 
   if (runtime.pendingAssetTasks && runtime.pendingAssetTasks.has(task)) {
     let consumers = packageTaskConsumers.get(task);
@@ -1773,7 +1778,7 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
       }
       return null;
     });
-    if (!record || runtime.retiring) return null;
+    if (!record || runtime.retiring || task.sfSuperseded) return null;
     const stalePackage = record.renderPackage
       && (record.renderPackage.evicted === true || record.renderPackage.released === true);
     if (stalePackage) {
@@ -1790,15 +1795,12 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
       return loadAuthoredRenderPackagePilot(runtime, pilot, url, options);
     }
     if (handoff && record.renderPackage !== cachedPackage) return null;
-    const owner = options.residencyOwner || runtime.defaultResidencyOwner;
-    const ownerlessWarm = !options.residencyOwner
-      && WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || ''));
+    const owner = packageConsumer.residencyOwner;
     if (owner) {
       const retainOptions = {
-        role: options.residencyRole
-          || (options.residencyOwner ? ASSET_RETAIN_ROLE.LIVE_BOUNDARY : ASSET_RETAIN_ROLE.RUNTIME_CACHE),
+        role: packageConsumer.residencyRole,
         sectorId: options.sectorId,
-        ...(ownerlessWarm ? { softLease: true, decodeWarm: true } : {}),
+        ...(packageConsumer.residencySoftLease ? { softLease: true, decodeWarm: true } : {}),
       };
       // The package carries its own residency registry; the renderer lane posts through the one
       // authored retain call. Headless runtime fixtures (no renderer) keep the package's guarded
