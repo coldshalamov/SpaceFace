@@ -7635,7 +7635,10 @@ export const save = {
     let timeEffects = null;
     let restoreSource = null;
     try {
-    const finalizeLoadedGame = this.helpers && typeof this.helpers.finalizeLoadedGame === 'function'
+    // Recovery rebuilds the previous world inside the failed load. It must never
+    // reserve a second title transition or publish a success for that attempt.
+    const admitting = options?.rollback !== true;
+    const finalizeLoadedGame = admitting && this.helpers && typeof this.helpers.finalizeLoadedGame === 'function'
       ? this.helpers.finalizeLoadedGame
       : null;
     const beginLoadedGameTransition = this.helpers
@@ -7644,7 +7647,7 @@ export const save = {
       : null;
     // Reserve ownership before any restore event can synchronously start a newer route.
     // The token travels to the async visual finalizer so stale completions become no-ops.
-    const transitionToken = beginLoadedGameTransition ? beginLoadedGameTransition() : null;
+    const transitionToken = admitting && beginLoadedGameTransition ? beginLoadedGameTransition() : null;
     // Per-session channel for the mid-restore 'loading' flip: a chunk-level throw must hand
     // the pre-flip mode back to the failure path, or the veil gate stays armed forever.
     this._restoreModeBeforeLoading = null;
@@ -7705,7 +7708,7 @@ export const save = {
     return {
       data, slot, options, state, timeEffects, restoreSource, runEpoch,
       entityIdRemap, finalizeLoadedGame, transitionToken,
-      flightAdmissionPending: !!finalizeLoadedGame || this.helpers?.deferFlightAdmission === true,
+      flightAdmissionPending: admitting && (!!finalizeLoadedGame || this.helpers?.deferFlightAdmission === true),
       pendingRestoringEmit,
       finalizerPending: false,
     };
@@ -8456,8 +8459,15 @@ export const save = {
         s.superseded = true;
         return;
       }
+      // A queued route drains in _closeRestoreSession. Never expose a transient
+      // pilot to the finalizer between native adoption and that hand-off.
+      if (this._pendingRunTransition) return;
       const restoredEntity = state.entities.get(state.playerId);
-      if (restoredEntity?.pos && restoredEntity?.vel) {
+      const validMotion = restoredEntity && restoredEntity.alive !== false
+        && Number.isFinite(restoredEntity.pos?.x) && Number.isFinite(restoredEntity.pos?.z)
+        && Number.isFinite(restoredEntity.vel?.x) && Number.isFinite(restoredEntity.vel?.z);
+      if (!validMotion && flightAdmissionPending) throw new Error('Save has no flyable pilot after physics restore');
+      if (validMotion && options?.rollback !== true) {
         // Native adoption and restore listeners have finished, but gameplay is still frozen.
         // The later main-side mirror can include collisions or braking before event replay.
         this.bus.emit('save:restoreCommitted', {
@@ -8470,7 +8480,7 @@ export const save = {
           }),
         });
       }
-      if (finalizeLoadedGame) {
+      if (finalizeLoadedGame && !this._pendingRunTransition) {
         let finalizerResult;
         try {
           const finalizerPayload = transitionToken ? { slot, transitionToken } : { slot };

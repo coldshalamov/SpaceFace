@@ -4,6 +4,7 @@ export function installWorkerContinueTransition(bus, {
   workerActive, isCurrent, finalize, fail,
 }) {
   let pendingToken = null;
+  bus.on('game:exitToMenu', () => { pendingToken = null; });
   const hasPending = () => pendingToken !== null && isCurrent(pendingToken);
 
   const settle = (action) => (payload) => {
