@@ -504,7 +504,7 @@ function saveSeedOf(state) {
   return state && state.meta && Number.isFinite(state.meta.seed) ? state.meta.seed : 0;
 }
 
-function callsign(entity, seed = 0) {
+export function callsign(entity, seed = 0) {
   const data = entity && entity.data || {};
   const aceBoss = data.aceMemory && data.aceMemory.role === 'boss' ? data.aceMemory.aceName : null;
   const authored = data.callsign || data.scanLabel || data.name || aceBoss;

@@ -66,6 +66,7 @@ import {
   CONTACT_HAIL_REQUEST_TTL_S,
   CONTACT_HAIL_ACTION_HEAVE_TO,
   CONTACT_HAIL_ACTION_TOW_ASSIST,
+  callsign as contactHailCallsign,
   contactHailAvailability,
   createContactHailOffer,
   createContactHailResponse,
@@ -112,6 +113,25 @@ const HAIL_REFUSAL_TEXT = Object.freeze({
   nebula_wash: 'The nebula ate the hail',
   sensors_blind: 'Sensors out — nobody hears the hail',
 });
+
+// SHIFT-62: the failed-hail sentence names the last confirmed callsign when one was
+// retained for this target; with none it keeps the generic wording above verbatim.
+function hailRefusalText(reason, name) {
+  switch (reason) {
+    case 'unresolved_target': return `No answer from ${name} — no contact to hail`;
+    case 'stale_target': return `${name} isn't the contact you're locked on`;
+    case 'dead_target': return `No answer — ${name} is gone`;
+    case 'unsupported_target':
+    case 'unsupported_contact': return `${name} doesn't take a hail`;
+    case 'out_of_reveal_range': return `Too far to hail ${name} — close in`;
+    case 'parley_expired': return `The demand from ${name} has already expired`;
+    case 'nebula_wash': return `The nebula ate the hail to ${name}`;
+    case 'sensors_blind': return `Sensors out — ${name} hears no hail`;
+    default: return HAIL_REFUSAL_TEXT[reason] || null;
+  }
+}
+
+const HAIL_CALLSIGN_BOOK_CAP = 64;
 
 /** 'out' when the sensor bank is dead, 'jammed' when a status killed the capability, else null. */
 /** A dead or jammed sensor bank closes the hail channel. The contact check still runs;
@@ -1113,6 +1133,7 @@ export const scanner = {
     this._contactHailNextPollTick = 0;
     this._contactHailLastTargetId = undefined;
     this._contactHailHeaveTo = null;
+    this._hailCallsigns = new Map();
     this._onSignalTrack = (payload) => this._trackSignal(payload || {});
     this._onSignalInvestigate = (payload) => this._investigateSignal(payload || {});
     this._onSignalSurveyFiled = (payload) => this._completeSurveyedSignal(payload || {});
@@ -1761,6 +1782,11 @@ export const scanner = {
       availability.workLabel = work?.label || '';
       availability.workSignature = residentWorkSignature(work);
     }
+    // SHIFT-62: an enabled read is the identification the player saw (the hail label
+    // carries this callsign), so retain it now — the entity may be gone by refusal time.
+    if (availability.enabled && availability.entity) {
+      this._retainConfirmedHailCallsign(availability.entity, availability.targetId, state);
+    }
     return availability;
   },
 
@@ -1874,9 +1900,69 @@ export const scanner = {
     return true;
   },
 
-  _noteHailRefusal(reason) {
-    const text = HAIL_REFUSAL_TEXT[reason];
-    if (!text || !this.bus) return;
+  _hailCallsignBook() {
+    return this._hailCallsigns || (this._hailCallsigns = new Map());
+  },
+
+  // SHIFT-62 (in-memory only, never saved): remember the callsign the hail reads
+  // confirmed for a target id. The UNIDENTIFIED fallbacks are not a confirmation,
+  // so they never overwrite a retained name and never mint one after the fact.
+  // `authoredOnly` (the refusal-time read) accepts only a name painted on the hull
+  // (callsign/scanLabel/name/ace name): the registry mint is a confirmation only
+  // once an enabled hail read has actually presented it, never at refusal time.
+  _retainConfirmedHailCallsign(entity, targetId, state = this.state, authoredOnly = false) {
+    if (!entity || targetId == null) return null;
+    if (entity.type && entity.type !== 'ship' && entity.type !== 'drone') return null;
+    const data = entity.data || {};
+    const authored = data.callsign || data.scanLabel || data.name
+      || (data.aceMemory && data.aceMemory.role === 'boss' ? data.aceMemory.aceName : null);
+    if (authoredOnly && !authored) return null;
+    let name = authoredOnly ? authored : null;
+    if (!authoredOnly) {
+      try {
+        const seed = state && state.meta && Number.isFinite(state.meta.seed) ? state.meta.seed : 0;
+        name = contactHailCallsign(entity, seed);
+      } catch { return null; }
+    }
+    name = String(name || '').replace(/\s+/g, ' ').trim().toUpperCase();
+    if (!name || name === 'UNIDENTIFIED VESSEL' || name === 'UNIDENTIFIED SHIP') return null;
+    const book = this._hailCallsignBook();
+    book.delete(targetId);
+    book.set(targetId, name);
+    while (book.size > HAIL_CALLSIGN_BOOK_CAP) book.delete(book.keys().next().value);
+    return name;
+  },
+
+  _confirmedHailCallsignForRefusal(target) {
+    const state = this.state;
+    let targetId = null;
+    let entity = null;
+    if (target && typeof target === 'object') {
+      targetId = target.targetId ?? target.id ?? null;
+      entity = target.entity || null;
+      if (!entity && (target.type === 'ship' || target.type === 'drone')) entity = target;
+    } else if (target != null) {
+      targetId = target;
+    }
+    if (targetId == null && state && state.player) targetId = state.player.targetId ?? null;
+    if (!entity && targetId != null && state && state.entities && typeof state.entities.get === 'function') {
+      try { entity = state.entities.get(targetId) || null; } catch { entity = null; }
+    }
+    // At refusal time the entity may still be here (dead, distant, blinded): a name
+    // painted on the hull is a confirmation too, so retain it before composing.
+    if (entity) this._retainConfirmedHailCallsign(entity, entity.id ?? targetId, state, true);
+    const book = this._hailCallsignBook();
+    if (targetId != null && book.has(targetId)) return book.get(targetId);
+    if (targetId != null && book.has(String(targetId))) return book.get(String(targetId));
+    if (entity && entity.id != null && book.has(entity.id)) return book.get(entity.id);
+    return null;
+  },
+
+  _noteHailRefusal(reason, target) {
+    const generic = HAIL_REFUSAL_TEXT[reason];
+    if (!generic || !this.bus) return;
+    const name = this._confirmedHailCallsignForRefusal(target);
+    const text = name ? (hailRefusalText(reason, name) || generic) : generic;
     this.bus.emit('toast', { text, kind: 'warn', ttl: 1.6 });
   },
 
@@ -1886,7 +1972,7 @@ export const scanner = {
     if (!availability.enabled || payload.targetId != null && payload.targetId !== availability.targetId) {
       this._clearContactHail('request_invalid');
       const reason = !availability.enabled ? availability.reason : 'stale_target';
-      this._noteHailRefusal(reason);
+      this._noteHailRefusal(reason, payload.targetId ?? availability);
       return false;
     }
     if (availability.kind === 'red_kite') {
@@ -1901,7 +1987,7 @@ export const scanner = {
       const demand = pirateParleyDemandForHandoff(availability.parley);
       if (!demand || !(Number(demand.deadlineAt) > Number(state.simTime || 0))) {
         this._clearContactHail('parley_invalid');
-        this._noteHailRefusal('parley_expired');
+        this._noteHailRefusal('parley_expired', availability);
         return false;
       }
       this._clearContactHail('parley_handoff');
@@ -2250,6 +2336,7 @@ export const scanner = {
     // a load restores whatever the save held (same law as _cooldownUntil in newGame), so a latch
     // must not ride across lifecycle resets and lock heave-to out for the whole old timestamp.
     this._contactHailHeaveTo = null;
+    this._hailCallsignBook().clear();
     this._clearContactHail(reason);
     this._contactHailAvailability = null;
     this._contactHailAvailabilitySignature = '';
