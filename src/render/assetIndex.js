@@ -2,9 +2,7 @@
 // scripts/build-asset-index.mjs from the packaged pilots and their render-package metadata;
 // first-party assets verify there, at build time, and nothing at runtime hashes them.
 //
-// This leaf imports no Three and no Node: sim data modules (wholeShipVisualIdentity,
-// wreckHulkCollision) resolve packaged files through it, and render reaches the same rows
-// through the re-export on renderPackageLoader.js.
+// The simulation consumes only the generated wholeShipReleases projection.
 import ASSET_INDEX from './assetIndex.json' with { type: 'json' };
 
 export { ASSET_INDEX };

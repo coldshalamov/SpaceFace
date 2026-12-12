@@ -13,6 +13,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ASSET_INDEX_RELATIVE_PATH = 'src/render/assetIndex.json';
+const WHOLE_SHIP_RELEASES = 'src/data/wholeShipReleases.json';
 export const ASSET_INDEX_SCHEMA = 'spaceface.assetIndex.v1';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -79,6 +80,16 @@ export function serializeAssetIndex(rows) {
   return `{"schema":"${ASSET_INDEX_SCHEMA}","assets":{\n${lines.join(',\n')}\n}}\n`;
 }
 
+// Workers need to know which files exist and whether a hull still matches its
+// measured collision model. Derive both answers from the same release rows.
+export function serializeWholeShipReleases(rows) {
+  const parts = 'assets/ships/release/parts/';
+  const files = rows.filter(row => row.sourceUrl.startsWith(parts + 'wholeships/'))
+    .map(row => [row.sourceUrl.slice(parts.length), row.sourceSha256])
+    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  return JSON.stringify(Object.fromEntries(files), null, 2) + '\n';
+}
+
 async function readJson(repoRoot, relativePath) {
   return JSON.parse(await readFile(resolve(repoRoot, relativePath), 'utf8'));
 }
@@ -102,14 +113,18 @@ export async function buildAssetIndex(options = {}) {
   const check = options.check === true;
   const repoRoot = resolve(options.repoRoot || REPO_ROOT);
   const rows = await readAssetIndexRows({ repoRoot });
-  const source = serializeAssetIndex(rows);
-  const target = resolve(repoRoot, ASSET_INDEX_RELATIVE_PATH);
+  await publish(repoRoot, ASSET_INDEX_RELATIVE_PATH, serializeAssetIndex(rows), check);
+  await publish(repoRoot, WHOLE_SHIP_RELEASES, serializeWholeShipReleases(rows), check);
+  return Object.freeze({ count: rows.length, action: check ? 'fresh' : 'written' });
+}
+
+async function publish(repoRoot, path, source, check) {
+  const target = resolve(repoRoot, path);
   if (check) {
-    const current = await readFile(target, 'utf8');
-    if (current !== source) {
-      throw new Error(`${ASSET_INDEX_RELATIVE_PATH} is stale; run node scripts/build-asset-index.mjs.`);
+    if (await readFile(target, 'utf8') !== source) {
+      throw new Error(path + ' is stale. Run node scripts/build-asset-index.mjs.');
     }
-    return Object.freeze({ count: rows.length, action: 'fresh' });
+    return;
   }
   // The dev server may be serving this module while packages publish. Replace a complete
   // sibling file instead of truncating the live module (also avoids Windows reader locks).
@@ -121,7 +136,6 @@ export async function buildAssetIndex(options = {}) {
   } finally {
     await rm(temporary, { force: true });
   }
-  return Object.freeze({ count: rows.length, action: 'written' });
 }
 
 export function parseAssetIndexArgs(argv) {

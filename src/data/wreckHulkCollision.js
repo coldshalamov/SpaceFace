@@ -4,7 +4,7 @@ import { modelTruthRow, modelTruthProxyManifest, modelTruthSkinHull,
   modelTruthSkinPolygon, isModelTruthCensusLoaded } from './modelTruth.js';
 import { mergeConvexPlanarFan } from '../core/convexPlanarFan.js';
 import { occupationalHulkQualification } from './occupationalWreckHulkFit.js';
-import { assetIndexEntries } from '../render/assetIndex.js';
+import releases from './wholeShipReleases.json' with { type: 'json' };
 import { canonicalWholeHulkDefId, wholeHulkVisualForEntity, hasWholeHulkGeometry,
   WRECK_HULK_COLLISION_PROFILE, MULE_SITE_COLLISION_PROFILE } from './wholeShipVisualIdentity.js';
 
@@ -27,9 +27,6 @@ const QUALIFIED_RELEASES = Object.freeze({
   "ship_warden": "7bd70363e78e85c53ded5b45f19e89f26cc97aab9b482d7d43c030fcd148d601",
   "ship_wasp": "a993b30cea91975086ef663a8569a4e66147478d4c27e32f9ff57fa5127dd263"
 });
-const RELEASE_BY_FILE = new Map(assetIndexEntries().map(p => [
-  p.sourceUrl.replace('assets/ships/release/parts/', ''), p.sourceSha256,
-]));
 const MODELS = new Map(); // bounded by the fifteen qualified files
 
 function freezeModel(value) {
@@ -44,11 +41,11 @@ export function wreckHulkCollisionModel(entity) {
   if (!hasWholeHulkGeometry(entity) || !isModelTruthCensusLoaded()) return null;
   const selected = wholeHulkVisualForEntity(entity), file = selected?.file;
   const defId = canonicalWholeHulkDefId(file);
-  if (!defId || RELEASE_BY_FILE.get(file) !== QUALIFIED_RELEASES[defId]) return null;
+  if (!defId || releases[file] !== QUALIFIED_RELEASES[defId]) return null;
   const row = modelTruthRow(defId);
   if (!row || row.url !== `assets/ships/release/parts/${file}`) return null;
   const occupational = defId === 'traffic:hauler'
-    ? occupationalHulkQualification(file, RELEASE_BY_FILE.get(file), row) : null;
+    ? occupationalHulkQualification(file, releases[file], row) : null;
   if (defId === 'traffic:hauler' && !occupational) return null;
   const cached = MODELS.get(file);
   if (cached?.row === row) return cached.model;
