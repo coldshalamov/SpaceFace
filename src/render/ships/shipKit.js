@@ -493,11 +493,19 @@ const SHIELD_FRAG = /* glsl */`
   uniform vec3  uColor;
   uniform float uFlash;
   uniform float uBase;
+  uniform vec4  uHit0;
+  uniform vec4  uHit1;
+  uniform vec4  uHit2;
+  uniform vec4  uHit3;
   void main() {
     vec3 N = normalize(vNormal);
     vec3 V = normalize(cameraPosition - vWorldPos);
+    // The fallback lane sums its seated shield contacts exactly like the pooled lane does, so a
+    // hull worked from one side scars on that side whichever lane draws it.
+    vec2 contact = sfShieldContact(N, uHit0) + sfShieldContact(N, uHit1)
+      + sfShieldContact(N, uHit2) + sfShieldContact(N, uHit3);
     gl_FragColor = sfShieldShellResponse(
-      sfShieldPanels(normalize(vObjDir)), sfShieldRim(N, V), uFlash, uBase, vec2(0.0), uColor);
+      sfShieldPanels(normalize(vObjDir)), sfShieldRim(N, V), uFlash, uBase, contact, uColor);
   }
 `;
 let _shieldGeo = null;
@@ -513,6 +521,10 @@ export function createShieldBubble(color = '#5fd0ff', radius = 12) {
       uColor: { value: new THREE.Color(color) },
       uFlash: { value: 0 },
       uBase:  { value: 0.0 },
+      uHit0:  { value: new THREE.Vector4() },
+      uHit1:  { value: new THREE.Vector4() },
+      uHit2:  { value: new THREE.Vector4() },
+      uHit3:  { value: new THREE.Vector4() },
       ...shieldShellUniforms(),
     },
     transparent: true,

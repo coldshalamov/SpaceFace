@@ -11,7 +11,11 @@
  */
 
 import { setShieldShellClock } from './shieldShell.js';
-import { hasShieldContact } from './shieldContacts.js';
+import { hasShieldContact, shieldStrikeRecord, SHIELD_CONTACT_EPSILON, SHIELD_HIT_SLOTS } from './shieldContacts.js';
+import {
+  clearShieldScarSeats, createShieldScarSeats, decayShieldScarSeats,
+  findShieldScarSeat, noteShieldScarStrike,
+} from './scarSeats.js';
 
 /** Match renderer.js shouldPresentShieldBubble epsilon. */
 export const SHIELD_BUBBLE_PRESENTATION_EPSILON = 0.015;
@@ -44,6 +48,132 @@ export function shouldPresentShieldBubble(shield, flash, hasContact = false, col
  * ghost sphere, and a shell built cold with its shield already up (first sync) never pulses.
  */
 export const SHIELD_REKNIT_FLASH = 0.62;
+
+/**
+ * Shield scar seats ("directional pressure, not generic glow").
+ *
+ * The pooled shell already draws each contact at its struck point, but four round-robin slots
+ * decay in lockstep, so a hull held under one-sided fire never accumulates pressure anywhere —
+ * every ring is equally bright, equally brief. Presentation now seats strikes the way hull scars
+ * seat (scarSeats.js): a rising contact on a side reinforces that side's seat, the seat reheats
+ * and creeps along the fire path, and slots landing in a hot seat are snapped toward the seat
+ * point and held brighter while the seat is hot. The seated values are written back into the live
+ * contact record the pooled lane uploads (its meta owner rewrites the derived record next frame
+ * and this pass re-seats, so sim truth is never touched) and mirrored into the fallback lane's
+ * uHit uniforms. Heat is a steady brightness/position cue, not motion: under reduced motion the
+ * seat simply cools slower, holding a legible static scar while the shell clock stays frozen.
+ */
+export const SHIELD_SCAR_BOOST = 0.9;
+export const SHIELD_SCAR_SEAT_DECAY_PER_S = 1.4;
+export const SHIELD_SCAR_SEAT_DECAY_REDUCED_MOTION_PER_S = 0.55;
+
+function shieldShellRadius(shieldBubble, entity) {
+  const s = shieldBubble && shieldBubble.scale && Number.isFinite(shieldBubble.scale.x) ? shieldBubble.scale.x : 0;
+  if (s > 0) return s;
+  const r = entity && Number.isFinite(entity.radius) ? entity.radius : 0;
+  return r > 0 ? r : 12;
+}
+
+/** The fallback lane's uHit vector values, resolved once per bubble (no per-frame lookups). */
+function shieldHitValues(uniforms, userData) {
+  let values = userData._sfShieldHitValues;
+  if (values === undefined) {
+    values = [
+      uniforms.uHit0 && uniforms.uHit0.value,
+      uniforms.uHit1 && uniforms.uHit1.value,
+      uniforms.uHit2 && uniforms.uHit2.value,
+      uniforms.uHit3 && uniforms.uHit3.value,
+    ];
+    userData._sfShieldHitValues = values;
+  }
+  return values;
+}
+
+function zeroShieldHitUniforms(uniforms, userData) {
+  const values = shieldHitValues(uniforms, userData);
+  for (let i = 0; i < SHIELD_HIT_SLOTS; i++) {
+    const v = values[i];
+    if (v && typeof v.set === 'function') v.set(0, 0, 0, 0);
+  }
+}
+
+/**
+ * Ingest this frame's live contacts into the bubble's shield-seat book and seat them: fresh
+ * strikes reinforce/create seats, contacts inside a hot seat snap toward the seat point and hold
+ * brighter. Runs only on the awake path (the quiet latch returns before it), reads the live
+ * record without allocating, and allocates the book exactly once per bubble on its first hit.
+ */
+export function syncShieldScarSeats(entity, shieldBubble, dt, motionReduce) {
+  const uniforms = shieldBubble.material && shieldBubble.material.uniforms;
+  if (!entity || entity.id == null || !uniforms) return;
+  const userData = shieldBubble.userData || (shieldBubble.userData = {});
+  const record = shieldStrikeRecord(entity.id);
+  const live = record?.dirs;
+  if (!live || !(entity.shield > 0)) {
+    if (userData._sfShieldScarSeats) clearShieldScarSeats(userData._sfShieldScarSeats);
+    userData._sfScarContact = null;
+    zeroShieldHitUniforms(uniforms, userData);
+    return;
+  }
+  const same = userData._sfScarContact === record;
+  if (same && userData._sfScarRevision === record.revision) return;
+  const previous = same ? userData._sfScarCursor : 0;
+  userData._sfScarContact = record;
+  userData._sfScarRevision = record.revision;
+  userData._sfScarCursor = record.cursor;
+  record.seated = true;
+  const hitValues = shieldHitValues(uniforms, userData);
+  let book = userData._sfShieldScarSeats;
+  if (!book) {
+    book = createShieldScarSeats();
+    userData._sfShieldScarSeats = book;
+  }
+  decayShieldScarSeats(book, dt, motionReduce === true
+    ? SHIELD_SCAR_SEAT_DECAY_REDUCED_MOTION_PER_S
+    : SHIELD_SCAR_SEAT_DECAY_PER_S);
+  const radius = shieldShellRadius(shieldBubble, entity);
+  const boundKey = shieldBubble.uuid || 'shieldBubble';
+  for (let i = 0; i < SHIELD_HIT_SLOTS; i++) {
+    const o = i * 4;
+    const w = live[o + 3];
+    if (!(w > SHIELD_CONTACT_EPSILON)) {
+      const stale = hitValues[i];
+      if (stale && typeof stale.set === 'function') stale.set(0, 0, 0, 0);
+      continue;
+    }
+    const len = Math.hypot(live[o], live[o + 1], live[o + 2]);
+    if (!(len > 1e-4)) continue;
+    const dx = live[o] / len; const dy = live[o + 1] / len; const dz = live[o + 2] / len;
+    const age = (record.cursor - 1 - i + SHIELD_HIT_SLOTS) % SHIELD_HIT_SLOTS;
+    const fresh = record.cursor - 1 - age >= previous;
+    const px = dx * radius; const py = dy * radius; const pz = dz * radius;
+    if (fresh) noteShieldScarStrike(book, entity.id, boundKey, px, py, pz, radius);
+    let seatedW = w;
+    let sx = dx; let sy = dy; let sz = dz;
+    const seatIndex = findShieldScarSeat(book, entity.id, boundKey, px, py, pz);
+    if (seatIndex >= 0) {
+      const seat = book[seatIndex];
+      const heat = seat.heat;
+      if (heat > 0) {
+        seatedW = Math.min(1, w * (1 + SHIELD_SCAR_BOOST * heat));
+        live[o + 3] = seatedW;
+        const seatLen = Math.hypot(seat.localX, seat.localY, seat.localZ);
+        if (seatLen > 1e-4) {
+          const pull = 0.45 * heat;
+          let bx = dx + (seat.localX / seatLen) * pull;
+          let by = dy + (seat.localY / seatLen) * pull;
+          let bz = dz + (seat.localZ / seatLen) * pull;
+          const blen = Math.hypot(bx, by, bz) || 1;
+          bx = bx / blen; by = by / blen; bz = bz / blen;
+          sx = bx; sy = by; sz = bz;
+          live[o] = sx * len; live[o + 1] = sy * len; live[o + 2] = sz * len;
+        }
+      }
+    }
+    const v = hitValues[i];
+    if (v && typeof v.set === 'function') v.set(sx * len, sy * len, sz * len, seatedW);
+  }
+}
 
 /** Pure transition decision: the flash a DOWN -> UP shield transition earns, else 0. */
 export function shieldReknitFlashForTransition(previousShield, shield) {
@@ -121,6 +251,10 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
   }
   userData._prevShield = entity.shield;
 
+  // Seat this frame's contacts before visibility/latch reads: the pooled lane uploads the live
+  // record after this pass, so the cluster it draws is the seated one.
+  syncShieldScarSeats(entity, shieldBubble, dt, motionReduce === true);
+
   const visible = shouldPresentShieldBubble(
     entity.shield,
     flash,
@@ -137,6 +271,10 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
     && !hasShieldContact(entity.id)
   ) {
     userData._sfShieldQuietLatched = true;
+    // Cold and quiet: retire the seats so the next engagement clusters from scratch, and keep the
+    // unchanged-frame latch path free of seat work entirely.
+    if (userData._sfShieldScarSeats) clearShieldScarSeats(userData._sfShieldScarSeats);
+    userData._sfScarContact = null;
   }
 
   return false;

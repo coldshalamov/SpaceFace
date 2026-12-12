@@ -55,7 +55,7 @@ function ensureRecord(entityId) {
     record = {
       dirs: new Float32Array(SHIELD_HIT_SLOTS * 4),
       meta: new Float32Array(SHIELD_HIT_SLOTS * META_STRIDE),
-      cursor: 0,
+      cursor: 0, revision: 0, seated: false,
     };
     hits.set(entityId, record);
   }
@@ -121,6 +121,13 @@ export function addShieldContact(entityId, dirX, dirY, dirZ, strength = 1) {
   // contacts on one hull never land on the same stagger.
   const stagger = ((record.cursor + 1) * GOLDEN) % 1;
   record.cursor++;
+  // Two render submissions can bracket a new hit without an intervening age.
+  // Restore unweighted radiance before the new strike is seated.
+  if (record.seated) {
+    for (let i = 0; i < SHIELD_HIT_SLOTS; i++) writeSlot(record.dirs, record.meta, i);
+    record.seated = false;
+  }
+  record.revision++;
   const m = slot * META_STRIDE;
   const len = Math.hypot(dirX, dirY, dirZ) || 1;
   record.meta[m + META_AGE] = 0;
@@ -136,6 +143,8 @@ export function ageShieldContacts(dt) {
   if (!(dt > 0)) return;
   for (const [id, record] of hits) {
     const { dirs, meta } = record;
+    record.seated = false;
+    record.revision++;
     let any = false;
     for (let i = 0; i < SHIELD_HIT_SLOTS; i++) {
       const m = i * META_STRIDE;
@@ -145,6 +154,11 @@ export function ageShieldContacts(dt) {
     }
     if (!any) hits.delete(id);
   }
+}
+
+/** The lane that seats strikes consumes the contact cursor once per revision. */
+export function shieldStrikeRecord(entityId) {
+  return hits.get(entityId) || null;
 }
 
 export function readShieldContacts(entityId, out) {

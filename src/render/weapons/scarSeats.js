@@ -102,3 +102,146 @@ export function reinforceScarSeat(slot, localX = 0, localY = 0, localZ = 0) {
   }
   return plan;
 }
+
+// ---------------------------------------------------------------------------------------------
+// SHIELD SCAR SEATS — the same seat law, seated on the shield shell instead of the hull.
+//
+// A defended hull under one-sided fire used to read as four rotating contact slots plus a generic
+// flash: sustained pressure never accumulated anywhere. Shield strikes now seat the way hull
+// strikes seat — inside an existing seat's reach they reinforce it (widen, reheats, creeps along
+// the fire path), outside it they open a new seat — so pressure visibly clusters on the struck
+// side. Points live on the shell sphere (direction × authored shell radius); a point outside the
+// authored radius clamps to the nearest shell point. The book is a fixed set of preallocated
+// slots the presenter fills in place: no allocation on a strike, none on an unchanged frame.
+// ---------------------------------------------------------------------------------------------
+
+/** Bounded shield-seat book size: one seat per contact side a hull can plausibly be worked from. */
+export const SHIELD_SCAR_SEAT_SLOTS = 4;
+/** A seat opens this wide as a fraction of the shell radius (reach ≈ 22° of arc at spawn). */
+export const SHIELD_SCAR_SEAT_WIDTH_FRACTION = 0.34;
+/** Spawn width floor/cap (wu) so tiny swarm shells still seat and big shells stay local. */
+export const SHIELD_SCAR_SEAT_WIDTH_MIN_WU = 2.2;
+export const SHIELD_SCAR_SEAT_WIDTH_MAX_WU = 5.0;
+/** Wider reach for READING a seat back than for absorbing into it, so the glow pools on the seat. */
+export const SHIELD_SCAR_SEAT_READ_SCALE = 1.3;
+/** Seat heat below this is cold: the slot retires back to the free pool. */
+export const SHIELD_SCAR_SEAT_HEAT_EPSILON = 0.02;
+
+/** A fresh, empty shield-seat book. Allocated once per bubble by the presenter, then reused. */
+export function createShieldScarSeats() {
+  const slots = [];
+  for (let i = 0; i < SHIELD_SCAR_SEAT_SLOTS; i++) {
+    slots.push({
+      alive: 0, persistent: true, targetId: null, boundKey: null,
+      localX: 0, localY: 0, localZ: 0, width: 0, height: 0, life: 1, age: 0, heat: 0,
+    });
+  }
+  return slots;
+}
+
+/**
+ * Clamp a point to the authored shell radius, writing into the caller's reused `out` triple.
+ * Outside points scale down to the nearest shell point; inside points pass through unchanged.
+ * Returns the point length after clamping (0 for a degenerate origin point).
+ */
+export function clampShieldScarPoint(x, y, z, radius, out) {
+  const r = Number.isFinite(radius) && radius > 0 ? radius : 1;
+  const px = finiteOr(x); const py = finiteOr(y); const pz = finiteOr(z);
+  const len = Math.hypot(px, py, pz);
+  if (!(len > 1e-9)) { out[0] = 0; out[1] = 0; out[2] = 0; return 0; }
+  if (len > r) {
+    const s = r / len;
+    out[0] = px * s; out[1] = py * s; out[2] = pz * s;
+    return r;
+  }
+  out[0] = px; out[1] = py; out[2] = pz;
+  return len;
+}
+
+/** The shield seat whose reach covers this shell point, or -1. Thin reuse of the hull seat law. */
+export function findShieldScarSeat(slots, targetId, boundKey, x, y, z, radiusScale = SHIELD_SCAR_SEAT_READ_SCALE) {
+  return findScarSeat(slots, targetId, boundKey, x, y, z, radiusScale);
+}
+
+/**
+ * Seat one shield strike at shell point (x,y,z): reinforce the seat it lands in, or open a new
+ * seat in a free slot — replacing the coldest seat when the book is full. Mutates the caller's
+ * preallocated slots in place (no allocation); returns the seat index, or -1 for a degenerate
+ * point. The seat reheats to full on every absorbed strike.
+ */
+export function noteShieldScarStrike(slots, targetId, boundKey, x, y, z, radius) {
+  if (!Array.isArray(slots) || targetId == null) return -1;
+  const r = Number.isFinite(radius) && radius > 0 ? radius : 12;
+  const px0 = finiteOr(x); const py0 = finiteOr(y); const pz0 = finiteOr(z);
+  const len = Math.hypot(px0, py0, pz0);
+  if (!(len > 1e-9)) return -1;
+  const s = len > r ? r / len : 1;
+  const px = px0 * s; const py = py0 * s; const pz = pz0 * s;
+  const existing = findScarSeat(slots, targetId, boundKey, px, py, pz);
+  if (existing >= 0) {
+    const seat = slots[existing];
+    reinforceScarSeat(seat, px, py, pz);
+    seat.heat = 1;
+    seat.age = 0;
+    return existing;
+  }
+  let idx = -1;
+  let weakestHeat = Infinity;
+  let weakestWidth = Infinity;
+  for (let i = 0; i < slots.length; i++) {
+    const seat = slots[i];
+    if (!seat || seat.alive !== 1) { idx = i; break; }
+    const heat = finiteOr(seat.heat);
+    const width = finiteOr(seat.width);
+    if (heat < weakestHeat || (heat === weakestHeat && width < weakestWidth)) {
+      weakestHeat = heat; weakestWidth = width; idx = i;
+    }
+  }
+  if (idx < 0) return -1;
+  const seat = slots[idx];
+  const width = Math.min(SHIELD_SCAR_SEAT_WIDTH_MAX_WU,
+    Math.max(SHIELD_SCAR_SEAT_WIDTH_MIN_WU, r * SHIELD_SCAR_SEAT_WIDTH_FRACTION));
+  seat.alive = 1;
+  seat.persistent = true;
+  seat.targetId = targetId;
+  seat.boundKey = boundKey;
+  seat.localX = px; seat.localY = py; seat.localZ = pz;
+  seat.width = width;
+  seat.height = width * 0.64;
+  seat.life = 1;
+  seat.age = 0;
+  seat.heat = 1;
+  return idx;
+}
+
+/**
+ * Cool every seat toward cold at `rate` per second; seats that fall below the heat floor retire
+ * to the free pool. Presentation-owned clock: a reduced-motion presenter passes a slower rate so
+ * the scar holds steady instead of pulsing away.
+ */
+export function decayShieldScarSeats(slots, dt, rate) {
+  if (!Array.isArray(slots) || !(dt > 0)) return;
+  const k = Math.exp(-Math.max(0, finiteOr(rate)) * dt);
+  for (let i = 0; i < slots.length; i++) {
+    const seat = slots[i];
+    if (!seat || seat.alive !== 1) continue;
+    seat.age += dt;
+    seat.heat = finiteOr(seat.heat) * k;
+    if (seat.heat < SHIELD_SCAR_SEAT_HEAT_EPSILON) {
+      seat.alive = 0;
+      seat.heat = 0;
+    }
+  }
+}
+
+/** Retire every seat in the book (shield down, latch arming): the next fight starts clean. */
+export function clearShieldScarSeats(slots) {
+  if (!Array.isArray(slots)) return;
+  for (let i = 0; i < slots.length; i++) {
+    const seat = slots[i];
+    if (!seat) continue;
+    seat.alive = 0;
+    seat.heat = 0;
+    seat.age = 0;
+  }
+}
