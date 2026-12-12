@@ -227,6 +227,11 @@ export const ACCESSIBILITY_SETTINGS_SCHEMA = [
     label: 'Audio cues', help: 'Plays sounds for wells, taut tethers, and combat telegraphs.',
   },
   {
+    key: 'keyCaptions', path: 'accessibility.keyCaptions', type: 'toggle-set',
+    options: ['hail', 'lockBreak', 'bossPhase', 'handDeal'], default: { hail: true, lockBreak: true, bossPhase: true, handDeal: true }, status: 'EXISTS',
+    label: 'Key-sound captions', help: 'One-line captions for hail, lock break, boss phase and hand deal. On by default, even when Gameplay captions is off.',
+  },
+  {
     key: 'captionSize', path: 'accessibility.captionSize', type: 'select',
     options: CAPTION_SIZES, default: 'medium', status: 'EXISTS',
     label: 'Caption size', help: 'Changes caption text size without scaling the flight view.',

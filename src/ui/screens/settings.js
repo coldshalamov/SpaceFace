@@ -607,7 +607,10 @@ const RESET_FALLBACKS = Object.freeze({
     steeringView: 'auto', racingDistance: 80, racingHeight: 42, racingLookAhead: 24,
     velocityVectoring: true, damageNumbers: true, powerFire: 'press',
   }),
-  accessibility: Object.freeze({ textScale: 1, flashIntensity: 100 }),
+  accessibility: Object.freeze({
+    textScale: 1, flashIntensity: 100,
+    keyCaptions: { hail: true, lockBreak: true, bossPhase: true, handDeal: true },
+  }),
 });
 const RESET_PAGES = Object.freeze({
   Audio: Object.freeze({ sections: ['audio'] }),
@@ -1418,8 +1421,18 @@ export const settingsScreen = {
         rowToggle(label, () => ac.holdToToggle[verb] === true,
           (v) => this._set(ctx, 'accessibility', 'holdToToggle', { ...ac.holdToToggle, [verb]: v }));
       }
+      build.header('Hearing');
       rowToggle('Gameplay captions', () => ac.captions !== false, (v) => this._set(ctx, 'accessibility', 'captions', v));
       rowToggle('Audio cues', () => ac.audioCues !== false, (v) => this._set(ctx, 'accessibility', 'audioCues', v));
+      // Key-sound captions (recipeCaptions KEY_SOUND_CAPTIONS): on by default, and still shown
+      // when Gameplay captions above is off, until a player turns that one key off here.
+      if (!ac.keyCaptions || typeof ac.keyCaptions !== 'object') ac.keyCaptions = {};
+      const keyCapRow = (key, label) => rowToggle(label, () => ac.keyCaptions[key] !== false,
+        (v) => this._set(ctx, 'accessibility', 'keyCaptions', { ...ac.keyCaptions, [key]: v }));
+      keyCapRow('hail', 'Hail caption');
+      keyCapRow('lockBreak', 'Lock-break caption');
+      keyCapRow('bossPhase', 'Boss-phase caption');
+      keyCapRow('handDeal', 'Hand-deal caption');
       const statement = build.note('Accessibility statement: contrast, motion, remapping, text size, assists and captions are all below. Voiced lines are captioned when Gameplay captions is on.');
       statement.id = ACCESSIBILITY_STATEMENT_ID;
       const checklist = evaluateChecklist(s);

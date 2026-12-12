@@ -28,6 +28,31 @@ export const HERO_RECIPE_CAPTIONS = Object.freeze({
   sfx_death_sting: Object.freeze({ text: 'Your ship is lost.', urgency: 'high', event: 'player:death' }),
 });
 
+// fh2-gap-accessibility-pack: the four key sounds always readable. Each row is keyed by the
+// real recipe that plays at that moment (hail = the radio keys opening for a hail, lock break =
+// sfx_lock_break from combatVerbCues 'lock:break', boss phase = the champion horn at bossIntro,
+// hand deal = the round-clear chord at whose breath the next hand is dealt). A key caption is on
+// by default (`accessibility.keyCaptions.<key>` absent reads on) and stays readable even when the
+// general Gameplay captions toggle is off, until the player turns that one key off in Hearing.
+export const KEY_SOUND_CAPTION_KEYS = Object.freeze(['hail', 'lockBreak', 'bossPhase', 'handDeal']);
+export const KEY_SOUND_CAPTIONS = Object.freeze({
+  sfx_comms_key_click: Object.freeze({ key: 'hail', text: 'Radio keys open.', urgency: 'speech', event: 'comms.key' }),
+  sfx_lock_break: Object.freeze({ key: 'lockBreak', text: 'Target lock breaks.', urgency: 'high', event: 'lock.break' }),
+  sfx_champion_arrive: Object.freeze({ key: 'bossPhase', text: 'A champion arrives.', urgency: 'high', event: 'swarm:bossIntro' }),
+  sfx_round_clear: Object.freeze({ key: 'handDeal', text: 'Round clear.', urgency: 'normal', event: 'swarm:roundClear' }),
+});
+
+/** The shipped key-caption defaults: all four on, including for old blobs with no keyCaptions. */
+export const KEY_CAPTION_DEFAULTS = Object.freeze({
+  hail: true, lockBreak: true, bossPhase: true, handDeal: true,
+});
+
+export function keyCaptionOn(settings, key) {
+  const kc = settings && settings.accessibility ? settings.accessibility.keyCaptions : null;
+  if (!kc || typeof kc !== 'object') return true;
+  return kc[key] !== false;
+}
+
 export function localizedCaptionText(text, clock) {
   // English stays on the cheap literal path; other languages use the same reviewed
   // phrase/catalog pipeline as the rest of the interface, including its preview rules.
@@ -36,8 +61,11 @@ export function localizedCaptionText(text, clock) {
 }
 
 export function emitAdmittedRecipeCaption(owner, recipeId, recipe, opts, busName) {
-  if (owner.state?.settings?.accessibility?.captions === false || opts?.captionOwned
-    || busName === 'comms' || isUiBlipRecipe(recipeId) || RECEIPT_CAPTIONED.has(recipeId)) return null;
+  const keyCap = KEY_SOUND_CAPTIONS[recipeId] || null;
+  const keyOn = !!keyCap && keyCaptionOn(owner.state?.settings, keyCap.key);
+  if (opts?.captionOwned || busName === 'comms' || isUiBlipRecipe(recipeId) || RECEIPT_CAPTIONED.has(recipeId)) return null;
+  if (keyCap && !keyOn) return null;
+  if (!keyCap && owner.state?.settings?.accessibility?.captions === false) return null;
   const player = owner.state?.entities?.get?.(owner.state.playerId);
   const listener = player?.pos ? { ...player.pos, rot: player.rot } : null;
   let caption = captionForGameplayRecipe(recipeId, recipe, { position: opts?.position, listener });
@@ -46,6 +74,9 @@ export function emitAdmittedRecipeCaption(owner, recipeId, recipe, opts, busName
   if (hero) {
     caption = Object.freeze({ ...caption, baseText: hero.text, authored: true, urgency: hero.urgency, event: hero.event,
       text: formatCaptionText(hero.text, caption.clock) });
+  } else if (keyCap) {
+    caption = Object.freeze({ ...caption, baseText: keyCap.text, authored: true, urgency: keyCap.urgency, event: keyCap.event,
+      text: formatCaptionText(keyCap.text, caption.clock) });
   }
   const now = owner.rt?.ctx?.currentTime ?? owner.state?.simTime ?? 0;
   const recent = owner.rt._recipeCaptionTimes ||= new Map();
@@ -55,6 +86,7 @@ export function emitAdmittedRecipeCaption(owner, recipeId, recipe, opts, busName
   if (recent.size > 128) recent.delete(recent.keys().next().value);
   owner._emitPresentationCaption(caption.baseText, {
     channel: 'cue', recipeId, authored: caption.authored, clock: caption.clock,
+    keyCaption: keyCap ? keyCap.key : undefined,
     assertive: caption.urgency === 'high' || caption.urgency === 'warn',
     physical: recipe.category === 'weapon' || recipe.category === 'explosion',
     showVisible: recipe.category !== 'weapon' && recipe.category !== 'explosion',
