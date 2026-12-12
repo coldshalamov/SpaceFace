@@ -1811,6 +1811,11 @@ export const missionObjectiveOps = {
    */
   _onPlayerDeathMissions(p) {
     if (!p || p.recoverable === false) return;
+    for (const m of this.state.missions.active) {
+      if (m.params?.towHome && (m.params.latchedTargetId != null || m.id === this.state.ui?.trackedMissionId)) {
+        this._offerTowRetry(m, this.state.entities.get(m.targetEntityIds[0]), 'Ship lost');
+      }
+    }
     const cargo = this.state.player && this.state.player.cargo;
     const items = cargo && cargo.items;
     if (!items) return;
@@ -2101,6 +2106,10 @@ export const missionObjectiveOps = {
       const ent = helpers.spawnEntity(spec);
       if (!ent) return null;
       this._stampMissionTargetIdentity(ent, m, durableSlot);
+      if (m.type === 'tow_recovery' && !m.storyTag && !m.params?.workingBattlefield
+        && !ropeDeliverStageFor(m) && m.source !== 'blackLineRecovery' && physicalRoleOf(ent) === PHYSICAL_ROLE.SLAG_CORE) {
+        m.params.towHome ||= { x: ent.pos.x, z: ent.pos.z };
+      }
       m.targetEntityIds.push(ent.id);
       return ent;
     };
@@ -3314,7 +3323,11 @@ export const missionObjectiveOps = {
       }
       // A foreign latch never stamps a rope leg: _playerLatchedTo falls back to this stamp when
       // the player tether is null, so stamping it would let a foreign latch deliver via dock.
-      const ropeForeignLatch = this._ropeDeliverStage(m) && !this._ropeLatchFromPlayer(p);
+      const ropeForeignLatch = (m.params.towHome || this._ropeDeliverStage(m)) && !this._ropeLatchFromPlayer(p);
+      if (!ropeForeignLatch && m.params.towRetry) {
+        this._resumeTow(m);
+        m.params.towRetry.returnAt = null;
+      }
       if (!ropeForeignLatch) {
         m.params.latchedRole = role;
         m.params.latchedTargetId = p.targetId;
@@ -3331,6 +3344,52 @@ export const missionObjectiveOps = {
         if (index >= 0) this._tryRopeDeliver(m, index, target, 'latched');
       }
     }
+  },
+
+  // Keep the outer row active: the saved objective, its physical target and the
+  // existing Track/Abandon routes all use that identity. Only the attempt rests.
+  _offerTowRetry(m, body, reason) {
+    const p = m.params;
+    if (!p?.towHome || p.towRetry?.phase === 'retryable' || m.status !== 'active'
+      || m.objectiveProgress >= m.objectiveTarget || !body?.alive || body.data?.missionTag !== m.id) return false;
+    const now = this.state.simTime;
+    const misses = (p.towRetry?.misses || 0) + 1;
+    if (misses === 2) m.reward_cr = Math.floor(m.reward_cr * 0.9);
+    p.towRetry = { phase: 'retryable', misses, returnAt: now + 120,
+      remaining: Number.isFinite(m.deadline_s) ? Math.max(1, m.deadline_s - now) : null };
+    m.deadline_s = null;
+    p.latchedTargetId = p.latchedRole = null;
+    m.objectiveProgress = 0;
+    this._refreshTrackedMissionNav(m);
+    this.bus.emit('mission:updated', { missionId: m.id, reason });
+    this.bus.emit('comms:popup', {
+      id: 'tow_retry', sender: 'YARD', category: 'story', ttl: 8, persist: true,
+      text: `${reason} · Hook it here for 120 s, then back at pickup. Jobs → Retry tow · ${m.reward_cr} cr${misses > 1 ? ' (−10%)' : ''}.`,
+    });
+    return true;
+  },
+
+  _resumeTow(m) {
+    const retry = m.params?.towRetry;
+    if (retry?.phase !== 'retryable') return;
+    retry.phase = 'running';
+    if (retry.remaining != null) m.deadline_s = this.state.simTime + retry.remaining;
+  },
+
+  _returnDroppedTow(m) {
+    const retry = m.params.towRetry;
+    if (retry.returnAt == null || this.state.simTime < retry.returnAt) return;
+    const core = this.state.entities.get(m.targetEntityIds[0]);
+    if (!core?.alive || core.data?.missionTag !== m.id || physicalRoleOf(core) !== PHYSICAL_ROLE.SLAG_CORE) return;
+    retry.returnAt = null;
+    const { x, z } = m.params.towHome;
+    Object.assign(core.pos, { x, z });
+    if (core.prevPos) Object.assign(core.prevPos, { x, z });
+    Object.assign(core.vel, { x: 0, z: 0 });
+    this._refreshTrackedMissionNav(m);
+    this.bus.emit('mission:updated', { missionId: m.id, targetEntityId: core.id });
+    this.bus.emit('comms:popup', { id: 'tow_retry', sender: 'YARD', category: 'story', ttl: 5,
+      text: 'Yard crew brought your tow back to pickup. Your ticket is still good.' });
   },
 
   _onPhysicalTetherDetached(p) {
@@ -3352,6 +3411,10 @@ export const missionObjectiveOps = {
       if (!m || m.status !== 'active' || !m.params || m.params.latchedTargetId !== p.targetId) continue;
       m.params.latchedTargetId = null;
       m.params.latchedRole = null;
+      if (m.params.towHome && !ROPE_BOULDER_TRANSIENT_REMOVAL_REASONS.has(p.reason)
+        && !['tether_cut', 'cut', 'release', 'throw', 'dock', 'docked', 'handoff'].includes(p.reason)) {
+        this._offerTowRetry(m, sample, 'Line lost');
+      }
       // fh2-passage-boulder: an early release (or a parted line) keeps the same boulder
       // and the same objective id — the pilot chases the dropped heavy. Refresh the
       // tracked destination from its current position instead of leaving the marker

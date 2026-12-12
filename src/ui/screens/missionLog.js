@@ -1161,7 +1161,10 @@ export function abandonSlotHtml(m, titleText) {
     return '<li><div class="k-word-sub sf-mlog-story-note" data-story-spine="true">'
       + escapeHtml(STORY_SPINE_KEEP_TEXT) + '</div></li>';
   }
-  return '<li><button class="k-word k-word--emph k-word--danger sf-mlog-btn-abandon" type="button" data-act="abandon" data-mid="'
+  const park = m.params?.towHome && m.params.latchedTargetId == null && m.params.towRetry?.phase !== 'retryable'
+    ? '<li><button class="k-word k-word--emph" type="button" data-act="leaveTow" data-mid="' + escapeHtml(m.id)
+      + '">Leave tow</button><div class="k-word-sub">Keep ticket · ' + (m.params.towRetry ? '−10% total' : 'first retry free') + '</div></li>' : '';
+  return park + '<li><button class="k-word k-word--emph k-word--danger sf-mlog-btn-abandon" type="button" data-act="abandon" data-mid="'
     + escapeHtml(m.id) + '" aria-label="' + escapeHtml('Abandon ' + titleText) + '">Abandon</button></li>';
 }
 
@@ -2706,6 +2709,8 @@ export const missionLogScreen = {
         openMapScreen(ctx, mapOpenIntentFromButton(btn));
         ctx.bus.emit('audio:cue', { id: 'ui_click' });
         return;
+      } else if (act === 'leaveTow') {
+        ctx.bus.emit('ui:abandonMission', { missionId, keepTow: true });
       } else if (act === 'abandon') {
         // Abandoning a mission forfeits progress + any standing/reputation gain — confirm (UX-2).
         const active = (ctx.state.missions && ctx.state.missions.active) || [];
@@ -3397,11 +3402,12 @@ export const missionLogScreen = {
     // An untracked contract keeps its chart verb: missionMapAction gates on tracking (its
     // waypoint route), so the fallback opens the route from the contract's own destination.
     const mapAction = openingMap || chartActionForNextStep(state, m);
+    const retry = m.params?.towRetry?.phase === 'retryable';
     const btns = el('div', 'sf-mlog-btns');
     btns.innerHTML =
       '<ul class="k-words k-words--row" aria-label="Mission actions">' +
-        (openingMap ? '' : '<li><button class="k-word k-word--emph' + (isTracked ? '' : ' k-word--primary') + ' sf-mlog-btn-track" type="button" data-act="track" data-mid="' + escapeHtml(m.id) + '" aria-pressed="' + (isTracked ? 'true' : 'false') + '" aria-label="' + escapeHtml(isTracked ? 'Tracking ' + titleText : 'Track navigation for ' + titleText) + '">' +
-          (isTracked ? 'Tracked' : 'Track') +
+        (openingMap ? '' : '<li><button class="k-word k-word--emph' + (isTracked ? '' : ' k-word--primary') + ' sf-mlog-btn-track" type="button" data-act="track" data-mid="' + escapeHtml(m.id) + '" aria-pressed="' + (isTracked ? 'true' : 'false') + '" aria-label="' + escapeHtml(retry ? 'Retry tow ' + titleText : isTracked ? 'Tracking ' + titleText : 'Track navigation for ' + titleText) + '">' +
+          (retry ? 'Retry tow' : isTracked ? 'Tracked' : 'Track') +
         '</button></li>') +
         (mapAction
           ? '<li><button class="k-word k-word--emph' + (openingMap ? ' k-word--primary' : '') + ' sf-mlog-btn-map" type="button" data-act="openMap"' + mapActionButtonAttrs(mapAction, m.id) + ' aria-label="' + escapeHtml(mapAction.title) + '">Open on the chart</button>' +

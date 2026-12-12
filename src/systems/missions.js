@@ -1013,11 +1013,17 @@ export const missions = {
 
     // ── Player intents (UI) ────────────────────────────────────────────────────────────────
     this._unsubs.push(bus.on('ui:acceptMission', (p) => this.acceptMission(p && p.missionId)));
-    this._unsubs.push(bus.on('ui:abandonMission', (p) => this.abandonMission(p && p.missionId)));
+    this._unsubs.push(bus.on('ui:abandonMission', (p) => {
+      if (!p?.keepTow) return this.abandonMission(p?.missionId);
+      const m = state.missions.active.find(row => row.id === p.missionId);
+      if (m?.params?.towHome && m.params.latchedTargetId == null) {
+        this._offerTowRetry(m, state.entities.get(m.targetEntityIds[0]), 'Tow left behind');
+      }
+    }));
     // Domain-level abandon intent: systems (e.g. moral-trap 'end' choices) settle a contract
     // through the same single-writer path as the Mission Log button.
     this._unsubs.push(bus.on('mission:abandon', (p) => { if (p && p.missionId) this.abandonMission(p.missionId); }));
-    this._unsubs.push(bus.on('ui:trackMission', (p) => { if (p && p.missionId) this.trackMission(p.missionId); }));
+    this._unsubs.push(bus.on('ui:trackMission', (p) => { if (p?.missionId) this.trackMission(p.missionId, { retry: true }); }));
     // Economy-born contracts are emit-only producers. Missions remains the sole board/active
     // authority and boards only a complete, normal offer shape; discovery-only salvage hooks keep
     // their existing consumers and cannot accidentally become malformed board entries.
@@ -1444,6 +1450,7 @@ export const missions = {
       if (isWorksContract(m)) { driveWorksContract(this, m, i); if (m.status !== 'active' || active[i] !== m) continue; }
       if (authoredCinderRoute(m) && driveCinderRoute(this, m) && m.status !== 'active') continue;
       if (m.params?.workingBattlefield) { driveWorkingBattlefield(this, m, i); continue; }
+      if (m.params?.towRetry) this._returnDroppedTow(m);
       // Expiry by deadline.
       if (m.deadline_s != null && Number.isFinite(m.deadline_s) && now >= m.deadline_s) { this._expireMission(m, i); continue; }
       // PQ-019C: the capsule run's bounded window is an arbitrated `expired` CANDIDATE, never a
@@ -2462,6 +2469,7 @@ export const missions = {
     const state = this.state;
     const mission = (state.missions.active || []).find((m) => m.id === missionId && m.status === 'active');
     if (!mission) return false;
+    if (options.retry) this._resumeTow(mission);
     state.ui.trackedMissionId = mission.id;
     this._refreshTrackedMissionNav(mission, {
       forceRoute: true,
