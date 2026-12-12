@@ -34,7 +34,8 @@ import { lookupAsset } from '../assetIndex.js';
 import { takeCachedStaticBatchGeometry, rememberStaticBatchGeometry, retainStaticBatchGeometry } from '../staticBatchGeometryCache.js';
 import { partitionFoundryStaticChunks } from './foundryStaticSectors.js';
 import { createFoundryTallyBoard, tallyBoardPulseAt } from './foundryTallyBoard.js';
-import { FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows,
+import { foundryBackdropForRound } from '../../data/swarmArenaLadder.js';
+import { FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows, createFoundryBackdrop,
   foundryRamFootprint, bindFoundryRamPaint, machineFootprints } from './foundryStencils.js';
 import { circuitSignageRows } from './spaceArenaKit.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
@@ -1225,7 +1226,9 @@ function* createFoundrySetSteps(scene, {
   const bossLook = createFoundryBossLook();
   let bossHulls = 0;
   let pilotFlying = false;
-  let runRound = null;
+  let runRound = 1;
+  const backdrop = createFoundryBackdrop(root, own, RACKS, GANTRIES, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z);
+  backdrop.set(foundryBackdropForRound(runRound));
   const fixtures = {
     hot: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.furnaceCore).multiplyScalar(3.4) })),
     // Lenses sit in a dark housing (foundryLevelArchitecture's lamp rows) and read as warm glass,
@@ -1493,7 +1496,7 @@ function* createFoundrySetSteps(scene, {
   const rocksReady = preloadThemedRocks({ arenaId: FOUNDRY_ARENA_ID, renderer, isActive: active, signal, loadPart, owner });
   const ready = Promise.all([propsReady, deckReady, bakeReady, stencilReady, rocksReady]).then(([, , bake]) => {
     if (!bake || !active()) return;
-    storedLight = createFoundryStoredLight(bake, own);
+    storedLight = createFoundryStoredLight(bake, own, backdrop.rim);
     lightBakeStats = {
       width: bake.width, height: bake.height, bakeMs: bake.bakeMs, cacheHit: bake.cacheHit === true,
       // Where the hall's light came from, so a cold-launch receipt can prove the shipped bake
@@ -1594,6 +1597,7 @@ function* createFoundrySetSteps(scene, {
       if (camera && cargo.length > 0) {
         cargoProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         cargoFrustum.setFromProjectionMatrix(cargoProjection);
+        backdrop.cull(cargoFrustum, cargoWorldBounds);
         visibility = 0;
         for (let i = 0; i < cargoBounds.length; i++) {
           if (cargoFrustum.intersectsBox(cargoWorldBounds.copy(cargoBounds[i]).applyMatrix4(root.matrixWorld))) {
@@ -1711,6 +1715,7 @@ function* createFoundrySetSteps(scene, {
     installBanks(entities, wave = 0) {
       // The boss hulls in the hall (fh2-look-world-boss-arena-entry-look): live hulls carrying the one
       // boss record. Read here, where the set already holds the room's rows every frame.
+      if (runRound !== wave) backdrop.set(foundryBackdropForRound(wave));
       runRound = wave;
       bossHulls = 0;
       pilotFlying = false;
@@ -1870,6 +1875,7 @@ function* createFoundrySetSteps(scene, {
         root.position.set(local.x, 0, local.z);
         root.updateMatrix();
       }
+      backdrop.frame(options.motionReduce || !options.camera?.position ? 0 : options.camera.position.x - local.x);
       const pressElapsed = simTime - pressInstalledAtSim;
       const machineElapsed = machineStartedAt == null ? -1 : simTime - machineStartedAt;
       for (const press of livePresses) {

@@ -2,17 +2,17 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
-import { bakeFoundryLight } from '../src/render/arenaSets/foundryLightBake.js';
+import { readFileSync } from 'node:fs';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import { foundryPlateShape } from '../src/data/foundryPlate.js';
 
 test('Foundry walls draw through the instance-tint program and keep their authored dark steel colours', async t => {
-  const originalWorker = globalThis.Worker;
-  globalThis.Worker = class {
-    postMessage(spec) { queueMicrotask(() => this.onmessage({ data: bakeFoundryLight(spec) })); }
-    terminate() {}
+  const fetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = fetch; });
+  globalThis.fetch = async url => {
+    if (!/^\/assets\/background\/foundry-light-bake\.(json|bin)$/.test(url)) return new Response(null, { status: 404 });
+    return new Response(readFileSync(new URL('..' + url, import.meta.url)));
   };
-  t.after(() => { globalThis.Worker = originalWorker; });
   const geometry = new THREE.BoxGeometry(1, 0.6, 0.5);
   const material = new THREE.MeshStandardMaterial();
   const prop = { primitives: [{ name: 'LOD0_Hull', tags: { lod: 'lod0' }, geometry, material }] };

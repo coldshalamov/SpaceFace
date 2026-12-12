@@ -89,8 +89,10 @@ vec3 foundryEventAt(vec2 at) {
 }`;
 
 const hemisphereGlsl = /* glsl */`
+uniform vec3 foundryRim;
 vec3 foundryHemisphere(vec3 n) {
-  return mix(${glslVec3(FOUNDRY_HEMI_GROUND)}, ${glslVec3(FOUNDRY_HEMI_SKY)}, n.y * 0.5 + 0.5);
+  return mix(${glslVec3(FOUNDRY_HEMI_GROUND)}, ${glslVec3(FOUNDRY_HEMI_SKY)}, n.y * 0.5 + 0.5)
+    + foundryRim * (0.15 + max(n.z, 0.0));
 }`;
 
 // The hall is a closed room with no sky: the scene's rig (ambient, hemisphere and the directional key) is
@@ -170,7 +172,7 @@ function makeTexture(bytes, width, height) {
   return texture;
 }
 
-export function createFoundryStoredLight(bake, own) {
+export function createFoundryStoredLight(bake, own, rim = new THREE.Color(0)) {
   const layers = own(makeTexture(bake.layers, bake.width, bake.height));
   const eventLight = createFoundryEventLight();
   own(eventLight.texture);
@@ -189,6 +191,7 @@ export function createFoundryStoredLight(bake, own) {
     foundryWorldToHall: { value: worldToHall },
     foundryDials: { value: dials },
     foundryHousePulse: housePulse,
+    foundryRim: { value: rim },
     foundryEvent: { value: eventLight.texture },
     foundryEventRect: { value: eventLight.rect },
     foundryOccupancy: { value: occupancy.texture },

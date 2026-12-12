@@ -438,3 +438,110 @@ export function buildFoundryStencilGeometry(rows) {
   geometry.name = 'sf-foundry-stencils';
   return geometry;
 }
+
+// Distant shift silhouettes. Stamp the actual rack and gantry seats into small
+// unlit maps once per hall. Three sprites share Three's built-in quad and never
+// add an asset request, a light, or a moving shadow caster.
+export function createFoundryBackdrop(root, own, racks, gantries, halfX, halfZ) {
+  const width = 512, height = 64, span = halfX * 2 + 1000;
+  function print(columns, draw, rows = 1) {
+    const pixels = new Uint8Array(columns * height * rows * 4);
+    const ink = new Uint32Array(pixels.buffer);
+    // The art uses greyscale ink. The room palette supplies the light.
+    function bar(x, y, w, h, tone, alpha = 255) {
+      const value = (alpha << 24) | (tone * 0x010101);
+      for (let i = y; i < y + h; ++i) ink.fill(value, i * columns + x, i * columns + x + w);
+    }
+    for (let row = 0; row < rows; row++) {
+      draw((x, y, w, h, tone, alpha) => bar(x, row * height + y, w, h, tone, alpha), row);
+    }
+    const map = own(new THREE.DataTexture(pixels, columns, height * rows));
+    map.repeat.y = 1 / rows;
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.magFilter = THREE.LinearFilter;
+    map.generateMipmaps = map.needsUpdate = true;
+    return map;
+  }
+
+  const haze = print(1, bar => {
+    for (let y = 0; y < height; ++y) bar(0, y, 1, 1, 255, Math.round(255 * (1 - y / 63) ** 1.7));
+  });
+  const works = print(width, bar => {
+    for (let x = 0; x < width; x += 8) {
+      const h = 8 + hash32(x, 2, 1) % 14;
+      bar(x, 0, 8, h, 65);
+      bar(x + 1, h - 4, 5, 1, 172);
+    }
+    for (const seat of racks) {
+      const x = Math.round(width * (.5 + seat.x / span));
+      // Stagger the paired smokestacks. The fire reads through the louvers.
+      for (const side of [-1, 1]) {
+        const top = 41 + 5 * side;
+        bar(x + side * 9, 0, 5, top, 48);
+        bar(x + side * 9 - 1, top, 7, 2, 34);
+        bar(x + side * 9 + 1, top - 3, 2, 2, 255);
+      }
+      bar(x - 16, 0, 33, 27, 48);
+      bar(x - 12, 2, 24, 20, 255);
+      for (let y = 6; y <= 19; y += 5) bar(x - 13, y, 26, 2, 72);
+    }
+  });
+  const rail = print(width, (bar, withHook) => {
+      for (const seat of gantries) {
+        const x = Math.round(width * (.5 + seat.x / span));
+        const b = withHook ? x - 28 : x;
+        const y = withHook ? 51 : 33;
+        bar(b - 26, 0, 5, y, 20);
+        bar(b + 21, 0, 5, y, 20);
+        bar(b - 35, y, 104, 3, 20);
+        bar(b - 35, y + 8, 104, 1, 24);
+        for (let i = 0; i < 104; i++) bar(b - 35 + i, y + 2 + Math.abs(6 - i % 12), 1, 2, 32);
+        bar(b - 37, y - 4, 18, 12, 25);
+        bar(b - 33, y + 1, 7, 2, 172);
+        if (withHook) {
+          bar(b + 41, y - 2, 15, 5, 25);
+          bar(b + 45, y - 26, 1, 24, 26);
+          bar(b + 50, y - 26, 1, 24, 26);
+          bar(b + 37, y - 37, 22, 12, 18);
+          bar(b + 39, y - 38, 18, 2, 152);
+        }
+      }
+  }, 2);
+  function layer(name, map, depth, tall, order) {
+    const material = own(new THREE.SpriteMaterial({ map, depthWrite: false, fog: false }));
+    const sprite = new THREE.Sprite(material);
+    sprite.name = name;
+    sprite.center.set(.5, 0);
+    sprite.position.set(0, FOUNDRY_FLOOR_TOP_Y, halfZ + depth);
+    sprite.scale.set(span, tall, 1);
+    sprite.renderOrder = order;
+    root.add(sprite);
+    return sprite;
+  }
+  const sky = layer('Foundry stack glow', haze, 330, 860, -23);
+  const far = layer('Foundry second forge', works, 295, 710, -22);
+  const near = layer('Foundry freight span', rail, 260, 640, -21);
+  const rim = new THREE.Color();
+  // The engine's default sprite sphere is as deep as the hall. Cull the
+  // narrow strip with the same frustum the adjacent conveyor already uses.
+  const bounds = new THREE.Box3(new THREE.Vector3(-span * .55, -40, halfZ + 250),
+    new THREE.Vector3(span * .55, 900, halfZ + 1200));
+  return {
+    rim,
+    cull(frustum, worldBounds) {
+      sky.visible = far.visible = near.visible = frustum.intersectsBox(worldBounds.copy(bounds).applyMatrix4(root.matrixWorld));
+    },
+    set(view) {
+      sky.material.color.setHex(view.horizon);
+      far.material.color.setHex(view.works);
+      rail.offset.y = view.crane ? .5 : 0;
+      rim.setHex(view.rim);
+    },
+    frame(cameraX) {
+      sky.position.x = cameraX * .02;
+      far.position.x = cameraX * .05;
+      near.position.x = cameraX * .1;
+    },
+  };
+}

@@ -48,6 +48,18 @@ import { ROCK_BODIES } from './rockSubstances.js';
 
 export const SWARM_ARENA_LADDER_SCHEMA = 1;
 
+// The bay stays the same size. Three views out of the south doors cycle
+// separately from the mass ladder, so revisiting a round restores its light.
+const FOUNDRY_BACKDROPS = Object.freeze([
+  Object.freeze({ id: 'gantries', horizon: 0x71889a, works: 0x78899c, rim: 0x264662, crane: false }),
+  Object.freeze({ id: 'second-forge', horizon: 0xba5024, works: 0xffb351, rim: 0x71360f, crane: false }),
+  Object.freeze({ id: 'ladle-crane', horizon: 0xf98238, works: 0x87311f, rim: 0x682218, crane: true }),
+]);
+
+export function foundryBackdropForRound(wave) {
+  return FOUNDRY_BACKDROPS[Math.max(0, (wave | 0) - 1) % FOUNDRY_BACKDROPS.length];
+}
+
 /**
  * Short fly time for the wave-1 pocket: 300 wu is ~2 s at the stock cruise speed
  * (150 wu/s, propulsionCatalog drive_gravimetric_m) and inside the standard
