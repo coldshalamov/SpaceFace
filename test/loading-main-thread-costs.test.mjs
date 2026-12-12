@@ -13,6 +13,35 @@ import { loadingShellVisible, mayForceWarmSlice } from '../src/localization/idle
 
 const THREE = await import('three');
 
+test('retained compile issues share image-independent links without conflating visible resources or UV and lamp programs', () => {
+  const geometry = new THREE.BoxGeometry();
+  const make = url => new THREE.Mesh(geometry,
+    new THREE.MeshStandardMaterial({ map: new THREE.Texture({ src: url }) }));
+  const a = make('red.png'), b = make('blue.png');
+  const signature = subject => openingCompileIssueKey(subject, 'retained');
+  const visible = openingCompileIssueKey(a);
+  assert.notEqual(visible, openingCompileIssueKey(b));
+  assert.equal(signature(a), signature(b));
+  assert.equal(visible, openingCompileIssueKey(a));
+  b.material.map.channel = 1;
+  assert.notEqual(signature(a), signature(b));
+  b.material.map.channel = 0;
+  b.material.normalMap = new THREE.Texture();
+  assert.notEqual(signature(a), signature(b));
+  const lamp = new THREE.InstancedMesh(geometry, a.material, 1);
+  const noColor = signature(lamp);
+  assert.notEqual(noColor, signature(a));
+  lamp.setColorAt(0, new THREE.Color());
+  assert.notEqual(noColor, signature(lamp));
+  lamp.dispose();
+  for (const mesh of [a, b]) {
+    mesh.material.map.dispose();
+    mesh.material.normalMap?.dispose();
+    mesh.material.dispose();
+  }
+  geometry.dispose();
+});
+
 function bigPatchMaterial(tag) {
   const material = new THREE.MeshStandardMaterial();
   // customProgramCacheKey defaults to onBeforeCompile.toString(): a long patch body is the real shape.

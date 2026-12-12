@@ -502,10 +502,17 @@ function textureSourceIdentity(texture) {
   ) || null;
 }
 
-function materialProgramSubjectManifest(material) {
+function materialProgramSubjectManifest(material, retained = false) {
   const textures = {};
   for (const [field, value] of Object.entries(material || {})) {
-    if (value && value.isTexture === true) textures[field] = textureSourceIdentity(value);
+    if (value?.isTexture !== true) continue;
+    // Only the retained compiler can share links across image sources. Texture
+    // reservations, uploads and visible admission always use source identity.
+    textures[field] = retained ? [
+      value.channel ?? 0, value.mapping, value.format, value.type, value.internalFormat,
+      value.colorSpace, !!value.isVideoTexture, !!value.isCubeTexture,
+      !!value.isRenderTargetTexture, field === 'envMap' ? value.image?.height : null,
+    ] : textureSourceIdentity(value);
   }
   return {
     type: String(material && material.type || 'Material'),
@@ -551,12 +558,12 @@ function shaderSourceSignature(source) {
  * distinct maps/defines, which collapsed forty first-picture leaves into three admitted
  * programs while bloomScene still linked seventeen driver variants.
  */
-export function openingProgramSubjectKey(material) {
+export function openingProgramSubjectKey(material, purpose = null) {
   if (!material) return null;
   const generation = armOpeningMemoGeneration();
   // The stamp is the manifest the hash consumes. A blend, depth test, vertex-color,
   // fog, light, tone-map, env-map, or driver program-cache change misses in this turn.
-  const manifest = materialProgramSubjectManifest(material);
+  const manifest = materialProgramSubjectManifest(material, purpose === 'retained');
   const stamp = stableManifestString(manifest);
   const hit = openingSubjectMemo.get(material);
   if (hit && hit.generation === generation && hit.stamp === stamp) {

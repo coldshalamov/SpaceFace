@@ -14,7 +14,6 @@ import {
 
 export const ADMISSION_SLICE_UNCLOCKED_YIELD_CAP = 6;
 export const LIVING_MACHINE_FLOOR = 0.35;
-export const CRUCIBLE_POLE_SPECIMEN_CAP = 48;
 export const HITCH_RING_LENGTH = 16;
 export const HITCH_PRESENT_MS = 33.4;
 export const POSE_JUMP_WU = 1e6;
@@ -179,25 +178,6 @@ export function redundantDirectSpecimen(material) {
   if (data.roughnessBreakup === true) return false;
   const type = material.type || '';
   return type === 'MeshStandardMaterial' || type === 'MeshPhysicalMaterial';
-}
-
-/**
- * Extra shader poles for the crucible warm. The instanced twin already links
- * this material's own side, clearcoat, and alphaTest. The opposite side, a
- * clearcoat of 0.12, and an alphaTest of 0.02 are programs the live hull does
- * not compile — do not mount them. A plain opaque hull adds zero extra links.
- */
-export function cruciblePoleVariants(material) {
-  if (!material) return [];
-  return [];
-}
-
-export function cruciblePoleSpecimenKey(material, pole) {
-  const family = material && (material.uuid || material.name || material.type) || 'material';
-  const side = pole && pole.side != null ? pole.side : 0;
-  const clearcoat = pole && Number(pole.clearcoat) > 0 ? 1 : 0;
-  const alphaTest = pole && Number(pole.alphaTest) > 0 ? 1 : 0;
-  return `${family}|instanced|${side}|${clearcoat}|${alphaTest}`;
 }
 
 export function publishGeometryPending(renderState, stats) {

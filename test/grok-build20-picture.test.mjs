@@ -28,7 +28,6 @@ import {
   consumePresentInputEdge,
   createAmbientAdmissionYield,
   createHitchRing,
-  cruciblePoleVariants,
   livingMachineScore,
   livingMachineStaysInMotion,
   noteArrivalRosterMiss,
@@ -66,10 +65,8 @@ function retain(registry, key, fixture, role) {
   return registry.retain(key, { tag: key }, { role });
 }
 
-test('row 31/75 — a real opaque material skips the direct palette mesh and adds no invented poles', async () => {
-  const state = { seed: SEED, simTime: 0, rng: mulberry32(SEED) };
-  assert.equal(state.seed, SEED);
-  assert.equal(state.rng(), mulberry32(SEED)());
+test('row 31/75 — retained packages warm only live direct and instanced forms', async () => {
+  const { mountWarmPackageGeometry } = await import('../src/render/renderer.js');
   const plain = new THREE.MeshStandardMaterial();
   const physical = new THREE.MeshPhysicalMaterial();
   assert.equal(typeof plain.onBeforeCompile, 'function');
@@ -95,44 +92,29 @@ test('row 31/75 — a real opaque material skips the direct palette mesh and add
 
   const holder = new THREE.Group();
   const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const mountDirect = (material) => {
-    if (!redundantDirectSpecimen(material)) {
-      const direct = new THREE.Mesh(geometry, material);
-      direct.name = 'SF_CrucibleWarm_PaletteMesh';
-      holder.add(direct);
-    }
+  const record = {
+    assetId: 'warm-prop',
+    primitives: [plain, glass, transmit].map((material, i) => ({
+      geometry, material, name: 'panel-' + i, tags: { lod: 1 },
+    })),
   };
-  mountDirect(plain);
-  mountDirect(physical);
-  assert.equal(
-    holder.children.filter((child) => child.name === 'SF_CrucibleWarm_PaletteMesh').length,
-    0,
-    'a plain opaque material must not mount the direct palette mesh',
-  );
-  mountDirect(hooked);
-  mountDirect(glass);
-  mountDirect(hashed);
-  mountDirect(transmit);
-  mountDirect(player);
-  assert.equal(holder.children.length, 5);
-
-  assert.deepEqual(cruciblePoleVariants(plain), []);
-  assert.deepEqual(cruciblePoleVariants(physical), []);
-  const coated = new THREE.MeshPhysicalMaterial();
-  coated.clearcoat = 1;
-  coated.alphaTest = 0.5;
-  coated.side = 2;
-  assert.deepEqual(cruciblePoleVariants(coated), []);
-
-  const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const marker = "direct.name = 'SF_CrucibleWarm_PaletteMesh'";
-  const at = source.indexOf(marker);
-  assert.ok(at > 0);
-  const branch = source.slice(at - 800, at + 220);
-  assert.match(
-    branch,
-    /if\s*\(\s*playerHullFile\s*\|\|\s*!redundantDirectSpecimen\(subject\.material\)\s*\)[\s\S]*SF_CrucibleWarm_PaletteMesh[\s\S]*holder\.add\(direct\)/,
-  );
+  const root = new THREE.Group();
+  for (const part of record.primitives) root.add(new THREE.Mesh(geometry, part.material));
+  mountWarmPackageGeometry(record, holder, 'hull', new Set(), { root });
+  assert.deepEqual(holder.children, [root], 'a fitted package carries its own hierarchy exactly once');
+  const prop = new THREE.Group();
+  mountWarmPackageGeometry(record, prop, 'place', new Set(), { root });
+  assert.equal(prop.children.length, 2, 'the opaque prop gets one twin, the glass and transmission stay direct');
+  assert.equal(prop.children[0], root);
+  assert.equal(prop.children[1].isInstancedMesh, true);
+  assert.equal(prop.children[1].material, plain);
+  assert.equal(prop.children[1].count, 0);
+  const fallback = new THREE.Group();
+  mountWarmPackageGeometry(record, fallback, 'hull', new Set(), null);
+  assert.equal(fallback.children.filter(child => child.isMesh && !child.isInstancedMesh).length, 3);
+  assert.equal(fallback.userData.spacefaceRenderPackage.assetId, record.assetId);
+  prop.children[1].dispose();
+  for (const mesh of fallback.children) if (mesh.isInstancedMesh) mesh.dispose();
   geometry.dispose();
   plain.dispose();
   physical.dispose();
@@ -141,7 +123,6 @@ test('row 31/75 — a real opaque material skips the direct palette mesh and add
   hashed.dispose();
   transmit.dispose();
   player.dispose();
-  coated.dispose();
 });
 
 test('row 32 — pending admission holds the draw; flight does not read a control latch', async () => {
@@ -437,13 +418,6 @@ test('rows 31-259 — renderer wires the picture policies and does not drop the 
   assert.match(source, /reason: 'opening-admission-pending'/);
   assert.doesNotMatch(source, /openingControlReady/);
   assert.doesNotMatch(source, /openingAdmissionKeepsVisibleCohort\(pendingAdmission,\s*pendingAdmission\)/);
-  assert.match(source, /playerHullFile \|\| !redundantDirectSpecimen\(subject\.material\)/);
-  assert.match(source, /warmHullFilesForSpecs\(\[playerSpec\]\)/);
-  assert.match(source, /SF_CrucibleWarm_PaletteMesh/);
-  assert.match(source, /SF_CrucibleWarm_PaletteTwin/);
-  assert.match(source, /SF_CrucibleWarm_Pole_/);
-  assert.match(source, /SF_CrucibleWarm_InstanceTwin/);
-  assert.match(source, /SF_CrucibleWarm_PoolWitness_A/);
   assert.match(source, /livingMachineScore/);
   assert.match(source, /livingMachineAwake/);
   assert.match(source, /const machineAwake = userData\.livingMachineAwake !== false/);

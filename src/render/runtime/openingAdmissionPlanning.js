@@ -133,7 +133,7 @@ export function* collectOpeningShadowCasterRootCandidatesSteps(meshes, entities,
 // keyed by signature, not material identity, so one issue per signature links the cohort.
 const _compileIssueMaterialKeys = new WeakMap();
 
-function compileIssueMaterialKey(material) {
+function compileIssueMaterialKey(material, retained) {
   if (!material || typeof material !== 'object') return null;
   // Three advances material.version on a shader change. Custom shaders
   // can also be patched in place before the next needsUpdate assignment.
@@ -148,22 +148,21 @@ function compileIssueMaterialKey(material) {
     material.normalMapType, material.precision, material.glslVersion, material.dithering,
     material.clearcoat > 0, material.transmission > 0, material.sheen > 0, material.anisotropy > 0,
     material.iridescence > 0, material.dispersion > 0].join(',');
-  const cached = _compileIssueMaterialKeys.get(material);
+  const cached = !retained && _compileIssueMaterialKeys.get(material);
   if (cached && cached.version === material.version && cached.patch === patch && cached.variant === variant
       && cached.defines === defines && cached.vertex === material.vertexShader
       && cached.fragment === material.fragmentShader) return cached.key;
   let key = null;
   try {
-    // Producer-side subject key: material type + customProgramCacheKey + defines + blending +
-    // texture identities + shader source. Never customProgramCacheKey alone — authored
-    // families share that string across distinct maps/defines (openingSubmissionPlan §key).
-    key = openingProgramSubjectKey(material) || null;
+    // A retained link depends on the sampled channels and shader family. Ordinary
+    // subjects also retain texture identity for unit admission.
+    key = openingProgramSubjectKey(material, retained ? 'retained' : null) || null;
   } catch (_) { key = null; }
   if (!key) return null;
   // An opening subject key is a producer manifest. The actual link needs
   // the complete shader sources, even for equal-length custom patches.
   key = internCompileIssueKey(JSON.stringify([key, variant, patch, material.vertexShader, material.fragmentShader]));
-  _compileIssueMaterialKeys.set(material, { key, version: material.version, variant, patch, defines,
+  if (!retained) _compileIssueMaterialKeys.set(material, { key, version: material.version, variant, patch, defines,
     vertex: material.vertexShader, fragment: material.fragmentShader });
   return key;
 }
@@ -175,7 +174,7 @@ function compileIssueMaterialKey(material) {
  * (instancing, skinning, morphs, the vertex attribute set) ride in the same key.
  * Exported for the focused dedupe-key tests.
  */
-export function openingCompileIssueKey(subject) {
+export function openingCompileIssueKey(subject, purpose = null) {
   if (!subject || typeof subject !== 'object') return null;
   const materials = Array.isArray(subject.material)
     ? subject.material.filter(Boolean)
@@ -187,7 +186,7 @@ export function openingCompileIssueKey(subject) {
   // thousands of subjects an opening cook walks (0.9 s of main thread in the 2026-10-13 launch profile).
   let parts = '';
   for (let i = 0; i < materials.length; i++) {
-    const key = compileIssueMaterialKey(materials[i]);
+    const key = compileIssueMaterialKey(materials[i], purpose === 'retained');
     if (!key) return null;
     parts += (i > 0 ? ',' : '') + key;
   }

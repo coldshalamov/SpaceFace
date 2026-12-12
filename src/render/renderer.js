@@ -662,7 +662,6 @@ import {
   waitForAdventureDeferredStockOpen,
 } from './deferredAdventureStock.js';
 import {
-  CRUCIBLE_POLE_SPECIMEN_CAP,
   attributePoseJump,
   beltTailDecodeConcurrency,
   buildArrivalRoster,
@@ -670,8 +669,6 @@ import {
   consumePresentInputEdge,
   createAmbientAdmissionYield,
   createHitchRing,
-  cruciblePoleSpecimenKey,
-  cruciblePoleVariants,
   livingMachineScore,
   livingMachineStaysInMotion,
   noteArrivalRosterMiss,
@@ -8744,7 +8741,7 @@ function isBoundedWarmRoot(root) {
 // Count-zero twins link the instanced colour and depth programs without drawing.
 function mountPoolTwin(parent, seen, geometry, material, name, flags) {
   if (!geometry || !material) return false;
-  const key = geometry.uuid + ':' + material.uuid;
+  const key = geometry.uuid + ':' + material.uuid + (flags?.instanceColor ? ':color' : '');
   if (seen.has(key)) return false;
   seen.add(key);
   const twin = new THREE.InstancedMesh(geometry, material, 1);
@@ -8752,9 +8749,27 @@ function mountPoolTwin(parent, seen, geometry, material, name, flags) {
   twin.frustumCulled = false;
   twin.castShadow = flags?.castShadow ?? true;
   twin.receiveShadow = flags?.receiveShadow ?? false;
+  if (flags?.instanceColor) twin.setColorAt(0, new THREE.Color());
   twin.name = name;
   parent.add(twin);
   return true;
+}
+
+// A retained render-package instance already carries the decoded hierarchy, including
+// its LODs. Only legacy or failed packages need a second way to present those leaves.
+export function mountWarmPackageGeometry(record, holder, slot, seen, instance) {
+  if (instance?.root) {
+    holder.add(instance.root);
+    // Fitted ships pool their actual palette materials below, never the bare source.
+    if (slot === 'hull') return;
+  } else {
+    instantiatePackagedPrimitives(record, holder, { includeAllLods: true });
+  }
+  for (const primitive of record.primitives || []) {
+    const material = primitive?.material;
+    if (!material || material.transparent || material.transmission > 0 || material.depthWrite === false) continue;
+    mountPoolTwin(holder, seen, primitive.geometry, material, 'SF_CrucibleWarm_InstanceTwin');
+  }
 }
 
 function normalizeWarmHullFile(file) {
@@ -18271,11 +18286,15 @@ export const render = {
           return hit;
         };
         const perRootSubjects = new Map();
+        const unownedSubjects = [];
         for (const subject of poolCensus.subjects) {
           if (cookStale()) return cookSuperseded;
           await paceCookStretch();
           const holder = enclosingCompileRoot(subject);
-          if (!holder) continue;
+          if (!holder) {
+            if (survivalCook) unownedSubjects.push(subject);
+            continue;
+          }
           let bucket = perRootSubjects.get(holder);
           if (!bucket) perRootSubjects.set(holder, (bucket = []));
           bucket.push(subject);
@@ -18291,9 +18310,9 @@ export const render = {
             cookCompileSubjects.push(...(await collectCompileSubjectsPaced(root, paceCookStretch)));
           } else cookCompileSubjects.push(...(bucket.length > 0 ? bucket : [root]));
         }
-        const sceneCompileSubjects = (survivalCook && !cookOverBudget())
-          ? poolCensus.subjects
-          : [];
+        // Rooted subjects are already in cookCompileSubjects. Only append the rest
+        // of the arena, retaining first-claim priority for live pool geometry.
+        const sceneCompileSubjects = survivalCook && !cookOverBudget() ? unownedSubjects : [];
         // A same-sector recook re-collects subjects whose programs already linked. The
         // readiness probe no longer runs at unit construction — it re-checks inside
         // compileOne at issue time, so a material that linked in between still skips
@@ -18401,10 +18420,10 @@ export const render = {
             rockPools = await admitOpeningUnitsAcrossSlices({
               units: cookUnits,
               renderer,
-              // Thousands of palette-cloned subjects share a program signature — issue one
-              // compile per signature, not one per material object (~14 s of per-unit issue
-              // JS on the owner's iGPU collapses to the distinct-program count).
-              issueKeyFor: openingCompileIssueKey,
+              // Retained specimens share a shader for different images with the same
+              // sampling features. The live scene and resource touch keep exact identity.
+              issueKeyFor: subject => openingCompileIssueKey(subject,
+                crucibleWarmRoot && enclosingCompileRoot(subject) === crucibleWarmRoot ? 'retained' : null),
               // The scene-wide set can be hundreds of units on a survival cook — the issue and
               // touch loops honour deadlineMs and stop issuing when the cook window closes
               // (drain itself is bounded by the readiness batch's own timeout).
@@ -21565,6 +21584,7 @@ export const render = {
         // draws until (or instead of) the authored body attaches.
         for (const spec of combatSpawnableExemplarSpecs(`${specPrefix}spawnable:`)
           .concat(wreckVisualExemplarSpecs(`${specPrefix}wreck:`))) {
+          if (warm.courseWindow && (spec.data?.distressBeacon || spec.data?.rescueExit)) continue;
           await paceIfDue();
           try {
             const mesh = this.vf.build(spec);
@@ -21917,9 +21937,12 @@ export const render = {
       ...(PART_LIBRARY_CONTRACT.slots.weapon || []).map((file) => ({ file, slot: 'weapon' })),
       // authoredPayloadSlotForEntity: 'pod' for the custody capsule, 'place' for the spindle.
       { file: 'pods/pod_cargo_container.glb', slot: 'pod' },
-      { file: 'places/place_breakaway_sp07.glb', slot: 'place' },
-      ...Object.values(OPENING_DOCK_HULK_DEBRIS_PLACE_FILE_BY_ID)
-        .map((file) => ({ file, slot: 'place' })),
+      // Shipbreaking and dock interiors are campaign reserves. A live arena prop
+      // still enters through cruciblePlaceFiles or its own boundary request.
+      ...(warm.courseWindow ? [] : [
+        { file: 'places/place_breakaway_sp07.glb', slot: 'place' },
+        ...Object.values(OPENING_DOCK_HULK_DEBRIS_PLACE_FILE_BY_ID).map((file) => ({ file, slot: 'place' })),
+      ]),
       ...(launchHullFiles ? [...launchHullFiles] : spawnableShipArchetypePrewarmUrls())
         .map((file) => ({ file, slot: 'hull' })),
     ];
@@ -23362,32 +23385,6 @@ export const render = {
     const closedCourse = warm.profile === 'crucible' && warm.swarmScoped === true;
     const palettesFor = poolWitnessPalettesForState(state, warm.shipSpecs, closedCourse);
     const seenWarmPairs = new Set();
-    const seenPoleKeys = new Set();
-    const poleBudget = { used: 0 };
-    const mountCruciblePoleSpecimens = (target, geometry, material) => {
-      if (!target || !geometry || !material || poleBudget.used >= CRUCIBLE_POLE_SPECIMEN_CAP) return;
-      if (typeof material.clone !== 'function') return;
-      const poles = cruciblePoleVariants(material);
-      for (let i = 0; i < poles.length; i++) {
-        if (poleBudget.used >= CRUCIBLE_POLE_SPECIMEN_CAP) break;
-        const pole = poles[i];
-        const poleKey = cruciblePoleSpecimenKey(material, pole);
-        if (seenPoleKeys.has(poleKey)) continue;
-        seenPoleKeys.add(poleKey);
-        const specimen = material.clone();
-        specimen.side = pole.side;
-        specimen.clearcoat = pole.clearcoat;
-        specimen.alphaTest = pole.alphaTest;
-        const poleMesh = new THREE.InstancedMesh(geometry, specimen, 1);
-        poleMesh.count = 0;
-        poleMesh.visible = true;
-        poleMesh.frustumCulled = false;
-        poleMesh.castShadow = true;
-        poleMesh.name = `SF_CrucibleWarm_Pole_${pole.tag}`;
-        target.add(poleMesh);
-        poleBudget.used += 1;
-      }
-    };
     // The player's hull still draws as its own mesh. A plain opaque material is
     // otherwise warmed only as an instanced chunk, which is the enemy path.
     const playerSpec = state ? cruciblePlayerShipExemplarSpec(state) : null;
@@ -23448,21 +23445,11 @@ export const render = {
       const holder = new THREE.Group();
       holder.visible = false;
       try {
-        if (Array.isArray(record.primitives) && record.primitives.length > 0) {
-          // includeAllLods: a dedicated lod1/lod2 FILE's primitives all carry the non-lod0
-          // tag — filtering them would warm nothing for the demoted sibling a live ship
-          // swaps to at range.
-          instantiatePackagedPrimitives(record, holder, { includeAllLods: true });
-          // Count-0 instanced twins link the USE_INSTANCING variant the authored instance pools
-          // draw — a later mid-round chunk creation then owes only its instanceMatrix upload.
-          for (const primitive of record.primitives) {
-            mountPoolTwin(holder, seenWarmPairs, primitive?.geometry, primitive?.material, 'SF_CrucibleWarm_InstanceTwin');
-          }
-        }
+        let instance;
         if (record.renderPackage && typeof record.renderPackage.createInstance === 'function') {
           let planEntries;
           try {
-            const instance = record.renderPackage.createInstance(
+            instance = record.renderPackage.createInstance(
               warmPackageResidency.instanceOptions({
                 name: `SF_CrucibleWarm_${record.assetId || 'package'}`,
                 residencyRole: warm.decodeRole || 'crucible-roster-warm',
@@ -23470,18 +23457,18 @@ export const render = {
               }),
             );
             planEntries = instance?.planEntries;
-            if (instance?.root) {
-              holder.add(instance.root);
-              packageInstances.push(instance);
-            }
+            if (instance?.root) packageInstances.push(instance);
           } catch (error) {
             stormWarn('crucible-warm-package-instance-failed', '[render] crucible warm package instance failed', record.assetId || url, error);
           }
           if (slot === 'hull') {
             const promote = closedCourse;
             const subjects = shipPoolWarmSubjects(record, palettesFor(file), planEntries);
-            for (const { source: { geometry }, material } of subjects) {
-              if (!mountPoolTwin(holder, seenWarmPairs, geometry, material, 'SF_CrucibleWarm_PaletteTwin')) continue;
+            for (const { source: { geometry }, material, status } of subjects) {
+              // The closed course promotes real chunks before the pool census. Adventure
+              // has no such promotion, so it needs the matching count-zero instance.
+              if (!promote && !mountPoolTwin(holder, seenWarmPairs, geometry, material,
+                'SF_CrucibleWarm_PaletteTwin', status ? { instanceColor: true } : null)) continue;
               // A plain opaque enemy family draws through the instanced chunk. Warming a
               // direct mesh of that material links a second program the glass never shows.
               // The player's own hull file still draws direct, so it keeps the specimen.
@@ -23497,7 +23484,6 @@ export const render = {
                 direct.name = 'SF_CrucibleWarm_PaletteMesh';
                 holder.add(direct);
               }
-              if (promote) mountCruciblePoleSpecimens(holder, geometry, material);
               paletteSubjects += 1;
             }
             if (promote) {
@@ -23505,6 +23491,7 @@ export const render = {
             }
           }
         }
+        mountWarmPackageGeometry(record, holder, slot, seenWarmPairs, instance);
         canonicalizeObjectSurfaceProgramKeys(holder);
         if (holder.children.length > 0) {
           root.add(holder);
