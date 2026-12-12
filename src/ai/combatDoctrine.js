@@ -387,137 +387,168 @@ function escortWard(perception, self) {
   return best;
 }
 
+// The doctrine step is a plain function: the fixed-step AI core calls it per row (job 17) and the
+// CombatDoctrineRuntime wrapper below calls it for every hull still on the stack. It reads only
+// `perception.self` and `perception.contacts`; it never touches the runtime instance, its
+// `byEntity` map or `snapshot()`, so the stack and the core take a bit-identical path.
+//
+// `perception.self` fields read here (the core's frameFor must fill exactly these): id, team, pos,
+// rot, vel, radius, hullFraction, heatFraction, roe, activity { kind, reason, targetId,
+// startedTick }, factionBehavior, ramAuthorized, swarmTellFloor, swarmHunt, swarmLastStand,
+// swarmWardTargetId, swarmSpecialistKind, operationalMassBand, noFireResponseWindowS, woundedFallbackSpent,
+// subsystemFractions, turretPhaseEdges, turretsLost, aimProjectileSpeed, mothlightGunCadence, and
+// ai.{swarmTellFloor, noFireResponseWindowS, swarmLastStand}.
+export function stepCombatDoctrine(record, {
+  seed = 1,
+  tick,
+  entityId,
+  doctrineId: doctrineValue,
+  perception,
+  directive = null,
+  disabledNonlethalTargetId = undefined,
+} = {}, frame = null) {
+  const doctrineId = normalizeCombatDoctrineId(doctrineValue);
+  if (!doctrineId || entityId == null || !Number.isInteger(tick) || tick < 0) return null;
+  if (!combatActorEligible(perception)) return null;
+  const target = selectDoctrineTarget(doctrineId, perception);
+  if (conditionalHostilityActor(perception) && !target && !(record && record.targetId != null)) {
+    return null;
+  }
+  const self = perception && perception.self || null;
+  const factionBehavior = normalizeFactionBehaviorProfile(self && self.factionBehavior);
+  if (frame) {
+    frame.target = target;
+    frame.factionBehavior = factionBehavior;
+  }
+  const flightProfile = flightProfileFor(doctrineId, self);
+  if (!record || record.doctrineId !== doctrineId || record.targetId !== (target && target.id) ||
+    record.flightProfile !== flightProfile) {
+    record = makeRecord(frame ? frame.seed : seed, tick, entityId, doctrineId, target && target.id, flightProfile);
+  }
+  record.lastTick = tick;
+  record.ramAuthorized = self && self.ramAuthorized === true;
+  record.swarmTellFloor = !!(self && (self.swarmTellFloor === true
+    || (self.ai && self.ai.swarmTellFloor === true)));
+  // S11: the wave owner's last-few hunt order rides the same snapshot as the doctrine so
+  // every layer (movement, egress, enemy mind) reads one owner for the hull's intent.
+  record.swarmHunt = !!(self && self.swarmHunt === true);
+  record.outcome = null;
+  record.fallbackRearmed = false;
+  record.telegraphStartedTick = null;
+
+  // AL-HF-01: an npc_grudge assignment retaliates inside the law's response window. Without
+  // this hold the fresh record telegraphs and strikes before the window arms — the shot is
+  // denied and the doctrine spends a whole egress cycle before its next fire phase. Hold the
+  // cycle dormant until the armed tick so the first strike lands in the armed window.
+  const selfActivity = self && self.activity;
+  const grudgeHeld = target
+    && String(selfActivity && selfActivity.reason || '').startsWith('npc_grudge:')
+    && selfActivity.targetId === target.id;
+  if (record.holdUntilTick == null && grudgeHeld) {
+    const windowS = Number(self.noFireResponseWindowS
+      ?? (self.ai && self.ai.noFireResponseWindowS));
+    const armedTick = (Number.isFinite(selfActivity.startedTick) ? selfActivity.startedTick : tick)
+      + Math.ceil((Number.isFinite(windowS) && windowS >= 1 ? windowS : 1) * 60);
+    if (armedTick > tick) record.holdUntilTick = armedTick;
+  }
+  // The hold dies with the grudge that armed it: the activity can be replaced (a fresh
+  // offender, a flee/dock order) while this doctrine record survives on the same target —
+  // a stale hold would park the hull dormant under work it was never ordered to do.
+  if (record.holdUntilTick != null && !grudgeHeld) record.holdUntilTick = null;
+  if (record.holdUntilTick != null && tick < record.holdUntilTick) {
+    return record;
+  }
+  record.holdUntilTick = null;
+
+  if (!target) {
+    enter(record, initialPhase(doctrineId), tick, null);
+    return record;
+  }
+
+  const distance = self && self.pos ? distance2(self.pos, target.pos) : Infinity;
+  // Fodder that was stamped to stay packed never takes the flyby egress, including the
+  // disabled-target and pressure-break hatches that aim a point 960 WU away.
+  if (doctrineId === CombatDoctrineId.PACK_PURSUIT) {
+    updatePackPursuit(record, tick, self, target, distance, perception);
+    return record;
+  }
+  // Production supplies this from aiPorts' live combat-runtime query. The contact fallback keeps
+  // the pure/worldless doctrine API usable for fixtures and non-production adapters that have no
+  // state port; an explicit null is authoritative and must not be replaced by cached perception.
+  const disabledNonlethalTarget = disabledNonlethalTargetId === undefined
+    ? !!(factionBehavior && (factionBehavior.disableThenRun || factionBehavior.destroyTarget === false)
+      && target.disabled === true)
+    : disabledNonlethalTargetId != null && stableId(disabledNonlethalTargetId) === stableId(target.id);
+  if (disabledNonlethalTarget) {
+    // The disabled-target egress must name a phase the doctrine's own update loop advances —
+    // egressPhaseFor owns that mapping for a PRESSURE break, but a completed disable is not a
+    // disengage leg: an interceptor's 'extend' re-approaches for another pass, which would
+    // loop back onto the disabled hull it was sent to spare. Completion takes 'breakaway'.
+    const egressPhase = doctrineId === CombatDoctrineId.INTERCEPTOR_FLYBY
+      ? 'breakaway' : egressPhaseFor(record);
+    if (record.phase !== egressPhase) beginEgress(record, egressPhase, tick, self, target, 'target_disabled');
+    return record;
+  }
+  if (pressureBreakDue(record, self, tick)) {
+    beginEgress(record, egressPhaseFor(record), tick, self, target, PRESSURE_BREAK_OUTCOME);
+    return record;
+  }
+  if (doctrineId === CombatDoctrineId.INTERCEPTOR_FLYBY) {
+    updateInterceptor(record, tick, self, target, distance, securityDispatched(directive, self));
+  } else if (doctrineId === CombatDoctrineId.BRAWLER_COMMIT) {
+    updateBrawler(record, tick, self, target, distance);
+  } else if (doctrineId === CombatDoctrineId.SCISSORWAKE) {
+    updateScissorwake(record, tick, perception, self, target);
+  } else if (doctrineId === CombatDoctrineId.TETHER_CONTROL_RAIDER) {
+    updateTetherRaider(record, tick, entityId, perception, self, target, distance);
+  } else if (doctrineId === CombatDoctrineId.FIELD_ANCHOR_CONTROLLER) {
+    updateFieldAnchor(record, tick, self, target, distance);
+  } else if (doctrineId === CombatDoctrineId.CAPITAL_BROADSIDE
+    || doctrineId === CombatDoctrineId.CAPITAL_BROADSIDE_TOLLMAN
+    || doctrineId === CombatDoctrineId.CAPITAL_BROADSIDE_ALA) {
+    updateCapitalBroadside(record, tick, self, distance);
+  } else if (doctrineId === CombatDoctrineId.ESCORT_SCREEN) {
+    updateEscort(record, tick, perception, self, target, distance);
+  } else if (doctrineId === CombatDoctrineId.SWARM_PACK) {
+    updateSwarmPack(record, tick, self, target, distance);
+  } else if (doctrineId === CombatDoctrineId.MINE_LAYER_WAKE) {
+    updateMineLayer(record, tick, self, target, distance);
+  } else if (doctrineId === CombatDoctrineId.SHIELD_BREAKER) {
+    updateShieldBreaker(record, tick, self, target, distance);
+  } else if (doctrineId === CombatDoctrineId.DETONATOR_RUN) {
+    updateDetonator(record, tick, self, target, distance);
+  } else {
+    updateRanged(record, tick, self, target, distance);
+  }
+  trackEgressPoint(record, self, target);
+  return record;
+}
+
+// The runtime owns storage. A single reusable result holds the two values needed
+// for the snapshot so no per-hull wrapper, second target search or profile copy is needed.
 export class CombatDoctrineRuntime {
   constructor({ seed = 1 } = {}) {
     this.seed = (Number(seed) >>> 0) || 1;
     this.byEntity = new Map();
+    this.frame = { seed: this.seed, target: null, factionBehavior: null };
   }
 
-  update({
-    tick,
-    entityId,
-    doctrineId: doctrineValue,
-    perception,
-    directive = null,
-    disabledNonlethalTargetId = undefined,
-  } = {}) {
-    const doctrineId = normalizeCombatDoctrineId(doctrineValue);
-    if (!doctrineId || entityId == null || !Number.isInteger(tick) || tick < 0) return null;
-    if (!combatActorEligible(perception)) {
-      this.byEntity.delete(entityId);
+  update(args = {}) {
+    const { entityId, perception, directive = null } = args;
+    const previous = this.byEntity.get(entityId);
+    const frame = this.frame;
+    frame.seed = this.seed;
+    const record = stepCombatDoctrine(previous, args, frame);
+    if (!record) {
+      // Invalid inputs leave the store alone. Ineligible former actors lose their record.
+      if (previous && normalizeCombatDoctrineId(args.doctrineId)
+          && Number.isInteger(args.tick) && args.tick >= 0) this.byEntity.delete(entityId);
       return null;
     }
-    const target = selectDoctrineTarget(doctrineId, perception);
-    let record = this.byEntity.get(entityId);
-    if (conditionalHostilityActor(perception) && !target && !(record && record.targetId != null)) {
-      this.byEntity.delete(entityId);
-      return null;
-    }
-    const self = perception && perception.self || null;
-    const factionBehavior = normalizeFactionBehaviorProfile(self && self.factionBehavior);
-    const flightProfile = flightProfileFor(doctrineId, self);
-    if (!record || record.doctrineId !== doctrineId || record.targetId !== (target && target.id) ||
-      record.flightProfile !== flightProfile) {
-      record = makeRecord(this.seed, tick, entityId, doctrineId, target && target.id, flightProfile);
-      this.byEntity.set(entityId, record);
-    }
-    record.lastTick = tick;
-    record.ramAuthorized = self && self.ramAuthorized === true;
-    record.swarmTellFloor = !!(self && (self.swarmTellFloor === true
-      || (self.ai && self.ai.swarmTellFloor === true)));
-    // S11: the wave owner's last-few hunt order rides the same snapshot as the doctrine so
-    // every layer (movement, egress, enemy mind) reads one owner for the hull's intent.
-    record.swarmHunt = !!(self && self.swarmHunt === true);
-    record.outcome = null;
-    record.fallbackRearmed = false;
-    record.telegraphStartedTick = null;
-
-    // AL-HF-01: an npc_grudge assignment retaliates inside the law's response window. Without
-    // this hold the fresh record telegraphs and strikes before the window arms — the shot is
-    // denied and the doctrine spends a whole egress cycle before its next fire phase. Hold the
-    // cycle dormant until the armed tick so the first strike lands in the armed window.
-    const selfActivity = self && self.activity;
-    const grudgeHeld = target
-      && String(selfActivity && selfActivity.reason || '').startsWith('npc_grudge:')
-      && selfActivity.targetId === target.id;
-    if (record.holdUntilTick == null && grudgeHeld) {
-      const windowS = Number(self.noFireResponseWindowS
-        ?? (self.ai && self.ai.noFireResponseWindowS));
-      const armedTick = (Number.isFinite(selfActivity.startedTick) ? selfActivity.startedTick : tick)
-        + Math.ceil((Number.isFinite(windowS) && windowS >= 1 ? windowS : 1) * 60);
-      if (armedTick > tick) record.holdUntilTick = armedTick;
-    }
-    // The hold dies with the grudge that armed it: the activity can be replaced (a fresh
-    // offender, a flee/dock order) while this doctrine record survives on the same target —
-    // a stale hold would park the hull dormant under work it was never ordered to do.
-    if (record.holdUntilTick != null && !grudgeHeld) record.holdUntilTick = null;
-    if (record.holdUntilTick != null && tick < record.holdUntilTick) {
-      return snapshot(record, target, directive, factionBehavior, self);
-    }
-    record.holdUntilTick = null;
-
-    if (!target) {
-      enter(record, initialPhase(doctrineId), tick, null);
-      return snapshot(record, null, directive, factionBehavior, self);
-    }
-
-    const distance = self && self.pos ? distance2(self.pos, target.pos) : Infinity;
-    // Fodder that was stamped to stay packed never takes the flyby egress, including the
-    // disabled-target and pressure-break hatches that aim a point 960 WU away.
-    if (doctrineId === CombatDoctrineId.PACK_PURSUIT) {
-      updatePackPursuit(record, tick, self, target, distance, perception);
-      return snapshot(record, target, directive, factionBehavior, self);
-    }
-    // Production supplies this from aiPorts' live combat-runtime query. The contact fallback keeps
-    // the pure/worldless doctrine API usable for fixtures and non-production adapters that have no
-    // state port; an explicit null is authoritative and must not be replaced by cached perception.
-    const disabledNonlethalTarget = disabledNonlethalTargetId === undefined
-      ? !!(factionBehavior && (factionBehavior.disableThenRun || factionBehavior.destroyTarget === false)
-        && target.disabled === true)
-      : disabledNonlethalTargetId != null && stableId(disabledNonlethalTargetId) === stableId(target.id);
-    if (disabledNonlethalTarget) {
-      // The disabled-target egress must name a phase the doctrine's own update loop advances —
-      // egressPhaseFor owns that mapping for a PRESSURE break, but a completed disable is not a
-      // disengage leg: an interceptor's 'extend' re-approaches for another pass, which would
-      // loop back onto the disabled hull it was sent to spare. Completion takes 'breakaway'.
-      const egressPhase = doctrineId === CombatDoctrineId.INTERCEPTOR_FLYBY
-        ? 'breakaway' : egressPhaseFor(record);
-      if (record.phase !== egressPhase) beginEgress(record, egressPhase, tick, self, target, 'target_disabled');
-      return snapshot(record, target, directive, factionBehavior, self);
-    }
-    if (pressureBreakDue(record, self, tick)) {
-      beginEgress(record, egressPhaseFor(record), tick, self, target, PRESSURE_BREAK_OUTCOME);
-      return snapshot(record, target, directive, factionBehavior, self);
-    }
-    if (doctrineId === CombatDoctrineId.INTERCEPTOR_FLYBY) {
-      updateInterceptor(record, tick, self, target, distance, securityDispatched(directive, self));
-    } else if (doctrineId === CombatDoctrineId.BRAWLER_COMMIT) {
-      updateBrawler(record, tick, self, target, distance);
-    } else if (doctrineId === CombatDoctrineId.SCISSORWAKE) {
-      updateScissorwake(record, tick, perception, self, target);
-    } else if (doctrineId === CombatDoctrineId.TETHER_CONTROL_RAIDER) {
-      updateTetherRaider(record, tick, entityId, perception, self, target, distance);
-    } else if (doctrineId === CombatDoctrineId.FIELD_ANCHOR_CONTROLLER) {
-      updateFieldAnchor(record, tick, self, target, distance);
-    } else if (doctrineId === CombatDoctrineId.CAPITAL_BROADSIDE
-      || doctrineId === CombatDoctrineId.CAPITAL_BROADSIDE_TOLLMAN
-      || doctrineId === CombatDoctrineId.CAPITAL_BROADSIDE_ALA) {
-      updateCapitalBroadside(record, tick, self, distance);
-    } else if (doctrineId === CombatDoctrineId.ESCORT_SCREEN) {
-      updateEscort(record, tick, perception, self, target, distance);
-    } else if (doctrineId === CombatDoctrineId.SWARM_PACK) {
-      updateSwarmPack(record, tick, self, target, distance);
-    } else if (doctrineId === CombatDoctrineId.MINE_LAYER_WAKE) {
-      updateMineLayer(record, tick, self, target, distance);
-    } else if (doctrineId === CombatDoctrineId.SHIELD_BREAKER) {
-      updateShieldBreaker(record, tick, self, target, distance);
-    } else if (doctrineId === CombatDoctrineId.DETONATOR_RUN) {
-      updateDetonator(record, tick, self, target, distance);
-    } else {
-      updateRanged(record, tick, self, target, distance);
-    }
-    trackEgressPoint(record, self, target);
-    return snapshot(record, target, directive, factionBehavior, self);
+    if (record !== previous) this.byEntity.set(entityId, record);
+    const result = snapshot(record, frame.target, directive, frame.factionBehavior, perception.self);
+    frame.target = frame.factionBehavior = null;
+    return result;
   }
 
   forget(entityId) {
@@ -638,7 +669,7 @@ export function applyCombatDoctrineToSelection(selected, doctrine) {
   };
 }
 
-function updateInterceptor(record, tick, self, target, distance, dispatched = false) {
+export function updateInterceptor(record, tick, self, target, distance, dispatched = false) {
   if (record.flightProfile === 'brawler_commit') {
     updateBrawler(record, tick, self, target, distance);
     return;
@@ -678,7 +709,7 @@ function updateInterceptor(record, tick, self, target, distance, dispatched = fa
   }
 }
 
-function updateBrawler(record, tick, self, target, distance) {
+export function updateBrawler(record, tick, self, target, distance) {
   const age = tick - record.phaseStartedTick;
   if (record.phase === 'ingress' && distance <= 460) {
     enter(record, 'engine_flare', tick, 'engine_flare');
@@ -720,7 +751,7 @@ function updateBrawler(record, tick, self, target, distance) {
  * A missed run (overshot the target) egresses, reforms, and lights the fuse again — every pass
  * re-announces itself, which is the readable part.
  */
-function updateDetonator(record, tick, self, target, distance) {
+export function updateDetonator(record, tick, self, target, distance) {
   const age = tick - record.phaseStartedTick;
   if (record.phase === 'ingress' && distance <= DETONATOR_FUSE_RANGE_WU) {
     enter(record, 'fuse_cue', tick, 'detonator_fuse', DETONATOR_TELEGRAPH_TICKS);
@@ -742,7 +773,7 @@ function updateDetonator(record, tick, self, target, distance) {
   }
 }
 
-function updateTetherRaider(record, tick, entityId, perception, self, target, distance) {
+export function updateTetherRaider(record, tick, entityId, perception, self, target, distance) {
   const age = tick - record.phaseStartedTick;
   const tether = ownedTether(perception, entityId, target.id);
   if (record.phase === 'flank' && distance <= 140) enter(record, 'spool_cue', tick, 'attach_spool');
@@ -768,7 +799,7 @@ function updateTetherRaider(record, tick, entityId, perception, self, target, di
   record.actionTargetId = tether ? (tether.attachmentId || tether.id) : target.id;
 }
 
-function updateScissorwake(record, tick, perception, self, target) {
+export function updateScissorwake(record, tick, perception, self, target) {
   const age = tick - record.phaseStartedTick;
   const lines = (perception.contacts || []).filter(c => c.kind === ContactKind.TETHER
     && c.alive === true && c.valid === true && c.visible === true && c.pos
@@ -802,7 +833,7 @@ function updateScissorwake(record, tick, perception, self, target) {
   } else if (record.phase === 'reform' && age >= TETHER_REFORM_TICKS) advanceCycle(record, tick, 'flank');
 }
 
-function updateFieldAnchor(record, tick, self, target, distance) {
+export function updateFieldAnchor(record, tick, self, target, distance) {
   const age = tick - record.phaseStartedTick;
   const swarm = self?.swarmSpecialistKind === 'anchor';
   const tuning = SWARM_SPECIALIST_TUNING.anchor;
@@ -882,7 +913,7 @@ function compareKeys(a, b) {
   return 0;
 }
 
-function updateEscort(record, tick, perception, self, target, distance) {
+export function updateEscort(record, tick, perception, self, target, distance) {
   const age = tick - record.phaseStartedTick;
   const swarm = self?.swarmSpecialistKind === 'warden';
   const tuning = SWARM_SPECIALIST_TUNING.warden;
@@ -1030,7 +1061,7 @@ function egressPhaseFor(record) {
   return 'retreat';
 }
 
-function updateRanged(record, tick, self, target, distance) {
+export function updateRanged(record, tick, self, target, distance) {
   const age = tick - record.phaseStartedTick;
   // The ghost variant (ranged_stalker) is the disengager plus one authored difference: its fire
   // floor is the lock band — inside STALKER_MIN_FIRE_RANGE_WU it relocates instead of shooting,
@@ -1233,7 +1264,7 @@ function capitalStageFor(record, self) {
   return stage;
 }
 
-function updateCapitalBroadside(record, tick, self, distance) {
+export function updateCapitalBroadside(record, tick, self, distance) {
   const stage = capitalStageFor(record, self);
   // DUST P6: the index must come from the stages actually driving this hull (a matched act
   // variant supplies its own list) — the base table's indexOf cannot see variant stage objects.
@@ -1277,7 +1308,7 @@ function updateCapitalBroadside(record, tick, self, distance) {
  * The light-hull pack identity: short committed passes with a tight extend, so a swarm fight is
  * a rapid sequence of flank→flare→strike→extend beats instead of the raider flyby's long cycles.
  */
-function updatePackPursuit(record, tick, self, target, distance, perception) {
+export function updatePackPursuit(record, tick, self, target, distance, perception) {
   // S10 last-three commit / S11 last-few hunt: a hull the wave marker says must come to the
   // pilot never buys a wounded retreat — the whole point of the commit is that the fight ends
   // here.
@@ -1393,7 +1424,7 @@ function retreatFleePoint(self, target) {
   return { x: selfPos.x + dx * PACK_RETREAT_FLEE_WU, z: selfPos.z + dz * PACK_RETREAT_FLEE_WU };
 }
 
-function updateSwarmPack(record, tick, self, target, distance) {
+export function updateSwarmPack(record, tick, self, target, distance) {
   const age = tick - record.phaseStartedTick;
   if (record.phase === 'ingress' && distance <= SWARM_INGRESS_RANGE_WU) enter(record, 'engine_flare', tick, 'engine_flare');
   else if (record.phase === 'engine_flare' && age >= doctrineTellTicks(record)) {
@@ -1418,7 +1449,7 @@ function updateSwarmPack(record, tick, self, target, distance) {
  * the same cue the minefield_wake encounter telegraphs), fly the drop line while the tacticalAI
  * verb port seeds mines behind the hull, then disengage and reform. Harassment, not commitment.
  */
-function updateMineLayer(record, tick, self, target, distance) {
+export function updateMineLayer(record, tick, self, target, distance) {
   const age = tick - record.phaseStartedTick;
   const swarm = self?.swarmSpecialistKind === 'jackal';
   const tuning = SWARM_SPECIALIST_TUNING.jackal;
@@ -1439,7 +1470,7 @@ function updateMineLayer(record, tick, self, target, distance) {
  * the ion channel + status_ionized) and peels BEFORE the grind — the counterplay is capacitor
  * discipline and catching the peel, not out-DPS-ing a committed brawler.
  */
-function updateShieldBreaker(record, tick, self, target, distance) {
+export function updateShieldBreaker(record, tick, self, target, distance) {
   const age = tick - record.phaseStartedTick;
   if (record.phase === 'close' && distance <= SHIELD_CLOSE_RANGE_WU) enter(record, 'lance_cue', tick, 'shield_lance');
   else if (record.phase === 'lance_cue' && age >= doctrineTellTicks(record)) {
