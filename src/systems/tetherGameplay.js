@@ -24,7 +24,7 @@ import {
   stabilizeMasslineSelection,
 } from '../combat/masslineTargetScoring.js';
 import { automaticMasslineBreakAllowed, resolveWinchBrace, tetherReachScale, WINCH_BRACE } from '../combat/attachments.js';
-import { tickLineHeadBehaviors, tryCouplerTie, tryBarbHook, trySealMark } from '../combat/lineHeadBehaviors.js';
+import { tickLineHeadBehaviors, playerLineHeadId, tryBarbHook, trySealMark } from '../combat/lineHeadBehaviors.js';
 import { stepLatchRepair } from '../combat/latchRepair.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -323,12 +323,8 @@ export const tetherGameplay = {
               const pl = st.entities && st.entities.get ? st.entities.get(st.playerId) : null;
               const target = st.entities.get(payload.targetId);
               if (!pl || !target) return;
-              // Barb and Seal resolve on the latch itself; Coupler/Clamp convert the latch into a
-              // body-to-body tie when the player already holds a first body.
               tryBarbHook(st, pl, target, this.bus);
               trySealMark(st, pl, target, this.bus);
-              const kernel = combatKernel(this);
-              tryCouplerTie(st, kernel && kernel.attachments, pl, target, this.bus);
             } catch (_) { /* head behavior never blocks a latch */ }
           }),
           this.bus.on('tether:releaseRated', (payload) => {
@@ -461,6 +457,14 @@ export const tetherGameplay = {
     // The normalized input grammar has already resolved tap vs hold. Execute its cut in this same
     // tether tick.
     if (!this._active) this._roundBoundaryCut = false;
+    // A second tap aimed at another hull hands off a Coupler. Holding
+    // and releasing still throws. Empty space keeps the normal cut.
+    if (this._active && !this._drillApproach && !this._roundBoundaryCut
+        && (actions?.tetherFire || masslineCommand?.cut || (actions?.throwTap && !actions.throwLaunch))) {
+      const head = playerLineHeadId(state);
+      if ((head === 'head_coupler' || head === 'head_evidence_clamp')
+          && this._tryCouple(state, kernel, player, now, head)) return;
+    }
     if (this._active && !this._drillApproach && ((masslineCommand && masslineCommand.cut) || this._roundBoundaryCut)) {
       this._roundBoundaryCut = false;
       const lineActionFields = masslineCommand?.cut ? this._lineActionFields(state, 'cut') : null;
@@ -1263,6 +1267,31 @@ export const tetherGameplay = {
         reason,
       });
     }
+  },
+
+  _tryCouple(state, kernel, player, now, head) {
+    const primary = kernel.attachments.get(this._active.attachmentId);
+    const a = state.entities.get(this._active.targetId);
+    const def = attachmentDef(kernel, 'attachment_snarl');
+    const web = this.helpers?.masslineSnares;
+    if (!web?.couple || !a?.alive || !def || !primary) return false;
+    const aim = liveTetherPointer(state);
+    let b;
+    if (aim?.active) {
+      // A miss must still throw. Never substitute a nearby auto-ranked hull.
+      const reach = def.maxLength * tetherReachScale(state, player);
+      const candidates = commandAcquireCandidates(state, player, reach, this._targetScratch ||= []);
+      b = pickTetherPointerTarget(candidates, aim, player, reach, state);
+      if (!b || Math.hypot(aim.x - b.pos.x, aim.z - b.pos.z) > b.radius + 8) return false;
+    } else b = lockedBody(state);
+    if (!b || a === b || !b.pos || Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) > def.maxLength
+        || validateAcquisitionTarget(this, player, b, def, state, null, a, 'named')) return false;
+    if (!web.couple(primary, a, b, head === 'head_evidence_clamp')) return false;
+    this._clearAcquisitionPreview(state);
+    this._active = null;
+    this._resetPhaseMirror();
+    this._mirror(state, null, 0);
+    return true;
   },
 
   _refreshAcquisitionPreview(player, def, state, now, force = false, pressOverride = false, admissionSource = null, capturedAim = null) {

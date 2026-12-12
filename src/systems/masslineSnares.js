@@ -121,6 +121,7 @@ export const masslineSnares = {
     this._previewSequence = 0;
     this._api = Object.freeze({
       handleInput: (payload) => this.handleInput(payload),
+      couple: this._webs.couple,
       hasActive: () => !!this._deployment,
       clearPreview: () => this._clearPreview(this.state),
     });

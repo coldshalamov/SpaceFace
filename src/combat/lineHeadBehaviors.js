@@ -2,11 +2,10 @@
 // catalog. Pure sim: no Three.js, no DOM, deterministic state.rng/state.simTime. Physics writes go
 // through queuePhysicsImpulse; everything player-visible is emitted on the bus. Ownership: the
 // player's held/tethered-body line-head stamps live on target.data.* (the existing status seam);
-// world-to-world ties live on state.combat.lineHeadTies, written here only.
+// welds live on state.combat.lineHeadTies. Coupler and Clamp use native tether webs.
 
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 
-const TIE_TTL_S = 20;
 const WELD_TTL_S = 12;
 const MAX_LIVE_TIES = 3;
 const SLAM_SPEED_WU = 18;
@@ -55,22 +54,17 @@ function pruneTies(state, bus) {
   return ties;
 }
 
-function addTie(state, bus, aId, bId, kind, ttlS, extra = {}) {
+function addWeld(state, bus, aId, bId) {
   const ties = pruneTies(state, bus);
   if (ties.some(t => (t.aId === aId && t.bId === bId) || (t.aId === bId && t.bId === aId))) return null;
   if (ties.filter(t => t.ownerId === state.playerId).length >= MAX_LIVE_TIES) return null;
   const a = state.entities.get(aId);
   const b = state.entities.get(bId);
-  // The rope's natural length: a weld seats the bodies almost touching; a coupler/staple rope
-  // holds whatever separation the latch found, never shorter than a working line.
-  const restLength = kind === 'weld'
-    ? Math.max(8, ((a && a.radius) || 0) + ((b && b.radius) || 0) + 4)
-    : Math.max(24, a && b ? Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z) : 24);
+  const restLength = Math.max(8, (a.radius || 0) + (b.radius || 0) + 4);
   const tie = {
     id: 'line_tie_' + aId + '_' + bId + '_' + Math.floor(state.simTime * 1000),
-    aId, bId, kind, ownerId: state.playerId, restLength,
-    createdAt: state.simTime, expiresAt: state.simTime + ttlS,
-    ...extra,
+    aId, bId, kind: 'weld', ownerId: state.playerId, restLength,
+    createdAt: state.simTime, expiresAt: state.simTime + WELD_TTL_S,
   };
   ties.push(tie);
   return tie;
@@ -79,48 +73,6 @@ function addTie(state, bus, aId, bId, kind, ttlS, extra = {}) {
 function heldTargetId(state) {
   const tether = state.player && state.player.tether;
   return tether && tether.active === true && tether.targetId != null ? tether.targetId : null;
-}
-
-/**
- * Coupler / Evidence Clamp: the player already holds body A; latching body B releases the player's
- * own latch and ties A to B world-to-world (20 s TTL, cap 3 live ties). Evidence Clamp is the same
- * physical tie carrying stapled metadata and its own event.
- */
-export function tryCouplerTie(state, attachments, player, secondTarget, bus) {
-  const headId = playerLineHeadId(state);
-  if (headId !== 'head_coupler' && headId !== 'head_evidence_clamp') return null;
-  const aId = heldTargetId(state);
-  if (aId == null || !secondTarget || secondTarget.id === aId || secondTarget.id === state.playerId) return null;
-  const a = state.entities.get(aId);
-  if (!a || a.alive === false || secondTarget.alive === false) return null;
-  const stapled = headId === 'head_evidence_clamp';
-  const tie = addTie(state, bus, aId, secondTarget.id, stapled ? 'staple' : 'couple', TIE_TTL_S, stapled ? { stapled: true } : {});
-  if (!tie) return null;
-  // The player's own latch releases: the rope now belongs to the two bodies. Release it through
-  // the attachment service as well so the physics solver drops the joint cleanly, not just the flag.
-  if (attachments) {
-    try {
-      const live = typeof attachments.listForEntity === 'function'
-        ? (attachments.listForEntity(player.id, true) || []) : [];
-      for (const att of live) {
-        const targetId = att && (att.targetId != null ? att.targetId : att.target);
-        if (targetId !== aId) continue;
-        if (typeof attachments.cutAttachment === 'function') {
-          attachments.cutAttachment({ attachmentId: att.id, reason: 'line_head_coupler', actorId: player.id });
-        } else if (typeof attachments.releaseAttachment === 'function') {
-          attachments.releaseAttachment(att.id, 'line_head_coupler');
-        }
-      }
-    } catch (_) { /* a missing service seam never blocks the tie */ }
-  }
-  if (state.player && state.player.tether) {
-    state.player.tether.active = false;
-    state.player.tether.targetId = null;
-  }
-  if (bus) bus.emit(stapled ? 'lineHead:stapled' : 'lineHead:coupled', {
-    aId, bId: secondTarget.id, tieId: tie.id, expiresAt: tie.expiresAt,
-  });
-  return tie;
 }
 
 /** Barb: latching a light ship stamps the hook and drags it toward the player. */
@@ -165,7 +117,7 @@ export function isMassHiddenByHushHead(state, entity) {
 export function tryWeldTie(state, player, heldBody, contactBody, bus) {
   if (playerLineHeadId(state) !== 'head_weld' || !heldBody || !contactBody) return null;
   if (contactBody.id === heldBody.id || contactBody.id === state.playerId) return null;
-  const tie = addTie(state, bus, heldBody.id, contactBody.id, 'weld', WELD_TTL_S);
+  const tie = addWeld(state, bus, heldBody.id, contactBody.id);
   if (!tie) return null;
   if (bus) bus.emit('lineHead:welded', { aId: heldBody.id, bId: contactBody.id, tieId: tie.id, expiresAt: tie.expiresAt });
   return tie;
@@ -243,24 +195,15 @@ export function tieTensionImpulses(tie, a, b, dt) {
 }
 
 /**
- * Per-tick owner. Expires coupler/weld/staple ties at TTL, accretes junk onto a magnet-held body,
+ * Per-tick owner. Expires welds and legacy ties at TTL, accretes junk onto a magnet-held body,
  * and keeps the spore rot damped while it is fresh. Deterministic: spatial scans are sorted by id.
  */
 export function tickLineHeadBehaviors(state, attachments, dt, bus) {
   if (!state || !(dt > 0)) return;
-  pruneTies(state, bus);
-  // Physical rope tension: a tie stretched past its rest length pulls both bodies back together,
-  // equal and opposite, bounded so a fighting pair yanks rather than teleports. This is what makes
-  // two coupled enemies genuinely fight each other's thrust.
-  for (const tie of liveTies(state)) {
+  for (const tie of pruneTies(state, bus)) {
     const a = state.entities.get(tie.aId);
     const b = state.entities.get(tie.bId);
     if (!a || !b || a.alive === false || b.alive === false) continue;
-    const dx = b.pos.x - a.pos.x;
-    const dz = b.pos.z - a.pos.z;
-    const dist = Math.hypot(dx, dz);
-    const rest = Number.isFinite(tie.restLength) ? tie.restLength : 24;
-    if (!(dist > rest) || dist < 1e-6) continue;
     const pair = tieTensionImpulses(tie, a, b, dt);
     if (!pair) continue;
     queuePhysicsImpulse(a, pair.impulseA, { source: 'lineHead:tie' });

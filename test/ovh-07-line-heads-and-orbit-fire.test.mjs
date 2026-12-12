@@ -9,7 +9,7 @@ import {
 } from '../src/core/constraints/masslineController.js';
 import { ORBIT_FIRE_GIMBAL_RAD, isAnchoredOrbitShooter } from '../src/systems/weapons.js';
 import {
-  tryCouplerTie, tryBarbHook, trySealMark, isMassHiddenByHushHead, tryWeldTie,
+  tryBarbHook, trySealMark, isMassHiddenByHushHead, tryWeldTie,
   onSlamImpact, applySympathyTransfer, tickLineHeadBehaviors, tieTensionImpulses,
 } from '../src/combat/lineHeadBehaviors.js';
 
@@ -178,14 +178,13 @@ test('normalizeInput preserves anchoredOrbit through the step packet', async () 
   assert.equal(typeof kernel.stepPropulsion, 'function');
 });
 
-test('stretched coupler tie pulls both bodies inward, equal and opposite', () => {
-  const { state, player } = makeState({ headId: 'head_coupler', tetherTargetId: 10 });
-  const a = addBody(state, 10, { pos: { x: 0, y: 0, z: 0 }, mass: 30 });
-  const b = addBody(state, 11, { pos: { x: 40, y: 0, z: 0 }, mass: 30 });
+test('a stretched weld pulls both bodies inward, equal and opposite', () => {
+  const { state, player } = makeState({ headId: 'head_weld', tetherTargetId: 10 });
+  const a = addBody(state, 10, { pos: { x: 0, y: 0, z: 0 }, radius: 18, mass: 30 });
+  const b = addBody(state, 11, { pos: { x: 40, y: 0, z: 0 }, radius: 18, mass: 30 });
   const bus = makeBus();
-  const tie = tryCouplerTie(state, null, player, b, bus);
-  assert.ok(tie, 'tie created');
-  assert.equal(tie.restLength, 40, 'rest length is the latch separation');
+  const tie = tryWeldTie(state, player, a, b, bus);
+  assert.equal(tie.restLength, 40);
   // slack: no impulse
   assert.equal(tieTensionImpulses(tie, a, b, 1 / 60), null, 'slack tie applies nothing');
   // stretched to 70 (rest 40): A pulled toward B (+x), B toward A (-x), equal and opposite
@@ -201,47 +200,6 @@ test('stretched coupler tie pulls both bodies inward, equal and opposite', () =>
 });
 
 // ---------- 3. Line head behaviors -------------------------------------------
-
-test('head_coupler ties A to B, releases the latch, caps at 3, expires at 20 s', () => {
-  const { state, player } = makeState({ headId: 'head_coupler', tetherTargetId: 10 });
-  const a = addBody(state, 10, {});
-  const b = addBody(state, 11, { pos: { x: 80, y: 0, z: 0 } });
-  const bus = makeBus();
-  const tie = tryCouplerTie(state, null, player, b, bus);
-  assert.ok(tie, 'tie created');
-  assert.equal(tie.aId, 10);
-  assert.equal(tie.bId, 11);
-  assert.equal(tie.expiresAt, 120, '20 s TTL');
-  assert.equal(state.player.tether.active, false, 'player latch released');
-  assert.ok(bus.events.some(e => e.type === 'lineHead:coupled'));
-
-  // cap: three live ties, the fourth refused
-  state.player.tether = { active: true, targetId: 10 };
-  const c = addBody(state, 12, {});
-  const d = addBody(state, 13, {});
-  const e = addBody(state, 14, {});
-  assert.ok(tryCouplerTie(state, null, player, c, bus));
-  state.player.tether = { active: true, targetId: 10 };
-  assert.ok(tryCouplerTie(state, null, player, d, bus));
-  state.player.tether = { active: true, targetId: 10 };
-  assert.equal(tryCouplerTie(state, null, player, e, bus), null, 'fourth tie refused at cap');
-
-  // expiry: ties die at TTL and emit lineHead:tieExpired
-  state.simTime = 121;
-  tickLineHeadBehaviors(state, null, 1 / 60, bus);
-  assert.equal((state.combat.lineHeadTies || []).length, 0, 'all ties expired by 121 s');
-  assert.ok(bus.events.some(ev => ev.type === 'lineHead:tieExpired'));
-});
-
-test('head_evidence_clamp staples with stapled metadata and its own event', () => {
-  const { state, player } = makeState({ headId: 'head_evidence_clamp', tetherTargetId: 10 });
-  addBody(state, 10, {});
-  const b = addBody(state, 11, {});
-  const bus = makeBus();
-  const tie = tryCouplerTie(state, null, player, b, bus);
-  assert.ok(tie && tie.stapled === true && tie.kind === 'staple');
-  assert.ok(bus.events.some(e => e.type === 'lineHead:stapled'));
-});
 
 test('head_barb hooks a light ship, drags it, stamps the hook; heavy ships refuse', () => {
   const { state, player } = makeState({ headId: 'head_barb' });

@@ -69,8 +69,51 @@ export function createTetherWebs({ state, bus, registry }) {
     }
     unsubs.push(bus.on('save:loaded', () => clear(true)));
   }
+  function joined(service, a, b) {
+    for (const id of links.keys()) {
+      const link = service.get(id);
+      if (link?.state === 'active' && ((link.ownerId === a && link.targetId === b)
+          || (link.ownerId === b && link.targetId === a))) return true;
+    }
+    return false;
+  }
   return {
     clear,
+    // Transfer the existing joint. Its native replacement and rollback are
+    // atomic in the attachment service. The web owns expiry and persistence.
+    couple(primary, a, b, stapled) {
+      const service = authority();
+      const player = state.playerId;
+      if (!service || !a?.alive || !b?.alive || a === b || a.id === player || b.id === player
+          || primary?.state !== 'active' || primary.ownerId !== player || primary.targetId !== a.id
+          || state.entities.get(a.id) !== a || state.entities.get(b.id) !== b
+          || (primary.targetGeneration != null && primary.targetGeneration !== a.occupantGeneration)) return null;
+      if (links.size >= WEB_LIMITS.activeLinks || joined(service, a.id, b.id)) return null;
+      let used = 0;
+      for (const id of links.keys()) {
+        const link = service.get(id);
+        if (link?.state === 'active' && (link.controlMode === 'coupler' || link.controlMode === 'staple')) used++;
+      }
+      if (used >= 3) return null;
+      const result = service.rebind(primary.id, player, {
+        defId: WEB_DEF_ID, ownerId: a.id, targetId: b.id, controllerId: player,
+        controlMode: stapled ? 'staple' : 'coupler', sourceWorld: a.pos, targetWorld: b.pos,
+      });
+      if (!result?.ok) return null;
+      // A synchronous rebound listener can retire an endpoint.
+      if (!a.alive || !b.alive || state.entities.get(a.id) !== a || state.entities.get(b.id) !== b
+          || (primary.ownerGeneration != null && a.occupantGeneration !== primary.ownerGeneration)
+          || (primary.targetGeneration != null && b.occupantGeneration !== primary.targetGeneration)) {
+        service.cut(primary.id, player, 'endpoint_lost');
+        return null;
+      }
+      const until = state.simTime + 20;
+      links.set(primary.id, { controllerId: player, until });
+      bus.emit(stapled ? 'lineHead:stapled' : 'lineHead:coupled', {
+        aId: a.id, bId: b.id, tieId: primary.id, expiresAt: until,
+      });
+      return result.attachment;
+    },
     // FB-015 — a web is a player investment: the timer ledger persists beside the attachment
     // records combat already saves, so a mid-flight snarl keeps its remaining lifetime on load.
     serializeLinks() {
@@ -141,12 +184,7 @@ export function createTetherWebs({ state, bus, registry }) {
         let created = 0;
         for (const { e: next } of scored) {
           if (created >= WEB_LIMITS.linksPerHit || links.size >= WEB_LIMITS.activeLinks) break;
-          const pairExists = [...links.keys()].some(id => {
-            const a = service.get(id);
-            return a && ((a.ownerId === source.id && a.targetId === next.id)
-              || (a.ownerId === next.id && a.targetId === source.id));
-          });
-          if (pairExists) { source = next; continue; }
+          if (joined(service, source.id, next.id)) { source = next; continue; }
           const result = service.create({ defId: WEB_DEF_ID, ownerId: source.id, targetId: next.id,
             controllerId: owner.id, controlMode: 'snarl', sourceWorld: source.pos, targetWorld: next.pos });
           if (!result?.ok) continue;
