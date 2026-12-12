@@ -211,17 +211,11 @@ import { practiceYard } from '../systems/practiceYard.js';
 import { gravedigger } from '../systems/gravedigger.js';
 import { salvage } from '../systems/salvage.js';
 import { voiceArbiter } from '../ui/voiceArbiter.js';
-import { sectorPostcard } from '../ui/sectorPostcard.js';
-import { dockDenyBanner } from '../ui/dockDenyBanner.js';
 import { stationBroadcast } from '../systems/stationBroadcast.js';
 import { hazardHints } from '../data/hazardLanguage.js';
 import { noFireAdvisory } from '../data/stationBubbles.js';
 import { bulkHaulTag } from '../ui/prompts/bulkHaulTag.js';
-import { causeLedger } from '../ui/causeLedger.js';
 import { customsPrompt } from '../ui/customsPrompt.js';
-import { cargoConscience } from '../ui/cargoConscience.js';
-import { securityReadoutSystem } from '../ui/securityReadout.js';
-import { priceForecastSystem } from '../ui/priceForecast.js';
 import { contractClausesSystem } from '../systems/contractClauses.js';
 import { moralTrapSystem } from '../systems/moralTrap.js';
 import { moralMemorySystem } from '../systems/moralMemory.js';
@@ -511,17 +505,11 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['plants', plantsRuntime],
     ['v2FlavorRuntime', v2FlavorRuntime],
     ['onboarding', onboarding],
-    ['sectorPostcard', sectorPostcard],
-    ['dockDenyBanner', dockDenyBanner],
     ['stationBroadcast', stationBroadcast],
     ['hazardHints', hazardHints],
     ['noFireAdvisory', noFireAdvisory],
     ['bulkHaulTag', bulkHaulTag],
-    ['causeLedger', causeLedger],
     ['customsPrompt', customsPrompt],
-    ['cargoConscience', cargoConscience],
-    ['securityReadoutSystem', securityReadoutSystem],
-    ['priceForecastSystem', priceForecastSystem],
     ['contractClausesSystem', contractClausesSystem],
     ['moralTrapSystem', moralTrapSystem],
     ['moralMemory', moralMemorySystem],

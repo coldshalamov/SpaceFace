@@ -140,7 +140,7 @@ export function securityReadout(state, sectorId) {
 
 // ── registry SYSTEMS-only entry (current-sector only; additive UI state; zero voice) ───────────
 export const securityReadoutSystem = {
-  name: 'securityReadout',
+  name: 'securityReadoutSystem',
 
   init(ctx) {
     this._state = ctx && ctx.state;

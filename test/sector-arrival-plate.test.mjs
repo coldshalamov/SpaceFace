@@ -139,8 +139,8 @@ test('PLACES-1.7: the postcard is the one arrival card and prints the greeting l
     assert.equal(state.ui.sectorPostcard.voice, SECTOR_GREETING_BARKS.sector_pallas_drift[0]);
 
     bus.emit('sector:enter', { sectorId: 'sector_pallas_drift', continuous: true });
-    assert.equal(hud.children[0].children.some((c) => c.className === 'sf-postcard__voice'), false,
-      'a continuous handoff carries no greeting line');
+    assert.equal(hud.children.length, 0, 'a continuous handoff clears the old card and leaves the flight view free');
+    assert.equal(state.ui.sectorPostcard.voice, null, 'the map record still follows the new sector');
     postcard.destroy();
   } finally {
     if (prev.document === undefined) delete globalThis.document; else globalThis.document = prev.document;

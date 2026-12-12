@@ -70,7 +70,7 @@ export function forecastFor(state, sectorId) {
 // material movement (|trend| > threshold) appear in `neighbors` — calm sectors are omitted (no
 // clutter). The `current` entry is always present (steady if calm) so the player's own sector reads.
 export const priceForecastSystem = {
-  name: 'priceForecast',
+  name: 'priceForecastSystem',
 
   init(ctx) {
     this._state = ctx && ctx.state;

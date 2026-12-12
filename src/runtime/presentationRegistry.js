@@ -37,6 +37,12 @@ import { fieldHud } from '../ui/fieldHud.js';
 import { pylonHud } from '../ui/pylonHud.js';
 import { planetHud } from '../ui/planetHud.js';
 import { miningHud } from '../ui/miningHud.js';
+import { sectorPostcard } from '../ui/sectorPostcard.js';
+import { dockDenyBanner } from '../ui/dockDenyBanner.js';
+import { cargoConscience } from '../ui/cargoConscience.js';
+import { priceForecastSystem } from '../ui/priceForecast.js';
+import { securityReadoutSystem } from '../ui/securityReadout.js';
+import { causeLedger } from '../ui/causeLedger.js';
 import { sectorArrivalPlate } from '../ui/sectorArrivalPlate.js';
 import { createProExperienceBrowserEntries } from '../features/proExperiencesBrowser.js';
 
@@ -57,7 +63,8 @@ export function createPresentationRegistry(ctx) {
       lastShiftPrompt, redKitePrompt, ilexArkPrompt, mothlightPrompt, palletJackPrompt,
       towlineTablePrompt, borrowedVoicePrompt, borrowedSunPrompt, masslineHud, massSeedHud,
       fieldHud, pylonHud, planetHud, miningHud, survivalHud, swarmJuiceHud,
-      crucibleFocus, sectorArrivalPlate, render, vfx, feel, audio, ui].map(system => [system.name, system]),
+      crucibleFocus, sectorArrivalPlate, sectorPostcard, dockDenyBanner, cargoConscience,
+      priceForecastSystem, securityReadoutSystem, causeLedger, render, vfx, feel, audio, ui].map(system => [system.name, system]),
   ];
   const lookup = new Map(entries);
   const isPresentation = id => !isNodeSafeSystemId(id) || getSystemCapability(id).phase === 'platform'

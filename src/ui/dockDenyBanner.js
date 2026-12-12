@@ -1,28 +1,5 @@
-// dockDenyBanner.js — BP-11 packet A3 "Sealed Berth" (SURFACE — see design/revamp/detail/A_sector_station.md).
-//
-// dockDeny.js is SHIPPED (faction-voiced refusal reasons) but until now had zero callers — the
-// player never met a station that turns them away in its own voice. This module surfaces it: on a
-// dock attempt against a non-dockable station it resolves the SHIPPED dockDenyReason(station,
-// factionMeta) and surfaces {label, reason, text} as a scan-result line + routes the flavored
-// `text` through ctx.helpers.voice.say({channel:'comms'}) EXACTLY ONCE per attempt (debounced).
-//
-// Wiring (noTouch honored — world.js / uiRoot.js / bindings.js / input.js are never edited):
-//   * Subscribes to `dock:attempt` {stationId|station} — the canonical attempt seam (nothing emits
-//     it yet; the input lead can emit it from doDock() when deny-flagged stations enter content).
-//   * Also subscribes to `dock:docked` — today's only live attempt signal. In the default game no
-//     spawned station carries a deny flag, so this resolves null and stays silent; once content
-//     flags stations, the denial surfaces even before the input-side block lands.
-//   * On a denial it emits `dock:denied` {stationId, reason, text} — the additive seam a future
-//     input-side blocker / contacts strip can consume.
-//
-// Contract details (packet failureModes):
-//   * ALWAYS passes factionMeta (FACTION_META entry + live rep) so the faction-flavored line wins
-//     over the generic text for a factioned station.
-//   * Routes through voice.say, never bus.emit('toast') — the arbiter serializes voice, so the
-//     denial can never double-voice over a market card on the same dock attempt.
-//   * Debounce: the same station within DEBOUNCE_S of simTime is ONE attempt (guards against the
-//     attempt+docked double-signal), timed on state.simTime — deterministic, no wall clock.
-
+// The pilot sees one denial per approach, with a remedy derived from the same
+// access rule as the docking command. Voice arbitration remains in the simulation.
 import { resolveDockDeny } from '../core/dockAccess.js';
 export { resolveDockDeny } from '../core/dockAccess.js';
 import { mountDataState, settleDataState } from './uiPrimitives.js';
@@ -144,8 +121,8 @@ export const dockDenyBanner = {
     this._last = { stationId: null, t: -Infinity };
     this._onAttempt = (p) => this._handleAttempt(p);
     if (this._bus && this._bus.on) {
-      this._bus.on('dock:attempt', this._onAttempt); // canonical seam (future input-side emit)
-      this._bus.on('dock:docked', this._onAttempt);  // today's live attempt signal
+      this._bus.on('dock:attempt', this._onAttempt);
+      this._bus.on('dock:docked', this._onAttempt);
     }
     this._bannerEl = null;
     this._stageHandle = null;
@@ -182,9 +159,9 @@ export const dockDenyBanner = {
 
     // ONE comm-denial voice line per attempt — through the arbiter, never a raw toast.
     const helpers = (this._ctx && this._ctx.helpers) || {};
-    if (helpers.voice && typeof helpers.voice.say === 'function') {
-      helpers.voice.say({ channel: 'comms', text: deny.text, kind: 'dockDeny', factionId: deny.factionId });
-    }
+    const line = { channel: 'comms', text: deny.text, kind: 'dockDeny', factionId: deny.factionId };
+    if (helpers.voice?.say) helpers.voice.say(line);
+    else this._bus?.emit?.('voice:say', line);
 
     this._render(deny, remedy);
   },

@@ -302,13 +302,19 @@ export const sectorPostcard = {
     const voice = arrival && arrival.line ? arrival.line : null;
     state.ui.sectorPostcard = { sectorId: p.sectorId, card, voice, t: state.simTime || 0 };
 
+    // Keep the map record fresh without interrupting the flight lesson or
+    // covering the pilot's approach on every continuous boundary crossing.
+    if (!arrival || state.run?.kind === 'survival') {
+      this._hide();
+      return;
+    }
     // Voice budget: ONLY the rumor line speaks, on the 'news' channel, at most once per arrival.
     // All other fields stay silent card text (packet failureMode: voicing every field).
     if (card.rumor) {
       const helpers = (this._ctx && this._ctx.helpers) || {};
-      if (helpers.voice && typeof helpers.voice.say === 'function') {
-        helpers.voice.say({ channel: 'news', text: card.rumor, kind: 'rumor' });
-      }
+      const line = { channel: 'news', text: card.rumor, kind: 'rumor' };
+      if (helpers.voice?.say) helpers.voice.say(line);
+      else this._bus?.emit?.('voice:say', line);
     }
 
     this._render(card, voice);

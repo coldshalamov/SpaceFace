@@ -76,7 +76,7 @@ test('worker main initializes only manifest presentation owners and retains its 
   assert.deepEqual(registry.systems.map(s => s.name), expected);
   const result = await captureLifecycle(registry);
   assert.deepEqual(result.seen, expected);
-  for (const name of ['tacticalAI', 'flight', 'v2Flavor', 'securityReadout', 'priceForecast', 'contractClauses', 'moralTrap']) {
+  for (const name of ['tacticalAI', 'flight', 'v2Flavor', 'contractClauses', 'moralTrap']) {
     assert.ok(!result.seen.includes(name), `${name} belongs to the worker`);
   }
   for (const name of ['save', 'physics', 'input', 'economy', 'cargo', 'claims', 'crafting',
@@ -93,7 +93,7 @@ test('full browser registry remains the ordered single-init path for main and fa
     const result = await captureLifecycle(registry);
     assert.deepEqual(result.seen, registry.systems.map(s => s.name));
     assert.equal(new Set(result.destroyed).size, result.destroyed.length);
-    for (const name of ['tacticalAI', 'flight', 'v2Flavor', 'securityReadout', 'priceForecast', 'contractClauses', 'moralTrap']) {
+    for (const name of ['tacticalAI', 'flight', 'v2Flavor', 'securityReadoutSystem', 'priceForecastSystem', 'contractClauses', 'moralTrap']) {
       assert.equal(result.seen.filter(value => value === name).length, 1, name);
     }
   }
@@ -157,5 +157,30 @@ test('worker presentation returns frame acknowledgement despite HUD errors and f
     for (const [object, name, descriptor] of overrides.reverse()) {
       if (descriptor) Object.defineProperty(object, name, descriptor); else delete object[name];
     }
+  }
+});
+
+test('the worker flight deck shows one refusal and sends its voice back to the arbiter', () => {
+  const ctx = context('worker');
+  const { state, bus } = ctx;
+  const registry = createPresentationRegistry(ctx);
+  const ids = ['sectorPostcard', 'dockDenyBanner', 'cargoConscience', 'causeLedger', 'securityReadoutSystem', 'priceForecastSystem'];
+  const observers = ids.map(id => registry.get(id));
+  const spoken = [];
+  const denied = [];
+  bus.on('voice:say', line => spoken.push(line));
+  bus.on('dock:denied', receipt => denied.push(receipt));
+  try {
+    for (const observer of observers) observer.init(ctx);
+    const attempt = { station: { stationId: 'station_gate', name: 'Gate', dockDeny: 'private' } };
+    bus.emit('dock:attempt', attempt);
+    bus.emit('dock:attempt', attempt);
+    assert.equal(denied.length, 1);
+    assert.equal(state.ui.dockDeny.reason, 'private');
+    assert.deepEqual(spoken.map(s => s.text), [state.ui.dockDeny.text]);
+    bus.emit('cargo:changed', {});
+    assert.ok(state.ui.cargoConscience);
+  } finally {
+    registry.destroy();
   }
 });
