@@ -1,4 +1,5 @@
 import { getBootVisualizer } from './bootVisualizer.js';
+import { matchesLaunchGeneration } from '../core/gameStartRecovery.js';
 import { getSharedLoadingDriver } from './loadingProgressDriver.js';
 import { observeBootWork, createBootWorkAccumulator } from '../core/bootWork.js';
 import { dataState } from './uiPrimitives.js';
@@ -1329,13 +1330,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     return true;
   }
   function eventMatchesCurrentGeneration(payload) {
-    const eventGeneration = payload?.continueAdmission ?? payload?.transitionGeneration
-      ?? payload?.admissionRunGeneration
-      ?? payload?.generation
-      ?? payload?.transitionToken?.generation;
-    const currentGeneration = state?.render?.admissionRunGeneration;
-    return eventGeneration == null || currentGeneration == null
-      || eventGeneration === currentGeneration;
+    return matchesLaunchGeneration(payload, state?.render?.admissionRunGeneration);
   }
   function startupFailureCopy(payload = {}) {
     const failure = payload.failure && typeof payload.failure === 'object' ? payload.failure : {};
@@ -1378,7 +1373,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       code: 'LOADING_INTERRUPTED',
       headline: 'Startup could not finish',
       fills: startupFailure.text || 'Retry to load this flight again, or return to the menu.',
-      verb: { label: 'Retry', onActivate: () => bus.emit('game:retryStart', { source: 'startup-failure-overlay' }) },
+      verb: { label: 'Retry', onActivate: () => {
+        if (failurePane === pane) bus.emit('game:retryStart', { source: 'startup-failure-overlay' });
+      } },
     });
     pane.setAttribute('data-startup-failure', 'true');
     // Keep recovery above the positioned cinematic canvas, which otherwise intercepts taps.
@@ -1397,6 +1394,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     back.textContent = 'Back to menu';
     back.setAttribute('data-sf-verb', 'back-to-menu');
     back.addEventListener('click', () => {
+      if (failurePane !== pane) return;
       bus.emit('game:exitToMenu', { source: 'startup-failure-overlay' });
       bus.emit('ui:closeAll', {});
       bus.emit('ui:pushScreen', { id: 'mainMenu', source: 'startup-failure-overlay' });

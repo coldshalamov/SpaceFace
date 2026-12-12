@@ -1,8 +1,19 @@
+import { SIM_WORKER_UNAVAILABLE_CODE } from './simLaneLaunchWait.js';
+
+const installed = new WeakMap();
+
+export function matchesLaunchGeneration(payload, currentGeneration) {
+  const generation = payload?.continueAdmission ?? payload?.transitionGeneration
+    ?? payload?.admissionRunGeneration ?? payload?.generation ?? payload?.transitionToken?.generation;
+  return generation == null || currentGeneration == null || generation === currentGeneration;
+}
+
 // Remember the player's public launch intent, rather than rebuilding a failed partial world.
 // Registered before the save owner so even an immediate load failure has a retry target.
-export function installGameStartRecovery(bus, { retryPreparedRun } = {}) {
+export function installGameStartRecovery(bus, { retryPreparedRun, currentGeneration, workerRestart, guard } = {}) {
+  installed.get(bus)?.();
   let intent = null;
-  let failed = false;
+  let failure = null;
   // A payload that cannot be cloned must not throw inside the bus listener — the retry
   // would die with the exception and the failure latch would stay set forever.
   const cloneIntent = (payload) => {
@@ -10,21 +21,44 @@ export function installGameStartRecovery(bus, { retryPreparedRun } = {}) {
   };
   const remember = (event) => (payload = {}) => {
     intent = { event, payload: cloneIntent(payload) };
-    failed = false;
+    failure = null;
   };
   const unsubs = [
     bus.on('game:new', remember('game:new')),
     bus.on('game:load', remember('game:load')),
-    bus.on('game:startFailed', () => { failed = true; }),
+    bus.on('game:startFailed', (payload) => {
+      if (!intent || failure || !matchesLaunchGeneration(payload, currentGeneration?.())) return;
+      failure = payload ?? {};
+      guard?.cancelPendingLaunch();
+    }),
     bus.on('game:retryStart', () => {
-      if (!failed || !intent) return;
-      failed = false;
+      if (!failure || !intent) return;
+      const failed = failure;
+      failure = null;
+      // Decide before synchronous game:new dispatch clears the failure. The old
+      // worker cannot answer a second wait and a plain reload loses the setup.
+      if (intent.event === 'game:new' && failed.code === SIM_WORKER_UNAVAILABLE_CODE && workerRestart) {
+        const retry = intent;
+        if (workerRestart.restart({ newGame: retry.payload }, () => {
+          if (intent === retry) failure = failed;
+        })) return;
+      }
       if (intent.event === 'game:new' && retryPreparedRun?.() === true) return;
       bus.emit(intent.event, cloneIntent(intent.payload));
     }),
-    bus.on('game:exitToMenu', () => { intent = null; failed = false; }),
+    bus.on('game:exitToMenu', () => {
+      intent = failure = null;
+      workerRestart?.cancelReload();
+    }),
   ];
-  return () => { for (const unsub of unsubs) unsub(); intent = null; failed = false; };
+  const dispose = () => {
+    if (installed.get(bus) !== dispose) return;
+    installed.delete(bus);
+    for (const unsub of unsubs) unsub();
+    intent = failure = null;
+  };
+  installed.set(bus, dispose);
+  return dispose;
 }
 
 const WORKER_RESTART_KEY = 'spaceface.worker-restart';
@@ -36,6 +70,7 @@ export function createWorkerRestartSession(view) {
   let storage;
   let pending = null;
   let reloading = false;
+  let reloadId;
   try {
     storage = view?.sessionStorage;
     const record = JSON.parse(storage?.getItem(WORKER_RESTART_KEY) ?? 'null');
@@ -55,11 +90,18 @@ export function createWorkerRestartSession(view) {
       catch { return false; }
       reloading = true;
       // Leave the reconnecting plate a paint before the old document goes away.
-      view.setTimeout(() => {
+      reloadId = view.setTimeout(() => {
+        if (!reloading) return;
         try { view.location.reload(); }
         catch (error) { reloading = false; onReloadError(error); }
       }, 100);
       return true;
+    },
+    cancelReload() {
+      if (!reloading) return;
+      view.clearTimeout?.(reloadId);
+      reloading = false;
+      this.clear();
     },
     clear() {
       pending = null;

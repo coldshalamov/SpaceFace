@@ -47,6 +47,12 @@ export function createRunTransitionGuard() {
 
     releaseLaunch,
 
+    // A loading failure can also come from the presenter while readiness is
+    // pending. A released (prepared) room remains reusable after a normal failure.
+    cancelPendingLaunch() {
+      if (launch) this.begin('failed-launch');
+    },
+
     isCurrent(token) {
       return !!token && issued.has(token) && token.generation === generation;
     },

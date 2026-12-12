@@ -298,7 +298,11 @@ async function bootBody(handoff = null) {
     // game was ready); under the title chunk the title is showing and nothing may cover it.
     const emitBootProgress = (payload) => { if (!handoff || handoff.veilUp()) bus.emit('game:loadingProgress', payload); };
     let retryPreparedOpeningRoom = null;
-    installGameStartRecovery(bus, { retryPreparedRun: () => retryPreparedOpeningRoom?.() === true });
+    installGameStartRecovery(bus, {
+      guard: runTransitionGuard, workerRestart,
+      currentGeneration: () => state.render?.admissionRunGeneration,
+      retryPreparedRun: () => retryPreparedOpeningRoom?.() === true,
+    });
     const recoverySlot = trackWorkerRecoverySlot(bus);
     const trackWorkerContinue = installWorkerContinueTransition(bus, {
       workerActive: () => !!laneCommandSink(),
@@ -716,7 +720,6 @@ async function bootBody(handoff = null) {
     // Boot to the MAIN MENU. uiRoot shows it automatically because state.mode === 'menu' (the
     // gameState default). The world is created on New Game (game:new) and restored on Continue
     // (the save system handles game:load and emits save:loaded).
-    let simWorkerFailedAtLaunch = false;
     bus.on('game:new', (opts) => {
       const pressedAt = runTransitionGuard.generation;
       const startNewGameTransition = (transitionToken, preparedOpeningRoom = null) => {
@@ -756,7 +759,6 @@ async function bootBody(handoff = null) {
         if (!token) return;
         if (state.render) state.render.admissionRunGeneration = token.generation;
         retryPreparedOpeningRoom = null;
-        simWorkerFailedAtLaunch = false;
         bootMark('new-game-pressed');
         const crucible = opts?.crucibleSetup;
         // The intent can reach main before the worker publishes the new run.
@@ -778,10 +780,10 @@ async function bootBody(handoff = null) {
           onFail: (reason) => {
             if (!runTransitionGuard.isCurrent(token)) return;
             runTransitionGuard.releaseLaunch(token);
-            simWorkerFailedAtLaunch = true;
             console.error('[SpaceFace] sim worker not ready at launch:', reason);
             // game:startFailed is what arms Retry (gameStartRecovery) and raises the pane.
             bus.emit('game:startFailed', {
+              transitionGeneration: token.generation,
               code: SIM_WORKER_UNAVAILABLE_CODE, stage: 'sim-worker-ready', retryable: true,
               error: 'The sim worker did not answer (' + reason + ').',
               text: reason === 'timeout' ? SIM_WORKER_SLOW_TEXT : SIM_WORKER_UNAVAILABLE_TEXT,
@@ -795,9 +797,6 @@ async function bootBody(handoff = null) {
         && saveSystem.deferRunTransition(startWhenSimLaneReady)) return;
       startWhenSimLaneReady();
     });
-
-    // A Retry after a worker failure builds a new worker: the dead one cannot answer again.
-    bus.on('game:retryStart', () => { if (simWorkerFailedAtLaunch) restartSimWorker(); });
 
     bus.on('game:exitToMenu', () => {
       retryPreparedOpeningRoom = null;
@@ -1271,6 +1270,13 @@ async function bootBody(handoff = null) {
       if (checkpoint?.slot) {
         resumingCheckpoint = true;
         bus.emit('game:load', { slot: checkpoint.slot });
+      } else if (checkpoint?.newGame && typeof checkpoint.newGame === 'object') {
+        if (checkpoint.newGame.crucibleSetup && !uiSys?.screenManager?.hasScreen('crucibleDraft')) {
+          await uiSys?._screenRegistrationPromise;
+        }
+        if (workerFailureHandled) return;
+        resumingCheckpoint = true;
+        bus.emit('game:new', checkpoint.newGame);
       } else if (Number.isFinite(checkpoint?.swarmSeed)) {
         // Unlike a title click, recovery can launch before the deferred armory registers.
         if (!uiSys?.screenManager?.hasScreen('crucibleDraft')) await uiSys?._screenRegistrationPromise;
@@ -1880,6 +1886,7 @@ function failGameStart(state, bus, error, text, runTransitionGuard = null, trans
   if (previousMode !== 'menu') bus.emit('mode:changed', { mode: 'menu', previousMode });
   if (runTransitionGuard && !runTransitionGuard.isCurrent(transitionToken)) return false;
   bus.emit('game:startFailed', {
+    transitionGeneration: transitionToken?.generation,
     error: error && error.message ? error.message : String(error),
     ...(failure || {}),
     text,
