@@ -23,7 +23,7 @@ import { canonicalizeSurfaceProgramFamilyKey } from './illustratedSurface.js';
 import { registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
 
 const TAG = 'spacefaceLampBusHook';
-const COMMON_NEEDLE = '#include <common>';
+const COLOR_INTERFACE = '#include <color_pars_fragment>';
 const EMISSIVE_NEEDLE = '#include <emissivemap_fragment>';
 
 /**
@@ -103,14 +103,24 @@ export const LAMP_GAIN_GLSL = /* glsl */`
     return min(sfT / sfAttack, 1.0) * exp(-max(sfT - sfAttack, 0.0) / sfTau);
   }
   float sfLampGain() {
-    float sfCycle = fract(sfLampTime / sfLampShape.x + sfLampShape.w);
+    float phase = sfLampShape.w;
+    float strength = 1.0;
+    #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+      // The private damage lamp owns its stagger and intensity even when
+      // its draw moves to a shared hull batch. Green -1 marks this stream.
+      if (vColor.g < -0.5) {
+        phase = vColor.r;
+        strength = vColor.b;
+      }
+    #endif
+    float sfCycle = fract(sfLampTime / sfLampShape.x + phase);
     float sfT = sfCycle * sfLampShape.x;
     float sfFirst = sfLampFlashShape(sfT, sfLampFlash.x, sfLampFlash.y);
     float sfT2 = sfT - sfLampFlash.z;
     if (sfT2 < 0.0) sfT2 += sfLampShape.x;
     float sfSecond = sfLampFlash.w * sfLampFlashShape(sfT2, sfLampFlash.x, sfLampFlash.y);
     float sfAnimated = sfLampShape.y + (1.0 - sfLampShape.y) * max(sfFirst, sfSecond);
-    return mix(sfLampShape.z, sfAnimated, sfLampMotion);
+    return strength * mix(sfLampShape.z, sfAnimated, sfLampMotion);
   }
 `;
 
@@ -123,6 +133,11 @@ export const LAMP_GAIN_GLSL = /* glsl */`
 export function lampShareToken(material) {
   const channel = material && material.userData && material.userData.spacefaceLampChannel;
   return channel ? `|lamp:${channel}` : '';
+}
+
+export function instanceLampPhase(material) {
+  const channel = LAMP_CHANNELS[material?.userData?.spacefaceLampChannel];
+  return channel ? (channel.offset + lampPhaseForKey(material.uuid)) % 1 : null;
 }
 
 /**
@@ -139,7 +154,7 @@ export function installLampBus(material, channelId) {
   const previousKey = material.customProgramCacheKey?.() || '';
   function lampBusShader(shader, renderer) {
     previousHook?.call(this, shader, renderer);
-    if (!shader.fragmentShader.includes(COMMON_NEEDLE) || !shader.fragmentShader.includes(EMISSIVE_NEEDLE)) {
+    if (!shader.fragmentShader.includes(COLOR_INTERFACE) || !shader.fragmentShader.includes(EMISSIVE_NEEDLE)) {
       throw new Error('[render] lamp bus: physical emissive shader contract changed');
     }
     shader.uniforms ??= {};
@@ -148,13 +163,19 @@ export function installLampBus(material, channelId) {
     shader.uniforms.sfLampMotion = LAMP_UNIFORMS.sfLampMotion;
     // Per-material constants. `this` is the material being compiled: a ship-local clone has its own uuid, so
     // each hull's nav lamps get their own stagger. Cosmetic hash; never state.rng.
-    const phase = (channel.offset + lampPhaseForKey(this && this.uuid)) % 1;
+    const phase = instanceLampPhase(this) ?? (channel.offset + lampPhaseForKey(this?.uuid)) % 1;
     shader.uniforms.sfLampShape = { value: new Vector4(channel.period, channel.floor, channel.steady, phase) };
     shader.uniforms.sfLampFlash = {
       value: new Vector4(channel.attack, channel.tau, channel.tapAt, channel.tapAmp),
     };
     shader.fragmentShader = shader.fragmentShader
-      .replace(COMMON_NEEDLE, `${COMMON_NEEDLE}\n${LAMP_GAIN_GLSL}`)
+      .replace(COLOR_INTERFACE, `${COLOR_INTERFACE}\n${LAMP_GAIN_GLSL}`)
+      .replace('#include <color_fragment>', `
+        #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+          if (vColor.g >= -0.5) {
+            #include <color_fragment>
+          }
+        #endif`)
       .replace(EMISSIVE_NEEDLE, `${EMISSIVE_NEEDLE}\n  totalEmissiveRadiance *= sfLampGain();`);
   }
   Object.assign(lampBusShader, previousHook);

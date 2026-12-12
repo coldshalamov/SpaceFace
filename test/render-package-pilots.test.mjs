@@ -7,6 +7,8 @@ import { build, transform } from 'esbuild';
 
 import * as THREE from 'three';
 import * as RetailTHREE from '../vendor/three.module.js';
+import { applyAuthoredMaterialProfile } from '../src/render/authoredMaterialProfiles.js';
+import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
 import { createUnreadyDrawableGuard, retireScenePipelineReadinessPrograms } from '../src/render/pipelineReadiness.js';
 
 import {
@@ -1389,6 +1391,73 @@ test('repeated package-backed ship roots promote only eligible rigid surfaces in
   }
 });
 
+test('package pool carries independent Forge navigation lights and moving damage parts', async () => {
+  const scene = new THREE.Scene(), renderer = {};
+  const fixture = await packageShipFixture({ forgeStatus: true });
+  const options = {
+    releaseMode: true, libraryScope: 'package-status', bootstrapPlan: {},
+    loadAuthoredPart: async () => fixture.record,
+    prepareAuthoredPipelines: async () => ({ skipped: false }),
+    prepareAuthoredGpuResidency: async () => ({ skipped: false }),
+  };
+  const restoreRuntime = installAuthoredAdmissionRuntime(scene, options);
+  const buffers = createDynamicBufferCoordinator(scene);
+  try {
+    await preloadAuthoredPartLibrary(renderer, options);
+    const a = await admitPackageShip(2201, 0, renderer, scene, options);
+    const b = await admitPackageShip(2202, 48, renderer, scene, options);
+    const lamp = authoredPackageInstance(a).nodes.get('nav');
+    const peer = authoredPackageInstance(b).nodes.get('nav');
+    const panel = authoredPackageInstance(a).nodes.get(fixture.secondaryId);
+    const batch = leaf => scene.children.find(m => m.userData.spacefaceInstancePool &&
+      m.userData.spacefaceInstancePoolKey === leaf.userData.spacefaceInstancePoolKey);
+    const lights = batch(lamp), panels = batch(panel);
+    assert.ok(lights?.instanceColor && panels?.instanceColor, 'both parts use the authored pool');
+    assert.notEqual(lamp.material, peer.material);
+    const frame = frameId => syncAuthoredInstancePools(scene, {
+      entityFrame: { frameId, authored: [a, b].map(mesh => ({ mesh, renderDirty: false })) },
+    });
+    frame(1);
+    assert.equal(lights.count, 2);
+    const i = lamp.userData.spacefaceInstancePoolSlot, j = peer.userData.spacefaceInstancePoolSlot;
+    const k = panel.userData.spacefaceInstancePoolSlot;
+    const phase = leaf => {
+      const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+      leaf.material.onBeforeCompile(shader);
+      return Math.fround(shader.uniforms.sfLampShape.value.w);
+    };
+    assert.equal(lights.instanceColor.getX(i), phase(lamp));
+    assert.equal(lights.instanceColor.getX(j), phase(peer));
+    const otherGain = lights.instanceColor.getZ(j);
+    const priorMatrix = lights.instanceMatrix.version;
+    const hit = hull => a.userData.updateDamageState({ id: 2201, hull, hullMax: 100, data: { _reducedFlash: true } }, 2);
+    hit(5);
+    frame(2);
+    assert.equal(lights.instanceColor.getZ(i), Math.fround(lamp.material.emissiveIntensity / lights.material.emissiveIntensity));
+    assert.ok(lights.instanceColor.getZ(i) < otherGain);
+    assert.equal(lights.instanceColor.getZ(j), otherGain, 'damage cannot dim the sister ship');
+    assert.equal(lights.instanceMatrix.version, priorMatrix, 'a signal change leaves the pose buffer alone');
+    const matrix = new THREE.Matrix4();
+    panels.getMatrixAt(k, matrix);
+    assert.equal(matrix.determinant(), 0, 'the shed plate no longer draws');
+    hit(100);
+    markPlowRim(a, 0.6);
+    frame(3);
+    panels.getMatrixAt(k, matrix);
+    assert.ok(matrix.determinant() > 0, 'repair brings back the same fitted part');
+    assert.equal(panels.instanceColor.getX(k), Math.fround(1.6));
+    assert.equal(lights.instanceColor.getZ(i), otherGain);
+    scene.remove(b);
+    assert.equal(lamp.isMesh, true, 'collapse restores the private lamp');
+    scene.remove(a);
+    assert.equal(buffers.getDiagnostics().registeredOwners, 0);
+  } finally {
+    scene.clear();
+    invalidatePartsLibraryCaches(renderer);
+    restoreRuntime();
+  }
+});
+
 test('retained package pools refresh the far visibility boundary when zoom changes', async () => {
   const renderer = {};
   const scene = new THREE.Scene();
@@ -2709,7 +2778,7 @@ function installAuthoredAdmissionRuntime(scene, options) {
   };
 }
 
-async function packageShipFixture({ includeAuthoredNavLights = true } = {}) {
+async function packageShipFixture({ includeAuthoredNavLights = true, forgeStatus = false } = {}) {
   const heliosMetadata = JSON.parse(await readFile(new URL(
     '../assets/ships/release/render-packages/helios-span/render-package.json', import.meta.url,
   ), 'utf8'));
@@ -2725,10 +2794,25 @@ async function packageShipFixture({ includeAuthoredNavLights = true } = {}) {
   add('transparent', {}, (mesh) => { mesh.material = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 }); });
   add('canopy', { canopy: true });
   add('drive', { drive: 'core' });
-  if (includeAuthoredNavLights) add('nav', { damageRole: 'navLight' });
+  if (forgeStatus) {
+    const nav = heliosMetadata.runtime.primitives.find(p => p.name.startsWith('LOD0_') && p.tags.damageRole === 'navLight');
+    add('nav', nav.tags, mesh => {
+      mesh.geometry = geometry.clone();
+      mesh.material = new THREE.MeshStandardMaterial({ emissive: 0xff392a, emissiveIntensity: 3 });
+      mesh.material.name = 'Material_Emissive_NavRed';
+      mesh.material.userData = { spacefaceFinish: 'forge-v1', spacefaceMaterialRole: 'signal', forgeFinish: 'glow_red' };
+      applyAuthoredMaterialProfile(mesh.material, 'signal', { assetId: 'SF_WHOLESHIP_HELIOS_SPAN', slot: 'hull' });
+    });
+  } else if (includeAuthoredNavLights) add('nav', { damageRole: 'navLight' });
   add('sensor', { damageRole: 'sensor' });
   add('armor', { damageRole: 'armor' });
-  add(realSecondary.name, realSecondary.tags);
+  add(realSecondary.name, realSecondary.tags, forgeStatus ? mesh => {
+    mesh.geometry = geometry.clone();
+    mesh.material = new THREE.MeshStandardMaterial({ color: 0x46635a });
+    mesh.material.name = 'Material_Armor';
+    mesh.material.userData = { spacefaceFinish: 'forge-v1', spacefaceMaterialRole: 'hull', forgeFinish: 'paint' };
+    applyAuthoredMaterialProfile(mesh.material, 'hull', { assetId: 'SF_WHOLESHIP_HELIOS_SPAN', slot: 'hull' });
+  } : null);
   add('decal', { decal: true });
   add('layers', {}, (mesh) => { mesh.layers.set(2); });
   add('renderOrder', {}, (mesh) => { mesh.renderOrder = 3; });

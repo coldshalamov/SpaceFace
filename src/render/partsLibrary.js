@@ -111,7 +111,7 @@ import { STATION_KIT_OVERLAY_FILE_BY_FACTION, TRADE_HUB_OVERLAY_FILE_BY_FACTION 
 import { detachBoundaryResolvingMarker, installBoundaryResolvingMarker, packagedPropSpec } from './visualOverrides.js';
 import { getAssetResidency } from './residencyManager.js';
 import { attachAuthoredMotionDriver, attachAuthoredMotionDriverSteps, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
-import { lampShareToken } from './lampBus.js';
+import { lampShareToken, instanceLampPhase } from './lampBus.js';
 import { installSingleSamplePackedOrmShader } from './packedOrmShader.js';
 export { installSingleSamplePackedOrmShader } from './packedOrmShader.js';
 import { configureRealtimeCanopyMaterials } from './canopyMaterialPolicy.js';
@@ -377,6 +377,7 @@ const WRECK_CATHEDRAL_CLOSED_MATERIAL_ROLES = new Set([
 const KESTREL_HERO_ASSET_ID = 'SF_K0_KESTREL_BORROWED_TIME';
 const INSTANCE_CHUNK_SIZE = 64;
 const AUTHORED_INSTANCE_MATRIX = 0;
+const AUTHORED_INSTANCE_SIGNAL = 1;
 const INSTANCE_FAR_CULL_RADIUS = tableInstanceFarCullWu();
 const INSTANCE_FRUSTUM_PAD = 420;
 const ZERO_MATRIX = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -17894,11 +17895,7 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
   const createNode = !directFlight && record.assetId !== CERES_BREAKER_ASSET
     && canBatchRenderPackageOwner(owner?.userData?.kind) && scene?.isScene
     ? createRenderPackageShipNodeFactory({
-        scene,
-      owner,
-      record,
-      palette,
-      tagsByName,
+      scene, owner, record, palette, tagsByName, mutableMaterials, placement,
       poolAdmissions: bindings.packagePoolAdmissions,
       poolReleases: bindings.packagePoolReleases,
       mirrorFinZ: placement.mirrorFinZ === true,
@@ -18033,7 +18030,7 @@ function renderPackageGeometryIdentity(record, name) {
 }
 
 function createRenderPackageShipNodeFactory({
-  scene, owner, record, palette, tagsByName, poolAdmissions, poolReleases, mirrorFinZ = false,
+  scene, owner, record, palette, tagsByName, mutableMaterials, placement, poolAdmissions, poolReleases, mirrorFinZ = false,
 }) {
   return ({ source }) => {
     if (suppressKestrelPersonalMark(record, source.name, palette)) {
@@ -18042,14 +18039,20 @@ function createRenderPackageShipNodeFactory({
       return hidden;
     }
     const tags = tagsByName.get(source.name) || source.userData?.spacefaceTags || {};
-    if (!canPoolRenderPackageShipMesh(source, tags)) return mirrorFinZ ? mirroredFinNode(source) : null;
+    const crowd = owner.userData.kind === 'ship' && palette.wearClass !== 'player';
+    if (!canPoolRenderPackageShipMesh(source, tags, crowd)) return mirrorFinZ ? mirroredFinNode(source) : null;
 
     const material = sharedMaterialFor(source.material, tags, palette);
     const object = mirrorFinZ ? mirroredFinNode(source) : cloneObjectPreservingUserData(source, false);
     stampGeometryBatchKey(object.geometry, renderPackageGeometryIdentity(record, source.name) + (mirrorFinZ ? '|fin-port' : ''));
-    object.material = material;
+    // The shader belongs to the pool. Damage, repairs and blink phase
+    // belong to this exact lamp even before promotion and after collapse.
+    object.material = tags.damageRole === 'navLight'
+      ? mutableMaterialFor(source.material, tags, palette, mutableMaterials, `${record.url}|${placement.label}|${object.name}`)
+      : material;
     object.userData = {
       ...(object.userData || {}),
+      spacefacePoolStatus: tags.damageRole,
       spacefacePackageMaterialPrepared: true,
     };
     return admitRenderPackageShipPoolCandidate(
@@ -18072,7 +18075,7 @@ function createRenderPackageShipNodeFactory({
 // motion-group leaf can share one instanced draw across every ship of its hull instead of costing
 // one draw per ship. Whole-hull motion groups (the Ashline Dart and Lode keep every hull leaf under
 // MOTION_HULL_CORE) used to put ten direct draws on each wasp and thirteen on each bastion.
-// Fans, turrets, drive cores, canopies, lamps and damage surfaces still refuse inside the predicate.
+// Keep private shader hooks, fans, turrets and actuated drive hardware on their own draws.
 const PER_SHIP_POOL_OPTIONS = Object.freeze({ requiresPerShipMesh });
 const RIGID_MOTION_POOL_OPTIONS = Object.freeze({
   requiresPerShipMesh,
@@ -18080,8 +18083,21 @@ const RIGID_MOTION_POOL_OPTIONS = Object.freeze({
   isAttestedRigidMotionOwner: () => true,
 });
 
-function canPoolRenderPackageShipMesh(source, tags = {}) {
-  const options = tags.motionGroup ? RIGID_MOTION_POOL_OPTIONS : PER_SHIP_POOL_OPTIONS;
+function canPoolRenderPackageShipMesh(source, tags = {}, crowd = false) {
+  if (!source?.isMesh || !source.material) return false;
+  let options = tags.motionGroup ? RIGID_MOTION_POOL_OPTIONS : PER_SHIP_POOL_OPTIONS;
+  if (crowd && tags.damageRole) {
+    const material = source.material;
+    // Only these two damage roles have complete instance equivalents.
+    // A secondary part sheds by visibility alone. A Forge nav lamp uses
+    // the lamp bus and the ship's own gain, never a shared damage value.
+    if (tags.damageRole === 'secondary' && hasAttestedIllustratedPlowRimHook(material)) {
+      options = { ...options, plowRimHandback: true };
+    } else if (tags.damageRole !== 'navLight' || material.vertexColors
+        || !(material.emissiveIntensity > 0) || !lampShareToken(material)
+        || !/^nav_(port|starboard)$/.test(material.userData.spacefaceLampChannel)) return false;
+    tags = { ...tags, damageRole: null };
+  }
   if (!isRigidOpaqueBatchableSurface(source, tags, options)) return false;
   // R8 pin (W142): an armed source (armGeometryGpuResidentLedger set a custom onAfterRender)
   // is rejected here â€” correct: instanced pools never fire per-object hooks, so an armed
@@ -18116,12 +18132,13 @@ export function shipPoolWarmSubjects(record, palettes, planEntries) {
     for (const { source } of planEntries) {
       if (!source?.isMesh) continue;
       const tags = tagsByName.get(source.name) || source.userData?.spacefaceTags || {};
-      if (!canPoolRenderPackageShipMesh(source, tags)) continue;
+      if (!canPoolRenderPackageShipMesh(source, tags, true)) continue;
       stampGeometryBatchKey(source.geometry, renderPackageGeometryIdentity(record, source.name));
       for (const palette of palettes) {
+        if (tags.damageRole && palette.wearClass === 'player') continue;
         const material = sharedMaterialFor(source.material, tags, palette);
         const key = instancePoolKey(source.geometry, material);
-        if (!unique.has(key)) unique.set(key, { key, source, material });
+        if (!unique.has(key)) unique.set(key, { key, source, material, status: tags.damageRole });
       }
     }
     return [...unique.values()];
@@ -18143,13 +18160,13 @@ export function warmRenderPackageShipPool(scene, record, subjects, parent) {
     const owner = new THREE.Group();
     owner.name = 'SF_CrucibleWarm_PoolWitness_' + side;
     parent.add(owner);
-    for (const { source, material } of missing) {
+    for (const { source, material, status } of missing) {
       try {
         const object = cloneObjectPreservingUserData(source, false);
         object.material = material;
         object.userData = {
           ...(object.userData || {}),
-          spacefacePackageMaterialPrepared: true,
+          spacefacePackageMaterialPrepared: true, spacefacePoolStatus: status,
         };
         // Stamp the shared pool material's canonical family key now â€” production boundaries
         // canonicalize at upgrade completion, and a chunk that compiled under the raw key
@@ -18318,7 +18335,7 @@ function admitRenderPackageShipPoolCandidate(
         first.owner,
         first.object,
         first.geometry,
-        first.object.material || first.material,
+        first.material,
         first.label,
         {
           deferNewChunkPublication,
@@ -18658,6 +18675,7 @@ function activatePackageSlotsTransaction(chunk, slots, options = {}) {
       // Only this proxy needs its world pose. Updating every sibling once per
       // installed part made binding a fitted ship quadratic in its mesh count.
       slot.proxy.updateWorldMatrix(true, false);
+      if (chunk.mesh.instanceColor) syncInstanceSignal(slot);
       if (setInstanceMatrixIfChanged(chunk, slot.index, slot, slot.proxy.matrixWorld)) {
         showChunkIndex(chunk, slot.index);
         if (!slot.lastSubmitted) slot.ownerState.submittedCount++;
@@ -18749,7 +18767,7 @@ function registerBinding(object, tags, bindings) {
   if (tags.drive === 'core' && object.isMesh
     && !/^(?:Place_|Hull_)?LOD[012]_HOOK_CERES_THRUSTER_/.test(object.name)) bindings.driveCores.push(object);
   if (tags.drive === 'plume' && object.isMesh) bindings.drivePlumes.push(object);
-  if (tags.damageRole === 'navLight' && object.isMesh) bindings.navLights.push(object);
+  if (tags.damageRole === 'navLight' && renderable) bindings.navLights.push(object);
   if (tags.damageRole === 'sensor' && object.isMesh) bindings.sensorSlits.push(object);
   if (tags.damageRole === 'armor' && object.isMesh) bindings.armor.push(object);
   if (tags.damageRole === 'secondary' && renderable) bindings.secondary.push(object);
@@ -18919,7 +18937,8 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
   let pool = state.pools.get(key);
   const poolIsNew = !pool;
   if (!pool) {
-    pool = { chunks: [], geometry, material, label, key, scene, packageCount: 0 };
+    pool = { chunks: [], geometry, material, label, key, scene, packageCount: 0,
+      status: proxy.userData?.spacefacePoolStatus };
   }
   let chunk = options.admittedChunk
     ?? pool.chunks.find((candidate) => candidate.free.length || candidate.next < INSTANCE_CHUNK_SIZE);
@@ -18948,6 +18967,7 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
     lastSubmitted: false,
     matrixInitialized: false,
     matrixElements: new Float32Array(16),
+    lampPhase: pool.status === 'navLight' ? instanceLampPhase(proxy.material) : null,
     admission,
     activateProxy: typeof options.activateProxy === 'function' ? options.activateProxy : null,
     packageCandidate: options.packageCandidate || null,
@@ -19074,6 +19094,12 @@ function createInstanceChunk(scene, pool, ordinal, options = {}) {
     && !String(pool.label || '').startsWith('StandIn_');
   mesh.receiveShadow = !pool.material.transparent;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const attributes = [{ name: 'matrix', attribute: mesh.instanceMatrix }];
+  if (pool.status) {
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(INSTANCE_CHUNK_SIZE * 3), 3)
+      .setUsage(THREE.DynamicDrawUsage);
+    attributes.push({ name: 'signal', attribute: mesh.instanceColor });
+  }
   mesh.userData.spacefaceInstancePool = true;
   mesh.userData.spacefaceInstancePoolKey = pool.key;
   mesh.userData.spacefaceInstancePoolLabel = pool.label;
@@ -19098,7 +19124,7 @@ function createInstanceChunk(scene, pool, ordinal, options = {}) {
       transparent: pool.material && pool.material.transparent === true,
       vertexColors: pool.material && pool.material.vertexColors === true,
     },
-    instanceAbi: ['instanceMatrix'],
+    instanceAbi: mesh.instanceColor ? ['instanceMatrix', 'instanceColor'] : ['instanceMatrix'],
   }, {
     assetId: `authored-instance-pool-${pool.label}`,
     producer: 'parts-library-authored-instance-pool',
@@ -19106,7 +19132,7 @@ function createInstanceChunk(scene, pool, ordinal, options = {}) {
   const dynamicBufferOwner = registerDynamicBufferOwner(scene, {
     id: `authored-instance-${mesh.id}`,
     mesh,
-    attributes: [{ name: 'matrix', attribute: mesh.instanceMatrix }],
+    attributes,
   });
   const chunk = {
     mesh,
@@ -19294,11 +19320,25 @@ function writeInstanceChunkMatrix(chunk, index, matrix) {
   markDynamicBufferItems(chunk.dynamicBufferOwner, AUTHORED_INSTANCE_MATRIX, index);
 }
 
+function syncInstanceSignal(slot) {
+  const { chunk, index, owner, proxy, lampPhase } = slot;
+  const color = chunk.mesh.instanceColor;
+  const lamp = lampPhase !== null;
+  const x = Math.fround(lamp ? lampPhase : 1 + (Number(owner.userData.powerPlowRim) || 0));
+  const y = lamp ? -1 : 1;
+  const z = lamp ? Math.fround(proxy.material.emissiveIntensity / chunk.pool.material.emissiveIntensity) : 1;
+  if (color.getX(index) === x && color.getY(index) === y && color.getZ(index) === z) return false;
+  color.setXYZ(index, x, y, z);
+  markDynamicBufferItems(chunk.dynamicBufferOwner, AUTHORED_INSTANCE_SIGNAL, index);
+  return true;
+}
+
 function commitInstanceChunkMatrix(chunk) {
   if (chunk.dynamicBufferOwner) {
     commitDynamicBufferOwner(chunk.dynamicBufferOwner, chunk.mesh.count);
   } else {
     chunk.mesh.instanceMatrix.needsUpdate = true;
+    if (chunk.mesh.instanceColor) chunk.mesh.instanceColor.needsUpdate = true;
   }
 }
 
@@ -19335,7 +19375,10 @@ function syncSceneStateFromFrame(state, context, stats) {
     const occluderSink = context.occluderSinks ? context.occluderSinks.get(owner) || 0 : 0;
     const occluderMoved = occluderSink !== (ownerState.occluderSink || 0);
     if (occluderMoved) ownerState.occluderSink = occluderSink;
+    const damage = owner.userData.damageState;
     const needsSync = context.cameraDirty
+      || ownerState.damage !== damage || damage === 'damaged' || damage === 'critical'
+      || ownerState.rim !== owner.userData.powerPlowRim
       || record.renderDirty === true
       || ownerState.dirty
       || ownerState.hidden !== hidden
@@ -19392,6 +19435,8 @@ function syncSceneStateFallback(state, context, stats) {
 function syncOwnerSlots(owner, ownerState, context, stats, affectedChunks, hidden, refreshedProxyAncestors = null) {
   stats.ownersVisited++;
   ownerState.hidden = hidden;
+  ownerState.damage = owner.userData.damageState;
+  ownerState.rim = owner.userData.powerPlowRim;
   // The owning boundary, its draw record and its frustum verdict are common
   // to all fitted parts. Only local visibility and motion vary by leaf.
   if (!hidden) owner.updateWorldMatrix(true, false);
@@ -19423,6 +19468,7 @@ function syncInstanceSlot(slot, ownerVisible, stats, refreshedProxyAncestors) {
   let dirty = setInstanceMatrixIfChanged(chunk, index, slot, slot.proxy.matrixWorld);
   if (dirty) stats.matrixUploads++;
   else stats.matrixReuses++;
+  if (chunk.mesh.instanceColor && syncInstanceSignal(slot)) dirty = true;
   if (!slot.lastSubmitted) {
     showChunkIndex(chunk, index);
     slot.ownerState.submittedCount++;
