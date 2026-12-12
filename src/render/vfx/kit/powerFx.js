@@ -106,8 +106,9 @@ function emitHullTell(field, signal, e, x, z, k, duration, c) {
   let size = 0.4, gain = 1;
   switch (signal.pattern) {
     case 'exhaust': forward = -0.87; size = 0.39 + 0.2 * pulse; gain = 0.5 + pulse; break;
-    case 'fuse': forward = 0.48; size = 0.48 + 0.26 * k;
-      gain = still ? 1 : 1 + 0.48 * Math.cos(phase * (1 + 1.5 * k)); break;
+    case 'fuse':
+      forward = k < 1 / 3 ? -0.48 : k < 2 / 3 ? 0 : 0.48;
+      size = 0.48 + 0.26 * k; break;
     case 'barrel': forward = 0.92; span = 0.84; size = 0.14; gain = 0.4 + 1.2 * k; break;
     case 'prow': forward = 0.67; dx = -fz; dz = fx; span = 1.5; size = 0.27; gain = 0.8 + 0.5 * pulse; break;
     case 'wings':
@@ -585,6 +586,8 @@ export class PowerFx {
     const tells = this.tells || (this.tells = new Map());
     const key = exact ? JSON.stringify([e.id, p.sourceGeneration]) : e.id;
     const prior = tells.get(key);
+    if (prior?.lineFuse || (!exact && p.kind === 'detonator_fuse'
+      && tells.get(JSON.stringify([e.id, e.occupantGeneration]))?.lineFuse)) return;
     const prev = prior?.generation === e.occupantGeneration && prior?.phase === p.phase ? prior : null;
     if (!prev && tells.size > 16) { const first = tells.keys().next().value; tells.delete(first); }
     const shouldBurst = !prev || (this.time - prev.lastBurst) >= 0.38;
@@ -627,6 +630,24 @@ export class PowerFx {
     }
   }
 
+  lineDartFuse(p) {
+    if (p?.sourceGeneration == null) return;
+    const tells = this.tells || (this.tells = new Map());
+    const key = JSON.stringify([p.entityId, p.sourceGeneration]);
+    const prior = tells.get(key);
+    if (!prior && tells.size >= 17) tells.delete(tells.keys().next().value);
+    // The Line owns this life until contact. A late breakaway belongs to the abandoned dive.
+    tells.delete(p.entityId);
+    tells.set(key, { id: p.entityId, generation: p.sourceGeneration, lineFuse: true,
+      job: 'burst', signal: ENEMY_JOB_TELL.burst, until: Infinity });
+  }
+
+  spendDartFuse(p) {
+    if (p?.occupantGeneration == null) return;
+    this.tells?.delete(JSON.stringify([p.entityId, p.occupantGeneration]));
+    if (this.tells?.get(p.entityId)?.generation === p.occupantGeneration) this.tells.delete(p.entityId);
+  }
+
   endDoctrineTell(event) {
     if (event.waspWing != null) {
       const tell = this.tells?.get(event.entityId);
@@ -652,12 +673,16 @@ export class PowerFx {
       const cueTick = exact ? doctrineTellPresentationTick(state, exact) : null;
       if (exact ? cueTick > exact.tick + exact.durationTicks : t > tl.until) { tells.delete(id); continue; }
       const e = exact ? resolveDoctrineDangerTellSource(state, exact, drawnBody(state, tl.id, _tellUpdateDrawn))
-        : ents?.get?.(id);
+        : tl.lineFuse ? drawnBody(state, tl.id, _tellUpdateDrawn) || ents?.get?.(tl.id) : ents?.get?.(id);
       if (!e || !e.pos || e.alive === false || (!exact && tl.generation !== e.occupantGeneration)) {
         tells.delete(id);
         continue;
       }
       const a = this._toLocal(e.pos.x, e.pos.z); const ax = a.x; const az = a.z;
+      if (tl.lineFuse) {
+        emitHullTell(this, tl.signal, e, ax, az, 1, 0, TELL_COLORS.burst);
+        continue;
+      }
       const k = exact ? Math.min(1, Math.max(0, (cueTick - exact.tick) / exact.durationTicks))
         : Math.min(1, (t - tl.born) / tl.dur); // 0 -> 1 over the wind-up
       const c = TELL_COLORS[tl.job] || TELL_COLORS.default;

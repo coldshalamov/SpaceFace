@@ -2691,6 +2691,8 @@ export const vfx = {
       add(name, (p) => this._onActionVfx(name, p));
     }
     add('ai:telegraph', (p) => this._ensurePowerFx()?.telegraph(p, this.state), { committedPresentation: true });
+    add('detonator:lineFuse', p => this._ensurePowerFx()?.lineDartFuse(p));
+    add('detonator:detonated', p => this._powerFx?.spendDartFuse(p));
     // FB-073 — undock also plays the docking cradle backwards (brackets release, chevrons run
     // outbound over the same 0.28 s fade). The ACTION_VFX_EVENTS row above owns the vent
     // primitive; this subscription is the cradle hologram's half of the same departure.
