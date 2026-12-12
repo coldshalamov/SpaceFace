@@ -8918,6 +8918,7 @@ export const save = {
           && attachment.ownerGeneration === player.occupantGeneration
           && attachment.targetGeneration === target.occupantGeneration) {
         tether.targetId = mappedTarget;
+        this.registry?.get?.('missions')?.restoreTowCustody?.(target);
       } else {
         // A stale or unproven mirror must not steer toward a reused raw entity id.
         tether.active = false;

@@ -2804,6 +2804,21 @@ export const missionObjectiveOps = {
     return null;
   },
 
+  // Called after the save owner has validated the attachment's two occupant
+  // generations. Rebinding is silent: a replayed latch would score the leg twice.
+  restoreTowCustody(target) {
+    if (!target || physicalRoleOf(target) !== PHYSICAL_ROLE.SLAG_CORE) return;
+    for (const m of this.state.missions.active || []) {
+      if (m.type !== 'tow_recovery' || m.status !== 'active' || !m.params
+        || m.id !== target.data?.missionId || m.id !== target.data?.missionTag
+        || m.objectiveProgress >= m.objectiveTarget || !m.targetEntityIds.includes(target.id)) continue;
+      m.params.latchedTargetId = target.id;
+      m.params.latchedRole = PHYSICAL_ROLE.SLAG_CORE;
+      this._refreshTrackedMissionNav(m);
+      return;
+    }
+  },
+
   _playerLatchedTo(m, role) {
     const tether = this.state.player && this.state.player.tether;
     const fromTether = tether && tether.targetId != null ? tether.targetId : null;

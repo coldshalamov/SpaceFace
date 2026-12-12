@@ -2,6 +2,20 @@ import { createSimulation } from '../../src/core/sim.js';
 import { save } from '../../src/save/saveSystem.js';
 import { cargo } from '../../src/systems/cargo.js';
 import { missions } from '../../src/systems/missions.js';
+import { SECTORS } from '../../src/data/sectors.js';
+
+export function takeCheckpointTow({ jobs, state }) {
+  const sector = SECTORS.find(s => s.id === 'sector_helios_prime');
+  const origin = sector.stations.find(s => s.id === 'station_helios');
+  const offer = jobs._rollOffer('tow_recovery', { ...origin, sectorId: sector.id },
+    () => 0.25, jobs._epoch(), 0, { attachConditions: false });
+  Object.assign(offer, { destSectorId: 'sector_ceres_belt', destStationId: 'station_ceres', collateral_cr: 0 });
+  state.missions.boards[origin.id] = { refreshEpoch: 0, slots: [offer] };
+  if (!jobs.acceptMission(offer.id)) throw Error('Tow rejected');
+  const m = state.missions.active.find(row => row.type === offer.type);
+  jobs.trackMission(m.id);
+  return m;
+}
 
 /** Real save/load + isolated slot storage. A second flight can open the first one's slots. */
 export function checkpointFlight(t, extra = [], slots = new Map()) {

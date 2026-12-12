@@ -3196,6 +3196,11 @@ export const missionStoryOps = {
       snapshotReckoning(this, a);
       const { targetEntityIds, _escorteeId, _escorteeSectorId, _escorteeArrived, _crewEntityIds, _swarmClockParkedAt, _swarmClockDeadline, ...rest } = a;
       const row = { ...rest, targetEntityIds: [], needsTargets: a.needsTargets };
+      // The attachment record owns towing. These are hints for a live mission's
+      // latch/release handlers and cannot identify a body in another run.
+      if (a.type === 'tow_recovery' && a.params?.latchedTargetId != null) {
+        row.params = { ...a.params, latchedTargetId: null, latchedRole: null };
+      }
       if (isMawWorksite(a)) {
         row.params = { ...a.params };
         // Four authored slots; a fifth preserves invalid-length detection without
@@ -3442,6 +3447,12 @@ export const missionStoryOps = {
         ...a, targetEntityIds: [], _escorteeId: null, _escorteeArrived: false,
         status: a.status || 'active',
       };
+      if (row.type === 'tow_recovery') {
+        // Old tickets can lack the deferred-spawn bit and carry the previous
+        // run's raw latch handle. Reconstruct the job, never infer a delivery.
+        row.params = { ...row.params, latchedTargetId: null, latchedRole: null };
+        if (row.needsTargets == null) row.needsTargets = this._typeSpawnsTargets(row.type, row);
+      }
       restoreMawWorksite(row);
       restoreSlateCore(row);
       if (authoredFurnaceWorksite(row) && Array.isArray(row.params?.furnaceLots)) {
@@ -3468,6 +3479,9 @@ export const missionStoryOps = {
       if (restoredActive.length % 8 === 0) yield 'missions-active-batch';
     }
     state.missions.active = restoredActive;
+    // The same roster and entity-index version can belong to a different slot.
+    // Its fresh mission objects still need the post-sector adoption pass.
+    this._spawnTargetsPassKey = null;
     if (data.story) state.story = data.story;
     // Sidecar lives inside already-serialized state.story — migrate/init without save schema change.
     ensureCampaign47aState(state);

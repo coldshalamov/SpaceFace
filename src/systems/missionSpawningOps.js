@@ -120,6 +120,9 @@ export const missionSpawningOps = {
   _ensureMissionTargets(m) {
     if (m.params?.mercyIncidentId || m.params?.wreckCourtCaseId) { m.needsTargets = false; return; }
     if (!m.needsTargets) return;
+    // A completed tow can remain active until its reporting leg. The periodic
+    // repair path must respect the same completion gate as sector entry.
+    if (m.type === 'tow_recovery' && m.objectiveTarget > 0 && m.objectiveProgress >= m.objectiveTarget) return;
     // W-TENDER: the run's placed content is the rival queue at the Customs Gate — the target
     // sector for the deferred spawn lifecycle is the gate sector, not the desk's.
     const targetSectorId = authoredTenderHaul(m)
