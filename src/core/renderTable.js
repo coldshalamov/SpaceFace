@@ -100,7 +100,7 @@ export const RENDER_FLAG = Object.freeze({
   CLOAKED: 1 << 3,
   SLEEPING: 1 << 4,
   FREE_ATTITUDE: 1 << 5,
-  FIXED: 1 << 6, COLLIDES: 1 << 7, PLAYER: 1 << 8,
+  FIXED: 1 << 6, COLLIDES: 1 << 7, PLAYER: 1 << 8, NO_INTERPOLATION: 1 << 9,
 });
 
 // A zero dial is meaningful, whereas an absent dial must not invent a hull
@@ -442,6 +442,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
     if (e.physicsBody?.dynamic === false) flags |= RENDER_FLAG.FIXED;
     if (e.collides) flags |= RENDER_FLAG.COLLIDES;
     if (e.isPlayer) flags |= RENDER_FLAG.PLAYER;
+    if (e.flags?.noInterp) flags |= RENDER_FLAG.NO_INTERPOLATION;
     rows[o] = e.id;
     rows[o + RENDER_ROW.GENERATION] = generation;
     rows[o + RENDER_ROW.OCCUPANT] = Number.isSafeInteger(e.occupantGeneration) ? e.occupantGeneration : 0;
@@ -1273,6 +1274,64 @@ export function createRenderTableReader(descriptor, options = {}) {
     rowsOverflowed: () => Atomics.load(header, H_OVERFLOWED),
     getStats: () => ({ ...stats }),
   };
+}
+
+// Resolve one accepted RTB2 pose. Meshes request attitude as well as the
+// planar pose that bands, sockets and HUD anchors share. Cell hints are valid
+// only when the source ID still agrees with the local slot.
+export function sampleRenderPose(reader, pair, id, occupant, out, full = false, cell = -1, alpha = pair.alpha) {
+  const b = pair.slotB;
+  if (!b) return null;
+  const rb = b.rows;
+  const ob = cell >= 0 && rb[cell] === id ? cell : reader.rowOf(b, id) * RENDER_ROW_STRIDE;
+  if (ob < 0) return null;
+  const R = RENDER_ROW;
+  const life = rb[ob + R.OCCUPANT];
+  if (occupant > 0 && occupant !== life) return null;
+  const a = pair.slotA;
+  const x = rb[ob + R.X], z = rb[ob + R.Z], rot = rb[ob + R.ROT];
+  let t = Number.isFinite(alpha) ? clamp01(alpha) : 1;
+  let ra = rb, oa = ob;
+  if (t < 1 && a && a !== b && a.epoch === b.epoch && a.lifecycleGeneration === b.lifecycleGeneration
+      && !(rb[ob + R.FLAGS] & RENDER_FLAG.NO_INTERPOLATION)) {
+    const o = a.membership === b.membership ? ob : reader.rowOf(a, id) * RENDER_ROW_STRIDE;
+    // A journal rebuild may change its generation without changing the body.
+    if (o >= 0 && a.rows[o + R.OCCUPANT] === life
+        && (life > 0 || a.rows[o + R.GENERATION] === rb[ob + R.GENERATION])) {
+      const dx = x - a.rows[o + R.X], dz = z - a.rows[o + R.Z];
+      const limit = 40 * Math.max(1, (pair.spanS || 0) * 60);
+      if (dx * dx + dz * dz <= limit * limit) { ra = a.rows; oa = o; }
+    }
+  }
+  if (ra === rb) {
+    out.x = x; out.z = z; out.rot = rot;
+    t = 1;
+  } else {
+    const ax = ra[oa + R.X], az = ra[oa + R.Z], ar = ra[oa + R.ROT];
+    out.x = ax + (x - ax) * t;
+    out.z = az + (z - az) * t;
+    let d = (rot - ar) % (2 * Math.PI);
+    if (d > Math.PI) d -= 2 * Math.PI;
+    else if (d < -Math.PI) d += 2 * Math.PI;
+    out.rot = ar + d * t;
+  }
+  if (!full) return out;
+  const prev = 1 - t;
+  out.y = ra[oa + R.Y] * prev + rb[ob + R.Y] * t;
+  out.bank = ra[oa + R.BANK] * prev + rb[ob + R.BANK] * t;
+  out.pitch = ra[oa + R.PITCH] * prev + rb[ob + R.PITCH] * t;
+  out.free = (rb[ob + R.FLAGS] & RENDER_FLAG.FREE_ATTITUDE) !== 0;
+  if (out.free) {
+    if (!(ra[oa + R.FLAGS] & RENDER_FLAG.FREE_ATTITUDE)) { ra = rb; oa = ob; }
+    const q = oa + R.QX, r = ob + R.QX;
+    const dot = ra[q] * rb[r] + ra[q + 1] * rb[r + 1] + ra[q + 2] * rb[r + 2] + ra[q + 3] * rb[r + 3];
+    const scale = dot < 0 ? -prev : prev;
+    out.qx = ra[q] * scale + rb[r] * t;
+    out.qy = ra[q + 1] * scale + rb[r + 1] * t;
+    out.qz = ra[q + 2] * scale + rb[r + 2] * t;
+    out.qw = ra[q + 3] * scale + rb[r + 3] * t;
+  }
+  return out;
 }
 
 // ---- the active table (one per realm) ---------------------------------------------------------

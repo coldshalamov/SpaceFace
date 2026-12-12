@@ -5,7 +5,7 @@ import test from 'node:test';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
-import { createSnapshotFence, packPresentationWorldToFenceSteps } from '../src/render/snapshotFence.js';
+import { createDisplaySample } from '../src/render/snapshotFence.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
@@ -213,7 +213,7 @@ test('live owner preserves one TypeError re-mint and successful second publish',
   assert.equal(getLoadSession(fixture.owner).picture.prepared, true);
 });
 
-test('opening snapshot pack retires the parked frame writer and owns the fence through commit', () => {
+test('opening publishes all local bindings immediately without an interleaved pack writer', () => {
   const rows = Array.from({ length: 600 }, (_, index) => ({
     id: index + 1,
     type: 'ship',
@@ -225,25 +225,11 @@ test('opening snapshot pack retires the parked frame writer and owns the fence t
   }));
   const world = createPresentationWorld();
   world.rebuildFromEntities(rows);
-  const fence = createSnapshotFence({ capacity: rows.length });
-  const parkedFramePack = packPresentationWorldToFenceSteps(world, fence, 1, 0);
-  const firstFrameStep = parkedFramePack.next();
-  assert.equal(firstFrameStep.done, false, 'the regular loading-frame pack parks after beginning its write');
-
-  const owner = Object.create(renderSystem);
-  owner._presentationWorld = world;
-  owner._snapshotFence = fence;
-  owner._fencePackPending = { iter: parkedFramePack };
-  const openingPack = owner._packOpeningSnapshotFenceSteps(2, 0);
-  let step = openingPack.next();
-  assert.equal(step.done, false, 'the opening pack remains paced');
-  assert.equal(owner._fencePackPending, null, 'the old frame iterator is closed before opening takes the writer');
-  assert.ok(owner._openingFencePackOwner, 'frame packing is gated while opening owns the single writer');
-  while (!step.done) step = openingPack.next();
-
-  assert.equal(fence.packCount, 1, 'the abandoned frame write never commits');
-  assert.equal(fence.latestSnapshot().count, rows.length, 'the opening commit publishes the complete resident set');
-  assert.equal(owner._openingFencePackOwner, null, 'ownership releases after the opening commit');
+  const display = createDisplaySample();
+  assert.equal(display.publish(world, 2, 0, null), rows.length);
+  assert.equal(display.presentedPose(1, {}).x, 0);
+  assert.equal(display.presentedPose(600, {}).x, 599);
+  assert.equal(display.lastBytesPacked, 0);
 });
 
 test('upgrade-owner cancellation closes its parked iterator before the skipped-settle fallback', async () => {

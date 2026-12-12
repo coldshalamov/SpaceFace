@@ -6,7 +6,9 @@ import {
 } from '../src/render/instanceLayer/instanceLayer.js';
 import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 import { render } from '../src/render/renderer.js';
-import { createSnapshotFence, packPresentationWorldToFence } from '../src/render/snapshotFence.js';
+import { createDisplaySample, createSnapshotFence, packPresentationWorldToFence } from '../src/render/snapshotFence.js';
+import { createRenderTable, createRenderTableWriter, createRenderTableReader } from '../src/core/renderTable.js';
+import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
@@ -121,23 +123,15 @@ test('a drawn field rock keeps its pose and body while promotion reaches the del
 });
 
 function fixture(count = 2, mode = 'flight') {
-  const world = {
-    capacity: count,
-    alive: new Uint8Array(count).fill(1),
-    activeSlots: Uint32Array.from({ length: count }, (_, i) => i),
-    entityIds: Float64Array.from({ length: count }, (_, i) => i + 1),
-    typeCodes: new Uint16Array(count).fill(1),
-    x: new Float64Array(count).fill(10), y: new Float64Array(count), z: new Float64Array(count),
-    rot: new Float64Array(count), flags: new Uint32Array(count),
-    slotGenerations: new Uint32Array(count).fill(1),
-    packDirty: new Uint8Array(count).fill(1),
-    getDiagnostics: () => ({ active: count, allocations: count, retirements: 0 }),
-  };
+  const world = createPresentationWorld({ capacity: count });
+  for (let id = 1; id <= count; id++) {
+    world.allocateEntity({ id, type: 'asteroid', alive: true, pos: { x: 10, y: 0, z: 0 }, occupantGeneration: id }, id);
+  }
   const owner = Object.assign(Object.create(render), {
     state: { mode, simTime: DT, tick: 1, timeScale: 1, render: {}, world: { currentSectorId: 'test' } },
     _contextLost: true,
     _presentationWorld: world,
-    _snapshotFence: createSnapshotFence({ capacity: count }),
+    _snapshotFence: createDisplaySample(),
     _presentationPublisher: { consume: (_frame, options) => {
       owner._lastPublicationAtomic = options?.atomic === true;
       return { applied: 1, rebuilt: false, appliedDelta: 0, spawnedCount: 0 };
@@ -158,8 +152,66 @@ test('live completed poses publish even after background admission spends its fr
   assert.equal(owner._lastPublicationAtomic, true, 'the source mirror must finish before packing a live tick');
   assert.equal(snapshot.simTime, DT);
   assert.equal(owner._snapshotSourceTick, 1);
-  assert.deepEqual([snapshot.columns.position[0], snapshot.columns.position[3]], [10, 10]);
+  assert.equal(snapshot.presentedPose(1, {}).x, 10);
+  assert.equal(snapshot.presentedPose(2, {}).x, 10);
+  assert.equal(snapshot.lastBytesPacked, 0);
 });
+
+for (const transfer of [false, true]) {
+  test(`live ${transfer ? 'posted' : 'shared'} hull, root and anchor sample the same commit without repacking`, t => {
+    const { owner, world, present } = fixture(1);
+    const rock = world.entityRefs[0];
+    const table = createRenderTable({ capacity: 4, transfer });
+    const writer = createRenderTableWriter(table);
+    const reader = createRenderTableReader(transfer ? null : table, { transfer });
+    const feed = { active: true, tableReader: reader };
+    setActivePoseFeed(feed);
+    t.after(() => setActivePoseFeed(null));
+    const rows = owner.state.entities = new Map([[rock.id, rock]]);
+    owner._frameMembrane = { origin: { x: 1, y: 1, z: 2 } };
+    const mesh = new THREE.Group();
+    mesh.userData.hull = new THREE.Group();
+    const display = owner._snapshotFence;
+    const commit = (tick, n) => {
+      rock.pos = { x: n, y: n * 0.5, z: 10 };
+      rock.bank = n / 100;
+      rock.rot = n / 20;
+      writer.writeTick({ entities: rows }, tick, tick * DT, tick);
+      if (transfer) assert.equal(reader.acceptTransfer(writer.takeTransfer()), true);
+      feed.snapshot = reader.read(tick).snapshot;
+      present(tick);
+    };
+    const draw = time => {
+      const a = display.samplePresentationAlpha(DT, 0, DT, 1, DT, time);
+      const record = beginFrameRecord(owner.state, a, display, DT, DT);
+      owner._snapshotPresentationAlpha = a;
+      owner._snapshotPresentationSequence = display.sequence;
+      assert.equal(owner._applyPresentationPose(0, mesh, a), true);
+      const anchor = record.presented(rock.id, {});
+      assert.ok(Math.abs(anchor.x - (mesh.position.x + 1)) < 1e-8);
+      return anchor;
+    };
+    commit(1, 2);
+    commit(2, 10);
+    const sample = draw(1.5 * DT);
+    assert.ok(Math.abs(sample.x - 6) < 1e-8);
+    assert.ok(Math.abs(mesh.rotation.y + sample.rot) < 1e-8);
+    assert.ok(Math.abs(mesh.position.y - 2) < 1e-8);
+    assert.ok(Math.abs(mesh.userData.hull.rotation.x - 0.06) < 1e-8);
+    assert.equal(draw(4 * DT).x, 10, 'stall holds newest');
+    rock.flags = { noInterp: true };
+    rock.quat = { x: 0.6, y: 0, z: 0, w: 0.8 };
+    commit(3, 20);
+    assert.equal(draw(2.5 * DT).x, 20);
+    assert.ok(Math.abs(mesh.quaternion.x - 0.6) < 1e-8, 'free attitude uses the world quaternion sign');
+    delete rock.flags.noInterp;
+    rock.quat = { x: -0.6, y: 0, z: 0, w: -0.8 };
+    commit(4, 28);
+    draw(3.5 * DT);
+    assert.ok(Math.abs(Math.abs(mesh.quaternion.x) - 0.6) < 1e-8, 'opposite quaternion signs cannot collapse the tumble');
+    assert.equal(display.lastBytesPacked, 0);
+  });
+}
 
 test('a repeated pose table reapplies only after journal writes or a new world', t => {
   const world = createPresentationWorld();
@@ -188,21 +240,19 @@ test('a repeated pose table reapplies only after journal writes or a new world',
   assert.equal(next.x[next.getSlotForEntityId(1)], 10);
 });
 
-test('entering flight replaces a parked loading pack with one coherent completed-tick snapshot', t => {
-  let clock = 1000;
-  t.mock.method(performance, 'now', () => clock++);
+test('loading and first flight publish without walking a packed world', () => {
   const { owner, world, present } = fixture(2048, 'loading');
   present(1);
-  assert.ok(owner._fencePackPending, 'exercise a genuinely parked loading pack');
-  world.x.fill(20); world.packDirty.fill(1);
+  assert.equal(owner._snapshotFence.presentedPose(2048, {}).x, 10);
+  world.x.fill(20);
   owner.state.mode = 'flight'; owner.state.simTime = 2 * DT; owner.state.tick = 2;
   present(2);
   const snapshot = owner._snapshotFence.latestSnapshot();
   assert.ok(snapshot, 'the first live present must finish its pose pack');
   assert.equal(snapshot.simTime, 2 * DT);
   assert.equal(owner._snapshotSourceTick, 2);
-  for (let row = 0; row < snapshot.count; row++) assert.equal(snapshot.columns.position[row * 3], 20);
-  assert.equal(owner._fencePackPending, null);
+  assert.equal(snapshot.presentedPose(2048, {}).x, 20);
+  assert.equal(snapshot.lastBytesPacked, 0);
 });
 
 test('entering flight repacks a repaired loading fallback at the same completed sequence', t => {
@@ -222,15 +272,15 @@ test('entering flight repacks a repaired loading fallback at the same completed 
   journal.requestRebuild();
   const publisher = createPresentationPublisher(world, owner.state, { journal });
   owner._presentationPublisher = publisher;
-  packPresentationWorldToFence(world, owner._snapshotFence, DT, 0);
+  owner._snapshotFence.publish(world, DT, 0, null);
   owner._snapshotSourceTick = 1;
   for (const row of rows) row.pos.x = 20;
   publisher.consume({ journal, journalValid: false, completedTickCount: 1 });
   owner.state.mode = 'flight';
   present(1);
   const snapshot = owner._snapshotFence.latestSnapshot();
-  assert.equal(snapshot.count, rows.length);
-  for (let row = 0; row < snapshot.count; row++) assert.equal(snapshot.columns.position[row * 3], 20);
+  assert.equal(snapshot.world.activeCount, rows.length);
+  for (const row of rows) assert.equal(snapshot.presentedPose(row.id, {}).x, 20);
 });
 
 function rebuildFlightFixture() {
@@ -307,14 +357,12 @@ function rebuildFlightFixture() {
   }
   let before;
   for (let frame = 0; frame < 60; frame++) before = draw();
-  // ONE WORLD CLOCK: the fence coasts at most PRESENTATION_EXTRAPOLATION_S (100 ms) past the newest
-  // pack, then the whole world holds. At 390 wu/s that is a real but bounded lead.
-  assert.ok(before.drawn > player.pos.x + 15, 'stall must reach real forward extrapolation');
-  assert.ok(before.drawn < player.pos.x + 390 * 0.1 + 1, 'the coast is bounded near 100 ms of travel');
+  assert.equal(before.drawn, player.pos.x, 'a worker silence holds the last committed position');
+  assert.equal(before.time, state.simTime);
   return { owner, state, player, npc, world, fence, publish, draw, before, mesh };
 }
 
-test('a stalled same-life worker rebuild keeps the drawn player ahead of the recovering tick', () => {
+test('a stalled same-life worker rebuild retains the player and takes the recovered tick', () => {
   const { state, player, npc, world, fence, publish, draw, before } = rebuildFlightFixture();
   const playerHandle = world.handleForEntityId(player.id);
   const npcHandle = world.handleForEntityId(npc.id);
@@ -330,9 +378,7 @@ test('a stalled same-life worker rebuild keeps the drawn player ahead of the rec
   assert.equal(fence.newestSnapshot().poseEpoch, epoch);
   assert.equal(world.handleForEntityId(player.id).generation, playerHandle.generation);
   assert.notEqual(world.handleForEntityId(player.id).sourceGeneration, playerHandle.sourceGeneration);
-  const newest = fence.newestSnapshot();
-  const playerRow = newest.indexByEntityId.get(player.id);
-  assert.equal(newest.columns.position[playerRow * 3], player.pos.x, 'the rebuilt SPAWN supplies the new pose');
+  assert.equal(fence.presentedPose(player.id).x, player.pos.x, 'the rebuilt SPAWN supplies the new pose');
   assert.ok(after.time >= before.time);
   assert.ok(after.raw >= before.raw);
   assert.ok(after.drawn >= before.drawn);
@@ -340,7 +386,7 @@ test('a stalled same-life worker rebuild keeps the drawn player ahead of the rec
   assert.equal(fence.presentedPose(npc.id).x, -220, 'the recycled NPC never blends against its old life');
 });
 
-test('a reused player ID or hard lifecycle boundary reseats even during an extrapolation hold', () => {
+test('a reused player ID or hard lifecycle boundary reseats after a stall', () => {
   for (const boundary of ['player life', 'sector', 'restore', 'explicit relocation']) {
     const { owner, state, player, world, fence, publish, draw } = rebuildFlightFixture();
     const epoch = fence.newestSnapshot().poseEpoch;
@@ -358,31 +404,12 @@ test('a reused player ID or hard lifecycle boundary reseats even during an extra
   }
 });
 
-test('the player pose has one writer: the fence blend is the final pose authority', () => {
-  const { world, fence, draw, mesh } = rebuildFlightFixture();
-  let blendWrites = 0;
-  let blended = null;
-  const originalBlend = fence.blendDrawnPose.bind(fence);
-  fence.blendDrawnPose = (entityId, generation, x, z, yaw, out, slotHint) => {
-    const result = originalBlend(entityId, generation, x, z, yaw, out, slotHint);
-    blendWrites++;
-    blended = { x: out.x, z: out.z, yaw: out.yaw };
-    return result;
-  };
-  let leadPoseReads = 0;
-  const originalRawPose = fence.presentedRawPose.bind(fence);
-  fence.presentedRawPose = (...args) => {
-    leadPoseReads++;
-    return originalRawPose(...args);
-  };
-
-  assert.equal(draw().drawn, mesh.position.x);
-  assert.equal(blendWrites, 1, 'the fence continuity owner runs exactly once for the player row');
-  assert.ok(blended, 'the player row took the fence continuity path');
-  assert.equal(mesh.position.x, blended.x, 'no later smoother rewrites the blended x pose');
-  assert.equal(mesh.position.z, blended.z, 'no later smoother rewrites the blended z pose');
-  assert.equal(mesh.rotation.y, blended.yaw, 'no later smoother rewrites the blended yaw pose');
-  assert.equal(leadPoseReads, 0, 'no separate player lead pose read remains in the pose writer');
+test('the player pose has one writer and no separate lead', () => {
+  const { fence, draw, mesh } = rebuildFlightFixture();
+  const pose = draw();
+  assert.equal(mesh.position.x, pose.raw);
+  assert.equal(mesh.position.z, fence.presentedPose(1).z);
+  assert.equal(mesh.rotation.y, -fence.presentedPose(1).rot);
   assert.equal(fence.leadTimeS, fence.presentedTimeS, 'player and world share one presented moment');
 });
 

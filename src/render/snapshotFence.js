@@ -1,4 +1,5 @@
 import { coastAlpha } from '../core/math.js';
+import { sampleRenderPose } from '../core/renderTable.js';
 export { coastAlpha, EXTRAPOLATION_DECAY_TAU_S } from '../core/math.js';
 // Presentation snapshot fence. Render reads the latest complete packed frame,
 // never live entity objects. Required before a simulation Worker.
@@ -185,6 +186,85 @@ let latestCreatedFence = null;
 export function getLatestSnapshotFence() {
   return latestCreatedFence;
 }
+
+// The world owns structural bindings, static dressing and culling. The
+// worker owns both endpoints of every moving pose. Publishing a picture
+// retains those sources; no scene-sized buffer is allocated or repacked.
+export function createDisplaySample() {
+  const pair = {};
+  let boundary = null;
+  const display = {
+    world: null, reader: null, pair, poseEpoch: -1, sequence: 0,
+    simTime: 0, presentedTimeS: NaN, gapResets: 0, lastBytesPacked: 0,
+    get leadTimeS() { return this.presentedTimeS; },
+    get packCount() { return this.sequence; },
+    dispose() {
+      this.world = this.reader = pair.slotA = pair.slotB = null;
+      if (latestCreatedFence === this) latestCreatedFence = null;
+    },
+    latestSnapshot() { return this.world ? this : null; },
+    newestSnapshot() { return this.world ? this : null; },
+    previousSnapshot() { return null; },
+    publish(world, simTime, epoch, feed) {
+      const snap = feed?.active && feed.tableReader ? feed.snapshot : null;
+      if (this.world && (this.world !== world || this.poseEpoch !== epoch || simTime < this.simTime)) {
+        this.gapResets++;
+        boundary = snap?.writes;
+      }
+      this.world = world;
+      this.poseEpoch = epoch;
+      this.simTime = Number.isFinite(simTime) ? simTime : 0;
+      this.reader = snap ? feed.tableReader : null;
+      pair.slotA = pair.slotB = snap;
+      pair.alpha = 1;
+      this.sequence++;
+      return world.activeCount;
+    },
+    samplePresentationAlpha(dt, accumulator, fixed, fallback, raw, displayTimeS) {
+      const snap = pair.slotB;
+      if (!this.reader || !snap || !Number.isFinite(displayTimeS) || boundary === snap.writes) {
+        this.presentedTimeS = this.simTime;
+        pair.alpha = 1;
+        return 1;
+      }
+      boundary = null;
+      this.reader.bracket(displayTimeS, pair, snap);
+      this.presentedTimeS = Math.max(pair.slotA.simTime, Math.min(snap.simTime, displayTimeS));
+      return pair.alpha;
+    },
+    presentedPose(id, out = {}, hint = -1, alpha = pair.alpha, generation) {
+      const w = this.world;
+      if (!w) return null;
+      const slot = hint >= 0 && w.entityIds[hint] === id ? hint : w.getSlotForEntityId(id);
+      if (!(slot >= 0) || !w.alive[slot] || w.doomed[slot]
+          || (generation != null && w.slotGenerations[slot] !== generation)) return null;
+      out.valid = true;
+      if (this.reader && sampleRenderPose(this.reader, pair, id, w.occupantGenerations[slot], out,
+          true, w.poseOffsets[slot] - 1, alpha)) return out;
+      // Structural births, dressing outside the roster, and the first
+      // loading picture are already posed by their owning publication.
+      out.x = w.x[slot]; out.y = w.y[slot]; out.z = w.z[slot];
+      out.rot = w.rot[slot]; out.bank = w.bank[slot]; out.pitch = w.pitch[slot];
+      const q = slot * 4, a = w.attitude;
+      out.qx = a[q]; out.qy = a[q + 1]; out.qz = a[q + 2]; out.qw = a[q + 3];
+      out.free = !!(out.qx || out.qy || out.qz || out.qw);
+      return out;
+    },
+    getPlayoutDiagnostics(out = {}) {
+      out.presentedTimeS = this.presentedTimeS;
+      out.latestSimTimeS = this.simTime;
+      out.delayMs = (this.simTime - this.presentedTimeS) * 1000;
+      out.extrapolateMs = 0;
+      out.poseEpoch = this.poseEpoch;
+      out.packCount = this.sequence;
+      out.gapResets = this.gapResets;
+      return out;
+    },
+  };
+  latestCreatedFence = display;
+  return display;
+}
+
 
 function readonlyColumns(columns) {
   // Ownership is the immutability boundary: only the writer slot can call
@@ -1505,6 +1585,7 @@ export function createSnapshotFence(options = {}) {
 
 export function snapshotIndexOf(snapshot, entityId) {
   if (!snapshot || entityId == null) return -1;
+  if (snapshot.world) return snapshot.world.getSlotForEntityId(entityId) ?? -1;
   if (snapshot.indexByEntityId && typeof snapshot.indexByEntityId.get === 'function') {
     const indexed = snapshot.indexByEntityId.get(entityId >>> 0);
     return indexed == null ? -1 : indexed;
@@ -1538,6 +1619,12 @@ export function snapshotRowForSlot(snapshot, slot, entityId) {
 // pack is still in flight. Only that body's current generation can authorize a
 // pose; pre-column snapshots and callers without a generation retain id lookup.
 export function snapshotHasEntityGeneration(snapshot, entityId, expectedGeneration, slotHint = -1) {
+  if (snapshot?.world) {
+    const w = snapshot.world;
+    const slot = slotHint < 0 ? w.getSlotForEntityId(entityId) : slotHint;
+    return w.alive[slot] === 1 && !w.doomed[slot] && w.entityIds[slot] === entityId
+      && w.slotGenerations[slot] === expectedGeneration;
+  }
   const index = slotHint >= 0
     ? snapshotRowForSlot(snapshot, slotHint, entityId)
     : snapshotIndexOf(snapshot, entityId);
@@ -1747,9 +1834,9 @@ function resolvePoseInto(snapshot, previous, entityId, alpha, slotHint, out, row
 export function applySnapshotPoseToMesh(mesh, snapshot, entityId, origin, previous = null, alpha = 1, slotHint = -1,
   expectedGeneration) {
   if (!mesh || !mesh.position || !snapshot) return false;
-  const pose = resolvePoseInto(
-    snapshot, previous, entityId, alpha, slotHint, _poseWriteScratch, -1, -1, expectedGeneration,
-  );
+  const pose = snapshot.world
+    ? snapshot.presentedPose(entityId, _poseWriteScratch, slotHint, alpha, expectedGeneration)
+    : resolvePoseInto(snapshot, previous, entityId, alpha, slotHint, _poseWriteScratch, -1, -1, expectedGeneration);
   if (!pose) return false;
   const ox = origin && Number.isFinite(origin.x) ? origin.x : 0;
   const oy = origin && Number.isFinite(origin.y) ? origin.y : 0;
@@ -1757,11 +1844,11 @@ export function applySnapshotPoseToMesh(mesh, snapshot, entityId, origin, previo
   mesh.position.x = pose.x - ox;
   mesh.position.y = pose.y - oy;
   mesh.position.z = pose.z - oz;
-  const flagsColumn = snapshot.columns.flags;
   const ud = mesh.userData || (mesh.userData = {});
-  if (flagsColumn && (flagsColumn[pose.index] & FREE_ATTITUDE_FLAG) !== 0) {
+  if (snapshot.world ? pose.free : snapshot.columns.flags?.[pose.index] & FREE_ATTITUDE_FLAG) {
     const n = Math.hypot(pose.qx, pose.qy, pose.qz, pose.qw) || 1;
-    mesh.quaternion.set(-pose.qx / n, -pose.qy / n, -pose.qz / n, pose.qw / n);
+    const sign = snapshot.world ? 1 / n : -1 / n;
+    mesh.quaternion.set(pose.qx * sign, pose.qy * sign, pose.qz * sign, pose.qw / n);
     ud.freeAttitude = true;
     if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
     return true;
@@ -1772,12 +1859,15 @@ export function applySnapshotPoseToMesh(mesh, snapshot, entityId, origin, previo
     mesh.rotation.z = 0;
     ud.freeAttitude = false;
   }
-  mesh.rotation.y = -2 * Math.atan2(pose.qy, pose.qw);
+  mesh.rotation.y = snapshot.world ? -pose.rot : -2 * Math.atan2(pose.qy, pose.qw);
   // Static-presentation roots keep matrixAutoUpdate=false (PERF-59): compose the pose here or
   // the walk never sees it.
   if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
   const hull = mesh.userData && mesh.userData.hull;
-  if (hull && snapshot.columns.bank && snapshot.columns.pitch) {
+  if (hull && snapshot.world) {
+    hull.rotation.x = pose.bank;
+    hull.rotation.z = pose.pitch;
+  } else if (hull && snapshot.columns.bank && snapshot.columns.pitch) {
     const index = pose.index;
     const prev = pose.prev;
     const t = pose.t;
@@ -1991,192 +2081,6 @@ export function packPresentationWorldToFence(world, fence, simTime = 0, poseEpoc
   }
   fence.commit();
   fence.notePackMembership(diagnostics);
-  return packed;
-}
-
-/**
- * Loading-only stepped twin. With a stable source it matches the atomic pack.
- * A parked iterator reads mutable rows on later presents, so it cannot supply
- * a coherent completed-tick pose while gameplay advances. Live presentation
- * must use packPresentationWorldToFence, independent of admission pacing.
- */
-export function* packPresentationWorldToFenceSteps(world, fence, simTime = 0, poseEpoch = 0, sliceEvery = 256) {
-  if (!world || !fence) return 0;
-  const diagnostics = typeof world.getDiagnostics === 'function' ? world.getDiagnostics() : null;
-  const active = diagnostics && Number.isInteger(diagnostics.active) ? diagnostics.active : 0;
-  // Structural counters captured at mint: while neither moves, no row can have
-  // been appended, swap-moved, or recycled, and the post-mint sweeps are pure
-  // re-verification — a quiet pack skips the O(active) membership walk.
-  const allocationsAtMint = diagnostics ? (diagnostics.allocations | 0) : 0;
-  const retirementsAtMint = diagnostics ? (diagnostics.retirements | 0) : 0;
-  const every = Math.max(1, Math.floor(Number(sliceEvery) || 1));
-  const slotCap = Number.isInteger(world.capacity)
-    ? world.capacity
-    : (world.packDirty ? world.packDirty.length : active);
-  // Membership-stable fast pack: identical bytes and commit to the atomic
-  // output — one column blit plus rewrites of only the pack-dirty rows. A
-  // mid-park membership churn (allocations/retirements moved, or a slot-table
-  // miss proving the premise wrong) discards the in-flight buffer and falls
-  // through to the classic walk, still paced across the same yields.
-  const fastPrevious = fastPackPrevious(world, fence, poseEpoch);
-  if (fastPrevious) {
-    const fastSnapshot = fence.beginPackReuse(Math.max(1, active), simTime, poseEpoch, slotCap);
-    const slotRows = fastSnapshot.slotRows;
-    const previousRows = fastPrevious.slotRows;
-    slotRows.set(previousRows.subarray(0, Math.min(previousRows.length, slotRows.length)));
-    fastSnapshot.blitColumnsFrom(fastPrevious.columns, fastPrevious.count);
-    const dirty = world.packDirty;
-    const scan = Math.min(dirty.length, slotRows.length);
-    let bail = false;
-    // Each mark is consumed as it is processed (W143-BG-1): the driver parks
-    // mid-walk, so a mark landing on an already-scanned slot must survive to
-    // the next pack — the classic walk's mark-after-process ⇒ next-pack-rewrite
-    // self-heal, bounding staleness to one pack. A trailing fill would clear it
-    // without ever having packed it (final-write-in-window ⇒ stale pose forever).
-    const consumedDirty = [];
-    let fastCommitted = false;
-    try {
-      for (let slot = 0; slot < scan; slot++) {
-        if ((slot % every) === 0 && slot > 0) yield;
-        if (dirty[slot] === 0) continue;
-        dirty[slot] = 0;
-        consumedDirty.push(slot);
-        if (world.alive[slot] !== 1) continue;
-        const row = slotRows[slot];
-        const entityId = world.entityIds[slot] >>> 0;
-        if (row < 0 || row >= fastSnapshot.count
-          || fastPrevious.columns.entityId[row] !== entityId) { bail = true; break; }
-        rewritePackedRow(fastSnapshot, world, slot, row, entityId);
-      }
-      if (!bail) {
-        const postDiagnostics = typeof world.getDiagnostics === 'function'
-          ? world.getDiagnostics() : null;
-        if (postDiagnostics
-          && (postDiagnostics.allocations | 0) === allocationsAtMint
-          && (postDiagnostics.retirements | 0) === retirementsAtMint) {
-          fence.commit();
-          fence.notePackMembership(postDiagnostics);
-          fastCommitted = true;
-          return fastSnapshot.count;
-        }
-      }
-    } finally {
-      // ANY non-commit exit — bail, counters mismatch, throw, or a superseding
-      // .return() — discards the consumed marks' rewrites, so restore their
-      // bits (W144-BG-1: the finally is what covers fault/abandon paths the
-      // old commit-gated fill never needed). Write through `world.packDirty`,
-      // not the captured `dirty` alias: a mid-park capacity grow reallocates
-      // the mask and growTyped copies the post-consume zeros, so a restore
-      // into the old array would be a dead write (W144-BG-1b). The classic
-      // walk reads packDirty===0 as "copy last committed row" and would
-      // otherwise ship the stale row.
-      if (!fastCommitted) {
-        for (const slot of consumedDirty) world.packDirty[slot] = 1;
-      }
-    }
-    // beginFrame re-clears the index, refills slotRows, and every live
-    // row re-packs — byte-identical to the atomic output, just paced.
-  }
-  const snapshot = fence.beginPack(Math.max(1, active), simTime, poseEpoch, slotCap);
-  // Same rule as the fast pack: copy base is the TRUE newest commit, never the
-  // playout-delayed presented bracket.
-  const previous = typeof fence.newestSnapshot === 'function'
-    ? (fence.newestSnapshot() || (typeof fence.latestSnapshot === 'function'
-      ? fence.latestSnapshot() : null))
-    : (typeof fence.latestSnapshot === 'function' ? fence.latestSnapshot() : null);
-  const previousIndex = previous && previous.poseEpoch === poseEpoch
-    ? (previous.indexByEntityId || null) : null;
-  let packed = 0;
-  // Identity coverage of the sweeps: a mid-park allocation swap-moved into
-  // the frozen prefix escapes the minted list, and only this set can prove the
-  // row was actually packed (positions lie once swap-remove runs mid-park). The
-  // key is slot+generation, not slot alone — a retire+realloc mid-park reuses
-  // the slot number for a new entity, and that row must still pack.
-  const packedSlotGens = new Map();
-  const packRow = (slot) => {
-    if (world.alive[slot] !== 1) return;
-    const slotIdentity = world.slotGenerations
-      ? world.slotGenerations[slot] >>> 0
-      : world.entityIds[slot] >>> 0;
-    if (packedSlotGens.get(slot) === slotIdentity) return;
-    const entityId = world.entityIds[slot] >>> 0;
-    if (previousIndex && world.packDirty && world.packDirty[slot] === 0) {
-      const previousRow = previousIndex.get(entityId);
-      const previousGenerations = previous.columns && previous.columns.generation;
-      if (previousRow !== undefined && previousRow >= 0
-          && (!previousGenerations || !world.slotGenerations
-            || previousGenerations[previousRow] === (world.slotGenerations[slot] >>> 0))) {
-        snapshot.slotRows[slot] = snapshot.copyRow(previous, previousRow);
-        world.packDirty[slot] = 0;
-        packedSlotGens.set(slot, slotIdentity);
-        packed++;
-        return;
-      }
-    }
-    const packedQ = packedAttitude(world, slot, _packedQuatScratch);
-    const packedIndex = snapshot.write(
-      entityId,
-      world.typeCodes ? world.typeCodes[slot] : 0,
-      world.x[slot],
-      world.y[slot],
-      world.z[slot],
-      packedQ.x, packedQ.y, packedQ.z, packedQ.w,
-      1, 1, 1,
-      (world.flags[slot] | packedQ.flag) >>> 0,
-    );
-    if (typeof snapshot.setLean === 'function') {
-      snapshot.setLean(
-        packedIndex,
-        world.bank ? Number(world.bank[slot]) || 0 : 0,
-        world.pitch ? Number(world.pitch[slot]) || 0 : 0,
-      );
-    }
-    if (typeof snapshot.setGeneration === 'function') {
-      snapshot.setGeneration(
-        packedIndex,
-        world.slotGenerations ? world.slotGenerations[slot] : 0,
-      );
-    }
-    snapshot.slotRows[slot] = packedIndex;
-    if (world.packDirty) world.packDirty[slot] = 0;
-    packedSlotGens.set(slot, slotIdentity);
-    packed++;
-  };
-  // Freeze the slot list at mint: activeSlots is live while this pack parks —
-  // a retireSlot swap-moves an unvisited tail row into the visited prefix, and
-  // the row is then absent from the committed snapshot entirely (a 1+ frame
-  // pop-out). Frozen slots are packed by identity, not position.
-  const mintedSlots = active > 0 ? world.activeSlots.slice(0, active) : [];
-  for (let index = 0; index < mintedSlots.length; index++) {
-    if ((index % every) === 0 && index > 0) yield;
-    packRow(mintedSlots[index]);
-  }
-  // Rows allocated or retired while the pack was parked escape any positional
-  // bound: appends land past the frozen mint slice, and a retire swap-moves a
-  // live row into territory already swept (while the rescanned stale tail can
-  // carry a duplicate that a later alloc then clobbers). Membership, not
-  // position, is exact — the live id→slot index is position-free, and Map
-  // iteration visits mid-walk inserts while skipping deleted keys, so a churn
-  // burst inside one parked pack can neither miss a spawn nor pack a corpse.
-  // Only worth paying when the world mutated mid-park: a quiet pack's frozen
-  // slice already covered every live row (packRow is a no-op for a retired
-  // row, and dedupes anything the minted sweep already packed).
-  const postDiagnostics = typeof world.getDiagnostics === 'function'
-    ? world.getDiagnostics() : null;
-  const worldChurned = postDiagnostics === null
-    ? true
-    : ((postDiagnostics.allocations | 0) !== allocationsAtMint
-      || (postDiagnostics.retirements | 0) !== retirementsAtMint);
-  if (worldChurned && typeof world.liveSlotValues === 'function') {
-    let scanned = 0;
-    for (const slot of world.liveSlotValues()) {
-      if ((scanned % every) === 0 && scanned > 0) yield;
-      scanned += 1;
-      packRow(slot);
-    }
-  }
-  fence.commit();
-  fence.notePackMembership(postDiagnostics);
   return packed;
 }
 

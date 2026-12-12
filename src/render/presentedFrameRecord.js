@@ -20,7 +20,7 @@
 //   presented(id, out) -> out | null   {x, z, rot} drawn position of a live body, or null
 
 import { getLatestSnapshotFence } from './snapshotFence.js';
-import { createRenderTableReader, getActiveRenderTable, RENDER_ROW, RENDER_ROW_STRIDE } from '../core/renderTable.js';
+import { createRenderTableReader, getActiveRenderTable, sampleRenderPose } from '../core/renderTable.js';
 import { getActivePoseFeed } from '../core/simPoseTable.js';
 import { representativeActorForId } from './representativeCombatActors.js';
 import { readFrameOrigin, readFrameOriginSeq } from './frameCoordinates.js';
@@ -98,15 +98,6 @@ function fencePresentedPose(entity, slotHint = -1) {
 // slot, never an extrapolation, never a lerp across an epoch change or a generation change.
 const _tableBracket = {};
 const _tablePoseScratch = { x: 0, z: 0, rot: 0 };
-const TABLE_TELEPORT_WU_PER_TICK = 40;
-
-function lerpAngle(a, b, t) {
-  let d = (b - a) % (Math.PI * 2);
-  if (d > Math.PI) d -= Math.PI * 2;
-  else if (d < -Math.PI) d += Math.PI * 2;
-  return a + d * t;
-}
-
 /**
  * Pose of body `id` (life `generation`, 0/absent = any) at `timeS` from a render table reader.
  * Writes {x, z, rot} into `out` and returns it, or returns null when the table holds no row for
@@ -114,46 +105,7 @@ function lerpAngle(a, b, t) {
  */
 export function presentedFromTable(reader, timeS, id, generation, out, bracketScratch = _tableBracket) {
   if (!reader || !Number.isFinite(timeS)) return null;
-  return poseFromPair(reader, reader.bracket(timeS, bracketScratch), id, generation, out);
-}
-
-function poseFromPair(reader, br, id, occupant, out) {
-  const slotB = br.slotB;
-  if (!slotB) return null;
-  // The journal generation can be reminted on a recovery. It is *not*
-  // the life token held by a mesh, the facade or a tether endpoint.
-  const rowB = reader.rowOf(slotB, id);
-  if (rowB < 0) return null;
-  const rb = slotB.rows;
-  const ob = rowB * RENDER_ROW_STRIDE;
-  const life = rb[ob + RENDER_ROW.OCCUPANT];
-  if (occupant > 0 && occupant !== life) return null;
-  const bx = rb[ob + RENDER_ROW.X];
-  const bz = rb[ob + RENDER_ROW.Z];
-  const brot = rb[ob + RENDER_ROW.ROT];
-  const slotA = br.slotA;
-  const t = Number.isFinite(br.alpha) ? Math.max(0, Math.min(1, br.alpha)) : 1;
-  const rowA = t < 1 && slotA && slotA !== slotB && slotA.epoch === slotB.epoch
-    && slotA.lifecycleGeneration === slotB.lifecycleGeneration
-    ? reader.rowOf(slotA, id, life > 0 ? 0 : rb[ob + RENDER_ROW.GENERATION]) : -1;
-  if (rowA >= 0 && slotA.rows[rowA * RENDER_ROW_STRIDE + RENDER_ROW.OCCUPANT] === life) {
-    const ra = slotA.rows;
-    const oa = rowA * RENDER_ROW_STRIDE;
-    const ax = ra[oa + RENDER_ROW.X];
-    const az = ra[oa + RENDER_ROW.Z];
-    const dx = bx - ax, dz = bz - az;
-    const limit = TABLE_TELEPORT_WU_PER_TICK * Math.max(1, (br.spanS || 0) * 60);
-    if (dx * dx + dz * dz <= limit * limit) {
-      out.x = ax + (bx - ax) * t;
-      out.z = az + (bz - az) * t;
-      out.rot = lerpAngle(ra[oa + RENDER_ROW.ROT], brot, t);
-      return out;
-    }
-  }
-  out.x = bx;
-  out.z = bz;
-  out.rot = brot;
-  return out;
+  return sampleRenderPose(reader, reader.bracket(timeS, bracketScratch), id, generation, out);
 }
 
 let _tableReader = null;
@@ -171,7 +123,7 @@ function tableReader() {
 function readTablePose(state, entity, out) {
   const rec = state && state.render && state.render.frameRecord;
   if (!rec?.reader || !Number.isSafeInteger(entity?.id)) return null;
-  return poseFromPair(rec.reader, rec.pair, entity.id, entity.occupantGeneration, out);
+  return sampleRenderPose(rec.reader, rec.pair, entity.id, entity.occupantGeneration, out);
 }
 
 function representativeAnchorPose(state, entity) {
@@ -342,12 +294,17 @@ export function beginFrameRecord(state, alpha, fence, worldDt, wallDt) {
   rec.alpha = !rec.transferring && Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 1;
   rec.sequence = fence && Number.isFinite(fence.sequence) ? fence.sequence : -1;
   rec.presentedTimeS = fence && Number.isFinite(fence.presentedTimeS) ? fence.presentedTimeS : NaN;
-  const feed = getActivePoseFeed();
-  const accepted = feed?.active && feed.tableReader ? feed.snapshot : null;
-  rec.reader = !rec.transferring && Number.isFinite(rec.presentedTimeS)
-    ? (feed ? (accepted ? feed.tableReader : null) : tableReader()) : null;
-  if (rec.reader) rec.reader.bracket(rec.presentedTimeS, rec.pair, accepted);
-  else rec.pair.slotA = rec.pair.slotB = null;
+  if (fence?.pair) {
+    rec.reader = rec.transferring ? null : fence.reader;
+    rec.pair = fence.pair;
+  } else {
+    const feed = getActivePoseFeed();
+    const accepted = feed?.active && feed.tableReader ? feed.snapshot : null;
+    rec.reader = !rec.transferring && Number.isFinite(rec.presentedTimeS)
+      ? (feed ? (accepted ? feed.tableReader : null) : tableReader()) : null;
+    if (rec.reader) rec.reader.bracket(rec.presentedTimeS, rec.pair, accepted);
+    else rec.pair.slotA = rec.pair.slotB = null;
+  }
   rec.worldDt = Number.isFinite(worldDt) ? worldDt : 0;
   rec.wallDt = Number.isFinite(wallDt) ? wallDt : 0;
   rec.cameraSolved = false;

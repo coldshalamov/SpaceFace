@@ -388,12 +388,9 @@ import { entityIndexVersion as readEntityIndexVersion } from '../core/entityInde
 import { itineraryPositionInto, itineraryVelocityInto } from '../world/worldCatchup.js';
 import {
   applySnapshotPoseToMesh,
-  createSnapshotFence,
-  packPresentationWorldToFence,
-  packPresentationWorldToFenceSteps,
+  createDisplaySample,
   poseSpanAlpha,
   snapshotHasEntityGeneration,
-  snapshotIndexOf,
 } from './snapshotFence.js';
 import { beginFrameRecord, sealFrameRecord } from './presentedFrameRecord.js';
 import { getActivePoseFeed } from '../core/simPoseTable.js';
@@ -8691,6 +8688,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._presentationWorld = null;
   owner._presentationPublisher = null;
   owner._presentationQueries = null;
+  owner._snapshotFence?.dispose?.();
   owner._snapshotFence = null;
   owner._persistentSubmitLanes = null;
   owner._entityFrame = null;
@@ -10903,7 +10901,7 @@ export const render = {
       { journal: ctx.presentationJournal || null },
     );
     this._presentationQueries = createPresentationQueries(this._presentationWorld);
-    this._snapshotFence = createSnapshotFence();
+    this._snapshotFence = createDisplaySample();
     this._snapshotSourceTick = null;
     this._posePackEpoch = 0;
     this._posePackSectorId = null;
@@ -28697,14 +28695,13 @@ export const render = {
     const fence = this._snapshotFence;
     const newest = fence?.newestSnapshot();
     const lifecycle = presentationFrame?.lifecycleGeneration;
-    // A same-life recovery that lands behind the drawn clock would otherwise
-    // discard its history and snap back to the incoming raw pose. In the
-    // extrapolation zone the newest pack also serves new/remapped rows directly.
+    // Rebuilding the journal does not invalidate the exact player life.
+    // A transfer, relocation or rewind still revokes all earlier bindings.
     if (Number.isSafeInteger(lifecycle)
       && lifecycle === this._posePackLifecycleGeneration
       && newest?.poseEpoch === this._posePackEpoch
       && this._posePackSectorId === String(this.state.world?.currentSectorId || '')
-      && this._packSimTime() >= newest.simTime && this._packSimTime() <= fence.presentedTimeS) {
+      && this._packSimTime() >= newest.simTime) {
       return LIVE_POSE_RECOVERY;
     }
     return LIVE_POSE_PUBLICATION;
@@ -28782,26 +28779,7 @@ export const render = {
       world.slotGenerations?.[slot],
     );
     if (!applied) return false;
-    const entityId = world.entityIds[slot];
-    // ENGINE slice 1: when new history lands, every body (player included) keeps drawing a
-    // continuous pose — the fence turns the discontinuity into an offset that heals over ~150 ms
-    // instead of snapping from a coast guess to the true pose. Interpolation-only frames pass raw.
-    if (!currentOnly && entityId && fence && typeof fence.blendDrawnPose === 'function') {
-      const bx = Number.isFinite(origin.x) ? origin.x : 0;
-      const bz = Number.isFinite(origin.z) ? origin.z : 0;
-      const blend = this._drawnBlendScratch || (this._drawnBlendScratch = { x: 0, z: 0, yaw: 0 });
-      fence.blendDrawnPose(entityId, world.slotGenerations?.[slot],
-        mesh.position.x + bx, mesh.position.z + bz, mesh.rotation.y, blend, slot);
-      // FLOOR-GRAVITY-1: a free body (falling, tumbling) owns its whole attitude; heal position only.
-      const freeAttitude = mesh.userData?.freeAttitude === true;
-      if (blend.x - bx !== mesh.position.x || blend.z - bz !== mesh.position.z
-        || (!freeAttitude && blend.yaw !== mesh.rotation.y)) {
-        mesh.position.x = blend.x - bx;
-        mesh.position.z = blend.z - bz;
-        if (!freeAttitude) mesh.rotation.y = blend.yaw;
-        if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
-      }
-    }
+
     const attachedRow = this.state?.entities?.get(world.entityIds[slot]);
     if (attachedRow?.data?.warmFreighterVisualPose) {
       applyWarmFreighterDressingPose(mesh, attachedRow, this._frameMembrane);
@@ -28817,7 +28795,7 @@ export const render = {
         hull.rotation.x = 0; hull.rotation.z = 0;
         if (hull.matrixAutoUpdate === false && typeof hull.updateMatrix === 'function') hull.updateMatrix();
       }
-    } else if (hull && !(snapshot.columns && snapshot.columns.bank && snapshot.columns.pitch)) {
+    } else if (hull && !snapshot.world && !(snapshot.columns && snapshot.columns.bank && snapshot.columns.pitch)) {
       hull.rotation.x = world.bank[slot];
       hull.rotation.z = world.pitch[slot];
       if (hull.matrixAutoUpdate === false && typeof hull.updateMatrix === 'function') hull.updateMatrix();
@@ -28836,22 +28814,7 @@ export const render = {
     if (actor && actor === world?.entityRefs[slot]) return true;
     const snapshot = selectedSnapshot === undefined ? this._snapshotFence?.latestSnapshot() : selectedSnapshot;
     if (!world || !snapshot || world.entityIds[slot] !== entityId) return false;
-    const expectedGeneration = world.slotGenerations?.[slot];
-    // Slot-table hint: one typed-array read verified against the entityId
-    // column; a miss (or a snapshot without the table) keeps the map lookup.
-    const slotRows = snapshot.slotRows;
-    const hinted = slotRows && slot >= 0 && slot < slotRows.length ? slotRows[slot] : -1;
-    const ids = snapshot.columns && snapshot.columns.entityId;
-    if (hinted >= 0 && ids && ids[hinted] === (entityId >>> 0)) {
-      const hintedGenerations = snapshot.columns.generation;
-      return !hintedGenerations || !Number.isInteger(expectedGeneration)
-        || hintedGenerations[hinted] === (expectedGeneration >>> 0);
-    }
-    const index = snapshotIndexOf(snapshot, entityId);
-    if (index < 0) return false;
-    const generations = snapshot.columns && snapshot.columns.generation;
-    return !generations || !Number.isInteger(expectedGeneration)
-      || generations[index] === (expectedGeneration >>> 0);
+    return snapshotHasEntityGeneration(snapshot, entityId, world.slotGenerations?.[slot], slot);
   },
 
   _rememberFieldPromotionPose(mesh, id, life, lifecycle) {
@@ -30942,11 +30905,7 @@ export const render = {
     const frameRecord = this.state && this.state.render && this.state.render.frameRecord;
     options.presented = frameRecord && typeof frameRecord.presented === 'function' ? frameRecord.presented : null;
     options.origin = this._frameMembrane ? this._frameMembrane.origin : null;
-    options.blend = this._snapshotFence && typeof this._snapshotFence.blendDrawnPose === 'function'
-      ? (this._rockBlendFn || (this._rockBlendFn = (id, x, z, yaw, out) => {
-        const row = this.state.entities && this.state.entities.get(id);
-        return this._snapshotFence.blendDrawnPose(id, row && row.occupantGeneration, x, z, yaw, out, -1);
-      })) : null;
+
     if (frameRecord && (frameRecord.presentedTimeS !== this._rockPoseTimeS || frameRecord.alpha !== this._rockPoseAlpha)) {
       options.recordsDirty = true;
     }
@@ -30983,36 +30942,6 @@ export const render = {
     return step.value;
   },
 
-  *_packOpeningSnapshotFenceSteps(simTime, poseEpoch) {
-    // The render loop can leave a loading-mode fence pack parked across frames.
-    // The fence has one writer cursor, so the opening publish must retire that
-    // iterator before it starts another pack and own the cursor until commit.
-    const pending = this._fencePackPending;
-    if (pending) {
-      closeCookStepsIter(pending.iter);
-      if (this._fencePackPending === pending) this._fencePackPending = null;
-    }
-    const packOwner = {};
-    this._openingFencePackOwner = packOwner;
-    try {
-      if (typeof packPresentationWorldToFenceSteps === 'function') {
-        return yield* packPresentationWorldToFenceSteps(
-          this._presentationWorld,
-          this._snapshotFence,
-          simTime,
-          poseEpoch,
-        );
-      }
-      return packPresentationWorldToFence(
-        this._presentationWorld,
-        this._snapshotFence,
-        simTime,
-        poseEpoch,
-      );
-    } finally {
-      if (this._openingFencePackOwner === packOwner) this._openingFencePackOwner = null;
-    }
-  },
 
   // Stepped twin: each settle pass (≤8 + final) pays the same leg chain — entity
   // sync, forced whole-scene compose, pool/shadow band, second compose — as one
@@ -31053,10 +30982,8 @@ export const render = {
     }
 
     if (this._snapshotFence && this._presentationWorld) {
-      const packed = yield* this._packOpeningSnapshotFenceSteps(
-        state && state.simTime,
-        this._advancePosePackEpoch(publication),
-      );
+      const packed = this._snapshotFence.publish(this._presentationWorld,
+        state && state.simTime, this._advancePosePackEpoch(publication), null);
       this._snapshotSourceTick = state && Number.isInteger(state.tick) ? state.tick : 0;
       this._publishSnapshotFenceStats(packed);
     }
@@ -32011,149 +31938,21 @@ export const render = {
         (typeof performance !== 'undefined' && typeof performance.now === 'function'
           ? performance.now() : Date.now()) - rebindStart);
     }
-    // PresentationRunner publishes a caller-owned completed-tick record, not the tick number
-    // itself. Its sequence is the immutable simulation publication boundary; falling back to the
-    // live state tick is only for the legacy/no-runner path.
-    const completedPublication = presentationFrame && presentationFrame.completedTick;
-    const completedTick = completedPublication && Number.isInteger(completedPublication.sequence)
-      ? completedPublication.sequence
-      : (completedPublication && Number.isInteger(completedPublication.tick)
-        ? completedPublication.tick
-        : (this.state && Number.isInteger(this.state.tick) ? this.state.tick : 0));
-    const packEpoch = this._snapshotFence && this._presentationWorld
-      ? this._advancePosePackEpoch(publication, presentationFrame) : 0;
-    const snapshotNeedsPack = this._snapshotFence && this._presentationWorld
-      && (this._snapshotSourceTick !== completedTick
-        || this._snapshotFence.packCount === 0
-        || this._snapshotFence.newestSnapshot()?.poseEpoch !== packEpoch
-        || (publication.rebuilt === true && publication.appliedDelta !== 0)
-        || publication.refreshed === true
-        || publication.applied > 0
-        || poseFeed.advancedForPack === true);
-    {
-      // Live poses belong to one completed tick and must publish in this present.
-      // Background admission cannot spend their budget, and parking a live pack
-      // would mix later mutable rows into its earlier timestamp. Loading may
-      // still pace its unpublished work; entering flight replaces that iterator.
-      const livePosePack = this.state && this.state.mode === 'flight';
-      let pendingPack = this._fencePackPending;
-      if (pendingPack && (pendingPack.poseEpoch !== packEpoch
-          || (livePosePack && pendingPack.iter))) {
-        if (pendingPack.iter && typeof pendingPack.iter.return === 'function') {
-          try { pendingPack.iter.return(); } catch (_) { /* superseded */ }
-        }
-        pendingPack = this._fencePackPending = null;
-      }
-      // A pack that faulted parks its own re-mints after 3 tries on the same
-      // epoch — a persistent fault must not re-mint+throw every frame.
-      const packFaulted = !livePosePack && this._fencePackFaultEpoch === packEpoch
-        && (this._fencePackFaults | 0) >= 3;
-      // A spent pass must not mint a fresh pack it cannot step: consult the
-      // wallet BEFORE minting so dead passes don't churn mint/supersede.
-      const packWalletSpent = !livePosePack && !pendingPack
-        && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS;
-      if ((snapshotNeedsPack || pendingPack) && this._snapshotFence && this._presentationWorld
-          && !this._openingFencePackOwner && !packFaulted && !packWalletSpent) {
-        if (!pendingPack) {
-          pendingPack = this._fencePackPending = {
-            iter: !livePosePack && typeof packPresentationWorldToFenceSteps === 'function'
-              ? packPresentationWorldToFenceSteps(
-                this._presentationWorld,
-                this._snapshotFence,
-                this._packSimTime(),
-                packEpoch)
-              : null,
-            poseEpoch: packEpoch,
-            sourceTick: completedTick,
-          };
-        }
-        if (pendingPack.iter) {
-          const packStart = typeof performance !== 'undefined' && typeof performance.now === 'function'
-            ? performance.now() : Date.now();
-          // Same shared-wallet cap as the rebind drain: the ledger is debited
-          // only after this slice, so the slice must size itself from the
-          // remainder rather than owning an independent four-millisecond box.
-          const packBudgetMs = Math.min(4,
-            Math.max(0, PACED_FRAME_BUDGET_MS - pacedFrameSpend()));
-          for (;;) {
-            let step;
-            try {
-              step = pendingPack.iter.next();
-            } catch (packError) {
-              // A thrown pack must NOT stamp _snapshotSourceTick — the dead
-              // iter would read done next frame, publish undefined stats, and
-              // leave the fence serving stale poses indefinitely.
-              closeCookStepsIter(pendingPack.iter);
-              this._fencePackPending = null;
-              if (this._fencePackFaultEpoch !== packEpoch) {
-                this._fencePackFaultEpoch = packEpoch;
-                this._fencePackFaults = 0;
-                this._fencePackFaultSince = 0;
-              }
-              this._fencePackFaults = (this._fencePackFaults | 0) + 1;
-              if (this._fencePackFaults >= 3 && !this._fencePackFaultSince) {
-                this._fencePackFaultSince = typeof performance !== 'undefined' && typeof performance.now === 'function'
-                  ? performance.now() : Date.now();
-              }
-              noteLaneFault(this.state, 'fencePack',
-                (this._fencePackFaults | 0) >= 3);
-              laneWarn(this.state, 'fencePack', '[render] presentation fence pack drive failed; re-minting next frame', packError);
-              break;
-            }
-            if (step.done) {
-              this._poseFeedPackedWrites = poseFeed.writes;
-              this._snapshotSourceTick = pendingPack.sourceTick;
-              this._publishSnapshotFenceStats(step.value);
-              this._fencePackPending = null;
-              break;
-            }
-            const packNow = typeof performance !== 'undefined' && typeof performance.now === 'function'
-              ? performance.now() : Date.now();
-            // Ledger consult post-step (>=1 step per pass floor): a parked
-            // pack can never starve indefinitely behind the rebind drain.
-            if (packNow - packStart >= packBudgetMs
-                || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
-          }
-          notePacedFrameSpend(
-            (typeof performance !== 'undefined' && typeof performance.now === 'function'
-              ? performance.now() : Date.now()) - packStart);
-        } else {
-          const packed = packPresentationWorldToFence(
-            this._presentationWorld,
-            this._snapshotFence,
-            this._packSimTime(),
-            packEpoch,
-          );
-          this._poseFeedPackedWrites = poseFeed.writes;
-          this._snapshotSourceTick = completedTick;
-          this._publishSnapshotFenceStats(packed);
-          this._fencePackPending = null;
-        }
-      } else if (packFaulted && snapshotNeedsPack && this._snapshotFence
-          && this._presentationWorld && !this._openingFencePackOwner
-          && this._fencePackDegradedEpoch !== packEpoch) {
-        // A pose epoch whose pack is permanently faulted freezes every
-        // interpolated pose world-wide — strictly worse than one atomic pack.
-        // After ~1 s parked, run the sync twin ONCE per epoch, latched like
-        // the keepGpu degrade.
-        const degradeNow = typeof performance !== 'undefined' && typeof performance.now === 'function'
-          ? performance.now() : Date.now();
-        if (degradeNow - (this._fencePackFaultSince || 0) >= 1000
-            && forcedFrameSpend() < FORCED_FRAME_BUDGET_MS) {
-          this._fencePackDegradedEpoch = packEpoch;
-          runCookSyncTwin('presentation fence pack', () => {
-            const packed = packPresentationWorldToFence(
-              this._presentationWorld,
-              this._snapshotFence,
-              this._packSimTime(),
-              packEpoch);
-            this._snapshotSourceTick = completedTick;
-            this._publishSnapshotFenceStats(packed);
-          });
-          const twinElapsed = (typeof performance !== 'undefined' && typeof performance.now === 'function'
-            ? performance.now() : Date.now()) - degradeNow;
-          if (twinElapsed > 0) noteForcedFrameSpend(twinElapsed);
-        }
+    // The worker publishes the complete pose table. Installing that commit
+    // and the matching structural bindings is independent of roster size.
+    if (this._snapshotFence && this._presentationWorld) {
+      const completed = presentationFrame?.completedTick;
+      const tick = completed?.sequence ?? completed?.tick ?? this.state?.tick ?? 0;
+      const epoch = this._advancePosePackEpoch(publication, presentationFrame);
+      const feed = poseFeed.active ? getActivePoseFeed() : null;
+      if (this._snapshotSourceTick !== tick || this._snapshotFence.poseEpoch !== epoch
+        || this._snapshotFence.world !== this._presentationWorld
+        || this._snapshotFence.reader !== (feed?.tableReader ?? null)
+        || publication.rebuilt || publication.refreshed || publication.applied || poseFeed.advancedForPack) {
+        const count = this._snapshotFence.publish(this._presentationWorld, this._packSimTime(), epoch, feed);
+        this._poseFeedPackedWrites = poseFeed.writes;
+        this._snapshotSourceTick = tick;
+        this._publishSnapshotFenceStats(count);
       }
     }
     // While the GL context is lost, the renderer can't draw — skip all remaining per-frame work until
@@ -32250,9 +32049,7 @@ export const render = {
           getActivePoseFeed()?.displayTimeS,
         );
         this._snapshotPresentationSequence = this._snapshotFence.sequence;
-        if (typeof this._snapshotFence.beginBlendFrame === 'function') {
-          this._snapshotFence.beginBlendFrame();
-        }
+
       }
       // ONE WORLD CLOCK: the fence has just chosen the moment this frame draws. Everything
       // world-space below (and vfx.update after this call) advances by this one frame.
