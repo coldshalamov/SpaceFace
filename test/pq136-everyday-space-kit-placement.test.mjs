@@ -21,9 +21,11 @@ import {
   EVERYDAY_SPACE_KIT_UNUSED_IDS,
   EVERYDAY_SPACE_KIT_UNUSED_MODELS,
   HABITATION_KIT_MODEL_BY_ID,
+  ROCK_INTERIOR_KIT_MODEL_BY_ID,
   everydaySpaceKitFileForPlaceId,
   isEverydaySpaceKitPlaceId,
   isHabitationKitPlaceId,
+  isRockInteriorKitPlaceId,
 } from '../src/data/everydaySpaceKitDressing.js';
 import {
   LANTERN_WARD_ANCHOR,
@@ -214,7 +216,10 @@ test('a handful of seeds yields distinct kit models, including the extended set'
       // fh2-u-habitation-kit: authored habitation clusters (switchyard crew
       // shack, bastion, inhabited wrecks) sit on top of the picker bound;
       // the random-picker rows themselves stay within it.
-      const pickerRows = placed.filter((row) => !isHabitationKitPlaceId(row.placeId));
+      // fh2-u-rock-interior-kit: authored rock-interior clusters (Ceres
+      // driller face, Nest berth flanks) sit on top the same way.
+      const pickerRows = placed.filter((row) => !isHabitationKitPlaceId(row.placeId)
+        && !isRockInteriorKitPlaceId(row.placeId));
       assert.ok(pickerRows.length <= cap, `${sectorId} seed ${seed} exceeded sector bound`);
       if (sectorId === LANTERN_WARD_SECTOR) {
         assert.ok(lanternAnchor, 'Lantern Ward must have its authored anchor');
@@ -269,6 +274,14 @@ test('a handful of seeds yields distinct kit models, including the extended set'
           // test/u-habitation-kit.test.mjs. Just pin the model contract here.
           assert.equal(row.file, null, `${row.placeId} must stay procedural (no GLB)`);
           assert.equal(row.radius, HABITATION_KIT_MODEL_BY_ID[row.placeId].radius);
+          continue;
+        }
+        if (isRockInteriorKitPlaceId(row.placeId)) {
+          // fh2-u-rock-interior-kit: authored clusters are procedural and sit
+          // outside the 46-model GLB pool; their placement is proven in
+          // test/u-rock-interior-kit.test.mjs. Just pin the model contract here.
+          assert.equal(row.file, null, `${row.placeId} must stay procedural (no GLB)`);
+          assert.equal(row.radius, ROCK_INTERIOR_KIT_MODEL_BY_ID[row.placeId].radius);
           continue;
         }
         assert.ok(isEverydaySpaceKitPlaceId(row.placeId));

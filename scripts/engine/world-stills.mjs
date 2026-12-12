@@ -117,6 +117,10 @@ export const STILLS = [
   // the loops (same yard stage) and the Den wreck settlement in Pallas.
   { id: 'habitation-switchyard', place: 'sector_tethys_junction', tick: 600, stage: 'tethys-switchyard', look: { pilotAt: { x: 12908, z: 8942 } }, covers: 'Switchyard crew shack habitation cluster between the rail loops: bunk row, lit window strip, hatch door, heater grille, lamp mast, notice board, drying line and cargo cage standing lived-in beside the freight loops (fh2-u-habitation-kit)' },
   { id: 'habitation-den', place: 'sector_pallas_drift', tick: 600, look: { pilotAt: { poiId: 'poi_den_arch_a', dx: 90, dz: 60 } }, covers: 'Pallas Den inhabited wreck habitation cluster at the Archipelago Hulk: bunk row, drying line, hammock net, hatch door, cargo cage and heater grille (fh2-u-habitation-kit)' },
+  // fh2-u-rock-interior-kit: manufactured terrain inside mined rock — the worked
+  // face at the Ceres Abandoned Driller and the baffle/rib flanks of the Nest berth.
+  { id: 'rock-interior-driller', place: 'sector_ceres_belt', tick: 60, stage: 'rock-interior-bay', look: { pilotAt: { poiId: 'poi_driller', dx: -70, dz: -280 } }, covers: 'Ceres mined-rock interior at the Abandoned Driller face: terraced cut face with strata bands, cut bay frame with rock cheeks, blast baffle wall, ore rail run, lamp row, scaffold deck, crusher bay, shaft collar and conduit run standing in the worked cut (fh2-u-rock-interior-kit)' },
+  { id: 'rock-interior-nest', place: 'sector_charon_expanse', tick: 60, stage: 'rock-interior-baffle', look: { pilotAt: { x: 8732, z: 25692 } }, covers: 'Charon Nest berth flanks: blast baffle wall, support rib arch, cut bay frame, lamp row, terraced cut face, ore rail run and shaft collar ringing the nursery ground outside its core (fh2-u-rock-interior-kit)' },
   // Sector wreck landmarks (fh2-u-sector-landmarks, look pass): the four named wreck POIs
   // draw their own procedural hero body instead of the shared dead hulk. The switchyard
   // pattern frames each one: pilot posed AT the landmark (its world place, so residency

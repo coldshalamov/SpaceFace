@@ -681,7 +681,36 @@ function switchyardYard(ctx, derailed = false) {
     cars: spawnedCar, live: false, spawnedRail: rail ? 1 : 0, spawnedCar };
 }
 
+/** Rock-interior hero part (fh2-u-rock-interior-kit): frame one live
+ *  place_rockint_* part large and centred, the sector-landmark pattern — the
+ *  still row poses the pilot AT the part (residency admits its meshes) and
+ *  the stage returns a camFit box around that entity. A whole-cluster fit
+ *  seats the camera too far back and the dressing meshes never admit. */
+function rockInteriorHero(ctx, placeId) {
+  const { state } = ctx;
+  const pl = state.entities.get(state.playerId);
+  if (!pl || !pl.pos) return { events: [], holdFrames: 12 };
+  let target = null;
+  // Dressing place props may sit in the dormant dressing rows rather than the
+  // live entity list at capture time; search both (the habitation test does).
+  const residents = [...(state.entityList || []),
+    ...((state.world && state.world.dressing && state.world.dressing.rows) || [])];
+  for (const e of residents) {
+    if (!e || e.alive === false || !e.pos || !e.data) continue;
+    if (e.data.placeId === placeId) { target = e; break; }
+  }
+  const focus = target ? { x: target.pos.x, z: target.pos.z } : { x: pl.pos.x, z: pl.pos.z };
+  const radius = Math.max(10, Number(target?.radius) || 48);
+  const half = radius * 2.6;
+  const camFit = { x0: focus.x - half, z0: focus.z - half, x1: focus.x + half, z1: focus.z + half };
+  return { events: [], holdFrames: 12, focus, focusAbsolute: true, camFit,
+    rockInteriorPlaceId: placeId, rockInteriorFound: !!target,
+    rockInteriorPos: [Math.round(focus.x), Math.round(focus.z)], rockInteriorRadius: radius };
+}
+
 export const STAGES = Object.freeze({
+  'rock-interior-bay': (c) => rockInteriorHero(c, 'place_rockint_bay_frame'),
+  'rock-interior-baffle': (c) => rockInteriorHero(c, 'place_rockint_baffle_wall'),
   'sector-landmark-driller': (c) => sectorLandmark(c, 'poi_driller'),
   'sector-landmark-freighter': (c) => sectorLandmark(c, 'poi_freighter', [0.75, 0.95, -0.6]),
   'sector-landmark-cut-runner': (c) => sectorLandmark(c, 'poi_nyx_wreck', [0.8, 0.9, -0.55]),

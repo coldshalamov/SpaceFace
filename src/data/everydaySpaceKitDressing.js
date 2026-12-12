@@ -12,6 +12,7 @@ import { SECTOR_BY_ID } from './sectors.js';
 import { SECTOR_PALETTE_CLASSES } from './sectorPaletteClasses.js';
 import { VEIL_RESEARCH_EDGE_MODELS, VEIL_RESEARCH_EDGE_SECTOR_ID, veilResearchEdgeForSector } from './veilResearchEdge.js';
 import { tritonFieldLabDressingForSector } from './tritonFieldLabDressing.js';
+import { nestPosition } from './nestVisit.js';
 
 export const EVERYDAY_SPACE_KIT_SALT = 'everydaySpaceKit';
 export const EVERYDAY_SPACE_KIT_MAX_PER_SECTOR = 6;
@@ -254,6 +255,57 @@ export function isHabitationKitPlaceId(placeId) {
   );
 }
 
+// fh2-u-rock-interior-kit — ten procedural manufactured-terrain parts for the
+// inside of mined rock: cut bays, blast baffles, terraced cut faces, ore
+// rails, lamp rows and shoring ribs. Neon clockwork (gear-tick lit edges,
+// brass banding, gunmetal and cut rock), never steam and never fantasy.
+// Procedural-only like the habitation kit: src/render/partsLibrary.js builds
+// them, so they carry NO GLB and stay OUT of the 46-model legal pool. They
+// are sized big (radius 42-55 WU, drawn spans 90-140 WU) so each part reads
+// at the normal play camera. Each part carries its colliderId and collision
+// radius, which the dressing row and the built visual both stamp.
+function rockInteriorPart(id, family, anchor, label, radius) {
+  return Object.freeze({
+    id,
+    stem: id.replace(/^place_rockint_/, ''),
+    family,
+    anchor,
+    label,
+    live: true,
+    procedural: true,
+    radius,
+    colliderId: `rockInterior:${id.replace(/^place_rockint_/, '')}`,
+  });
+}
+
+export const ROCK_INTERIOR_KIT_MODELS = Object.freeze([
+  rockInteriorPart('place_rockint_bay_frame', 'rockInterior', 'work', 'Cut Bay Frame', 55),
+  rockInteriorPart('place_rockint_baffle_wall', 'rockInterior', 'work', 'Blast Baffle Wall', 48),
+  rockInteriorPart('place_rockint_cut_face', 'rockInterior', 'work', 'Cut Face', 50),
+  rockInteriorPart('place_rockint_rail_run', 'rockInterior', 'work', 'Ore Rail Run', 52),
+  rockInteriorPart('place_rockint_lamp_row', 'rockInterior', 'work', 'Lamp Row', 44),
+  rockInteriorPart('place_rockint_scaffold_deck', 'rockInterior', 'work', 'Scaffold Deck', 42),
+  rockInteriorPart('place_rockint_crusher_bay', 'rockInterior', 'work', 'Crusher Bay', 46),
+  rockInteriorPart('place_rockint_shaft_collar', 'rockInterior', 'work', 'Shaft Collar', 44),
+  rockInteriorPart('place_rockint_conduit_run', 'rockInterior', 'work', 'Conduit Run', 46),
+  rockInteriorPart('place_rockint_support_rib', 'rockInterior', 'work', 'Support Rib Arch', 48),
+]);
+
+export const ROCK_INTERIOR_KIT_MODEL_BY_ID = Object.freeze(Object.fromEntries(
+  ROCK_INTERIOR_KIT_MODELS.map((model) => [model.id, model]),
+));
+
+export const ROCK_INTERIOR_KIT_IDS = Object.freeze(
+  ROCK_INTERIOR_KIT_MODELS.map((model) => model.id),
+);
+
+export function isRockInteriorKitPlaceId(placeId) {
+  return Object.prototype.hasOwnProperty.call(
+    ROCK_INTERIOR_KIT_MODEL_BY_ID,
+    String(placeId || ''),
+  );
+}
+
 export function isEverydaySpaceKitPlaceId(placeId) {
   return Object.prototype.hasOwnProperty.call(
     EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID,
@@ -409,6 +461,65 @@ const HABITATION_WRECK_CLUSTERS = Object.freeze({
   ]),
 });
 
+// fh2-u-rock-interior-kit authored clusters. The Ceres cluster stands in the
+// worked face around the Abandoned Driller POI (poi_driller, the rig that bit
+// down on a face it never cracked): terraced cut face, cut bay, baffle, rails
+// and lamps — a made place in the rock, translated from that one named POI.
+// The Charon cluster flanks the Nest berth (nestPosition, the nursery site in
+// src/data/nestVisit.js): every centre sits at least 310 WU from the anchor,
+// outside the visit's 200 WU core clearance plus the largest part radius, so
+// the manufactured terrain can never obstruct the visit's own admission.
+// No RNG is drawn: authored rows are identical on every visit and every seed.
+const ROCK_INTERIOR_DRILLER_PROPS = Object.freeze([
+  Object.freeze({ placeId: 'place_rockint_cut_face', dx: -270, dz: -130, rot: 0.35 }),
+  Object.freeze({ placeId: 'place_rockint_bay_frame', dx: -70, dz: -280, rot: 0.1 }),
+  Object.freeze({ placeId: 'place_rockint_baffle_wall', dx: 200, dz: -200, rot: -0.5 }),
+  Object.freeze({ placeId: 'place_rockint_rail_run', dx: 70, dz: 260, rot: 1.35 }),
+  Object.freeze({ placeId: 'place_rockint_lamp_row', dx: -250, dz: 150, rot: 0.2 }),
+  Object.freeze({ placeId: 'place_rockint_scaffold_deck', dx: 260, dz: 90, rot: -0.3 }),
+  Object.freeze({ placeId: 'place_rockint_crusher_bay', dx: -60, dz: 330, rot: 0.15 }),
+  Object.freeze({ placeId: 'place_rockint_shaft_collar', dx: 330, dz: -60, rot: 0 }),
+  Object.freeze({ placeId: 'place_rockint_conduit_run', dx: -340, dz: 30, rot: 0.9 }),
+]);
+
+// Nest berth flanks: baffles, a shoring rib and a cut bay around the nursery
+// carrier's ground. Distances from the anchor are all >= 385 WU (see above).
+const ROCK_INTERIOR_NEST_PROPS = Object.freeze([
+  Object.freeze({ placeId: 'place_rockint_baffle_wall', dx: 340, dz: -180, rot: -0.4 }),
+  Object.freeze({ placeId: 'place_rockint_support_rib', dx: 430, dz: 200, rot: 0.5 }),
+  Object.freeze({ placeId: 'place_rockint_bay_frame', dx: -60, dz: -390, rot: 0.15 }),
+  Object.freeze({ placeId: 'place_rockint_lamp_row', dx: 360, dz: 330, rot: -0.2 }),
+  Object.freeze({ placeId: 'place_rockint_cut_face', dx: -390, dz: 250, rot: 0.8 }),
+  Object.freeze({ placeId: 'place_rockint_rail_run', dx: -150, dz: 440, rot: 1.2 }),
+  Object.freeze({ placeId: 'place_rockint_shaft_collar', dx: -440, dz: -90, rot: 0 }),
+]);
+
+function rockInteriorRowsFrom(origin, props) {
+  return Object.freeze(props.map((prop) => asRow(
+    ROCK_INTERIOR_KIT_MODEL_BY_ID[prop.placeId],
+    { x: origin.x + prop.dx, z: origin.z + prop.dz },
+    prop.rot, 'work', origin,
+  )));
+}
+
+/**
+ * The authored rock-interior rows for one sector, or [] when the sector has
+ * no rock-interior site or its named anchor (the Ceres driller POI) is
+ * missing. The Nest cluster anchors on the visit's own published position.
+ */
+export function rockInteriorKitRowsForSector(sectorId, anchors = {}) {
+  if (sectorId === 'sector_ceres_belt') {
+    const origin = habitationPoiPos(anchors, 'poi_driller');
+    return origin ? rockInteriorRowsFrom(origin, ROCK_INTERIOR_DRILLER_PROPS) : Object.freeze([]);
+  }
+  if (sectorId === 'sector_charon_expanse') {
+    const origin = nestPosition();
+    if (!origin || !Number.isFinite(origin.x) || !Number.isFinite(origin.z)) return Object.freeze([]);
+    return rockInteriorRowsFrom(origin, ROCK_INTERIOR_NEST_PROPS);
+  }
+  return Object.freeze([]);
+}
+
 function uniqueHabitationStation(anchors, stationId) {
   const matches = (anchors.stations || []).filter((row) => (row?.stationId || row?.id) === stationId);
   if (matches.length !== 1) return null;
@@ -529,6 +640,10 @@ export function everydaySpaceKitDressingForSector(sectorId, paletteClass, rng, a
   // Niner Bastion, two inhabited wrecks) ride this same dressing owner on top
   // of each sector's composed/picker rows. They draw no RNG.
   const habitationRows = habitationKitRowsForSector(sectorId, anchors);
+  // fh2-u-rock-interior-kit: manufactured terrain inside mined rock (the
+  // Ceres driller face, the Nest berth flanks) rides the same owner, on top
+  // of the picker bound, drawing no RNG.
+  const rockInteriorRows = rockInteriorKitRowsForSector(sectorId, anchors);
   // A place, not four more props: Tethys spends its existing core-kit allocation
   // on two readable pull-offs beside the log yard. The world owner still handles
   // placement, measured skins and residency. Other sectors retain their picker.
@@ -538,7 +653,7 @@ export function everydaySpaceKitDressingForSector(sectorId, paletteClass, rng, a
       const model = models.find((entry) => entry.id === prop.placeId);
       return asRow({ ...model, label: prop.name }, prop.pos, prop.rot, 'station', prop.anchorPos);
     });
-    return Object.freeze([...overlookRows, ...habitationRows]);
+    return Object.freeze([...overlookRows, ...habitationRows, ...rockInteriorRows]);
   }
   const stations = (anchors.stations || []).map((row) => finitePos(row && (row.pos || row))).filter(Boolean);
   const gates = (anchors.gates || []).map((row) => finitePos(row && (row.pos || row))).filter(Boolean);
@@ -561,7 +676,7 @@ export function everydaySpaceKitDressingForSector(sectorId, paletteClass, rng, a
   if (gates.length && lanePool.length) wanted.push({ kind: 'lane', pool: lanePool, sites: gates, dist: () => 85 + rng() * 55 });
   if (fields.length && workPool.length) wanted.push({ kind: 'work', pool: workPool, sites: fields, dist: () => 190 + rng() * 90 });
   if (wrecks.length && wreckPool.length) wanted.push({ kind: 'wreck', pool: wreckPool, sites: wrecks, dist: () => 70 + rng() * 80 });
-  if (!wanted.length) return Object.freeze(habitationRows);
+  if (!wanted.length) return Object.freeze([...habitationRows, ...rockInteriorRows]);
 
   const used = new Set();
   const rows = [];
@@ -597,6 +712,6 @@ export function everydaySpaceKitDressingForSector(sectorId, paletteClass, rng, a
     }
   }
 
-  return Object.freeze([...habitationRows, ...rows.slice(0, cap)]);
+  return Object.freeze([...habitationRows, ...rows.slice(0, cap), ...rockInteriorRows]);
 }
 

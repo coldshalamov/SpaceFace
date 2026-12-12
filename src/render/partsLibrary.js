@@ -101,7 +101,7 @@ import { noteSharedTextureConsumer, releaseSharedTextureConsumer } from './poole
 import { authoredBoundaryPreparationSignature } from './runtime/residencyAdmissionQueries.js';
 import { WEAPONS } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
-import { EVERYDAY_SPACE_KIT_MODEL_BY_ID, EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID, HABITATION_KIT_MODEL_BY_ID } from '../data/everydaySpaceKitDressing.js';
+import { EVERYDAY_SPACE_KIT_MODEL_BY_ID, EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID, HABITATION_KIT_MODEL_BY_ID, ROCK_INTERIOR_KIT_MODEL_BY_ID } from '../data/everydaySpaceKitDressing.js';
 import { WRECK_AFTERMATH_MODEL_BY_ID, WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../data/wreckAftermathDressing.js';
 import { buildAlienGrowthProp } from './faunaVisuals.js'; // Alien Ecology â€” procedural infestation kit
 import { buildMachineProp } from './machineVisuals.js'; // Verge-Layer machine structures (doc 07)
@@ -3408,7 +3408,7 @@ export function buildAuthoredPlaceProp(entity, options = {}) {
     // builder owns their geometry, so return it directly instead of an empty admit.
     const pid = String(data.placeId || '');
     if (pid.startsWith('alien_growth_') || pid.startsWith('machine_')
-      || pid.startsWith('place_hab_')
+      || pid.startsWith('place_hab_') || pid.startsWith('place_rockint_')
       || resolveSectorWreckLandmark(entity)) {
       return buildFallbackPlaceProp(entity);
     }
@@ -6790,6 +6790,203 @@ function buildHabitationPartProp(placeId, radius) {
   return root;
 }
 
+// ── Rock-interior kit (fh2-u-rock-interior-kit) ─────────────────────────────
+// Ten reusable manufactured-terrain parts for the inside of mined rock: cut
+// bay frames with rock cheeks, slatted blast baffles, terraced cut faces with
+// strata bands, ore rail runs, lamp rows, scaffold decks, crusher bays, shaft
+// collars, conduit runs and shoring rib arches. Gunmetal and brass banding on
+// cut rock, amber/cyan gear-tick lit edges. Procedural-only like the
+// habitation kit — built in unit fractions of the dressing row's radius (42-55
+// WU, spans 90-140 WU) so each part reads at the normal play camera. No steam,
+// no fantasy.
+
+let rockInteriorMaterials = null;
+function getRockInteriorMaterials() {
+  if (!rockInteriorMaterials) {
+    rockInteriorMaterials = {
+      ...getSectorLandmarkMaterials(),
+      brass: new THREE.MeshStandardMaterial({ color: 0x9a7434, roughness: 0.42, metalness: 0.85 }),
+      rock: new THREE.MeshStandardMaterial({ color: 0x77675a, roughness: 0.95, metalness: 0.04 }),
+      rockDark: new THREE.MeshStandardMaterial({ color: 0x4c4239, roughness: 0.97, metalness: 0.03 }),
+      shaft: new THREE.MeshStandardMaterial({ color: 0x0a0c0e, roughness: 1, metalness: 0 }),
+    };
+  }
+  return rockInteriorMaterials;
+}
+
+function buildRockInteriorPartProp(placeId, radius) {
+  const mats = getRockInteriorMaterials();
+  const r = Math.max(10, Number(radius) || 48);
+  const stem = String(placeId || '').replace(/^place_rockint_/, '');
+  const root = new THREE.Group();
+  root.name = `SF_RockInterior_${stem}`;
+  root.userData.placeId = placeId;
+  root.userData.colliderId = ROCK_INTERIOR_KIT_MODEL_BY_ID[placeId]?.colliderId
+    || `rockInterior:${stem}`;
+  const box = (name, w, h, d) => sectorLandmarkGeo(`ri_${name}`, () => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    g.userData = { ...(g.userData || {}), lmDims: [w, h, d] };
+    return g;
+  });
+  const cyl = (name, rt, rb, h, seg = 12) => sectorLandmarkGeo(`ri_${name}`, () => new THREE.CylinderGeometry(rt, rb, h, seg));
+  const add = (name, geo, mat, x, y, z, rotY = 0) => {
+    const mesh = sectorLandmarkMesh(`ri_${stem}_${name}`, geo, mat, root);
+    mesh.position.set(x * r, y * r, z * r);
+    if (rotY) mesh.rotation.y = rotY;
+    return mesh;
+  };
+  const scaled = (mesh) => { mesh.scale.setScalar(r); return mesh; };
+
+  if (stem === 'bay_frame') {
+    // Two cut-rock cheeks carrying a steel lintel: a made mouth in the face.
+    for (const side of [-1, 1]) {
+      add(`cheek_${side}`, box('bay_cheek', 0.52, 1.05, 0.85), mats.rock, side * 0.78, 0.52, 0);
+      add(`cheekband_${side}`, box('bay_band', 0.58, 0.1, 0.92), mats.brass, side * 0.78, 0.18, 0);
+      add(`cheeklamp_${side}`, box('bay_lamp', 0.14, 0.14, 0.08), mats.glowCyan, side * 0.78, 0.86, 0.46);
+    }
+    add('lintel', box('bay_lintel', 2.15, 0.24, 0.8), mats.hull, 0, 1.12, 0);
+    add('lintelband', box('bay_lintelband', 2.2, 0.07, 0.86), mats.brass, 0, 0.98, 0);
+    add('recess', box('bay_recess', 1.05, 0.9, 0.1), mats.shaft, 0, 0.5, -0.3);
+    add('sill', box('bay_sill', 1.3, 0.09, 0.55), mats.dark, 0, 0.045, 0.18);
+    sectorLandmarkTickRow(root, 'ri_bay_ticks', mats.glowAmber, r, -0.95, 0.95, 0.42, 1.12, 9, 0.12);
+  } else if (stem === 'baffle_wall') {
+    // Slatted blast baffle: angled louvres between brass posts, feet dug in.
+    for (const side of [-1, 1]) {
+      add(`post_${side}`, box('baffle_post', 0.12, 1.0, 0.16), mats.brass, side * 0.98, 0.5, 0);
+      add(`foot_${side}`, box('baffle_foot', 0.34, 0.1, 0.6), mats.dark, side * 0.98, 0.05, 0.05);
+    }
+    add('topbar', box('baffle_top', 2.1, 0.1, 0.14), mats.hull, 0, 1.02, 0);
+    for (let i = 0; i < 4; i += 1) {
+      const slat = add(`slat_${i}`, box('baffle_slat', 1.78, 0.2, 0.06), i % 2 ? mats.worn : mats.hull, 0, 0.22 + i * 0.22, 0);
+      slat.rotation.x = 0.62;
+    }
+    add('chevronslab', box('baffle_chev', 0.5, 0.3, 0.05), mats.brass, 0, 0.86, 0.1);
+    sectorLandmarkTickRow(root, 'ri_baffle_ticks', mats.glowAmber, r, -0.9, 0.9, 0.12, 1.12, 8, 0.12);
+  } else if (stem === 'cut_face') {
+    // Terraced stepped face: strata bands read as cut layers, survey pins lit.
+    for (let i = 0; i < 4; i += 1) {
+      add(`terrace_${i}`, box('cut_terrace', 2.2 - i * 0.18, 0.26, 0.5), i % 2 ? mats.rock : mats.rockDark, 0, 0.13 + i * 0.27, -0.28 + i * 0.14);
+      add(`strata_${i}`, box('cut_strata', 2.24 - i * 0.18, 0.07, 0.54), mats.worn, 0, 0.28 + i * 0.27, -0.28 + i * 0.14);
+    }
+    for (const side of [-1, 1]) add(`pin_${side}`, box('cut_pin', 0.09, 0.09, 0.09), mats.glowCyan, side * 1.02, 0.62, 0.3);
+    add('surveypost', box('cut_post', 0.08, 1.15, 0.08), mats.brass, 1.2, 0.57, 0.1);
+    add('surveylamp', box('cut_lamp', 0.13, 0.13, 0.13), mats.glowAmber, 1.2, 1.18, 0.1);
+    sectorLandmarkTickRow(root, 'ri_cut_ticks', mats.glowAmber, r, -1.0, 1.0, 0.2, 1.22, 9, 0.12);
+  } else if (stem === 'rail_run') {
+    // Ore rails: twin bright rails on dark sleepers, ore lumps between, stops.
+    for (const side of [-1, 1]) {
+      add(`rail_${side}`, box('rail_rail', 2.5, 0.07, 0.09), mats.worn, 0, 0.14, side * 0.22);
+      add(`railbed_${side}`, box('rail_bed', 2.5, 0.05, 0.16), mats.dark, 0, 0.07, side * 0.22);
+    }
+    for (let i = 0; i < 9; i += 1) {
+      add(`sleeper_${i}`, box('rail_sleeper', 0.14, 0.05, 0.72), mats.rockDark, -1.1 + i * 0.275, 0.03, 0);
+    }
+    for (let i = 0; i < 5; i += 1) {
+      add(`ore_${i}`, box('rail_ore', 0.16, 0.12, 0.16), mats.rock, -0.8 + i * 0.4, 0.1, (i % 2 ? 0.08 : -0.08), i * 0.4);
+    }
+    for (const end of [-1, 1]) add(`stop_${end}`, box('rail_stop', 0.12, 0.3, 0.6), mats.brass, end * 1.3, 0.15, 0);
+    sectorLandmarkTickRow(root, 'ri_rail_ticks', mats.glowCyan, r, -1.15, 1.15, 0.36, 0.2, 9, 0.12);
+  } else if (stem === 'lamp_row') {
+    // A lamp gantry strung over the cut: posts, beam, five hanging lamps.
+    for (const side of [-1, 1]) {
+      add(`post_${side}`, box('lamp_post', 0.11, 1.05, 0.11), mats.dark, side * 1.05, 0.52, 0);
+      add(`foot_${side}`, box('lamp_foot', 0.3, 0.09, 0.3), mats.hull, side * 1.05, 0.045, 0);
+      add(`collar_${side}`, box('lamp_collar', 0.16, 0.08, 0.16), mats.brass, side * 1.05, 0.92, 0);
+    }
+    add('beam', box('lamp_beam', 2.35, 0.12, 0.12), mats.hull, 0, 1.06, 0);
+    for (let i = 0; i < 5; i += 1) {
+      const x = -0.84 + i * 0.42;
+      scaled(add(`drop_${i}`, cyl('lamp_drop', 0.025, 0.025, 0.16, 6), mats.dark, x, 0.95, 0));
+      add(`head_${i}`, box('lamp_head', 0.17, 0.11, 0.17), mats.brass, x, 0.84, 0);
+      add(`bulb_${i}`, box('lamp_bulb', 0.13, 0.06, 0.13), mats.glowAmber, x, 0.76, 0);
+    }
+    sectorLandmarkTickRow(root, 'ri_lamp_ticks', mats.glowCyan, r, -1.05, 1.05, 0.08, 1.16, 8, 0.12);
+  } else if (stem === 'scaffold_deck') {
+    // Two-deck scaffold with braces and a short stair: the working platform.
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      add(`leg_${sx}_${sz}`, box('scaf_leg', 0.09, 1.05, 0.09), mats.dark, sx * 0.8, 0.52, sz * 0.3);
+    }
+    for (const y of [0.5, 0.98]) {
+      add(`deck_${y}`, box('scaf_deck', 1.85, 0.07, 0.78), mats.worn, 0, y, 0);
+      for (const sz of [-1, 1]) add(`deckrail_${sz}_${y}`, box('scaf_rail', 1.85, 0.05, 0.05), mats.brass, 0, y + 0.16, sz * 0.36);
+    }
+    for (const sx of [-1, 1]) {
+      const brace = add(`brace_${sx}`, box('scaf_brace', 1.15, 0.06, 0.05), mats.brass, sx * 0.4, 0.5, 0.32);
+      brace.rotation.z = sx * 0.9;
+    }
+    for (let i = 0; i < 4; i += 1) {
+      add(`step_${i}`, box('scaf_step', 0.34, 0.05, 0.4), mats.hull, -1.05 + i * 0.08, 0.16 + i * 0.24, 0.1);
+    }
+    const block = scaled(add('block', cyl('scaf_block', 0.09, 0.09, 0.12, 10), mats.brass, 0.55, 0.82, 0.1));
+    block.rotation.x = Math.PI / 2;
+    sectorLandmarkTickRow(root, 'ri_scaf_ticks', mats.glowAmber, r, -0.85, 0.85, 0.42, 1.06, 7, 0.12);
+  } else if (stem === 'crusher_bay') {
+    // Jaw crusher housed in a bay: hopper on top, dark mouth, gear wheel front.
+    add('housing', box('crush_house', 1.5, 0.95, 0.9), mats.hull, 0, 0.48, -0.1);
+    add('mouth', box('crush_mouth', 0.85, 0.55, 0.08), mats.shaft, 0, 0.42, 0.37);
+    for (const side of [-1, 1]) {
+      const jaw = add(`jaw_${side}`, box('crush_jaw', 0.16, 0.6, 0.08), mats.worn, side * 0.42, 0.44, 0.42);
+      jaw.rotation.z = side * -0.22;
+      add(`cheek_${side}`, box('crush_cheek', 0.2, 1.0, 0.95), mats.rockDark, side * 0.85, 0.5, -0.1);
+    }
+    const hopper = scaled(add('hopper', cyl('crush_hopper', 0.42, 0.2, 0.4, 12), mats.worn, 0, 1.14, -0.1));
+    const wheel = scaled(add('gear', sectorLandmarkGeo('ri_crush_gear', () => new THREE.TorusGeometry(0.3, 0.07, 8, 20)), mats.brass, 0.62, 0.78, 0.38));
+    add('gearhub', box('crush_hub', 0.12, 0.12, 0.12), mats.dark, 0.62, 0.78, 0.4);
+    add('feedbed', box('crush_bed', 1.1, 0.09, 0.6), mats.dark, 0, 0.045, 0.35);
+    sectorLandmarkTickRow(root, 'ri_crush_ticks', mats.glowAmber, r, -0.7, 0.7, 0.42, 0.12, 7, 0.12);
+  } else if (stem === 'shaft_collar') {
+    // Ring collar bolted over a dark shaft mouth, tick lamps around the ring.
+    const ring = scaled(add('ring', sectorLandmarkGeo('ri_shaft_ring', () => new THREE.TorusGeometry(0.78, 0.15, 10, 28)), mats.brass, 0, 0.1, 0));
+    ring.rotation.x = Math.PI / 2;
+    const mouth = scaled(add('mouth', cyl('shaft_mouth', 0.8, 0.8, 0.08, 24), mats.shaft, 0, 0.05, 0));
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      add(`tick_${i}`, box('shaft_tick', 0.18, 0.08, 0.18), i % 2 ? mats.glowAmber : mats.glowCyan, Math.cos(a) * 0.78, 0.24, Math.sin(a) * 0.78, -a);
+      add(`anchor_${i}`, box('shaft_anchor', 0.16, 0.12, 0.16), mats.dark, Math.cos(a + 0.39) * 1.02, 0.06, Math.sin(a + 0.39) * 1.02, -a);
+    }
+  } else if (stem === 'conduit_run') {
+    // Pipe bundle on posts: three runs with junction boxes and a valve wheel.
+    for (let i = -1; i <= 1; i += 1) {
+      add(`post_${i}`, box('cond_post', 0.1, 0.55, 0.1), mats.dark, i * 1.0, 0.27, 0);
+      add(`foot_${i}`, box('cond_foot', 0.28, 0.08, 0.28), mats.hull, i * 1.0, 0.04, 0);
+    }
+    const runs = [[0.52, mats.worn], [0.68, mats.hull], [0.84, mats.brass]];
+    runs.forEach(([y, mat], i) => {
+      const pipe = scaled(add(`pipe_${i}`, cyl(`cond_pipe_${i}`, 0.07, 0.07, 2.6, 10), mat, 0, y, (i - 1) * 0.16));
+      pipe.rotation.z = Math.PI / 2;
+    });
+    for (const x of [-0.55, 0.55]) add(`jbox_${x}`, box('cond_jbox', 0.24, 0.34, 0.3), mats.dark, x, 0.68, 0);
+    const valve = scaled(add('valve', sectorLandmarkGeo('ri_cond_valve', () => new THREE.TorusGeometry(0.16, 0.035, 8, 16)), mats.glowCyan, 0.55, 0.86, 0.2));
+    sectorLandmarkTickRow(root, 'ri_cond_ticks', mats.glowCyan, r, -1.15, 1.15, 0.2, 0.95, 9, 0.12);
+  } else if (stem === 'support_rib') {
+    // Shoring rib arch: banded legs and a segmented arc holding the cut open.
+    for (const side of [-1, 1]) {
+      add(`leg_${side}`, box('rib_leg', 0.22, 1.0, 0.5), mats.dark, side * 0.95, 0.5, 0);
+      add(`legband_${side}`, box('rib_band', 0.28, 0.12, 0.56), mats.brass, side * 0.95, 0.3, 0);
+      add(`foot_${side}`, box('rib_foot', 0.45, 0.1, 0.7), mats.rockDark, side * 0.95, 0.05, 0);
+    }
+    const arc = [[-0.62, 1.06, 0.5], [-0.3, 1.22, 0.22], [0, 1.28, 0], [0.3, 1.22, -0.22], [0.62, 1.06, -0.5]];
+    arc.forEach(([x, y, rz], i) => {
+      const seg = add(`arc_${i}`, box('rib_arc', 0.42, 0.16, 0.5), i === 2 ? mats.brass : mats.hull, x, y, 0);
+      seg.rotation.z = rz;
+    });
+    add('kingpost', box('rib_king', 0.14, 0.3, 0.14), mats.brass, 0, 1.05, 0);
+    sectorLandmarkTickRow(root, 'ri_rib_ticks', mats.glowAmber, r, -0.7, 0.7, 0.28, 1.38, 6, 0.12);
+  } else {
+    add('panel', box('ri_panel', 1.6, 0.8, 0.4), mats.rockDark, 0, 0.4, 0);
+    sectorLandmarkTickRow(root, 'ri_panel_ticks', mats.glowAmber, r, -0.7, 0.7, 0.22, 0.86, 6, 0.12);
+  }
+  root.traverse((object) => {
+    if (!object.isMesh) return;
+    if (object.geometry.userData?.lmDims && object.scale.x === 1 && object.scale.y === 1 && object.scale.z === 1) {
+      object.scale.setScalar(r);
+    }
+    object.castShadow = true;
+    object.receiveShadow = true;
+  });
+  return root;
+}
+
 export function buildFallbackPlaceProp(entity, placeFile = '') {
   const data = entity && entity.data || {};
   const placeId = data.placeId || String(placeFile || '').replace(/^places\//, '').replace(/\.glb$/, '');
@@ -6830,6 +7027,16 @@ export function buildFallbackPlaceProp(entity, placeFile = '') {
     group.add(habitation);
     group.userData.habitationKit = placeId;
     group.userData.colliderId = habitation.userData.colliderId;
+  }
+  // fh2-u-rock-interior-kit: the ten procedural rock-interior parts.
+  if (placeId.startsWith('place_rockint_')) {
+    const rockInterior = buildRockInteriorPartProp(
+      placeId,
+      data.scale ? data.scale * 10 : (entity && entity.radius) || 48,
+    );
+    group.add(rockInterior);
+    group.userData.rockInteriorKit = placeId;
+    group.userData.colliderId = rockInterior.userData.colliderId;
   }
   return group;
 }
@@ -6933,6 +7140,9 @@ function placeFileForEntity(entity) {
   // fh2-u-habitation-kit: the twelve place_hab_* parts are procedural-only;
   // buildFallbackPlaceProp owns their geometry, so no GLB ever resolves.
   if (String(data.placeId || '').startsWith('place_hab_')) return null;
+  // fh2-u-rock-interior-kit: the ten place_rockint_* parts are procedural-only
+  // the same way; buildFallbackPlaceProp owns their geometry.
+  if (String(data.placeId || '').startsWith('place_rockint_')) return null;
   if (entity && entity.type === 'asteroid' && !hasExplicitAuthoredGeologyPresentation(entity)) return null;
   const claimSpecializationFile = CLAIM_SPECIALIZATION_PLACE_FILE_BY_ID[String(data.claimSpecId || '')];
   if (claimSpecializationFile) return claimSpecializationFile;
