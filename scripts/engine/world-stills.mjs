@@ -107,7 +107,12 @@ export const STILLS = [
   { id: 'vesta-rock-stream-warning', place: 'sector_vesta_forge', tick: 600, stage: 'rock-stream-warning', look: { pilotAt: { x: -400, z: 16074 } }, covers: 'Vesta rock stream warning: the sweeping sheet leading edge approaching the Forge haul lane before any rock flies (stage primes the saved clock; pilot posed on the band centre line like the apron stills)' },
   { id: 'vesta-rock-stream', place: 'sector_vesta_forge', tick: 600, stage: 'rock-stream', look: { pilotAt: { x: -170, z: 16361 } }, covers: 'Vesta rock stream ~3 s into surge: twelve hazard rocks flowing in staggered along the full-strength sheet across the lane' },
   { id: 'cryo-start', arenaStart: 'cryo_drift', tick: 100, covers: 'Cryo Graveyard start: pilot at the start pocket, ice planet limb sliver at frame edge' },
-  { id: 'tethys-switchyard', replay: 'adv-sector-traffic', tick: 500, stage: 'tethys-switchyard', covers: 'Tethys Switchyard freight: ribbed container with corner posts and amber gear-tick roof strip seated on its lit rail lines' },
+  // pilotAt poses the pilot at the yard centre (the rock-stream seams): the still
+  // host's residency lanes admit the yard's meshes around the pilot, and the stage's
+  // camFit then seats the camera back over the whole loop. Without it the yard
+  // bodies sit beyond residency range and the frame is empty stars.
+  { id: 'tethys-switchyard', place: 'sector_tethys_junction', tick: 600, stage: 'tethys-switchyard', look: { pilotAt: { x: 12908, z: 8942 } }, covers: 'Tethys Switchyard whole yard: main rail loop as a lit rectangle with three ribbed freight containers (amber gear-tick roof strips) spaced along it, the smaller spur loop beside it with its two cars, crew tugs on the centreline, stars around' },
+  { id: 'tethys-switchyard-derailed', place: 'sector_tethys_junction', tick: 600, stage: 'tethys-switchyard-derailed', look: { pilotAt: { x: 12908, z: 8942 } }, covers: 'Tethys Switchyard derail: one freight car tilted off the main loop rail with spilled cargo crates drifting beside it' },
   // Sector wreck landmarks (fh2-u-sector-landmarks): the four named wreck POIs that draw
   // their own procedural hero body instead of the shared dead hulk, camera on the landmark.
   { id: 'landmark-driller-ceres', place: 'sector_ceres_belt', tick: 60, look: { follow: 'scene:SF_SectorLandmark_driller', pilotAt: { x: -13388, z: 6892 } }, covers: 'Abandoned Driller landmark (Ceres): bore rig — aft housing, ringed drill mast, tapered bore cone — instead of the shared dead hulk' },

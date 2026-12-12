@@ -555,46 +555,118 @@ function stationFuelTank(wrecked) {
   };
 }
 
-/** Tethys Switchyard (fh2-u-switchyard-F): frame the real yard bodies the place boot
- *  minted — freight containers on the main rail loop with the crew mule. Focuses the
- *  centroid of the live switchyard cars; spawns nothing. If the yard minted no cars
- *  (off-sector replay), falls back to the player neighbourhood so the still still
- *  proves the sector rendered. */
-function switchyardYard(ctx) {
+/** Tethys Switchyard (fh2-u-switchyard-F, look pass CX-fh2-u-switchyard-look): frame the
+ *  WHOLE yard — both live rail loops as lit rectangles with their freight cars spaced
+ *  along them and the crew tugs on the centreline — so the still reads as a freight
+ *  yard, not one container wall. The previous framing seated tight on main_car_0
+ *  (camPush 0.38 live / 0.16 fallback): one tan box filled the 1280x720 frame.
+ *  Now the stage returns a `camFit` box (both loops' rail endpoints, padded) and the
+ *  host seats the chase camera back along its own offset until the box fits with
+ *  stars around it. The derailed variant adds ONE display car rolled off the main
+ *  loop beside its live namesake with spilled cargo crates drifting near it, framed
+ *  tighter on that corner of the loop. Display bodies carry no switchyardCarId, so
+ *  the live yard system never adopts them. */
+function switchyardYard(ctx, derailed = false) {
   const { state, spawn } = ctx;
   const pl = state.entities.get(state.playerId);
-  if (!pl || !pl.pos || typeof spawn !== 'function') return { events: [], holdFrames: 12 };
-  const cars = [];
+  if (!pl || !pl.pos) return { events: [], holdFrames: 12 };
+  const cars = [], rails = [], tugs = [];
   for (const e of state.entityList || []) {
     if (!e || e.alive === false || !e.pos || !e.data) continue;
     if (e.data.switchyardCarId) cars.push(e);
+    else if (e.data.switchyardRailId) rails.push(e);
+    else if (e.data.switchyardTugId) tugs.push(e);
   }
-  if (cars.length) {
-    const car = cars.find((c) => c.data.switchyardCarId === 'main_car_0') || cars[0];
-    return { events: [], holdFrames: 12, focus: { x: car.pos.x, z: car.pos.z }, focusAbsolute: true,
-      camPush: 0.38, cars: cars.length, live: true };
+  if (cars.length && rails.length) {
+    // The yard box: every rail segment's endpoints (pos ± dir·length/2), so the fit
+    // frames the loop rectangles themselves, not just wherever the cars happen to sit.
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    const grow = (x, z) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
+    for (const r of rails) {
+      const half = Math.max(10, Number(r.data.railLength) || 0) / 2;
+      const dx = Math.cos(Number(r.rot) || 0) * half, dz = Math.sin(Number(r.rot) || 0) * half;
+      grow(r.pos.x - dx, r.pos.z - dz); grow(r.pos.x + dx, r.pos.z + dz);
+    }
+    for (const c of cars) grow(c.pos.x, c.pos.z);
+    // Display rail copies on every live segment: the live rail bodies do not
+    // render in the still host (their meshes never reach the frame at yard
+    // distance), so seat the same authored strips as display bodies keyed on
+    // payloadType only — the yard system tracks rails by switchyardRailId and
+    // never adopts them. Colliding static bodies so no culling lane drops them.
+    let spawnedRails = 0;
+    if (typeof spawn === 'function') {
+      for (const r of rails) {
+        if (spawn({ type: 'payload', pos: { x: r.pos.x, z: r.pos.z }, vel: { x: 0, z: 0 }, rot: Number(r.rot) || 0,
+          radius: 13, mass: 900, hull: 9999, hullMax: 9999, collides: true,
+          physicsBody: { dynamic: false, mass: 900, radius: 13 },
+          data: { payloadType: 'switchyard_rail', railLength: Number(r.data.railLength) || 200,
+            name: 'Switchyard rail (still)' } })) spawnedRails++;
+      }
+    }
+    let spawnedDerailed = 0, spawnedCrates = 0;
+    let focus = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
+    let pad = 35;
+    if (derailed && typeof spawn === 'function') {
+      const hostCar = cars.find((c) => c.data.switchyardCarId === 'main_car_1') || cars[0];
+      const rot = Number(hostCar.rot) || 0;
+      const px = -Math.sin(rot), pz = Math.cos(rot);
+      const dxp = hostCar.pos.x + px * 62, dzp = hostCar.pos.z + pz * 62;
+      const body = { dynamic: false, mass: 900, radius: 13 };
+      if (spawn({ type: 'payload', pos: { x: dxp, z: dzp }, vel: { x: 6, z: 4 }, rot: rot + 0.38,
+        radius: 13, mass: 900, hull: 140, hullMax: 140, collides: true, physicsBody: body,
+        data: { payloadType: 'switchyard_freight', switchyardDerailed: true, commodityId: 'cmdty_food',
+          amount: 6, masslineTetherable: false, name: 'Derailed freight (still)' } })) spawnedDerailed = 1;
+      for (const [along, across, vx, vz] of [[70, 95, 9, -5], [-85, 110, -7, 8], [30, 150, 4, 11]]) {
+        if (spawn({ type: 'payload',
+          pos: { x: hostCar.pos.x + Math.cos(rot) * along + px * across,
+            z: hostCar.pos.z + Math.sin(rot) * along + pz * across },
+          vel: { x: vx, z: vz }, rot: along * 0.01, radius: 7, mass: 120, hull: 60, hullMax: 60,
+          collides: true, physicsBody: { dynamic: true, mass: 120, radius: 7 },
+          data: { payloadType: 'jettisoned_cargo', commodityId: 'cmdty_food', amount: 2,
+            name: 'Spilled cargo (still)' } })) spawnedCrates++;
+      }
+      // Frame the fault corner with a stretch of loop behind it, not the whole yard.
+      focus = { x: hostCar.pos.x + px * 30, z: hostCar.pos.z + pz * 30 };
+      x0 = focus.x - 330; x1 = focus.x + 330; z0 = focus.z - 230; z1 = focus.z + 230;
+      pad = 40;
+    }
+    const camFit = { x0: x0 - pad, z0: z0 - pad, x1: x1 + pad, z1: z1 + pad };
+    return { events: [], holdFrames: derailed ? 18 : 12, focus, focusAbsolute: true, camFit,
+      cars: cars.length, rails: rails.length, spawnedRails, tugs: tugs.length, live: true,
+      spawnedDerailed, spawnedCrates,
+      tugPos: tugs.length ? tugs.map((t) => [Math.round(t.pos.x), Math.round(t.pos.z)]) : [] };
   }
-  // Replay stills (adv-sector-traffic) run in Helios, far from the yard: seat a
-  // display container on its rail strip ahead of the pilot, the fuel-tank
-  // pattern — display-only bodies through the entity feed, keyed on the
-  // authored payloadTypes so the live yard system never adopts them.
+  // Off-sector fallback (a replay still in another sector): seat a display rail strip
+  // ahead of the pilot with three cars spaced along it, framed by the same fit box —
+  // never the single-car dolly-in this replaced.
+  if (typeof spawn !== 'function') return { events: [], holdFrames: 12 };
   const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
-  const cx = pl.pos.x + Math.cos(heading) * 120;
-  const cz = pl.pos.z + Math.sin(heading) * 120;
+  const hx = Math.cos(heading), hz = Math.sin(heading);
+  const cx = pl.pos.x + hx * 160, cz = pl.pos.z + hz * 160;
   const rail = spawn({ type: 'payload', pos: { x: cx, z: cz }, vel: { x: 0, z: 0 }, rot: heading,
     radius: 13, mass: 900, hull: 9999, hullMax: 9999, collides: false,
     physicsBody: { dynamic: false, mass: 900, radius: 13 },
     data: { payloadType: 'switchyard_rail', railLength: 560, name: 'Switchyard rail (still)' } });
-  const carE = spawn({ type: 'payload', pos: { x: cx, z: cz }, vel: { x: 0, z: 0 }, rot: heading,
-    radius: 13, mass: 900, hull: 140, hullMax: 140, collides: true,
-    physicsBody: { dynamic: false, mass: 900, radius: 13 },
-    data: { payloadType: 'switchyard_freight', commodityId: 'cmdty_food', amount: 6, name: 'Switchyard freight (still)' } });
-  return { events: [], holdFrames: 12, focus: { x: cx, z: cz }, focusAbsolute: true, camPush: 0.16,
-    cars: 1, live: false, spawnedRail: rail ? 1 : 0, spawnedCar: carE ? 1 : 0 };
+  let spawnedCar = 0;
+  for (const along of [-170, 0, 170]) {
+    if (spawn({ type: 'payload', pos: { x: cx + hx * along, z: cz + hz * along }, vel: { x: 0, z: 0 }, rot: heading,
+      radius: 13, mass: 900, hull: 140, hullMax: 140, collides: true,
+      physicsBody: { dynamic: false, mass: 900, radius: 13 },
+      data: { payloadType: 'switchyard_freight', commodityId: 'cmdty_food', amount: 6, name: 'Switchyard freight (still)' } })) spawnedCar++;
+  }
+  const px = -hz, pz = hx;
+  const corners = [[-330, -150], [330, -150], [330, 150], [-330, 150]]
+    .map(([a, c]) => ({ x: cx + hx * a + px * c, z: cz + hz * a + pz * c }));
+  const camFit = {
+    x0: Math.min(...corners.map((p) => p.x)), z0: Math.min(...corners.map((p) => p.z)),
+    x1: Math.max(...corners.map((p) => p.x)), z1: Math.max(...corners.map((p) => p.z)) };
+  return { events: [], holdFrames: 12, focus: { x: cx, z: cz }, focusAbsolute: true, camFit,
+    cars: spawnedCar, live: false, spawnedRail: rail ? 1 : 0, spawnedCar };
 }
 
 export const STAGES = Object.freeze({
-  'tethys-switchyard': switchyardYard,
+  'tethys-switchyard': (c) => switchyardYard(c, false),
+  'tethys-switchyard-derailed': (c) => switchyardYard(c, true),
   'station-fuel-tank': stationFuelTank(false),
   'station-fuel-tank-wreck': stationFuelTank(true),
   'kelp-focus': kelpFocus,

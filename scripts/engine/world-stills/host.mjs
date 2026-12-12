@@ -104,6 +104,43 @@ function seatStageCamera() {
   const playerLocal = vfx._toLocalXZ(pl.pos.x, pl.pos.z, {});
   if (!S._stageCamOffset) S._stageCamOffset = { x: r.camera.position.x - playerLocal.x, y: r.camera.position.y - (pl.pos.y || 0), z: r.camera.position.z - playerLocal.z };
   const o = S._stageCamOffset;
+  // camFit (look-dev stages framing a whole place, e.g. tethys-switchyard): seat at play
+  // zoom first so the chase pitch/yaw is the camera's own, then dolly straight back
+  // along that ray until the stage's world box fits the lens (frameSlowTime's corner
+  // law) — the yard reads whole with empty space around it instead of one body's wall.
+  if (S.stageCamFit) {
+    // A fit stage frames a flat place (the switchyard loops): the chase azimuth at
+    // flight pitch collapses it into a foreshortened scatter, so seat the camera on
+    // a fixed steep diagonal in local space — above, off one corner — and let the
+    // corner-fit distance below pull it back until the stage box fills the lens.
+    const dir = new THREE.Vector3(-0.35, 0.95, 0.85).normalize();
+    const playDist = Math.hypot(o.x, o.y, o.z) || 200;
+    r.camera.position.set(focusLocal.x + dir.x * playDist, dir.y * playDist, focusLocal.z + dir.z * playDist);
+    r.camera.lookAt(focusLocal.x, 0, focusLocal.z);
+    r.camera.updateMatrixWorld(true);
+    const fit = S.stageCamFit;
+    const cLocal = vfx._toLocalXZ((fit.x0 + fit.x1) / 2, (fit.z0 + fit.z1) / 2, {});
+    const view = r.camera.quaternion.clone().invert();
+    const halfFov = Math.tan(THREE.MathUtils.degToRad(r.camera.getEffectiveFOV()) / 2) * 0.95;
+    const corner = new THREE.Vector3();
+    let distance = playDist;
+    for (const x of [fit.x0, fit.x1]) {
+      for (const z of [fit.z0, fit.z1]) {
+        const l = vfx._toLocalXZ(x, z, {});
+        corner.set(l.x - cLocal.x, 0, l.z - cLocal.z).applyQuaternion(view);
+        distance = Math.max(distance, corner.z + Math.max(Math.abs(corner.x) / r.camera.aspect, Math.abs(corner.y)) / halfFov);
+      }
+    }
+    // The corner law overshoots at this box scale (the yard landed at a third of
+    // the frame width in practice), so pull the fit in: pad in the stage box plus
+    // the 0.95 FOV factor keep the loop corners inside, the stars give up the rest.
+    distance *= 0.62;
+    r.camera.getWorldDirection(corner);
+    r.camera.position.set(cLocal.x, 0, cLocal.z).addScaledVector(corner, -distance);
+    r.camera.lookAt(focusLocal.x, pl.pos.y || 0, focusLocal.z);
+    r.camera.updateMatrixWorld(true);
+    return;
+  }
   // camPush (look-dev stages, e.g. station-fuel-tank): dolly the seated offset toward the focus
   // so the subject fills the frame at better than play zoom. Absent = play zoom, as before.
   const push = Number.isFinite(S.stageCamPush) && S.stageCamPush > 0 ? S.stageCamPush : 1;
@@ -387,6 +424,7 @@ export const api = {
     S.stageFocus = out.focus || null;
     S.stageFocusAbsolute = out.focusAbsolute === true;
     S.stageCamPush = Number.isFinite(out.camPush) && out.camPush > 0 ? out.camPush : null;
+    S.stageCamFit = out.camFit || null;
     S._stageCamOffset = null;
     // A stage may ask for real sim steps before attach (rock-stream: the machinery must
     // register its sheet and spawn its rocks before settle()'s journal rebuild, or the
