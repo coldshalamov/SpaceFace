@@ -16,9 +16,9 @@
 // screens (pause, settings, save-load, help) are folded in by name below: KIT_MOVE_SCREENS
 // pins those four rows in the manifest, so dropping one fails the manifest audit instead of
 // silently leaving the kit check without the screens it was built for. The swarm screens
-// (game-over, crucible-results) are pinned the same way in KIT_MOVE_SWARM_SCREENS; the pilot
-// hand has no manifest row, so its kit roots are pinned by
-// test/kit-move-swarm-screens.test.mjs instead.
+// (game-over, crucible-results, pilot-cards) are pinned the same way in
+// KIT_MOVE_SWARM_SCREENS, and the scrollWidth spill pass runs over the union of both
+// rosters — a swarm screen spilling sideways is measured, not just presence-asserted.
 //
 // Every finding names the surface, the victim element, and the element covering it, so a row
 // is a work order, not a mood.
@@ -60,7 +60,8 @@ const SETTLE_MS = 500;
 const PIXEL_DIR = path.resolve(ROOT, '.devshots/ui-layout');
 
 const KIT_MOVE_SCREENS = ['pause', 'settings', 'save-load', 'help'];
-const KIT_MOVE_SWARM_SCREENS = ['game-over', 'crucible-results'];
+const KIT_MOVE_SWARM_SCREENS = ['game-over', 'crucible-results', 'pilot-cards'];
+const KIT_OVERFLOW_SCREENS = [...KIT_MOVE_SCREENS, ...KIT_MOVE_SWARM_SCREENS];
 
 try {
   const problems = auditManifest(SURFACES);
@@ -219,6 +220,9 @@ async function auditAtViewport(surfaces, viewport) {
       selectors: surface.root || [],
     });
     const findings = probeFindings(probe);
+    if (probe.found && KIT_OVERFLOW_SCREENS.includes(surface.id)) {
+      findings.push(...await hOverflowFindings(page, surface));
+    }
     // The rendered-pixel pass (`--pixels`): geometry cannot see text that is under nothing but
     // still unreadable because of what is DRAWN behind it. Only run on surfaces we opened.
     if (args.pixels && probe.found) {
@@ -299,6 +303,43 @@ async function auditAtViewport(surfaces, viewport) {
       }
     }
     return findings;
+  };
+
+  // Kit-move spill measurement (fh2-d-layout-kit-move-pause-settings fix round): a real
+  // scrollWidth pass over the four kit screens at each measured size. The kit geometry
+  // rules exempt a spill inside a scrollable ancestor (paint-cropped), so a too-wide row
+  // in a scrolling stack could pass unmeasured; this names every shown element whose own
+  // content is wider than its box. An element that is itself a horizontal scroller is
+  // exempt: its scrollWidth over clientWidth is how scrolling works.
+  const hOverflowFindings = async (page, surface) => {
+    const spills = await page.evaluate((selectors) => {
+      const out = [];
+      const roots = [];
+      for (const sel of selectors || []) {
+        try { for (const el of document.querySelectorAll(sel)) roots.push(el); } catch (_) {}
+      }
+      const label = (el) => {
+        const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 3).join('.') : '';
+        const text = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+        return `${String(el.tagName || '').toLowerCase()}${cls ? '.' + cls : ''}${text ? ` "${text}"` : ''}`;
+      };
+      const seen = new Set();
+      for (const root of roots) {
+        for (const el of [root, ...root.querySelectorAll('*')]) {
+          if (seen.has(el) || !(el.scrollWidth > el.clientWidth + 1) || !(el.clientWidth > 0)) continue;
+          seen.add(el);
+          const view = el.ownerDocument && el.ownerDocument.defaultView;
+          const style = view && typeof view.getComputedStyle === 'function' ? view.getComputedStyle(el) : null;
+          if (style && (style.overflowX === 'auto' || style.overflowX === 'scroll')) continue;
+          const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+          if (!rect || !(rect.width > 0 && rect.height > 0)) continue;
+          out.push({ victim: label(el), detail: `scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}` });
+          if (out.length >= 12) return out;
+        }
+      }
+      return out;
+    }, surface.root || []);
+    return spills.map((spill) => ({ rule: 'h-overflow', victim: spill.victim, detail: spill.detail }));
   };
 
   let server = await startFreshServer();

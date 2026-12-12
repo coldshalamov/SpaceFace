@@ -1225,6 +1225,7 @@ html[data-sf-mobile="1"] #sf-sector-postcard :is(.sf-postcard__way, .sf-postcard
   --k-lay-gap-md: calc(1rem * var(--ui-scale, 1));
   --k-lay-gap-lg: calc(1.5rem * var(--ui-scale, 1));
   --k-lay-pad: calc(1rem * var(--ui-scale, 1));
+  --k-touch: calc(2.75rem * var(--ui-scale, 1)); /* touch-target floor: 44px at ui-scale 1 */
 }
 [data-k-layout] { box-sizing: border-box; min-width: 0; max-width: 100%; min-height: 0; max-height: 100%;
   overflow-wrap: break-word; }

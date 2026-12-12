@@ -10,7 +10,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { createGameState } from '../src/core/gameState.js';
-import { createPilotCardsView, PILOT_CARD_INTENT } from '../src/ui/pilotCards.js';
+import { createPilotCardsView, PILOT_CARD_INTENT, HELD_RANKS_CSS } from '../src/ui/pilotCards.js';
+import { PILOT_CARDS_CSS } from '../src/ui/pilotCardsCss.js';
 import { gameOverScreen } from '../src/ui/screens/gameOver.js';
 import { renderResultsSheet, resultsSheetModel } from '../src/ui/screens/resultsSheet.js';
 import { installDom } from './helpers/mini-dom.mjs';
@@ -103,6 +104,7 @@ test("Run Over's stage, hero row and verb row are kit roots over a real defeat r
   const stage = root.querySelector('.k-stage');
   assert.ok(stage, 'the stage exists');
   assert.equal(stage.getAttribute('data-k-layout'), 'stack', 'the stage is a kit stack');
+  assert.notEqual(stage.getAttribute('data-k-scroll'), null, 'the stage is the one scrolling stack, so hero cards keep natural height on a phone');
   const heroes = root.querySelector('.sf-go-grid');
   assert.ok(heroes, 'the hero row exists');
   assert.equal(heroes.getAttribute('data-k-layout'), 'row', 'the hero blocks sit in a kit row that wraps');
@@ -143,8 +145,23 @@ test('the results sheet is a kit stack with a stack ladder per reading', (t) => 
 
 test('the kit check folds the swarm screens in by name', () => {
   const driver = readFileSync(new URL('../scripts/check-ui-layout.mjs', import.meta.url), 'utf8');
-  assert.match(driver, /KIT_MOVE_SWARM_SCREENS = \['game-over', 'crucible-results'\]/);
-  for (const id of ['game-over', 'crucible-results']) {
+  assert.match(driver, /KIT_MOVE_SWARM_SCREENS = \['game-over', 'crucible-results', 'pilot-cards'\]/);
+  // The spill pass runs over the union of both kit-move rosters, swarm screens included.
+  assert.match(driver, /KIT_OVERFLOW_SCREENS = \[\.\.\.KIT_MOVE_SCREENS, \.\.\.KIT_MOVE_SWARM_SCREENS\]/);
+  assert.match(driver, /KIT_OVERFLOW_SCREENS\.includes\(surface\.id\)/);
+  for (const id of ['game-over', 'crucible-results', 'pilot-cards']) {
     assert.ok(AUTOMATABLE_SURFACES.some((s) => s.id === id), `${id} stays an automatable kit-check row`);
   }
+});
+
+test('the pilot hand sheet carries no hand-set sizes and its lines cannot shrink away', () => {
+  // The named hand-set sizes are gone: the hand measure derives from the kit grid token
+  // and the touch floors from the kit touch-target token.
+  assert.doesNotMatch(PILOT_CARDS_CSS, /1090px|348px|428px|680px|min-height:\s*56px|min-height:\s*44px/);
+  assert.match(PILOT_CARDS_CSS, /max-width:min\(100%, calc\(var\(--k-grid-min\) \* 3/);
+  assert.match(PILOT_CARDS_CSS, /min-height:var\(--k-touch\)/);
+  // Champion preview, held strip and status are flex:none stack children: at phone
+  // height the hand scrolls, those lines keep every word.
+  assert.match(PILOT_CARDS_CSS, /\.pc > \.pc__champion-preview, \.pc > \.sf-held-ranks, \.pc > \.pc__status \{ flex:none; \}/);
+  assert.match(HELD_RANKS_CSS, /\.pc__champion-preview \{ flex:none;/);
 });

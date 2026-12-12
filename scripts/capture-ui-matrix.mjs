@@ -1651,6 +1651,23 @@ export async function applyFixture(page, name) {
       case 'crucible-results':
         sf.bus.emit('ui:pushScreen', { id: 'crucibleResults', source: 'ui-grammar-matrix-fixture' });
         return { ok: true };
+      case 'pilot-cards': {
+        // The level-up hand only exists while the run owner has dealt an offer with a
+        // banked pick (readPilotHand returns null otherwise and the view closes), so
+        // the fixture leaves exactly that state on the run, as the owner does at a
+        // between-round break, then pushes the breath screen.
+        const run = sf.state.run || (sf.state.run = {});
+        run.level = Number.isInteger(run.level) ? run.level : 4;
+        if (!Number.isFinite(run.credits) || run.credits < 150) run.credits = 640;
+        run.pilot = {
+          nodes: ['gunner_steady_hands', 'bruiser_heavy_slugs', 'gunner_plus_shot', 'conjurer_strong_mind', 'conjurer_strong_mind'],
+          points: { gunner: 5, bruiser: 5, rigger: 5, conjurer: 1 },
+          banked: 2,
+          offer: { cards: ['gunner_plus_shot', 'gunner_bounce', 'conjurer_strong_mind'], rerolls: 0 },
+        };
+        sf.bus.emit('ui:pushScreen', { id: 'pilotCards', source: 'ui-grammar-matrix-fixture' });
+        return { ok: true };
+      }
       case 'automation':
         sf.bus.emit('ui:pushScreen', { id: 'automation', source: 'ui-grammar-matrix-fixture' });
         return { ok: true };

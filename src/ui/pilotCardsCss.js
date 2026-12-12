@@ -28,10 +28,12 @@ export const PILOT_CARDS_CSS = `
 
 /* The hand is a kit Grid (fh2-d-layout-kit-move-swarm-screens, data-k-layout in pilotCards.js):
    columns wrap by construction at phone widths instead of the old flex row squishing three
-   cards past their words. The sheet keeps only the hand's measure. */
-.pc__hand { width:100%; max-width:1090px; grid-auto-rows:max-content; }
+   cards past their words. The hand's measure is the kit Grid's own: three columns at the
+   grid minimum plus the two lg gaps between them, so the measure scales with the grid
+   token instead of a hand-set pixel width. */
+.pc__hand { width:100%; max-width:min(100%, calc(var(--k-grid-min) * 3 + var(--k-lay-gap-lg) * 2)); grid-auto-rows:max-content; }
 .pc__card { --pc:#f2b950; --pc-bar:var(--pc);
-  position:relative; box-sizing:border-box; flex:1 1 0; min-width:0; max-width:348px; min-height:0;
+  position:relative; box-sizing:border-box; flex:1 1 0; min-width:0; max-width:var(--k-grid-min, calc(21rem * var(--ui-scale, 1))); min-height:0;
   display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto 1fr auto; row-gap:0; justify-items:stretch; text-align:left;
   padding:0; overflow:hidden; cursor:pointer; color:inherit; font:inherit;
   border:1px solid rgb(242 240 234 / .15); border-radius:6px;
@@ -178,7 +180,7 @@ html body .pc__card:focus-visible {
 .pc__card[data-chosen="1"] :is(.pc__foot, .pc__arrow) { transition:none; }
 
 /* Footer bar: normal-width reading face, tactile hardware keycaps, clear short-purse state. */
-.pc__bar { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:12px 20px; width:100%; max-width:1090px; }
+.pc__bar { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:12px 20px; width:100%; max-width:min(100%, calc(var(--k-grid-min, calc(21rem * var(--ui-scale, 1))) * 3 + var(--k-lay-gap-lg, 1.5rem) * 2)); }
 .pc__key2 { display:inline-flex; align-items:center; gap:10px; min-height:42px; padding:0 16px; box-sizing:border-box; cursor:pointer;
   font-family:var(--dp-face-read, "Instrument Sans"), sans-serif; font-weight:600; font-variation-settings:normal;
   font-size:14px; letter-spacing:0; text-transform:none; color:var(--pc-ink);
@@ -203,7 +205,7 @@ html body .pc__key2:focus-visible { outline:2px solid #f2b950 !important; outlin
 .pc__timer { display:flex; align-items:center; gap:10px; min-width:200px; font-size:14px; color:var(--pc-mute); font-variant-numeric:tabular-nums; }
 .pc__track { position:relative; flex:1 1 auto; height:5px; min-width:96px; border-radius:2px; background:var(--dp-fin-well-bg); box-shadow:var(--dp-fin-well); overflow:hidden; }
 .pc__fill { position:absolute; inset:0 auto 0 0; width:100%; background:var(--dp-fin-lit), var(--pc-lamp); }
-.pc__status { min-height:20px; margin:0; font-size:14px; font-weight:500; color:var(--dp-danger-hot, #ff8670); text-align:center; }
+.pc__status { flex:none; min-height:20px; margin:0; font-size:14px; font-weight:500; color:var(--dp-danger-hot, #ff8670); text-align:center; }
 
 @keyframes pc-head-in { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
 @keyframes pc-deal { from { opacity:0; transform:translateY(-18px) scale(.975); } to { opacity:1; transform:none; } }
@@ -219,14 +221,18 @@ html.sf-reduce-motion .pc__key2:is(:hover, :active), .sf-reduce-motion .pc__key2
 @media (max-width: 760px) and (orientation: portrait) {
   .pc { justify-content:flex-start; overflow:hidden; gap:10px; padding:14px 14px 0; }
   .pc__head, .pc__bar, .pc__status { flex:0 0 auto; }
+  /* Kit-stack children shrink below their content by default (styles/kit.css
+     [data-k-layout] > *): the champion line, held strip and status keep their natural
+     height as direct stack children, and the hand takes what is left and scrolls. */
+  .pc > .pc__champion-preview, .pc > .sf-held-ranks, .pc > .pc__status { flex:none; }
   .pc__head { gap:4px; }
   /* kit Grid at one column here; the hand is the screen's one scroll region */
   .pc__hand { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
     grid-template-columns:minmax(0, 1fr); align-content:start;
-    max-width:428px; overflow-anchor:none;
+    overflow-anchor:none;
     padding:6px 6px 12px; margin:-6px 0 0; box-sizing:border-box; scroll-padding:8px 0 12px; }
-  .pc__card { flex:0 0 auto; max-width:none; min-height:56px; }
-  .pc__foot { min-height:44px; box-sizing:border-box; }
+  .pc__card { flex:0 0 auto; max-width:none; }
+  .pc__foot { min-height:var(--k-touch); box-sizing:border-box; }
   .pc__art { height:68px; }
   .pc__name { font-size:21px; }
   .pc__text { font-size:15px; }
@@ -236,7 +242,7 @@ html.sf-reduce-motion .pc__key2:is(:hover, :active), .sf-reduce-motion .pc__key2
     padding:12px 14px calc(16px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box;
     background:rgb(5 6 9); box-shadow:0 -1px 0 rgb(232 226 212 / .12), 0 -14px 18px rgb(3 4 7 / .78); }
   .pc__purse { order:-1; flex:0 0 100%; text-align:center; font-size:13px; }
-  .pc__key2 { min-height:44px; padding:0 12px; gap:8px; }
+  .pc__key2 { min-height:var(--k-touch); padding:0 12px; gap:8px; }
   .pc__status:empty { display:none; }
 }
 /* A phone held sideways gets the same stacked hand as a portrait phone: one card per thumb,
@@ -251,9 +257,9 @@ html.sf-reduce-motion .pc__key2:is(:hover, :active), .sf-reduce-motion .pc__key2
   .pc__title { font-size:24px; line-height:1.05; }
   .pc__hand { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
     grid-template-columns:minmax(0, 1fr); align-content:start;
-    max-width:680px;
     padding:6px 6px 12px; margin:0 auto; box-sizing:border-box; scroll-padding:8px 0 12px; }
-  .pc__card { flex:0 0 auto; max-width:none; min-width:0; min-height:56px; }
+  .pc > .pc__champion-preview, .pc > .sf-held-ranks, .pc > .pc__status, .pc > .pc__bar { flex:none; }
+  .pc__card { flex:0 0 auto; max-width:none; min-width:0; }
   .pc__status:empty { display:none; }
   .pc__top { min-height:40px; padding:6px 12px 4px; gap:8px; }
   .pc__icon { width:28px; height:28px; }
@@ -267,12 +273,12 @@ html.sf-reduce-motion .pc__key2:is(:hover, :active), .sf-reduce-motion .pc__key2
   .pc__name { font-size:18px; }
   .pc__text { font-size:14px; line-height:1.3; }
   .pc__composes { font-size:12.5px; line-height:1.3; }
-  .pc__foot { min-height:44px; padding:8px 12px; box-sizing:border-box; }
+  .pc__foot { min-height:var(--k-touch); padding:8px 12px; box-sizing:border-box; }
   .pc__take, .pc__arrow { font-size:14px; }
   .pc__bar { flex:0 0 auto; flex-wrap:nowrap; gap:8px; width:calc(100% + 28px); max-width:none; margin:0 -14px;
     padding:6px 14px calc(8px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box; background:rgb(5 6 9); }
   .pc__purse { flex:0 0 auto; order:0; font-size:14px; text-align:left; }
-  .pc__key2 { min-height:44px; padding:0 10px; gap:6px; font-size:14px; }
+  .pc__key2 { min-height:var(--k-touch); padding:0 10px; gap:6px; font-size:14px; }
 }
 :root[data-sf-mobile="1"] .pc__key2 kbd { display:none !important; }
 @media (forced-colors: active) {

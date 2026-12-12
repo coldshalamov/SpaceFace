@@ -459,7 +459,10 @@ export const gameOverScreen = {
     // Kit layout (fh2-d-layout-kit-move-swarm-screens): the stage is a Stack and the hero
     // row a wrapping Row, so at narrow widths the blocks take lines instead of spilling;
     // the orrery sheet's `.sf-go-grid` rules still govern the row's paint above them.
-    const stage = stack([], { gap: 'sm' });
+    // The stage is the one scrolling stack (fh2-d-layout-kit-move-swarm-screens fix):
+    // its children keep natural height (gameOverLayouts `.k-stage > *` flex:none) and
+    // the stage scrolls, so a phone never compresses the hero cards under the verb rail.
+    const stage = stack([], { gap: 'sm', scroll: true });
     stage.classList.add('k-stage');
     const heroes = row([], { gap: 'sm' });
     heroes.classList.add('k-words', 'k-words--row', 'sf-go-grid');

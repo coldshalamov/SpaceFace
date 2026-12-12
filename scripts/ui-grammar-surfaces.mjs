@@ -477,6 +477,21 @@ const RAW_SURFACES = Object.freeze([
     ownerLeaf: 'crucible-screens',
   }),
   surface({
+    id: 'pilot-cards',
+    title: 'The level-up hand',
+    archetype: 'CRUCIBLE',
+    ownerFile: 'src/ui/pilotCards.js',
+    screenId: 'pilotCards',
+    root: ['[data-screen="pilotCards"]'],
+    // Isolated boot: the fixture seeds a dealt offer on the run (the state the run
+    // owner leaves at a between-round break), and that seeded hand must not leak
+    // into the surfaces measured after it in a shared boot.
+    isolatedBoot: true,
+    entry: fixture('pilot-cards', 'reached at the between-round draft when a pick is banked'),
+    owner: 'PQ-182',
+    ownerLeaf: 'crucible-screens',
+  }),
+  surface({
     id: 'crucible-lab',
     title: 'The Crucible lab',
     archetype: 'CRUCIBLE',

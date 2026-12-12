@@ -20,6 +20,16 @@ ${GO} > .k-title .sf-go-sub { color:rgb(${BONE} / .84) !important; }
 ${GO} .sf-go-grid .k-hero__w { color:rgb(${BONE} / .84) !important; font-size:max(12px, calc(11px * var(--sv))) !important; }
 ${GO} > .k-stage > .k-sentence { color:rgb(${BONE} / .86) !important; }
 
+/* The stage is the one scrolling stack on this screen: kit-stack children shrink below
+   their content by default (min-height:0), which on a phone compressed the hero row
+   until its values spilled past the cards under the amber recovery key. Children keep
+   natural height (flex:none), the stage scrolls, and the foot stays its own pinned
+   grid row below the stage — never painted over the cards. */
+${GO} > .k-stage { min-height:0 !important; max-height:none !important; overflow-y:auto !important; scrollbar-width:thin; scrollbar-color:rgb(${BONE} / .35) transparent; }
+${GO} > .k-stage > * { flex:none !important; }
+${GO} .sf-go-grid { flex:none !important; max-height:none !important; height:max-content !important; }
+${GO} .sf-go-grid .k-hero__n { color:rgb(246 241 230) !important; }
+
 /* secondary verbs: outdented tactile keys with hover lift and press depress */
 ${GO} .sf-go-foot > .k-words { column-gap:calc(14px * var(--sv)) !important; align-items:center; }
 ${GO} .sf-go-foot .k-word.sf-go-verb {
@@ -206,12 +216,17 @@ ${GO} .sf-go-grid .sf-entity-link:focus-visible, ${GO} .sf-go-recovery .sf-entit
    small dial over a two-up list of its figures (the rim stations need ~750px) */
 @media (max-width:640px) {
   ${GO} { --sv:1; --r:76px; padding:28px 22px 24px !important; row-gap:22px !important; }
+  /* The stage track sizes to the stage's max-content, never to a percentage of itself:
+     the kit stack's max-height:100% once collapsed the track to one hero row and the
+     foot row painted over the cards below it. */
+  ${GO} { grid-template-rows:auto minmax(max-content, auto) auto auto auto !important; }
   ${GO} > .k-title .k-t-title { font-size:clamp(22px, 6.6vw, 34px) !important; line-height:1 !important; max-width:100%; min-width:0; text-wrap:pretty; overflow-wrap:normal; word-break:normal; hyphens:none; }
   /* ui-polish-424: the phone band dropped the desktop row's hairline cards, so the three recovery
      facts floated as bare text above the coverage line while every other band boxes them. Same card
      chrome as desktop, two-up, with the third card spanning the row. */
   ${GO} .sf-go-grid { display:grid !important; grid-template-columns:repeat(2, minmax(0, 1fr)); align-items:stretch !important; gap:8px !important; }
   ${GO} .sf-go-grid .k-hero { box-sizing:border-box; justify-content:flex-end; gap:6px; padding:10px 12px !important;
+    flex:none !important; min-height:calc(var(--k-touch, 2.75rem) * 1.75);
     border:1px solid rgb(255 255 255 / .12); border-radius:8px; background:var(--dp-fin-sheen), #14161b;
     box-shadow:var(--dp-fin-plate); }
   ${GO} .sf-go-grid:not(:has(> .k-hero[hidden])) > .k-hero:nth-child(3):last-child { grid-column:1 / -1; }

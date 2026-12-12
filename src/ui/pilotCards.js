@@ -297,11 +297,14 @@ export const HELD_RANKS_CSS = `
 /* The champion preview (fh2-feel-swarm-curve-35): one line under the strip at the break,
    naming the next champion and its trick so the pick is planned around it. Same injection
    as the strip it sits under — the break view is the only surface that carries the line. */
-.pc__champion-preview { margin:0; max-width:920px; padding:0 16px; text-align:center;
+.pc__champion-preview { flex:none; margin:0; max-width:920px; padding:0 16px; text-align:center;
   font-family:var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", system-ui, sans-serif);
   font-synthesis:none; font-size:14px; font-weight:700; letter-spacing:.04em; line-height:1.35;
   color:var(--dp-lamp-hot, #ffd98c); }
 .pc__champion-preview[hidden] { display:none !important; }
+/* Direct kit-stack children shrink below content by default; on the break screen these
+   two lines keep their natural height and the hand (the one scroll region) gives way. */
+.pc > .pc__champion-preview, .pc > .sf-held-ranks { flex:none; }
 `;
 
 export function injectHeldRanksCss(doc) {
@@ -459,7 +462,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   title.id = 'pc-title';
   const sub = make(doc, 'p', 'pc__sub');
   head.append(kicker, title, sub);
-  const hand = grid([], { gap: 'lg', minColumn: 16, doc });
+  const hand = grid([], { gap: 'lg', minColumn: 21, doc });
   hand.classList.add('pc__hand');
   hand.setAttribute('role', 'group');
   hand.setAttribute('aria-label', 'Pilot cards');
