@@ -695,7 +695,7 @@ export const api = {
       tkGroupVisible: vfx._telekinesisVfx ? vfx._telekinesisVfx.group.visible : null,
       tkMeshVisible: vfx._telekinesisVfx ? vfx._telekinesisVfx.group.children.map((c) => c.visible) : null,
       tkEntryAge: tkDbg ? +tkDbg.entryAge[0].toFixed(3) : null,
-      vfxLive: vfx._liveCount ?? null, vfxSprites: vfx._liveSpriteCount ?? null,
+      vfxLive: vfx._leanEffects?.liveCount('shard') ?? null, vfxSprites: vfx._liveSpriteCount ?? null,
       streamRocks: st.entityList.filter((e) => e.alive !== false && e.data?.rockStreamKey).length,
       fieldsActive: (st.fields?.active || []).map((f) => `${f.id}:${f.kind}:${f.strength}`),
       fieldGeom: vfx._fieldGeom ? vfx._fieldGeom.inspect().stats : null,

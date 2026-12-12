@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
+import { POOL_CAPS } from '../src/core/poolCaps.js';
 import { vfx } from '../src/render/vfx.js';
 
 function makeOwner() {
@@ -39,8 +40,7 @@ test('vfx init builds no legacy CPU trail pool next to the GPU trails', () => {
     });
     assert.deepEqual(legacyMeshes, [], 'the scene must not carry the legacy instanced streak mesh');
     assert.ok(system._leanEffects, 'the GPU-aged lean pool is the one trail system');
-    assert.equal(system._leanEffects.families.streak.activeCapacity, 96,
-      'the lean streak family keeps the 96-streak cap the CPU pool had');
+    assert.equal(system._leanEffects.families.streak.activeCapacity, POOL_CAPS.particles.families.streak);
   } finally {
     system.destroy();
   }
@@ -76,7 +76,7 @@ test('live streak producers spawn once into the lean family and age out on the G
     assert.equal(pool.liveCount('streak'), before + 3, 'and the plan streak is the same single system');
 
     // No CPU integration step is needed (or available) for records to age out.
-    assert.doesNotThrow(() => system._integrateTrailStreaks(1 / 60));
+    assert.equal(system._integrateTrailStreaks, undefined);
     pool.advance(2);
     assert.equal(pool.liveCount('streak'), 0, 'streaks retire by age on the GPU clock');
   } finally {

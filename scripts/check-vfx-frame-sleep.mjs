@@ -186,7 +186,7 @@ function populate(harness, count) {
 
 function liveWork(system) {
   return {
-    particles: system._liveCount || 0,
+    particles: system.inspect().liveParticles || 0,
     sprites: system._liveSpriteCount || 0,
     streaks: system._liveTrailStreakCount || 0,
   };

@@ -164,7 +164,7 @@ try {
           drawCount: batch.mesh?.count || 0,
           textureId: batch.material?.userData?.textureId || null,
         })) || [],
-        legacyLiveParticles: vfx?._liveCount || 0,
+        legacyLiveParticles: vfx?._leanEffects?.liveCount('shard') || 0,
         legacyLiveTrailStreaks: vfx?._liveTrailStreakCount || 0,
         plumeFrameAllocations: plume?.pool?.frameAllocations ?? null,
         rcsFrameAllocations: rcs?.pool?.frameAllocations ?? null,

@@ -331,13 +331,15 @@ await check('SPEC3-16 §7: Cruise exposes snare/interdiction event surface', () 
 // ------------------------------------------------------------------------------
 await check('§5.5: VFX update clamps dt and uses pooled allocation', () => {
   assert(vfxSrc.includes('if (dt > 0.1) dt = 0.1'), 'vfx clamps frame dt');
-  assert(vfxSrc.includes('this._freeParticleCount') && vfxSrc.includes('this._freeSpriteCount'), 'vfx uses free stacks');
-  assert(vfxSrc.includes('SPRITE_CAP') && vfxSrc.includes('PARTICLE_CAP'), 'vfx has caps');
+  assert(vfxSrc.includes('this._freeSpriteCount') && vfxSrc.includes('SPRITE_CAP'), 'bounded sprite pool');
+  const pool = fs.readFileSync(new URL('../src/render/vfx/gpuParticlePool.js', import.meta.url), 'utf8');
+  assert(pool.includes('POOL_CAPS.particles.families'), 'GPU records use the shared family budget');
 });
 
 await check('§5.5: No unbounded loops or per-frame allocations in vfx hot paths', () => {
   // Basic AST-free sanity: no array growth via push without cap check in update/_integrate functions.
-  const integrate = methodBody(vfxSrc, '_integrateParticles');
+  const pool = fs.readFileSync(new URL('../src/render/vfx/gpuParticlePool.js', import.meta.url), 'utf8');
+  const integrate = methodBody(pool, 'advance');
   assert(!integrate.includes('.push('), 'particle integration does not allocate');
   const spriteInt = methodBody(vfxSrc, '_integrateSprites');
   assert(!spriteInt.includes('.push('), 'sprite integration does not allocate');

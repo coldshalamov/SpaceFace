@@ -54,21 +54,10 @@ function makeHarness() {
   return { system, bus, state, target };
 }
 
-function liveParticles(system) {
-  const out = [];
-  const cap = system._cap || 0;
-  for (let i = 0; i < cap; i++) {
-    if (system._alive && system._alive[i]) out.push({
-      x: system._px[i], z: system._pz[i],
-      vx: system._vx[i], vz: system._vz[i],
-      trailAxis: system._particleTrailAxis[i],
-    });
-  }
-  return out;
-}
-
-function liveTrailStreaks(system) {
-  return (system._ts || []).filter((s) => s && s.alive);
+function liveParticles(system, id = 'shard') {
+  const pool = system._leanEffects;
+  pool.advance(0);
+  return Array.from({ length: pool.families[id].highWater }, (_, i) => pool.evaluate(id, i)).filter(Boolean);
 }
 
 test('combat:weakPointHit is subscribed by the renderer', () => {
@@ -98,7 +87,7 @@ test('weak-point receipt spawns a directional breach fan, torn-metal streaks, an
   assert.ok(outward.length >= 8,
     'breach sparks must fan outward from the target surface normal');
 
-  const streaks = liveTrailStreaks(system);
+  const streaks = liveParticles(system, 'streak');
   assert.ok(streaks.length >= 3, 'breach must lay down directional torn-metal streaks');
   assert.ok(streaks.some((streak) => Math.abs(streak.x - 48) < 1.5
     && Math.abs(streak.z) < 1.5
@@ -120,7 +109,7 @@ test('weak-point receipt with no renderer scene is a no-op', () => {
     bus.emit('combat:weakPointHit', { targetId: TARGET_ID, pos: { x: 48, z: 0 } });
   });
   assert.equal(cues.length, 0, 'scene-absent weak-point events must not emit presentation cues');
-  assert.equal(system._liveCount, 0, 'scene-absent weak-point events must not spawn particles');
+  assert.equal(system.inspect().liveParticles, 0, 'scene-absent weak-point events must not spawn particles');
   assert.equal(system._liveTrailStreakCount, 0, 'scene-absent weak-point events must not spawn streaks');
   assert.equal(system._liveSpriteCount, 0, 'scene-absent weak-point events must not spawn sprites');
 });

@@ -145,14 +145,14 @@ export async function installPq023DensePerformanceScenario(page) {
       explosions: 0,
     });
     const readPools = () => ({
-      particles: Number(vfx._liveCount) || 0,
+      particles: vfx._leanEffects?.liveCount('shard') || 0,
       sprites: Number(vfx._liveSpriteCount) || 0,
       trailStreaks: Number(vfx._liveTrailStreakCount) || 0,
       combatBeams: Number(vfx._combatBeams?.activeCount) || 0,
       explosions: Number(vfx._explosions?.activeCount) || 0,
     });
     const readCapacities = () => ({
-      particles: Number(vfx._cap) || 0,
+      particles: vfx._leanEffects?.families.shard.capacity || 0,
       sprites: Number(vfx._spriteBatches?.capacity) || 0,
       trailStreaks: Number(vfx._ts?.length) || 0,
       combatBeams: Number(vfx._combatBeams?.maxBeams) || 0,
@@ -161,12 +161,9 @@ export async function installPq023DensePerformanceScenario(page) {
     const resetPools = () => {
       vfx._combatBeams?.clear();
       vfx._explosions?.clear();
-      vfx._clearTrailStreaks();
+      vfx._leanEffects?.clear();
       while (vfx._liveSpriteCount > 0) vfx._retireSprite(vfx._activeSprites[0]);
-      while (vfx._liveCount > 0) vfx._retireParticle(vfx._activeParticles[0]);
-      vfx._integrateParticles(0);
       vfx._integrateSprites(0);
-      vfx._commitTrailStreakInstances();
       vfx._decayEventLights?.(999);
     };
     const newTrace = (mode) => ({

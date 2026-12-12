@@ -461,6 +461,6 @@ test('particle-only projectile trails do not receive exceptional amplification',
   heroHarness.system.update(1 / 60);
   assert.equal(baseHarness.system._liveTrailStreakCount, 0);
   assert.equal(heroHarness.system._liveTrailStreakCount, 0);
-  assert.equal(heroHarness.system._liveCount, baseHarness.system._liveCount);
+  assert.equal(heroHarness.system.inspect().liveParticles, baseHarness.system.inspect().liveParticles);
   assert.deepEqual(heroHarness.system.inspect().projectileTrails, baseHarness.system.inspect().projectileTrails);
 });

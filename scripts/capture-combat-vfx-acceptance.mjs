@@ -412,7 +412,7 @@ try {
     const buckets = vfx?._spriteBatches;
     const beams = vfx?._combatBeams;
     const surfaces = [
-      vfx?._shardMesh,
+      vfx?._leanEffects?.families.shard.mesh,
       vfx?._trailStreakPool?.mesh,
       buckets?.glow?.mesh,
       buckets?.ring?.mesh,
@@ -453,19 +453,19 @@ try {
       },
       explosionCapacity: vfx?._explosions?.capacity || 0,
       explosionActiveAfterCapture: vfx?._explosions?.activeCount || 0,
-      liveParticles: vfx?._liveCount || 0,
+      liveParticles: vfx?._leanEffects?.liveCount('shard') || 0,
       liveSprites: vfx?._liveSpriteCount || 0,
       trailStreaks: vfx?._liveTrailStreakCount || 0,
       combatBeams: vfx?._combatBeams?.activeCount || 0,
       poolCapacities: {
-        particles: vfx?._cap || 0,
+        particles: vfx?._leanEffects?.families.shard.capacity || 0,
         sprites: buckets?.capacity || 0,
         trailStreaks: vfx?._ts?.length || 0,
         combatBeams: beams?.maxBeams || 0,
         explosions: vfx?._explosions?.capacity || 0,
       },
       persistentDrawBudget: {
-        particleShards: vfx?._shardMesh ? 1 : 0,
+        particleShards: vfx?._leanEffects?.families.shard.mesh ? 1 : 0,
         trailBatch: vfx?._trailStreakPool?.mesh ? 1 : 0,
         spriteBuckets: buckets ? 4 : 0,
         combatBeamLayers: beams?.core && beams?.halo ? 2 : 0,
@@ -1009,7 +1009,6 @@ async function prepareCaptureTarget(targetPage) {
       try { vfx._combatContactVfx?.clear?.(); } catch (_) {}
       try { vfx._bombDetonationVfx?.clear?.(); } catch (_) {}
       try { vfx._gas?.clear?.(); } catch (_) {}
-      try { vfx._leanEffects?.clear(); } catch (_) {}
       // Every other presentation owner hanging off the VFX root or the weapon presenter (status
       // matter, action primitives, scorches, bolts, ribbons, distortion) exposes clear().
       for (const owner of [vfx, vfx._weaponPresenter]) {
@@ -1026,12 +1025,9 @@ async function prepareCaptureTarget(targetPage) {
       }
       try { vfx._resetPendingDetonations?.(); } catch (_) {}
       try { vfx._resetCollisionPresentation?.(); } catch (_) {}
-      vfx._clearTrailStreaks();
+      vfx._leanEffects?.clear();
       while (vfx._liveSpriteCount > 0) vfx._retireSprite(vfx._activeSprites[0]);
-      while (vfx._liveCount > 0) vfx._retireParticle(vfx._activeParticles[0]);
-      vfx._integrateParticles(0);
       vfx._integrateSprites(0);
-      vfx._commitTrailStreakInstances();
     };
     // Ambient emitters that would write unrelated world wakes (other ships' thrusters, ambient
     // projectiles, station/job chatter) into the evidence pools. Every combat owner still runs.
@@ -1418,9 +1414,9 @@ async function advanceCombatMotion(targetPage, durationMs, { family, stage }) {
       vfx._t += dt;
       vfx._explosions?.update(dt, vfx._explosionEmitter);
       vfx._combatBeams?.update(vfx._t, vfx._combatBeamLocalizer, null);
-      vfx._integrateParticles(dt);
+      vfx._leanEffects?.advance(dt);
       vfx._integrateSprites(dt);
-      vfx._integrateTrailStreaks(dt);
+      vfx._commitLeanEffects(false);
       vfx._decayEventLights(dt);
 
       if (elapsed >= duration) {
@@ -2105,7 +2101,7 @@ async function capture(file, scenario, options = {}) {
     const projectile = window.__sfCombatProjectileVisual;
     const spatial = window.__sfCombatSpatialContract;
     return {
-      particles: vfx?._liveCount || 0,
+      particles: vfx?._leanEffects?.liveCount('shard') || 0,
       sprites: vfx?._liveSpriteCount || 0,
       spriteKinds: liveSprites.map((row) => row.kind)
         .filter(Number.isFinite).sort((a, b) => a - b),

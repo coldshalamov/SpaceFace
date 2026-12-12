@@ -70,10 +70,10 @@ for (let f = 0; f < 8; f++) {
   system.update(1 / 60);
 }
 
-assert.equal(system._particleMat.type, 'ShaderMaterial');
-assert(system._particleMat.fragmentShader.includes('trailSampleProcedural'));
-assert(system._particleMat.uniforms.uTrailTime);
-assert(!system._particleMat.uniforms.uTrailMap);
+assert.equal(system._leanEffects.families.shard.material.type, 'ShaderMaterial');
+assert(system._leanEffects.families.shard.material.fragmentShader.includes('trailSampleProcedural'));
+assert(system._leanEffects.families.shard.material.uniforms.uTrailTime);
+assert(!system._leanEffects.families.shard.material.uniforms.uTrailMap);
 
 // Dual-family production (stronger than player-only streak ownership).
 const fleet = system._energy && system._energy.fleet;
@@ -130,7 +130,7 @@ console.log('VFX trail bind harness OK', JSON.stringify({
   productionFamilies: fleet.families.filter((f) => f.plume.group.visible).length,
   fleetShips: fleet.activeShipCount,
   engineProfileId: system._energy.engineProfileId,
-  particleShader: system._particleMat.type,
+  particleShader: system._leanEffects.families.shard.material.type,
   streakShader: streak.material.type,
   ribbonProcedural: ribbonChecked,
   playerRibbonPoints,

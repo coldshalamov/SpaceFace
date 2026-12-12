@@ -289,10 +289,10 @@ test('pull validation fails closed without mutating shared pools', () => {
     const target = harness.targets[0];
     const status = harness.state.combat.entities[String(target.id)].statuses[MOMENTUM_SINK_STATUS_ID];
     mutate({ ...harness, target, status });
-    const particlesBefore = harness.system._liveCount;
+    const particlesBefore = harness.system.inspect().liveParticles;
     const streaksBefore = harness.system._liveTrailStreakCount;
     assert.equal(harness.system._updateMomentumSinkPresentation(), 0, label);
-    assert.equal(harness.system._liveCount, particlesBefore, `${label}: particle pool`);
+    assert.equal(harness.system.inspect().liveParticles, particlesBefore, `${label}: particle pool`);
     assert.equal(harness.system._liveTrailStreakCount, streaksBefore, `${label}: streak pool`);
     assert.equal(sinkSlotFor(harness.system, target), null,
       `${label}: no attached matter slot for a rejected pull`);
@@ -304,7 +304,7 @@ test('reduced settings retain a static attached direction cue and bound full emi
   assert.equal(full.system._updateMomentumSinkPresentation(), 1);
   assert.equal(sinkSlots(full.system).length, 1);
   assert.equal(full.system._liveTrailStreakCount, 0);
-  assert.equal(full.system._liveCount, 0,
+  assert.equal(full.system.inspect().liveParticles, 0,
     'attached sink ribs emit no free particles in the shared pool');
 
   const reduced = makeHarness({ motionReduce: true });

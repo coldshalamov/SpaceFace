@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { mining } from '../src/systems/mining.js';
 import { vfx } from '../src/render/vfx.js';
-import { createShardStreakCloud, resizeShardStreakCloud } from '../src/render/particleShards.js';
+
 import { createGpuParticlePool, GPU_PARTICLE_RECORD_STRIDE } from '../src/render/vfx/gpuParticlePool.js';
 
 function fixture() {
@@ -92,16 +92,17 @@ test('collection resolves through one native transfer from the pickup to the col
 });
 
 test('shared contact slivers have tapered folded depth and preserve the pooled buffer contract on resize', () => {
-  const cloud = createShardStreakCloud(new THREE.Scene(), 4);
+  const pool = createGpuParticlePool(new THREE.Scene(), { shardCapacity: 4 });
+  const cloud = pool.families.shard;
   for (const capacity of [4, 8]) {
-    if (capacity !== 4) resizeShardStreakCloud(cloud, capacity);
+    if (capacity !== 4) pool.resize('shard', capacity);
     const geometry = cloud.geometry;
     geometry.computeBoundingBox();
     assert.ok(geometry.boundingBox.max.z > geometry.boundingBox.min.z, 'fold has real transverse depth');
-    assert.equal(cloud.position.count, capacity);
-    assert.equal(cloud.trailAxis.count, capacity);
+    assert.equal(geometry.attributes.aGp0.data.count, capacity);
+    assert.equal(geometry.attributes.aGp3.data, cloud.buffer);
     assert.ok(geometry.getAttribute('position').array.every(Number.isFinite));
   }
   assert.equal(cloud.material.forceSinglePass, true);
-  cloud.geometry.dispose(); cloud.material.dispose();
+  pool.dispose();
 });

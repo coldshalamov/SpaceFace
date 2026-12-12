@@ -175,7 +175,7 @@ assert.equal(energySys._energy.rcsSystem.pool.activeImpulseCount, 0,
 for (const boundary of ['sector:exit', 'sector:enter', 'game:new', 'game:newGame', 'save:restoring', 'save:loaded']) {
   const coordinated = boundary === 'sector:enter' || boundary === 'save:loaded';
   const system = makeVfxSystem(coordinated);
-  assert.equal(!!system._particleDynamicBufferOwner, coordinated,
+  assert.equal(!!system._leanEffects.families.shard.owner, coordinated,
     `${boundary}: cover both production buffer coordination and standalone consumers`);
   system.state.simTime = 40;
   const fields = [{ id: 'durable-field', radius: 20 }];

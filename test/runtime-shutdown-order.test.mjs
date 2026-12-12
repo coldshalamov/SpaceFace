@@ -258,8 +258,7 @@ test('VFX destroy retires owned roots once and is safe after renderer state disa
   assert.ok(coordinator.getDiagnostics().registeredOwners > 0,
     'the fixture must register dynamic VFX upload owners');
 
-  const particleGeometry = system._pGeo;
-  const particleMaterial = system._particleMat;
+  const { geometry: particleGeometry, material: particleMaterial } = system._leanEffects.families.shard;
   const trailGeometry = system._leanEffects.families.streak.mesh.geometry;
   const trailMaterial = system._leanEffects.families.streak.mesh.material;
   const spriteBucket = system._spriteBatches.glow;
@@ -280,6 +279,8 @@ test('VFX destroy retires owned roots once and is safe after renderer state disa
   };
   for (const resource of [
     particleGeometry, particleMaterial, trailGeometry, trailMaterial,
+    system._tetherCable.strandMat, ...system._tetherCable.strands.map(strand => strand.mesh.geometry),
+    system._leanEffects.fragments.atlas.albedo, system._leanEffects.fragments.atlas.surface,
     spriteGeometry, spriteMaterial, densityTexture,
     swingTraceGeometry, swingTraceMaterial, cradleGeometry, cradleMaterial,
   ]) watch(resource);
@@ -294,19 +295,14 @@ test('VFX destroy retires owned roots once and is safe after renderer state disa
     'VFX must release its dynamic upload owners');
   assert.equal(system._scene, null);
   assert.equal(system.state, null);
-  assert.equal(system._shardMesh, null);
+  assert.equal(system._leanEffects, null);
   assert.equal(system._spriteBatches, null);
   assert.equal(system._ribbonTrails, null);
   for (const [resource, count] of disposed) {
     assert.equal(count(), 1, 'each VFX-owned GPU resource must be disposed exactly once');
   }
   for (const field of [
-    '_pPos', '_pCol', '_pSize', '_pAlpha', '_pTrailAxis', '_pTrailStretch',
-    '_px', '_py', '_pz', '_vx', '_vy', '_vz', '_age', '_life', '_drag',
-    '_size0', '_size1', '_cr0', '_cg0', '_cb0', '_cr1', '_cg1', '_cb1',
-    '_particleTrailAxis', '_particleTrailStretch',
-    '_particleAdmissionPriority', '_particleAdmissionSerial', '_alive',
-    '_ts', '_spr', '_activeTrailStreaks', '_freeTrailStreaks',
+    '_spr',
     '_activeSprites', '_freeSprites',
     '_masslineSwingTrace', '_dockingCradle',
   ]) {

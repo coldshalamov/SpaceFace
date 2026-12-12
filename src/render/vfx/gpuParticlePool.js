@@ -54,7 +54,7 @@
 //   v <- (v + a h) d,  p <- p + v h,  d = 1 - min(1, drag h)
 // in closed form via the geometric series (dampedAxis below; the shader is the same expression).
 import * as THREE from 'three';
-import { createShardStreakCloud } from '../particleShards.js';
+import { createShardGeometry, SHARD_FRAG } from '../particleShards.js';
 import { createInstancedTrailStreakMaterial, createTrailStreakGeometry } from '../engineTrailSurfaces.js';
 import { createFlipbookGeometry, createFlipbookMaterial } from '../combat/flipbookSprites.js';
 import { POOL_CAPS, registerPool, unregisterPool } from '../../core/poolCaps.js';
@@ -66,10 +66,6 @@ import {
   markDynamicBufferItems,
   registerDynamicBufferOwner,
 } from '../dynamicBufferRanges.js';
-
-export function effectsLeanEnabled() {
-  return true;
-}
 
 /** The legacy integrators' reference step; the closed form is exact at whole multiples of it. */
 export const GPU_PARTICLE_REFERENCE_STEP = 1 / 60;
@@ -561,18 +557,9 @@ function baseGeometryFrom(source, round = false) {
   return geometry;
 }
 
-function legacyShardSource() {
-  const holder = new THREE.Group();
-  const cloud = createShardStreakCloud(holder, 1);
-  const geometry = baseGeometryFrom(cloud.geometry);
-  const material = cloud.material;
-  cloud.geometry.dispose();
-  return { geometry, legacy: material };
-}
-
 function familySpec(id, smokeSheet) {
   if (id === 'shard') {
-    const { geometry, legacy } = legacyShardSource();
+    const geometry = createShardGeometry();
     const material = new THREE.ShaderMaterial({
       name: 'SF_GpuPool_shard',
       uniforms: {
@@ -580,7 +567,7 @@ function familySpec(id, smokeSheet) {
         uTrailTime: { value: 0 },
       },
       vertexShader: SHARD_VERTEX,
-      fragmentShader: legacy.fragmentShader,
+      fragmentShader: SHARD_FRAG,
       transparent: true,
       depthWrite: false,
       depthTest: true,
@@ -589,7 +576,6 @@ function familySpec(id, smokeSheet) {
       side: THREE.DoubleSide,
       forceSinglePass: true,
     });
-    legacy.dispose();
     return { geometry, material, renderOrder: 10 };
   }
   if (id === 'streak') {
@@ -713,7 +699,7 @@ function createFamily(scene, id, capacity, smokeSheet, solid = null) {
     owner,
     death: new Float64Array(cap), // absolute death time (pool clock); 0 = never used
     priority: new Float64Array(cap),
-    head: 0, fadeHead: 0, priorityHead: 0, // monotone cursors per clock step, including overflow
+    head: 0, fadeHead: 0, priorityHead: 0, cueHead: 0, // monotone cursors per clock step, including overflow
     highWater: 0, // drawn instance count: one past the highest live (or just-written) slot
     anyHidden: false, // some record carries the draw-budget hidden flag
     committedCount: -1,
@@ -917,7 +903,7 @@ export class GpuParticlePool {
       this.spawnSerial = 0;
       this.serialCut = 0;
       // Records retire only here, so first fit rescans from the bottom once per move.
-      for (const family of this.familyList()) family.head = family.fadeHead = family.priorityHead = 0;
+      for (const family of this.familyList()) family.head = family.fadeHead = family.priorityHead = family.cueHead = 0;
       this._drainSpawns();
     } else {
       // A held step still counts as the step that draws everything spawned before it.
@@ -985,7 +971,7 @@ export class GpuParticlePool {
   }
 
   _queueSpawn(method, family, args, life) {
-    if (!family || this._drainingSpawns) return;
+    if (!family || this._drainingSpawns || family.owner?.invalid || family.owner?.disposed) return;
     if (this._pendingSpawns.length >= POOL_CAPS.particles.cap) {
       this._pendingSpawns.shift();
       this.stats.dropped++;
@@ -1025,7 +1011,7 @@ export class GpuParticlePool {
   }
 
   _claim(family, priority) {
-    if (!family) return -1;
+    if (!family || family.owner?.invalid || family.owner?.disposed) return -1;
     if (family.owner) assertDynamicBufferOwnerWritable(family.owner);
     const p = Number.isFinite(priority) ? priority : DEFAULT_PRIORITY;
     let slot = allocate(family, this.clock);
@@ -1033,11 +1019,14 @@ export class GpuParticlePool {
       // Maximum-priority danger lines can immediately reclaim
       // even a fading decoration. A break never cuts a warning's authored life.
       // Each pass visits each slot at most once across the whole burst.
-      const urgent = p >= 1;
-      const cursor = urgent ? 'priorityHead' : 'fadeHead';
+      // The thrown-body marker lasts less than a queue fade. Seat its direction
+      // immediately over ambient streaks, without shortening a stronger tell.
+      const cue = family.id === 'streak' && p >= 0.9 && p < 1;
+      const urgent = p >= 1 || cue;
+      const cursor = cue ? 'cueHead' : urgent ? 'priorityHead' : 'fadeHead';
       while (family[cursor] < family.activeCapacity) {
         const i = family[cursor]++;
-        if (family.priority[i] >= 1) continue;
+        if (family.priority[i] >= 1 || (family.id === 'streak' && family.priority[i] > p)) continue;
         if (urgent) { slot = i; break; }
         if (family.data[i * STRIDE + 28] > -9999) continue;
         this._fade(family, i);
@@ -1347,7 +1336,7 @@ export class GpuParticlePool {
     for (const family of this.familyList()) {
       if (ids && !ids.includes(family.id)) continue;
       family.death.fill(0);
-      family.head = family.fadeHead = family.priorityHead = 0;
+      family.head = family.fadeHead = family.priorityHead = family.cueHead = 0;
       family.anyHidden = false;
       family.highWater = 0;
       family.dirtyMin = Infinity;
@@ -1394,7 +1383,7 @@ export class GpuParticlePool {
       priority[k] = family.priority[slot];
     }
     // A fresh geometry carries the new records; the old one is disposed so its GL buffers (the
-    // old record buffer included) are freed now, as legacy resizeShardStreakCloud does.
+    // old record buffer included) are freed now.
     const oldGeometry = family.geometry;
     const geometry = baseGeometryFrom(oldGeometry, family.id === 'puff' || family.id === 'ember');
     for (let k = 0; k < ATTRIBUTE_NAMES.length; k++) {
@@ -1421,7 +1410,7 @@ export class GpuParticlePool {
     family.priority = priority;
     family.activeCapacity = cap;
     family.capacity = cap;
-    family.head = family.fadeHead = family.priorityHead = 0;
+    family.head = family.fadeHead = family.priorityHead = family.cueHead = 0;
     family.evict = 0;
     family.highWater = keep;
     family.fullDirty = keep > 0;
@@ -1450,6 +1439,11 @@ export class GpuParticlePool {
   }
 
   _commitFamily(family, rel) {
+    if (family.owner?.invalid || family.owner?.disposed) {
+      family.mesh.count = 0;
+      family.material.visible = false;
+      return;
+    }
     const u = family.material.uniforms;
     u.uGpTime.value = rel;
     u.uGpSerialCut.value = this.serialCut;
@@ -1470,7 +1464,7 @@ export class GpuParticlePool {
       return;
     }
     family.committedCount = active;
-    if (family.owner && !family.owner.invalid && !family.owner.disposed) {
+    if (family.owner) {
       if (count > 0) markDynamicBufferItems(family.owner, 0, start, count);
       commitDynamicBufferOwner(family.owner, active);
     } else {
@@ -1572,13 +1566,13 @@ export function evaluateGpuRecord(id, data, slot, time, shiftX = 0, shiftZ = 0, 
   const drag = data[o + 11];
   const hot = id === 'spark' || id === 'ember';
   dampedAxis(data[o], data[o + 4], data[o + 8], drag, age, _axis); out.x = _axis.p + shiftX;
-  if (hot) out.vx = _axis.v;
+  out.vx = _axis.v;
   if (hot) evaluateHotVertical(id, data, o, drag, age, floorY, _axis);
   else dampedAxis(data[o + 1], data[o + 5], data[o + 9], drag, age, _axis);
   out.y = _axis.p;
   if (hot) out.vy = _axis.v;
   dampedAxis(data[o + 2], data[o + 6], data[o + 10], drag, age, _axis); out.z = _axis.p + shiftZ;
-  if (hot) out.vz = _axis.v;
+  out.vz = _axis.v;
   out.t = t;
   out.age = age;
   if (id === 'shard') {
@@ -1589,6 +1583,8 @@ export function evaluateGpuRecord(id, data, slot, time, shiftX = 0, shiftZ = 0, 
     out.b = data[o + 18] + (data[o + 22] - data[o + 18]) * t;
   } else if (id === 'streak') {
     out.size = data[o + 12];
+    out.ax = Math.cos(data[o + 14]); out.az = Math.sin(data[o + 14]);
+    out.r = data[o + 16]; out.g = data[o + 17]; out.b = data[o + 18];
     out.opacity = Math.max(0, trailStreakOpacity(data[o + 19], t));
   } else if (hot) {
     out.size = data[o + 12] + (data[o + 13] - data[o + 12]) * t;

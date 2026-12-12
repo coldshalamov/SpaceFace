@@ -165,7 +165,7 @@ function makeHarness(overrides = {}) {
   assertClose(port.x, portExpected.x, 'port energy plume should share its socket x');
   assertClose(port.y, portExpected.y, 'port energy plume should share its socket y');
   assertClose(port.z, portExpected.z, 'port energy plume should share its socket z');
-  assert.equal(system._liveCount, 0, 'production Kestrel plume must not add bead particles');
+  assert.equal(system.inspect().liveParticles, 0, 'production Kestrel plume must not add bead particles');
   const maxSpoolFrames = 60;
   let spoolFrames = 1;
   let plasmaInspect = plasmaStream.inspect();
@@ -347,15 +347,15 @@ function makeHarness(overrides = {}) {
   }
   system._markEntityCacheDirty();
   for (let f = 0; f < 6; f++) system.update(1 / 60);
-  assert.equal(system._particleMat.type, 'ShaderMaterial', 'trail particles must use ShaderMaterial');
+  assert.equal(system._leanEffects.families.shard.material.type, 'ShaderMaterial', 'trail particles must use ShaderMaterial');
   // e0b3b820c (2026-09-20) replaced the retired point-sprite cloud with the shard-sliver
   // ShaderMaterial: the flow is analytic in the fragment (sin along uTrailTime, no texture
   // sampler), so the old `trailSampleProcedural` token contract was re-pinned to it.
-  assert(system._particleMat.fragmentShader.includes('uTrailTime')
-    && system._particleMat.fragmentShader.includes('sin(along')
-    && !system._particleMat.fragmentShader.includes('texture2D'),
+  assert(system._leanEffects.families.shard.material.fragmentShader.includes('uTrailTime')
+    && system._leanEffects.families.shard.material.fragmentShader.includes('sin(along')
+    && !system._leanEffects.families.shard.material.fragmentShader.includes('texture2D'),
     'particle fragment must procedurally animate trail flow (landed shard-sliver shader)');
-  assert(system._particleMat.uniforms.uTrailTime, 'particle shader must animate warp via uTrailTime');
+  assert(system._leanEffects.families.shard.material.uniforms.uTrailTime, 'particle shader must animate warp via uTrailTime');
   assert(system._leanEffects && system._leanEffects.families.streak.activeCapacity > 0, 'lean trail streak family must be initialized');
   const fleet = system._energy && system._energy.fleet;
   assert(fleet, 'family production fleet required');
@@ -397,9 +397,9 @@ function makeHarness(overrides = {}) {
     break;
   }
   console.log('SG-08 trail texture binding OK', JSON.stringify({
-    particleShader: system._particleMat.type,
-    particleProcedural: system._particleMat.fragmentShader.includes('trailSampleProcedural'),
-    particleTrailTime: !!system._particleMat.uniforms.uTrailTime,
+    particleShader: system._leanEffects.families.shard.material.type,
+    particleProcedural: system._leanEffects.families.shard.material.fragmentShader.includes('trailSampleProcedural'),
+    particleTrailTime: !!system._leanEffects.families.shard.material.uniforms.uTrailTime,
     streakPoolCap: system._leanEffects.families.streak.activeCapacity,
     productionPlume: true,
     productionFamilies: [playerStream.group.visible, vector.group.visible],

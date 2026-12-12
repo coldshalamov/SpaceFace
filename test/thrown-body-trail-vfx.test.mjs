@@ -153,7 +153,9 @@ function makeVfxHarness({
 
 function firstStreak(system) {
   assert.ok(system._liveTrailStreakCount > 0, 'expected a live structural streak');
-  return system._ts[system._activeTrailStreaks[0]];
+  const { priority, data } = system._leanEffects.families.streak;
+  const hit = system._leanEffects.evaluate('streak', 0);
+  return { ...hit, admissionPriority: priority[0], op0: data[19] };
 }
 
 function spawnResident(system, priority) {
@@ -170,8 +172,8 @@ test('VFX emits a cyan-white pooled streak behind the hull with truthful axis an
   const streak = firstStreak(system);
   assert.equal(system._liveTrailStreakCount, 1,
     'engineTrails=false and low quality do not delete the causal direction marker');
-  assert.ok(Math.abs(streak.x - (target.pos.x - plan.centerOffset)) < 1e-9);
-  assert.ok(Math.abs(streak.z - target.pos.z) < 1e-9);
+  assert.ok(Math.abs(streak.x - (target.pos.x - plan.centerOffset)) < 1e-5);
+  assert.ok(Math.abs(streak.z - target.pos.z) < 1e-5);
   assert.equal(streak.ax, 1);
   assert.equal(streak.az, 0);
   assert.equal(streak.vx, 42);
@@ -196,13 +198,13 @@ test('reduced settings retain one shorter slower marker through low-quality trai
   assert.equal(reduced.system._liveTrailStreakCount, 1);
   assert.ok(reducedPlan.length < fullPlan.length);
   assert.ok(reducedStreak.op0 < fullStreak.op0);
-  assert.ok(Math.abs(reducedStreak.vx - 21.6) < 1e-12);
+  assert.ok(Math.abs(reducedStreak.vx - 21.6) < 1e-5);
   assert.equal(reducedPlan.cadenceHz, 4);
 
   const flashOnly = makeVfxHarness({ flashReduce: true });
   for (let frame = 0; frame < 75; frame++) {
     flashOnly.system._updateTumbleBodyLanguageVfx(1 / 60);
-    flashOnly.system._integrateTrailStreaks(1 / 60);
+    flashOnly.system._leanEffects.advance(1 / 60);
     assert.ok(flashOnly.system._liveTrailStreakCount > 0,
       `reduced marker remains visible without a blackout at frame ${frame}`);
   }
@@ -240,17 +242,18 @@ test('thrown translation emits immediately and honors its own 8-12 Hz cadence wi
 
 test('hero thrown marker survives ambient saturation and loses to stronger residents', () => {
   const admitted = makeVfxHarness();
-  for (let i = 0; i < admitted.system._ts.length; i++) spawnResident(admitted.system, 0.1);
+  const ambient = admitted.system._leanEffects.families.streak;
+  for (let i = 0; i < ambient.capacity; i++) spawnResident(admitted.system, 0.1);
   admitted.system._updateTumbleBodyLanguageVfx(0.3);
-  assert.equal(admitted.system._liveTrailStreakCount, 96);
-  assert.ok(admitted.system._ts.some((slot) => slot.alive && slot.admissionPriority === 0.98));
+  assert.equal(admitted.system._liveTrailStreakCount, ambient.capacity);
+  assert.ok(ambient.priority.includes(0.98));
 
   const rejected = makeVfxHarness({ targetRelevant: false });
-  for (let i = 0; i < rejected.system._ts.length; i++) spawnResident(rejected.system, 0.99);
+  const strong = rejected.system._leanEffects.families.streak;
+  for (let i = 0; i < strong.capacity; i++) spawnResident(rejected.system, 0.99);
   rejected.system._updateTumbleBodyLanguageVfx(0.3);
-  assert.equal(rejected.system._liveTrailStreakCount, 96);
-  assert.equal(rejected.system._ts.some((slot) => slot.alive && slot.admissionPriority === 0.92), false,
-    'priority admission rejects the marker when every resident is stronger');
+  assert.equal(rejected.system._liveTrailStreakCount, strong.capacity);
+  assert.equal(strong.priority.includes(0.92), false, 'stronger cues stay resident');
 });
 
 test('thrown cadence and streak pools clear at boundaries and entity removal', () => {
@@ -301,6 +304,6 @@ test('thrown cadence and streak pools clear at boundaries and entity removal', (
   assert.equal(system._tumbleVfxCd.has(target), false, 'death clears translational cadence');
 
   spawnResident(system, 0.2);
-  system._integrateTrailStreaks(11);
+  system._leanEffects.advance(11);
   assert.equal(system._liveTrailStreakCount, 0, 'resident streaks expire naturally');
 });

@@ -40,20 +40,10 @@ function liveSprites(system) {
   return (system._spr || []).filter((sprite) => sprite && sprite.alive);
 }
 
-function liveStreaks(system) {
-  const out = [];
-  const count = system._liveTrailStreakCount || 0;
-  for (let i = 0; i < count; i++) out.push(system._ts[system._activeTrailStreaks[i]]);
-  return out;
-}
-
-function liveParticles(system) {
-  const out = [];
-  const cap = system._cap || 0;
-  for (let i = 0; i < cap; i++) {
-    if (system._alive && system._alive[i]) out.push({ vx: system._vx[i], vz: system._vz[i] });
-  }
-  return out;
+function liveParticles(system, id = 'spark') {
+  const pool = system._leanEffects;
+  pool.advance(0);
+  return Array.from({ length: pool.families[id].highWater }, (_, i) => pool.evaluate(id, i)).filter(Boolean);
 }
 
 function makeVfxHarness({ motionReduce = false, flashReduce = false } = {}) {
@@ -170,7 +160,7 @@ test('concussion projectile hit reaches its signed shock-sheet family', () => {
   assert.ok(collapsing.length >= 1, 'concussion keeps a collapsing core flash');
   assert.ok(sheets.length >= 2, 'concussion shock fronts are elongated sheets, not discs');
   assert.equal(sprites.some((sprite) => sprite.kind === ringKind), false);
-  const streaks = liveStreaks(system);
+  const streaks = liveParticles(system, 'streak');
   assert.ok(streaks.length >= 2, 'concussion debris ribbons must spawn');
   assert.ok(streaks.every((streak) => Number.isFinite(streak.ax) && Number.isFinite(streak.az)));
   const particles = liveParticles(system);
@@ -184,7 +174,7 @@ test('rail projectile hit reaches its axial family with the weapon presenter liv
   const { system, bus } = makeVfxHarness();
   assert.ok(system._weaponPresenter, 'the shipping presenter must be mounted');
   bus.emit('projectile:hit', hitPayload('wpn_railgun_m'));
-  const streaks = liveStreaks(system);
+  const streaks = liveParticles(system, 'streak');
   const axial = streaks.filter((streak) => Math.abs(streak.ax) > 0.85 && Math.abs(streak.az) < 0.35);
   assert.ok(axial.length >= 2, 'rail must keep its penetration cut while the presenter is active');
   assert.equal(liveSprites(system).some((sprite) => sprite.kind === ringKind), false);
@@ -286,7 +276,7 @@ test('reduced-motion keeps causal axes for concussion, rail, and impulse charge'
   const concussion = makeVfxHarness({ motionReduce: true, flashReduce: true });
   concussion.bus.emit('projectile:hit', hitPayload('wpn_concussion_cannon_m'));
   const concSprites = liveSprites(concussion.system);
-  const concStreaks = liveStreaks(concussion.system);
+  const concStreaks = liveParticles(concussion.system, 'streak');
   assert.ok(concSprites.some((sprite) => sprite.kind === flashKind && sprite.aspect >= 2.5));
   assert.ok(concStreaks.some((streak) => Number.isFinite(streak.ax) && Number.isFinite(streak.az)));
   assert.ok(concSprites.length + concStreaks.length < 20, 'reduced concussion uses fewer primitives');
@@ -295,11 +285,11 @@ test('reduced-motion keeps causal axes for concussion, rail, and impulse charge'
   const rail = makeVfxHarness({ motionReduce: true, flashReduce: true });
   assert.ok(rail.system._weaponPresenter);
   rail.bus.emit('projectile:hit', hitPayload('wpn_railgun_m'));
-  const railStreaks = liveStreaks(rail.system);
+  const railStreaks = liveParticles(rail.system, 'streak');
   assert.ok(railStreaks.some((streak) => Math.abs(streak.ax) > 0.85));
   const fullRail = makeVfxHarness();
   fullRail.bus.emit('projectile:hit', hitPayload('wpn_railgun_m'));
-  assert.ok(railStreaks.length <= liveStreaks(fullRail.system).length);
+  assert.ok(railStreaks.length <= liveParticles(fullRail.system, 'streak').length);
   rail.system.destroy();
   fullRail.system.destroy();
 

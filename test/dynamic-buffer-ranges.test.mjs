@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {
   assertDynamicBufferOwnerWritable,
   commitDynamicBufferOwner,
-  createDynamicBufferCoordinator,
+  createDynamicBufferCoordinator, disposeDynamicBufferCoordinator,
   createDynamicComponentSpan,
   markDynamicBufferItems,
   markDynamicComponentRange,
@@ -37,7 +37,7 @@ import {
 import { ContinuousPlumeSystem } from '../src/render/thruster/systems/continuousPlume.js';
 import { RcsImpulseSystem } from '../src/render/thruster/systems/rcsImpulse.js';
 import { vfx } from '../src/render/vfx.js';
-import { createShardStreakCloud } from '../src/render/particleShards.js';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import * as partsLibrary from '../src/render/partsLibrary.js';
 
 function acknowledgeInitial(attribute) {
@@ -112,67 +112,6 @@ function makeInterleavedOwnerFixture(capacity = 4) {
     owner,
     camera: new THREE.PerspectiveCamera(),
   };
-}
-
-function makeParticleVfxFixture(capacity = 3000) {
-  const scene = new THREE.Scene();
-  const coordinator = createDynamicBufferCoordinator(scene);
-  const camera = new THREE.PerspectiveCamera();
-  const cloud = createShardStreakCloud(scene, capacity);
-  const material = cloud.material;
-  const mesh = cloud.mesh;
-
-  const fixture = Object.create(vfx);
-  fixture.state = { settings: { video: { particleQuality: 'medium' } } };
-  fixture._scene = scene;
-  fixture._shardMesh = mesh;
-  fixture._cloud = cloud;
-  fixture._pGeo = cloud.geometry;
-  fixture._cap = capacity;
-  fixture._pPos = cloud.position.array;
-  fixture._pCol = cloud.color.array;
-  fixture._pSize = cloud.size.array;
-  fixture._pAlpha = cloud.alpha.array;
-  fixture._pTrailAxis = cloud.trailAxis.array;
-  fixture._pTrailStretch = cloud.trailStretch.array;
-  fixture._particleTrailAxis = new Float32Array(capacity);
-  fixture._particleTrailStretch = new Float32Array(capacity);
-  fixture._pPackedParticleSlots = new Int32Array(capacity);
-  fixture._pPackedParticleSlots.fill(-1);
-  for (const field of [
-    '_px', '_py', '_pz', '_vx', '_vy', '_vz', '_age', '_life', '_drag',
-    '_size0', '_size1', '_cr0', '_cg0', '_cb0', '_cr1', '_cg1', '_cb1',
-  ]) fixture[field] = new Float32Array(capacity);
-  fixture._alive = new Uint8Array(capacity);
-  fixture._activeParticles = new Int32Array(capacity);
-  fixture._activeParticlePos = new Int32Array(capacity);
-  fixture._activeParticlePos.fill(-1);
-  fixture._freeParticles = new Int32Array(capacity);
-  for (let index = 0; index < capacity - 2; index++) fixture._freeParticles[index] = capacity - 1 - index;
-  fixture._freeParticleCount = capacity - 2;
-  fixture._liveCount = 2;
-  fixture._pDrawMax = 2;
-  fixture._head = 2;
-  for (let index = 0; index < 2; index++) {
-    fixture._alive[index] = 1;
-    fixture._activeParticles[index] = index;
-    fixture._activeParticlePos[index] = index;
-    fixture._life[index] = 2;
-    fixture._size0[index] = 1;
-    fixture._size1[index] = 0.25;
-    fixture._cr0[index] = 1;
-    fixture._cg0[index] = 0.5;
-    fixture._cb0[index] = 0.2;
-    fixture._cr1[index] = 0.2;
-    fixture._cg1[index] = 0.5;
-    fixture._cb1[index] = 1;
-    fixture._pTrailAxis[index] = index * 0.25;
-    fixture._pTrailStretch[index] = 2 + index;
-    fixture._particleTrailAxis[index] = index * 0.25;
-    fixture._particleTrailStretch[index] = 2 + index;
-  }
-  fixture._bindParticleDynamicBuffers();
-  return { fixture, scene, coordinator, camera, material, mesh };
 }
 
 test('component spans retain one bounded union in component indexes', () => {
@@ -1090,163 +1029,55 @@ test('signed RCS layers publish only the live impulse prefix', () => {
   rcs.dispose();
 });
 
-test('ordinary-flight shard particles publish only their live prefix and survive quality migration', () => {
-  const { fixture, scene, coordinator, camera, material, mesh } = makeParticleVfxFixture();
-  const attributes = () => [
-    fixture._pGeo.attributes.aShardPos,
-    fixture._pGeo.attributes.aColor,
-    fixture._pGeo.attributes.aSize,
-    fixture._pGeo.attributes.aAlpha,
-    fixture._pGeo.attributes.aTrailAxis,
-    fixture._pGeo.attributes.aTrailStretch,
-  ];
-
-  fixture._integrateParticles(1 / 60);
-  let epoch = coordinator.arm();
-  scene.onBeforeRender({}, scene, camera, null);
-  for (const attribute of attributes()) {
-    assert.deepEqual(attribute.updateRanges, [{ start: 0, count: attribute.array.length }]);
-    acknowledgeInitial(attribute);
+test('the shard deck publishes only newly written slots and retains launch data through quality changes', () => {
+  const scene = new THREE.Scene();
+  const coordinator = createDynamicBufferCoordinator(scene);
+  const camera = new THREE.PerspectiveCamera();
+  const pool = createGpuParticlePool(scene);
+  const shard = pool.families.shard;
+  const { owner, buffer, mesh } = shard;
+  const fixture = Object.assign(Object.create(vfx), {
+    _scene: scene, _leanEffects: pool, _admissionSerial: 0, _spawnLocalXZ: {},
+    _toLocalXZ: (x, z, out) => Object.assign(out, { x, z }),
+    state: { settings: { video: { particleQuality: 'medium' } } },
+  });
+  const color = new THREE.Color(0xffaa77);
+  const spawn = life => fixture._spawnParticle(1, 2, 3, 4, life, 1, 0.2, color, color, 0.3, 0.2, 0);
+  function publish() {
+    pool.advance(1 / 60);
+    pool.commit();
+    const epoch = coordinator.arm();
+    scene.onBeforeRender({}, scene, camera, null);
+    return epoch;
   }
-  coordinator.disarm(epoch);
-
-  const requestedBefore = fixture._particleDynamicBufferOwner.diagnostics.requestedUploadBytes;
-  fixture._integrateParticles(1 / 60);
-  assert.equal(attributes().reduce((sum, attribute) => sum + attribute.updateRanges.length, 0), 0,
-    'particle integration must stay private until the renderer publication point');
-
-  epoch = coordinator.arm();
-  scene.onBeforeRender({}, scene, camera, null);
-  const expectedCounts = [6, 6, 2, 2, 0, 0];
-  for (const [index, attribute] of attributes().entries()) {
-    if (expectedCounts[index] > 0) {
-      assert.deepEqual(attribute.updateRanges, [{ start: 0, count: expectedCounts[index] }]);
-      acknowledgeUpdate(attribute);
-    } else {
-      assert.deepEqual(attribute.updateRanges, [],
-        'unchanged trail-shape channels remain resident between particle spawns');
-    }
+  try {
+    assert.equal(spawn(0.04), 0);
+    assert.equal(spawn(2), 1);
+    let epoch = publish();
+    acknowledgeInitial(buffer);
+    coordinator.disarm(epoch);
+    const bytes = owner.diagnostics.requestedUploadBytes;
+    fixture.state.settings.video.particleQuality = 'low';
+    fixture._syncParticleQuality();
+    epoch = publish();
+    assert.equal(shard.buffer, buffer);
+    assert.equal(mesh.count, 2);
+    assert.equal(owner.diagnostics.requestedUploadBytes, bytes);
+    assert.equal(buffer.updateRanges.length, 0);
+    coordinator.disarm(epoch);
+    epoch = publish();
+    coordinator.disarm(epoch);
+    assert.equal(pool.liveCount('shard'), 1);
+    assert.equal(spawn(2), 0, 'the retired slot is recycled in place');
+    epoch = publish();
+    assert.deepEqual(buffer.updateRanges, [{ start: 0, count: buffer.stride }]);
+    acknowledgeUpdate(buffer);
+    coordinator.disarm(epoch);
+    assert.equal(owner.diagnostics.requestedUploadBytes - bytes, buffer.stride * 4);
+  } finally {
+    pool.dispose();
+    disposeDynamicBufferCoordinator(coordinator);
   }
-  coordinator.disarm(epoch);
-
-  const requestedAfter = fixture._particleDynamicBufferOwner.diagnostics.requestedUploadBytes;
-  const expectedBytes = expectedCounts.reduce((sum, count) => sum + count, 0)
-    * Float32Array.BYTES_PER_ELEMENT;
-  const fullBytes = attributes().reduce((sum, attribute) => sum + attribute.array.byteLength, 0);
-  assert.equal(requestedAfter - requestedBefore, expectedBytes);
-  assert.equal(expectedBytes, 64);
-  assert.equal(expectedBytes / fullBytes, 64 / 120000,
-    'two ordinary-flight particles request 99.95% fewer bytes than the medium pool capacity');
-
-  const oldAttributes = attributes();
-  fixture.state.settings.video.particleQuality = 'low';
-  assert.equal(fixture._syncParticleQuality(), true);
-  assert.equal(fixture._particleDynamicBufferOwner.diagnostics.capacity, 1500);
-  assert.equal(mesh.geometry, fixture._pGeo);
-  assert.equal(mesh.count, 2);
-  for (const attribute of oldAttributes) {
-    assert.equal(Object.hasOwn(attribute, 'onUploadCallback'), false,
-      'quality migration releases callbacks from disposed attributes');
-  }
-
-  epoch = coordinator.arm();
-  scene.onBeforeRender({}, scene, camera, null);
-  for (const attribute of attributes()) {
-    assert.deepEqual(attribute.updateRanges, [{ start: 0, count: attribute.array.length }],
-      'replacement buffers receive one complete residency upload');
-    acknowledgeInitial(attribute);
-  }
-  coordinator.disarm(epoch);
-  material.dispose();
-  fixture._pGeo.dispose();
-});
-
-test('shard particles pack fragmented CPU slots into the live GPU prefix', () => {
-  const capacity = 3000;
-  const { fixture, scene, coordinator, camera, material } = makeParticleVfxFixture(capacity);
-  const attributes = [
-    fixture._pGeo.attributes.aShardPos,
-    fixture._pGeo.attributes.aColor,
-    fixture._pGeo.attributes.aSize,
-    fixture._pGeo.attributes.aAlpha,
-    fixture._pGeo.attributes.aTrailAxis,
-    fixture._pGeo.attributes.aTrailStretch,
-  ];
-
-  fixture._integrateParticles(1 / 60);
-  let epoch = coordinator.arm();
-  scene.onBeforeRender({}, scene, camera, null);
-  for (const attribute of attributes) acknowledgeInitial(attribute);
-  coordinator.disarm(epoch);
-
-  const highSlot = capacity - 1;
-  fixture._alive[1] = 0;
-  fixture._activeParticlePos[1] = -1;
-  fixture._alive[highSlot] = 1;
-  fixture._activeParticles[1] = highSlot;
-  fixture._activeParticlePos[highSlot] = 1;
-  fixture._life[highSlot] = 4;
-  fixture._px[highSlot] = 91;
-  fixture._py[highSlot] = 7;
-  fixture._pz[highSlot] = -43;
-  fixture._size0[highSlot] = 5;
-  fixture._size1[highSlot] = 3;
-  fixture._cr0[highSlot] = 0.1;
-  fixture._cg0[highSlot] = 0.2;
-  fixture._cb0[highSlot] = 0.3;
-  fixture._cr1[highSlot] = 0.5;
-  fixture._cg1[highSlot] = 0.6;
-  fixture._cb1[highSlot] = 0.7;
-  fixture._particleTrailAxis[highSlot] = 0.75;
-  fixture._particleTrailStretch[highSlot] = 4.5;
-  fixture._pPackedParticleSlots[1] = -1;
-
-  const requestedBefore = fixture._particleDynamicBufferOwner.diagnostics.requestedUploadBytes;
-  fixture._integrateParticles(1 / 60);
-  assert.equal(fixture._shardMesh.count, 2,
-    'fragmented CPU storage must not leave invisible holes in the live instance count');
-  assert.deepEqual(Array.from(fixture._pPos.slice(3, 6)), [91, 7, -43]);
-  assert.equal(fixture._pTrailAxis[1], 0.75);
-  assert.equal(fixture._pTrailStretch[1], 4.5);
-
-  epoch = coordinator.arm();
-  scene.onBeforeRender({}, scene, camera, null);
-  const expectedRanges = [
-    { start: 0, count: 6 },
-    { start: 0, count: 6 },
-    { start: 0, count: 2 },
-    { start: 0, count: 2 },
-    { start: 1, count: 1 },
-    { start: 1, count: 1 },
-  ];
-  for (let index = 0; index < attributes.length; index++) {
-    assert.deepEqual(attributes[index].updateRanges, [expectedRanges[index]]);
-    acknowledgeUpdate(attributes[index]);
-  }
-  coordinator.disarm(epoch);
-
-  const requestedBytes = fixture._particleDynamicBufferOwner.diagnostics.requestedUploadBytes
-    - requestedBefore;
-  assert.equal(requestedBytes, 72,
-    'two live particles request 72 bytes regardless of how far apart their CPU slots are');
-  assert.equal(requestedBytes / 96000, 0.00075,
-    'packing avoids 99.925% of the four moving-attribute bytes forced by the medium-pool span');
-
-  fixture._activeParticles[0] = highSlot;
-  fixture._activeParticlePos[highSlot] = 0;
-  fixture._activeParticles[1] = 0;
-  fixture._activeParticlePos[0] = 1;
-  fixture._pPackedParticleSlots[0] = -1;
-  fixture._pPackedParticleSlots[1] = -1;
-  fixture._age[0] = fixture._life[0];
-  fixture._integrateParticles(1 / 60);
-  assert.equal(fixture._liveCount, 1);
-  assert.equal(fixture._shardMesh.count, 1);
-  assert.ok(fixture._pAlpha[0] > 0,
-    'retiring a later CPU slot must not erase the already-packed live GPU record at that index');
-  assert.deepEqual(Array.from(fixture._pPos.slice(0, 3)), [91, 7, -43]);
-  material.dispose();
-  fixture._pGeo.dispose();
 });
 
 test('nearby asteroid seam markers publish only their live matrix and color prefix', () => {

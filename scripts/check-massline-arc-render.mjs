@@ -228,7 +228,7 @@ function assertRealOrdinaryCutOrderAndResidentPoolTruth() {
   gameplay.update(DT, h.state); // adopt and mirror the real attachment before the cut tick
   frames(h, 1);                 // cache its exact rendered endpoints/identity
   const baselineSprites = h.system._liveSpriteCount;
-  const baselineParticles = h.system._liveCount;
+  const baselineParticles = h.system.inspect().liveParticles;
   const baselineLights = h.system._activeLightCount;
   const baselineStreaks = h.system._liveTrailStreakCount;
   const baselineSnapAge = h.system._tetherCable.snapAge;
@@ -239,7 +239,7 @@ function assertRealOrdinaryCutOrderAndResidentPoolTruth() {
       name,
       reason: payload && payload.reason,
       sprites: h.system._liveSpriteCount,
-      particles: h.system._liveCount,
+      particles: h.system.inspect().liveParticles,
       lights: h.system._activeLightCount,
       streaks: h.system._liveTrailStreakCount,
       snapAge: h.system._tetherCable.snapAge,

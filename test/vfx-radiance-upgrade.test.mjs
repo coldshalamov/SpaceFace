@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { createShardStreakCloud } from '../src/render/particleShards.js';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import { ForceParticleFlow } from '../src/render/vfx/forceParticleFlow.js';
 
 const event = { kind: 'well', x: 0, z: 0, radius: 36, seed: 17, count: 1, life: 1 };
 
 test('additive sparks apply coverage once, not to both radiance and alpha', () => {
   const scene = new THREE.Scene();
-  const cloud = createShardStreakCloud(scene, 8);
+  const pool = createGpuParticlePool(scene, { shardCapacity: 8 });
+  const cloud = pool.families.shard;
   try {
     assert.equal(cloud.material.blending, THREE.AdditiveBlending);
     assert.match(cloud.material.fragmentShader, /vec4\(hot \* radiance, intensity\)/);
@@ -16,7 +17,7 @@ test('additive sparks apply coverage once, not to both radiance and alpha', () =
     assert.equal(cloud.capacity, 8);
     assert.equal(cloud.material.forceSinglePass, true);
   } finally {
-    cloud.geometry.dispose(); cloud.material.dispose();
+    pool.dispose();
   }
 });
 

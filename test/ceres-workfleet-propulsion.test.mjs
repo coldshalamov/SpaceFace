@@ -185,7 +185,7 @@ test('live VFX wakes for the wreck-typed cutter, continuously brakes, and return
   assert.equal(owner._energy.fleet.hasEntity(t.entity.id),false);
   for(let i=0;i<20;i++)assert.equal(owner._updateEnergy(1/60),true);
   assert.equal(batch.activeCount,2);assert.equal(batch.slots.filter(s=>s.signals.throttle>0).length,2);
-  assert.equal(owner._liveTrailStreakCount,0);assert.equal(owner._liveCount,0);
+  assert.equal(owner._liveTrailStreakCount,0);assert.equal(owner.inspect().liveParticles,0);
   clearCeresWorkfleetActuation(t.entity);t.entity.vel={x:100,z:100};
   owner._updateEnergy(1/60);assert.equal(owner._updateEnergy(1/60),false);
   assert.equal(group.visible,false);assert.ok(batch.slots.every(s=>s.driveState.plumeDrive===0));

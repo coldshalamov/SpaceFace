@@ -225,7 +225,7 @@ async function capture(page, file, scenario) {
     const vfx = window.SF.registry.get('vfx');
     const f = window.SF.state.fields || {};
     return {
-      liveParticles: vfx?._liveCount || 0,
+      liveParticles: vfx?._leanEffects?.liveCount('shard') || 0,
       fieldFlowSub: vfx?._vfxSubsystemLast?.fieldFlow || 0,
       fields: (f.active || []).map((a) => ({ kind: a.kind, engaged: a.engaged })),
       telemetry: f.telemetry || null,

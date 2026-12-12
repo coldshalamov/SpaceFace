@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
+import { createDynamicBufferCoordinator, disposeDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
@@ -297,14 +300,21 @@ test('a throwing snap burst still leaves the ribbon in fade-out', () => {
 });
 
 test('invalid particle buffers fail closed instead of throwing every frame', () => {
-  // The shard cloud draws mesh.count instances (owner commit), not a vertex drawRange, so the
-  // fail-closed contract is: no throw, and the drawn instance count is zeroed on the spot.
-  const fixture = Object.create(vfx);
-  fixture._particleDynamicBufferOwner = { invalid: true };
-  fixture._shardMesh = { count: 7 };
-  fixture._liveCount = 8;
-  assert.doesNotThrow(() => fixture._integrateParticles(DT));
-  assert.equal(fixture._shardMesh.count, 0);
+  const scene = new THREE.Scene();
+  const coordinator = createDynamicBufferCoordinator(scene);
+  const pool = createGpuParticlePool(scene);
+  const { owner, mesh } = pool.families.shard;
+  const emit = () => pool.spawnShard(0, 0, 0, 1, 0, 1, 1, 2, 0.1, 1, 1, 1, 1, 1, 1, 0, 0, 2, 0.2, 0);
+  try {
+    assert.equal(emit(), 0);
+    pool.advance(DT);
+    pool.commit();
+    assert.equal(mesh.count, 1);
+    owner.release();
+    assert.equal(emit(), -1);
+    assert.doesNotThrow(() => pool.commit());
+    assert.equal(mesh.count, 0);
+  } finally { pool.dispose(); disposeDynamicBufferCoordinator(coordinator); }
 });
 
 // W2 finding: a break receipt captured out-of-update must not outlive the run boundary —

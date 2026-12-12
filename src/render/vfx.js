@@ -5,38 +5,9 @@ import { foundryGroundEventSpec } from './arenaSets/foundryEventLight.js';
 import { CRYO_PLUME } from '../data/cryoLevel.js';
 import { frameClock, getWorldFrame, noteWorldLayer, worldNowFor } from './worldFrame.js';
 import { isLatchActor,latchNinePropulsionAwake,createLatchNinePlumeBatch } from './latchNineVisuals.js';
-import { createParticlePriorityIndex } from './particlePriorityIndex.js';
-// VFX system (ARCHITECTURE §2.4, §4.4; design/specs/10). A purely-cosmetic presentation layer.
-// It owns a pooled GPU shard cloud, folded impulse sheets, baked density-film transients and
-// a sorted normal-blended smoke bucket, and is
-// driven entirely by event-bus events — it NEVER writes sim state. update(frameDt) is called every
-// animation frame inside renderFrame (after render.draw), so it integrates/ages pools and the new
-// state is drawn on the following frame. Determinism is irrelevant here: VFX may use Math.random()
-// (cosmetic, never serialized).
-//
-// ── NAVIGATION INDEX (2,765 lines) — grep destinations for common queries ──
-//   Public surface:  EVENT_LIGHT_POOL_SIZE (L15), eventLightPoolSizeFor (L16), vfx{} (L85), createVfxPrecompileSalvo (L2510)
-//   Lifecycle:       init (L88) · inspect/diagnostics (L126) · _initPools (L147) · _subscribe (L256) · update (L1928)
-//   Spawn helpers:   _spawnParticle (L318) · _spawnSprite (L337) · _activate/_retireParticle (L371/377) · _activate/_retireSprite (L394/399)
-//   Combat effects:  _onFire/muzzle flash (L590) · _onProjectileHit (L635) · _onDamage/shield ripple (L676)
-//   VFX NEXT ports:  impact_concussion → 'concussive-slam' case + _onCollisionConsequence ·
-//                    destruction_light → _emitDestructionLightBeats (ignition, non-capital) ·
-//                    massline_latch → _onTetherLatch · massline_tension → _updateTetherCable ·
-//                    massline_release → _onTetherSnap target-end momentum-aimed burst (the R3B
-//                    clean-release grammar is acceptance-pinned particle-silent)
-//   Explosions:      _onKilled · _onDestroyed · _queueExplosion · _emitExplosionPhase
-//   Mining:          _initMiningBeam (L1072) · _onMiningStart/Stop (L1112/1128) · _updateMiningBeam (L1136) · _onMiningTick (L1607) · _onMiningYield (L1649) · _initSeamMarkers (L1397)
-//   Tether:          _initTetherCable (L1202) · _updateTetherCable (L1278) · _onTetherSnap (L1461) · _onTetherLatch (L1483) · _initArcPreview/_updateArcPreview (rung 12, after _updateTetherCable)
-//   Cruise/jump:     _onCruiseCharging/Engaged/Dropped · _onDirectTravelPresentationCue · _spawnTravelVectorWake
-//   Engine trails:   _onThrust (L1670) · _emitEngineTrail (L1849) · _emitReverseNozzleTrail (L1691) · _onBoost (L1729) · _onDash (L1761)
-//   AI cues:         doctrine tells (./vfx/doctrineTellVfx.js; pool/wiring remain here)
-//   NPC jobs:        signatures and contact pictures (./vfx/npcJobSignatureMethods.js; cadence/pools remain here)
-//   Presentation:    _onPresentationCue (L772) · _presentationStyle (L863) · _spawnPresentationSprite (L828)
-//   Trails/sockets:  _refreshTrailCandidates (L463) · _trailSocketObjects (L560) · _writeTrailSocketPose (L496)
-//   Energy volumes:  _initEnergy (L1971) · _updateEnergy (L1961)  [createEnergyVolume imported from ./energy/]
-//   Pickup/loot:     _onPickup (L1828) · _onChargeDetonated (L1553)
-//   Event→handler wiring: see _subscribe (L256). Full event routing map: docs/EVENT_ROUTING.md
-// ── end index ──
+// Presentation receives receipts. GPU records own shards, sparks, exhaust streaks, smoke
+// and breakup fragments. The host advances one clock and commits only changed ranges.
+// See _initPools, _subscribe, update, _commitLeanEffects and _clearWorldTransientMatter.
 import * as THREE from 'three';
 import { createIronKrakenDebris, ironKrakenDeathProfile } from './ironKrakenDebris.js';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
@@ -99,11 +70,6 @@ import {
   createRibbonTrail,
   createRibbonTrailBatch,
 } from './engineTrailSurfaces.js';
-import {
-  createShardStreakCloud,
-  resizeShardStreakCloud,
-  SHARD_BUFFER_BINDINGS,
-} from './particleShards.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { indexedShipLikeScan, indexedTypeScan, entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
 import { resolveFractureProgress, resolveVeinFracturePattern } from './asteroidMotionPresentation.js';
@@ -334,9 +300,6 @@ import { createGasSystem } from './combat/gas/gasVolumeField.js';
 import { isVfxBudgetActive, VFX_BUDGET } from './vfx/vfxBudget.js';
 import {
   createGpuParticlePool,
-  effectsLeanEnabled,
-  particleLifeAlpha,
-  particleLifeSize,
   spritePuffGrowth,
 } from './vfx/gpuParticlePool.js';
 import {
@@ -863,20 +826,11 @@ export async function preparePictureVfxTextures({ loadTexture, signal, flipbooks
   });
 }
 
-// ---- pool caps by particle-quality setting (spec: low/med/high -> 1500/3000/4000) ----
-const PARTICLE_CAP = { low: 1500, med: 2000, medium: 2000, high: 4000 };
 // A01-02 freight lane lights: runway dashes along the Foundry's haul lane.
 const FREIGHT_LANE_DASHES = 11;
 const FREIGHT_LANE_QUADS = 16;
-const PARTICLE_POSITION = 0;
-const PARTICLE_COLOR = 1;
-const PARTICLE_SIZE = 2;
-const PARTICLE_ALPHA = 3;
-const PARTICLE_TRAIL_AXIS = 4;
-const PARTICLE_TRAIL_STRETCH = 5;
 const INSTANCED_MATRIX_BUFFER = 0;
 const INSTANCED_COLOR_BUFFER = 1;
-const PARTICLE_BUFFER_BINDINGS = SHARD_BUFFER_BINDINGS;
 const SPRITE_CAP = 256;
 // VFX-02 smoke proximity cap: the hulls a smoke body may never bury. The player is always one of
 // them; the wave's champion (the capital/champion hull the round is built around) is the other.
@@ -893,8 +847,6 @@ function smokeProtectedHull(state, id) {
   if (data && data.boss != null) return body;
   return null;
 }
-// Dedicated procedural streak-mesh pool (ShaderMaterial planes) — not the additive sprite pool.
-const TRAIL_STREAK_CAP = 96;
 const CONTACT_SPARK_COOLDOWN_TICKS = 6;
 const COLLISION_PRESENTATION_CACHE_CAP = 128;
 
@@ -933,8 +885,7 @@ const SPR_FRESNEL = 3; // shield-hit fresnel ripple: bright rim ring that snaps 
 const SPR_COMBUSTION = 4; // asymmetric flame body: irregular edge, directional aspect, fast core-to-sheath fade
 const IMPULSE_SHOVE_RENDER_CAP = 8;
 
-// Per-quality spawn multiplier so "punchier" effects scale with the particle budget instead of
-// blindly multiplying spawns against a 1500-particle low cap (where recycle is O(cap) per spawn).
+// Particle quality controls emission density. Every preset fits the same GPU allocation.
 const QUALITY_BURST = { low: 0.55, med: 0.8, medium: 0.8, high: 1.0 };
 const BOOST_BURST_NOZZLE_CLEARANCE = 0.9;
 const SHIP_MANEUVER_VFX_HELPERS = Object.freeze({
@@ -1502,7 +1453,7 @@ export const vfx = {
     // injected (setBodyQuery, or helpers.bodyQuery); on the legacy path it only answers bodies
     // with no view root to walk, so every legacy hull keeps its socket-object path unchanged.
     this._bodySocketReader = createBodySocketReader();
-    this._socketsViaQuery = effectsLeanEnabled();
+    this._socketsViaQuery = true;
     if (this._bodyQuery === undefined) this._bodyQuery = null;
     this._vfxFrameSeq = 0;
     this._driveScratch = {
@@ -2012,11 +1963,7 @@ export const vfx = {
     if (ctx.state && ctx.state.render) {
       ctx.state.render.perfVfxIsolation = this._perfVfxIsolationPort;
     }
-    // Lean effects (Track E2, SF_RENDER_PATH): the wake registry runs the per-frame sub-updaters
-    // that have something to do; idle ones sleep until an event, a lane or a probe wakes them.
-    this._wakeRegistry = effectsLeanEnabled()
-      ? createVfxWakeRegistry(buildVfxWakeTable({ powerHeld, pitchPresentationEpoch }))
-      : null;
+    this._wakeRegistry = createVfxWakeRegistry(buildVfxWakeTable({ powerHeld, pitchPresentationEpoch }));
     this._wakeFrozenLast = false;
     this._subscribe();
   },
@@ -2063,7 +2010,6 @@ export const vfx = {
 
     // Dynamic upload owners must be detached while the renderer's scene/coordinator still exists;
     // the renderer is a registry teardown owner and follows this dependent.
-    releaseVfxDynamicBufferOwner(this._particleDynamicBufferOwner);
     for (const bucket of spriteBucketValues(this._spriteBatches)) {
       releaseVfxDynamicBufferOwner(bucket && bucket.dynamicBufferOwner);
     }
@@ -2132,7 +2078,6 @@ export const vfx = {
     invokeVfxCall(this._disposeEnergy, this, 'energy resources');
 
     const disposeState = createVfxDisposeState(this._vfxTextures);
-    disposeVfxRoot(this._shardMesh, disposeState);
     // The pool owns all instance buffers, geometry, materials and both shared fragment pages.
     // The smoke sheet remains with the sprite buckets. Never free an atlas twice on a remount.
     invokeVfxDisposer(this._leanEffects, 'lean effects pool');
@@ -2151,6 +2096,7 @@ export const vfx = {
     for (const key of ['mesh', 'glow', 'band', 'anchorCore']) {
       disposeVfxRoot(this._tetherCable && this._tetherCable[key], disposeState);
     }
+    for (const strand of this._tetherCable?.strands || []) disposeVfxRoot(strand.mesh, disposeState);
     disposeVfxRoot(this._arcPreview && this._arcPreview.mesh, disposeState);
     invokeVfxDisposer(this._masslineReleaseArc?.matter, 'Massline receiver load');
     invokeVfxDisposer(this._apexFlare, 'Massline apex release');
@@ -2227,10 +2173,6 @@ export const vfx = {
     this._retroSocketView = null;
     this._momentumSinkPlanScratch = null;
     this._momentumSinkInputScratch = null;
-    this._activeParticles = null;
-    this._activeParticlePos = null;
-    this._pPackedParticleSlots = null;
-    this._freeParticles = null;
     this._trailStreakColor = null;
     this._activeSprites = null;
     this._activeSpritePos = null;
@@ -2251,40 +2193,6 @@ export const vfx = {
     this._rcsScaleCache = null;
     this._tumbleVfxCd = null;
     this._tumbleTrailCd = null;
-    this._shardMesh = null;
-    this._cloud = null;
-    this._pGeo = null;
-    this._particleMat = null;
-    this._particleDynamicBufferOwner = null;
-    this._pPos = null;
-    this._pCol = null;
-    this._pSize = null;
-    this._pAlpha = null;
-    this._pTrailAxis = null;
-    this._pTrailStretch = null;
-    this._px = null;
-    this._py = null;
-    this._pz = null;
-    this._vx = null;
-    this._vy = null;
-    this._vz = null;
-    this._age = null;
-    this._life = null;
-    this._drag = null;
-    this._size0 = null;
-    this._size1 = null;
-    this._cr0 = null;
-    this._cg0 = null;
-    this._cb0 = null;
-    this._cr1 = null;
-    this._cg1 = null;
-    this._cb1 = null;
-    this._particleTrailAxis = null;
-    this._particleTrailStretch = null;
-    this._particleAdmissionPriority = null;
-    this._particleAdmissionSerial = null;
-    this._particlePriorityIndex = null;
-    this._alive = null;
     this._glowTex = null;
     this._ringTex = null;
     this._spriteBatches = null;
@@ -2356,7 +2264,6 @@ export const vfx = {
       seen.add(object);
       roots.push(object);
     };
-    add(this._shardMesh);
     for (const mesh of this._leanEffects ? this._leanEffects.meshes() : []) add(mesh);
     add(this._powerFx && this._powerFx.sparks.mesh);
     add(this._powerFx && this._powerFx.shells.mesh);
@@ -2376,6 +2283,7 @@ export const vfx = {
     if (this._miningBeam) { add(this._miningBeam.mesh); add(this._miningBeam.glow); }
     if (this._tetherCable) {
       for (const key of ['mesh', 'glow', 'band', 'anchorCore']) add(this._tetherCable[key]);
+      for (const strand of this._tetherCable.strands || []) add(strand.mesh);
     }
     add(this._arcPreview && this._arcPreview.mesh);
     add(this._masslineReleaseArc && this._masslineReleaseArc.mesh);
@@ -2582,10 +2490,9 @@ export const vfx = {
     return {
       schema: 'spaceface.vfxInspect.v1',
       sceneAttached: !!this._scene,
-      particleCap: this._cap || 0,
+      particleCap: this._leanEffects?.families.shard.capacity ?? 0,
       particleBurst: this._burst || 0,
-      liveParticles: (this._liveCount || 0)
-        + (this._leanEffects ? this._leanEffects.liveCount('shard') : 0),
+      liveParticles: this._leanEffects?.liveCount('shard') ?? 0,
       leanEffects: this._leanEffects ? {
         liveShards: this._leanEffects.liveCount('shard'),
         liveStreaks: this._leanEffects.liveCount('streak'),
@@ -2672,10 +2579,6 @@ export const vfx = {
         this._combatBeamLocalizer || ((x, z, out) => this._toLocalXZ(x, z, out)));
     }
 
-    const q = (state.settings.video && state.settings.video.particleQuality) || 'high';
-    const cap = PARTICLE_CAP[q] || PARTICLE_CAP.high;
-    this._cap = cap;
-    this._burst = QUALITY_BURST[q] || 1.0; // scales discrete-effect spawn counts
 
     this._initEventLights();
     this._initRibbonTrails();
@@ -2707,69 +2610,11 @@ export const vfx = {
     this._initArcadeStructural();
     this._initFieldGeometry();
     this._initWeaponPresenter();
-    // ---- instanced shard-streak cloud (sparks/chips/embers as oriented fluid streaks) ----
-    // Replaces the retired gaussian point-sprite cloud: same packed upload contract, but every
-    // particle renders as real world-space geometry in the shared trail language.
-    const cloud = createShardStreakCloud(scene, cap);
-    this._shardMesh = cloud.mesh;
-    this._cloud = cloud;
-    this._pGeo = cloud.geometry;
-    this._particleMat = cloud.material;
-    this._pPos = cloud.position.array;
-    this._pCol = cloud.color.array;
-    this._pSize = cloud.size.array;
-    this._pAlpha = cloud.alpha.array;
-    this._pTrailAxis = cloud.trailAxis.array;
-    this._pTrailStretch = cloud.trailStretch.array;
-
-    // per-particle CPU state (Structure-of-Arrays; index == particle slot)
-    this._px = new Float32Array(cap);
-    this._py = new Float32Array(cap);
-    this._pz = new Float32Array(cap);
-    this._vx = new Float32Array(cap);
-    this._vy = new Float32Array(cap);
-    this._vz = new Float32Array(cap);
-    this._age = new Float32Array(cap);
-    this._life = new Float32Array(cap);
-    this._drag = new Float32Array(cap);
-    this._size0 = new Float32Array(cap);
-    this._size1 = new Float32Array(cap);
-    this._cr0 = new Float32Array(cap); this._cg0 = new Float32Array(cap); this._cb0 = new Float32Array(cap);
-    this._cr1 = new Float32Array(cap); this._cg1 = new Float32Array(cap); this._cb1 = new Float32Array(cap);
-    this._particleTrailAxis = new Float32Array(cap);
-    this._particleTrailStretch = new Float32Array(cap);
-    this._particleAdmissionPriority = new Float64Array(cap);
-    this._particleAdmissionPriority.fill(DEFAULT_VFX_ADMISSION_PRIORITY);
-    this._particleAdmissionSerial = new Float64Array(cap);
-    this._particleAdmissionSerial.fill(-1);
-    this._particlePriorityIndex = null;
-    this._alive = new Uint8Array(cap);
-    this._head = 0;        // round-robin allocation cursor
-    this._liveCount = 0;
-    this._pDrawMax = 0;
-    // After the first quiet commit(0), skip re-assert/re-commit while live===0.
-    this._particlesPublishedIdle = false;
-    this._activeParticles = new Int32Array(cap);
-    this._activeParticlePos = new Int32Array(cap);
-    this._activeParticlePos.fill(-1);
-    // GPU point records are packed in active-list order. Keep the last packed source-slot identity
-    // so immutable trail shape channels move only when a slot is added, recycled, or swapped.
-    this._pPackedParticleSlots = new Int32Array(cap);
-    this._pPackedParticleSlots.fill(-1);
-    this._freeParticles = new Int32Array(cap);
-    for (let i = 0; i < cap; i++) this._freeParticles[i] = cap - 1 - i;
-    this._freeParticleCount = cap;
-    this._bindParticleDynamicBuffers();
-
     // ---- bounded transient pool: folded impulse sheets and baked 3D density ----
     // The admission API keeps its historical sprite names. No camera-facing flash/smoke
     // textures are generated here; the material owner shares one compact density film.
     this._glowTex = null;
     this._ringTex = null;
-    // One trail system: streaks spawn into the GPU-aged lean pool below (streakCapacity
-    // TRAIL_STREAK_CAP). The former CPU-integrated instanced pool is deleted — it was
-    // initialised next to the GPU trails on every boot but never drew, because
-    // effectsLeanEnabled() is always on and every spawn routed to the lean family.
     this._trailStreakColor = new THREE.Color();
 
     // Engine jets/history keep their dedicated owners; discrete event effects use this pool.
@@ -2811,183 +2656,22 @@ export const vfx = {
     // After the first quiet reset+commit(0) across 4 sprite buckets, skip
     // re-assert/re-commit while liveSpriteCount===0. Soft-GPU fps not claimed.
     this._spritesPublishedIdle = false;
-    this._initLeanEffects(scene, cap);
+    this._initLeanEffects(scene);
+    this._syncParticleQuality();
 
     // Tier-1 pool-capacity events: initial pool construction is the baseline "active capacity".
     const tier1Init = state.perfRuntime && state.perfRuntime.tier1;
     if (tier1Init && tier1Init.isEnabled()) {
-      tier1Init.countVfxPoolGrowth('particle-pool-init', cap);
+      tier1Init.countVfxPoolGrowth('particle-pool-init', this._leanEffects.families.shard.capacity);
       tier1Init.countVfxPoolGrowth('sprite-pool-init', SPRITE_CAP);
-      tier1Init.countVfxPoolGrowth('trail-streak-pool-init', TRAIL_STREAK_CAP);
+      tier1Init.countVfxPoolGrowth('trail-streak-pool-init', this._leanEffects.families.streak.capacity);
     }
   },
 
-  _bindParticleDynamicBuffers() {
-    if (!this._scene || !this._shardMesh || !this._pGeo) {
-      this._particleDynamicBufferOwner = null;
-      return null;
-    }
-    const attributes = PARTICLE_BUFFER_BINDINGS.map(({ name, key }) => {
-      const attribute = this._pGeo.getAttribute(key);
-      attribute.setUsage(THREE.DynamicDrawUsage);
-      return { name, attribute };
-    });
-    // The shard cloud draws through the dynamic owner's live-count commit (mesh.count); this count
-    // is the coordinator's matching eligibility signal, not a per-vertex draw range.
-    this._shardMesh.count = 0;
-    this._particleDynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
-      id: 'vfx-particle-shard-streaks',
-      mesh: this._shardMesh,
-      attributes,
-    });
-    return this._particleDynamicBufferOwner;
-  },
-
-  // Reconcile the one GPU point cloud with the live particle-quality setting. The Points object,
-  // material, sprite pools, and subscriptions stay stable; only its geometry/SoA capacity moves.
-  // This makes current→max→current a resource migration rather than a second VFX init.
   _syncParticleQuality() {
-    const video = this.state && this.state.settings && this.state.settings.video || {};
-    // The cover budget follows the preset even when particleQuality itself does not move.
-    this._leanEffects?.setCoverBudget(poolCoverBudgetForPreset(video.qualityPreset));
-    const quality = video.particleQuality || 'high';
-    const nextCap = PARTICLE_CAP[quality] || PARTICLE_CAP.high;
-    this._burst = QUALITY_BURST[quality] || 1.0;
-    if (!this._scene || !this._shardMesh || !this._pGeo || nextCap === this._cap) return false;
-    this._leanEffects?.resize('shard', nextCap);
-
-    const oldCap = this._cap || 0;
-    const oldLiveCount = this._liveCount || 0;
-    const oldActive = this._activeParticles;
-    const old = {};
-    const scalarFields = [
-      '_px', '_py', '_pz', '_vx', '_vy', '_vz', '_age', '_life', '_drag',
-      '_size0', '_size1', '_cr0', '_cg0', '_cb0', '_cr1', '_cg1', '_cb1',
-      '_particleTrailAxis', '_particleTrailStretch',
-    ];
-    for (const field of scalarFields) old[field] = this[field];
-    old._pPos = this._pPos;
-    old._pCol = this._pCol;
-    old._pSize = this._pSize;
-    old._pAlpha = this._pAlpha;
-    old._pTrailAxis = this._pTrailAxis;
-    old._pTrailStretch = this._pTrailStretch;
-    old._pPackedParticleSlots = this._pPackedParticleSlots;
-    old._particleAdmissionPriority = this._particleAdmissionPriority;
-    old._particleAdmissionSerial = this._particleAdmissionSerial;
-    if (!old._particleAdmissionPriority || old._particleAdmissionPriority.length !== oldCap) {
-      old._particleAdmissionPriority = new Float64Array(oldCap);
-      old._particleAdmissionPriority.fill(DEFAULT_VFX_ADMISSION_PRIORITY);
-    }
-    if (!old._particleAdmissionSerial || old._particleAdmissionSerial.length !== oldCap) {
-      old._particleAdmissionSerial = new Float64Array(oldCap);
-      old._particleAdmissionSerial.fill(-1);
-      for (let cursor = 0; cursor < oldLiveCount; cursor++) {
-        const slot = oldActive[cursor];
-        if (slot >= 0 && slot < oldCap) old._particleAdmissionSerial[slot] = cursor;
-      }
-    }
-
-    // A quality downgrade is itself an admission event. Retain the most important residents; for
-    // equal priority, dropping the oldest first matches saturated-pool eviction semantics.
-    let retainedActive = null;
-    if (oldLiveCount > nextCap) {
-      retainedActive = Array.from({ length: oldLiveCount }, (_, cursor) => oldActive[cursor]);
-      retainedActive.sort((a, b) => old._particleAdmissionPriority[b]
-        - old._particleAdmissionPriority[a]
-        || old._particleAdmissionSerial[b] - old._particleAdmissionSerial[a]);
-    }
-
-    const geo = resizeShardStreakCloud(this._cloud, nextCap);
-    this._pGeo = geo;
-    this._shardMesh.geometry = geo;
-    this._pPos = this._cloud.position.array;
-    this._pCol = this._cloud.color.array;
-    this._pSize = this._cloud.size.array;
-    this._pAlpha = this._cloud.alpha.array;
-    this._pTrailAxis = this._cloud.trailAxis.array;
-    this._pTrailStretch = this._cloud.trailStretch.array;
-
-    for (const field of scalarFields) {
-      if (field === '_pTrailAxis' || field === '_pTrailStretch') continue;
-      this[field] = new Float32Array(nextCap);
-    }
-    this._alive = new Uint8Array(nextCap);
-    this._activeParticles = new Int32Array(nextCap);
-    this._activeParticlePos = new Int32Array(nextCap);
-    this._activeParticlePos.fill(-1);
-    this._pPackedParticleSlots = new Int32Array(nextCap);
-    this._pPackedParticleSlots.fill(-1);
-    this._particleAdmissionPriority = new Float64Array(nextCap);
-    this._particleAdmissionPriority.fill(DEFAULT_VFX_ADMISSION_PRIORITY);
-    this._particleAdmissionSerial = new Float64Array(nextCap);
-    this._particleAdmissionSerial.fill(-1);
-    this._particlePriorityIndex = null;
-    this._freeParticles = new Int32Array(nextCap);
-
-    const keep = Math.min(oldLiveCount, nextCap);
-    for (let dst = 0; dst < keep; dst++) {
-      const src = retainedActive ? retainedActive[dst] : oldActive[dst];
-      if (!(src >= 0 && src < oldCap)) continue;
-      for (const field of scalarFields) this[field][dst] = old[field][src];
-      // Every instance channel is rewritten from CPU state on the next integration, so the
-      // migration only has to carry the sim-side SoA and the spawn-authored trail channels.
-      const life = old._life[src];
-      const t = life > 1e-8 ? Math.max(0, Math.min(1, old._age[src] / life)) : 1;
-      const dst3 = dst * 3;
-      this._pPos[dst3] = old._px[src];
-      this._pPos[dst3 + 1] = old._py[src];
-      this._pPos[dst3 + 2] = old._pz[src];
-      this._pCol[dst3] = old._cr0[src] + (old._cr1[src] - old._cr0[src]) * t;
-      this._pCol[dst3 + 1] = old._cg0[src] + (old._cg1[src] - old._cg0[src]) * t;
-      this._pCol[dst3 + 2] = old._cb0[src] + (old._cb1[src] - old._cb0[src]) * t;
-      this._pSize[dst] = particleLifeSize(old._size0[src], old._size1[src], t);
-      let mSeed = (old._particleAdmissionSerial[src] * 0.618033988749895) % 1;
-      if (mSeed < 0) mSeed += 1;
-      this._pAlpha[dst] = particleLifeAlpha(t, mSeed);
-      this._pTrailAxis[dst] = old._particleTrailAxis[src];
-      this._pTrailStretch[dst] = old._particleTrailStretch[src];
-      this._alive[dst] = 1;
-      this._particleAdmissionPriority[dst] = old._particleAdmissionPriority[src];
-      this._particleAdmissionSerial[dst] = old._particleAdmissionSerial[src];
-      this._activeParticles[dst] = dst;
-      this._activeParticlePos[dst] = dst;
-      this._pPackedParticleSlots[dst] = dst;
-    }
-
-    this._cap = nextCap;
-    this._liveCount = keep;
-    this._head = keep % nextCap;
-    this._pDrawMax = keep;
-    this._freeParticleCount = nextCap - keep;
-    for (let i = 0; i < this._freeParticleCount; i++) this._freeParticles[i] = nextCap - 1 - i;
-    if (!Number.isFinite(this._admissionSerial)) this._admissionSerial = keep;
-    if (this._particleDynamicBufferOwner) {
-      for (let index = 0; index < PARTICLE_BUFFER_BINDINGS.length; index++) {
-        const { key } = PARTICLE_BUFFER_BINDINGS[index];
-        const attribute = geo.getAttribute(key);
-        attribute.setUsage(THREE.DynamicDrawUsage);
-        replaceDynamicBufferAttribute(
-          this._particleDynamicBufferOwner,
-          index,
-          attribute,
-          'particle-quality',
-        );
-      }
-      commitDynamicBufferOwner(this._particleDynamicBufferOwner, keep);
-      this._particlesPublishedIdle = keep <= 0;
-    } else {
-      for (const attr of Object.values(geo.attributes)) {
-        attr.setUsage(THREE.DynamicDrawUsage);
-        attr.needsUpdate = true;
-      }
-      this._shardMesh.count = keep;
-      this._particlesPublishedIdle = keep <= 0;
-    }
-    // Tier-1 pool-capacity event: the particle cloud migrated to a new capacity.
-    const tier1Grow = this.state && this.state.perfRuntime && this.state.perfRuntime.tier1;
-    if (tier1Grow && tier1Grow.isEnabled()) tier1Grow.countVfxPoolGrowth('particle-pool-grow', nextCap);
-    return true;
+    const video = this.state.settings?.video;
+    this._burst = QUALITY_BURST[video?.particleQuality] || 1;
+    this._leanEffects?.setCoverBudget(poolCoverBudgetForPreset(video?.qualityPreset));
   },
 
   _subscribe() {
@@ -3373,15 +3057,6 @@ export const vfx = {
       this._ironKrakenDebris?.reproject(ox, oz);
       // GPU-aged records (lean effects): one shift uniform carries every live record.
       this._leanEffects?.reproject(ox, oz);
-      // Particles
-      if (this._px && this._pz && this._alive) {
-        const n = this._cap || 0;
-        for (let i = 0; i < n; i++) {
-          if (!this._alive[i]) continue;
-          this._px[i] += ox;
-          this._pz[i] += oz;
-        }
-      }
       // Sprites
       if (this._spr) {
         for (let i = 0; i < this._spr.length; i++) {
@@ -3447,20 +3122,6 @@ export const vfx = {
   // -------------------------------------------------------------------------
   // Particle / sprite allocation
   // -------------------------------------------------------------------------
-  _lowestPriorityParticleSlot() {
-    if (this._liveCount <= 0) return -1;
-    // Build only on the first saturation. Ordinary unsaturated effects keep their O(1)
-    // free-stack path; once saturated, subsequent bursts never repeat a full-pool scan.
-    if (!this._particlePriorityIndex) {
-      this._particlePriorityIndex = createParticlePriorityIndex(this._cap,
-        this._particleAdmissionPriority, this._particleAdmissionSerial, this._activeParticlePos);
-      for (let cursor = 0; cursor < this._liveCount; cursor++) {
-        this._particlePriorityIndex.add(this._activeParticles[cursor]);
-      }
-    }
-    return this._particlePriorityIndex.peek();
-  },
-
   /**
    * VFX-02 — how much of a smoke body's authored opacity may be drawn at (x, z).
    *
@@ -3540,97 +3201,7 @@ export const vfx = {
     admissionPriority,
   ) {
     if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
-    if (!this._scene) return;
-    if (this._leanEffects) {
-      return this._spawnLeanParticle(
-        x, z, vx, vz, life, size0, size1, c0, c1, drag, y, vy, trailAxis, trailStretch,
-        admissionPriority,
-      );
-    }
-    assertDynamicBufferOwnerWritable(this._particleDynamicBufferOwner);
-    const cap = this._cap;
-    const priority = normalizeVfxAdmissionPriority(
-      admissionPriority,
-      this._spawnAdmissionPriority,
-    );
-    // Prefer the O(1) free stack; saturation consults the retained priority index.
-    let i;
-    if (this._freeParticleCount > 0) i = this._freeParticles[--this._freeParticleCount];
-    else {
-      i = this._lowestPriorityParticleSlot();
-      if (i < 0 || priority < this._particleAdmissionPriority[i]) return null;
-      this._retireParticle(i);
-      i = this._freeParticles[--this._freeParticleCount];
-    }
-    this._head = (i + 1) % cap;
-    this._particleAdmissionPriority[i] = priority;
-    this._particleAdmissionSerial[i] = this._admissionSerial++;
-    if (!this._alive[i]) this._activateParticle(i);
-
-    // Galactic-global spawn → frame-local GPU pose (Helios origin-zero is identity).
-    const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
-    this._px[i] = local.x; this._py[i] = y || 0; this._pz[i] = local.z;
-    this._vx[i] = vx; this._vy[i] = vy || 0; this._vz[i] = vz;
-    this._age[i] = 0; this._life[i] = life; this._drag[i] = drag;
-    this._size0[i] = size0; this._size1[i] = size1;
-    this._cr0[i] = c0.r; this._cg0[i] = c0.g; this._cb0[i] = c0.b;
-    this._cr1[i] = c1.r; this._cg1[i] = c1.g; this._cb1[i] = c1.b;
-    // Shard presentation: heading defaults to the launch axis and length to a speed-scaled
-    // multiple of the shard width, so every spark renders as a motion-oriented streak even when a
-    // spawn site authors no trail channels (drag decelerates without turning, so it stays true).
-    const spawnSpeed = Math.hypot(vx, vz);
-    this._particleTrailAxis[i] = Number.isFinite(trailAxis) ? trailAxis
-      : (spawnSpeed > 1e-4 ? Math.atan2(vz, vx) : 0);
-    this._particleTrailStretch[i] = Number.isFinite(trailStretch) ? trailStretch
-      : (size0 || 1) * (1.6 + Math.min(spawnSpeed * 0.045, 3.2));
-    const packedIndex = this._activeParticlePos[i];
-    if (packedIndex >= 0 && this._pPackedParticleSlots) {
-      this._pPackedParticleSlots[packedIndex] = -1;
-    }
-    this._alive[i] = 1;
-    if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'particle');
-    return i;
-  },
-
-  // -------------------------------------------------------------------------
-  // Lean effects (Track E, SF_RENDER_PATH): the GPU-aged pool. Spawn helpers keep their legacy
-  // contracts (counts, colours, sizes, lifetimes, admission priority, frame-local coordinates);
-  // the records then age in the vertex stage, so no per-particle CPU work runs after spawn.
-  // -------------------------------------------------------------------------
-  _initLeanEffects(scene, cap) {
-    this._leanEffects?.dispose();
-    this._leanEffects = null;
-    if (!effectsLeanEnabled() || !scene) return null;
-    // Smoke puffs move only when the authored smoke sheet is resident; the volume-smoke fallback
-    // (flipbooks off) keeps its CPU depth-sorted path.
-    const smokeSheet = flipbookSheetTexture(this._spriteBatches, 'smoke');
-    this._leanEffects = createGpuParticlePool(scene, {
-      fragments: true,
-      shardCapacity: cap,
-      streakCapacity: TRAIL_STREAK_CAP,
-      puffCapacity: smokeSheet ? SPRITE_CAP : 0,
-      smokeSheet,
-      coverBudget: poolCoverBudgetForPreset(this.state?.settings?.video?.qualityPreset),
-    });
-    if (!this._leanReceipt) this._leanReceipt = { lean: true, slot: -1, life: 0, size0: 0, size1: 0, op0: 0 };
-    return this._leanEffects;
-  },
-
-  _leanSpawnReceipt(slot, life, size0, size1, op0) {
-    const receipt = this._leanReceipt
-      || (this._leanReceipt = { lean: true, slot: -1, life: 0, size0: 0, size1: 0, op0: 0 });
-    receipt.slot = slot;
-    receipt.life = life;
-    receipt.size0 = size0;
-    receipt.size1 = size1;
-    receipt.op0 = op0;
-    return receipt;
-  },
-
-  _spawnLeanParticle(
-    x, z, vx, vz, life, size0, size1, c0, c1, drag, y, vy, trailAxis, trailStretch,
-    admissionPriority,
-  ) {
+    if (!this._scene || !this._leanEffects) return null;
     const priority = normalizeVfxAdmissionPriority(admissionPriority, this._spawnAdmissionPriority);
     const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
     const serial = this._admissionSerial++;
@@ -3648,6 +3219,32 @@ export const vfx = {
     if (slot < 0) return null;
     if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'particle');
     return slot;
+  },
+  _initLeanEffects(scene) {
+    this._leanEffects?.dispose();
+    this._leanEffects = null;
+    if (!scene) return null;
+    // A missing authored smoke sheet keeps the volume fallback until its payload is available.
+    const smokeSheet = flipbookSheetTexture(this._spriteBatches, 'smoke');
+    this._leanEffects = createGpuParticlePool(scene, {
+      fragments: true,
+      puffCapacity: smokeSheet ? SPRITE_CAP : 0,
+      smokeSheet,
+      coverBudget: poolCoverBudgetForPreset(this.state?.settings?.video?.qualityPreset),
+    });
+    if (!this._leanReceipt) this._leanReceipt = { lean: true, slot: -1, life: 0, size0: 0, size1: 0, op0: 0 };
+    return this._leanEffects;
+  },
+
+  _leanSpawnReceipt(slot, life, size0, size1, op0) {
+    const receipt = this._leanReceipt
+      || (this._leanReceipt = { lean: true, slot: -1, life: 0, size0: 0, size1: 0, op0: 0 });
+    receipt.slot = slot;
+    receipt.life = life;
+    receipt.size0 = size0;
+    receipt.size1 = size1;
+    receipt.op0 = op0;
+    return receipt;
   },
 
   _spawnLeanPuff(x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect, roll, admissionPriority) {
@@ -3868,15 +3465,6 @@ export const vfx = {
     return this._leanEffects ? this._leanEffects.liveCount('streak') : 0;
   },
 
-  // Capture/acceptance scripts still call the old CPU-pool housekeeping names.
-  // There is one trail system now (the GPU-aged lean streak family): records
-  // retire by age in the vertex stage and there is no per-slot retire, so a
-  // legacy retire empties the family (the scripts use it to clear before a
-  // capture); committing is a no-op because the lean pool commits itself.
-  _retireTrailStreak() {
-    this._leanEffects?.clear(['streak']);
-  },
-
   _clearTrailStreaks() {
     this._leanEffects?.clear(['streak']);
     return true;
@@ -3885,16 +3473,7 @@ export const vfx = {
   _clearWorldTransientMatter() {
     this._clearSeekerTells();
     // A new world can reuse the same scene-local coordinates while the sim is paused. Retire
-    // the CPU residents and publish empty draws immediately; waiting for their ordinary lifetime
-    // would show the previous world's sparks, smoke and debris over the new scene.
-    if (this._activeParticles) {
-      while (this._liveCount > 0) {
-        this._retireParticle(this._activeParticles[this._liveCount - 1]);
-      }
-      this._head = 0;
-      this._particlesPublishedIdle = false;
-      this._integrateParticles(0);
-    }
+    // all residents and publish empty draws immediately to keep old matter off the new scene.
     if (this._activeSprites) {
       while (this._liveSpriteCount > 0) {
         this._retireSprite(this._activeSprites[this._liveSpriteCount - 1]);
@@ -3908,40 +3487,6 @@ export const vfx = {
     this._gasAblationAt?.clear();
     this._gasQuietEmpty = true;
     this._weaponPresenter?.resetTransientMatter?.();
-  },
-
-  _commitTrailStreakInstances() {},
-
-  _activateParticle(i) {
-    this._alive[i] = 1;
-    this._activeParticlePos[i] = this._liveCount;
-    this._activeParticles[this._liveCount++] = i;
-    this._particlePriorityIndex?.add(i);
-    this._particlesPublishedIdle = false;
-  },
-
-  _retireParticle(i) {
-    this._particlePriorityIndex?.remove(i);
-    if (!this._alive[i]) return;
-    this._alive[i] = 0;
-    const pos = this._activeParticlePos[i];
-    if (pos >= 0) {
-      const lastPos = --this._liveCount;
-      const moved = this._activeParticles[lastPos];
-      if (pos !== lastPos) {
-        this._activeParticles[pos] = moved;
-        this._activeParticlePos[moved] = pos;
-        this._particlePriorityIndex?.changed(moved);
-        if (this._pPackedParticleSlots) this._pPackedParticleSlots[pos] = -1;
-      }
-      this._activeParticlePos[i] = -1;
-      if (this._pPackedParticleSlots) this._pPackedParticleSlots[lastPos] = -1;
-    }
-    if (this._particleAdmissionPriority) {
-      this._particleAdmissionPriority[i] = DEFAULT_VFX_ADMISSION_PRIORITY;
-    }
-    if (this._particleAdmissionSerial) this._particleAdmissionSerial[i] = -1;
-    this._freeParticles[this._freeParticleCount++] = i;
   },
 
   _activateSprite(i) {
@@ -12504,12 +12049,6 @@ export const vfx = {
     this._updateDamageVenting(dt);
     if (!this._lineHardware) this._lineHardware = createLineHardware(this.state);
     this._lineHardware.update(this.helpers?.player?.() || this._ent(this.state.playerId));
-    const trailScroll = (this._t * 0.35) % 1;
-    if (this._particleMat) {
-      if (this._particleMat.uniforms.uTrailScroll) this._particleMat.uniforms.uTrailScroll.value = trailScroll;
-      if (this._particleMat.uniforms.uTrailTime) this._particleMat.uniforms.uTrailTime.value = this._t;
-    }
-
     const sub = this._vfxSubsystemLast;
     sub.trails = this._emitTrails(dt) ? 1 : 0;
     this._updateEngineFeelPuffs(dt);
@@ -12730,16 +12269,8 @@ export const vfx = {
         if (!(this._gas.liveCount > 0)) this._gasQuietEmpty = true;
       }
     }
-    if (this._liveCount > 0) {
-      this._integrateParticles(dt);
-      sub.particles = 1;
-    } else {
-      this._integrateParticles(dt);
-      sub.particles = 0;
-    }
+    sub.particles = this._leanEffects?.families.shard.highWater > 0 ? 1 : 0;
     if (this._leanEffects) {
-      // Lean effects age on the GPU: the clock advances by the same step the CPU integrators
-      // apply (at the point the legacy particle step ran), and only this frame's new records upload.
       const fragments = this._leanEffects.fragments;
       if (fragments) {
         fragments.budget = vfxBudgetOn;
@@ -17579,97 +17110,6 @@ export const vfx = {
     }
   },
 
-
-  _integrateParticles(dt) {
-    const dynamicOwner = this._particleDynamicBufferOwner;
-    if (dynamicOwner && dynamicOwner.invalid) {
-      if (this._shardMesh) this._shardMesh.count = 0;
-      return;
-    }
-    if (this._liveCount <= 0) {
-      this._pDrawMax = 0;
-      // Quiet settled flight: vfx.update always calls integrate even when live===0.
-      // After one commit(0), mesh.count is already 0 — re-assert + bindings sweep is pure CPU.
-      if (this._particlesPublishedIdle) return;
-      assertDynamicBufferOwnerWritable(dynamicOwner);
-      if (!commitDynamicBufferOwner(dynamicOwner, 0) && this._shardMesh) this._shardMesh.count = 0;
-      this._particlesPublishedIdle = true;
-      return;
-    }
-    this._particlesPublishedIdle = false;
-    assertDynamicBufferOwnerWritable(dynamicOwner);
-    const pos = this._pPos, col = this._pCol, size = this._pSize, alpha = this._pAlpha;
-    const active = this._activeParticles;
-    const packedSlots = this._pPackedParticleSlots;
-    const admissionSerials = this._particleAdmissionSerial;
-    let cursor = 0;
-    while (cursor < this._liveCount) {
-      const i = active[cursor];
-      let age = this._age[i] + dt;
-      const life = this._life[i];
-      if (age >= life) {
-        this._retireParticle(i);
-        continue;
-      }
-      this._age[i] = age;
-      const t = age / life;
-
-      const dr = this._drag[i];
-      const damp = 1 - Math.min(1, dr * dt);
-      this._vx[i] *= damp; this._vy[i] *= damp; this._vz[i] *= damp;
-      this._px[i] += this._vx[i] * dt;
-      this._py[i] += this._vy[i] * dt;
-      this._pz[i] += this._vz[i] * dt;
-
-      // CPU particle slots remain stable for lifetime/recycling semantics. GPU records instead
-      // follow the already-dense active list so a high recycled slot cannot turn two particles
-      // into a capacity-wide upload and hole-filled draw.
-      const i3 = cursor * 3;
-      pos[i3] = this._px[i]; pos[i3 + 1] = this._py[i]; pos[i3 + 2] = this._pz[i];
-      col[i3] = this._cr0[i] + (this._cr1[i] - this._cr0[i]) * t;
-      col[i3 + 1] = this._cg0[i] + (this._cg1[i] - this._cg0[i]) * t;
-      col[i3 + 2] = this._cb0[i] + (this._cb1[i] - this._cb0[i]) * t;
-      let seed = admissionSerials ? (admissionSerials[i] * 0.618033988749895) % 1 : 0.5;
-      if (seed < 0) seed += 1;
-      size[cursor] = particleLifeSize(this._size0[i], this._size1[i], t);
-      alpha[cursor] = particleLifeAlpha(t, seed);
-      if (!packedSlots || packedSlots[cursor] !== i) {
-        this._pTrailAxis[cursor] = this._particleTrailAxis[i];
-        this._pTrailStretch[cursor] = this._particleTrailStretch[i];
-        if (dynamicOwner) {
-          markDynamicBufferItems(dynamicOwner, PARTICLE_TRAIL_AXIS, cursor);
-          markDynamicBufferItems(dynamicOwner, PARTICLE_TRAIL_STRETCH, cursor);
-        }
-        if (packedSlots) packedSlots[cursor] = i;
-      }
-      cursor++;
-    }
-    this._pDrawMax = this._liveCount;
-    // The shard cloud draws mesh.count instances (set by the owner commit); no vertex drawRange.
-    if (dynamicOwner) {
-      if (this._liveCount > 0) {
-        markDynamicBufferItems(dynamicOwner, PARTICLE_POSITION, 0, this._liveCount);
-        markDynamicBufferItems(dynamicOwner, PARTICLE_COLOR, 0, this._liveCount);
-        markDynamicBufferItems(dynamicOwner, PARTICLE_SIZE, 0, this._liveCount);
-        markDynamicBufferItems(dynamicOwner, PARTICLE_ALPHA, 0, this._liveCount);
-      }
-      commitDynamicBufferOwner(dynamicOwner, this._liveCount);
-    } else if (this._liveCount > 0) {
-      this._pGeo.attributes.aShardPos.needsUpdate = true;
-      this._pGeo.attributes.aColor.needsUpdate = true;
-      this._pGeo.attributes.aSize.needsUpdate = true;
-      this._pGeo.attributes.aAlpha.needsUpdate = true;
-      this._pGeo.attributes.aTrailAxis.needsUpdate = true;
-      this._pGeo.attributes.aTrailStretch.needsUpdate = true;
-      this._shardMesh.count = this._liveCount;
-    }
-  },
-
-  // Kept for capture/acceptance scripts that step integrators by hand: lean
-  // streaks age on the GPU clock (advanced in update()), so there is no CPU
-  // integration left to run here.
-  _integrateTrailStreaks() {},
-
   _integrateSprites(dt) {
     if (this._liveSpriteCount <= 0 && !this._tetherWispLive) {
       this._tetherWispPublished = false;
@@ -18103,30 +17543,10 @@ if (_isProjectileTrailGateImport()) {
 // thread between them. Both drivers below loop over this one list; child order is identical either way.
 const VFX_SALVO_SECTIONS = [
   {
-    label: 'force-power-shards',
+    label: 'force-power',
     build(group, ctx) {
       group.add(createForceSurfacePrecompileMesh());
       group.add(createPowerFxPrecompileGroup());
-
-      const shardPrecompile = createShardStreakCloud(group, 12);
-      const points = shardPrecompile.mesh;
-      points.name = 'SF_Precompile_PooledParticleBurst';
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        shardPrecompile.position.setXYZ(i, Math.cos(a) * 4, 1 + (i % 3) * 0.5, Math.sin(a) * 4);
-        shardPrecompile.color.setXYZ(i, i % 2 ? 1 : 0.35, 0.78, i % 2 ? 0.28 : 1);
-        shardPrecompile.size.setX(i, 2 + (i % 3));
-        shardPrecompile.alpha.setX(i, 0.85);
-        shardPrecompile.trailAxis.setX(i, a + Math.PI * 0.5);
-        shardPrecompile.trailStretch.setX(i, 3 + (i % 4));
-      }
-      for (const key of ['aShardPos', 'aColor', 'aSize', 'aAlpha', 'aTrailAxis', 'aTrailStretch']) {
-        shardPrecompile.geometry.getAttribute(key).needsUpdate = true;
-      }
-      points.count = 6;
-      shardPrecompile.material.uniforms.uTrailTime.value = 0.8;
-      points.frustumCulled = false;
-      group.add(points);
     },
   },
   {
@@ -18174,23 +17594,20 @@ const VFX_SALVO_SECTIONS = [
   {
     label: 'lean-gpu-particles',
     build(group, ctx) {
-      // Lean effects (SF_RENDER_PATH): the GPU-aged shard / streak / smoke families are their own
-      // program keys. One record each, drawn mid-life, links them behind the loading veil.
-      if (effectsLeanEnabled()) {
-        const smokeSheet = flipbookSheetTexture(ctx.spriteBatches, 'smoke');
-        const leanWarm = createGpuParticlePool(group, {
-          shardCapacity: 4, streakCapacity: 2, puffCapacity: smokeSheet ? 2 : 0, smokeSheet,
-        });
-        leanWarm.spawnShard(-4, 1.2, -12, 6, 0, 2, 1, 2.5, 0.6, 1, 0.8, 0.3, 0.6, 0.2, 0.1,
-          1.4, 0.3, 4, 0.37, 0);
-        leanWarm.spawnStreak(0, 1, -12, 0, 0, 1, 1.2, 4, 0.5, 1, 0.9, 0.6, 0.7, 0);
-        if (leanWarm.hasPuffFamily()) {
-          leanWarm.spawnPuff(4, 1, -12, 0, 0, 1, 3, 6, 0.4, 0, 0.3, 0.3, 0.32, 0.2, 0.61, 1, 0);
-        }
-        leanWarm.advance(0.25);
-        leanWarm.commit();
-        for (const mesh of leanWarm.meshes()) mesh.name = `SF_Precompile_${mesh.name}`;
+      // Warm the actual GPU programs, with the same vertex layouts as live draws.
+      const smokeSheet = flipbookSheetTexture(ctx.spriteBatches, 'smoke');
+      const leanWarm = createGpuParticlePool(group, {
+        shardCapacity: 4, streakCapacity: 2, puffCapacity: smokeSheet ? 2 : 0, smokeSheet,
+      });
+      leanWarm.spawnShard(-4, 1.2, -12, 6, 0, 2, 1, 2.5, 0.6, 1, 0.8, 0.3, 0.6, 0.2, 0.1,
+        1.4, 0.3, 4, 0.37, 0);
+      leanWarm.spawnStreak(0, 1, -12, 0, 0, 1, 1.2, 4, 0.5, 1, 0.9, 0.6, 0.7, 0);
+      if (leanWarm.hasPuffFamily()) {
+        leanWarm.spawnPuff(4, 1, -12, 0, 0, 1, 3, 6, 0.4, 0, 0.3, 0.3, 0.32, 0.2, 0.61, 1, 0);
       }
+      leanWarm.advance(0.25);
+      leanWarm.commit();
+      for (const mesh of leanWarm.meshes()) mesh.name = `SF_Precompile_${mesh.name}`;
     },
   },
   {
@@ -18706,9 +18123,6 @@ function smoothstep01(x) {
   const t = x < 0 ? 0 : x > 1 ? 1 : x;
   return t * t * (3 - 2 * t);
 }
-
-// particleLifeAlpha / particleLifeSize / spritePuffGrowth live in ./vfx/gpuParticlePool.js: the
-// CPU integrators here and the GPU-aged pool's vertex stages share that one definition.
 
 function budgetInt(value) {
   const n = Number(value);

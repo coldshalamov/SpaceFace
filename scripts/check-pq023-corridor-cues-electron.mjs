@@ -515,12 +515,9 @@ async function prepareElectronCombatReadabilityTarget(targetPage) {
       vfx.update = () => {};
       vfx._combatBeams?.clear();
       vfx._explosions?.clear();
-      vfx._clearTrailStreaks();
+      vfx._leanEffects?.clear();
       while (vfx._liveSpriteCount > 0) vfx._retireSprite(vfx._activeSprites[0]);
-      while (vfx._liveCount > 0) vfx._retireParticle(vfx._activeParticles[0]);
-      vfx._integrateParticles(0);
       vfx._integrateSprites(0);
-      vfx._commitTrailStreakInstances();
     };
     window.__sfFreezeCombatVfx = (advanceMs = 16) => {
       let remaining = Math.max(1, Number(advanceMs) || 16) / 1000;
@@ -529,9 +526,9 @@ async function prepareElectronCombatReadabilityTarget(targetPage) {
         vfx._t += step;
         vfx._explosions?.update(step, vfx._explosionEmitter);
         vfx._combatBeams?.update(vfx._t, vfx._combatBeamLocalizer, null);
-        vfx._integrateParticles(step);
+        vfx._leanEffects?.advance(step);
         vfx._integrateSprites(step);
-        vfx._integrateTrailStreaks(step);
+        vfx._commitLeanEffects(false);
         vfx._decayEventLights(step);
         remaining -= step;
       }
@@ -657,7 +654,7 @@ async function readElectronCombatRuntime(targetPage) {
       (_, index) => vfx._ts[vfx._activeTrailStreaks[index]],
     ).filter(Boolean) : [];
     return {
-      particles: vfx?._liveCount || 0,
+      particles: vfx?._leanEffects?.liveCount('shard') || 0,
       sprites: vfx?._liveSpriteCount || 0,
       spriteKinds: liveSprites.map((row) => row.kind)
         .filter(Number.isFinite).sort((a, b) => a - b),
