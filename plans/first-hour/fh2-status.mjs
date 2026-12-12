@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Status of every fh2 build job, read from git: a job is LANDED when the newest commit subject
+// Assignments combine related changes. Individual delivery receipts come from git: a job is LANDED when the newest commit subject
 // carrying [fh2:<id>] is not a Revert of it (a reverted job stops unlocking its dependents).
 // The job list is plans/first-hour/fh2-jobs.json (tracked; the lanes and seat feeders read it).
 //
@@ -8,7 +8,10 @@
 //   node plans/first-hour/fh2-status.mjs --find=rope  # search open jobs by id, title, owner path or area
 //   node plans/first-hour/fh2-status.mjs --job=carry-fitted # one brief and scoped checks, no game boot
 //   node plans/first-hour/fh2-status.mjs --parallel=4 # plan disjoint writes against the current checkout
-//   node plans/first-hour/fh2-status.mjs --json       # { landed: [...ids], open: [...ids] }
+//   node plans/first-hour/fh2-status.mjs --json       # structured assignments and open parts
+//   node plans/first-hour/fh2-status.mjs --parts --json # individual receipt ids, including history
+//   node plans/first-hour/fh2-status.mjs --all # include later content
+//   node plans/first-hour/fh2-status.mjs --check=chart,log # one combined check
 //   node plans/first-hour/fh2-status.mjs --tier       # (re)write each job's `risk` tier by the AGENTS.md table
 //   node plans/first-hour/fh2-status.mjs --lint --open # outstanding work, retaining landed dependency ids
 //   node plans/first-hour/fh2-status.mjs --lint       # job-list defects; exits 1 when any finding exists
@@ -204,8 +207,9 @@ export function parallelBatches(open, dirty, width = 4) {
   const pending = new Map();
   // The catalogue grows by appending jobs. Storage order put retired-menu
   // cleanup ahead of repairing launch. Keep ties in the director's order.
+  const order = { foundation: 0, repair: 0, 'first-hour': 1, later: 2 };
   const ranked = [...open].sort((a, b) =>
-    (a.wave ?? Infinity) - (b.wave ?? Infinity)
+    (order[a.scope] || 0) - (order[b.scope] || 0) || (a.wave ?? Infinity) - (b.wave ?? Infinity)
     || (b.playerValue ?? 0) - (a.playerValue ?? 0));
   for (const job of ranked) {
     const paths = (job.files || []).map(normalPath);
@@ -236,29 +240,144 @@ export function parallelBatches(open, dirty, width = 4) {
   return { batches, blocked };
 }
 
+// The assignment owns the decision. Each part remains an independently
+// revertible receipt. Once a part lands, it no longer reserves files or tests.
+// Historical receipts become individual repair jobs if reverted.
+export function assignmentsFor(plan, tags = new Set()) {
+  const parts = Array.isArray(plan) ? plan : plan.briefs;
+  const byId = new Map(parts.map(p => [p.id, p]));
+  const owners = new Map(), ids = new Set(), work = [];
+  const unique = values => [...new Set(values)];
+  if (byId.size !== parts.length) throw Error('Duplicate brief id');
+  const add = (id, scope, direction, members) => {
+    if (!id || !members.length || ids.has(id)) throw Error('Empty or duplicate assignment ' + id);
+    ids.add(id);
+    for (const p of members) {
+      if (!byId.has(p)) throw Error(id + ' has unknown brief ' + p);
+      if (owners.has(p)) throw Error(p + ' belongs to ' + owners.get(p) + ' and ' + id);
+      owners.set(p, id);
+    }
+    const pending = members.map(key => byId.get(key)).filter(p => !isLanded(p, tags));
+    const rows = pending.length ? pending : members.map(key => byId.get(key));
+    const primary = rows[0];
+    work.push({
+      id, scope, title: direction, lane: primary.lane, seat: primary.seat,
+      risk: Math.max(...rows.map(p => p.riskOverride || p.risk || tier(p))),
+      wave: Math.min(...rows.map(p => p.wave ?? 1)),
+      playerValue: Math.max(...rows.map(p => p.playerValue || 0)),
+      files: unique(rows.flatMap(p => p.files || [])), members, pending,
+    });
+  };
+  for (const g of plan.assignments || []) {
+    if (!g.direction || !['foundation', 'first-hour', 'later'].includes(g.scope)) throw Error('Missing direction or scope for ' + g.id);
+    if (byId.has(g.id) || byId.has('fh2-' + g.id)) throw Error('Ambiguous assignment ' + g.id);
+    add(g.id, g.scope, g.direction, g.parts);
+  }
+  for (const p of parts) if (!owners.has(p.id)) add(p.id, 'repair', p.title, [p.id]);
+  for (const g of work) {
+    // A prerequisite is fulfilled by its actual part, even when its group
+    // has unrelated work left. Order internal readers after their producers.
+    const active = new Map(g.pending.map(p => [p.id, p]));
+    const ordered = [];
+    while (active.size) {
+      const next = [...active.values()].find(p => !p.dependsOn?.some(d => active.has(d)));
+      if (!next) throw Error('Internal dependency cycle in ' + g.id);
+      active.delete(next.id);
+      ordered.push(next);
+    }
+    g.pending = ordered;
+    g.dependsOn = unique(ordered.flatMap(p => p.dependsOn || [])
+      .filter(id => byId.has(id) && !isLanded(byId.get(id), tags))
+      .map(id => owners.get(id)).filter(id => id !== g.id));
+  }
+  const late = new Set(work.filter(g => g.scope === 'later').map(g => g.id));
+  for (const g of work) if (g.scope !== 'later' && g.dependsOn.some(id => late.has(id)))
+    throw Error('First-hour assignment needs deferred work: ' + g.id);
+  const remaining = new Map(work.filter(g => g.pending.length).map(g => [g.id, g.dependsOn]));
+  while (remaining.size) {
+    const before = remaining.size;
+    for (const [id, deps] of remaining) if (!deps.some(x => remaining.has(x))) remaining.delete(id);
+    if (before === remaining.size) throw Error('Assignment cycle: ' + [...remaining.keys()].join(', '));
+  }
+  return work;
+}
+
+export function sharedChecks(groups, exists = path => existsSync(join(REPO, path))) {
+  const tests = new Set(), files = new Set();
+  for (const g of groups) for (const part of g.pending) for (const p of part.files || []) {
+    if (!/^[\w./-]+$/.test(p) || !exists(p)) continue;
+    files.add(p);
+    if (/^test\/.*\.(test|spec)\.[cm]?js$/.test(p)) tests.add(p);
+  }
+  return { files: [...files], tests: [...tests] };
+}
+
+// A dirty path can narrow the brief set without stranding unrelated work in
+// the same assignment. Treat dirty parts and their consumers as integration
+// work. Never issue their paths or tags to another builder.
+export function availableAssignments(groups, dirty) {
+  const pending = groups.flatMap(g => g.pending);
+  const current = new Set(pending.map(p => p.id));
+  const { blocked } = parallelBatches(pending, dirty);
+  const unavailable = new Set(blocked.map(p => p.id));
+  const clipped = [];
+  const owner = new Map(groups.flatMap(g => g.pending.map(p => [p.id, g.id])));
+  for (const g of groups) {
+    const pending = g.pending.filter(p => !unavailable.has(p.id));
+    if (!pending.length) continue;
+    const deps = pending.flatMap(p => p.dependsOn || []).filter(id => current.has(id)).map(id => owner.get(id));
+    clipped.push({ ...g, pending, files: [...new Set(pending.flatMap(p => p.files))],
+      dependsOn: [...new Set(deps.filter(id => id !== g.id))] });
+  }
+  return { ready: clipped, blocked: blocked.map(p => ({ ...p, part: p.id, id: owner.get(p.id) })) };
+}
+
+function dirtyFiles() {
+  const status = execFileSync('git', ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=all'],
+    { cwd: REPO, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\0');
+  const dirty = [];
+  for (let i = 0; i < status.length && status[i]; i++) {
+    dirty.push(status[i].slice(3));
+    if (/[RC]/.test(status[i].slice(0, 2))) dirty.push(status[++i]);
+  }
+  return dirty;
+}
+
+function describeChecks(groups) {
+  const { files, tests } = sharedChecks(groups);
+  console.log('\nOne focused check for the batch. Keep only owned changes in --own.');
+  if (tests.length) console.log('node scripts/test-kit/own-tree.mjs --own=' + files.join(',')
+    + ' -- node --test --test-concurrency=1 ' + tests.join(' '));
+  else console.log('No existing producer test in these paths. Add a focused case or find a live caller with git grep.');
+  console.log('Tag only completed parts:', groups.flatMap(g => g.pending)
+    .map(p => '[fh2:' + p.id.replace(/^fh2-/, '') + ']').join(' '));
+}
+
 function main() {
   const argvList = process.argv.slice(2);
   const argv = new Set(argvList);
-  const jobsArg = argvList.find((a) => a.startsWith('--jobs='));
-  const jobsPath = jobsArg ? jobsArg.slice('--jobs='.length) : DEFAULT_JOBS;
-  const jobs = JSON.parse(readFileSync(jobsPath, 'utf8'));
+  const option = key => argvList.find(a => a.startsWith(key + '='))?.slice(key.length + 1).trim();
+  const jobsPath = option('--jobs') || DEFAULT_JOBS;
+  const plan = JSON.parse(readFileSync(jobsPath, 'utf8'));
+  const jobs = Array.isArray(plan) ? plan : plan.briefs;
 
   if (argv.has('--tier')) {
     for (const j of jobs) j.risk = j.riskOverride || tier(j);
-    writeFileSync(jobsPath, JSON.stringify(jobs, null, 2) + '\n');
+    writeFileSync(jobsPath, JSON.stringify(plan, null, 2) + '\n');
     console.log(`risk tiers written: ${[1, 2, 3].map((n) => `tier ${n}: ${jobs.filter((j) => j.risk === n).length}`).join(', ')}`);
     process.exit(0);
   }
 
   // One bounded log read (the clone is partial and huge: never walk all history or use -S).
-  const subjects = argv.has('--lint') && !argv.has('--open') ? '' : execFileSync('git', ['log', '--since=2026-11-25', '--format=%s'], { cwd: REPO, encoding: 'utf8', maxBuffer: 256 << 20 });
+  const subjects = Array.isArray(plan) && argv.has('--lint') && !argv.has('--open') ? '' : execFileSync('git', ['log', '--since=2026-11-25', '--format=%s'], { cwd: REPO, encoding: 'utf8', maxBuffer: 256 << 20 });
   const landedTags = landedTagsFromSubjects(subjects.split('\n'));
   const landed = (j) => isLanded(j, landedTags);
 
-  const open = jobs.filter((j) => !landed(j));
+  const outstanding = jobs.filter((j) => !landed(j));
   if (argv.has('--lint')) {
     // Check dependencies against the entire graph even for the open view.
-    const active = argv.has('--open') ? new Set(open.map(j => j.id)) : null;
+    const active = argv.has('--open') ? new Set(outstanding.map(j => j.id)) : null;
+    if (!Array.isArray(plan)) assignmentsFor(plan, landedTags);
     const findings = lintJobs(jobs, briefReaderFor(jobsPath)).filter(f => !active || active.has(f.job));
     if (argv.has('--json')) {
       console.log(JSON.stringify({ findings }, null, 2));
@@ -272,74 +391,97 @@ function main() {
     process.exit(findings.length ? 1 : 0);
   }
 
-  const option = key => argvList.find(a => a.startsWith(key + '='))?.slice(key.length + 1).trim();
-  if (argv.has('--parallel') || option('--parallel') !== undefined) {
-    const status = execFileSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
-      { cwd: REPO, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\0');
-    const dirty = [];
-    for (let i = 0; i < status.length && status[i]; i++) {
-      dirty.push(status[i].slice(3));
-      if (/[RC]/.test(status[i].slice(0, 2))) dirty.push(status[++i]);
+  const groups = assignmentsFor(plan, landedTags);
+  const partsView = argv.has('--parts') || Array.isArray(plan);
+  const pendingGroups = groups.filter(g => g.pending.length);
+  const open = partsView ? outstanding : pendingGroups.filter(g => argv.has('--all') || g.scope !== 'later');
+  const getGroup = key => groups.find(g => g.id === key || g.members.includes(key) || g.members.includes('fh2-' + key));
+  if (option('--check') !== undefined) {
+    const selection = new Set();
+    for (const key of option('--check').split(',')) {
+      const g = getGroup(key.trim());
+      if (!g) throw Error('Unknown assignment ' + key);
+      selection.add(g);
     }
-    const plan = parallelBatches(open, dirty, Number(option('--parallel') ?? 4));
+    if (argv.has('--available')) {
+      const { ready } = availableAssignments(groups, dirtyFiles());
+      describeChecks(ready.filter(g => selection.has(getGroup(g.id))));
+    } else describeChecks([...selection]);
+    return;
+  }
+  if (argv.has('--parallel') || option('--parallel') !== undefined) {
+    const dirty = dirtyFiles();
+    const { ready, blocked } = partsView ? { ready: open, blocked: [] } : availableAssignments(open, dirty);
+    const plan = parallelBatches(ready, dirty, Number(option('--parallel') ?? 4));
+    plan.blocked.push(...blocked);
+    if (!partsView) plan.parts = Object.fromEntries(ready.map(g => [g.id, g.pending.map(p => p.id)]));
     if (argv.has('--json')) console.log(JSON.stringify(plan, null, 2));
     else {
       console.log(open.length, 'open /', plan.batches.length, 'batches /', plan.blocked.length, 'need integration or scoping');
       plan.batches.forEach((jobs, i) => console.log(i + 1, jobs.join(' ')));
-      for (const j of plan.blocked) console.log(j.reason, j.id, (j.paths || j.needs).join(' '));
+      for (const j of plan.blocked) console.log(j.reason, j.id, j.part || '', (j.paths || j.needs).join(' '));
     }
     return;
   }
   const query = option('--find');
   const id = option('--job');
   if (id !== undefined) {
-    const job = jobs.find(j => j.id === id || j.id === 'fh2-' + id);
-    if (!job) {
-      console.error('Unknown job. Search with --find=<words or path>.');
+    let group = getGroup(id);
+    if (!group) {
+      console.error('Unknown assignment. Search with --find=<words or path>.');
       process.exitCode = 1;
       return;
     }
-    console.log(job.id, landed(job) ? 'landed' : 'open', job.brief);
-    const dependencies = jobs.filter(j => job.dependsOn?.includes(j.id) && !landed(j));
-    if (dependencies.length) console.log('Open dependencies:', dependencies.map(j => j.id).join(', '));
-    const brief = briefReaderFor(jobsPath)(job.brief);
-    if (brief) console.log(brief.trim());
-    else console.log('Brief missing. Check the listed owners:', job.files?.join(', '));
-    const files = (job.files || []).filter(p => /^[\w./-]+$/.test(p) && existsSync(join(REPO, p)));
-    const tests = files.filter(p => /^test\/.*\.test\.[cm]?js$/.test(p));
-    console.log('\nQuick checks from repo root. Keep only paths you own.');
-    if (tests.length) {
-      console.log('node scripts/test-kit/own-tree.mjs --own=' + files.join(',') + ' -- node --test ' + tests.join(' '));
-    } else {
-      console.log('No existing test listed. Find a producer test with git grep -l <export> -- test/');
+    if (argv.has('--available') && group.pending.length) {
+      const { ready, blocked } = availableAssignments(groups, dirtyFiles());
+      for (const b of blocked.filter(x => x.id === group.id)) console.log('With integrator:', b.part, (b.paths || b.needs).join(' '));
+      group = ready.find(g => g.id === group.id);
+      if (!group) return;
     }
-    if (job.lane === 'screens') console.log('Screen stills: node scripts/ui-bench.mjs --shot=<id>');
-    if (job.lane === 'render') console.log('World stills: node scripts/engine/world-stills.mjs --help');
+    console.log(group.id, '·', group.scope, '· tier', group.risk, '·', group.pending.length, 'remaining');
+    console.log(group.title);
+    if (group.dependsOn.length) console.log('Open dependencies:', group.dependsOn.join(', '));
+    const detail = jobs.find(p => p.id === id || p.id === 'fh2-' + id);
+    if (detail && !argv.has('--available')) {
+      console.log(detail.id, landed(detail) ? 'landed' : 'open', detail.brief);
+      console.log(briefReaderFor(jobsPath)(detail.brief)?.trim() || 'Missing brief');
+    } else {
+      for (const p of group.pending) console.log(' -', p.id, p.title, '·', p.brief);
+      console.log('Owners:', group.files.filter(p => !p.startsWith('test/')).join(', '));
+    }
+    if (group.pending.length) describeChecks([group]);
     return;
   }
   if (query !== undefined) {
     const words = query.toLowerCase().replaceAll('\\', '/').split(/\s+/);
     const matches = open.filter(j => {
-      const text = [j.id, j.title, j.area, j.lane, ...(j.files || [])].join(' ').toLowerCase();
+      const text = [j.id, j.title, j.area, j.lane, ...(j.files || []), ...(j.pending || []).flatMap(p => [p.id, p.title, p.area])].join(' ').toLowerCase();
       return words.every(w => text.includes(w));
     }).sort((a, b) => b.playerValue - a.playerValue || a.wave - b.wave);
-    for (const j of matches.slice(0, 12)) console.log(j.id, '·', j.title);
+    for (const j of matches.slice(0, 12)) console.log(j.id, '·', j.title.split('. ')[0]);
     console.log(matches.length + ' open matches. Showing up to 12. Use --job=<id> to read one.');
     return;
   }
-  if (argv.has('--json')) { console.log(JSON.stringify({ landed: jobs.filter(landed).map((j) => j.id), open: open.map((j) => j.id) })); process.exit(0); }
-  if (argv.has('--open')) { for (const j of open) console.log([j.id, j.lane, j.seat, `risk${j.risk || tier(j)}`, `w${j.wave}`].join('\t')); process.exit(0); }
-
-  console.log(`${jobs.length} fh2 jobs: ${jobs.length - open.length} landed, ${open.length} open`);
-  for (const lane of [...new Set(jobs.map((j) => j.lane))]) {
-    const all = jobs.filter((j) => j.lane === lane);
-    console.log(`  ${lane.padEnd(8)} ${String(all.length - all.filter((j) => !landed(j)).length).padStart(4)} landed / ${String(all.length).padStart(4)}`);
+  if (!partsView) {
+    const deferred = pendingGroups.filter(g => g.scope === 'later').length;
+    if (argv.has('--json')) {
+      console.log(JSON.stringify({ open: open.map(g => g.id), later: deferred,
+        landed: groups.filter(g => g.scope !== 'repair' && !g.pending.length).map(g => g.id),
+        assignments: open.map(g => ({ id: g.id, scope: g.scope, dependsOn: g.dependsOn,
+          parts: g.pending.map(p => p.id), risk: g.risk })) }));
+      return;
+    }
+    if (!argv.has('--open')) console.log(open.length, 'active assignments covering',
+      open.reduce((n, g) => n + g.pending.length, 0), 'open parts.', deferred, 'later assignments.', jobs.length - outstanding.length, 'landed parts.');
+    for (const g of open) console.log([g.id, g.scope, 'tier' + g.risk, g.pending.length, g.title.split('. ')[0]].join('\t'));
+    return;
   }
-  for (const w of [...new Set(open.map((j) => j.wave))].sort((a, b) => a - b)) {
-    const ow = open.filter((j) => j.wave === w);
-    console.log(`\nwave ${w}: ${ow.length} open`);
-    for (const j of ow.slice(0, 400)) console.log(`  ${j.id.padEnd(58)} ${j.lane.padEnd(7)} risk${j.risk || tier(j)} ${j.seat}`);
+  if (argv.has('--json')) {
+    console.log(JSON.stringify({ landed: jobs.filter(landed).map(j => j.id), open: open.map(j => j.id) }));
+    return;
   }
+  if (!argv.has('--open')) console.log(jobs.length - open.length, 'landed /', open.length, 'open parts');
+  for (const p of open) console.log([p.id, p.lane, p.seat, 'risk' + (p.risk || tier(p)), 'w' + p.wave].join('\t'));
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;

@@ -9,6 +9,12 @@ That is the pitch. Put a wrench in a nice orderly machine and let the player dis
 
 This map organises the serious work. Each link opens a real build brief. The family prefix beside it finds the rest in the one job list. Run `node plans/first-hour/fh2-status.mjs --open` for current availability. The order below expresses what to rescue first when choices compete. It is not a second scheduler.
 
+## Assign work by player outcome
+
+Start with `node plans/first-hour/fh2-status.mjs --parallel=4`. The [first-hour assignments](plans/first-hour/README.md#choose-one-assignment) are the unit of work. The links below are implementation detail. Deliver the whole change through the same producer, share its checks and retain the part tags for history. Keep later story branches, optional ships and long-run variants out of the default queue.
+
+Under load, spend effort in this order. Reduce the material and geometry work the opening actually requests. Keep one publication for each fixed tick. Share candidate lists and decision work across each pack. Preserve collision, aim and presentation ownership throughout. A lower entity count or a shorter loading message cannot settle a performance question.
+
 ## The production cut
 
 | Priority | What earns the next session | Work families and entry points |

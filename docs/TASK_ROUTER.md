@@ -3,7 +3,7 @@
 
 Use this page when the task is a named workflow or a recurring symptom. Ordinary code work starts at
 root [`AGENTS.md`](../AGENTS.md) → [`MODULE_MAP.md`](./MODULE_MAP.md) → the nearest `AGENTS.md`.
-The [build map](../build_map.md) explains the [production plan](../plans/first-hour/README.md). Use `node plans/first-hour/fh2-status.mjs --find=term`, then `--job=id`. Small visual and copy tasks live on [INFERENCE](../design/program/INFERENCE_IDEAS.md).
+The [build map](../build_map.md) explains the [production plan](../plans/first-hour/README.md). Use `node plans/first-hour/fh2-status.mjs --find=term`, then `--job=id --available` before editing. For several related assignments, `--check=id,id` prints a single focused command. Use the same producer fixture for all the affected behaviours. Small visual and copy tasks live on [INFERENCE](../design/program/INFERENCE_IDEAS.md).
 
 ## Fast checks by change
 

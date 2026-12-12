@@ -51,19 +51,21 @@ A Swarm loss can still leave a desire. Name one combination the pilot actually p
 - Cut post-launch model assembly, invisible enemies as a fallback and cold shader work in play. Keep the in-memory movie. Prepare the reachable set behind the existing transition.
 - Cut separate crafting tiers, an alien mana bar, an exposition prologue, extra map modes and permanent starting advantages. The existing Rig, Pilot Tree, chart and physical jobs already have work to do.
 
-## Find one job without loading the game
+## Choose one assignment
 
-From the repository root, search by feature, system name or path. Use the returned id to read just one design decision, its files, open dependencies and the quick check for tests that already exist.
+The first section of [the manifest](fh2-jobs.json) contains the assignments. Each describes one change the pilot can notice and how to test it. The detailed briefs below it preserve paths, individual requirements and original delivery tags. The assignment takes precedence over older implementation suggestions. Keep an existing better solution and remove duplicate work. INFERENCE has a separate owner.
 
 ```sh
-node plans/first-hour/fh2-status.mjs --find=throw
-node plans/first-hour/fh2-status.mjs --job=carry-fitted
 node plans/first-hour/fh2-status.mjs --parallel=4
+node plans/first-hour/fh2-status.mjs --job=departure-roster --available
+node plans/first-hour/fh2-status.mjs --find=throw
+node plans/first-hour/fh2-status.mjs --check=chart,log
 ```
 
-The first parallel batch lists independent write sets. Earlier production waves come first, then higher player value within a wave. Dependencies and occupied paths take precedence. Later batches assume the earlier changes land. The same command with `--json` explains which paths are already in use, which dependencies remain and which briefs need narrower scopes. Check for live owners before assigning, integrate replay changes one at a time and recompute after each batch. This command never starts agents or picks a model.
-
-Check the actual diff and the local NOW.md if present before editing. The search reports tagged commits. It cannot tell who is editing a file, whether another checkout has uncommitted work or how a feature feels. If the producer already does the requested work, correct the brief instead of adding a second path.
+1. Start with foundation work and the first hour. Later content is visible with `--all`. Check the live owner before assigning. The forecast avoids dirty paths, their consumers and overlapping writes. The first row can run together. Recompute after integration.
+2. Give one builder the related parts together. Use `--available` before editing to see the clean subset. Keep that list. Once edits exist, the same command sees those paths as occupied. A detail id such as `--job=departure-ticket` opens its source brief in the context of the assignment.
+3. Check the shared producer once after wiring its consumers. The printed check combines existing tests, removes duplicate filenames and uses a single test worker. Keep only your own edits in `--own`. Include new test files you added. Combine adjacent assignments with `--check=id,id`. No boot for a local logic change.
+4. The director runs affected replays and a shared route check at integration. Keep one tag per completed part on the same commit. A partial landing frees its paths. A revert restores just the affected work. `--parts --json` retains the original individual status view.
 
 ## Working references
 

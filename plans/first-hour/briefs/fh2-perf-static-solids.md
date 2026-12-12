@@ -2,6 +2,8 @@
 
 The room build now indexes placements by roomSolidId. A real station retains docking, law, damage and mission identity. Those readers stay on the station index. The general entity-walk counter recorded zero. The earlier estimate of 1–1.5 ms from deleting every station shell had no supporting measurement.
 
+- **Files:** src/systems/survivalArena.js, src/core/sg02DynamicBodyOwner.js, src/core/renderTable.js, src/core/entityQuery.js, test/static-solids-query.test.mjs
+
 ## Build
 
 1. In survivalArena.js classify the authored placements once at room creation. Fixed walls can share static collision geometry. A shutter that can open, a breakable, a target, a towable or a pressure trigger keeps its own life, pose and contacts.

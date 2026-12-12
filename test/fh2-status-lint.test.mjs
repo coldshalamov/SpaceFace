@@ -5,7 +5,33 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isLanded, landedTagsFromSubjects, lintJobs, parallelBatches, parseBriefFiles } from '../plans/first-hour/fh2-status.mjs';
+import { assignmentsFor, availableAssignments, sharedChecks, isLanded, landedTagsFromSubjects, lintJobs, parallelBatches, parseBriefFiles } from '../plans/first-hour/fh2-status.mjs';
+
+test('a group shares one check, orders producers and releases completed files without losing revert history', () => {
+  const part = (id, dependsOn = []) => ({ id, dependsOn, files: ['src/' + id + '.js', 'test/live.test.mjs'] });
+  const group = (id, ...parts) => ({ id, parts, direction: 'Fly out', scope: 'foundation' });
+  const plan = {
+    assignments: [group('exit', 'b', 'a', 'c'), group('flight', 'd')],
+    briefs: [part('a'), part('b', ['a']), part('c'), part('d', ['b']), part('legacy')],
+  };
+  const work = assignmentsFor(plan, new Set(['legacy']));
+  assert.deepEqual(work[0].pending.map(p => p.id), ['a', 'b', 'c']);
+  assert.deepEqual(work[1].dependsOn, ['exit']);
+  assert.deepEqual(sharedChecks(work, () => true).tests, ['test/live.test.mjs']);
+  const { ready, blocked } = availableAssignments(work, ['src/A.js']);
+  assert.deepEqual(ready.map(g => g.pending.map(p => p.id)), [['c']]);
+  assert.deepEqual(blocked.map(p => p.part), ['a', 'b', 'd']);
+  const after = assignmentsFor(plan, new Set(['a', 'b']));
+  assert.deepEqual(after[0].files, ['src/c.js', 'test/live.test.mjs']);
+  assert.deepEqual(after[1].dependsOn, []);
+  assert.equal(after[2].id, 'legacy');
+  assert.equal(after[2].pending.length, 1);
+  plan.assignments.push(group('bad', 'b'));
+  assert.throws(() => assignmentsFor(plan), /belongs/);
+  plan.assignments.pop();
+  plan.briefs[0].dependsOn = ['d'];
+  assert.throws(() => assignmentsFor(plan), /cycle/);
+});
 
 test('parallel work respects predecessors, Windows path aliases, directory ownership and dirty dependencies', () => {
   const job = (id, files, dependsOn = []) => ({ id, files, dependsOn });

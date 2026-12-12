@@ -44,7 +44,7 @@ lands it.
 - Launched by the director: your brief is your whole assignment. Work in the files it names.
 - Not launched by the director: do what the owner asked you, by the rule above.
 - [First hour](plans/first-hour/README.md) is the production plan for both modes. [Build map](build_map.md) explains the design. The single assignment list is `plans/first-hour/fh2-jobs.json`. [INFERENCE](design/program/INFERENCE_IDEAS.md) supplies small polish ideas. Keep system changes in the production plan.
-- Search with `node plans/first-hour/fh2-status.mjs --find=rope`. Read one task and its local checks with `node plans/first-hour/fh2-status.mjs --job=carry-fitted`. Do not read the entire manifest to find one job. [Task router](docs/TASK_ROUTER.md) lists the existing fast checks.
+- Take an assignment with `node plans/first-hour/fh2-status.mjs --parallel=4` and `--job=departure-roster --available`. The assignment combines related briefs under one decision and one owner. The files under `briefs/` supply detail. Old per-brief checks and budgets do not stack. Use `--check=chart,log` to combine checks across assignments. [Task router](docs/TASK_ROUTER.md) lists the existing fast checks.
 - The owner's current request and [rulings](design/overhaul/00_RULINGS.md) determine direction. [The game](design/overhaul/01_THE_GAME.md) describes the vision. [Invariants](design/program/engine/INVARIANTS.md), [target](design/program/engine/TARGET.md) and [playable flight](design/overhaul/10_ENGINE.md) describe engineering constraints. Older plans, campaigns, logs and packets are references only. Retrieve history by commit.
 
 ## Engineering facts that keep the game working
@@ -89,7 +89,7 @@ Several agents edit this one folder at the same time.
 | Module owners | [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md), then the nearest `AGENTS.md` |
 | How the engine fits together | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | What the game should be | [`design/overhaul/`](design/overhaul/README.md) |
-| Where the work is | [`plans/first-hour/`](plans/first-hour/README.md): `fh2-jobs.json` (every job; `node plans/first-hour/fh2-status.mjs --open`), `briefs/` (one build brief per job) |
+| Where the work is | [`plans/first-hour/`](plans/first-hour/README.md): `fh2-jobs.json` (assignments and delivery details), `briefs/` (reference by part id) |
 | What landed and who is building what | `NOW.md` (who is building what), `fh2-status.mjs` (landed and open jobs), then `git log` |
 | Known traps and their causes | [`docs/COMMON_BUGS.md`](docs/COMMON_BUGS.md) |
 | Screens, HUD, menus | [`docs/UI_VISUAL_ITERATION.md`](docs/UI_VISUAL_ITERATION.md), [`design/frontend/STATION_STANDARD.md`](design/frontend/STATION_STANDARD.md) |
@@ -109,7 +109,7 @@ wrong; every check needed a 30–60 s game boot on a noisy machine, so results s
 and got re-run; small trials on a slow architecture were measured, found flat, and reverted;
 reviewers failed work for missing evidence, which bought more captures; finished PRs sat unmerged.
 
-- **A job exists to change the game.** It ends at its budget with a commit, or with a revert and
+- **An assignment exists to change the game.** It ends at its budget with a commit, or with a revert and
   two lines on why. Never with "more evidence needed".
 - **Three kinds of work, three fast checks. Pick the fastest check that can see your change.**
   - *Engine* (sim step, load, memory, stability): headless numbers in seconds or minutes:
@@ -131,7 +131,7 @@ reviewers failed work for missing evidence, which bought more captures; finished
 - **Biggest player-felt problem first.** A 45-second hang outranks a 0.3-second shave.
 - **Differences inside run-to-run noise are not wins**, and not worth a re-run: change something
   bigger.
-- **Land fast.** PRs are reviewed and merged the same hour. A job ends wired in: the
+- **Land fast.** PRs are reviewed and merged the same hour. An assignment ends wired in: the
   player meets it on the default launch, every caller is moved, and the code it replaces is deleted in the same
   change. Never leave work behind an off-by-default switch, a second path or an unwired module; if it cannot be
   finished, it does not land. (Owner, 2026-12-05: the repo filled with half-built systems this way.)
@@ -182,7 +182,7 @@ reviewers failed work for missing evidence, which bought more captures; finished
 ## How much checking a job gets (owner, 2026-12-09)
 
 Agents spin on bugs that do not matter and edge cases nobody meets. Check what the player meets, to the depth the risk
-earns, then stop. Every brief and packet names its risk tier; if it does not, use the table.
+earns, then stop. Use the highest applicable risk tier for the combined change. Check each distinct producer once. The director runs shared simulation checks once per affected batch. Use the table below.
 
 | Tier | What it covers | Checks | Review |
 |---|---|---|---|
