@@ -63,6 +63,15 @@ export function projectileFlightBackend() { return laneCore() ? 'wasm' : 'js'; }
 export const projectileStore = new ProjectileStore();
 const store = projectileStore;
 
+// Special ordnance and authored contacts without a flight row still use
+// their entity. A stale slot reference can never fall back to a recycled id.
+export function projectileAtContact(state, hit) {
+  const ref = hit?.bolt;
+  if (ref && ref.slot >= 0) return store.resolve(ref.slot, ref.generation, hit.projectileId);
+  const bolt = state?.entities?.get(hit?.projectileId);
+  return !ref || ref.life == null || bolt?.occupantGeneration === ref.life ? bolt : null;
+}
+
 // The public entity shape remains unchanged for rendering and serialization. Generation
 // guards prevent a retired entity from reading or changing a later occupant of its slot.
 export function bindBoltColumns(entity, tick = 0) {

@@ -5855,18 +5855,17 @@ export const audio = {
     // contact chip stays here as the fallback owner. When the same projectile also routed damage
     // this tick, `_onDamage` has already claimed the one voice and this handler stays silent.
     const entities = this.state && this.state.entities;
-    const target = p.targetId != null && entities && typeof entities.get === 'function'
-      ? entities.get(p.targetId)
-      : null;
+    const target = p.impactTarget || (p.targetId != null && entities && typeof entities.get === 'function'
+      ? entities.get(p.targetId) : null);
     const type = target && target.type || p.type;
     if (type !== 'asteroid') return;
     // An optic lattice cell answers a bolt or missile through `optic:contact` — the response
     // cue (thud / ping / split) IS the hit voice, so the generic rock chip would only blur
     // which answer the field gave. Kinetic rounds keep the chip: no optic response claimed
     // them. The predicate mirrors planOpticContact's own domain exactly.
-    if (target && opticMaterialOf(target) && p.projectileId != null
-      && typeof entities.get === 'function') {
-      const projectile = entities.get(p.projectileId);
+    if (target && opticMaterialOf(target) && p.projectileId != null) {
+      const projectile = p.bolt ? { data: { kind: p.bolt.kind, damageType: p.damageType } }
+        : entities?.get?.(p.projectileId);
       if (projectile && (isOpticEnergyBolt(projectile) || isOpticOrdnance(projectile))) return;
     }
     if (!this._claimImpactVoice(
@@ -5884,8 +5883,8 @@ export const audio = {
       position: p.pos,
       gain: 0.5 * voicePerformance.gainScale,
       rate: 1.4 * voicePerformance.rateScale,
-      entity: target,
-      velocity: target && target.vel,
+      entity: p.impactTarget ? null : target,
+      velocity: p.targetVelocity || target?.vel,
       playerOwned: !!(p.ownerId != null && this.state && p.ownerId === this.state.playerId),
     });
   },

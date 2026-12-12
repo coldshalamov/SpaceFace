@@ -58,6 +58,10 @@ test('socket boundary is rotation-aware and rejects remote contact before a sche
 test('late scrap contact never counts, actual exposed carrier flank does once',()=>{
  const h=full(compact()),d=h.door(1),w=h.wasp(0);d.pos.x+=130;h.tick();h.mark(w);w.pos={...d.pos};N.runtime.event(h.d,h.live,h.state,'physicsImpact',{aId:d.id,bId:w.id,impulse:100,tick:0,pos:{...d.pos}});h.tick();assert.equal(h.live.data.nest.returnHits,0);
  const c=h.carrier();w.pos={x:c.pos.x,z:c.pos.z+8.25};const payload={aId:c.id,bId:w.id,impulse:100,tick:0,pos:{...w.pos}};N.runtime.event(h.d,h.live,h.state,'physicsImpact',payload);h.tick();assert.equal(h.live.data.nest.returnHits,1);N.runtime.event(h.d,h.live,h.state,'physicsImpact',payload);h.tick();assert.equal(h.live.data.nest.returnHits,1);
+ const strike=h.events.find(e=>e.name==='projectile:hit'&&e.payload.targetId===w.id)?.payload;
+ assert.equal(strike.ownerId,h.player.id);
+ assert.equal(strike.damagePacket.channels.kinetic,strike.damage);
+ assert.equal(strike.damagePacket.penetration,1);
 });
 test('seated player pull retains authored 120-WU tear and finite vent after physical detachment',()=>{
  const h=compact(),d=h.door(0);h.mark(d);d.pos.x+=30;h.tick();assert.equal(d.data.nestDetached,true);assert.equal(h.live.data.nest.tornDoors,0);assert.equal(h.live.data.nest.remaining,6);

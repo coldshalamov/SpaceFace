@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
-import { bindBoltColumns, flyProjectiles, freeProjectileSlot, projectileStore } from '../src/core/projectileFlight.js';
+import { bindBoltColumns, flyProjectiles, freeProjectileSlot, projectileAtContact, projectileStore } from '../src/core/projectileFlight.js';
 import { weapons } from '../src/systems/weapons.js';
 import { combat } from '../src/systems/combat.js';
 import { WEAPONS } from '../src/data/weapons.js';
@@ -81,6 +81,47 @@ test('equal-time contacts keep the first candidate under the existing tie policy
     assert.equal(hits[0]?.targetId, first.id);
     assert.notEqual(hits[0]?.targetId, second.id);
   } finally { sim.dispose(); }
+});
+
+test('recycling a bolt before combat retains one burn credited to its original owner', () => {
+  let shot, replacement, hit;
+  const recycle = { name: 'recycle', init({ bus, state }) {
+    bus.on('projectile:hit', p => {
+      hit = p;
+      assert.equal(projectileAtContact(state, hit), shot);
+      freeProjectileSlot(shot);
+      replacement = { id: shot.id, type: 'projectile', alive: true, ownerId: p.targetId, team: 1,
+        radius: 1, ttl: 2, data: { kind: 'bullet', damage: 1 } };
+      bindBoltColumns(replacement, state.tick);
+      shot.data.damagePacket.statuses.length = 0;
+      shot.data.damagePacket.channels.thermal = 0;
+    });
+  } };
+  const sim = createSimulation({ seed: 4242, systems: [physics, recycle, weapons, combat] });
+  try {
+    const { state, bus } = sim;
+    state.mode = 'flight';
+    const pilot = ship(sim, -60, 0, 0);
+    state.playerId = pilot.id;
+    const target = ship(sim, 20, 0, 1);
+    shot = bolt(sim, pilot.id);
+    shot.data.damagePacket = { channels: { thermal: 17 }, statuses: [{ id: 'status_burning' }] };
+    const damage = [], burns = [];
+    bus.on('combat:damage', p => damage.push([p.attackerId, p.targetId]));
+    bus.on('combat:statusApplied', p => burns.push([p.attackerId, p.targetId, p.statusId]));
+    flyAndSweep(sim, shot);
+    assert.equal(hit.bolt.slot, replacement._slot);
+    assert.notEqual(hit.bolt.generation, projectileStore.generation[replacement._slot]);
+    assert.equal(projectileAtContact(state, hit), null);
+    assert.equal(hit.bolt.team, 0);
+    assert.ok(Object.isFrozen(hit.bolt));
+    assert.deepEqual(damage, [[pilot.id, target.id]]);
+    assert.equal(hit.damagePacket.channels.thermal, 17);
+    state.tick++;
+    sim.registry.get('combat').ensureKernel().prePhysics(DT);
+    assert.deepEqual(burns, [[pilot.id, target.id, 'status_burning']]);
+    assert.equal(replacement.data.damage, 1);
+  } finally { if (replacement) freeProjectileSlot(replacement); sim.dispose(); }
 });
 
 function fireAndIntegrate(sim, target, modifiers, ricochet = false) {

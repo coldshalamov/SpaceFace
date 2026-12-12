@@ -7,6 +7,7 @@
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { faction as REACH } from '../factions/reach.js';
 import { NEST_BAFFLE_PLACE_ID } from '../nestVisit.js';
+import { scalarHitToDamagePacket } from '../../combat/damage.js';
 
 export const encounterOrder = 705;
 export const trigger = deepFreeze({
@@ -397,8 +398,10 @@ function hitThroughCombat(d, target, playerId, impactorId) {
   // The regular damage owner creates deaths, loot and aftermath. A rejected hit is not a kill.
   const damage = Math.max(1, Number(target.hull) || 0) + Math.max(0, Number(target.shield) || 0)
     + Math.max(0, Number(target.armorHp) || 0) * 100 + 1000;
+  const pos = { x: target.pos.x, z: target.pos.z };
   d.emit('projectile:hit', { targetId: target.id, ownerId: playerId, damage, damageType: 'kinetic',
-    pos: { x: target.pos.x, z: target.pos.z }, penetration: 1,
+    pos, penetration: 1,
+    damagePacket: scalarHitToDamagePacket({ damage, pos, penetration: 1 }),
     origin: { kind: 'nest_return', impactorId } });
 }
 

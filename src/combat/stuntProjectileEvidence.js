@@ -3,6 +3,7 @@
 import { journalFor, bodyLife, angleBetween, EVIDENCE_REVISION, EVIDENCE_LIMITS } from './stuntEvidence.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
+import { projectileAtContact } from '../core/projectileFlight.js';
 import { isSurfaceContactReceipt, surfaceResponseFor, SURFACE_RESPONSE } from '../core/surfaceContact.js';
 import { witnessLineOfSight } from './stuntWitnesses.js';
 import { readTumbleStatus } from './tumbleStatus.js';
@@ -145,7 +146,7 @@ if(!addNode(j,root,reflection))return null;shot.reflections.push(reflection);sho
 const influence=j.bodies.get(shot.lifeId);if(influence){influence.lastTick=state.tick;influence.edges=shot.reflections.length;}
 return reflection;}
 /** Bind physical target contact to the later routed damage. No actor/weapon/position guessing. */
-export function prepareProjectileContact(state,payload){const record=own(state),body=state.entities?.get(payload?.projectileId),target=state.entities?.get(payload?.targetId);if(!record||!body||!target||!valid(payload.projectileVelocity)||!valid(payload.targetVelocity)||!valid(payload.pos)||!valid(payload.normal))return null;
+export function prepareProjectileContact(state,payload){const record=own(state),body=projectileAtContact(state,payload),target=state.entities?.get(payload?.targetId);if(!record||!body||!target||!valid(payload.projectileVelocity)||!valid(payload.targetVelocity)||!valid(payload.pos)||!valid(payload.normal))return null;
 const shot=shotFor(state,body),root=shot?.rootId&&journalFor(state).roots.get(shot.rootId);if(!shot||shot.invalid||!recent(root,state.tick)||!isHostile(state,target)||!same(payload.projectileVelocity,shot.expectedVelocity)||Object.keys(record.contacts).length>=32)return null;
 const targetLife=bodyLife(target,state),id=`projectile-contact:${shot.lifeId}:${targetLife.id}:${state.tick}`;if(record.contacts[id])return record.contacts[id];
 const radius=(body.radius||0)+(target.radius||0);if(distance(payload.pos,target.pos)>radius+.1)return null;

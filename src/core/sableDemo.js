@@ -5,6 +5,7 @@ import { createSimulation } from './sim.js';
 import { physics } from './physics.js';
 import { flightV3 } from '../systems/flightV3.js';
 import { combat } from '../systems/combat.js';
+import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { makeShipEntitySpec } from '../systems/ships.js';
 import { MODULES } from '../data/modules.js';
 
@@ -29,7 +30,9 @@ export async function measureSableDemo({defId,beforeFittings,afterFittings,modul
         if(family==='drive'){state.input.moveZ=tick<90?1:0;state.input.brake=tick>=90;}
         if(family==='shield'&&tick>=30&&tick<=90&&tick%30===0){
           const before={shield:ship.shield,hull:ship.hull};
-          sim.registry.get('combat').onHit({targetId:ship.id,ownerId:null,damage:30,damageType:'kinetic',pos:{x:ship.pos.x,z:ship.pos.z}});
+          const pos={x:ship.pos.x,z:ship.pos.z};
+          sim.registry.get('combat').onHit({targetId:ship.id,ownerId:null,pos,
+            damagePacket:scalarHitToDamagePacket({damage:30,pos}),origin:{kind:'sable_demo',id:'shield_test'}});
           impacts.push({tick,shieldAbsorbed:before.shield-ship.shield,hullLost:before.hull-ship.hull});
         }
         sim.step(1/60);const speed=Math.hypot(ship.vel.x,ship.vel.z);peakSpeed=Math.max(peakSpeed,speed);

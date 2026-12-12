@@ -15,6 +15,7 @@ import {
 } from '../data/salvageLegality.js';
 import { entityIndexVersion, entityIndexLaneVersion, indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { hash32 } from '../core/rng.js';
+import { scalarHitToDamagePacket } from '../combat/damage.js';
 
 const TETHER_AWAY_DISTANCE = 260;
 // INF-U7: the unstable reactor is ordnance, not a cutscene. Damage cooks the fuse
@@ -602,6 +603,7 @@ export const salvageActions = {
         pos: { x: pos.x, z: pos.z },
         origin: { kind: 'salvage_core', id: entity.id },
       };
+      payload.damagePacket = scalarHitToDamagePacket(payload);
       if (combat && typeof combat.onHit === 'function') combat.onHit(payload);
       else if (this._bus && this._bus.emit) this._bus.emit('combat:hit', payload);
       hits.push(victim.id);
@@ -693,6 +695,7 @@ export const salvageActions = {
         pos: { x: pos.x, z: pos.z },
         origin: { kind: 'salvage_reactor', id: entity.id },
       };
+      payload.damagePacket = scalarHitToDamagePacket(payload);
       if (combat && typeof combat.onHit === 'function') combat.onHit(payload);
       else if (this._bus && this._bus.emit) this._bus.emit('combat:hit', payload);
       hits.push(victim.id);

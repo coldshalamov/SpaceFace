@@ -6,6 +6,7 @@
 // credit settlement always goes through registered missions + economy authorities.
 
 import { createSimulation } from '../core/sim.js';
+import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { hash32 } from '../core/rng.js';
 import { planGateScene } from '../data/gateControl.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
@@ -335,6 +336,7 @@ function applyCombatDamage(ctx, attacker, damageTaken, receipt) {
         targetId: e.id,
         ownerId: attacker && attacker.id != null ? attacker.id : null,
         damage: hitDamage,
+        damagePacket: scalarHitToDamagePacket({ damage: hitDamage, pos: e.pos }),
         damageType: 'kinetic',
         pos: { x: e.pos.x, z: e.pos.z },
         weaponId: 'hunter_route_enemy_return_fire',
@@ -475,10 +477,12 @@ function completeBountyViaKill(ctx, mission, receipt) {
         (Number(contact.hull) || 0)
         + (Number(contact.armorHp) || 0)
         + (Number(contact.shield) || 0));
+      const damage = Math.max(250, totalHp * 12);
       const result = ctx.combat.onHit({
         targetId: contact.id,
         ownerId: ctx.state.playerId,
-        damage: Math.max(250, totalHp * 12),
+        damage,
+        damagePacket: scalarHitToDamagePacket({ damage, pos: contact.pos }),
         damageType: 'kinetic',
         pos: { x: contact.pos.x, z: contact.pos.z },
         weaponId: 'wpn_pulse_laser_s',

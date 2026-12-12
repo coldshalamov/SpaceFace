@@ -47,6 +47,14 @@ export class ProjectileStore {
     return slot;
   }
 
+  // Contacts may outlive a row. Only the synchronous continuation owner can
+  // turn an issued handle back into the same live projectile.
+  resolve(slot, generation, id) {
+    if (this.generation[slot] !== generation) return null;
+    const bolt = this.entities[slot];
+    return bolt?.id === id ? bolt : null;
+  }
+
   free(slot) {
     const entity = this.entities[slot];
     if (!entity) return;

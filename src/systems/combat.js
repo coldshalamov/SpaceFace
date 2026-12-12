@@ -6,7 +6,7 @@ import { KillCause, KillSurface } from '../combat/killCausality.js';
 import { removeCargo } from './cargo.js';
 import { hash32 } from '../core/rng.js';
 import { getCombatKernel } from '../combat/kernel.js';
-import { friendlyFireRefuses, legacyHitToDamagePacket, scalarHitToDamagePacket } from '../combat/damage.js';
+import { friendlyFireRefuses, scalarHitToDamagePacket } from '../combat/damage.js';
 import { createVictimRewardRng, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
 import { queryEntities, CORE_FLAGS } from '../core/coreQuery.js';
@@ -797,36 +797,36 @@ export const combat = {
     }
   },
 
-  // Transitional adapter: authored projectile/beam packets are routed directly; older scalar hit
-  // producers still pass through the legacy bridge until their emitters migrate.
-  onHit({ targetId, ownerId, damage, damageType, pos, penetration = 0, impulse = null, heat = 0, statuses = [], damagePacket = null, packet = null, weaponId = null, origin = null }) {
+  // The live producers carry packets. Older probes call this port directly with
+  // an amount. Normalize those at entry so they obey the same combat rules.
+  onHit(hit) {
+    const { targetId, ownerId, damageType, pos, weaponId, origin } = hit;
     if (targetId === this.state.playerId && this.playerIsDockProtected()) {
       return { ok: false, reason: 'target_docked', targetId, attackerId: ownerId == null ? null : ownerId };
     }
+    const target = this.state.entities.get(targetId);
+    if (hit.targetGeneration != null && hit.targetGeneration !== target?.occupantGeneration) {
+      return { ok: false, reason: 'target_replaced', targetId, attackerId: ownerId ?? null };
+    }
     markDirty(this.state, targetId, DIRTY.COMBAT);
     if (ownerId != null) markDirty(this.state, ownerId, DIRTY.COMBAT);
-    let authoredPacket = damagePacket || packet || null;
-    const target = this.state.entities.get(targetId);
+    let authoredPacket = hit.damagePacket || hit.packet || scalarHitToDamagePacket(hit);
     // This demolition cast is physical wreckage; gun damage still belongs to the kernel.
     if (['wreck', 'asteroid'].includes(target?.type) && Number.isInteger(target.data?.battlefieldSlot)
       && this.state.missions?.active?.some(m => m.status === 'active'
         && m.id === target.data.missionTag && m.params?.workingBattlefield)) {
-      authoredPacket ||= legacyHitToDamagePacket({ damage, damageType, pos, penetration, impulse, heat, statuses });
       authoredPacket = { ...authoredPacket, flags: { ...authoredPacket.flags, allowAnyTarget: true } };
     }
     // Weak-point bonus (BP-02): a PLAYER shot landing in a large hull's exposed subsystem arc does
     // bonus damage. Player-only + flag-gated (`combat.weakPoints`, OFF in the golden) + geometric, so
     // NPC combat and the deterministic 47-A sim are untouched. Scales the outgoing packet.
     const weakMult = this._weakPointMult(targetId, ownerId, pos);
+    const gun = weaponId || authoredPacket.source?.weaponId;
     const result = this.ensureKernel().routeDamage({
       attackerId: ownerId,
       targetId,
-      packet: authoredPacket
-        ? scaleDamagePacket(damagePacketWithHit(authoredPacket, pos), weakMult)
-        : legacyHitToDamagePacket({ damage: damage * weakMult, damageType, pos, penetration, impulse, heat, statuses }),
-      origin: origin || (weaponId || authoredPacket && authoredPacket.source && authoredPacket.source.weaponId
-        ? { kind: 'weapon', id: weaponId || authoredPacket.source.weaponId }
-        : { kind: 'legacy', id: 'projectile:hit' }),
+      packet: scaleDamagePacket(damagePacketWithHit(authoredPacket, pos), weakMult),
+      origin: origin || (gun ? { kind: 'weapon', id: gun } : { kind: 'projectile', id: hit.projectileId ?? null }),
     });
     // Arc-wire: an energy shot into a hull the Snarl has pinned loads that chord. Kinetic
     // shots and optic rocks keep their own contact. The chord, not this hit, pays the crosser.
@@ -1666,7 +1666,8 @@ export const combat = {
             ...beam.damagePacket,
             hit: { ...beam.damagePacket.hit, approach: { x: dx, z: dz },
               normal: { x: beam.to.x - bestE.pos.x, z: beam.to.z - bestE.pos.z } },
-          } : beam.damagePacket || null,
+          } : beam.damagePacket || scalarHitToDamagePacket({ damage: beam.dpsThisTick,
+            damageType: beam.dmgType || 'energy', pos: beam.to, approach: { x: dx, z: dz } }),
           weaponId: beam.weaponId || null,
           ...(beam.twinThermal ? { origin: { kind: 'weapon', id: beam.weaponId, beamKey: beam.beamKey } } : null),
           pos: { x: beam.to.x, z: beam.to.z },
@@ -1879,7 +1880,8 @@ function scaleDamagePacket(packet, mult) {
 }
 
 function damagePacketWithHit(packet, pos) {
-  if (!pos) return packet;
+  // Physics already captured the hit point before publishing the event.
+  if (!pos || (packet.hit?.pos && packet.hit.pos.x === pos.x && packet.hit.pos.z === pos.z)) return packet;
   return {
     ...packet,
     channels: { ...(packet.channels || {}) },

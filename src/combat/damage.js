@@ -1232,10 +1232,6 @@ export function scalarHitToDamagePacket({ damage = 0, damageType = 'kinetic', po
   };
 }
 
-export function legacyHitToDamagePacket(input = {}) {
-  return scalarHitToDamagePacket(input);
-}
-
 function applyArmorFlat(channels, flat, order) {
   const total = sumChannels(channels);
   if (!(total > 0) || !(flat > 0)) return { ...channels };

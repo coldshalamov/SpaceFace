@@ -22,6 +22,14 @@ import { worldNowFor } from '../worldFrame.js';
 import { hash32 } from '../../core/rng.js';
 import { spawnImpactSparks } from './combatContactVfx.js';
 
+// A fast bolt can bank twice within one step. Match each committed contact
+// to its own surface, even if its flight slot is already back in use.
+function bounceKey(p) {
+  return p.bolt
+    ? `${p.projectileId}/${p.bolt.slot}/${p.bolt.generation}/${p.tick}/${p.targetId}`
+    : String(p.projectileId);
+}
+
 // The VFX instance remains the event, beam, and shared-pool owner. These methods render its
 // existing weapon-fire and impact pictures without a second pool or lifecycle.
 export function createWeaponImpactVfxMethods({
@@ -311,7 +319,7 @@ export function createWeaponImpactVfxMethods({
     }
     let pending = this._pendingProjectileBounces;
     if (!pending) pending = this._pendingProjectileBounces = new Map();
-    const key = String(p.projectileId);
+    const key = bounceKey(p);
     pending.delete(key);
     if (pending.size >= 64) {
       const oldest = pending.keys().next();
@@ -327,7 +335,7 @@ export function createWeaponImpactVfxMethods({
 
   _takeProjectileBounce(p) {
     if (!p || p.projectileId == null || !this._pendingProjectileBounces) return null;
-    const key = String(p.projectileId);
+    const key = bounceKey(p);
     const bounce = this._pendingProjectileBounces.get(key);
     if (!bounce) return null;
     if (bounce.targetId != null && p.targetId != null && bounce.targetId !== p.targetId) return null;
@@ -356,9 +364,11 @@ export function createWeaponImpactVfxMethods({
     if (this.state && admitStructuralFxCue('projectile:hit', p, this.state)) {
       this._onArcadeBankShot(p, 'projectile:hit');
     }
-    const tgt = this._ent(p.targetId);
-    const fid = (tgt && tgt.factionId) || null;
-    const hitShield = tgt && tgt.shield > 0;
+    const live = this._ent(p.targetId);
+    const tgt = p.targetGeneration == null || p.targetGeneration === live?.occupantGeneration ? live : null;
+    const surface = p.impactTarget || tgt;
+    const fid = surface?.factionId || null;
+    const hitShield = surface?.shield > 0;
     const profile = resolveImpactPresentationProfile(p && p.weaponId, p);
     const scale = profile.scale || 1;
     const recipe = resolveWeaponRecipe(p && p.weaponId, p);
@@ -463,9 +473,9 @@ export function createWeaponImpactVfxMethods({
     // contact receipt, so the later combat:damage handler contributes heat/residue rather than a
     // second structural burst. Shield is a field and never throws solid ejecta.
     if (!hitShield && (contact == null || contact.damagePictured !== true)) {
-      const armorNow = tgt && (Number(tgt.armor) || Number(tgt.armorHp) || 0);
+      const armorNow = surface && (Number(surface.armor) || Number(surface.armorHp) || 0);
       const layer = armorNow > 0 ? 'armor' : 'hull';
-      const materialId = impactMaterialForTarget(tgt, layer);
+      const materialId = impactMaterialForTarget(surface, layer);
       const amount = Number.isFinite(p && p.damage)
         ? p.damage
         : (Number.isFinite(p && p.amount) ? p.amount : 18);
@@ -483,7 +493,7 @@ export function createWeaponImpactVfxMethods({
         surfaceX, 0.2, surfaceZ, nx, 0, nz, true,
         impactSeverityForAmount(amount, profile),
         materialId,
-        impactRadiusWU((tgt && tgt.radius) || 6, amount, profile),
+        impactRadiusWU(surface?.radius || 6, amount, profile),
         _impactOpts,
       );
       this._impactPartialAdmission = false;
@@ -871,8 +881,7 @@ export function createWeaponImpactVfxMethods({
     const reflectAngle = Math.atan2(skip.rz, skip.rx);
     const heavy = variant === 'railgun' || variant === 'siege-lance';
     const speedScale = (reduced ? 0.7 : 1) * (heavy ? 1.25 : 1);
-    const proj = p && p.projectileId != null ? this._ent(p.projectileId) : null;
-    const terminated = !proj || proj.alive === false;
+    const terminated = !(p?.bounced || p?.pierceThrough || p?.attackContinued);
     const second = ricochetSecondPath(skip.graze, terminated);
     this._impactParticleCone(sx, sz, reflectAngle, 0.42,
       55 * speedScale, 120 * speedScale,

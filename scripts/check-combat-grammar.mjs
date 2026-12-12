@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createCombatKernel } from '../src/combat/kernel.js';
-import { legacyHitToDamagePacket } from '../src/combat/damage.js';
+import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { selectHitSubsystem } from '../src/combat/geometry.js';
 import { createCombatCatalog, ensureCombatant } from '../src/combat/runtime.js';
 import { validateCombatCatalog } from '../src/combat/validate.js';
@@ -284,7 +284,7 @@ function checkSingleDamageRoute() {
   fixture.kernel.routeDamage({
     attackerId: 1,
     targetId: 2,
-    packet: legacyHitToDamagePacket({ damage: 10, damageType: 'energy', pos: { x: 80, z: 0 } }),
+    packet: scalarHitToDamagePacket({ damage: 10, damageType: 'energy', pos: { x: 80, z: 0 } }),
     origin: { kind: 'legacy', id: 'projectile:hit' },
   });
 

@@ -54,6 +54,7 @@ import { rapierRuntimeBlocked, rapierRuntimeBlockedRemainingMs } from './rapierC
 // perfRuntime (perfNow) rather than touching wall time from a simulation owner.
 import { perfNow } from './perfRuntime.js';
 import { surfaceContactFromBodies } from './surfaceContact.js';
+import { scalarHitToDamagePacket } from '../combat/damage.js';
 import {
   corridorPlayableBounds,
   isCorridorSector,
@@ -2625,21 +2626,46 @@ export function projectileHitPayload(proj, targetOrId, pos, receipt) {
   if (foundryBankPlateProxy(target) && !(target.shield > 0) && receipt?.normal) {
     frame.normal = { x: receipt.normal.x, z: receipt.normal.z };
   }
+  // Copy the contact while the flight row is still ours. Keep the envelope
+  // writable for synchronous pierce, deflection and damage arbitration.
+  const slot = projectileStore.entities[proj._slot] === proj ? proj._slot : -1;
+  const lineage = pd.attackRuntime;
+  const bolt = Object.freeze({
+    slot, generation: slot >= 0 ? projectileStore.generation[slot] : null,
+    life: proj.occupantGeneration ?? null, kind: pd.kind,
+    team: pd.attackSource?.team ?? proj.team, sourceLife: pd.attackSource?.life ?? null,
+    lineageId: lineage?.lineageId, specDigest: lineage?.specDigest, lineageGeneration: lineage?.generation,
+  });
   const payload = {
+    bolt,
+    tick: receipt?.tick,
     targetId,
+    targetGeneration: target?.occupantGeneration,
+    impactTarget: target ? Object.freeze({
+      type: target.type, factionId: target.factionId, radius: target.radius,
+      shield: target.shield, armorHp: target.armorHp ?? target.armor,
+      surfaceMaterial: receipt?.material,
+      data: target.type === 'asteroid' ? Object.freeze({
+        material: target.data?.material, substance: target.data?.substance, opticMaterial: target.data?.opticMaterial,
+      }) : undefined,
+    }) : null,
     projectileId: proj.id,
     projectileVelocity: { x:vx,z:vz },
     targetVelocity: target?.vel ? { x:target.vel.x,z:target.vel.z } : null,
     ownerId: proj.ownerId,
     damage: projectileDamage(proj) || 0,
     damageType: pd.damageType || 'kinetic',
-    pos,
+    pos: { x: pos.x, z: pos.z },
     approach: frame.approach,
     normal: frame.normal,
   };
   if (receipt) payload.receipt = receipt;
   if (pd.weaponId != null) payload.weaponId = pd.weaponId;
-  if (pd.damagePacket) payload.damagePacket = cloneDamagePacketWithHit(pd.damagePacket, pos, frame.approach, frame.normal);
+  payload.damagePacket = pd.damagePacket
+    ? cloneDamagePacketWithHit(pd.damagePacket, pos, frame.approach, frame.normal)
+    : scalarHitToDamagePacket({ damage: payload.damage, damageType: payload.damageType,
+      pos, approach: frame.approach, normal: frame.normal,
+      source: pd.weaponId != null ? { weaponId: pd.weaponId } : null });
   return payload;
 }
 

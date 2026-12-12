@@ -42,7 +42,7 @@ import {
 } from '../data/modelTruth.js';
 import { wrapAngle } from '../core/rng.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
-import { bindBoltAttackRuntime } from '../core/projectileFlight.js';
+import { bindBoltAttackRuntime, projectileAtContact } from '../core/projectileFlight.js';
 import {
   resolveWeaponImpulseForHit,
   recordImpulseProvenance,
@@ -779,6 +779,9 @@ export const weapons = {
     // the optic owner settles the contact here and marks req.handled so the beam stops.
     on('optic:beamContact', (req) => handleOpticBeamContact(this, req));
     on('projectile:hit', (payload) => {
+      // Damage already has its packet. Only the live generation may spend
+      // a continuation, plant a mine or redirect the projectile.
+      if (payload?.bolt && !projectileAtContact(this.state, payload)) return;
       applyProjectilePhysicalContact(this, payload);
       if (handleOpticProjectileHit(this, payload)) {
         prepareProjectileContact(this.state, payload);
@@ -2573,7 +2576,7 @@ export const weapons = {
     // only to the exact body that hit, even among several rounds from the same shooter.
     if (!this._attackLive?.size || payload?.projectileId == null) return;
     const state = this.state;
-    const projectile = state?.entities?.get(payload.projectileId);
+    const projectile = projectileAtContact(state, payload);
     const live = liveAttackForProjectile(this, projectile);
     if (!live || (payload.ownerId != null && projectile.ownerId !== payload.ownerId)) return;
     if (!live.runtime) {
@@ -2675,6 +2678,7 @@ export const weapons = {
       const n = (receipt && receipt.normal) || payload.normal || null;
       const at = payload.pos || projectile.pos;
       this.bus.emit('projectile:bounced', {
+        tick: payload.tick, bolt: payload.bolt,
         x: at ? at.x : 0, z: at ? at.z : 0,
         nx: n ? Number(n.x) || 0 : 0, ny: n ? Number(n.z) || 0 : 0,
         weaponId: projectile.data?.weaponId ?? payload.weaponId ?? null,
@@ -3624,7 +3628,7 @@ const PHYSICAL_CONTACTS = new WeakMap();
 export function applyProjectilePhysicalContact(host, payload) {
   const state = host && host.state;
   if (!state || !payload || payload.physicalDelivered) return;
-  const projectile = state.entities?.get(payload.projectileId);
+  const projectile = projectileAtContact(state, payload);
   const target = state.entities?.get(payload.targetId);
   if (!projectile || !target || target.alive === false) return;
   const stamp = `${state.tick}:${target.id}`;
@@ -3820,7 +3824,7 @@ function handleOpticProjectileHit(host, payload) {
   if (!state || !payload || payload.projectileId == null || payload.targetId == null) return false;
   const entities = state.entities;
   if (!entities || typeof entities.get !== 'function') return false;
-  const projectile = entities.get(payload.projectileId);
+  const projectile = projectileAtContact(state, payload);
   const target = entities.get(payload.targetId);
   if (!projectile || projectile.alive === false || projectile.type !== 'projectile' || !opticMaterialOf(target)) return false;
   if (!host._opticFamilies) host._opticFamilies = new Map();
@@ -3981,7 +3985,7 @@ function tryGunnerRicochet(host, payload) {
   if (!payload || payload.attackContinued === true) return false;
   if (payload.ownerId !== state.playerId) return false;
   const entities = state.entities;
-  const projectile = entities && entities.get(payload.projectileId);
+  const projectile = projectileAtContact(state, payload);
   if (!projectile || projectile.type !== 'projectile' || projectile.alive === false) return false;
   const data = projectile.data || (projectile.data = {});
   if (data.kind !== 'bullet' || data.gunnerRicochetSpent === true) return false;
@@ -4028,7 +4032,7 @@ function tryGunnerRicochet(host, payload) {
 function suppressHitPayload(payload) {
   if (!payload) return;
   payload.damage = 0;
-  payload.damagePacket = null;
+  payload.damagePacket = scalarHitToDamagePacket({ pos: payload.pos });
   payload.packet = null;
   payload.statuses = [];
   payload.heat = 0;
