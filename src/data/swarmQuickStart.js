@@ -51,3 +51,29 @@ export function swarmQuickStartExtras() {
     openArmoryBeforeRound1: SWARM_QUICK_START.openArmoryBeforeRound1,
   };
 }
+
+/** Short rematch code `ROOM1-<ARENA>-<SEED>`; null for an unsupported arena or a seed
+ *  outside positive uint32. Pure: validates via the survival arena catalog. */
+export function encodeSwarmCourse(course) {
+  if (!course || typeof course !== 'object') return null;
+  const arena = typeof course.arenaId === 'string'
+    ? survivalArenaById(course.arenaId.trim().toLowerCase())
+    : null;
+  const seed = course.seed;
+  if (!arena || !Number.isInteger(seed) || seed < 1 || seed > 0xffffffff) return null;
+  return `ROOM1-${arena.id.toUpperCase()}-${seed.toString(36).toUpperCase()}`;
+}
+
+/** Inverse of encodeSwarmCourse; null for a bad version, extra fields, an unsupported
+ *  arena, or a malformed, zero, leading-zero, or overflowing seed. */
+export function decodeSwarmCourse(code) {
+  if (typeof code !== 'string') return null;
+  const parts = code.trim().split('-');
+  if (parts.length !== 3 || parts[0].toUpperCase() !== 'ROOM1') return null;
+  const arena = survivalArenaById(parts[1].toLowerCase());
+  if (!arena || !/^[0-9A-Za-z]+$/.test(parts[2])) return null;
+  const seedText = parts[2].toUpperCase();
+  const seed = parseInt(seedText, 36);
+  if (seed < 1 || seed > 0xffffffff || seed.toString(36).toUpperCase() !== seedText) return null;
+  return { arenaId: arena.id, seed };
+}

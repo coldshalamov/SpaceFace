@@ -20,6 +20,7 @@ import {
   CRUCIBLE_DEFAULT_RULESET,
   buildCrucibleRetryRequest,
   buildSwarmAgainRequest,
+  buildSwarmCourseRequest,
   crucibleHullChoices,
   crucibleHullSetupFor,
   crucibleSetupFor,
@@ -88,6 +89,8 @@ import { createCruciblePreparation, createSwarmPlayFront } from '../orrery/cruci
 import { powerStripEntries } from '../powerRail.js';
 import { createHeldRanksStrip, heldRankEntries } from '../pilotCards.js';
 import { pickBuildName, SWARM_BUILD_NAMES } from '../../data/swarmRanks.js';
+import { encodeSwarmCourse, decodeSwarmCourse } from '../../data/swarmQuickStart.js';
+import { queueSwarmRetryCounter } from '../swarmTeaching.js';
 import { masteryFeatById } from '../../data/achievements.js';
 import { swarmDoorExotic, swarmDoorSheetForStarterId, swarmDoorStarterCards } from '../swarmDoorTraits.js';
 import { reducedMotion as orreryMotionReduced } from '../orrery/motion.js';
@@ -804,6 +807,8 @@ export const crucibleScreen = {
     let raceGhost = !!(previous && previous.ghostHash);
     // PQ-160.02: a pasted run code's challenge terms ride to launch through here.
     let pendingShare = null;
+    let playGun = null;
+    let launching = false;
     // PQ-146: a Best Line's "Practice this line" stages the same seed, the recorded ruleset and
     // your own ghost — flagged so the launch files under the 'practice' record mode.
     let practiceQueued = false;
@@ -2014,8 +2019,9 @@ export const crucibleScreen = {
       if (seedRow && typeof seedRow.appendChild === 'function') seedRow.appendChild(toggle);
       else shareRow.insertBefore(toggle, shareBody);
     }
-    const shareNote = el('p', 'k-t-fine k-38 sf-crd-share-sub',
-      'A run code sets the seed, the build and the rules. A ghost code adds a hull to race.');
+    const shareHelp = 'A course uses your ship in unranked practice. A run sets the build and rules. A ghost adds a rival.';
+    const shareNote = el('p', 'k-t-fine k-38 sf-crd-share-sub', shareHelp);
+    shareNote.setAttribute('role', 'status');
     const codeRow = el('div', 'k-words k-words--row sf-crd-share');
     const codeInput = el('input', 'k-input sf-crd-code');
     codeInput.type = 'text';
@@ -2023,11 +2029,37 @@ export const crucibleScreen = {
     codeInput.spellcheck = false;
     codeInput.autocomplete = 'off';
     codeInput.setAttribute('aria-label', 'Run share code');
-    codeInput.placeholder = 'SFC1-…';
+    codeInput.placeholder = 'ROOM1-… / SFC1-…';
     paintInput(codeInput);
     const useCode = word('Use code', 'k-word--fine');
     paintKey(useCode, 'small');
+    const isCourse = () => /^ROOM/i.test(codeInput.value.trim());
+    codeInput.addEventListener('input', () => {
+      const course = isCourse() && decodeSwarmCourse(codeInput.value);
+      useCode.textContent = course ? 'Play unranked' : 'Use code';
+      shareNote.textContent = course
+        ? `${survivalArenaById(course.arenaId).label} · Round 1 · Your ship and starting gun · No rewards`
+        : shareHelp;
+    });
     useCode.addEventListener('click', () => {
+      if (launching) return;
+      if (isCourse()) {
+        const hullId = hullChoices.find(choice => choice.id === swarmShipId && choice.earned)?.hullId;
+        const request = buildSwarmCourseRequest(codeInput.value, { hullId, gunDefId: playGun, stake });
+        if (!request) {
+          shareNote.textContent = 'Unknown course. Check the room and the ROOM1 code.';
+          cue('deny');
+          return;
+        }
+        launching = true;
+        clearQueuedChallenge();
+        cue('confirm');
+        if (!requestSharedCrucibleRun(ctx.bus, request.setup, request.ruleset)) {
+          launching = false;
+          shareNote.textContent = 'Course unavailable. Check the ship and try again.';
+        }
+        return;
+      }
       const res = applyRunShareCode(codeInput.value);
       if (!res.ok) {
         pendingShare = null;
@@ -2139,6 +2171,7 @@ export const crucibleScreen = {
         return;
       }
       codeInput.value = res.code;
+      useCode.textContent = 'Use code';
       try { codeInput.focus(); codeInput.select(); } catch { /* manual copy stays available */ }
       let copied = false;
       try {
@@ -2597,8 +2630,7 @@ export const crucibleScreen = {
         const remembered = doorStarters.find((card) => card.shipId === doorPick.hullId);
         swarmShipId = `hull:${(remembered || doorStarters[0]).shipId}`;
       }
-      let playGun = swarmDoorGunFor(playHullId(), doorPick)?.defId || null;
-      let launching = false;
+      playGun = swarmDoorGunFor(playHullId(), doorPick)?.defId || null;
       const playSwarm = () => {
         if (launching) return;
         const hullId = playHullId();
@@ -3798,18 +3830,30 @@ function revealInLedger(node) {
   try { node.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch { /* stub DOM */ }
 }
 
+/** Names and capped ranks come from the same catalogs as the live hand. Only public
+ * labels enter this line, even when the full result also contains a wreck or ghost. */
+export function swarmBuildReceipt(result) {
+  if (result?.ruleset !== SWARM_RULESET || !result.outcome || !result.swarmBuild) return null;
+  const { hullId, nodes } = result.swarmBuild;
+  const hull = SHIPS.find(ship => ship.id === hullId)?.name;
+  const room = survivalArenaById(result.arenaId)?.label;
+  const round = runOverRound(result);
+  if (!hull || !room || !Number.isInteger(round) || round < 1 || !Array.isArray(nodes)) return null;
+  const ranks = heldRankEntries({ pilot: { nodes } }).map(({ label, rank }) => `${label} ${rank}`);
+  return `Swarm · ${hull} · ${room} · Round ${round} · ${ranks.join(' + ') || 'No ranked cards'}`;
+}
+
 /**
- * Copy result / Copy ghost: two fine words that put the finished run on the clipboard. The
+ * Copy result, build or ghost from the finished run. The
  * clipboard is a convenience, never a service: when the host refuses, the text lands selected in
  * a field and the status line says so — the note follows what actually happened, not the click.
  */
-function shareCopyRow(band, { summary, ghostText, ghostField }) {
-  if (!summary && !ghostText) return;
+function shareCopyRow(band, { summary, receipt, ghostText, ghostField }) {
+  if (!summary && !receipt && !ghostText) return;
   const actions = el('div', 'sf-crres__share-actions');
   const status = el('p', 'k-t-fine k-62 sf-crres__share-status');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
-  let resultField = null;
   const copyWord = (label, ariaLabel, onClick) => {
     const button = word(label, 'k-word--fine sf-crres__share-link sf-crres__share-copy');
     button.setAttribute('aria-label', ariaLabel);
@@ -3817,11 +3861,13 @@ function shareCopyRow(band, { summary, ghostText, ghostField }) {
     actions.appendChild(button);
     return button;
   };
-  if (summary) {
-    copyWord('Copy result', 'Copy the result as one line to post', () => {
-      copyShareText(summary).then((copied) => {
+  const addLine = (caption, value, description) => {
+    if (!value) return;
+    let field = null;
+    copyWord(`Copy ${caption.toLowerCase()}`, description, () => {
+      copyShareText(value).then((copied) => {
         if (copied) {
-          status.textContent = 'Result copied — paste it anywhere.';
+          status.textContent = `${caption} copied — paste it anywhere.`;
           revealInLedger(status);
           cue('confirm');
           return;
@@ -3829,17 +3875,14 @@ function shareCopyRow(band, { summary, ghostText, ghostField }) {
         // No clipboard (or it refused): show the line itself, selected, in a field of its own.
         // The note goes first: its line grows the band, and the field is scrolled into view
         // against the finished height.
-        status.textContent = 'Result is selected in the field — copy it from there.';
-        if (!resultField) {
-          resultField = shareItem(band, {
-            caption: 'Result', value: summary, ariaLabel: 'Result line', linkLabel: null,
-          });
-        }
-        resultField.value = summary;
-        selectField(resultField);
+        status.textContent = `${caption} is selected in the field — copy it from there.`;
+        field ??= shareItem(band, { caption, value, ariaLabel: `${caption} line` });
+        selectField(field);
       });
     });
-  }
+  };
+  addLine('Result', summary, 'Copy the result as one line to post');
+  addLine('Build', receipt, 'Copy the hull, room, round and card ranks');
   if (ghostText) {
     copyWord('Copy ghost', 'Copy the ghost block', () => {
       copyShareText(ghostText).then((copied) => {
@@ -3858,7 +3901,7 @@ function shareCopyRow(band, { summary, ghostText, ghostField }) {
   band.appendChild(status);
 }
 
-export function buildShareBand(result, runRecord = null) {
+export function buildShareBand(result, runRecord = null, { onRematch } = {}) {
   // Without a settled record there is nothing honest to share: the old plate printed a run code
   // beside 'No flight record was kept for that run.' (DEMO-SWARM-UX-2 contradiction).
   if (!result) return null;
@@ -3876,7 +3919,12 @@ export function buildShareBand(result, runRecord = null) {
   });
   const code = runShareCodeForRun(setup, result, { ghostHash: ghost ? ghost.hash : null, run: runRecord });
   const hasCard = result?.ruleset === SWARM_RULESET;
-  if (!code && !(ghost && ghost.text)) return null;
+  // Failed starts also publish an aborted result. Never invite another pilot
+  // into a course that did not build. A deliberate End run is a played room.
+  const course = hasCard && (result.outcome !== 'aborted' || result.stopReason === 'player_retired')
+    && encodeSwarmCourse(result);
+  const receipt = swarmBuildReceipt(result);
+  if (!receipt && !course && !code && !ghost?.text) return null;
 
   const band = el('div', 'sf-crres__band sf-crres__share');
   band.dataset.band = 'share';
@@ -3884,6 +3932,19 @@ export function buildShareBand(result, runRecord = null) {
   title.setAttribute('role', 'heading');
   title.setAttribute('aria-level', '2');
   band.appendChild(title);
+
+  if (course) {
+    const field = shareItem(band, { caption: 'Course', value: course, ariaLabel: 'Swarm course code' });
+    if (onRematch) {
+      const play = word('Play unranked', 'k-word--fine sf-crres__share-link');
+      play.dataset.action = 'rematch';
+      play.setAttribute('aria-label', 'Rematch this course in unranked practice');
+      play.addEventListener('click', () => onRematch(course, play));
+      field.parentNode.appendChild(play);
+    }
+    band.appendChild(el('p', 'k-t-fine k-38 sf-crres__share-note',
+      'Same room and seed, fresh build. Paste in Swarm → More → Share codes to practice without rewards.'));
+  }
 
   if (hasCard) {
     const card = el('a', 'k-word', 'Save run card');
@@ -3932,6 +3993,7 @@ export function buildShareBand(result, runRecord = null) {
   }
   shareCopyRow(band, {
     summary: runShareSummary(result, { code }),
+    receipt,
     ghostText: ghost && ghost.text ? ghost.text : null,
     ghostField,
   });
@@ -4096,7 +4158,7 @@ function dismissRunOverPlate(screenDef, rootEl, ctx, doc) {
 }
 
 /** One Again press: end the film, start the next run, and take the plate off the screen. */
-function startRunOverAgain(screenDef, rootEl, ctx, doc, retry, button) {
+function startRunOverAgain(screenDef, rootEl, ctx, doc, retry, button, result = null) {
   if (!retry) {
     dismissRunOverPlate(screenDef, rootEl, ctx, doc);
     leaveCrucibleResults(ctx, true);
@@ -4119,7 +4181,9 @@ function startRunOverAgain(screenDef, rootEl, ctx, doc, retry, button) {
     clearQueuedChallenge();
   }
   cue('confirm');
+  queueSwarmRetryCounter(result, setup);
   if (!requestSharedCrucibleRun(ctx.bus, setup, retry.ruleset)) {
+    queueSwarmRetryCounter(null);
     if (button) button.disabled = false;
     screenDef._runOverDismissed = false;
     return;
@@ -4653,9 +4717,10 @@ export const crucibleResultsScreen = {
     }
 
     const pilot = ctx?.state?.run?.pilot || null;
+    const lastHand = result.swarmBuild ? { pilot: result.swarmBuild } : ctx?.state?.run;
     const player = ctx?.state?.player;
     const ship = Array.isArray(player?.ownedShips) ? player.ownedShips[player.activeShipIndex || 0] : null;
-    const hullId = result.openingEquipment?.hullId || ship?.defId || lastCrucibleSetup()?.hullId || null;
+    const hullId = result.swarmBuild?.hullId || result.openingEquipment?.hullId || ship?.defId || lastCrucibleSetup()?.hullId || null;
     const hullName = (SHIPS.find((s) => s.id === hullId) || {}).name || null;
     // The build panel (fh2-content-first-hour-run-over-build-and-again): the build you made as
     // the trophy — its sayable name, the ranked cards with pips (or, holding none ranked, the
@@ -4664,7 +4729,7 @@ export const crucibleResultsScreen = {
     const gunId = runOverFinalGunId(result, ship);
     const buildText = runOverBuildLine(pilot, hullName, gunId ? weaponDisplayName(gunId) : null);
     const panelModel = runOverBuildPanelModel(result, {
-      run: ctx?.state?.run || null,
+      run: lastHand,
       pilot,
       featsEarned: runOverFeatTrackerFor(ctx?.bus)?.feats() ?? null,
     });
@@ -4684,7 +4749,7 @@ export const crucibleResultsScreen = {
     }
     // Ranked cards with pips, folded into the panel where the strip stood alone before
     // (fh2-feel-swarm-curve-31). No ranked card held: the run's picks say it in words instead.
-    const heldStrip = createHeldRanksStrip(doc, ctx?.state?.run || { pilot });
+    const heldStrip = createHeldRanksStrip(doc, lastHand || { pilot });
     if (heldStrip && !heldStrip.hidden) buildBody.appendChild(heldStrip);
     else if (panelModel.placeholder) {
       buildBody.appendChild(el('p', 'sf-runover__buildpanel-picks', panelModel.placeholder));
@@ -4772,7 +4837,7 @@ export const crucibleResultsScreen = {
     again.dataset.action = 'again';
     appendAgainFace(again);
     const request = buildSwarmAgainRequest(result, lastCrucibleSetup(), lastCrucibleRuleset());
-    again.addEventListener('click', () => startRunOverAgain(this, rootEl, ctx, doc, request, again));
+    again.addEventListener('click', () => startRunOverAgain(this, rootEl, ctx, doc, request, again, result));
     foot.appendChild(again);
     const quiet = (label, cls) => {
       const b = el('button', `sf-runover__quiet ${cls}`, label);
@@ -4781,8 +4846,7 @@ export const crucibleResultsScreen = {
       foot.appendChild(b);
       return b;
     };
-    // There is deliberately no second Same seed / fresh seed fork. The primary above is the
-    // debrief's one retry control, and buildSwarmAgainRequest draws a fresh seed the way Launch does.
+    // Again keeps the ordinary launch rules. A course rematch is a deliberate practice choice in Share.
     // No film plays behind this plate, so there is no Skip word either.
     // Named by the setup screen's own title ('Swarm'), so the word is the screen it opens.
     quiet('Back to Swarm', 'sf-runover__hangar').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
@@ -4791,7 +4855,15 @@ export const crucibleResultsScreen = {
     // Share word on the plate, never on the ordinary route. Opening it hides the run's short rows so
     // the panel reads alone and the plate never grows past the frame.
     let shareBand = null;
-    try { shareBand = buildShareBand(result, ctx?.state?.run ?? null); } catch { shareBand = null; }
+    try {
+      shareBand = buildShareBand(result, ctx?.state?.run ?? null, {
+        onRematch: (code, button) => {
+          const rematch = buildSwarmCourseRequest(code);
+          if (!rematch) { cue('deny'); return; }
+          startRunOverAgain(this, rootEl, ctx, doc, rematch, button, result);
+        },
+      });
+    } catch { shareBand = null; }
     if (shareBand) {
       const share = quiet('Share', 'sf-runover__share-toggle');
       shareBand.hidden = true;

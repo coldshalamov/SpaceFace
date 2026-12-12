@@ -11,6 +11,7 @@ import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { attackerLabel, physicalWeaponLabelFromDamage, weaponLabel } from '../combat/playerDefeat.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { SWARM_RULESET, isSwarmBossWave } from '../data/swarmMode.js';
+import { isSwarmRankCardId } from '../data/swarmRanks.js';
 import { survivalEndlessTwistsFor, survivalEndlessTwistOffsetForSeed } from '../data/survivalWaves.js';
 import { swarmZoneIndexFor } from '../data/swarmLadder.js';
 import { SURVIVAL_ARC_LENGTH } from '../data/survivalActs.js';
@@ -1357,6 +1358,17 @@ export const survivalResults = {
     if (run.telemetry?.dailyDateKey) result.dailyDateKey = run.telemetry.dailyDateKey;
     result.ruleset = challenge.ruleset;
     if (this._openingEquipment) result.openingEquipment = this._openingEquipment;
+    // Freeze the last hand with the worker's result. A delayed plate can outlive the
+    // pilot record. Only known rank ids travel, never the player's profile or save.
+    if (challenge.ruleset === SWARM_RULESET) {
+      const player = this.state.player;
+      const hullId = player?.ownedShips?.[player.activeShipIndex || 0]?.defId
+        || this.state.entities?.get(this.state.playerId)?.data?.defId || this._openingEquipment?.hullId;
+      if (hullId) result.swarmBuild = {
+        hullId,
+        nodes: Array.isArray(run.pilot?.nodes) ? run.pilot.nodes.filter(isSwarmRankCardId) : [],
+      };
+    }
     result.trialId = challenge.trialId;
     result.mutators = challenge.mutators.slice();
     result.stopReason = stopReasonFor(

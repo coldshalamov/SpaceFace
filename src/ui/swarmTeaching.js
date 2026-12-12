@@ -51,6 +51,7 @@ import {
 } from '../data/swarmTeaching.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
+import { SWARM_CHARACTER_SHEET } from '../data/swarmCharacter.js';
 import { getPromptDevice, getGamepadGlyphSet } from './bindings.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
 import { selectNext } from '../combat/targetSelect.js';
@@ -261,6 +262,18 @@ const usedMechanics = new Set();   // mechanics the player has actually performe
 //   'queued'  waiting behind the card on the glass (or behind the loading veil)
 //   'visible' on the glass now, read clock running
 const cards = new Map();
+// Again remounts the UI. Carry one confirmed counter across that boundary, never
+// the old tutorial queue or a guess from the nearest ship in the final frame.
+let retryCounter = null;
+export function queueSwarmRetryCounter(result, setup) {
+  retryCounter = null;
+  if (result?.ruleset !== SWARM_RULESET || result.outcome !== 'defeat'
+    || !setup?.arenaId || result.arenaId !== setup.arenaId || !Number.isInteger(setup.seed)) return;
+  const source = result.defeat?.source;
+  if (source?.kind !== 'contact') return;
+  const foe = SWARM_CHARACTER_SHEET.find(row => row.name === source.label);
+  if (foe?.counter) retryCounter = { arenaId: setup.arenaId, seed: setup.seed, foe };
+}
 // Cards offered while the loading veil is still up must not expire unseen behind it. The veil's
 // state is read from the overlay ITSELF at seat time, never inferred from event ordering:
 // game:new and the overlay's hide receipt arrive in either order across the menu and Again
@@ -268,6 +281,7 @@ const cards = new Map();
 let veilRecheck = null;
 /** Test seam: forget the whole session. Never called by the game — that is the point. */
 export function resetSwarmTeachingSession() {
+  retryCounter = null;
   seen.clear();
   usedMechanics.clear();
   for (const rec of cards.values()) {
@@ -722,6 +736,14 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       const taught = taughtCatchMechanic(p);
       if (taught) retireMechanics([taught]);
     }));
+    unsubs.push(bus.on('tether:broken', (p) => {
+      if (state?.playerId != null && p?.targetId === state.playerId && p.ownerId != null && p.ownerId !== state.playerId) {
+        used('counter:tether_control_raider');
+      }
+    }));
+    unsubs.push(bus.on('entity:killed', (p) => {
+      if (cards.size && p?.lootTableId && p.killerId === state?.playerId) used(`counter:${p.lootTableId}`);
+    }));
     unsubs.push(bus.on('bulletTime:start', () => {
       retireMechanics([SWARM_TEACH_MECHANIC.telekinesis, SWARM_TEACH_MECHANIC.power('telekinesis')]);
     }));
@@ -773,7 +795,14 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
           retireCard(id);
         }
       }
-      if (isSwarmRun(state) && wave >= 1 && wave <= SWARM_TEACHING_LADDER_ROUNDS) {
+      const retry = retryCounter;
+      retryCounter = null;
+      if (retry && isSwarmRun(state) && state.run.arenaId === retry.arenaId && state.run.seed === retry.seed) {
+        // Take this round's existing line once. It expires on the normal reading
+        // clock, even if the enemy belongs to a later round.
+        offer({ id: keepRound, mechanic: `counter:${retry.foe.enemyId}`, repeat: true,
+          kicker: `Last run · ${retry.foe.name}`, line: retry.foe.counter });
+      } else if (isSwarmRun(state) && wave >= 1 && wave <= SWARM_TEACHING_LADDER_ROUNDS) {
         const card = buildSwarmRoundCard(state, wave);
         if (card) offer(card);
       }
@@ -811,10 +840,14 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       offer({ id: `firstuse:${verbId}`, kicker: 'FIRST USE', line: p.text });
     }));
     // A new run empties the glass; the session memory is what keeps Again quiet.
-    unsubs.push(bus.on('run:started', () => clearGlass()));
+    unsubs.push(bus.on('run:started', (p) => {
+      if (retryCounter && (p?.ruleset !== SWARM_RULESET || p.seed !== retryCounter.seed)) retryCounter = null;
+      clearGlass();
+    }));
     unsubs.push(bus.on('run:ended', () => clearGlass()));
     unsubs.push(bus.on('run:resultsReady', () => clearGlass()));
-    unsubs.push(bus.on('game:exitToMenu', () => clearGlass()));
+    unsubs.push(bus.on('game:exitToMenu', () => { retryCounter = null; clearGlass(); }));
+    unsubs.push(bus.on('game:startFailed', () => { retryCounter = null; }));
     // The player can finally see the arena: seat everything that was offered behind the veil.
     unsubs.push(bus.on('ui:loadingHidden', () => seatNext()));
     // A new load covers the arena again (Again is a fresh scene build); seating re-reads the

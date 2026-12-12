@@ -20,6 +20,7 @@ import { buildSlotList } from '../systems/ships.js';
 import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
 import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxSetup.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
+import { decodeSwarmCourse } from '../data/swarmQuickStart.js';
 import { loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine } from '../systems/survivalRecords.js';
 import { isModeAvailable } from '../systems/survivalUnlocks.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
@@ -570,6 +571,16 @@ export function swarmPlaySetup({
       gun: gun ? { offerId: gun.offerId, defId: gun.defId, slotIndex: gun.slotIndex } : null,
     },
   };
+}
+
+/** A course shares only the room and roll. Fit the local pilot's starting gear afresh.
+ * Unlike a normal launch, a missing room must never silently fall back to the default. */
+export function buildSwarmCourseRequest(code, { hullId, gunDefId, stake } = {}) {
+  const course = decodeSwarmCourse(code);
+  if (!course) return null;
+  const setup = swarmPlaySetup({ ...course, hullId, gunDefId, stake });
+  if (!setup || setup.seed !== course.seed || setup.arenaId !== course.arenaId) return null;
+  return { setup: { ...setup, practice: true }, ruleset: SWARM_RULESET };
 }
 
 const LAST_STAKE_KEY = SWARM_LAST_STAKE_KEY;
