@@ -2,6 +2,7 @@
 // presenter — top-right, pointer-events none, at most four rows, gone after 4.5 s. Muted and
 // deaf players get the same "that one is down, and why" beat the audio floor carries.
 
+import { ensureStyle } from './kit/style.js';
 import { ENEMY_NAME_BY_ID } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
@@ -85,20 +86,31 @@ const CAUSE_LABELS = Object.freeze({
   explosive: 'Blast',
   shockwave: 'Blast',
   kinetic: 'Guns',
-  direct: 'Guns',
-  generic: 'Guns',
   beam: 'Beam',
   railgun: 'Railgun',
   ram: 'Ram',
 });
 
+const UNKNOWN_CAUSE = 'Unknown';
+
+/** The kill's origin names a weapon: the lethal damage packet was authored by a gun. */
+function weaponAuthored(payload) {
+  const origin = payload.provenance;
+  return !!origin && typeof origin === 'object' && origin.kind === 'weapon';
+}
+
 /**
  * Concise 1–2 word cause label covering every live cause: the canonical kill causality
  * vocabulary (kinetic/explosive/terrain_collision/ship_collision), the chain-cause words, and
  * the environmental causes — with the presentation surface refining a terrain kill.
+ *
+ * 'Guns' is a confirmed fact, never a default: a kinetic kill, or a kill whose origin is a weapon
+ * (a beam or an ion bolt stamps `generic` because its damage class is neither kinetic nor
+ * explosive). A kill with no cause, a burn or poison end, or a body collision is not a gun kill and
+ * answers 'Unknown', which the sentence words without a weapon in it.
  */
 export function resolveKillCauseLabel(payload) {
-  if (!payload || typeof payload !== 'object') return 'Guns';
+  if (!payload || typeof payload !== 'object') return UNKNOWN_CAUSE;
   const presentation = payload.presentation || null;
   const cause = typeof payload.cause === 'string' ? payload.cause
     : (presentation && typeof presentation.cause === 'string' ? presentation.cause : 'generic');
@@ -109,7 +121,7 @@ export function resolveKillCauseLabel(payload) {
   }
   if (cause === 'ship_collision') return surface === 'terrain' ? 'Wall crush' : 'Collision';
   if (CAUSE_LABELS[cause]) return CAUSE_LABELS[cause];
-  return 'Guns';
+  return weaponAuthored(payload) ? 'Guns' : UNKNOWN_CAUSE;
 }
 
 function playerCausedKill(payload, state) {
@@ -180,6 +192,8 @@ export function formatKillFeedEntry(payload, state) {
   return {
     victim,
     cause: resolveKillCauseLabel(payload),
+    // A station is not shot "down": only hulls that fly are.
+    ...(payload.baseKind || payload.type === 'base' ? { grounded: true } : {}),
     playerCaused,
     killerLabel: playerCaused ? 'You' : null,
     ...(deathLine ? { deathLine } : {}),
@@ -195,7 +209,10 @@ export function killFeedSentence(entry) {
   const cause = entry.cause;
   if (cause === 'Wall crush') return you ? `You smashed the ${victim} into the wall` : `The ${victim} smashed into the wall`;
   if (cause === 'Collision' || cause === 'Ram') return you ? `You rammed the ${victim}` : `The ${victim} was rammed`;
-  if (cause === 'Guns') return you ? `You shot the ${victim}` : `The ${victim} was shot`;
+  if (cause === 'Guns') {
+    if (entry.grounded === true) return you ? `You shot the ${victim}` : `The ${victim} was shot`;
+    return you ? `You shot down the ${victim}` : `The ${victim} was shot down`;
+  }
   if (cause === 'Blast') return you ? `You blew up the ${victim}` : `The ${victim} blew up`;
   if (cause === 'Thrown' || cause === 'Massline' || cause === 'Rock slam') return you ? `You threw the ${victim}` : `The ${victim} was thrown`;
   if (cause === 'Beam' || cause === 'Railgun') return you ? `You burned the ${victim} down` : `The ${victim} burned down`;
@@ -239,12 +256,7 @@ export function createKillFeed({ bus, state, root, sink = null } = {}) {
   let el = null;
   function ensureHost() {
     if (el) return el;
-    if (!doc.getElementById('sf-killfeed-style')) {
-      const style = doc.createElement('style');
-      style.id = 'sf-killfeed-style';
-      style.textContent = FEED_CSS;
-      (doc.head || doc.documentElement).appendChild(style);
-    }
+    ensureStyle(doc, 'sf-killfeed-style', FEED_CSS);
     el = doc.createElement('div');
     el.className = 'sf-killfeed';
     el.setAttribute('aria-live', 'off');

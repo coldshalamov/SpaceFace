@@ -97,7 +97,9 @@ test('resolveKillCauseLabel covers canonical, chain and environmental causes', (
   assert.equal(resolveKillCauseLabel({ cause: 'crusher' }), 'Pressed');
   assert.equal(resolveKillCauseLabel({ cause: 'ship_collision' }), 'Collision');
   assert.equal(resolveKillCauseLabel({ cause: 'kinetic' }), 'Guns');
-  assert.equal(resolveKillCauseLabel({}), 'Guns');
+  // SHIFT-02: a payload with no cause and no weapon origin is not a gun kill; it stays unknown.
+  assert.equal(resolveKillCauseLabel({}), 'Unknown');
+  assert.equal(resolveKillCauseLabel({ cause: 'generic', provenance: { kind: 'weapon' } }), 'Guns');
 });
 
 test('shouldShowKillFeedEntry gates player, swarm, proximity and settings', () => {
