@@ -6,6 +6,9 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { runBootstrapScene } from '../src/core/newGameBoot.js';
 import { spawnPointIsClear } from '../src/systems/spawnClearance.js';
 import { onboarding } from '../src/systems/onboarding.js';
+import { sweepingLineOps, PLANTS_SWEEP_DONE_EVENT } from '../src/systems/plants/sweepingLine.js';
+import { createBus } from '../src/core/eventBus.js';
+import { SECTOR_BY_ID } from '../src/data/sectors.js';
 
 test('a straight departure clears the Helios ring and the first throw points away from traffic', t => {
   const sim = createAuthoritativeRuntime({ seed: 73311, systems: [world] });
@@ -54,4 +57,46 @@ test('traffic reserves the real pilot position during sector entry, before the f
   assert.equal(entry.clear, false);
   assert.deepEqual([entry.focus.x, entry.focus.z], [pilot.pos.x, pilot.pos.z]);
   assert.equal(pilot.rot, Math.PI / 2);
+});
+
+test('a spill beside the Helios corridor dispatches a tug from the same side with a clear berth', () => {
+  const bus = createBus();
+  const seat = SECTOR_BY_ID.get('sector_helios_prime').openingSeat;
+  const pilot = { id: 1, pos: { ...seat }, radius: 14, alive: true, type: 'ship' };
+  // The old east offset put the tug 5 WU across the pilot's centre line, 74 ahead.
+  const spill = { x: seat.x - 135, z: seat.z + 74 };
+  const hauler = { id: 2, pos: spill, radius: 18, alive: true, type: 'ship' };
+  const pod = { id: 3, pos: { x: spill.x + 12, z: spill.z }, alive: true, type: 'payload' };
+  const parked = { id: 4, pos: { x: spill.x - 140, z: spill.z }, radius: 14, alive: true, type: 'ship' };
+  const entities = new Map([pilot, hauler, pod, parked].map(e => [e.id, e]));
+  const state = { world: { currentSectorId: 'sector_helios_prime' }, playerId: 1, mode: 'flight',
+    entities, simTime: 2, rng() { assert.fail('berthing a tug must not advance the world stream'); } };
+  let tug, done;
+  const host = Object.assign(Object.create(sweepingLineOps), { state, bus, helpers: {
+    spawnEntity(spec) {
+      tug = { ...spec, id: 5, alive: true };
+      entities.set(tug.id, tug);
+      return tug;
+    },
+    removeEntity(id) { entities.delete(id); },
+  } });
+  host._initSweepingLine();
+  bus.on(PLANTS_SWEEP_DONE_EVENT, receipt => { done = receipt; });
+  bus.emit('freight:cargoSpilled', { entityId: hauler.id, podCount: 1, podIds: [pod.id] });
+  assert.ok(tug.pos.x < spill.x, 'the entire approach stays on the station side');
+  assert.ok(Math.hypot(tug.pos.x - parked.pos.x, tug.pos.z - parked.pos.z) > parked.radius + tug.radius);
+  assert.equal(tug.data.tetherable, true);
+  host._stepSweepingLine(state);
+  assert.equal(done, undefined, 'a parked pod does not pop the tug out of existence on arrival');
+  assert.equal(tug.data.intent.moveZ, 1);
+  tug.pos.x = spill.x - 70;
+  tug.pos.z = spill.z;
+  host._stepSweepingLine(state);
+  assert.equal(done.piled, 1, 'the one-pod freight receipt cannot wait for a second pod');
+  assert.equal(entities.has(tug.id), false);
+  // Seed 73311. The east berth itself cleared the pilot, but the wedge's
+  // working turn pushed the ship off its seat before the pilot gave input.
+  hauler.pos = { x: seat.x - 204, z: seat.z - 29 };
+  bus.emit('freight:cargoSpilled', { entityId: hauler.id, podCount: 1, podIds: [pod.id] });
+  assert.ok(tug.pos.x < hauler.pos.x);
 });

@@ -25951,7 +25951,8 @@
       "src/data/sectors.js",
       "src/data/heliosPracticeYard.js",
       "test/adv-harbour-2-opening.test.mjs",
-      "test/practice-yard-place.test.mjs"
+      "test/practice-yard-place.test.mjs",
+      "src/systems/plants/sweepingLine.js"
     ],
     "dependsOn": [],
     "budgetMin": 90,

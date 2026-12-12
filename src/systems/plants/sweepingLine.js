@@ -16,6 +16,8 @@
 // - Cooldowns per spill key. All session state lives on `this`, never module-level.
 
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+import { SECTOR_BY_ID } from '../../data/sectors.js';
+import { findClearSpawnPoint, spawnClearanceRadius } from '../spawnClearance.js';
 
 export const PLANTS_SWEEP_START_EVENT = 'plants:sweepStart';
 export const PLANTS_SWEEP_DONE_EVENT = 'plants:sweepDone';
@@ -43,6 +45,33 @@ export const SWEEP_STRAY_LINE = 'Everyone saw where that went.';
 function finite(value, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
+}
+
+// A tug used to arrive due east of every spill, right across the Helios
+// departure lane from the station. Approach from the spill's own side of
+// that lane. Try a bounded fan of alternatives when the first berth is busy.
+function sweepArrival(state, pos) {
+  const range = SWEEP_TUNING.sweeperSpawnDistWu;
+  const seat = SECTOR_BY_ID.get(state.world?.currentSectorId)?.openingSeat;
+  const east = { x: pos.x + range, z: pos.z };
+  if (!seat) return east;
+  const fx = Math.cos(seat.heading), fz = Math.sin(seat.heading);
+  const dx = pos.x - seat.x, dz = pos.z - seat.z;
+  const along = dx * fx + dz * fz;
+  const side = dx * fz - dz * fx;
+  // Reserve the first boost and a full working turn of the wedge beside it.
+  // A tug born just outside hull clearance can still swing into the idle pilot.
+  if (along < -range || along > 220 + range
+    || Math.abs(side) > range + SWEEP_TUNING.wedgeRadiusWu + spawnClearanceRadius(SWEEP_TUNING.sweeperRadius)) return east;
+  const bearing = seat.heading + (side < 0 ? Math.PI / 2 : -Math.PI / 2);
+  const at = i => {
+    const offset = Math.ceil(i / 2) * Math.PI / 9 * (i % 2 ? 1 : -1);
+    return { x: pos.x + range * Math.cos(bearing + offset), z: pos.z + range * Math.sin(bearing + offset) };
+  };
+  const point = findClearSpawnPoint(state, {
+    ...at(0), radius: SWEEP_TUNING.sweeperRadius, attempts: 7, candidateAt: at,
+  });
+  return point && { x: point.x, z: point.z };
 }
 
 /**
@@ -134,6 +163,8 @@ export const sweepingLineOps = {
     const spilled = this._sweepEntityById(payload.entityId);
     const pos = payload.pos || spilled?.pos || null;
     if (!pos) return;
+    const arrival = sweepArrival(this.state, pos);
+    if (!arrival) return;
     const now = finite(this.state.simTime, 0);
     const memory = this._sweepMemoryMap();
     // Cap live sweeper hulls, not just rows: the oldest sweeper's shift ends now.
@@ -157,7 +188,7 @@ export const sweepingLineOps = {
     const sweeper = typeof spawnEntity === 'function'
       ? spawnEntity({
         type: 'ship',
-        pos: { x: pos.x + SWEEP_TUNING.sweeperSpawnDistWu, z: pos.z },
+        pos: arrival,
         vel: { x: 0, z: 0 },
         radius: SWEEP_TUNING.sweeperRadius,
         hull: SWEEP_TUNING.sweeperHull,
@@ -295,7 +326,12 @@ export const sweepingLineOps = {
       pod.vel.z += nudge.z * rate;
     }
 
-    if (piled >= SWEEP_TUNING.pileTarget || elapsed >= budget) {
+    // A hauler sheds just one pod. It can already be inside the pile when
+    // the tug is dispatched. Finish that job once the wedge actually reaches
+    // the pile, so the tug never appears and disappears on the spawn tick.
+    const gatheredSingle = piled === 1 && row.podIds.length === 1
+      && Math.hypot(e.pos.x - row.pileX, e.pos.z - row.pileZ) <= SWEEP_TUNING.wedgeRadiusWu;
+    if (piled >= SWEEP_TUNING.pileTarget || gatheredSingle || elapsed >= budget) {
       row.done = true;
       releaseTrafficReaction(this, e);
       // The shift is over: the sweeper hull leaves the lane (no leak).
