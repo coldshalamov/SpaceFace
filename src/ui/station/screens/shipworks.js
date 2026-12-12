@@ -137,11 +137,11 @@ import {
 import { bindStationMarkup, markStationControl, stationControlAttrs, stationControlLabel } from '../stationBindingMap.js';
 import { counted } from '../../numberFormat.js';
 import { createFittedPilotCard, injectPilotCardsCss, pilotCardFace } from '../../pilotCards.js';
-import { attackModifiersFromFit } from '../../../combat/adventureAttackReaders.js';
-import { adventureFittedRank, normalizeAdventureFitted, resolveAdventureRankRoute } from '../../../data/pilotAdventure.js';
+import { adventureRigQuote, attackModifiersFromFit } from '../../../combat/adventureAttackReaders.js';
+import { effectivePilotRank, normalizeAdventureFitted, resolveAdventureRankRoute } from '../../../data/pilotAdventure.js';
 import { STARTER_JOBS, starterJobStepsDone } from '../../../data/starterJobs.js';
 import { swarmEarnedCrossoverIds } from '../../../data/swarmCrossover.js';
-import { swarmRankCardIds, swarmRankCapFor, SWARM_RANK_TRAITS } from '../../../data/swarmRanks.js';
+import { swarmRankCardIds, SWARM_RANK_TRAITS } from '../../../data/swarmRanks.js';
 import { applyFirstHourDefaults } from '../../../data/firstHourProfileKeys.js';
 import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
 
@@ -569,12 +569,6 @@ const RANK_RIGS_BY_TRAIT = (() => {
 /** The counter's own label set into the row's status, which reads on after a middot. */
 const inSentenceCase = (text) => text.charAt(0).toLowerCase() + text.slice(1);
 
-/** The rank one def lends an attack trait fitted on its own (0 when it carries none). */
-function traitRankOf(defId, traitId) {
-  if (typeof defId !== 'string' || !defId) return 0;
-  return new Map(attackModifiersFromFit({ fittings: [defId] })).get(traitId) || 0;
-}
-
 function heldCopyOf(player, defId) {
   return (player.moduleInventory || [])
     .some((item) => item && item.defId === defId && typeof item.instanceId === 'string' && item.instanceId);
@@ -587,11 +581,13 @@ function heldCopyOf(player, defId) {
  * slot that already carries this much rank has nothing to add: the chooser would show the same
  * rig "Equipped", or offer a replace that lowers the rank.
  */
-function rankSlotFor(buyer, def, traitId, fitSlotIndex) {
-  if (Number.isInteger(fitSlotIndex) && fitSlotIndex >= 0) return fitSlotIndex;
-  const rank = traitRankOf(def.id, traitId);
-  return buyer.slots.findIndex((slot, index) => slot.type === 'utility'
-    && traitRankOf(buyer.fittings[index], traitId) < rank);
+function rankSlotFor(buyer, def, fitSlotIndex) {
+  const addsRank = index => {
+    const gain = adventureRigQuote(buyer.player.pilot, buyer.fittings, index, def);
+    return gain && gain.after > gain.before;
+  };
+  if (Number.isInteger(fitSlotIndex) && fitSlotIndex >= 0 && addsRank(fitSlotIndex)) return fitSlotIndex;
+  return buyer.slots.findIndex((slot, index) => slot.type === 'utility' && buyer.fittings[index] && addsRank(index));
 }
 
 /**
@@ -610,7 +606,7 @@ function rankShelfQuote(traitId, buyer) {
   for (const def of RANK_RIGS_BY_TRAIT.get(traitId) || []) {
     const quote = describeOutfittingPurchase(def, buyer.player, buyer.slots, buyer.fittings, buyer.shipDef,
       { stationId: buyer.stationId, factions: buyer.state.factions, state: buyer.state });
-    const slotIndex = quote.unlocked === true ? rankSlotFor(buyer, def, traitId, quote.fitSlotIndex) : -1;
+    const slotIndex = quote.unlocked === true ? rankSlotFor(buyer, def, quote.fitSlotIndex) : -1;
     const held = heldCopyOf(buyer.player, def.id);
     const place = quote.unlocked !== true ? 0 : slotIndex >= 0 ? 2 : 1;
     const cost = held ? 0 : quote.price;
@@ -702,7 +698,7 @@ export function fittedRanksModel(state, ship) {
   const heldRank = new Map();
   const traits = new Map(attackModifiersFromFit(ship));
   for (const id of swarmRankCardIds()) {
-    const rank = Math.min(swarmRankCapFor(id), (adventureFittedRank(state.player?.pilot, id) + (traits.get(SWARM_RANK_TRAITS[id]) || 0)));
+    const rank = effectivePilotRank(state.player?.pilot, id, traits.get(SWARM_RANK_TRAITS[id]) || 0);
     heldRank.set(id, rank);
     if (rank) held.push({ id, rank });
   }
@@ -4844,7 +4840,11 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         : null;
       const fittedDef = fittedId ? FITTABLE_BY_ID.get(fittedId) : null;
       const chips = sheetDeltaChipsHtml(liveSheet, def, fittings, slotIndex, d);
-      const purchase = purchaseByDefId.get(d.id);
+      const rank = !equipped && adventureRigQuote(ctx.state.player?.pilot, fittings, slotIndex, d);
+      const offer = purchaseByDefId.get(d.id);
+      const purchase = rank && rank.after <= rank.before && offer.unlocked
+        ? { ...offer, disabled: true, state: 'locked', label: rank.text, title: 'This slot already gives you that rank or better.' }
+        : offer;
       const selectedFittings = fittings.slice();
       selectedFittings[slotIndex] = d.id;
       const selectedBudgetBlocker = outfitBudgetBlocker(def, selectedFittings);
@@ -4887,7 +4887,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       return (
         `<li class="k-row sx-modrow${equipped ? ' is-eq' : ''}${purchase.disabled || headConflict ? ' is-locked' : ''}" ${headConflict ? '' : `data-preview-module="${escapeHtml(d.id)}" data-preview-slot="${slotIndex}"`} tabindex="0">` +
           `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${equippedIconHtml}<span class="sx-modrow__name">${entitySpanHtml('module:' + d.id, escapeHtml(facts ? facts.name : d.name))}</span></span>` +
-            `<span class="k-row__sub sx-modrow__role">${metaFallback} · ${escapeHtml(facts ? facts.sentence : '')}${facts && facts.weaponFigures && facts.weaponFigures.summary ? ` · ${escapeHtml(facts.weaponFigures.summary)}` : ''}</span>` +
+            `<span class="k-row__sub sx-modrow__role">${metaFallback} · ${escapeHtml(rank ? rank.text : (facts ? facts.sentence : ''))}${facts && facts.weaponFigures && facts.weaponFigures.summary ? ` · ${escapeHtml(facts.weaponFigures.summary)}` : ''}</span>` +
             `<span class="k-row__sub sx-modrow__metrics">${chips}${fitOfferChipHtml(d, ctx.state.player && ctx.state.player.hints, purchase, equipped, ctx.state.player && ctx.state.player.credits, firstBuyDefId)}</span>` +
             `<span class="k-row__sub sx-modrow__meta">${equippedInstText ? `<span class="sx-modrow__instance">This unit: ${escapeHtml(equippedInstText)}</span> ` : ''}${riskChips ? `<span class="sx-modrow__chips">${riskChips}</span>` : ''}</span>` +
             `<span class="k-row__sub k-38 sx-modrow__role">${escapeHtml(actionDetailFull)}</span>` +

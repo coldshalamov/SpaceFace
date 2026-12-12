@@ -6,10 +6,10 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { createMasslineRuntime, stepMassline, scaleMasslineDefForClass } from '../core/constraints/masslineController.js';
 import { SIM_DT } from '../core/sim.js';
 import { massline2Flag } from '../data/featureFlags.js';
-import { activePilotRecord, pilotHas } from '../data/pilotTree.js';
-import { adventureFittedRank } from '../data/pilotAdventure.js';
+import { activePilotRecord } from '../data/pilotTree.js';
+import { effectivePilotRank } from '../data/pilotAdventure.js';
 import {
-  SWARM_RANK_LONG_REEL_ID, SWARM_RANK_LONG_REEL_PER_RANK, SWARM_RANK_MAX, pilotRankIn,
+  SWARM_RANK_LONG_REEL_ID, SWARM_RANK_LONG_REEL_PER_RANK,
 } from '../data/swarmRanks.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { trainingWheelsHold } from '../onboarding/trainingWheels.js';
@@ -204,10 +204,7 @@ function baseTetherMaxLength(def) {
 export function tetherReachScale(state, owner) {
   if (!state || !owner || owner.id !== state.playerId) return 1;
   const pilot = activePilotRecord(state);
-  const ranked = Math.min(SWARM_RANK_MAX,
-    pilotRankIn(pilot, SWARM_RANK_LONG_REEL_ID) + adventureFittedRank(pilot, SWARM_RANK_LONG_REEL_ID));
-  if (ranked > 0) return 1 + ranked * SWARM_RANK_LONG_REEL_PER_RANK;
-  return pilotHas(state, 'rigger_long_reel') ? 1.5 : 1;
+  return 1 + effectivePilotRank(pilot, SWARM_RANK_LONG_REEL_ID) * SWARM_RANK_LONG_REEL_PER_RANK;
 }
 
 function effectiveTetherMaxLength(def, owner, state = null) {

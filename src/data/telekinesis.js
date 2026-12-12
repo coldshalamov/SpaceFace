@@ -12,9 +12,9 @@
 
 import { couplingScale } from '../core/fields/fieldKernel.js';
 import { pilotHas, activePilotRecord } from './pilotRecord.js';
-import { SWARM_RANK_MAX, SWARM_RANK_FLAME_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_WIDE_MAX, pilotRankIn } from './swarmRanks.js';
+import { SWARM_RANK_MAX, SWARM_RANK_FLAME_ID, SWARM_RANK_WIDE_ID, pilotRankIn } from './swarmRanks.js';
 export { TELEKINESIS_NODE_ID, telekinesisOwned } from './pilotRecord.js';
-import { adventureFittedRank } from './pilotAdventure.js';
+import { effectivePilotRank } from './pilotAdventure.js';
 
 /**
  * Slow time reuses bullet time's source on core/timeEffects, so the audio low-pass, pitch and
@@ -189,10 +189,7 @@ export function telekinesisReleasesFrozen(state) {
  */
 export function telekinesisMaxBoxes(state) {
   const pilot = activePilotRecord(state);
-  const ranked = Math.min(SWARM_RANK_WIDE_MAX,
-    pilotRankIn(pilot, SWARM_RANK_WIDE_ID) + adventureFittedRank(pilot, SWARM_RANK_WIDE_ID));
-  if (ranked > 0) return Math.min(TELEKINESIS_MAX_BOXES, TELEKINESIS_BASE_BOXES + ranked);
-  return pilotHas(state, WIDE_MIND_NODE_ID) ? TELEKINESIS_MAX_BOXES : TELEKINESIS_BASE_BOXES;
+  return TELEKINESIS_BASE_BOXES + effectivePilotRank(pilot, SWARM_RANK_WIDE_ID);
 }
 
 /** Recharge seconds for this pilot: the level's row. */

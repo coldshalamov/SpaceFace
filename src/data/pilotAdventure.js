@@ -13,7 +13,7 @@
 import {
   SWARM_RANK_BOUNCE_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_SHOT_ID,
   SWARM_RANK_TRAITS, SWARM_RANK_WIDE_ID, SWARM_RANK_LONG_REEL_ID,
-  swarmRankCapFor, swarmRankCardIds,
+  pilotRankIn, swarmRankCapFor, swarmRankCardIds,
 } from './swarmRanks.js';
 import { ADVENTURE_TRAIT_MAP_BY_ID } from './adventureTraitMap.js';
 import { ADVENTURE_EPISODES } from './adventureEpisodes.js';
@@ -65,6 +65,17 @@ export function adventureFittedRank(pilot, primitiveId) {
   return Math.min(swarmRankCapFor(primitiveId), rank);
 }
 
+// Wide Mind and Long Reel each promise a floor, also used when migrating an old save.
+// Their other copies add normally below the cap. Ricochet and Heavy Slugs have
+// separate weapon fallbacks, so their old nodes are not extra trait stacks.
+export function effectivePilotRank(pilot, id, rigRank = 0) {
+  const node = id === SWARM_RANK_WIDE_ID ? 'conjurer_wide_mind'
+    : id === SWARM_RANK_LONG_REEL_ID ? 'rigger_long_reel' : null;
+  const floor = node && pilot?.nodes?.includes(node) ? ADVENTURE_FITTED_LEGACY_NODES[node][1] : 0;
+  const trained = pilotRankIn(pilot, id) + adventureFittedRank(pilot, id);
+  return Math.min(swarmRankCapFor(id), Math.max(floor, trained) + rigRank);
+}
+
 /**
  * The attack-trait stacks an Adventure pilot's fitted primitives feed the shared compiler, in the
  * same `[traitId, rank]` shape `swarmRankAttackStacks` returns for a Swarm run.
@@ -72,7 +83,7 @@ export function adventureFittedRank(pilot, primitiveId) {
 export function adventureFittedAttackStacks(pilot) {
   const out = [];
   for (const [cardId, traitId] of Object.entries(SWARM_RANK_TRAITS)) {
-    const rank = adventureFittedRank(pilot, cardId);
+    const rank = effectivePilotRank(pilot, cardId);
     if (rank > 0) out.push([traitId, rank]);
   }
   return out;
@@ -117,7 +128,7 @@ export function resolveAdventureRankRoute(primitiveId, view = {}) {
   const src = view && typeof view === 'object' ? view : {};
   const traitId = SWARM_RANK_TRAITS[primitiveId] || null;
   const traitRow = traitId ? ADVENTURE_TRAIT_MAP_BY_ID[traitId] : null;
-  const fittedRank = adventureFittedRank(src.pilot, primitiveId);
+  const fittedRank = effectivePilotRank(src.pilot, primitiveId);
   const cap = swarmRankCapFor(primitiveId);
   const cleared = new Set(src.clearedEpisodeIds || []);
   const researched = new Set(src.researched || []);
@@ -242,8 +253,8 @@ export function adventurePointsSpent(pilot) {
 }
 
 /** What a respec costs this pilot right now (credits). */
-export function adventureRespecFee(pilot) {
-  return ADVENTURE_RESPEC_BASE_CR + ADVENTURE_RESPEC_PER_POINT_CR * adventurePointsSpent(pilot);
+export function adventureRespecFee(pilot, returned = (pilot?.nodes?.length || 0) - (pilot?.granted?.length || 0)) {
+  return ADVENTURE_RESPEC_BASE_CR + ADVENTURE_RESPEC_PER_POINT_CR * Math.max(0, returned);
 }
 
 /**

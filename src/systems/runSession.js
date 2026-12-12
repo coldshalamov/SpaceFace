@@ -24,6 +24,7 @@ import {
   PILOT_REROLL_SCRAP,
   PILOT_BUILD_PARTNERS,
   PILOT_EVOLUTION_BRANCH_POINTS,
+  adventureRespecQuote,
   deepestPilotBranch,
   runPilotCardPool,
   pilotRedrawPool,
@@ -41,7 +42,6 @@ import {
 import {
   ADVENTURE_XP_AWARD_CAP,
   adventureLevelForXp,
-  adventureRespecFee,
   createAdventurePilot,
   normalizeAdventurePilot,
 } from '../data/pilotAdventure.js';
@@ -1107,25 +1107,21 @@ export const runSession = {
     return true;
   },
 
-  /** Hand every point back for a fee, docked at a station. The economy takes the credits. */
+  /** Reset paid tree choices at a station. Migrated skills and bought hardware stay fitted. */
   respecAdventurePilot() {
     if (!this._adventureDoorOpen()) return false;
     const state = this.state;
     const docked = !!((state.player.flags && state.player.flags.docked) || (state.ui && state.ui.docked));
     const pilot = normalizeAdventurePilot(state.player.pilot);
     if (!docked) { this._emit('pilot:respecRejected', { reason: 'not_docked' }); return false; }
-    if (pilot.nodes.length <= (pilot.granted || []).length) { this._emit('pilot:respecRejected', { reason: 'nothing_to_refund' }); return false; }
-    const fee = adventureRespecFee(pilot);
+    const { next, refunded, fee } = adventureRespecQuote(pilot);
+    if (!refunded) { this._emit('pilot:respecRejected', { reason: 'nothing_to_refund' }); return false; }
     const credits = Math.round(Number(state.player.credits) || 0);
     let applied = false;
     const req = {
       amount: fee, reason: 'pilot_respec', requireFull: true, expectedCredits: credits,
       commit: () => {
-        // Free (granted) skills stay: they were never the pilot's points to refund.
-        const kept = pilot.granted || [];
-        const keptPoints = {};
-        for (const id of kept) { const c = getPilotCard(id); if (c && c.branch) keptPoints[c.branch] = (keptPoints[c.branch] || 0) + 1; }
-        state.player.pilot = normalizeAdventurePilot({ ...pilot, points: keptPoints, nodes: kept.slice(), granted: kept.slice(), respecs: pilot.respecs + 1 });
+        state.player.pilot = next;
         applied = true;
         return true;
       },
@@ -1139,8 +1135,13 @@ export const runSession = {
       this._emit('pilot:respecRejected', { reason: 'insufficient_credits', fee, credits });
       return false;
     }
-    this._emit('pilot:respecced', { fee, refunded: pilot.level - 1 });
-    return true;
+    const receipt = { fee, refunded, retainedRanks: { ...next.fitted } };
+    this._emit('pilot:respecced', receipt);
+    this._emit('toast', {
+      kind: 'good', ttl: 4,
+      text: `Returned ${refunded} ${refunded === 1 ? 'point' : 'points'} · Fitted gear stays yours`,
+    });
+    return receipt;
   },
 
   /** A live, pilot-bearing run object, or null. Adventure and terminal runs never qualify. */

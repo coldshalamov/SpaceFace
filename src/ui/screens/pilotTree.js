@@ -29,12 +29,13 @@ import {
   PILOT_EVOLUTIONS,
   PILOT_NODES,
   activePilotRecord,
+  adventureRespecQuote,
   getPilotBranch,
   getPilotCard,
   pilotBendWarning,
   pilotNodeStanding,
 } from '../../data/pilotTree.js';
-import { adventureRespecFee, adventureXpForLevel } from '../../data/pilotAdventure.js';
+import { ADVENTURE_FITTED_LEGACY_NODES, effectivePilotRank, adventureXpForLevel } from '../../data/pilotAdventure.js';
 import { requestUiFrame } from '../uiFrameClock.js';
 
 export const PILOT_TREE_SCREEN_ID = 'pilotTree';
@@ -229,8 +230,14 @@ export function pilotNodeReading(view, id) {
   else if (st.state !== 'open') action = { enabled: false, label: 'Locked' };
   else if (!view.canSpend) action = { enabled: false, label: 'Earn a level to take it' };
   else action = { enabled: true, label: 'Take it' };
+  const promise = ADVENTURE_FITTED_LEGACY_NODES[id];
+  let effect = card.text;
+  if (view.door === 'adventure' && promise && st.state === 'open' && effectivePilotRank(view.pilot, promise[0]) === 1) {
+    if (id === 'conjurer_wide_mind') effect = 'Catch one more box per cast. Five goes to six.';
+    if (id === 'rigger_long_reel') effect = 'Extend your Line from 125% to 150% reach.';
+  }
   return {
-    id, name: card.name, text: card.text, effect: card.text, build: evolution ? card.build : null,
+    id, name: card.name, text: effect, effect, build: evolution ? card.build : null,
     kicker, state: shown, stateLabel: stateLabelOf(view, shown),
     cost: warning ? '1 point · ' + warning : costOf(view, shown), warning, prerequisite: prerequisiteOf(card, st),
     doorLine: doorLineOf(view), needs: plainNeeds(st.needs), action,
@@ -457,9 +464,12 @@ export const pilotTreeScreen = {
     setText(els.sub, pilotTreeIntro(view) + changed);
     const state = this._ctx && this._ctx.state;
     const docked = !!(state && ((state.player && state.player.flags && state.player.flags.docked) || (state.ui && state.ui.docked)));
-    const canRespec = view.door === 'adventure' && docked && view.taken > 0;
-    els.respec.hidden = !canRespec;
-    if (canRespec) setText(els.respec, `Respec · ${adventureRespecFee(view.pilot).toLocaleString()} cr`);
+    const quote = view.door === 'adventure' && docked && view.taken > 0 ? adventureRespecQuote(view.pilot) : null;
+    els.respec.hidden = !quote?.refunded;
+    if (quote?.refunded) {
+      setText(els.respec, `Respec · ${quote.fee.toLocaleString()} cr`);
+      els.respec.title = `Return ${quote.refunded} ${quote.refunded === 1 ? 'point' : 'points'}. Fitted gear stays yours.`;
+    }
   },
 
   _syncPicker(view) {

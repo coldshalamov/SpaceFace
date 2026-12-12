@@ -23,7 +23,7 @@ import { counted } from '../core/numberFormat.js';
 import { pilotLiveNodeIds } from './pilotLive.js';
 import { activePilotRecord, pilotHas, pilotPoints } from './pilotRecord.js';
 export { activePilotRecord, pilotHas, pilotPoints };
-import { ADVENTURE_FITTED_LEGACY_NODES, adventureFittedRank } from './pilotAdventure.js';
+import { ADVENTURE_FITTED_LEGACY_NODES, effectivePilotRank, adventureRespecFee, normalizeAdventurePilot } from './pilotAdventure.js';
 import {
   SWARM_RANK_MAX, SWARM_RANK_SHOT_MAX, SWARM_RANK_WIDE_MAX, SWARM_RANK_MIND_MAX, SWARM_RANK_STEPS, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
   SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_SHIELD_ID, SWARM_RANK_PLATING_ID,
@@ -361,7 +361,23 @@ const FITTED_SATISFIED_NODE_IDS = new Set(['rigger_long_reel', 'conjurer_wide_mi
 function fittedRankSatisfiesNode(card, pilot, door) {
   if (!card || door !== 'adventure' || !FITTED_SATISFIED_NODE_IDS.has(card.id)) return false;
   const legacy = ADVENTURE_FITTED_LEGACY_NODES[card.id];
-  return !!legacy && adventureFittedRank(pilot, legacy[0]) >= legacy[1];
+  return !!legacy && effectivePilotRank(pilot, legacy[0]) >= legacy[1];
+}
+
+/** Reverse paid picks one at a time. Old skills moved onto hardware still own
+ * their branch point, and granted nodes were never the pilot's to cash out. */
+export function adventureRespecQuote(pilot) {
+  const points = { ...pilot.points };
+  const nodes = pilot.nodes.filter(id => {
+    if (pilot.granted?.includes(id)) return true;
+    const card = getPilotCard(id);
+    if (!card) return true;
+    if (card.kind !== 'evolution' && points[card.branch] > 0) points[card.branch]--;
+    return false;
+  });
+  const next = normalizeAdventurePilot({ ...pilot, nodes, points, respecs: (pilot.respecs || 0) + 1 });
+  const refunded = Math.max(0, next.banked - pilot.banked);
+  return { next, refunded, fee: adventureRespecFee(pilot, refunded) };
 }
 
 // Swarm owns telekinesis from round one, so a node that builds on that root is never held back by it.

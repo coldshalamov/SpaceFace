@@ -3,8 +3,8 @@ import { compileAttackSpec, attackModifiersFromRun, normalizeModifierStacks } fr
 import { ATTACK_TRAIT_BY_ID } from '../data/attackTraits.js';
 import { MODULES } from '../data/modules.js';
 import { WEAPONS } from '../data/weapons.js';
-import { swarmRankAttackStacks } from '../data/swarmRanks.js';
-import { adventureFittedAttackStacks } from '../data/pilotAdventure.js';
+import { SWARM_RANK_SHOT_ID, SWARM_RANK_TRAITS, swarmRankAttackStacks } from '../data/swarmRanks.js';
+import { adventureFittedAttackStacks, effectivePilotRank } from '../data/pilotAdventure.js';
 
 const MODULE_BY_ID = new Map(MODULES.map((def) => [def.id, def]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
@@ -66,6 +66,30 @@ export function attackModifiersFromFit(entity, weapon) {
     traitsFromDef(weapon, bag);
   }
   return normalizeModifierStacks(bag).stacks;
+}
+
+const PRIMITIVE_BY_TRAIT = new Map(Object.entries(SWARM_RANK_TRAITS).map(([id, trait]) => [trait, id]));
+
+/** Quote the particular slot being replaced, including every other fitted rig.
+ * Run only at the counter. Reuse the compiler's stack reader to include aliases
+ * like Twin Mount I and to remove exactly the occupant being traded out. */
+export function adventureRigQuote(pilot, fittings, slot, def) {
+  if (def?.slotType !== 'utility' || !Number.isInteger(slot) || slot < 0) return null;
+  const trait = PRIMITIVE_BY_TRAIT.has(def.id) ? def.id : def.attackTraits?.[0];
+  const id = PRIMITIVE_BY_TRAIT.get(trait);
+  if (!id) return null;
+  const readRank = fit => {
+    const stack = attackModifiersFromFit({ fittings: fit }).find(([key]) => key === trait);
+    return effectivePilotRank(pilot, id, stack?.[1] || 0);
+  };
+  const proposed = fittings.slice();
+  proposed[slot] = def.id;
+  const before = readRank(fittings);
+  const after = readRank(proposed);
+  const text = after <= before ? 'No rank gain'
+    : id === SWARM_RANK_SHOT_ID ? `Shots ${before + 1} → ${after + 1}`
+      : `Rank ${before} → ${after}`;
+  return { before, after, text };
 }
 
 /**

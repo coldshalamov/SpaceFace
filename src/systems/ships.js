@@ -7,6 +7,7 @@
 // getDerivedStats() and makeShipEntitySpec() are exported as pure-ish builders so other systems
 // (save/newGame, render previews, UI stat readouts) can call them without going through the bus.
 import { SHIPS } from '../data/ships.js';
+import { adventureRigQuote, isSurvivalRunLive } from '../combat/adventureAttackReaders.js';
 import { resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { isModelTruthCensusLoaded } from '../data/modelTruth.js';
 import { SAUCER_ID, SAUCER_WEAPON_SLOTS, saucerFittingRefusal } from '../data/saucer.js';
@@ -2946,7 +2947,8 @@ export const ships = {
     }
     const shouldFit = Number.isInteger(fitSlotIndex);
     if (shouldFit) {
-      const fittedDefId = this.ownedShip(shipIndex)?.fittings?.[fitSlotIndex] || null;
+      const fittings = this.ownedShip(shipIndex)?.fittings || [];
+      const fittedDefId = fittings[fitSlotIndex] || null;
       // An explicit null quotes an open hardpoint. Callers without a quote omit this field.
       if (expectedOccupantDefId !== undefined && expectedOccupantDefId !== fittedDefId) {
         this.bus.emit('toast', { text: 'Hardpoint changed since confirmation. Review the replacement and confirm again.', kind: 'error', ttl: 3 });
@@ -2956,6 +2958,13 @@ export const ships = {
       if (blocker) {
         if (blocker.text) this.bus.emit('toast', { text: blocker.text, kind: 'error', ttl: 3 });
         return refuse(blocker.reason);
+      }
+      if (!isSurvivalRunLive(this.state.run)) {
+        const rank = adventureRigQuote(p.pilot, fittings, fitSlotIndex, def);
+        if (rank && rank.after <= rank.before) {
+          this.bus.emit('toast', { text: def.name + ' adds no rank in this slot. No charge.', kind: 'info', ttl: 3 });
+          return refuse('no_rank_gain');
+        }
       }
     }
     const item = { instanceId: this.nextInstanceId(), defId };

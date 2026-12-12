@@ -4,6 +4,7 @@
 // them back for a fee, and the record survives save and load.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -123,7 +124,11 @@ test('save: the record round-trips through the player envelope; v25→v26 normal
   assert.deepEqual(g.state.player.pilot, h.state.player.pilot);
   assert.equal(pilotHas(g.state, 'ghost_cloak'), true);
 
-  assert.equal(CURRENT_VERSION, 26);
+  const decoded = loader._prepareEnvelopeString(readFileSync(new URL('./fixtures/saves/continue-v25-free.json', import.meta.url), 'utf8'));
+  assert.equal(decoded.ok, true);
+  assert.equal(decoded.version, 25, 'the fixture is the original v25 format');
+  loader._restoreMeta(decoded.data.meta);
+  assert.equal(g.state.meta.version, CURRENT_VERSION, 'Continue restores the current runtime version');
   const step = MIGRATIONS.find((m) => m.from === 25 && m.to === 26);
   const old = { player: { credits: 5 } };
   step.fn(old);
