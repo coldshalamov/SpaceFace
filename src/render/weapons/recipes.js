@@ -1,7 +1,10 @@
 import { resolveWeaponPresentationFamily } from '../vfxProfiles.js';
-import { boltHueFor } from './boltHue.js';
+import { boltHueForWeapon, boltWeaponHueFamily } from './boltHue.js';
 
-export { BOLT_HUE_COOL, BOLT_HUE_WARM, boltHueFamily, boltHueFor } from './boltHue.js';
+export {
+  BOLT_HUE_COOL, BOLT_HUE_WARM, BOLT_WEAPON_HUES, boltHueFamily, boltHueFor,
+  boltHueForWeapon, boltWeaponHueFamily,
+} from './boltHue.js';
 
 /**
  * Carried-energy / carried-matter wake cross-sections, authored per family.
@@ -892,7 +895,10 @@ function scaleNumber(value, multiplier, fallback = 0) {
 }
 
 function scaledRecipe(recipe, art) {
-  if (!art) return recipe;
+  // Hue family is resolved once here, when the cached art recipe is built: pulse / heavy / beam
+  // or null (no hue family data — `flightColorsForEntity` falls back to the base faction hue).
+  const weaponHueFamily = boltWeaponHueFamily(recipe);
+  if (!art) return Object.freeze({ ...recipe, weaponHueFamily });
   const flight = { ...recipe.flight };
   const muzzle = { ...recipe.muzzle };
   const shield = { ...recipe.shield };
@@ -911,6 +917,7 @@ function scaledRecipe(recipe, art) {
   if (Number.isFinite(art.impact)) hull.sparkScale = scaleNumber(hull.sparkScale, art.impact);
   return Object.freeze({
     ...recipe,
+    weaponHueFamily,
     muzzle: Object.freeze(muzzle),
     flight: Object.freeze(flight),
     shield: Object.freeze(shield),
@@ -972,13 +979,20 @@ export function listWeaponRecipes() {
   return RECIPES_BY_VARIANT;
 }
 
-// The hue family is the player's read of who is shooting. Shape, timing and trail identity stay
-// per weapon; every flight colour is the one faction rule in `boltHue.js` (warm = hostile teams,
-// cool = player, allies and neutral). Forged hero forms keep their mechanical traits and their
-// own shapes, not a per-weapon tint.
+// Bolt hue is the player's read of who is shooting AND which weapon family is firing. Shape,
+// timing and trail identity stay per weapon; every flight colour is the one rule in
+// `boltHue.js`: the faction family (warm = hostile teams, cool = player, allies and neutral)
+// crossed with the recipe's weapon hue family resolved once in `scaledRecipe` (pulse / heavy /
+// beam bolts keep distinct colours in flight). A recipe without hue family data — including
+// the autocannon fallback `resolveWeaponRecipe` returns for an unknown weapon — falls back to
+// the base faction hue: the warm row for hostile teams. Forged hero forms keep their
+// mechanical traits and their own shapes, not a per-weapon tint.
 export function flightColorsForEntity(recipe, entity, out = null) {
   const target = out || {};
-  const hue = boltHueFor(entity && entity.team);
+  const weaponHueFamily = recipe
+    ? (recipe.weaponHueFamily ?? boltWeaponHueFamily(recipe))
+    : null;
+  const hue = boltHueForWeapon(weaponHueFamily, entity && entity.team);
   target.core = hue.core;
   target.sheath = hue.sheath;
   return target;
