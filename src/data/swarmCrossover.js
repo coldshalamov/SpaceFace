@@ -30,7 +30,7 @@
 
 import { WEAPONS } from './weapons.js';
 import { SHIPS } from './ships.js';
-import { SWARM_RANK_BOUNCE_ID, SWARM_RANK_FLAME_ID, SWARM_RANK_MIND_ID } from './swarmRanks.js';
+import { SWARM_RANK_TRAITS, SWARM_RANK_BOUNCE_ID, SWARM_RANK_FLAME_ID, SWARM_RANK_MIND_ID } from './swarmRanks.js';
 
 export const SWARM_SAUCER_EARN_WAVE = 30;
 export const SWARM_YARD_CHIT_EARN_WAVE = 20;
@@ -148,6 +148,12 @@ export function migrateCrossover(raw) {
   }
   out.seenWeapons = migrateSeenBag(raw && raw.seenWeapons, WEAPON_IDS);
   out.seenHulls = migrateSeenBag(raw && raw.seenHulls, HULL_IDS);
+  // Optional on older profiles. A discovery is a shopping lead, never an earned blueprint.
+  const seen = Array.isArray(raw?.seenRanks) ? raw.seenRanks.filter(id => Object.hasOwn(SWARM_RANK_TRAITS, id)) : [];
+  if (seen.length) {
+    out.seenRanks = [...new Set(seen)];
+    out.wantedRank = seen.includes(raw.wantedRank) ? raw.wantedRank : null;
+  }
   return out;
 }
 
@@ -299,11 +305,14 @@ export function registerCrossoverReader(fn) {
 }
 
 /** Live earned catalog ids (hull:ship_saucer, …) from the profile owner's own read. */
-export function swarmEarnedCrossoverIds() {
+export function swarmRigLedger() {
   let profile = null;
   try { profile = _crossoverReader ? _crossoverReader() : null; } catch { profile = null; }
-  const bag = migrateCrossover(profile && profile.crossover);
-  return Object.keys(bag.earned);
+  return migrateCrossover(profile?.crossover);
+}
+
+export function swarmEarnedCrossoverIds() {
+  return Object.keys(swarmRigLedger().earned);
 }
 
 /** Is this catalog row earned right now? */

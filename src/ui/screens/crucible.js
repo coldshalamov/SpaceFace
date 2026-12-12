@@ -119,7 +119,7 @@ import { dpIcon } from '../deckplate/icons.js';
 import {
   ghostRaceOffer,
   lastGhostRowByHash,
-  loadCrucibleMeta,
+  loadCrucibleMeta, pinSwarmRank,
   swarmResumeFor,
   weeklyMutatorForNow,
   bestLineRows,
@@ -4749,8 +4749,26 @@ export const crucibleResultsScreen = {
       });
       buildBody.appendChild(hitsLine);
     }
-    const bestBuild = loadCrucibleMeta().records?.lifetime?.bestBuild;
-    buildBody.appendChild(el('p', 'sf-runover__detail sf-runover__bridge', otherDoorHint('swarm', bestBuild)));
+    const rigLead = result.witnessedRank && profile?.crossover?.seenRanks?.includes(result.witnessedRank)
+      ? heldRankEntries(lastHand).find(row => row.id === result.witnessedRank) : null;
+    if (rigLead) {
+      const pin = el('button', 'sf-runover__detail sf-runover__bridge k-word fh-key fh-key--small');
+      pin.type = 'button';
+      const paint = pinned => {
+        pin.setAttribute('aria-pressed', String(pinned));
+        pin.textContent = (pinned ? 'Unpin ' : 'Pin ') + rigLead.label + ' · Adventure Rig';
+      };
+      paint(profile.crossover.wantedRank === rigLead.id);
+      pin.addEventListener('click', () => {
+        const next = pin.getAttribute('aria-pressed') !== 'true';
+        if (pinSwarmRank(next ? rigLead.id : null)) paint(next);
+        else pin.textContent = 'Couldn’t save · Retry';
+      });
+      buildBody.appendChild(pin);
+    } else {
+      buildBody.appendChild(el('p', 'sf-runover__detail sf-runover__bridge',
+        otherDoorHint('swarm', profile?.records?.lifetime?.bestBuild)));
+    }
     buildRow.appendChild(buildBody);
     plate.appendChild(buildRow);
     // C01-03 — the round-30 win: exactly two ways off the plate. Keep going (Enter) hands the

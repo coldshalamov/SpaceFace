@@ -61,6 +61,7 @@ import {
   migrateCrossover,
   registerCrossoverReader,
 } from '../data/swarmCrossover.js';
+import { SWARM_RANK_TRAITS, swarmRunRank } from '../data/swarmRanks.js';
 import { KNOWN_TRICK_IDS, STUNT_VARIANT_NAMES, TRICK_DEFINITIONS } from '../combat/stuntRecognition.js';
 import {
   LINE_META_UNLOCK_BY_ID,
@@ -1303,6 +1304,16 @@ export function loadCrucibleMeta(storage = liveStorage()) {
   return parseCrucibleMeta(raw);
 }
 
+/** One optional shopping reminder across both doors. No chart, mission or wallet write. */
+export function pinSwarmRank(id, storage = liveStorage()) {
+  const profile = loadCrucibleMeta(storage);
+  const ledger = profile.crossover;
+  if (id !== null && !ledger.seenRanks?.includes(id)) return false;
+  if (id === (ledger.wantedRank ?? null)) return true;
+  ledger.wantedRank = id;
+  return saveCrucibleMeta(profile, storage);
+}
+
 /** File one demonstrated verb in the shared profile immediately, in either game mode. */
 export function recordFirstHourVerb(verb) {
   if (!['rope', 'throw', 'tab', 'tk'].includes(verb)) return false;
@@ -1625,7 +1636,13 @@ export function mergeCrucibleProfiles(primary, secondary) {
   // Both sides keep proved hulls and claimed challenge dates.
   const crossA = migrateCrossover(a.crossover);
   const crossB = migrateCrossover(b.crossover);
-  out.crossover = { earned: { ...crossB.earned, ...crossA.earned } };
+  out.crossover = migrateCrossover({
+    earned: { ...crossB.earned, ...crossA.earned },
+    seenHulls: { ...crossB.seenHulls, ...crossA.seenHulls },
+    seenWeapons: { ...crossB.seenWeapons, ...crossA.seenWeapons },
+    seenRanks: [...(crossA.seenRanks || []), ...(crossB.seenRanks || [])],
+    wantedRank: crossA.seenRanks ? crossA.wantedRank : crossB.wantedRank,
+  });
   const chA = migrateChallenges(a.challenges);
   const chB = migrateChallenges(b.challenges);
   out.challenges = {
@@ -2254,6 +2271,12 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
     crossEval.crossover = recordSwarmDiscovery(crossEval.crossover, {
       weaponIds, hullId, wave: discoveryWave, at: recordedAt,
     }).crossover;
+    const id = result?.witnessedRank;
+    if (!isPractice && run?.ruleset === 'swarm' && Object.hasOwn(SWARM_RANK_TRAITS, id)
+      && swarmRunRank(run, id) > 0) {
+      const ledger = crossEval.crossover;
+      ledger.seenRanks = [id, ...(ledger.seenRanks || []).filter(previous => previous !== id)];
+    }
   }
   // SWARM-06: challenge purses and the Threat wager's Bounty multiplier ride the Hangar bounty —
   // Swarm's own wallet. bank.hangar is this module's bag, so the additions are honest writes.

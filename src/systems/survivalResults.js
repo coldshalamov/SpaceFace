@@ -11,11 +11,14 @@ import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { attackerLabel, physicalWeaponLabelFromDamage, weaponLabel } from '../combat/playerDefeat.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { SWARM_RULESET, isSwarmBossWave } from '../data/swarmMode.js';
-import { isSwarmRankCardId } from '../data/swarmRanks.js';
+import { isSwarmRankCardId, swarmRunRank, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID,
+  SWARM_RANK_PIERCE_ID, SWARM_RANK_FLAME_ID, SWARM_RANK_TRAITS } from '../data/swarmRanks.js';
 import { survivalEndlessTwistsFor, survivalEndlessTwistOffsetForSeed } from '../data/survivalWaves.js';
 import { swarmZoneIndexFor } from '../data/swarmLadder.js';
 import { SURVIVAL_ARC_LENGTH } from '../data/survivalActs.js';
-import { noteAdventureDeath, recordRulesFor, settleCrucibleRun } from './survivalRecords.js';
+import { swarmRigLedger } from '../data/swarmCrossover.js';
+import { attackModifiersFromFit } from '../combat/adventureAttackReaders.js';
+import { pinSwarmRank, noteAdventureDeath, recordRulesFor, settleCrucibleRun } from './survivalRecords.js';
 import { circuitSummaryFor } from './survivalCircuit.js';
 import { challengeFromRun } from './survivalMutators.js';
 import { currentStuntRunRules, recordSimulationAssistProfile } from '../combat/stuntRunRules.js';
@@ -594,6 +597,31 @@ export const survivalResults = {
     if (!this._rematchByKey) this._rematchByKey = new Map();
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('run:started', () => this._reset()));
+    // A card in a deal (even one picked) is not a demonstration. Listen to landed effects.
+    const witness = (id, owner) => {
+      const run = this.state.run;
+      if (owner !== this.state.playerId || run?.ruleset !== SWARM_RULESET || this._resultEnded
+        || this._witnessedRank === id || !swarmRunRank(run, id)) return;
+      // Prefer an actual hit to a split muzzle on a shot that may still be in flight.
+      if (id !== SWARM_RANK_SHOT_ID || !this._witnessedRank) this._witnessedRank = id;
+    };
+    this._unsubs.push(this.bus.on('combat:fire', p => {
+      if (p?.volleyLayers > 0) witness(SWARM_RANK_SHOT_ID, p.ownerId);
+    }));
+    this._unsubs.push(this.bus.on('projectile:bounced', p => witness(SWARM_RANK_BOUNCE_ID, p?.ownerId)));
+    this._unsubs.push(this.bus.on('projectile:pierced', p => witness(SWARM_RANK_PIERCE_ID, p?.ownerId)));
+    this._unsubs.push(this.bus.on('combat:statusApplied', p => {
+      if (p?.statusId === 'status_burning' && p.targetId != null && p.targetId !== this.state.playerId) {
+        witness(SWARM_RANK_FLAME_ID, p.attackerId);
+      }
+    }));
+    this._unsubs.push(this.bus.on('module:purchased', p => {
+      if (!p?.defId || liveSurvivalRun(this.state)) return;
+      const wanted = swarmRigLedger().wantedRank;
+      if (wanted && attackModifiersFromFit({ fittings: [p.defId] }).some(([id]) => id === SWARM_RANK_TRAITS[wanted])) {
+        pinSwarmRank(null);
+      }
+    }));
     this._unsubs.push(this.bus.on('entity:killed', (p) => this._onEntityKilled(p)));
     // Brood deaths are not entities — they arrive only as these batched receipts, so without
     // this count the results plate's KILLS reads zero beside a hundred-body chain.
@@ -710,6 +738,7 @@ export const survivalResults = {
     this._firstKillSimTime = null;
     this._runStartSimTime = null;
     this._openingEquipment = null;
+    this._witnessedRank = null;
     this._heaviestHit = null;
     this._stylePeak = 1;
     this._deathMark = null;
@@ -1451,6 +1480,9 @@ export const survivalResults = {
     }
     // Keep invalid Circuit identity visible even when there is no valid summary to publish.
     result.recordRules = recordRulesFor(result, run);
+    if (challenge.ruleset === SWARM_RULESET && this._witnessedRank && result.recordRules.mode !== 'practice'
+      && !result.recordRules.circuit && !result.circuit && result.stopReason !== 'player_retired'
+      && (run.phase === 'ended' || run.phase === 'victory')) result.witnessedRank = this._witnessedRank;
     // The stake also rides the record rules' loadoutRules JSON; surface it flat for the rows.
     result.swarmStake = run.telemetry && typeof run.telemetry.swarmStake === 'string'
       ? run.telemetry.swarmStake

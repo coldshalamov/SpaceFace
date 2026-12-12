@@ -140,7 +140,8 @@ import { createFittedPilotCard, injectPilotCardsCss, pilotCardFace } from '../..
 import { adventureRigQuote, attackModifiersFromFit } from '../../../combat/adventureAttackReaders.js';
 import { effectivePilotRank, normalizeAdventureFitted, resolveAdventureRankRoute } from '../../../data/pilotAdventure.js';
 import { STARTER_JOBS, starterJobStepsDone } from '../../../data/starterJobs.js';
-import { swarmEarnedCrossoverIds } from '../../../data/swarmCrossover.js';
+import { swarmRigLedger } from '../../../data/swarmCrossover.js';
+import { openGalaxyMap, MAP_FOCUS } from '../../mapAuthority.js';
 import { swarmRankCardIds, SWARM_RANK_TRAITS } from '../../../data/swarmRanks.js';
 import { applyFirstHourDefaults } from '../../../data/firstHourProfileKeys.js';
 import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
@@ -654,6 +655,7 @@ function buildRow(state, id, rank, held, buyer) {
     row.route = routeNote();
     return row;
   }
+  row.stockPrice = quote.price;
   if (shelf.place === 1) {
     row.note = 'no free utility slot';
     row.route = routeNote();
@@ -703,7 +705,10 @@ export function fittedRanksModel(state, ship) {
     if (rank) held.push({ id, rank });
   }
   const record = applyFirstHourDefaults('profile', state.settings).bestSwarmBuild;
-  if (!(typeof record.name === 'string' && record.name)) return { held, best: null };
+  const ledger = swarmRigLedger();
+  const leadId = ledger.wantedRank || ledger.seenRanks?.[0];
+  const hasRecord = typeof record.name === 'string' && !!record.name;
+  if (!leadId && !hasRecord) return { held, best: null };
   const flownByCard = normalizeAdventureFitted(record.ranks);
   const shipDef = ship ? SHIP_BY_ID.get(ship.defId) || null : null;
   // The same berth authority the chooser reads its keys off: where it has no outfitting bay, the
@@ -728,22 +733,59 @@ export function fittedRanksModel(state, ship) {
         .map(([episodeId]) => episodeId),
       starterTicketDone: STARTER_JOBS.some(({ id }) => starterJobStepsDone(state, id) > 0),
       researched: (state.player && (state.player.researchedNodes || state.player.researched)) || [],
-      crossoverEarnedIds: swarmEarnedCrossoverIds(),
+      crossoverEarnedIds: Object.keys(ledger.earned),
       stationId: state.ui && state.ui.docked === true ? state.ui.dockedStationId : null,
     },
   };
+  const lead = leadId ? discoveredRig(state, buyer, leadId, heldRank.get(leadId), !!ledger.wantedRank) : null;
+  if (!hasRecord) return { held, lead, best: null };
   const rows = [];
   for (const id of swarmRankCardIds()) {
     const flown = flownByCard[id];
     const heldHere = heldRank.get(id) || 0;
     if (flown && flown > heldHere) rows.push(buildRow(state, id, flown, heldHere, buyer));
   }
-  return { held, best: {
+  return { held, lead, best: {
     name: record.name,
     score: record.score,
     rows,
     complete: rows.length === 0 && Object.keys(flownByCard).length > 0,
   } };
+}
+
+// A failed run can open this line even when the personal best is a different build.
+// The bay quotes a real part. A discovery itself supplies neither a rank nor a discount.
+function discoveredRig(state, buyer, id, fitted, pinned) {
+  const row = buildRow(state, id, 1, fitted, buyer);
+  const route = resolveAdventureRankRoute(id, buyer.routeView);
+  const defs = RANK_RIGS_BY_TRAIT.get(route.traitId);
+  if (!defs?.length) return null;
+  const def = defs.find(d => d.id === row.defId) || defs[0];
+  const owned = defs.some(d => heldCopyOf(buyer.player, d.id));
+  const status = fitted ? 'Fitted' : owned ? 'Owned' : row.stockPrice != null
+    ? 'Stocked' : 'Seen';
+  row.status = status;
+  row.name += ' · ' + def.name;
+  if (fitted) {
+    row.buy = row.note = row.route = null;
+    row.status += ' · rank ' + fitted + '/' + route.cap;
+  } else if (owned) {
+    row.status += ' · in hold';
+  } else if (status === 'Seen') {
+    if (route.hourOne) {
+      row.route = 'Helios · ' + fmt(route.hourOne.price) + ' cr' + (route.hourOne.open ? '' : ' after your first ticket');
+      if (row.note === 'needs research') row.note = null;
+    } else if (route.techId) {
+      row.route = 'Research ' + techDisplayName(route.techId) + ' · ' + fmt(def.price) + ' cr';
+      if (row.note === 'needs research') row.note = null;
+    }
+  } else if (!row.buy) {
+    row.status += ' · ' + fmt(row.stockPrice) + ' cr';
+  }
+  // A preview has no authority to replace the tracked contract or engage a route.
+  const chart = pinned && !fitted && !owned ? { focus: MAP_FOCUS.SYSTEM, stationId: 'station_helios',
+    sectorId: 'sector_helios_prime', source: 'rig-lead', label: 'Helios Shipworks' } : null;
+  return { id, name: pinned ? 'Pinned from Swarm' : 'Seen in Swarm', rows: [row], chart, discovery: true };
 }
 
 /** The most build rows the side card carries before the hull identity. */
@@ -760,7 +802,8 @@ function buildRowEl(row) {
   name.textContent = row.name;
   const sub = document.createElement('span');
   sub.className = 'k-row__sub';
-  sub.textContent = `rank ${row.rank} flown · ${row.held ? `${row.held} held` : 'none held'}${row.note ? ` · ${row.note}` : ''}${row.route ? ` · ${row.route}` : ''}`;
+  const status = row.status || `rank ${row.rank} flown · ${row.held ? `${row.held} held` : 'none held'}`;
+  sub.textContent = [status, row.note, row.route].filter(Boolean).join(' · ');
   sub.style.whiteSpace = 'normal';
   name.appendChild(sub);
   item.appendChild(name);
@@ -778,13 +821,13 @@ function buildRowEl(row) {
  * in one line, and one that flew no ranked card lists its name alone — never a list with
  * nothing in it. Exported for the round-trip test, which reads its words.
  */
-export function bestSwarmRunBlock(best, openCounter) {
+export function bestSwarmRunBlock(best, openCounter, showChart) {
   const block = document.createElement('div');
   block.className = 'sx-rig-fit__best';
   const score = Math.max(0, Math.floor(Number(best.score) || 0));
   const heading = document.createElement('p');
   heading.className = 'k-caps sx-sw-band__label sx-rig-fit__heading';
-  heading.textContent = `Best Swarm run · ${best.name}${score > 0 ? ` · score ${score.toLocaleString('en-US')}` : ''}`;
+  heading.textContent = best.discovery ? best.name : `Best Swarm run · ${best.name}${score > 0 ? ` · score ${score.toLocaleString('en-US')}` : ''}`;
   block.appendChild(heading);
   // The ranks are the pilot's record as often as the hull's own rigs, so the line claims no hull.
   if (best.complete) {
@@ -813,6 +856,14 @@ export function bestSwarmRunBlock(best, openCounter) {
     list.appendChild(more);
   }
   block.appendChild(list);
+  if (best.chart && showChart) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'k-word k-word--fine fh-key fh-key--small sx-rig-fit__open';
+    button.textContent = 'Show Helios on chart';
+    button.addEventListener('click', () => showChart(best.chart));
+    block.appendChild(button);
+  }
   // The same small key as the shortcut under the block: a card the player can act on here is
   // never dead text. Each opens the counter on the slot its rig would take, led by that rig.
   if (openCounter) {
@@ -4530,12 +4581,14 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       }
       panel.appendChild(cards);
       const utility = slots.findIndex((slot) => slot.type === 'utility');
+      const openRig = utility >= 0
+        ? (slotIndex, defId) => openChooser(Number.isInteger(slotIndex) && slots[slotIndex] ? slotIndex : utility, null, { lead: defId })
+        : null;
+      if (model.lead) panel.appendChild(bestSwarmRunBlock(model.lead, openRig, intent => openGalaxyMap(ctx, intent)));
       if (model.best) {
-        // A priced row names the slot its rig would take; anything else falls back to the first
-        // utility slot, the one the shortcut opens. The rig leads the chooser it opens.
-        panel.appendChild(bestSwarmRunBlock(model.best, utility >= 0
-          ? (slotIndex, defId) => openChooser(Number.isInteger(slotIndex) && slots[slotIndex] ? slotIndex : utility, null, { lead: defId })
-          : null));
+        // Keep any higher-rank shopping lead on the best build, without repeating the same key.
+        if (model.lead) model.best.rows = model.best.rows.filter(row => row.id !== model.lead.id || row.held > 0);
+        panel.appendChild(bestSwarmRunBlock(model.best, openRig));
       }
       if (utility >= 0) {
         const button = document.createElement('button');
