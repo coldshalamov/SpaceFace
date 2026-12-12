@@ -1,5 +1,5 @@
-// own-tree: run a command so it sees HEAD plus only YOUR edits.
-//   node scripts/test-kit/own-tree.mjs --own=<path>[,<path>...] -- <command> [args...]
+// own-tree: run a command against HEAD (or --base=<commit>) plus only YOUR edits.
+//   node scripts/test-kit/own-tree.mjs [--base=<commit>] --own=<path>[,<path>...] -- <command> [args...]
 // Every tracked file that is modified or deleted in the working tree and not listed in --own is served to
 // Node's module loader at its HEAD content (a trailing "/" in --own means a whole folder). Your own files and
 // every clean file load from disk as usual. No worktree, no repo copy: only the dirty files' HEAD text goes to
@@ -21,7 +21,7 @@ const MODULE_EXT = /\.(mjs|js|cjs|json)$/i;
 const argv = process.argv.slice(2);
 const sep = argv.indexOf('--');
 if (sep < 0 || sep === argv.length - 1) {
-  console.error('usage: node scripts/test-kit/own-tree.mjs --own=<path>[,<path>...] -- <command> [args...]');
+  console.error('usage: node scripts/test-kit/own-tree.mjs [--base=<commit>] --own=<path>[,<path>...] -- <command> [args...]');
   process.exit(2);
 }
 const opts = argv.slice(0, sep);
@@ -43,25 +43,14 @@ function git(args, input) {
 
 const root = String(git(['rev-parse', '--show-toplevel'])).trim();
 
-// Dirty tracked paths (modified, deleted, renamed-away) from porcelain v1 -z.
-const status = String(git(['status', '--porcelain=v1', '-z', '--untracked-files=no'])).split('\0');
-const dirty = new Set();
-for (let i = 0; i < status.length; i++) {
-  const e = status[i];
-  if (e.length < 4) continue;
-  const x = e[0];
-  const y = e[1];
-  const path = e.slice(3);
-  if (x === 'R' || x === 'C') {
-    const old = status[++i]; // the entry after a rename/copy is the source path
-    if (x === 'R' && old) dirty.add(old);
-  }
-  if (x === 'A' && y !== 'D') continue; // staged add: not at HEAD
-  dirty.add(path);
-}
-const wanted = [...dirty].filter((p) => MODULE_EXT.test(p) && !isOwn(p));
+// Compare directly with a single immutable commit. --no-renames returns a
+// renamed-away path as a deletion. A new path has no earlier module to serve.
+const requested = opts.find(o => o.startsWith('--base='))?.slice(7) || 'HEAD';
+const base = String(git(['rev-parse', '--verify', '--end-of-options', requested + '^{commit}'])).trim();
+const changed = git(['diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', '--diff-filter=MDT', base, '--']);
+const wanted = String(changed).split('\0').filter(p => MODULE_EXT.test(p) && !isOwn(p));
 
-// One git cat-file --batch for all HEAD blobs.
+// One git cat-file --batch for all base blobs.
 const served = [];
 const tmp = mkdtempSync(join(tmpdir(), 'owntree-'));
 const cleanup = () => { try { rmSync(tmp, { recursive: true, force: true }); } catch {} };
@@ -69,7 +58,7 @@ process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(130); });
 
 if (wanted.length) {
-  const out = git(['cat-file', '--batch'], wanted.map((p) => 'HEAD:' + p).join('\n') + '\n');
+  const out = git(['cat-file', '--batch'], wanted.map((p) => base + ':' + p).join('\n') + '\n');
   let pos = 0;
   for (const p of wanted) {
     const nl = out.indexOf(10, pos);
@@ -86,7 +75,7 @@ if (wanted.length) {
   }
 }
 writeFileSync(join(tmp, 'files.json'), JSON.stringify(served));
-console.log(`own-tree: serving ${served.length} files at HEAD (others' edits), own: ${own.join(', ') || '(none)'}`);
+console.log(`own-tree: serving ${served.length} files at ${requested} (${base.slice(0, 11)}), own: ${own.join(', ') || '(none)'}`);
 
 const importFlag = '--import=' + pathToFileURL(join(here, 'ownTreeRegister.mjs')).href;
 const env = {
