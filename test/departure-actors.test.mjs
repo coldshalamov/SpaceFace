@@ -43,7 +43,7 @@ test('opening overlaps independent requests but touches and publishes in roster 
   assert.deepEqual(events, ['start1', 'start2']);
   release();
   await ready;
-  assert.deepEqual(events, ['start1', 'start2', 'touch1', 'show1', 'start3', 'touch2', 'show2', 'touch3', 'show3']);
+  assert.deepEqual(events, ['start1', 'start2', 'start3', 'touch1', 'show1', 'touch2', 'show2', 'touch3', 'show3']);
 });
 
 test('a replacement cannot inherit the old actor ticket while another model loads', async () => {

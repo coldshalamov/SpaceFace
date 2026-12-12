@@ -133,13 +133,16 @@ export async function prepareOpeningActors(actors, {
 
   try {
     let started = 0;
-    for (let index = 0; index < actors.length; index++) {
-      assertActive();
-      while (started < actors.length && started < index + window) {
-        // Observe a later failure immediately, even while the head is awaiting GL.
+    function fill(limit) {
+      while (started < actors.length && started < limit) {
+        // Observe later failures even while the head is awaiting GL.
         pending[started % window] = prepare(actors[started++]).then(
           row => ({ row }), error => ({ error }));
       }
+    }
+    for (let index = 0; index < actors.length; index++) {
+      assertActive();
+      fill(index + window);
       const slot = await pending[index % window];
       if ('error' in slot) throw slot.error;
       assertActive();
@@ -152,6 +155,9 @@ export async function prepareOpeningActors(actors, {
           + ` [${root?.userData?.authoredAssetState || 'no-root'}, ${result?.status || 'no-verdict'}]`
           + (reason ? ' ' + String(reason).slice(0, 320) : ''));
       }
+      // The decoder slot is free. Refill it while the renderer owns this actor,
+      // without parallelizing final GL touches or increasing mobile residency.
+      if (window > 1) fill(index + window + 1);
       await admit(root, { openingRequired: true, strict: true, urgent: true, isActive });
       assertActive();
       if (!isActive() || (exact && root.userData.authoredAssetState === 'authored-prepared'

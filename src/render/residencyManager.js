@@ -11574,8 +11574,21 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
       }
     };
     if (submitSerial) {
+      // Sibling roots share package maps. If the preceding serial owner has
+      // finished this whole batch, skip its duplicate frame wait + GL drain.
+      // Recheck at queue entry, never while the sibling might still fail.
+      const needsSubmission = () => {
+        assertCurrent();
+        if (hasDeadline && now() - startedAt >= deadlineMs) {
+          hitDeadline = true;
+          return false;
+        }
+        for (const upload of batch) if (!resident(upload.texture)) return true;
+        runBatch(); // preserves owner guards, progress and per-root receipts
+        return false;
+      };
       const outcome = await timeResidencySubmission(options.cookTiming, now,
-        () => submitSerial(runBatch, { urgent: options.urgent === true }));
+        () => submitSerial(runBatch, { urgent: options.urgent === true, isActive: needsSubmission }));
       if (outcome && outcome.contextLost) return outcome;
     } else {
       runBatch();
@@ -11644,6 +11657,12 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
       try {
         renderer.initTexture(texture);
         assertCurrent();
+        // initTexture may silently return while the image is still decoding.
+        // Never release static pixels or publish a mandatory map on that basis.
+        if (adoptCurrent && texture.version > 0 && !excluded(texture) && !resident(texture)) {
+          throw new Error('Texture upload missing on current context: '
+            + (texture.name || texture.uuid) + ' (' + textureReadinessFault(texture, renderer) + ')');
+        }
         success = true;
       } finally {
         const durationMs = now() - started;
@@ -11682,6 +11701,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
         textureProgress.update(index + 1, success);
       }
     };
+    upload.texture = texture;
     pendingUploads.push(upload);
     if (textureBatchBytes !== Infinity) pendingBytes += estimateTextureUploadBytes(texture);
     if (pendingUploads.length >= textureBatchCount || pendingBytes >= textureBatchBytes || index === count - 1) {

@@ -119,3 +119,19 @@ test('opening policy batches texture uploads only on serial-link loading routes'
     }
   }
 });
+
+test('two opening roots sharing a package submit one physical batch and one drain', async () => {
+  const timeline = [];
+  const renderer = serialRenderer(timeline);
+  const maps = textures(4);
+  const request = () => prepareStartupGpuResidency(renderer, maps, {
+    includeGeometry: false, textureBatchCount: 4,
+    yieldToMain: async () => {}, paceQueue: async () => { timeline.push('pace'); },
+  });
+  const receipts = await Promise.all([request(), request()]);
+  assert.deepEqual(uploadsPerPace(timeline), [4]);
+  assert.deepEqual(receipts.map(r => r.uploads.length + r.residentTextures), [4, 4]);
+  maps[2].needsUpdate = true;
+  assert.equal((await request()).uploads.length, 1);
+  assert.deepEqual(uploadsPerPace(timeline), [4, 1]);
+});

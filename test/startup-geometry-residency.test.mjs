@@ -1052,3 +1052,24 @@ test('opening policy preserves geometry batches and the composition settle on ev
   assert.match(preflight, /warmResidency = await prepareStartupGeometryResidency\(renderer, warmRoots, \{\s*geometryBatchDrawables: residencyPolicy\(\)\.geometryBatchDrawables,/);
   assert.match(preflight, /const firstPicturePlan = getLoadSession\(state\)\.picture\.plan;[\s\S]*?collectOpeningResidencySubjects\(firstPicturePlan\)[\s\S]*?firstFrameResidency = await prepareStartupGpuResidency\(renderer, firstPictureResidencySubjects, \{\s*geometryBatchDrawables: residencyPolicy\(\)\.geometryBatchDrawables,/);
 });
+
+test('a silent initTexture miss cannot publish a required static map or poison retry', async () => {
+  const { renderer } = createRendererHarness();
+  const gl = { isContextLost: () => false };
+  renderer.getContext = () => gl;
+  renderer.properties = new WeakMap();
+  const texture = new THREE.Texture({ width: 8, height: 8 });
+  texture.name = 'pelican-paint';
+  texture.needsUpdate = true;
+  const prepare = () => prepareStartupGpuResidency(renderer, [texture], {
+    includeGeometry: false, adoptCurrentTextureUploads: true, yieldToMain: async () => {},
+  });
+  renderer.initTexture = () => {};
+  await assert.rejects(prepare(), /pelican-paint.*not-uploaded/);
+  assert.equal(textureGpuResident(texture, renderer), false);
+  renderer.initTexture = map => renderer.properties.set(map, {
+    __webglTexture: {}, __version: map.version,
+  });
+  assert.equal((await prepare()).uploads.length, 1);
+  assert.equal(textureGpuResident(texture, renderer), true);
+});

@@ -12142,6 +12142,13 @@ export const render = {
         debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
       });
       const prepare = () => prepareStartupGpuResidency(renderer, subject, {
+        // Loading owns a veil. A required actor can share a bounded serial GL
+        // submission across its maps, even when it bypasses the ambient queue.
+        ...(unSliced ? {} : { textureBatchCount: 4, textureBatchBytes: 4 * 1024 * 1024 }),
+        ...(state.mode === 'loading' ? openingLoadPolicy({
+          shouldAwaitGpuCook: shouldAwaitOpeningGpuCook({ gpu: state.render?.gpu, renderer }),
+          mode: state.mode,
+        }).textureBatch : null),
         includeGeometry: true,
         // Late-admitted roots carry dormant pools (plume/RCS layers sit at count 0 until
         // thrust). Skipping them leaves the full-capacity instance buffers unuploaded, so the
@@ -12153,9 +12160,6 @@ export const render = {
         // unSliced is the on-glass deadline lane: its residency batches ride the
         // urgent chain instead of queueing behind ambient uploads.
         urgent: unSliced,
-        // Ambient flight admissions share one serial unit across four maps (bounded by bytes).
-        // The on-glass lane stays per-item so the first visible frame is never split.
-        ...(unSliced ? {} : { textureBatchCount: 4, textureBatchBytes: 4 * 1024 * 1024 }),
         beforeSubmit: () => assertResidencyOwnerActive(subject, admissionOptions),
         yieldToMain: async () => {
           if (yieldSlice) await yieldSlice();
@@ -17983,6 +17987,8 @@ export const render = {
       if (layerRoots.length > 0 && !cookOverBudget()) {
         try {
           await prepareStartupGpuResidency(renderer, layerRoots, {
+            geometryBatchDrawables: bufferPolicy.geometryBatchDrawables,
+            ...bufferPolicy.textureBatch,
             includeGeometry: true,
             includeEmpty: true,
             isActive: buffersAreCurrent,
@@ -19296,6 +19302,8 @@ export const render = {
           textureRefs: plan.textureRefs,
         });
         const residency = prepareStartupGpuResidency(renderer, openingResidencySubjects, {
+          geometryBatchDrawables: resourcePolicy.geometryBatchDrawables,
+          ...resourcePolicy.textureBatch,
           // Same sliced cadence as the end-of-cook census: per-item task hops
           // cost more than the small uploads themselves on a contended host.
           yieldToMain: createSlicedYield(yieldToBrowser, {
