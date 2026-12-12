@@ -131,12 +131,13 @@ export function spineBreakContainers(state, mission) {
   if (!isSpineBreakOperation(mission)) return [];
   const worksite = ensureSpineBreakWorksite(mission);
   const missionId = String(mission.id);
-  const rows = Array.isArray(state?.entityList) ? state.entityList : [];
+  // Last row per index stays authoritative, as before; resolve each known
+  // container by its validated row id instead of walking every entity.
   const known = new Map(worksite.containers.map((row) => [row.index, row]));
-  const seen = new Set();
-  return rows.filter((entity) => {
-    if (!entity || entity.alive === false || entity.type !== 'payload'
-      || state.entities?.get(entity.id) !== entity) return false;
+  const live = [];
+  for (const row of known.values()) {
+    const entity = state?.entities?.get?.(row.id);
+    if (!entity || entity.alive === false || entity.type !== 'payload') continue;
     const data = entity.data || {};
     if (data.spineBreakContainer !== true
       || String(data.spineBreakMissionId) !== missionId
@@ -146,14 +147,15 @@ export function spineBreakContainers(state, mission) {
       || data.spineBreakIdentity !== spineBreakContainerIdentity(mission, data.spineBreakIndex, worksite.attempt)
       || data.spineBreakTugIdentity !== worksite.tugIdentity
       || data.spineBreakTugId !== worksite.tugId
-      || data.spineBreakTugGeneration !== worksite.tugGeneration) return false;
-    const row = known.get(Number(data.spineBreakIndex));
-    const valid = !!row && !seen.has(row.index) && row.id === entity.id
-      && row.identity === entity.data.spineBreakIdentity
+      || data.spineBreakTugGeneration !== worksite.tugGeneration) continue;
+    const valid = Number(data.spineBreakIndex) === row.index
+      && row.id === entity.id
+      && row.identity === data.spineBreakIdentity
       && (row.generation == null || row.generation === entity.occupantGeneration);
-    if (valid) seen.add(row.index);
-    return valid;
-  });
+    if (!valid) continue;
+    live.push(entity);
+  }
+  return live;
 }
 
 export function spineBreakOutcome(state, mission) {

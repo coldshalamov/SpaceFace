@@ -477,13 +477,20 @@ export const sectorSim = {
     const factions = this.registry && this.registry.get && this.registry.get('factions');
     if (!factions || typeof factions.addOffscreenTension !== 'function' || typeof factions.contestedSectorFor !== 'function') return;
     try {
+      // One signal build per contested sector per pass: nothing mutates the
+      // sector field during this synchronous loop, so reuse is exact.
+      const signalBySector = new Map();
       for (let i = 0; i < FACTION_IDS.length; i++) {
         for (let j = i + 1; j < FACTION_IDS.length; j++) {
           const a = FACTION_IDS[i], b = FACTION_IDS[j];
           const pairKey = `${a}:${b}`;
           const sectorId = factions.contestedSectorFor(pairKey);
           if (!sectorId) continue;
-          const signal = this.signal(sectorId);
+          let signal = signalBySector.get(sectorId);
+          if (signal === undefined) {
+            signal = this.signal(sectorId);
+            signalBySector.set(sectorId, signal);
+          }
           if (!signal) continue;
           const ia = signal.influence[a] || 0, ib = signal.influence[b] || 0;
           const presence = clamp(ia + ib, 0, 1);

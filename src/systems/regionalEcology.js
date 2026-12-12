@@ -55,12 +55,11 @@ function clamp(value, lo, hi) {
   return value < lo ? lo : value > hi ? hi : value;
 }
 
-function woundPressureFor(state, sectorId) {
-  const own = ensureState(state);
+function woundPressureFor(openCauses) {
   let danger = 0;
   let law = 0;
-  for (const cause of Object.values(own.causes)) {
-    if (!cause || cause.sectorId !== sectorId || cause.status !== 'open') continue;
+  for (const cause of openCauses) {
+    if (!cause) continue;
     const pressure = CAUSE_WOUND_PRESSURE[cause.consequenceKind];
     if (!pressure) continue;
     danger += pressure.danger;
@@ -131,9 +130,9 @@ function openCausesFor(state, sectorId) {
   return Object.values(own.causes).filter((cause) => cause && cause.sectorId === sectorId && cause.status === 'open');
 }
 
-function counterBiasFor(state, sectorId) {
+function counterBiasFor(openCauses) {
   const out = {};
-  for (const cause of openCausesFor(state, sectorId)) {
+  for (const cause of openCauses) {
     const bias = COUNTER_SHAPE_BIAS[cause.motiveId] || null;
     if (!bias) continue;
     for (const [shapeId, multiplier] of Object.entries(bias)) {
@@ -149,8 +148,9 @@ export function regionalEcologyReadout(state, requestedSectorId = null) {
   const profile = getRegionalEcologyProfile(sectorId);
   if (!profile) return null;
   const row = ensureSector(state, sectorId);
-  const causeBias = counterBiasFor(state, sectorId);
-  const wound = woundPressureFor(state, sectorId);
+  const openCauses = openCausesFor(state, sectorId);
+  const causeBias = counterBiasFor(openCauses);
+  const wound = woundPressureFor(openCauses);
   // Compact card for existing map/scanner/postcard seams — no new HUD chrome.
   const effectiveLaw = clamp(profile.law.security + row.lawDelta - wound.law, 0, 1);
   const effectiveDanger = clamp(profile.danger.baseline + row.dangerDelta + wound.danger, 0, 1);
@@ -204,12 +204,12 @@ export function regionalEcologyReadout(state, requestedSectorId = null) {
     wound: {
       danger: wound.danger,
       law: wound.law,
-      causes: openCausesFor(state, sectorId).length,
+      causes: openCauses.length,
     },
     encounters: {
       shapeBias: { ...profile.encounters.shapeBias },
       counterShapeBias: causeBias,
-      unresolvedCauses: openCausesFor(state, sectorId).length,
+      unresolvedCauses: openCauses.length,
     },
   };
 }
