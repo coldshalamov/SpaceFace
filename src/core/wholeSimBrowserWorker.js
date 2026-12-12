@@ -116,23 +116,13 @@ function releasePoseTableTransfer(msg) {
   postPoseTableTransfer();
 }
 
-// ---- Lean transport (TARGET.md 3-4, Track A step A3) ------------------------------------------
-// The render table (renderTable.js) is written after every fixed step in BOTH modes whenever the
-// init message carries a table descriptor: one feed for the renderer whatever the transport. It is
-// read-only of sim state, latest wins, nobody replies.
-//
-// With an event ring descriptor, each turn's projected reply is fanned out instead:
-// ordered records into the event ring (simEventRing.js), the rare ordered items onto the durable
-// channel (one `leanDurable` message, never merged, never dropped). The wire contract is written
-// out in simGameplayFactChannel.js. A display clock requests fixed steps. The
-// worker consumes that bounded demand after input, independently of journal
-// replies. The worker trims its journal after the ring accepts visual changes.
-// Poses live in the table. Pause and suspension use clock control messages.
+// Clocked flight always publishes ordered records. Shared memory and a
+// transferable spill carry the same sequence. Storage and other durable
+// effects travel beside it. Pose publication never waits for a reply.
 let renderTableWriter = null;
 let renderTableLifecycle = -1;
 
 const lean = {
-  enabled: false,
   publisher: null,
   ringMode: null,
   initError: null,
@@ -178,7 +168,7 @@ function onSimStep(state, journal) {
   // outcome watermark. Non-flight steps still publish their own roster.
   if (lastFlightPublication !== localClock.stepCount) publishRenderRoster(state, journal);
   // The step boundary stamps events after projection finishes merging impacts.
-  if (lean.enabled) lean.publisher.boundaries.push(host.pendingEvents.length, state.tick);
+  if (lean.publisher) lean.publisher.boundaries.push(host.pendingEvents.length, state.tick);
 }
 
 // A failed structured clone stops the clock. Recover that last turn's save
@@ -198,7 +188,6 @@ function configureLeanTransport(msg, result = null) {
   }
   renderTableWriter = null;
   renderTableLifecycle = localClock.lifecycleGeneration;
-  lean.enabled = false;
   lean.publisher = null;
   lean.ringMode = null;
   lean.initError = null;
@@ -223,17 +212,15 @@ function configureLeanTransport(msg, result = null) {
       if (combatDrawTransport) throw error;
     }
   }
-  const ring = msg.eventRing;
-  if (localClock.enabled && ring) {
-    // A SharedArrayBuffer (or, for an in-page sim, the plain buffer itself) is the ring. A realm
-    // that cannot share memory sends { spillOnly: true }: every record then rides the turn's spill.
-    const spillOnly = ring === true || ring.spillOnly === true;
-    const buffer = spillOnly ? null : (ring.buffer ?? ring);
+  if (localClock.enabled) {
+    // A non-isolated browser needs no descriptor or special reply handler.
+    const ring = msg.eventRing;
+    const buffer = !ring || ring === true || ring.spillOnly === true ? null : (ring.buffer ?? ring);
     try {
       lean.publisher = createLeanTurnPublisher(new SimEventRingProducer(buffer));
-      lean.enabled = true;
       lean.ringMode = buffer ? 'ring' : 'spill';
     } catch (error) {
+      localClock.enabled = false;
       lean.initError = error?.message || String(error);
       // A worker that cannot publish must say so: main fails the lane on this error instead of
       // waiting on a table nobody writes.
@@ -241,7 +228,7 @@ function configureLeanTransport(msg, result = null) {
     }
   }
   return {
-    enabled: lean.enabled, ringMode: lean.ringMode, renderTable: renderTableWriter !== null,
+    enabled: !!lean.publisher, ringMode: lean.ringMode, renderTable: renderTableWriter !== null,
     renderRoster: renderTableWriter !== null, transferRoster,
     initError: lean.initError, tableError: lean.tableError,
   };
@@ -249,7 +236,7 @@ function configureLeanTransport(msg, result = null) {
 
 function leanDiagnostics() {
   return {
-    enabled: lean.enabled,
+    enabled: !!lean.publisher,
     ringMode: lean.ringMode,
     ...lean.publisher?.stats,
     durablePosts: lean.durablePosts,
@@ -531,7 +518,7 @@ function captureRequiredCombatOutcome(state, event, receipt) {
         mode: event.m, enterSerial: event.es, payload: p,
       };
       // Lean readers claim a kill once by this id; the ring's copy of the event carries the same.
-      if (lean.enabled) fact.claimId = killFactClaimId(localClock.lifecycleGeneration, p);
+      fact.claimId = killFactClaimId(localClock.lifecycleGeneration, p);
       if (!gameplayFactWriter?.write(fact)) self.postMessage(fact);
     } catch { /* the reliable FIFO copy remains as the lossless fallback */ }
   }
@@ -828,7 +815,6 @@ const localClock = {
   // Highest main-lane command batch that completed successfully.
   appliedCommandSequence: 0,
   pendingCommands: createInputRing(),
-  trimmedJournalEnd: 0,
   lastHeartbeatAtMs: 0,
   // Latest production time stamped by the main thread, in epoch milliseconds.
   // Unlike lastHeartbeatAtMs (worker message-processing time), this tells a
@@ -1087,7 +1073,7 @@ function localPerfRotate(now) {
   localPerf.wakeGapMs.length = 0;
 }
 
-async function runLocalClockTick(force = false, explicitSteps = 0, publishReply = true, continueAdmissionReady = null) {
+async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmissionReady = null) {
   if (!localClock.enabled || localClock.stopped) return;
   const now = localNowMs();
   expireWorkerTimeHolds(now);
@@ -1125,8 +1111,8 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   const needsReply = force || steps > 0 || commands.length > 0 || continueAdmissionReady != null;
   if (!needsReply) return;
   // Lean trims its own journal: everything up to the last turn's end already went out on the ring.
-  const ackJournalEnd = lean.enabled && lean.journalEnd > lean.ackedJournalEnd ? lean.journalEnd : 0;
-  if (lean.enabled) lean.publisher.boundaries.length = 0;
+  const ackJournalEnd = lean.journalEnd > lean.ackedJournalEnd ? lean.journalEnd : 0;
+  lean.publisher.boundaries.length = 0;
 
   // Numeric dials travel with every pose. Domain and aux mirrors are
   // independent of presentation and flush immediately on direct commands.
@@ -1159,7 +1145,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     admissionGeneration: requestedDrawAdmission,
   };
   const turn = await openSimulationTurn(directive);
-  if (lean.enabled && ackJournalEnd > 0) lean.ackedJournalEnd = ackJournalEnd;
+  if (ackJournalEnd > 0) lean.ackedJournalEnd = ackJournalEnd;
   await advanceSimulationTurn(turn);
   // A dock repair or fitting can complete on a turn with no physics step.
   // Refresh the gauges once on that command. Never overwrite a sealed restore.
@@ -1182,7 +1168,6 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     const kept = reply.commandAcks.filter((ack) => ack && ack.t !== 'camera' && ack.t !== 'timeEffects');
     reply.commandAcks = kept.length ? kept : undefined;
   }
-  localClock.trimmedJournalEnd = Math.max(localClock.trimmedJournalEnd, ackJournalEnd);
   // A budget limit is a yield between steps. Restore the part of the reserved
   // debt that did not execute. The next turn still applies the normal debt cap.
   const executed = Number.isSafeInteger(reply.stepsExecuted) ? reply.stepsExecuted : steps;
@@ -1258,11 +1243,8 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     backpressureEpisodes: localClock.backpressureEpisodes,
     backpressureMs: localClock.backpressureTotalMs,
   };
-  if (lean.enabled) {
-    if (replyDetail) reply.clockDiagnostics.lean = leanDiagnostics();
-    publishLeanTurn(reply, replyDetail);
-    return;
-  }
+  if (replyDetail) reply.clockDiagnostics.lean = leanDiagnostics();
+  publishLeanTurn(reply, replyDetail);
 }
 
 function requestAsyncSaveReply() {
@@ -1547,7 +1529,7 @@ async function handleLocalClockCommand(msg) {
   // lifecycle transitions cannot wait on a timer that is intentionally off.
   if (!localClock.active || localClock.scale <= 0 || continueAdmissionHeld() || explicitSteps > 0
       || localClock.pendingCommands.length >= LOCAL_PENDING_COMMAND_LIMIT || msg.continueAdmissionReady != null) {
-    await runLocalClockTick(true, explicitSteps, true, msg.continueAdmissionReady);
+    await runLocalClockTick(true, explicitSteps, msg.continueAdmissionReady);
   }
   scheduleLocalClock();
 }
@@ -1620,7 +1602,7 @@ async function dispatchDirective(msg) {
       localClock.anchorMs = localNowMs();
       localClock.deadlineMs = 0;
       // Only advertise a roster once its render table has bound successfully.
-      if (msg.renderTable || msg.eventRing || transferRoster) result.leanTransport = leanTransport;
+      if (msg.clockMode === 'worker-local') result.leanTransport = leanTransport;
       self.postMessage({ kind: 'ready', seq: msg.seq, ...result });
       // Arm the envelope rings only after 'ready' posts — the channel contract
       // flips post-arm and stray pre-arm messages must drain first.

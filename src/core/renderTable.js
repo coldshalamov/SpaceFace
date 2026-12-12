@@ -58,9 +58,6 @@ export const RENDER_TETHER_CAPACITY = 2;
 export const RENDER_PROJECTILE_CAPACITY = 4096;
 /** Group overflow bits (slot header cell 11). */
 export const RENDER_GROUP_OVERFLOW = Object.freeze({ BEAMS: 1, TETHER: 2, PROJECTILES: 4 });
-/** Lean transport is off until the track's cutover step flips SF_RENDER_PATH. */
-export const TRANSPORT_LEAN_DEFAULT = true;
-
 /** Row field offsets (f64 index within a row). */
 export const RENDER_POSE_ROW = Object.freeze({
   ID: 0, GENERATION: 1, OCCUPANT: 2, X: 3, Y: 4, Z: 5, ROT: 6, BANK: 7, PITCH: 8, VX: 9, VZ: 10, ANG: 11,

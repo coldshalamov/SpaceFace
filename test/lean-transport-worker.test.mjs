@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
-import { Worker } from 'node:worker_threads';
 
 import {
   buildLeanDurable, createLeanTurnPublisher, LEAN_REPLY_CARRIERS, writeLeanTurnRecords,
@@ -132,7 +131,8 @@ function assertItemsEqual(actual, expected, label) {
 async function startWorker(tag, { tap = false } = {}) {
   const previousSelf = globalThis.self;
   const posts = [];
-  globalThis.self = { postMessage(message) { posts.push(message); } };
+  // Rapier reads the worker's high-resolution clock during native stepping.
+  globalThis.self = { performance, postMessage(message) { posts.push(message); } };
   const url = new URL(`${WORKER.href}?${tag}-${Date.now()}`);
   const taps = [];
   let hook = null;
@@ -159,7 +159,6 @@ async function startWorker(tag, { tap = false } = {}) {
   const onmessage = globalThis.self.onmessage;
   const send = (data) => onmessage({ data });
   let commandSequence = 0;
-  let lastReply = null;
   const ticks = () => posts.filter((message) => message.kind === 'clockTick');
   const durables = () => posts.filter((message) => message.kind === LEAN_DURABLE_KIND);
   const worker = {
@@ -172,18 +171,11 @@ async function startWorker(tag, { tap = false } = {}) {
       assert.equal(error, undefined, error?.message);
       return posts.find((message) => message.kind === 'ready');
     },
-    /** One paused turn: commands + explicit steps. Legacy ACKs the previous reply on the command. */
-    async turn(commands = [], steps = 0, lean = false) {
-      const beforeTicks = ticks().length;
+    async turn(commands = [], steps = 0) {
       const beforeTaps = taps.length;
-      commandSequence++;
-      const ack = lastReply ? { ackClockSequence: lastReply.clockSequence, ackJournalEnd: lastReply.journalEnd } : {};
-      send({ kind: 'clockCommand', commandSequence, lifecycleGeneration: 0, timeScale: 0, commands, steps, ...ack });
-      if (lean) await waitFor(() => taps.length > beforeTaps);
-      else {
-        await waitFor(() => ticks().length > beforeTicks);
-        lastReply = ticks().at(-1);
-      }
+      send({ kind: 'clockCommand', commandSequence: ++commandSequence, lifecycleGeneration: 0,
+        timeScale: 0, commands, steps });
+      await waitFor(() => taps.length > beforeTaps || posts.some(message => message.kind === 'error'));
       const error = posts.find((message) => message.kind === 'error');
       assert.equal(error, undefined, error?.message);
     },
@@ -201,10 +193,10 @@ async function startWorker(tag, { tap = false } = {}) {
 const BOOT = [{ t: 'rpc', seq: 1, p: { id: 'lean-boot', op: 'newGameBoot', payload: { opts: { seed: 4242 }, newGamePlus: null } } }];
 const FLIGHT = [{ t: 'mode', seq: 2, p: { mode: 'flight' } }];
 
-async function runScript(worker, lean) {
-  await worker.turn(BOOT, 0, lean);
-  await worker.turn(FLIGHT, 0, lean);
-  for (let i = 0; i < 5; i++) await worker.turn([], 3, lean);
+async function runScript(worker) {
+  await worker.turn(BOOT, 0);
+  await worker.turn(FLIGHT, 0);
+  for (let i = 0; i < 5; i++) await worker.turn([], 3);
 }
 
 // ---- pure seams --------------------------------------------------------------------------------
@@ -431,7 +423,7 @@ test('lean publishes table + ring + durable channel: the ring equals what the re
     const ready = await worker.init({ renderTable: table, eventRing: ring });
     assert.deepStrictEqual(ready.leanTransport, { enabled: true, ringMode: 'ring', renderTable: true,
       renderRoster: true, transferRoster: false, initError: null, tableError: null });
-    await runScript(worker, true);
+    await runScript(worker);
     assert.equal(worker.ticks().length, 0, 'lean never posts a tick reply');
     assert.equal(worker.taps.length, 7, 'one fan-out per turn');
 
@@ -501,7 +493,7 @@ test('lean publishes table + ring + durable channel: the ring equals what the re
     assertItemsEqual(stripControl(moreItems), freeTurns.flatMap(expectedItems), 'free-running ring');
     assert.deepStrictEqual(ringVisuals(moreItems), freeTurns.flatMap(packVisuals), 'free-running visual changes');
     // The lean diagnostics block is built only on detail turns, the only turns that ship clockDiagnostics.
-    const withLean = worker.taps.filter((reply) => reply.clockDiagnostics.lean !== undefined).length;
+    const withLean = worker.taps.filter((reply) => reply.clockDiagnostics?.lean !== undefined).length;
     const shipped = worker.durables().filter((message) => message.clockDiagnostics);
     assert.equal(withLean, shipped.length, 'the lean block is built exactly on the turns that ship it');
     assert.ok(shipped.every((message) => message.clockDiagnostics.lean?.enabled === true));
@@ -514,12 +506,13 @@ test('lean without shared memory: every record rides the spill on the durable ch
   const worker = await startWorker('lean-spill', { tap: true });
   const consumer = new SimEventRingConsumer(null);
   try {
-    const ready = await worker.init({ eventRing: { spillOnly: true } });
+    const ready = await worker.init();
+    assert.equal(ready.leanTransport.enabled, true, 'no descriptor still publishes every turn');
     assert.equal(ready.leanTransport.ringMode, 'spill');
     assert.equal(ready.leanTransport.renderTable, false);
-    await worker.turn(BOOT, 0, true);
-    await worker.turn(FLIGHT, 0, true);
-    await worker.turn([], 2, true);
+    await worker.turn(BOOT, 0);
+    await worker.turn(FLIGHT, 0);
+    await worker.turn([], 2);
     for (const message of worker.durables()) if (message.spill) consumer.acceptSpill(message.spill);
     assertItemsEqual(stripControl(legacyItems(drainRing(consumer))), worker.taps.flatMap(expectedItems), 'spill');
     assert.equal(worker.ticks().length, 0);
@@ -527,54 +520,3 @@ test('lean without shared memory: every record rides the spill on the durable ch
     await worker.shutdown();
   }
 });
-
-// Two real worker threads (separate realms, so no module state is shared between the runs), the
-// same commands: lean's ring must carry exactly the spawns, vitals and events legacy's replies did,
-// and the simulation must end in the same state.
-async function runThread(mode, ring = null) {
-  const worker = new Worker(new URL('./fixtures/whole-sim-browser-worker-thread.mjs', import.meta.url), { type: 'module' });
-  const posts = [];
-  worker.on('message', (message) => posts.push(message));
-  let failure = null;
-  worker.on('error', (error) => { failure = error; });
-  const check = () => {
-    if (failure) throw failure;
-    const error = posts.find((message) => message.kind === 'error');
-    if (error) throw new Error(error.message);
-  };
-  try {
-    worker.postMessage({ kind: 'init', seq: 'init', profile: 'production', clockMode: 'worker-local', timeScale: 0,
-      seed: 4242, settings: {}, scenarioContract: SCENARIO,
-      ...(ring ? { eventRing: ring } : {}) });
-    // A cold worker boot takes 30-60 s on a busy shared machine: the ready wait allows three minutes.
-    await waitFor(() => { check(); return posts.some((message) => message.kind === 'ready'); }, 180000);
-    let last = null;
-    let sequence = 0;
-    const turn = async (commands, steps) => {
-      sequence++;
-      const ack = last ? { ackClockSequence: last.clockSequence, ackJournalEnd: last.journalEnd } : {};
-      worker.postMessage({ kind: 'clockCommand', commandSequence: sequence, lifecycleGeneration: 0, timeScale: 0,
-        commands, steps, ...ack });
-      // Every turn moves the applied command watermark: legacy replies with it, lean posts it durable.
-      const kind = mode === 'lean' ? LEAN_DURABLE_KIND : 'clockTick';
-      await waitFor(() => {
-        check();
-        return posts.some((message) => message.kind === kind && message.commandSequence === sequence);
-      }, 60000);
-      last = posts.filter((message) => message.kind === 'clockTick').at(-1) || null;
-    };
-    await turn(BOOT, 0);
-    await turn(FLIGHT, 0);
-    for (let i = 0; i < 5; i++) await turn([], 3);
-    worker.postMessage({ kind: 'finalize', seq: 'final' });
-    await waitFor(() => { check(); return posts.some((message) => message.seq === 'final'); }, 60000);
-    const done = posts.find((message) => message.seq === 'final');
-    worker.postMessage({ kind: 'shutdown', seq: 'bye' });
-    await waitFor(() => posts.some((message) => message.seq === 'bye'), 30000);
-    return { posts, sha256: done.sha256, stateTick: done.stateTick };
-  } finally {
-    await worker.terminate();
-  }
-}
-
-

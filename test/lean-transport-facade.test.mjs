@@ -725,11 +725,14 @@ test('a live lean lane: rpc, mode and steps complete with no ACKs, the facade fo
     checked++;
   }
   assert.ok(checked > 50, `the table drove the facade (${checked} bodies)`);
-  assert.equal(h.diag().poseTable.active, false, 'the pose feed never ran');
+  assert.equal(d.poseTable.active, true);
+  assert.equal(d.poseTable.mode, 'shared');
+  assert.equal(d.poseTable.tick, slot.tick, 'the shared roster is the live pose feed');
+  assert.equal(d.lean.transport.tableCopies, 0, 'no second facade copy');
 
   // A second new game on the same lane (a lifecycle change): the transport keeps up, the facade
   // repopulates from the new world and the table still drives it.
-  const copiesBefore = h.diag().lean.transport.tableCopies;
+  const framesBefore = d.poseTable.frames;
   let rebooted = null;
   laneRpc('newGameBoot', { opts: { seed: 777 }, newGamePlus: null }).then((result) => { rebooted = result; },
     (error) => { rebooted = { ok: false, error: String(error) }; });
@@ -746,7 +749,8 @@ test('a live lean lane: rpc, mode and steps complete with no ACKs, the facade fo
   assert.equal(after.lean.transport.held, null);
   assert.equal(after.lean.transport.lastPostApplied, after.lean.transport.lastDurableArrived);
   assert.ok(h.state.entities.size > 50, `the new world is on the facade (${h.state.entities.size})`);
-  assert.ok(after.lean.transport.tableCopies > copiesBefore, 'the table keeps landing on the facade');
+  assert.ok(after.poseTable.frames > framesBefore, 'the pose feed survives the world change');
+  assert.equal(after.lean.transport.tableCopies, 0);
   const second = createRenderTableReader(init.renderTable).latest().slot;
   let moved = 0;
   for (let r = 0; r < second.rowCount; r++) {

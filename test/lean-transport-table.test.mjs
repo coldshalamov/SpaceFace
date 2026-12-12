@@ -12,7 +12,6 @@ import {
   RENDER_ROW_STRIDE,
   RENDER_TABLE_SLOTS,
   RENDER_HEADER_BYTES,
-  TRANSPORT_LEAN_DEFAULT,
   createRenderTable,
   createRenderTableReader,
   createRenderTableWriter,
@@ -54,10 +53,6 @@ function advance(state, writer, ticks = 1, move = 1) {
 }
 
 const rowField = (slot, row, field) => slot.rows[row * RENDER_ROW_STRIDE + field];
-
-test('lean transport is the default wire', () => {
-  assert.equal(TRANSPORT_LEAN_DEFAULT, true);
-});
 
 for (const shared of [false, true]) {
   test(`round trip writes every render field (${shared ? 'shared' : 'plain'} buffer)`, () => {
