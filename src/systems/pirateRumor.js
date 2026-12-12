@@ -2,7 +2,7 @@
 //
 // Reader/aggregator only: derives lane rumors from real spawned pirate encounters and civilian
 // traffic deaths. It never spawns and never writes economy state.
-import { pickVariant } from '../ui/marketNews.js';
+import { pickVariant } from '../core/rng.js';
 import { zoneAt, zonesForSector } from '../data/sectorZones.js';
 import { hash32 } from '../core/rng.js';
 import { globalToSectorLocalForSector } from '../data/sectorCoordinates.js';

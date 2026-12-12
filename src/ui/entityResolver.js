@@ -32,24 +32,8 @@ import { stuntDossierForNetwork } from '../combat/stuntWitnesses.js';
 import { partFacts } from './ship/partFacts.js';
 import { shipStatSheet, shipSheetSentence } from './ship/shipStats.js';
 
-export const ENTITY_TYPES = Object.freeze([
-  'faction', 'commodity', 'station', 'hull', 'module', 'captain', 'sector', 'contract',
-]);
-
-// ── indexes (built once; the data modules are frozen catalogues) ───────────────────────────────
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
-const MODULE_BY_ID = new Map(MODULES.concat(WEAPONS, BODY_MODULES).map((m) => [m.id, m]));
-
-/** `"faction:faction_scn"` -> `{ type, id }`, or null for anything malformed or off-vocabulary. */
-export function parseEntityRef(ref) {
-  if (typeof ref !== 'string') return null;
-  const cut = ref.indexOf(':');
-  if (cut < 1) return null;
-  const type = ref.slice(0, cut);
-  const id = ref.slice(cut + 1);
-  if (!id || !ENTITY_TYPES.includes(type)) return null;
-  return { type, id };
-}
+import { SHIP_BY_ID, MODULE_BY_ID, parseEntityRef, entityLabel } from '../data/entityRefs.js';
+export { ENTITY_TYPES, parseEntityRef, entityLabel } from '../data/entityRefs.js';
 
 /** Does this ref name something real? Cheap enough to call while TAGGING, so screens can decline to
  *  emit a link that would resolve to nothing rather than rendering a door into an empty room. */
@@ -103,23 +87,6 @@ export function decorateEntityNode(node, ref) {
   node.setAttribute('tabindex', '0');
   node.setAttribute('data-entity', ref);
   return node;
-}
-
-/** Display label without building a whole dossier (link text, watch-list rows, find results). */
-export function entityLabel(ref) {
-  const parsed = parseEntityRef(ref);
-  if (!parsed) return null;
-  const { type, id } = parsed;
-  switch (type) {
-    case 'faction': { const f = FACTION_BY_ID.get(id); return f ? f.name : null; }
-    case 'commodity': { const c = COMMODITY_BY_ID.get(id); return c ? c.name : null; }
-    case 'station': { const s = STATION_BY_ID.get(id); return s ? s.name : null; }
-    case 'hull': { const s = SHIP_BY_ID.get(id); return s ? s.name : null; }
-    case 'module': { const m = MODULE_BY_ID.get(id); return m ? m.name : null; }
-    case 'sector': { const s = SECTOR_BY_ID.get(id); return s ? s.name : null; }
-    case 'captain': { const a = aceById(id); return a ? a.name : null; }
-    default: return null;
-  }
 }
 
 // ── shared readers ─────────────────────────────────────────────────────────────────────────────

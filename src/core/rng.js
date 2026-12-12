@@ -110,6 +110,16 @@ export function wrapAngle(a) {
   return a;
 }
 
+/**
+ * Pick one variant from `variants` deterministically from (seed + key).
+ * hash32 over (seed, key) → index. No Math.random. Returns '' if the list is empty.
+ */
+export function pickVariant(variants, seed, key) {
+  if (!Array.isArray(variants) || variants.length === 0) return '';
+  const h = hash32(seed >>> 0 || 0, String(key || ''));
+  return variants[h % variants.length];
+}
+
 /** Derive an independent seeded stream from a master seed + a label. */
 export function makeStream(masterSeed, label) {
   return mulberry32(hash32(masterSeed, label));

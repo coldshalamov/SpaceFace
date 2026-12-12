@@ -55,7 +55,7 @@ import { FENCES } from '../data/fences.js';
 import { gzipSaveEnvelopeSync, decodeSaveEnvelopeForWriter } from './saveSyncGzip.js';
 import { MIGRATIONS, CURRENT_VERSION, migrateCinderglassJob } from './migrations.js';
 import { createScreenMemory } from '../ui/screenMemory.js';
-import { normalizeWatchlist } from '../ui/watchlist.js';
+import { normalizeWatchlist } from './watchlist.js';
 import { playerFacingContractTitle } from '../ui/sim/missionRecap.js';
 import { AI_CONTRACT_VERSION } from '../ai/contracts.js';
 import { mulberry32, mulberry32FromContinuation } from '../core/rng.js';

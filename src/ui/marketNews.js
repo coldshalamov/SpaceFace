@@ -21,7 +21,8 @@
 import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { commodityDisplayName } from './commodityNames.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
-import { hash32 } from '../core/rng.js';
+import { hash32, pickVariant } from '../core/rng.js';
+export { pickVariant };
 import { stationLiveEvents } from '../economy/marketModel.js';
 import { deedsFor, markNoted, wasNoted } from '../systems/deedRecord.js';
 import { deedLine } from '../data/deedPhrases.js';
@@ -99,16 +100,6 @@ function tokensFor(ev, catalog) {
 /** Stable event key: identifies "this event" independent of wall-clock, for seeded variant pick. */
 export function eventKey(ev) {
   return [ev.kind || ev.type || 'event', ev.stationId || '-', ev.commodityId || '-', ev.eventId || ev.id || ''].join(':');
-}
-
-/**
- * Pick one variant from `variants` deterministically from (seed + key).
- * hash32 over (seed, key) → index. No Math.random. Returns '' if the list is empty.
- */
-export function pickVariant(variants, seed, key) {
-  if (!Array.isArray(variants) || variants.length === 0) return '';
-  const h = hash32(seed >>> 0 || 0, String(key || ''));
-  return variants[h % variants.length];
 }
 
 // ---- PURE headline generator ---------------------------------------------------------------
