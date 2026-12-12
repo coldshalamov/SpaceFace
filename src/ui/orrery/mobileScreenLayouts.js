@@ -198,10 +198,9 @@ export const MOBILE_SCREEN_CSS = `
   }
 
   /* Settings: the five categories wrap onto a second row so CONTROLS is never scrolled out of sight; give explanatory labels their whole line.
-     The screen root is the phone scroll owner, so it carries the panel fold: rows snap to whole
-     rows (the desktop pane's snapFold has no phone pane to cut) and the scroll ends one row height
-     early, so the last row never rests half-cut. The header row (the pinned ‹ Back pill's 44px
-     plus its 12px gap) is reserved: rows rest below it, never behind it. */
+     The screen root is the phone scroll owner: rows snap to whole rows and the scroll ends one
+     row height early, so the last row never rests half-cut. The header row (the pinned ‹ Back
+     pill's 44px plus its 12px gap) is reserved: rows rest below it, never behind it. */
   ${S} { display:flex !important; flex-direction:column; gap:14px !important; overflow-y:auto !important;
     scroll-snap-type:y proximity; scroll-padding-top:56px; padding:14px 14px 64px !important; }
   /* the pinned Back pill overlaps this row in short landscape (below), so the title keeps its

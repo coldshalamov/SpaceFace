@@ -102,14 +102,14 @@ ${ladder(S, '.sf-tabbar', '.sf-tab', '[aria-selected="true"], .active', { number
 
 /* ------------------------------------------------ the rows ------------------------------------- */
 ${S} #sf-settings-pane { ${PLAIN} backdrop-filter:none !important; -webkit-backdrop-filter:none !important; width:auto !important; max-width:none !important;
-  justify-self:stretch !important; align-self:stretch !important; max-height:var(--orr-fold-h, 100%) !important; min-height:0 !important; overflow:hidden auto !important;
+  justify-self:stretch !important; align-self:stretch !important; max-height:100% !important; min-height:0 !important; overflow:hidden auto !important;
   padding:0 20px 0 0 !important; margin:0 !important; scrollbar-width:none; position:relative; --sf-fade-edge:0px !important;
   scroll-snap-type:y proximity; }
 /* the pane is a kit scrolling stack (fh2-d-layout-kit-move-pause-settings): its row groups keep their
    natural height and the pane scrolls as the one region — flex must not shrink a group and strand
    the next row (Reset this page) over the rows spilling past it */
 ${S} #sf-settings-pane > * { flex:none !important; }
-/* the visible list ends between two rows (snapFold sets --orr-fold-h on the screen), and a page-down rests on a row top */
+/* rows snap softly inside the scrolling pane; a keyboard scroll rests where the row clears the band */
 ${S} #sf-settings-pane > :is(p, .k-words, .k-caps), ${S} #sf-settings-pane .k-row { scroll-snap-align:start; }
 ${S} #sf-settings-pane::-webkit-scrollbar { display:none; }
 /* scroll cue: a thin bone rail on the pane's edge + a "More ▾" chip below the stage's bottom edge while rows continue */
@@ -121,8 +121,6 @@ ${S} > .orr-set-more { grid-area:stage; align-self:end; justify-self:start; z-in
 ${S} > .orr-set-more::after { content:""; display:inline-block; width:8px; height:5px; margin-left:8px; vertical-align:2px;
   background:rgb(${BONE} / .6); clip-path:polygon(0 0, 100% 0, 50% 100%); }
 ${S} > .orr-set-more:hover::after { background:rgb(${BONE} / .95); }
-/* the list stops on a row bottom, so the chip hangs just under it, in the band the fold left free */
-${S}[data-fold] > .orr-set-more { align-self:start; margin:calc(var(--orr-fold-h) + 8px) 0 0 30px !important; }
 ${S} > .orr-set-more.is-on { display:inline-block; animation:orr-more-bob 2.4s ease-in-out infinite; }
 ${S} > .orr-set-more:hover { color:#ffffff !important; border-color:rgb(255 255 255 / .26) !important; background:var(--dp-fin-key-face), #24252a !important; }
 ${S} > .orr-set-more:active { box-shadow:var(--dp-fin-key-down) !important; }
@@ -1059,80 +1057,9 @@ export function injectOrrerySettings(doc = globalThis.document) {
   doc.head.appendChild(style);
 }
 
-/**
- * The visible height that ends the list on a row bottom. `rowBottoms` are the rows' bottoms from the
- * pane's top at scroll 0, `clientHeight` is the room the pane would have uncut. Returns null when every
- * row fits (nothing is cut), else the bottom of the last row that ends at least `band` above the room's
- * foot; a first row taller than the room keeps the whole room (never a zero height).
- */
-export function foldHeight(rowBottoms, clientHeight, band = FOLD_BAND) {
-  const room = Number(clientHeight);
-  if (!(room > 0) || !Array.isArray(rowBottoms) || !rowBottoms.length) return null;
-  if (Math.max(...rowBottoms) <= room) return null;
-  let best = 0;
-  for (const b of rowBottoms) if (b <= room - band && b > best) best = b;
-  return best > 0 ? best : room;
-}
-
-/** Where a page-down lands: the nearest row top at or below the visible foot less the band, always ahead of
- *  where the list is now. Null when no row starts below (the caller scrolls to the end). */
-export function nextFoldTop(rowTops, scrollTop, clientHeight, band = FOLD_BAND) {
-  const edge = (Number(scrollTop) || 0) + (Number(clientHeight) || 0) - band;
-  let best = null;
-  for (const t of rowTops || []) if (t >= edge && t > (Number(scrollTop) || 0) + 1 && (best === null || t < best)) best = t;
-  return best;
-}
-
-/** The rows' tops and bottoms in the pane's own scroll space (layout boxes, so a row mid-rise is measured where it settles). */
-export function foldRows(pane) {
-  const tops = [];
-  const bottoms = [];
-  // layout offsets summed up to the pane (a list may be its own offset parent), so a row mid-rise is measured where it settles
-  const topIn = (node) => {
-    let y = 0;
-    for (let n = node; n && n !== pane; n = n.offsetParent) y += n.offsetTop;
-    return y;
-  };
-  const add = (node) => {
-    const h = node.offsetHeight;
-    if (!(h > 0)) return;
-    const top = topIn(node);
-    tops.push(top);
-    bottoms.push(top + h);
-  };
-  for (const child of pane.children || []) {
-    if (child.classList && child.classList.contains('k-rows')) for (const li of child.children) add(li);
-    else add(child);
-  }
-  return { tops, bottoms };
-}
-
-/**
- * Cut the pane's visible height to a row bottom (see foldHeight) and publish it as --orr-fold-h on the
- * screen, which the pane's max-height and the More chip read. Run at build and on resize, never on scroll.
- * A phone's pane is not a scroll container, so there is no fold there.
- */
-export function snapFold(pane) {
-  const root = pane && pane.parentElement;
-  if (!root || !root.style || typeof root.style.removeProperty !== 'function' || typeof pane.getBoundingClientRect !== 'function') return null;
-  let value = null;
-  try {
-    const overflowY = typeof getComputedStyle === 'function' ? getComputedStyle(pane).overflowY : 'auto';
-    if (overflowY !== 'visible') {
-      const prev = root.style.getPropertyValue('--orr-fold-h');
-      root.style.removeProperty('--orr-fold-h');
-      const rows = foldRows(pane);
-      value = foldHeight(rows.bottoms, pane.clientHeight);
-      const before = parseFloat(prev);
-      // keep the old number inside a pixel so the pane's own resize cannot chase it
-      if (value !== null && Number.isFinite(before) && Math.abs(before - value) <= 1) value = before;
-    }
-  } catch (e) { value = null; }
-  if (value === null) { root.style.removeProperty('--orr-fold-h'); root.removeAttribute('data-fold'); return null; }
-  root.style.setProperty('--orr-fold-h', `${value}px`);
-  root.setAttribute('data-fold', '1');
-  return value;
-}
+// The pane is a kit scrolling stack bounded by its stage track: no JS fold cuts its height
+// to a row bottom and no pager snaps scroll rests to row tops. FOLD_BAND remains only as the
+// focus-clearance band shared by the sheet's scroll-margin and the pane's keyboard scroll.
 
 /**
  * Dress a freshly rendered settings pane: tag every row with its kind (for the sheet), drive each
@@ -1240,17 +1167,7 @@ export function dressSettingsPane(pane, { arrive = false } = {}) {
         const above = box.top - (viewport.top + 40);
         const below = box.bottom - (viewport.bottom - FOLD_BAND);
         const delta = above < 0 ? above : below > 0 ? below : 0;
-        if (delta) {
-          // land on a row top, so a keyboard scroll never leaves a half row under the top edge:
-          // down goes to the first row top at or past the target, up to the last one at or before it
-          const want = pane.scrollTop + delta;
-          let rest = want;
-          for (const t of foldRows(pane).tops) {
-            if (delta > 0 && t >= want && (rest === want || t < rest)) rest = t;
-            if (delta < 0 && t <= want && (rest === want || t > rest)) rest = t;
-          }
-          pane.scrollTop = rest;
-        }
+        if (delta) pane.scrollTop += delta;
       }
     });
     edge();

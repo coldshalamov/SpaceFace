@@ -50,7 +50,7 @@ import { recordMotionChoice, applyTextScaleFromSettings, applyFirstLightPreset, 
 import { el, words, settle, cue, bindFocusLadder, stack } from '../kit/index.js';
 // ORRERY (design/frontend/ORRERY.md §6 Meta): the categories on a Ladder with the Hand, the sliders as
 // graduated Scales, and a live preview of what the focused row changes beside the list.
-import { injectOrrerySettings, dressSettingsPane, attachSpotlight, snapFold, foldRows, nextFoldTop, FOLD_BAND } from '../orrery/settingsLayouts.js';
+import { injectOrrerySettings, dressSettingsPane, attachSpotlight, FOLD_BAND } from '../orrery/settingsLayouts.js';
 import { createSettingsPreview, STEERING_SCHEMES } from '../orrery/settingsPreview.js';
 // PRO-08: the touch overlay's own vocabulary lives with the overlay, so the Settings rows and the
 // DOM builder can never disagree about what a legal scale or layout is.
@@ -674,9 +674,9 @@ export const settingsScreen = {
     // Section keys down the left. `dom.words` owns the arrow-key roving; the list is the
     // tablist and each key a tab (`.sf-tabbar` / `.sf-tab` kept as hooks).
     // Kit layout (fh2-d-layout-kit-move-pause-settings): the pane is the screen's one scrolling
-    // Stack, bounded by its stage track. snapFold still cuts the visible height to a row bottom
-    // through the sheet's --orr-fold-h (the reference look): without it the pane ends mid-row
-    // under the Reset foot, as the bench shot showed.
+    // Stack — it scrolls inside its stage track instead of the old snapFold cut (below) sizing
+    // it to a row bottom in JS. FOLD_BAND remains only as the focus-clearance band the sheet's
+    // scroll-margin and dressSettingsPane's keyboard scroll already share.
     const pane = stack([], { gap: 'sm', scroll: true });
     pane.classList.add('k-stage', 'k-stage--scroll', 'sf-settings-pane', 'fh-plate', 'fh-plate--sunk');
     pane.id = 'sf-settings-pane';
@@ -720,8 +720,9 @@ export const settingsScreen = {
       more.classList.toggle('is-on', hasMore);
       pane.classList.toggle('has-more', hasMore);
     };
-    // The visible list ends on a row bottom: re-cut it at build and whenever the screen or pane resizes (never on scroll).
-    const refit = () => { snapFold(pane); syncMore(); };
+    // The pane is a kit scrolling stack bounded by its stage track, so there is no JS fold to
+    // re-cut on resize: refit only re-reads whether rows continue below (the More cue).
+    const refit = () => { syncMore(); };
     if (settingsLadder) settingsLadder.dispose();
     settingsLadder = bindFocusLadder(rootEl, {
       stops: settingsStops,
@@ -730,16 +731,10 @@ export const settingsScreen = {
     if (typeof pane.addEventListener === 'function') {
       pane.addEventListener('scroll', syncMore, { passive: true });
       more.addEventListener('click', () => {
-        const { scrollTop, scrollHeight, clientHeight } = pane;
-        // Keep the first new row below the upper fade. If the rest fits, reveal the end in one step.
-        const remaining = scrollHeight - clientHeight - scrollTop;
-        const top = remaining > clientHeight - FOLD_BAND
-          ? nextFoldTop(foldRows(pane).tops, scrollTop, clientHeight)
-          : null;
-        pane.scrollTo({
-          top: top === null ? scrollHeight : top - FOLD_BAND,
-          behavior: 'smooth',
-        });
+        // Page by one visible screenful (less the focus band, so the first new row clears the
+        // upper fade); the pane clamps at its end.
+        const page = Math.max(1, (Number(pane.clientHeight) || 0) - FOLD_BAND);
+        pane.scrollTo({ top: (Number(pane.scrollTop) || 0) + page, behavior: 'smooth' });
       });
       if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(refit); ro.observe(pane); ro.observe(rootEl); }
       if (typeof MutationObserver === 'function') { new MutationObserver(() => requestUiFrame(syncMore)).observe(pane, { childList: true }); }
@@ -1410,11 +1405,10 @@ export const settingsScreen = {
         STEERING_SCHEMES.map((x) => [x.id, x.name]),
         (v) => {
           this._set(ctx, 'gameplay', 'controlScheme', v);
-          // Explicit choice: stop the one-time pilot migration (saveSystem) from overriding it.
           this._set(ctx, 'gameplay', 'controlSchemeV2', true);
           this._render(ctx);
         });
-      const steering = STEERING_SCHEMES.find((x) => x.id === (s.gameplay.controlScheme || 'helm-assist')) || STEERING_SCHEMES[0];
+      const steering = STEERING_SCHEMES.find((x) => x.id === (s.gameplay.controlScheme || 'pilot')) || STEERING_SCHEMES[0];
       build.note('Steering: ' + steering.name + '. ' + steering.line);
       // NXI-003: which family actually owns the flight controls right now — the input owner's
       // accepted source, displayed once per deliberate switch. refresh() retexts this row in
