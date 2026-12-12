@@ -35,6 +35,14 @@ import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { entityVisualCullRadius } from '../src/render/visualCullRadius.js';
 import { entityPresenceRadius } from '../src/world/activityClassification.js';
+import { collectJournalPresentationEntities } from '../src/world/presentationSources.js';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
+import { createSnapshotFence, packPresentationWorldToFence, applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
+import { shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
+import * as entityMeshVisibility from '../src/render/entityMeshVisibility.js';
+import { rootOnLiveGlass } from '../src/render/cameraClearanceGuard.js';
+import { hasUnresidentGeometry, stampGeometryGpuResident } from '../src/render/residencyManager.js';
+import { packagedPropSpec } from '../src/render/visualOverrides.js';
 
 const LONG = { timeout: 300_000 };
 const SECTOR = TETHYS_SWITCHYARD_SECTOR_ID;
@@ -456,6 +464,95 @@ test('rail entities reach the renderer draw list with their true envelope', LONG
       assert.equal(lines, 2, 'two lit rail lines reach the draw list');
       assert.equal(ties, 11, 'eleven gear-tick cross-ties reach the draw list');
       assert.equal(cullableMeshes, 0, 'no rail leaf can be sphere-culled at the midpoint');
+    }
+  } finally {
+    host.dispose();
+  }
+});
+
+// CX-fh2-u-switchyard-rails-2: a real yard rail entity must reach a DRAWN mesh
+// through the renderer's own path, not just the builder. The browser probe
+// (scene-dump.json in the rails-2 run) proved the still's rail roots bind
+// on-glass and stay submitted but NEVER enter live geometry admission: not
+// latched geometryPending (on-glass binds skip the latch), never resident,
+// hasAdmission=false after 1562 settle frames — while cars that bound
+// off-glass latched, enqueued and drew. The sweep only enqueued latched
+// roots, so on-glass rails stranded with unuploaded geometry forever.
+test('rail entities reach the renderer draw path: posed, submitted, admission-due until resident', LONG, async () => {
+  const host = await bootYard(7101, { simTime: 120 });
+  try {
+    host.step(120);
+    const state = host.state;
+    const rails = state.entityList.filter((e) => e.data && e.data.payloadType === 'switchyard_rail' && e.alive !== false);
+    assert.equal(rails.length, 8, 'eight real rail entities minted by the yard system');
+    // Root-cause pin (browser probe): the generic payload packaged override
+    // swapped both rails and freight cars for a cargo pod and suppressed the
+    // factory leaves at swap. Freight survives that (a pod reads as a car);
+    // rails must keep their own strip body. Cars keep the generic spec.
+    for (const rail of rails) {
+      assert.equal(packagedPropSpec(rail), null,
+        `${rail.data.switchyardRailId} keeps its factory rail strip (no generic pod swap)`);
+    }
+    const cars = state.entityList.filter((e) => e.data && e.data.payloadType === 'switchyard_freight' && e.alive !== false);
+    assert.ok(cars.length > 0 && cars.every((c) => packagedPropSpec(c) !== null),
+      'freight cars keep the generic packaged-pod override unchanged');
+    // The renderer's presentation route: journal collect -> presentation
+    // world -> fence pack -> snapshot pose onto the factory-built root.
+    const world = createPresentationWorld();
+    world.rebuildFromEntities(collectJournalPresentationEntities(state));
+    const fence = createSnapshotFence();
+    packPresentationWorldToFence(world, fence, state.simTime || 120, 1);
+    const snapshot = fence.latestSnapshot();
+    assert.ok(snapshot, 'fence committed a snapshot');
+    const vf = createVisualFactory();
+    const due = entityMeshVisibility.liveGeometryAdmissionDue;
+    assert.equal(typeof due, 'function',
+      'renderer sweep exposes the live-geometry admission predicate (missing before the rails-2 fix)');
+    // Build every root BEFORE any residency stamping: segments share cached
+    // geometries by length, so stamping one rail's lane prepare would mark its
+    // same-length twin resident too (exactly how the real lane behaves).
+    const built = rails.map((rail) => {
+      const root = vf.build(rail);
+      assert.ok(root, `${rail.data.switchyardRailId} builds through the factory dispatch`);
+      const posed = applySnapshotPoseToMesh(root, snapshot, rail.id, { x: 0, y: 0, z: 0 }, null, 1);
+      assert.equal(posed, true, `${rail.data.switchyardRailId} is posed from the fence snapshot`);
+      const onGlass = rootOnLiveGlass(
+        { x: root.position.x, z: root.position.z, glassHalfX: 400, glassHalfZ: 300 },
+        null, root.position, entityVisualCullRadius(rail, root));
+      assert.equal(onGlass, true, `${rail.data.switchyardRailId} sits on the live glass at its drawn envelope`);
+      assert.equal(shouldSubmitEntityMesh({
+        entityId: rail.id, snapshotMissing: !posed, onLiveGlass: onGlass, hidden: false,
+        presentationTier: rail.activity && rail.activity.presentationTier,
+      }), true, `${rail.data.switchyardRailId} submits in the sweep`);
+      return { rail, root };
+    });
+    for (const { rail, root } of built) {
+      // The stranded still state, measured on the real root: fresh factory
+      // geometry is unresident and the root carries no pending latch.
+      assert.equal(hasUnresidentGeometry(root), true,
+        `${rail.data.switchyardRailId} fresh geometry starts unresident`);
+      assert.equal(root.userData.geometryPending === true, false,
+        `${rail.data.switchyardRailId} on-glass build carries no geometryPending latch`);
+      assert.equal(due({
+        mode: 'flight', firstPlayableFinite: true,
+        geometryPending: root.userData.geometryPending === true,
+        resident: root.userData.spacefaceGeometryResident === true,
+        unresidentGeometry: hasUnresidentGeometry(root),
+      }), true, `${rail.data.switchyardRailId} is due for live geometry admission in the sweep (the missing arm)`);
+    }
+    // Lane prepare stamps the geometries resident (renderer onReady); after
+    // that the roots leave the admission queue and their leaves draw.
+    for (const { rail, root } of built) {
+      root.traverse((o) => { if (o.isMesh) stampGeometryGpuResident(o.geometry); });
+      root.userData.spacefaceGeometryResident = true;
+      assert.equal(hasUnresidentGeometry(root), false,
+        `${rail.data.switchyardRailId} geometry resident after lane prepare`);
+      assert.equal(due({
+        mode: 'flight', firstPlayableFinite: true,
+        geometryPending: root.userData.geometryPending === true,
+        resident: root.userData.spacefaceGeometryResident === true,
+        unresidentGeometry: hasUnresidentGeometry(root),
+      }), false, `${rail.data.switchyardRailId} leaves the admission queue once resident`);
     }
   } finally {
     host.dispose();

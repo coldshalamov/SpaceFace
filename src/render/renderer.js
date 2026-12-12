@@ -547,6 +547,7 @@ import {
   bodyDrawn,
   isAuthoredPendingStatus,
   isProtectedEntityMesh,
+  liveGeometryAdmissionDue,
   noteBodyDrawn,
   shouldSubmitEntityMesh,
 } from './entityMeshVisibility.js';
@@ -29648,9 +29649,16 @@ export const render = {
           }
         }
 
-        if (entity && mesh.userData?.geometryPending && this.state.mode === 'flight'
-          && Number.isFinite(getLoadSession(this.state)?.paint.firstPlayableFrameAt)) {
-          this._noteArrivalRosterMiss(entity);
+        if (entity && liveGeometryAdmissionDue({
+          mode: this.state.mode,
+          firstPlayableFinite: Number.isFinite(getLoadSession(this.state)?.paint.firstPlayableFrameAt),
+          geometryPending: mesh.userData?.geometryPending === true,
+          resident: mesh.userData?.spacefaceGeometryResident === true,
+          unresidentGeometry: mesh.userData?.geometryPending !== true
+            && mesh.userData?.spacefaceGeometryResident !== true
+            && hasUnresidentGeometry(mesh),
+        })) {
+          if (mesh.userData?.geometryPending === true) this._noteArrivalRosterMiss(entity);
           void this._liveGeometryAdmissions?.enqueue(entity, mesh);
         }
         // The sim-side activity frame classifies glass/runway at the requested zoom and a fixed

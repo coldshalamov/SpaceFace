@@ -53,6 +53,18 @@ export function isProtectedEntityMesh(options = {}) {
   return options.isPlayer === true || options.forceRender === true || options.neverCull === true;
 }
 
+// Live-geometry admission due: a latched pending root always drains through the
+// lane. An on-glass build is deliberately NOT latched (it stays submitted), but
+// its fresh buffers still need the lane's upload — without this arm nothing
+// ever enqueues it, its geometries never stamp resident, and the draw guard
+// hides its leaves indefinitely (Switchyard rails bound on-glass in the still).
+export function liveGeometryAdmissionDue(options = {}) {
+  if (options.mode !== 'flight') return false;
+  if (options.firstPlayableFinite !== true) return false;
+  if (options.geometryPending === true) return true;
+  return options.resident !== true && options.unresidentGeometry === true;
+}
+
 // The one "is it on screen" predicate (fh2-engine-render-in-flight-build-queue-delete).
 //
 // `entity.mesh` proves only that a root is bound: pending, held and runway roots

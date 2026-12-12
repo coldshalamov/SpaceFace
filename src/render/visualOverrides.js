@@ -1280,6 +1280,11 @@ export function packagedPropSpec(entity) {
     // (hideImmediately is false here, so both bodies drew). The remain keeps its own
     // body only.
     if (isBroodRemainPayload(data)) return null;
+    // Switchyard rails: the factory strip (two lit lines + cross-ties) IS the
+    // authored body — the generic pod swap suppresses those leaves and lands a
+    // 26 WU cargo pod at the segment midpoint instead, so the loop never draws
+    // as rails (freight cars survive the swap because a pod reads as a car).
+    if (data.payloadType === 'switchyard_rail') return null;
     // CX-093: power charges (violet core) and repair canisters (green-white lit band) keep their
     // own factory bodies rather than being swapped out for the generic cargo container GLB.
     if (isPowerChargeEntity(entity) || isRepairCanisterEntity(entity)) return null;
