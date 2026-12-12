@@ -12,7 +12,7 @@ import {
   normalizeStationContactCounters,
   normalizeStationContactRecord,
 } from '../data/stationContacts.js';
-import { SECTORS } from '../data/sectors.js';
+import { STATION_SECTOR_BY_ID } from '../data/sectors.js';
 import { syncWitnessSeamVoice } from '../data/barks.js';
 import {
   VONN_FREIGHT_CASE_VERSION,
@@ -103,10 +103,7 @@ function ensureLifeState(state) {
 
 function sectorOfStation(stationId) {
   if (!stationId) return null;
-  for (const sec of SECTORS) {
-    if (Array.isArray(sec.stations) && sec.stations.some((st) => st && st.id === stationId)) return sec.id;
-  }
-  return null;
+  return STATION_SECTOR_BY_ID.get(stationId)?.id ?? null;
 }
 
 function commodityLabel(id) {

@@ -624,9 +624,10 @@ export function sectorEventContext(state, sectorId) {
     const info = stationInfo(state, sid);
     const bucket = { listed: [], produce: [], consume: [] };
     if (info) {
+      const producedIds = producedIdsAtStation(info, sid);
       for (const def of COMMODITIES) {
         const ldef = listingDefFor(def, info, sid,
-          { producedHere: producedAtStation(state, info, sid, def) });
+          { producedHere: producedAtStation(def, producedIds) });
         if (!ldef) continue;
         bucket.listed.push(def.id);
         if (ldef.role === 'produce') bucket.produce.push(def.id);
@@ -659,7 +660,8 @@ export function marketContextFor(state, stationId, goodId, entry) {
     ? sectorEventContext(state, sectorId)
     : { stationIds: [], goodPool: [], stationGoods: {}, security: 0.5 };
   const ldef = (!entry || !Number.isFinite(entry.eq ?? entry.equilibrium))
-    ? listingDefFor(def, info, stationId, { producedHere: producedAtStation(state, info, stationId, def) })
+    ? listingDefFor(def, info, stationId,
+      { producedHere: producedAtStation(def, producedIdsAtStation(info, stationId)) })
     : null;
   const eq = entry && Number.isFinite(entry.eq ?? entry.equilibrium)
     ? (entry.eq ?? entry.equilibrium)
@@ -683,11 +685,12 @@ export function marketRowsFor(state, stationId) {
   const market = (state && state.economy && state.economy.markets
     && state.economy.markets[stationId]) || null;
   const out = {};
+  const producedIds = producedIdsAtStation(info, stationId);
   for (const def of COMMODITIES) {
     const entry = market && market[def.id];
     if (entry) { out[def.id] = entry; continue; }
     const ldef = listingDefFor(def, info, stationId,
-      { producedHere: producedAtStation(state, info, stationId, def) });
+      { producedHere: producedAtStation(def, producedIds) });
     if (ldef) {
       out[def.id] = { eq: ldef.eq, equilibrium: ldef.eq, baseEq: ldef.baseEq, role: ldef.role,
         dents: [], stock: ldef.eq, lastMid: 0, lastBuy: 0, lastSell: 0,
@@ -697,13 +700,20 @@ export function marketRowsFor(state, stationId) {
   return out;
 }
 
-function producedAtStation(state, info, stationId, def) {
-  if (!def || !info || !info.sectorId) return false;
-  if ((Number(def.marketTier) || 0) > 2) return false;
+/** Produce-recipe commodity ids anchored at this station — built once per listing pass. */
+function producedIdsAtStation(info, stationId) {
+  const out = new Set();
+  if (!info || !info.sectorId || !stationId) return out;
   for (const recipe of pressureRecipesForRegion(info.sectorId)) {
-    if (recipe.role === 'produce' && recipe.stationId === stationId && recipe.commodityId === def.id) return true;
+    if (recipe.role === 'produce' && recipe.stationId === stationId) out.add(recipe.commodityId);
   }
-  return false;
+  return out;
+}
+
+function producedAtStation(def, producedIds) {
+  if (!def) return false;
+  if ((Number(def.marketTier) || 0) > 2) return false;
+  return producedIds.has(def.id);
 }
 
 // ── live event enumeration (normalized, old-shape compatible) ──────────────────

@@ -165,6 +165,9 @@ function makeRecipe(profile, line, side, stationId) {
   });
 }
 
+// Only canonical recipes live for the life of the catalog. Overrides can come from saves.
+const recipesByRegion = new Map();
+
 /**
  * Pressure recipes for one region. Pure, deterministic, bounded.
  * Returns a frozen array (empty for unknown sectorId).
@@ -177,9 +180,10 @@ export function pressureRecipesForRegion(sectorId, opts = {}) {
   const profile = getRegionalEconomyProfile(sectorId);
   if (!profile) return Object.freeze([]);
 
-  const stationId = opts.stationId !== undefined
-    ? opts.stationId
-    : primaryStationId(sectorId);
+  const primary = primaryStationId(sectorId);
+  const stationId = opts.stationId === undefined ? primary : opts.stationId;
+  const cached = stationId === primary && recipesByRegion.get(sectorId);
+  if (cached) return cached;
 
   const recipes = [];
   const produce = profile.produces.slice(0, MAX_LINES_PER_SIDE);
@@ -195,7 +199,9 @@ export function pressureRecipesForRegion(sectorId, opts = {}) {
   }
 
   // Stable order: produce first (as authored), then consume; within side keep authored order.
-  return Object.freeze(recipes.slice(0, MAX_RECIPES_PER_REGION));
+  const result = Object.freeze(recipes.slice(0, MAX_RECIPES_PER_REGION));
+  if (stationId === primary) recipesByRegion.set(sectorId, result);
+  return result;
 }
 
 /** All 24 regions → recipes, sector-id sorted for deterministic iteration. */

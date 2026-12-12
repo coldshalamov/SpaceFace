@@ -1783,12 +1783,12 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
   // The 'fauna' lane narrows it further: members are e.type==='fauna' only (shepherds
   // are relay-species fauna), so ship/pickup/asteroid churn can't invalidate the cast.
   const faunaCache = ae._faunaScanCache || (ae._faunaScanCache = {
-    version: -1, sectorId: null, fauna: [], shepherds: [], kelp: 0,
+    version: -1, sectorId: null, fauna: [], shepherds: [], kelp: 0, predatorSiteIds: new Set(),
   });
   const faunaLaneVersion = entityIndexLaneVersion(state, FAUNA_SCAN_LANES);
   const faunaVersion = faunaLaneVersion === -1 ? entityIndexVersion(state) : faunaLaneVersion;
   // A null version means the index is not ready — walk every tick rather than cache-stale.
-  if (faunaVersion == null
+  if (faunaVersion == null || !(faunaCache.predatorSiteIds instanceof Set)
       || faunaCache.version !== faunaVersion
       || faunaCache.sectorId !== sectorId) {
     faunaCache.version = faunaVersion == null ? -1 : faunaVersion;
@@ -1796,6 +1796,9 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
     faunaCache.fauna.length = 0;
     faunaCache.shepherds.length = 0;
     faunaCache.kelp = 0;
+    const predatorSiteIds = faunaCache.predatorSiteIds instanceof Set
+      ? faunaCache.predatorSiteIds : (faunaCache.predatorSiteIds = new Set());
+    predatorSiteIds.clear();
     // The sector lane holds every indexed entity under its canonical claim — walking
     // this sector's bucket is O(members) instead of the fauna lane + filter. The
     // per-member predicates are unchanged, so cast membership matches the old walk.
@@ -1811,12 +1814,14 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
       if (e.data.ecology.kelpRoot) faunaCache.kelp += 1;
       const sp = faunaSpeciesById(e.data.ecology.speciesId);
       if (sp && sp.relay) faunaCache.shepherds.push(e);
+      if (sp && sp.heatHunter) predatorSiteIds.add(e.data.ecology.siteId);
     }
     faunaCache.shepherdBySite = buildShepherdBySite(faunaCache.shepherds);
   }
   const fauna = faunaCache.fauna;
   // Relay membership and site belong to the same versioned cast.
   const shepherdBySite = faunaCache.shepherdBySite;
+  const predatorSiteIds = faunaCache.predatorSiteIds;
   tickDiscoverySound(world, fauna, 'fauna', player, Number(state.simTime) || 0);
   // Note: no early return on empty fauna — vignettes, tolls, and relay pulses still fire
   // in contaminated sectors whose cast is empty (falseFauna sites, harvested-out sites).
@@ -2046,11 +2051,9 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
   }
 
   // D07 predator silence / D08 weather drag are computed once per tick, not per animal.
+  // Predator presence rides the versioned fauna cast above (predatorSiteIds), not a
+  // fresh per-tick rescan of every fauna body.
   const weatherSlow = sectorDefWeatherSlow(state, sectorId);
-  const predatorsOn = fauna.filter((f) => {
-    const sp = f.data && f.data.ecology && faunaSpeciesById(f.data.ecology.speciesId);
-    return sp && sp.heatHunter && f.alive !== false;
-  });
 
   stepFoodWebHunt(world, state, ae, sectorId, fauna, player, now);
   tickKelpStrands(world, state, fauna, player, now, dt, faunaCache.kelp);
@@ -2251,7 +2254,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
       rec.signals = rec.signals.filter((s) => now - s.t < 30);
     }
 
-    const predatorAlive = predatorsOn.some((f) => f.data.ecology.siteId === site.siteId);
+    const predatorAlive = predatorSiteIds.has(site.siteId);
     applySiteFoodWeb(rec, fauna, site.siteId, Math.floor(Number(now) || 0));
     // stealthMult is a pure function of state — fittings and simTime are invariant for the
     // whole tick — so it is hoisted out of the per-fauna call (each call otherwise rebuilds
