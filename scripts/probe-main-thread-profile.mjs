@@ -397,7 +397,6 @@ function readGpuAndOpeningInPage() {
     geometries: info?.memory?.geometries ?? null,
     textures: info?.memory?.textures ?? null,
     heapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
-    disposeProbeRuns: window.SF?.registry?.get?.('render')?.renderer?.userData?.spacefaceDisposeProbeRuns ?? null,
     // Draws that waited on a driver link (src/render/shaderLinkReporter.js link-block ledger).
     linkBlocks: (() => {
       try {
@@ -905,7 +904,6 @@ function writeLaunchReport({ profile, trace, timeline, atFlight, atEnd, census, 
     lines.push(`| ${moment} | ${snapshot?.programs ?? '?'} | ${snapshot?.geometries ?? '?'} | ${snapshot?.textures ?? '?'} | ${snapshot?.heapMb ?? '?'} |`);
   }
   lines.push('');
-  lines.push(`Dispose-registration probe renders: ${atFlight?.disposeProbeRuns ?? '?'} at flight, ${atEnd?.disposeProbeRuns ?? '?'} at end of profile (once per context generation is right).`, '');
   lines.push(...linkBlockLines(atEnd?.linkBlocks || atFlight?.linkBlocks));
   if (atFlight?.openingPending?.length) {
     lines.push(`Current opening-composition candidates sampled after the flight witness changed mode (diagnostic only, not the readiness blocker set): ${atFlight.openingPending.map((id) => `\`${id}\``).join(', ')}.`, '');

@@ -313,7 +313,6 @@ import {
   unregisterDynamicBufferOwner,
 } from './dynamicBufferRanges.js';
 import {
-  createWebGlDisposeListenerProvenance,
   describeWebGlDisposeListenerProvenance,
   mergeWebGlDisposeListenerProvenance,
 } from './contextResourceLifecycle.js';
@@ -382,7 +381,6 @@ const INSTANCE_FAR_CULL_RADIUS = tableInstanceFarCullWu();
 const INSTANCE_FRUSTUM_PAD = 420;
 const ZERO_MATRIX = new THREE.Matrix4().makeScale(0, 0, 0);
 const EMPTY_ARRAY = Object.freeze([]);
-const EMPTY_AUTHORED_DISPOSE_PROBE_RECEIPT = Object.freeze({ captured: false, listener: null });
 const HIDDEN_INSTANCE_OWNER_FRAME = Object.freeze({ frame: 0, visible: false });
 const sceneStates = new WeakMap();
 const libraryByRenderer = new WeakMap();
@@ -400,13 +398,6 @@ const upgradeQueuesByScene = new WeakMap();
 const upgradeTokensByBoundary = new WeakMap();
 const publishedShipSceneByBoundary = new WeakMap();
 const bootstrapResidencyOwnersByRenderer = new WeakMap();
-const authoredInstancedMeshDisposeRegistrationByRenderer = new WeakMap();
-const authoredInstancedMeshDisposeProbeByRenderer = new WeakMap();
-// Probe renders attempted in this context generation. Registration normally completes in one; the
-// cap keeps a registration that cannot complete (a renderer change, a lost context mid-probe) from
-// costing a probe scene render â€” and its program links â€” on every later frame.
-const authoredInstancedMeshDisposeProbeAttemptsByRenderer = new WeakMap();
-const AUTHORED_DISPOSE_PROBE_MAX_ATTEMPTS = 3;
 const contractRecordsBySlot = new Map();
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((weapon) => [weapon.id, weapon]));
@@ -678,234 +669,12 @@ export function collectAuthoredInstancePoolRoots(scene) {
   return roots;
 }
 
-/**
- * Capture Three's renderer/context-generation disposal callbacks without relying on Function.name.
- * A private one-instance InstancedMesh is rendered once through the real renderer into a private
- * target. Its geometry, main/shadow materials, sampled texture, target, and object cannot receive
- * foreign listeners, so every captured callback is exact provenance even after minification.
- */
-export function beginAuthoredInstanceMeshDisposeRegistrationProbe(scene, renderer) {
-  if (!scene || typeof scene.add !== 'function' || !renderer) return null;
-  const currentRegistration = authoredInstancedMeshDisposeRegistrationByRenderer.get(renderer);
-  if (currentRegistration?.complete === true) return null;
-  if (authoredInstancedMeshDisposeProbeByRenderer.has(renderer)) return null;
-  const attempts = authoredInstancedMeshDisposeProbeAttemptsByRenderer.get(renderer) || 0;
-  if (attempts >= AUTHORED_DISPOSE_PROBE_MAX_ATTEMPTS) return null;
-  authoredInstancedMeshDisposeProbeAttemptsByRenderer.set(renderer, attempts + 1);
-  // How many times the private probe actually rendered: it should be once per context generation.
-  // A count that keeps climbing in flight means registration never completes and every frame pays
-  // a probe scene render (read by the launch probes).
-  if (renderer.userData && typeof renderer.userData === 'object') {
-    renderer.userData.spacefaceDisposeProbeRuns = (renderer.userData.spacefaceDisposeProbeRuns || 0) + 1;
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute([
-    -0.5, -0.5, 0,
-    0.5, -0.5, 0,
-    0, 0.5, 0,
-  ], 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute([
-    0, 0,
-    1, 0,
-    0.5, 1,
-  ], 2));
-  const texture = new THREE.DataTexture(
-    new Uint8Array([255, 255, 255, 255]),
-    1,
-    1,
-    THREE.RGBAFormat,
-  );
-  texture.needsUpdate = true;
-  texture.generateMipmaps = false;
-  texture.minFilter = THREE.NearestFilter;
-  texture.magFilter = THREE.NearestFilter;
-  const material = new THREE.MeshBasicMaterial({ map: texture, alphaTest: 0.5 });
-  material.colorWrite = false;
-  material.depthTest = false;
-  material.depthWrite = false;
-  const probe = new THREE.InstancedMesh(geometry, material, 1);
-  probe.name = 'SF_PrivateInstancedMeshDisposeRegistrationProbe';
-  // One instance, not zero: the vendored three skips count<=0 InstancedMeshes before objects.update()
-  // (W140-F-C), so a zero-count probe never attached a single dispose listener, registration never
-  // completed, and the probe re-rendered (and re-linked its depth/distance programs) every frame.
-  // Nothing is visible: colorWrite/depthWrite are off and the target is a private 1x1.
-  probe.count = 1;
-  probe.visible = true;
-  probe.frustumCulled = false;
-  probe.castShadow = true;
-  probe.userData.spacefacePrivateContextProbe = true;
-
-  const probeScene = new THREE.Scene();
-  const probeCamera = new THREE.PerspectiveCamera(50, 1, 0.1, 10);
-  probeCamera.position.set(0, 0, 2);
-  probeCamera.lookAt(0, 0, 0);
-  probeCamera.updateMatrixWorld(true);
-  const directionalLight = new THREE.DirectionalLight(0xffffff, 0);
-  directionalLight.castShadow = true;
-  directionalLight.position.set(0, 0, 2);
-  directionalLight.target.position.set(0, 0, 0);
-  directionalLight.shadow.mapSize.set(1, 1);
-  const pointLight = new THREE.PointLight(0xffffff, 0, 4);
-  pointLight.castShadow = true;
-  pointLight.position.set(0, 0, 2);
-  pointLight.shadow.mapSize.set(1, 1);
-  probeScene.add(probe, directionalLight, directionalLight.target, pointLight);
-
-  const renderTarget = new THREE.WebGLRenderTarget(1, 1, {
-    depthBuffer: true,
-    stencilBuffer: false,
-  });
-  renderTarget.texture.generateMipmaps = false;
-
-  const receipt = {
-    captured: createWebGlDisposeListenerProvenance(),
-    captureErrors: [],
-    directionalLight,
-    ended: false,
-    geometry,
-    material,
-    pointLight,
-    probe,
-    probeCamera,
-    probeScene,
-    renderTarget,
-    renderer,
-    scene,
-    texture,
-  };
-  const capturePrivateRegistration = (resource, key) => {
-    const addEventListener = resource.addEventListener;
-    Object.defineProperty(resource, 'addEventListener', {
-      configurable: true,
-      writable: true,
-      value(type, listener) {
-        if (type === 'dispose') receipt.captured[key].add(listener);
-        return addEventListener.call(this, type, listener);
-      },
-    });
-  };
-  capturePrivateRegistration(probe, 'instancedMeshes');
-  capturePrivateRegistration(geometry, 'geometries');
-  capturePrivateRegistration(material, 'materials');
-  capturePrivateRegistration(texture, 'textures');
-  capturePrivateRegistration(renderTarget, 'renderTargets');
-  authoredInstancedMeshDisposeProbeByRenderer.set(renderer, receipt);
-
-  const canRenderProbe = typeof renderer.render === 'function'
-    && typeof renderer.setRenderTarget === 'function';
-  if (canRenderProbe) {
-    const previousTarget = typeof renderer.getRenderTarget === 'function'
-      ? renderer.getRenderTarget()
-      : null;
-    const previousCubeFace = typeof renderer.getActiveCubeFace === 'function'
-      ? renderer.getActiveCubeFace()
-      : 0;
-    const previousMipmapLevel = typeof renderer.getActiveMipmapLevel === 'function'
-      ? renderer.getActiveMipmapLevel()
-      : 0;
-    const shadowMap = renderer.shadowMap || null;
-    const previousShadowState = shadowMap ? {
-      autoUpdate: shadowMap.autoUpdate,
-      enabled: shadowMap.enabled,
-      needsUpdate: shadowMap.needsUpdate,
-    } : null;
-    try {
-      if (shadowMap) {
-        shadowMap.enabled = true;
-        shadowMap.autoUpdate = true;
-        shadowMap.needsUpdate = true;
-      }
-      renderer.setRenderTarget(renderTarget, 0, 0);
-      renderer.render(probeScene, probeCamera);
-    } catch (error) {
-      receipt.captureErrors.push(String(error?.message || error));
-    } finally {
-      try {
-        renderer.setRenderTarget(previousTarget, previousCubeFace, previousMipmapLevel);
-      } catch (error) {
-        receipt.captureErrors.push(`render-target restore failed: ${String(error?.message || error)}`);
-      }
-      if (shadowMap && previousShadowState) {
-        shadowMap.enabled = previousShadowState.enabled;
-        shadowMap.autoUpdate = previousShadowState.autoUpdate;
-        shadowMap.needsUpdate = previousShadowState.needsUpdate;
-      }
-    }
-  }
-  return receipt;
-}
-
-export function endAuthoredInstanceMeshDisposeRegistrationProbe(receipt) {
-  if (!receipt || receipt.ended === true) {
-    return EMPTY_AUTHORED_DISPOSE_PROBE_RECEIPT;
-  }
-  receipt.ended = true;
-  const {
-    captured,
-    captureErrors,
-    directionalLight,
-    geometry,
-    material,
-    pointLight,
-    probe,
-    probeScene,
-    renderTarget,
-    renderer,
-    texture,
-  } = receipt;
-  let registration = renderer
-    ? authoredInstancedMeshDisposeRegistrationByRenderer.get(renderer)
-    : null;
-  if (!registration) {
-    registration = createWebGlDisposeListenerProvenance();
-    registration.captureErrors = [];
-  }
-  mergeWebGlDisposeListenerProvenance(registration, captured);
-  registration.captureErrors.push(...captureErrors);
-  const provenanceStatus = describeWebGlDisposeListenerProvenance(registration);
-  registration.complete = provenanceStatus.complete;
-  if (renderer && Object.values(provenanceStatus.listenerCounts).some((count) => count > 0)) {
-    authoredInstancedMeshDisposeRegistrationByRenderer.set(renderer, registration);
-  }
-  if (renderer && authoredInstancedMeshDisposeProbeByRenderer.get(renderer) === receipt) {
-    authoredInstancedMeshDisposeProbeByRenderer.delete(renderer);
-  }
-
-  // Probe cleanup must never mask the caller's render failure. Exhaust every private resource and
-  // report capture state; the next draw retries automatically when no listener was registered.
-  try { probe?.removeFromParent?.(); } catch (_) { /* private cleanup only */ }
-  try { probe?.dispose?.(); } catch (_) { /* preserve caller render result/error */ }
-  try { directionalLight?.shadow?.dispose?.(); } catch (_) { /* preserve caller render result/error */ }
-  try { pointLight?.shadow?.dispose?.(); } catch (_) { /* preserve caller render result/error */ }
-  try { renderTarget?.dispose?.(); } catch (_) { /* preserve caller render result/error */ }
-  try { geometry?.dispose?.(); } catch (_) { /* preserve caller render result/error */ }
-  try { material?.dispose?.(); } catch (_) { /* preserve caller render result/error */ }
-  try { texture?.dispose?.(); } catch (_) { /* preserve caller render result/error */ }
-  try { probeScene?.clear?.(); } catch (_) { /* preserve caller render result/error */ }
-  const listener = captured.instancedMeshes.values().next().value || null;
-  return {
-    captured: listener !== null,
-    captureErrors: registration.captureErrors.slice(),
-    complete: registration.complete,
-    listener,
-    provenanceStatus,
-    registration,
-  };
-}
-
-/**
- * Detached package-pool targets are not reachable from the live scene while a sector boundary is
- * being prepared. Three attaches one object-level disposal listener when an InstancedMesh reaches
- * an actual render. Its Function.name is not stable in the shipped minified bundle, so the renderer
- * captures the exact callback identity with a private probe. Detach only that proven old-context
- * identity; foreign listeners remain untouched and the first restored draw captures the successor.
- */
+// A prepared pool may be detached when the context dies. Collect its roots
+// with the scene, and copy the lost context's listeners before adding any
+// environment-specific registrations. Never classify callbacks by name.
 export function prepareAuthoredInstancePoolsForContextLoss(scene, renderer) {
   const state = scene && sceneStates.get(scene);
-  const provenance = renderer
-    ? authoredInstancedMeshDisposeRegistrationByRenderer.get(renderer)
-    : null;
+  const provenance = mergeWebGlDisposeListenerProvenance(null, renderer?.properties?.spacefaceDisposeListeners);
   const roots = [];
   const seenRoots = new Set();
   const addRoot = (root) => {
@@ -914,38 +683,21 @@ export function prepareAuthoredInstancePoolsForContextLoss(scene, renderer) {
     roots.push(root);
   };
   addRoot(scene);
-  if (!state) {
-    if (renderer) {
-      authoredInstancedMeshDisposeRegistrationByRenderer.delete(renderer);
-      authoredInstancedMeshDisposeProbeAttemptsByRenderer.delete(renderer);
+  if (state) {
+    for (const preparedRoots of state.preparedAuthoredRoots?.values() || EMPTY_ARRAY) {
+      for (const root of preparedRoots) addRoot(root);
     }
-    return {
-      provenance: provenance || createWebGlDisposeListenerProvenance(),
-      provenanceStatus: describeWebGlDisposeListenerProvenance(provenance),
-      roots,
-    };
+    const chunks = new Set(state.retiringChunks || EMPTY_ARRAY);
+    for (const pool of state.pools.values()) {
+      for (const chunk of pool.chunks) chunks.add(chunk);
+    }
+    for (const chunk of chunks) {
+      const mesh = chunk && chunk.mesh;
+      if (!mesh) continue;
+      addRoot(mesh);
+    }
   }
-  for (const preparedRoots of state.preparedAuthoredRoots?.values() || EMPTY_ARRAY) {
-    for (const root of preparedRoots) addRoot(root);
-  }
-  const chunks = new Set(state.retiringChunks || EMPTY_ARRAY);
-  for (const pool of state.pools.values()) {
-    for (const chunk of pool.chunks) chunks.add(chunk);
-  }
-  for (const chunk of chunks) {
-    const mesh = chunk && chunk.mesh;
-    if (!mesh) continue;
-    addRoot(mesh);
-  }
-  if (renderer) {
-    authoredInstancedMeshDisposeRegistrationByRenderer.delete(renderer);
-    authoredInstancedMeshDisposeProbeAttemptsByRenderer.delete(renderer);
-  }
-  return {
-    provenance: provenance || createWebGlDisposeListenerProvenance(),
-    provenanceStatus: describeWebGlDisposeListenerProvenance(provenance),
-    roots,
-  };
+  return { provenance, provenanceStatus: describeWebGlDisposeListenerProvenance(provenance), roots };
 }
 
 function registerPreparedAuthoredRoot(scene, boundary, root) {

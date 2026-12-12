@@ -188,11 +188,9 @@ import {
   isWindowRecoveryNativeFoundryFurniture,
   authoredPrewarmRequestsForEntities,
   initialWholeShipLodForBoundary,
-  beginAuthoredInstanceMeshDisposeRegistrationProbe,
   collectAuthoredInstancePoolRoots,
   collectPreparedAuthoredCompileRoots,
   disposePreparedAuthoredBoundary,
-  endAuthoredInstanceMeshDisposeRegistrationProbe,
   getAuthoredInstancePoolDiagnostics,
   visitAuthoredInstancePoolOwnerSlots,
   dumpAuthoredInstancePoolState,
@@ -10126,8 +10124,7 @@ export const render = {
           ? this._assetResidency.contextLossResources()
           : null;
         if (Array.isArray(residencyResources)) contextRoots.push(...residencyResources);
-        // The private registration probe cannot trigger WebGLEnvironments' lazy equirectangular
-        // conversion. Merge the exact callback delta captured during each owned environment bake
+        // Also merge WebGLEnvironments' lazy conversion callbacks from each owned environment bake
         // so its onCubemapDispose callback is detached from the source before the old context is
         // abandoned; unrelated source listeners remain outside this provenance set.
         const contextDisposeProvenance = mergeWebGlDisposeListenerProvenance(
@@ -11529,12 +11526,9 @@ export const render = {
     state.render.vf = vf;   // exposed for the dev-only ship turntable preview (shipPreview.js)
     state.render.warmPostProcess = () => {
       const dynamicBufferEpoch = dynamicBuffers.arm();
-      let disposeRegistrationProbe = null;
       try {
-        disposeRegistrationProbe = beginAuthoredInstanceMeshDisposeRegistrationProbe(scene, renderer);
         return this._warmPostProcess(scene, cam.obj);
       } finally {
-        endAuthoredInstanceMeshDisposeRegistrationProbe(disposeRegistrationProbe);
         dynamicBuffers.disarm(dynamicBufferEpoch);
       }
     };
@@ -32575,15 +32569,10 @@ export const render = {
     // High uses the HDR graph for depth-derived AO. The other presets select bloom.
     const postFrameToken = frameOrigin ? beginPostRenderTargetFrameOrigin(frameOrigin) : 0;
     let dynamicBufferEpoch = null;
-    let disposeRegistrationProbe = null;
     let openingFirstDraw = false;
     let openingFirstDrawObserver = null;
     try {
       dynamicBufferEpoch = this._dynamicBuffers.arm();
-      disposeRegistrationProbe = beginAuthoredInstanceMeshDisposeRegistrationProbe(
-        this.scene,
-        this.renderer,
-      );
       const postRoute = POST_PROCESS_ROUTE.GRAPH;
       this._lastRenderPath = postRoute;
       // The first visible submission has a hard pre-submit identity gate.  Exact compile has
@@ -32948,7 +32937,6 @@ export const render = {
         if (openingFirstDrawObserver) openingFirstDrawObserver.cancel();
       }
     } finally {
-      endAuthoredInstanceMeshDisposeRegistrationProbe(disposeRegistrationProbe);
       if (dynamicBufferEpoch !== null) this._dynamicBuffers.disarm(dynamicBufferEpoch);
       if (postFrameToken) endPostRenderTargetFrameOrigin(postFrameToken);
       if (this.renderer?.__sfDrawHistogramArmed === true && this._drawHistogramWindow) {

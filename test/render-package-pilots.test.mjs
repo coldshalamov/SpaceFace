@@ -20,14 +20,12 @@ import {
   prepareRenderPackageBlueprint,
 } from '../src/render/assetLoader.js';
 import {
-  beginAuthoredInstanceMeshDisposeRegistrationProbe,
   buildAuthoredPlaceProp,
   createFoundryFlightPreparationEntity,
   disposePreparedAuthoredBoundary,
   describeFoundryFlightStock,
   disposeRejectedFoundryFlightBoundary,
   dumpAuthoredInstancePoolState,
-  endAuthoredInstanceMeshDisposeRegistrationProbe,
   inspectAuthoredBoundaryRegistrations,
   getFlightRootTemplateCacheDiagnostics,
   invalidatePartsLibraryCaches,
@@ -707,7 +705,7 @@ async function createActualMinifiedThreeRenderer() {
       minify: true,
       platform: 'browser',
       stdin: {
-        contents: "export { WebGLRenderer } from 'three';",
+        contents: "export { WebGLRenderer, Scene, DataTexture, MeshBasicMaterial, BufferGeometry, Float32BufferAttribute, WebGLRenderTarget, InstancedMesh, PerspectiveCamera, DirectionalLight } from './vendor/three.module.js';",
         loader: 'js',
         resolveDir: process.cwd(),
         sourcefile: 'spaceface-minified-three-probe.mjs',
@@ -721,12 +719,12 @@ async function createActualMinifiedThreeRenderer() {
       return import(url);
     });
   }
-  const { WebGLRenderer } = await minifiedThreeRendererModulePromise;
+  const THREE = await minifiedThreeRendererModulePromise;
   const canvas = createEventCanvas();
   const context = createDeterministicWebGl2Context(canvas);
-  const renderer = new WebGLRenderer({ canvas, context });
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
   renderer.setSize(4, 4, false);
-  return { canvas, renderer };
+  return { canvas, renderer, THREE };
 }
 
 function captureSimulatedRendererInstancedMeshDisposeRegistration(
@@ -735,27 +733,14 @@ function captureSimulatedRendererInstancedMeshDisposeRegistration(
   listener,
   resourceListeners = {},
 ) {
-  const probe = beginAuthoredInstanceMeshDisposeRegistrationProbe(scene, renderer);
-  assert.ok(probe?.probe?.isInstancedMesh);
-  probe.probe.addEventListener('dispose', listener);
-  if (resourceListeners.geometry) {
-    probe.geometry.addEventListener('dispose', resourceListeners.geometry);
-  }
-  if (resourceListeners.material) {
-    probe.material.addEventListener('dispose', resourceListeners.material);
-  }
-  if (resourceListeners.shadowMaterial) {
-    probe.material.addEventListener('dispose', resourceListeners.shadowMaterial);
-  }
-  if (resourceListeners.texture) {
-    probe.texture.addEventListener('dispose', resourceListeners.texture);
-  }
-  if (resourceListeners.renderTarget) {
-    probe.renderTarget.addEventListener('dispose', resourceListeners.renderTarget);
-  }
-  const receipt = endAuthoredInstanceMeshDisposeRegistrationProbe(probe);
-  assert.strictEqual(receipt.listener, listener);
-  return receipt;
+  const listeners = (...callbacks) => new Set(callbacks.filter(Boolean));
+  renderer.properties = { spacefaceDisposeListeners: {
+    instancedMeshes: listeners(listener),
+    geometries: listeners(resourceListeners.geometry),
+    materials: listeners(resourceListeners.material, resourceListeners.shadowMaterial),
+    textures: listeners(resourceListeners.texture),
+    renderTargets: listeners(resourceListeners.renderTarget),
+  } };
 }
 
 function detachPreparedContextLossResources(scene, renderer) {
@@ -1692,7 +1677,7 @@ test('preparing ship cleanup failure remains journaled for generation quarantine
   }
 });
 
-test('context loss detaches only the minified Three InstancedMesh listener captured by a private render probe', async () => {
+test('context loss detaches the exact minified Three InstancedMesh listener even with a same-name foreign callback', async () => {
   const webglObjectsSource = await readFile(new URL(
     '../node_modules/three/src/renderers/webgl/WebGLObjects.js',
     import.meta.url,
@@ -1737,9 +1722,6 @@ test('context loss detaches only the minified Three InstancedMesh listener captu
   );
 
   const firstObjects = createMinifiedObjects();
-  const firstProbe = beginAuthoredInstanceMeshDisposeRegistrationProbe(scene, renderer);
-  assert.ok(firstProbe?.probe?.isInstancedMesh);
-  firstObjects.update(firstProbe.probe);
   firstObjects.update(navLights);
   const firstExactListener = navLights._listeners.dispose.find((listener) => (
     listener !== anonymousForeign && listener !== sameNamedForeign
@@ -1753,7 +1735,7 @@ test('context loss detaches only the minified Three InstancedMesh listener captu
   });
   assert.equal(sameNamedForeign.name, firstExactListener.name,
     'a foreign listener may share the minified callback name without sharing provenance');
-  assert.equal(endAuthoredInstanceMeshDisposeRegistrationProbe(firstProbe).listener, firstExactListener);
+  captureSimulatedRendererInstancedMeshDisposeRegistration(renderer, scene, firstExactListener);
   releasedObjects.length = 0;
   removedAttributes.length = 0;
 
@@ -1769,8 +1751,6 @@ test('context loss detaches only the minified Three InstancedMesh listener captu
     'the old renderer-context callback cannot run during later target disposal');
 
   const secondObjects = createMinifiedObjects();
-  const secondProbe = beginAuthoredInstanceMeshDisposeRegistrationProbe(scene, renderer);
-  secondObjects.update(secondProbe.probe);
   secondObjects.update(navLights);
   const secondExactListener = navLights._listeners.dispose.find((listener) => (
     listener !== anonymousForeign && listener !== sameNamedForeign
@@ -1778,7 +1758,7 @@ test('context loss detaches only the minified Three InstancedMesh listener captu
   assert.equal(typeof secondExactListener, 'function');
   assert.notStrictEqual(secondExactListener, firstExactListener,
     'a restored renderer generation owns a distinct exact callback identity');
-  assert.equal(endAuthoredInstanceMeshDisposeRegistrationProbe(secondProbe).listener, secondExactListener);
+  captureSimulatedRendererInstancedMeshDisposeRegistration(renderer, scene, secondExactListener);
   releasedObjects.length = 0;
   removedAttributes.length = 0;
 
@@ -1806,42 +1786,14 @@ test('context loss detaches only the minified Three InstancedMesh listener captu
   material.dispose();
 });
 
-test('completed renderer provenance reuses one no-probe receipt without frame allocation', () => {
-  const first = endAuthoredInstanceMeshDisposeRegistrationProbe(null);
-  const second = endAuthoredInstanceMeshDisposeRegistrationProbe(null);
-  const alreadyEnded = endAuthoredInstanceMeshDisposeRegistrationProbe({ ended: true });
-
-  assert.strictEqual(second, first);
-  assert.strictEqual(alreadyEnded, first);
-  assert.deepEqual(first, { captured: false, listener: null });
-  assert.equal(Object.isFrozen(first), true);
-});
-
-test('private renderer-generation probe captures actual minified Three disposal producers', async () => {
-  const { canvas, renderer } = await createActualMinifiedThreeRenderer();
+test('minified retail Three exposes its exact disposal callbacks before drawing and replaces them on restore', async () => {
+  const { canvas, renderer, THREE } = await createActualMinifiedThreeRenderer();
   const scene = new THREE.Scene();
-  const originalShadowState = { ...renderer.shadowMap };
-  const priorTarget = new THREE.WebGLRenderTarget(1, 1);
-  renderer.setRenderTarget(priorTarget, 4, 2);
-
-  const firstProbe = beginAuthoredInstanceMeshDisposeRegistrationProbe(scene, renderer);
-  assert.strictEqual(renderer.getRenderTarget(), priorTarget,
-    'the private render target never escapes the capture boundary');
-  assert.equal(renderer.getActiveCubeFace(), 4);
-  assert.equal(renderer.getActiveMipmapLevel(), 2);
-  assert.deepEqual({
-    autoUpdate: renderer.shadowMap.autoUpdate,
-    enabled: renderer.shadowMap.enabled,
-    needsUpdate: renderer.shadowMap.needsUpdate,
-  }, {
-    autoUpdate: originalShadowState.autoUpdate,
-    enabled: originalShadowState.enabled,
-    needsUpdate: originalShadowState.needsUpdate,
-  },
-    'the one-time private shadow path restores renderer shadow state');
-  const firstCapture = endAuthoredInstanceMeshDisposeRegistrationProbe(firstProbe);
-  assert.equal(firstCapture.complete, true);
-  assert.deepEqual(firstCapture.captureErrors, []);
+  const draws = renderer.info.render.calls;
+  const firstCapture = prepareAuthoredInstancePoolsForContextLoss(scene, renderer);
+  assert.equal(renderer.info.render.calls, draws);
+  assert.equal(renderer.getRenderTarget(), null);
+  assert.equal(firstCapture.provenanceStatus.complete, true);
   assert.deepEqual(firstCapture.provenanceStatus.listenerCounts, {
     instancedMeshes: 1,
     geometries: 1,
@@ -1856,7 +1808,7 @@ test('private renderer-generation probe captures actual minified Three disposal 
     textures: [...registration.textures],
     renderTargets: [...registration.renderTargets],
   });
-  const firstListeners = listenerSets(firstCapture.registration);
+  const firstListeners = listenerSets(firstCapture.provenance);
   const sourceCallbackNames = new Set([
     'onGeometryDispose',
     'onInstancedMeshDispose',
@@ -1870,8 +1822,6 @@ test('private renderer-generation probe captures actual minified Three disposal 
         `${kind} uses an opaque identity emitted by the actual minified Three producer`);
     }
   }
-  renderer.setRenderTarget(null);
-  priorTarget.dispose();
 
   const texture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
   texture.needsUpdate = true;
@@ -1889,7 +1839,7 @@ test('private renderer-generation probe captures actual minified Three disposal 
   ], 2));
   const target = new THREE.WebGLRenderTarget(1, 1);
   const mesh = new THREE.InstancedMesh(geometry, material, 1);
-  mesh.count = 0;
+  mesh.count = 1;
   mesh.castShadow = true;
   mesh.frustumCulled = false;
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 10);
@@ -1949,12 +1899,9 @@ test('private renderer-generation probe captures actual minified Three disposal 
 
   canvas.emit('webglcontextlost', { preventDefault() {} });
   canvas.emit('webglcontextrestored');
-  const secondProbe = beginAuthoredInstanceMeshDisposeRegistrationProbe(scene, renderer);
-  assert.ok(secondProbe, 'consumed old-generation ownership requires a fresh private probe');
-  const secondCapture = endAuthoredInstanceMeshDisposeRegistrationProbe(secondProbe);
-  assert.equal(secondCapture.complete, true);
-  assert.notStrictEqual(secondCapture.registration, firstCapture.registration,
-    'the restored context owns a fresh provenance receipt even when a callback identity is stable');
+  const secondCapture = prepareAuthoredInstancePoolsForContextLoss(scene, renderer);
+  assert.equal(secondCapture.provenanceStatus.complete, true);
+  assert.notEqual([...secondCapture.provenance.geometries][0], firstListeners.geometries[0]);
   assert.deepEqual(secondCapture.provenanceStatus.listenerCounts, {
     instancedMeshes: 1,
     geometries: 1,
@@ -1962,7 +1909,7 @@ test('private renderer-generation probe captures actual minified Three disposal 
     textures: 1,
     renderTargets: 1,
   });
-  const secondListeners = listenerSets(secondCapture.registration);
+  const secondListeners = listenerSets(secondCapture.provenance);
   renderer.shadowMap.enabled = true;
   renderer.setRenderTarget(target);
   renderer.render(scene, camera);

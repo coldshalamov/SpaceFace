@@ -4533,7 +4533,9 @@ function WebGLExtensions( gl ) {
 
 }
 
-function WebGLGeometries( gl, attributes, info, bindingStates ) {
+function WebGLGeometries( gl, attributes, info, bindingStates, disposeListeners ) {
+
+	disposeListeners.geometries.add( onGeometryDispose );
 
 	const geometries = {};
 	const wireframeAttributes = new WeakMap();
@@ -5011,7 +5013,9 @@ function WebGLMorphtargets( gl, capabilities, textures ) {
 
 }
 
-function WebGLObjects( gl, geometries, attributes, bindingStates, info ) {
+function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeListeners ) {
+
+	disposeListeners.instancedMeshes.add( onInstancedMeshDispose );
 
 	let updateMap = new WeakMap();
 
@@ -9735,7 +9739,9 @@ const _projScreenMatrix = /*@__PURE__*/ new Matrix4();
 const _lightPositionWorld = /*@__PURE__*/ new Vector3();
 const _lookTarget = /*@__PURE__*/ new Vector3();
 
-function WebGLShadowMap( renderer, objects, capabilities ) {
+function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
+
+	disposeListeners.materials.add( onMaterialDispose );
 
 	let _frustum = new Frustum();
 
@@ -11721,7 +11727,10 @@ function WebGLState( gl, extensions ) {
 
 }
 
-function WebGLTextures( _gl, extensions, state, properties, capabilities, utils, info ) {
+function WebGLTextures( _gl, extensions, state, properties, capabilities, utils, info, disposeListeners ) {
+
+	disposeListeners.textures.add( onTextureDispose );
+	disposeListeners.renderTargets.add( onRenderTargetDispose );
 
 	const multisampledRTTExt = extensions.has( 'WEBGL_multisampled_render_to_texture' ) ? extensions.get( 'WEBGL_multisampled_render_to_texture' ) : null;
 	const supportsInvalidateFramebuffer = typeof navigator === 'undefined' ? false : /OculusBrowser/g.test( navigator.userAgent );
@@ -17165,12 +17174,19 @@ class WebGLRenderer {
 
 			const info = new WebGLInfo( gl );
 			const properties = new WebGLProperties();
-			const textures = new WebGLTextures( gl, extensions, state, properties, capabilities, utils, info );
+
+			// SpaceFace restores resources in place. Expose the exact callbacks of
+			// this GL generation before its first draw, even in the minified build.
+			const disposeListeners = properties.spacefaceDisposeListeners = {
+				instancedMeshes: new Set(), geometries: new Set(), materials: new Set( [ onMaterialDispose ] ),
+				textures: new Set(), renderTargets: new Set()
+			};
+			const textures = new WebGLTextures( gl, extensions, state, properties, capabilities, utils, info, disposeListeners );
 			const environments = new WebGLEnvironments( _this );
 			const attributes = new WebGLAttributes( gl );
 			const bindingStates = new WebGLBindingStates( gl, attributes );
-			const geometries = new WebGLGeometries( gl, attributes, info, bindingStates );
-			const objects = new WebGLObjects( gl, geometries, attributes, bindingStates, info );
+			const geometries = new WebGLGeometries( gl, attributes, info, bindingStates, disposeListeners );
+			const objects = new WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeListeners );
 			const morphtargets = new WebGLMorphtargets( gl, capabilities, textures );
 			const clipping = new WebGLClipping( properties );
 			const idleProgramLimit = Math.max( 0, Math.min( 64, Math.floor( parameters.idleProgramLimit ) || 0 ) );
@@ -17179,7 +17195,7 @@ class WebGLRenderer {
 			const renderLists = new WebGLRenderLists();
 			const renderStates = new WebGLRenderStates( extensions );
 			const background = new WebGLBackground( _this, environments, state, objects, _alpha, premultipliedAlpha );
-			const shadowMap = new WebGLShadowMap( _this, objects, capabilities );
+			const shadowMap = new WebGLShadowMap( _this, objects, capabilities, disposeListeners );
 			const uniformsGroups = new WebGLUniformsGroups( gl, info, capabilities, state );
 
 			const bufferRenderer = new WebGLBufferRenderer( gl, extensions, info );
