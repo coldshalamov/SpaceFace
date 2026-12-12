@@ -308,6 +308,18 @@ export const runSession = {
     this._unsubs.push(this.bus.on('pilot:nodeRequested', (payload) => this.takeAdventureNode(payload && payload.nodeId)));
     this._unsubs.push(this.bus.on('pilot:respecRequested', () => this.respecAdventurePilot()));
     this._unsubs.push(this.bus.on('episode:cleared', (payload) => this.grantEpisodeRank(payload)));
+    this._unsubs.push(this.bus.on('dock:docked', (dock) => {
+      if (!dock?.stationId || !this._adventureDoorOpen()) return;
+      for (const row of ADVENTURE_EPISODES) {
+        const claim = this.state.missions?.episodes?.[row.id];
+        if (claim?.clearedAt == null || claim.rankRewarded) continue;
+        // A legacy clear with no rank flag predates the fitted reward. Install
+        // directly at the berth, including if the pilot still has a full hold.
+        if (this.grantEpisodeRank(row, true)) {
+          this._emit('toast', { text: row.name + ' · reward fitted at the berth.', kind: 'success', ttl: 4 });
+        }
+      }
+    }));
     this._unsubs.push(this.bus.on('game:exitToMenu', (payload) => this._onExitToMenu(payload)));
     // save:restoring fires first (before save:loaded). Reset here so a loaded Adventure
     // save cannot inherit a live Survival run and suppress campaign autosaves forever.
@@ -1067,11 +1079,22 @@ export const runSession = {
   },
 
   /** Settle a cleared episode once, through the Adventure pilot's fitted-rank owner. */
-  grantEpisodeRank(payload) {
+  grantEpisodeRank(payload, atBerth = false) {
     if (!this._adventureDoorOpen()) return false;
     const row = ADVENTURE_EPISODES.find((episode) => episode.id === payload?.id);
     const receipt = this.state.missions?.episodes?.[row?.id];
     if (!row?.rewardItemId || !receipt || receipt.clearedAt == null || receipt.rankRewarded) return false;
+    if (!atBerth) {
+      if (receipt.rankRewarded === false) return false;
+      const hold = this.state.player.cargo;
+      if (hold && ((hold.capVolume > 0 && hold.usedVolume >= hold.capVolume)
+        || (hold.capMass > 0 && hold.usedMass >= hold.capMass)
+        || (hold.slotCount > 0 && hold.slots?.length >= hold.slotCount))) {
+        receipt.rankRewarded = false;
+        this._emit('toast', { text: 'Hold full. Dock anywhere to fit your ' + row.name + ' reward.', kind: 'info', ttl: 5 });
+        return false;
+      }
+    }
     const pilot = normalizeAdventurePilot(this.state.player.pilot);
     const id = Object.keys(SWARM_RANK_TRAITS).find((key) => SWARM_RANK_TRAITS[key] === row.rewardItemId);
     if (!id) return false;

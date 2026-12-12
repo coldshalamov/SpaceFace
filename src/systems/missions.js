@@ -969,6 +969,12 @@ export const missions = {
       // First-hour rows are additive; a save restored through any path gets its defaults
       // here, after the mission bag has been replaced by the loaded one.
       this.state.missions = normalizeFirstHourMissionRows(this.state.missions);
+      // Before explicit purse stamps a clear was final. Old receipts roll off the
+      // log, so their absence must never authorize a second payment after Continue.
+      for (const row of ADVENTURE_EPISODES) {
+        const record = this.state.missions.episodes?.[row.id];
+        if (record?.clearedAt != null && record.purseClaimed == null) record.purseClaimed = true;
+      }
       reconcileJunoRivalLedger(this.state.missions);
       // Persistent trains must rebind while the restore's identity window is open,
       // even if 3/3 couplers are already complete or the player saved in another sector.
@@ -5456,16 +5462,18 @@ export const missions = {
   // fh2-content-first-hour-episode-settle: the episode runner already wrote the clear into
   // missions.episodes before emitting; this settle pays the purse the card posted through the
   // ordinary credit grant, files the same receipt a completed ticket files, and speaks Kiln's
-  // line for the episode. The runner emits exactly once per save; the receipt check keeps a
-  // replayed event from paying or speaking twice.
+  // line for the episode. The durable clear, not a bounded receipt log, owns the claim.
   _onEpisodeCleared(payload) {
     const episodeId = payload && typeof payload.id === 'string' && payload.id ? payload.id : null;
     if (!episodeId || !this.state || !this.state.missions) return;
-    const alreadySettled = (this.state.missions.receipts || [])
-      .some((r) => r && r.missionId === episodeId && r.outcome === 'completed');
-    if (alreadySettled) return;
-    const rewardCr = Math.max(0, Math.round(Number(payload.rewardCr) || 0));
-    const name = typeof payload.name === 'string' && payload.name ? payload.name : episodeId;
+    const row = ADVENTURE_EPISODES.find(entry => entry.id === episodeId);
+    const record = this.state.missions.episodes?.[episodeId];
+    if (!row || record?.clearedAt == null || record.purseClaimed
+      || (payload.clearedAt != null && payload.clearedAt !== record.clearedAt)) return;
+    // Reserve before the synchronous economy callback. A subscriber can save or
+    // resend the event before the completion receipt has reached the visible log.
+    record.purseClaimed = true;
+    const { rewardCr, name } = row;
     if (rewardCr > 0) {
       this.bus.emit('economy:grantCredits', { amount: rewardCr, reason: `episode:${episodeId}` });
     }
