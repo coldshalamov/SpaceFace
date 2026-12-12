@@ -10846,41 +10846,6 @@ function geometryByteLength(geometry) {
   return bytes;
 }
 
-function createGeometryWorkItems(drawables, options = {}) {
-  const work = [];
-  const seenGeometries = new Set();
-  // Context restore leaves the stamps on the CPU-side objects while every GPU-side buffer died
-  // with the old context; the restore pass must ignore them or nothing is re-uploaded.
-  const ignoreStamps = options.ignoreResidentStamps === true;
-  for (const object of drawables) {
-    const geometry = object.geometry;
-    const firstGeometryUse = !seenGeometries.has(geometry);
-    if (firstGeometryUse) seenGeometries.add(geometry);
-    // Ordinary meshes sharing one BufferGeometry need one upload. InstancedMesh owns additional
-    // per-object instanceMatrix / instanceColor buffers, so every live instanced object remains work.
-    if (!firstGeometryUse && !object.isInstancedMesh) continue;
-    // F9 recook must not 1x1 ordinary geos the first cook already stamped.
-    if (!ignoreStamps
-        && geometryGpuResident(geometry)
-        && !object.isInstancedMesh) {
-      // Sealed by an earlier pass: retry the CPU-mirror release (deferred releases are the
-      // texture-detach retry semantics applied to geometry).
-      detachPackageGeometry(geometry);
-      continue;
-    }
-    let estimatedBytes = firstGeometryUse ? geometryByteLength(geometry) : 0;
-    if (object.isInstancedMesh) {
-      estimatedBytes += startupAttributeByteLength(object.instanceMatrix);
-      estimatedBytes += startupAttributeByteLength(object.instanceColor);
-    }
-    work.push({ object, geometry, estimatedBytes });
-  }
-  return { work, uniqueGeometries: seenGeometries.size };
-}
-
-// Stepped twin — the drawable scan is linear but unbounded; a cohort of tens
-// of thousands paid one atomic mint behind the boundary yield. Yields at
-// stride boundaries keep the same work list semantics.
 function* createGeometryWorkItemsSteps(drawables, options = {}) {
   const work = [];
   const seenGeometries = new Set();
@@ -10908,30 +10873,6 @@ function* createGeometryWorkItemsSteps(drawables, options = {}) {
   return { work, uniqueGeometries: seenGeometries.size };
 }
 
-function partitionGeometryWork(work, options = {}) {
-  const maxDrawables = Math.max(1, Number(options.geometryBatchDrawables)
-    || STARTUP_GEOMETRY_BATCH_DRAWABLES);
-  const maxBytes = Math.max(1, Number(options.geometryBatchBytes)
-    || STARTUP_GEOMETRY_BATCH_BYTES);
-  const batches = [];
-  let current = [];
-  let bytes = 0;
-  for (const item of work) {
-    if (current.length > 0
-        && (current.length >= maxDrawables || bytes + item.estimatedBytes > maxBytes)) {
-      batches.push({ work: current, estimatedBytes: bytes });
-      current = [];
-      bytes = 0;
-    }
-    current.push(item);
-    bytes += item.estimatedBytes;
-  }
-  if (current.length > 0) batches.push({ work: current, estimatedBytes: bytes });
-  return batches;
-}
-
-// Stepped twin — same linear scan; yields at stride boundaries so a giant
-// work list does not mint its batches inside one atomic leg.
 function* partitionGeometryWorkSteps(work, options = {}) {
   const maxDrawables = Math.max(1, Number(options.geometryBatchDrawables)
     || STARTUP_GEOMETRY_BATCH_DRAWABLES);
@@ -11162,36 +11103,16 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
     assertActive();
   };
   assertActive();
-  let drawables;
-  if (typeof collectStartupGeometryDrawablesSteps === 'function') {
-    const collectIt = collectStartupGeometryDrawablesSteps(subjects, options);
+  async function collect(steps) {
     for (;;) {
-      const collectStep = collectIt.next();
-      if (collectStep.done) { drawables = collectStep.value; break; }
+      const step = steps.next();
+      if (step.done) return step.value;
       await yieldWhileActive();
     }
-  } else {
-    drawables = collectStartupGeometryDrawables(subjects, options);
   }
-  // The work-list mint rides its Steps twin under the boundary yield — a big
-  // cohort no longer pays the whole drawable scan inside one task, while the
-  // unconditional yield keeps a small cohort's collect->mint fuse broken the
-  // way the boundary always did.
+  const drawables = await collect(collectStartupGeometryDrawablesSteps(subjects, options));
   await yieldWhileActive();
-  let work, uniqueGeometries;
-  if (typeof createGeometryWorkItemsSteps === 'function') {
-    const workIt = createGeometryWorkItemsSteps(drawables, options);
-    for (;;) {
-      const workStep = workIt.next();
-      if (workStep.done) {
-        ({ work, uniqueGeometries } = workStep.value);
-        break;
-      }
-      await yieldWhileActive();
-    }
-  } else {
-    ({ work, uniqueGeometries } = createGeometryWorkItems(drawables, options));
-  }
+  const { work, uniqueGeometries } = await collect(createGeometryWorkItemsSteps(drawables, options));
   if (!renderer || typeof renderer.render !== 'function'
       || typeof renderer.setRenderTarget !== 'function'
       || typeof renderer.getRenderTarget !== 'function') {
@@ -11229,23 +11150,14 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
     scheduleTask: postTaskAtBackgroundPriorityBounded, paceQueue,
   });
   await yieldToMain();
-  let batches;
-  if (typeof partitionGeometryWorkSteps === 'function') {
-    const partitionIt = partitionGeometryWorkSteps(work, options);
-    for (;;) {
-      const partitionStep = partitionIt.next();
-      if (partitionStep.done) { batches = partitionStep.value; break; }
-      await yieldToMain();
-    }
-  } else {
-    batches = partitionGeometryWork(work, options);
-  }
+  const batches = await collect(partitionGeometryWorkSteps(work, options));
   const geometryProgress = beginBootWork(renderer, 'geometry', batches.length);
-  const material = residencyMaterialFor(renderer);
-  const target = residencyScratchTargetFor(renderer);
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 10);
-  camera.layers.enableAll();
-  camera.updateMatrixWorld(true);
+  const direct = typeof renderer.initGeometryBuffers === 'function';
+  const material = direct ? null : residencyMaterialFor(renderer);
+  const target = direct ? null : residencyScratchTargetFor(renderer);
+  const camera = direct ? null : new THREE.PerspectiveCamera(50, 1, 0.01, 10);
+  camera?.layers.enableAll();
+  camera?.updateMatrixWorld(true);
   const results = [];
   let interrupted = null;
   const geometriesBefore = rendererMemoryGeometries(renderer);
@@ -11253,17 +11165,21 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
   try {
     const counters = options.counters || null;
     await enqueueGeometryResidencyBatches(renderer, async () => {
-      const compiler = typeof renderer.compileAsync === 'function' ? await import('./pipelineReadiness.js') : null;
+      const compiler = !direct && typeof renderer.compileAsync === 'function' ? await import('./pipelineReadiness.js') : null;
       for (let index = 0; index < batches.length; index++) {
         const batch = batches[index];
         if (!submitSerial && paceQueue) await paceQueue();
         await yieldToMain();
-        const scene = new THREE.Scene();
-        scene.name = `SF_StartupGeometryResidencyBatch:${index + 1}`;
-        // The live owner can swap LOD geometry after the work census yields. Use the
-        // captured geometry so proxy submission, CPU lease and residency stamp agree.
-        const proxyEntries = batch.work.map(({ object, geometry }) => createResidencyProxy(object, material, geometry));
-        for (const entry of proxyEntries) scene.add(entry.proxy);
+        const scene = direct ? null : new THREE.Scene();
+        const proxyEntries = [];
+        if (scene) {
+          scene.name = `SF_StartupGeometryResidencyBatch:${index + 1}`;
+          for (const { object, geometry } of batch.work) {
+            const entry = createResidencyProxy(object, material, geometry);
+            proxyEntries.push(entry);
+            scene.add(entry.proxy);
+          }
+        }
         let releaseCpu = null;
         let uploadSucceeded = false;
         try {
@@ -11322,7 +11238,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
           const upload = () => {
             if (typeof options.beforeSubmit === 'function') options.beforeSubmit();
             assertActive();
-            const state = captureRendererState(renderer);
+            const state = direct ? null : captureRendererState(renderer);
             const started = now();
             let success = false;
             // Upload events inherit the caller's admission label; swap in the batch's source names so
@@ -11335,11 +11251,16 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
                 .join(',')}`;
             }
             try {
-              applyResidencyRendererState(renderer, target);
-              if (typeof renderer.invalidateGeometryUpload === 'function') {
-                for (const geometry of batchGeometries) renderer.invalidateGeometryUpload(geometry);
+              if (direct) {
+                renderer.initGeometryBuffers(batchGeometries, batch.work);
+                if (renderer.getContext?.()?.isContextLost?.()) throw new Error('Geometry upload lost its context');
+              } else {
+                applyResidencyRendererState(renderer, target);
+                if (typeof renderer.invalidateGeometryUpload === 'function') {
+                  for (const geometry of batchGeometries) renderer.invalidateGeometryUpload(geometry);
+                }
+                renderResidencyBuffers(renderer, scene, camera, batchGeometries);
               }
-              renderResidencyBuffers(renderer, scene, camera, batchGeometries);
               assertActive();
               success = true;
               uploadSucceeded = true;
@@ -11347,7 +11268,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
               if (counters) counters.admissionSubject = priorSubject;
               const durationMs = now() - started;
               if (options.cookTiming) options.cookTiming.syncMs += durationMs;
-              restoreRendererState(renderer, state);
+              if (state) restoreRendererState(renderer, state);
               const receipt = {
                 kind: 'gpuGeometryResidency',
                 durationMs,
@@ -11362,14 +11283,12 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
                 for (let i = 0; i < batch.work.length; i++) {
                   const item = batch.work[i];
                   const object = item.object;
-                  // Three uploads instanceMatrix at bind. Prove the capacity/version THIS batch's
-                  // proxy uploaded (not the live draw count) so an activated pool does not hold.
+                  // Stamp the uploaded capacity even when the live pool is dormant.
                   if (object && object.isInstancedMesh === true) stampInstanceResidency(object);
-                  if (!proxyEntries[i].uploadable) continue;
+                  if (!direct && !proxyEntries[i].uploadable) continue;
                   const geometry = item.geometry;
                   if (geometry) {
-                    // The proxy render proved this context's attribute records. Record it now;
-                    // the outer finally releases the CPU lease before detaching the arrays.
+                    // Record the upload on this context before giving up the CPU lease.
                     stampGeometryGpuResident(geometry);
                     noteGeometryGpuResident(geometry, renderer);
                   }
@@ -11389,7 +11308,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
           if (releaseCpu) releaseCpu();
           if (uploadSucceeded) {
             for (let i = 0; i < batch.work.length; i++) {
-              if (proxyEntries[i].uploadable) detachPackageGeometry(batch.work[i].geometry, renderer);
+              if (direct || proxyEntries[i].uploadable) detachPackageGeometry(batch.work[i].geometry, renderer);
             }
           }
           for (const entry of proxyEntries) {
@@ -11408,7 +11327,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
   const geometriesAfter = rendererMemoryGeometries(renderer);
   return {
     skipped: false,
-    mode: 'bounded-1x1-render',
+    mode: direct ? 'buffer-upload' : 'bounded-1x1-render',
     drawables: drawables.length,
     geometryWorkItems: work.length,
     geometries: uniqueGeometries,

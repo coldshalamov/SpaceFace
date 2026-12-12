@@ -570,18 +570,15 @@ test('residency uploads refilled bytes when a shadow pass already visited the sa
     const info = { render: { frame: 0 } };
     const objects = WebGLObjects(gl, { get: (_object, geometry) => geometry,
       update(geometry) { for (const attr of Object.values(geometry.attributes)) attributes.update(attr, gl.ARRAY_BUFFER); },
-    }, attributes, {}, info);
+    }, attributes, { reset() {} }, info, { instancedMeshes: new Set() });
     const mesh = decoded.scene.children[0];
     objects.update(mesh);
     info.render.frame++;
     objects.update(mesh); // The shadow pass owns the frame id that residency will see next.
     let target = null;
     const renderer = { getRenderTarget: () => target, setRenderTarget: value => { target = value; },
-      invalidateGeometryUpload: geometry => objects.invalidateGeometry(geometry),
-      render(scene) {
-        scene.traverse(object => { if (object.geometry) objects.update(object); });
-        info.render.frame++;
-      } };
+      initGeometryBuffers: objects.initBuffers,
+      render() { assert.fail('refill must not render a proxy'); } };
     assert.equal(detachPackageGeometry(decoded.geometry, renderer), true);
     await rehydrateDetachedGeometries([decoded.geometry], { yieldToMain: async () => {} });
     const normal = decoded.geometry.getAttribute('normal');
@@ -589,7 +586,7 @@ test('residency uploads refilled bytes when a shadow pass already visited the sa
     const result = await prepareStartupGeometryResidency(renderer, mesh, { yieldToMain: async () => {}, paceQueue: async () => {} });
     assert.equal(result.skipped, false);
     assert.equal(normal.data.array.byteLength, 0, 'the CPU mirror is retired again');
-    assert.equal(attributes.get(normal).version, normal.data.version, 'the proxy uploaded the refilled version');
+    assert.equal(attributes.get(normal).version, normal.data.version, 'the direct upload covered the refilled version');
     assert.doesNotThrow(() => objects.update(mesh));
   } finally {
     loader.dispose();
@@ -921,8 +918,8 @@ for (const retire of [false, true]) test(`opening resource refill honors texture
 test('source pins: every remaining F2 gate/detach/ledger call site exists verbatim', () => {
   const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
   const residency = read('src/render/residencyManager.js');
-  assert.equal(residency.match(/detachPackageGeometry\(geometry\);/g).length, 2,
-    'stamped-skip detach retries in both work-item mints');
+  assert.equal(residency.match(/detachPackageGeometry\(geometry\);/g).length, 1,
+    'the shared work-item scan retries deferred detach');
   assert.equal(residency.match(/detachPackageGeometry\(object\.geometry\);/g).length, 2,
     'stamped-skip detach retries in both instanced collectors');
   const rendererSrc = read('src/render/renderer.js');

@@ -139,6 +139,37 @@ function createRendererHarness({ render } = {}) {
   };
 }
 
+test('direct upload loads shared indices and every pool without drawing or compiling a placeholder', async () => {
+  const { renderer, previousTarget, activeTarget } = createRendererHarness();
+  renderer.render = renderer.compileAsync = () => assert.fail('buffer upload cannot invoke a shader');
+  const geometry = new THREE.BoxGeometry();
+  const a = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial(), 3);
+  const b = new THREE.InstancedMesh(geometry, a.material, 2);
+  b.count = 0;
+  let calls = 0;
+  renderer.initGeometryBuffers = (buffers, work) => {
+    assert.equal(activeTarget(), previousTarget);
+    assert.deepEqual(buffers, [geometry]);
+    assert.deepEqual(work.map(entry => entry.object), [a, b]);
+    assert.equal(b.count, 0);
+    calls++;
+  };
+  const report = await prepareStartupGeometryResidency(renderer, [a, b], {
+    includeEmpty: true, yieldToMain() {},
+  });
+  assert.equal(calls, 1);
+  assert.equal(report.mode, 'buffer-upload');
+  assert.equal(report.geometries, 1);
+  assert.equal(report.batches[0].success, true);
+  assert.equal(geometry.userData.spacefaceGpuResident, true);
+  assert.equal(b.count, 0);
+  assert.equal(activeTarget(), previousTarget);
+  const other = new THREE.Mesh(new THREE.BoxGeometry(), a.material);
+  renderer.initGeometryBuffers = () => { throw new Error('failed upload'); };
+  await assert.rejects(prepareStartupGeometryResidency(renderer, [other], { yieldToMain() {} }), /failed upload/);
+  assert.notEqual(other.geometry.userData.spacefaceGpuResident, true);
+});
+
 test('startup geometry census keeps every live instanced buffer owner sharing one geometry', () => {
   const root = new THREE.Group();
   const sharedGeometry = new THREE.BoxGeometry();

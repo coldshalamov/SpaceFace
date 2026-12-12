@@ -63,8 +63,8 @@
  * Buffers and textures
  *  - WebGLAttributes resize failures carry __sfBufferResizeDiagnostic:
  *    src/render/bufferResizeDiagnostic.js. WebGLBindingStates walks the linked attribute order.
- *  - WebGLObjects.invalidateGeometry and renderer.invalidateGeometryUpload:
- *    src/render/startupGpuResidency.js.
+ *  - renderer.initGeometryBuffers uploads a captured batch without a dummy render.
+ *    src/render/residencyManager.js also supports legacy invalidateGeometryUpload.
  *  - getEmptyShadowTexture: a shadow sampler with no map yet binds a comparison depth texture.
  *  - _sfTransmissionTargets / sfReleaseIdleTransmissionTargets, renderer.sfTransmissionTargetStats:
  *    a per-camera transmission target unused for 10 s releases its GPU storage at the end of an
@@ -5019,6 +5019,58 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 
 	let updateMap = new WeakMap();
 
+	function updateInstances( object, frame ) {
+
+		if ( object.hasEventListener( 'dispose', onInstancedMeshDispose ) === false ) {
+
+			object.addEventListener( 'dispose', onInstancedMeshDispose );
+
+		}
+
+		if ( updateMap.get( object ) !== frame ) {
+
+			attributes.update( object.instanceMatrix, gl.ARRAY_BUFFER );
+
+			if ( object.instanceColor !== null ) {
+
+				attributes.update( object.instanceColor, gl.ARRAY_BUFFER );
+
+			}
+
+			updateMap.set( object, frame );
+
+		}
+
+	}
+
+	// Upload the captured LOD, even when its live owner has moved to another LOD.
+	// Do not project a scene, update skeletons, advance render.frame or mint a shader.
+	function initBuffers( buffers, work ) {
+
+		// Never bind a new index into a live draw's vertex array.
+		bindingStates.reset();
+
+		for ( const geometry of buffers ) {
+
+			geometries.get( null, geometry );
+			geometries.update( geometry );
+			if ( geometry.index ) attributes.update( geometry.index, gl.ELEMENT_ARRAY_BUFFER );
+			updateMap.delete( geometry );
+
+		}
+
+		for ( const { object } of work ) {
+
+			if ( ! object.isInstancedMesh || ! object.instanceMatrix?.count ) continue;
+			// A staged upload cannot suppress a changed instance on the next real draw.
+			updateMap.delete( object );
+			updateInstances( object, info.render.frame );
+			updateMap.delete( object );
+
+		}
+
+	}
+
 	function update( object ) {
 
 		const frame = info.render.frame;
@@ -5036,29 +5088,7 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 
 		}
 
-		if ( object.isInstancedMesh ) {
-
-			if ( object.hasEventListener( 'dispose', onInstancedMeshDispose ) === false ) {
-
-				object.addEventListener( 'dispose', onInstancedMeshDispose );
-
-			}
-
-			if ( updateMap.get( object ) !== frame ) {
-
-				attributes.update( object.instanceMatrix, gl.ARRAY_BUFFER );
-
-				if ( object.instanceColor !== null ) {
-
-					attributes.update( object.instanceColor, gl.ARRAY_BUFFER );
-
-				}
-
-				updateMap.set( object, frame );
-
-			}
-
-		}
+		if ( object.isInstancedMesh ) updateInstances( object, frame );
 
 		if ( object.isSkinnedMesh ) {
 
@@ -5101,6 +5131,7 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 	return {
 
 		update: update,
+		initBuffers: initBuffers,
 		invalidateGeometry: geometry => updateMap.delete( geometry ),
 		dispose: dispose
 
@@ -18546,6 +18577,12 @@ class WebGLRenderer {
 		// Rendering
 
 		let _exactTarget = null;
+
+		this.initGeometryBuffers = function ( buffers, work ) {
+
+			objects.initBuffers( buffers, work );
+
+		};
 
 		this.invalidateGeometryUpload = function ( geometry ) {
 
