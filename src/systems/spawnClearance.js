@@ -9,6 +9,7 @@
 // swarmSafety.js — gates are geometry, not a generic seat.
 import { SIM_TIER, PRESENTATION_TIER } from '../world/activityClassification.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
+import { queryStepColliders } from '../core/spatialQuery.js';
 
 export const SPAWN_CLEAR_RADIUS_MULT = 2;
 export const SPAWN_CLEAR_MARGIN_WU = 40;
@@ -72,6 +73,48 @@ function isObstacle(row, skip) {
   if (SOLIDS.has(row.type)) return true;
   const spec = row.physicsBody;
   return !!(spec && spec.schemaVersion === 1 && spec.material !== 'massline_sensor');
+}
+
+// First intersection along a relative step, in [0, 1]. This is an entry time,
+// not closest approach: the near face wins even if the next body is larger.
+export function discEntryFraction(x, z, dx, dz, reach) {
+  const gap = x * x + z * z - reach * reach;
+  if (gap <= 0) return 0;
+  const toward = x * dx + z * dz;
+  if (!(toward > 0)) return Infinity;
+  const disc = toward * toward - (dx * dx + dz * dz) * gap;
+  if (disc < 0) return Infinity;
+  const t = gap / (toward + Math.sqrt(disc));
+  return t <= 1 ? t : Infinity;
+}
+
+// Only a throw which would pass through the pilot needs a new origin. Slide
+// that origin ALONG the aim, keeping the exact lateral lane. Never lift the
+// body through a solid, even if the end of the short slide would be clear.
+export function throwClearanceOffset(state, pilot, body, direction, lateral, scratch) {
+  const radius = obstacleFootprint(body);
+  const clearance = obstacleFootprint(pilot) + radius + 2;
+  if (Math.abs(lateral) >= clearance) return 0;
+  const along = (body.pos.x - pilot.pos.x) * direction.x + (body.pos.z - pilot.pos.z) * direction.z;
+  const half = Math.sqrt(clearance * clearance - lateral * lateral);
+  if (along >= half) return 0;
+  const travel = half - along + 1;
+  const dx = direction.x * travel, dz = direction.z * travel;
+  const centre = { x: body.pos.x + dx / 2, z: body.pos.z + dz / 2 };
+  const nearby = queryStepColliders(state, centre, travel / 2 + radius, scratch);
+  let first = Infinity;
+  for (const solid of nearby) {
+    if (solid === pilot || solid === body || !isObstacle(solid, null)
+      || solid.physicsBody?.material === 'projectile' || solid.physicsBody?.material === 'massline_sensor') continue;
+    const entry = discEntryFraction(solid.pos.x - body.pos.x, solid.pos.z - body.pos.z,
+      dx, dz, radius + obstacleFootprint(solid));
+    if (entry < first) first = entry;
+  }
+  scratch.length = 0;
+  if (first === Infinity) return travel;
+  // If the obstacle is on the near side of the pilot, fire from the live
+  // position and let the solver hit it. A blocked exit has no safe seat.
+  return along + first * travel <= -half ? 0 : null;
 }
 
 /**

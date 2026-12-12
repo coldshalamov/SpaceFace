@@ -264,10 +264,12 @@ export function telekinesisCatches(boxes, body) {
  * gates, planets, landmarks), never fx. The sim and the highlight both call this.
  */
 export function telekinesisEligible(body, playerId) {
-  if (!body || body.id === playerId || body.dead === true || body.removed === true) return false;
+  if (!body || body.id === playerId || body.alive === false || body.dead === true || body.removed === true) return false;
   if (body.type === 'planet' || body.type === 'station' || body.type === 'gate' || body.type === 'fx'
     || body.type === 'structure' || body.physicsBody === false) return false;
   const data = body.data || {};
+  if (body.physicsBody?.dynamic === false) return false;
+  if (body.type === 'mine' && (!data.armed || data.triggered || !(body.hull > 0))) return false;
   if (data.isGate || data.isLandmark || data.isLandmarkRock || data.landmark || data.archetype === 'landmark') return false;
   return Number(body.mass) > 0;
 }
@@ -305,6 +307,34 @@ export function telekinesisImpulse(level, boxes, body, direction, out = { x: 0, 
   const mass = Math.max(0, finite(body?.mass));
   out.x = finite(direction?.x) * dv * mass;
   out.z = finite(direction?.z) * dv * mass;
+  return out;
+}
+
+// Project onto the same two axes for every box, even when the pilot drags
+// across several overlapping catches in reverse order.
+export function salvoMember(pilot, body, direction, orbit = false) {
+  const x = body.pos.x - pilot.pos.x, z = body.pos.z - pilot.pos.z;
+  return { body, generation: body.occupantGeneration, orbit,
+    depth: x * direction.x + z * direction.z,
+    lateral: z * direction.x - x * direction.z };
+}
+
+export function compareSalvoMembers(a, b) {
+  if (a.depth !== b.depth) return b.depth - a.depth;
+  const x = a.body.id, y = b.body.id;
+  if (typeof x === 'number' && typeof y === 'number') return x - y;
+  return String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0;
+}
+
+// Spend part of the ordinary impulse on cancelling drift across the lane.
+// This keeps a moving ring in formation without granting it a second impulse.
+export function salvoImpulse(level, boxes, body, direction, out) {
+  const budget = telekinesisDeltaV(level, boxes, body);
+  const cross = finite(body.vel?.z) * direction.x - finite(body.vel?.x) * direction.z;
+  const correction = Math.max(-budget, Math.min(budget, cross));
+  const forward = Math.sqrt(Math.max(0, budget * budget - correction * correction));
+  out.x = (forward * direction.x + correction * direction.z) * body.mass;
+  out.z = (forward * direction.z - correction * direction.x) * body.mass;
   return out;
 }
 

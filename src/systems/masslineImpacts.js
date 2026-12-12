@@ -100,7 +100,7 @@ export const masslineImpacts = {
     if (victimId === this.state.playerId || hit.causalActorId === victimId) return;
     const bodies = this.registry?.get?.('physics')?._sg02?.records;
     const m = bodies?.get(massId), v = bodies?.get(victimId);
-    if (!m || !v || !COLLIDABLE_TYPES.has(v.entity.type)) return;
+    if (!m || m.entity.type === 'mine' || !v || !COLLIDABLE_TYPES.has(v.entity.type)) return;
     const mx = finite(m.expected?.vx, 0), mz = finite(m.expected?.vz, 0);
     const speed = Math.hypot(mx, mz);
     if (speed < WHIP_IMPACT_MIN_SPEED) return;
@@ -138,6 +138,9 @@ export const masslineImpacts = {
     const latchedId = tether && tether.active && tether.targetId != null ? tether.targetId : null;
     const latchedMass = latchedId == null ? null : getEntity(state, latchedId);
     const massGeneration = latchedMass?.occupantGeneration;
+    if (latchedMass?.type === 'mine' && latchedMass.data?.armed && !Number.isFinite(latchedMass.data.fuseAt)) {
+      this.registry?.get?.('mines')?.handleMine(latchedMass);
+    }
 
     // Latch transitions. tetherGameplay mirrored BEFORE us this tick, so on the release tick the
     // mirror already reads inactive while the freed mass still carries its post-cut velocity —
@@ -180,14 +183,14 @@ export const masslineImpacts = {
     const native = (this._latch || this._sling) && this.registry?.get?.('physics')?._sg02;
     if (this._latch) {
       const mass = latchedMass;
-      if (mass && mass.alive && mass.pos && mass.vel) {
+      if (mass && mass.type !== 'mine' && mass.alive && mass.pos && mass.vel) {
         this._scanForSweep(runtime, state, dt, now, tether, mass, this._latch.sweepWarned);
         if (!native) this._scanForImpacts(runtime, state, dt, now, mass, this._latch.warned, false);
       }
     }
     if (!native && this._sling) {
       const mass = getEntity(state, this._sling.massId);
-      if (mass && mass.pos && mass.vel) {
+      if (mass && mass.type !== 'mine' && mass.pos && mass.vel) {
         this._scanForImpacts(runtime, state, dt, now, mass, this._sling.warned, true);
       }
     }
@@ -214,6 +217,12 @@ export const masslineImpacts = {
     if (!mass || !mass.alive || !mass.pos || !mass.vel || mass.occupantGeneration !== endedLatch.massGeneration) return;
     const speed = Math.hypot(finite(mass.vel.x, 0), finite(mass.vel.z, 0));
     if (speed < WHIP_IMPACT_MIN_SPEED && !this._solved.some(h => h.mass === mass && h.tick === state.tick)) return;
+    if (mass.type === 'mine') {
+      // The mine owns its contact, blast and kill. Do not also arm a whip
+      // tracker that would produce a second damage packet for the same hit.
+      this.registry?.get?.('mines')?.handleMine(mass, true);
+      return;
+    }
     // The throw is the player's verb: stamp the released mass hop 0 on the one assist chain, so
     // what it hits keeps paying and staying caused (Swarm's causality gate reads this) even when a
     // second throw takes the single sling slot below while this one is still flying.

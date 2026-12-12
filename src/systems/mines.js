@@ -27,7 +27,8 @@ import { scalarHitToDamagePacket, npcCrossfireAdmits } from '../combat/damage.js
 import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { currentChainWreckWitness, isThrownMassTag } from '../combat/killCausality.js';
 import { Masks } from '../core/entity.js';
-import { queryStepRadius, queryStepStrikeCandidates, syncStepSpatialQuery } from '../core/spatialQuery.js';
+import { queryStepColliders, queryStepRadius, queryStepStrikeCandidates, syncStepSpatialQuery } from '../core/spatialQuery.js';
+import { discEntryFraction } from './spawnClearance.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isSwarmSpecialistRun } from '../data/swarmSpecialists.js';
 import { swarmMineMagnetRange } from './playerModifiers.js';
@@ -43,6 +44,8 @@ export const MINE_BLAST_DAMAGE = 42;
 export const MINE_TELEGRAPH_CUE = 'wake_mines';
 export const MINE_TYPE = 'mine';
 export const MINE_THROW_GRACE_S = 0.5;
+export const MINE_HANDLING_FUSE_S = 1.5;
+export const MINE_HANDLING_BLAST_WU = 80;
 
 // inf-mine-strike. The strike floor is the repo's standing "that was a throw" bar
 // (THROW_CREDIT_MIN_SPEED_WU in tumbleStates): a set-down below it is not a strike.
@@ -242,7 +245,8 @@ export const mines = {
     for (const mine of list) {
       if (!mine || !mine.alive || mine.type !== MINE_TYPE) continue;
       const data = mine.data || (mine.data = {});
-      if (data.swarmSpecialistMine === true && Number.isFinite(data.expiresAt) && now >= data.expiresAt) {
+      const handling = Number.isFinite(data.fuseAt);
+      if (!handling && data.swarmSpecialistMine === true && Number.isFinite(data.expiresAt) && now >= data.expiresAt) {
         mine.alive = false;
         if (this.bus) this.bus.emit('mines:expired', { mineId: mine.id, ownerId: data.ownerId, reason: 'specialist_lifetime' });
         continue;
@@ -264,6 +268,15 @@ export const mines = {
         }
       }
       if (data.triggered) continue;
+      if (handling) {
+        const expired = now >= data.fuseAt;
+        const contact = this._handledContact(state, mine, data, stepS, expired);
+        if (contact || expired) {
+          this._triggerMine(state, mine, data, contact, { expired });
+          continue;
+        }
+        if (data.playerThrown) continue;
+      }
       const victim = this._findTriggerVictim(state, mine, data);
       if (victim) {
         this._triggerMine(state, mine, data, victim);
@@ -354,26 +367,74 @@ export const mines = {
     const id = payload && payload.payloadId;
     if (id == null || !this.state || !this.state.entities) return;
     const mine = this.state.entities.get(id);
-    if (!mine || mine.alive === false || mine.type !== MINE_TYPE) return;
-    const data = mine.data || (mine.data = {});
+    if (!mine || (payload.payloadGeneration != null && payload.payloadGeneration !== mine.occupantGeneration)
+      || (payload.sourceId != null && payload.sourceId !== this.state.playerId)) return;
+    this.handleMine(mine, true);
+  },
+
+  // Catching starts one irrevocable deadline. Every subsequent cut, re-grip,
+  // TK release or Line throw shares it. Only a real redirect turns the IFF.
+  handleMine(mine, thrown = false) {
+    if (!mine?.alive || mine.type !== MINE_TYPE || !(mine.hull > 0) || !mine.data || mine.data.triggered
+      || this.state.entities?.get(mine.id) !== mine || this.state.playerId == null) return false;
+    const data = mine.data;
     const now = this.state.simTime || 0;
-    data.playerThrown = true;
-    data.thrownAt = now;
-    data.thrownBy = this.state.playerId;
-    data.masslineTetherable = true;
-    mine.collisionMask = Masks.SHIP | Masks.PROJECTILE;
-    mine.physicsBody = {
-      ...(mine.physicsBody && typeof mine.physicsBody === 'object' ? mine.physicsBody : {}),
-      dynamic: true,
-      ccd: true,
-      material: 'projectile',
-    };
     if (!data.armed) {
+      if (!thrown) return false;
       data.armed = true;
       data.armedAt = now;
       if (this.bus) this.bus.emit('mines:armed', { mineId: mine.id, ownerId: data.ownerId, thrown: true,
         pos: { x: mine.pos.x, z: mine.pos.z } });
     }
+    if (!Number.isFinite(data.fuseAt)) {
+      data.fuseAt = Math.min(now + MINE_HANDLING_FUSE_S, finiteOr(data.expiresAt, Infinity));
+      const left = Math.max(0, data.fuseAt - now);
+      if (this._fuseWarningAt !== now) {
+        this._fuseWarningAt = now;
+        this.bus?.emit('voice:say', { channel: 'alert', id: 'mine-live',
+          text: 'Live mine! ' + left.toFixed(1) + ' s. Throw clear!', ttl: left });
+      }
+    }
+    if (thrown && !data.playerThrown) {
+      data.playerThrown = true;
+      data.thrownAt = now;
+      data.thrownBy = this.state.playerId;
+    }
+    return true;
+  },
+
+  // Mines are projectile sensors, so SG-02 gives them no solid contact. Sweep
+  // the same local collider rows across their last step. Pick one first face,
+  // independent of hash order. On timeout the blast reaches one nearby hull.
+  _handledContact(state, mine, data, dt, expired) {
+    const vx = finiteOr(mine.vel?.x, 0), vz = finiteOr(mine.vel?.z, 0);
+    const travel = Math.hypot(vx, vz) * dt;
+    const range = Math.max(finiteOr(data.triggerRadius, MINE_TRIGGER_RADIUS), expired ? MINE_HANDLING_BLAST_WU : 0);
+    const query = entityIndexMarked(state.entityIndex) ? queryStepColliders : queryStepStrikeCandidates;
+    const nearby = query(state, mine.pos, range + travel + 32, this._triggerScratch);
+    let best = null, first = Infinity, nearest = Infinity;
+    for (const body of nearby) {
+      if (body === mine || body.alive === false || body.collides === false || !body.pos) continue;
+      const hull = TRIGGER_TYPES.has(body.type);
+      if (!hull && body.type !== 'station' && body.type !== 'asteroid' && body.type !== 'wreck') continue;
+      const dx = (vx - finiteOr(body.vel?.x, 0)) * dt;
+      const dz = (vz - finiteOr(body.vel?.z, 0)) * dt;
+      const x = body.pos.x - mine.pos.x, z = body.pos.z - mine.pos.z;
+      const physical = mine.radius + strikeBodyRadius(body);
+      // An unturned mine still honours its layer's proximity IFF below.
+      // Physical contact while handled and proximity to the pilot always count.
+      const senseHull = hull && (data.playerThrown || expired || body.id === state.playerId);
+      const radius = senseHull ? Math.max(physical, range) : physical;
+      const t = discEntryFraction(x + dx, z + dz, dx, dz, radius);
+      const d2 = x * x + z * z;
+      if (!Number.isFinite(t) || t > first || (t === first &&
+        (d2 > nearest || (d2 === nearest && best && compareStableIds(body.id, best.id) >= 0)))) continue;
+      best = body;
+      first = t;
+      nearest = d2;
+    }
+    nearby.length = 0;
+    return best;
   },
 
   releaseSwarmSpecialistMines(reason = 'release') {
@@ -396,12 +457,11 @@ export const mines = {
     const mz = mine.pos.z;
     const ownerId = data.ownerId;
     const team = mine.team;
-    // Player custody (inf-plow-turn): a thrown OR field-turned mine trips on any hull — the
-    // short grace is the only kindness the pilot's own hull gets — while a mine still loyal
-    // to its layer keeps the owner/team IFF and the crossfire admission below.
+    // A field-turned mine alone gets the short plow grace. Handling it by
+    // hand or Line starts the live fuse and immediately removes that grace.
     const playerOrdnance = data.playerThrown === true || data.playerPushed === true;
     const now = state.simTime || 0;
-    const grace = playerOrdnance
+    const grace = playerOrdnance && !Number.isFinite(data.fuseAt)
       && (now - (Number(data.playerThrown === true ? data.thrownAt : data.pushedAt) || 0)) < MINE_THROW_GRACE_S;
     const playerId = state.playerId;
     const swarmArenaMine = !playerOrdnance && ownerId === 'survival-arena'
@@ -530,10 +590,12 @@ export const mines = {
   },
 
   _triggerMine(state, mine, data, victim, opts = null) {
+    if (data.triggered || mine.alive === false || !(mine.hull > 0)) return;
     data.triggered = true;
     const struck = !!(opts && opts.struck);
-    const damage = data.blastDamage || MINE_BLAST_DAMAGE;
-    const packet = scalarHitToDamagePacket({
+    const damage = victim ? data.blastDamage || MINE_BLAST_DAMAGE : 0;
+    const targetId = victim?.id ?? null;
+    const packet = victim && scalarHitToDamagePacket({
       damage,
       damageType: 'explosive',
       pos: { x: victim.pos.x, z: victim.pos.z },
@@ -542,13 +604,13 @@ export const mines = {
     // allowAnyTarget not required for ships; mines themselves use hull via projectile:hit path.
     const arenaPlayerAssisted = data.ownerId === 'survival-arena' && victim && victim.id !== state.playerId
       && state.playerId != null && readPlayerAssistChain(victim, state, { observeOnly: true }) != null;
-    const request = {
+    const request = victim && {
       // A mine in the player's custody (thrown or field-turned) or an arena mine tripped by a
       // body the player put there pays the player's credit; a loyal one stays its layer's ordnance.
       attackerId: opts && opts.attackerId != null ? opts.attackerId
         : (data.playerThrown === true || data.playerPushed === true || arenaPlayerAssisted) ? state.playerId
           : data.ownerId != null ? data.ownerId : mine.id,
-      targetId: victim.id,
+      targetId,
       packet,
       origin: { kind: 'mine', id: mine.id },
     };
@@ -559,18 +621,20 @@ export const mines = {
       this.bus.emit('mines:triggered', {
         mineId: mine.id,
         ownerId: data.ownerId,
-        targetId: victim.id,
+        targetId,
+        ...(opts?.expired ? { expired: true } : null),
         damage,
         pos,
         ...(struck ? { struck: true } : null),
       });
     }
-    this._routeDamage(request);
+    if (request) this._routeDamage(request);
     if (this.bus) {
       this.bus.emit('mines:detonated', {
         mineId: mine.id,
         ownerId: data.ownerId,
-        targetId: victim.id,
+        targetId,
+        ...(opts?.expired ? { expired: true } : null),
         damage,
         pos,
         ...(struck ? { struck: true } : null),
