@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';
 
-import { liveSolidGlbCatalog } from '../src/render/partsLibrary.js';
+import { liveSolidGlbCatalog } from '../scripts/lib/liveSolidGlbCatalog.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 

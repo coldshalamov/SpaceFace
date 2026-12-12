@@ -9,7 +9,7 @@ import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { RELEASE_MESHOPT_OPTIONS } from '../scripts/lib/releaseMeshoptProfile.mjs';
 import { strictClearancePrecisionPolicy, releasePlaceGeometryCompression } from '../scripts/lib/releaseStrictClearancePrecision.mjs';
 import { measureWorldSiteAssetChain } from '../scripts/lib/modelTruthWorldSite.mjs';
-import { liveSolidGlbCatalog } from '../src/render/partsLibrary.js';
+import { liveSolidGlbCatalog } from '../scripts/lib/liveSolidGlbCatalog.mjs';
 import { fileURLToPath } from 'node:url';
 const root=fileURLToPath(new URL('..',import.meta.url));
 const source=fs.readFileSync(new URL('../assets/ships/parts/places/place_ceres_second_measure.glb',import.meta.url));

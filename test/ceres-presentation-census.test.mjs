@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import { ceresWorkfleetCatalogRows } from '../src/render/ceresWorkfleetVisuals.js';
 import { authoredCompoundMeasurement, authoredCompoundCoverage } from '../scripts/lib/modelTruthAuthoredCompound.mjs';
 import { hasTextureRoleDeclaration, hasUnclassifiedTextures } from '../scripts/lib/modelTextureRoles.mjs';
-import { liveSolidGlbCatalog, wholeShipHullPlacement } from '../src/render/partsLibrary.js';
+import { liveSolidGlbCatalog } from '../scripts/lib/liveSolidGlbCatalog.mjs';
+import { wholeShipHullPlacement } from '../src/render/partsLibrary.js';
 import { CERES_WORKFLEET_CONTRACT as C } from '../src/data/ceresWorkfleet.js';
 
 test('Ceres measurement uses explicit native compounds at the runtime source origin', () => {

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { liveSolidGlbCatalog } from '../src/render/partsLibrary.js';
+import { liveSolidGlbCatalog } from '../scripts/lib/liveSolidGlbCatalog.mjs';
 import { ceresShipbreakCollisionAuthority } from '../src/data/ceresShipbreakCollision.js';
 import { CERES_SHIPBREAK_MANIFEST as manifest } from '../src/data/ceresShipbreak.js';
 import { createWorldSiteRecord } from '../src/systems/worldSiteKernel.js';

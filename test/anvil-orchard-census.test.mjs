@@ -7,7 +7,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { orchardCatalogRows } from '../src/data/anvilOrchardIdentity.js';
 import { ORCHARD_GEOMETRY as G } from '../src/data/anvilOrchardBody.js';
-import { liveSolidGlbCatalog } from '../src/render/partsLibrary.js';
+import { liveSolidGlbCatalog } from '../scripts/lib/liveSolidGlbCatalog.mjs';
 import { authoredCompoundMeasurement, authoredCompoundCoverage, extractAuthoredConvexSource, isAuthoredNonRenderHelper } from '../scripts/lib/modelTruthAuthoredCompound.mjs';
 
 await MeshoptDecoder.ready;

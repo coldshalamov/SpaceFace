@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { liveSolidGlbCatalog } from '../src/render/partsLibrary.js';
+import { liveSolidGlbCatalog } from '../scripts/lib/liveSolidGlbCatalog.mjs';
 import { packagedConvexSpec, measurePackagedConvex, projectedTriangleDistance, sampledBoundaryResidual, assertSampledBoundaryContract } from '../scripts/lib/modelTruthPackagedConvex.mjs';
 import { LAST_SHIFT_FAIRLEAD_PROXY as proxy } from '../src/data/lastShiftFairleadGeometry.js';
 const rows=liveSolidGlbCatalog(),row=rows.find(r=>r.id==='place_last_shift_fairlead');

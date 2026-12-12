@@ -47,7 +47,8 @@ import {
 import { unmeasuredHitVolumeIds } from '../src/data/modelTruthMounts.js';
 import { resolveCraftProportions } from '../src/core/sg02DynamicBodyOwner.js';
 import { displacementScalar, silhouetteRadius as geologySilhouetteRadius } from '../src/render/objectSpaceGeology.js';
-import { PART_LIBRARY_CONTRACT, liveSolidGlbCatalog } from '../src/render/partsLibrary.js';
+import { liveSolidGlbCatalog } from './lib/liveSolidGlbCatalog.mjs';
+import { PART_LIBRARY_CONTRACT} from '../src/render/partsLibrary.js';
 import { HABITATION_KIT_IDS, ROCK_INTERIOR_KIT_IDS } from '../src/data/everydaySpaceKitDressing.js';
 import { NEST_BAFFLE_PLACE_ID } from '../src/data/nestVisit.js';
 

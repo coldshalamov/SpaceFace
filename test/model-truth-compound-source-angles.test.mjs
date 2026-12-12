@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { authoredCompoundMeasurement, authoredCompoundCoverage } from '../scripts/lib/modelTruthAuthoredCompound.mjs';
-import { liveSolidGlbCatalog } from '../src/render/partsLibrary.js';
+import { liveSolidGlbCatalog } from '../scripts/lib/liveSolidGlbCatalog.mjs';
 
 function row(angle = {}) {
   return { id: 'angle-compatibility', fit: 'authored-origin', placeScale: 1, assetId: 'angle-test',

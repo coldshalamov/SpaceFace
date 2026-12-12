@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { BOSS_HULL_BY_DRESSING_KIND } from '../src/data/wholeShipVisualIdentity.js';
+import { liveSolidGlbCatalog } from '../scripts/lib/liveSolidGlbCatalog.mjs';
 import {
-  liveSolidGlbCatalog,
   spawnableShipArchetypePrewarmUrls,
   wholeShipHullPlacement,
   wholeShipVisualForEntity,
