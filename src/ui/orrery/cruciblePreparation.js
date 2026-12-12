@@ -847,7 +847,11 @@ export function createSwarmPlayFront({
     update: paint,
     // Launch takes focus on arrival and when More returns, so the first Enter launches round 1;
     // Up reaches the ship and the picks, and each selector keeps its native Enter.
-    focus() { try { go.focus({ preventScroll: true }); } catch { /* best-effort */ } },
+    focus(pick) {
+      const target = pick === 'ship' ? shipStage?.chosenButton()
+        : pick && rows.find(r => r.spec.id === pick)?.buttons.find(b => !b.hidden);
+      (target || go).focus?.({ preventScroll: !target });
+    },
     setActive(value) { shipStage?.setActive?.(value); },
     dispose() {
       offControls();

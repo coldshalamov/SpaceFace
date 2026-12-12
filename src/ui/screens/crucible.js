@@ -2742,7 +2742,9 @@ export const crucibleScreen = {
           setView('play');
           paintDoorGoal();
           front.update();
-          front.focus();
+          const repair = repairPick.get(ctx.bus);
+          repairPick.delete(ctx.bus);
+          front.focus(repair);
         };
         this._showMore = () => {
           setView('more');
@@ -2824,8 +2826,8 @@ export const crucibleScreen = {
         settle(r.foot, { from: 'bottom', delay: 120, state: 'crucible:open' });
       }
     } catch { /* motion is cosmetic */ }
-    if (this._front && this._doorView === 'play') this._front.focus();
-    else if (this._preparation) this._preparation.focus();
+    if (this._front && this._doorView === 'play') return; // _showFront already focused the right choice.
+    if (this._preparation) this._preparation.focus();
     else if (r.enter && typeof r.enter.focus === 'function') {
       try { r.enter.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
     }
@@ -4054,15 +4056,14 @@ export function mountRunOverKeys(screenDef, doc, isTop, confirm) {
     const confirmKey = event.key === 'Enter' || event.key === 'r' || event.key === 'R' || event.code === 'KeyR';
     if (!confirmKey && !spaceKey) return;
     if (!isTop()) return; // a screen above the plate owns the keys
-    if (spaceKey || runOverLocked(screenDef)) {
+    if (event.repeat || spaceKey || runOverLocked(screenDef)) {
       // Swallow it so a focused Again word cannot be clicked natively by the mash; Space does nothing here.
-      if (confirm.owns(event.target) || runOverLocked(screenDef)) {
+      if (event.repeat || confirm.owns(event.target) || runOverLocked(screenDef)) {
         if (typeof event.preventDefault === 'function') event.preventDefault();
         if (typeof event.stopPropagation === 'function') event.stopPropagation();
       }
       return;
     }
-    if (event.repeat) return;
     const target = event.target;
     if (target && target.tagName) {
       const tag = String(target.tagName).toUpperCase();
@@ -4117,28 +4118,28 @@ function bindRunOverConfirm(screenDef, rootEl, ctx, button) {
   });
 }
 
-/**
- * The last arena's door name for the Again secondary span (SHIFT-55): read off the run
- * result's own arena when the plate has one, else the setup the run launched with. An
- * unknown room names nothing — the span is simply absent, never a guessed room.
- */
-function againArenaName(result) {
-  const nameFor = (arenaId) => (arenaId && ARENA_DESCRIPTIONS[arenaId] && ARENA_DESCRIPTIONS[arenaId][0]) || '';
-  return nameFor(result && result.arenaId) || nameFor((lastCrucibleSetup() || {}).arenaId);
-}
-
-/** The visible words are "Play again". The Enter chip is a hint, not part of the name. */
-function appendAgainFace(button, arenaName = '') {
-  // One public control name everywhere: the settling plate and the settled results grid agree,
-  // so keyboard, pad, touch and test lookup all land on the same same-seed action. The key cap
-  // is painted by CSS from data-keycap rather than textContent, keeping the control name exact.
+/** Keep the action's name short. Read the loadout from the launch, never the
+ * upgrades the pilot piled onto the ship during the run. */
+function appendAgainFace(button, result) {
+  const setup = lastCrucibleSetup();
+  const arenaName = ARENA_DESCRIPTIONS[result?.arenaId]?.[0] || ARENA_DESCRIPTIONS[setup?.arenaId]?.[0];
+  const hull = SHIPS.find(ship => ship.id === setup?.hullId)?.name;
+  const difficulty = setup?.swarmStake && swarmStakeFor(setup.swarmStake).label;
+  const threats = normalizeThreatIds(setup?.swarmThreats).map(id => SWARM_THREAT_BY_ID[id].name);
+  const info = [arenaName, hull, difficulty, ...threats].filter(Boolean);
   button.appendChild(el('span', 'sf-runover__again-word', 'Play again'));
-  // SHIFT-55: the room the player is about to re-enter rides beside the word as a quiet
-  // secondary span, hidden from assistive tech so the accessible name stays "Play again".
-  if (arenaName) {
-    const arena = el('span', 'sf-runover__again-arena', arenaName);
-    if (typeof arena.setAttribute === 'function') arena.setAttribute('aria-hidden', 'true');
-    button.appendChild(arena);
+  if (info.length) {
+    const readback = el('span', 'sf-runover__again-readback');
+    readback.setAttribute('aria-hidden', 'true');
+    if (arenaName) {
+      const arena = el('span', 'sf-runover__again-arena', arenaName);
+      arena.setAttribute('aria-hidden', 'true');
+      readback.appendChild(arena);
+    }
+    const extra = [hull, difficulty, ...threats].filter(Boolean).join(' · ');
+    if (extra) readback.appendChild(el('span', '', (arenaName ? ' · ' : '') + extra));
+    button.appendChild(readback);
+    button.setAttribute('aria-description', info.join(' · '));
   }
   const key = el('span', 'sf-runover__key', '');
   key.dataset.keycap = 'Enter';
@@ -4177,14 +4178,31 @@ function dismissRunOverPlate(screenDef, rootEl, ctx, doc) {
   if (ctx && ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit('ui:closeAll', {});
 }
 
+// One handoff to the next setup screen on this game's bus. A return to a
+// changed catalog should land on the choice that needs fixing, never boot a
+// different gun or replace a retired ship silently.
+const repairPick = new WeakMap();
+function unavailableSwarmPick(setup) {
+  if (!setup?.zeroScrapOpening) return null;
+  if (!crucibleHullChoices().some(hull => hull.hullId === setup.hullId && hull.earned)) return 'ship';
+  if (!COMBAT_LAB_ARENAS.some(room => room.id === setup.arenaId)) return 'arena';
+  const gun = setup.retryOpeningEquipment?.gun;
+  if (gun && !swarmOpeningGuns(setup.hullId).some(row =>
+    row.defId === gun.defId && row.offerId === gun.offerId && row.slotIndex === gun.slotIndex)) return 'gun';
+  return null;
+}
+
 /** One Again press: end the film, start the next run, and take the plate off the screen. */
 function startRunOverAgain(screenDef, rootEl, ctx, doc, retry, button, result = null) {
   if (button && button.disabled) return;
   endRunOverFilm(rootEl, ctx);
   try { clearKillcamTape(); } catch { /* the replay is optional */ }
-  if (!retry) {
+  const repair = retry?.ruleset === SWARM_RULESET && unavailableSwarmPick(retry.setup);
+  if (!retry || repair) {
+    if (repair) repairPick.set(ctx.bus, repair);
     dismissRunOverPlate(screenDef, rootEl, ctx, doc);
     leaveCrucibleResults(ctx, true);
+    if (repair) ctx.bus.emit('toast', { kind: 'error', text: 'Last ' + repair + ' unavailable. Choose another.', ttl: 4 });
     return;
   }
   if (button) button.disabled = true;
@@ -4624,7 +4642,7 @@ export const crucibleResultsScreen = {
     const again = el('button', 'sf-runover__again');
     again.type = 'button';
     again.dataset.action = 'again';
-    appendAgainFace(again, againArenaName());
+    appendAgainFace(again);
     again.addEventListener('click', () => {
       const live = buildSwarmAgainRequest(null, lastCrucibleSetup(), lastCrucibleRuleset());
       if (!live) {
@@ -4635,8 +4653,7 @@ export const crucibleResultsScreen = {
       startRunOverAgain(this, rootEl, ctx, doc, live, again);
     });
     foot.appendChild(again);
-    // Named by the setup screen's own title, so the word a player presses is the screen they land on.
-    const hangar = el('button', 'sf-runover__quiet sf-runover__hangar', 'Back to Swarm');
+    const hangar = el('button', 'sf-runover__quiet sf-runover__hangar', 'Change setup');
     hangar.type = 'button';
     hangar.dataset.action = 'hangar';
     hangar.addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
@@ -4882,7 +4899,7 @@ export const crucibleResultsScreen = {
     const again = el('button', 'sf-runover__again');
     again.type = 'button';
     again.dataset.action = 'again';
-    appendAgainFace(again, againArenaName(result));
+    appendAgainFace(again, result);
     const request = buildSwarmAgainRequest(result, lastCrucibleSetup(), lastCrucibleRuleset());
     again.addEventListener('click', () => startRunOverAgain(this, rootEl, ctx, doc, request, again, result));
     foot.appendChild(again);
@@ -4893,6 +4910,7 @@ export const crucibleResultsScreen = {
       foot.appendChild(b);
       return b;
     };
+    quiet('Change setup', 'sf-runover__hangar').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
     // Again keeps the ordinary launch rules. A course rematch is a deliberate practice choice in Share.
     if (result.highlight && !ctx.state.settings?.video?.motionReduce) {
       const replay = quiet('Replay', 'sf-runover__replay');
@@ -4911,8 +4929,6 @@ export const crucibleResultsScreen = {
         manager?.syncVisibility?.();
       });
     }
-    // Named by the setup screen's own title ('Swarm'), so the word is the screen it opens.
-    quiet('Back to Swarm', 'sf-runover__hangar').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
     quiet('Menu', 'sf-runover__menu').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx); });
     // DEMO-SWARM-UX-2: the share/debug register (run code, ghost file, copy links) is behind one
     // Share word on the plate, never on the ordinary route. Opening it hides the run's short rows so
@@ -5446,10 +5462,7 @@ export function runOverFigures(result) {
   return figures;
 }
 
-/**
- * The plate's one short line, built from who ended the run and the best chain.
- * "Wasp took you out. Best chain 24." / "Round 5." / "Cashed out at round 8."
- */
+/** Kiln calls the cause and best chain. The killer row names the attacker. */
 export function runOverLine(result, kind = 'defeat') {
   const chain = Number(result && result.bestChain) || 0;
   const tail = chain >= 2 ? ` Best chain ${chain}.` : '';

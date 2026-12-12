@@ -49,3 +49,18 @@ test('a same-arena Again is one game:new through the ordinary route, same room',
   assert.equal(requestCrucibleRun(bus, again.setup, again.ruleset), true);
   assert.equal(events.filter((e) => e.event === 'game:new').length, 1);
 });
+
+test('holding Enter through defeat never reactivates the focused button after the guard expires', () => {
+  const plate = {};
+  const target = { tagName: 'BUTTON' };
+  let calls = 0, prevented = false;
+  mountRunOverKeys(plate, null, () => true, {
+    owns: node => node === target, press: () => calls++,
+  });
+  plate._runOverOpenedAt = -1e9;
+  plate._runOverKey({ key: 'Enter', repeat: true, target, preventDefault() { prevented = true; } });
+  assert.ok(prevented, 'native key repeat would click the button');
+  assert.equal(calls, 0);
+  plate._runOverKey({ key: 'Enter', repeat: false, target });
+  assert.equal(calls, 1);
+});

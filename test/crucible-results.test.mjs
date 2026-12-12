@@ -1092,8 +1092,8 @@ test('Back from the Swarm hangar after a fatal hit returns to the title', () => 
       if (accessibleName) assert.equal(button.getAttribute('aria-label'), accessibleName);
       button.click();
     };
-    // Run Over's ways out are Play again, Back to Swarm (the setup screen's own title), Menu.
-    click('crucibleResults', 'Back to Swarm');
+    // Change setup opens Swarm one step after Play again.
+    click('crucibleResults', 'Change setup');
     assert.equal(manager.top(), 'crucible');
     click('crucible', 'Back', 'Back');
     assert.equal(manager.top(), 'mainMenu');
@@ -1792,10 +1792,9 @@ test('a round-5 death to a Corsair with a nearly dead Iron Maw says how much it 
   const detail = lines.find((line) => line.includes('% left'));
   assert.ok(detail, text);
   assert.ok(detail.includes('Boss: Iron Maw · 18% left'), detail);
-  // The Corsair did the killing, so the one short line names the Corsair, never the Maw.
-  assert.ok(lines.some((line) => /^Reaver Corsair took you out./.test(line)), text);
-  // SHIFT-55: Kiln's blame voice stays off the plate; her arena's name may still sit
-  // beside Play again as the (aria-hidden) room label — that is the room, not the blame.
+  // The killer row carries the name once. Kiln speaks to the actual cause, gunfire.
+  assert.equal(lines[lines.indexOf('Killed by') + 1], 'Reaver Corsair');
+  assert.ok(lines.some(line => line.startsWith('Mind the holes. We rent these seats.')), text);
   assert.ok(!lines.some((line) => /One more bite|Half fed/.test(line)), text);
   assert.ok(lines.filter((line) => line.includes('Madame Kiln')).every((line) => line.includes('Foundry')), text);
   assert.equal(lines.filter((line) => line === 'Killed by').length, 1, text);
@@ -1803,11 +1802,11 @@ test('a round-5 death to a Corsair with a nearly dead Iron Maw says how much it 
   assert.ok(findButtons(mountResults(ROUND_5_MAW_DEATH).root).some((b) => b.dataset.action === 'again'));
 });
 
-test('the short line names the killer and the best chain; the boss detail names the champion only when it killed you', async () => {
+test('Kiln keeps the best chain and a champion that landed the fatal hit is named once', async () => {
   const { runOverKiller, runOverLine } = await import('../src/ui/screens/crucible.js');
   const byMawDeath = { ...ROUND_5_MAW_DEATH, defeat: { ...ROUND_5_MAW_DEATH.defeat, attacker: 'Iron Maw' } };
-  assert.equal(runOverLine({ ...byMawDeath, bestChain: 12 }), 'Iron Maw took you out. Best chain 12.');
-  assert.equal(runOverLine({ ...byMawDeath, bestChain: 1 }), 'Iron Maw took you out.', 'a chain of one is not worth a clause');
+  assert.equal(runOverLine({ ...byMawDeath, bestChain: 12 }), 'Mind the holes. We rent these seats. Best chain 12.');
+  assert.equal(runOverLine({ ...byMawDeath, bestChain: 1 }), 'Mind the holes. We rent these seats.', 'a chain of one is not worth a clause');
   // A sliver of hull never rounds to "0% left".
   assert.match(runOverKiller({ ...ROUND_5_MAW_DEATH, boss: { name: 'Iron Maw', frac: 0.001 } }).detail, /Boss: Iron Maw · 1% left$/);
   // The champion that did the killing is not named twice.

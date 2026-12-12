@@ -515,10 +515,9 @@ ${RO} .sf-runover__again { flex:1 1 240px; height:56px; margin:0; display:flex; 
   background-image:var(--dp-fin-lit);
   box-shadow:var(--dp-fin-key), 0 8px 24px rgb(242 185 80 / .24);
   transition:transform var(--dp-d-press, 80ms) var(--dp-ease-out, ease-out), background-color 140ms ease-out; }
-/* SHIFT-55: the last arena's name beside "Play again" — quieter than the word, ellipsised
-   rather than crowding Back (the foot wraps whole), and gone where the glass has no room. */
-${RO} .sf-runover__again-arena { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  font:600 13px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:.02em; color:rgb(18 18 19 / .72); }
+${RO} .sf-runover__again-readback { order:1; width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis;
+  white-space:nowrap; font:600 12px/1.15 var(--dp-face-read, "Instrument Sans", sans-serif); color:rgb(18 18 19 / .8); }
+${RO} .sf-runover__again:has(.sf-runover__again-readback) { align-content:center; row-gap:2px; }
 ${RO} .sf-runover__again:hover { background-color:#ffcf5c; transform:translateY(-1px); }
 ${RO} .sf-runover__again:focus-visible { outline:2px solid #ffffff; outline-offset:2px; }
 ${RO} .sf-runover__again:active { transform:translateY(1px); background-color:#e9ae45; box-shadow:var(--dp-fin-key-down), 0 4px 12px rgb(242 185 80 / .2); }
@@ -639,7 +638,6 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${RO} .sf-runover__figure { padding:8px 12px; }
   ${RO} .sf-runover__n { font-size:28px; }
   ${RO} .sf-runover__key { display:none; }
-  ${RO} .sf-runover__again-arena { display:none; }
   ${RO} .sf-runover__again { flex-basis:100%; }
   ${RO} .sf-runover__quiet { flex:1 1 0; padding:0 12px; }
   ${RO} > .sf-runover__dial { display:none; }
@@ -687,8 +685,7 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
      is sized by its own word and cannot shrink past it, so a long label wraps to a second row instead
      of clipping. */
   ${PHONE_RO} .sf-runover__key { display:none; }
-  ${PHONE_RO} .sf-runover__again-arena { display:none; }
-  ${PHONE_RO} .sf-runover__foot > .sf-runover__again { flex:1 1 auto; min-width:max-content; height:46px; padding:0 6px; }
+  ${PHONE_RO} .sf-runover__foot > .sf-runover__again { flex:1 1 210px; min-width:0; height:46px; padding:0 6px; }
   ${PHONE_RO} .sf-runover__foot > .sf-runover__quiet { flex:1 1 auto; min-width:max-content; height:44px; padding:0 8px; font-size:14px; white-space:nowrap; }
 }
 

@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { setGamepadPromptBindings, setPromptDevice } from '../src/ui/bindings.js';
-import { lastCrucibleSetup } from '../src/ui/crucibleLaunch.js';
+import { SHIPS } from '../src/data/ships.js';
+import { lastCrucibleSetup, clearCrucibleSetup, requestCrucibleRun, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
 import { swarmStakeYield } from '../src/data/swarmStakes.js';
 import { createGameState } from '../src/core/gameState.js';
 import { SURVIVAL_UNLOCK_CATALOG } from '../src/data/survivalUnlocks.js';
-import { doorGoalLines, crucibleScreen } from '../src/ui/screens/crucible.js';
+import { doorGoalLines, crucibleScreen, crucibleResultsScreen } from '../src/ui/screens/crucible.js';
 import {
   emptyCrucibleProfile,
   loadCrucibleMeta,
@@ -67,6 +68,7 @@ test('earned rows stop being the chase; threshold-less rows are worded by their 
 });
 
 function mountDoor(mutate) {
+  clearCrucibleSetup();
   useCrucibleMetaStorage(memoryStorage());
   const profile = loadCrucibleMeta();
   if (mutate) mutate(profile);
@@ -101,8 +103,9 @@ function mountDoor(mutate) {
   const events = [];
   const bus = { emit(name) { events.push(name); }, on() {}, off() {}, once() {} };
   try {
-    screen.mount(root, { state: createGameState(4242), bus, registry: { get: () => null } });
-    return { root, screen, restore, events };
+    const ctx = { state: createGameState(4242), bus, registry: { get: () => null } };
+    screen.mount(root, ctx);
+    return { root, screen, ctx, restore, events };
   } catch (err) {
     screen.dispose?.();
     restore();
@@ -185,7 +188,7 @@ test('the live throw card tracks device and button remaps while the pilot keeps 
 
 test('the live difficulty picker moves the selected reward beside Launch and starts that stake once', t => {
   const { root, screen, events, restore } = mountDoor(null);
-  t.after(() => { screen.dispose(); restore(); useCrucibleMetaStorage(null); });
+  t.after(() => { screen.dispose(); clearCrucibleSetup(); restore(); useCrucibleMetaStorage(null); });
   const row = [...root.querySelectorAll('.sf-play-pick')].find(n => n.dataset.pick === 'difficulty');
   const [prev, next] = row.querySelectorAll('.sf-play-pick__step');
   const reward = root.querySelector('.sf-play__reward');
@@ -203,4 +206,39 @@ test('the live difficulty picker moves the selected reward beside Launch and sta
   go.click(); go.click();
   assert.equal(events.filter(e => e === 'game:new').length, 1);
   assert.equal(lastCrucibleSetup().swarmStake, 'exhibition');
+});
+
+test('Again shows the launch terms and routes an expired opening pick to the chooser once', t => {
+  const { root, screen, ctx, events, restore } = mountDoor(null);
+  const results = Object.create(crucibleResultsScreen);
+  t.after(() => {
+    results.dispose();
+    screen.dispose();
+    clearCrucibleSetup();
+    restore();
+    useCrucibleMetaStorage(null);
+  });
+  const setup = swarmPlaySetup({ seed: 1188, stake: 'veteran' });
+  setup.swarmThreats = ['thick_pack'];
+  setup.retryOpeningEquipment.gun.offerId = 'removed-offer';
+  assert.equal(requestCrucibleRun(ctx.bus, setup, 'swarm'), true);
+  events.length = 0;
+  const plate = root.ownerDocument.body.appendChild(root.ownerDocument.createElement('div'));
+  results._mountRunOverReading(plate, ctx);
+  const [again, change] = plate.querySelectorAll('button');
+  assert.equal(change.textContent, 'Change setup');
+  const description = again.getAttribute('aria-description');
+  assert.ok(description.includes(SHIPS.find(s => s.id === setup.hullId).name));
+  assert.ok(description.includes(plate.querySelector('.sf-runover__again-arena').textContent));
+  assert.match(description, /Hard.*Thick Pack/);
+  again.click();
+  assert.equal(events.includes('game:new'), false);
+  assert.ok(events.includes('ui:pushScreen'));
+  screen.onShow();
+  const gun = [...root.querySelectorAll('.sf-play-pick')].find(n => n.dataset.pick === 'gun');
+  assert.equal(root.ownerDocument.activeElement.closest('.sf-play-pick'), gun);
+  root.ownerDocument.activeElement.click();
+  root.querySelector('.sf-play__go').click();
+  assert.equal(events.filter(name => name === 'game:new').length, 1);
+  assert.notEqual(lastCrucibleSetup().retryOpeningEquipment.gun.offerId, 'removed-offer');
 });
