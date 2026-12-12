@@ -530,6 +530,14 @@ export function latestOccupiedSlot(slots) {
   return selectLatestOccupiedSlot(slots);
 }
 
+export function saveHeaderLine(slots, health) {
+  const summary = saveCountLine(slots);
+  if (!health) return summary;
+  const storage = health.persisted ? 'Storage protected' : 'Storage unprotected. Export a backup';
+  const full = health.fraction >= .8 ? ' · ' + Math.min(100, Math.floor(health.fraction * 100)) + '% full' : '';
+  return summary + '\n' + storage + full;
+}
+
 function exportSlotChoice(ctx, slots) {
   const selected = refs && refs.selected;
   if (selected && isOccupied(slots[selected])) return selected;
@@ -1116,6 +1124,7 @@ export const saveLoadScreen = {
     if (!orr) { pin(title, { 'border-bottom': '0' }); heading.classList.add('fh-title'); paintMarking(heading); }
     title.appendChild(heading);
     const sub = el('p', 'k-t-emph k-62', '');
+    sub.style.whiteSpace = 'pre-line';
     title.appendChild(sub);
     rootEl.appendChild(title);
 
@@ -1265,6 +1274,9 @@ export const saveLoadScreen = {
     const unsubSynced = ctx.bus.on('save:store-synced', () => { if (refs) this._render(ctx); });
     const unsubValidated = ctx.bus.on('save:slotsValidated', () => { if (refs) this._render(ctx); });
     const unsubCompleted = ctx.bus.on('save:completed', () => { if (refs) this._render(ctx); });
+    const unsubHealth = ctx.bus.on('storage:health', health => {
+      if (refs) refs.sub.textContent = saveHeaderLine(refs.slots, health);
+    });
     const unsubDeleted = ctx.bus.on('save:deleted', () => { if (refs) this._render(ctx); });
     this._notices = this._notices || {};
     const noteAndRender = (note) => {
@@ -1327,7 +1339,7 @@ export const saveLoadScreen = {
     back.addEventListener('click', () => { cue('confirm'); nav(ctx, 'popScreen'); });
 
     refs = {
-      root: rootEl, title, heading, sub, hang, stage, foot, list: null, orr, factCells: null, arrive: false,
+      root: rootEl, title, heading, sub, hang, stage, foot, bExport, unsubHealth, list: null, orr, factCells: null, arrive: false,
       caption, captionStack, shipName, portrait, scars, repairs, titles, standing, rapSheet, grudge,
       objective, credits, fine, actions, facts, failPlate,
       _loadFailure: null, _failPlateSig: '', _deleteHold: null, _deleteHoldVerb: null,
@@ -1406,7 +1418,7 @@ export const saveLoadScreen = {
     refs.ids = ids;
     refs.slots = slots;
     refs.saveAllowed = saveAllowed;
-    refs.sub.textContent = saveCountLine(slots);
+    refs.sub.textContent = saveHeaderLine(slots, ctx.storageHealth?.status);
 
     const currentSlot = ctx.state.save && ctx.state.save.currentSlot;
     const latestSlot = latestOccupiedSlot(slots);
@@ -2158,7 +2170,12 @@ export const saveLoadScreen = {
     }
     try {
       const selectedRow = refs.list && refs.list.querySelector('.k-row[aria-selected="true"]');
-      (selectedRow || refs.list.querySelector('.k-row')).focus({ preventScroll: true });
+      // Give a nearly full browser a direct route to a backup on entry. A
+      // background estimate never steals focus while someone is choosing a slot.
+      const health = ctx.storageHealth?.status;
+      const urgent = health && !health.persisted && health.fraction >= .8 && exportSlotChoice(ctx, refs.slots);
+      const target = urgent ? refs.bExport : selectedRow || refs.list.querySelector('.k-row');
+      target?.focus({ preventScroll: true });
     } catch (e) {}
   },
   onHide() {
@@ -2197,7 +2214,7 @@ export const saveLoadScreen = {
       try { refs.unsubValidated(); } catch (e) { /* bus already gone */ }
       try { refs.unsubCompleted(); } catch (e) { /* bus already gone */ }
       try { refs.unsubDeleted?.(); } catch (e) { /* bus already gone */ }
-      for (const key of ['unsubRecovered', 'unsubBackup', 'unsubRecoveryFailed', 'unsubProfile', 'unsubSpecPrepared']) {
+      for (const key of ['unsubRecovered', 'unsubBackup', 'unsubRecoveryFailed', 'unsubProfile', 'unsubSpecPrepared', 'unsubHealth']) {
         if (typeof refs[key] === 'function') refs[key]();
       }
       try {

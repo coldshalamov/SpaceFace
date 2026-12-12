@@ -25,6 +25,7 @@ import { createPresentationRuntimeCloser } from './core/presentationRunner.js';
 import { createScreenAwake } from './core/screenAwake.js';
 import { createLeaveGuard } from './core/leaveGuard.js';
 import STORAGE_KEYS from './save/storageKeys.json' with { type: 'json' };
+import { createStorageHealth } from './save/storageHealth.js';
 import { canonicalStringify } from './core/simSnapshot.js';
 import { installLiveClipDirector, uninstallLiveClipDirector } from './ui/clipCaptureRuntime.js';
 
@@ -470,6 +471,7 @@ async function bootBody(handoff = null) {
     // under the lane it must read the transport journal, not the in-process
     // one (which the worker's journal replaces wholesale).
     if (simLaneRuntime) ctx.presentationJournal = simLaneRuntime.journal;
+    ctx.storageHealth = createStorageHealth({ nav: globalThis.navigator, bus, shell: window.spacefaceShell });
     const bootInitMetrics = await registry.initAsync({
       // Each yield costs a rAF+task hop (~a frame); the loading shell owns the picture, so
       // larger slices convert that scheduling overhead back into time-to-title.
@@ -659,6 +661,7 @@ async function bootBody(handoff = null) {
         try { loopController?.stop?.(); } catch (error) { errors.push(error); }
         try { screenAwake.stop(); } catch (error) { errors.push(error); }
         try { leaveGuard.dispose(); } catch (error) { errors.push(error); }
+        try { ctx.storageHealth?.dispose(); } catch (error) { errors.push(error); }
         if (errors.length > 0) {
           throw new AggregateError(errors, 'Presentation listener teardown failed');
         }
