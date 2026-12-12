@@ -10,7 +10,7 @@ import { capitalPlatePull, capitalPlateUnderLine } from '../combat/capitalPlates
 import { hasSwarmIronMawMouth, ironMawRecoveryInstruction, isSwarmIronMawFight, liveSwarmIronMaw, pointSegmentDistanceSquared, readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { spawnSwarmCapitalBallast } from '../missions/capitalBossSpawn.js';
 import { createCapitalBossFight,restoreCapitalBossFight,rebindCapitalBossFight,
-  bindCapitalBossWing,stepCapitalBossFight,validFightId } from '../combat/capitalBossScore.js';
+  bindCapitalBossWing,stepCapitalBossFight,validFightId,jamMawBroadside } from '../combat/capitalBossScore.js';
 import { capitalOrderKey } from '../ai/capitalBossOrders.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isPlayerOwnedActor, readPlayerAssistChain } from '../combat/impulseKernel.js';
@@ -20,6 +20,7 @@ import { swarmGateFor, swarmLevel, SWARM_BREATH_TICKS, SWARM_RULESET } from '../
 import { SWARM_SPAWN_RETRY_TICKS } from './swarmSafety.js';
 import { materializeWaveBatch, SURVIVAL_SPAWN_DISTANCE } from './waveMaterialization.js';
 import { waveOwnerId } from './survivalWave.js';
+import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { foundryCapitalSolidContact } from './foundryGate.js';
 import { KILN_FIGHT_LINES } from '../data/swarmJuice.js';
@@ -471,8 +472,22 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
     }
     return ids;
   };
+  const openingMaw = (r, beatId) => beatId === 'sounding_shot' && r?.wave === 5
+    && ctx.state.run?.arenaId === FOUNDRY_ARENA_ID && isSwarmIronMawFight(r);
   const runCommand=(c,r)=>{
     const store=root();
+    if ((c.type === 'telegraph' || c.type === 'recovery') && openingMaw(r, c.beatId)) {
+      if (c.type === 'telegraph') c.counter = 'Throw scrap across the muzzle to jam one barrel.';
+      else {
+        const boss = ctx.state.entities.get(r.bossId);
+        if (boss?.alive && boss.data) {
+          boss.data.swarmWeakSpotUntil = ctx.state.simTime + c.durationTicks / 60;
+          boss.data.swarmWeakSpotMult = 1.5;
+          c.counter = 'Guns on the hot barrel. Hit it now.';
+          ctx.bus.emit('toast', { text: 'Barrel hot · Fire now for +50% damage', kind: 'good', ttl: c.durationTicks / 60 });
+        }
+      }
+    }
     if (isSwarmIronMawFight(r)
         && (c.type === 'telegraph' || c.type === 'recovery')
         && mawSpec.openingBeats.includes(c.beatId)) {
@@ -533,8 +548,31 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
     name:'capitalBossEncounters',
     scanSwarmMawIntake(dt, trackedSling = null) {
       const { state, helpers } = ctx;
+      if (!(dt > 0)) return null;
       const mouth = readIronMawMouth(state, mawMouth);
-      if (!mouth || !(dt > 0) || typeof helpers.removeEntity !== 'function') return null;
+      if (!mouth) {
+        if (state.run?.wave !== 5 || state.run?.arenaId !== FOUNDRY_ARENA_ID) return null;
+        const r = liveSwarmIronMaw(state);
+        if (!openingMaw(r, r?.cast?.beatId) || r.suspended || r.phase !== 'tell' || r.cast.fired) return null;
+        for (const body of entityIndexLane(state, 'physicsDynamics') ?? state.entities.values()) {
+          if (!body?.alive || !body.prevPos || !body.pos || !(body.radius > 0)
+              || (body.type !== 'asteroid' && body.type !== 'wreck')
+              || (state.player?.tether?.active && state.player.tether.targetId === body.id)) continue;
+          const dx = body.pos.x - body.prevPos.x, dz = body.pos.z - body.prevPos.z;
+          if (dx * dx + dz * dz < (MAW_SOLID_CONTACT_SPEED * dt) ** 2) continue;
+          const chain = readPlayerAssistChain(body, state, { observeOnly: true });
+          if (!chain || chain.rootVerb === 'weapon_hit') continue;
+          const warning = jamMawBroadside(r, body);
+          if (!warning) continue;
+          ctx.bus.emit('capitalBoss:telegraph', { type: 'telegraph', fightId: r.fightId,
+            encounterId: r.encounterId, tick: state.tick, simTime: state.simTime, ...warning,
+            counter: 'One barrel jammed. Clear the live wedge.' });
+          ctx.bus.emit('toast', { text: 'One barrel jammed · Clear the live wedge', kind: 'warn', ttl: 2 });
+          break;
+        }
+        return null;
+      }
+      if (typeof helpers.removeEntity !== 'function') return null;
       const { boss } = mouth;
       const prevBoss = boss.prevPos || boss.pos;
       const prevAngle = boss.prevRot ?? boss.rot ?? 0;

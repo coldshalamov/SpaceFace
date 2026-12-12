@@ -1,7 +1,7 @@
 // LAST_ARGUMENT_INTEGRATION_V1
 
 import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
-import { resolveBossShapes, bodyIntersectsBossShapes } from './capitalBossGeometry.js';
+import { resolveBossShapes, bodyIntersectsBossShapes, sweptCircleIntersectsBossShape } from './capitalBossGeometry.js';
 import { ironKrakenTransitMotion } from './ironKraken.js';
 
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -27,6 +27,23 @@ export function feedRegentNozzle(r, nozzle, jam) {
   c.armed = true;
   if (jam) c.shapes.splice(nozzle, 1);
   const beat = getBeat(requireCapitalBossEncounter(r.encounterId).score, c.beatId);
+  return telegraph(r, c, beat);
+}
+
+// The two barrels cover adjacent halves of a single committed warning. Clip the
+// warning itself so saves, the live battery and its spent shells agree on which half fired.
+export function jamMawBroadside(r, body) {
+  const c = r.cast;
+  if (r.phase !== 'tell' || !c?.locked || c.fired || c.beatId !== 'sounding_shot') return null;
+  const shape = c.shapes[0];
+  const beat = getBeat(requireCapitalBossEncounter(r.encounterId).score, c.beatId);
+  if (shape?.kind !== 'sector' || shape.halfAngle !== beat.shapes[0].halfAngle) return null;
+  const seam = { ...shape, outer: shape.inner + 28 };
+  if (!sweptCircleIntersectsBossShape(body.prevPos, body.pos, body.radius, seam)) return null;
+  const side = (body.prevPos.z - shape.z) * Math.cos(shape.heading)
+    - (body.prevPos.x - shape.x) * Math.sin(shape.heading);
+  shape.halfAngle *= 0.5;
+  shape.heading += side >= 0 ? -shape.halfAngle : shape.halfAngle;
   return telegraph(r, c, beat);
 }
 
