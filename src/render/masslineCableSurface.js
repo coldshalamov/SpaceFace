@@ -69,6 +69,8 @@ export function createMasslineCenterline(capacity = MASSLINE_CABLE_SEGMENT_CAPAC
  */
 export function writeMasslineCenterline(line, frame) {
   if (!line || !frame) return line;
+  line.ay = finite(frame.ay, 0);
+  line.dy = finite(frame.by, 0) - line.ay;
   const segments = clampInt(frame.segments, 1, line.capacity);
   const ax = finite(frame.ax, 0);
   const az = finite(frame.az, 0);
@@ -186,7 +188,8 @@ export function writeMasslineRibbonSurface(surface, line, halfWidth, y) {
     return surface;
   }
   const w = Math.max(0, finite(halfWidth, 0));
-  const height = finite(y, 0);
+  const baseHeight = finite(y, 0) + finite(line.ay, 0);
+  const dy = finite(line.dy, 0);
   const positions = surface.positions;
   const along = surface.along;
   const xs = line.x;
@@ -206,6 +209,7 @@ export function writeMasslineRibbonSurface(surface, line, halfWidth, y) {
     const x = xs[i];
     const z = zs[i];
     const offset = i * 6;
+    const height = baseHeight + line.along[i] * dy;
     positions[offset] = x + nx * w;
     positions[offset + 1] = height;
     positions[offset + 2] = z + nz * w;
@@ -315,7 +319,8 @@ export function writeMasslineCollarSurface(surface, line, profile, y) {
   const crownFraction = clamp01(finite(profile.collarCrownFraction, 0.5));
   const crownHalfWidth = Math.max(0, finite(profile.collarCrownHalfWidth, 0));
   const lipHalfWidth = Math.max(0, finite(profile.collarLipHalfWidth, 0));
-  const height = finite(y, 0);
+  const baseHeight = finite(y, 0) + finite(line.ay, 0);
+  const dy = finite(line.dy, 0);
   const positions = surface.positions;
   const along = surface.along;
   const xs = line.x;
@@ -337,6 +342,7 @@ export function writeMasslineCollarSurface(surface, line, profile, y) {
     const x = xs[station] + (xs[station + 1] - xs[station]) * blend;
     const z = zs[station] + (zs[station + 1] - zs[station]) * blend;
     const t = lineAlong[station] + (lineAlong[station + 1] - lineAlong[station]) * blend;
+    const height = baseHeight + t * dy;
     let tx = xs[station + 1] - xs[station];
     let tz = zs[station + 1] - zs[station];
     const tangent = Math.hypot(tx, tz);

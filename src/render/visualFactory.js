@@ -113,6 +113,7 @@ import { loadAuthoredPart } from './assetLoader.js';
 import { attachAuthoredMotionDriver, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
 import { createReadyPackagedBodyCache, readyBodyMaterialSource } from './readyPackagedBodies.js';
 import { WRECK_FRAGMENT_FILES } from './bodyAdmissionFamilies.js';
+import { applyFractureStripe } from './illustratedLivery.js';
 export { fractureFragmentFilesForDef } from './bodyAdmissionFamilies.js';
 import { getAssetResidency } from './residencyManager.js';
 import { primeDrawnCullStamps } from './visualCullRadius.js';
@@ -5303,6 +5304,11 @@ export function settleColdHulk(root) {
   if (!ember || !Array.isArray(ember.mats)) return 0;
   const swap = new Map();
   for (const material of ember.mats) {
+    // The cut rim is the one private surface after the other plates cool.
+    if (material?.userData?.fractureStripe) {
+      material.emissiveIntensity = 0;
+      continue;
+    }
     const source = coldHulkSourceOf(material);
     if (!source) continue;
     let cold = COLD_HULK_MATERIAL.get(source);
@@ -5540,6 +5546,7 @@ function readyPackagedWreck(cache, relativeFile, entity) {
     },
   });
   if (!ready) return null;
+  applyFractureStripe(ready.materials, entity);
   const { wrapper: root, controller, lights } = ready.prepared;
   const packaged = ready.root;
   const identity = interactionProfileForEntity(entity);
@@ -5961,6 +5968,26 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
       // The roster's normal admission paid every geometry/program/motion preparation cost.
       // Future wrecks can draw that complete identity immediately rather than substitute rubble.
       captureReadyWreck(readyBodies, relativeFile, entity, packaged, record, readyGeneration);
+      // Capture the neutral template before touching a single ship's paint.
+      if (entity?.data?.fracturePiece === 'remainder' && entity.data.fractureVisual?.sourceId != null) {
+        if (root.userData.hulkEmber) {
+          applyFractureStripe(root.userData.hulkEmber.mats, entity);
+        } else {
+          // Generic chunks use shared primitives on a cold load. Isolate the
+          // one plate only. The usual ready-body route owns private copies.
+          const holders = new Map();
+          packaged.traverse(node => {
+            if (Array.isArray(node.material)) for (const mat of node.material) holders.set(mat, node);
+            else if (node.material) holders.set(node.material, node);
+          });
+          applyFractureStripe(holders.keys(), entity, mat => {
+            const node = holders.get(mat), copy = cloneMaterialPreservingShaderHooks(mat);
+            copy.userData.spacefaceSharedAsset = false;
+            node.material = Array.isArray(node.material) ? node.material.map(m => m === mat ? copy : m) : copy;
+            return copy;
+          });
+        }
+      }
       notePacedFrameSpend(legNow() - legStarted);
       return true;
     }).catch((error) => {

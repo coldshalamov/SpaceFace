@@ -647,6 +647,9 @@ export function createInfrastructureMotionTracker() {
 
   function updateWreckMotion(entity, mesh, simTime, frameDt, options = {}) {
     if (!entity || !mesh) return;
+    // Fractures already inherit the actual parent's pose. The generic
+    // drifting hulk and electrical jolt would put the cut edge off its rope.
+    if (entity.data?.fracturePiece && entity.data.fractureVisual?.sourceId != null) return;
     const dt = Math.min(0.05, Math.max(0.001, frameDt));
     const animDt = Math.max(0, frameDt); // the WorldFrame dt: 0 while the world is held
     const rec = getState(entity.id);

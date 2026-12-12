@@ -1,10 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+test('the player wake follows solved displacement, ignoring a stale throttle and sector jumps', () => {
+  const pilot = makeHull(1, 0, 0);
+  pilot.vel.x = 140;
+  const { state, system } = makeHarness({ hulls: [pilot] });
+  state.render.sectorPalette = { dust: 0x997744 };
+  const grains = [];
+  system._spawnParticle = (...args) => grains.push(args);
+  assert.equal(system._updateHullDustWake(), false);
+  state.simTime += 0.1;
+  assert.equal(system._updateHullDustWake(), false);
+  state.simTime += 0.1;
+  pilot.pos.z += 14;
+  assert.equal(system._updateHullDustWake(), true);
+  assert.ok(grains.length && grains.every(g => g[1] < pilot.pos.z));
+  state.simTime += 0.1;
+  pilot.pos.x += 500;
+  assert.equal(system._updateHullDustWake(), false);
+});
+
 import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
-import { vfx } from '../src/render/vfx.js';
+import { resolveTumbleBodyLanguage } from '../src/render/masslinePresentation.js';
+import { createMasslineCenterline, createMasslineRibbonSurface, writeMasslineCenterline, writeMasslineRibbonSurface } from '../src/render/masslineCableSurface.js';
+import { vfx, writeTetherVisualEndpoints } from '../src/render/vfx.js';
 import { emitTumbleTrail, tumblePlumeStutterOn } from '../src/render/vfx/shipManeuverVfx.js';
 
 const SPR_FLASH = 0;
@@ -84,25 +105,24 @@ function spySpawns(system) {
   return seen;
 }
 
-test('tumbling hull sheds a puff every ~40 ms and a spark every ~90 ms through the live loop', () => {
+test('a solved cartwheel vents once, throws hot filings after half a turn and stays quiet on pause', () => {
   const hull = makeHull(2, 0, 0);
-  const { system } = makeHarness({ hulls: [hull] });
+  const { system, state } = makeHarness({ hulls: [hull] });
   const seen = spySpawns(system);
-
-  const dt = 1 / 60;
-  const frames = 60;
-  for (let i = 0; i < frames; i++) system._updateTumbleBodyLanguageVfx(dt);
-
-  // ~1.0 s window: 25 puffs (40 ms) and 11 sparks (90 ms), within one cadence step.
-  assert.ok(seen.puffs.length >= 24 && seen.puffs.length <= 26,
-    `smoke puff cadence should be ~25/s, got ${seen.puffs.length}`);
-  assert.ok(seen.sparks.length >= 10 && seen.sparks.length <= 12,
-    `spark cadence should be ~11/s, got ${seen.sparks.length}`);
-  for (const puff of seen.puffs) {
-    assert.equal(puff.life, 0.6, 'trail puffs live 0.6 s');
-    assert.ok(Math.abs(puff.x - hull.pos.x) < 1e-9 && Math.abs(puff.z - hull.pos.z) < 1e-9,
-      'trail emits from the hull centre, not a faked offset');
+  for (let i = 0; i <= 61; i++) {
+    state.simTime += 1 / 60;
+    hull.pos.x += 0.5;
+    hull.presentation.tumble = resolveTumbleBodyLanguage({
+      mode: 'tumbling', simTime: state.simTime, pitchAngle: i * Math.PI / 30, rollAngle: 0,
+      pitchVel: 2 * Math.PI, rollVel: 0, hitSide: -1, elapsedS: i / 60, remainS: 2,
+    });
+    system._updateTumbleBodyLanguageVfx(1 / 60);
   }
+  for (let i = 0; i < 12; i++) system._updateTumbleBodyLanguageVfx(1 / 60);
+  assert.equal(seen.puffs.length, 2);
+  assert.equal(seen.sparks.length, 3);
+  assert.ok(seen.puffs.every(p => p.z < -4) && seen.sparks.every(p => p.z < -4));
+  assert.ok(seen.puffs[1].x - seen.puffs[0].x > 28);
 });
 
 test('trail emitters are capped at the 12 tumbling hulls nearest the camera', () => {
@@ -114,13 +134,13 @@ test('trail emitters are capped at the 12 tumbling hulls nearest the camera', ()
 
   for (let i = 0; i < 6; i++) system._updateTumbleBodyLanguageVfx(1 / 60);
 
-  const emitted = new Set(seen.puffs.map((p) => `${p.x},${p.z}`));
+  const emitted = new Set(seen.puffs.map(p => Math.round(p.x / 100)));
   assert.equal(emitted.size, 12, `nearest-camera cap should emit on exactly 12 hulls, got ${emitted.size}`);
   for (let i = 0; i < 12; i++) {
-    assert.ok(emitted.has(`${i * 100},0`), `nearest hull ${i} must emit`);
+    assert.ok(emitted.has(i), `nearest hull ${i} must emit`);
   }
   for (let i = 12; i < 20; i++) {
-    assert.equal(emitted.has(`${i * 100},0`), false, `far hull ${i} must be culled from the trail`);
+    assert.equal(emitted.has(i), false, `far hull ${i} must be culled from the trail`);
   }
 });
 
@@ -138,17 +158,25 @@ test('no trail, spark, or burst is emitted when a hull is not tumbling or recove
   assert.equal(seen.flashes.length, 0, 'no recovery burst without a tumble');
 });
 
-test('recovery burst fires exactly once on the recovering edge, through the live loop', () => {
-  const recovering = makeTumble({ mode: 'recovering', recovering: true, visualSpinRate: 0.2 });
-  const hull = makeHull(2, 0, 0, recovering);
-  const { system } = makeHarness({ hulls: [hull] });
+test('the first correction fires a single opposed pair from posed body sockets, disabled drives stay dark', () => {
+  const recovering = makeTumble({ mode: 'recovering', recovering: true, rollVel: -2, flipAxis: 'roll' });
+  const live = makeHull(2, 0, 0, recovering);
+  const disabled = makeHull(3, 90, 0, recovering);
+  const { state, system } = makeHarness({ hulls: [live, disabled] });
+  state.combat.entities[3] = { capabilities: { drive: false } };
+  const requests = [];
+  system._bodyQuery = { socketsOf(id, role) {
+    requests.push([id, role]);
+    const end = role.includes('bow') ? 1 : -1;
+    return [{ x: end * 7, y: 1 + end, z: -end * 4, forward: [0, 0, -end] }];
+  } };
   const seen = spySpawns(system);
-
   for (let i = 0; i < 12; i++) system._updateTumbleBodyLanguageVfx(1 / 60);
-
-  // rcsThrash is 0 so no sustained recovering jets run; every flash here is the one-shot burst.
-  assert.equal(seen.flashes.length, 4, `recovery edge emits one 4-corner burst, got ${seen.flashes.length}`);
-  for (const flash of seen.flashes) assert.equal(flash.life, 0.15, 'recovery burst lives 150 ms');
+  assert.deepEqual(requests, [[2, 'rcs-bow-port'], [2, 'rcs-stern-starboard']]);
+  assert.deepEqual(seen.flashes.map(p => [p.x, p.y, p.z]), [[7, 2, -4], [-7, 0, 4]]);
+  state.combat.entities[3].capabilities.drive = true;
+  system._updateTumbleBodyLanguageVfx(1 / 60);
+  assert.deepEqual(requests.slice(2), [[3, 'rcs-bow-port'], [3, 'rcs-stern-starboard']]);
 });
 
 test('recovery burst helper does not re-fire for an already-recovering hull', () => {
@@ -163,30 +191,56 @@ test('recovery burst helper does not re-fire for an already-recovering hull', ()
   };
 
   assert.equal(emitTumbleTrail(system, hull, 1 / 60, helpers), true);
-  assert.equal(seen.flashes.length, 4, 'first recovering frame bursts');
+  assert.equal(seen.flashes.length, 2, 'first recovering frame bursts');
   assert.equal(emitTumbleTrail(system, hull, 1 / 60, helpers), true);
-  assert.equal(seen.flashes.length, 4, 'second recovering frame does not burst again');
+  assert.equal(seen.flashes.length, 2, 'second recovering frame does not burst again');
 });
 
-test('high-spin fast tumbling hull sheds only the new centre trail (no centrifugal/corkscrew doubling)', () => {
-  // A typical knocked hull: spin > 0.75 and speed > 14, so every legacy spin effect would fire.
-  const hull = makeHull(2, 0, 0, makeTumble({ visualSpinRate: 2.0, spin: 2.0 }));
-  hull.vel = { x: 40, z: 0 };
-  const { system } = makeHarness({ hulls: [hull] });
+test('an origin jump, death and id reuse do not replay a missed turn', () => {
+  const hull = makeHull(3, 0, 0);
+  const { state, system, bus } = makeHarness({ hulls: [hull] });
   const seen = spySpawns(system);
+  const tick = () => { state.simTime += 1 / 60; system._updateTumbleBodyLanguageVfx(1 / 60); };
+  tick();
+  hull.pos.x += 900;
+  hull.presentation.tumble.flipAngle += Math.PI;
+  tick();
+  assert.equal(seen.sparks.length, 0);
+  hull.alive = false;
+  // Reuse before the next displayed frame, with no intervening idle draw.
+  bus.emit('entity:removed', { id: hull.id });
+  hull.alive = true;
+  hull.occupantGeneration = 8;
+  hull.presentation.tumble.flipAngle = 0;
+  tick();
+  assert.equal(seen.puffs.length, 2);
+  assert.equal(seen.sparks.length, 0);
+});
 
-  for (let i = 0; i < 60; i++) system._updateTumbleBodyLanguageVfx(1 / 60);
-
-  // New trail only: ~11 sparks/s (90 ms). With legacy centrifugal sparks (2 per 12 Hz angular
-  // tick = ~24/s) plus the corkscrew wisp (~12/s) the count would be ~47/s.
-  assert.ok(seen.sparks.length >= 9 && seen.sparks.length <= 13,
-    `high-spin hull should emit only the new ~11/s spark cadence, got ${seen.sparks.length} (doubling means legacy effects leaked)`);
-  // The new trail spark fires from the hull centre. Legacy centrifugal sparks (r*0.62 edge) and the
-  // corkscrew wisp (perpendicular offset) would land off-centre, so this proves both were suppressed.
-  for (const spark of seen.sparks) {
-    assert.ok(Math.abs(spark.x - hull.pos.x) < 1e-9 && Math.abs(spark.z - hull.pos.z) < 1e-9,
-      `spark at ${spark.x},${spark.z} is off-centre: a legacy spin effect leaked through the dedupe`);
-  }
+test('a cable follows the actual hull socket through half a turn without moving the physics centre', () => {
+  const source = makeHull(1, 0, 0), target = makeHull(2, 70, 0);
+  const { state } = makeHarness({ hulls: [source, target] });
+  state.player.tether = { active: true, targetId: target.id, attachmentId: 'a' };
+  state.combat.attachments = { byId: { a: { state: 'active', ownerId: source.id, targetId: target.id,
+    sourceAnchorLocal: { x: 6, z: 0 }, targetAnchorLocal: { x: -7, z: 2 } } } };
+  const endpoints = {};
+  const pitch = t => {
+    target.presentation.tumble = resolveTumbleBodyLanguage({ mode: 'tumbling', pitchAngle: t, rollAngle: 0, pitchVel: 5 });
+    assert.ok(writeTetherVisualEndpoints(source, target, false, endpoints, 1, state));
+  };
+  pitch(0);
+  assert.equal(endpoints.bx, 63);
+  pitch(Math.PI / 2);
+  assert.ok(Math.abs(endpoints.bx - 70) < 1e-6 && Math.abs(endpoints.by + 7) < 1e-6);
+  const line = createMasslineCenterline();
+  writeMasslineCenterline(line, { ...endpoints, segments: 4, dx: endpoints.bx - endpoints.ax, dz: endpoints.bz - endpoints.az });
+  const surface = createMasslineRibbonSurface();
+  writeMasslineRibbonSurface(surface, line, 0.5, 1.5);
+  assert.equal(surface.positions[4 * 6 + 1], -5.5);
+  surface.geometry.dispose();
+  pitch(Math.PI);
+  assert.equal(endpoints.bx, 77);
+  assert.deepEqual(target.pos, { x: 70, z: 0 });
 });
 
 test('thrown hull under tumble keeps zero helper puffs/sparks (thrown streak stays clean)', () => {

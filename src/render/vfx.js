@@ -347,7 +347,6 @@ import {
   resolveMasslineWhipGlow,
   resolveTetherCableView,
   tetherEndpointIsStale,
-  resolveTumbleContinuousVfxPlan,
 } from './masslinePresentation.js';
 import {
   MASSLINE_CABLE_COLLAR_COUNT,
@@ -359,7 +358,7 @@ import {
   writeMasslineCollarSurface,
   writeMasslineRibbonSurface,
 } from './masslineCableSurface.js';
-import { INACTIVE_TUMBLE_VFX_PLAN, tumbleVfxLooksActive } from './inactiveVfxPlan.js';
+import { tumbleVfxLooksActive } from './inactiveVfxPlan.js';
 import {
   createMasslineReleaseArcPlan,
   resolveMasslineReleaseArcPlan,
@@ -452,7 +451,7 @@ import {
   STORM_STATIC_REDUCED_CADENCE_HZ,
 } from './hazardStormRead.js';
 import { resolveStormDepartureBeat } from './stormDepartureRead.js';
-import { resolveHullDustWakePlan } from './hullDustWake.js';
+import { resolveHullDustWakePlan, sampleHullDisplacement } from './hullDustWake.js';
 import {
   gateEmergenceArm,
   gateEmergenceTickPlan,
@@ -517,13 +516,14 @@ import { CauseMarkLayer } from './vfx/causeMarks.js';
 import { StationNightLightLayer } from './vfx/stationNightLights.js';
 import { collectHullWounds, resolveWoundBeat, resolveWoundMetalHeat, woundWorldPoint } from './vfx/woundSmoke.js';
 import { WOUND_METAL_HEAT_S } from './vfx/woundSmoke.js';
-import { DAMAGE_EMIT_CAP, bodyDamageTier, tierEmitRates, seed01, seedSigned, reflectAxis, corkscrewOffset, BODY_TIER_SPARKS, BODY_TIER_FIRE } from './vfx/bodyHitRead.js';
+import { DAMAGE_EMIT_CAP, bodyDamageTier, tierEmitRates, seed01, seedSigned, reflectAxis, BODY_TIER_SPARKS, BODY_TIER_FIRE } from './vfx/bodyHitRead.js';
 import { bindHullRupture, hullHitFlashBook, HULL_COOLING_S, noteRankUpFlash } from './hullHitFlash.js';
 const _bodyReflectOut = { x: 0, z: 0 };
 import { resolveLineShieldSustain, shieldBiteDir } from './vfx/lineShieldBite.js';
 import { BeaconLampLayer } from './beaconLampLife.js';
 import {
   emitTumbleTrail,
+  recoveryDriveOnline,
   presentShipBoost,
   presentShipDash,
   presentShipRcsPulse,
@@ -553,7 +553,8 @@ import {
   duplicateBombDropsFlash,
   causeSilhouetteSegments,
 } from './vfx/effectsCause.js';
-import { godRankShipParams } from './shipMicroMotion.js';
+import { godRankShipParams, globalShipMicroMotion } from './shipMicroMotion.js';
+import { projectHullSocket } from './instanceLayer/poseOffsets.js';
 import { isSwarmRankCardId, swarmRankTotal } from '../data/swarmRanks.js';
 import { resolveAdditionalActionVfxReceipt } from './vfx/actionEventRecipes.js';
 import { spawnCausalStructuralBurst } from './combat/causalStructuralBurst.js';
@@ -2732,6 +2733,7 @@ export const vfx = {
       if (id == null) return;
       const evMap = this.state && this.state.render && this.state.render.tumbleEvents;
       if (evMap) evMap.delete(id);
+      this._tumbleTrailCd?.delete(id);
       const cd = this._tumbleVfxCd;
       if (!cd) return;
       cd.delete(id);
@@ -9301,10 +9303,11 @@ export const vfx = {
     const player = (this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId));
     if (!player || player.alive === false || !player.pos || !player.vel) return false;
     if (player.flags && player.flags.docked) return false;
-    const vx = Number.isFinite(player.vel.x) ? player.vel.x : 0;
-    const vz = Number.isFinite(player.vel.z) ? player.vel.z : 0;
+    const simTime = worldNowFor(state);
+    const sample = this._hullDustSample ||= {};
+    if (!sampleHullDisplacement(sample, player, player.pos, simTime)) return false;
+    const { vx, vz } = sample;
     if (vx === 0 && vz === 0) return false;
-    const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     const accessibility = resolveVfxAccessibilityProfile(state && state.settings);
     const reduced = accessibility.id.includes('motion');
     const plan = resolveHullDustWakePlan({
@@ -9628,8 +9631,8 @@ export const vfx = {
     // The cable chord remains slightly inset for a firm latch, while the attachment markers sit
     // just outside the target surface. This bounded offset clears coplanar skin without pulling
     // the markers through unrelated foreground geometry.
-    const mxG = anchorEnt.pos.x - endpoints.dirX * (tr + TETHER_MARKER_SURFACE_EPS);
-    const mzG = anchorEnt.pos.z - endpoints.dirZ * (tr + TETHER_MARKER_SURFACE_EPS);
+    const mxG = endpoints.socket ? bxG : anchorEnt.pos.x - endpoints.dirX * (tr + TETHER_MARKER_SURFACE_EPS);
+    const mzG = endpoints.socket ? bzG : anchorEnt.pos.z - endpoints.dirZ * (tr + TETHER_MARKER_SURFACE_EPS);
     let dx = bxG - axG; let dz = bzG - azG;
     const chord = endpoints.chord;
     const aLocal = this._toLocalXZ(axG, azG, this._spawnLocalXZ);
@@ -9864,6 +9867,7 @@ export const vfx = {
 
     const curve = cable.curveFrame;
     curve.ax = ax; curve.az = az;
+    curve.ay = endpoints.ay; curve.by = endpoints.by;
     curve.dx = dx; curve.dz = dz;
     curve.px = px; curve.pz = pz;
     curve.segments = profile.segments;
@@ -9892,7 +9896,7 @@ export const vfx = {
     // marker now — no ring, so no lasso read (owner direction 2026-09-17).
     const hitchBreath = 1 + l * 0.16
       + Math.sin(motionTime * (6 + l * 9)) * (0.03 + s * 0.09) * masslineA11y.motionAmplitudeScale;
-    cable.anchorCore.position.set(mx, 1.64, mz);
+    cable.anchorCore.position.set(mx, 1.64 + endpoints.by, mz);
     // The hitch core is the white-hot point of contact — it stays near-white so the line reads as
     // biting into the hull, the same core/halo split the rope itself uses.
     cable.anchorCore.scale.setScalar(Math.max(1.4, anchorScale * (0.44 + l * 0.16)) * hitchBreath);
@@ -11283,7 +11287,7 @@ export const vfx = {
     if (evMap) evMap.delete(p.victimId);
     if (!this._scene || !this.state || p.victimId === this.state.playerId) return;
     const poseEnt = drawnBody(this.state, p.victimId, _settleDrawnBody);
-    if (!poseEnt || !poseEnt.alive || !poseEnt.pos) return;
+    if (!poseEnt?.pos || !recoveryDriveOnline(this.state, poseEnt)) return;
     // Clear settle confirmation beat: brief stern drive relight + twin cold-gas trim vents so
     // the player reads the exact moment a tumbled ship locks back onto its helm.
     const pos = poseEnt.pos;
@@ -15133,11 +15137,18 @@ export const vfx = {
     }
   },
 
-  /**
-   * Continuous tumble / drift body-language VFX. Reads presentation intent written by
-   * updateShipPitchPresentation; never writes sim. Cadence-gated thrash puffs, spin ribbons, and
-   * a separate actual-velocity thrown-body streak.
-   */
+  _writeRecoverySocket(e, role, out) {
+    const socket = thrusterSocketFor(this, e, role);
+    const origin = this._rcsOrigins?.[0], axis = this._rcsAxes?.[0];
+    if (!socket || !this._writeRcsSocketPose(socket, origin, axis, socketViewFor(socket, e))) return false;
+    out.x = origin[0]; out.y = origin[1]; out.z = origin[2];
+    if (this._frameMembrane) this._frameMembrane.toGlobal(out, out);
+    out.dx = axis[0]; out.dz = axis[2];
+    return true;
+  },
+
+  // Phase crossings own tumble and recovery. A thrown body keeps its
+  // velocity streak, with no second source of thrash on top.
   _updateTumbleBodyLanguageVfx(dt) {
     if (!this._scene || !this.state || this.state.mode !== 'flight') {
       this._tumbleBodyQuietEmpty = false;
@@ -15156,7 +15167,7 @@ export const vfx = {
       && this._tumbleVfxCd.size === 0) {
       return;
     }
-    const reduced = this._isReduced();
+    const now = worldNowFor(this.state);
     const list = shipPitchCandidates(this.state);
     const cd = this._tumbleVfxCd;
     const frameDt = Math.max(0, dt || 0);
@@ -15174,7 +15185,7 @@ export const vfx = {
         if (!cand || !cand.alive || !cand.pos || (cand.flags && cand.flags.docked)) continue;
         if (cand.id === this.state.playerId) continue;
         const ct = cand.presentation && cand.presentation.tumble;
-        if (!ct || ct.mode !== 'tumbling') continue;
+        if (!ct || (!ct.recovering && ct.mode !== 'tumbling') || cand.presentation.thrownTrail?.active) continue;
         const dx = hasCam ? cand.pos.x - camPos.x : 0;
         const dz = hasCam ? cand.pos.z - camPos.z : 0;
         const d = dx * dx + dz * dz;
@@ -15222,299 +15233,43 @@ export const vfx = {
         this._tumbleTrailCd?.delete(e.id);
         continue;
       }
-      const plan = resolveTumbleContinuousVfxPlan(tumble || INACTIVE_TUMBLE_VFX_PLAN);
-      const thrownActive = !!(thrownTrail && thrownTrail.active);
-      const recovering = !!(tumble && tumble.recovering);
-      // Smoke/spark trail + one-shot recovery burst. Tumbling hulls are capped to the nearest 12;
-      // the recovery edge fires on every recovering hull. Single emitter, no sim write. The
-      // tumbling trail is skipped while the thrown-body streak owns the hull, exactly like every
-      // legacy spin effect below; the recovery burst path is unchanged.
-      let trailActive = false;
-      if (tumble && ((tumble.mode === 'tumbling' && !thrownActive && trailNearSet.has(e))
-        || tumble.recovering === true)) {
-        trailActive = emitTumbleTrail(this, e, frameDt, SHIP_MANEUVER_VFX_HELPERS);
-      }
-      const angularActive = !!(plan.active
-        && (plan.spawnThrash || plan.spawnMotionTrail || plan.tumblePhase === 'in'
-          || plan.tumblePhase === 'over' || recovering));
-      if (!angularActive && !thrownActive) {
-        cd.delete(e.id);
+      const thrownActive = thrownTrail?.active === true;
+      anyActive = true;
+      if (!thrownActive) {
         cd.delete(e);
+        if (trailNearSet.has(e)) {
+          const body = drawnBody(this.state, e.id, _trailDrawnBody) || e;
+          const rec = globalShipMicroMotion.peekRecord(e.id);
+          const local = rec && rec.generation === e.occupantGeneration ? rec.localPose : null;
+          emitTumbleTrail(this, e, frameDt, SHIP_MANEUVER_VFX_HELPERS, body, local, now);
+        } else this._tumbleTrailCd?.delete(e.id);
         continue;
       }
-      anyActive = true;
-      const thrash = plan.thrash;
-      let emitAngular = false;
-      let angularAge = 0;
-      let angularPeriod = 0;
-      if (angularActive) {
-        const cadenceHz = recovering && plan.spawnThrash
-          ? Math.max(9, plan.thrashCadenceHz || 14)
-          : (plan.spawnMotionTrail ? 12 : 9);
-        angularPeriod = 1 / cadenceHz;
-        angularAge = (cd.get(e.id) || 0) + frameDt;
-        if (angularAge >= angularPeriod) {
-          emitAngular = true;
-          angularAge %= angularPeriod;
-        }
-        cd.set(e.id, angularAge);
-      } else {
-        cd.delete(e.id);
+      this._tumbleTrailCd?.delete(e.id);
+      const period = 1 / Math.max(4, thrownTrail.cadenceHz || 0);
+      const age = (cd.get(e) || 0) + frameDt;
+      if (cd.has(e) && age < period) {
+        cd.set(e, age);
+        continue;
       }
-
-      let emitThrown = false;
-      if (thrownActive) {
-        const thrownPeriod = 1 / Math.max(4, thrownTrail.cadenceHz || 0);
-        if (!cd.has(e)) {
-          emitThrown = true;
-          cd.set(e, 0);
-        } else {
-          let thrownAge = (cd.get(e) || 0) + frameDt;
-          if (thrownAge >= thrownPeriod) {
-            emitThrown = true;
-            thrownAge %= thrownPeriod;
-          }
-          cd.set(e, thrownAge);
-        }
-      } else {
-        cd.delete(e);
-      }
-
-      if (!emitAngular && !emitThrown) continue;
+      cd.set(e, cd.has(e) ? age % period : 0);
       const poseEnt = drawnBody(this.state, e.id, _trailDrawnBody) || e;
       const pos = poseEnt.pos || e.pos;
-      const vel = poseEnt.vel || e.vel;
-      const r = Math.max(3, poseEnt.radius || e.radius || 6);
-      if (emitThrown) {
-        const centerX = pos.x - thrownTrail.axisX * thrownTrail.centerOffset;
-        const centerZ = pos.z - thrownTrail.axisZ * thrownTrail.centerOffset;
-        this._spawnProjectileTrailStreak(
-          centerX, 0.16, centerZ,
-          thrownTrail.life,
-          thrownTrail.width,
-          thrownTrail.length,
-          thrownTrail.opacity,
-          thrownTrail.color || '#d8fbff',
-          thrownTrail.residentVelocityX,
-          thrownTrail.residentVelocityZ,
-          thrownTrail.axisX,
-          thrownTrail.axisZ,
-          thrownTrail.admissionPriority,
-        );
-      }
-      if (!emitAngular) continue;
-      const visualSpin = Number.isFinite(tumble && tumble.visualSpinRate)
-        ? tumble.visualSpinRate
-        : Math.abs((tumble && tumble.spin) || poseEnt.angVel || e.angVel || 0);
-      // TUMBLE-ANIM-1 phase 3 ("out"): visible cold-gas RCS thruster bursts opposing the
-      // actual spin in 2-3 distinct pulses (quiet during coast gaps, zero cartoon spin lines).
-      if (recovering && plan.spawnThrash) {
-        const rot = Number(poseEnt.rot) || 0;
-        const cf = Math.cos(rot);
-        const sf = Math.sin(rot);
-        const rx = -sf;
-        const rz = cf;
-        const yawSign = (tumble && tumble.yawSign < 0) ? -1 : 1;
-        const flipSign = (tumble && tumble.flipSign < 0) ? -1 : 1;
-        const intensity = Math.max(0.32, Math.min(1, thrash));
-        const hullScale = Math.max(0.85, Math.min(2.8, r / 11));
-        const rcsOut = this._tumbleRcsScratch || (this._tumbleRcsScratch = {
-          x: 0, z: 0, dirX: 1, dirZ: 0, intensity: 0, radius: 6, shipId: 0, runaway: false,
-        });
-        const emitOpposingJet = (px, pz, jx, jz, power) => {
-          const jlen = Math.hypot(jx, jz) || 1;
-          const ux = jx / jlen;
-          const uz = jz / jlen;
-          rcsOut.x = px;
-          rcsOut.z = pz;
-          rcsOut.dirX = ux;
-          rcsOut.dirZ = uz;
-          rcsOut.intensity = power;
-          rcsOut.radius = r;
-          rcsOut.shipId = e.id != null ? e.id : 0;
-          presentShipRcsPulse(this, rcsOut, SHIP_MANEUVER_VFX_HELPERS);
-          // Hull-scaled crisp cold-gas exhaust cone so heavy cruisers (Bruiser/Atlas) read
-          // clearly from the 60-deg top-down camera during each opposing recovery pulse.
-          const jetLen = (reduced ? 4.8 : 6.8 + power * 9.5) * hullScale;
-          const jetW = (reduced ? 0.34 : 0.48 + power * 0.42) * hullScale;
-          const jetSpeed = (28 + power * 36) * (0.8 + hullScale * 0.25);
-          this._spawnProjectileTrailStreak(
-            px + ux * (jetLen * 0.38), 0.34, pz + uz * (jetLen * 0.38),
-            0.13 + power * 0.08,
-            jetW, jetLen,
-            reduced ? 0.56 : 0.94,
-            '#eef9ff',
-            ux * jetSpeed, uz * jetSpeed,
-            ux, uz, 0.85,
-          );
-          const roll = Math.atan2(uz, ux);
-          this._spawnSprite(
-            SPR_FLASH, px + ux * r * 0.14, 0.52, pz + uz * r * 0.14,
-            0.11 + power * 0.07,
-            (1.35 + power * 1.1) * hullScale, (2.8 + power * 2.4) * hullScale,
-            reduced ? 0.50 : 0.92, 0, '#dff4ff',
-            ux * 16 * hullScale, uz * 16 * hullScale, 3.0, roll,
-          );
-        };
-        // Pair 1: bow-corner opposing cold-gas jet.
-        emitOpposingJet(
-          pos.x + cf * r * 0.68 + rx * yawSign * r * 0.36,
-          pos.z + sf * r * 0.68 + rz * yawSign * r * 0.36,
-          rx * yawSign * 0.90 + cf * flipSign * 0.42,
-          rz * yawSign * 0.90 + sf * flipSign * 0.42,
-          intensity,
-        );
-        // Pair 2: opposing stern-corner counter-couple jet to arrest the rotation.
-        emitOpposingJet(
-          pos.x - cf * r * 0.68 - rx * yawSign * r * 0.36,
-          pos.z - sf * r * 0.68 - rz * yawSign * r * 0.36,
-          -rx * yawSign * 0.90 - cf * flipSign * 0.42,
-          -rz * yawSign * 0.90 - sf * flipSign * 0.42,
-          intensity * 0.92,
-        );
-      }
-      // Translational bowling-ball motion wake while tumbling (readable at the 60-deg camera).
-      const tvx = vel ? (vel.x || 0) : 0;
-      const tvz = vel ? (vel.z || 0) : 0;
-      const tsp = Math.hypot(tvx, tvz);
-      const hullScale = Math.max(0.95, Math.min(2.3, r / 10));
-      const simT = Number(this.state && worldNowFor(this.state)) || 0;
-      const spinNorm = Math.min(1, Math.max(0, visualSpin / 4.5));
-      if (!recovering && !thrownActive && plan.spawnMotionTrail && tsp > 14) {
-        const ax = tvx / tsp;
-        const az = tvz / tsp;
-        const trailStr = plan.motionTrail;
-        const len = ((reduced ? 9 : 13) + trailStr * (reduced ? 10 : 22)) * hullScale;
-        const width = ((reduced ? 0.34 : 0.48) + trailStr * 0.42) * hullScale;
-        const opacity = reduced ? (0.18 + trailStr * 0.14) : (0.36 + trailStr * 0.28);
-        const cx = pos.x - ax * (r * 0.78 + len * 0.45);
-        const cz = pos.z - az * (r * 0.78 + len * 0.45);
-        this._spawnProjectileTrailStreak(
-          cx, 0.28, cz,
-          0.18 + trailStr * 0.10,
-          width, len, opacity,
-          '#d8eeff',
-          tvx * 0.28, tvz * 0.28,
-          ax, az, 0.68,
-        );
-      }
-      // Short tangential spin smear off the flipping nose/tail extremity + centrifugal sparks
-      // so end-over-end rotation reads immediately across consecutive gameplay frames. Suppressed
-      // while the new smoke/spark trail is active: one trail per capped hull, no double emission.
-      if (!recovering && !thrownActive && !trailActive && visualSpin > 0.75) {
-        const rot = Number(poseEnt.rot) || 0;
-        const cf = Math.cos(rot);
-        const sf = Math.sin(rot);
-        const pitchNow = Number.isFinite(poseEnt.pitch)
-          ? poseEnt.pitch
-          : (tumble && Number.isFinite(tumble.flipAngle) ? tumble.flipAngle : simT * visualSpin);
-        const flipSign = (tumble && tumble.flipSign < 0) ? -1 : 1;
-        const yawSign = (tumble && tumble.yawSign < 0) ? -1 : 1;
-        const cosPitch = Math.cos(pitchNow);
-        const endSign = cosPitch >= 0 ? 1 : -1;
-        const reach = r * (0.48 + 0.52 * Math.abs(cosPitch));
-        const tipX = pos.x + cf * endSign * reach;
-        const tipZ = pos.z + sf * endSign * reach;
-        // Tangential whip vector blends the end-over-end pitch sweep with lateral yaw spin.
-        const tangRawX = -sf * yawSign * endSign * 0.85 - cf * flipSign * Math.sin(pitchNow) * 0.55;
-        const tangRawZ = cf * yawSign * endSign * 0.85 - sf * flipSign * Math.sin(pitchNow) * 0.55;
-        const tangLen = Math.hypot(tangRawX, tangRawZ) || 1;
-        const tax = tangRawX / tangLen;
-        const taz = tangRawZ / tangLen;
-        const smearLen = ((reduced ? 3.4 : 4.8) + spinNorm * (reduced ? 3.8 : 7.6)) * hullScale;
-        const smearW = ((reduced ? 0.24 : 0.34) + spinNorm * 0.28) * hullScale;
-        this._spawnProjectileTrailStreak(
-          tipX - tax * smearLen * 0.25, 0.65, tipZ - taz * smearLen * 0.25,
-          reduced ? 0.08 : 0.11,
-          smearW, smearLen,
-          reduced ? 0.22 : (0.46 + spinNorm * 0.26),
-          '#ffdfb0',
-          tvx * 0.55 + tax * 18, tvz * 0.55 + taz * 18,
-          tax, taz, 0.72,
-        );
-        // Centrifugal sparks flung off the spinning hull edge (deterministic, zero Math.random).
-        if (!reduced) {
-          const sparkAngle = rot + pitchNow * 1.7 + (Number(e.id) || 0) * 1.13 + simT * 9.3;
-          const scos = Math.cos(sparkAngle);
-          const ssin = Math.sin(sparkAngle);
-          const sx = pos.x + scos * r * 0.62;
-          const sz = pos.z + ssin * r * 0.62;
-          const flingX = -ssin * yawSign * 0.82 + scos * 0.57;
-          const flingZ = scos * yawSign * 0.82 + ssin * 0.57;
-          const flingSpd = 34 + spinNorm * 42;
-          this._c0.set('#fff1c4'); this._c1.set('#d94a14');
-          this._spawnParticle(
-            sx, sz,
-            tvx * 0.65 + flingX * flingSpd, tvz * 0.65 + flingZ * flingSpd,
-            0.34 + spinNorm * 0.16, 1.85 * hullScale, 0.25,
-            this._c0, this._c1, 1.35, 0.92, 0.2,
-          );
-          const oppAngle = sparkAngle + 2.35;
-          const ocos = Math.cos(oppAngle);
-          const osin = Math.sin(oppAngle);
-          const ofX = -osin * yawSign * 0.82 + ocos * 0.57;
-          const ofZ = ocos * yawSign * 0.82 + osin * 0.57;
-          this._spawnParticle(
-            pos.x + ocos * r * 0.58, pos.z + osin * r * 0.58,
-            tvx * 0.65 + ofX * (flingSpd * 0.82), tvz * 0.65 + ofZ * (flingSpd * 0.82),
-            0.28 + spinNorm * 0.14, 1.45 * hullScale, 0.2,
-            this._c0, this._c1, 1.45, 0.85, 0.2,
-          );
-          this._spawnProjectileTrailStreak(
-            sx, 0.72, sz,
-            0.14, 0.24 * hullScale, (4.8 + spinNorm * 3.2) * hullScale,
-            0.80, '#ffd38a',
-            tvx * 0.68 + flingX * (flingSpd * 1.15), tvz * 0.68 + flingZ * (flingSpd * 1.15),
-            flingX, flingZ, 0.68,
-          );
-        }
-      }
-      // Real lit 3D tumbling metallic debris chips shed off the spin (all tumbling ships, zero alloc).
-      if (!recovering && !reduced && visualSpin > 0.8 && this._arcadeStructural && this._arcadeStructural.shards) {
-        const chipAngle = simT * (visualSpin * 2.1 + 5.7) + (Number(e.id) || 1) * 2.17;
-        const ccos = Math.cos(chipAngle);
-        const csin = Math.sin(chipAngle);
-        const chipX = pos.x + ccos * r * 0.55;
-        const chipZ = pos.z + csin * r * 0.55;
-        const local = this._toLocalXZ(chipX, chipZ, this._spawnLocalXZ);
-        const yawSign = (tumble && tumble.yawSign < 0) ? -1 : 1;
-        const throwX = -csin * yawSign * 0.78 + ccos * 0.62;
-        const throwZ = ccos * yawSign * 0.78 + csin * 0.62;
-        const throwSpd = 22 + spinNorm * 34;
-        const spec = this._tumbleShardSpec || (this._tumbleShardSpec = {
-          priority: 0.62, life: 0.85, delay: 0,
-          x: 0, y: 1.1, z: 0, vx: 0, vy: 3.5, vz: 0,
-          drag: 0.9, gravity: -12,
-          angle: 0, angularVelocity: 9, pitch: 0, pitchVelocity: 8, roll: 0, rollVelocity: 7,
-          length0: 1.5, length1: 1.5, width0: 0.85, width1: 0.85,
-          minWidthPixels: 2.2, minLengthPixels: 3.2,
-          intensity: 1, color: 0xffcf86, endColor: 0x524b45,
-        });
-        const chipLen = (1.15 + spinNorm * 0.75) * hullScale;
-        spec.life = 0.68 + spinNorm * 0.36;
-        spec.x = local.x; spec.y = 1.1; spec.z = local.z;
-        spec.vx = tvx * 0.72 + throwX * throwSpd;
-        spec.vy = 2.8 + spinNorm * 3.2;
-        spec.vz = tvz * 0.72 + throwZ * throwSpd;
-        spec.angle = chipAngle;
-        spec.angularVelocity = yawSign * (7.5 + spinNorm * 5.5);
-        spec.pitch = chipAngle * 0.7;
-        spec.pitchVelocity = 6.5 + spinNorm * 4.5;
-        spec.roll = chipAngle * 0.5;
-        spec.rollVelocity = -7.0 - spinNorm * 4.0;
-        spec.length0 = chipLen; spec.length1 = chipLen;
-        spec.width0 = chipLen * 0.58; spec.width1 = chipLen * 0.58;
-        this._arcadeStructural.shards.spawn(spec);
-      }
-      // Corkscrewing damaged-drive wisp while tumbling (suppressed on thrown-trail tests and while
-      // the new smoke/spark trail owns the capped hull).
-      if (!recovering && !thrownActive && !trailActive && tsp > 8) {
-        const off = corkscrewOffset(e.id, simT, visualSpin || (tumble && tumble.spin), r * 0.65);
-        const px = -tvz / tsp; const pz = tvx / tsp;
-        const cx = pos.x + px * off; const cz = pos.z + pz * off;
-        this._c0.set('#9e978f'); this._c1.set('#282420');
-        this._spawnParticle(cx, cz, tvx * 0.12, tvz * 0.12, 0.56, 1.45 * hullScale, 3.2 * hullScale, this._c0, this._c1, 0.85, 0.52, 1.1);
-      }
+      const centerX = pos.x - thrownTrail.axisX * thrownTrail.centerOffset;
+      const centerZ = pos.z - thrownTrail.axisZ * thrownTrail.centerOffset;
+      this._spawnProjectileTrailStreak(
+        centerX, 0.16, centerZ,
+        thrownTrail.life,
+        thrownTrail.width,
+        thrownTrail.length,
+        thrownTrail.opacity,
+        thrownTrail.color || '#d8fbff',
+        thrownTrail.residentVelocityX,
+        thrownTrail.residentVelocityZ,
+        thrownTrail.axisX,
+        thrownTrail.axisZ,
+        thrownTrail.admissionPriority,
+      );
     }
     // Bound map growth: drop ids for dead entities occasionally.
     if (cd.size > 48) {
@@ -18222,6 +17977,40 @@ function committedLineEntity(state, endpoint) {
 // The caller owns `out`; the frame update therefore stays allocation-free.
 const TETHER_SOURCE_ANCHOR = { x: 0, z: 0 };
 const TETHER_TARGET_ANCHOR = { x: 0, z: 0 };
+const TETHER_SOCKET = {};
+
+// The worker packet already carries each solved anchor in world space.
+// Recover its local lever once and pose it exactly as the local-path socket.
+function presentedLineSocket(state, entity, remote, source, alpha) {
+  if (!state || entity.id == null) return null;
+  const committed = state.render?.combatLine;
+  const line = committed?.managed ? committed.tether : remote ? state.player?.remoteMassline : state.player?.tether;
+  if (!line?.active || line.targetId == null) return null;
+  let x, z;
+  if (committed?.managed) {
+    const end = source ? line.source : line.target;
+    const world = source ? line.sourceAnchor : line.targetAnchor;
+    if (!world || end?.id !== entity.id || end.occupantGeneration !== entity.occupantGeneration) return null;
+    const dx = world.x - end.pos.x, dz = world.z - end.pos.z;
+    const yaw = end.rot ?? entity.rot ?? 0;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    x = c * dx + s * dz;
+    z = c * dz - s * dx;
+  } else {
+    const a = state.combat?.attachments?.byId?.[line.attachmentId];
+    if (!a || a.state !== 'active' || (source ? a.ownerId : a.targetId) !== entity.id) return null;
+    const generation = source ? a.ownerGeneration : a.targetGeneration;
+    if (generation != null && generation !== entity.occupantGeneration) return null;
+    const local = source ? a.sourceAnchorLocal : a.targetAnchorLocal;
+    x = local?.x; z = local?.z;
+  }
+  if (!Number.isFinite(x) || !Number.isFinite(z) || x * x + z * z < 1e-6) return null;
+  const rec = globalShipMicroMotion.peekRecord(entity.id);
+  const local = rec && rec.generation === entity.occupantGeneration && (rec.mountHull || rec.fragmentPose)
+    ? rec.localPose : null;
+  return projectHullSocket(TETHER_SOCKET, x, z, presentedAnchorRot(entity, alpha, -1, state),
+    entity.presentation?.tumble || entity, local);
+}
 
 /**
  * Chord math stays galactic-global; mesh buffer writes are frame-local. `alpha` is the render
@@ -18243,7 +18032,12 @@ export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 
 
   let ax;
   let az;
-  if (remote) {
+  const socketA = presentedLineSocket(state, source, remote, true, alpha);
+  out.ay = socketA?.y || 0;
+  if (socketA) {
+    ax = sourceX + socketA.x;
+    az = sourceZ + socketA.z;
+  } else if (remote) {
     const sourceDx = targetX - sourceX;
     const sourceDz = targetZ - sourceZ;
     const sourceDistance = Math.hypot(sourceDx, sourceDz);
@@ -18265,8 +18059,11 @@ export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 
   const dirX = targetDx / targetDistance;
   const dirZ = targetDz / targetDistance;
   const targetRadius = tetherVisualRadius(target);
-  const bx = targetX - dirX * targetRadius * 0.88;
-  const bz = targetZ - dirZ * targetRadius * 0.88;
+  const socketB = presentedLineSocket(state, target, remote, false, alpha);
+  out.by = socketB?.y || 0;
+  out.socket = !!socketB;
+  const bx = targetX + (socketB ? socketB.x : -dirX * targetRadius * 0.88);
+  const bz = targetZ + (socketB ? socketB.z : -dirZ * targetRadius * 0.88);
   const chordX = bx - ax;
   const chordZ = bz - az;
   const chord = Math.hypot(chordX, chordZ);
@@ -18278,8 +18075,8 @@ export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 
   out.az = az;
   out.bx = bx;
   out.bz = bz;
-  out.dirX = dirX;
-  out.dirZ = dirZ;
+  out.dirX = chordX / chord;
+  out.dirZ = chordZ / chord;
   out.chord = chord;
   out.targetRadius = targetRadius;
   return true;

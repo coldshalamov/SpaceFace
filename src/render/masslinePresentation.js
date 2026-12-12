@@ -323,6 +323,7 @@ export function resolveTumbleBodyLanguage(input = {}, out = {}) {
   const elapsedS = Math.max(0, finite(input.elapsedS, 0));
   const remainS = Math.max(0, finite(input.remainS, 0));
   const motionReduce = !!input.motionReduce;
+  out.hitSide = finite(input.hitSide, 1) < 0 ? -1 : 1;
 
   if (mode === 'idle' || motionReduce) {
     writeIdleTumbleBodyLanguage(input, out, mode, cause, attackerId, playerCaused, motionReduce);
@@ -1158,6 +1159,8 @@ export function resolveMasslineFray(load, parting, out = {}) {
  */
 export function writeMasslineFrayStrandLine(out, src, k, count, amplitude, turns, phase) {
   if (!out || !src) return out;
+  out.ay = src.ay;
+  out.dy = src.dy;
   const segments = Math.min(Math.max(0, Math.trunc(finite(src.segments, 0))), out.capacity || src.capacity);
   const xs = src.x;
   const zs = src.z;

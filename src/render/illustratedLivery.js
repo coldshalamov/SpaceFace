@@ -1,3 +1,5 @@
+import { FACTION_PALETTES, TEAM_FALLBACK_PALETTES } from '../data/palettes.js';
+
 // Lacquer & Starlight: paint identities for the existing Helios fleet. Only neutral paint
 // texels receive pigment; authored coloured panels, markings, optics and machinery stay legible.
 // These are material uniforms, not shader variants or new texture sets.
@@ -67,4 +69,25 @@ export function illustratedPigmentForMaterial(assetId, role, name = '') {
   if (role === 'hull') return { color: palette.hull, strength: palette.hullStrength || 0.86 };
   if (role === 'accent' || role === 'service') return { color: palette.accent, strength: 0.76 };
   return null;
+}
+
+// The Wasp's surviving aft plate exposes Material_Armor_torn. Generic
+// aftermath pieces usually have a dedicated stripe, hazard band or cut rim.
+// Tint one existing surface only, never the decal, optics or full hull.
+export function applyFractureStripe(materials, entity, privateCopy = null) {
+  const visual = entity?.data?.fractureVisual;
+  if (entity?.data?.fracturePiece !== 'remainder' || visual?.sourceId == null || !materials) return;
+  let plate;
+  for (const material of materials) {
+    if (!material?.color || /decal|stencil|glass|emissive|glow/i.test(material.name)) continue;
+    if (/stripe|accent|trim/i.test(material.name)) { plate = material; break; }
+    if (!plate && /hazard|_torn|cut.?edge|_band|_bare/i.test(material.name)) plate = material;
+  }
+  if (!plate) return;
+  if (privateCopy) plate = privateCopy(plate);
+  const team = visual.team === 1 ? 'hostile' : visual.team === 0 ? 'player' : 'civilian';
+  const color = visual.stripe || illustratedLiveryForAsset(visual.defId)?.accent
+    || FACTION_PALETTES[visual.factionId]?.accent || TEAM_FALLBACK_PALETTES[team].accent;
+  plate.color.lerp(plate.color.clone().set(color), 0.85);
+  plate.userData.fractureStripe = color;
 }

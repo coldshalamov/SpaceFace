@@ -13,6 +13,26 @@ const rotation = new THREE.Euler();
 const quaternion = new THREE.Quaternion();
 const priorAutoUpdate = new WeakMap();
 
+// Physics sockets use local +X forward, +Z starboard. The visual hull is
+// nested under the world yaw. Project from the same Euler and loft as the
+// hull without traversing children or moving the collision body.
+export function projectHullSocket(out, x, z, yaw, pose, local = null) {
+  const valid = local?.positionValid;
+  rotation.set(valid ? local.rx : pose?.bank || 0, valid ? local.ry : 0,
+    valid ? local.rz : pose?.pitch || 0, 'XYZ');
+  position.set(x, 0, z).applyEuler(rotation);
+  if (valid) {
+    position.x += local.x;
+    position.y += local.y;
+    position.z += local.z;
+  }
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  out.x = c * position.x - s * position.z;
+  out.z = s * position.x + c * position.z;
+  out.y = position.y;
+  return out;
+}
+
 export function composePoseOffset(body, pose) {
   if (!body || !pose) return false;
   if (body.isObject3D && body.matrix) {

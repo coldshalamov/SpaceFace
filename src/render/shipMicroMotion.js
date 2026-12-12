@@ -1498,6 +1498,10 @@ export function createShipMicroMotionTracker() {
       slot.x = pos.x;
       slot.z = pos.z;
       slot.t = lastSimTime;
+      slot.id = payload.id;
+      slot.generation = deadRec?.generation;
+      slot.bank = deadRec?.localPose?.positionValid ? deadRec.localPose.rx : null;
+      slot.pitch = deadRec?.localPose?.positionValid ? deadRec.localPose.rz : null;
       slot.used = true;
       killCursor = (killCursor + 1) % RECENT_KILL_SLOTS;
     }
@@ -1514,6 +1518,7 @@ export function createShipMicroMotionTracker() {
     // Existing records only — spawning an asteroid/prop must not fabricate a craft record.
     const existing = craftMotion.get(id);
     if (existing) {
+      existing.fragmentPose = false;
       existing.subTumbleT = -1;
       existing.subTumbleSpool = 0;
       existing.subTumbleRcs = 0;
@@ -2742,9 +2747,51 @@ export function createShipMicroMotionTracker() {
     if (!entity || !mesh || entity.type !== 'wreck') return false;
     lastSimTime = simTime;
     const dt = Math.min(0.05, Math.max(0, Number.isFinite(frameDt) ? frameDt : 0));
-    if (dt <= 0) return false;
     const rec = getRecord(entity.id, entity.occupantGeneration);
     const motion = rec.localPose;
+    const visual = entity.data?.fractureVisual;
+    if (entity.data?.fracturePiece && visual?.sourceId != null) {
+      // Keep the solver's yaw, centre and scale. Only the local child carries
+      // the parent's last visible tilt. A native free body owns all three axes.
+      const hull = mesh.userData?.hull || mesh.children?.[0];
+      if (!hull?.rotation || hull === mesh || mesh.userData?.freeAttitude === true) {
+        rec.fragmentPose = false;
+        return false;
+      }
+      const age = Math.max(0, simTime - (entity.data.killedAt ?? simTime));
+      if (!rec.fragmentPose) {
+        rec.fragmentPose = true;
+        rec.splitBank = visual.bank || 0;
+        rec.splitPitch = visual.pitch || 0;
+        if (age < DEATH_KILL_MATCH_S && visual.sourceGeneration != null) {
+          // A committed picture may arrive ahead of the kill receipt. Take
+          // the exact prior occupant while its measured pose is still live.
+          const source = craftMotion.get(visual.sourceId);
+          if (source?.generation === visual.sourceGeneration && source.localPose.positionValid
+              && Math.abs(entity.data.killedAt - source.frameSim) < DEATH_KILL_MATCH_S) {
+            rec.splitBank = source.localPose.rx;
+            rec.splitPitch = source.localPose.rz;
+          } else for (const k of recentKills) {
+            if (k.used && k.id === visual.sourceId && k.generation === visual.sourceGeneration
+                && simTime - k.t <= DEATH_KILL_MATCH_S) {
+              rec.splitBank = k.bank ?? rec.splitBank;
+              rec.splitPitch = k.pitch ?? rec.splitPitch;
+              break;
+            }
+          }
+        }
+      }
+      const reduced = a11y.reducedMotion || a11y.motionReduce;
+      const travel = reduced ? 0 : -Math.expm1(-age * 0.65) / 0.65;
+      motion.rx = rec.splitBank + (visual.rollVel || 0) * travel;
+      motion.rz = rec.splitPitch + (visual.pitchVel || 0) * travel;
+      motion.ry = motion.x = motion.y = motion.z = 0;
+      motion.yawValid = motion.scaleValid = motion.positionValid = false;
+      applyLocalMotionPose(hull, motion);
+      motion.positionValid = true;
+      return true;
+    }
+    if (dt <= 0) return false;
     motion.positionValid = motion.yawValid = motion.scaleValid = false;
     motion.rx = mesh.rotation?.x ?? 0;
     motion.ry = mesh.rotation?.y ?? 0;

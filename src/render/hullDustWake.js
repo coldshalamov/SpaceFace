@@ -21,6 +21,26 @@
 // it names. The wind owner (sectorWind.js) and the sheet owner (parallaxLayers.js) are
 // committed subjects and are consumed, never modified.
 
+// Sample the solved path once per displayed simulation time. A world rebase,
+// replaced occupant or long absence is a new origin, never a streak across space.
+export function sampleHullDisplacement(sample, entity, pos, now) {
+  const same = entity.id === sample.id && entity.occupantGeneration === sample.generation;
+  const elapsed = now - sample.time;
+  if (same && elapsed === 0) return false;
+  const dx = pos.x - sample.x, dz = pos.z - sample.z;
+  const speed = Math.max(1, entity.maxSpeed || 0, Math.hypot(entity.vel?.x || 0, entity.vel?.z || 0));
+  const reach = Math.max(4, (entity.radius || 6) * 2) + speed * elapsed * 2;
+  sample.id = entity.id;
+  sample.generation = entity.occupantGeneration;
+  sample.time = now;
+  sample.x = pos.x;
+  sample.z = pos.z;
+  sample.valid = same && elapsed > 0 && elapsed <= 0.25 && dx * dx + dz * dz <= reach * reach;
+  sample.vx = sample.valid ? dx / elapsed : 0;
+  sample.vz = sample.valid ? dz / elapsed : 0;
+  return sample.valid;
+}
+
 import { resolveSectorWind } from './sectorWind.js';
 
 export { resolveSectorWind };

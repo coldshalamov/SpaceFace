@@ -7,6 +7,7 @@
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
+import { readTumbleStatus } from '../combat/tumbleStatus.js';
 import { forEachDressingRow } from '../world/dressingTable.js';
 import { findSwarmLocalSeat, sweptDiscsOverlap } from './swarmSafety.js';
 import {
@@ -687,6 +688,23 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   // FIGHT-13: only a capital victim's fragments run hot. Piece count is untouched.
   const capitalHot = Number(note.mass) >= CAPITAL_HOT_DEBRIS_LAW.victimMass;
 
+  // Cosmetic provenance only. The solver still owns the yaw, velocity and
+  // collider of each piece. Never retain a live status or appearance object.
+  const tumble = readTumbleStatus(state, note.victimId)?.data
+    || victim?.data?.tumbleRecover;
+  const hue = victim?.data?.swarmCharacter?.hue;
+  const accent = victim?.data?.appearance?.accentColor;
+  const victimVisual = {
+    ...options.victimVisual,
+    sourceId: note.victimId,
+    sourceGeneration: note.victimGeneration,
+    factionId: victim?.factionId, team: victim?.team,
+    stripe: Number.isFinite(hue) ? '#' + (hue & 0xffffff).toString(16).padStart(6, '0')
+      : /^#[0-9a-f]{6}$/i.test(accent) ? accent : null,
+    bank: finite(tumble?.rollAngle, finite(victim?.bank)),
+    pitch: finite(tumble?.pitchAngle, finite(victim?.pitch)),
+    rollVel: finite(tumble?.rollVel), pitchVel: finite(tumble?.pitchVel),
+  };
   const seamSpec = pieceSpec({
     note,
     mass: seamMass,
@@ -697,7 +715,7 @@ export function spawnFracturePieces(ctx, note, options = {}) {
     salvagePool: { cmdty_scrap_metal: 1 },
     label: seam.label || 'Hull Fragment',
     markerId,
-    victimVisual: options.victimVisual,
+    victimVisual,
     victimRadius: options.victimRadius,
     killedAt: Number(state.simTime) || 0,
     capitalHot,
@@ -712,7 +730,7 @@ export function spawnFracturePieces(ctx, note, options = {}) {
     salvagePool,
     label: 'Salvage Wreck',
     markerId,
-    victimVisual: options.victimVisual,
+    victimVisual,
     victimRadius: options.victimRadius,
     killedAt: Number(state.simTime) || 0,
     capitalHot,

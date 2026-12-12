@@ -430,6 +430,20 @@ function normalizeVictimVisual(input) {
   return victimVisualFor(input);
 }
 
+// Old markers carry only the asset identity. Keep new fracture-only paint
+// and tilt separate from the victim's mission and interaction identities.
+function normalizeFractureVisual(input) {
+  const visual = normalizeVictimVisual(input);
+  if (!Number.isSafeInteger(input?.sourceId)) return visual;
+  const out = { ...visual, sourceId: input.sourceId };
+  for (const field of ['sourceGeneration', 'team', 'bank', 'pitch', 'rollVel', 'pitchVel']) {
+    if (Number.isFinite(input[field])) out[field] = input[field];
+  }
+  if (boundedIdentityText(input.factionId)) out.factionId = boundedIdentityText(input.factionId);
+  if (/^#[0-9a-f]{6}$/i.test(input.stripe)) out.stripe = input.stripe;
+  return out;
+}
+
 // Optional provenance captured from the actual dying mission target. It identifies
 // origin only: never a mission pin, sale permit, replacement body or payment owner.
 function normalizeVictimMission(input) {
@@ -1126,7 +1140,7 @@ function normalizeMarker(input) {
   if (input.fracturePiece === 'remainder') {
     marker.fracturePiece = 'remainder';
     marker.fractureSeamId = boundedIdentityText(input.fractureSeamId);
-    marker.fractureVisual = normalizeVictimVisual(input.fractureVisual);
+    marker.fractureVisual = normalizeFractureVisual(input.fractureVisual);
     marker.fractureVictimRadius = boundedVictimRadius(input.fractureVictimRadius);
     marker.fractureRuptureFired = input.fractureRuptureFired === true;
   }
