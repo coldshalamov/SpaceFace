@@ -6,17 +6,30 @@ export const PLOW_RIM_COLOR = '#ffb35c';
 export const PLOW_RIM_STRENGTH = 0.3;
 export const PLOW_RIM_GAIN = 8.0;
 export const PLOW_RIM_POWER = 1.55;
-export const PLOW_RIM_PROGRAM = 'spaceface-plow-rim-v2';
+export const PLOW_RIM_PROGRAM = 'spaceface-plow-rim-v3';
 const rimColor = new THREE.Color(PLOW_RIM_COLOR);
 export const PLOW_RIM_COLOR_UNIFORM = { value: rimColor };
-let plowRimRevision = 0;
-export function getPlowRimRevision() { return plowRimRevision; }
-// Share the rock batch's change stamp and color buffer. No extra material,
-// attribute, timer or second draw per hit.
+// The live pool attaches its membership here. A ship rim must never invalidate
+// a rock field. Symbols also keep the submission queue out of cloned userData.
+export const ROCK_APPEARANCE = Symbol('rock appearance');
+function queueChange(root) {
+  const member = root[ROCK_APPEARANCE];
+  if (member) member.appearanceQueue.add(member);
+}
 export function setRockHitFlash(root, level) {
   if ((root.userData.rockHitFlash || 0) === level) return;
   root.userData.rockHitFlash = level;
-  plowRimRevision++;
+  queueChange(root);
+}
+export function setRockFrost(root, generation, level) {
+  const member = root?.[ROCK_APPEARANCE];
+  if (!member || member.generation !== generation || member.detail
+      || !member.bucket.material?.userData?.powerPlowRimInstalled) return false;
+  if ((member.frost || 0) !== level) {
+    member.frost = level;
+    queueChange(root);
+  }
+  return true;
 }
 const retainedDrawHandbacks = new WeakMap();
 
@@ -47,10 +60,11 @@ export function installPlowRimMaterial(material) {
     priorCompile?.call(this, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float sfPlowRim;\nvarying float vPlowRim;\nvarying float vRockFlash;')
+      .replace('#include <common>', '#include <common>\nuniform float sfPlowRim;\nvarying float vPlowRim;\nvarying float vRockFlash;\nvarying float vRockFrost;')
       .replace('#include <color_vertex>', `#include <color_vertex>
         vPlowRim = sfPlowRim;
         vRockFlash = 0.0;
+        vRockFrost = 0.0;
         #ifdef USE_INSTANCING_COLOR
           if (instanceColor.r > 1.001) {
             vPlowRim = instanceColor.r - 1.0;
@@ -60,12 +74,28 @@ export function installPlowRimMaterial(material) {
             vRockFlash = -instanceColor.g - 1.0;
             vColor.g /= instanceColor.g;
           }
+          if (instanceColor.b < 0.0) {
+            vRockFrost = -instanceColor.b - 1.0;
+            vColor.b /= instanceColor.b;
+          }
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 sfPlowRimColor;\nvarying float vPlowRim;\nvarying float vRockFlash;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 sfPlowRimColor;\nvarying float vPlowRim;\nvarying float vRockFlash;\nvarying float vRockFrost;')
       .replace('#include <emissivemap_fragment>', `
         totalEmissiveRadiance += vec3(${INSTANCE_FLASH_COLOR.map(n => n.toFixed(2)).join(', ')}) * (${INSTANCE_FLASH_INTENSITY} * vRockFlash);
         #include <emissivemap_fragment>
+        if (vRockFrost > 0.0) {
+          // The original ore stays visible under the ice. Grazing edges and
+          // upward facets catch light on the actual rock as it tumbles.
+          vec3 face = normalize(normal);
+          vec3 eye = normalize(vViewPosition);
+          float edge = 1.0 - abs(dot(face, eye));
+          float glint = max(0.0, dot(face, vec3(-0.36, 0.48, 0.8)));
+          glint *= glint; glint *= glint; glint *= glint;
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.52, 0.85, 1.0), vRockFrost);
+          totalEmissiveRadiance += vec3(0.38, 0.78, 1.0) * vRockFrost
+            * (0.18 + 0.42 * edge * edge + 0.34 * glint * glint);
+        }
         if (vPlowRim > 0.001) {
           float sfPlowGrazing = clamp(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
           totalEmissiveRadiance += sfPlowRimColor * (vPlowRim * ${PLOW_RIM_GAIN.toFixed(1)}) * pow(sfPlowGrazing, ${PLOW_RIM_POWER.toFixed(2)});
@@ -97,7 +127,7 @@ export function flushPlowRimDrawHandbacks(handbacks) {
 export function markPlowRim(root, strength = PLOW_RIM_STRENGTH, pendingHandbacks = null) {
   if (!root || root.userData.powerPlowRim === strength) return;
   root.userData.powerPlowRim = strength;
-  plowRimRevision += 1;
+  queueChange(root);
   let handbacks = pendingHandbacks;
   try {
     root.traverse(node => {

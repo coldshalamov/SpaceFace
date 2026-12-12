@@ -28627,7 +28627,7 @@ export const render = {
     if (!frameRecord || !origin) return null;
     const out = this._rockTablePositionScratch || (this._rockTablePositionScratch = new THREE.Vector3());
     return readAsteroidTablePosition(this._asteroidInstancePool, frameRecord.presented, origin,
-      entityId, mesh.position.y, out);
+      entityId, mesh.position.y, out, frameRecord.frame);
   },
 
   _applyPresentationPose(slot, mesh, alpha, currentOnly = false,
@@ -28795,6 +28795,7 @@ export const render = {
     const settings = this.state.settings || {};
     _worldSiteA11y.reducedMotion = !!(settings.video && settings.video.motionReduce);
     _worldSiteA11y.reducedFlash = !!(settings.accessibility && settings.accessibility.flashReduce);
+    const reduceHitFlash = resolveHitFlashAccessibility(settings).flashOpacityScale < 1;
     // The Lamp Bus: one shared clock for every blinking lamp (src/render/lampBus.js). Same clock the
     // authored motion runs on, so a docked ship's lamps keep their rhythm; reduced-flash holds them steady.
     tickLampBus(authoredNow, _worldSiteA11y.reducedFlash || !!(settings.video && settings.video.flashReduce));
@@ -29420,12 +29421,7 @@ export const render = {
             && userData.updateWorldSitePresentation) {
           userData.updateWorldSitePresentation(entity, simNow, _worldSiteA11y);
         }
-        // OVH-06b: the two-frame emissive flash on the struck hull (a private material clone swapped
-        // in only while the flash is live; one slot scan per body per frame when idle).
-        if (entity && !farSpeck) {
-          syncHullHitFlash(entity.id, mesh, simNow,
-            resolveHitFlashAccessibility(this.state.settings).flashOpacityScale < 1);
-        }
+        if (entity && !farSpeck) syncHullHitFlash(entity.id, mesh, simNow, reduceHitFlash);
         if (entity && runClosures && userData.updateDamageState) {
           // The hull/shield-fraction write (emissive/armor/smoke state) runs on the frame a change
           // is seen; the alive transition is the readable death boundary.
@@ -30764,16 +30760,21 @@ export const render = {
     options.shadowCamera = shadowCamera || null;
     options.records = this._entityFrame.asteroids;
     options.recordsDirty = this._presentationWorld.consumeAsteroidDirty()
-      || (this._cameraOccluderState && this._cameraOccluderState.sinksDirty === true);
+      || this._cameraOccluderState?.sinksDirty === true;
     // Rock poses come from the render table through presented(); a new presented moment moves them.
     const frameRecord = this.state && this.state.render && this.state.render.frameRecord;
     options.presented = frameRecord && typeof frameRecord.presented === 'function' ? frameRecord.presented : null;
     options.origin = this._frameMembrane ? this._frameMembrane.origin : null;
 
-    if (frameRecord && (frameRecord.presentedTimeS !== this._rockPoseTimeS || frameRecord.alpha !== this._rockPoseAlpha)) {
-      options.recordsDirty = true;
+    // Classification and submission share one sample, even across repeated draws.
+    options.poseFrame = frameRecord?.frame;
+    options.poseDirty = !!frameRecord && (frameRecord.presentedTimeS !== this._rockPoseTimeS
+      || frameRecord.alpha !== this._rockPoseAlpha || frameRecord.sequence !== this._rockPoseSequence);
+    if (frameRecord) {
+      this._rockPoseTimeS = frameRecord.presentedTimeS;
+      this._rockPoseAlpha = frameRecord.alpha;
+      this._rockPoseSequence = frameRecord.sequence;
     }
-    if (frameRecord) { this._rockPoseTimeS = frameRecord.presentedTimeS; this._rockPoseAlpha = frameRecord.alpha; }
     const result = syncAsteroidInstancePool(this._asteroidInstancePool, options);
     if ((result?.shadowMatrixUploads || 0) > 0) {
       // rfx shadowCadence: a tumbling debris field uploads shadow-relevant matrices every frame,

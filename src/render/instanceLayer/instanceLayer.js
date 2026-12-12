@@ -54,7 +54,7 @@ import {
   INSTANCE_PARAMS_ATTRIBUTE, INSTANCE_PARAMS_STRIDE, INSTANCE_PARAMS2_ATTRIBUTE, INSTANCE_PARAMS2_STRIDE,
   installInstanceAppearance,
 } from './instanceAppearance.js';
-import { installPlowRimMaterial, getPlowRimRevision, markPlowRim, setRockHitFlash } from '../forceLanguage/plowRim.js';
+import { installPlowRimMaterial, ROCK_APPEARANCE, markPlowRim, setRockHitFlash } from '../forceLanguage/plowRim.js';
 import { stampOpeningSubmissionPackage } from '../openingSubmissionPlan.js';
 import { dedupWarn } from '../../core/warnDedup.js';
 import { composePoseOffset } from './poseOffsets.js';
@@ -713,6 +713,8 @@ const _viewFrustum = new THREE.Frustum();
 const _shadowFrustum = new THREE.Frustum();
 const _worldSphere = new THREE.Sphere();
 const rockPoseStamp = Symbol('rock pose');
+const rockMotionPending = Symbol('rock motion pending');
+const rockPoseChanged = Symbol('rock pose changed');
 let rockPosePass = 0;
 // Non-serialised back pointer. Cloning a scene must never clone a bucket or
 // accidentally inherit another rock's pick identity.
@@ -764,6 +766,8 @@ export function createAsteroidInstancePool(scene, options = {}) {
     // entityId -> Set<detailKey> index: a mass-depart evict burst used to scan the
     // whole byDetail map per released row.
     byDetailOwner: new Map(),
+    appearanceQueue: new Set(),
+    motionDirty: false,
     stats: {
       registered: 0,
       registeredDetails: 0,
@@ -877,7 +881,9 @@ function adoptPoolLeaf(pool, entity, ownerRoot, leaf, detail) {
   // adoptee the remaining ambient FIFO wait (the rescue-rock cold-bucket blink).
   const hadRecords = bucket.records.length > 0;
   const record = { entityId: entity.id, generation: entity.occupantGeneration, ownerRoot, leaf,
-    bucket, slot: -1, bridgeSlot: -1, detail: detail === true };
+    bucket, slot: -1, bridgeSlot: -1, detail: detail === true,
+    appearanceQueue: pool.appearanceQueue, frost: 0, poseFrame: -1 };
+  if (!detail || !ownerRoot[ROCK_APPEARANCE]) ownerRoot[ROCK_APPEARANCE] = record;
   rockMember.set(leaf, record);
   bucket.records.push(record);
   const bucketMesh = bucket.mesh;
@@ -956,6 +962,7 @@ export function isBorrowedAsteroidInstanceResource(object) {
 }
 
 function releasePoolRecord(pool, bucket, record) {
+  unbindAppearance(record);
   const index = bucket.records.indexOf(record);
   if (index >= 0) bucket.records.splice(index, 1);
   const bridge = bucket.retiring;
@@ -993,6 +1000,12 @@ function releasePoolRecord(pool, bucket, record) {
     if (ud) ud.asteroidInstanceAdopted = false;
   }
   pool.dirty = true;
+}
+
+function unbindAppearance(record) {
+  if (record.ownerRoot[ROCK_APPEARANCE] !== record) return;
+  record.appearanceQueue.delete(record);
+  delete record.ownerRoot[ROCK_APPEARANCE];
 }
 
 export function releaseAsteroidInstancesForEntity(pool, entityId, ownerRoot = null) {
@@ -1041,6 +1054,7 @@ export function rekeyAsteroidInstanceEntity(pool, oldId, newId) {
     return false;
   }
   owned.record.entityId = newId;
+  owned.record.poseFrame = -1;
   pool.byEntity.set(newId, owned);
   // Detail records ride the same entity id under their `oldId#leaf` composite keys.
   const ownedKeys = pool.byDetailOwner.get(oldId);
@@ -1080,7 +1094,13 @@ export function invalidateAsteroidInstancePool(pool) {
 
 export function submitAsteroidPose(pool, body, pose) {
   if (!composePoseOffset(body, pose)) return false;
-  if (body.userData?.asteroidInstanceAdopted === true) invalidateAsteroidInstancePool(pool);
+  if (body.userData?.asteroidInstanceAdopted === true && pool) {
+    const record = rockMember.get(body);
+    if (record) {
+      record.ownerRoot[rockMotionPending] = true;
+      pool.motionDirty = true;
+    } else invalidateAsteroidInstancePool(pool);
+  }
   return true;
 }
 
@@ -1303,9 +1323,8 @@ export function syncAsteroidInstancePool(pool, options = {}) {
       : classifiedRecords
         ? hasDirtyClassifiedRecord(classifiedRecords, pool)
         : true;
-  const plowRimRevision = getPlowRimRevision();
-  const rimRevisionDirty = pool._plowRimRevision !== plowRimRevision;
-  const canReuseStaticSubmission = !pool.dirty && !classifiedDirty && !cameraDirty && !rimRevisionDirty;
+  const retainMembership = !pool.dirty && !classifiedDirty && !cameraDirty;
+  const canReuseStaticSubmission = retainMembership && !pool.motionDirty && !options.poseDirty;
   const stats = pool.stats;
   stats.registered = pool.byEntity.size;
   stats.registeredDetails = pool.byDetail.size;
@@ -1315,6 +1334,7 @@ export function syncAsteroidInstancePool(pool, options = {}) {
   stats.shadowMatrixUploads = 0;
 
   if (canReuseStaticSubmission) {
+    if (pool.appearanceQueue.size) flushRockAppearance(pool);
     stats.matrixReuses = stats.visibleBatches;
     for (let variant = 0; variant < pool.variants.length; variant++) {
       const variantStats = stats.variants[variant];
@@ -1328,8 +1348,11 @@ export function syncAsteroidInstancePool(pool, options = {}) {
     return stats;
   }
 
+  // During growth the outgoing slots still draw until the replacement links.
+  if (pool.appearanceQueue.size && pool.dirty) flushRockAppearance(pool, true);
   // The render table feeds the rock poses (presented()); the pool writes the root pose itself.
   pool._presentedFeed = typeof options.presented === 'function' && options.origin ? options : null;
+  pool._retainMembership = retainMembership;
   const viewFrustumReady = prepareFrustum(options.camera, _viewProjection, _viewFrustum);
   const shadowFrustumReady = prepareFrustum(options.shadowCamera, _shadowProjection, _shadowFrustum);
   rockPosePass++;
@@ -1349,7 +1372,8 @@ export function syncAsteroidInstancePool(pool, options = {}) {
   // A bucket bridging a growth stays off the static fast path so the settle check runs each
   // sync; the outgoing batch is released the frame its replacement clears the admission latch.
   pool.dirty = retiring;
-  pool._plowRimRevision = plowRimRevision;
+  pool.motionDirty = false;
+  pool.appearanceQueue.clear();
   return stats;
 }
 
@@ -1414,18 +1438,29 @@ const _rockBlend = { x: 0, z: 0, yaw: 0 };
  * its pose (not registered, or no table row). The presentation pass classifies view and band from this,
  * not from the root transform, so a hidden rock wakes when its table pose enters view.
  */
-export function readAsteroidTablePosition(pool, presented, origin, entityId, y, out) {
+export function readAsteroidTablePosition(pool, presented, origin, entityId, y, out, frame) {
   if (!pool || pool.disposed || typeof presented !== 'function' || !origin) return null;
-  if (!pool.byEntity.has(entityId) && !pool.byDetailOwner.has(entityId)) return null;
+  const record = pool.byEntity.get(entityId)?.record;
+  if (!record && !pool.byDetailOwner.has(entityId)) return null;
   const pose = presented(entityId, _rockPose);
   if (!pose) return null;
+  // Store the raw sample on the existing member for this one frame. Classification
+  // already resolved the displayed pose. Submission applies the current origin.
+  if (record && frame > 0) {
+    record.poseFrame = frame;
+    record.x = pose.x; record.z = pose.z; record.rot = pose.rot;
+  }
   out.set(pose.x - (Number.isFinite(origin.x) ? origin.x : 0), y, pose.z - (Number.isFinite(origin.z) ? origin.z : 0));
   return out;
 }
 
-function poseRootFromTable(feed, entityId, root) {
-  const pose = feed ? feed.presented(entityId, _rockPose) : null;
-  if (!pose) return;
+function poseRootFromTable(feed, record) {
+  if (!feed) return false;
+  const {entityId, ownerRoot: root} = record;
+  const primary = record.detail ? root[ROCK_APPEARANCE] : record;
+  const pose = feed.poseFrame > 0 && primary?.poseFrame === feed.poseFrame
+    ? primary : feed.presented(entityId, _rockPose);
+  if (!pose) return false;
   const origin = feed.origin;
   let gx = pose.x;
   let gz = pose.z;
@@ -1442,7 +1477,9 @@ function poseRootFromTable(feed, entityId, root) {
     root.position.z = z;
     root.rotation.y = yaw;
     if (root.matrixAutoUpdate === false) root.updateMatrix();
+    return true;
   }
+  return false;
 }
 
 // A bucket that is not drawing instanced still draws its source leaves under their roots, so the pool
@@ -1453,8 +1490,51 @@ function poseBucketRootsFromTable(pool, bucket) {
   for (let i = 0; i < bucket.records.length; i++) {
     const record = bucket.records[i];
     const root = record.ownerRoot;
-    if (root) poseRootFromTable(feed, record.entityId, root);
+    if (root) poseRootFromTable(feed, record);
   }
+}
+
+// The existing instance color carries three independent signals. Negative
+// green/blue distinguish effects from authored pigment, with white neutral.
+function writeRockAppearance(mesh, owner, slot, record) {
+  const colors = mesh.instanceColor;
+  if (!colors) return false;
+  const root = record.ownerRoot;
+  const strength = Number(root.userData.powerPlowRim) || 0;
+  const red = Math.fround(1 + strength);
+  const flash = root.userData.rockHitFlash;
+  const green = flash > 0 ? Math.fround(-1 - flash) : 1;
+  const frost = record.detail ? root[ROCK_APPEARANCE]?.frost : record.frost;
+  const blue = frost > 0 && mesh.material.userData.powerPlowRimInstalled ? Math.fround(-1 - frost) : 1;
+  if (colors.getX(slot) === red && colors.getY(slot) === green && colors.getZ(slot) === blue) return false;
+  markDynamicBufferItems(owner, 1, slot);
+  colors.setXYZ(slot, red, green, blue);
+  if (!owner) colors.needsUpdate = true;
+  return true;
+}
+
+function updateDrawnAppearance(record, bridgeOnly) {
+  const { bucket, slot, bridgeSlot } = record;
+  const bridge = bucket.retiring;
+  if (bridge && bridge.instanceRecords[bridgeSlot] === record) {
+    if (writeRockAppearance(bridge.mesh, bridge.owner, bridgeSlot, record) && bridge.owner) {
+      commitDynamicBufferOwner(bridge.owner, bridge.mesh.count);
+    }
+  } else if (!bridgeOnly && bucket.submittedRecords[slot] === record) {
+    const owner = bucket.dynamicBufferOwner;
+    if (writeRockAppearance(bucket.mesh, owner, slot, record) && owner) {
+      commitDynamicBufferOwner(owner, bucket.mesh.count);
+    }
+  }
+}
+
+function flushRockAppearance(pool, bridgeOnly = false) {
+  for (const record of pool.appearanceQueue) {
+    if (!record.detail) updateDrawnAppearance(record, bridgeOnly);
+    const keys = pool.byDetailOwner.get(record.entityId);
+    if (keys) for (const key of keys) updateDrawnAppearance(pool.byDetail.get(key).record, bridgeOnly);
+  }
+  pool.appearanceQueue.clear();
 }
 
 function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrustumReady) {
@@ -1497,8 +1577,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
     return;
   }
   const matrixArray = bucket.mesh.instanceMatrix.array;
-  const rimColors = bucket.mesh.instanceColor;
-  let rimDirty = false;
+  const retained = pool._retainMembership;
   const dynamicBufferOwner = bucket.dynamicBufferOwner;
   assertDynamicBufferOwnerWritable(dynamicBufferOwner);
   for (let index = 0; index < bucket.records.length; index++) {
@@ -1506,6 +1585,8 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
     const root = record.ownerRoot;
     const leaf = record.leaf;
     if (!root || !leaf) continue;
+    const previous = record.slot;
+    record.slot = -1;
     // The old batch covers only the records in its last published matrices.
     // Keep newcomers and previously culled records on the ordinary leaf draw path.
     leaf.visible = !!bridgedRecords && !bridgedRecords.has(record)
@@ -1518,8 +1599,23 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
     // record — updateWorldMatrix has no dirty gate. One refresh per root covers its leaves too.
     if (root[rockPoseStamp] !== rockPosePass) {
       root[rockPoseStamp] = rockPosePass;
-      poseRootFromTable(pool._presentedFeed, record.entityId, root);
-      root.updateWorldMatrix(true, true);
+      const moved = poseRootFromTable(pool._presentedFeed, record);
+      root[rockPoseChanged] = moved || root[rockMotionPending] || !retained;
+      root[rockMotionPending] = false;
+      if (root[rockPoseChanged]) root.updateWorldMatrix(true, true);
+    }
+    // The roster and both frusta are unchanged. A tick that only moved other
+    // bodies cannot change this leaf's eligibility, pose or stable slot. When
+    // an earlier member left, compact the survivor normally into its new slot.
+    if (!root[rockPoseChanged]) {
+      if (previous < 0) continue;
+      if (previous === submitted && bucket.submittedRecords[submitted] === record) {
+        if (pool.appearanceQueue.size && pool.appearanceQueue.has(root[ROCK_APPEARANCE])) {
+          writeRockAppearance(bucket.mesh, dynamicBufferOwner, submitted, record);
+        }
+        record.slot = submitted++;
+        continue;
+      }
     }
     // With no live shadow ortho the upload cannot move a readable texel anyway, so records
     // stay shadow-relevant whenever the shadow frustum was not tested.
@@ -1555,22 +1651,13 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
         matrixArray[offset + component] = value;
       }
     }
-    if (rimColors) {
-      const strength = Number(root.userData.powerPlowRim) || 0;
-      const red = Math.fround(1 + strength);
-      const flash = root.userData.rockHitFlash;
-      const green = flash > 0 ? Math.fround(-1 - flash) : 1;
-      if (rimColors.getX(submitted) !== red || rimColors.getY(submitted) !== green) {
-        markDynamicBufferItems(dynamicBufferOwner, 1, submitted);
-        rimColors.setXYZ(submitted, red, green, 1); rimDirty = true;
-      }
-    }
+    writeRockAppearance(bucket.mesh, dynamicBufferOwner, submitted, record);
     record.slot = submitted;
     bucket.submittedRecords[submitted] = record;
     submitted++;
   }
 
-  if (rimDirty && !dynamicBufferOwner) rimColors.needsUpdate = true;
+
   const countChanged = bucket.mesh.count !== submitted;
   if (dynamicBufferOwner) commitDynamicBufferOwner(dynamicBufferOwner, submitted);
   else bucket.mesh.count = submitted;
@@ -1680,6 +1767,7 @@ export function clearAsteroidInstancePool(pool) {
   if (!pool || pool.disposed) return;
   for (const bucket of allBuckets(pool)) {
     for (const record of bucket.records) {
+      unbindAppearance(record);
       const leaf = record.leaf;
       if (!leaf) continue;
       if (record.detail === true) {

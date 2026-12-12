@@ -17,6 +17,7 @@ import { ForceParticleFlow } from './forceParticleFlow.js';
 import { queryAsteroidField } from '../../world/asteroidField.js';
 import { worldNowFor } from '../worldFrame.js';
 import { visitAuthoredInstancePoolOwnerSlots } from '../partsLibrary.js';
+import { setRockFrost } from '../forceLanguage/plowRim.js';
 
 const TAU=Math.PI*2, STATUS_CAP=8, SINK_CAP=6;
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;
@@ -136,6 +137,10 @@ function newDetails(parent,materials){
 }
 
 function clearDetails(s){
+  if(s.frozenRoot){
+    setRockFrost(s.frozenRoot,s.generation,0);
+    s.frozenRoot=null;
+  }
   if(!s.detail)return;
   const d=s.detail;d.root.visible=false;d.owner=null;d.seated=false;d.bucket=-1;
   for(const entry of d.overlays.values())d.root.remove(entry.mesh);
@@ -318,6 +323,18 @@ export class StatusMatterVfx {
     entry.mesh.matrix.copy(matrix);entry.mesh.matrixWorldNeedsUpdate=true;entry.mesh.updateMatrixWorld(true);
   }
   _drawDetails(s,state){
+    const root=state.render?.meshes?.get?.(s.id)||s.entity.view?.root||s.entity.mesh;
+    // An adopted rock already has the exact surface, pigment and draw pose.
+    // Never duplicate its geometry or raycast a hidden leaf for a frost shell.
+    if(s.frozenRoot&&s.frozenRoot!==root)clearDetails(s);
+    if(s.kind==='cryo'&&s.entity.type==='asteroid'
+        &&root?.userData?.asteroidInstanceBody?.visible===false
+        &&setRockFrost(root,s.generation,.55+.15*s.stacks)){
+      if(s.detail?.owner)clearDetails(s);
+      s.frozenRoot=root;
+      return;
+    }
+    if(s.frozenRoot)clearDetails(s);
     const d=s.detail||(s.detail=newDetails(this.mesh,this.detailMaterials));
     d.root.visible=true;this.detailLive++;
     const ion=s.kind==='ionized';
@@ -352,7 +369,6 @@ export class StatusMatterVfx {
       return;
     }
     d.root.position.set(0,0,0);d.root.rotation.set(0,0,0);
-    const root=state.render?.meshes?.get?.(s.id)||s.entity.view?.root||s.entity.mesh;
     if(!root?.isObject3D){d.root.visible=false;return;}
     root.updateWorldMatrix(true,true);
     this._activeDetail=d;

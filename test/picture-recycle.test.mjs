@@ -59,7 +59,10 @@ test('a hit and cryo lock follow exactly the adopted rock, with no private mater
   state.combat = { entities: { 1: { statuses: { status_cryo_lock: { expiresTick: 90 } } } } };
   assert.ok(fx.touchStatus({ entityId: 1, statusId: 'status_cryo_lock' }, state));
   fx.update(state);
-  assert.ok(fx.slots[0].detail.overlays.get(leaf).mesh.visible);
+  sync();
+  assert.ok(mesh.instanceColor.getZ(0) < 0, 'frost reaches the drawn rock');
+  assert.equal(mesh.instanceColor.getZ(1), 1);
+  assert.equal(fx.slots[0].detail, null, 'no clone of the hidden source leaf');
   markPlowRim(root);
   root.userData.presentationOccupantGeneration = ++rock.occupantGeneration;
   assert.ok(registerAsteroidBaseLeaf(pool, rock, root));
