@@ -704,7 +704,12 @@ export const FIRST_USE_LINE = Object.freeze({
   firstAutomation: 'Drones work the field.',
   firstClaim: 'Build on the claim.',
   firstCraft: 'Queue the job.',
-  masslineThrow: 'Hold F to reel. Release to throw.',
+  get masslineThrow() {
+    const device = getPromptDevice();
+    const key = controlPrompt('tether', device);
+    if (device === 'touch') return `Slide ${key} up to reel. Flick to throw.`;
+    return key ? `Hold ${key} to reel. Release to throw.` : 'Reel in, then release to throw.';
+  },
   masslineHitchhiking: 'Ride, then cut.',
   masslineSelfSling: 'Cut to sling.',
   masslineJettisonImpulse: 'Dump aft to push.',

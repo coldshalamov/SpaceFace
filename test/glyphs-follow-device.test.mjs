@@ -6,6 +6,11 @@ import { readKeyboardLayout, resolveActionCodes } from '../src/data/inputBinding
 import { GAMEPAD_DEFAULT_BINDINGS } from '../src/systems/gamepad.js';
 import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { buildSwarmRoundCard } from '../src/ui/swarmTeaching.js';
+import { createPilotCardsView, pilotCardPower } from '../src/ui/pilotCards.js';
+import { readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
+import { firstUseLine } from '../src/ui/hudAttention.js';
+import { firstBreak } from './helpers/swarm-hand.mjs';
+import { installDom } from './helpers/hud-fake-dom.mjs';
 
 test('live prompts follow the physical layout, remapped pad, and phone gestures', async t => {
   const original = getPromptDevice();
@@ -34,4 +39,46 @@ test('live prompts follow the physical layout, remapped pad, and phone gestures'
     assert.ok(touch && !/\b(?:RMB|LMB|Esc|Shift|Tab|LB|RT|LT)\b/.test(touch), action);
   }
   assert.match(buildSwarmRoundCard(state, 2, 'telekinesis').line, /Drag Fire and lift/);
+});
+
+test('the live flight bar and open hand follow a change of hands without replacing the focused card', t => {
+  const original = getPromptDevice();
+  const { state, bus } = firstBreak(t);
+  const dom = installDom();
+  const { doc } = dom;
+  setPromptDevice('kbm');
+  t.after(() => { setPromptDevice(original); setGamepadPromptBindings(null); dom.restore(); });
+  const view = createPilotCardsView({ state, bus, host: doc.body, doc });
+  t.after(() => view.destroy());
+  const card = view.cards[1];
+  doc.activeElement = card;
+  const cap = () => card.querySelector('.pc__key').textContent;
+  const reroll = () => view.elements.reroll.querySelector('kbd').textContent;
+  assert.equal(cap(), '2');
+  assert.equal(reroll(), 'R');
+  const power = () => pilotCardPower(state, { id: 'rigger_long_reel_rank', branch: 'rigger' }).key;
+  setGamepadPromptBindings({ ...GAMEPAD_DEFAULT_BINDINGS, massline: ['r1'], telekinesis: ['l1+alt'] });
+  setPromptDevice('gamepad');
+  view.tick();
+  assert.equal(cap(), 'A');
+  assert.equal(reroll(), 'X');
+  assert.equal(power(), 'RB');
+  assert.match(firstUseLine('masslineThrow'), /Hold RB/);
+  const pad = readOrdnanceModel(state, null, null, { claimedDigits: [1, 2] });
+  assert.equal(pad[1].key, 'A');
+  assert.equal(pad[6].key, 'RB');
+  assert.match(pad[6].tip, /RB/);
+  assert.equal(pad[9].key, 'LB + Y');
+  assert.match(pad[9].tip, /LB \+ Y.*RT/);
+  setPromptDevice('touch');
+  view.tick();
+  assert.equal(cap(), 'TAP');
+  assert.equal(reroll(), 'TAP');
+  assert.equal(power(), 'Rope');
+  const touch = readOrdnanceModel(state);
+  assert.equal(touch[6].key, 'TAP');
+  assert.match(touch[9].tip, /Drag Fire/);
+  assert.doesNotMatch(touch[9].tip, /RMB|RIGHT-drag/);
+  assert.equal(view.cards[1], card);
+  assert.equal(doc.activeElement, card);
 });

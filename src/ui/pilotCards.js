@@ -28,6 +28,9 @@ import { pilotCardArtSvg } from './pilotCardArt.js';
 import { PILOT_CARDS_CSS, PILOT_CARDS_STYLE_ID } from './pilotCardsCss.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { POWER_STRIP, powerKeyLabel } from './powerRail.js';
+import { getPromptDevice, getGamepadGlyphSet, getGamepadPromptRevision } from './bindings.js';
+import { verbChipKey } from './controlPrompts.js';
+import { gamepadGlyphForName } from '../systems/gamepad.js';
 
 export const PILOT_CARDS_SCREEN_ID = 'pilotCards';
 export const PILOT_CARD_INTENT = 'run:pilotCardRequested';
@@ -92,13 +95,17 @@ export function pilotCardPower(state, card) {
   if (!id && card.branch === 'rigger') id = 'line';
   if (!id && card.branch === 'conjurer') id = 'all';
   if (!id) return null;
+  const device = getPromptDevice();
   if (id === 'all') {
+    if (device !== 'kbm') return { id, name: 'Every power', key: 'ALL', icon: 'well' };
     const first = powerKeyLabel(state, 'pull');
     const last = powerKeyLabel(state, 'plow');
     return { id, name: 'Every power', key: first && last ? `${first}–${last}` : 'Powers', icon: 'well' };
   }
   const power = POWER_STRIP.find((p) => p.id === id);
-  return power ? { id, name: power.name, key: powerKeyLabel(state, id), icon: power.icon } : null;
+  if (!power) return null;
+  const key = device === 'kbm' ? powerKeyLabel(state, id) : verbChipKey(state, power.action);
+  return { id, name: power.name, key, icon: power.icon };
 }
 
 /**
@@ -487,7 +494,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   reroll.dataset.action = 'reroll';
   const rerollWord = make(doc, 'span', 'pc__reroll-word', 'Re-roll');
   const rerollPrice = make(doc, 'span', 'pc__price');
-  const rerollKey = make(doc, 'kbd', '', 'R');
+  const rerollKey = make(doc, 'kbd', '');
   reroll.append(rerollKey, rerollWord, rerollPrice);
   const purse = make(doc, 'span', 'pc__purse');
   const timer = make(doc, 'div', 'pc__timer');
@@ -499,7 +506,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   const later = make(doc, 'button', 'pc__key2');
   later.type = 'button';
   later.dataset.action = 'later';
-  later.append(make(doc, 'kbd', '', 'Esc'), make(doc, 'span', '', 'Later'));
+  const laterKey = make(doc, 'kbd', '');
+  later.append(laterKey, make(doc, 'span', '', 'Later'));
   const run = state.run;
   const firstSwarmBreak = run?.ruleset === 'swarm' && run.phase === 'draft' && run.wave === 1;
   bar.append(reroll, purse, timer);
@@ -510,6 +518,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   timer.hidden = true;
   if (host && typeof host.appendChild === 'function') host.appendChild(root);
 
+  let lastDevice, lastPadRevision;
+  const cardKeys = [];
   let current = null;       // the hand last drawn
   let cards = [];           // the card buttons, in the hand's order
   let cardTakes = [];       // each card's footer action word (updated on press, reset on refuse)
@@ -543,7 +553,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     card.style.setProperty('--pc', face.color);
     if (face.color2) card.style.setProperty('--pc2', face.color2);
     card.style.setProperty('--pc-i', String(index));
-    card.setAttribute('aria-label', `${index + 1}. ${face.name}.${face.rank ? ` Rank ${face.rank.held + 1} of ${face.rank.max}.` : ''} ${face.branchLine}. ${face.text}${face.composes ? ` Combines with ${face.composes.name}: ${face.composes.line}` : ''}${face.power ? ` Bends ${face.power.name}, on ${face.power.key}.` : ''}`);
+    const keys = cardKeys[index] = { take: make(doc, 'span', 'pc__key') };
 
     const top = make(doc, 'span', 'pc__top');
     const icon = make(doc, 'span', 'pc__icon');
@@ -594,7 +604,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       const chipIcon = make(doc, 'span', 'pc__power-icon');
       chipIcon.setAttribute('aria-hidden', 'true');
       chipIcon.innerHTML = dpIcon(face.power.icon, 16);
-      chip.append(chipIcon, make(doc, 'span', 'pc__power-name', face.power.name), make(doc, 'kbd', 'pc__power-key', face.power.key));
+      keys.power = make(doc, 'kbd', 'pc__power-key');
+      chip.append(chipIcon, make(doc, 'span', 'pc__power-name', face.power.name), keys.power);
       body.appendChild(chip);
     }
     if (face.bend) body.appendChild(make(doc, 'span', 'pc__tag pc__tag--bend', 'Power bend · pick one'));
@@ -603,7 +614,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     const takeEl = make(doc, 'span', 'pc__take', 'Take');
     const arrow = make(doc, 'span', 'pc__arrow', '→');
     arrow.setAttribute('aria-hidden', 'true');
-    foot.append(make(doc, 'span', 'pc__key', String(index + 1)), takeEl, arrow);
+    foot.append(keys.take, takeEl, arrow);
 
     card.append(top, art, body, foot);
     card.addEventListener('click', () => choose(index));
@@ -669,6 +680,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       generation += 1;
       hand.replaceChildren();
       cardTakes = [];
+      cardKeys.length = 0;
       nextPips = [];
       cards = next.faces.map((face, index) => buildCard(face, index));
       for (const card of cards) hand.appendChild(card);
@@ -682,6 +694,24 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
         const first = cards[0];
         if (first && typeof first.focus === 'function') { try { first.focus({ preventScroll: true }); } catch { /* no focus in this host */ } }
       }
+    }
+    // Changing hands must not redeal the cards or discard the pad's current focus.
+    const device = getPromptDevice();
+    const revision = getGamepadPromptRevision();
+    if (fresh || device !== lastDevice || revision !== lastPadRevision) {
+      lastDevice = device;
+      lastPadRevision = revision;
+      const cap = (kb, button) => device === 'touch' ? 'TAP'
+        : device === 'gamepad' ? gamepadGlyphForName(button, getGamepadGlyphSet()) : kb;
+      rerollKey.textContent = cap('R', 'action');
+      laterKey.textContent = cap('Esc', 'alt');
+      next.faces.forEach((face, index) => {
+        const keys = cardKeys[index];
+        keys.take.textContent = cap(String(index + 1), 'accept');
+        if (keys.power) keys.power.textContent = face.power.key;
+        const power = face.power ? ` Bends ${face.power.name}${face.power.key ? `, on ${face.power.key}` : ''}.` : '';
+        cards[index].setAttribute('aria-label', `${index + 1}. ${face.name}.${face.rank ? ` Rank ${face.rank.held + 1} of ${face.rank.max}.` : ''} ${face.branchLine}. ${face.text}${face.composes ? ` Combines with ${face.composes.name}: ${face.composes.line}` : ''}${power}`);
+      });
     }
     current = next;
     kicker.textContent = next.level != null ? `Level ${next.level}` : 'Level up';

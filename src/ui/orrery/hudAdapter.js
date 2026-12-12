@@ -17,8 +17,9 @@
 //                       declared manifest, only the measurement the loaded rope earned
 import { HEAT_AMBER_BAND, weaponHeatSummary, weaponHeatSlots } from '../weaponHeat.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
-import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, powerKeyLabel, readRailModel, RAIL_SLOTS, railSlotTip, telekinesisFill, telekinesisOrbitPlates, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
-import { gamepadGlyphForAction } from '../bindings.js';
+import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, readRailModel, RAIL_SLOTS, railSlotTip, telekinesisFill, telekinesisOrbitPlates, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
+import { gamepadGlyphForAction, getPromptDevice } from '../bindings.js';
+import { controlPrompt, telekinesisPrompt } from '../controlPrompts.js';
 import { createArsenalPresentation, readArsenalBindings } from '../../data/arsenalPresentation.js';
 import { masslineInstrumentReadout } from '../hudAttention.js';
 import { isSwarmGlass } from '../swarmGlass.js';
@@ -190,10 +191,15 @@ function availableCodes(codes, claimedDigits) {
   return claimedDigits?.length ? list.filter(code => !claimedDigits.includes(digitIndex(code) + 1)) : list;
 }
 
-function activeLineControlHint(state, claimedDigits) {
+function activeLineControlHint(state, claimedDigits, device) {
   const player = state.player || {};
   const tether = player.tether?.active ? player.tether : player.remoteMassline;
   if (!masslineInstrumentReadout(tether)) return '';
+  if (device === 'touch') return 'Slide Rope up to reel in · Down to pay out · Flick to throw';
+  if (device === 'gamepad') {
+    const key = controlPrompt('tether', device, state);
+    return key ? `Hold ${key} to reel in · Reverse to pay out · Release to throw` : '';
+  }
   const label = action => {
     const codes = resolveActionCodes(state, action);
     const available = availableCodes(codes, claimedDigits);
@@ -221,13 +227,10 @@ const TK_SLOT = ALL_SLOTS.find((slot) => slot.index === TK_SLOT_INDEX);
  * socket is `cooldown` with `cooldown` = the same fraction so the tile's ring and wipe rise with it.
  * It stays off the rank (index 9), so the Swarm six-icon filter and every rank index are untouched.
  */
-function readTelekinesisEntry(state, fallbackKey) {
+function readTelekinesisEntry(state, device) {
   const { fill, remainingS } = telekinesisFill(state);
   const cooling = fill < 1;
-  const device = state && state.input && state.input.promptDevice;
-  // The pad chord (LB + X) and the phone's touch key come from the same device register the other
-  // tiles print; the keyboard reads the fixed right mouse seat.
-  const key = (device === 'gamepad' ? gamepadGlyphForAction(TK_SLOT.action) : '') || (device === 'touch' ? 'TAP' : (powerKeyLabel(state, 'telekinesis') || fallbackKey || TK_SLOT.fallback));
+  const key = device === 'touch' ? 'TAP' : controlPrompt('telekinesis', device, state);
   const phase = state && state.player && state.player.telekinesis ? state.player.telekinesis.phase : null;
   const entry = {
     state: cooling ? 'cooldown' : 'ready', key, arsenalId: '', iconOnly: false, lead: true, ready: fill, label: TK_SLOT.name,
@@ -244,8 +247,9 @@ function readTelekinesisEntry(state, fallbackKey) {
   if (orbitPlates.length) entry.orbitPlates = orbitPlates;
   const orbitWhy = orbitPlates.length ? `${orbitPlates.length} plate${orbitPlates.length === 1 ? '' : 's'} orbiting` : '';
   const why = [cooling ? `Recharging — ${entry.cooldownSec}s` : '', orbitWhy].filter(Boolean).join(' · ');
-  entry.tip = railSlotTip({ name: TK_SLOT.name, keys: key, description: TK_SLOT.description, why });
-  entry.briefTip = [`${TK_SLOT.name} · ${key}`, cooling ? why : TK_SLOT.description].filter(Boolean).join('\n');
+  const description = device === 'kbm' ? TK_SLOT.description : telekinesisPrompt(state, device);
+  entry.tip = railSlotTip({ name: TK_SLOT.name, keys: key, description, why });
+  entry.briefTip = [key ? `${TK_SLOT.name} · ${key}` : TK_SLOT.name, cooling ? why : description].filter(Boolean).join('\n');
   return entry;
 }
 
@@ -253,12 +257,13 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
   const nowS = Number(state && state.simTime) || 0;
   const rail = readRailModel(state, nowS);
   bindings ??= readClusterBindings(state);
-  const claimedDigits = options.claimedDigits;
+  const device = state?.input?.promptDevice || getPromptDevice();
+  const claimedDigits = device === 'kbm' ? options.claimedDigits : null;
   const displayBindings = claimedDigits?.length
     ? Object.fromEntries(Object.entries(bindings).map(([action, codes]) => [action, availableCodes(codes, claimedDigits)]))
     : bindings;
-  const labels = resolveSlotLabels(displayBindings);
-  const keys = resolveSlotKeys(displayBindings);
+  const labels = device === 'kbm' ? resolveSlotLabels(displayBindings) : null;
+  const keys = device === 'kbm' ? resolveSlotKeys(displayBindings) : null;
   const held = options.held !== undefined ? options.held : heldPower(state);
   const firingUntil = options.firingUntil;
   const nowWall = options.nowWall || (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
@@ -270,8 +275,8 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
     denial: currentDenial(options.denial, Number(state && state.tick)),
   });
   const out = {};
-  out[String(TK_SLOT_INDEX)] = readTelekinesisEntry(state, labels[TK_SLOT_INDEX]);
-  for (const slot of [...RAIL_SLOTS]) {
+  out[String(TK_SLOT_INDEX)] = readTelekinesisEntry(state, device);
+  for (const slot of RAIL_SLOTS) {
     // S5: the Swarm bar is six icons — the five powers and the Line; travel stays off it.
     if (!swarmRailSlotAllowed(state, slot.index)) continue;
     const r = rail[slot.index] || {};
@@ -279,14 +284,11 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
     const copy = FLIGHT_POWER_COPY[slot.index] || null;
     const st = RAIL_STATE[r.state] || 'ready';
     const isBomb = slot.index === BOMB_SLOT_INDEX;
-    const arsenalId = copy
-      ? (SLOT_ARSENAL[slot.index] || '')
-      : (SLOT_ARSENAL[slot.index] || '');
-    const kbLabel = labels[slot.index] || '';
-    // CONTROLLER-1: the pad's last-used state swaps the printed key for its glyph, on every tile.
-    const padLabel = (state && state.input && state.input.promptDevice === 'gamepad' && slot.action)
-      ? gamepadGlyphForAction(slot.action) : '';
-    const slotKeyLabel = padLabel || kbLabel || MOUSE_ACTION_LABELS[slot.action] || '';
+    const arsenalId = SLOT_ARSENAL[slot.index] || '';
+    const kbLabel = labels?.[slot.index] || '';
+    const slotKeyLabel = device === 'touch' ? 'TAP'
+      : device === 'gamepad' ? gamepadGlyphForAction(slot.action)
+        : kbLabel || MOUSE_ACTION_LABELS[slot.action] || '';
     const entry = {
       state: st,
       key: slotKeyLabel,
@@ -348,10 +350,8 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
     }
 
     const cleanWhy = (st !== 'ready' && st !== 'armed') ? (r.why || '') : (pe?.denial?.text || '');
+    const tipKeyLine = slot.index === 6 ? entry.key : keys?.[slot.index] || entry.key;
     if (copy) {
-      const tipKeyLine = slot.index === 6
-        ? entry.key
-        : (keys[slot.index] || entry.key || '');
       // An unbound socket has no keycap to aim at; surface the presentation's bind guidance on the
       // reason line so the tip still tells the player where the key is set.
       const bindHint = !tipKeyLine && pe
@@ -364,25 +364,25 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
         why: cleanWhy || bindHint,
       });
       if (slot.action === 'tether') {
-        const hint = activeLineControlHint(state, claimedDigits);
+        const hint = activeLineControlHint(state, claimedDigits, device);
         if (hint) entry.tip += `\n${hint}`;
       }
       entry.briefTip = [entry.key ? `${entry.label} · ${entry.key}` : entry.label, copy.caption].filter(Boolean).join('\n');
     } else {
       entry.tip = pe && slot.index !== 0
         ? railSlotTip({
-          name: pe.label, keys: keys[slot.index] || labels[slot.index] || '',
+          name: pe.label, keys: tipKeyLine,
           description: presentedDescription(pe),
           why: [r.why, pe.denial && pe.denial.text].filter(Boolean).join(' — '),
         })
         : railSlotTip({
           name: r.name || slot.name,
-          keys: keys[slot.index] || labels[slot.index] || '',
+          keys: tipKeyLine,
           description: r.description || slotDescription(slot.index),
           why: r.why || '',
         });
       const title = pe?.label || r.name || slot.name;
-      const binding = labels[slot.index] || entry.key;
+      const binding = entry.key;
       const description = pe?.sentence || r.description || slotDescription(slot.index);
       const summary = pe?.denial?.text || (st !== 'ready' && st !== 'armed' ? r.why : '')
         || description.match(/^.*?[.!?](?=\s+[A-Z]|$)/)?.[0] || description;
@@ -683,8 +683,12 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
 
   const onActivateSocket = ({ id, power, slot }) => {
     const slotIdx = Number(id) || (slot && Number(slot.id)) || 0;
-    // Telekinesis lives on the mouse, so a tap on its tile has no key to send: it teaches the cast instead.
-    if (slotIdx === TK_SLOT_INDEX) { showPowerCaption({ power: 'telekinesis', name: TK_SLOT.name, text: TK_SLOT.description }); return; }
+    if (slotIdx === TK_SLOT_INDEX) {
+      const device = state?.input?.promptDevice || getPromptDevice();
+      showPowerCaption({ power: 'telekinesis', name: TK_SLOT.name,
+        text: device === 'kbm' ? TK_SLOT.description : telekinesisPrompt(state, device) });
+      return;
+    }
     if (slotIdx >= 1 && slotIdx <= 6) triggerPowerCaption(state, slotIdx);
     const action = slot?.action || power || (slotIdx === 1 ? 'pull' : slotIdx === 2 ? 'shove' : slotIdx === 3 ? 'pin' : slotIdx === 4 ? 'bomb' : slotIdx === 5 ? 'rig' : slotIdx === 6 ? 'tether' : '');
     if (action && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
@@ -892,7 +896,9 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
           icon: SWARM_PERK_ICON[id] || 'spark',
         }));
         model.perkPulses = perkPulseCounts;
-        model.moreKey = resolveActionLabel(liveState, 'contextWheel') || 'Q';
+        const device = liveState?.input?.promptDevice || getPromptDevice();
+        model.moreKey = device === 'touch' ? 'TAP' : device === 'gamepad'
+          ? gamepadGlyphForAction('contextWheel') || '—' : resolveActionLabel(liveState, 'contextWheel') || 'Q';
         model.powerCaption = liveState?._uiBenchPowerCaption || activeCaption;
         cluster.update(model, p, dt, motionReduced, flashReduced);
       }

@@ -197,6 +197,16 @@ function actionKey(state, action, device) {
   return FIXED_KEY[action] || resolveActionLabel(state, action, { arrows: 'word' }) || '';
 }
 
+/** Shared by the first cast lesson and the flight bar's tip and activation caption. */
+export function telekinesisPrompt(state, device = getPromptDevice()) {
+  if (device === 'touch') return 'Tap Telekinesis to box targets. Drag Fire and lift to throw them.';
+  if (device !== 'gamepad') return 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.';
+  const box = controlPrompt('telekinesis', device, state);
+  const fire = controlPrompt('fire', device, state);
+  if (!box) return 'Time almost stops. Box targets, then aim and throw.';
+  return `Time almost stops. Press ${box} to box targets, then ${fire ? fire + ' to throw along your aim' : 'aim and throw'}.`;
+}
+
 export function controlPrompt(key, modality = getPromptDevice(), state = null) {
   if (key === 'rope') key = 'tether';
   if (Object.hasOwn(TOUCH_ACTION, key)) {

@@ -57,7 +57,7 @@ import { HAZARD_SPOTS_BY_ARENA, hazardTotemKind } from '../data/hazardTotems.js'
 import { getPromptDevice, getGamepadGlyphSet } from './bindings.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
 import { selectNext } from '../combat/targetSelect.js';
-import { verbChip, verbChipKey } from './controlPrompts.js';
+import { telekinesisPrompt, verbChip, verbChipKey } from './controlPrompts.js';
 import { telekinesisOwned } from '../data/telekinesis.js';
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
@@ -153,28 +153,9 @@ export function buildSwarmRoundCard(state, wave, verb = null) {
 
   if (v === 'telekinesis') {
     if (!telekinesisOwned(state)) return null;
-    const tkKey = verbChipKey(state, 'telekinesis');
-    if (device === 'kbm') {
-      return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis, kicker: `${tkKey} · Telekinesis`,
-        line: 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.', sticky, repeat };
-    }
-    if (device === 'gamepad') {
-      const fireKey = verbChipKey(state, 'fire');
-      const kicker = verbChip(state, 'telekinesis', 'Telekinesis');
-      if (tkKey && fireKey) {
-        return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis, kicker,
-          line: `Time almost stops. Press ${tkKey} to box targets, then ${fireKey} to throw along your aim.`, sticky, repeat };
-      }
-      if (tkKey) {
-        return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis, kicker,
-          line: `Time almost stops. Press ${tkKey} to box targets, then aim and throw.`, sticky, repeat };
-      }
-      return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis, kicker,
-        line: 'Time almost stops. Box targets, then aim and throw.', sticky, repeat };
-    }
     return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis,
       kicker: verbChip(state, 'telekinesis', 'Telekinesis'),
-      line: 'Tap Telekinesis to box targets. Drag Fire and lift to throw them.', sticky, repeat };
+      line: telekinesisPrompt(state, device), sticky, repeat };
   }
 
   if (v === 'lock') {
