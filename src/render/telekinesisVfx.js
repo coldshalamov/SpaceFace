@@ -28,6 +28,7 @@
 // are built once; nothing allocates per frame and nothing runs while telekinesis is idle.
 
 import * as timeEffects from '../core/timeEffects.js';
+import { createVerbMarks } from './verbMarks.js';
 import { createPointerRay } from '../core/pointerRay.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { frameInsetNdcRect, getFrameInsets } from '../core/frameInsets.js';
@@ -143,77 +144,9 @@ export function createTelekinesisVfx({
   let toLocal = null;
   const loc = (x, z) => { if (toLocal) toLocal(x, z, p0); else { p0.x = x; p0.z = z; } return p0; };
 
-  // ---- batches: one position + one rgba colour buffer, quads written front to back each frame ----
-  function makeBatch(maxQuads, { additive, y, depthTest, renderOrder }) {
-    const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(maxQuads * 12);
-    const col = new Float32Array(maxQuads * 16);
-    const index = new Uint16Array(maxQuads * 6);
-    for (let q = 0; q < maxQuads; q++) {
-      const a = q * 4;
-      index[q * 6] = a; index[q * 6 + 1] = a + 1; index[q * 6 + 2] = a + 2;
-      index[q * 6 + 3] = a; index[q * 6 + 4] = a + 2; index[q * 6 + 5] = a + 3;
-    }
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
-    geo.setIndex(new THREE.BufferAttribute(index, 1));
-    geo.setDrawRange(0, 0);
-    const mat = new THREE.MeshBasicMaterial({
-      vertexColors: true, transparent: true, depthWrite: false, depthTest, side: THREE.DoubleSide,
-      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.frustumCulled = false; // rewritten every frame; bounds are never recomputed
-    mesh.renderOrder = renderOrder;
-    mesh.visible = false;
-    group.add(mesh);
-    const batch = {
-      mesh, quads: 0, max: maxQuads,
-      reset() { this.quads = 0; },
-      quad(x0, z0, x1, z1, x2, z2, x3, z3, r, g, b, a0, a1, a2, a3) {
-        if (this.quads >= this.max) return;
-        const q = this.quads++;
-        const pi = q * 12; const ci = q * 16;
-        let p = loc(x0, z0); pos[pi] = p.x; pos[pi + 1] = y; pos[pi + 2] = p.z;
-        p = loc(x1, z1); pos[pi + 3] = p.x; pos[pi + 4] = y; pos[pi + 5] = p.z;
-        p = loc(x2, z2); pos[pi + 6] = p.x; pos[pi + 7] = y; pos[pi + 8] = p.z;
-        p = loc(x3, z3); pos[pi + 9] = p.x; pos[pi + 10] = y; pos[pi + 11] = p.z;
-        for (let v = 0; v < 4; v++) {
-          col[ci + v * 4] = r; col[ci + v * 4 + 1] = g; col[ci + v * 4 + 2] = b;
-        }
-        col[ci + 3] = a0; col[ci + 7] = a1; col[ci + 11] = a2; col[ci + 15] = a3;
-      },
-      seg(x0, z0, x1, z1, half, r, g, b, a) {
-        let nx = -(z1 - z0); let nz = x1 - x0;
-        const len = Math.hypot(nx, nz);
-        if (len < 1e-6) return;
-        nx = (nx / len) * half; nz = (nz / len) * half;
-        this.quad(x0 + nx, z0 + nz, x1 + nx, z1 + nz, x1 - nx, z1 - nz, x0 - nx, z0 - nz, r, g, b, a, a, a, a);
-      },
-      // Solid arrowhead whose tip is at (x, z) pointing along unit (ux, uz).
-      arrow(x, z, ux, uz, len, half, r, g, b, a) {
-        const bx = x - ux * len; const bz = z - uz * len;
-        const lx = bx - uz * half; const lz = bz + ux * half;
-        const rx = bx + uz * half; const rz = bz - ux * half;
-        this.quad(x, z, lx, lz, rx, rz, rx, rz, r, g, b, a, a, a, a);
-      },
-      flush() {
-        const n = this.quads;
-        mesh.visible = n > 0;
-        geo.setDrawRange(0, n * 6);
-        if (n > 0) {
-          geo.attributes.position.needsUpdate = true;
-          geo.attributes.color.needsUpdate = true;
-        }
-        return n;
-      },
-    };
-    return batch;
-  }
-  // Both batches draw after the crates and the world with the depth test off, so the sprayed box reads
-  // over everything it covers. Normal blending (not additive) so the dark under-stroke reads as paint.
-  const glow = makeBatch(GLOW_QUADS, { additive: false, y: PANEL_Y, depthTest: false, renderOrder: 40 });
-  const marks = makeBatch(MARK_QUADS, { additive: false, y: MARK_Y, depthTest: false, renderOrder: 41 });
+  // Paint above the world. Submit the brackets after the dark under-stroke.
+  const glow = createVerbMarks(THREE, group, loc, GLOW_QUADS, { y: PANEL_Y, renderOrder: 40 });
+  const marks = createVerbMarks(THREE, group, loc, MARK_QUADS, { y: MARK_Y, renderOrder: 41 });
 
   // ---- frame-inset clip: the ground rectangle the uncovered screen projects to, recomputed per frame
   // from the camera as drawn now (the camera moves under a held drag). Corners outside the inset
@@ -986,7 +919,7 @@ export function createTelekinesisVfx({
       }
       scene.remove(group);
       masking = false;
-      for (const m of [glow.mesh, marks.mesh]) { m.geometry.dispose(); m.material.dispose(); }
+      glow.dispose(); marks.dispose();
       SLOW_TIME_POST_UNIFORMS.uSlowTime.value = 0;
     },
     /** Test seam: the live pointer state. */

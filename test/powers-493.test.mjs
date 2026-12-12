@@ -228,6 +228,56 @@ test('the preview is read-only: holding a key changes nothing the simulation rea
   assert.ok(near.alive);
 }));
 
+function previewQuads(view, hex) {
+  const { attributes: { color, position }, drawRange } = view.group.children[0].geometry;
+  const rgb = new THREE.Color();
+  const rows = [];
+  for (let q = 0; q < drawRange.count / 6; q++) {
+    const i = q * 4;
+    if (rgb.fromBufferAttribute(color, i).getHex() === hex) rows.push({
+      alpha: color.getW(i), x: position.getX(i), z: position.getZ(i),
+      width: Math.hypot(position.getX(i) - position.getX(i + 3), position.getZ(i) - position.getZ(i + 3)),
+    });
+  }
+  return rows;
+}
+
+test('a crowded Pull submits paths, arrowheads and ticks in a single bounded draw', () => withFields(() => {
+  const { sim, state } = boot();
+  const scene = new THREE.Scene();
+  const view = createPowerPreview({ THREE, scene });
+  try {
+    for (let i = 0; i < 24; i++) body(sim, 145 + i * 5, 45);
+    sim.step();
+    state.input.aimWorld = { x: 210, z: 0 };
+    const plan = powerPreviewPlan(state, 'pull', { registry: sim.registry });
+    assert.equal(plan.moves.length, 24);
+    view.update(plan, null, state);
+    assert.equal(view.group.children.length, 1);
+    const [{ geometry, material }] = view.group.children;
+    assert.ok(material.forceSinglePass && material.depthTest && !material.depthWrite);
+    const { position, color } = geometry.attributes;
+    const vertexCount = geometry.drawRange.count / 6 * 4;
+    assert.ok(vertexCount > plan.moves.length * 16 * 4, 'more than the four corner ticks on each body');
+    assert.equal(position.updateRanges[0].count, vertexCount * 3);
+    assert.equal(color.updateRanges[0].count, vertexCount * 4);
+    assert.ok(vertexCount <= position.count);
+    const firstX = position.getX(0);
+    state.entities.get(plan.moves[0].id).pos.x += 13;
+    view.update(plan, (x, z, out) => { out.x = x - 100; out.z = z; }, state);
+    assert.ok(Math.abs(position.getX(0) - firstX + 87) < 1e-4, 'ticks follow the live body under an origin shift');
+    assert.strictEqual(position, geometry.attributes.position);
+    assert.strictEqual(color, geometry.attributes.color);
+    view.update(null);
+    assert.equal(geometry.drawRange.count, 0);
+    assert.equal(view.group.visible, false);
+  } finally {
+    view.dispose();
+    sim.dispose();
+  }
+  assert.equal(scene.children.length, 0);
+}));
+
 test('Furnace Frag previews mark a kinematic Casket in the blast and clear the mark at a safe edge', () => {
   const { sim, state } = boot();
   const view = createPowerPreview({ THREE, scene: new THREE.Scene() });
@@ -248,8 +298,14 @@ test('Furnace Frag previews mark a kinematic Casket in the blast and clear the m
     assert.equal(hazards(threatened).length, 1);
     assert.ok(!threatened.moves.some(row => row.id === worm.id), 'damage is separate from motion');
     view.update(threatened);
-    const red = () => view.group.children.filter(mesh => mesh.visible && mesh.material.color.getHex() === 0xe04836);
-    assert.equal(red().length, 2, 'the warning draws a double outline');
+    const red = () => previewQuads(view, 0xe04836);
+    const [{ x, z, r }] = hazards(threatened);
+    const tips = red().filter(q => q.width === 0);
+    assert.equal(tips.length, 8, 'the warning draws four ticks for each of the two outlines');
+    for (const tip of tips) {
+      const radius = tip.alpha === Math.fround(0.92) ? r : r + 3;
+      assert.ok(Math.abs(Math.hypot(tip.x - x, tip.z - z) - radius) < 0.001);
+    }
     assert.equal(worm.hull, 60);
 
     worm.pos.x = base.center.x + base.radius + worm.radius;
@@ -312,10 +368,9 @@ test('Furnace Frag warns when the marked mite can move out before the fuze', () 
       assert.ok(advisory.r < 20, 'the warning stays close to the marked body');
       assert.equal(plan.blocked, null, 'an uncertain launch still fires normally');
       view.update(plan);
-      const mesh = view.group.children.find(mesh => mesh.visible && mesh.material.color.getHex() === 0xf4f1e8);
-      const positions = mesh.geometry.attributes.position.array;
-      assert.equal(positions[0], positions[3], 'the dashed outline leaves gaps');
-      assert.notEqual(positions[24], positions[27], 'the dashed outline also draws a visible stroke');
+      const white = previewQuads(view, 0xf4f1e8);
+      assert.equal(white.filter(q => q.width === 0).length, 4, 'the dashed outline leaves four gaps');
+      assert.ok(white.some(q => q.width > 0.9), 'the dashed outline also draws a visible stroke');
     }
     state.nav.waypoint.stable = { ...state.nav.waypoint.stable,
       stamp: { ...state.nav.waypoint.stable.stamp, occupantGeneration: mite.occupantGeneration + 1 } };
