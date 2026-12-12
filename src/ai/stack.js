@@ -168,7 +168,7 @@ export class TacticalAIStack {
       ? this.ports.roster.liveListSquads(tick)
       : this.ports.roster.listSquads(tick);
     const roster = normalizeRoster(rosterSource, this.freezeResults);
-    this._syncRoster(roster);
+    const orderedMembers = this._syncRoster(roster);
 
     // Urgent think requests (hits, inbound warnings) are consumed once per tick into a snapshot
     // so the perception refresh and the think-due evaluation below agree on who is urgent.
@@ -180,7 +180,6 @@ export class TacticalAIStack {
     const urgentThisTick = this._urgentSet;
     const perceptionsByEntity = this.perceptionsByEntityScratch;
     perceptionsByEntity.clear();
-    const orderedMembers = uniqueMembers(roster, roster[NORMALIZED_ROSTER_FLAG] === true, this.orderedMemberScratch, this.seenMemberScratch);
     const activeMembers = this.memberBatchEnabled ? this._activeDecisionMembers(orderedMembers, tick) : null;
     // Combat members beyond FAR_DOCTRINE_WU of the player refresh perception/doctrine at half rate
     // (decisions are replayed from cache in between), staggered by id so the load stays flat.
@@ -634,6 +633,8 @@ export class TacticalAIStack {
   _syncRoster(roster) {
     const liveSquads = this.liveSquadScratch;
     const liveEntities = this.liveEntityScratch;
+    const ordered = this.orderedMemberScratch;
+    ordered.length = 0;
     liveSquads.clear();
     liveEntities.clear();
 
@@ -641,8 +642,8 @@ export class TacticalAIStack {
     // match, avoid re-registering every entity on every tactical decision. Validate duplicates and
     // stale map entries before returning so the fast path preserves the full sync's fail-closed
     // behavior for malformed or changed rosters.
-    let stable = roster[NORMALIZED_ROSTER_FLAG] === true
-      && roster.length === this.squadSignatures.size;
+    const normalized = roster[NORMALIZED_ROSTER_FLAG] === true;
+    let stable = normalized && roster.length === this.squadSignatures.size;
     if (stable) {
       rosterLoop: for (const squad of roster) {
         const signature = squad && squad[ROSTER_SIGNATURE_FLAG];
@@ -659,9 +660,12 @@ export class TacticalAIStack {
             break rosterLoop;
           }
           liveEntities.add(member.id);
+          ordered.push(member);
         }
       }
-      if (stable && liveEntities.size === this.entitySquad.size) return;
+      // Membership was validated in sensor order already. Reuse it instead of
+      // walking the same roster into a second set of stringified ids.
+      if (stable && liveEntities.size === this.entitySquad.size) return ordered;
     }
 
     liveSquads.clear();
@@ -692,6 +696,7 @@ export class TacticalAIStack {
     for (const entityId of [...this.entitySquad.keys()]) {
       if (!liveEntities.has(entityId)) this.forgetEntity(entityId);
     }
+    return uniqueMembers(roster, normalized, ordered, this.seenMemberScratch);
   }
 }
 

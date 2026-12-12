@@ -153,3 +153,94 @@ function ship(id, team, x, z, ai) {
     },
   };
 }
+
+test('in-place AI capability list changes rebuild the retained roster, then restabilize', () => {
+  const h = harness();
+  const ship = h.attackers[0];
+  const baseline = live(h);
+  assert.deepEqual(memberOf(baseline, ship.id).capabilities, ['ranged']);
+  assert.equal(live(h), baseline);
+
+  ship.data.ai.capabilities.push('tug');
+  const withTug = live(h);
+  assert.notEqual(withTug, baseline);
+  assert.deepEqual(memberOf(withTug, ship.id).capabilities, ['ranged', 'tug']);
+  assert.equal(live(h), withTug);
+
+  ship.data.ai.capabilities.splice(ship.data.ai.capabilities.indexOf('tug'), 1);
+  const withoutTug = live(h);
+  assert.notEqual(withoutTug, withTug);
+  assert.deepEqual(memberOf(withoutTug, ship.id).capabilities, ['ranged']);
+  assert.equal(live(h), withoutTug);
+});
+
+test('weapon damageType toggles EMP disable in place; ordinary types stay retained', () => {
+  const h = harness();
+  const ship = h.attackers[0];
+  const weapon = ship.data.weapons[0];
+  const baseline = live(h);
+  assert.deepEqual(memberOf(baseline, ship.id).capabilities, ['ranged']);
+
+  weapon.damageType = 'kinetic';
+  assert.equal(live(h), baseline);
+  weapon.damageType = 'energy';
+  assert.equal(live(h), baseline);
+
+  weapon.damageType = 'emp';
+  const emp = live(h);
+  assert.notEqual(emp, baseline);
+  assert.deepEqual(memberOf(emp, ship.id).capabilities, ['disable', 'ranged']);
+
+  weapon.damageType = 'energy';
+  const ordinary = live(h);
+  assert.notEqual(ordinary, emp);
+  assert.deepEqual(memberOf(ordinary, ship.id).capabilities, ['ranged']);
+  assert.equal(live(h), ordinary);
+});
+
+test('an existing disable capability survives EMP weapon toggles without a rebuild', () => {
+  const h = harness();
+  const ship = h.attackers[0];
+  ship.data.ai.capabilities.push('disable');
+  const baseline = live(h);
+  assert.deepEqual(memberOf(baseline, ship.id).capabilities, ['disable', 'ranged']);
+
+  ship.data.weapons[0].damageType = 'emp';
+  assert.equal(live(h), baseline);
+  assert.deepEqual(memberOf(baseline, ship.id).capabilities, ['disable', 'ranged']);
+
+  ship.data.weapons[0].damageType = 'energy';
+  assert.equal(live(h), baseline);
+  assert.deepEqual(memberOf(baseline, ship.id).capabilities, ['disable', 'ranged']);
+});
+
+test('movement, activity and player authority refresh on the retained roster; entity team rebuilds it', () => {
+  const h = harness();
+  const ship = h.attackers[0];
+  const baseline = live(h);
+  const before = memberOf(baseline, ship.id);
+  const radiusBefore = before.authorityRadius;
+  assert.equal(before.playerId, h.player.id);
+  assert.equal(before.playerTeam, h.player.team);
+
+  ship.pos = { x: ship.pos.x + 25, z: ship.pos.z - 10 };
+  ship.activity = { kind: 'screen', reason: 'roster_refresh_test' };
+  h.player.pos = { x: ship.pos.x + 200, z: ship.pos.z + 40 };
+  h.player.team = 3;
+  h.state.camera.zoom = 72;
+
+  assert.equal(live(h), baseline);
+  const refreshed = memberOf(baseline, ship.id);
+  assert.equal(refreshed.pos, ship.pos);
+  assert.equal(refreshed.activity, ship.activity);
+  assert.equal(refreshed.playerTeam, 3);
+  assert.equal(refreshed.authorityOrigin, h.player.pos);
+  assert.ok(refreshed.authorityRadius < radiusBefore);
+
+  ship.team = 2;
+  const teamed = live(h);
+  assert.notEqual(teamed, baseline);
+  assert.equal(memberOf(teamed, ship.id).team, 2);
+  assert.equal(squadOf(teamed, ship.id).faction, 'team_2');
+  assert.equal(live(h), teamed);
+});

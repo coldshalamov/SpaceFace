@@ -67,6 +67,7 @@ const DIRECTOR_PHASES = new Set(Object.values(DirectorPhase));
 const NORMALIZED_ROSTER_FLAG = '__spacefaceNormalizedAIRoster';
 const ROSTER_SIGNATURE_FLAG = '__spacefaceRosterSignature';
 const EMPTY_ATTACHMENTS = Object.freeze([]);
+const EMPTY_CAPABILITIES = Object.freeze([]);
 const AI_SPATIAL_MIN_COLLIDABLES = 96;
 // INF-029: reported-track grade for a dispatched offender with a dispatch snapshot. Credible
 // (above the doctrine 0.55 engagement floor) but never certain: the sighting is old.
@@ -109,8 +110,7 @@ export const aiPorts = {
     this._pendingManeuvers = new Map();
     // O12: last flushed maneuver per entity, replayed on the extra fixed steps of a catch-up frame.
     this._heldManeuvers = new Map();
-    this._capabilityCacheTick = -1;
-    this._capabilityCache = new Map();
+    this._capabilityCache = new WeakMap();
     this._tagCacheTick = -1;
     this._tagCache = new Map();
     this._subsystemFractionCacheTick = -1;
@@ -142,6 +142,7 @@ export const aiPorts = {
     this._rosterSquadsScratch = new Map();
     this._liveRosterScratch = null;
     this._liveRosterSnapshot = null;
+    this._rosterPass = 0;
     ensureEncounterState(this.state);
     this._diag = {
       schemaVersion: AI_CONTRACT_VERSION,
@@ -476,6 +477,7 @@ export const aiPorts = {
       options.candidates || null,
       options.contactRecords || null,
       options.dressingBatch || null,
+      hazardRange,
     );
     const tetherContacts = attachmentContacts(
       state,
@@ -609,13 +611,18 @@ export const aiPorts = {
     }
 
     const dressingBatch = requests.length > 1
-      ? (this._liveSensorDressingBatch ??= { rows: [], radii: [], ready: false }) : null;
+      ? (this._liveSensorDressingBatch ??= {
+        rows: [], radii: [], ready: false, first: null, left: [], right: [],
+      }) : null;
+    // querySensorBatch returns one shared candidate array or two disjoint
+    // observer groups. Their row indices stay fixed through this synchronous call.
+    if (dressingBatch) dressingBatch.first = requests[0].out;
     try {
       for (let index = 0; index < ids.length; index++) {
         const id = ids[index];
         const entry = liveSensorBatchEntry(entries, index);
         // A fallback may call the external query port. Resume sharing only after it returns.
-        if (dressingBatch && !entry.requestActive) dressingBatch.ready = false;
+        if (dressingBatch && !entry.requestActive) invalidateSensorBatch(dressingBatch);
         const frame = this._sensorFrameFor(id, tick, {
           freezeResults: false,
           candidates: entry.requestActive ? entry.request.out : null,
@@ -630,7 +637,8 @@ export const aiPorts = {
       }
     } finally {
       if (dressingBatch) {
-        dressingBatch.ready = false;
+        invalidateSensorBatch(dressingBatch);
+        dressingBatch.first = null;
         dressingBatch.rows.length = 0;
         dressingBatch.radii.length = 0;
       }
@@ -694,8 +702,6 @@ export const aiPorts = {
       // decision boundary.
       candidates.push(entity);
     }
-    candidates.sort((a, b) => compareIds(a && a.id, b && b.id));
-
     // Quiet live path: when membership + roster identity fields are unchanged, keep the
     // retained roster and only refresh per-tick mutable fields (pos/activity/alive/authority).
     // Avoids re-allocating members and rebuilding rosterSignature strings every tactical tick.
@@ -706,8 +712,8 @@ export const aiPorts = {
     if (live) {
       const retained = this._liveRosterScratch;
       if (retained && this._liveRosterSnapshot
-        && liveRosterMatchesSnapshot(this._liveRosterSnapshot, candidates, (entity) => this._capabilitiesFor(entity, tick))) {
-        refreshLiveRosterMembers(retained, candidates, playerId, playerTeam, authorityOrigin, authorityRadius);
+        && liveRosterMatchesSnapshot(this._liveRosterSnapshot, candidates, this, tick)) {
+        refreshLiveRosterMembers(this._liveRosterSnapshot, playerId, playerTeam, authorityOrigin, authorityRadius);
         candidates.length = 0;
         return retained;
       }
@@ -716,7 +722,10 @@ export const aiPorts = {
       this._liveRosterSnapshot = null;
     }
 
-    const snapshot = live ? [] : null;
+    // Source order may change with activity-bucket swaps. Canonicalize only on a
+    // real roster change. Each squad inherits this same member order.
+    candidates.sort((a, b) => compareIds(a.id, b.id));
+    const snapshot = live ? new Map() : null;
     for (const entity of candidates) {
       const ai = (entity.data && entity.data.ai) || entity.ai;
       const factionBehavior = normalizeFactionBehaviorProfile(ai.factionPresenceDoctrine);
@@ -758,7 +767,10 @@ export const aiPorts = {
       });
       squad.members.push(member);
       if (snapshot) {
-        snapshot.push({
+        snapshot.set(entity, {
+          entity,
+          member,
+          seenPass: 0,
           id: entity.id,
           team: entity.team,
           rosterRevision: rosterRevisionFor(entity),
@@ -779,7 +791,7 @@ export const aiPorts = {
 
     const roster = [];
     for (const squad of squads.values()) {
-      const members = freeze(squad.members.sort((a, b) => compareIds(a.id, b.id)));
+      const members = freeze(squad.members);
       const entry = {
         id: squad.id,
         doctrine: squad.doctrine,
@@ -807,17 +819,42 @@ export const aiPorts = {
   _capabilitiesFor(entity, tickOverride = null) {
     const state = this.state;
     const tick = Number.isInteger(tickOverride) ? tickOverride : (Number.isInteger(state && state.tick) ? state.tick : -1);
-    if (this._capabilityCacheTick !== tick) {
-      this._capabilityCacheTick = tick;
-      this._capabilityCache.clear();
+    // Roster validation, self and contact construction share one result. Cache by
+    // body identity (ids recycle). Between ticks recheck only the facts that can
+    // affect capabilities, including in-place subsystem damage and refits.
+    const previous = this._capabilityCache.get(entity);
+    if (previous?.tick === tick) return previous.value;
+    const runtime = combatRuntimeFor(state, entity.id);
+    const base = runtime?.capabilities;
+    const data = entity.data;
+    const ai = data?.ai;
+    const authored = ai?.capabilities || EMPTY_CAPABILITIES;
+    const role = String(ai?.role || ai?.preferredRole || ai?.archetype || '');
+    const weapons = data?.weapons;
+    let weaponMask = 0;
+    if (Array.isArray(weapons) && weapons.length) {
+      weaponMask = 1;
+      for (const weapon of weapons) {
+        if (weapon?.damageType === 'emp') { weaponMask = 3; break; }
+      }
     }
-    // The entity allocator may recycle a numeric ID before the tick changes.
-    let capabilities = this._capabilityCache.get(entity);
-    if (!capabilities) {
-      capabilities = Object.freeze(capabilitiesFor(state, entity));
-      this._capabilityCache.set(entity, capabilities);
+    if (previous && previous.role === role && previous.weaponMask === weaponMask
+        && Array.isArray(authored) && sameStringList(authored, previous.authored)
+        && matchesCapabilityFlags(previous, base)) {
+      previous.tick = tick;
+      return previous.value;
     }
-    return capabilities;
+    const flags = Object.create(null);
+    let flagCount = 0;
+    if (base) for (const name in base) {
+      if (!Object.hasOwn(base, name)) continue;
+      flags[name] = base[name] !== false;
+      flagCount++;
+    }
+    const value = Object.freeze(capabilitiesFor(flags, authored, weaponMask, role.toLowerCase()));
+    this._capabilityCache.set(entity, { tick, role, weaponMask, flags, flagCount, value,
+      authored: Array.isArray(authored) ? (authored.length ? authored.slice() : EMPTY_CAPABILITIES) : null });
+    return value;
   },
 
   _tagsFor(entity, runtime) {
@@ -1285,7 +1322,7 @@ function steeringPlanarRadius(entity) {
   return value;
 }
 
-function sensorSelf(state, entity, capabilities = capabilitiesFor(state, entity), attachmentIndex = null, freeze = Object.freeze, cacheOwner = null) {
+function sensorSelf(state, entity, capabilities, attachmentIndex = null, freeze = Object.freeze, cacheOwner = null) {
   const runtime = combatRuntimeFor(state, entity.id);
   const ai = entity.data && entity.data.ai || {};
   const heatMax = positive(runtime && runtime.heatMax, 100);
@@ -1621,7 +1658,13 @@ function hasActiveCloakRuntime(state, other) {
   return !!runtime && runtime.active === true;
 }
 
-function entityContacts(state, self, range, confidenceScale, helpers = null, attachmentIndex = null, freeze = Object.freeze, candidateScratch = null, outScratch = null, cacheOwner = null, candidateOverride = null, contactRecords = null, dressingBatch = null) {
+function invalidateSensorBatch(batch) {
+  batch.ready = false;
+  batch.left.length = 0;
+  batch.right.length = 0;
+}
+
+function entityContacts(state, self, range, confidenceScale, helpers, attachmentIndex, freeze, candidateScratch, outScratch, cacheOwner, candidateOverride, contactRecords, dressingBatch, hazardRange) {
   const out = outScratch || [];
   out.length = 0;
   const records = Array.isArray(contactRecords) ? contactRecords : null;
@@ -1639,13 +1682,20 @@ function entityContacts(state, self, range, confidenceScale, helpers = null, att
   const cloakNow = cloakLive ? cloakTimeS(state) : 0;
   const selfX = finite(self.pos && self.pos.x);
   const selfZ = finite(self.pos && self.pos.z);
-  const hazardRange = hazardObservationRange(self, range);
+  // A wing shares contact classification. Range, cloak, allegiance and memory
+  // remain observer-specific. A synchronous fade listener can change a body's
+  // role, so invalidate both groups before processing any more contacts.
+  const kinds = dressingBatch ? (candidates === dressingBatch.first ? dressingBatch.left : dressingBatch.right) : null;
   const hasContactBaseCache = !!(cacheOwner && typeof cacheOwner._contactBaseFor === 'function');
   let contactBaseCache = null;
   for (let ci = 0; ci < candidates.length; ci++) {
     const other = candidates[ci];
     if (!other || other === self || !other.alive) continue;
-    const kind = contactKindFor(other);
+    let kind = kinds ? kinds[ci] : undefined;
+    if (kind === undefined) {
+      kind = contactKindFor(other);
+      if (kinds) kinds[ci] = kind;
+    }
     if (!kind) continue;
     const op = other.pos;
     const dx = selfX - (op ? finite(op.x) : 0);
@@ -1659,11 +1709,10 @@ function entityContacts(state, self, range, confidenceScale, helpers = null, att
       const dispatched = emitCloakFadeContact(state, self, other, kind, cloakNow, attachmentIndex, freeze, out, records, cacheOwner);
       // Fade can dispatch a synchronous event. Recheck the cache tick after dispatch.
       contactBaseCache = null;
-      if (dispatched && dressingBatch) dressingBatch.ready = false;
+      if (dispatched && dressingBatch) invalidateSensorBatch(dressingBatch);
       continue;
     }
     if (outOfRange) continue;
-    const distance = Math.sqrt(distanceSq);
     // Inert hazards beyond the avoidance horizon cannot steer this tick: the obstacle sweep
     // only looks a little over one second ahead and the thrown-body reflex window is 1.1 s.
     // Keeping the near ring means cover and grab-scale bodies still read, while the far 82 %
@@ -1683,7 +1732,7 @@ function entityContacts(state, self, range, confidenceScale, helpers = null, att
     } else {
       base = buildContactBase(state, other, combatRuntimeFor(state, other.id), attachmentIndex, kind, freeze, cacheOwner);
     }
-    const confidence = confidenceFor(distance, range, confidenceScale);
+    const confidence = confidenceFor(Math.sqrt(distanceSq), range, confidenceScale);
     const threat = hostile ? threatFor(state, self, other, true) : 0;
     if (records) {
       out.push(fillSensorContact(ensureSensorContactRecord(records, out.length), base, confidence, threat, hostile));
@@ -1713,7 +1762,7 @@ function entityContacts(state, self, range, confidenceScale, helpers = null, att
       const kind = contactKindFor(other);
       if (!kind) continue;
       const dispatched = emitCloakFadeContact(state, self, other, kind, cloakNow, attachmentIndex, freeze, out, records, cacheOwner);
-      if (dispatched && dressingBatch) dressingBatch.ready = false;
+      if (dispatched && dressingBatch) invalidateSensorBatch(dressingBatch);
     }
   }
   // The Crucible pilot is the cohort's broadcast objective. Track that one ship beyond
@@ -2149,35 +2198,37 @@ function normalizeManeuverRequest(request, fallbackTick) {
   });
 }
 
-function capabilitiesFor(state, entity) {
-  const runtime = combatRuntimeFor(state, entity.id);
+function matchesCapabilityFlags(previous, base) {
+  if (!base) return previous.flagCount === 0;
+  let count = 0;
+  for (const name in base) {
+    if (!Object.hasOwn(base, name)) continue;
+    if (previous.flags[name] !== (base[name] !== false)) return false;
+    count++;
+  }
+  return count === previous.flagCount;
+}
+
+function capabilitiesFor(flags, authored, weaponMask, role) {
   const out = new Set();
-  const base = runtime && runtime.capabilities || {};
-  const disabled = new Set();
-  for (const [name, enabled] of Object.entries(base)) if (enabled === false) disabled.add(name);
   const add = (capability) => {
     if (typeof capability !== 'string') return;
-    if (capabilityBlocked(capability, disabled)) return;
+    const dependencies = CAPABILITY_DEPENDENCIES[capability];
+    if (Array.isArray(dependencies)) {
+      for (const dependency of dependencies) if (flags[dependency] === false) return;
+    } else if (flags[capability] === false) return;
     out.add(capability);
   };
-  for (const [name, enabled] of Object.entries(base)) if (enabled !== false) out.add(name);
-  const ai = entity.data && entity.data.ai || {};
-  for (const capability of ai.capabilities || []) add(capability);
-  const weapons = entity.data && Array.isArray(entity.data.weapons) ? entity.data.weapons : [];
-  if (weapons.length > 0) add('ranged');
-  if (weapons.some((weapon) => weapon && weapon.damageType === 'emp')) add('disable');
-  const role = String(ai.role || ai.preferredRole || ai.archetype || '').toLowerCase();
+  for (const name in flags) if (flags[name]) out.add(name);
+  for (const capability of authored) add(capability);
+  if (weaponMask & 1) add('ranged');
+  if (weaponMask & 2) add('disable');
   if (role.includes('sniper')) add('ranged');
   if (role.includes('tug')) add('tug');
   if (role.includes('thief')) add('steal');
   if (role.includes('screen')) add('screen');
   if (role.includes('support')) add('disable');
   return [...out].sort();
-}
-
-function capabilityBlocked(capability, disabled) {
-  const dependencies = CAPABILITY_DEPENDENCIES[capability] || [capability];
-  return dependencies.some((dependency) => disabled.has(dependency));
 }
 
 function subsystemFractions(runtime) {
@@ -2359,12 +2410,14 @@ function attachmentsFor(index, entityId) {
  * Mutable per-tick fields (pos/activity/alive/passive/authority) are excluded here because
  * refreshLiveRosterMembers already keeps them fresh on the retained roster.
  */
-function liveRosterMatchesSnapshot(snapshot, candidates, capabilitiesFor) {
-  if (!snapshot || snapshot.length !== candidates.length) return false;
+function liveRosterMatchesSnapshot(snapshot, candidates, owner, tick) {
+  if (snapshot.size !== candidates.length) return false;
+  const pass = ++owner._rosterPass;
   for (let i = 0; i < candidates.length; i++) {
     const entity = candidates[i];
-    const snap = snapshot[i];
-    if (entity.id !== snap.id || entity.team !== snap.team) return false;
+    const snap = snapshot.get(entity);
+    if (!snap || snap.seenPass === pass || entity.id !== snap.id || entity.team !== snap.team) return false;
+    snap.seenPass = pass;
     const ai = (entity.data && entity.data.ai) || entity.ai;
     if (!ai) return false;
     if (rosterRevisionFor(entity) !== snap.rosterRevision) return false;
@@ -2379,7 +2432,7 @@ function liveRosterMatchesSnapshot(snapshot, candidates, capabilitiesFor) {
     if (positive(ai.formationBound, DEFAULT_FORMATION_BOUND) !== snap.formationBound) return false;
     if ((ai.preferredRole || ai.role || '') !== snap.preferredRole) return false;
     if (normalizeCombatDoctrineId(ai.combatDoctrineId) !== snap.combatDoctrineId) return false;
-    if (!sameStringList(capabilitiesFor(entity) || [], snap.capabilities)) return false;
+    if (!sameStringList(owner._capabilitiesFor(entity, tick), snap.capabilities)) return false;
     const rawBehavior = ai.factionPresenceDoctrine || null;
     // Same frozen profile object as at build: its normalized form cannot have changed.
     // A replaced object, or a mutable one (which may have been edited in place), is compared
@@ -2419,32 +2472,20 @@ function sameFactionBehavior(left, right) {
     && left.fixedRoute === right.fixedRoute;
 }
 
-function refreshLiveRosterMembers(roster, candidates, playerId, playerTeam, authorityOrigin, authorityRadius) {
-  // Candidates are sorted by id; roster members within each squad are sorted by id.
-  // Walk candidates once via id map for O(n) refresh.
-  const byId = refreshLiveRosterMembers._byId || (refreshLiveRosterMembers._byId = new Map());
-  byId.clear();
-  for (let i = 0; i < candidates.length; i++) {
-    const entity = candidates[i];
-    byId.set(entity.id, entity);
-  }
-  for (let s = 0; s < roster.length; s++) {
-    const members = roster[s].members;
-    for (let m = 0; m < members.length; m++) {
-      const member = members[m];
-      const entity = byId.get(member.id);
-      if (!entity) continue;
-      const ai = (entity.data && entity.data.ai) || entity.ai;
-      member.alive = entity.alive !== false;
-      member.pos = entity.pos || null;
-      member.activity = entity.activity || null;
-      member.team = entity.team;
-      member.passive = !!(ai && ai.passive === true);
-      member.playerId = playerId;
-      member.playerTeam = playerTeam;
-      member.authorityOrigin = authorityOrigin;
-      member.authorityRadius = authorityRadius;
-    }
+function refreshLiveRosterMembers(snapshot, playerId, playerTeam, authorityOrigin, authorityRadius) {
+  for (const snap of snapshot.values()) {
+    const entity = snap.entity;
+    const member = snap.member;
+    const ai = (entity.data && entity.data.ai) || entity.ai;
+    member.alive = entity.alive !== false;
+    member.pos = entity.pos || null;
+    member.activity = entity.activity || null;
+    member.team = entity.team;
+    member.passive = !!(ai && ai.passive === true);
+    member.playerId = playerId;
+    member.playerTeam = playerTeam;
+    member.authorityOrigin = authorityOrigin;
+    member.authorityRadius = authorityRadius;
   }
 }
 
