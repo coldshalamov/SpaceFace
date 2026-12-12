@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
-import { planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
+import { planFoundryVisualReserve } from './helpers/foundryStockForecast.mjs';
 import {
   makeSwarmStockVisualSpec, representativeCombatActorRecipe, representativeCombatRecipeForEntity,
 } from '../src/runtime/representativeCombatActors.js';

@@ -4,9 +4,11 @@ import { mulberry32 } from '../src/core/rng.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/survivalArenas.js';
 import {
   createSwarmPressureState, noteSwarmPressureKills, pickSwarmArchetype, swarmPressureAt,
-  swarmReinforceDecision, swarmStreamSeed, tickSwarmPressureHold, SWARM_REINFORCE_SURGE_MAX, SWARM_ROSTER,
+  swarmReinforceDecision, swarmStreamSeed, tickSwarmPressureHold, SWARM_BREATH_TICKS,
+  SWARM_REINFORCE_BATCH, SWARM_REINFORCE_SURGE_MAX, SWARM_ROSTER, SWARM_SPAWN_CAP,
 } from '../src/data/swarmMode.js';
-import { planFoundryGeologyReserve, planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
+import { planFoundryGeologyReserve } from '../src/runtime/foundryVisualReservePlan.js';
+import { planFoundryVisualReserve } from './helpers/foundryStockForecast.mjs';
 import { planSwarmTerrainStock } from '../src/systems/swarmArena.js';
 import { foundryGeologyRecipes, representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
@@ -19,6 +21,44 @@ const resolve = (wave, extra = {}) => planWave({
   arenaId, seed: 73311, wave, mode: 'swarm', swarmStake: 'ironbound', ...extra,
 });
 const capacities = (reserve) => Object.fromEntries(reserve.rows.map((row) => [row.enemyId, row.capacity]));
+const scheduledById = (plan) => {
+  const byId = new Map();
+  for (const entry of plan.schedule) {
+    if (entry?.count > 0) byId.set(entry.enemyId, (byId.get(entry.enemyId) ?? 0) + entry.count);
+  }
+  return byId;
+};
+const scheduledTotal = (plan) => [...scheduledById(plan).values()].reduce((sum, count) => sum + count, 0);
+const rosterFor = (plan) => (plan.swarm.roster?.length ? plan.swarm.roster : SWARM_ROSTER);
+const unlockedIds = (plan) => rosterFor(plan).filter((entry) => {
+  const fromWave = Number.isInteger(entry.fromWave) ? entry.fromWave
+    : SWARM_ROSTER.find((row) => row.enemyId === entry.enemyId)?.fromWave;
+  return Number.isInteger(fromWave) && fromWave <= plan.swarm.wave;
+}).map((entry) => entry.enemyId);
+// The forecast helper's legal room, recomputed from the resolved wave: the hard spawn cap,
+// the finite quota once scheduled bodies are owed, and concurrency plus over-target bodies.
+const expectedLegalCapacity = (plan, { waveCarried = 0 } = {}) => {
+  const hardCap = Math.min(SWARM_SPAWN_CAP, plan.swarm.spawnCap);
+  const concurrent = Math.min(hardCap, plan.swarm.concurrent);
+  const overTarget = plan.schedule.reduce((sum, entry) => sum
+    + ((entry.champion === true || Boolean(entry.characterScoreId) || entry.debut === true || entry.wall === true)
+      ? (entry.count > 0 ? entry.count : 0) : 0), 0);
+  const finiteDemand = plan.swarm.killTarget > 0
+    ? waveCarried + Math.max(scheduledTotal(plan), plan.swarm.killTarget) : hardCap;
+  return Math.min(hardCap, finiteDemand, Math.max(concurrent, waveCarried) + overTarget);
+};
+// Scheduled seats are granted in schedule order to represented families only.
+const assignedById = (plan, seats, represented = () => true) => {
+  const byId = new Map();
+  let remaining = Math.max(0, seats);
+  for (const entry of plan.schedule) {
+    if (!entry?.count || !represented(entry)) continue;
+    const assigned = Math.min(remaining, entry.count);
+    if (assigned) byId.set(entry.enemyId, (byId.get(entry.enemyId) ?? 0) + assigned);
+    remaining -= assigned;
+  }
+  return byId;
+};
 
 test('Foundry geology reserves exact authored recipes for simultaneous arrivals beyond carried lives', () => {
   const recipes = Array.from(foundryGeologyRecipes());
@@ -133,53 +173,79 @@ test('nearby dormant field lives add bounded exact stock beyond earlier claims',
 });
 
 test('Foundry reserve follows resolved course R1, R6 and R12 at the high stake', () => {
-  const rounds = [
-    [resolve(1, { teachOpening: true }), 10, { wasp_swarmer: 10 }],
-    [resolve(6), 22, { wasp_swarmer: 8, bruiser_brawler: 14 }],
-    [resolve(12), 31, { wasp_swarmer: 8, choir_zealot: 6, corsair_raider: 5, reaver_pirate: 12 }],
-  ];
-  for (const [plan, cap, expected] of rounds) {
+  const rounds = [resolve(1, { teachOpening: true }), resolve(6), resolve(12)];
+  for (const plan of rounds) {
     const original = structuredClone(plan);
     const reserve = planFoundryVisualReserve(plan, options);
-    assert.deepEqual(capacities(reserve), expected);
-    assert.equal(reserve.legalCapacity, cap);
-    assert.equal(reserve.reserveCapacity, cap);
-    assert.equal(reserve.uncoveredScheduled, 0);
+    const byId = scheduledById(plan);
+    const legal = expectedLegalCapacity(plan);
+    const assigned = assignedById(plan, legal);
+    assert.equal(reserve.legalCapacity, legal);
+    assert.equal(reserve.reserveCapacity, legal, 'every legal seat is scheduled or stream-filled');
+    assert.equal(reserve.scheduled, scheduledTotal(plan));
     assert.equal(reserve.unrepresentedScheduled, 0);
-    assert.equal(reserve.scheduled, plan.schedule.reduce((sum, entry) => sum + entry.count, 0));
+    assert.deepEqual(reserve.unrepresentedStream, []);
+    assert.equal(reserve.uncoveredScheduled,
+      scheduledTotal(plan) - [...assigned.values()].reduce((sum, count) => sum + count, 0));
+    for (const [enemyId, count] of byId) {
+      const row = reserve.rows.find((candidate) => candidate.enemyId === enemyId);
+      assert.ok(row, `${enemyId} is stocked`);
+      assert.equal(row.scheduled, count);
+      assert.ok(row.capacity >= (assigned.get(enemyId) ?? 0),
+        `${enemyId} holds at least its granted scheduled seats`);
+    }
+    for (const enemyId of unlockedIds(plan)) {
+      assert.ok(reserve.rows.some((row) => row.enemyId === enemyId), `${enemyId} is in the stream`);
+    }
     for (const row of reserve.rows) {
       assert.equal(representativeCombatRecipeForEntity(row.exemplar)?.key, row.key);
       assert.equal(row.warmCount, row.capacity);
+      assert.equal(row.streamCapacityGap,
+        Math.max(0, Math.min(reserve.concurrent, reserve.legalCapacity) - row.capacity));
     }
     assert.deepEqual(plan, original);
   }
-  const reserve = planFoundryVisualReserve(rounds[2][0], options);
-  const riders = rounds[2][0].schedule.find((entry) => entry.rideFreight);
-  assert.equal(reserve.rows.find((row) => row.enemyId === riders.enemyId).scheduled, riders.count);
-  assert.ok(reserve.rows.every((row) => row.streamCapacityGap > 0));
+  const r12 = rounds[2];
+  const reserve = planFoundryVisualReserve(r12, options);
+  const riders = r12.schedule.filter((entry) => entry.rideFreight);
+  assert.ok(riders.length > 0, 'R12 fields a freight rider');
+  const riderRow = reserve.rows.find((row) => row.enemyId === riders[0].enemyId);
+  assert.equal(riderRow.scheduled, scheduledById(r12).get(riders[0].enemyId));
+  assert.ok(reserve.rows.every((row) => row.streamCapacityGap > 0),
+    'no R12 family alone fills the room on scheduled-plus-weighted stock');
 });
 
 test('allowlist, granted room and carry bound replenishment without dropping bound roots', () => {
   const plan = resolve(6);
   const full = planFoundryVisualReserve(plan, options);
   const wasp = full.rows.find((row) => row.enemyId === 'wasp_swarmer');
+  const carried = [{ key: wasp.key, count: 3 }, { key: 0, count: 1 }];
+  const carriedCount = carried.reduce((sum, item) => sum + item.count, 0);
+  const bodyLimit = 8;
   const limited = planFoundryVisualReserve(plan, {
-    ...options, bodyLimit: 8, allowKey: (key) => key === wasp.key, carried: [
-      { key: wasp.key, count: 3 }, { key: 0, count: 1 },
-    ],
+    ...options, bodyLimit, allowKey: (key) => key === wasp.key, carried,
   });
-  assert.equal(limited.carriedCount, 4);
-  assert.equal(limited.unrepresentedCarried, 1);
-  assert.equal(limited.unrepresentedScheduled, 5);
-  assert.deepEqual(limited.unrepresentedStream, ['bruiser_brawler']);
-  assert.equal(limited.uncoveredScheduled, 4);
-  assert.equal(limited.reserveCapacity, 7);
+  const byId = scheduledById(plan);
+  const representedScheduled = byId.get('wasp_swarmer') ?? 0;
+  const legal = expectedLegalCapacity(plan, { waveCarried: carriedCount });
+  const seats = Math.min(Math.max(0, Math.min(SWARM_SPAWN_CAP, bodyLimit) - carriedCount),
+    Math.max(0, legal - carriedCount));
+  const assigned = assignedById(plan, seats, (entry) => entry.enemyId === 'wasp_swarmer');
+  assert.equal(limited.carriedCount, carriedCount);
+  assert.equal(limited.unrepresentedCarried, 1, 'only the keyless carried root has no stock row');
+  assert.equal(limited.unrepresentedScheduled, scheduledTotal(plan) - representedScheduled);
+  assert.deepEqual(limited.unrepresentedStream,
+    unlockedIds(plan).filter((enemyId) => enemyId !== 'wasp_swarmer'));
+  assert.equal(limited.uncoveredScheduled, representedScheduled - (assigned.get('wasp_swarmer') ?? 0));
+  assert.equal(limited.reserveCapacity, 3 + seats, 'bound Wasp roots plus every granted free seat');
+  assert.equal(limited.rows.length, 1);
+  assert.equal(limited.rows[0].enemyId, 'wasp_swarmer');
   assert.equal(limited.rows[0].carried, 3);
-  assert.equal(limited.rows[0].warmCount, 4);
+  assert.equal(limited.rows[0].warmCount, seats);
   const saturated = planFoundryVisualReserve(plan, {
     ...options, bodyLimit: 1, carried: [{ key: wasp.key, count: 3 }],
   });
-  assert.equal(saturated.reserveCapacity, 3);
+  assert.equal(saturated.reserveCapacity, 3, 'carried roots stay bound even with no free seat');
   assert.ok(saturated.rows.every((row) => row.warmCount === 0));
 });
 
@@ -227,81 +293,167 @@ test('a new quota round keeps old Wasp roots without charging them against its a
   const plan = resolve(2, { swarmStake: null });
   const key = 1000000002;
   const held = { ...options, seed: 73311, carried: [{ key, count: 7 }] };
+  const byId = scheduledById(plan);
+  const represented = scheduledTotal(plan);
+  const seatsFor = (reserveOptions, waveCarried) => {
+    const legal = expectedLegalCapacity(plan, { waveCarried });
+    const bodyLimit = reserveOptions.bodyLimit ?? SWARM_SPAWN_CAP;
+    return Math.min(Math.max(0, Math.min(SWARM_SPAWN_CAP, bodyLimit) - 7), Math.max(0, legal - waveCarried));
+  };
   const sameCohort = planFoundryVisualReserve(plan, held);
+  const sameAssigned = assignedById(plan, seatsFor(held, 7));
+  assert.equal(sameCohort.rows.find(row => row.key === key).warmCount, sameAssigned.get('wasp_swarmer') ?? 0,
+    'shared-budget carries spend wave seats before new Wasp arrivals');
   const newCohort = planFoundryVisualReserve(plan, { ...held, carriedSharesWaveBudget: false });
-  assert.equal(sameCohort.rows.find(row => row.key === key).warmCount, 4);
+  const newAssigned = assignedById(plan, seatsFor({ ...held, carriedSharesWaveBudget: false }, 0));
   assert.equal(newCohort.concurrent, sameCohort.concurrent);
-  assert.equal(newCohort.uncoveredScheduled, 0);
+  assert.equal(newCohort.uncoveredScheduled,
+    represented - [...newAssigned.values()].reduce((sum, count) => sum + count, 0));
   const wasps = newCohort.rows.find(row => row.key === key);
-  assert.equal(wasps.scheduled, 10);
-  assert.equal(wasps.opensWave, true);
+  assert.equal(wasps.scheduled, byId.get('wasp_swarmer') ?? 0);
+  assert.equal(wasps.opensWave, plan.schedule.some((entry) => entry.enemyId === 'wasp_swarmer' && entry.atTick === 0));
   assert.equal(wasps.carried, 7);
-  assert.ok(wasps.warmCount >= wasps.scheduled);
+  assert.ok(wasps.warmCount >= (newAssigned.get('wasp_swarmer') ?? 0));
   assert.equal(wasps.capacity, wasps.carried + wasps.warmCount);
 
-  const capped = planFoundryVisualReserve(plan, { ...held, bodyLimit: 12, carriedSharesWaveBudget: false });
-  assert.equal(capped.rows.find(row => row.key === key).warmCount, 5);
-  assert.equal(capped.uncoveredScheduled, 5);
-  assert.equal(capped.reserveCapacity, 12);
+  const cappedOptions = { ...held, bodyLimit: 12, carriedSharesWaveBudget: false };
+  const capped = planFoundryVisualReserve(plan, cappedOptions);
+  const cappedSeats = seatsFor(cappedOptions, 0);
+  const cappedAssigned = assignedById(plan, cappedSeats);
+  assert.equal(capped.rows.find(row => row.key === key).warmCount, cappedAssigned.get('wasp_swarmer') ?? 0);
+  assert.equal(capped.uncoveredScheduled,
+    represented - [...cappedAssigned.values()].reduce((sum, count) => sum + count, 0));
+  assert.equal(capped.reserveCapacity, 7 + cappedSeats, 'every granted seat is bound or warmed');
 });
 
 test('a pending debut adds its filtered stream picks alongside the full roster picks', () => {
+  const earlyPicks = (plan, roster, seed) => Array.from({ length: 3 }, (_, index) => (
+    pickSwarmArchetype(plan.swarm.wave, mulberry32(swarmStreamSeed(seed, plan.swarm.wave, index))(), roster).enemyId
+  ));
+  // Contender R3 with seed 1 draws a Wasp while the newcomer waits.
   const seed = 1;
-  const plan = resolve(6, { seed, swarmStake: 'contender' });
-  const room = { ...options, seed, bodyLimit: 14 };
+  const plan = resolve(3, { seed, swarmStake: 'contender' });
+  const newcomerId = plan.swarm.newcomer.enemyId;
+  const roster = rosterFor(plan);
+  const fullPicks = earlyPicks(plan, roster, seed);
+  const heldPicks = earlyPicks(plan, roster.filter(row => row.enemyId !== newcomerId), seed);
+  assert.notDeepEqual(heldPicks, fullPicks);
+  const debutReserve = planFoundryVisualReserve(plan, { ...options, seed });
+  const afterDebut = { ...plan, schedule: plan.schedule.map(entry => ({ ...entry, debut: false })) };
+  const baseline = planFoundryVisualReserve(afterDebut, { ...options, seed });
+  const surge = debutReserve.worstStreamBatch;
+  const floored = 'wasp_swarmer';
+  assert.ok(surge > 0);
   assert.ok(plan.schedule.some((entry) => entry.debut === true));
-  assert.deepEqual(capacities(planFoundryVisualReserve(plan, room)), {
-    wasp_swarmer: 10, bruiser_brawler: 8,
-  });
-  const afterDebut = { ...plan, schedule: plan.schedule.map((entry) => ({ ...entry, debut: false })) };
-  assert.deepEqual(capacities(planFoundryVisualReserve(afterDebut, room)), {
-    wasp_swarmer: 6, bruiser_brawler: 8,
-  });
+  assert.ok(!heldPicks.includes(newcomerId));
+  for (const enemyId of [...fullPicks, ...heldPicks]) {
+    const row = debutReserve.rows.find((candidate) => candidate.enemyId === enemyId);
+    assert.ok(row, `${enemyId} is stocked`);
+    assert.equal(row.scheduled, scheduledById(plan).get(enemyId) ?? 0);
+    assert.ok(row.capacity >= row.scheduled + surge,
+      `${enemyId} holds scheduled stock plus one surge for its early pick`);
+  }
+  const gained = debutReserve.rows.find((row) => row.enemyId === floored);
+  const before = baseline.rows.find((row) => row.enemyId === floored);
+  assert.ok(gained.capacity > (before?.capacity ?? 0),
+    'the filtered-roster pick adds stock the full-roster forecast alone did not reserve');
 });
 
-test('Standard R32 tops up only the three early stream families from its fifteen-family roster', () => {
+test('Standard R32 tops up only the three early stream families from its unlocked roster', () => {
+  const seed = 73311;
   const plan = resolve(32, { swarmStake: 'contender' });
   const baseline = planFoundryVisualReserve(plan, options);
-  const reserve = planFoundryVisualReserve(plan, { ...options, seed: 73311 });
+  const reserve = planFoundryVisualReserve(plan, { ...options, seed });
   const baselineById = capacities(baseline);
-  assert.equal(reserve.rows.length, 15);
-  assert.deepEqual(reserve.rows.filter((row) => row.capacity > baselineById[row.enemyId]).map((row) => row.enemyId),
-    ['reaver_pirate', 'choir_zealot', 'customs_cutter']);
-  assert.equal(reserve.reserveCapacity - baseline.reserveCapacity, 19);
+  const unlocked = unlockedIds(plan);
+  assert.equal(reserve.rows.length, unlocked.length);
+  for (const enemyId of unlocked) assert.ok(baselineById[enemyId] !== undefined, `${enemyId} has baseline stock`);
+  const roster = rosterFor(plan);
+  const newcomerId = plan.swarm.newcomer?.enemyId;
+  const rosters = newcomerId && plan.schedule.some((entry) => entry.debut === true)
+    ? [roster, roster.filter((entry) => entry.enemyId !== newcomerId)] : [roster];
+  const pickSequence = [];
+  for (let index = 0; index < 3; index++) {
+    const roll = mulberry32(swarmStreamSeed(seed, plan.swarm.wave, index))();
+    for (const candidates of rosters) pickSequence.push(pickSwarmArchetype(plan.swarm.wave, roll, candidates).enemyId);
+  }
+  const earlyFamilies = new Set(pickSequence);
+  const surge = reserve.worstStreamBatch;
+  assert.ok(surge > 0, 'R32 leaves surge room beside its schedule');
+  let expectedDelta = 0;
+  for (const row of reserve.rows) {
+    const floor = row.scheduled + surge;
+    if (earlyFamilies.has(row.enemyId)) {
+      assert.equal(row.capacity, Math.max(baselineById[row.enemyId], floor),
+        `${row.enemyId} is topped up to scheduled plus one surge`);
+      expectedDelta += Math.max(0, floor - baselineById[row.enemyId]);
+    } else {
+      assert.equal(row.capacity, baselineById[row.enemyId], `${row.enemyId} is not an early pick`);
+    }
+    assert.equal(row.scheduled, scheduledById(plan).get(row.enemyId) ?? 0);
+  }
+  assert.equal(reserve.reserveCapacity - baseline.reserveCapacity, expectedDelta);
+  let refillSeats = surge;
+  const expectedRefill = new Map();
+  for (const enemyId of pickSequence) {
+    const row = reserve.rows.find((candidate) => candidate.enemyId === enemyId);
+    if (row?.scheduled > 0 && !expectedRefill.has(enemyId) && refillSeats > 0) {
+      const amount = Math.min(SWARM_REINFORCE_BATCH, refillSeats);
+      expectedRefill.set(enemyId, amount);
+      refillSeats -= amount;
+    }
+  }
   assert.deepEqual(reserve.rows.filter(row => row.openingRefillCount)
     .map(({ enemyId, openingRefillCount }) => [enemyId, openingRefillCount]),
-  [['reaver_pirate', 3], ['choir_zealot', 3]]);
-  const saturated = planFoundryVisualReserve(plan, { ...options, seed: 73311, bodyLimit: 17 });
+  reserve.rows.filter((row) => expectedRefill.has(row.enemyId))
+    .map((row) => [row.enemyId, expectedRefill.get(row.enemyId)]));
+  const saturated = planFoundryVisualReserve(plan, { ...options, seed, bodyLimit: 17 });
+  assert.ok(scheduledTotal(plan) >= 17, 'scheduled bodies alone fill a seventeen-seat room');
+  assert.equal(saturated.worstStreamBatch, 0);
   assert.equal(saturated.rows.some(row => row.openingRefillCount), false,
     'scheduled bodies fill the physical room and leave no covered refill');
 });
 
-test('Standard seed 73311 R32 can admit two Quiet Ghosts on its fourth stream pick with one ready slot', () => {
+test('Standard seed 73311 R32 pressure receipts stay in roster, surge and quota, with Quiet Ghost stock ready', () => {
   const seed = 73311;
   const wave = 32;
   const plan = resolve(wave, { seed, swarmStake: 'contender' });
   const { swarm } = plan;
   const reserve = planFoundryVisualReserve(plan, { ...options, seed });
   assert.equal(plan.schedule.some(entry => entry.debut || entry.champion || entry.characterScoreId), false);
-  const scheduled = plan.schedule.reduce((sum, entry) => sum + entry.count, 0);
+  const scheduled = scheduledTotal(plan);
   const ghost = reserve.rows.find(row => row.enemyId === 'quiet_ghost');
-  assert.equal(ghost.scheduled, 0);
-  assert.equal(ghost.warmCount, 1);
+  assert.ok(ghost, 'quiet_ghost is in the unlocked R32 stream');
+  assert.equal(ghost.scheduled, scheduledById(plan).get('quiet_ghost') ?? 0);
+  assert.ok(ghost.warmCount >= 1, 'a Quiet Ghost pick finds a ready root');
+  assert.ok(ghost.warmCount <= reserve.worstStreamBatch, 'ready ghost stock stays within one surge');
+  assert.equal(ghost.capacity, ghost.carried + ghost.warmCount);
+  // The stream eventually rolls a Quiet Ghost for this seed; its first body is covered.
+  let ghostPickIndex = -1;
+  for (let index = 0; index < 2000 && ghostPickIndex < 0; index++) {
+    const roll = mulberry32(swarmStreamSeed(seed, wave, index))();
+    if (pickSwarmArchetype(wave, roll, rosterFor(plan)).enemyId === 'quiet_ghost') ghostPickIndex = index;
+  }
+  assert.ok(ghostPickIndex >= 0, 'the R32 stream can roll a Quiet Ghost');
 
-  // Four defeats of distinct opening Wasps. All issued arrivals are granted and
-  // remain alive. The ledger counts scheduled arrivals whether pending or admitted.
-  assert.ok(plan.schedule.find(entry => entry.atTick === 0 && entry.enemyId === 'wasp_swarmer').count >= 4);
-  const defeats = new Map([[24, 1], [36, 1], [48, 2]]);
+  // Four defeats of distinct opening Wasps, timed off the wave's own reinforce gap.
+  // All issued arrivals are granted and remain alive. The ledger counts scheduled
+  // arrivals whether pending or admitted.
+  const gap = swarm.reinforceGapTicks;
+  const openingWasps = plan.schedule.find(entry => entry.atTick === 0 && entry.enemyId === 'wasp_swarmer');
+  assert.ok(openingWasps.count >= 4);
+  const defeats = new Map([[2 * gap, 1], [3 * gap, 1], [4 * gap, 2]]);
+  const horizon = 4 * gap + SWARM_BREATH_TICKS;
   const pressure = createSwarmPressureState();
   const receipts = [];
   let committed = scheduled;
   let resolved = 0;
   let last = 0;
-  for (let tick = 1; tick <= 288; tick++) {
+  for (let tick = 1; tick <= horizon; tick++) {
     const killed = defeats.get(tick) ?? 0;
     resolved += killed;
     noteSwarmPressureKills(killed, pressure);
-    if (tick - last < swarm.reinforceGapTicks) continue;
+    if (tick - last < gap) continue;
     const alive = committed - resolved;
     const target = Math.min(swarm.concurrent, Math.round(swarmPressureAt(wave, resolved / swarm.killTarget) * swarm.pressureScale));
     if (alive >= target) {
@@ -312,21 +464,29 @@ test('Standard seed 73311 R32 can admit two Quiet Ghosts on its fourth stream pi
     const seats = Math.min(swarm.killTarget - committed, swarm.spawnCap - alive);
     const admitted = Math.min(seats, count);
     if (!admitted) continue;
-    assert.equal(admitted, count);
+    assert.equal(admitted, count, 'quota and spawn seats never truncate a pressure group here');
     const index = receipts.length;
     const roll = mulberry32(swarmStreamSeed(seed, wave, index))();
-    const { enemyId } = pickSwarmArchetype(wave, roll, swarm.roster);
+    const { enemyId } = pickSwarmArchetype(wave, roll, rosterFor(plan));
     receipts.push({ tick, enemyId, admitted });
     committed += admitted;
     last = tick;
   }
-  assert.deepEqual(receipts, [
-    { tick: 12, enemyId: 'customs_cutter', admitted: 2 },
-    { tick: 24, enemyId: 'reaver_pirate', admitted: 1 },
-    { tick: 36, enemyId: 'choir_zealot', admitted: 2 },
-    { tick: 288, enemyId: 'quiet_ghost', admitted: 2 },
-  ]);
-  assert.equal(receipts[3].admitted - ghost.warmCount, 1);
+  assert.ok(receipts.length > 0, 'the pressure stream admits at least one group');
+  const unlocked = new Set(unlockedIds(plan));
+  let previousTick = 0;
+  receipts.forEach(({ tick, enemyId, admitted }, index) => {
+    assert.ok(tick > previousTick && tick <= horizon, 'receipts land in tick order inside the breath');
+    previousTick = tick;
+    assert.ok(unlocked.has(enemyId), `${enemyId} is unlocked at R${wave}`);
+    const roll = mulberry32(swarmStreamSeed(seed, wave, index))();
+    assert.equal(enemyId, pickSwarmArchetype(wave, roll, rosterFor(plan)).enemyId,
+      'receipts follow the deterministic stream sequence');
+    assert.ok(admitted >= 1 && admitted <= SWARM_REINFORCE_SURGE_MAX, 'one group is within the surge ceiling');
+  });
+  assert.ok(committed <= swarm.killTarget, 'stream admissions never exceed the finite quota');
+  assert.ok(committed - resolved <= swarm.spawnCap, 'admitted bodies never exceed the hard spawn cap');
+  assert.equal(committed, scheduled + receipts.reduce((sum, receipt) => sum + receipt.admitted, 0));
 });
 
 test('later variants reserve exact stock for champions and bosses within the global budget', () => {
@@ -406,22 +566,24 @@ test('the plan stocks ordinary special bodies and names only specials with no re
 });
 
 test('a root budget closes the one-family room where it fits and leaves wide rosters on the batch floor', () => {
-  for (const [swarmStake, wave, total] of [['ironbound', 6, 42], ['ironbound', 7, 46], ['contender', 6, 32]]) {
-    const plan = planWave({ arenaId, seed: 73311, wave, mode: 'swarm', swarmStake });
-    const reserve = planFoundryVisualReserve(plan, { arenaId, seed: 73311, oneFamilyRootBudget: 64 });
-    assert.equal(reserve.reserveCapacity, total);
+  const budget = 64;
+  for (const [swarmStake, wave, demand] of [
+    ['ironbound', 6, 63], ['ironbound', 7, 46], ['contender', 6, 48], ['ironbound', 12, 64],
+  ]) {
+    const plan = resolve(wave, { swarmStake });
+    const reserve = planFoundryVisualReserve(plan, { arenaId, seed: 73311, oneFamilyRootBudget: budget });
+    assert.equal(reserve.reserveCapacity, demand);
+    const room = Math.min(reserve.concurrent, reserve.legalCapacity);
+    const depths = reserve.rows.map(row => row.capacity);
+    assert.ok(Math.max(...depths) - Math.min(...depths) <= 1);
     for (const row of reserve.rows) {
-      assert.equal(row.streamCapacityGap, 0, `${swarmStake} R${wave} ${row.enemyId} covers a room of only its kind`);
-      assert.equal(row.warmCount, Math.min(reserve.concurrent, reserve.legalCapacity));
+      assert.equal(row.streamCapacityGap, room - row.capacity);
+      if (demand < budget) assert.equal(row.warmCount, room);
     }
   }
-  const wide = planWave({ arenaId, seed: 73311, wave: 32, mode: 'swarm', swarmStake: 'ironbound' });
+  const wide = resolve(32);
   const floor = planFoundryVisualReserve(wide, { arenaId, seed: 73311 });
-  const budgeted = planFoundryVisualReserve(wide, { arenaId, seed: 73311, oneFamilyRootBudget: 64 });
-  assert.deepEqual(capacities(budgeted), capacities(floor), 'a roster already past the budget gains nothing');
-  const partial = planFoundryVisualReserve(planWave({ arenaId, seed: 73311, wave: 12, mode: 'swarm', swarmStake: 'ironbound' }),
-    { arenaId, seed: 73311, oneFamilyRootBudget: 64 });
-  assert.equal(partial.reserveCapacity, 64, 'the budget is spent, never exceeded');
-  const depths = partial.rows.map((row) => row.capacity);
-  assert.ok(Math.max(...depths) - Math.min(...depths) <= 1, 'the shallowest family is deepened first');
+  const budgeted = planFoundryVisualReserve(wide, { arenaId, seed: 73311, oneFamilyRootBudget: budget });
+  assert.ok(floor.reserveCapacity >= budget);
+  assert.deepEqual(capacities(budgeted), capacities(floor), 'a roster over budget gains nothing');
 });

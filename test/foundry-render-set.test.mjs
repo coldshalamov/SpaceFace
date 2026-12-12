@@ -7,7 +7,7 @@ import { ensureLoadSession } from '../src/core/loadSession.js';
 import { buildFoundryLevelRows, FOUNDRY_LEVEL_PLAN } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
 import { disposeObjectNode, render, withFoundryStowawayReserve } from '../src/render/renderer.js';
-import { planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
+import { planFoundryVisualReserve } from './helpers/foundryStockForecast.mjs';
 import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';

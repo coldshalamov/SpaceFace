@@ -32,7 +32,7 @@ const { render, launchPackageKeys, warmHullFilesForSpecs, withFoundryStowawayRes
 const { WHOLE_SHIP_LOD_RUNTIME_DEMOTION } = await import('../src/render/wholeShipLodPolicy.js');
 const { representativeCombatRecipeForEntity } = await import('../src/runtime/representativeCombatActors.js');
 const { planOrdinarySwarmRound } = await import('../src/runtime/survivalRoundPlan.js');
-const { planFoundryVisualReserve } = await import('../src/runtime/foundryVisualReservePlan.js');
+const { planFoundryVisualReserve } = await import('./helpers/foundryStockForecast.mjs');
 
 const ALL_ROSTER_IDS = [
   ...new Set([

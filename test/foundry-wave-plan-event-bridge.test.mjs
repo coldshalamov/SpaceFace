@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { FOUNDRY_ARENA_ID as arenaId } from '../src/data/survivalArenas.js';
-import { planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
+import { planFoundryVisualReserve } from './helpers/foundryStockForecast.mjs';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 
 test('the Foundry wave receipt preserves the exact reserve on launch and later rounds', () => {

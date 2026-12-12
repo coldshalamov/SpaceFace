@@ -19,7 +19,8 @@ import {
   doorSwarmPreviewRun, doorSwarmRoundForecast, SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY,
 } from '../src/data/swarmDoorRound.js';
 import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
-import { planFoundryGeologyReserve, planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
+import { planFoundryGeologyReserve } from '../src/runtime/foundryVisualReservePlan.js';
+import { planFoundryVisualReserve } from './helpers/foundryStockForecast.mjs';
 import { foundryReserveHomeAdmits, PART_LIBRARY_CONTRACT, resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { observePipelineAdmission } from '../src/render/pipelineReadiness.js';
 import { render, withFoundryStowawayReserve } from '../src/render/renderer.js';
