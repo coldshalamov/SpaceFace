@@ -1758,6 +1758,9 @@ function beamEnvironmentCandidates(host, state, beam, dx, dz, len2) {
       promote: false,
       contains(e) {
         if (!isEnvironmentalBody(e)) return false;
+        // Hot splinters can still be flung or caught. They are too small
+        // to screen the beam until gathered into the orbit again.
+        if (e.data?.plateShard && !e.data.orbitHeld) return false;
         let t = ((e.pos.x - ax) * dx + (e.pos.z - az) * dz) / len2;
         if (t < 0) t = 0; else if (t > 1) t = 1;
         const px = e.pos.x - (ax + dx * t), pz = e.pos.z - (az + dz * t);

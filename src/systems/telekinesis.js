@@ -609,7 +609,7 @@ export const telekinesis = {
         },
         data: {
           parentType: 'ship', kind: 'wreck', label: 'Plate Shards', scanLabel: 'Plate Shards',
-          name: 'Plate Shards', collisionTearOff: true, physicalBreakup: true,
+          name: 'Plate Shards', plateShard: true, collisionTearOff: true, physicalBreakup: true,
           loot: [], salvagePool: { cmdty_scrap_metal: 1 }, salvageTimeLeft: 6,
         },
       });

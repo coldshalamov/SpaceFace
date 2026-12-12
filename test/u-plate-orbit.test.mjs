@@ -404,20 +404,42 @@ test('D2: repeated hits shatter an orbiting seam plate, burst chips, then the ne
   assert.ok(h.player.hull < hullBefore, 'with the plate gone, the next shot reaches the pilot hull');
 });
 
-test('D2: an enemy beam drains an orbiting plate hull through the same hit route', (t) => {
+for (const release of [false, true]) test('a beam hits a caught plate until ' + (release ? 'cast clear' : 'burned through'), t => {
   resetPendingSlams();
   const h = boot();
   t.after(() => h.cleanup());
   const seam = captureOneSeam(h);
   h.ticks(120);
-  const hullBefore = seam.hull;
-  const result = h.combatHost.onHit({
-    targetId: seam.id, ownerId: 424242, damage: 30, damageType: 'energy',
-    weaponId: 'wpn_beam_s', pos: { ...seam.pos },
+  const emitter = h.helpers.spawnEntity({
+    type: 'ship', team: 1, radius: 6, mass: 12, hull: 300, hullMax: 300, collides: true,
+    pos: { x: seam.pos.x * 2, z: seam.pos.z * 2 }, data: {},
   });
-  assert.ok(result.ok, 'beam damage is admitted against the held plate');
-  assert.ok(seam.hull < hullBefore, `the beam drains plate hull (${hullBefore} -> ${seam.hull})`);
-  assert.equal(h.player.hull, 500, 'the pilot behind the plate stays whole');
+  function beam(damage) {
+    const ray = { ownerId: emitter.id, weaponId: 'wpn_beam_s', dmgType: 'energy',
+      from: { ...emitter.pos }, to: { ...h.player.pos }, dpsThisTick: damage };
+    h.state.combat.beams = [ray];
+    h.reseat();
+    h.combatHost._applyBeamDamage(h.state);
+    return ray;
+  }
+  const hull = seam.hull;
+  const blocked = beam(10);
+  assert.ok(DIST(blocked.to, h.player.pos) > DIST(seam.pos, h.player.pos));
+  assert.ok(seam.hull < hull && seam.alive, 'the beam spends its damage on the shielding plate');
+  if (release) {
+    h.step(R(true, 400, 0));
+    h.ticks(6);
+    h.step(R(false, 420, 0));
+    h.ticks(40);
+    assert.equal(seam.data.orbitHeld, undefined);
+  } else {
+    beam(500);
+    assert.equal(seam.alive, false);
+    h.step();
+  }
+  assert.equal(h.player.hull, 500);
+  beam(10);
+  assert.ok(h.player.hull < 500, 'the newly open line reaches the pilot');
 });
 
 test('D4: a peek tap keeps the orbit and its charge; a held release throws it', (t) => {
