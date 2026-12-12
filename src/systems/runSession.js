@@ -1159,7 +1159,7 @@ export const runSession = {
    * or not at all). The wild slot can carry the Tumbler at the round-four break, a forced
    * legendary at the round-five boss break, or a rare legendary from round six.
    */
-  _drawPilotCards(state, run, replyTo = null) {
+  _drawPilotCards(state, run, earned = false) {
     const rng = state && typeof state.rng === 'function' ? state.rng : null;
     if (!rng) return null;
     const pilot = run.pilot;
@@ -1193,6 +1193,8 @@ export const runSession = {
     // no longer holds a slot of its own: Wide Mind and Cold Grip ride the wild slot.
     if (isSwarmRuleset(run.ruleset)) {
       const heldRanked = eligible.filter((card) => isSwarmRankCardId(card.id) && pilotRankIn(pilot, card.id) > 0);
+      const choices = earned ? pilot?.nodes : null;
+      const replyTo = choices?.length === 1 ? choices[0] : null;
       const firstHand = !Array.isArray(pilot?.nodes) || pilot.nodes.length === 0;
       const shot = eligible.find((card) => card.id === SWARM_RANK_SHOT_ID);
       // The first earned choice teaches three attacks. Keep the paid reroll,
@@ -1210,7 +1212,17 @@ export const runSession = {
         }
       }
       if (firstHand && shot) pickedIds.push(shot.id);
-      else drawFrom(heldRanked);
+      else {
+        // The third earned hand lets the pilot try the new trick at rank two.
+        // Look back through committed choices, skipping bends and capped cards.
+        // The same seeded draw still pays for this slot, including a single choice.
+        let echo;
+        if (choices?.length === 2) {
+          echo = heldRanked.find(card => card.id === choices[1])
+            ?? heldRanked.find(card => card.id === choices[0]);
+        }
+        drawFrom(echo ? [echo] : heldRanked);
+      }
       // The partner slot: a card that composes with the ranked card held most (partnersOf), so
       // combinations are nudged. Falls through to the branch rule below when no partner is open.
       let anchor = null;
@@ -1561,9 +1573,7 @@ export const runSession = {
     if (!run || run.pilot.offer || run.pilot.banked <= 0) return false;
     // With one level per round the second pick usually comes at the NEXT break.
     // Read the committed choice from the pilot so a save between rounds works too.
-    const nodes = run.pilot.nodes;
-    const replyTo = !this._openingDraft && nodes?.length === 1 ? nodes[0] : null;
-    const cards = this._drawPilotCards(this.state, run, replyTo);
+    const cards = this._drawPilotCards(this.state, run, !this._openingDraft);
     if (!cards || cards.length === 0) return false;
     const next = forkRun(run, 'pilot');
     if (!next) return false;

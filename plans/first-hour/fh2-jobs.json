@@ -17300,8 +17300,7 @@
     "seat": "lane",
     "files": [
       "src/systems/runSession.js",
-      "src/data/swarmRanks.js",
-      "test/deal-echo.test.mjs"
+      "test/deal-reply.test.mjs"
     ],
     "dependsOn": [
       "fh2-content-first-hour-first-hand",

@@ -140,3 +140,41 @@ test('the second hand still rerolls freely for scrap', () => {
   assert.deepEqual(harness.state.run.pilot.nodes, [SWARM_RANK_SHOT_ID], 'a reroll takes nothing');
   assert.ok(pilot.banked > 0, 'the waiting pick is still banked after the reroll');
 });
+
+function takeSecondAndDealThird(harness, index) {
+  const { bus, state, transition } = harness;
+  bus.emit('run:pilotCardRequested', { index });
+  assert.equal(state.run.pilot.nodes.length, 2);
+  if (!state.run.pilot.offer) {
+    transition('draft', 'wave_intro');
+    transition('wave_intro', 'active');
+    transition('active', 'cleanup');
+    transition('cleanup', 'draft');
+  }
+  const hand = state.run.pilot.offer.cards;
+  assertHandLegal(hand, state.run.pilot);
+  return hand;
+}
+
+test('third earned hand can immediately deepen the trajectory picked on the second hand', () => {
+  const play = seed => {
+    const h = bootToBreak(seed, 3);
+    const { secondHand } = takeFirstPick(h, SWARM_RANK_SHOT_ID);
+    const hand = takeSecondAndDealThird(h, 1);
+    assert.equal(hand[0], secondHand[1]);
+    assert.deepEqual(h.state.run.pilot.nodes, [SWARM_RANK_SHOT_ID, secondHand[1]]);
+    return hand;
+  };
+  assert.deepEqual(play(4242), play(4242));
+  play(47);
+});
+
+test('third earned hand never offers a third Wide Mind rank', () => {
+  const { seed } = seedOffering([SWARM_RANK_WIDE_ID]);
+  const h = bootToBreak(seed, 3);
+  const { secondHand } = takeFirstPick(h, SWARM_RANK_WIDE_ID);
+  assert.equal(secondHand[0], SWARM_RANK_WIDE_ID);
+  const third = takeSecondAndDealThird(h, 0);
+  assert.equal(pilotRankIn(h.state.run.pilot, SWARM_RANK_WIDE_ID), 2);
+  assert.ok(!third.includes(SWARM_RANK_WIDE_ID));
+});

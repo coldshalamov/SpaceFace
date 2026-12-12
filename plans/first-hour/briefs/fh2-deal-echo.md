@@ -8,7 +8,7 @@ Make the second choice change how the first one plays. Use the seeded hand in Ru
 
 On the third earned deal give the repeat slot first refusal to the most recent legal primitive below its real cap. Skip unique bends. Return to ordinary weighting after this deal.
 
-**Files:** `src/systems/runSession.js`, `src/data/swarmRanks.js`, `test/deal-echo.test.mjs` **Lane:** sim
+**Files:** `src/systems/runSession.js`, `test/deal-reply.test.mjs` **Lane:** sim
 
 **Depends on:** fh2-content-first-hour-first-hand, fh2-deal-reply
 
