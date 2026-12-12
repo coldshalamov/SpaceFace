@@ -32,7 +32,6 @@ import {
   emergentWeaponByKind,
   emergentWeaponDef,
 } from '../data/emergentPrimitives.js';
-import { createEmergentVoice } from '../audio/emergentPrimitiveVoice.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 
 const T = EMERGENT_TUNING;
@@ -1237,10 +1236,7 @@ export const emergentPrimitives = {
     adoptBus(this.bus);
     this.helpers = (ctx && ctx.helpers) || {};
     boundHelpers = this.helpers;
-    this.registry = ctx && ctx.registry;
     this.state = ctx && ctx.state;
-    this.voice = createEmergentVoice();
-    this.voice.attach(this.bus, () => this.registry);
     if (this.state && this.state.emergent) this.state.emergent.bus = boundBus;
     this._onDamage = (payload) => {
       if (!payload || !this.state || (this.state.emergent && this.state.emergent.arcLock)) return;
@@ -1271,8 +1267,6 @@ export const emergentPrimitives = {
   destroy() {
     if (typeof this._unbind === 'function') this._unbind();
     this._unbind = null;
-    if (this.voice) this.voice.dispose();
-    this.voice = null;
     adoptBus(null);
     boundHelpers = null;
   },

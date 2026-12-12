@@ -24,6 +24,52 @@ import { STATION_LIFE_AUDIO_RECIPES } from './stationLifeAudio.js';
 import { IRON_KRAKEN_AUDIO_RECIPES } from './ironKrakenAudio.js';
 
 export const RECIPES = [
+  // Material reactions share the combat voice budget and spatial bus.
+  {
+    id: 'sfx_emergent_seismic', category: 'weapon', type: 'oscillator', wave: 'sine',
+    baseFreq: 36, gainMult: 0.95,
+    gainEnvelope: { attack: 0.008, decay: 0.12, sustain: 0.35, release: 0.62 },
+  },
+  {
+    id: 'sfx_emergent_crackle', category: 'weapon', type: 'noise_burst', wave: 'sawtooth',
+    baseFreq: 1400, filterType: 'bandpass', filterFreq: 1800, filterQ: 4, gainMult: 0.55,
+    gainEnvelope: { attack: 0.002, decay: 0.04, sustain: 0, release: 0.08 },
+  },
+  {
+    id: 'sfx_emergent_crumple', category: 'weapon', type: 'noise_filtered',
+    baseFreq: 180, filterType: 'lowpass', filterFreq: 420, filterQ: 0.7, gainMult: 0.7,
+    gainEnvelope: { attack: 0.004, decay: 0.09, sustain: 0.15, release: 0.28 },
+  },
+  {
+    id: 'sfx_emergent_spring', category: 'weapon', type: 'oscillator', wave: 'triangle',
+    baseFreq: 92, gainMult: 0.4,
+    gainEnvelope: { attack: 0.01, decay: 0.08, sustain: 0.2, release: 0.22 },
+  },
+  {
+    id: 'sfx_emergent_cook', category: 'weapon', type: 'noise_burst',
+    baseFreq: 90, filterType: 'lowpass', filterFreq: 240, filterQ: 0.8, gainMult: 0.85,
+    gainEnvelope: { attack: 0.004, decay: 0.16, sustain: 0.2, release: 0.4 },
+  },
+  {
+    id: 'sfx_emergent_slug', category: 'weapon', type: 'oscillator', wave: 'square',
+    baseFreq: 70, gainMult: 0.5,
+    gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.12 },
+  },
+  {
+    id: 'sfx_emergent_gel', category: 'weapon', type: 'oscillator', wave: 'sine',
+    baseFreq: 120, gainMult: 0.28,
+    gainEnvelope: { attack: 0.02, decay: 0.1, sustain: 0.3, release: 0.3 },
+  },
+  {
+    id: 'sfx_emergent_prism', category: 'weapon', type: 'oscillator', wave: 'sine',
+    baseFreq: 880, gainMult: 0.35,
+    gainEnvelope: { attack: 0.002, decay: 0.04, sustain: 0.1, release: 0.12 },
+  },
+  {
+    id: 'sfx_emergent_spin', category: 'weapon', type: 'oscillator', wave: 'sawtooth',
+    baseFreq: 210, gainMult: 0.32,
+    gainEnvelope: { attack: 0.01, decay: 0.06, sustain: 0.25, release: 0.18 },
+  },
   ...IRON_KRAKEN_AUDIO_RECIPES,
   ...STATION_LIFE_AUDIO_RECIPES,
   ...DISCOVERY_AUDIO_RECIPES,

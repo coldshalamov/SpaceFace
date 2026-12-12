@@ -131,13 +131,12 @@ const {
   POWER_AUDIO_SIGNATURES,
   collisionReducedMass,
   reducedMassPitchRate,
-  renderRecipePcmOffline,
   resolveBombBlinkStep,
   resolveImpactMaterialPair,
   resolveLineCreakLoop,
   resolveLineReleaseTwang,
-  spectralCentroidHz,
 } = await import('../src/audio/massAwareSound.js');
+const { renderRecipePcmOffline, spectralCentroidHz } = await import('./helpers/audioOffline.mjs');
 const { resolveMasslineInstrument } = await import('../src/audio/masslineInstrument.js');
 const { syncBombBlinkTicks } = await import('../src/audio/bombAudio.js');
 

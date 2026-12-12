@@ -16,6 +16,7 @@ test('the source simulation worker boots without browser import maps or graphics
       if (edge.kind !== 'import-statement' || paths.has(edge.path)) continue;
       const next = route + ' -> ' + edge.path;
       assert.ok(!edge.external, next);
+      assert.notEqual(edge.path, 'src/audio/synth.js', next);
       assert.ok(!/^src\/ui\/(?:mapAuthority|chart\/chartInput|uiPrimitives|sectorPostcard|dockDenyBanner|cargoConscience|priceForecast|securityReadout|causeLedger)\.js$/.test(edge.path), next);
       assert.ok(!/^src\/ui\/(?:watchlist|entityResolver|marketDriverPresenter|marketNews|promptDeck|alerts|targetPanel|(?:impoundPay|warrantOffer|moralTrap|wreckChoice|stuckTow)Prompt)\.js$/.test(edge.path), next);
       assert.ok(!/^(?:scripts|src\/testing)\//.test(edge.path), next);

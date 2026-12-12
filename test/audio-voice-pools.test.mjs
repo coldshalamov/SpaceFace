@@ -692,3 +692,28 @@ test('only the pilot gets one warning per active burn or goo even muted, and exp
   bus.emit('combat:statusApplied', fire);
   assert.equal(warnings.length, 3);
 });
+
+test('material reactions use the unlocked combat mixer, respect mute and share the voice limit', () => {
+  const state = makeState();
+  const bus = createBus();
+  const cue = { id: 'sfx_emergent_slug', gain: 0.8, pan: 0.5 };
+  audio.destroy();
+  audio.init({ state, bus, helpers: {} });
+  try {
+    bus.emit('emergent:audio', cue);
+    assert.equal(audio.rt.voices.length, 0);
+    const ctx = audio._ensureContext();
+    audio.rt._bakeDisabled = true;
+    bus.emit('emergent:audio', cue);
+    assert.equal(audio.rt.voices.filter(v => v.recipeId === cue.id).length, 1);
+    state.settings.audio.muted = true;
+    ctx.currentTime += 0.02;
+    bus.emit('emergent:audio', cue);
+    assert.equal(audio.rt.voices.filter(v => v.recipeId === cue.id).length, 1);
+    state.settings.audio.muted = false;
+    for (let i = 0; i < 64; i++) bus.emit('emergent:audio', cue);
+    assert.ok(audio.rt.voices.length <= oneShotWorldLimit(VOICE_POOLS.medium));
+  } finally {
+    audio.destroy();
+  }
+});

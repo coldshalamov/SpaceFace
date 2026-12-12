@@ -2942,6 +2942,7 @@ export const audio = {
   name: 'audio',
 
   init(ctx) {
+    this.rt?._emergentCueDispose?.();
     this.rt?._commissionCueDispose?.();
     this.rt?._ironKrakenAudioDispose?.();
     this.state = ctx.state;
@@ -3997,6 +3998,14 @@ export const audio = {
     bindFieldAudio(this, bus);
     installCombatVerbCueDispatch(this, bus);
     installWorldFeelSeams(this, bus);
+    // The simulation emits the contact. Only the presentation realm has
+    // the unlocked context, listener and the current pool of combat voices.
+    rt._emergentCueDispose = bus.on('emergent:audio', cue => {
+      if (typeof cue?.id !== 'string' || !cue.id.startsWith('sfx_emergent_')
+        || !AUDIO_RECIPE_BY_ID[cue.id]) return;
+      const position = Number.isFinite(cue.x) && Number.isFinite(cue.z) ? { x: cue.x, z: cue.z } : null;
+      this.play(cue.id, { position, pan: cue.pan, gain: cue.gain ?? 0.8 });
+    });
 
     // If a context already exists (hot reload), wire immediately.
     if (typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)) {
@@ -4026,6 +4035,8 @@ export const audio = {
     rt._trailerScoreDispose?.();
     rt._ironKrakenAudioDispose?.();
     rt._ironKrakenAudioDispose = null;
+    rt._emergentCueDispose?.();
+    rt._emergentCueDispose = null;
     rt._commissionCueDispose?.();
     rt._commissionCueDispose = null;
     this._unbindOutputDeviceFollow();
