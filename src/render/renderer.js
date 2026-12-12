@@ -9453,6 +9453,23 @@ export function installRendererCompileDrain(state, pipelineAdmissions, rendererG
     () => rendererGenerationIsActive() && state.render === renderState);
 }
 
+// A loading cook owns detached material examples until its existing color
+// cohort drains. Never mount them, queue another readiness batch or let a
+// superseded cook dispose a source while its twins are still being compiled.
+export function createOpeningSpecimenCohort() {
+  const leaves = [];
+  const releases = [];
+  return {
+    leaves,
+    retain(release) { releases.push(release); },
+    dispose() {
+      leaves.length = 0;
+      for (let i = releases.length - 1; i >= 0; i--) releases[i]();
+      releases.length = 0;
+    },
+  };
+}
+
 export const render = {
   getFlightRootTemplateCacheDiagnostics() {
     return getFlightRootTemplateCacheDiagnostics();
@@ -17835,6 +17852,12 @@ export const render = {
       // +22 s of seed 4242. One hidden 30-mesh group covers the whole space behind the shell;
       // it joins the cook.rockPools compile below and is removed when the cook ends.
       let asteroidLeafWarmRoot = null;
+      // The flight/jump route still uses its paced standalone owner. During
+      // loading, plain and instanced variants join the same issue/draw pass
+      // as their mounted pool, with a single program fence.
+      const fieldSpecimens = warmFirstFlightFx && state.mode === 'loading'
+        && renderer.isWebGLRenderer === true && renderer.extensions?.get?.('KHR_parallel_shader_compile')
+        ? createOpeningSpecimenCohort() : null;
       try {
       if (warmFirstFlightFx) {
         try {
@@ -18100,7 +18123,7 @@ export const render = {
           if (!cookOverBudget() && typeof this._runKeyedAsteroidSpecimenWarm === 'function') {
             await this._runKeyedAsteroidSpecimenWarm(
               commonResources.concat(keyedResources),
-              { isActive: () => !cookStale(), compileActive: () => !cookStale(), reuseFieldStockPool: true },
+              { isActive: () => !cookStale(), compileActive: () => !cookStale(), reuseFieldStockPool: true, cohort: fieldSpecimens },
             );
           }
           // Brood remains spawn only after kills, but their exemplar table is closed and small.
@@ -18108,7 +18131,7 @@ export const render = {
           // a fresh program family at the first corpse.
           if (!cookOverBudget() && typeof this._runBroodRemainSpecimenWarm === 'function') {
             await this._runBroodRemainSpecimenWarm(
-              { isActive: () => !cookStale(), compileActive: () => !cookStale() },
+              { isActive: () => !cookStale(), compileActive: () => !cookStale(), cohort: fieldSpecimens },
             );
           }
           // Authored geology leaves and held live builds carry (geometry, material) pairs the
@@ -18286,6 +18309,9 @@ export const render = {
         // seen sets carry cross-chunk state, so the merged result is one monolithic
         // call's output.
         const unitSubjects = cookCompileSubjects.concat(sceneCompileSubjects);
+        // Live geometry wins every tie. The hidden twins contribute only
+        // missing draw variants and never take a live object's upload slot.
+        if (fieldSpecimens) unitSubjects.push(...fieldSpecimens.leaves);
         const unitSeenMaterials = new Set();
         const unitSeenGeometries = new Set();
         const programSubjects = [];
@@ -18316,7 +18342,7 @@ export const render = {
         let rockReadySkips = 0;
         let rockIssuedWarmVariant = 0;
         let rockIssuedCold = 0;
-        if (cookCompileRoots.length > 0 || sceneCompileSubjects.length > 0) {
+        if (cookCompileRoots.length > 0 || sceneCompileSubjects.length > 0 || fieldSpecimens?.leaves.length) {
           const whileRevealed = (subject, run) => {
             const restoreSubject = revealSubjectForCompile(subject);
             try { return run(); } finally { restoreSubject(); }
@@ -18482,6 +18508,7 @@ export const render = {
       if (cookStale()) return cookSuperseded;
       return { skipped: false, liveScene: true, programs, present, buffers, rockPools };
       } finally {
+        fieldSpecimens?.dispose();
         // This temporary root belongs to this invocation even when the live owner changed.
         if (asteroidLeafWarmRoot && asteroidLeafWarmRoot.parent === scene) {
           scene.remove(asteroidLeafWarmRoot);
@@ -30913,6 +30940,12 @@ export const render = {
     const resources = [];
     const seen = new Set();
     const roots = [];
+    const releaseSources = () => {
+      for (const root of roots) {
+        try { disposeDetachedObject(root, this.state); } catch (_) { /* specimen teardown is best-effort */ }
+      }
+    };
+    options?.cohort?.retain(releaseSources);
     try {
       for (const spec of specs) {
         const root = this.vf.build(spec);
@@ -30934,9 +30967,7 @@ export const render = {
       }
       if (resources.length > 0) await this._runKeyedAsteroidSpecimenWarm(resources, options);
     } finally {
-      for (const root of roots) {
-        try { disposeDetachedObject(root, this.state); } catch (_) { /* specimen teardown is best-effort */ }
-      }
+      if (!options?.cohort) releaseSources();
     }
   },
 
@@ -30958,11 +30989,12 @@ export const render = {
     const stillLive = () => !!(this._meshes && this.scene)
       && !(callerActive && callerActive() === false);
     const compile = state && state.render && state.render.compileObjectPipelines;
-    if (typeof compile !== 'function') return;
+    if (!options?.cohort && typeof compile !== 'function') return;
     const warmRoot = new THREE.Group();
     warmRoot.name = 'SF_KeyedInstancingSpecimenWarm';
     warmRoot.visible = false;
     const specimens = [];
+    const seen = new Set();
     const fieldPool = options?.reuseFieldStockPool === true ? this._asteroidInstancePool : null;
     const pool = fieldPool?.scene === this.scene && !fieldPool.disposed ? fieldPool : null;
     for (const res of Array.isArray(resources) ? resources : []) {
@@ -30982,6 +31014,9 @@ export const render = {
         && chunk.instanceColor?.isInstancedBufferAttribute === true
         && chunk.geometry === res.geometry && chunk.material === res.material
         && chunk.castShadow === castShadow && chunk.receiveShadow === receiveShadow;
+      const key = `${res.geometry.uuid}|${res.material.uuid}|${+castShadow}${+receiveShadow}${+covered}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
       if (!covered) {
         const mesh = new THREE.InstancedMesh(res.geometry, res.material, 1);
         retainStaticBatchGeometryForObject(mesh);
@@ -31000,6 +31035,17 @@ export const render = {
       warmRoot.add(direct);
       specimens.push(direct);
     }
+    const release = () => {
+      for (const mesh of specimens) {
+        try { warmRoot.remove(mesh); mesh.dispose?.(); } catch (_) { /* best effort */ }
+        releaseStaticBatchGeometryForObject(mesh);
+      }
+    };
+    if (options?.cohort && stillLive()) {
+      options.cohort.retain(release);
+      options.cohort.leaves.push(...specimens);
+      return;
+    }
     try {
       if (specimens.length === 0 || !stillLive()) return;
       await Promise.resolve(compile.call(state.render, warmRoot, {
@@ -31010,12 +31056,7 @@ export const render = {
         isActive: compileActive || undefined,
       }));
     } catch (_) { /* keyed-instancing specimen compile is best-effort */ }
-    finally {
-      for (const mesh of specimens) {
-        try { warmRoot.remove(mesh); mesh.dispose?.(); } catch (_) { /* best effort */ }
-        releaseStaticBatchGeometryForObject(mesh);
-      }
-    }
+    finally { release(); }
   },
 
   _collectOpeningDerivedPoolRoots() {

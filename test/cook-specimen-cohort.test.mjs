@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { render, createOpeningSpecimenCohort } from '../src/render/renderer.js';
+import { admitOpeningUnitsAcrossSlices, uniqueAdmissionUnits } from '../src/render/residencyManager.js';
+import { openingCompileIssueKey } from '../src/render/runtime/openingAdmissionPlanning.js';
+
+test('loading links pool and fallback variants behind one fence and releases temporary meshes only after drain', async () => {
+  const scene = new THREE.Scene(), calls = [];
+  const host = { scene, _meshes: new Map(), state: { mode: 'loading',
+    render: { compileObjectPipelines() { calls.push('standalone'); } } } };
+  const geometry = new THREE.BoxGeometry(), material = new THREE.MeshStandardMaterial();
+  const mounted = new THREE.InstancedMesh(geometry, material, 2);
+  mounted.setColorAt(0, new THREE.Color());
+  scene.add(mounted);
+  const cohort = createOpeningSpecimenCohort();
+  const resource = { geometry, material };
+  const stage = render._runKeyedAsteroidSpecimenWarm.bind(host);
+  await stage([resource, resource], { cohort });
+  let disposed = 0;
+  for (const twin of cohort.leaves) twin.addEventListener('dispose', () => disposed++);
+  const units = uniqueAdmissionUnits([mounted, ...cohort.leaves]);
+  assert.deepEqual(units.geometrySubjects.filter(m => m.geometry === geometry && m !== mounted), []);
+  assert.equal(units.programSubjects.length, 3);
+  assert.deepEqual(scene.children, [mounted]);
+  await admitOpeningUnitsAcrossSlices({
+    renderer: {}, units, strict: true, issueKeyFor: openingCompileIssueKey,
+    beginReadinessBatch: () => ({
+      drain() { calls.push('drain'); assert.equal(disposed, 0); return { programs: 0 }; },
+      close() {},
+    }),
+    compileLeaves(leaves) {
+      for (const mesh of leaves) calls.push(mesh.instanceColor ? 'colored' : mesh.isInstancedMesh ? 'plain' : 'direct');
+      return { linked: true };
+    },
+    touchBatchSize: 24,
+    touchMany(meshes) {
+      const drawable = meshes.filter(mesh => mesh.parent === scene);
+      assert.deepEqual(drawable, [mounted]);
+      return { skipped: !drawable.length };
+    },
+    touchOne() { assert.fail('the batch must share its draw'); },
+  });
+  assert.deepEqual(calls, ['colored', 'plain', 'direct', 'drain']);
+  cohort.dispose();
+  cohort.dispose();
+  assert.equal(disposed, 2);
+  assert.deepEqual(scene.children, [mounted]);
+  assert.equal(mounted.material, material);
+  await stage([resource]);
+  assert.equal(calls.at(-1), 'standalone', 'unrelated live registrations still own their warm');
+});
+
+test('cancelled specimen collection releases its twins before the source geometry', async () => {
+  const host = { scene: new THREE.Scene(), _meshes: new Map(), state: { mode: 'loading' } };
+  const cohort = createOpeningSpecimenCohort();
+  const order = [];
+  cohort.retain(() => order.push('source'));
+  await render._runKeyedAsteroidSpecimenWarm.call(host, [
+    { geometry: new THREE.BoxGeometry(), material: new THREE.MeshStandardMaterial() },
+  ], { cohort });
+  const twin = cohort.leaves[0];
+  twin.addEventListener('dispose', () => order.push('twin'));
+  cohort.dispose();
+  assert.equal(twin.parent, null);
+  assert.deepEqual(order, ['twin', 'source']);
+});
