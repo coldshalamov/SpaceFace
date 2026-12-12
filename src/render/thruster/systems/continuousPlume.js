@@ -12,6 +12,7 @@ import {
   integrateModeWeights,
   resolveDriveMode,
   blendDriveModeHeat,
+  sustainedDriveLoad,
   DRIVE_HEAT_ROLE_WHITE,
   DRIVE_HEAT_ROLE_COOL,
   DRIVE_HEAT_DEFAULT_ROLE_WHITE,
@@ -170,6 +171,9 @@ export class PlumeSlotPool {
 
     // Per-role compiled scalars (index by ROLE_ORDER)
     this._layerRole = new Array(this.maxLayers);
+    this._layerIndex = Object.create(null);
+    this._heatWhite = new Float32Array(this.maxLayers);
+    this._heatCool = new Float32Array(this.maxLayers);
     this._layerEnabled = new Uint8Array(this.maxLayers);
     this._layerIntensity = new Float32Array(this.maxLayers);
     this._layerOpacity = new Float32Array(this.maxLayers);
@@ -191,6 +195,9 @@ export class PlumeSlotPool {
       const L = layers[i];
       const idx = this._layerCount++;
       this._layerRole[idx] = L.role;
+      this._layerIndex[L.role] = idx;
+      this._heatWhite[idx] = DRIVE_HEAT_ROLE_WHITE[L.role] ?? DRIVE_HEAT_DEFAULT_ROLE_WHITE;
+      this._heatCool[idx] = DRIVE_HEAT_ROLE_COOL[L.role] ?? DRIVE_HEAT_DEFAULT_ROLE_COOL;
       this._layerEnabled[idx] = L.enabled === false ? 0 : 1;
       this._layerIntensity[idx] = L.intensity ?? 1;
       this._layerOpacity[idx] = L.opacity ?? 0.5;
@@ -322,10 +329,7 @@ export class PlumeSlotPool {
    * Find compiled layer index by role string. No allocation.
    */
   _findLayerIndex(role) {
-    for (let i = 0; i < this._layerCount; i++) {
-      if (this._layerRole[i] === role) return i;
-    }
-    return -1;
+    return this._layerIndex[role] ?? -1;
   }
 
   /**
@@ -417,6 +421,8 @@ export class PlumeSlotPool {
     // Steady-state heat of the drive mode, blended with the same mode weights that crossfade the
     // structure. Applied per slot below: boost burns white-hot, idle/brake/reverse cool.
     const heat = blendDriveModeHeat(tf.modeWeights, dynMode, DRIVE_HEAT_SCRATCH);
+    const load = sustainedDriveLoad(state.plumeDrive, boostBlend, state.ignition);
+    const white = Math.max(heat.whitePush, state.ignition * 0.65) * (1 - load * 0.94);
     // The dying tell resolves once per entity, like the heat pass — the hull is one truth.
     const dying = tf.hullFrac < 1
       ? resolveDyingDrive(tf.hullFrac, tf.sputterPhase, tf.entityPhase, flags)
@@ -492,11 +498,8 @@ export class PlumeSlotPool {
         slot.color[0] = br * ib + fr * factionBlend;
         slot.color[1] = bg * ib + fg * factionBlend;
         slot.color[2] = bb * ib + fb * factionBlend;
-        // Drive-mode heat, per role: the core carries the maneuver's state (white-hot on boost,
-        // cooled on idle/brake/reverse) while sheath/vapor keep faction identity readable.
-        const roleWhite = heat.whitePush
-          * (DRIVE_HEAT_ROLE_WHITE[role] ?? DRIVE_HEAT_DEFAULT_ROLE_WHITE);
-        const roleCool = heat.cool * (DRIVE_HEAT_ROLE_COOL[role] ?? DRIVE_HEAT_DEFAULT_ROLE_COOL);
+        const roleWhite = white * this._heatWhite[li];
+        const roleCool = heat.cool * this._heatCool[li];
         if (roleWhite > 0) {
           slot.color[0] += (1 - slot.color[0]) * roleWhite;
           slot.color[1] += (1 - slot.color[1]) * roleWhite;

@@ -636,11 +636,13 @@ export class PlasmaRibbonPlume {
 
     const u = this.material.uniforms;
     u.uNozzlePos.value.set(nozzle.x, nozzle.y, nozzle.z);
-    this._aft.set(nozzle.aftX || 0, 0, nozzle.aftZ || 0);
+    this._aft.set(nozzle.aftX || 0, nozzle.aftY || 0, nozzle.aftZ || 0);
     if (this._aft.lengthSq() < 1e-8) this._aft.set(-1, 0, 0);
     this._aft.normalize();
     // Stable perpendicular. The jet lies in the XZ plane, so world up is never parallel to aft.
-    this._sideRef.crossVectors(this._aft, UP).normalize();
+    this._sideRef.crossVectors(this._aft, UP);
+    if (this._sideRef.lengthSq() < 1e-8) this._sideRef.set(0, 0, 1);
+    else this._sideRef.normalize();
     u.uAft.value.copy(this._aft);
     u.uSideRef.value.copy(this._sideRef);
 

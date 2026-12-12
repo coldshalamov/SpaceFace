@@ -14078,6 +14078,7 @@ export const vfx = {
             a11y,
             player,
             worldNowFor(this.state),
+            profileId,
           );
           energy.plumeDrive = Math.max(energy.plumeDrive || 0, driveInfo.drive);
           energy.boostBlend = driveInfo.boost;
@@ -14143,6 +14144,7 @@ export const vfx = {
             this._productionThrusterA11y || {},
             player,
             worldNowFor(this.state),
+            profileId,
           );
         } else {
           fleet.setShipSockets(ship, this._productionPlumeSocketView, socketCount);
@@ -14337,9 +14339,9 @@ export const vfx = {
     return this._upsertPlayerPlumeEventLight(snapshot && snapshot.lights && snapshot.lights[0]);
   },
 
-  // `viaBodyQuery`: the fleet (non-hero) callers read nozzles through the body query; the player's
-  // hero plasma stream keeps its own socket-object path (it never passes the flag).
-  _writeProductionPlumeSockets(player, viaBodyQuery = false) {
+  // Keep the fitted hero's real socket objects while mounted. During a
+  // viewless handoff the body query still has the fitted, pitched bells.
+  _writeProductionPlumeSockets(player, viaBodyQuery = !player?.view?.root) {
     const queried = viaBodyQuery && typeof this._queryBodySockets === 'function'
       ? this._queryBodySockets(player, BODY_SOCKET_ROLES.PLUME) : null;
     const authored = queried || this._trailSocketObjects(player);
@@ -14367,16 +14369,15 @@ export const vfx = {
         out.ay = -pose.forwardY;
         out.az = -pose.forwardZ;
       } else {
-        const cf = Math.cos(player.rot || 0);
-        const sf = Math.sin(player.rot || 0);
+        projectHullSocket(out, 1, 0, player.rot || 0, player.presentation?.tumble || player);
         const back = (player.radius || 4) * 0.85;
-        const local = this._toLocalXZ(player.pos.x - cf * back, player.pos.z - sf * back, this._spawnLocalXZ);
+        const local = this._toLocalXZ(player.pos.x - out.x * back, player.pos.z - out.z * back, this._spawnLocalXZ);
+        out.ax = out.x;
+        out.ay = out.y;
+        out.az = out.z;
         out.x = local.x;
-        out.y = 0;
+        out.y = -out.ay * back;
         out.z = local.z;
-        out.ax = cf;
-        out.ay = 0;
-        out.az = sf;
       }
     }
     return count;
@@ -14456,7 +14457,7 @@ export const vfx = {
             rcsSystem.fire(origin, axis, jet.intensity);
             fired++;
           }
-          if (fired > 0) energy.rcsCooldown = a11y.reducedMotion ? 0.18 : 0.11;
+          if (fired > 0) energy.rcsCooldown = Math.max(a11y.reducedMotion ? 0.18 : 0.11, rcsSystem.pulseInterval || 0);
         }
       }
     }
@@ -14534,6 +14535,7 @@ export const vfx = {
             let fired = 0;
             for (let j = 0; j < alloc.litCount && fired < this._rcsOrigins.length; j++) {
               const f = alloc.firings[j];
+              if (!(f.intensity > THRUSTER_DEADBAND)) continue;
               if (f.role === THRUSTER_ROLES.MAIN
                 || f.role === THRUSTER_ROLES.RETRO_PORT
                 || f.role === THRUSTER_ROLES.RETRO_STARBOARD) continue;
@@ -14548,7 +14550,7 @@ export const vfx = {
               famRcs.fire(origin, axis, f.intensity);
               fired++;
             }
-            if (fired > 0) cds.set(e.id, rcsInterval);
+            if (fired > 0) cds.set(e.id, Math.max(rcsInterval, famRcs.pulseInterval || 0));
           }
         } else {
           cds.set(e.id, nextCd);

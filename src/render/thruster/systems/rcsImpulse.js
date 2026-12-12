@@ -371,6 +371,10 @@ export class RcsImpulseSystem {
       maxImpulses: opts.maxImpulses ?? 16,
       maxLayers: opts.maxLayers ?? 4,
     });
+    // Do not stack the next jet over a still-rising one. A freight tug
+    // breathes more slowly than an interceptor on the same held input.
+    const timing = this.pool._timing;
+    this.pulseInterval = timing.attack + timing.sustain + timing.release * 0.24;
     this.eventLights = new EventLightPool(recipe, { maxLights: opts.maxEventLights ?? 8 });
     this.group = null;
     this.layerBatches = null;

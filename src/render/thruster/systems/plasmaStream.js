@@ -30,6 +30,8 @@ import {
 } from '../ribbon/driveEnvelope.js';
 import { createPlumeSlug, resetPlumeSlug, stepPlumeSlug } from '../ribbon/plumeSlug.js';
 import { PLAYER_PLASMA_STREAM_RECIPE } from '../recipes/plasmaStreamRecipe.js';
+import { resolveThrusterRecipes } from '../recipes/registry.js';
+import { sustainedDriveLoad } from './throttleResponse.js';
 import { resolveDyingDrive } from './dyingDrive.js';
 import { entityPhaseOffset } from './continuousPlume.js';
 import { maxBoostTrailLengthWU } from '../thrusterAllocator.js';
@@ -56,6 +58,7 @@ const THROAT_FRAG = /* glsl */`
   varying vec2 vUv;
   uniform float uTime;
   uniform vec3 uColor;
+  uniform vec3 uCoreColor;
   uniform float uDrive;
   uniform float uBoost;
   uniform float uOpacity;
@@ -88,7 +91,7 @@ const THROAT_FRAG = /* glsl */`
     float lit = smoothstep(0.0, 0.45, uDrive);
     float energy = (0.26 + uDrive * 0.62 + uBoost * 0.24) * lit;
     float i = (core * 0.85 + ring + halo) * mottle * energy * fl * rim;
-    vec3 col = mix(uColor, vec3(1.0, 0.99, 0.97), clamp(core * 1.35, 0.0, 1.0));
+    vec3 col = mix(uColor, uCoreColor, clamp(core * (1.0 + uDrive * 0.35), 0.0, 1.0));
     col *= min(i * uRadiance, 1.45);
     float alpha = clamp(i * uOpacity, 0.0, 1.0);
     if (alpha < 0.01) discard;
@@ -104,6 +107,7 @@ function createThroatMesh(T, color) {
     uniforms: {
       uTime: { value: 0 },
       uColor: { value: new T.Color(color[0], color[1], color[2]) },
+      uCoreColor: { value: new T.Color(1, 0.99, 0.97) },
       uDrive: { value: 0 },
       uBoost: { value: 0 },
       uOpacity: { value: 0.9 },
@@ -172,7 +176,10 @@ export class PlasmaStreamSystem {
     //
     // They were previously one thing, which forced the plume to be two seconds long — hundreds of
     // world units at cruise — so it read as a tail welded to the hull and dragged around.
-    this._ribbons = new PlasmaRibbonPlume(this.THREE, {});
+    this._ribbons = new PlasmaRibbonPlume(this.THREE, this.recipe.ribbon || {});
+    this._fittedDrive = null;
+    this._driveCore = new this.THREE.Color();
+    this._driveEdge = new this.THREE.Color();
     this._trails = [];
     this._trailNozzles = [];
     // One forge mouth per line, each line's collar an instance of one forge draw. Paired with the
@@ -220,7 +227,7 @@ export class PlasmaStreamSystem {
 
     for (let i = 0; i < 4; i++) {
       this._trails.push(new ContrailTrail(this.THREE, {}));
-      this._trailNozzles.push({ x: 0, y: 0, z: 0, aftX: -1, aftZ: 0 });
+      this._trailNozzles.push({ x: 0, y: 0, z: 0, aftX: -1, aftY: 0, aftZ: 0 });
     }
     this._forge = new DriveForge(this.THREE, { count: this._trails.length });
     this._contrail = this._trails[0];
@@ -237,7 +244,7 @@ export class PlasmaStreamSystem {
     this._plumeShape = { live: false, drive: 0, boost: 0, dash: 0, jetLength: 0, throatRadius: 0,
       spread: 0, radiance: 0, opacity: 0, centerTex: null, centerCount: 0, shock: null, clump: 0 };
     this._ribbonShape = {};
-    this._ribbonNozzle = { x: 0, y: 0, z: 0, aftX: -1, aftZ: 0 };
+    this._ribbonNozzle = { x: 0, y: 0, z: 0, aftX: -1, aftY: 0, aftZ: 0 };
     const rib = this.recipe.ribbon || {};
     const jet = this.recipe.jet || {};
     this._ribbonBase = {
@@ -393,7 +400,7 @@ export class PlasmaStreamSystem {
     this.group = null;
   }
 
-  update(dt, sockets, driveInfo, a11y = null, owner = null, simTime = 0) {
+  update(dt, sockets, driveInfo, a11y = null, owner = null, simTime = 0, profileId = null) {
     if (this._disposed || !this.group) return { live: 0, pathPoints: 0, continuous: true };
     const drive = Math.max(0, driveInfo && driveInfo.drive || 0);
     const throttle = Math.max(0, driveInfo && driveInfo.throttle || 0);
@@ -444,6 +451,28 @@ export class PlasmaStreamSystem {
     this._ignition = Math.max(0, this._ignition
       - frameDt * (ignCfg.decayPerS != null ? ignCfg.decayPerS : 3.6));
     const ignition = this._ignition;
+    if (profileId) {
+      // Only a changed fitting needs a recipe walk. The live stream, rim
+      // and throat share the same heat envelope and existing materials.
+      const jet = this._ribbons.material.uniforms;
+      const rim = this._forge.material.uniforms;
+      const throat = this._throat.material.uniforms;
+      if (this._fittedDrive !== profileId) {
+        this._fittedDrive = profileId;
+        for (const layer of resolveThrusterRecipes(profileId).main.layers) {
+          if (layer.role === 'core') this._driveCore.set(layer.colorHex);
+          if (layer.role === 'inner') jet.uMidColor.value.set(layer.colorHex);
+          if (layer.role === 'sheath') this._driveEdge.set(layer.colorHex);
+        }
+        rim.uEdgeColor.value.copy(jet.uMidColor.value);
+        throat.uColor.value.copy(jet.uMidColor.value);
+      }
+      const load = sustainedDriveLoad(activeDrive, boostSm, ignition);
+      jet.uCoreColor.value.setRGB(1, 0.99, 0.97).lerp(this._driveCore, load);
+      jet.uEdgeColor.value.copy(jet.uMidColor.value).multiplyScalar(0.4).lerp(this._driveEdge, load);
+      rim.uCoreColor.value.copy(jet.uCoreColor.value);
+      throat.uCoreColor.value.copy(jet.uCoreColor.value);
+    }
 
     // One authority for "is the drive actually firing". The recipe used to carry its own idleFloor of
     // 0.04, below the envelope's idle glow of 0.06, so a parked ship read as emitting forever.
@@ -582,7 +611,7 @@ export class PlasmaStreamSystem {
     // produce soft shoulders and so always read as smoke (VFX standard, bans B3 and B12).
     const nz2 = this._ribbonNozzle;
     nz2.x = nx; nz2.y = ny; nz2.z = nz;
-    nz2.aftX = ex; nz2.aftZ = ez;
+    nz2.aftX = ex; nz2.aftY = ey; nz2.aftZ = ez;
     resolvePlumeShape(this._env, this._ribbonBase, this._ribbonShape);
     // Reduced flash damps the hot-fold radiance of the ribbon sheets (and the recorded wake that
     // consumes the same shape). Silhouette, length, flow and opacity are untouched: the standard
@@ -645,6 +674,7 @@ export class PlasmaStreamSystem {
       out: this._centerData,
       count: this._centerCount,
       x: nx, y: ny, z: nz,
+      aftY: ey,
       heading: Math.atan2(ez, ex),
       nowS: this._time,
       tipAgeS: tipAge,
@@ -680,14 +710,16 @@ export class PlasmaStreamSystem {
         continue;
       }
       const sock = list ? list[ti] : this._fallbackNozzle;
-      let sx = Number.isFinite(sock.ax) ? sock.ax : 1;
-      let sz = Number.isFinite(sock.az) ? sock.az : 0;
-      const sl = Math.hypot(sx, sz) || 1;
+      const sx = Number.isFinite(sock.ax) ? sock.ax : 1;
+      const sy = Number.isFinite(sock.ay) ? sock.ay : 0;
+      const sz = Number.isFinite(sock.az) ? sock.az : 0;
+      const sl = Math.hypot(sx, sy, sz) || 1;
       const nz = this._trailNozzles[ti];
       nz.x = sock.x || 0;
       nz.y = sock.y || 0;
       nz.z = sock.z || 0;
       nz.aftX = -sx / sl;
+      nz.aftY = -sy / sl;
       nz.aftZ = -sz / sl;
       trail.setCamera(this._camObj);
       trail.update(frameDt, nz, this._ribbonShape);

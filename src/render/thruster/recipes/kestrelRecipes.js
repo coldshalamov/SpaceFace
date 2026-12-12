@@ -34,9 +34,9 @@ export const KESTREL_MAIN_PLUME_RECIPE = deepFreeze({
       "softEdge": 0.14,
       "intensity": 6.85,
       "opacity": 0.78,
-      "colorHex": "#f5fbff",
-      "widthScale": 0.48,
-      "lengthScale": 0.40,
+      "colorHex": "#94deff",
+      "widthScale": 0.42,
+      "lengthScale": 0.49,
       "scrollSpeed": 3.2
     },
     {
@@ -54,7 +54,7 @@ export const KESTREL_MAIN_PLUME_RECIPE = deepFreeze({
       "softEdge": 0.26,
       "intensity": 4.45,
       "opacity": 0.56,
-      "colorHex": "#3eb8ee",
+      "colorHex": "#399ff3",
       "widthScale": 0.95,
       "lengthScale": 0.98,
       "scrollSpeed": 2.6
@@ -71,7 +71,7 @@ export const KESTREL_MAIN_PLUME_RECIPE = deepFreeze({
       "softEdge": 0.34,
       "intensity": 2.35,
       "opacity": 0.34,
-      "colorHex": "#3d51c4",
+      "colorHex": "#db774d",
       "widthScale": 1.85,
       "lengthScale": 1.16,
       "scrollSpeed": 1.65
@@ -324,9 +324,9 @@ export const KESTREL_RCS_RECIPE = deepFreeze({
     "flowSpeed": { "at0": 0.9, "at1": 1.3, "exp": 1.0 }
   },
   "timing": {
-    "attack": 0.022,
-    "sustain": 0.055,
-    "release": 0.18
+    "attack": 0.019,
+    "sustain": 0.038,
+    "release": 0.145
   },
   "eventLight": {
     "enabled": true,

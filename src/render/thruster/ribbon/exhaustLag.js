@@ -134,10 +134,14 @@ export function createExhaustLag(opts = {}) {
       let x = Number(p.x) || 0;
       let y = Number(p.y) || 0;
       let z = Number(p.z) || 0;
-      let dirX = Math.cos(headHeading);
-      let dirZ = Math.sin(headHeading);
+      // The lag history bends in yaw. Carry the fitted nozzle's elevation
+      // through the spine as well, without gaining length while pitched.
+      const dirY = Math.max(-1, Math.min(1, Number(p.aftY) || 0));
+      const planar = Math.sqrt(1 - dirY * dirY);
+      let dirX = Math.cos(headHeading) * planar;
+      let dirZ = Math.sin(headHeading) * planar;
       const root = Math.max(0, Number(p.rootOffset) || 0);
-      if (root > 0) { x += dirX * root; z += dirZ * root; }
+      if (root > 0) { x += dirX * root; y += dirY * root; z += dirZ * root; }
       out[0] = x; out[1] = y; out[2] = z; out[3] = 0;
       let tipBend = 0;
       // Fewer than two samples is no history at all: return the straight spine rather than
@@ -153,9 +157,10 @@ export function createExhaustLag(opts = {}) {
         const bend = softClampBend(raw, maxBend);
         tipBend = Math.abs(bend);
         const a = headHeading - bend;
-        dirX = Math.cos(a);
-        dirZ = Math.sin(a);
+        dirX = Math.cos(a) * planar;
+        dirZ = Math.sin(a) * planar;
         x += dirX * step;
+        y += dirY * step;
         z += dirZ * step;
         const o = k * 4;
         out[o] = x; out[o + 1] = y; out[o + 2] = z;

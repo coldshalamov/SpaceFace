@@ -124,7 +124,7 @@ export const ION_SMALL_CONTINUUM = deepFreeze({
   idle: { driveFloor: 0.06, lengthMul: 0.55, flowMul: 0.55, coreBias: 0.12 },
   accel: { lengthMul: 1.0, widthMul: 1.0, turbulenceMul: 1.05, flowMul: 1.1 },
   cruise: { lengthMul: 1.12, widthMul: 0.92, turbulenceMul: 0.88, flowMul: 1.18, coreBias: 0.08 },
-  boost: { lengthMul: 1.35, widthMul: 1.18, turbulenceMul: 1.22, flowMul: 1.4, structuralDrive: 1 },
+  boost: { lengthMul: 1.35, widthMul: 1.12, turbulenceMul: 1.16, flowMul: 1.4, coreBias: 0.16, structuralDrive: 1 },
   brake: { lengthMul: 0.42, widthMul: 0.78, turbulenceMul: 0.55, flowMul: 0.35, coreBias: -0.18 },
   reverse: { lengthMul: 0.0, mainSuppressed: true },
 });
@@ -239,12 +239,12 @@ export const INDUSTRIAL_RCS_RECIPE = buildRcsRecipe({
   geometry: { baseLength: 3.9, baseWidth: 2.35, taper: 0.48, aspect: 'jet' },
   layerColors: { core: '#fff0d8', inner: '#ffb35c', sheath: '#5c3018', vapor: '#2a1810' },
   layerScales: {
-    core: { widthScale: 0.7, lengthScale: 0.52 },
+    core: { widthScale: 0.7, lengthScale: 0.52, intensity: 5.3, opacity: 0.78 },
     sheath: { widthScale: 1.28, lengthScale: 1.12 },
   },
   flowCharacter: { swirl: 0.35, fork: 0.45, noiseScale: 1.6, baseFlow: 3.2, anisotropy: 2.1 },
   geometryCharacter: { taper: 0.48, mouthBreak: 0.28, axialFill: 0.88, lateralKick: 0.42 },
-  timing: { attack: 0.028, sustain: 0.07, release: 0.2 },
+  timing: { attack: 0.037, sustain: 0.064, release: 0.215 },
   timingCharacter: { driveRise: 18.0, driveFall: 10.0, oneShot: true },
   liveSeams: { engineProfileId: 'engine_industrial' },
 });
@@ -368,7 +368,7 @@ export const VECTOR_RCS_RECIPE = buildRcsRecipe({
   },
   flowCharacter: { swirl: 0.12, fork: 0.18, noiseScale: 0.95, baseFlow: 5.2, anisotropy: 3.2 },
   geometryCharacter: { taper: 0.62, mouthBreak: 0.1, axialFill: 0.98, lateralKick: 0.28 },
-  timing: { attack: 0.016, sustain: 0.04, release: 0.14 },
+  timing: { attack: 0.013, sustain: 0.024, release: 0.14 },
   timingCharacter: { driveRise: 30.0, driveFall: 18.0, oneShot: true },
   liveSeams: { engineProfileId: 'engine_vector' },
 });

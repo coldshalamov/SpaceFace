@@ -208,6 +208,14 @@ export const DRIVE_HEAT_ROLE_COOL = Object.freeze({
 export const DRIVE_HEAT_DEFAULT_ROLE_WHITE = 0.65;
 export const DRIVE_HEAT_DEFAULT_ROLE_COOL = 0.65;
 
+// Both the player ribbon and fleet cards use the drive's existing spool
+// and ignition envelope. A white ignition clears into the fitted engine's
+// colour as pressure builds. Damage only affects the separate sputter law.
+export function sustainedDriveLoad(drive, boost, ignition) {
+  return Math.min(1, Math.max(0, drive * 0.82 + boost * 0.18))
+    * (1 - Math.min(1, Math.max(0, ignition)));
+}
+
 /**
  * Steady-state heat of one discrete drive mode. Writes `out` ({whitePush, cool}) and returns it.
  * Unknown modes read as accel: the authored recipe color IS the thrust color.
