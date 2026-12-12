@@ -1532,6 +1532,12 @@ async function finishShot(shot) {
           }
         }
       }
+      if (shot.rig === 'adventure') {
+        const socket = screensEl.querySelector('.sx-hardpoint--weapon[data-spatial-slot]')
+          || screensEl.querySelector('.orr-sw-node[data-slot="0"]');
+        if (socket) socket.click();
+        else showBroken(shot.id, 'Shipworks has no opening hardpoint');
+      }
       if (shot.focus) {
         const want = String(shot.focus).toUpperCase();
         const button = [...screensEl.querySelectorAll('button')].find((el) => (el.textContent || '').toUpperCase().includes(want));

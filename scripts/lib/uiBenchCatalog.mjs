@@ -191,6 +191,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'station-hub', screen: 'station', tab: 'concourse', backdrop: 'shell' },
   { id: 'station-market', screen: 'station', tab: 'market', backdrop: 'shell' },
   { id: 'station-shipworks', screen: 'station', tab: 'shipworks', backdrop: 'shell' },
+  { id: 'rig-adventure', screen: 'station', tab: 'shipworks', rig: 'adventure', backdrop: 'shell' },
   // fh2-gap-build-round-trip fix: over a pilot whose best Swarm build (Gunline: +1 Shot flown
   // 2 / held 1, Bounce flown 2 / held 0, first ticket settled so Helios stocks Bank Shot) the
   // rig screen lists priced — the Best Swarm block must be in this photograph

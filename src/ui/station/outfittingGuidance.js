@@ -38,6 +38,38 @@ function fitBlockerForSlot(shipDef, fittings, slotIndex, def) {
   return outfitBudgetBlocker(shipDef, prospective);
 }
 
+// One quote pass per open shelf. The dock's existing refresh cadence only reads balances and
+// the few standing gates present in this slot. Do not rebuild a focused list every frame.
+export function quoteRigParts(state, parts, slots, fittings, hull, stationId) {
+  const player = state.player || {};
+  const credits = player.credits;
+  const gates = [];
+  const byId = new Map();
+  const opts = { state, stationId, factions: state.factions };
+  for (const part of parts) {
+    const quote = describeOutfittingPurchase(part, player, slots, fittings, hull, opts);
+    byId.set(part.id, quote);
+    if (part.exclusivity) gates.push({ gate: part.exclusivity, open: quote.state !== 'standing' });
+  }
+  return {
+    byId,
+    stale() {
+      if (credits !== state.player?.credits) return true;
+      for (const { gate, open } of gates) {
+        if (open !== exclusivityRepMet(gate, state.factions)) return true;
+      }
+      return false;
+    },
+  };
+}
+
+export function rigPurchaseLine(quote, refusal = '') {
+  if (refusal) return refusal;
+  if (quote.state === 'funding') return fmtCr(quote.price) + ' cr · ' + quote.label + ' more';
+  if (quote.disabled) return quote.label;
+  return fmtCr(quote.price) + ' cr';
+}
+
 export function describeOutfittingPurchase(def, player = {}, slots = [], fittings = [], shipDef = null, opts = {}) {
   if (!def) {
     return {

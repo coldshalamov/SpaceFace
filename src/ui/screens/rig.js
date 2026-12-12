@@ -2,24 +2,27 @@ import { buildSlotList } from '../../data/rigShelves.js';
 import { SHIPS } from '../../data/ships.js';
 import { SWARM_PILOT_LOOKS } from '../../data/swarmPilotLooks.js';
 import { rememberedSwarmPilot } from '../../data/swarmDoorRound.js';
-import { createRigPreview, rigReadout } from '../../render/rigPreview.js';
+import { createRigPreview } from '../../render/rigPreview.js';
 import { itemThumbElement } from '../icons/itemThumbnails.js';
 import { injectRigLayouts } from '../orrery/rigLayouts.js';
 import { createSlotJig } from '../orrery/slotJig.js';
 
 // The same focus strip sits by the dock's projected hardpoints and the door's free socket.
 // No prices are inferred here. Only the station's live quote or a physical refusal speaks.
-export function rigFocusStrip(host) {
+export function createRigShelf({ host, fitted, preview, paint }) {
   const doc = host.ownerDocument;
   injectRigLayouts(doc);
   const el = doc.createElement('div');
   el.className = 'sf-rig__strip';
   el.setAttribute('role', 'status');
   host.appendChild(el);
-  return {
-    show(text, stats) { el.textContent = [text, stats].filter(Boolean).join(' · '); },
-    fitted(sheet) { el.textContent = rigReadout(sheet); },
-  };
+  return createRigPreview({
+    fitted, preview,
+    paint(pose, stats, trying) {
+      const text = paint(pose, trying);
+      el.textContent = [text, stats].filter(Boolean).join(' · ');
+    },
+  });
 }
 
 /** The door grants one editable socket. All other sockets appear empty until the first draft. */
@@ -61,17 +64,18 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
   };
   const thumb = gun => itemThumbElement({ defId: gun.defId }, { size: 'md' }, doc)
     || doc.createTextNode(gun.name.slice(0, 1));
-  const preview = createRigPreview({
+  const preview = createRigShelf({
+    host: shelf,
     fitted: pose(fit),
     preview: pose,
-    paint({ gun }, stats, trying) {
+    paint({ gun }, trying) {
       const trial = trying && gun !== fit;
       title.textContent = 'Hardpoint ' + (gun.slotIndex + 1) + '  /  Free starting gun';
       mount.replaceChildren(thumb(gun));
       mount.setAttribute('aria-label', gun.name + ' · Choose starting gun');
       mount.dataset.preview = trial ? '1' : '0';
       jig.show({ hullId, slots, target: gun.slotIndex, filled: [], onSocket });
-      strip.show(trial ? 'Preview' : 'Fitted', stats);
+      return trial ? 'Preview' : 'Fitted';
     },
   });
   for (const gun of guns) {
@@ -90,7 +94,6 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
     });
     buttons.push(button);
   }
-  const strip = rigFocusStrip(shelf);
   const current = buttons[guns.indexOf(fit)];
   mount.addEventListener('click', () => current.focus());
   shelf.addEventListener('pointerleave', preview.clear);

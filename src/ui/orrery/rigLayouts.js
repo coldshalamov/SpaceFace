@@ -37,7 +37,18 @@ const CSS = `
 .sf-rig__shelf button small { margin-top:3px; }
 .sf-rig__shelf button[aria-pressed="true"]::after { content:"✓"; margin-left:auto; }
 .sf-rig__strip { font:600 14px/1.35 var(--dp-face-read, system-ui); color:#adf1ee; font-variant-numeric:tabular-nums; text-wrap:balance; }
-.sf-rig .sf-rig__strip { min-height:2.7em; }
+.sf-rig .sf-rig__strip { min-height:2.7em; order:1; }
+.sx-sw [data-rig="adventure"] .sf-rig__strip { flex:1 0 100%; font-size:13px; padding-block:6px 2px; min-height:2.7em; }
+.sx-sw [data-rig="adventure"] .sx-modrow .sx-modrow__buy.is-funding:disabled {
+  white-space:normal!important; text-align:left!important; letter-spacing:.025em!important;
+  line-height:1.35!important; color:var(--dp-hand-hot,#ffd98c)!important;
+}
+.sx-sw [data-rig="adventure"] .sx-modrow .sx-modrow__buy.is-funding:disabled::before { content:none!important; }
+@media (pointer:coarse) {
+ .sx-sw [data-rig="adventure"] .sx-modrow .sx-modrow__buy,
+ .sx-sw [data-rig="adventure"] .sx-chooser__head .sx-chooser__x,
+ .sx-sw [data-rig="adventure"] .sx-chooser__unfit { min-height:44px!important; }
+}
 .sf-rig__pilots { display:grid; gap:7px; }
 .sf-rig__radio { display:flex; align-items:baseline; gap:5px 18px; flex-wrap:wrap; padding-inline:4px; }
 .sf-rig__radio span { color:#c1d7db; }
