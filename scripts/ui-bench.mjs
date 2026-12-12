@@ -754,6 +754,10 @@ async function focusWalk(page, id, restoreArrival) {
       const shown = all.filter(el => c.isVisibleElement(el, window));
       const label = el => c.controlLabel(el) || el.getAttribute('title') || el.tagName.toLowerCase();
       const hits = [];
+      // Edges first, from the captured list: focusing a target can rebuild the screen
+      // (save-load repaints its stage on slot focus), detaching the captured nodes and
+      // zeroing their rects mid-graph. The live pad re-lists per press; the refusal
+      // check below still focuses every target, after the geometry is recorded.
       const nodes = shown.map((el, id) => {
         const edges = {};
         for (const dir of ['up', 'down', 'left', 'right']) {
@@ -761,10 +765,45 @@ async function focusWalk(page, id, restoreArrival) {
           const at = to ? shown.indexOf(to) : -1;
           edges[dir] = at >= 0 ? at : null;
           if (to && at < 0) hits.push({ from: label(el), dir, to: label(to), why: c.hiddenReason(to, window) || 'not shown' });
-          else if (to) { to.focus({ preventScroll: true }); if (document.activeElement !== to) hits.push({ from: label(el), dir, to: label(to), why: 'refuses focus' }); }
         }
         return { id, label: label(el), edges };
       });
+      // Re-resolve each target in the live list before focusing it: the previous focus may
+      // have rebuilt the screen (a slot focus repaints the save stage), detaching the
+      // captured node. Same words plus same occurrence among them names the rebuilt twin.
+      const occurrence = (list, el) => {
+        const wanted = label(el);
+        let n = 0;
+        for (const candidate of list) {
+          if (candidate === el) return n;
+          if (label(candidate) === wanted) n += 1;
+        }
+        return 0;
+      };
+      const selectedAtStart = shown.find(el => el.getAttribute && el.getAttribute('aria-selected') === 'true') || null;
+      const selectedLabel = selectedAtStart ? label(selectedAtStart) : null;
+      for (const node of nodes) {
+        for (const dir of ['up', 'down', 'left', 'right']) {
+          const at = node.edges[dir];
+          if (at === null) continue;
+          // Restore the selection the graph was captured under: focusing an empty slot
+          // repaints the stage without Load/Delete, so their twins vanish until the
+          // chosen slot is focused again.
+          if (selectedLabel) {
+            const home = input.listGamepadFocusables(root).filter(el => c.isVisibleElement(el, window))
+              .find(el => label(el) === selectedLabel);
+            if (home && document.activeElement !== home) home.focus({ preventScroll: true });
+          }
+          const targetLabel = label(shown[at]);
+          const targetOccurrence = occurrence(shown, shown[at]);
+          const fresh = input.listGamepadFocusables(root).filter(el => c.isVisibleElement(el, window));
+          const twins = fresh.filter(el => label(el) === targetLabel);
+          const to = twins[targetOccurrence] || twins[0] || null;
+          if (!to || !to.isConnected) { hits.push({ from: node.label, dir, to: targetLabel, why: 'refuses focus' }); continue; }
+          to.focus({ preventScroll: true });
+          if (document.activeElement !== to) hits.push({ from: node.label, dir, to: targetLabel, why: 'refuses focus' });
+        }
+      }
       return { nodes, hits };
     } catch (error) { return { error: String(error.message || error).split('\n')[0] }; }
   });

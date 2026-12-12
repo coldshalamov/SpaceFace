@@ -66,6 +66,17 @@ ${SL} .sf-save-ledger .sf-slot-card-title { all:unset; display:block; ${DISPLAY}
   color:rgb(246 241 230); text-shadow:0 2px 16px rgb(0 0 0 / .5); overflow-wrap:anywhere; cursor:default; }
 ${SL} .sf-save-ledger .sf-slot-card-title.sf-entity-link { cursor:pointer; border:0 !important; text-decoration:none !important; }
 ${SL} .sf-save-ledger .sf-slot-card-title.sf-entity-link:is(:hover, :focus-visible) { color:#fff; outline:none; text-shadow:0 0 18px rgb(255 236 200 / .28); }
+${SL} .sf-save-ledger .sf-slot-card-title:focus-visible { outline:2px solid rgb(${BONE}); outline-offset:3px; }
+${SL} .sf-save-ledger .sf-slot-card-title { padding-block:4px !important; min-height:44px !important; box-sizing:border-box !important; }
+${SL} .k-foot .k-word { transition:none !important; }
+${SL} .k-foot .k-word:focus-visible { outline:2px solid rgb(${BONE}); outline-offset:2px; background:rgb(${BONE} / .12); }
+${SL} .sf-slot { transition:none !important; }
+/* In the finish layer like the tab rings: unlayered !important loses to layered sheets. */
+@layer sf-finish {
+  ${SL} .sf-slot:focus { outline:2px solid rgb(${BONE}) !important; outline-offset:2px;
+    border-color:rgb(${BONE}) !important; background:rgb(${BONE} / .10) !important;
+    box-shadow:0 0 0 3px rgb(${BONE}) !important; }
+}
 ${SL} .sf-save-ledger .sf-slot-detail { ${BODY} margin:0; max-width:44ch; font-weight:500; font-size:max(12.5px, calc(15.5px * var(--sv))); line-height:1.42; color:rgb(${BONE} / .9); }
 ${SL}[data-slot-state="empty"] .sf-save-ledger .sf-slot-detail, ${SL}[data-slot-state="open"] .sf-save-ledger .sf-slot-detail { color:rgb(${BONE} / .92); font-weight:500; }
 
@@ -208,6 +219,7 @@ ${SL} > .k-foot .k-word.sf-back::after { all:unset !important; content:"ESC" / "
   color:rgb(${BONE} / .9) !important; background:rgb(${BONE} / .1) !important; border:1px solid rgb(${BONE} / .5) !important; border-radius:3px !important;
   box-shadow:inset 0 -1px 0 rgb(0 0 0 / .35) !important; vertical-align:baseline !important; }
 ${SL} > .k-foot .k-word:is(:hover, :focus-visible) { color:var(--dp-hand, #f2b950) !important; outline:none !important; }
+${SL} > .k-foot .k-word:focus-visible { outline:2px solid rgb(${BONE}) !important; outline-offset:2px; background:rgb(${BONE} / .12) !important; }
 ${SL} > .k-foot .k-word.sf-back:is(:hover, :focus-visible) { color:var(--dp-hand-hot, #ffd98c) !important; }
 
 /* ---- a short screen: the reading tightens so the whole page stands above the foot ---- */

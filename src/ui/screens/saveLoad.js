@@ -1292,6 +1292,10 @@ export const saveLoadScreen = {
       markLoadRequested: () => { loadRequested = true; },
       clearLoadRequest: () => { loadRequested = false; },
     };
+    // Record Tab travel for the slot focusin above (see _render): the capture listener runs
+    // before the Tab default moves focus, so the focusin knows this landing came by Tab.
+    rootEl.addEventListener('keydown', (event) => { if (refs) refs._tabTravel = event.key === 'Tab'; }, true);
+    rootEl.addEventListener('pointerdown', () => { if (refs) refs._tabTravel = false; });
     this._render(ctx);
   },
 
@@ -1432,9 +1436,15 @@ export const saveLoadScreen = {
       }
     }
     // The stage follows focus, not only a click: arrowing down the rows turns the portraits.
+    // A Tab keypress travelling the rows does not turn the stage: _select repaints the
+    // caption (the hull link's tab stop and the action words' set), so following Tab would
+    // change the Tab order mid-traversal and Shift+Tab could not retrace it. Arrows and the
+    // pad still turn the stage; the capture listener below records Tab travel on the root.
     list.addEventListener('focusin', (event) => {
       const row = event.target && event.target.closest ? event.target.closest('.k-row') : null;
-      if (row && row.dataset.id && row.dataset.id !== refs.selected) this._select(ctx, row.dataset.id, { quiet: true });
+      const tabTravel = refs._tabTravel;
+      refs._tabTravel = false;
+      if (row && !tabTravel && row.dataset.id && row.dataset.id !== refs.selected) this._select(ctx, row.dataset.id, { quiet: true });
     });
     if (refs.orr && this._film) {
       // The strip runs left to right, so Left/Right walk it too (the list's roving focus keeps
@@ -1576,6 +1586,10 @@ export const saveLoadScreen = {
     const emptyCopy = occupied ? null : emptySlotDetailCopy(saveAllowed);
     paintEntityLine(refs.shipName, occupied && defId ? 'hull:' + defId : null,
       occupied ? ((portrait && portrait.hull.line) || shipDisplayName(ctx, defId)) : emptyCopy.heading);
+    // The hull name is a consistent Tab stop in both directions: paintEntityLine strips the
+    // stop when the painted slot has no hull link, which made the stop appear and vanish as
+    // the rows took focus. The link role/class still come only from a real entity ref.
+    if (refs.shipName && typeof refs.shipName.setAttribute === 'function') refs.shipName.setAttribute('tabindex', '0');
     if (occupied && portrait) {
       paintSavePortrait({
         scars: refs.scars, repairs: refs.repairs, titles: refs.titles, standing: refs.standing,
@@ -1657,7 +1671,7 @@ export const saveLoadScreen = {
     } else if (shouldOfferNewGameShortcut(meta, saveAllowed)) {
       items.push({ action: 'newGame', label: 'New game', primary: true });
     }
-    refs.actions.innerHTML = '';
+    refs._actCtx = { id, meta, occupied };
     if (!refs.labelField) {
       // No hand-set width: the field takes its caption stack's width (the reading sheet caps
       // it where its two-column name/input layout applies); display:grid is the sheet's
@@ -1685,10 +1699,17 @@ export const saveLoadScreen = {
       const next = (occupied && meta && meta.label) || '';
       if (refs.labelInput.value !== next) refs.labelInput.value = next;
     }
-    if (!items.length) return;
+    if (!items.length) { refs.actions.innerHTML = ''; refs._actSig = ''; return; }
+    // One slot's words, kept while the set is unchanged: rebuilding the list on every slot
+    // focus detached the word holding focus and the pad graph's nodes. The pick reads the
+    // live slot from _actCtx, refreshed above on every render.
+    const actSig = items.map((item) => item.action + (item.primary ? '!' : '') + (item.danger ? '#' : '')).join(',');
+    if (actSig === refs._actSig && refs.actions.querySelector && refs.actions.querySelector('.k-word')) return;
+    refs._actSig = actSig;
+    refs.actions.innerHTML = '';
     const list = words(items, {
       row: true, size: 'emph', ariaLabel: slotLabel(id) + ' actions',
-      onPick: (action) => this._act(ctx, action, id, meta, occupied),
+      onPick: (action) => { const live = refs._actCtx; this._act(ctx, action, live.id, live.meta, live.occupied); },
     });
     if (refs.orr) {
       // The save's one primary verb is the screen's Lamp Key; the rest are small verbs with a notch.
