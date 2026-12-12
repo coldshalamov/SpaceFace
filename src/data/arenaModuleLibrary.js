@@ -437,7 +437,7 @@ export function crusherPhase(crusher, elapsedS, clock) {
       { tell: cycle.warningS, surge: cycle.surgeS, calm: cycle.calmS },
       { tell: clock.tellS, surge: clock.surgeS });
     const strength = restarted.phase === 'surge' ? Math.max(0, finite(crusher && crusher.strength, 0)) : 0;
-    return { phase: restarted.phase, strength, remainingS: restarted.remaining, trap: restarted.trap };
+    return { phase: restarted.phase, strength, remainingS: restarted.remaining, trap: restarted.trap && clock.trap !== false };
   }
   const delay = crusher?.ram === true ? Math.max(0, finite(crusher.firstWarningDelayS)) : 0;
   if (delay > 0 && elapsed < delay) return { phase: 'calm', strength: 0, remainingS: delay - elapsed };

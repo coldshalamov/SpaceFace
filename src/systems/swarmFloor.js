@@ -220,10 +220,11 @@ export function createSwarmFloorDirector(ctx) {
   }
 
   function refreshWeaponPadPreviews() {
-    for (const { rec, entity } of pads) {
+    for (const { rec, entity, returnGun } of pads) {
       if (entity.alive === false) continue;
       let preview;
-      if (rec.kind === 'wall_gun' && !rec.installation) preview = wallGunFitPreview(WEAPON_BY_ID.get(rec.defId));
+      if (returnGun) preview = 'Swap back here this round · No Scrap';
+      else if (rec.kind === 'wall_gun' && !rec.installation) preview = wallGunFitPreview(WEAPON_BY_ID.get(rec.defId));
       else if (rec.kind === 'crate') preview = crateFitPreview();
       else continue;
       if (rec.fitPreview === preview) continue;
@@ -322,7 +323,7 @@ export function createSwarmFloorDirector(ctx) {
     priceFactor = next;
     for (const pad of pads) {
       const rec = pad && pad.rec;
-      if (!rec) continue;
+      if (!rec || pad.returnGun) continue;
       const priorPrice = rec.price;
       if (rec.kind === 'wall_gun') {
         rec.price = priceOf(pad.basePrice);
@@ -507,6 +508,7 @@ export function createSwarmFloorDirector(ctx) {
           defId: null,
           price,
           label: forgeLabel(price),
+          ...(arenaId === FOUNDRY_ARENA_ID ? { fitPreview: 'Arms the press · Dodge the return stroke' } : {}),
         },
         spot: { x: anchor.x + plan.forge.dx, z: anchor.z + plan.forge.dz },
         radius: SWARM_FLOOR_FORGE_RADIUS,
@@ -608,6 +610,17 @@ export function createSwarmFloorDirector(ctx) {
     if (rec.kind === 'forge') { _attemptForge(pad, run); return; }
     if (rec.kind === 'tap') { _attemptTap(pad, run); return; }
     if (rec.kind === 'repair') { _attemptRepair(pad, run); return; }
+    if (pad.returnGun) {
+      const { instanceId, slotIndex, owned, replacement } = pad.returnGun;
+      // Only trade the two real instances. Moving a gun elsewhere is not a free claim.
+      if (owned !== activeLoadout()?.owned || owned.fittedInstances?.[slotIndex]?.instanceId !== replacement
+        || !state.player.moduleInventory?.some(item => item.instanceId === instanceId && item.defId === rec.defId)) {
+        _refuseText(pad, run, 'cannot_mount', 'That pair of guns has moved. No swap.');
+        return;
+      }
+      _commitGun({ padId: rec.padId, kind: rec.kind, defId: rec.defId, instanceId, slotIndex, price: 0 }, pad);
+      return;
+    }
     const price = rec.price;
     if (run.credits < price) {
       _refuse(pad, run, 'insufficient_funds', price - run.credits);
@@ -900,11 +913,20 @@ export function createSwarmFloorDirector(ctx) {
       _commitRepair(job, pad);
       return;
     }
+    _commitGun(job, pad);
+  }
+
+  function _commitGun(job, pad) {
     const sys = ships();
-    const displaced = job.kind === 'crate' ? activeLoadout()?.owned.fittings?.[job.slotIndex] : null;
+    const owned = activeLoadout()?.owned;
+    const displaced = owned?.fittings?.[job.slotIndex];
     const fitted = !!(sys && typeof sys.fitModule === 'function'
-      && sys.fitModule({ slotIndex: job.slotIndex, defId: job.defId, swarmGrant: true }));
+      && sys.fitModule({ slotIndex: job.slotIndex, defId: job.defId, instanceId: job.instanceId, swarmGrant: true }));
     if (!fitted) {
+      if (job.instanceId != null) {
+        _refuseText(pad, liveSwarmRun(state), 'cannot_mount', 'Swap refused. Both guns stay put.');
+        return;
+      }
       emit('run:awardRequested', { credits: job.price, reason: REFUND_REASON });
       emit('toast', {
         text: `${weaponName(job.defId)} could not be fitted — ${job.price} cr refunded`,
@@ -917,8 +939,21 @@ export function createSwarmFloorDirector(ctx) {
       position: pad ? { x: pad.spot.x, z: pad.spot.z } : undefined,
     });
     const fittedText = `${weaponName(job.defId)} fitted`;
+    // The armory owns the item (and its condition). The rack only holds a one-round
+    // claim on the item pushed back by this fit, never a second copy of the gun.
+    if (pad && displaced && job.kind === 'wall_gun') {
+      const item = state.player.moduleInventory.at(-1);
+      if (item?.defId === displaced && item.instanceId != null) {
+        pad.returnGun = { instanceId: item.instanceId, owned, slotIndex: job.slotIndex,
+          replacement: owned.fittedInstances[job.slotIndex].instanceId };
+        Object.assign(pad.rec, { defId: displaced, price: 0, label: `SWAP BACK · ${weaponName(displaced)}`,
+          fitPreview: 'Swap back here this round · No Scrap' });
+        helpers.markEntityVisualChanged?.(pad.entity);
+      }
+    }
     emit('toast', {
-      text: displaced ? `${fittedText}. ${weaponName(displaced)} moved to spares.` : fittedText,
+      text: pad?.returnGun ? `${fittedText}. Swap back here this round.`
+        : displaced ? `${fittedText}. ${weaponName(displaced)} moved to spares.` : fittedText,
       kind: 'good', ttl: 3,
     });
     emit('swarm:floorPadBought', {
@@ -975,7 +1010,7 @@ export function createSwarmFloorDirector(ctx) {
       || !sameQuote(swarmFloorPadQuote(pad.entity), quote)) return;
     clearConsent();
     const until = simTimeOf(state) + SWARM_FLOOR_ARM_S;
-    consent = { pad, player, run, quote, fittings: currentFittings(), until };
+    consent = { pad, player, run, quote, modId: pad.rec.modId, fittings: currentFittings(), until };
     pad.rec.armedUntil = until;
     helpers.markEntityVisualChanged?.(pad.entity);
     // A harmless earlier touch uses the ordinary contact cooldown. A fresh intent can buy
@@ -990,6 +1025,7 @@ export function createSwarmFloorDirector(ctx) {
       && run.wave === consent.run.wave && runLifetime(run) && runLifetime(run) === runLifetime(consent.run);
     return (consent.run === run || fromIntro) && consent.player === player && swarmFloorPadCanBuy(run, consent.pad.rec)
       && !consent.pad.moving && consent.until > simTimeOf(state)
+        && consent.modId === consent.pad.rec.modId
       && inReach(consent.pad, player, SWARM_FLOOR_INTERACT_REACH)
       && sameQuote(swarmFloorPadQuote(consent.pad.entity), consent.quote)
       && consent.fittings === currentFittings();
@@ -1007,8 +1043,30 @@ export function createSwarmFloorDirector(ctx) {
     const player = state.entities.get(state.playerId);
     if (consent?.pad !== pad || !consentIsCurrent(player)
       || !inReach(pad, player, (player?.radius || 0) + (pad.entity.radius || 0))) return;
+    // Pickup order varies with the spatial query. A short Tap can still be funded by
+    // another real contact this tick. Never sweep or claim nearby chips ourselves.
+    if (pad.rec.kind === 'tap' && state.run.credits < pad.rec.price) {
+      for (const _id in state.stunts?.rewards?.chips) {
+        consent.crossingTick = state.tick;
+        return;
+      }
+    }
     clearConsent();
     _attemptPurchase(pad);
+  }
+
+  function _onAwarded(receipt) {
+    if (receipt?.reason !== 'chip_scooped' || consent?.pad.rec.kind !== 'tap') return;
+    const { pad, run, crossingTick, player } = consent;
+    const current = state.run;
+    if (!runLifetime(run) || runLifetime(current) !== runLifetime(run)
+      || run.wave !== current.wave || run.phase !== current.phase) return;
+    consent.run = current;
+    if (crossingTick !== state.tick || current.credits < pad.rec.price
+      || !consentIsCurrent(state.entities.get(state.playerId))
+      || !inReach(pad, player, player.radius + pad.entity.radius)) return;
+    clearConsent();
+    _attemptTap(pad, current);
   }
 
   function _startCrateMove(pad) {
@@ -1037,6 +1095,11 @@ export function createSwarmFloorDirector(ctx) {
     const s = st || state;
     if (!armed) return;
     if (consent && !consentIsCurrent(s.entities.get(s.playerId))) clearConsent();
+    if (consent?.crossingTick != null && consent.crossingTick !== s.tick) {
+      const { pad } = consent;
+      clearConsent();
+      _refuse(pad, s.run, 'insufficient_funds', Math.max(0, pad.rec.price - s.run.credits));
+    }
     const now = simTimeOf(s);
     if (wallGun && wallGun.lifetime === runLifetime(s.run)) {
       const [{ entity }] = wallGun.records;
@@ -1105,6 +1168,7 @@ export function createSwarmFloorDirector(ctx) {
       if (!bus || typeof bus.on !== 'function') return;
       unsubs.push(bus.on(SWARM_FLOOR_ARM_REQUEST, _onArmRequested));
       unsubs.push(bus.on('pickup:collected', (p) => _onCollected(p)));
+      unsubs.push(bus.on('run:awarded', _onAwarded));
       unsubs.push(bus.on('run:spent', (p) => _onSpent(p)));
       unsubs.push(bus.on('run:spendRejected', (p) => _onSpendRejected(p)));
       unsubs.push(bus.on('save:restoring', () => retireWallGun('save_restoring')));

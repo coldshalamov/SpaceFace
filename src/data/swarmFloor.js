@@ -123,7 +123,7 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
     // FOUNDRY-HALL-1: offsets are from the Foundry level's centre (src/data/foundryHall.js). The
     // first gun rises on its own pedestal beside the start pocket. The northeast gun and every
     // Crate spot stand inside the 400 WU fight ring, clear of each other and the freight strip;
-    // the Forge stays on the north wall and the Taps flank the fight line outside the ring.
+    // the Forge sits past the start press and the Taps flank the fight line outside the ring.
     wallGuns: Object.freeze([
       // PIT-01 — `wave` is the pad's debut round ('Second Helpings' lights the first gun;
       // the second follows a round later): a spec with no wave sells from round 1.
@@ -139,10 +139,8 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
       Object.freeze({ dx: -170, dz: -90 }),
       Object.freeze({ dx: 0, dz: -130 }),
     ]),
-    // A01-05 — the Forge sits on the north wall between the front and north-east doors; the two
-    // Taps stand mid-floor flanking the fight line, ≥80 WU clear of the freight lane's centreline
-    // just like the Crate spots.
-    forge: Object.freeze({ id: 'foundry-forge', dx: 260, dz: -1950 }),
+    // Cross the bed on the way in. The long way back around either column is always safe.
+    forge: Object.freeze({ id: 'foundry-forge', dx: 0, dz: 566 }),
     taps: Object.freeze([
       Object.freeze({ id: 'foundry-tap-west', dx: -560, dz: 380 }),
       Object.freeze({ id: 'foundry-tap-east', dx: 560, dz: 380 }),

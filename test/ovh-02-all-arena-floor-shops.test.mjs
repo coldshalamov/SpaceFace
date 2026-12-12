@@ -18,7 +18,7 @@ import { SWARM_FLOOR_INTERACT_REACH, SWARM_FLOOR_CRATE_RADIUS, SWARM_FLOOR_PAD_R
 import { SWARM_FORTIFY_DEVICES } from '../src/data/swarmFortify.js';
 import { spaceLevelFor } from '../src/data/swarmSpaceLevels.js';
 import {
-  FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_START, foundryHallFieldSpot, planFoundryHall,
+  FOUNDRY_START_PRESS_ID, FOUNDRY_HALL_START, foundryHallFieldSpot, planFoundryHall,
 } from '../src/data/foundryHall.js';
 import { SWARM_BROOD_KILL_XP } from '../src/systems/swarmBrood.js';
 
@@ -107,15 +107,18 @@ test('every playable survival arena has a complete, valid floor plan', () => {
         }
       }
     }
-    // forge: one, north/outer edge
+    // Forge behind the start press in the hall, outer edge elsewhere.
     assert.ok(plan.forge && Number.isFinite(plan.forge.dx), `${arena.id} forge exists`);
     const forgeDist = Math.hypot(plan.forge.dx, plan.forge.dz);
     if (space) {
       assert.ok(inRoom(plan.forge), `${arena.id} forge stands inside the authored room`);
+    } else if (hall) {
+      const bed = hall.presses.find(press => press.id === FOUNDRY_START_PRESS_ID);
+      assert.equal(plan.forge.dx, bed.local.x);
+      assert.ok(plan.forge.dz > bed.local.z + bed.halfZ && fightRing(plan.forge));
     } else {
       assert.ok(plan.forge.dz <= -240, `${arena.id} forge on the north/outer edge`);
-      if (hall) assert.ok(FOUNDRY_HALL_HALF_Z + plan.forge.dz <= 60, `${arena.id} forge stands against the hall's north wall`);
-      else assert.ok(forgeDist >= 240 && forgeDist <= 340, `${arena.id} forge on the outer ring`);
+      assert.ok(forgeDist >= 240 && forgeDist <= 340, `${arena.id} forge on the outer ring`);
     }
     // taps: two flanking spots
     assert.equal(plan.taps.length, 2, `${arena.id} tap count`);

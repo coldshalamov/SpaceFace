@@ -1149,6 +1149,11 @@ export const survivalArena = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('run:modifierRecorded', (p) => this._onCallinRecorded(p)));
     this._unsubs.push(this.bus.on('run:wavePlanned', (p) => this._onWavePlanned(p)));
+    this._unsubs.push(this.bus.on('swarm:floorPadBought', (sale) => {
+      if (sale?.padId !== 'foundry-forge' || sale.kind !== 'forge' || !this._hall) return;
+      const press = this._toys.find(toy => toy.id === 'foundry_start_press_ram');
+      if (press) press.forgePending = true;
+    }));
     this._unsubs.push(this.bus.on('physics:floorLanding', (p) => this._onBilletLanding(p)));
     this._unsubs.push(this.bus.on('physics:impact', (p) => this._onNativeRoomImpact(p)));
     this._unsubs.push(this.bus.on('physics:contactsCompleted', (p) => this._settleNativeRoomImpact(p)));
@@ -2247,7 +2252,11 @@ export const survivalArena = {
     const trap = toy.trap;
     const now = simTimeOf(state);
     const origin = Number.isFinite(toy.cycleOriginS) ? toy.cycleOriginS - foundry.machineStartedAt : null;
-    let clock = origin == null ? undefined : { originS: origin, tellS: trap.tellS, surgeS: trap.surgeS };
+    let clock = origin == null ? undefined : {
+      originS: origin, trap: !toy.forgeStroke,
+      tellS: toy.forgeStroke ? toy.cycle.warningS : trap.tellS,
+      surgeS: toy.forgeStroke ? toy.cycle.surgeS : trap.surgeS,
+    };
     const inside = toy.trapInside || (toy.trapInside = new Set());
     const seen = _pressTrapSeenScratch;
     seen.clear();
@@ -2290,20 +2299,26 @@ export const survivalArena = {
     }
     inside.clear();
     for (const id of seen) inside.add(id);
-    if (!tripped || machineElapsed < trap.armS) return clock;
+    if ((!tripped && !toy.forgePending) || machineElapsed < trap.armS) return clock;
     if (crusherPhase(toy, machineElapsed, clock).phase !== 'calm') return clock;
-    toy.trapAtS = now;
+    // Never truncate a stroke already in progress. The Forge buys a full, dangerous
+    // stroke at the first calm, with exactly the lamp and warning the pilot knows.
+    toy.forgeStroke = !!toy.forgePending;
+    toy.forgePending = false;
+    toy.trapAtS = toy.forgeStroke ? null : now;
     toy.cycleOriginS = now;
     // The trap's kill credit belongs to the pilot when anything the pilot threw or whipped is in
     // the bed inside the provenance window — the victim itself, or the separate body that sprang
     // the trap. An uncaused trip explicitly clears the prior stroke's credit.
-    toy.trapAttackerId = bedPlayerActorId;
+    toy.trapAttackerId = toy.forgeStroke ? null : bedPlayerActorId;
     toy.trapAttackerTick = tick;
-    clock = { originS: now - foundry.machineStartedAt, tellS: trap.tellS, surgeS: trap.surgeS };
+    clock = { originS: now - foundry.machineStartedAt, trap: !toy.forgeStroke,
+      tellS: toy.forgeStroke ? toy.cycle.warningS : trap.tellS,
+      surgeS: toy.forgeStroke ? toy.cycle.surgeS : trap.surgeS };
     // The renderer's press and lamp follow the restarted clock; the hall's other machines keep
     // `machineStartedAt`.
     this._emit('foundry:machineClock', {
-      startedAt: now, trapTellS: trap.tellS, trapSurgeS: trap.surgeS,
+      startedAt: now, trapTellS: clock.tellS, trapSurgeS: clock.surgeS,
       machineStartedAt: foundry.machineStartedAt,
     });
     return clock;

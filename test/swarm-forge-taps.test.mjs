@@ -200,7 +200,7 @@ test('the Forge pad and two Taps install at their authored spots with live label
   const h = boot();
   try {
     const armed = h.events.armed[0];
-    assert.equal(armed.pads.length, 6);
+    assert.equal(armed.pads.length, 7, 'two guns, Crate, Forge, two Taps and repair rack');
     const forge = h.padById('foundry-forge');
     const tapW = h.padById('foundry-tap-west');
     const tapE = h.padById('foundry-tap-east');
@@ -208,7 +208,7 @@ test('the Forge pad and two Taps install at their authored spots with live label
     assert.equal(forge.data.swarmFloorPad.kind, 'forge');
     assert.equal(forge.data.swarmFloorPad.label, 'THE FORGE · 3500');
     assert.equal(forge.data.swarmFloorPad.price, SWARM_FORGE_PRICE);
-    // The Forge sits behind the furnace on the north wall, off the freight lane.
+    // The Forge sits behind the working start press.
     const plan = SWARM_FLOOR_PLANS[FOUNDRY_ARENA_ID];
     const south = h.padById('foundry-gun-south');
     const southSpec = plan.wallGuns.find((g) => g.id === 'foundry-gun-south');
