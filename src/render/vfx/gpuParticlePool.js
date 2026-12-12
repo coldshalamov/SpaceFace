@@ -58,6 +58,7 @@ import { createShardStreakCloud } from '../particleShards.js';
 import { createInstancedTrailStreakMaterial, createTrailStreakGeometry } from '../engineTrailSurfaces.js';
 import { createFlipbookGeometry, createFlipbookMaterial } from '../combat/flipbookSprites.js';
 import { POOL_CAPS, registerPool, unregisterPool } from '../../core/poolCaps.js';
+import { FragmentBursts } from './fragmentBursts.js';
 import { spriteOverdrawArea } from '../combat/instancedSpritePool.js';
 import {
   assertDynamicBufferOwnerWritable,
@@ -668,9 +669,9 @@ function boundedCapacity(id, capacity) {
   return Math.min(FAMILY_CAPACITY[id], Math.max(1, Math.floor(capacity || 1)));
 }
 
-function createFamily(scene, id, capacity, smokeSheet) {
-  const cap = boundedCapacity(id, capacity);
-  const { geometry, material, renderOrder } = familySpec(id, smokeSheet);
+function createFamily(scene, id, capacity, smokeSheet, solid = null) {
+  const cap = solid ? capacity : boundedCapacity(id, capacity);
+  const { geometry, material, renderOrder } = solid ?? familySpec(id, smokeSheet);
   const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE, 1);
   buffer.setUsage(THREE.DynamicDrawUsage);
   for (let k = 0; k < ATTRIBUTE_NAMES.length; k++) {
@@ -766,6 +767,7 @@ export function createGpuParticlePool(scene, {
   puffCapacity = FAMILY_CAPACITY.puff,
   smokeSheet = null,
   coverBudget = 0,
+  fragments = false,
 } = {}) {
   const families = {
     shard: createFamily(scene, 'shard', shardCapacity, smokeSheet),
@@ -774,7 +776,15 @@ export function createGpuParticlePool(scene, {
     spark: createFamily(scene, 'spark', FAMILY_CAPACITY.spark),
     ember: createFamily(scene, 'ember', FAMILY_CAPACITY.ember),
   };
-  return new GpuParticlePool(scene, families, { coverBudget });
+  const pool = new GpuParticlePool(scene, families, { coverBudget });
+  if (fragments) {
+    pool.fragments = new FragmentBursts(pool, (id, cap, spec) => {
+      const family = families[id] = createFamily(scene, id, cap, null, spec);
+      pool._familyList.push(family);
+      return family;
+    }, GP_COMMON);
+  }
+  return pool;
 }
 
 export class GpuParticlePool {
@@ -946,6 +956,7 @@ export class GpuParticlePool {
   _liveCount() {
     let count = 0;
     for (const family of this._familyList) {
+      if (family.solidIndex != null) continue;
       for (let i = 0; i < family.highWater; i++) if (family.death[i] > this.clock) count++;
     }
     return count;
@@ -954,6 +965,7 @@ export class GpuParticlePool {
   _retireOldest() {
     let chosen = null, slot = -1, oldest = Infinity;
     for (const family of this._familyList) {
+      if (family.solidIndex != null) continue;
       for (let i = 0; i < family.highWater; i++) {
         const o = i * STRIDE;
         if (family.priority[i] >= 1
@@ -995,7 +1007,8 @@ export class GpuParticlePool {
         if (age >= pending.life) { this.stats.dropped++; continue; }
         const family = pending.family;
         while (family.head < family.activeCapacity && family.death[family.head] > this.clock) family.head++;
-        if (family.head >= family.activeCapacity) {
+        if (family.head >= family.activeCapacity
+          || (family.solidIndex != null && this.fragments.count() >= POOL_CAPS.debris.cap)) {
           queue[kept++] = pending;
           continue;
         }
@@ -1033,6 +1046,21 @@ export class GpuParticlePool {
       if (slot < 0) return -1;
     }
     family.priority[slot] = p;
+    return slot;
+  }
+
+  spawnFragment(family, type, x, y, z, vx, vy, vz, size, life, angle, yaw, seed, spin) {
+    const deck = this.fragments;
+    if (deck.count() >= POOL_CAPS.debris.cap) {
+      deck.evictOldest();
+      this._queueSpawn('spawnFragment', family, arguments, life);
+      return -1;
+    }
+    const slot = this._claim(family, 0);
+    if (slot < 0) return -1;
+    this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, 0.38, life,
+      size, 0, angle, yaw, type.r, type.g, type.b, 1, 0.84, 0.86, 0.92, 1, seed, spin);
+    deck.order[deck.length++] = (family.solidIndex << 16) | slot;
     return slot;
   }
 
@@ -1329,6 +1357,7 @@ export class GpuParticlePool {
       // rewritten before the mark passes it again, so the stale records need no upload.
       this._commitFamily(family, this.clock - this.epoch);
     }
+    this.fragments?.reset();
   }
 
   /**
@@ -1338,6 +1367,7 @@ export class GpuParticlePool {
    */
   resize(id, capacity) {
     const family = this.families[id];
+    if (family?.solidIndex != null) return false;
     if (!family) return false;
     const cap = boundedCapacity(id, capacity);
     if (cap === family.capacity) return false;
@@ -1463,6 +1493,7 @@ export class GpuParticlePool {
 
   dispose() {
     this._pendingSpawns.length = 0;
+    this.fragments?.dispose();
     if (this.scene) unregisterPool('particles', this._poolOwner, this.scene);
     if (scenePools.get(this.scene) === this) scenePools.delete(this.scene);
     for (const family of this.familyList()) {
@@ -1577,6 +1608,11 @@ export function evaluateGpuRecord(id, data, slot, time, shiftX = 0, shiftZ = 0, 
       out.g = EMBER_ORANGE.g + (data[o + 21] - EMBER_ORANGE.g) * u;
       out.b = EMBER_ORANGE.b + (data[o + 22] - EMBER_ORANGE.b) * u;
     }
+  } else if (id !== 'puff') {
+    const end = Math.max(0, (t - 0.8) / 0.2);
+    out.size = data[o + 12] * (1 - end * end * (3 - 2 * end));
+    out.yaw = data[o + 14] + age * data[o + 15];
+    out.roll = data[o + 24] * 2 * Math.PI + age * data[o + 25];
   } else {
     const seed = data[o + 24];
     const scale = data[o + 12] + (data[o + 13] - data[o + 12]) * spritePuffGrowth(t, seed);
@@ -1589,6 +1625,7 @@ export function evaluateGpuRecord(id, data, slot, time, shiftX = 0, shiftZ = 0, 
   const u = retireStart < -9999 ? 0 : Math.max(0, Math.min(1, (time - retireStart) / 0.2));
   const retireFade = 1 - u * u * (3 - 2 * u);
   if (id === 'shard' || hot) out.alpha *= retireFade;
+  else if (id !== 'streak' && id !== 'puff') out.size *= retireFade;
   else {
     out.opacity *= retireFade;
     if (id === 'puff') {

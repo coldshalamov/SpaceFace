@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
+import { createSpindleGeometry } from '../src/render/weapons/projectileGeometries.js';
+import { EnergyBoltPool } from '../src/render/weapons/energyBoltPool.js';
+import { createDynamicBufferCoordinator, disposeDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
+
+test('all solid batches share one lit shader and release the shared atlas and buffers on a fresh mount', () => {
+  const scene = new THREE.Scene();
+  const coordinator = createDynamicBufferCoordinator(scene);
+  const pool = createGpuParticlePool(scene, { fragments: true });
+  const { atlas, families } = pool.fragments;
+  const owners = families.map(f => f.owner);
+  let disposed = 0;
+  for (const page of [atlas.albedo, atlas.surface]) page.addEventListener('dispose', () => { disposed++; });
+  const keys = new Set();
+  for (const f of families) {
+    const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+    f.material.onBeforeCompile(shader);
+    assert.ok(shader.vertexShader.includes('tumble * objectNormal'));
+    assert.ok(shader.vertexShader.includes('tumble * position'));
+    assert.ok(shader.fragmentShader.includes('diffuseColor.rgb *= vGpPaint'));
+    assert.equal(shader.uniforms.uGpTime, f.material.uniforms.uGpTime);
+    keys.add(f.material.customProgramCacheKey());
+  }
+  assert.equal(keys.size, 1);
+  pool.dispose();
+  assert.equal(disposed, 2);
+  assert.ok(owners.every(o => o.disposed));
+  assert.equal(scene.children.length, 0);
+  const next = createGpuParticlePool(scene, { fragments: true });
+  assert.notEqual(next.fragments.atlas, atlas);
+  next.fragments.spawnMuzzle(1, 2, 3, 1, 0, 0, 2, false);
+  next.advance(0.1);
+  assert.ok(next.liveCount('shard') > 0);
+  assert.equal(next.liveCount('casing'), 1);
+  next.dispose();
+  disposeDynamicBufferCoordinator(coordinator);
+});
+
+test('createSpindleGeometry produces 3D multi-planar vertices and indices', () => {
+  const geo = createSpindleGeometry(3);
+  const positions = geo.attributes.position;
+  assert.equal(geo.type, 'BufferGeometry');
+  assert.equal(geo.attributes.uv.count, positions.count);
+  assert.ok(geo.index.count / 3 <= 1024, 'shared legacy plus curved-volume topology stays within its immutable volley geometry budget');
+  assert.equal(geo.attributes.aBoltTopology.count, positions.count);
+  assert.equal(Array.from(geo.attributes.aBoltTopology.array).filter((v,i)=>i%2===0&&v===0).length,135,
+    'starter and ballistic families retain all original folded-fin vertices');
+  assert.ok(positions.array.every(Number.isFinite));
+  assert.ok(geo.index.array.every((index) => index < positions.count));
+  geo.computeBoundingBox();
+  assert.equal(geo.boundingBox.min.x, -0.5);
+  assert.equal(geo.boundingBox.max.x, 0.5);
+  assert.ok(geo.boundingBox.max.y - geo.boundingBox.min.y > 0.5);
+  assert.ok(geo.boundingBox.max.z - geo.boundingBox.min.z > 0.5, 'cross-section occupies both transverse axes');
+  geo.dispose();
+});
+
+test('EnergyBoltPool integrates 3D spindle geometry and non-billboard shader', () => {
+  const pool = new EnergyBoltPool(null, { capacity: 4 });
+  assert.ok(pool.geometry.attributes.position.count > 12, 'folds have actual cross-section geometry');
+  assert.ok(pool.material.vertexShader.includes('r1 * shaped.y + r2 * shaped.z'));
+  assert.ok(!pool.material.vertexShader.includes('cross(axis, toCam)'), 'billboard cross-product must be removed');
+  pool.dispose();
+});
+
+test('EnergyBoltPool loss retirement releases JS owners without dispatching GPU disposal', () => {
+  const scene = new THREE.Scene();
+  const coordinator = createDynamicBufferCoordinator(scene);
+  const pool = new EnergyBoltPool(scene, { capacity: 2 });
+  const owner = pool.dynamicBufferOwner;
+  const resources = [pool.geometry, pool.material, pool.mesh];
+  let disposeEvents = 0;
+  for (const resource of resources) resource.addEventListener('dispose', () => { disposeEvents++; });
+
+  pool.dispose({ disposeGpu: false });
+
+  assert.equal(owner.disposed, true, 'dynamic-buffer callbacks are unregistered');
+  assert.equal(pool.dynamicBufferOwner, null);
+  assert.equal(pool.mesh.parent, null, 'the old pool is detached from its scene');
+  assert.equal(disposeEvents, 0, 'lost-context retirement does not dispatch Three GPU dispose events');
+  disposeDynamicBufferCoordinator(coordinator);
+});

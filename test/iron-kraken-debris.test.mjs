@@ -312,7 +312,7 @@ test('Kraken fragments replace generic death spall while the original phased exp
   system._explosionRupture={};
   system._admitAndSpawnArcadeStructural=(_event,_p,emit)=>{structural=emit;};
   system._composeImpact=()=>{breakups++;};
-  system._weaponPresenter={quarks:{spawnExplosion(){spall++;}}};
+  system._leanEffects={fragments:{spawnExplosion(){spall++;}}};
   assert.equal(system._queueExplosion(receipt(), 'capital',28),true);
   assert.equal(explosions,1);assert.equal(structural,false);assert.equal(spall,0);assert.equal(breakups,0);
   assert.equal(system._queueExplosion(receipt(2,{lootTableId:'wasp_swarmer'}),'ordinary',12),true);

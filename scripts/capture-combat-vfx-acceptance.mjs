@@ -1009,7 +1009,7 @@ async function prepareCaptureTarget(targetPage) {
       try { vfx._combatContactVfx?.clear?.(); } catch (_) {}
       try { vfx._bombDetonationVfx?.clear?.(); } catch (_) {}
       try { vfx._gas?.clear?.(); } catch (_) {}
-      try { vfx._weaponPresenter?.quarks?.reset?.(); } catch (_) {}
+      try { vfx._leanEffects?.clear(); } catch (_) {}
       // Every other presentation owner hanging off the VFX root or the weapon presenter (status
       // matter, action primitives, scorches, bolts, ribbons, distortion) exposes clear().
       for (const owner of [vfx, vfx._weaponPresenter]) {

@@ -1,7 +1,7 @@
 // Production presentation owners with small deterministic demonstration inputs; no copied recipes.
 import * as THREE from 'three';
 import { vfx } from '../../src/render/vfx.js';
-import { QuarksVfxSystem } from '../../src/render/vfx/quarksSystem.js';
+
 import { PlasmaStreamSystem } from '../../src/render/thruster/systems/plasmaStream.js';
 import { resolveVfxAccessibilityProfile } from '../../src/render/vfxAccessibility.js';
 import { resetGameplayVfxWhenReady } from './vfxGameplayReadiness.mjs';
@@ -58,10 +58,7 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
   for (const name of ['_ensureOverflowJets', '_initRibbonTrails', '_initArcPreview',
     '_initDockingCradle', '_initSeamMarkers',
     '_initCombatBeams', '_initFieldGeometry']) owner[name] = NOOP;
-  const quarks = new QuarksVfxSystem(); quarks.attach(root);
-  owner._initWeaponPresenter = function initToolDebris() {
-    this._weaponPresenter = { quarks, dispose: () => quarks.dispose() };
-  };
+  owner._initWeaponPresenter = NOOP;
   owner.init({ state: privateState, bus: { on: () => NOOP, off: NOOP, emit: NOOP },
     helpers: { player: () => entities.get(privateState.playerId) || null } });
   const propulsion = new PlasmaStreamSystem(THREE); propulsion.attach(root); propulsion.setCamera(camera);
@@ -89,7 +86,7 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
     return profile;
   }
   function publish(dt) {
-    owner._integrateParticles(dt); owner._integrateSprites(dt); owner._integrateTrailStreaks(dt);
+    owner._leanEffects?.advance(dt); owner._integrateSprites(dt);
     owner._decayEventLights(dt); owner._gas?.update(clock, camera);
     // These presentation owners normally run from vfx.update(). The lab advances the
     // production mining/rope paths directly so it can keep its deterministic fixture small;
@@ -108,7 +105,11 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
       }
     }
     if (NATIVE_PROPULSION_SCENARIOS.has(scenario)) owner._updateEnergy?.(dt);
-    quarks.update(dt, sync());
+    const profile = sync();
+    if (owner._leanEffects) {
+      owner._leanEffects.fragments.reduced = profile.id !== 'full';
+      owner._commitLeanEffects(false);
+    }
   }
   function copyEntity(entity, fallbackId, mesh, type) {
     return { ...(entity || {}), id: entity?.id ?? fallbackId, type: entity?.type || type, alive: true,
@@ -132,13 +133,13 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
     privateState.input = { moveZ: 0, moveX: 0, turnIntent: 0 };
     privateState.simTime = clock; privateState.tick = 0; owner._t = clock;
     released = false; contactAt = 0.18; stage = scenario === 'idle' ? 'idle' : 'build';
-    owner._admissionSerial = seed; quarks._flowSequence = seed;
-    while (owner._liveCount) owner._retireParticle(owner._activeParticles[owner._liveCount - 1]);
+    owner._admissionSerial = seed;
     while (owner._liveSpriteCount) owner._retireSprite(owner._activeSprites[owner._liveSpriteCount - 1]);
     // The event-light pool and gas system are lazily built by the live owner (wave-143 payload
     // gate); a fresh lab adapter at construction time has neither yet.
     owner._clearTrailStreaks(); for (const light of owner._lights || []) owner._retireEventLightSlot(light);
-    owner._gas?.clear(); quarks.reset(); propulsion.reset();
+    owner._gas?.clear(); owner._leanEffects?.clear(); propulsion.reset();
+    if (owner._leanEffects) owner._leanEffects.fragments.serial = seed;
     propulsion._time = 0; propulsion._boostBlend = 0; propulsion._lastDrive = 0; propulsion._lastBoost = 0;
     owner._hideEnergyPlumes?.();
     owner._plumeDashPending = false;
@@ -439,7 +440,8 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
         dashFired,
       } : null,
       nozzleSource: markers.length ? 'authored engine markers' : 'shipping radius fallback',
-      sprites: owner._liveSpriteCount, particles: owner._liveCount, streaks: owner._liveTrailStreakCount,
+      sprites: owner._liveSpriteCount, particles: owner._leanEffects?.liveCount('shard') || 0,
+      streaks: owner._leanEffects?.liveCount('streak') || 0,
     };
   }
   function dispose() {

@@ -46,16 +46,8 @@ export const VFX_BUDGET = Object.freeze({
   spriteMaxSmokeScale: 26,
   spriteMaxOverdrawArea: 2.2,
 
-  // Quarks 3D mesh particles: bounded live ceilings for additive bursts and scaled burst counts.
-  quarksBurstScale: 0.55,
-  quarksAdditiveCaps: Object.freeze({
-    shieldShards: 36,
-    muzzleSparks: 28,
-    damageVenting: 18,
-    retroVenting: 16,
-    casingEjection: 24,
-  }),
-  quarksSolidCapScale: 0.6,
+  // A shared cap still applies across every material and weapon.
+  fragmentBurstScale: 0.55,
 });
 
 // Contact-spark priority (fh2-feel-verbs-godmode-readability). When the retained

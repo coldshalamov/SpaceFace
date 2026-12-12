@@ -118,7 +118,7 @@ export function createWeaponImpactVfxMethods({
     }
     const burst = this._burst || 1;
     if (this._weaponPresenter && recipeUsesSweptMuzzle(resolveWeaponRecipe(p && p.weaponId, p))) {
-      // Casings are owned by the presenter's quarks ejection for a recipe that declares them;
+      // Casings are owned by the presenter's fragment ejection for a recipe that declares them;
       // the legacy particle-pool loop here double-ejected every kinetic shot.
       this._weaponPresenter.handleFire(p, origin, base, profile,
         p.ownerGeneration == null || (owner && this.state.render?.meshes?.get(p.ownerId)

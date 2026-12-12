@@ -595,7 +595,14 @@ export async function bootCombatFeelBench({ canvas, statusElement, errorElement 
         origin: { kind: 'weapon' },
       });
       if (before > 0 && after <= 0 && weaponSequence && weaponSequence.presenter) {
-        weaponSequence.presenter.quarks.spawnShieldBreak(point.x, 0.55, point.z, 24);
+        const pool = weaponSequence.pool;
+        const count = pool.fragments.reduced ? 8 : 28;
+        for (let i = 0; i < count; i++) {
+          const a = i * 2 * Math.PI / count;
+          const speed = (pool.fragments.reduced ? 35 : 140) * (1 + (i % 7) / 8);
+          pool.spawnShard(point.x, 0.55, point.z, Math.cos(a) * speed, 0, Math.sin(a) * speed,
+            0.5, 1.1, 0.05, 0.35, 0.86, 1, 0.01, 0.23, 0.48, 0.9, a, 2.2, i / count, 0.9);
+        }
       }
       return;
     }
@@ -673,15 +680,11 @@ export async function bootCombatFeelBench({ canvas, statusElement, errorElement 
     const quaternion = new THREE.Quaternion();
     targetHull.getWorldQuaternion(quaternion);
     worldNormal.applyQuaternion(quaternion).normalize();
-    weaponSequence.presenter.quarks.spawnDamageVenting(
-      worldPoint.x + jitterX,
-      worldPoint.y + jitterY,
-      worldPoint.z + jitterZ,
-      worldNormal.x,
-      0.30,
-      worldNormal.z,
-      Math.max(1, Number(scenario.venting.count) || 3),
-    );
+    const count = Math.max(1, Number(scenario.venting.count) || 3);
+    for (let i = 0; i < count; i++) {
+      weaponSequence.pool.spawnEmber(worldPoint.x + jitterX, worldPoint.y + jitterY, worldPoint.z + jitterZ,
+        worldNormal.x * (6 + i), 2, worldNormal.z * (6 + i), ventingRemaining * 73 + i);
+    }
     ventingRemaining -= 1;
     ventingNextAt = roundTime(ventingNextAt + Math.max(0.05, Number(scenario.venting.everyS) || 0.2));
   }

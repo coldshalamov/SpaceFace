@@ -18,11 +18,10 @@ function setup(t, reduced = false) {
   return { system, bus, target };
 }
 
-test('combat shield break emits the radial shards into the live pool without Quarks', t => {
+test('combat shield break emits the radial shards into the live pool', t => {
   const { system, bus, target } = setup(t);
   assert.ok(system._leanEffects, 'the ordinary renderer has a GPU particle pool');
-  const old = system._weaponPresenter?.quarks;
-  if (old) old.spawnShieldBreak = () => assert.fail('old shield-break emitter must not run');
+
   bus.emit('combat:damage', { targetId: target.id, attackerId: 1, amount: 20, brokeShield: true,
     shieldAbsorbed: true, pos: { x: 8, z: 3 }, normal: { x: -1, z: 0 } });
   const pool = system._leanEffects;

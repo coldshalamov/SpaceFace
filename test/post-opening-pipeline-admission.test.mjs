@@ -112,7 +112,7 @@ test('first-flight effect roots are the live plume, plasma, combat pools, and 47
       fn({ name: 'SF_WeaponEnergyBolts', userData: {} });
       fn({ name: 'SF_ArcadeBladePool', userData: {} });
       fn({ name: 'sf-combat-beam-core-pool', userData: {} });
-      fn({ name: 'SF_QuarksBatchedRenderer', userData: {} });
+      fn({ name: 'SF_VFX_gpu_metal_sprite_instances', userData: {} });
       fn({ name: 'SF_FieldPipInstances', userData: {} });
       fn({ name: 'SF_ActionAnswers', userData: {} });
       fn({ name: 'sf-energy-massline', userData: {} });
@@ -140,7 +140,7 @@ test('first-flight effect roots are the live plume, plasma, combat pools, and 47
     'SF_WeaponEnergyBolts',
     'SF_ArcadeBladePool',
     'sf-combat-beam-core-pool',
-    'SF_QuarksBatchedRenderer',
+    'SF_VFX_gpu_metal_sprite_instances',
     'SF_FieldPipInstances',
     'SF_ActionAnswers',
     'sf-energy-massline',

@@ -227,7 +227,7 @@ test('native destruction routes rocks into mineral chips and bounds capital pane
   harness._toLocalXZ=(x,z,out)=>{out.x=x;out.z=z;return out;};
   harness._admitAndSpawnArcadeStructural=(_event,_payload,emitStructure)=>structure.push(emitStructure);
   harness._composeImpact=(...args)=>calls.push(['panels',args[9]]);
-  harness._weaponPresenter={quarks:{
+  harness._leanEffects={fragments:{
     spawnCollisionSpall:(...args)=>calls.push(['stone',args.at(-1)]),
     spawnExplosion:()=>calls.push(['hull']),
   }};

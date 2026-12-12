@@ -768,9 +768,8 @@ export function buildFragmentGeometry(family, options = {}) {
 // ---------------------------------------------------------------------------------------------
 
 // Three MULTIPLIES the scalars into the maps: roughnessFactor = roughness * texel.g and
-// metalnessFactor = metalness * texel.b (roughnessmap_fragment / metalnessmap_fragment, both
-// included by three.quarks' particle_physics_frag, whose tile chunks do declare and assign
-// vRoughnessMapUv and vMetalnessMapUv). So the scalars stay at 1 and the authored bands ARE the
+// metalnessFactor = metalness * texel.b in MeshStandardMaterial's map chunks.
+// Keep the scalars at 1 so the authored bands define the
 // response. A scalar below 1 here would quietly cancel the surface page — a 0.28 metalness on
 // cargo would drag the torn-steel band's 0.88 down to 0.25 and read the tear as plastic.
 const MATERIAL_SPEC = Object.freeze({

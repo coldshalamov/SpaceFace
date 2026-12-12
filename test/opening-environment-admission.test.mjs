@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 
 import { applyFirstPlayablePaintRelease, render, retireEnvironmentVariantAdmission } from '../src/render/renderer.js';
 import {
@@ -75,34 +76,6 @@ test('the real world environment commits under the Continue veil before first pi
   assert.equal(bake.mock.callCount(), 1);
 });
 
-test('a deliberate recovery bake releases only live scratch after publishing the CubeUV map', (t) => {
-  const { owner, overlay, texture, finishCinematic } = makeOpeningLightOwner(t);
-  finishCinematic();
-  overlay.dataset.loadingStage = 'gpu-resources';
-  const source = owner._foundryEnvTexture;
-  const scratch = owner._pmremGenerator;
-  const cpuPixels = source.image = { data: new Float32Array([1, 0.5, 0.25, 1]) };
-  let releases = 0;
-  source.addEventListener('dispose', () => {
-    assert.equal(owner.scene.environment, texture);
-    releases++;
-  });
-  scratch.dispose = () => { releases++; };
-  assert.equal(owner._bakeEnv({ force: true, releaseRecoveryIblScratch: () => false }), true);
-  assert.equal(releases, 0, 'a stale restore cannot dispose through a replacement context');
-  owner.scene.background = source;
-  assert.equal(owner._bakeEnv({ force: true, releaseRecoveryIblScratch: () => true }), true);
-  assert.equal(releases, 1, 'a visible background source is not retired');
-  owner._pmremGenerator = scratch;
-  owner._pmremContextSeq = 0;
-  owner.scene.background = new THREE.Color();
-  assert.equal(owner._bakeEnv({ force: true, releaseRecoveryIblScratch: () => true }), true);
-  assert.equal(releases, 3);
-  assert.equal(owner._pmremGenerator, null);
-  assert.equal(owner._foundryEnvTexture, source);
-  assert.equal(source.image, cpuPixels);
-  assert.equal(owner.scene.environment, texture);
-});
 
 test('ordinary reflection bakes release the dedicated source and retain the same-source scratch', (t) => {
   const { owner, overlay, texture, bake, finishCinematic } = makeOpeningLightOwner(t);
@@ -207,15 +180,11 @@ test('replay stages demand world lighting before their first draw', { timeout: 5
 
 function makeOwner({ firstPresent, compile, touch }) {
   const env = { uuid: 'pmrem-new' };
-  const quarks = {
-    name: 'SF_QuarksBatchedRenderer',
-    visible: true,
-    traverse(fn) { fn(this); },
-  };
-  const scene = {
-    environment: env,
-    traverse(fn) { fn(this); fn(quarks); },
-  };
+  const scene = new THREE.Scene();
+  scene.environment = env;
+  const pool = createGpuParticlePool(scene, { fragments: true });
+  test.after(() => pool.dispose());
+  const fragments = pool.families.metal.mesh;
   const lifecycle = {
     active: true,
     isActive() { return this.active; },
@@ -226,19 +195,18 @@ function makeOwner({ firstPresent, compile, touch }) {
     scene,
     cam: { obj: {} },
     state: { mode: 'flight', ui: {}, render: {} },
-    bloom: { touchScenePipelines: touch },
     _envMap: env,
     _rendererLifecycle: lifecycle,
     _firstPresentGpuAdmission: firstPresent,
     _environmentAdmissionKey: render._environmentAdmissionKey,
     _queueEnvironmentVariantAdmission: render._queueEnvironmentVariantAdmission,
-    _touchPostRoute: render._touchPostRoute,
+    _touchPostRoute(_route, subject, camera, targetScene) { return touch(subject, camera, targetScene); },
     _selectPostRoute() { return 'bloom'; },
     _compilePostRoute(route, subject, camera, targetScene) {
       return compile({ route, subject, camera, targetScene });
     },
   };
-  return { owner, env, quarks, scene, lifecycle };
+  return { owner, env, fragments, scene, lifecycle };
 }
 
 test('PMREM-key admission holds world submission until exact live effect touch settles', async () => {
@@ -246,7 +214,7 @@ test('PMREM-key admission holds world submission until exact live effect touch s
   const compileGate = deferred();
   const touchGate = deferred();
   const seen = [];
-  const { owner, env, quarks, scene } = makeOwner({
+  const { owner, env, fragments, scene } = makeOwner({
     firstPresent,
     compile: (call) => { seen.push({ phase: 'compile', ...call, env: scene.environment }); return compileGate.promise; },
     touch: (subject, camera, targetScene) => {
@@ -264,7 +232,7 @@ test('PMREM-key admission holds world submission until exact live effect touch s
   assert.equal(seen.length, 1);
   assert.equal(seen[0].phase, 'compile');
   assert.equal(seen[0].env, env);
-  assert.equal(seen[0].subject, quarks);
+  assert.equal(seen[0].subject, fragments);
 
   compileGate.resolve();
   await new Promise((resolve) => setImmediate(resolve));

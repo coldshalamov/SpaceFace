@@ -3,22 +3,23 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { FieldForcePresentation } from '../src/render/forceLanguage/fieldForcePresentation.js';
 import { ForceParticleFlow } from '../src/render/vfx/forceParticleFlow.js';
-import { QuarksVfxSystem } from '../src/render/vfx/quarksSystem.js';
+
 import { projectileHitPayload } from '../src/core/physics.js';
 import { buildKillPresentationReceipt } from '../src/systems/combat.js';
 import { createFoundrySet, FOUNDRY_DECK_Y } from '../src/render/arenaSets/foundrySet.js';
 import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 import { PhasedExplosionLifecycle } from '../src/render/combat/phasedExplosions.js';
 import { vfx } from '../src/render/vfx.js';
+import { createBus } from '../src/core/eventBus.js';
 import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import { createWeaponVfxPresenter } from '../src/render/weapons/presenter.js';
 
 function combatVfxFixture(t, scene) {
-  const pool = createGpuParticlePool(scene);
+  const pool = createGpuParticlePool(scene, { fragments: true });
   t.after(() => pool.dispose());
   const system = Object.assign(Object.create(vfx), {
     state: { entities: new Map(), playerId: 1, tick: 60, simTime: 1 },
-    _scene: scene, _leanEffects: pool, _spawnLocalXZ: {},
+    bus: createBus(), _scene: scene, _leanEffects: pool, _spawnLocalXZ: {},
     _trailStreakColor: new THREE.Color(),
     _toLocalXZ: (x, z, out) => Object.assign(out, { x, z }),
     _spawnParticle: () => assert.fail('the hot particle burst must use its GPU family'),
@@ -225,31 +226,33 @@ test('pause, reduced motion and flash preserve lifetime and floating origin cont
   } finally { f.dispose(); }
 });
 
-test('explosions, braking and damage use transport without replacing solid debris; zero dt stays paused', () => {
+test('a rupture seats the solid batch in the same clock, preserving pause and rebase without per-frame uploads', () => {
   const scene = new THREE.Scene();
-  const q = new QuarksVfxSystem({ scene });
+  const pool = createGpuParticlePool(scene, { fragments: true });
   try {
-    q.spawnExplosion(0, 0, 0, 20, { radius: 18, seed: 112 });
-    assert.ok(q.shrapnel.particleNum > 0);
-    assert.ok(q.flow.live > 0);
-    const first = q.flow.system.particles[0], before = sample(q.flow);
-    q.update(0); q.update(-1);
-    assert.deepEqual(sample(q.flow), before);
-    assert.equal(q.shrapnel.particles[0].age, 0);
-    q.update(0.1, { id: 'reduced-motion-and-flash' });
-    assert.equal(first.age, 0.1);
-    assert.deepEqual([first.position.x, first.position.y, first.position.z], before[0].slice(0, 3));
-    q.reproject(120, -50);
-    assert.equal(first.position.x, before[0][0] + 120);
-    assert.equal(first.position.z, before[0][2] - 50);
-    const live = q.flow.live;
-    q.spawnRetroVenting(0, 0, 0, 1, 0, 0, 0.8);
-    q.spawnDamageVenting(0, 0, 0, 1, 0, 0, 4);
-    assert.ok(q.flow.live > live);
-    q.reset(); assert.equal(q.flow.live, 0); assert.equal(q.shrapnel.particleNum, 0);
-    assert.ok(q.renderer.batches.every(batch => batch.geometry.instanceCount === 0),
-      'reset publishes empty GPU draws even when playback remains paused');
-  } finally { q.dispose(); }
+    pool.fragments.spawnExplosion(0, 0, 0, 20, { radius: 18, seed: 112 });
+    pool.advance(0);
+    pool.commit();
+    const before = pool.evaluate('metal', 0);
+    assert.equal(before.age, 0);
+    const uploads = pool.stats.uploadFloats;
+    pool.advance(0.1);
+    pool.commit();
+    const moving = pool.evaluate('metal', 0);
+    assert.notEqual(moving.x, before.x);
+    assert.notEqual(moving.roll, before.roll);
+    pool.advance(0);
+    pool.reproject(120, -50);
+    pool.commit();
+    const after = pool.evaluate('metal', 0);
+    assert.equal(after.age, moving.age);
+    assert.equal(after.x, moving.x + 120);
+    assert.equal(after.z, moving.z - 50);
+    assert.equal(pool.stats.uploadFloats, uploads);
+    pool.clear();
+    assert.equal(pool.fragments.count(), 0);
+    assert.ok(pool.fragments.families.every(f => f.mesh.count === 0));
+  } finally { pool.dispose(); }
   assert.equal(scene.children.length, 0);
 });
 

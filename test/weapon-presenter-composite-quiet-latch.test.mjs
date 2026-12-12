@@ -1,11 +1,13 @@
 /**
  * #126 weapon-presenter-composite-quiet-latch — quiet all-pools residual skips
  * ageShield+a11y+setCamera+syncBolts+nearMiss+N pool.update; dirty-wake on
- * pool live / quarks._quietEmpty / shields / fields.active / entityIndexVersion.
+ * pool live / shields / fields.active / entityIndexVersion.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 
 import { FIELD_KINDS } from '../src/data/fields.js';
 import {
@@ -56,7 +58,7 @@ test('composite quiet latch arms after first all-quiet update and skips residual
   presenter.update(1 / 60, { state, interpolationAlpha: 1 });
   assert.equal(presenter._presenterQuietEmpty, true, 'arms composite latch');
   assert.equal(presenter.bolts._quietEmpty, true);
-  assert.ok(presenter.quarks._quietEmpty, 'quarks quiet after first empty update');
+
   assert.ok(boltBegins >= 1, 'first tick still runs syncBolts begin');
   assert.ok(dischargeUpdates >= 1, 'first tick still runs discharges.update');
 
@@ -72,7 +74,7 @@ test('composite quiet latch arms after first all-quiet update and skips residual
   clearShieldContacts();
 });
 
-test('dirty-wake: quarks.spawn clears latch via _quietEmpty', () => {
+test('a particle-only burst can draw while the weapon presenter stays asleep', () => {
   clearShieldContacts();
   const state = quietState();
   const presenter = makePresenter(state);
@@ -86,21 +88,16 @@ test('dirty-wake: quarks.spawn clears latch via _quietEmpty', () => {
     return origBegin(...args);
   };
 
-  presenter.quarks.spawnMuzzle(0, 0.3, 0, 1, 0, 0, 0, false);
-  assert.equal(presenter.quarks._quietEmpty, false);
+  const pool = createGpuParticlePool(presenter.scene, { fragments: true });
+  pool.fragments.spawnMuzzle(0, 0.3, 0, 1, 0, 0, 2, true);
   presenter.update(1 / 60, { state, interpolationAlpha: 1 });
-  assert.ok(boltBegins >= 1, 'quarks spawn wakes composite');
-  // Drain particles across a few frames then re-latch. Advance simTime so
-  // quarks.update receives a non-zero particleDt and ages the burst out.
-  for (let i = 0; i < 120; i++) {
-    state.simTime += 1 / 60;
-    presenter.update(1 / 60, { state, interpolationAlpha: 1 });
-  }
-  assert.equal(presenter.quarks._quietEmpty, true);
-  assert.equal(presenter._presenterQuietEmpty, true, 're-latches after quarks drain');
-  boltBegins = 0;
-  presenter.update(1 / 60, { state, interpolationAlpha: 1 });
-  assert.equal(boltBegins, 0, 'stays latched after re-arm');
+  pool.advance(1 / 60);
+  pool.commit();
+  assert.equal(boltBegins, 0);
+  assert.equal(presenter._presenterQuietEmpty, true);
+  assert.equal(pool.families.casing.mesh.count, 1);
+  assert.ok(pool.families.shard.mesh.count > 0);
+  pool.dispose();
   presenter.dispose();
   clearShieldContacts();
 });
@@ -227,33 +224,6 @@ test('dispose clears composite latch', () => {
   clearShieldContacts();
 });
 
-test('world-boundary matter reset retires debris immediately and preserves the next emission clock', () => {
-  const state = quietState({ simTime: 40 });
-  const fields = state.fields.active;
-  const presenter = makePresenter(state);
-  try {
-    presenter.quarks.spawnCollisionSpall(10, 0.2, 20, 1, 0, 0, 3);
-    presenter.update(1 / 60, { state });
-    assert.ok(presenter.quarks.collisionSpall.particleNum > 0);
-
-    state.simTime = 0;
-    presenter.resetTransientMatter();
-    assert.equal(presenter.quarks.collisionSpall.particleNum, 0);
-    assert.ok(presenter.quarks.renderer.batches.every((batch) => batch.geometry.instanceCount === 0),
-      'paused presentation cannot retain the old debris draw');
-    assert.equal(state.fields.active, fields, 'field simulation is not reset by cosmetic cleanup');
-
-    presenter.quarks.spawnCollisionSpall(30, 0.2, 40, 1, 0, 0, 3);
-    presenter.update(1 / 60, { state });
-    assert.ok(presenter.quarks.collisionSpall.particleNum > 0,
-      'new-world debris is not mistaken for pre-rewind debris');
-    state.simTime += 1 / 60;
-    presenter.update(1 / 60, { state });
-    assert.ok(presenter.quarks.collisionSpall.particleNum > 0,
-      'new debris ages on the new simulation clock');
-    assert.ok(presenter.quarks.collisionSpall.particles[0].age > 0);
-  } finally { presenter.dispose(); }
-});
 
 test('world-boundary reset clears weapon transients while retaining hull history and live fields', () => {
   const state = quietState({ render: { meshes: new Map([[1, new THREE.Group()]]) } });
@@ -265,6 +235,14 @@ test('world-boundary reset clears weapon transients while retaining hull history
     pos: { x: 5, z: 0 }, prevPos: { x: 0, z: 0 }, vel: { x: 10, z: 0 },
     data: { weaponId: 'wpn_pulse_laser_s' } });
   const presenter = makePresenter(state);
+  const activeLights = new Set();
+  bindNocturneScene(presenter.scene, {
+    requestLight(request) {
+      activeLights.add(request);
+      return { id: request, registered: true };
+    },
+    registry: { unregister: request => activeLights.delete(request) },
+  });
   try {
     presenter.retainHullMark(1, 0, 0.35, 0, 0, 1, 0, 'durable-scar');
     presenter.handleFire({ ownerId: 1, weaponId: 'wpn_pulse_laser_s' }, { x: 0, z: 0 }, 0);
@@ -293,7 +271,7 @@ test('world-boundary reset clears weapon transients while retaining hull history
     assert.equal(presenter.distortion.mesh.count, 0);
     assert.equal(presenter.wellDistortion.mesh.count, 0);
     assert.equal(presenter.lights.live, 0);
-    assert.ok(presenter.lights.slots.every((slot) => slot.light.intensity === 0));
+    assert.equal(activeLights.size, 0, 'old light registrations are released');
     assert.equal(presenter.scorches.live, 1, 'durable damage history survives transient cleanup');
     assert.equal(presenter.scorches.slots.find((slot) => slot.alive)?.scarId, 'durable-scar');
     assert.equal(state.fields.active[0], field, 'the authoritative field is retained');

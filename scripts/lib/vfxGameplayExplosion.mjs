@@ -2,14 +2,14 @@
 // accessibility, phased timing and integration remain in vfx.js and its production renderers.
 import * as THREE from 'three';
 import { vfx } from '../../src/render/vfx.js';
-import { QuarksVfxSystem } from '../../src/render/vfx/quarksSystem.js';
+
 import { installGameplayWorldPresentation } from './vfxGameplayWorldEvents.mjs';
 import { resolveVfxAccessibilityProfile } from '../../src/render/vfxAccessibility.js';
 import { resetGameplayVfxWhenReady } from './vfxGameplayReadiness.mjs';
 
 const NOOP = () => {};
 // These constructors are unrelated to destruction. Their absence does not replace a destruction
-// layer: native shard/sprite/streak pools, event lights, impact structure, gas and Quarks stay live.
+// layer: native shard/sprite/streak pools, event lights, impact structure, gas and fragments stay live.
 const UNRELATED_CONSTRUCTORS = [
   '_ensureOverflowJets', '_initRibbonTrails', '_initMiningBeam', '_initTetherCable',
   '_initArcPreview', '_initMasslineReleaseArc', '_initMasslineSwingTrace',
@@ -24,8 +24,8 @@ const UNRELATED_CONSTRUCTORS = [
  *   .update(dt)     after advancing state.simTime; equal-time calls do not age an effect
  *   .inspect() / .dispose()
  *
- * This owns its supporting gas/Quarks layers. Do not also emit the old lab-only explosion into
- * another gas/Quarks instance. It never mutates the supplied state or the authored victim mesh.
+ * This owns its supporting gas/fragment layers. Do not also emit the old lab-only explosion into
+ * another gas/fragment instance. It never mutates the supplied state or the authored victim mesh.
  */
 export function createGameplayExplosion({ scene, camera, state, renderer = null, viewportHeight = 720 }) {
   if (!scene || !camera || !state) throw new Error('Explosion lab requires scene, camera and state');
@@ -53,11 +53,7 @@ export function createGameplayExplosion({ scene, camera, state, renderer = null,
     emit(name, payload) { for (const callback of listeners.get(name) || []) callback(payload); },
   };
   for (const name of UNRELATED_CONSTRUCTORS) owner[name] = NOOP;
-  const quarks = new QuarksVfxSystem();
-  quarks.attach(root);
-  owner._initWeaponPresenter = function initDestructionDebris() {
-    this._weaponPresenter = { quarks, dispose: () => quarks.dispose() };
-  };
+  owner._initWeaponPresenter = NOOP;
   // The isolated bus installs production VFX subscribers. Audio and gameplay systems
   // are absent; emitted presentation inputs cannot mutate the real game or player saves.
   const helpers={player:()=>privateState.entities?.get(privateState.playerId)||null,
@@ -126,9 +122,8 @@ export function createGameplayExplosion({ scene, camera, state, renderer = null,
     const sinkStep=owner._consumeCadence('_labSinkCadence',dt,12);
     if(sinkStep>0)owner._updateMomentumSinkPresentation();
     owner._statusMatterVfx?.update(privateState);
-    owner._integrateParticles(dt);
+    owner._leanEffects?.advance(dt);
     owner._integrateSprites(dt);
-    owner._integrateTrailStreaks(dt);
     owner._decayEventLights(dt);
     owner._arcadeStructural?.update(dt, camera, viewportHeight);
     owner._gas?.update(privateState.simTime, camera);
@@ -140,7 +135,10 @@ export function createGameplayExplosion({ scene, camera, state, renderer = null,
     // ExplosionRupture consumes the absolute simulation clock and accessibility settings.
     // Passing the frame delta here would pin its lifecycle near the first frame.
     owner._explosionRupture?.update?.(privateState.simTime, privateState.settings);
-    quarks.update(dt, accessibility);
+    if (owner._leanEffects) {
+      owner._leanEffects.fragments.reduced = accessibility.id !== 'full';
+      owner._commitLeanEffects(false);
+    }
   }
   function inspect() {
     return {
@@ -148,12 +146,12 @@ export function createGameplayExplosion({ scene, camera, state, renderer = null,
       receipt: lastReceipt ? { ...lastReceipt } : null,
       phases: phases.slice(), explosions: owner._explosions.stats(),
       pending: owner._pendingDetonations.filter(record => record.active).length,
-      sprites: owner._liveSpriteCount, particles: owner._liveCount,
-      streaks: owner._liveTrailStreakCount, eventLights: owner._activeLightCount,
+      sprites: owner._liveSpriteCount, particles: owner._leanEffects?.liveCount('shard') || 0,
+      streaks: owner._leanEffects?.liveCount('streak') || 0, eventLights: owner._activeLightCount,
       buckets: Object.fromEntries(['glow', 'ring', 'combustion', 'smoke']
         .map(kind => [kind, owner._spriteBatches[kind].mesh.count])),
       gasBodies: owner._gas?.mesh?.count ?? 0,
-      quarksBatches: quarks.renderer.batches.length,
+      fragmentBatches: owner._leanEffects?.fragments.families.length || 0,
       structured: owner._arcadeStructural?.stats?.() ?? null,
       action: owner._actionVfx?.inspect?.() || null,
       stationOperations: owner._stationOperationVfx?.inspect?.() || null,
@@ -188,7 +186,7 @@ export function createGameplayExplosion({ scene, camera, state, renderer = null,
     owner._explosions._serial = seed;
     owner._admissionSerial = seed;
     owner._arcadeStructuralSerial = seed;
-    while (owner._liveCount) owner._retireParticle(owner._activeParticles[owner._liveCount - 1]);
+
     while (owner._liveSpriteCount) owner._retireSprite(owner._activeSprites[owner._liveSpriteCount - 1]);
     owner._clearTrailStreaks();
     // The event-light pool is created lazily by the live vfx owner; a fresh lab adapter has none.
@@ -205,8 +203,8 @@ export function createGameplayExplosion({ scene, camera, state, renderer = null,
     if(owner._actionVfx)owner._actionVfx.serial=seed;
     if (typeof owner._explosionRupture?.clear === 'function') owner._explosionRupture.clear();
     else if (typeof owner._explosionRupture?.reset === 'function') owner._explosionRupture.reset();
-    quarks.reset();
-    quarks._flowSequence = seed;
+    owner._leanEffects?.clear();
+    if (owner._leanEffects) owner._leanEffects.fragments.serial = seed;
     syncContext();
     // Production's first publish runs a frame after init, so the payload-gated pool build
     // (wave-143) has always landed by then. This adapter's construction-time publish is

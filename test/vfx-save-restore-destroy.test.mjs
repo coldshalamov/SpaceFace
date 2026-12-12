@@ -180,31 +180,33 @@ for (const boundary of ['sector:exit', 'sector:enter', 'game:new', 'game:newGame
   system.state.simTime = 40;
   const fields = [{ id: 'durable-field', radius: 20 }];
   system.state.fields = { active: fields };
-  const particleMesh = system._shardMesh;
+  const particleMesh = system._leanEffects.families.shard.mesh;
   const spriteBatches = system._spriteBatches;
   const color = new THREE.Color('#ffb35c');
   system._spawnParticle(10, 20, 4, 2, 3, 2, 0.2, color, color, 0, 0.2, 0);
   for (const kind of [0, 1, 2, 4]) {
     system._spawnSprite(kind, 10, 0.2, 20, 3, 2, 5, 0.8, 0, '#ffb35c', 0, 0);
   }
-  system._integrateParticles(1 / 60);
+  system._leanEffects.advance(1 / 60);
+  system._leanEffects.commit();
   system._integrateSprites(1 / 60);
   system._gas.emitCombustion({ x: 10, z: 20, scale: 5 });
   system._gas.update(40);
   system._gas.update(40 + 1 / 60);
   system._weaponPresenter.handleFire({ ownerId: 1, weaponId: 'wpn_pulse_laser_s' }, { x: 10, z: 20 }, 0);
   system._weaponPresenter.update(1 / 60, { state: system.state });
-  const quarks = system._weaponPresenter.quarks;
-  quarks.spawnCollisionSpall(10, 0.2, 20, 1, 0, 0, 3);
-  quarks.update(1 / 60);
-  assert.equal(particleMesh.count, 1, `${boundary}: shard draw is live before the boundary`);
+  const particles = system._leanEffects;
+  particles.fragments.spawnCollisionSpall(10, 0.2, 20, 1, 0, 0, 3);
+  particles.advance(1 / 60);
+  particles.commit();
+  assert.ok(particleMesh.count >= 1, `${boundary}: shard draw is live before the boundary`);
   assert.equal(Object.values(spriteBatches).filter((bucket) => bucket?.mesh)
     .reduce((sum, bucket) => sum + bucket.mesh.count, 0), 4,
   `${boundary}: each transient-volume draw is live before the boundary`);
   assert.equal(system._gas.liveCount, 1, `${boundary}: gas is live before the boundary`);
   assert.ok(system._weaponPresenter.discharges.mesh.count > 0,
     `${boundary}: real weapon discharge is drawn before the boundary`);
-  assert.ok(quarks.collisionSpall.particleNum > 0, `${boundary}: debris is live before the boundary`);
+  assert.ok(particles.liveCount('stone') > 0, `${boundary}: debris is live before the boundary`);
 
   system.__emitForTest(boundary);
   assert.equal(system.inspect().liveParticles, 0, `${boundary}: retire old-world shards`);
@@ -216,22 +218,23 @@ for (const boundary of ['sector:exit', 'sector:enter', 'game:new', 'game:newGame
   assert.equal(system._gas.mesh.count, 0, `${boundary}: publish empty gas draw`);
   assert.equal(system._weaponPresenter.discharges.mesh.count, 0,
     `${boundary}: publish empty old-world weapon discharge draw`);
-  assert.equal(quarks.collisionSpall.particleNum, 0, `${boundary}: retire old-world debris`);
-  assert.ok(quarks.renderer.batches.every((batch) => batch.geometry.instanceCount === 0),
+  assert.equal(particles.liveCount('stone'), 0, `${boundary}: retire old-world debris`);
+  assert.ok(particles.fragments.families.every((family) => family.mesh.count === 0),
     `${boundary}: publish empty debris draws`);
   assert.equal(system.state.fields.active, fields, `${boundary}: simulation fields remain owned by simulation`);
-  assert.equal(system._shardMesh, particleMesh, `${boundary}: retain the existing particle pool`);
+  assert.equal(system._leanEffects.families.shard.mesh, particleMesh, `${boundary}: retain the existing particle pool`);
   assert.equal(system._spriteBatches, spriteBatches, `${boundary}: retain the existing volume pools`);
 
   // Repeated boundary notifications must not duplicate free slots or strand the next event.
   system.__emitForTest(boundary);
   system._spawnParticle(30, 40, 1, 0, 1, 2, 0.2, color, color, 0, 0.2, 0);
   system._spawnSprite(1, 30, 0.2, 40, 1, 2, 5, 0.8, 0, '#ffb35c', 0, 0);
-  system._integrateParticles(1 / 60);
+  system._leanEffects.advance(1 / 60);
+  system._leanEffects.commit();
   system._integrateSprites(1 / 60);
   assert.equal(system.inspect().liveParticles, 1, `${boundary}: next-world particle is admitted`);
   assert.equal(system.inspect().liveSprites, 1, `${boundary}: next-world volume is admitted`);
-  assert.equal(system._freeParticleCount, system._cap - 1, `${boundary}: particle slots remain balanced`);
+  assert.equal(particles.families.shard.highWater, 1, `${boundary}: no old slots survive`);
   assert.equal(system._freeSpriteCount, system._spr.length - 1, `${boundary}: volume slots remain balanced`);
   system.destroy();
 }

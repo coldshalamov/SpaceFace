@@ -615,11 +615,11 @@ test('declared pooled resources cover a 0-to-N first-draw growth but stay fail-c
   scene.add(root);
 
   // A pooled batch holds a full-capacity buffer while its draw range is still empty, so the
-  // contributing-leaf census cannot observe it — the same gap a Quarks TrailBatch hits.
+  // contributing-leaf census cannot observe it — the same gap an empty fragment pool hits.
   const pooled = mesh('VFXBatch', new THREE.MeshBasicMaterial());
   pooled.geometry.setDrawRange(0, 0);
   const poolRoot = new THREE.Group();
-  poolRoot.name = 'SF_QuarksBatchedRenderer';
+  poolRoot.name = 'SF_VFX_gpu_metal_sprite_instances';
   poolRoot.add(pooled);
   scene.add(poolRoot);
 

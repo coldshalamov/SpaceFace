@@ -12,7 +12,7 @@ import {
   resetInstancedSpriteBuckets,
   writeInstancedSpriteFields,
 } from '../src/render/combat/instancedSpritePool.js';
-import { QuarksVfxSystem } from '../src/render/vfx/quarksSystem.js';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 
 test('vfxBudget is a fixed preset cap: on exactly for integrated/software/low targets (kill switch removed)', () => {
   const discrete = { render: { gpu: { tier: 'discrete' } }, settings: { video: { qualityPreset: 'high' } } };
@@ -129,14 +129,12 @@ test('InstancedSpritePool caps bucket counts, smoke scale, and per-frame overdra
   assert.ok(buckets.budgetDropped > 0, 'excess overdraw sprites gracefully dropped');
 });
 
-test('QuarksVfxSystem scales burst counts and caps additive particles under vfxBudget', () => {
-  const scene = new THREE.Scene();
-  const q = new QuarksVfxSystem();
-  q.attach(scene);
-  q.setBudgetActive(true);
-  for (let i = 0; i < 20; i++) q.spawnShieldImpact(0, 0, 0, 0, 1, 0);
-  for (let i = 0; i < 20; i++) q.spawnShieldBreak(0, 0, 0, 24);
-  assert.ok(q.shieldShards.particleNum <= VFX_BUDGET.quarksAdditiveCaps.shieldShards,
-    `shieldShards (${q.shieldShards.particleNum}) capped at ${VFX_BUDGET.quarksAdditiveCaps.shieldShards}`);
-  q.dispose();
+test('budgeted shield hits scale at admission and stay inside the shard deck', () => {
+  const pool = createGpuParticlePool(new THREE.Scene(), { fragments: true });
+  pool.fragments.budget = true;
+  pool.fragments.spawnShieldImpact(0, 0, 0, 0, 1, 0);
+  assert.equal(pool.liveCount('shard'), Math.round(VFX_BUDGET.fragmentBurstScale * 10));
+  for (let i = 0; i < 50; i++) pool.fragments.spawnShieldImpact(0, 0, 0, 0, 1, 0);
+  assert.equal(pool.liveCount('shard'), pool.families.shard.capacity);
+  pool.dispose();
 });

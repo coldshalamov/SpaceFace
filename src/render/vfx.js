@@ -2133,11 +2133,8 @@ export const vfx = {
 
     const disposeState = createVfxDisposeState(this._vfxTextures);
     disposeVfxRoot(this._shardMesh, disposeState);
-    for (const mesh of this._leanEffects ? this._leanEffects.meshes() : []) {
-      disposeVfxRoot(mesh, disposeState);
-    }
-    // The root walk freed geometry, material and non-shared textures; the pool's own dispose frees
-    // each InstancedMesh's instance buffer and retries any owner whose release failed above.
+    // The pool owns all instance buffers, geometry, materials and both shared fragment pages.
+    // The smoke sheet remains with the sprite buckets. Never free an atlas twice on a remount.
     invokeVfxDisposer(this._leanEffects, 'lean effects pool');
     this._leanEffects = null;
     for (const bucket of spriteBucketValues(this._spriteBatches)) {
@@ -3103,7 +3100,7 @@ export const vfx = {
     add('combat:collisionDebris', (p) => this._onCollisionDebris(p));
     add('combat:shattered', (p) => {
       if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return;
-      emitCombatShatter(p, this._weaponPresenter?.quarks, this._weaponPresenterLocalizer,
+      emitCombatShatter(p, this._leanEffects?.fragments, this._weaponPresenterLocalizer,
         (...args) => this._spawnSprite(SPR_FLASH, ...args));
     });
     add('collision:tearOff', (p) => this._onCollisionTearOff(p));
@@ -3608,6 +3605,7 @@ export const vfx = {
     // (flipbooks off) keeps its CPU depth-sorted path.
     const smokeSheet = flipbookSheetTexture(this._spriteBatches, 'smoke');
     this._leanEffects = createGpuParticlePool(scene, {
+      fragments: true,
       shardCapacity: cap,
       streakCapacity: TRAIL_STREAK_CAP,
       puffCapacity: smokeSheet ? SPRITE_CAP : 0,
@@ -4472,7 +4470,7 @@ export const vfx = {
     // guarded, so a layer that never arrives costs nothing.
     this._arcadeStructural.attachSupportingLayers({
       gas: () => this._suppressBreakupGas ? null : this._gas || null,
-      debris: () => (this._weaponPresenter && this._weaponPresenter.quarks) || null,
+      debris: () => this._leanEffects?.fragments || null,
     });
     this._tetherWebFx = new TetherWebFx(this._scene, this._combatBeamLocalizer);
     // OVH-08: the Kick-gun rock cue chalk line mounts on the same scene/cursor feed as the
@@ -5804,9 +5802,7 @@ export const vfx = {
     }
     // IMPACTS: the composed contact. The receipt normal is oriented aId→bId now (SFQ-B183), but
     // the composed contact keeps axisSigned FALSE on purpose: two bodies met, so the recipe draws
-    // a mirrored pair and neither half is "outward". The legacy quarks spall call above is
-    // superseded by the debris layer that emitImpact composes; drop the block below once the
-    // debris lane's entry point is wired.
+    // a mirrored pair and neither half is "outward". The fallback is only for an absent seat.
     _impactOpts.vx = 0; _impactOpts.vy = 0; _impactOpts.vz = 0;
     _impactOpts.serial = serial;
     _impactOpts.targetId = p.aId ?? p.targetId ?? null;
@@ -5818,9 +5814,9 @@ export const vfx = {
       p.pos.x, 0.2, p.pos.z, nx, 0, nz, false, severity, 'hull', 1.6 * mag, _impactOpts,
     );
     this._impactPartialAdmission = false;
-    if (!seated && !composed && this._weaponPresenter && this._weaponPresenter.quarks) {
+    if (!seated && !composed && this._leanEffects?.fragments) {
       const local = this._toLocalXZ(p.pos.x, p.pos.z, this._spawnLocalXZ);
-      this._weaponPresenter.quarks.spawnCollisionSpall(local.x, 0.2, local.z, nx, 0.4, nz, reduced ? 6 : 12);
+      this._leanEffects.fragments.spawnCollisionSpall(local.x, 0.2, local.z, nx, 0.4, nz, reduced ? 6 : 12);
     }
     return true;
   },
@@ -6422,9 +6418,9 @@ export const vfx = {
         this._arcadeStructural.shards.spawn(spec);
       }
     }
-    if (this._weaponPresenter && this._weaponPresenter.quarks) {
+    if (this._leanEffects?.fragments) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
-      // A freighter coming apart throws freight. Cosmetic only: quarks cargo debris creates no
+      // A freighter coming apart throws freight. Cosmetic only: tumbling cargo debris creates no
       // pickup, carries no value and adds no body — authoritative cargo stays with the cargo system.
       const killedEntity = this.state && this.state.entities
         && typeof this.state.entities.get === 'function' && p && p.id != null
@@ -6434,7 +6430,7 @@ export const vfx = {
         || (killedEntity && killedEntity.ai && killedEntity.ai.role) || '').toLowerCase();
       const cargoShare = /haul|trade|freight|transport|barge|tanker|miner/.test(killedRole) ? 0.55 : 0;
       if (mineralSource) {
-        this._weaponPresenter.quarks.spawnCollisionSpall(
+        this._leanEffects.fragments.spawnCollisionSpall(
           local.x, 0.4, local.z, entry?.dirX || 1, 0.25, entry?.dirZ || 0,
           Math.min(24, Math.max(8, Math.round(radius))), sourceMaterial,
         );
@@ -6452,7 +6448,7 @@ export const vfx = {
           });
         }
       } else if (!krakenPieces && sourceMaterial !== 'fuel') {
-        this._weaponPresenter.quarks.spawnExplosion(
+        this._leanEffects.fragments.spawnExplosion(
           local.x, 0.4, local.z,
           Math.min(48, Math.max(12, Math.round(radius * 2.5))),
           cargoShare > 0 ? { cargoShare } : null,
@@ -10845,9 +10841,9 @@ export const vfx = {
     if (hard) {
       slammed = this._admitAndSpawnArcadeStructural('combat:collisionConsequence', p);
     }
-    if (!slammed && hard && this._weaponPresenter && this._weaponPresenter.quarks) {
+    if (!slammed && hard && this._leanEffects?.fragments) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
-      this._weaponPresenter.quarks.spawnCollisionSpall(
+      this._leanEffects.fragments.spawnCollisionSpall(
         local.x, 0.2, local.z,
         axisX, 0.4, axisZ,
         reduced ? 8 : 16,
@@ -11048,11 +11044,11 @@ export const vfx = {
     }
     // Strong ore-tinted dynamic light at contact — brighter, wider
     this._eventLight({ x: pos.x, z: pos.z }, 'mining', { severity: 'contact', color: col });
-    if (this._weaponPresenter && this._weaponPresenter.quarks) {
+    if (this._leanEffects?.fragments) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
       const nx = backA != null ? Math.cos(backA) : 0;
       const nz = backA != null ? Math.sin(backA) : 1;
-      this._weaponPresenter.quarks.spawnMiningEjecta(local.x, 0.3, local.z, nx, 0.4, nz, 8, p.oreType);
+      this._leanEffects.fragments.spawnMiningEjecta(local.x, 0.3, local.z, nx, 0.4, nz, 8, p.oreType);
     }
     // IMPACTS: the worked face. A CUT has no ignition beat anywhere in its sheet -- the heat is the
     // cut, not a fire -- and its two ejecta beats stage so the second is slower and duller than the
@@ -11134,9 +11130,9 @@ export const vfx = {
       });
     }
     this._eventLight({ x: pos.x, z: pos.z }, 'mining', { severity: 'yield', color: col });
-    if (this._weaponPresenter && this._weaponPresenter.quarks) {
+    if (this._leanEffects?.fragments) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
-      this._weaponPresenter.quarks.spawnMiningEjecta(local.x, 0.3, local.z, 0, 1, 0, Math.min(12, 4 + qty), p.commodityId);
+      this._leanEffects.fragments.spawnMiningEjecta(local.x, 0.3, local.z, 0, 1, 0, Math.min(12, 4 + qty), p.commodityId);
     }
   },
 
@@ -11173,9 +11169,9 @@ export const vfx = {
       pos.x, 0.3, pos.z, 0, 0, 1, false,
       chunked ? 0.34 : 0.62, materialId, Math.max(3, Number(p.radius) || source?.radius || (chunked ? 4 : 9)), _impactOpts,
     );
-    if (!fractured && this._weaponPresenter && this._weaponPresenter.quarks) {
+    if (!fractured && this._leanEffects?.fragments) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
-      this._weaponPresenter.quarks.spawnCollisionSpall(
+      this._leanEffects.fragments.spawnCollisionSpall(
         local.x, 0.3, local.z, 0, 1, 0, chunked ? 6 : 10, crystal ? 'ice' : p.commodityId || p.typeId,
       );
     }
@@ -12744,6 +12740,11 @@ export const vfx = {
     if (this._leanEffects) {
       // Lean effects age on the GPU: the clock advances by the same step the CPU integrators
       // apply (at the point the legacy particle step ran), and only this frame's new records upload.
+      const fragments = this._leanEffects.fragments;
+      if (fragments) {
+        fragments.budget = vfxBudgetOn;
+        fragments.reduced = resolveVfxAccessibilityProfile(this.state?.settings).id !== 'full';
+      }
       this._leanEffects.advance(dt);
     }
     // The full sprite pass resets and recharges the overdraw budget; an idle one leaves it stale.

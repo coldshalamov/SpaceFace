@@ -11,7 +11,14 @@ function fixture() {
   const solids = [], surfaces = [];
   const miner = { pos: { x: -20, z: 0 } };
   const scene = new THREE.Scene();
-  const pool = createGpuParticlePool(scene);
+  const pool = createGpuParticlePool(scene, { fragments: true });
+  for (const [method, kind] of [['spawnMiningEjecta', 'ore'], ['spawnCollisionSpall', 'rock'], ['emitFromImpact', null]]) {
+    const emit = pool.fragments[method].bind(pool.fragments);
+    pool.fragments[method] = (...args) => {
+      solids.push({ kind: kind ?? args[0].materialId, args });
+      return emit(...args);
+    };
+  }
   const system = Object.assign(Object.create(vfx), {
     _scene: scene, _leanEffects: pool, _burst: 1, _c0: new THREE.Color(), _c1: new THREE.Color(),
     _spawnLocalXZ: {}, state: { playerId: 1, simTime: 3 },
@@ -22,15 +29,7 @@ function fixture() {
     _spawnParticle: () => assert.fail('mineral matter uses lit solids and cutting heat uses the GPU spark family'),
     _spawnSprite: (...args) => surfaces.push(args),
     _flashLight() {}, _emitJuiceCue() {},
-    _weaponPresenter: { quarks: {
-      spawnMiningEjecta: (...args) => solids.push({ kind: 'ore', args }),
-      spawnCollisionSpall: (...args) => solids.push({ kind: 'rock', args }),
-      // The debris layer is now a SUPPORTING pass of the composed impact recipe rather than a
-      // direct call: one contact fills an impact record and arcadeStructuralFx hands it to this
-      // entry point. Recording by materialId keeps the assertions about MATTER, not about which
-      // function happened to spawn it.
-      emitFromImpact: (rec) => { solids.push({ kind: rec.materialId, args: [rec] }); return 1; },
-    } },
+
   });
   return { system, pool, solids, surfaces };
 }

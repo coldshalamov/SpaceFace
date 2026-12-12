@@ -11096,8 +11096,8 @@ export const render = {
         const route = POST_PROCESS_ROUTE.GRAPH;
         const firstPresentEnvironmentKey = this._environmentAdmissionKey();
         const admitSubjects = leaves.concat(extraVfx);
-        const firstPresentCoversQuarks = admitSubjects.some(
-          (subject) => subject?.name === 'SF_QuarksBatchedRenderer',
+        const firstPresentCoversFragments = admitSubjects.some(
+          (subject) => subject?.userData?.spacefaceGpuParticleFamily === 'metal',
         );
         const admitSeenMaterials = new Set();
         const admitSeenGeometries = new Set();
@@ -11164,7 +11164,7 @@ export const render = {
             if (!lifecycle.isActive()) throw new Error('renderer lifecycle destroyed during opening yield');
           },
         });
-        if (firstPresentCoversQuarks && firstPresentAdmission?.incomplete !== true
+        if (firstPresentCoversFragments && firstPresentAdmission?.incomplete !== true
             && lifecycle.isActive() && !this._contextLost
             && this._environmentAdmissionKey() === firstPresentEnvironmentKey) {
           this._environmentVariantAdmissionEnvKey = firstPresentEnvironmentKey;
@@ -26590,7 +26590,7 @@ export const render = {
       && this._environmentAdmissionKey() === key;
     const admit = async () => {
       // The boot census may still be using the old key. Let it finish before submitting the
-      // environment-specific work, then explicitly admit the live Quarks renderer cohort.
+      // environment-specific work, then admit the shared solid-fragment program once.
       const firstPresent = this._firstPresentGpuAdmission;
       if (firstPresent) {
         try { await firstPresent; } catch (_) { /* targeted admission remains independently useful */ }
@@ -26605,7 +26605,7 @@ export const render = {
       const camera = this.cam?.obj || this.state?.render?.camera;
       if (!scene || !camera) return false;
       const roots = collectFirstFlightEffectRoots(scene)
-        .filter((root) => root?.name === 'SF_QuarksBatchedRenderer');
+        .filter((root) => root?.userData?.spacefaceGpuParticleFamily === 'metal');
       if (roots.length === 0) return true;
       const route = POST_PROCESS_ROUTE.GRAPH;
       for (const root of roots) {

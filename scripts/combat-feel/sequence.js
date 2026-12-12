@@ -11,6 +11,7 @@ import { modelTruthBoltRadius } from '../../src/data/modelTruth.js';
 import { WEAPONS } from '../../src/data/weapons.js';
 import { PersistentCombatBeamPool } from '../../src/render/combat/persistentBeams.js';
 import { WeaponVfxPresenter } from '../../src/render/weapons/presenter.js';
+import { createGpuParticlePool } from '../../src/render/vfx/gpuParticlePool.js';
 import { resolveWeaponRecipe, WEAPON_SOCKET_NAME } from '../../src/render/weapons/recipes.js';
 import { worldSizeForPixels } from '../../src/render/weapons/pixelFloor.js';
 import { resolveVfxAccessibilityProfile } from '../../src/render/vfxAccessibility.js';
@@ -59,6 +60,7 @@ export function createWeaponSequence({
   const root = new THREE.Group();
   root.name = 'CombatFeelProductionWeaponVfx';
   scene.add(root);
+  const pool = createGpuParticlePool(root, { fragments: true });
   const meshes = new Map([[ownerEntity.id, ownerMesh], [targetEntity.id, targetMesh]]);
   const entities = new Map([[ownerEntity.id, ownerEntity], [targetEntity.id, targetEntity]]);
   const privateState = {
@@ -117,6 +119,9 @@ export function createWeaponSequence({
   }
 
   function publishPresent(dt) {
+    pool.fragments.reduced = resolveVfxAccessibilityProfile(privateState.settings).id !== 'full';
+    pool.advance(dt);
+    pool.commit();
     presenter.update(dt, {
       state: privateState,
       camera,
@@ -165,7 +170,7 @@ export function createWeaponSequence({
         helpers: { socketWorldPose: () => socketWorldPose() },
       });
       presenter.discharges.sequence = runSeed;
-      if (presenter.quarks) presenter.quarks._flowSequence = runSeed;
+      pool.clear(); pool.fragments.serial = runSeed;
       publishPresent(0);
     });
     ensureEntities();
@@ -403,20 +408,16 @@ export function createWeaponSequence({
     };
   }
 
-  function quarksCounts() {
-    const q = presenter && presenter.quarks;
-    if (!q) return {};
-    const count = (system) => (system && Number(system.particleNum) > 0 ? Number(system.particleNum) : 0);
+  function particleCounts() {
     return {
-      impactSpall: count(q.impactSpall),
-      shieldShards: count(q.shieldShards),
-      muzzleSparks: count(q.muzzleSparks),
-      casingEjection: count(q.casingEjection),
-      damageVenting: count(q.damageVenting),
-      shrapnel: count(q.shrapnel),
-      collisionSpall: count(q.collisionSpall),
-      iceSpall: count(q.iceSpall),
-      cargoDebris: count(q.cargoDebris),
+      impactSpall: pool.liveCount('spark'),
+      shieldShards: pool.liveCount('shard'),
+      casingEjection: pool.liveCount('casing'),
+      damageVenting: pool.liveCount('ember'),
+      shrapnel: pool.liveCount('metal'),
+      collisionSpall: pool.liveCount('stone'),
+      iceSpall: pool.liveCount('ice'),
+      cargoDebris: pool.liveCount('cargo'),
     };
   }
 
@@ -424,15 +425,14 @@ export function createWeaponSequence({
     const lights = presenter && presenter.lights;
     if (!lights) return { live: 0, peak: 0 };
     let peak = 0;
-    for (const slot of lights.slots) {
-      if (!slot.alive || !slot.light) continue;
-      peak = Math.max(peak, Number(slot.light.intensity) || 0);
+    for (const source of lights._sources) {
+      if (source?.registered) peak = Math.max(peak, Number(source.intensity) || 0);
     }
     return { live: Number(lights.live) || 0, peak: round6(peak) };
   }
 
   function inspect() {
-    const q = quarksCounts();
+    const q = particleCounts();
     const light = lightStats();
     const activeBeams = combatBeams ? combatBeams.activeCount : 0;
     const bolts = presenter ? presenter.bolts.live : 0;
@@ -453,7 +453,7 @@ export function createWeaponSequence({
       time: round6(clock),
       shots: shots.map(summarizeShot),
       counts: {
-        muzzle: discharges + q.muzzleSparks + q.casingEjection,
+        muzzle: discharges + q.casingEjection,
         discharges,
         bolts,
         beams: activeBeams,
@@ -478,6 +478,7 @@ export function createWeaponSequence({
     disposed = true;
     if (combatBeams) combatBeams.dispose();
     if (presenter) presenter.dispose();
+    pool.dispose();
     root.removeFromParent();
     shots.length = 0;
     entities.clear();
@@ -485,5 +486,5 @@ export function createWeaponSequence({
   }
 
   reset({ time: 0, seed: runSeed });
-  return { root, reset, arm, advance, present, inspect, dispose, get presenter() { return presenter; }, get clock() { return clock; } };
+  return { root, pool, reset, arm, advance, present, inspect, dispose, get presenter() { return presenter; }, get clock() { return clock; } };
 }

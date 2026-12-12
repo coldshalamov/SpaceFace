@@ -2900,7 +2900,6 @@ function isLiveFirstFlightEffect(object) {
     || name === 'sf-combat-beam-sheath-pool') return true;
   if (name === 'SF_ArcadeStructuralFx' || name === 'SF_ArcadeBladePool'
     || name === 'SF_ArcadeBrokenArcPool' || name === 'SF_ArcadePhysicalShardPool') return true;
-  if (name === 'SF_QuarksEmittersRoot' || name === 'SF_QuarksBatchedRenderer') return true;
   if (name === 'SF_SnarlBraidedCables') return true;
   // Tether/action first-use bricks (freeze-hunt 2026-11-07): the massline energy ribbon and the
   // SF_ActionAnswers swept-surface batch are created at effects init but hidden/empty until the

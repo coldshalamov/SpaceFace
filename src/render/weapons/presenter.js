@@ -17,7 +17,7 @@ import { resolveScarSkid, scarSkidSize } from './scarDirection.js';
 import { findScarSeat, reinforceScarSeat } from './scarSeats.js';
 import { weaponEffectSeed } from './energyBoltPool.js';
 import { planPlayerSurfaceSplash } from './playerSurfaceSplash.js';
-import { QuarksVfxSystem } from '../vfx/quarksSystem.js';
+import { gpuParticlePoolForScene } from '../vfx/gpuParticlePool.js';
 import { isVfxBudgetActive } from '../vfx/vfxBudget.js';
 import { addShieldContact, ageShieldContacts, clearShieldContacts, shieldContactsActiveCount } from './shieldContacts.js';
 import { entityIndexMarked, entityIndexVersion } from '../../core/entityIndexRead.js';
@@ -38,7 +38,7 @@ import {
 import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE } from '../../data/fields.js';
 import { boltPixelFloor, boltWorldWidth, worldSizeForPixels } from './pixelFloor.js';
 import { readOwnedExceptionalSpeed } from '../velocityLanguage.js';
-import { noteWorldLayer, worldNowFor } from '../worldFrame.js';
+import { worldNowFor } from '../worldFrame.js';
 
 const _color = new THREE.Color();
 const _local = { x: 0, z: 0 };
@@ -192,8 +192,6 @@ export class WeaponVfxPresenter {
     this.scorches = new HullScorchPool(this.scene);
     // Sustained-fire accounting: hulls under sustained fire keep their last marks (scarHistory.js).
     this._scarHistory = createScarHistory();
-    this.quarks = new QuarksVfxSystem({ scene: this.scene });
-    this._quarksSimTime = Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : null;
     this._socketScratch = { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 };
     this._targetScratch = { x: 0, y: 0, z: 0, nx: 1, ny: 0, nz: 0, attached: false, boundKey: null };
     this._targetWorldScratch = { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0, nx: 1, ny: 0, nz: 0 };
@@ -238,7 +236,7 @@ export class WeaponVfxPresenter {
     // Quiet settled flight: even with per-pool early-outs, update() still paid
     // ageShieldContacts + a11y + setCamera/depth + empty syncBolts + nearMiss
     // cadence + N pool.update calls every tick. Composite latch after first
-    // all-quiet observe; wake on pool live / quarks._quietEmpty / bolts /
+    // all-quiet observe; wake on pool live / bolts /
     // shields / fields.active / entityIndexVersion / projectiles. Soft-GPU
     // fps not claimed. Picture unchanged.
     this._presenterQuietEmpty = false;
@@ -314,8 +312,8 @@ export class WeaponVfxPresenter {
         priority,
       });
     }
-    if (this.quarks && pose) {
-      this.quarks.spawnMuzzle(
+    if (pose) {
+      gpuParticlePoolForScene(this.scene)?.fragments?.spawnMuzzle(
         pose.x, pose.y, pose.z,
         pose.ax, pose.ay, pose.az,
         recipe.flight.boltVariant,
@@ -488,7 +486,7 @@ export class WeaponVfxPresenter {
         });
       }
     }
-    if (hitShield) this.quarks?.spawnShieldImpact(world.x, y, world.z, nx, 0.1, nz);
+    if (hitShield) gpuParticlePoolForScene(this.scene)?.fragments?.spawnShieldImpact(world.x, y, world.z, nx, 0.1, nz);
     return true;
   }
 
@@ -547,10 +545,8 @@ export class WeaponVfxPresenter {
     this.wellDistortion.clear();
     this.lights.clear();
     clearShieldContacts();
-    this.quarks?.reset();
     // Pair particle reset with its clock so the first new-world emission is not erased by a
     // second rewind reset or aged by an old scene's elapsed time.
-    this._quarksSimTime = Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : null;
     this._lastPlayerSurfaceSplashAt = -Infinity;
     this._nearMissAcc = 0;
     this._wellDistortionQuietEmpty = false;
@@ -602,19 +598,6 @@ export class WeaponVfxPresenter {
     this.ribbons.setBudgetActive(vfxBudgetOn);
     this.ribbons.setCamera(camera, viewportHeight);
     this.ribbons.update(dt, camera && camera.position, accessibilityProfile);
-    if (this.quarks) {
-      this.quarks.setBudgetActive(vfxBudgetOn);
-      const now=worldNowFor(this.state);
-      let particleDt=dt;
-      if(Number.isFinite(now)){
-        if(this._quarksSimTime!==null&&now<this._quarksSimTime)this.quarks.reset();
-        // One world step, never the gap between two absolute moments: a re-seat leaps the moment.
-        particleDt=Math.max(0,dt);
-        this._quarksSimTime=now;
-      }
-      noteWorldLayer('weapon-particles', particleDt);
-      this.quarks.update(particleDt, accessibilityProfile, camera);
-    }
     if (this._presenterAllQuiet(entities)) this._presenterQuietLatch();
   }
 
@@ -639,7 +622,6 @@ export class WeaponVfxPresenter {
     // effect or an unpublished retire (dirty) is not quiet.
     if (this.heavyImpacts && (this.heavyImpacts.live > 0 || this.heavyImpacts.dirty)) return false;
     if (!this.bolts._quietEmpty || this.bolts.live > 0) return false;
-    if (this.quarks && !this.quarks._quietEmpty) return false;
     if (this.wellDistortion.live > 0
       || (this.wellDistortion.mesh && this.wellDistortion.mesh.count > 0)) return false;
     if (shieldContactsActiveCount() > 0) return false;
@@ -668,7 +650,7 @@ export class WeaponVfxPresenter {
   }
 
   // Cheap dirty wake while composite-latched. Pool live counters catch external
-  // quarks.spawn* / addShieldContact / well pushes; entityIndexVersion catches
+  // addShieldContact / well pushes; entityIndexVersion catches
   // projectile spawns. Soft-GPU fps not claimed.
   _presenterQuietMaybeAwake() {
     if (this.discharges.activeCount > 0) return true;
@@ -678,7 +660,6 @@ export class WeaponVfxPresenter {
     if (this.ribbons.live > 0) return true;
     if (this.heavyImpacts && (this.heavyImpacts.live > 0 || this.heavyImpacts.dirty)) return true;
     if (!this.bolts._quietEmpty || this.bolts.live > 0) return true;
-    if (this.quarks && !this.quarks._quietEmpty) return true;
     if (this.wellDistortion.live > 0) return true;
     if (shieldContactsActiveCount() > 0) return true;
     const version = entityIndexVersion(this.state);
@@ -1252,7 +1233,6 @@ export class WeaponVfxPresenter {
     const ox = Number(dx) || 0;
     const oz = Number(dz) || 0;
     if (!ox && !oz) return;
-    this.quarks?.reproject(ox, oz);
     this.discharges.reproject(ox, oz);
     this.heavyImpacts.reproject(ox, oz);
     for (const slot of this.scorches.slots) {
@@ -1298,8 +1278,6 @@ export class WeaponVfxPresenter {
       this.distortion.scene,
       this.wellDistortion.scene,
       this.lights.group,
-      this.quarks?.root,
-      this.quarks?.renderer,
     ];
   }
 
@@ -1325,7 +1303,6 @@ export class WeaponVfxPresenter {
     this.wellDistortion.dispose();
     this.lights.dispose();
     this.scorches.dispose();
-    if (this.quarks) this.quarks.dispose();
   }
 }
 

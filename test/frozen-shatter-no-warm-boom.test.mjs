@@ -21,7 +21,7 @@ import { makeEntity } from '../src/core/entity.js';
 import { resetPendingSlams } from '../src/systems/hullFracture.js';
 import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { vfx } from '../src/render/vfx.js';
-import { QuarksVfxSystem } from '../src/render/vfx/quarksSystem.js';
+
 
 const DT = 1 / 60;
 COMBAT_FLAGS.weaponImpulseConsequences = true;
@@ -142,15 +142,13 @@ function renderer(t) {
   const bus = createBus();
   const system = Object.create(vfx);
   system.init({ state, bus, helpers: { player: () => player } });
-  const fragments = new QuarksVfxSystem({ scene });
-  // Watch the crystal family on an owned instance; the presenter's frame methods stay real.
-  if (system._weaponPresenter) system._weaponPresenter.quarks = fragments;
+  const fragments = system._leanEffects;
   const explosions = [];
   const original = system._queueExplosion.bind(system);
   system._queueExplosion = (...args) => { explosions.push(args); return original(...args); };
   let killVoices = 0;
   bus.on('audio:cue', (cue) => { if (cue.id === 'combat.damage.kill') killVoices++; });
-  t.after(() => { system.destroy(); fragments.dispose(); bus.clear(); });
+  t.after(() => { system.destroy(); bus.clear(); });
   const tickTo = (now) => { state.simTime = now; system.update(DT); };
   return { bus, state, system, fragments, explosions, killVoices: () => killVoices, tickTo };
 }
@@ -167,7 +165,7 @@ test('a frozen shatter kill receipt + its shatter event: ice burst only, no warm
   r.bus.flush?.();
   r.bus.emit('combat:shattered', shattered[0]);
   r.tickTo(3);
-  assert.equal(r.fragments.crystalShards.particleNum, 6, 'the shatter family spawned');
+  assert.equal(r.fragments.liveCount('crystal'), 6, 'the shatter family spawned');
   assert.equal(r.explosions.length, 0, 'no generic ship-death explosion over the ice burst');
   assert.equal(r.killVoices(), 0, 'the warm kill voice did not play for the shattered hull');
 });

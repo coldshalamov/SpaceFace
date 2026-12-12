@@ -131,7 +131,7 @@ def compact_state(state: object) -> object:
         "context",
         "draws",
         "triangles",
-        "quarksBatches",
+        "fragmentBatches",
         "gasBodies",
         "shipMeshes",
         "asteroidMeshes",

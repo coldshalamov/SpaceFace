@@ -5,6 +5,7 @@ import { incineratorBeamOrigins } from '../../src/systems/weapons.js';
 import { opticBeamHit } from '../../src/combat/opticField.js';
 import { modelTruthBoltRadius, modelTruthMineSensorRadius } from '../../src/data/modelTruth.js';
 import { WeaponVfxPresenter } from '../../src/render/weapons/presenter.js';
+import { createGpuParticlePool } from '../../src/render/vfx/gpuParticlePool.js';
 import { resolveWeaponRecipe, WEAPON_SOCKET_NAME } from '../../src/render/weapons/recipes.js';
 import { createShipAuxPool, syncShipAuxPools } from '../../src/render/renderer.js';
 import { createShieldBubble } from '../../src/render/ships/shipKit.js';
@@ -34,8 +35,7 @@ const WEAPON_IDS = Object.freeze({
 });
 const STEP = 1 / 60;
 const LAUNCH_AT = 12 * STEP;
-const PARTICLE_SYSTEMS = ['impactSpall', 'shieldShards', 'muzzleSparks', 'casingEjection',
-  'retroVenting', 'miningEjecta', 'collisionSpall', 'damageVenting', 'shrapnel', 'iceSpall', 'cargoDebris'];
+
 const countSlots = pool => pool?.slots?.reduce((n, slot) => n + Number(!!slot.alive), 0) || 0;
 const frameTime = time => Math.round(time / STEP) * STEP;
 const NOOP = () => {};
@@ -58,6 +58,7 @@ export function createGameplayWeapons({ scene, state, camera = state?.render?.ca
   }
   const defaultTargetMesh = targetMesh, defaultTargetEntity = targetEntity;
   const root = new THREE.Group(); root.name = 'ProductionWeaponVfx'; scene.add(root);
+  const pool = createGpuParticlePool(root, { fragments: true });
   const actions = new ActionVfx(root);
   const entities = new Map(), meshes = new Map(), auxMeshes = new Map();
   const privateState = { ...state, mode: 'flight', entities, entityList: [], entityIndex: null,
@@ -116,7 +117,9 @@ export function createGameplayWeapons({ scene, state, camera = state?.render?.ca
   function publish(dt) {
     const profile = syncContext();
     actions.update(privateState);
+    pool.fragments.reduced = profile.id !== 'full';
     presenter.update(dt, { state: privateState, camera, viewportHeight, interpolationAlpha: 1 });
+    pool.advance(dt); pool.commit();
     if(shieldContext)ship.shield=shieldContext==='collapse'&&clock-born>=.2?0:100;
     syncShipAuxPools(shieldPool, scenario === 'shield-impact'||shieldContext ? [ship] : [], auxMeshes);
     const cameraDistance = camera.position.length();
@@ -129,8 +132,8 @@ export function createGameplayWeapons({ scene, state, camera = state?.render?.ca
     }
     if (mineOwner) {
       mineOwner._t = clock;
-      mineOwner._integrateParticles(dt); mineOwner._integrateSprites(dt);
-      mineOwner._integrateTrailStreaks(dt); mineOwner._decayEventLights(dt);
+      mineOwner._leanEffects?.advance(dt); mineOwner._integrateSprites(dt);
+      mineOwner._commitLeanEffects(false); mineOwner._decayEventLights(dt);
       mineOwner._gas?.setAccessibility(profile); mineOwner._gas?.update(clock, camera);
       mineOwner._statusMatterVfx?.update(privateState);
     }
@@ -179,7 +182,7 @@ export function createGameplayWeapons({ scene, state, camera = state?.render?.ca
     seeded(() => {
       presenter = new WeaponVfxPresenter({ scene: root, state: privateState, helpers: { socketWorldPose } });
       presenter.discharges.sequence = seed;
-      presenter.quarks._flowSequence = seed;
+      pool.clear(); pool.fragments.serial = seed;
       publish(0);
     });
     return inspect();
@@ -430,15 +433,15 @@ export function createGameplayWeapons({ scene, state, camera = state?.render?.ca
   }
   function select(id, options = {}) { reset(options); return fire(id); }
   function inspect() {
-    const particles = PARTICLE_SYSTEMS.reduce((n, name) => n + (presenter?.quarks?.[name]?.particleNum || 0), 0);
+    const particles = pool.fragments.count() + pool.liveCount('shard');
     const live = { projectiles: !shot?.mine && shot?.projectile?.alive ? 1 : 0,
       mines: shot?.mine && shot.projectile?.alive ? 1 : 0, beams: combatBeams?.activeCount || 0,
       solidBodies: shotMesh?.visible && shot?.projectile?.alive ? 1 : 0, bolts: presenter?.bolts.live || 0,
       ribbons: presenter?.ribbons.live || 0, discharges: countSlots(presenter?.discharges),
       scorches: presenter?.scorches.live || 0, distortion: countSlots(presenter?.distortion),
       lights: countSlots(presenter?.lights), particles, shield: shieldPool.shield.mesh.count,
-      transport: presenter?.quarks?.flow.live || 0,
-      mineParticles: mineOwner?._liveCount || 0, mineSprites: mineOwner?._liveSpriteCount || 0,
+      transport: pool.liveCount('ember') + pool.liveCount('spark'),
+      mineParticles: mineOwner?._leanEffects?.liveCount('shard') || 0, mineSprites: mineOwner?._liveSpriteCount || 0,
       mineLights: mineOwner?._activeLightCount || 0,
       burningHullSurfaces: mineOwner?._statusMatterVfx?.stats.surfaces || 0,
       burningHullParticles: mineOwner?._statusMatterVfx?.stats.particles || 0,
@@ -482,6 +485,7 @@ export function createGameplayWeapons({ scene, state, camera = state?.render?.ca
     if (disposed) return;
     clearExtraOwners();
     presenter?.dispose();
+    pool.dispose();
     actions.dispose();
     for (const branch of [shieldPool.shield, shieldPool.nav]) {
       if (branch.dynamicBufferOwner) unregisterDynamicBufferOwner(branch.dynamicBufferOwner);

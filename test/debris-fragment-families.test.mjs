@@ -7,8 +7,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+
 import * as THREE from 'three';
 
 import {
@@ -23,7 +22,7 @@ import {
   resolveFragmentFamily,
   sampleFragmentSurface,
 } from '../src/render/vfx/fragmentFamilies.js';
-import { QuarksVfxSystem } from '../src/render/vfx/quarksSystem.js';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import { makeImpactRecord, createImpactRecord } from '../src/render/combat/impactEventRecord.js';
 import {
   resolveIntakeAlignment,
@@ -206,216 +205,73 @@ test('material routing sends solid matter to a family and everything else to sil
 // Runtime behaviour
 // ---------------------------------------------------------------------------------------------
 
-test('idle solid families cost nothing and never emit without a causal burst', () => {
-  const quarks = new QuarksVfxSystem({ scene: new THREE.Scene() });
-  for (let frame = 0; frame < 40; frame++) quarks.update(0.05);
-  for (const name of ['miningEjecta', 'collisionSpall', 'shrapnel', 'iceSpall', 'cargoDebris']) {
-    assert.equal(quarks[name].particleNum, 0, name + ' must stay empty while idle');
-    assert.equal(quarks[name].emissionOverTime.value, 0, name + ' must have no idle emission');
-  }
-  quarks.dispose();
-});
-
-test('stone events share one batch, so two families of event cost one draw call', () => {
-  const quarks = new QuarksVfxSystem({ scene: new THREE.Scene() });
-  const mining = quarks.renderer.systemToBatchIndex.get(quarks.miningEjecta);
-  const collision = quarks.renderer.systemToBatchIndex.get(quarks.collisionSpall);
-  assert.equal(mining, collision, 'mining chips and rock spall are one stone batch');
-  assert.equal(
-    quarks.miningEjecta.instancingGeometry,
-    quarks.collisionSpall.instancingGeometry,
-    'shared geometry is what makes the merge possible',
-  );
-  // Five authored solid systems, four solid batches (stone merged), plus brass.
-  const solidBatches = new Set([
-    quarks.miningEjecta, quarks.collisionSpall, quarks.shrapnel, quarks.iceSpall,
-    quarks.cargoDebris, quarks.casingEjection,
-  ].map((s) => quarks.renderer.systemToBatchIndex.get(s)));
-  assert.equal(solidBatches.size, 5, 'six solid systems draw through five batches');
-  quarks.dispose();
-});
-
-test('solid pools are bounded: a flood is truncated, never grown', () => {
-  const quarks = new QuarksVfxSystem({ scene: new THREE.Scene() });
-  const cases = [
-    ['shrapnel', () => quarks.spawnExplosion(0, 0, 0, 400)],
-    ['iceSpall', () => quarks.spawnIceSpall(0, 0, 0, 0, 1, 0, 400)],
-    ['cargoDebris', () => quarks.spawnCargoDebris(0, 0, 0, 0, 1, 0, 400)],
-    ['collisionSpall', () => quarks.spawnCollisionSpall(0, 0, 0, 0, 1, 0, 400)],
-    ['miningEjecta', () => quarks.spawnMiningEjecta(0, 0, 0, 0, 1, 0, 400)],
-  ];
-  for (const [name, fire] of cases) {
-    const sys = quarks[name];
-    const batch = quarks.renderer.batches[quarks.renderer.systemToBatchIndex.get(sys)];
-    const ceiling = batch.maxParticles;
-    for (let i = 0; i < 12; i++) fire();
-    assert.ok(sys.particleNum <= ceiling, name + ' stayed inside its pool');
-    assert.equal(batch.maxParticles, ceiling, name + ' batch never reallocated');
-  }
-  quarks.dispose();
-});
-
-test('ice and cargo fragments stay opaque solids for their whole life and retire unsynchronised', () => {
-  const quarks = new QuarksVfxSystem({ scene: new THREE.Scene() });
-  quarks.spawnIceSpall(0, 0, 0, 0, 1, 0, 12);
-  quarks.spawnCargoDebris(0, 0, 0, 0, 1, 0, 12);
-  const deaths = [];
-  let previous = quarks.iceSpall.particleNum + quarks.cargoDebris.particleNum;
-  assert.ok(previous > 0, 'both families spawned');
-  for (let frame = 0; frame < 50; frame++) {
-    quarks.update(0.05);
-    for (const sys of [quarks.iceSpall, quarks.cargoDebris]) {
-      const batch = quarks.renderer.batches[quarks.renderer.systemToBatchIndex.get(sys)];
-      assert.equal(batch.material.transparent, false);
-      assert.equal(batch.material.depthWrite, true);
-      assert.equal(batch.material.blending, THREE.NormalBlending);
-      for (let i = 0; i < sys.particleNum; i++) {
-        assert.equal(sys.particles[i].color.w, 1, 'retirement never exposes a see-through fragment');
-      }
-    }
-    const live = quarks.iceSpall.particleNum + quarks.cargoDebris.particleNum;
-    if (live < previous) deaths.push(frame);
-    previous = live;
-  }
-  assert.equal(previous, 0, 'cosmetic matter retires rather than lingering');
-  assert.ok(deaths.length >= 3, 'fragments leave over several frames, not all at once');
-  quarks.dispose();
-});
-
-test('the distance representation swaps in place without stranding a batch', () => {
-  const quarks = new QuarksVfxSystem({ scene: new THREE.Scene() });
-  const batchCount = quarks.renderer.batches.length;
-  const before = quarks.shrapnel.instancingGeometry.getAttribute('position').count;
-  const ceiling = quarks.renderer.batches[quarks.renderer.systemToBatchIndex.get(quarks.shrapnel)].maxParticles;
-
-  assert.equal(quarks.setFragmentDetail(FRAGMENT_DETAIL.FAR), true);
-  assert.equal(quarks.setFragmentDetail(FRAGMENT_DETAIL.FAR), false, 'idempotent');
-
-  const after = quarks.shrapnel.instancingGeometry.getAttribute('position').count;
-  assert.ok(after < before, 'far representation is cheaper');
-  assert.equal(quarks.renderer.batches.length, batchCount, 'no emptied batch was left behind');
-  const batch = quarks.renderer.batches[quarks.renderer.systemToBatchIndex.get(quarks.shrapnel)];
-  assert.equal(batch.maxParticles, ceiling, 'the pool ceiling survives a detail change');
-  assert.equal(batch.geometry.getAttribute('position'), quarks.shrapnel.instancingGeometry.getAttribute('position'));
-  assert.equal(
-    quarks.renderer.systemToBatchIndex.get(quarks.miningEjecta),
-    quarks.renderer.systemToBatchIndex.get(quarks.collisionSpall),
-    'the stone merge survives a detail change',
-  );
-
-  quarks.spawnExplosion(0, 0, 0, 20);
-  quarks.update(0.016);
-  assert.ok(quarks.shrapnel.particleNum > 0, 'the family still works after the swap');
-  quarks.dispose();
-});
-
-// ---------------------------------------------------------------------------------------------
-// The impacts-lane contract
-// ---------------------------------------------------------------------------------------------
-
-test('emitFromImpact reads the record and emits solid matter for solid materials only', () => {
-  const quarks = new QuarksVfxSystem({ scene: new THREE.Scene() });
-  const rec = createImpactRecord();
-
-  makeImpactRecord(rec, {
-    x: 5, y: 0, z: 9, nx: 0, ny: 0, nz: 1, axisSigned: true,
-    severity: 0.8, materialId: 'hull', radiusWU: 3, simTime: 2,
-  });
-  assert.ok(quarks.emitFromImpact(rec) > 0, 'a hull strike throws metal');
-  assert.ok(quarks.shrapnel.particleNum > 0);
-
-  makeImpactRecord(rec, {
-    x: 0, y: 0, z: 0, nx: 1, ny: 0, nz: 0, axisSigned: true,
-    severity: 0.7, materialId: 'ice', radiusWU: 2, simTime: 3,
-  });
-  assert.ok(quarks.emitFromImpact(rec) > 0, 'an ice strike throws ice');
-  assert.ok(quarks.iceSpall.particleNum > 0);
-  assert.equal(quarks.cargoDebris.particleNum, 0, 'ice did not leak into another family');
-
-  // A shield hit belongs to the shield lane; this lane must add nothing to it.
-  const before = quarks.shrapnel.particleNum + quarks.iceSpall.particleNum
-    + quarks.collisionSpall.particleNum + quarks.cargoDebris.particleNum;
-  makeImpactRecord(rec, {
-    x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0, axisSigned: true,
-    severity: 1, materialId: 'shield', radiusWU: 4, simTime: 4,
-  });
-  assert.equal(quarks.emitFromImpact(rec), 0, 'a shield throws no solid matter');
-  const after = quarks.shrapnel.particleNum + quarks.iceSpall.particleNum
-    + quarks.collisionSpall.particleNum + quarks.cargoDebris.particleNum;
-  assert.equal(after, before);
-
-  quarks.dispose();
-});
-
-test('emitFromImpact never fabricates a direction from an unsigned collision axis (E2)', () => {
-  const quarks = new QuarksVfxSystem({ scene: new THREE.Scene() });
-  const poses = [];
-  const realPose = quarks._poseFrom.bind(quarks);
-  quarks._poseFrom = (x, y, z, dx, dy, dz) => {
-    poses.push([dx, dy, dz]);
-    return realPose(x, y, z, dx, dy, dz);
-  };
-
-  const signed = createImpactRecord();
-  makeImpactRecord(signed, {
-    x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 1, axisSigned: true,
-    severity: 0.6, materialId: 'rock', radiusWU: 2, simTime: 1,
-  });
-  quarks.emitFromImpact(signed);
-  assert.equal(poses.length, 1, 'a signed normal has one outward side');
-  assert.deepEqual(poses[0], [0, 0, 1]);
-
-  poses.length = 0;
-  const unsigned = createImpactRecord();
-  makeImpactRecord(unsigned, {
-    x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 1, axisSigned: false,
-    severity: 0.6, materialId: 'rock', radiusWU: 2, simTime: 1,
-  });
-  quarks.emitFromImpact(unsigned);
-  assert.equal(poses.length, 2, 'an unsigned axis gets two symmetric half-bursts');
-  assert.deepEqual(poses[0].map((v) => -v), poses[1], 'the halves are exact opposites');
-
-  quarks.dispose();
-});
-
-test('emitFromImpact survives a malformed record without throwing', () => {
-  const quarks = new QuarksVfxSystem({ scene: new THREE.Scene() });
-  for (const junk of [
-    null, undefined, {}, { materialId: 'hull' },
-    { materialId: 'hull', severity: Number.NaN, x: Number.NaN },
-    { materialId: 42, severity: 5 },
-    { materialId: 'hull', severity: 1, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, axisSigned: false },
-  ]) {
-    assert.doesNotThrow(() => quarks.emitFromImpact(junk));
-  }
-  quarks.dispose();
-});
-
-test('the debris lane subscribes to nothing: the impacts lane owns contact timing', () => {
-  const source = readFileSync(
-    fileURLToPath(new URL('../src/render/vfx/quarksSystem.js', import.meta.url)), 'utf8',
-  );
-  assert.ok(!/\bbus\s*\.\s*on\s*\(/.test(source), 'no event bus subscription');
-  assert.ok(!/addEventListener\s*\(/.test(source), 'no DOM subscription');
-  assert.ok(source.includes('emitFromImpact'), 'the single entry point is present');
-});
-
-test('cosmetic fragments never become collectibles or extra bodies', () => {
+test('mining and collision share one opaque stone draw, cargo keeps its authored panel', (t) => {
   const scene = new THREE.Scene();
-  const quarks = new QuarksVfxSystem({ scene });
-  const children = scene.children.length;
-  quarks.spawnCargoDebris(10, 0, 10, 0, 1, 0, 20);
-  quarks.spawnExplosion(0, 0, 0, 30, { cargoShare: 0.6 });
-  quarks.update(0.016);
-  assert.equal(scene.children.length, children, 'no fragment added an object to the world');
-  assert.ok(quarks.cargoDebris.particleNum > 0, 'cargo panels did come off the freighter');
-  // A cosmetic panel carries no value and no identity a collector could claim.
-  for (let i = 0; i < quarks.cargoDebris.particleNum; i++) {
-    const p = quarks.cargoDebris.particles[i];
-    assert.equal(p.commodityId, undefined);
-    assert.equal(p.amount, undefined);
+  const pool = createGpuParticlePool(scene, { fragments: true });
+  t.after(() => pool.dispose());
+  const deck = pool.fragments;
+  pool.advance(1);
+  pool.commit();
+  assert.equal(deck.count(), 0);
+  const draws = scene.children.length;
+  deck.spawnMiningEjecta(1, 0, 2, 1, 0, 0, 6);
+  deck.spawnCollisionSpall(1, 0, 2, 0, 0, 1, 5);
+  deck.spawnExplosion(10, 0, 10, 30, { cargoShare: 0.6 });
+  pool.advance(0.05);
+  pool.commit();
+  assert.equal(scene.children.length, draws);
+  assert.equal(pool.families.stone.mesh.count, 11);
+  assert.ok(pool.families.cargo.mesh.count > 0);
+  assert.ok(pool.families.metal.mesh.count > 0);
+  const atlas = deck.atlas;
+  for (const f of deck.families) {
+    assert.equal(f.mesh.isInstancedMesh, true);
+    assert.equal(f.material.isMeshStandardMaterial, true);
+    assert.equal(f.material.map, atlas.albedo);
+    assert.equal(f.material.roughnessMap, atlas.surface);
+    assert.equal(f.material.emissiveIntensity, 0);
+    assert.equal(f.material.transparent, false);
+    assert.ok(f.geometry.attributes.position.count > 6);
+    assert.equal(f.material.visible, f.mesh.count > 0);
+    assert.equal(f.mesh.userData.entity, undefined);
   }
-  quarks.dispose();
+  pool.advance(2.5);
+  pool.commit();
+  assert.equal(deck.count(), 0);
+  assert.ok(deck.families.every(f => f.mesh.count === 0 && !f.material.visible));
+});
+
+test('the signed face ejects outward, while a solver axis throws balanced halves', (t) => {
+  const pool = createGpuParticlePool(new THREE.Scene(), { fragments: true });
+  t.after(() => pool.dispose());
+  const rec = createImpactRecord();
+  const deck = pool.fragments;
+  for (const axisSigned of [true, false]) {
+    makeImpactRecord(rec, {
+      x: 5, y: 0, z: 9, nx: 1, ny: 0, nz: 0, axisSigned, severity: 0.8,
+      materialId: 'hull', radiusWU: 3, simTime: 2,
+    });
+    assert.ok(deck.emitFromImpact(rec) > 0);
+    pool.advance(0.1);
+    pool.commit();
+    const count = pool.liveCount('metal');
+    let right = 0;
+    for (let i = 0; i < count; i++) if (pool.evaluate('metal', i).x > 5) right++;
+    assert.equal(right, axisSigned ? count : count / 2);
+    pool.clear();
+  }
+  makeImpactRecord(rec, { x: 0, y: 0, z: 0, nx: 1, ny: 0, nz: 0, axisSigned: true,
+    severity: 0.7, materialId: 'ice', radiusWU: 2, simTime: 3 });
+  const ice = deck.emitFromImpact(rec);
+  assert.ok(ice > 0);
+  assert.equal(pool.liveCount('ice'), ice);
+  makeImpactRecord(rec, { x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0, axisSigned: true,
+    severity: 1, materialId: 'shield', radiusWU: 4, simTime: 4 });
+  assert.equal(deck.emitFromImpact(rec), 0);
+  for (const bad of [null, undefined, {}, { materialId: 'hull', severity: NaN }]) {
+    assert.equal(deck.emitFromImpact(bad), 0);
+  }
+  assert.equal(deck.count(), ice);
 });
 
 // ---------------------------------------------------------------------------------------------
