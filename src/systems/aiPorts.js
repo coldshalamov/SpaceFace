@@ -1,4 +1,5 @@
 import { isSwarmSpecialistRun, swarmSpecialistKind } from '../data/swarmSpecialists.js';
+import { SensorRows, sensorRow } from '../ai/core/worldView.js';
 import { swarmWardCandidateId } from '../ai/swarmSpecialistRuntime.js';
 import { currentSolidDressingRows, physicalObstacleRadius } from '../core/physicalObstacleQuery.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
@@ -121,20 +122,10 @@ export const aiPorts = {
     this._recentEventCacheTick = -1;
     this._recentEventsByTarget = new Map();
     this._sensorCandidateScratch = [];
-    this._sensorContactsScratch = [];
-    this._sensorContactRecordsScratch = [];
-    this._sensorTetherContactsScratch = [];
-    this._liveSensorFrameScratch = {
-      tick: -1,
-      self: null,
-      contacts: this._sensorContactsScratch,
-      events: EMPTY_ATTACHMENTS,
-    };
-    Object.defineProperty(this._liveSensorFrameScratch, NORMALIZED_SENSOR_FRAME_FLAG, { value: true });
-    this._liveSensorFramesScratch = new Map();
-    this._liveSensorBatchRequests = [];
-    this._liveSensorBatchEntries = [];
-    this._liveSensorBatchEntryCount = 0;
+    this._routeSensor = sensorRow();
+    this._sensorRows = new SensorRows();
+    this._liveSensorBatchRequests = this._sensorRows.requests;
+    this._liveSensorBatchEntries = this._sensorRows.entries;
     this._pendingFlushScratch = [];
     this._rosterCandidateScratch = [];
     this._rosterSquadsScratch = new Map();
@@ -165,7 +156,7 @@ export const aiPorts = {
 
     this.helpers.aiSensors = Object.freeze({
       frameFor: (entityId, tick) => this._sensorFrameFor(entityId, tick),
-      liveFrameFor: (entityId, tick) => this._sensorFrameFor(entityId, tick, { freezeResults: false }),
+      liveFrameFor: (entityId, tick) => this._sensorFrameFor(entityId, tick, this._routeSensor),
       liveFramesFor: (entityIds, tick, options) => this._sensorFramesFor(entityIds, tick, options),
       disabledNonlethalTargetFor: (entityId) => {
         const entity = getEntity(this.state, entityId);
@@ -419,15 +410,18 @@ export const aiPorts = {
     return true;
   },
 
-  _sensorFrameFor(entityId, tick, options = {}) {
+  _sensorFrameFor(entityId, tick, row = null) {
     const state = this.state;
-    const live = options.freezeResults === false;
+    const live = row !== null;
     const freeze = live ? identity : Object.freeze;
     const entity = getEntity(state, entityId);
     if (!entity || !entity.alive) return normalizeSensorFrame(null, entityId, tick);
-    const runtime = combatRuntimeFor(state, entity.id);
-    const sensorFraction = subsystemFraction(runtime, 'subsystem_sensor');
-    const range = sensorRangeFor(entity, runtime, sensorFraction);
+    // Keep the very range used to submit this query. A synchronous fade
+    // listener can damage the next pilot, in which case sample that pilot again.
+    const prepared = row?.requestActive && !row.dressingBatch?.dirty;
+    const runtime = prepared ? null : combatRuntimeFor(state, entity.id);
+    const sensorFraction = prepared ? row.sensorFraction : subsystemFraction(runtime, 'subsystem_sensor');
+    const range = prepared ? row.request.r : sensorRangeFor(entity, runtime, sensorFraction);
     const hazardRange = hazardObservationRange(entity, range);
     // Range and confidence come from the same observer damage sample for this frame.
     const confidenceScale = 0.55 + sensorFraction * 0.45;
@@ -441,11 +435,11 @@ export const aiPorts = {
       attachmentIndex,
       freeze,
       this._sensorCandidateScratch,
-      options.contactsScratch || (live ? this._sensorContactsScratch : null),
+      row?.contacts,
       this,
-      options.candidates || null,
-      options.contactRecords || null,
-      options.dressingBatch || null,
+      row?.requestActive ? row.request.out : null,
+      row?.contactRecords,
+      row?.dressingBatch,
       hazardRange,
     );
     const tetherContacts = attachmentContacts(
@@ -455,14 +449,15 @@ export const aiPorts = {
       confidenceScale,
       attachmentIndex.all,
       freeze,
-      options.tetherContactsScratch || (live ? this._sensorTetherContactsScratch : null),
+      row?.tetherContacts,
     );
     for (const contact of tetherContacts) contacts.push(contact);
     appendWellObstacles(state, entity, hazardRange, contacts, freeze);
-    appendDressingObstacles(state, entity, hazardRange, contacts, attachmentIndex, freeze, options.dressingBatch);
+    appendDressingObstacles(state, entity, hazardRange, contacts, attachmentIndex, freeze, row?.dressingBatch);
     if (freeze !== identity) contacts.sort(contactSort);
     if (live) {
-      const frame = options.frameScratch || this._liveSensorFrameScratch;
+      const frame = row.frame;
+      frame.revision++;
       if (frame[NORMALIZED_SENSOR_FRAME_FLAG] !== true) {
         Object.defineProperty(frame, NORMALIZED_SENSOR_FRAME_FLAG, { value: true });
       }
@@ -482,165 +477,51 @@ export const aiPorts = {
   },
 
   _sensorFramesFor(entityIds, tick, options = null) {
-    const ids = Array.isArray(entityIds) ? entityIds : [];
-    if (options && options.ephemeral === true) return this._ephemeralSensorFramesFor(ids, tick);
-    const singleton = ids.length === 1;
-    const frames = singleton
-      ? (this._liveSensorFramesScratch || (this._liveSensorFramesScratch = new Map()))
-      : new Map();
-    frames.clear();
-    if (!ids.length) return frames;
-    if (singleton) {
-      const id = ids[0];
-      const frame = this._sensorFrameFor(id, tick, {
-        freezeResults: false,
-        contactsScratch: this._sensorContactsScratch,
-        contactRecords: this._sensorContactRecordsScratch,
-        tetherContactsScratch: this._sensorTetherContactsScratch,
-        frameScratch: this._liveSensorFrameScratch,
-      });
-      frames.set(id, frame);
-      this._diag.sensorFrames++;
-      return frames;
-    }
+    const ids = Array.isArray(entityIds) ? entityIds : EMPTY_ATTACHMENTS;
+    // The public two-argument read returns a durable snapshot. Pack and squad
+    // decisions consume synchronous rows and retain their own perception memory.
+    const rows = options?.ephemeral ? this._sensorRows : new SensorRows();
+    rows.begin(ids.length);
+    const { frames, requests, entries, dressing } = rows;
     const state = this.state;
-    const index = state && state.entityIndex;
-    const dense = entityIndexMarked(index) && Array.isArray(index.collidables) &&
-      index.collidables.length >= AI_SPATIAL_MIN_COLLIDABLES;
-    const canBatch = dense;
-    const requests = [];
-    if (canBatch) {
-      for (const id of ids) {
-        const entity = getEntity(state, id);
-        if (!entity || !entity.alive) continue;
-        requests.push({ id, x: entity.pos.x, z: entity.pos.z, r: sensorRangeFor(entity, combatRuntimeFor(state, entity.id)), out: [] });
-      }
-      if (querySensorBatch(state, requests)) this._diag.sensorSplits = (this._diag.sensorSplits | 0) + 1;
-      this._diag.sensorBatches++;
-    }
-    const candidatesById = new Map(requests.map((request) => [request.id, request.out]));
-    for (const id of ids) {
-      const frame = this._sensorFrameFor(id, tick, {
-        freezeResults: false,
-        candidates: candidatesById.get(id) || null,
-        contactsScratch: [],
-        tetherContactsScratch: [],
-        frameScratch: {},
-      });
-      frames.set(id, frame);
-      this._diag.sensorFrames++;
-    }
-    return frames;
-  },
-
-  /**
-   * Production-only sensor batch. TacticalAIStack consumes every frame synchronously before the
-   * next call, so these containers may return to retained high-water scratch. The public two-arg
-   * liveFramesFor route above keeps its durable independent-map behavior for tools and tests.
-   */
-  _ephemeralSensorFramesFor(ids, tick) {
-    const frames = this._liveSensorFramesScratch;
-    const requests = this._liveSensorBatchRequests;
-    const entries = this._liveSensorBatchEntries;
-    const previousEntryCount = this._liveSensorBatchEntryCount;
-    frames.clear();
-    requests.length = 0;
-
-    const state = this.state;
-    const index = state && state.entityIndex;
-    const dense = entityIndexMarked(index) && Array.isArray(index.collidables) &&
-      index.collidables.length >= AI_SPATIAL_MIN_COLLIDABLES;
-    const canBatch = ids.length > 1 && dense;
-
-    for (let index = 0; index < ids.length; index++) {
-      const id = ids[index];
-      const entry = liveSensorBatchEntry(entries, index);
-      entry.contacts.length = 0;
-      entry.tetherContacts.length = 0;
-      entry.frame.self = null;
-      entry.frame.events = EMPTY_ATTACHMENTS;
-      entry.requestActive = false;
-      if (!canBatch) continue;
-      const entity = getEntity(state, id);
-      if (!entity || !entity.alive) continue;
-      const request = entry.request;
-      entry.candidates.length = 0;
-      request.id = id;
-      request.x = entity.pos.x;
-      request.z = entity.pos.z;
-      request.r = sensorRangeFor(entity, combatRuntimeFor(state, entity.id));
-      request.out = entry.candidates;
-      entry.requestActive = true;
-      requests.push(request);
-    }
-
-    if (requests.length) {
-      if (querySensorBatch(state, requests)) this._diag.sensorSplits = (this._diag.sensorSplits | 0) + 1;
-      this._diag.sensorBatches++;
-    }
-
-    const dressingBatch = requests.length > 1
-      ? (this._liveSensorDressingBatch ??= {
-        rows: [], radii: [], ready: false, first: null, left: [], right: [],
-      }) : null;
-    // querySensorBatch returns one shared candidate array or two disjoint
-    // observer groups. Their row indices stay fixed through this synchronous call.
-    if (dressingBatch) dressingBatch.first = requests[0].out;
+    const index = state.entityIndex;
+    const batch = ids.length > 1 && entityIndexMarked(index)
+      && index.collidables?.length >= AI_SPATIAL_MIN_COLLIDABLES;
     try {
-      for (let index = 0; index < ids.length; index++) {
-        const id = ids[index];
-        const entry = liveSensorBatchEntry(entries, index);
-        // A fallback may call the external query port. Resume sharing only after it returns.
-        if (dressingBatch && !entry.requestActive) invalidateSensorBatch(dressingBatch);
-        const frame = this._sensorFrameFor(id, tick, {
-          freezeResults: false,
-          candidates: entry.requestActive ? entry.request.out : null,
-          contactsScratch: entry.contacts,
-          contactRecords: entry.contactRecords,
-          tetherContactsScratch: entry.tetherContacts,
-          frameScratch: entry.frame,
-          dressingBatch: entry.requestActive ? dressingBatch : null,
-        });
-        frames.set(id, frame);
+      if (batch) {
+        for (let i = 0; i < ids.length; i++) {
+          const entity = getEntity(state, ids[i]);
+          if (!entity?.alive) continue;
+          const entry = entries[i];
+          const request = entry.request;
+          const runtime = combatRuntimeFor(state, entity.id);
+          entry.sensorFraction = subsystemFraction(runtime, 'subsystem_sensor');
+          request.id = ids[i];
+          request.x = entity.pos.x;
+          request.z = entity.pos.z;
+          request.r = sensorRangeFor(entity, runtime, entry.sensorFraction);
+          entry.requestActive = true;
+          requests.push(request);
+        }
+        if (requests.length) {
+          if (querySensorBatch(state, requests)) this._diag.sensorSplits = (this._diag.sensorSplits | 0) + 1;
+          this._diag.sensorBatches++;
+          dressing.first = requests[0].out;
+        }
+      }
+      for (let i = 0; i < ids.length; i++) {
+        const entry = entries[i];
+        if (requests.length > 1) {
+          if (entry.requestActive) entry.dressingBatch = dressing;
+          else invalidateSensorBatch(dressing);
+        }
+        frames.set(ids[i], this._sensorFrameFor(ids[i], tick, entry));
         this._diag.sensorFrames++;
       }
+      return frames;
     } finally {
-      if (dressingBatch) {
-        invalidateSensorBatch(dressingBatch);
-        dressingBatch.first = null;
-        dressingBatch.rows.length = 0;
-        dressingBatch.radii.length = 0;
-      }
+      rows.release();
     }
-
-    // Candidate arrays contain authoritative entity references. Release them immediately after
-    // contacts have been copied, while retaining only their capacity for the next decision.
-    for (let index = 0; index < ids.length; index++) {
-      const entry = entries[index];
-      if (!entry || !entry.requestActive) continue;
-      const shared = entry.request.out;
-      if (Array.isArray(shared) && !Object.isFrozen(shared)) shared.length = 0;
-      entry.request.out = entry.candidates;
-      entry.candidates.length = 0;
-      entry.requestActive = false;
-    }
-    requests.length = 0;
-
-    // A one-time larger formation may establish capacity, but inactive slots must not retain old
-    // contact/self/event graphs when the live formation shrinks again.
-    for (let index = ids.length; index < previousEntryCount; index++) {
-      const entry = entries[index];
-      if (!entry) continue;
-      entry.candidates.length = 0;
-      entry.contacts.length = 0;
-      entry.tetherContacts.length = 0;
-      entry.frame.self = null;
-      entry.frame.events = EMPTY_ATTACHMENTS;
-      entry.request.out = entry.candidates;
-      entry.requestActive = false;
-    }
-    this._liveSensorBatchEntryCount = ids.length;
-    return frames;
   },
 
   _listSquads(tick, options = {}) {
@@ -1630,6 +1511,7 @@ function hasActiveCloakRuntime(state, other) {
 }
 
 function invalidateSensorBatch(batch) {
+  batch.dirty = true;
   batch.ready = false;
   batch.left.length = 0;
   batch.right.length = 0;
@@ -2338,23 +2220,6 @@ function compareSensorRequestX(a, b) {
 
 function compareSensorRequestZ(a, b) {
   return (a.z - b.z) || (a.x - b.x) || compareSensorBodyIds(a, b);
-}
-
-function liveSensorBatchEntry(entries, index) {
-  let entry = entries[index];
-  if (entry) return entry;
-  const candidates = [];
-  entry = {
-    candidates,
-    contacts: [],
-    contactRecords: [],
-    tetherContacts: [],
-    frame: {},
-    request: { id: null, x: 0, z: 0, r: 0, out: candidates },
-    requestActive: false,
-  };
-  entries[index] = entry;
-  return entry;
 }
 
 function addAttachment(byEntity, entityId, attachment) {

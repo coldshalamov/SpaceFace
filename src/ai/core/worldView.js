@@ -5,6 +5,62 @@ const EPHEMERAL = Object.freeze({ ephemeral: true });
 export const SENSOR_PERIOD = 6;
 const THINKS_PER_TICK = 12;
 
+// A route pilot borrows one row, a formation borrows N. Red Kite and Ilex
+// use a separate slot so their course corrections cannot overwrite a squad
+// observation that the doctrine owner is still reading.
+export function sensorRow() {
+  const candidates = [];
+  return {
+    candidates, contacts: [], contactRecords: [], tetherContacts: [],
+    frame: { revision: 0 }, dressingBatch: null,
+    request: { id: null, x: 0, z: 0, r: 0, out: candidates },
+    requestActive: false, sensorFraction: 1,
+  };
+}
+
+export class SensorRows {
+  constructor() {
+    this.frames = new Map();
+    this.requests = [];
+    this.entries = [];
+    this.count = 0;
+    this.dressing = { rows: [], radii: [], ready: false, first: null, left: [], right: [], dirty: false };
+  }
+
+  begin(count) {
+    this.frames.clear();
+    while (this.entries.length < count) this.entries.push(sensorRow());
+    for (let i = count; i < this.count; i++) {
+      const row = this.entries[i];
+      row.contacts.length = row.tetherContacts.length = 0;
+      row.frame.self = null;
+      row.frame.events = null;
+    }
+    this.count = count;
+    this.dressing.dirty = false;
+  }
+
+  release() {
+    // No live body references survive the synchronous observation, even when
+    // a scripted contact handler throws. Query outputs can be shared by rows.
+    for (let i = 0; i < this.count; i++) {
+      const entry = this.entries[i];
+      if (!entry.requestActive) continue;
+      const shared = entry.request.out;
+      if (shared.length && !Object.isFrozen(shared)) shared.length = 0;
+      entry.request.out = entry.candidates;
+      entry.candidates.length = 0;
+      entry.requestActive = false;
+      entry.dressingBatch = null;
+    }
+    this.requests.length = 0;
+    const batch = this.dressing;
+    batch.ready = false;
+    batch.first = null;
+    batch.rows.length = batch.radii.length = batch.left.length = batch.right.length = 0;
+  }
+}
+
 export function sampleDoctrineRows(rows, ids, records, ctx, tick) {
   ids.length = 0;
   // Admission slots never depend on recycled entity IDs. Service carried
