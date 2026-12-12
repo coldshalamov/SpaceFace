@@ -139,8 +139,8 @@ const PILOT_THUMP_KICK_MOMENTUM = (() => {
   return Number.isFinite(def && def.impulsePerHit) ? def.impulsePerHit : 920;
 })();
 
-// Release owners stamp a snapshot, so later picks cannot change a body already in flight.
-export function stampThrownCarry(state, body) {
+// Compile once per release. Every projectile gets its own spendable pierce and bounce.
+export function thrownCarrySnapshot(state) {
   // A Swarm throw uses only the draft. Adventure's compiler already merges
   // capped pilot ranks with the current hull's removable rigs.
   const run = state.run;
@@ -154,22 +154,38 @@ export function stampThrownCarry(state, body) {
     for (const [key, value] of traits) if (key === trait) return value;
     return 0;
   };
-  body.carry = { flame: rank(SWARM_RANK_FLAME_ID), knock: rank(SWARM_RANK_KNOCK_ID),
+  return { flame: rank(SWARM_RANK_FLAME_ID), knock: rank(SWARM_RANK_KNOCK_ID),
     pierce: rank(SWARM_RANK_PIERCE_ID), bounce: rank(SWARM_RANK_BOUNCE_ID),
     expiresTick: (state.tick | 0) + 240 };
-  const bodies = state.thrownCarryBodies || (state.thrownCarryBodies = new Set());
-  bodies.add(body);
 }
 
-function activeThrownCarry(state, body) {
+export function stampThrownCarry(state, body, batch = null) {
+  body.carry = batch ? { ...batch } : thrownCarrySnapshot(state);
+  const bodies = state.thrownCarryBodies || (state.thrownCarryBodies = new Map());
+  bodies.set(body, body.occupantGeneration);
+}
+
+function activeThrownCarry(state, body, settling = false) {
   const carry = body && body.carry;
   if (!carry) return null;
-  if (state.tick >= carry.expiresTick || (state.tick > carry.expiresTick - 240
+  // Only prune by speed at the step boundary. Contact publication reads the
+  // solved velocity: the hit which stopped this body still earned its traits.
+  if (state.thrownCarryBodies?.get(body) !== body.occupantGeneration
+    || state.tick >= carry.expiresTick || (settling && state.tick > carry.expiresTick - 240
       && Math.hypot(Number(body.vel?.x) || 0, Number(body.vel?.z) || 0) < PLOUGH_MIN_SPEED)) {
     delete body.carry;
     return null;
   }
   return carry;
+}
+
+function igniteCarriedHit(state, kernel, target, flame) {
+  if (target.alive === false || target.hull <= 0 || !kernel.statuses || !kernel.catalog
+    || state.entities.get(target.id) !== target) return;
+  const runtime = ensureCombatant(state, target, kernel.catalog);
+  kernel.statuses.schedule(target, runtime, {
+    id: 'status_burning', stacks: 1, durationTicks: (3 + 2 * (flame - 1)) * 60,
+  }, { attackerId: state.playerId, actionId: null, sustainedBurn: true });
 }
 
 export const collisionConsequences = {
@@ -216,8 +232,11 @@ export const collisionConsequences = {
     if (state?.mode === 'flight') holdAttachedPlatingLifetimes(state, dt);
     if (state?.mode === 'flight') trackPloughReleases(state);
     if (state?.thrownCarryBodies) {
-      for (const body of state.thrownCarryBodies) {
-        if (body.alive === false || !activeThrownCarry(state, body)) state.thrownCarryBodies.delete(body);
+      for (const body of state.thrownCarryBodies.keys()) {
+        if (body.alive === false || !activeThrownCarry(state, body, true)) {
+          delete body.carry;
+          state.thrownCarryBodies.delete(body);
+        }
       }
     }
     const enabled = combatFlag('weaponImpulseConsequences');
@@ -1009,6 +1028,8 @@ export const collisionConsequences = {
     // A physical blow breaks wreckage regardless of the dead body's former team.
     packet.flags = { allowAnyTarget: true, ignoreFriendlyFire: target.type === 'wreck' };
     const ploughing = other && other !== target ? isPloughing(this.state, other) : false;
+    const carry = !shattered && !receipt.uncaused && activeThrownCarry(this.state, other);
+    const life = target.occupantGeneration;
     const routed = kernel.routeDamage({
       attackerId: lureCredit ? this.state.playerId : receipt.provenance.actorId,
       targetId: target.id,
@@ -1019,28 +1040,29 @@ export const collisionConsequences = {
         weaponId: receipt.provenance.weaponId,
       },
     });
-    const carry = activeThrownCarry(this.state, other);
-    if (carry?.flame > 0 && target.alive !== false && kernel.statuses && kernel.catalog) {
-      const runtime = ensureCombatant(this.state, target, kernel.catalog);
-      kernel.statuses.schedule(target, runtime, {
-        id: 'status_burning', stacks: 1, durationTicks: (3 + 2 * (carry.flame - 1)) * 60,
-      }, { attackerId: this.state.playerId, actionId: null, sustainedBurn: true });
+    if (carry?.flame > 0 && !routed?.deferred && routed?.ok && target.occupantGeneration === life) {
+      igniteCarriedHit(this.state, kernel, target, carry.flame);
     }
     // THROW-01 plough: each kill costs the thrown body a share of its speed.
     // FEEL: the same contact can name a hero beat — a thrown body that kills a heavy is the
     // heavier cause, any other carry kill is the plough cause. ploughKill publishes the plough
     // receipt; heroBeat keeps one beat per 0.8 s, so a carry through a pack reads as rhythm.
     if (other && other !== target) {
-      if (routed?.deferred && (ploughing || this._thrownByPlayer(other))) {
+      const thrown = this._thrownByPlayer(other);
+      if (routed?.deferred && (ploughing || thrown || carry?.flame > 0)) {
         const victimMass = positiveMass(target);
         const contact = { pos: collisionPresentation.position, normal: collisionPresentation.normal };
-        routed.onApplied(() => {
-          if (target.alive === false && entityById(this.state, other.id) === other) {
-            this._finishThrowImpact(other, contact, victimMass, ploughing, true);
+        const otherLife = other.occupantGeneration;
+        routed.onApplied(result => {
+          if (target.occupantGeneration !== life) return;
+          if (result?.ok && carry?.flame > 0) igniteCarriedHit(this.state, kernel, target, carry.flame);
+          if ((ploughing || thrown) && target.alive === false && entityById(this.state, other.id) === other
+            && other.occupantGeneration === otherLife) {
+            this._finishThrowImpact(other, contact, victimMass, ploughing, thrown);
           }
         });
       } else if (target.alive === false) {
-        this._finishThrowImpact(other, receipt, positiveMass(target), ploughing, this._thrownByPlayer(other));
+        this._finishThrowImpact(other, receipt, positiveMass(target), ploughing, thrown);
       }
     }
     return routed;

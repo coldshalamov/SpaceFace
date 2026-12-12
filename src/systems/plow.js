@@ -19,6 +19,7 @@ import { FIELD_DEFS } from '../data/fields.js';
 import { queuePhysicsImpulse, isDynamicPhysicsBodyEntity, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
+import { stampThrownCarry, thrownCarrySnapshot } from './collisionConsequences.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 
@@ -108,6 +109,12 @@ export function plowCapturable(entity, playerId) {
   return isDynamicPhysicsBodyEntity(entity);
 }
 
+function heldBody(state, slot) {
+  const body = state.entities?.get(slot.id);
+  return body && body.alive !== false && body.pos && body.occupantGeneration === slot.generation
+    && isDynamicPhysicsBodyEntity(body) ? body : null;
+}
+
 function toLocal(player, x, z) {
   const c = Math.cos(finite(player.rot));
   const s = Math.sin(finite(player.rot));
@@ -138,8 +145,8 @@ export function tickPlow({ state, rt, player, dt, helpers, bus }) {
   // 1. Hold what is aboard. A body that died, or was knocked far out of its slot, leaves the pack.
   for (let i = plow.held.length - 1; i >= 0; i--) {
     const rec = plow.held[i];
-    const body = state.entities && state.entities.get ? state.entities.get(rec.id) : null;
-    if (!body || body.alive === false || !body.pos) { plow.held.splice(i, 1); continue; }
+    const body = heldBody(state, rec);
+    if (!body) { plow.held.splice(i, 1); continue; }
     const tx = player.pos.x + fx * rec.f - fz * rec.l;
     const tz = player.pos.z + fz * rec.f + fx * rec.l;
     const ex = tx - body.pos.x;
@@ -193,7 +200,7 @@ export function tickPlow({ state, rt, player, dt, helpers, bus }) {
     const f = Math.max(minF + br, Math.min(def.originGap + def.radius * k.pocketDepth, loc.f));
     const lMax = Math.max(0, (f + def.originGap) * tanHalf * 0.9 - br * 0.5);
     const l = Math.max(-lMax, Math.min(lMax, loc.l));
-    plow.held.push({ id: body.id, f, l, at: now, mass });
+    plow.held.push({ id: body.id, generation: body.occupantGeneration, f, l, at: now, mass });
     heldIds.add(body.id);
     captured += 1;
     (capturedIds ??= []).push(body.id);
@@ -215,18 +222,21 @@ export function launchPlow({ state, rt, player, bus }) {
   const now = finite(state.simTime, (state.tick | 0) / 60);
   let n = 0;
   const ids = [];
+  let traits;
   for (const rec of plow.held) {
-    const body = state.entities && state.entities.get ? state.entities.get(rec.id) : null;
-    if (!body || body.alive === false) continue;
+    const body = heldBody(state, rec);
+    if (!body) continue;
     const m = bodyMass(body);
     const vx = pvx + fx * k.launchSpeed;
     const vz = pvz + fz * k.launchSpeed;
     const impulse = { x: (vx - finite(body.vel && body.vel.x)) * m, z: (vz - finite(body.vel && body.vel.z)) * m };
-    queuePhysicsImpulse(body, impulse, { tick: state.tick, provenance: 'plow_launch' });
+    const magnitude = Math.hypot(impulse.x, impulse.z);
+    if (!(magnitude > 0) || !queuePhysicsImpulse(body, impulse, { tick: state.tick, provenance: 'plow_launch' })) continue;
+    if (player.id === state.playerId) stampThrownCarry(state, body, traits ??= thrownCarrySnapshot(state));
     // The player's kick: what this body hits in the next seconds is the player's doing.
     recordImpulseProvenance(body, {
       tag: 'plow_launch', actorId: player.id, appliedTick: state.tick | 0,
-      magnitude: Math.hypot(impulse.x, impulse.z), by: player.id, at: now, impulse, kickHops: 0,
+      magnitude, by: player.id, at: now, impulse, kickHops: 0,
     });
     body.data = body.data || {};
     body.data.energisedUntil = now + k.energisedS;

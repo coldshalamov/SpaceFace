@@ -1,4 +1,7 @@
-import { queryPhysicalBodies, deliverPhysicalImpulse, schedulePhysicalBlast } from '../combat/physicalEffects.js';
+import { deliverPhysicalImpulseDetailed, schedulePhysicalBlast } from '../combat/physicalEffects.js';
+import { PLOUGH_MIN_SPEED } from '../combat/ploughFlight.js';
+import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
+import { stampThrownCarry } from './collisionConsequences.js';
 // Impulse charges system (GDD §4.4 "blast plates", BUILD_PLAN WS-D2 / GROK-1).
 //
 // Sticky radial impulse bombs: lob from the player nose, adhere to hulls/asteroids, detonate on R.
@@ -173,6 +176,23 @@ function liveChargeList(state) {
   return indexedTypeScan(state, 'charges');
 }
 
+// Saves carry durable IDs. In flight bind a plate to the life it actually
+// touched, including when the entity pool reuses both the ID and object.
+const STICKY_HOSTS = new WeakMap();
+function bindHost(data, host) {
+  STICKY_HOSTS.set(data, { host, id: host.id, generation: occupantGenerationOf(host) });
+}
+
+function attachedHost(state, data) {
+  if (data.hostId == null) return null;
+  const host = state.entities.get(data.hostId);
+  if (!host?.alive) return null;
+  const bound = STICKY_HOSTS.get(data);
+  if (!bound) bindHost(data, host); // legacy plate with a resolved durable ID
+  else if (host !== bound.host || occupantGenerationOf(host) !== bound.generation) return null;
+  return host;
+}
+
 // FB-015 — saved entity ids only ever refer to bodies combat persistence can name: the player
 // and flags.persistent actors. The restore's sessionEntityIdRemap carries their new ids; a
 // non-persistent endpoint is honestly gone (no id recycling across the boundary).
@@ -344,7 +364,7 @@ export const impulseCharges = {
             // Endpoint refs serialize as durable save ids — a plate stuck on a transient hull
             // honestly records hostId:null and falls off at the boundary.
             ownerId: durableSaveId(state, d.ownerId),
-            hostId: durableSaveId(state, d.hostId),
+            hostId: durableSaveId(state, attachedHost(state, d)?.id ?? null),
             localOffset: d.localOffset ? { x: d.localOffset.x, z: d.localOffset.z } : null,
             spawnPos: d.spawnPos ? { x: d.spawnPos.x, z: d.spawnPos.z } : null,
           },
@@ -435,6 +455,7 @@ export const impulseCharges = {
         const data = { ...c.data };
         data.ownerId = resolveSavedEntityId(state, data.ownerId);
         data.hostId = resolveSavedEntityId(state, data.hostId);
+        if (data.hostId != null) attachedHost(state, data);
         spawn({
           type: 'charge',
           pos: { x: c.pos.x, z: c.pos.z },
@@ -1110,7 +1131,7 @@ export const impulseCharges = {
     for (const e of liveChargeList(state)) {
       if (!e.alive || e.type !== 'charge') continue;
       const d = e.data;
-      if (!d || !d.armed || d.hostId !== hostId) continue;
+      if (!d || !d.armed || d.hostId !== hostId || !attachedHost(state, d)) continue;
       return e;
     }
     return null;
@@ -1337,8 +1358,8 @@ export const impulseCharges = {
       }
 
       if (d.hostId != null) {
-        const host = state.entities.get(d.hostId);
-        if (!host || !host.alive) {
+        const host = attachedHost(state, d);
+        if (!host) {
           // Losing the carrier releases the paid plate; it does not erase the player's
           // follow-up. Its last inherited motion and armed state survive, so the same
           // free-flight/stick path below can catch another body or answer manual detonation.
@@ -1416,9 +1437,11 @@ export const impulseCharges = {
     const def = chargeDef(d.chargeId);
     const r = def.stickRadius;
     const candidates = stickCandidatesNear(state, charge.pos, r + (charge.radius || 1), this._stickScratch);
+    const last = STICKY_HOSTS.get(d);
     let best = null, bestDist = Infinity;
     for (const host of candidates) {
       if (!host.alive || host.id === charge.id) continue;
+      if (last && host.id === last.id && (host !== last.host || occupantGenerationOf(host) !== last.generation)) continue;
       if (!STICK_TYPES.has(host.type) && !playerLatchedBody(state, host)) continue;
       const dx = charge.pos.x - host.pos.x, dz = charge.pos.z - host.pos.z;
       // Nose-launched charges spawn on the owner's hull — brief owner-stick lockout so the lob
@@ -1432,6 +1455,7 @@ export const impulseCharges = {
     if (!best) return;
 
     d.hostId = best.id;
+    bindHost(d, best);
     d.localOffset = toLocalOffset(best, charge.pos.x, charge.pos.z);
     d.localRot = normalizeAngle((charge.rot || 0) - (best.rot || 0));
     d.armed = true;
@@ -1624,7 +1648,7 @@ export const impulseCharges = {
     for (const charge of liveChargeList(state)) {
       if (!charge.alive || charge.type !== 'charge') continue;
       const d = charge.data;
-      if (!d || !d.armed) continue;
+      if (!d || !d.armed || (d.ownerId != null && d.ownerId !== player.id)) continue;
       this._detonateOne(charge, d, player.id, state);
       detonated += 1;
     }
@@ -1682,7 +1706,7 @@ export const impulseCharges = {
     const def = chargeDef(d.chargeId);
     const pos = { x: charge.pos.x, z: charge.pos.z };
     // Presentation reads the carrying body's pre-blast footprint and momentum.
-    const host = d.hostId != null ? state.entities.get(d.hostId) : null;
+    const host = attachedHost(state, d);
     const hostRadius = Math.max(0, Number(host?.radius) || 0);
     const hostVelocity = { x: Number(host?.vel?.x) || 0, z: Number(host?.vel?.z) || 0 };
 
@@ -1716,7 +1740,9 @@ export const impulseCharges = {
       originId: charge.id,
       // The plate's host hull is the body that "carried" the bomb: it is the attacker the one
       // hitstun law weighs against each victim's mass, and it is never primed by its own plate.
-      sourceId: d.hostId != null ? d.hostId : null,
+      sourceId: host?.id ?? null,
+      carryHost: host && d.armed && ownerId === state.playerId && d.ownerId === ownerId
+        && host.id !== ownerId ? STICKY_HOSTS.get(d) : null,
       assistChain,
       allowPrime: !!assistChain,
       aftDrop: !!d.aftDrop,
@@ -1746,7 +1772,7 @@ export const impulseCharges = {
       shoves: result.shoves,
       ownerId,
       trigger,
-      hostId: d.hostId != null ? d.hostId : null,
+      hostId: host?.id ?? null,
     });
     this.bus.emit('audio:cue', { id: 'sfx_explosion_small', position: pos, gain: 0.65 });
   },
@@ -1786,7 +1812,6 @@ export const impulseCharges = {
     // query by the owner radius and use surface distance for the owner below. Other blast victims
     // retain the established center-distance falloff and therefore cannot gain accidental range.
     const blastQueryRadius = radius + (opts.aftDrop && player ? (player.radius || 0) : 0);
-    const candidates = queryPhysicalBodies(state, pos, blastQueryRadius, this.helpers, this._blastScratch);
     const applyBody = ent => {
       if (!ent.alive) return;
       if (opts.excludeId != null && ent.id === opts.excludeId) return;
@@ -1852,23 +1877,37 @@ export const impulseCharges = {
       // radial the point's own cross is zero, so signedHitSide reads the hull heading.
       const surfaceR = Math.max(0, Number(ent.radius) || 0);
       const hitPos = Object.freeze({ x: ent.pos.x - dirX * surfaceR, z: ent.pos.z - dirZ * surfaceR });
-      const accepted = this._applyBlastImpulse(ent, dirX * magnitude, dirZ * magnitude, state, ownerId, opts.chargeId, propulsionOwner || selfLaunch, environmentImpulse, hitPos);
-      if (accepted) {
+      const delivery = this._applyBlastImpulse(ent, dirX * magnitude, dirZ * magnitude, state, ownerId, opts.chargeId, propulsionOwner || selfLaunch, environmentImpulse, hitPos);
+      if (delivery.accepted) {
+        magnitude = Math.hypot(delivery.impulse.x, delivery.impulse.z);
         hits.push(ent.id);
         considerImpulseShove(shoves, ent.id, dirX, dirZ, magnitude);
         if (opts.assistChain && ent.id !== state.playerId) {
           stampAssistChain(ent, opts.assistChain);
         }
-        this._publishBlastHitstun(state, ent, {
+        const craft = this._publishBlastHitstun(state, ent, {
           dirX, dirZ, magnitude, ownerId, attackerMass, chargeId: opts.chargeId,
           sourceId: opts.sourceId, trigger: opts.trigger, link, hitPos,
           assistChain: opts.assistChain || null,
           allowPrime: opts.allowPrime !== false,
         });
+        // One stamp rides the accepted shove of the actual host. Splash,
+        // sympathetic blasts and a fixed rock's spring recoil never qualify.
+        const bound = opts.carryHost;
+        if (bound && ent === bound.host && occupantGenerationOf(ent) === bound.generation
+          && delivery.deltaV >= PLOUGH_MIN_SPEED && isDynamicPhysicsBodyEntity(ent)
+          && ent.alive && state.entities.get(bound.id) === ent) {
+          stampThrownCarry(state, ent);
+          // Craft already recorded this impulse in the hitstun publisher.
+          if (!craft) recordImpulseProvenance(ent, {
+            actorId: ownerId, weaponId: opts.chargeId, tag: 'impulse_charge_blast',
+            appliedTick: state.tick | 0, magnitude, assistChain: opts.assistChain,
+          });
+        }
       }
 
       if (BLAST_DAMAGE_TYPES.has(ent.type) && damage > 0) {
-        if (opts.assistChain && ent.id !== state.playerId) {
+        if (!delivery.accepted && opts.assistChain && ent.id !== state.playerId) {
           stampAssistChain(ent, opts.assistChain);
         }
         const packet = scalarHitToDamagePacket({
@@ -1970,12 +2009,12 @@ export const impulseCharges = {
 
   // Physics-authority impulse (rung 15). Same port + call shape as combat/actions.js:185 and
   // combat/damage.js:201: helpers.combatPhysics.applyImpulse({entityId, impulse, point, reason,
-  // tick}). Returns true only if the backend accepted the impulse.
+  // tick}). The shared delivery reports the actual accepted momentum and delta-v.
   _applyBlastImpulse(ent, impulseX, impulseZ, state, ownerId, chargeId, deliberate = false, referenceImpulse = undefined, hitPos = null) {
     const evidence = { tick: state.tick, reason: 'impulse_charge', motionIntent: deliberate ? 'player_maneuver' : undefined,
       point: hitPos || null,
       provenance: { actorId: ownerId, weaponId: chargeId ?? 'impulse_charge', tag: 'impulse_charge_blast' } };
-    return deliverPhysicalImpulse(state, ent, { x: impulseX, z: impulseZ }, evidence,
+    return deliverPhysicalImpulseDetailed(state, ent, { x: impulseX, z: impulseZ }, evidence,
       { port: this.helpers?.combatPhysics, referenceImpulse });
   },
 
