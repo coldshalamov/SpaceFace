@@ -25966,5 +25966,116 @@
       "row": "Leave Helios with a clean record and room to turn",
       "target": "Twenty seconds hands off in a new clean profile keeps the ship clear and the record clean. Deliberate theft still names the real cargo. Continue preserves legitimate heat."
     }
+  },
+  {
+    "id": "fh2-helm-fleet",
+    "title": "One helm check for Adventure and Swarm",
+    "area": "helm",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-helm-fleet.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/flight/propulsionKernel.js",
+      "test/flight-fleet-response.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 75,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3,
+    "riskOverride": 3
+  },
+  {
+    "id": "fh2-helm-turn",
+    "title": "Cut an arc in the yellow fighter and all three starters",
+    "area": "helm",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-helm-turn.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/flight/propulsionKernel.js",
+      "src/data/flightFeelEnvelopes.js",
+      "test/helm-turn.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 75,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3,
+    "riskOverride": 3
+  },
+  {
+    "id": "fh2-helm-bank",
+    "title": "Make the loaded wing drop before the tail sweeps",
+    "area": "helm",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-helm-bank.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/thruster/hullBanking.js",
+      "src/render/shipMicroMotion.js",
+      "test/helm-bank.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 75,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 2,
+    "riskOverride": 2
+  },
+  {
+    "id": "fh2-helm-airframes",
+    "title": "Keep first-hour art, hardpoints and physical heading aligned",
+    "area": "helm",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-helm-airframes.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/partsLibrary.js",
+      "src/render/vfx.js",
+      "test/fleet-airframes.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 75,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 2,
+    "riskOverride": 2
+  },
+  {
+    "id": "fh2-helm-breach",
+    "title": "Open a rusted shortcut and leave the pursuer two pieces of steel",
+    "area": "helm",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-helm-breach.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/ai/levelTransit.js",
+      "src/combat/damage.js",
+      "src/core/sg02DynamicBodyOwner.js",
+      "src/data/foundryHall.js",
+      "src/render/arenaSets/foundryBreach.js",
+      "src/render/arenaSets/foundryLevelArchitecture.js",
+      "src/render/arenaSets/foundrySet.js",
+      "src/systems/combat.js",
+      "src/systems/survivalArena.js",
+      "test/foundry-breach.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 75,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3,
+    "riskOverride": 3
   }
 ]

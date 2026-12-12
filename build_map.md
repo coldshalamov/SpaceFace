@@ -41,6 +41,12 @@ The Foundry stills read as a lovely little machine between two very large boxes.
 
 Each of these moves comes from the same flight record, tell and motor the crowd already uses. If a behaviour needs every ship to search the room again, redesign it. The [sensor pass](plans/first-hour/briefs/fh2-rush-sensor.md) shares candidates while keeping individual perception. A singer and a guard have different responsibilities even if they wear the same paint.
 
+## First hour at the controls
+
+First pay for what the pilot feels on every sortie. Startup, simulation, streaming, the three starters, the first chase, saving and getting back into the same fight take precedence over later unlocks. Use the [fleet check](plans/first-hour/briefs/fh2-helm-fleet.md) for common regressions. Spend individual tuning time on Hitch, Wasp, Mule and the yellow delta seen in Swarm, Hornet.
+
+A powered [turn](plans/first-hour/briefs/fh2-helm-turn.md) should inscribe a curve in the vapour behind the bells. Cut thrust and the pilot can rotate to fire back down that line. Read the load in the [bank](plans/first-hour/briefs/fh2-helm-bank.md), the mass in the recovery and the aim in the [actual sockets](plans/first-hour/briefs/fh2-helm-airframes.md). Try the turn between the Foundry benches. A late turn can become a [shortcut through a failing repair](plans/first-hour/briefs/fh2-helm-breach.md). Leave half the bench in the pursuer’s path.
+
 ## What to keep, what to rebuild
 
 Keep the two modes, the authored ships, the fixed step, the event bus, the recoil and tow verbs, the hand of three, the existing pilot economy and the eight campaign beats. Rebuild the places where the game assembles the same answer twice. Start each replacement at its producer, move all ordinary callers, then retire the old loop. Use the [performance plan](plans/first-hour/PERFORMANCE-PLAN.md) for budgets and tradeoffs.
