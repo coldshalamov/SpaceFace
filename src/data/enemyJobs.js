@@ -60,7 +60,7 @@ export const ENEMY_JOBS = Object.freeze({
   lancer_sniper: row('reach', 'pack+', 4, 'charge_cue'),
   mothlight: row('deny', 'pack+', 5, 'weapon_charge'),
   quiet_ghost: row('seize', 'pack+', 4, 'shimmer_ripple'),
-  bruiser_brawler: row('wall', 'pack+', 5),
+  bruiser_brawler: row('wall', 'pack', 5),
   kilnback: row('wall', 'pack+', 5),
   corsair_raider: row('skirmish', 'pack+', 4, 'lance_cue'),
   reaver_pirate: row('skirmish', 'pack+', 3, 'pack_call'),

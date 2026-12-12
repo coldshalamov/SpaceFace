@@ -30,6 +30,9 @@
 
 import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle, hashUnit } from '../contracts.js';
 import { createCsrGrid } from '../../core/csrGrid.js';
+import { enemyJobFor } from '../../data/enemyJobs.js';
+import { coverOnApproach } from './geometry.js';
+import { cancelDoctrineRow, sampleDoctrineRows, SENSOR_PERIOD, stepDoctrineRow } from './worldView.js';
 import { writeControlRequest, writeCoreMotor } from './motor.js';
 import {
   CONTEXT_SLOTS, clearMap, writeInterest, addInterest, writeDanger, writeSweptCircleDanger,
@@ -112,7 +115,13 @@ function packRole(entity, state) {
   if (data.swarmChoirSinger === true) return false;
   if (data.boss != null || data.runRole === 'elite' || data.nemesis || data.missionTag) return false;
   if (isCounterplayOwned(entity, state)) return false;
-  return packArchetypeFor(data.lootTableId || data.enemyTypeId);
+  const kind = data.lootTableId || data.enemyTypeId;
+  if (enemyJobFor(kind)?.brain !== 'pack') return false;
+  const role = packArchetypeFor(kind);
+  // Scripted wings and an alternate doctrine keep their assigned planner.
+  if (role?.useDoctrine && ((ai.combatDoctrineId && ai.combatDoctrineId !== role.doctrineId)
+    || (ai.squadRecipe && !ai.autoSquadRecipe))) return false;
+  return role;
 }
 
 function newRecord(entity, arch, tick, seed) {
@@ -161,6 +170,9 @@ export class AICoreBrain {
     this.records = new Map();
     this.units = [];
     this.stackShips = [];
+    this.doctrineRows = [];
+    this.sensorIds = [];
+    this.thinkSlot = 0;
     this.hazardSlot = 0;
     this.cap = 0;
     this._grow(64);
@@ -193,6 +205,7 @@ export class AICoreBrain {
     this.records.clear();
     this.units.length = 0;
     this.stackShips.length = 0;
+    this.doctrineRows.length = this.sensorIds.length = this.thinkSlot = 0;
     this.hazardSlot = 0;
     this.flightKeys.clear();
   }
@@ -207,7 +220,7 @@ export class AICoreBrain {
 
   inspect(entityId) {
     const r = this.records.get(entityId);
-    return r ? { phase: r.phase, cycle: r.cycle, doctrineId: r.fire.combatDoctrine.doctrineId } : null;
+    return r ? { phase: r.phase, cycle: r.cycle, doctrineId: r.fire.combatDoctrine?.doctrineId || r.arch.doctrineId } : null;
   }
 
   /**
@@ -222,15 +235,29 @@ export class AICoreBrain {
     // Keep all ships in the grid. Only non-pack actors need the squad and
     // cohort passes, so collect that view while assigning the grid index.
     const peers = this.stackShips;
+    const doctrineRows = this.doctrineRows;
+    doctrineRows.length = 0;
     peers.length = 0;
     let sorted = true, anyDodger = false;
     for (let i = 0; i < ships.length; i++) {
       const e = ships[i];
       const arch = packRole(e, state);
-      if (!arch) { peers.push(e); continue; }
+      if (!arch || (arch.useDoctrine && (!ctx.sensors?.liveFramesFor || !ctx.doctrines || !ctx.publishDoctrine))) {
+        peers.push(e);
+        continue;
+      }
       let rec = this.records.get(e.id);
       if (!rec || rec.entity !== e || rec.generation !== e.occupantGeneration || rec.arch !== arch) {
+        if (rec?.arch.useDoctrine) {
+          if (rec.entity === e && rec.generation === e.occupantGeneration) cancelDoctrineRow(rec, ctx, state, tick);
+          else ctx.doctrines.forget(e.id);
+        }
         rec = newRecord(e, arch, tick, this.seed);
+        if (arch.useDoctrine) {
+          rec.thinkSlot = this.thinkSlot;
+          this.thinkSlot = (this.thinkSlot + 1) % SENSOR_PERIOD;
+          rec.fire.combatDoctrine = null;
+        }
         rec.nextHazard = tick + 1 + this.hazardSlot;
         this.hazardSlot = (this.hazardSlot + 1) % HAZARD_REFRESH_TICKS;
         this.records.set(e.id, rec);
@@ -238,15 +265,16 @@ export class AICoreBrain {
       }
       rec.seen = tick;
       rec.slotIndex = i;
+      if (arch.useDoctrine) doctrineRows.push(rec);
       if (units.length && units[units.length - 1].id > rec.id) sorted = false;
       if (arch.dodgeTier !== 'fodder' && arch.dodgeTier !== 'heavy' && arch.danger.body > 0) anyDodger = true;
       units.push(rec);
     }
     if (this.records.size !== units.length) {
-      for (const [id, rec] of this.records) if (rec.seen !== tick) this._release(id, rec);
+      for (const [id, rec] of this.records) if (rec.seen !== tick) this._release(id, rec, state);
     }
     if (!units.length) {
-      this.lastStats.units = this.lastStats.thinks = this.lastStats.hazardQueries = 0;
+      this.lastStats.units = this.lastStats.thinks = this.lastStats.hazardQueries = this.lastStats.sensorRows = 0;
       return 0;
     }
     this.ctx = ctx;
@@ -254,6 +282,8 @@ export class AICoreBrain {
     this._snapshot(ships, units);
     if (!sorted) units.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     this._collectBodies(state, anyDodger);
+    if (doctrineRows.length) sampleDoctrineRows(doctrineRows, this.sensorIds, this.records, ctx, tick);
+    this.lastStats.sensorRows = doctrineRows.length ? this.sensorIds.length : 0;
 
     this.trackObservers = !!state.aiAwareness || cloakRuntimeFor(state, player)?.active === true;
     const px = playerLive ? player.pos.x : 0;
@@ -268,16 +298,18 @@ export class AICoreBrain {
       const dz = e.pos.z - pz;
       const d2 = dx * dx + dz * dz;
       const period = !playerLive ? 6 : d2 < NEAR_WU * NEAR_WU ? 1 : d2 < MID_WU * MID_WU ? 2 : 6;
-      const decide = period === 1 || ((tick + Math.floor(rec.hash * period)) % period) === 0 || rec.req == null;
+      const decide = rec.arch.useDoctrine ? !!rec.frame
+        : period === 1 || ((tick + Math.floor(rec.hash * period)) % period) === 0 || rec.req == null;
       // A wave often enters on one tick. Sense immediately, then spread its
       // solid shortlist refresh across stable admission slots. Steering never waits.
-      if (decide && (rec.hzTick < 0 || tick >= rec.nextHazard)) {
+      if ((decide || rec.arch.useDoctrine) && (rec.hzTick < 0 || tick >= rec.nextHazard)) {
         if (rec.hzTick >= 0) rec.nextHazard = tick + HAZARD_REFRESH_TICKS;
         this._refreshHazards(state, rec, tick);
         hazardQueries++;
       }
       if (decide) thinks++;
       this._think(state, ctx, rec, tick, playerLive ? player : null, px, pz, pvx, pvz, ships, decide);
+      if (rec.arch.useDoctrine) rec.frame = null;
     }
     this.lastStats.units = units.length;
     this.lastStats.thinks = thinks;
@@ -299,8 +331,13 @@ export class AICoreBrain {
     if (arch.doctrineId && ai.combatDoctrineId !== 'pack_pursuit') ai.combatDoctrineId = arch.doctrineId;
   }
 
-  _release(id, rec) {
+  _release(id, rec, state) {
     this.records.delete(id);
+    if (rec.arch.useDoctrine) {
+      if (state && state.entities.get(id) === rec.entity && rec.entity.alive !== false
+        && rec.generation === rec.entity.occupantGeneration) cancelDoctrineRow(rec, this.ctx, state, state.tick);
+      else this.ctx?.doctrines?.forget(id);
+    }
     const ai = rec.entity && rec.entity.data && rec.entity.data.ai;
     if (ai && rec.entity.alive !== false) {
       delete ai.coreOwned;
@@ -464,7 +501,10 @@ export class AICoreBrain {
 
     // A tumbling hull has lost its helm: no drive, no torque, no gun.
     if (isTumbling(state, e)) {
-      this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
+      if (arch.useDoctrine) {
+        cancelDoctrineRow(rec, ctx, state, tick);
+        rec.phase = PACK_PHASE.RECOVER;
+      } else this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
       this._holdFire(e);
       writeControlRequest(rec, e.id, tick, { kind: ManeuverKind.HOLD, targetHeading: rot,
         reason: 'pack_tumbling' });
@@ -473,6 +513,7 @@ export class AICoreBrain {
       return;
     }
     if (!player) {
+      if (arch.useDoctrine) cancelDoctrineRow(rec, ctx, state, tick);
       this._holdFire(e);
       writeControlRequest(rec, e.id, tick, { kind: ManeuverKind.HOLD, brake: true, targetHeading: rot,
         reason: 'pack_no_target' });
@@ -493,7 +534,7 @@ export class AICoreBrain {
           entityId: rec.id, targetId: player.id, x: px, z: pz, tick });
       }
     }
-    if (searching && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
+    if (!arch.useDoctrine && searching && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
     }
     const toPx = px - ex; const toPz = pz - ez;
@@ -516,7 +557,7 @@ export class AICoreBrain {
     const hunting = ai.swarmHunt === true;
     const huntRangeWU = Math.max(80, finite(arch.ringWU, 210));
     const huntingApproach = hunting && !fleeing && dist > huntRangeWU + HUNT_APPROACH_PAD_WU;
-    if (decide && hunting && huntingApproach && rec.phase !== PACK_PHASE.APPROACH) {
+    if (!arch.useDoctrine && decide && huntingApproach && rec.phase !== PACK_PHASE.APPROACH) {
       this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
     }
     // Lead pursuit: where the player will be when we get there.
@@ -526,17 +567,37 @@ export class AICoreBrain {
     // A closed level's opening hold (the Foundry gatehouse, round one): ctx.levelHold is null
     // elsewhere. A held hull keeps its approach phase and its guns cold.
     const held = !hunting && !fleeing && typeof ctx.levelHold === 'function' && ctx.levelHold(e, this.holdPoint) === true;
-    if (held && decide) {
+    const cover = arch.flankCover && !held && !searching && !hunting && !fleeing
+      && rec.phase !== PACK_PHASE.RECOVER ? coverOnApproach(rec, ex, ez, px, pz, radius) : null;
+    if (!arch.useDoctrine && held && decide) {
       if (rec.phase !== PACK_PHASE.APPROACH) this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
       rec.cooldownUntil = Math.max(rec.cooldownUntil, tick + 30);
     }
     // ---- role script ------------------------------------------------------------------------
-    if (decide && (panicked || fleeing) && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
+    if (arch.useDoctrine) {
+      const target = rec.fire.combatDoctrine?.targetId;
+      const live = target == null ? null : state.entities.get(target);
+      const lost = target != null && (!live || live.alive === false || live !== rec.target
+        || live.occupantGeneration !== rec.targetGeneration);
+      if (held || fleeing || searching || panicked || holdFire || lost) {
+        cancelDoctrineRow(rec, ctx, state, tick);
+        this._holdFire(e);
+        rec.phase = fleeing || panicked ? PACK_PHASE.RECOVER : PACK_PHASE.APPROACH;
+      } else if (decide) {
+        const d = stepDoctrineRow(rec, ctx, state, tick);
+        rec.phase = d?.windup ? PACK_PHASE.WINDUP : d?.committedRun ? PACK_PHASE.STRIKE
+          : d?.exposedRecovery ? PACK_PHASE.RECOVER : PACK_PHASE.APPROACH;
+        rec.phaseTick = d?.phaseStartedTick ?? tick;
+        rec.cycle = d?.cycle ?? 0;
+        rec.target = d?.targetId == null ? null : state.entities.get(d.targetId);
+        rec.targetGeneration = rec.target?.occupantGeneration;
+      }
+    } else if (decide && (panicked || fleeing) && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
     }
     // Wounded fallback: below 30 % hull a pack hull breaks off once and runs a recovery leg.
     // A hunted hull does not: the order exists to end the round, not to kite it.
-    if (decide && !hunting && arch.attack !== 'ram_fuse' && e.hullMax > 0 && e.hull > 0
+    if (decide && !arch.useDoctrine && !hunting && arch.attack !== 'ram_fuse' && e.hullMax > 0 && e.hull > 0
       && e.hull / e.hullMax <= WOUNDED_FALLBACK_HULL_FRAC && !rec.woundedFallbackDone) {
       rec.woundedFallbackDone = true;
       rec.woundedFallbackUntil = tick + WOUNDED_FALLBACK_TICKS;
@@ -552,12 +613,12 @@ export class AICoreBrain {
         });
       }
     }
-    if (decide && fleeing && rec.phase === PACK_PHASE.APPROACH) {
+    if (decide && !arch.useDoctrine && fleeing && rec.phase === PACK_PHASE.APPROACH) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
     }
-    if (decide) switch (rec.phase) {
+    if (decide && !arch.useDoctrine) switch (rec.phase) {
       case PACK_PHASE.APPROACH: {
-        const armed = !panicked && !fleeing && !searching && tick >= rec.cooldownUntil && dist <= arch.ingressWU;
+        const armed = !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil && dist <= arch.ingressWU;
         // Retry is deferred ONLY when an authorization attempt was actually made and denied:
         // bumping while the retry gate itself is closed pushes the deadline 14 ticks further
         // every think, so a wasp denied once inside its no-fire response window never attacks.
@@ -611,7 +672,26 @@ export class AICoreBrain {
     const fs = this.flightSum;
     const hasFlight = f != null && f >= 0 && fs[f * 5 + 4] > 1;
     let goalX = 0; let goalZ = 0;
-    if (huntingApproach) {
+    const doctrine = arch.useDoctrine ? rec.fire.combatDoctrine : null;
+    if (doctrine?.flightPoint && (rec.phase === PACK_PHASE.STRIKE || rec.phase === PACK_PHASE.RECOVER)) {
+      // The moving wall cannot pivot to follow a late dodge. Its existing
+      // doctrine fixes the destination beyond the pilot, then orders egress.
+      const gx = doctrine.flightPoint.x - ex, gz = doctrine.flightPoint.z - ez;
+      const length = Math.hypot(gx, gz) || 1;
+      goalX = gx / length; goalZ = gz / length;
+      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
+      speed = rec.phase === PACK_PHASE.STRIKE ? strikeSpeed : cruise;
+      aim = rec.phase === PACK_PHASE.STRIKE;
+    } else if (cover && rec.phase === PACK_PHASE.APPROACH) {
+      // Split around real cover. The flank stays stable while the pilot
+      // hides, and vanishes as soon as that cover is thrown aside.
+      const reach = cover.radius + radius + HAZARD_CLEARANCE + 18;
+      const gx = cover.pos.x - ex - rec.side * toPz / dist * reach;
+      const gz = cover.pos.z - ez + rec.side * toPx / dist * reach;
+      const length = Math.hypot(gx, gz) || 1;
+      goalX = gx / length; goalZ = gz / length;
+      writeInterest(interest, goalX, goalZ, 1.5 * w.goal, 0.08);
+    } else if (huntingApproach) {
       // Straight at the pilot (the closed level's route check below still owns partitions).
       const gx = px - ex; const gz = pz - ez;
       const gl = Math.sqrt(gx * gx + gz * gz) || 1;
@@ -693,7 +773,8 @@ export class AICoreBrain {
       speed = cruise * clamp(hl / 140, 0.05, 0.75);
       aim = true;
       routed = true;
-    } else if (typeof ctx.levelRoute === 'function'
+    } else if (!(doctrine?.flightPoint && rec.phase === PACK_PHASE.STRIKE)
+      && typeof ctx.levelRoute === 'function'
       && ctx.levelRoute(ex, ez, px, pz, this.routePoint, e, searching)) {
       const rx = this.routePoint.x - ex; const rz = this.routePoint.z - ez;
       const rl = Math.sqrt(rx * rx + rz * rz) || 1;
@@ -735,7 +816,8 @@ export class AICoreBrain {
       }
       const hx = rec.hz[k * 3]; const hzz = rec.hz[k * 3 + 1]; const hr = rec.hz[k * 3 + 2] + radius + HAZARD_CLEARANCE;
       writeSweptCircleDanger(danger, ex, ez, hx, hzz, hr, sweepSpeed, 1.2, dh);
-      const t = rayCircleTime(ex, ez, evx, evz, hx, hzz, hr);
+      const velocity = arch.useDoctrine && rec.hzBodies[k].vel;
+      const t = rayCircleTime(ex, ez, evx - (velocity?.x || 0), evz - (velocity?.z || 0), hx, hzz, hr);
       if (t < ttc) ttc = t;
     }
     // Ships: separation + reciprocal avoidance from relative motion.
@@ -829,12 +911,19 @@ export class AICoreBrain {
         + Math.sqrt(2 * SURFACE_DECEL * Math.max(0, gap - SURFACE_MARGIN_WU)));
       const want = vdx * nx + vdz * nz;
       if (want > allowed) { vdx -= (want - allowed) * nx; vdz -= (want - allowed) * nz; }
-      if (evx * nx + evz * nz > allowed + 10) brakeForSurface = true;
+      // A heavy can brace for a ricochet on approach. During the actual
+      // charge it cannot react to a newly returned rock before the impact.
+      const v = arch.useDoctrine && rec.phase !== PACK_PHASE.STRIKE && rec.hzBodies[k].vel;
+      const incoming = v ? Math.min(0, v.x * nx + v.z * nz) : 0;
+      if (evx * nx + evz * nz - incoming > allowed + 10) brakeForSurface = true;
     }
     rec.brakeForSurface = brakeForSurface;
 
     // ---- facing: predictive aim while armed, flight direction otherwise ---------------------
-    if (aim) {
+    if (doctrine?.aimCommit) {
+      faceX = Math.cos(doctrine.aimCommit.bearing);
+      faceZ = Math.sin(doctrine.aimCommit.bearing);
+    } else if (aim) {
       const t = dist / SHOT_SPEED_REF;
       faceX = px + pvx * t - ex; faceZ = pz + pvz * t - ez;
     } else {
@@ -851,7 +940,8 @@ export class AICoreBrain {
     // half of a pack hull's tick. It runs on strike entry and then every FIRE_RECHECK_TICKS on
     // an id-hashed phase; in between the verdict stands (a 0.1 s sight-line refresh), and a
     // dead or vanished target closes the gun at once.
-    if (decide && rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'ram_fuse' && !panicked && !holdFire) {
+    if (arch.useDoctrine) return; // publishDoctrine handles cue, gate and intent together.
+    if (rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'ram_fuse' && !panicked && !fleeing && !holdFire && !cover && !held) {
       const due = tick === rec.phaseTick || rec.fireCheckedTick < 0
         || tick - rec.fireCheckedTick >= FIRE_RECHECK_TICKS
         || ((tick + Math.floor(rec.hash * FIRE_RECHECK_TICKS)) % FIRE_RECHECK_TICKS) === 0;

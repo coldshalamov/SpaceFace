@@ -36,8 +36,17 @@ export const PACK_ARCHETYPES = Object.freeze({
     // Fodder chip fire: a short engine-flare muzzle cue, not a 0.6 s pause — a horde that stops
     // to announce every burst is not a horde. Dangerous attacks keep the 0.6 s floor.
     windupTicks: 15, strikeMinTicks: 30, strikeMaxTicks: 96, recoverTicks: 60, cooldownTicks: 150,
-    separationWU: 60, dodgeTier: 'fodder',
+    separationWU: 60, dodgeTier: 'fodder', flankCover: true,
     interest: { goal: 1, flow: 0.55, cohesion: 0.45, side: 0.15 },
+    danger: { hazard: 1, body: 0 },
+  }),
+  // The existing brawler doctrine owns the warning, limited firing arc,
+  // fixed charge point and breakaway. Only the hull's handling lives here.
+  bruiser_brawler: row({
+    doctrineId: 'brawler_commit', useDoctrine: true,
+    attack: 'gun_pass', speed: 75, strikeSpeedMult: 1.4, ringWU: 190,
+    separationWU: 82, dodgeTier: 'heavy',
+    interest: { goal: 1.2, flow: 0.25, cohesion: 0.15, side: 0.12 },
     danger: { hazard: 1, body: 0 },
   }),
   detonator_dart: row({

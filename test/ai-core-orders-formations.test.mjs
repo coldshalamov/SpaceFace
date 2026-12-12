@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { AICoreBrain } from '../src/ai/core/brain.js';
 import { setEntityDoctrine } from '../src/ai/doctrine.js';
 import { createBus } from '../src/core/eventBus.js';
+import { createSimulation } from '../src/core/sim.js';
+import { SpatialHash } from '../src/core/spatialHash.js';
+import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
+import { aiPorts } from '../src/systems/aiPorts.js';
 
 function flight(kinds, solids = []) {
   const pilot = { id: 1, team: 0, type: 'ship', alive: true, data: {},
@@ -90,4 +94,113 @@ test('a guard finishes its thrown-body reaction while a Wasp keeps its lane', ()
   guard.occupantGeneration++;
   step();
   assert.equal(brain.records.get(guard.id).dodgeUntil, 0, 'pool reuse clears the previous pilot’s dodge');
+});
+
+test('a Wasp flanks a rock covering the pilot and warns only after the lane clears', () => {
+  const rock = { id: 44, type: 'asteroid', alive: true, collides: true, pos: { x: 110, z: 0 },
+    vel: { x: 0, z: 0 }, radius: 42, mass: 500, data: {} };
+  const { step, wing: [wasp], brain, bus } = flight(['wasp_swarmer'], [rock]);
+  const cues = [];
+  bus.on('ai:telegraph', e => cues.push(e));
+  for (let i = 0; i < 96; i++) step();
+  assert.equal(cues.length, 0);
+  assert.ok(Math.abs(brain.records.get(wasp.id).req.forceLocal.right) > 0.1, 'turns around cover');
+  rock.pos.z = 110;
+  step();
+  assert.equal(cues[0]?.entityId, wasp.id);
+});
+
+function bruisers(count) {
+  const sim = createSimulation({ seed: 42, systems: [createTacticalAISystem(), aiPorts] });
+  const { state } = sim;
+  state.mode = 'flight';
+  state.tick = 120;
+  state.simTime = 2;
+  state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 6 };
+  const pilot = sim.spawn({ type: 'ship', isPlayer: true, team: 0, mass: 38, radius: 12,
+    hull: 100, hullMax: 100, pos: { x: 0, z: 0 } });
+  state.playerId = pilot.id;
+  const wing = Array.from({ length: count }, (_, i) => sim.spawn({ type: 'ship', team: 1,
+    radius: 34, mass: 160, hull: 280, hullMax: 280, pos: { x: 240, z: i * 65 }, rot: Math.PI,
+    data: { runCohort: 'survival', lootTableId: 'bruiser_brawler', weapons: [{ defId: 'wpn_autocannon_m' }],
+      ai: { combatDoctrineId: 'brawler_commit', activity: { kind: 'attack_run', startedTick: 0 },
+        huntPlayer: true, forcePlayerTarget: true, hostileTeams: [0], roe: 'weapons_free',
+        motive: 'arena_contract', engagementTrigger: 'authorized_hostile_spawn', zoneId: 'foundry',
+        approachTelegraph: 'engine_flare', noFireResponseWindowS: 1 } } }));
+  return { sim, state, pilot, wing };
+}
+
+test('the heavy warns once, commits to a point beyond the pilot and respects a hold order immediately', () => {
+  const { sim, pilot, wing: [heavy] } = bruisers(1);
+  try {
+    const cues = [], phases = [];
+    sim.bus.on('ai:telegraph', p => { if (p.entityId === heavy.id) cues.push(p); });
+    sim.bus.on('ai:doctrinePhase', p => { if (p.entityId === heavy.id) phases.push(p); });
+    sim.runTicks(44);
+    const rec = sim.helpers.aiCore.records.get(heavy.id);
+    assert.ok(rec?.req);
+    assert.equal(cues.length, 1);
+    assert.ok(cues[0].attackLine && cues[0].aimCommit);
+    const commit = phases.find(p => p.phase === 'commit');
+    assert.ok(commit && commit.tick - cues[0].tick >= 36);
+    assert.equal(commit.aimCommit.bearing, cues[0].aimCommit.bearing);
+    assert.equal(heavy.data.intent?.fire, true, 'the announced pass really fires');
+    const point = rec.fire.combatDoctrine.flightPoint;
+    assert.ok(point.x < 0, 'will overshoot');
+    pilot.pos.z = 180;
+    sim.runTicks(7);
+    assert.deepEqual(rec.fire.combatDoctrine.flightPoint, point, 'does not chase a late dodge');
+    heavy.data.ai.roe = 'hold_fire';
+    sim.runTicks(1);
+    assert.ok(!heavy.data.intent?.fire && !rec.fire.combatDoctrine);
+    assert.equal(phases.at(-1).phase, 'cancelled');
+  } finally { sim.dispose(); }
+});
+
+test('an early sidestep makes the Bruiser wave off, and a siege order cancels a live lane', () => {
+  const { sim, pilot, wing: [left, right] } = bruisers(2);
+  try {
+    const phases = [];
+    sim.bus.on('ai:doctrinePhase', p => phases.push(p));
+    sim.runTicks(8);
+    const brain = sim.helpers.aiCore;
+    assert.equal(brain.inspect(left.id).doctrineId, 'brawler_commit');
+    assert.ok(brain.records.get(right.id).fire.combatDoctrine?.aimCommit);
+    setEntityDoctrine(right, { activity: { kind: 'attack_run', reason: 'swarm_fortify:siege', targetId: 41 } });
+    pilot.pos.z = 180;
+    sim.runTicks(8);
+    assert.ok(phases.some(p => p.entityId === left.id && p.phase === 'breakaway'));
+    assert.ok(phases.some(p => p.entityId === right.id && p.phase === 'cancelled'));
+    assert.ok(!left.data.intent?.fire && !brain.has(right.id));
+  } finally { sim.dispose(); }
+});
+
+test('sensor slots distribute the heavy wing, while steering and hit reactions stay live', () => {
+  const { sim, state, wing } = bruisers(6);
+  try {
+    sim.runTicks(1);
+    const brain = sim.helpers.aiCore;
+    assert.equal(brain.lastStats.sensorRows, 1, 'admission also spreads sight checks');
+    assert.equal(brain.inspect(wing[0].id).doctrineId, 'brawler_commit');
+    for (let i = 0; i < 6; i++) {
+      sim.runTicks(1);
+      assert.equal(brain.lastStats.sensorRows, 1);
+      for (const heavy of wing) assert.equal(brain.records.get(heavy.id).req.tick, state.tick);
+    }
+    const hit = wing.find(e => brain.records.get(e.id).thinkSlot !== (state.tick + 1) % 6);
+    hit.hull -= 30;
+    sim.runTicks(1);
+    assert.equal(brain.lastStats.sensorRows, 2);
+    const rock = sim.spawn({ type: 'asteroid', collides: true, radius: 30, mass: 250,
+      pos: { x: 120, z: 0 }, vel: { x: -130, z: 0 }, data: {} });
+    state.spatialHash = new SpatialHash();
+    state.spatialHash.rebuild(state.entityList);
+    sim.runTicks(4);
+    const lead = brain.records.get(wing[0].id);
+    assert.equal(lead.req.brake, false);
+    assert.ok(lead.hzBodies.includes(rock));
+    rock.vel.x = 190;
+    sim.runTicks(1);
+    assert.ok(lead.req.brake, 'braces against a returned rock even off its sensing slot');
+  } finally { sim.dispose(); }
 });
