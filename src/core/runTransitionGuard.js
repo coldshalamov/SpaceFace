@@ -6,14 +6,46 @@ export function createRunTransitionGuard() {
   let generation = 0;
   const issued = new WeakSet();
   const committed = new WeakSet();
+  let launch = null;
+
+  function releaseLaunch(token) {
+    if (!launch || launch.token !== token) return;
+    const { cancelWait } = launch;
+    launch = null;
+    cancelWait?.();
+  }
 
   return {
+    get generation() { return generation; },
+
     begin(label = '') {
       generation += 1;
+      if (launch) releaseLaunch(launch.token);
       const token = Object.freeze({ generation, label: String(label || '') });
       issued.add(token);
       return token;
     },
+
+    // Claim after save serialization, before the worker wait or any progress
+    // event. A late ready/failure callback can never mint a new generation.
+    claimNewGame(options = {}) {
+      // The menu sends plain data. Compare by value across separately emitted
+      // clicks, without retaining a potentially mutable setup or NG+ payload.
+      let key;
+      try { key = JSON.stringify(options); } catch { key = null; }
+      if (key != null && launch && launch.key === key) return null;
+      const token = this.begin('new-game');
+      launch = { key, token, cancelWait: null };
+      return token;
+    },
+
+    bindWorkerWait(token, cancelWait) {
+      // A closed worker can fail synchronously before its cancel handle returns.
+      if (launch?.token === token) launch.cancelWait = cancelWait;
+      else cancelWait();
+    },
+
+    releaseLaunch,
 
     isCurrent(token) {
       return !!token && issued.has(token) && token.generation === generation;

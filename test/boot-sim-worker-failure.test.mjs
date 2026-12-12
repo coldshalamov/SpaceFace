@@ -26,9 +26,9 @@ test('New Game waits for the worker once, and a worker failure never reaches the
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.doesNotMatch(main, /reloadWithSimLane|retrySimLane/, 'the main-lane retry is deleted');
   assert.doesNotMatch(main, /ctx\.simLane = 'main'/, 'no silent fallback to the in-process lane');
-  const hoisted = main.indexOf('let simLaneStartWaiting = false;');
-  const handler = main.indexOf("bus.on('game:new'");
-  assert.ok(hoisted > 0 && hoisted < handler, 'the wait flag lives outside the New Game handler, so a second press is ignored');
+  const handler = main.slice(main.indexOf("bus.on('game:new'"), main.indexOf("bus.on('game:retryStart'"));
+  assert.match(handler, /claimNewGame\([\s\S]*waitForSimLaneLaunch\([\s\S]*bindWorkerWait\(token, cancelWait\)/,
+    'a single guard owns each launch from the first worker wait');
 });
 
 test('a worker that errors or closes fails at once; only a silent hang waits for the 3 minute ceiling', () => {
@@ -38,6 +38,6 @@ test('a worker that errors or closes fails at once; only a silent hang waits for
   assert.equal(Number(m[1].replace(/_/g, '')), 180_000);
   assert.doesNotMatch(main, /SIM_WORKER_INIT_WINDOW_MS|sim worker init timed out/, 'the fixed 45 s window is gone');
   assert.match(main, /new Error\('sim worker took too long to start'\)\), SIM_WORKER_START_CEILING_MS/);
-  assert.match(main, /bootMark\('sim-worker-ready', 'failed'\);\s*showBootError\(error\);/);
+  assert.match(main, /bootMark\('sim-worker-ready', 'failed'\);\s*showBootError\(error, workerRestart\);/);
   assert.match(main, /loadingPresenter\.setWorkerWait\(\{/, 'the load card carries Retry and Quit while the worker has not answered');
 });

@@ -41,7 +41,8 @@ assert.throws(() => createTimeEffects([]), /state/i, 'array state must be reject
 const state = { timeScale: 1 };
 const effects = createTimeEffects(state);
 assert.equal(createTimeEffects(state), effects, 'one service instance must own each state');
-assert.deepEqual(Object.keys(effects).sort(), ['clear', 'describeRequests', 'getEffectiveScale', 'reset', 'set'], 'public API must contain exactly the five contract methods');
+assert.deepEqual(Object.keys(effects).sort(), ['clear', 'describeRequests', 'getEffectiveScale', 'holdFor', 'reset', 'set'],
+  'the service exposes a wall-time hold alongside the regular time-effects requests');
 assert.equal(effects.getEffectiveScale(), 1);
 
 // Origin ownership survives pause, reset and lifecycle changes without scalar feedback.
@@ -170,8 +171,7 @@ console.log('time-effects: service, UI, feel, save, and writer contracts PASS');
 async function testRunTransitionGuard(createGuard, createEffects) {
   {
     const guard = createGuard();
-    assert.deepEqual(Object.keys(guard).sort(), ['begin', 'commit', 'isCurrent'],
-      'transition guard public API must contain exactly begin/isCurrent/commit');
+    assert.equal(guard.generation, 0, 'the worker and save routes start on the same generation');
     const first = guard.begin('load:A');
     const second = guard.begin('load:B');
     const forged = Object.freeze({ generation: second.generation, label: second.label });
@@ -1083,10 +1083,8 @@ function testWriterAndRuntimeContracts(auditWriters, formatFindings) {
   }
   assert.match(
     main,
-    // The transition closure may carry parameters (it takes the prepared opening room for the
-    // retry path); the serialized order behind an active save restore is what is pinned here. The start is wrapped in
-    // startWhenSimLaneReady (it waits for the worker), and that wrapper is what the save restore defers.
-    /bus\.on\('game:new',[\s\S]*const startNewGameTransition\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]*runTransitionGuard\.begin\('new-game'\)[\s\S]*startNewGame\([\s\S]*const startWhenSimLaneReady[\s\S]*startNewGameTransition\(preparedOpeningRoom\)[\s\S]*registry\.get\('save'\)[\s\S]*deferRunTransition\(startWhenSimLaneReady\)[\s\S]*startWhenSimLaneReady\(\)/,
+    // The worker wait owns the token before any ready callback can start the world.
+    /bus\.on\('game:new',[\s\S]*const startWhenSimLaneReady[\s\S]*runTransitionGuard\.claimNewGame\([\s\S]*startNewGameTransition\(token\)[\s\S]*registry\.get\('save'\)[\s\S]*deferRunTransition\(startWhenSimLaneReady\)[\s\S]*startWhenSimLaneReady\(\)/,
     'the entire new-game token/start operation must serialize behind an active save restore',
   );
   assert((main.match(/runTransitionGuard\.isCurrent\(transitionToken\)/g) || []).length >= 7,

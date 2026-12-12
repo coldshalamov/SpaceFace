@@ -715,16 +715,11 @@ async function bootBody(handoff = null) {
     // Boot to the MAIN MENU. uiRoot shows it automatically because state.mode === 'menu' (the
     // gameState default). The world is created on New Game (game:new) and restored on Continue
     // (the save system handles game:load and emits save:loaded).
-    // One wait for the worker across presses: a second New Game while the first still waits is
-    // ignored instead of starting a second transition when the worker comes up.
-    let simLaneStartWaiting = false;
     let simWorkerFailedAtLaunch = false;
     bus.on('game:new', (opts) => {
-      retryPreparedOpeningRoom = null;
-      bootMark('new-game-pressed');
-      const startNewGameTransition = (preparedOpeningRoom = null) => {
-        const transitionToken = runTransitionGuard.begin('new-game');
-        if (state.render) state.render.admissionRunGeneration = transitionToken.generation;
+      const pressedAt = runTransitionGuard.generation;
+      const startNewGameTransition = (transitionToken, preparedOpeningRoom = null) => {
+        if (!runTransitionGuard.isCurrent(transitionToken)) return;
         startNewGame(
           state, helpers, bus, registry, runTransitionGuard, transitionToken, opts || {},
           {
@@ -735,42 +730,53 @@ async function bootBody(handoff = null) {
                 retryPreparedOpeningRoom = null;
                 const room = runTransitionGuard.isCurrent(transitionToken) && readPreparedRoom();
                 if (!room) return false;
-                startNewGameTransition(room);
+                const retry = runTransitionGuard.claimNewGame(opts || {});
+                if (!retry) return false;
+                if (state.render) state.render.admissionRunGeneration = retry.generation;
+                startNewGameTransition(retry, room);
                 return true;
               };
             },
           },
         ).catch((error) => {
           if (!runTransitionGuard.isCurrent(transitionToken)) return;
+          runTransitionGuard.releaseLaunch(transitionToken);
           console.error('[SpaceFace] new game startup failed', error);
           const failure = describeGameStartFailure(error);
           failGameStart(
             state, bus, error, failure.text,
             runTransitionGuard, transitionToken, failure,
           );
-        });
+        }).finally(() => runTransitionGuard.releaseLaunch(transitionToken));
       };
-      const startWhenSimLaneReady = (preparedOpeningRoom = null) => {
-        if (simLaneStartWaiting) return;
+      const startWhenSimLaneReady = () => {
+        if (pressedAt !== runTransitionGuard.generation) return;
+        const token = runTransitionGuard.claimNewGame(opts || {});
+        if (!token) return;
+        if (state.render) state.render.admissionRunGeneration = token.generation;
+        retryPreparedOpeningRoom = null;
+        simWorkerFailedAtLaunch = false;
+        bootMark('new-game-pressed');
         const crucible = opts?.crucibleSetup;
         // The intent can reach main before the worker publishes the new run.
         swarmLaunchCheckpoint = crucible?.survivalRuleset === SWARM_RULESET
           ? workerRecoveryCheckpoint(state, null, crucible)
           : null;
-        if (!simLaneRuntime) { startNewGameTransition(preparedOpeningRoom); return; }
-        simLaneStartWaiting = true;
+        if (!simLaneRuntime) { startNewGameTransition(token); return; }
         bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: .08, ceiling: .12,
           label: 'Waking the flight simulation', detail: 'Readying your ship' });
-        waitForSimLaneLaunch({
+        if (!runTransitionGuard.isCurrent(token)) return;
+        const cancelWait = waitForSimLaneLaunch({
           // Launch gates on the ready reply alone: it already follows the
           // worker's rehearsal and initialisation. The timeout below stays
           // only as the failure path for a worker that never answers.
           readyPromise: simLaneReadyPromise,
           timeoutMs: SIM_WORKER_START_CEILING_MS,
           isClosed: () => simLaneRuntime?.runner?.isClosed?.() === true,
-          onReady: () => { simLaneStartWaiting = false; startNewGameTransition(preparedOpeningRoom); },
+          onReady: () => startNewGameTransition(token),
           onFail: (reason) => {
-            simLaneStartWaiting = false;
+            if (!runTransitionGuard.isCurrent(token)) return;
+            runTransitionGuard.releaseLaunch(token);
             simWorkerFailedAtLaunch = true;
             console.error('[SpaceFace] sim worker not ready at launch:', reason);
             // game:startFailed is what arms Retry (gameStartRecovery) and raises the pane.
@@ -781,6 +787,7 @@ async function bootBody(handoff = null) {
             });
           },
         });
+        runTransitionGuard.bindWorkerWait(token, cancelWait);
       };
       const saveSystem = registry.get('save');
       if (saveSystem && typeof saveSystem.deferRunTransition === 'function'

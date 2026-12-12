@@ -8,7 +8,7 @@ Give control to one committed flight. Keep the movie in memory and do all costly
 
 Coalesce duplicate intents for the same door before world construction. A different explicit selection invalidates the old generation and releases only its resources.
 
-**Files:** `src/core/singleFlightEntry.js`, `src/core/newGameStartTransition.js`, `src/core/loadSession.js`, `test/launch-intent.test.mjs` **Lane:** sim
+**Files:** `src/main.js`, `src/core/runTransitionGuard.js`, `test/boot-sim-worker-failure.test.mjs`, `test/time-effects.test.mjs`, `test/launch-intent.test.mjs` **Lane:** sim
 
 **Depends on:** None
 
