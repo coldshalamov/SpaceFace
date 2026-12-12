@@ -26,13 +26,22 @@ export function createFoundryDoorMotion({ doors, leaves, doorLamps, leafColor, h
       const motionDt = state.target === 1
         ? Math.max(0, Math.min(dt, elapsed - state.lampsAt - FOUNDRY_GATE_LAMP_S))
         : dt;
+      const openBefore = state.open;
       const step = motionDt / FOUNDRY_GATE_GRIND_S;
       if (state.open < state.target) state.open = Math.min(state.target, state.open + step);
       if (state.open > state.target) state.open = Math.max(state.target, state.open - step);
+      // Step sums can leave float dust just short of the target; snap the last
+      // epsilon so the door reaches its seat on this frame, not one frame late.
+      if (Math.abs(state.open - state.target) < 1e-9) state.open = state.target;
+      // The render owns the close tick locally (closeAt flips target above): the
+      // frame open reaches 0 is the seat. Publish the leaf+bands on that frame
+      // regardless of the prior-open bookkeeping, so the last visible safety
+      // tooth lands seated with the existing close phase (no delayed tick).
+      const settled = state.target === 0 && state.open === 0 && openBefore > 0;
 
       const door = state.door;
       const w = door.halfWidth;
-      if (yawChanged || state.open !== prior.open) {
+      if (yawChanged || state.open !== prior.open || settled) {
         prior.open = state.open;
         leavesChanged = true;
         const eased = state.open * state.open * (3 - 2 * state.open);

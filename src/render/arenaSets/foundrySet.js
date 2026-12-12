@@ -154,8 +154,10 @@ export function foundryCircuitRows() {
 const WARNING_LIGHTS = machineFootprints(FOUNDRY_LEVEL_PLAN).map(fp => ({
   ...fp, reach: Math.max(fp.halfX, fp.halfZ) + 36, machine: FOUNDRY_LEVEL_PLAN.machines.find(m => m.id === fp.id && m.kind !== 'press'),
 }));
-// The work-light ramps up fast, then breathes (steady under reduced flashing) until the surge cuts it.
-const warningLevel = (age, flashReduce) => Math.min(1, age / 0.25) * (flashReduce ? 0.85 : 0.8 + 0.2 * Math.sin(age * 18));
+// The work-light ramps up fast, then pulses on the existing machine clock with a
+// distinct dark gap (level 0) between scheduled pulses until the surge cuts it;
+// pulse peaks stay at the old full 1.0 after the ramp. Steady under reduced flashing.
+export const warningLevel = (age, flashReduce) => Math.min(1, age / 0.25) * (flashReduce ? 0.85 : Math.max(0, Math.sin(age * 18)));
 const LIVE_PRESS_LAYOUT = ['foundry_start_press', FOUNDRY_CRUSHER_PRESS.id].map(id => {
   const press = FOUNDRY_LEVEL_PLAN.presses.find(row => row.id === id);
   const columns = FOUNDRY_LEVEL_PLAN.solids.filter(toy => toy.pressId === id);

@@ -3,7 +3,7 @@
 A 4 x 4 sheet of 256 px cells (1024 x 1024; drawn at 512 and downsampled), white paint on alpha (the set tints each decal). Deterministic:
 seeded numpy noise, no wall time. Cells (index = row * 4 + column):
   0-9 stencil digits, 10 BAY, 11 lane arrow, 12 X-eyed spray smiley (the game's logo mark, from
-  assets/brand/punk-smiley-spray-white.png), 13 hazard triangle, 14 KEEP CLEAR, 15 the smiley again, mirrored.
+  assets/brand/punk-smiley-spray-white.png), 13 hazard triangle, 14 KEEP HANDS. CLEAR., 15 the smiley again, mirrored.
 Wear is baked in: every cell is eroded by blotchy noise so paint reads chipped and scuffed.
 
     python tools/art/foundry_stencil_atlas.py
@@ -94,10 +94,26 @@ def triangle():
 def keep_clear():
     img = blank()
     d = ImageDraw.Draw(img)
-    f = ImageFont.truetype(FONT, 150)
-    for i, line in enumerate(['KEEP', 'CLEAR']):
-        l, t, r, b = d.textbbox((0, 0), line, font=f)
-        d.text(((CELL - (r - l)) / 2 - l, 70 + i * 190 - t), line, fill=255, font=f)
+    lines = ['KEEP HANDS.', 'CLEAR.']
+    # Same discipline as fit_text: start at the cell's 150 px size and shrink
+    # (both lines together) until the longest line fits the 432 px box, so the
+    # longer first line never runs over the cell edge.
+    size = 150
+    while True:
+        f = ImageFont.truetype(FONT, size)
+        boxes = [d.textbbox((0, 0), line, font=f) for line in lines]
+        widest = max(r - l for l, t, r, b in boxes)
+        if widest <= 472 - 40 or size <= 1:
+            break
+        size -= 1
+    # Keep the original layout proportions (190 px line pitch at 150 px type),
+    # scaled to the fitted size, and centre the two-line block in the cell.
+    pitch = 190 * size / 150
+    glyph_h = max(b - t for l, t, r, b in boxes)
+    top = (CELL - (pitch + glyph_h)) / 2
+    for i, line in enumerate(lines):
+        l, t, r, b = boxes[i]
+        d.text(((CELL - (r - l)) / 2 - l, top + i * pitch - t), line, fill=255, font=f)
     return punch_bridges(img, [(0, 0, 0, 0)])
 
 
