@@ -86,3 +86,27 @@ export function noteLaneFault(state, lane, parked = false) {
   if (parked === true) row.parkedEpoch = serviceFaultEpoch(state);
   row.lastAt = perfNow();
 }
+
+// A broken optional effect must not blank flight. Healthy stages never consult
+// the clock, the sector or a fault registry. Only faults create retry state.
+export function tryPresentedCall(owner, label, run, fallback, a, b, c, d) {
+  let row = owner._presentedFaults?.[label];
+  if (row?.retryAt && row.epoch === serviceFaultEpoch(owner.state) && Date.now() < row.retryAt) {
+    return fallback;
+  }
+  try {
+    const result = run.call(owner, a, b, c, d);
+    if (row?.retryAt) row.faults = row.retryAt = 0;
+    return result;
+  } catch (error) {
+    const epoch = serviceFaultEpoch(owner.state);
+    if (!row || row.epoch !== epoch) {
+      const faults = owner._presentedFaults ??= Object.create(null);
+      row = faults[label] = { epoch, faults: 0, retryAt: 0 };
+      noteLaneFault(owner.state, 'presentedTail.' + label);
+      console.warn("[render] presented tail '" + label + "' faulted, serving last state", error);
+    }
+    row.retryAt = Date.now() + Math.min(30000, 1000 * (1 << Math.min(5, row.faults++)));
+    return fallback;
+  }
+}

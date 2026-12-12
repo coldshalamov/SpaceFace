@@ -12,3 +12,5 @@ A field should show the same stone, ore, shadow and hit flash while a rock goes 
 ## Check
 
 Tier 3, render. Run `test/asteroid-instance-structure.test.mjs`, `test/asteroid-pool-bridge-one-draw.test.mjs`, `test/picture-recycle.test.mjs` and `test/world-object-picking.test.mjs` in the rock-picking batch. Check the same populated encounter at integration for unchanged colour, shadows, motion and hit response. Compare traversal and frame cost on the same machine and seed. A unit check alone cannot establish frame rate.
+
+- **Files:** src/render/instanceLayer/instanceLayer.js, src/render/instanceLayer/bodyArchetypes.js, src/render/visualFactory.js, src/render/rockSurfaceLibrary.js, src/render/renderer.js, test/asteroid-instance-structure.test.mjs **Lane:** render

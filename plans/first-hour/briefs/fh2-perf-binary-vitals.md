@@ -7,7 +7,7 @@
 1. Route cold fields (machine visuals, ecology, nemesis, cm effect, scan labels, aiFsm), aux and domain updates, spawn info and acks through the event ring from their owners, on change.
 2. Delete vitalShadow, scheduledVitals, aux diffs on non-detail steps and the remaining JSON tickDone body fields; tickDone becomes a small fixed header.
 3. Run the swarm6 bench: lane.reply.* sum at most 0.5 ms.
-- **Files:** src/core/simEventRing.js, src/runtime/laneSimulationService.js, src/core/wholeSimBrowserWorker.js, scripts/lib/simSabEnvelope.mjs, src/core/simLaneMain.js, test/lane-reply-binary-vitals.test.mjs. **Lane:** sim
+- **Files:** src/core/simEventRing.js, src/runtime/laneSimulationService.js, src/core/wholeSimBrowserWorker.js, src/sim/runtime/simSabEnvelope.js, src/core/simLaneMain.js, test/lane-reply-binary-vitals.test.mjs. **Lane:** sim
 - **Deletes:** entityVitalsOf, collectEntityVitals, vitalShadow, scheduledVitals, JSON vitals body.
 - **Budget:** 85 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-sim-05, fh2-engine-render-sim-garbage, fh2-engine-render-worker-single-publish, fh2-perf-binary-vitals-columns

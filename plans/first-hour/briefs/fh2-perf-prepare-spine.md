@@ -1,13 +1,13 @@
 # fh2-perf-prepare-spine: prepareFrame becomes one straight-line spine of named steps (read table, camera, instance feed, closed-list roots, VFX)
 
 - **Player gets:** Spawn and sector bursts stop draining rebind and pack wallets inside the presented frame; the frame is a short fixed sequence. Replaces frame-budget-one-ledger, which would have governed work that must not exist in flight.
-- **Design call:** Rewrite prepareFrame (renderer.js:33600-34225) as named steps called directly: read the table, update the camera, write the instance feed, update closed-list roots, advance VFX. One try/catch at frame level replaces about 40 tryPresentedCall wrappers (:2612). Delete the stepped rebind and fence-pack iterators, paced and forced wallets, the frame-task lane, the dead replyApplySpentMs read (:34038) and the per-frame dispose-registration probe (partsLibrary.js:680). No admission work runs in flight.
+- **Design call:** Rewrite prepareFrame (renderer.js:33600-34225) as named steps called directly: read the table, update the camera, write the instance feed, update closed-list roots, advance VFX. Keep the isolated guard on optional services. Its healthy path has no epoch lookup. Delete the stepped rebind and fence-pack iterators, paced and forced wallets, the frame-task lane, the dead replyApplySpentMs read (:34038) and the per-frame dispose-registration probe (partsLibrary.js:680). No admission work runs in flight.
 - **Split (2026-12-09):** this job is the final piece of a split of the original 150-minute job. Earlier pieces: fh2-perf-prepare-spine-wallets and fh2-perf-prepare-spine-guard (the deletions). This piece owns the p50 gate, now 1.5 ms p50 and 3 ms p99 (stage 5 sized to a 10 ms main-thread total). The design call above is the whole design; do only the Build steps listed here.
 - **Build:**
 1. Rewrite prepareFrame (renderer.js) as the named steps called directly: read the table, update the camera, write the instance feed, update closed-list roots, advance VFX.
 2. Run the frame bench and write the numbers into PERFORMANCE-PLAN.md section 2.
 - **Files:** src/render/renderer.js. **Lane:** render
-- **Deletes:** The tryPresentedCall wrappers, wallets and frame-task lane.
+- **Deletes:** Per-stage eager fault records, wallets and frame-task lane.
 - **Budget:** 80 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-render-fence-delete, fh2-engine-render-facade-copy-delete, fh2-engine-render-in-flight-build-queue-delete, fh2-engine-render-residency-fold, fh2-engine-render-instance-flip-delete, fh2-perf-frame-bench, fh2-perf-prepare-spine-guard, fh2-perf-main-lane-bench
 - **Wave:** 4 (performance stage 5, see plans/first-hour/PERFORMANCE-PLAN.md)

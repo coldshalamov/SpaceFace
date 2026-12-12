@@ -15,7 +15,7 @@ import { arenaFloorShadowY, createContactShadowSelection, selectContactShadowsOn
 import { createFloorMarksSystem } from './floorMarks.js';
 import { stationApronWear } from './stationBerthLights.js';
 import { isPhysicalMachinery, bindMachineryPresentation, machineryPresentationPlace, machineryRequestedPresentation, invalidateMachineryPresentation } from '../core/machineryPresentation.js';
-import { noteLaneFault, serviceFaultEpoch } from '../core/warnDedup.js';
+import { noteLaneFault, serviceFaultEpoch, tryPresentedCall } from '../core/warnDedup.js';
 import { busFaultSummary } from '../core/eventBus.js';
 import { waitForBootInputIdle } from '../core/bootScheduler.js';
 import { ceresWorkfleetRole, isCeresWorkfleetPlace } from './ceresWorkfleetVisuals.js';
@@ -2616,55 +2616,6 @@ function presentationRowQuarantined(owner, mesh) {
   if (!stamp || stamp.epoch !== serviceFaultEpoch(owner.state)) return false;
   return stamp.faults >= PRESENTATION_ROW_FAULT_MAX
     || Date.now() < (stamp.retryAt || 0);
-}
-
-// prepareFrame tail call sites: a throw here reaches the frame-level catch and
-// kills the whole presented pass (PRESENTATION STALLED blast radius). Each site
-// degrades to its last state — warn once per epoch per label and continue the
-// pass instead. A persistently-faulting tail no longer pays throw+stack
-// capture every frame: retry spacing doubles per fault (1 s → 30 s ceiling)
-// and resets on heal, so a transient burst can never silence a service drive
-// for the rest of the sector.
-// One property key per label, built the first time the label is seen: the per-frame call sites
-// (about 40 a frame) used to build a fresh template string each call.
-const PRESENTED_TAIL_KEYS = new Map();
-function presentedTailKey(label) {
-  let key = PRESENTED_TAIL_KEYS.get(label);
-  if (key === undefined) { key = `_presentedTailFault_${label}`; PRESENTED_TAIL_KEYS.set(label, key); }
-  return key;
-}
-// Per-frame callers pass a module-level (or method) function plus up to four arguments instead of
-// a fresh closure: `run` is invoked with `this === owner`, so the frame path allocates nothing.
-function tryPresentedCall(owner, label, run, fallback = undefined, a = undefined, b = undefined, c = undefined, d = undefined) {
-  const epoch = serviceFaultEpoch(owner.state);
-  const key = presentedTailKey(label);
-  const latched = owner[key] || (owner[key] = { epoch: -1, warned: false, faults: 0, retryAt: 0 });
-  if (latched.epoch !== epoch) { latched.epoch = epoch; latched.warned = false; latched.faults = 0; latched.retryAt = 0; }
-  // A healthy tail (retryAt 0) reads no clock; only a tail that is backing off asks the wall.
-  if (latched.retryAt !== 0 && Date.now() < latched.retryAt) return fallback;
-  try {
-    const result = run.call(owner, a, b, c, d);
-    // A healed tail drops the escalation — the next fault restarts at the
-    // short cadence instead of inheriting an ancient deferral.
-    if (latched.faults > 0) latched.faults = 0;
-    return result;
-  } catch (tailError) {
-    latched.faults += 1;
-    // Escalated re-probe, not an epoch-long park: nearly every label wraps a
-    // subsystem drive (residency service, shadow follow, adaptive quality)
-    // rather than a cosmetic tail, so a transient triple-fault window used to
-    // silence the service for the rest of the sector. Doubling backoff decays
-    // the retry drip to ~30 s — the same shape notePolicyRootFault keeps —
-    // while the per-epoch latch still resets the warn.
-    const backoff = 1000 * (1 << Math.min(5, latched.faults - 1));
-    latched.retryAt = Date.now() + Math.min(30000, backoff);
-    if (!latched.warned) {
-      latched.warned = true;
-      noteLaneFault(owner.state, `presentedTail.${label}`);
-      console.warn(`[render] presented tail '${label}' faulted; serving last state`, tailError);
-    }
-    return fallback;
-  }
 }
 
 // prepareFrame tail bodies, hoisted so the per-frame call sites hand tryPresentedCall a stable

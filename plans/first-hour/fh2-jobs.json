@@ -7363,9 +7363,8 @@
     "lane": "render",
     "seat": "lane",
     "files": [
-      "src/render/asteroidInstancePool.js",
+      "src/render/instanceLayer/instanceLayer.js",
       "src/render/instanceLayer/bodyArchetypes.js",
-      "src/render/instanceLayer/tableFeed.js",
       "src/render/visualFactory.js",
       "src/render/rockSurfaceLibrary.js",
       "src/render/renderer.js",
@@ -13662,7 +13661,7 @@
   },
   {
     "id": "fh2-perf-prepare-spine-guard",
-    "title": "prepareFrame has one frame-level guard in place of about 40 tryPresentedCall wrappers",
+    "title": "Keep flight visible through an effect fault and do recovery work only on failure",
     "area": "engine-render",
     "side": "backend",
     "kind": "rebuild",
@@ -13672,7 +13671,8 @@
     "files": [
       "src/render/renderer.js",
       "src/render/partsLibrary.js",
-      "src/render/presentationQueries.js"
+      "src/core/warnDedup.js",
+      "vendor/three.module.js"
     ],
     "dependsOn": [
       "fh2-perf-prepare-spine-wallets",
@@ -13687,7 +13687,7 @@
     "bench": {
       "cmd": "node scripts/engine/world-stills.mjs time --only=foundry-r12-t700 at medium",
       "row": "prepareFrame p50, p99 and heap growth per frame",
-      "target": "tryPresentedCall git-greps to 0; heap growth per frame lower; p50 and p99 fall past noise."
+      "target": "Healthy stages read no epoch or wall clock. A failed stage backs off independently and retries immediately after context restore. A cold renderer exposes its disposal listeners without a draw."
     },
     "perfSlot": "5b"
   },

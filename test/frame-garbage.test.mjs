@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import v8 from 'node:v8';
 import vm from 'node:vm';
+import { tryPresentedCall } from '../src/core/warnDedup.js';
 
 const rendererSrc = fs.readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
@@ -40,4 +41,37 @@ test('storm read holds a retained zone list and does not grow the heap over 600 
   const grown = process.memoryUsage().heapUsed - before;
   assert.equal(host._stormTypes, retained, 'the zone list is rebuilt in place');
   assert.ok(grown < 64 * 1024, `600 storm reads retained ${grown} bytes`);
+});
+
+test('a fault in one stage leaves the rest of the frame live and retries on recovery', t => {
+  let epochReads = 0, now = 20, calls = 0;
+  const state = { render: {}, contextRestoreSeq: 0 };
+  const owner = { get state() { epochReads++; return state; } };
+  const warn = t.mock.method(console, 'warn', () => {});
+  t.mock.method(Date, 'now', () => now);
+  function stage(x, y, z, w) {
+    calls++;
+    if (!x) throw Error('missing effect');
+    return this === owner && x + y + z + w;
+  }
+  const draw = () => tryPresentedCall(owner, 'camera', stage, false, 1, 2, 3, 4);
+  const fail = () => tryPresentedCall(owner, 'bloom', stage, 'hold');
+  assert.equal(draw(), 10);
+  assert.equal(epochReads, 0);
+  assert.equal(fail(), 'hold');
+  assert.equal(fail(), 'hold');
+  assert.equal(draw(), 10);
+  assert.equal(calls, 3);
+  now += 1000;
+  fail();
+  now += 1000;
+  fail();
+  assert.equal(calls, 4, 'second retry waits two seconds');
+  assert.equal(warn.mock.callCount(), 1);
+  state.contextRestoreSeq++;
+  assert.equal(tryPresentedCall(owner, 'bloom', stage, false, 2, 3, 4, 5), 14);
+  fail();
+  assert.equal(warn.mock.callCount(), 2);
+  now += 1000;
+  assert.equal(tryPresentedCall(owner, 'bloom', stage, false, 2, 3, 4, 5), 14);
 });

@@ -817,7 +817,8 @@ test('renderer routes authored pipeline/GPU residency blocking slices into perf 
   assert.match(source,
     /prepareStartupGeometryResidency\(renderer,\s*warmRoots,\s*\{[\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
     'warm-roots geometry residency must publish its slices');
-  assert.match(source,
+  const residency = await readFile(new URL('../src/render/residencyManager.js', import.meta.url), 'utf8');
+  assert.match(residency,
     /prepareStartupGpuResidency\(renderer,\s*unresidentPools,\s*\{[\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
     'live-sector pool residency must publish initTexture slices');
   assert.match(source,
