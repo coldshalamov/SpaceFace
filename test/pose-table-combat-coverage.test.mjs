@@ -147,7 +147,8 @@ test('worker render table retains a combat-owned body and its vitals', async () 
   renderTableWriter = createRenderTableWriter(table, { include: renderTableInclude, generationOf: renderTableGenerationOf });
   appendCombatActorRows = actor; combatPoseState = state; combatPoseTick = state.tick;
   combatDrawAdmission = requestedDrawAdmission; localClock.stopped = false;
-  writeRenderTable(state, journal);
+  poseWriter = createPoseTableWriter(null, { capacity: 64 });
+  onSimStep(state, journal);
 }\n` };
   } });
   try {
@@ -156,7 +157,11 @@ test('worker render table retains a combat-owned body and its vitals', async () 
     append(state, columns); append.confirmPublication();
     assert.equal(append.coversPose(player), true);
     const table = createRenderTable({ capacity: 64, shared: false });
-    const journal = { getActiveGeneration: () => 1 };
+    let lookups = 0;
+    const journal = {
+      activePoseEntities: () => state.entityList.values(),
+      getActiveGeneration: id => { lookups++; return id; },
+    };
     worker.testPublishTable(table, state, journal, append);
     const reader = createRenderTableReader(table);
     const slot = reader.latest().slot;
@@ -164,7 +169,24 @@ test('worker render table retains a combat-owned body and its vitals', async () 
     assert.ok(reader.rowOf(slot, player.id, 1) >= 0);
     assert.equal(reader.readVitals(slot, player.id, 1).hull, player.hull / player.hullMax);
     assert.equal(reader.readVitals(slot, player.id, 1).shield, player.shield / player.shieldMax);
-    assert.ok(reader.rowOf(slot, 2, 1) >= 0, 'the other pose-roster body is also present');
+    assert.ok(reader.rowOf(slot, 2, 2) >= 0, 'the other pose-roster body keeps its own generation');
+    assert.equal(lookups, 2, 'each journal life is resolved once across both tables');
+    const stale = state.entityList[1];
+    state.entities.set(stale.id, { ...stale, occupantGeneration: 99 });
+    state.tick++;
+    worker.testPublishTable(table, state, journal, append);
+    assert.equal(reader.latest().slot.rowCount, 1, 'an old occupant cannot reappear from the shared roster');
+    state.entities.set(stale.id, stale);
+    for (let id = 3; id <= 65; id++) {
+      const e = { ...stale, id };
+      state.entities.set(id, e);
+      state.entityList.push(e);
+    }
+    const larger = createRenderTable({ capacity: 128, shared: false });
+    state.tick++;
+    worker.testPublishTable(larger, state, journal, append);
+    assert.equal(createRenderTableReader(larger).latest().slot.rowCount, 65,
+      'a truncated pose bank must not truncate the independent render table');
   } finally {
     hook.deregister();
     if (previousSelf === undefined) delete globalThis.self; else globalThis.self = previousSelf;

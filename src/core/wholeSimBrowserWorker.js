@@ -89,9 +89,11 @@ let poseTransferSequence = 0;
 let poseTransferInFlight = 0;
 let poseTransferRetry = null;
 let poseTransferPostFailures = 0;
+const renderRoster = { entities: [], generations: [], complete: false };
 function writePoseTable(state, journal) {
   if (!poseWriter || localClock.stopped) return;
   poseWriter.write(state, journal, {
+    renderRoster: renderTableWriter ? renderRoster : null,
     lifecycleGeneration: localClock.lifecycleGeneration,
     appliedCommandSequence: localClock.appliedCommandSequence,
     steps: localClock.stepCount,
@@ -100,6 +102,7 @@ function writePoseTable(state, journal) {
     retained: localClock.latestReply ? 1 + (localClock.durableCount | 0) : 0,
     omitPose: combatOmitPoseFor(state),
   });
+  return renderTableWriter ? renderRoster : null;
 }
 // Bodies the committed combat packet already carries this tick (it keeps drawing them).
 function combatOmitPoseFor(state) {
@@ -203,7 +206,7 @@ function renderTableArchetypeOf(state, e) {
   return archetypeIndexOf(e);
 }
 
-function writeRenderTable(state, journal) {
+function writeRenderTable(state, journal, selected) {
   if (!renderTableWriter || localClock.stopped || !state || !journal
     || typeof journal.getActiveGeneration !== 'function') return;
   if (renderTableLifecycle !== localClock.lifecycleGeneration) {
@@ -212,7 +215,7 @@ function writeRenderTable(state, journal) {
   }
   renderTableJournal = journal;
   try {
-    renderTableWriter.writeTick(state, state.tick, state.simTime, localWallNowMs());
+    renderTableWriter.writeTick(state, state.tick, state.simTime, localWallNowMs(), selected);
   } catch {
     lean.tableWriteFailures++;
   } finally {
@@ -222,8 +225,11 @@ function writeRenderTable(state, journal) {
 }
 
 function onSimStep(state, journal) {
-  try { writePoseTable(state, journal); } catch (_) { /* the picture feed never breaks a step */ }
-  writeRenderTable(state, journal);
+  let selected;
+  try { selected = writePoseTable(state, journal); } catch (_) { /* the picture feed never breaks a step */ }
+  writeRenderTable(state, journal, selected);
+  // No entity references survive a world teardown between steps.
+  renderRoster.entities.fill(null);
   if (lean.enabled) lean.boundaries.push(host.pendingEvents.length, state.tick);
 }
 

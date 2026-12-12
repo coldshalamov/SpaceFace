@@ -392,7 +392,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
     rows[o + RENDER_ROW.ARCHETYPE] = archetype;
   }
 
-  function writeTick(state, tick, simTime, wallMs) {
+  function writeTick(state, tick, simTime, wallMs, selected = null) {
     if (!state) return 0;
     const tickN = finiteOr(tick, finiteOr(state.tick));
     if (epochPending || (lastTick !== null && tickN < lastTick)) { bumpEpoch(); epochPending = false; }
@@ -407,17 +407,20 @@ export function createRenderTableWriter(descriptor, options = {}) {
     let dropped = 0;
     let changed = false;
     try {
-      const list = state.entities instanceof Map ? state.entities.values() : (state.entityList || []);
+      // The paired pose writer has already checked world identity and journal generation.
+      // Standalone writes and overflow recovery still select directly from the world.
+      const roster = selected?.complete ? selected : null;
+      const list = roster ? roster.entities :
+        (state.entities instanceof Map ? state.entities.values() : (state.entityList || []));
       if (prevIds.length < capacity && prevCount < 0) {
         prevIds = new Float64Array(capacity);
         prevGens = new Float64Array(capacity);
         prevArchetypes = new Float64Array(capacity);
       }
       for (const e of list) {
-        if (!e || !Number.isSafeInteger(e.id) || e.id <= 0) continue;
-        if (include && !include(e)) continue;
+        if (!roster && (!e || !Number.isSafeInteger(e.id) || e.id <= 0 || (include && !include(e)))) continue;
         if (count >= capacity) { dropped++; continue; }
-        const g = generationOf ? generationOf(e) : e.occupantGeneration;
+        const g = roster ? roster.generations[count] : (generationOf ? generationOf(e) : e.occupantGeneration);
         const generation = Number.isSafeInteger(g) && g > 0 ? g : 0;
         const a = archetypeOf ? archetypeOf(state, e) : 0;
         const archetype = Number.isSafeInteger(a) && a > 0 ? a : 0;

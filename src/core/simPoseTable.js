@@ -137,6 +137,10 @@ export function createPoseTableWriter(descriptor = null, { capacity = POSE_TABLE
   const stats = { writes: 0, rows: 0, truncated: 0, writeErrors: 0, lastWriteMs: 0, maxWriteMs: 0 };
 
   function write(state, journal, meta = {}) {
+    // A paired render writer can consume the same exact-life selection synchronously.
+    // Never offer a partial roster after truncation, a failed write or an old journal.
+    const selected = meta.renderRoster;
+    if (selected) selected.complete = false;
     if (!state || !journal || typeof journal.getActiveGeneration !== 'function') return 0;
     const started = typeof performance !== 'undefined' ? performance.now() : 0;
     if (!shared && !privateWrite) {
@@ -164,6 +168,11 @@ export function createPoseTableWriter(descriptor = null, { capacity = POSE_TABLE
           ? journal.getActiveGeneration(e.id) : journal.getActiveGenerationFor(e);
         if (!generation) continue;
         if (count + omittedCount >= cap) { overflow = true; break; }
+        if (selected && roster) {
+          // Combat owns some transforms, but the render table still needs their vitals.
+          selected.generations[count + omittedCount] = generation;
+          selected.entities[count + omittedCount] = e;
+        }
         if (e.occupantGeneration > 0 && meta.omitPose?.(e)) {
           const offset = omittedCount++ * POSE_OMITTED_STRIDE;
           omitted[offset] = e.id;
@@ -239,6 +248,10 @@ export function createPoseTableWriter(descriptor = null, { capacity = POSE_TABLE
       } else {
         privateWrite = pendingTransfer;
         pendingTransfer = views;
+      }
+      if (selected && roster && !overflow) {
+        selected.entities.length = count + omittedCount;
+        selected.complete = true;
       }
     } catch {
       stats.writeErrors++;
