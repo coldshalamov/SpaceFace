@@ -26,7 +26,7 @@ import { boundSlotThumbnail, captureSlotStill } from '../../save/slotStill.js';
 import { WANTED_TIER, wantedTierInfo } from '../../systems/heat.js';
 import { wantedClearClause } from '../wantedReason.js';
 import { confirm } from '../confirm.js';
-import { el, rows, words, hero, settle, cue } from '../kit/index.js';
+import { el, rows, words, hero, settle, cue, stack, grid } from '../kit/index.js';
 import { decorateEntityNode } from '../entityResolver.js';
 import { createStageHull, STAGE_HULL_RELEASE_MS } from './stageHull.js';
 import { injectDeckplate, dpMark } from '../deckplate/index.js';
@@ -1089,7 +1089,11 @@ export const saveLoadScreen = {
 
     // The saves: frames on their stations along the rail (ORRERY), or engraved rows on a plate down
     // the left (forced colours); rebuilt by _render.
-    const hang = el('div', 'k-hang');
+    // Kit layout (fh2-d-layout-kit-move-pause-settings): the slot rail's host is a scrolling
+    // Stack — in forced colours the rows list scrolls inside it; on the filmstrip the rail
+    // layers are absolute inside the same box, so the stack is inert there.
+    const hang = stack([], { gap: 'sm', scroll: true });
+    hang.classList.add('k-hang');
     if (!orr) paintPlate(hang, 'sunk', { padding: '4px', overflow: 'hidden auto' });
     rootEl.appendChild(hang);
     // The strip is the screen's instrument: scrub it and the save under the Hand comes up on the berth;
@@ -1108,6 +1112,13 @@ export const saveLoadScreen = {
     }) : null;
 
     const { stage, caption, shipName, portrait, scars, repairs, titles, standing, rapSheet, grudge, objective, credits, fine, actions } = createSaveStage();
+    // The reading's lines now live in one kit Stack inside the caption plate: the stack owns
+    // the column rhythm (and shrinks/wraps inside the plate at phone widths) instead of the
+    // caption's own flex children being hand-ordered in this file. Every insert below targets
+    // the stack, which holds the same nodes in the same reading order.
+    const captionStack = stack([], { gap: 'sm' });
+    for (const child of [...caption.children]) captionStack.appendChild(child);
+    caption.appendChild(captionStack);
     stage.classList.add('sf-save-stage');
     caption.classList.add('sf-save-ledger');
     // The slot card's name is a content header (the header voice, set by the sheet), not a title.
@@ -1122,11 +1133,15 @@ export const saveLoadScreen = {
     if (fine) fine.classList.add('sf-slot-context');
     // The page of the record, top to bottom: which slot and when (fine), the hull, where the run
     // was headed, the run's facts as readings, then the hull's own record as labelled lines.
-    caption.insertBefore(fine, shipName);
-    caption.insertBefore(objective, portrait);
-    const facts = el('dl', 'sf-ledger-facts');
+    captionStack.insertBefore(fine, shipName);
+    captionStack.insertBefore(objective, portrait);
+    // The facts are a kit Grid: their cells wrap to narrower tracks instead of a hand-set
+    // column count spilling past the reading at phone widths (the save sheet's own facts
+    // template still wins on the ORRERY path, where it defines the reading's columns).
+    const facts = grid([], { gap: 'sm', minColumn: 12 });
+    facts.classList.add('sf-ledger-facts');
     facts.setAttribute('aria-label', 'Save facts');
-    caption.insertBefore(facts, portrait);
+    captionStack.insertBefore(facts, portrait);
     portrait.prepend(el('p', 'sf-ledger-head', 'Hull record'));
     for (const [node, label] of [[scars, 'Scars'], [repairs, 'Repairs'], [titles, 'Titles'], [standing, 'Standing'], [rapSheet, 'Rap sheet'], [grudge, 'Grudge']]) {
       if (!node) continue;
@@ -1268,7 +1283,7 @@ export const saveLoadScreen = {
 
     refs = {
       root: rootEl, title, heading, sub, hang, stage, foot, list: null, orr, factCells: null, arrive: false,
-      caption, shipName, portrait, scars, repairs, titles, standing, rapSheet, grudge,
+      caption, captionStack, shipName, portrait, scars, repairs, titles, standing, rapSheet, grudge,
       objective, credits, fine, actions, facts,
       selected: null, shownShipId: null, ids: [], slots: {},
       saveSys: ctx && ctx.registry && ctx.registry.get ? ctx.registry.get('save') : null,
@@ -1575,7 +1590,7 @@ export const saveLoadScreen = {
         refs.portrait.appendChild(refs.freshNote);
       }
       refs.freshNote.hidden = !fresh;
-      if (!refs.portrait.parentNode) refs.caption.insertBefore(refs.portrait, refs.actions);
+      if (!refs.portrait.parentNode) (refs.captionStack || refs.caption).insertBefore(refs.portrait, refs.actions);
     } else if (refs.portrait.parentNode) {
       refs.portrait.remove();
     }
@@ -1644,10 +1659,12 @@ export const saveLoadScreen = {
     }
     refs.actions.innerHTML = '';
     if (!refs.labelField) {
+      // No hand-set width: the field takes its caption stack's width (the reading sheet caps
+      // it where its two-column name/input layout applies); display:grid is the sheet's
+      // label/input columns switching on, toggled by saveAllowed below.
       const field = el('label', 'sf-slot-label');
       field.style.display = 'grid';
       field.style.gap = '4px';
-      field.style.width = 'min(28ch, 100%)';
       field.appendChild(el('span', 'k-caps', 'Name'));
       const input = el('input', 'k-input');
       input.type = 'text';
@@ -1660,7 +1677,7 @@ export const saveLoadScreen = {
       refs.labelField = field;
       refs.labelInput = input;
     }
-    if (refs.labelField.parentNode !== refs.caption) refs.caption.insertBefore(refs.labelField, refs.actions);
+    if (refs.labelField.parentNode !== (refs.captionStack || refs.caption)) (refs.captionStack || refs.caption).insertBefore(refs.labelField, refs.actions);
     refs.labelField.hidden = !saveAllowed;
     refs.labelField.style.display = saveAllowed ? 'grid' : 'none';
     refs.labelInput.disabled = !saveAllowed;
