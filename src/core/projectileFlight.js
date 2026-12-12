@@ -72,33 +72,47 @@ export function projectileAtContact(state, hit) {
   return !ref || ref.life == null || bolt?.occupantGeneration === ref.life ? bolt : null;
 }
 
-// The public entity shape remains unchanged for rendering and serialization. Generation
-// guards prevent a retired entity from reading or changing a later occupant of its slot.
+// Reuse accessors across volleys. Save rows and event consumers still see
+// enumerable own fields, but we don't allocate 14 closures per shot. Check the
+// actual occupant on each access so a held view can't write to a recycled row.
+const dataSlots = new WeakMap();
+function boltField(column, data = false) {
+  return {
+    enumerable: true, configurable: true,
+    get() {
+      const slot = data ? dataSlots.get(this) : this._slot;
+      const owner = store.entities[slot];
+      return (data ? owner?.data : owner) === this ? store[column][slot] : 0;
+    },
+    set(value) {
+      const slot = data ? dataSlots.get(this) : this._slot;
+      const owner = store.entities[slot];
+      if ((data ? owner?.data : owner) === this) store[column][slot] = value;
+    },
+  };
+}
+const dataFields = { damage: boltField('damage', true), ownerId: boltField('owner', true) };
+const boltFields = {
+  team: boltField('team'), ownerId: boltField('owner'), flags: boltField('flags'),
+  ttl: boltField('life'), radius: boltField('radius'),
+};
+
 export function bindBoltColumns(entity, tick = 0) {
   if (entity.type !== 'projectile' || entity.data?.kind !== 'bullet') return;
   const life = entity.ttl, radius = entity.radius;
-  const slot = store.alloc(entity), generation = store.generation[slot];
+  const slot = store.alloc(entity);
   store.columnBound[slot] = true; store.boundCount++;
   store.life[slot] = life; store.radius[slot] = radius; store.spawnTick[slot] = tick;
   store.damage[slot] = entity.data.damage || 0;
   store.team[slot] = entity.team; store.owner[slot] = entity.ownerId; store.flags[slot] = entity.flags;
-  for (const [object, property, column] of [
-    [entity.data, 'damage', 'damage'], [entity.data, 'ownerId', 'owner'],
-    [entity, 'team', 'team'], [entity, 'ownerId', 'owner'], [entity, 'flags', 'flags'],
-  ]) {
-    if (object === entity && !Object.hasOwn(object, property)) continue;
-    Object.defineProperty(object, property, {
-      enumerable: true, configurable: true,
-      get() { return store.generation[slot] === generation && store.entities[slot] === entity ? store[column][slot] : 0; },
-      set(value) { if (store.generation[slot] === generation && store.entities[slot] === entity) store[column][slot] = value; },
-    });
-  }
-  for (const [property, column] of [['ttl', 'life'], ['radius', 'radius']]) {
-    Object.defineProperty(entity, property, {
-      enumerable: true, configurable: true,
-      get() { return store.generation[slot] === generation && store.entities[slot] === entity ? store[column][slot] : 0; },
-      set(value) { if (store.generation[slot] === generation && store.entities[slot] === entity) store[column][slot] = value; },
-    });
+  dataSlots.set(entity.data, slot);
+  Object.defineProperties(entity.data, dataFields);
+  if (Object.hasOwn(entity, 'team') && Object.hasOwn(entity, 'ownerId') && Object.hasOwn(entity, 'flags')) {
+    Object.defineProperties(entity, boltFields);
+  } else {
+    for (const key in boltFields) {
+      if (key === 'ttl' || key === 'radius' || Object.hasOwn(entity, key)) Object.defineProperty(entity, key, boltFields[key]);
+    }
   }
 }
 
@@ -156,7 +170,7 @@ export function flyProjectiles(list, ctx) {
   // without releasing their slots. Do not run two extra passes over an all-bullet fight.
   const seen = ++store.epoch;
   store.ox = ox; store.oz = oz;
-  if (store.high > store.boundCount + store.freeSlots.length) {
+  if (store.high > store.boundCount + store.freeCount) {
     for (const e of list) {
       const slot = e._slot;
       if (e.alive && e.type === 'projectile' && e.physicsBody !== false && e.vel && store.entities[slot] === e) store.seen[slot] = seen;

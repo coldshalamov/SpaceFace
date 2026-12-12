@@ -17,7 +17,8 @@ export class ProjectileStore {
     this.team = []; this.owner = []; this.flags = [];
     this.styleData = []; this.styleKey = []; this.styleRevision = [];
     this.flightReady = []; this.columnBound = [];
-    this.entities = []; this.seen = []; this.epoch = 0; this.freeSlots = []; this.high = 0; this.lane = null;
+    this.entities = []; this.seen = []; this.epoch = 0; this.high = 0; this.lane = null;
+    this.freeWords = []; this.freeCount = 0; this.firstFreeWord = 0;
   }
 
   // A core can finish loading after flight starts. Move columns only on that transition or growth.
@@ -34,7 +35,13 @@ export class ProjectileStore {
     vx.set(this.vx.subarray(0, this.high)); vz.set(this.vz.subarray(0, this.high));
     this.x = x; this.z = z; this.vx = vx; this.vz = vz;
     if (capacity !== this.capacity) {
-      for (const key of ['startX', 'startZ', 'segmentFraction', 'rot', 'life', 'radius', 'spawnTick', 'generation', 'damage', 'pierceLeft', 'bounceLeft']) {
+      // Keep old generations when a large JS burst shrinks back to the wasm lane.
+      // A later overflow must not resurrect an old delayed contact above that limit.
+      if (this.generation.length < capacity) {
+        const next = new Uint32Array(capacity);
+        next.set(this.generation); this.generation = next;
+      }
+      for (const key of ['startX', 'startZ', 'segmentFraction', 'rot', 'life', 'radius', 'spawnTick', 'damage', 'pierceLeft', 'bounceLeft']) {
         const column = new this[key].constructor(capacity);
         column.set(this[key].subarray(0, this.high)); this[key] = column;
       }
@@ -43,7 +50,18 @@ export class ProjectileStore {
   }
 
   alloc(entity) {
-    const slot = this.freeSlots.length ? this.freeSlots.shift() : this.high++;
+    // Reuse the lowest vacant row as before. A volley can open hundreds of
+    // holes in one tick, so avoid sorting and shifting a list on every shot.
+    let slot;
+    if (this.freeCount) {
+      let word = this.firstFreeWord;
+      while (!this.freeWords[word]) ++word;
+      const mask = this.freeWords[word];
+      slot = (word << 5) + 31 - Math.clz32(mask & -mask);
+      this.freeWords[word] = mask & (mask - 1);
+      this.firstFreeWord = word;
+      --this.freeCount;
+    } else slot = this.high++;
     this.ensureColumns(this.high);
     this.entities[slot] = entity; entity._slot = slot;
     return slot;
@@ -85,11 +103,18 @@ export class ProjectileStore {
     this.seen[slot] = 0;
     this.flightReady[slot] = false; this.columnBound[slot] = false;
     this.vx[slot] = 0; this.vz[slot] = 0;
-    let i = 0; while (i < this.freeSlots.length && this.freeSlots[i] < slot) i++;
-    this.freeSlots.splice(i, 0, slot);
-    while (this.high && !this.entities[this.high - 1]) {
-      const last = --this.high, index = this.freeSlots.indexOf(last);
-      if (index !== -1) this.freeSlots.splice(index, 1);
+    if (slot === this.high - 1) {
+      --this.high;
+      while (this.high && !this.entities[this.high - 1]) {
+        const last = --this.high;
+        this.freeWords[last >>> 5] &= ~(1 << (last & 31));
+        --this.freeCount;
+      }
+    } else {
+      const word = slot >>> 5;
+      this.freeWords[word] |= 1 << (slot & 31);
+      if (!this.freeCount || word < this.firstFreeWord) this.firstFreeWord = word;
+      ++this.freeCount;
     }
   }
 }
