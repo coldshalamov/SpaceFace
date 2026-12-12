@@ -229,7 +229,7 @@ function captureStagedIndexInputs(entity, transition = false) {
   if(data && (Object.getPrototypeOf(data)!==Object.prototype && Object.getPrototypeOf(data)!==null))return null;
   if(data && !retain(data,['machine','flavorTargetRef','flavorSourceId','role','worldRecordId','worldSiteId',
     'capitalBossActorKey','capitalBossWingKey','activityObjectSlotId','activityActorSlotId','ai','weapons',
-    'isGate','dockless','stationId','respawnAt','isWormhole','placeId','isLandmark','isLandmarkRock',
+    'isGate','dockless','stationId','roomSolidId','respawnAt','isWormhole','placeId','isLandmark','isLandmarkRock',
     'landmark','archetype','archetypeGlb']))return null;
   const weapons=data && stagedOwnValue(data,'weapons');
   if(weapons && !retain(weapons,['length']))return null;
@@ -1140,6 +1140,7 @@ function ensureEntityIndex(state) {
     radarContacts: [],
     radarAsteroids: [],
     byStationId: new Map(),
+    byRoomSolidId: new Map(),
     byWorldSiteId: new Map(),
     // Ceres activity slot ids: slotId -> Set<entity>. Spawn literals carry them, and the
     // durable-identity stamp helpers write them post-append via
@@ -1232,6 +1233,10 @@ function repairEntityIndex(index) {
   if (!Array.isArray(index.radarContacts)) index.radarContacts = [];
   if (!Array.isArray(index.radarAsteroids)) index.radarAsteroids = [];
   if (!(index.byStationId instanceof Map)) index.byStationId = new Map();
+  if (!(index.byRoomSolidId instanceof Map)) {
+    index.byRoomSolidId = new Map();
+    index.ready = false;
+  }
   if (!(index.byWorldSiteId instanceof Map)) index.byWorldSiteId = new Map();
   if (!(index.byActivityObjectSlotId instanceof Map)) index.byActivityObjectSlotId = new Map();
   if (!(index.byActivityActorSlotId instanceof Map)) index.byActivityActorSlotId = new Map();
@@ -1302,6 +1307,7 @@ function clearEntityIndex(index) {
   index.radarContacts.length = 0;
   index.radarAsteroids.length = 0;
   index.byStationId.clear();
+  index.byRoomSolidId.clear();
   index.byWorldSiteId.clear();
   index.byActivityObjectSlotId.clear();
   index.byActivityActorSlotId.clear();
@@ -1496,6 +1502,16 @@ function appendEntityIndex(index, e) {
     e._wrIndexStamp = worldRecordId;
     bumpLaneVersion(index, 'worldRecordIds');
   }
+  // The room key is authored at spawn and survives promotion to a dynamic
+  // body. Keep the common single-owner case a single reference, so a staged
+  // spawn need not copy a Set per wall. Only overlapping live keys share a set.
+  const solidId = e.data?.roomSolidId;
+  if (solidId != null) {
+    const owner = index.byRoomSolidId.get(solidId);
+    if (!owner || owner.alive === false) index.byRoomSolidId.set(solidId, e);
+    else if (owner instanceof Set) owner.add(e);
+    else index.byRoomSolidId.set(solidId, new Set([owner, e]));
+  }
   // worldSiteId lives only in the spawn literal — append-time decidable, so site
   // materialization syncs read one bucket instead of walking the whole entity map.
   const worldSiteId = e.data && e.data.worldSiteId;
@@ -1668,6 +1684,7 @@ function removeEntityIndex(index, e) {
   if (m & IDX_M_RADAR_ASTEROID) removeFromIndexArray(index.radarAsteroids, e);
   removeTypedLaneMembership(index, e, m);
   removeEntityTags(index, e);
+  if (e.data?.roomSolidId != null) unindexRoomSolid(index, e);
   if (e.data && e.data.machine) bumpLaneVersion(index, 'machines');
   if (e.data && (e.data.flavorTargetRef != null || e.data.flavorSourceId != null)) {
     bumpLaneVersion(index, 'flavorCarriers');
@@ -1750,6 +1767,14 @@ function entitySectorIndexKey(e) {
 
 // Multi-member keyed maps (slotId -> Set<entity>) — the ceres activity predicates require
 // an exactly-one answer, so a key keeps every carrier, not just the first holder.
+function unindexRoomSolid(index, e) {
+  const key = e.data.roomSolidId;
+  const owner = index.byRoomSolidId.get(key);
+  // A same-wave replacement can already own this tag before its predecessor's sweep.
+  if (owner === e) index.byRoomSolidId.delete(key);
+  else if (owner instanceof Set) unindexSlotMember(index.byRoomSolidId, key, e);
+}
+
 function indexSlotMember(map, key, e) {
   let bucket = map.get(key);
   if (!bucket) { bucket = new Set(); map.set(key, bucket); }
@@ -2111,6 +2136,7 @@ function removeEntitiesFromIndex(index, corpses) {
     const stampedType = e && e._indexType !== undefined ? e._indexType : (e && e.type);
     removeEntityTypeMember(index, e, stampedType);
     removeEntityTags(index, e);
+    if (e.data?.roomSolidId != null) unindexRoomSolid(index, e);
     if (stampedType === 'freighter') {
       index.laneVersions.freighters = (index.laneVersions.freighters || 0) + 1;
     }

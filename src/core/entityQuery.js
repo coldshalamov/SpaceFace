@@ -4,6 +4,7 @@
 //   queryLane(state, 'stations', out)        members of a type-pure index lane
 //   queryTypes(state, ['ship', 'drone'], out) members whose type is in the list (any type)
 //   queryTagged(state, 'lawWitness', out)    members a registered tag predicate accepts
+//   queryRoomSolid(state, solidId)           live owner of an arena placement
 //   queryVersion(state, ['type:ship'])       latch key for caches over those sets
 //
 // Contract (what an exact conversion of a walk may rely on):
@@ -739,6 +740,33 @@ export function auditEntityQueries(state) {
     for (let i = 0; i < TAG_LIST.length; i++) queryTagged(state, TAG_LIST[i].tag, auditOut, order);
   }
   auditOut.length = 0;
+}
+
+function liveRoomOwner(entities, e, solidId) {
+  return e && e.alive !== false && e.data?.roomSolidId === solidId && entities.get(e.id) === e;
+}
+
+/**
+ * A hall placement remains occupied across type/physics changes, including a
+ * movable shutter. A dead or recycled numeric id cannot reserve its old key.
+ * Use the original list-order tie break if a restored room contains duplicates.
+ */
+export function queryRoomSolid(state, solidId) {
+  const entities = state?.entities;
+  if (solidId == null || typeof entities?.get !== 'function') return null;
+  const owners = state.entityIndex?.byRoomSolidId;
+  if (owners instanceof Map && entityIndexFresh(state)) {
+    const owner = owners.get(solidId);
+    if (!(owner instanceof Set)) return liveRoomOwner(entities, owner, solidId) ? owner : null;
+    const ordered = gatherListOrder(state, [owner], e => liveRoomOwner(entities, e, solidId), []);
+    return ordered[0] ?? null;
+  }
+  // Unindexed harnesses and the interval before a replaced list is reconciled.
+  const source = Array.isArray(state.entityList) ? state.entityList : entities.values?.();
+  if (!source) return null;
+  entityListWalks++;
+  for (const e of source) if (liveRoomOwner(entities, e, solidId)) return e;
+  return null;
 }
 
 // ---------------------------------------------------------------------------------------------

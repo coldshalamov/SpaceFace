@@ -1,34 +1,34 @@
-# fh2-perf-static-solids-query: Every reader of entityIndex.stations goes through one static-solids query
+# fh2-perf-static-solids-query — Index room placements once during construction
 
-- **Player gets:** No visible change. The 51 readers of entityIndex.stations stop depending on where the room walls live, so the next piece can move them out of state.entities.
-- **Design call:** Read the sim-10 entity-walk counter after sim-29/29b/32 land: build only if walks over stations persist (stop with two lines if they are gone). Add one query in entityQuery.js and move every reader of entityIndex.stations onto it while it still reads the entity path. The reader files are the ones `git grep entityIndex.stations` names; list them in the report. This job is one piece of fh2-perf-static-solids, split on 2026-12-09 so that no job exceeds the 90-minute budget; the full design and the numbers it serves are in plans/first-hour/briefs/fh2-perf-static-solids.md. Do only this piece's steps; the other pieces are separate jobs.
-- **Build:**
-1. Read the counter; stop with two lines if walks are gone.
-2. Add the query over the current entity path.
-3. Move the readers onto it.
-- **Files:** src/core/entityQuery.js, src/core/coreSystem.js, src/systems/survivalArena.js, test/static-solids-query.test.mjs. **Lane:** sim
-- **Deletes:** Direct entityIndex.stations reads outside the query.
-- **Budget:** 80 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-sim-29b, fh2-engine-sim-32, fh2-engine-sim-10, fh2-perf-classify
-- **Wave:** 3 (performance stage 6, see plans/first-hour/PERFORMANCE-PLAN.md)
+Swarm installs its hall and wave machinery without searching all previously installed
+objects for each wall. Players keep the same placement, collision, and release rules.
 
-## Risk tier and checks
+## What was slow
 
-Tier 3. Simulation, boot, save or input reach: focused node --test through the live route, npm run -s check:sim, behaviour-lock for replays it can move, and an old-save fixture for any saved shape. Check through node scripts/test-kit/own-tree.mjs --own=<your files>. One strongest reviewer, one fix round. No game boots.
+`design/program/engine/budget.json` reports zero general entity walks per tick for
+Swarm 6, Swarm 12 and Adventure. The counter missed a separate construction cost.
+`survivalArena._findRoomSolid` walked the whole entity list for each new placement.
+For 301 distinct placements that means 45,150 checks of earlier placements alone.
+The 51 direct station readers already use an indexed lane. Keep that API intact.
 
-## Done when
+## Build
 
-- Bench: `node scripts/bench-sim-fight.mjs --scene=swarm12 --profile (through game-lock)`
-- Before number (source): entity-list walks per tick over stations (sim-10 counter), once before.
-- Target: Counter: direct entityIndex.stations reads outside the query are 0 (git grep); no mean regression; replay-exact.
-- The job lands wired in and switched on, with the old path it replaces deleted in the same change. Run the bench once before and once after; if the number does not move past noise, revert with two lines on why.
+1. Maintain `byRoomSolidId` in `src/core/coreSystem.js` on append, single and batch
+   removal, reset and rebuild. The key belongs to the placement across body and type
+   changes. Preserve staged publication and protect replacement owners during cleanup.
+2. Expose `queryRoomSolid(state, solidId)` in `src/core/entityQuery.js`. Return the
+   live owner or null. Preserve list order for duplicate restored keys and fall back
+   to the source while the index is stale.
+3. Use the query in `src/systems/survivalArena.js` before each spawn and remove the
+   local scan. The separate collider-batch proposal needs its own cost evidence.
 
-## Stop rules
+## Checks
 
-- Hard budget: 80 minutes. At the budget commit what is green and wired in, or revert, and say what is left.
-- A moved golden you did not mean to move: write down the hash and which replay moved, then stop; the lead re-records. At most 10 minutes of hash forensics.
-- Edge cases off the ordinary route get a note, not a fix, unless they crash, lose input or corrupt a save.
-- One review fix round, then commit the part that is right or revert.
-- Delete the old path in the same job. Never a capture campaign, a tuning loop or an investigation job.
+Run `test/static-solids-query.test.mjs` and `test/pq-133-04-foundry-room.test.mjs`
+through own-tree. Installing 64 distinct walls must never inspect an unrelated
+station's room key. Cover duplicate installs, dynamic shutters, same-wave replacement,
+numeric ID reuse, cleanup, and list replacement. The lead runs the tier 3 simulation
+and behaviour checks. No save shape or gameplay change is intended.
 
-- 12-11 sim manager: current budget.json records entityWalksPerTick = 0 for swarm6, swarm12 and adventure; the brief says stop when walks are gone. Direct station-index consumers still exist, so this counter alone does not establish their migration.
+Lane sim · Wave 3 · 80 minutes · Depends on fh2-engine-sim-29b, fh2-engine-sim-32,
+fh2-engine-sim-10 and fh2-perf-classify.

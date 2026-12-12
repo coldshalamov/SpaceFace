@@ -62,6 +62,7 @@
 
 import { liveSurvivalRun } from '../core/runState.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
+import { queryRoomSolid } from '../core/entityQuery.js';
 import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { ensureCombatant } from '../combat/runtime.js';
@@ -2774,7 +2775,7 @@ export const survivalArena = {
     if (!helpers || typeof helpers.spawnEntity !== 'function') return null;
     const state = this.state;
     if (!state) return null;
-    if (this._findRoomSolid(solidId)) return null;
+    if (queryRoomSolid(state, solidId)) return null;
     const dynamic = toy.dynamic === true;
     const plate = toy.kind === 'plate' ? foundryPlateShape(toy) : null;
     const radius = plate ? plate.radius : Math.max(4, Number.isFinite(toy.radius) ? toy.radius : 16);
@@ -2847,22 +2848,6 @@ export const survivalArena = {
           : 'station',
       },
     });
-  },
-
-  /** Find a live room solid by its deterministic data tag (harnesses may renumber entity ids). */
-  _findRoomSolid(solidId) {
-    const state = this.state;
-    if (!state || !state.entities || typeof state.entities.get !== 'function') return null;
-    const source = Array.isArray(state.entityList)
-      ? state.entityList
-      : (typeof state.entities.values === 'function' ? state.entities.values() : null);
-    if (!source) return null;
-    for (const entity of source) {
-      if (entity && entity.alive !== false && entity.data && entity.data.roomSolidId === solidId) {
-        return entity;
-      }
-    }
-    return null;
   },
 
   /** Tag-checked release: only entities carrying our roomOwner tag ever die here. */
