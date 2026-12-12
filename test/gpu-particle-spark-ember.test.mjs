@@ -1,3 +1,4 @@
+import { POOL_CAPS } from '../src/core/poolCaps.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -21,8 +22,8 @@ test('the five families fit exactly 6,000 records and hot spawns reuse the warm 
     shardCapacity: 4000, streakCapacity: 96, puffCapacity: 256, smokeSheet,
   });
   const families = pool.familyList();
-  assert.equal(families.reduce((sum, family) => sum + family.capacity, 0), 6000);
-  assert.deepEqual(families.map((family) => family.capacity), [2648, 96, 256, 1800, 1200]);
+  assert.equal(families.reduce((sum, family) => sum + family.capacity, 0), POOL_CAPS.particles.cap);
+  assert.deepEqual(families.map((family) => family.capacity), families.map(f => POOL_CAPS.particles.families[f.id]));
   assert.equal(pool.resize('shard', 4000), false, 'a quality raise cannot expand the budget');
 
   for (const [id, method] of [['spark', 'spawnSpark'], ['ember', 'spawnEmber']]) {
@@ -32,7 +33,8 @@ test('the five families fit exactly 6,000 records and hot spawns reuse the warm 
     for (let i = 0; i < capacity; i++) assert.equal(spawn(i), i);
     const first = data.slice(0, GPU_PARTICLE_RECORD_STRIDE);
     assert.equal(spawn(capacity), -1);
-    assert.deepEqual(data.slice(0, GPU_PARTICLE_RECORD_STRIDE), first, 'overflow keeps the resident');
+    first[28] = 0; // the oldest resident starts its retirement fade in place
+    assert.deepEqual(data.slice(0, GPU_PARTICLE_RECORD_STRIDE), first, 'overflow fades the resident before slot reuse');
     pool.advance(0);
     pool.commit();
     assert.equal(mesh.count, capacity);

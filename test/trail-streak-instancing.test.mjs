@@ -1,3 +1,4 @@
+import { POOL_CAPS } from '../src/core/poolCaps.js';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { findLinkedProgramActiveAttributes } from '../scripts/lib/webglProgramEvidence.mjs';
@@ -158,15 +159,12 @@ assert.equal(uploadRibbonMesh.geometry.attributes.aTrailUv.version, uvVersionAtT
   'a changed ribbon sample count must republish its new taper coordinates');
 uploadRibbon.dispose();
 
-const precompileStreak = precompileSalvo.getObjectByName('SF_Precompile_TrailStreak');
-assert(precompileStreak instanceof THREE.InstancedMesh,
-  'precompile must stage the live instanced streak program, not the obsolete single-mesh material');
-assert.equal(precompileStreak.count, 1, 'precompile must expose one initialized instance to the compiler');
-assert(precompileStreak.geometry.getAttribute('aTrailColor'),
-  'precompile geometry must carry the live per-instance color attribute');
-assert(precompileStreak.geometry.getAttribute('aTrailOpacity'),
-  'precompile geometry must carry the live per-instance opacity attribute');
-assert(precompileStreak.material.vertexShader.includes('instanceMatrix'));
+const precompileStreak = precompileSalvo.getObjectByName('SF_Precompile_SF_VFX_gpu_streak_sprite_instances');
+assert(precompileStreak instanceof THREE.InstancedMesh, 'precompile the flight streak shader');
+assert.equal(precompileStreak.count, 1, 'stage one live GPU streak');
+assert.ok(precompileStreak.material.uniforms.uGpTime, 'use the GPU age clock');
+assert.equal(precompileSalvo.getObjectByName('SF_Precompile_TrailStreak'), undefined,
+  'the retired CPU matrix program adds no boot work');
 
 const precompileSeams = precompileSalvo.getObjectByName('SF_Precompile_SeamMarkers');
 assert(precompileSeams instanceof THREE.InstancedMesh,
@@ -332,20 +330,22 @@ assert.deepEqual(bookkeepingSystem._trailBudgetDiag, firstTrailDiag,
 // mid-list repacking into the packed draw) is deleted: the default runtime path now ages streaks in
 // the lean GPU pool, which owns its own capacity, spawn stats and clock.
 const leanStreakFamily = system._leanEffects.families.streak;
-assert.equal(leanStreakFamily.activeCapacity, 96, 'the lean streak family preserves the 96-streak cap');
-for (let i = 0; i < 96; i++) {
+const liveCap = POOL_CAPS.particles.families.streak;
+assert.equal(leanStreakFamily.activeCapacity, liveCap, 'live streaks respect the shared pool budget');
+for (let i = 0; i < liveCap; i++) {
   assert.ok(system._spawnProjectileTrailStreak(i, 0, -i, 1, 0.2, 5, 0.6,
     i === 0 ? '#123456' : '#88aaff', 10, 0));
 }
-assert.equal(system._leanEffects.liveCount('streak'), 96, 'spawn must fill 96 live lean streak records');
-assert.equal(system._leanEffects.stats.spawns, 96);
-assert.equal(runtimeScene.children.filter((child) => child === leanStreakFamily.mesh).length, 1,
-  'the runtime must submit one lean streak draw object');
-
-assert.ok(system._spawnProjectileTrailStreak(999, 0, 999, 1, 0.3, 7, 0.8, '#ff2200', -3, 2),
-  'an equal-priority spawn at capacity is admitted by the probe-window eviction');
-assert.equal(system._leanEffects.liveCount('streak'), 96, 'the evicted resident is replaced, not grown');
-assert.equal(system._leanEffects.stats.spawns, 97);
+assert.equal(system._leanEffects.liveCount('streak'), liveCap);
+assert.equal(system._leanEffects.stats.spawns, liveCap);
+assert.equal(runtimeScene.children.filter(child => child === leanStreakFamily.mesh).length, 1);
+assert.equal(system._spawnProjectileTrailStreak(999, 0, 999, 1, 0.3, 7, 0.8, '#ff2200', -3, 2), null,
+  'a full pool fades the oldest record before reusing its slot');
+assert.equal(system._leanEffects.liveCount('streak'), liveCap);
+system._leanEffects.advance(0.21);
+assert.equal(system._leanEffects.stats.spawns, liveCap + 1);
+assert.equal(system._leanEffects.liveCount('streak'), liveCap);
+assert.ok(Math.abs(leanStreakFamily.data[3]) < 1e-6, 'queued streak keeps the original firing instant');
 
 system._leanEffects.advance(2);
 assert.equal(system._leanEffects.liveCount('streak'), 0,

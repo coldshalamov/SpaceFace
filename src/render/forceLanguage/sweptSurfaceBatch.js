@@ -459,6 +459,12 @@ export class SweptSurfaceBatch {
     this._fieldBodyOrdinal=0;
     this._fieldRewrite=new Float32Array(SURFACE_FLOATS);
     this.geometry=stripGeometry(fieldVolume?FIELD_SURFACE_ACROSS:SURFACE_ACROSS);this.attributes=[];this.dirty=new Uint8Array(NAMES.length);
+    // Identical-submission latch: _gen advances only when a written component
+    // actually changes, so end() can skip the coordinator commit entirely for
+    // a held surface (preserving unconsumed pending spans and the dormant
+    // replay latch) while count-only retirements and slot reuse still commit.
+    this._gen=0;this._committedCount=-1;this._committedGen=-1;this._committedMaterialVersion=-1;
+    this._unpublishedEnd=new Uint32Array(NAMES.length);
     for(const name of NAMES){
       const attr=new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(THREE.DynamicDrawUsage);
       this.geometry.setAttribute(name,attr);this.attributes.push(attr);
@@ -497,6 +503,7 @@ export class SweptSurfaceBatch {
       if(advancesFieldBodyOrdinal(source))this._fieldBodyOrdinal++;
     }
     const item=this.count++,off=item*4;
+    let anyChanged=false;
     for(let b=0;b<NAMES.length;b++){
       const arr=this.attributes[b].array;let changed=false;
       for(let c=0;c<4;c++){
@@ -504,14 +511,38 @@ export class SweptSurfaceBatch {
         const value=Math.fround(index<source.length ? source[index] : LEGACY_DEFAULTS[index-24]);
         if(arr[off+c]!==value){arr[off+c]=value;changed=true;}
       }
-      if(changed){this.dirty[b]=1;if(this.owner)markDynamicBufferItems(this.owner,b,item);}
+      if(changed){anyChanged=true;this.dirty[b]=1;if(this.owner)markDynamicBufferItems(this.owner,b,item);}
     }
+    if(anyChanged)this._gen++;
     return true;
   }
   end(){
     if(this.disposed)return;
-    if(this.owner)commitDynamicBufferOwner(this.owner,this.count);
-    else {this.mesh.count=this.count;for(let b=0;b<NAMES.length;b++)if(this.dirty[b])this.attributes[b].needsUpdate=true;}
+    const materialVersion=this.material.version;
+    const identical=this.count===this._committedCount&&this._gen===this._committedGen
+      &&materialVersion===this._committedMaterialVersion;
+    if(!identical){
+      // The coordinator clips undrawn writes on shrink. Remember only the
+      // high-water mark so regrowth restores those slots without per-item sets.
+      if(this.owner&&this.count!==this._committedCount){
+        const prior=Math.max(0,this._committedCount);
+        for(let b=0;b<NAMES.length;b++){
+          const binding=this.owner.bindings[b];
+          if(this.count<prior){
+            const end=Math.ceil(binding.pending.end/binding.itemSize);
+            if(end>this.count)this._unpublishedEnd[b]=Math.max(end,this._unpublishedEnd[b]);
+          }else{
+            const end=this._unpublishedEnd[b];
+            const span=Math.min(end,this.count)-prior;
+            if(span>0)markDynamicBufferItems(this.owner,b,prior,span);
+            if(end<=this.count)this._unpublishedEnd[b]=0;
+          }
+        }
+      }
+      if(this.owner)commitDynamicBufferOwner(this.owner,this.count);
+      else {this.mesh.count=this.count;for(let b=0;b<NAMES.length;b++)if(this.dirty[b])this.attributes[b].needsUpdate=true;}
+      this._committedCount=this.count;this._committedGen=this._gen;this._committedMaterialVersion=materialVersion;
+    }
     this.mesh.visible=this.count>0;
   }
   reproject(dx,dz){
@@ -520,8 +551,10 @@ export class SweptSurfaceBatch {
     const attr=this.attributes[0],array=attr.array;
     const pivot=this.attributes[8],pa=pivot.array;
     for(let i=0;i<this.mesh.count;i++){array[i*4]+=dx;array[i*4+2]+=dz;pa[i*4]+=dx;pa[i*4+1]+=dz;}
+    this._gen++;
     if(this.owner){markDynamicBufferItems(this.owner,0,0,this.mesh.count);markDynamicBufferItems(this.owner,8,0,this.mesh.count);commitDynamicBufferOwner(this.owner,this.mesh.count);}
     else {attr.needsUpdate=true;pivot.needsUpdate=true;}
+    this._committedCount=this.mesh.count;this._committedGen=this._gen;this._committedMaterialVersion=this.material.version;
   }
   dispose({disposeGpu=true}={}){
     if(this.disposed)return;this.disposed=true;

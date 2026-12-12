@@ -62,7 +62,7 @@ test('puffs clamp size0 once then drop past budget; sparks and embers never cove
   for (let i = 0; i < 10; i++) assert.notEqual(pool.spawnEmber(0, 1, 0, 5, 2, 1, hash32('cover-ember', i)), -1);
   const coverDropsBefore = pool.stats.coverDropped;
   let spawned = 0;
-  for (let round = 0; round < 10 && spawned < 4000; round++) {
+  for (let round = 0; round < 1 + Math.ceil(4000 / (pool.families.spark.capacity - 1)) && spawned < 4000; round++) {
     pool.advance(0.8); // retire the previous batch (spark life <= 0.7 s)
     let slot;
     do {

@@ -438,6 +438,7 @@ function createTrailStreakPool(cap) {
     colorAttribute,
     opacityAttribute,
     _transform: new THREE.Object3D(),
+    _pendingFullRepublish: false,
   };
 }
 
@@ -469,12 +470,23 @@ export function commitTrailStreakInstances(pool, liveCount, { scroll, time } = {
   if (!pool || !pool.mesh || liveCount < 0 || liveCount > pool.capacity || !Number.isInteger(liveCount)) {
     throw new RangeError(`trail live count ${liveCount} exceeds pool capacity`);
   }
-  if (pool.dynamicBufferOwner) commitDynamicBufferOwner(pool.dynamicBufferOwner, liveCount);
-  else {
+  if (pool.dynamicBufferOwner) {
+    if (liveCount > 0 && pool._pendingFullRepublish) {
+      // Slot reuse after clear: republish the whole active prefix once before the
+      // count commit clips pending spans to it. The coordinator keeps the marked
+      // span pending until a drawn publication consumes it.
+      markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_MATRIX, 0, liveCount);
+      markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_COLOR, 0, liveCount);
+      markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_OPACITY, 0, liveCount);
+      pool._pendingFullRepublish = false;
+    }
+    commitDynamicBufferOwner(pool.dynamicBufferOwner, liveCount);
+  } else {
     pool.mesh.count = liveCount;
     pool.mesh.instanceMatrix.needsUpdate = true;
     pool.colorAttribute.needsUpdate = true;
     pool.opacityAttribute.needsUpdate = true;
+    if (liveCount > 0) pool._pendingFullRepublish = false;
   }
   pool.mesh.visible = liveCount > 0;
   pool.mesh.material.uniforms.uTrailTime.value = time || 0;
@@ -483,6 +495,8 @@ export function commitTrailStreakInstances(pool, liveCount, { scroll, time } = {
 
 export function clearTrailStreakInstances(pool) {
   if (!pool || !pool.mesh) return;
+  // Count-only retirement now; the next positive commit republishes in full once.
+  pool._pendingFullRepublish = true;
   if (pool.dynamicBufferOwner) commitDynamicBufferOwner(pool.dynamicBufferOwner, 0);
   else pool.mesh.count = 0;
   pool.mesh.visible = false;
@@ -1362,14 +1376,6 @@ export function createPrecompileTrailSurfaces() {
   const batchedRibbon = ribbonBatch.mesh;
   batchedRibbon.removeFromParent();
   batchedRibbon.name = 'SF_Precompile_RibbonTrailBatch';
-  const streakPool = createTrailStreakPool(1);
-  updateTrailStreakInstance(streakPool, 0, {
-    x: 0, y: 0.4, z: 0, vx: 1, vz: 0,
-    width: 1, length: 4, opacity: 0.8,
-    color: new THREE.Color('#88aaff'),
-  });
-  commitTrailStreakInstances(streakPool, 1, { scroll: 0.17, time: 0.8 });
-  const streak = streakPool.mesh;
-  streak.name = 'SF_Precompile_TrailStreak';
-  return { ribbon, streak, ribbonBatch: batchedRibbon };
+  // Flight streaks share the GPU particle record shader, staged by lean-gpu-particles.
+  return { ribbon, ribbonBatch: batchedRibbon };
 }

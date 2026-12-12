@@ -6,9 +6,9 @@ Reduce the work submitted for an identical moving picture. Use the existing prod
 
 ## Build
 
-Publish trail streak instances through DynamicBufferRanges markDynamicBufferItems in commitTrailStreakInstances, uploading only slots written since last commit instead of flagging whole instance attributes. Full publication retained on pool creation and clear. Edge: slot reuse after clear must force full-range republication once.
+Flight uses GpuParticlePool.spawnStreak. Publish written records only, age them by uniform and skip unchanged family submissions. A clear retires the drawn count before first-fit reuse. Stage only the live GPU streak program at startup. Check the older matrix helper separately for tools that still use it.
 
-**Files:** `src/render/engineTrailSurfaces.js`, `src/render/dynamicBufferRanges.js`, `test/feed-range-only-trail-streak-uploads.test.mjs` **Lane:** render
+**Files:** `src/render/vfx.js`, `src/render/vfx/gpuParticlePool.js`,  `src/render/engineTrailSurfaces.js`, `src/render/dynamicBufferRanges.js`, `test/feed-range-only-trail-streak-uploads.test.mjs` **Lane:** render
 
 **Depends on:** None
 

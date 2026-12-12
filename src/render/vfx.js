@@ -18124,10 +18124,7 @@ const VFX_SALVO_SECTIONS = [
     build(group, ctx) {
       const precompileTrail = createPrecompileTrailSurfaces();
       precompileTrail.ribbon.position.set(-8, 1, -4);
-      precompileTrail.streak.position.set(10, 1, -6);
-      precompileTrail.streak.scale.set(0.8, 1, 4);
       group.add(precompileTrail.ribbon);
-      group.add(precompileTrail.streak);
       // Batched fleet-ribbon program (per-vertex tint/shade attributes — a distinct program key
       // from the solo ribbon). Without a staged exemplar the first live NPC cohort mint links
       // inside the bloom pass.

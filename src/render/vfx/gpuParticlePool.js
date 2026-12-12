@@ -715,6 +715,7 @@ function createFamily(scene, id, capacity, smokeSheet) {
     head: 0, // first-fit scan cursor: every slot below it is live (rewinds when the clock moves)
     highWater: 0, // drawn instance count: one past the highest live (or just-written) slot
     anyHidden: false, // some record carries the draw-budget hidden flag
+    committedCount: -1,
     dirtyMin: Infinity,
     dirtyMax: -1,
     fullDirty: false,
@@ -796,6 +797,7 @@ export class GpuParticlePool {
     this.shiftZ = 0;
     this._pendingSpawns = [];
     this._drainingSpawns = false;
+    this._queuedAge = 0;
     this.spawnSerial = 0; // spawns since the clock last moved
     this.serialCut = 0; // spawns before the last held (dt 0) advance; 0 after a moving one
     this.clockMoved = false; // the last advance moved the clock
@@ -875,7 +877,7 @@ export class GpuParticlePool {
 
   _coverCharge(amount, life) {
     if (!(amount > 0)) return;
-    const span = Math.max(0, Number(life) || 0);
+    const span = Math.max(0, (Number(life) || 0) - this._queuedAge);
     const nowBucket = Math.floor(this.clock / GPU_PARTICLE_COVER_BUCKET_S);
     // Charge to the actual expiry bucket; an over-long life saturates at the last bucket
     // ahead instead of wrapping around the ring into a slot the sweep is about to clear.
@@ -924,7 +926,7 @@ export class GpuParticlePool {
     const o = slot * STRIDE;
     const d = family.data;
     // Positions are stored against the shift accumulated so far, so a later rebase moves them.
-    d[o] = x - this.shiftX; d[o + 1] = y; d[o + 2] = z - this.shiftZ; d[o + 3] = this._relativeNow();
+    d[o] = x - this.shiftX; d[o + 1] = y; d[o + 2] = z - this.shiftZ; d[o + 3] = this._relativeNow() - this._queuedAge;
     d[o + 4] = vx; d[o + 5] = vy; d[o + 6] = vz; d[o + 7] = life;
     d[o + 8] = ax; d[o + 9] = ay; d[o + 10] = az; d[o + 11] = drag;
     d[o + 12] = size0; d[o + 13] = size1; d[o + 14] = axis; d[o + 15] = stretch;
@@ -933,7 +935,7 @@ export class GpuParticlePool {
     d[o + 24] = seed; d[o + 25] = aspect; d[o + HIDDEN] = 0; d[o + SERIAL] = this.spawnSerial;
     d[o + 28] = -10000;
     if (this.spawnSerial < SERIAL_LIMIT) this.spawnSerial++;
-    family.death[slot] = this.clock + Math.max(0, life);
+    family.death[slot] = this.clock + Math.max(0, life - this._queuedAge);
     if (slot + 1 > family.highWater) family.highWater = slot + 1;
     markDirty(family, slot);
     family.spawned++;
@@ -966,39 +968,41 @@ export class GpuParticlePool {
     return true;
   }
 
-  _queueSpawn(method, family, args) {
+  _queueSpawn(method, family, args, life) {
     if (!family || this._drainingSpawns) return;
     if (this._pendingSpawns.length >= POOL_CAPS.particles.cap) {
       this._pendingSpawns.shift();
       this.stats.dropped++;
     }
-    this._pendingSpawns.push({ method, family, args: Array.from(args), queuedAt: this.clock });
+    this._pendingSpawns.push({ method, family, args: Array.from(args), queuedAt: this.clock, life });
   }
 
   _drainSpawns() {
+    const queue = this._pendingSpawns;
+    if (!queue.length) return;
     this._drainingSpawns = true;
+    let kept = 0;
     try {
-      for (let i = 0; i < this._pendingSpawns.length;) {
-        const pending = this._pendingSpawns[i];
-        let free = false;
-        for (let slot = pending.family.head; slot < pending.family.activeCapacity; slot++) {
-          if (pending.family.death[slot] <= this.clock) { free = true; break; }
-        }
-        if (!free) { i++; continue; }
-        this._pendingSpawns.splice(i, 1);
+      // Stable compaction. The per-family first-fit cursor only advances, so
+      // a full family is examined once even during a large chain reaction.
+      for (let i = 0; i < queue.length; i++) {
+        const pending = queue[i];
         const age = Math.max(0, this.clock - pending.queuedAt);
-        // Delayed shards and puffs continue from the original hit time. Otherwise a full
-        // pool can paint a fresh burst at a location the player has already left.
-        const lifeIndex = pending.method === 'spawnShard' ? 6 : pending.method === 'spawnPuff' ? 5 : -1;
-        if (lifeIndex >= 0 && age >= pending.args[lifeIndex]) continue;
-        const slot = this[pending.method](...pending.args);
-        if (lifeIndex >= 0 && slot >= 0 && age > 0) {
-          pending.family.data[slot * STRIDE + 3] -= age;
-          pending.family.death[slot] -= age;
-          markDirty(pending.family, slot);
+        if (age >= pending.life) { this.stats.dropped++; continue; }
+        const family = pending.family;
+        while (family.head < family.activeCapacity && family.death[family.head] > this.clock) family.head++;
+        if (family.head >= family.activeCapacity) {
+          queue[kept++] = pending;
+          continue;
         }
+        // All five families inherit the actual impact clock, including the
+        // cover expiry. A delayed streak must never replay a shot as new.
+        this._queuedAge = age;
+        this[pending.method](...pending.args);
       }
+      queue.length = kept;
     } finally {
+      this._queuedAge = 0;
       this._drainingSpawns = false;
     }
   }
@@ -1020,7 +1024,7 @@ export class GpuParticlePool {
     if (factor < 0) return -1;
     const family = this.families.shard;
     const slot = this._claim(family, priority);
-    if (slot < 0) { this._queueSpawn('spawnShard', family, arguments); return -1; }
+    if (slot < 0) { this._queueSpawn('spawnShard', family, arguments, life); return -1; }
     const start = size0 * factor;
     this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, drag, life,
       start, size1, trailAxis, trailStretch, r0, g0, b0, 1, r1, g1, b1, 1, seed, 1);
@@ -1035,7 +1039,7 @@ export class GpuParticlePool {
     if (factor < 0) return -1;
     const family = this.families.streak;
     const slot = this._claim(family, priority);
-    if (slot < 0) { this._queueSpawn('spawnStreak', family, arguments); return -1; }
+    if (slot < 0) { this._queueSpawn('spawnStreak', family, arguments, life); return -1; }
     const size = baseSize * factor;
     this._write(family, slot, x, y, z, vx, 0, vz, 0, 0, 0, 0, life,
       size, size, axisAngle, stretch, r, g, b, op0, r, g, b, op0, 0, 1);
@@ -1050,7 +1054,7 @@ export class GpuParticlePool {
     if (factor < 0) return -1;
     const family = this.families.puff;
     const slot = this._claim(family, priority);
-    if (slot < 0) { this._queueSpawn('spawnPuff', family, arguments); return -1; }
+    if (slot < 0) { this._queueSpawn('spawnPuff', family, arguments, life); return -1; }
     const start = size0 * factor;
     this._write(family, slot, x, y, z, vx, 0, vz, 0, 0, 0, 0, life,
       start, size1, roll, 0, r, g, b, op0, r, g, b, op1, seed, aspect);
@@ -1071,7 +1075,7 @@ export class GpuParticlePool {
     const width = 0.18 + jitter * 0.14;
     const family = this.families.spark;
     const slot = this._claim(family);
-    if (slot < 0) { this._queueSpawn('spawnSpark', family, arguments); return -1; }
+    if (slot < 0) { this._queueSpawn('spawnSpark', family, arguments, life); return -1; }
     this._write(family, slot, x, y, z, vx, vy, vz, 0, -SPARK_GRAVITY, 0, SPARK_DRAG, life,
       width, width, 0, 0, SPARK_START.r * intensity, SPARK_START.g * intensity, SPARK_START.b * intensity, 1,
       SPARK_END.r, SPARK_END.g, SPARK_END.b, 0, jitter, 1);
@@ -1087,7 +1091,7 @@ export class GpuParticlePool {
     const size = 0.24 + jitter * 0.32;
     const family = this.families.ember;
     const slot = this._claim(family);
-    if (slot < 0) { this._queueSpawn('spawnEmber', family, arguments); return -1; }
+    if (slot < 0) { this._queueSpawn('spawnEmber', family, arguments, life); return -1; }
     this._write(family, slot, x, y, z, vx, vy, vz, 0, -EMBER_GRAVITY, 0, 0, life,
       size, size * 0.35, 0, 0, EMBER_START.r, EMBER_START.g, EMBER_START.b, 1,
       EMBER_END.r, EMBER_END.g, EMBER_END.b, 0, jitter, 1);
@@ -1349,6 +1353,7 @@ export class GpuParticlePool {
     }
     if (family.owner) family.owner.release?.();
     family.mesh.count = 0;
+    family.committedCount = -1;
     // InstancedMesh.dispose() frees the old instanceMatrix buffer and the mesh's binding states;
     // the renderer re-registers the mesh on its next draw.
     family.mesh.dispose();
@@ -1396,7 +1401,6 @@ export class GpuParticlePool {
   }
 
   _commitFamily(family, rel) {
-    trimHighWater(family, this.clock);
     const u = family.material.uniforms;
     u.uGpTime.value = rel;
     u.uGpSerialCut.value = this.serialCut;
@@ -1407,6 +1411,16 @@ export class GpuParticlePool {
     if (family.fullDirty) { start = 0; end = family.highWater - 1; }
     const count = end >= start ? end - start + 1 : 0;
     const active = family.highWater;
+    // Age, scroll and world shifts are uniforms. No record or count change
+    // means no submission. A pending upload still belongs to the coordinator.
+    if (count === 0 && family.committedCount === active && family.mesh.count === active) {
+      family.dirtyMin = Infinity;
+      family.dirtyMax = -1;
+      family.fullDirty = false;
+      family.material.visible = active > 0;
+      return;
+    }
+    family.committedCount = active;
     if (family.owner && !family.owner.invalid && !family.owner.disposed) {
       if (count > 0) markDynamicBufferItems(family.owner, 0, start, count);
       commitDynamicBufferOwner(family.owner, active);

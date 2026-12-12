@@ -258,7 +258,7 @@ export function commitInstancedSpriteBuckets(buckets) {
   commitBucket(buckets.ring, ringVis);
   commitBucket(buckets.smoke);
   commitBucket(buckets.combustion);
-  for (const b of flipBucketList(buckets)) commitBucket(b);
+  for (const b of flipBucketList(buckets)) commitFlipBucket(b);
   if (buckets.lo) { commitBucket(buckets.lo.glow, glowVis); commitBucket(buckets.lo.ring, ringVis); }
 }
 
@@ -329,6 +329,9 @@ function createBucket(scene, id, capacity, texture, blending, radiance = 1.0, fl
     axis,
     dynamicBufferOwner,
     writeCount: 0,
+    // Last state handed to commitBucket; -1/null means never committed.
+    committedWriteCount: -1,
+    committedVisible: null,
   };
 }
 
@@ -336,6 +339,26 @@ function dynamicAttribute(length, itemSize) {
   const attribute = new THREE.InstancedBufferAttribute(new Float32Array(length), itemSize);
   attribute.setUsage(THREE.DynamicDrawUsage);
   return attribute;
+}
+
+function commitFlipBucket(bucket) {
+  const visible = bucket.writeCount > 0;
+  // Quiet flight: once an empty bucket was hidden by its last commit, later
+  // empty frames submit nothing. Skipping leaves coordinator work (the
+  // initial/context-restore forceFull and any unconsumed pending spans)
+  // untouched until publication consumes it. The first empty commit (no
+  // recorded state) and a live-to-empty transition fall through, so stale
+  // instances are retired by exactly one commit that clears count/visibility.
+  if (bucket.writeCount === 0
+    && bucket.committedWriteCount === 0
+    && bucket.committedVisible === false
+    && bucket.mesh.count === 0
+    && bucket.mesh.material.visible === false) {
+    return;
+  }
+  commitBucket(bucket);
+  bucket.committedWriteCount = bucket.writeCount;
+  bucket.committedVisible = visible;
 }
 
 function commitBucket(bucket, materialVisible = null) {
