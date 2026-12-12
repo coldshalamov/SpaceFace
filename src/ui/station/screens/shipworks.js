@@ -136,7 +136,9 @@ import { bindStationMarkup, markStationControl, stationControlAttrs, stationCont
 import { counted } from '../../numberFormat.js';
 import { createFittedPilotCard, injectPilotCardsCss, pilotCardFace } from '../../pilotCards.js';
 import { attackModifiersFromFit } from '../../../combat/adventureAttackReaders.js';
-import { adventureFittedRank, normalizeAdventureFitted } from '../../../data/pilotAdventure.js';
+import { adventureFittedRank, normalizeAdventureFitted, resolveAdventureRankRoute } from '../../../data/pilotAdventure.js';
+import { STARTER_JOBS, starterJobStepsDone } from '../../../data/starterJobs.js';
+import { swarmEarnedCrossoverIds } from '../../../data/swarmCrossover.js';
 import { swarmRankCardIds, swarmRankCapFor, SWARM_RANK_TRAITS } from '../../../data/swarmRanks.js';
 import { applyFirstHourDefaults } from '../../../data/firstHourProfileKeys.js';
 import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
@@ -628,16 +630,22 @@ function rankShelfQuote(traitId, buyer) {
 function buildRow(state, id, rank, held, buyer) {
   // `note` is why the card cannot be bought here, and only that: a card with a key carries none.
   const row = { id, name: (pilotCardFace(state, id) || {}).name || id, rank, held,
-    defId: null, price: null, note: null, buy: null };
+    defId: null, price: null, note: null, buy: null, route: null };
   const traitId = SWARM_RANK_TRAITS[id];
   if (!traitId || !RANK_RIGS_BY_TRAIT.has(traitId)) {
     row.note = 'Swarm only';
     return row;
   }
+  // The working Adventure route the counter cannot speak for (fh2-inherit-route): the
+  // first-ticket gate on its shelf, or the episode that grants the fitted rank itself.
+  // Read only where no key stands — a card with a buy carries no route, and a Swarm-only
+  // card carries none either. The counter's own reason in `note` is untouched.
+  const routeNote = () => resolveAdventureRankRoute(id, buyer.routeView).note;
   // A berth with no outfitting bay keeps every counter key dark, so no card is a key here
   // either: the counter's own reason stands in its place.
   if (!buyer.outfit) {
     row.note = inSentenceCase(buyer.outfitReason);
+    row.route = routeNote();
     return row;
   }
   const shelf = rankShelfQuote(traitId, buyer);
@@ -645,10 +653,12 @@ function buildRow(state, id, rank, held, buyer) {
   row.defId = def.id;
   if (shelf.place === 0) {
     row.note = quote.state === 'standing' ? 'needs standing' : 'needs research';
+    row.route = routeNote();
     return row;
   }
   if (shelf.place === 1) {
     row.note = 'no free utility slot';
+    row.route = routeNote();
     return row;
   }
   const buy = { defId: def.id, slotIndex: shelf.slotIndex };
@@ -710,6 +720,19 @@ export function fittedRanksModel(state, ship) {
     stationId: state.ui && state.ui.docked === true ? state.ui.dockedStationId : null,
     outfit: availability.outfitEnabled,
     outfitReason: availability.outfitLabel,
+    // fh2-inherit-route: the facts the rank-route resolver reads — the pilot's own fitted
+    // record, the episodes this file has cleared, the first ticket, the research and the
+    // milestone ledger as earned ids (a credential beside learning, never a rank).
+    routeView: {
+      pilot: state.player?.pilot,
+      clearedEpisodeIds: Object.entries((state.missions && state.missions.episodes) || {})
+        .filter(([, receipt]) => receipt && receipt.clearedAt != null)
+        .map(([episodeId]) => episodeId),
+      starterTicketDone: STARTER_JOBS.some(({ id }) => starterJobStepsDone(state, id) > 0),
+      researched: (state.player && (state.player.researchedNodes || state.player.researched)) || [],
+      crossoverEarnedIds: swarmEarnedCrossoverIds(),
+      stationId: state.ui && state.ui.docked === true ? state.ui.dockedStationId : null,
+    },
   };
   const rows = [];
   for (const id of swarmRankCardIds()) {
@@ -739,7 +762,7 @@ function buildRowEl(row) {
   name.textContent = row.name;
   const sub = document.createElement('span');
   sub.className = 'k-row__sub';
-  sub.textContent = `rank ${row.rank} flown · ${row.held ? `${row.held} held` : 'none held'}${row.note ? ` · ${row.note}` : ''}`;
+  sub.textContent = `rank ${row.rank} flown · ${row.held ? `${row.held} held` : 'none held'}${row.note ? ` · ${row.note}` : ''}${row.route ? ` · ${row.route}` : ''}`;
   sub.style.whiteSpace = 'normal';
   name.appendChild(sub);
   item.appendChild(name);

@@ -11,10 +11,13 @@
 // A level is one point: level 1 holds none, level 11 holds ten.
 
 import {
-  SWARM_RANK_BOUNCE_ID, SWARM_RANK_KNOCK_ID,
+  SWARM_RANK_BOUNCE_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_SHOT_ID,
   SWARM_RANK_TRAITS, SWARM_RANK_WIDE_ID, SWARM_RANK_LONG_REEL_ID,
   swarmRankCapFor, swarmRankCardIds,
 } from './swarmRanks.js';
+import { ADVENTURE_TRAIT_MAP_BY_ID } from './adventureTraitMap.js';
+import { ADVENTURE_EPISODES } from './adventureEpisodes.js';
+import { SWARM_MILESTONE_BLUEPRINTS } from './swarmCrossover.js';
 
 export const ADVENTURE_XP_POINT_BASE = 100;
 export const ADVENTURE_XP_POINT_STEP = 60;
@@ -102,6 +105,113 @@ export const ADVENTURE_HOUR_ONE_OFFERS = Object.freeze({
   twinMount: Object.freeze({ station_helios: Object.freeze({ price: 1_200 }) }),
   bankShot: Object.freeze({ station_helios: Object.freeze({ price: 1_500, afterStarterTicket: true }) }),
 });
+
+/** The hour-one shelf offer each ranked primitive's first rig rides on, where it has one. */
+const HOUR_ONE_OFFER_KEY_BY_PRIMITIVE = Object.freeze({
+  [SWARM_RANK_SHOT_ID]: 'twinMount',
+  [SWARM_RANK_BOUNCE_ID]: 'bankShot',
+});
+
+/** Show an Adventure route beside the counter quote. A Swarm unlock stocks a rig without fitting it. */
+export function resolveAdventureRankRoute(primitiveId, view = {}) {
+  const src = view && typeof view === 'object' ? view : {};
+  const traitId = SWARM_RANK_TRAITS[primitiveId] || null;
+  const traitRow = traitId ? ADVENTURE_TRAIT_MAP_BY_ID[traitId] : null;
+  const fittedRank = adventureFittedRank(src.pilot, primitiveId);
+  const cap = swarmRankCapFor(primitiveId);
+  const cleared = new Set(src.clearedEpisodeIds || []);
+  const researched = new Set(src.researched || []);
+  const earnedMilestones = new Set(src.crossoverEarnedIds || []);
+
+  const milestoneRow = SWARM_MILESTONE_BLUEPRINTS.find((row) => row.primitiveId === primitiveId) || null;
+  const milestone = milestoneRow ? {
+    blueprintId: milestoneRow.id,
+    round: milestoneRow.round,
+    stationId: milestoneRow.stationId,
+    fittingId: milestoneRow.fittingId,
+    earned: earnedMilestones.has(milestoneRow.id),
+  } : null;
+
+  const offerKey = HOUR_ONE_OFFER_KEY_BY_PRIMITIVE[primitiveId] || null;
+  const offers = offerKey ? ADVENTURE_HOUR_ONE_OFFERS[offerKey] : null;
+  const shelfStationId = offers ? Object.keys(offers)[0] : null;
+  const shelfOffer = offers && shelfStationId ? offers[shelfStationId] : null;
+  const hourOne = shelfOffer ? {
+    stationId: shelfStationId,
+    price: shelfOffer.price,
+    afterStarterTicket: shelfOffer.afterStarterTicket === true,
+    open: shelfOffer.afterStarterTicket !== true
+      || src.starterTicketDone === true
+      || !!(milestone && milestone.earned && milestone.stationId === shelfStationId),
+  } : null;
+
+  const episodeRow = traitId
+    ? ADVENTURE_EPISODES.find((row) => row.rewardItemId === traitId) || null : null;
+  const episode = episodeRow ? {
+    id: episodeRow.id,
+    name: episodeRow.name,
+    siteId: episodeRow.siteId,
+    requires: [...episodeRow.requires],
+    cleared: cleared.has(episodeRow.id),
+    requiresMet: episodeRow.requires.every((id) => cleared.has(id)),
+  } : null;
+
+  const routes = [];
+  if (fittedRank >= cap) {
+    routes.push({ kind: 'owned', rank: fittedRank, cap });
+  } else {
+    const shelfRoute = hourOne ? {
+      kind: 'shelf',
+      stationId: hourOne.stationId,
+      price: hourOne.price,
+      open: hourOne.open,
+    } : null;
+    const episodeRoute = episode && !episode.cleared ? {
+      kind: 'episode',
+      episodeId: episode.id,
+      requiresMet: episode.requiresMet,
+    } : null;
+    // A stocked local shelf leads — open now, or opened by the first ticket at this dock —
+    // ahead of a distant episode lead; the episode leads anywhere else.
+    const localShelf = shelfRoute && (!src.stationId || src.stationId === shelfRoute.stationId);
+    if (localShelf) routes.push(shelfRoute);
+    if (episodeRoute) routes.push(episodeRoute);
+    if (shelfRoute && !localShelf) routes.push(shelfRoute);
+    if (traitRow && traitRow.tech && !researched.has(traitRow.tech)) {
+      routes.push({ kind: 'research', techId: traitRow.tech });
+    }
+  }
+
+  const noteParts = [];
+  if (hourOne && hourOne.afterStarterTicket && !hourOne.open) {
+    noteParts.push('settle your first ticket to open its shelf');
+  }
+  if (episode && !episode.cleared) {
+    if (episode.requiresMet) {
+      noteParts.push(`clear ${episode.name} for the rank itself`);
+    } else {
+      const missingId = episode.requires.find((id) => !cleared.has(id));
+      const missing = ADVENTURE_EPISODES.find((row) => row.id === missingId);
+      noteParts.push(`clear ${missing ? missing.name : missingId} first, then ${episode.name}, for the rank itself`);
+    }
+  }
+
+  return {
+    primitiveId,
+    traitId,
+    rigId: traitRow ? traitRow.fittedId : null,
+    techId: traitRow ? traitRow.tech : null,
+    fittedRank,
+    cap,
+    swarmOnly: !traitRow,
+    hourOne,
+    episode,
+    milestone,
+    routes,
+    lead: routes[0] || null,
+    note: fittedRank < cap && noteParts.length ? noteParts.join(' · ') : null,
+  };
+}
 
 /** A fresh Adventure pilot record (state.player.pilot). */
 export function createAdventurePilot() {
