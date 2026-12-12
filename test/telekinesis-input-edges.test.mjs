@@ -144,7 +144,10 @@ test('reference-tape descriptors (type and button only) still produce the edges'
       [['right', true, 30, 40], ['right', false, 130, 140], ['left', true, 130, 140], ['left', false, 130, 140]]);
     host.ingestLaneDomEvent({ type: 'mousedown', button: 0 });
     host.ingestLaneDomEvent({ type: 'mouseup', button: 0 });
-    assert.deepEqual(host._keyEdgeQueue.map((e) => e.action), ['fire'], 'LMB still replays as fire when not aiming');
+    tick(host, state);
+    assert.equal(state.input.fire, true, 'the first free tick consumes the press');
+    tick(host, state);
+    assert.equal(state.input.fire, false, 'the following tick consumes the release');
   } finally { host.destroy(); }
 });
 

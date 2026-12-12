@@ -150,37 +150,32 @@ function requireLease(slot, token) {
   return slot.data;
 }
 
-function copyRecord(target, source) {
-  if (!target || typeof target !== 'object') {
-    throw new TypeError('InputCommandSnapshot reader requires a caller-owned record');
-  }
-  target.sequence = source.sequence;
-  target.targetTick = source.targetTick;
-  target.lifecycleGeneration = source.lifecycleGeneration;
-  for (const key of COMMAND_KEYS) target[key] = source[key];
-  for (const key of AXIS_KEYS) target.axes[key] = source.axes[key];
-  for (const key of ACTION_KEYS) target.actions[key] = source.actions[key];
-  for (const key of MASSLINE_KEYS) target.massline[key] = source.massline[key];
-  for (const key of TRAVEL_KEYS) target.travelDrive[key] = source.travelDrive[key];
-  for (const key of AUTO_TARGET_KEYS) target.autoTarget[key] = source.autoTarget[key];
-  return target;
-}
-
 function createSlot() {
   const slot = {
     status: SLOT_FREE,
     priorTargetTick: 0,
     activeLease: 0,
-    data: createInputCommandSnapshotRecord(),
+    data: { sequence: 0, targetTick: 0, lifecycleGeneration: 0 },
+    row: new Array(COMMAND_WIDTH),
+    view: null,
     reader: null,
   };
   slot.reader = Object.freeze({
     copyTo(token, target) {
-      return copyRecord(target, requireLease(slot, token));
+      const header = requireLease(slot, token);
+      if (!target || typeof target !== 'object') {
+        throw new TypeError('InputCommandSnapshot reader requires a caller-owned record');
+      }
+      target.sequence = header.sequence;
+      target.targetTick = header.targetTick;
+      target.lifecycleGeneration = header.lifecycleGeneration;
+      return unpackCommand(target, slot.row, 0);
     },
     read(token, group, key) {
-      const data = requireLease(slot, token);
-      if (group === 'metadata' || group === 'command') return data[key];
+      const header = requireLease(slot, token);
+      if (group === 'metadata') return header[key];
+      const data = slot.view ??= unpackCommand(createInputCommandSnapshotRecord(), slot.row, 0);
+      if (group === 'command') return data[key];
       const values = data[group];
       return values && typeof values === 'object' ? values[key] : undefined;
     },
@@ -188,8 +183,12 @@ function createSlot() {
   return slot;
 }
 
-function copyInput(slot, input) {
-  const data = slot.data;
+// Both the observer queue and the replay ring use this scalar layout. Keep
+// analog values at simulation precision and preserve nullable commands.
+const COMMAND_WIDTH = COMMAND_KEYS.length + AXIS_KEYS.length + ACTION_KEYS.length
+  + MASSLINE_KEYS.length + TRAVEL_KEYS.length + AUTO_TARGET_KEYS.length;
+
+function packCommand(row, at, input) {
   const source = input && typeof input === 'object' ? input : EMPTY_OBJECT;
   const aimWorld = source.aimWorld || EMPTY_OBJECT;
   const mouseNdc = source.mouseNdc || EMPTY_OBJECT;
@@ -199,38 +198,47 @@ function copyInput(slot, input) {
   const travel = source.travelDrive || EMPTY_OBJECT;
   const autoTarget = source.autoTargetVector || EMPTY_OBJECT;
 
-  data.boost = source.boost === true;
-  data.brake = source.brake === true;
-  data.fire = source.fire === true;
-  data.fireGroup = commandValue(source.fireGroup);
-  data.autoFire = source.autoFire === true;
-  data.aimIntentActive = source.aimIntentActive === true;
-  data.deployCountermeasure = source.deployCountermeasure === true;
-  data.tetherMode = commandValue(source.tetherMode);
+  row[at++] = source.boost === true;
+  row[at++] = source.brake === true;
+  row[at++] = source.fire === true;
+  row[at++] = commandValue(source.fireGroup);
+  row[at++] = source.autoFire === true;
+  row[at++] = source.aimIntentActive === true;
+  row[at++] = source.deployCountermeasure === true;
+  row[at++] = commandValue(source.tetherMode);
 
-  data.axes.moveX = finite(source.moveX);
-  data.axes.moveZ = finite(source.moveZ);
-  data.axes.turnIntent = finite(source.turnIntent);
-  data.axes.aimWorldX = finite(aimWorld.x);
-  data.axes.aimWorldZ = finite(aimWorld.z);
-  data.axes.aimAngle = finite(source.aimAngle);
-  data.axes.mouseNdcX = finite(mouseNdc.x);
-  data.axes.mouseNdcY = finite(mouseNdc.y);
-  data.axes.pointerScreenX = finite(pointer.x);
-  data.axes.pointerScreenY = finite(pointer.y);
-  data.axes.pointerScreenActive = pointer.active === true;
+  row[at++] = finite(source.moveX);
+  row[at++] = finite(source.moveZ);
+  row[at++] = finite(source.turnIntent);
+  row[at++] = finite(aimWorld.x);
+  row[at++] = finite(aimWorld.z);
+  row[at++] = finite(source.aimAngle);
+  row[at++] = finite(mouseNdc.x);
+  row[at++] = finite(mouseNdc.y);
+  row[at++] = finite(pointer.x);
+  row[at++] = finite(pointer.y);
+  row[at++] = pointer.active === true;
 
-  for (const key of ACTION_KEYS) data.actions[key] = commandValue(actions[key]);
-  for (const key of MASSLINE_KEYS) data.massline[key] = commandValue(massline[key]);
-  for (const key of TRAVEL_KEYS) data.travelDrive[key] = commandValue(travel[key]);
+  for (const key of ACTION_KEYS) row[at++] = commandValue(actions[key]);
+  for (const key of MASSLINE_KEYS) row[at++] = commandValue(massline[key]);
+  for (const key of TRAVEL_KEYS) row[at++] = commandValue(travel[key]);
 
-  data.autoTarget.active = autoTarget.active === true;
-  data.autoTarget.screenX = finite(autoTarget.screenX);
-  data.autoTarget.screenY = finite(autoTarget.screenY);
-  data.autoTarget.worldX = finite(autoTarget.worldX);
-  data.autoTarget.worldZ = finite(autoTarget.worldZ);
-  data.autoTarget.magnitude = finite(autoTarget.magnitude);
+  row[at++] = autoTarget.active === true;
+  row[at++] = finite(autoTarget.screenX);
+  row[at++] = finite(autoTarget.screenY);
+  row[at++] = finite(autoTarget.worldX);
+  row[at++] = finite(autoTarget.worldZ);
+  row[at++] = finite(autoTarget.magnitude);
+}
 
+function unpackCommand(data, row, at) {
+  for (const key of COMMAND_KEYS) data[key] = row[at++];
+  for (const key of AXIS_KEYS) data.axes[key] = row[at++];
+  for (const key of ACTION_KEYS) data.actions[key] = row[at++];
+  for (const key of MASSLINE_KEYS) data.massline[key] = row[at++];
+  for (const key of TRAVEL_KEYS) data.travelDrive[key] = row[at++];
+  for (const key of AUTO_TARGET_KEYS) data.autoTarget[key] = row[at++];
+  return data;
 }
 
 /**
@@ -287,15 +295,11 @@ export function createInputCommandHistory(options = {}) {
       ? options.capacity
       : Math.round(seconds * tickRate),
   ));
-  const slots = Array.from({ length: capacity }, () => ({
-    tick: -1,
-    sequence: 0,
-    lifecycleGeneration: 0,
-    data: createInputCommandSnapshotRecord(),
-    keys: Object.create(null),
-    events: [],
-    authored: null,
-  }));
+  // Three header fields followed by the sampled command. A flight writes
+  // directly here without building 1,800 sets of nested dictionaries at boot.
+  const width = 3 + COMMAND_WIDTH;
+  const rows = new Array(width * capacity);
+  const extras = new Array(capacity);
   let write = 0;
   let size = 0;
   let recorded = 0;
@@ -303,58 +307,56 @@ export function createInputCommandHistory(options = {}) {
   let firstTick = -1;
   let lastTick = -1;
 
-  function record(tick, input, meta = {}) {
+  function record(tick, input, meta = EMPTY_OBJECT) {
     const t = Number.isFinite(tick) ? Math.max(0, Math.floor(tick)) : 0;
-    if (size >= capacity) overwritten += 1;
-    const slot = slots[write];
-    slot.tick = t;
-    slot.sequence = Number.isSafeInteger(meta.sequence) ? meta.sequence : (recorded + 1);
-    slot.lifecycleGeneration = Number.isSafeInteger(meta.lifecycleGeneration)
-      && meta.lifecycleGeneration >= 0
-      ? meta.lifecycleGeneration
-      : 0;
-    copyInput({ data: slot.data }, input);
-    const keySource = meta.keys && typeof meta.keys === 'object' ? meta.keys : null;
-    slot.keys = Object.create(null);
-    if (keySource) {
-      for (const key of Object.keys(keySource)) {
-        if (keySource[key]) slot.keys[key] = true;
-      }
-    }
-    slot.events = Array.isArray(meta.events)
-      ? meta.events.map((ev) => (ev && typeof ev === 'object' ? { ...ev } : ev))
-      : [];
-    slot.authored = meta.authored && typeof meta.authored === 'object'
-      ? { ...meta.authored }
-      : null;
+    if (size >= capacity) overwritten++;
+    const at = write * width;
+    rows[at] = t;
+    rows[at + 1] = Number.isSafeInteger(meta.sequence) ? meta.sequence : recorded + 1;
+    rows[at + 2] = Number.isSafeInteger(meta.lifecycleGeneration) && meta.lifecycleGeneration >= 0
+      ? meta.lifecycleGeneration : 0;
+    packCommand(rows, at + 3, input);
+    extras[write] = meta.keys || meta.events?.length || meta.authored ? copyExtras(meta) : null;
     write = (write + 1) % capacity;
-    if (size < capacity) size += 1;
-    recorded += 1;
-    firstTick = firstTick < 0 ? t : firstTick;
+    if (size < capacity) size++;
+    recorded++;
+    if (firstTick < 0) firstTick = t;
     lastTick = t;
     return t;
   }
 
-  function slotAt(offsetFromNewest) {
-    return slots[(write - 1 - offsetFromNewest + capacity * 2) % capacity];
+  // Lab recordings can include authored data and discrete events. Live
+  // commands are already resolved by the input system and need neither.
+  function copyExtras(meta) {
+    const keys = Object.create(null);
+    for (const key of Object.keys(meta.keys || EMPTY_OBJECT)) if (meta.keys[key]) keys[key] = true;
+    const events = Array.isArray(meta.events)
+      ? meta.events.map(ev => ev && typeof ev === 'object' ? { ...ev } : ev) : [];
+    return { keys, events, authored: meta.authored ? { ...meta.authored } : null };
+  }
+
+  function index(i) {
+    return (write + capacity - 1 - i) % capacity;
+  }
+
+  function slotAt(i) {
+    const pos = index(i);
+    const at = pos * width;
+    return {
+      tick: rows[at], sequence: rows[at + 1], lifecycleGeneration: rows[at + 2],
+      data: unpackCommand(createInputCommandSnapshotRecord(), rows, at + 3),
+      ...copyExtras(extras[pos] || EMPTY_OBJECT),
+    };
   }
 
   function read(tick) {
     const t = Number.isFinite(tick) ? Math.floor(tick) : -1;
-    for (let i = 0; i < size; i++) {
-      const slot = slotAt(i);
-      if (slot.tick === t) return slot;
-    }
+    for (let i = 0; i < size; i++) if (rows[index(i) * width] === t) return slotAt(i);
     return null;
   }
 
-  function newest() {
-    return size > 0 ? slotAt(0) : null;
-  }
-
-  function oldest() {
-    return size > 0 ? slotAt(size - 1) : null;
-  }
+  function newest() { return size ? slotAt(0) : null; }
+  function oldest() { return size ? slotAt(size - 1) : null; }
 
   function forEach(fn) {
     if (typeof fn !== 'function') return;
@@ -366,21 +368,31 @@ export function createInputCommandHistory(options = {}) {
 
   function toFrames() {
     const frames = [];
-    forEach((slot) => {
-      frames.push({ tick: slot.tick, input: projectInputCommandRecord(slot.data, slot.keys, slot.authored) });
-    });
-    frames.sort((a, b) => a.tick - b.tick);
-    return frames;
+    const scratch = createInputCommandSnapshotRecord();
+    for (let i = 0; i < size; i++) {
+      const pos = index(i);
+      const at = pos * width;
+      const extra = extras[pos];
+      unpackCommand(scratch, rows, at + 3);
+      const input = projectInputCommandRecord(scratch, extra?.keys, extra?.authored);
+      if (options.live) {
+        input.aimAngle = scratch.axes.aimAngle;
+        input.lineLength = scratch.massline.lineLength;
+        input.orbitDirection = scratch.massline.orbitDirection;
+      }
+      frames.push({ tick: rows[at], input });
+    }
+    return frames.sort((a, b) => a.tick - b.tick);
   }
 
   function toEvents() {
     const events = [];
-    forEach((slot) => {
-      if (!slot.events.length) return;
-      for (const ev of slot.events) events.push({ ...ev, tick: slot.tick });
-    });
-    events.sort((a, b) => (a.tick - b.tick) || ((a.sequence | 0) - (b.sequence | 0)));
-    return events;
+    for (let i = 0; i < size; i++) {
+      const pos = index(i);
+      const extra = extras[pos];
+      if (extra) for (const ev of extra.events) events.push({ ...ev, tick: rows[pos * width] });
+    }
+    return events.sort((a, b) => (a.tick - b.tick) || ((a.sequence | 0) - (b.sequence | 0)));
   }
 
   function toTape() {
@@ -388,12 +400,8 @@ export function createInputCommandHistory(options = {}) {
   }
 
   function clear() {
-    for (const slot of slots) {
-      slot.tick = -1;
-      slot.events = [];
-      slot.authored = null;
-      slot.keys = Object.create(null);
-    }
+    rows.fill(undefined);
+    extras.fill(null);
     write = 0;
     size = 0;
     recorded = 0;
@@ -515,7 +523,8 @@ export function createInputCommandSnapshotQueue(capacity = 8) {
         `InputCommandSnapshot target mismatch (${actualTick} != ${slot.data.targetTick})`,
       );
     }
-    copyInput(slot, input);
+    packCommand(slot.row, 0, input);
+    if (slot.view) unpackCommand(slot.view, slot.row, 0);
     slot.status = SLOT_CAPTURED;
     capturedCount++;
     return sequence;

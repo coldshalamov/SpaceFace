@@ -238,6 +238,11 @@ test('the worker publishes commands after input update and before downstream mut
       assert.equal(host.state.tick, before + 1);
       assert.equal(reply.inputPublishes.length, 1);
       assert.equal(reply.inputPublishes[0].actualTick, before + 1);
+      const captured = host.host.inputHistory.newest();
+      assert.equal(captured.tick, before + 1);
+      assert.equal(captured.lifecycleGeneration, 5);
+      assert.equal(captured.data.axes.moveX, 0.5);
+      assert.equal(captured.data.actions.scanPulse, true);
       // Consumption is the main lane's job (applyLaneInputPublishes in
       // simLaneMain.js publishes each reply row into its snapshot queue and
       // consumes it); replay that consumption here from the reply row so the
@@ -329,3 +334,63 @@ test('an input history tape preserves reelDelta through record and toFrames', ()
   assert.equal(frames[1].input.reelDelta, 0.8, 'pay-out survives the tape');
 });
 
+
+test('a live lane with observer copies disabled records only executed ticks', async () => {
+  const { createSimTestHost } = await import('../src/testing/simTestHost.js');
+  const host = await createSimTestHost({ seed: 47, initExtra: { shipInputSnapshots: false } });
+  try {
+    const history = host.host.inputHistory;
+    const start = host.state.tick;
+    const n = history.recorded;
+    await host.send(0);
+    assert.equal(history.recorded, n);
+    const reply = await host.send(3);
+    assert.equal(reply.inputPublishes, undefined);
+    assert.deepEqual(history.toFrames().slice(-3).map(f => f.tick), [start + 1, start + 2, start + 3]);
+    assert.equal(history.recorded, n + 3);
+    assert.equal(history.newest().data.axes.aimAngle, history.toFrames().at(-1).input.aimAngle);
+
+    const down = { kind: 'domEvent', d: { type: 'mousedown', button: 0 } };
+    const up = { kind: 'domEvent', d: { type: 'mouseup', button: 0 } };
+    await host.send(0, down, up, down);
+    await host.send(0);
+    assert.equal(history.recorded, n + 3);
+    await host.send(3);
+    assert.deepEqual(history.toFrames().slice(-3).map(f => f.input.fire), [true, false, true]);
+    await host.send(1);
+    assert.equal(history.newest().data.fire, true, 'hold continues after the queued edges');
+    await host.send(1, up);
+    assert.equal(history.newest().data.fire, false);
+    await host.send(0, down, up, down, up);
+    await host.send(1);
+    await host.send(3);
+    assert.deepEqual(history.toFrames().slice(-4).map(f => f.input.fire), [true, false, true, false]);
+  } finally {
+    host.dispose();
+  }
+});
+
+test('wrapped history preserves exact commands, releases overwritten events and owns its readbacks', () => {
+  const history = createInputCommandHistory({ capacity: 2 });
+  const input = commandInput();
+  const queue = createInputCommandSnapshotQueue(1);
+  const expected = createInputCommandSnapshotRecord();
+  queue.publish(1, 2, 3, input);
+  queue.consume(1, (reader, token) => reader.copyTo(token, expected));
+  history.record(1, input, { events: [{ sequence: 1 }] });
+  history.record(2, input, { keys: { F: true }, events: [{ sequence: 9 }, { sequence: 4 }], authored: { aimAngle: -1.2 } });
+  input.actions.massline.phase = null;
+  history.record(3, input);
+  assert.equal(history.read(1), null);
+  const prior = history.read(2);
+  assert.deepEqual(prior.data, { ...expected, sequence: 0, targetTick: 0, lifecycleGeneration: 0 });
+  prior.data.axes.moveX = -99;
+  prior.events.length = 0;
+  assert.equal(history.oldest().data.axes.moveX, expected.axes.moveX);
+  assert.equal(history.newest().data.massline.phase, null);
+  assert.deepEqual(history.toEvents(), [{ sequence: 4, tick: 2 }, { sequence: 9, tick: 2 }]);
+  assert.equal(history.toFrames()[0].input.aimAngle, -1.2);
+  history.clear();
+  assert.equal(history.newest(), null);
+  assert.deepEqual(history.toTape(), { events: [], frames: [] });
+});

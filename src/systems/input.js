@@ -621,7 +621,8 @@ export function applyFlightKeyEvent(host, event = {}) {
   }
   const action = actionForCode(host.state, code);
   if (!SAMPLED_EDGE_ACTIONS.has(action)) return true;
-  if (!pressed && action !== 'tether') return true;
+  if (!pressed && action !== 'tether' && action !== 'fire') return true;
+  if (action === 'fire' && (host._m0 || host._heldExcept?.(host.state, action, code))) return true;
   const edge = { code, pressed, action, capturedAt: event.capturedAt };
   if (action === 'tether') {
     const downTimes = host._lineKeyDownTimes || (host._lineKeyDownTimes = Object.create(null));
@@ -683,14 +684,22 @@ function discardStaleTouchEdges(host, state) {
   }
 }
 
-function takeSampledPress(host, state, action) {
+// A sampled release must outrank a newer raw hold until its tick has run.
+function takeSampledEdge(host, state, action) {
   const queue = host._keyEdgeQueue;
-  if (!queue?.length || action === 'tether') return false;
-  const index = queue.findIndex((edge) => edge.pressed && edge.action === action);
-  if (index < 0) return false;
-  const [edge] = queue.splice(index, 1);
-  host._flightActions?.take(edge.actionSequence, state.tick);
-  return true;
+  if (!queue?.length) return null;
+  for (let i = 0; i < queue.length; i++) {
+    const edge = queue[i];
+    if (edge.action !== action) continue;
+    queue.splice(i, 1);
+    host._flightActions?.take(edge.actionSequence, state.tick);
+    return edge;
+  }
+  return null;
+}
+
+function takeSampledPress(host, state, action) {
+  return takeSampledEdge(host, state, action)?.pressed === true;
 }
 
 // Row 493: another press of this power is still waiting in the sampled queue, so the press taken
@@ -706,12 +715,9 @@ function queuedPowerPress(host, power) {
 }
 
 function takeOldestTetherEdge(host, state, allowThrowTap) {
+  const edge = takeSampledEdge(host, state, 'tether');
+  if (!edge) return null;
   const queue = host._keyEdgeQueue;
-  if (!queue || queue.length === 0) return null;
-  const index = queue.findIndex((edge) => edge.action === 'tether');
-  if (index < 0) return null;
-  const [edge] = queue.splice(index, 1);
-  host._flightActions?.take(edge.actionSequence, state.tick);
   // A complete tap over a throwable must reach this tick even in slow time. A latch,
   // anchor, hold or other seat still needs its own ordered transition.
   if (allowThrowTap && edge.pressed && edge.attachment && edge.source !== 'touch'
@@ -1121,7 +1127,8 @@ export function domMouseDownEvent(host, d = {}) {
         host._kbmActivityPending = true;
         return;
       }
-      if (!appendFlightEdge(host, { action: 'fire', pressed: true, source: 'mouse', capturedAt: d.capturedAt })) return;
+      if (!host._held?.(host.state, 'fire')
+        && !appendFlightEdge(host, { action: 'fire', pressed: true, source: 'mouse', capturedAt: d.capturedAt })) return;
     }
     host._m0 = true;
   }
@@ -1168,6 +1175,9 @@ export function domMouseUpEvent(host, d = {}) {
     if (host._tkLeftDown) {
       host._tkLeftDown = false;
       pushTelekinesisEdge(host, 'left', false);
+    }
+    if (host._m0 && !host._held?.(host.state, 'fire')) {
+      appendFlightEdge(host, { action: 'fire', pressed: false, source: 'mouse', capturedAt: d.capturedAt });
     }
     host._m0 = false;
     host._birthFenceMouse0 = false;
@@ -1390,6 +1400,10 @@ export const input = {
               discardSampledTouchPresses(this, action);
               quarantine[action] = held;
             } else if (d.frame?.active === false || !held) {
+              if (action === 'fire' && wasHeld[action] && !quarantine[action] && d.frame?.active) {
+                appendFlightEdge(this, { action, pressed: false, source: 'touch',
+                  sector: this.state.world?.currentSectorId, capturedAt: d.capturedAt }, 'drop');
+              }
               quarantine[action] = false;
             } else if (!wasHeld[action] && !quarantine[action]) {
               appendFlightEdge(this, { action, pressed: true, source: 'touch',
@@ -2359,8 +2373,9 @@ export const input = {
       ? pilotProjection.moveZ
       : (up ? 1 : 0) - (down ? 1 : 0);
     let kbdBoost = pilotProjection ? pilotProjection.boost : kbdBoostHeld;
-    const sampledFire = takeSampledPress(this, state, 'fire');
-    const kbdFire = (this._m0 && !telekinesisAiming(this)) || this._held(state, 'fire') || sampledFire;
+    const fireEdge = takeSampledEdge(this, state, 'fire');
+    const kbdFire = fireEdge && fireEdge.source !== 'touch'
+      ? fireEdge.pressed : (this._m0 || this._held(state, 'fire'));
 
     // --- gamepad merge (drive: left stick = yaw/throttle; twinstick: left = world-frame
     //     drive vector; right stick = aim, RT/LT/RB fire/mine/boost) ---
@@ -2514,7 +2529,8 @@ export const input = {
     }
     // Pad and touch reach telekinesis through the same edges the mouse makes; while a cast is open
     // the fire button throws instead of shooting.
-    inp.fire = !telekinesisAiming(this) && (kbdFire || gpFire || tpFire);
+    const touchFire = fireEdge?.source === 'touch' ? fireEdge.pressed : tpFire;
+    inp.fire = !telekinesisAiming(this) && !!(kbdFire || gpFire || touchFire);
     // Explicit device input interrupts G-stick steering without switching off gun targeting.
     // Do not infer this from the auto pilot's axes one system later: those include reverse
     // components while turning and used to silently press the player's brake.

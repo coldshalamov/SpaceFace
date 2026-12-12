@@ -1618,7 +1618,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     // stage-1 command channel: per-directive attribution + input tape recording
     lastInputSeq: 0,
     lastInputWallMs: 0,
-    inputHistory: createInputCommandHistory(),
+    inputHistory: null,
     commandDropped: 0,
     // timing
     totalWorkNs: 0n,
@@ -2950,10 +2950,15 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     // Live play needs only the newest input attribution and a capture count.
     const shipInputSnapshots = msg.shipInputSnapshots !== false;
     host.inputPublishes = [];
+    const tickMeta = { lifecycleGeneration: 0 };
     host.tickBoundary = {
       publishInputCommand(input, actualTick, activityStamp) {
         host.lastInputSeq = Number.isSafeInteger(input?._activitySeq) ? input._activitySeq : 0;
         host.lastInputWallMs = Number.isFinite(activityStamp?.wallMs) ? activityStamp.wallMs : 0;
+        // Record resolved intent once per executed tick. A zero-step wake or
+        // a batch of pointer messages is not a simulation command.
+        tickMeta.lifecycleGeneration = host.lifecycleGeneration;
+        host.inputHistory.record(actualTick, input, tickMeta);
         if (shipInputSnapshots) {
           host.inputPublishes.push({
             actualTick, inputSeq: host.lastInputSeq, inputWallMs: host.lastInputWallMs,
@@ -3023,6 +3028,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     host.lifecycleGeneration = Number.isSafeInteger(msg.generation) && msg.generation >= 0
       ? msg.generation : (Number.isSafeInteger(msg.timeEffectsSnapshot?.generation) ? msg.timeEffectsSnapshot.generation : 0);
     host.profile = msg.profile === 'production' ? 'production' : 'legacy47a';
+    host.inputHistory = createInputCommandHistory({ live: host.profile === 'production' });
     // E2: the realm profiler is off unless the host asked for it. Enabling it here (before
     // init) keeps the cost out of every normal boot and gives a probe one switch.
     host.systemProfileRequested = msg.systemProfile === true;
@@ -3378,13 +3384,13 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     host.lastInputSeq = drain.inputSeq || 0;
     host.lastInputWallMs = drain.inputWallMs || 0;
     host.commandDropped += drain.dropped;
-    for (const env of msg.commands || []) {
-      if (env && env.t === 'input' && env.p && env.p.input) {
-        host.inputHistory.record(state.tick, env.p.input, { sequence: env.seq });
+    const production = host.profile === 'production';
+    if (!production) {
+      for (const env of msg.commands || []) {
+        if (env?.t === 'input' && env.p?.input) host.inputHistory.record(state.tick, env.p.input, { sequence: env.seq });
       }
     }
     const steps = Number.isSafeInteger(msg.steps) ? Math.max(0, msg.steps) : 1;
-    const production = host.profile === 'production';
     reconcileLaneComponentSelection(state);
     // Phase split for the lane's freeze forensics: workMs alone cannot tell a
     // contact-storm step batch from a command drain or a vitals/pack tail.
