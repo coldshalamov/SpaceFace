@@ -106,7 +106,7 @@ export async function prepareOpeningActors(actors, {
 }) {
   const window = Math.max(1, width | 0);
   const device = currentResidencyContextGeneration();
-  const pending = [];
+  const pending = new Array(actors.length);
   const progress = renderer && actors.length ? beginBootWork(renderer, 'actors', actors.length) : null;
   let ticket;
   let cancelled = false;
@@ -141,21 +141,27 @@ export async function prepareOpeningActors(actors, {
 
   try {
     let started = 0;
-    function fill(limit) {
-      while (started < actors.length && started < limit) {
-        // Observe later failures even while the head is awaiting GL.
-        pending[started % window] = prepare(actors[started++]).then(
-          row => ({ row }), error => ({ error }));
-      }
+    // Each free decoder immediately takes the next ship. A slow first hull
+    // may delay showing the others, but cannot leave decoder slots idle.
+    function startNext() {
+      if (started >= actors.length || cancelled) return;
+      const index = started++;
+      pending[index] = prepare(actors[index]).then(row => {
+        if (window > 1) startNext();
+        return { row };
+      }, error => ({ error }));
     }
+    while (started < Math.min(actors.length, window)) startNext();
     for (let index = 0; index < actors.length; index++) {
       assertActive();
       // Name the actor blocking ordered publication, even while later decodes finish.
       const actor = actors[index];
       const head = { id: actor.id, type: actor.type, leg: 'model' };
       if (opening) opening.currentActor = ticket = head;
-      fill(index + window);
-      const slot = await pending[index % window];
+      // On memory-limited devices finish the previous upload before decoding.
+      if (window === 1 && index > 0) startNext();
+      const slot = await pending[index];
+      pending[index] = null;
       if ('error' in slot) throw slot.error;
       assertActive();
       if (!slot.row || !slot.row.current()) {
@@ -171,9 +177,6 @@ export async function prepareOpeningActors(actors, {
           + ` [${root?.userData?.authoredAssetState || 'no-root'}, ${result?.status || 'no-verdict'}]`
           + (reason ? ' ' + String(reason).slice(0, 320) : ''));
       }
-      // The decoder slot is free. Refill it while the renderer owns this actor,
-      // without parallelizing final GL touches or increasing mobile residency.
-      if (window > 1) fill(index + window + 1);
       const playerPackage = root.userData.playerFlightPackage;
       const checkFit = () => {
         if (!playerPackage && !root.userData.playerFlightPackage) return;

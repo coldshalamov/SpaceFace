@@ -25,7 +25,7 @@ import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } 
 import * as lifecycleHelpers from '../src/core/sectorEnterDefer.js';
 import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
 import { collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps } from '../src/render/residencyManager.js';
-import { stampGeometryGpuResident } from '../src/render/residencyManager.js';
+import { currentResidencyContextGeneration, stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import { retainPackageGeometryCpu } from '../src/render/packageCpuDetach.js';
 import { createOpeningLoadingAdmission, createSlicedYield, observePipelineAdmission, prepareMobileOpeningFirstPicture, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
 import { createCatalogStationRestore } from '../src/save/catalogStationRestore.js';
@@ -218,6 +218,7 @@ test('actual best-effort admission neither touches nor stamps a timed-out compil
     state: { mode: 'loading', render: {} }, cam: { obj: {} }, renderer: {},
     isRetiredRigidOpaqueBatch: () => false,
     openingStillBlocking: () => false,
+    currentResidencyContextGeneration, rendererGenerationIsActive: () => true,
     laneWarn: (...args) => { throw args[3] || new Error('unexpected admission warning'); },
     inFlightSubjectAdmissions: new Map(), pipelineAdmissions: {}, gpuResidencyAdmissions: {},
     compilePipelineSubject: () => Promise.resolve(ready ? { skipped: false } : { incomplete: true, readinessTimedOut: true }),

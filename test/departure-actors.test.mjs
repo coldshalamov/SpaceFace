@@ -44,15 +44,20 @@ test('opening overlaps independent requests but touches and publishes in roster 
     assert.equal(meter.pending().completed, root.id - 1);
     return admit(root, opts);
   };
-  let release;
+  let release, reachedThird;
   const first = new Promise(resolve => { release = resolve; });
+  const third = new Promise(resolve => { reachedThird = resolve; });
   options.request = async root => {
     events.push('start' + root.id);
     if (root.id === 1) await first;
+    if (root.id === 3) reachedThird();
   };
   const ready = prepareOpeningActors(actors, options);
   await Promise.resolve();
   assert.deepEqual(events, ['start1', 'start2']);
+  await third;
+  assert.deepEqual(events, ['start1', 'start2', 'start3'],
+    'a free decoder starts the third ship while the first remains blocked');
   assert.deepEqual(options.opening.currentActor, { id: 1, type: 'ship', leg: 'model' });
   release();
   await ready;
