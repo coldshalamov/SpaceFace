@@ -7,19 +7,85 @@
 // actually emits (src/systems/traffic.js TRAFFIC_RADIO_ROLES / TRAFFIC_RADIO_SITUATIONS
 // in src/data/barks.js): hauler, courier, miner, patrol.
 //
-// The picker is the second key behind faction voice: callers that already hold a
-// faction/deed line (a band eventKey report) speak that first — see selectBandLine
-// in src/data/bandRadio.js — and only fall to this bank for generic rotation near
-// a town. Town identity resolves by the town's real station/sector ids
-// (src/data/sectors.js, src/data/frontierRegions/south.js, the town station list
-// in src/systems/plants/radioObserver.js). Picks ride hash32 over the run seed,
-// town, kind and sequence, and walk forward past any line in the caller's recent
-// history, so a town never repeats itself inside its own recent window and the
-// bark director's ten-minute line memory sees a fresh text every time.
+// Voice order is faction first, then town, then the caller's generic line:
+// pickTownRadioLine consults a faction bank for the speaking ship's faction
+// before this town bank, and returns null (generic stands) for unknown
+// town/kind. No faction banks are authored yet for the first-hour factions
+// (TOWN_RADIO_FACTION_VOICES is the empty registry the hook reads), so today
+// the town bank is what speaks — and the three towns sharing faction_mts
+// (Tethys, Dione, Pallas) already sound distinct by town. A deed/faction-
+// channel line a caller already holds still beats both — see selectBandLine
+// in src/data/bandRadio.js. Town identity resolves by the town's real
+// station/sector ids (src/data/sectors.js, src/data/frontierRegions/south.js,
+// the town station list in src/systems/plants/radioObserver.js), from live
+// station entities through resolveTownRadioTownNearEntities — the ONE
+// resolver both the tuned band (src/systems/bandRadio.js) and the automatic
+// traffic radio (src/systems/traffic.js) share. Picks ride hash32 over the
+// run seed, town, kind and sequence, and walk forward past any line in the
+// caller's recent history. Callers feed the picker the bark director's actual
+// recent-lines window (radioLedgerRecentTexts over its voice ledger, bounded
+// by BARK_LINE_REPEAT_S) instead of a never-expiring heard list, so a line
+// ages out of the window exactly when the director would let it speak again.
+// One line in four closes with the town's sign-off (same deterministic hash),
+// trimmed so the aired text never exceeds ninety characters.
 
 import { hash32 } from '../core/rng.js';
+import { BARK_LINE_REPEAT_S } from './barkPolicy.js';
 
 export const TOWN_RADIO_EVENT_KINDS = Object.freeze(['hauler', 'courier', 'miner', 'patrol']);
+
+/** Centre-to-centre range at which a live town station lends its voice. */
+export const TOWN_RADIO_RANGE_WU = 1500;
+
+/** The ONE role -> town-bank-kind table both radio producers share. Traffic
+ * roles are already the bank kinds; freight aliases fold onto hauler. */
+export const TOWN_RADIO_KIND_BY_ROLE = Object.freeze({
+  hauler: 'hauler', courier: 'courier', miner: 'miner', patrol: 'patrol',
+  freighter: 'hauler', mule: 'hauler',
+});
+
+export function townRadioKindForRole(role) {
+  const key = String(role || '').toLowerCase();
+  return Object.hasOwn(TOWN_RADIO_KIND_BY_ROLE, key) ? TOWN_RADIO_KIND_BY_ROLE[key] : null;
+}
+
+/** Faction voice banks by faction id, then event kind: { factionId: { kind: lines } }.
+ * Empty today — the picker reads it first when a bank exists, so authoring one
+ * needs no picker change. Lines are strings or { id, text } rows. */
+export const TOWN_RADIO_FACTION_VOICES = Object.freeze({});
+
+/** Texts the bark director accepted inside its repeat window (its voice
+ * ledger rows, newest window only) — the recent history the picker walks past. */
+export function radioLedgerRecentTexts(ledgerRows, nowS, windowS = BARK_LINE_REPEAT_S) {
+  if (!Array.isArray(ledgerRows)) return [];
+  const now = Number(nowS);
+  const window = Number(windowS);
+  if (!Number.isFinite(now) || !Number.isFinite(window) || window <= 0) return [];
+  const out = [];
+  for (const row of ledgerRows) {
+    const t = Number(row && row.t);
+    if (!Number.isFinite(t) || now < t || now - t >= window) continue;
+    if (typeof row.text === 'string' && row.text) out.push(row.text);
+  }
+  return out;
+}
+
+/** Append a town sign-off as the closing clause, trimming the bank text at a
+ * word boundary so the aired line never exceeds ninety characters. */
+export function withTownSignOff(text, signOff) {
+  const core = String(text || '').replace(/[\s.]+$/, '');
+  const tail = String(signOff || '').trim();
+  if (!core || !tail) return String(text || '');
+  const joined = `${core}. ${tail}`;
+  if (joined.length <= 90) return joined;
+  const budget = 90 - tail.length - 2;
+  if (budget <= 20) return joined.slice(0, 90).trimEnd();
+  let trimmed = core.slice(0, budget);
+  const lastSpace = trimmed.lastIndexOf(' ');
+  if (lastSpace > 20) trimmed = trimmed.slice(0, lastSpace);
+  trimmed = trimmed.replace(/[\s.,;:—-]+$/, '');
+  return `${trimmed}. ${tail}`;
+}
 
 function voice(townId, kind, texts) {
   return Object.freeze(texts.map((text, index) => {
@@ -325,6 +391,28 @@ export function resolveTownRadioTown({
 }
 
 /**
+ * The one live-entity resolver both radio producers share: collect the live
+ * station-like rows from an entity collection (a Map or an array) and resolve
+ * the town voice for `pos` against them. No live station in range (or no
+ * collection) means no town voice — the generic pool keeps those places.
+ */
+export function resolveTownRadioTownNearEntities({
+  entities = null, pos = null, sectorId = null, rangeWu = TOWN_RADIO_RANGE_WU,
+} = {}) {
+  const rows = !entities ? [] : typeof entities.values === 'function'
+    ? [...entities.values()] : Array.isArray(entities) ? entities : [];
+  const stations = [];
+  for (const row of rows) {
+    if (!row || row.alive === false) continue;
+    const isStation = row.type === 'station'
+      || (row.data && typeof row.data.stationId === 'string');
+    if (isStation) stations.push(row);
+  }
+  if (!stations.length) return null;
+  return resolveTownRadioTown({ sectorId, pos, stations, rangeWu });
+}
+
+/**
  * One deterministic town line for an event kind. `seed` is the run/programme
  * seed (never ambient randomness); `sequence` advances the pick. Lines named in
  * `recentTexts`/`recentLineIds` (and `lastText`/`lastLineId`) are walked past
@@ -332,30 +420,81 @@ export function resolveTownRadioTown({
  * its recent history. Returns a frozen { id, text, townId, eventKind } or null
  * for an unknown town/kind.
  */
+function normalizeBankLines(rawLines, fallbackPrefix) {
+  if (!Array.isArray(rawLines)) return [];
+  const out = [];
+  for (let i = 0; i < rawLines.length; i++) {
+    const row = rawLines[i];
+    if (typeof row === 'string' && row) {
+      out.push({ id: `${fallbackPrefix}_${i + 1}`, text: row });
+    } else if (row && typeof row.text === 'string' && row.text) {
+      out.push({ id: typeof row.id === 'string' && row.id ? row.id : `${fallbackPrefix}_${i + 1}`, text: row.text });
+    }
+  }
+  return out;
+}
+
+function pickFromTownBank({
+  lines, seed, sequence, seenTexts, seenIds, townEntry, cleanKind, factionId, source,
+}) {
+  // One line in four closes with the town sign-off, chosen by the same hash
+  // family as the pick itself; faction-bank lines keep their own text.
+  const withSignOff = source === 'town'
+    && hash32((seed >>> 0) || 1, 'town-radio-signoff', townEntry.townId, cleanKind, sequence | 0) % 4 === 0;
+  const airedText = (row) => (withSignOff ? withTownSignOff(row.text, townEntry.signOff) : row.text);
+  const index = hash32((seed >>> 0) || 1, 'town-radio', townEntry.townId, cleanKind, sequence | 0) % lines.length;
+  for (let step = 0; step < lines.length; step++) {
+    const candidate = lines[(index + step) % lines.length];
+    const aired = airedText(candidate);
+    if (!seenTexts.has(candidate.text) && !seenTexts.has(aired) && !seenIds.has(candidate.id)) {
+      return Object.freeze({
+        id: candidate.id, text: aired, townId: townEntry.townId,
+        eventKind: cleanKind, factionId: factionId || townEntry.factionId || null, source,
+      });
+    }
+  }
+  // The whole bank is inside the caller's recent window: re-offer the hashed
+  // line. The caller owns what a refusal means (advance + generic fallback),
+  // so this never stalls a producer by itself.
+  const only = lines[index];
+  return Object.freeze({
+    id: only.id, text: airedText(only), townId: townEntry.townId,
+    eventKind: cleanKind, factionId: factionId || townEntry.factionId || null, source,
+  });
+}
+
 export function pickTownRadioLine({
   townId = null, stationId = null, sectorId = null, kind = null, eventKind = null,
   seed = 1, sequence = 0, recentTexts = null, recentLineIds = null, lastText = null, lastLineId = null,
+  factionId = null, factionBanks = null,
 } = {}) {
   const townEntry = townRadioTownById(townId)
     || townRadioTownForStationId(stationId)
     || townRadioTownForSectorId(sectorId);
   const cleanKind = String(eventKind || kind || '').toLowerCase();
   if (!townEntry || !TOWN_RADIO_EVENT_KINDS.includes(cleanKind)) return null;
-  const lines = townEntry.lines[cleanKind];
-  if (!lines || !lines.length) return null;
   const seenTexts = new Set(Array.isArray(recentTexts) ? recentTexts.filter((t) => typeof t === 'string') : []);
   const seenIds = new Set(Array.isArray(recentLineIds) ? recentLineIds.filter((t) => typeof t === 'string') : []);
   if (lastText) seenTexts.add(lastText);
   if (lastLineId) seenIds.add(lastLineId);
-  let index = hash32((seed >>> 0) || 1, 'town-radio', townEntry.townId, cleanKind, sequence | 0) % lines.length;
-  for (let step = 0; step < lines.length; step++) {
-    const candidate = lines[(index + step) % lines.length];
-    if (!seenTexts.has(candidate.text) && !seenIds.has(candidate.id)) {
-      return Object.freeze({ id: candidate.id, text: candidate.text, townId: townEntry.townId, eventKind: cleanKind });
-    }
+  // Faction voice is the primary key when the speaking ship's faction has its
+  // own bank for this kind; the town bank is next, and null (generic) last.
+  const banks = factionBanks || TOWN_RADIO_FACTION_VOICES;
+  const factionLines = factionId && banks && Object.hasOwn(banks, factionId)
+    ? normalizeBankLines(banks[factionId] && banks[factionId][cleanKind], `faction_${factionId}_${cleanKind}`)
+    : [];
+  if (factionLines.length) {
+    return pickFromTownBank({
+      lines: factionLines, seed, sequence, seenTexts, seenIds,
+      townEntry, cleanKind, factionId, source: 'faction',
+    });
   }
-  const only = lines[index];
-  return Object.freeze({ id: only.id, text: only.text, townId: townEntry.townId, eventKind: cleanKind });
+  const lines = townEntry.lines[cleanKind];
+  if (!lines || !lines.length) return null;
+  return pickFromTownBank({
+    lines, seed, sequence, seenTexts, seenIds,
+    townEntry, cleanKind, factionId, source: 'town',
+  });
 }
 
 export default TOWN_RADIO_VOICES;

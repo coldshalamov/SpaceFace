@@ -115,6 +115,10 @@ import {
 import { ASTEROIDS } from '../data/mining.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import { trafficRadioSituationFor, trafficRoleRadioFor } from '../data/barks.js';
+import {
+  pickTownRadioLine, resolveTownRadioTownNearEntities, townRadioKindForRole,
+  radioLedgerRecentTexts, TOWN_RADIO_RANGE_WU,
+} from '../data/townRadioVoice.js';
 import { barkDirector, barkSectorFightLive } from './barkDirector.js';
 import { SECTORS } from '../data/sectors.js';
 import {
@@ -4462,21 +4466,58 @@ export const traffic = {
       }
       if (fightLive === null) fightLive = barkSectorFightLive(state, now);
       if (fightLive) continue;
-      const picked = trafficRoleRadioFor(role,
-        hash32(seed, 'traffic-radio-line', role, String(e.id), Math.floor(now)));
-      if (!picked) continue;
+      const factionId = e.factionId || (e.data && e.data.factionId) || null;
       const seq = (this._trafficRadioSeq = (this._trafficRadioSeq || 0) + 1);
       const voiceId = `trafficRadio:${e.id}:${seq}`;
-      const factionId = e.factionId || (e.data && e.data.factionId) || null;
       const situation = trafficRadioSituationFor(role) || `${role}-hail`;
+      // fh2-d-radio-town-lines: this automatic radio needs no tuning, so it is
+      // where a town's voice reaches every player. When the speaking freighter
+      // is within town radio range of a live town station (the shared data-
+      // module resolver, keyed on the freighter itself), the line comes from
+      // that town's bank for the freighter's REAL role (one shared role->kind
+      // table) and real faction — faction bank first, then town, then generic.
+      // Away from a town, or for an unknown town, the generic role line stands
+      // unchanged. The picker walks past the director's recent-lines window.
+      let pickedText = null;
+      let pickedTownId = null;
+      const townKind = townRadioKindForRole(role);
+      if (townKind) {
+        const townCtx = resolveTownRadioTownNearEntities({
+          entities: state.entities,
+          pos: e.pos,
+          sectorId: state.world && state.world.currentSectorId,
+          rangeWu: TOWN_RADIO_RANGE_WU,
+        });
+        if (townCtx && townCtx.town) {
+          const directorRuntime = state.barkDirectorRuntime;
+          const townPicked = pickTownRadioLine({
+            townId: townCtx.town.townId,
+            kind: townKind,
+            factionId,
+            seed,
+            sequence: seq,
+            recentTexts: radioLedgerRecentTexts(directorRuntime && directorRuntime.voiceLedger, now),
+          });
+          if (townPicked) {
+            pickedText = townPicked.text;
+            pickedTownId = townPicked.townId;
+          }
+        }
+      }
+      if (!pickedText) {
+        const genericPicked = trafficRoleRadioFor(role,
+          hash32(seed, 'traffic-radio-line', role, String(e.id), Math.floor(now)));
+        if (!genericPicked) continue;
+        pickedText = genericPicked.text;
+      }
       // Through the real director admission (600 s line memory, speaker gap, telegraph
       // lull, mode tag), not raw voice.say — the per-role 30 s cap above stays in front.
       const admit = barkDirector && typeof barkDirector._admitBark === 'function'
         ? (req) => barkDirector._admitBark(req, voice, state)
         : (req) => voice.say(req);
-      const accepted = admit({
+      const admitLine = (text) => admit({
         channel: 'bark',
-        text: picked.text,
+        text,
         kind: 'barkDirector',
         ttl: 4,
         id: voiceId,
@@ -4491,6 +4532,18 @@ export const traffic = {
           return !!cur && cur.alive !== false;
         },
       });
+      let accepted = admitLine(pickedText);
+      if (!accepted && pickedTownId) {
+        // The director refused the town line: air the generic role line for
+        // this slot instead of leaving the lane silent.
+        const fallback = trafficRoleRadioFor(role,
+          hash32(seed, 'traffic-radio-line-fallback', role, String(e.id), Math.floor(now)));
+        if (fallback && admitLine(fallback.text)) {
+          accepted = true;
+          pickedText = fallback.text;
+          pickedTownId = null;
+        }
+      }
       if (!accepted) continue;
       bag[role] = now + TRAFFIC_RADIO_ROLE_GAP_S;
       if (this.bus && typeof this.bus.emit === 'function') {
@@ -4498,10 +4551,11 @@ export const traffic = {
           entityId: e.id,
           situation,
           reason: 'traffic-radio',
-          text: picked.text,
+          text: pickedText,
           factionId,
           register: role,
           voiceId,
+          ...(pickedTownId ? { townId: pickedTownId } : {}),
           t: now,
         });
       }

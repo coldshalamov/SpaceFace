@@ -18,6 +18,7 @@ import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { TRAFFIC_RADIO_REGISTER } from '../src/data/barks.js';
+import { townRadioTownForSectorId, withTownSignOff } from '../src/data/townRadioVoice.js';
 import { resolveBarkVoice } from '../src/audio/barkVoice.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { traffic, TRAFFIC_RADIO_ROLE_GAP_S } from '../src/systems/traffic.js';
@@ -94,6 +95,16 @@ function freighterByRole(state, role) {
   return rec ? state.entities.get(rec.id) : null;
 }
 
+// fh2-d-radio-town-lines (fix round): automatic traffic radio near a live town
+// station speaks that town's bank for the freighter's real role; away from one
+// the generic role line stands. A town receipt names its town.
+const HELIOS_TOWN = townRadioTownForSectorId(HELIOS);
+function isHeliosTownLine(role, text) {
+  return !!HELIOS_TOWN && HELIOS_TOWN.lines[role].some(
+    (line) => line.text === text || withTownSignOff(line.text, HELIOS_TOWN.signOff) === text,
+  );
+}
+
 test('real sector spawn: every radio role appears and speaks in role through admission onto the arbiter', () => {
   const h = boot();
 
@@ -125,13 +136,25 @@ test('real sector spawn: every radio role appears and speaks in role through adm
     assert.ok(mine.length >= 1, `${role} speaks in the freight pocket (receipts: ${h.receipts.length})`);
   }
 
+  // The ordinary route: no tuner touched. Freighters speaking within town
+  // radio range of the live Helios station use the Helios bank for their real
+  // role, named on the receipt; generic receipts carry no town.
+  const townReceipts = h.receipts.filter((r) => r.townId);
+  assert.ok(townReceipts.length >= 1,
+    `automatic traffic radio reaches town voice without hand-tuning (town receipts: ${townReceipts.length})`);
+  for (const receipt of townReceipts) {
+    assert.equal(receipt.townId, 'helios');
+    assert.ok(isHeliosTownLine(receipt.register, receipt.text),
+      `${receipt.register} town line comes from the Helios ${receipt.register} bank: ${receipt.text}`);
+  }
+
   // Every receipt: in-role line, role situation, per-role 30 s cap, arbiter queue id-match,
   // and no text repeats inside the director's ten-minute line memory (global, any speaker).
   for (const role of RADIO_ROLES) {
     const mine = h.receipts.filter((r) => r.register === role);
     for (let i = 0; i < mine.length; i++) {
-      assert.ok(TRAFFIC_RADIO_REGISTER[role].includes(mine[i].text),
-        `${role} line comes from its role set: ${mine[i].text}`);
+      assert.ok(TRAFFIC_RADIO_REGISTER[role].includes(mine[i].text) || isHeliosTownLine(role, mine[i].text),
+        `${role} line comes from its generic role set or the Helios town bank: ${mine[i].text}`);
       assert.equal(mine[i].situation, `${role}-hail`);
       assert.equal(h.queuedAtReceipt.get(mine[i].voiceId), true,
         `arbiter queue held ${mine[i].voiceId} at receipt time`);

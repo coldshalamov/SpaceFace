@@ -34,7 +34,10 @@ import {
 } from '../data/numbersShadow.js';
 import { hullInSolidRadarShadow } from '../world/solidDressing.js';
 import { radioObserverMercyPlant } from './plants/radioObserverMercy.js';
-import { resolveTownRadioTown, TOWN_RADIO_EVENT_KINDS } from '../data/townRadioVoice.js';
+import {
+  resolveTownRadioTownNearEntities, radioLedgerRecentTexts,
+  TOWN_RADIO_EVENT_KINDS, TOWN_RADIO_RANGE_WU as TOWN_RADIO_RANGE_WU_DATA,
+} from '../data/townRadioVoice.js';
 import { barkDirector } from './barkDirector.js';
 
 export const BAND_STATE_VERSION = 1;
@@ -46,7 +49,9 @@ export const NUMBERS_DROP_DENOMINATOR = 29;
 // fh2-d-radio-town-lines: generic band rotation near a town station speaks in that
 // town's voice (see src/data/townRadioVoice.js). The range is centre-to-centre
 // against the live station entity; deed/faction-channel lines still win ahead of it.
-export const TOWN_RADIO_RANGE_WU = 1500;
+// The range constant lives with the shared resolver in the data module; this
+// re-export keeps existing importers working.
+export const TOWN_RADIO_RANGE_WU = TOWN_RADIO_RANGE_WU_DATA;
 // fh2-u-ghost-eavesdrop: running cold beside a pack overhears its destination order after a
 // short dwell; one canned spoof per pack then reroutes it to a chosen sector hazard.
 export const GHOST_SCAN_INTERVAL_S = 0.25;
@@ -872,9 +877,15 @@ export const bandRadio = {
     for (const key of heardKeys) delete openEventKeys[key];
     const source = bleed || tuned;
     // fh2-d-radio-town-lines: near a town station the generic rotation is that
-    // town's bank (event kinds rotate with the band sequence so successive picks
-    // cycle hauler/courier/miner/patrol); deed lines still win inside the picker.
+    // town's bank (bank kinds rotate with the band sequence so successive picks
+    // cycle hauler/courier/miner/patrol — on this tuned band that rotation is
+    // only chatter, aired as such, never a claimed ship event); deed lines
+    // still win inside the picker. The picker walks past the bark director's
+    // own recent-lines window (its voice ledger inside the repeat guard), not
+    // the never-expiring heard list, so an aged-out line can speak again.
     const townCtx = bleed ? null : this._townRadioContext(own.sequence);
+    const directorRuntime = this.state && this.state.barkDirectorRuntime;
+    const recentTexts = radioLedgerRecentTexts(directorRuntime && directorRuntime.voiceLedger, now);
     const line = bleed
       ? selectLandmarkLine(bleed, this._programSeed(), own.sequence, context.sectorId,
         own.lastLineIdByChannel[effectiveKey])
@@ -884,9 +895,34 @@ export const bandRadio = {
         lastLineId: own.lastLineIdByChannel[effectiveKey],
         townId: townCtx ? townCtx.town.townId : null,
         townKind: townCtx ? townCtx.townKind : null,
-        recentLineIds: own.heardLineIds,
+        recentTexts,
+        factionId: townCtx ? townCtx.town.factionId : null,
       }, this._programSeed(), own.sequence, context.sectorId);
-    if (!line || !(line.townId ? this._sayTownLine(line, townCtx) : this._say(line, source.id || own.effectiveChannelId))) return;
+    let said = false;
+    if (line && line.townId) {
+      said = this._sayTownLine(line, townCtx);
+      if (!said) {
+        // The director refused the town pick (its whole bank is inside the
+        // repeat window): advance the sequence and the next-line timer and air
+        // the generic line for this slot instead, so the band never goes mute
+        // retrying the same refusal every tick.
+        const genericLine = selectBandLine(tuned, {
+          eventKeys: openEventKeys,
+          reachRep: context.reachRep,
+          lastLineId: own.lastLineIdByChannel[effectiveKey],
+        }, this._programSeed(), own.sequence + 1, context.sectorId);
+        if (genericLine && this._say(genericLine, source.id || own.effectiveChannelId)) {
+          own.lastLineIdByChannel[effectiveKey] = genericLine.id;
+          this._noteHeard(own, genericLine);
+        }
+        own.sequence += 1;
+        own.nextLineAtS = now + this._cadenceForSignal(own.signalStrength);
+        return;
+      }
+    } else if (line) {
+      said = this._say(line, source.id || own.effectiveChannelId);
+    }
+    if (!line || !said) return;
     own.lastLineIdByChannel[effectiveKey] = line.id;
     this._noteHeard(own, line);
     own.sequence += 1;
@@ -1134,18 +1170,12 @@ export const bandRadio = {
     if (!entities || typeof entities.get !== 'function' || typeof entities.values !== 'function') return null;
     const player = state.playerId != null ? entities.get(state.playerId) : null;
     if (!player || !finitePoint(player.pos)) return null;
-    const stations = [];
-    for (const entity of entities.values()) {
-      if (!entity || entity.alive === false) continue;
-      const isStation = entity.type === 'station'
-        || (entity.data && typeof entity.data.stationId === 'string');
-      if (isStation) stations.push(entity);
-    }
-    if (!stations.length) return null;
-    const resolved = resolveTownRadioTown({
+    // The shared data-module resolver (traffic radio uses the same one,
+    // keyed on the speaking freighter instead of the player).
+    const resolved = resolveTownRadioTownNearEntities({
+      entities,
       sectorId: state.world && state.world.currentSectorId,
       pos: player.pos,
-      stations,
       rangeWu: TOWN_RADIO_RANGE_WU,
     });
     if (!resolved) return null;
@@ -1162,9 +1192,13 @@ export const bandRadio = {
     if (!line || !line.text || !voice || typeof voice.say !== 'function') return false;
     const own = this._ensureState();
     const town = townCtx && townCtx.town;
+    // The rotation kind only varies which town bank slot speaks; on the tuned
+    // band it is chatter from the town, never a claimed miner/courier event.
+    // The speaker key keeps that rotation slot solely so the director's
+    // twenty-second speaker gap does not mute successive chatter slots.
     const kind = line.eventKind || (townCtx && townCtx.townKind) || 'hauler';
-    const situation = `${kind}-hail`;
-    const factionId = (town && town.factionId) || null;
+    const situation = 'town-chatter';
+    const factionId = line.factionId || (town && town.factionId) || null;
     const voiceId = `townRadio:${line.townId}:${kind}:${own.sequence}`;
     const stationEntityId = townCtx && townCtx.entityId != null ? townCtx.entityId : null;
     const admit = barkDirector && typeof barkDirector._admitBark === 'function'
@@ -1174,10 +1208,11 @@ export const bandRadio = {
       channel: 'bark',
       text: line.text,
       kind: 'barkDirector',
+      mode: 'both',
       ttl: 4,
       id: voiceId,
       factionId,
-      register: kind,
+      register: 'chatter',
       situation,
       speakerId: `town:${line.townId}:${kind}`,
       importance: 0.35,
@@ -1196,9 +1231,10 @@ export const bandRadio = {
         reason: 'town-radio',
         text: line.text,
         factionId,
-        register: kind,
+        register: 'chatter',
         voiceId,
         townId: line.townId,
+        townKind: kind,
         t: Number(this.state && this.state.simTime) || 0,
       });
     }

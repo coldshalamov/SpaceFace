@@ -121,11 +121,13 @@ export function selectBandLine(channelOrId, context, programSeed, sequence, sect
   const channel = typeof channelOrId === 'string' ? BAND_CHANNEL_BY_ID[channelOrId] : channelOrId;
   const eligible = eligibleBandLines(channel, context);
   if (!channel || eligible.length === 0) return null;
-  // fh2-d-radio-town-lines: the town is the second key behind faction voice. When a
-  // caller supplies a town (context.townId + context.townKind, resolved by the system
-  // from the nearest town station), a deed line the channel already carries for an
-  // active eventKey still wins; only generic rotation falls to that town's bank.
-  // Callers without town context keep the original pick byte-for-byte.
+  // fh2-d-radio-town-lines: voice order is deed/faction channel line first, then
+  // the speaking faction's own bank (pickTownRadioLine, empty today), then the
+  // town bank, then generic. When a caller supplies a town (context.townId +
+  // context.townKind, resolved by the system from the nearest town station), a
+  // deed line the channel already carries for an active eventKey still wins;
+  // only generic rotation falls to that town's bank. Callers without town
+  // context keep the original pick byte-for-byte.
   const townId = context && context.townId;
   const townKind = context && (context.townKind || context.townEventKind);
   if (townId && townKind) {
@@ -146,6 +148,7 @@ export function selectBandLine(channelOrId, context, programSeed, sequence, sect
       recentLineIds: context.recentLineIds || null,
       recentTexts: context.recentTexts || null,
       lastLineId: context.lastLineId || null,
+      factionId: context.factionId || null,
     });
     if (townLine) return townLine;
   }

@@ -18,7 +18,9 @@ import {
   TOWN_RADIO_EVENT_KINDS,
   TOWN_RADIO_TOWNS,
   pickTownRadioLine,
+  townRadioKindForRole,
   townRadioTownForSectorId,
+  withTownSignOff,
 } from '../src/data/townRadioVoice.js';
 import { bandRadio } from '../src/systems/bandRadio.js';
 import { barkDirector } from '../src/systems/barkDirector.js';
@@ -49,7 +51,7 @@ test('every first-hour town has a disjoint 6-10 line bank for every traffic-radi
         `${spec.townId}/${kind} lines are distinct`);
       for (const line of lines) {
         assert.ok(line.id.startsWith(`town_${spec.townId}_${kind}_`), `${line.id} is namespaced`);
-        assert.ok(line.text.length >= 20 && line.text.length <= 110,
+        assert.ok(line.text.length >= 20 && line.text.length <= 90,
           `${line.id} reads at bark size: ${line.text}`);
       }
     }
@@ -80,6 +82,74 @@ test('town picks are deterministic from the seed and walk past recent history', 
   assert.equal(pickTownRadioLine({ townId: 'ceres', kind: 'bogus', seed: 1, sequence: 0 }), null);
 });
 
+// A town line as aired: the bank text verbatim, or trimmed with the town
+// sign-off closing it (one pick in four).
+function isAiredTownLine(town, kind, text) {
+  return town.lines[kind].some((l) => l.text === text || withTownSignOff(l.text, town.signOff) === text);
+}
+
+function airedTownTextIn(town, text) {
+  return TOWN_RADIO_EVENT_KINDS.some((kind) => isAiredTownLine(town, kind, text));
+}
+
+test('sign-offs air as the closing clause of one line in four, never over ninety characters', () => {
+  for (const town of TOWN_RADIO_TOWNS) {
+    let signed = 0;
+    let total = 0;
+    for (const kind of TOWN_RADIO_EVENT_KINDS) {
+      for (let sequence = 0; sequence < 40; sequence++) {
+        const picked = pickTownRadioLine({ townId: town.townId, kind, seed: 777, sequence });
+        assert.ok(picked && picked.text.length <= 90,
+          `${town.townId}/${kind} aired line stays bark-sized: ${picked && picked.text}`);
+        assert.ok(isAiredTownLine(town, kind, picked.text),
+          `${town.townId}/${kind} aired line is a bank line${picked.text.endsWith(town.signOff) ? ' with its sign-off' : ''}: ${picked.text}`);
+        total++;
+        if (picked.text.endsWith(town.signOff)) signed++;
+      }
+    }
+    const ratio = signed / total;
+    assert.ok(ratio >= 0.15 && ratio <= 0.35,
+      `${town.townId} sign-off airs on roughly one line in four (got ${signed}/${total})`);
+  }
+});
+
+test('voice order is faction bank first, then town bank (the hook today, distinct towns sharing a faction)', () => {
+  const factionBanks = {
+    faction_test: {
+      hauler: [{ id: 'faction_test_hauler_01', text: 'Faction yard hauler, priced and patient.' }],
+    },
+  };
+  const factionPick = pickTownRadioLine({
+    townId: 'helios', kind: 'hauler', seed: 5, sequence: 3,
+    factionId: 'faction_test', factionBanks,
+  });
+  assert.ok(factionPick && factionPick.source === 'faction'
+    && factionPick.text === 'Faction yard hauler, priced and patient.',
+  `a faction bank for the speaking ship's faction beats the town bank (got: ${factionPick && factionPick.text})`);
+
+  // No faction bank for faction_mts yet: the hook falls through to the town
+  // bank, and the three faction_mts towns still sound distinct by town.
+  const tethys = pickTownRadioLine({ townId: 'tethys', kind: 'hauler', seed: 5, sequence: 3, factionId: 'faction_mts' });
+  const dione = pickTownRadioLine({ townId: 'dione', kind: 'hauler', seed: 5, sequence: 3, factionId: 'faction_mts' });
+  const pallas = pickTownRadioLine({ townId: 'pallas', kind: 'hauler', seed: 5, sequence: 3, factionId: 'faction_mts' });
+  for (const [townId, picked] of [['tethys', tethys], ['dione', dione], ['pallas', pallas]]) {
+    assert.ok(picked && picked.source === 'town' && picked.townId === townId,
+      `${townId} falls through the empty faction hook to its own bank`);
+  }
+  assert.ok(tethys.text !== dione.text && dione.text !== pallas.text && tethys.text !== pallas.text,
+    'the faction_mts towns carry distinct lines already, by town');
+});
+
+test('the one shared role table maps traffic roles onto town bank kinds', () => {
+  assert.equal(townRadioKindForRole('hauler'), 'hauler');
+  assert.equal(townRadioKindForRole('courier'), 'courier');
+  assert.equal(townRadioKindForRole('miner'), 'miner');
+  assert.equal(townRadioKindForRole('patrol'), 'patrol');
+  assert.equal(townRadioKindForRole('freighter'), 'hauler');
+  assert.equal(townRadioKindForRole('bogus'), null);
+  assert.equal(townRadioKindForRole(null), null);
+});
+
 test('real picker: a deed/faction-channel line wins when set, the town bank fills generic rotation', () => {
   const deed = selectBandLine('the_margin', {
     eventKeys: { 'player.clear_lane': true },
@@ -93,8 +163,8 @@ test('real picker: a deed/faction-channel line wins when set, the town bank fill
   }, 4242, 0, 'sector_helios_prime');
   assert.ok(townLine && townLine.townId === 'helios' && townLine.eventKind === 'hauler',
     'with no deed line set, generic rotation near Helios is the Helios bank');
-  assert.ok(townRadioTownForSectorId('sector_helios_prime')
-    .lines.hauler.some((l) => l.text === townLine.text), 'picked text is in the Helios hauler bank');
+  assert.ok(isAiredTownLine(townRadioTownForSectorId('sector_helios_prime'), 'hauler', townLine.text),
+    'picked text is in the Helios hauler bank (sign-off variant allowed)');
 
   const otherTown = selectBandLine('the_margin', {
     eventKeys: {}, townId: 'ceres', townKind: 'hauler',
@@ -155,10 +225,12 @@ test('live band near Helios Station speaks Helios lines; near Ceres Refinery, Ce
   const heliosTown = townRadioTownForSectorId('sector_helios_prime');
   for (const receipt of helios.townReceipts) {
     assert.equal(receipt.townId, 'helios');
-    assert.ok(TOWN_RADIO_EVENT_KINDS.includes(receipt.register),
-      `town line rides a traffic event kind (got ${receipt.register})`);
-    assert.ok(heliosTown.lines[receipt.register].some((l) => l.text === receipt.text),
-      `Helios ${receipt.register} line comes from the Helios bank: ${receipt.text}`);
+    assert.equal(receipt.register, 'chatter',
+      'tuned-band rotation is called chatter, never a claimed ship event');
+    assert.ok(TOWN_RADIO_EVENT_KINDS.includes(receipt.townKind),
+      `town line rides a bank rotation kind (got ${receipt.townKind})`);
+    assert.ok(isAiredTownLine(heliosTown, receipt.townKind, receipt.text),
+      `Helios ${receipt.townKind} line comes from the Helios bank: ${receipt.text}`);
     assert.equal(helios.queuedAtReceipt.get(receipt.voiceId), true,
       `arbiter queue held ${receipt.voiceId} at receipt time`);
   }
@@ -173,9 +245,10 @@ test('live band near Helios Station speaks Helios lines; near Ceres Refinery, Ce
   const ceresTown = townRadioTownForSectorId('sector_ceres_belt');
   for (const receipt of ceres.townReceipts) {
     assert.equal(receipt.townId, 'ceres');
-    assert.ok(ceresTown.lines[receipt.register].some((l) => l.text === receipt.text),
-      `Ceres ${receipt.register} line comes from the Ceres bank: ${receipt.text}`);
-    assert.ok(!heliosTown.lines[receipt.register].some((l) => l.text === receipt.text),
+    assert.equal(receipt.register, 'chatter');
+    assert.ok(isAiredTownLine(ceresTown, receipt.townKind, receipt.text),
+      `Ceres ${receipt.townKind} line comes from the Ceres bank: ${receipt.text}`);
+    assert.ok(!airedTownTextIn(heliosTown, receipt.text),
       'the Ceres line is not a Helios line');
   }
 
@@ -187,6 +260,51 @@ test('live band near Helios Station speaks Helios lines; near Ceres Refinery, Ce
   assert.equal(heliosAgain.townReceipts[0].text, helios.townReceipts[0].text,
     'same seed, same first town line');
   assert.equal(heliosAgain.townReceipts[0].register, helios.townReceipts[0].register);
+});
+
+test('tuned band never stalls mute when the town bank is exhausted: 900 simulated seconds at Helios', () => {
+  const h = bootNearTown({ sectorId: 'sector_helios_prime', stationId: 'station_helios' });
+  const heliosTown = townRadioTownForSectorId('sector_helios_prime');
+  // Everything a player actually hears on this band: generic band-channel
+  // lines (including the exhaustion fallback) and aired Helios town lines.
+  const surfaces = [];
+  h.bus.on('voice:surface', (payload) => {
+    if (!payload) return;
+    if (payload.channel === 'band' || airedTownTextIn(heliosTown, payload.text)) {
+      surfaces.push({ t: Number(h.state.simTime) || 0, text: payload.text, channel: payload.channel });
+    }
+  });
+
+  let sampledUntil = -1;
+  let maxRefusalsInSecond = 0;
+  let repeatRefusals = 0;
+  for (let second = 0; second < 900; second++) {
+    advance(h.sim, 1);
+    const now = Number(h.state.simTime) || 0;
+    const ring = (h.state.barkDirectorRuntime && h.state.barkDirectorRuntime.radioRefusals) || [];
+    const fresh = ring.filter((row) => row && Number(row.t) > sampledUntil);
+    maxRefusalsInSecond = Math.max(maxRefusalsInSecond, fresh.length);
+    repeatRefusals += fresh.filter((row) => row.reason === 'repeat-line').length;
+    sampledUntil = now;
+  }
+
+  assert.ok(surfaces.length >= 20, `the band keeps speaking for 900 s (${surfaces.length} surfaced lines)`);
+  assert.ok(surfaces[0].t <= 60, `first band line surfaces promptly (t=${surfaces[0].t})`);
+  let maxGap = 0;
+  for (let i = 1; i < surfaces.length; i++) {
+    maxGap = Math.max(maxGap, surfaces[i].t - surfaces[i - 1].t);
+  }
+  assert.ok(maxGap <= 60, `no silent gap over 60 s in 900 s at Helios (max gap ${maxGap.toFixed(1)} s)`);
+  assert.ok(maxRefusalsInSecond <= 2,
+    `no tick spams refusals (worst second saw ${maxRefusalsInSecond})`);
+  assert.ok(repeatRefusals <= 40,
+    `bank exhaustion costs at most one refusal per slot, not a 60-per-second stall (${repeatRefusals} total)`);
+  assert.ok(h.state.bandRadio.sequence >= 40,
+    `the band sequence keeps advancing through exhaustion (sequence ${h.state.bandRadio.sequence})`);
+  assert.ok(h.townReceipts.length >= 24,
+    `town voice resumes after its lines age out of the repeat window (${h.townReceipts.length} town receipts)`);
+  const lastTown = h.townReceipts[h.townReceipts.length - 1];
+  assert.ok(lastTown && lastTown.t > 700, `town voice is still speaking late in the run (last t=${lastTown && lastTown.t})`);
 });
 
 test('far from any town station the band keeps its generic channel voice', () => {
