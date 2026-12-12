@@ -167,7 +167,7 @@ import {
   loadFoundryIblTexture,
   resolveIblSource,
 } from './foundryEnvironment.js';
-import { asteroidLeafResources, asteroidPoolCensusKeys, asteroidPoolWarmResources, asteroidVisualExemplarSpecs, swarmPebbleExemplarSpecs, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, fractureFragmentFilesForDef, hulkEmberSpent, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, settleColdHulk, staticMergeGeometryCacheStats, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
+import { asteroidLeafResources, asteroidPoolCensusKeys, asteroidPoolWarmResources, asteroidVisualExemplarSpecs, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, fractureFragmentFilesForDef, hulkEmberSpent, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, settleColdHulk, staticMergeGeometryCacheStats, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
 import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, packagedPropSpec, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, upgradeAdmissionStandIn } from './visualOverrides.js';
 import {
   beginScenePipelineReadinessBatch,
@@ -752,7 +752,7 @@ import {
   collectOpeningEntityRootCandidatesSteps,
   collectOpeningShadowCasterRootCandidatesSteps,
   openingCompileIssueKey,
-  recordOpeningDraws, openingPreparationContext, openingPreparationDelta,
+  recordOpeningDraws, openingPreparationContext, openingPreparationDelta, unlinkedActorSubjects,
   resolveTouchDrawableSession,
   openingAdmissionSubjects,
 } from './runtime/openingAdmissionPlanning.js';
@@ -11588,11 +11588,11 @@ export const render = {
     );
     state.render.openingResourceContext = () => rendererGenerationIsActive() && !this._contextLost
       && this._contextRecovery?.pending !== true ? openingResourceContext() : null;
-    const rememberOpeningPreparedLeaves = (root, drawnIds) => {
+    const rememberOpeningPreparedLeaves = (root, drawnIds, actorPrograms) => {
       if (state.mode !== 'loading' || !root || !drawnIds.size || !rendererGenerationIsActive()) return;
       const picture = getLoadSession(this).picture;
       const stamps = picture.preparedLeaves ??= new WeakMap();
-      recordOpeningDraws(root, drawnIds, stamps, openingResourceContext());
+      recordOpeningDraws(root, drawnIds, stamps, openingResourceContext(), actorPrograms);
     };
     this._rememberOpeningPreparedLeaves = rememberOpeningPreparedLeaves;
     // Loading-shell form of the touch above: one render draws the whole group on the same target.
@@ -11875,8 +11875,14 @@ export const render = {
         rootCount: batch.length,
         serialDriver: makeGpuQueuePacer(renderer) !== null,
       })) {
-        const sliced = batch.flatMap((root) => collectUniqueCompileSubjects(root, openingCompileIssueKey)
-          .map((subject) => ({ subject, root })));
+        const shared = requiredDuringLoad && compileOptions.actorPrograms;
+        const context = shared?.size ? openingResourceContext() : null;
+        const sliced = batch.flatMap(root => {
+          const leaves = collectUniqueCompileSubjects(root, openingCompileIssueKey);
+          return (context ? unlinkedActorSubjects(leaves, shared, context) : leaves)
+            .map(subject => ({ subject, root }));
+        });
+        if (context && !sliced.length) return finish({ ok: true, linked: true });
         return finish((async () => {
           if (menuSliced) await admissionPaceYield();
           // Issue each drawable's compile paced across presents without awaiting its
@@ -12245,21 +12251,26 @@ export const render = {
     state.render.prepareRequiredOpeningShipMeshes = ({ isActive }) => {
       const cohort = getLoadSession(this).opening.loadingAdmission;
       if (!cohort) throw new Error('opening ship roster is unavailable');
+      // A required hull may be waiting on a child queued before the actor census.
+      // Advance that queue under the veil, even before current-sector begins.
+      const endDrain = pipelineAdmissions.beginOpeningDrain?.(isActive);
       return admitRequiredOpeningShipMeshes(cohort, {
-        isActive,
+        isActive, renderer,
         rootFor: (entity) => this._meshes.get(entity.id),
         isBound: (entity, root) => {
           const current = resolveWorldPresentationEntity(state, entity.id);
           return this._meshes.get(entity.id) === root && current?.mesh === root
+            && (entity.occupantGeneration == null || current.occupantGeneration === entity.occupantGeneration)
             && current.view?.root === root && root.parent === scene;
         },
-        admit: async (entity, root) => {
-          await requestAuthoredUpgrade(root, renderer, scene, { admissionVisible: true, isActive });
-          if (root.userData?.authoredAssetState === 'authored-prepared') {
+        admit: async (_entity, root, owns) => {
+          await requestAuthoredUpgrade(root, renderer, scene, { admissionVisible: true,
+            isActive: owns, isResidencyOwnerActive: owns });
+          if (owns() && root.userData?.authoredAssetState === 'authored-prepared') {
             publishPreparedAuthoredBoundary(root);
           }
         },
-      });
+      }).finally(() => endDrain?.());
     };
     let openingCohort = createOpeningAdmissionCohort();
     this._resetOpeningAdmissionCohort = () => {
@@ -12613,7 +12624,7 @@ export const render = {
                   assertCompleteAppearanceAdmission(touchReceipt, () => exactTargetSkipBackedByInstancePool(subject));
                 }
               } else if (subjectPipelineReady && subjectResidencyReady && exactTargetReady && state.mode === 'loading') {
-                rememberOpeningPreparedLeaves(subject, new Set(touchReceipt?.drawnLeafIds));
+                rememberOpeningPreparedLeaves(subject, new Set(touchReceipt?.drawnLeafIds), admissionOptions.actorPrograms);
               }
             } catch (error) {
               if (isOwnerInactiveTouchError(error)) throw error;
@@ -14151,9 +14162,8 @@ export const render = {
           // its old owner was the first-flight cook. Preserve that finite exception before
           // freezing the picture, including when its pivot is just outside the camera.
           const firstFlightById = new Map();
-          const restoringPicture = !!state.render.continueAdmission?.picture;
-          const requiresExactLife = (entity) => (isAdventureEntryGate(entity, state)
-              && (!restoringPicture || isInitialAuthoredCompositionEntity(entity, state)))
+          const reachable = departureReach(state, getLoadSession(state).roster.liveSectorFirstFlightIds);
+          const requiresExactLife = entity => (isAdventureEntryGate(entity, state) && reachable(entity))
             || (isAdventureEntryTraffic(entity, state) && isInitialAuthoredCompositionEntity(entity, state));
           for (const structural of state.entityList || []) {
             if (requiresExactLife(structural)) {
@@ -14183,9 +14193,6 @@ export const render = {
             if (!exactActive || recookStale()) throw new Error('opening first-flight actor admission superseded');
           };
           const warmPlayerPlasma = state.render.warmupOpeningEffectSubset;
-          // Collected once here so the post-picture admit loop and specimen/leaf
-          // lanes below see the same held authored roots.
-          const preparedOpeningRoots = collectPreparedAuthoredCompileRoots(scene);
           // The warm owner itself is released inside the actor lane; only the root
           // outlives it, for the post-picture admission-coverage set below.
           let openingPlayerPlasmaRoot = null;
@@ -14283,6 +14290,9 @@ export const render = {
           });
           // Late effect and specimen warm work does not change the exact first-picture plan.
           // Keep those producers on this launch until their pipeline admissions settle.
+          // Take this inventory after publication. Roots adopted by the live actors above
+          // no longer need the detached, still-prepared admission a second time.
+          const preparedOpeningRoots = collectPreparedAuthoredCompileRoots(scene);
           const openingWarm = [];
           {
               const attachedToScene = (candidate) => {
@@ -14338,9 +14348,7 @@ export const render = {
               const firstFlightBuiltRoots = [];
               {
                 const widenScan = makeHoldExemptScanContext(state);
-                const widenOpts = { bypassShellGates: true, scan: widenScan };
-                const prefetchRadius = widenScan && Number.isFinite(widenScan.prefetchRadius)
-                  ? widenScan.prefetchRadius : renderResidencyRadius(state, 'prefetch');
+                const withinApproach = departureReach(state, getLoadSession(state).roster.liveSectorFirstFlightIds);
                 // The +0.9 s builds are not render-relevant yet — they are the first-flight
                 // HOLD-EXEMPT set (rescue set piece, focus, glass, approach) the +20 s
                 // streaming hold drains anyway. Enrol them by the same predicate.
@@ -14354,9 +14362,7 @@ export const render = {
                 for (const entity of state.entityList || []) {
                   if (!entity || entity.id == null || entity.alive === false) continue;
                   if (actorIds.has(entity.id) || this._meshes.get(entity.id)) continue;
-                  if (!isEntityRenderRelevant(entity, state, null, widenOpts)
-                      && !entityWithinPlayerRadiusScan(entity, state, prefetchRadius, widenScan)
-                      && !holdExempt(entity)) continue;
+                  if (!withinApproach(entity) && !holdExempt(entity)) continue;
                   immediateEntities.push(entity);
                 }
                 if (immediateEntities.length > 0 && !recookStale()) {
@@ -14392,7 +14398,6 @@ export const render = {
                 const leafWarmRoots = [];
                 for (const meshRoot of this._meshes.values()) if (meshRoot) leafWarmRoots.push(meshRoot);
                 for (const preparedRoot of preparedOpeningRoots) leafWarmRoots.push(preparedRoot);
-                for (const built of firstFlightBuiltRoots) leafWarmRoots.push(built.root);
                 // Roster-prewarm exemplars mount stamped asteroid leaves outside
                 // _meshes — their keyed pairs mint the same buckets a live rock would.
                 for (const rosterRoot of this._rosterPrewarmRoots || []) {
@@ -14553,16 +14558,6 @@ export const render = {
                         ceres: true,
                       }]);
                     }
-                  }
-                  // The Swarm round's pebble ammunition spawns with the round, so no census can see it:
-                  // warm each hot-slag pebble body here, first in line, built by the same function with
-                  // the live recipe's own data so the program that links is the one round one draws.
-                  if (state.run && state.run.kind === 'survival' && state.run.ruleset === 'swarm' && state.run.phase !== 'inactive') {
-                    const pebbleEntries = [];
-                    for (const spec of swarmPebbleExemplarSpecs('warm:swarm:')) {
-                      pebbleEntries.push([`places/${spec.data.placeId}.glb`, { entity: spec, ceres: true }]);
-                    }
-                    explicit.unshift(...pebbleEntries);
                   }
                   const entries = explicit.concat(
                     [...fileForEntity.entries()]

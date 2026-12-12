@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { render, enqueueMissingMeshBuildsSteps } from '../src/render/renderer.js';
 import { prepareOpeningActors, stageOpeningMeshes } from '../src/render/openingAdmission.js';
+import { recordOpeningDraws, unlinkedActorSubjects } from '../src/render/runtime/openingAdmissionPlanning.js';
 
 function flight() {
   const scene = {};
@@ -41,7 +42,7 @@ test('opening overlaps independent requests but touches and publishes in roster 
   options.admit = (root, opts) => {
     opts.onPreparationLeg('residency');
     assert.equal(options.opening.currentActor.leg, 'residency');
-    assert.equal(meter.pending().completed, root.id - 1);
+    assert.equal(meter.pending().completed, actors.length + root.id - 1);
     return admit(root, opts);
   };
   let release, reachedThird;
@@ -59,12 +60,48 @@ test('opening overlaps independent requests but touches and publishes in roster 
   assert.deepEqual(events, ['start1', 'start2', 'start3'],
     'a free decoder starts the third ship while the first remains blocked');
   assert.deepEqual(options.opening.currentActor, { id: 1, type: 'ship', leg: 'model' });
+  assert.equal(meter.pending().completed, 1, 'the second model counts before the first hull unblocks or third finishes');
   release();
   await ready;
   assert.equal(options.opening.currentActor, null);
   assert.equal(meter.pending(), null);
-  assert.equal(meter.sequence, 3);
+  assert.equal(meter.sequence, 6);
   assert.deepEqual(events, ['start1', 'start2', 'start3', 'touch1', 'show1', 'touch2', 'show2', 'touch3', 'show3']);
+});
+
+test('an already-mounted traffic hull keeps its own draw but shares only unchanged immutable programs', async () => {
+  const { actors, options } = flight();
+  const first = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  const twin = first.clone();
+  const touched = [], requested = [];
+  const stamps = new WeakMap();
+  options.meshes.get(1).userData.authoredAssetState = 'authored';
+  options.request = root => requested.push(root.id);
+  options.admit = (root, { actorPrograms }) => {
+    touched.push(root.id);
+    if (root.id === 1) recordOpeningDraws(first, new Set([first.uuid]), stamps, 'context', actorPrograms);
+    if (root.id === 2) {
+      assert.equal(stamps.has(twin), false);
+      assert.deepEqual(unlinkedActorSubjects([twin], actorPrograms, 'context'), []);
+      assert.deepEqual(unlinkedActorSubjects([twin], actorPrograms, 'restored'), [twin]);
+      twin.material.needsUpdate = true;
+      assert.deepEqual(unlinkedActorSubjects([twin], actorPrograms, 'context'), [twin]);
+    }
+  };
+  await prepareOpeningActors(actors, options);
+  assert.deepEqual(requested, [2, 3]);
+  assert.deepEqual(touched, [1, 2, 3]);
+});
+
+test('a pooled actor awaiting its decoder slot cannot adopt a new occupant', async () => {
+  const { actors, options, events } = flight();
+  options.width = 1;
+  options.request = () => {};
+  const work = prepareOpeningActors(actors, options);
+  actors[1].occupantGeneration++;
+  options.meshes.get(2).userData.presentationOccupantGeneration++;
+  await work;
+  assert.deepEqual(events, ['touch1', 'show1', 'touch3', 'show3']);
 });
 
 test('a replacement cannot inherit the old actor ticket while another model loads', async () => {

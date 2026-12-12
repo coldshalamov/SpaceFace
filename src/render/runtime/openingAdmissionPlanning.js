@@ -251,11 +251,25 @@ export function openingPreparationContext(renderer, environment, target, route, 
     + `:${renderer?.toneMapping}:${renderer?.shadowMap?.type}:${target?.samples}:${texture?.format}:${texture?.type}:${texture?.colorSpace}`;
 }
 
-export function recordOpeningDraws(root, drawnIds, stamps, context) {
+// Two actors can use the very same static package geometry, material and maps.
+// That shares a program link only. Each has its own residency and physical draw.
+function staticActorLeaf(leaf) {
+  return leaf.isMesh && !leaf.isInstancedMesh && !leaf.isBatchedMesh && !leaf.isSkinnedMesh
+    && !leaf.morphTargetInfluences && !leaf.customDepthMaterial && !leaf.customDistanceMaterial;
+}
+
+export function unlinkedActorSubjects(leaves, linked, context) {
+  if (!linked?.size) return leaves;
+  return leaves.filter(leaf => !staticActorLeaf(leaf) || !linked.has(openingPreparedLeafKey(leaf, context)));
+}
+
+export function recordOpeningDraws(root, drawnIds, stamps, context, actorPrograms = null) {
   const remember = leaf => {
     if (!drawnIds.has(leaf.uuid)) return;
     const key = openingPreparedLeafKey(leaf, context);
-    if (key) stamps.set(leaf, key);
+    if (!key) return;
+    stamps.set(leaf, key);
+    if (actorPrograms && staticActorLeaf(leaf)) actorPrograms.add(key);
   };
   if (Array.isArray(root)) root.forEach(remember);
   else if (root.traverse) root.traverse(remember);

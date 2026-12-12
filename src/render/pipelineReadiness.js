@@ -156,16 +156,24 @@ export function createOpeningLoadingAdmission({ entities = [], isRequired = () =
 }
 
 /** Admit the opening roster's actual ship boundaries before the picture is sealed. */
-export async function admitRequiredOpeningShipMeshes(cohort, { rootFor, isBound, admit, isActive = () => true }) {
+export async function admitRequiredOpeningShipMeshes(cohort, { rootFor, isBound, admit, renderer, isActive = () => true }) {
   const ships = cohort.entities().filter((entity) => entity.type === 'ship' && entity.alive !== false);
+  const progress = renderer && ships.length ? beginBootWork(renderer, 'actors', ships.length) : null;
+  let completed = 0;
   await Promise.all(ships.map(async (entity) => {
     const root = rootFor(entity);
-    if (!root || !isBound(entity, root)) {
+    const generation = entity.occupantGeneration;
+    const owns = () => isActive() && entity.alive !== false && entity.occupantGeneration === generation
+      && isBound(entity, root);
+    if (!root || !owns()) {
       const reason = root ? 'stale binding' : entity._meshBuildLastError || 'no root';
       throw new Error(`opening ship ${entity.id} has no bound mesh (${entity.data?.defId || 'unknown hull'}, ${reason})`);
     }
     if (typeof root.userData?.requestAuthoredUpgrade === 'function') {
-      await admit(entity, root);
+      const initial = root.userData.authoredAssetState;
+      if (entity.isPlayer || (initial !== 'authored' && initial !== 'authored-with-cleanup-error')) {
+        await admit(entity, root, owns);
+      }
       const status = root.userData?.authoredAssetState;
       if (status !== 'authored' && status !== 'authored-with-cleanup-error') {
         throw new Error(`opening ship ${entity.id} authored mesh failed (${status || 'unknown'})`);
@@ -176,9 +184,10 @@ export async function admitRequiredOpeningShipMeshes(cohort, { rootFor, isBound,
     }
     let drawable = false;
     root.traverse?.((node) => { if (node.isMesh && node.geometry && node.material) drawable = true; });
-    if (!isActive() || !isBound(entity, root) || !drawable) {
+    if (!owns() || !drawable) {
       throw new Error(`opening ship ${entity.id} has no drawable bound body`);
     }
+    progress?.update(++completed);
   }));
   return true;
 }

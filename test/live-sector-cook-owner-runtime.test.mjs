@@ -1,4 +1,6 @@
 import { prepareOpeningActors, stageOpeningMeshes } from '../src/render/openingAdmission.js';
+import { departureReach } from '../src/render/runtime/residencyAdmissionQueries.js';
+import { adventureGateRecipe } from '../src/runtime/adventureGateRecipes.js';
 import { authoredUpgradeConcurrencyLimit } from '../src/render/authoredUpgradePolicy.js';
 import { resolveDecodeTaskBudgetLimit } from '../src/render/decodeTasks.js';
 import { authoredReadmissionStatus, publishPreparedAuthoredBoundary } from '../src/render/partsLibrary.js';
@@ -917,7 +919,7 @@ function fixture(providers = [], overrides = {}) {
     _meshes: new Map(), _meshBuildQueue: [], _meshBuildQueueHead: 0, _meshBuildQueuedIds: new Set(),
     _buildRunFlightReserve: async () => null };
   const noop = () => {};
-  const values = { ...lifecycleHelpers, openingLoadPolicy, state, clearStaleFlightStockReserve, isAdventureEntryGate,
+  const values = { ...lifecycleHelpers, openingLoadPolicy, state, clearStaleFlightStockReserve, isAdventureEntryGate, departureReach,
     heliosArrivalFraming, POST_PROCESS_ROUTE: { GRAPH: 'renderGraph' },
     adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY, representativeCombatActorRecipe,
     representativeCombatRecipeForEntity, observePipelineAdmission, createFoundrySet, isFoundrySetEntry,
@@ -1595,6 +1597,31 @@ test('finite preflight preserves the on-table spindle exception without a future
   const result = await evaluate(preflightCode, f.owner, f.values)();
   assert.equal(result.exactFirstPicture, true);
   assert.ok(f.marks.indexOf('admit-spindle') < f.marks.indexOf('watch-opening-admissions'));
+});
+
+test('New Adventure and Continue both stage the near ring and leave far traffic on the runway', async () => {
+  for (const continuing of [false, true]) {
+    const f = mobilePreflightFixture();
+    const recipe = adventureGateRecipe(1_130_000_001);
+    const player = { id: 1, type: 'ship', isPlayer: true, alive: true, pos: { x: 0, z: 0 }, data: {} };
+    const gate = { id: 2, type: recipe.type, radius: recipe.radius, factionId: recipe.factionId,
+      alive: true, occupantGeneration: 8, pos: { x: 120, z: 0 }, data: { ...recipe.data } };
+    const far = { ...gate, id: 3, pos: { x: 100000, z: 0 } };
+    f.state.playerId = 1;
+    f.state.world.currentSectorId = recipe.data.homeSectorId;
+    f.state.entityList = [player, gate, far];
+    f.state.entities = new Map(f.state.entityList.map(e => [e.id, e]));
+    if (continuing) f.state.render.continueAdmission = { picture: {} };
+    f.values.resolveWorldPresentationEntity = (_, id) => f.state.entities.get(id);
+    const root = { parent: f.values.scene, userData: { presentationEntityId: gate.id,
+      presentationOccupantGeneration: 8, authoredAssetState: 'authored' } };
+    f.owner._meshes.set(gate.id, root);
+    const admitted = [];
+    f.values.admitSubjectPipelines = async subject => admitted.push(subject);
+    const result = await evaluate(preflightCode, f.owner, f.values)();
+    assert.equal(result.exactFirstPicture, true);
+    assert.deepEqual(admitted, [root]);
+  }
 });
 
 test('Adventure claims the exact actor before its authored link and tracks the publish tail without adopting reused ids', async () => {

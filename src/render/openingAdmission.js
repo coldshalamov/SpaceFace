@@ -107,7 +107,11 @@ export async function prepareOpeningActors(actors, {
   const window = Math.max(1, width | 0);
   const device = currentResidencyContextGeneration();
   const pending = new Array(actors.length);
-  const progress = renderer && actors.length ? beginBootWork(renderer, 'actors', actors.length) : null;
+  // Capture pooled identity synchronously, before any earlier actor can suspend the lane.
+  const lives = actors.map(entity => ({ entity, generation: entity.occupantGeneration, exact: requiresExactLife(entity) }));
+  const progress = renderer && actors.length ? beginBootWork(renderer, 'actors', actors.length * 2) : null;
+  const actorPrograms = new Set();
+  let completed = 0;
   let ticket;
   let cancelled = false;
   const ownsDevice = () => !cancelled && active() && currentResidencyContextGeneration() === device;
@@ -115,14 +119,13 @@ export async function prepareOpeningActors(actors, {
     if (!ownsDevice()) throw new Error('opening first-flight actor admission superseded');
   }
 
-  async function prepare(entity) {
+  async function prepare({ entity, exact, generation }) {
     assertActive();
-    const { id, occupantGeneration: generation } = entity;
-    const exact = requiresExactLife(entity);
+    const { id } = entity;
     const current = () => {
       const live = resolve(id, exact);
-      return entity.alive !== false && live != null && live.alive !== false
-        && (exact ? live.occupantGeneration === generation : live === entity);
+      return entity.alive !== false && entity.occupantGeneration === generation && live != null && live.alive !== false
+        && (exact && generation != null ? live.occupantGeneration === generation : live === entity);
     };
     if (!current()) return null;
     const root = meshes.get(id);
@@ -130,6 +133,12 @@ export async function prepareOpeningActors(actors, {
       && (!exact || (root?.parent === scene && root.userData.presentationEntityId === id
         && root.userData.presentationOccupantGeneration === generation));
     const options = { admissionVisible: true, isResidencyOwnerActive: isActive };
+    // The required-mesh pass can already have mounted this exact traffic life.
+    // Its subsequent strict GPU admission still owns residency, touch and publication.
+    if (exact && isActive() && (root.userData.authoredAssetState === 'authored'
+        || root.userData.authoredAssetState === 'authored-with-cleanup-error')) {
+      return { id, entity, exact, current, root, isActive };
+    }
     let result = await request(root, options);
     if (exact && isActive() && retryable(root.userData.authoredAssetState)) {
       await yieldToBrowser();
@@ -146,7 +155,8 @@ export async function prepareOpeningActors(actors, {
     function startNext() {
       if (started >= actors.length || cancelled) return;
       const index = started++;
-      pending[index] = prepare(actors[index]).then(row => {
+      pending[index] = prepare(lives[index]).then(row => {
+        if (ownsDevice()) progress?.update(++completed);
         if (window > 1) startNext();
         return { row };
       }, error => ({ error }));
@@ -166,7 +176,7 @@ export async function prepareOpeningActors(actors, {
       assertActive();
       if (!slot.row || !slot.row.current()) {
         // The life retired. Its slot has been resolved without publishing a replacement.
-        progress?.update(index + 1);
+        progress?.update(++completed);
         continue;
       }
       const { id, entity, exact, root, result, isActive } = slot.row;
@@ -187,7 +197,7 @@ export async function prepareOpeningActors(actors, {
       };
       checkFit();
       head.leg = 'pipeline';
-      await admit(root, { openingRequired: true, strict: true, urgent: true, isActive,
+      await admit(root, { openingRequired: true, strict: true, urgent: true, isActive, actorPrograms,
         onPreparationLeg(leg) { head.leg = leg; } });
       assertActive();
       checkFit();
@@ -196,7 +206,7 @@ export async function prepareOpeningActors(actors, {
         && publish(root) !== true)) {
         throw new Error(`opening actor ${id} lost its authored boundary before publication`);
       }
-      progress?.update(index + 1);
+      progress?.update(++completed);
     }
   } catch (error) {
     cancelled = true;
