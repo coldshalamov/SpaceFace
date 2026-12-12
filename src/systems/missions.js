@@ -3,6 +3,7 @@ import { slateCoreWorksiteFocus } from '../missions/slateCoreWorksite.js';
 import { ASTEROIDS } from '../data/mining.js';
 import { starterMiningRouteFocus, starterBuoyRouteFocus, glassFreightLead, glassFreightPay, isGlassFreight } from '../missions/starterWorkday.js';
 import { firstWaspRouteFocus } from '../missions/starterWaspRoute.js';
+import { YARD_WRIT, yardWritObjective } from '../careers/origins/hunterOriginData.js';
 import { firstBuoyReceiptFields } from '../missions/starterBuoyAftermath.js';
 import { compostRouteFocus } from '../missions/compostRoute.js';
 import {
@@ -2971,6 +2972,18 @@ export const missions = {
       sectorId: m.destSectorId || null,
       sectorName: sector && sector.name || null,
     };
+    if (m.storyTag === YARD_WRIT.storyTag) {
+      const reason = yardWritObjective(m);
+      if (m.params?.yardCustody === 'secured') {
+        const berth = this._liveStation(YARD_WRIT.stationId);
+        return { ...base, label: 'Helios · custody berth', stationId: YARD_WRIT.stationId, reason,
+          ...(berth?.pos ? { pos: { x: berth.pos.x, z: berth.pos.z } } : {}) };
+      }
+      const mark = this._firstLiveMissionTarget(m);
+      if (mark) return { ...base, label: m.params?.yardCustody ? 'Rook Nine · surrendered' : 'Rook Nine',
+        targetEntityId: mark.id, stationId: null, pos: { x: mark.pos.x, z: mark.pos.z }, reason };
+      return { ...base, reason };
+    }
     if (m.source === FIRST_TRADE_CONTRACT_SOURCE) {
       if (this.state.world?.currentSectorId !== m.destSectorId) return base;
       const receiver = this._liveStation(m.destStationId);
@@ -5128,6 +5141,7 @@ export const missions = {
         if (p.wakeHandoff) return 'The crate came aboard in the hauler\'s wake. Drift Market paid for the pass.';
         return 'The cargo disappeared into ' + dest + '\'s books without becoming a customs story.';
       case 'bounty_hunt':
+        if (p.completionMethod === 'hunter_custody') return 'Helios took Rook Nine alive. He asked for your name. The desk gave him your invoice.';
         if (p.starterEncounter === 'blind_pass') return 'Joss Wire is off the board. Traffic wants to know who taught you to park like that.';
         if (p.requiredModule === 'mod_ram_plate') {
           const who = p.markName || 'the runner';

@@ -13,6 +13,7 @@ import { isHostileToPlayer } from './scanner.js';
 import { ensureMoralMemory, pendingMoralDebt, rememberMoralDebt, settleMoralDebt } from './moralMemory.js';
 import { promotedPilotIdentity, promotedPilotIdFor } from '../data/pilotCallsigns.js';
 import { isSurrenderedContact } from '../combat/contactClassifier.js';
+import { yardWritFor, yardAliveFee, YARD_WRIT } from '../careers/origins/hunterOriginData.js';
 
 export { isSurrenderedContact };
 
@@ -159,6 +160,10 @@ export const surrenderRecovery = {
           this._register({ entityId: entity.id, reason: 'saved_drive_disabled', factionId: entity.factionId, type: entity.type }, RECOVERY_DRIVE_DISABLED, false);
         } else if (ai.fsm === 'surrender') {
           this._register({ entityId: entity.id, reason: 'saved_surrender', factionId: entity.factionId, type: entity.type }, RECOVERY_SURRENDERED);
+        } else if (entity.data?.missionTag && yardWritFor(state, entity)?.params?.yardCustody) {
+          // Continue can rebuild a mission ship before its old AI or Line exists.
+          // Restore the yield through the crew owner. Securing still takes a live reel.
+          this.registry?.get('pirateDisengage')?.acceptCrewSurrender(entity.id, 'yard_writ');
         }
         });
       }
@@ -174,6 +179,12 @@ export const surrenderRecovery = {
     for (const record of records) {
       if (!record || record.resolved) continue;
       const entity = entityFor(state, record.entityId);
+      if (record.hunterWritId && entity?.alive && (entity[RECOVERY_ENTITY_INSTANCE] !== record.id
+        || entity.data?.missionTag !== record.hunterWritId)) {
+        record.phase = 'lost';
+        record.resolved = true;
+        continue;
+      }
       if (!entity || entity.alive === false) {
         if (record.recoveryKind === RECOVERY_CIVILIAN_DISABLED) {
           this._loseCivilianRecovery(record, entity, now, 'destroyed', {
@@ -243,9 +254,19 @@ export const surrenderRecovery = {
       : null;
     const existing = recordForEntity(own, entity.id);
     if (existing) {
-      const recycledResolvedInstance = existing.resolved === true
+      // A drive hit can precede Rook's surrender. Keep the same live Line and
+      // custody lock instead of creating a second prize for the same hull.
+      if (existing.hunterWritId && !existing.resolved && existing.recoveryKind === RECOVERY_DRIVE_DISABLED
+        && recoveryKind === RECOVERY_SURRENDERED && entity[RECOVERY_ENTITY_INSTANCE] === existing.id) {
+        existing.recoveryKind = RECOVERY_SURRENDERED;
+        if (existing.phase === 'awaiting_tether') existing.escapeAt = state.simTime + SURRENDER_ESCAPE_S;
+        annotate(entity, existing, initialInstruction(existing));
+        this._notifyHunter(existing, entity);
+        return existing;
+      }
+      const recycledResolvedInstance = (existing.resolved === true || existing.hunterWritId)
         && entity[RECOVERY_ENTITY_INSTANCE] !== existing.id;
-      const restartedDriveWindow = recoveryKind === RECOVERY_DRIVE_DISABLED
+      const restartedDriveWindow = (recoveryKind === RECOVERY_DRIVE_DISABLED || existing.hunterWritId)
         && existing.recoveryKind === RECOVERY_DRIVE_DISABLED
         && existing.resolved === true
         && existing.lostReason === 'drive_restored';
@@ -335,6 +356,12 @@ export const surrenderRecovery = {
             : (saved ? saved.ownedPersistent === true : !(entity.flags && entity.flags.persistent === true)))
         : false,
     };
+    const writ = yardWritFor(state, entity);
+    if (writ && recoveryKind !== RECOVERY_CIVILIAN_DISABLED) {
+      record.hunterWritId = writ.id;
+      record.rewardCr = yardAliveFee(writ.params.yardDeadFee ?? writ.reward_cr);
+      record.destinationStationId = YARD_WRIT.stationId;
+    }
     if (recoveryKind === RECOVERY_CIVILIAN_DISABLED && !worldOwnsPersistence) {
       entity.flags = entity.flags || {};
       entity.flags.persistent = true;
@@ -345,6 +372,7 @@ export const surrenderRecovery = {
     });
     own.records[recordKeyForEntity(entity.id)] = record;
     annotate(entity, record, initialInstruction(record));
+    this._notifyHunter(record, entity);
     this._say(record, entity);
     this._emit('surrender:option', publicRecord(record, entity));
     return record;
@@ -389,7 +417,8 @@ export const surrenderRecovery = {
     record.phase = 'secured';
     record.securedAt = Number(this.state.simTime) || 0;
     record.escapeAt = null;
-    annotate(entity, record, 'Custody lock secure. Tow this hull into a lawful station ring.');
+    annotate(entity, record, initialInstruction(record));
+    this._notifyHunter(record, entity);
     this._emit('surrender:secured', publicRecord(record, entity));
     return true;
   },
@@ -483,13 +512,20 @@ export const surrenderRecovery = {
       ? 'Custody lock lost. Relatch before this ship escapes.'
       : 'Custody lock lost. Relatch while the drive remains disabled.');
     this._emit('surrender:recoveryLost', publicRecord(record, entity));
+    this._notifyHunter(record, entity);
     return true;
+  },
+
+  _notifyHunter(record, entity, holderId = null) {
+    if (record.hunterWritId) this.registry?.get('missions')?.onHunterRecovery?.(entity, record, holderId);
   },
 
   _custody(record, entity, jurisdiction, now) {
     if (record.resolved) return false;
     const playerHolding = canonicalPlayerAttachment(this.state, entity.id);
     const rivalHolding = contestLineLive(this.state, record);
+    if (record.hunterWritId && (jurisdiction.stationId !== record.destinationStationId
+      || (!playerHolding && !rivalHolding) || yardWritFor(this.state, entity)?.id !== record.hunterWritId)) return false;
     if (rivalHolding && playerHolding) return false;
     if (rivalHolding) {
       const rival = entityFor(this.state, record.contest.rivalId);
@@ -535,12 +571,14 @@ export const surrenderRecovery = {
     const own = ensureState(this.state);
     own.receipts.push(receipt);
     if (own.receipts.length > RECEIPT_CAP) own.receipts.splice(0, own.receipts.length - RECEIPT_CAP);
-    if (!rivalHolding) this._emit('economy:grantCredits', {
+    // An authored writ has one fee and one faction receipt. Mission completion
+    // pays the live price instead of stacking a generic capture bounty on top.
+    if (!rivalHolding && !record.hunterWritId) this._emit('economy:grantCredits', {
       amount: record.rewardCr,
       reason: `surrender_custody:${entity.id}`,
       entityId: entity.id,
     });
-    if (!rivalHolding && record.authorityFactionId) {
+    if (!rivalHolding && !record.hunterWritId && record.authorityFactionId) {
       this._emit('faction:repDelta', {
         factionId: record.authorityFactionId,
         delta: 2,
@@ -550,12 +588,14 @@ export const surrenderRecovery = {
     }
     if (rivalHolding) {
       this._emit('surrender:contestResolved', { ...receipt, holderId, reason: 'rival_custody' });
+      this._notifyHunter(record, entity, holderId);
       this._emit('toast', { text: receipt.text, kind: 'info', ttl: 4 });
       return true;
     }
     this._emit('law:custodyTransfer', { ...receipt });
     this._emit('combat:nonlethalResolution', { ...receipt });
     this._emit('encounter:receipt', { ...receipt });
+    this._notifyHunter(record, entity, holderId);
     return true;
   },
 
@@ -683,6 +723,7 @@ export const surrenderRecovery = {
       this._threatenEscapee(record, entity, debt);
     }
     this._emit('surrender:escaped', { ...publicRecord(record, entity), escapeeDebtId: (debt && debt.id) || null });
+    this._notifyHunter(record, entity);
     return true;
   },
 
@@ -821,6 +862,7 @@ export const surrenderRecovery = {
     record.resolvedAt = now;
     record.lostReason = 'drive_restored';
     annotate(entity, record, 'Drive restored; nonlethal custody window closed.');
+    this._notifyHunter(record, entity);
     this._emit('surrender:recoveryLost', publicRecord(record, entity));
     return true;
   },
@@ -956,7 +998,7 @@ export const surrenderRecovery = {
   _say(record, entity) {
     if (record.spoken) return false;
     record.spoken = true;
-    const text = record.recoveryKind === RECOVERY_CIVILIAN_DISABLED
+    const text = record.hunterWritId ? initialInstruction(record) : record.recoveryKind === RECOVERY_CIVILIAN_DISABLED
       ? 'MASSLINE: Civilian drive disabled. Reel inside 60 and tow the manifest to lawful cover.'
       : record.recoveryKind === RECOVERY_DRIVE_DISABLED
         ? 'MASSLINE: Drive disabled. Reel the hull inside 60, then tow to station custody.'
@@ -1550,6 +1592,9 @@ function publicRecord(record, entity) {
 }
 
 function initialInstruction(record) {
+  if (record.hunterWritId) return record.phase === 'secured'
+    ? `Custody locked. Tow Rook Nine into the Helios ring for ${record.rewardCr} cr.`
+    : `Rook Nine · ${record.rewardCr} cr alive. Reel inside 60 m and tow to Helios.`;
   if (record.phase === 'secured') {
     return 'Custody lock secure. Tow this hull into a lawful station ring.';
   }

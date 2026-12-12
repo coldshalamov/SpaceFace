@@ -7,6 +7,7 @@
 import { THRESHOLD as WANTED_THRESHOLD, isPlayerWanted } from '../../systems/heat.js';
 import {
   buildOriginContractOffer,
+  originContractFee,
   CAREER_ORIGIN_CONTRACTS,
   createOriginRouteState,
   normalizeOriginRouteState,
@@ -54,6 +55,8 @@ import {
   HUNTER_ORIGIN_ID,
   HUNTER_PHASE,
   hunterOriginPresentation,
+  hunterYieldWindow,
+  tryHunterYield,
   noteHunterHeatSpiked,
   noteHunterIllegalFire,
   onHunterFirstDock,
@@ -63,6 +66,7 @@ import {
   serializeHunterOrigin,
   tickHunterPursuit,
 } from './hunterOrigin.js';
+import { YARD_WRIT, yardAliveFee, yardWritObjective } from './hunterOriginData.js';
 import {
   abandonProspectorOrigin,
   acceptProspectorOrigin,
@@ -330,10 +334,13 @@ function buildCareerOfferView(state, origins, careerId = null, focusedCareerId =
     })(),
     hunter: (() => {
       const own = getHunterOriginState(state);
+      const fee = originContractFee(YARD_WRIT.rewardCr,
+        routes.hunter.status === ORIGIN_ROUTE_STATUS.IDLE ? 0 : routes.hunter.attempt);
       return {
         careerId: HUNTER_ORIGIN_ID,
         title: 'Hunter',
-        line: 'Legal HOSTILE marks only. Heat voids the bag.',
+        line: routes.hunter.contractIndex > 0 ? 'Legal HOSTILE marks only. Heat voids the bag.'
+          : `Rook Nine · ${fee} cr dead, ${yardAliveFee(fee)} alive. Ease off for 1 s below 40% hull.`,
         acceptLabel: 'Take hunter path',
         declineLabel: 'Decline',
         status: routes.hunter.status === ORIGIN_ROUTE_STATUS.IDLE
@@ -741,6 +748,7 @@ export function createCareerOriginsSystem() {
       const id = String(careerId || '');
       if (!CAREER_IDS.includes(id)) return { ok: false, reason: 'unknown_career' };
       const route = this._route(id);
+      if (id === 'hunter' && route?.status === ORIGIN_ROUTE_STATUS.ABANDONED) route.status = ORIGIN_ROUTE_STATUS.IDLE;
       if (route && route.status === ORIGIN_ROUTE_STATUS.RECOVERING && !route.activeMissionId) {
         const posted = this._postRouteContract(id);
         if (posted.ok) return posted;
@@ -831,6 +839,7 @@ export function createCareerOriginsSystem() {
     },
 
     _resetScratch() {
+      this._hunterYield = null;
       this._hunterLastTargetId = null;
       this._hunterLostTicks = 0;
       this._hunterTelegraphTargetId = null;
@@ -839,6 +848,7 @@ export function createCareerOriginsSystem() {
     },
 
     _onMissionCompleted(payload) {
+      if (payload.missionId === this._hunterYield?.missionId) this._hunterYield = null;
       const own = ensureHaulerOriginState(this.state);
       if (own.status === 'active' && own.activeContract
         && payload.missionId === own.activeContract.missionId) {
@@ -855,6 +865,7 @@ export function createCareerOriginsSystem() {
     },
 
     _onMissionFailed(payload) {
+      if (payload.missionId === this._hunterYield?.missionId) this._hunterYield = null;
       const own = ensureHaulerOriginState(this.state);
       if (own.status === 'active' && own.activeContract
         && payload.missionId === own.activeContract.missionId) {
@@ -897,6 +908,9 @@ export function createCareerOriginsSystem() {
     _startMissionRoute(careerId) {
       const route = this._route(careerId);
       if (!route) return { ok: false, reason: 'route_unavailable' };
+      if (careerId === 'hunter' && route.completedContractIds.length && !route.activeMissionId) {
+        return this._postRouteContract(careerId);
+      }
       route.status = ORIGIN_ROUTE_STATUS.ACTIVE;
       route.contractIndex = 0;
       route.activeMissionId = null;
@@ -952,6 +966,7 @@ export function createCareerOriginsSystem() {
       };
       const active = this.state.missions && this.state.missions.active;
       const mission = Array.isArray(active) ? active.find((candidate) => candidate.id === missionId) : null;
+      if (mission?.params?.yardCustody) marker.mapLabel = yardWritObjective(mission);
       if (mission) Object.assign(mission, marker);
       const waypoint = this.state.nav && this.state.nav.waypoint;
       if (waypoint && waypoint.missionId === missionId) {
@@ -1210,6 +1225,12 @@ export function createCareerOriginsSystem() {
     },
 
     _updateHunter() {
+      if (this._hunterYield && this.state.input?.fire) this._hunterYield.at = this.state.simTime + YARD_WRIT.holdFireS;
+      if (this._hunterYield && this.state.simTime >= this._hunterYield.at) {
+        const pending = this._hunterYield;
+        this._hunterYield = null;
+        tryHunterYield(this.state, pending, this.registry);
+      }
       const own = getHunterOriginState(this.state);
       if (!own || own.offer.status !== HUNTER_OFFER_STATUS.ACCEPTED) return;
       const targetId = this.state.player && this.state.player.targetId;
@@ -1273,6 +1294,10 @@ export function createCareerOriginsSystem() {
 
     _onCombatDamage(payload) {
       if (payload.attackerId !== this.state.playerId) return;
+      if (payload.targetId != null && this.state.careers?.origins?.__meta?.routes?.hunter?.activeMissionId) {
+        const window = hunterYieldWindow(this.state, payload);
+        if (window) this._hunterYield = window;
+      }
       const own = getHunterOriginState(this.state);
       if (!own || own.offer.status !== HUNTER_OFFER_STATUS.ACCEPTED
         || own.phase !== HUNTER_PHASE.ACTIVE) return;

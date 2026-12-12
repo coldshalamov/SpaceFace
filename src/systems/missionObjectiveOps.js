@@ -29,6 +29,7 @@ import { BULK_HAUL_TYPE, CAPITAL_SUBSYSTEM_ORDER, CHOIR_RETURN_RADIUS_WU, CLEAN_
 import { findLivingWorldActorStation } from '../missions/corridorOpeningReadModel.js';
 import { activeOwnedShip, shipCarriesModule, starterJobForShip, starterRamKill } from '../data/starterJobs.js';
 import { isBlindPass } from '../missions/starterWaspRoute.js';
+import { YARD_WRIT, yardWritFor, yardWritObjective } from '../careers/origins/hunterOriginData.js';
 import { HITCH_CLAIM_STAGE } from '../data/claimableBodies.js';
 import { AUTHORED_SET_PIECE_TYPE, CAPITAL_BOSS, ONE_LOAD_CARGO_TYPES, WRECK_BOUND_SET_PIECE_OBJECTIVES } from '../data/missions.js';
 import { heistMissionRuntime } from '../missions/heistMissionRuntime.js';
@@ -83,6 +84,45 @@ function ropeDeliverStageFor(m) {
 }
 
 export const missionObjectiveOps = {
+  // Only surrenderRecovery can commit the live custody record. A copied
+  // law receipt, duplicate tow or old mark from a reissued writ cannot pay.
+  onHunterRecovery(entity, record, holderId) {
+    const m = yardWritFor(this.state, entity);
+    if (!m || m.id !== record.hunterWritId || record.entityId !== entity.id
+      || record !== this.state.surrenderRecovery?.records?.[record.id]) return;
+    const index = this.state.missions.active.indexOf(m);
+    if (record.resolved && record.phase === 'custody') {
+      if (holderId !== this.state.playerId || record.stationId !== YARD_WRIT.stationId) {
+        this._failMission(m, index, 'rival_custody');
+        return;
+      }
+      m.reward_cr = record.rewardCr;
+      m.params.completionMethod = 'hunter_custody';
+      m.objectiveProgress = m.objectiveTarget;
+      this._completeMission(m, index);
+      return;
+    }
+    if (record.phase === 'escaped') {
+      this._failMission(m, index, 'prisoner_escaped');
+      return;
+    }
+    if (record.phase === 'secured') m.params.yardCustody = 'secured';
+    else if (record.recoveryKind === 'surrendered') m.params.yardCustody = 'yielded';
+    else if (m.params.yardCustody) {
+      delete m.params.yardCustody;
+      m.reward_cr = m.params.yardDeadFee;
+      delete m.params.yardDeadFee;
+    }
+    else return;
+    if (m.params.yardCustody) {
+      m.params.yardDeadFee ??= m.reward_cr;
+      m.reward_cr = record.rewardCr;
+    }
+    m.mapLabel = yardWritObjective(m);
+    this._refreshTrackedMissionNav(m);
+    this.bus.emit('mission:updated', { missionId: m.id });
+  },
+
   // The shadow uses the same physical latch as the counterplay raider. The mission owns
   // the contest clock; the attachment service owns the rope and its physics.
   _stepBlackLineTug(state, mission, escort, player, sample) {
@@ -474,6 +514,10 @@ export const missionObjectiveOps = {
     // Versioned refinery work is a cleared-place predicate, not fabricated kill credit.
     if (authoredFurnaceWorksite(m) || authoredCinderRoute(m)) return;
     if (!Array.isArray(m.targetEntityIds) || !m.targetEntityIds.includes(p.id)) return;
+    if (m.storyTag === YARD_WRIT.storyTag && m.params?.yardCustody) {
+      this._failMission(m, i, 'prisoner_lost');
+      return;
+    }
     if (m.params && m.params.requiredModule === 'mod_ram_plate') {
       if (!shipCarriesModule(activeOwnedShip(this.state), 'mod_ram_plate')) return;
       if (!isBlindPass(m) && !starterRamKill(p)) return;

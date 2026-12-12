@@ -8,6 +8,7 @@ import { INTERNAL_47A_TITLE } from '../objectiveSummary.js';
 import { worksObjectiveLine } from '../../data/worksContractWords.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { starterRamSentence } from '../../data/starterJobs.js';
+import { yardWritObjective } from '../../careers/origins/hunterOriginData.js';
 import { unsatisfiedRequiredConditions } from '../../data/contractClauses.js';
 import { CONTRACT_47A_B0_BODY } from '../../data/narrative.js';
 import { isWeighingOperation, weighingEvidence } from '../../missions/weighingWorksite.js';
@@ -199,7 +200,7 @@ export function objectiveText(m) {
     case 'works_contract':
       return worksObjectiveLine(m);
     case 'bounty_hunt':
-      return starterRamSentence(p) || 'Eliminate target';
+      return yardWritObjective(m) || starterRamSentence(p) || 'Eliminate target';
     case 'patrol_clear':
       return `Clear ${prog}/${tgt} hostiles`;
     case 'escort': {

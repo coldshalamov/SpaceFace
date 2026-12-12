@@ -1,5 +1,4 @@
 // M3 Hunter origin chain — pure data (no systems, no Math.random, no wall clock).
-// Candidate module: lead integrator wires shared seams; do not import this from registry.
 
 import { CombatDoctrineId } from '../../ai/combatDoctrine.js';
 
@@ -9,6 +8,37 @@ export const HUNTER_ORIGIN_STATE_KEY = 'hunterOrigin';
 
 /** Non-binding career offer id for first-dock handoff. */
 export const HUNTER_ORIGIN_OFFER_ID = 'origin_hunter';
+
+// First warrant only. A reissue discounts both prices by the same proportion.
+export const YARD_WRIT = Object.freeze({
+  storyTag: 'origin.hunter.v1:yard_writ', targetId: 'origin_hunter_yard_mark',
+  stationId: 'station_helios', threshold: 0.4, holdFireS: 1, rewardCr: 320,
+});
+
+export function yardAliveFee(deadFee) {
+  return Math.round(deadFee * 1.5);
+}
+
+export function yardWritTerms(deadFee) {
+  return `Rook Nine. ${deadFee} cr dead, ${yardAliveFee(deadFee)} cr alive. Below 40% hull, ease off for one second and he’ll yield. Reel him inside 60 m and tow him to Helios. No pay for shooting a prisoner.`;
+}
+
+export function yardWritObjective(m) {
+  if (m?.storyTag !== YARD_WRIT.storyTag) return null;
+  if (m.params?.yardCustody === 'secured') return `Tow Rook Nine to Helios · ${m.reward_cr} cr`;
+  if (m.params?.yardCustody) return 'Rook yielded · reel inside 60 m, then tow to Helios';
+  return 'Rook Nine · pause fire for 1 s below 40% hull to take him alive';
+}
+
+// A name, a copied event or a recycled entity id cannot claim a live writ.
+export function yardWritFor(state, entity) {
+  const id = state.careers?.origins?.__meta?.routes?.hunter?.activeMissionId;
+  if (!id || !entity?.alive || state.entities.get(entity.id) !== entity
+    || entity.data?.missionTag !== id || entity.data.missionTargetSlot !== 0) return null;
+  return state.missions.active.find(m => m.status === 'active' && m.id === id
+    && m.storyTag === YARD_WRIT.storyTag && m.storyTarget?.id === YARD_WRIT.targetId
+    && m.targetEntityIds?.includes(entity.id)) || null;
+}
 
 /**
  * Three meaningful steps. Copy is terse working-space voice (MASTER_TASTE §5).

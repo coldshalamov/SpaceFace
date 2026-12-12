@@ -1,4 +1,4 @@
-// M3 Hunter origin chain — isolated candidate (not registry-wired).
+// Hunter origin rules used by careerOrigins.
 //
 // Begins at first dock, non-binding, teaches target identification → pursuit under
 // combat doctrine → lawful counterplay/clean finish. Uses live hostility/heat/doctrine
@@ -22,6 +22,7 @@ import {
   HUNTER_PHASE,
   HUNTER_RECOVERY_HINTS,
   HUNTER_STEP_BY_ID,
+  YARD_WRIT, yardWritFor,
   stepDefAt,
 } from './hunterOriginData.js';
 import {
@@ -52,6 +53,25 @@ export {
 
 const FORBIDDEN_MARK = new Set(HUNTER_FORBIDDEN_MARK_WORDS);
 const LEGAL_MARK = new Set(HUNTER_LEGAL_MARK_WORDS);
+
+// A burst can still close the ordinary writ. One quiet second after the last
+// player hit lets Rook cut his engines instead. This is a transient offer window.
+export function hunterYieldWindow(state, hit) {
+  if (hit.attackerId !== state.playerId || !(hit.applied > 0)) return null;
+  const entity = state.entities.get(hit.targetId);
+  if (!entity || !(entity.hull > 0 && entity.hull <= entity.hullMax * YARD_WRIT.threshold)) return null;
+  const m = yardWritFor(state, entity);
+  if (!m || m.params.yardCustody || entity.data.ai?.fsm === 'surrender') return null;
+  return { entity, missionId: m.id, at: state.simTime + YARD_WRIT.holdFireS };
+}
+
+export function tryHunterYield(state, window, registry) {
+  const { entity, missionId } = window;
+  const m = yardWritFor(state, entity);
+  if (m?.id !== missionId || m.params.yardCustody || !(entity.hull > 0)
+    || entity.hull > entity.hullMax * YARD_WRIT.threshold || !registry?.get('surrenderRecovery')) return;
+  registry.get('pirateDisengage')?.acceptCrewSurrender(entity.id, 'yard_writ');
+}
 
 // ── Target identification (live authorities) ─────────────────────────────────
 
@@ -568,6 +588,10 @@ function completeStep(state, { simTime = 0 } = {}, bus = null) {
 }
 
 function completeChain(state, { simTime = 0 } = {}, bus = null) {
+  // The registry's three linked writs pay their completion kit only at the end
+  // of the route. Finishing a pursuit drill on one target cannot also cash it.
+  const route = state.careers?.origins?.__meta?.routes?.hunter;
+  if (route?.activeMissionId || route?.status === 'recovering') return { ok: true, routePending: true };
   const own = ensureHunterOriginState(state);
   const t = Number.isFinite(simTime) ? simTime : (state.simTime || 0);
   own.phase = HUNTER_PHASE.COMPLETE;

@@ -4,6 +4,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { NEW_GAME } from '../../data/newGameDefaults.js';
+import { YARD_WRIT, yardWritTerms } from './hunterOriginData.js';
 
 export const ORIGIN_ROUTE_STATUS = Object.freeze({
   IDLE: 'idle',
@@ -66,8 +67,8 @@ export const ORIGIN_PHYSICAL_IDENTITIES = Object.freeze({
   }),
 });
 
-// A clean first-pass Hunter route has no freight spread or ore sale alongside its contract
-// payouts. The three writs plus the 650cr completion award carry a 2,100cr gross envelope.
+// A clean first-pass lethal route earns 2,100 cr including the 650 cr completion award.
+// Delivering the first mark alive instead adds 160 cr for the tow home.
 // Retries haircut below this amount. Timed travel/combat/repair viability is proven by
 // src/balance/hunterPublicRoute.js (npm run check:m3:hunter-route), not by settlement alone.
 export const HUNTER_ORIGIN_CLEAN_GROSS_ENVELOPE_CR = 2100;
@@ -76,11 +77,11 @@ const HUNTER_CONTRACTS = Object.freeze([
   Object.freeze({
     id: 'yard_writ', title: 'Yard Perimeter Writ', type: 'bounty_hunt',
     stationId: 'station_helios', destSectorId: 'sector_helios_prime', factionId: 'faction_scn',
-    riskTier: 0, rewardCr: 320,
-    description: 'Identify the marked raider. Keep lawful hulls clean.',
-    objective: 'Intercept the marked hostile',
+    riskTier: 0, rewardCr: YARD_WRIT.rewardCr,
+    description: yardWritTerms(YARD_WRIT.rewardCr),
+    objective: 'Rook Nine · dead or alive',
     storyTarget: Object.freeze({
-      id: 'origin_hunter_yard_mark', name: 'Rook Nine', label: 'ROOK NINE — WARRANT',
+      id: YARD_WRIT.targetId, name: 'Rook Nine', label: 'ROOK NINE — WARRANT',
       role: 'probationary_writ', archetype: 'wasp_swarmer', factionId: 'faction_reach',
       // The Memorial Array is inside Helios Station's lawful sanctuary. The opening writ belongs
       // at the already-authored outer-yard wreck instead: far enough from both lawful stations for
@@ -186,11 +187,17 @@ export function normalizeOriginRouteState(careerId, raw) {
   };
 }
 
+export function originContractFee(base, attempt = 0) {
+  return Math.max(1, Math.round(base * Math.max(0.7, 1 - attempt * 0.15)));
+}
+
 export function buildOriginContractOffer(state, careerId, contractIndex, attempt = 0) {
   const def = CAREER_ORIGIN_CONTRACTS[careerId] && CAREER_ORIGIN_CONTRACTS[careerId][contractIndex];
   if (!def) return null;
   const seed = ((state && state.meta && state.meta.seed) || state && state.seed || 1) >>> 0 || 1;
   const suffix = hash32(seed, 'career_origin', careerId, def.id, attempt | 0).toString(16);
+  const reward_cr = originContractFee(def.rewardCr, attempt);
+  const description = def.storyTarget?.id === YARD_WRIT.targetId ? yardWritTerms(reward_cr) : def.description;
   const params = {
     ...(def.params || {}),
     taskTime: def.type === 'bounty_hunt' ? 45 : 20,
@@ -200,12 +207,12 @@ export function buildOriginContractOffer(state, careerId, contractIndex, attempt
     id: `mo_${careerId}_${def.id}_${suffix}`,
     type: def.type,
     title: def.title,
-    description: def.description,
-    brief: def.description,
+    description,
+    brief: description,
     stationId: def.stationId,
     factionId: def.factionId,
     riskTier: def.riskTier,
-    reward_cr: Math.max(1, Math.round(def.rewardCr * Math.max(0.7, 1 - attempt * 0.15))),
+    reward_cr,
     collateral_cr: 0,
     destStationId: def.destStationId || null,
     destSectorId: def.destSectorId,
