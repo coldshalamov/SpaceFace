@@ -3,8 +3,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
-import { createRunState } from '../src/core/runState.js';
+import { createPilotProgress, createRunState } from '../src/core/runState.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { swarmArena, SWARM_DEBRIS_TAG } from '../src/systems/swarmArena.js';
+import { survivalArena } from '../src/systems/survivalArena.js';
+import { mines } from '../src/systems/mines.js';
+import { ENEMY_BY_ID } from '../src/data/enemies.js';
+import { WEAPONS } from '../src/data/weapons.js';
+import { swarmRunRank, SWARM_RANK_SHOT_ID } from '../src/data/swarmRanks.js';
 import { combat } from '../src/systems/combat.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
@@ -140,3 +146,52 @@ test('space rooms: every arena tier a round 1-5 can open in places three or more
     for (const rock of rocks) assert.ok(dist(rock, { x: 0, z: 0 }) <= ROPE_REACH_WU + 1e-6, `${tier.id} rock out of reach`);
   }
 });
+
+for (const arenaId of ['helios_core', 'lagrange_crucible', 'cryo_drift']) {
+  test(`${arenaId}: use the earned build before the counter arrives, even with the pile spent`, t => {
+    const seed = 73311;
+    const sim = createSimulation({ seed, systems: [mines, survivalArena, swarmArena], updateOrder: [] });
+    t.after(() => sim.dispose());
+    const { state, bus } = sim;
+    state.mode = 'flight';
+    const pilot = sim.spawn({ type: 'ship', team: 0, isPlayer: true, radius: 14,
+      pos: { x: 720, z: -980 }, vel: { x: 0, z: 0 }, hull: 300, hullMax: 300 });
+    state.playerId = pilot.id;
+    const run = state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed }), arenaId, phase: 'active' };
+    run.pilot = { ...createPilotProgress(), nodes: Array.from({ length: 3 }, () => [SWARM_RANK_SHOT_ID, 'gunner_pierce', 'gunner_bounce', 'juggernaut_shield']).flat() };
+    const volley = WEAPONS.find(w => w.id === 'wpn_pulse_laser_s').dmg * (1 + swarmRunRank(run, SWARM_RANK_SHOT_ID));
+    for (const wave of [6, 7, 8, 9, 11, 12, 13, 14]) {
+      run.wave = wave;
+      const plan = planWave({ seed, arenaId, wave, mode: 'swarm', playerOrigin: pilot.pos });
+      const cast = new Set(plan.schedule.map(p => p.enemyId));
+      assert.deepEqual(cast, new Set(swarmCastIdsFor(wave)), 'cast in round ' + wave);
+      for (const id of cast) assert.ok(swarmCastFirstWaveFor(id) <= wave);
+      if (wave === 6) {
+        assert.ok(plan.schedule.some(p => p.enemyId === 'wasp_swarmer' && p.atTick === 0 && p.count >= 3));
+        assert.ok(plan.schedule.filter(p => p.enemyId === 'bruiser_brawler').every(p => p.atTick >= 240));
+      }
+      if (wave === 11) {
+        assert.ok(cast.has('warden_escort'));
+        const warden = ENEMY_BY_ID.get('warden_escort');
+        assert.ok(warden.hull >= 420 && warden.hull > volley);
+      }
+      bus.emit('run:wavePlanned', { wave, plan });
+      bus.emit('run:waveStarted', { wave });
+      if (wave === 8) {
+        state.simTime += 5.1;
+        sim.registry.get('survivalArena').update(1 / 60, state);
+        // The Foundry also lays fixed lane mines. The drift takes the remaining owner slots.
+        const drift = state.entityList.filter(e => e.type === 'mine' && e.alive && e.data.armedAt > state.simTime);
+        assert.ok(drift.length > 0);
+        assert.ok(drift.every(e => dist(pilot.pos, e.pos) <= ROPE_REACH_WU));
+      } else {
+        const rock = state.entityList.find(e => e.alive && e.data?.[SWARM_DEBRIS_TAG]
+          && e.physicsBody?.mass <= 20 && e.radius >= 10 && dist(pilot.pos, e.pos) <= ROPE_REACH_WU);
+        assert.ok(rock, 'a class-I throw in round ' + wave + ' among ' +
+          state.entityList.filter(e => e.alive && e.data?.[SWARM_DEBRIS_TAG]).length + ' rocks');
+        sim.helpers.removeEntity(rock.id);
+      }
+      bus.emit('run:waveCleared', { wave });
+    }
+  });
+}

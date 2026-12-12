@@ -159,6 +159,10 @@ export function createSwarmEventDirector(ctx) {
       // plays it. deadlineAt IS the fire line: the deck and the director share one clock.
       const now = simTimeOf(state);
       const fireAt = now + event.windupS;
+      // Breadcrumbs is the pilot's minefield. The level origin may be across the hall.
+      // Commit to the launch lane at the tell, so flying away can dodge the entire drift.
+      const launch = wave === 8 && event.kind === 'mines' && playerPosOf(state);
+      if (launch && this._frame) this._frame = { ...this._frame, at: { x: launch.x, z: launch.z } };
       this._armed = { event, fireAt, wave, verdict: null };
       if (this._bus) {
         this._bus.emit('alert', {

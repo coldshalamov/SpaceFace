@@ -452,7 +452,7 @@ export const ENEMY_TYPES = [
     silhouette: 'warden_screen', factionId: 'faction_vael',
     aiArchetype: 'guardian', levelRange: [4, 9],
     combatDoctrineId: 'escort_screen',
-    hull: 300, armor: 90, armorFlat: 3, shield: 110, shieldRegen: 13, shieldRegenCapable: true,
+    hull: 420, armor: 90, armorFlat: 3, shield: 110, shieldRegen: 13, shieldRegenCapable: true,
     cap: 190, capRegen: 26,
     maxSpeed: 96, accel: 78, turnRate: 1.4, collisionRadius: 21, mass: 96,
     // dmgOverride pins the pre-row-482 chip damage (shared pulse S retuned to the player's

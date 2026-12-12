@@ -68,7 +68,7 @@ import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../data/swarmArenaLayout.js'
 import { FOUNDRY_MASS_MAX_RADIUS, swarmArenaMassFor } from '../data/swarmArenaMass.js';
 import { ARENA_ROCK_BODY_IDS, SWARM_ARENA_LADDER, swarmArenaTierForRun, swarmArenaDebrisLayout, planOpeningThrowables, rockBodyIdsFor, themedRockBodyFor } from '../data/swarmArenaLadder.js';
 import { SWARM_MAW_OFFCUT_TAG, swarmMawOffcutKeepThroughWave } from '../data/swarmMawOffcut.js';
-import { swarmOpeningTerrainStage, planSwarmOpeningTerrain, planSwarmLessonObjects } from '../data/swarmOpeningTerrain.js';
+import { swarmOpeningTerrainStage, planSwarmOpeningTerrain, planSwarmLessonObjects, SWARM_ANSWER_ROCK } from '../data/swarmOpeningTerrain.js';
 import { swarmFloorKeepClear } from '../data/swarmFloor.js';
 import { foundryHallFieldSpot } from '../data/foundryHall.js';
 import { planFoundryRockStockpiles } from '../data/foundryArenaPlan.js';
@@ -1267,6 +1267,8 @@ export const swarmArena = {
     // the 45s hold. Later rounds still settle so leftover 12–16 u/s rocks do
     // not enter the next breath.
     if (wave > 1) this._settleRoom(carried);
+    // Give the answer the first vacant debris seat. Never evict a live throw to make it fit.
+    if (SWARM_ANSWER_ROCK[wave]) this._installLessonObjects(run, wave);
     this._topUp(run, wave, { roundStart: true });
     this._installSlalomWells(run);
     const lesson = payload && payload.plan && payload.plan.openingLesson;
@@ -1407,31 +1409,46 @@ export const swarmArena = {
     }
   },
 
-  /** Rounds 3 and 4 place their lesson rocks once, at wave start, inside the Foundry hall only. */
+  /** A round opens with usable loose mass, using the same geometry and budget as its room. */
   _installLessonObjects(run, wave) {
     const state = this.state;
     const hall = activeFoundryHall(state);
-    if (!hall || activeSwarmSpaceLevel(state) || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return;
-    const accept = (x, z, r) => foundryHallFieldSpot(hall, x, z, r);
-    const existing = (state.entityList || [])
-      .filter((e) => e && e.alive !== false && e.pos && SOLID_TYPES.has(e.type))
-      .map((e) => ({ x: e.pos.x, z: e.pos.z, radius: e.radius || 0 }));
-    const spots = planSwarmLessonObjects({ wave, anchor: playerAnchor(state),
-      laneAt: hall.freightLane && hall.freightLane.at, existing, layout: { accept } });
+    const answer = SWARM_ANSWER_ROCK[wave];
+    const space = answer && wave !== 5 && activeSwarmSpaceLevel(state);
+    if ((!hall && !space) || !this.helpers?.spawnEntity) return;
+    const anchor = playerAnchor(state);
+    const existing = [];
+    if (answer) {
+      for (const id of this._ids) {
+        const body = liveSwarmDebris(state.entities.get(id));
+        if (!body?.pos) continue;
+        const { x, z } = body.pos;
+        if (body.radius >= 10 && body.physicsBody?.mass <= 20 && Math.hypot(x - anchor.x, z - anchor.z) <= 190) return;
+        existing.push({ x, z, radius: body.radius });
+      }
+      if (existing.length >= (space ? spaceDebrisCap(space) : SWARM_DEBRIS_MAX)) return;
+    } else {
+      for (const e of state.entityList || []) {
+        if (e && e.alive !== false && e.pos && SOLID_TYPES.has(e.type))
+          existing.push({ x: e.pos.x, z: e.pos.z, radius: e.radius || 0 });
+      }
+    }
+    const footprints = opticPlacementFootprints(state, this.registry?.get?.('physics')?._sg02);
+    const accept = (x, z, r, material) => {
+      if (!(hall ? foundryHallFieldSpot(hall, x, z, r) : space.fieldSpot(x, z, r))) return false;
+      const radius = asteroidColliderRadius(material === 'metal' ? 'ast_metallic' : TYPE_ID, r);
+      const pos = { x, z };
+      return !footprints.some(body => !Number.isFinite(body.radius) || sweptDiscsOverlap(pos, radius, body, { clearance: 8 }))
+        && swarmPlacementIsClear(state, pos, radius, { clearance: 8 });
+    };
+    const spots = planSwarmLessonObjects({ wave, anchor, laneAt: hall?.freightLane?.at, existing, layout: { accept } });
     if (!spots.length) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const rng = mulberry32(debrisStreamSeed(Number.isInteger(run.seed) ? run.seed : 1, 1000 + wave));
-    const footprints = opticPlacementFootprints(state, this.registry?.get?.('physics')?._sg02);
-    const reserved = [];
     for (const spot of spots) {
-      const radius = asteroidColliderRadius(spot.material === 'metal' ? 'ast_metallic' : TYPE_ID, spot.radius);
-      if (footprints.some(body => !Number.isFinite(body.radius)
-        || sweptDiscsOverlap(spot, radius, body, { clearance: 8 }))
-        || !swarmPlacementIsClear(state, spot, radius, { clearance: 8, reserved })) continue;
       const id = this._spawnDebrisRock(spot.x, spot.z, spot.radius, rng, now,
         { material: spot.material, lessonObject: spot.lessonObject });
       if (id == null || id === false) continue;
-      reserved.push({ alive: true, pos: { x: spot.x, z: spot.z }, radius, vel: { x: 0, z: 0 } });
       this._ids.push(id);
     }
   },
@@ -1781,10 +1798,10 @@ export const swarmArena = {
     const pileById = new Map(piles.map((p) => [p.id, p]));
     const counts = new Map();
     const nearCounts = new Map();
-    let loose = 0;
+    const surviving = [];
     for (const entity of state.entities ? state.entities.values() : []) {
       if (!liveSwarmDebris(entity)) continue;
-      loose++;
+      surviving.push(entity.id);
       const id = entity.data && entity.data.stockpileId;
       if (id) {
         counts.set(id, (counts.get(id) || 0) + 1);
@@ -1794,10 +1811,7 @@ export const swarmArena = {
         }
       }
     }
-    const surviving = [];
-    for (const entity of state.entities ? state.entities.values() : []) {
-      if (liveSwarmDebris(entity)) surviving.push(entity.id);
-    }
+    const loose = surviving.length;
     this._ids = surviving;
     const rng = mulberry32(debrisStreamSeed(
       Number.isInteger(run.seed) ? run.seed : 1,

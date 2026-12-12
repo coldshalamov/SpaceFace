@@ -437,6 +437,12 @@ export function validateSwarmEvents() {
   const issues = [];
   for (const [id, def] of Object.entries(SWARM_EVENT_BY_ID)) {
     if (def.id !== id) issues.push(`${id}: def.id mismatch`);
+    if (def.kind === 'chaff_surge') {
+      // This is a scheduled target pack in the wave planner. Only the field director sells wagers.
+      if (!def.enemyId || !def.rounds?.length || !(def.count > 0 && def.leadTicks > 0 && def.intervalTicks > 0))
+        issues.push(`${id}: incomplete reinforcement schedule`);
+      continue;
+    }
     if (!['surge', 'pulse', 'mines', 'supply'].includes(def.kind)) {
       issues.push(`${id}: unknown kind ${def.kind}`);
     }

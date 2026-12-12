@@ -67,6 +67,15 @@ export function planSwarmOpeningTerrain({ stage, anchor, existing = [], occupied
 // HEAVY). Round 4 'wall' rocks stand just off the freight lane's edge: a throw from there ends in
 // the lane wall. `frame` 'anchor' = offset from the pilot's anchor, 'lane' = offset from the
 // freight lane's centre. Candidates, not promises: a spot that does not fit is dropped.
+// The first two post-boss stretches lend one class-I body if the pilot spent the pile.
+// Breadcrumbs has its own mine drift. These are launch-relative seats, never a kill gate.
+export const SWARM_ANSWER_ROCK = Object.freeze({
+  5: 'offcut', 6: 'bank', 7: 'cover', 9: 'heavy',
+  11: 'shield', 12: 'freight', 13: 'lane', 14: 'pin',
+});
+const ANSWER_SEATS = [[96, -48], [96, 48], [-100, 25], [-75, -75], [0, 125], [0, -125], [-160, 84], [160, -84]]
+  .map(([x, z], index) => ({ x, z, index, radius: 13.5, material: 'metal' }));
+
 export const LESSON_STATIONS = Object.freeze([
   // Probed against the live hall, the wave-3 bank court and the start pocket's rocks: these three
   // seats are clear; (130,-60) and (-140,120) were not.
@@ -90,13 +99,15 @@ export const LESSON_OBJECTS_PER_ROUND = 2;
 export function planSwarmLessonObjects({ wave, anchor, laneAt = null, existing = [], layout } = {}) {
   if (!anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.z) || !Array.isArray(existing)) return [];
   const spots = [];
-  for (const row of LESSON_STATIONS) {
-    if (row.round !== wave || spots.length >= LESSON_OBJECTS_PER_ROUND) continue;
+  const object = SWARM_ANSWER_ROCK[wave];
+  for (const row of object ? ANSWER_SEATS : LESSON_STATIONS) {
+    if (!object && row.round !== wave) continue;
+    if (spots.length >= (object ? 1 : LESSON_OBJECTS_PER_ROUND)) break;
     const origin = row.frame === 'lane' ? laneAt : anchor;
     if (!origin || !Number.isFinite(origin.x) || !Number.isFinite(origin.z)) continue;
     const spot = { x: origin.x + row.x, z: origin.z + row.z, radius: row.radius,
-      material: row.material, lessonObject: row.object, lessonStation: row.index };
-    if (layout && typeof layout.accept === 'function' && !layout.accept(spot.x, spot.z, spot.radius)) continue;
+      material: row.material, lessonObject: object || row.object, lessonStation: row.index };
+    if (layout && typeof layout.accept === 'function' && !layout.accept(spot.x, spot.z, spot.radius, spot.material)) continue;
     if (existing.concat(spots).some(b => Math.hypot(spot.x - b.x, spot.z - b.z)
       < spot.radius + (b.radius || 0) + 24)) continue;
     spots.push(spot);
