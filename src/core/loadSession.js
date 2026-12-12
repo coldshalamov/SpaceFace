@@ -10,6 +10,7 @@
 // (`sectorLoad`) hang off the same signal, so a parent abort cascades to every in-flight lease.
 
 import { wallNowMs } from './wallNow.js';
+import { createBootWorkMeter } from './bootWork.js';
 
 /** Promise handles the pre-submit gate counts: it holds the first draw behind every unsettled one. */
 export const OPENING_ADMISSION_HANDLES = Object.freeze([
@@ -231,8 +232,15 @@ export function watchOpeningHandles(session, ledger = bootLedger) {
     sessionTokens.set(stage, token);
     // The token makes a late settlement from an abandoned launch a no-op: it can only close the
     // span it began, never a later launch's reopened span for the same stage.
-    const settle = () => { ledger.end(stage, undefined, true, token); };
-    Promise.resolve(handle).then(settle, settle);
+    Promise.resolve(handle).then(
+      () => {
+        const closed = ledger.end(stage, undefined, true, token);
+        if (closed && !session.aborted && session.veil?.work && sessionTokens.get(stage) === token) {
+          session.veil.work.sequence++;
+        }
+      },
+      () => { ledger.end(stage, undefined, false, token); },
+    );
   }
 }
 
@@ -302,7 +310,7 @@ function createVeil() {
     // Hard gates (R27): named work a launch must finish before the veil lifts. Keyed by the gate
     // object itself; `hardGateFailure` is the one fatal failure not yet raised.
     hardGates: new Map(), hardGateFailure: null, hardGateBestEffortFailures: [],
-    stallWatch: null,
+    stallWatch: null, work: createBootWorkMeter(),
   };
 }
 

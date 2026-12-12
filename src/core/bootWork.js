@@ -18,13 +18,58 @@ export function beginBootWork(owner, kind, total) {
   const key = ++serial;
   const count = Math.max(0, Math.floor(Number(total) || 0));
   let completed = 0;
-  const send = (status) => reportBootWork(owner, { key, kind, total: count, completed, status });
+  const send = (status) => reportBootWork(owner, { key, serial: key, kind, total: count, completed, status });
   send('started');
   return {
     update(value, success = true) {
       if (!success) { send('failed'); return; }
-      completed = Math.max(completed, Math.min(count, Math.floor(Number(value) || 0)));
+      const next = Math.min(count, Math.floor(Number(value) || 0));
+      if (next <= completed) return;
+      completed = next;
       send(completed === count ? 'complete' : 'progress');
+    },
+  };
+}
+
+// One liveness record for a launch, including the title-to-flight handoff.
+// Completed units only ever advance. A renderer may be reused on Retry, so
+// a job created for its previous launch cannot keep this one alive.
+export function createBootWorkMeter() {
+  const jobs = new Map();
+  const milestones = new Set();
+  const bornAfter = serial;
+  return {
+    jobs, sequence: 0, last: null,
+    accept(receipt) {
+      if (!receipt || receipt.status === 'failed' || receipt.serial <= bornAfter) return false;
+      if (receipt.kind === 'cook-step') {
+        if (receipt.outcome !== 'resolved' || !receipt.step || receipt.step === 'lane'
+            || milestones.has(receipt.step) || milestones.size >= 256) return false;
+        milestones.add(receipt.step);
+        this.last = receipt.step;
+      } else {
+        const { key, kind, completed, total } = receipt;
+        if (key == null || !Number.isSafeInteger(total) || total <= 0
+            || !Number.isSafeInteger(completed) || completed < 0 || completed > total) return false;
+        let job = jobs.get(key);
+        if (!job) {
+          if (jobs.size >= 512) return false;
+          job = { kind, completed: 0, total };
+          jobs.set(key, job);
+        } else if (kind !== job.kind || total !== job.total || completed <= job.completed) return false;
+        if (completed === 0) return true; // reveal an outstanding batch without crediting it
+        job.completed = completed;
+        this.last = key;
+      }
+      this.sequence++;
+      return true;
+    },
+    pending() {
+      let waiting = null;
+      for (const [key, job] of jobs) {
+        if (job.completed < job.total) waiting = { key, kind: job.kind, completed: job.completed, total: job.total };
+      }
+      return waiting;
     },
   };
 }

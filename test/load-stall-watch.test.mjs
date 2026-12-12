@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { reportBootWork } from '../src/core/bootWork.js';
+import { beginBootWork, reportBootWork } from '../src/core/bootWork.js';
+import { getLoadSession, replaceLoadSession } from '../src/core/loadSession.js';
 import * as pipelineReadiness from '../src/render/pipelineReadiness.js';
 import { createLoadingPresenter, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
 
@@ -127,6 +128,55 @@ test('the watch does not run while the cold boot shell is up', () => {
   clock.advance(LOAD_STALL_MS * 3);
   assert.equal(failures.length, 0);
   presenter.destroy();
+});
+
+test('only new work in the active launch resets the no-progress clock', () => {
+  const { state, bus, clock, failures, presenter } = presenterHarness();
+  const renderer = state.render.renderer = {};
+  const stage = { id: 'gpu-resources', progress: 0.91 };
+  bus.emit('game:loadingProgress', stage);
+  const abandoned = beginBootWork(renderer, 'meshes', 30);
+  replaceLoadSession(null, state, { generation: 7 });
+  const batch = beginBootWork(renderer, 'programs', 8);
+  batch.update(2);
+  const meter = getLoadSession(state.render).veil.work;
+  assert.equal(meter.sequence, 1);
+  assert.equal(meter.pending().completed, 2);
+  for (let i = 1; i <= 6; i++) {
+    clock.advance(20000);
+    abandoned.update(i);
+    batch.update(2);
+    batch.update(1);
+    reportBootWork({}, { kind: 'programs', key: i, total: 8, completed: i });
+    reportBootWork(renderer, { kind: 'cook-step', step: 'lane', outcome: 'sample' });
+    bus.emit('game:loadingProgress', { ...stage, detail: String(i) + ' still preparing' });
+  }
+  assert.equal(meter.sequence, 1);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0].error, /2 of 8/);
+  presenter.destroy();
+});
+
+test('a shader batch reports real link completions while its waiter is pending', async () => {
+  const { state, bus, failures, presenter } = presenterHarness();
+  const renderer = state.render.renderer = {};
+  bus.emit('game:loadingProgress', { id: 'render-pipelines', progress: 0.78 });
+  const batch = pipelineReadiness.beginScenePipelineReadinessBatch(renderer, { independent: true });
+  const meter = getLoadSession(state.render).veil.work;
+  let polls = 0;
+  try {
+    batch.join({ isContextLost: () => false, isProgram: () => true }, [{ program: {}, isReady: () => true }, { program: {}, isReady() {
+      polls++;
+      if (polls > 1) assert.equal(meter.pending().completed, 1);
+      return polls > 2;
+    } }], () => {});
+    const result = await batch.drain();
+    assert.equal(result.programs, 0);
+    assert.equal(polls, 3);
+    assert.equal(meter.sequence, 2);
+    assert.equal(meter.pending(), null);
+    assert.equal(failures.length, 0);
+  } finally { batch.close(); presenter.destroy(); }
 });
 
 function fakeElement() {

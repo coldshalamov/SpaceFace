@@ -759,10 +759,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   }
   // Highest work count shown this launch; a count below it is dropped, never shown backwards.
   const countFloor = { max: 0 };
-  // Counted work, once per pass per launch: each stage rebuilds its accumulator from zero, so the
-  // overall count is summed from this table (receipt key -> latest tally). A pass that keeps
-  // reporting across a stage change is the same entry, never counted twice.
-  const launchJobs = new Map();
   function clearWork() {
     if (workTimer !== null) clearTimeout(workTimer);
     workTimer = null; pendingWork = null; pendingWorkReceipt = null;
@@ -806,15 +802,16 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   const unsubscribePaint = ring?.subscribe(paint) || (() => {});
   const unsubscribeWork = observeBootWork((receipt) => {
     if (!visible() || !accumulator || disposed || !activeStage || startupFailure) return;
+    const render = state?.render;
+    if (!receipt.owner || (receipt.owner !== render && receipt.owner !== render?.renderer)) return;
+    const launch = getLoadSession(render);
+    if (launch.aborted || !launch.veil.work.accept(receipt)) return;
     if (!['authored-library', 'authored-visuals', 'render-pipelines', 'gpu-resources'].includes(activeStage.id)) return;
-    if (!receipt.owner || (receipt.owner !== state?.render && receipt.owner !== state?.render?.renderer)) return;
+    // The compile job already includes driver links in the display tally.
+    if (receipt.kind === 'shader-links') return;
     const work = accumulator.accept(receipt);
     if (!work) return;
     pendingWork = work;
-    if (receipt.kind !== 'cook-step' && receipt.key != null && Number.isFinite(receipt.total) && receipt.total > 0
-        && Number.isFinite(receipt.completed) && (launchJobs.size < 128 || launchJobs.has(receipt.key))) {
-      launchJobs.set(receipt.key, { completed: Math.min(receipt.total, receipt.completed), total: receipt.total });
-    }
     pendingWorkReceipt = receipt;
     if (workTimer !== null) return;
     const ownerSession = session;
@@ -827,7 +824,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       ring?.report({ ...activeStage, progress: current.progress });
       if (detail && (current.total > 0 || current.milestones > 0)) {
         let launchDone = 0, launchAll = 0;
-        for (const job of launchJobs.values()) { launchDone += job.completed; launchAll += job.total; }
+        for (const job of launch.veil.work.jobs.values()) {
+          if (job.kind === 'shader-links') continue;
+          launchDone += job.completed; launchAll += job.total;
+        }
         const overall = launchAll > 0 ? { ...current, completed: launchDone, total: launchAll } : current;
         const words = plainWorkDetail(latest, overall, countFloor);
         if (words) {
@@ -849,12 +849,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   // LOAD STALL WATCH (I18): the one exit for a load that can never finish. It never lifts or
   // releases anything; when nothing has moved for LOAD_STALL_MS of watched time it raises the one
   // startup-failure screen (Retry / Back to menu), through the Continue `fail` path when that owns
-  // the launch and through `game:startFailed` otherwise. Every counter below is real work: boot-work
-  // receipts, the stage line changing, linked programs / uploads, hard gates and pending admissions.
-  // Presented frames are deliberately not progress (they keep coming behind a wedged gate).
-  let stallProgressSeq = 0;
-  let stallStageSignature = '';
-  const unsubscribeStallWork = observeBootWork(() => { stallProgressSeq += 1; });
+  // the launch and through game:startFailed otherwise. Labels, polls, gate
+  // churn, unrelated renderers and changing GPU memory do not reset it.
   // The readiness module (the render graph's gate registry, gauge and stall detector) is NOT a static
   // import: the title chunk imports no render code. The game runtime installs it
   // (installLoadingReadiness) once the render graph has loaded. Until then there are no hard gates
@@ -862,14 +858,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   // watch that was asked for starts the moment the module arrives.
   let readiness = null;
   const takeInstalledReadiness = () => { if (!readiness && installedReadiness) readiness = installedReadiness; return readiness; };
-  const stallProgressMark = () => {
-    const render = state?.render;
-    let pending = null;
-    try { pending = typeof render?.pendingPipelineAdmissions === 'function' ? render.pendingPipelineAdmissions() : null; } catch (_) { pending = null; }
-    let gates = '';
-    try { gates = readiness.hardAdmissionGateNames(render, render?.admissionRunGeneration).join(','); } catch (_) { gates = ''; }
-    return `${stallProgressSeq}|${stallStageSignature}|${render ? readiness.renderWorkProgressMark(render) : 0}|${pending}|${gates}|${state?.mode}`;
-  };
+  const stallProgressMark = () => readiness.renderWorkProgressMark(state?.render);
   let foregroundGauge = null;
   let realStallWatch = null;
   let stallWanted = false;
@@ -883,8 +872,13 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       ...stall,
       canCount: stallCanCount,
       progress: stallProgressMark,
-      onStall: () => raiseLoadFailure('LOADING_STALLED', activeStage?.id || 'startup',
-        'Loading made no progress and could not finish.'),
+      onStall: () => {
+        const waiting = state?.render && getLoadSession(state.render).veil.work.pending();
+        const problem = waiting ? 'The ship stopped preparing resources (' + waiting.completed + ' of ' + waiting.total + ').'
+          : 'Loading made no progress.';
+        raiseLoadFailure('LOADING_STALLED', activeStage?.id || 'startup',
+          problem + ' Retry the launch or go back to the menu.');
+      },
     });
   };
   // The session owns the running watch: a retired session stops it, and the loading-mode swap
@@ -933,7 +927,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const fresh = wasHidden || stage.reset === true;
     const changed = !activeStage || activeStage.id !== stage.id || fresh;
     if (changed) { session++; clearWork(); accumulator = createBootWorkAccumulator(stage); }
-    if (fresh) { resetStall(); countFloor.max = 0; launchJobs.clear(); }
+    if (fresh) { resetStall(); countFloor.max = 0; }
     activeStage = stage;
     // A launch that starts a new veil gives the HUD and the screens back to the shell (bootEntry
     // mirrors this into body.sf-boot-open); the pre-roll raises it again for flight.
@@ -957,7 +951,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // The discriminator is the same one the mode:changed handler uses for boot stages.
     const bootStage = String(stage.id || '').startsWith('boot-');
     const openingScreenStage = String(stage.id || '') === 'opening-screen';
-    stallStageSignature = `${stage.id}|${stage.progress}|${stage.detail ?? ''}`;
     if (bootStage || openingScreenStage) stallWatch.stop(); else stallWatch.start();
     if (bootStage || openingScreenStage) {
       ordinarySectorName = '';
@@ -1597,7 +1590,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (disposed) return;
     for (const unsub of unsubs) if (typeof unsub === 'function') unsub();
     offLedger();
-    unsubscribePaint(); unsubscribeWork(); unsubscribeStallWork(); stallWatch.stop(); readinessWaiters.delete(onReadinessInstalled); foregroundGauge?.dispose(); cancelRevealWait(); clearWork();
+    unsubscribePaint(); unsubscribeWork(); stallWatch.stop(); readinessWaiters.delete(onReadinessInstalled); foregroundGauge?.dispose(); cancelRevealWait(); clearWork();
     if (hideTimer !== null) clearTimeout(hideTimer);
     hideTimer = null; detachPointer(); removeFailurePane(); removeWorkerEscape(); (terminalArt || NO_ART).destroy();
     try { if (flightCard && flightCard.parentNode) flightCard.parentNode.removeChild(flightCard); } catch (_) { /* overlay owns the card */ }

@@ -14848,6 +14848,7 @@ export const render = {
         const meshWork = beginBootWork(renderer, 'meshes', Math.max(0, queued));
         let passes = 0;
         let built = 0;
+        let completedRows = 0;
         let buildMs = 0;
         let capped = false;
         // Several builds share a frame until ~8 ms is spent instead of one build per frame. A pass the
@@ -14901,7 +14902,10 @@ export const render = {
             if (drainRow < 0) drainFallbackAlive = false;
             else built += Number(drainRow) || 0;
           }
-          meshWork.update(built);
+          // A suspended drain only returns its built count at completion.
+          // Publish work as its cursor advances, including resolved skips.
+          completedRows += Math.max(0, this._meshBuildQueueHead - headBefore);
+          meshWork.update(Math.max(completedRows, built));
           buildMs += prepareNow() - buildStarted;
           passes += 1;
           await buildYield(this._meshBuildQueueHead === headBefore);

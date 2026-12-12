@@ -32,7 +32,7 @@ import {
 import { shouldStartHeavyAdmission } from './admissionSliceBudget.js';
 import { getLoadSession, watchOpeningHandles } from '../core/loadSession.js';
 import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTasks.js';
-import { reportBootWork } from '../core/bootWork.js';
+import { beginBootWork, reportBootWork } from '../core/bootWork.js';
 import { armCallbackAfterPresent } from './compilePresentSlice.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { cookLiveSceneGpu } from './liveSceneCook.js';
@@ -770,17 +770,10 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
   return admitted;
 }
 
-// Renderer-owned work counters: linked programs plus uploaded textures/geometries. Any change
-// between two checks is evidence the GL work is advancing rather than wedged.
-function linkedProgramCount(render) {
-  const info = render?.renderer?.info;
-  const programs = Array.isArray(info?.programs) ? info.programs.length : 0;
-  const memory = info?.memory || {};
-  return programs * 1e6 + (Number(memory.textures) || 0) * 1e3 + (Number(memory.geometries) || 0);
-}
-
+// Memory counts also change when resources are evicted. Only the active
+// launch's completed work can advance its no-progress timer.
 export function renderWorkProgressMark(render) {
-  return linkedProgramCount(render);
+  return render ? getLoadSession(render).veil.work.sequence : 0;
 }
 
 // LOAD STALL WATCH (R27 / I18). A launch has no wall-clock ceiling: total load time is unbounded
@@ -1755,7 +1748,10 @@ export function registerHardAdmissionGate(render, name, promise, options = {}) {
   }
   veil().hardGates.set(gate, gate);
   Promise.resolve(promise).then(
-    () => { veil().hardGates.delete(gate); },
+    () => {
+      const live = veil();
+      if (live.hardGates.delete(gate) && gateCounts(gate, render.admissionRunGeneration)) live.work.sequence++;
+    },
     (error) => {
       const live = veil();
       if (!live.hardGates.delete(gate)) return;
@@ -2773,6 +2769,9 @@ export function beginScenePipelineReadinessBatch(renderer = null, options = {}) 
       const now = () => ((typeof performance !== 'undefined' && performance.now)
         ? performance.now() : Date.now());
       const started = now();
+      // Publish completed links while the batch still holds its waiters.
+      const total = batch.programs.size;
+      const links = total && batch.renderer ? beginBootWork(batch.renderer, 'shader-links', total) : null;
       while (batch.programs.size > 0) {
         if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) {
           settleAll({ contextLost: true, reason: 'WebGL context lost during shader compilation' });
@@ -2805,6 +2804,7 @@ export function beginScenePipelineReadinessBatch(renderer = null, options = {}) 
           }
           if (readiness === 'ready') batch.programs.delete(program);
         }
+        links?.update(total - batch.programs.size);
         if (batch.programs.size === 0) break;
         if (now() - started > timeoutMs) break;
         await new Promise((resolve) => { setTimeout(resolve, 4); });
