@@ -181,4 +181,14 @@ test('barkDirector classify uses live grammar for Reach opening demand vs Concor
 
   assert.equal(classifyBarkSituation(reach, state), 'demand-cargo');
   assert.equal(classifyBarkSituation(scn, state), 'scan');
+  // Spawn flags alone used to interrupt the berth from across the sector.
+  for (const speaker of [reach, scn]) {
+    speaker.pos = { x: 5000, z: 0 };
+    assert.equal(classifyBarkSituation(speaker, state), undefined);
+  }
+  reach.data.ai.demandCargo = true;
+  assert.equal(classifyBarkSituation(reach, state), undefined);
+  reach.pos.x = scn.pos.x = 200;
+  assert.equal(classifyBarkSituation(reach, state), 'demand-cargo');
+  assert.equal(classifyBarkSituation(scn, state), 'scan');
 });

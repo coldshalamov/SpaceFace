@@ -3587,11 +3587,13 @@ export function classifyBarkSituation(entity, state) {
   if (FLEE_FSMS.has(fsm) || ai.forceFlee === true) return 'flee';
   if (ai.requestingReinforcement || ai.reinforcing || data.reinforcements) return 'reinforce';
   // Demand: explicit AI flags OR faction contact grammar demand types that open with a tithe/cargo ask.
-  if (ai.demandCargo || data.demandCargo || data.pirateDemand) return 'demand-cargo';
+  if (ai.demandCargo || data.demandCargo || data.pirateDemand) {
+    return barkHailRange(entity, state) === 'out' ? undefined : 'demand-cargo';
+  }
   const grammar = contactGrammarFor(factionFor(entity));
   if (grammar && grammar.demandType === 'tithe'
     && (WARN_FSMS.has(fsm) || SCAN_FSMS.has(fsm) || ai.openingContact || data.openingContact)) {
-    return 'demand-cargo';
+    return barkHailRange(entity, state) === 'out' ? undefined : 'demand-cargo';
   }
   if (WARN_FSMS.has(fsm) || ai.warning || data.zoneWarning || data.customsWarning) return 'warn';
   if (isAttackingPlayer(entity, state, fsm)) return 'attack';
@@ -3604,6 +3606,7 @@ export function classifyBarkSituation(entity, state) {
   if (ai.taunting || data.taunt) return 'taunt';
   // First passive contact: faction primary bark situation (Quiet terse scan, Reach demand, etc.).
   if (grammar && (ai.openingContact || data.openingContact || ai.firstContact)) {
+    if (barkHailRange(entity, state) === 'out') return undefined;
     return normalizeSituation(grammar.primaryBark) || grammar.primaryBark;
   }
   return null;
