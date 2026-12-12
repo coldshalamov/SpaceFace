@@ -721,12 +721,16 @@ function producedAtStation(def, producedIds) {
  * Every event live at `atT` — scheduled rows from the world seed plus the
  * persisted dynamic rows — normalized to the shape econEvents consumers already
  * read ({ id, type, stationId, commodityId, startT, duration }).
+ * Optional `stationId` scopes the read to one berth (station news): only that
+ * berth's sector is drawn and only its rows are normalized/sorted, while the
+ * dynamic rows' dedupe and live-window rules stay exactly as the unscoped read.
  */
-export function economyLiveEvents(state, atT) {
+export function economyLiveEvents(state, atT, stationId = null) {
   const econ = state && state.economy;
   const now = Number.isFinite(atT) ? atT : ((state && state.simTime) || 0);
   const seed = state && state.meta && state.meta.seed;
   const epoch = Math.floor(now / EVENT_CELL_S);
+  const stationFilter = stationId != null && stationId !== '' ? stationId : null;
   const out = [];
   const seen = new Set();
   const push = (ev) => {
@@ -737,6 +741,7 @@ export function economyLiveEvents(state, atT) {
       : (Number.isFinite(tStart) ? tStart + (Number(ev.duration) || 0) : NaN);
     if (!(now >= tStart && now < tEnd)) return;
     seen.add(ev.id);
+    if (stationFilter !== null && ev.stationId !== stationFilter) return;
     const goods = Array.isArray(ev.goods) ? ev.goods : (ev.commodityId ? [ev.commodityId] : []);
     out.push({
       ...ev, goods, tStart, tEnd,
@@ -753,6 +758,9 @@ export function economyLiveEvents(state, atT) {
     if (!sec || !sec.id || !Array.isArray(sec.stations)) continue;
     const { stationIds, goodPool, stationGoods, security } = sectorEventContext(state, sec.id);
     if (!stationIds.length) continue;
+    // A scheduled row names one berth from this list, so a scoped read never
+    // draws (let alone normalizes/sorts) calendars that cannot name its berth.
+    if (stationFilter !== null && !stationIds.includes(stationFilter)) continue;
     for (let j = epoch; j >= 0 && j * EVENT_CELL_S > now - EVENT_LOOKBACK_CELLS * EVENT_CELL_S; j--) {
       push(scheduledEventForEpoch(seed, sec.id, j, stationIds, goodPool, { stationGoods, security }));
     }
@@ -763,8 +771,9 @@ export function economyLiveEvents(state, atT) {
 
 /** Active events for one station at `atT`, normalized like economyLiveEvents. */
 export function stationLiveEvents(state, stationId, atT) {
+  if (!stationId) return [];
   const now = Number.isFinite(atT) ? atT : ((state && state.simTime) || 0);
-  return economyLiveEvents(state, now).filter((ev) => ev.stationId === stationId);
+  return economyLiveEvents(state, now, stationId);
 }
 
 /** Chart backfill by closed form — same grid the old 64-point ring kept. */
