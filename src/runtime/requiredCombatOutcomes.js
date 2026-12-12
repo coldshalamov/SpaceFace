@@ -433,14 +433,31 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
       const releaseTick = Math.min(coverageTick, presentedTick);
       const leadReleaseTick = Math.min(coverageTick, Math.max(presentedTick, leadTick));
       const due = (record) => record.tick <= (record.lead === true ? leadReleaseTick : releaseTick);
+      // Index only a real volley. A sparse acknowledgement window can span the
+      // full capacity even when there's just one contact to present.
+      let impacts;
       const coalesce = (record) => {
-        if (!coalescibleImpact(record)) return;
-        const lookAhead = Math.min(coveredSequence, record.sequence + capacity);
-        for (let nextSequence = record.sequence + 1; nextSequence <= lookAhead; nextSequence++) {
-          const later = waiting.get(nextSequence);
-          if (!later || later.coalescedInto != null || later.played === true || later.lead !== record.lead
-            || !due(later) || later.gameplayCommit > gameplayCommit || !coalescibleImpact(later)
-            || !sameImpactTarget(record, later)) continue;
+        if (waiting.size < 2 || !coalescibleImpact(record)) return;
+        if (!impacts) {
+          impacts = new Map();
+          for (const later of waiting.values()) {
+            if (later.sequence > coveredSequence || later.played || !coalescibleImpact(later)
+              || !due(later) || later.gameplayCommit > gameplayCommit) continue;
+            const id = cueTargetId(later.payload);
+            const group = impacts.get(id);
+            if (!group) impacts.set(id, [later]);
+            else {
+              group.push(later);
+              // Retries can fill a sequence gap after a newer batch arrived.
+              if (group[group.length - 2].sequence > later.sequence) group.sort((a, b) => a.sequence - b.sequence);
+            }
+          }
+        }
+        const group = impacts.get(cueTargetId(record.payload));
+        if (!group) return;
+        for (const later of group) {
+          if (later.sequence <= record.sequence || later.sequence > record.sequence + capacity
+            || later.coalescedInto != null || later.lead !== record.lead || !sameImpactTarget(record, later)) continue;
           mergeImpactPayload(record, later);
           later.coalescedInto = record.sequence;
         }

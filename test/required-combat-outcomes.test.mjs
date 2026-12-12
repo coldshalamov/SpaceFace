@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  combatCueRidesLeadClock,
   createRequiredCombatOutcomeConsumer,
   createRequiredCombatOutcomeProducer,
   isRequiredCombatOutcome,
@@ -286,4 +287,47 @@ test('accepted packet coverage skips expired Fuses and exact disarms before the 
     assert.deepEqual(seen, expected[0] === 'both' ? [start, later] : expected);
     assert.deepEqual(consumer.acknowledgement(), { epoch: 3, sequence: later ? 2 : 1 });
   }
+});
+
+test('a simultaneous volley coalesces by kind/target/generation on each clock and a batch retry never replays it', () => {
+  const P = 21, E = 99;
+  const dmg = (targetId, targetGeneration, attackerId, applied, x, z) => ({ kind: 'combat:damage', tick: 50,
+    payload: { targetId, targetGeneration, attackerId, applied, pos: { x, z } } });
+  const hit = (targetId, targetGeneration, ownerId, amount, x, z) => ({ kind: 'projectile:hit', tick: 50,
+    payload: { targetId, targetGeneration, ownerId, amount, pos: { x, z } } });
+  const volley = [
+    hit(1, 3, E, 4, 0, 0), // enemy on the player: held by the presented clock
+    hit(40, 9, P, 2, 0, 0), hit(40, 9, P, 6, 10, 20), // coalesce: amount 8, weighted pos (5, 10)
+    dmg(40, 9, P, 10, 0, 0), dmg(40, 9, P, 30, 20, 40), // coalesce: applied 40, weighted pos (10, 20)
+    dmg(40, 10, P, 7, 80, 0), // same id, new generation: never coalesces into seq 4
+    dmg(1, 3, E, 5, 0, 0), // enemy on the player: held
+    hit(41, 2, P, 3, 30, 0), // other target: never coalesces
+  ];
+  const producer = createRequiredCombatOutcomeProducer();
+  producer.reset(4);
+  for (const event of volley) assert.equal(producer.capture(event), true);
+  assert.equal(producer.seal(coverage(4, 50, 1, 8)), 8);
+  const batch = structuredClone(producer.pending());
+  const seen = [];
+  const consumer = createRequiredCombatOutcomeConsumer({
+    ridesLeadClock: (r) => combatCueRidesLeadClock(r.kind, r.payload, P),
+    dispatch: (r) => seen.push({ s: r.sequence, k: r.kind, t: r.payload.targetId, g: r.payload.targetGeneration,
+      n: r.payload.coalescedCount ?? 1, v: r.payload.applied ?? r.payload.amount, x: r.payload.pos.x, z: r.payload.pos.z }),
+  });
+  assert.equal(consumer.accept(batch), true);
+  consumer.cover({ ...coverage(4, 50, 1, 8), presentedTick: 40, leadTick: 50 });
+  assert.deepEqual(seen.map((r) => r.s), [2, 4, 6, 8], 'player lead cues paint before the held presented records');
+  assert.equal(consumer.acknowledgement(), null, 'the acknowledged prefix waits for seq 1');
+  consumer.accept(batch);
+  assert.deepEqual(seen.map((r) => r.s), [2, 4, 6, 8], 'retrying the batch replays nothing');
+  consumer.cover({ ...coverage(4, 50, 1, 8), presentedTick: 50, leadTick: 50 });
+  assert.deepEqual(seen.map((r) => r.s), [2, 4, 6, 8, 1, 7]);
+  const bySeq = Object.fromEntries(seen.map((r) => [r.s, r]));
+  assert.deepEqual([bySeq[2].n, bySeq[2].v, bySeq[2].x, bySeq[2].z], [2, 8, 5, 10]);
+  assert.deepEqual([bySeq[4].n, bySeq[4].v, bySeq[4].x, bySeq[4].z], [2, 40, 10, 20]);
+  assert.deepEqual([bySeq[6].g, bySeq[6].n, bySeq[6].v], [10, 1, 7]);
+  assert.deepEqual([bySeq[8].t, bySeq[8].n], [41, 1]);
+  assert.deepEqual(consumer.acknowledgement(), { epoch: 4, sequence: 8 });
+  consumer.accept(batch);
+  assert.equal(seen.length, 6, 'a late whole-batch retry after completion replays nothing');
 });
