@@ -369,7 +369,7 @@ test('decoded Orchard package rebinds only after an accepted retained-mesh resto
       const view=Object.create(render);
       Object.assign(view,{state,scene:state.render.scene,_meshes:new Map(),_meshesVersion:0,
         _presentationWorld:{handleForEntityId:id=>({slot:id}),bindMesh:()=>bindAllowed,unbindMesh:()=>true},
-        _persistentSubmitLanes:{reserve(){},release(){}},_unbindPresentationMesh(){return true;},
+        _unbindPresentationMesh(){return true;},
         _meshReleaseBatchBegin(){},_meshReleaseBatchEnd(){}});
       const fallback=new THREE.Group();boundary=buildAuthoredPlaceProp(frame,{fallbackRoot:fallback,releaseMode:true});
       state.render.scene.add(boundary);view._meshes.set(frame.id,boundary);

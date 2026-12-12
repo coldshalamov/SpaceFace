@@ -85,7 +85,7 @@ test('real renderer bind and context recovery admit only the current mounted Lat
   Object.assign(view,{state:h.state,scene,renderer:nativeRenderer,_meshes:new Map(),_meshesVersion:0,
    _frameMembrane:{toLocal:p=>p},_shadowPolicyOptions:()=>({}),
    _presentationWorld:{handleForEntityId:id=>({id}),bindMesh:()=>true,unbindMesh:()=>true},
-   _persistentSubmitLanes:{reserve(){},release(){}}});
+   });
   const mesh=new THREE.Group();mesh.userData={placeId:'place_latch_nine',authoredAssetState:'authored'};
   scene.add(mesh);view._meshes.set(e.id,mesh);
   assert(recordLatchAuthoredSource(mesh,{assetId:'SF_PLACE_LATCH_NINE',file:'assets/ships/release/parts/places/place_latch_nine.glb'}));

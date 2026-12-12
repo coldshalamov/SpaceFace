@@ -5,7 +5,6 @@ import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { createFoundryEventLight, FOUNDRY_EVENT_TEXEL_WU } from '../src/render/arenaSets/foundryEventLight.js';
 import { createFlightOverheadPresentation } from '../src/render/flightOverheadPresentation.js';
 import { NocturneRuntime } from '../src/render/nocturne/runtime.js';
-import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 import { render } from '../src/render/renderer.js';
@@ -93,7 +92,7 @@ test('the renderer keeps the key through hitstop and clears it when the player m
     _snapshotFence: fence, _presentationWorld: world, _presentationFrameDt: 0,
     _presentationQueryOptions: {}, _presentationQueries: { query: () => query },
     _entityViewCullBounds: () => ({ x: 0, z: 0, halfX: 100, halfZ: 100, glassHalfX: 100, glassHalfZ: 100 }),
-    _entityFrame: createRenderEntityFrame(), _persistentSubmitLanes: createPersistentSubmitLanes(),
+    _entityFrame: createRenderEntityFrame(),
     _entityViewDiagnostics: {}, _hlodDiagnostics: {}, _syncShadowCasterPolicyChecked: () => null,
   });
   const source = runtime.registry.get('player:key');

@@ -6,9 +6,7 @@
 //   - state.render.persistentSubmitUploads (src/render/renderer.js, every presented frame)
 //   - state.render.persistentSubmitLanes (src/render/renderer.js, every presented frame;
 //     its diagnostics() allocated a frozen object per frame)
-// None had a reader in src, test, scripts or tools. The live submit-lane owner is
-// `this._persistentSubmitLanes` (module src/render/persistentSubmitLanes.js) and
-// consumePersistentSubmitUploads still performs the uploads; neither is dead state.
+// Per-instance buffers own dirty ranges at their actual submit sites.
 //
 // Rule: a probe that truly needs one of these exposes it under __SPACEFACE_DEV__ with a
 // `debug*` name. It never comes back as ordinary state. Reads source text only; no game boot.
@@ -26,8 +24,6 @@ const SCAN_ROOTS = ['src', 'test', 'scripts', 'tools'];
 // Coarse prefilter for git grep; the exact rule below still decides every hit.
 const PREFILTER = 'lastPresentedCallbackMs|persistentSubmitUploads|state\\.render\\.persistentSubmitLanes';
 
-// persistentSubmitLanes is banned only as a state.render field: the module path,
-// createPersistentSubmitLanes and the `_persistentSubmitLanes` owner keep their names.
 const DEAD_STATE = /\blastPresentedCallbackMs\b|\bpersistentSubmitUploads\b|state\.render\.persistentSubmitLanes\b/;
 
 /** Tracked source files (and untracked new ones) that can hold one of the dead fields. */
@@ -67,13 +63,8 @@ test('burned-down dead state stays deleted across src, test, scripts and tools',
     + 'or expose a real probe under __SPACEFACE_DEV__ named debug*.');
 });
 
-test('scanner catches a re-added dead write and allows the live submit-lane owner', () => {
+test('scanner catches a re-added dead write', () => {
   assert.equal(scanText('src/x.js', 'state.render.lastPresentedCallbackMs = 12;').length, 1);
   assert.equal(scanText('src/x.js', 'state.render.persistentSubmitUploads = uploads;').length, 1);
   assert.equal(scanText('src/x.js', 'state.render.persistentSubmitLanes = lanes.diagnostics();').length, 1);
-  assert.deepEqual(scanText('src/render/renderer.js', [
-    "import { createPersistentSubmitLanes } from './persistentSubmitLanes.js';",
-    'this._persistentSubmitLanes = createPersistentSubmitLanes();',
-    'consumePersistentSubmitUploads(this._persistentSubmitLanes);',
-  ].join('\n')), [], 'the live submit-lane module and owner are not dead state');
 });

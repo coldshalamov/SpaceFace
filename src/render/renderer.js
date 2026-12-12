@@ -394,11 +394,6 @@ import {
 import { beginFrameRecord, sealFrameRecord } from './presentedFrameRecord.js';
 import { getActivePoseFeed } from '../core/simPoseTable.js';
 import { recordPresentedPoseAge, notePoseAgeRebase } from './poseAgeRecorder.js';
-import {
-  consumePersistentSubmitUploads,
-  createPersistentSubmitLanes,
-  SUBMIT_LANE,
-} from './persistentSubmitLanes.js';
 import { shieldBubbleGeometry, SHIELD_SHELL_GLSL } from './ships/shipKit.js';
 import { isAnimatedDamageState } from './ships/shipDamage.js';
 import { setShieldShellClock, shieldShellUniforms } from './weapons/shieldShell.js';
@@ -8692,7 +8687,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._presentationQueries = null;
   owner._snapshotFence?.dispose?.();
   owner._snapshotFence = null;
-  owner._persistentSubmitLanes = null;
   owner._entityFrame = null;
   owner._dynamicBuffers = null;
   owner._contactShadowPool = null;
@@ -10926,7 +10920,6 @@ export const render = {
     this._posePackEpoch = 0;
     this._posePackSectorId = null;
     this._posePackLifecycleGeneration = null;
-    this._persistentSubmitLanes = createPersistentSubmitLanes();
     this._activityFrame = null;
     this._activityFrameTick = null;
     this._presentationHandleScratch = {};
@@ -13134,7 +13127,6 @@ export const render = {
         root.userData.geometryPending = false;
         root.userData.spacefaceGeometryResident = true;
         registerAsteroidBaseLeaf(this._asteroidInstancePool, entity, root);
-        this._persistentSubmitLanes.markDirty(entity.id, 'geometry-ready');
       },
       onError: (error, entity) => {
         if (error?.name === 'AbortError'
@@ -25615,10 +25607,6 @@ export const render = {
     // the just-written bind pose (writers skip the hook once the flag is true)
     // before freezing, same as the inline form did.
     this._queueHiddenSubtreeFreeze(mesh);
-    const lanes = this._persistentSubmitLanes;
-    const lane = mesh.material && (mesh.material.transparent || mesh.material.transmission > 0)
-      ? SUBMIT_LANE.TRANSPARENT
-      : SUBMIT_LANE.OPAQUE;
     // A protected root is never hidden by the residency lane: tag the subtree before the hold
     // decision so the manager admits it inline/fail-open instead. Rebind clears a pooled tag.
     const protectedRoot = entity.id === this.state.playerId || entity.isPlayer === true
@@ -25637,7 +25625,6 @@ export const render = {
       const urgent = entityPredictedOnDeadlineGlass(entity, this.state);
       this._residencyManager.holdRoot(mesh, 'bind', null, urgent);
     }
-    lanes.reserve(entity.id, lane);
     const bound = world.bindMesh(handle, mesh, entity, entityVisualCullRadius(entity, mesh));
     if (!bound) return false;
     // A restored station can inherit a resident boundary while its new entity starts pending.
@@ -25918,9 +25905,6 @@ export const render = {
       (this._pendingHiddenUnfreeze || (this._pendingHiddenUnfreeze = []))
         .push(mesh);
     }
-    // The submit-lane reservation is keyed by entity id, not by the world handle: it must
-    // release even when the handle (or the world) is already gone, or the slot strands.
-    this._persistentSubmitLanes?.release(entityId);
     const world = this._presentationWorld;
     if (!world) return false;
     const handle = world.handleForEntityId(entityId, this._presentationHandleScratch);
@@ -28839,8 +28823,7 @@ export const render = {
           // and options fill are dead work here: the mesh is hidden this same iteration
           // and a revived row re-poses through the visible loop on re-entry.
           syncResolvingMarker(mesh, this.state);
-          const doomedChanged = applyEntityMeshVisibility(mesh, false);
-          if (doomedChanged) this._persistentSubmitLanes.markDirty(entityId, 'visibility');
+          applyEntityMeshVisibility(mesh, false);
           noteBodyDrawn(entityId, false);
           if (mesh.userData && mesh.userData.asteroidInstanceBody) {
             mesh.userData.asteroidInstanceViewCulled = true;
@@ -28900,9 +28883,8 @@ export const render = {
         _submitVisibilityOptions.contactHorizon = contactSolid;
         _submitVisibilityOptions.entity = entity;
         const wantsVisible = shouldSubmitEntityMesh(_submitVisibilityOptions);
-        const visibilityChanged = applyEntityMeshVisibility(mesh, wantsVisible, bodyDrawn(entityId) ? this.state.render?.drawMisses : null,
+        applyEntityMeshVisibility(mesh, wantsVisible, bodyDrawn(entityId) ? this.state.render?.drawMisses : null,
             concealed || !onFrustum || (entity && entity.alive === false));
-        if (visibilityChanged) this._persistentSubmitLanes.markDirty(entityId, 'visibility');
         noteBodyDrawn(entityId, mesh.visible !== false);
         if (!wantsVisible && mesh.userData && mesh.userData.asteroidInstanceBody) {
           mesh.userData.asteroidInstanceViewCulled = true;
@@ -29020,8 +29002,6 @@ export const render = {
             || (userData.hull && userData.updateAuthoredMotion)) {
           posed = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, false, selectedSnapshot, selectedAlpha);
           poseApplied = !!posed;
-
-          if (posed) this._persistentSubmitLanes.markDirty(entityId, 'transform');
           transformed++;
         } else {
           // The writer already checks the occupant when it applies a pose. Clean roots still
@@ -29033,7 +29013,6 @@ export const render = {
         // entity transform journal. Its live facade can change while the snapshot is clean.
         if (posed && entity?.data?.warmFreighterVisualPose
             && applyWarmFreighterDressingPose(mesh, entity, this._frameMembrane)) {
-          this._persistentSubmitLanes.markDirty(entityId, 'transform');
           poseApplied = true;
         }
         if (userData.asteroidInstanceBody) userData.asteroidInstanceViewCulled = false;
@@ -29231,7 +29210,6 @@ export const render = {
         const wantsVisible = shouldSubmitEntityMesh(_submitVisibilityOptions);
         const visibilityChanged = applyEntityMeshVisibility(mesh, wantsVisible, bodyDrawn(entityId) ? this.state.render?.drawMisses : null,
             concealed || !onLiveGlass || (entity && entity.alive === false));
-        if (visibilityChanged) this._persistentSubmitLanes.markDirty(entityId, 'visibility');
         noteBodyDrawn(entityId, mesh.visible !== false);
         // Live-geometry admission, submitted roots only: this arm runs after the
         // submit verdict above (onLiveGlass included), so runway and other
@@ -29550,8 +29528,6 @@ export const render = {
     diagnostics.totalMeshes = world.boundCount;
     diagnostics.candidates = query.candidateCount;
     diagnostics.transformed = transformed;
-    if (transformed === 0) this._persistentSubmitLanes.noteUnchangedFrame();
-    consumePersistentSubmitUploads(this._persistentSubmitLanes);
     diagnostics.fullSynced = fullSynced;
     diagnostics.culled = query.culledCount;
     diagnostics.newlyVisible = query.newlyVisibleCount;

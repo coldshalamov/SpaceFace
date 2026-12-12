@@ -5,7 +5,6 @@ import { displayFixture } from './helpers/displaySample.mjs';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createPresentationQueries } from '../src/render/presentationQueries.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
-import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';
 import {
   boundaryLiveEntity, residencyOptionsForBoundary, swarmRosterShipExemplarSpecs,
 } from '../src/render/partsLibrary.js';
@@ -44,7 +43,6 @@ test('packet actors enter a renderer with an empty façade and own their plotted
     _meshBuildQueue: [],
     _meshBuildQueueHead: 0,
     _despawnDisposeQueue: [],
-    _persistentSubmitLanes: { reserve() {}, release() {} },
     _queueHiddenSubtreeFreeze() {},
     _queueAssetResidencyDiagnosticsPublish() {},
     vf: { build: () => new THREE.Group() },
@@ -223,7 +221,7 @@ test('retained packet rows skip the second identical world refresh on matched mo
       state, scene, _meshes: meshes, _presentationWorld: world, _presentationHandleScratch: {},
       _presentationQueries: createPresentationQueries(world), _presentationQueryOptions: {},
       _entityFrame: createRenderEntityFrame(), _entityViewDiagnostics: {}, _hlodDiagnostics: {},
-      _persistentSubmitLanes: createPersistentSubmitLanes(), _creditChipSubmittable: [],
+      _creditChipSubmittable: [],
       _snapshotFence: { latestSnapshot: () => null },
       _queueHiddenSubtreeFreeze() {},
       _frameMembrane: { origin: { x: 0, z: 0 } },
@@ -307,7 +305,7 @@ test('a table-driven hulk turns between ticks and settles exactly despite a lagg
     state, scene, _meshes: new Map([[body.id, mesh]]), _presentationWorld: world, _snapshotFence: display,
     _presentationQueries: createPresentationQueries(world), _presentationQueryOptions: {},
     _entityFrame: createRenderEntityFrame(), _entityViewDiagnostics: {}, _hlodDiagnostics: {},
-    _persistentSubmitLanes: createPersistentSubmitLanes(), _creditChipSubmittable: [],
+    _creditChipSubmittable: [],
     _frameMembrane: { origin: { x: 0, z: 0 } }, _queueHiddenSubtreeFreeze() {},
     _entityViewCullBounds: () => ({ x: 0, z: 0, halfX: 240, halfZ: 120, glassHalfX: 240, glassHalfZ: 120 }),
     viewport: { width: 1280, height: 720 },

@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import {createSimulation} from '../src/core/sim.js';
 import {render, disposeRendererOwnedResources} from '../src/render/renderer.js';
 import {createRenderEntityFrame} from '../src/render/renderEntityFrame.js';
-import {createPersistentSubmitLanes} from '../src/render/persistentSubmitLanes.js';
 
 test('awake non-gate place completes each view sync and runs authored motion once', () => {
   const sim = createSimulation({seed: 621, systems: []}), state = sim.state;
@@ -24,7 +23,7 @@ test('awake non-gate place completes each view sync and runs authored motion onc
     _presentationQueryOptions:{},_presentationQueries:{query:()=>({visibleCount:1,visibleSlots:[0],visibleGenerations:[1],hiddenCount:0,candidateCount:1,culledCount:0,newlyVisibleCount:0})},
     _entityViewCullBounds:()=>({x:0,z:0,halfX:10000,halfZ:10000,glassHalfX:10000,glassHalfZ:10000}),
     _hasCompletedPresentationPose:()=>true,_entityFrame:createRenderEntityFrame(),_entityViewDiagnostics:{},
-    _hlodDiagnostics:{},_persistentSubmitLanes:createPersistentSubmitLanes(),viewport:{width:1280,height:720},_presentationFrameDt:1/60});
+    _hlodDiagnostics:{},viewport:{width:1280,height:720},_presentationFrameDt:1/60});
   try {
     view.syncEntityViews(1);
     assert.equal(mesh.userData.sfRowFaultedEpoch, undefined, 'place must not fault');

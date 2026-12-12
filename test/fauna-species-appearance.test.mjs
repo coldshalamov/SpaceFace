@@ -35,7 +35,6 @@ function fixture() {
     _meshResidencyShipCandidates: [], _meshResidencyOtherCandidates: [], _meshResidencySweep: {},
     _frameMembrane: { toLocal: pos => pos }, _shadowPolicyOptions: () => ({}),
     _presentationWorld: { handleForEntityId: id => ({ id }), bindMesh: () => true, unbindMesh: () => true },
-    _persistentSubmitLanes: { reserve() {}, release() {} },
     _meshReleaseBatchBegin() {}, _meshReleaseBatchEnd() {} });
   const initial = buildFaunaMesh(entity);
   scene.add(initial); owner._meshes.set(entity.id, initial); owner._bindPresentationMesh(entity, initial);

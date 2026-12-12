@@ -16,7 +16,6 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { livingHullWithScar } from '../src/core/livingHull.js';
 import { render, disposeRendererOwnedResources } from '../src/render/renderer.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
-import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';
 
 async function workerLane(t) {
   const scenarioContract = JSON.parse(readFileSync(
@@ -151,7 +150,7 @@ function residentRival(state, entity) {
       hiddenCount: 0, candidateCount: 1, culledCount: 0 }) },
     _entityViewCullBounds: () => ({ x: 0, z: 0, halfX: 10000, halfZ: 10000 }),
     _hasCompletedPresentationPose: () => true, _syncShadowCasterPolicyChecked: () => null,
-    _entityFrame: createRenderEntityFrame(), _persistentSubmitLanes: createPersistentSubmitLanes(),
+    _entityFrame: createRenderEntityFrame(),
     _entityViewDiagnostics: {}, _hlodDiagnostics: {}, viewport: { width: 1280, height: 720 },
     _presentationFrameDt: 0,
   });

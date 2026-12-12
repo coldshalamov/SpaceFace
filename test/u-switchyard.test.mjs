@@ -36,7 +36,6 @@ import * as THREE from 'three';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { render } from '../src/render/renderer.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
-import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import { entityVisualCullRadius } from '../src/render/visualCullRadius.js';
 import { entityPresenceRadius } from '../src/world/activityClassification.js';
@@ -677,7 +676,6 @@ test('rail roots enter live geometry admission through the renderer submit sweep
         x: anchor.pos.x, z: anchor.pos.z, halfX: 1e9, halfZ: 1e9, glassHalfX: 1e9, glassHalfZ: 1e9,
       }),
       _entityFrame: createRenderEntityFrame(),
-      _persistentSubmitLanes: createPersistentSubmitLanes(),
       _entityViewDiagnostics: {},
       _hlodDiagnostics: {},
       _syncShadowCasterPolicyChecked: () => null,

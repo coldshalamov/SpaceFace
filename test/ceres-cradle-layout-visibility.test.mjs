@@ -130,7 +130,7 @@ function liveFixture({legacy = false, reconcile = true} = {}) {
   Object.assign(view, {state, scene, renderer, _meshes: new Map(), _meshesVersion: 0,
     _frameMembrane: {toLocal: p => p}, _shadowPolicyOptions: () => ({}),
     _presentationWorld: {handleForEntityId: id => ({id}), bindMesh: () => true, unbindMesh: () => true},
-    _persistentSubmitLanes: {reserve() {}, release() {}}});
+    });
   const oldWindow = globalThis.window; globalThis.window = {SF: {state}};
   const boundary = buildAuthoredPlaceProp(entity, {releaseMode: true}), fallback = boundary.children[0];
   scene.add(boundary); view._meshes.set(entity.id, boundary); view._bindPresentationMesh(entity, boundary);
@@ -261,7 +261,6 @@ test('bad keeper assets and failed pipeline admission stay coherently cold', asy
 });
 
 import {createRenderEntityFrame} from '../src/render/renderEntityFrame.js';
-import {createPersistentSubmitLanes} from '../src/render/persistentSubmitLanes.js';
 function installCpuSubmitFrame(t, lod = 'lod2') {
   const world = t.view._presentationWorld;
   Object.assign(world, {alive: [1], slotGenerations: [1], meshRefs: [t.boundary], entityIds: [t.entity.id],
@@ -274,7 +273,7 @@ function installCpuSubmitFrame(t, lod = 'lod2') {
       hiddenCount: 0, candidateCount: 1, culledCount: 0, newlyVisibleCount: 0})},
     _entityViewCullBounds: () => ({x: 0, z: 0, halfX: 10000, halfZ: 10000, glassHalfX: 10000, glassHalfZ: 10000}),
     _hasCompletedPresentationPose: () => true, _entityFrame: createRenderEntityFrame(),
-    _entityViewDiagnostics: {}, _hlodDiagnostics: {}, _persistentSubmitLanes: createPersistentSubmitLanes(),
+    _entityViewDiagnostics: {}, _hlodDiagnostics: {},
     viewport: {width: 1280, height: 720}, _presentationFrameDt: 0});
   t.view._frameMembrane.origin = {x: 0, z: 0};
 }

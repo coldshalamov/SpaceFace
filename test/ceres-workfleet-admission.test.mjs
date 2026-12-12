@@ -49,7 +49,7 @@ function fixture({browser=true}={}) {
     Object.assign(view,{state,scene,renderer,_meshes:new Map(),_meshesVersion:0,
       _frameMembrane:{toLocal:p=>p},_shadowPolicyOptions:()=>({}),
       _presentationWorld:{handleForEntityId:id=>({id}),bindMesh:()=>true,unbindMesh:()=>true},
-      _persistentSubmitLanes:{reserve(){},release(){}}});
+      });
     t.view=view;
   }
   reconcile(t);
@@ -342,7 +342,7 @@ test('real Continue restores Ceres identities and hardware recipes without saved
   state.render={scene,renderer,admissionRunGeneration:1};
   Object.assign(view,{state,scene,renderer,_meshes:new Map(),_meshesVersion:0,
     _frameMembrane:{toLocal:p=>p},_presentationWorld:{handleForEntityId:id=>({id}),bindMesh:()=>true,unbindMesh:()=>true},
-    _persistentSubmitLanes:{reserve(){},release(){}}});
+    });
   const t={sim,state,entities,view};
   try {
     // This fixture manually spawns hardware; run the same cold recipe binding
@@ -514,7 +514,6 @@ for(const role of ['breaker','cutterHead'])test(`${role} actual renderer snapsho
 });
 
 import {createRenderEntityFrame} from '../src/render/renderEntityFrame.js';
-import {createPersistentSubmitLanes} from '../src/render/persistentSubmitLanes.js';
 test('actual LOD2 renderer submission clears a cutter throat on zero consumed force despite decorative sleep', () => {
   const t=fixture(), e=t.entities.find(entity=>entity.data.ceresWorkfleetRole==='cutterHead');
   const mesh=mount(t,e,propulsionRoot(e)); reconcile(t);
@@ -529,7 +528,7 @@ test('actual LOD2 renderer submission clears a cutter throat on zero consumed fo
       candidateCount:1,culledCount:0,newlyVisibleCount:0})},
     _entityViewCullBounds:()=>({x:0,z:0,halfX:10000,halfZ:10000,glassHalfX:10000,glassHalfZ:10000}),
     _hasCompletedPresentationPose:()=>true,_entityFrame:createRenderEntityFrame(),_entityViewDiagnostics:{},
-    _hlodDiagnostics:{},_persistentSubmitLanes:createPersistentSubmitLanes(),viewport:{width:1280,height:720},_presentationFrameDt:0});
+    _hlodDiagnostics:{},viewport:{width:1280,height:720},_presentationFrameDt:0});
   t.view._frameMembrane.origin={x:0,z:0};
   let decorative=0;mesh.userData.updateAuthoredMotion=()=>{decorative++;};
   try {
@@ -552,7 +551,7 @@ test('an awake on-glass authored root receives the live GameState from the rende
       candidateCount:1,culledCount:0,newlyVisibleCount:0})},
     _entityViewCullBounds:()=>({x:0,z:0,halfX:10000,halfZ:10000,glassHalfX:10000,glassHalfZ:10000}),
     _hasCompletedPresentationPose:()=>true,_entityFrame:createRenderEntityFrame(),_entityViewDiagnostics:{},
-    _hlodDiagnostics:{},_persistentSubmitLanes:createPersistentSubmitLanes(),viewport:{width:1280,height:720},_presentationFrameDt:0});
+    _hlodDiagnostics:{},viewport:{width:1280,height:720},_presentationFrameDt:0});
   t.view._frameMembrane.origin={x:0,z:0};
   const calls=[];mesh.userData.updateAuthoredMotion=(...args)=>{calls.push(args);};
   try {

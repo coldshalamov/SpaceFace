@@ -24,11 +24,8 @@ import {
   materialAbiRoleFromLibrary,
   materialProgramFamilyKey,
 } from '../src/render/materialAbi.js';
-import {
-  PERSISTENT_LANES_ENABLED,
-  consumePersistentSubmitUploads,
-  createPersistentSubmitLanes,
-} from '../src/render/persistentSubmitLanes.js';
+import * as THREE from 'three';
+import { createInstanceLayer } from '../src/render/instanceLayer/instanceLayer.js';
 import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
 import { displayFixture } from './helpers/displaySample.mjs';
 import { getActivityFrame } from '../src/core/worldActivityManager.js';
@@ -108,34 +105,35 @@ test('material ABI collapses library roles onto program families', () => {
   assert.match(hull, /^abi1\|/);
 });
 
-test('persistent submit lanes reserve once and skip unchanged frames', () => {
-  assert.equal(PERSISTENT_LANES_ENABLED, true);
-  const lanes = createPersistentSubmitLanes();
-  const slot = lanes.reserve('ship_1');
-  assert.equal(slot.id, 'ship_1');
-  assert.equal(lanes.reserve('ship_1').index, slot.index);
-  lanes.noteUnchangedFrame();
-  assert.equal(lanes.diagnostics().liveSlots, 1);
-  assert.equal(lanes.diagnostics().unchangedFrames, 1);
-  const off = createPersistentSubmitLanes({ enabled: false });
-  assert.equal(off.reserve('ship_2'), null);
-});
-
-test('persistent dirty ranges upload in place without a mega-batch pack', () => {
-  const lanes = createPersistentSubmitLanes();
-  lanes.reserve('rock_1', 'opaque');
-  lanes.markDirty('rock_1', 'transform');
-  const uploaded = [];
-  const first = consumePersistentSubmitUploads(lanes, (lane, range) => {
-    uploaded.push([lane, range.start, range.count]);
-  });
-  assert.equal(first.enabled, true);
-  assert.equal(first.uploaded, 1);
-  assert.deepEqual(uploaded, [['opaque', 0, 1]]);
-  const second = consumePersistentSubmitUploads(lanes, () => {
-    throw new Error('clean frame must not pack');
-  });
-  assert.equal(second.uploaded, 0);
+test('the submitted instance buffer commits only changed transforms and releases its actual slots', () => {
+  const layer = createInstanceLayer();
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshBasicMaterial();
+  try {
+    layer.registerArchetype('rock', [{ geometry, material }], { budget: 2 });
+    layer.freeze();
+    const [mesh] = layer.meshes();
+    const pose = new THREE.Matrix4();
+    layer.setMember(1, 'rock', pose);
+    layer.setMember(2, 'rock', pose);
+    assert.equal(layer.commit().instancesUploaded, 2);
+    const firstVersion = mesh.instanceMatrix.version;
+    layer.setMember(2, 'rock', pose);
+    assert.equal(layer.commit().keysUploaded, 0);
+    assert.equal(mesh.instanceMatrix.version, firstVersion);
+    layer.setMember(2, 'rock', pose.makeTranslation(9, 0, 0));
+    assert.equal(layer.commit().instancesUploaded, 1);
+    assert.equal(mesh.instanceMatrix.version, firstVersion + 1);
+    layer.removeMember(1);
+    layer.commit();
+    assert.equal(mesh.count, 1);
+    mesh.getMatrixAt(0, pose);
+    assert.equal(pose.elements[12], 9);
+  } finally {
+    layer.dispose();
+    geometry.dispose();
+    material.dispose();
+  }
 });
 
 test('a growing committed roster keeps its display owner and drops retired IDs', () => {

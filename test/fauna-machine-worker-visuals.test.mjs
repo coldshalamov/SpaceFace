@@ -75,7 +75,7 @@ test('the actual Bolus latch reaches a worker mirror and the renderer stages the
     _meshResidencyShipCandidates: [], _meshResidencyOtherCandidates: [], _meshResidencySweep: {},
     _frameMembrane: { toLocal: pos => pos }, _shadowPolicyOptions: () => ({}),
     _presentationWorld: { handleForEntityId: id => ({ id }), bindMesh: () => true, unbindMesh: () => true },
-    _persistentSubmitLanes: { reserve() {}, release() {} }, _meshReleaseBatchBegin() {}, _meshReleaseBatchEnd() {},
+    _meshReleaseBatchBegin() {}, _meshReleaseBatchEnd() {},
     vf: { build: buildFaunaMesh } });
   const original = buildFaunaMesh(view);
   scene.add(original); owner._meshes.set(view.id, original); owner._bindPresentationMesh(view, original);

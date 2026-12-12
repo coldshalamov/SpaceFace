@@ -8,7 +8,6 @@ import { hasExplicitAuthoredGeologyPresentation } from '../src/core/presentation
 import { defaultShipAppearance } from '../src/core/shipAppearance.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/survivalArenas.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
-import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { presentationMeshMatchesEntity, render } from '../src/render/renderer.js';
@@ -69,7 +68,7 @@ function packetFixture(defId = 'ship_kestrel') {
   const owner = Object.assign(Object.create(render), {
     state, scene, renderer: {}, _presentationWorld: world, _presentationHandleScratch: {}, _meshesVersion: 0,
     _frameMembrane: { origin: { x: 0, y: 0, z: 0 } }, _shadowPolicyOptions: () => ({}),
-    _meshes: new Map([[id, mesh]]), _persistentSubmitLanes: createPersistentSubmitLanes(),
+    _meshes: new Map([[id, mesh]]),
     _queueHiddenSubtreeFreeze() {},
   });
   publishPacket();

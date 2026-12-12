@@ -43,7 +43,6 @@ function rendererOwner({ id, scene, state }, boundary) {
   return Object.assign(Object.create(render), {
     state, scene, _meshes: new Map([[id, boundary]]),
     _queueHiddenSubtreeFreeze() {},
-    _persistentSubmitLanes: { reserve() {} },
     _presentationWorld: {
       handleForEntityId(entityId) { return { id: entityId }; },
       bindMesh() { return true; },

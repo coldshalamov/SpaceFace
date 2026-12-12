@@ -18,7 +18,6 @@ import { setActivePoseFeed } from '../src/core/simPoseTable.js';
 import { notePacedFrameSpend } from '../src/render/decodeTasks.js';
 import { applyEntityMeshVisibility, shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
-import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';
 import { currentResidencyContextGeneration, stampGeometryGpuResident } from '../src/render/residencyManager.js';
 
 const DT = 1 / 60;
@@ -470,7 +469,6 @@ test('a live view sweep shares the selected pose pair while paced views read new
     _presentationQueries: { query: () => query },
     _entityViewCullBounds: () => ({ x: 0, z: 0, halfX: 100, halfZ: 100, glassHalfX: 100, glassHalfZ: 100 }),
     _entityFrame: createRenderEntityFrame(),
-    _persistentSubmitLanes: createPersistentSubmitLanes(),
     _entityViewDiagnostics: {},
     _hlodDiagnostics: {},
     _syncShadowCasterPolicyChecked: () => null,

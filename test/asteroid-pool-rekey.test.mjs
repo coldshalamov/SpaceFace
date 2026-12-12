@@ -11,7 +11,7 @@ import {
   syncAsteroidInstancePool,
 } from '../src/render/instanceLayer/instanceLayer.js';
 import { makeEntity, stampOccupantGeneration } from '../src/core/entity.js';
-import { createPersistentSubmitLanes, SUBMIT_LANE } from '../src/render/persistentSubmitLanes.js';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import { presentationMeshMatchesEntity, reattachResidentGpuMeshes, render, runWebGlContextRestoreRebuild } from '../src/render/renderer.js';
 
@@ -141,35 +141,23 @@ test('rekey is a no-op for absent, colliding, or same-id records', () => {
   assert.equal(b.leaf.userData.asteroidInstanceAdopted, true);
 });
 
-test('unbind releases the submit-lane slot even when the presentation handle is gone', () => {
-  const lanes = createPersistentSubmitLanes();
-  lanes.reserve(42, SUBMIT_LANE.OPAQUE);
-  lanes.reserve(43, SUBMIT_LANE.OPAQUE);
-  assert.equal(lanes.diagnostics().liveSlots, 2);
-
-  const unbindCalls = [];
-  const context = {
-    state: { playerId: 1 },
-    _livingHullPresentation: null,
-    _presentationHandleScratch: {},
-    _persistentSubmitLanes: lanes,
-    _presentationWorld: {
-      // Id 42's handle is already gone (save restore reissued ids); 43 still resolves.
-      handleForEntityId: (id) => (id === 43 ? { slot: 3 } : null),
-      unbindMesh: (handle, mesh) => { unbindCalls.push([handle.slot, mesh]); return true; },
-    },
-  };
-
-  // The D24 defect: release sat behind the handle early-return, so a dead handle stranded
-  // the lane reservation for the rest of the session.
-  assert.equal(render._unbindPresentationMesh.call(context, 42, new THREE.Group()), false,
-    'no handle means no world unbind');
-  assert.equal(lanes.diagnostics().liveSlots, 1, 'the dead-handle slot is still released');
-  assert.equal(lanes.release(42), false, 'slot 42 was actually freed, not just reported');
-
-  assert.equal(render._unbindPresentationMesh.call(context, 43, null), true);
-  assert.deepEqual(unbindCalls, [[3, null]], 'a live handle still unbinds normally');
-  assert.equal(lanes.diagnostics().liveSlots, 0, 'both reservations released');
+test('a delayed unbind cannot retire a different occupant of the same presentation slot', () => {
+  const world = createPresentationWorld();
+  const context = { state: { playerId: 1 }, _presentationHandleScratch: {}, _presentationWorld: world };
+  const original = world.allocateEntity({ id: 42, type: 'asteroid' });
+  const old = new THREE.Group();
+  world.bindMesh(original, old);
+  world.retire(42);
+  const fresh = world.allocateEntity({ id: 43, type: 'asteroid' });
+  const current = new THREE.Group();
+  world.bindMesh(fresh, current);
+  assert.equal(fresh.slot, original.slot);
+  assert.equal(render._unbindPresentationMesh.call(context, 42, old), false);
+  assert.equal(world.meshRefs[fresh.slot], current);
+  assert.equal(render._unbindPresentationMesh.call(context, 43, old), false);
+  assert.equal(world.boundCount, 1);
+  assert.equal(render._unbindPresentationMesh.call(context, 43, current), true);
+  assert.equal(world.boundCount, 0);
 });
 
 test('presentation bind restores mesh/view refs on a promoted same-id entity', () => {
@@ -178,7 +166,6 @@ test('presentation bind restores mesh/view refs on a promoted same-id entity', (
     state: { playerId: 1 },
     _livingHullPresentation: null,
     _presentationHandleScratch: {},
-    _persistentSubmitLanes: createPersistentSubmitLanes(),
     // The bind defers its pre-entry subtree freeze to the bounded cull-freeze queue (08f7d869e).
     _queueHiddenSubtreeFreeze: render._queueHiddenSubtreeFreeze,
     _presentationWorld: {
@@ -223,7 +210,6 @@ test('a native recycled slot cannot rebind its predecessor mesh or disguise its 
   const context = {
     state: { playerId: 1, mode: 'flight', entities: new Map([[343, first]]) },
     _livingHullPresentation: null, _presentationHandleScratch: {},
-    _persistentSubmitLanes: createPersistentSubmitLanes(),
     _queueHiddenSubtreeFreeze: render._queueHiddenSubtreeFreeze,
     _presentationWorld: {
       handleForEntityId: id => ({ slot: id }),

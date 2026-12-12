@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { boot } from '../scripts/nemesis/harness.mjs';
 import { render, disposeRendererOwnedResources } from '../src/render/renderer.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
-import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';
 
 function fixture(state, entity) {
   const mesh = new THREE.Group(), scene = new THREE.Scene();
@@ -21,7 +20,7 @@ function fixture(state, entity) {
       visibleSlots: [0], visibleGenerations: [1], hiddenCount: 0, candidateCount: 1, culledCount: 0})},
     _entityViewCullBounds: () => ({x: 0, z: 0, halfX: 10000, halfZ: 10000}),
     _hasCompletedPresentationPose: () => true, _syncShadowCasterPolicyChecked: () => null,
-    _entityFrame: createRenderEntityFrame(), _persistentSubmitLanes: createPersistentSubmitLanes(),
+    _entityFrame: createRenderEntityFrame(),
     _entityViewDiagnostics: {}, _hlodDiagnostics: {}, viewport: {width: 1280, height: 720},
     _presentationFrameDt: 0});
   assert.equal(view._bindPresentationMesh(entity, mesh), true);

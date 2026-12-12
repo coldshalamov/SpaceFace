@@ -5,7 +5,6 @@ import { classifyEntityViewBand, ENTITY_VIEW_BAND, shouldRunEntityClosures } fro
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createPresentationQueries } from '../src/render/presentationQueries.js';
 import { createDisplaySample } from '../src/render/snapshotFence.js';
-import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 import { render } from '../src/render/renderer.js';
 
@@ -51,7 +50,7 @@ test('the renderer promotes a boosting ship ahead of the next drive update and s
     _snapshotFence: fence, _presentationWorld: world, _presentationFrameDt: 1 / 60,
     _presentationQueryOptions: {}, _presentationQueries: createPresentationQueries(world),
     _entityViewCullBounds: () => bounds, _entityFrame: createRenderEntityFrame(),
-    _persistentSubmitLanes: createPersistentSubmitLanes(), _entityViewDiagnostics: {},
+    _entityViewDiagnostics: {},
     _hlodDiagnostics: {}, _syncShadowCasterPolicyChecked: () => null,
   });
   view.syncEntityViews(1);

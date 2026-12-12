@@ -18,7 +18,7 @@ function fixture() {
   Object.assign(owner, {state, scene, renderer, _meshes: new Map(), _meshesVersion: 0,
     _frameMembrane: {toLocal: p => p}, _shadowPolicyOptions: () => ({}),
     _presentationWorld: {handleForEntityId: id => ({id}), bindMesh: () => true, unbindMesh: () => true},
-    _persistentSubmitLanes: {reserve() {}, release() {}}});
+    });
   const root = () => {
     const m = new THREE.Group(); m.userData.authoredAssetState = 'authored';
     recordCeresWorkfleetAuthoredSource(m, C.assets.breaker); return m;
