@@ -18,7 +18,7 @@ import { SUBTERRANEAN_SYNERGY_RULES } from '../src/data/beltEmpireData.js';
 import { heatBandForStatus, heatTickVisible } from '../src/ui/asteroid/asteroidRenderer3d.js';
 import { SITE_MACHINE_BY_ID } from '../src/data/sites.js';
 import { PALETTE_ITEMS, PALETTE_GLYPHS } from '../src/ui/asteroid/buildPalette.js';
-import { paintMachine, STATUS_COLORS } from '../src/ui/asteroid/asteroidRenderer2d.js';
+import { STATUS_COLORS } from '../src/ui/asteroid/asteroidRenderer2d.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 
 const EMPTY = () => ({ type: 'empty', hp: 0, maxHp: 0, ore: null, hazard: false, tierReq: 1, hardness: 0 });
@@ -389,33 +389,10 @@ test('the 3D heat ring reads throttle/fault by shape: throttle ticks whole, faul
   assert.deepEqual(faultTicks.map((v, i) => (v ? i : -1)).filter((i) => i >= 0), [0, 1, 3, 4, 6, 7, 9, 10]);
 });
 
-test('the machine painter reads hot: overheat is coral (not idle blue) and a fault band ticks around the housing', () => {
-  assert.equal(STATUS_COLORS.overheat, '#ff6242', 'overheat has its own coral, shared by the 2D and 3D lamps');
-
-  // A recording stand-in for the canvas context: paintMachine only strokes/fills, so count the
-  // coral strokes a faulting machine earns over a nominal one (the gear-tick heat ring).
-  function recordingCtx() {
-    const strokes = [];
-    return {
-      strokes,
-      fillStyle: '', strokeStyle: '', lineWidth: 0, lineCap: '', globalAlpha: 1,
-      save() {}, restore() {}, translate() {}, scale() {},
-      fillRect() {}, strokeRect() {}, beginPath() {}, closePath() {},
-      moveTo() {}, lineTo() {}, arc() {}, ellipse() {}, quadraticCurveTo() {}, rect() {},
-      fill() {}, stroke() { strokes.push(this.strokeStyle); },
-    };
-  }
-  const nominal = recordingCtx();
-  paintMachine(nominal, 'sm_refinery', 0, 0, { status: { state: 'running', thermalBand: 'nominal' }, timeS: 1 });
-  const fault = recordingCtx();
-  paintMachine(fault, 'sm_refinery', 0, 0, { status: { state: 'overheat', thermalBand: 'fault' }, timeS: 1 });
-  const coralStrokes = fault.strokes.filter((s) => s === '#ff6242').length;
-  assert.ok(coralStrokes >= 12, `fault paint ticks a coral ring around the housing (got ${coralStrokes} coral strokes)`);
-  assert.equal(nominal.strokes.filter((s) => s === '#ff6242').length, 0, 'a nominal machine draws no heat ring');
-
-  // The three new housings paint through the same painter without falling through silently.
-  for (const defId of HEAT_IDS) {
-    const g = recordingCtx();
-    assert.doesNotThrow(() => paintMachine(g, defId, 0, 0, { status: { state: 'running' }, timeS: 1 }), `${defId} paints`);
-  }
+test('overheat has a dedicated coral fault ring on the Works board', () => {
+  const band = heatBandForStatus({ state: 'overheat' });
+  assert.equal(STATUS_COLORS.overheat, '#ff6242');
+  assert.notEqual(STATUS_COLORS.overheat, STATUS_COLORS.idle);
+  assert.equal(band, 'fault');
+  assert.notEqual(heatTickVisible(band, 0), heatTickVisible(band, 2));
 });

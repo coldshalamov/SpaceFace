@@ -56,7 +56,7 @@ import {
   makeMetalVeinGeo, makeIceSheenGeo, makeExoticLatticeGeo, makeRadialCrackGeos,
   makeGasCoreGeo, makeVentedScarGeo, makeBasaltBandGeo, makeMkStampGeo,
   makeVaporPuffGeo, makeScorchPlateGeo, makeCourierPodGeo,
-  makeCrateStackGeo, makeFlowDotGeo, makeJunctionNodeGeo, makeWhyGlyphPlateGeo, makeSeatBracketGeo,
+  makeCrateStackGeo, makeFlowDotGeo, makeWhyGlyphPlateGeo, makeSeatBracketGeo,
 } from '../../render/asteroidInteriorPreview.js';
 import {
   centeredWorksConduitPorts,
@@ -252,7 +252,11 @@ export function createWorksConduitMaterialScope() {
     components.clear();
     return true;
   }
-  return Object.freeze({ bind, dispose, stats: () => ({ components: components.size }) });
+  return Object.freeze({ bind, dispose, stats: () => ({ components: components.size }),
+    forEachComponent(fn, lensK, dt) {
+      for (const component of components.values()) fn(component, lensK, dt);
+    },
+  });
 }
 
 // Kept as a narrow test seam: callers that need component reuse should pass the same scope.
@@ -509,7 +513,10 @@ export function createConduitMountLifecycle({
     retire();
     publish({ phase: reason === 'disposed' ? 'disposed' : 'empty', desiredCount: 0, authoredCount: 0, templateCount: 0, failure: null });
   }
-  return Object.freeze({ rebuild, cancel, tick, stats: () => state });
+  return Object.freeze({ rebuild, cancel, tick, stats: () => state,
+    mountedRecords: () => current.slice(),
+    get currentScope() { return currentScope; },
+  });
 }
 
 // A late authored asset must never mount into a record/ghost that was replaced while the network
@@ -3229,36 +3236,15 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     return m;
   }
 
-  // Conduit materials (law §7). These are PHYSICAL RUNS bolted along the tunnel floor, not neon
-  // dashes: a dark armoured casing carrying either a gold power cable or a pale steel material
-  // lane. Each keeps a small emissive floor so a live run is still legible in an unlit tunnel —
-  // the renderer breathes it with flow/charge — but the colour is in the JACKET, and the metal
-  // reads under the key light first.
-  const laneCoreMat = new THREE.MeshStandardMaterial({
-    color: 0x7d97ab, emissive: 0x5cc8f2, emissiveIntensity: 0.14,
-    roughness: 0.38, metalness: 0.8, envMap,
-  });
-  const powerCoreMat = new THREE.MeshStandardMaterial({
-    color: 0xb8863a, emissive: 0xffb648, emissiveIntensity: 0.18,
-    roughness: 0.34, metalness: 0.85, envMap,
-  });
-  const casingMat = metalMat(0x1c1814, envMap);
-  casingMat.roughness = 0.66;
-
-  // ------------------------------------------------------- PQ-130.10b: the site reads (law §7)
-  // The two run materials above are TEMPLATES from here on. Nothing renders with them directly:
-  // rebuildOverlays clones one per connected network so a dead island can go dark on its own while
-  // the live spine beside it keeps its floor. These are the two ends of that range.
+  // Authored conduit jackets share a material per network. A dead island
+  // goes dark without affecting the live spine beside it.
   const CABLE_LIVE = new THREE.Color(0xb8863a);   // powered armour under the warm key
   const CABLE_DEAD = new THREE.Color(0x5f574c);   // no generator on this net: bare, desaturated metal
   const LANE_LIVE = new THREE.Color(0x7d97ab);    // a lane with stock in it — pale steel jacket
   const LANE_DEAD = new THREE.Color(0x5b5b5c);    // track bolted to nothing
-  const overlayParts = [];       // retained only for the legacy renderer; authored parts live below
-  const overlayCasings = [];     // retained only for legacy cleanup; never co-rendered with art
-  const authoredOverlayParts = []; // { family, key, source, seat, mats, textures } per live cell
   let conduitMountLifecycle = null;
   const laneFlows = [];          // { key, routes:[{pts,cum,len}], phase }
-  const netState = { power: new Map(), lane: new Map() };
+  const netState = { power: new Map(), lane: new Map(), running: new Set() };
   const overlayWidth = { lane: 0, power: 0 };    // cell fractions of the last build, for §7 checks
   function refreshAuthoredOverlayRegisterMetrics() {
     const metrics = worksConduitRegisterSemantics(
@@ -3296,17 +3282,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   flowDots.frustumCulled = false;
   flowDots.count = 0;
   overlayRoot.add(flowDots);
-  const junctionNodeGeo = makeJunctionNodeGeo();
-  // The lane's lid. OWNER RULING 2026-08-21: the flow is dots INSIDE a translucent tray, not a line
-  // drawn on the rock — so the run is a covered conveyor and the dots are freight under glass.
-  const trayMat = new THREE.MeshStandardMaterial({
-    // Dark glass, not white plastic: at 0.2 opacity over a lit channel the pale tint read as chalk
-    // and put a flat grey bar down the shaft. Low albedo + a tight specular is what glass over a
-    // lamp actually looks like.
-    color: 0x55636d, roughness: 0.07, metalness: 0.1, envMap, envMapIntensity: 1.5,
-    transparent: true, opacity: 0.16, depthWrite: false,
-  });
-
   // The port's pile. Crates are the thing a drone or a laser flyby would take, so they are real
   // freight standing on the tunnel floor beside the port — not a gauge painted on the housing.
   const crateMat = new THREE.MeshStandardMaterial({
@@ -6000,36 +5975,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     return `${h}|${ph}`;
   }
 
-  function disposeLegacyProceduralOverlayParts() {
-    for (const part of overlayParts) {
-      overlayRoot.remove(part.mesh);
-      part.mesh.geometry.dispose();
-      part.mat.dispose();
-    }
-    overlayParts.length = 0;
-    for (const mesh of overlayCasings) {
-      overlayRoot.remove(mesh);
-      mesh.geometry.dispose();
-    }
-    overlayCasings.length = 0;
-    laneFlows.length = 0;
-    flowDots.count = 0;
-  }
-
-  // mergeBufferGeometriesCompat needs an index on every input; the authored network bodies come
-  // back non-indexed from mergeGeometries. A sequential index costs nothing and keeps one merge
-  // path instead of two.
-  function ensureIndexed(g) {
-    if (g.index) return g;
-    const n = g.attributes.position.count;
-    const arr = n > 65535 ? new Uint32Array(n) : new Uint16Array(n);
-    for (let i = 0; i < n; i++) arr[i] = i;
-    g.setIndex(new THREE.BufferAttribute(arr, 1));
-    return g;
-  }
-
-  const popcount4 = (m) => (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1);
-
   // Screen pixels per world unit at a register's SETTLED zoom. Deliberately not pxPerWorldUnit():
   // that reads the live eased camera, and any geometry keyed to it would rebuild on every frame of
   // a 180ms zoom detent.
@@ -6037,176 +5982,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     const k = reg === 'site' ? siteZoomK() : 1;
     const halfW = workHalfW() / Math.max(0.001, k);
     return (canvas.clientHeight || 1) / (2 * (halfW / canvasAspect()));
-  }
-
-  function legacyProceduralOverlayBuild(site, projection = null) {
-    disposeLegacyProceduralOverlayParts();
-    if (!site) return;
-    const siteReg = zoomRegister === 'site';
-    const machineCells = new Set(site.machines.map((m) => tileIndex(m.col, m.row)));
-    // WHERE THE ISLANDS COME FROM: the projection's own connected components, not a second flood
-    // fill in the renderer. A drawn island that disagrees with the economy's island is worse than
-    // no island drawing at all. No projection yet -> one unknown bucket that draws dead, which is
-    // the honest picture of "the sim has not answered".
-    const compOf = { lane: new Map(), power: new Map() };
-    if (projection) {
-      for (const comp of projection.power) for (const idx of comp.cells) compOf.power.set(idx, comp.key);
-      for (const comp of projection.lanes) for (const idx of comp.cells) compOf.lane.set(idx, comp.key);
-    }
-    // WIDTHS ARE PER REGISTER, THE BODIES ARE NOT. An earlier build stripped the armour at site zoom
-    // to avoid moire and the runs became flat coloured lines drawn on the rock — the owner's exact
-    // complaint. The armour, the tray, the clamps and the junction boxes are present at BOTH
-    // registers; what changes is the CROSS SECTION, widened at whole-body zoom so a real conduit
-    // survives a 19px cell instead of collapsing into a hairline.
-    // At the site register the cell can be anywhere from 19px (1920x1080) down to the law's 12px
-    // floor (1280x720), so a FIXED cell fraction is a conveyor on one screen and a hairline on the
-    // other — measured: 8.3px at 1080p, 5.4px at 720p. The width is solved against the register's
-    // own nominal scale instead, and clamped so it can never eat the cell either.
-    const regPxPerCell = S * registerPxPerWu(zoomRegister);
-    const solve = (minFrac, maxFrac, wantPx) => (siteReg
-      ? Math.min(maxFrac, Math.max(minFrac, wantPx / Math.max(1, regPxPerCell)))
-      : minFrac);
-    const laneW = solve(0.34, 0.54, 7.2);
-    const powerW = solve(0.2, 0.34, 4.6);
-    const offW = siteReg ? S * Math.max(0.26, (laneW + powerW) / 2 * 1.12) : S * 0.17;
-    const kinds = [
-      {
-        name: 'lane', cells: new Set(site.overlays.lane), coreMat: laneCoreMat, tray: true,
-        w: laneW, coreK: 0.34, off: offW,
-      },
-      {
-        name: 'power', cells: new Set(site.overlays.power), coreMat: powerCoreMat, tray: false,
-        w: powerW, coreK: 0.36, off: offW,
-      },
-    ];
-    const trayGeos = [];
-    const shared = new Set([...kinds[0].cells].filter((i) => kinds[1].cells.has(i)));
-    for (const kind of kinds) overlayWidth[kind.name] = kind.w;
-    overlayWidth.regPxPerCell = regPxPerCell;
-    for (const kind of kinds) {
-      const has = (c, r) => {
-        if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return false;
-        const idx = tileIndex(c, r);
-        return kind.cells.has(idx) || machineCells.has(idx);
-      };
-      const casingGeos = [];
-      const coreByComp = new Map();
-      const pushCore = (key, g) => {
-        let list = coreByComp.get(key);
-        if (!list) { list = []; coreByComp.set(key, list); }
-        list.push(g);
-      };
-      const W = S * kind.w;
-      const arms = [[1, 0, -1], [2, 1, 0], [4, 0, 1], [8, -1, 0]];
-      // One armed section of run, built in the arm's own frame and then rotated into place.
-      const place = (g, ang, x, y, z) => { g.rotateZ(ang); g.translate(x, y, z); return g; };
-      for (const idx of kind.cells) {
-        const c = idx % COLS;
-        const r = Math.floor(idx / COLS);
-        // Shared cells split off the centreline so the two systems read in parallel (2D §2 rule).
-        const off = shared.has(idx) ? (kind.name === 'lane' ? -kind.off : kind.off) : 0;
-        const cx = worldX(c);
-        const cy = worldY(r) + off;
-        const key = compOf[kind.name].get(idx) || '_';
-        const mask = connectivityMask(has, c, r);
-        let any = false;
-        for (const [bit, dc, dr] of arms) {
-          if (!(mask & bit)) continue;
-          any = true;
-          const dx = dc, dy = -dr;
-          const len = S * 0.5 + S * 0.06;
-          const ang = Math.atan2(dy, dx);
-          const mx = cx + dx * len / 2;
-          const my = cy + dy * len / 2;
-          if (kind.tray) {
-            // A COVERED CONVEYOR: bolted floor plate, two side rails, a narrow lit channel down the
-            // middle and a glass lid. The flow dots ride between the rails, under the lid.
-            casingGeos.push(place(new THREE.BoxGeometry(len, W, S * 0.05), ang, mx, my, Z.overlay));
-            for (const sy of [-1, 1]) {
-              const rail = new THREE.BoxGeometry(len, W * 0.15, S * 0.2);
-              rail.translate(0, sy * (W / 2 - W * 0.075), 0);
-              casingGeos.push(place(rail, ang, mx, my, Z.overlay + 0.1));
-            }
-            pushCore(key, place(new THREE.BoxGeometry(len, W * kind.coreK, S * 0.05), ang, mx, my, Z.overlay + 0.04));
-            trayGeos.push(place(new THREE.BoxGeometry(len, W * 0.92, S * 0.035), ang, mx, my, Z.overlay + 0.21));
-          } else {
-            // ARMOURED CABLE: a dark casing bolted to the floor with the conductor lit inside it.
-            casingGeos.push(place(new THREE.BoxGeometry(len, W, S * 0.14), ang, mx, my, Z.overlay + 0.02));
-            pushCore(key, place(new THREE.BoxGeometry(len, W * kind.coreK, S * 0.16), ang, mx, my, Z.overlay + 0.06));
-          }
-        }
-        // Per-cell fitting: a saddle clamp on the cable, a cross strap over the tray. Present at
-        // BOTH registers — this is the hardware that stops a run reading as a drawn line.
-        if (kind.tray) {
-          const strap = new THREE.BoxGeometry(S * 0.1, W * 1.06, S * 0.07);
-          strap.translate(cx, cy, Z.overlay + 0.25);
-          casingGeos.push(strap);
-        } else {
-          const clamp = new THREE.CylinderGeometry(W * 0.62, W * 0.7, S * 0.16, 10);
-          clamp.rotateX(Math.PI / 2);
-          clamp.translate(cx, cy, Z.overlay + 0.04);
-          casingGeos.push(clamp);
-        }
-        // A JUNCTION IS A FITTING. Three or more runs meeting gets a bolted box, so a branch is an
-        // object you can see rather than two painted lines crossing. It carries its network's own
-        // colour, so a node on a dead island goes dead with it.
-        if (popcount4(mask) >= 3) {
-          const jg = ensureIndexed(junctionNodeGeo.clone());
-          const k = S * (kind.tray ? 1.25 : 1);
-          jg.scale(k, k, k);
-          jg.translate(cx, cy, Z.overlay + (kind.tray ? 0.16 : 0.06));
-          pushCore(key, jg);
-        }
-        if (!any) {
-          // Isolated cell — a lit stub so a lone painted tile still reads as live hardware.
-          const dot = new THREE.CylinderGeometry(W * 0.4, W * 0.4, S * 0.18, 10);
-          dot.rotateX(Math.PI / 2);
-          dot.translate(cx, cy, Z.overlay + 0.08);
-          pushCore(key, dot);
-        }
-      }
-      if (casingGeos.length) {
-        const mergedGeo = mergeBufferGeometriesCompat(casingGeos);
-        if (mergedGeo) {
-          const mesh = new THREE.Mesh(mergedGeo, casingMat);
-          // IT HAS TO THROW A SHADOW OR IT IS A PAINTED LINE. Straight down at a 0.2-deep run you
-          // see no side wall, so the ONLY thing that says "this is a body bolted to the floor" is
-          // the raking key's shadow off the rails and clamps. Without castShadow the conduits read
-          // exactly as the owner called them: flat yellow and blue lines drawn on the rock.
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
-          overlayRoot.add(mesh);
-          overlayCasings.push(mesh);
-        }
-        for (const g of casingGeos) g.dispose();
-      }
-      for (const [key, geos] of coreByComp) {
-        const mergedGeo = mergeBufferGeometriesCompat(geos);
-        for (const g of geos) g.dispose();
-        if (!mergedGeo) continue;
-        // One material per NETWORK, cloned off the kind's template. Same defines, same program —
-        // only color/emissiveIntensity ever move — so per-island state costs no shader recompile.
-        const mat = kind.coreMat.clone();
-        const mesh = new THREE.Mesh(mergedGeo, mat);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        overlayRoot.add(mesh);
-        overlayParts.push({ kind: kind.name, key, mat, mesh });
-      }
-    }
-    if (trayGeos.length) {
-      const trayGeo = mergeBufferGeometriesCompat(trayGeos);
-      if (trayGeo) {
-        const mesh = new THREE.Mesh(trayGeo, trayMat);
-        mesh.renderOrder = 3;    // after the dots inside it
-        overlayRoot.add(mesh);
-        overlayCasings.push(mesh);
-      }
-      for (const g of trayGeos) g.dispose();
-    }
-    // The flow rides the lane's OWN centreline, so it takes the offset this build actually used —
-    // recomputing it here is how the dots ended up beside the tray instead of inside it.
-    rebuildLaneFlows(site, projection, shared, kinds[0].off);
   }
 
   function conduitDynamicMeshes(group, family) {
@@ -6315,13 +6090,11 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       source,
       seat,
       component,
-      mats: [component.material],
-      textures: component.flowSampler ? [component.flowSampler] : [],
     };
     // Dress at mount time: the clone starts on the board in its CURRENT live/dark state instead
     // of the material-default emissive, even if no frame runs between this microtask and the
     // first probe of the runs (the D34 prewarm makes that window real on a stalled host).
-    dressAuthoredConduitComponent(prepared, lensName === 'network' ? 2.2 : 1, 0);
+    dressAuthoredConduitComponent(prepared.component, lensName === 'network' ? 2.2 : 1, 0);
     return prepared;
   }
 
@@ -6338,12 +6111,9 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       prepare: prepareAuthoredOverlay,
       mount(record) {
         overlayRoot.add(record.seat);
-        authoredOverlayParts.push(record);
       },
       unmount(record) {
         overlayRoot.remove(record.seat);
-        const index = authoredOverlayParts.indexOf(record);
-        if (index >= 0) authoredOverlayParts.splice(index, 1);
       },
       release(source) {
         const group = source?.source || source;
@@ -6358,8 +6128,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   }
 
   function disposeOverlayParts(reason = 'cancelled') {
-    if (conduitMountLifecycle) conduitMountLifecycle.cancel(reason);
-    else disposeLegacyProceduralOverlayParts();
+    conduitMountLifecycle?.cancel(reason);
     laneFlows.length = 0;
     flowDots.count = 0;
     hideConduitMountFault();
@@ -6369,7 +6138,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     const plan = overlayBuildPlan(site, projection);
     laneFlows.length = 0;
     flowDots.count = 0;
-    rebuildLaneFlows(site, projection, plan.shared, plan.laneOff, true);
+    rebuildLaneFlows(site, projection, plan.shared, plan.laneOff);
     void ensureConduitMountLifecycle().rebuild(plan.desired).then((result) => {
       // An authored mount or a cleared board means templates flowed: the fault strip goes away.
       // A stale-attempt 'cancelled' must NOT clear it — the live attempt may still be failed.
@@ -6384,7 +6153,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // length. The sink is the cargo port; with no port on that network the goods are heading for the
   // entry shaft, which is the only other way off this rock. Dots then ride arc length, so the
   // direction on the glass is the direction the economy actually moves stock.
-  function rebuildLaneFlows(site, projection, shared, laneOff, fitAuthoredMouths = false) {
+  function rebuildLaneFlows(site, projection, shared, laneOff) {
     laneFlows.length = 0;
     if (!site || !projection) return;
     const portCells = new Set();
@@ -6429,9 +6198,9 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
           const x = worldX(cur % COLS);
           const y = worldY(Math.floor(cur / COLS));
           const offset = shared.has(cur) ? laneOff : 0;
-          pts.push([x - (fitAuthoredMouths ? offset : 0), y - offset]);
+          pts.push([x - offset, y - offset]);
           const next = parent.has(cur) ? parent.get(cur) : -1;
-          if (fitAuthoredMouths && next >= 0 && shared.has(cur) !== shared.has(next)) {
+          if (next >= 0 && shared.has(cur) !== shared.has(next)) {
             const nextX = worldX(next % COLS);
             const nextY = worldY(Math.floor(next / COLS));
             pts.push([(x + nextX) / 2, (y + nextY) / 2]);
@@ -6453,52 +6222,15 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     }
   }
 
-  // Minimal merge (positions/normals/uv discarded where absent) — a handful of boxes baked with
-  // their transforms above, so a simple attribute concat suffices.
-  function mergeBufferGeometriesCompat(geos) {
-    try {
-      const out = new THREE.BufferGeometry();
-      const attrs = ['position', 'normal'];
-      for (const name of attrs) {
-        let itemSize = 0;
-        let total = 0;
-        for (const g of geos) {
-          const a = g.attributes[name];
-          if (!a) return null;
-          itemSize = a.itemSize;
-          total += a.count;
-        }
-        const arr = new Float32Array(total * itemSize);
-        let offset = 0;
-        for (const g of geos) {
-          arr.set(g.attributes[name].array, offset);
-          offset += g.attributes[name].array.length;
-        }
-        out.setAttribute(name, new THREE.BufferAttribute(arr, itemSize));
-      }
-      const idxArr = [];
-      let vertBase = 0;
-      for (const g of geos) {
-        const idx = g.index;
-        if (!idx) return null;
-        for (let i = 0; i < idx.count; i++) idxArr.push(idx.getX(i) + vertBase);
-        vertBase += g.attributes.position.count;
-      }
-      out.setIndex(idxArr);
-      return out;
-    } catch (_) {
-      return null;
-    }
-  }
-
   // ---------------------------------------------------------------- networks, live (law §7)
   // Read the projection once, publish per-network state, then drive the jackets, the flow and the
   // port pile off it. NOTHING here rebuilds geometry: state moves every frame, topology does not.
-  function syncNetworks(site, projection, dt, timeS) {
+  function syncNetworks(projection, dt) {
     netState.power.clear();
     netState.lane.clear();
     if (projection) {
-      const running = new Set();
+      const running = netState.running;
+      running.clear();
       for (const pm of projection.machines) {
         if (pm.status && RUNNING_STATES.has(pm.status.state)) running.add(pm.id);
       }
@@ -6528,34 +6260,9 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     }
     // The Network lens brightens what the base board already draws; it never invents a state.
     const lensK = lensName === 'network' ? 2.2 : 1;
-    for (const part of overlayParts) {
-      if (part.kind === 'power') {
-        const st = netState.power.get(part.key);
-        const live = !!(st && st.live);
-        part.mat.color.copy(live ? CABLE_LIVE : CABLE_DEAD);
-        // Ceiling pulled down from .03's 0.36: with the armour, clamps and cast shadow doing the
-        // work, a hotter conductor only flattens the run back into a painted stripe.
-        const base = live ? (st.ratio >= 1 ? 0.24 : 0.04 + st.ratio * 0.15) : 0.02;
-        part.mat.emissiveIntensity = Math.min(0.9, base * lensK);
-      } else {
-        const st = netState.lane.get(part.key);
-        const live = !!(st && st.live);
-        part.mat.color.copy(live ? LANE_LIVE : LANE_DEAD);
-        let base = 0.04;
-        if (live) {
-          base = st.active
-            ? (flashPresentation.steadyLamps ? 0.22 : 0.17 + 0.08 * Math.sin(timeS * 4.2))
-            : 0.1;    // stock parked on a stalled lane: lit, but not breathing
-        }
-        part.mat.emissiveIntensity = Math.min(0.9, base * lensK);
-      }
-    }
-    const updatedComponents = new Set();
-    for (const part of authoredOverlayParts) {
-      if (updatedComponents.has(part.component)) continue;
-      updatedComponents.add(part.component);
-      dressAuthoredConduitComponent(part, lensK, dt);
-    }
+    // The active mount owns exactly one entry per material, regardless of how
+    // many cells share its sampler. Never advance a staged or retired network.
+    conduitMountLifecycle?.currentScope?.forEachComponent(dressAuthoredConduitComponent, lensK, dt);
     syncFlowDots(dt, lensK);
   }
 
@@ -6564,34 +6271,32 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // mount time by prepareAuthoredOverlay (dt=0) so a freshly mounted run never wears the material
   // default emissive — with the prewarm the mount can land between frames, and a probe (or an
   // eye) reading the runs before the next frame must see the honest live/dark state, not 1.
-  function dressAuthoredConduitComponent(part, lensK, dt) {
-    const state = part.family === 'power'
-      ? netState.power.get(part.key)
-      : netState.lane.get(part.key);
+  function dressAuthoredConduitComponent(component, lensK, dt) {
+    const state = component.family === 'power'
+      ? netState.power.get(component.key)
+      : netState.lane.get(component.key);
     const live = !!(state && state.live);
-    const color = part.family === 'power'
+    const color = component.family === 'power'
       ? (live ? CABLE_LIVE : CABLE_DEAD)
       : (live ? LANE_LIVE : LANE_DEAD);
     let intensity = 0.02;
     let emissiveHex = 0x000000;
-    if (part.family === 'power' && live) {
+    if (component.family === 'power' && live) {
       emissiveHex = 0xffb648;
       intensity = Math.min(0.55, (state.ratio >= 1 ? 0.18 : 0.03 + state.ratio * 0.12) * lensK);
-    } else if (part.family === 'lane' && live) {
+    } else if (component.family === 'lane' && live) {
       emissiveHex = 0x5c7480;
       intensity = Math.min(0.18, ((state.active && !motionReduce) ? 0.07 : 0.035) * lensK);
     }
-    const material = part.component.material;
+    const material = component.material;
     if (material.color) material.color.copy(color);
     if (material.emissive) material.emissive.setHex(emissiveHex);
     if ('emissiveIntensity' in material) material.emissiveIntensity = intensity;
     // All instance-owned sampler roles move in lockstep. No material/texture needsUpdate is set:
     // offset is uniform state, not a shader recompilation or a shared-atlas mutation.
-    if (dt > 0 && part.family === 'lane' && live && state.active && !motionReduce) {
-      part.component.texturePhase = (part.component.texturePhase + dt * 0.58) % 1;
-      if (part.component.flowSampler?.offset) {
-        part.component.flowSampler.offset.x = part.component.texturePhase;
-      }
+    if (dt > 0 && component.family === 'lane' && live && state.active && !motionReduce) {
+      component.texturePhase = (component.texturePhase + dt * 0.58) % 1;
+      if (component.flowSampler?.offset) component.flowSampler.offset.x = component.texturePhase;
     }
   }
 
@@ -8184,14 +7889,15 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     // dots on the glass, the crate stage, the lens, and the build-mode board feedback. A check can
     // therefore assert that a state CHANGED SOMETHING, not merely that a flag flipped.
     networks() {
+      const authoredOverlayParts = conduitMountLifecycle?.mountedRecords() ?? [];
       const runs = authoredOverlayParts.map((part) => ({
         kind: part.family,
         key: part.key,
         assetId: part.assetId,
         topology: part.kind,
         mask: part.mask,
-        hex: `#${part.mats[0]?.color?.getHexString?.() || '000000'}`,
-        emissive: Number((part.mats[0]?.emissiveIntensity || 0).toFixed(3)),
+        hex: `#${part.component.material?.color?.getHexString?.() || '000000'}`,
+        emissive: Number((part.component.material?.emissiveIntensity || 0).toFixed(3)),
         live: part.family === 'power'
           ? !!(netState.power.get(part.key) || {}).live
           : !!(netState.lane.get(part.key) || {}).live,
@@ -9438,7 +9144,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     // metal, and the lanes carry their stock as moving dots. All of it per NETWORK now — the two
     // global emissive writes this replaced painted every cable on the rock with the worst net's
     // news, so one brownout in a corner dimmed a spine that was running fine.
-    syncNetworks(site, projection, dt, timeS);
+    syncNetworks(projection, dt);
     // D34: enforce the conduit mount watchdog deadline on the frame heartbeat too — the
     // setTimeout half can starve for the whole settle window on a contended host while frames
     // keep running. No-op unless an acquisition is actually stalled past its budget.
@@ -9580,7 +9286,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     flowDots.dispose();
     flowDotGeo.dispose();
     flowDotMat.dispose();
-    junctionNodeGeo.dispose();
     if (crateMesh) { siteRoot.remove(crateMesh); crateMesh = null; }
     for (const g of crateGeos) { if (g) g.dispose(); }
     crateGeos.length = 0;
@@ -9589,7 +9294,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     seatBrackets.dispose();
     seatGeo.dispose();
     seatMat.dispose();
-    trayMat.dispose();
     for (const plate of whyPool) { fxRoot.remove(plate.mesh); plate.mat.dispose(); }
     whyPool.length = 0;
     for (const tex of whyTextures.values()) tex.dispose();
@@ -9641,7 +9345,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     seamLineMat.dispose(); splitLineMat.dispose();
     gasVaporHotMat.dispose(); gasCoreMat.dispose(); ventedMat.dispose();
     canvas.__ast3d = null;
-    laneCoreMat.dispose(); powerCoreMat.dispose(); casingMat.dispose();
     gasMat.dispose(); gasCrackMat.dispose(); gasCrackHotMat.dispose();
     frameMat.dispose();
     scanMat.dispose(); scanRing.geometry.dispose();

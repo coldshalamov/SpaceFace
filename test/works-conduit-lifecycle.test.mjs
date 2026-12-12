@@ -108,7 +108,10 @@ test('shared conduit mouths meet centered ports and reuse fitted geometry on rem
 test('authored conduit lifecycle atomically swaps clones before releasing their templates', async () => {
   const events = [];
   let next = 0;
+  const scopes = [];
   const lifecycle = createConduitMountLifecycle({
+    createScope() { const scope = createWorksConduitMaterialScope(); scopes.push(scope); return scope; },
+    releaseScope(scope) { scope.dispose(); },
     async acquireTemplates(ids) {
       events.push(`acquire:${ids.join(',')}`);
       let released = false;
@@ -133,11 +136,15 @@ test('authored conduit lifecycle atomically swaps clones before releasing their 
     { assetId: 'lane-corner' },
   ]);
   assert.equal(first.status, 'authored');
+  assert.equal(lifecycle.currentScope, scopes[0]);
+  assert.deepEqual(lifecycle.mountedRecords().map(r => r.n), [1, 2, 3]);
   assert.deepEqual(events.slice(0, 4), [
     'acquire:power-straight,lane-corner', 'mount:1', 'mount:2', 'mount:3',
   ]);
   const second = await lifecycle.rebuild([{ assetId: 'lane-end' }]);
   assert.equal(second.status, 'authored');
+  assert.equal(lifecycle.currentScope, scopes[1]);
+  assert.deepEqual(lifecycle.mountedRecords().map(r => r.n), [4]);
   assert.ok(events.indexOf('mount:4') < events.indexOf('unmount:1'), 'replacement mounts before retiring the old batch');
   const priorRelease = events.indexOf('release:1');
   const priorTemplateRelease = events.indexOf('templates-release:power-straight,lane-corner');
@@ -221,7 +228,14 @@ test('conduit hook shells are shared by component while only lane flow samplers 
   assert.equal(map.offset.x, 0, 'atlas source sampler stays untouched');
   assert.equal(same.flowSampler.offset.x, 0.37, 'same component retains its shared phase');
   assert.equal(second.flowSampler.offset.x, 0, 'other component stays untouched');
+  let updates = 0;
+  const visit = (component, lens, dt) => { updates++; component.texturePhase += dt * lens; };
+  scope.forEachComponent(visit, 2, 0.5);
+  assert.equal(updates, 2, 'three cells update just two network materials');
+  assert.equal(same.texturePhase, 1, 'shared cells advance the sampler once');
   scope.dispose();
+  scope.forEachComponent(visit, 2, 0.5);
+  assert.equal(updates, 2, 'disposed networks leave the update set');
 });
 
 test('register and resize semantics preserve resident conduit placement without a topology acquire', () => {
