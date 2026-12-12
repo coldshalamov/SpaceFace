@@ -1212,6 +1212,33 @@ const _livingMachineOptions = {
   role: '',
   glassRadiusWu: 800,
 };
+// liveGeometryAdmissionDue options: same pooled-bag contract as the scratches
+// above — every field rewritten at the one call site in the visible sweep.
+const _liveGeometryAdmissionOptions = {
+  mode: '',
+  firstPlayableFinite: false,
+  geometryPending: false,
+  resident: false,
+  unresidentGeometry: false,
+};
+// Per-root unresident-geometry verdicts for the sweep's admission arm. The walk
+// itself is a full-subtree DFS, so a root pays it at most once per second of
+// sim time; a fully resident verdict also stamps the root's resident flag (the
+// same write the lane's onReady and the cook stamps make), after which the arm
+// is one flag read per frame.
+const _liveGeometryAdmissionVerdicts = new WeakMap();
+function cachedHasUnresidentGeometry(root, clockS) {
+  const at = Number.isFinite(clockS) ? clockS : 0;
+  const hit = _liveGeometryAdmissionVerdicts.get(root);
+  if (hit && at >= hit.at && at - hit.at < 1) return hit.unresident;
+  const unresident = hasUnresidentGeometry(root);
+  _liveGeometryAdmissionVerdicts.set(root, { unresident, at });
+  if (!unresident) {
+    const data = root.userData || (root.userData = {});
+    data.spacefaceGeometryResident = true;
+  }
+  return unresident;
+}
 
 // Projection/LOD retain: skip updateLod when hysteresis keeps the same band.
 // Asteroid/station updateLod used to re-traverse every visible frame; ships already self-retain.
@@ -29649,18 +29676,6 @@ export const render = {
           }
         }
 
-        if (entity && liveGeometryAdmissionDue({
-          mode: this.state.mode,
-          firstPlayableFinite: Number.isFinite(getLoadSession(this.state)?.paint.firstPlayableFrameAt),
-          geometryPending: mesh.userData?.geometryPending === true,
-          resident: mesh.userData?.spacefaceGeometryResident === true,
-          unresidentGeometry: mesh.userData?.geometryPending !== true
-            && mesh.userData?.spacefaceGeometryResident !== true
-            && hasUnresidentGeometry(mesh),
-        })) {
-          if (mesh.userData?.geometryPending === true) this._noteArrivalRosterMiss(entity);
-          void this._liveGeometryAdmissions?.enqueue(entity, mesh);
-        }
         // The sim-side activity frame classifies glass/runway at the requested zoom and a fixed
         // aspect; the live camera can be zoomed out further, putting a runway-classed hull on the
         // real screen. The presented pose inside the live glass extents wins over the runway deny.
@@ -29741,6 +29756,27 @@ export const render = {
             concealed || !onLiveGlass || (entity && entity.alive === false));
         if (visibilityChanged) this._persistentSubmitLanes.markDirty(entityId, 'visibility');
         noteBodyDrawn(entityId, mesh.visible !== false);
+        // Live-geometry admission, submitted roots only: this arm runs after the
+        // submit verdict above (onLiveGlass included), so runway and other
+        // non-submitted visible-query roots never enqueue from here — latched
+        // roots still entered the lane at bind time. On-glass builds are not
+        // latched pending, so without the unresident arm their fresh buffers
+        // would never upload (the stranded switchyard rails). The subtree walk
+        // behind the verdict is cached per root (see the pooled helper by
+        // _livingMachineOptions): steady state is one flag read per frame.
+        if (entity && wantsVisible === true) {
+          _liveGeometryAdmissionOptions.mode = this.state.mode;
+          _liveGeometryAdmissionOptions.firstPlayableFinite = Number.isFinite(getLoadSession(this.state)?.paint.firstPlayableFrameAt);
+          _liveGeometryAdmissionOptions.geometryPending = userData.geometryPending === true;
+          _liveGeometryAdmissionOptions.resident = userData.spacefaceGeometryResident === true;
+          _liveGeometryAdmissionOptions.unresidentGeometry = _liveGeometryAdmissionOptions.geometryPending !== true
+            && _liveGeometryAdmissionOptions.resident !== true
+            && cachedHasUnresidentGeometry(mesh, simNow);
+          if (liveGeometryAdmissionDue(_liveGeometryAdmissionOptions)) {
+            if (_liveGeometryAdmissionOptions.geometryPending === true) this._noteArrivalRosterMiss(entity);
+            void this._liveGeometryAdmissions?.enqueue(entity, mesh);
+          }
+        }
         // PERF-HOT-03: a credit chip that actually submits this frame joins the instanced batch
         // pass at the end of the sweep — four draw calls for every chip on the field instead of
         // four per chip. The batch hides the chip's part leaves in the same pass that copies

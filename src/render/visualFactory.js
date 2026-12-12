@@ -8429,41 +8429,51 @@ function buildSwitchyardFreight(e) {
 // rail gauge apart under the car edges. The first pass (dim blue steel, 1.1
 // thick) vanished at yard framing distance — the loop must glow to be seen.
 function buildSwitchyardRail(e) {
-  // Built at world scale with unlit amber material: the first pass stretched a
-  // unit box by group scale and lit it with dim emissive steel, and the loop
-  // lines vanished in the yard framing — a rectangle the eye cannot see is not
-  // a rail. Basic amber reads at any distance, like the gear-tick strips.
+  // Built at world scale: thin lit rails under the cars, dark steel ties
+  // between them, and a lit amber tick every fourth tie so the NEON
+  // CLOCKWORK gear-tick reads without the loop becoming a saturated ladder.
+  // The first passes either vanished at yard framing (dim steel) or dwarfed
+  // the freight cars (unlit full-strength amber bars) — lit-but-thin reads
+  // as rail at any distance.
   const g = new THREE.Group();
   const len = Math.max(20, Number(e.data && e.data.railLength) || 200);
-  const lineMat = getMaterial('swrail:line-basic', () => stampSharedMaterialRole(new THREE.MeshBasicMaterial({
-    color: 0xe8891a,
+  const lineMat = getMaterial('swrail:line-lit', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color: 0x9a6420, emissive: 0xcf7a1e, emissiveIntensity: 0.3,
+    roughness: 0.5, metalness: 0.6,
   }), SHARED_MATERIAL_ROLE.HULL));
-  const tieMat = getMaterial('swrail:tie-basic', () => stampSharedMaterialRole(new THREE.MeshBasicMaterial({
-    color: 0xb96a14,
+  // Dark steel under the yard's warm key light: the reviewer's 0x57493a
+  // rendered saturated orange-brown in the still, so the albedo sits darker
+  // (same warm steel family) to actually read dark against the lit lines.
+  const tieMat = getMaterial('swrail:tie-steel', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color: 0x38332c, roughness: 0.72, metalness: 0.55,
   }), SHARED_MATERIAL_ROLE.HULL));
   for (const sz of [-1, 1]) {
     const line = new THREE.Mesh(
-      getGeometry(`swrail:line:${Math.round(len)}`, () => new THREE.BoxGeometry(len, 2.2, 3.6)), lineMat);
+      getGeometry(`swrail:line:${Math.round(len)}`, () => new THREE.BoxGeometry(len, 0.9, 1.4)), lineMat);
     line.name = 'SwitchyardRailLine';
     // Long thin world-scale boxes: never let a per-mesh sphere test at the
     // segment midpoint hide a line whose ends are on screen.
     line.frustumCulled = false;
-    line.position.set(0, -0.2, sz * 9);
+    line.position.set(0, -0.2, sz * 6.5);
     g.add(line);
   }
-  // Gear-tick cross-ties: short bars spanning the gauge, evenly spaced.
-  for (let i = 0; i < 11; i++) {
+  // Gear-tick cross-ties: short dark bars spanning the gauge about 6 percent
+  // of the length apart; every fourth tie carries the lit amber tick.
+  const tieStep = len * 0.06;
+  const tieCount = Math.max(2, Math.round((len * 0.92) / tieStep) + 1);
+  for (let i = 0; i < tieCount; i++) {
+    const tick = i % 4 === 3;
     const tie = new THREE.Mesh(
-      getGeometry('swrail:tie-w', () => new THREE.BoxGeometry(7, 1.2, 26)), tieMat);
+      getGeometry('swrail:tie-w', () => new THREE.BoxGeometry(3, 0.7, 20)), tick ? lineMat : tieMat);
     tie.name = 'SwitchyardRailTie';
     tie.frustumCulled = false;
-    tie.position.set(-len * 0.46 + i * len * 0.092, -0.6, 0);
+    tie.position.set(-len * 0.46 + i * tieStep, -0.6, 0);
     g.add(tie);
   }
   // The drawn envelope IS the segment: without this stamp every cull gate
   // (entityVisualCullRadius, live-glass, residency) sees only the entity's
   // 13 WU collision radius at the midpoint and the strip never submits.
-  g.userData.visualBounds = { center: [0, 0, 0], size: [len, 2.2, 26] };
+  g.userData.visualBounds = { center: [0, 0, 0], size: [len, 1.2, 20] };
   g.userData.kind = 'payload';
   g.userData.interactionKind = 'payload';
   g.userData.pickupKind = PICKUP_KIND.CARGO;

@@ -32,7 +32,12 @@ import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { save } from '../src/save/saveSystem.js';
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
+import * as THREE from 'three';
 import { createVisualFactory } from '../src/render/visualFactory.js';
+import { render } from '../src/render/renderer.js';
+import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
+import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import { entityVisualCullRadius } from '../src/render/visualCullRadius.js';
 import { entityPresenceRadius } from '../src/world/activityClassification.js';
 import { collectJournalPresentationEntities } from '../src/world/presentationSources.js';
@@ -41,7 +46,10 @@ import { createSnapshotFence, packPresentationWorldToFence, applySnapshotPoseToM
 import { shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import * as entityMeshVisibility from '../src/render/entityMeshVisibility.js';
 import { rootOnLiveGlass } from '../src/render/cameraClearanceGuard.js';
-import { hasUnresidentGeometry, stampGeometryGpuResident } from '../src/render/residencyManager.js';
+import {
+  createLiveGeometryAdmissionQueue, hasUnresidentGeometry, invalidateResidencyContextGeneration,
+  stampGeometryGpuResident,
+} from '../src/render/residencyManager.js';
 import { packagedPropSpec } from '../src/render/visualOverrides.js';
 
 const LONG = { timeout: 300_000 };
@@ -455,14 +463,27 @@ test('rail entities reach the renderer draw list with their true envelope', LONG
         `${rail.data.switchyardRailId} visualBounds span the segment (${JSON.stringify(bounds && bounds.size)})`);
       assert.ok(entityVisualCullRadius(rail, root) >= half - 0.01,
         `${rail.data.switchyardRailId} cull radius covers its drawn strip`);
-      let lines = 0, ties = 0, cullableMeshes = 0;
+      let lines = 0, ties = 0, cullableMeshes = 0, litTicks = 0;
+      let firstLine = null, firstTie = null;
       root.traverse((o) => {
-        if (o.name === 'SwitchyardRailLine') lines += 1;
-        if (o.name === 'SwitchyardRailTie') ties += 1;
+        if (o.name === 'SwitchyardRailLine') { lines += 1; firstLine = firstLine || o; }
+        if (o.name === 'SwitchyardRailTie') { ties += 1; firstTie = firstTie || o; }
         if (o.isMesh && o.frustumCulled !== false) cullableMeshes += 1;
       });
+      root.traverse((o) => {
+        if (o.name === 'SwitchyardRailTie' && firstLine && o.material === firstLine.material) litTicks += 1;
+      });
       assert.equal(lines, 2, 'two lit rail lines reach the draw list');
-      assert.equal(ties, 11, 'eleven gear-tick cross-ties reach the draw list');
+      assert.equal(ties, 16, 'cross-ties at ~6 percent of the segment length reach the draw list');
+      assert.ok(litTicks >= 1, 'every fourth tie carries the lit amber gear-tick');
+      const lp = firstLine.geometry.parameters;
+      assert.deepEqual([lp.width, lp.height, lp.depth], [rail.data.railLength, 0.9, 1.4],
+        'rail lines are thin lit strips, not ladder bars');
+      assert.equal(firstLine.material.isMeshStandardMaterial, true, 'rail lines are lit standard material');
+      assert.ok(Math.abs(firstLine.position.z) === 6.5, 'rail gauge sits under the freight cars');
+      const tp = firstTie.geometry.parameters;
+      assert.deepEqual([tp.width, tp.height, tp.depth], [3, 0.7, 20], 'ties are slim dark bars spanning the gauge');
+      assert.equal(firstTie.material.isMeshStandardMaterial, true, 'ties are lit standard material, not unlit basic');
       assert.equal(cullableMeshes, 0, 'no rail leaf can be sphere-culled at the midpoint');
     }
   } finally {
@@ -554,6 +575,142 @@ test('rail entities reach the renderer draw path: posed, submitted, admission-du
         unresidentGeometry: hasUnresidentGeometry(root),
       }), false, `${rail.data.switchyardRailId} leaves the admission queue once resident`);
     }
+  } finally {
+    host.dispose();
+  }
+});
+
+// CX-fh2-u-switchyard-rails-F (D2): the admission arm must be proven through
+// the REAL renderer sweep, not by calling the predicate with hand-built
+// inputs. Boot the yard through its producer, build the real rail roots,
+// bind them in a presentation world, run render.syncEntityViews, and assert
+// the roots reach the live-geometry admission lane and become resident —
+// with no hand-set residency flag and no hand-built unresident verdict.
+test('rail roots enter live geometry admission through the renderer submit sweep and become resident', LONG, async () => {
+  const host = await bootYard(7101, { simTime: 120 });
+  try {
+    host.step(120);
+    const state = host.state;
+    const rails = state.entityList.filter((e) => e.data && e.data.payloadType === 'switchyard_rail' && e.alive !== false);
+    assert.equal(rails.length, 8, 'eight real rail entities minted by the yard system');
+    // Factory geometries are cached module-wide and the draw-path test above
+    // stamped its own roots resident; a fresh residency context makes the
+    // shared stamps stale again, exactly like a context loss before flight.
+    invalidateResidencyContextGeneration();
+    const world = createPresentationWorld();
+    world.rebuildFromEntities(collectJournalPresentationEntities(state));
+    const fence = createSnapshotFence();
+    packPresentationWorldToFence(world, fence, state.simTime || 120, 1);
+    const snapshot = fence.latestSnapshot();
+    assert.ok(snapshot, 'fence committed a snapshot');
+    const vf = createVisualFactory();
+    const scene = new THREE.Scene();
+    const meshes = new Map();
+    const built = rails.map((rail) => {
+      const root = vf.build(rail);
+      assert.ok(root, `${rail.data.switchyardRailId} builds through the factory dispatch`);
+      assert.equal(root.userData.geometryPending === true, false,
+        `${rail.data.switchyardRailId} carries no pending latch (on-glass build)`);
+      assert.equal(root.userData.spacefaceGeometryResident === true, false,
+        `${rail.data.switchyardRailId} starts with no hand-set resident flag`);
+      assert.equal(hasUnresidentGeometry(root), true,
+        `${rail.data.switchyardRailId} fresh geometry is unresident on the real root`);
+      const handle = world.handleForEntityId(rail.id);
+      assert.ok(handle, `${rail.data.switchyardRailId} is in the presentation world`);
+      const posed = applySnapshotPoseToMesh(root, snapshot, rail.id, { x: 0, y: 0, z: 0 }, null, 1);
+      assert.equal(posed, true, `${rail.data.switchyardRailId} is posed from the fence snapshot`);
+      scene.add(root);
+      world.bindMesh(handle, root, rail);
+      meshes.set(rail.id, root);
+      return { rail, root, handle };
+    });
+    // The admission lane with the renderer's wiring shape: prepare uploads
+    // (stamps leaf geometries), onReady clears pending and sets resident.
+    // The sweep only enqueues; residency below is the lane's doing.
+    const completions = [];
+    const readyIds = [];
+    const admissions = createLiveGeometryAdmissionQueue({
+      compile: async () => {},
+      prepare: async (root) => {
+        root.traverse((o) => { if (o.isMesh) stampGeometryGpuResident(o.geometry); });
+      },
+      yieldToMain: () => new Promise((resolve) => setImmediate(resolve)),
+      isActive: (entity, root) => !!entity && entity.alive !== false && meshes.get(entity.id) === root,
+      onReady: (entity, root) => {
+        root.userData.geometryPending = false;
+        root.userData.spacefaceGeometryResident = true;
+        readyIds.push(entity.id);
+      },
+      onError: (error, entity) => assert.fail(`admission lane failed for ${entity && entity.id}: ${error && error.stack || error}`),
+    });
+    const visible = built.map((b) => b.handle);
+    const query = {
+      visibleCount: visible.length,
+      visibleSlots: visible.map((h) => h.slot),
+      visibleGenerations: visible.map((h) => h.generation),
+      hiddenCount: 0, hiddenSlots: [], hiddenGenerations: [],
+      candidateCount: visible.length, culledCount: 0,
+    };
+    const anchor = built[0].rail;
+    const renderState = stageLoadSession({ 'paint.firstPlayableFrameAt': 1 });
+    const owner = Object.assign(Object.create(render), {
+      state: {
+        mode: 'flight',
+        simTime: state.simTime || 120,
+        playerId: host.player.id,
+        world: state.world,
+        camera: state.camera,
+        settings: state.settings,
+        render: renderState,
+        entities: new Map([[host.player.id, host.player], ...built.map((b) => [b.rail.id, b.rail])]),
+      },
+      scene,
+      _meshes: meshes,
+      _frameMembrane: { origin: { x: 0, z: 0 }, toLocal: (pos, out) => Object.assign(out, pos) },
+      _snapshotFence: fence,
+      _snapshotPresentationSequence: fence.sequence,
+      _snapshotPresentationAlpha: 0.25,
+      _presentationWorld: world,
+      _presentationQueryOptions: {},
+      _presentationQueries: { query: () => query },
+      _entityViewCullBounds: () => ({
+        x: anchor.pos.x, z: anchor.pos.z, halfX: 1e9, halfZ: 1e9, glassHalfX: 1e9, glassHalfZ: 1e9,
+      }),
+      _entityFrame: createRenderEntityFrame(),
+      _persistentSubmitLanes: createPersistentSubmitLanes(),
+      _entityViewDiagnostics: {},
+      _hlodDiagnostics: {},
+      _syncShadowCasterPolicyChecked: () => null,
+      _liveGeometryAdmissions: {
+        enqueue: (entity, root) => {
+          const completion = admissions.enqueue(entity, root);
+          completions.push(completion);
+          return completion;
+        },
+      },
+    });
+    // The real submit sweep: pose, submit verdict, admission arm, one pass.
+    owner.syncEntityViews(1);
+    assert.equal(completions.length, built.length,
+      `every rail root reached the admission lane from the sweep (${completions.length}/${built.length})`);
+    const settled = await Promise.all(completions);
+    assert.deepEqual(settled, built.map(() => true), 'every rail admission settled ready');
+    assert.deepEqual(
+      [...readyIds].sort((a, b) => a - b),
+      built.map((b) => b.rail.id).sort((a, b) => a - b),
+      'the lane readied every rail root',
+    );
+    for (const { rail, root } of built) {
+      assert.equal(root.visible, true, `${rail.data.switchyardRailId} submits in the sweep`);
+      assert.equal(root.userData.spacefaceGeometryResident === true, true,
+        `${rail.data.switchyardRailId} became resident through the lane`);
+      assert.equal(hasUnresidentGeometry(root), false,
+        `${rail.data.switchyardRailId} geometry resident after lane prepare`);
+    }
+    // Resident roots cost one flag read: a second sweep enqueues nothing.
+    completions.length = 0;
+    owner.syncEntityViews(1);
+    assert.equal(completions.length, 0, 'resident rail roots do not re-enter the admission lane');
   } finally {
     host.dispose();
   }
