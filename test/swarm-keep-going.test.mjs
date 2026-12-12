@@ -35,7 +35,7 @@ import {
 } from '../src/ui/screens/crucible.js';
 import { TECH_NODES } from '../src/data/tech.js';
 import {
-  SWARM_RULESET, SWARM_WAVE_MAX, isSwarmBossWave, swarmBossFor,
+  SWARM_RULESET, SWARM_WAVE_MAX, SWARM_BOSS_ROTATION, isSwarmBossWave, swarmBossFor,
 } from '../src/data/swarmMode.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
 
@@ -257,20 +257,16 @@ test('Keep going resumes the course at round 31 — the deep water opens', () =>
   assert.ok(isSwarmDeepRun(h.state.run), 'the deep stamp rides the pause');
 });
 
-test('the deep course fields its authored champions on the decade marks', () => {
-  // The old course's own rows: a champion every tenth round, in the authored rotation.
-  const table = [
-    [40, 'corsair_wing'], [50, 'the_anvil'], [60, 'quiet_choir'], [70, 'brood_queen'],
-    [80, 'brood_tendril'], [90, 'nest_carrier'], [100, 'casket_worm'], [110, 'furnace_maw'],
-    [120, 'yardmaster'], [130, 'adjudicator_44c'], [140, 'hive_hulk'],
-  ];
-  for (const [wave, id] of table) {
-    assert.equal(isSwarmBossWave(wave), true, `wave ${wave} is a champion row`);
-    assert.equal(swarmBossFor(wave).id, id, `wave ${wave} seats ${id}`);
+test('after the encore, a different champion returns every five rounds through the deep rotation', () => {
+  const seen = new Set();
+  for (let i = 0; i < SWARM_BOSS_ROTATION.length; i++) {
+    const wave = FINAL + 5 * (i + 1);
+    assert.equal(isSwarmBossWave(wave - 1), false);
+    assert.equal(isSwarmBossWave(wave), true);
+    assert.equal(swarmBossFor(wave).id, SWARM_BOSS_ROTATION[i].id);
+    seen.add(swarmBossFor(wave).id);
   }
-  for (const wave of [31, 35, 45, 55, 75, 85, 95, 105, 115, 125, 135, 145]) {
-    assert.equal(isSwarmBossWave(wave), false, `wave ${wave} is no champion row`);
-  }
+  assert.equal(seen.size, SWARM_BOSS_ROTATION.length);
 });
 
 test('a death past the win settles the post-win purse — the victory stays banked', () => {
@@ -282,11 +278,9 @@ test('a death past the win settles the post-win purse — the victory stays bank
   assert.equal(named(h, 'run:resultsReady').length, 1);
 
   h.bus.emit('run:swarmDeepRequested', {});
-  // Sail to round 35 through the ordinary pause, then die inside it.
-  beginAtRound(h, 35);
-  const plan35 = named(h, 'run:wavePlanned').find((e) => e.payload.wave === 35)?.payload?.plan;
-  assert.ok(plan35 && !plan35.error, 'round 35 plans');
-  assert.equal(plan35.swarm.boss, false, 'round 35 is no champion row');
+  beginAtRound(h, 31);
+  assert.equal(h.state.run.wave, 31);
+  assert.ok(isSwarmDeepRun(h.state.run));
   // Give the run post-win earnings so the death settle has a purse to split.
   h.state.run.credits = 400;
   const bountyBefore = loadCrucibleMeta(h.storage).hangar.bounty;
@@ -296,17 +290,17 @@ test('a death past the win settles the post-win purse — the victory stays bank
   assert.equal(results.length, 2, 'a second result publishes for the deep ending');
   const death = results.at(-1).payload;
   assert.equal(death.outcome, 'defeat');
-  assert.equal(death.deepestWave, 35, 'the deepest round reached is filed');
+  assert.equal(death.deepestWave, 31, 'the deepest round reached is filed');
   const ledger = Object.fromEntries(resultRows(death));
-  assert.equal(ledger['Deepest round'], '35');
+  assert.equal(ledger['Deepest round'], '31');
 
-  // The record: one win, and the deepest round moved to 35 — the win was never unwritten.
+  // A wreck in the encore cannot undo the win or pay for it a second time.
   const meta = loadCrucibleMeta(h.storage);
   const row = Object.values(meta.records.byKey)[0];
   assert.equal(row.victories, 1, 'the round-30 win still counts once');
-  assert.equal(row.deepestWave, 35, 'the record holds the deepest round');
+  assert.equal(row.deepestWave, 31, 'the record holds the deepest round');
   assert.equal(meta.records.lifetime.victories, 1);
-  assert.equal(meta.records.lifetime.deepestWave, 35);
+  assert.equal(meta.records.lifetime.deepestWave, 31);
   // Ordinary death rules: half the post-win purse banks home.
   const bountyAfter = loadCrucibleMeta(h.storage).hangar.bounty;
   assert.equal(bountyAfter, bountyBefore + 200,

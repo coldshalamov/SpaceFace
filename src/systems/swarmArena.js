@@ -97,6 +97,7 @@ import {
   bindSwarmPressureContext,
   noteSwarmPressureKills,
   resetSwarmPressureState,
+  SWARM_ENCORE_WAVE,
 } from '../data/swarmMode.js';
 import {
   CRUCIBLE_REEF_LAYOUT_ID,
@@ -586,7 +587,7 @@ export function swarmDebrisLiveMassT(radius, densityMult) {
 
 export { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../data/swarmArenaLayout.js';
 // SWARM-ONE-ROUND-AUTHORITY-1 — the rounds whose question names the rock pile restock it at round start.
-const ROUND_START_RESTOCK_ROUNDS = new Set([4, 5]);
+const ROUND_START_RESTOCK_ROUNDS = new Set([4, 5, SWARM_ENCORE_WAVE]);
 
 /** Nothing spawns closer than this to the player, whatever the roll says. */
 export const SWARM_DEBRIS_SAFE_RADIUS = 120;
@@ -1842,7 +1843,7 @@ export const swarmArena = {
     const spaceLevel = activeSwarmSpaceLevel(state);
     const pilot = playerAnchor(state);
     const anchor = spaceLevel ? spaceLevel.at : pilot;
-    const openingStock = opts?.roundStart && this._lastTerrainAnchor !== anchor;
+    const openingStock = opts?.roundStart && (this._lastTerrainAnchor !== anchor || wave === SWARM_ENCORE_WAVE);
     if (hall) {
       this._topUpHallStockpiles(run, wave, hall, opts);
       return;

@@ -52,6 +52,7 @@ export const SWARM_WAVE_DURATION_TICKS = 3600;
 
 /** C01-01 — the Pit is a finite course: thirty rounds, and the Forge Regent holds the last one. */
 export const SWARM_WAVE_MAX = 30;
+export const SWARM_ENCORE_WAVE = SWARM_WAVE_MAX + 1;
 
 /**
  * C01-03 — the win at thirty is not the ceiling: a run that Keeps going sails back into the
@@ -1744,11 +1745,18 @@ export function swarmOpeningPackages(wave, rng, roster, bossOverride, seed = nul
       }
     }
   }
+  // Keep Going gets a quarry lap before the breaker yard. Cycle one seeded
+  // starting point through the unlocked pursuers, leaving the deep twist's
+  // own seats, pressure budget and the Circuit's contract untouched.
+  const quarry = w === SWARM_ENCORE_WAVE && bossOverride === undefined ? swarmFodderRoster(w) : null;
+  let first = 0;
   for (let g = 0; g < groups && left > 0; g++) {
     const share = g === groups - 1 ? left : Math.max(1, Math.round(left / (groups - g)));
     const count = Math.min(left, share);
     left -= count;
-    const archetype = pickSwarmArchetype(w, roll(), roster);
+    const draw = roll();
+    if (quarry && g === 0) first = Math.floor(draw * quarry.length);
+    const archetype = quarry ? quarry[(first + g) % quarry.length] : pickSwarmArchetype(w, draw, roster);
     packages.push({
       // Tight: opening groups land 12 ticks apart — the last group of a 4-group wave walks in
       // at tick 36 — so "surrounded" is the first thing the wave says, not something it works up to.
