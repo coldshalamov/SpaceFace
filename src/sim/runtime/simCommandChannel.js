@@ -48,6 +48,7 @@
 //
 // Pure module: no argv reads, no self-execute, no process-global mutation.
 
+import { createInputRing } from '../../core/inputRing.js';
 import { applyInput, applyTapeCommands } from './simScenarioDriver.js';
 import { applyRemoteTimeEffectsSnapshot } from '../../core/timeEffects.js';
 import {
@@ -77,7 +78,7 @@ export const SIM_COMMAND_TYPES = Object.freeze({
 });
 
 export function createSimCommandRing() {
-  const pending = [];
+  const pending = createInputRing();
   let foldBuffer = [];
   let seq = 0;
   let enqueued = 0;
@@ -94,6 +95,8 @@ export function createSimCommandRing() {
       });
       return seq;
     },
+    pushControl(d) { return this.push(SIM_COMMAND_TYPES.DOM, { d }); },
+    get hasControls() { return pending.hasControls; },
     pushInput(input, meta) {
       // Fold buffer rides the next input envelope — writes apply right after
       // applyInput in wire order. A writes-only flush happens at drain.
@@ -108,24 +111,22 @@ export function createSimCommandRing() {
     pushInputWrite(path, value) { foldBuffer.push({ path, value }); },
     discardFlightInput() {
       foldBuffer.length = 0;
-      let kept = 0;
-      for (const envelope of pending) {
-        if (envelope.t !== SIM_COMMAND_TYPES.INPUT && envelope.t !== SIM_COMMAND_TYPES.DOM
-            && envelope.t !== SIM_COMMAND_TYPES.CAMERA) pending[kept++] = envelope;
-      }
-      pending.length = kept;
+      return pending.discardFlightInput();
     },
     /**
      * Drain the wire batch. Any fold buffer that never rode an input envelope is
      * appended as a trailing writes-only INPUT envelope so it still applies this
      * directive — after every other envelope (conservative tail placement).
      */
-    drain() {
+    sealWrites() {
       if (foldBuffer.length) {
         this.push(SIM_COMMAND_TYPES.INPUT, { input: null, writes: foldBuffer });
         foldBuffer = [];
       }
-      const out = pending.splice(0, pending.length);
+    },
+    drain() {
+      this.sealWrites();
+      const out = pending.drain();
       drained += out.length;
       return out;
     },
@@ -154,7 +155,7 @@ export function pushLaneCommand(ring, d) {
     case 'remove': return ring.push(SIM_COMMAND_TYPES.REMOVE, { token: d.token, id: d.id, opts: d.opts || null });
     case 'promote': return ring.push(SIM_COMMAND_TYPES.PROMOTE, { id: d.id, source: d.source, reason: d.reason });
     case 'rpc': return ring.pushRpc(d.id, d.op, d.args);
-    case 'domEvent': return ring.push(SIM_COMMAND_TYPES.DOM, { d: d.d });
+    case 'domEvent': return ring.pushControl(d.d);
     case 'keepalive': return ring.push(SIM_COMMAND_TYPES.KEEPALIVE, { wallDt: Number.isFinite(d.wallDt) ? d.wallDt : 0 });
     // Stage-8: generic sim-bus event replay (main → worker). Rides the BUS
     // type with an { emit } payload — tape-command BUS payloads carry { kind }.

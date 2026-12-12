@@ -38,12 +38,14 @@ export function createInputRing() {
   const samples = new Map();
   let ordered = [];
   let folded = 0;
+  let hasControls = false;
   function seal() {
     if (!samples.size) return;
     for (const sample of samples.values()) ordered.push(sample);
     samples.clear();
   }
   function push(env) {
+    if (env.t === 'dom') hasControls = true;
     const key = sampleKey(env);
     if (key === null) {
       seal();
@@ -61,6 +63,7 @@ export function createInputRing() {
   }
   function drain() {
     seal();
+    hasControls = false;
     const batch = ordered;
     ordered = [];
     return batch;
@@ -73,8 +76,9 @@ export function createInputRing() {
     }
     const rejected = ordered.length - kept;
     ordered.length = kept;
+    hasControls = false;
     return rejected;
   }
   return { push, drain, discardFlightInput, get length() { return ordered.length + samples.size; },
-    get folded() { return folded; } };
+    get hasControls() { return hasControls; }, get folded() { return folded; } };
 }

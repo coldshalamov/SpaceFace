@@ -61,7 +61,6 @@ import {
 import { getLatestSnapshotFence } from '../render/snapshotFence.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
 import { laneFrameChanged, sampleGamepadFrame } from '../systems/gamepad.js';
-import { foldPointerSample } from './inputRing.js';
 import { createPointerRay, pointerSensitivity } from './pointerRay.js';
 import { getPromptDevice, getGamepadCaptureHandler } from '../ui/bindings.js';
 import { applySharedPlayerStoreCapability, isSharedPlayerStoreKey } from '../save/sharedPlayerStore.js';
@@ -80,7 +79,6 @@ import {
   installSimCommandSink,
   uninstallSimCommandSink,
   laneNotifySpawnAcks,
-  laneDomEvent,
   laneUiFold,
   laneViewport,
   laneBusEmit,
@@ -1933,12 +1931,7 @@ export function createSimLaneRuntime({
   const uninstallSink = installSimCommandSink((d) => enqueueDescriptor(d));
   function enqueueDescriptor(d) {
     if (laneClosed || !d) return null;
-    const pointer = d.kind === 'domEvent' ? d.d : null;
-    if (pointer?.type === 'blur' || pointer?.type === 'tetherPointerLeave') tetherPointerOnCanvas = false;
-    if (pointer?.type === 'blur') {
-      cursorScreen.has = false;
-      rightPress.x = rightPress.y = null;
-    }
+    if (d.kind === 'domEvent') return queueControl(d.d);
     if (combatDrawEnabled && d.kind === 'busEmit' && d.emit === 'game:load') {
       const admission = helpers?.reserveWorkerContinueTransition?.();
       if (Number.isSafeInteger(admission)) {
@@ -1946,19 +1939,6 @@ export function createSimLaneRuntime({
         d = { ...d, payload: { ...d.payload, continueAdmission: admission } };
       }
     }
-    if (state.render?.contextRecovery?.simPaused === true && d.kind === 'domEvent'
-        && d.d?.type !== 'resize' && d.d?.type !== 'blur') return null;
-    if (d.kind === 'domEvent' && (d.d?.type === 'touchFrame' || d.d?.type === 'touchThrow')) {
-      const origin = globalThis.performance?.timeOrigin;
-      d = { ...d, d: { ...d.d, tetherAttachment: captureDisplayedLineIdentity(state),
-        capturedAt: Number.isFinite(origin) ? origin + nowMs() : null } };
-    }
-    if (d.kind === 'domEvent') {
-      // Preserve the boundary request if a prior worker command is still in
-      // flight; the reply flush will project this batch before shipping it.
-      cursorProjectionPending = true;
-    }
-    if (pointer && ['mousemove', 'pointermove', 'mousedown'].includes(pointer.type)) rememberPointerPosition(pointer);
     if (d.kind === 'rpc') {
       let resolveRpc;
       let rejectRpc;
@@ -1977,32 +1957,43 @@ export function createSimLaneRuntime({
       flushDirectives();
       return rpcPromise;
     }
-    if (d.kind === 'domEvent') {
-      if (pointer?.type === 'mousemove' || pointer?.type === 'pointermove') {
-        pendingPointerMove = foldPointerSample(pendingPointerMove, pointer);
-        coalescedPointerEvents++;
-        return true;
-      }
-      // An edge takes the pointer position sampled before it. A held frame
-      // shares the next presentation batch without a competing flush timer.
-      flushPendingPointerMove();
-      if (pointer?.repeat || pointer?.type === 'resize'
-          || (pointer?.type === 'touchFrame' && !pointer.edge && pointer.frame?.active
-              && !pointer.frame.fireReleased && !pointer.frame.cancelledRoles?.length)) {
-        return pushLaneCommand(envelopeRing, d);
-      }
-    }
     const queued = pushLaneCommand(envelopeRing, d);
-    if (pointer?.type === 'blur') {
-      blurReleasePending = true;
-      // A native focus pause may never dispatch DOM blur to the touch view. Clear the
-      // source, then put its neutral frame directly after blur to re-arm fresh contacts.
-      const frame = domSurface?.releaseHeldControls?.();
-      if (frame) pushLaneCommand(envelopeRing, { kind: 'domEvent', d: { type: 'touchFrame', frame } });
+    flushDirectives();
+    return queued;
+  }
+
+  // Real input goes straight into the ordered queue. Continuous levels
+  // wait for the frame. Edges seal the current levels and request dispatch.
+  function queueControl(sample) {
+    if (laneClosed || !sample) return null;
+    const type = sample.type;
+    if (state.render?.contextRecovery?.simPaused === true && type !== 'resize' && type !== 'blur') return null;
+    if (type === 'blur' || type === 'tetherPointerLeave') tetherPointerOnCanvas = false;
+    if (type === 'blur') {
+      cursorScreen.has = false;
+      rightPress.x = rightPress.y = null;
     }
-    flushDirectives({ projectCursor: d.kind === 'domEvent' });
-    if (queued != null && pointer?.tetherPreview?.submittedPicture === true) {
-      registry?.get?.('masslineHud')?.acknowledgeLinePress?.(pointer);
+    if (type === 'touchFrame' || type === 'touchThrow') {
+      const origin = globalThis.performance?.timeOrigin;
+      sample = { ...sample, tetherAttachment: captureDisplayedLineIdentity(state),
+        capturedAt: Number.isFinite(origin) ? origin + nowMs() : null };
+    }
+    cursorProjectionPending = true;
+    const motion = type === 'mousemove' || type === 'pointermove';
+    if (motion || type === 'mousedown') rememberPointerPosition(sample);
+    const queued = envelopeRing.pushControl(sample);
+    if (motion) coalescedPointerEvents++;
+    if (motion || sample.repeat || type === 'resize'
+        || (type === 'touchFrame' && !sample.edge && sample.frame?.active
+          && !sample.frame.fireReleased && !sample.frame.cancelledRoles?.length)) return queued;
+    if (type === 'blur') {
+      blurReleasePending = true;
+      const frame = domSurface?.releaseHeldControls?.();
+      if (frame) envelopeRing.pushControl({ type: 'touchFrame', frame });
+    }
+    flushDirectives({ projectCursor: true });
+    if (sample.tetherPreview?.submittedPicture === true) {
+      registry?.get?.('masslineHud')?.acknowledgeLinePress?.(sample);
     }
     return queued;
   }
@@ -2790,7 +2781,7 @@ export function createSimLaneRuntime({
     stallWatchdogTimer = timer;
   }
 
-  function appendGamepadFrame(commands) {
+  function appendGamepadFrame() {
     if (state.render?.contextRecovery?.simPaused === true) return;
     // The reducer retains this physical sample and advances held controls on sim
     // ticks; unchanged rAF samples are not a heartbeat or a new command.
@@ -2803,17 +2794,10 @@ export function createSimLaneRuntime({
     // not set the browser's pressed bit and controller changes in one slot.
     const edge = laneFrameChanged(prior, frame, dz);
     if (!edge && lastGamepadPrompt === promptDevice && sameGamepadFrame(prior, frame, dz)) return;
-    pushLaneCommand(envelopeRing, {
-      kind: 'domEvent',
-      d: {
-        type: 'gamepadFrame',
-        frame,
-        promptDevice,
-        tetherAttachment: captureDisplayedLineIdentity(state),
-        edge,
-      },
+    envelopeRing.pushControl({
+      type: 'gamepadFrame', frame, promptDevice, edge,
+      tetherAttachment: captureDisplayedLineIdentity(state),
     });
-    commands.push(...envelopeRing.drain());
     lastGamepadFrame = frame; lastGamepadPrompt = promptDevice;
     lastGamepadGeneration = lifecycleGeneration;
   }
@@ -2866,13 +2850,9 @@ export function createSimLaneRuntime({
     return false;
   }
 
-  function appendCameraFrame(commands, frame = sampleCameraFrame()) {
+  function appendCameraFrame(frame) {
     if (!frame) return;
-    pushLaneCommand(envelopeRing, {
-      kind: 'camera',
-      p: frame,
-    });
-    commands.push(...envelopeRing.drain());
+    pushLaneCommand(envelopeRing, { kind: 'camera', p: frame });
     lastCameraFrame = frame; lastCameraGeneration = lifecycleGeneration;
   }
 
@@ -2920,7 +2900,7 @@ export function createSimLaneRuntime({
       : { active: false };
   }
 
-  function appendCursorProjection(commands, force = false) {
+  function appendCursorProjection(force) {
     const mouse = state.settings?.controls?.mouse;
     const sharedRay = !mouse?.invertY && pointerSensitivity(mouse) === 1;
     // Keep the last renderer ray on the existing gun projection. The Line can reuse
@@ -2935,8 +2915,7 @@ export function createSimLaneRuntime({
     if (x == null && z == null && tetherX == null && tetherZ == null && lastTetherX == null && lastTetherZ == null) return;
     if (!force && lastCursorGeneration === lifecycleGeneration && lastCursorX === x && lastCursorZ === z
       && lastTetherX === tetherX && lastTetherZ === tetherZ) return;
-    pushLaneCommand(envelopeRing, { kind: 'domEvent', d: { type: 'cursorProjection', x, z, tetherPointer } });
-    commands.push(...envelopeRing.drain());
+    envelopeRing.pushControl({ type: 'cursorProjection', x, z, tetherPointer });
     lastTetherX = tetherX; lastTetherZ = tetherZ;
     lastCursorX = x; lastCursorZ = z; lastCursorGeneration = lifecycleGeneration;
   }
@@ -3027,7 +3006,6 @@ export function createSimLaneRuntime({
   
   function flushDirectives({ projectCursor = false, frame = false } = {}) {
     if (laneClosed || !ready) return;
-    if (frame || pendingSteps > 0) flushPendingPointerMove();
     if (frame) {
       // A frame's samples survive an in-flight command: the next flush that can post takes them.
       frameSamplePending = true;
@@ -3040,7 +3018,7 @@ export function createSimLaneRuntime({
     if (workerClockCommandInFlight && !advancingFlight && !releasingFlight) {
       return;
     }
-    const commands = envelopeRing.drain();
+    envelopeRing.sealWrites();
     blurReleasePending = false;
     // A clock reply is an acknowledgement boundary, not an input/presentation
     // boundary. Projecting the cursor here turns a real raycast helper into a
@@ -3050,11 +3028,11 @@ export function createSimLaneRuntime({
     if (samplePresentation) {
       // A real DOM input boundary must refresh the worker's projection even
       // when an earlier lifecycle/input reset retained identical coordinates.
-      const hasDomInput = commands.some(command => command.t === 'dom');
+      const hasDomInput = envelopeRing.hasControls;
       // A gamepad is polled once per presented frame; an input edge between frames does not
       // re-sample it (unchanged samples never ship anyway).
-      if (frameSamplePending) appendGamepadFrame(commands);
-      appendCursorProjection(commands, hasDomInput);
+      if (frameSamplePending) appendGamepadFrame();
+      appendCursorProjection(hasDomInput);
       cursorProjectionPending = false;
     }
     // The displayed camera is sampled once per presented frame, never per input edge.
@@ -3063,14 +3041,15 @@ export function createSimLaneRuntime({
     const hasCameraChange = cameraFrameChanged(cameraFrame);
     const restore = currentContinue();
     const continueAdmissionReady = nowMs() >= (restore?.nextAcknowledgementAt ?? 0) ? readyContinuePicture() : undefined;
-    if (commands.length === 0 && pendingSteps <= 0 && !hasCameraChange && !continueAdmissionReady) return;
+    if (envelopeRing.size === 0 && pendingSteps <= 0 && !hasCameraChange && !continueAdmissionReady) return;
 
     // Same displayed-camera transport as the main-clock flush: only real
     // command batches carry it — a bare clock ack never forces one into being.
     // Unchanged frames are pure overhead (envelope build + worker apply + a
     // commandAck row per post): the per-frame presentation flush picks the
     // changed camera up within a frame anyway.
-    if (hasCameraChange) appendCameraFrame(commands, cameraFrame || sampleCameraFrame());
+    if (hasCameraChange) appendCameraFrame(cameraFrame);
+    const commands = envelopeRing.drain();
     const commandSequence = ++workerClockCommandSequence;
     if (commands.some(command => ['mode', 'settings', 'nav', 'rpc', 'spawn', 'remove', 'promote', 'ui'].includes(command.t)
       || (command.t === 'bus' && REPLY_COMPATIBILITY_BARRIER.test(command.p?.emit)))) {
@@ -3121,17 +3100,9 @@ export function createSimLaneRuntime({
     channel.post(msg);
   }
 
-  let pendingPointerMove = null;
   let coalescedPointerEvents = 0;
   let frameSamplePending = false;
-  function flushPendingPointerMove() {
-    if (!pendingPointerMove) return;
-    pushLaneCommand(envelopeRing, { kind: 'domEvent', d: pendingPointerMove });
-    pendingPointerMove = null;
-  }
 
-
-  // ---- DOM surface -------------------------------------------------------------------------
   function installLaneDomSurface(st) {
     if (typeof window === 'undefined' || !window || typeof window.addEventListener !== 'function') {
       return { dispose() {} };
@@ -3146,7 +3117,7 @@ export function createSimLaneRuntime({
     };
 
     listen(window, 'resize', () => {
-      laneDomEvent({ type: 'resize' });
+      queueControl({ type: 'resize' });
       const size = viewportSize();
       laneViewport(size.w, size.h);
     });
@@ -3162,19 +3133,19 @@ export function createSimLaneRuntime({
       }
       const desc = flightKeyDownDescriptor(st, e, captureTetherPointer);
       if (repeat && desc && typeof desc === 'object') desc.repeat = true;
-      laneDomEvent(desc);
+      queueControl(desc);
     });
     listen(window, 'keyup', (e) => {
-      laneDomEvent(flightKeyUpDescriptor(e));
+      queueControl(flightKeyUpDescriptor(e));
     }, { capture: true });
-    listen(window, 'blur', () => laneDomEvent({ type: 'blur' }));
+    listen(window, 'blur', () => queueControl({ type: 'blur' }));
 
     const pointerDescriptor = (e) => flightPointerDescriptor(e, canvas, st);
     const handlePointerMove = (e) => {
       // Browsers follow mouse pointermove with mousemove. Keep the latter
       // for pointer lock. Captured drags and pen motion can be pointer-only.
       if (e.type === 'pointermove' && e.pointerType === 'mouse' && !e.buttons) return;
-      if (!isTouchPointer(e)) laneDomEvent(pointerDescriptor(e));
+      if (!isTouchPointer(e)) queueControl(pointerDescriptor(e));
     };
     listen(window, 'mousemove', handlePointerMove, { capture: true });
     listen(window, 'pointermove', handlePointerMove, { capture: true });
@@ -3188,17 +3159,17 @@ export function createSimLaneRuntime({
         const pointer = pointerDescriptor(e);
         rememberPointerPosition(pointer);
         if (e.button === 2) { rightPress.x = cursorScreen.x; rightPress.y = cursorScreen.y; }
-        laneDomEvent(flightMouseDownDescriptor(e, currentCanvas, pointer, st, captureCursorAim));
+        queueControl(flightMouseDownDescriptor(e, currentCanvas, pointer, st, captureCursorAim));
       },
-      onPointerLeave: () => laneDomEvent({ type: 'tetherPointerLeave' }),
+      onPointerLeave: () => queueControl({ type: 'tetherPointerLeave' }),
       onMouseCancel: () => {
         cursorScreen.has = false;
         rightPress.x = rightPress.y = null;
-        laneDomEvent({ type: 'tetherPointerLeave', cancelMouse: true });
+        queueControl({ type: 'tetherPointerLeave', cancelMouse: true });
       },
       onCanvasChanged: (replacement) => {
         canvas = replacement;
-        laneDomEvent({ type: 'tetherPointerLeave' });
+        queueControl({ type: 'tetherPointerLeave' });
       },
       suppressContextMenu: true,
     });
@@ -3207,19 +3178,19 @@ export function createSimLaneRuntime({
       rememberPointerPosition(pointerDescriptor(e));
       const up = flightMouseUpDescriptor(e, captureCursorAim);
       if (e.button === 2) { stampRightPressWorld(up); rightPress.x = null; rightPress.y = null; }
-      laneDomEvent(up);
+      queueControl(up);
     }, { capture: true });
     listen(window, 'pointercancel', (e) => {
-      if (!isTouchPointer(e)) laneDomEvent({ type: 'blur' });
+      if (!isTouchPointer(e)) queueControl({ type: 'blur' });
     });
     const pointerLockTarget = typeof document !== 'undefined' ? document : null;
     listen(pointerLockTarget, 'pointerlockchange', () => {
       if (!pointerLockTarget || !pointerLockTarget.pointerLockElement) {
-        laneDomEvent({ type: 'blur' });
+        queueControl({ type: 'blur' });
       }
     });
     listen(pointerLockTarget, 'visibilitychange', () => {
-      if (pointerLockTarget?.visibilityState === 'hidden') laneDomEvent({ type: 'blur' });
+      if (pointerLockTarget?.visibilityState === 'hidden') queueControl({ type: 'blur' });
     });
 
     // The mobile touch deck is DOM — it runs here and ships resolved gesture
@@ -3571,7 +3542,6 @@ export function createSimLaneRuntime({
         if (discardFlightInput) {
           envelopeRing.discardFlightInput();
           blurReleasePending = false;
-          pendingPointerMove = null;
           rightPress.x = rightPress.y = null;
           cursorProjectionPending = false;
           cursorScreen.x = cursorScreen.y = null;

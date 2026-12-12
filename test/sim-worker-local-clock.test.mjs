@@ -373,7 +373,8 @@ test('a production transferable worker acknowledges its combat packet schema at 
 test('a silent worker-local command closes after five seconds of responsive dispatch', async (t) => {
   const f = makeWatchdogFixture(t);
   f.lane.runner.setClockActive(true);
-  laneDomEvent({ type: 'resize' });
+  // Continuous viewport samples wait for a frame. A key edge dispatches now.
+  laneDomEvent({ type: 'keydown', code: 'KeyW', key: 'w', repeat: false });
   const command = f.posts.at(-1);
   assert.equal(command.kind, 'clockCommand');
   assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, true);
@@ -395,7 +396,8 @@ test('a silent worker-local command closes after five seconds of responsive disp
 test('local command watchdog excludes a blocked main-thread interval', async (t) => {
   const f = makeWatchdogFixture(t);
   f.lane.runner.setClockActive(true);
-  laneDomEvent({ type: 'resize' });
+  // Continuous viewport samples wait for a frame. A key edge dispatches now.
+  laneDomEvent({ type: 'keydown', code: 'KeyW', key: 'w', repeat: false });
   f.advanceWall(15000);
   t.mock.timers.tick(100);
   assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, true);

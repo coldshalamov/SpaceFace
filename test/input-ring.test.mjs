@@ -25,7 +25,10 @@ test('a level run reduces to the latest samples on each side of an edge, includi
   dom({ type: 'touchFrame', edge: true, frame: { active: true, actions: { fire: true } } });
   dom({ type: 'touchFrame', edge: true, frame: { active: true, fireReleased: true } });
   dom({ type: 'blur' });
+  assert.equal(wire.size, 11, 'a thousand device samples collapse before transport');
+  assert.ok(wire.hasControls);
   for (const env of wire.drain()) input.push(env);
+  assert.equal(wire.hasControls, false);
   const batch = input.drain();
   assert.equal(input.length, 0);
   assert.deepEqual(batch.map(env => env.p.d?.type ?? env.t), [
@@ -39,6 +42,23 @@ test('a level run reduces to the latest samples on each side of an edge, includi
   assert.equal(batch[5].p.d.x, 3);
   assert.deepEqual([batch[3].p.d.timeStamp, batch[7].p.d.timeStamp], [31, 54]);
   for (let i = 1; i < batch.length; i++) assert.ok(batch[i].seq > batch[i-1].seq);
+});
+
+test('UI writes, pointer motion and rapid press/release pairs keep order through both queues', () => {
+  const wire = createSimCommandRing(), worker = createInputRing();
+  for (let i = 0; i < 2; i++) {
+    wire.pushControl({type:'mousemove', movementX: 8});
+    wire.pushControl({type:'mousedown', button:0, timeStamp:i*2});
+    wire.pushControl({type:'mouseup', button:0, timeStamp:i*2+1});
+    wire.pushInputWrite('fire',false);
+    wire.sealWrites();
+    wire.pushControl({type:'cursorProjection',x:i,z:2});
+    for (const env of wire.drain()) worker.push(env);
+  }
+  const steps = worker.drain();
+  assert.deepEqual(steps.map(x=>x.p.d?.type ?? x.t),
+    Array(2).fill(['mousemove','mousedown','mouseup','input','cursorProjection']).flat());
+  assert.deepEqual(steps.filter(x=>x.p.d?.button===0).map(x=>x.p.d.timeStamp),[0,1,2,3]);
 });
 
 test('a new flight discards pending controls, leaving ordered settings and RPCs intact', () => {
