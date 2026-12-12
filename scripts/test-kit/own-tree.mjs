@@ -10,13 +10,12 @@
 // fs.readFileSync (fixtures, goldens, source-text tests) still reads the working tree. Other agents' staged
 // brand-new files (not at HEAD) stay on disk. Only .js/.mjs/.cjs/.json files are served.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const MODULE_EXT = /\.(mjs|js|cjs|json)$/i;
 
 const argv = process.argv.slice(2);
 const sep = argv.indexOf('--');
@@ -47,8 +46,9 @@ const root = String(git(['rev-parse', '--show-toplevel'])).trim();
 // renamed-away path as a deletion. A new path has no earlier module to serve.
 const requested = opts.find(o => o.startsWith('--base='))?.slice(7) || 'HEAD';
 const base = String(git(['rev-parse', '--verify', '--end-of-options', requested + '^{commit}'])).trim();
-const changed = git(['diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', '--diff-filter=MDT', base, '--']);
-const wanted = String(changed).split('\0').filter(p => MODULE_EXT.test(p) && !isOwn(p));
+const changed = git(['diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', '--diff-filter=MDT', base, '--',
+  ':(icase)*.js', ':(icase)*.mjs', ':(icase)*.cjs', ':(icase)*.json']);
+const wanted = String(changed).split('\0').filter(p => p && !isOwn(p));
 
 // One git cat-file --batch for all base blobs.
 const served = [];
@@ -58,7 +58,10 @@ process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(130); });
 
 if (wanted.length) {
-  const out = git(['cat-file', '--batch'], wanted.map((p) => base + ':' + p).join('\n') + '\n');
+  const out = git(['cat-file', '--batch', '-z'], wanted.map((p) => base + ':' + p).join('\0') + '\0');
+  // The Git batch is already a packed collection. Avoid hundreds of creates, stats
+  // and deletes on Windows, and avoid copying unrelated modules into each child.
+  writeFileSync(join(tmp, 'sources'), out);
   let pos = 0;
   for (const p of wanted) {
     const nl = out.indexOf(10, pos);
@@ -66,12 +69,9 @@ if (wanted.length) {
     pos = nl + 1;
     if (header.endsWith(' missing')) continue;
     const size = Number(header.split(' ')[2]);
-    const body = out.subarray(pos, pos + size);
+    if (!Number.isSafeInteger(size) || size < 0 || pos + size >= out.length) throw new Error('Invalid Git object for ' + p);
+    served.push([p, pos, size]);
     pos += size + 1;
-    const dest = join(tmp, 'tree', p);
-    mkdirSync(dirname(dest), { recursive: true });
-    writeFileSync(dest, body);
-    served.push(p);
   }
 }
 writeFileSync(join(tmp, 'files.json'), JSON.stringify(served));
@@ -84,8 +84,13 @@ const env = {
   OWNTREE_ROOT: root.split('\\').join('/'),
   NODE_OPTIONS: ((process.env.NODE_OPTIONS || '') + ' ' + importFlag).trim(),
 };
-const q = (a) => (/[\s"]/.test(a) ? '"' + a.replace(/"/g, '\\"') + '"' : a);
-const child = spawn(q(cmd[0]), cmd.slice(1).map(q), { stdio: 'inherit', env, shell: true });
+// Node is the common case. Pass its arguments literally, including spaces and test regexes.
+const node = /^(?:node|node\.exe)$/i.test(cmd[0]);
+const shell = !node && process.platform === 'win32';
+const quote = a => /[\s"]/.test(a) ? '"' + a.replace(/"/g, '\\"') + '"' : a;
+const child = shell
+  ? spawn(cmd.map(quote).join(' '), { stdio: 'inherit', env, shell: true })
+  : spawn(node ? process.execPath : cmd[0], cmd.slice(1), { stdio: 'inherit', env });
 child.on('exit', (code, signal) => {
   cleanup();
   process.exit(code ?? (signal ? 1 : 0));

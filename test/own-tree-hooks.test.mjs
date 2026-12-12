@@ -14,16 +14,19 @@ test('own-tree hooks serve HEAD source and recover deleted files', async () => {
     const root = join(base, 'repo');
     const dir = join(base, 'served');
     mkdirSync(join(root, 'src'), { recursive: true });
-    mkdirSync(join(dir, 'tree', 'src'), { recursive: true });
+    mkdirSync(dir);
     writeFileSync(join(root, 'src', 'a.mjs'), 'export const v = "working-tree";\n');
-    writeFileSync(join(dir, 'tree', 'src', 'a.mjs'), 'export const v = "head";\n');
-    writeFileSync(join(dir, 'tree', 'src', 'gone.mjs'), 'export const g = 1;\n');
-    writeFileSync(join(dir, 'files.json'), JSON.stringify(['src/a.mjs', 'src/gone.mjs']));
+    const a = Buffer.from('export const v = "head 🚀";\n');
+    const gone = Buffer.from('export const g = 1;\n');
+    writeFileSync(join(dir, 'sources'), Buffer.concat([a, gone]));
+    writeFileSync(join(dir, 'files.json'), JSON.stringify([
+      ['src/a.mjs', 0, a.length], ['src/gone.mjs', a.length, gone.length],
+    ]));
     hooks.initialize({ dir: dir.split('\\').join('/'), root: root.split('\\').join('/') });
 
     const aUrl = pathToFileURL(join(root, 'src', 'a.mjs')).href;
     const r = await hooks.load(aUrl, {}, async () => assert.fail('mapped file must not fall through'));
-    assert.equal(r.source, 'export const v = "head";\n');
+    assert.deepEqual(r.source, a);
     assert.equal(r.format, 'module');
 
     const other = pathToFileURL(join(root, 'src', 'other.mjs')).href;
@@ -33,6 +36,7 @@ test('own-tree hooks serve HEAD source and recover deleted files', async () => {
     const notFound = () => Object.assign(new Error('nope'), { code: 'ERR_MODULE_NOT_FOUND' });
     const res = await hooks.resolve('./gone.mjs', { parentURL: aUrl }, async () => { throw notFound(); });
     assert.equal(res.url, pathToFileURL(join(root, 'src', 'gone.mjs')).href);
+    assert.deepEqual((await hooks.load(res.url, {})).source, gone);
     await assert.rejects(
       hooks.resolve('./missing.mjs', { parentURL: aUrl }, async () => { throw notFound(); }),
       { code: 'ERR_MODULE_NOT_FOUND' },
