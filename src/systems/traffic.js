@@ -119,7 +119,9 @@ import {
   pickTownRadioLine, resolveTownRadioTownNearEntities, townRadioKindForRole,
   radioLedgerRecentTexts, TOWN_RADIO_RANGE_WU,
 } from '../data/townRadioVoice.js';
-import { townCallsignForEntity } from '../data/townCallsigns.js';
+import {
+  resolveTownCallsign, shipCallsignKey, TOWN_CALLSIGN_HAIL_WINDOW,
+} from '../data/townCallsigns.js';
 import { barkDirector, barkSectorFightLive } from './barkDirector.js';
 import { SECTORS } from '../data/sectors.js';
 import {
@@ -1861,6 +1863,12 @@ export const traffic = {
     this._wellDragSeen = new Set();
     this._trafficRadioNextAt = Object.create(null);
     this._trafficRadioSeq = 0;
+    // Town-callsign guard session state (fh2-d-radio-town-callsigns): the last
+    // voiced town hails and each ship's settled salt, reset here with the radio
+    // bag above. Runtime only — no saved field; an unsalted ship's name is a
+    // pure hash of its durable identity, so save/load keeps it regardless.
+    this._townCallsignVoiced = [];
+    this._townCallsignSaltByShip = new Map();
     this._active = []; // entity ids we spawned (for cleanup)
     this._stationScratch = [];
     this._activeTrafficScratch = [];
@@ -4481,10 +4489,14 @@ export const traffic = {
       // unchanged. The picker walks past the director's recent-lines window.
       let pickedText = null;
       let pickedTownId = null;
+      let pickedSalt = 0;
+      let pickedShipKey = null;
       // fh2-d-radio-town-callsigns: a town-line hail is named by the speaking
       // freighter's town-styled callsign — a pure hash of the run seed, the
       // town and the ship's durable identity, so the same ship keeps one
-      // callsign across hails and save/load with no RNG draw spent.
+      // callsign across hails and save/load with no RNG draw spent. The
+      // resolver below adds the collision guard: a different ship never
+      // answers to a name voiced inside this town's last-12-hails window.
       let pickedCallsign = null;
       const townKind = townRadioKindForRole(role);
       if (townKind) {
@@ -4507,7 +4519,18 @@ export const traffic = {
           if (townPicked) {
             pickedText = townPicked.text;
             pickedTownId = townPicked.townId;
-            pickedCallsign = townCallsignForEntity(e, pickedTownId, seed);
+            // Collision guard: if a DIFFERENT ship voiced this ship's plain
+            // callsign inside this town's last-12-hails window, rehash with a
+            // deterministic salt (pure resolver in townCallsigns.js, at most
+            // 4 attempts, no RNG draw). The settled salt is remembered per
+            // ship below, once the hail actually voices, so a salted ship
+            // keeps its salted name on every later hail.
+            pickedShipKey = shipCallsignKey(e);
+            const saltMemo = this._townCallsignSaltByShip || (this._townCallsignSaltByShip = new Map());
+            const resolved = resolveTownCallsign(seed, e, pickedTownId,
+              this._townCallsignVoiced || [], saltMemo.get(`${pickedTownId}|${pickedShipKey}`) || 0);
+            pickedCallsign = resolved ? resolved.callsign : null;
+            pickedSalt = resolved ? resolved.salt : 0;
           }
         }
       }
@@ -4553,6 +4576,20 @@ export const traffic = {
         }
       }
       if (!accepted) continue;
+      if (pickedTownId && pickedCallsign) {
+        // The town hail voiced: enter it in its town's hail window and settle
+        // this ship's salt, so the next different ship hashing to the same
+        // plate name salts instead of answering to it too.
+        const voiced = this._townCallsignVoiced || (this._townCallsignVoiced = []);
+        voiced.push({ townId: pickedTownId, shipKey: pickedShipKey, callsign: pickedCallsign });
+        let townRows = voiced.filter((row) => row.townId === pickedTownId);
+        while (townRows.length > TOWN_CALLSIGN_HAIL_WINDOW) {
+          voiced.splice(voiced.indexOf(townRows[0]), 1);
+          townRows = voiced.filter((row) => row.townId === pickedTownId);
+        }
+        const saltMemo = this._townCallsignSaltByShip || (this._townCallsignSaltByShip = new Map());
+        saltMemo.set(`${pickedTownId}|${pickedShipKey}`, pickedSalt);
+      }
       bag[role] = now + TRAFFIC_RADIO_ROLE_GAP_S;
       if (this.bus && typeof this.bus.emit === 'function') {
         this.bus.emit('barkDirector:voice', {
