@@ -26,6 +26,7 @@ import { authorizeAIEngagement, isHostileForAI, isOffensiveActionDef } from '../
 import { isDynamicPhysicsBodyEntity, measureThrusterAuthority, writePhysicsControl, writeOwnedPhysicsControl, cancelOwnedPhysicsControl, ensurePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { resolveFlightProfile } from '../core/flightDynamics.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
+import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
 import { queryStepRadius } from '../core/spatialQuery.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import { steerManeuverRequest } from '../ai/steeringMotor.js';
@@ -543,7 +544,7 @@ export const aiPorts = {
         if (!entity || !entity.alive) continue;
         requests.push({ id, x: entity.pos.x, z: entity.pos.z, r: sensorRangeFor(entity, combatRuntimeFor(state, entity.id)), out: [] });
       }
-      querySensorBatch(state, requests);
+      if (querySensorBatch(state, requests)) this._diag.sensorSplits = (this._diag.sensorSplits | 0) + 1;
       this._diag.sensorBatches++;
     }
     const candidatesById = new Map(requests.map((request) => [request.id, request.out]));
@@ -603,7 +604,7 @@ export const aiPorts = {
     }
 
     if (requests.length) {
-      querySensorBatch(state, requests);
+      if (querySensorBatch(state, requests)) this._diag.sensorSplits = (this._diag.sensorSplits | 0) + 1;
       this._diag.sensorBatches++;
     }
 
@@ -1707,8 +1708,8 @@ function entityContacts(state, self, range, confidenceScale, helpers = null, att
     for (const [targetId, track] of tracks) {
       if (track.lost) continue;
       const other = getEntity(state, targetId);
-      if (!other || !other.alive || candidates.includes(other)
-        || !hasActiveCloakRuntime(state, other) || !cloakHidesEntityFrom(state, self, other)) continue;
+      if (!other || !other.alive || !hasActiveCloakRuntime(state, other)
+        || candidates.includes(other) || !cloakHidesEntityFrom(state, self, other)) continue;
       const kind = contactKindFor(other);
       if (!kind) continue;
       const dispatched = emitCloakFadeContact(state, self, other, kind, cloakNow, attachmentIndex, freeze, out, records, cacheOwner);
@@ -2221,23 +2222,100 @@ function nearbyEntities(state, pos, range, helpers = null, scratch = null) {
 }
 
 
-// One conservative union of the observers' cell-footprint circles, shared by the batch.
-// The contact builder applies each observer's actual range after this broad phase.
-function querySensorBatch(state, requests) {
-  if (!requests.length) return;
-  const cell = state.spatialHash?.cell ?? 64;
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const request of requests) {
-    const radius = Math.SQRT2 * (request.r + cell);
-    minX = Math.min(minX, request.x - radius);
-    maxX = Math.max(maxX, request.x + radius);
-    minZ = Math.min(minZ, request.z - radius);
-    maxZ = Math.max(maxZ, request.z + radius);
+// Enclose the observers' cell footprints. Candidates come back in body id order.
+// Only the scratch request list is sorted: each frame is still delivered in roster order.
+function sensorBounds(rows, start, end, cell) {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, largest = 0;
+  for (let i = start; i < end; i++) {
+    const request = rows[i];
+    const r = Math.SQRT2 * (request.r + cell);
+    largest = Math.max(largest, r);
+    minX = Math.min(minX, request.x - r);
+    maxX = Math.max(maxX, request.x + r);
+    minZ = Math.min(minZ, request.z - r);
+    maxZ = Math.max(maxZ, request.z + r);
   }
-  const center = { x: (minX + maxX) * 0.5, z: (minZ + maxZ) * 0.5 };
-  const radius = Math.hypot(maxX - minX, maxZ - minZ) * 0.5;
-  const shared = queryStepRadius(state, center, radius, requests[0].out);
+  return { x: (minX + maxX) * 0.5, z: (minZ + maxZ) * 0.5,
+    radius: Math.hypot(maxX - minX, maxZ - minZ) * 0.5, largest };
+}
+
+function querySensorBatch(state, requests) {
+  const count = requests.length;
+  const cell = state.spatialHash?.cell ?? 64;
+  const union = sensorBounds(requests, 0, count, cell);
+  const area = union.radius * union.radius;
+  // Compact packs take the common path without a sort or a second spatial query.
+  if (count > 1 && area > 3 * union.largest * union.largest) {
+    let bestGap = 0, cut = 0, bestAxis = 0;
+    for (let axis = 0; axis < 2; axis++) {
+      requests.sort(axis === 0 ? compareSensorRequestX : compareSensorRequestZ);
+      let edge = -Infinity;
+      for (let i = 0; i < count; i++) {
+        const row = requests[i];
+        const pos = axis === 0 ? row.x : row.z;
+        const r = Math.SQRT2 * (row.r + cell);
+        const gap = pos - r - edge;
+        if (i && gap > bestGap) { bestGap = gap; cut = i; bestAxis = axis; }
+        edge = Math.max(edge, pos + r);
+      }
+    }
+    if (cut) {
+      if (bestAxis === 0) requests.sort(compareSensorRequestX);
+      const a = sensorBounds(requests, 0, cut, cell);
+      const b = sensorBounds(requests, cut, count, cell);
+      if (a.radius * a.radius + b.radius * b.radius < area) {
+        const left = queryStepRadius(state, a, a.radius, requests[0].out);
+        const right = queryStepRadius(state, b, b.radius, requests[cut].out);
+        // A cloaked ship inside the old union can contribute a fading fix to either
+        // wing even outside its current radius. Visit the ship index just once.
+        // Contacts and memory still belong to each observer, including the fallback
+        // for a track outside the original union.
+        if (state.massline2?.cloakTracks?.size && massline2Flag('cloak', state.runtime?.features)) {
+          for (const ship of indexedShipLikeOrEntitiesScan(state)) {
+            if (!ship.alive || !ship.pos || !hasActiveCloakRuntime(state, ship)) continue;
+            const dx = ship.pos.x - union.x, dz = ship.pos.z - union.z;
+            const inside = dx * dx + dz * dz <= area;
+            reconcileCloakCandidate(left, ship, inside);
+            reconcileCloakCandidate(right, ship, inside);
+          }
+        }
+        for (let i = 0; i < count; i++) requests[i].out = i < cut ? left : right;
+        return true;
+      }
+    }
+  }
+  const shared = queryStepRadius(state, union, union.radius, requests[0].out);
   for (const request of requests) request.out = shared;
+  return false;
+}
+
+function reconcileCloakCandidate(candidates, ship, inside) {
+  let low = 0, high = candidates.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (compareSensorBodyIds(candidates[mid], ship) < 0) low = mid + 1;
+    else high = mid;
+  }
+  if (candidates[low] === ship) {
+    if (!inside) candidates.splice(low, 1);
+  } else if (inside) candidates.splice(low, 0, ship);
+}
+
+// The step query's body order (spatialQuery compareBodies): numeric ids numerically,
+// everything else by string form.
+function compareSensorBodyIds(a, b) {
+  const left = a && a.id, right = b && b.id;
+  if (Number.isFinite(left) && Number.isFinite(right)) return left - right;
+  const ls = String(left), rs = String(right);
+  return ls < rs ? -1 : (ls > rs ? 1 : 0);
+}
+
+function compareSensorRequestX(a, b) {
+  return (a.x - b.x) || (a.z - b.z) || compareSensorBodyIds(a, b);
+}
+
+function compareSensorRequestZ(a, b) {
+  return (a.z - b.z) || (a.x - b.x) || compareSensorBodyIds(a, b);
 }
 
 function liveSensorBatchEntry(entries, index) {
