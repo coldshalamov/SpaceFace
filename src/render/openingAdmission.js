@@ -5,6 +5,7 @@
 // grow the blocking set. Timeouts and "wait for whatever is pending" are not a substitute.
 
 import { playerFlightPackageBlocker } from './flightReadySet.js';
+import { currentResidencyContextGeneration } from './residencyManager.js';
 
 export function normalizeAdmissionIdentity(value) {
   if (value == null) return '';
@@ -103,10 +104,12 @@ export async function prepareOpeningActors(actors, {
   yieldToBrowser, admit, publish,
 }) {
   const window = Math.max(1, width | 0);
+  const device = currentResidencyContextGeneration();
   const pending = [];
   let cancelled = false;
+  const ownsDevice = () => !cancelled && active() && currentResidencyContextGeneration() === device;
   function assertActive() {
-    if (cancelled || !active()) throw new Error('opening first-flight actor admission superseded');
+    if (!ownsDevice()) throw new Error('opening first-flight actor admission superseded');
   }
 
   async function prepare(entity) {
@@ -120,7 +123,7 @@ export async function prepareOpeningActors(actors, {
     };
     if (!current()) return null;
     const root = meshes.get(id);
-    const isActive = () => !cancelled && active() && current() && meshes.get(id) === root
+    const isActive = () => ownsDevice() && current() && meshes.get(id) === root
       && (!exact || (root?.parent === scene && root.userData.presentationEntityId === id
         && root.userData.presentationOccupantGeneration === generation));
     const options = { admissionVisible: true, isResidencyOwnerActive: isActive };

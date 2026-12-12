@@ -2902,6 +2902,7 @@ const RELEASED_PROGRAM_RETRY_ATTEMPTS = 3;
  * retired wrappers and rejected handles return as before, so strict admission still fails loudly.
  */
 export async function compilePipelinesContextSafe(renderer, subject, camera, lightingScene, options = {}) {
+  const device = currentResidencyContextGeneration();
   // The first attempt issues synchronously inside the caller's renderer state (the caller restores
   // its target right after this returns). A retry runs later, so it re-issues under the output
   // target the caller compiled for: the program variant (output colour space, tone mapping) is
@@ -2924,6 +2925,11 @@ export async function compilePipelinesContextSafe(renderer, subject, camera, lig
       pending = compilePipelinesOnce(renderer, subject, camera, lightingScene, options);
     }
     result = await pending;
+    // A restored canvas can keep the same Three renderer and even GL object.
+    // Never let an old callback resolve a new package or retry on its target.
+    if (device !== currentResidencyContextGeneration()) {
+      return { contextLost: true, reason: 'shader compilation belongs to a retired graphics context' };
+    }
     if (!(result && result.contextLost === true && result.released === true)) return result;
     const gl = typeof renderer?.getContext === 'function' ? renderer.getContext() : null;
     if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) return result;
@@ -3864,20 +3870,12 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     admissionTarget = target;
     if (renderer) {
       renderer.__sfUnreadyDrawGuardDepth = (renderer.__sfUnreadyDrawGuardDepth || 0) + 1;
-      // Presented-pass marker for the draw wrapper. The scene walk may still be skipped at
-      // settle, but the per-draw readiness gate must run for every presented draw: a new
-      // material on an existing object changes neither the program count nor the scene child
-      // count before its first draw.
       renderer.__sfPresentedPass = true;
-      renderer.__sfDrawGuardPassSettled = false;
       if (leanPassesOn) {
         noteLeanPass();
         leanSceneStack.push(renderer.__sfLeanPresentedScene ?? null);
         renderer.__sfLeanPresentedScene = scene ?? null;
       }
-      // Arm for the pass. `restore` disarms again when the pass settled, so between frames
-      // the raw draw path is still the installed one (M2's measured win).
-      if (disarmOnSettle) rearmPresentedDrawGuard(renderer);
     }
     unreadySceneCount = 0;
     // Aspect-flip hold: three uploads attributes inside projectObject, before the
@@ -3919,6 +3917,8 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     const pendingSubjects = renderer && renderer.userData
       ? renderer.userData.spacefacePendingPipelineSubjects
       : null;
+    const pending = pendingSubjects?.size > 0;
+    if (disarmOnSettle && (pending || renderer?.__sfDrawHistogramArmed)) rearmPresentedDrawGuard(renderer);
     if (pendingSubjects && pendingSubjects.size > 0) {
       for (const subject of pendingSubjects) {
         if (subject && subject.visible === true
@@ -3969,18 +3969,14 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     // length+tail catches every mutation: acquireProgram pushes at the tail, releaseProgram
     // swap-removes (tail moves into the gap). Same length + same tail ⇒ the set is unchanged.
     // A grew-without-drain change means a mount path bypassed scene.add — failsafe below.
-    if (!admissionTargetChanged && !orientationHold && detachGuardSettled && unreadyProgramsPending !== true && programs.length === unreadyProgramCount
-      && programs[programs.length - 1] === unreadyProgramTail
-      && !sceneSetChanged && unreadyMountedRoots.length === 0) {
-      if (renderer) renderer.__sfDrawGuardPassSettled = true;
-      return;
-    }
+    const unchanged = unreadyProgramsPending !== true && programs.length === unreadyProgramCount
+      && programs[programs.length - 1] === unreadyProgramTail;
     unreadyProgramsPending = false;
     unreadyProgramCount = programs.length;
     unreadyProgramTail = programs[programs.length - 1] || null;
     unreadySceneChildCount = sceneChildren.length;
     unreadySceneChildTail = sceneChildren[sceneChildren.length - 1] || null;
-    for (let i = 0; i < programs.length; i++) {
+    for (let i = 0; !unchanged && i < programs.length; i++) {
       const program = programs[i];
       if (!program || typeof program.isReady !== 'function') continue;
       if (programWrapperDead(admissionGl, program)) continue;
@@ -3988,9 +3984,13 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
       try { ready = program.isReady() === true; } catch (_) { ready = false; }
       if (!ready) { unreadyProgramsPending = true; break; }
     }
-    if (!admissionTargetChanged && !orientationHold && detachGuardSettled && !unreadyProgramsPending && !(pendingSubjects && pendingSubjects.size > 0)
+    if (!admissionTargetChanged && !orientationHold && detachGuardSettled && !unreadyProgramsPending && (unchanged || !pending)
       && !sceneSetChanged && unreadyMountedRoots.length === 0) {
-      if (renderer) renderer.__sfDrawGuardPassSettled = true;
+      // Unwrap BEFORE the draw. Unwrapping on restore only meant every
+      // submitted draw still ran the full readiness pass.
+      if (disarmOnSettle && !pending && renderer?.__sfUnreadyDrawGuardDepth === 1 && !renderer.__sfDrawHistogramArmed) {
+        disarmPresentedDrawGuard(renderer);
+      }
       return;
     }
     // Not settled this pass — the draw-time wrapper must be on before this frame's draws.
@@ -4156,13 +4156,6 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
       renderer.__sfUnreadyDrawGuardDepth = Math.max(0, (renderer.__sfUnreadyDrawGuardDepth || 0) - 1);
       if (renderer.__sfUnreadyDrawGuardDepth === 0) renderer.__sfPresentedPass = false;
       if (leanPassesOn && leanSceneStack.length) renderer.__sfLeanPresentedScene = leanSceneStack.pop();
-      // A settled pass hands the hot draw path back to three (M2); a pass with pending work
-      // or a live detach release keeps the wrapper installed for the next pass.
-      if (renderer.__sfUnreadyDrawGuardDepth === 0 && disarmOnSettle
-          && renderer.__sfDrawGuardPassSettled === true) {
-        disarmPresentedDrawGuard(renderer);
-      }
-      renderer.__sfDrawGuardPassSettled = false;
     }
     // Keep the temporary visibility record only while the opt-in draw histogram will consume it.
     // Unarmed readiness passes must not retain drawable roots across frames.

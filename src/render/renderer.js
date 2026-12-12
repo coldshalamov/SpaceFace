@@ -10467,9 +10467,9 @@ export const render = {
                     isActive: ownsRestore,
                     onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
                   });
-                  if (receiptReportsContextLost(residency) || receiptReportsContextLost(residency.geometryResidency)) {
-                    throw new Error('context lost during restored GPU residency');
-                  }
+                  assertRestoreOwner();
+                  assertCompleteAppearanceAdmission(residency);
+                  assertMobileOpeningGraphicsHealthy({ renderer });
                 } catch (error) {
                   if (typeof console !== 'undefined') console.warn('[render] context-restore residency failed', error);
                   throw error;
@@ -12404,7 +12404,9 @@ export const render = {
         if (other === root || !records || records.size === 0) continue;
         for (let node = other; node; node = node.parent) {
           if (node === root) {
-            for (const record of records) joins.push(record && record.admission);
+            for (const record of records) {
+              if (record.device === currentResidencyContextGeneration()) joins.push(record.admission);
+            }
             break;
           }
         }
@@ -12438,6 +12440,13 @@ export const render = {
       }
     };
     const admitSubjectPipelines = (subject, admissionOptions = {}) => {
+      const device = currentResidencyContextGeneration();
+      const caller = admissionOptions;
+      const ownsPackage = (...args) => rendererGenerationIsActive() && device === currentResidencyContextGeneration()
+        && (typeof caller.isActive !== 'function' || !!caller.isActive(...args));
+      ownsPackage.ownerKey = caller.isActive?.ownerKey ?? caller.isActive ?? device;
+      ownsPackage.ownerSnapshot = caller.isActive?.ownerSnapshot;
+      admissionOptions = { ...admissionOptions, isActive: ownsPackage };
       const coverStrictAdmission = (inner) => (
         admissionOptions.strict === true ? settleDescendantAdmissions(inner, subject) : inner
       );
@@ -12462,9 +12471,8 @@ export const render = {
           // A deadline-lane joiner joining an ambient outstanding admission would
           // inherit the starved ordinary lanes it exists to escape; it may only
           // join an admission that itself rides the deadline lane.
-          if (!deadlineLane) return coverStrictAdmission(existing.values().next().value.admission);
           for (const rec of existing) {
-            if (rec.urgent) return coverStrictAdmission(rec.admission);
+            if (rec.device === device && (!deadlineLane || rec.urgent)) return coverStrictAdmission(rec.admission);
           }
         }
       }
@@ -12529,6 +12537,7 @@ export const render = {
       try {
         admission = compilation
         .then((result) => {
+          if (!ownsPackage(subject)) throw ownerInactiveTouchError();
           if (admissionOptions.strict === true) assertCompleteAppearanceAdmission(result);
           else if (appearanceAdmissionHasUnreadyPipeline(result)) return result;
           // Once a subject's programs have linked it can keep drawing through any
@@ -12561,6 +12570,7 @@ export const render = {
             gpuResidencyAdmissions, subject, admissionOptions, residencyUrgent,
           ).then(
             (gpuResidency) => {
+              if (!ownsPackage(subject)) throw ownerInactiveTouchError();
               subjectResidencyReady = !!(gpuResidency && gpuResidency.skipped !== true);
               subjectResidencyReceipt = gpuResidency;
               return admissionOptions.strict === true
@@ -12690,6 +12700,7 @@ export const render = {
                 }
               }
             }
+            if (!ownsPackage(subject)) throw ownerInactiveTouchError();
             if (subjectPipelineReady && subjectResidencyReady && exactTargetReady) {
               if (subject && subject.userData) subject.userData.sfAdmittedOnce = true;
               markAuthoredGeologyFallbackAdmitted(subject);
@@ -12722,7 +12733,7 @@ export const render = {
         subjectAdmissions = new Set();
         inFlightSubjectAdmissions.set(subject, subjectAdmissions);
       }
-      const admissionRecord = { admission, urgent: deadlineLane };
+      const admissionRecord = { admission, device, urgent: deadlineLane };
       subjectAdmissions.add(admissionRecord);
       observePipelineAdmission(admission,
         (error) => console.warn('[render] background pipeline admission failed', error));
@@ -22003,10 +22014,7 @@ export const render = {
     const releaseRoot = (PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.releaseRoot)
       || 'assets/ships/release/parts/';
     // The whole-ship decode list follows the same eligibility as the profile's opening picture.
-    // Swarm-scoped Crucible uses the current wave's roster; ordinary Adventure uses the live
-    // first-flight/startup/embark cast above. spawnableShipArchetypePrewarmUrls() is the full
-    // catalog — traffic/freight hulls and later wave archetypes belong to their explicit menu or
-    // armory dwell, never the ordinary opening's bounded warm.
+    // Swarm covers the whole course. Adventure carries its first-flight and embark cast.
     const scopedHullFiles = profile === 'crucible' && swarmScoped === true
       ? warmHullFilesForSpecs(shipSpecs)
       : null;
@@ -34847,8 +34855,8 @@ export const render = {
       }
       this._foundrySet.applyStaticSectorVisibility?.(pickingLiveSectors ? camera : null, sightlineFocus);
     }
-    // Still-linking drawables wait out the driver inside whichever scene pass draws them first.
-    // The graph uses this hide→render→restore guard so a mid-link program cannot stall presentation.
+    // Pending mounts and detached uploads keep the transition gate. Settled
+    // packages submit through Three directly during the whole world pass.
     const guard = this._unreadyDrawableGuard
       || (this._unreadyDrawableGuard = createUnreadyDrawableGuard(this.renderer, { disarmOnSettle: true }));
     const combatVignette = scene === this.scene && !photo?.active ? this.state?.render?.combatPaceVignette || 0 : 0;

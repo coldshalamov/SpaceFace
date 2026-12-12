@@ -13,7 +13,7 @@
 // they change blending, UV sets, or the lighting model, not a near-duplicate define.
 
 import * as THREE from 'three';
-import { protectSharedGpuResource } from './residencyManager.js';
+import { currentResidencyContextGeneration, protectSharedGpuResource } from './residencyManager.js';
 import { NOCTURNE_GPU_POINTS } from './nocturne/bridge.js';
 import { cloneMaterialPreservingUserData } from './userDataClone.js';
 import { openingProgramSubjectKey } from './openingSubmissionPlan.js';
@@ -174,6 +174,7 @@ export function canonicalizeAuthoredProgramState(root) {
 const SPECIMEN_MARKER = 'spacefaceProgramSpecimen';
 const SPECIMEN_LIMIT = 512;
 const specimensBySignature = new Map();
+const mountedDevices = new WeakMap();
 
 // Texture slots and attribute names three's program parameters read. Presence and
 // texCoord channel both enter the cache key; texel contents never do.
@@ -390,6 +391,7 @@ function mintProgramSpecimen(object, material) {
  */
 export function mountCanonicalProgramSpecimens(root) {
   if (!root || typeof root.traverse !== 'function' || typeof root.add !== 'function') return null;
+  mountedDevices.set(root, currentResidencyContextGeneration());
   const pending = [];
   const queued = new Set();
   let capped = false;
@@ -469,6 +471,8 @@ const visitRootMaterialSignatures = (root, visit) => {
  * resolved — marking early would let a sibling boundary skip its pacing on programs the
  * failed compile never bound. */
 export function noteCanonicalProgramsLinked(root) {
+  const mounted = mountedDevices.get(root);
+  if (mounted != null && mounted !== currentResidencyContextGeneration()) return;
   visitRootMaterialSignatures(root, (signature) => {
     if (signature) linkedSignatures.add(signature);
   });

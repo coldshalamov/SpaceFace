@@ -9423,6 +9423,7 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
   let currentSelectedDraw = false;
   let selectedProgram;
   let programMismatch = false;
+  let failedResource;
   const observeDraw = function (drawCamera, drawScene, geometry, material, object, group, ...args) {
     const previousSelectedDraw = currentSelectedDraw;
     const previousProgram = selectedProgram;
@@ -9460,6 +9461,17 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
           && (!requiredPrograms || selectedProgram)
           && (!options.requireBatching || (matchesPass(drawScene) && object.isBatchedMesh === true
             && hasLinkedBatchingUniforms(selectedProgram)))) {
+        // Three can increment the draw counter with an unlinked shader or an
+        // unuploaded map. Verify the *selected* variant here, once behind the
+        // loading boundary; hidden siblings and unused maps cost no pass.
+        const program = selectedProgram ?? renderer.properties?.get?.(material)?.currentProgram;
+        const fault = renderer.properties?.get && materialTextureFault(material, renderer);
+        if (program?.diagnostics?.runnable === false || fault) {
+          failedResource ??= fault
+            ? `${materialLabel(material)}.${fault.slot}: ${fault.reason}`
+            : `shader link failed: ${program.name || materialLabel(material)}`;
+          return result;
+        }
         let groups = observed.get(object);
         if (!groups) observed.set(object, groups = new Map());
         const draw = { geometry, material };
@@ -9599,7 +9611,7 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
         renderer.__sfUnreadyDrawGuardDepth = (previousDepth || 0) + 1;
         renderer.__sfDeferSelectedProgram = (program, object) => {
           const relevant = observing ? currentSelectedDraw : selectedLeaves.has(object);
-          if (relevant && (options.requireBatching || capturePrograms)) selectedProgram = program;
+          if (relevant) selectedProgram = program;
           let ready = !!program && (!Object.hasOwn(program, 'program') || !!program.program);
           if (ready && typeof renderer.__sfExactProgramInvalid === 'function'
               && renderer.__sfExactProgramInvalid(program)) {
@@ -9689,10 +9701,11 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
       else undrawn.push(objectLabel(item));
     }
     const allExcluded = excluded.length === subjects.length;
-    const incomplete = contextLost || programMismatch || pendingPrograms.size > 0 || undrawn.length > 0 || missingRequiredGeometry;
+    const incomplete = contextLost || !!failedResource || programMismatch || pendingPrograms.size > 0 || undrawn.length > 0 || missingRequiredGeometry;
     let reason;
     if (invalidProgram) reason = 'invalid-program';
     else if (contextLost) reason = 'context-lost';
+    else if (failedResource) reason = failedResource;
     else if (programMismatch) reason = 'exact-program-mismatch';
     else if (pendingPrograms.size > 0) reason = 'pending-exact-program';
     else if (missingRequiredGeometry) reason = 'null-geometry';

@@ -985,6 +985,7 @@ test('disarmOnSettle swaps the raw draw path once settled and re-wraps on mount 
   assert.equal(renderer.renderBufferDirect, wrapped, 'the mount pass keeps the guard armed');
 
   guard.hide(scene);
+  assert.equal(renderer.renderBufferDirect, inner, 'the settled world actually draws through Three directly');
   guard.restore();
   assert.equal(renderer.renderBufferDirect, inner, 'a settled pass restores the raw draw path');
   assert.equal(renderer.renderBufferDirect(null, scene, null, leaf.material, leaf, null), 'drawn');
