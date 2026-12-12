@@ -1,4 +1,5 @@
 import { pilotHas } from '../data/pilotTree.js';
+import { chargeableLotOwnerId } from './lawSecurity.js';
 import { prospectorDeepYieldMult, prospectorYieldMult, prospectorBeamHeatScale, prospectorSeamRampCap } from '../data/pilotWork.js';
 import {applyFundedBeamRepair, beamRepairReserve, beamRepairScrap} from './beamRepairResources.js';
 import { isHeliosClaimCutter } from './heliosClaimOpening.js';
@@ -167,6 +168,14 @@ const BEAM_REFUSAL_TEXT = Object.freeze({
 
 const PICKUP_RADIUS = 2.2;      // wu collectible radius
 const PICKUP_COLLECT_PAD = 14;  // ship-radius pad for scoop contact (generous so flybys don't miss)
+
+function pilotScoopsFreight(state, player, dx, dz) {
+  const input = state.input;
+  if (!(Math.abs(input?.moveX || 0) > 0.05 || Math.abs(input?.moveZ || 0) > 0.05)) return false;
+  // Project only the pilot's motion. A pod moving toward a parked or
+  // departing ship must never count as that ship flying toward the pod.
+  return dx * (player.vel?.x || 0) + dz * (player.vel?.z || 0) < 0;
+}
 const PICKUP_TTL = 90;          // s before an uncollected pickup despawns
 // A crew cut rides the persistent entity list so a save/continue (or a sector regen) keeps the
 // titled chip for the working barge — which means every spilled chip is a serialized save row.
@@ -1844,6 +1853,11 @@ export const mining = {
       const effectiveRadius = collectRadius + (e.radius || 0);
       if (dist <= effectiveRadius) {
         if (e.type === 'payload') {
+          // The scoop extends past the hull. Passing freight must not recruit
+          // an idle pilot into a theft. A deliberate run at the pod or an
+          // already claimed tow still goes through normal custody and law.
+          if (pickupData.jettisonedCargo && chargeableLotOwnerId(state, e) != null
+            && !pilotScoopsFreight(state, player, dx, dz)) continue;
           const collected = this._collectPayload(e, player);
           if (collected) this._diag.pickupsCollected++;
         } else {

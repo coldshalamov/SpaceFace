@@ -11,6 +11,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { CERES_ACTIVITY_SECTOR_ID } from '../src/data/sectorActivityPockets.js';
 import { heat, INCIDENT_HEAT } from '../src/systems/heat.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
+import { mining } from '../src/systems/mining.js';
 import {
   JETTISONED_CARGO_PAYLOAD_TYPE,
   spawnJettisonedCargoPod,
@@ -31,7 +32,7 @@ function boot({
   factionId = 'faction_scn',
   theftPos = THEFT_POS,
 } = {}) {
-  const sim = createSimulation({ seed: SEED, systems: [lawSecurity, heat] });
+  const sim = createSimulation({ seed: SEED, systems: [lawSecurity, heat, mining] });
   const { state, bus } = sim;
   state.mode = 'flight';
   state.tick = 40;
@@ -116,6 +117,50 @@ function collectPod(h, pod, extras = {}) {
 function latchPod(h, pod) {
   h.bus.emit('tether:latched', { targetId: pod.id, type: 'tether' });
 }
+
+test('a drifting titled pod cannot charge an idle pilot, steering into it still steals it', () => {
+  const h = boot();
+  const owner = spawnHauler(h.sim);
+  const pod = spawnPod(h, { ownerId: owner.id });
+  const scoop = h.sim.registry.get('mining');
+  const collections = [];
+  h.bus.on('pickup:collected', e => collections.push(e.pickupId));
+  scoop._updatePickups(1 / 60, h.state);
+  assert.deepEqual(collections, [], 'no silent transfer from a passing freighter');
+  assert.equal(pod.alive, true);
+  assert.equal(h.state.player.heat, 0);
+  assert.equal(h.reports.length, 0);
+  h.player.rot = Math.PI;
+  h.player.vel.x = -20;
+  h.state.input.moveZ = 1;
+  scoop._updatePickups(1 / 60, h.state);
+  assert.deepEqual(collections, [pod.id]);
+  assert.equal(h.reports.filter(r => r.accepted).length, 1);
+  assert.equal(h.state.player.heat, THEFT_HEAT);
+});
+
+test('a deliberately latched pod can be unloaded at rest without charging twice', () => {
+  const h = boot();
+  const pod = spawnPod(h, { ownerId: spawnHauler(h.sim).id });
+  const collections = [];
+  h.bus.on('pickup:collected', e => collections.push(e.pickupId));
+  latchPod(h, pod);
+  const afterLatch = h.state.player.heat;
+  assert.equal(afterLatch, THEFT_HEAT);
+  h.sim.registry.get('mining')._updatePickups(1 / 60, h.state);
+  assert.deepEqual(collections, [pod.id]);
+  assert.equal(h.state.player.heat, afterLatch);
+});
+
+test('own cargo still scoops at rest', () => {
+  const h = boot();
+  const pod = spawnPod(h, { ownerId: h.player.id });
+  const collections = [];
+  h.bus.on('pickup:collected', e => collections.push(e.pickupId));
+  h.sim.registry.get('mining')._updatePickups(1 / 60, h.state);
+  assert.deepEqual(collections, [pod.id]);
+  assert.equal(h.state.player.heat, 0);
+});
 
 test('NPC-owned jettisoned pod collect reports payload_theft and heat rises 0.22 via the law receipt', () => {
   const h = boot();

@@ -7949,6 +7949,9 @@ export function chargeableLotOwnerId(state, entity) {
   let ownerId = null;
   if (isPod) {
     if (data.freightCustodyPod) return null;
+    // A deliberate latch already paid for this lot. Its later scoop is
+    // collection of the same tow, even if another incident followed it.
+    if (!isManifest && readReportedIncident(state, `pod-theft:jettisoned-${entity.id}`)?.accepted) return null;
     ownerId = cargoPodOwnerId(entity);
   } else if (entity.type === 'pickup' && data.ownerId != null && data.npcMiningSource
     && data.npcMiningSource.minerWorldRecordId != null
