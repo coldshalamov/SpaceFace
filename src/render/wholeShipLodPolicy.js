@@ -47,19 +47,52 @@ export function normalizeRequestedLod(level) {
 export function hasWholeShipLodFamily(selection) {
   const family = selection && selection.lodFamily;
   if (!family || !family.lod0) return false;
-  return !!(family.lod1 || family.lod2);
+  // A usable family is the complete authored tier set. Demotion swaps whole bodies, so a
+  // lod1-only family would strand a ship that dives past the lod2 band with nowhere valid
+  // to go; refuse the family (and keep lod0) instead of half-installing it.
+  return !!(family.lod1 && family.lod2);
 }
 
-/** Any non-player ship with a real LOD1/2 sibling may demote. Wasp is no longer a special case. */
+function wholeshipRelative(file) {
+  const token = String(file || '').replace(/\\/g, '/');
+  const marker = '/wholeships/';
+  const idx = token.lastIndexOf(marker);
+  return idx >= 0 ? token.slice(idx + 1) : token;
+}
+
+/**
+ * A sibling tier belongs to this body only when it is the authored variant of the lod0 file:
+ * same directory, same stem, `_<level>` suffix (the naming build-wholeship-lod.mjs writes).
+ * Tiers generated from one source body share pivots, livery anchors and hardpoints; a tier
+ * named for another stem is a different body, and swapping to it mid-flight would change the
+ * silhouette under a live hit volume. lod0 always matches itself.
+ */
+export function wholeShipTierMatchesFamily(family, level) {
+  if (!family || !family.lod0) return false;
+  const key = normalizeRequestedLod(level);
+  if (key === 'lod0') return true;
+  const sibling = family[key];
+  if (!sibling) return false;
+  const lod0 = wholeshipRelative(family.lod0);
+  const stem = lod0.replace(/\.[^./]+$/, '');
+  return wholeshipRelative(sibling) === `${stem}_${key}.glb` || wholeshipRelative(sibling) === `${stem}_${key}.gltf`;
+}
+
+/** Any non-player ship with a complete, matched LOD1/2 sibling set may demote. Wasp is no special case. */
 export function canInstallWholeShipLodFamily(entity, selection) {
   if (!entity || entity.isPlayer === true) return false;
-  return hasWholeShipLodFamily(selection);
+  if (!hasWholeShipLodFamily(selection)) return false;
+  const family = selection.lodFamily;
+  return wholeShipTierMatchesFamily(family, 'lod1') && wholeShipTierMatchesFamily(family, 'lod2');
 }
 
 export function lodFileFromFamily(family, level, fallback = null) {
   if (!family) return fallback;
   const key = normalizeRequestedLod(level);
-  return family[key] || family.lod0 || fallback;
+  // Only a matched sibling may leave lod0. A missing or foreign-stem tier resolves to the
+  // previous valid body (lod0), never to another hull's file.
+  if (key !== 'lod0' && wholeShipTierMatchesFamily(family, key)) return family[key];
+  return family.lod0 || fallback;
 }
 
 /**
@@ -104,10 +137,12 @@ export function shouldCommitWholeShipLodLoad(pendingLevel, requestedLevel, attac
     && normalizeRequestedLod(pendingLevel) === normalizeRequestedLod(requestedLevel);
 }
 
-/** One-shot spawn/resident pick. Near contacts stay LOD0 so close quality does not change. */
+/** One-shot spawn/resident pick. Near contacts stay LOD0 so close quality does not change.
+ *  An unknown projection (behind the camera, unmeasured) fails safe to lod0: a body that can
+ *  be hit must be identifiable on its first active frame, never a speck tier chosen blind. */
 export function selectSpawnLodLevel(projectedPx, thresholds = SHIP_LOD_THRESHOLDS) {
   const px = Number(projectedPx);
-  if (!Number.isFinite(px) || px <= 0) return 'lod2';
+  if (!Number.isFinite(px) || px <= 0) return 'lod0';
   if (px < Number(thresholds.LOD2_BELOW)) return 'lod2';
   if (px < Number(thresholds.LOD1_BELOW)) return 'lod1';
   return 'lod0';
