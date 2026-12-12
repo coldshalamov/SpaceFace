@@ -119,7 +119,7 @@ ${H} .orr-help__close:focus-visible::after { color:rgb(255 253 248) !important; 
 .orr-hkey--none::after { background:rgb(${BONE} / .3); left:30%; right:30%; }
 
 /* ------------------------------------------------ the stage ------------------------------------ */
-${H} > .orr-help__stage { ${PLAIN} grid-area:stage; position:relative; min-height:0 !important; height:100%; overflow:visible !important; padding:0 !important; margin:0 !important; max-width:none !important; }
+${H} > .orr-help__stage { ${PLAIN} grid-area:stage; position:relative; min-height:0 !important; height:100%; overflow:auto !important; padding:0 !important; margin:0 !important; max-width:none !important; }
 
 /* CONTROLS: the rig and the ladder of every key */
 ${H} .orr-help-controls { position:relative; display:grid; grid-template-columns:minmax(0, 1fr) clamp(236px, 19vw, 430px); column-gap:clamp(20px, 2.4vw, 56px); height:100%; min-height:0; }
@@ -141,7 +141,9 @@ ${H} .orr-hreg__secword { all:unset; box-sizing:border-box; cursor:pointer; posi
 ${H} .orr-hreg__secword::after { content:""; position:absolute; left:50%; bottom:-12px; width:2px; height:9px; margin-left:-1px; background:rgb(${BONE} / .6); }
 ${H} .orr-hreg__secword[aria-current="true"] { color:rgb(${HOT}); }
 ${H} .orr-hreg__secword[aria-current="true"]::after { width:9px; height:9px; margin-left:-4.5px; bottom:-14px; border-radius:50%; background:rgb(${HOT}); box-shadow:0 0 8px rgb(255 244 222 / .55); }
-${H} .orr-hreg__secword:is(:hover, :focus-visible) { color:rgb(255 255 255); outline:none; }
+${H} .orr-hreg__secword:hover { color:rgb(255 255 255); outline:none; }
+${H} .orr-hreg__secword:focus-visible { color:rgb(255 255 255); outline:2px solid rgb(${HOT}) !important; outline-offset:3px; }
+${H} .sf-tab:focus-visible { outline:none !important; box-shadow:0 0 0 3px rgb(255 255 255) !important; transition:none !important; }
 ${H} .orr-hreg__secword:focus-visible::after { background:rgb(255 255 255); height:12px; }
 ${H} .orr-hreg__pad { display:none; padding:6px 0 0; }
 ${H} .orr-hreg__pad.is-pad { display:block; }
@@ -153,6 +155,7 @@ ${H} .orr-hreg__scroll { position:relative; flex:1 1 auto; min-height:0; overflo
   -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 40px), transparent); mask-image:linear-gradient(180deg, #000 calc(100% - 40px), transparent); }
 ${H} .orr-hreg__scroll[data-overflow="0"] { -webkit-mask-image:none; mask-image:none; }
 ${H} .orr-hreg__scroll::-webkit-scrollbar { display:none; }
+${H} .orr-hreg__scroll:focus-visible { outline:2px solid rgb(${HOT}) !important; outline-offset:-2px; }
 ${H} .orr-hreg__scroll:focus-visible .orr-hreg__list { background-color:rgb(${HOT} / .03); }
 ${H} .orr-hreg__list { list-style:none; margin:0; padding:2px 0 8px; background:${SPINE}; }
 ${H} .orr-hreg__sec { position:relative; margin:0; padding:18px 0 8px 30px; ${LABEL} font-size:clamp(12px, .6vw, 15px) !important; letter-spacing:.24em; color:rgb(${HOT}); }
@@ -742,7 +745,12 @@ ${HF} .orr-help__tabs .sf-tab[aria-selected="true"] {
   background:var(--dp-fin-sheen), rgb(242 185 80 / .16) !important; border-color:#f2b950 !important;
   box-shadow:0 0 0 1px rgb(242 185 80 / .32), inset 0 1px 0 rgb(255 236 196 / .22), 0 4px 12px rgb(0 0 0 / .35) !important;
   color:#ffd98c !important; }
-${HF} .orr-help__tabs .sf-tab:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
+/* The finish layer owns tab rings (tokens.js FIN_TAB_FOCUS: an inset pale ring at -5px, which
+   the bench band reads inside the tab's own border). Ours sits in the same layer, later, so it
+   wins: a white ring clear of the edge. */
+@layer sf-finish {
+  ${HF} .orr-help__tabs .sf-tab:focus-visible { outline:3px solid #ffffff !important; outline-offset:2px !important; }
+}
 ${HF} :is(.orr-hrig__pool, .orr-hrig__spot, .orr-hrig__glows) { display:none !important; }
 ${HF} .orr-hrig__verb { color:rgb(242 240 234 / .86) !important; font-weight:600 !important; }
 ${HF} .orr-hrig__echo { color:rgb(242 240 234 / .64) !important; }

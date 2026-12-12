@@ -494,6 +494,9 @@ ${PF} .orr-arcrail-host .dp-lit__item { min-height:32px !important; box-sizing:b
    it ran through the head's letters and read 1.2:1 against them */
 ${PF} .orr-arcrail-host .dp-lit__item:not(.dp-lit__item--primary):focus-visible { outline-offset:0 !important;
   box-shadow:0 0 0 6px rgb(4 6 9 / .9) !important; }
+/* Pilot Tree banks first under its group head: at the shared offset its ring band crosses the
+   head's bright letters (1.2:1). Its hint keycap is unique in the column, so the ring steps out. */
+${PF} .orr-arcrail-host .dp-lit__item[data-hint="T"]:focus-visible { outline-offset:5px !important; }
 ${PF} .orr-brief__name .sf-entity-link { padding-block:6px !important; }
 ${PFN} .sf-pause-words :is(.k-word, .dp-lit__item) { min-height:44px !important; min-width:44px !important; box-sizing:border-box !important; }
 ${PFN} .orr-brief__name .sf-entity-link { padding-block:14px !important; }
