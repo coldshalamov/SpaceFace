@@ -690,13 +690,18 @@ export function resolveMapFramingActions(context, opts = {}) {
   const ctx = context && typeof context === 'object' ? context : null;
   const player = ctx ? readXZ(ctx.playerGlobal) : null;
 
+  const span = opts.camera?.spanWU;
+  const focus = opts.camera?.focusGlobal;
+  const hasSpan = Number.isFinite(span) && span > 0;
   const returnToShip = player
     ? {
+      centred: hasSpan && !!focus && distanceWU(player, focus) <= span * 1e-4,
       id: 'return-to-ship',
       label: 'Return to ship',
       available: true,
       reason: 'Centre the chart on your ship',
-      framing: framePreset('local', { playerGlobal: player, sectorId: ctx.playerSectorId }),
+      framing: hasSpan ? { focusGlobal: player, spanWU: span }
+        : framePreset('local', { playerGlobal: player, sectorId: ctx.playerSectorId }),
     }
     : {
       id: 'return-to-ship',

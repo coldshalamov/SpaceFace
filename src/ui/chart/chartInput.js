@@ -568,7 +568,10 @@ export function bindMapMarkup(html) {
 
 // Device adapters produce the same chart actions; the screen owns their effects.
 export function chartKeyAction(event) {
-  const action = CHART_KEYS[String(event.key || '').toLowerCase()];
+  const key = String((event && event.key) || '').toLowerCase();
+  // Keep Ctrl/Cmd/Alt+C available for editing and browser shortcuts.
+  if (key === 'c' && !(event && (event.ctrlKey || event.metaKey || event.altKey))) return 'returnToShip';
+  const action = CHART_KEYS[key];
   return action || null;
 }
 

@@ -79,6 +79,7 @@ ${C} .gmh-tools { position:absolute; left:calc(var(--gm-stage-x, var(--k-margin,
 ${C}[data-layout="wide"] .gmh-tools { left:calc(var(--gm-stage-x, var(--k-margin, 40px)) + 160px); }
 ${C} .gmh-tools::before { content:""; position:absolute; left:0; right:0; top:50%; height:6px; margin-top:-3px; z-index:0; pointer-events:none;
   background:linear-gradient(180deg, transparent 2px, rgb(${BONE} / .6) 2px 4px, transparent 4px), linear-gradient(180deg, rgb(${BONE} / .26) 0 6px); }
+${C} .gmh-tool[hidden] { display:none !important; }
 ${C} .gmh-tool { position:relative; z-index:1; display:grid; place-items:center; width:44px; height:40px; color:rgb(${BONE} / .94); }
 ${C} .gmh-tool::before { content:""; position:absolute; inset:2px -1px; z-index:-1; background:radial-gradient(closest-side, rgb(5 7 10), rgb(5 7 10 / .96) 62%, rgb(5 7 10 / 0)); }
 ${C} .gmh-tool svg { width:24px; height:24px; stroke:currentColor; fill:none; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
@@ -441,7 +442,7 @@ export function mountChartHub(root, adapter, { searchInput = null, searchResults
     { id: 'zoomIn', glyph: 'plus', tip: 'Zoom in  +', label: 'Zoom in' },
     { id: 'zoomOut', glyph: 'minus', tip: 'Zoom out  −', label: 'Zoom out' },
     { id: 'fit', glyph: 'fit', tip: 'Zoom: ship and destination  0', label: 'Zoom: ship and destination' },
-    { id: 'ship', glyph: 'ship', tip: 'Back to your ship', label: 'Return to ship' },
+    { id: 'ship', glyph: 'ship', tip: 'Return to ship  C', label: 'Return to ship' },
   ];
   tools.innerHTML = TOOLS.map((t) => `<button type="button" class="gmh-tool" data-tool="${t.id}" data-tip="${esc(t.tip)}" aria-label="${esc(t.label)}">${svgOf(t.glyph, 22)}</button>`).join('');
   layer.appendChild(tools);
@@ -671,7 +672,9 @@ export function mountChartHub(root, adapter, { searchInput = null, searchResults
       const state = (() => { try { return adapter.toolState && adapter.toolState(); } catch (_) { return null; } })();
       if (state) {
         tools.querySelectorAll('.gmh-tool').forEach((b) => {
-          const off = state[b.getAttribute('data-tool')] === false;
+          const tool = b.getAttribute('data-tool');
+          if (tool === 'ship' && b.hidden !== !!state.shipCentred) b.hidden = !!state.shipCentred;
+          const off = state[tool] === false;
           if (off) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
         });
       }

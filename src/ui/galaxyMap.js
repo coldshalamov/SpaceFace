@@ -8557,7 +8557,7 @@ _stepAnimation(now) {
       tool: (id) => screen._hubTool(id),
       toolState: () => {
         const a = screen._lastFramingActions;
-        return { fit: !!(a && a.frameShipAndDestination && a.frameShipAndDestination.available), ship: !!(a && a.returnToShip && a.returnToShip.available) };
+        return { fit: !!(a && a.frameShipAndDestination && a.frameShipAndDestination.available), ship: !!(a && a.returnToShip && a.returnToShip.available), shipCentred: a?.returnToShip?.centred === true };
       },
       situations: () => screen._situations(),
       focusSector: (id) => screen._focusSectorById(id),
@@ -8895,7 +8895,7 @@ _stepAnimation(now) {
    */
   _syncFramingControls(navContext) {
     if (!HAS_DOC) return;
-    const actions = resolveMapFramingActions(navContext);
+    const actions = resolveMapFramingActions(navContext, { camera: this._camera });
     this._lastFramingActions = actions;
     const pairs = [
       [this._returnShipButton, actions.returnToShip],
@@ -8904,6 +8904,10 @@ _stepAnimation(now) {
     let reason = '';
     for (const [btn, action] of pairs) {
       if (!btn) continue;
+      if (btn === this._returnShipButton) {
+        const hide = action.centred === true;
+        if (btn.hidden !== hide) btn.hidden = hide;
+      }
       const disabled = !action.available;
       if (btn.disabled !== disabled) btn.disabled = disabled;
       if (btn.getAttribute('aria-disabled') !== String(disabled)) {
@@ -8964,7 +8968,10 @@ _stepAnimation(now) {
       if (this._frameReason && action) this._frameReason.textContent = action.reason;
       return false;
     }
-    this._setCameraFraming(action.framing);
+    // Wheel and pan can advance the live span between two drawings.
+    this._setCameraFraming(id === 'return-to-ship'
+      ? { focusGlobal: action.framing.focusGlobal, spanWU: this._cameraOrInit().spanWU }
+      : action.framing);
     const w = this._canvas ? this._canvas.width / this._dpr : 0;
     const h = this._canvas ? this._canvas.height / this._dpr : 0;
     if (w && h) this.triggerScanRing(w / 2, h / 2, INK.brass);
@@ -9110,7 +9117,8 @@ _onMouseDown(ev) {
       this.refresh();
     } else if (type === 'focusControls') {
       this._root?.querySelector?.('button:not([disabled]), select:not([disabled]), a[href]')?.focus();
-    } else if (type === 'fit') this._hubTool('fit');
+    } else if (type === 'returnToShip') this._activateFraming('return-to-ship');
+    else if (type === 'fit') this._hubTool('fit');
   },
 
   onChartPad(pad, dt, ctx, controlFocused = false) {
