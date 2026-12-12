@@ -72,6 +72,8 @@ import { reservedCargoQuantity } from '../../../systems/cargo.js';
 import { sableVennServiceAvailable } from '../../../data/sableVenn.js';
 import { mountSableDemo, sablePreviewStamp, sablePreviewMatches } from '../../orrery/sableDemo.js';
 import { instanceIdentityText } from '../../../systems/shipLedger.js';
+import { inspectComponentProvenance } from '../../../shipjack/componentProvenance.js';
+import { registryOwnerLabel } from '../../../shipjack/model.js';
 import { normalizeModuleProvenance } from '../../../data/lineProgression.js';
 import { hullNameForOwnedShip, SHIP_NAME_MAX } from '../../../data/hullIdentity.js';
 import { buildParkedHoldModel } from '../../navigation/cargoDeck.js';
@@ -4728,12 +4730,31 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     // units with different identities never collapse into one pristine-looking count, and the
     // Fit verb still carries the identity group's own instanceId. Pristine units share the
     // empty signature and collapse exactly as before.
+    // SHIFT-42 — a salvaged unit names its last legitimate (recognised) owner when the
+    // shipjack registry still traces it; untracked or ownerless units stay anonymous.
+    // Read-only evidence: this never changes the unit's title.
+    const priorOwnerText = (item) => {
+      if (!item) return '';
+      const evidence = inspectComponentProvenance(ctx.state, item);
+      if (!evidence.tracked || !evidence.sourceVesselId) return '';
+      const vessels = (ctx.state.player && ctx.state.player.shipjack && ctx.state.player.shipjack.vesselsById)
+        || (ctx.state.shipjack && ctx.state.shipjack.vesselsById) || {};
+      const vessel = vessels[evidence.sourceVesselId];
+      const ownerId = vessel && (vessel.recognizedOwner || vessel.originalOwner);
+      if (!ownerId || ownerId === 'unregistered') return '';
+      return `last legitimate owner: ${registryOwnerLabel(ownerId)}`;
+    };
+    const withPriorOwner = (text, item) => {
+      const owner = priorOwnerText(item);
+      if (!owner) return text;
+      return text ? `${text} · ${owner}` : owner;
+    };
     const holdByDef = new Map();
     const holdRefusedByDef = new Map();
     for (const item of inventory) {
       const d = item && FITTABLE_BY_ID.get(item.defId);
       if (!d || d.slotType !== slot.type) continue;
-      const instText = instanceIdentityText(item);
+      const instText = withPriorOwner(instanceIdentityText(item), item);
       // Row 500 — a unit with a recorded history keeps its tier rim on the icon
       // (copper/silver/gold/pearl/paper), the same mark the hull part shows.
       const provMark = (normalizeModuleProvenance(item, d) || {}).mark || null;
@@ -4815,7 +4836,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       // NXI-127 — the fitted occupancy's instance record names THIS unit (recovered/worn) so the
       // selected instance does not read as a generic pristine catalog unit.
       const equippedInstText = equipped
-        ? instanceIdentityText((s.fittedInstances || {})[slotIndex])
+        ? withPriorOwner(instanceIdentityText((s.fittedInstances || {})[slotIndex]), (s.fittedInstances || {})[slotIndex])
         : '';
       // Row 500 — the fitted unit's recorded history rims its icon with the tier mark.
       const equippedMark = equipped

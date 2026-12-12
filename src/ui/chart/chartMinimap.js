@@ -55,6 +55,7 @@ import {
   contactJobCost,
   contactRoleWord,
   drawRoleGlyph,
+  drawStationGlyph,
   formatMinimapDistance,
   isBossContact,
   sanitizeMapLabel,
@@ -1770,6 +1771,10 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     let namedPort = '';
     let market = false;
     const offEdgeInfra = [];
+    // SHIFT-64 — the player's own berth, when already tracked, wears the shared
+    // station glyph's cut-out centre over the ground diamond, so home stays
+    // recognisable at local zoom instead of becoming a new symbol.
+    const berthStationId = state?.ui?.dockedStationId || null;
     for (let i = 0; i < infrastructure.length; i += 1) {
       const mark = infrastructure[i];
       const entity = mark && mark.entity;
@@ -1782,6 +1787,9 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         registerHoverable(entity, role, at.x, at.y, color, distW);
         if (!namedPort) namedPort = entity.data?.name || entity.name || (mark.gate ? 'Gate' : 'Station');
         if (entity.data?.services?.includes('trade')) market = true;
+        if (berthStationId && role === 'station' && entity.data?.stationId === berthStationId) {
+          drawStationGlyph(ctx, at.x, at.y);
+        }
       } else {
         offEdgeInfra.push({ entity, role, color, at, distW });
       }
