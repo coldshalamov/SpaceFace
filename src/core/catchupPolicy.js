@@ -210,7 +210,7 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
     baseline, stamps: new Map(), reseed: new Set(), seeded: true, mode,
   });
   // Compile elapsed clocks only for slow owners and owners with slower scans.
-  // Full-rate systems still take one lookup with no tick-time allocations.
+  // The stepper binds these once per owner. Full-rate rows carry no clock.
   const timedOwners = new Set([...calendar, ...cadenced]);
   const clocks = new Map();
   for (const system of all) {
@@ -306,8 +306,7 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
     const elapsed = simTime - prev;
     return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : fixedDt;
   }
-  function prepareUpdate(system, fixedDt, host) {
-    const clock = clocks.get(system);
+  function prepareUpdate(system, fixedDt, host, clock = clocks.get(system)) {
     if (!clock || !isProductionClockState(host)) return null;
     const dt = clock.timed ? elapsedDt(system, fixedDt, host) : fixedDt;
     clock.dt = dt;
@@ -347,6 +346,7 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
     catchupTickQueues: calendar.length || cadenced.length ? catchupTickQueues : null,
     modePartitions,
     updateDt,
+    clockFor: system => clocks.get(system),
     prepareUpdate,
     noteStepMode,
     /**

@@ -22,10 +22,22 @@ export function createAuthoritativeStepper({
   const keepaliveRequest = { state, input, getSystem, dt: 0, wallDt: 0, onInvoke: null };
   const systemNames = postInputPartitions?.all.map(system => system.name) || [];
   // Owners the manifest lets sleep (SYSTEM_IDLE) and own a probe for.
-  const idleOwners = new Set();
+  // Queue membership is fixed by the scheduler. Bind clocks and idle probes once,
+  // but look up update on the live owner so a reinitialised system still takes over.
+  const entries = new Map();
+  const queues = new WeakMap();
   for (const system of postInputPartitions?.all || []) {
-    const probe = system && SYSTEM_IDLE[system.name];
-    if (probe && typeof system[probe] === 'function') idleOwners.add(system);
+    const probe = SYSTEM_IDLE[system.name];
+    entries.set(system, { system, clock: postInputPartitions.clockFor?.(system), idle: !!probe && typeof system[probe] === 'function' });
+  }
+  function stepQueue() {
+    const queue = updateQueueForThisStep(postInputPartitions, state);
+    let rows = queues.get(queue);
+    if (!rows) {
+      rows = queue.map(system => entries.get(system));
+      queues.set(queue, rows);
+    }
+    return rows;
   }
   const hasDispatchMode = typeof bus?.setDispatchMode === 'function';
 
@@ -101,13 +113,12 @@ export function createAuthoritativeStepper({
         }
         publishBoundary(tickBoundary);
         postInputPartitions.drainStep(dt, state);
-        const queue = updateQueueForThisStep(postInputPartitions, state);
-        const prepareUpdate = postInputPartitions.prepareUpdate;
+        const queue = stepQueue();
         for (let i = 0; i < queue.length; i++) {
-          const system = queue[i];
-          const clock = prepareUpdate(system, dt, state);
-          if (idleOwners.size && idleOwners.has(system) && system.hasWork(state) === false) continue;
-          system.update(clock?.dt ?? dt, state, clock?.work);
+          const { system, clock, idle } = queue[i];
+          const turn = clock && postInputPartitions.prepareUpdate(system, dt, state, clock);
+          if (idle && system.hasWork(state) === false) continue;
+          system.update(turn?.dt ?? dt, state, turn?.work);
         }
         if (deferred) bus?.drainStepDeferred?.();
         if (core?.lifetimeSweep) core.lifetimeSweep(dt, state);
@@ -138,28 +149,18 @@ export function createAuthoritativeStepper({
       try { postInputPartitions.drainStep(dt, state); }
       finally { if (measure) recordTiming(perf, profile, now, 'core.tickDrains', drainStart); }
 
-      const queue = updateQueueForThisStep(postInputPartitions, state);
-      const prepareUpdate = postInputPartitions.prepareUpdate;
+      const queue = stepQueue();
       for (let i = 0; i < queue.length; i++) {
-        const system = queue[i];
-        const clock = prepareUpdate(system, dt, state);
-        if (idleOwners.size && idleOwners.has(system)) {
-          // The probe is the owner's whole cost on a quiet tick; it is timed under its name.
-          const t = measure ? now() : 0;
-          const idle = system.hasWork(state) === false;
-          if (idle) {
-            if (measure) recordTiming(perf, profile, now, system.name, t);
-            continue;
-          }
-          if (countSystems) tier1.countSystemInvocation(system.name);
-          try { system.update(clock?.dt ?? dt, state, clock?.work); }
-          finally { if (measure) recordTiming(perf, profile, now, system.name, t); }
-          continue;
-        }
-        if (countSystems) tier1.countSystemInvocation(system.name);
+        const { system, clock, idle } = queue[i];
+        const turn = clock && postInputPartitions.prepareUpdate(system, dt, state, clock);
         const t = measure ? now() : 0;
-        try { system.update(clock?.dt ?? dt, state, clock?.work); }
-        finally { if (measure) recordTiming(perf, profile, now, system.name, t); }
+        try {
+          if (idle && system.hasWork(state) === false) continue;
+          if (countSystems) tier1.countSystemInvocation(system.name);
+          system.update(turn?.dt ?? dt, state, turn?.work);
+        } finally {
+          if (measure) recordTiming(perf, profile, now, system.name, t);
+        }
       }
 
       if (deferred) bus?.drainStepDeferred?.();
