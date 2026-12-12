@@ -531,17 +531,38 @@ function stationFuelTank(wrecked) {
     }
     const radius = wrecked ? 12 : 13; // wreck rides at 0.9x the intact drum, as in _wreckSpec
     let cx, cz, rot, focus;
-    // Ahead of the pilot on their heading, centred: in this replay the pilot is inbound to
-    // Helios, so the station hull fills the background beyond the drum and the cradle struts
-    // run back toward it. (Berthing the display tank on the flank itself put the dock lane
-    // and traffic containers on the camera->tank line in every framing tried: the drum was
-    // occluded at frame centre three shots running. The ahead-of-pilot seat is the framing
-    // the original still used, where the tank demonstrably renders.)
-    const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
-    cx = pl.pos.x + Math.cos(heading) * 110;
-    cz = pl.pos.z + Math.sin(heading) * 110;
-    rot = heading + (wrecked ? 0.4 : 0);
-    focus = { x: cx, z: cz };
+    // Berth due north outboard of the deck dressing: the drum sits off the north face with the
+    // hull behind it and its struts running back toward the face. The ahead-of-pilot seat was
+    // retired: at tick 500 a replay cargo container sits exactly 110 wu ahead of the pilot, so
+    // every ahead-of-pilot framing photographed that container box at frame centre.
+    if (station) {
+      // Due north at r185 (dockRadius + 95): outboard of the north deck dressing (faces reach
+      // ~r170; a berth at r105 sits inside it) and clear of the west corridor, where replay
+      // cargo containers transit the camera line. The hull fills the background south of the
+      // drum and the cradle struts reach back toward its north face.
+      let dx = 0, dz = -1;
+      const ang = Math.atan2(dz, dx);
+      const dockRadius = station.data?.dockRadius || station.radius || 90;
+      const dist = dockRadius + 95;
+      cx = station.pos.x + dx * dist;
+      cz = station.pos.z + dz * dist;
+      rot = ang + (wrecked ? 0.4 : 0);
+      focus = { x: cx, z: cz };
+      // Pose the pilot at a fixed approved point south of the drum, heading north at it: the
+      // replay's tick-500 pilot pose varies between host boots, which flipped earlier framings
+      // between clear and occluded run to run. A posed pilot makes the captured camera offset
+      // deterministic. Presentation pose only, pre-attach.
+      pl.pos.x = cx;
+      pl.pos.z = cz + 170;
+      if (pl.prevPos) Object.assign(pl.prevPos, pl.pos);
+      pl.rot = -Math.PI / 2;
+    } else {
+      const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
+      cx = pl.pos.x + Math.cos(heading) * 110;
+      cz = pl.pos.z + Math.sin(heading) * 110;
+      rot = heading + (wrecked ? 0.4 : 0);
+      focus = { x: cx, z: cz };
+    }
     // Display-only body keyed on payloadType (the tank's authored kind): no stationPartId, so
     // the live parts system neither seats it at the berth anchor nor strikes it as a wreck.
     const spawned = spawn({ type: 'payload', pos: { x: cx, z: cz }, vel: { x: 0, z: 0 }, rot,
@@ -552,7 +573,10 @@ function stationFuelTank(wrecked) {
         masslineTetherable: false, name: wrecked ? 'Helios fuel tank wreck' : 'Helios fuel tank',
         scanLabel: wrecked ? 'Fuel Tank Wreck' : 'Fuel Tank' } });
     return { events: [], holdFrames: 12, spawned: spawned ? 1 : 0, wrecked,
-      focus, focusAbsolute: true, camPush: 0.85, station: station ? (station.data?.stationId || null) : null,
+      // Absolute seat dollied in (camPush 0.35): the first framing of this look pass (push 0.6,
+      // ~60-90 wu) rendered the full procedural drum; wider seats draw a container-box proxy
+      // for the payload body instead (render-lane substitution, tracked in the receipt).
+      focus, focusAbsolute: true, camPush: 0.35, station: station ? (station.data?.stationId || null) : null,
       tankPos: [Math.round(cx), Math.round(cz)], stationPos: station ? [Math.round(station.pos.x), Math.round(station.pos.z)] : null };
   };
 }
