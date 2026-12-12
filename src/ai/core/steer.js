@@ -24,6 +24,17 @@ export function clearMap(map) {
   for (let i = 0; i < CONTEXT_SLOTS; i++) map[i] = 0;
 }
 
+/** Reuse the motor's obstacle field. A barely different score is not
+ * enough to reverse a bank, a closed shoulder is. */
+export function favorOpenShoulder(rec, danger) {
+  const mask = CONTEXT_SLOTS - 1;
+  const seat = Math.round(Math.atan2(rec.dodgeZ, rec.dodgeX) / SLOT_ANGLE) & mask;
+  if (danger[seat] > 0.30 && danger[seat] > danger[(seat + CONTEXT_SLOTS / 2) & mask] + 0.20) {
+    rec.dodgeX = -rec.dodgeX;
+    rec.dodgeZ = -rec.dodgeZ;
+  }
+}
+
 /**
  * Interest toward a unit direction (dx, dz). `width` shapes the lobe: 0 = only directions within
  * 90° score (Fray's dot clamp); a positive width leaks a little interest to the sides so a masked

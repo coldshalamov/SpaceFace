@@ -48,6 +48,7 @@ export function createDoctrineTellMethods({
     },
 
     _onDoctrineTellPhase(p) {
+      if (p?.waspWing != null) return this._powerFx?.endDoctrineTell(p);
       if (!isDoctrineDangerTellEnd(p, this.state?.playerId)) return;
       this._powerFx?.endDoctrineTell(p);
       for (const slot of this._doctrineTells || []) {

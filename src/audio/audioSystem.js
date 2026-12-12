@@ -6003,6 +6003,21 @@ export const audio = {
     if (isPlayerHit) this._applyPriorityCue(selfHitPriorityCue(layer));
   },
 
+  // Rank delays are part of the same pass. Collect the closest flare of
+  // the lead rank before scheduling its voice, regardless of event order.
+  _drainWaspPasses() {
+    const wings = this.rt._waspPasses;
+    for (const [wing, pass] of wings) {
+      const age = this.state.simTime - pass.start;
+      if (age < 0 || age >= 1.25) { wings.delete(wing); continue; }
+      if (!pass.pending) continue;
+      pass.pending = false;
+      const ship = this.state.entities.get(pass.id);
+      if (age > 0.25 || !ship?.pos || ship.alive === false || ship.occupantGeneration !== pass.generation) continue;
+      this.play('sfx_wasp_pass', { entityId: ship.id, position: ship.pos, velocity: ship.vel, gain: 0.54, captionOwned: true });
+    }
+  },
+
   _onDoctrineTelegraphAudio(p) {
     // The Reaver pack call is unmistakable by law (W1): one ascending horn per caller per lead
     // window, ahead of the doctrine-signature gate (pack callers carry no doctrine signature row).
@@ -6039,6 +6054,20 @@ export const audio = {
         this.play('sfx_ui_alert', { gain: 0.32, rate: 1.5 });
       }
       return;
+    }
+    if (p?.waspWing != null && p.targetId === this.state.playerId && !this.rt._paused && !this.rt._lifecycleSuspended) {
+      const ship = this.state.entities.get(p.entityId);
+      if (!ship?.pos || ship.alive === false || ship.occupantGeneration !== p.sourceGeneration) return;
+      const wings = this.rt._waspPasses ||= new Map();
+      const last = wings.get(p.waspWing);
+      const now = this.state.simTime;
+      if (!last || now < last.start || now - last.start >= 1.25 || last.pending) {
+        const ear = this._playerPos();
+        const d2 = (ship.pos.x - ear.x) ** 2 + (ship.pos.z - ear.z) ** 2;
+        if (!last?.pending || last.d2 > d2) {
+          wings.set(p.waspWing, { start: now, pending: true, d2, id: ship.id, generation: p.sourceGeneration });
+        }
+      }
     }
     if (!p || !DOCTRINE_AUDIO_SIGNATURES[p.doctrineId]) return;
     if (p.targetId != null && p.targetId !== this.state.playerId) return;
@@ -8199,6 +8228,7 @@ export const audio = {
     // New Game or a save restore: the next run must be able to speak from tick zero.
     rt._combatFeedbackAdmit = null;
     rt._packCallHorned?.clear();
+    rt._waspPasses?.clear();
     rt._shieldRestored = false;
     this._releaseMixVoice('_shieldRestoreVoice');
     this._releaseLineVoices();
@@ -10853,6 +10883,7 @@ export const audio = {
   _frame() {
     const rt = this.rt, ctx = rt && rt.ctx;
     if (!ctx || rt._lifecycleSuspended || ctx.state !== 'running') return;
+    if (!rt._paused && rt._waspPasses?.size) this._drainWaspPasses();
     this._stepWantedSearchAudio();
     // DEMO-ADV-2: a payoff held by the opening's throw lesson replays here the frame it lands.
     this._drainOpeningPayoffs();

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AICoreBrain } from '../src/ai/core/brain.js';
+import { AICoreBrain, PACK_PHASE } from '../src/ai/core/brain.js';
+import { captureFighterRows, restoredFighterRows } from '../src/ai/core/save.js';
 import { setEntityDoctrine } from '../src/ai/doctrine.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
@@ -35,6 +36,65 @@ function flight(kinds, solids = []) {
   }
   return { state, bus, brain, pilot, wing, step };
 }
+
+test('a broken Wasp front keeps its missing tooth through commit and Continue', () => {
+  const { state, brain, wing, step, bus } = flight(Array(5).fill('wasp_swarmer'));
+  for (const [i, e] of wing.entries()) e.pos.z = (i - 2) * 32;
+  const flares = [];
+  bus.on('ai:telegraph', e => flares.push(e));
+  for (let n = 0; n < 110 && !flares.length; n++) step();
+  assert.equal(flares.length, 5);
+  assert.deepEqual(brain.units.map(r => r.pass.slot), [0, 1, 2, 3, 4]);
+  assert.ok(flares.every(e => e.waspWing === 'gate' && e.durationTicks === 15));
+  const lead = brain.units[0].entity;
+  lead.alive = false;
+  step();
+  const rows = JSON.parse(JSON.stringify(captureFighterRows(brain, state)));
+  const resumed = new AICoreBrain({ seed: 11 });
+  resumed.step(state, { bus, restoredFighters: restoredFighterRows(rows, state, new Map()) },
+    state.entityList, state.tick);
+  for (let i = 0; i < 14; i++) {
+    step();
+    resumed.step(state, { bus }, state.entityList, state.tick);
+  }
+  for (const run of [brain, resumed]) {
+    assert.deepEqual(run.units.map(r => r.pass.slot), [1, 2, 3, 4]);
+    assert.deepEqual(run.units.map(r => {
+      assert.equal(r.phase, PACK_PHASE.STRIKE);
+      const p = r.entity.pos;
+      return Math.round(p.z - p.x * r.strikeZ / r.strikeX);
+    }), [-66, 66, -132, 132]);
+  }
+  const legacy = captureFighterRows(brain, state);
+  for (const row of legacy) delete row.pass;
+  const old = new AICoreBrain({ seed: 11 });
+  old.step(state, { bus, restoredFighters: restoredFighterRows(legacy, state, new Map()) },
+    state.entityList, state.tick);
+  assert.deepEqual(old.units.map(r => r.strikeZ), brain.units.map(r => r.strikeZ));
+});
+
+test('a missed Wasp carries its line, banks away from the last fix and yields to a catch', () => {
+  const { state, brain, pilot, wing: [e], step } = flight(['wasp_swarmer']);
+  for (let i = 0; i < 120 && brain.records.get(e.id)?.phase !== PACK_PHASE.STRIKE; i++) step();
+  const rec = brain.records.get(e.id);
+  assert.equal(rec.phase, PACK_PHASE.STRIKE);
+  pilot.pos.z = 65;
+  e.pos.x = 0;
+  step();
+  e.pos.x = -190;
+  for (let i = 0; i < 40 && rec.phase !== PACK_PHASE.RECOVER; i++) step();
+  assert.equal(rec.phase, PACK_PHASE.RECOVER);
+  assert.equal(rec.pass.slot, -1);
+  pilot.pos.z = -90;
+  for (let i = 0; i < 18; i++) step();
+  assert.ok(Math.cos(rec.req.targetHeading) < -0.98, 'no immediate turn back toward a sidestep');
+  for (let i = 0; i < 19; i++) step();
+  assert.ok(Math.sin(rec.req.targetHeading) < -0.25, 'banks away from the remembered positive-Z fix');
+  state.player = { tether: { active: true, attachmentId: 17 } };
+  state.combat = { attachments: { byId: { 17: { ownerId: pilot.id, targetId: e.id, state: 'active' } } } };
+  step();
+  assert.equal(brain.has(e.id), false);
+});
 
 test('one ordered wing spreads solid reads, keeps all motors and breaks away after a warned burst', () => {
   const { state, brain, pilot, wing, step, bus } = flight(Array(6).fill('wasp_swarmer'));
@@ -88,6 +148,9 @@ test('a guard finishes its thrown-body reaction while a Wasp keeps its lane', ()
   const { brain, wing: [guard, wasp], step } = flight(['choir_zealot', 'wasp_swarmer'], [rock]);
   for (let i = 0; i < 20; i++) {
     step();
+    // The approaching mass brushes across the centre line while the
+    // escort is still reacting. An open escape must not flip sides.
+    if (i === 3) rock.pos.z = -1;
     rock.pos.x += rock.vel.x / 60;
   }
   const rec = brain.records.get(guard.id);

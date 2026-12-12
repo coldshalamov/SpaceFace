@@ -444,6 +444,13 @@ export const RECIPES = [
   // These are short telegraphs, never loops. One squad cue is enough to teach the ear whether the
   // incoming actor will fly through, seize with a line, or hold range and charge a shot.
   {
+    id: 'sfx_wasp_pass',
+    category: 'weapon', type: 'oscillator', wave: 'sawtooth', dopplerEnabled: true,
+    baseFreq: 560, freqSweep: [560, 347], sweepTimeS: 0.32,
+    gainEnvelope: { attack: 0.032, sustain: 0.045, release: 0.27 },
+    filterType: 'bandpass', filterFreq: 1350, filterQ: 1.3,
+  },
+  {
     id: 'sfx_doctrine_flyby',
     category: 'weapon',
     type: 'oscillator',

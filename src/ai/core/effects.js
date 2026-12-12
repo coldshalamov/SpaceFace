@@ -224,6 +224,7 @@ export function announcePackWindup(bus, rec, tick, player) {
   const tell = packTellTicks(arch);
   bus.emit('ai:telegraph', {
     entityId: rec.id,
+    ...(rec.pass && { waspWing: rec.wing ?? rec.id, sourceGeneration: rec.generation, tags: ['wasp_pass'] }),
     targetId: player.id,
     doctrineId: rec.entity.data.ai.combatDoctrineId || arch.doctrineId,
     phase: arch.windupPhase,
@@ -241,6 +242,7 @@ export function announcePackPhase(bus, rec, tick, player, doctrineId, name, stri
   const arch = rec.arch;
   bus.emit('ai:doctrinePhase', {
     entityId: rec.id,
+    ...(rec.pass && { waspWing: rec.wing ?? rec.id, sourceGeneration: rec.generation }),
     targetId: player ? player.id : null,
     doctrineId,
     flightProfile: null,

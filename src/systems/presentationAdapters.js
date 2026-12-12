@@ -972,6 +972,8 @@ function sectorArrivalAudio(cue) {
 }
 
 function doctrineCueOwnsAudio(cue) {
+  // The wing shares one positional voice. Keep captions and the hull tell per pilot.
+  if (cue.id === 'combat.doctrine.setup' && cue.tags?.includes('wasp_pass')) return false;
   if (finite(cue && cue.budgets && cue.budgets.voices, 0) <= 0) return false;
   // Full flee already owns a faction bark/combat-outcome voice. Phase recovery has no such owner.
   if (cue.id === 'combat.doctrine.withdraw' && cue.sourceEvent === 'ai:flee') return false;

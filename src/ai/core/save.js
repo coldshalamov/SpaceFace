@@ -24,6 +24,7 @@ export function captureFighterRows(brain, state, pending) {
       row.strikeX = r.strikeX;
       row.strikeZ = r.strikeZ;
       row.closest = Number.isFinite(r.closest) ? r.closest : null;
+      if (r.pass && (r.pass.slot >= 0 || r.pass.exitSide)) row.pass = { ...r.pass };
     }
     rows.push(row);
   }
@@ -92,6 +93,18 @@ export function resumeFighter(r, saved, state, doctrines) {
     r.strikeX = saved.strikeX;
     r.strikeZ = saved.strikeZ;
     r.closest = saved.closest ?? Infinity;
+    // Pre-comb rows keep their committed strike. The next ingress
+    // reserves a fresh slot through the ordinary ordered flight pass.
+    const pass = saved.pass;
+    if (r.pass && Number.isInteger(pass?.slot) && pass.slot >= -1 && pass.slot < 32
+      && Number.isFinite(pass.axisX) && Math.abs(pass.axisX) <= 1
+      && Number.isFinite(pass.axisZ) && Math.abs(pass.axisZ) <= 1
+      && (pass.exitSide === -1 || pass.exitSide === 0 || pass.exitSide === 1)) {
+      r.pass.slot = pass.slot;
+      r.pass.axisX = pass.axisX;
+      r.pass.axisZ = pass.axisZ;
+      r.pass.exitSide = pass.exitSide;
+    }
   }
   if (saved.phase != null) {
     r.phase = saved.phase;

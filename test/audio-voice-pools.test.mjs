@@ -131,6 +131,11 @@ globalThis.cancelAnimationFrame = () => {};
 
 after(() => { try { audio.destroy(); } catch (_) { /* already down */ } });
 
+import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
+import { presentationAdapters } from '../src/systems/presentationAdapters.js';
+import { announcePackWindup } from '../src/ai/core/effects.js';
+import { PACK_ARCHETYPES } from '../src/data/aiBehaviours.js';
+
 function makeState() {
   const player = {
     id: 1, isPlayer: true, alive: true, type: 'ship', team: 'player',
@@ -494,6 +499,43 @@ test('one creak pans toward the load and the twin chord needs both loaded shares
   bus.emit('tether:attached', { targetId: target.id });
   bus.emit('tether:latched', { targetId: target.id });
   assert.equal(rt.voices.length, before);
+});
+
+test('a dozen Wasps share the nearest flare, keeping a second wing audible across the bow', () => {
+  const { state, bus, rt } = boot('low');
+  state.run = { kind: 'survival', phase: 'active' };
+  Object.create(presentationOrchestrator).init({ state, bus });
+  Object.create(presentationAdapters).init({ state, bus });
+  const setup = [];
+  bus.on('audio:cue', p => { if (p.cueId === 'combat.doctrine.setup') setup.push(p); });
+  function sound(id, x, wing = 'port') {
+    const entity = { id, pos: { x, z: 0 }, alive: true, occupantGeneration: 1,
+      data: { ai: {}, lootTableId: 'wasp_swarmer', runCohort: 'survival' } };
+    state.entities.set(id, entity);
+    announcePackWindup(bus, { entity, id, wing, generation: 1, pass: {},
+      arch: PACK_ARCHETYPES.wasp_swarmer }, state.tick, state.entities.get(1));
+  }
+  function step(tick) {
+    bus.flush();
+    audio._frame();
+    state.tick = tick;
+    state.simTime = tick / 60;
+  }
+  for (let i = 2; i <= 6; ++i) sound(i, i === 5 ? -160 : -300);
+  sound(20, 160, 'starboard');
+  step(24);
+  for (let i = 7; i <= 11; ++i) sound(i, -125);
+  step(48);
+  sound(12, -90);
+  sound(13, -95);
+  sound(21, 80, 'lost');
+  state.entities.get(21).occupantGeneration++;
+  step(72);
+  assert.equal(setup.length, 0, 'no generic voice plays over the wing');
+  const voices = rt.voices.filter(v => v.recipeId === 'sfx_wasp_pass');
+  assert.equal(voices.length, 2);
+  assert.ok(voices[0]._panner.pan.value > 0);
+  assert.equal(voices[0]._panner.pan.value, -voices[1]._panner.pan.value);
 });
 
 test('one pack horn per calling flank, opposite sides keep the same cap and opposite camera pan', () => {

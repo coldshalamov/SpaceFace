@@ -130,6 +130,23 @@ function emitTellLight(fx, y, x, z, size, gain, c, dx = 0, dz = 0, span = 0) {
     span ? SPARK_SHAPE.STREAK : SPARK_SHAPE.GLOW, SPARK_ADD);
 }
 
+// Fork during wind-up, then pull parallel as the pilot commits.
+function emitWaspBackbeat(field, e, x, z, k, committed, c) {
+  const still = field.reduced?.motion;
+  const lateral = still ? 0.98 : committed ? 0.42 : 0.42 + 0.56 * Math.min(k / 0.6, (1 - k) / 0.4);
+  const length = still ? 1.6 : committed ? 2.4 : 1.1 + 0.9 * k;
+  const gain = still ? 1.15 : committed ? 1.6 : 0.8 + 0.7 * k;
+  const h = Number.isFinite(e.rot) ? e.rot : 0;
+  const fx = Math.cos(h), fz = Math.sin(h);
+  const r = Math.max(7, Math.min(36, e.radius || 10));
+  const y = 2 + r * 0.54;
+  const aftX = x - fx * r * 0.87, aftZ = z - fz * r * 0.87;
+  for (let side = -1; side <= 1; side += 2) {
+    emitTellLight(field, y, aftX - fz * side * r * lateral, aftZ + fx * side * r * lateral,
+      Math.max(1.45, r * 0.16), gain, c, -fx, -fz, r * length);
+  }
+}
+
 export class PowerFx {
   /**
    * @param {THREE.Object3D} scene
@@ -562,6 +579,8 @@ export class PowerFx {
     const d = e.data || {};
     const job = (exact && p.sourceCombatJob) || enemyTellJobFor(d)
       || (exact ? enemyJobFor(p.sourceEnemyTypeId)?.job : null);
+    const wasp = p.waspWing != null;
+    if (wasp && (e.alive === false || (p.sourceGeneration != null && p.sourceGeneration !== e.occupantGeneration))) return;
     const dur = Math.max(0.25, Math.min(4, (Number(p.durationTicks) || 60) / 60));
     const tells = this.tells || (this.tells = new Map());
     const key = exact ? JSON.stringify([e.id, p.sourceGeneration]) : e.id;
@@ -573,6 +592,7 @@ export class PowerFx {
     tells.set(key, {
       id: e.id,
       generation: e.occupantGeneration,
+      wasp, committed: false,
       targetId: p.targetId,
       job,
       signal: ENEMY_JOB_TELL[job] || null,
@@ -608,6 +628,15 @@ export class PowerFx {
   }
 
   endDoctrineTell(event) {
+    if (event.waspWing != null) {
+      const tell = this.tells?.get(event.entityId);
+      if (!tell?.wasp || tell.generation !== event.sourceGeneration) return;
+      if (event.fireWindow || event.phase === 'strike') {
+        tell.committed = true;
+        tell.until = this.time + 0.6;
+      } else if (event.phase === 'extend' || event.phase === 'ingress') this.tells.delete(event.entityId);
+      return;
+    }
     const key = JSON.stringify([event.entityId, event.sourceGeneration]);
     const tell = this.tells?.get(key);
     if (tell?.exact && doctrineDangerTellEnds(tell.exact, event)) this.tells.delete(key);
@@ -632,6 +661,7 @@ export class PowerFx {
       const k = exact ? Math.min(1, Math.max(0, (cueTick - exact.tick) / exact.durationTicks))
         : Math.min(1, (t - tl.born) / tl.dur); // 0 -> 1 over the wind-up
       const c = TELL_COLORS[tl.job] || TELL_COLORS.default;
+      if (tl.wasp) emitWaspBackbeat(this, e, ax, az, k, tl.committed, c);
       if (tl.signal && tl.phase !== 'incoming_mass') {
         emitHullTell(this, tl.signal, e, ax, az, k, tl.dur, c);
         if (tl.job !== 'burst' && tl.job !== 'reach' && tl.job !== 'seize') continue;
