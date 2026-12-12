@@ -13,6 +13,7 @@ import {
   shouldKeepPersistentLandmarkResident,
   TABLE_BAND,
   TABLE_COLLECT_HORIZON_SECONDS,
+  TABLE_DECODE_RUNWAY_SECONDS,
   TABLE_FRAME_SKIRT_WU,
   TABLE_PROMOTE_HORIZON_SECONDS,
   TABLE_RESIDENCY_PREFETCH_SECONDS,
@@ -552,6 +553,23 @@ export function makeHoldExemptScanContext(state) {
     // lazily here the first time a walk actually asks (steady state = null).
     envPlayer: undefined,
     envPlayerReady: false,
+  };
+}
+
+// Use the same camera, boost margin and intercept test as flight streaming.
+// The returned predicate is for one synchronous census. A later browser
+// turn can change the camera, the occupant or the active sector.
+export function departureReach(state, requiredIds) {
+  const scan = makeHoldExemptScanContext(state);
+  const playerEnv = scanEnvPlayer(state, scan);
+  const pad = approachDistanceWu(TABLE_SUBMIT_APPROACH_SECONDS, scan.travelSpeedWu);
+  const inbound = (entity, env) =>
+    entityTimeToGlassSeconds(entity, env, state, TABLE_DECODE_RUNWAY_SECONDS, pad) <= TABLE_DECODE_RUNWAY_SECONDS;
+  return entity => {
+    if (!scan.player?.pos || !entity.pos || entity.isPlayer || entity.id === state.playerId
+      || requiredIds?.has(entity.id) || entityIsExplicitRenderFocus(entity, state)) return true;
+    if (entityWithinPlayerRadiusScan(entity, state, scan.prefetchRadius, scan)) return true;
+    return inbound(entity, scan.env) || !!(playerEnv && inbound(entity, playerEnv));
   };
 }
 

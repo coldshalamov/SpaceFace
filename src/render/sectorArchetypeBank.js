@@ -201,6 +201,7 @@ export function collectSectorCastSpecs(state, sectorId = null, options = {}) {
   const sid = String(sectorId || state?.world?.currentSectorId || state?.world?.activeSector?.id || '');
   const isSurvival = options.isSurvival === true || state?.run?.kind === 'survival';
   const byKey = new Map();
+  const approach = isSurvival ? null : options.approach;
 
   // 1. The manifest's closed list for this level stack.
   if (options.includeAmbientShips !== false) {
@@ -208,26 +209,40 @@ export function collectSectorCastSpecs(state, sectorId = null, options = {}) {
       ? levelStackFor({ mode: 'swarm', arenaId: options.arenaId || state?.run?.arenaId || null })
       : levelStackFor({ mode: 'adventure', sectorId: sid || null });
     for (const level of stack) {
-      for (const row of level.rows) addCastRow(byKey, row);
+      for (const row of level.rows) {
+        // Shipyard inventories, all possible encounters and the unrolled
+        // dressing pool are alternatives. During departure, take their actual
+        // live selections below. Retain the authored raid, law and station kits.
+        if (approach && level.tier === 'sector'
+          && (row.family === 'dock-preview' || row.family === 'sector-ambient'
+            || row.family === 'traffic-role' || String(row.id).startsWith('dressing:'))) continue;
+        addCastRow(byKey, row);
+      }
     }
   }
 
   // 2. What the live world holds: entities, dressing rows, field rocks, shelved far actors.
-  const entities = Array.isArray(state?.entityList) ? state.entityList : [...(state?.entities?.values?.() || [])];
-  for (const entity of entities) {
-    if (!entity || entity.alive === false) continue;
-    const home = entity.homeSectorId || entity.data?.homeSectorId || entity.data?.sectorId || null;
-    if (entity.isPlayer !== true && sid && home && String(home) !== sid) continue;
-    if (!addRestoredWreck(byKey, entity, options.resolvePackage)) inspectObjectIntoCast(byKey, entity, 'place', 'entity');
-  }
   const live = (rows, kind, tag) => {
-    for (const row of rows || []) {
-      if (!row || row.alive === false) continue;
-      const home = row.homeSectorId || row.data?.homeSectorId || null;
-      if (sid && home && String(home) !== sid) continue;
-      inspectObjectIntoCast(byKey, row, kind, tag);
+    for (const entity of rows || []) {
+      if (!entity || entity.alive === false) continue;
+      const home = entity.homeSectorId || entity.data?.homeSectorId || entity.data?.sectorId;
+      const pilot = entity.isPlayer || (state?.playerId != null && entity.id === state.playerId);
+      if (!pilot && sid && home && String(home) !== sid) continue;
+      if (!pilot && approach && !approach(entity)) continue;
+      if (approach && options.resolvePackage && entity.type !== 'ship') {
+        const spec = options.resolvePackage(entity);
+        if (spec?.file) {
+          addCastItem(byKey, spec.file, entity.type === 'wreck' ? 'wreck' : kind, tag, spec.slot);
+          continue;
+        }
+      }
+      if (approach || !addRestoredWreck(byKey, entity, options.resolvePackage)) {
+        inspectObjectIntoCast(byKey, entity, kind, tag);
+      }
     }
   };
+  live(state?.entityList ?? state?.entities?.values?.(), 'place', 'entity');
+  if (approach) live(state?.render?.combatActors?.entities?.values?.(), 'ship', 'actor');
   live(state?.world?.dressing?.rows, 'dressing', 'dressing');
   live(state?.world?.asteroidField?.rocks, 'rock', 'asteroid-field');
   live(state?.world?.farActors?.rows, 'ship', 'far-actor');
@@ -309,6 +324,7 @@ export function createSectorArchetypeBank(options = {}) {
   const residentKeys = Object.freeze({ has: (key) => planTable.isResident(key) });
   const inFlightBySector = new Map(); // sectorId -> Promise
   let activeSectorId = null;
+  let castEpoch = 0;
 
   function makeDefaultLoadItem(renderer, role) {
     if (!renderer || !renderer.domElement) return null;
@@ -358,11 +374,12 @@ export function createSectorArchetypeBank(options = {}) {
     concurrency = defaultConcurrency(),
     isAborted = null,
     pinActive = true,
+    approach = null,
   } = {}) {
     const sid = String(sectorId || state?.world?.currentSectorId || '');
     if (!sid) return { sectorId: null, skipped: true, reason: 'missing-sector-id' };
 
-    const manifest = collectSectorCastSpecs(state, sid, options);
+    const manifest = collectSectorCastSpecs(state, sid, approach ? { ...options, approach } : options);
     if (pinActive) {
       if (activeSectorId && activeSectorId !== sid) {
         releaseSectorPin(activeSectorId);
@@ -373,12 +390,14 @@ export function createSectorArchetypeBank(options = {}) {
       }
     }
 
-    while (inFlightBySector.has(sid)) {
+    const epoch = castEpoch;
+    const active = () => epoch === castEpoch && (!pinActive || activeSectorId === sid) && !isAborted?.();
+    while (active() && inFlightBySector.has(sid)) {
       await inFlightBySector.get(sid);
     }
     // A joined request may have satisfied most of this cast while we waited.
+    if (!active()) return { sectorId: sid, aborted: true, requested: 0 };
     const pending = diffSectorCastManifest(manifest, residentKeys);
-
     const texturesToPin = [];
     const failedItems = [];
     const effectiveLoadItem = typeof loadItem === 'function'
@@ -391,7 +410,8 @@ export function createSectorArchetypeBank(options = {}) {
       async (item) => {
         try {
           if (typeof effectiveLoadItem === 'function') {
-            const result = await effectiveLoadItem(item, { sectorId: sid, manifest });
+            const result = await effectiveLoadItem(item, { sectorId: sid, manifest, isActive: active });
+            if (!active()) return;
             if (result === null) { failedItems.push(item); return; }
             if (result) collectTexturesFromRecord(result, texturesToPin);
           }
@@ -401,7 +421,7 @@ export function createSectorArchetypeBank(options = {}) {
         }
         planTable.notePlanKey(item.key, RESOURCE_STATE.DECODED, { sectorId: sid });
       },
-      isAborted,
+      () => !active(),
     );
     inFlightBySector.set(sid, work);
     let outcome;
@@ -411,7 +431,7 @@ export function createSectorArchetypeBank(options = {}) {
       if (inFlightBySector.get(sid) === work) inFlightBySector.delete(sid);
     }
 
-    if (pinActive && texturesToPin.length > 0) {
+    if (pinActive && active() && texturesToPin.length > 0) {
       pinTextureBankForSector(sid, texturesToPin);
     }
     return Object.freeze({
@@ -420,7 +440,7 @@ export function createSectorArchetypeBank(options = {}) {
       requested: pending.length,
       completed: outcome.completed,
       failed: outcome.failed,
-      aborted: outcome.aborted,
+      aborted: outcome.aborted || !active(),
       failedKeys: Object.freeze(failedItems.map((item) => item.key)),
       failedFamilies: Object.freeze([...new Set(failedItems.map((item) => item.sources?.values().next().value || item.kind))]),
       residentCount: planTable.residentCount(),
@@ -766,8 +786,7 @@ export function createSectorArchetypeBank(options = {}) {
       if (!heldId) continue;
       leaseSector.delete(owner);
       const held = sectorLoads.get(entryIdBySector.get(heldId));
-      if (held && held !== entry) dropLease(held, owner);
-      else if (held) dropLease(held, owner);
+      if (held) dropLease(held, owner);
     }
     entry.arrivalEpoch = enterEpoch;
     entry.touchEpoch = undefined;
@@ -841,6 +860,11 @@ export function createSectorArchetypeBank(options = {}) {
 
   /** Every lease goes (a new game or a loading reset); decoded files stay cached. */
   function releaseAll(reason = 'sector-load-reset') {
+    // Opening casts pin directly, without an arrival lease. A same-sector
+    // retry must not wait on a canceled decoder or accept its old callback.
+    if (activeSectorId) releaseSectorPin(activeSectorId);
+    castEpoch++;
+    inFlightBySector.clear();
     for (const entry of sectorLoads.values()) {
       entry.leases.clear();
       entry.handles.clear();
@@ -857,6 +881,7 @@ export function createSectorArchetypeBank(options = {}) {
 
   /** The renderer is torn down: retire every entry and its residency owner. */
   function dispose(reason = 'renderer-destroyed') {
+    releaseAll(reason);
     for (const entry of [...sectorLoads.values()]) retireEntry(entry, reason);
     sectorLoads.clear();
     entryIdBySector.clear();
@@ -893,7 +918,11 @@ export function createSectorArchetypeBank(options = {}) {
     if (residency && typeof residency.unpinSectorResidency === 'function') {
       residency.unpinSectorResidency(sid);
     }
-    if (activeSectorId === sid) activeSectorId = null;
+    if (activeSectorId === sid) {
+      activeSectorId = null;
+      castEpoch++;
+      inFlightBySector.delete(sid);
+    }
     return true;
   }
 

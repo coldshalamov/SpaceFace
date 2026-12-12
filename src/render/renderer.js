@@ -66,6 +66,7 @@ import {
   entityIsExplicitRenderFocus,
   entityTimeToGlassSeconds,
   entityWithinPlayerRadius,
+  departureReach,
   entityWithinPlayerRadiusScan,
   holdFirstFlightStreaming,
   inboundDecodeRadius,
@@ -14272,6 +14273,7 @@ export const render = {
               observePipelineAdmission(bank.prepareSectorCast({
                 sectorId: recookSectorId,
                 state,
+                approach: departureReach(state, getLoadSession(state).roster.liveSectorFirstFlightIds),
                 pinActive: true,
                 concurrency: 2,
                 isAborted: () => !rendererGenerationIsActive()
@@ -14457,45 +14459,24 @@ export const render = {
                   // entityList. Census from the deferred build queue itself (the
                   // mount-order truth) plus the entity map, resolving every id to
                   // the full row the mount will use.
-                  const scanEntities = [];
-                  const scannedIds = new Set();
-                  const getEntity = (id) => {
-                    try {
-                      return state.entities && typeof state.entities.get === 'function'
-                        ? state.entities.get(id) : null;
-                    } catch (_) { return null; }
-                  };
-                  if (Array.isArray(this._meshBuildQueue)) {
-                    for (let i = this._meshBuildQueueHead | 0; i < this._meshBuildQueue.length; i += 1) {
-                      const queuedEntity = getEntity(this._meshBuildQueue[i]);
-                      if (queuedEntity && !scannedIds.has(queuedEntity.id)) {
-                        scannedIds.add(queuedEntity.id);
-                        scanEntities.push(queuedEntity);
-                      }
-                    }
-                  }
-                  if (state.entities && typeof state.entities.values === 'function') {
-                    for (const queuedEntity of state.entities.values()) {
-                      if (queuedEntity && queuedEntity.id != null && !scannedIds.has(queuedEntity.id)) {
-                        scannedIds.add(queuedEntity.id);
-                        scanEntities.push(queuedEntity);
-                      }
-                    }
-                  }
+                  const reachable = departureReach(state, getLoadSession(state).roster.liveSectorFirstFlightIds);
                   const fileForEntity = new Map();
-                  let resolvedCount = 0;
-                  for (const entity of scanEntities) {
-                    if (!entity || entity.id == null || entity.alive === false) continue;
-                    if (this._meshes.get(entity.id)) continue;
+                  const offerPlace = entity => {
+                    if (!entity || entity.id == null || entity.alive === false
+                      || this._meshes.has(entity.id) || !reachable(entity)) return;
                     let placeFile = null;
                     try { placeFile = resolvePlaceFileForEntity(entity); } catch (_) { placeFile = null; }
-                    if (!placeFile || fileForEntity.has(placeFile)) continue;
+                    if (!placeFile || fileForEntity.has(placeFile)) return;
                     // The measured offenders sort first — ceres mounts are the +0.3 s
                     // builds — so a truncated window still spends itself on them.
                     const ceres = isCeresWorkfleetPlace(entity) || isCeresShipbreakSection(entity);
                     fileForEntity.set(placeFile, { entity, ceres });
-                    resolvedCount += 1;
+                  };
+                  const queue = this._meshBuildQueue;
+                  for (let i = this._meshBuildQueueHead | 0; i < (queue?.length || 0); i++) {
+                    offerPlace(state.entities?.get?.(queue[i]));
                   }
+                  for (const entity of state.entities?.values?.() || []) offerPlace(entity);
                   // The measured offenders do not exist at cook time: the ceres
                   // freighter/wreck rows materialize at the loading→flight seam and
                   // mount ~0.3 s later, so no entity census can ever reach them. The

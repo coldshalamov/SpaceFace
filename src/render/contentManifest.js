@@ -263,12 +263,8 @@ function sourceContext({ maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE, playerShipId
 
 /** Rows of the given levels from every registered source, in source-kind then source order. */
 function levelRows(levels, ctx) {
-  const want = new Set(levels);
-  const out = [];
-  for (const kind of manifestSourceKinds()) {
-    for (const row of manifestSourceRows(kind, ctx)) if (want.has(row.level)) out.push(row);
-  }
-  return out;
+  const index = sourceIndex(ctx);
+  return levels.flatMap(level => index.levels.get(level) || []);
 }
 
 // --- Swarm sources -----------------------------------------------------------------------------
@@ -1053,16 +1049,29 @@ export function levelMode(levelId) {
 }
 
 /** Every row of every registered source for this context, in source-kind order. */
-function allSourceRows(ctx) {
-  const out = [];
-  for (const kind of manifestSourceKinds()) out.push(...manifestSourceRows(kind, ctx));
-  return out;
+// Sources freeze at their first read. Index one launch context at a time so
+// every tier and boss pack can read its own level without flattening all
+// sectors again. A different ship or wave ceiling gets its own source rows.
+let indexedCast;
+function sourceIndex(ctx) {
+  if (indexedCast && indexedCast.maxWave === ctx.maxWave && indexedCast.playerShipId === ctx.playerShipId) return indexedCast;
+  const levels = new Map();
+  const all = [];
+  for (const kind of manifestSourceKinds()) {
+    for (const row of manifestSourceRows(kind, ctx)) {
+      let rows = levels.get(row.level);
+      if (!rows) levels.set(row.level, rows = []);
+      rows.push(row);
+      all.push(row);
+    }
+  }
+  return indexedCast = { ...ctx, levels, all };
 }
 
 /** Every level id the registered sources name, sorted. */
 export function manifestLevelIds({ maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE } = {}) {
   const ids = new Set([LEVEL_TITLE_SHELL]);
-  for (const row of allSourceRows(sourceContext({ maxWave }))) if (row.level) ids.add(row.level);
+  for (const level of sourceIndex(sourceContext({ maxWave })).levels.keys()) if (level) ids.add(level);
   return [...ids].sort();
 }
 
@@ -1073,8 +1082,9 @@ export function manifestLevelIds({ maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE } =
  */
 export function manifestTierRows(tier, { mode = null, levelId = null, maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE, playerShipId = null } = {}) {
   if (tier === 'title') return Object.freeze([]);
-  const rows = allSourceRows(sourceContext({ maxWave, playerShipId })).filter((row) => row.tier === tier
-    && (levelId == null || row.level === levelId)
+  const index = sourceIndex(sourceContext({ maxWave, playerShipId }));
+  const candidates = levelId == null ? index.all : index.levels.get(levelId) || [];
+  const rows = candidates.filter((row) => row.tier === tier
     && (mode == null || levelMode(row.level) === mode));
   return Object.freeze(sortEntries(rows));
 }
