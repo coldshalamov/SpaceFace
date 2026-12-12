@@ -25,6 +25,7 @@ import { counted } from '../core/numberFormat.js';
 import { addCargo } from './cargo.js';
 import { normalizeBlackFlagJobs } from '../missions/blackFlagMissions.js';
 import { normalizeJunoRivalCreditedIds, normalizeJunoRivalLedger } from '../missions/junoRivalLedger.js';
+import { normalizeChampionBountyLedger } from '../missions/championBountyLedger.js';
 import { normalizeLanternWardReward } from '../missions/lanternWardStory.js';
 import { normalizeLanternWardConversation } from '../missions/lanternWardConversation.js';
 import { normalizeStandingOrders } from './captainStandingOrders.js';
@@ -3278,6 +3279,14 @@ export const missionStoryOps = {
     if (Array.isArray(m.junoRivalCreditedIds) && m.junoRivalCreditedIds.length) {
       serialized.junoRivalCreditedIds = normalizeJunoRivalCreditedIds(m.junoRivalCreditedIds);
     }
+    // fh2-u-champion-bounties (fix): the champion bounty completion ledger.
+    // Preserves absence like junoRivalLedger — no completed bounty, no key, so
+    // untouched saves stay byte-identical; a live ledger (known ids only)
+    // round-trips so a finished bounty never re-posts after a reload.
+    const championBountyLedger = normalizeChampionBountyLedger(m.championBountyLedger);
+    if (Object.keys(championBountyLedger).length) {
+      serialized.championBountyLedger = championBountyLedger;
+    }
     return serialized;
   },
 
@@ -3410,6 +3419,15 @@ export const missionStoryOps = {
       state.missions.junoRivalCreditedIds = normalizeJunoRivalCreditedIds(data.junoRivalCreditedIds);
     } else {
       delete state.missions.junoRivalCreditedIds;
+    }
+    // fh2-u-champion-bounties (fix): restore the champion bounty ledger so a
+    // completed bounty stays completed after a reload. Absent on old saves —
+    // the field stays absent (reads as {}) until the next completion stamps it.
+    const championBountyLedger = normalizeChampionBountyLedger(data.championBountyLedger);
+    if (Object.keys(championBountyLedger).length) {
+      state.missions.championBountyLedger = championBountyLedger;
+    } else {
+      delete state.missions.championBountyLedger;
     }
     yield 'missions-scalars';
     // Stale-target GC: clear live entity ids; targets re-spawn when the player (re-)enters the sector.

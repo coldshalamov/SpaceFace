@@ -1,5 +1,6 @@
 import { freeProjectileSlot } from '../core/projectileFlight.js';
 import { normalizeJunoRivalCreditedIds, normalizeJunoRivalLedger } from '../missions/junoRivalLedger.js';
+import { normalizeChampionBountyLedger } from '../missions/championBountyLedger.js';
 import { isDetachedCapitalPlate } from '../combat/capitalPlatePersistence.js';
 import {
   saveStoreGeneration as _saveStoreGeneration,
@@ -8680,6 +8681,14 @@ export const save = {
       this.state.missions.junoRivalCreditedIds = normalizeJunoRivalCreditedIds(payload.junoRivalCreditedIds);
     } else {
       delete this.state.missions.junoRivalCreditedIds;
+    }
+    // fh2-u-champion-bounties (fix) fallback (no missions system registered):
+    // the champion bounty ledger rides the same payload; absent on old saves.
+    const championBountyLedger = normalizeChampionBountyLedger(payload.championBountyLedger);
+    if (Object.keys(championBountyLedger).length) {
+      this.state.missions.championBountyLedger = championBountyLedger;
+    } else {
+      delete this.state.missions.championBountyLedger;
     }
     if (payload.story) this.state.story = payload.story;
   },

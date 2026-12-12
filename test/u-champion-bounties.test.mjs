@@ -219,15 +219,38 @@ test('the bounty posts on the Reach dock after the Pit kill, spawns as the Iron 
       assert.ok(purse[0].amount > 0, 'the purse is real money');
       assert.ok(h.state.missions.championBountyLedger.iron_maw, 'the posting is consumed');
 
-      // Reload: a fresh sim over the saved missions bag never re-posts it.
-      const savedMissions = JSON.parse(JSON.stringify(h.state.missions));
+      // Reload through the REAL serialize()/deserialize() path (plain): the
+      // championBountyLedger must ride the payload, so the consumed bounty
+      // never re-posts and no second champion spawns.
+      const payload = JSON.parse(JSON.stringify(h.missionsSys.serialize()));
+      assert.ok(payload.championBountyLedger && payload.championBountyLedger.iron_maw,
+        'serialize() writes the champion bounty ledger');
       const h2 = bootAdventure();
       try {
-        h2.state.missions = savedMissions;
+        h2.missionsSys.deserialize(payload);
+        assert.ok(h2.state.missions.championBountyLedger.iron_maw,
+          'deserialize() restores the champion bounty ledger');
         h2.sim.bus.emit('dock:docked', { stationId: STATION });
         assert.equal(championOffer(h2), undefined, 'consumed bounty stays gone after reload');
+        const capitals = [...h2.state.entities.values()].filter((e) => (
+          e && e.data && e.data.physicalRole === 'capital_hull'
+        ));
+        assert.equal(capitals.length, 0, 'no second champion spawns after reload');
       } finally {
         h2.sim.dispose();
+      }
+
+      // Same proof through the chunked lane (deserializeChunked), which the
+      // async restore uses.
+      const h3 = bootAdventure();
+      try {
+        for (const _ of h3.missionsSys.deserializeChunked(JSON.parse(JSON.stringify(payload)))) { /* drain */ }
+        assert.ok(h3.state.missions.championBountyLedger.iron_maw,
+          'deserializeChunked() restores the champion bounty ledger');
+        h3.sim.bus.emit('dock:docked', { stationId: STATION });
+        assert.equal(championOffer(h3), undefined, 'consumed bounty stays gone after chunked reload');
+      } finally {
+        h3.sim.dispose();
       }
     } finally {
       h.sim.dispose();
@@ -263,6 +286,59 @@ test('an abandoned bounty leaves no purse and no ledger stamp, and posts again o
       assert.ok(championOffer(h), 'the posting returns for a pilot who walks away');
     } finally {
       h.sim.dispose();
+    }
+  } finally {
+    restoreFeatureMaps(flags);
+  }
+});
+
+test('an old save without the champion bounty ledger loads empty and posts normally; garbage entries drop', () => {
+  const flags = snapshotFeatureMaps();
+  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
+  try {
+    const storage = memoryStorage();
+    resetMeta(storage);
+    breakIronMawInThePit(storage);
+
+    // Old-save fixture: the real serialize() payload with the (new) ledger key
+    // deleted, as a save written before the fix would look.
+    const seed = bootAdventure();
+    let oldPayload;
+    try {
+      oldPayload = JSON.parse(JSON.stringify(seed.missionsSys.serialize()));
+    } finally {
+      seed.sim.dispose();
+    }
+    delete oldPayload.championBountyLedger;
+
+    const h = bootAdventure();
+    try {
+      for (const _ of h.missionsSys.deserializeChunked(JSON.parse(JSON.stringify(oldPayload)))) { /* drain */ }
+      assert.deepEqual(h.state.missions.championBountyLedger ?? {},
+        {}, 'absent ledger loads as empty');
+      h.sim.bus.emit('dock:docked', { stationId: STATION });
+      assert.ok(championOffer(h), 'the bounty posts normally from an old save');
+    } finally {
+      h.sim.dispose();
+    }
+
+    // Unknown / garbage ledger entries are dropped on the way in; a bare
+    // completed flag still counts as completed.
+    const h2 = bootAdventure();
+    try {
+      const garbagePayload = JSON.parse(JSON.stringify(oldPayload));
+      garbagePayload.championBountyLedger = {
+        iron_maw: true,
+        forge_regent: { atSimTime: 5 },
+        junk: 'nope',
+      };
+      h2.missionsSys.deserialize(garbagePayload);
+      assert.deepEqual(h2.state.missions.championBountyLedger,
+        { iron_maw: { atSimTime: null } }, 'only the known completed champion survives');
+      h2.sim.bus.emit('dock:docked', { stationId: STATION });
+      assert.equal(championOffer(h2), undefined, 'a garbage-restored completion still blocks the repost');
+    } finally {
+      h2.sim.dispose();
     }
   } finally {
     restoreFeatureMaps(flags);
