@@ -342,7 +342,7 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
     grid-template-areas:"head" "yard" "sheet"; gap:6px 0; }
   ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__yard { top:0; height:auto; min-height:0; }
   ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__hero { left:14%; width:72%; top:6%; height:60%; }
-  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__names { position:absolute !important; left:0; right:0; bottom:0 !important;
+  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__names { --yard-fixed-names:1; position:absolute !important; left:0; right:0; bottom:0 !important;
     top:auto !important; display:flex !important; gap:8px; justify-content:space-between; }
   ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__names > li { position:static !important; transform:none !important;
     left:auto !important; top:auto !important; flex:1 1 0; min-width:0; opacity:1 !important; text-align:center;
@@ -357,7 +357,21 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
   ${PF} .sf-play-ship:not(.is-inline) .sfs__line,
   ${PF} .sf-play-ship:not(.is-inline) .sfs__verdict,
   ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__exotic-line { display:none; }
-  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__exotic { margin-top:8px; padding-top:8px; }
+  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__exotic { margin-top:4px; padding-top:4px; display:flex; align-items:baseline; gap:8px; }
+  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__exotic[hidden] { display:none; }
+  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__sheet-body > :is(.sf-play-ship__hull,.sf-play-ship__role) { display:inline; margin-right:8px; }
+  ${PF} .sf-play-ship:not(.is-inline) .sfs__stat { padding:1px 0; }
+}
+@media (orientation:landscape) and (min-width:641px) and (max-height:520px) {
+  ${PF} .sf-play__panel { padding-block:10px; }
+  ${PF} .sf-play__title { font-size:28px; }
+  ${PF} .sf-play__pitch { margin:4px 0 8px; line-height:1.25; }
+  ${PF} .sf-play__picks { gap:5px; }
+  ${PF} .sf-play__panel .sf-play-pick { padding:4px 6px; column-gap:4px; }
+  ${PF} .sf-play__panel .sf-play-pick__line { line-height:1.2; }
+  ${PF} .sf-play__go { flex:none; height:44px; margin-top:8px; }
+  ${PF} .sf-play__panel .sf-play__powers { order:1; }
+  ${PF} .sf-play__alt { margin-top:8px; order:2; }
 }
 /* the picks at a narrow panel: the 104px label column left the chosen face too narrow for long room and
    gun names ("Madame Kil…" at 844 wide). A shorter label and smaller steppers give the name its width. */

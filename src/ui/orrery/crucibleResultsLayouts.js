@@ -431,7 +431,7 @@ export function injectCrucibleResultsLayouts(doc = globalThis.document) {
 const RUN_OVER_STYLE_ID = 'sf-run-over-style';
 const RUN_OVER_SCREEN = 'body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover';
 const RO = `html ${RUN_OVER_SCREEN}`;
-const PHONE_RO = `html[data-sf-mobile="1"][data-sf-phone="1"] ${RUN_OVER_SCREEN}`;
+const SHORT_PLATE = `${RO}[data-plate] > .sf-runover__plate`;
 export const RUN_OVER_CSS = `
 ${RO} { display:block !important; padding:0 !important; margin:0 !important; overflow:hidden !important;
   /* the hall's warm shadow under the plate (set from FOUNDRY_LIGHT at mount; the fallback
@@ -643,50 +643,31 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${RO} > .sf-runover__dial { display:none; }
 }
 @media (orientation:landscape) and (max-height:600px) {
-  /* the three figures read whole above the sticky action band: on a sideways phone the report ran ~20px past
-     it, so the band covered their Round / Kills / Best chain words (bench 844x390, an early end with its
-     unranked note) */
-  ${PHONE_RO} .sf-runover__title { font-size:38px; line-height:1.05; }
-  ${PHONE_RO} .sf-runover__quote { font-size:17px; }
-  ${PHONE_RO} .sf-runover__note { margin-top:4px; }
-  ${PHONE_RO} .sf-runover__rows { margin-top:10px; }
-  ${PHONE_RO} .sf-runover__figures { margin-top:10px; }
-  ${PHONE_RO} .sf-runover__figure { padding:6px 10px; }
-  ${PHONE_RO} .sf-runover__n { font-size:28px; }
-  ${PHONE_RO} .sf-cabinet-entry .k-word { min-height:44px; }
-  ${PHONE_RO} .sf-runover__again { height:46px; }
-}
-@media (orientation:landscape) and (max-height:600px) {
-  /* fh2-look-screens-sizes-run-over: a sideways phone gives the plate ~390px of height, and the docked
-     action band took the bottom third of it — on a death it covered who killed you, on an early end and
-     a win it sliced the build row in half (bench 844x390). The plate now reads headline, quote, best
-     moment, build, then the ways out, each above the next: the band sits in the flow after the build, so
-     nothing is under it at scroll 0, and the figures and the killed-by line scroll on beneath. It still
-     sticks to the floor when a long quote or build pushes it past the glass. crucible.css pins the build
-     body right-aligned in a label-and-value row; on a phone the name ran to the plate edge and broke. */
-  /* the plate takes the whole glass height, 4px off the top and bottom edges */
-  ${PHONE_RO} > .sf-runover__plate { box-sizing:border-box; max-height:100%; padding:4px 0; }
-  ${PHONE_RO} > .sf-runover__plate > .sf-runover__head { order:1; }
-  ${PHONE_RO} > .sf-runover__plate > .sf-runover__buildpanel { order:2; flex-direction:column; align-items:stretch; gap:2px; margin-top:4px; padding:12px 16px; }
-  ${PHONE_RO} > .sf-runover__plate > .sf-runover__share { order:2; }
-  ${PHONE_RO} > .sf-runover__plate > .sf-runover__foot { order:3; margin-top:4px; padding:8px; gap:6px; }
-  ${PHONE_RO} > .sf-runover__plate > .sf-runover__figures { order:4; margin-top:12px; }
-  ${PHONE_RO} > .sf-runover__plate > .sf-runover__rows { order:5; margin-top:10px; }
-  ${PHONE_RO} > .sf-runover__plate > .sf-cabinet-entry { order:6; }
-  ${PHONE_RO} .sf-runover__buildpanel .sf-runover__body { text-align:left !important; }
-  /* leading and margins only: every line keeps its size */
-  ${PHONE_RO} .sf-runover__title { font-size:34px; }
-  ${PHONE_RO} .sf-runover__kiln { margin-top:6px; }
-  ${PHONE_RO} .sf-runover__buildpanel-name { font-size:19px; line-height:1.15; }
-  ${PHONE_RO} .sf-runover__buildpanel-picks { font-size:13px; margin-top:4px; }
-  ${PHONE_RO} .sf-runover__buildpanel-hits { margin-top:4px; line-height:1.3; }
-  /* the ways out in ONE row: two rows of 44px keys took a third of the glass. A touch glass has no
-     Enter to cap, and without it the four keys share the plate's width, each a 44px target. Every key
-     is sized by its own word and cannot shrink past it, so a long label wraps to a second row instead
-     of clipping. */
-  ${PHONE_RO} .sf-runover__key { display:none; }
-  ${PHONE_RO} .sf-runover__foot > .sf-runover__again { flex:1 1 210px; min-width:0; height:46px; padding:0 6px; }
-  ${PHONE_RO} .sf-runover__foot > .sf-runover__quiet { flex:1 1 auto; min-width:max-content; height:44px; padding:0 8px; font-size:14px; white-space:nowrap; }
+  ${SHORT_PLATE} { box-sizing:border-box; padding:4px 0; scroll-padding-bottom:60px; }
+  ${SHORT_PLATE} .sf-runover__head { gap:12px; }
+  ${SHORT_PLATE} .sf-runover__head .sf-mark--death { --sf-mark-size:56px; }
+  ${SHORT_PLATE} .sf-runover__title { font-size:30px; }
+  ${SHORT_PLATE} .sf-runover__quote { font-size:15px; }
+  ${SHORT_PLATE} .sf-runover__kiln { margin-top:6px; }
+  ${SHORT_PLATE} .sf-runover__figures { margin-top:8px; gap:6px; }
+  ${SHORT_PLATE} .sf-runover__figure { padding:4px 8px; gap:0; }
+  ${SHORT_PLATE} .sf-runover__n { font-size:24px; }
+  ${SHORT_PLATE} .sf-runover__rows { margin-top:6px; gap:6px; }
+  ${SHORT_PLATE} .sf-runover__rows .sf-runover__row { padding:6px 10px; gap:1px; }
+  ${SHORT_PLATE} .sf-runover__detail { margin-top:2px; line-height:1.22; }
+  ${SHORT_PLATE} .sf-runover__buildpanel { flex-direction:column; align-items:stretch; gap:2px; padding:8px 12px; margin-top:6px; }
+  ${SHORT_PLATE} .sf-runover__buildpanel .sf-runover__body { text-align:left; }
+  ${SHORT_PLATE} .sf-runover__buildpanel-name { font-size:19px; }
+  ${SHORT_PLATE} .sf-runover__buildpanel-picks { font-size:13px; margin-top:4px; }
+  ${SHORT_PLATE} .sf-runover__buildpanel-hits { margin-top:4px; }
+  ${SHORT_PLATE} .sf-runover__key { display:none; }
+  ${SHORT_PLATE} > .sf-runover__foot { gap:5px; margin-top:6px; padding:6px 0; }
+  ${SHORT_PLATE} > .sf-runover__foot > .sf-runover__again { flex:1 1 152px; min-width:0; height:46px; padding:0 6px; font-size:16px; }
+  ${SHORT_PLATE} > .sf-runover__foot > .sf-runover__quiet { flex:1 1 auto; min-width:max-content; height:46px; padding:0 6px; font-size:13px; }
+  ${SHORT_PLATE} .sf-runover__again-readback { display:flex; justify-content:center; }
+  ${SHORT_PLATE} .sf-runover__again-readback > :first-child { overflow:hidden; text-overflow:ellipsis; }
+  ${SHORT_PLATE} .sf-runover__again-readback > :nth-child(2) { flex:none; white-space:pre; }
+  ${SHORT_PLATE} .sf-cabinet-entry .k-word { min-height:44px; }
 }
 
   html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }

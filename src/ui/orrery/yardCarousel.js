@@ -161,6 +161,7 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
         const m = models[i];
         if (m && m.img && g.mw) {
           const s = pose.p;
+          m.wrap.classList.toggle('is-rear', at > 90);
           m.pose = { x: px, y: py, w: g.mw * s, h: g.mh * s };
           m.wrap.style.transform = `translate(${(px - (s * g.mw) / 2).toFixed(2)}px, ${(py - s * g.mh).toFixed(2)}px) scale(${s.toFixed(4)})`;
           m.wrap.style.opacity = modelsReady ? dim.toFixed(3) : '0';
@@ -238,7 +239,13 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
     const W = hb.width; const H = hb.height;
     const rx = Math.min(ab.width * 0.42, 420);
     const ry = rx * 0.2;
-    const next = { cx: ab.left - hb.left + ab.width / 2, cy: Math.min(ab.top - hb.top + ab.height + 4, H - ry - 96), rx, ry };
+    // Compact yards pin the three names along the floor. Fit the selected
+    // hull between the header and those names, even on a 360px-high screen.
+    const fixedNames = modelRing && row?.ownerDocument?.defaultView?.getComputedStyle?.(row)
+      ?.getPropertyValue('--yard-fixed-names').trim() === '1';
+    const modelBottom = fixedNames ? H - row.getBoundingClientRect().height - 4 : H - 96;
+    const cy = fixedNames ? modelBottom - ry : Math.min(ab.top - hb.top + ab.height + 4, modelBottom - ry);
+    const next = { cx: ab.left - hb.left + ab.width / 2, cy, rx, ry };
     if (modelRing && typeof host.querySelector === 'function') {
       const routeEl = host.querySelector('.sf-ng-route');
       if (routeEl && typeof routeEl.getBoundingClientRect === 'function') {
@@ -284,7 +291,8 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
     Object.assign(grab.style, { left: `${(g.cx - rx - 30).toFixed(0)}px`, top: `${top.toFixed(0)}px`, width: `${(2 * rx + 60).toFixed(0)}px`, height: `${(g.cy + ry + 26 - top).toFixed(0)}px` });
     if (modelRing) {
       g.mw = (pr && pr.width) || (hr && hr.width ? hr.width : ab.width * 0.74) * 1.4;
-      g.mh = (pr && pr.height) || (hr && hr.width ? hr.height : ab.height * 0.46) * 1.4;
+      g.mh = fixedNames ? Math.max(1, modelBottom - 4)
+        : (pr && pr.height) || (hr && hr.width ? hr.height : ab.height * 0.46) * 1.4;
       for (const m of models) {
         if (!m || m.dead || !m.wrap) continue;
         m.wrap.style.width = `${g.mw.toFixed(0)}px`;
