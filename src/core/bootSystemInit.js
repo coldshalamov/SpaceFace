@@ -1,5 +1,5 @@
 import { createBootScheduler } from './bootScheduler.js';
-import { getSystemEventModeScope } from '../runtime/authoritativeSystemManifest.js';
+import { getSystemEventModeScope } from '../sim/schedule.js';
 
 /** Ordered, cooperative counterpart to the existing synchronous init loop. Deliberately do NOT
  * await promises returned by init hooks: the original hook contract starts asynchronous resources

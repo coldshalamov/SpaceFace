@@ -2,6 +2,7 @@
 // each step (§2.3), and the render-phase systems each frame. main.js builds it with the ctx.
 import { core } from './coreSystem.js';
 import { TEARDOWN_DEPENDENCIES, createSystemLifecycle } from '../runtime/registryLifecycle.js';
+export { ORDER_CONSTRAINT, validateSystemOrder } from '../sim/schedule.js';
 export { TEARDOWN_DEPENDENCIES, createSystemLifecycle, destroySystems, orderSystemsForTeardown } from '../runtime/registryLifecycle.js';
 import { createPresentationRegistry } from '../runtime/presentationRegistry.js';
 import { runSession } from '../systems/runSession.js';
@@ -711,116 +712,7 @@ export function createRegistry(ctx) {
 
   // init / registration order — materialised from PRODUCTION_INIT_ORDER (or profile set)
   const SYSTEMS = resolved.authoritativeSystems.slice();
-  // sim step order (AI submits commands, actions resolve before flight, weapons before physics) — render-phase systems excluded.
-  // scanReveal, buildIdentity, and pirateDisguise subscribe to scanner's scan:pulse seam. scanReveal
-  // writes ship contact metadata for UI readers; buildIdentity adds the BP-09.1 archetype badge to
-  // that scan payload; pirateDisguise can then mutate disguised pirates into ordinary scanner-readable
-  // hostiles without scanner/HUD special cases.
-  // pirateDisguise runs before AI so revealed pirates
-  // become ordinary scanner-readable hostiles without scanner/HUD special cases.
-  // pirateParley runs after scanner and before AI so toll-doctrine squads can hold fire before
-  // tactical AI/weapons observe them; it never spawns and only uses cargo's jettison seam.
-  // pirateDisengage also runs before AI; lawful patrol pressure converts pirate squads to flee
-  // intent before tactical AI/weapons keep pursuing the player.
-  // aceMemory runs at a throttled cadence: B10 listens for named-ace/encounter receipts, and B11
-  // consumes due ace-return schedules into spawnBudget-backed promoted crews before AI ticks.
-  // barkDirector runs after the tactical AI slot so state/intent transitions can enqueue one
-  // faction-specific bark through voiceArbiter; it writes only state.barkDirector receipts.
-  // combatOutcome runs after combat: it is observer-only receipt state over kill/flee/disable/surrender
-  // events and live forceFlee flags; it never mutates combat, AI, economy, cargo, or reputation.
-  // aftermathWrecks runs after combatOutcome: it observes the same live kill seam, records only
-  // named-zone wreck markers, and materializes them as salvageable wreck entities on sector entry.
-  // dyingHull runs immediately after aftermathWrecks: it marks the kill's own successor wreck 'dying' for a
-  // bounded mass-shaped window (src/combat/lifecycle.js), queues two finite physics impulses, then ruptures it
-  // once. It never touches kill credit, loot or run counts (combat.kill() settled those on the kill tick), is
-  // gated on combatFlag('tumbleFling') (legacy47a OFF), is NOT in the sf-sim curated list, and its runtime mirror
-  // (state.dyingHullRuntime) is never serialized - the gyreSnare recipe.
-  // titles observes durable NPC combat holds and reduces the cross-faction Thunderchild title
-  // before wingMorale reads its nearby-allies aura on the same entity:killed event.
-  // wingMorale is the squad-cohesion observer: leader loss marks surviving squadmates to flee,
-  // escort loss enrages a ward, and comms/sensor disable blocks that squad's reinforcement hook.
-  // surrenderRecovery runs after tetherGameplay mirrors the authoritative player attachment. It
-  // turns a yielded ship into a physical reel-and-tow custody option through canonical reward seams.
-  // custodyConsequences stores the captured-ship record under the saved player blob and projects
-  // the result into sectorSim through its canonical bounded impulse event.
-  // fieldDepletion runs immediately after mining: asteroid:destroyed still points at an entity with
-  // data.fieldId, so it can emit the existing world field:depletedChanged seam without mining/world edits.
-  // onboarding runs last: it only reads state (proximity checks) and drives tutorial UI.
-  // heat runs late so piracy events from combat/factions this tick have landed before decay.
-  // traffic runs after world (sector:enter has spawned stations) and after heat (so piracy on a
-  // freighter this frame is accounted) — it only writes its own entities' intent, never player state.
-  // crafting now has a real update (build-queue progress) so it's in the sim order; it only mutates
-  // its own queues + grants products, never movement/combat state.
-  // intervention runs after automation (so automation:assetLost this tick has fired) and prunes
-  // closed salvage wrecks.
-  // pirateRumor runs after encounterDirector so spawned ambush events are recorded and decayed; it
-  // only writes state.pirateRumor + news/card events, never encounter/economy state.
-  // ambushSignatures runs after pirateRumor/encounterDirector; it reads pending encounter plans and
-  // writes only passive state.ambushSignatures tells plus scan warning events.
-  // bountyHunt normalizes hunter contract target context before later readers observe hostility:
-  // neutral quarry contracts avoid the force-hostile bounty_hunter context until the player is target.
-  // asteroidSites runs immediately after automation: courier sale gross funnels through
-  // automation.creditPassive(), whose per-minute token bucket is refilled by automation.update
-  // earlier in the same tick. It owns only state.sites and emits intents/events otherwise.
-  // claims runs late (after cargo/economy) so its refinery conversion uses fresh cargo state.
-  // story runs after missions (so story:beatAdvanced from missions this tick has a listener ready)
-  // and before ships — it only emits UI/comms/graffiti/hud events and reads state; never movement.
-  // sectorSim runs after world + factions so its day-tick drift reads settled sector owners + the
-  // freshly-recomputed faction power table; it owns ONLY state.sectorSim and affects the world by
-  // emitting sanctioned intents (economy:applyTradePressure, factions.addOffscreenTension,
-  // automation.offscreenRiskPass). It does NO per-frame work — all simulation is on day:tick /
-  // sector transitions / save:loaded. A bug here can never freeze the loop (try/catch in init subs).
-  // npcJobsRuntime (PQ-014) sits immediately after sectorSim (both in the world-adjacent block, after
-  // world/factions have settled the current sector + entities). It is the SOLE writer of state.npcJobs
-  // and drives the pure npcJobs kernel: it advances materialized miner/hauler/patrol jobs and writes
-  // the SAME civilian data.intent traffic writes. traffic runs later and yields (continue) for any hull
-  // with data.jobId, so there is exactly one intent writer per job hull per tick; passive team-2 hulls
-  // are already off the tactical roster (aiPorts.js:303), so tactical AI never co-writes them. Like
-  // sectorSim it is deliberately NOT in the sf-sim curated harness list, so the 47-A golden never runs
-  // it; with no jobs assigned it is a strict no-op.
-  // factionPresence runs immediately before the selected tactical AI slot: fixed-route anchors,
-  // provoked convoy state, and boarding phase transitions must settle before SG-06 samples its
-  // sensor/roster frame, while physics remains later in the same fixed tick to consume commands.
-  // routeFollower closes the world-adjacent block (after world/regionalEcology/encounterDirector),
-  // and that placement is a deliberate trade the ordering deserves stated plainly. The follower is a
-  // sequencer (ADR D6): it reads the sector the ship is actually in and writes only nav intent
-  // (state.nav.autopilot / nav.waypoint / its own nav.executor subtree). Its two candidate slots
-  // conflict, because world sits LATE in this order while flightSlot sits early:
-  //   • before flightSlot — the follower would arm this tick's autopilot, but it would decide which
-  //     leg it is on from LAST tick's sector id. Gate handoff IS a sector transition, so it would
-  //     mis-attribute exactly the frame that matters most and could advance a leg the ship has not
-  //     crossed yet.
-  //   • after world (chosen) — sector entry has settled, so `sector:enter` and world.currentSectorId
-  //     are current when the leg advances. flightSlot then consumes the armed autopilot at the top of
-  //     the NEXT tick, a one-tick (16.7 ms) arming latency.
-  // That latency is free: nav.autopilot is LEVEL state that flightSlot re-reads every tick, not an
-  // edge the follower must hit inside a window, and the follower only ever re-targets on leg
-  // boundaries — never per-frame. Correct sector attribution is worth one tick of arming delay;
-  // stale sector attribution is not recoverable. The follower is also a strict no-op unless
-  // nav.autoTravel is true AND an engaged executor exists, so it costs four field reads otherwise.
-  // It sits at the END of that block rather than spliced directly behind world: regionalEcology and
-  // encounterDirector touch no nav state, so running behind them is free, and the world/ecology/
-  // director run is a contiguous sequence other contracts read as a unit — a new system belongs on
-  // the end of it, not through the middle. (An earlier draft did splice it and broke the adjacency
-  // assertion at scripts/check-m4-regional-ecology.mjs:211.)
-  // travelLanes sits between beacons and flightSlot, and that slot is forced from BOTH sides — it is
-  // the only window in this order where the system can do its job at all (ADR D8, packet W3-C).
-  //   • It must run AFTER input. `input` is index 0 (pinned by check-input-modalities.mjs:46) and it
-  //     is what publishes `state.input.travelDrive`. There is no block to modify before it runs, and
-  //     fabricating one would make travelLanes a second owner of an axis the latch owns.
-  //   • It must run BEFORE flightSlot, because flightSlot forwards that same block into
-  //     stepPropulsion. One slot later and the lane multiplier would always be a tick stale — the
-  //     boost would apply to where the ship WAS, which on a lane is the one place it never is.
-  // Within that window the position is otherwise free, so it goes last, immediately ahead of its
-  // consumer: this is the same "final writer on the flight-command membrane" idiom beacons already
-  // uses two slots earlier (its lure overrides intent for this tick), and tumbleStates states
-  // explicitly further down. Being the last writer before the kernel reads is the property that
-  // makes the modifier deterministic rather than order-sensitive.
-  // It writes ONLY `state.input.travelDrive.{ceiling,rampMult}` (never `cap` — that is the carried
-  // ramp state of the input↔kernel round trip), one boolean at `state.player.travelDrive.disrupted`
-  // which input.js already reads, and its own `state.travelLanes` readout. It is a strict no-op
-  // unless `travelFlag('laneBoost')` is on AND a player exists, so it costs two reads otherwise.
-  // UPDATE_ORDER is materialised from PRODUCTION_UPDATE_ORDER via the runtime manifest.
+  // Same-tick data dependencies are declared with the ordered schedule.
   const UPDATE_ORDER = resolved.authoritativeUpdateOrder.slice();
   if (UPDATE_ORDER[0] !== input) {
     throw new Error('Runtime manifest must publish input from the first fixed-tick update slot');
@@ -830,77 +722,6 @@ export function createRegistry(ctx) {
     state: ctx && ctx.state,
     bus: ctx && ctx.bus,
   });
-  // masslineTelemetry runs immediately after tetherGameplay, which mirrors state.player.tether
-  // after combat/physics have settled. It is read-only telemetry — it writes only its own
-  // state.player.masslineTelemetry subtree, never entities or SG-02 attachments, and emits only the
-  // documented trick-read events (tether:snapCatch rung 05, tether:reelPump rung 06).
-  // masslineThreats runs immediately after masslineTelemetry (rung 09): it reads the mirrored
-  // tether + telemetry subtrees after they've settled this tick, writes only its own
-  // state.player.masslineThreats subtree, and emits exactly one documented event (massline:threat).
-  // masslineImpacts runs immediately after masslineThreats (rung 13): it reads the settled tether
-  // mirror + entities to detect the whipped mass (latched or just-slung) hitting a solid body,
-  // writes only its own state.player.masslineImpacts subtree, and emits exactly one documented
-  // event (tether:whipImpact).
-  // Massline Wave M2 ordering rationale:
-  // • telekinesis + cloak run right after flybyFocus: telekinesis shares the time-effects authority
-  //   with Focus (min-wins), and cloak must settle its detection radius BEFORE the AI slot builds
-  //   sensor frames (aiPorts.entityContacts reads it).
-  // • tumbleStates runs after aiPorts and before weapons: its zero-control overwrite belongs in
-  //   the final-writer layer, and its cleared fire intent must land before weapons reads intents.
-  // • collisionConsequences shares that final-writer window: SG-02 contacts arrive after physics,
-  //   then its transient stagger/tumble command overwrites next tick's AI command before weapons.
-  // • uniqueLootAbilities runs after impulseCharges and before physics: Choir-Bell and Tideline
-  //   cross the physics-command membrane in time for this tick's solve, while its unique-only
-  //   capacitor premium settles before combat's later regeneration pass.
-  // • masslineSnares runs after masslineImpacts: tetherGameplay has already consumed the press and
-  //   spawned its endpoints; the physics owner has already settled this tick, so this owner can
-  //   admit a pending fixed-endpoint joint or test a real crossing without writing body motion.
-  // • masslineThrow runs after masslineSnares: it consumes the settled tether mirror + telemetry
-  //   and may cut the attachment; tetherGameplay reconciles the cut next tick through the same
-  //   path as any external cut. masslineImpactDamage / lootShards / terrainAnchors /
-  //   jettisonImpulse are event-driven (no per-tick work) and sit with the family for readability.
-  // beacons runs after AI/actions and before flight so its lure can override a hostile's intent for
-  // this tick (drift toward the beacon) without touching AI internals; it is a no-op when none exist.
-  // dockingCorridor (PQ-008) runs immediately before physics: it reads the settled input/flight
-  // commands, then queues its bounded capture-assist impulse on the physics-command membrane so the
-  // same tick's solve applies it — one slot later and the assist would always be a tick stale. The
-  // impulse is additive (never overwrites the pilot's control command), it is computed from pure
-  // manifest math (no rng, no wall time), and the system is deliberately NOT in the sf-sim curated
-  // harness list, so the 47-A golden never executes it. Stations without a collisionProxy manifest
-  // are skipped, leaving legacy radius docking untouched.
-  // massSeed (PQ-011) sits with the impulseCharges/mines deployable family before physics: its
-  // deterministic kinematic travel and authored fixed-body material flips land in the same tick's
-  // SG-02 sync, and its expiry/destruction tether cuts (through the attachment authority, exact
-  // reason) settle BEFORE physics' reconcile pass, so a collapsed seed can never leave a ghost
-  // constraint. It is deliberately NOT in the sf-sim curated harness list — the 47-A golden never
-  // presses deploy, so the system is a strict no-op there.
-  // gyreSnare (Gyre Snare katamari lash) shares fields' slot: it reads the settled flight/input
-  // commands then queues its cone-pull, hold-orbit, suck, and launch impulses on the same
-  // physics-command membrane, so this tick's SG-02 solve applies them. It is input-only — the
-  // beam never activates without the held verb — it is NOT in the sf-sim curated list, and the
-  // 47-A golden never presses the key; the runtime mirror (state.gyreSnare) is never serialized.
-  // shieldPylons (packet 06, linked shield pylons) follows gyreSnare in the same pre-physics slot: it
-  // reads the settled input flag, then stops hostile hulls/debris at the wall with swept-disc impulses on the
-  // physics-command membrane (this tick's solve applies them) and drains the contact inbox the projectile,
-  // beam, blast and chain paths fill (core/physics.js, systems/combat.js, combat/physicalEffects.js,
-  // combat/attackHit.js) - the single energy debit. Input-only: a strict no-op until the first pylon is
-  // placed, NOT in the sf-sim curated list, runtime mirror (state.shieldPylons) never serialized, endpoints
-  // are non-persistent so a save carries neither - the gyreSnare recipe, so the 47-A golden never executes it.
-  // fields (PQ-012) sits immediately before physics, after the massSeed/uniqueLootAbilities/
-  // dockingCorridor deployable family: the continuous-field kernel reads the settled flight/input
-  // commands, then queues its bounded, coupling-selective accelerations on the physics-command
-  // membrane (queuePhysicsImpulse, additive — never overwriting the pilot's control) so the same
-  // tick's SG-02 solve applies them; one slot later and every field force would be a tick stale.
-  // Its math is pure (positions/authored strengths/state.simTime; no rng, no wall clock), it is
-  // NOT in the sf-sim curated list, and the legacy47a profile pins FIELD_FLAGS OFF (Tier-B) —
-  // three independent layers keep the 47-A golden byte-identical, and nothing auto-spawns a field.
-  // planetRuntime (PQ-013) sits between fields and physics: it re-binds the planet's annular
-  // attraction into the SAME field kernel (registered through fields.registerExternal, so fields'
-  // force pass applies it this tick), then queues its own bounded drag/recovery impulses on the
-  // physics-command membrane — one slot later and both would be a tick stale. Its writes are its
-  // own state.planet subtree, membrane impulses, and routed damage; golden safety is the fields
-  // recipe (legacy47a pins PLANET_FLAGS OFF + authored only in sector_tethys_junction which 47a
-  // never enters + absent from the sf-sim curated list).
   const byName = new Map(SYSTEMS.map((s) => [s.name, s]));
   byName.set('ai', aiSlot);
   byName.set('flight', flightSlot);

@@ -16,7 +16,7 @@ import { createGameState } from './gameState.js';
 import { core as coreDefinition } from './coreSystem.js';
 import { partitionUpdateSystems } from './catchupPolicy.js';
 import { createAuthoritativeStepper } from './authoritativeSimStep.js';
-import { getSystemEventModeScope } from '../runtime/authoritativeSystemManifest.js';
+import { getSystemEventModeScope } from '../sim/schedule.js';
 
 // One home for the fixed step: src/core/clock.js owns the constant (I3).
 import { SIM_DT } from './clock.js';

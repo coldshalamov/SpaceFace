@@ -1,5 +1,5 @@
 import { runBootInitializers } from '../core/bootSystemInit.js';
-import { getSystemEventModeScope } from './authoritativeSystemManifest.js';
+import { getSystemEventModeScope } from '../sim/schedule.js';
 
 /** Dependents release their scene/GPU references before the owner providing them. */
 export const TEARDOWN_DEPENDENCIES = Object.freeze([

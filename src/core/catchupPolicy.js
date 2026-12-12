@@ -1,6 +1,6 @@
-// Catch-up and clock policy. Extra fixed steps keep the table clock plus due calendar owners.
-// Calendar owners run at 2 Hz (or on clockWake.calendar). Glass/HUD/voice never
-// run on extra catch-up steps. Near owners run on the primary tick, not catch-up. Anything that
+// Extra Swarm steps run every due simulation owner. Adventure keeps the table clock
+// plus due calendar owners. Glass/HUD/voice never run on extra catch-up steps.
+// Adventure near owners run on the primary tick, not catch-up. Anything that
 // feeds the physics step (a control or impulse consumed once per fixed step) is NOT a near owner:
 // aiPorts and planetRuntime are table clocks, or an N-step frame would give them 1/N of their input.
 //
@@ -21,7 +21,7 @@ import {
   systemCadencePhase,
   systemCadenceTicks,
   systemRunsInMode,
-} from '../runtime/authoritativeSystemManifest.js';
+} from '../sim/schedule.js';
 
 export const CATCHUP_SKIP_CAPABILITIES = Object.freeze(['hud', 'voice']);
 export { CALENDAR_CLOCK_PERIOD_TICKS, SYSTEM_CLOCK, SIM_MODE };
@@ -87,43 +87,35 @@ export function isCalendarTick(state, systemName) {
   return calendarCohortTickMod(systemName) === mod;
 }
 
-export function shouldSkipSystemOnCatchup(systemName, state) {
-  const mode = resolveActiveSimMode(state);
-  if (mode !== SIM_MODE.UNSCOPED && !systemRunsInMode(systemName, mode)) {
-    return true;
-  }
-  if (!isCatchupPresentationSkip(state)) return false;
-  const clock = getSystemClock(systemName);
-  if (clock === SYSTEM_CLOCK.CALENDAR && isProductionClockState(state)) {
-    return !isCalendarTick(state, systemName);
-  }
-  return clock !== SYSTEM_CLOCK.TABLE;
+function runsOnExtraStep(clock, mode) {
+  return clock === SYSTEM_CLOCK.TABLE || clock === SYSTEM_CLOCK.CALENDAR
+    || (mode === SIM_MODE.SWARM && clock === SYSTEM_CLOCK.NEAR);
 }
 
-/**
- * Single skip used by createSimulation and createRegistry.
- * Catch-up extra steps: table plus due production calendar. Primary ticks: calendar 2 Hz; table/near/glass run.
- */
 function isProductionClockState(state) {
   return !!(state && state.runtime && state.runtime.profileId === 'production');
 }
 
-export function shouldSkipSystemThisStep(systemName, state) {
+function skipSystem(systemName, state, catchupOnly) {
   const mode = resolveActiveSimMode(state);
-  if (mode !== SIM_MODE.UNSCOPED && !systemRunsInMode(systemName, mode)) {
-    return true;
-  }
+  if (mode !== SIM_MODE.UNSCOPED && !systemRunsInMode(systemName, mode)) return true;
+  const extra = isCatchupPresentationSkip(state);
+  if (catchupOnly && !extra) return false;
   const clock = getSystemClock(systemName);
-  if (isCatchupPresentationSkip(state)) {
-    if (clock === SYSTEM_CLOCK.CALENDAR && isProductionClockState(state)) {
-      return !isCalendarTick(state, systemName);
-    }
-    return clock !== SYSTEM_CLOCK.TABLE;
-  }
-  if (clock === SYSTEM_CLOCK.CALENDAR && isProductionClockState(state) && !isCalendarTick(state, systemName)) {
-    return true;
-  }
-  return false;
+  if (!isProductionClockState(state)) return extra && clock !== SYSTEM_CLOCK.TABLE;
+  if (extra && !runsOnExtraStep(clock, mode)) return true;
+  if (clock === SYSTEM_CLOCK.CALENDAR) return !isCalendarTick(state, systemName);
+  const tick = Number.isInteger(state.tick) ? state.tick : 0;
+  if (tick <= 1 || state.clockWake?.calendar === true) return false;
+  return tick % systemCadenceTicks(systemName) !== systemCadencePhase(systemName);
+}
+
+export function shouldSkipSystemOnCatchup(systemName, state) {
+  return skipSystem(systemName, state, true);
+}
+
+export function shouldSkipSystemThisStep(systemName, state) {
+  return skipSystem(systemName, state, false);
 }
 
 /**
@@ -192,12 +184,16 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
     const mTable = table.filter(filterFn);
     const mCombat = combat.filter(filterFn);
     const mCalendar = calendar.filter(filterFn);
-    const mTableCalendar = tableCalendar.filter(filterFn);
+    // Filter the already-ordered primary queue. Appending the due near owners would
+    // run combatOutcome after save and publish a different fight on a slow frame.
+    const keepExtra = (s) => runsOnExtraStep(getSystemClock(s.name), mode);
+    const mTableCalendar = mAll.filter(keepExtra);
     const mTickQueues = [];
     const mCatchupTickQueues = [];
     for (let m = 0; m < CALENDAR_CLOCK_PERIOD_TICKS; m++) {
-      mTickQueues.push(tickQueues[m].filter(filterFn));
-      mCatchupTickQueues.push(catchupTickQueues[m].filter(filterFn));
+      const primary = tickQueues[m].filter(filterFn);
+      mTickQueues.push(primary);
+      mCatchupTickQueues.push(primary.filter(keepExtra));
     }
     modePartitions[mode] = {
       all: mAll,
@@ -318,7 +314,7 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
     tableCalendar,
     tickDrains,
     tickQueues: calendar.length || cadenced.length ? tickQueues : null,
-    catchupTickQueues: calendar.length ? catchupTickQueues : null,
+    catchupTickQueues: calendar.length || cadenced.length ? catchupTickQueues : null,
     modePartitions,
     updateDt,
     noteStepMode,

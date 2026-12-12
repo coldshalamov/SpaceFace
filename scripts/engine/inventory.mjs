@@ -117,7 +117,7 @@ for (const t of testFiles) {
 }
 
 // ---------------------------------------------------------------- systems
-const manifest = await import(pathToFileURL(join(ROOT, 'src/runtime/authoritativeSystemManifest.js')).href);
+const schedule = await import(pathToFileURL(join(ROOT, 'src/sim/schedule.js')).href);
 function parseNamedImports(fromRel, t) {
   const map = new Map();
   const re = /import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g; let m;
@@ -170,14 +170,14 @@ function loopEvidence(f) {
   return ev;
 }
 
-const updateIds = [...manifest.PRODUCTION_UPDATE_ORDER];
+const updateIds = [...schedule.PRODUCTION_UPDATE_ORDER];
 const systemModules = new Map();
 const systems = updateIds.map((id, i) => {
   const mod = moduleForId(id);
   if (mod.file) { if (!systemModules.has(mod.file)) systemModules.set(mod.file, []); systemModules.get(mod.file).push(id); }
-  const cad = manifest.SYSTEM_CADENCE_TICKS[id] || null;
+  const cad = schedule.SYSTEM_CADENCE_TICKS[id] || null;
   let clock = null;
-  try { clock = manifest.getDeclaredSystemClock(id) ?? null; } catch { clock = null; }
+  try { clock = schedule.getDeclaredSystemClock(id) ?? null; } catch { clock = null; }
   if (clock && typeof clock === 'object') clock = clock.id || clock.kind || JSON.stringify(clock);
   return { order: i, id, module: mod.file, resolvedBy: mod.how, cadenceTicks: cad ? { period: cad[0], phase: cad[1] } : null, clock };
 });
