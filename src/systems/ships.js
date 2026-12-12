@@ -12,7 +12,9 @@ import { resolveCollisionProxyManifest } from '../data/collisionProxyManifests.j
 import { isModelTruthCensusLoaded } from '../data/modelTruth.js';
 import { SAUCER_ID, SAUCER_WEAPON_SLOTS, saucerFittingRefusal } from '../data/saucer.js';
 import { FLIGHT_TUNING } from '../data/flightTuning.js';
-import { HARDPOINT_ACCEPTS, TURRET_RING_OUTPUT, WEAPONS, WEAPON_MOUNT_CLASSES, npcWeaponDef } from '../data/weapons.js';
+import { buildSlotList, fits, sizeFits, mountClassOf, hardpointClassOf, mountRefusal } from '../data/rigShelves.js';
+export { buildSlotList, fits, sizeFits, mountClassOf, hardpointClassOf, mountRefusal };
+import { TURRET_RING_OUTPUT, WEAPONS, npcWeaponDef } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
 import { TECH_NODES, techDisplayName } from '../data/tech.js';
 import { BEAMS } from '../data/mining.js';
@@ -380,12 +382,6 @@ export function findMasslineHeadConflict(fittings, slotIndex, requestedDef) {
   return null;
 }
 
-const SIZE_RANK = { S: 1, M: 2, L: 3 };
-// PQ-176.01: `thruster` is LAST on purpose. `buildSlotList` numbers slots in this order, so a new
-// bay anywhere else would renumber every saved `fittings` array and need a migration; appended, an
-// older save is simply one entry short and `asFittingsArray` pads it to the hull's stock set.
-const SLOT_TYPES = ['weapon', 'shield', 'engine', 'cargo', 'mining', 'utility', 'thruster'];
-
 function fmtCr(value) {
   return Math.max(0, Math.round(Number(value) || 0)).toLocaleString('en-US');
 }
@@ -624,13 +620,6 @@ export const PLAYER_GIMBAL_ARC = Math.PI;               // player fixed mounts b
 // Muzzle offset per facing (in ship-radius fractions) so shots visibly leave the hull at the mount.
 export const FACING_OFFSET = { front: [0.8, 0], right: [0.1, 0.6], rear: [-0.8, 0], left: [0.1, -0.6], turret: [0.5, 0] };
 
-/** Normalize a weapon-slot entry (bare size OR {size, facing}) into {size, facing}. */
-function weaponSlotSpec(entry) {
-  if (typeof entry === 'string') return { size: entry, facing: 'front' };
-  if (entry && typeof entry === 'object') return { size: entry.size || 'S', facing: entry.facing || 'front' };
-  return { size: 'S', facing: 'front' };
-}
-
 // Handling / mass formulas. flight.js uses entity.thrust as a per-axis accel coefficient and
 // vel += (a - drag*vel)*dt, so real terminal ~= thrust/drag; maxSpeed is the safety clamp.
 // Constants are tuned so a fresh Kestrel (mass 18 + ion+booster+laser modules) lands on the
@@ -686,76 +675,6 @@ const FLIGHT_CLASS_TUNING = {
   hauler: { accel: 0.72, strafe: 0.36, turn: 0.58, brake: 0.86, assist: 1.08, inertia: 1.35 },
   capital: { accel: 0.42, strafe: 0.24, turn: 0.34, brake: 0.62, assist: 0.92, inertia: 1.85 },
 };
-
-/** Build the canonical list of slots [{type,size,index,facing?}] for a ship def, in a stable order
- *  (weapon, shield, engine, cargo, mining, utility) so fittings[] indices are deterministic.
- *  Weapon slots carry a `facing` ('front'|'left'|'right'|'rear'|'turret'); other slot types don't. */
-export function buildSlotList(shipDef) {
-  const slots = [];
-  for (const type of SLOT_TYPES) {
-    const arr = (shipDef.slots && shipDef.slots[type]) || [];
-    for (const entry of arr) {
-      const slot = { type, size: (typeof entry === 'string') ? entry : (entry && entry.size) || 'S', index: slots.length };
-      if (type === 'weapon') slot.facing = weaponSlotSpec(entry).facing;
-      slots.push(slot);
-    }
-  }
-  return slots;
-}
-
-/** §0.18 fitting rule: a module fits a slot iff types match, the slot is large enough, and (for a
- *  weapon) the hardpoint class carries the weapon's mount class (PQ-176.02, `mountRefusal`). */
-export function fits(slot, def) {
-  if (!slot || !def) return false;
-  if (slot.type !== def.slotType || !sizeFits(slot, def)) return false;
-  return slot.type !== 'weapon' || !mountRefusal(slot, def);
-}
-
-/** Size half of the fit rule on its own, so a chooser can tell "wrong size" from "wrong mount". */
-export function sizeFits(slot, def) {
-  return !!slot && !!def && SIZE_RANK[slot.size] >= SIZE_RANK[def.size];
-}
-
-// ---- PQ-176.02 mount classes ---------------------------------------------------------------
-// The data (weapons.js HARDPOINT_ACCEPTS / TURRET_RING_OUTPUT) says what a ring carries and what
-// an aimed gun pays there; these are the only readers, so the chooser, the presets, the Crucible
-// draft, the lab schema and the runtime all agree.
-
-/** A weapon's mount class. Authored `mount` wins; otherwise the tracking mode says it. */
-export function mountClassOf(def) {
-  if (!def || def.slotType !== 'weapon') return null;
-  if (typeof def.mount === 'string' && WEAPON_MOUNT_CLASSES.includes(def.mount)) return def.mount;
-  const tracking = def.tracking || 'fixed';
-  if (tracking === 'auto_turret') return 'turret';
-  if (tracking === 'homing' || tracking === 'deploy') return 'launcher';
-  return 'gun';
-}
-
-/** A weapon slot's hardpoint class: 'ring' (facing turret) or 'fixed'. Null for other slot types. */
-export function hardpointClassOf(slot) {
-  if (!slot || slot.type !== 'weapon') return null;
-  return slot.facing === 'turret' ? 'ring' : 'fixed';
-}
-
-const MOUNT_CLASS_WORD = { gun: 'an aimed gun', turret: 'a turret', launcher: 'a launcher', spinal: 'a spinal gun' };
-const HARDPOINT_WORD = { ring: 'turret ring', fixed: 'fixed hardpoint' };
-
-/** The sentence a weapon slot refuses a weapon with, or null when the mount is legal. */
-export function mountRefusal(slot, def) {
-  if (!slot || !def || slot.type !== 'weapon' || def.slotType !== 'weapon') return null;
-  const hardpoint = hardpointClassOf(slot);
-  const where = HARDPOINT_WORD[hardpoint] || 'hardpoint';
-  if (!sizeFits(slot, def)) {
-    return `${def.name} does not fit here: it needs a size ${def.size} hardpoint and this ${where} is size ${slot.size}.`;
-  }
-  const mount = mountClassOf(def);
-  if (def.id === 'wpn_incinerator_m' && slot.facing && slot.facing !== 'front') {
-    return 'Incinerator needs a forward fixed hardpoint: both beams are locked to the nose.';
-  }
-  const accepts = HARDPOINT_ACCEPTS[hardpoint] || HARDPOINT_ACCEPTS.fixed;
-  if (accepts.includes(mount)) return null;
-  return `${def.name} does not fit a ${where}: it is ${MOUNT_CLASS_WORD[mount] || 'the wrong class'}, and a ring carries only guns and turrets. Fit it on a fixed hardpoint.`;
-}
 
 /** Output an aimed gun keeps on this slot: TURRET_RING_OUTPUT on a ring, 1 everywhere else. "Output"
  *  is everything the round delivers — damage, splash, knock and tumble — so a concussion cannon on a

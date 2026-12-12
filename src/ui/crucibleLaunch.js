@@ -12,7 +12,7 @@ import { validateCombatLabSetup } from '../contracts/combatLabSetupSchema.js';
 import { COMBAT_LAB_STARTER_PACKAGES, COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { normalizeSwarmStake, SWARM_DEFAULT_STAKE_ID } from '../data/swarmStakes.js';
 import { offerDraft } from '../data/survivalDraft.js';
-import { WEAPONS } from '../data/weapons.js';
+import { swarmRigShelf } from '../data/rigShelves.js';
 import { normalizeThreatIds } from '../data/swarmThreats.js';
 import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned } from '../data/swarmCrossover.js';
 import { SHIPS } from '../data/ships.js';
@@ -69,7 +69,6 @@ export const CRUCIBLE_RULESETS = Object.freeze([SWARM_RULESET, 'boss_circuit', B
 export function normalizeCrucibleRuleset(ruleset) {
   return CRUCIBLE_RULESETS.includes(ruleset) ? ruleset : CRUCIBLE_DEFAULT_RULESET;
 }
-const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 export const CRUCIBLE_SEED_MIN = 1;
 export const CRUCIBLE_SEED_MAX = 0xffffffff;
 
@@ -459,12 +458,7 @@ export function practiceLaunchFor(line) {
  * chosen hull and one free compatible opening gun. These are the three every hull is offered, in
  * the order the door shows them, each with the one line that says what it does to a ship.
  */
-export const SWARM_OPENING_GUN_LINES = Object.freeze({
-  wpn_autocannon_s: 'Steady slugs. Good damage, a little kick.',
-  wpn_pulse_laser_s: 'Fast bolts. Most damage, almost no push.',
-  wpn_concussion_cannon_s: 'Barely scratches. Every hit throws the ship.',
-});
-const OPENING_GUN_ORDER = Object.keys(SWARM_OPENING_GUN_LINES);
+export { SWARM_OPENING_GUN_LINES } from '../data/rigShelves.js';
 export const SWARM_DEFAULT_HULL_ID = 'ship_hornet';
 export const SWARM_DEFAULT_GUN_ID = 'wpn_autocannon_s';
 
@@ -476,25 +470,7 @@ export const SWARM_DEFAULT_GUN_ID = 'wpn_autocannon_s';
 export function swarmOpeningGuns(hullId) {
   if (!SHIPS.some((ship) => ship && ship.id === hullId)) return [];
   const draft = offerDraft({ seed: 1, wave: 0, hullId, fittings: [], ruleset: SWARM_RULESET, count: 1000 });
-  const guns = (draft && draft.offers ? draft.offers : []).filter((offer) => {
-    const def = WEAPON_BY_ID.get(offer.defId);
-    // Only the three authored free guns. A tier-one gun that is paid in the armory (the
-    // flamethrower) is a shop card, not a free opening pick, and it has no door line.
-    return def && def.slotType === 'weapon' && def.tier <= 1 && offer.defId.startsWith('wpn_')
-      && SWARM_OPENING_GUN_LINES[offer.defId] && Number.isInteger(offer.slotIndex);
-  });
-  const rank = (defId) => { const i = OPENING_GUN_ORDER.indexOf(defId); return i < 0 ? OPENING_GUN_ORDER.length : i; };
-  const seen = new Set();
-  return guns
-    .filter((offer) => (seen.has(offer.defId) ? false : (seen.add(offer.defId), true)))
-    .sort((a, b) => rank(a.defId) - rank(b.defId) || a.defId.localeCompare(b.defId))
-    .map((offer) => ({
-      offerId: offer.id,
-      defId: offer.defId,
-      slotIndex: offer.slotIndex,
-      name: (WEAPON_BY_ID.get(offer.defId) || {}).name || offer.name || offer.defId,
-      line: SWARM_OPENING_GUN_LINES[offer.defId] || '',
-    }));
+  return swarmRigShelf(draft?.offers);
 }
 
 const DOOR_PICK_KEY = SWARM_DOOR_PICK_KEY;

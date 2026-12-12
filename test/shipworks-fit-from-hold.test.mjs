@@ -106,12 +106,10 @@ test('the chooser emits ui:fitModule for hold rows — shipIndex, slot, and inst
   assert.ok(/emit\w*\('ui:buyModule',\s*\{[^}]*shipIndex:\s*statedShipIndex/s.test(src),
     'ui:buyModule settles on the hull the confirmation named');
   // Refusals are rendered in words, never silently omitted or left as dead buttons.
-  assert.ok(/stationShopOffer\(d,\s*shopStationId\)/.test(src),
+  assert.ok(/stationShopOffer\(d,\s*shopStationId,\s*ctx\.state\)/.test(src),
     'hold rows refuse research-locked modules the way the backend does');
   assert.ok(/mountRefusal\(slot,\s*d\)/.test(src),
     'hold rows refuse right-size/wrong-mount weapons in words like the buy list');
-  assert.ok(/typeof item\.instanceId !== 'string'/.test(src),
-    'rows without a usable instanceId never become a dead Fit button');
 });
 
 // F-MENUS-03 (audit): the hull-dial pick handlers used to gate openChooser on the spatial-slot

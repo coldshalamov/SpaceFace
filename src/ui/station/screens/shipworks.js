@@ -51,7 +51,6 @@ import {
   exclusivityRepMet,
   findMasslineHeadConflict,
   fitRefusalText,
-  fits,
   catalogHullFacts,
   moduleSimPrice,
   getDerivedStats,
@@ -61,7 +60,6 @@ import {
   outfitBudgetBlocker,
   shipworksStationAccess,
   shipyardPurchaseQuote,
-  sizeFits,
   stationShopOffer,
 } from '../../../systems/ships.js';
 import { impoundLotBoard } from '../../../systems/impoundLot.js';
@@ -79,6 +77,7 @@ import { hullNameForOwnedShip, SHIP_NAME_MAX } from '../../../data/hullIdentity.
 import { buildParkedHoldModel } from '../../navigation/cargoDeck.js';
 import { forwardAccelFor, governedFightSpeedFor, travelSpeedFor, turnRecordText } from '../../../systems/shipCapabilities.js';
 import { SHIPS } from '../../../data/ships.js';
+import { adventureRigShelf } from '../../../data/rigShelves.js';
 import { techDisplayName } from '../../../data/tech.js';
 import { describeHullRole } from '../../../data/shipRoleLattice.js';
 import { SECTORS } from '../../../data/sectors.js';
@@ -4745,36 +4744,15 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const fittedId = fittings[slotIndex];
     const availability = shipworksActionAvailability(ctx.state);
     const shopStationId = ctx.state.ui && ctx.state.ui.docked === true ? ctx.state.ui.dockedStationId : null;
-    const byTierThenPrice = (a, b) => (a.tier - b.tier) || (a.price - b.price);
-    // Retired arsenal (owner 2026-10-22, design/expansion/05_ASSET_ROSTER.md §7.3) is off the buy list;
-    // an owned copy still leads the chooser from the hold below.
-    const researched = (ctx.state.player && Array.isArray(ctx.state.player.researchedNodes))
-      ? ctx.state.player.researchedNodes : [];
-    const sameType = FITTABLE.filter((d) => d.slotType === slot.type && d.purchasable !== false && !d.retiredInto
-      && (!d.shopOffers?.[shopStationId]?.afterStarterTicket || researched.includes(d.requiresTech)
-        || stationShopOffer(d, shopStationId, ctx.state)));
-    // P2 — the catalogue is ordered by WHAT YOU WANT TO DO (fight, survive, move, carry, work,
-    // sneak), then down the Mk ladder, then by name. A slot type is a fitting constraint, not a way
-    // to browse.
-    const compatById = new Map(sameType.map((d) => [d.id, d]));
-    const compat = sortIdsByIntent(sameType.filter((d) => fits(slot, d)).map((d) => d.id))
-      .map((id) => compatById.get(id))
-      .filter(Boolean);
-    // PQ-176.02: a weapon of the right size that this hardpoint's class refuses stays on the list,
-    // locked, with the sentence. The fit screen refuses an illegal mount in words, not by omission.
-    const refused = slot.type === 'weapon'
-      ? sameType.filter((d) => sizeFits(slot, d) && !fits(slot, d)).sort(byTierThenPrice)
-      : [];
+    const researched = ctx.state.player?.researchedNodes || [];
+    const { available, refused, held } = adventureRigShelf(slot, FITTABLE_BY_ID,
+      ctx.state.player?.moduleInventory,
+      d => !d.shopOffers?.[shopStationId]?.afterStarterTicket || researched.includes(d.requiresTech)
+        || stationShopOffer(d, shopStationId, ctx.state));
+    const compat = sortIdsByIntent(available.map(d => d.id)).map(id => FITTABLE_BY_ID.get(id));
     const hardpoint = hardpointClassOf(slot);
     const ringPct = Math.round(TURRET_RING_OUTPUT * 100);
 
-    // Modules the player already owns and un-fitted sit in player.moduleInventory — the only
-    // way back into a slot is ui:fitModule with the row's instanceId, so the hold leads the
-    // chooser. Duplicate defs collapse to one row with a count; the fit verb carries the first
-    // matching instance. Rows without a usable instanceId are unfittable — a dead Fit button is
-    // the defect class this section exists to close, so they are skipped.
-    const inventory = (ctx.state.player && Array.isArray(ctx.state.player.moduleInventory))
-      ? ctx.state.player.moduleInventory : [];
     // NXI-127 — a provenance/condition-tagged instance keeps its own row: two identical catalog
     // units with different identities never collapse into one pristine-looking count, and the
     // Fit verb still carries the identity group's own instanceId. Pristine units share the
@@ -4800,20 +4778,17 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     };
     const holdByDef = new Map();
     const holdRefusedByDef = new Map();
-    for (const item of inventory) {
-      const d = item && FITTABLE_BY_ID.get(item.defId);
-      if (!d || d.slotType !== slot.type) continue;
+    for (const { item, d, accepted } of held) {
       const instText = withPriorOwner(instanceIdentityText(item), item);
       // Row 500 — a unit with a recorded history keeps its tier rim on the icon
       // (copper/silver/gold/pearl/paper), the same mark the hull part shows.
       const provMark = (normalizeModuleProvenance(item, d) || {}).mark || null;
       const key = d.id + '|' + instText;
-      if (fits(slot, d)) {
-        if (typeof item.instanceId !== 'string' || !item.instanceId) continue;
+      if (accepted) {
         const row = holdByDef.get(key) || { d, count: 0, instanceId: item.instanceId, instText, provMark };
         row.count += 1;
         holdByDef.set(key, row);
-      } else if (slot.type === 'weapon' && sizeFits(slot, d)) {
+      } else {
         // Right size, wrong mount — the buy list refuses these in words; the hold must too.
         const row = holdRefusedByDef.get(key) || { d, count: 0, instText, provMark };
         row.count += 1;
