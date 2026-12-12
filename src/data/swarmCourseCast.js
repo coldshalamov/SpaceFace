@@ -144,6 +144,10 @@ function recipeRound(round, stream, recipe, answer = null, lesson = null) {
 
 const W = (enemyId, weight) => ({ enemyId, weight });
 const P = (enemyId, count, extra = {}) => ({ enemyId, count, ...extra });
+// A single batch clumps around one point. Stagger the depths instead so the
+// near Wasp can be caught or shot through toward the line behind it.
+const exposedLine = (gate, count) => Array.from({ length: count }, (_, index) =>
+  P('wasp_swarmer', 1, { gate, atTick: 0, distance: 250 + 80 * index }));
 
 // ONE NAMED CHAMPION PER ROUND (fh2-feel-swarm-curve-16): from round 6 each non-boss round
 // promotes exactly one count-1 opening package with `role: 'elite'` — the hull swarmElites
@@ -263,13 +267,13 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'choir_zealot', count: 3 }], entrance: { gate: 'rear', atTick: 12 }, formation: 'river' },
     ],
   }, 'Pin one Corsair mid-pass and the wing breaks'),
-  // The Warden arrives with its gunners. Leave the diagonal Wasp line outside the dome.
+  // 11 — the Warden leads one battery. The second steps in on its right
+  // shoulder a beat later, leaving a clean shot from the west.
   castRound(11, [W('lancer_sniper', 5), W('wasp_swarmer', 4), W('warden_escort', 3)], [
-    ...[250, 330, 410, 490, 570, 650].map(distance =>
-      P('wasp_swarmer', 1, { gate: 'diagonal_a', atTick: 0, distance })),
-    P('warden_escort', 1, { gateIndex: 0, atTick: 0, debut: true, role: 'elite' }),
-    P('lancer_sniper', 4, { gateIndex: 0, atTick: 0 }),
-    P('lancer_sniper', 3, { gateIndex: 2, atTick: 12 }),
+    ...exposedLine('diagonal_a', 6),
+    P('warden_escort', 1, { gate: 'front', atTick: 0, distance: 265, debut: true, role: 'elite' }),
+    P('lancer_sniper', 4, { gate: 'front', atTick: 0, distance: 340 }),
+    P('lancer_sniper', 3, { gate: 'ne', atTick: 36, distance: 400 }),
   ]),
   // 12 — enemies arrive on the freight (the ride is C01-05's mechanic): the cast is a
   // mixed manifest worth cutting loose.
@@ -305,13 +309,14 @@ export const SWARM_COURSE_CAST = Object.freeze([
     P('choir_zealot', 3, { gate: 'rear', atTick: 12 }),
     P('detonator_dart', 3, { gate: 'nw', atTick: 24 }),
   ]),
-  // 16 — both lanes, double the traffic, a full pack: the broad mix is the point.
+  // 16 — first meet the NW–SE column. The fast pass cuts across it after
+  // the first commitment, with the exposed west line available to redirect.
   castRound(16, [W('wasp_swarmer', 4), W('choir_zealot', 3), W('reaver_pirate', 3), W('corsair_raider', 3), W('detonator_dart', 2)], [
-    P('wasp_swarmer', 5, { gateIndex: 0, atTick: 0 }),
-    P('choir_zealot', 4, { gateIndex: 2, atTick: 12 }),
-    P('reaver_pirate', 4, { gateIndex: 4, atTick: 24 }),
-    P('corsair_raider', 3, { gateIndex: 6, atTick: 36 }),
-    P('detonator_dart', 3, { gateIndex: 1, atTick: 48 }),
+    ...exposedLine('diagonal_a', 5),
+    P('choir_zealot', 4, { gate: 'nw', atTick: 0, distance: 350 }),
+    P('reaver_pirate', 4, { gate: 'se', atTick: 0, distance: 350 }),
+    P('corsair_raider', 3, { gate: 'ne', atTick: 48, distance: 430 }),
+    P('detonator_dart', 3, { gate: 'sw', atTick: 48, distance: 430 }),
   ]),
   // 17 — Point-Defense Screens: the screens shoot down anything small, so the same
   // room fields the big answers — Bruisers and Anchors open as the something-big,
@@ -350,13 +355,14 @@ export const SWARM_COURSE_CAST = Object.freeze([
     P('corsair_raider', 3, { gateIndex: 3, atTick: 12 }),
     P('choir_zealot', 3, { gateIndex: 5, atTick: 24 }),
   ]),
-  // 21 — heavies, shoulder to shoulder: the plated wall crosses the north bearings as
-  // one front (nw, front, ne), Wasps loose behind it as room-ammunition.
+  // 21 — a short plated centre connects two wings. The Bruisers step
+  // forward first, leaving the eastern Anchors open from the Wasp line.
   castRound(21, [W('bruiser_brawler', 5), W('field_anchor_controller', 4), W('patrol_lawman', 4)], [
-    P('bruiser_brawler', 4, { gate: 'nw', atTick: 0 }),
-    P('patrol_lawman', 4, { gate: 'front', atTick: 0 }),
-    P('field_anchor_controller', 4, { gate: 'ne', atTick: 0 }),
-    P('wasp_swarmer', 7, { gate: 'rear', atTick: 24 }),
+    ...exposedLine('diagonal_b', 5),
+    P('bruiser_brawler', 4, { gate: 'nw', atTick: 0, distance: 275 }),
+    P('patrol_lawman', 4, { gate: 'front', atTick: 0, distance: 360 }),
+    P('field_anchor_controller', 4, { gate: 'ne', atTick: 0, distance: 440 }),
+    P('wasp_swarmer', 2, { gate: 'sw', atTick: 156 }),
   ]),
   // 22 — every enemy is tethered to another (the pairing rope is C01-05's mechanic):
   // a mixed pack — everything on the floor is somebody's partner.
@@ -396,14 +402,15 @@ export const SWARM_COURSE_CAST = Object.freeze([
     P('choir_zealot', 2, { gateIndex: 3, atTick: 12 }),
     P('detonator_dart', 2, { gateIndex: 5, atTick: 24 }),
   ]),
-  // 26 — two Wardens covering each other: the pair rides one gate as one event —
-  // each dome is the other's ward — over a gunner line and fodder.
+  // 26 — two opposing batteries. Ordinary Wardens can guard their own
+  // gunners. A staged Warden can only guard a partner in its own package.
   castRound(26, [W('lancer_sniper', 5), W('warden_escort', 4), W('wasp_swarmer', 3)], [
-    P('lancer_sniper', 4, { gateIndex: 0, atTick: 0 }),
-    P('warden_escort', 1, { gate: 'same', atTick: 0, staged: true, role: 'elite' }),
-    P('warden_escort', 1, { gate: 'same', atTick: 0, staged: true }),
-    P('lancer_sniper', 4, { gateIndex: 2, atTick: 12 }),
-    P('wasp_swarmer', 9, { gate: 'rear', atTick: 24 }),
+    ...exposedLine('front', 5),
+    P('warden_escort', 1, { gate: 'diagonal_a', atTick: 0, distance: 305, role: 'elite' }),
+    P('lancer_sniper', 4, { gate: 'diagonal_a', atTick: 0, distance: 350 }),
+    P('warden_escort', 1, { gate: 'diagonal_b', atTick: 0, distance: 305 }),
+    P('lancer_sniper', 4, { gate: 'diagonal_b', atTick: 0, distance: 350 }),
+    P('wasp_swarmer', 4, { gate: 'rear', atTick: 48 }),
   ]),
   // 27 — a heavy rides the freight round and round. The planner hands its staged package to
   // the lane (rideFreight) and the room's Tailgate twist keeps it seated for the whole pass;

@@ -104,8 +104,8 @@ export const SWARM_COURSE = Object.freeze([
   // The Yardmaster turns the fight through the shuttered lanes its name promises.
   courseRound(20, 'The Yardmaster', "Watch the lanes. They'll turn mid-fight.", 'the_yardmaster', null,
     roomSpec('boss', ['shutters'])),
-  // The room must kill: the furnace is both hazard and feed chute.
-  courseRound(21, 'The Wall', "Guns won't help. Let the room kill.", 'reef_surge', null,
+  // The far end of the wall has a firing lane beside the loose Wasps.
+  courseRound(21, 'The Wall', 'Shoot the flank. Or sling a Wasp.', 'reef_surge', null,
     roomSpec('furnace_active', ['furnace'])),
   // Swinging linked bodies needs cover geometry, not another active machine.
   courseRound(22, 'Chain Gang', "Swing one. You'll swing them all.", 'chain_gang', null,
@@ -119,8 +119,8 @@ export const SWARM_COURSE = Object.freeze([
   // The Anvil is fed into the crusher corridor rather than moved by guns.
   courseRound(25, 'The Anvil', "It won't move. Feed it everything else.", null, null,
     roomSpec('boss', ['crusher'])),
-  // Splitting two Wardens is a cover-and-sightline problem before it is a machine problem.
-  courseRound(26, 'The Umbrella, Again', 'Two Wardens. Split them. Strip them.', null, null,
+  // One Warden on either side. Drop one to open an escape through its battery.
+  courseRound(26, 'The Umbrella, Again', 'Two Wardens. Crack one wing first.', null, null,
     roomSpec('loose_plate')),
   // Tailgating the freight line is sharpened by the mined cross-current at its mouth.
   courseRound(27, 'Tailgate', 'It rides the freight. Hit it from the lane.', 'tailgate', null,

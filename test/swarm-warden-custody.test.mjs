@@ -127,6 +127,8 @@ function openUmbrella(t) {
   const plan = planWave({ seed, wave, arenaId, ruleset: 'swarm' });
   bus.emit('run:wavePlanned', { wave, plan });
   bus.emit('run:waveStarted', { wave });
+  // The mint ledger admits the opening in batches over several simulation ticks.
+  for (let i = 0; i < 15; i++) sim.step();
   const guards = state.entityList.filter(e => e.alive && e.data?.lootTableId === 'warden_escort');
   assert.equal(guards.length, 2, 'the live opening admits exactly the authored pair');
   assert.ok(state.entityList.some(e => e.alive && e.data?.lootTableId === 'lancer_sniper'),
@@ -166,66 +168,70 @@ function openUmbrella(t) {
 
 function deployUmbrella(h) {
   assert.ok(Math.hypot(h.first.pos.x - h.second.pos.x, h.first.pos.z - h.second.pos.z)
-    < SWARM_SPECIALIST_TUNING.warden.linkRange);
-  assert.deepEqual(h.step(0).map(frame => frame.self.swarmWardTargetId), [h.second.id, h.first.id],
-    'the actual initial sensor frame gives each Warden its own partner');
-  assert.equal(wardScreenTarget(h.state, h.player, h.second, h.origin), null, 'windup has no redirect');
+    > SWARM_SPECIALIST_TUNING.warden.linkRange);
+  [h.firstWard, h.secondWard] = h.step(0).map(frame => h.state.entities.get(frame.self.swarmWardTargetId));
+  for (const [guard, ward] of [[h.first, h.firstWard], [h.second, h.secondWard]]) {
+    assert.equal(ward?.data.lootTableId, 'lancer_sniper', 'the live sensor elects a gunner on each wing');
+    assert.equal(ward.data.swarmGateGroup, guard.data.swarmGateGroup);
+  }
+  h.from(h.first, h.firstWard);
+  assert.equal(wardScreenTarget(h.state, h.player, h.firstWard, h.origin), null, 'windup has no redirect');
   for (let tick = 1; tick < 150; tick++) {
     h.step(tick);
     if ([h.first, h.second].every(guard => guard.data.swarmSpecialist?.phase === 'active')) break;
   }
   assert.ok(h.state.tick >= WARDEN_WINDUP);
-  assert.deepEqual([h.first, h.second].map(guard => guard.data.swarmSpecialist.targetId), [h.second.id, h.first.id]);
+  assert.deepEqual([h.first, h.second].map(guard => guard.data.swarmSpecialist.targetId), [h.firstWard.id, h.secondWard.id]);
 }
 
-test('round 26 deploys reciprocal finite Ward links through the live shot router', (t) => {
+test('round 26 deploys two independent finite Ward links through the live shot router', (t) => {
   const h = openUmbrella(t);
   deployUmbrella(h);
   const maxEnergy = SWARM_SPECIALIST_TUNING.warden.linkMaxEnergy;
   const firstLink = h.first.data.swarmSpecialist;
   const secondLink = h.second.data.swarmSpecialist;
-  h.from(h.second, h.first, true);
-  assert.equal(wardScreenTarget(h.state, h.player, h.second, h.origin), null, 'a wide bearing dodges the guard');
-  h.from(h.first, h.second);
-  const forward = h.hit(h.second, 100);
+  h.from(h.firstWard, h.first, true);
+  assert.equal(wardScreenTarget(h.state, h.player, h.firstWard, h.origin), null, 'a wide bearing dodges the guard');
+  h.from(h.first, h.firstWard);
+  const forward = h.hit(h.firstWard, 100);
   assert.equal(forward.warderId, h.first.id);
   assert.ok(forward.swarmGuardRedirected > 0 && forward.totalApplied > 0, 'both bodies take their own share');
   assert.equal(firstLink.linkEnergy, maxEnergy - 40);
-  assert.equal(secondLink.linkEnergy, maxEnergy, 'the redirected share cannot trigger the reciprocal link');
-  h.from(h.second, h.first);
-  const backward = h.hit(h.first, 100);
+  assert.equal(secondLink.linkEnergy, maxEnergy, 'the other battery still has its full screen');
+  h.from(h.second, h.secondWard);
+  const backward = h.hit(h.secondWard, 100);
   assert.equal(backward.warderId, h.second.id);
   assert.equal(secondLink.linkEnergy, maxEnergy - 40);
   assert.deepEqual(h.shotEvents.map(event => [event.escortId, event.targetId]),
-    [[h.first.id, h.second.id], [h.second.id, h.first.id]], 'the existing shield effect sees one receipt per shot');
-  h.from(h.first, h.second);
-  h.hit(h.second, 100);
+    [[h.first.id, h.firstWard.id], [h.second.id, h.secondWard.id]], 'the existing shield effect sees one receipt per shot');
+  h.from(h.first, h.firstWard);
+  h.hit(h.firstWard, 100);
   assert.equal(firstLink.linkEnergy, maxEnergy - 80);
-  assert.equal(h.hit(h.second, 100).warderId, h.first.id, 'the final share spends the remaining finite pool');
+  assert.equal(h.hit(h.firstWard, 100).warderId, h.first.id, 'the final share spends the remaining finite pool');
   assert.equal(firstLink.linkEnergy, 0);
   assert.equal(firstLink.phase, 'recovery');
-  assert.equal(wardScreenTarget(h.state, h.player, h.second, h.origin), null, 'a spent link is open to counterfire');
+  assert.equal(wardScreenTarget(h.state, h.player, h.firstWard, h.origin), null, 'a spent link is open to counterfire');
 });
 
 test('round 26 breaks when separated, and a retired partner never guards a new occupant', (t) => {
   const h = openUmbrella(t);
   deployUmbrella(h);
   const firstLink = h.first.data.swarmSpecialist;
-  const position = { x: h.second.pos.x, z: h.second.pos.z };
+  const position = { x: h.firstWard.pos.x, z: h.firstWard.pos.z };
   const dx = position.x - h.first.pos.x;
   const dz = position.z - h.first.pos.z;
   const scale = 350 / Math.hypot(dx, dz);
-  Object.assign(h.second.pos, { x: h.first.pos.x + dx * scale, z: h.first.pos.z + dz * scale });
-  h.from(h.first, h.second);
-  assert.equal(wardScreenTarget(h.state, h.player, h.second, h.origin), null, 'the shot line cannot extend link range');
+  Object.assign(h.firstWard.pos, { x: h.first.pos.x + dx * scale, z: h.first.pos.z + dz * scale });
+  h.from(h.first, h.firstWard);
+  assert.equal(wardScreenTarget(h.state, h.player, h.firstWard, h.origin), null, 'the shot line cannot extend link range');
   assert.equal(firstLink.phase, 'recovery');
-  Object.assign(h.second.pos, position);
-  const oldId = h.first.id;
-  const oldGeneration = h.first.occupantGeneration;
+  Object.assign(h.firstWard.pos, position);
+  const oldId = h.secondWard.id;
+  const oldGeneration = h.secondWard.occupantGeneration;
   assert.equal(h.second.data.swarmSpecialist.targetGeneration, oldGeneration);
   assert.equal(h.sim.helpers.removeEntity(oldId, { immediate: true }), true);
-  const replacement = h.sim.spawn(ship(h.first.pos.x, h.first.pos.z, h.first.team, {
-    runCohort: 'survival', runWave: 26, lootTableId: 'warden_escort', swarmWardPair: h.first.data.swarmWardPair,
+  const replacement = h.sim.spawn(ship(h.secondWard.pos.x, h.secondWard.pos.z, h.secondWard.team, {
+    runCohort: 'survival', runWave: 26, lootTableId: 'lancer_sniper',
   }));
   assert.equal(replacement.id, oldId, 'exercise actual numeric id recycling');
   assert.notEqual(replacement.occupantGeneration, oldGeneration);

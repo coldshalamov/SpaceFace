@@ -386,14 +386,13 @@ test('the named formations resolve through the gate seam', () => {
     assert.equal(new Set(zealots.map((pkg) => pkg.gateGroup)).size, 8, 'round 23 rings every gate');
     assert.ok(zealots.every((pkg) => pkg.atTick === 0), 'round 23 rings in on one tick');
   }
-  // Round 26 — two Wardens covering each other: the pair rides one gate as one event.
+  // Round 26 — two Wardens, one on each opposing battery.
   {
     const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 26, ruleset: 'swarm' });
     const wardens = plan.packages.filter((pkg) => pkg.enemyId === 'warden_escort');
-    assert.equal(wardens.length, 1, 'round 26 fields its two wardens as one arrival');
-    assert.equal(wardens[0].count, 2, 'two wardens, one gate — each dome is the other\'s ward');
+    assert.deepEqual(wardens.map(pkg => pkg.gateGroup).sort(), ['diagonal_a', 'diagonal_b']);
     const lancerGates = new Set(gatesFor(26, 'lancer_sniper'));
-    assert.ok(lancerGates.has(wardens[0].gateGroup), 'round 26 wardens cover the gunner line');
+    assert.ok(wardens.every(pkg => lancerGates.has(pkg.gateGroup)), 'each Warden has a gunner wing');
   }
   // Round 29 — the gates all open together: every door on one tick. C01-05: the
   // Quiet hold slides the authored tick-0 slam to the hold's far side, so

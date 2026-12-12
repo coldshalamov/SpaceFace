@@ -69,17 +69,16 @@ test('the course cast owns waves 26-28 — the mooring_line act fields nowhere',
   }
 });
 
-test('round 26 (The Umbrella, Again): two Wardens covering each other', () => {
+test('round 26 (The Umbrella, Again): two Wardens cover opposing gunner wings', () => {
   const plan = swarmPlan(26);
   const wardens = plan.packages.filter((pkg) => pkg.enemyId === 'warden_escort');
-  assert.equal(wardens.length, 1, 'the pair is one package, one event — not two arrivals');
-  assert.equal(wardens[0].count, 2, 'two Wardens, shoulder to shoulder by count');
-  assert.equal(wardens[0].atTick, 0, 'the umbrella opens with the round');
-  // Each dome is the other's ward: the pair shares a single bearing.
+  assert.equal(wardens.length, 2);
+  assert.ok(wardens.every(pkg => pkg.count === 1 && pkg.atTick === 0 && !pkg.staged),
+    'both guards open the round free to choose a nearby gunner');
   const gunners = plan.packages.filter((pkg) => pkg.enemyId === 'lancer_sniper');
   assert.ok(gunners.length >= 2, 'the wardens cover a real gunner line');
-  assert.ok(gunners.some((pkg) => pkg.gateGroup === wardens[0].gateGroup),
-    'the pair rides in over its own gunners — the cover reads from the gate');
+  assert.ok(wardens.every(guard => gunners.some(pkg => pkg.gateGroup === guard.gateGroup)),
+    'each guard arrives with a gunner line');
 });
 
 test('round 27 (Tailgate): one staged heavy rides its own bearing', () => {
