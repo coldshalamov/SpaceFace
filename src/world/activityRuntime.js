@@ -2603,7 +2603,7 @@ function newActivityOwner() {
     prevFactUntilBy: new Map(),
     factUntilPlayer: new Map(),
     prevFactUntilPlayer: new Map(),
-    collisionPrev: new Set(),
+    collisionPrev: new Set(), collisionNext: new Set(), forceParts: new Set(),
     dirtyIds: new Set(),
     dirtyEntities: new Set(),
     lastMembership: null,
@@ -2759,40 +2759,42 @@ function ownerEnsureRec(runtime, owner, entity) {
 // Every craft/AI term fillClassifyContext reads for a ship/drone tier, reduced to one
 // comparable signature. Recomputed per sweep for craft only (the small roster); a change
 // dirties the one hull instead of re-stamping every hull every tick.
-function computeCraftSig(state, entity, data, ai) {
-  if (entity.type !== 'ship' && entity.type !== 'drone') return null;
+// Classifier inputs are read through mutable AI records. Compare their values,
+// never object identity. Only the eight variable fields need separate slots.
+function craftInputs(rec, state, entity, data, ai, capture) {
+  if (entity.type !== 'ship' && entity.type !== 'drone') return true;
   const presence = data.factionPresence;
-  const aiActivity = ai && ai.activity && typeof ai.activity === 'object' ? ai.activity : null;
-  return [
-    entity.isPlayer === true ? 1 : 0,
-    (presence && presence.source) || '',
-    presence && presence.fixedRoute === true ? 1 : 0,
-    ai ? 1 : 0,
-    ai && ai.passive === false ? 1 : 0,
-    ai && ai.combatant === true ? 1 : 0,
-    ai && ai.engagementTrigger != null ? 1 : 0,
-    ai && ai.huntPlayer === true ? 1 : 0,
-    ai && ai.forcePlayerTarget === true ? 1 : 0,
-    (aiActivity && aiActivity.kind) || '',
-    ai && ai.squadId != null ? 1 : 0,
-    data.namedAceId || (data.aceMemory && data.aceMemory.aceId) || (ai && ai.namedAceId) ? 1 : 0,
-    isRedKiteEntity(entity) ? 1 : 0,
-    data.persistenceOwner || '',
-    data.homeSectorId || '',
-    (state && state.world && state.world.currentSectorId) || '',
-    data.authoredCharacter || '',
-    data.redKiteActorId || '',
-    data.authoredAssetId || '',
-    ai && ai.securityTargetId != null ? 1 : 0,
-    ai && ai.witnessRole != null ? 1 : 0,
-    ai && ai.predationRole ? 1 : 0,
-    ai && ai.predationStatus ? 1 : 0,
-    ai && typeof ai.spawnContext === 'string' && ai.spawnContext.includes('zone_hostile') ? 1 : 0,
-    ai && ai.escort ? 1 : 0,
-    ai && ai.follow ? 1 : 0,
-    data.escort ? 1 : 0,
-    data.named === true ? 1 : 0,
-  ].join('|');
+  const flags = (entity.isPlayer === true)
+    | (presence?.fixedRoute === true) << 1
+    | !!ai << 2
+    | (ai?.passive === false) << 3
+    | (ai?.combatant === true) << 4
+    | (ai?.engagementTrigger != null) << 5
+    | (ai?.huntPlayer === true) << 6
+    | (ai?.forcePlayerTarget === true) << 7
+    | (ai?.squadId != null) << 8
+    | !!(data.namedAceId || data.aceMemory?.aceId || ai?.namedAceId) << 9
+    | !!isRedKiteEntity(entity) << 10
+    | (ai?.securityTargetId != null) << 11
+    | (ai?.witnessRole != null) << 12
+    | !!ai?.predationRole << 13
+    | !!ai?.predationStatus << 14
+    | (typeof ai?.spawnContext === 'string' && ai.spawnContext.includes('zone_hostile')) << 15
+    | !!ai?.escort << 16
+    | !!ai?.follow << 17
+    | !!data.escort << 18
+    | (data.named === true) << 19;
+  const kind = ai?.activity?.kind;
+  const sector = state?.world?.currentSectorId;
+  const c = rec.craftSig;
+  if (!capture) return c !== null && c.flags === flags && c.kind === kind && c.source === presence?.source
+    && c.owner === data.persistenceOwner && c.home === data.homeSectorId && c.sector === sector
+    && c.character === data.authoredCharacter && c.kite === data.redKiteActorId && c.asset === data.authoredAssetId;
+  const next = c || (rec.craftSig = {});
+  next.flags = flags; next.kind = kind; next.source = presence?.source;
+  next.owner = data.persistenceOwner; next.home = data.homeSectorId; next.sector = sector;
+  next.character = data.authoredCharacter; next.kite = data.redKiteActorId; next.asset = data.authoredAssetId;
+  return true;
 }
 
 function ownerWakeAtT(entity, data, stamp) {
@@ -2872,7 +2874,7 @@ function ownerArmSettle(state, runtime, pass, rec, entity, stamp, imminent, sche
   rec.visual = visual;
   rec.radius = entity.radius;
   rec.localBits = bodyLocalBits(entity, data, runtime);
-  rec.craftSig = computeCraftSig(state, entity, data, ownerAiRecord(entity));
+  craftInputs(rec, state, entity, data, ownerAiRecord(entity), true);
   rec.settled = true;
 }
 
@@ -2901,8 +2903,7 @@ function ownerSettled(state, runtime, pass, rec, entity, simTime) {
   if (entity.radius !== rec.radius) return false;
   if (entity.physicsBody !== rec.bodyRef) return false;
   if (bodyLocalBits(entity, data, runtime) !== rec.localBits) return false;
-  if ((entity.type === 'ship' || entity.type === 'drone')
-    && computeCraftSig(state, entity, data, ai) !== rec.craftSig) return false;
+  if (!craftInputs(rec, state, entity, data, ai, false)) return false;
   const pos = entity.pos;
   const origin = pass.origin;
   const ddx = (finite(pos && pos.x) - origin.x) - rec.rx;
@@ -2943,8 +2944,10 @@ function verifyOwnerSettled(runtime, pass, entity, stamp) {
 
 function ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick) {
   const data = entity.data || EMPTY_FACT_BAG;
+  const ai = ownerAiRecord(entity);
+  if (!ai && !data.trafficRole && rec._aiTick !== tick && rec._trafficTick !== tick) return;
   const wake = ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue);
-  if (ownerAiRecord(entity) && wake) {
+  if (ai && wake) {
     if (rec._aiTick !== tick) { runtime.activeAiEntities.push(entity); rec._aiTick = tick; }
   } else if (rec._aiTick === tick) {
     const i = runtime.activeAiEntities.indexOf(entity);
@@ -3059,7 +3062,8 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   markChangedFacts(dirtyIds, owner.factUntilBy, owner.prevFactUntilBy);
   markChangedFacts(dirtyIds, owner.factUntilPlayer, owner.prevFactUntilPlayer);
   if (collisionIds) {
-    const curCollision = new Set();
+    const curCollision = owner.collisionNext;
+    curCollision.clear();
     if (typeof collisionIds.forEach === 'function') {
       collisionIds.forEach((id) => { if (id != null) curCollision.add(id); });
     } else if (Array.isArray(collisionIds)) {
@@ -3067,16 +3071,21 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     }
     for (const id of curCollision) if (!owner.collisionPrev.has(id)) dirtyIds.add(id);
     for (const id of owner.collisionPrev) if (!curCollision.has(id)) dirtyIds.add(id);
+    owner.collisionNext = owner.collisionPrev;
     owner.collisionPrev = curCollision;
   } else if (owner.collisionPrev.size > 0) {
     for (const id of owner.collisionPrev) dirtyIds.add(id);
-    owner.collisionPrev = new Set();
+    owner.collisionPrev.clear();
   }
 
   const dirtyEntities = owner.dirtyEntities;
   dirtyEntities.clear();
-  const forcePartIds = new Set(runtime.forcePartitionIds || []);
-  if (runtime.forcePartitionIds) runtime.forcePartitionIds.clear();
+  const forcePartIds = owner.forceParts;
+  forcePartIds.clear();
+  if (runtime.forcePartitionIds?.size) {
+    for (const id of runtime.forcePartitionIds) forcePartIds.add(id);
+    runtime.forcePartitionIds.clear();
+  }
   if (runtime.requestedReclassifyIds.size) {
     const requestedPass = runtime._reclassifyPassIds || (runtime._reclassifyPassIds = new Set());
     requestedPass.clear();
@@ -3139,14 +3148,17 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
       ownerRetire(runtime, owner, rec, false);
       continue;
     }
-    let dirty = extChanged || dirtyEntities.has(entity) || dirtyIds.has(rec.id) || forcePartIds.has(rec.id);
+    const force = (forcePartIds.size > 0 && forcePartIds.has(rec.id))
+      || (!boundary && rec.bodyRef !== entity.physicsBody);
+    let dirty = extChanged || force || (dirtyEntities.size > 0 && dirtyEntities.has(entity))
+      || (dirtyIds.size > 0 && dirtyIds.has(rec.id));
     if (!dirty && boundary === false && rec.evalTick === tick) {
       dirty = false; // already evaluated this tick; no flag or pin input moved since
     } else if (!dirty && !ownerSettled(state, runtime, pass, rec, entity, simTime)) {
       dirty = true;
     }
     if (dirty) {
-      if (forcePartIds.has(rec.id)) rec.forcePartition = true;
+      if (force) rec.forcePartition = true;
       const scheduledWakeDue = ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWorld);
       ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick);
     } else {
@@ -3338,7 +3350,11 @@ export function ensureActivityClassified(state) {
     if (!boundary && pendingCount === 0 && !membershipMoved && !listMoved && !staticMoved) {
       return runtime;
     }
+    const staticVersion = runtime.physicsStaticVersion;
     runActivityOwnerPass(state, runtime, owner, boundary);
+    // A collider revision can leave membership untouched. Forward that
+    // invalidation once so the physics owner sees the changed shape.
+    if (staticMoved && staticVersion === runtime.physicsStaticVersion) runtime.physicsStaticVersion++;
     runtime.classifiedTick = tick;
     runtime.classifiedMembership = membership;
     runtime.classifiedClassifiableMembership = entityIndexClassifiableVersion(state);

@@ -159,3 +159,19 @@ test('pin, wake and movement events reclassify only the body they name', () => {
   assert.ok(getActivityOwnerEntities(state, 'ai').includes(sleeper),
     'due-wake hull is in this tick\'s AI owner view');
 });
+
+test('a quiet hull reclassifies when its existing AI changes posture without a spawn', () => {
+  const { state, spawn } = setup();
+  const craft = spawn('ship', 9800, { data: { ai: { passive: true, activity: { kind: 'travel' } } } });
+  ensureActivityClassified(state);
+  const step = () => { state.tick++; state.simTime += 1 / 60; ensureActivityClassified(state); };
+  step();
+  assert.equal(craft.activity.simTier, 'S4_AGGREGATE');
+  craft.data.ai.combatant = true;
+  step();
+  assert.equal(craft.activity.simTier, 'S3_DORMANT');
+  step();
+  craft.data.ai.combatant = false;
+  step();
+  assert.equal(craft.activity.simTier, 'S4_AGGREGATE');
+});
