@@ -1276,6 +1276,10 @@ export const presentationOrchestrator = {
   // entry in presentationAdapters, so the cue lanes here are audio+vfx only and would otherwise
   // leave the rhythm with no words at all.
   _onMiningHeatEdge(cueId, sourceEvent, payload) {
+    // Only the player's actual crossing can spend the vent-ready cue and its cooldown.
+    if (sourceEvent === 'mining:ventReady' && (payload.minerId !== this.state.playerId
+      || !Number.isFinite(payload.pct) || !Number.isFinite(payload.bandLo)
+      || payload.pct < payload.bandLo)) return;
     const cycle = this._miningCycle;
     // Overheat carries no pct (it is the peg by definition); vent-ready carries where in the band
     // the crossing happened, so adapters can scale the chime with how hot the pulse ran.

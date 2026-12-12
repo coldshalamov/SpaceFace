@@ -363,7 +363,7 @@ function playHeroBeat(host, payload) {
 // One duck request per boss fall, through the host's existing music-duck contribution
 // (a re-fire from the same source extends it; there is no second duck path).
 function playBossDown(host, payload) {
-  if (!host || typeof host.play !== 'function') return;
+  if (!host || host.rt?._pitLost || typeof host.play !== 'function') return;
   const voice = bossDownVoice(payload);
   if (!voice) return;
   if (typeof host._duckMusic === 'function') {

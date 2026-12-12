@@ -36,7 +36,7 @@ function fixture(variant = 'heavy') {
   return { host, state, rt, bus, boss, target, fight, calls, dropped, dispose, tell };
 }
 
-for (const variant of ['heavy', 'colossus']) test(`native ${variant} score reaches all five mechanical sound recipes`, () => {
+for (const variant of ['heavy', 'colossus']) test(`native ${variant} score reaches all five uninterrupted mechanical sounds`, () => {
   const run = fixture(variant);
   try {
     for (let tick = 0; tick < 3000; tick++) {
@@ -51,7 +51,7 @@ for (const variant of ['heavy', 'colossus']) test(`native ${variant} score reach
       }
       if (new Set(run.calls.map(c => c.recipeId)).size === 5) break;
     }
-    assert.deepEqual(new Set(run.calls.map(c => c.recipeId)), new Set(IRON_KRAKEN_AUDIO_RECIPES.map(r => r.id)));
+    assert.deepEqual(new Set(run.calls.map(c => c.recipeId)), new Set(IRON_KRAKEN_AUDIO_RECIPES.map(r => r.id).filter(id => id !== 'sfx_kraken_choke')));
     for (const call of run.calls) {
       assert.deepEqual(call.options.position, run.boss.pos);
       assert.equal(call.options.entityId, run.boss.id);
@@ -99,7 +99,7 @@ test('cancellation stops only the matching creature and never voices its unfired
     run.bus.emit('capitalBoss:attack', payload);
     assert.equal(run.calls.length, 1);
     run.bus.emit('capitalBoss:countered', { ...payload, startedAt: 40 });
-    assert.equal(run.calls[1].recipeId, 'sfx_kraken_vent');
+    assert.equal(run.calls[1].recipeId, 'sfx_kraken_choke');
     assert.ok(run.rt.voices.includes(unrelated));
   } finally { run.dispose(); }
 });
@@ -119,8 +119,8 @@ for (const cancelled of [false, true]) test(`stale ${cancelled ? 'countered' : '
     run.bus.emit(event, current);
     run.bus.emit(event, current);
     assert.equal(run.calls.length, 1, 'the current recovery remains available and deduplicates normally');
-    assert.equal(run.calls[0].recipeId, 'sfx_kraken_vent');
-    assert.equal(run.calls[0].options.gain, cancelled ? .35 : .50);
+    assert.equal(run.calls[0].recipeId, cancelled ? 'sfx_kraken_choke' : 'sfx_kraken_vent');
+    assert.equal(run.calls[0].options.gain, cancelled ? .57 : .42);
   } finally { run.dispose(); }
 });
 
@@ -139,7 +139,7 @@ test('native cancellation receipt identifies its committed recovery', () => {
     const countered = events.find(event => event.type === 'countered');
     assert.ok(countered);
     assert.equal(countered.startedAt, run.fight.recovery.startedAt);
-    assert.equal(resolveIronKrakenAudioCue(run.state, 'capitalBoss:countered', countered).recipeId, 'sfx_kraken_vent');
+    assert.equal(resolveIronKrakenAudioCue(run.state, 'capitalBoss:countered', countered).recipeId, 'sfx_kraken_choke');
   } finally { run.dispose(); }
 });
 
@@ -240,7 +240,9 @@ function audioGraph() {
 }
 
 test('all new recipes build a finite connected synth voice on the canonical combat bus', () => {
-  assert.equal(IRON_KRAKEN_AUDIO_RECIPES.length, 5);
+  assert.equal(IRON_KRAKEN_AUDIO_RECIPES.length, 6);
+  const envelope = id => IRON_KRAKEN_AUDIO_RECIPES.find(r => r.id === id).gainEnvelope;
+  assert.ok(envelope('sfx_kraken_choke').release < envelope('sfx_kraken_vent').release / 5);
   const ids = new Set();
   for (const recipe of IRON_KRAKEN_AUDIO_RECIPES) {
     assert.equal(AUDIO_RECIPE_BY_ID[recipe.id], recipe);

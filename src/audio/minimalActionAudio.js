@@ -115,11 +115,11 @@ export const MINIMAL_ACTION_AUDIO = Object.freeze([
   Object.freeze({
     id: 'weaponVent',
     sourceEvent: 'weapons:vent',
-    recipeId: 'sfx_vent_chime',
-    importance: 0.8,
+    recipeId: 'sfx_wpn_overheat_vent',
+    importance: 0.6,
     cooldownTicks: 12,
-    bind: false,
-    when: (payload) => payload && payload.phase === 'end',
+    bind: true,
+    when: (payload, host) => payload?.phase === 'end' && payload.ownerId === host.state.playerId,
   }),
   Object.freeze({
     // G2: a denied latch has its own dull tick. It is not the menu error, the taut creak,

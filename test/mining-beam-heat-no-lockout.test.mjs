@@ -81,12 +81,13 @@ function bootBeam() {
   return { state, bus, mining, player, asteroid, events };
 }
 
-function holdUntil({ state, mining }, cond, maxTicks) {
+function holdUntil({ state, mining, bus }, cond, maxTicks) {
   // Holds the trigger across whole update() ticks and stops the moment cond() reads true — the
   // beam is still held on return, so the caller owns the release edge.
   for (let i = 0; i < maxTicks; i++) {
     state.input.fireGroup = 2;
     mining.update(SIM_DT, state);
+    bus?.flush();
     state.simTime += SIM_DT;
     state.tick += 1;
     if (cond()) return i + 1;
@@ -196,6 +197,47 @@ test('releasing inside the amber band still pays the vent bonus', () => {
     assert.ok(events.ventBonus[0].qty >= 1, `bonus ore is real (got ${events.ventBonus[0].qty}u)`);
     assert.ok(events.ventBonus[0].depth > 0.8, `the bonus scales with band depth (got ${events.ventBonus[0].depth})`);
   } finally {
+    bus.clear();
+  }
+});
+
+test('only our actual amber crossing earns a drill chime through the live presentation adapters', async () => {
+  const { presentationOrchestrator } = await import('../src/systems/presentationOrchestrator.js');
+  const { presentationAdapters } = await import('../src/systems/presentationAdapters.js');
+  const { audio } = await import('../src/audio/audioSystem.js');
+  const { state, bus, mining, player, asteroid } = bootBeam();
+  state.settings = { audio: { muted: false }, accessibility: { audioCues: true } };
+  const director = Object.create(presentationOrchestrator);
+  const adapters = Object.create(presentationAdapters);
+  const ear = Object.create(audio);
+  const played = [];
+  const ctx = { state, bus, helpers: {} };
+  director.init(ctx);
+  adapters.init(ctx);
+  ear.init(ctx);
+  ear.play = id => { played.push(id); return { recipeId: id }; };
+  try {
+    const crossing = { minerId: player.id, bandLo: BEAM_VENT_BAND_LO, pct: 0.65 };
+    bus.emit('mining:ventReady', { ...crossing, minerId: 'somebody-else' });
+    bus.emit('mining:ventReady', { ...crossing, pct: 0.24 });
+    bus.emit('weapons:vent', { ownerId: player.id, phase: 'end' });
+    bus.flush();
+    assert.ok(played.includes('sfx_wpn_overheat_vent'));
+    assert.ok(!played.includes('sfx_vent_chime'));
+    const beam = player.data.miningBeam;
+    asteroid.data.seams = [{ localOffset: { x: -5, z: 0 } }];
+    holdUntil({ state, mining, bus }, () => beam.heat / beam.heatMax >= 0.8, 600);
+    state.input.fireGroup = 0;
+    mining.update(SIM_DT, state);
+    bus.flush();
+    assert.equal(played.filter(id => id === 'sfx_vent_chime').length, 1);
+    bus.emit('drill:warn', { text: 'Fizzle.', reason: 'dry' });
+    assert.ok(played.includes('sfx_mining_drill_abort'));
+    assert.equal(played.filter(id => id === 'sfx_vent_chime').length, 1);
+  } finally {
+    ear.destroy();
+    director.dispose();
+    adapters.dispose();
     bus.clear();
   }
 });

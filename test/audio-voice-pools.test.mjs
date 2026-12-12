@@ -605,3 +605,90 @@ test('screen and run events conduct one score, with a fixed hero hold and releas
   bus.emit('run:started', { kind: 'survival', ruleset: 'swarm' });
   assert.equal(rt._pitRow.phase, 'round');
 });
+
+test('a suspicious ship fades on repeat, but a hostile lock reaches the pilot without panning', () => {
+  const { bus, rt } = boot();
+  const source = { entityId: 5, from: 'unaware', to: 'suspicious', x: 160, z: 0, simTime: 0 };
+  bus.emit('ai:senseTransition', source);
+  bus.emit('ai:senseTransition', source);
+  bus.emit('ai:senseTransition', { ...source, simTime: 1.5 });
+  const checks = rt.voices.filter(v => v.recipeId === 'sfx_sense_suspicious');
+  assert.equal(checks.length, 2);
+  assert.ok(checks[0]._panner && checks[1].callGain < checks[0].callGain);
+  bus.emit('ai:senseTransition', { ...source, x: 8000, simTime: 1.6, to: 'engaged' });
+  const alert = rt.voices.find(v => v.recipeId === 'sfx_sense_alert');
+  assert.ok(alert?.warning && !alert._panner);
+});
+
+test('a living champion changes voice once per act, a warning or death always takes precedence', () => {
+  const { bus, state, rt } = boot();
+  const boss = { id: 99, alive: true, hull: 90, pos: { x: 0, z: -100 } };
+  state.entities.set(boss.id, boss);
+  const fight = { bossId: boss.id, mode: 'swarm', actIndex: 0, encounterId: 'e' };
+  state.capitalBossEncounters = { fights: { k: fight } };
+  const call = () => bus.emit('capitalBoss:actChanged', { fightId: 'k', encounterId: 'e', index: fight.actIndex });
+  const calls = () => rt.voices.filter(v => v.recipeId === 'sfx_champion_arrive');
+  call();
+  assert.equal(calls().length, 0);
+  fight.actIndex = 1;
+  call(); const voice = calls()[0];
+  call();
+  assert.ok(voice && voice === calls()[0]);
+  assert.equal(calls().length, 1);
+  fight.actIndex++;
+  rt._priorityBus.applyCue({ importance: 1, playerRelevance: 1 }, audio._wallClockMs());
+  call();
+  assert.equal(calls()[0], voice);
+  rt._priorityBus.clear();
+  boss.alive = false;
+  fight.actIndex++;
+  call();
+  assert.equal(calls()[0], voice);
+  bus.emit('swarm:bossDown', { name: 'THE ANVIL', wave: 5 });
+  assert.equal(calls().length, 0);
+});
+
+test('the boss fall finishes before the round chord, and trading deaths cancels the chord', () => {
+  for (const outcome of ['survive', 'trade', 'dieFirst']) {
+    const { bus, ctx, rt } = boot('high');
+    bus.emit('run:started', {kind: 'survival', ruleset: 'swarm'});
+    bus.emit('swarm:bossIntro', { name: 'THE ANVIL', wave: 5 });
+    if (outcome === 'dieFirst') bus.emit('player:death', {});
+    bus.emit('swarm:bossDown', { name: 'THE ANVIL', wave: 5 });
+    bus.emit('audio:cue', {id: 'swarm.clearResolve'});
+    const has = recipe => rt.voices.some(v => v.recipeId === recipe);
+    assert.equal(has('sfx_boss_down'), outcome !== 'dieFirst');
+    assert.equal(has('sfx_round_clear'), false);
+    if (outcome === 'trade') bus.emit('player:death', {});
+    if (outcome !== 'survive') {
+      assert.ok(has('sfx_death_sting') && !has('sfx_boss_down'));
+    }
+    ctx.currentTime = Math.max(1, rt._bossClearAt + 0.01);
+    audio._frame();
+    assert.equal(has('sfx_round_clear'), outcome === 'survive');
+  }
+});
+
+test('only the pilot gets one warning per active burn or goo even muted, and expiry releases it', () => {
+  const { bus, rt, state } = boot();
+  state.settings.accessibility.captions = true;
+  const warnings = [];
+  bus.on('presentation:caption', p => { if (p.assertive) warnings.push(p.text); });
+  state.settings.audio.muted = true;
+  const fire = { statusId: 'status_burning', targetId: state.playerId, expiresTick: 120 };
+  bus.emit('combat:statusApplied', { ...fire, targetId: 9 });
+  bus.emit('combat:statusApplied', fire);
+  bus.emit('combat:statusApplied', { ...fire, stacks: 2, expiresTick: 160 });
+  bus.emit('combat:statusApplied', { ...fire, statusId: 'status_goo' });
+  assert.deepEqual(warnings, ['Your hull is burning.', 'Goo on your hull.']);
+  state.settings.audio.muted = false;
+  state.combat = { entities: { [state.playerId]: { statuses: { status_burning: fire } } } };
+  audio._syncBombAudio();
+  const loop = rt.loops['bombStatus_status_burning_' + state.playerId];
+  assert.ok(loop);
+  assert.equal(warnings.length, 2);
+  bus.emit('combat:statusExpired', fire);
+  assert.ok(loop._stopped);
+  bus.emit('combat:statusApplied', fire);
+  assert.equal(warnings.length, 3);
+});

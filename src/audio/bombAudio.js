@@ -48,11 +48,13 @@ export const BOMB_STATUS_AUDIO = Object.freeze({
   status_burning: Object.freeze({
     cueId: 'combat.status.burning',
     recipeId: 'sfx_bomb_thermite_burn',
+    caption: 'Your hull is burning.',
     gain: 0.38,
   }),
   status_goo: Object.freeze({
     cueId: 'combat.status.goo',
     recipeId: 'sfx_bomb_goo_residue',
+    caption: 'Goo on your hull.',
     gain: 0.28,
   }),
 });
@@ -551,10 +553,31 @@ export function syncBombBlinkTicks(host) {
   return fired;
 }
 
+// Same two status identities as the tracked loops. An applied stack extends the existing
+// visit. The receipt also works before a muted player has ever unlocked an audio context.
+function captionPlayerStatus(host, targetId, statusId, expiresTick) {
+  const state = host.state;
+  if (targetId == null || targetId !== state?.playerId || !host.rt || !Object.hasOwn(BOMB_STATUS_AUDIO, statusId)) return;
+  const tick = state.tick || 0;
+  if (!(expiresTick > tick)) return;
+  const live = host.rt._playerResidue ||= Object.create(null);
+  const fresh = !(live[statusId] > tick);
+  live[statusId] = expiresTick;
+  if (!fresh || state.settings?.accessibility?.captions === false) return;
+  const spec = BOMB_STATUS_AUDIO[statusId];
+  host._emitPresentationCaption?.(spec.caption, { assertive: true, recipeId: spec.recipeId, authored: true });
+}
+
 export function syncBombAudioLoops(host) {
   if (!host || !host.state || !host.rt) return;
   reconcileLoops(host, collectBombFieldLoopSpecs(host.state, _fieldWanted), 'field');
-  reconcileLoops(host, collectBombStatusLoopSpecs(host.state, _statusWanted), 'status');
+  collectBombStatusLoopSpecs(host.state, _statusWanted);
+  for (const spec of _statusWanted) {
+    if (spec.targetId === host.state.playerId) {
+      captionPlayerStatus(host, spec.targetId, spec.statusId, (host.state.tick || 0) + spec.remainingTicks);
+    }
+  }
+  reconcileLoops(host, _statusWanted, 'status');
   syncBombBlinkTicks(host);
 }
 
@@ -613,8 +636,14 @@ export function bindBombAudio(host, bus) {
   // Pause must be quiet: kill field/status loops now; on resume the paused-state
   // sim still wants them and the next syncBombAudioLoops pass restarts them.
   bus.on('sim:pause', () => stopAllBombAudioLoops(host));
+  bus.on('combat:statusApplied', (p) => {
+    if (p) captionPlayerStatus(host, p.targetId, p.statusId, p.expiresTick);
+  });
   bus.on('combat:statusExpired', (payload) => {
     if (!payload) return;
+    if (payload.targetId === host.state?.playerId && host.rt?._playerResidue) {
+      delete host.rt._playerResidue[payload.statusId];
+    }
     stopLoop(host, bombStatusLoopKey(payload.targetId, payload.statusId));
   });
   // VERB-23: Cycling the bomb rack clicks and a changed rack is heard

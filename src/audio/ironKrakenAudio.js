@@ -37,7 +37,9 @@ export function resolveIronKrakenAudioCue(state, event, payload) {
     if (!Number.isSafeInteger(payload.startedAt) || payload.startedAt !== recovery.startedAt) return null;
     if (event === 'capitalBoss:recovery' && recovery.cancelled) return null;
     if (event === 'capitalBoss:countered' && !recovery.cancelled) return null;
-    stage = 'vent'; recipeId = 'sfx_kraken_vent'; gain = recovery.cancelled ? .35 : .50;
+    stage = 'vent';
+    recipeId = recovery.cancelled ? 'sfx_kraken_choke' : 'sfx_kraken_vent';
+    gain = recovery.cancelled ? .57 : .42;
   } else return null;
   const generation = stage === 'vent' ? `recovery:${fight.recovery.startedAt}` : payload.castId;
   return { recipeId, stage, key: `${payload.fightId}:${generation}:${stage}`,
@@ -85,7 +87,6 @@ export function bindIronKrakenAudio(owner) {
     if (!cue) return;
     const rt = owner.rt;
     if (!rt || rt._paused || rt._destroyed || rt._lifecycleSuspended || rt.ctx?.state !== 'running') return;
-    if (typeof owner._isMuted === 'function' && owner._isMuted()) return;
     prune();
     // Score clock/identity, never wall-clock cooldowns. Tracking and lock re-emits are one tell.
     if (seen.has(cue.key)) return;
@@ -93,6 +94,7 @@ export function bindIronKrakenAudio(owner) {
     if (seen.size > IRON_KRAKEN_AUDIO_MEMORY_LIMIT) seen.delete(seen.keys().next().value);
     // The attack replaces its charging mechanism, and recovery cannot retain a live discharge.
     if (cue.stage !== 'tell') stop(cue.fightId);
+    if (typeof owner._isMuted === 'function' && owner._isMuted()) return;
     const voice = owner.play(cue.recipeId, { position: cue.position, entityId: cue.bossId,
       gain: cue.gain, rate: cue.rate, lockRate: true, warning: cue.warning,
       critical: cue.warning, captionOwned: true, trackId: `kraken:${cue.key}` });

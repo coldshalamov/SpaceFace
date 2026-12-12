@@ -55,7 +55,7 @@ function host({ gates = [], stations = [], docked = false, paused = false, mode 
     entities: new Map([['player', { id: 'player', alive: true, pos: { x: 0, z: 0 }, rot: 0 }]]),
     entityIndex: { gates, stations },
     world: {},
-    settings: { accessibility: { captions: true } },
+    settings: { audio: { muted: false }, accessibility: { captions: true } },
   };
   h.bus = { emit(name, payload) { if (name === 'presentation:caption') captions.push(payload); }, on() {} };
   h._startLoopVoice = (recipeId, position, gain, opts = {}) => {
@@ -223,4 +223,31 @@ test('render: the real synth voice exposes oscillator detune, so the spin-up rea
     audio._detuneGateThroat(voice, 120, 0);
     assert.ok(oscs.every((s) => s.detune.last === 120), `${id} glides its detune to the spin-up`);
   }
+});
+
+test('combat and mute cannot hide the nearest entrance, and one sustained visit speaks only once', () => {
+  const ring = gate(7, GATE_THROAT_HEARING_WU - 1);
+  const { h, captions, started } = host({ gates: [ring], threat: 1 });
+  h._isMuted = () => true;
+  h._updateGateThroat();
+  assert.match(captions[0].text, /jump gate/i);
+  assert.equal(started.length, 0);
+  h.rt.ctx.currentTime += 150;
+  h._updateGateThroat();
+  assert.equal(captions.length, 1);
+  const mouth = gate(8, -200, { wormhole: true });
+  h.state.entityIndex.gates = [ring, mouth];
+  h._updateGateThroat();
+  assert.match(captions[1].text, /wormhole/i);
+  h.state.entityIndex.gates = [];
+  h._updateGateThroat();
+  h.state.entityIndex.gates = [mouth];
+  h._updateGateThroat();
+  assert.equal(captions.length, 2);
+  h.state.entityIndex.gates = [];
+  h._updateGateThroat();
+  h.rt.ctx.currentTime += 121;
+  h.state.entityIndex.gates = [mouth];
+  h._updateGateThroat();
+  assert.equal(captions.length, 3);
 });

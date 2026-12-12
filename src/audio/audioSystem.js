@@ -150,7 +150,7 @@ export function getReplayAudioSource() {
 import { leftoverMechanicLines } from '../story/mechanicVoice.js';
 import { resolveAccessibilityCue, fieldDeployCaption, JUMP_SPOOL_CAPTION_TEXT } from '../ui/captions.js';
 import { clockFromPanPosition } from '../ui/captions.js';
-import { emitAdmittedRecipeCaption, localizedCaptionText } from './recipeCaptions.js';
+import { emitAdmittedRecipeCaption, keyCaptionOn, localizedCaptionText } from './recipeCaptions.js';
 import { fuelReserveWarning, FUEL_LOW_FRACTION } from '../ui/fuelReserveWarning.js';
 import { pointInsideWantedSearch, readWantedSearchVolume, stepWantedSearchEdge } from '../presentation/wantedSearchVolume.js';
 import {
@@ -210,7 +210,7 @@ import { heatLevelFor } from '../systems/heat.js';
 import { CERES_CAUSAL_CHAIN_EVENT } from '../contracts/trafficEvents.js';
 import { hash32 } from '../core/rng.js';
 import { createWreckCoolingMemory, planWreckCooling } from './wreckCoolingVoice.js';
-import { GATE_THROAT_PEAK, admitGateThroatCaption, planGateThroat } from './gateThroatVoice.js';
+import { GATE_THROAT_GAIN_FLOOR, GATE_THROAT_PEAK, admitGateThroatCaption, planGateThroat } from './gateThroatVoice.js';
 import {
   createSampleRuntime,
   resolveSampleBinding,
@@ -3274,8 +3274,10 @@ export const audio = {
     bus.on('entity:killed', committedImpact(noteBossEnd), { committedPresentation: true });
     bus.on('entity:destroyed', noteBossEnd, { presentation: true });
     // A capital fight ends by its own event, not always by the boss body's death packet.
-    bus.on('capitalBoss:ended', () => {
+    bus.on('capitalBoss:actChanged', (act) => this._onChampionAct(act));
+    bus.on('capitalBoss:ended', (p) => {
       const rt = this.rt;
+      if (rt && rt._championFight === p?.fightId) this._releaseMixVoice('_championVoice');
       if (!rt || !(rt._bossIds instanceof Set)) return;
       rt._bossIds.clear();
       rt._bossActive = false;
@@ -3405,6 +3407,7 @@ export const audio = {
     bus.on('swarm:teachRetired', () => this.play('sfx_card_retire', { gain: 0.22 }));
     bus.on('run:started', (run) => {
       const rt = this.rt;
+      this._resetPitCues();
       rt._swarmChain = 0;
       rt._pitRank = swarmRankTotal(this.state.run);
       rt._pitPhase = run?.kind === 'survival' && run.ruleset === SWARM_RULESET ? 'round' : null;
@@ -3415,6 +3418,7 @@ export const audio = {
       this._syncPitScore();
     });
     bus.on('swarm:roundSlam', ({ boss } = {}) => {
+      this.rt._pendingClear = null;
       this.rt._pitPhase = boss ? 'boss' : 'round';
       this._syncPitScore();
     });
@@ -3423,10 +3427,18 @@ export const audio = {
       this._syncPitScore();
     });
     bus.on('swarm:bossDown', () => {
-      this.rt._pitPhase = 'round';
+      const rt = this.rt;
+      this._releaseMixVoice('_championVoice');
+      if (rt._pitLost || rt._pitPhase === 'run_over') return;
+      rt._pitPhase = 'round';
+      // The boss horn comes from feelVerbCues, outside the normal stinger gate.
+      // Remember its actual tail and leave a breath before opening the hand.
+      const now = this._voiceNowS();
+      rt._bossClearAt = now + 0.85;
       this._syncPitScore();
     });
-    bus.on('run:ended', () => {
+    bus.on('run:ended', ({ outcome } = {}) => {
+      if (outcome === 'defeat' || outcome === 'aborted') this._resetPitCues(true);
       this.rt._swarmChain = 0;
       if (this.rt._pitPhase) this.rt._pitPhase = 'run_over';
       this._syncPitScore();
@@ -3527,7 +3539,6 @@ export const audio = {
     // Mining rewards and seam reads are normalized by presentation. The beam loop remains here,
     // but raw one-shot subscriptions would double the semantic reward floor.
     bus.on('weapons:vent', (p) => {
-      if (p && p.ownerId === this.state.playerId && p.phase === 'end') this._onVentBonus(p);
       // A spooling railgun that vents never releases: sag its charge flat (see _sagRailgunSpool).
       if (p && p.phase === 'start') this._sagRailgunSpool(p);
     });
@@ -5289,6 +5300,12 @@ export const audio = {
     } else {
       rt.voices.push(voice);
     }
+    if (recipeId === 'sfx_boss_down') {
+      rt._bossFallVoice = voice;
+      if (Number.isFinite(voice.stopAt)) rt._bossClearAt = Math.max(rt._bossClearAt || 0, voice.stopAt + 0.14);
+    }
+    if (recipeId === 'sfx_round_clear') rt._roundClearVoice = voice;
+    if (recipeId === 'sfx_champion_arrive') rt._championVoice = voice;
     if (opts.priorityClass === 'hero' && rt._heroMusicAt !== ctx.currentTime) {
       this._duckMusic(0.6, { source: 'hero' });
     }
@@ -5706,21 +5723,23 @@ export const audio = {
   _onSenseTransition(p) {
     if (!p || !p.to) return;
     const rt = this.rt;
-    const nowS = Number.isFinite(p.simTime) ? p.simTime : 0;
+    const nowS = Number.isFinite(p.simTime) ? p.simTime : this._voiceNowS();
     if (p.to === 'suspicious') {
-      if (nowS - (rt._senseSuspiciousAt || -Infinity) < 1.2) return;
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.z) || nowS - (rt._senseSuspiciousAt ?? -Infinity) < 1.2) return;
       rt._senseSuspiciousAt = nowS;
-      this.play('sfx_sense_suspicious', {
-        position: Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : undefined,
-        gain: 0.5,
-      });
+      const heard = rt._senseSuspicion ||= new Map();
+      const last = heard.get(p.entityId);
+      const gain = last && nowS - last.at < 8 ? Math.max(0.1, last.gain * 0.55) : 0.42;
+      heard.set(p.entityId, { at: nowS, gain });
+      if (heard.size > 32) heard.delete(heard.keys().next().value);
+      this.play('sfx_sense_suspicious', { position: { x: p.x, z: p.z }, gain });
     } else if (p.to === 'engaged' && (p.from === 'unaware' || p.from === 'suspicious')) {
-      if (nowS - (rt._senseAlertAt || -Infinity) < 1.5) return;
+      if (nowS - (rt._senseAlertAt ?? -Infinity) < 1.5) return;
       rt._senseAlertAt = nowS;
-      this.play('sfx_sense_alert', {
-        position: Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : undefined,
-        gain: 0.8,
-      });
+      this.play('sfx_sense_alert', { gain: 0.8, warning: true, critical: true, captionOwned: true });
+      if (this.state?.settings?.accessibility?.captions !== false) {
+        this._emitPresentationCaption('Spotted. Hostile lock.', { assertive: true, recipeId: 'sfx_sense_alert' });
+      }
     }
   },
 
@@ -7058,7 +7077,40 @@ export const audio = {
     this.play(cue.recipeId, { position: cue.position, gain: cue.gain, rate: cue.rate });
   },
 
+  _resetPitCues(lost = false) {
+    const rt = this.rt;
+    rt._pitLost = lost;
+    rt._playerResidue = null;
+    rt._bossClearAt = 0;
+    rt._pendingClear = null;
+    rt._championFight = null;
+    this._releaseMixVoice('_championVoice');
+    this._releaseMixVoice('_bossFallVoice');
+    this._releaseMixVoice('_roundClearVoice');
+  },
+
+  _onChampionAct(p) {
+    const rt = this.rt;
+    if (!p?.fightId || !Number.isInteger(p.index) || p.index <= 0 || rt._pitLost || rt._paused) return;
+    const fight = this.state.capitalBossEncounters?.fights?.[p.fightId];
+    if (!fight || fight.mode !== 'swarm' || fight.terminal || fight.suspended
+        || fight.actIndex !== p.index || fight.encounterId !== p.encounterId) return;
+    const hull = this.state.entities?.get(fight.bossId);
+    if (!hull || hull.alive === false || hull.hull <= 0) return;
+    if (rt._championFight === p.fightId && rt._championAct >= p.index) return;
+    rt._championFight = p.fightId;
+    rt._championAct = p.index;
+    // A danger cue takes the floor even when the boss goes through two acts at once.
+    if (rt._priorityBus?.activeEnvelope(this._wallClockMs())) return;
+    this._releaseMixVoice('_championVoice');
+    this.play('sfx_champion_arrive', { rate: 0.4, gain: 0.58, lockRate: true, captionOwned: true });
+    if (keyCaptionOn(this.state.settings, 'bossPhase')) {
+      this._emitPresentationCaption('Champion changes tactics.', { keyCaption: 'bossPhase', recipeId: 'sfx_champion_arrive' });
+    }
+  },
+
   _onPlayerDeath(p) {
+    this._resetPitCues(true);
     // Big dramatic explosion at the player's location — use the dedicated heavy recipe, no position
     // (player is always at center, full volume). Duck the music so it hits hard. The death hush
     // drains the world out SLOWLY around the blast, then holds the silence while the wreck tumbles.
@@ -7070,6 +7122,7 @@ export const audio = {
   },
 
   _onPlayerRespawn(p) {
+    this.rt._pitLost = false;
     // Ascending respawn chime — bright, hopeful, tells the player they're back in the fight.
     // Slight delay so the respawn visual has a beat before the audio lands. Both offsets ride
     // _defer so a session boundary mid-sequence cancels the tail instead of echoing into it.
@@ -8126,6 +8179,7 @@ export const audio = {
   _sessionBoundaryReset({ forceUndock = false } = {}) {
     const rt = this.rt;
     if (!rt) return;
+    this._resetPitCues();
     rt._pitPhase = null;
     rt._pitRank = 0;
     this._releaseRailgunSpool();
@@ -8142,6 +8196,9 @@ export const audio = {
     rt._wreckCooling = null;
     // So is the gate throat's once-per-visit caption memory.
     rt._gateThroatCaption = null;
+    rt._hearingGate = null;
+    rt._senseSuspicion?.clear();
+    rt._senseAlertAt = rt._senseSuspiciousAt = -Infinity;
     this._clearDeferred();
     this._endDesiredLoops();
     this._releaseDockedFieldLoops();
@@ -8553,7 +8610,16 @@ export const audio = {
     const gates = state.entityIndex && state.entityIndex.gates;
     const plan = planGateThroat(gates, player.pos, rt.threat,
       rt._gateThroatPlan || (rt._gateThroatPlan = {}));
-    if (!plan) { stop(); return; }
+    if (!plan) { rt._hearingGate = null; stop(); return; }
+    if (rt._hearingGate !== plan.gateId || rt._hearingKind !== plan.kind) {
+      rt._hearingGate = plan.gateId;
+      rt._hearingKind = plan.kind;
+      if (admitGateThroatCaption(rt._gateThroatCaption ||= {}, plan.kind + ':' + plan.gateId, this._voiceNowS())) {
+        emitAdmittedRecipeCaption(this, plan.recipeId, AUDIO_RECIPE_BY_ID[plan.recipeId],
+          { position: { x: plan.x, z: plan.z } }, 'ambient');
+      }
+    }
+    if (!(plan.gain > GATE_THROAT_GAIN_FLOOR) || this._isMuted()) { stop(); return; }
     let voice = rt.loops.gateThroat;
     // A different gate (or a recycled id that is now a wormhole) re-voices on the next tick.
     if (voice && (voice._gateId !== plan.gateId || voice.recipeId !== plan.recipeId)) { stop(); return; }
@@ -8565,10 +8631,6 @@ export const audio = {
       if (!voice) return;
       voice._gateId = plan.gateId;
       rt.loops.gateThroat = voice;
-      const nowS = rt.ctx && Number.isFinite(rt.ctx.currentTime) ? rt.ctx.currentTime : 0;
-      if (admitGateThroatCaption(rt._gateThroatCaption || (rt._gateThroatCaption = {}), plan.gateId, nowS)) {
-        emitAdmittedRecipeCaption(this, plan.recipeId, recipe, { position: { x: plan.x, z: plan.z } }, 'ambient');
-      }
     }
     const t = rt.ctx ? rt.ctx.currentTime : 0;
     const duck = Number.isFinite(rt._priorityDuckWeapon) ? rt._priorityDuckWeapon : 1;
@@ -9436,6 +9498,14 @@ export const audio = {
     const nowS = this.rt && this.rt.ctx
       ? this.rt.ctx.currentTime
       : Math.max(0, Number(this.state && this.state.simTime) || 0);
+    if (id === 'swarm.tallyTick' || id === 'swarm.clearResolve') {
+      const rt = this.rt;
+      if (rt._pitLost) return;
+      if (nowS < rt._bossClearAt || (rt._pitPhase === 'boss' && id === 'swarm.clearResolve')) {
+        if (id === 'swarm.clearResolve') rt._pendingClear = cue;
+        return;
+      }
+    }
     if (signature && signature.cooldownS > 0) {
       const lastAt = this.rt._signatureLastAt && this.rt._signatureLastAt[id];
       if (Number.isFinite(lastAt) && nowS - lastAt < signature.cooldownS) return null;
@@ -10782,6 +10852,11 @@ export const audio = {
     const dt = rt._lastWallTime !== undefined ? (nowWall - rt._lastWallTime) : 0.016;
     rt._lastWallTime = nowWall;
 
+    if (rt._pendingClear && now >= rt._bossClearAt && rt._pitPhase !== 'boss') {
+      const cue = rt._pendingClear;
+      rt._pendingClear = null;
+      if (!rt._pitLost && rt._pitPhase !== 'run_over') this._onCue(cue);
+    }
     this._drainBarkPlumbing(now, nowWall);
     // A pre-delayed cue takes its pool slot now, not when it was scheduled.
     this._claimPendingVoices(now);
@@ -11319,13 +11394,6 @@ export const audio = {
         }
       }
     }
-  },
-
-  _onVentBonus(p) {
-    this.play('sfx_vent_chime', { gain: 0.7, rate: 1.0 });
-    this._defer(() => {
-      this.play('sfx_vent_chime', { gain: 0.65, rate: 1.25 });
-    }, 90);
   },
 
   _onCommsPopup(p) {

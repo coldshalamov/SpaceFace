@@ -1,4 +1,9 @@
 // Finite mechanical phrases for the existing combat bus. No private context, samples or loops.
+// Same valve, different cutoff. The counter dies on the intake instead of breathing out.
+const vent = {
+  category: 'weapon', type: 'noise_filtered', noiseColor: 'white',
+  filterType: 'bandpass', filterFreq: 900, filterQ: 1.2, lfoRate: 5.3, lfoDepth: .10,
+};
 export const IRON_KRAKEN_AUDIO_RECIPES = Object.freeze([
   {
     id: 'sfx_kraken_charge', category: 'weapon', type: 'oscillator', wave: 'triangle',
@@ -30,9 +35,11 @@ export const IRON_KRAKEN_AUDIO_RECIPES = Object.freeze([
     subBass: { startFreq: 55, endFreq: 42, dur: .18, gain: .22 },
   },
   {
-    id: 'sfx_kraken_vent', category: 'weapon', type: 'noise_filtered', noiseColor: 'white',
-    filterType: 'bandpass', filterFreq: 900, filterQ: 1.2,
+    ...vent, id: 'sfx_kraken_vent',
     gainEnvelope: { attack: .025, decay: .15, sustain: .28, release: .26 },
-    lfoRate: 5.3, lfoDepth: .10,
+  },
+  {
+    ...vent, id: 'sfx_kraken_choke',
+    gainEnvelope: { attack: .007, decay: .065, sustain: .16, release: .035 },
   },
 ].map(recipe => Object.freeze(recipe)));

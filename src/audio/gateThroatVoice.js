@@ -117,7 +117,7 @@ export function planGateThroat(gates, playerPos, threat, out = {}) {
   const distance = Math.sqrt(bestD2);
   let gain = gateThroatGain(distance);
   if (Number.isFinite(threat) && threat >= GATE_THROAT_THREAT_HOLD) gain *= GATE_THROAT_THREAT_DUCK;
-  if (!(gain > GATE_THROAT_GAIN_FLOOR)) return null;
+  // Admission is geometric. The mix can duck the hum below the floor without hiding the entrance.
   const spin = gateThroatSpin(distance);
   out.gateId = best.id;
   out.kind = bestKind;
@@ -135,9 +135,10 @@ export function planGateThroat(gates, playerPos, threat, out = {}) {
 /** Caption admission: one authored caption per gate per GATE_THROAT_CAPTION_GAP_S. */
 export function admitGateThroatCaption(memory, gateId, nowS) {
   if (!memory || gateId == null || !Number.isFinite(nowS)) return false;
-  if (memory.gateId === gateId && Number.isFinite(memory.at)
-    && nowS >= memory.at && nowS - memory.at < GATE_THROAT_CAPTION_GAP_S) return false;
-  memory.gateId = gateId;
-  memory.at = nowS;
+  const visits = memory.visits ||= new Map();
+  const at = visits.get(gateId);
+  if (Number.isFinite(at) && nowS >= at && nowS - at < GATE_THROAT_CAPTION_GAP_S) return false;
+  visits.set(gateId, nowS);
+  if (visits.size > 32) visits.delete(visits.keys().next().value);
   return true;
 }
