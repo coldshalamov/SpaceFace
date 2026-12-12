@@ -197,17 +197,15 @@ test('FB-083: a critical cue bows a live well, the taut rope, and cruise — the
   const well = h.rt.loops.fieldLoop_w1;
   assert.ok(cruise && cruise.gain && cruise.gain.gain, 'the cruise loop is live');
   assert.ok(well && well.gain && well.gain.gain, 'the well hum is a live loop');
-  assert.ok(h.rt.tetherHum && h.rt.tetherHum.gain, 'the rope bed exists');
   assert.ok(h.rt._elemVoice && h.rt._elemVoice.ropeGain > 0, 'the taut rope is singing');
 
   const base = {
     cruise: cruise.gain.gain.value,
     well: well.gain.gain.value,
-    rope: h.rt.tetherHum.gainValue,
     heardRope: h.rt._elemVoice.heardRope,
     buses: { ...h.rt._busLevels },
   };
-  assert.ok(base.cruise > 0 && base.well > 0 && base.rope > 0 && base.heardRope > 0,
+  assert.ok(base.cruise > 0 && base.well > 0 && base.heardRope > 0,
     'all three voices must be audible before the cue');
 
   // A critical cue on the wired presentation route opens the 250 ms window.
@@ -221,8 +219,6 @@ test('FB-083: a critical cue bows a live well, the taut rope, and cruise — the
     `cruise bows ${base.cruise} -> ${cruise.gain.gain.value}`);
   assert.ok(well.gain.gain.value < base.well * 0.6,
     `the well bows ${base.well} -> ${well.gain.gain.value}`);
-  assert.ok(h.rt.tetherHum.gainValue < base.rope * 0.6,
-    `the rope bows ${base.rope} -> ${h.rt.tetherHum.gainValue}`);
   assert.ok(Math.abs(h.rt._elemVoice.duck - DUCK_GAIN) < 1e-3,
     'the elementary rope voice takes the priority duck');
   assert.ok(h.rt._elemVoice.heardRope < base.heardRope * 0.9,
@@ -247,8 +243,8 @@ test('FB-083: a critical cue bows a live well, the taut rope, and cruise — the
     `cruise returns ${cruise.gain.gain.value} ≈ ${base.cruise}`);
   assert.ok(Math.abs(well.gain.gain.value - base.well) < base.well * 0.05,
     `the well returns ${well.gain.gain.value} ≈ ${base.well}`);
-  assert.ok(Math.abs(h.rt.tetherHum.gainValue - base.rope) < Math.max(1e-6, base.rope * 0.05),
-    `the rope returns ${h.rt.tetherHum.gainValue} ≈ ${base.rope}`);
+  assert.ok(Math.abs(h.rt._elemVoice.heardRope - base.heardRope) < base.heardRope * 0.05,
+    'the continuous line returns after the danger cue');
   assert.ok(h.rt._elemVoice.duck > DUCK_GAIN + 0.05,
     'the elementary rope voice releases back to the sidechain level');
 });

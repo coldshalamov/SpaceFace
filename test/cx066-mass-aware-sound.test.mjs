@@ -387,26 +387,17 @@ test('CX-066: the Line tension creak loop scales pitch, cadence, and gain monoto
   assert.equal(detached.playing, false);
   assert.equal(detached.creakGain, LINE_CREAK_LOOP.SILENCE);
 
-  // Live audioSystem._updateTetherHum wires the creak strand onto real nodes.
   const h = bootAudio();
-  h.state.player.tether = { active: true, phase: 'loaded', load: 0.2, strain: 0.2, targetId: null };
-  audio._updateTetherHum();
-  assert.ok(h.rt._tetherCreakFilter, 'creak bandpass filter must be mounted');
-  assert.ok(h.rt._tetherCreakGain, 'creak gain node must be mounted');
-  const lowFreq = h.rt._tetherCreakFilter.frequency.value;
-  const lowGain = h.rt._tetherCreakGain.gainValue;
-
-  h.state.player.tether = { active: true, phase: 'overload', load: 0.95, strain: 0.95, targetId: null };
-  audio._updateTetherHum();
-  const highFreq = h.rt._tetherCreakFilter.frequency.value;
-  const highGain = h.rt._tetherCreakGain.gainValue;
-  assert.ok(highFreq > lowFreq, `live creak filter pitch must rise with tension (${lowFreq} -> ${highFreq})`);
-  assert.ok(highGain > lowGain, `live creak gain must rise with tension (${lowGain} -> ${highGain})`);
-
-  // Detaching silences the creak strand.
-  h.state.player.tether = { active: false, phase: 'slack', load: 0, strain: 0, targetId: null };
-  audio._updateTetherHum();
-  assert.equal(h.rt._tetherCreakGain.gainValue, LINE_CREAK_LOOP.SILENCE);
+  h.state.player.tether = { active: true, phase: 'loaded', load: 0.2, strain: 0.2 };
+  audio._pushElementaryVoices(0.25);
+  const low = { ...h.rt._elemVoice };
+  h.state.player.tether = { active: true, phase: 'overload', load: 0.95, strain: 0.95 };
+  audio._pushElementaryVoices(0.25);
+  assert.ok(h.rt._elemVoice.ropeHz > low.ropeHz);
+  assert.ok(h.rt._elemVoice.ropeGain > low.ropeGain);
+  h.state.player.tether = { active: false, phase: 'slack' };
+  audio._pushElementaryVoices(1 / 60);
+  assert.equal(h.rt._elemVoice.ropeGain, LINE_CREAK_LOOP.SILENCE);
 });
 
 test('CX-066: Line release twang gain follows release speed, and break plays a distinct snap', () => {
@@ -607,8 +598,8 @@ test('CX-066: busy 30-Wasp combat burst stays inside the two preset pools and pr
 
   // Engage the Line tension creak loop so continuous beds are also active.
   h.state.player.tether = { active: true, phase: 'loaded', load: 0.72, strain: 0.68, targetId: rock.id };
-  audio._updateTetherHum();
-  const CONTINUOUS_BEDS = 4; // engine hum/noise/sub + brake + tether hum/creak
+  audio._pushElementaryVoices(1 / 60);
+  const CONTINUOUS_BEDS = 4; // engine, Line, brake, pressure
 
   const powerRecipes = Object.values(POWER_AUDIO_SIGNATURES).map((p) => p.recipeId);
   let peakPoolVoices = 0;

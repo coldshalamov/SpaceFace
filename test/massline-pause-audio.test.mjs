@@ -71,34 +71,37 @@ function boot() {
   // Only prevent unrelated engine/pressure graph creation on resume; tether and voice graphs are real.
   host._ensureContinuousSources = () => {};
   host._playAccessibilityCue = () => {};
-  host._ensureTetherHum();
+  rt._elemNode = {};
+  rt._elemCore = { render(_left, right) { rt.lastRope = right; } };
   const screens = screenManager(state, bus);
   return { host, rt, ctx, state, bus, player, target, screens };
 }
 
 test('Massline load and moving spool go quiet on covered pause, recover once, and release', () => {
   const { host, rt, ctx, state, screens } = boot();
-  host._updateTetherHum();
-  const rope = rt.tetherHum, spool = rt._tetherSpoolGain;
-  const loadGain = rope.gain.value, spoolGain = spool.gain.value;
-  assert.ok(loadGain > 0.0001 && spoolGain > 0.0001);
+  host._pushElementaryVoices(0.25);
+  const live = rt._elemVoice;
+  const gain = live.heardRope;
+  assert.ok(gain > 0.0001 && live.winchGain > 0);
+  const sound = rt.lastRope;
   ctx.currentTime = 2;
   screens.pushScreen('pause');
-  assert.equal(rope.gain.value, 0.0001);
-  assert.equal(spool.gain.value, 0.0001, 'the running spool must be silenced at the pause boundary');
-  host._updateTetherHum();
-  assert.equal(spool.gain.value, 0.0001);
-  ctx.currentTime = 3; screens.closeAll();
-  host._updateTetherHum();
-  assert.equal(rt.tetherHum, rope); assert.equal(rt._tetherSpoolGain, spool);
-  assert.equal(rope.gain.value, loadGain); assert.equal(spool.gain.value, spoolGain);
-  state.player.tether.lineLengthRate = 0; state.player.tether.reeling = false;
-  ctx.currentTime = 3.5; host._updateTetherHum();
-  assert.equal(spool.gain.value, 0.0001, 'a stationary winch falls silent while its loaded rope remains');
-  assert.equal(rope.gain.value, loadGain);
-  state.player.tether = { active: false, phase: 'released', load: 0, strain: 0 };
-  state.entities.delete(9); ctx.currentTime = 4; host._updateTetherHum();
-  assert.equal(rope.gain.value, 0.0001); assert.equal(spool.gain.value, 0.0001);
+  assert.notEqual(rt.lastRope, sound);
+  assert.equal(rt._elemSig.ropeGain, 0);
+  assert.equal(rt._elemSig.winchGain ?? 0, 0);
+  ctx.currentTime = 3;
+  screens.closeAll();
+  host._pushElementaryVoices(0);
+  assert.equal(rt._elemVoice, live);
+  assert.equal(rt._elemSig.ropeGain, gain);
+  assert.ok(rt._elemSig.winchGain > 0);
+  state.player.tether.reeling = false;
+  host._pushElementaryVoices(1 / 60);
+  assert.equal(live.winchGain, 0);
+  assert.ok(live.heardRope > 0.0001);
+  state.player.tether = null;
+  host._pushElementaryVoices(1 / 60);
+  assert.equal(live.ropeGain, 0.0001);
   screens.destroy(); host.destroy();
 });
 

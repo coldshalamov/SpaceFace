@@ -10,7 +10,6 @@ import {
   buildElementaryVoiceGraph,
   collectElementaryConsts,
   engineTierHz,
-  legacyContinuousGain,
   readPublishedThrottle,
   readTetherLoad,
   ropePitchHz,
@@ -165,7 +164,7 @@ test('CV-EAR-1 published throttle follows the plume sources', () => {
   assert.equal(readTetherLoad(null).playing, false);
 });
 
-test('CV-EAR-1 the elementary graph keeps one key set and the legacy beds go quiet only while it is mounted', () => {
+test('CV-EAR-1 the elementary graph keeps one key set for both beds', () => {
   const voice = stepElementaryVoices(fresh(), {
     throttle: 1, tier: 'boost', playing: true, load: 1, sidechainDuck: 0.5, priorityDuck: 1,
     dt: THROTTLE_WINDOWS.grownS, flight: true, paused: false,
@@ -184,17 +183,7 @@ test('CV-EAR-1 the elementary graph keeps one key set and the legacy beds go qui
   assert.equal(byKey.ropeGain, voice.ropeGain);
   assert.equal(byKey.ropeDuck, voice.duck);
   assert.equal(byKey.engHz, ENGINE_TIER_HZ.boost);
-  assert.equal(legacyContinuousGain(true), 0);
-  assert.equal(legacyContinuousGain(false), null);
 });
-
-function gainParam() {
-  const param = {
-    writes: [],
-    setTargetAtTime(value) { this.writes.push(value); },
-  };
-  return { gain: param };
-}
 
 test('CV-EAR-1 the flight frame pushes both voices, ducks them, and does not restart an unchanged graph', () => {
   const prevState = audio.state;
@@ -226,12 +215,6 @@ test('CV-EAR-1 the flight frame pushes both voices, ducks them, and does not res
       _paused: false,
       sidechainDuck: 1,
       _priorityDuckEngine: 1,
-      engineHumGain: gainParam(),
-      engineSubGain: gainParam(),
-      engineNoiseGain: gainParam(),
-      tetherHum: gainParam(),
-      tetherOverloadGain: gainParam(),
-      _tetherSpoolGain: gainParam(),
     };
     audio._pushElementaryVoices(THROTTLE_WINDOWS.grownS);
     assert.equal(loads.length, 0, 'the menu must not mount a second clock');
@@ -267,13 +250,8 @@ test('CV-EAR-1 the flight frame pushes both voices, ducks them, and does not res
     assert.equal(engDuck.value, voice.duck);
     assert.equal(ropeDuck.value, voice.duck);
     assert.ok(engDuck.value < 1);
-    for (const node of [
-      audio.rt.engineHumGain, audio.rt.engineSubGain, audio.rt.engineNoiseGain,
-      audio.rt.tetherHum, audio.rt.tetherOverloadGain, audio.rt._tetherSpoolGain,
-    ]) {
-      assert.equal(node.gain._sfParamLast, 0);
-      assert.ok(node.gain.writes.includes(0));
-    }
+    assert.equal(audio.rt.engineOsc1, undefined);
+    assert.equal(audio.rt.tetherOsc, undefined);
 
     audio._pushElementaryVoices(0);
     assert.equal(renders.length, 1, 'an unchanged voice does not restart the sample');
@@ -292,4 +270,24 @@ test('CV-EAR-1 the flight frame pushes both voices, ducks them, and does not res
     audio.rt = prevRt;
     audio._loadElementaryRenderer = prevLoad;
   }
+});
+
+test('unavailable renderer fails quietly once and leaves the next context eligible', async t => {
+  const host = Object.create(audio);
+  host.state = { mode: 'flight', player: {} };
+  host.rt = { ctx: { currentTime: 0 } };
+  const warn = t.mock.method(console, 'warn', () => {});
+  const load = t.mock.method(host, '_loadElementaryRenderer', () => Promise.reject(new Error('no worklet')));
+  host._pushElementaryVoices(1 / 60);
+  await new Promise(resolve => setImmediate(resolve));
+  host._pushElementaryVoices(1 / 60);
+  assert.equal(load.mock.callCount(), 1);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal(host.rt._elemFailed, true);
+  assert.ok(!host.rt.engineOsc1 && !host.rt.tetherOsc);
+  host.rt.ctx = { currentTime: 0 };
+  host._pushElementaryVoices(1 / 60);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(load.mock.callCount(), 2);
+  assert.equal(warn.mock.callCount(), 1);
 });

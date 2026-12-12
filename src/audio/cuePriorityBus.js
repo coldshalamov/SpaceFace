@@ -108,6 +108,10 @@ export function duckGainForTarget(target, envelope, nowMs = 0) {
   return isPriorityDuckTarget(target) ? envelope.duckGain : 1;
 }
 
+export const HERO_MUSIC_DUCK = Object.freeze({
+  source: 'hero', gain: dbToGain(-9), holdS: 0.6, releaseS: 0.8,
+});
+
 export function createCuePriorityBus(opts = {}) {
   let active = null;
   const options = { ...opts };
@@ -118,6 +122,10 @@ export function createCuePriorityBus(opts = {}) {
   }
 
   return {
+    duck(tag) {
+      return tag === 'hero' ? HERO_MUSIC_DUCK : null;
+    },
+
     applyCue(cue, nowMs = 0) {
       const envelope = priorityDuckEnvelopeForCue(cue, nowMs, options);
       if (envelope) active = envelope;

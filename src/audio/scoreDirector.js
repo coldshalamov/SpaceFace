@@ -266,6 +266,31 @@ export function phaseStemWeights(phase, intensity, aftermathT = 0) {
 // underneath it — a different piece on the same grid, not a louder fight.
 export const BOSS_STEM_WEIGHTS = Object.freeze({ A: 0.05, B: 0.2, C: 0.3, D: 0, E: 1 });
 
+// The title and the pit share the live A–E stem grid with Adventure. These immutable rows
+// let the host change the faders only at a real transition, including on a paused screen.
+function pitRow(phase, weights, band = 0) {
+  return Object.freeze({ phase, weights, band });
+}
+const PIT_TITLE = pitRow('title', phaseStemWeights('calm', 0));
+const PIT_IDLE = pitRow('foundry_idle', phaseStemWeights('dock', 0.4));
+const PIT_ROUNDS = [0, 1, 2, 3].map(band => pitRow('round', phaseStemWeights('fight', band / 3), band));
+const PIT_BOSS = pitRow('boss', BOSS_STEM_WEIGHTS);
+const PIT_OUT = pitRow('run_over', phaseStemWeights('aftermath', 0, 0.28));
+
+export function pitScoreRow(screen, phase, rank) {
+  if (screen === 'mainMenu' || screen === 'newGame') return PIT_TITLE;
+  if (screen === 'crucible') return PIT_IDLE;
+  if (screen === 'crucibleResults' || phase === 'run_over') return PIT_OUT;
+  if (phase === 'boss') return PIT_BOSS;
+  if (phase === 'round') return PIT_ROUNDS[Math.min(3, Math.max(0, Math.floor((rank || 0) / 4)))];
+  return null;
+}
+
+export function pitFadeSeconds(from, to) {
+  if (from === PIT_OUT && to !== PIT_OUT) return 2.5;
+  return to === PIT_BOSS ? 0.4 : 1.2;
+}
+
 // Room-tone mix for the place layer. The room is the first thing back after a fight and the
 // first thing to step aside for one; arrival opens the room from closed.
 export function phaseRoomMix(phase, intensity, phaseT = 1, workPresence = 0) {

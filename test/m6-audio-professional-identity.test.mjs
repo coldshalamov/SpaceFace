@@ -70,22 +70,8 @@ test('thrust, boost, and cruise keep distinct audible engine beds; idle stays si
     settings: { audio: {}, video: { motionReduce: true } },
   };
   harness.play = () => null;
-  harness.rt = {
-    ctx,
-    engineOsc1: ctx.createOscillator(),
-    engineOsc2: ctx.createOscillator(),
-    engineSub: ctx.createOscillator(),
-    engineSubGain: ctx.createGain(),
-    engineNoiseGain: ctx.createGain(),
-    engineNoiseFilter: ctx.createBiquadFilter(),
-    engineHumGain: ctx.createGain(),
-    engineBus: ctx.createGain(),
-    _paused: false,
-    _priorityDuckEngine: 1,
-    _engineTelemetry: {
-      tier: 'idle', f1: 55, f2: 55, noiseG: 0, humG: 0, massNorm: 1, duck: 1,
-    },
-  };
+  harness.state.mode = 'flight';
+  harness.rt = { ctx, _elemNode: {}, _elemCore: { render() {} } };
 
   const cases = [
     { name: 'idle', moveZ: 0, boosting: false, cruise: 'idle', f1: 55, audible: false },
@@ -97,17 +83,12 @@ test('thrust, boost, and cruise keep distinct audible engine beds; idle stays si
     harness.state.input.moveZ = row.moveZ;
     player.flags.boosting = row.boosting;
     harness.state.player.cruise = { phase: row.cruise };
-    harness._updateEngineHum();
-    const tel = harness.rt._engineTelemetry;
-    assert.equal(tel.tier, row.name, `expected tier ${row.name}, got ${tel.tier}`);
-    assert.equal(tel.f1, row.f1, `${row.name} f1 must be ${row.f1}, got ${tel.f1}`);
-    if (row.audible) {
-      assert.ok(tel.humG > 0, `${row.name} must keep an audible engine bed, got humG=${tel.humG}`);
-    } else {
-      assert.equal(tel.humG, 0, 'idle propulsion must stay silent');
-    }
+    harness._pushElementaryVoices(0.25);
+    const tel = harness.rt._elemVoice;
+    assert.equal(harness.rt._engineTier || 'idle', row.name);
+    assert.equal(tel.heardEngine > 0, row.audible);
+    if (row.audible) assert.equal(tel.engineHz, row.f1);
   }
-  assert.equal(harness.rt._engineTelemetry.f2, 65 * 1.5, 'cruise keeps the clean fifth');
 });
 
 test('doctrine identities alter the same weapon without changing combat state', () => {
@@ -383,10 +364,10 @@ test('default mute creates no AudioContext; explicit unmute keeps paused-menu un
     state.settings.audio.muted = false;
     state.mode = 'flight';
     harness._onPause(false);
-    assert.ok(harness.rt.engineOsc1, 'resume builds the engine bed for flight');
-    harness._updateEngineHum();
-    assert.ok(harness.rt.engineHumGain.gain.value <= 0.0001 + 1e-9,
-      'idle propulsion must stay silent instead of becoming a 55 Hz startup buzz');
+    harness._loadElementaryRenderer = () => new Promise(() => {});
+    harness._pushElementaryVoices(0.25);
+    assert.equal(harness.rt._elemStarting, true);
+    assert.equal(harness.rt._elemVoice.engineGain, 0, 'idle has no startup buzz');
     assert.equal(harness.rt.heliosTrafficBed, undefined,
       'idle Helios flight must not allocate an always-on traffic oscillator bed');
     assert.doesNotMatch(harness._buildStemVoices.toString(), /padOsc|always-on triangle oscillator/,

@@ -34,7 +34,7 @@ export const ENGINE_VOICE_THRESHOLD = THROTTLE_WINDOWS.loudGain * 0.5;
 export const ENGINE_SILENCE_CEILING = THROTTLE_WINDOWS.loudGain * 0.05;
 
 export const ELEMENTARY_VOICE_KEYS = Object.freeze([
-  'engHz', 'engGain', 'engDuck', 'ropeHz', 'ropeGain', 'ropeDuck',
+  'engHz', 'engGain', 'engDuck', 'ropeHz', 'ropeGain', 'ropeDuck', 'winchGain', 'winchHz',
 ]);
 
 function clamp(v, lo, hi) {
@@ -48,7 +48,8 @@ function approach(current, target, dt, riseTau, fallTau) {
   if (!(dt > 0)) return from;
   const tau = target > from ? riseTau : fallTau;
   if (!(tau > 0)) return target;
-  return from + (target - from) * (1 - Math.exp(-dt / tau));
+  const next = from + (target - from) * (1 - Math.exp(-dt / tau));
+  return Math.abs(next - target) < 1e-6 ? target : next;
 }
 
 export function readDriveSpeed01(player) {
@@ -166,6 +167,7 @@ export function stepElementaryVoices(state, input = {}) {
   });
   let engineTarget = THROTTLE_WINDOWS.loudGain * command;
   if (effort.kind === 'brake') engineTarget = THROTTLE_WINDOWS.loudGain * effort.gain;
+  if (input.drive) engineTarget *= input.drive.humMult;
   out.engineGain = approach(
     out.engineGain, engineTarget, dt,
     THROTTLE_WINDOWS.cueRiseTau, THROTTLE_WINDOWS.cueFallTau,
@@ -182,7 +184,7 @@ export function stepElementaryVoices(state, input = {}) {
     ropeTarget = shaped * motion;
     if (input.motionReduce) ropeTarget = Math.max(ropeTarget, TETHER_TONE_SILENCE * 8);
   }
-  out.ropeGain = approach(
+  out.ropeGain = !playing && dt >= TETHER_TONE_RELEASE_S ? TETHER_TONE_SILENCE : approach(
     out.ropeGain, ropeTarget, dt,
     TETHER_TONE_ATTACK_S, TETHER_TONE_RELEASE_S,
   );
@@ -191,8 +193,16 @@ export function stepElementaryVoices(state, input = {}) {
     ? combineWeaponDuck(input.sidechainDuck, input.priorityDuck)
     : (Number.isFinite(input.duck) ? clamp(input.duck, 0, 1) : 1);
 
-  out.engineHz = effort.hz;
-  out.ropeHz = ropePitchHz(load);
+  const pitch = finiteOr(input.pitch, 1);
+  // Keep the drive's own register through slow motion without mounting a second synth.
+  const hz = tier === 'idle' && command === 0 && !input.braking ? ENGINE_TIER_HZ.idle : effort.hz;
+  out.engineHz = hz * pitch * (input.drive ? Math.pow(input.drive.harmonic, 0.25) : 1);
+  out.ropeHz = ropePitchHz(load) * pitch;
+  const reel = input.reel;
+  const moving = reel?.active && reel.reeling && (reel.lineLengthRate || 0) !== 0;
+  const strength = moving ? clamp(reel.reelStrength || 0, 0, 1) : 0;
+  out.winchGain = moving ? (0.012 + strength * 0.035) * duck : 0;
+  out.winchHz = moving ? (260 + Math.min(1, Math.abs(reel.lineLengthRate)) * 220 + strength * 170) * pitch : 260;
   out.duck = duck;
   out.heardEngine = out.engineGain * duck;
   out.heardRope = out.ropeGain * duck;
@@ -226,10 +236,11 @@ export function buildElementaryVoiceGraph(voice = {}) {
     'engGain', finiteOr(voice.engineGain, 0),
     'engDuck', duck,
   );
-  const right = keyedVoice(
-    'ropeHz', finiteOr(voice.ropeHz, MASSLINE_HUM_BASE_HZ),
-    'ropeGain', finiteOr(voice.ropeGain, 0),
-    'ropeDuck', duck,
+  const right = el.add(
+    keyedVoice('ropeHz', finiteOr(voice.ropeHz, MASSLINE_HUM_BASE_HZ),
+      'ropeGain', finiteOr(voice.ropeGain, 0), 'ropeDuck', duck),
+    el.mul(el.cycle(el.sm(el.const({ key: 'winchHz', value: finiteOr(voice.winchHz, 260) }))),
+      el.sm(el.const({ key: 'winchGain', value: finiteOr(voice.winchGain, 0) }))),
   );
   return { left, right };
 }
@@ -248,9 +259,4 @@ export function collectElementaryConsts(node, out = [], seen = new Set()) {
   if (props && typeof props.key === 'string') out.push({ key: props.key, value: props.value });
   collectElementaryConsts(node.children, out, seen);
   return out;
-}
-
-/** 0 while Elementary owns the beds. null leaves the legacy cue gain alone. */
-export function legacyContinuousGain(connected) {
-  return connected ? 0 : null;
 }

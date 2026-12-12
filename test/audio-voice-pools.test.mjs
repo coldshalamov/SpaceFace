@@ -17,6 +17,7 @@ import {
   MAX_ONE_SHOT_VOICES,
   STEAL_FADE_S,
   VOICE_CAPS,
+  MIX_VOICE_CAPS,
   VOICE_POOLS,
   admitOneShot,
   countClassVoices,
@@ -166,24 +167,21 @@ function boot(preset = 'medium') {
   return { state, bus, ctx, rt: audio.rt };
 }
 
-test('a High preset host boots the 32 one-shot + 16 loop table, not the default', () => {
+test('High caps repeated UI cues at six, steals the oldest and keeps a separate loop pool', () => {
   const h = boot('high');
   assert.deepEqual({ ...h.rt._voicePool }, { oneShot: 32, loop: 16 });
+  const first = audio.play('sfx_ui_click', { gain: 0.8 });
   for (let i = 0; i < 32; i++) {
     h.ctx.currentTime += 1 / 120;
-    assert.ok(audio.play('sfx_ui_click', { gain: 0.8 }), `one-shot ${i} admitted`);
+    assert.ok(audio.play('sfx_ui_click', { gain: 0.8 }));
   }
-  assert.equal(h.rt.voices.length, 32, 'High holds 32 one-shots');
-  h.ctx.currentTime += 1 / 120;
-  assert.ok(audio.play('sfx_ui_click', { gain: 0.8 }), 'the 33rd steals rather than growing the pool');
-  assert.equal(h.rt.voices.length, 32);
-
+  assert.equal(h.rt.voices.length, MIX_VOICE_CAPS.other);
+  assert.ok(!h.rt.voices.includes(first));
   for (let i = 0; i < 16; i++) {
     assert.ok(audio._startLoopVoice('sfx_mining_beam', null, 0.6), `loop ${i} admitted`);
   }
   assert.equal(h.rt.loopVoices.length, 16, 'High holds 16 loops');
-  assert.equal(audio._startLoopVoice('sfx_mining_beam', null, 0.6), null,
-    'a seventeenth equal loop is refused');
+  assert.equal(audio._startLoopVoice('sfx_mining_beam', null, 0.6), null);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -195,7 +193,7 @@ test('one-shots hold the preset pool; the classed world share leaves voice/UI sl
   const worldLimit = oneShotWorldLimit(VOICE_POOLS.medium);
   assert.equal(worldLimit, 18);
 
-  // 10 shots + 8 hits = the whole classed world share (the hit cap stops at 8).
+  // The world mix saturates before the hardware ceiling.
   for (let i = 0; i < 10; i++) {
     h.ctx.currentTime += 1 / 60;
     assert.ok(audio.play('sfx_wpn_autocannon', { position: { x: 5, z: 0 }, gain: 0.75 }), `shot ${i} admitted`);
@@ -205,12 +203,8 @@ test('one-shots hold the preset pool; the classed world share leaves voice/UI sl
     assert.ok(audio.play('sfx.hullHit', { position: { x: 5, z: 0 }, gain: 0.7 }), `hit ${i} admitted`);
   }
   const worldLive = h.rt.voices.filter((v) => !v.loop).length;
-  assert.equal(worldLive, worldLimit, 'the classed world share is exactly full');
-
-  h.ctx.currentTime += 1 / 60;
-  assert.equal(audio.play('sfx.killLight', { position: { x: 5, z: 0 }, gain: 0.8 }), null,
-    'a world cue waits while the reserved voice/UI slots are clear');
-
+  assert.equal(worldLive, MIX_VOICE_CAPS.hits, 'mixed shots and hits stop at the shared cap');
+  assert.ok(worldLive < worldLimit, 'the rest remain available to the pilot');
   h.ctx.currentTime += 1 / 60;
   assert.ok(audio.play('sfx_ui_click', { gain: 0.8 }), 'UI still answers while the world share is full');
 
@@ -220,18 +214,24 @@ test('one-shots hold the preset pool; the classed world share leaves voice/UI sl
   assert.ok(h.rt.voices.length <= MAX_AUDIO_VOICES, 'the one-shot pool cap holds');
 });
 
-test('a protected player shot is never dropped even when the pool is all protected voices', () => {
-  const h = boot();
-  // UI clicks have no class and are admitted; make them protected by keeping them recent.
-  for (let i = 0; i < MAX_AUDIO_VOICES; i++) {
-    h.ctx.currentTime += 1 / 120;
-    assert.ok(audio.play('sfx_ui_click', { gain: 0.8 }), `filler ${i}`);
+test('500 bolt and impact cues cannot steal the hands, warnings or player response', () => {
+  const { bus, rt } = boot('high');
+  assert.equal(Object.values(MIX_VOICE_CAPS).reduce((a, b) => a + b), 48);
+  for (let i = 0; i < 8; ++i) bus.emit('run:pilotOffered', { cards: ['wide'] });
+  for (let i = 0; i < 500; ++i) {
+    audio.play(i % 2 ? 'sfx_wpn_autocannon' : 'sfx.hullHit', { position: { x: i + 5, z: 0 } });
   }
-  assert.equal(h.rt.voices.length, MAX_AUDIO_VOICES);
-  h.ctx.currentTime += 1 / 60;
-  const shot = audio.play('sfx_wpn_pulse_laser', { position: { x: 0, z: 0 }, gain: 0.85, primary: true });
-  assert.ok(shot, 'the player\'s own shot takes the oldest slot rather than being dropped');
-  assert.ok(h.rt.voices.includes(shot));
+  assert.equal(rt.voices.filter(v => v.mixFamily === 'hero').length, 8);
+  assert.equal(rt.voices.filter(v => v.mixFamily === 'hits').length, 16);
+  const alert = audio.play('sfx_ui_click', { warning: true });
+  assert.ok(alert && rt.voices.includes(alert));
+  for (let i = 0; i < 12; ++i) assert.ok(audio.play('sfx_wpn_pulse_laser', { primary: true }));
+  assert.equal(rt.voices.filter(v => v.mixFamily === 'player').length, 10);
+  assert.ok(rt.voices.includes(alert));
+  for (let i = 0; i < 20; i++) audio.play('sfx_ui_click', { gain: 0.8 });
+  assert.equal(rt.voices.filter(v => v.mixFamily === 'other').length, MIX_VOICE_CAPS.other);
+  assert.ok(rt.voices.length <= 32);
+  assert.ok(rt.voices.includes(alert));
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -479,11 +479,11 @@ test('one creak pans toward the load and the twin chord needs both loaded shares
   state.player.remoteMassline = { active: true, kind: 'twin_bridle', attachmentId: 'b', targetId: target.id,
     sourceShare: 1, targetShare: 0, phase: 'slack' };
   bus.emit('tether:attached', { attachmentDefId: 'attachment_twin_bridle', targetId: target.id });
-  audio._updateTetherHum();
+  audio._updateTetherCues();
   assert.ok(!rt._bridleVoice);
   Object.assign(state.player.remoteMassline, { phase: 'loaded', sourceShare: 0.25, targetShare: 0.75 });
-  audio._updateTetherHum();
-  audio._updateTetherHum();
+  audio._updateTetherCues();
+  audio._updateTetherCues();
   assert.equal(rt.voices.filter(v => v.recipeId === 'sfx_massline_bridle_chord').length, 1);
   assert.equal(creak._stopped, true);
   const chord = rt._bridleVoice;
@@ -563,4 +563,45 @@ test('one phrase per Swarm hand, quiet lesson tick, plate, stamp, horn and ledge
   play('audio:cue', {id: 'sfx_feat_stamp'}, 'sfx_feat_stamp');
   play('audio:cue', {id: 'swarm.bossIntro', duck: true}, 'sfx_champion_arrive');
   play('mission:accepted', {id: 'tow'}, 'sfx_mission_accept');
+});
+
+test('screen and run events conduct one score, with a fixed hero hold and release', () => {
+  const {bus, state, rt, ctx} = boot('high');
+  const top = id => {
+    state.ui.screenStack = id ? [id] : [];
+    bus.emit('ui:screenTop', { id });
+  };
+  top('mainMenu');
+  assert.equal(rt._pitRow.phase, 'title');
+  top('crucible');
+  assert.equal(rt._pitRow.phase, 'foundry_idle');
+  top(null);
+  bus.emit('run:started', { kind: 'survival', ruleset: 'swarm' });
+  bus.emit('swarm:roundSlam', { wave: 1 });
+  assert.equal(rt._pitRow.phase, 'round');
+  const quiet = rt._pitRow.weights.C;
+  bus.emit('run:primitiveRanked', { total: 12 });
+  assert.equal(rt._pitRow.band, 3);
+  assert.ok(rt._pitRow.weights.C > quiet);
+  bus.emit('swarm:bossIntro', { name: 'THE ANVIL', wave: 5 });
+  assert.equal(rt._pitRow.phase, 'boss');
+  assert.equal(rt._stemTargets.E, 1);
+  bus.emit('swarm:bossDown', { name: 'THE ANVIL', wave: 5 });
+  assert.equal(rt._pitRow.phase, 'round');
+  const at = ctx.currentTime;
+  const gain = 10 ** (-9 / 20);
+  assert.ok(Math.abs(audio._stepMusicDuck(at + 0.59, 590) - gain) < 1e-6);
+  assert.ok(Math.abs(audio._stepMusicDuck(at + 1, 1000) - (1 + gain) / 2) < 1e-6);
+  assert.equal(audio._stepMusicDuck(at + 1.41, 1410), 1);
+  bus.emit('run:ended', { outcome: 'defeat' });
+  top('crucibleResults');
+  bus.emit('sim:pause');
+  assert.equal(rt._pitRow.phase, 'run_over');
+  assert.equal(audio._refreshMineIntent().musicSilenced, false);
+  top('settings');
+  assert.equal(audio._refreshMineIntent().musicSilenced, true);
+  top(null);
+  bus.emit('sim:resume');
+  bus.emit('run:started', { kind: 'survival', ruleset: 'swarm' });
+  assert.equal(rt._pitRow.phase, 'round');
 });

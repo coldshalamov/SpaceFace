@@ -112,10 +112,9 @@ test('field loops honor the cap — the same bounded-lifetime law as the bomb pr
     id: `f${i}`, kind: 'well', strength: 1, center: { x: i, z: 0 },
   }));
   const specs = collectFieldLoopSpecs(host.state);
-  assert.equal(specs.length, FIELD_LOOP_CAP, 'collectors never exceed the cap');
+  assert.equal(specs.length, 2, 'one kind keeps the nearest field and its quieter runner-up');
   syncFieldAudioLoops(host);
-  assert.equal(Object.keys(host.rt.loops).length, FIELD_LOOP_CAP,
-    'the sync path holds the same cap');
+  assert.equal(Object.keys(host.rt.loops).length, specs.length, 'the sync path holds the same cap');
 });
 
 test('the tether tone is slack-silent, load-following, and tow-mass-aware', () => {
@@ -145,31 +144,21 @@ test('the tether tone is slack-silent, load-following, and tow-mass-aware', () =
 });
 
 test('the hum wiring resolves the towed body through tether.targetId', () => {
-  const freqs = [];
   const host = Object.create(audio);
-  host.rt = {
-    ctx: { currentTime: 0 },
-    tetherOsc: { frequency: { setTargetAtTime: (hz) => freqs.push(hz) } },
-    tetherHum: { gain: { setTargetAtTime: () => {}, value: 0 }, gainValue: 0 },
-    _priorityDuckWeapon: 1,
-  };
-  host._ensureTetherHum = () => {};
-  host._playAccessibilityCue = () => {};
-  host._holdLegacyContinuousSilent = () => {};
+  host.rt = { ctx: { currentTime: 0 }, _elemNode: {}, _elemCore: { render() {} } };
   const tether = { active: true, phase: 'loaded', load: 0.3, strain: 0.2, targetId: 'cargo-9' };
   host.state = {
-    player: { tether },
+    mode: 'flight', player: { tether },
     entities: new Map(),
     settings: { video: {} },
   };
   // No towed body resolvable: the tone reads the line's own load.
-  host._updateTetherHum();
-  const unloaded = freqs[freqs.length - 1];
+  host._pushElementaryVoices(0.25);
+  const unloaded = host.rt._elemVoice.ropeHz;
   // A 400-mass haul on the hook: the tone lifts.
   host.state.entities.set('cargo-9', { mass: 400, pos: { x: 0, z: 0 } });
-  host.rt._bedTargetCache = null; // a changed target must write through the cache
-  host._updateTetherHum();
-  const loaded = freqs[freqs.length - 1];
+  host._pushElementaryVoices(0.25);
+  const loaded = host.rt._elemVoice.ropeHz;
   assert.ok(loaded > unloaded,
     `a heavy tow must creak harder than the bare line (${loaded} !> ${unloaded})`);
   // The tone mirrors resolveTetherTone's own answer for the same inputs.

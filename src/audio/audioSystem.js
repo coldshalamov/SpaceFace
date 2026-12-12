@@ -50,7 +50,10 @@ import { captionRefusal, combatVerbRecipe, installCombatVerbCueDispatch } from '
 import {
   DEFAULT_VOICE_POOLS,
   MAX_ONE_SHOT_VOICES,
-  ONE_SHOT_RESERVE_VOICES,
+  MIX_VOICE_CAPS,
+  mixVoiceFamily,
+  mixVoiceRank,
+  oneShotWorldLimit,
   STEAL_FADE_S,
   admitOneShot,
   isBeamLoopVoice,
@@ -73,7 +76,7 @@ import {
 } from './bombAudio.js';
 import { bindFieldAudio, isFieldLoopKey } from './fieldAudio.js';
 import { bindCommissionCues } from './commissionCues.js';
-import { readAttachTowMass, resolveMasslineInstrument, resolveReelCompleteClick, resolveReelSeatStep, resolveTetherTone } from './masslineInstrument.js';
+import { readAttachTowMass, resolveMasslineInstrument, resolveReelCompleteClick, resolveReelSeatStep } from './masslineInstrument.js';
 import {
   IMPACT_MATERIAL_PAIRS,
   IMPACT_PAIR_FAMILIES,
@@ -105,7 +108,6 @@ const REMOTE_CANDIDATE_LANES = ['shipLike', 'freighters'];
 const _impactVoicePerformanceScratch = { force: 1, gainScale: 1, rateScale: 1 };
 import {
   buildElementaryVoiceGraph,
-  legacyContinuousGain,
   readPublishedThrottle,
   readTetherLoad,
   readDriveSpeed01,
@@ -127,7 +129,9 @@ import {
   THEME_STEM_WEIGHTS,
   sectorBedToBandIntent,
 } from './themeMatrix.js';
-import { scoreNoteHz, PHASE_QUANTIZE_BARS } from './scoreDirector.js';
+import { scoreNoteHz, PHASE_QUANTIZE_BARS, pitScoreRow, pitFadeSeconds } from './scoreDirector.js';
+import { swarmRankTotal } from '../data/swarmRanks.js';
+import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { stuntBankTier, stuntGridTime, stuntLinkRate, stuntScoreBpm } from './stuntScore.js';
 import { cachedBarkBuffer, requestBarkBufferWithin, barkPlaybackRate } from './barkPcmCache.js';
 import { applyOutputMix, heatScoreLift, stationIdentNotes } from './outputMix.js';
@@ -645,7 +649,6 @@ export function applyBulletTimeAudioTreatment(rt, requestedActive, muted = false
     try { param.setTargetAtTime(rt._bulletTimePitch, now, duration / 3); }
     catch (_) { try { param.value = rt._bulletTimePitch; } catch (__) {} }
   };
-  setRate(rt.engineNoise);
   setRate(rt.brakeNoise);
   for (const key in rt.loops || {}) {
     const voice = rt.loops[key];
@@ -3056,17 +3059,6 @@ export const audio = {
     rt._engineIdentityMass = NaN;
     rt._engineIdentityFlightClass = null;
     rt._engineIdentity = null;
-    rt._engineTelemetry = {
-      tier: 'idle',
-      f1: 55,
-      f2: 55,
-      noiseG: 0.0001,
-      humG: 0.48,
-      massNorm: 1,
-      family: DRIVE_FAMILIES.REACTION,
-      massClass: 'medium',
-      duck: 1,
-    };
     rt._activeCombatEncounters = new Set();
     rt._doctrineThreatUntil = -1e9;
     rt._lastDoctrineCueAt = -1e9;
@@ -3092,12 +3084,9 @@ export const audio = {
     rt._commsDuckGain = COMMS_DUCK.gain;
     rt._commsDuckLive = 1;
     rt._commsPhrases = [];
-    // Pressure layer + spool strand — continuous beds built once with the other flight beds.
+    // The pressure bed stays attached to the combat bus throughout flight.
     rt._pressureNoise = null; rt._pressureFilter = null; rt._pressureGain = null;
     rt._pressureSub = null; rt._pressureSubGain = null;
-    rt._tetherSpoolOsc = null; rt._tetherSpoolGain = null;
-    rt._tetherCreakNoise = null; rt._tetherCreakFilter = null;
-    rt._tetherCreakLfo = null; rt._tetherCreakLfoGain = null; rt._tetherCreakGain = null;
     // Bus-meter surface: applied fader targets (per _applySettings) + per-bus feed estimates,
     // sampled into a preallocated ring at PRESSURE_MIX.ledgerS.
     rt._musicFeed = 0;
@@ -3414,8 +3403,34 @@ export const audio = {
         { gain: 0.7, primary: true, critical: true, priorityClass: 'hero' });
     });
     bus.on('swarm:teachRetired', () => this.play('sfx_card_retire', { gain: 0.22 }));
-    bus.on('run:started', () => { if (this.rt) this.rt._swarmChain = 0; });
-    bus.on('run:ended', () => { if (this.rt) this.rt._swarmChain = 0; });
+    bus.on('run:started', (run) => {
+      const rt = this.rt;
+      rt._swarmChain = 0;
+      rt._pitRank = swarmRankTotal(this.state.run);
+      rt._pitPhase = run?.kind === 'survival' && run.ruleset === SWARM_RULESET ? 'round' : null;
+      this._syncPitScore();
+    });
+    bus.on('run:primitiveRanked', ({ total } = {}) => {
+      this.rt._pitRank = total;
+      this._syncPitScore();
+    });
+    bus.on('swarm:roundSlam', ({ boss } = {}) => {
+      this.rt._pitPhase = boss ? 'boss' : 'round';
+      this._syncPitScore();
+    });
+    bus.on('swarm:bossIntro', () => {
+      this.rt._pitPhase = 'boss';
+      this._syncPitScore();
+    });
+    bus.on('swarm:bossDown', () => {
+      this.rt._pitPhase = 'round';
+      this._syncPitScore();
+    });
+    bus.on('run:ended', () => {
+      this.rt._swarmChain = 0;
+      if (this.rt._pitPhase) this.rt._pitPhase = 'run_over';
+      this._syncPitScore();
+    });
     // Salvage plate unlock: hydraulic release hiss + the freed panel's clunk. The spark shower is
     // vfx-owned (salvage:cutComplete subscription there); this is its sound.
     bus.on('salvage:cutComplete', (p) => {
@@ -4135,6 +4150,11 @@ export const audio = {
   _resumeMusicSchedulers() {
     const stems = this.rt && this.rt.stems;
     if (!stems) return;
+    this._syncPitScore(true);
+    if (this.rt._elemNode) {
+      this.rt._elemSig = '';
+      this._pushElementaryVoices(0);
+    }
     for (const key of STEM_KEYS) {
       const stem = stems[key];
       if (this.rt._stemIdle && this.rt._stemIdle[key]) continue;
@@ -4534,11 +4554,9 @@ export const audio = {
     return ctx;
   },
 
-  /** Start continuous engine / brake / tether graphs once AudioContext is live. */
+  /** Auxiliary flight beds. Elementary owns the engine and the Line. */
   _ensureContinuousSources() {
-    this._ensureEngineHum();
     this._ensureBrakeHiss();
-    this._ensureTetherHum();
     this._ensurePressureBed();
   },
 
@@ -4642,11 +4660,10 @@ export const audio = {
     }
     if (rt._pressureGain) feed.combat += rt._pressureGain.gainValue || 0;
     if (rt._pressureSubGain) feed.combat += rt._pressureSubGain.gainValue || 0;
-    if (rt.tetherHum) feed.combat += rt.tetherHum.gainValue || 0;
-    if (rt.tetherOverloadGain) feed.combat += rt.tetherOverloadGain.gainValue || 0;
-    if (rt._tetherSpoolGain) feed.combat += rt._tetherSpoolGain.gainValue || 0;
-    if (rt._tetherCreakGain) feed.combat += rt._tetherCreakGain.gainValue || 0;
-    if (rt._engineTelemetry) feed.engine += Math.max(rt._engineTelemetry.humG || 0, rt._engineTelemetry.noiseG || 0);
+    if (rt._elemNode && !rt._paused && rt._elemVoice) {
+      feed.combat += rt._elemVoice.heardRope || 0;
+      feed.engine += rt._elemVoice.heardEngine || 0;
+    }
     if (rt.bandBed && rt.bandBed.activeGraph && rt.bandBed.activeGraph.output) {
       feed.ambient += Math.min(1, rt.bandBed.activeGraph.output.gain.value || 0);
     }
@@ -4772,6 +4789,7 @@ export const audio = {
     // the music bus SHOULD go to zero inside the rock (law §8) — but the mine's own bed lives on
     // `ambientBus`, which neither branch touches, so it plays straight through the pause.
     const mine = this._refreshMineIntent();
+    this._syncPitScore();
     const ctx = rt.ctx;
     if (!ctx) return;
     if (paused) {
@@ -4828,14 +4846,8 @@ export const audio = {
         gainNode.gain.setValueAtTime(0.0001, t);
       } catch (_) { try { gainNode.gain.value = 0.0001; } catch (__) {} }
     };
-    silence(rt.engineHumGain);
-    silence(rt.engineNoiseGain);
-    silence(rt.engineSubGain);
     silence(rt.brakeGain);
-    silence(rt.tetherHum);
-    silence(rt.tetherOverloadGain);
-    silence(rt._tetherSpoolGain);
-    silence(rt._tetherCreakGain);
+    if (rt._elemNode) this._renderElementaryGraph(this._elementarySilentVoice(rt._elemVoice), true);
     if (rt._breachBed) {
       silence(rt._breachBed.noiseGain);
       silence(rt._breachBed.subGain);
@@ -5145,18 +5157,12 @@ export const audio = {
     // clock now, but its pool slot is claimed when it is due. A silent future voice must never
     // evict or refuse a cue the player is hearing this instant.
     const deferred = !isLoopRecipe && voiceT0 - ctx.currentTime > PENDING_VOICE_CLAIM_LEAD_S;
-    if (!isLoopRecipe && !deferred) {
-      const verdict = admitOneShot(rt.voices, recipeId, recipe, {
-        primary: opts.primary === true,
-        critical: opts.critical === true,
-        warning: opts.warning === true,
-        nearFlak: recipeId === 'sfx_wpn_flak' && opts.position != null && heardDist <= 180
-          && !opts.primary && !opts.playerOwned && !noDistanceCull,
-        refusalSource: opts.refusalSource || null,
-      });
-      if (!verdict.admit) return null;
-      if (verdict.stealIndex >= 0) this._dropVoiceAt(verdict.stealIndex, ctx.currentTime);
-    }
+    const klass = isLoopRecipe ? null : voiceClassFor(recipeId, recipe);
+    const mixFamily = mixVoiceFamily(recipeId, recipe, busName, opts, klass);
+    const mixRank = mixVoiceRank(mixFamily, opts);
+    if (!deferred && !this._admitMixVoice(recipeId, recipe, busName, opts, klass, mixFamily, mixRank,
+      recipeId === 'sfx_wpn_flak' && opts.position != null && heardDist <= 180
+        && !opts.primary && !opts.playerOwned && !noDistanceCull)) return null;
 
     // AUDIO-AUDIT-1 / CX-066: repeated one-shots take a small ±4% detune so a long burst or
     // repeated impact is not the same waveform stamped twice. UI, voice and authored-pitch
@@ -5211,18 +5217,6 @@ export const audio = {
     }
 
     this._noteRecipeHeard(recipeId);
-    const klass = isLoopRecipe ? null : voiceClassFor(recipeId, recipe);
-    // Voice and UI are never starved: their slots sit outside the classed world share, and a
-    // protected cue may take the least important one-shot when the pool is genuinely full.
-    const keepsReserve = busName === 'ui' || busName === 'comms'
-      || recipe.category === 'ui' || recipe.category === 'comms' || recipe.category === 'voice'
-      || klass === 'tick';
-    if (!deferred && !this._reserveVoiceSlot(
-      mixCueStaysReadable(recipeId, opts) || this._isPriorityVoice(recipeId, opts) || keepsReserve,
-      { klass, recipeId, busName, primary: opts.primary === true },
-    )) {
-      return null;
-    }
     let voice;
     if (bakedBuffer) {
       voice = this._playBakedVoice(ctx, recipe, targetBus, {
@@ -5259,6 +5253,8 @@ export const audio = {
     if (!voice.id) voice.id = rt._nextVoiceId++;
     voice.busName = busName;
     voice.recipeId = recipeId;
+    voice.mixFamily = mixFamily;
+    voice.mixRank = mixRank;
     voice.dist = heardDist;
     voice.primary = !!opts.primary;
     voice.critical = !!opts.critical;
@@ -5293,6 +5289,9 @@ export const audio = {
     } else {
       rt.voices.push(voice);
     }
+    if (opts.priorityClass === 'hero' && rt._heroMusicAt !== ctx.currentTime) {
+      this._duckMusic(0.6, { source: 'hero' });
+    }
     emitAdmittedRecipeCaption(this, recipeId, recipe, opts, busName);
     return voice;
   },
@@ -5323,41 +5322,6 @@ export const audio = {
     const rt = this.rt;
     if (rt && rt._voicePool) return rt._voicePool;
     return this._resolveVoicePool();
-  },
-
-  _liveOneShotCount() {
-    const rt = this.rt;
-    const voices = rt && rt.voices;
-    if (!Array.isArray(voices)) return 0;
-    let count = 0;
-    for (let i = 0; i < voices.length; i++) {
-      const v = voices[i];
-      if (v && !v.loop && !v._stopped) count++;
-    }
-    return count;
-  },
-
-  /** Oldest one-shot a new cue may take, lowest rank then oldest; -1 when every voice is protected. */
-  _oneShotVictimIndex() {
-    const rt = this.rt;
-    const voices = rt && rt.voices;
-    if (!Array.isArray(voices)) return -1;
-    const now = rt.ctx ? rt.ctx.currentTime : 0;
-    let worstIdx = -1;
-    let worstRank = Infinity;
-    let maxAge = -Infinity;
-    for (let i = 0; i < voices.length; i++) {
-      const v = voices[i];
-      if (!voiceBudgetDisposable(v)) continue;
-      const rank = rankVoiceForBudget(v);
-      const age = now - (v.startedAt || 0);
-      if (rank < worstRank || (rank === worstRank && age > maxAge)) {
-        worstRank = rank;
-        maxAge = age;
-        worstIdx = i;
-      }
-    }
-    return worstIdx;
   },
 
   /**
@@ -5425,50 +5389,53 @@ export const audio = {
     (rt._dyingVoices || (rt._dyingVoices = [])).push(v);
   },
 
-  /**
-   * One-shot pool admission. Classed world cues stop at the world share, leaving the reserved
-   * slots for voice/UI/warnings; a protected cue may take the least important live one-shot.
-   * The player's own shot is never refused, even when every remaining slot is protected.
-   */
-  _reserveVoiceSlot(protect, opts = {}) {
-    const rt = this.rt;
-    if (!rt || !rt.voices) return false;
-    const pool = this._voicePools();
-    const cap = Math.max(1, Number(pool.oneShot) || MAX_AUDIO_VOICES);
-    const klass = opts.klass || null;
-    const reserve = klass ? Math.min(ONE_SHOT_RESERVE_VOICES, Math.floor(cap / 4)) : 0;
-    const worldLimit = Math.max(1, cap - reserve);
-    const now = rt.ctx ? rt.ctx.currentTime : 0;
-    while (this._liveOneShotCount() >= cap) {
-      const idx = this._oneShotVictimIndex();
-      if (idx < 0) break;
-      this._dropVoiceAt(idx, now);
-    }
-    const live = this._liveOneShotCount();
-    if (live < cap) {
-      // A classed world cue may not eat the voice/UI reserve; protected cues may.
-      if (klass && live >= worldLimit && !protect) return false;
-      return true;
-    }
-    if (!protect) return false;
-    // Full of protected voices. Only the player's own cue may take one of them; the last resort
-    // keeps the guarantee that the player's own shot is heard, and is deliberately narrow.
-    if (opts.primary !== true) return false;
-    let oldest = -1;
-    let oldestAt = Infinity;
-    for (let i = 0; i < rt.voices.length; i++) {
-      const v = rt.voices[i];
-      if (!v || v.loop) continue;
-      const at = Number.isFinite(v.startedAt) ? v.startedAt : 0;
-      if (at < oldestAt) { oldestAt = at; oldest = i; }
-    }
-    if (oldest < 0) return false;
-    this._dropVoiceAt(oldest, now);
-    return this._liveOneShotCount() < cap;
+  _admitMixVoice(recipeId, recipe, busName, opts, klass, mixFamily, mixRank, nearFlak = false) {
+    const check = klass && mixFamily !== 'hero' ? admitOneShot(this.rt.voices, recipeId, recipe, {
+      primary: opts.primary === true, critical: opts.critical === true, warning: opts.warning === true,
+      refusalSource: opts.refusalSource, nearFlak,
+    }) : null;
+    if (check && !check.admit) return false;
+    const protect = mixRank >= 3 || busName === 'ui' || busName === 'comms' || klass === 'tick'
+      || mixCueStaysReadable(recipeId, opts) || this._isPriorityVoice(recipeId, opts);
+    return this._reserveVoiceSlot(protect, { klass, mixFamily, mixRank, steal: check?.stealIndex ?? -1 });
   },
 
-  _evictIfFull() {
-    this._reserveVoiceSlot(false);
+  // Scan the bounded lists once. Never steal a voice only to reject the caller at the next gate.
+  _reserveVoiceSlot(protect, { klass, mixFamily, mixRank = 0, steal = -1 } = {}) {
+    const rt = this.rt;
+    if (!rt?.voices) return false;
+    const pool = this._voicePools();
+    const limit = klass && !protect ? oneShotWorldLimit(pool) : pool.oneShot;
+    const cap = MIX_VOICE_CAPS[mixFamily] || pool.oneShot;
+    if (steal < 0 && rt.voices.length < limit && rt.voices.length + (rt.loopVoices?.length || 0) < cap) return true;
+    let live = 0, used = 0, victim = -1, same = -1;
+    let low = Infinity, oldest = Infinity, sameLow = Infinity, sameOldest = Infinity;
+    for (let i = 0; i < rt.voices.length; i++) {
+      const v = rt.voices[i];
+      if (i === steal || !v || v._stopped || v.loop) continue;
+      live++;
+      const rank = v.mixRank ?? (voiceBudgetDisposable(v) ? 0 : 5);
+      const start = v.startedAt || 0;
+      if (rank < low || (rank === low && start < oldest)) {
+        low = rank; oldest = start; victim = i;
+      }
+      if (v.mixFamily !== mixFamily) continue;
+      used++;
+      if (rank < sameLow || (rank === sameLow && start < sameOldest)) {
+        sameLow = rank; sameOldest = start; same = i;
+      }
+    }
+    for (const v of rt.loopVoices || []) if (!v._stopped && v.mixFamily === mixFamily) used++;
+    if (used >= cap) {
+      if (same < 0 || sameLow > mixRank) return false;
+      victim = same;
+    } else if (live >= limit) {
+      if (!protect || victim < 0 || low > mixRank) return false;
+    } else victim = -1;
+    const now = rt.ctx?.currentTime || 0;
+    if (victim >= 0) this._dropVoiceAt(victim, now);
+    if (steal >= 0) this._dropVoiceAt(steal - (victim >= 0 && victim < steal ? 1 : 0), now);
+    return true;
   },
 
   // ---- baked transient voices ----------------------------------------------------
@@ -7213,8 +7180,9 @@ export const audio = {
     input.screenStack = ui && ui.screenStack;
     input.paused = !!(rt && rt._paused);
     input.muted = this._isMuted();
-    input.titleScreen = Array.isArray(input.screenStack) && input.screenStack.length === 1
-      && TITLE_MUSIC_SCREENS.has(input.screenStack[0]);
+    const top = input.screenStack?.at(-1);
+    input.titleScreen = top === 'crucibleResults' || top === 'crucible'
+      || (input.screenStack?.length === 1 && TITLE_MUSIC_SCREENS.has(top));
     const intent = resolveMineAudioIntent(input, rt ? rt._mineIntent : undefined);
     if (rt) { rt._mineIntent = intent; rt._wantMineBed = intent.bedActive; }
     return intent;
@@ -7913,22 +7881,28 @@ export const audio = {
     const peak = Math.min(1, baseGain * (miningBeam ? 1 : att));
     // The loop pool is independent of the one-shot pool. A loop is refused only when every
     // loop slot holds a MORE audible loop; then the quietest one yields (10 ms fade).
+    const mixFamily = mixVoiceFamily(recipeId, recipe, busName, options);
     const liveLoops = [];
+    let used = 0;
     for (const voice of rt.loopVoices || []) {
-      if (voice && !voice._stopped) liveLoops.push(voice);
+      if (!voice || voice._stopped) continue;
+      liveLoops.push(voice);
+      if (voice.mixFamily === mixFamily) used++;
     }
+    for (const voice of rt.voices || []) if (!voice._stopped && voice.mixFamily === mixFamily) used++;
     const loopCap = Math.max(1, Number(this._voicePools().loop) || DEFAULT_VOICE_POOLS.loop);
     // Ranked for the steal search only; the voice's own _audibility below stays the raw score
     // the 20 Hz pass and the mute/cull paths read. An audible sustained beam outranks ambient
     // and field loops; a beam at the silent floor earns no boost and is refused/yields as before.
     const rawAudibility = Math.min(1, baseGain * att);
     const audibility = loopRankScore(rawAudibility, recipe.loopPriority === 'beam');
-    while (liveLoops.length >= loopCap) {
-      const victim = this._leastAudibleLoop(liveLoops, audibility, startDist);
+    while (liveLoops.length >= loopCap || used >= MIX_VOICE_CAPS[mixFamily]) {
+      const candidates = used >= MIX_VOICE_CAPS[mixFamily] ? liveLoops.filter(v => v.mixFamily === mixFamily) : liveLoops;
+      const victim = this._leastAudibleLoop(candidates, audibility, startDist);
       if (!victim) return null;
+      if (victim.mixFamily === mixFamily) used--;
       this._dropLoopVoice(victim, ctx.currentTime);
-      const idx = liveLoops.indexOf(victim);
-      if (idx >= 0) liveLoops.splice(idx, 1);
+      liveLoops.splice(liveLoops.indexOf(victim), 1);
     }
     // Only an admitted loop mints the panner, so a refusal leaves no dangling node.
     let dest = targetBus;
@@ -7962,6 +7936,7 @@ export const audio = {
     if (miningBeam) v.gain.gain.value = att;
     v.busName = busName;
     v.recipeId = recipeId;
+    v.mixFamily = mixFamily;
     v.loop = true;
     v.baseRate = baseLoopRate;
     v._baseLoopRate = baseLoopRate;
@@ -8151,6 +8126,8 @@ export const audio = {
   _sessionBoundaryReset({ forceUndock = false } = {}) {
     const rt = this.rt;
     if (!rt) return;
+    rt._pitPhase = null;
+    rt._pitRank = 0;
     this._releaseRailgunSpool();
     rt._chargeWhineUntilS = 0;
     // These cooldowns use the outgoing simulation clock and entity IDs. Neither survives
@@ -9502,7 +9479,8 @@ export const audio = {
         playerRelevance: Number.isFinite(opts.playerRelevance) ? opts.playerRelevance : 1,
       });
     }
-    if (opts.duck) this._duckMusic(opts.duckSeconds || 0.8, { source: 'stinger' });
+    if (opts.duck) this._duckMusic(opts.duckSeconds || 0.8,
+      { source: id === 'swarm.bossIntro' ? 'hero' : 'stinger' });
     if (instrumentOwned) return;
     if (isBombFieldLoopCue(id)) {
       startBombFieldLoop(this, opts);
@@ -9581,9 +9559,12 @@ export const audio = {
    */
   _duckMusic(seconds, opts = {}) {
     const rt = this.rt; if (!rt || !rt.ctx) return;
-    const source = (opts && opts.source) || 'cue';
-    const dur = Math.max(0.05, Number.isFinite(seconds) ? seconds : 0.8);
-    const gain = Number.isFinite(opts && opts.gain) ? clamp(opts.gain, 0.25, 1) : 0.5;
+    const tag = opts.source === 'bossDown' || opts.source === 'heroWallop' ? 'hero' : opts.source;
+    const profile = rt._priorityBus?.duck?.(tag);
+    const source = profile?.source || opts.source || 'cue';
+    const dur = profile?.holdS ?? Math.max(0.05, Number.isFinite(seconds) ? seconds : 0.8);
+    const gain = profile?.gain ?? (Number.isFinite(opts.gain) ? clamp(opts.gain, 0.25, 1) : 0.5);
+    if (profile) rt._heroMusicAt = rt.ctx.currentTime;
     const endS = rt.ctx.currentTime + dur;
     const endWall = this._wallClockMs() + dur * 1000;
     const reqs = rt._musicDuckReqs || (rt._musicDuckReqs = []);
@@ -9593,7 +9574,7 @@ export const audio = {
       own.endWall = Math.max(own.endWall, endWall);
       own.gain = Math.min(own.gain, gain);
     } else {
-      reqs.push({ source, gain, endS, endWall });
+      reqs.push({ source, gain, endS, endWall, releaseS: profile?.releaseS || 0 });
       if (reqs.length > 8) reqs.shift();
     }
     invalidateBusGainCache(rt, 'music');
@@ -9608,8 +9589,10 @@ export const audio = {
     let gain = 1;
     for (let i = reqs.length - 1; i >= 0; i--) {
       const r = reqs[i];
-      if (nowS >= r.endS || wall >= r.endWall) { reqs.splice(i, 1); continue; }
-      if (r.gain < gain) gain = r.gain;
+      const elapsed = Math.max(nowS - r.endS, (wall - r.endWall) / 1000);
+      if (elapsed >= (r.releaseS || 0)) { reqs.splice(i, 1); continue; }
+      const level = elapsed > 0 ? r.gain + (1 - r.gain) * elapsed / r.releaseS : r.gain;
+      if (level < gain) gain = level;
     }
     return Math.max(0.25, gain);
   },
@@ -9617,6 +9600,7 @@ export const audio = {
   /** Attack straight to the requested depth; release exponentially (0.15 s) and snap when close. */
   _stepMusicDuck(nowS, wallMs) {
     const rt = this.rt;
+    const releasingHero = rt._musicDuckReqs?.some(r => r.releaseS > 0);
     const target = this._activeMusicDuck(nowS);
     const lastS = rt._musicDuckLastS, lastW = rt._musicDuckLastWall;
     rt._musicDuckLastS = nowS; rt._musicDuckLastWall = wallMs;
@@ -9625,7 +9609,7 @@ export const audio = {
       lastS == null ? 0 : nowS - lastS,
       lastW == null ? 0 : (wallMs - lastW) / 1000), 0, 0.25);
     let live = Number.isFinite(rt._musicDuckLive) ? rt._musicDuckLive : 1;
-    if (target <= live) live = target;
+    if (target <= live || releasingHero) live = target;
     else {
       live = target - (target - live) * Math.exp(-dt / 0.15);
       if (target - live < 0.002) live = target;
@@ -9652,6 +9636,7 @@ export const audio = {
     }
     rt._stateSince = ctx.currentTime;
     this._setMusicState('calm', true);
+    this._syncPitScore(true);
   },
 
   // ---- Musical composition engine ----
@@ -10431,6 +10416,23 @@ export const audio = {
     this._playThemeMotif(BOSS_MOTIF, ctx, t, totalBar, beat, sixteenth, sidechainPump, delayNode, 0.2, 'sawtooth');
   },
 
+  _syncPitScore(force = false) {
+    const rt = this.rt;
+    if (!rt?.ctx || !rt.stemGains) return;
+    const top = this.state?.ui?.screenStack?.at(-1);
+    const row = pitScoreRow(top, rt._pitPhase, rt._pitRank);
+    const last = rt._pitRow;
+    if (row === last && !force) return;
+    rt._pitRow = row;
+    rt._stemLandAt = 0;
+    if (!row) {
+      if (last) this._markMusicDirty();
+      return;
+    }
+    rt._musicFeed = STEM_KEYS.reduce((sum, key) => sum + row.weights[key], 0);
+    this._applyStemTargets(row.weights, pitFadeSeconds(last, row) / 3, 0);
+  },
+
   _setMusicState(stateName, instant) {
     const rt = this.rt, ctx = rt.ctx;
     if (!ctx) return;
@@ -10546,6 +10548,7 @@ export const audio = {
       }
     }
 
+    if (rt._pitRow) return;
     if (desired === rt.musicState) {
       rt._pendingState = null;
       // THE EAR: inside a state the faders ride the director's intensity, not a fixed row.
@@ -10826,7 +10829,7 @@ export const audio = {
 
     // Ensure continuous graphs once context is running in an unpaused flight session.
     // Do not start engine/brake/tether beds on the main-menu gesture unlock — that is the boop.
-    if (ctx.state === 'running' && !rt._paused && !rt.engineOsc1) this._ensureContinuousSources();
+    if (ctx.state === 'running' && !rt._paused && !rt._pressureGain) this._ensureContinuousSources();
 
     // CV-EAR-1: rope and engine, one Elementary voice each, on this same context.
     this._pushElementaryVoices(dt);
@@ -10837,11 +10840,10 @@ export const audio = {
     }
 
     // Update continuous procedural sources
-    this._updateEngineHum();
     this._syncRemoteEngines(now);
     this._updateBrakeHiss(dt);
     this._updateSlipstreamHiss();
-    this._updateTetherHum();
+    this._updateTetherCues();
     this._updateDrillGrind();
     // Outside the `if (!rt._paused)` block below on purpose: the mine screen pauses the world sim,
     // and its soundscape is exactly what must keep running through that pause (law §8).
@@ -11251,25 +11253,9 @@ export const audio = {
       }
       const recipe = v.recipe;
       const recipeId = v.recipeId || (recipe && recipe.id);
-      const verdict = admitOneShot(rt.voices, recipeId, recipe, {
-        primary: v.primary === true,
-        critical: v.critical === true,
-        warning: v.warning === true,
-        refusalSource: v.refusalSource || null,
-      });
-      if (!verdict.admit) {
-        this._stopVoiceNow(v);
-        continue;
-      }
-      if (verdict.stealIndex >= 0) this._dropVoiceAt(verdict.stealIndex, now);
       const klass = voiceClassFor(recipeId, recipe);
-      const keepsReserve = v.busName === 'ui' || v.busName === 'comms'
-        || recipe.category === 'ui' || recipe.category === 'comms' || recipe.category === 'voice'
-        || klass === 'tick';
-      if (!this._reserveVoiceSlot(
-        mixCueStaysReadable(recipeId, v) || this._isPriorityVoice(recipeId, v) || keepsReserve,
-        { klass, recipeId, busName: v.busName, primary: v.primary === true },
-      )) {
+      const family = v.mixFamily || mixVoiceFamily(recipeId, recipe, v.busName, v, klass);
+      if (!this._admitMixVoice(recipeId, recipe, v.busName, v, klass, family, v.mixRank ?? mixVoiceRank(family, v))) {
         this._stopVoiceNow(v);
         continue;
       }
@@ -11393,76 +11379,8 @@ export const audio = {
     });
   },
 
-  _ensureEngineHum() {
-    const rt = this.rt, ctx = rt.ctx;
-    if (!ctx || rt.engineOsc1) return;
-
-    // Layered propulsion bus: osc1 saw + osc2 sine (detune 6 ct) + sub sine + noise air.
-    // Gain master for priority duck; voice peak lives on engineBus budgets.
-    // Soft-start at near-silence — _updateEngineHum ramps to the live idle/thrust target.
-    // Starting at 0.8 produced a hard one-shot click on first unlock.
-    const humGain = ctx.createGain();
-    humGain.gain.value = 0;
-
-    const osc1 = ctx.createOscillator();
-    osc1.type = 'sawtooth';
-    osc1.frequency.value = 55;
-
-    const osc2 = ctx.createOscillator();
-    osc2.type = 'sine';
-    osc2.frequency.value = 55;
-    osc2.detune.value = 6;
-
-    const sub = ctx.createOscillator();
-    sub.type = 'sine';
-    sub.frequency.value = 27.5;
-    const subGain = ctx.createGain();
-    subGain.gain.value = 0;
-
-    const noise = ctx.createBufferSource();
-    noise.buffer = getNoiseBuffer(ctx, rt._caches);
-    noise.loop = true;
-
-    const noiseFilter = ctx.createBiquadFilter();
-    noiseFilter.type = 'bandpass';
-    noiseFilter.frequency.value = 300;
-    noiseFilter.Q.value = 1.0;
-
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.value = 0;
-
-    osc1.connect(humGain);
-    osc2.connect(humGain);
-    sub.connect(subGain);
-    subGain.connect(humGain);
-
-    noise.connect(noiseFilter);
-    noiseFilter.connect(noiseGain);
-    noiseGain.connect(humGain);
-
-    humGain.connect(rt.engineBus);
-
-    try {
-      osc1.start(ctx.currentTime);
-      osc2.start(ctx.currentTime);
-      sub.start(ctx.currentTime);
-      noise.start(ctx.currentTime);
-    } catch (_) {}
-
-    rt.engineHumGain = humGain;
-    rt.engineOsc1 = osc1;
-    rt.engineOsc2 = osc2;
-    rt.engineSub = sub;
-    rt.engineSubGain = subGain;
-    rt.engineNoise = noise;
-    rt.engineNoiseGain = noiseGain;
-    rt.engineNoiseFilter = noiseFilter;
-    rt._engineTier = 'idle';
-  },
-
   /**
    * Resolve thrust tier from live flight state (read-only).
-   * Spec2/07: idle 55 / thrust 78 / boost 110+noise / cruise 65 clean fifth.
    */
   _resolveEngineTier(player) {
     const cruise = this.state.player && this.state.player.cruise;
@@ -11532,33 +11450,11 @@ export const audio = {
     this._retireElementaryMount();
     if (!rt) return;
     rt._elemFailed = true;
-    rt._elemCtx = ctx;
-  },
-
-  _holdLegacyContinuousSilent() {
-    const rt = this.rt;
-    const ctx = rt && rt.ctx;
-    if (!ctx || legacyContinuousGain(true) !== 0) return;
-    const t = ctx.currentTime;
-    const gains = [
-      rt.engineHumGain, rt.engineSubGain, rt.engineNoiseGain,
-      rt.tetherHum, rt.tetherOverloadGain, rt._tetherSpoolGain, rt._tetherCreakGain,
-    ];
-    for (let i = 0; i < gains.length; i += 1) {
-      const node = gains[i];
-      if (node && node.gain) this._setParam(node.gain, 0, t, 0.02);
+    if (!rt._elemWarned) {
+      rt._elemWarned = true;
+      console.warn('[audio] Engine and Line beds unavailable. Event sounds remain active.');
     }
-  },
-
-  _elementaryHeardVoice(voice) {
-    const source = voice || {};
-    return {
-      engineHz: source.engineHz,
-      engineGain: source.engineGain,
-      ropeHz: source.ropeHz,
-      ropeGain: source.ropeGain,
-      duck: source.duck,
-    };
+    rt._elemCtx = ctx;
   },
 
   _elementarySilentVoice(voice) {
@@ -11597,7 +11493,7 @@ export const audio = {
           rt._elemStarting = false;
           rt._elemCore = null;
           // A resolved empty node on this same context will not start working next frame.
-          if (!node && rt.ctx === ctx) rt._elemFailed = true;
+          if (!node && rt.ctx === ctx) this._failElementaryVoices();
           if (rt.ctx !== ctx) rt._elemFailed = false;
         }
         return;
@@ -11618,30 +11514,34 @@ export const audio = {
       rt._elemToRope = toRope;
       rt._elemStarting = false;
       rt._elemSig = '';
-      this._holdLegacyContinuousSilent();
       const inFlight = !!(this.state && this.state.mode === 'flight' && !rt._paused);
       const voice = rt._elemVoice;
       this._renderElementaryGraph(
-        inFlight ? this._elementaryHeardVoice(voice) : this._elementarySilentVoice(voice),
+        inFlight && voice ? voice : this._elementarySilentVoice(voice),
         true,
       );
     }).catch(() => {
-      const seen = rt._elemCtx;
-      this._retireElementaryMount();
-      rt._elemFailed = true;
-      rt._elemCtx = seen;
+      if (this.rt === rt && rt._elemToken === token && rt.ctx === ctx) this._failElementaryVoices();
     });
   },
 
   _renderElementaryGraph(voice, force) {
     const rt = this.rt;
     if (!rt || !rt._elemCore || !voice) return;
-    const sig = [voice.engineHz, voice.engineGain, voice.ropeHz, voice.ropeGain, voice.duck].join('|');
-    if (!force && sig === rt._elemSig) return;
+    const sig = rt._elemSig || (rt._elemSig = {});
+    if (!force && sig.engineHz === voice.engineHz && sig.engineGain === voice.engineGain
+      && sig.ropeHz === voice.ropeHz && sig.ropeGain === voice.ropeGain && sig.duck === voice.duck
+      && sig.winchHz === voice.winchHz && sig.winchGain === voice.winchGain) return;
     try {
       const graph = buildElementaryVoiceGraph(voice);
       rt._elemCore.render(graph.left, graph.right);
-      rt._elemSig = sig;
+      sig.engineHz = voice.engineHz;
+      sig.engineGain = voice.engineGain;
+      sig.ropeHz = voice.ropeHz;
+      sig.ropeGain = voice.ropeGain;
+      sig.winchHz = voice.winchHz;
+      sig.winchGain = voice.winchGain;
+      sig.duck = voice.duck;
     } catch (_) {
       this._failElementaryVoices();
     }
@@ -11650,8 +11550,6 @@ export const audio = {
   // FB-079: the tow's mass. The mirror carries no mass field, so the body is read
   // read-only through tether.targetId — the same lookup flightV3 uses for its anchor.
   // A missing body or non-finite mass degrades to "no lift", identical to a bare line.
-  // Shared by the Elementary rope voice and the legacy hum so both backends lift off
-  // the same number on the same frame.
   _tetherTowMass(tether) {
     const entities = this.state && this.state.entities;
     const towed = tether && tether.targetId != null && entities && typeof entities.get === 'function'
@@ -11667,7 +11565,6 @@ export const audio = {
       this._retireElementaryMount();
       rt._elemFailed = false;
     }
-    if (rt._elemFailed) return;
     const inFlight = !!(this.state && this.state.mode === 'flight');
     const paused = !!rt._paused;
     if (inFlight && !paused && !rt._elemNode && !rt._elemStarting) this._startElementaryVoices();
@@ -11680,6 +11577,9 @@ export const audio = {
     const tether = readTetherLoad(tetherState, this._tetherTowMass(tetherState));
     const prev = rt._elemVoice || (rt._elemVoice = { engineGain: 0, ropeGain: 0 });
     const stepDt = (inFlight && !paused) ? Math.min(Math.max(0, Number(dt) || 0), 0.25) : 0;
+    const tier = this.state ? this._resolveEngineTier(player) : 'idle';
+    if (inFlight && !paused) this._updateEngineTier(tier);
+    if (rt._elemFailed) return;
     const next = stepElementaryVoices(prev, {
       throttle: readPublishedThrottle({
         frame: player && player._flightFrame,
@@ -11688,10 +11588,13 @@ export const audio = {
       }),
       load: tether.load,
       playing: tether.playing,
+      reel: tetherState,
       sidechainDuck: rt.sidechainDuck,
       priorityDuck: rt._priorityDuckEngine,
       motionReduce: this._motionReduced(),
-      tier: this.state ? this._resolveEngineTier(player) : 'idle',
+      tier,
+      drive: player ? this._cachedEngineAudioIdentity(player).voice : null,
+      pitch: rt._bulletTimePitch || 1,
       speed01: readDriveSpeed01(player),
       braking: !!(input.brake || (input.actions && input.actions.brake)),
       dt: stepDt,
@@ -11701,22 +11604,11 @@ export const audio = {
     rt._elemVoice = next;
     if (!rt._elemNode || !rt._elemCore) return;
     const audible = inFlight && !paused;
-    this._renderElementaryGraph(
-      audible ? this._elementaryHeardVoice(next) : this._elementarySilentVoice(next),
-      false,
-    );
-    this._holdLegacyContinuousSilent();
+    this._renderElementaryGraph(audible ? next : this._elementarySilentVoice(next), false);
   },
 
-  _updateEngineHum() {
-    const rt = this.rt, ctx = rt.ctx;
-    if (!ctx || !rt.engineOsc1 || rt._paused) return;
-
-    // Ensure continuous graph if context was rebuilt mid-session.
-    if (!rt.engineHumGain) this._ensureEngineHum();
-
-    const player = this.state.entities.get(this.state.playerId);
-    const tier = this._resolveEngineTier(player);
+  _updateEngineTier(tier) {
+    const rt = this.rt;
     const prev = rt._engineTier || 'idle';
     const nowMs = this._wallClockMs();
 
@@ -11733,99 +11625,6 @@ export const audio = {
       rt._engineTier = tier;
       rt._engineTierSince = nowMs;
     }
-
-    // Elementary owns the continuous engine voice. Hold the old oscillators down every
-    // frame so their cue ramp cannot turn them back up beside it.
-    if (rt._elemNode) {
-      this._holdLegacyContinuousSilent();
-      return;
-    }
-
-    // Read-only identity: ships/flight still own mass and propulsion. Audio maps those authored
-    // facts to a stable family timbre and never feeds values back into the simulation.
-    const identity = this._cachedEngineAudioIdentity(player);
-    const massNorm = identity.massNorm;
-    const familyVoice = identity.voice;
-
-    // Spec frequencies are exact; place identity lives in the station/palette layers.
-    // Idle stays silent (no unearned 55 Hz floor). Thrust, boost, and cruise keep their
-    // authored propulsion identities so sustained flight still has engine feedback.
-    let f1 = 55, f2 = 55, d2 = 6, noiseG = 0.0001, noiseHz = 300, subG = 0.08 * massNorm, humG = 0.55;
-    if (tier === 'cruise') {
-      f1 = 65;
-      f2 = 65 * 1.5; // clean fifth
-      d2 = 0;
-      noiseG = 0.008;
-      noiseHz = 220;
-      subG = 0.1 * massNorm;
-      humG = 0.62;
-    } else if (tier === 'boost') {
-      f1 = 110;
-      f2 = 110;
-      d2 = 4;
-      noiseG = 0.06;
-      noiseHz = 480;
-      subG = 0.16 * massNorm;
-      humG = 0.85;
-    } else if (tier === 'thrust') {
-      f1 = 78;
-      f2 = 78;
-      d2 = 6;
-      noiseG = 0.02;
-      noiseHz = 340;
-      subG = 0.12 * massNorm;
-      humG = 0.72;
-    } else {
-      humG = 0;
-      subG = 0;
-      noiseG = 0;
-    }
-
-    // Preserve the tier fundamental while giving each drive a different overtone/noise/sub shape.
-    // Cruise keeps its universal clean fifth: travel grammar should remain recognizable across hulls.
-    if (tier !== 'cruise') f2 = f1 * familyVoice.harmonic;
-    d2 = tier === 'cruise' ? 0 : familyVoice.detune;
-    noiseG *= familyVoice.noiseMult;
-    noiseHz *= familyVoice.noiseHzMult;
-    subG *= familyVoice.subMult;
-    humG *= familyVoice.humMult;
-
-    // Priority duck mult on continuous engine loop (weapon loops handled separately).
-    const duck = rt._priorityDuckEngine == null ? 1 : rt._priorityDuckEngine;
-    humG *= duck;
-
-    // Pitch still glides. Cue gain follows the G10 windows: loud inside 120 ms, silent inside 250 ms.
-    const tc = 0.1;
-    const t = ctx.currentTime;
-    const slowPitch = rt._bulletTimePitch || 1;
-    const rising = humG > (rt._engineHumCmd || 0);
-    const gainTc = rising ? CUE_GAIN.riseTau : CUE_GAIN.fallTau;
-    rt._engineHumCmd = humG;
-    try {
-      if (rt.engineOsc1.type !== familyVoice.osc1) rt.engineOsc1.type = familyVoice.osc1;
-      if (rt.engineOsc2.type !== familyVoice.osc2) rt.engineOsc2.type = familyVoice.osc2;
-    } catch (_) {}
-    this._setParam(rt.engineOsc1.frequency, f1 * slowPitch, t, tc);
-    this._setParam(rt.engineOsc2.frequency, f2 * slowPitch, t, tc);
-    this._setParam(rt.engineOsc2.detune, d2, t, tc);
-    if (rt.engineSub) this._setParam(rt.engineSub.frequency, f1 * 0.5 * slowPitch, t, tc);
-    if (rt.engineSubGain) this._setParam(rt.engineSubGain.gain, subG, t, 0.12);
-    this._setParam(rt.engineNoiseGain.gain, noiseG * duck, t, 0.15);
-    if (rt.engineNoiseFilter) this._setParam(rt.engineNoiseFilter.frequency, noiseHz, t, 0.12);
-    if (rt.engineHumGain) this._setParam(rt.engineHumGain.gain, Math.max(0, humG), t, gainTc);
-
-    // Mutate a stable telemetry object for harness/evidence traces (no per-frame allocation).
-    const telemetry = rt._engineTelemetry;
-    telemetry.tier = tier;
-    telemetry.f1 = f1;
-    telemetry.f2 = f2;
-    telemetry.noiseG = noiseG;
-    telemetry.humG = humG;
-    telemetry.massNorm = massNorm;
-    telemetry.family = identity.family;
-    telemetry.massClass = identity.massClass;
-    telemetry.driveId = identity.driveId;
-    telemetry.duck = duck;
   },
 
   _ensureBrakeHiss() {
@@ -11945,216 +11744,14 @@ export const audio = {
     }
   },
 
-  _ensureTetherHum() {
-    const rt = this.rt, ctx = rt.ctx;
-    if (!ctx || rt.tetherOsc) return;
-
-    const osc = ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.value = 90;
-
-    const gain = ctx.createGain();
-    gain.gain.value = 0.0001;
-    gain.gainValue = 0.0001;
-
-    // A second, initially silent strand introduces a slow beat only above overload. This is a
-    // continuous physical read of the line, not another repeating alarm.
-    const overloadOsc = ctx.createOscillator();
-    overloadOsc.type = 'triangle';
-    overloadOsc.frequency.value = 97;
-    const overloadGain = ctx.createGain();
-    overloadGain.gain.value = 0.0001;
-
-    // Third strand: the winch spool — a metallic whine that lives only while the line actually
-    // moves (reeling / payingOut on the physics mirror), separate from the strain hum.
-    const spoolOsc = ctx.createOscillator();
-    spoolOsc.type = 'sawtooth';
-    spoolOsc.frequency.value = 260;
-    const spoolGain = ctx.createGain();
-    spoolGain.gain.value = 0.0001;
-    spoolGain.gainValue = 0.0001;
-    spoolOsc.connect(spoolGain);
-    spoolGain.connect(rt.combatBus);
-
-    osc.connect(gain);
-    overloadOsc.connect(overloadGain);
-    gain.connect(rt.combatBus);
-    overloadGain.connect(rt.combatBus);
-
-    try { osc.start(ctx.currentTime); overloadOsc.start(ctx.currentTime); spoolOsc.start(ctx.currentTime); } catch (_) {}
-
-    rt.tetherOsc = osc;
-    rt.tetherHum = gain;
-    rt.tetherOverloadOsc = overloadOsc;
-    rt.tetherOverloadGain = overloadGain;
-    rt._tetherSpoolOsc = spoolOsc;
-    rt._tetherSpoolGain = spoolGain;
-
-    // CX-066 fourth strand: tactile rope-tension creak loop — resonant bandpass-filtered noise
-    // modulated by a slow stick-slip LFO whose filter pitch, cadence and gain all ride Line
-    // tension alongside the fundamental hum.
-    if (typeof ctx.createBufferSource === 'function' && typeof ctx.createBiquadFilter === 'function') {
-      try {
-        const creakNoise = ctx.createBufferSource();
-        creakNoise.buffer = getNoiseBuffer(ctx, rt._caches || (rt._caches = {}));
-        creakNoise.loop = true;
-        const creakFilter = ctx.createBiquadFilter();
-        creakFilter.type = 'bandpass';
-        creakFilter.frequency.value = LINE_CREAK_LOOP.BASE_FILTER_HZ;
-        creakFilter.Q.value = LINE_CREAK_LOOP.FILTER_Q;
-        const creakLfo = ctx.createOscillator();
-        creakLfo.type = 'triangle';
-        creakLfo.frequency.value = LINE_CREAK_LOOP.BASE_LFO_HZ;
-        const creakLfoGain = ctx.createGain();
-        creakLfoGain.gain.value = 48;
-        const creakGain = ctx.createGain();
-        creakGain.gain.value = LINE_CREAK_LOOP.SILENCE;
-        creakGain.gainValue = LINE_CREAK_LOOP.SILENCE;
-        creakLfo.connect(creakLfoGain);
-        creakLfoGain.connect(creakFilter.frequency);
-        creakNoise.connect(creakFilter);
-        creakFilter.connect(creakGain);
-        creakGain.connect(rt.combatBus);
-        creakNoise.start(ctx.currentTime);
-        creakLfo.start(ctx.currentTime);
-        rt._tetherCreakNoise = creakNoise;
-        rt._tetherCreakFilter = creakFilter;
-        rt._tetherCreakLfo = creakLfo;
-        rt._tetherCreakLfoGain = creakLfoGain;
-        rt._tetherCreakGain = creakGain;
-      } catch (_) {
-        rt._tetherCreakNoise = null;
-        rt._tetherCreakFilter = null;
-        rt._tetherCreakLfo = null;
-        rt._tetherCreakLfoGain = null;
-        rt._tetherCreakGain = null;
-      }
-    }
-  },
-
-  _updateTetherHum() {
-    const rt = this.rt, ctx = rt.ctx;
-    if (!ctx || rt._paused) return;
+  _updateTetherCues() {
+    const rt = this.rt;
+    if (!rt.ctx || rt._paused) return;
     this._syncBridleChord();
-    if (!rt.tetherOsc) this._ensureTetherHum();
-    if (!rt.tetherOsc) return;
-
     const tether = this.state.player && this.state.player.tether;
     const taut = !!(tether && (tether.phase === 'capture' || tether.phase === 'loaded' || tether.phase === 'overload'));
     if (taut && !rt._tetherWasTaut) this._playAccessibilityCue('taut');
     rt._tetherWasTaut = taut;
-    if (rt._elemNode) {
-      this._holdLegacyContinuousSilent();
-      return;
-    }
-    // F2: pitch and loudness follow the published tether.load (phase floors included) through one
-    // voice. The sidechain duck factor rides along so the tone ducks under weapons with the world;
-    // reduced motion quiets the tone, never silences it — it is information, not ornament.
-    // FB-079: the tow's own mass feeds resolveTetherTone's towMass channel — a heavy tow
-    // creaks even before its strain climbs; the lift only applies while the line is taut,
-    // so a slack line stays silent. _tetherTowMass does the read-only targetId lookup the
-    // Elementary rope voice uses too, so both backends lift off the same number.
-    const strain = clamp(Number(tether && tether.strain) || 0, 0, 1.25);
-    const motionReduce = !!(this.state.settings && this.state.settings.video
-      && this.state.settings.video.motionReduce);
-    const tone = resolveTetherTone({
-      tether,
-      towMass: this._tetherTowMass(tether),
-      motionReduce,
-      duck: rt.sidechainDuck,
-    });
-    const targetFreq = tone.hz;
-    const priorityDuck = rt._priorityDuckWeapon == null ? 1 : rt._priorityDuckWeapon;
-    const targetGain = tone.gain * priorityDuck;
-    const rampS = tone.rampS;
-
-    const slowPitch = rt._bulletTimePitch || 1;
-    const now = ctx.currentTime;
-    const humFreq = targetFreq * slowPitch;
-    // Same memoryless-setTargetAtTime argument as _updateBrakeHiss: an idle tether re-asserts the
-    // exact curve it is already on, so skipping it is inaudible, while the frame a line engages
-    // changes the targets and writes immediately. The `gainValue` mirrors stay unconditional.
-    const cache = rt._bedTargetCache || (rt._bedTargetCache = Object.create(null));
-    if (cache.tetherOscNode !== rt.tetherOsc || cache.tetherFreq !== humFreq) {
-      cache.tetherOscNode = rt.tetherOsc;
-      cache.tetherFreq = humFreq;
-      rt.tetherOsc.frequency.setTargetAtTime(humFreq, now, 0.05);
-    }
-    if (cache.tetherHumNode !== rt.tetherHum || cache.tetherGain !== targetGain
-      || cache.tetherGainRamp !== rampS) {
-      cache.tetherHumNode = rt.tetherHum;
-      cache.tetherGain = targetGain;
-      cache.tetherGainRamp = rampS;
-      rt.tetherHum.gain.setTargetAtTime(targetGain, now, rampS);
-    }
-    rt.tetherHum.gainValue = targetGain;
-    if (rt.tetherOverloadOsc && rt.tetherOverloadGain) {
-      const overload = clamp((strain - 0.72) / 0.28, 0, 1);
-      const overloadFreq = (targetFreq + 7 + overload * 9) * slowPitch;
-      const overloadGain = Math.max(0.0001, overload * 0.055);
-      if (cache.tetherOverloadOscNode !== rt.tetherOverloadOsc || cache.tetherOverloadFreq !== overloadFreq) {
-        cache.tetherOverloadOscNode = rt.tetherOverloadOsc;
-        cache.tetherOverloadFreq = overloadFreq;
-        rt.tetherOverloadOsc.frequency.setTargetAtTime(overloadFreq, now, 0.05);
-      }
-      if (cache.tetherOverloadGainNode !== rt.tetherOverloadGain || cache.tetherOverloadGain !== overloadGain) {
-        cache.tetherOverloadGainNode = rt.tetherOverloadGain;
-        cache.tetherOverloadGain = overloadGain;
-        rt.tetherOverloadGain.gain.setTargetAtTime(overloadGain, now, 0.05);
-      }
-      rt.tetherOverloadGain.gainValue = overloadGain;
-    }
-    // Spool strand: real winch state — lineLengthRate signs direction, reelStrength is the
-    // physics mirror's smoothed effort. Silences the frame the line stops moving.
-    if (rt._tetherSpoolOsc && rt._tetherSpoolGain) {
-      const reelRate = tone.playing && tether.lineControl ? Math.abs(Number(tether.lineLengthRate) || 0) : 0;
-      const reelStrength = tone.playing ? clamp(Number(tether.reelStrength) || 0, 0, 1) : 0;
-      const spooling = reelRate > 0.02 && !!(tether.reeling || tether.payingOut);
-      const spoolGain = spooling ? clamp(0.006 + reelStrength * 0.05 + reelRate * 0.012, 0.006, 0.075) : 0.0001;
-      const spoolFreq = (260 + reelRate * 220 + reelStrength * 170) * slowPitch;
-      if (cache.spoolOscNode !== rt._tetherSpoolOsc || cache.spoolFreq !== spoolFreq) {
-        cache.spoolOscNode = rt._tetherSpoolOsc;
-        cache.spoolFreq = spoolFreq;
-        rt._tetherSpoolOsc.frequency.setTargetAtTime(spoolFreq, now, 0.06);
-      }
-      if (cache.spoolGainNode !== rt._tetherSpoolGain || cache.spoolGain !== spoolGain) {
-        cache.spoolGainNode = rt._tetherSpoolGain;
-        cache.spoolGain = spoolGain;
-        rt._tetherSpoolGain.gain.setTargetAtTime(spoolGain, now, 0.06);
-      }
-      rt._tetherSpoolGain.gainValue = spoolGain;
-    }
-    // CX-066 creak strand: resonant tension creak loop whose filter pitch, LFO cadence and gain
-    // follow the same published Line tension and ducking as the hum.
-    if (rt._tetherCreakFilter && rt._tetherCreakGain) {
-      const creak = resolveLineCreakLoop({
-        tether,
-        towMass: this._tetherTowMass(tether),
-        motionReduce,
-        duck: rt.sidechainDuck,
-      });
-      const creakFreq = creak.creakFilterHz * slowPitch;
-      const creakLfoHz = creak.creakLfoHz * slowPitch;
-      const creakGain = creak.playing ? Math.max(LINE_CREAK_LOOP.SILENCE, creak.creakGain * priorityDuck) : LINE_CREAK_LOOP.SILENCE;
-      if (cache.creakFilterNode !== rt._tetherCreakFilter || cache.creakFreq !== creakFreq) {
-        cache.creakFilterNode = rt._tetherCreakFilter;
-        cache.creakFreq = creakFreq;
-        rt._tetherCreakFilter.frequency.setTargetAtTime(creakFreq, now, 0.05);
-      }
-      if (rt._tetherCreakLfo && (cache.creakLfoNode !== rt._tetherCreakLfo || cache.creakLfoHz !== creakLfoHz)) {
-        cache.creakLfoNode = rt._tetherCreakLfo;
-        cache.creakLfoHz = creakLfoHz;
-        rt._tetherCreakLfo.frequency.setTargetAtTime(creakLfoHz, now, 0.06);
-      }
-      if (cache.creakGainNode !== rt._tetherCreakGain || cache.creakGain !== creakGain
-        || cache.creakGainRamp !== creak.rampS) {
-        cache.creakGainNode = rt._tetherCreakGain;
-        cache.creakGain = creakGain;
-        cache.creakGainRamp = creak.rampS;
-        rt._tetherCreakGain.gain.setTargetAtTime(creakGain, now, creak.rampS);
-      }
-      rt._tetherCreakGain.gainValue = creakGain;
-    }
   },
 
   /** Apply cue-priority envelope gains to continuous engine + weapon loops each frame. */

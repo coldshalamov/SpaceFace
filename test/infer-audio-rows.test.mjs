@@ -289,7 +289,7 @@ test('the crowded combat mix releases into real quiet after the last threat', ()
   assert.ok(h.rt.threat > 0.2, 'the fight is still a threat');
   assert.ok(h.rt._pressureGain.gainValue > 0.001, 'the pressure bed is up during the fight');
   assert.equal(h.rt.alarms.lowHull, true, 'low hull warns during the fight');
-  assert.ok(h.rt.tetherHum.gainValue > 0.001, 'the tether tone is up while the line is loaded');
+  assert.ok(h.rt._elemVoice.ropeGain > 0.001, 'the tether tone is up while the line is loaded');
   assert.ok(h.rt.loops[`bombField_${bomb.id}`], 'the live field loop is part of the crowded mix');
 
   audio._applyPriorityCue({ id: 'comms.danger', importance: 0.95, playerRelevance: 1 });
@@ -317,7 +317,7 @@ test('the crowded combat mix releases into real quiet after the last threat', ()
   h.state.player.tether = { active: false, phase: 'slack', strain: 0, load: 0 };
   frame(h, 8);
   assert.equal(h.rt.alarms.lowHull, false, 'the hull alarm releases when the hull recovers');
-  assert.equal(h.rt.tetherHum.gainValue, 0.0001, 'the tether tone releases when the line is gone');
+  assert.equal(h.rt._elemVoice.ropeGain, 0.0001, 'the tether tone releases when the line is gone');
   assert.ok(h.rt.voices.length <= MAX_AUDIO_VOICES);
 });
 
@@ -407,7 +407,7 @@ test('mute and resume keep the tether tone and do not replay the latch', () => {
   assert.equal(latch, 1, 'the latch has one voice');
   assert.equal(deny, 2, 'latch refusal and reel refusal each speak once, not twice');
   assert.equal(snap, 1, 'the whip snap row is dispatched');
-  const tone = h.rt.tetherHum.gainValue;
+  const tone = h.rt._elemVoice.ropeGain;
   assert.ok(tone > 0.001);
   h.state.settings.audio.muted = true;
   audio._applySettings();
@@ -417,7 +417,7 @@ test('mute and resume keep the tether tone and do not replay the latch', () => {
   audio._applySettings();
   frame(h, 4);
   assert.equal(plays.filter((id) => id === 'sfx_tether_latch_lock').length, latch, 'unmute does not replay the latch');
-  assert.ok(h.rt.tetherHum.gainValue > 0.001, 'the ongoing tether tone is still the desired loop');
+  assert.ok(h.rt._elemVoice.ropeGain > 0.001, 'the ongoing tether tone is still the desired loop');
   audio._onPause(true);
   audio._onPause(false);
   assert.equal(plays.filter((id) => id === 'sfx_tether_latch_lock').length, latch, 'resume does not replay expired one-shots');

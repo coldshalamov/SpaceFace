@@ -254,6 +254,7 @@ test('a critical comms phrase bows the world mix and releases it', async () => {
 // ===========================================================================
 test('tether layer reads the real physics mirror: strain hum, winch spool, attach/strain/release', () => {
   const h = boot();
+  h.state.mode = 'flight';
   frame(h, 12); // beds built
   const plays = [];
   const origPlay = audio.play.bind(audio);
@@ -274,15 +275,14 @@ test('tether layer reads the real physics mirror: strain hum, winch spool, attac
   assert.equal(t.reeling, true);
   assert.ok(Math.abs(t.load) > 0, 'the mirror computes real load');
 
-  audio._updateTetherHum();
+  audio._pushElementaryVoices(0.25);
+  const live = h.rt._elemVoice;
   // The hum law follows the PUBLISHED load (computeTetherLoad folds strain through the phase
   // floors/gain — strain 0.8 pins 'loaded' at load 1.0), not the raw strain argument.
   const wantHz = masslineHumHz(t.load);
-  assert.ok(Math.abs(h.rt.tetherOsc.frequency.value - wantHz) < 0.5,
-    `hum follows the published load: ${h.rt.tetherOsc.frequency.value} vs ${wantHz}`);
-  assert.ok(h.rt.tetherHum.gainValue > 0.05, 'strain hum must be audible under load');
-  assert.ok(h.rt._tetherSpoolGain.gainValue > 0.005, 'the winch must sing while reeling');
-  assert.ok(h.rt._tetherSpoolOsc.frequency.value > 300, 'spool pitch tracks the winch');
+  assert.ok(Math.abs(live.ropeHz - wantHz) < 0.5);
+  assert.ok(live.heardRope > 0.05, 'strain hum must be audible under load');
+  assert.ok(live.winchGain > 0.005 && live.winchHz > 300, 'the winch sings while reeling');
 
   h.bus.emit('tether:attached', { headId: 'massline_hook', targetId: 'rock-9', pos: { x: 30, z: 0 } });
   assert.ok(plays.includes('sfx.tetherLatch'), 'attach cue fires from the physics event');
@@ -301,15 +301,14 @@ test('tether layer reads the real physics mirror: strain hum, winch spool, attac
 
   // The layer follows STATE, not payload: slacken the mirror and the bed obeys with no event.
   tetherGameplay._mirror(h.state, 'rock-9', 0.05, 220, 'loaded', { lineControl: false }, 0, false, 'massline_hook');
-  audio._updateTetherHum();
-  assert.ok(Math.abs(h.rt.tetherOsc.frequency.value - masslineHumHz(t.load)) < 0.5,
-    'hum follows the eased load (the loaded phase floor keeps a taut line singing)');
-  assert.equal(h.rt._tetherSpoolGain.gainValue, 0.0001, 'winch stopped -> spool silent');
+  audio._pushElementaryVoices(0.25);
+  assert.ok(Math.abs(live.ropeHz - masslineHumHz(t.load)) < 0.5);
+  assert.equal(live.winchGain, 0, 'the winch stops without silencing the loaded line');
 
   // Line gone entirely: the hum closes.
   tetherGameplay._mirror(h.state, null);
-  audio._updateTetherHum();
-  assert.equal(h.rt.tetherHum.gainValue, 0.0001, 'detached line must be silent');
+  audio._pushElementaryVoices(1 / 60);
+  assert.equal(live.ropeGain, 0.0001, 'detached line must be silent');
   audio.play = origPlay;
   tetherGameplay.bus = origTetherBus;
 });

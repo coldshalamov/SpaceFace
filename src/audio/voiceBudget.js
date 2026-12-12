@@ -33,6 +33,30 @@ export const MAX_ONE_SHOT_VOICES = DEFAULT_VOICE_POOLS.oneShot;
 /** Slots every classed world cue leaves clear for voice/UI/warnings inside the one-shot pool. */
 export const ONE_SHOT_RESERVE_VOICES = 4;
 
+// Logical limits shared by transients and sustained voices. Presets still own the
+// hardware ceilings. A hero can reclaim its seats from lower-priority sounds.
+export const MIX_VOICE_CAPS = Object.freeze({ hero: 8, player: 10, hits: 16, ambience: 8, other: 6 });
+
+export function mixVoiceFamily(recipeId, recipe, bus, opts, klass) {
+  if (opts.priorityClass === 'hero' || opts.warning || opts.refusalSource) return 'hero';
+  if (opts.primary || opts.playerOwned || recipeId.startsWith('sfx_tether')
+    || recipeId.startsWith('sfx_massline') || recipeId.startsWith('sfx_telekinesis')) return 'player';
+  if (recipe?.loopPriority === 'beam') return 'hits';
+  if (bus === 'ambient' || bus === 'engine' || recipe?.category === 'ambient') return 'ambience';
+  if (klass || bus === 'combat') return 'hits';
+  return 'other';
+}
+
+export function mixVoiceRank(family, opts) {
+  if (opts.warning || opts.refusalSource) return 7;
+  if (family === 'hero') return 6;
+  if (opts.primary || opts.playerOwned) return 5;
+  if (opts.critical) return 4;
+  if (family === 'player') return 3;
+  if (family === 'other') return 2;
+  return family === 'hits' ? 1 : 0;
+}
+
 /** A stolen voice ramps out over this long, then disposes at its stopAt. Long enough to avoid a click. */
 export const STEAL_FADE_S = 0.01;
 

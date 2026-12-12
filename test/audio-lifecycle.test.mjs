@@ -80,6 +80,12 @@ test('audio lifecycle stops its owned frame loop and resumes only after restore'
       resumeScheduler() { schedulerResumes++; },
     };
     host._frame = () => { audioFrames++; };
+    host.state = { mode: 'flight', player: { tether: { active: true, phase: 'loaded', load: 0.6 } } };
+    let renders = 0;
+    host.rt._elemNode = {};
+    host.rt._elemCore = { render() { renders++; } };
+    host._pushElementaryVoices(0.25);
+    assert.equal(renders, 1);
 
     host._startFrameLoop();
     assert.equal(pendingFrames.size, 1);
@@ -104,6 +110,7 @@ test('audio lifecycle stops its owned frame loop and resumes only after restore'
     assert.equal(resumeCalls, 1);
     assert.equal(pendingFrames.size, 1);
     assert.equal(schedulerResumes, 1);
+    assert.equal(renders, 2, 're-prime the unchanged engine and Line graph on return');
     assert.equal(host.rt._lastWallTime, undefined);
 
     const [frameId, callback] = pendingFrames.entries().next().value;

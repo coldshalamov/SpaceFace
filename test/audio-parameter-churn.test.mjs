@@ -292,10 +292,6 @@ function createBedHost(audioModule) {
     _bedTargetCache: null,
     brakeGain: gainNode(),
     brakeNoise: { playbackRate: createParam(ctx, 1) },
-    tetherOsc: { frequency: createParam(ctx, 90) },
-    tetherHum: gainNode(),
-    tetherOverloadOsc: { frequency: createParam(ctx, 97) },
-    tetherOverloadGain: gainNode(),
   };
   const player = { vel: { x: 0, z: 0 }, pos: { x: 0, y: 0, z: 0 } };
   const host = Object.create(audioModule);
@@ -372,40 +368,20 @@ test('a hard silence behind the brake bed re-asserts on the next frame instead o
     'resume must restore the hiss even though the computed target never changed');
 });
 
-test('tether hum sleeps while slack and wakes on the frame the line loads', () => {
-  const { host, rt, ctx } = createBedHost(audio);
-
-  host._updateTetherHum();
-  assert.equal(ctx.calls.setTargetAtTime, 4, 'first pass must initialise both strands');
-  assert.equal(rt.tetherHum.gain.scheduled, 0.0001);
-
-  ctx.reset();
-  for (let i = 0; i < 600; i++) { ctx.currentTime += 1 / 60; host._updateTetherHum(); }
-  assert.equal(ctx.automation(), 0, 'a slack tether must schedule nothing');
-
-  ctx.reset();
-  host.state.player.tether = { active: true, strain: 0.5 };
-  ctx.currentTime += 1 / 60;
-  host._updateTetherHum();
-  // resolveTetherTone owns the tone numbers and quantizes them (hz to 1/100, gain to 1e-6) so
-  // the bed's write-gate sees a held float — the decaying sidechain duck included — as unchanged.
-  // Mirror that quantization here, exactly as linearGain above mirrors the bus law.
-  const expectedFreq = Math.round((90 + 0.5 * 220) * 100) / 100;
-  const expectedGain = Math.round((0.006 + Math.pow(0.5, 1.25) * 0.13) * 1e6) / 1e6;
-  assert.equal(rt.tetherOsc.frequency.scheduled, expectedFreq, 'pitch must track strain on the wake frame');
-  assert.equal(rt.tetherHum.gain.scheduled, expectedGain, 'level must be the authored curve, unaltered');
-  assert.equal(rt.tetherHum.gainValue, expectedGain, 'the gainValue mirror stays in step');
-
-  // Overload strand only opens above 0.72 strain.
-  ctx.reset();
-  host.state.player.tether = { active: true, strain: 1.0 };
-  ctx.currentTime += 1 / 60;
-  host._updateTetherHum();
-  assert.ok(rt.tetherOverloadGain.gain.scheduled > 0.0001, 'overload strand must open with no delay');
-
-  ctx.reset();
-  for (let i = 0; i < 60; i++) { ctx.currentTime += 1 / 60; host._updateTetherHum(); }
-  assert.equal(ctx.automation(), 0, 'a held, unchanging strain is also at rest');
+test('the held Elementary graph submits no renders at rest and wakes as soon as the line loads', () => {
+  const { host, rt } = createBedHost(audio);
+  let renders = 0;
+  host.state.mode = 'flight';
+  rt._elemNode = {};
+  rt._elemCore = { render() { renders++; } };
+  for (let i = 0; i < 120; i++) host._pushElementaryVoices(1 / 60);
+  const resting = renders;
+  for (let i = 0; i < 120; i++) host._pushElementaryVoices(1 / 60);
+  assert.equal(renders, resting);
+  host.state.player.tether = { active: true, phase: 'loaded', load: 0.85 };
+  host._pushElementaryVoices(1 / 60);
+  assert.equal(renders, resting + 1);
+  assert.ok(rt._elemVoice.ropeGain > 0.001);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -417,14 +393,6 @@ const BRAKE_GATE = [
   'if (cache.brakeGainNode !== rt.brakeGain || cache.brakeGain !== targetGain) {',
   'if (true) {',
 ];
-// The tether gate key is the full write signature — target AND rampS — so the anchor spans both
-// condition lines; forcing it true must restore a setTargetAtTime write on every frame.
-const TETHER_GATE = [
-  'if (cache.tetherHumNode !== rt.tetherHum || cache.tetherGain !== targetGain\n'
-    + '      || cache.tetherGainRamp !== rampS) {',
-  'if (true) {',
-];
-
 let mutantSeq = 0;
 async function importMutant(mutations) {
   let src = readFileSync(AUDIO_SRC, 'utf8');
@@ -472,8 +440,8 @@ test('mutation: removing the settings gate restores per-frame churn and still la
   }
 });
 
-test('mutation: removing the bed gates restores per-frame churn on silent beds', async () => {
-  const mutant = await importMutant([BRAKE_GATE, TETHER_GATE]);
+test('mutation: removing the brake gate restores per-frame churn', async () => {
+  const mutant = await importMutant([BRAKE_GATE]);
 
   const brake = createBedHost(mutant);
   brake.host._updateBrakeHiss(1 / 60);
@@ -481,11 +449,4 @@ test('mutation: removing the bed gates restores per-frame churn on silent beds',
   for (let i = 0; i < 120; i++) { brake.ctx.currentTime += 1 / 60; brake.host._updateBrakeHiss(1 / 60); }
   assert.equal(brake.ctx.calls.setTargetAtTime, 120,
     'MUTATION CHECK FAILED: the ungated brake bed must write once per frame');
-
-  const tether = createBedHost(mutant);
-  tether.host._updateTetherHum();
-  tether.ctx.reset();
-  for (let i = 0; i < 120; i++) { tether.ctx.currentTime += 1 / 60; tether.host._updateTetherHum(); }
-  assert.equal(tether.ctx.calls.setTargetAtTime, 120,
-    'MUTATION CHECK FAILED: the ungated tether hum must write once per frame');
 });
