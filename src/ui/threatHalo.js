@@ -3,6 +3,7 @@ import { publishedWardTarget, refreshWardScreenPublication } from '../ai/special
 import { nameThreatFromVisibleRead, specialistPlanByDoctrine, specialistPlanById } from '../ai/specialistPlans.js';
 import { contactThreatTier, isHostileToPlayer, SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
 import { contactCensus } from './contactCensus.js';
+import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { HUD_RATES } from './hudRates.js';
 import { countermeasureReadiness } from '../systems/countermeasures.js';
 import { countArmedOwnerMines } from '../systems/mines.js';
@@ -1824,16 +1825,7 @@ export function createThreatHalo(root, busOrOpts) {
       const distSq = dx * dx + dz * dz;
       if (distSq > HALO_RANGE_SQ) continue;
 
-      // The submitted root is frame-local and may trail the simulation by one fixed tick.
-      // Project that visible pose through the canonical global helper. Unavailable roots
-      // (including pooled hulls) keep the same authoritative global fallback as before.
-      const root = state.render?.meshes?.get?.(entity.id);
-      const pos = root?.visible === true && Number.isFinite(root.position?.x)
-        && Number.isFinite(root.position?.z) ? root.position : null;
-      const origin = state.world?.frameOrigin;
-      projectionWorld.x = pos ? pos.x + (Number.isFinite(origin?.x) ? origin.x : 0) : entity.pos.x;
-      projectionWorld.y = 0;
-      projectionWorld.z = pos ? pos.z + (Number.isFinite(origin?.z) ? origin.z : 0) : entity.pos.z;
+      readPresentedWorldPosition(state, entity, projectionWorld);
       const projected = worldToScreen(projectionWorld, projectionScreen);
       const cue = cueForIds(entity.id, null, entity.occupantGeneration);
       const telegraphed = !!cue;

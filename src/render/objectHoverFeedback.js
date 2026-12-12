@@ -1,5 +1,39 @@
 import * as THREE from 'three';
 import { collectPresentedBodyLeaves } from './worldObjectPicking.js';
+import { readAsteroidDraw } from './instanceLayer/instanceLayer.js';
+
+function presentedRoot(state, entity, out = null) {
+  const root = state?.render?.meshes?.get?.(entity.id) || entity.mesh;
+  if (!root || root.visible === false) return null;
+  const body = root.userData?.asteroidInstanceBody;
+  let member;
+  if (body) {
+    member = readAsteroidDraw(body, _drawMatrix);
+    if (member === null || (member && (member.entityId !== entity.id || member.ownerRoot !== root
+      || (member.generation != null && member.generation !== entity.occupantGeneration)))) return null;
+  }
+  if (out) {
+    const x = member ? _drawMatrix.elements[12] : root.position?.x;
+    const z = member ? _drawMatrix.elements[14] : root.position?.z;
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+    const origin = state.world?.frameOrigin;
+    out.x = x + (Number.isFinite(origin?.x) ? origin.x : 0);
+    out.z = z + (Number.isFinite(origin?.z) ? origin.z : 0);
+  }
+  return root;
+}
+
+const _drawMatrix = new THREE.Matrix4();
+
+// The HUD projects the same frame-local draw that owns the hover silhouette.
+export function readPresentedWorldPosition(state, entity, out) {
+  if (!presentedRoot(state, entity, out)) {
+    out.x = entity.pos.x;
+    out.z = entity.pos.z;
+  }
+  out.y = 0;
+  return out;
+}
 
 // A faint surface tint, weighted toward grazing edges, preserves the authored lighting and detail.
 // Normal alpha blending keeps overlapping parts from accumulating a flat, luminous white wash.
@@ -127,9 +161,13 @@ export function createObjectHoverFeedback(env) {
       const m = leafMeshes.get(leaf);
       if (!m) continue;
       if (m.geometry !== leaf.geometry) m.geometry = leaf.geometry;
-      if (typeof leaf.updateWorldMatrix === 'function') leaf.updateWorldMatrix(true, false);
-      m.matrix.copy(leaf.matrixWorld);
-      m.matrixWorld.copy(leaf.matrixWorld);
+      const member = leaf.userData?.asteroidInstanceAdopted ? readAsteroidDraw(leaf, m.matrix) : undefined;
+      if (member === null) { m.visible = false; continue; }
+      if (!member) {
+        if (typeof leaf.updateWorldMatrix === 'function') leaf.updateWorldMatrix(true, false);
+        m.matrix.copy(leaf.matrixWorld);
+      }
+      m.matrixWorld.copy(m.matrix);
       m.matrixWorldNeedsUpdate = false;
       m.visible = leafDrawn(leaf);
     }
@@ -290,6 +328,10 @@ export function createWorldObjectHoverPresentation(state) {
 
   return {
     setSubject,
+    setEntity(entity) {
+      const root = entity ? presentedRoot(state, entity) : null;
+      if (root !== requestedSubject || root !== overlay?.subject) setSubject(root);
+    },
     setTint,
     clear: () => setSubject(null),
     update,

@@ -6,7 +6,7 @@ import { getPromptDevice } from './bindings.js';
 import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationEntity } from './navigationWaypoint.js';
 import { calloutVoiceLive } from './calloutVoice.js';
 import { createWorldObjectPicker } from '../render/worldObjectPicking.js';
-import { createWorldObjectHoverPresentation } from '../render/objectHoverFeedback.js';
+import { createWorldObjectHoverPresentation, readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargetingRead.js';
@@ -142,6 +142,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   let canvas = null;
   const hudRoot = (typeof document !== 'undefined') ? document.getElementById('hud') : null;
   const hoverProjection = { x: 0, y: 0, onScreen: false };
+  const hoverWorld = { x: 0, y: 0, z: 0 };
   const listeners = [];
   const unsubs = [];
   let destroyed = false;
@@ -160,9 +161,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
 
   const picker = createWorldObjectPicker({
     state,
-    getCamera: () => state.render && state.render.camera,
-    getMeshes: () => state.render && state.render.meshes,
-    getScene: () => state.render && state.render.scene,
     getViewport: () => viewport,
   });
 
@@ -175,7 +173,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   let hoverCandidateId = null;
   let hoverCandidateStreak = 0;
   let hoverEmptySinceMs = 0;
-  let hoverRootPublished = null;
+  let hoverGeneration = null;
+  let hoverTintPublished = null;
   let insideCanvas = false;
   let lastPoint = null;
   // A motionless cursor does not need a full scene re-raycast every frame — the pick walks every
@@ -330,6 +329,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   function setHover(entity) {
     hoverEntity = entity || null;
     hoverId = hoverEntity ? hoverEntity.id : null;
+    hoverGeneration = entity ? occupantGenerationOf(entity) : null;
     hoverCandidateId = null;
     hoverCandidateStreak = 0;
     hoverEmptySinceMs = 0;
@@ -369,16 +369,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     }
   }
 
-  function hoverRoot() {
-    if (!hoverEntity) return null;
-    const meshes = state.render && state.render.meshes;
-    if (meshes && typeof meshes.get === 'function') {
-      const root = meshes.get(hoverEntity.id);
-      if (root) return root;
-    }
-    return hoverEntity.mesh || null;
-  }
-
   function hoverTint() {
     const player = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId) : null;
@@ -389,11 +379,12 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   }
 
   function publishHover() {
-    const root = (acceptingInput() && hoverEntity) ? hoverRoot() : null;
-    if (root === hoverRootPublished) return;
-    hoverRootPublished = root;
-    try { hoverPresentation.setTint(hoverTint()); } catch (_) {}
-    try { hoverPresentation.setSubject(root); } catch (_) {}
+    const subject = hoverEntity && acceptingInput() ? hoverEntity : null;
+    if (subject !== hoverTintPublished) {
+      hoverTintPublished = subject;
+      if (subject) hoverPresentation.setTint(hoverTint());
+    }
+    hoverPresentation.setEntity(subject);
   }
 
   function hidePreview() {
@@ -557,7 +548,16 @@ export function createWorldObjectInteraction(ctx, screenManager) {
         if (state.player && state.player.targetId === sel.targetId) laneInputWrite(state, 'player.targetId', null);
       }
     }
-    if (hoverId != null && !presentableSubject(state, hoverId)) setHover(null);
+    if (hoverId != null) {
+      const subject = presentableSubject(state, hoverId);
+      const generation = subject ? occupantGenerationOf(subject) : null;
+      if (!subject || (hoverGeneration != null && generation != null && generation !== hoverGeneration)) {
+        // A still cursor needs a fresh hit before it can name the new occupant.
+        setHover(null);
+        queuedHoverPick = null;
+        lastRepickX = null;
+      } else hoverEntity = subject;
+    }
   }
 
   function ropeVerbText(entity, player) {
@@ -709,7 +709,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     tag.el.dataset.bars = paintHoverTagVitals(tag, entity) ? '1' : '0';
     const width = typeof innerWidth === 'number' ? innerWidth : 1200;
     const height = typeof innerHeight === 'number' ? innerHeight : 800;
-    const projected = desktopVisor && entity.pos ? ctx.helpers?.worldToScreen?.(entity.pos, hoverProjection) : null;
+    const projected = desktopVisor && entity.pos
+      ? ctx.helpers?.worldToScreen?.(readPresentedWorldPosition(state, entity, hoverWorld), hoverProjection) : null;
     const anchored = projected?.onScreen && projected.x >= 155 && projected.x <= width - 155
       && projected.y >= 128 && projected.y <= height - 20;
     const anchorMode = anchored ? '1' : '0';

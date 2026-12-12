@@ -10,6 +10,12 @@ import {
 import { presentationAllowsTargetLock } from '../src/core/presentationAdmission.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { resolveWorldPresentationEntity } from '../src/world/presentationSources.js';
+import {
+  createAsteroidInstancePool, registerAsteroidBaseLeaf, releaseAsteroidInstancesForEntity,
+  reserveAsteroidInstanceCapacity, resolveAsteroidInstanceEntityId, syncAsteroidInstancePool,
+  translateAsteroidInstancePool,
+} from '../src/render/instanceLayer/instanceLayer.js';
+import { createWorldObjectHoverPresentation, readPresentedWorldPosition } from '../src/render/objectHoverFeedback.js';
 
 const VP = { width: 1000, height: 800, left: 0, top: 0 };
 
@@ -42,6 +48,79 @@ function makePicker(entities, extraMeshes, playerId = null) {
   });
   return { state, meshes, picker };
 }
+
+test('pick and hover follow the drawn rock through slot compaction, origin shift and replacement', () => {
+  const scene = new THREE.Scene();
+  let delayGrowth = false;
+  const pool = createAsteroidInstancePool(scene, {
+    onMeshCreated(mesh) { mesh.userData.pipelinesPending = delayGrowth; },
+  });
+  const geometry = new THREE.IcosahedronGeometry(3, 1);
+  const material = new THREE.MeshBasicMaterial();
+  const entities = new Map();
+  const meshes = new Map();
+  for (let id = 1; id <= 300; id++) {
+    const root = new THREE.Group();
+    root.position.x = id === 300 ? 0 : id * 10 + 60;
+    const body = new THREE.Mesh(geometry, material);
+    body.userData.asteroidInstanceTypeId = 'ast_common_rock';
+    body.userData.asteroidInstanceVariant = 0;
+    root.userData.asteroidInstanceBody = body;
+    root.add(body);
+    scene.add(root);
+    const entity = { id, type: 'asteroid', alive: true, occupantGeneration: 2, pos: { x: root.position.x, z: 0 } };
+    entities.set(id, entity);
+    meshes.set(id, root);
+    registerAsteroidBaseLeaf(pool, entity, root);
+  }
+  const { state, picker } = makePicker(entities, meshes);
+  state.render = { meshes, scene };
+  state.world = { frameOrigin: { x: 0, z: 0 } };
+  const target = entities.get(300);
+  const pick = () => picker.pick(VP.width / 2, VP.height / 2)?.entity;
+  assert.equal(syncAsteroidInstancePool(pool).submitted, 300);
+  assert.equal(pick(), target);
+  assert.equal(picker.diagnostics().scratchMeshes, 0, 'no triangle raycasts on instanced rocks');
+  const hover = createWorldObjectHoverPresentation(state);
+  hover.setEntity(target);
+  const outline = scene.getObjectByName('worldObjectHover').children[0];
+  const outgoing = pool.variants[0].mesh;
+  delayGrowth = true;
+  reserveAsteroidInstanceCapacity(pool, [pool.variants[0].capacity + 1]);
+  meshes.get(300).position.x = 28;
+  releaseAsteroidInstancesForEntity(pool, 1);
+  meshes.delete(1);
+  syncAsteroidInstancePool(pool);
+  hover.update();
+  assert.equal(resolveAsteroidInstanceEntityId(pool, outgoing, 0), target.id);
+  assert.equal(outline.matrixWorld.elements[12], 0);
+  assert.equal(pick(), target, 'the pending replacement is still off screen');
+  translateAsteroidInstancePool(pool, -20, 0);
+  state.world.frameOrigin.x = 20;
+  hover.update();
+  assert.equal(outline.matrixWorld.elements[12], -20);
+  assert.equal(readPresentedWorldPosition(state, target, {}).x, 0);
+  assert.equal(pick(), undefined);
+  const next = pool.variants[0].mesh;
+  next.userData.pipelinesPending = false;
+  next.userData.sfAdmittedOnce = true;
+  meshes.get(300).position.x = 0;
+  syncAsteroidInstancePool(pool);
+  assert.equal(pick(), target);
+  assert.equal(resolveAsteroidInstanceEntityId(pool, outgoing, 0), null);
+  const replacement = { ...target, occupantGeneration: 3 };
+  entities.set(300, replacement);
+  assert.equal(pick(), undefined, 'the old draw cannot select a replacement life');
+  hover.setEntity(replacement);
+  assert.equal(hover.subject, null);
+  registerAsteroidBaseLeaf(pool, replacement, meshes.get(300));
+  syncAsteroidInstancePool(pool);
+  assert.equal(pick(), replacement);
+  hover.dispose();
+  pool.dispose();
+  geometry.dispose();
+  material.dispose();
+});
 
 test('the player hull never picks: no self hover card, no self target', () => {
   const player = { id: 7, type: 'ship', alive: true, pos: { x: 0, z: 0 }, data: {} };

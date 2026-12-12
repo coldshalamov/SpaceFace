@@ -1,22 +1,13 @@
-# fh2-engine-render-instance-picking: You can still hover and pick a rock or ship that is an instance
+# fh2-engine-render-instance-picking — Pick the drawn occupant
 
-- **Player gets:** Hover highlights, rope picks and Tab targets still find instanced rocks and ships.
-- **Feel / skill / environment:** Feel: pick things as before. Skill: precision. Environment: none.
-- **Design call:**
-- Absorbs `mine-engine-audits.pres-picking-hover-instances`. `worldObjectPicking.js` raycasts against instanced members by member bounds and returns the entity id; `objectHoverFeedback.js` reads the same. Required before the flip job.
-- Screens file `src/ui/worldObjectInteraction.js` moves to `fh2-engine-render-instance-ui-adapters` (screens lane).
-- **Build:**
-1. Add `layer.pickRay(ray) -> id` using member bounds and per-key bounds first.
-2. Re-point `worldObjectPicking.js` and `objectHoverFeedback.js`.
-3. Test with a synthetic layer of 300 members.
-- **Files:** src/render/worldObjectPicking.js, src/render/objectHoverFeedback.js, src/render/instanceLayer/instanceLayer.js, test/world-object-picking.test.mjs. **Lane:** render
-- **Deletes:** Per-mesh raycast over instanced bodies.
-- **Done means on:** Always.
-- **Check:** `node --test test/world-object-picking.test.mjs`.
-- **Budget:** 60 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-instance-rocks, fh2-perf-frame-bench, fh2-perf-main-lane-bench
-- **Wave:** 3
+Hover, lock and tow the same body through a cell crossing. A released slot must never redirect a click to its successor.
 
-## Bench gate (2026-12-09)
+## Build in the live draw path
 
-Use the existing profile and compare the same encounter. Resolve the same visible life without a second roster walk.
+- `src/render/instanceLayer/instanceLayer.js` resolves the drawable record and its submitted matrix in `readAsteroidDraw`. The record points back to a submitted slot. Check its reverse mapping, including the retiring draw during growth. A visible direct leaf remains selectable while the batch links.
+- `src/render/worldObjectPicking.js` reads these records in its existing pass. Reject by member bounds before resolving field-only actors. Rank accepted members alongside ordinary ships and structures using the existing depth, stable tie and tiny-target rules. Keep per-pick scratch reusable. No triangle walk of adopted rocks, hidden batches, stale generations or second roster scan.
+- `src/render/objectHoverFeedback.js` places the outline on the same submitted pose. Presentation identity must survive translation, growth and swap removal. A missing draw clears the outline immediately.
+
+## Check
+
+Tier 3, render. Run `test/world-object-picking.test.mjs`, `test/world-object-picking-motion.test.mjs` and `test/object-hover-feedback.test.mjs` in the rock-picking batch. The 300-member case exercises live adoption, pending growth, a released slot, origin shift and a reused ID. Ordinary ships and stations still compete by nearest visible surface.

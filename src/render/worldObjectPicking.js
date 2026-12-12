@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { readAsteroidDraw } from './instanceLayer/instanceLayer.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { entityVisualCullRadius } from './visualCullRadius.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
@@ -246,20 +247,22 @@ export function createWorldObjectPicker(env) {
     const pos = geo.attributes && geo.attributes.position;
     return pos ? pos.count / 3 : 0;
   }
-  function boxPick(leaf, out) {
+  const drawMatrix = new THREE.Matrix4();
+  const bestPoint = new THREE.Vector3();
+  function boxPick(leaf, matrix, out) {
     const geo = leaf.geometry;
     if (!geo.boundingBox) {
       try { geo.computeBoundingBox(); } catch (_) { return false; }
     }
     if (!geo.boundingBox) return false;
-    invLeaf.copy(leaf.matrixWorld).invert();
+    invLeaf.copy(matrix).invert();
     localRay.copy(raycaster.ray).applyMatrix4(invLeaf);
     if (!localRay.intersectBox(geo.boundingBox, boxHit)) return false;
-    boxHit.applyMatrix4(leaf.matrixWorld);
+    boxHit.applyMatrix4(matrix);
     const distance = boxHit.distanceTo(raycaster.ray.origin);
     if (distance < raycaster.near || distance > raycaster.far) return false;
     out.distance = distance;
-    out.point = boxHit.clone();
+    out.point = boxHit;
     return true;
   }
   const boxRec = { distance: 0, point: null };
@@ -419,6 +422,42 @@ export function createWorldObjectPicker(env) {
     return worldRadius / (depthT * tanHalf) * (vp.height / 2);
   }
 
+  // A visible instance and an ordinary leaf compete in the same depth/tie
+  // order. Resolve a field-only entity only after its bounds reach the ray.
+  function offerLeaf(leaf, id, entity, camera, vp, member) {
+    const matrix = member ? drawMatrix : leaf.matrixWorld;
+    const geo = leaf.geometry;
+    if (geo && !geo.boundingSphere) {
+      try { geo.computeBoundingSphere(); } catch (_) { return; }
+    }
+    const bs = geo?.boundingSphere;
+    if (!bs) return;
+    const r = bs.radius * matrix.getMaxScaleOnAxis();
+    if (!(r > 0)) return;
+    tmpV.copy(bs.center).applyMatrix4(matrix);
+    toCenter.subVectors(tmpV, raycaster.ray.origin);
+    const t = toCenter.dot(raycaster.ray.direction);
+    if (t < -r) return;
+    const missSq = toCenter.lengthSq() - t * t;
+    const overhang = missSq > 0 ? Math.sqrt(missSq) - r : -r;
+    const radiusPx = projectRadiusPx(r, Math.max(0.001, t), camera, vp);
+    const tiny = radiusPx * 2 <= TINY_BODY_PX;
+    if (overhang > 0 && (!tiny || overhang * radiusPx > FORGIVE_PX * r)) return;
+    if (member) {
+      entity ??= resolveWorldPresentationEntity(state, id);
+      if (!isSelectableWorldObject(entity) || member.entityId !== id || entity.id !== id
+        || (member.generation != null && entity.occupantGeneration !== member.generation)) return;
+    }
+    const pickEntity = fixtureTarget(state, entity, leaf);
+    if (!pickEntity) return;
+    let c = candidates[candCount];
+    if (!c) candidates[candCount] = c = { matrix: new THREE.Matrix4() };
+    c.leaf = leaf; c.entity = pickEntity; c.overhang = overhang; c.t = t; c.radiusPx = radiusPx;
+    c.tiny = tiny; c.radius = r; c.near = t - r; c.instanced = !!member;
+    if (member) c.matrix.copy(matrix);
+    candCount++;
+  }
+
   function pick(clientX, clientY) {
     const camera = getCamera();
     const meshes = getMeshes();
@@ -440,7 +479,19 @@ export function createWorldObjectPicker(env) {
     candCount = 0;
     const pickNow = clockNow();
     meshes.forEach((root, id) => {
-      if (!root || !rootPresented(root)) return;
+      if (!root || id === state.playerId || !rootPresented(root)) return;
+      // Most field bodies carry only the base leaf. Never traverse a proxy tree,
+      // refresh a leaf cache or test triangles to discover the submitted slot.
+      const body = root.userData?.asteroidInstanceBody;
+      if (body && root.children.length === 1 && root.children[0] === body && !body.children.length) {
+        const member = readAsteroidDraw(body, drawMatrix);
+        if (member !== undefined) {
+          if (member && member.ownerRoot === root && materialDraws(body.material)) {
+            offerLeaf(body, id, null, camera, vp, member);
+          }
+          return;
+        }
+      }
       const entity = resolveWorldPresentationEntity(state, id);
       if (!isSelectableWorldObject(entity)) return;
       // Your own hull is not a world object to inspect. The chase camera holds the player near
@@ -478,35 +529,8 @@ export function createWorldObjectPicker(env) {
       for (let i = 0; i < nodes.length; i++) {
         const leaf = nodes[i];
         if (!leafPickable(leaf, root, batchPresented)) continue;
-        const geo = leaf.geometry;
-        if (geo && !geo.boundingSphere) {
-          try { geo.computeBoundingSphere(); } catch (_) {}
-        }
-        const bs = geo && geo.boundingSphere;
-        if (!bs) continue;
-        const scale = leaf.matrixWorld.getMaxScaleOnAxis() || 1;
-        const r = bs.radius * scale;
-        if (!(r > 0)) continue;
-        tmpV.copy(bs.center).applyMatrix4(leaf.matrixWorld);
-        toCenter.subVectors(tmpV, ro);
-        const t = toCenter.dot(rd);
-        if (t < -r) continue;
-        const distSq = toCenter.lengthSq();
-        const rSq = distSq - t * t;
-        const overhang = rSq > 0 ? Math.sqrt(rSq) - r : -r;
-        const radiusPx = projectRadiusPx(r, Math.max(0.001, t), camera, vp);
-        const tiny = (radiusPx * 2) <= TINY_BODY_PX;
-        if (overhang <= 0 || tiny) {
-          const pickEntity = fixtureTarget(state, entity, leaf);
-          if (!pickEntity) continue;
-          let c = candidates[candCount];
-          if (!c) { c = { leaf: null, entity: null, overhang: 0, t: 0, radiusPx: 0, tiny: false, near: 0 }; candidates[candCount] = c; }
-          c.leaf = leaf; c.entity = pickEntity; c.overhang = overhang; c.t = t; c.radiusPx = radiusPx; c.tiny = tiny;
-          // Conservative lower bound on the ray's first contact with this sphere: no real
-          // hit from this leaf can land closer than t - r.
-          c.near = t - r;
-          candCount += 1;
-        }
+        const member = isAdoptedBodyLeaf(leaf) ? readAsteroidDraw(leaf, drawMatrix) : undefined;
+        if (member !== null) offerLeaf(leaf, id, entity, camera, vp, member);
       }
     });
 
@@ -518,8 +542,8 @@ export function createWorldObjectPicker(env) {
       // contact already loses can never produce a winning or tying hit — skip its triangles.
       if (haveBest && c.near > bestRec.distance + TIE_EPSILON_WU) continue;
       hits.length = 0;
-      if (leafTriangleCount(c.leaf.geometry) > BOX_PICK_TRIANGLES) {
-        if (boxPick(c.leaf, boxRec)) hits.push(boxRec);
+      if (c.instanced || leafTriangleCount(c.leaf.geometry) > BOX_PICK_TRIANGLES) {
+        if (boxPick(c.leaf, c.instanced ? c.matrix : c.leaf.matrixWorld, boxRec)) hits.push(boxRec);
       } else {
         const scratch = scratchFor(i);
         scratch.geometry = c.leaf.geometry;
@@ -541,7 +565,7 @@ export function createWorldObjectPicker(env) {
           bestRec.entity = c.entity;
           bestRec.leaf = c.leaf;
           bestRec.distance = h.distance;
-          bestRec.point = h.point || null;
+          bestRec.point = h.point ? bestPoint.copy(h.point) : null;
         }
       }
     }
@@ -558,8 +582,7 @@ export function createWorldObjectPicker(env) {
     for (let i = 0; i < candCount; i++) {
       const c = candidates[i];
       if (!c.tiny || c.t <= 0) continue;
-      const rWorld = c.leaf.geometry.boundingSphere.radius
-        * (c.leaf.matrixWorld.getMaxScaleOnAxis() || 1);
+      const rWorld = c.radius;
       const overhangPx = rWorld > 0 ? Math.max(0, c.overhang) * (c.radiusPx / rWorld) : Infinity;
       if (!(overhangPx <= FORGIVE_PX)) continue;
       if (!bestApprox || c.overhang < bestApprox.overhang - TIE_EPSILON_WU
