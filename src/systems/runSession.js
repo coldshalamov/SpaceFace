@@ -51,7 +51,9 @@ import { isSwarmRuleset } from './survivalSwarm.js';
 import { SWARM_BOSS_FIRST } from '../data/swarmMode.js';
 import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
-import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX, swarmComboById, swarmComboNeedsMet } from '../data/swarmRanks.js';
+import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf,
+  SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX, SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID,
+  SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID, swarmComboById, swarmComboNeedsMet } from '../data/swarmRanks.js';
 import {
   SWARM_LEGENDARY_RECORD_KIND,
   SWARM_TUMBLER_OFFER,
@@ -251,8 +253,14 @@ export const runSession = {
         // gets this break's special wild card (the Tumbler or the boss trophy) when owed.
         const carried = this._pilotRun(this.state);
         this._handsThisBreak = carried && carried.pilot.offer ? 1 : 0;
+        // The opening draft replaces skipped rounds. Give the pilot exactly the
+        // bank they arrived with. Later breaks always return to the two-hand cap.
+        this._openingDraft = this._openingDraft && payload.previousPhase === 'loadout' && !!carried;
+        this._handLimit = this._openingDraft ? carried.pilot.banked : PILOT_HANDS_PER_BREAK;
         this._refreshCarriedHandWildSlot(carried);
         this._dealPilotHand();
+      } else if (payload && payload.phase !== 'loadout') {
+        this._openingDraft = false;
       }
     }));
     // fh2-feel-swarm-curve-34 — the round-5 boss-clear flag: when the first champion falls,
@@ -406,6 +414,9 @@ export const runSession = {
     // A new run has had no round break yet: the two-hands-per-break count starts at zero, never
     // carrying a previous run's count into this run's opening draft.
     this._handsThisBreak = 0;
+    this._handLimit = PILOT_HANDS_PER_BREAK;
+    // Scope this to the fresh launch. A saved catchUpHands receipt is historical.
+    this._openingDraft = !resume && next.kind === 'survival' && isSwarmRuleset(ruleset);
     this._bossLegendaryPending = false;
     this._resetComboTracking();
     // fh2 checkpoint catch-up hands: a fresh Swarm run bought at a banked zone (startWave N > 1)
@@ -896,7 +907,7 @@ export const runSession = {
           entityId: this.state ? this.state.playerId : null,
         });
       }
-      if (committed && next.pilot.banked > 0 && (this._handsThisBreak || 0) < PILOT_HANDS_PER_BREAK) this._dealPilotHand();
+      if (committed && next.pilot.banked > 0 && (this._handsThisBreak || 0) < this._handLimit) this._dealPilotHand();
       return committed;
     }
     const pickedId = cards[index];
@@ -936,7 +947,7 @@ export const runSession = {
     // inject into it) leaves the trophy armed for the break's deal.
     if (committed && cards.some((id) => swarmLegendaryByOfferId(id))) this._bossLegendaryPending = false;
     // A second banked pick gets a fresh hand the moment this choice commits, up to two hands a break.
-    if (committed && next.pilot.banked > 0 && (this._handsThisBreak || 0) < PILOT_HANDS_PER_BREAK) this._dealPilotHand();
+    if (committed && next.pilot.banked > 0 && (this._handsThisBreak || 0) < this._handLimit) this._dealPilotHand();
     return committed;
   },
 
@@ -1170,6 +1181,20 @@ export const runSession = {
       const heldRanked = eligible.filter((card) => isSwarmRankCardId(card.id) && pilotRankIn(pilot, card.id) > 0);
       const firstHand = !Array.isArray(pilot?.nodes) || pilot.nodes.length === 0;
       const shot = eligible.find((card) => card.id === SWARM_RANK_SHOT_ID);
+      // The first earned choice teaches three attacks. Keep the paid reroll,
+      // checkpoint starts and later rewards on the full pool. Never grant a rank here.
+      if (firstHand && shot && run.wave === 1 && run.phase === 'draft' && !pilot.offer) {
+        const force = regularEligible.filter(card => card.id === SWARM_RANK_KNOCK_ID
+          || card.id === SWARM_RANK_MIND_ID);
+        const handling = regularEligible.filter(card => card.id === SWARM_RANK_LONG_REEL_ID
+          || card.id === SWARM_RANK_WIDE_ID);
+        if (force.length && handling.length) {
+          pickedIds.push(shot.id);
+          drawFrom(force);
+          drawFrom(handling);
+          return pickedIds;
+        }
+      }
       if (firstHand && shot) pickedIds.push(shot.id);
       else drawFrom(heldRanked);
       // The partner slot: a card that composes with the ranked card held most (partnersOf), so
@@ -1249,7 +1274,8 @@ export const runSession = {
       && isSwarmRuleset(run.ruleset)
       && (carriedBossLegendary
         || (Number.isInteger(run.wave) && run.wave === SWARM_BOSS_FIRST));
-    const legendaryOfferId = drawSwarmLegendaryForHand(run, rng, bossReward ? { forced: true } : undefined);
+    const legendaryOfferId = this._openingDraft ? null
+      : drawSwarmLegendaryForHand(run, rng, bossReward ? { forced: true } : undefined);
     const tumblerOfferId = !this._handsThisBreak || pilot.offer?.cards.includes(SWARM_TUMBLER_OFFER.id)
       ? this._roundFourTumblerOfferId(run)
       : null;

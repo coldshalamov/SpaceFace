@@ -6,9 +6,9 @@ One fresh route showed WANTED CARGO THEFT before the first input. A second had n
 
 ## Build
 
-Exercise the seeded rescue cast and the 47-A start through the live new-game path. Sweep the hull along its initial drift and first thrust against the berth and moving traffic. Place the pilot and the loose tow in a clear departure lane with the rope target in view. Keep the tow distinct from claimed freight. Attribute pickups to the acting ship and render an incident only from the current pilot record. Keep valid consequences, including an intentional grab of claimed cargo. No immunity timer or wiping the save.
+The authored seat now passes the 90 m ring at 120 m and the cast opens on the free side. Keep test/launch-berth.test.mjs on the live world and onboarding owners. Complete the hands-off incident and intentional cargo cases through the same new-game path. Sweep the hull along its initial drift and first thrust against the berth and moving traffic. Place the pilot and the loose tow in a clear departure lane with the rope target in view. Keep the tow distinct from claimed freight. Attribute pickups to the acting ship and render an incident only from the current pilot record. Keep valid consequences, including an intentional grab of claimed cargo. No immunity timer or wiping the save.
 
-**Files:** `src/core/newGameBoot.js`, `src/onboarding/rescueOpening.js`, `src/systems/onboarding.js`, `src/systems/lawSecurity.js`, `src/systems/heat.js`, `src/ui/wantedReason.js`, `test/launch-berth.test.mjs` **Lane:** sim
+**Files:** `src/core/newGameBoot.js`, `src/onboarding/rescueOpening.js`, `src/systems/onboarding.js`, `src/systems/lawSecurity.js`, `src/systems/heat.js`, `src/ui/wantedReason.js`, `test/launch-berth.test.mjs`, `src/data/sectors.js`, `src/data/heliosPracticeYard.js`, `test/adv-harbour-2-opening.test.mjs`, `test/practice-yard-place.test.mjs` **Lane:** sim
 
 **Depends on:** None
 

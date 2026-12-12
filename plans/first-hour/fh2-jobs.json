@@ -17255,9 +17255,9 @@
     "seat": "lane",
     "files": [
       "src/systems/runSession.js",
-      "src/data/pilotTree.js",
-      "src/data/swarmRanks.js",
-      "test/deal-fork.test.mjs"
+      "test/swarm-first-hand.test.mjs",
+      "test/swarm-checkpoint-hands.test.mjs",
+      "scripts/probe-player-build.mjs"
     ],
     "dependsOn": [
       "fh2-content-first-hour-first-hand"
@@ -25925,7 +25925,11 @@
       "src/systems/lawSecurity.js",
       "src/systems/heat.js",
       "src/ui/wantedReason.js",
-      "test/launch-berth.test.mjs"
+      "test/launch-berth.test.mjs",
+      "src/data/sectors.js",
+      "src/data/heliosPracticeYard.js",
+      "test/adv-harbour-2-opening.test.mjs",
+      "test/practice-yard-place.test.mjs"
     ],
     "dependsOn": [],
     "budgetMin": 90,

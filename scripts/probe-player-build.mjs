@@ -644,6 +644,7 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   const pause = page.locator('[data-screen="pause"]').first();
   const offer = page.locator('button.pc__card[data-index="0"]:visible').first();
   for (let pick = 0; door.startsWith('SWARM') && pick < 8 && await offer.isVisible(); pick++) {
+    if (pick === 0 && routeOnly && door === 'SWARM') await captureScreen('03b-swarm-hand.png');
     const card = await offer.elementHandle({ timeout: T(3000) });
     await offer.click({ timeout: T(3000) });
     await card.waitForElementState('hidden', { timeout: T(5000) });

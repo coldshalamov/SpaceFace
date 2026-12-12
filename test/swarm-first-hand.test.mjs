@@ -5,7 +5,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { ROUND1_CLEAR_FLOOR_XP, runLevelForXp } from '../src/core/runState.js';
 import { SWARM_BREATH_TICKS, SWARM_CLEANUP_TICKS, SWARM_RULESET } from '../src/data/swarmMode.js';
-import { SWARM_RANK_SHOT_ID } from '../src/data/swarmRanks.js';
+import { SWARM_RANK_SHOT_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID,
+  SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID } from '../src/data/swarmRanks.js';
 import { runSession } from '../src/systems/runSession.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
@@ -103,10 +104,16 @@ test('a clear with zero credited kills deals +1 Shot and gives the break its ful
     { reason: 'wave_cleared', xp: ROUND1_CLEAR_FLOOR_XP, credits: 0 },
   ]);
   assert.equal(state.run.pilot.banked, 1);
+  const [shot, force, handling] = state.run.pilot.offer.cards;
+  assert.deepEqual(state.run.pilot.nodes, []);
+  assert.equal(shot, SWARM_RANK_SHOT_ID);
+  assert.ok([SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID].includes(force), force);
+  assert.ok([SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID].includes(handling), handling);
   const shotIndex = state.run.pilot.offer.cards.indexOf(SWARM_RANK_SHOT_ID);
   assert.ok(shotIndex >= 0, 'the first hand contains +1 Shot');
   bus.emit('run:pilotCardRequested', { index: shotIndex });
   assert.equal(state.run.pilot.banked, 0);
+  assert.deepEqual(state.run.pilot.nodes, [shot]);
 
   tick(SWARM_BREATH_TICKS - SWARM_CLEANUP_TICKS - 1);
   assert.deepEqual(planned, [1], 'an early pick still gets the full break');
@@ -125,6 +132,7 @@ test('the clear precedes Kiln and the hands, and round two waits through the pic
   const createElement = doc.createElement;
   doc.createElement = (tag) => {
     const element = createElement(tag);
+    element.ownerDocument = doc;
     element.append = (...children) => {
       for (const child of children) {
         if (typeof child !== 'string') element.appendChild(child);
@@ -163,7 +171,7 @@ test('the clear precedes Kiln and the hands, and round two waits through the pic
   assert.equal(manager.isOpen(), false, 'the dealt hand waits for the first clear to paint');
   juiceHud.update(DT, state);
   const { tally, tallyTitle, tallyKiln } = juiceHud._dom;
-  assert.equal(tallyTitle.textContent, 'Round 1 clear');
+  assert.equal(tallyTitle.textContent, 'Round 1 clear · LAST ONE');
   assert.equal(tallyKiln.root.hidden, true, 'the stencil lands first');
   tick(40);
   juiceHud.update(DT, state);
@@ -227,3 +235,14 @@ test('the clear precedes Kiln and the hands, and round two waits through the pic
   tick();
   assert.deepEqual(planned, [1, 2], 'round two begins on resume without waiting out the paused tick floor');
 });
+
+for (const slot of [1, 2]) {
+  test('the opening physics choice in slot ' + (slot + 1) + ' reaches round two without a free rank', t => {
+    const { state, bus, tick, planned } = playRoundOne(t, { credited: false });
+    const card = state.run.pilot.offer.cards[slot];
+    bus.emit('run:pilotCardRequested', { index: slot });
+    tick(SWARM_BREATH_TICKS - SWARM_CLEANUP_TICKS);
+    assert.deepEqual(planned, [1, 2]);
+    assert.deepEqual(state.run.pilot.nodes, [card]);
+  });
+}

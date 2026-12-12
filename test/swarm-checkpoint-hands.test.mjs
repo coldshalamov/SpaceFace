@@ -302,3 +302,22 @@ test('a pilot-less legacy resume at a deep wave banks no catch-up hands and pres
   assert.equal(h.state.run.xp, runXpForLevel(11), 'the record xp stands as restored');
   assert.equal(h.state.run.level, 11, 'the record level stands as restored');
 });
+
+test('a resumed run remembers the checkpoint purchase without reopening the entire bank', () => {
+  resetMeta();
+  const h = bootDoor();
+  h.bus.emit('run:beginRequested', {
+    kind: 'survival', ruleset: 'swarm', seed: LADDER_SEED, startWave: 14,
+    resume: { run: {
+      wave: 13, xp: runXpForLevel(14), level: 14, telemetry: { catchUpHands: 10 },
+      pilot: { points: {}, nodes: [SWARM_RANK_SHOT_ID], banked: 4 },
+    } },
+  });
+  driveToDraft(h);
+  for (let n = 0; n < 2; n++) {
+    assert.ok(h.state.run.pilot.offer);
+    h.bus.emit('run:pilotCardRequested', { index: 0 });
+  }
+  assert.equal(h.state.run.pilot.banked, 2);
+  assert.equal(h.state.run.pilot.offer, null);
+});

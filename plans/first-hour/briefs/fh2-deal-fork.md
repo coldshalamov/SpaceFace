@@ -6,9 +6,9 @@ Make the second choice change how the first one plays. Use the seeded hand in Ru
 
 ## Build
 
-Keep +1 Shot. Draw one legal force primitive from Strong Mind or Knockback and one handling option from Long Reel or Wide Mind. Respect exclusions and refill without replacement. These are offers earned at first level.
+Keep +1 Shot. Draw one legal force primitive from Strong Mind or Knockback and one handling option from Long Reel or Wide Mind. Respect exclusions and refill without replacement. These are earned at the first round break. Leave paid rerolls open to the full pool. A bought zone uses its existing opening bank before combat, with no retrospective boss drops. Keep the ordinary two-hand limit after a resume even when the saved telemetry records a checkpoint purchase.
 
-**Files:** `src/systems/runSession.js`, `src/data/pilotTree.js`, `src/data/swarmRanks.js`, `test/deal-fork.test.mjs` **Lane:** sim
+**Files:** `src/systems/runSession.js`, `test/swarm-first-hand.test.mjs`, `test/swarm-checkpoint-hands.test.mjs`, `scripts/probe-player-build.mjs` **Lane:** sim
 
 **Depends on:** fh2-content-first-hour-first-hand
 
